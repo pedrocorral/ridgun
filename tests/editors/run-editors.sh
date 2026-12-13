@@ -20,7 +20,8 @@ need() {
 }
 limit() { (ulimit -v 6000000; timeout 300 "$@"); }
 ridgunc prelude > "$t/prelude.ridgun" || { echo "FAIL ridgunc prelude"; exit 1; }
-files="tests/editors/fixtures/*.ridgun src/main/ridgun/lib/*.ridgun"
+# the fixtures, every source of the compiler (its folders, by phase), and the cases of five groups
+files="tests/editors/fixtures/*.ridgun $(find src/main/ridgun/lib -name '*.ridgun' | sort | tr '\n' ' ')"
 for d in adts agents files functions guards; do files="$files tests/cases/$d/*.ridgun"; done
 
 if need gjs scanner; then
@@ -31,7 +32,7 @@ if need gjs scanner; then
   done
 
   # the names of the compiler: one list in the compiler, copied in both scanners
-  sed -n '/^      builtin fn types =/,+1p' src/main/ridgun/lib/front/check/typecheck.ridgun |
+  sed -n '/^      builtin fn types =/,+1p' src/main/ridgun/lib/common/builtins.ridgun |
     grep -o 'TypeBind "[a-z_0-9]*"' | cut -d'"' -f2 > "$t/compiler.lst"
   [ "$(wc -l < "$t/compiler.lst")" -gt 100 ] || fail "builtins: the list of the compiler was not found"
   for f in editors/vscode/ridgun-scan.js editors/emacs/ridgun-scan.el; do
@@ -55,7 +56,7 @@ fi
 
 if need emacs "Emacs faces"; then
   if limit emacs -Q --batch -l tests/editors/emacs-faces.el -- "$t/prelude.ridgun" tests/editors/fixtures/*.ridgun \
-      src/main/ridgun/lib/common/names.ridgun src/main/ridgun/lib/front/read/lexer.ridgun src/main/ridgun/lib/front/read/parser.ridgun \
+      src/main/ridgun/lib/common/names.ridgun src/main/ridgun/lib/front/read/rtree/lexer.ridgun src/main/ridgun/lib/front/read/rtree/parser.ridgun \
       > "$t/faces" 2>&1; then ok "Emacs faces"; else cat "$t/faces"; fail "Emacs faces"; fi
 fi
 

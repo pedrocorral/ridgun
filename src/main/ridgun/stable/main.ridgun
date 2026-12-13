@@ -13,7 +13,7 @@
 -- ============================================================
 import common.map
 import tools.formatter
-import front.read.lexer
+import front.read.rtree.lexer
 import str
 
 import io

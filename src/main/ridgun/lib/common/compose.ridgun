@@ -1,0 +1,62 @@
+-- ============================================================
+-- src/main/ridgun/lib/common/compose.ridgun
+-- The shapes of joining (09 §5), level 1: they know nothing of Ridgun. Every combiner of every
+-- stage is written with them, so a combiner holds calls, lambdas that only hand arguments on, and
+-- constructors, and no test (09 §5, K9: no other function builds or opens an `Out`).
+--   line          `x -> f -> g`                    (the language)
+--   each          `xs each f`                      one function on every item
+--   fold          `xs fold f start`                (the language) a state through the items
+--   until stable  `x until stable step by size`    a step repeated while it changes the size
+--   beside        `||` lines, then one function    (the language)
+-- `Out T` is a value with the diagnostics found while it was made: `then` hands the value on and
+-- keeps the diagnostics of both sides, so no function takes an `Out` apart by hand.
+-- ============================================================
+
+module :: compose
+
+import common.diag
+
+-- A value and the diagnostics found while it was made, in the order they were found.
+type Out T = value: T, diags: [Diag]
+
+-- A value made with no diagnostic.
+fn :: plain A => Out A
+      plain v =  Out v []
+
+-- A value with the diagnostics found while it was made.
+fn :: faults [Diag] A => Out A
+      faults ds v =  Out v ds
+
+-- The value of `x` given to `f`; the diagnostics of `x`, then those of `f`.
+op :: (Out A) then (A => Out B) => Out B
+      x       then f            =
+        f (value x) -> y
+        Out (value y) ((diags x) :: (diags y))
+
+-- A function that cannot fail, on the value; the diagnostics kept.
+op :: (Out A) give (A => B) => Out B
+      x       give f        =  Out (f (value x)) (diags x)
+
+-- A list of results as one result: the values in order, the diagnostics in the order of the list.
+fn :: gather [Out A] => Out [A]
+      gather outs =  Out (outs map (o => value o)) (outs fold (acc o => acc :: (diags o)) [])
+
+-- One function on every item; the items do not depend on each other.
+op :: [A] each (A => B) => [B]
+      xs  each f        =  xs map f
+
+-- The lists of a list, one after another.
+fn :: flat [[A]] => [A]
+      flat xss =  xss fold (acc xs => acc :: xs) []
+
+-- `step` repeated from `x` until the measure `size` of the result does not change. The measure
+-- grows by each step that does work (a place in the bytes, a number of rows), so the repetition
+-- ends after at most as many steps as the measure can grow. The measure is taken before the step,
+-- so the step is the last use of `x` and may change it in place: a state kept alive across the
+-- step is copied by it, and a loop of n steps would copy n times.
+op :: A until stable (A => A) by (A => Int) => A
+      x until stable step     by size       =
+        before = size x
+        step x -> y
+        | size y == before => y
+        | otherwise            => y until stable step by size

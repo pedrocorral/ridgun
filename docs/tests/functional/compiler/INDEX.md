@@ -53,3 +53,4 @@
 | `TS-COMP-052-the-fixed-tables-of-the-back-ends.md` | The fixed tables of the back ends (x86-64 jump table, wasm runtime globals and exports, Windows syscall sites) hold, so no build checks them | FR-COMP-047 |
 | `TS-COMP-053-the-refusals-of-a-target.md` | What a program asks of a target that its back end cannot give is refused before any writer runs; linear in time and memory | FR-COMP-047, FR-COMP-034 |
 | `TS-COMP-054-the-loader-reads-through-its-world.md` | The loader of the program reads only through the world the driver gives it (files, folders, working and home folder, build.ridgun); linear in time and memory | FR-COMP-047, FR-COMP-028, FR-COMP-029 |
+| `TS-COMP-055-the-lexer-reads-a-file-to-its-tokens-in-one-pass.md` | The lexer of stage 1a reads the bytes of a file to its tokens, each with its span, in one pass; the faults are diagnostics at their bytes; linear in time and memory | FR-COMP-047, FR-COMP-041, FR-COMP-039, FR-COMP-007 |

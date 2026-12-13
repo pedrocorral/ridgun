@@ -1,11 +1,11 @@
 -- Parsing fused loops: which expressions and statements become one fused loop, and its code.
 -- The fused loops over tensors (FR-COMP-031) are one feature with one file in the folder of each
 -- phase (02, ADR-0045): front/read/fusetext (the text of a fused loop), the reading of fused forms in
--- front/read/parser, front/meaning/fusing, front/check/fusecheck, middle/lower/fuselower.
+-- front/read/rtree/parser, front/meaning/fusing, front/check/fusecheck, middle/lower/fuselower.
 
 import common.map
 import common.ast
-import front.read.parser
+import front.read.rtree.parser
 import common.names
 
 import front.meaning.resolve

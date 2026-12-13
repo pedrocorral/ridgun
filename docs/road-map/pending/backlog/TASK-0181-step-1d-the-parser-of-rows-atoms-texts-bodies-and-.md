@@ -4,7 +4,7 @@ title: Step 1d: the parser of rows, atoms, texts, bodies and options
 status: pending             # pending | going-on | blocked | completed
 created: 2026-12-13
 completed:
-requirements: [FR-COMP-041, FR-COMP-039, FR-COMP-038]
+requirements: [FR-COMP-047, FR-COMP-041, FR-COMP-039, FR-COMP-038]
 tests: []                   # TS-* to automate
 security: []                # VUL-* to address
 context_files: [docs/compiler/design/STONE.md, docs/compiler/design/03-data.md, docs/compiler/design/04-front.md, docs/compiler/design/15-compose-front.md]
@@ -33,6 +33,7 @@ The rules of the parser for clauses, bodies, rows, atoms (literals, texts with c
 ## Decisions / open questions
 - The design (docs/compiler/design) is the owner's: it is read and followed, never edited. Where it seems wrong, the case goes to FINDINGS.
 ## Definition of done checklist
+- [ ] FR-COMP-047 points 11 to 13 for the parser of rows, atoms, texts, bodies and options: n lines of bodies with rows, texts and options; a chain of `::` and a call nested n deep, at n = 10 000 and 20 000; the time of the larger less than 3 times the smaller plus 300 ms, its peak memory less than 2.5 times, in a script of `tests/runtime` the gate runs (as `run-lexer.sh` of TASK-0178); and the compiler built by itself takes no more time or memory than the installed one. The places where such a stage goes quadratic are measured, not assumed: a list grown at its end, a recovery that reads an item again from its start, a search of every token for each comment.
 - [ ] Closed when: every source of the suites and of the compiler parses to S with no `Diag`.
 - [ ] Every new or moved function has its test at its stage (values in, values out)
 - [ ] The compiler built by itself builds itself to the same bytes (fixed point)

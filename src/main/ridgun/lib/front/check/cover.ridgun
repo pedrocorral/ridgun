@@ -19,8 +19,8 @@
 import common.map
 import common.ast
 import common.names
-import front.read.lexer
-import front.read.parser
+import front.read.rtree.lexer
+import front.read.rtree.parser
 module :: cover
 
 -- A constructor of a type: its name and the types of its fields, written with the parameters of the

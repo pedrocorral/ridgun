@@ -11,7 +11,7 @@ module :: pipeline
 import common.ast
 import common.target
 import driver.timing
-import front.read.parser
+import front.read.rtree.parser
 import front.meaning.modules
 import front.check.typecheck
 import middle.lower.compiler

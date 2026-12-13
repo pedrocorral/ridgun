@@ -1,6 +1,6 @@
 # Inventory: the special cases of how names are read
 
-Taken on 2026-12-08 from `src/main/ridgun/lib/front/read/parser.ridgun` of 1.1.25 (and the readers of its markers in
+Taken on 2026-12-08 from `src/main/ridgun/lib/front/read/rtree/parser.ridgun` of 1.1.25 (and the readers of its markers in
 `typecheck.ridgun`). It was made after FINDINGS A61 (RG-128) and A62 (RG-129). Each row is a mechanism
 that decides what the words of a body mean. Some rows follow a general rule (G). Others stand where a general
 rule should be (C): a rule for one case, a hand-kept list, an order that decides, or a fallback that tries another

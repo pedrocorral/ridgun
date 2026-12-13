@@ -11,8 +11,10 @@ automated_in:
 
 | Case | AC | What it holds |
 |---|---|---|
-| `strings/a_text_inside_the_braces_of_a_text_is_read_as_a_text` | AC 1, AC 2 | a text, an empty text, a text with braces and one with an escaped quote inside the braces; the forms where `{` is a character: `"{" + s + "}"`, `"{ " + s + " }"`, `{\"key\": ...}`, `{{ }}`, `\{ \}`, no `}` on the line, `{}` |
-| the build of the compiler and `stable` (by hand, 1.1.2) | AC 3 | the compiler built by itself and by 1.1.1 is the same file; `stable` built by both is the same file |
+| `strings/a_text_inside_the_braces_of_a_text_is_read_as_a_text` | AC 1, AC 2 | a text, an empty text, a text with braces and one with an escaped quote inside the braces; the braces of the text written `{{` or `\{` (as decided on 2026-12-13): `"{{" + s + "}"`, `"{{ " + s + " }"`, `{{\"key\": ...}`, `{{literal}}`, `\{x\}`, `a {{ b`, `{{}` |
+| `src/test/ridgun/test lexer.ridgun` (TS-COMP-055) | AC 3 | a text and its code not closed: a diagnostic at each, the outer first; a text in single quotes not closed |
+| the lexing of every source (by hand, 2026-12-13, TASK-0178) | AC 4 | 964 sources: no `{` the rule of 1.1.2 kept as a character (`docs/compiler/lex.md`) |
 
 ## Not covered
+- AC 3 through the build: the reader in use reads the rule of 1.1.2 until step 2 of 08 (TASK-0172), so `"a { b"` still builds there; step 2 adds a build-error case here.
 - The formatter and the editors read texts with their own scanners: a quote inside the braces is read by them as the end of the text. The colours of the editors can be wrong on such a line; the formatter keeps the line as it is (it splits lines and finds comments only).

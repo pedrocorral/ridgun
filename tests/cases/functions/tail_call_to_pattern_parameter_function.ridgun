@@ -1,6 +1,6 @@
 -- @tests TS-COMP-011
 -- case: a lexer-shaped loop (`loop at` passes a fresh tuple to `step`, which only matches it with a pattern and calls `loop at` back in tail position) runs 40 000 rounds in small memory; regression for OPT-018, which put work after that call, so the tail call was lost: every pending frame kept the accumulated list alive, `::` had to copy it each round, and memory grew quadratically (the self-built compiler passed 7 GB in 3 s on `check`)
--- source: TASK-0059; FR-COMP-004 (TCO); docs/etc/compiler_optimizations.md OPT-018 "Tail calls"; src/main/ridgun/lib/front/read/lexer.ridgun `lex loop at` / `lex step`
+-- source: TASK-0059; FR-COMP-004 (TCO); docs/etc/compiler_optimizations.md OPT-018 "Tail calls"; src/main/ridgun/lib/front/read/rtree/lexer.ridgun `lex loop at` / `lex step`
 -- expect-output:
 --   40000
 -- max-rss-mb: 64

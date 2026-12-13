@@ -6,7 +6,7 @@
 -- @implements FR-COMP-015
 -- ============================================================
 import test
-import front.read.lexer
+import front.read.rtree.lexer
 import front.meaning.modules
 import driver.pipeline
 import driver.jobs

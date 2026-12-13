@@ -21,7 +21,7 @@ automated_in:
 | scanner | the classes of `fixtures/mixfix.ridgun` and `fixtures/uses.ridgun` against `expected/*.txt` (AC1, AC2, AC3) |
 | Emacs = scanner | Emacs and the scanner of VS Code give the same tokens on the fixtures, on `src/main/ridgun/lib` and on five folders of `tests/cases` (AC4) |
 | Emacs faces | the faces that `ridgun-mode` puts in a buffer, piece by piece, are the classes of one scan of the whole text |
-| builtins | the list of names of the compiler in both scanners is the one of `builtin fn types` of `typecheck.ridgun` |
+| builtins | the list of names of the compiler in both scanners is the one of `builtin fn types` of the registry, `common/builtins.ridgun` (the gate runs these checks from 1.1.68.33, FINDINGS B37) |
 | gedit | GtkSourceView loads `ridgun.lang`, with and without the names of a project, and paints functions, operators, types and variables apart in the light and the dark scheme of gedit (AC5) |
 | GNOME Text Editor | GtkSourceView 5 paints function names blue in `Adwaita` and `Adwaita-dark` |
 | TextMate | a reader of the rules of the grammar gives the scopes of the signature, string, `{expr}`, number, type, constructor, operator and sign (AC5) |

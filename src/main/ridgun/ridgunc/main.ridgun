@@ -10,7 +10,7 @@
 -- ============================================================
 import common.map
 import common.ast
-import front.read.parser
+import front.read.rtree.parser
 import front.check.analyzer
 import front.check.typecheck
 import tools.structure

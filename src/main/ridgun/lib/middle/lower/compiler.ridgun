@@ -22,8 +22,8 @@
 -- ============================================================
 import common.map
 import common.ast
-import front.read.lexer
-import front.read.parser
+import front.read.rtree.lexer
+import front.read.rtree.parser
 import front.check.analyzer
 import front.check.typecheck
 import common.names
@@ -1704,9 +1704,7 @@ fn :: prim type tag id String       => Int
 -- condition before its branch (the conditions after it do not run when the branch does), the
 -- computed arguments of a call left to right with its plain locals in their place or after them
 -- (`move args back`), then the callee and the locals a borrowing callee reads in place
--- (`NPeekSlot`) while it runs, the left operand of `::` before the right one. Up to 1.1.68.31 a name moved only at its one mention in the clause:
--- `before = size x` then `step x` cloned `x`, a state that keeps a list had two holders, and each
--- step copied the list (the reader of step 1 took the square of the length of the file).
+-- (`NPeekSlot`) while it runs, the left operand of `::` before the right one.
 type RMoveAt = MoveAt (KeyMap String Bool) (KeyMap String Bool) (KeyMap String Int)
 
 fn :: move after RMoveAt [RExpr] => RMoveAt

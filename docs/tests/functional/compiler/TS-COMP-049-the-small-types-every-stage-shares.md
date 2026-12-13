@@ -11,7 +11,8 @@ automated_in:
 # TS-COMP-049 — The small types every stage shares
 
 Step 0.4 of `docs/compiler/design/08-migration.md` (TASK-0168): `common/map`, `common/id`,
-`common/span`, `common/diag` and `common/graph` (02, 03 §1, 09 §2; the design is ADR-0047). The speed
+`common/span`, `common/diag` and `common/graph` (02, 03 §1, 09 §2; the design is ADR-0047); and,
+from step 1a (TASK-0178), the shapes of joining of `common/compose` (09 §5). The speed
 and memory checks are the general rule of FR-COMP-047: each measured at two sizes.
 
 ## Preconditions / fixtures
@@ -37,6 +38,10 @@ and the components of a cycle of n nodes.
 | AC-10 | targets | the unit checks | pass on x86_64-linux (LLVM) and x86_64-elf (the pure encoder) |
 | AC-11 | speed | the speed run at 40 000 and 80 000 | 80 000 take less than 3 times 40 000, plus 300 ms |
 | AC-12 | memory | peak resident memory at 40 000 and 80 000 | 80 000 less than 2.5 times 40 000 |
+| AC-13 | result | `plain`, `faults`, `value`, `diags` of `common/compose` (08 step 1a) | a value with no diagnostic; a value with its own |
+| AC-14 | neighbours | `then` and `gather` of results with diagnostics | the value of the last step; the diagnostics in the order of the steps and of the list (a `then` that put them the other way round fails it) |
+| AC-15 | result | `give`, `each`, `flat` | a plain function on the value, the diagnostics kept; every item; the lists in order |
+| AC-16 | result | `until stable` from a value that moves and from one that does not; 100 000 steps | stops where the measure stays; the value given back; no stack grows with the steps |
 
 Not covered here: the use of these types by the stages (step 0.2b and later carry their own
 cases); other targets than the two above.

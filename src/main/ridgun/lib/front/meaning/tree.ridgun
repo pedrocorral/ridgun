@@ -17,8 +17,8 @@ import common.map
 import common.ast
 import common.names
 import common.builtins
-import front.read.lexer
-import front.read.parser
+import front.read.rtree.lexer
+import front.read.rtree.parser
 module :: tree
 
 fn :: collect expr list free locals [RExpr] (KeyMap String Bool) (KeyMap String Bool) ((KeyMap String Bool), [String]) => (KeyMap String Bool) [String]

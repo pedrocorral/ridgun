@@ -30,6 +30,10 @@
 #      1.1.37 to 1.1.39 and nobody saw it (FINDINGS A126); together they take about 2 minutes.
 #   9. every group of tests/runtime is run by this gate: a new group that is not added here
 #      makes the gate fail.
+#  10. the colouring of the editors (tests/editors/run-editors.sh, RIDGUN_EDITORS_STRICT=1): the
+#      built-ins of the registry are in both scanners, and the two scanners read every source of
+#      the compiler alike. It read a list and a folder the compiler had moved, and a built-in was
+#      missing from both scanners, with no gate to see it (FINDINGS B37).
 # It writes one line for each in <work folder>/gate.txt and ends with GATE-PASS or GATE-FAIL.
 # Exit status 0 only with GATE-PASS. The gate installs nothing: after GATE-PASS, copy k2 and stable of
 # that folder to bin/ridgunc and bin/stable and commit them (`git add -f`: bin/ is in .gitignore, the
@@ -97,12 +101,14 @@ RIDGUNC=$V/k2 timeout 1500 sh tests/runtime/run-internal-errors.sh > "$V/interna
 rc=$?; echo "internal errors rc $rc : $(tail -1 "$V/internal.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 RIDGUNC=$V/k2 STABLE=$V/stable timeout 1500 sh tests/runtime/run-stable.sh > "$V/stabletool.txt" 2>&1
 rc=$?; echo "build tool rc $rc : $(tail -1 "$V/stabletool.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
-for g in struct infer fuse-module fuse-levels hasenv check-aspects threads driver common imports native back-tables target-refusals loader-world; do
+for g in struct infer fuse-module fuse-levels hasenv check-aspects threads driver common imports native back-tables target-refusals loader-world lexer; do
   RIDGUNC=$V/k2 timeout 900 sh "tests/runtime/run-$g.sh" > "$V/$g.txt" 2>&1
   rc=$?; echo "$g rc $rc : $(tail -1 "$V/$g.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 done
 RIDGUNC=$V/k2 STABLE=$V/stable timeout 900 sh tests/runtime/run-stable-history.sh > "$V/stablehistory.txt" 2>&1
 rc=$?; echo "prompt of stable rc $rc : $(tail -1 "$V/stablehistory.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
+RIDGUN_EDITORS_STRICT=1 timeout 2400 sh tests/editors/run-editors.sh > "$V/editors.txt" 2>&1
+rc=$?; echo "editors rc $rc : $(tail -1 "$V/editors.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 missing=""
 for f in tests/runtime/run-*.sh; do
   b=$(basename "$f" .sh); g=${b#run-}

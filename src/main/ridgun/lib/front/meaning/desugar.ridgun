@@ -21,7 +21,7 @@
 import common.map
 import common.ast
 import common.names
-import front.read.parser
+import front.read.rtree.parser
 import front.meaning.alternatives
 import front.meaning.tree
 module :: desugar

@@ -7,8 +7,8 @@
 -- ============================================================
 import common.map
 import common.ast
-import front.read.lexer
-import front.read.parser
+import front.read.rtree.lexer
+import front.read.rtree.parser
 import common.names
 
 import front.meaning.resolve

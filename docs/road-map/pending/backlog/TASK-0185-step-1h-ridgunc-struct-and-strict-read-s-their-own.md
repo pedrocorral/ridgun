@@ -4,7 +4,7 @@ title: Step 1h: ridgunc struct and --strict read S; their own grammars go
 status: pending             # pending | going-on | blocked | completed
 created: 2026-12-13
 completed:
-requirements: [FR-COMP-041]
+requirements: [FR-COMP-047, FR-COMP-041]
 tests: []                   # TS-* to automate
 security: []                # VUL-* to address
 context_files: [docs/compiler/design/STONE.md, docs/compiler/design/04-front.md, src/main/ridgun/lib/tools/structure.ridgun]
@@ -34,6 +34,7 @@ policy:                     # a cycle for this task only (hotfix, release, ...);
 ## Decisions / open questions
 - The design (docs/compiler/design) is the owner's: it is read and followed, never edited. Where it seems wrong, the case goes to FINDINGS.
 ## Definition of done checklist
+- [ ] FR-COMP-047 points 11 to 13 for `ridgunc struct` and `--strict` over S: struct and strict of n lines, at n = 10 000 and 20 000; the time of the larger less than 3 times the smaller plus 300 ms, its peak memory less than 2.5 times, in a script of `tests/runtime` the gate runs (as `run-lexer.sh` of TASK-0178); and the compiler built by itself takes no more time or memory than the installed one. The places where such a stage goes quadratic are measured, not assumed: a list grown at its end, a recovery that reads an item again from its start, a search of every token for each comment.
 - [ ] Closed when: `ridgunc struct` and `--strict` read S; their scanners are absent (grep).
 - [ ] Every new or moved function has its test at its stage (values in, values out)
 - [ ] The compiler built by itself builds itself to the same bytes (fixed point)

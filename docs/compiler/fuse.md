@@ -11,7 +11,7 @@ Since 1.1.68.26 the files are in the folder of their phase (ADR-0045, 02; 0.3 of
 | File | Was | What it holds |
 |---|---|---|
 | `front/read/fusetext.ridgun` | `code.ridgun` | The type `RFuseTok` and the text of a fused loop: its tokens, its subscripts, what it gives. |
-| `front/read/parser.ridgun` (its end) | 13 functions of `parse.ridgun` | The reading of fused forms: the index of a read, the operands of a fused expression, the statements that scatter (`fuse operand`, `fuse index node`, `fuse scatter stmt` and what they call). |
+| `front/read/rtree/parser.ridgun` (its end) | 13 functions of `parse.ridgun` | The reading of fused forms: the index of a read, the operands of a fused expression, the statements that scatter (`fuse operand`, `fuse index node`, `fuse scatter stmt` and what they call). |
 | `front/meaning/fusing.ridgun` | `parse.ridgun` | Which expressions and statements become one fused loop, and the step that repeats. |
 | `front/check/fusecheck.ridgun` | `check.ridgun` | The shapes and kinds of the tensors of a fused loop. |
 | `middle/lower/fuselower.ridgun` | `lower.ridgun` | The element kinds of the leaves, the destinations and the moves. |

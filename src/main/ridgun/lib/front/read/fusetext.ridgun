@@ -1,7 +1,7 @@
 -- The text of a fused loop (the code that every phase and every back end reads) and its tokens.
 -- The fused loops over tensors (FR-COMP-031) are one feature with one file in the folder of each
 -- phase (02, ADR-0045): front/read/fusetext (the text of a fused loop), the reading of fused forms in
--- front/read/parser, front/meaning/fusing, front/check/fusecheck, middle/lower/fuselower.
+-- front/read/rtree/parser, front/meaning/fusing, front/check/fusecheck, middle/lower/fuselower.
 
 module :: fusetext
 

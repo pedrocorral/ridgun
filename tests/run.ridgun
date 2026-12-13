@@ -234,7 +234,7 @@ fn :: run sh capture String String Int => Int String Int Int
         out_f = cwd + "/.cmd_out.txt"
         time_f = cwd + "/.cmd_time.txt"
         script_f = cwd + "/.cmd_run.sh"
-        script_body = "#!/usr/bin/env bash\ncd \"" + cwd + "\" || exit 1\nulimit -v 4000000\nTIMEFORMAT='%3U %3S'\n{ time timeout " + (int to str timeout_s) + "s " + cmd + " > \"" + out_f + "\" 2>&1; } 2> \"" + time_f + "\"\nexit $?\n"
+        script_body = "#!/usr/bin/env bash\ncd \"" + cwd + "\" || exit 1\nulimit -v 4000000\nTIMEFORMAT='%3U %3S'\n{{ time timeout " + (int to str timeout_s) + "s " + cmd + " > \"" + out_f + "\" 2>&1; }} 2> \"" + time_f + "\"\nexit $?\n"
         write file out_f ""
         write file time_f ""
         write file script_f script_body

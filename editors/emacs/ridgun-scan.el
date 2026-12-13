@@ -35,7 +35,7 @@
     "tensor_u16_from_bytes tensor_u32_from_bytes tensor_interleave tensor_min tensor_max real_ceil "
     "str_starts_with str_contains read_file load_rg_source read_bytes write_bytes write_file "
     "shell_exec map seq_map par_map filter seq_filter par_filter fold list_dir file_lstat sys_os "
-    "sys_arch sys_mkdir sys_chmod sys_exec sys_chdir sys_getcwd sys_getenv sys_setenv sys_exit "
+    "sys_arch sys_mkdir sys_chmod sys_exec sys_chdir sys_getcwd sys_getenv sys_hasenv sys_setenv sys_exit "
     "sys_getuid sys_getgid sys_getpid sys_time_ms sys_time_ns sys_wall_time_ms crc32_range "
     "siphash13_range siphash13_range_low tensor_from_str tensor_u8_from_list tensor_to_str "
     "sys_read_into sys_write_from sys_deadline_ms sys_remaining_ms sys_sleep_ms sys_open_mode "

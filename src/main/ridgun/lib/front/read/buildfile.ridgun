@@ -6,9 +6,9 @@
 
 import common.ast
 
-import front.read.lexer
+import front.read.rtree.lexer
 
-import front.read.parser
+import front.read.rtree.parser
 
 module :: buildfile
 

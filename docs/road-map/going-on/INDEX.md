@@ -7,4 +7,5 @@
 | `TASK-0168-step-0-4-common-id-span-diag-and-graph-the-small-t.md` | Active task: Step 0.4: common/id, span, diag and graph, the small types every stage shares |
 | `TASK-0170-step-0-3-no-import-cycle-between-folders-the-instr.md` | Active task: Step 0.3: no import cycle between folders; the instruction type out of elf64, the parser out of modules |
 | `TASK-0169-step-0-2b-a-stage-gives-its-errors-as-diag-only-dr.md` | Active task: Step 0.2b: a stage gives its errors as Diag; only driver/ prints and exits |
+| `TASK-0178-step-1a-common-compose-the-token-and-the-lexer-of-.md` | Active task: Step 1a: common/compose, the token and the lexer of 04 stage 1a | `FR-COMP-041`, `FR-COMP-039`, `FR-COMP-008` |
 | `agents/` | The seats taken by agents (`aix agent claim | release | list`), one file each |

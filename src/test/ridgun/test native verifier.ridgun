@@ -21,7 +21,7 @@
 import common.ast
 import middle.lower.native
 import middle.lower.cpuops
-import front.read.lexer
+import front.read.rtree.lexer
 import front.meaning.modules
 import common.target
 

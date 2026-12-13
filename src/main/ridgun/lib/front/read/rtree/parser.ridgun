@@ -1,5 +1,5 @@
 -- ============================================================
--- src/main/ridgun/parser.ridgun
+-- src/main/ridgun/lib/front/read/rtree/parser.ridgun
 -- Self-Hosted Recursive-Descent Parser ([RToken] => RProgram)
 -- Full Ridgun v0.9.0 Spec: fn, op, type (sum & record), global,
 -- context, shared, hardware, @packed/@repr, tensors, einsum,
@@ -20,12 +20,12 @@
 -- ============================================================
 import common.map
 import common.ast
-import front.read.lexer
+import front.read.rtree.lexer
 import common.names
 import common.builtins
 import front.read.fusetext
 
-module :: parser
+module :: rparser
 
 -- ── Post-Parse Normalization (echo folding, mixfix, postfix ops) ──
 

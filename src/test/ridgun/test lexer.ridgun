@@ -1,0 +1,117 @@
+-- @tests TS-COMP-055
+-- aspect: result, errors, neighbours, targets, speed, memory
+-- The lexer of 04 stage 1a (front/read/lexer): the bytes of a file to tokens with spans, in one pass.
+--   result:     words and names, the longest mark (`->`, `...`, `||map`), numbers with `_`, hex,
+--               units and reals, texts with their code and a text inside that code, raw texts,
+--               comments and line breaks, each with the bytes it was written in;
+--   errors:     a number out of range, `0x` with no digit, a byte that is no part of the language,
+--               a text, its code or a text in single quotes not closed: each a diagnostic at its
+--               bytes, never a value made up; 9223372036854775808 is a token of its own;
+--   neighbours: `||mapper` is `||` and a word; `3_sx` is a number and a word; `{{`, `\{` and the
+--               escapes are read once, in the text; a character of several bytes is one bad token
+--               in code and a piece of a text in a text;
+--   speed and memory: with a number n, n lines of 17 tokens each (tests/runtime/run-lexer.sh);
+--   targets:    tests/runtime/run-lexer.sh builds these checks for LLVM and for the x86-64 encoder.
+import common.id
+import common.span
+import common.diag
+import common.compose
+import common.builtins
+import front.read.token
+import front.read.lexer
+
+fn :: assert true Bool String => Int
+      assert true True _ = 0
+      assert true False msg =
+        echo "[FAIL] {msg}"
+        1
+
+fn :: lexed String => Out [Token]
+      lexed src =  lex src (File 3) (mark spellings)
+
+fn :: shown String => String
+      shown src =  str join ((value (lexed src)) map (t => shown token src t)) " "
+
+fn :: shown token String Token => String
+      shown token src (Token TNewLine _) =  "nl"
+      shown token src t =  (kind of tok (tok_kind t)) + ":" + (str slice src (span_from (tok_span t)) (span_to (tok_span t)))
+
+fn :: kind of tok TokKind => String
+      kind of tok TWord =  "w"
+      kind of tok TName =  "N"
+      kind of tok (TNum v) =  "n" + (int to str v)
+      kind of tok TNumMin =  "min"
+      kind of tok TReal =  "r"
+      kind of tok TRaw =  "q"
+      kind of tok TTextOpen =  "open"
+      kind of tok (TTextPart p) =  "p[" + p + "]"
+      kind of tok TCodeOpen =  "code"
+      kind of tok TCodeClose =  "end"
+      kind of tok TTextClose =  "close"
+      kind of tok (TMark _) =  "m"
+      kind of tok TOpenParen =  "lp"
+      kind of tok TCloseParen =  "rp"
+      kind of tok TOpenBracket =  "lb"
+      kind of tok TCloseBracket =  "rb"
+      kind of tok TNewLine =  "nl"
+      kind of tok TComment =  "c"
+      kind of tok TBad =  "bad"
+
+fn :: errs String => [String]
+      errs src =  (diags (lexed src)) map (d => diag_text d)
+
+fn :: parts String => [String]
+      parts src =  part texts (value (lexed src))
+
+fn :: part texts [Token] => [String]
+      part texts [] =  []
+      part texts ((Token (TTextPart p) _):rest) =  [p] :: (part texts rest)
+      part texts (_:rest) =  part texts rest
+
+fn :: same String String String => Int
+      same got want what =  assert true (got == want) "{what}: got '{got}', want '{want}'"
+
+-- n lines of 17 tokens each, for the speed and the memory.
+fn :: lines source Int => String
+      lines source n =  (str join (line list n []) "\n") + "\n"
+
+fn :: line list Int [String] => [String]
+      line list k acc =
+        | k == 0 => acc
+        | otherwise => line list (k - 1) (["      f x{k} = g (x{k} + 12_KB) \"t {{{{x}}}} {{x{k}}}\" -- c"] :: acc)
+
+fn :: main => ()
+      main =  (cli args) ->
+        | (_:n:_) => echo (int to str (list len (value (lexed (lines source (str to int n))))))
+        | otherwise => unit checks
+
+fn :: unit checks => ()
+      unit checks =
+        e1 = same (shown "x1 = m.name + Some (3)") "w:x1 m:= w:m.name m:+ N:Some lp:( n3:3 rp:)" "words, names, marks and brackets"
+        e2 = same (shown "a->b == c || d ... e |. f [g]") "w:a m:-> w:b m:== w:c m:|| w:d m:... w:e m:|. w:f lb:[ w:g rb:]" "the longest mark at each byte"
+        e3 = same (shown "xs ||map f ||mapper") "w:xs m:||map w:f m:|| w:mapper" "a spelling that ends with a letter is not followed by one"
+        e4 = same (shown "1_000 0xFF 64_KB 2_s 3_sx 1.5 2.5E-7 1e9 9223372036854775807 9223372036854775808") "n1000:1_000 n255:0xFF n65536:64_KB n2000:2_s n3:3 w:_sx r:1.5 r:2.5E-7 r:1e9 n9223372036854775807:9223372036854775807 min:9223372036854775808" "numbers, units and reals"
+        e5 = assert true ((list len (errs "1_000 0xFF 64_KB 9223372036854775808")) == 0) "numbers in range give no diagnostic"
+        bad1 = "9223372036854775809 0x # . 0x1_0000_0000_0000_0000"
+        e6 = same (shown bad1) "bad:9223372036854775809 bad:0x bad:# bad:. bad:0x1_0000_0000_0000_0000" "what is no token is a bad token at its bytes"
+        e7 = same (str join (errs bad1) " | ") "integer literal '9223372036854775809' is out of range for Int (-9223372036854775808 .. 9223372036854775807) | a number written with `0x` needs a hex digit after it | unknown character '#' (code 35): it is not part of the language outside a text in quotes or a comment | unknown character '.' (code 46): it is not part of the language outside a text in quotes or a comment | integer literal '0x1_0000_0000_0000_0000' is out of range for Int (-9223372036854775808 .. 9223372036854775807)" "a diagnostic for each, in order"
+        e8 = assert true ((list nth or ((diags (lexed bad1)) map (d => span_to (diag_span d))) 0 0) == 19) "the diagnostic of a number is at its bytes"
+        e9 = same (shown "\"a{{x}}b\"") "open:\" p[a]:a code:{{ w:x end:}} p[b]:b close:\"" "a text with code"
+        e10 = same (shown "\"got {{f \"a {{n}} b\"}}!\"") "open:\" p[got ]:got  code:{{ w:f open:\" p[a ]:a  code:{{ w:n end:}} p[ b]: b close:\" end:}} p[!]:! close:\"" "a text inside the code of a text"
+        e11 = same (str join (parts "\"{{{{a}}}} \\{{b\\}} q\\\"x\"") "|") "{{a}} {{b}} q\"x" "doubled braces, escaped braces and quotes are read once"
+        e12 = same (str join (parts "\"x\\ny\"") "|") "x\ny" "an escape of a line break"
+        e13 = same (shown "'a {{b}} \\n'") "q:'a {{b}} \\n'" "a text in single quotes is as written"
+        e14 = same (shown "a -- note\n  b") "w:a c:-- note nl w:b" "comments and line breaks are tokens"
+        last = list last or (value (lexed "a -- note\n  b")) (Token TBad (Span (File 0) 0 0))
+        e15 = assert true ((span_from (tok_span last)) == 12 and (span_to (tok_span last)) == 13 and (file number (span_file (tok_span last))) == 3) "a span is the bytes of its token in its file"
+        e16 = same (str join (errs "\"abc") " | ") "this text is not closed: write `\"` at its end" "a text not closed"
+        e17 = same (str join (errs "\"{{x") " | ") "this text is not closed: write `\"` at its end | the code of this text is not closed: write `}}` after it (a brace of the text is `{{{{`)" "a text and its code not closed, the outer first"
+        e18 = same (str join (errs "'abc") " | ") "this text in single quotes is not closed: write `'` at its end" "a text in single quotes not closed"
+        e19 = same (shown "a }} b") "w:a bad:}} w:b" "a `}}` outside the code of a text is a bad token"
+        e20 = same (shown "x é y \"é\"") "w:x bad:é w:y open:\" p[é]:é close:\"" "a character of two bytes: one bad token in code, a piece of a text in a text"
+        e21 = same (shown "") "" "an empty file has no token"
+        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21)
+
+fn :: report Int => ()
+      report 0 =  echo "[PASS] test lexer"
+      report n =  echo "[FAIL] test lexer ({n} error(s))"

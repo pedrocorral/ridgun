@@ -1,18 +1,20 @@
 -- @tests TS-COMP-049
 -- aspect: result, errors, neighbours
 -- Unit tests of the small types every stage shares (08 step 0, 03 §1, 02 "Diagnostics", 09 §2):
--- common/map with a number and with a text for key, common/id, common/span, common/diag and the
--- components of common/graph.
+-- common/map with a number and with a text for key, common/id, common/span, common/diag, the
+-- components of common/graph, and the combiners of common/compose (09 §2).
 --   result:     each function gives what it must for values written by hand;
 --   errors:     a key that is not there gives the value asked for its absence; an internal
 --               error and an error stop the build, a warning does not;
 --   neighbours: the map by number and the map by text are one map: the same functions, the same
---               answers for the same order of keys.
+--               answers for the same order of keys; the diagnostics of the combiners keep the order
+--               of the steps that gave them.
 import common.map
 import common.id
 import common.span
 import common.diag
 import common.graph
+import common.compose
 import common.ast
 
 fn :: assert true Bool String => Int
@@ -101,7 +103,33 @@ fn :: unit checks => ()
         e17 = assert true ((sorted parts (parts or none (components 4 (v => edges in two v)))) == [[0], [1, 2, 3]]) "a node with no edge and a cycle of three are two components"
         long = parts or none (components 3000 (v => (v < 2999) -> | True => [v + 1] | False => [0]))
         e18 = assert true ((list len long) == 1 and (list len (list nth or long 0 [])) == 3000) "a cycle of 3000 nodes is one component"
-        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20)
+        -- compose
+        fa = error at ErrSyntax place "" "one"
+        fb = error at ErrSyntax place "" "two"
+        e21 = assert true ((value (plain 5)) == 5 and (diags (plain 5)) == [] and (texts of (diags (faults [fa] 5))) == ["one"]) "plain holds no diagnostic, faults holds its own"
+        chained = (faults [fa] 2) then (x => faults [fb] (x * 10))
+        e22 = assert true ((value chained) == 20 and (texts of (diags chained)) == ["one", "two"]) "then gives the value of the second step, with the diagnostics of both in their order"
+        given = (faults [fa] 2) give (x => x + 1)
+        e23 = assert true ((value given) == 3 and (texts of (diags given)) == ["one"]) "give applies a plain function and keeps the diagnostics"
+        all = gather [faults [fa] 1, plain 2, faults [fb] 3]
+        e24 = assert true ((value all) == [1, 2, 3] and (texts of (diags all)) == ["one", "two"]) "gather keeps the values and the diagnostics in the order of the list"
+        e25 = assert true (([1, 2, 3] each (x => x * 2)) == [2, 4, 6] and (flat [[1], [], [2, 3]]) == [1, 2, 3] and (flat []) == []) "each applies to every item; flat joins the lists in order"
+        e26 = assert true ((0 until stable toward five by (x => x)) == 5 and (9 until stable toward five by (x => x)) == 9) "until stable steps until the measure stays, and a value already stable is given back"
+        e27 = assert true ((0 until stable toward many by (x => x)) == 100000) "until stable takes 100 000 steps in a loop of constant depth"
+        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27)
+
+fn :: toward five Int => Int
+      toward five x =
+        | x < 5 => x + 1
+        | otherwise => x
+
+fn :: toward many Int => Int
+      toward many x =
+        | x < 100000 => x + 1
+        | otherwise => x
+
+fn :: texts of [Diag] => [String]
+      texts of ds =  ds map (d => diag_text d)
 
 fn :: report Int => ()
       report 0 =  echo "[PASS] test common"

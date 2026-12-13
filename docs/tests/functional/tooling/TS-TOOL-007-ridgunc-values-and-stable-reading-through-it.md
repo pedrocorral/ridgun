@@ -24,7 +24,7 @@ automated_in:
 | neighbours | `stable add gadget` on that file, `omni.lock` naming a library file | The file is the expected text: only the list changed, to `["one", "two", "gadget"]`, its comment kept; no `values` file in `.stable` (AC-3). |
 | errors | a task `"a{b}"`; a `project name` `"a" + "b"` | `stable tasks`, `stable info` end with status 1 and `build.ridgun:<line>:<column>: the value of '…' is not a literal` (AC-4). |
 | errors | a line `dependencies [String]` that is no declaration | `stable info` ends with status 1, the line `[ridgunc values] Error: at build.ridgun:4:…` and `build.ridgun cannot be read` (AC-7). |
-| speed, memory | `ridgunc values` on `src/main/ridgun/lib/front/read/parser.ridgun` (10 000 lines, 24 values) | Status 0, the value `no otherwise message`; at most 5 s and 512 MB of peak memory (`VmHWM` sampled every 20 ms; 375 ms and 90 MB on 2026-12-11). |
+| speed, memory | `ridgunc values` on `src/main/ridgun/lib/front/read/rtree/parser.ridgun` (10 000 lines, 24 values) | Status 0, the value `no otherwise message`; at most 5 s and 512 MB of peak memory (`VmHWM` sampled every 20 ms; 375 ms and 90 MB on 2026-12-11). |
 | context | `idem :: dependencies` with `["old", "pk"]` on the next line; `main` imports `pk.kit` | The build sees the package and prints `hello x! serving y!`; with `["old"]` the build fails (AC-6, FR-COMP-029). |
 
 ## Expected results (map to acceptance criteria)

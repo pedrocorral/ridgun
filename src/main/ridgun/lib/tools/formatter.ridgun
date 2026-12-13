@@ -8,7 +8,7 @@
 -- ============================================================
 
 import front.meaning.alternatives
-import front.read.lexer
+import front.read.rtree.lexer
 module :: formatter
 
 type FmtToken = FmtTok String Int

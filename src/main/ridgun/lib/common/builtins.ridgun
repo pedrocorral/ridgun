@@ -51,6 +51,32 @@ fn :: agent fn rows => [RBuiltinFn]
 fn :: list fn rows => [RBuiltinFn]
       list fn rows =  [BuiltinOp "seq_map" [True, False, False, True], BuiltinOp "par_map" [True, False, False, True], BuiltinOp "seq_filter" [True, False, False, True], BuiltinOp "par_filter" [True, False, False, True], BuiltinOp "map" [True, False, True], BuiltinOp "||map" [True, False, True], BuiltinOp "filter" [True, False, True], BuiltinOp "||filter" [True, False, True], BuiltinOp "fold" [True, False, True, True], BuiltinOp "map_in" [False, True, False, True], BuiltinOp "||map_in" [False, True, False, True], BuiltinFn "list_len" 1, BuiltinFn "list_nth_or" 3, BuiltinFn "list_last_or" 2, BuiltinFn "list_drop" 2]
 
+-- ── The table of marks (04 stage 1a) ──
+-- The spellings of the operators written with marks. The lexer takes the longest spelling that
+-- starts at a byte, so `->` is one mark and `- >` two; a new operator is a row here. An operator of
+-- `list fn rows` whose spelling starts with a mark (`||map`) is a mark too, so it has one row, there.
+-- `|.` and `||.` are rows so that the layout can say they are not part of the language (FR-COMP-041).
+fn :: mark spellings => [String]
+      mark spellings =  symbol marks :: (spelled with marks (list fn rows))
+
+fn :: symbol marks => [String]
+      symbol marks =  ["->", "::", "=>", "==", "!=", ">=", "<=", "||.", "||", "|.", "|", "...", ":", "=", ">", "<", "+", "-", "*", "/", "%", "@", "^", ","]
+
+fn :: spelled with marks [RBuiltinFn] => [String]
+      spelled with marks [] =  []
+      spelled with marks ((BuiltinOp w _):rest) =
+        | starts with a mark w => [w] :: (spelled with marks rest)
+        | otherwise => spelled with marks rest
+      spelled with marks ((BuiltinFn _ _):rest) =  spelled with marks rest
+
+fn :: starts with a mark String => Bool
+      starts with a mark w =  (str len w) > 0 and list contains (symbol marks map (m => str char at m 0)) (str char at w 0)
+
+-- What starts a comment, up to the end of its line. It starts with a mark byte, so the lexer asks
+-- for it before it reads a mark.
+fn :: comment start => String
+      comment start =  "--"
+
 -- The counters of the memory manager.
 fn :: check fn rows => [RBuiltinFn]
       check fn rows =  [BuiltinFn "cmm_live_blocks" 0, BuiltinFn "cmm_cond_spared" 0, BuiltinFn "cmm_cond_freed" 0, BuiltinFn "cmm_same_ptr" 2]
