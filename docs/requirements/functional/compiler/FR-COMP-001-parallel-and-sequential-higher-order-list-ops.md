@@ -69,6 +69,13 @@ means parallel everywhere in Ridgun.
   through a lambda. A shorter function whose name is the start of a longer one is still chosen
   when the words stop there (`xs map add one` beside `add one to the number`).
 
+## Deviations of the installed compiler
+Checked on 1.1.68, 2026-12-13. The text above is the rule; these are the places where the
+compiler does not follow it.
+- Section 3 (`||map`, `||filter`): a list of two or more elements does not go to the workers.
+  On a machine with 16 processors a `||map` over 4 elements of 183 ms each takes 729 ms, the
+  time of `map`; over 64 elements it is about 8 times faster (FR-COMP-009, deviations).
+
 ## History
 - 2026-12-13: the signatures and AC1 to AC3 gave the function first (`map square [1, 2, 3, 4]`).
   Since 1.1.32 the collection comes first (ADR-0033 point 4, FR-COMP-014 point 1); run on 1.1.68.
