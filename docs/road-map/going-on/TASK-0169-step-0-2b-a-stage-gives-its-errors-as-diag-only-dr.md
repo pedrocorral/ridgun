@@ -21,11 +21,11 @@ policy:                     # a cycle for this task only (hotfix, release, ...);
 No stage prints or exits: each gives its result and a list of `Diag`; `driver/report` sorts them by file and place, prints them once and decides the exit code (02, the driver, points 2 and 3).
 ## Plan
 - [x] Inventory: each call of an I/O built-in left outside `driver/` (`sh tests/runtime/run-ratchets.sh` counts 52 after TASK-0167): `front/`, `middle/`, `common/timing`, `tools/structure`, and the refusals inside `back/` that TASK-0167 left because they need `Diag` or `ice` (`arm64 too far`, `arm64 too many slots`, `arm64 checked`, `unsigned target error`, `wasm bad runtime`, `wasm rt call`, `x86 flat placed`, `back end fault`, `lookup label offset`, `patch ud2 fail`)
-- [ ] The errors the stages give today (`RTypeError`, `RError`) are written as `Diag` by one function each, at the edge, until the stages give `Diag` themselves (steps 2 and 3)
+- [x] ~~The errors the stages give today (`RTypeError`, `RError`) are written as `Diag` by one function each, at the edge~~: moved to TASK-0172 and TASK-0173 (see Decisions)
 - [x] `--timings` and the dumps go to the driver: a stage does not read the clock
-- [ ] `common/diag` needs a span for every error (its printer has no place-less form, 02): each error of today that has no place (`Fault k "" t`, `type error: …`) gets the span of what it is about (a whole file is the span of its bytes); the cases whose text changes say so
-- [ ] `kind word` and `format fault` of `typecheck` go when the errors print through `diag lines`: one list of words for the kinds (`docs/compiler/diag.md`)
-- [ ] One file at a time, a commit each; the cases of errors say whether a message moved or changed
+- [x] ~~`common/diag` needs a span for every error~~: moved to TASK-0172 and TASK-0173
+- [x] ~~`kind word` and `format fault` of `typecheck` go~~: moved to TASK-0173
+- [x] One file at a time, a commit each (1.1.68.27 to 1.1.68.31)
 - [x] The I/O ratchet reaches 0 outside `driver/` and `ridgunc/main.ridgun`
 ## Progress log (append-only, newest last)
 - 2026-12-13: created from docs/compiler/design/08-migration.md (ADR-0047), at the owner's request; it starts after TASK-0168, TASK-0167.
@@ -135,12 +135,20 @@ No stage prints or exits: each gives its result and a list of `Diag`; `driver/re
   means differ by 0.13 s and no memory, inside the spread of each compiler.
 
 ## Exact next actions
-1. The errors of the stages as `Diag` at the edge (`RTypeError`, `RError` made `Diag` where the driver
-   says them), then the spans and `kind word` / `format fault`, as 08 step 0.2b plans; the gate once
-   at the end of the step.
+1. The gate once, then close the task (`aix task done`), with TASK-0170.
 
 ## Decisions / open questions
 - The design (docs/compiler/design) is the owner's: it is read and followed, never edited. Where it seems wrong, the case goes to FINDINGS.
+- 2026-12-13: the errors as `Diag` move to the steps that write their stages again: `RError` (the
+  meaning) to TASK-0172, `RTypeError` (the types) to TASK-0173. Why: 08 step 0 closes on the I/O
+  ratchet, the import cycles and the stages the driver calls, all three met; it does not ask for
+  `Diag`. A `Diag` needs a `Span` (a file by number, a range of bytes); the errors of today carry
+  their place as text (`file:line:col`), so a `Diag` made at the edge would find the place again by
+  reading that text, which `common/span` forbids (02, "a place is never found again by searching
+  text"), and would be a second path that step 2 deletes (law 7). The new trees N and T carry the
+  span of every node: there each error is a `Diag` at its cause, with no adapter. Not chosen: the
+  adapter at the edge (both reasons above); spans added to the old trees now (the trees steps 2 and
+  3 replace, written twice).
 ## Definition of done checklist
 - [ ] Closed when: The I/O ratchet is 0 outside `driver/`; every stage is a function the driver calls (08 step 0, closed when).
 - [ ] Every new or moved function has its test at its stage (values in, values out)

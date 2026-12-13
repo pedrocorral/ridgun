@@ -23,6 +23,7 @@ The checks of 05: type, unify, infer, the typed tree T, matrix, cover, marks and
 - [ ] Split in tasks of a day before it starts
 - [ ] T, its verifier and its printer first
 - [ ] The agent step as a type the inference can say (FINDINGS E50), and the restriction of operands (E54), decided in 05 before code
+- [ ] The errors of the types (`RTypeError`) are `Diag` at the span of their cause, made by the stage, said by the driver through `diag lines`; `kind word` and `format fault` go, with one list of words for the kinds (`docs/compiler/diag.md`); the cases whose text changes say so (moved from TASK-0169)
 - [ ] A3 and the comparison run; each program that built only by first-branch typing goes to the owner (08 step 3, expect)
 - [ ] In the change that makes T the path: delete the old checker and A2
 - [ ] The calls of `key map get` (a value for a missing key) in the files this step writes again go: each place says what a missing key means (a case of its own, a `Diag`, or `ice`); the ratchet "a value for a missing key" is lowered to what is left

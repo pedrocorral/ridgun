@@ -23,6 +23,7 @@ The meaning of 04 stages 3 and 4: files, symbols, scope, declare, template, read
 - [ ] Split in tasks of a day before it starts
 - [ ] N, its verifier and its printer first
 - [ ] The names of modules by number: the time of `module names` grows with their number, not its square (FINDINGS E57); golden tests from the examples of ADR-0031 and FR-COMP-014
+- [ ] The errors of the meaning (`RError`, and the `Fault` texts of the loader and of `resolve`) are `Diag` at the span of their cause, made by the stage, said by the driver through `diag lines`; an error of today with no place gets the span of what it is about (a whole file is the span of its bytes); the cases whose text changes say so (moved from TASK-0169)
 - [ ] A2 and the comparison run (08): old stage and new stage plus adapter print the same
 - [ ] In the change that makes N the path: delete the old parser, `resolve.ridgun`, the loading and the prelude string of `modules.ridgun`, `expand cpu ops`, the lambda lifter of `desugar.ridgun`, `shadow builtins`, the lists of keyword words (one table, FINDINGS E41)
 - [ ] The calls of `key map get` (a value for a missing key) in the files this step writes again go: each place says what a missing key means (a case of its own, a `Diag`, or `ice`); the ratchet "a value for a missing key" is lowered to what is left
