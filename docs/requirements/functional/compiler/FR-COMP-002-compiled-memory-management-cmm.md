@@ -44,7 +44,8 @@ freed is fixed by the program, and is the same in every run.
    holders a new value is made and the others see no change.
 7. **A tensor is written through.** A write of an element, a row or a column changes the tensor
    for every holder (FR-COMP-011 point 5): a function that is given a tensor and writes it changes
-   the caller's tensor.
+   the caller's tensor. (The installed compiler does not do so for a write of every element with
+   two indexes: FR-COMP-010 AC-4.)
 8. **Nothing is lost and nothing is freed twice.** When a program ends normally, every heap value it
    made has been freed once.
 

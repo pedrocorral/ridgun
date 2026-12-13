@@ -44,7 +44,8 @@ guarantees without the limits that some of them have today.
 5. **Tensors (`OPT-004`, `OPT-005`, `OPT-011`, `OPT-012`).**
    - A tensor of one or two dimensions is allocated and filled in one pass over its elements.
    - An element read or write, a row or column write, and a map in place allocate nothing and touch
-     no count of the tensor. A write changes the tensor's own buffer. A row or column read makes one
+     no count of the tensor. A write changes the tensor's own buffer (not so today for a
+     write of every element with two indexes: FR-COMP-010 AC-4). A row or column read makes one
      new tensor by one copy of its elements, with no element boxed.
    - A tensor changed inside a function it was given to is changed for the caller, and statements run
      in the order written.
