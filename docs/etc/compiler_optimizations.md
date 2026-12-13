@@ -1,6 +1,7 @@
 # Ridgun Compiler Optimization Catalog (`ridgunc`)
 
-**Requirement Traceability**: `FR-COMP-002`, `FR-COMP-004`, `FR-COMP-010`, `FR-COMP-011`
+**Requirement Traceability**: `FR-COMP-002`, `FR-COMP-004`, `FR-COMP-010`, `FR-COMP-011`, `FR-COMP-047`, `ADR-0048`
+**What a new implementation must keep**: FR-COMP-011 states each entry below as behaviour with its measure of time and memory; FR-COMP-047 states the general rule each is an instance of; `docs/compiler/design/16-optimizations.md` says where each rule lives. This file records how the present code obtains them.
 **Primary Modules**: `src/main/ridgun/lib/middle/lower/compiler.ridgun`, `src/main/ridgun/lib/back/gen/x86_64.ridgun`
 
 ## Overview

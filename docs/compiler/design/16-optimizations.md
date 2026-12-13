@@ -2,14 +2,16 @@
 id: DESIGN-COMP-16
 title: The optimizations of the catalog as general rules of the design
 status: accepted
-related: [ADR-0047, FR-COMP-002, FR-COMP-004, FR-COMP-010, FR-COMP-011, FR-COMP-031, FR-COMP-036, DESIGN-COMP-STONE, DESIGN-COMP-03, DESIGN-COMP-06, DESIGN-COMP-07, DESIGN-COMP-13, DESIGN-COMP-14]
+related: [ADR-0047, ADR-0048, FR-COMP-047, FR-COMP-002, FR-COMP-004, FR-COMP-010, FR-COMP-011, FR-COMP-031, FR-COMP-036, DESIGN-COMP-STONE, DESIGN-COMP-03, DESIGN-COMP-06, DESIGN-COMP-07, DESIGN-COMP-13, DESIGN-COMP-14]
 read_when: Before writing any pass of stage 8, the ownership pass, the calling rule or the LLVM generator; before saying that a change keeps the speed and the memory of today.
 ---
 # 16 — The optimizations of the catalog as general rules
 
 `docs/etc/compiler_optimizations.md` lists 23 optimizations (`OPT-001` to `OPT-023`), one rule ("tail
-calls stay last") and four contracts with the memory management. FR-COMP-011 makes many of them
-requirements with acceptance tests. The files 00 to 15 did not name them. This file does: each one is
+calls stay last") and four contracts with the memory management. FR-COMP-011 requires each as
+behaviour with a measure of time and memory; FR-COMP-047 requires the general rule each is an
+instance of, with no shape, name or size at which it stops (ADR-0048, which lists the seven mistakes
+of the present code that these rules answer). The files 00 to 15 did not name them. This file does: each one is
 a **general rule with one home**, or it is already the result of a rule the design had. None is a
 clause for a name or for a shape. Where a rule was missing, it is added here and in its stage.
 
@@ -64,7 +66,8 @@ shared by every call. Only `same` parameters are copied for, so the copies are f
 parameter are this one rule. They are Ridgun code of the runtime library; no stage knows their names.
 
 **R8. No call receives the address of a slot.** In LLVM the slots are local values that no call
-takes, so LLVM keeps them in registers. A direct call passes its arguments by value. A function
+takes, so LLVM keeps them in registers. A direct call passes its arguments by value, for any number of parameters and of slots: a size
+changes how many registers are used, never whether the rule holds (FR-COMP-047 point 9). A function
 reached through a closure has a second entry that reads them from the closure's call and calls the
 first. An entry of the runtime that must write through an address gets a temporary. `OPT-009`,
 `OPT-013` and `OPT-015` were three repairs of this one fact.
@@ -141,6 +144,12 @@ fn :: own function MFn Modes => MFn
   pass named in §3. A pass is not done while one of them is slower or larger than today.
 - The comparison run of the migration (08) compares time and peak memory, not only results, for each
   of those cases and for the compiler building itself.
+- Each rule has a case at two sizes that bounds the ratio of the times and the peak memory, on
+  every back end, in the gate (FR-COMP-047 points 12 and 13). One time at one size does not show a
+  cost that grows with the square of the input.
+- The compiler is under the same rule: each stage grows by at most `n log n` in its input (the
+  `Cost` section of each of 04 to 07), and the self-build is not slower or larger (FR-COMP-047
+  point 11).
 - The catalog's last rule stays a rule of work: every run has a limit of memory and of time.
 
 ## 5. What is not shown yet

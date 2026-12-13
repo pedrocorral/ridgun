@@ -1,39 +1,60 @@
 ---
 id: FR-COMP-002
-title: Ridgun Memory Management (RMM) — RMM1 (CMM Linear & Conditional) and RMM2 (Assignment & Cascaded Structure Counting)
+title: Memory is managed without a collector — freed at the last use, counted only when shared (RMM1, RMM2)
 status: implemented
 priority: must
 created: 2026-10-19
-updated: 2026-10-19
+updated: 2026-12-13
 depends_on: []
+related:
+  - ADR-0048
+  - FR-COMP-011
+  - FR-COMP-047
 verified_by: [TS-COMP-002]
 ---
-# FR-COMP-002 — Ridgun Memory Management (RMM): RMM1 (CMM) and RMM2
+# FR-COMP-002 — Ridgun Memory Management (RMM): RMM1 and RMM2
+
+Until 2026-12-13 this text named a table of aliases (`RCmmAlias`), a guard (`rg_cmm_drop_unless`)
+and a box (`CmmBox<T>`). None is in the sources or the runtime. The behaviour they described is
+what follows, and the traces of AC2 are unchanged (ADR-0048 point 7).
 
 ## Statement
-The `ridgunc` native compiler SHALL manage heap memory deterministically without a tracing Garbage Collector (GC) through **Ridgun Memory Management (RMM)**, structured into two active policies (with **RMM3** reserved for a future aggressive optimization pass):
-1. **`RMM1` — Compiled Memory Management (CMM Linear + Conditional)**:
-   - For statically known control flow over non-nested bindings, the compiler determines the exact last-use statement of every local variable at compile time, emitting `rg_cmm_move` on returned variables, unconditional `rg_cmm_drop` when no compile-time may-aliases remain live, and **Conditional CMM pointer-identity guards** (`rg_cmm_drop_unless(&mut lv_x, &[&lv_c, ...])`, i.e. `if ptr(x) != ptr(c) { free(x) }`) when branching aliases (`c = choose_list cond a b`) have overlapping lifetimes.
-2. **`RMM2` — Assignment & Cascaded Structure Counting (Anonymous Functions, Nested Containers & Multi-thread)**:
-   - For dynamic control flow (anonymous functions / higher-order callbacks), nested data structures (`xs = [a, b, ..., z]`, `xs[3] = a`), and multi-threaded sharing:
-     - Primitive scalars (`Int`, `Real`, `Bool`, `Unit`) SHALL NOT be reference-counted.
-     - Heap structures (`List`, `Tuple`, `Adt`, `Tensor`, `Str`) SHALL carry their own counter (`rc`), incremented (`+1`) on variable or slot assignment (`b = a`, `xs[3] = a`), untouched (`+0`) on read-only borrows, moved without decrement on `return`, and decremented (`-1`) at variable death (when not returned).
-     - When a parent structure's counter reaches `0`, it SHALL be destroyed and SHALL decrement (`-1`) each of its direct child structures one by one, recursively freeing any child whose counter reaches `0`.
+`ridgunc` SHALL manage the memory of every program with no tracing collector. When each value is
+freed is fixed by the program, and is the same in every run.
+1. **What is counted.** `Int`, `Real`, `Bool` and `()` are words: they have no count and are never
+   freed. A list, a tuple, a record or constructor value, a tensor and a text are heap values; each
+   has one count of its holders.
+2. **`RMM1`: when the flow is known, no count is touched.** A heap value held by one name is freed
+   right after the last use of that name, on every path. A value that is returned is moved to the
+   caller and not freed. A value that is only read (passed to a function that does not keep it,
+   matched, a field or element read) keeps its count as it is.
+3. **A value that two names may hold.** When the compiler cannot tell whether two live names hold
+   the same value (`c = choose list cond a b`), the value is freed after the last use of the last
+   name that holds it, and not before. No name is left holding freed memory.
+4. **`RMM2`: when a value is shared, it is counted.** Giving a heap value one more holder (a second
+   name, an element of a list, a field, a captured value, another thread) adds one. A holder that
+   ends takes one away. At zero the value is freed, and each heap value it holds loses one holder
+   in turn, one by one.
+5. **At a call.** For each parameter the callee either keeps the value or only reads it. A value
+   given to a parameter that keeps it is moved when this is its last use, and gets one more holder
+   when it is not. A value given to a parameter that only reads it changes no count, and the caller
+   still holds it. A function reached as a value, and an exported one, keep every parameter.
+6. **A value with more than one holder is never changed in place.** A list, a text or a record that
+   is updated when it has one holder may be written in place (FR-COMP-011, FR-COMP-047); with more
+   holders a new value is made and the others see no change.
+7. **A tensor is written through.** A write of an element, a row or a column changes the tensor
+   for every holder (FR-COMP-011 point 5): a function that is given a tensor and writes it changes
+   the caller's tensor.
+8. **Nothing is lost and nothing is freed twice.** When a program ends normally, every heap value it
+   made has been freed once.
 
 ## Rationale
-Pure static liveness (`RMM1` / CMM) eliminates runtime reference counting completely when the execution graph and variable relationships are statically visible at compile time (including static branching such as `c = choose_list cond a b` via pointer-identity guards `ptr(x) != ptr(c)`). When anonymous functions make control flow opaque at compile time or when structures nest inside other structures (`xs = [a..z]`, `xs[3] = a`), `RMM2` provides a unified, leak-free, and use-after-free-proof mechanism across both single-threaded and multi-threaded execution without touching counters on read-only operations or function returns.
+When the compiler sees who holds a value, it frees the value at a fixed point with no counting
+(`RMM1`). When functions as values, nested values or threads hide that, one count for each value
+gives the same safety (`RMM2`). Reads touch no count in either case, so the cost of memory is paid
+where a value is shared and nowhere else. `RMM3` stays reserved for a later pass.
 
-## Functional Specification
-
-### 1. Policy `RMM1`: Linear & Conditional CMM (`rg_cmm_move`, `rg_cmm_drop`, `rg_cmm_drop_unless`)
-- For every statement sequence (`EBlock`, `EWhere`, `FnCase`), the compiler SHALL compute the static last-use statement of each local variable `v` and build the compile-time **Ancestor May-Alias Table (`RCmmAlias`)**.
-- Immediately after the statement containing the last use of any local variable `x`:
-  - **Linear CMM (`LivePeers(x) == []`)**: If no other variable sharing an ancestor with `x` is live after that statement, the compiler SHALL emit `rg_cmm_drop(&mut lv_x)`.
-  - **Conditional CMM (`LivePeers(x) == [y_1, ..., y_k]`)**: If variables `y_1, ..., y_k` sharing a compile-time ancestor with `x` remain live after that statement, the compiler SHALL emit `rg_cmm_drop_unless(&mut lv_x, &[&lv_y1, ...])` (`if ptr(x) != ptr(y_1) && ... { free(x) }`).
-- On `return v`, the compiler SHALL emit `rg_cmm_move(&mut lv_v)` so the returned variable is transferred without deallocation.
-
-### 2. Canonical `choose_list` Lifecycle Trace (`RMM1`)
-Given:
+## The trace that fixes point 3
 ```ridgun
 a = make_a ()
 b = make_b ()
@@ -41,18 +62,17 @@ c = choose_list cond a b
 print_list a
 consume_list c
 ```
-- After `c = choose_list cond a b`: `b` has no further uses while `c` is live $\rightarrow$ `rg_cmm_drop_unless(&mut lv_b, &[&lv_c])`.
-- After `print_list a`: `a` has no further uses while `c` is live $\rightarrow$ `rg_cmm_drop_unless(&mut lv_a, &[&lv_c])`.
-- After `consume_list c`: `c` has no further uses and no live peers $\rightarrow$ unconditional `rg_cmm_drop(&mut lv_c)`.
-
-### 3. Policy `RMM2`: Assignment & Cascaded Structure Counting (`CmmBox<T>`)
-- Primitive types (`Int`, `Real`, `Bool`, `Unit`) are unboxed stack values with no counter.
-- Heap structures (`CmmBox<T>`) start with `links = 1` upon allocation:
-  - Assigning `b = a` or `xs[3] = a` (or inserting `a` into `xs = [a, b, ..., z]`) increments `a`'s link count by `+1`.
-  - Returning a variable (`return x`) moves `x` without decrementing its link count.
-  - Dropping a non-returned variable decrements its link count by `-1`; when a parent container's link count reaches `0`, it frees the container and decrements (`-1`) each child element one by one, freeing any child whose count reaches `0`.
+- After line 3, `b` is not used again. It is freed there unless `c` is `b`.
+- After line 4, `a` is not used again. It is freed there unless `c` is `a`.
+- After line 5, the value `c` holds is freed.
+Each of the two values is freed once, at the earliest point where no live name holds it.
 
 ## Acceptance Criteria
-- AC1: `ridgunc` implements `RMM1` (CMM liveness + `RCmmAlias` conditional pointer-identity guards) and `RMM2` (`CmmBox<T>` assignment & cascaded child teardown).
-- AC2: `cmm_trace_elegir True` produces `(2, 1, 1, 0, 1, 1)`, `cmm_trace_elegir False` produces `(2, 2, 1, 0, 1, 1)`, and `cmm_trace_cascada` passes in `src/test/ridgun/test_core_language.ridgun`.
-- AC3: Self-hosted Stage 1 and Stage 2 bootstrap of `ridgunc` and `stable` and all 4 Ridgun test suites pass with 0 errors.
+- AC1: no program built by `ridgunc` links or runs a tracing collector; words are never counted
+  (points 1 and 2).
+- AC2: `cmm_trace_elegir True` gives `(2, 1, 1, 0, 1, 1)`, `cmm_trace_elegir False` gives
+  `(2, 2, 1, 0, 1, 1)`, and `cmm_trace_cascada` passes in `src/test/ridgun/test_core_language.ridgun`.
+- AC3: the self-hosted stage 1 and stage 2 of `ridgunc` and `stable` build, and every Ridgun test
+  suite passes with 0 errors.
+- AC4: every case that reports live blocks at its end reports none it did not keep on purpose
+  (point 8), and the cases of FR-COMP-011 keep their bounds of memory.

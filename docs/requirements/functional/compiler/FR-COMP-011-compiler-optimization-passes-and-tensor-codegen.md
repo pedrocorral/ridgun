@@ -1,78 +1,119 @@
 ---
 id: FR-COMP-011
-title: Compiler Optimization Catalog, O(N) Contiguous Tensor Allocation, In-Place Tensor Mutation, and Ephemeral SHA-256 Fusion
+title: What compiled programs keep in time and memory (the optimization catalog)
 status: implemented
 priority: must
 created: 2026-10-24
-updated: 2026-11-16
+updated: 2026-12-13
 depends_on:
   - FR-COMP-002
   - FR-COMP-004
   - FR-COMP-010
+related:
+  - ADR-0048
+  - FR-COMP-047
 verified_by: [TS-COMP-011]
 ---
-# FR-COMP-011 — Compiler Optimization Catalog, O(N) Contiguous Tensor Allocation, In-Place Tensor Mutation, and Ephemeral SHA-256 Fusion
+# FR-COMP-011 — What compiled programs keep in time and memory
 
 ## Statement
-The `ridgunc` native compiler SHALL maintain a documented catalog of compile-time and codegen optimization passes (`docs/etc/compiler_optimizations.md`) and SHALL implement the following general-purpose optimizations for `Tensor[...]` operations and cryptographic/string hot loops without introducing high-level algorithm-specific built-ins:
+Every program built by `ridgunc` SHALL have the guarantees below. Each is stated by what the
+program does and what it costs, not by how the compiler obtains it (ADR-0048). The catalog
+`docs/etc/compiler_optimizations.md` says how the present code obtains each (`OPT-NNN`);
+`docs/compiler/design/16-optimizations.md` says which general rule of the design obtains it.
+A change of the compiler SHALL keep every one of them (point 13). FR-COMP-047 states the same
+guarantees without the limits that some of them have today.
 
-1. **OPT-001..OPT-003 (Baseline Cataloged Passes)**:
-   - **OPT-001 — Arithmetic Leaf & Tuple-Return Inlining (`RInlineExprEntry`, `RInlineTupleEntry`)**: Inline pure arithmetic leaf functions and eliminate heap tuple allocation on destructured multi-return calls (`a, b, c, d = f ...` and `v_(0), v_(1), ... = f ...`).
-   - **OPT-002 — Self-Tail-Call Optimization (TCO) & Recursive Concatenation (`EBin OpConcat`) Move Lowering**: Reuse stack frames on self-tail calls (`NRebindSlot` + `NJump 0`) and move last-use local variables in recursive string/list concatenation (`RG-085`).
-   - **OPT-003 — RMM1 Static Liveness & Conditional Pointer-Identity Drop (`RCmmAlias`)**: Free non-escaping heap values deterministically at static last use without runtime reference-count churn on read-only borrows.
-
-2. **OPT-004 — $\mathcal{O}(N)$ Direct Contiguous `Tensor` Allocation (`:tensor-zeros:`)**:
-   - Creating a 1D or 2D tensor (`Tensor[T * d1]` or `Tensor[T * d1 * d2]`) SHALL allocate the flat contiguous 64-bit element buffer (`data_box`) and shape vector (`shape_box`) directly in a single $\mathcal{O}(N)$ pass (`rep stosq` / `mmap` slab) rather than constructing nested Ridgun lists with `++` in $\mathcal{O}(d_1^2)$.
-   - Multi-megabyte 2D tensors (e.g., `Tensor[U64 * 160000 * 16]`, ~20 MiB) SHALL initialize in `< 50 ms` without hanging or exhausting list memory.
-
-3. **OPT-005 — Zero-Allocation `Tensor` Subscript Reads (`NIndex`), In-Place Mutation (`NIndexSet`), and Argument Mutation Preservation**:
-   - Scalar element reads `m_(i)` and `m_(i, j)` on 1D/2D `Tensor`s SHALL read directly from the contiguous `data_ptr` buffer in registers without allocating temporary `slots`/`indices`/`strides` heap vectors and without atomic refcount churn on the base tensor.
-   - Scalar element writes `m_(i) = val` and `m_(i, j) = val` (`NIndexSet`), row/column slice writes (`m_(r,) = v`, `m_(,c) = v`), and in-place maps (`map f in m_(i,)`, `map f in m_(,j)`, `map f in m_ij`) SHALL mutate the underlying `data_ptr` buffer in-place without cloning `data_box` or allocating a new `RVal` wrapper.
-   - Mutating a `Tensor` passed as a function argument inside a helper function (including functions returning `()` or `Int`) SHALL mutate the caller's `Tensor` in-place, and statement execution order SHALL be preserved.
-   - Element-wise bitwise Hadamard operations (`A_ij xor B_ij`, `A_ij and B_ij`, `A_ij or B_ij`) and column slicing (`m_(,c)`) SHALL operate directly on contiguous `Tensor` buffers without intermediate $\mathcal{O}(N^2)$ list concatenations.
-
-4. **OPT-006 — Zero-Allocation `sha256_raw` Direct Digest & Ephemeral Concatenation Fusion (`sha256_raw (a + b)`)**:
-   - `sha256_raw` (`NCallBuiltin 36`) SHALL write the 32 big-endian digest bytes directly into a 32-byte `String` without intermediate ASCII hex formatting (`core::fmt::write`) or hex-to-byte parsing, and without heap-allocating a padded copy of the input when hashing in blocks.
-   - When `sha256_raw` is applied to a string concatenation expression `sha256_raw (a + b)` (the canonical HMAC/PBKDF2 pattern `sha256 raw (opad + (sha256 raw (ipad + u)))`), the compiler SHALL fuse the operation (`NCallBuiltin 89`) to hash the byte slices of `a` and `b` sequentially (caching the 64-byte first-block midstate when `len(a) == 64`) without allocating or freeing the temporary concatenated string `a + b` on the heap.
-
-5. **OPT-008 — Inline LLVM IR Register Fast-Paths (`NBinOp`, Slot Operations, 64-Bit `U64` Heap Boxing, and `str_char_at`)**:
-   - The LLVM IR backend (`llvm.ridgun`) SHALL execute arithmetic, comparison, and bitwise operations (`+`, `-`, `*`, `/`, `%`, `==`, `!=`, `>`, `<`, `>=`, `<=`, `and`, `or`, `xor`, `shl`, `shr`, `rotr`, `rotl`) and slot/boolean operations (`NCloneSlot`, `NStoreSlot`, `NRebindSlot`, `NCmmDropSlot`, `NDropVal`, `NAsBool`) directly in LLVM IR via `opt -O2` + `llc -O2` without calling external `.rt` helpers on immediate `Int`/`Bool` values.
-   - `@__rg_box_i64` SHALL preserve all 64 bits of unsigned/signed 64-bit integers (`U64`) when `bit 63 != bit 62` (`0x4000000000000000 .. 0xBFFFFFFFFFFFFFFF`) by storing the 64-bit integer heap tag `-9223372036854775808` (`0x8000000000000000`) at offset 0 of the `RVal` buffer, and `NBinOp` / `NNot` / `Tensor` indexing SHALL unbox and operate on full 64-bit `U64` values transparently.
-   - `str_char_at` (`NCallBuiltin 40` and `NCallBuiltin 91` for local string variables) SHALL read the unsigned byte directly from the string's `dptr` buffer in LLVM IR without cloning or dropping the `String` when borrowing a local variable.
-
-6. **OPT-009..OPT-014 — Unrolled Frame SROA, `!invariant.load` Tensor Metadata CSE/LICM, Zero-Boxing Row/Col Slice & Set Built-ins (`92..95`), SIMD-Vectorized Flat Hadamard & 2D `NEinsum`, Direct Register Calling Convention (`@__rg_fn_{fid}_reg`), and HOF Direct-Call Specialization**:
-   - **OPT-009 — Unrolled Constant-Offset Frame Prologue/Epilogue & Direct `NCallFn` in `Tensor` Maps**: Unrolls function prologue (`0..arity-1` from `%args`, `arity..num_slots-1` zeroed), `NClearLocals`, and function epilogue (`epilogue_exit:`) into constant-offset `getelementptr` + `@__rg_fast_drop_val` for non-TCO functions (`fid >= 5`, `num_slots <= 24`), passes `i64` values by value to `@__rg_tensor_index_*_slow` so `%frame` pointers never escape, and emits direct `NCallFn` instead of `NCallIndirect1` in `map f m_(i,)` / `map f in m_(i,)` / `map f in m_(,j)` / `map f in m_ij` when `f` is a top-level unary function.
-   - **OPT-010 — `!invariant.load !0` on Immutable `Tensor` Metadata**: Marks all `Tensor` `tag`, `shdr`, `dhdr`, `sptr`, `rk`, `d0`, `d1`, `dptr`, and `len` loads in `llvm.ridgun` with `!invariant.load !0`, and marks `@__rg_rt_alloc_buf` and `@__rg_rt_box_rc_vec` return pointers `noalias` so `opt -O2` (`EarlyCSE` / `GVN` / `LICM`) hoists all pointer indirections and bounds checks out of loops and multi-index functions.
-   - **OPT-011 — Hardware `rep movsb`/`rep stosb`/`rep stosq` & Zero-Boxing Row/Col Slice & Set (`NCallBuiltin 92..95`)**: Inlines hardware `rep movsb` / `rep stosb` in `@__rg_memcpy` / `@__rg_memset` and `rep stosq` in `@__rg_builtin_tensor_fill`, and lowers `m_(r,)` (`92`), `m_(r,) = v` (`93`), `m_(,c)` (`94`), and `m_(,c) = v` (`95`) to unboxed `i64` memory/strided copies with zero per-element boxing/unboxing.
-   - **OPT-012 — SIMD-Vectorized Flat Hadamard (`+`, `-`, `*`, `and`, `or`, `xor`) & Cache-Friendly 2D `NEinsum` (`@__rg_fast_einsum`)**: Hoists `switch i64 %op_id` outside the loop in `@__rg_builtin_tensor_bitop` (`NCallBuiltin 90`) into 6 branch-free vectorizable loops (`+`, `-`, `*`, `and`, `or`, `xor`) and executes 2D matrix multiplication (`A_ik @ B_kj` / `A_ij @ B_jk`) in a unit-stride `i-k-j` loop in `@__rg_fast_einsum`.
-   - **OPT-013 — Direct SSA Register Calling Convention (`@__rg_fn_{fid}_reg`) & Caller Frame Escape Elimination**: Emits a register-parameter entry `@__rg_fn_{fid}_reg(i64 %arg_0, ...)` for user functions (`fid >= 5`, `arity <= 8`) alongside the indirect ABI wrapper `@__rg_fn_{fid}(ptr %args)`, and lowers direct `NCallFn` instructions to load arguments from `%frame`, zero the caller argument slots (`store i64 0`), and call `@__rg_fn_{fid}_reg` directly in hardware registers so caller `%frame` pointers do not escape across calls.
-   - **OPT-014 — AST-Level Higher-Order Function (`fold`, `map`, `filter`) Direct-Call Specialization**: Specializes `xs fold f init`, `xs map f`, and `xs filter p` when `f`/`p` is a known top-level function or non-capturing lambda into direct-call recursive helpers (`__rg_spec_fold_*`, `__rg_spec_map_*`, `__rg_spec_filter_*`) that leverage self-TCO (`OPT-002`) and direct register calls (`OPT-013`) instead of indirect runtime dispatch (`NCallIndirect1` / `NCallIndirect2`).
-
-7. **OPT-015..OPT-018 — Cheap Loops, Field Reads and Small Calls (TASK-0059)**:
-   - **OPT-015**: On LLVM, a function with a self tail call and at most 24 slots SHALL copy the tail-call arguments, drop its slots and return without calling the runtime (`@__rg_rt_tco_copy`, `@__rg_rt_epilogue`), so its frame stays in registers.
-   - **OPT-016**: A record field read `field r` SHALL read the field from the record without calling the accessor; when `r` is a local variable the record SHALL NOT be cloned or dropped. On LLVM, field reads and constructor matches on ADTs SHALL run inline, with the runtime call kept only for values that are not ADTs or fields out of range.
-   - **OPT-017**: In a self tail call, a parameter passed as an argument and read by a later argument SHALL be moved, not cloned.
-   - **OPT-018**: A parameter that every clause of a function only matches with a pattern (constructor, tuple, `[]`, string or `_`) SHALL be borrowed: the caller passes a local variable without a clone and the callee does not drop it. This applies only to functions that are called directly (not used as values, partially applied, dispatched by name, agents, entry points or library exports) and do not call themselves.
-   - These optimizations SHALL NOT change any program output, exit status or `cmm live blocks` result.
-8. **OPT-019 — Tail Calls Between Different Functions (TASK-0061)**:
-   - A direct call to another function in tail position SHALL compute its arguments, drop the caller's remaining values, release the caller's frame and then transfer control to the callee, which returns straight to the caller's caller (`NTailCallFn`). No work SHALL follow the call ("Rule: tail calls stay last" in `docs/etc/compiler_optimizations.md`).
-   - On LLVM the register entry points `@__rg_fn_{fid}_reg` use the `tailcc` calling convention, so a `tail call` in tail position is always a jump; the targets of such calls have `weak_odr` linkage so the optimizer cannot replace the call's result by a constant and lose the tail position.
-   - The limits per backend are listed in FR-COMP-004 §3.
-9. **OPT-021 — A Rebuilt Cons Pattern Is the Matched List (TASK-0097)**:
-   - When a clause rebuilds, in a guard or its body, a list that a cons pattern of that clause took apart (`(b:rest)` after the pattern `(a:b:rest)`, every head and the tail a variable), the rebuild SHALL be the list that the pattern node matched, with no copy.
-   - A clause that binds one of those names again keeps the concatenation.
-10. **OPT-022 — A Record Field Read at the Last Use of the Record Moves Out (TASK-0098)**:
-   - When a function owns a record parameter and a branch of a clause uses it only through field reads, a read of a list or `String` field that happens once in that branch SHALL move the field out of the record, so the value has one holder and a prepend or append on it is in place.
-   - A record that anything else still holds (the caller, a second name) SHALL keep all its fields; a field read twice, or a record used whole in the same branch, keeps the clone.
+1. **Small functions and tuples (`OPT-001`).** A call of a function whose body is one arithmetic or
+   bitwise expression costs no call. A function that gives a tuple which the caller takes apart at
+   once (`a, b, c, d = f …`, `v_(0), v_(1) = f …`) allocates no tuple.
+2. **Tail calls (`OPT-002`, `OPT-015`, `OPT-017`, `OPT-019`).** A call in tail position, to the same
+   function or to another, SHALL run in constant stack and constant memory for any number of rounds.
+   The caller's values are freed and its frame released before control passes; no work follows the
+   call. A parameter passed on in a tail call is moved, not copied, also when a later argument reads
+   it. The limits of each back end are in FR-COMP-004 §3.
+3. **Tail calls stay last.** No optimization SHALL put work after a call in tail position. One that
+   needs work after a call does not apply to a call in tail position. (A tail call lost keeps frames
+   alive, counts stay above one, and updates in place start to copy: memory grows with the square of
+   the input.)
+4. **The last use (`OPT-003`, `OPT-023`).** A heap value is freed at its last use, with no count
+   touched on a read (FR-COMP-002). A name that is used once, as an argument, is given to the callee
+   with no second holder, so the callee may update it in place.
+5. **Tensors (`OPT-004`, `OPT-005`, `OPT-011`, `OPT-012`).**
+   - A tensor of one or two dimensions is allocated and filled in one pass over its elements.
+   - An element read or write, a row or column read or write, and a map in place allocate nothing
+     and touch no count of the tensor. A write changes the tensor's own buffer.
+   - A tensor changed inside a function it was given to is changed for the caller, and statements run
+     in the order written.
+   - Element-wise `+`, `-`, `*`, `and`, `or`, `xor` over two tensors of one shape run as one loop over
+     the two buffers with no choice of operation inside the loop and no element boxed. A product of
+     two matrices runs with the innermost index stepping by one.
+6. **A hash of pieces (`OPT-006`).** `sha256 raw` writes its 32 bytes with no text of hexadecimal
+   digits and no padded copy of its input. Given a concatenation `a + b` that nothing else uses, it
+   hashes the two pieces and the concatenation is never built; the state after a first piece of 64
+   bytes is remembered.
+7. **Words in registers (`OPT-008`, `OPT-009`, `OPT-013`).** On LLVM, arithmetic, comparison and
+   bitwise operations on `Int` and `Bool`, and the locals of a function, run in registers with no call
+   of the runtime. A direct call passes its arguments in registers. The frame of a function is given
+   to no call. Today this holds for functions of at most 8 parameters and 24 slots. A `U64` keeps
+   all 64 bits. A byte of a text held by a local is read with no copy and no count.
+8. **What cannot change is read once (`OPT-010`).** In a function or loop that reads a tensor many
+   times, its kind, rank, sizes and the address of its data are read once.
+9. **A function given a known function (`OPT-014`, `OPT-009`).** `map`, `filter`, `fold` and the
+   tensor maps, given a declared function or a lambda that captures nothing, call it directly, as a
+   loop that reuses its frame.
+10. **Field reads, matches and borrowed parameters (`OPT-016`, `OPT-018`).** A field read costs no
+    call, and the record is neither copied nor freed. A parameter that the callee only matches is
+    borrowed: the caller passes it with no count and the callee does not free it. Borrowing never
+    costs a tail call (point 3).
+11. **Lists, records and texts that grow (`OPT-007`, `OPT-020`, `OPT-021`, `OPT-022`).**
+    - `a:b:c:xs` allocates once.
+    - A list rebuilt from the heads and the tail that a pattern of the same clause took apart is the
+      matched list, with no copy. A clause that binds one of those names again keeps the copy.
+    - A list or text field read once, in a branch that uses an owned record only through field
+      reads, is taken out of the record, so a prepend or append on it is in place. A record that
+      anything else holds keeps all its fields.
+    - A text grown by `+` in a tail call, when it has one holder, grows in place in a buffer that
+      doubles: the total cost is linear in the final length.
+12. **Nothing else changes.** These guarantees SHALL NOT change any output, exit status or count of
+    live blocks of any program.
+13. **They are kept, in time and in memory.** A change of the compiler SHALL NOT make an acceptance
+    measure below, or a case under `tests/cases/perf/`, fail its bound of time or of memory. A change that replaces how a guarantee is
+    obtained SHALL report, for each of those cases and for the compiler building itself, the time
+    and the peak memory before and after.
 
 ## Rationale
-- High-performance library code in pure Ridgun (`crypto.ridgun`, `argon2id.ridgun`, numerical/scientific computing) must achieve sub-second throughput through legitimate compiler and runtime codegen optimizations rather than by embedding library algorithms (`pbkdf2`, `argon2id`) as compiler built-ins.
-- Documenting every compiler optimization pass with a stable identifier (`OPT-001`..`OPT-006`) establishes a dedicated optimization architecture area in `ridgunc` that can grow systematically.
+- Library code in pure Ridgun (hashing, key derivation, numerical work) must be fast through the
+  compiler, not through algorithms built into it.
+- Until 2026-12-13 this text named the instructions and symbols of the present code. A guarantee
+  written that way cannot be kept by another implementation, and nothing says what is lost when the
+  code changes. Stated as behaviour and measure, each one outlives the code (ADR-0048).
 
 ## Acceptance Criteria
-1. **AC-1 (Optimization Catalog)**: `docs/etc/compiler_optimizations.md` documents `OPT-001` through `OPT-006` with AST/IR patterns, preconditions, and cost models, and is indexed in `docs/etc/INDEX.md`.
-2. **AC-2 ($\mathcal{O}(N)$ Large Tensor Allocation & In-Place Argument Mutation)**: Allocating `Tensor[U64 * 160000 * 16]` (~20 MiB) and mutating a `Tensor` inside a function returning `()` or `Int` succeed in `< 50 ms` and preserve mutations in the caller.
-3. **AC-3 (Cryptographic Hot-Loop Throughput in Pure Ridgun)**: 600,000 iterations of `sha256 raw (opad + (sha256 raw (ipad + u)))` (PBKDF2-HMAC-SHA256 core) and Argon2id / BlaMka tensor block compression execute in `< 1 s` in pure Ridgun.
-4. **AC-4 (Field Reads and Small Calls, TS-COMP-011)**: 10 000 000 field reads, 10 000 000 calls to a function that matches its record parameter, and 10 000 000 turns of an empty self tail call loop run in under 400 ms on LLVM (`tests/cases/perf/field_reads_and_small_calls.ridgun`); borrowed parameters give the same results as owned ones with locals, temporaries, the same record twice, multi-variant constructors, tuples, strings and lists, and leak no blocks (`tests/cases/functions/borrowed_pattern_parameters.ridgun`).
-5. **AC-5 (Rebuilt Cons Patterns, TS-COMP-011)**: walks of 100 000 elements that rebuild `(b:rest)` on each round run in under 1 s and 256 MB on every backend, and rebuilds in guards, with two heads, inside tuples and after a name is bound again give the same results as the concatenation (`tests/cases/perf/rebuilt_cons_pattern_is_the_matched_list.ridgun`).
-6. **AC-6 (Record Field Taken at the Last Use, TS-COMP-011)**: a list in a field of a record rebuilt at each step costs the same per step at 1 000 and 200 000 elements (200 000 steps under 1.5 s and 256 MB on every backend), and a record that is still used elsewhere keeps every field (`tests/cases/perf/list_in_a_rebuilt_record_is_not_copied.ridgun`, `tests/cases/lists/record_fields_stay_intact_when_a_field_is_taken.ridgun`).
+1. **AC-1 (catalog)**: `docs/etc/compiler_optimizations.md` documents every `OPT-NNN` named here with
+   its pattern, its conditions and its effect, and is indexed in `docs/etc/INDEX.md`.
+2. **AC-2 (tensors)**: allocating `Tensor[U64 * 160000 * 16]` (about 20 MiB) and changing a tensor
+   inside a function that gives `()` or `Int` take under 50 ms, and the caller sees the change.
+3. **AC-3 (hash loops)**: 600 000 rounds of `sha256 raw (opad + (sha256 raw (ipad + u)))` and the
+   block compression of Argon2id over tensors run in under 1 s in pure Ridgun.
+4. **AC-4 (field reads and small calls, TS-COMP-011)**: 10 000 000 field reads, 10 000 000 calls of a
+   function that matches its record parameter, and 10 000 000 rounds of an empty self tail call run
+   in under 400 ms on LLVM (`tests/cases/perf/field_reads_and_small_calls.ridgun`); borrowed
+   parameters give the same results as owned ones and leak no block
+   (`tests/cases/functions/borrowed_pattern_parameters.ridgun`).
+5. **AC-5 (rebuilt patterns, TS-COMP-011)**: walks of 100 000 elements that rebuild `(b:rest)` on
+   each round run in under 1 s and 256 MB on every back end, with the same results as the copy
+   (`tests/cases/perf/rebuilt_cons_pattern_is_the_matched_list.ridgun`).
+6. **AC-6 (field taken, TS-COMP-011)**: a list in a field of a record rebuilt at each step costs the
+   same per step at 1 000 and at 200 000 elements (200 000 steps under 1.5 s and 256 MB on every
+   back end), and a record still used elsewhere keeps every field
+   (`tests/cases/perf/list_in_a_rebuilt_record_is_not_copied.ridgun`,
+   `tests/cases/lists/record_fields_stay_intact_when_a_field_is_taken.ridgun`).
+7. **AC-7 (tail calls)**: `tests/cases/functions/mutual_tail_calls_3m.ridgun`,
+   `tail_call_100m.ridgun`, `mutual_tail_calls_with_ten_parameters.ridgun` and
+   `tail_call_to_pattern_parameter_function.ridgun` pass with their bounds of time and memory.
+8. **AC-8 (growth in place)**: `tests/cases/perf/a_text_grown_by_plus_in_a_tail_call_takes_linear_time.ridgun`,
+   `append_through_borrowing_callee.ridgun` and `state_chain_in_lets_is_linear.ridgun` pass with
+   their bounds.
+9. **AC-9 (kept)**: every case under `tests/cases/perf/` passes with its bounds of time and of memory
+   on every back end it names, and `tests/runtime/run-memory-of-texts.sh` passes, in the gate.

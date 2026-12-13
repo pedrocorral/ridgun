@@ -119,7 +119,7 @@ Decided on 2026-12-13 by the laws of the stone. The reason of each is where the 
 | 4 | ADR-0015 rule 1 is not what runs | The rule of the ADR is implemented with `components`; the hash of the name goes (07) | step 5 |
 | 5 | A variable of a signature is fixed in its own body | It is fixed: ADR-0029 point 1. The comparison run lists the sources that break; they are corrected (11) | step 3 |
 | 6 | The defects of 00 §7 | A defect that gives a wrong program today is repaired in the present code as the general rule, by the session that holds the file. Every other defect goes with its stage | step 0 and on |
-| 7 | The catalog of optimizations and FR-COMP-011 were not in the design | Each is a general rule with one home (16). Time and peak memory are part of the comparison run | steps 4 and 5 |
+| 7 | The catalog of optimizations and FR-COMP-011 were not in the design | Each is a general rule with one home (16). FR-COMP-011 is the floor in time and memory; FR-COMP-047 is the rule without limits (ADR-0048). Time and peak memory are part of the comparison run | steps 4 and 5 |
 
 ## What this plan does not promise
 It gives no dates. The steps are ordered by what depends on what, not by size. The sizes are not
