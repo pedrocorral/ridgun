@@ -1422,7 +1422,6 @@ The loader reads the file of the program and each file an import names, once, kn
 | `graph key line` | 9816 | The module of a file, and ` lib` when a library brought it. |  |
 | `graph texts` | 9823 | The texts of the files, one after the other: what `struct --part` measures (no line of the loader between them, which `struct` would count as a comment of the next function). |  |
 | `lone file` | 9827 | One file of tokens, for a text read alone. |  |
-| `old option errors at` | 10033 | The error of the old form of options at its place, when nothing declares it. |  |
 
 ## Processor operations (FR-COMP-034, ADR-0017) (lines 8269-8499)
 
@@ -1464,26 +1463,8 @@ The lexer marks a decimal literal above the Int maximum as `TokBadInt` and the l
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
 | `int lit range msg` | 1009 | Gives the message `integer literal '<text>' is out of range for Int (-9223372036854775808 .. 9223372036854775807)`. | |
-| `int lit error fault` | 10073 | Gives the error (`RError`, a syntax error) with that message, followed by ` in function '<name>'` when the function name is known (`in fn text`; 1.1.12 joins `int lit fn range msg`). Up to 1.1.57 it was a function `__syntax_error__` (`int lit error fndef`). | |
-| `unknown char error fault` | 10061 | Gives the error for a character the lexer does not know (`TokBadInt "char <code>"`): "unknown character '<c>' (code <n>) in function '<name>': it is not part of the language outside a text in quotes or a comment". | The character is shown only when it can be printed (`shown char`). |
-| `shown char` | 9884 | For a code from 33 to 126: the character in quotes and a space. Else "". | |
-| `in fn text` | 9880 | Gives ` in function '<name>'`, or "" when the name is not known. | |
-| `sig fn name` | 9873 | Joins the lower-case words at the start of the tokens with spaces: the name of the function a `fn ::` declares. | |
-| `one letter type errors` | 10000 | Gives the errors about names of one capital letter (such a name is a type variable): finds the types of the program with such a name (`one letter type names`) and runs `one letter errors loop`. | Two walks of the whole token list. Called by `parse tokens`. |
-| `one letter type names` | 9984 | Collects, without repeats, the names of one capital letter that follow `type` at the start of a line. | `acc :: [n]`; `list contains` on the names found. |
-| `one letter errors loop` | 9971 | Walks the tokens. Inside a `type` declaration, after its `=`: a constructor (after `=` or a bar) with a name of one capital letter is an error; a name of one capital letter that is the name of a type of the program is an error. A `::` ends the declaration. The declared name and its parameters are skipped (`skip to type body`). | `acc :: [error]` at each error. Tail call. |
-| `skip to type body` | 9957 | Drops the tokens up to the `=` of a type declaration, or up to the end of the line; gives the rest with that token in front. | Builds `[TokEquals] :: rest` again. |
-| `is one capital` | 9953 | True for a name of one character that is an upper-case identifier. | |
-| `one letter name error fault` | 10137 | Gives the error with `one letter message`. | |
-| `one letter message` | 9963 | For a type: "the type '<n>' is named inside a type declaration, where a name of one capital letter is read as a type variable: give the type a longer name". For a constructor: "the constructor '<n>' has a name of one capital letter, which a pattern reads as a variable: give it a longer name". | |
-| `int lit errors` | 9936 | Walks the tokens with the token before and the name of the current function. Adds an error for each `TokBadInt` (a character the lexer does not know when its text starts with `char `: `unknown char error fndef`; a mark of the layout pass when it starts with `layout `: `layout error fndef`; else an integer out of range), for each `TokIntMin` that does not follow a minus, and for each bad `Tensor_GPU` element type. | Runs over the whole token list; tail call. `acc :: [error]` at each error. |
-| `tensor open tok` | 9911 | True for `[`, the index `[` and `(`. | |
-| `tensor elem sep tok` | 9917 | True for `*`, `,` and `]`. | |
 | `tensor elem type ok` | 1066 | True for a name (`TyVar`) that `tensor elem word ok` takes: Real, Float, Int, Byte, Usize, U8, U16, U32, U64, I8, I16, I32, I64. |  |
 | `tensor elem word ok` | 1070 | The names of the numeric element types. |  |
-| `is bad tensor elem` | 9923 | True for `Tensor_GPU`, an opening token, an upper-case element name that is not a numeric type, and a separator. | Tests `Tensor_GPU` only. `tensor word` (`Tensor` or `Tensor_GPU`), which nothing called, was deleted in 1.1.12. |
-| `tensor elem msg` | 9927 | Gives the message `Tensor_GPU element type '<el>' is not supported: a Tensor_GPU holds numbers only (...)`. | |
-| `tensor elem error fault` | 10100 | Gives the error with that message, and the function name when it is known. | |
 | `add int lit errors` | 9865 | No error: the program as it came. Else puts the error functions in front of the program's functions. | `errs :: fns` joins the two lists. |
 | `count fndef list` | 10046 | Counts the function definitions of a list. | Waits for the call: `1 + (count fndef list xs)`. Depth: the number of functions. |
 | `count fn defs` | 10050 | Gives the number of functions of a program. | |

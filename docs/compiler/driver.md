@@ -89,6 +89,7 @@ read by their full path; the build needs them all.
 | `write llvm ir`, `write ir parts` | One text to the `.ll` file (and its copy), or each part into the folder of the parts (made with mode 0700). | |
 | `build llvm ir runtime executable` | Writes the work files, runs the script, and `finish llvm link`. | |
 | `finish llvm link` | Removes the work files; with 0 makes the output executable, else prints the failure and gives 1. | |
+| `check chmod status` | 0 for status 0, else 1: the status of making the output executable (from `back/out/elf64` in 1.1.68.26: it reads what the system said, which is the driver's). | |
 
 ### The build script (`ir build script text`)
 

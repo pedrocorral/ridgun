@@ -4,7 +4,6 @@
 -- FR-COMP-024): a clause that takes a list apart and builds the same list again uses the
 -- matched list, and `::` does not run. docs/etc/lists_and_concatenation.md says why it matters.
 import common.ast
-import front.read.parser
 import middle.lower.compiler
 
 fn :: assert true Bool String => Int

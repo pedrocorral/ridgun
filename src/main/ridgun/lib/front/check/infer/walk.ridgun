@@ -19,7 +19,6 @@
 import common.map
 import common.ast
 import front.read.lexer
-import common.names
 module :: infer
 
 -- The state of a walk: the solution, the type of each lifted function walked (by its name), their

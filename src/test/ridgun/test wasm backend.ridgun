@@ -8,11 +8,6 @@
 -- aspect: errors, targets
 -- ============================================================
 import test
-import common.ast
-import front.read.lexer
-import front.read.parser
-import front.check.typecheck
-import middle.lower.compiler
 import driver.pipeline
 
 fn :: wasm ints program => String

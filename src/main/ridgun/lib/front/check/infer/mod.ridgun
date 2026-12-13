@@ -20,7 +20,6 @@ module :: infer
 
 import common.map
 import common.ast
-import common.names
 import front.check.infer.walk
 type IType = IMeta Int | IVar String | ICon String [IType] | IFun [IType] IType
 
@@ -294,7 +293,6 @@ fn :: unify IType IType ISolve => ISolve
 -- a list); for each declared type with parameters, whether each one follows its members (`follows
 -- table`, typecheck).
 type IUnions = Unions (KeyMap String (KeyMap String Bool)) (KeyMap String [Bool])
-
 
 fn :: is member of String String IUnions => Bool
       is member of c d (Unions m _) =  key map has (key map get m d MapEmpty) c

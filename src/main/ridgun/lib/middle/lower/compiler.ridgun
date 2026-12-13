@@ -28,17 +28,14 @@ import front.check.analyzer
 import front.check.typecheck
 import common.names
 import common.builtins
-import common.target
-import back.out.elf64
-import back.gen.llvm
-import common.timing
-import back.out.macho64
-import back.out.pe64
-import middle.opt.fuse
+import common.repr
+import middle.lower.native
+import front.read.fusetext
+import middle.lower.fuselower
 
-import back.gen.cpuops
+import middle.lower.cpuops
 
-import middle.opt.moves
+import middle.lower.moves
 
 import front.meaning.resolve
 
@@ -1438,7 +1435,6 @@ fn :: expand heavy step ((KeyMap String Bool), [(String, [String])], Bool) Int =
       expand heavy step (heavy1, rem1, True) rounds =
         expand heavy fixpoint rem1 heavy1 (rounds - 1)
 
-
 fn :: expand heavy pass [(String, [String])] (KeyMap String Bool) [(String, [String])] Bool => (KeyMap String Bool) [(String, [String])] Bool
       expand heavy pass [] heavy_set rem changed = (heavy_set, rem, changed)
       expand heavy pass ((name, refs):rest) heavy_set rem changed =
@@ -2026,7 +2022,6 @@ fn :: env fn id RNativeEnv String => Int
       env fn id (NativeEnv _ _ _ _ fn_id_map _ _ _ _) fname =  known fn id (str int map lookup fn_id_map fname) fname
 
 -- ── Local Variable Table Helpers ────────────────────────────
-
 
 fn :: env var slot RNativeEnv String => Int
       env var slot (NativeEnv _ arity all_locals _ _ _ _ _ _) name =
@@ -5115,21 +5110,6 @@ fn :: tail callee slots [RNativeFn] (KeyMap String Int) => KeyMap String Int
       tail callee slots [] m = m
       tail callee slots ((NativeFn fid _ _ ns _):fs) m = tail callee slots fs (str int map insert m (int to str fid) ns)
 
-fn :: emit so elf for target RNativeProg String => [Int]
-      emit so elf for target nprog t =  so for target (target named t) nprog t
-
-fn :: so for target RTarget RNativeProg String => [Int]
-      so for target tg nprog t =
-        | target needs page hashes tg => unsigned target bytes t
-        | otherwise => so for format (target format tg) (target arch tg) (on target tg nprog)
-
-fn :: so for format String String RNativeProg => [Int]
-      so for format "macho" "X86_64" nprog =  emit x8664 dylib macho64 nprog
-      so for format "macho" "Arm64" nprog  =  emit arm64 dylib macho64 nprog
-      so for format "pe" "X86_64" nprog    =  emit x8664 dll pe64 nprog
-      so for format "pe" "Arm64" nprog     =  arm64 checked nprog (n => emit arm64 dll pe64 n)
-      so for format _ _ _                  =  []
-
 fn :: build lib entry wrapper Int       => RNativeFn
       build lib entry wrapper 0         =  NativeFn (entry fid) "__rg_entry_main" 0 2 [NLoadImmRaw (unit word), NReturn]
       build lib entry wrapper entry_fid =  NativeFn (entry fid) "__rg_entry_main" 0 2 [NCallFn entry_fid 0 (0 - 1), NReturn]
@@ -5146,7 +5126,6 @@ fn :: cpu unit pats [RType] Int => [RPattern]
 fn :: cpu unit vars [RType] Int => [RExpr]
       cpu unit vars [] _ =  []
       cpu unit vars (_:ps) i =  [EVar ("cpu_p" + (int to str i))] :: (cpu unit vars ps (i + 1))
-
 
 fn :: fn refs map insert (KeyMap String [String]) String [String] => KeyMap String [String]
       fn refs map insert t key val =  key map put t key val

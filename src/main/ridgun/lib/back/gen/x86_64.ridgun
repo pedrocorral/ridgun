@@ -8,11 +8,13 @@
 -- @implements FR-COMP-021
 -- ============================================================
 
-import back.out.elf64
+import common.repr
+import middle.lower.native
+import back.gen.asm
 import common.builtins
-import back.runtime.x86rt
 import back.gen.x86flat
 import back.runtime.rtentries
+import common.target
 module :: x86_64
 
 -- With the IR runtime the builtins the runtime owns (`is runtime owned builtin`, the registry) go through the runtime's own entry: the instruction becomes
@@ -704,7 +706,6 @@ fn :: build x8664 rt kernel => [Int]
 -- 4209847, rt 5 clone_slot, rt 15 make_list.
 -- Assembly source and how to rebuild the bytes: docs/etc/gentensor.md.
 
-
 -- ── Routines of tensor slices and bit operations, agent replies (`x86 routine`) ──
 -- LLVM implements these calls as IR helpers in `llvm.ridgun`; the runtime
 -- builtin dispatcher has none of them. Each routine does what its LLVM helper
@@ -716,7 +717,6 @@ fn :: build x8664 rt kernel => [Int]
 -- code saves the callee-saved registers it uses, calls the runtime through rax
 -- with rsp 16-byte aligned (addresses of the LLVM linker script in `llvm.ridgun`).
 -- Assembly source and how to rebuild the bytes: docs/etc/gentensor.md.
-
 
 -- OPT-019 tail call to another function (`NTailCallFn fid start count cs`):
 --   rg_tco_copy moves the arguments to slots 0..count-1 and drops every other
@@ -1342,33 +1342,3 @@ fn :: x86 reloc code [Int] [Int] => [Int]
         | otherwise => x86 reloc code (184:a:b:c:0:0:0:0:0:255:opc:rest) (acc :: [72])
       x86 reloc code (x:rest) acc =  x86 reloc code rest (acc :: [x])
 
--- An executable for Linux written by the x86-64 encoder. `ir`: with the IR runtime (False is the
--- old runtime blob, which the driver asks for with RIDGUN_RUNTIME=old).
-fn :: emit x8664 elf Bool RNativeProg => [Int]
-      emit x8664 elf ir nprog =  emit x8664 elf with runtime ir 2 nprog
-
-fn :: emit x8664 elf with runtime Bool Int RNativeProg => [Int]
-      emit x8664 elf with runtime ir e_type (NativeProg main_fid spawn_fid call2_fid binop_fid fns0 rodata_str) =
-        fns =
-          | ir => x86 mark ir fns fns0 []
-          | otherwise => x86 old layout fns fns0 []
-        rt_bytes =
-          | ir => build x8664 ir image
-          | otherwise => build x8664 rt kernel
-        rt_len = list len rt_bytes
-        region2_vaddr = (image text vaddr) + rt_len
-        sr = x8664 scan fns fns region2_vaddr []
-        rodata_vaddr = x86 rodata vaddr (scan offset sr)
-        fn_table = scan labels sr
-        code_len = rodata_vaddr - region2_vaddr
-        code = x86 code with lock (x8664 encode fns fns rodata_vaddr fn_table [])
-        code_bytes =
-          | ir => x86 reloc code code []
-          | otherwise => code
-        main_vaddr = lookup label offset fn_table main_fid
-        spawn_vaddr = lookup label offset fn_table spawn_fid
-        call2_vaddr = lookup label offset fn_table call2_fid
-        binop_vaddr = lookup label offset fn_table binop_fid
-        build elf64 image kind e_type 62 main_vaddr spawn_vaddr call2_vaddr binop_vaddr rt_bytes rt_len code_bytes code_len rodata_str
-
--- ── Public x86_64 ELF64 Image Builder ────────────────────────

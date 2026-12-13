@@ -2,7 +2,7 @@
 
 | Seat | State | Who | Task | Next action | Heartbeat |
 |---|---|---|---|---|---|
-| agent-001 | live | claude claude@solarfall | TASK-0168 |  | 0 min ago |
-| agent-002 | dead | claude claude@solarfall | TASK-0059 | None for this seat. | 50356 min ago |
+| agent-001 | live | claude claude@solarfall | TASK-0170 |  | 0 min ago |
+| agent-002 | dead | claude claude@solarfall | TASK-0059 | None for this seat. | 50393 min ago |
 
 Claim a seat: `aix agent claim`. A task is started with `aix task start ID` and signed by your seat; a task another live seat holds is refused.

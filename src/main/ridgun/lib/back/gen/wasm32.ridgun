@@ -4,7 +4,7 @@
 -- @implements FR-COMP-026
 -- ============================================================
 
-import back.out.elf64
+import back.gen.asm
 module :: wasm32
 
 -- A function type: parameter types, result types.

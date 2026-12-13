@@ -14,12 +14,10 @@
 -- ============================================================
 
 import common.map
-import back.out.elf64
-import back.gen.x86_64
-import back.runtime.x86rt
+import common.repr
+import middle.lower.native
+import back.gen.asm
 import back.runtime.llvminl
-import common.timing
-import front.read.parser
 import common.names
 import common.ast
 import common.builtins
@@ -105,16 +103,6 @@ fn :: llvm reg param list Int Int [String] => String
           llvm reg param list (cur + 1) arity (acc :: ["i64 %arg_{cur}"])
 
 -- ── Tree-Based O(N log N) String Concatenation ──────────────
-
-fn :: join str pairs [String] [String] => [String]
-      join str pairs [] acc = list reverse acc
-      join str pairs (a:[]) acc = list reverse ([a] :: acc)
-      join str pairs (a:b:rest) acc = join str pairs rest ([a + b] :: acc)
-
-fn :: join str tree [String] => String
-      join str tree []       =  ""
-      join str tree (s:[])   =  s
-      join str tree xs       =  join str tree (join str pairs xs [])
 
 fn :: llvm unroll init frame reg Int Int Int [String] => String
       llvm unroll init frame reg cur arity num_slots acc =
@@ -615,7 +603,6 @@ fn :: emit llvm fn linked RNativeFn Int String => String
 fn :: llvm hint attr Bool => String
       llvm hint attr True =  "inlinehint "
       llvm hint attr False =  ""
-
 
 fn :: llvm rodata len String => Int
       llvm rodata len ""     =  1
@@ -1353,11 +1340,9 @@ fn :: llvm fuse progs [RNativeFn] (KeyMap String Bool) [RNativeInstr] => [RNativ
       llvm fuse progs ((NativeFn _ _ _ _ ins):fs) seen acc =
         llvm fuse progs next fs (llvm fuse progs in ins seen acc)
 
-
 -- The head of an LLVM module: the layout and the triple of the target (ADR-0032 rule 4).
 fn :: llvm module head RTarget => String
       llvm module head tg =  "target datalayout = \"" + (target layout tg) + "\"\ntarget triple = \"" + (target triple tg) + "\"\n\n"
-
 
 fn :: llvm low bits Int => Int
       llvm low bits h =
@@ -1536,7 +1521,6 @@ fn :: llvm shared helper lines [String] [String] => [String]
 fn :: llvm fuse declares [String] => String
       llvm fuse declares [] =  ""
       llvm fuse declares (d:_) =  d
-
 
 fn :: llvm text decls next [RLlFn] ((KeyMap String Bool), [String]) => [String]
       llvm text decls next rs (seen, acc) =  llvm text decls rs seen acc

@@ -1,5 +1,5 @@
 -- ============================================================
--- src/main/ridgun/lib/middle/opt/moves.ridgun
+-- src/main/ridgun/lib/middle/lower/moves.ridgun
 -- Moves instead of clones: a field read at the last use, the only use of a name (OPT-022, OPT-023) (phase 8).
 -- Split from `compiler.ridgun` (module `compiler`) by phase.
 -- ============================================================
@@ -13,7 +13,8 @@ import front.check.typecheck
 
 import common.names
 
-import back.out.elf64
+import common.repr
+import middle.lower.native
 
 import middle.lower.compiler
 

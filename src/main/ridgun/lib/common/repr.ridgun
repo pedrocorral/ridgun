@@ -1,0 +1,118 @@
+-- ============================================================
+-- src/main/ridgun/lib/common/repr.ridgun
+-- How a value lies in memory (02: `common/repr`). Every value of a program is a 64-bit word. An Int n
+-- is the tagged word 2n + 1: bit 0 (`int tag bit`) is set, and an Int too large for it is boxed on
+-- the heap. A Bool is 2 (False) or 6 (True): the two differ in `bool bit` alone. Unit, and a slot
+-- that holds nothing, is 0. Any other word has its three low bits clear (`heap pointer bits`) and is
+-- the address of a heap object whose first word holds its heap tag (ADR-0032). The lowering and every
+-- back end write these words, and the immediates that test them, by these functions; the runtime of
+-- IR reads them (src/main/runtime/core/value.ll). The codes the runtime routines read for each
+-- operation of one entry are here too (ADR-0032 rule 3).
+-- ============================================================
+
+module :: repr
+
+-- The primitive types a value is tested for (`NIsPrim`), and the conversions of `NGtConv`.
+type RPrimType = PrimInt | PrimBool | PrimText | PrimReal | PrimTensor
+
+-- 2^k.
+fn :: word bit Int => Int
+      word bit 0 =  1
+      word bit k =  2 * (word bit (k - 1))
+
+fn :: int tag bit => Int
+      int tag bit =  0
+
+fn :: int tag mask => Int
+      int tag mask =  word bit int tag bit
+
+fn :: int word Int => Int
+      int word n =  (n * 2) + int tag mask
+
+-- Every bit but the tag: the complement of an Int keeps its tag (`not` of an Int).
+fn :: int not mask => Int
+      int not mask =  (0 - 1) - int tag mask
+
+fn :: false word => Int
+      false word =  2
+
+fn :: bool bit => Int
+      bool bit =  2
+
+fn :: bool mask => Int
+      bool mask =  word bit bool bit
+
+fn :: true word => Int
+      true word =  false word + bool mask
+
+fn :: bool word Bool => Int
+      bool word True =  true word
+      bool word False =  false word
+
+fn :: unit word => Int
+      unit word =  0
+
+fn :: heap pointer bits => Int
+      heap pointer bits =  3
+
+fn :: heap pointer mask => Int
+      heap pointer mask =  (word bit heap pointer bits) - 1
+
+-- The heap tags the back ends test: a number (a Real, or an Int too large to be tagged), a
+-- text, a list (a GenTensor), a numeric tensor.
+fn :: number heap tag => Int
+      number heap tag =  0
+
+fn :: text heap tag => Int
+      text heap tag =  1
+
+fn :: list heap tag => Int
+      list heap tag =  2
+
+fn :: tensor heap tag => Int
+      tensor heap tag =  5
+
+fn :: heap tag of prim RPrimType => Int
+      heap tag of prim PrimText =  text heap tag
+      heap tag of prim PrimReal =  number heap tag
+      heap tag of prim PrimTensor =  tensor heap tag
+      heap tag of prim _ =  0 - 1
+
+fn :: prim match code RPrimType => Int
+      prim match code PrimInt    =  0 - 1
+      prim match code PrimBool   =  0 - 2
+      prim match code PrimText   =  0 - 3
+      prim match code PrimReal   =  0 - 4
+      prim match code PrimTensor =  0 - 5
+
+-- The primitive type of a number of `prim type tag id` (compiler.ridgun): 1 Int, 2 Bool, 3 String,
+-- 4 Real, 5 Tensor.
+fn :: prim type of tag Int => RPrimType
+      prim type of tag 1 =  PrimInt
+      prim type of tag 2 =  PrimBool
+      prim type of tag 3 =  PrimText
+      prim type of tag 4 =  PrimReal
+      prim type of tag _ =  PrimTensor
+
+-- `NWord1Len`: the length of the block word 1 points to (a text's length, a tensor's rank);
+-- `NWord2Len`: of the block word 2 points to (a list's length); `NTensorDim k`: dimension k.
+fn :: word1 len code => Int
+      word1 len code =  0 - 1
+
+fn :: word2 len code => Int
+      word2 len code =  0 - 2
+
+fn :: tensor dim code Int => Int
+      tensor dim code k =  0 - 10 - k
+
+-- A read of a tensor that does not take it (the tensor stays in its slot), with k indices.
+fn :: borrowed index code Int => Int
+      borrowed index code k =  0 - k
+
+-- The element-wise entry of the runtime runs an operator, a fused program with the kinds of its
+-- tensors (src/main/runtime/core/fuse.ll), or a processor operation (FR-COMP-034).
+fn :: fused op code Int => Int
+      fused op code kinds =  1000 + kinds
+
+fn :: cpu op code Int => Int
+      cpu op code unit =  0 - 1 - unit

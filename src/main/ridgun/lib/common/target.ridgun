@@ -80,3 +80,9 @@ fn :: llvm path target => RTarget
 -- pages: the build stops and says so (ADR-0032 rule 7, backend-inventory row 27).
 fn :: target needs page hashes RTarget => Bool
       target needs page hashes tg =  (target format tg) == "macho"
+
+-- The address of the first byte of the text of every image the compiler writes (0x401000):
+-- the jump table of the runtime starts there (`rt table vaddr`), and the program's code
+-- after the runtime.
+fn :: image text vaddr => Int
+      image text vaddr =  4198400

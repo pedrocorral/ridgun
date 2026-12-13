@@ -1,0 +1,119 @@
+-- ============================================================
+-- src/main/ridgun/lib/back/gen/asm.ridgun
+-- What every encoder of machine code shares (02: `back/gen/asm`): the table of the places of labels,
+-- the bytes of a number in little-endian order, the bytes of a text, and the fault a back end says when it gets an instruction it is never given.
+-- ============================================================
+
+module :: asm
+
+-- `AnyLabelAt a`: every label and function is at `a`. A back end measures an instruction by encoding it
+-- with it (the size of an instruction is the length of its bytes, ADR-0032 rule 6).
+type RLabelEntry = LabelEntry Int Int | AnyLabelAt Int
+
+type RScanResult = ScanResult Int [RLabelEntry]
+
+fn :: scan offset RScanResult        => Int
+      scan offset (ScanResult off _) =  off
+
+fn :: scan labels RScanResult => [RLabelEntry]
+      scan labels (ScanResult _ lbls) = lbls
+
+fn :: normalize u32 Int => Int
+      normalize u32 v =
+        | v < 0 => v + 4294967296
+        | otherwise => v
+
+-- n low bytes of a negative v: v = -(m + 1) with m >= 0, and each byte of v
+-- is 255 minus the same byte of m (bitwise not).
+-- Every encoder gives the low bytes of the two's complement of v, each in 0..255, for any Int.
+fn :: le bytes Int Int => [Int]
+      le bytes v n =
+        | n <= 0 => []
+        | otherwise =>
+          m = 0 - v - 1
+          [255 - (m % 256)] :: (le bytes (0 - (m / 256) - 1) (n - 1))
+
+fn :: u32 le Int => [Int]
+      u32 le v =
+        | v >= 0 => [v % 256, (v / 256) % 256, (v / 65536) % 256, (v / 16777216) % 256]
+        | otherwise => le bytes v 4
+
+fn :: i32 le Int => [Int]
+      i32 le v   =  u32 le v
+
+fn :: align up Int Int   => Int
+      align up val align =
+        rem = val % align
+        | rem == 0 => val
+        | otherwise => val + (align - rem)
+
+-- A label that is not in the table stops the build: address 0 would give a
+-- jump or a call to a place that is not code, in a binary that looks right.
+fn :: lookup label offset [RLabelEntry] Int       => Int
+      lookup label offset []            target_id =
+        echo "[ridgunc] internal error: the code generator names the label or function {target_id}, which is not in the table. Please report it with the source that gave it."
+        sys exit 70
+        0
+      lookup label offset ((AnyLabelAt off):_) _ =  off
+      lookup label offset ((LabelEntry id off):rest) target_id =
+        | id == target_id => off
+        | otherwise => lookup label offset rest target_id
+
+fn :: u16 le Int => [Int]
+      u16 le v =
+        | v >= 0 => [v % 256, (v / 256) % 256]
+        | otherwise => le bytes v 2
+
+fn :: u64 le Int => [Int]
+      u64 le v =
+        | v >= 0 => (u32 le (v % 4294967296)) :: (u32 le (v / 4294967296))
+        | otherwise => le bytes v 8
+
+fn :: str to bytes chunk String Int Int [Int] => [Int]
+      str to bytes chunk s pos end acc =
+        | pos >= end => acc
+        | (pos + 4) <= end =>
+          b0 = str char at s pos
+          b1 = str char at s (pos + 1)
+          b2 = str char at s (pos + 2)
+          b3 = str char at s (pos + 3)
+          str to bytes chunk s (pos + 4) end (acc :: [b0, b1, b2, b3])
+        | otherwise =>
+          str to bytes chunk s (pos + 1) end (acc :: [str char at s pos])
+
+fn :: str to bytes range String Int Int => [Int]
+      str to bytes range s start end =
+        | start >= end => []
+        | (end - start) <= 32 => str to bytes chunk s start end []
+        | otherwise =>
+          mid = start + ((end - start) / 2)
+          (str to bytes range s start mid) :: (str to bytes range s mid end)
+
+fn :: str to bytes String => [Int]
+      str to bytes s      =  str to bytes range s 0 (str len s)
+
+-- The heap tag of a primitive type that lives on the heap; -1 for one that does not.
+-- An instruction a back end never gets: `sys os` and `sys arch` become the constructor of the target
+-- before any back end (`on target`, compiler.ridgun; ADR-0032 rules 3 and 4), and `NCallRuntime` is
+-- made by the x86-64 back end alone, for an image on the runtime of LLVM IR (`x86 mark ir builtin`).
+-- One that reaches a back end is a fault of the compiler, said as one: the build stops (ADR-0040
+-- point 5, the convention of `known fn id`).
+fn :: back end fault String String String => ()
+      back end fault back_end what why =
+        echo ("[ridgunc] internal error: the " + back_end + " back end got `" + what + "`, which " + why + ". Please report it with the source that gave it.")
+        sys exit 70
+
+fn :: target not resolved String String => ()
+      target not resolved back_end what =  back end fault back_end what "the compiler makes the constructor of the target before any back end"
+
+fn :: runtime call not made String => ()
+      runtime call not made back_end =  back end fault back_end "NCallRuntime" "only the x86-64 back end makes, for an image on the runtime of LLVM IR"
+
+fn :: zero bytes loop Int   [Int] => [Int]
+      zero bytes loop count acc =
+        | count <= 0 => acc
+        | count >= 16 => zero bytes loop (count - 16) (acc :: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+        | otherwise => zero bytes loop (count - 1) (acc :: [0])
+
+fn :: zero bytes Int   => [Int]
+      zero bytes count =  zero bytes loop count []

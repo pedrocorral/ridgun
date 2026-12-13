@@ -1,18 +1,20 @@
-# lib/fuse/: function reference
+# The fused loops: function reference
 
 Written on 2026-12-07 (ridgunc 1.1.18), when the fused loops became the module `fuse` (ADR-0026, step 3). The rows were taken from `ast.md`, `parser.md`, `typecheck.md` and `compiler.md`, with their text and with the line numbers of the new files. Every row of a function has the line number of its `fn ::` line in 1.1.51.
 
-`fuse` is one feature that every phase of the compiler touches: a chain of element-wise operations on tensors runs as one loop (FR-COMP-031), and a function that does one loop and calls itself runs as that loop done n times (FR-COMP-036). It is one module in a folder, with one file for the text of a fused loop and one file for each phase. The entry file `mod.ridgun` imports the four files; `parser.ridgun`, `typecheck.ridgun` and `compiler.ridgun` have `import fuse`. Each file has `import ast` and `module :: fuse`, and imports the modules whose names it uses (ADR-0027, step 2, 1.1.22): `parse.ridgun` imports `parser` and `names`, `check.ridgun` imports `names` and `typecheck`, `lower.ridgun` imports `compiler` and `names`. `parse.ridgun` and `lower.ridgun` import `names` since 1.1.51: their tables by name are the `KeyMap String` of names.ridgun and its set words (`name set of`, `all names in`, `name places`; see `names.md`, ADR-0018 note of 1.1.51). Since 1.1.23 there is no fixed list of compiler modules (ADR-0027 step 3): each import gives the names of that module only, and they are what each file sees; up to 1.1.22 an import of a module of the list gave every name of the root. Up to 1.1.18 a file of `fuse` could not import `compiler` (FINDINGS A53, patched in 1.1.19, closed in 1.1.23 by the end of the list).
+`fuse` is one feature that every phase of the compiler touches: a chain of element-wise operations on tensors runs as one loop (FR-COMP-031), and a function that does one loop and calls itself runs as that loop done n times (FR-COMP-036). It has one file in the folder of each phase, and each file imports the modules whose names it uses (the table below; up to 1.1.68.25 one module `fuse` in a folder, with an entry file).
 
 Measured with `ridgunc struct src/main/ridgun/ridgunc/main.ridgun --part fuse` (FR-TOOL-005) before the move: 291 functions, interface 25 (called from outside), 25 functions used from outside. The `cpu fuse` functions of `compiler.ridgun`, which read the code of a fused expression inside a processor operation (`arch ::`), use its type `RFuseTok` and stay with `cpu` (step 4 of ADR-0026).
 
-| File | From | What it holds |
+Since 1.1.68.26 the files are in the folder of their phase (ADR-0045, 02; 0.3 of 08): the module `fuse` in `middle/opt/fuse/` made `front/` import `middle/`, which the line of the folders forbids. The parts of `parse.ridgun` that the parser calls and that read the parser's shapes went to the end of the parser; the rest of `parse.ridgun` reads the program after `resolve`, so it is in `front/meaning/`. Each file is its own module and is imported by what uses it; the entry file is gone. The sections below keep the old names of the files.
+
+| File | Was | What it holds |
 |---|---|---|
-| `mod.ridgun` | new | The entry file: `import fuse` brings the four files below. |
-| `code.ridgun` | `ast.ridgun` | The type `RFuseTok` and the text of a fused loop: its tokens, its subscripts, what it gives. |
-| `parse.ridgun` | `parser.ridgun` | Which expressions and statements become one fused loop, and the step that repeats. |
-| `check.ridgun` | `typecheck.ridgun` | The shapes and kinds of the tensors of a fused loop. |
-| `lower.ridgun` | `compiler.ridgun` | The element kinds of the leaves, the destinations and the moves. |
+| `front/read/fusetext.ridgun` | `code.ridgun` | The type `RFuseTok` and the text of a fused loop: its tokens, its subscripts, what it gives. |
+| `front/read/parser.ridgun` (its end) | 13 functions of `parse.ridgun` | The reading of fused forms: the index of a read, the operands of a fused expression, the statements that scatter (`fuse operand`, `fuse index node`, `fuse scatter stmt` and what they call). |
+| `front/meaning/fusing.ridgun` | `parse.ridgun` | Which expressions and statements become one fused loop, and the step that repeats. |
+| `front/check/fusecheck.ridgun` | `check.ridgun` | The shapes and kinds of the tensors of a fused loop. |
+| `middle/lower/fuselower.ridgun` | `lower.ridgun` | The element kinds of the leaves, the destinations and the moves. |
 
 ## code.ridgun
 

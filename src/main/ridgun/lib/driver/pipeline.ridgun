@@ -9,33 +9,19 @@
 module :: pipeline
 
 import common.ast
-import common.names
-import common.builtins
 import common.target
 import common.timing
-import front.read.lexer
 import front.read.parser
-import front.meaning.resolve
 import front.meaning.modules
-import front.meaning.tree
-import front.check.analyzer
 import front.check.typecheck
-import middle.opt.fuse
-import middle.opt.moves
 import middle.lower.compiler
-import back.out.elf64
-import back.out.macho64
-import back.out.pe64
+import middle.lower.native
 import back.out.emit
-import back.gen.x86_64
-import back.gen.arm64
-import back.gen.llvm
-import back.gen.wasm32
-import back.gen.wasm
-import back.gen.cpuops
+import middle.lower.cpuops
 import driver.cli
 import driver.cache
 import driver.jobs
+import back.out.elf64
 
 -- ── A program ─────────────────────────────────────────────────
 

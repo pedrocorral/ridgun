@@ -186,3 +186,13 @@ fn :: chars replaced loop String Int String Int Int String => String
 fn :: default if empty String String => String
       default if empty "" fallback = fallback
       default if empty val _ = val
+
+fn :: join str tree [String] => String
+      join str tree []       =  ""
+      join str tree (s:[])   =  s
+      join str tree xs       =  join str tree (join str pairs xs [])
+
+fn :: join str pairs [String] [String] => [String]
+      join str pairs [] acc = list reverse acc
+      join str pairs (a:[]) acc = list reverse ([a] :: acc)
+      join str pairs (a:b:rest) acc = join str pairs rest ([a + b] :: acc)

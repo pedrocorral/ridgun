@@ -11,8 +11,6 @@
 -- ============================================================
 import common.map
 import common.ast
-import front.read.lexer
-import front.read.parser
 import common.names
 import common.builtins
 

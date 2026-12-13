@@ -12,7 +12,6 @@
 -- how it is lowered) are added to its row when that phase moves here.
 import common.map
 import common.ast
-import common.names
 module :: builtins
 
 -- A built-in is declared as a name is: `BuiltinFn` as `fn ::` (its words, then its operands),
@@ -55,7 +54,6 @@ fn :: list fn rows => [RBuiltinFn]
 -- The counters of the memory manager.
 fn :: check fn rows => [RBuiltinFn]
       check fn rows =  [BuiltinFn "cmm_live_blocks" 0, BuiltinFn "cmm_cond_spared" 0, BuiltinFn "cmm_cond_freed" 0, BuiltinFn "cmm_same_ptr" 2]
-
 
 fn :: builtin fn map of [RBuiltinFn] (KeyMap String Int) => KeyMap String Int
       builtin fn map of [] acc =  acc
@@ -318,7 +316,6 @@ fn :: elem value type RType => RType
       elem value type (TyVar "U16") =  TyInt
       elem value type (TyVar "U32") =  TyInt
       elem value type t =  t
-
 
 -- The type of an agent: what it takes, what it gives and what it keeps (its state; `()` for an
 -- agent made without one, whose `agent state` is `()`). `agent state` gives the third (FR-COMP-009

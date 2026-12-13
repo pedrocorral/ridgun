@@ -6,8 +6,11 @@
 -- @implements FR-COMP-007
 -- ============================================================
 
-import back.out.elf64
+import common.repr
+import middle.lower.native
+import back.gen.asm
 import back.runtime.rtentries
+import common.target
 module :: arm64
 
 -- The words a branch field holds: 26 bits for `B` and `BL`, 19 for `CBZ`, `CBNZ` and `B.cond`.
@@ -661,27 +664,6 @@ fn :: arm64 too many slots String Int => [Int]
         echo "[ridgunc build] Error: the function '{name}' keeps {num_slots} values; the ARM64 back end reaches {limit} of a function (the 12-bit offset of ADD, 8 bytes each): split the function"
         sys exit 1
         []
-
--- ── Public ARM64 ELF64 Image Builder ─────────────────────────
-
-fn :: emit arm64 elf kind Int RNativeProg => [Int]
-      emit arm64 elf kind e_type (NativeProg main_fid spawn_fid call2_fid binop_fid fns rodata_str) =
-        rt_bytes = build arm64 rt kernel
-        rt_len = list len rt_bytes
-        region2_vaddr = (image text vaddr) + rt_len
-        sr = arm64 scan fns fns region2_vaddr []
-        rodata_vaddr = scan offset sr
-        fn_table = scan labels sr
-        code_len = rodata_vaddr - region2_vaddr
-        code_bytes = arm64 encode fns fns rodata_vaddr fn_table []
-        main_vaddr = lookup label offset fn_table main_fid
-        spawn_vaddr = lookup label offset fn_table spawn_fid
-        call2_vaddr = lookup label offset fn_table call2_fid
-        binop_vaddr = lookup label offset fn_table binop_fid
-        build elf64 image kind e_type 183 main_vaddr spawn_vaddr call2_vaddr binop_vaddr rt_bytes rt_len code_bytes code_len rodata_str
-
-fn :: emit arm64 elf RNativeProg => [Int]
-      emit arm64 elf nprog       =  emit arm64 elf kind 2 nprog
 
 -- ── What the ARM64 runtime does not have yet ──
 -- The operations whose runtime slot is a stub (`NOP; RET`, `MOVZ X0, #0; RET`) or that the encoder

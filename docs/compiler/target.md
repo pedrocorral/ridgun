@@ -22,3 +22,4 @@ Why wasm32 answers `Wasi`: the module calls the WASI functions of its host (test
 | `target names` | 73 | The names the error of an unknown target lists, one for each description. | |
 | `target needs page hashes` | 84 | True for a target whose image carries a code signature with the SHA-256 of each page (the Mach-O format). The compiler has no SHA-256 (FR-COMP-034 AC-5), so `build for target` and `so for target` stop such a build with a message (ADR-0032 rule 7, backend-inventory row 27; FINDINGS A78). | |
 | `llvm path target` | 77 | The target of the LLVM path, the only one it builds: x86-64 Linux. | |
+| `image text vaddr` | 87 | 4198400 (0x401000): the address of the first byte of the text of every image the compiler writes (ELF, PE, Mach-O): the jump table of the runtime begins there, and the program's code comes after the runtime. | Up to 1.1.36 the number was written in nine places of five files (FINDINGS E12). |

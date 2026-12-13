@@ -1,0 +1,172 @@
+-- src/main/ridgun/lib/front/read/tokencheck.ridgun
+-- The errors the tokens of one file show before it is parsed (04 stage 1): an integer out of range,
+-- a character the lexer does not know, a line placed against the column rule, a tensor whose element
+-- type is not a number, a type parameter of one capital letter, the use of the old option. Each reads
+-- the tokens alone; the module pass calls them for every file.
+
+import common.ast
+import common.names
+import front.read.lexer
+import front.read.parser
+
+module :: tokencheck
+
+fn :: sig fn name [RToken] String => String
+      sig fn name ((TokIdent w):rest) acc =
+        | (is lower ident w) and acc == "" => sig fn name rest w
+        | is lower ident w => sig fn name rest (acc + " " + w)
+        | otherwise => acc
+      sig fn name _ acc =  acc
+
+fn :: in fn text String => String
+      in fn text "" =  ""
+      in fn text fn_name =  " in function '" + fn_name + "'"
+
+fn :: shown char Int => String
+      shown char code =
+        | code > 32 and code < 127 => "'" + (char from code code) + "' "
+        | otherwise => ""
+
+-- A character the lexer does not know (`TokBadInt "char <code>"`): the message shows it when
+-- it can be printed, and always gives its code.
+fn :: unknown char error fault String Int String => RError
+      unknown char error fault fn_name code at =
+        (syntax fault at ("unknown character " + (shown char code) + "(code " + (int to str code) + ")" + (in fn text fn_name) + ": it is not part of the language outside a text in quotes or a comment"))
+
+fn :: layout message String String => String
+      layout message "indent" cur =  "the line after one that ends with `=`, `=>` or `->` is its result: it starts further right than that line" + (in fn text cur) + " (FR-COMP-041)"
+      layout message closer cur =  "`" + closer + "` is not part of the language" + (in fn text cur) + ": the column of a line ends options (a line further left than their first `|`, or at its column without `|`), so delete it (`stable format` does) (FR-COMP-041)"
+
+fn :: layout error fault String String String => RError
+      layout error fault cur s at =
+        (syntax fault at (layout message (str slice s 7 (str len s)) cur))
+
+fn :: int lit error fault String String String => RError
+      int lit error fault fn_name text at =
+        (syntax fault at ((int lit range msg text) + (in fn text fn_name)))
+
+fn :: tensor open tok RToken => Bool
+      tensor open tok TokLBracket    =  True
+      tensor open tok TokIdxLBracket =  True
+      tensor open tok TokLParen      =  True
+      tensor open tok _              =  False
+
+fn :: tensor elem sep tok RToken => Bool
+      tensor elem sep tok TokStar     =  True
+      tensor elem sep tok TokComma    =  True
+      tensor elem sep tok TokRBracket =  True
+      tensor elem sep tok _           =  False
+
+fn :: is bad tensor elem String RToken String RToken => Bool
+      is bad tensor elem s open el sep =
+        s == "Tensor_GPU" and (tensor open tok open) and (is upper ident el) and (tensor elem sep tok sep) and (not (tensor elem word ok el))
+
+fn :: tensor elem msg String => String
+      tensor elem msg el =  "Tensor_GPU element type '" + el + "' is not supported: a Tensor_GPU holds numbers only (Int, Byte, U8, U16, U32, U64, I8, I16, I32, I64, Usize, Real, Float)"
+
+fn :: tensor elem error fault String String String => RError
+      tensor elem error fault "" el at =
+        (syntax fault at (tensor elem msg el))
+      tensor elem error fault fn_name el at =
+        (syntax fault at ((tensor elem msg el) + " in function '" + fn_name + "'"))
+
+fn :: int lit errors [RToken] RToken String [RError] => [RError]
+      int lit errors [] _ _ acc =  acc
+      int lit errors (TokFn:TokColonColon:rest) _ _ acc =
+        int lit errors rest TokColonColon (sig fn name rest "") acc
+      int lit errors ((TokBadInt s):rest) _ cur acc =
+        | str starts with s "char " => int lit errors rest (TokBadInt s) cur (acc :: [unknown char error fault cur (str to int (str slice s 5 (str len s))) (place of tokens ([TokBadInt s] :: rest))])
+        | str starts with s "layout " => int lit errors rest (TokBadInt s) cur (acc :: [layout error fault cur s (place of tokens ([TokBadInt s] :: rest))])
+        | otherwise => int lit errors rest (TokBadInt s) cur (acc :: [int lit error fault cur s (place of tokens ([TokBadInt s] :: rest))])
+      int lit errors ((TokIntMin s):rest) TokMinus cur acc =
+        int lit errors rest (TokIntMin s) cur acc
+      int lit errors ((TokIntMin s):rest) _ cur acc =
+        int lit errors rest (TokIntMin s) cur (acc :: [int lit error fault cur s (place of tokens ([TokIntMin s] :: rest))])
+      int lit errors (t:rest) _ cur acc =  (t, rest) ->
+        | ((TokIdent s), (open:((TokIdent el):(sep:rest2)))) and is bad tensor elem s open el sep =>
+          int lit errors rest2 sep cur (acc :: [tensor elem error fault cur el (place of tokens ([t] :: rest))])
+        | otherwise => int lit errors rest t cur acc
+
+fn :: is one capital String => Bool
+      is one capital s =  (str len s) == 1 and (is upper ident s)
+
+-- The tokens from the `=` of a type declaration on (the parameters before it are variables).
+fn :: skip to type body [RToken] => [RToken]
+      skip to type body [] =  []
+      skip to type body (TokEquals:rest) =  [TokEquals] :: rest
+      skip to type body ((TokNewline nl):rest) =  [TokNewline nl] :: rest
+      skip to type body (_:rest) =  skip to type body rest
+
+fn :: one letter message String String => String
+      one letter message "type" name =  "the type '" + name + "' is named inside a type declaration, where a name of one capital letter is read as a type variable: give the type a longer name"
+      one letter message kind name =  "the " + kind + " '" + name + "' has a name of one capital letter, which a pattern reads as a variable: give it a longer name"
+
+fn :: one letter name error fault String String String => RError
+      one letter name error fault kind name at =
+        (syntax fault at (one letter message kind name))
+
+fn :: one letter errors loop [RToken] Bool Bool [String] [RError] => [RError]
+      one letter errors loop [] _ _ _ acc =  acc
+      one letter errors loop ((TokNewline _):rest) _ in_type names acc =  one letter errors loop rest True in_type names acc
+      -- the name that is declared, and its parameters up to `=`, are not uses
+      one letter errors loop (TokType:(TokIdent n):rest) True _ names acc =  one letter errors loop (skip to type body rest) False True names acc
+      one letter errors loop (TokColonColon:rest) _ _ names acc =  one letter errors loop rest False False names acc
+      one letter errors loop (v:rest) _ in_type names acc =  (v, rest, in_type) ->
+        | (TokEquals, ((TokIdent c):rest3), True) and is one capital c => one letter errors loop rest3 False True names (acc :: [one letter name error fault "constructor" c (place of tokens ([TokIdent c] :: rest3))])
+        | (TokPipe, ((TokIdent c):rest2), True) and is one capital c => one letter errors loop rest2 False True names (acc :: [one letter name error fault "constructor" c (place of tokens ([TokIdent c] :: rest2))])
+        | otherwise => (v, in_type) ->
+          | ((TokIdent c), True) and (is one capital c) and (list contains names c) => one letter errors loop rest False True names (acc :: [one letter name error fault "type" c (place of tokens ([TokIdent c] :: rest))])
+          | otherwise => one letter errors loop rest False in_type names acc
+
+fn :: one letter type names [RToken] Bool [String] => [String]
+      one letter type names [] _ acc =  acc
+      one letter type names ((TokNewline _):rest) _ acc =  one letter type names rest True acc
+      one letter type names (v:rest) v2 acc =  (v, rest, v2) ->
+        | (TokType, ((TokIdent n):rest2), True) and (is one capital n) and (not (list contains acc n)) => one letter type names rest2 False (acc :: [n])
+        | otherwise => one letter type names rest False acc
+
+-- A name of one capital letter is a type variable (`type Box T = ...`, `[A] => Int`); a pattern
+-- does not read it as a constructor either. So:
+--   - a constructor cannot have such a name (a pattern would bind a variable, not match it);
+--   - a type with such a name cannot be named inside a type declaration (`type M = Leaf |
+--     Node String M`): there it is read as a variable.
+-- A record type named `R` that no other type names is right, and stays.
+-- `at_start`: the token is the first of its line. `in_type`: inside a `type` declaration.
+-- `names`: the types of the program whose name is one capital letter.
+fn :: one letter type errors [RToken] Bool Bool [RError] => [RError]
+      one letter type errors toks at_start in_type acc =
+        one letter errors loop toks at_start in_type (one letter type names toks True []) acc
+
+-- FR-COMP-038: the type `Option` is now `Maybe`. A program that names `Option` and does not
+-- declare a type of that name gets one error that says so. The name is written in two parts so
+-- that the rewrite of the sources to the new names leaves it.
+fn :: old option name => String
+      old option name =  "Opt" + "ion"
+
+-- Where the program first names `Option` ("" if it does not; "-" where that token has no place).
+fn :: old option use [RToken] => String
+      old option use [] =  ""
+      old option use ((TokIdent n):rest) =
+        | n == old option name => default if empty (place of tokens ([TokIdent n] :: rest)) "-"
+        | otherwise => old option use rest
+      old option use (_:rest) =  old option use rest
+
+fn :: declares old option [RToken] => Bool
+      declares old option [] =  False
+      declares old option (TokType:(TokIdent n):rest) =
+        | n == old option name => True
+        | otherwise => declares old option rest
+      declares old option (_:rest) =  declares old option rest
+
+fn :: old option place String => String
+      old option place "-" =  ""
+      old option place at =  at
+
+fn :: old option message => String
+      old option message =  "the type '" + old option name + "' is now written 'Maybe', and '" + "No" + "ne' is 'Nothing' (FR-COMP-038)"
+
+-- The first use of the old option in the program, and whether the program declares it.
+fn :: old option errors at String Bool => [RError]
+      old option errors at "" _ =  []
+      old option errors at _ True =  []
+      old option errors at use False =  [syntax fault (old option place use) old option message]

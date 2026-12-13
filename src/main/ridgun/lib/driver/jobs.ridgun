@@ -7,12 +7,17 @@
 
 module :: jobs
 
-import common.ast
 import common.timing
-import back.out.elf64
+import middle.lower.native
+import back.gen.asm
 import back.gen.llvm
 import back.runtime.x86rt
 import driver.cli
+import common.names
+
+fn :: check chmod status Int => Int
+      check chmod status 0   =  0
+      check chmod status _   =  1
 
 fn :: check host llc fd Int => Bool
       check host llc fd fd =

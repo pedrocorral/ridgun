@@ -24,7 +24,6 @@ import cli
 
 import lineedit
 
-import common.names
 import common.version
 -- Project configuration loaded from `build.ridgun`
 type StableConfig = ProjectConfig String String String String String String

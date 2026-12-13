@@ -14,8 +14,7 @@
 -- written here alone.
 
 import common.map
-import common.names
-import back.out.elf64
+import common.target
 module :: rtentries
 
 fn :: rt frame entries => [String]

@@ -28,7 +28,8 @@ import front.read.parser
 import front.check.analyzer
 import common.names
 import common.builtins
-import middle.opt.fuse
+import front.read.fusetext
+import front.check.fusecheck
 import front.check.infer
 import front.check.cover
 

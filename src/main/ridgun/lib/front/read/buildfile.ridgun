@@ -1,5 +1,5 @@
 -- ============================================================
--- src/main/ridgun/lib/tools/buildfile.ridgun
+-- src/main/ridgun/lib/front/read/buildfile.ridgun
 -- The values of a build file (FR-TOOL-007, ADR-0038).
 -- Split from `parser.ridgun` by phase (ADR-0045).
 -- ============================================================

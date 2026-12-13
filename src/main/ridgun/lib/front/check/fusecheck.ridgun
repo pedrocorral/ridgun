@@ -1,12 +1,13 @@
 -- Type checking fused loops: the shapes and kinds of the tensors a fused loop reads and writes.
--- It is a file of the module `fuse` (lib/fuse/, ADR-0026): the fused loops over tensors, one
--- feature in one module, with one file for each phase. The entry file is lib/fuse/mod.ridgun.
+-- The fused loops over tensors (FR-COMP-031) are one feature with one file in the folder of each
+-- phase (02, ADR-0045): front/read/fusetext (the text of a fused loop), the reading of fused forms in
+-- front/read/parser, front/meaning/fusing, front/check/fusecheck, middle/lower/fuselower.
 
 import common.map
 import common.ast
-import common.names
 import front.check.typecheck
-module :: fuse
+import front.read.fusetext
+module :: fusecheck
 
 fn :: fuse known elem RType => RType
       fuse known elem e =  e ->

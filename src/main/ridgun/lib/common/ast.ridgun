@@ -82,9 +82,9 @@ type RExpr = EInt Int | EReal String | EStr String | EStrInterp [RExpr] | EBool 
 -- `FColSlice`, a row and a column (the tensor, the index, and for a row in a loop over rows the size of a
 -- row); `FSetRow` and `FSetCol`, a write of a row and of a column (the tensor, the index, the value);
 -- `FMapRows`, `FMapCols` and `FMapElems`, a map over the rows, the columns and the elements (the
--- function, the tensor), in place when it holds True (`map in`). The forms of the fused loops (fuse/,
+-- function, the tensor), in place when it holds True (`map in`). The forms of the fused loops (fusetext,
 -- FR-COMP-031; up to 1.1.63 calls of `:fuse:` and the other names with colons, ADR-0043 step 3): `FFuse
--- code`, one fused loop, its program `code` (fuse/code.ridgun) and its leaves; `FTable`, a tensor read by
+-- code`, one fused loop, its program `code` (front/read/fusetext) and its leaves; `FTable`, a tensor read by
 -- index in a loop (the tensor); `FWritesApart k`, whether the `k` tensors written are each on a block of
 -- its own (the written, then the read); `FTensorsApart`, whether two tensors are on two blocks (the two);
 -- `FInto subs`, the statement `a_<subs> = e` that writes every element of `a` (the tensor `EVar a`, the

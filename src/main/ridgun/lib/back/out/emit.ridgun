@@ -4,51 +4,20 @@
 -- Split from `compiler.ridgun` (module `compiler`) by phase.
 -- ============================================================
 
-import common.map
 import common.ast
-
-import front.read.lexer
-
-import front.read.parser
 
 import front.check.analyzer
 
-import front.check.typecheck
-
-import common.names
-
-import common.builtins
-
-import common.target
-
-import back.out.elf64
-
-import back.gen.x86_64
-
-import back.gen.arm64
-
-import back.gen.llvm
-
-import common.timing
-
-import back.out.macho64
-
-import back.out.pe64
-
-import back.gen.wasm32
-
-import back.gen.wasm
-
-import middle.opt.fuse
-
-import middle.lower.compiler
-
-import back.gen.cpuops
-
-import middle.opt.moves
-
+import middle.lower.cpuops
 
 import front.meaning.modules
+import back.out.elf64
+import back.gen.arm64
+import middle.lower.native
+import common.target
+import back.gen.wasm
+import back.out.macho64
+import back.out.pe64
 module :: emit
 
 -- ── Library (.ridgunlib / .so) & ELF64 Emission ─
@@ -66,21 +35,51 @@ fn :: emit rglib payload RProgram String [RgFile]  => String
         prog -> analyze rprogram -> join summaries -> summaries
         bundle v2 text "-- RIDGUNLIB2\n-- SELF_HOSTED_COMPILER: ridgunc\n-- FUNCTIONS: {fn_count}\n-- TYPES: {ty_count}\n{summaries}" root own
 
--- The functions of the program by their name, for the code of the processor operations and the
--- idem functions: the first function of a name, the one a walk of the list found (ADR-0018).
-fn :: cpu fn map [RFnDef] (KeyMap String RFnDef) => KeyMap String RFnDef
-      cpu fn map [] acc =  acc
-      cpu fn map (f:fs) acc =  cpu fn map fs (key map put first acc (cpu fn def name f) f)
+-- The file of a program for a format and an architecture. `ir`: the Linux ELF of the x86-64
+-- encoder links the IR runtime (False: the old blob).
+fn :: file for format Bool String String RNativeProg => [Int]
+      file for format ir "elf" "X86_64" nprog   =  emit x8664 elf ir nprog
+      file for format _ "elf" "Arm64" nprog     =  arm64 checked nprog (n => emit arm64 elf n)
+      file for format _ "macho" "X86_64" nprog  =  emit x8664 macho64 nprog
+      file for format _ "macho" "Arm64" nprog   =  emit arm64 macho64 nprog
+      file for format _ "pe" "X86_64" nprog     =  emit x8664 pe64 nprog
+      file for format _ "pe" "Arm64" nprog      =  arm64 checked nprog (n => emit arm64 pe64 n)
+      file for format _ "wasm" _ nprog          =  emit wasm module nprog
+      file for format _ _ _ _                   =  []
 
-fn :: cpu has fn (KeyMap String RFnDef) String => Bool
-      cpu has fn fm target =  key map has fm target
+fn :: emit so elf for target RNativeProg String => [Int]
+      emit so elf for target nprog t =  so for target (target named t) nprog t
 
-fn :: cpu variant name String Int => String
-      cpu variant name n k =  part name n (PartVariant k)
+fn :: so for target RTarget RNativeProg String => [Int]
+      so for target tg nprog t =
+        | target needs page hashes tg => unsigned target bytes t
+        | otherwise => so for format (target format tg) (target arch tg) (on target tg nprog)
 
--- How many variants an operation has.
-fn :: cpu variant total (KeyMap String RFnDef) String Int => Int
-      cpu variant total fns name k =
-        | cpu has fn fns (cpu variant name name (k + 1)) => cpu variant total fns name (k + 1)
-        | otherwise => k
+fn :: so for format String String RNativeProg => [Int]
+      so for format "macho" "X86_64" nprog =  emit x8664 dylib macho64 nprog
+      so for format "macho" "Arm64" nprog  =  emit arm64 dylib macho64 nprog
+      so for format "pe" "X86_64" nprog    =  emit x8664 dll pe64 nprog
+      so for format "pe" "Arm64" nprog     =  arm64 checked nprog (n => emit arm64 dll pe64 n)
+      so for format _ _ _                  =  []
 
+-- An ARM64 file is written only for a program that uses what the ARM64 runtime has (`arm64
+-- missing ops`); otherwise the build stops and names what it lacks.
+fn :: arm64 checked RNativeProg (RNativeProg => [Int]) => [Int]
+      arm64 checked (NativeProg m s c b fns r) emit =  (arm64 missing ops fns []) ->
+        | [] => emit (NativeProg m s c b fns r)
+        | missing =>
+          echo ("[ridgunc build] Error: the ARM64 runtime does not have " + (str join missing ", ") + " yet (TASK-0096): the program uses them, and a file built without them would run and do nothing in their place")
+          sys exit 1
+          []
+
+-- A target whose image needs page hashes the compiler cannot write (`target needs page hashes`).
+fn :: unsigned target error String => Int
+      unsigned target error t =
+        echo "[ridgunc build] Error: the target '{t}' needs a code signature with the SHA-256 of each page of the file, and the compiler has no SHA-256 (FR-COMP-034 AC-5): a signature it wrote would not match the pages. Build for another target"
+        sys exit 1
+        1
+
+fn :: unsigned target bytes String => [Int]
+      unsigned target bytes t =
+        unsigned target error t -> ()
+        []

@@ -10,7 +10,7 @@
 -- ============================================================
 
 import back.gen.llvm
-import back.out.elf64
+import middle.lower.native
 import driver.jobs
 
 fn :: assert true Bool String => Int

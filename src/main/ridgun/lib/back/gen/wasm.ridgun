@@ -6,7 +6,9 @@
 -- @implements FR-COMP-026
 -- ============================================================
 
-import back.out.elf64
+import common.repr
+import middle.lower.native
+import back.gen.asm
 import back.gen.wasm32
 import back.runtime.wasmrt
 import common.builtins

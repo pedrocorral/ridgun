@@ -13,7 +13,7 @@ import common.names
 
 import common.builtins
 
-import middle.opt.fuse
+import front.meaning.fusing
 
 import front.read.parser
 

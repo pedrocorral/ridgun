@@ -8,7 +8,6 @@
 --   neighbours: an option that changes the build (RIDGUN_RUNTIME) changes the name of the cache.
 import common.map
 import common.ast
-import common.names
 import back.gen.llvm
 import driver.cli
 import driver.cache

@@ -7,8 +7,6 @@ import common.map
 import common.ast
 import front.check.infer
 
-import common.names
-
 fn :: assert true Bool String => Int
       assert true True _ = 0
       assert true False msg =

@@ -23,7 +23,7 @@ import common.ast
 import front.read.lexer
 import common.names
 import common.builtins
-import middle.opt.fuse
+import front.read.fusetext
 
 module :: parser
 
@@ -1704,8 +1704,7 @@ fn :: one letter sub String => Int
 
 -- What looks at the shape of an expression of the checked program for the fusion looks through the
 -- place where it is written (`bare`, ADR-0035): `is fuse read`, `fuse base name` and `fuse operand`
--- (the last two in lib/fuse/parse.ridgun: a function named `fuse` is in the module `fuse`, ADR-0026;
--- `fuse base name` was here from 1.1.37 to 1.1.39).
+-- (the last two with the reading of fused forms at the end of this file).
 fn :: is fuse read RExpr => Bool
       is fuse read e =  is fuse read shape (bare e)
 
@@ -3683,3 +3682,80 @@ fn :: parse import spec line String => String String
         no_comment = rglib trim (strip inline comment loop raw_spec 0 (str len raw_spec))
         idx = find import as kw no_comment 0 (str len no_comment)
         split import as idx no_comment idx
+
+-- ── The reading of fused forms ──────────────────────────────
+-- The index of a read, the operands of a fused expression and the statements that scatter, as the
+-- parser reads them: they read the parser's shapes, and the parser calls them, so they live here and
+-- front/ imports nothing to its right (02).
+
+-- The name a read of elements is written with (`t` of `t_(k_i)`), through its place; "" for any other form.
+fn :: fuse base name RExpr => String
+      fuse base name e =  (bare e) ->
+        | EVar v => v
+        | otherwise => ""
+
+fn :: fuse joined fits RExpr => Bool
+      fuse joined fits (EForm (FFuse code) _) =
+        toks = fuse toks code
+        fuse all fit toks (fuse out subs toks "")
+      fuse joined fits _ =  False
+
+-- `e as U8`, `e as U16`, `e as U32`, `e as U64` (FR-COMP-031): an integer at another width. In an
+-- element-wise expression it is a token of the program; on a plain Int, the low bits.
+fn :: fuse width digit String => Int
+      fuse width digit "U8" =  3
+      fuse width digit "Byte" =  3
+      fuse width digit "U16" =  4
+      fuse width digit "U32" =  5
+      fuse width digit "U64" =  1
+      fuse width digit "Int" =  1
+      fuse width digit _ =  0
+
+fn :: fuse gives a number [RFuseTok] => Bool
+      fuse gives a number [] =  False
+      fuse gives a number ((FtReduce _):_) =  True
+      fuse gives a number (_:ts) =  fuse gives a number ts
+
+fn :: fuse read operand (String, String) => String [RExpr]
+      fuse read operand (base, subs) =  ("t" + subs, [EVar base])
+
+-- `t_(index)` with an element-wise index: the index, then the tensor it reads.
+fn :: fuse index operand String (String, [RExpr]) => String [RExpr]
+      fuse index operand base (code, leaves) =  ("b " + code + " g", leaves :: [EVar base])
+
+-- An operand of a fused expression: its program and its leaves, seen through its place (`is fuse
+-- read`); a number keeps its place in its leaf.
+fn :: fuse operand RExpr => String [RExpr]
+      fuse operand e =  fuse operand shape e (bare e)
+
+fn :: fuse operand shape RExpr RExpr => String [RExpr]
+      fuse operand shape _ (EForm (FFuse code) leaves) =
+        | fuse gives a number (fuse toks code) => ("s", [EForm (FFuse code) leaves])
+        | otherwise => (code, leaves)
+      fuse operand shape _ (EInt n) =  ("c" + (int to str n), [])
+      fuse operand shape e b =  b ->
+        | EVar v and is subscript ident v => fuse read operand (split subscript v)
+        | EVar v and (one letter sub v) > 0 => ("t" + (str slice v ((str len v) - 1) (str len v)), [EVar (str slice v 0 (one letter sub v))])
+        | EIndex base (idx:[]) and (fuse base name base) != "" and is fuse read idx => fuse index operand (fuse base name base) (fuse operand idx)
+        | otherwise => ("s", [e])
+
+fn :: fuse scatter node String (String, [RExpr]) (String, [RExpr]) => RExpr
+      fuse scatter node t (vc, vl) (ic, il) =  EForm (FFuse (vc + " " + ic + " y")) (vl :: il :: [EForm FTable [EVar t]])
+
+-- `t_(index) = value` with an element-wise index (FR-COMP-031): each element writes its value at
+-- its index of `t`, in the order of the elements (the last one wins a place two of them name).
+fn :: fuse scatter stmt RStmt => RStmt
+      fuse scatter stmt stmt =  stmt ->
+        | StmtIndexAssign t (idx:[]) e and is fuse read idx => StmtExpr (fuse scatter node t (fuse operand e) (fuse operand idx))
+        | otherwise => stmt
+
+fn :: fuse join RBinOp (String, [RExpr]) (String, [RExpr]) => RExpr
+      fuse join bop (lc, ll) (rc, rl) =  EForm (FFuse (lc + " " + rc + " x" + (int to str (binop id bop)))) (ll :: rl)
+
+fn :: fuse index wrap (String, [RExpr]) => RExpr
+      fuse index wrap (code, leaves) =  EForm (FFuse code) leaves
+
+fn :: fuse index node RExpr RExpr => RExpr
+      fuse index node base idx =  base ->
+        | EVar base2 and is fuse read idx => fuse index wrap (fuse index operand base2 (fuse operand idx))
+        | otherwise => EIndex base [idx]

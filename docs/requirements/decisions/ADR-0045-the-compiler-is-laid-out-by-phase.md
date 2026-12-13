@@ -79,3 +79,33 @@ Each file keeps `module :: <its file name>`; an import names the path (`import f
   - Left for the next parts: `parser` → `fuse` and `typecheck` → `fuse` (front imports middle);
     `modules` → `fuse` (`normalize program` calls `fuse late fns`; `graph program placed` has five
     callers, so the call moves with the driver of ADR-0047 step 0); `modules` → `buildfile`.
+- Step 2, second part (2026-12-13, 1.1.68.26; step 0.3 of `docs/compiler/design/08-migration.md`,
+  TASK-0170): no folder imports one to its right, checked by the gate (`tests/runtime/run-imports.sh`,
+  TS-COMP-050), with the line of 02: `common`, `front/read`, `front/meaning`, `front/check`,
+  `middle/lower`, `middle/opt`, `back/lir`, `back/runtime`, `back/gen`, `back/out`, `driver`;
+  `tools/` imports `common`, `front/read` and `front/meaning`.
+  - The fused loops have one file in the folder of each phase, each its own module:
+    `front/read/fusetext` (was `fuse/code`), `front/meaning/fusing` (`fuse/parse`),
+    `front/check/fusecheck` (`fuse/check`), `middle/lower/fuselower` (`fuse/lower`); the 13 functions
+    of `fuse/parse` that the parser calls and that read the parser's shapes (`fuse operand`,
+    `fuse index node`, `fuse scatter stmt` and what they call) are at the end of the parser. Why not
+    keep the module `fuse` in `middle/opt`: every phase before it imported it, which is the import to
+    the right the rule forbids. Why not `fuse/` in `front/`: `fuse/lower` builds native code and needs
+    `compiler`. The step that decides a fusion in the design (stage 8 of 02) is new code of step 4;
+    these files are deleted by steps 2 and 3 of 08. `middle/opt/` is empty until then.
+  - `moves` (from `middle/opt`) and `cpuops` (from `back/gen`) are in `middle/lower`: both lower the
+    program to native code and are called by `compiler`. `buildfile` (from `tools/`) is in `front/read`:
+    it reads the build file and imports only `common` and `front/read`.
+  - The native program (`RNativeInstr`, `RNativeFn`, `RNativeProg`, the numbers of the functions the
+    compiler adds) left `back/out/elf64` for `middle/lower/native`, the stage that gives it; the words
+    of the values and the codes of the runtime for `common/repr`, which the lowering and every back end
+    read; the byte helpers of the encoders for `back/gen/asm`; `image text vaddr` for `common/target`;
+    `check chmod status` for `driver/jobs`. The entries that write an ELF file of x86-64 or ARM64
+    (`emit x8664 elf`, `emit arm64 elf`) came to `back/out/elf64` from the encoders, and the choice of
+    the file for a format (`file for format`, `so for target`) to `back/out/emit`.
+  - The checks that read the tokens of one file (integers out of range, unknown characters, the
+    column rule, tensor element types, one-letter type parameters, `Option`) left `modules` for
+    `front/read/tokencheck`: they are the reader's (04 stage 1). `back/runtime` imports `common`
+    alone; its place in the line is the check's, and is open for the design owner (FINDINGS E61).
+  - Cycles between files of one folder stay (`compiler` ↔ `moves`, `compiler` ↔ `cpuops`): step 0
+    asks for none between folders, and step 4 replaces those files.

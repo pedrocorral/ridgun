@@ -1,6 +1,7 @@
 -- Lowering fused loops: the element kinds of the leaves, the destinations, and the moves.
--- It is a file of the module `fuse` (lib/fuse/, ADR-0026): the fused loops over tensors, one
--- feature in one module, with one file for each phase. The entry file is lib/fuse/mod.ridgun.
+-- The fused loops over tensors (FR-COMP-031) are one feature with one file in the folder of each
+-- phase (02, ADR-0045): front/read/fusetext (the text of a fused loop), the reading of fused forms in
+-- front/read/parser, front/meaning/fusing, front/check/fusecheck, middle/lower/fuselower.
 
 import common.map
 import common.ast
@@ -9,8 +10,10 @@ import common.names
 
 import front.meaning.resolve
 
-import middle.opt.moves
-module :: fuse
+import middle.lower.moves
+import front.read.fusetext
+import front.meaning.fusing
+module :: fuselower
 
 -- ── Fused element-wise expressions (FR-COMP-031, ast.ridgun) ──
 -- `NFused kinds slot off len`: the leaves are in the slots from `slot` on, the text at

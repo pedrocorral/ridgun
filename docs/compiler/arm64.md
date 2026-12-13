@@ -203,7 +203,5 @@ Builds the Linux ELF image of a native program for ARM64.
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `emit arm64 elf kind` | 567 | Gives the bytes of an ELF image of the given `e_type`: the runtime (`build arm64 rt kernel`), then the functions scanned and encoded from `4198400 + runtime length`, then the rodata right after the code; calls `build elf64 image kind` with machine 183 and the addresses of the main, spawn, call2 and binop functions. | No lock bytes between code and rodata (x86-64 has 16). |
-| `emit arm64 elf` | 583 | Gives the bytes of an ELF executable (`e_type` 2). | |
 
 Functions documented: 76

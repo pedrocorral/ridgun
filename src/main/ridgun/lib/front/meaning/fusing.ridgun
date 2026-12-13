@@ -1,6 +1,7 @@
 -- Parsing fused loops: which expressions and statements become one fused loop, and its code.
--- It is a file of the module `fuse` (lib/fuse/, ADR-0026): the fused loops over tensors, one
--- feature in one module, with one file for each phase. The entry file is lib/fuse/mod.ridgun.
+-- The fused loops over tensors (FR-COMP-031) are one feature with one file in the folder of each
+-- phase (02, ADR-0045): front/read/fusetext (the text of a fused loop), the reading of fused forms in
+-- front/read/parser, front/meaning/fusing, front/check/fusecheck, middle/lower/fuselower.
 
 import common.map
 import common.ast
@@ -8,61 +9,11 @@ import front.read.parser
 import common.names
 
 import front.meaning.resolve
-module :: fuse
-
--- The name a read of elements is written with (`t` of `t_(k_i)`), through its place; "" for any other form.
-fn :: fuse base name RExpr => String
-      fuse base name e =  (bare e) ->
-        | EVar v => v
-        | otherwise => ""
-
-fn :: fuse joined fits RExpr => Bool
-      fuse joined fits (EForm (FFuse code) _) =
-        toks = fuse toks code
-        fuse all fit toks (fuse out subs toks "")
-      fuse joined fits _ =  False
-
--- `e as U8`, `e as U16`, `e as U32`, `e as U64` (FR-COMP-031): an integer at another width. In an
--- element-wise expression it is a token of the program; on a plain Int, the low bits.
-fn :: fuse width digit String => Int
-      fuse width digit "U8" =  3
-      fuse width digit "Byte" =  3
-      fuse width digit "U16" =  4
-      fuse width digit "U32" =  5
-      fuse width digit "U64" =  1
-      fuse width digit "Int" =  1
-      fuse width digit _ =  0
+import front.read.fusetext
+module :: fusing
 
 fn :: fuse as wrap (String, [RExpr]) String => RExpr
       fuse as wrap (code, leaves) ty =  EForm (FFuse (code + " k" + (int to str (fuse width digit ty)))) leaves
-
-fn :: fuse gives a number [RFuseTok] => Bool
-      fuse gives a number [] =  False
-      fuse gives a number ((FtReduce _):_) =  True
-      fuse gives a number (_:ts) =  fuse gives a number ts
-
-fn :: fuse read operand (String, String) => String [RExpr]
-      fuse read operand (base, subs) =  ("t" + subs, [EVar base])
-
--- `t_(index)` with an element-wise index: the index, then the tensor it reads.
-fn :: fuse index operand String (String, [RExpr]) => String [RExpr]
-      fuse index operand base (code, leaves) =  ("b " + code + " g", leaves :: [EVar base])
-
--- An operand of a fused expression: its program and its leaves, seen through its place (`is fuse
--- read`); a number keeps its place in its leaf.
-fn :: fuse operand RExpr => String [RExpr]
-      fuse operand e =  fuse operand shape e (bare e)
-
-fn :: fuse operand shape RExpr RExpr => String [RExpr]
-      fuse operand shape _ (EForm (FFuse code) leaves) =
-        | fuse gives a number (fuse toks code) => ("s", [EForm (FFuse code) leaves])
-        | otherwise => (code, leaves)
-      fuse operand shape _ (EInt n) =  ("c" + (int to str n), [])
-      fuse operand shape e b =  b ->
-        | EVar v and is subscript ident v => fuse read operand (split subscript v)
-        | EVar v and (one letter sub v) > 0 => ("t" + (str slice v ((str len v) - 1) (str len v)), [EVar (str slice v 0 (one letter sub v))])
-        | EIndex base (idx:[]) and (fuse base name base) != "" and is fuse read idx => fuse index operand (fuse base name base) (fuse operand idx)
-        | otherwise => ("s", [e])
 
 fn :: fuse as node RExpr String => RExpr
       fuse as node e ty =
@@ -336,7 +287,6 @@ fn :: fuse rep results [RFuseTok] Int [(Int, Int)] => [(Int, Int)]
         | otherwise => fuse rep results ts (left - 1) acc
       fuse rep results [] _ acc =  acc
 
-
 fn :: fuse feed text Int => String
       fuse feed text pos =
         | pos < 0 => ""
@@ -477,7 +427,6 @@ fn :: fuse rep counting [RExpr] (KeyMap String Int) [String] (KeyMap String Bool
 fn :: fuse roles all known [(String, Int)] => Bool
       fuse roles all known [] =  True
       fuse roles all known ((role, _):rs) =  role != "" and (fuse roles all known rs)
-
 
 -- No name is twice in the list: none is among the names before it (`seen`).
 fn :: fuse all distinct [String] (KeyMap String Bool) => Bool
@@ -906,7 +855,6 @@ fn :: fuse param kinds [RType] [RPattern] (KeyMap String String) => KeyMap Strin
       fuse param kinds (_:tys) (_:pats) acc =  fuse param kinds tys pats acc
       fuse param kinds _ _ acc =  acc
 
-
 -- The tensor a marked statement writes; any other name is itself.
 fn :: fuse known kind String => String
       fuse known kind "?" =  ""
@@ -1009,16 +957,6 @@ fn :: fuse toks have a table [RFuseTok] => Bool
       fuse toks have a table [] =  False
       fuse toks have a table (FtGather:_) =  True
       fuse toks have a table (_:ts) =  fuse toks have a table ts
-
-fn :: fuse scatter node String (String, [RExpr]) (String, [RExpr]) => RExpr
-      fuse scatter node t (vc, vl) (ic, il) =  EForm (FFuse (vc + " " + ic + " y")) (vl :: il :: [EForm FTable [EVar t]])
-
--- `t_(index) = value` with an element-wise index (FR-COMP-031): each element writes its value at
--- its index of `t`, in the order of the elements (the last one wins a place two of them name).
-fn :: fuse scatter stmt RStmt => RStmt
-      fuse scatter stmt stmt =  stmt ->
-        | StmtIndexAssign t (idx:[]) e and is fuse read idx => StmtExpr (fuse scatter node t (fuse operand e) (fuse operand idx))
-        | otherwise => stmt
 
 fn :: fuse blocks stmt (KeyMap String String) RStmt => RStmt
       fuse blocks stmt kinds stmt =  fuse scatter stmt (stmt map exprs one stmt (x => fuse blocks expr kinds x))
@@ -1525,17 +1463,6 @@ fn :: fuse reduce operand RExpr => String [RExpr]
         | is fuse read e => fuse operand e
         | otherwise => ("t", [e])
 
-fn :: fuse join RBinOp (String, [RExpr]) (String, [RExpr]) => RExpr
-      fuse join bop (lc, ll) (rc, rl) =  EForm (FFuse (lc + " " + rc + " x" + (int to str (binop id bop)))) (ll :: rl)
-
-fn :: fuse index wrap (String, [RExpr]) => RExpr
-      fuse index wrap (code, leaves) =  EForm (FFuse code) leaves
-
-fn :: fuse index node RExpr RExpr => RExpr
-      fuse index node base idx =  base ->
-        | EVar base2 and is fuse read idx => fuse index wrap (fuse index operand base2 (fuse operand idx))
-        | otherwise => EIndex base [idx]
-
 fn :: fuse late node RExpr => RExpr
       fuse late node (EForm (FFuse code) leaves) =  fuse late leaves (fuse toks code) leaves "" []
       fuse late node (EForm (FAs ty) (arg:[])) =
@@ -1582,5 +1509,4 @@ fn :: fuse blocks placed RFnDef => RFnDef
 
 fn :: fuse late fns [RFnDef] => [RFnDef]
       fuse late fns fns =  fns map (f => fuse late fn f)
-
 

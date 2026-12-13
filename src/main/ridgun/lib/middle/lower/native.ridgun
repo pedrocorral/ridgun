@@ -1,0 +1,52 @@
+-- ============================================================
+-- src/main/ridgun/lib/middle/lower/native.ridgun
+-- The native program: what the lowering gives and every back end reads. One instruction means one
+-- operation. The numbers of the functions the compiler adds (the entry and the dispatchers) are here,
+-- once, for the lowering and the back ends (ADR-0032 rule 6).
+-- ============================================================
+
+module :: native
+
+import common.repr
+
+type RGtConv = GtListCopy | GtListTensor | GtTensorInts | GtTensorReals | GtShapeTensor | GtRepeat
+
+type RNativeInstr = NLabel Int | NRealFromBits | NRealToBits | NIsList Int | NIsGen Int | NListSet Int Int | NListGet Int Int | NSortBy Int Int | NGtConv Int RGtConv | NJump Int | NJumpIfZero Int | NJumpIfNonZero Int | NLoadImmInt Int | NLoadImmRaw Int | NLoadRealLit Int Int | NLoadStrLit Int Int | NLoadAdt0 Int Int | NCloneSlot Int | NMoveSlot Int | NPeekSlot Int | NForgetSlot Int | NStoreSlot Int | NRebindSlot Int | NCmmDropSlot Int | NDropVal | NClearLocals Int Int | NMatchInt Int Int | NMatchReal Int Int Int | NMatchStr Int Int Int | NMatchBool Int Int | NMatchEmpty Int | NMatchNonEmpty Int | NMatchTuple Int Int | NMatchAdt Int Int Int Int | NListHead Int | NListTail Int | NTupleGet Int Int | NAdtField Int Int | NPackSeq Int | NAsBool | NNot | NOut | NBinOp Int Int | NAdtSet Int Int | NMakeList Int Int | NMakeTuple Int Int | NMakeTensor Int Int | NMakeAdt Int Int Int Int | NEcho Int Int | NStrInterp Int Int | NIndex Int Int Int | NIndexSet Int Int Int | NSeqSelect Int Int | NEinsum Int Int Int Int | NTryEinsumReal Int Int Int Int | NHadamard Int Int Int Int | NEnterRegion | NExitRegion Int | NCallFn Int Int Int | NCallBuiltin Int Int Int | NCallIndirect1 Int Int | NCallIndirect2 Int Int | NTailCall Int Int | NTailCallFn Int Int Int Int | NReturn | NSysOs | NSysArch | NIsPrim Int RPrimType | NWord1Len Int | NWord2Len Int | NTensorDim Int Int | NIndexBorrowed Int Int Int | NTryCpuOp Int Int Int | NFused Int Int Int Int | NCallRuntime Int Int Int
+
+type RNativeFn = NativeFn Int String Int Int [RNativeInstr]
+
+type RNativeProg = NativeProg Int Int Int Int [RNativeFn] String
+
+-- The numbers of the functions the compiler adds: the entry (1) and the dispatchers of `spawn` (2),
+-- of a call of two arguments (3) and of the operators a program defines (4). The functions of the
+-- program are numbered from 5. The back ends ask here (ADR-0032 rule 6).
+fn :: entry fid => Int
+      entry fid =  1
+
+fn :: spawn dispatch fid => Int
+      spawn dispatch fid =  2
+
+fn :: call2 dispatch fid => Int
+      call2 dispatch fid =  3
+
+fn :: binop dispatch fid => Int
+      binop dispatch fid =  4
+
+fn :: first program fid => Int
+      first program fid =  5
+
+fn :: is program fid Int => Bool
+      is program fid fid =  fid >= first program fid
+
+-- A dispatcher with one arm for each function of the program (`spawn`, a call of two arguments).
+-- Its arms only call: optimizing it can only copy the functions of the program into it.
+fn :: dispatches over the program Int => Bool
+      dispatches over the program fid =  fid == spawn dispatch fid or fid == call2 dispatch fid
+
+fn :: gt conv number RGtConv => Int
+      gt conv number GtListCopy    =  0
+      gt conv number GtListTensor  =  1
+      gt conv number GtTensorInts  =  2
+      gt conv number GtTensorReals =  3
+      gt conv number GtShapeTensor =  4
+      gt conv number GtRepeat      =  5

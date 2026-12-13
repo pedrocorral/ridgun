@@ -8,9 +8,11 @@
 -- @implements FR-COMP-015
 -- ============================================================
 
-import back.out.elf64
+import middle.lower.native
+import back.gen.asm
 import back.gen.x86_64
 import back.gen.arm64
+import common.target
 module :: pe64
 
 fn :: patch ud2 fail Int [Int] => [Int]
