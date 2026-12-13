@@ -8,8 +8,10 @@
 #
 # The size: lines whose content is added or removed in the sources of the compiler, of
 # `stable` and of the runtime (files generated from the runtime are not counted). Each file is
-# compared as a multiset of its non-blank lines, so a line that only moves, and a blank line,
-# count nothing (since 1.1.13: the order of definition of `ridgunc struct` moved 50 187 lines
+# compared as a multiset of its lines of code, so a line that only moves, a blank line and a
+# comment line (`--` first) count nothing; a comment changes no byte the compiler gives (2026-12-13:
+# the history and the citations left 2 389 lines of comments, and the compiler built from them was
+# byte for byte the one before). A change of code is counted as before (since 1.1.13: the order of definition of `ridgunc struct` moved 50 187 lines
 # and changed none, and the diff counted them all; the rule asks for tests in proportion to
 # what a change can break, and a move breaks nothing the fixed point and the gate do not see).
 # Not chosen: `git diff --color-moved` (it reports moved blocks for display, not as numbers),
@@ -51,8 +53,8 @@ trap 'rm -f "$tmp" "$tmp.files" "$tmp.old" "$tmp.new"' EXIT
 git diff --name-only "$base" -- src/main > "$tmp" 2> /dev/null || { echo "FAIL  aspects: '$base' is not a commit"; exit 2; }
 while IFS= read -r path; do
   is_source "$path" || continue
-  git show "$base:$path" 2> /dev/null | grep -v '^[[:space:]]*$' | LC_ALL=C sort > "$tmp.old"
-  if [ -f "$path" ]; then grep -v '^[[:space:]]*$' "$path" | LC_ALL=C sort > "$tmp.new"; else : > "$tmp.new"; fi
+  git show "$base:$path" 2> /dev/null | grep -v -e '^[[:space:]]*$' -e '^[[:space:]]*--' | LC_ALL=C sort > "$tmp.old"
+  if [ -f "$path" ]; then grep -v -e '^[[:space:]]*$' -e '^[[:space:]]*--' "$path" | LC_ALL=C sort > "$tmp.new"; else : > "$tmp.new"; fi
   n=$(LC_ALL=C comm -3 "$tmp.old" "$tmp.new" | wc -l)
   lines=$((lines + n))
 done < "$tmp"
