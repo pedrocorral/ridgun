@@ -20,13 +20,13 @@ policy:                     # a cycle for this task only (hotfix, release, ...);
 ## Goal (one sentence)
 No stage prints or exits: each gives its result and a list of `Diag`; `driver/report` sorts them by file and place, prints them once and decides the exit code (02, the driver, points 2 and 3).
 ## Plan
-- [ ] Inventory: each call of an I/O built-in left outside `driver/` (`sh tests/runtime/run-ratchets.sh` counts 52 after TASK-0167): `front/`, `middle/`, `common/timing`, `tools/structure`, and the refusals inside `back/` that TASK-0167 left because they need `Diag` or `ice` (`arm64 too far`, `arm64 too many slots`, `arm64 checked`, `unsigned target error`, `wasm bad runtime`, `wasm rt call`, `x86 flat placed`, `back end fault`, `lookup label offset`, `patch ud2 fail`)
+- [x] Inventory: each call of an I/O built-in left outside `driver/` (`sh tests/runtime/run-ratchets.sh` counts 52 after TASK-0167): `front/`, `middle/`, `common/timing`, `tools/structure`, and the refusals inside `back/` that TASK-0167 left because they need `Diag` or `ice` (`arm64 too far`, `arm64 too many slots`, `arm64 checked`, `unsigned target error`, `wasm bad runtime`, `wasm rt call`, `x86 flat placed`, `back end fault`, `lookup label offset`, `patch ud2 fail`)
 - [ ] The errors the stages give today (`RTypeError`, `RError`) are written as `Diag` by one function each, at the edge, until the stages give `Diag` themselves (steps 2 and 3)
-- [ ] `--timings` and the dumps go to the driver: a stage does not read the clock
+- [x] `--timings` and the dumps go to the driver: a stage does not read the clock
 - [ ] `common/diag` needs a span for every error (its printer has no place-less form, 02): each error of today that has no place (`Fault k "" t`, `type error: …`) gets the span of what it is about (a whole file is the span of its bytes); the cases whose text changes say so
 - [ ] `kind word` and `format fault` of `typecheck` go when the errors print through `diag lines`: one list of words for the kinds (`docs/compiler/diag.md`)
 - [ ] One file at a time, a commit each; the cases of errors say whether a message moved or changed
-- [ ] The I/O ratchet reaches 0 outside `driver/` and `ridgunc/main.ridgun`
+- [x] The I/O ratchet reaches 0 outside `driver/` and `ridgunc/main.ridgun`
 ## Progress log (append-only, newest last)
 - 2026-12-13: created from docs/compiler/design/08-migration.md (ADR-0047), at the owner's request; it starts after TASK-0168, TASK-0167.
 - 2026-12-13: 1.1.68.27, the first part: the clock and the dumps to the driver (`common/timing` is
@@ -62,6 +62,17 @@ No stage prints or exits: each gives its result and a list of `Diag`; `driver/re
   and is found only by the build that has it. Why one walk for the ARM64 layout: a search of the
   function table for each function is quadratic (TS-COMP-053: 400 000 functions in 2 867 ms, 200 000
   in 1 422 ms). The I/O ratchet: 23 → 9; what is left is the reading of files in `modules`.
+- 2026-12-13: 1.1.68.30: the loader of the program reads only through the world the driver gives it
+  (04 stage 3: `RgWorld` in front/meaning/modules: a reader of files, a lister of folders, the working
+  and home folders, whether there is a `build.ridgun` and its dependencies). The driver makes it from
+  the disk (`disk world`, `load from disk`); the state of the load carries it (`load world`), so the
+  functions of the load keep their parameters, and the functions of the search take it first. Why a
+  record of functions and not the files read before the load: which files are read depends on what
+  the imports find, so the reading is asked, not given in advance. Why the entries of `dependencies`
+  in the world: they were found once a build (`idem ::`), and a field keeps that once a load without
+  a hidden global. `own file first` compares the path the program was loaded at instead of the keys,
+  which asked the process for its folder. The I/O ratchet: 9 → 0 outside `driver/`, the closing rule
+  of 08 step 0 for I/O; the loader is now tested on texts in memory (TS-COMP-054).
 
 ## Files changed (keep current)
 - 1.1.68.27: `driver/timing` (moved from `common/`), `driver/pipeline`, `driver/cli`, `driver/jobs`,
@@ -79,6 +90,10 @@ No stage prints or exits: each gives its result and a list of `Diag`; `driver/re
   (TS-COMP-052), `test target refusals` + `run-target-refusals.sh` (TS-COMP-053), both in the gate loop;
   `run-ratchets.sh` (9); docs/compiler: arm64, pe64, wasm, wasm32, x86_64, rtentries, compiler, driver;
   TS-COMP-052, TS-COMP-053 and their INDEX rows.
+- 1.1.68.30: `front/meaning/modules` (`RgWorld`, the search and the load), `driver/pipeline` (`disk
+  world`, `home folder`, `load from disk`), `ridgunc/main`; tests: `test loader world` +
+  `run-loader-world.sh` (TS-COMP-054, in the gate loop), `run-ratchets.sh` (0); docs/compiler: parser,
+  driver; TS-COMP-054 and its INDEX row.
 
 ## Verification performed (command → result, newest last)
 - 1.1.68.27: the installed 1.1.68.26 builds the source, which builds itself to the same bytes (fixed
@@ -106,10 +121,9 @@ No stage prints or exits: each gives its result and a list of `Diag`; `driver/re
   means differ by 0.13 s and no memory, inside the spread of each compiler.
 
 ## Exact next actions
-1. The reads of `front/meaning/modules` (read file, list dir, getenv, getcwd: the 9 of the ratchet) go
-   to the driver: 04 stage 3 says the driver gives a function `read : Path => Maybe Bytes` and the
-   stage does no I/O itself.
-2. Then the errors of the stages as `Diag` at the edge, the spans, and the gate once at the end.
+1. The errors of the stages as `Diag` at the edge (`RTypeError`, `RError` made `Diag` where the driver
+   says them), then the spans and `kind word` / `format fault`, as 08 step 0.2b plans; the gate once
+   at the end of the step.
 
 ## Decisions / open questions
 - The design (docs/compiler/design) is the owner's: it is read and followed, never edited. Where it seems wrong, the case goes to FINDINGS.

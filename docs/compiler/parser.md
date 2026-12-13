@@ -683,7 +683,7 @@ Finds the file of an import: file extensions, candidate paths for a local module
 | `with exts` | 8025 | Every stem with every extension, stem by stem: a nearer place wins over a farther one and, in one place, the first extension of the list wins. | Waits: `(paths of one stem) :: (rec)`. Depth = number of stems. |
 | `stem with exts` | 8019 | One stem with each extension. | Waits: `[s + e] :: (rec)`. |
 | `is prelude spec` | 6835 | True for `prelude`: `import prelude` names the prelude, which every program has already (FR-COMP-024), so it reads no file and does nothing. | Up to 1.1.22 this was `is core compiler mod`, a fixed list of the names of the files of the compiler, whose text was put into the root of the program; ADR-0027 ended it. |
-| `try read candidate` | 8666 | Reads each path in order (`read file`). Gives the first path whose text is not empty, written once (`normal path`: no `.` or `..` part; up to 1.1.67 as the candidate was written, FINDINGS A180), with its text, or ("", ""). The one reader of candidates: the loader of libraries needs the file and its text (ADR-0030 point 6, 1.1.39), and `try read candidate paths` and `try find candidate path` take one of the two from it. | One file read for each path tried. |
+| `try read candidate` | 8666 | Reads each path in order through the world (`world read`). Gives the first path whose text is not empty, written once (`normal path`: no `.` or `..` part; up to 1.1.67 as the candidate was written, FINDINGS A180), with its text, or ("", ""). The one reader of candidates: the loader of libraries needs the file and its text (ADR-0030 point 6, 1.1.39), and `try read candidate paths` and `try find candidate path` take one of the two from it. | One file read for each path tried. |
 | `found path` | 8331 | The path of a (path, text) that a finder gave. |  |
 | `found text` | 8334 | The text of a (path, text) that a finder gave. |  |
 | `try find candidate path` | 8388 | The path of `try read candidate`. | Reads the whole file to know that it is there. |
@@ -701,7 +701,6 @@ Finds the file of an import: file extensions, candidate paths for a local module
 | `qualified dep paths` | 8254 | `import pk.db.mod`: the paths of the module `db/mod` of the package in the folder `pk`, where a package keeps its modules (its bundles and its sources). | |
 | `qualified dep paths at` | 8247 | No `/` in the spec: []. Else `dep subdir paths` for the package before the first `/` (when `visible package` lets it) and the module after it. | |
 | `all deps base paths` | 8275 | For each base folder: `base/spec` with the extensions; the package named as the root of the spec; for a spec that is not a library, the qualified paths; then every package folder of the base. | Waits: several `::` joins after the recursive call. `package folders base` runs for each base (a directory listing, or a read of `build.ridgun`). The list can be long: 12 paths for each package of each base. |
-| `resolve parser home dir` | 8283 | The environment variable `HOME`, else `USERPROFILE` when `HOME` is "" (1.1.12 joins `pick parser home dir`). | |
 
 ## The values of a build file (FR-TOOL-007, ADR-0038, 1.1.45)
 A build file (`build.ridgun`, a plugin file, `omni.lock`) is read once, by this parser, as any Ridgun file: each declaration without operands is a value, its body a literal, with the bytes of the file it takes. `ridgunc values` gives them, `stable` takes every value from there, and `declared entries in` reads `dependencies` by them. Type `RFileValue`: `FileValue name literal start end`, `FileCode name start end place` (a body that is code), `FileValueError message` (the file does not parse).
@@ -731,11 +730,12 @@ A build is in a project when the current folder has a `build.ridgun`. In a proje
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `project build file` | 7706 | Gives `read file "build.ridgun"` (the current folder). | `idem ::`: the file is read at the first call, once for the build. |
-| `in project` | 8198 | True when `build.ridgun` has a text. | Calls `project build file`. Used by many functions of this section. |
+| `RgWorld`, `rg world` | 183 | What the loader reads (04 stage 3: the driver gives the reading, this stage does no I/O): a reader of files ("" when there is none), a lister of folders, the working folder, the home folder, whether the working folder has a `build.ridgun`, and the entries of its `dependencies` (`declared entries in`, once a load). `rg world` makes it from a reader, a lister, the two folders and the text of `build.ridgun`. | The driver makes it from the disk (`disk world`, driver/pipeline); a test makes it from texts in memory (TS-COMP-054). Up to 1.1.68.29 the loader read the disk, the environment and the working folder itself (`project build file` and `declared entries`, `idem ::`; `resolve parser home dir`; `sys getcwd` in `path key`). Not chosen: a reader for each kind of read passed to each function, which is the same record spread over many parameters. |
+| `world read`, `world list`, `world cwd`, `world home` | 186 | The reader, the lister and the two folders of a world. | |
+| `in project` | 204 | True when the working folder of the world has a `build.ridgun`. | A field of the world. Used by many functions of this section. |
 | `find sub` | 8204 | Index of the first place at or after `pos` where `sub` is in `s`; -1 when there is none or `pos < 0`. | One `str slice` and one comparison for each position. |
 | `declared packages` | 8231 | The names of the declared packages. An entry of `dependencies` is a name (`"libs"`, `"libs@0.3"`) or a path to a package folder or to one module file; the name is the last part of the path. | Reads and scans `build.ridgun` at each call. |
-| `declared entries` | 7746 | The entries of `dependencies` of `build.ridgun`. | `idem ::`: the file is looked through at the first call, once for the build. |
+| `declared entries` | 230 | The entries of `dependencies` of `build.ridgun`, from the world. | Found once a load, when the world is made (`rg world`). |
 | `entry package name` | 8201 | The part of an entry after its last `/`. | |
 | `entry folder` | 8304 | The part of an entry before its last `/`. | |
 | `entry folder at` | 8299 | "." when the index of the slash is `<= 0`; else the text before it. | |
@@ -744,10 +744,10 @@ A build is in a project when the current folder has a `build.ridgun`. In a proje
 | `declared entries in` | 8222 | The entries of `dependencies` as the parser reads the text (`file values`, `file value named`, `literal texts`), each without the version after `@`. | Up to 1.1.44 it found the text `fn :: dependencies` and the first `[` and `]` after it (FINDINGS E33). |
 | `package name of` | 8216 | The entry without the version after `@`. | |
 | `package name cut` | 8211 | The text before index `at`, or the whole text when `at < 0`. | |
-| `package folders` | 8270 | The package folders of a place the build may look into: in a project the declared packages, else `list dir base`. | A read of `build.ridgun` (twice in a project), or a directory listing. |
-| `visible package` | 8235 | `[name]` when the build may see the package folder `name`, else []. | Reads `build.ridgun`; in a project also scans it. |
+| `package folders` | 8270 | The package folders of a place the build may look into: in a project the declared packages, else the entries of `base` (`world list`). | Two fields of the world in a project, or a listing of the folder. |
+| `visible package` | 8235 | `[name]` when the build may see the package folder `name`, else []. | Two fields of the world; in a project one search of the declared names. |
 | `stdlib deps bases` | 8294 | In a project: `[".stable/deps"]`. Else `all deps places`. | |
-| `all deps places` | 8289 | Every place a package can be installed in (the only places outside a project): `.stable/deps` in the current folder, in `pdir` and in up to four folders above it, `~/.omni/lib`, `~/.local/lib/ridgun`, `~/.stable/deps`. | 9 places. |
+| `all deps places` | 8289 | Every place a package can be installed in (the only places outside a project): `.stable/deps` in the current folder, in `pdir` and in up to four folders above it, `.omni/lib`, `.local/lib/ridgun` and `.stable/deps` in the home folder of the world (`world home`). | 9 places. |
 | `hidden import message` | 8452 | For an import a project cannot see: the message that says where the module is (GHC: "it is a member of the hidden package ..."), or "" when it is nowhere. Outside a project and for `import prelude`: "". | |
 | `hidden message of` | 8444 | When the spec names its package first and that folder has the module: the message for that package. Else `hidden message scan`. | Calls `hidden qualified package` twice with the same arguments (the files are read twice). |
 | `hidden qualified package` | 8410 | `import pk.mod` where the folder `pk` of `.stable/deps` has the module: gives `pk`, else "". | File reads through `try find candidate path`. |
@@ -790,7 +790,7 @@ The 11 declarations at lines 5595-5642 are text inside the string literal of `pr
 | `build folders` | 9381 | `target/bundles`, `target`, `build`, `dist`: the folders of a project where the search of a bundle looks. | |
 | `build folder of` | 9385 | The build folder a folder ends with, as it ends (`target` or `/target`), else `""`. | First match in the order of `build folders`. |
 | `held file path` | 9393 | A file of a bundle: its path in the folder of the bundle, through `normal path`. The six places that read a path of a bundle use it. | |
-| `path key` | 8496 | The key of a file: its path made absolute from the working folder (`sys getcwd`), then `normal path`. One file is one key whether it was found by a path from the working folder or from the folder of the program (1.1.40). | One `sys getcwd` for a relative path. |
+| `path key` | 489 | The key of a file: its path made absolute from the working folder of the world (`world cwd`), then `normal path`. One file is one key whether it was found by a path from the working folder or by one from the folder of the program. | Up to 1.1.68.29 it asked the process for its working folder (`sys getcwd`) at each call. |
 | `normal path` | 8501 | A path without its `.` and `..` parts and with `//` made one. |  |
 | `path lead` | 8504 | "/" for an absolute path, else "". |  |
 | `path parts` | 8509 | The parts of a path between its `/`. | Appends to an accumulator. |
@@ -1296,10 +1296,11 @@ The loader reads the file of the program and each file an import names, once, kn
 | `rg file text` | 9037 | The text of a file of the graph. |  |
 | `rg file edges` | 9040 | The imports of a file. |  |
 | `prelude file` | 9047 | The prelude as a file: path `<module prelude>`, module `prelude`, from a library. |  |
-| `load program` | 9062 | The program of a file: the prelude, then the files of the graph. The project is read first, its imports looked for in the project only (`load file`); the imports it does not have are then the modules the project declares, else files of the packages (`resolve pending`; FR-COMP-028 point 4); the files are put in the order of the graph (`graph order`). |  |
-| `empty load` | 9067 | The state of the loader before any file. |  |
+| `load program` | 9062 | The program of a file, read in the world the driver gives (`RgWorld`): the prelude, then the files of the graph. The project is read first, its imports looked for in the project only (`load file`); the imports it does not have are then the modules the project declares, else files of the packages (`resolve pending`; FR-COMP-028 point 4); the files are put in the order of the graph (`graph order`). |  |
+| `empty load` | 1035 | The state of the loader before any file, with the world it reads. |  |
+| `load world` | 1038 | The world of a state of the loader: the functions of the load that look for a file take it from there. | `RgLoad` carries the world, so the functions of the load keep their parameters. |
 | `loaded files` | 9070 | The files read, last first. |  |
-| `seen path` | 9074 | The path a file key was first read at, "" if none. |  |
+| `seen path` | 1045 | The path a file was first read at (by its key, `path key`), "" if none. | Takes the path and keys it itself: every caller asked for the key of a path first. |
 | `mark read as` | 9077 | Records that a file key was read at a path. |  |
 | `remember place` | 9080 | Records the result of the search for a spec from a folder, so one import read twice is searched once. |  |
 | `load file` | 9090 | Reads one file: its tokens with its path, its import lines, then the files they name. |  |
@@ -1379,7 +1380,7 @@ The loader reads the file of the program and each file an import names, once, kn
 | `v2 import` | 9570 | The `-- AT` line after an `-- IMPORT` line: puts the spec and its file into the map of the section (`str map put`: a spec written twice keeps its first file, as the walk of the list did up to 1.1.50). |  |
 | `v2 text` | 9575 | The n bytes of a text. |  |
 | `bundle v2 text` | 9903 | Writes a bundle of form 2: the header, then each file with its path, its imports of files of the bundle and its text, the library's own file (the file built) first (`own file first`; up to 1.1.67 in the order of the graph, so last, FINDINGS A180). | Used by `emit rglib payload`. |
-| `own file first` | 9906 | The files with the file whose key is that of `root` first, then the others in their order. | Two passes over the files. |
+| `own file first` | 1558 | The file loaded at `root` first (`load program` keeps the path it was given, and a file is read once), then the others in their order. | Two passes over the files. Up to 1.1.68.29 it compared the keys of the paths, which asked the process for its working folder. |
 | `bundle paths` | 9584 | The paths of the files of a bundle, relative to its folder. |  |
 | `v2 section` | 9588 | The section of one file. |  |
 | `v2 import lines` | 9592 | The `-- IMPORT`/`-- AT` lines of a file. |  |

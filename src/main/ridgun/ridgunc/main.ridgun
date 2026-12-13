@@ -112,7 +112,7 @@ fn :: verify strict source String     [RTypeError] => ()
 fn :: verify strict if enabled Bool String => ()
       verify strict if enabled False _ = ()
       verify strict if enabled True input_path =
-        input_path -> load program -> check strict files -> verify strict source input_path _
+        input_path -> load from disk -> check strict files -> verify strict source input_path _
 
 -- The program of `ridgunc run`, built for the system ridgunc runs on.
 fn :: run binary path SysOs => String
@@ -189,7 +189,7 @@ fn :: run cli check loaded Bool String [RgFile] => ()
 
 fn :: run cli check Bool        String     => ()
       run cli check strict_mode input_path =
-        input_path -> load program -> run cli check loaded strict_mode input_path _
+        input_path -> load from disk -> run cli check loaded strict_mode input_path _
 
 fn :: steps path text String => String
       steps path text "" =  "(no file given: ridgunc steps <file.ridgun>)"
@@ -212,7 +212,7 @@ fn :: run cli steps loaded String [RgFile] => ()
 -- with "taken" (it runs as that loop done n times) or "not taken" and the first reason
 -- (FR-COMP-036 point 8). Exit status 0; it builds nothing.
 fn :: run cli steps String => ()
-      run cli steps input_path =  run cli steps loaded input_path (load program input_path)
+      run cli steps input_path =  run cli steps loaded input_path (load from disk input_path)
 
 fn :: print lines [String] => ()
       print lines [] =  ()
@@ -232,7 +232,7 @@ fn :: run cli struct part loaded String String String => ()
         echo ("[ridgunc struct] Error: empty or missing source file: " + input_path)
         sys exit 1
       run cli struct part loaded input_path prefix _ =
-        rgfs = load program input_path
+        rgfs = load from disk input_path
         run cli struct part of prefix (graph program rgfs) (graph texts rgfs)
 
 -- `ridgunc struct <file> --part <prefix>`: the measures of a part of the program of the file
@@ -255,7 +255,7 @@ fn :: run cli struct text String String => ()
         | struct bad module text =>
           echo ("[ridgunc struct] " + input_path + ": a `module ::` after a function, or a second one, is not ordered: a function moved across it would change module")
           sys exit 1
-        | otherwise => run cli struct program text (load program input_path)
+        | otherwise => run cli struct program text (load from disk input_path)
 
 -- `ridgunc struct <file>`: the text of the file with its functions in an order of definition
 -- (FR-TOOL-005). It reads the program as `check` does and writes no file. Exit status 0.

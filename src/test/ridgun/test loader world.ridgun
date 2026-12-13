@@ -1,0 +1,99 @@
+-- @tests TS-COMP-054
+-- aspect: result, errors, neighbours, targets, speed, memory
+-- The loader of the program reads only through the world the driver gives it (`RgWorld`, 04 stage 3;
+-- 08 step 0.2b): here a world of texts in memory, no disk.
+--   result:     an entry and the module it imports, in the folder of the entry: the prelude, the
+--               module, then the entry (an import before the file that imports it);
+--   errors:     an import found nowhere has no file; in a project, a module of a package the
+--               `build.ridgun` does not list is named with its package (the folders the world lists);
+--   neighbours: a file imported by two files is read once; a relative path is keyed from the working
+--               folder of the world, so an import by a relative and by an absolute path is one file;
+--   targets:    outside a project a package is found in the home folder of the world (`.omni/lib`);
+--   speed and memory: with a number n, a chain of n modules each importing the next
+--               (tests/runtime/run-loader-world.sh measures it).
+import common.map
+import front.meaning.modules
+
+fn :: assert true Bool String => Int
+      assert true True _ = 0
+      assert true False msg =
+        echo "[FAIL] {msg}"
+        1
+
+fn :: files of [(String, String)] (KeyMap String String) => KeyMap String String
+      files of [] acc =  acc
+      files of ((p, t):rest) acc =  files of rest (key map put acc p t)
+
+fn :: world of [(String, String)] [(String, [String])] String => RgWorld
+      world of fs ds build =
+        fm = files of fs MapEmpty
+        dm = folders of ds MapEmpty
+        rg world (p => key map get fm p "") (d => key map get dm d []) "/w" "/h" build
+
+fn :: folders of [(String, [String])] (KeyMap String [String]) => KeyMap String [String]
+      folders of [] acc =  acc
+      folders of ((d, es):rest) acc =  folders of rest (key map put acc d es)
+
+fn :: paths [RgFile] => [String]
+      paths fs =  fs map (f => rg file path f)
+
+fn :: messages [RgFile] => [String]
+      messages fs =  joined lists (fs map (f => (rg file edges f) map (e => edge message e))) []
+
+fn :: joined lists [[String]] [String] => [String]
+      joined lists [] acc =  acc
+      joined lists (x:xs) acc =  joined lists xs (acc :: x)
+
+fn :: any has [String] String => Bool
+      any has ms s =  (list len (ms filter (m => str contains m s))) > 0
+
+fn :: edge message RgEdge => String
+      edge message (RgEdge _ _ _ m _) =  m
+
+fn :: targets [RgFile] => [String]
+      targets fs =  joined lists (fs map (f => (rg file edges f) map (e => edge target e))) []
+
+fn :: edge target RgEdge => String
+      edge target (RgEdge _ _ t _ _) =  t
+
+fn :: main source => String
+      main source =  "import util\nfn :: main => ()\n      main =  echo (twice 2)\n"
+
+fn :: util source => String
+      util source =  "module :: util\nfn :: twice Int => Int\n      twice x =  x + x\n"
+
+-- A chain of n modules from the entry: `m1` imports `m2`, … ; with a number n, the length of the load.
+fn :: chain [(String, String)] Int Int => [(String, String)]
+      chain acc k n =
+        | k > n => acc
+        | k == n => chain ([("/w/m{k}.ridgun", "module :: m{k}\nfn :: f{k} Int => Int\n      f{k} x =  x\n")] :: acc) (k + 1) n
+        | otherwise => chain ([("/w/m{k}.ridgun", "module :: m{k}\nimport m{k + 1}\nfn :: f{k} Int => Int\n      f{k} x =  x\n")] :: acc) (k + 1) n
+
+fn :: main => ()
+      main =  (cli args) ->
+        | (_:n:_) => echo (int to str (list len (load program (world of ([("/w/main.ridgun", "import m1\nfn :: main => ()\n      main =  echo (f1 1)\n")] :: (chain [] 1 (str to int n))) [] "") "/w/main.ridgun")))
+        | otherwise => unit checks
+
+fn :: unit checks => ()
+      unit checks =
+        w1 = world of [("/w/main.ridgun", main source), ("/w/util.ridgun", util source)] [] ""
+        p1 = paths (load program w1 "/w/main.ridgun")
+        e1 = assert true ((str join p1 ",") == "<module prelude>,/w/util.ridgun,/w/main.ridgun") "the prelude, the module, then the entry: {str join p1 ", "}"
+        e2 = assert true ((list len (load program w1 "/w/none.ridgun")) == 0) "an entry the world does not have is no program"
+        lost = load program (world of [("/w/main.ridgun", "import nowhere\nfn :: main => ()\n      main =  ()\n")] [] "") "/w/main.ridgun"
+        e3 = assert true ((str join (targets lost) ",") == "" and (list len (targets lost)) == 1 and (list len lost) == 2) "an import found nowhere names no file"
+        hid = load program (world of [("/w/main.ridgun", "import pk.tool\nfn :: main => ()\n      main =  ()\n"), (".stable/deps/pk/src/main/ridgun/lib/tool.ridgun", "module :: tool\n")] [(".stable/deps", ["pk"])] "fn :: dependencies => [String]\n      dependencies =  []\n") "/w/main.ridgun"
+        e4 = assert true (any has (messages hid) "the package 'pk', which build.ridgun does not list") "in a project, a module of a package not listed is named with its package: {str join (messages hid) " | "}"
+        two = world of [("/w/main.ridgun", "import a\nimport b\nfn :: main => ()\n      main =  ()\n"), ("/w/a.ridgun", "module :: a\nimport util\n"), ("/w/b.ridgun", "module :: b\nimport util\n"), ("/w/util.ridgun", util source)] [] ""
+        p2 = paths (load program two "/w/main.ridgun")
+        e5 = assert true ((list len (p2 filter (p => p == "/w/util.ridgun"))) == 1 and (list len p2) == 5) "a file imported by two files is read once: {str join p2 ", "}"
+        rel = world of [("main.ridgun", "import util\nimport \"/w/util.ridgun\"\nfn :: main => ()\n      main =  ()\n"), ("./util.ridgun", util source), ("util.ridgun", util source), ("/w/util.ridgun", util source)] [] ""
+        p3 = paths (load program rel "main.ridgun")
+        e6 = assert true ((list len p3) == 3) "a relative and an absolute path to one file are one file, keyed from the working folder: {str join p3 ", "}"
+        home = load program (world of [("/w/main.ridgun", "import hlib\nfn :: main => ()\n      main =  ()\n"), ("/h/.omni/lib/hlib.ridgun", "module :: hlib\n")] [] "") "/w/main.ridgun"
+        e7 = assert true (list contains (paths home) "/h/.omni/lib/hlib.ridgun") "outside a project a package is found in the home folder of the world: {str join (paths home) ", "}"
+        report (e1 + e2 + e3 + e4 + e5 + e6 + e7)
+
+fn :: report Int => ()
+      report 0 =  echo "[PASS] test loader world"
+      report n =  echo "[FAIL] test loader world ({n} error(s))"

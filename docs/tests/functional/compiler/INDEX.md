@@ -52,3 +52,4 @@
 | `TS-COMP-051-the-verifier-of-the-native-program.md` | The verifier of the native program refuses a slot, function, text or field the lowering did not record; linear in time and memory | FR-COMP-047 |
 | `TS-COMP-052-the-fixed-tables-of-the-back-ends.md` | The fixed tables of the back ends (x86-64 jump table, wasm runtime globals and exports, Windows syscall sites) hold, so no build checks them | FR-COMP-047 |
 | `TS-COMP-053-the-refusals-of-a-target.md` | What a program asks of a target that its back end cannot give is refused before any writer runs; linear in time and memory | FR-COMP-047, FR-COMP-034 |
+| `TS-COMP-054-the-loader-reads-through-its-world.md` | The loader of the program reads only through the world the driver gives it (files, folders, working and home folder, build.ridgun); linear in time and memory | FR-COMP-047, FR-COMP-028, FR-COMP-029 |

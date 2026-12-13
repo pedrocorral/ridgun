@@ -170,18 +170,39 @@ fn :: mod name of spec String => String
         sl = last slash idx s2 0 (str len s2) (0 - 1)
         mod name after slash s2 sl
 
+-- ── What the loader reads (04 stage 3) ──────────────────────
+-- The driver gives the reading; this stage does no I/O itself. The text of a file, "" when there is
+-- none (`world read`); the entries of a folder (`world list`); the working folder, where a relative
+-- path is from (`path key`); the home folder, where packages are installed (`all deps places`);
+-- whether the working folder has a `build.ridgun`, and the entries of its `dependencies`, read once
+-- for the whole load (FR-COMP-029).
+type RgWorld = RgWorld (String => String) (String => [String]) String String Bool [String]
+
+-- The world of a reader, a lister, the working and home folders and the text of `build.ridgun` ("" when
+-- there is none).
+fn :: rg world (String => String) (String => [String]) String String String => RgWorld
+      rg world reader lister cwd home build =  RgWorld reader lister cwd home (build != "") (declared entries in build)
+
+fn :: world read RgWorld String => String
+      world read (RgWorld reader _ _ _ _ _) p =  reader p
+
+fn :: world list RgWorld String => [String]
+      world list (RgWorld _ lister _ _ _ _) d =  lister d
+
+fn :: world cwd RgWorld => String
+      world cwd (RgWorld _ _ cwd _ _ _) =  cwd
+
+fn :: world home RgWorld => String
+      world home (RgWorld _ _ _ home _ _) =  home
+
 -- ── The packages a build may see (FR-COMP-029) ──────────────
 -- A build is in a project when the current folder has a `build.ridgun`. In a project only the
 -- packages that file lists in `dependencies` are visible, in the project's `.stable/deps`
 -- (where `stable deps` puts them), as with the `build-depends` of Cabal. Outside a project
--- every installed package is visible, as with plain `ghc`. `idem ::`: the file is read once
--- for the whole build, and its list of dependencies is found once (`declared entries`).
+-- every installed package is visible, as with plain `ghc`.
 -- @implements FR-COMP-029
-idem :: project build file => String
-        project build file =  read file "build.ridgun"
-
-fn :: in project => Bool
-      in project =  (project build file) != ""
+fn :: in project RgWorld => Bool
+      in project (RgWorld _ _ _ _ p _) =  p
 
 fn :: entry package name String => String
       entry package name e =  str slice e ((last slash idx e 0 (str len e) (0 - 1)) + 1) (str len e)
@@ -206,20 +227,20 @@ fn :: package name of String => String
 fn :: declared entries in String => [String]
       declared entries in src =  (literal texts (file value named "dependencies" (file values "build.ridgun" src))) map (d => package name of d)
 
-idem :: declared entries => [String]
-        declared entries =  declared entries in (project build file)
+fn :: declared entries RgWorld => [String]
+      declared entries (RgWorld _ _ _ _ _ es) =  es
 
 -- The names of the declared packages: an entry of `dependencies` is a name
 -- (`"libs"`, `"libs@0.3"`) or a path to a package folder or to one module
 -- file (`"/home/me/libs"`); the name is the last part of the path.
-fn :: declared packages => [String]
-      declared packages =  (declared entries) map (e => entry package name e)
+fn :: declared packages RgWorld => [String]
+      declared packages w =  (declared entries w) map (e => entry package name e)
 
 -- [name] when the build may see the package folder `name`, else [].
-fn :: visible package String => [String]
-      visible package name =
-        | not in project => [name]
-        | list contains declared packages name => [name]
+fn :: visible package RgWorld String => [String]
+      visible package w name =
+        | not (in project w) => [name]
+        | list contains (declared packages w) name => [name]
         | otherwise => []
 
 fn :: first slash idx String Int Int => Int
@@ -228,16 +249,16 @@ fn :: first slash idx String Int Int => Int
         | (str char at s pos) == 47 => pos
         | otherwise => first slash idx s (pos + 1) len
 
-fn :: qualified dep paths at String String Int => [String]
-      qualified dep paths at base spec sl =
+fn :: qualified dep paths at RgWorld String String Int => [String]
+      qualified dep paths at w base spec sl =
         | sl <= 0 => []
-        | otherwise => dep subdir paths base (visible package (str slice spec 0 sl)) (str slice spec (sl + 1) (str len spec))
+        | otherwise => dep subdir paths base (visible package w (str slice spec 0 sl)) (str slice spec (sl + 1) (str len spec))
 
 -- `import pk.db.mod`: the module `db/mod` of the package in the folder `pk`,
 -- looked for where a package keeps its modules (its bundles and its sources).
-fn :: qualified dep paths String String => [String]
-      qualified dep paths base spec =
-        qualified dep paths at base spec (first slash idx spec 0 (str len spec))
+fn :: qualified dep paths RgWorld String String => [String]
+      qualified dep paths w base spec =
+        qualified dep paths at w base spec (first slash idx spec 0 (str len spec))
 
 fn :: spec root dir String => String
       spec root dir spec =
@@ -251,34 +272,29 @@ fn :: spec root dir fallback String => String
         | r => r
 
 -- The package folders of a place the build may look into.
-fn :: package folders String => [String]
-      package folders base =
-        | in project => declared packages
-        | otherwise => list dir base
+fn :: package folders RgWorld String => [String]
+      package folders w base =
+        | in project w => declared packages w
+        | otherwise => world list w base
 
-fn :: all deps base paths [String] String => [String]
-      all deps base paths [] _ = []
-      all deps base paths (base:bs) spec =
+fn :: all deps base paths RgWorld [String] String => [String]
+      all deps base paths w [] _ = []
+      all deps base paths w (base:bs) spec =
         | is library spec spec =>
-          (stem with exts (base + "/" + (strip module ext spec)) (library exts)) :: (dep subdir paths base (visible package (spec root dir fallback spec)) spec) :: (dep subdir paths base (package folders base) spec) :: (all deps base paths bs spec)
+          (stem with exts (base + "/" + (strip module ext spec)) (library exts)) :: (dep subdir paths base (visible package w (spec root dir fallback spec)) spec) :: (dep subdir paths base (package folders w base) spec) :: (all deps base paths w bs spec)
         | otherwise =>
-          (stem with exts (base + "/" + spec) (module exts)) :: (dep subdir paths base (visible package (spec root dir fallback spec)) spec) :: (qualified dep paths base spec) :: (dep subdir paths base (package folders base) spec) :: (all deps base paths bs spec)
-
-fn :: resolve parser home dir => String
-      resolve parser home dir =  (sys getenv "HOME") ->
-        | "" => sys getenv "USERPROFILE"
-        | h => h
+          (stem with exts (base + "/" + spec) (module exts)) :: (dep subdir paths base (visible package w (spec root dir fallback spec)) spec) :: (qualified dep paths w base spec) :: (dep subdir paths base (package folders w base) spec) :: (all deps base paths w bs spec)
 
 -- Every place a package can be installed in (the only places outside a project).
-fn :: all deps places String => [String]
-      all deps places pdir =
-        home_dir = resolve parser home dir
+fn :: all deps places RgWorld String => [String]
+      all deps places w pdir =
+        home_dir = world home w
         [".stable/deps", pdir + "/.stable/deps", pdir + "/../.stable/deps", pdir + "/../../.stable/deps", pdir + "/../../../.stable/deps", pdir + "/../../../../.stable/deps", home_dir + "/.omni/lib", home_dir + "/.local/lib/ridgun", home_dir + "/.stable/deps"]
 
-fn :: stdlib deps bases String => [String]
-      stdlib deps bases pdir =
-        | in project => [".stable/deps"]
-        | otherwise => all deps places pdir
+fn :: stdlib deps bases RgWorld String => [String]
+      stdlib deps bases w pdir =
+        | in project w => [".stable/deps"]
+        | otherwise => all deps places w pdir
 
 fn :: entry folder at String Int => String
       entry folder at e sl =
@@ -288,20 +304,20 @@ fn :: entry folder at String Int => String
 fn :: entry folder String => String
       entry folder e =  entry folder at e (last slash idx e 0 (str len e) (0 - 1))
 
-fn :: entry path paths [String] String => [String]
-      entry path paths [] _ = []
-      entry path paths (e:es) spec =
-        | not (str contains e "/") => entry path paths es spec
-        | (has module ext e) and ((strip module ext (entry package name e)) == spec) => [e] :: (entry path paths es spec)
-        | has module ext e => entry path paths es spec
-        | otherwise => (dep subdir paths (entry folder e) [entry package name e] spec) :: (qualified dep paths (entry folder e) spec) :: (entry path paths es spec)
+fn :: entry path paths RgWorld [String] String => [String]
+      entry path paths w [] _ = []
+      entry path paths w (e:es) spec =
+        | not (str contains e "/") => entry path paths w es spec
+        | (has module ext e) and ((strip module ext (entry package name e)) == spec) => [e] :: (entry path paths w es spec)
+        | has module ext e => entry path paths w es spec
+        | otherwise => (dep subdir paths (entry folder e) [entry package name e] spec) :: (qualified dep paths w (entry folder e) spec) :: (entry path paths w es spec)
 
 -- Where a module is when its package was declared by path: inside the folder
 -- named, or the file named itself when it is that module.
-fn :: declared path paths String => [String]
-      declared path paths spec =
-        | not in project => []
-        | otherwise => entry path paths declared entries spec
+fn :: declared path paths RgWorld String => [String]
+      declared path paths w spec =
+        | not (in project w) => []
+        | otherwise => entry path paths w (declared entries w) spec
 
 -- The first candidate that has a text: its path and its text, ("", "") when none has. The loader of
 -- libraries needs both (a module is known by its file, ADR-0030 point 6); the text alone and the path
@@ -309,10 +325,10 @@ fn :: declared path paths String => [String]
 -- its path, written once (`normal path`: no `.` or `..` part, no `//`), and its text. Every file the
 -- loader finds comes through here, so a file has one spelling in the graph, in a bundle and in the
 -- errors, as it has one key (`path key`, ADR-0030 point 6).
-fn :: try read candidate [String] => String String
-      try read candidate []     =  ("", "")
-      try read candidate (p:ps) =  (read file p) ->
-        | "" => try read candidate ps
+fn :: try read candidate RgWorld [String] => String String
+      try read candidate w []     =  ("", "")
+      try read candidate w (p:ps) =  (world read w p) ->
+        | "" => try read candidate w ps
         | content => (normal path p, content)
 
 fn :: found path (String, String) => String
@@ -321,23 +337,23 @@ fn :: found path (String, String) => String
 fn :: found text (String, String) => String
       found text (_, t) =  t
 
-fn :: rglib bundle candidates String String => [String]
-      rglib bundle candidates pdir spec =
+fn :: rglib bundle candidates RgWorld String String => [String]
+      rglib bundle candidates w pdir spec =
         | is library spec spec =>
-          dep_paths = (all deps base paths (stdlib deps bases pdir) spec) :: (declared path paths (strip module ext spec))
+          dep_paths = (all deps base paths w (stdlib deps bases w pdir) spec) :: (declared path paths w (strip module ext spec))
           stem = strip module ext spec
           ((with exts [stem, pdir + "/" + stem, "target/bundles/" + stem, "build/" + stem, "target/" + stem, "dist/" + stem, "lib/" + stem] (library exts)) :: dep_paths)
         | otherwise =>
-          dep_paths = (all deps base paths (stdlib deps bases pdir) spec) :: (declared path paths spec)
+          dep_paths = (all deps base paths w (stdlib deps bases w pdir) spec) :: (declared path paths w spec)
           (dep_paths :: (with exts ["target/bundles/" + spec, "build/" + spec, pdir + "/" + spec, pdir + "/lib/" + spec, spec, "target/" + spec, "dist/" + spec, "lib/" + spec, "src/main/ridgun/lib/" + spec] (library exts)))
 
 -- A bundle or a module of a package: its file and its text, the spec as written first, then with its
 -- dots as folders.
-fn :: find rglib bundle String String => String String
-      find rglib bundle pdir spec =
+fn :: find rglib bundle RgWorld String String => String String
+      find rglib bundle w pdir spec =
         | is prelude spec spec => ("", "")
-        | otherwise => (try read candidate (rglib bundle candidates pdir spec)) ->
-          | (_, "") => try read candidate (rglib bundle candidates pdir (norm spec path spec))
+        | otherwise => (try read candidate w (rglib bundle candidates w pdir spec)) ->
+          | (_, "") => try read candidate w (rglib bundle candidates w pdir (norm spec path spec))
           | found => found
 
 -- Each place where a module file can be, and right after it the entry file of a module folder
@@ -358,9 +374,9 @@ fn :: local rg candidate paths String String => [String]
 
 -- A module of the project: its file and its text, the spec as written first, then with its dots as
 -- folders.
-fn :: find local rg module String String => String String
-      find local rg module pdir spec =  (try read candidate (local rg candidate paths pdir spec)) ->
-        | (_, "") => try read candidate (local rg candidate paths pdir (norm spec path spec))
+fn :: find local rg module RgWorld String String => String String
+      find local rg module w pdir spec =  (try read candidate w (local rg candidate paths pdir spec)) ->
+        | (_, "") => try read candidate w (local rg candidate paths pdir (norm spec path spec))
         | found => found
 
 fn :: rglib dir of String Int Int Int => String
@@ -370,13 +386,13 @@ fn :: rglib dir of String Int Int Int => String
         | (str char at fpath pos) == 47 => rglib dir of fpath (pos + 1) len pos
         | otherwise => rglib dir of fpath (pos + 1) len last_slash
 
-fn :: try find candidate path [String] => String
-      try find candidate path ps =  found path (try read candidate ps)
+fn :: try find candidate path RgWorld [String] => String
+      try find candidate path w ps =  found path (try read candidate w ps)
 
-fn :: has same dir rglib String String => Bool
-      has same dir rglib pdir spec =
-        | is library spec spec => (found text (try read candidate (stem with exts (pdir + "/" + (strip module ext spec)) (library exts)))) != ""
-        | otherwise => (found text (try read candidate (stem with exts (pdir + "/" + spec) (library exts)))) != ""
+fn :: has same dir rglib RgWorld String String => Bool
+      has same dir rglib w pdir spec =
+        | is library spec spec => (found text (try read candidate w (stem with exts (pdir + "/" + (strip module ext spec)) (library exts)))) != ""
+        | otherwise => (found text (try read candidate w (stem with exts (pdir + "/" + spec) (library exts)))) != ""
 
 -- The folder of a file: the folder of its path, where its imports are looked for from (ADR-0030 point
 -- 6: beside the importer first).
@@ -384,10 +400,10 @@ fn :: file folder String => String
       file folder p =  rglib dir of p 0 (str len p) (0 - 1)
 
 -- `import pk.mod` where the folder `pk` has the module but is not declared: "pk", else "".
-fn :: hidden qualified package String Int => String
-      hidden qualified package spec sl =
+fn :: hidden qualified package RgWorld String Int => String
+      hidden qualified package w spec sl =
         | sl <= 0 => ""
-        | (try find candidate path (dep subdir paths ".stable/deps" [str slice spec 0 sl] (str slice spec (sl + 1) (str len spec)))) != "" => str slice spec 0 sl
+        | (try find candidate path w (dep subdir paths ".stable/deps" [str slice spec 0 sl] (str slice spec (sl + 1) (str len spec)))) != "" => str slice spec 0 sl
         | otherwise => ""
 
 fn :: hidden message for String [String] String => String
@@ -397,11 +413,11 @@ fn :: hidden message for String [String] String => String
       hidden message for spec [] found =
         "module '" + spec + "' was found at '" + found + "', outside the dependencies of build.ridgun; declare the package that has it and run 'stable deps'"
 
-fn :: packages with module String [String] String [String] => [String]
-      packages with module _ [] _ acc = acc
-      packages with module base (d:ds) spec acc =
-        | (try find candidate path (dep subdir paths base [d] spec)) != "" => packages with module base ds spec (acc :: [d])
-        | otherwise => packages with module base ds spec acc
+fn :: packages with module RgWorld String [String] String [String] => [String]
+      packages with module w _ [] _ acc = acc
+      packages with module w base (d:ds) spec acc =
+        | (try find candidate path w (dep subdir paths base [d] spec)) != "" => packages with module w base ds spec (acc :: [d])
+        | otherwise => packages with module w base ds spec acc
 
 fn :: undeclared entries [String] (KeyMap String Bool) => [String]
       undeclared entries [] _ = []
@@ -409,43 +425,43 @@ fn :: undeclared entries [String] (KeyMap String Bool) => [String]
         | name set has declared e => undeclared entries es declared
         | otherwise => [e] :: (undeclared entries es declared)
 
-fn :: every place paths [String] String => [String]
-      every place paths [] _ = []
-      every place paths (base:bs) spec =
-        (stem with exts (base + "/" + spec) (module exts)) :: (dep subdir paths base (list dir base) spec) :: (every place paths bs spec)
+fn :: every place paths RgWorld [String] String => [String]
+      every place paths w [] _ = []
+      every place paths w (base:bs) spec =
+        (stem with exts (base + "/" + spec) (module exts)) :: (dep subdir paths base (world list w base) spec) :: (every place paths w bs spec)
 
-fn :: hidden message scan String String => String
-      hidden message scan pdir spec =
-        hidden message for spec (packages with module ".stable/deps" (undeclared entries (list dir ".stable/deps") (name set of declared packages MapEmpty)) spec []) (try find candidate path (every place paths (all deps places pdir) spec))
+fn :: hidden message scan RgWorld String String => String
+      hidden message scan w pdir spec =
+        hidden message for spec (packages with module w ".stable/deps" (undeclared entries (world list w ".stable/deps") (name set of (declared packages w) MapEmpty)) spec []) (try find candidate path w (every place paths w (all deps places w pdir) spec))
 
-fn :: hidden message of String String => String
-      hidden message of pdir spec =
-        | (hidden qualified package spec (first slash idx spec 0 (str len spec))) != "" =>
-          hidden message for spec [hidden qualified package spec (first slash idx spec 0 (str len spec))] ""
-        | otherwise => hidden message scan pdir spec
+fn :: hidden message of RgWorld String String => String
+      hidden message of w pdir spec =
+        | (hidden qualified package w spec (first slash idx spec 0 (str len spec))) != "" =>
+          hidden message for spec [hidden qualified package w spec (first slash idx spec 0 (str len spec))] ""
+        | otherwise => hidden message scan w pdir spec
 
 -- An import a project cannot see: the message that says where the module is
 -- (GHC: "it is a member of the hidden package ..."), or "" when it is nowhere.
-fn :: hidden import message String String => String
-      hidden import message pdir spec =
-        | not in project => ""
+fn :: hidden import message RgWorld String String => String
+      hidden import message w pdir spec =
+        | not (in project w) => ""
         | is prelude spec spec => ""
-        | otherwise => hidden message of pdir (norm spec path (strip module ext spec))
+        | otherwise => hidden message of w pdir (norm spec path (strip module ext spec))
 
 fn :: ambiguous import message String [String] => String
       ambiguous import message spec (a:b:_) =
         "import '" + spec + "' is ambiguous: the packages '" + a + "' and '" + b + "' both have it; write the package first, as in 'import " + a + "." + spec + "'"
       ambiguous import message spec _ =  "import '" + spec + "' is ambiguous"
 
-fn :: ambiguous in bases [String] String => [String]
-      ambiguous in bases [] _ = []
-      ambiguous in bases (base:bs) spec =
-        | (try find candidate path (stem with exts (base + "/" + spec) (module exts))) != "" => []
-        | (try find candidate path (dep subdir paths base (visible package (spec root dir fallback spec)) spec)) != "" => []
-        | (try find candidate path (qualified dep paths base spec)) != "" => []
+fn :: ambiguous in bases RgWorld [String] String => [String]
+      ambiguous in bases w [] _ = []
+      ambiguous in bases w (base:bs) spec =
+        | (try find candidate path w (stem with exts (base + "/" + spec) (module exts))) != "" => []
+        | (try find candidate path w (dep subdir paths base (visible package w (spec root dir fallback spec)) spec)) != "" => []
+        | (try find candidate path w (qualified dep paths w base spec)) != "" => []
         | otherwise =>
-          (packages with module base (package folders base) spec []) ->
-            | [] => ambiguous in bases bs spec
+          (packages with module w base (package folders w base) spec []) ->
+            | [] => ambiguous in bases w bs spec
             | _:[] => []
             | found => found
 
@@ -458,10 +474,10 @@ fn :: ambiguous in bases [String] String => [String]
 -- pick one. The folders are those of the first place that has the module
 -- (the project's `.stable/deps` comes before `~/.omni/lib`).
 -- @implements FR-COMP-028
-fn :: ambiguous import packages String String => [String]
-      ambiguous import packages pdir spec =
+fn :: ambiguous import packages RgWorld String String => [String]
+      ambiguous import packages w pdir spec =
         | is prelude spec spec => []
-        | otherwise => ambiguous in bases (stdlib deps bases pdir) (norm spec path (strip module ext spec))
+        | otherwise => ambiguous in bases w (stdlib deps bases w pdir) (norm spec path (strip module ext spec))
 
 -- The key of a file: its path from the root of the disk, without its `.` and `..` parts and with `//`
 -- made one. One file is one key, whatever folders the import went through
@@ -470,10 +486,10 @@ fn :: ambiguous import packages String String => [String]
 -- `local rg candidate paths`) or from the folder of the program (`/p/src/test/ridgun/../../main/
 -- ridgun/lib/names.ridgun`). Up to the first build of 1.1.40 a relative and an absolute path to one
 -- file were two keys, so a file without `module ::` was read twice, the second as `names__2`.
-fn :: path key String => String
-      path key p =
+fn :: path key RgWorld String => String
+      path key w p =
         | str starts with p "/" => normal path p
-        | otherwise => normal path ((sys getcwd) + "/" + p)
+        | otherwise => normal path ((world cwd w) + "/" + p)
 
 fn :: normal path String => String
       normal path p =  (path lead p) + (joined path (list reverse (kept path parts (path parts p 0 (str len p) 0 []) [])))
@@ -962,8 +978,9 @@ type RgLine = RgLine Int [RToken]
 -- The files read, the last first; the path each file read was first found at, by its key (`path key`);
 -- the paths of the files known by their key (no `module ::` line), by that key; the path each place of
 -- an import found (`import place key`), so that an import read again is not looked for again; the
--- imports of the project that no file of the project has, left for `resolve pending`.
-type RgLoad = RgLoad [RgFile] (KeyMap String String) (KeyMap String String) (KeyMap String String) [RgPending]
+-- imports of the project that no file of the project has, left for `resolve pending`; what it reads
+-- (`RgWorld`).
+type RgLoad = RgLoad [RgFile] (KeyMap String String) (KeyMap String String) (KeyMap String String) [RgPending] RgWorld
 
 -- An import of a file of the project that no file of the project has: the path of the file that
 -- writes it, the folder its imports are looked for from, its spec, its `as` name, the tokens of its line.
@@ -1000,7 +1017,7 @@ fn :: rg file edges RgFile => [RgEdge]
 fn :: prelude file => RgFile
       prelude file =  RgFile "<module prelude>" "prelude" True True (prelude source) (tokenize file "<module prelude>" (prelude source)) []
 
--- The program of the file at `path`: the prelude, then each file once, a file an import names before
+-- The program of the file at `path`, read in the world `w`: the prelude, then each file once, a file an import names before
 -- the file that imports it; [] when the file is not there or is empty. A module of the project comes
 -- before any package (FR-COMP-028 point 4; FR-COMP-029 point 2: the packages are looked into only for
 -- an import that is not a module of the project). The modules of the project are the modules of its
@@ -1010,29 +1027,32 @@ fn :: prelude file => RgFile
 -- project has one, else it is looked for in the packages (`resolve pending`), whatever the order of the
 -- lines and of the files. `import socket` read `~/.omni/lib/socket.rglib`). The files are then put in
 -- the order of the graph.
-fn :: load program String => [RgFile]
-      load program path =  (read file path) ->
+fn :: load program RgWorld String => [RgFile]
+      load program w path =  (world read w path) ->
         | "" => []
-        | text => [prelude file] :: (graph order (loaded files (resolve pending (load file empty load path text (file folder path) False DefaultRoot))))
+        | text => [prelude file] :: (graph order (loaded files (resolve pending (load file (empty load w) path text (file folder path) False DefaultRoot))))
 
-fn :: empty load => RgLoad
-      empty load =  RgLoad [] MapEmpty MapEmpty MapEmpty []
+fn :: empty load RgWorld => RgLoad
+      empty load w =  RgLoad [] MapEmpty MapEmpty MapEmpty [] w
+
+fn :: load world RgLoad => RgWorld
+      load world (RgLoad _ _ _ _ _ w) =  w
 
 fn :: loaded files RgLoad => [RgFile]
-      loaded files (RgLoad fs _ _ _ _) =  fs
+      loaded files (RgLoad fs _ _ _ _ _) =  fs
 
--- The path the file of key `key` was first found at, "" when it was not read.
+-- The path the file at `p` was first found at (by its key, `path key`), "" when it was not read.
 fn :: seen path RgLoad String => String
-      seen path (RgLoad _ seen _ _ _) key =  key map get seen key ""
+      seen path (RgLoad _ seen _ _ _ w) p =  key map get seen (path key w p) ""
 
 fn :: mark read as RgLoad String String => RgLoad
-      mark read as (RgLoad fs seen keys places later) p target =  RgLoad fs (key map put seen (path key p) target) keys places later
+      mark read as (RgLoad fs seen keys places later w) p target =  RgLoad fs (key map put seen (path key w p) target) keys places later w
 
 fn :: remember place RgLoad String String => RgLoad
-      remember place (RgLoad fs seen keys places later) place p =  RgLoad fs seen keys (key map put places place p) later
+      remember place (RgLoad fs seen keys places later w) place p =  RgLoad fs seen keys (key map put places place p) later w
 
 fn :: add pending RgLoad RgPending => RgLoad
-      add pending (RgLoad fs seen keys places later) o =  RgLoad fs seen keys places ([o] :: later)
+      add pending (RgLoad fs seen keys places later w) o =  RgLoad fs seen keys places ([o] :: later) w
 
 -- Reads one file: first the files its imports name that were not read, then the file itself. `pdir`
 -- is the folder its imports are looked for from (`file folder`, the folder of its path); `dflt` its
@@ -1048,8 +1068,8 @@ fn :: load file after (RgLoad, [RgEdge]) String String [RToken] Bool RgDefaultMo
         add loaded file (module for file st path named rest dflt) path text toks lib named (list reverse rev_edges)
 
 fn :: add loaded file (String, RgLoad) String String [RToken] Bool Bool [RgEdge] => RgLoad
-      add loaded file (m, RgLoad fs seen keys places later) path text toks lib named edges =
-        RgLoad ([RgFile path m lib named text toks edges] :: fs) seen keys places later
+      add loaded file (m, RgLoad fs seen keys places later w) path text toks lib named edges =
+        RgLoad ([RgFile path m lib named text toks edges] :: fs) seen keys places later w
 
 -- The tokens after `module ::` of the first line that starts so, and whether there is one.
 fn :: find module line [RToken] Bool => Bool [RToken]
@@ -1074,9 +1094,9 @@ fn :: module for file RgLoad String Bool [RToken] RgDefaultMod => String RgLoad
 -- The key of a file that names no module: the stem of its path when no other file has it, else the
 -- stem with a number (`router__2`; ADR-0030 point 1, unchanged).
 fn :: keyed module RgLoad String => String RgLoad
-      keyed module (RgLoad fs seen keys places later) path =
+      keyed module (RgLoad fs seen keys places later w) path =
         key = free file key (mod name of spec path) 1 keys
-        (key, RgLoad fs seen (key map put keys key path) places later)
+        (key, RgLoad fs seen (key map put keys key path) places later w)
 
 fn :: free file key String Int (KeyMap String String) => String
       free file key stem n keys =
@@ -1117,13 +1137,13 @@ fn :: load import RgLoad String String Bool String String [RToken] => RgLoad RgE
         | p => (st, RgEdge spec alias p "" line)
 
 fn :: load where RgLoad String String Bool String String [RToken] => RgLoad RgEdge
-      load where st _ pdir True spec alias line =  load found st pdir spec alias line (find import file pdir spec)
-      load where st path pdir False spec alias line =  (find project file pdir spec) ->
+      load where st _ pdir True spec alias line =  load found st pdir spec alias line (find import file (load world st) pdir spec)
+      load where st path pdir False spec alias line =  (find project file (load world st) pdir spec) ->
         | (_, "", _) => (add pending st (RgPending path pdir spec alias line), RgEdge spec alias "" "" line)
         | found => load found st pdir spec alias line found
 
 fn :: load places RgLoad => KeyMap String String
-      load places (RgLoad _ _ _ places _) =  places
+      load places (RgLoad _ _ _ places _ _) =  places
 
 -- ── The imports the project does not have (FR-COMP-028 point 4) ──
 -- Each is the module of its name when the project has one (its edge stays with no file, and the
@@ -1131,10 +1151,10 @@ fn :: load places RgLoad => KeyMap String String
 -- package names in its own folder is read as a file of the project, as before 1.1.41, so what it
 -- leaves for later is resolved in a further round.
 fn :: resolve pending RgLoad => RgLoad
-      resolve pending (RgLoad fs seen keys places []) =  RgLoad fs seen keys places []
-      resolve pending (RgLoad fs seen keys places later) =
+      resolve pending (RgLoad fs seen keys places [] w) =  RgLoad fs seen keys places [] w
+      resolve pending (RgLoad fs seen keys places later w) =
         mods = project modules fs MapEmpty
-        st, found = resolve each (list reverse later) mods (RgLoad fs seen keys places []) MapEmpty
+        st, found = resolve each (list reverse later) mods (RgLoad fs seen keys places [] w) MapEmpty
         resolve pending (with resolved st found)
 
 -- What the packages answered, by the file, the line and the spec of each import (`resolved key`).
@@ -1143,7 +1163,7 @@ fn :: resolve each [RgPending] (KeyMap String Bool) RgLoad (KeyMap String RgEdge
       resolve each ((RgPending path pdir spec alias line):os) mods st acc =
         | name set has mods (spec module spec) => resolve each os mods st acc
         | otherwise =>
-          st1, edge = load found st pdir spec alias line (find package file pdir spec)
+          st1, edge = load found st pdir spec alias line (find package file (load world st) pdir spec)
           resolve each os mods st1 (key map put acc (resolved key path spec line) edge)
 
 fn :: resolved key String String [RToken] => String
@@ -1159,7 +1179,7 @@ fn :: project modules [RgFile] (KeyMap String Bool) => KeyMap String Bool
 
 -- The files with the edges of their imports that the packages answered.
 fn :: with resolved RgLoad (KeyMap String RgEdge) => RgLoad
-      with resolved (RgLoad fs seen keys places later) found =  RgLoad (fs map (f => file with resolved f found)) seen keys places later
+      with resolved (RgLoad fs seen keys places later w) found =  RgLoad (fs map (f => file with resolved f found)) seen keys places later w
 
 fn :: file with resolved RgFile (KeyMap String RgEdge) => RgFile
       file with resolved (RgFile p m lib named text toks edges) found =  RgFile p m lib named text toks (edges map (e => edge resolved p e found))
@@ -1203,15 +1223,15 @@ fn :: order visit edges [RgEdge] (KeyMap String [RgFile]) (KeyMap String Bool) [
           order visit edges es byp seen1 out1
 
 fn :: load found RgLoad String String String [RToken] (String, String, Bool) => RgLoad RgEdge
-      load found st pdir spec alias line (_, "", _) =  (st, RgEdge spec alias "" (not found message pdir spec) line)
+      load found st pdir spec alias line (_, "", _) =  (st, RgEdge spec alias "" (not found message (load world st) pdir spec) line)
       load found st pdir spec alias line (p, text, lib) =
         st1 = load if new st p text (file folder p) lib
-        first = default if empty (seen path st1 (path key p)) p
+        first = default if empty (seen path st1 p) p
         (remember place st1 (import place key pdir spec) first, RgEdge spec alias first "" line)
 
 fn :: load if new RgLoad String String String Bool => RgLoad
       load if new st p text pdir lib =
-        | (seen path st (path key p)) != "" => st
+        | (seen path st p) != "" => st
         | is bundle path p => load bundle st p text pdir
         | otherwise => load file st p text pdir lib DefaultKeyed
 
@@ -1222,34 +1242,34 @@ fn :: import place key String String => String
 -- FR-COMP-028, unchanged): a bundle beside, else a file of the project, else a bundle or a file of a
 -- package when no two packages have it. Its path, its text, and whether a library brings it;
 -- ("", "", False) when it is nowhere, or in two packages.
-fn :: find import file String String => String String Bool
-      find import file pdir spec =  (find project file pdir spec) ->
-        | (_, "", _) => find package file pdir spec
+fn :: find import file RgWorld String String => String String Bool
+      find import file w pdir spec =  (find project file w pdir spec) ->
+        | (_, "", _) => find package file w pdir spec
         | found => found
 
 -- The file of an import in the project: a bundle beside the importer, else a module of the project.
-fn :: find project file String String => String String Bool
-      find project file pdir spec =
-        | has same dir rglib pdir spec => from a library (find rglib bundle pdir spec)
-        | otherwise => (find local rg module pdir spec) ->
+fn :: find project file RgWorld String String => String String Bool
+      find project file w pdir spec =
+        | has same dir rglib w pdir spec => from a library (find rglib bundle w pdir spec)
+        | otherwise => (find local rg module w pdir spec) ->
           | (_, "") => ("", "", False)
           | (p, t) => (p, t, False)
 
 -- The file of an import in the packages (FR-COMP-028 points 2 and 3).
-fn :: find package file String String => String String Bool
-      find package file pdir spec =  from a library (find rglib in package pdir spec (ambiguous import packages pdir spec))
+fn :: find package file RgWorld String String => String String Bool
+      find package file w pdir spec =  from a library (find rglib in package w pdir spec (ambiguous import packages w pdir spec))
 
 fn :: from a library (String, String) => String String Bool
       from a library (p, t) =  (p, t, True)
 
-fn :: find rglib in package String String [String] => String String
-      find rglib in package pdir spec [] =  find rglib bundle pdir spec
-      find rglib in package _ _ _ =  ("", "")
+fn :: find rglib in package RgWorld String String [String] => String String
+      find rglib in package w pdir spec [] =  find rglib bundle w pdir spec
+      find rglib in package w _ _ _ =  ("", "")
 
 -- An import found nowhere: the two packages that have it, else the one that hides it, else "".
-fn :: not found message String String => String
-      not found message pdir spec =  (ambiguous import packages pdir spec) ->
-        | [] => hidden import message pdir spec
+fn :: not found message RgWorld String String => String
+      not found message w pdir spec =  (ambiguous import packages w pdir spec) ->
+        | [] => hidden import message w pdir spec
         | pkgs => ambiguous import message spec pkgs
 
 -- ── The import lines of a file ──────────────────────────────
@@ -1353,24 +1373,24 @@ fn :: load held files RgLoad String [RgHeld] String => RgLoad
       load held files st _ [] _ =  st
       load held files st p ((RgHeld root text edges hmap):hs) pdir =
         st1 = mark held st ((RgHeld root text edges hmap):hs)
-        st2 = mark read as st1 p (seen path st1 (path key root))
+        st2 = mark read as st1 p (seen path st1 root)
         load held each st2 st ((RgHeld root text edges hmap):hs) pdir (DefaultNamed (mod name of spec p))
 
 fn :: mark held RgLoad [RgHeld] => RgLoad
       mark held st [] =  st
       mark held st ((RgHeld hp _ _ _):hs) =
-        | (seen path st (path key hp)) != "" => mark held st hs
+        | (seen path st hp) != "" => mark held st hs
         | otherwise => mark held (mark read as st hp hp) hs
 
 fn :: load held each RgLoad RgLoad [RgHeld] String RgDefaultMod => RgLoad
       load held each st _ [] _ _ =  st
       load held each st before ((RgHeld hp text edges hmap):hs) pdir dflt =
-        | (seen path before (path key hp)) != "" => load held each st before hs pdir DefaultKeyed
+        | (seen path before hp) != "" => load held each st before hs pdir DefaultKeyed
         | otherwise => load held each (load held file st hp text (edges map (e => edge to first st e)) hmap pdir dflt) before hs pdir DefaultKeyed
 
 fn :: edge to first RgLoad RgEdge => RgEdge
       edge to first _ (RgEdge spec alias "" msg line) =  RgEdge spec alias "" msg line
-      edge to first st (RgEdge spec alias p msg line) =  RgEdge spec alias (default if empty (seen path st (path key p)) p) msg line
+      edge to first st (RgEdge spec alias p msg line) =  RgEdge spec alias (default if empty (seen path st p) p) msg line
 
 fn :: load held file RgLoad String String [RgEdge] (KeyMap String String) String RgDefaultMod => RgLoad
       load held file st hp text edges hmap pdir dflt =
@@ -1387,7 +1407,7 @@ fn :: load held imports RgLoad String [RgSpec] (KeyMap String String) [RgEdge] =
         | is prelude spec spec => load held imports st pdir rest hmap acc
         | otherwise => (str map get hmap spec) ->
           | "" => load held next (load import st "" pdir True spec alias line) pdir rest hmap acc
-          | hp => load held imports st pdir rest hmap ([RgEdge spec alias (default if empty (seen path st (path key hp)) hp) "" line] :: acc)
+          | hp => load held imports st pdir rest hmap ([RgEdge spec alias (default if empty (seen path st hp) hp) "" line] :: acc)
 
 fn :: load held next (RgLoad, RgEdge) String [RgSpec] (KeyMap String String) [RgEdge] => RgLoad [RgEdge]
       load held next (st, edge) pdir rest hmap acc =  load held imports st pdir rest hmap ([edge] :: acc)
@@ -1532,8 +1552,11 @@ fn :: v2 text String String Int Int Int String ((KeyMap String String), [RgHeld]
 fn :: bundle v2 text String String [RgFile] => String
       bundle v2 text header root rgfs =  header + (str join ((own file first root rgfs) map (f => v2 section f (bundle paths rgfs MapEmpty))) "")
 
+-- The file of the program is the file loaded at `root` (`load program`, which keeps the path it was
+-- given): one file of the graph has that path, since a file is read once, at the first path it was
+-- found at (`seen path`).
 fn :: own file first String [RgFile] => [RgFile]
-      own file first root fs =  (fs filter (f => (path key (rg file path f)) == (path key root))) :: (fs filter (f => (path key (rg file path f)) != (path key root)))
+      own file first root fs =  (fs filter (f => (rg file path f) == root)) :: (fs filter (f => (rg file path f) != root))
 
 fn :: bundle paths [RgFile] (KeyMap String Bool) => KeyMap String Bool
       bundle paths [] acc =  acc

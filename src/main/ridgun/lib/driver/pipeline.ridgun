@@ -23,6 +23,24 @@ import driver.cache
 import driver.jobs
 import back.out.elf64
 
+-- ── What the loader reads ─────────────────────────────────────
+-- The disk, the working folder, the home folder and the `build.ridgun` of the working folder, as the
+-- loader of the program asks for them (`RgWorld`, front/meaning/modules; 04 stage 3: the driver gives
+-- the reading, the stage does no I/O). The two folders and the build file are read once a load; up to
+-- 1.1.68.29 the loader read them itself.
+fn :: disk world => RgWorld
+      disk world =  rg world (p => read file p) (d => list dir d) (sys getcwd) home folder (read file "build.ridgun")
+
+-- The home folder: `HOME`, else `USERPROFILE` (Windows).
+fn :: home folder => String
+      home folder =  (sys getenv "HOME") ->
+        | "" => sys getenv "USERPROFILE"
+        | h => h
+
+-- The program of the file at `path` on the disk (`load program`).
+fn :: load from disk String => [RgFile]
+      load from disk path =  load program (disk world) path
+
 -- ── A program ─────────────────────────────────────────────────
 
 fn :: build native executable String String => Int
@@ -33,7 +51,7 @@ fn :: build native target executable String String String => Int
       build native target executable input_path output_bin target_arch =
         opts = build options
         t0 = timing now
-        rgfs = load program input_path
+        rgfs = load from disk input_path
         timing report "load source and imports" t0 timing now
         build native target keyed opts input_path output_bin target_arch rgfs (exe cache path opts (graph source rgfs) target_arch)
 
@@ -190,7 +208,7 @@ fn :: write elf64 executable String [Int] => Int
 
 fn :: build native target so library String String String => Int
       build native target so library input_path output_so target_arch =
-        input_path -> load program -> build native so loaded input_path output_so target_arch _
+        input_path -> load from disk -> build native so loaded input_path output_so target_arch _
 
 fn :: build native so loaded String String String [RgFile] => Int
       build native so loaded input_path _ _ [] =
@@ -255,7 +273,7 @@ fn :: write so bytes [Int] String String => Int
 -- ── A library bundle ──────────────────────────────────────────
 
 fn :: emit rglib file String String => Int
-      emit rglib file input_path output_path =  emit rglib file loaded input_path output_path (load program input_path)
+      emit rglib file input_path output_path =  emit rglib file loaded input_path output_path (load from disk input_path)
 
 fn :: emit rglib file loaded String String [RgFile] => Int
       emit rglib file loaded input_path _ [] =

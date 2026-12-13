@@ -33,6 +33,9 @@ What this step leaves for others:
 ## pipeline
 | Function | What it does | Notes |
 |---|---|---|
+| `disk world` | What the loader of the program reads, from the disk: `read file`, `list dir`, the working folder (`sys getcwd`), the home folder (`home folder`) and the `build.ridgun` of the working folder (`rg world`, front/meaning/modules). | 04 stage 3: the driver gives the reading, the stage does no I/O. Up to 1.1.68.29 the loader read them itself; that was the last I/O of a stage (the I/O ratchet is 0 outside `driver/`). |
+| `home folder` | `HOME`, else `USERPROFILE` (Windows). | Moved from the loader (`resolve parser home dir`). |
+| `load from disk` | The program of a file on the disk: `load program` in `disk world`. | Every command that loads a program (`build`, `--so`, `--lib`, `check`, `run`, `struct`) calls it. |
 | `build native executable` | `build native target executable` for `x86_64-linux`. | `ridgunc run` and `ridgunc build` call it. The twin `build native fast executable` is gone (law 7). |
 | `build native target executable` | Reads the options once (`build options`), loads the program, and builds it through the cache (`build native target keyed`). | The entry of `build --target`. |
 | `exe cache path` | The file of the cache for this build, or "" when the options keep none. Reads the bytes of the compiler (`/proc/self/exe`) only when there is a folder. | |
