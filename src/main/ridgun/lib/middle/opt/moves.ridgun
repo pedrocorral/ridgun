@@ -4,6 +4,7 @@
 -- Split from `compiler.ridgun` (module `compiler`) by phase.
 -- ============================================================
 
+import common.map
 import common.ast
 
 import front.check.analyzer
@@ -30,7 +31,7 @@ module :: moves
 -- copied by the runtime, so a caller never sees the change.
 
 -- The fields whose type is a list or a String (`field is big`).
-fn :: big field set [RTypeDef] (RNameMap Bool) => RNameMap Bool
+fn :: big field set [RTypeDef] (KeyMap String Bool) => KeyMap String Bool
       big field set [] mp =  mp
       big field set ((TypeDef _ _ _ fields):ts) mp =
         big field set ts (big field set of fields mp)
@@ -53,22 +54,22 @@ fn :: known place Int String String => Int
           sys exit 70
           0
 
-fn :: lookup str off (RNameMap Int) String => Int
+fn :: lookup str off (KeyMap String Int) String => Int
       lookup str off mp target = known place (str int map lookup mp target) "text" target
 
 -- The alternatives of each field at other positions in other records, in order (`RFieldAltAt`: the
 -- position, the constructor's name as offset and length in the pool, its number of fields).
-fn :: field alts map [RFieldAlt] (RNameMap Int) (RNameMap [RFieldAltAt]) => RNameMap [RFieldAltAt]
+fn :: field alts map [RFieldAlt] (KeyMap String Int) (KeyMap String [RFieldAltAt]) => KeyMap String [RFieldAltAt]
       field alts map [] _ mp =  mp
       field alts map ((FieldAlt f t a i):rest) str_map mp =
-        field alts map rest str_map (name map put mp f ((name map get mp f []) :: [FieldAltAt i (lookup str off str_map t) (str len t) a]))
+        field alts map rest str_map (key map put mp f ((key map get mp f []) :: [FieldAltAt i (lookup str off str_map t) (str len t) a]))
 
-fn :: build field idx map [RFieldEntry] (RNameMap Int) => RNameMap Int
+fn :: build field idx map [RFieldEntry] (KeyMap String Int) => KeyMap String Int
       build field idx map [] mp = mp
       build field idx map ((FieldEntry k idx):rest) mp =
         build field idx map rest (str int map insert mp k idx)
 
-fn :: lookup fn id map (RNameMap Int) String => Int
+fn :: lookup fn id map (KeyMap String Int) String => Int
       lookup fn id map mp target = non neg int (str int map lookup mp target)
 
 fn :: highest entry arity [RFnEntry] => Int
@@ -108,7 +109,7 @@ fn :: unpack tuple items Int Int Int Int => [RNativeInstr]
 -- as a value is in it (`collect disp fndefs`), so this is a fault of the compiler: the program says so,
 -- with the value, and stops with status 70, as the build does for its own faults (`known fn id`). Slots
 -- 3 and 4 are free there: a dispatcher has 6 slots or more (`spawn dispatch slots`, 9 for call2).
-fn :: dispatch fault instrs (RNameMap Int) => [RNativeInstr]
+fn :: dispatch fault instrs (KeyMap String Int) => [RNativeInstr]
       dispatch fault instrs str_map =
         msg = dispatch fault text
         [NLoadStrLit (lookup str off str_map msg) (str len msg), NStoreSlot 3, NCloneSlot 0, NStoreSlot 4, NEcho 3 2, NLoadImmInt 70, NStoreSlot 3, NCallBuiltin (call id of "sys_exit") 3 1, NLoadImmRaw (unit word), NReturn]
@@ -116,7 +117,7 @@ fn :: dispatch fault instrs (RNameMap Int) => [RNativeInstr]
 fn :: dispatch fault text => String
       dispatch fault text =  "[ridgun] internal error: a function value names no function of the program. Please report it with the source that gave it. The value:"
 
-fn :: build spawn dispatch instrs [RFnEntry] (RNameMap Int) (RNameMap Bool) Int [RNativeInstr] => [RNativeInstr]
+fn :: build spawn dispatch instrs [RFnEntry] (KeyMap String Int) (KeyMap String Bool) Int [RNativeInstr] => [RNativeInstr]
       build spawn dispatch instrs [] str_map _ _ rev_acc =
         rev native instrs (rev native instrs (dispatch fault instrs str_map) rev_acc) []
       build spawn dispatch instrs ((FnEntry name fid arity):rest) str_map disp_set lbl rev_acc =
@@ -149,7 +150,7 @@ fn :: build spawn dispatch instrs [RFnEntry] (RNameMap Int) (RNameMap Bool) Int 
         | otherwise =>
           build spawn dispatch instrs rest str_map disp_set lbl rev_acc
 
-fn :: build spawn dispatch entry [RFnEntry] (RNameMap Int) (RNameMap Bool) => [RNativeInstr]
+fn :: build spawn dispatch entry [RFnEntry] (KeyMap String Int) (KeyMap String Bool) => [RNativeInstr]
       build spawn dispatch entry fn_tbl str_map disp_set =
         par_off = lookup str off str_map "__rg_par_eval__"
         par_hdr = [NMatchStr 0 par_off 15, NJumpIfZero 1, NTupleGet 1 0, NStoreSlot 2, NTupleGet 1 1, NStoreSlot 1, NMoveSlot 2, NStoreSlot 0, NLabel 1]
@@ -193,7 +194,7 @@ fn :: build call2 unpack list Int Int => [RNativeInstr]
 -- checker reads it. The alternative of a function of one parameter is long, and only a function that
 -- can give a function needs it (`chain_set`): a program of 24 000 record fields had 24 000 such
 -- alternatives for its accessors and the compiler ran out of memory writing them.
-fn :: build call2 dispatch instrs [RFnEntry] (RNameMap Int) (RNameMap Bool) (RNameMap Bool) Int [RNativeInstr] => [RNativeInstr]
+fn :: build call2 dispatch instrs [RFnEntry] (KeyMap String Int) (KeyMap String Bool) (KeyMap String Bool) Int [RNativeInstr] => [RNativeInstr]
       build call2 dispatch instrs [] str_map _ _ _ rev_acc =
         rev native instrs (rev native instrs (dispatch fault instrs str_map) rev_acc) []
       build call2 dispatch instrs ((FnEntry name fid arity):rest) str_map disp_set chain_set lbl rev_acc =
@@ -233,23 +234,23 @@ fn :: type can be function RType => Bool
 
 -- The functions of one parameter whose result can be a function: the declared result is a
 -- function type, a type variable, or not declared (a lambda). And the fields that hold one.
-fn :: fns giving functions [RFnDef] (RNameMap Bool) => RNameMap Bool
+fn :: fns giving functions [RFnDef] (KeyMap String Bool) => KeyMap String Bool
       fns giving functions [] acc =  acc
       fns giving functions ((FnDef name _ ret _):fs) acc =
         | type can be function ret => fns giving functions fs (name set add acc name)
         | otherwise => fns giving functions fs acc
 
-fn :: field list giving functions [RField] (RNameMap Bool) => RNameMap Bool
+fn :: field list giving functions [RField] (KeyMap String Bool) => KeyMap String Bool
       field list giving functions [] acc =  acc
       field list giving functions ((TypeField fname fty _):fs) acc =
         | type can be function fty => field list giving functions fs (name set add (name set add acc fname) (ident base name fname))
         | otherwise => field list giving functions fs acc
 
-fn :: fields giving functions [RTypeDef] (RNameMap Bool) => RNameMap Bool
+fn :: fields giving functions [RTypeDef] (KeyMap String Bool) => KeyMap String Bool
       fields giving functions [] acc =  acc
       fields giving functions ((TypeDef _ _ _ fields):ts) acc =  fields giving functions ts (field list giving functions fields acc)
 
-fn :: build binop dispatch instrs [RFnEntry] (RNameMap Int) Int [RNativeInstr] => [RNativeInstr]
+fn :: build binop dispatch instrs [RFnEntry] (KeyMap String Int) Int [RNativeInstr] => [RNativeInstr]
       build binop dispatch instrs [] _ _ rev_acc =
         rev native instrs (rev native instrs [NLoadImmRaw (unit word), NReturn] rev_acc) []
       build binop dispatch instrs ((FnEntry name fid arity):rest) str_map lbl rev_acc =
@@ -322,14 +323,14 @@ fn :: cons name of [ConsName] ConsKey => String
         | k == key => n
         | otherwise => cons name of rest key
 
-fn :: cons key rebound ConsKey (RNameMap Bool) => Bool
+fn :: cons key rebound ConsKey (KeyMap String Bool) => Bool
       cons key rebound (ConsKey [] tail) bound =  name set has bound tail
       cons key rebound (ConsKey (h:hs) tail) bound =  (any name in (cons head vars h) bound) or (cons key rebound (ConsKey hs tail) bound)
       cons key rebound NoConsKey _ =  True
 
 -- A name for each key of the candidates none of whose names the body binds again; one name for
 -- equal keys.
-fn :: share cons names [ConsKey] (RNameMap Bool) [ConsName] => [ConsName]
+fn :: share cons names [ConsKey] (KeyMap String Bool) [ConsName] => [ConsName]
       share cons names [] _ acc =  acc
       share cons names (k:rest) bound acc =
         | (cons key rebound k bound) or (cons name of acc k) != "" => share cons names rest bound acc
@@ -419,13 +420,13 @@ fn :: share cons expr RExpr [ConsName] => RExpr
         | otherwise => EBin bop (share cons expr l names) (share cons expr r names)
       share cons expr e names =  expr map kids e (x => share cons expr x names)
 
-fn :: share cons wrap ConsKey RPattern [ConsName] (RNameMap Bool) => RPattern
+fn :: share cons wrap ConsKey RPattern [ConsName] (KeyMap String Bool) => RPattern
       share cons wrap k p names used =  (cons name of names k) ->
         | "" => p
         | n and name set has used n => PatAs n p
         | otherwise => p
 
-fn :: share cons pat RPattern [ConsName] (RNameMap Bool) => RPattern
+fn :: share cons pat RPattern [ConsName] (KeyMap String Bool) => RPattern
       share cons pat (PatCons h t) names used =  share cons wrap (cons node key (PatCons h t) []) (PatCons (share cons pat h names used) (share cons pat t names used)) names used
       share cons pat p names used =  pat map kids p (q => share cons pat q names used)
 
@@ -439,7 +440,7 @@ fn :: share cons apply [RPattern] [RGuard] RExpr [ConsName] => RFnCase
 
 fn :: share cons case [RPattern] [RGuard] RExpr => RFnCase
       share cons case pats guards body =
-        bound = name set of (collect expr list bound vars (guard kids guards []) (collect expr bound vars body [])) NameMapEmpty
+        bound = name set of (collect expr list bound vars (guard kids guards []) (collect expr bound vars body [])) MapEmpty
         share cons apply pats guards body (share cons names (pat list cons cands pats []) bound [])
 
 

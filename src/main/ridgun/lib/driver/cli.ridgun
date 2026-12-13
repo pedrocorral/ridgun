@@ -9,16 +9,16 @@ module :: cli
 import common.timing
 import driver.cache
 
--- The options of a build:
--- - keep_ir:   RIDGUN_KEEP_IR, a file that gets a copy of the LLVM IR, "" for none;
--- - one_file:  RIDGUN_ONE_FILE is set: the IR of a large program is one file, not parts;
--- - runtime:   RIDGUN_RUNTIME; "old" links the old runtime blob in the Linux ELF of the x86-64
---              encoder, and the value is part of the name of a kept executable;
--- - cache_dir: the folder of the kept executables, "" when the build keeps none (with
---              `--timings`, with RIDGUN_KEEP_IR, with RIDGUN_NO_CACHE).
-type RBuildOptions = BuildOptions String Bool String String
+-- The options of a build (a record, 03: a type of more than three parts has named fields):
+-- - keep_ir_at:    RIDGUN_KEEP_IR, a file that gets a copy of the LLVM IR, "" for none;
+-- - ir_one_file:   RIDGUN_ONE_FILE is set: the IR of a large program is one file, not parts;
+-- - runtime_name:  RIDGUN_RUNTIME; "old" links the old runtime blob in the Linux ELF of the x86-64
+--                  encoder, and the value is part of the name of a kept executable;
+-- - kept_exe_dir:  the folder of the kept executables, "" when the build keeps none (with
+--                  `--timings`, with RIDGUN_KEEP_IR, with RIDGUN_NO_CACHE).
+type BuildOptions = keep_ir_at: String, ir_one_file: Bool, runtime_name: String, kept_exe_dir: String
 
-fn :: build options => RBuildOptions
+fn :: build options => BuildOptions
       build options =
         keep = sys getenv "RIDGUN_KEEP_IR"
         BuildOptions keep ((sys getenv "RIDGUN_ONE_FILE") != "") (sys getenv "RIDGUN_RUNTIME") (cache dir asked timings on keep (sys getenv "RIDGUN_NO_CACHE") (exe cache dir (sys getenv "XDG_CACHE_HOME") (sys getenv "HOME")))
@@ -30,18 +30,9 @@ fn :: cache dir asked Bool String String String => String
         | keep != "" or no_cache != "" => ""
         | otherwise => dir
 
-fn :: keep ir of RBuildOptions => String
-      keep ir of (BuildOptions keep _ _ _) =  keep
-
 -- One text of IR: asked with RIDGUN_ONE_FILE, and when the IR is kept (one file is what is read).
-fn :: ir in one file RBuildOptions => Bool
-      ir in one file (BuildOptions keep one _ _) =  one or keep != ""
+fn :: ir in one file BuildOptions => Bool
+      ir in one file opts =  (ir_one_file opts) or (keep_ir_at opts) != ""
 
-fn :: runtime name RBuildOptions => String
-      runtime name (BuildOptions _ _ runtime _) =  runtime
-
-fn :: ir runtime on RBuildOptions => Bool
-      ir runtime on (BuildOptions _ _ runtime _) =  runtime != "old"
-
-fn :: cache dir of RBuildOptions => String
-      cache dir of (BuildOptions _ _ _ dir) =  dir
+fn :: ir runtime on BuildOptions => Bool
+      ir runtime on opts =  (runtime_name opts) != "old"

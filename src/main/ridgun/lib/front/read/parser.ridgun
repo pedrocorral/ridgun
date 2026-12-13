@@ -18,6 +18,7 @@
 -- @implements FR-COMP-017
 -- @implements FR-COMP-018
 -- ============================================================
+import common.map
 import common.ast
 import front.read.lexer
 import common.names
@@ -39,7 +40,7 @@ type RPrepArity = PrepArity RArityEntry Int
 -- `kids` holds the words that follow it in a longer name. Why: a function needs only the
 -- entries whose words it all has (`arities for wset`). Here a function goes down only the
 -- words it has, so the work does not grow with the program.
-type RPrepWord = PrepWord [RPrepArity] (RNameMap RPrepWord)
+type RPrepWord = PrepWord [RPrepArity] (KeyMap String RPrepWord)
 
 -- ── Scoped Module Namespace Resolution ──────────────────────
 
@@ -95,7 +96,7 @@ type RScopedType = ScopedType RScope Bool RTypeDef [RToken]
 type RModAlias = ModAlias String String
 -- One relation of names to values (`add rel unique`): each name with its values in the order they were
 -- added, and the set of the pairs (`<name>\n<value>`), so that a pair is added once (ADR-0018).
-type RAliasRel = AliasRel (RNameMap [String]) (RNameMap Bool)
+type RAliasRel = AliasRel (KeyMap String [String]) (KeyMap String Bool)
 
 -- The relations of the modules of the program, one for each: the aliases (`<file>.<name>` to a module),
 -- the modules each file imports, the modules each module exports, and the module an import of a spec
@@ -105,11 +106,11 @@ type RAliasTable = AliasTable RAliasRel RAliasRel RAliasRel RAliasRel
 -- Fields 5, 7, 10 and 11: the names of types, of constructors, of fields, and of fields and functions,
 -- that some module declares, each a set; a name not seen where it is used but declared somewhere is said
 -- as not seen, not as unknown.
-type RModCtx = ModCtx [String] [String] [String] (RNameMap String) (RNameMap Bool) (RNameMap String) (RNameMap Bool) (RNameMap String) (RNameMap String) (RNameMap Bool) (RNameMap Bool) (RNameMap RPrepWord) (RNameMap String) RDeclEntries
+type RModCtx = ModCtx [String] [String] [String] (KeyMap String String) (KeyMap String Bool) (KeyMap String String) (KeyMap String Bool) (KeyMap String String) (KeyMap String String) (KeyMap String Bool) (KeyMap String Bool) (KeyMap String RPrepWord) (KeyMap String String) RDeclEntries
 
 -- The entry of the reading of each declaration of the program: its functions, then its fields, each
 -- by the key of its module and its name (`m.name`, the keys of the maps of functions and of fields).
-type RDeclEntries = DeclEntries (RNameMap RArityEntry) (RNameMap RArityEntry)
+type RDeclEntries = DeclEntries (KeyMap String RArityEntry) (KeyMap String RArityEntry)
 
 -- ── The walk that rewrites every function of the program ────
 -- `rewrite and merge fns cached`, `rewrite and merge fn step`, `rewrite and merge fn step pair`
@@ -128,7 +129,7 @@ type RDeclEntries = DeclEntries (RNameMap RArityEntry) (RNameMap RArityEntry)
 -- aliases, the maps of constructors, functions and fields, the opaque names. The names of functions that need
 -- their module: those two modules declare (`<module>.<name>`), and the prelude functions a function of another
 -- module shadows (`prelude.<name>`, found only in the last tier, FR-COMP-024).
-type RCollidedFns = CollidedFns (RNameMap Bool) (RNameMap Bool)
+type RCollidedFns = CollidedFns (KeyMap String Bool) (KeyMap String Bool)
 
 type RRewriteEnv = RewriteEnv RModCtx RCollidedFns RAliasTable [RModAlias] [RModAlias] [RModAlias] [ROpaqueName]
 

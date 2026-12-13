@@ -1,0 +1,104 @@
+-- @tests TS-COMP-049
+-- aspect: result, errors, neighbours
+-- Unit tests of the small types every stage shares (08 step 0, 03 §1, 02 "Diagnostics", 09 §2):
+-- common/map with a number and with a text for key, common/id, common/span, common/diag and the
+-- components of common/graph.
+--   result:     each function gives what it must for values written by hand;
+--   errors:     a key that is not there gives the value asked for its absence; an internal
+--               error and an error stop the build, a warning does not;
+--   neighbours: the map by number and the map by text are one map: the same functions, the same
+--               answers for the same order of keys.
+import common.map
+import common.id
+import common.span
+import common.diag
+import common.graph
+import common.ast
+
+fn :: assert true Bool String => Int
+      assert true True _ = 0
+      assert true False msg =
+        echo "[FAIL] {msg}"
+        1
+
+fn :: put all (KeyMap Int String) [Int] => KeyMap Int String
+      put all m [] =  m
+      put all m (k:ks) =  put all (key map put m k ("v" + (int to str k))) ks
+
+fn :: count from Int Int [Int] => [Int]
+      count from k n acc =
+        | k >= n => list reverse acc
+        | otherwise => count from (k + 1) n ([k] :: acc)
+
+-- The edges of a graph written as a list of (node, [next]).
+fn :: edges in [(Int, [Int])] Int => [Int]
+      edges in [] _ =  []
+      edges in ((v, next):rest) u =
+        | v == u => next
+        | otherwise => edges in rest u
+
+fn :: sorted parts [[Int]] => [[Int]]
+      sorted parts parts =  parts map (p => sort by ints p p)
+
+-- With a number n: the speed run of tests/runtime/run-common.sh, a map of n keys and the
+-- components of a cycle of n nodes; without: the unit checks.
+fn :: main => ()
+      main =  (cli args) ->
+        | (_:n:_) => speed run (str to int n)
+        | otherwise => unit checks
+
+fn :: speed run Int => ()
+      speed run n =
+        m = put all MapEmpty (count from 0 n [])
+        cyc = components n (v => (v < n - 1) -> | True => [v + 1] | False => [0])
+        echo "{key map size m 0} {list len cyc} {list len (list nth or cyc 0 [])}"
+
+fn :: unit checks => ()
+      unit checks =
+        -- the map by number
+        m = put all MapEmpty [5, 3, 9, 1, 7, 3]
+        e1 = assert true ((key map get m 9 "") == "v9" and (key map get m 4 "none") == "none" and (key map has m 1) and not (key map has m 2)) "a map by number finds what was put and nothing else"
+        e2 = assert true ((key map size m 0) == 5) "a key put twice is one key"
+        e3 = assert true ((key map get (key map put first m 5 "other") 5 "") == "v5" and (key map get (key map put m 5 "other") 5 "") == "other") "put first keeps a value, put replaces it"
+        big = put all MapEmpty (count from 0 4096 [])
+        e4 = assert true ((key map height big) <= 13 and (key map size big 0) == 4096 and (key map get big 4095 "") == "v4095") "4096 keys in order make a tree of height 13 at most"
+        -- the map by text is the same map
+        t = key map put (key map put (key map put MapEmpty "b" 2) "a" 1) "c" 3
+        e5 = assert true ((key map get t "a" 0) == 1 and (key map get t "z" 0) == 0 and (key map size t 0) == 3) "the map by text answers as the map by number"
+        found, value = key map find t "c" 0
+        e6 = assert true (found and value == 3) "find gives whether the key is there and its value"
+        -- identities
+        e7 = assert true ((file number (File 4)) == 4 and (sym number (Sym 7)) == 7 and (local number (Local 0)) == 0) "each number is read back"
+        -- spans
+        starts = line starts "ab\ncd\n\nx"
+        e8 = assert true (starts == [0, 3, 6, 7]) "the lines start at 0 and after each newline"
+        l1, c1 = line and column starts 0
+        l2, c2 = line and column starts 4
+        l3, c3 = line and column starts 7
+        l4, c4 = line and column starts 6
+        e9 = assert true (l1 == 1 and c1 == 1 and l2 == 2 and c2 == 2 and l3 == 4 and c3 == 1 and l4 == 3 and c4 == 1) "a byte has its line and column, an empty line included"
+        place = Span (File 1) 3 5
+        e10 = assert true ((file number (span_file place)) == 1 and (span_from place) == 3 and (span_to place) == 5) "a span holds its file and its bytes"
+        -- diagnostics
+        d = with note (error at ErrType place "function 'f'" "undefined variable 'x'") (Span (File 2) 0 1) "declared here"
+        e11 = assert true ((diag_text d) == "undefined variable 'x'" and (list len (diag_notes d)) == 1 and (stops build d)) "an error holds its text and its notes, and stops the build"
+        e12 = assert true ((stops build (ice "lower" place "no slot")) and not (stops build (warning at place "unused"))) "an internal error stops the build, a warning does not"
+        files = key map put (key map put MapEmpty 1 (SourceText "a.ridgun" starts)) 2 (SourceText "b.ridgun" [0])
+        e13 = assert true ((diag lines files d) == ["type error at a.ridgun:2:1 in function 'f': undefined variable 'x'", "  note at b.ridgun:1:1: declared here"]) "an error prints as ADR-0035 says, with its notes"
+        e19 = assert true ((diag lines files (error at ErrSyntax (Span (File 1) 7 8) "" "unexpected end")) == ["syntax error at a.ridgun:4:1: unexpected end"]) "an error held by nothing has no holder"
+        e20 = assert true ((diag lines files (ice "lower" (Span (File 9) 0 0) "no slot")) == ["internal error of the compiler in lower at (internal error of the compiler in diag: no file 9): no slot"]) "an internal error names its stage; a file not in the table is said, not guessed"
+        -- components
+        e14 = assert true ((components 0 (v => [])) == []) "a graph of no node has no component"
+        chain = [(0, [1]), (1, [2]), (2, [])]
+        e15 = assert true ((components 3 (v => edges in chain v)) == [[2], [1], [0]]) "a chain: each node is a component, the last reached first"
+        cyc = [(0, [1]), (1, [0, 2]), (2, [2])]
+        e16 = assert true ((sorted parts (components 3 (v => edges in cyc v))) == [[2], [0, 1]]) "a cycle is one component, after the one it reaches; a loop on itself is a component"
+        two = [(0, []), (1, [3]), (2, [1]), (3, [2])]
+        e17 = assert true ((sorted parts (components 4 (v => edges in two v))) == [[0], [1, 2, 3]]) "a node with no edge and a cycle of three are two components"
+        long = components 3000 (v => (v < 2999) -> | True => [v + 1] | False => [0])
+        e18 = assert true ((list len long) == 1 and (list len (list nth or long 0 [])) == 3000) "a cycle of 3000 nodes is one component"
+        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20)
+
+fn :: report Int => ()
+      report 0 =  echo "[PASS] test common"
+      report n =  echo "[FAIL] test common ({n} error(s))"

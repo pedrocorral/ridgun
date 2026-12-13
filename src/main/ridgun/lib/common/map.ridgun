@@ -1,0 +1,113 @@
+-- ════════════════════════════════════════════════════════════════════
+-- map.ridgun — the one map from a key to a value (common/map, 02)
+-- ════════════════════════════════════════════════════════════════════
+--
+-- Every table of the compiler kept by a key is this map: a tree in the order of the keys, that
+-- keeps its two sides level (an AVL tree: the heights of the two sides of a node differ by one
+-- at most). The key is a text (a name, `KeyMap String V`, the map of common/names) or a number
+-- (`KeyMap Int V`, 03 §1: a table by number is not a table by `int to str`, 01 D7).
+--
+--   - A search or an addition takes a number of steps that grows with the logarithm of the
+--     size, for any keys in any order of arrival.
+--   - An addition gives a new map and the map before it stays as it was: a map can be kept
+--     for one scope and grown for another.
+--   - A walk gives the keys in their order: the same for the same keys, whatever the order
+--     they were put in.
+--
+-- A level tree asks nothing of the order but that it is an order, so it takes the plain one of
+-- the key.
+
+module :: keymap
+
+
+type KeyMap K V = MapEmpty | MapNode Int K V (KeyMap K V) (KeyMap K V)
+
+-- The value of the key, or `none` when the map does not have the key.
+fn :: key map get (KeyMap K V) K V => V
+      key map get MapEmpty _ none =  none
+      key map get (MapNode _ k v l r) s none =
+        | s == k => v
+        | s < k => key map get l s none
+        | otherwise => key map get r s none
+
+-- Whether the map has the key, and its value (`none` when it does not): one search.
+fn :: key map find (KeyMap K V) K V => Bool V
+      key map find MapEmpty _ none =  (False, none)
+      key map find (MapNode _ k v l r) s none =
+        | s == k => (True, v)
+        | s < k => key map find l s none
+        | otherwise => key map find r s none
+
+fn :: key map size (KeyMap K V) Int => Int
+      key map size MapEmpty n =  n
+      key map size (MapNode _ _ _ l r) n =  key map size r (key map size l (n + 1))
+
+--                                           height key value left right
+
+-- ── Reading ─────────────────────────────────────────────────────────
+
+fn :: key map has (KeyMap K V) K => Bool
+      key map has MapEmpty _ =  False
+      key map has (MapNode _ k _ l r) s =
+        | s == k => True
+        | s < k => key map has l s
+        | otherwise => key map has r s
+
+-- ── Keeping the tree level ──────────────────────────────────────────
+
+fn :: key map height (KeyMap K V) => Int
+      key map height MapEmpty =  0
+      key map height (MapNode ht _ _ _ _) =  ht
+
+fn :: key map taller Int Int => Int
+      key map taller a b =
+        | a > b => a
+        | otherwise => b
+
+-- A node over two sides that are level with each other.
+fn :: key map node K V (KeyMap K V) (KeyMap K V) => KeyMap K V
+      key map node k v l r =  MapNode (1 + (key map taller (key map height l) (key map height r))) k v l r
+
+-- The left side is two higher. When its inner side is the higher one, that inner node
+-- becomes the top; otherwise the left node does.
+fn :: key map turn right K V (KeyMap K V) (KeyMap K V) => KeyMap K V
+      key map turn right k v (MapNode _ lk lv ll lr) r =  lr ->
+        | MapNode mt mk mv ml mr and mt > (key map height ll) => key map node mk mv (key map node lk lv ll ml) (key map node k v mr r)
+        | otherwise => key map node lk lv ll (key map node k v lr r)
+      key map turn right k v l r =  key map node k v l r
+
+fn :: key map turn left K V (KeyMap K V) (KeyMap K V) => KeyMap K V
+      key map turn left k v l (MapNode _ rk rv rl rr) =  rl ->
+        | MapNode mt mk mv ml mr and mt > (key map height rr) => key map node mk mv (key map node k v l ml) (key map node rk rv mr rr)
+        | otherwise => key map node rk rv (key map node k v l rl) rr
+      key map turn left k v l r =  key map node k v l r
+
+fn :: key map level by Int K V (KeyMap K V) (KeyMap K V) => KeyMap K V
+      key map level by d k v l r =
+        | d > 1 => key map turn right k v l r
+        | d < 0 - 1 => key map turn left k v l r
+        | otherwise => key map node k v l r
+
+-- A node over two sides of which one grew by one: when it is now two higher than the other,
+-- the node turns towards the lower side.
+fn :: key map level K V (KeyMap K V) (KeyMap K V) => KeyMap K V
+      key map level k v l r =  key map level by ((key map height l) - (key map height r)) k v l r
+
+-- ── Writing ─────────────────────────────────────────────────────────
+
+-- `put` gives the key the new value.
+fn :: key map put (KeyMap K V) K V => KeyMap K V
+      key map put MapEmpty k v =  MapNode 1 k v MapEmpty MapEmpty
+      key map put (MapNode ht nk nv l r) k v =
+        | k == nk => MapNode ht nk v l r
+        | k < nk => key map level nk nv (key map put l k v) r
+        | otherwise => key map level nk nv l (key map put r k v)
+
+-- `put first` keeps the value a key already has. Such a key costs a search and nothing
+-- else: the map is given back as it is, with no new node. (The set of the words of a
+-- function gets the same word many times.)
+fn :: key map put first (KeyMap K V) K V => KeyMap K V
+      key map put first t k v =
+        | key map has t k => t
+        | otherwise => key map put t k v
+

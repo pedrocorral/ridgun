@@ -1,0 +1,42 @@
+---
+id: TS-COMP-049
+title: The small types every stage shares give what they must, in time and memory that grow as n log n
+level: functional
+covers: [FR-COMP-047]
+status: automated
+automated_in:
+  - src/test/ridgun/test common.ridgun
+  - tests/runtime/run-common.sh
+---
+# TS-COMP-049 — The small types every stage shares
+
+Step 0.4 of `docs/compiler/design/08-migration.md` (TASK-0168): `common/map`, `common/id`,
+`common/span`, `common/diag` and `common/graph` (02, 03 §1, 09 §2; the design is ADR-0047). The speed
+and memory checks are the general rule of FR-COMP-047: each measured at two sizes.
+
+## Preconditions / fixtures
+- `bin/ridgunc`; run `sh tests/runtime/run-common.sh` from the repository root (the gate runs it as
+  the group `common`).
+
+## Steps / inputs
+The unit checks are values written by hand; the speed run takes a size n and builds a map of n keys
+and the components of a cycle of n nodes.
+
+## Expected results (map to acceptance criteria)
+| AC | Aspect | Check | Expected |
+|---|---|---|---|
+| AC-1 | result | a map by number: get, has, size, put, put first | what was put, once per key; `put first` keeps a value, `put` replaces it |
+| AC-2 | result | 4 096 keys put in order | a tree of height 13 at most |
+| AC-3 | neighbours | the map by text | the same functions give the same answers as by number |
+| AC-4 | result | `file number`, `sym number`, `local number` | the number given |
+| AC-5 | result | `line starts`, `line and column` | the starts after each newline; line and column from 1, an empty line included |
+| AC-6 | errors | `stops build` | an error and an internal error stop the build, a warning does not |
+| AC-7 | result | `diag lines` | `type error at a.ridgun:2:1 in function 'f': …` and a note line; no holder when nothing holds the error |
+| AC-8 | errors | a span whose file is not in the table | said as an internal error of `diag`, not a guessed file |
+| AC-9 | result | `components` of: no node, a chain, a cycle with a loop, a node and a cycle of three | the components, none before one it reaches |
+| AC-10 | targets | the unit checks | pass on x86_64-linux (LLVM) and x86_64-elf (the pure encoder) |
+| AC-11 | speed | the speed run at 40 000 and 80 000 | 80 000 take less than 3 times 40 000, plus 300 ms |
+| AC-12 | memory | peak resident memory at 40 000 and 80 000 | 80 000 less than 2.5 times 40 000 |
+
+Not covered here: the use of these types by the stages (step 0.2b and later carry their own
+cases); other targets than the two above.

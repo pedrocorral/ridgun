@@ -5,6 +5,7 @@
 -- calls stand before it. It reads and prints; it writes no file.
 -- @implements FR-TOOL-005
 -- ============================================================
+import common.map
 import common.ast
 import front.read.lexer
 import front.read.parser
@@ -28,11 +29,11 @@ type StructPlaced = StructPlaced String Int Int
 type StructBlock = StructBlock Int String [String]
 
 -- The functions placed so far, and the order (the last placed first).
-type StructState = StructState (RNameMap Bool) [String]
+type StructState = StructState (KeyMap String Bool) [String]
 
 -- For each function met by the branches of one function: the first branch that meets it, and
 -- whether a second branch meets it too.
-type StructOwners = StructOwners (RNameMap Int) (RNameMap Bool)
+type StructOwners = StructOwners (KeyMap String Int) (KeyMap String Bool)
 
 fn :: struct place of next Int => Int
       struct place of next 0 =  2
@@ -137,7 +138,7 @@ fn :: struct split lines String => [StructRaw]
 fn :: struct cases refs [RFnCase] => [String]
       struct cases refs cases =
         refs = list reverse (struct case refs list cases [])
-        bound = struct bound set refs NameMapEmpty
+        bound = struct bound set refs MapEmpty
         (struct ref names refs "e:" []) filter (n => not (name set has bound n))
 
 fn :: struct case refs list [RFnCase] [String] => [String]
@@ -145,7 +146,7 @@ fn :: struct case refs list [RFnCase] [String] => [String]
       struct case refs list ((FnCase pats gs body):rest) acc =  struct case refs list rest (expr refs body (guard refs list gs (pat refs list pats acc)))
 
 -- The names the references bind (`b:`), as a set.
-fn :: struct bound set [String] (RNameMap Bool) => RNameMap Bool
+fn :: struct bound set [String] (KeyMap String Bool) => KeyMap String Bool
       struct bound set [] acc =  acc
       struct bound set (r:rs) acc =
         | str starts with r "b:" => struct bound set rs (name set add acc (str slice r 2 (str len r)))
@@ -161,9 +162,9 @@ fn :: struct ref names [String] String [String] => [String]
 -- ── 5. What each function uses ──────────────────────────────
 
 -- Every name a function of the program names in a call or as a value, in the order of its body.
-fn :: struct refs map [RFnDef] (RNameMap [String]) => RNameMap [String]
+fn :: struct refs map [RFnDef] (KeyMap String [String]) => KeyMap String [String]
       struct refs map [] acc =  acc
-      struct refs map ((FnDef n _ _ cases):rest) acc =  struct refs map rest (name map put acc n (struct cases refs cases))
+      struct refs map ((FnDef n _ _ cases):rest) acc =  struct refs map rest (key map put acc n (struct cases refs cases))
 
 fn :: struct drop blank [String] => [String]
       struct drop blank [] =  []
@@ -175,9 +176,9 @@ fn :: struct drop blank [String] => [String]
 fn :: struct trim [String] => [String]
       struct trim lines =  lines -> struct drop blank -> list reverse -> struct drop blank -> list reverse
 
-fn :: struct known name String Int (RNameMap [String]) => String
+fn :: struct known name String Int (KeyMap String [String]) => String
       struct known name n i refs =
-        | name map has refs n => n
+        | key map has refs n => n
         | otherwise => "?block " + (int to str i)
 
 fn :: struct def name (RFnDef [RToken]) => String
@@ -207,15 +208,15 @@ fn :: struct header line [String] => String
 
 -- The name the parser gives to the first line of the declaration. A line the parser does not
 -- name, or a name the program does not have, gets a name of its own, so it moves alone.
-fn :: struct name blocks [StructBlock] Int (RNameMap [String]) [StructBlock] => [StructBlock]
+fn :: struct name blocks [StructBlock] Int (KeyMap String [String]) [StructBlock] => [StructBlock]
       struct name blocks [] _ _ acc =  list reverse acc
       struct name blocks ((StructBlock 2 _ lines):rest) i refs acc =
         struct name blocks rest (i + 1) refs ([StructBlock 2 (struct known name (struct header name (struct header line lines)) i refs) lines] :: acc)
       struct name blocks (b:rest) i refs acc =  struct name blocks rest (i + 1) refs ([b] :: acc)
 
-fn :: struct own set [String] (RNameMap Bool) => RNameMap Bool
+fn :: struct own set [String] (KeyMap String Bool) => KeyMap String Bool
       struct own set [] acc =  acc
-      struct own set (n:ns) acc =  struct own set ns (name map put acc n True)
+      struct own set (n:ns) acc =  struct own set ns (key map put acc n True)
 
 fn :: struct is lambda String => Bool
       struct is lambda n =  struct starts n "__rg_lambda_"
@@ -223,22 +224,22 @@ fn :: struct is lambda String => Bool
 -- The functions of the file a function uses, each once, in the order of its body. The body of a
 -- `(x => …)` counts as the body of the function that holds it. `seen` starts with the function
 -- itself: a call of itself is no dependency.
-fn :: struct uses [String] (RNameMap [String]) (RNameMap Bool) (RNameMap Bool) [String] => [String]
+fn :: struct uses [String] (KeyMap String [String]) (KeyMap String Bool) (KeyMap String Bool) [String] => [String]
       struct uses [] _ _ _ acc =  list reverse acc
       struct uses (r:rs) refs own seen acc =
-        | name map has seen r => struct uses rs refs own seen acc
-        | struct is lambda r => struct uses ((name map get refs r []) :: rs) refs own (name map put seen r True) acc
-        | name map has own r => struct uses rs refs own (name map put seen r True) ([r] :: acc)
-        | otherwise => struct uses rs refs own (name map put seen r True) acc
+        | key map has seen r => struct uses rs refs own seen acc
+        | struct is lambda r => struct uses ((key map get refs r []) :: rs) refs own (key map put seen r True) acc
+        | key map has own r => struct uses rs refs own (key map put seen r True) ([r] :: acc)
+        | otherwise => struct uses rs refs own (key map put seen r True) acc
 
-fn :: struct edges [String] (RNameMap [String]) (RNameMap Bool) (RNameMap [String]) => RNameMap [String]
+fn :: struct edges [String] (KeyMap String [String]) (KeyMap String Bool) (KeyMap String [String]) => KeyMap String [String]
       struct edges [] _ _ acc =  acc
       struct edges (n:ns) refs own acc =
-        struct edges ns refs own (name map put acc n (struct uses (name map get refs n []) refs own (name map put NameMapEmpty n True) []))
+        struct edges ns refs own (key map put acc n (struct uses (key map get refs n []) refs own (key map put MapEmpty n True) []))
 
-fn :: struct mark all [String] (RNameMap Bool) => RNameMap Bool
+fn :: struct mark all [String] (KeyMap String Bool) => KeyMap String Bool
       struct mark all [] acc =  acc
-      struct mark all (n:ns) acc =  struct mark all ns (name map put acc n True)
+      struct mark all (n:ns) acc =  struct mark all ns (key map put acc n True)
 
 -- Lines that wait for a declaration when none comes (a file without one) are a block that
 -- does not move.
@@ -278,78 +279,78 @@ fn :: struct comment run [String] => Int
 -- ── 7. The functions of the file and their blocks ───────────
 
 -- The names of the functions of the file, each once, in the order of the file.
-fn :: struct fn names [StructBlock] (RNameMap Bool) [String] => [String]
+fn :: struct fn names [StructBlock] (KeyMap String Bool) [String] => [String]
       struct fn names [] _ acc =  list reverse acc
       struct fn names ((StructBlock 2 n _):rest) seen acc =
-        | name map has seen n => struct fn names rest seen acc
-        | otherwise => struct fn names rest (name map put seen n True) ([n] :: acc)
+        | key map has seen n => struct fn names rest seen acc
+        | otherwise => struct fn names rest (key map put seen n True) ([n] :: acc)
       struct fn names (_:rest) seen acc =  struct fn names rest seen acc
 
-fn :: struct unused [String] (RNameMap Bool) => [String]
+fn :: struct unused [String] (KeyMap String Bool) => [String]
       struct unused [] _ =  []
       struct unused (n:ns) used =
-        | name map has used n => struct unused ns used
+        | key map has used n => struct unused ns used
         | otherwise => [n] :: (struct unused ns used)
 
-fn :: struct used [String] (RNameMap [String]) (RNameMap Bool) => RNameMap Bool
+fn :: struct used [String] (KeyMap String [String]) (KeyMap String Bool) => KeyMap String Bool
       struct used [] _ acc =  acc
-      struct used (n:ns) edges acc =  struct used ns edges (struct mark all (name map get edges n []) acc)
+      struct used (n:ns) edges acc =  struct used ns edges (struct mark all (key map get edges n []) acc)
 
 -- The functions a branch reaches, not placed yet and not being placed, in the order of a walk
 -- in depth that takes the calls in the order of the body.
-fn :: struct walk [String] (RNameMap [String]) (RNameMap Bool) (RNameMap Bool) (RNameMap Bool) [String] => [String]
+fn :: struct walk [String] (KeyMap String [String]) (KeyMap String Bool) (KeyMap String Bool) (KeyMap String Bool) [String] => [String]
       struct walk [] _ _ _ _ acc =  list reverse acc
       struct walk (n:rest) edges placed vis seen acc =
-        | (name map has seen n) or (name map has placed n) or (name map has vis n) => struct walk rest edges placed vis seen acc
-        | otherwise => struct walk ((name map get edges n []) :: rest) edges placed vis (name map put seen n True) ([n] :: acc)
+        | (key map has seen n) or (key map has placed n) or (key map has vis n) => struct walk rest edges placed vis seen acc
+        | otherwise => struct walk ((key map get edges n []) :: rest) edges placed vis (key map put seen n True) ([n] :: acc)
 
-fn :: struct walks [String] (RNameMap [String]) (RNameMap Bool) (RNameMap Bool) => [[String]]
+fn :: struct walks [String] (KeyMap String [String]) (KeyMap String Bool) (KeyMap String Bool) => [[String]]
       struct walks [] _ _ _ =  []
-      struct walks (k:ks) edges placed vis =  [struct walk [k] edges placed vis NameMapEmpty []] :: (struct walks ks edges placed vis)
+      struct walks (k:ks) edges placed vis =  [struct walk [k] edges placed vis MapEmpty []] :: (struct walks ks edges placed vis)
 
 fn :: struct mark owners [String] Int StructOwners => StructOwners
       struct mark owners [] _ o =  o
       struct mark owners (n:ns) i (StructOwners firsts common) =
-        | not (name map has firsts n) => struct mark owners ns i (StructOwners (name map put firsts n i) common)
-        | (name map get firsts n 0) == i => struct mark owners ns i (StructOwners firsts common)
-        | otherwise => struct mark owners ns i (StructOwners firsts (name map put common n True))
+        | not (key map has firsts n) => struct mark owners ns i (StructOwners (key map put firsts n i) common)
+        | (key map get firsts n 0) == i => struct mark owners ns i (StructOwners firsts common)
+        | otherwise => struct mark owners ns i (StructOwners firsts (key map put common n True))
 
 fn :: struct owners [[String]] Int StructOwners => StructOwners
       struct owners [] _ o =  o
       struct owners (w:ws) i o =  struct owners ws (i + 1) (struct mark owners w i o)
 
-fn :: struct free [String] (RNameMap Bool) (RNameMap Bool) => [String]
+fn :: struct free [String] (KeyMap String Bool) (KeyMap String Bool) => [String]
       struct free [] _ _ =  []
       struct free (n:ns) placed vis =
-        | (name map has placed n) or (name map has vis n) => struct free ns placed vis
+        | (key map has placed n) or (key map has vis n) => struct free ns placed vis
         | otherwise => [n] :: (struct free ns placed vis)
 
 fn :: struct put in order String StructState => StructState
       struct put in order f (StructState placed out) =
-        | name map has placed f => StructState placed out
-        | otherwise => StructState (name map put placed f True) ([f] :: out)
+        | key map has placed f => StructState placed out
+        | otherwise => StructState (key map put placed f True) ([f] :: out)
 
-fn :: struct order new String (RNameMap [String]) (RNameMap Bool) StructState => StructState
+fn :: struct order new String (KeyMap String [String]) (KeyMap String Bool) StructState => StructState
       struct order new f edges vis (StructState placed out) =
-        branch_list = struct free (name map get edges f []) placed vis
+        branch_list = struct free (key map get edges f []) placed vis
         struct put in order f (struct order kids branch_list edges vis (StructState placed out))
 
 -- ── 6. The order ─────────────────────────────────────────────
 
 -- Place `f`: first what it uses, branch by branch, then `f`. `vis` holds the functions being
 -- placed above it: a call back to one of them is a cycle and is not followed.
-fn :: struct order one String (RNameMap [String]) (RNameMap Bool) StructState => StructState
+fn :: struct order one String (KeyMap String [String]) (KeyMap String Bool) StructState => StructState
       struct order one f edges vis (StructState placed out) =
-        | name map has placed f => StructState placed out
-        | otherwise => struct order new f edges (name map put vis f True) (StructState placed out)
+        | key map has placed f => StructState placed out
+        | otherwise => struct order new f edges (key map put vis f True) (StructState placed out)
 
-fn :: struct order common [String] Int StructOwners (RNameMap [String]) (RNameMap Bool) StructState => StructState
+fn :: struct order common [String] Int StructOwners (KeyMap String [String]) (KeyMap String Bool) StructState => StructState
       struct order common [] _ _ _ _ st =  st
       struct order common (n:ns) i (StructOwners firsts common) edges vis st =
-        | (name map has common n) and ((name map get firsts n 0) == i) => struct order common ns i (StructOwners firsts common) edges vis (struct order one n edges vis st)
+        | (key map has common n) and ((key map get firsts n 0) == i) => struct order common ns i (StructOwners firsts common) edges vis (struct order one n edges vis st)
         | otherwise => struct order common ns i (StructOwners firsts common) edges vis st
 
-fn :: struct branches [String] [[String]] Int StructOwners (RNameMap [String]) (RNameMap Bool) StructState => StructState
+fn :: struct branches [String] [[String]] Int StructOwners (KeyMap String [String]) (KeyMap String Bool) StructState => StructState
       struct branches [] _ _ _ _ _ st =  st
       struct branches (k:ks) (w:ws) i o edges vis st =
         st1 = struct order common w i o edges vis st
@@ -358,28 +359,28 @@ fn :: struct branches [String] [[String]] Int StructOwners (RNameMap [String]) (
 
 -- The branches `kids`, in turn. Before branch i: the functions that two branches or more meet
 -- and that branch i meets first, in the order a walk in depth of branch i meets them.
-fn :: struct order kids [String] (RNameMap [String]) (RNameMap Bool) StructState => StructState
+fn :: struct order kids [String] (KeyMap String [String]) (KeyMap String Bool) StructState => StructState
       struct order kids ks edges vis (StructState placed out) =
         all_walks = struct walks ks edges placed vis
-        owners = struct owners all_walks 0 (StructOwners NameMapEmpty NameMapEmpty)
+        owners = struct owners all_walks 0 (StructOwners MapEmpty MapEmpty)
         struct branches ks all_walks 0 owners edges vis (StructState placed out)
 
 fn :: struct state order StructState => [String]
       struct state order (StructState _ out) =  list reverse out
 
 -- Functions no root reaches (they are only in cycles), in the order of the file.
-fn :: struct order rest [String] (RNameMap [String]) StructState => StructState
+fn :: struct order rest [String] (KeyMap String [String]) StructState => StructState
       struct order rest [] _ st =  st
-      struct order rest (n:ns) edges st =  struct order rest ns edges (struct order one n edges NameMapEmpty st)
+      struct order rest (n:ns) edges st =  struct order rest ns edges (struct order one n edges MapEmpty st)
 
-fn :: struct ordered blocks [String] (RNameMap [[String]]) => [[String]]
+fn :: struct ordered blocks [String] (KeyMap String [[String]]) => [[String]]
       struct ordered blocks [] _ =  []
-      struct ordered blocks (n:ns) by_name =  (name map get by_name n []) :: (struct ordered blocks ns by_name)
+      struct ordered blocks (n:ns) by_name =  (key map get by_name n []) :: (struct ordered blocks ns by_name)
 
 -- The blocks of each function, in the order of the file.
-fn :: struct fn blocks [StructBlock] (RNameMap [[String]]) => RNameMap [[String]]
+fn :: struct fn blocks [StructBlock] (KeyMap String [[String]]) => KeyMap String [[String]]
       struct fn blocks [] acc =  acc
-      struct fn blocks ((StructBlock 2 n lines):rest) acc =  struct fn blocks rest (name map put acc n ((name map get acc n []) :: [lines]))
+      struct fn blocks ((StructBlock 2 n lines):rest) acc =  struct fn blocks rest (key map put acc n ((key map get acc n []) :: [lines]))
       struct fn blocks (_:rest) acc =  struct fn blocks rest acc
 
 fn :: struct non empty [[String]] => [[String]]
@@ -393,21 +394,21 @@ fn :: struct fixed blocks [StructBlock] => [[String]]
       struct fixed blocks ((StructBlock 2 _ _):rest) =  struct fixed blocks rest
       struct fixed blocks ((StructBlock _ _ lines):rest) =  [lines] :: (struct fixed blocks rest)
 
-fn :: struct proposal split ([String] [StructBlock]) [String] (RNameMap [String]) => [[String]]
+fn :: struct proposal split ([String] [StructBlock]) [String] (KeyMap String [String]) => [[String]]
       struct proposal split (top, blocks) end_lines refs =
         named = struct name blocks blocks 0 refs []
-        own_names = struct fn names named NameMapEmpty []
-        own = struct own set own_names NameMapEmpty
-        edges = struct edges own_names refs own NameMapEmpty
-        roots = struct unused own_names (struct used own_names edges NameMapEmpty)
-        st = struct order kids roots edges NameMapEmpty (StructState NameMapEmpty [])
+        own_names = struct fn names named MapEmpty []
+        own = struct own set own_names MapEmpty
+        edges = struct edges own_names refs own MapEmpty
+        roots = struct unused own_names (struct used own_names edges MapEmpty)
+        st = struct order kids roots edges MapEmpty (StructState MapEmpty [])
         ordered = struct state order (struct order rest own_names edges st)
-        fns = struct ordered blocks ordered (struct fn blocks named NameMapEmpty)
+        fns = struct ordered blocks ordered (struct fn blocks named MapEmpty)
         struct non empty ([top] :: (struct fixed blocks named) :: fns :: [end_lines])
 
 fn :: struct proposal of ([StructBlock] [String]) RProgram => [[String]]
       struct proposal of (blocks, end_lines) (Program fns _ _ _) =
-        refs = struct refs map fns NameMapEmpty
+        refs = struct refs map fns MapEmpty
         -- The head of the file: a paragraph of comments at the top, followed by a blank line.
         head = blocks ->
           | ((StructBlock k n lines):rest) => struct head split (struct comment run lines) lines k n rest
@@ -462,27 +463,27 @@ fn :: struct print blocks [[String]] Bool => ()
 
 -- The functions of the program, each once, in its order. The body of a `(x => …)` is not a
 -- function of its own: `struct uses` counts it in the function that holds it.
-fn :: struct program names [RFnDef] (RNameMap Bool) [String] => [String]
+fn :: struct program names [RFnDef] (KeyMap String Bool) [String] => [String]
       struct program names [] _ acc =  list reverse acc
       struct program names ((FnDef n _ _ _):rest) seen acc =
-        | (struct is lambda n) or (name map has seen n) => struct program names rest seen acc
-        | otherwise => struct program names rest (name map put seen n True) ([n] :: acc)
+        | (struct is lambda n) or (key map has seen n) => struct program names rest seen acc
+        | otherwise => struct program names rest (key map put seen n True) ([n] :: acc)
 
 -- The names of `ns` that are in `set` (`inside` True) or not in it (False), in their order.
-fn :: struct pick [String] (RNameMap Bool) Bool => [String]
+fn :: struct pick [String] (KeyMap String Bool) Bool => [String]
       struct pick [] _ _ =  []
       struct pick (n:ns) set inside =
-        | (name map has set n) == inside => [n] :: (struct pick ns set inside)
+        | (key map has set n) == inside => [n] :: (struct pick ns set inside)
         | otherwise => struct pick ns set inside
 
 fn :: struct in part String String => Bool
       struct in part prefix n =  (n == prefix) or (struct starts n (prefix + "_"))
 
 -- The functions named by the prefix: the prefix itself, or the prefix and a space.
-fn :: struct seed [String] String (RNameMap Bool) => RNameMap Bool
+fn :: struct seed [String] String (KeyMap String Bool) => KeyMap String Bool
       struct seed [] _ acc =  acc
       struct seed (n:ns) prefix acc =
-        | struct in part prefix n => struct seed ns prefix (name map put acc n True)
+        | struct in part prefix n => struct seed ns prefix (key map put acc n True)
         | otherwise => struct seed ns prefix acc
 
 fn :: struct swap from String String String Int Int String => String
@@ -498,67 +499,67 @@ fn :: struct swap String String String => String
 
 fn :: struct part seeds [RFnDef] String => [String]
       struct part seeds fns prefix =
-        names = struct program names fns NameMapEmpty []
-        struct pick names (struct seed names (struct swap prefix " " "_") NameMapEmpty) True
+        names = struct program names fns MapEmpty []
+        struct pick names (struct seed names (struct swap prefix " " "_") MapEmpty) True
 
-fn :: struct add caller String [String] (RNameMap [String]) => RNameMap [String]
+fn :: struct add caller String [String] (KeyMap String [String]) => KeyMap String [String]
       struct add caller _ [] acc =  acc
-      struct add caller a (c:cs) acc =  struct add caller a cs (name map put acc c ([a] :: (name map get acc c [])))
+      struct add caller a (c:cs) acc =  struct add caller a cs (key map put acc c ([a] :: (key map get acc c [])))
 
 -- Who calls each function: the edges turned round. The callers stand last first.
-fn :: struct callers [String] (RNameMap [String]) (RNameMap [String]) => RNameMap [String]
+fn :: struct callers [String] (KeyMap String [String]) (KeyMap String [String]) => KeyMap String [String]
       struct callers [] _ acc =  acc
-      struct callers (n:ns) edges acc =  struct callers ns edges (struct add caller n (name map get edges n []) acc)
+      struct callers (n:ns) edges acc =  struct callers ns edges (struct add caller n (key map get edges n []) acc)
 
 
 -- The functions out of the part that some function calls and only the part calls.
-fn :: struct joiners [String] (RNameMap [String]) (RNameMap Bool) => [String]
+fn :: struct joiners [String] (KeyMap String [String]) (KeyMap String Bool) => [String]
       struct joiners [] _ _ =  []
       struct joiners (n:ns) callers members =
-        | (name map has members n) or ((list len (name map get callers n [])) == 0) => struct joiners ns callers members
-        | all names in (name map get callers n []) members => [n] :: (struct joiners ns callers members)
+        | (key map has members n) or ((list len (key map get callers n [])) == 0) => struct joiners ns callers members
+        | all names in (key map get callers n []) members => [n] :: (struct joiners ns callers members)
         | otherwise => struct joiners ns callers members
 
 -- The part and the helpers only it calls, again and again until nothing joins.
-fn :: struct grow [String] (RNameMap [String]) (RNameMap Bool) => RNameMap Bool
+fn :: struct grow [String] (KeyMap String [String]) (KeyMap String Bool) => KeyMap String Bool
       struct grow names callers members =
         struct joiners names callers members ->
           | [] => members
           | more => struct grow names callers (struct mark all more members)
 
-fn :: struct line counts [StructBlock] (RNameMap Int) => RNameMap Int
+fn :: struct line counts [StructBlock] (KeyMap String Int) => KeyMap String Int
       struct line counts [] acc =  acc
-      struct line counts ((StructBlock 2 n lines):rest) acc =  struct line counts rest (name map put acc n ((name map get acc n 0) + (list len lines)))
+      struct line counts ((StructBlock 2 n lines):rest) acc =  struct line counts rest (key map put acc n ((key map get acc n 0) + (list len lines)))
       struct line counts (_:rest) acc =  struct line counts rest acc
 
 -- The names of `ns` that are not in the part.
-fn :: struct outside [String] (RNameMap Bool) => [String]
+fn :: struct outside [String] (KeyMap String Bool) => [String]
       struct outside ns members =  struct pick ns members False
 
 -- The functions of the part that a function out of it calls.
-fn :: struct with outside [String] (RNameMap [String]) (RNameMap Bool) => [String]
+fn :: struct with outside [String] (KeyMap String [String]) (KeyMap String Bool) => [String]
       struct with outside [] _ _ =  []
       struct with outside (n:ns) callers members =
-        | (list len (struct outside (name map get callers n []) members)) > 0 => [n] :: (struct with outside ns callers members)
+        | (list len (struct outside (key map get callers n []) members)) > 0 => [n] :: (struct with outside ns callers members)
         | otherwise => struct with outside ns callers members
 
-fn :: struct mark outside [String] (RNameMap [String]) (RNameMap Bool) (RNameMap Bool) => RNameMap Bool
+fn :: struct mark outside [String] (KeyMap String [String]) (KeyMap String Bool) (KeyMap String Bool) => KeyMap String Bool
       struct mark outside [] _ _ acc =  acc
-      struct mark outside (n:ns) edges members acc =  struct mark outside ns edges members (struct mark all (struct outside (name map get edges n []) members) acc)
+      struct mark outside (n:ns) edges members acc =  struct mark outside ns edges members (struct mark all (struct outside (key map get edges n []) members) acc)
 
-fn :: struct sum lines [String] (RNameMap Int) Int => Int
+fn :: struct sum lines [String] (KeyMap String Int) Int => Int
       struct sum lines [] _ acc =  acc
-      struct sum lines (n:ns) counts acc =  struct sum lines ns counts (acc + (name map get counts n 0))
+      struct sum lines (n:ns) counts acc =  struct sum lines ns counts (acc + (key map get counts n 0))
 
 -- The number of pairs (function of `ns`, function out of the part) in `graph`.
-fn :: struct count outside [String] (RNameMap [String]) (RNameMap Bool) Int => Int
+fn :: struct count outside [String] (KeyMap String [String]) (KeyMap String Bool) Int => Int
       struct count outside [] _ _ acc =  acc
-      struct count outside (n:ns) graph members acc =  struct count outside ns graph members (acc + (list len (struct outside (name map get graph n []) members)))
+      struct count outside (n:ns) graph members acc =  struct count outside ns graph members (acc + (list len (struct outside (key map get graph n []) members)))
 
-fn :: struct print interface [String] (RNameMap [String]) (RNameMap Bool) => ()
+fn :: struct print interface [String] (KeyMap String [String]) (KeyMap String Bool) => ()
       struct print interface [] _ _ =  ()
       struct print interface (n:ns) callers members =
-        echo (struct swap ("  " + n + " <- " + (str join (list reverse (struct outside (name map get callers n []) members)) ", ")) "_" " ")
+        echo (struct swap ("  " + n + " <- " + (str join (list reverse (struct outside (key map get callers n []) members)) ", ")) "_" " ")
         struct print interface ns callers members
 
 fn :: struct print indented [String] => ()
@@ -570,17 +571,17 @@ fn :: struct print indented [String] => ()
 -- The measures of the part named by `prefix` in the program `prog`, whose text is `src`.
 fn :: struct part report String RProgram String => ()
       struct part report prefix (Program fns _ _ _) src =
-        refs = struct refs map fns NameMapEmpty
-        names = struct program names fns NameMapEmpty []
-        edges = struct edges names refs (struct own set names NameMapEmpty) NameMapEmpty
-        callers = struct callers names edges NameMapEmpty
-        seeds = struct seed names (struct swap prefix " " "_") NameMapEmpty
+        refs = struct refs map fns MapEmpty
+        names = struct program names fns MapEmpty []
+        edges = struct edges names refs (struct own set names MapEmpty) MapEmpty
+        callers = struct callers names edges MapEmpty
+        seeds = struct seed names (struct swap prefix " " "_") MapEmpty
         members = struct grow names callers seeds
         inside = struct pick names members True
         src -> struct split lines -> struct classify -> struct places -> marked
-        counts = struct line counts (struct name blocks (struct blocks only (struct group marked (0 - 1) [] [] [] [])) 0 refs []) NameMapEmpty
+        counts = struct line counts (struct name blocks (struct blocks only (struct group marked (0 - 1) [] [] [] [])) 0 refs []) MapEmpty
         iface = struct with outside inside callers members
-        used = struct pick names (struct mark outside inside edges members NameMapEmpty) True
+        used = struct pick names (struct mark outside inside edges members MapEmpty) True
         joined = struct pick inside seeds False
         echo ("part " + prefix + ": " + (int to str (list len inside)) + " functions, " + (int to str (struct sum lines inside counts 0)) + " lines, " + (int to str (list len joined)) + " joined as helpers")
         echo ("interface: " + (int to str (list len iface)) + " functions called from outside, " + (int to str (struct count outside iface callers members 0)) + " calls in")

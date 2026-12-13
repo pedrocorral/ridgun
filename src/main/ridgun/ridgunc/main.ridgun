@@ -8,6 +8,7 @@
 -- @implements FR-COMP-006
 -- @implements FR-COMP-015
 -- ============================================================
+import common.map
 import common.ast
 import front.read.lexer
 import front.read.parser
@@ -496,7 +497,7 @@ fn :: steps report fns [RFnDef] [String] => [String]
 -- taken as one loop done n times, and the first reason when it is not (FR-COMP-036 point 8).
 -- The functions are read as `normalize program` reads them, up to the point where the rule
 -- is asked; the notes come from the rule itself (`fuse rep notes`).
-fn :: steps report (RProgram, (RNameMap [Bool])) => [String]
+fn :: steps report (RProgram, (KeyMap String [Bool])) => [String]
       steps report ((Program fns tys dp faults), tmap) =  steps report fns (normalize fns (Program fns tys dp faults) tmap) []
 
 fn :: steps of graph [RgFile] => [String]

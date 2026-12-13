@@ -52,17 +52,17 @@ fn :: build native target executable String String String => Int
         build native target keyed opts input_path output_bin target_arch rgfs (exe cache path opts (graph source rgfs) target_arch)
 
 -- The file of the cache for this build (driver/cache), or "" when the build keeps none.
-fn :: exe cache path RBuildOptions String String => String
+fn :: exe cache path BuildOptions String String => String
       exe cache path opts raw_src target_arch =
-        | (cache dir of opts) == "" => ""
-        | otherwise => exe cache name (cache dir of opts) (read file "/proc/self/exe") raw_src target_arch (runtime name opts) has host llvm toolchain
+        | (kept_exe_dir opts) == "" => ""
+        | otherwise => exe cache name (kept_exe_dir opts) (read file "/proc/self/exe") raw_src target_arch (runtime_name opts) has host llvm toolchain
 
-fn :: build native target keyed RBuildOptions String String String [RgFile] String => Int
+fn :: build native target keyed BuildOptions String String String [RgFile] String => Int
       build native target keyed opts input_path output_bin target_arch rgfs cached =
         | exe cache copy cached output_bin => 0
         | otherwise => exe cache keep cached output_bin (build native target loaded opts input_path output_bin target_arch rgfs)
 
-fn :: build native target loaded RBuildOptions String String String [RgFile] => Int
+fn :: build native target loaded BuildOptions String String String [RgFile] => Int
       build native target loaded _ input_path _ _ [] =
         echo "[ridgunc build] Error: empty or missing source file: {input_path}"
         1
@@ -79,7 +79,7 @@ fn :: build native target loaded RBuildOptions String String String [RgFile] => 
         timing report "typecheck and analysis" t2 t3
         build native target after check opts prog output_bin target_arch errs facts
 
-fn :: build native target after check RBuildOptions RProgram String String [RTypeError] [RFactOf] => Int
+fn :: build native target after check BuildOptions RProgram String String [RTypeError] [RFactOf] => Int
       build native target after check opts prog output_bin target_arch [] infos =
         | (count fn defs prog) == 0 =>
           echo "[ridgunc build] Error: no functions found in source"
@@ -107,14 +107,14 @@ fn :: has main fn [RFnDef] => Bool
 
 -- The code of the processor operations (cpuop.ridgun) goes to the LLVM back end as text; an
 -- error in it stops the build for every target, so a program does not build on one only.
-fn :: build native target with cpu RBuildOptions RProgram RNativeProg [RTypeError] String String String => Int
+fn :: build native target with cpu BuildOptions RProgram RNativeProg [RTypeError] String String String => Int
       build native target with cpu opts prog nprog [] cpu_ir output_bin target_arch =
         build native target supported opts nprog (build errors text prog (target builtin errors nprog target_arch)) cpu_ir output_bin target_arch
       build native target with cpu _ prog _ errs _ _ _ =
         echo (build errors text prog errs)
         1
 
-fn :: build native target supported RBuildOptions RNativeProg [String] String String String => Int
+fn :: build native target supported BuildOptions RNativeProg [String] String String String => Int
       build native target supported opts nprog [] cpu_ir output_bin target_arch =
         build for target opts (target named target_arch) nprog cpu_ir output_bin target_arch
       build native target supported _ _ errs _ _ _ =
@@ -122,7 +122,7 @@ fn :: build native target supported RBuildOptions RNativeProg [String] String St
         1
 
 -- The target decides the back end, and `sys os` and `sys arch` read it (ADR-0032 rule 4).
-fn :: build for target RBuildOptions RTarget RNativeProg String String String => Int
+fn :: build for target BuildOptions RTarget RNativeProg String String String => Int
       build for target opts tg nprog cpu_ir output_bin t =
         | (target format tg) == "llvm" => build llvm x8664 executable opts (on target tg nprog) cpu_ir output_bin
         | (target format tg) == "" => unknown target error t
@@ -134,7 +134,7 @@ fn :: unknown target error String => Int
         echo ("[ridgunc build] Error: unknown target '" + t + "'. Targets: " + target names)
         1
 
-fn :: build llvm x8664 executable RBuildOptions RNativeProg String String => Int
+fn :: build llvm x8664 executable BuildOptions RNativeProg String String => Int
       build llvm x8664 executable opts nprog cpu_ir output_bin =
         | has host llvm toolchain => build llvm ir runtime executable opts nprog cpu_ir output_bin
         | otherwise => build x8664 without llvm opts (missing host llvm tools (host llvm tools) []) nprog cpu_ir output_bin
@@ -144,7 +144,7 @@ fn :: build llvm x8664 executable RBuildOptions RNativeProg String String => Int
 -- cannot build the processor operations (`cpu_ir`, FR-COMP-034): it would
 -- pass their calls to the element-wise routine of the runtime, which gives
 -- wrong values. A program that has them stops the build.
-fn :: build x8664 without llvm RBuildOptions [String] RNativeProg String String => Int
+fn :: build x8664 without llvm BuildOptions [String] RNativeProg String String => Int
       build x8664 without llvm opts missing nprog "" output_bin =
         echo ("[ridgunc llvm] Note: not found: " + (str join missing ", ") + ". The program is built with the x86-64 encoder of the compiler, without LLVM.")
         emit x8664 elf (ir runtime on opts) nprog -> write elf64 executable output_bin _

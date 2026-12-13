@@ -16,6 +16,7 @@
 -- A row that covers nothing (an alternative with a condition, a clause whose guards do not end with
 -- `otherwise`) is left out by the caller.
 
+import common.map
 import common.ast
 import common.names
 import front.read.lexer
@@ -35,7 +36,7 @@ type RCovType = CovType [String] [RCovCtor]
 
 -- The types the check knows, one map for each relation: every declared type by its name (`cover table
 -- type`), and the type that declares each constructor (`cover ctor declarer`).
-type RCovTable = CovTable (RNameMap RCovType) (RNameMap RCovType)
+type RCovTable = CovTable (KeyMap String RCovType) (KeyMap String RCovType)
 
 -- The type of a column: a type (`ColumnOf`), or the type that declares the constructor its patterns
 -- write, with the arguments of the column's own type (`ColumnDeclared`).
@@ -45,7 +46,7 @@ fn :: cover table type RCovTable String => RCovType
       cover table type (CovTable types _) n =  cover type named types n
 
 fn :: cover ctor declarer RCovTable String => RCovType
-      cover ctor declarer (CovTable _ declarers) c =  name map get declarers c (CovType [] [])
+      cover ctor declarer (CovTable _ declarers) c =  key map get declarers c (CovType [] [])
 
 -- The constructors of a column, as `cover ctors` gives those of a type.
 fn :: cover column ctors RCovTable RCovColumn => Maybe [RCovCtor]
@@ -148,9 +149,9 @@ fn :: cover ctors RCovTable RType => Maybe [RCovCtor]
       cover ctors _ _ =  Nothing
 
 -- A type by the name it has in the program, or by its name without its module.
-fn :: cover type named (RNameMap RCovType) String => RCovType
-      cover type named tab n =  (name map get tab n (CovType [] [])) ->
-        | CovType [] [] => name map get tab (ident base name n) (CovType [] [])
+fn :: cover type named (KeyMap String RCovType) String => RCovType
+      cover type named tab n =  (key map get tab n (CovType [] [])) ->
+        | CovType [] [] => key map get tab (ident base name n) (CovType [] [])
         | found => found
 
 -- The type of a column: its declared type when that type has every constructor its patterns write; else
@@ -160,14 +161,14 @@ fn :: cover type named (RNameMap RCovType) String => RCovType
 -- Int | NoBox` beside `Some 3`) has a name the two share, and its constructors tell them apart. Up to
 -- the first build of the check the name alone was read, and `Some k` and `Nothing` were read as the
 -- values of the program's `Maybe`.
-fn :: cover column type RCovTable (RNameMap [String]) RType [RCovKey] => RCovColumn
+fn :: cover column type RCovTable (KeyMap String [String]) RType [RCovKey] => RCovColumn
       cover column type _ _ t [] =  ColumnOf t
       cover column type tab owners t (h:hs) =
         | (is cover known t) and (cover type takes tab t ([h] :: hs)) => ColumnOf t
         | otherwise => cover key type tab owners t h ([h] :: hs)
 
 -- The type the key of a head gives a column whose type the walk does not know.
-fn :: cover key type RCovTable (RNameMap [String]) RType RCovKey [RCovKey] => RCovColumn
+fn :: cover key type RCovTable (KeyMap String [String]) RType RCovKey [RCovKey] => RCovColumn
       cover key type _ _ _ (KCtor "True") _ =  ColumnOf TyBool
       cover key type _ _ _ (KCtor "False") _ =  ColumnOf TyBool
       cover key type _ _ _ KEmpty _ =  ColumnOf (TyList TyUnknown)
@@ -184,10 +185,10 @@ fn :: cover type takes RCovTable RType [RCovKey] => Bool
         | CovType _ cs => cover has all cs (hs filter (h => not (cover open key h)))
       cover type takes _ _ _ =  True
 
-fn :: cover declaring type RCovTable (RNameMap [String]) RType String [RCovKey] => RCovColumn
+fn :: cover declaring type RCovTable (KeyMap String [String]) RType String [RCovKey] => RCovColumn
       cover declaring type tab owners t c hs =  (cover ctor declarer tab c) ->
         | CovType ps cs and cs != [] and (cover has all cs hs) => ColumnDeclared (CovType ps cs) (cover args for t ps)
-        | otherwise => cover owner type tab (name map get owners c []) hs t
+        | otherwise => cover owner type tab (key map get owners c []) hs t
 
 -- The arguments of the declared type when it has as many as the type of the constructors takes.
 fn :: cover args for RType [String] => [RType]
@@ -251,7 +252,7 @@ fn :: cover default [[RPattern]] => [[RPattern]]
 -- ── A value no row takes ──
 -- The patterns of a value that no row takes, one for each column; `Nothing` when the rows take
 -- every value.
-fn :: cover missing RCovTable (RNameMap [String]) [RType] [[RPattern]] => Maybe [RPattern]
+fn :: cover missing RCovTable (KeyMap String [String]) [RType] [[RPattern]] => Maybe [RPattern]
       cover missing _ _ [] [] =  Some []
       cover missing _ _ [] _ =  Nothing
       cover missing tab owners (t0:ts) rows =
@@ -266,7 +267,7 @@ fn :: cover tuple ctors RCovColumn [[RPattern]] => RCovColumn
         | n => ColumnOf (TyTuple (cover blanks n))
       cover tuple ctors col _ =  col
 
-fn :: cover missing split RCovTable (RNameMap [String]) RCovColumn [RType] [[RPattern]] [RCovKey] => Maybe [RPattern]
+fn :: cover missing split RCovTable (KeyMap String [String]) RCovColumn [RType] [[RPattern]] [RCovKey] => Maybe [RPattern]
       cover missing split tab owners col ts rows heads =  (cover column ctors tab col) ->
         | Some cs and (heads != []) and (cover all named cs heads) => cover missing each tab owners cs ts rows
         | Some cs => cover missing other tab owners ts rows (cover first absent cs heads)
@@ -281,7 +282,7 @@ fn :: cover in list [RCovKey] RCovKey => Bool
       cover in list [] _ =  False
       cover in list (h:hs) c =  h == c or (cover in list hs c)
 
-fn :: cover missing each RCovTable (RNameMap [String]) [RCovCtor] [RType] [[RPattern]] => Maybe [RPattern]
+fn :: cover missing each RCovTable (KeyMap String [String]) [RCovCtor] [RType] [[RPattern]] => Maybe [RPattern]
       cover missing each _ _ [] _ _ =  Nothing
       cover missing each tab owners ((CovCtor c fts):cs) ts rows =
         n = list len fts
@@ -290,7 +291,7 @@ fn :: cover missing each RCovTable (RNameMap [String]) [RCovCtor] [RType] [[RPat
           | Nothing => cover missing each tab owners cs ts rows
 
 -- What the rows that take every value in this column leave in the others, with `first` before it.
-fn :: cover missing other RCovTable (RNameMap [String]) [RType] [[RPattern]] RPattern => Maybe [RPattern]
+fn :: cover missing other RCovTable (KeyMap String [String]) [RType] [[RPattern]] RPattern => Maybe [RPattern]
       cover missing other tab owners ts rows first =  (cover missing tab owners ts (cover default rows)) ->
         | Some w => Some ([first] :: w)
         | Nothing => Nothing
@@ -300,7 +301,7 @@ fn :: cover missing other RCovTable (RNameMap [String]) [RType] [[RPattern]] RPa
 -- a constructor at the head of `q` keeps the rows that take it, with its fields as new columns; a
 -- pattern that takes every value is useful when, in a column whose rows write every constructor of
 -- its type, it is useful for one of them, else when it is useful among the rows that take every value.
-fn :: cover useful RCovTable (RNameMap [String]) [RType] [[RPattern]] [RPattern] => Bool
+fn :: cover useful RCovTable (KeyMap String [String]) [RType] [[RPattern]] [RPattern] => Bool
       cover useful _ _ _ [] _ =  True
       cover useful _ _ _ _ [] =  False
       cover useful tab owners [] rows qs =  cover useful tab owners [TyUnknown] rows qs
@@ -311,17 +312,17 @@ fn :: cover useful RCovTable (RNameMap [String]) [RType] [[RPattern]] [RPattern]
           | CovHead c args => cover useful ctor tab owners (cover ctor fields tab col c (list len args)) ts rows c args qs
           | CovAny => cover useful any tab owners col ts rows (cover column heads rows []) qs
 
-fn :: cover useful ctor RCovTable (RNameMap [String]) [RType] [RType] [[RPattern]] RCovKey [RPattern] [RPattern] => Bool
+fn :: cover useful ctor RCovTable (KeyMap String [String]) [RType] [RType] [[RPattern]] RCovKey [RPattern] [RPattern] => Bool
       cover useful ctor tab owners fts ts rows c args qs =
         n = list len fts
         cover useful tab owners (fts :: ts) (cover specialize c n rows) ((cover fit args n) :: qs)
 
-fn :: cover useful any RCovTable (RNameMap [String]) RCovColumn [RType] [[RPattern]] [RCovKey] [RPattern] => Bool
+fn :: cover useful any RCovTable (KeyMap String [String]) RCovColumn [RType] [[RPattern]] [RCovKey] [RPattern] => Bool
       cover useful any tab owners col ts rows heads qs =  (cover column ctors tab col) ->
         | Some cs and (heads != []) and (cover all named cs heads) => cover useful each tab owners cs ts rows qs
         | otherwise => cover useful tab owners ts (cover default rows) qs
 
-fn :: cover useful each RCovTable (RNameMap [String]) [RCovCtor] [RType] [[RPattern]] [RPattern] => Bool
+fn :: cover useful each RCovTable (KeyMap String [String]) [RCovCtor] [RType] [[RPattern]] [RPattern] => Bool
       cover useful each _ _ [] _ _ _ =  False
       cover useful each tab owners ((CovCtor c fts):cs) ts rows qs =
         | cover useful tab owners (fts :: ts) (cover specialize c (list len fts) rows) ((cover wilds (list len fts)) :: qs) => True
@@ -478,7 +479,7 @@ fn :: cover any seq bind [RPattern] => Bool
 
 -- The patterns of a value that the clauses do not take, one for each parameter; `Nothing` when they
 -- take every value. A function without clauses is said elsewhere.
-fn :: cover clauses missing RCovTable (RNameMap [String]) [RType] [RFnCase] => Maybe [RPattern]
+fn :: cover clauses missing RCovTable (KeyMap String [String]) [RType] [RFnCase] => Maybe [RPattern]
       cover clauses missing _ _ _ [] =  Nothing
       cover clauses missing tab owners tys cases =
         | cover has seq bind cases => Nothing
@@ -492,12 +493,12 @@ fn :: cover clauses missing RCovTable (RNameMap [String]) [RType] [RFnCase] => M
 -- clause takes all`). A clause with guards that do not end with `otherwise` takes nothing for the
 -- clauses after it, and is reached or not as any other. A clause that takes its arguments as one
 -- tuple (`f (args) = ...`) takes every value.
-fn :: cover clauses unreached RCovTable (RNameMap [String]) [RType] [RFnCase] => [[RPattern]]
+fn :: cover clauses unreached RCovTable (KeyMap String [String]) [RType] [RFnCase] => [[RPattern]]
       cover clauses unreached tab owners tys cases =
         w = cover width cases (list len tys)
         cover unreached each tab owners (cover types fit tys w) w cases [] []
 
-fn :: cover unreached each RCovTable (RNameMap [String]) [RType] Int [RFnCase] [[RPattern]] [[RPattern]] => [[RPattern]]
+fn :: cover unreached each RCovTable (KeyMap String [String]) [RType] Int [RFnCase] [[RPattern]] [[RPattern]] => [[RPattern]]
       cover unreached each _ _ _ _ [] _ acc =  acc
       cover unreached each tab owners tys w ((FnCase ps gs b):cs) rows acc =
         q = cover row ps w

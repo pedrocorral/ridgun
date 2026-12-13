@@ -11,6 +11,7 @@
 -- @implements FR-TOOL-002
 -- @implements FR-TOOL-003
 -- ============================================================
+import common.map
 import tools.formatter
 import front.read.lexer
 import str
@@ -344,19 +345,19 @@ op :: resolve plugin path for String => String
         | otherwise => ""
 
 -- `seen`: the paths of the list, as a set.
-op :: append resolved plugin String to ((RNameMap Bool), [String]) => (RNameMap Bool) [String]
+op :: append resolved plugin String to ((KeyMap String Bool), [String]) => (KeyMap String Bool) [String]
       append resolved plugin ""     to acc      =  acc
       append resolved plugin path   to (seen, acc) =
-        | name map has seen path => (seen, acc)
-        | otherwise => (name map put seen path True, [path] :: acc)
+        | key map has seen path => (seen, acc)
+        | otherwise => (key map put seen path True, [path] :: acc)
 
-op :: resolve plugin walk [String]   => (RNameMap Bool) [String]
-      resolve plugin walk []         =  (NameMapEmpty, [])
+op :: resolve plugin walk [String]   => (KeyMap String Bool) [String]
+      resolve plugin walk []         =  (MapEmpty, [])
       resolve plugin walk (p:rem_ps) =
         resolved = resolve plugin path for p
         append resolved plugin resolved to (resolve plugin walk rem_ps)
 
-op :: resolved plugin paths ((RNameMap Bool), [String]) => [String]
+op :: resolved plugin paths ((KeyMap String Bool), [String]) => [String]
       resolved plugin paths (_, paths) =  paths
 
 op :: resolve plugin list [String] => [String]
@@ -1592,13 +1593,13 @@ fn :: cpu op decl name [String] String => String
         | otherwise => cpu op decl name ws (acc + " " + w)
 
 -- `acc`: the operations found, as a set and in the order they are found.
-fn :: cpu op add ((RNameMap Bool), [String]) String => (RNameMap Bool) [String]
+fn :: cpu op add ((KeyMap String Bool), [String]) String => (KeyMap String Bool) [String]
       cpu op add (seen, acc) name =
-        | name map has seen name => (seen, acc)
-        | otherwise => (name map put seen name True, acc :: [name])
+        | key map has seen name => (seen, acc)
+        | otherwise => (key map put seen name True, acc :: [name])
 
 -- cur: the operation whose clauses are being read ("" outside one).
-fn :: cpu ops of lines [String] String ((RNameMap Bool), [String]) => (RNameMap Bool) [String]
+fn :: cpu ops of lines [String] String ((KeyMap String Bool), [String]) => (KeyMap String Bool) [String]
       cpu ops of lines [] _ acc =  acc
       cpu ops of lines (l:ls) cur acc =
         | str starts with l "arch ::" => cpu ops of lines ls (cpu op decl name (str split (str trim (str slice l 7 (str len l))) " ") "") acc
@@ -1614,13 +1615,13 @@ fn :: cpu ops of lines [String] String ((RNameMap Bool), [String]) => (RNameMap 
 -- definitions. And an operation with a variant that no test names stops `stable test`.
 
 -- The names of the `arch ::` functions of the source files that have a variant (`name args on x64 =`).
-fn :: cpu ops of files [String] ((RNameMap Bool), [String]) => (RNameMap Bool) [String]
+fn :: cpu ops of files [String] ((KeyMap String Bool), [String]) => (KeyMap String Bool) [String]
       cpu ops of files [] acc =  acc
       cpu ops of files (f:fs) acc =
         | is source file f => cpu ops of files fs (cpu ops of lines (str split (read file f) "\n") "" acc)
         | otherwise => cpu ops of files fs acc
 
-fn :: cpu ops found ((RNameMap Bool), [String]) => [String]
+fn :: cpu ops found ((KeyMap String Bool), [String]) => [String]
       cpu ops found (_, ops) =  ops
 
 fn :: op decl run end String [String] => [String]
@@ -1835,7 +1836,7 @@ op :: run task test on StableConfig => Int
         no project loaded error
       run task test on (ProjectConfig name_str _ _ sdir tdir out_dir) =
         suites = list test files in tdir
-        cpu_ops = cpu ops found (cpu ops of files (stamp files in sdir top False) (NameMapEmpty, []))
+        cpu_ops = cpu ops found (cpu ops of files (stamp files in sdir top False) (MapEmpty, []))
         names = declared names of files ((stamp files in sdir top False) :: suites) []
         run checked tests name_str tdir out_dir suites cpu_ops (cpu ops without a test cpu_ops (read all files suites "") names [])
 

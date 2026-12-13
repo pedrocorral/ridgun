@@ -20,15 +20,19 @@ policy:                     # a cycle for this task only (hotfix, release, ...);
 ## Goal (one sentence)
 The small types every stage shares exist as 03 writes them: numbers for files, symbols, locals and nodes (`common/id`), the place of a node (`common/span`), one diagnostic for every stage (`common/diag`: severity, code, span, text, notes) and the components of a graph (`common/graph`).
 ## Plan
-- [ ] `common/id`: the number types, each its own type (a file number is not a symbol number)
-- [ ] `common/span`: a span as file and byte offsets; the table of line starts that turns a span into line and column when a diagnostic is printed
-- [ ] `common/diag`: `Diag` and `ice stage span text` (02, "Diagnostics"); its printer gives the text the cases expect today
-- [ ] `common/graph`: the components of a graph, in one function, with its tests
-- [ ] Unit tests of each, values in and values out, run by the gate (E55)
+- [x] `common/id`: the number types, each its own type (a file number is not a symbol number)
+- [x] `common/span`: a span as file and byte offsets; the table of line starts that turns a span into line and column when a diagnostic is printed
+- [x] `common/diag`: `Diag` and `ice stage span text` (02, "Diagnostics"); its printer gives the text the cases expect today
+- [x] `common/graph`: the components of a graph, in one function, with its tests
+- [x] Unit tests of each, values in and values out, run by the gate (E55)
 ## Progress log (append-only, newest last)
 - 2026-12-13: created from docs/compiler/design/08-migration.md (ADR-0047), at the owner's request; it starts after nothing: it may start now.
+- 2026-12-13 (1.1.68.24): `common/map` is the one level tree with the key as a parameter (`KeyMap K V`); `RNameMap V` of `common/names` was moved onto it in the same change, every use renamed (28 files), no twin. `common/id`, `common/span`, `common/diag` (with its printer) and `common/graph` written with `src/test/ridgun/test common.ridgun` (20 checks) and the gate group `common` (`tests/runtime/run-common.sh`: two targets, speed and memory at two sizes). The kind and the holder of an error are in `Diag` (FINDINGS E58). `BuildOptions` of TASK-0167 made a record with named fields (03).
 ## Files changed (keep current)
--
+- src/main/ridgun/lib/common/map.ridgun, id.ridgun, span.ridgun, diag.ridgun, graph.ridgun (new); names.ridgun (the map moved out)
+- 28 files renamed to `KeyMap String V` / `key map …`; driver/cli.ridgun (`BuildOptions` record), jobs, pipeline
+- src/test/ridgun/test common.ridgun, tests/runtime/run-common.sh (new), tests/gate.sh (group `common`)
+- docs/compiler/map.md, id.md, span.md, diag.md, graph.md (new), names.md, driver.md, INDEX.md, FINDINGS.md (E58); TS-COMP-049
 ## Verification performed (command → result, newest last)
 -
 ## Exact next actions

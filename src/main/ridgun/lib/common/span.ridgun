@@ -1,0 +1,36 @@
+-- ============================================================
+-- src/main/ridgun/lib/common/span.ridgun
+-- The place of what was written (03 §1): a file and a range of its bytes. Every node of the
+-- trees of the front end has one; a diagnostic is said at the span of the node it is about.
+-- Line and column are computed from the span when a diagnostic is printed, by the starts of the
+-- lines of the file (02): a place is never found again by searching tokens or text.
+-- ============================================================
+
+module :: span
+
+import common.id
+
+-- The bytes from `span_from` to the byte before `span_to` of the file `span_file`.
+type Span = span_file: File, span_from: Int, span_to: Int
+
+-- The byte where each line of a text starts: 0, and each byte after a newline.
+fn :: line starts String => [Int]
+      line starts text =  newline starts (tensor to list (tensor from str text)) 0 [0]
+
+fn :: newline starts [Int] Int [Int] => [Int]
+      newline starts [] _ acc =  list reverse acc
+      newline starts (b:bs) i acc =
+        | b == 10 => newline starts bs (i + 1) ([i + 1] :: acc)
+        | otherwise => newline starts bs (i + 1) acc
+
+-- The line and the column, both from 1, of a byte of a text whose lines start at `starts`. The
+-- column counts bytes.
+fn :: line and column [Int] Int => Int Int
+      line and column [] at =  (1, at + 1)
+      line and column (first:rest) at =  line in rest at 1 first
+
+fn :: line in [Int] Int Int Int => Int Int
+      line in [] at k start =  (k, at - start + 1)
+      line in (s:ss) at k start =
+        | s > at => (k, at - start + 1)
+        | otherwise => line in ss at (k + 1) s

@@ -174,7 +174,7 @@ fn :: write ir parts [RIrPart] String => ()
 
 -- The LLVM build of an executable: the IR, the runtime object and the linker script are written,
 -- and the build script runs `opt`, `llc` and `ld` on them.
-fn :: build llvm ir runtime executable RBuildOptions RNativeProg String String => Int
+fn :: build llvm ir runtime executable BuildOptions RNativeProg String String => Int
       build llvm ir runtime executable opts nprog cpu_ir output_bin =
         pid_s = int to str (sys getpid)
         tmp_base = "/tmp/__rg_llvm_" + pid_s
@@ -185,7 +185,7 @@ fn :: build llvm ir runtime executable RBuildOptions RNativeProg String String =
         ensure ir runtime object rt_obj
         ensure ir build script file script
         t0 = timing now
-        write llvm ir (llvm ir of nprog cpu_ir (ir in one file opts)) ll_path (tmp_base + ".d") (keep ir of opts)
+        write llvm ir (llvm ir of nprog cpu_ir (ir in one file opts)) ll_path (tmp_base + ".d") (keep_ir_at opts)
         ir runtime linker script -> write file lds_path _
         timing report "write the LLVM IR" t0 timing now
         t1 = timing now

@@ -1,0 +1,82 @@
+-- ============================================================
+-- src/main/ridgun/lib/common/diag.ridgun
+-- What is wrong, and where: one type for every stage (02, "Diagnostics"). An error of the
+-- program is a `Diag` at the span of its cause. A state the compiler should never reach is an
+-- internal error, `ice stage span text`: it stops the build and names the stage and the place
+-- (01 rule 5). There is no third result: no default value, no fallback path.
+-- The kind of an error (syntax, visibility, type) and what holds it (a function, a type) are
+-- part of the text ADR-0035 gives every error, so the type has them.
+-- ============================================================
+
+module :: diag
+
+import common.ast
+import common.map
+import common.id
+import common.span
+
+-- `Internal`: an internal error of the stage named.
+type Severity = Error RErrKind | Warning | Internal String
+
+-- A place and what it adds to a diagnostic ("the other definition is here").
+type Note = Note Span String
+
+-- `diag_code`: the code of the error in the spec, "" while the spec gives it none.
+-- `diag_holder`: what holds the error as the program writes it (`function 'f'`, `type 'T'`), ""
+-- when nothing holds it.
+type Diag = diag_severity: Severity, diag_code: String, diag_span: Span, diag_holder: String, diag_text: String, diag_notes: [Note]
+
+-- A file as a diagnostic names it: its path and the starts of its lines.
+type SourceText = source_path: String, source_starts: [Int]
+
+-- An error of the program.
+fn :: error at RErrKind Span String String => Diag
+      error at kind at holder msg =  Diag (Error kind) "" at holder msg []
+
+fn :: warning at Span String => Diag
+      warning at at msg =  Diag Warning "" at "" msg []
+
+-- An internal error of a stage, at the place it was found.
+fn :: ice String Span String => Diag
+      ice stage at msg =  Diag (Internal stage) "" at "" msg []
+
+-- The diagnostic with one more note.
+fn :: with note Diag Span String => Diag
+      with note d at msg =  d with diag_notes = (diag_notes d) :: [Note at msg]
+
+-- Whether the build stops: an error or an internal error; a warning does not stop it.
+fn :: stops build Diag => Bool
+      stops build d =  (diag_severity d) ->
+        | Warning => False
+        | otherwise => True
+
+-- The diagnostic as the build prints it (ADR-0035), one line for it and one for each note:
+--   `type error at FILE:LINE:COLUMN in function 'f': text`
+-- A span whose file is not in the table is itself an internal error, and is said as one.
+fn :: diag lines (KeyMap Int SourceText) Diag => [String]
+      diag lines files d =
+        head = (severity words (diag_severity d)) + " at " + (span place files (diag_span d)) + (holder words (diag_holder d)) + ": " + (diag_text d)
+        [head] :: ((diag_notes d) map (n => note line files n))
+
+fn :: note line (KeyMap Int SourceText) Note => String
+      note line files (Note at msg) =  "  note at " + (span place files at) + ": " + msg
+
+fn :: severity words Severity => String
+      severity words (Error ErrSyntax) =  "syntax error"
+      severity words (Error ErrVisibility) =  "visibility error"
+      severity words (Error ErrType) =  "type error"
+      severity words Warning =  "warning"
+      severity words (Internal stage) =  "internal error of the compiler in " + stage
+
+fn :: holder words String => String
+      holder words "" =  ""
+      holder words h =  " in " + h
+
+-- `FILE:LINE:COLUMN` of the first byte of a span.
+fn :: span place (KeyMap Int SourceText) Span => String
+      span place files at =
+        found, src = key map find files (file number (span_file at)) (SourceText "" [])
+        | found =>
+          line, column = line and column (source_starts src) (span_from at)
+          (source_path src) + ":" + (int to str line) + ":" + (int to str column)
+        | otherwise => "(internal error of the compiler in diag: no file " + (int to str (file number (span_file at))) + ")"

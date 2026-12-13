@@ -1,0 +1,85 @@
+-- ============================================================
+-- src/main/ridgun/lib/common/graph.ridgun
+-- The components of a graph that may have cycles, and their order (09 §2): the strongly
+-- connected components by Tarjan's algorithm, each node visited once and each edge followed
+-- once. A component comes after every component it reaches (callees first), so a pass that
+-- needs what a node reaches settles the components in the order given.
+-- ============================================================
+
+module :: graph
+
+import common.map
+
+-- The state of the walk (a record, 03). The stack and the components found are maps by position,
+-- not lists: the state is shared by the frames of the walk, and a list shared that way is copied
+-- whole by every push, which made the walk take the square of the nodes in time and in memory; a
+-- map copies the path to one key.
+-- - tj_next:  the number the next node visited gets;
+-- - tj_index: the number of each node visited;
+-- - tj_low:   the lowest number a node reaches through its edges and the stack;
+-- - tj_on:    the nodes on the stack;
+-- - tj_pos:   the position of each node on the stack;
+-- - tj_stack: the node at each position of the stack, from 0 at the bottom;
+-- - tj_depth: the number of positions in use;
+-- - tj_found: the components found, by the order they were closed;
+-- - tj_count: how many were found.
+type GraphWalk = tj_next: Int, tj_index: KeyMap Int Int, tj_low: KeyMap Int Int, tj_on: KeyMap Int Bool, tj_pos: KeyMap Int Int, tj_stack: KeyMap Int Int, tj_depth: Int, tj_found: KeyMap Int [Int], tj_count: Int
+
+-- The components of the graph of the nodes 0 to n - 1, whose edges from a node are `edges node`.
+-- In each component the nodes are from the top of the stack down to the node that closed it; the
+-- components are in the order they were closed: none before a component it reaches.
+fn :: components Int (Int => [Int]) => [[Int]]
+      components n edges =
+        w = visit from 0 n edges (GraphWalk 0 MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty 0 MapEmpty 0)
+        in order (tj_found w) 0 (tj_count w) []
+
+fn :: in order (KeyMap Int [Int]) Int Int [[Int]] => [[Int]]
+      in order found k n acc =
+        | k >= n => acc
+        | otherwise => in order found (k + 1) n (acc :: [key map get found k []])
+
+fn :: visit from Int Int (Int => [Int]) GraphWalk => GraphWalk
+      visit from v n edges w =
+        | v >= n => w
+        | key map has (tj_index w) v => visit from (v + 1) n edges w
+        | otherwise => visit from (v + 1) n edges (strong from v edges w)
+
+fn :: strong from Int (Int => [Int]) GraphWalk => GraphWalk
+      strong from v edges w =
+        i = tj_next w
+        d = tj_depth w
+        entered = w with tj_next = i + 1, tj_index = key map put (tj_index w) v i, tj_low = key map put (tj_low w) v i, tj_on = key map put (tj_on w) v True, tj_pos = key map put (tj_pos w) v d, tj_stack = key map put (tj_stack w) d v, tj_depth = d + 1
+        close at v (follow edges v (edges v) edges entered)
+
+fn :: follow edges Int [Int] (Int => [Int]) GraphWalk => GraphWalk
+      follow edges _ [] _ w =  w
+      follow edges v (u:us) edges w =
+        | not (key map has (tj_index w) u) =>
+          after = strong from u edges w
+          follow edges v us edges (lower low v (key map get (tj_low after) u 0) after)
+        | key map get (tj_on w) u False => follow edges v us edges (lower low v (key map get (tj_index w) u 0) w)
+        | otherwise => follow edges v us edges w
+
+fn :: lower low Int Int GraphWalk => GraphWalk
+      lower low v x w =
+        | x < (key map get (tj_low w) v 0) => w with tj_low = key map put (tj_low w) v x
+        | otherwise => w
+
+-- A node whose lowest number is its own closes a component: the stack down to it.
+fn :: close at Int GraphWalk => GraphWalk
+      close at v w =
+        | (key map get (tj_low w) v 0) == (key map get (tj_index w) v 0) =>
+          from = key map get (tj_pos w) v 0
+          part = stack part (tj_stack w) ((tj_depth w) - 1) from []
+          w with tj_depth = from, tj_on = off stack part (tj_on w), tj_found = key map put (tj_found w) (tj_count w) part, tj_count = (tj_count w) + 1
+        | otherwise => w
+
+-- The nodes at the positions from p down to `from`, the top first.
+fn :: stack part (KeyMap Int Int) Int Int [Int] => [Int]
+      stack part st p from acc =
+        | p < from => acc
+        | otherwise => stack part st (p - 1) from (acc :: [key map get st p 0])
+
+fn :: off stack [Int] (KeyMap Int Bool) => KeyMap Int Bool
+      off stack [] on =  on
+      off stack (u:us) on =  off stack us (key map put on u False)

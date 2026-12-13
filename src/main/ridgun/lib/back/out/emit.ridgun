@@ -4,6 +4,7 @@
 -- Split from `compiler.ridgun` (module `compiler`) by phase.
 -- ============================================================
 
+import common.map
 import common.ast
 
 import front.read.lexer
@@ -67,18 +68,18 @@ fn :: emit rglib payload RProgram String [RgFile]  => String
 
 -- The functions of the program by their name, for the code of the processor operations and the
 -- idem functions: the first function of a name, the one a walk of the list found (ADR-0018).
-fn :: cpu fn map [RFnDef] (RNameMap RFnDef) => RNameMap RFnDef
+fn :: cpu fn map [RFnDef] (KeyMap String RFnDef) => KeyMap String RFnDef
       cpu fn map [] acc =  acc
-      cpu fn map (f:fs) acc =  cpu fn map fs (name map put first acc (cpu fn def name f) f)
+      cpu fn map (f:fs) acc =  cpu fn map fs (key map put first acc (cpu fn def name f) f)
 
-fn :: cpu has fn (RNameMap RFnDef) String => Bool
-      cpu has fn fm target =  name map has fm target
+fn :: cpu has fn (KeyMap String RFnDef) String => Bool
+      cpu has fn fm target =  key map has fm target
 
 fn :: cpu variant name String Int => String
       cpu variant name n k =  part name n (PartVariant k)
 
 -- How many variants an operation has.
-fn :: cpu variant total (RNameMap RFnDef) String Int => Int
+fn :: cpu variant total (KeyMap String RFnDef) String Int => Int
       cpu variant total fns name k =
         | cpu has fn fns (cpu variant name name (k + 1)) => cpu variant total fns name (k + 1)
         | otherwise => k

@@ -18,6 +18,7 @@
 -- pass used the parser: one cycle of three files (ADR-0047, the line of stages). Here they stand
 -- after the reader and before the module pass, which imports them.
 
+import common.map
 import common.ast
 import common.names
 import front.read.parser
@@ -72,20 +73,20 @@ fn :: alternative has cond RExpr => Bool
       alternative has cond (EBool True) =  False
       alternative has cond _ =  True
 
-fn :: alternative shape (RNameMap Bool) [RPattern] Int RAlt => AlternativeShape [RPattern]
+fn :: alternative shape (KeyMap String Bool) [RPattern] Int RAlt => AlternativeShape [RPattern]
       alternative shape names seen n (Alt p cond body) =
-        _, free = collect expr free locals (EList [cond, body]) names NameMapEmpty (NameMapEmpty, [])
+        _, free = collect expr free locals (EList [cond, body]) names MapEmpty (MapEmpty, [])
         slots, seen_after = pattern slots seen n p
         (AlternativeShape slots (alternative has cond cond) free, seen_after)
 
-fn :: alternative shape list (RNameMap Bool) Int [RAlt] [RPattern] [AlternativeShape] => [AlternativeShape]
+fn :: alternative shape list (KeyMap String Bool) Int [RAlt] [RPattern] [AlternativeShape] => [AlternativeShape]
       alternative shape list _ _ [] _ acc =  acc
       alternative shape list names n (a:rest) seen acc =
         shape, seen_after = alternative shape names seen n a
         alternative shape list names n rest seen_after (acc :: [shape])
 
 fn :: alternative shapes [String] Int [RAlt] => [AlternativeShape]
-      alternative shapes names n alternatives =  alternative shape list (name set of names NameMapEmpty) n alternatives [] []
+      alternative shapes names n alternatives =  alternative shape list (name set of names MapEmpty) n alternatives [] []
 
 fn :: param name RPattern => String
       param name (PatVar v) =  v
@@ -106,7 +107,7 @@ fn :: param alternatives groups of [String] ([RExpr], [RAlt]) => Maybe [ClauseGr
 fn :: param alternatives groups [RPattern] RExpr => Maybe [ClauseGroup]
       param alternatives groups pats body =  param alternatives groups of (pats map param name) (alternatives on tuple body)
 
-fn :: collapse poly param step RType [RType] Int Int (RNameMap [RArityEntry]) => [RType]
+fn :: collapse poly param step RType [RType] Int Int (KeyMap String [RArityEntry]) => [RType]
       collapse poly param step p ps k target_arity poly_arities =
         | k > 0 and (list len ps) >= k =>
           [TyTuple ([p] :: (list take ps k))] :: (collapse poly param list (list drop ps k) (target_arity - 1) poly_arities)
@@ -114,11 +115,11 @@ fn :: collapse poly param step RType [RType] Int Int (RNameMap [RArityEntry]) =>
           [p] :: (collapse poly param list ps (target_arity - 1) poly_arities)
 
 -- The number of parameters of the type a word names, -1 for any other type.
-fn :: poly arity of RType (RNameMap [RArityEntry]) => Int
+fn :: poly arity of RType (KeyMap String [RArityEntry]) => Int
       poly arity of (TyVar w) poly_arities =  lookup arity in poly_arities w
       poly arity of _ _ =  -1
 
-fn :: collapse poly param list [RType] Int (RNameMap [RArityEntry]) => [RType]
+fn :: collapse poly param list [RType] Int (KeyMap String [RArityEntry]) => [RType]
       collapse poly param list [] _ _ = []
       collapse poly param list (p:ps) target_arity poly_arities =
         | (1 + (list len ps)) <= target_arity => [p] :: ps
@@ -126,7 +127,7 @@ fn :: collapse poly param list [RType] Int (RNameMap [RArityEntry]) => [RType]
           k = poly arity of p poly_arities
           collapse poly param step p ps k target_arity poly_arities
 
-fn :: collapse fndef poly params [RFnDef] (RNameMap [RArityEntry]) [RFnDef] => [RFnDef]
+fn :: collapse fndef poly params [RFnDef] (KeyMap String [RArityEntry]) [RFnDef] => [RFnDef]
       collapse fndef poly params [] _ rev_acc = list reverse rev_acc
       collapse fndef poly params ((FnDef name params ret_ty cases):fs) poly_arities rev_acc =
         pat_ar =  cases ->
@@ -190,9 +191,9 @@ fn :: finish lift lambda fn String [String] [RPattern] RExpr Int [RFnDef] ([RTyp
         (build lambda call expr lname caps, cnt1, lifted1 :: [lfn])
 
 -- A lambda of no parameter takes one value it does not read.
-fn :: finish lift lambda [RPattern] (RNameMap Bool) Int (RExpr, Int, [RFnDef]) => RExpr Int [RFnDef]
+fn :: finish lift lambda [RPattern] (KeyMap String Bool) Int (RExpr, Int, [RFnDef]) => RExpr Int [RFnDef]
       finish lift lambda lparams locals my_id (body1, cnt1, lifted1) =
-        _, caps = collect expr free locals body1 locals (name set of (names bound by all lparams []) NameMapEmpty) (NameMapEmpty, [])
+        _, caps = collect expr free locals body1 locals (name set of (names bound by all lparams []) MapEmpty) (MapEmpty, [])
         eff_params =  lparams ->
           | [] => [PatWild]
           | otherwise => lparams
@@ -200,17 +201,17 @@ fn :: finish lift lambda [RPattern] (RNameMap Bool) Int (RExpr, Int, [RFnDef]) =
         lname = "__rg_lambda_" + (int to str my_id)
         finish lift lambda fn lname caps all_params body1 cnt1 lifted1 (make lambda param ty vars all_params 0)
 
-fn :: lift lambda node [RPattern] RExpr (RNameMap Bool) Int [RFnDef] => RExpr Int [RFnDef]
+fn :: lift lambda node [RPattern] RExpr (KeyMap String Bool) Int [RFnDef] => RExpr Int [RFnDef]
       lift lambda node lparams lbody locals cnt lifted =
         lifted_body = lift expr lambdas lbody (name set of (names bound by all lparams []) locals) (cnt + 1) lifted
         finish lift lambda lparams locals cnt lifted_body
 
-fn :: alternatives captures [RFnCase] (RNameMap Bool) ((RNameMap Bool), [String]) => (RNameMap Bool) [String]
+fn :: alternatives captures [RFnCase] (KeyMap String Bool) ((KeyMap String Bool), [String]) => (KeyMap String Bool) [String]
       alternatives captures [] _ acc =  acc
       alternatives captures ((FnCase ps gs b):cs) locals acc =
         bound = collect pat list bound vars ps []
         in_guards = gs map (| GuardBranch g e => EList [g, e])
-        alternatives captures cs locals (collect expr free locals (EList ([b] :: in_guards)) locals (name set of bound NameMapEmpty) acc)
+        alternatives captures cs locals (collect expr free locals (EList ([b] :: in_guards)) locals (name set of bound MapEmpty) acc)
 
 fn :: with capture pats [String] RFnCase => RFnCase
       with capture pats caps (FnCase ps gs b) =  FnCase ((capture pats caps) :: ps) gs b
@@ -220,22 +221,22 @@ fn :: finish lift alternatives fn String [String] [RFnCase] Int [RFnDef] ([RType
         ret_var = TyVar (char from code (65 + (next_idx % 26)))
         (build lambda call expr lname caps, cnt1, lifted1 :: [FnDef lname ty_vars ret_var cases])
 
-fn :: finish lift alternatives (RNameMap Bool) Int ([RFnCase], Int, [RFnDef]) => RExpr Int [RFnDef]
+fn :: finish lift alternatives (KeyMap String Bool) Int ([RFnCase], Int, [RFnDef]) => RExpr Int [RFnDef]
       finish lift alternatives locals my_id (cases, cnt1, lifted1) =
-        _, caps = alternatives captures cases locals (NameMapEmpty, [])
+        _, caps = alternatives captures cases locals (MapEmpty, [])
         lname = "__rg_lambda_" + (int to str my_id)
         finish lift alternatives fn lname caps (cases map (c => with capture pats caps c)) cnt1 lifted1 (make lambda param ty vars ((capture pats caps) :: [PatWild]) 0)
 
 fn :: finish lift alternative RFnCase ([RFnCase], Int, [RFnDef]) => [RFnCase] Int [RFnDef]
       finish lift alternative fc (fcs, c, l) =  ([fc] :: fcs, c, l)
 
-fn :: lift alternative step RPattern RExpr (RExpr, Int, [RFnDef]) [RAlt] (RNameMap Bool) => [RFnCase] Int [RFnDef]
+fn :: lift alternative step RPattern RExpr (RExpr, Int, [RFnDef]) [RAlt] (KeyMap String Bool) => [RFnCase] Int [RFnDef]
       lift alternative step p c (b1, c1, l1) rest locals =
         finish lift alternative (alternative case [p] c b1) (lift alternative list rest locals c1 l1)
 
 -- Pattern alternatives (FR-COMP-038) become a function with one clause for each alternative: the names it
 -- captures come first, then the value. Each result is lifted with the names of its pattern.
-fn :: lift alternative list [RAlt] (RNameMap Bool) Int [RFnDef] => [RFnCase] Int [RFnDef]
+fn :: lift alternative list [RAlt] (KeyMap String Bool) Int [RFnDef] => [RFnCase] Int [RFnDef]
       lift alternative list [] _ cnt lifted =  ([], cnt, lifted)
       lift alternative list ((Alt p cond body):rest) locals cnt lifted =
         bound = collect pat list bound vars [p] []
@@ -243,17 +244,17 @@ fn :: lift alternative list [RAlt] (RNameMap Bool) Int [RFnDef] => [RFnCase] Int
         lift expr lambdas cond locals1 cnt lifted -> (| (c1, cn1, l1) =>
           lift alternative step p c1 (lift expr lambdas body locals1 cn1 l1) rest locals)
 
-fn :: lift expr list built next [RExpr] [RExpr] (RNameMap Bool) (RExpr, Int, [RFnDef]) => [RExpr] Int [RFnDef]
+fn :: lift expr list built next [RExpr] [RExpr] (KeyMap String Bool) (RExpr, Int, [RFnDef]) => [RExpr] Int [RFnDef]
       lift expr list built next done es locals (e1, c1, l1) =  lift expr list built (done :: [e1]) es locals c1 l1
 
-fn :: lift expr list built [RExpr] [RExpr] (RNameMap Bool) Int [RFnDef] => [RExpr] Int [RFnDef]
+fn :: lift expr list built [RExpr] [RExpr] (KeyMap String Bool) Int [RFnDef] => [RExpr] Int [RFnDef]
       lift expr list built done [] _ cnt lifted = (done, cnt, lifted)
       lift expr list built done (e:es) locals cnt lifted =
         lift expr list built next done es locals (lift expr lambdas e locals cnt lifted)
 
 -- The expressions of a list, each lifted in turn (the counter and the lifted functions go from one to the
 -- next), built in order with an accumulator: n expressions cost n steps.
-fn :: lift expr list lambdas [RExpr] (RNameMap Bool) Int [RFnDef] => [RExpr] Int [RFnDef]
+fn :: lift expr list lambdas [RExpr] (KeyMap String Bool) Int [RFnDef] => [RExpr] Int [RFnDef]
       lift expr list lambdas es locals cnt lifted =  lift expr list built [] es locals cnt lifted
 
 fn :: wilds Int [RPattern] => [RPattern]
@@ -270,10 +271,10 @@ fn :: finish spread alternatives String [String] [RFnCase] [RExpr] Int [RFnDef] 
         ret_var = TyVar (char from code (65 + (next_idx % 26)))
         (ECall lname ((vars to expr list caps) :: es1), cnt2, lifted2 :: [FnDef lname ty_vars ret_var cases])
 
-fn :: lift spread alternatives (RNameMap Bool) Int ([RFnCase], Int, [RFnDef]) [RExpr] => RExpr Int [RFnDef]
+fn :: lift spread alternatives (KeyMap String Bool) Int ([RFnCase], Int, [RFnDef]) [RExpr] => RExpr Int [RFnDef]
       lift spread alternatives locals my_id (cases, cnt1, lifted1) es =
         n = exprs width es 0
-        _, caps = alternatives captures cases locals (NameMapEmpty, [])
+        _, caps = alternatives captures cases locals (MapEmpty, [])
         lname = "__rg_lambda_" + (int to str my_id)
         spread = cases map (c => with capture pats caps (spread case n c))
         lift expr list lambdas es locals cnt1 lifted1 -> (| (es1, cnt2, lifted2) =>
@@ -294,7 +295,7 @@ fn :: wrap lift out (RExpr, Int, [RFnDef]) => RExpr Int [RFnDef]
 fn :: finish lift bin RBinOp RExpr (RExpr, Int, [RFnDef]) => RExpr Int [RFnDef]
       finish lift bin bop l1 (r1, c2, lf2) = (EBin bop l1 r1, c2, lf2)
 
-fn :: lift bin lambdas RBinOp (RExpr, Int, [RFnDef]) RExpr (RNameMap Bool) => RExpr Int [RFnDef]
+fn :: lift bin lambdas RBinOp (RExpr, Int, [RFnDef]) RExpr (KeyMap String Bool) => RExpr Int [RFnDef]
       lift bin lambdas bop (l1, c1, lf1) r locals =
         finish lift bin bop l1 (lift expr lambdas r locals c1 lf1)
 
@@ -316,14 +317,14 @@ fn :: wrap lift tensor ([RExpr], Int, [RFnDef]) => RExpr Int [RFnDef]
 fn :: finish lift index RExpr ([RExpr], Int, [RFnDef]) => RExpr Int [RFnDef]
       finish lift index b1 (idxs1, c2, l2) = (EIndex b1 idxs1, c2, l2)
 
-fn :: lift index lambdas (RExpr, Int, [RFnDef]) [RExpr] (RNameMap Bool) => RExpr Int [RFnDef]
+fn :: lift index lambdas (RExpr, Int, [RFnDef]) [RExpr] (KeyMap String Bool) => RExpr Int [RFnDef]
       lift index lambdas (b1, c1, l1) idxs locals =
         finish lift index b1 (lift expr list lambdas idxs locals c1 l1)
 
 fn :: finish lift idx assign String [RExpr] (RExpr, Int, [RFnDef]) => RExpr Int [RFnDef]
       finish lift idx assign t idxs1 (v1, c2, l2) = (EIndexAssign t idxs1 v1, c2, l2)
 
-fn :: lift idx assign lambdas String ([RExpr], Int, [RFnDef]) RExpr (RNameMap Bool) => RExpr Int [RFnDef]
+fn :: lift idx assign lambdas String ([RExpr], Int, [RFnDef]) RExpr (KeyMap String Bool) => RExpr Int [RFnDef]
       lift idx assign lambdas t (idxs1, c1, l1) v locals =
         finish lift idx assign t idxs1 (lift expr lambdas v locals c1 l1)
 
@@ -336,29 +337,29 @@ fn :: wrap lift block ([RStmt], Int, [RFnDef]) => RExpr Int [RFnDef]
 fn :: finish lift stmt RStmt ([RStmt], Int, [RFnDef]) => [RStmt] Int [RFnDef]
       finish lift stmt s1 (ss1, c2, l2) = ([s1] :: ss1, c2, l2)
 
-fn :: lift stmt let step String (RExpr, Int, [RFnDef]) [RStmt] (RNameMap Bool) => [RStmt] Int [RFnDef]
+fn :: lift stmt let step String (RExpr, Int, [RFnDef]) [RStmt] (KeyMap String Bool) => [RStmt] Int [RFnDef]
       lift stmt let step v (e1, c1, l1) ss locals =
         finish lift stmt (StmtLet v e1) (lift stmt list lambdas ss locals c1 l1)
 
-fn :: lift stmt mut step String (RExpr, Int, [RFnDef]) [RStmt] (RNameMap Bool) => [RStmt] Int [RFnDef]
+fn :: lift stmt mut step String (RExpr, Int, [RFnDef]) [RStmt] (KeyMap String Bool) => [RStmt] Int [RFnDef]
       lift stmt mut step v (e1, c1, l1) ss locals =
         finish lift stmt (StmtMut v e1) (lift stmt list lambdas ss locals c1 l1)
 
-fn :: lift stmt pipe var step String (RExpr, Int, [RFnDef]) [RStmt] (RNameMap Bool) => [RStmt] Int [RFnDef]
+fn :: lift stmt pipe var step String (RExpr, Int, [RFnDef]) [RStmt] (KeyMap String Bool) => [RStmt] Int [RFnDef]
       lift stmt pipe var step v (e1, c1, l1) ss locals =
         finish lift stmt (StmtExpr (EForm FPipe [e1, EVar v])) (lift stmt list lambdas ss locals c1 l1)
 
-fn :: lift stmt expr step (RExpr, Int, [RFnDef]) [RStmt] (RNameMap Bool) => [RStmt] Int [RFnDef]
+fn :: lift stmt expr step (RExpr, Int, [RFnDef]) [RStmt] (KeyMap String Bool) => [RStmt] Int [RFnDef]
       lift stmt expr step (e1, c1, l1) ss locals =
         finish lift stmt (StmtExpr e1) (lift stmt list lambdas ss locals c1 l1)
 
-fn :: lift stmt idx step (RExpr, Int, [RFnDef]) [RStmt] (RNameMap Bool) => [RStmt] Int [RFnDef]
+fn :: lift stmt idx step (RExpr, Int, [RFnDef]) [RStmt] (KeyMap String Bool) => [RStmt] Int [RFnDef]
       lift stmt idx step ((EIndexAssign t idxs1 e1), c1, l1) ss locals =
         finish lift stmt (StmtIndexAssign t idxs1 e1) (lift stmt list lambdas ss locals c1 l1)
       lift stmt idx step (e1, c1, l1) ss locals =
         finish lift stmt (StmtExpr e1) (lift stmt list lambdas ss locals c1 l1)
 
-fn :: lift stmt list lambdas [RStmt] (RNameMap Bool) Int [RFnDef] => [RStmt] Int [RFnDef]
+fn :: lift stmt list lambdas [RStmt] (KeyMap String Bool) Int [RFnDef] => [RStmt] Int [RFnDef]
       lift stmt list lambdas [] _ cnt lifted = ([], cnt, lifted)
       lift stmt list lambdas ((StmtLet v e):ss) locals cnt lifted =
         lift stmt let step v (lift expr lambdas e locals cnt lifted) ss (name set add locals v)
@@ -377,15 +378,15 @@ fn :: wrap lift guard ([RGuard], Int, [RFnDef]) => RExpr Int [RFnDef]
 fn :: finish lift guard RGuard ([RGuard], Int, [RFnDef]) => [RGuard] Int [RFnDef]
       finish lift guard g1 (gs1, c3, l3) = ([g1] :: gs1, c3, l3)
 
-fn :: lift guard step2 RExpr (RExpr, Int, [RFnDef]) [RGuard] (RNameMap Bool) => [RGuard] Int [RFnDef]
+fn :: lift guard step2 RExpr (RExpr, Int, [RFnDef]) [RGuard] (KeyMap String Bool) => [RGuard] Int [RFnDef]
       lift guard step2 c1 (b1, cnt2, l2) gs locals =
         finish lift guard (GuardBranch c1 b1) (lift guard list lambdas gs locals cnt2 l2)
 
-fn :: lift guard step (RExpr, Int, [RFnDef]) RExpr [RGuard] (RNameMap Bool) => [RGuard] Int [RFnDef]
+fn :: lift guard step (RExpr, Int, [RFnDef]) RExpr [RGuard] (KeyMap String Bool) => [RGuard] Int [RFnDef]
       lift guard step (c1, cnt1, l1) b gs locals =
         lift guard step2 c1 (lift expr lambdas b locals cnt1 l1) gs locals
 
-fn :: lift guard list lambdas [RGuard] (RNameMap Bool) Int [RFnDef] => [RGuard] Int [RFnDef]
+fn :: lift guard list lambdas [RGuard] (KeyMap String Bool) Int [RFnDef] => [RGuard] Int [RFnDef]
       lift guard list lambdas [] _ cnt lifted = ([], cnt, lifted)
       lift guard list lambdas ((GuardBranch c b):gs) locals cnt lifted =
         lift guard step (lift expr lambdas c locals cnt lifted) b gs locals
@@ -396,16 +397,16 @@ fn :: finish lift where RExpr ([RWhereBind], Int, [RFnDef]) => RExpr Int [RFnDef
 fn :: finish lift where bind RWhereBind ([RWhereBind], Int, [RFnDef]) => [RWhereBind] Int [RFnDef]
       finish lift where bind wb1 (wbs1, c2, l2) = ([wb1] :: wbs1, c2, l2)
 
-fn :: lift where step String [Int] (RExpr, Int, [RFnDef]) [RWhereBind] (RNameMap Bool) => [RWhereBind] Int [RFnDef]
+fn :: lift where step String [Int] (RExpr, Int, [RFnDef]) [RWhereBind] (KeyMap String Bool) => [RWhereBind] Int [RFnDef]
       lift where step v idxs (e1, c1, l1) wbs locals =
         finish lift where bind (WhereBind e1 v idxs) (lift where list lambdas wbs locals c1 l1)
 
-fn :: lift where list lambdas [RWhereBind] (RNameMap Bool) Int [RFnDef] => [RWhereBind] Int [RFnDef]
+fn :: lift where list lambdas [RWhereBind] (KeyMap String Bool) Int [RFnDef] => [RWhereBind] Int [RFnDef]
       lift where list lambdas [] _ cnt lifted = ([], cnt, lifted)
       lift where list lambdas ((WhereBind e v idxs):wbs) locals cnt lifted =
         lift where step v idxs (lift expr lambdas e locals cnt lifted) wbs locals
 
-fn :: lift where lambdas (RExpr, Int, [RFnDef]) [RWhereBind] (RNameMap Bool) => RExpr Int [RFnDef]
+fn :: lift where lambdas (RExpr, Int, [RFnDef]) [RWhereBind] (KeyMap String Bool) => RExpr Int [RFnDef]
       lift where lambdas (b1, c1, l1) wbs locals =
         finish lift where b1 (lift where list lambdas wbs locals c1 l1)
 
@@ -415,7 +416,7 @@ fn :: wrap lift parpipe ([RExpr], Int, [RFnDef]) => RExpr Int [RFnDef]
 fn :: finish lift with timeout RExpr (RExpr, Int, [RFnDef]) => RExpr Int [RFnDef]
       finish lift with timeout v1 (b1, c2, l2) = (EWithTimeout v1 b1, c2, l2)
 
-fn :: lift with timeout lambdas (RExpr, Int, [RFnDef]) RExpr (RNameMap Bool) => RExpr Int [RFnDef]
+fn :: lift with timeout lambdas (RExpr, Int, [RFnDef]) RExpr (KeyMap String Bool) => RExpr Int [RFnDef]
       lift with timeout lambdas (v1, c1, l1) b locals =
         finish lift with timeout v1 (lift expr lambdas b locals c1 l1)
 
@@ -425,7 +426,7 @@ fn :: wrap lift at [RToken] (RExpr, Int, [RFnDef]) => RExpr Int [RFnDef]
 fn :: wrap lift region Int (RExpr, Int, [RFnDef]) => RExpr Int [RFnDef]
       wrap lift region q (b1, c1, l1) = (EWithRegion q b1, c1, l1)
 
-fn :: lift expr lambdas RExpr (RNameMap Bool) Int [RFnDef] => RExpr Int [RFnDef]
+fn :: lift expr lambdas RExpr (KeyMap String Bool) Int [RFnDef] => RExpr Int [RFnDef]
       lift expr lambdas (ELambda ps body) locals cnt lifted =
         lift lambda node ps body locals cnt lifted
       lift expr lambdas (EAlts alternatives) locals cnt lifted =
@@ -483,14 +484,14 @@ fn :: lift case step2 [RPattern] [RGuard] (RExpr, Int, [RFnDef]) [RFnCase] => [R
       lift case step2 pats gs1 (body1, c2, l2) cs =
         finish lift case (FnCase pats gs1 body1) (lift case list lambdas cs c2 l2)
 
-fn :: lift case step [RPattern] ([RGuard], Int, [RFnDef]) RExpr (RNameMap Bool) [RFnCase] => [RFnCase] Int [RFnDef]
+fn :: lift case step [RPattern] ([RGuard], Int, [RFnDef]) RExpr (KeyMap String Bool) [RFnCase] => [RFnCase] Int [RFnDef]
       lift case step pats (gs1, c1, l1) body locals cs =
         lift case step2 pats gs1 (lift expr lambdas body locals c1 l1) cs
 
 fn :: lift case list lambdas [RFnCase] Int [RFnDef] => [RFnCase] Int [RFnDef]
       lift case list lambdas [] cnt lifted = ([], cnt, lifted)
       lift case list lambdas ((FnCase pats gs body):cs) cnt lifted =
-        locals = name set of (collect pat list bound vars pats []) NameMapEmpty
+        locals = name set of (collect pat list bound vars pats []) MapEmpty
         lift case step pats (lift guard list lambdas gs locals cnt lifted) body locals cs
 
 fn :: tuple pat at RPattern Int => RPattern

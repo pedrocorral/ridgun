@@ -13,6 +13,7 @@
 -- runtime) and calls it by the name (`x86 call rt`, `arm64 bl rt`, `wasm rt`); the number is
 -- written here alone.
 
+import common.map
 import common.names
 import back.out.elf64
 module :: rtentries
@@ -44,16 +45,16 @@ idem :: rt slot count => Int
 idem :: rt entry count => Int
         rt entry count =  list len rt entry names
 
-fn :: rt entry map of [String] Int (RNameMap Int) => RNameMap Int
+fn :: rt entry map of [String] Int (KeyMap String Int) => KeyMap String Int
       rt entry map of [] _ acc =  acc
-      rt entry map of (n:rest) k acc =  rt entry map of rest (k + 1) (name map put acc n k)
+      rt entry map of (n:rest) k acc =  rt entry map of rest (k + 1) (key map put acc n k)
 
-idem :: rt entry map => RNameMap Int
-        rt entry map =  rt entry map of rt entry names 0 NameMapEmpty
+idem :: rt entry map => KeyMap String Int
+        rt entry map =  rt entry map of rt entry names 0 MapEmpty
 
 -- The number of an entry; -1 for a name that is none.
 fn :: rt slot String => Int
-      rt slot name =  name map get rt entry map name (0 - 1)
+      rt slot name =  key map get rt entry map name (0 - 1)
 
 -- The name of entry k; "" past the last.
 fn :: rt entry name Int => String

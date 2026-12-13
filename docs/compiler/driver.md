@@ -65,10 +65,9 @@ and whether the LLVM tools are there.
 ## cli
 | Function | What it does | Notes |
 |---|---|---|
-| `RBuildOptions` | `BuildOptions keep_ir one_file runtime cache_dir`. | |
+| `BuildOptions` | A record: `keep_ir_at`, `ir_one_file`, `runtime_name`, `kept_exe_dir`, each read by its name (`keep_ir_at opts`). | 03: a type of more than three parts has named fields. 1.1.68.23 had four positional parts, against that rule (an implementation error, repaired in 1.1.68.24). |
 | `build options` | Reads `RIDGUN_KEEP_IR`, `RIDGUN_ONE_FILE`, `RIDGUN_RUNTIME`, `RIDGUN_NO_CACHE`, `XDG_CACHE_HOME`, `HOME` and `--timings`, once. | The one place a build reads them. |
 | `cache dir asked` | "" with `--timings`, with a kept IR or with `RIDGUN_NO_CACHE`; else the folder. | |
-| `keep ir of`, `runtime name`, `cache dir of` | The option of that name. | |
 | `ir in one file` | True with `RIDGUN_ONE_FILE` or a kept IR. | |
 | `ir runtime on` | False when `RIDGUN_RUNTIME` is `old`. | |
 

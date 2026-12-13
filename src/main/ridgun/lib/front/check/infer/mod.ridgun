@@ -18,6 +18,7 @@
 -- bodies that call lifted lambdas and alternatives. Unit cases: src/test/ridgun/test infer.ridgun.
 module :: infer
 
+import common.map
 import common.ast
 import common.names
 import front.check.infer.walk
@@ -28,21 +29,21 @@ type IType = IMeta Int | IVar String | ICon String [IType] | IFun [IType] IType
 -- the errors, in the order they were found, the rank of each unknown, and the declared types: for
 -- each name, the set of the names of the types its variants embed (ADR-0029 step 5). A set, asked
 -- by name (ADR-0018 note of 1.1.51); up to 1.1.50 a list, walked by each question.
-type ISolve = Solve Int (RNameMap IType) (RNameMap [String]) [Int] [RError] (RNameMap Int) (RNameMap (RNameMap Bool))
+type ISolve = Solve Int (KeyMap String IType) (KeyMap String [String]) [Int] [RError] (KeyMap String Int) (KeyMap String (KeyMap String Bool))
 
 fn :: empty solution => ISolve
-      empty solution =  Solve 0 NameMapEmpty NameMapEmpty [] [] NameMapEmpty NameMapEmpty
+      empty solution =  Solve 0 MapEmpty MapEmpty [] [] MapEmpty MapEmpty
 
 -- A solution that knows the declared types: for each name, the types it embeds, by name. A
 -- variant named as the type it holds embeds that type: `type Num = Int Int | Real Real` embeds
 -- `Int` and `Real`; `type Shape = Circle Circle | Square Square` embeds `Circle` and `Square`.
 -- A value of an embedded type is a value of the declared one (`unify`).
-fn :: solution with decls (RNameMap (RNameMap Bool)) => ISolve
-      solution with decls d =  Solve 0 NameMapEmpty NameMapEmpty [] [] NameMapEmpty d
+fn :: solution with decls (KeyMap String (KeyMap String Bool)) => ISolve
+      solution with decls d =  Solve 0 MapEmpty MapEmpty [] [] MapEmpty d
 
 -- True when the declared type `a` embeds the type `b`.
 fn :: embeds String String ISolve => Bool
-      embeds a b (Solve _ _ _ _ _ _ d) =  name map has (name map get d a NameMapEmpty) b
+      embeds a b (Solve _ _ _ _ _ _ d) =  key map has (key map get d a MapEmpty) b
 
 fn :: solution errors ISolve => [RError]
       solution errors (Solve _ _ _ _ e _ _) =  e
@@ -52,11 +53,11 @@ fn :: with solution errors ISolve [RError] => ISolve
 
 -- The types an unknown may still be; [] when it may be any type.
 fn :: kinds of Int ISolve => [String]
-      kinds of k (Solve _ _ a _ _ _ _) =  name map get a (int to str k) []
+      kinds of k (Solve _ _ a _ _ _ _) =  key map get a (int to str k) []
 
 -- What a type stands for, one level: an unknown is followed while it is solved.
 fn :: walk unknown IType ISolve => IType
-      walk unknown (IMeta k) (Solve n s a o e r d) =  (name map find s (int to str k) (IMeta k)) ->
+      walk unknown (IMeta k) (Solve n s a o e r d) =  (key map find s (int to str k) (IMeta k)) ->
         | (True, t) => walk unknown t (Solve n s a o e r d)
         | otherwise => IMeta k
       walk unknown t _ =  t
@@ -72,7 +73,7 @@ fn :: kinds text [String] => String
       kinds text ks =  "one of " + (str join ks ", ")
 
 fn :: set kinds Int [String] ISolve => ISolve
-      set kinds k kinds (Solve n s a o e r d) =  Solve n s (name map put a (int to str k) kinds) ([k] :: o) e r d
+      set kinds k kinds (Solve n s a o e r d) =  Solve n s (key map put a (int to str k) kinds) ([k] :: o) e r d
 
 fn :: no kind in both [String] [String] ISolve => ISolve
       no kind in both a b sol =  add solution error sol ("no type is both " + (kinds text a) + " and " + (kinds text b))
@@ -133,36 +134,36 @@ fn :: restrict IType [String] ISolve => ISolve
         | ICon c [] and (list len (ks filter (x => embeds x c sol))) > 0 => sol
         | otherwise => add solution error sol ((type text t sol) + " where " + (kinds text ks) + " is needed")
 
-fn :: instantiate end (IType, (RNameMap IType), ISolve) => IType ISolve
+fn :: instantiate end (IType, (KeyMap String IType), ISolve) => IType ISolve
       instantiate end (t, _, sol) =  (t, sol)
 
-fn :: renew fresh String (RNameMap IType) (IType, ISolve) => IType (RNameMap IType) ISolve
-      renew fresh v m (u, sol) =  (u, name map put m v u, sol)
+fn :: renew fresh String (KeyMap String IType) (IType, ISolve) => IType (KeyMap String IType) ISolve
+      renew fresh v m (u, sol) =  (u, key map put m v u, sol)
 
 fn :: fresh unknown ISolve => IType ISolve
       fresh unknown (Solve n s a o e r d) =  (IMeta n, Solve (n + 1) s a o e r d)
 
-fn :: renew con String ([IType], (RNameMap IType), ISolve) => IType (RNameMap IType) ISolve
+fn :: renew con String ([IType], (KeyMap String IType), ISolve) => IType (KeyMap String IType) ISolve
       renew con c (ys, m, sol) =  (ICon c ys, m, sol)
 
-fn :: renew list cons IType ([IType], (RNameMap IType), ISolve) => [IType] (RNameMap IType) ISolve
+fn :: renew list cons IType ([IType], (KeyMap String IType), ISolve) => [IType] (KeyMap String IType) ISolve
       renew list cons u (us, m, sol) =  ([u] :: us, m, sol)
 
-fn :: renew list more [IType] (IType, (RNameMap IType), ISolve) => [IType] (RNameMap IType) ISolve
+fn :: renew list more [IType] (IType, (KeyMap String IType), ISolve) => [IType] (KeyMap String IType) ISolve
       renew list more ts (u, m, sol) =  renew list cons u (renew list ts m sol)
 
-fn :: renew list [IType] (RNameMap IType) ISolve => [IType] (RNameMap IType) ISolve
+fn :: renew list [IType] (KeyMap String IType) ISolve => [IType] (KeyMap String IType) ISolve
       renew list [] m sol =  ([], m, sol)
       renew list (t:ts) m sol =  renew list more ts (renew t m sol)
 
-fn :: renew fun end [IType] (IType, (RNameMap IType), ISolve) => IType (RNameMap IType) ISolve
+fn :: renew fun end [IType] (IType, (KeyMap String IType), ISolve) => IType (KeyMap String IType) ISolve
       renew fun end ps (r, m, sol) =  (IFun ps r, m, sol)
 
-fn :: renew fun IType ([IType], (RNameMap IType), ISolve) => IType (RNameMap IType) ISolve
+fn :: renew fun IType ([IType], (KeyMap String IType), ISolve) => IType (KeyMap String IType) ISolve
       renew fun r (ps, m, sol) =  renew fun end ps (renew r m sol)
 
-fn :: renew IType (RNameMap IType) ISolve => IType (RNameMap IType) ISolve
-      renew (IVar v) m sol =  (name map find m v (IVar v)) ->
+fn :: renew IType (KeyMap String IType) ISolve => IType (KeyMap String IType) ISolve
+      renew (IVar v) m sol =  (key map find m v (IVar v)) ->
         | (True, u) => (u, m, sol)
         | otherwise => renew fresh v m (fresh unknown sol)
       renew (ICon c xs) m sol =  renew con c (renew list xs m sol)
@@ -174,10 +175,10 @@ fn :: renew IType (RNameMap IType) ISolve => IType (RNameMap IType) ISolve
 -- A signature with fresh unknowns for its variables: one unknown for each name, the same for
 -- each place the name is in.
 fn :: instantiate IType ISolve => IType ISolve
-      instantiate t sol =  instantiate end (renew t NameMapEmpty sol)
+      instantiate t sol =  instantiate end (renew t MapEmpty sol)
 
 fn :: put unknown Int IType ISolve => ISolve
-      put unknown k t (Solve n s a o e r d) =  Solve n (name map put s (int to str k) t) a o e r d
+      put unknown k t (Solve n s a o e r d) =  Solve n (key map put s (int to str k) t) a o e r d
 
 fn :: settle one Int [String] ISolve => ISolve
       settle one _ [] sol =  sol
@@ -203,10 +204,10 @@ fn :: settle unknowns ISolve => ISolve
 -- Not chosen: the first unknown standing for the second always: a chain of n unknowns made one in
 -- order took n steps for each, 1.7 s for the 2 000 of the unit test.
 fn :: rank of Int ISolve => Int
-      rank of k (Solve _ _ _ _ _ r _) =  name map get r (int to str k) 0
+      rank of k (Solve _ _ _ _ _ r _) =  key map get r (int to str k) 0
 
 fn :: raise rank Int ISolve => ISolve
-      raise rank k (Solve n s a o e r d) =  Solve n s a o e (name map put r (int to str k) ((name map get r (int to str k) 0) + 1)) d
+      raise rank k (Solve n s a o e r d) =  Solve n s a o e (key map put r (int to str k) ((key map get r (int to str k) 0) + 1)) d
 
 fn :: occurs in list Int [IType] ISolve => Bool
       occurs in list _ [] _ =  False
@@ -292,18 +293,18 @@ fn :: unify IType IType ISolve => ISolve
 -- also through a member that is itself a union (asked by name, ADR-0018 note of 1.1.51; up to 1.1.50
 -- a list); for each declared type with parameters, whether each one follows its members (`follows
 -- table`, typecheck).
-type IUnions = Unions (RNameMap (RNameMap Bool)) (RNameMap [Bool])
+type IUnions = Unions (KeyMap String (KeyMap String Bool)) (KeyMap String [Bool])
 
 
 fn :: is member of String String IUnions => Bool
-      is member of c d (Unions m _) =  name map has (name map get m d NameMapEmpty) c
+      is member of c d (Unions m _) =  key map has (key map get m d MapEmpty) c
 
 -- A list and a tuple hold their elements as fields, so they follow; a tensor is written in place, and
 -- `Agent` and `Channel` take what is sent to them, so theirs do not.
 fn :: follows of String Int IUnions => [Bool]
       follows of "List" n _ =  bools of n True
       follows of "Tuple" n _ =  bools of n True
-      follows of c n (Unions _ f) =  name map get f c (bools of n False)
+      follows of c n (Unions _ f) =  key map get f c (bools of n False)
 
 fn :: bools of Int Bool => [Bool]
       bools of n b =

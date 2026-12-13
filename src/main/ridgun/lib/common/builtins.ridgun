@@ -10,6 +10,7 @@
 -- A function is spelled with the words of its name joined by `_` (`str len` is "str_len"), the
 -- spelling the reading gives a name of several words. The facts of the other phases (its type,
 -- how it is lowered) are added to its row when that phase moves here.
+import common.map
 import common.ast
 import common.names
 module :: builtins
@@ -56,29 +57,29 @@ fn :: check fn rows => [RBuiltinFn]
       check fn rows =  [BuiltinFn "cmm_live_blocks" 0, BuiltinFn "cmm_cond_spared" 0, BuiltinFn "cmm_cond_freed" 0, BuiltinFn "cmm_same_ptr" 2]
 
 
-fn :: builtin fn map of [RBuiltinFn] (RNameMap Int) => RNameMap Int
+fn :: builtin fn map of [RBuiltinFn] (KeyMap String Int) => KeyMap String Int
       builtin fn map of [] acc =  acc
-      builtin fn map of ((BuiltinFn k ar):rest) acc =  builtin fn map of rest (name map put acc k ar)
-      builtin fn map of ((BuiltinOp k t):rest) acc =  builtin fn map of rest (name map put acc k (builtin operand count t))
+      builtin fn map of ((BuiltinFn k ar):rest) acc =  builtin fn map of rest (key map put acc k ar)
+      builtin fn map of ((BuiltinOp k t):rest) acc =  builtin fn map of rest (key map put acc k (builtin operand count t))
 
 fn :: builtin operand count [Bool] => Int
       builtin operand count [] =  0
       builtin operand count (True:rest) =  1 + (builtin operand count rest)
       builtin operand count (False:rest) =  builtin operand count rest
 
-idem :: builtin fn map => RNameMap Int
-        builtin fn map =  builtin fn map of builtin fn rows NameMapEmpty
+idem :: builtin fn map => KeyMap String Int
+        builtin fn map =  builtin fn map of builtin fn rows MapEmpty
 
 -- The built-ins whose last parameter takes any number of operands (`TyVariadic` in their type,
 -- `builtin fn types`): given fewer operands than their arity they are called, never partial
 -- (`sys call 39 0` pads the rest with zeros, `pad syscall args`).
-idem :: variadic builtin set => RNameMap Bool
-        variadic builtin set =  variadic names of builtin fn types NameMapEmpty
+idem :: variadic builtin set => KeyMap String Bool
+        variadic builtin set =  variadic names of builtin fn types MapEmpty
 
-fn :: variadic names of [RTypeBind] (RNameMap Bool) => RNameMap Bool
+fn :: variadic names of [RTypeBind] (KeyMap String Bool) => KeyMap String Bool
       variadic names of [] acc =  acc
       variadic names of ((TypeBind k (TyFun ps _)):rest) acc =
-        | types have variadic ps => variadic names of rest (name map put acc k True)
+        | types have variadic ps => variadic names of rest (key map put acc k True)
         | otherwise => variadic names of rest acc
       variadic names of (_:rest) acc =  variadic names of rest acc
 
@@ -88,11 +89,11 @@ fn :: types have variadic [RType] => Bool
       types have variadic (_:ts) =  types have variadic ts
 
 fn :: builtin takes any count String => Bool
-      builtin takes any count name =  name map get variadic builtin set name False
+      builtin takes any count name =  key map get variadic builtin set name False
 
 -- The arity of a built-in function, -1 for a name that is none.
 fn :: builtin fn arity String => Int
-      builtin fn arity name =  name map get builtin fn map name (0 - 1)
+      builtin fn arity name =  key map get builtin fn map name (0 - 1)
 
 fn :: is builtin fn String => Bool
       is builtin fn name =  (builtin fn arity name) >= 0
@@ -654,15 +655,15 @@ fn :: owner tensor helper rows => [ROwnerRow]
 fn :: owner runtime rows => [ROwnerRow]
       owner runtime rows =  [OwnerRow "new_channel" (BuiltinRuntime True), OwnerRow "chan_recv" (BuiltinRuntime True), OwnerRow "chan_try_recv" (BuiltinRuntime True), OwnerRow "chan_send" (BuiltinRuntime True), OwnerRow "agent_spawn" (BuiltinRuntime True), OwnerRow "agent_poll" (BuiltinRuntime True), OwnerRow "agent_await" (BuiltinRuntime True), OwnerRow "thread_id" (BuiltinRuntime True), OwnerRow "chan_send_tagged" (BuiltinRuntime True), OwnerRow "chan_try_recv_tagged" (BuiltinRuntime True), OwnerRow "list_take_job" (BuiltinRuntime True)]
 
-fn :: owner map of [ROwnerRow] (RNameMap RBuiltinOwner) => RNameMap RBuiltinOwner
+fn :: owner map of [ROwnerRow] (KeyMap String RBuiltinOwner) => KeyMap String RBuiltinOwner
       owner map of [] acc =  acc
-      owner map of ((OwnerRow k o):rest) acc =  owner map of rest (name map put acc (int to str (call number k)) o)
+      owner map of ((OwnerRow k o):rest) acc =  owner map of rest (key map put acc (int to str (call number k)) o)
 
-idem :: builtin owner map => RNameMap RBuiltinOwner
-        builtin owner map =  owner map of builtin owner rows NameMapEmpty
+idem :: builtin owner map => KeyMap String RBuiltinOwner
+        builtin owner map =  owner map of builtin owner rows MapEmpty
 
 fn :: builtin owner Int => RBuiltinOwner
-      builtin owner b =  name map get builtin owner map (int to str b) (BuiltinRuntime False)
+      builtin owner b =  key map get builtin owner map (int to str b) (BuiltinRuntime False)
 
 -- ── The calls of the runtime that the compiler makes itself (ADR-0032 rule 1) ──
 -- No name of a program calls them, so they are not built-in functions: each has its number here,
@@ -698,16 +699,16 @@ fn :: group runtime call rows => [RRuntimeCall]
 fn :: other runtime call rows => [RRuntimeCall]
       other runtime call rows =  [RuntimeCall "str_char_at_fast" 91, RuntimeCall "context_enter" 84, RuntimeCall "context_exit" 85, RuntimeCall "idem_get" 158, RuntimeCall "idem_put" 159, RuntimeCall "idem_take" 160, RuntimeCall "sys_call_buffers" 116, RuntimeCall "field_put" 168, RuntimeCall "str_append" 121]
 
-fn :: runtime call map of [RRuntimeCall] (RNameMap Int) => RNameMap Int
+fn :: runtime call map of [RRuntimeCall] (KeyMap String Int) => KeyMap String Int
       runtime call map of [] acc =  acc
-      runtime call map of ((RuntimeCall k n):rest) acc =  runtime call map of rest (name map put acc k n)
+      runtime call map of ((RuntimeCall k n):rest) acc =  runtime call map of rest (key map put acc k n)
 
-idem :: runtime call map => RNameMap Int
-        runtime call map =  runtime call map of runtime call rows NameMapEmpty
+idem :: runtime call map => KeyMap String Int
+        runtime call map =  runtime call map of runtime call rows MapEmpty
 
 -- The number of a call the compiler makes itself, -1 for a spelling that is none.
 fn :: runtime call id String => Int
-      runtime call id name =  name map get runtime call map name (0 - 1)
+      runtime call id name =  key map get runtime call map name (0 - 1)
 
 -- The lowering number of a spelling: a built-in function's (`builtin call id`) or a call the
 -- compiler makes itself (`runtime call id`); -1 for none. The spellings of the two tables differ.

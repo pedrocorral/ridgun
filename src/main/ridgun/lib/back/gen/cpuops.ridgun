@@ -4,6 +4,7 @@
 -- Split from `compiler.ridgun` (module `compiler`) by phase.
 -- ============================================================
 
+import common.map
 import common.ast
 
 import front.read.lexer
@@ -103,14 +104,14 @@ fn :: cpu variant head RFnDef => String String Int
       cpu variant head (FnDef _ _ _ ((FnCase _ _ (EBlock ((StmtExpr (EForm (FCpuVariant proc feats by) [])):_))):_)) =  (proc, feats, by)
       cpu variant head _ =  ("", "", 0)
 
-fn :: cpu find fn (RNameMap RFnDef) String => RFnDef
-      cpu find fn fm target =  name map get fm target (FnDef "" [] TyUnit [])
+fn :: cpu find fn (KeyMap String RFnDef) String => RFnDef
+      cpu find fn fm target =  key map get fm target (FnDef "" [] TyUnit [])
 
 fn :: cpu head by (String, String, Int) => Int
       cpu head by (_, _, n) =  n
 
 -- How many groups variant k of an operation takes at a time (its `by n`).
-fn :: cpu variant by (RNameMap RFnDef) String Int => Int
+fn :: cpu variant by (KeyMap String RFnDef) String Int => Int
       cpu variant by fns name k =  cpu head by (cpu variant head (cpu find fn fns (cpu variant name name k)))
 
 fn :: cpu body instrs list [RExpr] [String] => [String]
@@ -173,7 +174,7 @@ fn :: cpu variant check String String Int [String] [String] => [String]
           | otherwise => acc :: ["processor operation '" + name + "': a variant is for x64 or arm64, not for '" + arch + "'"]
 
 -- The errors of variant k are held by the variant (`PartVariant k` of `name`): they are said at its clause.
-fn :: cpu variant errors of (RNameMap RFnDef) String Int [RTypeError] => [RTypeError]
+fn :: cpu variant errors of (KeyMap String RFnDef) String Int [RTypeError] => [RTypeError]
       cpu variant errors of fns name k acc =
         | k > (cpu variant total fns name 0) => acc
         | otherwise =>
@@ -182,7 +183,7 @@ fn :: cpu variant errors of (RNameMap RFnDef) String Int [RTypeError] => [RTypeE
           cpu variant errors of fns name (k + 1) (acc :: ((cpu variant check name (cpu head proc (cpu variant head vf)) (cpu variant by fns name k) (cpu body instrs (cpu fn body vf) []) []) map (m => tc error vname m)))
 
 -- Every variant names an architecture there is and instructions the table has for it, at its width.
-fn :: cpu variant errors (RNameMap RFnDef) [String] [RTypeError] => [RTypeError]
+fn :: cpu variant errors (KeyMap String RFnDef) [String] [RTypeError] => [RTypeError]
       cpu variant errors _ [] acc =  acc
       cpu variant errors fns (n:ns) acc =  cpu variant errors fns ns (cpu variant errors of fns n 1 acc)
 
@@ -196,7 +197,7 @@ fn :: idem param errors String [RType] [RTypeError] => [RTypeError]
         | otherwise => idem param errors name ps acc
 
 -- An argument of an idem function is compared by value: an agent or a function is not.
-fn :: idem errors (RNameMap RFnDef) [String] [RTypeError] => [RTypeError]
+fn :: idem errors (KeyMap String RFnDef) [String] [RTypeError] => [RTypeError]
       idem errors _ [] acc =  acc
       idem errors fns (n:ns) acc =  idem errors fns ns (idem param errors n (cpu fn params (cpu find fn fns n)) acc)
 
@@ -220,7 +221,7 @@ fn :: idem names [RFnDef] [RFnDef] [String] => [String]
 -- The same with the code of the operations already written (`gen`): the build writes that
 -- code once and takes its errors from here and its text from `cpu gen ir`.
 -- `fm`: the functions by name (`cpu fn map`); `idems`: the idem functions (`idem names`).
-fn :: gen build errors in (RNameMap RFnDef) [String] [String] CpuGen => [RTypeError]
+fn :: gen build errors in (KeyMap String RFnDef) [String] [String] CpuGen => [RTypeError]
       gen build errors in fm ops idems gen =
         -- the processor operations: one text for each error, none without operations
         cpu_errs = ops ->
@@ -233,7 +234,7 @@ fn :: gen build errors in (RNameMap RFnDef) [String] [String] CpuGen => [RTypeEr
 fn :: gen build errors [RFnDef] [String] CpuGen => [RTypeError]
       gen build errors fns ops gen =  (ops, idem names fns fns []) ->
         | ([], []) => []
-        | (_, idems) => gen build errors in (cpu fn map fns NameMapEmpty) ops idems gen
+        | (_, idems) => gen build errors in (cpu fn map fns MapEmpty) ops idems gen
 
 -- ── The text being written ───────────────────────────────────
 
@@ -247,20 +248,20 @@ fn :: cpu index of [String] String Int => Int
         | otherwise => cpu index of ns target (i + 1)
 
 
-fn :: cpu op index (RNameMap Int) String => Int
-      cpu op index opix name =  name map get opix name (0 - 1)
+fn :: cpu op index (KeyMap String Int) String => Int
+      cpu op index opix name =  key map get opix name (0 - 1)
 
 -- The operations a body calls, in the order of the calls; a name may come more than once
 -- (`cpu reach` takes each once).
-fn :: cpu calls in list [RExpr] (RNameMap Int) [String] => [String]
+fn :: cpu calls in list [RExpr] (KeyMap String Int) [String] => [String]
       cpu calls in list [] _ acc =  acc
       cpu calls in list (e:es) ops acc =  cpu calls in list es ops (cpu calls in e ops acc)
 
 -- A call is found at any depth: inside a form, a condition, an operand, an alternative (`expr
 -- kids`, ast.ridgun 14).
-fn :: cpu calls in RExpr (RNameMap Int) [String] => [String]
+fn :: cpu calls in RExpr (KeyMap String Int) [String] => [String]
       cpu calls in (ECall name args) ops acc =
-        | name map has ops name => cpu calls in list args ops (acc :: [name])
+        | key map has ops name => cpu calls in list args ops (acc :: [name])
         | otherwise => cpu calls in list args ops acc
       cpu calls in e ops acc =  cpu calls in list (expr kids e) ops acc
 
@@ -354,33 +355,33 @@ fn :: cpu loop stmts RExpr [RStmt] => [RStmt]
       cpu loop stmts (EBlock (st:more)) acc =  cpu loop stmts (EBlock more) (acc :: [st])
       cpu loop stmts _ acc =  acc
 
-fn :: cpu loop calls [RStmt] [RExpr] (RNameMap Int) => [String]
+fn :: cpu loop calls [RStmt] [RExpr] (KeyMap String Int) => [String]
       cpu loop calls stmts next ops =  cpu calls in list next ops (cpu calls in (EBlock stmts) ops [])
 
 -- The state with an empty text: the start of a piece that is written apart.
 fn :: cg fresh CpuGen => CpuGen
       cg fresh st =  CpuGen "" (cg_n st) (cg_errs st) (cg_decls st)
 
-fn :: cpu all units next (RNameMap RFnDef) [String] (RNameMap Int) [String] Int Int [String] CpuGen => CpuGen
+fn :: cpu all units next (KeyMap String RFnDef) [String] (KeyMap String Int) [String] Int Int [String] CpuGen => CpuGen
       cpu all units next fns ops opix units total idx parts st =
         cpu all units fns ops opix units total (idx + 1) (parts :: [cg_code st]) (cg fresh st)
 
 -- Every body of an operation: the portable one and the variants.
-fn :: cpu calls of (RNameMap RFnDef) (RNameMap Int) String Int [String] => [String]
+fn :: cpu calls of (KeyMap String RFnDef) (KeyMap String Int) String Int [String] => [String]
       cpu calls of fns ops name k acc =
         | k > (cpu variant total fns name 0) => acc
         | k == 0 => cpu calls of fns ops name 1 (cpu calls in (cpu fn body (cpu find fn fns name)) ops acc)
         | otherwise => cpu calls of fns ops name (k + 1) (cpu calls in (cpu fn body (cpu find fn fns (cpu variant name name k))) ops acc)
 
 -- The operation and all it reaches, the operation first. `seen_set`: the names of `seen`.
-fn :: cpu reach (RNameMap RFnDef) (RNameMap Int) [String] [String] (RNameMap Bool) => [String]
+fn :: cpu reach (KeyMap String RFnDef) (KeyMap String Int) [String] [String] (KeyMap String Bool) => [String]
       cpu reach _ _ [] seen _ =  seen
       cpu reach fns ops (n:todo) seen seen_set =
         | name set has seen_set n => cpu reach fns ops todo seen seen_set
         | otherwise => cpu reach fns ops (todo :: (cpu calls of fns ops n 0 [])) (seen :: [n]) (name set add seen_set n)
 
 -- A variant this back end can use at width `w`: for x86-64, made for one group or for `w`.
-fn :: cpu variant usable (RNameMap RFnDef) String Int Int => Bool
+fn :: cpu variant usable (KeyMap String RFnDef) String Int Int => Bool
       cpu variant usable fns name k w =
         (cpu head proc (cpu variant head (cpu find fn fns (cpu variant name name k)))) == "x64" and ((cpu variant by fns name k) == 1 or (cpu variant by fns name k) == w)
 
@@ -398,7 +399,7 @@ fn :: cpu instr feats [String] Int [String] => [String]
 
 -- The features a variant needs are those of the instructions its body names, at its width
 -- (`by n`); they are not written in the source.
-fn :: cpu variant feats (RNameMap RFnDef) String Int => String
+fn :: cpu variant feats (KeyMap String RFnDef) String Int => String
       cpu variant feats fns name k =
         str join (cpu instr feats (cpu body instrs (cpu fn body (cpu find fn fns (cpu variant name name k))) []) (cpu variant by fns name k) []) ","
 
@@ -446,7 +447,7 @@ fn :: cpu mask has Int Int => Bool
       cpu mask has mask i =  ((mask shr i) and 1) == 1
 
 -- The first usable variant of an operation whose features the mask has; 0 for none.
-fn :: cpu choose (RNameMap RFnDef) String [String] Int Int Int => Int
+fn :: cpu choose (KeyMap String RFnDef) String [String] Int Int Int => Int
       cpu choose fns name sets mask w k =
         | k > (cpu variant total fns name 0) => 0
         | (cpu variant usable fns name k w) and (cpu mask has mask (cpu index of sets (cpu variant feats fns name k) 0)) => k
@@ -454,14 +455,14 @@ fn :: cpu choose (RNameMap RFnDef) String [String] Int Int Int => Int
 
 -- The variant of each operation of the program for a mask (0 for those the unit does not reach).
 -- `reach`: the set of the names the unit reaches.
-fn :: cpu selection (RNameMap RFnDef) [String] (RNameMap Bool) [String] Int Int [Int] => [Int]
+fn :: cpu selection (KeyMap String RFnDef) [String] (KeyMap String Bool) [String] Int Int [Int] => [Int]
       cpu selection _ [] _ _ _ _ acc =  acc
       cpu selection fns (n:ns) reach sets mask w acc =
         | name set has reach n => cpu selection fns ns reach sets mask w (acc :: [cpu choose fns n sets mask w 1])
         | otherwise => cpu selection fns ns reach sets mask w (acc :: [0])
 
 -- A profile is the choice for one group at a time and, in a wide loop, the choice at its width.
-fn :: cpu profile key (RNameMap RFnDef) [String] (RNameMap Bool) [String] Int Int => String
+fn :: cpu profile key (KeyMap String RFnDef) [String] (KeyMap String Bool) [String] Int Int => String
       cpu profile key fns ops reach sets mask w =
         (cpu sel key (cpu selection fns ops reach sets mask 1 []) "") + "|" + (cpu sel key (cpu selection fns ops reach sets mask w []) "")
 
@@ -490,7 +491,7 @@ fn :: cpu profile width [Int] Int => Int
       cpu profile width (_:_) w =  w
 
 -- The features a selection needs, as LLVM writes them ("+aes,+sse2").
-fn :: cpu sel feats (RNameMap RFnDef) [String] [Int] [String] => [String]
+fn :: cpu sel feats (KeyMap String RFnDef) [String] [Int] [String] => [String]
       cpu sel feats _ [] _ acc =  acc
       cpu sel feats _ _ [] acc =  acc
       cpu sel feats fns (n:ns) (s:ss) acc =
@@ -582,16 +583,16 @@ fn :: cpu operation ret String [CpuTy] (CpuVal, CpuGen) => CpuGen
           | CvTup vals and (list len rtys) > 1 and (list len vals) == (list len rtys) => cpu ret parts name rtys rtys vals "poison" 0 st
           | otherwise => cg line (cg line (cg err st ("processor operation '" + name + "': the result is not the group, or the groups, it declares")) "  unreachable") "}}\n"
 
-fn :: cpu bind (RNameMap CpuVal) String CpuVal => RNameMap CpuVal
-      cpu bind env k v =  name map put env k v
+fn :: cpu bind (KeyMap String CpuVal) String CpuVal => KeyMap String CpuVal
+      cpu bind env k v =  key map put env k v
 
 fn :: cpu bad CpuGen String => CpuVal CpuGen
       cpu bad st why =  (CvBad, cg err st why)
 
 -- ── Names in scope ───────────────────────────────────────────
 
-fn :: cpu lookup (RNameMap CpuVal) String => CpuVal
-      cpu lookup env name =  name map get env name CvBad
+fn :: cpu lookup (KeyMap String CpuVal) String => CpuVal
+      cpu lookup env name =  key map get env name CvBad
 
 -- ── A number for each row of a wide turn ─────────────────────
 fn :: cpu is number CpuVal => Bool
@@ -813,17 +814,17 @@ fn :: cpu scalar binop Int ([CpuVal], CpuGen) => CpuVal CpuGen
         | a:(b:[]) and (cpu is number a) and (cpu is number b) => cpu binop id a b st
         | otherwise => cpu bad st "an operator between values that are not numbers (between groups it is written with subscripts)"
 
-fn :: cpu args more CpuCtx (RNameMap CpuVal) [RExpr] [CpuVal] (CpuVal, CpuGen) => [CpuVal] CpuGen
+fn :: cpu args more CpuCtx (KeyMap String CpuVal) [RExpr] [CpuVal] (CpuVal, CpuGen) => [CpuVal] CpuGen
       cpu args more ctx env es acc (v, st) =  cpu args ctx env es (acc :: [v]) st
 
-fn :: cpu args CpuCtx (RNameMap CpuVal) [RExpr] [CpuVal] CpuGen => [CpuVal] CpuGen
+fn :: cpu args CpuCtx (KeyMap String CpuVal) [RExpr] [CpuVal] CpuGen => [CpuVal] CpuGen
       cpu args _ _ [] acc st =  (acc, st)
       cpu args ctx env (e:es) acc st =  cpu args more ctx env es acc (cpu expr ctx env e st)
 
-fn :: cpu tuple more CpuCtx (RNameMap CpuVal) [RExpr] [CpuVal] (CpuVal, CpuGen) => CpuVal CpuGen
+fn :: cpu tuple more CpuCtx (KeyMap String CpuVal) [RExpr] [CpuVal] (CpuVal, CpuGen) => CpuVal CpuGen
       cpu tuple more ctx env es acc (v, st) =  cpu tuple ctx env es (acc :: [v]) st
 
-fn :: cpu tuple CpuCtx (RNameMap CpuVal) [RExpr] [CpuVal] CpuGen => CpuVal CpuGen
+fn :: cpu tuple CpuCtx (KeyMap String CpuVal) [RExpr] [CpuVal] CpuGen => CpuVal CpuGen
       cpu tuple _ _ [] acc st =  (CvTup acc, st)
       cpu tuple ctx env (e:es) acc st =  cpu tuple more ctx env es acc (cpu expr ctx env e st)
 
@@ -838,12 +839,12 @@ fn :: cpu component CpuVal Int CpuGen => CpuVal CpuGen
         | CvTup vs and i >= 0 and i < (list len vs) => (cpu nth val vs i, st)
         | otherwise => cpu bad st "a result that the call does not give"
 
-fn :: cpu stmts bound CpuCtx (RNameMap CpuVal) String [RStmt] (CpuVal, CpuGen) => CpuVal CpuGen
+fn :: cpu stmts bound CpuCtx (KeyMap String CpuVal) String [RStmt] (CpuVal, CpuGen) => CpuVal CpuGen
       cpu stmts bound ctx env v ss (val, st) =  cpu stmts ctx (cpu bind env v val) ss st
 
 -- ── Statements ───────────────────────────────────────────────
 
-fn :: cpu stmts CpuCtx (RNameMap CpuVal) [RStmt] CpuGen => CpuVal CpuGen
+fn :: cpu stmts CpuCtx (KeyMap String CpuVal) [RStmt] CpuGen => CpuVal CpuGen
       cpu stmts _ _ [] st =  cpu bad st "group code without a result"
       cpu stmts ctx env ((StmtExpr (EForm (FCpuVariant _ _ _) [])):ss) st =  cpu stmts ctx env ss st
       cpu stmts ctx env ((StmtExpr e):[]) st =  cpu expr ctx env e st
@@ -851,7 +852,7 @@ fn :: cpu stmts CpuCtx (RNameMap CpuVal) [RStmt] CpuGen => CpuVal CpuGen
       cpu stmts ctx env ((StmtMut v e):ss) st =  cpu stmts bound ctx env v ss (cpu expr ctx env e st)
       cpu stmts _ _ _ st =  cpu bad st "a statement that is not group code (a name for a value, then the result)"
 
-fn :: cpu fuse push CpuCtx (RNameMap CpuVal) [RFuseTok] [RExpr] [CpuVal] (RNameMap CpuVal) [CpuVal] (CpuVal, CpuGen) => CpuVal CpuGen
+fn :: cpu fuse push CpuCtx (KeyMap String CpuVal) [RFuseTok] [RExpr] [CpuVal] (KeyMap String CpuVal) [CpuVal] (CpuVal, CpuGen) => CpuVal CpuGen
       cpu fuse push ctx env ts ls stack saved outs (v, st) =  cpu fuse ctx env ts ls ([v] :: stack) saved outs st
 
 fn :: cpu gather loop Int Int String Int String String CpuGen => CpuVal CpuGen
@@ -871,7 +872,7 @@ fn :: cpu gather CpuVal CpuVal CpuGen => CpuVal CpuGen
         | ((CvGrp 0 n idx), (CvTbl lg k t)) and k >= 256 => cpu gather loop n 0 idx lg t "poison" st
         | otherwise => cpu bad st "a table read in group code is a table of 256 or more elements read with a group of bytes"
 
-fn :: cpu fuse gather CpuCtx (RNameMap CpuVal) [RFuseTok] [RExpr] [CpuVal] (RNameMap CpuVal) [CpuVal] CpuVal (CpuVal, CpuGen) => CpuVal CpuGen
+fn :: cpu fuse gather CpuCtx (KeyMap String CpuVal) [RFuseTok] [RExpr] [CpuVal] (KeyMap String CpuVal) [CpuVal] CpuVal (CpuVal, CpuGen) => CpuVal CpuGen
       cpu fuse gather ctx env ts ls stack saved outs idx (tbl, st) =  cpu fuse push ctx env ts ls stack saved outs (cpu gather idx tbl st)
 
 -- `e as U8` on a group: each element cut or widened with zeros.
@@ -891,7 +892,7 @@ fn :: cpu kind lg Int => Int
 
 -- ── Element-wise expressions (the postfix text of FR-COMP-031) ──
 -- stack: the values, the top first; saved: the values `w<k>` took; outs: the results `o` took.
-fn :: cpu fuse CpuCtx (RNameMap CpuVal) [RFuseTok] [RExpr] [CpuVal] (RNameMap CpuVal) [CpuVal] CpuGen => CpuVal CpuGen
+fn :: cpu fuse CpuCtx (KeyMap String CpuVal) [RFuseTok] [RExpr] [CpuVal] (KeyMap String CpuVal) [CpuVal] CpuGen => CpuVal CpuGen
       cpu fuse _ _ [] _ (top:_) _ [] st =  (top, st)
       cpu fuse _ _ [] _ _ _ (o:os) st =  (CvTup ([o] :: os), st)
       cpu fuse _ _ [] _ [] _ [] st =  cpu bad st "an element-wise expression without a value"
@@ -939,10 +940,10 @@ fn :: cpu pick two both CpuVal [Int] Int Int (CpuVal, CpuGen) => CpuVal CpuGen
         | otherwise => (CvGrp lg (m * g) (cg top st), cg def st ("shufflevector " + (cpu vec ty lg n) + " " + a + ", " + (cpu vec ty lg n) + " " + b + ", <" + (int to str (m * g)) + " x i32> <" + (str join (cpu wide indices idxs idxs (n / g) g 0 n ((n / g) * 2) []) ", ") + ">"))
       cpu pick two both _ _ _ _ (_, st) =  cpu bad st "group pick two needs two groups"
 
-fn :: cpu pick two left RExpr CpuCtx (RNameMap CpuVal) [Int] Int (CpuVal, CpuGen) => CpuVal CpuGen
+fn :: cpu pick two left RExpr CpuCtx (KeyMap String CpuVal) [Int] Int (CpuVal, CpuGen) => CpuVal CpuGen
       cpu pick two left b ctx env idxs m (av, st) =  cpu pick two both av idxs m (cx_g ctx) (cpu expr ctx env b st)
 
-fn :: cpu pick two RExpr RExpr CpuCtx (RNameMap CpuVal) [Int] Int CpuGen => CpuVal CpuGen
+fn :: cpu pick two RExpr RExpr CpuCtx (KeyMap String CpuVal) [Int] Int CpuGen => CpuVal CpuGen
       cpu pick two a b ctx env idxs m st =  cpu pick two left b ctx env idxs m (cpu expr ctx env a st)
 
 fn :: cpu cast (CpuVal, CpuGen) Int => CpuVal CpuGen
@@ -1159,7 +1160,7 @@ fn :: cpu call CpuCtx String ([CpuVal], CpuGen) => CpuVal CpuGen
 
 -- ── Expressions ──────────────────────────────────────────────
 
-fn :: cpu expr CpuCtx (RNameMap CpuVal) RExpr CpuGen => CpuVal CpuGen
+fn :: cpu expr CpuCtx (KeyMap String CpuVal) RExpr CpuGen => CpuVal CpuGen
       cpu expr _ env (EVar v) st =  (cpu lookup env v) ->
         | CvBad => cpu bad st ("'" + v + "' is not a value of group code")
         | val => (val, st)
@@ -1170,7 +1171,7 @@ fn :: cpu expr CpuCtx (RNameMap CpuVal) RExpr CpuGen => CpuVal CpuGen
       cpu expr _ env (EForm (FTupleItem i) ((EVar t):[])) st =  cpu component (cpu lookup env t) i st
       cpu expr ctx env (EForm (FTupleTaken _) (e:[])) st =  cpu expr ctx env e st
       cpu expr ctx env (EBlock stmts) st =  cpu stmts ctx env stmts st
-      cpu expr ctx env (EForm (FFuse code) leaves) st =  cpu fuse ctx env (fuse toks code) leaves [] NameMapEmpty [] st
+      cpu expr ctx env (EForm (FFuse code) leaves) st =  cpu fuse ctx env (fuse toks code) leaves [] MapEmpty [] st
       cpu expr ctx env (ECall "group_pick" (g:(EList idxs):[])) st =  cpu pick (cpu expr ctx env g st) (cpu int list idxs []) (list len idxs) (cx_g ctx)
       cpu expr ctx env (ECall "group_pick_two" (a:b:(EList idxs):[])) st =  cpu pick two a b ctx env (cpu int list idxs []) (list len idxs) st
       cpu expr ctx env (ECall "group_as_u8" (g:[])) st =  cpu cast (cpu expr ctx env g st) 0
@@ -1184,7 +1185,7 @@ fn :: cpu expr CpuCtx (RNameMap CpuVal) RExpr CpuGen => CpuVal CpuGen
       cpu expr ctx env (EForm FRowSlice ((EVar t):r:[])) st =  cpu row (cpu lookup env t) (cx_g ctx) (cpu expr ctx env r st)
       cpu expr ctx env (EForm (FCpuInstr s) args) st =  cpu instruction s (cx_g ctx) (cx_by ctx) (cpu args ctx env args [] st)
       cpu expr ctx env (ECall name args) st =
-        | name map has (cx_ops ctx) name => cpu call ctx name (cpu args ctx env args [] st)
+        | key map has (cx_ops ctx) name => cpu call ctx name (cpu args ctx env args [] st)
         | otherwise => cpu bad st ("'" + name + "' is called in group code: only processor operations, 'group pick', 'group as', a group written with its numbers and the element-wise operators are")
       cpu expr _ _ _ st =  cpu bad st "an expression that is not group code"
 
@@ -1196,7 +1197,7 @@ fn :: cpu param val CpuTy String => CpuVal
 
 -- `g`: the width the operation is written at. Above 1 a number parameter is a number for each
 -- row (`CvLanes`), so that a loop may give it the row it is at (`ctr + at`).
-fn :: cpu param binds [String] [CpuTy] Int Int (RNameMap CpuVal) => RNameMap CpuVal
+fn :: cpu param binds [String] [CpuTy] Int Int (KeyMap String CpuVal) => KeyMap String CpuVal
       cpu param binds [] _ _ _ acc =  acc
       cpu param binds _ [] _ _ acc =  acc
       cpu param binds (n:ns) (t:ts) i g acc =  t ->
@@ -1209,7 +1210,7 @@ fn :: cpu operation checked CpuCtx String String [CpuTy] [CpuTy] [String] RExpr 
         | (list len names) != (list len ptys) or (list contains names "") => cg err st ("processor operation '" + name + "': the portable definition and each variant are one clause with a name for each parameter")
         | otherwise =>
           st1 = cg line st ("define internal " + (cpu ret ty rtys) + " " + (cpu fn name ctx name) + "(" + (str join (cpu param texts ptys 0 (cx_g ctx) []) ", ") + ") alwaysinline nounwind" + (cpu attrs feats) + " {{")
-          cpu operation ret name rtys (cpu expr ctx (cpu param binds names ptys 0 (cx_g ctx) NameMapEmpty) body st1)
+          cpu operation ret name rtys (cpu expr ctx (cpu param binds names ptys 0 (cx_g ctx) MapEmpty) body st1)
 
 -- How many groups the body chosen for an operation was made for.
 fn :: cpu body by CpuCtx String => Int
@@ -1303,10 +1304,10 @@ fn :: cpu wrapper CpuCtx String String CpuGen => CpuGen
         st2 = cg line st1 "  %addr = alloca i64, align 8"
         cpu wrapper call ctx name ptys rtys (cpu wrapper args ptys 0 [] st2)
 
-fn :: cpu step bound CpuCtx (RNameMap CpuVal) String [RStmt] [RExpr] (CpuVal, CpuGen) => CpuVal CpuGen
+fn :: cpu step bound CpuCtx (KeyMap String CpuVal) String [RStmt] [RExpr] (CpuVal, CpuGen) => CpuVal CpuGen
       cpu step bound ctx env v ss next (val, st) =  cpu step stmts ctx (cpu bind env v val) ss next st
 
-fn :: cpu step write CpuCtx (RNameMap CpuVal) [RStmt] [RExpr] CpuVal ([CpuVal], CpuGen) => CpuVal CpuGen
+fn :: cpu step write CpuCtx (KeyMap String CpuVal) [RStmt] [RExpr] CpuVal ([CpuVal], CpuGen) => CpuVal CpuGen
       cpu step write ctx env ss next tbl (vals, st) =  (tbl, vals) ->
         | ((CvTbl lg k t), ((CvInt r):((CvGrp lg2 n g):[]))) and lg == lg2 and k == n =>
           st1 = cg def (cpu row check t r st) ("mul i64 " + r + ", " + (int to str k))
@@ -1319,7 +1320,7 @@ fn :: cpu step write CpuCtx (RNameMap CpuVal) [RStmt] [RExpr] CpuVal ([CpuVal], 
         | otherwise => cpu bad st "a row write in a loop over rows: a table parameter, a number, and a group of the size of a row"
 
 -- The statements of a step. A row write stores the group in the table; the names go to `env`.
-fn :: cpu step stmts CpuCtx (RNameMap CpuVal) [RStmt] [RExpr] CpuGen => CpuVal CpuGen
+fn :: cpu step stmts CpuCtx (KeyMap String CpuVal) [RStmt] [RExpr] CpuGen => CpuVal CpuGen
       cpu step stmts ctx env [] next st =  cpu tuple ctx env next [] st
       cpu step stmts ctx env ((StmtLet v e):ss) next st =  cpu step bound ctx env v ss next (cpu expr ctx env e st)
       cpu step stmts ctx env ((StmtMut v e):ss) next st =  cpu step bound ctx env v ss next (cpu expr ctx env e st)
@@ -1330,7 +1331,7 @@ fn :: cpu step stmts CpuCtx (RNameMap CpuVal) [RStmt] [RExpr] CpuGen => CpuVal C
 -- A table is itself; a group that stays is there once for each row of the turn (`%wg<i>`,
 -- written by `cpu wide groups`); a number that stays is one number; a number that goes up by
 -- one is the rows of the turn.
-fn :: cpu wide binds [String] [CpuTy] [Int] Int Int (RNameMap CpuVal) => RNameMap CpuVal
+fn :: cpu wide binds [String] [CpuTy] [Int] Int Int (KeyMap String CpuVal) => KeyMap String CpuVal
       cpu wide binds [] _ _ _ _ acc =  acc
       cpu wide binds _ [] _ _ _ acc =  acc
       cpu wide binds _ _ [] _ _ acc =  acc
@@ -1384,7 +1385,7 @@ fn :: cpu loop wide part CpuCtx String RFnDef [CpuTy] [String] CpuGen => CpuGen
         | (cx_g wctx) <= 1 => cg line st "  br label %head"
         | otherwise =>
           moves = cpu loop moves pats (cpu loop next name (cpu loop step f)) 0 ((list len ptys) - 1) []
-          body = cpu step stmts wctx (cpu wide binds pats ptys moves 0 (cx_g wctx) NameMapEmpty) (cpu loop stmts (cpu loop step f) []) [] (CpuGen "" (cg_n st) [] (cg_decls st))
+          body = cpu step stmts wctx (cpu wide binds pats ptys moves 0 (cx_g wctx) MapEmpty) (cpu loop stmts (cpu loop step f) []) [] (CpuGen "" (cg_n st) [] (cg_decls st))
           cpu loop wide joined wctx ptys moves st body
 
 fn :: cpu loop arg CpuTy String CpuGen => CpuGen
@@ -1404,7 +1405,7 @@ fn :: cpu loop args [CpuTy] Int CpuGen => CpuGen
         st1 = cg line st ("  %sp" + n + " = getelementptr inbounds i64, ptr %slots, i64 " + n + "\n  %sv" + n + " = load i64, ptr %sp" + n + ", align 8")
         cpu loop args ts (i + 1) (cpu loop arg t n st1)
 
-fn :: cpu loop binds [String] [CpuTy] Int (RNameMap CpuVal) => RNameMap CpuVal
+fn :: cpu loop binds [String] [CpuTy] Int (KeyMap String CpuVal) => KeyMap String CpuVal
       cpu loop binds [] _ _ acc =  acc
       cpu loop binds _ [] _ acc =  acc
       cpu loop binds (p:ps) ((CtGrp lg k):ts) i acc =  cpu loop binds ps ts (i + 1) (cpu bind acc p (CvGrp lg k ("%ph" + (int to str i))))
@@ -1453,7 +1454,7 @@ fn :: cpu loop base RFnDef => RExpr
       cpu loop base _ =  EUnit
 
 -- The head (the values that go round), the step, and the end.
-fn :: cpu loop joined CpuCtx String RFnDef [CpuTy] [String] (RNameMap CpuVal) Int CpuGen (CpuVal, CpuGen) => CpuGen
+fn :: cpu loop joined CpuCtx String RFnDef [CpuTy] [String] (KeyMap String CpuVal) Int CpuGen (CpuVal, CpuGen) => CpuGen
       cpu loop joined ctx name f ptys pats env g st (v, body) =  v ->
         | CvTup nexts and (list len nexts) == (list len ptys) =>
           st1 = cpu loop phis ptys nexts (g > 1) 0 (CpuGen (cg_code st) (cg_n body) (cg_errs body) (cg_decls body))
@@ -1471,13 +1472,13 @@ fn :: cpu loop wrapper CpuCtx CpuCtx String String CpuGen => CpuGen
         st1 = cg line st ("define internal i64 @" + (cx_tag ctx) + "_w(ptr %slots) noinline nounwind" + (cpu attrs feats) + " {{\nentry:\n  %addr = alloca i64, align 8")
         st2 = cpu loop wide part wctx name f ptys pats (cpu loop args ptys 0 st1)
         st3 = cg line st2 "head:"
-        env = cpu loop binds pats ptys 0 NameMapEmpty
+        env = cpu loop binds pats ptys 0 MapEmpty
         step = cpu step stmts ctx env (cpu loop stmts (cpu loop step f) []) (cpu loop next name (cpu loop step f)) (CpuGen "" (cg_n st3) (cg_errs st3) (cg_decls st3))
         cpu loop joined ctx name f ptys pats env (cx_g wctx) st3 step
 
 fn :: cpu unit wrapper CpuCtx CpuCtx String String CpuGen => CpuGen
       cpu unit wrapper ctx wctx name feats st =
-        | name map has (cx_ops ctx) name => cpu wrapper ctx name feats st
+        | key map has (cx_ops ctx) name => cpu wrapper ctx name feats st
         | otherwise => cpu loop wrapper ctx wctx name feats st
 
 -- The text of `st`, then the text of the piece written apart; the counters of the piece.
@@ -1487,7 +1488,7 @@ fn :: cg after CpuGen CpuGen => CpuGen
 -- The functions and the wrapper of each profile.
 -- `reach`: the names the unit reaches, in order; `rset`: the same names as a set. `keys` are at
 -- most 8 (the masks of 3 sets of features): a list.
-fn :: cpu unit profiles (RNameMap RFnDef) [String] (RNameMap Int) Int String [String] (RNameMap Bool) [String] Int Int [String] CpuGen => CpuGen
+fn :: cpu unit profiles (KeyMap String RFnDef) [String] (KeyMap String Int) Int String [String] (KeyMap String Bool) [String] Int Int [String] CpuGen => CpuGen
       cpu unit profiles fns ops opix idx name reach rset sets w mask keys st =
         | mask >= (1 shl (list len sets)) => st
         | list contains keys (cpu profile key fns ops rset sets mask w) => cpu unit profiles fns ops opix idx name reach rset sets w (mask + 1) keys st
@@ -1590,13 +1591,13 @@ fn :: cpu unit choice Int String [String] [String] [Int] CpuGen => CpuGen
         cpu choice switch u (list len keys) st6
 
 -- The distinct selections, in the order of the masks that give them.
-fn :: cpu profile keys (RNameMap RFnDef) [String] (RNameMap Bool) [String] Int Int [String] => [String]
+fn :: cpu profile keys (KeyMap String RFnDef) [String] (KeyMap String Bool) [String] Int Int [String] => [String]
       cpu profile keys fns ops reach sets w mask acc =
         | mask >= (1 shl (list len sets)) => acc
         | otherwise => cpu profile keys fns ops reach sets w (mask + 1) (cpu add unique acc (cpu profile key fns ops reach sets mask w))
 
 -- For each mask, the number of its profile.
-fn :: cpu profile of masks (RNameMap RFnDef) [String] (RNameMap Bool) [String] Int Int [String] [Int] => [Int]
+fn :: cpu profile of masks (KeyMap String RFnDef) [String] (KeyMap String Bool) [String] Int Int [String] [Int] => [Int]
       cpu profile of masks fns ops reach sets w mask keys acc =
         | mask >= (1 shl (list len sets)) => acc
         | otherwise =>
@@ -1604,15 +1605,15 @@ fn :: cpu profile of masks (RNameMap RFnDef) [String] (RNameMap Bool) [String] I
           keys1 = cpu add unique keys key
           cpu profile of masks fns ops reach sets w (mask + 1) keys1 (acc :: [cpu index of keys1 key 0])
 
-fn :: cpu unit sized (RNameMap RFnDef) [String] (RNameMap Int) Int String [String] [String] Int CpuGen => CpuGen
+fn :: cpu unit sized (KeyMap String RFnDef) [String] (KeyMap String Int) Int String [String] [String] Int CpuGen => CpuGen
       cpu unit sized fns ops opix idx name reach sets w st =
         | (list len sets) > 3 => cg err st ("processor operation '" + name + "': its variants name more than 3 sets of features")
         | otherwise =>
-          rset = name set of reach NameMapEmpty
+          rset = name set of reach MapEmpty
           st1 = cpu unit profiles fns ops opix idx name reach rset sets w 0 [] st
           cpu unit choice idx name sets (cpu profile keys fns ops rset sets w 0 []) (cpu profile of masks fns ops rset sets w 0 [] []) st1
 
-fn :: cpu feature sets of (RNameMap RFnDef) String Int Int [String] => [String]
+fn :: cpu feature sets of (KeyMap String RFnDef) String Int Int [String] => [String]
       cpu feature sets of fns name w k acc =
         | k > (cpu variant total fns name 0) => acc
         | cpu variant usable fns name k w => cpu feature sets of fns name w (k + 1) (cpu add unique acc (cpu variant feats fns name k))
@@ -1621,7 +1622,7 @@ fn :: cpu feature sets of (RNameMap RFnDef) String Int Int [String] => [String]
 -- ── Profiles ─────────────────────────────────────────────────
 
 -- The feature texts of the usable variants of the operations, each once.
-fn :: cpu feature sets (RNameMap RFnDef) [String] Int [String] => [String]
+fn :: cpu feature sets (KeyMap String RFnDef) [String] Int [String] => [String]
       cpu feature sets _ [] _ acc =  acc
       cpu feature sets fns (n:ns) w acc =  cpu feature sets fns ns w (cpu feature sets of fns n w 1 acc)
 
@@ -1637,20 +1638,20 @@ fn :: cpu loop can widen RFnDef => Bool
       cpu loop can widen (FnDef name ps ret cases) =
         cpu wide moves fit (cpu types of ps) (cpu loop moves (cpu loop pats (FnDef name ps ret cases)) (cpu loop next name (cpu loop step (FnDef name ps ret cases))) 0 ((list len ps) - 1) [])
 
-fn :: cpu largest by of (RNameMap RFnDef) String Int Int => Int
+fn :: cpu largest by of (KeyMap String RFnDef) String Int Int => Int
       cpu largest by of fns name k best =
         | k > (cpu variant total fns name 0) => best
         | (cpu head proc (cpu variant head (cpu find fn fns (cpu variant name name k)))) == "x64" and (cpu variant by fns name k) > best => cpu largest by of fns name (k + 1) (cpu variant by fns name k)
         | otherwise => cpu largest by of fns name (k + 1) best
 
 -- The largest `by n` among the x86-64 variants of the operations.
-fn :: cpu largest by (RNameMap RFnDef) [String] Int => Int
+fn :: cpu largest by (KeyMap String RFnDef) [String] Int => Int
       cpu largest by _ [] best =  best
       cpu largest by fns (n:ns) best =  cpu largest by fns ns (cpu largest by of fns n 1 best)
 
 -- The rows a loop takes a turn: the largest `by n` of its operations, 4 when none says, 1 when
 -- the loop cannot be widened. 2, 4 and 8 are the widths there are.
-fn :: cpu loop width (RNameMap RFnDef) RFnDef [String] => Int
+fn :: cpu loop width (KeyMap String RFnDef) RFnDef [String] => Int
       cpu loop width fns f reach =
         | not (cpu loop can widen f) => 1
         | (cpu largest by fns reach 1) == 2 or (cpu largest by fns reach 1) == 4 => cpu largest by fns reach 1
@@ -1660,16 +1661,16 @@ fn :: cpu loop width (RNameMap RFnDef) RFnDef [String] => Int
 
 -- `units`: the names of all the units (`cpu unit names`), found once for the program.
 -- `opix`: the number of each operation (`name places`).
-fn :: cpu unit ir (RNameMap RFnDef) [String] (RNameMap Int) [String] Int CpuGen => CpuGen
+fn :: cpu unit ir (KeyMap String RFnDef) [String] (KeyMap String Int) [String] Int CpuGen => CpuGen
       cpu unit ir fns ops opix units idx st =
         | idx < (list len ops) =>
           name = list nth or ops idx ""
-          reach = cpu reach fns opix [name] [] NameMapEmpty
+          reach = cpu reach fns opix [name] [] MapEmpty
           hold gen errors (cpu unit sized fns ops opix idx name reach (cpu feature sets fns reach 1 []) 1 st) name
         | otherwise =>
           name = list nth or units idx ""
           f = cpu find fn fns name
-          reach = cpu reach fns opix (cpu loop calls (cpu loop stmts (cpu loop step f) []) (cpu loop next name (cpu loop step f)) opix) [] NameMapEmpty
+          reach = cpu reach fns opix (cpu loop calls (cpu loop stmts (cpu loop step f) []) (cpu loop next name (cpu loop step f)) opix) [] MapEmpty
           hold gen errors (cpu unit sized fns ops opix idx name reach (cpu feature sets fns reach (cpu loop width fns f reach) []) (cpu loop width fns f reach) st) name
 
 -- ── The whole program ────────────────────────────────────────
@@ -1679,12 +1680,12 @@ fn :: cpu unit ir (RNameMap RFnDef) [String] (RNameMap Int) [String] Int CpuGen 
 -- they are joined once at the end. Why: a line added to a text that has two holders copies
 -- the text (`cg line`, `cg def` after a `cg last` of the same state), so one text for the
 -- whole program cost the square of its length.
-fn :: cpu all units (RNameMap RFnDef) [String] (RNameMap Int) [String] Int Int [String] CpuGen => CpuGen
+fn :: cpu all units (KeyMap String RFnDef) [String] (KeyMap String Int) [String] Int Int [String] CpuGen => CpuGen
       cpu all units fns ops opix units total idx parts st =
         | idx >= total => CpuGen (str join parts "") (cg_n st) (cg_errs st) (cg_decls st)
         | otherwise => cpu all units next fns ops opix units total idx parts (cpu unit ir fns ops opix units idx st)
 
-fn :: cpu program gen units (RNameMap RFnDef) [String] (RNameMap Int) [String] => CpuGen
+fn :: cpu program gen units (KeyMap String RFnDef) [String] (KeyMap String Int) [String] => CpuGen
       cpu program gen units fns ops opix units =  cpu all units fns ops opix units (list len units) 0 [] cpu gen new
 
 -- ── A loop over the rows of a tensor (ADR-0017 point 4) ──────
@@ -1723,7 +1724,7 @@ fn :: cpu last expr [RExpr] => RExpr
       cpu last expr (e:[]) =  e
       cpu last expr (_:es) =  cpu last expr es
 
-fn :: cpu loop shape (RNameMap Int) RFnDef String [String] => Bool
+fn :: cpu loop shape (KeyMap String Int) RFnDef String [String] => Bool
       cpu loop shape ops (FnDef name ps ret cases) k pats =
         (list len pats) == (list len ps) and (not (list contains pats "")) and (cpu last str pats) == k and (cpu last is int ps) and (not (cpu any bad (cpu types of ps))) and (not (cpu any bad (cpu result types ret))) and (list len (cpu loop next name (cpu loop step (FnDef name ps ret cases)))) == (list len ps) and (cpu counts down (cpu last expr (cpu loop next name (cpu loop step (FnDef name ps ret cases)))) k) and (list len (cpu loop calls (cpu loop stmts (cpu loop step (FnDef name ps ret cases)) []) (cpu loop next name (cpu loop step (FnDef name ps ret cases))) ops)) > 0
 
@@ -1733,11 +1734,11 @@ fn :: is cpu part RFnRole => Bool
       is cpu part (RoleOf _ PartCpuMarker) =  True
       is cpu part _ =  False
 
-fn :: cpu is loop [RFnDef] (RNameMap Int) RFnDef => Bool
+fn :: cpu is loop [RFnDef] (KeyMap String Int) RFnDef => Bool
       cpu is loop fns ops (FnDef name ps ret cases) =
-        (cpu loop guard count (FnDef name ps ret cases)) != "" and (not (name map has ops name)) and (not (is cpu part (fn role name))) and (cpu loop shape ops (FnDef name ps ret cases) (cpu loop guard count (FnDef name ps ret cases)) (cpu loop pats (FnDef name ps ret cases)))
+        (cpu loop guard count (FnDef name ps ret cases)) != "" and (not (key map has ops name)) and (not (is cpu part (fn role name))) and (cpu loop shape ops (FnDef name ps ret cases) (cpu loop guard count (FnDef name ps ret cases)) (cpu loop pats (FnDef name ps ret cases)))
 
-fn :: cpu loop names [RFnDef] [RFnDef] (RNameMap Int) [String] => [String]
+fn :: cpu loop names [RFnDef] [RFnDef] (KeyMap String Int) [String] => [String]
       cpu loop names [] _ _ acc =  acc
       cpu loop names ((FnDef name ps ret cases):fs) all ops acc =
         | cpu is loop all ops (FnDef name ps ret cases) => cpu loop names fs all ops (acc :: [name])
@@ -1746,13 +1747,13 @@ fn :: cpu loop names [RFnDef] [RFnDef] (RNameMap Int) [String] => [String]
 -- Every unit of the program: the operations, then the loops.
 -- `ops`: the operations (`cpu operation names`), which the caller has already.
 fn :: cpu unit names [RFnDef] [String] => [String]
-      cpu unit names fns ops =  ops :: (cpu loop names fns fns (name places ops 0 NameMapEmpty) [])
+      cpu unit names fns ops =  ops :: (cpu loop names fns fns (name places ops 0 MapEmpty) [])
 
 -- The code of every unit of the program. `ops`: the operations; without one there is no unit
 -- (a loop over rows is a unit only when it calls an operation).
 fn :: cpu program gen [RFnDef] [String] => CpuGen
       cpu program gen _ [] =  cpu gen new
-      cpu program gen fns ops =  cpu program gen units (cpu fn map fns NameMapEmpty) ops (name places ops 0 NameMapEmpty) (cpu unit names fns ops)
+      cpu program gen fns ops =  cpu program gen units (cpu fn map fns MapEmpty) ops (name places ops 0 MapEmpty) (cpu unit names fns ops)
 
 fn :: ops build errors [RFnDef] [String] => [RTypeError]
       ops build errors fns ops =  gen build errors fns ops (cpu program gen fns ops)
@@ -1792,15 +1793,15 @@ fn :: program build errors RProgram => [String]
 -- vector code of cpuop.ridgun, which always gives the result; the other back ends pass it to
 -- the runtime, which gives nothing, so they run the portable definition.
 -- `ops`: the number of each unit (`name places`).
-fn :: with cpu units [RFnDef] (RNameMap Int) => [RFnDef]
+fn :: with cpu units [RFnDef] (KeyMap String Int) => [RFnDef]
       with cpu units [] _ =  []
       with cpu units ((FnDef name ps ret cases):fs) ops =
-        | name map has ops name =>
+        | key map has ops name =>
           [FnDef (part name name PartCpuPortable) ps ret (cpu flat rows cases (cpu self calls cases name) (cpu row sizes (cpu types of ps) [])), FnDef name ps ret [FnCase (cpu unit pats ps 0) [] (EForm (FCpuUnit (cpu op index ops name)) ([EVar (part name name PartCpuPortable)] :: (cpu unit vars ps 0)))]] :: (with cpu units fs ops)
         | otherwise => [FnDef name ps ret cases] :: (with cpu units fs ops)
 
 -- The facts of the type checker about `f` are those of `f_cpuportable` too.
-fn :: with cpu infos [RFactOf] (RNameMap Int) [RFactOf] => [RFactOf]
+fn :: with cpu infos [RFactOf] (KeyMap String Int) [RFactOf] => [RFactOf]
       with cpu infos [] _ acc =  acc
       with cpu infos (i:is) ops acc =  with cpu infos is ops (info copies i ops PartCpuPortable ([i] :: acc))
 
@@ -1808,7 +1809,7 @@ fn :: lower cpu program to native RLowerKind RProgram [RFactOf] [String] => RNat
       lower cpu program to native kind prog infos [] =  lower idem program to native kind prog infos
       lower cpu program to native kind (Program fns tys dp faults) infos ops =
         units = cpu unit names fns ops
-        uix = name places units 0 NameMapEmpty
+        uix = name places units 0 MapEmpty
         lower idem program to native kind (Program (with cpu units fns uix) tys dp faults) (with cpu infos infos uix [])
 
 -- The processor operations first (their numbers are those of the program as written), then

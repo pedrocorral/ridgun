@@ -1,0 +1,29 @@
+-- ============================================================
+-- src/main/ridgun/lib/common/id.ridgun
+-- The numbers that name what the compiler knows (03 §1). A number is given once, by the stage
+-- that creates the thing, and never changes. Two things with the same text are two numbers: two
+-- locals `x`, a local and a function of one name, a constructor of two types.
+-- ============================================================
+
+module :: id
+
+-- A file read, in the order it was first reached.
+type File = File Int
+
+-- A row of the table of symbols.
+type Sym = Sym Int
+
+-- A name bound in a function, numbered from 0 in that function.
+type Local = Local Int
+
+-- An unknown type, known by its place: unknown k of node n (`At n k`), or the type of a local.
+type Meta = At Int Int | OfLocal Local
+
+fn :: file number File => Int
+      file number (File n) =  n
+
+fn :: sym number Sym => Int
+      sym number (Sym n) =  n
+
+fn :: local number Local => Int
+      local number (Local n) =  n

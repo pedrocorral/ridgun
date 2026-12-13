@@ -4,6 +4,7 @@
 -- Split from `parser.ridgun` by phase (ADR-0045).
 -- ============================================================
 
+import common.map
 import common.ast
 
 import front.read.lexer
@@ -26,7 +27,7 @@ fn :: add alias unique String String RAliasTable => RAliasTable
 fn :: add rel unique String String RAliasRel => RAliasRel
       add rel unique tk tv (AliasRel vals pairs) =
         | name set has pairs (tk + "\n" + tv) => AliasRel vals pairs
-        | otherwise => AliasRel (name map put vals tk ((name map get vals tk []) :: [tv])) (name set add pairs (tk + "\n" + tv))
+        | otherwise => AliasRel (key map put vals tk ((key map get vals tk []) :: [tv])) (name set add pairs (tk + "\n" + tv))
 
 fn :: add file import rel String String RAliasTable => RAliasTable
       add file import rel f m (AliasTable names imps exps specs) =  AliasTable names (add rel unique f m imps) exps specs
@@ -401,7 +402,7 @@ fn :: packages with module String [String] String [String] => [String]
         | (try find candidate path (dep subdir paths base [d] spec)) != "" => packages with module base ds spec (acc :: [d])
         | otherwise => packages with module base ds spec acc
 
-fn :: undeclared entries [String] (RNameMap Bool) => [String]
+fn :: undeclared entries [String] (KeyMap String Bool) => [String]
       undeclared entries [] _ = []
       undeclared entries (e:es) declared =
         | name set has declared e => undeclared entries es declared
@@ -414,7 +415,7 @@ fn :: every place paths [String] String => [String]
 
 fn :: hidden message scan String String => String
       hidden message scan pdir spec =
-        hidden message for spec (packages with module ".stable/deps" (undeclared entries (list dir ".stable/deps") (name set of declared packages NameMapEmpty)) spec []) (try find candidate path (every place paths (all deps places pdir) spec))
+        hidden message for spec (packages with module ".stable/deps" (undeclared entries (list dir ".stable/deps") (name set of declared packages MapEmpty)) spec []) (try find candidate path (every place paths (all deps places pdir) spec))
 
 fn :: hidden message of String String => String
       hidden message of pdir spec =
@@ -962,7 +963,7 @@ type RgLine = RgLine Int [RToken]
 -- the paths of the files known by their key (no `module ::` line), by that key; the path each place of
 -- an import found (`import place key`), so that an import read again is not looked for again; the
 -- imports of the project that no file of the project has, left for `resolve pending`.
-type RgLoad = RgLoad [RgFile] (RNameMap String) (RNameMap String) (RNameMap String) [RgPending]
+type RgLoad = RgLoad [RgFile] (KeyMap String String) (KeyMap String String) (KeyMap String String) [RgPending]
 
 -- An import of a file of the project that no file of the project has: the path of the file that
 -- writes it, the folder its imports are looked for from, its spec, its `as` name, the tokens of its line.
@@ -972,7 +973,7 @@ type RgPending = RgPending String String String String [RToken]
 -- its marker lines), and the files of the bundle its import lines name, by spec (`-- RIDGUNLIB2`): a
 -- map, where a spec written twice keeps its first file, as the walk of a list of them did up to
 -- 1.1.50 (ADR-0018).
-type RgHeld = RgHeld String String [RgEdge] (RNameMap String)
+type RgHeld = RgHeld String String [RgEdge] (KeyMap String String)
 
 -- The module a file takes when it has no `module ::` line (ADR-0036 point 3): the root, for the file
 -- of the program; the name given, the stem of a bundle for its first file; else the key of its path
@@ -1015,20 +1016,20 @@ fn :: load program String => [RgFile]
         | text => [prelude file] :: (graph order (loaded files (resolve pending (load file empty load path text (file folder path) False DefaultRoot))))
 
 fn :: empty load => RgLoad
-      empty load =  RgLoad [] NameMapEmpty NameMapEmpty NameMapEmpty []
+      empty load =  RgLoad [] MapEmpty MapEmpty MapEmpty []
 
 fn :: loaded files RgLoad => [RgFile]
       loaded files (RgLoad fs _ _ _ _) =  fs
 
 -- The path the file of key `key` was first found at, "" when it was not read.
 fn :: seen path RgLoad String => String
-      seen path (RgLoad _ seen _ _ _) key =  name map get seen key ""
+      seen path (RgLoad _ seen _ _ _) key =  key map get seen key ""
 
 fn :: mark read as RgLoad String String => RgLoad
-      mark read as (RgLoad fs seen keys places later) p target =  RgLoad fs (name map put seen (path key p) target) keys places later
+      mark read as (RgLoad fs seen keys places later) p target =  RgLoad fs (key map put seen (path key p) target) keys places later
 
 fn :: remember place RgLoad String String => RgLoad
-      remember place (RgLoad fs seen keys places later) place p =  RgLoad fs seen keys (name map put places place p) later
+      remember place (RgLoad fs seen keys places later) place p =  RgLoad fs seen keys (key map put places place p) later
 
 fn :: add pending RgLoad RgPending => RgLoad
       add pending (RgLoad fs seen keys places later) o =  RgLoad fs seen keys places ([o] :: later)
@@ -1075,11 +1076,11 @@ fn :: module for file RgLoad String Bool [RToken] RgDefaultMod => String RgLoad
 fn :: keyed module RgLoad String => String RgLoad
       keyed module (RgLoad fs seen keys places later) path =
         key = free file key (mod name of spec path) 1 keys
-        (key, RgLoad fs seen (name map put keys key path) places later)
+        (key, RgLoad fs seen (key map put keys key path) places later)
 
-fn :: free file key String Int (RNameMap String) => String
+fn :: free file key String Int (KeyMap String String) => String
       free file key stem n keys =
-        | name map has keys (numbered key stem n) => free file key stem (n + 1) keys
+        | key map has keys (numbered key stem n) => free file key stem (n + 1) keys
         | otherwise => numbered key stem n
 
 fn :: numbered key String Int => String
@@ -1101,7 +1102,7 @@ fn :: load import next (RgLoad, RgEdge) String String Bool [RgSpec] [RgEdge] => 
       load import next (st, edge) path pdir lib rest acc =  load imports st path pdir lib rest ([edge] :: acc)
 
 -- The modules the `module ::` lines of a file name (not the root, not a line that is not words).
-fn :: own modules [RToken] Bool (RNameMap Bool) => RNameMap Bool
+fn :: own modules [RToken] Bool (KeyMap String Bool) => KeyMap String Bool
       own modules [] _ acc =  acc
       own modules (TokEof:_) _ acc =  acc
       own modules ((TokNewline _):rest) _ acc =  own modules rest True acc
@@ -1111,7 +1112,7 @@ fn :: own modules [RToken] Bool (RNameMap Bool) => RNameMap Bool
       own modules (_:rest) _ acc =  own modules rest False acc
 
 fn :: load import RgLoad String String Bool String String [RToken] => RgLoad RgEdge
-      load import st path pdir lib spec alias line =  (name map get (load places st) (import place key pdir spec) "") ->
+      load import st path pdir lib spec alias line =  (key map get (load places st) (import place key pdir spec) "") ->
         | "" => load where st path pdir lib spec alias line
         | p => (st, RgEdge spec alias p "" line)
 
@@ -1121,7 +1122,7 @@ fn :: load where RgLoad String String Bool String String [RToken] => RgLoad RgEd
         | (_, "", _) => (add pending st (RgPending path pdir spec alias line), RgEdge spec alias "" "" line)
         | found => load found st pdir spec alias line found
 
-fn :: load places RgLoad => RNameMap String
+fn :: load places RgLoad => KeyMap String String
       load places (RgLoad _ _ _ places _) =  places
 
 -- ── The imports the project does not have (FR-COMP-028 point 4) ──
@@ -1132,39 +1133,39 @@ fn :: load places RgLoad => RNameMap String
 fn :: resolve pending RgLoad => RgLoad
       resolve pending (RgLoad fs seen keys places []) =  RgLoad fs seen keys places []
       resolve pending (RgLoad fs seen keys places later) =
-        mods = project modules fs NameMapEmpty
-        st, found = resolve each (list reverse later) mods (RgLoad fs seen keys places []) NameMapEmpty
+        mods = project modules fs MapEmpty
+        st, found = resolve each (list reverse later) mods (RgLoad fs seen keys places []) MapEmpty
         resolve pending (with resolved st found)
 
 -- What the packages answered, by the file, the line and the spec of each import (`resolved key`).
-fn :: resolve each [RgPending] (RNameMap Bool) RgLoad (RNameMap RgEdge) => RgLoad (RNameMap RgEdge)
+fn :: resolve each [RgPending] (KeyMap String Bool) RgLoad (KeyMap String RgEdge) => RgLoad (KeyMap String RgEdge)
       resolve each [] _ st acc =  (st, acc)
       resolve each ((RgPending path pdir spec alias line):os) mods st acc =
         | name set has mods (spec module spec) => resolve each os mods st acc
         | otherwise =>
           st1, edge = load found st pdir spec alias line (find package file pdir spec)
-          resolve each os mods st1 (name map put acc (resolved key path spec line) edge)
+          resolve each os mods st1 (key map put acc (resolved key path spec line) edge)
 
 fn :: resolved key String String [RToken] => String
       resolved key p spec line =  (line place of line) ->
         | Place n _ _ _ => p + ":" + (int to str n) + ":" + spec
 
 -- The modules of the files of the project: the module of each, and the modules its `module ::` lines name.
-fn :: project modules [RgFile] (RNameMap Bool) => RNameMap Bool
+fn :: project modules [RgFile] (KeyMap String Bool) => KeyMap String Bool
       project modules [] acc =  acc
       project modules ((RgFile _ _ True _ _ _ _):fs) acc =  project modules fs acc
       project modules ((RgFile _ "" False _ _ toks _):fs) acc =  project modules fs (own modules (drop layout marks toks []) True acc)
       project modules ((RgFile _ m False _ _ toks _):fs) acc =  project modules fs (name set add (own modules (drop layout marks toks []) True acc) m)
 
 -- The files with the edges of their imports that the packages answered.
-fn :: with resolved RgLoad (RNameMap RgEdge) => RgLoad
+fn :: with resolved RgLoad (KeyMap String RgEdge) => RgLoad
       with resolved (RgLoad fs seen keys places later) found =  RgLoad (fs map (f => file with resolved f found)) seen keys places later
 
-fn :: file with resolved RgFile (RNameMap RgEdge) => RgFile
+fn :: file with resolved RgFile (KeyMap String RgEdge) => RgFile
       file with resolved (RgFile p m lib named text toks edges) found =  RgFile p m lib named text toks (edges map (e => edge resolved p e found))
 
-fn :: edge resolved String RgEdge (RNameMap RgEdge) => RgEdge
-      edge resolved p (RgEdge spec alias "" "" line) found =  name map get found (resolved key p spec line) (RgEdge spec alias "" "" line)
+fn :: edge resolved String RgEdge (KeyMap String RgEdge) => RgEdge
+      edge resolved p (RgEdge spec alias "" "" line) found =  key map get found (resolved key p spec line) (RgEdge spec alias "" "" line)
       edge resolved _ e _ =  e
 
 -- ── The order of the graph ──────────────────────────────────
@@ -1173,29 +1174,29 @@ fn :: edge resolved String RgEdge (RNameMap RgEdge) => RgEdge
 -- files of the project that import them.
 fn :: graph order [RgFile] => [RgFile]
       graph order fs =
-        seen, out = order visit all (list reverse fs) (files by path fs NameMapEmpty) NameMapEmpty []
+        seen, out = order visit all (list reverse fs) (files by path fs MapEmpty) MapEmpty []
         list reverse out
 
-fn :: files by path [RgFile] (RNameMap [RgFile]) => RNameMap [RgFile]
+fn :: files by path [RgFile] (KeyMap String [RgFile]) => KeyMap String [RgFile]
       files by path [] acc =  acc
-      files by path (f:fs) acc =  files by path fs (name map put acc (rg file path f) [f])
+      files by path (f:fs) acc =  files by path fs (key map put acc (rg file path f) [f])
 
-fn :: order visit all [RgFile] (RNameMap [RgFile]) (RNameMap Bool) [RgFile] => (RNameMap Bool) [RgFile]
+fn :: order visit all [RgFile] (KeyMap String [RgFile]) (KeyMap String Bool) [RgFile] => (KeyMap String Bool) [RgFile]
       order visit all [] _ seen out =  (seen, out)
       order visit all (f:fs) byp seen out =
         seen1, out1 = order visit f byp seen out
         order visit all fs byp seen1 out1
 
-fn :: order visit RgFile (RNameMap [RgFile]) (RNameMap Bool) [RgFile] => (RNameMap Bool) [RgFile]
+fn :: order visit RgFile (KeyMap String [RgFile]) (KeyMap String Bool) [RgFile] => (KeyMap String Bool) [RgFile]
       order visit f byp seen out =
         | name set has seen (rg file path f) => (seen, out)
         | otherwise =>
           seen1, out1 = order visit edges (rg file edges f) byp (name set add seen (rg file path f)) out
           (seen1, [f] :: out1)
 
-fn :: order visit edges [RgEdge] (RNameMap [RgFile]) (RNameMap Bool) [RgFile] => (RNameMap Bool) [RgFile]
+fn :: order visit edges [RgEdge] (KeyMap String [RgFile]) (KeyMap String Bool) [RgFile] => (KeyMap String Bool) [RgFile]
       order visit edges [] _ seen out =  (seen, out)
-      order visit edges ((RgEdge _ _ t _ _):es) byp seen out =  (name map get byp t []) ->
+      order visit edges ((RgEdge _ _ t _ _):es) byp seen out =  (key map get byp t []) ->
         | [] => order visit edges es byp seen out
         | (g:_) =>
           seen1, out1 = order visit g byp seen out
@@ -1371,7 +1372,7 @@ fn :: edge to first RgLoad RgEdge => RgEdge
       edge to first _ (RgEdge spec alias "" msg line) =  RgEdge spec alias "" msg line
       edge to first st (RgEdge spec alias p msg line) =  RgEdge spec alias (default if empty (seen path st (path key p)) p) msg line
 
-fn :: load held file RgLoad String String [RgEdge] (RNameMap String) String RgDefaultMod => RgLoad
+fn :: load held file RgLoad String String [RgEdge] (KeyMap String String) String RgDefaultMod => RgLoad
       load held file st hp text edges hmap pdir dflt =
         toks = tokenize file hp text
         load held after (load held imports st pdir (import specs toks text) hmap []) edges hp text toks dflt
@@ -1380,7 +1381,7 @@ fn :: load held after (RgLoad, [RgEdge]) [RgEdge] String String [RToken] RgDefau
       load held after (st, rev_edges) edges hp text toks dflt =
         load file after (st, rev_edges :: (list reverse edges)) hp text toks True dflt
 
-fn :: load held imports RgLoad String [RgSpec] (RNameMap String) [RgEdge] => RgLoad [RgEdge]
+fn :: load held imports RgLoad String [RgSpec] (KeyMap String String) [RgEdge] => RgLoad [RgEdge]
       load held imports st _ [] _ acc =  (st, acc)
       load held imports st pdir ((RgSpec spec alias line):rest) hmap acc =
         | is prelude spec spec => load held imports st pdir rest hmap acc
@@ -1388,7 +1389,7 @@ fn :: load held imports RgLoad String [RgSpec] (RNameMap String) [RgEdge] => RgL
           | "" => load held next (load import st "" pdir True spec alias line) pdir rest hmap acc
           | hp => load held imports st pdir rest hmap ([RgEdge spec alias (default if empty (seen path st (path key hp)) hp) "" line] :: acc)
 
-fn :: load held next (RgLoad, RgEdge) String [RgSpec] (RNameMap String) [RgEdge] => RgLoad [RgEdge]
+fn :: load held next (RgLoad, RgEdge) String [RgSpec] (KeyMap String String) [RgEdge] => RgLoad [RgEdge]
       load held next (st, edge) pdir rest hmap acc =  load held imports st pdir rest hmap ([edge] :: acc)
 
 -- The text between the first two double quotes of a line ("" when there are none).
@@ -1487,7 +1488,7 @@ fn :: v1 exit [RgOpen] [RgHeld] => [RgOpen] [RgHeld]
       v1 exit stack done =  (stack, done)
 
 fn :: v1 held String [String] [RgEdge] => RgHeld
-      v1 held p lines edges =  RgHeld p (str join (list reverse lines) "\n") (list reverse edges) NameMapEmpty
+      v1 held p lines edges =  RgHeld p (str join (list reverse lines) "\n") (list reverse edges) MapEmpty
 
 fn :: v1 finish [RgOpen] [RgHeld] => [RgHeld]
       v1 finish [] done =  list reverse done
@@ -1499,28 +1500,28 @@ fn :: v1 finish [RgOpen] [RgHeld] => [RgHeld]
 -- `-- TEXT <n>`; the n bytes of the file as written, and a newline. Not chosen: lines that open and
 -- close a file, which a line of a text of several lines could look like.
 fn :: bundle v2 files String String => [RgHeld]
-      bundle v2 files folder text =  v2 files folder text 0 (str len text) "" NameMapEmpty []
+      bundle v2 files folder text =  v2 files folder text 0 (str len text) "" MapEmpty []
 
-fn :: v2 files String String Int Int String (RNameMap String) [RgHeld] => [RgHeld]
+fn :: v2 files String String Int Int String (KeyMap String String) [RgHeld] => [RgHeld]
       v2 files folder s pos len path hmap acc =
         | pos >= len => list reverse acc
         | otherwise => v2 file line folder s (line end at s pos len) len (str slice s pos (line end at s pos len)) path hmap acc
 
-fn :: v2 file line String String Int Int String String (RNameMap String) [RgHeld] => [RgHeld]
+fn :: v2 file line String String Int Int String String (KeyMap String String) [RgHeld] => [RgHeld]
       v2 file line folder s e len line path hmap acc =
-        | str starts with line "-- FILE " => v2 files folder s (e + 1) len (held file path folder (str slice line 8 (str len line))) NameMapEmpty acc
+        | str starts with line "-- FILE " => v2 files folder s (e + 1) len (held file path folder (str slice line 8 (str len line))) MapEmpty acc
         | str starts with line "-- IMPORT " => v2 import folder s (e + 1) len path (str slice line 10 (str len line)) (hmap, acc)
         | str starts with line "-- TEXT " => v2 text folder s (e + 1) len (str to int (str slice line 8 (str len line))) path (hmap, acc)
         | otherwise => v2 files folder s (e + 1) len path hmap acc
 
-fn :: v2 import String String Int Int String String ((RNameMap String), [RgHeld]) => [RgHeld]
+fn :: v2 import String String Int Int String String ((KeyMap String String), [RgHeld]) => [RgHeld]
       v2 import folder s pos len path spec (hmap, acc) =
         | str starts with (str slice s pos (line end at s pos len)) "-- AT " => v2 files folder s ((line end at s pos len) + 1) len path (str map put hmap spec (held file path folder (str slice s (pos + 6) (line end at s pos len)))) acc
         | otherwise => v2 files folder s pos len path hmap acc
 
-fn :: v2 text String String Int Int Int String ((RNameMap String), [RgHeld]) => [RgHeld]
+fn :: v2 text String String Int Int Int String ((KeyMap String String), [RgHeld]) => [RgHeld]
       v2 text folder s pos len n path (hmap, acc) =
-        v2 files folder s (pos + n + 1) len "" NameMapEmpty ([RgHeld path (str slice s pos (min int (pos + n) len)) [] hmap] :: acc)
+        v2 files folder s (pos + n + 1) len "" MapEmpty ([RgHeld path (str slice s pos (min int (pos + n) len)) [] hmap] :: acc)
 
 -- The text of a bundle of `-- RIDGUNLIB2` for the files no library brought (`program files`), each with
 -- the imports that name another of them, the library's own file (`root`, the file built) first, as the
@@ -1529,20 +1530,20 @@ fn :: v2 text String String Int Int Int String ((RNameMap String), [RgHeld]) => 
 -- saw the module of the file stored first. Not chosen: a line naming the own file, which would change
 -- the format other bundles are read in.
 fn :: bundle v2 text String String [RgFile] => String
-      bundle v2 text header root rgfs =  header + (str join ((own file first root rgfs) map (f => v2 section f (bundle paths rgfs NameMapEmpty))) "")
+      bundle v2 text header root rgfs =  header + (str join ((own file first root rgfs) map (f => v2 section f (bundle paths rgfs MapEmpty))) "")
 
 fn :: own file first String [RgFile] => [RgFile]
       own file first root fs =  (fs filter (f => (path key (rg file path f)) == (path key root))) :: (fs filter (f => (path key (rg file path f)) != (path key root)))
 
-fn :: bundle paths [RgFile] (RNameMap Bool) => RNameMap Bool
+fn :: bundle paths [RgFile] (KeyMap String Bool) => KeyMap String Bool
       bundle paths [] acc =  acc
       bundle paths ((RgFile p _ _ _ _ _ _):fs) acc =  bundle paths fs (name set add acc p)
 
-fn :: v2 section RgFile (RNameMap Bool) => String
+fn :: v2 section RgFile (KeyMap String Bool) => String
       v2 section (RgFile p _ _ _ text _ edges) own =
         "-- FILE " + p + "\n" + (str join (edges map (e => v2 import lines e own)) "") + "-- TEXT " + (int to str (str len text)) + "\n" + text + "\n"
 
-fn :: v2 import lines RgEdge (RNameMap Bool) => String
+fn :: v2 import lines RgEdge (KeyMap String Bool) => String
       v2 import lines (RgEdge spec _ target _ _) own =
         | target != "" and (name set has own target) => "-- IMPORT " + spec + "\n-- AT " + target + "\n"
         | otherwise => ""
@@ -1564,12 +1565,12 @@ type RgSection = RgSection String String Int [RToken]
 
 -- What the module pass knows of the graph: the module of each file (by its path), the modules some
 -- section of a file declares, and the files whose module a `module ::` line names.
-type RgKnown = RgKnown (RNameMap String) (RNameMap Bool) (RNameMap Bool)
+type RgKnown = RgKnown (KeyMap String String) (KeyMap String Bool) (KeyMap String Bool)
 
 fn :: graph decls [RgFile] => [RScopedItem] [RScopedType] RAliasTable
       graph decls rgfs =
         secs = rgfs map (f => file sections f)
-        known = RgKnown (file modules rgfs NameMapEmpty) (declared modules secs NameMapEmpty) (named files rgfs NameMapEmpty)
+        known = RgKnown (file modules rgfs MapEmpty) (declared modules secs MapEmpty) (named files rgfs MapEmpty)
         items, s_tys, aliases = finish parse items mod (graph decls loop rgfs secs known [] [] empty alias table)
         (items, s_tys, items exports added items aliases)
 
@@ -1581,7 +1582,7 @@ fn :: items exports added [RScopedItem] RAliasTable => RAliasTable
       items exports added ((ItemExport sc target):items) aliases =  items exports added items (add mod export sc target aliases)
       items exports added (_:items) aliases =  items exports added items aliases
 
-fn :: named files [RgFile] (RNameMap Bool) => RNameMap Bool
+fn :: named files [RgFile] (KeyMap String Bool) => KeyMap String Bool
       named files [] acc =  acc
       named files ((RgFile p _ _ True _ _ _):fs) acc =  named files fs (name set add acc p)
       named files (_:fs) acc =  named files fs acc
@@ -1590,16 +1591,16 @@ fn :: known declares RgKnown String => Bool
       known declares (RgKnown _ declared _) m =  name set has declared m
 
 fn :: known module of RgKnown String => String
-      known module of (RgKnown mods _ _) path =  name map get mods path ""
+      known module of (RgKnown mods _ _) path =  key map get mods path ""
 
 fn :: known names its module RgKnown String => Bool
       known names its module (RgKnown _ _ named) path =  name set has named path
 
-fn :: file modules [RgFile] (RNameMap String) => RNameMap String
+fn :: file modules [RgFile] (KeyMap String String) => KeyMap String String
       file modules [] acc =  acc
-      file modules ((RgFile p m _ _ _ _ _):fs) acc =  file modules fs (name map put acc p m)
+      file modules ((RgFile p m _ _ _ _ _):fs) acc =  file modules fs (key map put acc p m)
 
-fn :: declared modules [[RgSection]] (RNameMap Bool) => RNameMap Bool
+fn :: declared modules [[RgSection]] (KeyMap String Bool) => KeyMap String Bool
       declared modules [] acc =  acc
       declared modules ([]:fs) acc =  declared modules fs acc
       declared modules (((RgSection m _ _ _):ss):fs) acc =  declared modules ([ss] :: fs) (name set add acc (mod key of m))
@@ -1796,18 +1797,18 @@ fn :: filter non lib scoped fns [RScopedFn] => [RFnDef]
       filter non lib scoped fns ((ScopedFn (Scope _ _ True) _ _ _):fs) = filter non lib scoped fns fs
       filter non lib scoped fns ((ScopedFn (Scope _ _ False) fdef _ _):fs) = [fdef] :: (filter non lib scoped fns fs)
 
-fn :: finish strict user fns ([RScopedItem], [RScopedType], RAliasTable) => [RFnDef] (RNameMap Bool) (RNameMap Bool)
+fn :: finish strict user fns ([RScopedItem], [RScopedType], RAliasTable) => [RFnDef] (KeyMap String Bool) (KeyMap String Bool)
       finish strict user fns (items, s_tys, _) =
         raw_s_fns = scoped fns of items
-        field_names = collect scoped type field names s_tys NameMapEmpty
-        fn_names = collect scoped fn base names raw_s_fns NameMapEmpty
+        field_names = collect scoped type field names s_tys MapEmpty
+        fn_names = collect scoped fn base names raw_s_fns MapEmpty
         -- only the functions of the program are encoded and checked: the names come from every
         -- module, the bodies of the libraries are not read again (up to 1.0.60 they were, all of
         -- them, before the unreached ones were dropped: 1.2 GB more for a program on five libraries)
         enc_s_fns = encode scoped fn list (keep non lib scoped fns raw_s_fns) field_names fn_names
-        (filter non lib scoped fns enc_s_fns, fn_names, collect scoped type field names (encode scoped types s_tys) NameMapEmpty)
+        (filter non lib scoped fns enc_s_fns, fn_names, collect scoped type field names (encode scoped types s_tys) MapEmpty)
 
-fn :: parse strict user fns [RgFile] => [RFnDef] (RNameMap Bool) (RNameMap Bool)
+fn :: parse strict user fns [RgFile] => [RFnDef] (KeyMap String Bool) (KeyMap String Bool)
       parse strict user fns rgfs =
         finish strict user fns (graph decls rgfs)
 
@@ -1815,7 +1816,7 @@ fn :: add int lit errors RProgram [RError] => RProgram
       add int lit errors prog [] =  prog
       add int lit errors (Program fns tys dp faults) errs =  Program fns tys dp (errs :: faults)
 
-fn :: normalize program (RProgram, (RNameMap [Bool])) => RProgram
+fn :: normalize program (RProgram, (KeyMap String [Bool])) => RProgram
       normalize program ((Program fns tys dp faults), tmap) =
         Program (fuse late fns (normalize fns (Program fns tys dp faults) tmap)) tys dp faults
 

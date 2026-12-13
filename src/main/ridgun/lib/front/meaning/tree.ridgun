@@ -13,6 +13,7 @@
 -- (`a_i` reads `a`), because the reader writes an element read as a name. Here they stand after the reader; the rewrites
 -- (`desugar.ridgun`), the module pass and the checks import them.
 
+import common.map
 import common.ast
 import common.names
 import common.builtins
@@ -20,12 +21,12 @@ import front.read.lexer
 import front.read.parser
 module :: tree
 
-fn :: collect expr list free locals [RExpr] (RNameMap Bool) (RNameMap Bool) ((RNameMap Bool), [String]) => (RNameMap Bool) [String]
+fn :: collect expr list free locals [RExpr] (KeyMap String Bool) (KeyMap String Bool) ((KeyMap String Bool), [String]) => (KeyMap String Bool) [String]
       collect expr list free locals [] _ _ acc = acc
       collect expr list free locals (e:es) outer_locals shadowed acc =
         collect expr list free locals es outer_locals shadowed (collect expr free locals e outer_locals shadowed acc)
 
-fn :: collect stmt list free locals [RStmt] (RNameMap Bool) (RNameMap Bool) ((RNameMap Bool), [String]) => (RNameMap Bool) [String]
+fn :: collect stmt list free locals [RStmt] (KeyMap String Bool) (KeyMap String Bool) ((KeyMap String Bool), [String]) => (KeyMap String Bool) [String]
       collect stmt list free locals [] _ _ acc = acc
       collect stmt list free locals ((StmtLet v e):ss) outer_locals shadowed acc =
         a1 = collect expr free locals e outer_locals shadowed acc
@@ -46,12 +47,12 @@ fn :: collect where bound vars [RWhereBind] [String] => [String]
         | v != "" => collect where bound vars wbs ([v] :: acc)
         | otherwise => collect where bound vars wbs acc
 
-fn :: collect where list free locals [RWhereBind] (RNameMap Bool) (RNameMap Bool) ((RNameMap Bool), [String]) => (RNameMap Bool) [String]
+fn :: collect where list free locals [RWhereBind] (KeyMap String Bool) (KeyMap String Bool) ((KeyMap String Bool), [String]) => (KeyMap String Bool) [String]
       collect where list free locals [] _ _ acc = acc
       collect where list free locals ((WhereBind e _ _):wbs) outer_locals shadowed acc =
         collect where list free locals wbs outer_locals shadowed (collect expr free locals e outer_locals shadowed acc)
 
-fn :: collect expr free locals RExpr (RNameMap Bool) (RNameMap Bool) ((RNameMap Bool), [String]) => (RNameMap Bool) [String]
+fn :: collect expr free locals RExpr (KeyMap String Bool) (KeyMap String Bool) ((KeyMap String Bool), [String]) => (KeyMap String Bool) [String]
       collect expr free locals (EVar v) outer_locals shadowed acc =  collect free names (read names of v) outer_locals shadowed acc
       collect expr free locals (ELambda ps body) outer_locals shadowed acc =
         collect expr free locals body outer_locals (name set of (names bound by all ps []) shadowed) acc
@@ -71,7 +72,7 @@ fn :: collect expr free locals RExpr (RNameMap Bool) (RNameMap Bool) ((RNameMap 
       collect expr free locals e outer_locals shadowed acc =
         collect expr list free locals (expr kids e) outer_locals shadowed acc
 
-fn :: collect free names [String] (RNameMap Bool) (RNameMap Bool) ((RNameMap Bool), [String]) => (RNameMap Bool) [String]
+fn :: collect free names [String] (KeyMap String Bool) (KeyMap String Bool) ((KeyMap String Bool), [String]) => (KeyMap String Bool) [String]
       collect free names [] _ _ acc =  acc
       collect free names (v:vs) outer_locals shadowed (seen, acc) =
         | (name set has outer_locals v) and (not (name set has shadowed v)) and (not (name set has seen v)) => collect free names vs outer_locals shadowed (name set add seen v, acc :: [v])
@@ -167,10 +168,10 @@ fn :: fn def arity [RType] => Int
         | has variadic param params => 999
         | otherwise => list len params
 
-fn :: collect fn arities [RFnDef] (RNameMap [Bool]) => [RArityEntry]
+fn :: collect fn arities [RFnDef] (KeyMap String [Bool]) => [RArityEntry]
       collect fn arities [] _ = builtin arity entries
       collect fn arities ((FnDef name params _ _):fs) tmap =
-        [ArityEntry name (fn def arity params) (name map get tmap name [])] :: (collect fn arities fs tmap)
+        [ArityEntry name (fn def arity params) (key map get tmap name [])] :: (collect fn arities fs tmap)
 
 fn :: collect variant arities String [RVariant] => [RArityEntry]
       collect variant arities _         []         =  []
@@ -199,5 +200,5 @@ fn :: collect type arities [RTypeDef] => [RArityEntry]
       collect type arities ((TypeDef name tdps vars fields):ts) =
         [ArityEntry name (field list count fields) []] :: (collect variant arities name vars) :: (collect field arities fields) :: (collect type arities ts)
 
-fn :: lookup arity in (RNameMap [RArityEntry]) String => Int
-      lookup arity in arities target =  lookup arity (name map get arities target []) target
+fn :: lookup arity in (KeyMap String [RArityEntry]) String => Int
+      lookup arity in arities target =  lookup arity (key map get arities target []) target
