@@ -24,9 +24,10 @@ program does and what it costs, not by how the compiler obtains it (ADR-0048). T
 A change of the compiler SHALL keep every one of them (point 13). FR-COMP-047 states the same
 guarantees without the limits that some of them have today.
 
-1. **Small functions and tuples (`OPT-001`).** A call of a function whose body is one arithmetic or
-   bitwise expression costs no call. A function that gives a tuple which the caller takes apart at
-   once (`a, b, c, d = f …`, `v_(0), v_(1) = f …`) allocates no tuple.
+1. **Small functions and tuples (`OPT-001`).** A call of a function of one clause whose body is one
+   arithmetic or bitwise expression, given names or whole numbers, costs no call. A function of one
+   clause that gives a tuple of such expressions, which the caller takes apart at once
+   (`a, b, c, d = f …`, `v_(0), v_(1) = f …`), allocates no tuple.
 2. **Tail calls (`OPT-002`, `OPT-015`, `OPT-017`, `OPT-019`).** A call in tail position, to the same
    function or to another, SHALL run in constant stack and constant memory for any number of rounds.
    The caller's values are freed and its frame released before control passes; no work follows the
@@ -37,8 +38,9 @@ guarantees without the limits that some of them have today.
    alive, counts stay above one, and updates in place start to copy: memory grows with the square of
    the input.)
 4. **The last use (`OPT-003`, `OPT-023`).** A heap value is freed at its last use, with no count
-   touched on a read (FR-COMP-002). A name that is used once, as an argument, is given to the callee
-   with no second holder, so the callee may update it in place.
+   touched on a read (FR-COMP-002). A name that is bound once and mentioned once in its
+   clause, as a plain argument of a call bound to a name, is given to the callee with no second
+   holder, so the callee may update it in place.
 5. **Tensors (`OPT-004`, `OPT-005`, `OPT-011`, `OPT-012`).**
    - A tensor of one or two dimensions is allocated and filled in one pass over its elements.
    - An element read or write, a row or column read or write, and a map in place allocate nothing
@@ -63,9 +65,10 @@ guarantees without the limits that some of them have today.
    tensor maps, given a declared function or a lambda that captures nothing, call it directly, as a
    loop that reuses its frame.
 10. **Field reads, matches and borrowed parameters (`OPT-016`, `OPT-018`).** A field read costs no
-    call, and the record is neither copied nor freed. A parameter that the callee only matches is
-    borrowed: the caller passes it with no count and the callee does not free it. Borrowing never
-    costs a tail call (point 3).
+    call, and the record is neither copied nor freed. A parameter that every clause of the callee
+    only matches with a pattern is borrowed: the caller passes it with no count and the callee does
+    not free it. Today this holds for functions that are only called directly and do not call
+    themselves. Borrowing never costs a tail call (point 3).
 11. **Lists, records and texts that grow (`OPT-007`, `OPT-020`, `OPT-021`, `OPT-022`).**
     - `a:b:c:xs` allocates once.
     - A list rebuilt from the heads and the tail that a pattern of the same clause took apart is the

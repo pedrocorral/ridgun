@@ -23,6 +23,7 @@ automated_in:
   - tests/cases/names/long_names_that_differ_in_the_middle_are_each_their_own.ridgun
   - tests/cases/numbers/real_as_text_and_as_bits_is_exact.ridgun
   - tests/cases/numbers/real_to_bits_of_an_int_fails.ridgun
+  - tests/cases/perf/a_text_grown_by_plus_in_a_tail_call_takes_linear_time.ridgun
   - tests/cases/perf/append_through_borrowing_callee.ridgun
   - tests/cases/perf/calls_with_eight_or_more_parameters_cost_like_seven.ridgun
   - tests/cases/perf/field_reads_and_small_calls.ridgun
