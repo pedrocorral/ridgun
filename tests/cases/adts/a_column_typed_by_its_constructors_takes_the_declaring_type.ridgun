@@ -1,0 +1,28 @@
+-- @tests TS-COMP-046
+-- aspect: result, neighbours
+-- case: alternatives whose column has no type the walk knows take the type that declares the constructor they write: `Some j`/`Nothing` the built-in `Maybe`, `Box n`/`NoBox` the program's `Maybe` named like it, and `Leaf`/`Node` a type with a parameter, read with the argument of the column; each set covers its type and builds. The check keeps the types by name apart from the type that declares each constructor (`RCovTable`), and the column is that type (`ColumnDeclared`); up to 1.1.68 the declarers were in the map of the types under `of:<constructor>`, and the column had the type named `of:<constructor>`
+-- source: FR-COMP-046; ADR-0033 rule 2; FINDINGS A164, E37
+-- expect-output:
+--   3 4 0
+--   2
+
+type Maybe = Box Int | NoBox
+type Tree A = Leaf | Node (Tree A) A (Tree A)
+
+fn :: unbox Maybe => Int
+      unbox m =  m ->
+        | Box n => n
+        | NoBox => 0
+
+fn :: size (Tree Int) => Int
+      size t =  t ->
+        | Leaf => 0
+        | Node l _ r => (size l) + 1 + (size r)
+
+fn :: main => ()
+      main =
+        k = (Some 3) ->
+          | Some j => j
+          | Nothing => 0
+        echo k (unbox (Box 4)) (unbox NoBox)
+        echo (size (Node (Node Leaf 1 Leaf) 2 Leaf))

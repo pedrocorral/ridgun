@@ -1,0 +1,16 @@
+-- @tests TS-COMP-046
+-- aspect: errors, context
+-- case: the step of an agent over a type with a parameter (`Tree A`) whose clauses write `Leaf` only does not build, and the error names the constructor no clause takes, with its fields; the constructors are those of the type that declares them (`cover ctor declarer`, FINDINGS E37)
+-- source: FR-COMP-046; FINDINGS A164, E37
+-- expect-build-error: in function 'grow': the clauses do not take every value: no clause takes the value '(Node _ _ _)'
+
+type Tree A = Leaf | Node (Tree A) A (Tree A)
+
+fn :: grow (Tree Int) Int => Tree Int
+      grow Leaf n =  Node Leaf n Leaf
+
+fn :: main => ()
+      main =
+        a = agent (grow) Leaf
+        send 1 to a
+        stop a

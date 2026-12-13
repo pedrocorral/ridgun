@@ -86,7 +86,8 @@ Built in 1.1.56 (2026-12-12).
   held in the fourth list of the program since 1.1.58, ADR-0042; an `expand type` of the opaque type of
   another module) or a type declaration has an error: those add or drop constructors, and what the check says would follow from them.
 - The type of a column is its declared type when that type has every constructor the column writes;
-  else the type that declares the constructor written (`of:<constructor>` in the table). A type of the
+  else the type that declares the constructor written (the map of the declarers of the constructors,
+  apart from the map of the types since 1.1.68.13; up to then `of:<constructor>` in one map). A type of the
   program named like a built-in one (ADR-0033 rule 2) shares its name, not its constructors.
 - AC-8: the check found fifteen places in the compiler's own source (FINDINGS A164), none in the
   prelude, one in `stable` (`fmt format clause line`, formatter.ridgun) and four in `hashmap.ridgun`

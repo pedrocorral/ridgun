@@ -4173,7 +4173,7 @@ fn :: typecheck with typedef env (RNameMap String) RProgram [RTypeParts] [RFnDef
 -- step 2). A value no clause takes stops the build, held by the function (`errors in holders` gives
 -- the alternatives to the function that holds them) at the place of the declaration, or for
 -- alternatives at the first constructor they write (cover.ridgun).
-fn :: cover errs (RNameMap RCovType) (RNameMap [String]) [RSigFn] (RNameMap [RTypeBind]) [RTypeError] => [RTypeError]
+fn :: cover errs RCovTable (RNameMap [String]) [RSigFn] (RNameMap [RTypeBind]) [RTypeError] => [RTypeError]
       cover errs _ _ [] _ acc =  acc
       cover errs tab owners ((SigFn (FnDef name ps r cases) ptys rty):fs) fmap acc =
         cover errs tab owners fs fmap (acc :: (cover fn errs tab owners name (cover param types name ptys fmap) cases))
@@ -4216,10 +4216,10 @@ fn :: cover param types String [RType] (RNameMap [RTypeBind]) => [RType]
           | otherwise => []
         | otherwise => ptys map (t => variadic list t)
 
-fn :: cover fn errs (RNameMap RCovType) (RNameMap [String]) String [RType] [RFnCase] => [RTypeError]
+fn :: cover fn errs RCovTable (RNameMap [String]) String [RType] [RFnCase] => [RTypeError]
       cover fn errs tab owners name tys cases =  (cover missing errs tab owners name tys cases) :: (cover unreached errs name (cover captured cases 0) (cover clauses unreached tab owners tys cases))
 
-fn :: cover missing errs (RNameMap RCovType) (RNameMap [String]) String [RType] [RFnCase] => [RTypeError]
+fn :: cover missing errs RCovTable (RNameMap [String]) String [RType] [RFnCase] => [RTypeError]
       cover missing errs tab owners name tys cases =  (cover clauses missing tab owners tys cases) ->
         | Nothing => []
         | Some w and str starts with name "__rg_lambda_" => [TcError name (Fault ErrType (cover place cases) (cover alternatives message (list drop w (cover captured cases 0))))]
@@ -4239,22 +4239,28 @@ fn :: cover unreached errs String Int [[RPattern]] => [RTypeError]
 -- variants, or its name for a record; a union has its own and those of every type it reaches, each
 -- name once (FR-COMP-045 point 5); a member type without constructors (`Int`) is one constructor of
 -- the union, written `(Int n)`. A type without constructors (`Channel`) has values without end.
-fn :: cover table of [RTypeDef] [RTypeParts] => RNameMap RCovType
+fn :: cover table of [RTypeDef] [RTypeParts] => RCovTable
       cover table of tdefs parts =
         own = cover own table tdefs parts NameMapEmpty
-        cover union table tdefs (typedef map tdefs NameMapEmpty) own own
+        CovTable (cover union table tdefs (typedef map tdefs NameMapEmpty) own own) (cover ctor declarers tdefs parts NameMapEmpty)
 
 fn :: cover own table [RTypeDef] [RTypeParts] (RNameMap RCovType) => RNameMap RCovType
       cover own table ((TypeDef n tps vs fs):ds) ((TypeParts _ vtys ftys):ps) acc =
-        ct = CovType tps (cover own ctors n vs vtys ftys)
-        cover own table ds ps (cover ctor keys (cover table put acc n ct) ct (cover own ctors n vs vtys ftys))
+        cover own table ds ps (cover table put acc n (CovType tps (cover own ctors n vs vtys ftys)))
       cover own table _ _ acc =  acc
 
--- Each constructor names the type that declares it, under `of:<constructor>`: the program's after the
+-- The type that declares each constructor, by the name of the constructor: the program's after the
 -- built-in ones, so a constructor of the program hides a built-in one of its name (ADR-0033 rule 2).
+-- Up to 1.1.68 it was in the map of the types, under `of:<constructor>` (FINDINGS E37).
+fn :: cover ctor declarers [RTypeDef] [RTypeParts] (RNameMap RCovType) => RNameMap RCovType
+      cover ctor declarers ((TypeDef n tps vs fs):ds) ((TypeParts _ vtys ftys):ps) acc =
+        cs = cover own ctors n vs vtys ftys
+        cover ctor declarers ds ps (cover ctor keys acc (CovType tps cs) cs)
+      cover ctor declarers _ _ acc =  acc
+
 fn :: cover ctor keys (RNameMap RCovType) RCovType [RCovCtor] => RNameMap RCovType
       cover ctor keys acc _ [] =  acc
-      cover ctor keys acc ct ((CovCtor k _):cs) =  cover ctor keys (name map put acc ("of:" + (cover ctor name k)) ct) ct cs
+      cover ctor keys acc ct ((CovCtor k _):cs) =  cover ctor keys (name map put acc (cover ctor name k) ct) ct cs
 
 fn :: cover own ctors String [RVariant] [[RType]] [RType] => [RCovCtor]
       cover own ctors _ [] _ [] =  []
