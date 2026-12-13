@@ -43,8 +43,8 @@ functions of the prelude (FR-COMP-024), `real to bits` and `real from bits` are 
 | `real to bits x` | `Real => Int` | the 64 bits of x (IEEE 754 binary64) as an `Int` |
 | `real from bits n` | `Int => Real` | the `Real` with those 64 bits |
 
-- `real to str` writes `0.1`, not `0.1000000000000000055`. For the three values that are not
-  numbers it writes `inf`, `-inf` and `nan`.
+- `real to str` writes `0.1`, not `0.1000000000000000055`. For the two infinities and for
+  the value that is not a number it writes `inf`, `-inf` and `nan`.
 - `str to real` takes a tie to the even `Real`. It ignores the spaces around the number. It reads
   `inf`, `-inf` and `nan`.
 
@@ -53,6 +53,8 @@ gives 0.0**. A number is the whole of the text, and it is made of:
 - a sign or none;
 - digits with a point or without, one digit at least (`12`, `12.`, `.5`);
 - an exponent or none (`e` or `E`, a sign or none, one digit at least).
+
+`inf`, `-inf` and `nan` are numbers for this rule too.
 
 So `abc`, an empty text, `-`, `.`, `1e`, `e5`, `--1` and `12abc` all give 0.0. A number too large
 gives `inf`; one too small gives 0.0.

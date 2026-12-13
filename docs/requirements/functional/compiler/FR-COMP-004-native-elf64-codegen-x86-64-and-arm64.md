@@ -25,11 +25,14 @@ Until 2026-12-13 this text named the source files that did each part. It now say
 what the build may use; which file does it is the design's matter (ADR-0048).
 
 ## Statement
-1. **Pure Ridgun.** The compiler, `stable` and every tool of the repository are written in Ridgun.
-   The runtime of a program is written once, by hand, in LLVM IR (ADR-0013). The repository holds
+1. **Pure Ridgun.** The compiler and `stable`, with every command they give, are written in
+   Ridgun. The runtime of a program is written once, by hand, in LLVM IR (ADR-0013). Around them
+   the repository holds shell scripts (they build the runtime and run the tests) and the
+   JavaScript of the editor extensions; no build of a program reads them. The repository holds
    no source of Rust and no manifest of its tools, and no source of the compiler holds Rust text
-   or runs `rustc`. The one source in C is the host on which the tests of the wasm32 target run a program
-   (`tests/wasm/wasi-host.c`, FR-COMP-026); no build of the compiler or of a program reads it.
+   or runs `rustc`. The one source in C is the host on which the tests of the wasm32 target run
+   a program (`tests/wasm/wasi-host.c`, FR-COMP-026); no build of the compiler or of a program
+   reads it.
 2. **No other compiler.** `ridgunc build` and `ridgunc run` write a standalone executable without
    running `rustc`, `clang` or `gcc`. There are two ways to make the machine code, and a program
    gives the same output built either way (FR-COMP-043 point 4):

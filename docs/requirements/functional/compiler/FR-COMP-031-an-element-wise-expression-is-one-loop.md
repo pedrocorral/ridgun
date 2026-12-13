@@ -81,7 +81,7 @@ verified_by: [TS-COMP-031]
              rounds a b (k - 1)
    ```
 7. **In place.** A tensor the expression reads for the last time, and that nothing else holds, takes
-   a result instead of a new tensor. A tensor with another name or owner is never written.
+   a result instead of a new tensor. A tensor with another name or owner is never taken so.
 8. **The instructions of the machine.** A program built the LLVM way holds the loop itself, on bare
    elements of the machine type, in three versions: plain x86-64, AVX2 and AVX-512. It runs the
    widest the machine has; `RIDGUN_CPU=2` or `RIDGUN_CPU=3` in the environment keeps it at the plain
@@ -147,8 +147,8 @@ verified_by: [TS-COMP-031]
       other holders and the caller do not see the write (FR-COMP-010, deviations).
 15. **Errors.** At compile time: tensors of different element types, a tensor of a type that is not
     a number, a `Real` tensor with an `Int` number or with an operator other than `+ - * /`,
-    subscripts that do not fit. At run time: tensors whose numbers of elements differ stop the
-    program with `runtime error: element-wise expression: the shapes differ`.
+    subscripts that do not fit. At run time: tensors whose shapes differ stop the program with
+    `runtime error: element-wise expression: the shapes differ` (1.1.68: not `[2, 3]` and `[3, 2]`).
 
 ## Rationale
 The cryptography of the libraries used tensors as arrays and did every step element by element on
@@ -215,7 +215,7 @@ columns, images, hashes and counting.
 24. **AC-24**: twelve statements in a row that each read a `Tensor[U8]` and a `Tensor[U64]` by index
     give the values of the statements done one by one (a loop with tensors of several element types
     takes at most 20 tensors; the statements after them make another loop). One expression with more
-    than 20 tensors of several types does not build.
+    than 20 tensors of several types does not build (a limit of the installed compiler).
 16. **AC-16**: every integer operator on `U8`, `U16`, `U32` and `U64` tensors gives the value of its
     definition (`src/test/ridgun/test operator matrix.ridgun`, rows `E`).
 25. **AC-25**: after `a_i = a_i + b_i` on two `Tensor[U32 * 16]` of 1 and 2, every element of `a` is
@@ -267,8 +267,8 @@ columns, images, hashes and counting.
 ## Not in scope
 - Signed packed types (`I8`, `I16`, `I32`): they keep 64 bits per element.
 - Comparisons inside an element-wise expression; reductions other than sum, smallest and largest.
-- An expression with tensors of several element types reads at most 20 (one type: any number).
-  The installed compiler refuses the 21st only when its type is not that of the 20th.
+- **Limit of the installed compiler** (FR-COMP-047 point 14 has none): an expression of several
+  element types reads at most 20 tensors; the 21st is refused when its type is not the 20th's.
 - Statements that give one number, or write by index, do not share a loop with their neighbours.
 - A loop that runs several times and also gives one number, writes by index or reads along rows runs
   element by element.

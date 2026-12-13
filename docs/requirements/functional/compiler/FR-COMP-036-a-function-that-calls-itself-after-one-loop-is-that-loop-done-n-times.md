@@ -82,8 +82,8 @@ of the ways of writing this rule takes.
 
    A step that writes in place may read a fixed tensor by index when that tensor shares no
    elements with any tensor the step writes.
-   - Two parameters may hold one tensor, or two views of one block of elements, and a write is
-     seen under both names (ADR-0020). A name does not say which.
+   - Two parameters may hold one tensor, and a write is seen under both names (ADR-0020). A
+     name does not say whether they do.
    - So the program asks when the step is entered, once for all the times: are the elements of
      the tensor read by index apart from the elements of every tensor written? When they are
      not, the function runs as written.
@@ -107,7 +107,8 @@ of the ways of writing this rule takes.
      (`rounds a b 0 = (a, b)`).
    - The function may have branches after the stops and before the step that read only fixed
      things.
-8. **Telling.** `ridgunc steps <file>` prints one line for each function with a clause that ends
+8. **Telling.** (FR-COMP-047 point 14 asks a line for every function that calls itself.)
+   `ridgunc steps <file>` prints one line for each function with a clause that ends
    in a loop on tensors and a call of itself: `name: taken`, or `name: not taken: ` and the first
    reason. The reason is said so that the programmer knows what to change ("the loop reads a
    tensor that is no parameter of the function: give it as a parameter").
@@ -176,8 +177,8 @@ of the ways of writing this rule takes.
 14. **AC-14 (several stops)**: a step with two stops that count (two numbers that move, or a
     literal clause and a branch) is taken. It gives the values of the function as written for
     every pair of a counter 0 to 7 and a bound 0 to 9, with new names and in place.
-15. **AC-15 (its own condition)**: a step under `| k > 0` or `| i != top`, with the stop in the
-    next clause or after the branches, is taken and gives the values of the function as written.
+15. **AC-15 (its own condition)**: a step under `| k > 0` or `| i != top`, with the stop after
+    it as `| otherwise =>`, is taken and gives the values of the function as written.
 16. **AC-16 (`==` with any step)**: `k == 0` with a step of 2 is taken when `k` is even and above
     0, and runs as written when it is odd (a second stop ends it). It gives the values of the
     function as written in both.
@@ -189,8 +190,8 @@ of the ways of writing this rule takes.
     for a clause with a loop and a call of itself that is no step.
 20. **AC-20 (a table read by index in a step in place)**: `a_i = a_i + tab_(p_i)` in a step that
     writes `a` is taken when `tab` and `p` share no elements with `a`, and gives the values of
-    the function as written. Called with `a` itself as the table (`f a a p k`), or with a view of
-    `a`, it gives the values of the function as written too (it runs as written). `ridgunc steps`
+    the function as written. Called with `a` itself as the table (`f a a p k`), it gives the
+    values of the function as written too (it runs as written). `ridgunc steps`
     says it is taken.
     The three criteria that follow are the next step of this requirement and are not done
     (State). Until they are, points 3 and 5 and "Not in scope" say what holds: a number or a stop
@@ -268,3 +269,6 @@ Checked on 1.1.68, 2026-12-13.
 - 2026-12-13: restated as behaviour (ADR-0048). Point 8 said "the lines come from the code that
   decides, not from a second reading"; it now says that a line and the build never differ. "Not
   in scope" no longer names the parts of the compiler that read the function.
+- 2026-12-13: compared with FR-COMP-010 and FR-COMP-038. Point 6 and AC-20 spoke of views of a
+  tensor; a row, a column and a block read are copies, and the language has no view. AC-15 put
+  the stop "in the next clause"; a guard block ends in `otherwise`, so that form does not build.

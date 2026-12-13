@@ -17,7 +17,8 @@ verified_by: [TS-COMP-018]
 
 ## Statement
 1. **Numeric element types.** A tensor of numbers stores one 64-bit number per element, except
-   `Tensor[U8]` and `Tensor[Byte]`, which store one byte per element (FR-COMP-022). The numeric
+   the packed types: `Tensor[U8]` and `Tensor[Byte]` store one byte per element (FR-COMP-022),
+   `Tensor[U16]` two and `Tensor[U32]` four (FR-COMP-031 point 4). The numeric
    element types, written as `Tensor[T * n ...]`, `Tensor[T]` or `Tensor(T, n ...)` in a type or
    in an allocation expression, are `Int`, `Byte`, `U8`, `U16`, `U32`, `U64`, `I8`, `I16`, `I32`,
    `I64`, `Usize`, `Real` and `Float`. The element type of a `Tensor_GPU` is one of them.
@@ -53,3 +54,5 @@ compiler does not follow it.
 - 0.9.37 (`FR-COMP-020`): `Tensor` accepts any element type, and only `Tensor_GPU` keeps the
   rule. Before 0.9.37 the compile error of point 2 also applied to `Tensor`.
 - 2026-12-13 (ADR-0048): history moved here.
+- 2026-12-13: point 1 named `U8` and `Byte` as the only packed types; FR-COMP-031 point 4 packs
+  `U16` and `U32` too (checked on 1.1.68 with `tensor bytes`).

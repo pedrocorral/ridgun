@@ -37,7 +37,8 @@ nothing else (the design: `docs/compiler/design/16-optimizations.md`).
    record, a constructor, a tuple, a list). The memory of the value may be used again for a value of
    the same size. A value that has another holder keeps all its parts.
 4. **A rebuilt value is the value.** A value built from all the parts of another, in order, by the
-   same constructor, is that other value, for every constructor, record, tuple and list.
+   same constructor, is that other value, for every constructor, record, tuple and list. Not a
+   record with a `mut` field: a write tells it from the other, so it is a new one (FR-COMP-037).
 5. **A value only taken apart is never built.** A tuple, a record or a constructor value that is
    built and only taken apart where the compiler sees both allocates nothing, also across a call
    that was inlined.
@@ -48,7 +49,7 @@ nothing else (the design: `docs/compiler/design/16-optimizations.md`).
    clause matches with a pattern. No list of functions is excluded by hand; point 1 and the rule
    that finds who keeps what are enough.
 8. **No name.** The compiler tests the name of no function to obtain speed. What a built-in does
-   with each parameter (keeps it, only reads it, gives it back changed, reads it in pieces) is a
+   with each parameter (keeps it, only reads it, gives it back changed) is a
    fact of its declaration, and a function written in Ridgun with the same facts gets the same code.
 9. **No size at which a guarantee stops.** No guarantee ends silently at a number of parameters, of
    locals or of arguments. A size may change how many registers are used; it does not change whether
@@ -85,8 +86,8 @@ nothing else (the design: `docs/compiler/design/16-optimizations.md`).
     their pieces on the processors that are free.
     - Pieces that cost: `n` independent pieces of equal cost on `n` or more free processors take
       about the time of one piece, for every `n` from 2 up. No length of a list is too short.
-    - Pieces that cost little: the parallel form takes no more than the sequential form plus a
-      small fixed cost. A program is never slower for having said `||`.
+    - Pieces that cost little: the parallel form takes at most 1.1 times the sequential form
+      plus a small fixed cost (the workers are started once). `||` never costs more than that.
     - The order of the results, and the result, are those of the sequential form (FR-COMP-001).
     - Memory: the peak memory grows with the number of processors in use, not with the number
       of pieces.

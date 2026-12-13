@@ -29,10 +29,11 @@ nothing else, on Linux, macOS and Windows.
 1. **`--target` for several systems in `ridgunc build` and `stable built`.**
    - `ridgunc build [--target <target>] <entry.ridgun> -o <out>` and
      `ridgunc build --so [--target <target>] <lib.ridgun> -o <out>` take these targets:
-     - `x86_64-linux` (the default on Linux `x86_64`): `ELF64`, `EM_X86_64 = 62`, an executable
-       and a `.so` shared library.
-     - `arm64-linux` / `aarch64-linux`: `ELF64`, `EM_AARCH64 = 183`, an executable and a `.so`
-       shared library.
+     - `x86_64-linux` (the default on Linux `x86_64`): `ELF64`, `EM_X86_64 = 62`, an executable.
+       No shared library: `--so` for a Linux target stops with a message (ADR-0016,
+       FR-COMP-006 point 1).
+     - `arm64-linux` / `aarch64-linux`: `ELF64`, `EM_AARCH64 = 183`, an executable. No shared
+       library, as above.
      - `x86_64-macos` / `macos-x86_64`: **macOS 64-bit `Mach-O`**, `MH_MAGIC_64 = 0xFEEDFACF`,
        `CPU_TYPE_X86_64 = 0x01000007`, an executable and a `.dylib` dynamic library.
      - `arm64-macos` / `macos-arm64` / `aarch64-macos`: **macOS Apple Silicon 64-bit `Mach-O`**,
@@ -98,10 +99,11 @@ nothing else, on Linux, macOS and Windows.
    - When `/usr/bin/opt`, `/usr/bin/llc` or `/usr/bin/ld` is not on the host machine (or when the
      target is not the host), `ridgunc` writes the native file itself, with its own encoders of
      machine code in pure Ridgun (x86-64, ARM64, Mach-O, PE). It then depends on no outside tool.
-   - `ridgunc` looks for an imported library in `.stable/deps/`, `target/`,
+   - Outside a project, `ridgunc` looks for an imported library in `.stable/deps/`, `target/`,
      `src/main/ridgun/lib/`, `~/.omni/lib/` and `~/.local/lib/ridgun/`. So a `ridgunc` or a
-     `stable` downloaded alone finds the standard libraries that `omni setup` installed, from any
-     working folder.
+     `stable` downloaded alone finds the standard libraries that `omni setup` installed, for a
+     file that stands alone. Inside a project (a folder with a `build.ridgun`) only the packages
+     the project declares are seen, and the two home folders are not looked into (FR-COMP-029).
 
 ## Rationale
 A developer on Linux, macOS (Intel and Apple Silicon) or Windows downloads `omni`, `ridgunc` and
@@ -125,9 +127,10 @@ project.
    `x86_64-windows` no `syscall` instruction is left (the two `0F 05` byte pairs inside
    `mov edi, 0x50F00` are not instructions).
 3. **AC-3 (a build with no outside tool; libraries found in `.omni/lib`)**: given a machine
-   without `/usr/bin/llc`, or a standalone project outside the repository of the compiler, when
-   `ridgunc build` or `ridgunc check` runs, it finds the imports in `~/.omni/lib/` /
-   `~/.local/lib/ridgun/` and writes native executables with no outside compiler tool.
+   without `/usr/bin/llc`, or a file with no `build.ridgun` outside the repository of the
+   compiler, when `ridgunc build` or `ridgunc check` runs, it finds the imports in
+   `~/.omni/lib/` / `~/.local/lib/ridgun/` and writes native executables with no outside
+   compiler tool.
 4. **AC-4 (`ridgunc` and `stable` given out for every system)**: `ridgunc` builds both
    `src/main/ridgun/ridgunc/main.ridgun` and `src/main/ridgun/stable/main.ridgun` into standalone
    files for Linux (`ELF64`), macOS (`Mach-O 64`) and Windows (`PE32+` `.exe`).
@@ -163,9 +166,6 @@ project.
 ## Deviations of the installed compiler
 Checked on 1.1.68, 2026-12-13. The text above is the rule; these are the places where the
 compiler does not follow it.
-- Point 1, a `.so` for Linux: `ridgunc build --so` for `x86_64-linux` and `arm64-linux` stops
-  with "shared libraries … are not supported (ADR-0016); use a .ridgunlib". This text and
-  ADR-0016 contradict each other; the compiler follows the ADR.
 - Point 1, ARM64: a program with texts or `echo` does not build for `arm64-linux` or
   `arm64-windows` (the ARM64 runtime does not have them yet, TASK-0096). A program of numbers
   builds.
@@ -180,3 +180,7 @@ compiler does not follow it.
   backend-inventory row 27).
 - 2026-12-13 (ADR-0048): restated as behaviour. The names of the source files that write the
   Mach-O and PE formats and that look for libraries left the text.
+- 2026-12-13: compared with FR-COMP-006 and FR-COMP-029. Point 1 gave Linux a `.so`; ADR-0016
+  removed it on 2026-11-17 and the compiler stops with its message, so the point now says so.
+  Point 5 and AC-3 said the home folders are searched from any working folder; FR-COMP-029 hides
+  them from a project, so they now say "outside a project".

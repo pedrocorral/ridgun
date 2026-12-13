@@ -39,9 +39,10 @@ freed is fixed by the program, and is the same in every run.
    given to a parameter that keeps it is moved when this is its last use, and gets one more holder
    when it is not. A value given to a parameter that only reads it changes no count, and the caller
    still holds it. A function reached as a value, and an exported one, keep every parameter.
-6. **A value with more than one holder is never changed in place.** A list, a text or a record that
-   is updated when it has one holder may be written in place (FR-COMP-011, FR-COMP-047); with more
-   holders a new value is made and the others see no change.
+6. **To save a copy, only a value with one holder is changed in place.** A list, a text or a record
+   that is updated when it has one holder may be written in place (FR-COMP-011, FR-COMP-047); with
+   more holders a new value is made and the others see no change. A write the program asks for is
+   another thing: a tensor (point 7) and a `mut` field (FR-COMP-037) are written for every holder.
 7. **A tensor is written through.** A write of an element, a row or a column changes the tensor
    for every holder (FR-COMP-011 point 5): a function that is given a tensor and writes it changes
    the caller's tensor. (The installed compiler does not do so for a write of every element with

@@ -6,7 +6,7 @@ domain: compiler
 status: implemented
 priority: must
 created: 2026-11-12
-updated: 2026-11-12
+updated: 2026-12-13
 depends_on: [FR-COMP-005, FR-COMP-012]
 related: [ADR-0006]
 verified_by: [TS-COMP-025]
@@ -28,9 +28,11 @@ fn :: sign in String => TenantScope          -- the only way other modules get a
 ```
 
 ## Terms
-- **Defining module:** the module named by the `module ::` line above the `opaque type` declaration. A file with
-  no `module ::` line belongs to the main module. Every file that declares the same module name is inside it.
-- **Other module:** any module with another name, including the main module and library modules.
+- **Defining module:** the module of the file that declares the `opaque type`: the name its
+  `module ::` line declares, or, with no such line, the file itself (FR-COMP-012 point 1). Every
+  file that declares the same module name is inside it.
+- **Other module:** every other module, including the main module and library modules. Two files
+  of one base name in two folders are two modules (FR-COMP-032 point 6).
 
 ## Requirements
 1. **Allowed everywhere.** Any module SHALL be able to name an opaque type in signatures, and to hold, pass,
@@ -51,7 +53,8 @@ fn :: sign in String => TenantScope          -- the only way other modules get a
 7. **Opt-in.** A type without `opaque` keeps its present behaviour. `opaque` changes nothing inside the defining
    module and nothing at run time.
 8. **Libraries.** A `.ridgunlib` keeps its source, so the rules hold when a program that imports it is compiled. A
-   native `.so` called from another language does not check them.
+   native library called from another language (a `.dylib`, a `.dll`; Linux has none, ADR-0016)
+   does not check them.
 
 ## Known limit
 `echo` and string interpolation show an opaque value like any other value, with its constructor and fields. The
@@ -71,3 +74,10 @@ use an opaque type to keep a secret out of logs.
 - **AC4.** The main module reads a field of an opaque record with its accessor: rejected.
 - **AC5.** The main module uses `with` on an opaque record, or `expand type` on the opaque type: rejected.
 - **AC6.** Inside the defining module all of the above compile.
+
+## History
+- 2026-12-13: compared with FR-COMP-012 and FR-COMP-032. The terms said that a file with no
+  `module ::` line belongs to the main module, and that another module is one with another name.
+  By those two requirements such a file is its own module, and two files of one name in two
+  folders are two modules; the constructor of an opaque type of an imported file is private to
+  it (checked on 1.1.68).

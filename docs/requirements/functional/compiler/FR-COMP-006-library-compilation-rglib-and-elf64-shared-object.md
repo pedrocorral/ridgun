@@ -26,7 +26,8 @@ reusable libraries, in addition to standalone executables. A library is its `.ri
    - The library keeps **all top-level functions and operators (`fn ::`, `op ::`) and all type
      definitions (`type`, `expand type`)** of the module, whether the module itself uses them or
      not. A program that imports the library can call every function and every record accessor
-     of the module: none is left out.
+     of the module: none is left out. What an `opaque type` keeps to its module stays private
+     to it (its constructors, its fields, `with`, `expand type`: FR-COMP-025).
    - The output depends on the extension of the output path (or on the default when `-o` is
      omitted):
      - With `-o <path>.ridgunlib` (or the default `<stem>.ridgunlib`): writes a self-contained
@@ -54,15 +55,14 @@ reusable libraries, in addition to standalone executables. A library is its `.ri
      places below. (The order and the folders are those of FR-COMP-028 points 1 and 2, which
      came later and govern; this list is the first one.)
      1. `<current_dir>/<libname>.ridgun` and `src/main/ridgun/lib/<libname>.ridgun`
-     2. `target/lib<libname>.ridgunlib` and `.stable/deps/*/target/lib<libname>.ridgunlib`
-        (the installed compiler, checked on 1.1.68, finds the bundle in these folders under the
-        name `<libname>.ridgunlib`, not with the prefix `lib`)
+     2. `target/<libname>.ridgunlib` and `.stable/deps/*/target/<libname>.ridgunlib`: the
+        name `stable built lib` gives the bundle (point 1, AC-3; checked on 1.1.68)
      3. `.stable/deps/*/src/main/ridgun/lib/<libname>.ridgun`
    - An import may name its package (`import pk.db.mod`), and a bare import found in two
      packages is an error: FR-COMP-028.
    - Importing a library gives the consumer project all of its `type`, `expand type`, `fn ::`,
      and `op ::` declarations. So the consumer can even extend its types further with
-     `expand type` (`FR-COMP-005`).
+     `expand type` (`FR-COMP-005`), except an opaque type (FR-COMP-025).
 
 ## Rationale
 Applications such as web frameworks, database drivers, HTTP routers, and numeric/tensor toolkits
@@ -95,3 +95,7 @@ operators.
 - 2026-12-13: restated as behaviour (ADR-0048). The names of the source files of the compiler
   and of `stable` left the Statement; "public roots" of the call graph and "tree-shaking" became
   what a program that imports the library can call.
+- 2026-12-13: compared with FR-COMP-025 and FR-COMP-028. Point 3 named the bundle
+  `lib<libname>.ridgunlib`; point 1, AC-3 and FR-COMP-028 AC-4 name it `<libname>.ridgunlib`, and
+  that is the file found. Points 1 and 3 now say that an opaque type keeps what FR-COMP-025
+  gives it.

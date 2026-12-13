@@ -49,7 +49,7 @@ type Attrs   = exported: Bool, opaque: Bool, idem: Bool, arch: Bool, mut: Bool, 
 - A built-in is a symbol whose `body` is a row of the registry. No stage asks "is this name a
   built-in": it reads `body`. The registry is data: a list of rows
   `words | signature | runtime symbol or inline operation | flags (waits, hands to a thread, acts) |
-  how each parameter is taken (owned, borrowed), reuses k, reads pieces` (the last three: 16, R3, R11),
+  how each parameter is taken (owned, borrowed), reuses k` (the last two: 16, R3),
   written once (ADR-0032 rule 1, ADR-0033), checked by the build against the exports of the runtime.
 
 ## 3. Types (`front/check/type`)

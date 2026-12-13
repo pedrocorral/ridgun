@@ -52,7 +52,8 @@ when the program calls it. Ridgun never converts a tensor on its own (see "Defer
 6. **Warnings of the build.** An operation on a sparse tensor may give a result whose values are
    mostly not the default (for example `exp`, or adding a constant that is not zero). The build
    then prints a warning. The warning names the function and the operation and says that the
-   result is dense. A warning does not stop the build.
+   result is mostly filled. Its storage stays sparse until the program converts it. A warning
+   does not stop the build.
 7. **Diagnostic mode.** In a diagnostic build, a sparse tensor may enter an operation with a
    density above the threshold of that operation. The program then reports it once for each
    variable, with the function, the variable, the density and the threshold. Outside diagnostic

@@ -69,8 +69,9 @@ its form in memory and its speed.
      has elements that are not numbers.
    - An operand whose element type is not known (a parameter typed `Tensor`) is a build error too.
      So are reading, writing and showing the elements of such a tensor. The reason: what the
-     program must do for each depends on the element type, and the tensor does not carry it at run
-     time (it holds its shape and its elements as 64-bit words).
+     program must do for each depends on the element type, and the tensor does not carry that
+     type at run time. (It carries its shape and, when it is numeric, the kind of its numbers
+     for its text: point 10.)
    - `Tensor_GPU` keeps numeric elements only (the error of FR-COMP-018 stays for it).
 8. **Index out of range.** On every tensor, numeric or not, a read or write with an index outside
    the shape (`i < 0` or `i >= d`) stops the program with
@@ -199,3 +200,6 @@ its form in memory and its speed.
   literal has the dimensions of its rows (point 3).
 - 1.1.56 (FINDINGS A52): a numeric tensor keeps the kind of its numbers at run time, and its text
   is the same wherever it is shown (point 10).
+- 2026-12-13: point 7 said a tensor holds its elements as 64-bit words and nothing of their
+  type; point 10 keeps the kind of the numbers, and FR-COMP-022 and FR-COMP-031 pack `U8`, `U16`
+  and `U32`. Point 7 now agrees with them.

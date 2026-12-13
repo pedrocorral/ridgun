@@ -28,8 +28,11 @@ verified_by: [TS-COMP-032]
    `export web/router`.
 3. **A name said with its module.** `abstract.TableDef` names what `abstract` defines or offers with
    `export`.
-4. **One name in two modules.** A name that two of the modules a module uses offer does not build:
+4. **One name in two modules.** A name that two modules at one place of the order of point 1 have
+   (two imported modules that declare it, or two that offer it with `export`) does not build:
    `'X' is in more than one of the modules this one uses; write the module first, as in 'module.X'`.
+   A name that an imported module declares and another only offers is the first one's
+   (FR-COMP-012 point 3, the tiers).
 5. **A name that does not arrive.** A name of a module that is not imported does not build:
    `'X' is in a module this one does not import: import that module, or the module you import must offer it with 'export'`.
 6. **A file is known by its path.**
@@ -89,3 +92,5 @@ The rule is the one of Haskell: an import brings what the imported module offers
 - 1.1.40 joined the words of a `module ::` line as `pub_internals`. They now declare a submodule
   (point 6).
 - 2026-12-13: restated as behaviour, one idea per sentence (ADR-0048).
+- 2026-12-13: compared with FR-COMP-012. Point 4 did not say that the order of point 1 decides
+  before a name is ambiguous; FR-COMP-012 does, and the compiler follows it.

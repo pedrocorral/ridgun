@@ -32,7 +32,8 @@ verified_by: [TS-COMP-030]
 4. **Element-wise form.** `a_ij <op> b_ij` in a function whose parameters are tensors gives a
    tensor with `<op>` applied to each pair of elements:
    - integer tensors: `xor and or shl shr rotl rotr + - * / %`. `shl` and `shr` use the count
-     modulo 64 and `shr` is logical. `/` and `%` by zero give 0.
+     modulo the width of the element type (64, or 32, 16 and 8 for the packed types:
+     FR-COMP-031 point 3) and `shr` is logical. `/` and `%` by zero give 0.
    - `Real` tensors: `+ - * /`, with the rule of point 2.
    - `%` and the bit, shift and rotate operators on a `Real` tensor, and `+ - * /` between an
      integer tensor and a `Real` tensor, do not build.
@@ -91,3 +92,5 @@ compiler does not follow it.
   time, and 92 of 283 were wrong (Rationale).
 - 2026-12-13: restated as behaviour (ADR-0048). Point 6 no longer names the function of the
   runtime that does the loop.
+- 2026-12-13: point 4 said the count of a shift is taken modulo 64; FR-COMP-031 point 3 takes it
+  modulo the width, and `1 shl 33` on a `Tensor[U32]` is 2 (checked on 1.1.68).

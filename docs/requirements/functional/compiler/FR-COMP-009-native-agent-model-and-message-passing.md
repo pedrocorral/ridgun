@@ -84,8 +84,8 @@ thread forms `spawn` and `join`. An agent is made from an ordinary function or o
      heavy work on the processor.
    - `try receive from ag` looks at the step in work and does not block: it gives `Nothing` while
      the step runs and `Some r` when it has ended. For an agent with state, the state goes from
-     `S` to `S'` when the reply is taken. `receive from ag` waits until the step ends; the thread
-     that waits sleeps.
+     `S` to `S'` when the step ends (points 1 and 7), not when the reply is taken.
+     `receive from ag` waits until the step ends; the thread that waits sleeps.
    - For `||` blocks (a wave of two or more heavy lines that do not depend on each other) and for
      `||map` / `||filter`, the build sorts each function into one of four strategies and chooses
      by it: the work runs in line, one part after another, or on several threads of the system,
@@ -120,8 +120,8 @@ thread forms `spawn` and `join`. An agent is made from an ordinary function or o
    - **`Channel` and `Agent` values with several senders**: a name that holds a `Channel`, an
      `Agent` or a `SinkAgent` can be used in several `send ... to` or `send ... through` calls
      (many senders to one agent, one sender to many worker agents), and the build accepts each
-     use. A value of the heap sent through a channel or to an agent is given away: a use of it
-     after the send stops the build with `UseAfterChannelSendError`.
+     use. A value sent through a channel or to an agent crosses as ADR-0041 says: its tensors
+     are copied, the rest is shared, and the sender keeps its own and may use it after.
 
 ## Rationale
 - **Two kinds of work, two forms.** `||`, `||map` and `||filter` are for a computation that forks
@@ -187,8 +187,8 @@ compiler does not follow it.
 - Point 7, a sink with no `mailbox` option or with `mailbox N block`: a send returns only when
   the step has ended. So an `idem ::` sink without `drop` handles each message at its send, not
   when `main` ends.
-- Point 7, a value sent and used after: `send msg to ag` followed by `echo msg` builds and
-  prints. Only a `mut` name gives the error.
+- Point 7, a `mut` name sent and used after: the build stops with `UseAfterChannelSendError`,
+  though the sender keeps its own (ADR-0041). A plain name builds and prints, as the rule says.
 - Point 1, a step written as a lambda: `agent (s m => s + m) 100` does not build
   ("it keeps Int and gives C"); `agent (s m => f s m) init` with a typed `f` builds.
 
@@ -208,3 +208,7 @@ compiler does not follow it.
   shape of the old state.
 - 2026-12-13 (ADR-0048): restated as behaviour. The names of the parts of the compiler and of the
   runtime that start, poll and await a step, classify a function and keep the pool left the text.
+- 2026-12-13: compared with FR-COMP-020, FR-COMP-037 and ADR-0041. Point 7 said a value sent is
+  given away; ADR-0041 copies what is mutable and the sender keeps its own. Point 6 said the
+  state changes when the reply is taken; it changes when the step ends (`agent state` after two
+  sends gives the state after both; checked on 1.1.68).

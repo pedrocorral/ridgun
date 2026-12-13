@@ -21,14 +21,18 @@ checked on the installed compiler (1.1.68) and agrees with FR-COMP-011.
 
 ## Statement
 1. **The type.** A tensor holds elements of one type, side by side in one block of memory.
-   - `Tensor[T]`: elements of type `T` (`Byte` or `U8`, `U32`, `U64`, `Int`, `Real`), any rank.
+   - `Tensor[T]`: elements of type `T`, any rank. `T` is any type (FR-COMP-020); the numeric
+     ones are those of FR-COMP-018, and this requirement is about them.
    - `Tensor[T^k]`: rank `k`, sizes not said (`Tensor[Byte^4]`).
    - `Tensor[T * d1 * … * dk]`: each size a number above 0, or free (`0` or `_`), or, in the
      parameter of a clause, a name that takes the size: `(Tensor[U64 * 16] v)`,
      `(Tensor[Byte * f * c] m)`.
    - An integer element keeps every bit of its type; none passes through a `Real`.
 2. **Subscripts.**
-   - `m_(i)`, `m_(i, j)` and `m_ij` read an element.
+   - `m_(i)` and `m_(i, j)` read an element. `m_ij`, with letters, stands for every element:
+     inside an expression it is element-wise, and alone (`x = m_ij`) it is a copy of the tensor
+     (FR-COMP-031 point 1, FR-COMP-022). **Deviation of the installed compiler** (checked on
+     1.1.68): `x = m_ij` alone gives the same tensor, not a copy; a write to `x` changes `m`.
    - `m_(i) = e` and `m_(i, j) = e` write it. The write changes the tensor itself, for every name
      that holds it (FR-COMP-002 point 7). (This text said "in place when it has one holder"; the
      compiler and FR-COMP-011 write through.)
@@ -39,8 +43,9 @@ checked on the installed compiler (1.1.68) and agrees with FR-COMP-011.
    - `m_(r,) = v` and `m_(,c) = v` write a row and a column of `m` itself with the elements of `v`;
      a later write to `v` does not change `m`.
    - **Limit of the installed compiler** (checked on 1.1.68): a column is read and written on
-     `Tensor[U64]`; on `Tensor[U32]` the build says that it is not available. A row is read and
-     written on both.
+     `Tensor[U64]`; on `Tensor[U32]` and `Tensor[U8]` the build says that it is not available,
+     and so does a map over the rows of a `Tensor[U8]` (FR-COMP-022). A row is read and written
+     on the three.
 3. **Maps over a tensor.**
    - `map f m_ij` and `map f in m_ij` apply `f` to every element of `m`; with `in` the results are
      written into `m` itself.

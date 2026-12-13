@@ -57,7 +57,8 @@ block lives for that statement (FR-COMP-031 point 16, FR-COMP-047 point 16).
 - A `Part k` of a value built in view is the atom it was built with. A `Switch` on such a value is
   its arm. An `Apply` of a closure built in view with all its arguments is a `Call`.
 - A value built from all the parts of `x`, in order, by the constructor `x` is known to have on this
-  path, is `x`. For a list: the first part put before the rest of the same list is that list.
+  path, is `x`. For a list: the first part put before the rest of the same list is that list. Not
+  when the type has a `mut` field: a write tells the two apart (FR-COMP-037), so it is a new value.
 - A list written before a list written before `xs` is one list written before `xs`.
 - A `Let` whose variable nobody reads and whose right side cannot act is removed.
 
@@ -89,10 +90,10 @@ generator writes `!invariant.load` and `noalias` from those two facts and from n
 the index that the most reads step by one. The operation of a loop is chosen outside it: the body
 holds no choice of operation (06, the table of `ScalarOp`).
 
-**R11. A built-in that reads a text in pieces is given the pieces.** A row may say `reads pieces`.
-Given a concatenation that nothing else uses, `simplify` hands the pieces to the entry and the
-concatenation is never built. What an entry remembers between calls (the first block of a hash) is
-inside the entry.
+**R11. No rule.** The catalog's `OPT-006` was a hash built into the compiler that was given the
+pieces of a concatenation. SHA-256 is code of the crypto library since 1.0.56 (FR-COMP-022,
+FR-COMP-034), and no built-in reads a text in pieces: a row has no such column, and `simplify` has
+no such identity. The number stays so that R12 to R15 keep theirs.
 
 **R12. A function that calls itself last is an entry and a round.** When every call a function makes
 of itself is a tail call, `entry and round` writes it as two functions with one body. Callers
@@ -235,7 +236,7 @@ second takes the components callers first (the order of `common/graph`, turned).
 of `layout function`.
 | Leaf | Takes | Gives | Never |
 |---|---|---|---|
-| `known values`, `rebuilt values`, `unused values` | a function | the identities of R6, R11 | reads the name of a function; changes what the program gives |
+| `known values`, `rebuilt values`, `unused values` | a function | the identities of R6 | reads the name of a function; changes what the program gives |
 | `known function sites` | the program, the recursion shape of each function | every call that gives a known function to a `same` parameter the callee only applies or hands on | copies |
 | `copy for` | the program, such a call | the program with the copy for that pair, made once, and the call sent to it | makes a second copy for one pair |
 | `calls left` | the program | the number of `Apply`s and of such calls | — |
@@ -256,7 +257,7 @@ of `layout function`.
 | OPT-003 drops at the last use | `own` steps 3 and 4 | 06 own |
 | OPT-004 a tensor allocated at once | each tensor form is one `Prim` or one entry | 06 |
 | OPT-005 tensor reads and writes without allocation; a write seen by the caller | the form is a `Prim` with kind and rank from the type; R5 | 06, R5 |
-| OPT-006 a hash of a concatenation | R11 | R11 |
+| OPT-006 a hash of a concatenation | nothing: the hash is library code since 1.0.56, and FR-COMP-011 point 6 keeps no guarantee for it | — |
 | OPT-007 `a:b:c:xs` built once | R6, third identity | R6 |
 | OPT-008 word operations in registers; full `U64`; a byte of a text read without a copy | a word never counts (`own` step 1) and R8; `repr` keeps today's form of a `U64`; R3 (`borrowed`) | 06, 07 repr, R3 |
 | OPT-009 the frame in registers; direct calls in tensor maps | R8; R7 | R8, R7 |

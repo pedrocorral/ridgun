@@ -52,10 +52,10 @@ guarantees without the limits that some of them have today.
    - Element-wise `+`, `-`, `*`, `and`, `or`, `xor` over two tensors of one shape run as one loop over
      the two buffers with no choice of operation inside the loop and no element boxed. A product of
      two matrices runs with the innermost index stepping by one.
-6. **A hash of pieces (`OPT-006`).** `sha256 raw` writes its 32 bytes with no text of hexadecimal
-   digits and no padded copy of its input. Given a concatenation `a + b` that nothing else uses, it
-   hashes the two pieces and the concatenation is never built; the state after a first piece of 64
-   bytes is remembered.
+6. **A hash of pieces (`OPT-006`).** No guarantee of the compiler since 1.0.56: SHA-256 left it
+   and is a function of the crypto library (FR-COMP-022, FR-COMP-034 AC-5), and the compiler knows
+   no hash (`sha256 raw` with no import does not build; checked on 1.1.68). The point keeps its
+   number. (It said that `sha256 raw (a + b)` never builds the concatenation.)
 7. **Words in registers (`OPT-008`, `OPT-009`, `OPT-013`).** On LLVM, arithmetic, comparison and
    bitwise operations on `Int` and `Bool`, and the locals of a function, run in registers with no call
    of the runtime. A direct call passes its arguments in registers. The frame of a function is given
@@ -99,8 +99,9 @@ guarantees without the limits that some of them have today.
    its pattern, its conditions and its effect, and is indexed in `docs/etc/INDEX.md`.
 2. **AC-2 (tensors)**: allocating `Tensor[U64 * 160000 * 16]` (about 20 MiB) and changing a tensor
    inside a function that gives `()` or `Int` take under 50 ms, and the caller sees the change.
-3. **AC-3 (hash loops)**: 600 000 rounds of `sha256 raw (opad + (sha256 raw (ipad + u)))` and the
-   block compression of Argon2id over tensors run in under 1 s in pure Ridgun.
+3. **AC-3 (loops of a hash on tensors)**: the block compression of Argon2id over tensors (2 000
+   rounds of its permutation) runs in under 500 ms in pure Ridgun. (The 600 000 rounds of
+   `sha256 raw` this criterion had are measured by the crypto library since 1.0.56.)
 4. **AC-4 (field reads and small calls, TS-COMP-011)**: 10 000 000 field reads, 10 000 000 calls of a
    function that matches its record parameter, and 10 000 000 rounds of an empty self tail call run
    in under 400 ms on LLVM (`tests/cases/perf/field_reads_and_small_calls.ridgun`); borrowed

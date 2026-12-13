@@ -50,8 +50,9 @@ means parallel everywhere in Ridgun.
 ### 3. Parallel Higher-Order Built-ins (`||map`, `||filter`)
 - **`||map`** (`xs ||map f`, the collection first as `map`):
   - Evaluates `f x` for the elements of `xs` at the same time, on worker threads over several
-    processors. A list of two or more elements goes to the workers, and each worker has a stack
-    of 64 MB.
+    processors. A list of two or more elements goes to the workers, unless the build runs the
+    function in line as light work (FR-COMP-009 AC-5); the result is the same, and FR-COMP-047
+    point 15 bounds the time. Each worker has a stack of 64 MiB.
   - The result keeps the order of the list: `[f x_0, f x_1, ..., f x_{n-1}]`.
 - **`||filter`** (`xs ||filter p`, the collection first as `filter`):
   - Evaluates the predicate `p x` for the elements of `xs` at the same time, on worker threads
