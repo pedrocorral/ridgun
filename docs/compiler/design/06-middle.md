@@ -1,0 +1,172 @@
+---
+id: DESIGN-COMP-06
+title: The middle — the typed tree to functions in normal form, ownership, loops, inlining
+status: accepted
+related: [ADR-0047, ADR-0009, FR-COMP-002, FR-COMP-009, FR-COMP-031, FR-COMP-034, FR-COMP-035, FR-COMP-036, FR-COMP-037, ADR-0021, ADR-0041]
+read_when: Before writing or changing the lowering, how patterns become tests, how a function value is called, where a value is copied or freed, how loops are fused, or what is inlined.
+---
+# 06 — Stages 7 and 8: lower and optimise
+
+M is defined in 03 §7. Two properties make every pass here short: each variable is defined once, and
+control is a tree of `Let`, `Switch`, `Join`, `Jump`. A pass is a fold over that tree.
+
+## Stage 7 — lowering (`middle/lower/lower`, `match`, `closure`)
+**In:** `Program T`, `Facts`. **Out:** `[MFn]`. It reads types from the nodes; it tests no name.
+
+### Expressions to normal form
+`lower e k`: lower `e`, then give its atom to the continuation `k` (the standard way to make A-normal
+form in one pass). State: one builder `B = next var, next label, lets so far` — fresh variables and
+labels come from it; nobody counts slots or labels by hand.
+- A literal, a local, a global: an atom, no code.
+- `Call s args`: lower the arguments left to right, then `Let v (Call s atoms)`.
+  A built-in whose row says `Inline op` gives `Prim op`; one whose row says `Runtime entry` gives a
+  `Call` of that entry. No other treatment of a built-in exists.
+- `Let p e rest`: a simple pattern binds; any other is `Match [e] [p => rest]`.
+- A tail position is known by the continuation: the same function lowers a body in tail position
+  (`Ret`, `TailCall`) and elsewhere. There is no second copy "for tail".
+
+### Matches to decision trees (`match`)
+The method is Maranget's "Compiling pattern matching to good decision trees" (2008), with the matrix
+functions of `front/check/matrix`.
+1. Rows = arms; columns = scrutinee atoms. Each arm's result is made a `Join` label whose parameters
+   are the locals its patterns bind; an arm is then reached by `Jump`, so no result is copied.
+2. If the first row has only wildcards and bindings: bind, test its condition if it has one (`Switch`
+   on the Bool; the false side continues with the rows below), and jump to its label.
+3. Else choose a column that the first row tests (the leftmost that every row needs, else the
+   leftmost). `Switch` on it: for each constructor in the column, the specialised matrix with the
+   parts of the value as new columns (`Part k`); the default matrix for the rest.
+4. An empty matrix cannot be reached when the cover check passed; it is `Stop` with the no-match
+   message of FR-COMP-017, for the cases the language leaves to run time.
+A value is tested once on any path. Clauses of a function, alternatives and guards all come here.
+
+### Functions as values (`closure`)
+A function value is one kind of object: **code, the number of parameters still wanted, the values
+already given**. Its type is `TFun`, so nothing at run time has to guess what it is.
+- `Lambda`: its free locals are found by one fold; it becomes a new `MFn` whose first parameters are
+  those locals, and the node becomes `Closure sym captured`.
+- `Ref s` (a declared function as a value): `Closure s []`.
+- `Call s args` with fewer arguments than the `Sig` wants: `Closure s args`.
+- `Apply f args` (`f` not known): one `Apply`. The runtime entry compares the number wanted with the
+  number given: equal → call the code; fewer → a new closure with more values; more → call, then
+  apply the result to the rest (the eval/apply scheme of Marlow and Peyton Jones, 2004).
+- `Spread` from T tells where a tuple is opened into arguments; nothing tests a tuple at run time.
+**Replaces:** function values as name texts; the three dispatchers that compare names; `NMatchTuple
+sp 2` as "is a closure"; `__rg_rest__`; the hand lists for arity 0, 1, 2, 3, ≥4.
+
+### Records, unions, tensors
+- `Record`, constructors: `Make sym atoms`. A field read is `Part k`, with `k` from the field's
+  symbol and the record type on the node. There is no table of field names for the whole program.
+- `Inject m e`: by the representation of the union (07, `repr`): often no code.
+- `Tensor` forms: element kind and rank are on the type; each form is one `Prim` or runtime `Call`.
+  A missing type cannot happen (T's verifier); there is no "kind unknown, test at run time".
+- `Each` (an element-wise expression) becomes `Loop` directly: see Loops below.
+
+### Agents, parallel lines, scopes
+- The protocol of agents (FR-COMP-009: mailbox, modes, replies) is written **once**, as functions of
+  the runtime library (Ridgun over the channel entries of the runtime). The lowering emits calls of
+  them (`agent new`, `send`, `ask`, `receive`, `stop`) with the step function as a closure. What crosses is copied as ADR-0041 says, by the type of the value.
+- Whether a step may run on the caller's thread is decided by the mark `waits` of the step function.
+- `Par binds result`: order the binds by their dependencies; each group of independent binds is one
+  runtime call that takes closures and gives their results (FR-COMP-001, FR-COMP-003). Whether a group
+  is worth a thread is one function of the facts; both answers give the same values (rule A7).
+- `Scope kind arg body` (`with timeout`, `with region`): enter, body, leave on every way out; the ways
+  out are the `Ret`s and `Jump`s of the body, found by the fold.
+
+### What the lowering no longer does
+It parses no source: the helpers that are Ridgun code (the general tensor helpers, text to number)
+are files of the runtime library, compiled with the program like the prelude. It writes no memory
+operation: stage 8 does. It runs no optimisation and no reachability.
+
+## Stage 8 — optimise (`middle/opt/…`): M to M, one pass each
+Order: `inline`, `loops`, `reach`, `own`. `own` is last because it is the only one that counts uses.
+
+### Ownership (`own`) — the one home of FR-COMP-002
+Every clone, move, borrow, drop and in-place reuse of the program is written here. The method is
+reference counting placed by liveness, with borrowed parameters and reuse (Ullrich and de Moura,
+"Counting Immutable Beans", 2019; Reinking and others, "Perceus", 2021).
+1. **Which variables count.** From `MType`: a word (Int, Real, Bool, unit, a small scalar) never
+   counts; a heap value does (FR-COMP-002 §3).
+2. **How each parameter is taken**: `owned` (the callee must free or pass it on) or `borrowed` (the
+   caller keeps it). A fixed point over the components of the call graph: start with every parameter
+   borrowed; a parameter becomes owned when the body returns it, stores it in a value, captures it,
+   passes it to an owned parameter, or writes it in place. Functions that can be called through a
+   closure, and exported ones, take everything owned (one calling rule for unknown callers).
+3. **Liveness.** One backward fold over the body gives, for each point, the variables used later.
+   `Join` bodies are not recursive, so one pass is exact.
+4. **Write the operations.**
+   - A counted variable given to an owned position: if it is still live after, `Inc` first (this is
+     the copy); if this is its last use, nothing (this is the move).
+   - Given to a borrowed position: nothing.
+   - A counted, owned variable that is dead at a point and was not given away: `Dec` there. At a
+     `Switch`, a variable live before it and dead in one arm gets its `Dec` at the start of that arm.
+   - `Ret v`: nothing for `v` (returned without a count, as the requirement says).
+5. **Reuse.** A `Dec x` followed on the same path by a `Make` of the same size becomes `Reuse x …`:
+   the runtime writes in place when `x` is the only owner, else allocates. In-place writes of tensors
+   and of `mut` fields (FR-COMP-037) are the same rule: the write takes its target owned.
+6. **Cancel.** An `Inc x` and a `Dec x` with nothing between them that can free `x` are removed.
+What FR-COMP-002 calls RMM1 (no counter touched when the flow is known) is the result of steps 2, 4
+and 6 on such code; RMM2 is what remains. It is one algorithm, not two sets of mechanisms.
+**Open point for the owner:** the text of FR-COMP-002 describes an alias table (`RCmmAlias`) and
+`rg_cmm_drop_unless`. Neither is in the sources or the runtime today. Either the requirement is
+rewritten to state the behaviour (what is counted, when, the traces of its AC2) or the table is
+built. The traces of AC2 are the acceptance test of this pass in both cases.
+**Replaces:** the eleven mechanisms of 00 C6; 276 hand-written memory instructions; the borrow masks
+with their exclusion lists; the plain and tail copies of the drop logic.
+
+### Inlining (`inline`)
+Over the components of the call graph, callees first. A function is inlined at a call when it is not
+in a cycle and its body is under a size given by one named number. Inlining is substitution of atoms
+for parameters and fresh numbers for its variables and labels; its `Ret` becomes a `Jump` to a join
+made at the call. It is by symbol, so a local can never be mistaken for a function.
+
+### Loops (`loops`) — FR-COMP-031, FR-COMP-036, ADR-0021
+A fused loop is a value, never a text:
+```
+type MLoop = space: [MAtom]                    -- the size of each index
+           , reads: [(MAtom, [Int])]           -- a tensor and which indices of the space it uses
+           , body: [(MVar, ScalarOp, [MAtom])] -- scalar steps, each defined once
+           , out: MOut                         -- Fresh kind [Int] | Into MAtom [Int] | Fold ReduceOp
+           , kinds: element kind of each read and of the result, from the types
+```
+- **Made** by the lowering from `Each` of T: the checker already found the index space and typed the
+  scalar body. Recognition happens once, on types.
+- **One table of scalar operations** (`ScalarOp`: what it takes, what it gives for each element kind).
+  The verifier, the kind rules, the printer and each back end fold over it. Nobody restates it.
+- **Joining.** Two `Loop`s in a row over the same space, where the second reads what the first makes
+  at the same indices, become one: the bodies are put end to end and the read becomes a variable.
+  This keeps the invariant that exists today: element `i` of every input is read before element `i`
+  of any result is written.
+- **Writing in place.** A loop whose `out` is `Into t` and that reads `t` at other indices, or reads
+  another tensor that may be the same memory, is legal only if they are apart. That is asked at run
+  time once (`Prim Apart`), with the loops as written on the other branch: a `Switch` in M.
+- **Repeat** (FR-COMP-036). One analysis, `recursion shape`, answers for a function that calls itself:
+  for each parameter, is it a *counter* (changed by a constant toward a stop the first clauses give),
+  a *state* (replaced by a result of the body), or the *same*; and how many times the body runs, when
+  that is a formula. Three users read its answer: the tail call that becomes a jump, the loop done
+  `n` times, the loop of a processor operation. It reads the structure of M, never statements that
+  another pass printed.
+
+### Processor operations and `idem`
+- `arch ::` (FR-COMP-034): the variants are parts of one symbol (03). A call of the operation is a
+  `Call`; `Prim (Cpu instruction)` with vector operands appears only inside the variants. Which
+  variant runs is chosen once at start by the features of the processor: a table of the runtime
+  filled from the `Attrs`. The portable definition is the variant every target has.
+- `idem ::` (FR-COMP-035): a wrapper `MFn` made here from the attribute: look up the arguments in
+  the table of the function; found → return; else call the body and store.
+Both go down through M and L like any code. There is no second lowering that writes LLVM text.
+
+### Reachability (`reach`)
+A worklist from the roots (for a program `main`; for a library its exports; for `--so` the exported
+entries) over the symbols each `MFn` names in `Call`, `Closure` and global atoms. Unreached functions
+are dropped. It runs once, after inlining. Nothing later asks "was this helper kept" to choose code.
+
+## Verifier and printer of M
+Checked after each pass in the test build: each variable defined once and before its uses; each
+`Jump` goes to a `Join` that encloses it with the right number of atoms; every body ends in `Ret`,
+`TailCall`, `Jump` or `Stop`; after `own`, on every path each owned counted variable is given away or
+`Dec`'d exactly once. The last check finds a leak or a double free at build time, at the function
+that has it.
+
+## Cost
+Lowering and each pass are linear in the size of M, except the two fixed points (parameter modes,
+inlining order), which run over the components of the call graph computed once.

@@ -1,0 +1,146 @@
+---
+id: DESIGN-COMP-07
+title: The back end — machine words, one selection table, one assembler, one object, three writers
+status: accepted
+related: [ADR-0047, ADR-0032, ADR-0013, ADR-0015, ADR-0033, FR-COMP-004, FR-COMP-015, FR-COMP-026, FR-COMP-043]
+read_when: Before writing or changing how values lie in memory, how an instruction is chosen or encoded, how the runtime is called, how LLVM IR is made, or how an executable file is written.
+---
+# 07 — Stages 9 to 11: layout, select, write
+
+## The description of values (`common/repr`)
+One file says how every value of the language lies in memory: which values are a word and how (the
+bits of an Int, the two Bools, unit), the header of a block (count, tag, size), the offset of part
+`k`, how a union member is told, the layouts of a text, a list, a tensor of each element kind, a
+closure. It is data and small functions (`tag word of`, `offset of part`, `is word`).
+Stage 9 is its only reader in the compiler. The runtime's IR reads the same numbers from a file
+generated from it, so the two cannot differ. No back end and no other stage writes one of these
+numbers (today they are in `elf64.ridgun`, again as literals in `llvm.ridgun`, and again in the
+ARM64 stubs with another layout).
+
+## The runtime interface (`back/runtime/entries`)
+One table, one row for each entry of the runtime:
+`name | operands: [Kind] | result: Maybe Kind | may wait | may allocate`, with `Kind = Word | Ptr |
+F64 | SlotAddr`. It is generated from the runtime's sources by the script that builds the runtime,
+and the build fails when an entry the compiler names is not exported.
+- **One entry does one operation** (ADR-0032 rule 3). No argument is a code that selects another
+  operation: no `-1…-5` into `match_adt`, no `-10-k` into `adt_field`, no `1000+k` into `hadamard`.
+- Every back end and the LLVM generator read this table. Nobody writes a runtime symbol as a literal.
+
+## Stage 9 — layout (`back/lir/layout`)
+**In:** `[MFn]`, the target. **Out:** `[LFn]` (03 §8), a pool of constants. One fold over M.
+| M | L |
+|---|---|
+| a variable | a `Slot`. Slots are given after the fold from the live ranges (two variables whose ranges do not meet may share one), so the frame size is computed, never counted |
+| `Make s atoms` | `CallRt alloc`, then one `Store` for each part at `offset of part` |
+| `Part k v` | a load at `offset of part k` |
+| `Switch v cases` on a tag / Int / Bool | a load of the tag word, then nested `If`, or a `Block` for each case |
+| `Join l ps first rest` | `Block l { rest }` followed by `first`; a `Jump l atoms` inside `rest` is `Set` of the parameter slots and `Leave l` |
+| `Prim op` | the word operation, or the entry its row names |
+| `Call`, `Closure`, `Apply` | `CallFn`, `CallRt closure new`, `CallRt apply` |
+| `TailCall` | `TailTo`; to itself: `Set` the parameters and `Again` of the function's `Repeat` |
+| `Inc`, `Dec`, `Reuse` | `CallRt` of their entries, or the two-word inline form when `repr` says the count is at a fixed offset |
+| `Loop` | a `Repeat` nest with scalar statements (targets that compile loops), or a call of the runtime's loop interpreter with the loop in its wire form, written by one function `loop wire` (targets that do not). The choice is a column of the target's row |
+| a text or a table | an entry of the constant pool, named by a number; its address is a symbol |
+The verifier of L: every `Leave`/`Again` names an enclosing label; every slot is set before it is
+read on every path; every `CallRt` has the operands of its row.
+
+## Stage 10 — select and encode (`back/gen/…`)
+### One table of selection
+L has few statements, and most are "operands, then a runtime entry". So instruction selection is
+written **once**, generic, over a small description that each target gives:
+```
+type TargetCode = put: Operand, ArgPlace => [Ins]     -- an operand into argument i, or into a scratch register
+                , take: ArgPlace, Slot => [Ins]        -- a result into a slot
+                , call sym, call ptr, jump label, jump if, enter frame, leave frame, tail to
+                , word op: WordOp => [Ins]             -- add, compare, load, store, shifts on scratch registers
+                , encode: Ins => Bytes, [Fixup]        -- one instruction to bytes and its references
+```
+`select : LFn, TargetCode => [Ins]` walks the statements: `CallRt e ops r` is `put` for each operand
+by the kinds of `e`'s row, `call sym e`, `take r`. `Block`/`Repeat`/`If`/`Leave`/`Again` become labels
+and jumps for x86-64 and ARM64 and stay structured for wasm. A new statement of L is one case here
+and nothing in a target, unless it needs a new `WordOp`.
+A target is then about fifteen small functions and its encoder. `wasm instr` of today is already
+close to this shape.
+**No register allocation in the first version**: values live in slots, as today; the scratch
+registers hold a value only inside one statement. A linear-scan allocator can later be one pass
+`L => L` that turns slots into registers; nothing else changes. (Said plainly so that nobody adds
+"a small cache of the accumulator" inside an encoder.)
+
+### One assembler (`back/gen/asm`)
+`Asm = bytes: ByteBuilder, labels: Loci (Maybe Int), fixups: [Fixup], relocs: [Reloc]`.
+`Fixup = at: Int, kind: (Rel8 | Rel32 | Abs64 | Arm26 | Arm19 | …), to: Label, addend: Int`.
+1. Each `Ins` is encoded once; its bytes are appended; a reference to a label not yet placed is a
+   `Fixup`; a reference to a symbol of another function or of the runtime is a `Reloc`.
+2. Placing a label records the current length.
+3. At the end of the function, each `Fixup` is written into the bytes. A jump that does not fit its
+   short form: the first version always uses the long form; a later version may shorten jumps in a
+   loop until none changes. Either way **a size is the length of bytes**, and no offset is typed.
+An unknown label or symbol is `ice`: never an address.
+**Replaces:** two passes with `AnyLabelAt`; 118 typed offsets; four encodings of each instruction; the
+jump table at a fixed address; `x86 reloc code` that finds calls by byte pattern.
+
+### LLVM (`back/gen/llvm`) — FR-COMP-043 keeps the pure path as the one that needs no tool
+IR is a value: `LlModule = declares, globals, functions: [LlFn]`, `LlFn = name, linkage, params,
+blocks: [LlBlock]`, `LlBlock = label, [LlIns], LlEnd`. One printer writes the text.
+1. Each slot of an `LFn` is an `alloca`; each statement becomes instructions that load and store
+   them; `Block`/`Repeat`/`If` become blocks and branches. LLVM's own passes turn the slots into
+   values. The generator keeps no text templates and reads none of its output back.
+2. Declarations come from the table of runtime entries and from the `Sig`s of the functions called.
+3. A `Loop` becomes a loop in IR built from the `ScalarOp` table; the vector widths are LLVM's work.
+4. The inline helpers of the runtime are one module, linked by the driver; they are not pasted as
+   text at the head of every module.
+**Parts and the cache belong to the driver** (ADR-0015): after stage 8 the driver cuts the functions
+by the components of the call graph into chunks; a chunk's key is the hash of its printed IR, the
+target, the level and the versions of the tools used; chunks not in the cache go through `opt` and
+`llc` on several workers. **Open point for the owner:** today parts are chosen by a hash of the
+function's name, which ADR-0015 does not say. Either the ADR's rule is implemented here, or the ADR
+is replaced by one that states the hash rule and why.
+The driver holds each tool as a record (path found once, arguments as a list) and runs it without a
+shell line built from texts; work files are made in a directory the driver creates for the build
+with a name that cannot be guessed, never taken from `/tmp` because they are present.
+
+## Stage 11 — the object and the writers (`back/out/…`)
+```
+type Object  = sections: [Section], symbols: [Symbol], relocs: [Reloc], entry: SymRef
+type Section = name, kind: (Code | ReadOnly | Data | Zero Int), align: Int, bytes: Bytes
+type Symbol  = name: LinkName, section: Int, offset: Int, global: Bool
+type Reloc   = section: Int, offset: Int, kind: RelocKind, to: SymRef, addend: Int
+```
+- Stage 10 gives one `Object` for the program. The runtime is an `Object` as well: the build of the
+  compiler turns the relocatable file that `llc` wrote into this form once (sections, symbols,
+  relocations as data), instead of a flat image with a table of addresses beside it.
+- `link : [Object], Target => Image` lays the sections out by kind, gives every symbol its address
+  and applies every relocation. An undefined symbol is a `Diag` that names it. This is the only place
+  where an address is computed.
+- A writer is a function `Image => Bytes` that knows one file format and nothing else: `elf`, `pe`,
+  `macho`, `wasm module`. A writer imports no encoder; an encoder imports no writer. The table of the
+  program's entry points that the runtime reads is a symbol with data, not an offset `0x80` known to
+  four builders.
+- `--so` is the same `Object` with other roots and another writer mode.
+- Bytes are built in a byte builder (a `Tensor[U8]` that grows), not a list with one Int for each
+  byte.
+**Replaces:** six image drivers; `page0 :: rt :: code :: rodata` from ten parameters; `elf64.ridgun`
+as the home of the instruction type; the Mach-O file no build reaches.
+
+## Targets
+A target is one row of `common/target`: system, processor, file format, which generators it has
+(pure, LLVM), whether it compiles loops, its `TargetCode`, its writer — as constructors, not texts.
+**A target is in the table only when the runtime is built for it** (ADR-0013). Today that is true
+for Linux x86-64 and wasm32.
+**Open point for the owner.** The sources also offer: ARM64 (the runtime is 56 hand stubs, many of
+which do not do the operation), Windows (the old runtime blob with `syscall` patched and emulated as
+ADR-0007 decided, plus two C layers as bytes), macOS (unreachable). FR-COMP-004 and FR-COMP-015 list them. Under this
+design each is either completed the one way (the IR runtime with a layer for that system, built by
+`llc` for that processor; then the target costs its `TargetCode` and its row), or it leaves the table
+and the build says "not supported yet". Which ones, and in which order, is a product decision. What
+the design refuses is the third state they are in now: a target that builds and may run wrong.
+
+## What leaves the sources
+The old runtime blob and the hand routines beside it (about 100 KB of machine code as lists of
+numbers); the environment switch between two runtimes; the String "old layout"; the ARM64 stubs; the
+standalone wasm writer nobody calls; `emit llvm ir` kept for a test; the three layers of `emit * kind`
+wrappers. Each goes in the migration step that makes its replacement the only path (08).
+
+## Cost
+Stage 9: linear. Stage 10: linear in the instructions; labels and symbols are tables by number (today
+a label is searched in a list at each of 50 call sites). `link`: linear in sections and relocations.

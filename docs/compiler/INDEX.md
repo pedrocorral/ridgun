@@ -7,6 +7,7 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | File | Source | Functions | Read when |
 |---|---|---|---|
 | `FINDINGS.md` | — | — | Looking for known defects, or settling one: change its state there |
+| `design/` | — | — | The design of the compiler (ADR-0047, accepted): the audit of the sources, the rules for every change, the data of each stage, the algorithm of each phase, the order of work (see `design/INDEX.md`). Read `design/01-rules.md` before any change to the compiler |
 | `closing/` | — | — | The reports of the six passes that closed the findings on 2026-11-23: the evidence for the state of an item (see `closing/INDEX.md`) |
 | `lexer.md` | `src/main/ridgun/lib/front/read/lexer.ridgun` | 51 | Text to tokens |
 | `ast.md` | `src/main/ridgun/lib/common/ast.ridgun` | 12, and every type but `RFuseTok` | The types of the program tree, tokens, native instructions |

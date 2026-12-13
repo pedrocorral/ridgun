@@ -1,0 +1,156 @@
+---
+id: DESIGN-COMP-05
+title: Types and checks — one inference that gives the typed tree, and the checks that read it
+status: accepted
+related: [ADR-0047, ADR-0029, ADR-0009, ADR-0039, ADR-0040, ADR-0044, ADR-0041, FR-COMP-030, FR-COMP-037, FR-COMP-040, FR-COMP-042]
+read_when: Before writing or changing how a type is found, how an overload is chosen, how patterns are checked for cover, or any analysis of what a function does.
+---
+# 05 — Stages 5 and 6: types and checks
+
+## Stage 5 — inference (`front/check/type`, `unify`, `infer`, `typed`)
+**In:** `Program N` and the symbols. **Out:** `Program T`, `[Diag]`.
+There is **one** typing walk. It finishes ADR-0029 and ADR-0009: the checker asks nobody "do these two
+agree"; it states equations, solves them, and writes the answer on every node.
+
+### The solution
+`Solve = binds: Loci (Maybe Type), rank: Loci Int, waiting: Loci [Constraint], trail: [Meta],
+diags: [Diag]`. All tables are by the number of a `Meta`; none by text.
+- `fresh` gives a new `Meta`. `find t` follows bindings to the end and shortens the path.
+- `unify a b at why`: after `find` on both —
+  1. the same `Meta`, or either is `TError`: done, silently;
+  2. a `Meta` and a type: occurs check, bind, record the `Meta` on the trail, wake `waiting` of it;
+  3. two `TCon` of the same symbol and the same number of arguments: unify the arguments;
+  4. two `TFun`, two `TTuple`, two `TTensor`: part by part (shapes below);
+  5. two `TVar` with the same number: done;
+  6. anything else: one `Diag` at `at` that prints both types and `why`; nothing is bound.
+  A different number of arguments is case 6, never "done". Unification is equality: it knows no
+  union and no built-in by name.
+- The trail lets a constraint *try* a unification and take it back (`mark`, `undo to mark`).
+
+### Two directions
+`infer e` gives the type of `e`; `check e want` is told the type wanted. `check` is used wherever the
+context knows the type: an argument (from the `Sig`), the body of a function (its result), the value
+of a binding with a written type, the arms of a `Match` (all against one `Meta` made for the match),
+the elements of a list (all against one `Meta`), a lambda against a `TFun` (its parameters get their
+types before its body is read, so a lambda is typed in place, never by a lifted copy).
+The default of `check e want` is `unify (infer e) want`, after the conversions below.
+
+Rules by node of N:
+| Node | Rule |
+|---|---|
+| `Lit` | a whole number: a `Meta` with the constraint `In` over the number types the language lets that literal have (FR-COMP-016, FR-COMP-030); a Real, a text, a Bool: its type |
+| `Var l` | the type of the local, from `env: Loci Type` by its number |
+| `Call (One s) args` | instantiate the `Sig` of `s` (each of its `vars` a fresh `Meta`); `check` each argument against its parameter; the type is the result |
+| `Call (Among ss) args` | `infer` the arguments; add the constraint `Choose node ss args result` |
+| `Apply f args` | `infer f`; unify with `TFun (metas) result`; `check` the arguments |
+| `Lambda ps body` | parameters from the wanted `TFun`, or fresh; bind the patterns; `infer` the body |
+| `Let p e rest` | `infer e`; `check pattern p` against it; then `rest` |
+| `Match es arms` | `infer` each scrutinee; each arm: check its patterns against them, its condition against `Bool`, its result against the one `Meta` of the match |
+| `Field e (AmongFields fs)` | `infer e`; constraint `HasField node fs type result` |
+| `Tensor form parts` | by the form: an element read `a_ij` wants `TTensor elem shape` with as many dimensions as indices, gives `elem`; an expression over subscripts becomes `Each` (06) with its index space |
+| `NError` | `TError` |
+Inside the body of a function its own type variables are `TVar`: fixed, equal only to themselves.
+(Today they are unknowns in their own body; a program that builds only because of that is wrong by
+ADR-0029 and will be found by the comparison run of 08.)
+
+### Constraints that wait
+A constraint is stored in `waiting` under the `Meta`s it needs, and tried again when one is bound.
+- `In meta types` — the literal classes and the operand classes of operators. Solved when the meta
+  is bound (must be in the set, else a `Diag`).
+- `Choose node candidates args result` — keep the candidates whose `Sig`, instantiated, unifies with
+  the arguments and the result (tried with the trail, then undone). One left: commit to it and write
+  the symbol on the node. None: a `Diag` listing the candidates and the types found. Several: wait.
+  Operators are this constraint over the rows of the operator table (FR-COMP-030: every pair of types
+  has a defined result or a stated error).
+- `HasField node fields record result` — when the record type is known, the field of that type.
+- `Member node have want` — the directed rule of ADR-0039. When `want` is a union and `have` is one of
+  its members (through nested unions too): write `Inject member` on the node. When they are the same
+  type: nothing. When `have` is still a `Meta`: wait. This is `hold`; it is never part of `unify`.
+
+### The end of a function
+1. Run the waiting constraints until nothing changes.
+2. Apply the **one** default (ADR-0029 point 7): a meta with `In` that holds `Int` becomes `Int`.
+   Run the constraints again.
+3. A constraint still waiting is a `Diag` at its node ("several declarations fit: …"). A `Meta` still
+   free is a `Diag` at the node that made it ("the type of … is not determined"). Both become `TError`.
+4. **Write T**: one walk copies N, puts `find` of each type on each node, replaces `Among` by the
+   chosen symbol with its instantiation, and writes the conversions: `Inject`, `Spread` (a tuple given
+   where several parameters are wanted: decided because the argument's type *is* a tuple and the `Sig`
+   has that many parameters, not from the shape of the source), `Drop` (FR-COMP-040).
+5. The verifier of T: no `Meta` anywhere; `TError` only where a `Diag` of this function has its span.
+
+Functions are typed one at a time, in any order: every top-level function has a `Sig` from stage 3,
+so no function needs another's body. The solution is thrown away after step 4; T keeps the answer.
+
+**Shapes.** `Shape = [Dim]`, `Dim = Fixed Int | DimVar Int | DimMeta Meta`. Dimensions unify like
+types. An unknown size at build time is a `DimVar` of the signature, checked at run time where the
+requirement says so.
+
+**Cost:** near linear in the size of the function (union-find), plus the tries of `Choose`, each
+bounded by its candidates.
+**Replaces:** `check expr` and its 67 clauses; `agree`, `holds` and their 58 call sites; `readings`;
+`collect poly binds`; `learned type`; `infer lifted`; the conversions between `RType` and `IType`; the
+facts by name; first-branch and first-element typing; 20 clauses on the text of a callee (a built-in
+has a `Sig` like any function; what is special about it is a column of its row).
+
+## Stage 6 — checks (`front/check/cover`, `marks`, `safety`, `strict`)
+**In:** `Program T`. **Out:** `[Diag]` and `Facts`. No check changes T. Each is one function; they do
+not depend on each other, so the driver may run them side by side.
+
+### Cover (ADR-0040, ADR-0044)
+For every `Match` of T. The matrix has one row for each arm and one column for each scrutinee; the
+type of a column is on the node, never guessed.
+- **Missing values** (Maranget's algorithm I): on the first column, collect the heads of the
+  patterns. If they are every constructor of the column's type: for each constructor, *specialise* the
+  matrix and recurse. Else: take the *default* matrix and recurse; a result is a witness with a
+  constructor that is absent. An arm with a condition counts as not matching (only `otherwise` or no
+  condition covers).
+- **Useless arms** (algorithm U): arm `k` is useful if some value matches it and none of the
+  unconditional arms before it. Not useful: a `Diag` at the arm (ADR-0044).
+- The constructors of a type come from its symbol: the declared ones; `True`/`False`; empty and
+  non-empty for a list; one for a tuple; for Int and String literals the set is open, so only a
+  default row covers.
+`specialise` and `default` live in `front/check/matrix` and are the same functions the lowering uses
+to build decision trees (06): the two cannot disagree on what a pattern matches.
+
+### Marks: what a function does (`marks`)
+One call graph of the program is built from T (`Call`, `Ref`, closures made) and cut into strongly
+connected components by `common/graph` (Tarjan), once. Each mark is a small lattice computed
+bottom-up over the components; inside a component, repeat until nothing changes (it ends: the lattice
+is finite and the marks only grow).
+| Mark | Starts from | Used by |
+|---|---|---|
+| `acts` (FR-COMP-040) | built-ins whose row says so; a write to a `mut` field | the check "a line whose value nothing uses must do something" |
+| `waits` | built-ins whose row says "may wait" | where an agent step may run (06); never a guess of cost |
+| `writes p` for parameter `p` | an in-place write through `p`; passing `p` where the callee `writes` | parallel safety; FR-COMP-037 |
+| `sends p` | passing `p` to a send built-in or to a callee that `sends` | use after send; the copy of ADR-0041 |
+| `pure` | none of the above | `idem` (FR-COMP-035), reordering of `Par` |
+The result is `Facts = by symbol: Loci Marks`. A fact about a value at one place (which copy way a
+message takes, ADR-0041) is computed from the **type** on the node when the lowering needs it; it is
+not stored by a key.
+
+### Safety of `Par` and of sends (`safety`)
+- For a `Par`: the binds form a graph by the locals each uses. Two binds with no path between them
+  may run together. They conflict when both reach the same mutable place and one writes it. The
+  places come from the types (`mut` fields, tensors written in place) and the marks `writes`.
+  A cycle among the binds is a `Diag` that names the locals of the cycle.
+- Use after send: a walk forward over the body with the set of locals already sent. At a `Match` the
+  set after it is the union of the sets of its arms. A use of a sent local is a `Diag` at the use
+  that points at the send.
+
+### Declarations
+The rules about `idem`, `arch`, `opaque`, `mut` and exports that are about one declaration are checked
+here from `Attrs` and the `Sig`, each in one function.
+
+### Strict mode (`strict`)
+Checks of how the source is written. They read S (and its spans), not tokens and not text; they parse
+nothing again.
+
+**Replaces:** `cover owner type` and the other guesses of a column's type; `cover captured`; the
+analyzer's two passes in source order, its types from text and its lists of call names; the cost tiers
+that nothing reads (removed); the second parse of strict mode.
+
+## What stage 7 receives
+`Program T` and `Facts`. It never asks for the type of a name, the kind of a tensor "of this variable
+in this function", or the key of an expression. Every question it has is answered by the node in its
+hand. If one is not, the type T is missing a field: that is a change to 03, not a new fact by name.

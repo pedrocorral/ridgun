@@ -1,0 +1,182 @@
+---
+id: DESIGN-COMP-03
+title: The data of the compiler — identities, symbols, types and the five trees
+status: accepted
+related: [ADR-0047, ADR-0009, ADR-0029, ADR-0033, ADR-0042, ADR-0043, ADR-0046]
+read_when: Before adding a constructor, a field, a table or a map to the compiler; before writing a pass.
+---
+# 03 — The data
+
+The sketches use the syntax of Ridgun for types. Names of fields may change when written; the shape
+may not. Every type with more than three parts is a record with named fields: no constructor with
+positional parts that readers must count (today `ModCtx` has 14 and `TcProg` 10).
+
+## 1. Identities (`common/id`, `common/span`)
+```
+type File  = File Int          -- a file read, in the order it was first reached
+type Sym   = Sym Int           -- a row of the table of symbols
+type Local = Local Int         -- a name bound in a function, numbered from 0 in that function
+type Meta  = Meta Int          -- an unknown type of one function
+type Span  = file: File, from: Int, to: Int      -- bytes; `to` is the byte after
+```
+- A number is given once, by the stage that creates the thing, and never changes.
+- Two things with the same text are two numbers (two locals `x`, a local and a function of one name, a
+  constructor of two types). So there is no shadow renaming, no collision table, no `mod.name` text,
+  no "first definition wins".
+- Tables by number are `Loci T` (FR-COMP-044) or a level tree keyed by number; tables by text
+  (`common/map`, today's `RNameMap`, ADR-0018) are used only where a text comes in: the lexer's
+  keywords, the scopes of stage 3-4, the names of output symbols.
+- Every node of S, N and T has a `Span`. A node the compiler makes has the span of what was written
+  that caused it (a call made from a pipe has the span of the pipe).
+
+## 2. Symbols (`front/meaning/symbols`)
+One table for everything that has a declaration, the built-ins included (ADR-0033: the registry is
+the rows of this table that are loaded first).
+```
+type SymKind = KFn | KCtor | KType | KField | KModule
+type Slot    = Word String | Hole                         -- `add _ to _` is [Word add, Hole, Word to, Hole]
+type Body    = FromSource | Runtime Int | Inline Int      -- a row of the registry for the last two
+type SymInfo = kind: SymKind, words: [Slot], module: Sym, owner: Maybe Sym,
+               sig: Sig, body: Body, attrs: Attrs, span: Span
+type Sig     = params: [Type], rest: Maybe Type, result: Type, vars: Int
+type Attrs   = exported: Bool, opaque: Bool, idem: Bool, arch: Bool, mut: Bool, variants: [Variant]
+```
+- `owner`: the type of a constructor or a field; nothing for the rest.
+- A fact about a declaration is a field of `Attrs`. `idem`, `arch`, the variants of a processor
+  operation and the portable definition are parts of *one* symbol. The compiler writes no marker
+  function and no function with a spelled suffix; ADR-0046's `fn role` has nothing left to read.
+- The name of a symbol in the output file is made by one function, `link name`, at stage 10.
+- A built-in is a symbol whose `body` is a row of the registry. No stage asks "is this name a
+  built-in": it reads `body`. The registry is data: a list of rows
+  `words | signature | runtime symbol or inline operation | flags (waits, hands to a thread, acts)`,
+  written once (ADR-0032 rule 1, ADR-0033), checked by the build against the exports of the runtime.
+
+## 3. Types (`front/check/type`)
+```
+type Type = TCon Sym [Type]            -- Int, String, [A] (the list symbol), Maybe Int, a record, a union
+          | TFun [Type] Type
+          | TTuple [Type]
+          | TTensor Type Shape
+          | TVar Int                   -- variable k of the signature in hand: fixed in the body
+          | TMeta Meta                 -- an unknown, solved by unify
+          | TError                     -- the type of an Error node: equal to every type, silently
+```
+- A signature is parsed into `Sig` once, at stage 3. No stage holds a type as text. A type name that
+  is not found is a `Diag` there and `TError` in the `Sig`.
+- The built-in types are symbols too, so `unify` has six cases and no list of names.
+- A union (`type AppErr = ChanErr | FileErr`, ADR-0039) is a type symbol with members; a value of a
+  member becomes a value of the union through a node `Inject`, written by stage 5.
+- What is *not* a type: "one of these types" (today `TyOneOf`) is a waiting constraint of stage 5;
+  "variadic" is the `rest` of a `Sig`; "unknown" is a `TMeta` or `TError`.
+
+## 4. S — the surface tree (`front/read/surface`)
+What is written, nothing more. The formatter and `ridgunc struct` and `values` read S; they have no
+grammar of their own.
+```
+type SFile = file: File, items: [SItem], comments: [Comment]
+type SItem = Import .. | Module .. | Signature words_and_types | Clause [SExpr] SExpr | TypeDecl ..
+           | Agent .. | SItemError Diag                      -- each with its span
+type SExpr = at: Span, is: SKind
+type SKind = Lit Literal | Text [TextPart]            -- a text with its `{code}` parts, each an SExpr
+           | Word String | Mark Operator              -- a lower-case word; `+`, `==`, `and`, `->`, `as`
+           | Row [SExpr]                              -- items side by side: the spine
+           | Paren SExpr | Tuple [SExpr] | List [SExpr] | Lambda [SExpr] SExpr | Mask [Bool]
+           | Index SExpr [SExpr] | Sub SExpr String   -- `m[i, j]`, `a_ij`
+           | Block [SExpr] | Guards [SArm] | Alts [SArm] | Par [SExpr]
+           | Bind SExpr SExpr | With SExpr [SField] | Quota SQuota SExpr | SError Diag
+```
+- S has no call, no variable, no constructor: a `Word` is not yet a name. Patterns are `SExpr` too
+  (a pattern is told from an expression by where it stands), so the parser needs no table.
+- Comments keep their span in `SFile.comments`; the formatter puts them back by span.
+
+## 5. N — the core tree (`front/meaning/core`)
+```
+type NFn   = sym: Sym, params: [Local], body: NExpr, locals: Int
+type NExpr = at: Span, is: NKind
+type NKind = Lit Literal | Var Local | Ref Callee            -- a function or constructor as a value
+           | Call Callee [NExpr] | Apply NExpr [NExpr]       -- a known name; a value applied
+           | Lambda [NPat] NExpr
+           | Let NPat NExpr NExpr | LetMut Local NExpr NExpr | Set Local NExpr | Then NExpr NExpr
+           | Match [NExpr] [NArm]                            -- arms: patterns, a condition, a result
+           | Par [NBind] NExpr                               -- the `||` lines, a graph by their data
+           | Tuple [NExpr] | List [NExpr] | Record Sym [NField] | Update NExpr [NField]
+           | Field NExpr FieldRef | FieldSet NExpr FieldRef NExpr
+           | Tensor NTensorForm [NExpr]                      -- literal, zeros, slice, element `a_ij`, write
+           | Scope ScopeKind NExpr NExpr                     -- `with timeout`, `with region`
+           | NError
+type Callee   = One Sym | Among [Sym]       -- a name several declarations share; stage 5 chooses
+type FieldRef = OneField Sym | AmongFields [Sym]
+type NArm     = pats: [NPat], cond: Maybe NExpr, result: NExpr
+type NPat     = at: Span, is: Wild | Bind Local | PLit Literal | Ctor Callee [NPat] | PTuple [NPat]
+              | Cons NPat NPat | Empty | As Local NPat | PTensor .. | PError
+```
+- **One construct for every choice.** The clauses of a function, the alternatives `e -> | p => r`, the
+  guards `| c => r` and `otherwise` are all `Match`: clauses match the parameters, guards match nothing
+  and have conditions. One checker of cover, one compiler of matches, one typing rule.
+- **No sugar.** Pipes, groups, masks, `-> var`, `-> ()`, the subject before a name, interpolation and
+  `where`-style `||` lines are gone: the builders of `core` make calls, lets and matches from them.
+- **No name is a text.** A use of a local is its number; a call is its symbol or the set the scope
+  allows. The form of a call says what is decided (`One`) and what waits for types (`Among`).
+- A lambda stays a `Lambda` with its captured locals implicit. It is not lifted here.
+
+## 6. T — the typed core (`front/check/typed`)
+The shape of N with `ty: Type` on every node and pattern, and these differences:
+- `Callee` is `Sym` with its instantiation: `Call Sym [Type] [TExpr]`. `Among` does not exist in T.
+- Conversions the types asked for are nodes: `Inject Sym e` (a member into its union), `Spread e`
+  (a tuple given to a function of several parameters), `Drop e` (a value where `()` is wanted),
+  `Each loop` (an element-wise expression: its index space and its scalar body, 06).
+- No `TMeta` is left in any `ty`; `TError` only under a reported `Diag`. The verifier of T checks both.
+
+## 7. M — functions in normal form (`middle/lower/mir`)
+```
+type MFn   = sym: Sym, params: [MVar], result: MType, body: MBody, vars: Table MVarInfo
+type MBody = Let MVar MRhs MBody
+           | Join Label [MVar] MBody MBody          -- `join l(params) = first in second`
+           | Jump Label [MAtom]
+           | Switch MAtom [MCase] (Maybe MBody)     -- on a tag, an Int, a Bool, an emptiness
+           | Ret MAtom | TailCall MCallee [MAtom] | Stop MAtom       -- Stop: an internal error
+type MRhs  = Use MAtom | Call MCallee [MAtom] | Prim PrimOp [MAtom]
+           | Make Sym [MAtom] | Part Int MAtom      -- build a constructor value, read part k
+           | Closure Sym [MAtom] | Apply MAtom [MAtom]
+           | Loop MLoop                             -- a fused loop: indices, reads, scalar body, writes
+           | Inc MAtom | Dec MAtom | Reuse MAtom Sym [MAtom]         -- written by stage 8 only
+type MAtom = V MVar | I Int | R Real | S TextId | Unit | G Sym
+```
+- Every variable is defined once; every operand is an atom; control is `Switch`, `Join`, `Jump`.
+  Liveness, last use, inlining and reachability are each one short pass over this.
+- M has no pattern, no lambda, no nested call. It keeps the types (`MType`: the type with its
+  variables erased to "a counted value" or "a word") because counts and layout need them.
+- Memory operations exist only here and are written by one pass (`middle/opt/own`).
+
+## 8. L — machine words (`back/lir/lir`)
+```
+type LFn   = name: LinkName, params: Int, slots: Int, body: [LStmt]
+type LStmt = Set Slot LExpr | Store LAddr LOperand | CallRt RuntimeSym [LOperand] (Maybe Slot)
+           | CallFn LinkName [LOperand] (Maybe Slot) | CallPtr LOperand [LOperand] (Maybe Slot)
+           | Block Label [LStmt] | Repeat Label [LStmt] | If LCond [LStmt] [LStmt]
+           | Leave Label | Again Label | Return LOperand | TailTo LinkName [LOperand] | Trap Int
+```
+- Control is structured (`Block`, `Repeat`, `If`, `Leave`, `Again`): WebAssembly takes it as it is;
+  x86-64, ARM64 and LLVM make labels from it. No back end rebuilds structure from jumps.
+- One statement is one operation (ADR-0032 rule 3). The runtime is called by symbol (rule 2).
+- L knows no type, constructor or built-in name: `back/lir/layout` turned `Make`, `Part`, `Switch` on
+  a tag and `Prim` into loads, stores and calls with the one description of values, `common/repr`
+  (the tag bits of an Int, the two Bools, the header of a block, the offsets: ADR-0032, FINDINGS E13).
+
+## 9. One walk for each tree
+Each of S, N, T and M has, beside its type, `kids` (the direct children in evaluation order),
+`map kids` and `fold`. A pass writes the cases it treats and ends with the walk. Only these
+functions may end with a catch-all clause; every other match on a type of the compiler names every
+constructor, so the cover check of the language (ADR-0040) lists each place a new constructor touches.
+
+## 10. What this data makes impossible
+| Today | With this data |
+|---|---|
+| A form or a mark as a reserved name read by its text (`__x__`, `:x:`, `#x`: FINDINGS E35, E36) | no node holds a text that names something |
+| "This pass must see through `EAt` / leave the spine alone" (E30) | the node does not exist in that pass's type |
+| A type as text, read again where compared (E38, ADR-0029 point 2) | `Sig` is parsed once |
+| Facts keyed by the name of a variable, merged to "unknown" when two bindings differ (ADR-0009 rows 1, 12) | the type is on the node |
+| A fact about a function in the spelling of its name (ADR-0046) | a field of `Attrs` |
+| Several relations in one map told by a prefix of the key (E37) | a record with one field for each relation |
+| A list of built-ins kept beside the registry (E2, E10, E11) | `body` of the symbol |
+| A size table beside an encoder (A18) | sizes are lengths of encoded bytes |

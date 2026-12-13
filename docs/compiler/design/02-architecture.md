@@ -1,0 +1,128 @@
+---
+id: DESIGN-COMP-02
+title: The compiler is a line of stages, each with its own data
+status: accepted
+related: [ADR-0047, ADR-0045, ADR-0036, ADR-0015]
+read_when: Before adding a file, an import, a pass or a field to the compiler; to know where a job belongs.
+---
+# 02 — Architecture: a line of stages
+
+## The one idea
+The compiler is a line of stages. A stage is a function from one data type to the next. Each data type
+says everything the next stage needs, and holds nothing of a stage after it. All the quality of the
+code follows from these types: when they are right, the passes are short and have no special cases;
+when a fact has no place in them, somebody writes it into a name or a text and every later pass pays.
+
+```
+text ─1─▶ tokens ─2─▶ S ─3─▶ files+symbols ─4─▶ N ─5─▶ T ─6─▶ (T, facts) ─7─▶ M ─8─▶ M' ─9─▶ L ─10─▶ code ─11─▶ file
+      lex      parse   declare            read      infer   check          lower   opt    layout   select    write
+```
+
+| # | Stage | Reads | Gives | Folder | Method (see) |
+|---|---|---|---|---|---|
+| 1 | lex, layout | the bytes of one file | tokens with spans, blocks marked | `front/read` | longest match; a stack of columns (04) |
+| 2 | parse | tokens | **S**, the surface tree: declarations, and bodies as spines | `front/read` | recursive descent on brackets and blocks; no names known (04) |
+| 3 | declare | the S of every file | the graph of files, the **symbols**, the scopes, signatures as types | `front/meaning` | worklist over imports; one table of symbols; closure of `export` (04) |
+| 4 | read names | S + scopes | **N**, the core tree: every word is a symbol or a local, no sugar | `front/meaning` | ordered choice with a memo over a trie of templates (04) |
+| 5 | infer | N + symbols | **T**, the typed core: a type on every node, overloads chosen, conversions written | `front/check` | unification, expected type going down, constraints that wait (05) |
+| 6 | check | T | diagnostics and **facts** (marks by symbol) | `front/check` | usefulness of patterns; fixed points over the call graph (05) |
+| 7 | lower | T + facts | **M**, functions in normal form with join points | `middle/lower` | decision trees for matches; closures by type (06) |
+| 8 | optimise | M | M: counts and moves written, loops fused, calls inlined, dead code gone | `middle/opt` | ownership by liveness; one pass each (06) |
+| 9 | layout | M | **L**, machine words, offsets, runtime calls by symbol, structured control | `back/lir` | one description of every value (`repr`) (07) |
+| 10 | select | L | an object: sections, symbols, relocations (or LLVM IR) | `back/gen` | one table of selection for each target; one assembler (07) |
+| 11 | write | object | ELF, Mach-O, PE, wasm | `back/out` | one model of an object, three writers (07) |
+
+`S`, `N`, `T`, `M`, `L` are five types, declared in the folder that produces them. There is no file
+that holds "the tree of the compiler" for every stage.
+
+## What each type may hold
+| Type | Holds | Never holds |
+|---|---|---|
+| tokens | kind, span, the text of a name or literal | a place written as line and column; a token made by a later stage |
+| **S** | what is written, in its order: words, operators, groups, blocks, comments | a resolved name, a type, anything the compiler made |
+| symbols | one row for each declaration and each built-in: kind, words, module, signature (types), attributes, span | a text that encodes a role (`f_idembody`), a second row for the same thing |
+| **N** | calls of symbols, locals by number, lambdas, matches, lets, forms of the language | a spine, a word, a group, a pipe, a text that names something |
+| **T** | N with a solved type on every node, the overload chosen, conversions as nodes | an unknown type, a set of candidates, an error node that was not reported |
+| facts | marks by symbol or by node: acts, mutable, crosses, cost | anything keyed by the text of a name |
+| **M** | variables defined once, atoms as operands, `switch`, join points, loops as nodes; after stage 8 the count operations | a pattern, a lambda, a nested expression, a name of the language |
+| **L** | words, loads and stores at offsets, calls by symbol, blocks and loops | a type of the language, a constructor, a built-in by its name |
+
+A node of a later stage inside an earlier type is forbidden, and so is the reverse. This one rule
+removes `bare e`, `expr without places`, "the pass must see through `EAt`", "leave `__x__` alone",
+and every fault of the kind "pass P did not know node Q".
+
+## Who may import whom
+A folder imports only `common/` and folders to its left in this line. The check is automatic:
+`ridgunc lint` reads the import lines and refuses a cycle or an import to the right (01 §9).
+
+```
+common ◀ front/read ◀ front/meaning ◀ front/check ◀ middle/lower ◀ middle/opt ◀ back/lir ◀ back/gen ◀ back/out ◀ driver
+                 ▲                                                                                              
+               tools  (formatter, structure, values: import common and front/read only, plus front/meaning for `values`)
+```
+
+| Folder | Files (one job each) | The one thing it offers |
+|---|---|---|
+| `common/` | `id` (file, symbol, local, node numbers), `span`, `diag`, `map` (by text, by number), `graph` (components), `target`, `builtins` (the registry, data only), `repr` (how a value lies in memory) | small types and tables; no pass |
+| `front/read/` | `token`, `lexer`, `layout`, `surface` (S), `parser`, `print` (S to text) | `read file : Text => S, [Diag]` |
+| `front/meaning/` | `files` (graph), `symbols`, `scope`, `declare`, `template` (trie), `reader`, `core` (N and its builders) | `read program : Path => Program N, [Diag]` |
+| `front/check/` | `type`, `unify`, `infer`, `typed` (T), `cover`, `marks`, `safety`, `strict` | `check program : Program N => Program T, Facts, [Diag]` |
+| `middle/lower/` | `mir` (M), `match`, `closure`, `lower`, `verify`, `print` | `lower program : Program T, Facts => M` |
+| `middle/opt/` | `own` (counts), `inline`, `loops` (fusion), `reach` | `optimise : M => M` |
+| `back/lir/` | `lir` (L), `layout`, `verify`, `print` | `to words : M, Target => L` |
+| `back/gen/` | `asm` (labels, fixups), `x86_64/`, `arm64/`, `wasm/`, `llvm/` (each: `select`, `encode`) | `generate : L, Target => Object` |
+| `back/out/` | `object`, `elf`, `macho`, `pe`, `wasm module` | `write : Object, Target => Bytes` |
+| `back/runtime/` | generated files only; `entries` (the table of runtime symbols) | data |
+| `driver/` | `pipeline`, `cache`, `jobs`, `cli`, `report` | the commands of `ridgunc` |
+| `tools/` | `format`, `structure`, `values` | each a command |
+
+Rules of the folders:
+- A folder offers one entry function and the types of its result. What else it holds is private.
+  A caller never reaches a helper of another stage.
+- The type a stage gives is declared in its folder. A later stage imports it. No stage imports a
+  later one to "ask" something: what it needs comes in its input.
+- A file has one job and at most 600 lines. Generated data is never in a file with code.
+
+## The driver owns everything that is not translation
+A stage does no input or output: no `echo`, no `sys exit`, no `shell exec`, no file read or write, no
+clock. It gives its result and a list of diagnostics. The driver:
+
+1. runs the stages in order, each with a time (`--timings`) and, on request, its dump (`ridgunc dump
+   --stage N`), which is the printer of that stage's type;
+2. gathers the diagnostics, sorts them by file and place, prints them once, and decides the exit code;
+3. after a stage that gave errors runs the remaining *checking* stages (to say more errors in one
+   build) and none of the stages after 6;
+4. owns the cache and the parallel build (ADR-0015): after stage 8 it cuts M by the components of the
+   call graph into chunks, keys each chunk by the hash of its printed M and of the signatures it calls,
+   and runs stages 9 and 10 for the chunks that are not in the cache, on several workers;
+5. owns the command lines of the outside tools (`llc`, `ld`): one record for each tool, built in one place.
+
+A library (`--lib`) stops after stage 6 and writes the bundle; `--so` and a program differ only in the
+roots given to `reach`. There is one pipeline (FINDINGS E7).
+
+## Diagnostics
+`Diag = { severity, code, span, text, notes: [(span, text)] }`. One type for every stage.
+- An error of the program is a `Diag`. A state the compiler should never reach is an internal error:
+  `ice stage span text`, which stops the build and names the stage and the place. Nothing else.
+- No fallback value. Not `0` for an unknown slot, not `""` for an unknown type, not unit for an unknown
+  callee, not x86-64 for an unknown target (FINDINGS A1, A4, E8, E20 were all this).
+- A node that could not be read or typed is an `Error` node of its tree. It has every type and reports
+  nothing more: one error at its cause, never a second one that follows from it (FINDINGS E1).
+- The place of a diagnostic is the span of the node it is about. Every node of S, N and T has a span;
+  a place is never found again by searching tokens or text. Line and column are computed from the
+  span when the diagnostic is printed, by the table of line starts of the file.
+
+## Identity
+Everything that is named is known by a number after stage 3 (03-data): files, symbols, locals, types
+of the program. Text is used at three edges only: the input of the lexer, the text of a diagnostic,
+and the names written into the output file. Between the edges no pass compares, cuts, joins or
+searches a text to learn what something is.
+
+## What stays as decided
+The language and its rules do not change with this design: ADR-0020, 0021, 0024, 0025, 0028, 0031,
+0036 (the graph of files), 0039, 0040, 0041, 0044 and every FR say *what* is read, typed and built.
+This design says *with which data and which algorithm*. The decisions about representation (ADR-0009,
+0018, 0029, 0032, 0033, 0034, 0035, 0042, 0043, 0046) keep their rule; each becomes a consequence of the
+five types, and the steps they left open ("the forms with colons follow in later steps", "126 places
+match `FnDef`") close with the types. ADR-0045 (folders by phase) is the layout above, with `driver/`
+and `back/lir/` added and the import rule made strict.

@@ -1,0 +1,23 @@
+# docs/compiler/design/ — the design of the compiler
+
+What is wrong in the sources today, the design that replaces it, the rules for whoever writes it, and
+the order of work. Decided by ADR-0047 (accepted by the owner on 2026-12-13). The requirements (FR, ADR) say *what* the
+compiler does; these files say *with which data and which algorithm*.
+
+Read `01-rules.md` before any change to the compiler. Read `02` and `03` before writing a stage; then
+the one file of 04–07 for that stage.
+
+| File | What it holds | Read when |
+|---|---|---|
+| `00-audit.md` | The verdict on the sources at 1.1.68.18: the numbers, the twelve root causes with their evidence, the distance from accepted decisions, what is good and stays, defects seen in passing | To know why the code is as it is; to judge whether a fix is local or of the root |
+| `00-audit-phases.md` | The findings by phase, each with its file and line and its root cause | Before working on one file of the present sources |
+| `01-rules.md` | The rules: data, stages, functions, algorithms, errors; the three tools of every stage; the protocol for a fault and for a feature; the forbidden moves; how each rule is checked; the ratchets with their baseline | Before every change and every review |
+| `02-architecture.md` | The line of eleven stages, what each type may hold, who may import whom, the folders and files, the driver, diagnostics, identity | Before adding a file, an import, a pass or a field |
+| `03-data.md` | The types: identities, symbols, `Type`, and the five trees S, N, T, M, L; one walk for each tree | Before adding a constructor, a field, a table or a map |
+| `04-front.md` | Algorithms of stages 1–4: lexer, layout by column, parser to S, graph of files, symbols and scopes, the reading of names against a trie of templates, the builders that remove sugar | Working on reading, modules or names |
+| `05-check.md` | Algorithms of stages 5–6: inference by unification in two directions with constraints that wait, the typed tree; cover of patterns, marks by fixed point over the call graph, safety of parallel lines and sends | Working on types or checks |
+| `06-middle.md` | Algorithms of stages 7–8: normal form, decision trees, function values, agents; the one ownership pass; inlining; loops as values; reachability | Working on lowering, memory, fusion |
+| `07-back.md` | Algorithms of stages 9–11: the description of values, the runtime table, layout to L, one selection table, one assembler, LLVM IR as data, the object and its writers, targets | Working on a back end or a file format |
+| `08-migration.md` | The order of work: principles, the comparison run, steps 0–6 with what is written, deleted and adapted in each, and the open points for the owner | Planning or starting a step |
+
+Open points that need the owner's answer are listed once, in `08-migration.md`.

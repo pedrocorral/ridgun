@@ -1,0 +1,223 @@
+---
+id: DESIGN-COMP-04
+title: The front end — text to tokens, to the surface tree, to symbols, to the core tree
+status: accepted
+related: [ADR-0047, ADR-0031, ADR-0036, ADR-0028, FR-COMP-041, FR-COMP-014, FR-COMP-032, FR-COMP-039]
+read_when: Before writing or changing the lexer, the layout pass, the parser, the loading of files, the table of symbols or the reading of names.
+---
+# 04 — Stages 1 to 4: reading
+
+Each section gives: input and output, the state, the algorithm in steps, the cost, the errors, and
+what it replaces. Types are those of 03.
+
+## Stage 1a — the lexer (`front/read/lexer`)
+**In:** the bytes of one file and its `File`. **Out:** `[Token]`, `[Diag]`.
+`Token = kind: TokKind, span: Span`. The text of a word or literal is `source[span]`; a token holds no
+copy and no line number.
+
+1. One loop over the bytes. The first byte chooses a class (letter, digit, quote, bracket, operator
+   byte, space, newline, `-` `-` comment). Each class has one function that takes the longest token.
+2. Operators come from the table of marks (`common/builtins`: spelling, level, side). The lexer tries
+   the spellings longest first. A new operator is a row, not a clause.
+3. A lower-case word is `Word`; an upper-case one is `Name`. **No keyword is decided here.** `fn`,
+   `type`, `do`, `with`, `not`, `otherwise` are `Word`s; the parser knows where the grammar asks for
+   one. The lexer never looks at the rest of the line.
+4. Numbers are read in 64 bits with the overflow test that exists today. A number out of range is a
+   `Diag` and a token `Bad`; the parser turns `Bad` into an error node. It is never the value 0.
+5. A text with code inside (FR-COMP-039) is lexed with a stack of modes: `"` opens `TextOpen`; text
+   bytes give `TextPart` (escapes decoded once, here); `{` gives `CodeOpen` and pushes "code"; the
+   matching `}` gives `CodeClose` and pops; `"` in text mode gives `TextClose`. Code inside is lexed by
+   the same loop, so it has real spans and may hold a text again.
+6. Comments are tokens (`Comment`) with their span, kept in a side list for the formatter.
+
+**Cost:** one pass, each byte seen once. **Replaces:** places by counting tokens; `TokBadInt` as three
+things; `classify placed word`, `ends a quota header`, `code brace end`; four scans of each text.
+
+## Stage 1b — layout (`front/read/layout`)
+**In:** tokens. **Out:** tokens with three made tokens: `Open`, `Next`, `Close`. After this pass no
+stage looks at a column.
+
+The rule is the off-side rule, used for *every* nested thing: items, clauses, blocks and the lists of
+options of FR-COMP-041. State: a stack of `Level = kind: (Item | Block | Options | Group), column: Int`.
+
+For each line (its first token `t` at column `c`), outside a group:
+1. While `c` is left of the top level's column: write `Close`, pop. (One line can close several.)
+2. If `c` equals the top level's column: write `Next`. For an `Options` level this needs `t` to be
+   `|` (or `||`); any other first token closes the list first (FR-COMP-041 point 4).
+3. If `c` is right of it: the line continues the current element, unless step 4 opened a level.
+4. A token that *asks for a body* (`=`, `=>`, `->` at the end of a line) makes the next line open a
+   `Block` at its own column, which must be right of the line that asked (point 7: else a `Diag`).
+   A `|` that is the first of its list opens `Options` at the column of **its line** (point 1); more
+   `|` on the same line belong to that list (point 5).
+5. `(` and `[` push `Group`; their closer pops every level opened inside (point 6) and the group.
+   Inside a group the columns do not open blocks.
+6. The line breaks before a line are held until its first token is known, so the `Close`s are
+   written before them (the repair of FINDINGS B27 stays).
+
+Items use the same rule with the column of the file: a line at column 1 is `Next` of the level `Item`.
+So a declaration, its clauses and their bodies are delimited by the same three tokens.
+
+**Cost:** one pass. **Errors:** `|.` written (point 9); a body line not further right (point 7).
+**Replaces:** `line has equals`, `line has fat arrow`, `is top decl start`, `split top decl chunk`,
+eleven line scanners and seven recovery skippers of the parser.
+**Open point for the owner:** FR-COMP-041 states the column rule for options. For blocks and items it
+is what every program already does and what the formatter keeps (`fmt keep levels`), but no
+requirement says it. It needs one sentence in FR-COMP-041 before this pass is written.
+
+## Stage 2 — the parser (`front/read/parser`)
+**In:** tokens with layout. **Out:** `SFile`, `[Diag]`. It knows no declared name.
+
+State: `P = toks: Loci Token, at: Int, diags: [Diag]` — one record. Every rule of the grammar is one
+function `P => (node, P)`. There is no other way to thread the state, so there are no `finish…`
+functions.
+
+Grammar, as functions (recursive descent; one token of look-ahead is enough because layout marked the
+ends):
+- `file` = items separated by `Next` at the item level.
+- `item` chooses by the first `Word` followed by `::` (`fn`, `op`, `idem`, `arch`, `module`, `agent`)
+  or by the first `Word` alone (`type`, `import`, `export`, `opaque`, `expand`). Anything else is a
+  clause of the signature before it, or an `SItemError`.
+- `signature` reads the row after `::` up to `=>`: lower-case words are `Word` slots of the template,
+  every other element is a type and a `Hole`. The result is `words: [Slot]`, `params: [SType]`,
+  `result: SType`. `idem` and `arch` are kinds of the same node; the variants of `arch` are items
+  nested in it by layout. Nothing is expanded into other declarations.
+- `type` gives `SType = Named [Word or Name] [SType] | ListOf | TupleOf | FunOf | TensorOf SType [SDim]
+  | Rest SType | STypeError`, each with its span. A type is never a text.
+- `clause` = `row` `=` `body`. The row left of `=` is kept as written; stage 4 matches it against the
+  template to find the patterns.
+- `body` = an `Open … Close` block of statements, or one `row`, or an options list.
+- `row` = atoms and marks side by side until a token that ends it (`Next`, `Close`, a closer, `=`,
+  `=>`, `,`). It gives `Row [SExpr]`. **No operator is applied and no name is joined here.**
+- `atom` = literal, text (`Text [TextPart]`, each code part parsed by `row`), `Word`, `Name`, `Mark`,
+  `( … )`, `[ … ]`, a lambda `(params => body)`, an index `e[…]`, a mask `(+ _ +)`.
+- `options` = `Open` of an `Options` level, then arms `| row => body` separated by `Next`.
+
+**Errors and recovery.** Where a token cannot start what is read (FR-COMP-041 point 11), the parser
+writes one `Diag` at that token and makes an `SError` node; then it skips to the next `Next` or `Close`
+of the level it is in, or to the closer of the group it is in. Layout tokens are the only places it
+re-starts. It never invents a value.
+
+**Cost:** linear. **Also offered:** `print : SFile => Text` (`front/read/print`), the base of the
+formatter; the round trip `print (parse x)` is a golden test.
+
+## Stage 3 — declare (`front/meaning/files`, `symbols`, `scope`, `declare`)
+**In:** the path of the entry file. **Out:** `Program = files, symbols: Loci SymInfo, scopes, bodies:
+[(Sym, [SClause])]`, `[Diag]`. The driver gives a function `read : Path => Maybe Bytes`; this stage
+does no I/O itself.
+
+**3a. The graph of files (ADR-0036).** A worklist from the entry file. For each file not yet seen (by
+its normal path): lex, layout, parse; for each `Import` item find the file by **one** ordered search
+(the project root first, then the packages the build file declares: FR-COMP-028, FR-COMP-029); add the
+edge. A file not found is a `Diag` at the import, with the places searched. A bundle is opened into
+its files and treated the same. The prelude is a file of the compiler's library, embedded as data by
+the build, and is the first node.
+
+**3b. Symbols.** One walk over the items of every file, in the order of the graph:
+1. Each `module ::` section makes a `KModule` symbol. Each declaration makes one `Sym` with its
+   `words` (the template), kind, module and span; each constructor and field of a type makes one with
+   its `owner`. The built-ins were put in the table first, from the registry.
+2. Two declarations of one template in one module are a `Diag` at the second, naming the first
+   (ADR-0031 rule 6) — except the kinds the language lets share a name (constructors shared by types,
+   FR-COMP-005; a field of two records), which stay as several symbols of one spelling.
+3. Clauses are attached to the signature item they follow (layout already nested them).
+
+**3c. Scopes.** For each file: `Scope = tiers: [Trie]`, in the order of ADR-0031 rule 1: the module's
+own names; the modules imported directly; the closure of `export` (a search over the graph of modules
+with a seen set); the built-ins. Each tier is one trie (below) holding the templates of its modules;
+an alias (`import … as m`) is a separate map `m → Trie` (ADR-0028).
+
+**3d. Signatures.** Each `SType` is resolved in the scope of its file into a `Type`: a name is looked
+up among the type symbols by the tiers; a type variable is what the language says one is; the result
+is the `Sig` of the symbol. A name not found is a `Diag` and `TError`. This is the only place where a
+written type is read.
+
+**Cost:** linear in the size of the sources plus the edges of the import graph.
+**Replaces:** `ModCtx` and its 14 fields; the five collision tables; `"module.name"` keys; the alias
+lists; `shadow builtins`; guessed import paths; `expand cpu ops` and the marker functions.
+
+## Stage 4 — reading names (`front/meaning/template`, `reader`, `core`)
+**In:** one clause (its row and body as S), the `Scope` of its file, the symbol it belongs to.
+**Out:** the `NFn` of the symbol. This stage implements ADR-0031 and FR-COMP-014; their examples are
+its golden tests.
+
+### The trie of templates
+A node has edges `Word w → node` and `Hole → node`, and a list of the symbols whose template ends
+there. For `add _ to _`: `Word add, Hole, Word to, Hole`. It is built once for each tier at stage 3.
+For a template with a first operand, FR-COMP-014 gives that operand one more place, before the call.
+So the same symbol is also entered under its **subject form**: the first `Hole` moved to the front
+(`_ add to _`, `_ map _`), marked `subject`. A constructor is a template too (`Some _`).
+
+### Reading one row
+1. **Marks first.** A `Mark` is never a word of a name. The row is cut at its marks by their levels
+   (precedence climbing over the table of marks; `->` is the lowest). What lies between two marks is a
+   *segment*. Each mark becomes a call of the operator's symbol (or `Among` its declared symbols).
+2. **A segment is a call.** `segment(i)` walks the tries from item `i`. At a trie node, the next item
+   may go two ways:
+   - along `Word w`, when the item is the bare word `w` — a local of that spelling included
+     (ADR-0031 rule 3) — and it is **not in parentheses**;
+   - along `Hole`, when the item is an *operand*: a literal, a group, a list, a lambda, a text, a
+     local, or a **name written whole** (a walk of the tries from that item that uses only `Word`
+     edges and ends on a symbol: a function given as a value, or a name of no operands).
+   Both ways are tried (the walk is a small search). Each end on a symbol is a *reading*: the symbol,
+   its operands, the number of words used, the next item.
+3. **Choose.** Among the readings from item `i`: the one with the most words wins (rule 2). Two
+   readings with the same number of words and different templates are an ambiguity: a `Diag` that
+   names both templates, and `NError`. No other order exists: not the order of declarations, not the
+   order of imports.
+4. **Resolve.** The words chosen are one name. It goes to its declaration by the tiers: the first
+   tier that has the template gives the symbol; several symbols there give `Among` when their kind may
+   share, else a `Diag` (rule 4).
+5. **No reading.** If no template fits from `i`: when the item is a local or an operand, the segment
+   is that value applied to the operands after it (`Apply`), or the value alone. Otherwise it is a
+   `Diag`. When some template has all its words here but in other places, the message names that
+   template (rule 2: `add to 3 5`).
+6. **What is left.** Items after a complete reading are operands of an `Apply` of its result. Whether
+   the result can be applied is a question of types (stage 5).
+7. **The pipe.** `e -> seg`: `seg` is read with the subject forms only, the subject being `e`. The
+   forms that are not names (`-> v` binds, `-> ()` drops, `-> | p => r` matches) are told by their
+   shape before any trie is asked; they are builders of `core`.
+8. **A module word** (ADR-0028) in front of a segment chooses the trie of that module for the walk.
+
+`segment` and `operand` are remembered by item position for the row in hand (a memo), so no item is
+read twice from the same place. A group is read once, as its own row.
+
+**Cost:** for a row of `n` items and templates of at most `k` slots, at most `n × k` trie steps times
+the two ways; in practice linear. Nothing depends on the number of declarations of the program.
+
+### Locals and patterns
+One scope of locals for the clause: a stack of maps `text → Local`. The row left of `=` is matched
+against the template of the clause's own symbol: the words must stand in their places; each `Hole`
+takes one item, read as a pattern (`NPat`): a new word binds a `Local`; a `Name` is a constructor,
+resolved by the tiers; a literal, a tuple, a list pattern, `_`. A name bound twice in one pattern is a
+`Diag`. Each binding form of a body (`v = e`, `e -> v`, a lambda, an arm) pushes its locals for the
+part of the body it covers. A use of a local is `Var Local`: two locals of one spelling never meet.
+
+### The builders of `core`: every sugar ends here
+One function for each surface form; each gives nodes of N and nothing else.
+| Written | Built |
+|---|---|
+| the clauses of a function | one `NFn` whose body is `Match params arms` |
+| `\| c => r` guards, `otherwise` | `Match [] arms` with conditions |
+| `e -> \| p => r` | `Match [e] arms` |
+| `a -> f b`, `xs map f` | `Call f [a, b]` |
+| `e -> v`, `v = e`, `a, b = e` | `Let pattern e rest` |
+| `e -> ()`, a line whose value is not used | `Then e rest` |
+| `"…{e}…"` | calls of the text built-ins on the parts |
+| `r with f = e` | `Update r [f = e]` |
+| `a_ij`, `a_ij = e`, `m[i, j]` | `Tensor` forms with the tensor and its index list as parts |
+| `\|\|` lines | `Par binds result`, the binds in written order; their graph is found from the locals they use |
+| `with timeout …`, `with region …` | `Scope kind argument body` |
+| `(x => e)` | `Lambda pats e` (not lifted) |
+
+After this stage the verifier of N checks: no `Word`, no `Row`; every `Local` is bound before its
+use on every path; every `Callee` is a symbol of the table.
+
+**Replaces:** the encoding pass (`__U__`, `__S__`); `rd tab` rebuilt at eight sites; the seven guards
+of `rd read callee`; `unimported join`; `norm expr`; the lambda lifter in the parser; eight walks of
+each body in `resolve`; "as written" for a name not found.
+
+## What the tools read
+`stable format` is `print` of S with the comments put back by span; it changes spaces and line breaks
+and nothing else (a change of code is a migration tool, run once and deleted). `ridgunc struct` reads
+the items of S and the call graph of N. `--strict` is a set of checks over S. None of them reads a
+line of text.

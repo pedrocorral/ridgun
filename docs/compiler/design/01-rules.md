@@ -1,0 +1,180 @@
+---
+id: DESIGN-COMP-01
+title: Rules for whoever writes the compiler — what is allowed, what is refused, how it is checked
+status: accepted
+related: [ADR-0047, DESIGN-COMP-00, DESIGN-COMP-02, DESIGN-COMP-03]
+read_when: Before every change to the compiler. Before a review. When a fix seems to need "just one more clause".
+---
+# 01 — Rules
+
+The requirements say *what* the compiler does. These rules say *how its code may be shaped*. They are
+written so that a reviewer, or a program, can answer yes or no. A change that breaks a rule is not
+merged; a rule that is wrong is changed here first, with an ADR, never broken "this once".
+
+The order of thought is fixed: **data, then algorithm, then code**. If a change is hard, the data is
+wrong. Change the data.
+
+## 1. The ten rules that matter most
+| # | Rule | Why (root cause in 00) |
+|---|---|---|
+| 1 | A fact has one home: a field of a type, or a row of a table. Never a spelling, a prefix, a position in a list, a range of a number, or a comment | C2, C9 |
+| 2 | A stage reads its input type and gives its output type. It imports nothing to its right, and does no input or output | C1, C7 |
+| 3 | Text is data at three edges only: source in, messages out, names in the output file. Between them nothing compares, cuts, joins or searches a text to learn what a thing is | C2, C3 |
+| 4 | A match on a type of the compiler names every constructor. Only the walk of a tree ends with a catch-all | C1 |
+| 5 | What cannot happen is `ice`; what the user did wrong is a `Diag`. There is no third result: no default value, no fallback path | C12 |
+| 6 | One rule of the language is written in one function. If a second place needs it, it calls that function | C12 |
+| 7 | A pass never matches the output shape of another pass. What it needs, the other pass gives as data | C1 |
+| 8 | A fault is repaired at the first stage whose output is wrong, by a rule that is general. Never by a clause for the reported shape | C12 |
+| 9 | No two paths for one job. A new path replaces the old one in the same change, or goes through a named adapter that has a removal step | C11, C12 |
+| 10 | A comment says what is true now and why. History lives in git; a finding lives in its document | C12 |
+
+## 2. Data
+- **D1. One type for each stage** (S, N, T, M, L: 03). A constructor is added to the type of the
+  stage that makes it. A node "for a later pass" inside an earlier type is refused.
+- **D2. Identity is a number.** After stage 3 a function, type, constructor, field, module or local is
+  a `Sym` or a `Local`. A `String` in a node of N, T, M or L is a literal of the program, nothing else.
+- **D3. A type is a `Type`.** No function takes or gives a type as text, except the printer for
+  messages. There is one `Type`; a stage does not define its own.
+- **D4. Records, not positions.** A type with more than three parts has named fields. No accessor is
+  written as a pattern with `_ _ _ x _`. A function result with more than two parts is a record.
+- **D5. A choice is a constructor.** No `Int` code, no `""`, no `-1`, no `0 - 2`, no empty list that
+  means "absent" or "of kind k". `Maybe` for absent; a sum type for kinds.
+- **D6. One table for each fact.** Operators, built-ins, runtime entries, element kinds, targets,
+  instruction encodings: each is one list of rows with every column. A second list of the same keys
+  anywhere is refused. A stage asks the row, never the name.
+- **D7. A map by number for numbers, by text for text.** No `int to str` to make a key. No key built
+  by joining two texts with a separator; a key of two parts is a pair or a nested map.
+- **D8. The compiler writes no source.** No Ridgun program in a string literal. A helper written in
+  Ridgun is a file of the runtime library, read as any other file. No LLVM or shell program built by
+  joining literals inside a stage: IR is a value that one printer prints; a command is a record that
+  the driver runs.
+
+## 3. Stages and imports
+- **S1.** A folder imports `common/` and folders to its left (02). A cycle is refused; so is an
+  import of a helper that another folder did not offer as its entry.
+- **S2.** No stage calls `echo`, `sys exit`, `shell exec`, reads or writes a file, reads the clock or
+  the environment. Only `driver/` does. (A stage that wants to stop returns `ice`.)
+- **S3.** A stage is a pure function: the same input gives the same output, whatever was compiled
+  before and whatever the order of declarations or imports is (ADR-0031 rule 6).
+- **S4.** A stage does not undo, re-read or "see through" what an earlier stage made. If it must, the
+  earlier stage's output type is wrong: change it.
+- **S5.** A question about the whole program (call graph, components, reachability, the set of types)
+  is computed once, by one function, and passed. No stage builds its own.
+- **S6.** Generated data (runtime images, tables made by a script) lives in files that hold nothing
+  else and name their generator in the first line.
+
+## 4. Functions and files
+- **F1.** A function has at most 4 parameters. More means a record is missing.
+- **F2.** A function has at most 40 lines and 3 levels of nesting. A switch over the constructors of
+  one type may be longer when each case is one line that calls a function.
+- **F3.** A line has at most 110 characters. A literal that is longer is data: it goes to a table.
+- **F4.** A file has one job, stated in its first comment, and at most 600 lines.
+- **F5.** A name says the thing. Not `finish x`, `x step`, `x cont`, `x more`, `x after`, `x 2`: a
+  function that exists only to take a tuple apart is a sign that F1 or D4 is broken upstream.
+- **F6.** A parameter that the body does not read is removed with its callers' arguments.
+- **F7.** A tree is walked by its `kids`, `map kids` and `fold` (03 §9). A pass writes the cases it
+  treats and ends with the walk. A second hand-written recursion over the same tree is refused.
+- **F8.** A number that is not 0, 1 or 2 has a name, defined once beside the thing it measures.
+
+## 5. Algorithms
+- **A1. Name the algorithm.** Each pass says in its header which known method it is (04–07 give them)
+  and what it costs in the size of its input. "A cascade of guards in the order that made the tests
+  pass" is not a method.
+- **A2. No scan inside a scan.** A lookup is by `Sym`, by number or by a map built once. A list is not
+  searched inside a loop over the same kind of list.
+- **A3. Build lists forwards.** Collect by putting in front and reverse once, or use a builder. An
+  append at the end inside a loop (`acc :: [x]`) is refused.
+- **A4. A fixed point has a lattice and a bound.** It is run over the components of the call graph
+  (`common/graph`), each component until nothing changes; the header says why it ends.
+- **A5. A limit is derived or reported.** A fixed limit (20 parameters, 64 elements, 150 statements)
+  is either computed from the thing it protects, or reaching it is a `Diag` that names it. It is never
+  a silent change of behaviour.
+- **A6. A size is measured.** The size of code is the length of its encoded bytes. An offset is a
+  label resolved by the assembler. Nobody types `+ 23`.
+- **A7. Cost never changes meaning.** A guess about cost may choose between two forms of the same
+  behaviour. It may never choose behaviour (today "heavy" chooses the thread of an agent).
+
+## 6. Errors
+- **E1.** One type, `Diag` (02), with a span that comes from the node. One list for each stage.
+- **E2.** After an error, the node is an `Error` node and nothing that follows from it is reported.
+- **E3.** A match that "cannot fail" ends with `ice stage span text`, never with a value.
+- **E4.** A message is built from data when it is printed. No stage reads a message, tests its text,
+  or cuts something out of it.
+- **E5.** A message names what the user wrote and what was expected, in the words of the language. It
+  does not cite an ADR, an FR or a finding.
+
+## 7. Every stage ships with three tools
+- **T1. A printer** of its output type, stable and complete: `ridgunc dump --stage N file`.
+- **T2. A verifier** of the invariants of that type (03: "T holds no `TMeta`", "M defines each variable
+  once", "L jumps only to an enclosing label"). The driver runs it after the stage in the test build.
+- **T3. Golden tests**: source in, printed output of the stage out, kept as files. A fault found
+  later becomes one more golden test at the stage that was wrong.
+A change that adds a constructor adds its line to the printer, the verifier and the walk, or it does
+not build: rule 4 makes the cover check of the language list them.
+
+## 8. Protocols
+### A fault is reported
+1. Reproduce it with the smallest source.
+2. Dump each stage (T1). Find the **first** stage whose output is wrong for its input.
+3. Say which it is, first: an **implementation error** (the stage's rule is right and
+   its code does not follow it) or a **missing concept** (the type cannot say what is needed).
+4. Implementation error: repair the function so that it follows its rule; add the golden test.
+   Missing concept: change the type (D1), then every match the cover check lists; add the golden test.
+5. Never: a clause for the reported shape; a test of a name; a rewrite in a later stage that hides
+   the fault; a comment that tells the story. Write the reason in the document of the rule.
+
+### A feature is added
+1. The requirement first (FR or ADR). 2. Where does the new fact live: which type, which table
+(rule 1)? 3. Which stage makes it, which stages read it? 4. Printer, verifier, golden tests.
+5. Then the code. A feature that needs a change in more than two stages has found a hole in the data:
+stop and write it down before coding.
+
+### Forbidden moves (each one is how the present code was made)
+| Move | Do instead |
+|---|---|
+| "It is matched in 126 places, so put the fact in the name" (ADR-0046) | Change the type; the cover check lists the places |
+| A clause `f (ECall "name" …)` | A column in the row of that built-in |
+| `str starts with x "__…"` to know who made something | A constructor or a field set by who made it |
+| A sentinel in a field (`-1`, `""`, `999`, `off >= 2^40`) | A sum type |
+| `_ = default` at the end of a match | Name the constructors; `ice` for what cannot come |
+| A peephole on what the earlier stage writes | Have the earlier stage write the better form |
+| A second walk "because this pass needs a small variation" | A parameter of the one walk |
+| Copying a function to change one line (plain/tail, row/column, x86/arm64) | One function with the difference as an argument |
+| Keeping the old path "until the new one is proven" | An adapter with a removal step (08), one pipeline |
+| A flag in the environment that changes what is built | An option of the driver, or nothing |
+| `-- Up to 1.1.x this did …` | Delete; the commit message has it |
+
+## 9. How the rules are checked
+`aix code` does not read Ridgun, so the checks are the compiler's own.
+- **By the language.** Rule 4 and D1: the cover check (ADR-0040, ADR-0044) refuses a match that
+  misses a constructor, once catch-all clauses are gone.
+- **By `ridgunc lint`** (a tool to write in `tools/`, over S and the import lines; run by the gate):
+  S1 (imports against the line of folders, cycles by `common/graph`), S2 (calls of I/O built-ins
+  outside `driver/`), F1–F4 (parameters, lines, nesting, width, file length), F5 (name patterns), F6
+  (unread parameters), F7 (a function with clauses on three or more constructors of a tree that does
+  not call its walk), A3 (`:: [x]` on an accumulator in a recursive call), D8 (string literals over
+  200 characters outside tables).
+- **By ratchets.** Until the old code is gone, these counts may only go down. The gate fails when one
+  goes up. Baseline of 2026-12-13 (1.1.68.18), over the hand-written files of `src/main/ridgun/lib`
+  and `ridgunc/`, lines under 1 500 characters:
+
+| Count | Pattern (extended regular expression) | Baseline | Goal |
+|---|---|---|---|
+| Reserved names in texts | `"__[a-zA-Z]` | 145 | 0 |
+| Text surgery | `str starts with\|str contains\|str slice\|str ends with\|str char at` | 830 | lexer, printers and `driver/` only |
+| Literal tests of a text | `[=!]= "[A-Za-z_\|:]` | 279 | lexer and `driver/cli` only |
+| Types as text | `parse type str\|rtype to str` | 175 | the printer of types only |
+| Built-in by name at a call site | `call number "` | 134 | 0 |
+| I/O inside stages (not comments, not `ridgunc/main`) | `\b(echo\|sys exit\|shell exec\|read file\|write file) ` | 96 | 0 |
+| Number sentinels | `\(0 - [12]\)` | 93 | 0 |
+| History comments | `Up to 1\.[0-9]` | 241 | 0 |
+| Findings and tasks cited in code | `FINDINGS\|RG-[0-9]+\|TASK-[0-9]+` | 345 | 0 |
+
+- **By review.** Rules 1, 6, 7, 8, A1, A7 need a reader. The reviewer asks four questions: Where does
+  this fact live? Which stage is first wrong? Which rule of 04–07 does this function implement? What
+  would a second caller of this rule call?
+
+## 10. Done means
+A change is done when: the requirement and the design say it; the type holds it; printer, verifier
+and golden tests cover it; no ratchet went up; the compiler built by itself gives itself again (the
+fixed point); the gate is green. Not before, and not "except".
