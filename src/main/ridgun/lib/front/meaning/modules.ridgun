@@ -2202,15 +2202,15 @@ fn :: decl places [RScopedFn] (RNameMap Bool) [RDeclPlace] => [RDeclPlace]
       decl places [] _ acc =  acc
       decl places ((ScopedFn _ _ _ []):fs) collided acc =  decl places fs collided acc
       decl places ((ScopedFn (Scope m _ _) (FnDef fname _ _ _) _ ts):fs) collided acc =
-        decl places fs collided ([DeclPlace (canon scoped name m fname collided) ts] :: acc)
+        decl places fs collided ([DeclPlace (HeldByFn (canon scoped name m fname collided)) ts] :: acc)
 
--- The place of the declaration of each type, by `type ` and the name the module pass gives it: an error
+-- The place of the declaration of each type, by the name the module pass gives it: an error
 -- about a type, held by no function, says it (ADR-0035 rule 3; FINDINGS A107).
 fn :: type decl places [RScopedType] (RNameMap Bool) [RDeclPlace] => [RDeclPlace]
       type decl places [] _ acc =  acc
       type decl places ((ScopedType _ _ _ []):ts) collided acc =  type decl places ts collided acc
       type decl places ((ScopedType (Scope m _ _) _ (TypeDef tname _ _ _) ts):rest) collided acc =
-        type decl places rest collided ([DeclPlace ("type " + (canon scoped name m tname collided)) ts] :: acc)
+        type decl places rest collided ([DeclPlace (HeldByType (canon scoped name m tname collided)) ts] :: acc)
 
 -- A spine of one item made by the reading has no tokens of its own: the holder's are its place.
 fn :: spine ref tokens [RToken] [RToken] => [RToken]

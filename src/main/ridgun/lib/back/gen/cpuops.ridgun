@@ -442,7 +442,7 @@ fn :: cpu loop moves [String] [RExpr] Int Int [Int] => [Int]
       cpu loop moves (p:ps) (e:es) i last acc =  cpu loop moves ps es (i + 1) last (acc :: [cpu loop move p e (i == last)])
 
 fn :: cg err CpuGen String => CpuGen
-      cg err st e =  CpuGen (cg_code st) (cg_n st) ((cg_errs st) :: [tc error "" e]) (cg_decls st)
+      cg err st e =  CpuGen (cg_code st) (cg_n st) ((cg_errs st) :: [held error HeldByNone e]) (cg_decls st)
 
 -- The errors not yet held by a function are held by `h`: the function whose body was written (the
 -- portable definition or the variant chosen, `cpu operation fn`), then the unit (`cpu unit ir`).
@@ -450,7 +450,7 @@ fn :: hold gen errors CpuGen String => CpuGen
       hold gen errors st h =  CpuGen (cg_code st) (cg_n st) ((cg_errs st) map (e => held by h e)) (cg_decls st)
 
 fn :: held by String RTypeError => RTypeError
-      held by h (TcError "" f) =  TcError h f
+      held by h (TcError HeldByNone f) =  TcError (HeldByFn h) f
       held by _ e =  e
 
 fn :: cpu sel key [Int] String => String

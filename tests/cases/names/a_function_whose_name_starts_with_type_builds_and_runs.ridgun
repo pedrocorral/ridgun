@@ -1,0 +1,22 @@
+-- @tests TS-COMP-041
+-- aspect: result, neighbours
+-- case: functions named `type of` and `type name`, beside a type declaration and a value of it, build and give their values: a name that starts with the word `type` is the name of a function, for its errors as for its calls (`RHolder`, FINDINGS E37)
+-- source: ADR-0035; FINDINGS E37
+-- expect-output:
+--   box 3
+--   dot
+
+type Shape = Dot | Box Int
+
+fn :: type name Shape => String
+      type name Dot =  "dot"
+      type name (Box _) =  "box"
+
+fn :: type of Shape => String
+      type of (Box n) =  (type name (Box n)) + " " + (int to str n)
+      type of s =  type name s
+
+fn :: main => ()
+      main =
+        echo (type of (Box 3))
+        echo (type of Dot)

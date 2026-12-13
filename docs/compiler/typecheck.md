@@ -332,7 +332,7 @@ The binds by name are an `RNameMap [RTypeBind]` (names.ridgun): a map from a nam
 | `type args count message` | 4061 | The text: the type, its number of parameters, the number of arguments and the type as written. |  |
 | `plural s` | 4065 | `s` after a number other than 1. |  |
 | `rtype list words` | 4070 | The types of a list as the source writes them, each after a space. |  |
-| `typedef type errs` | 3989 | The same rule for the fields and the values of the constructors of each type declaration; its parameters are its variables. Held by `type T`. | Takes the map of the declared types since 1.1.52. |
+| `typedef type errs` | 3989 | The same rule for the fields and the values of the constructors of each type declaration; its parameters are its variables. Held by the type (`HeldByType T`, `in type 'T'`; up to 1.1.68 the text `type T`) | Takes the map of the declared types since 1.1.52. |
 | `is type of program` | 4081 | A name of a type: one letter (a variable), a built-in type (`is builtin type`), or a declared one (`tnames`, the program's and `builtin typedefs`); a name of a module not imported is not. | |
 | `type name words` | 4101 | The names of types in the text of a type: the words whose last part starts with a capital (`shapes.Box` too), read as the module pass reads them (`is type ident char`). | |
 | `undeclared unknown` | 1089 | A name of a type said to be declared nowhere is the unknown type, in the signatures (`sig fn of`) and the parts of the types (`type parts of`): its uses say nothing more. | |
@@ -593,7 +593,7 @@ A union is a declared type with members (`TypeMember`, made by the module pass, 
 | `args follow in` | 427 | The same for the arguments of a type. |  |
 | `type mentions var` | 433 | Whether a type names a type variable. |  |
 | `union errs` | 450 | The limits of each union (ADR-0039 rules 1 and 6), said at its declaration. | Added to `typedef type errs` in `typecheck with typedef env`. |
-| `one union errs` | 458 | A union with type parameters, a member with type parameters, a union that holds itself, two constructors of one tag. |  |
+| `one union errs` | 458 | A union with type parameters, a member with type parameters, a union that holds itself, two constructors of one tag; held by the union (`HeldByType`) |  |
 | `union param errs` | 463 | "the union 'U' has type parameters (A): a union has none". |  |
 | `member param errs` | 467 | "the member 'Box' of the union 'U' is a type with parameters". |  |
 | `union cycle errs` | 470 | "the union 'Ping' holds itself through its members: Ping, Pong, Ping". |  |
@@ -633,7 +633,7 @@ A syntax error in a type (a group not closed, a token that starts no type) is a 
 | `function words` | 4359 | A function as the program writes it: "function 'f'", or "variant k of the function 'f'" for the k-th variant of an `arch ::` function; the marker of `arch ::` and of `idem ::` is `f` (FINDINGS A145). | `holder text` and `syntax error where`. |
 | `declared name` | 2561 | A name of the program as its declaration writes it: a key `module.name` (`canon scoped name`; `__app__.name` for the program) is said by its name, the place says where. Used by the holder of every error and by the messages about a call (arguments, count, `is not a function`, a duplicate). Up to 1.1.59 the key reached the message (FINDINGS A167). | |
 | `role words` | 4364 | The words of a function by its role (`fn role`, ADR-0046): "variant k of the function 'f'" for `PartVariant k`, "function 'f'" for any other part and for a function of its own. Up to 1.1.68 `written name` and `variant number` cut the name at `_cpuvariant_v` and `_idemmark_v`. |  |
-| `decl place map` | 4286 | The tokens of the declaration of each function, by its name; the first declaration of a name is kept. `at declaration` reads the place of an error there (`decl place of`). `typecheck program found` and `build errors text` make it once. | One put for each declaration; one search for each error. Up to 1.1.50 `decl place of` walked the list of the places for each error (ADR-0018 note of 1.1.51). |
+| `decl place map` | 4286 | The tokens of the declaration of each function and of each type, one map for each (`RDeclPlaces`, FINDINGS E37; up to 1.1.68 one map, a type under `type <name>`); the first declaration of a name is kept. `at declaration` reads the place of an error there by its holder (`decl place of`). `typecheck program found` and `build errors text` make it once | One put for each declaration; one search for each error. Up to 1.1.50 `decl place of` walked the list of the places for each error (ADR-0018 note of 1.1.51). |
 | `build errors text` | 4328 | The errors found after the types, while the code is made (compiler.ridgun): a lambda is held by the function that holds it (`errors in holders`), each error takes the place of the declaration of its holder (`at declaration`, with the map of `decl place map`), and they are written as type errors (`format type errors`). FINDINGS A146. | One walk of the errors and one of the functions (`lambda holders`), only when there are errors. |
 
 Functions documented: 478

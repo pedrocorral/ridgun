@@ -486,19 +486,19 @@ type RCtorTag = CtorTag String Int String
 
 fn :: one union errs (RNameMap RTypeDef) String [String] [RVariant] => [RTypeError]
       one union errs all n tps vs =
-        here = "type " + n
+        here = HeldByType n
         (union param errs here n tps) :: (member param errs here n (direct members vs) all) :: (union cycle errs here n (path back of n (direct members vs) all)) :: (tag clash errs n (union tags n vs all) NameMapEmpty)
 
-fn :: union param errs String String [String] => [RTypeError]
+fn :: union param errs RHolder String [String] => [RTypeError]
       union param errs _ _ [] =  []
-      union param errs here n tps =  [tc error here ("the union '" + n + "' has type parameters (" + (str join tps " ") + "): a union has none (ADR-0039 rule 1)")]
+      union param errs here n tps =  [held error here ("the union '" + n + "' has type parameters (" + (str join tps " ") + "): a union has none (ADR-0039 rule 1)")]
 
 fn :: member param errs String String [String] (RNameMap RTypeDef) => [RTypeError]
-      member param errs here n ms all =  (ms filter (m => (typedef params count (typedef named m all)) > 0)) map (m => tc error here ("the member '" + m + "' of the union '" + n + "' is a type with parameters: a member is a type without them (ADR-0039 rule 1)"))
+      member param errs here n ms all =  (ms filter (m => (typedef params count (typedef named m all)) > 0)) map (m => held error here ("the member '" + m + "' of the union '" + n + "' is a type with parameters: a member is a type without them (ADR-0039 rule 1)"))
 
 fn :: union cycle errs String String [String] => [RTypeError]
       union cycle errs _ _ [] =  []
-      union cycle errs here n p =  [tc error here ("the union '" + n + "' holds itself through its members: " + (str join ([n] :: p) ", ") + " (ADR-0039 rule 1)")]
+      union cycle errs here n p =  [held error here ("the union '" + n + "' holds itself through its members: " + (str join ([n] :: p) ", ") + " (ADR-0039 rule 1)")]
 
 fn :: typedef params count RTypeDef => Int
       typedef params count (TypeDef _ tps _ _) =  list len tps
@@ -553,7 +553,7 @@ fn :: tag clash errs String [RCtorTag] (RNameMap [RCtorTag]) => [RTypeError]
       tag clash errs _ [] _ =  []
       tag clash errs n ((CtorTag c k t):rest) seen =  ((name map get seen c []) filter (x => clashes with c k t x)) ->
         | [] => tag clash errs n rest (name map put seen c ((name map get seen c []) :: [CtorTag c k t]))
-        | (other:_) => [tc error ("type " + n) ("the union '" + n + "' holds two constructors '" + c + "' with " + (int to str k) + " field(s), of '" + (tag type other) + "' and of '" + t + "': a value keeps only the name of its constructor and its number of fields, so nothing tells them apart at run time (ADR-0039 rule 6)")] :: (tag clash errs n rest seen)
+        | (other:_) => [held error (HeldByType n) ("the union '" + n + "' holds two constructors '" + c + "' with " + (int to str k) + " field(s), of '" + (tag type other) + "' and of '" + t + "': a value keeps only the name of its constructor and its number of fields, so nothing tells them apart at run time (ADR-0039 rule 6)")] :: (tag clash errs n rest seen)
 
 fn :: program typedefs RProgram => [RTypeDef]
       program typedefs (Program _ tdefs _ _) =  tdefs
@@ -1213,7 +1213,7 @@ fn :: lifted binds of (RNameMap String) (RNameMap [RTypeBind]) IWalk [String] [R
         lifted binds of tnames fmap w ks ([TypeBind k sig] :: acc)
 
 fn :: inner type errors String [RError] => [RTypeError]
-      inner type errors name faults =  faults map (f => TcError name (inner fault f))
+      inner type errors name faults =  faults map (f => TcError (HeldByFn name) (inner fault f))
 
 -- An inner error keeps its place (ADR-0035); its text says where it was found.
 fn :: inner fault RError => RError
@@ -2592,8 +2592,8 @@ fn :: tensor to list result (RType, [RTypeError]) String => RType [RTypeError]
 -- An error the reading found, held by the function it is in; a syntax error names that function in
 -- its text when the text does not.
 fn :: found fault String RError => RTypeError
-      found fault fn_name (Fault ErrSyntax at t) =  TcError fn_name (Fault ErrSyntax at (syntax error where t fn_name))
-      found fault fn_name f =  TcError fn_name f
+      found fault fn_name (Fault ErrSyntax at t) =  TcError (HeldByFn fn_name) (Fault ErrSyntax at (syntax error where t fn_name))
+      found fault fn_name f =  TcError (HeldByFn fn_name) f
 
 -- A name of the program as its declaration writes it. A name two modules declare is keyed with its
 -- module (`module.name`, `canon scoped name`; `__app__.name` for the program), and the key is said by
@@ -3904,7 +3904,7 @@ fn :: check expr RExpr String (RNameMap [RTypeBind]) RTcEnv => RType [RTypeError
       -- said, never a stop of the compiler. Up to 1.1.36 `not = 4` stopped it ("no clause of function
       -- 'check_expr'", FINDINGS E22).
       check expr (EOpMark w) fn_name _ _ =
-        (TyUnknown, [TcError fn_name (syntax fault "" (syntax error where ("the operator '" + w + "' stands without its operands") fn_name))])
+        (TyUnknown, [TcError (HeldByFn fn_name) (syntax fault "" (syntax error where ("the operator '" + w + "' stands without its operands") fn_name))])
       check expr (ESpine ts _) fn_name _ _ =
         (TyUnknown, placed type errors ts [tc error fn_name "internal: an expression reached the type checker without its names read (ADR-0031 rule 4)"])
       check expr (EAlts _) fn_name _ _ =
@@ -4131,7 +4131,7 @@ fn :: program holder (RNameMap String) String Int => String
 
 fn :: errors in holders (RNameMap String) [RTypeError] => [RTypeError]
       errors in holders holders errs =  errs map (e => e ->
-        | TcError f fault and str starts with f "__rg_lambda_" => TcError (program holder holders f 1000) fault
+        | TcError (HeldByFn f) fault and str starts with f "__rg_lambda_" => TcError (HeldByFn (program holder holders f 1000)) fault
         | otherwise => e)
 
 fn :: typecheck with typedef env (RNameMap String) RProgram [RTypeParts] [RFnDef] (RNameMap [RTypeBind]) ((RNameMap [RTypeBind]), (RNameMap [RTypeBind])) => [RTypeError]
@@ -4183,7 +4183,7 @@ fn :: cover errs RCovTable (RNameMap [String]) [RSigFn] (RNameMap [RTypeBind]) [
 -- build without it (FR-COMP-046 "Implementation").
 fn :: cover erred names [RTypeError] (RNameMap Bool) => RNameMap Bool
       cover erred names [] acc =  acc
-      cover erred names ((TcError f _):es) acc =  cover erred names es (name set add acc f)
+      cover erred names ((TcError (HeldByFn f) _):es) acc =  cover erred names es (name set add acc f)
       cover erred names (_:es) acc =  cover erred names es acc
 
 fn :: cover erred fns (RNameMap String) [RFnDef] (RNameMap Bool) => RNameMap Bool
@@ -4206,7 +4206,7 @@ fn :: cover when declared Bool [RTypeError] => [RTypeError]
       cover when declared False _ =  []
 
 fn :: cover kept (RNameMap Bool) RTypeError => Bool
-      cover kept erred (TcError f _) =  not (name set has erred f)
+      cover kept erred (TcError (HeldByFn f) _) =  not (name set has erred f)
       cover kept _ _ =  True
 
 fn :: cover param types String [RType] (RNameMap [RTypeBind]) => [RType]
@@ -4222,7 +4222,7 @@ fn :: cover fn errs RCovTable (RNameMap [String]) String [RType] [RFnCase] => [R
 fn :: cover missing errs RCovTable (RNameMap [String]) String [RType] [RFnCase] => [RTypeError]
       cover missing errs tab owners name tys cases =  (cover clauses missing tab owners tys cases) ->
         | Nothing => []
-        | Some w and str starts with name "__rg_lambda_" => [TcError name (Fault ErrType (cover place cases) (cover alternatives message (list drop w (cover captured cases 0))))]
+        | Some w and str starts with name "__rg_lambda_" => [TcError (HeldByFn name) (Fault ErrType (cover place cases) (cover alternatives message (list drop w (cover captured cases 0))))]
         | Some w => [tc error name (cover clauses message w)]
 
 -- A clause or an alternative that no value reaches (FR-COMP-046 point 5, ADR-0044): held as the values
@@ -4231,7 +4231,7 @@ fn :: cover missing errs RCovTable (RNameMap [String]) String [RType] [RFnCase] 
 fn :: cover unreached errs String Int [[RPattern]] => [RTypeError]
       cover unreached errs _ _ [] =  []
       cover unreached errs name k (ps:more) =
-        | str starts with name "__rg_lambda_" => [TcError name (Fault ErrType (cover pats place ps) (cover unreached alternative message (list drop ps k)))] :: (cover unreached errs name k more)
+        | str starts with name "__rg_lambda_" => [TcError (HeldByFn name) (Fault ErrType (cover pats place ps) (cover unreached alternative message (list drop ps k)))] :: (cover unreached errs name k more)
         | otherwise => [tc error name (cover unreached clause message ps)] :: (cover unreached errs name k more)
 
 
@@ -4339,7 +4339,7 @@ fn :: typedef text errs String [String] (RNameMap String) (RNameMap RTypeDef) [S
       typedef text errs tname tdps tnames tdmap texts [] acc =
         vars = name set of tdps NameMapEmpty
         words = (list unique strs (type name words of list texts [])) filter (w => not (name set has vars w))
-        type arity errs ("type " + tname) tdmap tnames texts (undeclared type errs ("type " + tname) tnames words acc)
+        type arity errs (HeldByType tname) tdmap tnames texts (undeclared type errs (HeldByType tname) tnames words acc)
       typedef text errs _ _ _ _ _ open_errs acc =  acc :: open_errs
 
 fn :: type syntax errs String [String] [RTypeError] => [RTypeError]
@@ -4349,8 +4349,8 @@ fn :: type syntax errs String [String] [RTypeError] => [RTypeError]
         | Nothing => type syntax errs tname ts acc
 
 fn :: typedef fault String RError => RTypeError
-      typedef fault tname (Fault ErrSyntax at m) =  TcError ("type " + tname) (Fault ErrSyntax at (m + " (in the type '" + tname + "')"))
-      typedef fault tname f =  TcError ("type " + tname) f
+      typedef fault tname (Fault ErrSyntax at m) =  TcError (HeldByType tname) (Fault ErrSyntax at (m + " (in the type '" + tname + "')"))
+      typedef fault tname f =  TcError (HeldByType tname) f
 
 fn :: variant type texts [RVariant] [String] => [String]
       variant type texts [] acc =  acc
@@ -4367,19 +4367,19 @@ fn :: field type texts [RField] [String] => [String]
 fn :: signature type errs (RNameMap String) (RNameMap RTypeDef) RFnDef => [RTypeError]
       signature type errs tnames tdmap (FnDef name ps r _) =
         texts = (ps :: [r]) filter (t => not (has type fault t))
-        type arity errs name tdmap tnames texts (undeclared type errs name tnames (list unique strs (type name words of list texts [])) [])
+        type arity errs (HeldByFn name) tdmap tnames texts (undeclared type errs (HeldByFn name) tnames (list unique strs (type name words of list texts [])) [])
 
 -- A declared type with parameters is written alone, for any value of it, or with as many arguments
 -- as its parameters, wherever a type is written (FR-COMP-013 point 1). Up to 1.1.51 every word
 -- after its name was an argument: `=> Box Int Int` was a `Box` of two, and the error came at a use
 -- (FINDINGS A152). A type with no declared parameters (a variable in its variants only) is not
 -- counted.
-fn :: type arity errs String (RNameMap RTypeDef) (RNameMap String) [String] [RTypeError] => [RTypeError]
+fn :: type arity errs RHolder (RNameMap RTypeDef) (RNameMap String) [String] [RTypeError] => [RTypeError]
       type arity errs _ _ _ [] acc =  acc
       type arity errs holder tdmap tnames (t:ts) acc =
         type arity errs holder tdmap tnames ts (rtype arity errs holder tdmap (qualify declared adt tnames (parse type str t)) acc)
 
-fn :: rtype arity errs String (RNameMap RTypeDef) RType [RTypeError] => [RTypeError]
+fn :: rtype arity errs RHolder (RNameMap RTypeDef) RType [RTypeError] => [RTypeError]
       rtype arity errs holder tdmap (TyCon n args) acc =
         rtype list arity errs holder tdmap args (acc :: (type args count errs holder n args (type param count tdmap n)))
       rtype arity errs holder tdmap (TyList t) acc =  rtype arity errs holder tdmap t acc
@@ -4388,7 +4388,7 @@ fn :: rtype arity errs String (RNameMap RTypeDef) RType [RTypeError] => [RTypeEr
       rtype arity errs holder tdmap (TyVariadic t) acc =  rtype arity errs holder tdmap t acc
       rtype arity errs _ _ _ acc =  acc
 
-fn :: rtype list arity errs String (RNameMap RTypeDef) [RType] [RTypeError] => [RTypeError]
+fn :: rtype list arity errs RHolder (RNameMap RTypeDef) [RType] [RTypeError] => [RTypeError]
       rtype list arity errs _ _ [] acc =  acc
       rtype list arity errs holder tdmap (t:ts) acc =  rtype list arity errs holder tdmap ts (rtype arity errs holder tdmap t acc)
 
@@ -4400,11 +4400,11 @@ fn :: type param count (RNameMap RTypeDef) String => Int
         | (True, (TypeDef _ tps _ _)) => list len tps
         | otherwise => 0
 
-fn :: type args count errs String String [RType] Int => [RTypeError]
+fn :: type args count errs RHolder String [RType] Int => [RTypeError]
       type args count errs holder n args k =
         | k == 0 or (list len args) == 0 or (list len args) == k or (list len args) == k + (left out of n) => []
-        | (list len args) > k => [tc error holder ((type args count message n args k) + "; beside another type it is in parentheses: '(" + (rtype to str (TyCon n (list take args k))) + ") " + (rtype list words (list drop args k)) + "'")]
-        | otherwise => [tc error holder ((type args count message n args k) + "; write it with " + (int to str k) + ", or alone for any '" + n + "'")]
+        | (list len args) > k => [held error holder ((type args count message n args k) + "; beside another type it is in parentheses: '(" + (rtype to str (TyCon n (list take args k))) + ") " + (rtype list words (list drop args k)) + "'")]
+        | otherwise => [held error holder ((type args count message n args k) + "; write it with " + (int to str k) + ", or alone for any '" + n + "'")]
 
 fn :: type args count message String [RType] Int => String
       type args count message n args k =
@@ -4420,11 +4420,11 @@ fn :: rtype list words [RType] => String
       rtype list words (t:[]) =  rtype to str t
       rtype list words (t:ts) =  (rtype to str t) + " " + (rtype list words ts)
 
-fn :: undeclared type errs String (RNameMap String) [String] [RTypeError] => [RTypeError]
+fn :: undeclared type errs RHolder (RNameMap String) [String] [RTypeError] => [RTypeError]
       undeclared type errs _ _ [] acc =  acc
       undeclared type errs name tnames (w:ws) acc =
         | is type of program tnames w => undeclared type errs name tnames ws acc
-        | otherwise => undeclared type errs name tnames ws (acc :: [tc error name (undeclared type message w)])
+        | otherwise => undeclared type errs name tnames ws (acc :: [held error name (undeclared type message w)])
 
 fn :: is type of program (RNameMap String) String => Bool
       is type of program tnames w =
@@ -4589,7 +4589,7 @@ fn :: typecheck program found RProgram => [RTypeError]
         reg_tdefs = (builtin typedefs hidden by tdefs) :: tdefs
         env_pair = register typedef list tnames reg_tdefs parts (build tbind map builtin value types) (build tbind map (builtin fn types))
         writable = writable field list tnames reg_tdefs parts NameMapEmpty
-        places = decl place map dp NameMapEmpty
+        places = decl place map dp (DeclPlaces NameMapEmpty NameMapEmpty)
         -- the errors found while the declarations were read come first, as they are (FINDINGS E35)
         (faults map (f => TcError "" f)) :: ((typecheck with typedef env tnames (Program fdefs tdefs dp faults) parts fdefs writable env_pair) map (e => at declaration places e))
 
@@ -4618,17 +4618,24 @@ fn :: program ctor names [RTypeDef] (RNameMap Bool) => RNameMap Bool
 
 -- An error nothing written holds says the place of the declaration of its function (ADR-0035).
 fn :: at declaration (RNameMap [RToken]) RTypeError => RTypeError
-      at declaration places (TcError fn_name (Fault ErrType "" t)) =  TcError fn_name (Fault ErrType (decl place of places (shown names fn_name)) t)
+      at declaration places (TcError h (Fault ErrType "" t)) =  TcError h (Fault ErrType (decl place of places h) t)
       at declaration _ e =  e
 
--- The tokens of the declaration of each function, by its name, the first declaration of a name
--- (ADR-0018 note of 1.1.51; up to 1.1.50 the list of the places was walked for each error).
-fn :: decl place map [RDeclPlace] (RNameMap [RToken]) => RNameMap [RToken]
-      decl place map [] m =  m
-      decl place map ((DeclPlace n ts):ds) m =  decl place map ds (name map put first m n ts)
+-- The tokens of the declaration of each function and of each type, by its name, one map for each
+-- (FINDINGS E37), the first declaration of a name (ADR-0018 note of 1.1.51; up to 1.1.50 the list of
+-- the places was walked for each error). Up to 1.1.68 one map held both, a type under `type <name>`.
+type RDeclPlaces = DeclPlaces (RNameMap [RToken]) (RNameMap [RToken])
 
-fn :: decl place of (RNameMap [RToken]) String => String
-      decl place of places name =  place of tokens (name map get places name [])
+fn :: decl place map [RDeclPlace] RDeclPlaces => RDeclPlaces
+      decl place map [] m =  m
+      decl place map ((DeclPlace (HeldByFn n) ts):ds) (DeclPlaces fs tys) =  decl place map ds (DeclPlaces (name map put first fs n ts) tys)
+      decl place map ((DeclPlace (HeldByType n) ts):ds) (DeclPlaces fs tys) =  decl place map ds (DeclPlaces fs (name map put first tys n ts))
+      decl place map (_:ds) m =  decl place map ds m
+
+fn :: decl place of RDeclPlaces RHolder => String
+      decl place of (DeclPlaces fs _) (HeldByFn f) =  place of tokens (name map get fs (shown names f) [])
+      decl place of (DeclPlaces _ tys) (HeldByType t) =  place of tokens (name map get tys (shown names t) [])
+      decl place of _ HeldByNone =  ""
 
 -- The errors of a program and, apart, the facts for lowering (ADR-0029 point 8).
 fn :: typecheck program all RProgram => [RTypeError] [RFactOf]
@@ -4659,8 +4666,8 @@ fn :: format fault RError => String
 fn :: format type errors [RTypeError] => [String]
       format type errors []           =  []
       format type errors ((TypeFact _):es) =  format type errors es
-      format type errors ((TcError fn_name (Fault ErrType at t)):es) =
-        [type error text (decode literal underscores (shown names fn_name)) at (decode literal underscores (shown names t))] :: (format type errors es)
+      format type errors ((TcError h (Fault ErrType at t)):es) =
+        [type error text (shown holder h) at (decode literal underscores (shown names t))] :: (format type errors es)
       format type errors ((TcError _ (Fault k at t)):es) =
         [format fault (Fault k at (decode literal underscores (shown names t)))] :: (format type errors es)
 
@@ -4671,22 +4678,28 @@ fn :: format type errors [RTypeError] => [String]
 -- A146). Up to 1.1.47 they had no place and no holder: "[processor operation 'twice': ...]".
 fn :: build errors text RProgram [RTypeError] => [String]
       build errors text (Program fdefs _ dp _) errs =
-        places = decl place map dp NameMapEmpty
+        places = decl place map dp (DeclPlaces NameMapEmpty NameMapEmpty)
         format type errors ((errors in holders (lambda holders fdefs NameMapEmpty) errs) map (e => at declaration places e))
 
 -- `type error at FILE:LINE:COLUMN in function 'f': message` (ADR-0035); the place is the text of the message up to
 -- its first ": " (a place has no space).
 
-fn :: type error text String String String => String
-      type error text fn_name "" msg =  "type error " + (holder text fn_name) + ": " + msg
-      type error text fn_name at msg =  "type error at " + at + " " + (holder text fn_name) + ": " + msg
+fn :: type error text RHolder String String => String
+      type error text h "" msg =  "type error" + (holder part h) + ": " + msg
+      type error text h at msg =  "type error at " + at + (holder part h) + ": " + msg
 
--- What holds an error: a function (`in function 'f'`) or a type declaration, whose errors are held by
--- `type T` (`in type 'T'`, FINDINGS A107).
-fn :: holder text String => String
-      holder text h =
-        | str starts with h "type " => "in type '" + (declared name (str slice h 5 (str len h))) + "'"
-        | otherwise => "in " + (function words h)
+-- The holder as the program writes its name.
+fn :: shown holder RHolder => RHolder
+      shown holder (HeldByFn f) =  HeldByFn (decode literal underscores (shown names f))
+      shown holder (HeldByType t) =  HeldByType (decode literal underscores (shown names t))
+      shown holder HeldByNone =  HeldByNone
+
+-- What holds an error (`RHolder`): a function (`in function 'f'`) or a type declaration (`in type
+-- 'T'`, FINDINGS A107); nothing is said for an error held by nothing.
+fn :: holder part RHolder => String
+      holder part (HeldByFn f) =  " in " + (function words f)
+      holder part (HeldByType t) =  " in type '" + (declared name t) + "'"
+      holder part HeldByNone =  ""
 
 -- A function as the program writes it. The compiler writes the variants of an `arch ::` function as
 -- `f cpuvariant v<k>`, its marker as `f cpuvariant v0`, and the marker of an `idem ::` function as
@@ -4895,7 +4908,7 @@ fn :: strict case list errors [RFnCase] String RStrictNames [RTypeError] => [RTy
 -- list of the errors was walked for each function).
 fn :: error fn names [RTypeError] (RNameMap Bool) => RNameMap Bool
       error fn names [] acc =  acc
-      error fn names ((TcError f _):es) acc =  error fn names es (name set add acc f)
+      error fn names ((TcError (HeldByFn f) _):es) acc =  error fn names es (name set add acc f)
       error fn names (_:es) acc =  error fn names es acc
 
 fn :: strict bare decl err String (RNameMap Bool) => [RTypeError]

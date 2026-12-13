@@ -259,7 +259,15 @@ type RTypeDef = TypeDef String [String] [RVariant] [RField]
 -- the functions, which every pass had to know by its name (FINDINGS E35).
 type RProgram = Program [RFnDef] [RTypeDef] [RDeclPlace] [RError]
 
-type RDeclPlace = DeclPlace String [RToken]
+-- What holds an error (FINDINGS E37): a function, by its name (`in function 'f'`); a type declaration,
+-- by its name (`in type 'T'`, FINDINGS A107); nothing yet, an error of the code of a processor operation
+-- that `hold gen errors` gives to the function whose body was written. Up to 1.1.68 a text: the name of
+-- the function, `type ` and the name of the type, or the empty text.
+type RHolder = HeldByFn String | HeldByType String | HeldByNone
+
+-- The tokens of the declaration of a function or a type, the place of an error it holds that nothing
+-- written holds (ADR-0035).
+type RDeclPlace = DeclPlace RHolder [RToken]
 
 -- 11. Type System ADTs (for typecheck.ridgun)
 -- `TyCon name args` is a named type with its arguments (ADR-0029 point 2): `Maybe Int` is
@@ -308,11 +316,15 @@ type RFactOf = FactOf String RLowerFact
 -- What the checker finds: an error held by a function of the program (`TcError`, the function and the
 -- error), or a fact for later passes (`TypeFact`), which is not an error (ADR-0029 point 8, TASK-0116
 -- step 5 part 5; up to 1.1.26 a fact was an error of the function ":tensor-elem:").
-type RTypeError = TcError String RError | TypeFact RFactOf
+type RTypeError = TcError RHolder RError | TypeFact RFactOf
 
 -- A type error of the function h, with no place yet.
 fn :: tc error String String => RTypeError
-      tc error h msg =  TcError h (Fault ErrType "" msg)
+      tc error h msg =  TcError (HeldByFn h) (Fault ErrType "" msg)
+
+-- A type error of the holder h, with no place yet.
+fn :: held error RHolder String => RTypeError
+      held error h msg =  TcError h (Fault ErrType "" msg)
 
 -- A syntax error at a place ("" where the place is not known).
 fn :: syntax fault String String => RError

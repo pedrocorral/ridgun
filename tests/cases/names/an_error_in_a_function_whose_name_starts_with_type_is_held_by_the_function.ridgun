@@ -1,0 +1,13 @@
+-- @tests TS-COMP-041
+-- aspect: errors, neighbours
+-- case: a function named `type of` whose signature writes a type declared nowhere: the error is held by the function and says `in function 'type of'`, beside a type declaration with no error. The holder of an error is `RHolder` (`HeldByFn`, `HeldByType`); up to 1.1.68 it was a text, and a holder that started with `type ` was read as a type declaration (`holder text`), so this error could be said `in type 'of'`
+-- source: ADR-0035; FINDINGS A107, E37
+-- expect-build-error: in function 'type of': the type 'Strin' is declared nowhere
+
+type Shape = Dot | Box Int
+
+fn :: type of Strin => Int
+      type of _ =  1
+
+fn :: main => ()
+      main =  echo 1

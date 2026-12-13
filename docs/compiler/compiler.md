@@ -1011,7 +1011,7 @@ The state of the generator (`CpuGen`): the code text, the counter of the `%c<n>`
 | `cg fresh` | 552 | Gives the state with an empty text and the same counters, errors and declarations: the start of a piece that is written apart. | |
 | `cg after` | 1676 | Gives the text of `st` followed by the text of the piece, with the counters, errors and declarations of the piece. | |
 | `cg line` | 669 | Adds one line of text and a newline to the code. | Builds a new text from the whole code so far by `+` at each line. |
-| `cg err` | 622 | Adds an error at the end of the errors, held by no function yet (`TypeError "" e`): `cpu operation fn` and `cpu unit ir` give it its holder. | Appends at the end. |
+| `cg err` | 622 | Adds an error at the end of the errors, held by nothing yet (`HeldByNone`; up to 1.1.68 the holder `""`): `hold gen errors` (`held by`) gives it the function `cpu operation fn` or `cpu unit ir` wrote | Appends at the end. |
 | `cg decl` | 829 | Adds a declaration line unless the list already holds it. | Walks the declarations at each call. Appends at the end. |
 | `cg top` | 796 | Gives `%c<n>`: the name the next `cg def` defines. | |
 | `cg def` | 673 | Adds the line `  %c<n> = <rhs>` and adds 1 to the counter. The name is `cg top` of the state before. | Builds a new text from the whole code so far by `+`. |

@@ -1,0 +1,17 @@
+-- @tests TS-COMP-045
+-- aspect: errors, context
+-- case: in a program with an agent, two unions each of which is the member of the other do not build: the error is held by the type (`HeldByType`) and said `in type 'Ping'`, at the place of its declaration; up to 1.1.68 its holder was the text `type Ping` (FINDINGS E37)
+-- source: FR-COMP-045 point 1; ADR-0039 rule 1; ADR-0035; FINDINGS A107, E37
+-- expect-build-error: in type 'Ping': the union 'Ping' holds itself through its members: Ping, Pong, Ping
+
+type Ping = Pong
+type Pong = Ping
+
+fn :: grow [Int] Int => [Int]
+      grow xs n =  [n] :: xs
+
+fn :: main => ()
+      main =
+        g = agent (grow) []
+        echo (ask 1 to g)
+        stop g
