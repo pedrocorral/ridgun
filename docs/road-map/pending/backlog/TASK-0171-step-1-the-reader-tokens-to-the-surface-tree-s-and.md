@@ -20,7 +20,7 @@ policy:                     # a cycle for this task only (hotfix, release, ...);
 ## Goal (one sentence)
 The reader of 04 stages 1 and 2: `token`, `lexer`, `layout` (every block), `surface` (S), `parser` and `print`, with `ridgunc dump --stage 2` and `ridgunc lint` over S; `stable format`, `ridgunc struct` and `--strict` read S and their own scanners are deleted.
 ## Plan
-- [ ] Split in tasks of a day before it starts (rules.md): token and lexer; layout; S and its parser, one family of forms at a time; print; dump and lint; each first user moved
+- [x] Split in tasks of a day (rules.md): TASK-0178 (compose, token, lexer), TASK-0179 (layout), TASK-0180 (S, Cursor, items and types), TASK-0181 (rows, atoms, bodies, options), TASK-0182 (print, round trip), TASK-0183 (dump and lint), TASK-0184 (`stable format`), TASK-0185 (`ridgunc struct`, `--strict`)
 - [ ] Golden tests: `print (parse f)` gives back each source of the suites and of the compiler
 - [ ] The formatter on S gives the files it gave before, or each difference is decided and written
 - [ ] The build still reads with the old parser (no adapter in this step)
@@ -35,6 +35,12 @@ The reader of 04 stages 1 and 2: `token`, `lexer`, `layout` (every block), `surf
 1. Read the context files; then the first item of the plan.
 ## Decisions / open questions
 - The design (docs/compiler/design) is the owner's: it is read and followed, never edited. Where it seems wrong, the case goes to FINDINGS.
+- 2026-12-13: the new files take the names of the design (`front/read/lexer`, `front/read/parser`);
+  the old reader, which the build uses until step 2 ends, moves as it is to a folder named for the
+  tree it makes (a move: 08 principle 4). Why: one name for one thing (law 3); step 2 then deletes
+  one folder whole, and no new file carries a name chosen only to differ from an old one. Not
+  chosen: new names beside the old files (the design's names would be taken by what step 2
+  deletes); the new reader in a folder of its own (the design places it in `front/read`).
 ## Definition of done checklist
 - [ ] Closed when: `print (parse f)` gives back every source of the suites and of the compiler; the formatter gives the same files as before, or each difference is a decided one (08 step 1).
 - [ ] Every new or moved function has its test at its stage (values in, values out)

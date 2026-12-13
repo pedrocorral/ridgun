@@ -4,6 +4,14 @@ Ordered by priority (top first). Task files: TASK-NNNN-title.md
 | Task | Title | Requirements |
 |---|---|---|
 | `TASK-0171-step-1-the-reader-tokens-to-the-surface-tree-s-and.md` | Step 1: the reader, tokens to the surface tree S and back to text | `FR-COMP-041`, `FR-COMP-008`, `FR-COMP-014`, `FR-COMP-048` |
+| `TASK-0178-step-1a-common-compose-the-token-and-the-lexer-of-.md` | Step 1a: common/compose, the token and the lexer of 04 stage 1a | `FR-COMP-041`, `FR-COMP-039`, `FR-COMP-008` |
+| `TASK-0179-step-1b-layout-the-off-side-rule-for-every-nested-.md` | Step 1b: layout, the off-side rule for every nested thing (04 stage 1b, FR-COMP-048) | `FR-COMP-041`, `FR-COMP-048` |
+| `TASK-0180-step-1c-the-surface-tree-s-the-cursor-and-the-pars.md` | Step 1c: the surface tree S, the Cursor and the parser of items, signatures and types | `FR-COMP-041`, `FR-COMP-014` |
+| `TASK-0181-step-1d-the-parser-of-rows-atoms-texts-bodies-and-.md` | Step 1d: the parser of rows, atoms, texts, bodies and options | `FR-COMP-041`, `FR-COMP-039`, `FR-COMP-038` |
+| `TASK-0182-step-1e-print-s-and-the-round-trip-over-every-sour.md` | Step 1e: print S, and the round trip over every source as golden tests | `FR-COMP-041`, `FR-COMP-008` |
+| `TASK-0183-step-1f-ridgunc-dump-stage-2-and-ridgunc-lint-over.md` | Step 1f: ridgunc dump --stage 2 and ridgunc lint over S | `FR-COMP-041` |
+| `TASK-0184-step-1g-stable-format-reads-s-its-own-scanner-goes.md` | Step 1g: stable format reads S; its own scanner goes | `FR-COMP-041`, `FR-COMP-008` |
+| `TASK-0185-step-1h-ridgunc-struct-and-strict-read-s-their-own.md` | Step 1h: ridgunc struct and --strict read S; their own grammars go | `FR-COMP-041` |
 | `TASK-0175-step-5a-assembler-object-link-and-writers-under-th.md` | Step 5a: assembler, object, link and writers under the old encoders | `FR-COMP-004`, `FR-COMP-026` |
 | `TASK-0172-step-2-the-meaning-s-to-the-core-tree-n-the-old-pa.md` | Step 2: the meaning, S to the core tree N; the old parser, resolve and desugar deleted | `FR-COMP-012`, `FR-COMP-024`, `FR-COMP-032`, `FR-COMP-014` |
 | `TASK-0173-step-3-the-types-n-to-the-typed-tree-t-typecheck-i.md` | Step 3: the types, N to the typed tree T; typecheck, infer and analyzer deleted | `FR-COMP-042`, `FR-COMP-013`, `FR-COMP-038`, `FR-COMP-040` |

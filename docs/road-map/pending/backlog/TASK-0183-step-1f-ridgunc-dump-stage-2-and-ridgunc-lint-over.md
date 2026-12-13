@@ -1,0 +1,42 @@
+---
+id: TASK-0183
+title: Step 1f: ridgunc dump --stage 2 and ridgunc lint over S
+status: pending             # pending | going-on | blocked | completed
+created: 2026-12-13
+completed:
+requirements: [FR-COMP-041]
+tests: []                   # TS-* to automate
+security: []                # VUL-* to address
+context_files: [docs/compiler/design/STONE.md, docs/compiler/design/01-rules.md, docs/compiler/design/08-migration.md]
+scope: [src/main/ridgun/lib/driver/, src/main/ridgun/ridgunc/main.ridgun]
+parent: TASK-0171
+owner:                      # the seat that holds it (agent-001 ...), signed by aix task start
+claimed:
+claimed_by:                 # tool user@host behind the seat at that moment (stays after the seat is released)
+policy:                     # a cycle for this task only (hotfix, release, ...); empty = the project's (aix policy)
+---
+# TASK-0183 — Step 1f: ridgunc dump --stage 2 and ridgunc lint over S
+
+## Goal (one sentence)
+`ridgunc dump --stage 2` prints S; `ridgunc lint` reads S for the checks of 01 §9 that are about what is written.
+## Plan
+- [ ] The dump through `print` and a printer of the tree
+- [ ] `ridgunc lint` over S; the checks of 01 §9 that read sources move onto it
+## Progress log (append-only, newest last)
+- 2026-12-13: created by splitting TASK-0171 (08 step 1) into tasks of a day.
+## Files changed (keep current)
+-
+## Verification performed (command → result, newest last)
+-
+## Exact next actions
+1. Read the context files; then the first item of the plan.
+## Decisions / open questions
+- The design (docs/compiler/design) is the owner's: it is read and followed, never edited. Where it seems wrong, the case goes to FINDINGS.
+## Definition of done checklist
+- [ ] Closed when: the dump of stage 2 and the lint read S only; the new stage is reached by no other path (08 principle 3).
+- [ ] Every new or moved function has its test at its stage (values in, values out)
+- [ ] The compiler built by itself builds itself to the same bytes (fixed point)
+- [ ] The gate is green, apart from the faults open before the task (FINDINGS), each named
+- [ ] No ratchet of 01 §9 went up; the lines of the ratchets lowered where a count fell
+- [ ] Installed (bin/ridgunc), committed (+0.0.0.1), docs/compiler/*.md say what is true
+- [ ] Nothing of docs/compiler/design edited
