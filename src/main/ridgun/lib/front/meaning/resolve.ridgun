@@ -3620,24 +3620,13 @@ fn :: resolve scoped state split [RScopedFn] [RScopedType] [RModAlias] RAliasTab
         s_fns = prune unreachable lib fns enc_s_fns
         resolve scoped state encoded s_fns (encode scoped types s_tys) opq_decls aliases faults
 
-fn :: without opaque markers [RScopedType] => [RScopedType]
-      without opaque markers [] = []
-      without opaque markers ((ScopedType _ True (TypeDef "__opaque__" _ _ _) _):ts) = without opaque markers ts
-      without opaque markers (t:ts) = [t] :: (without opaque markers ts)
-
-fn :: opaque decls of [RScopedType] => [RModAlias]
-      opaque decls of [] = []
-      opaque decls of ((ScopedType (Scope m _ _) True (TypeDef "__opaque__" _ ((TypeVariant tname _):_) _) _):ts) =
-        [ModAlias m tname] :: (opaque decls of ts)
-      opaque decls of (_:ts) = opaque decls of ts
-
-fn :: resolve scoped state [RScopedFn] [RScopedType] RAliasTable [RError] => RProgram
-      resolve scoped state raw_s_fns all_tys aliases faults =
-        resolve scoped state split raw_s_fns (without opaque markers all_tys) (opaque decls of all_tys) aliases faults
+fn :: resolve scoped state [RScopedFn] [RScopedType] [RModAlias] RAliasTable [RError] => RProgram
+      resolve scoped state raw_s_fns s_tys opq_decls aliases faults =
+        resolve scoped state split raw_s_fns s_tys opq_decls aliases faults
 
 fn :: finish parse items ([RScopedItem], [RScopedType], RAliasTable) => RProgram
       finish parse items (items, s_tys, aliases) =
-        resolve scoped state (scoped fns of items) s_tys aliases (scoped faults of items)
+        resolve scoped state (scoped fns of items) s_tys (scoped opaques of items) aliases (scoped faults of items)
 
 fn :: finish parse items mod ([RScopedItem], [RScopedType], RAliasTable) => [RScopedItem] [RScopedType] RAliasTable
       finish parse items mod (s_fns, s_tys, aliases) =

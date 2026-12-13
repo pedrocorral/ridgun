@@ -46,6 +46,7 @@ fn :: file values String String => [RFileValue]
 fn :: values of scoped [RScopedItem] [RFileValue] => [RFileValue]
       values of scoped [] acc =  list reverse acc
       values of scoped ((ItemFault f):rest) acc =  values of scoped rest ([FileValueError (placed (fault place f) (fault text f))] :: acc)
+      values of scoped ((ItemOpaque _ _):rest) acc =  values of scoped rest acc
       values of scoped ((ItemFn (ScopedFn _ (FnDef name params _ _) _ ts)):rest) acc =
         | (list len params) > 0 => values of scoped rest acc
         | is expanded declaration name => values of scoped rest acc

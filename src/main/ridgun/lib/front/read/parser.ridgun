@@ -67,17 +67,26 @@ type RScopedFn = ScopedFn RScope RFnDef [Bool] [RToken]
 -- `__unresolved_import__`) that every later pass had to know by its name (FINDINGS E35). The module
 -- pass takes the functions (`scoped fns of`); the errors go to the program as they are
 -- (`scoped faults of`, the errors of `RProgram`).
-type RScopedItem = ItemFn RScopedFn | ItemFault RError
+-- `ItemOpaque scope T`: `opaque type T` in the module of `scope` (ADR-0042), for the module pass
+-- (`scoped opaques of`). Up to 1.1.68 it was a type named `__opaque__` among the types, whose one
+-- variant named T, which the module pass took out of the list by that name (FINDINGS E37).
+type RScopedItem = ItemFn RScopedFn | ItemFault RError | ItemOpaque RScope String
 
 fn :: scoped fns of [RScopedItem] => [RScopedFn]
       scoped fns of [] =  []
       scoped fns of ((ItemFn sf):items) =  [sf] :: (scoped fns of items)
-      scoped fns of ((ItemFault _):items) =  scoped fns of items
+      scoped fns of (_:items) =  scoped fns of items
 
 fn :: scoped faults of [RScopedItem] => [RError]
       scoped faults of [] =  []
       scoped faults of ((ItemFault f):items) =  [f] :: (scoped faults of items)
-      scoped faults of ((ItemFn _):items) =  scoped faults of items
+      scoped faults of (_:items) =  scoped faults of items
+
+-- The opaque types, each as its module and its name.
+fn :: scoped opaques of [RScopedItem] => [RModAlias]
+      scoped opaques of [] =  []
+      scoped opaques of ((ItemOpaque (Scope m _ _) tname):items) =  [ModAlias m tname] :: (scoped opaques of items)
+      scoped opaques of (_:items) =  scoped opaques of items
 
 -- A syntax error at the place of the first of the tokens.
 fn :: fault at tokens [RToken] String => RError
@@ -3921,9 +3930,6 @@ fn :: parse chunk type Bool ([RToken], [RToken]) [RScopedItem] [RScopedType] RAl
           parse items after fault (fault at tokens chunk "a type is a record ('type Point = x: Int, y: Int') or constructors ('type Shape = Circle Int | Empty'), and this declaration is neither: a type has no other name (no alias), so write the record or the constructors") [] after_chunk s_fns s_tys aliases scope
         | (TypeRead tdef, rem_chunk) => parse items after type mod is_exp chunk (tdef, rem_chunk) after_chunk s_fns s_tys aliases scope
 
-fn :: opaque marker RScope String => RScopedType
-      opaque marker scope tname =  ScopedType scope True (TypeDef "__opaque__" [] [TypeVariant tname []] []) []
-
 fn :: line has colon colon [RToken]          => Bool
       line has colon colon []                =  False
       line has colon colon (TokEof:_)        =  False
@@ -3941,7 +3947,7 @@ fn :: last scoped fn in mod [RScopedItem] String String => String
       last scoped fn in mod ((ItemFn (ScopedFn (Scope m _ _) (FnDef fname _ _ _) _ _)):rest) target acc =
         | m == target => fname
         | otherwise => last scoped fn in mod rest target acc
-      last scoped fn in mod ((ItemFault _):rest) target acc =  last scoped fn in mod rest target acc
+      last scoped fn in mod (_:rest) target acc =  last scoped fn in mod rest target acc
 
 fn :: syntax err tok preview [RToken] Int => String
       syntax err tok preview [] _ = ""
@@ -4036,8 +4042,7 @@ fn :: parse items loop [RToken] [RScopedItem] [RScopedType] RAliasTable RScope =
         | (TokIdent "expand"):(TokType:((TokIdent name):rest)) and (is upper ident name) and (has type params then eq rest) =>
           parse chunk type True (split top decl chunk rest [TokIdent name, TokType]) s_fns s_tys aliases scope
         | (TokIdent "opaque"):(TokType:((TokIdent name):rest)) and (is upper ident name) and (has type params then eq rest) =>
-          marker = opaque marker scope name
-          parse chunk type False (split top decl chunk rest [TokIdent name, TokType]) s_fns ([marker] :: s_tys) aliases scope
+          parse chunk type False (split top decl chunk rest [TokIdent name, TokType]) ([ItemOpaque scope name] :: s_fns) s_tys aliases scope
         | otherwise =>
           | (not (line has colon colon ts)) and (line has fat arrow ts) =>
             parse chunk bare (split top decl chunk ts []) s_fns s_tys aliases scope

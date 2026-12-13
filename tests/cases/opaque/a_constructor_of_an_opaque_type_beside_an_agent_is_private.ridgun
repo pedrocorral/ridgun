@@ -1,0 +1,28 @@
+-- @tests TS-COMP-025
+-- aspect: errors, context
+-- case: in a program with an agent, the root module calls the constructor of an opaque type of a second module: the build says it is private to its module; the opaque declaration reaches the module pass as an item of its own (`ItemOpaque`, FINDINGS E37)
+-- source: FR-COMP-025 §2.1 (AC2); ADR-0042; FINDINGS E37
+-- expect-build-error: constructor 'Count' of opaque type 'Count' is private to module 'counts' (used in function 'forge')
+
+module :: counts
+
+opaque type Count = Count Int
+
+fn :: count value Count => Int
+      count value (Count n) =  n
+
+module :: main
+
+import counts
+
+fn :: forge Int => Int
+      forge n =  count value (Count n)
+
+fn :: grow [Int] Int => [Int]
+      grow xs n =  [n] :: xs
+
+fn :: main => ()
+      main =
+        g = agent (grow) []
+        echo (ask (forge 1) to g)
+        stop g

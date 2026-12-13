@@ -1,0 +1,38 @@
+-- @tests TS-COMP-025
+-- aspect: result, neighbours
+-- case: two modules each declare an opaque type, beside a type that is not opaque and functions after them; the values pass through the root module, which reads them by the functions of their modules and builds the type that is not opaque itself. An opaque type is the item `ItemOpaque` of the reading; up to 1.1.68 a type named `__opaque__` among the types (FINDINGS E37)
+-- source: FR-COMP-025; ADR-0042; FINDINGS E37
+-- expect-output:
+--   ana 3 7
+
+module :: names
+
+opaque type Name = Name String
+type Plain = Plain Int
+
+fn :: name of String => Name
+      name of s =  Name s
+
+fn :: name text Name => String
+      name text (Name s) =  s
+
+module :: counts
+
+opaque type Count = Count Int
+
+fn :: count of Int => Count
+      count of n =  Count n
+
+fn :: count value Count => Int
+      count value (Count n) =  n
+
+module :: main
+
+import names
+import counts
+
+fn :: plain value Plain => Int
+      plain value (Plain n) =  n
+
+fn :: main => ()
+      main =  echo (name text (name of "ana")) (count value (count of 3)) (plain value (Plain 7))

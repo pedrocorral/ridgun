@@ -1267,13 +1267,11 @@ Type declared here: `RRewriteEnv = RewriteEnv base_ctx collided_fns aliases ctor
 
 ## Opaque Types (FR-COMP-025, ADR-0006) (lines 7490-7712)
 
-`opaque type T = ...` leaves a marker in the scoped type list. After the names are resolved, a function of another module may not use T's constructors, accessors or `with` fields, and another module may not `expand type` T. `ROpaqueName` (line 7495) is `OpaqueName resolved_name kind shown_name type_name owner_module`; the kind is "type", "constructor" or "field". The section ends with `resolve scoped state` and its helpers, which run the whole name resolution and give the `Program`.
+`opaque type T = ...` adds the item `ItemOpaque scope T` (up to 1.1.68 a marker type `__opaque__` in the scoped type list). After the names are resolved, a function of another module may not use T's constructors, accessors or `with` fields, and another module may not `expand type` T. `ROpaqueName` (line 7495) is `OpaqueName resolved_name kind shown_name type_name owner_module`; the kind is "type", "constructor" or "field". The section ends with `resolve scoped state` and its helpers, which run the whole name resolution and give the `Program`.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `opaque marker` | 7498 | Gives the marker of an opaque type: `ScopedType m True (TypeDef "__opaque__" [TypeVariant tname []] [])`. | |
-| `without opaque markers` | 6797 | Gives the scoped types without the markers. | Waits for the call and puts the matched item back: `[t] :: (without opaque markers ts)`. Depth: the number of types. |
-| `opaque decls of` | 6802 | Gives `ModAlias module type_name` for each marker. | Waits for the call: `[ModAlias m tname] :: (opaque decls of ts)`. |
+| `scoped opaques of` | 7498 | Gives `ModAlias module type_name` for each opaque type among the items (`ItemOpaque scope T`, which `parse items loop` adds for `opaque type T`). Up to 1.1.68 `opaque marker` put a type named `__opaque__` in the list of the types (FINDINGS E37) | |
 | `opaque def map` | 5147 | The declarations of the types (Bool field False) by module and name (`<module>\n<name>`), the first of each. | One put for each type. |
 | `opaque defs of` | 5153 | The map of `opaque def map`, made only for a program that declares an opaque type. |  |
 | `find opaque def` | 5157 | Gives a list with the definition of the type of that module and name in the map of `opaque def map`, or `[]`. | One search (ADR-0018 note of 1.1.51). Up to 1.1.50 each `opaque type` walked the list of the types. |
@@ -1303,7 +1301,7 @@ Type declared here: `RRewriteEnv = RewriteEnv base_ctx collided_fns aliases ctor
 | `opaque expand errors` | 5205 | For each scoped type with its Bool field True (`expand type`), resolves the type name and reads the opaque entries of that name (`opaque type map`); gives an error function when it is an opaque type of another module. No opaque type: `[]` at once. | Waits for the call: `(hit) :: (opaque expand errors ts ...)`. Calls `get or compute mod ctx` with an empty cache: the context is computed again for each such type. Up to 1.1.50 each `expand type` walked every opaque name, the fields of every type included (ADR-0018 note of 1.1.51). |
 | `resolve expand target` | 5187 | Resolves a type name with the context of the pair. | |
 | `expand opaque hit` | 5190 | Gives the error function `'expand type' on opaque type ... is private to module ...` when an entry of kind "type" has the resolved name and another owner. Else `[]`. | |
-| `resolve scoped state` | 6808 | Takes the scoped functions, the scoped types and the aliases. Removes the opaque markers, collects the opaque declarations and calls `resolve scoped state split`. Gives the `Program`. | |
+| `resolve scoped state` | 6808 | Takes the scoped functions, the scoped types, the opaque declarations (`scoped opaques of`) and the aliases, and calls `resolve scoped state split`. Gives the `Program`. Up to 1.1.68 it took the markers of the opaque types out of the types (`without opaque markers`, `opaque decls of`) | |
 | `resolve scoped state split` | 6788 | No module name anywhere (`has any scoped mod` False): encodes the underscores of the functions and of the fields (`encode scoped types`) and merges the functions and types, with empty read scopes (the scope of a program of one module is the whole program). Else: encodes, removes the unreached library functions and calls `resolve scoped state encoded`. | |
 | `resolve scoped state finish` | 6724 | Rewrites and merges the functions, and gives `Program (exp_errs :: fns_out) tys_out` with the read scopes of the functions (`read scopes`). | |
 | `with field scopes` | 6185 | Comment: adds the fields of each type to the map of declarations, with the module of the type (`field decls`, `field decl list`), so that a body reads the fields of the modules it sees (FINDINGS A74). | |
@@ -1341,7 +1339,7 @@ The loop reads the tokens of one file one top-level item at a time (ADR-0036: ea
 | `parse chunk agent` | 7301 | Gives a syntax error function: `'agent ::'` was removed in 1.0.54; write the agent as the body of a function without arguments declared with `idem ::`. Comment: an `idem ::` function without arguments gives the same agent every time it is called (FR-COMP-035). | The chunk is not parsed. |
 | `tok to err str` | 7105 | Gives the text of a token for an error message; `"?"` for a token it does not list. | |
 | `syntax err tok preview` | 7518 | Gives the text of at most `n` tokens of the line, joined with a space (1.1.12 joins `join syntax err tok`). | Waits for the call. Called with 4. |
-| `last scoped fn in mod` | 7694 | Gives the name of the first function of the items that is in the module (an error of the file, `ItemFault`, is passed over; the list is reversed, so the last one parsed). | Walks the items. |
+| `last scoped fn in mod` | 7694 | Gives the name of the first function of the items that is in the module (an error of the file, `ItemFault`, and an opaque declaration, `ItemOpaque`, are passed over; the list is reversed, so the last one parsed) | Walks the items. |
 | `is word boundary char` | 7141 | True for the character codes 0, 10, 13, 32, 9, `=`, `:`, `(`, `[`. | |
 | `line matches fn decl` | 7145 | True when a source line starts (after spaces) with `fn :: <name>` or with `<name>`, followed by a word boundary. | |
 | `find fn start in src` | 7157 | Gives the position and the line number of the first line that declares or starts the function; `(0, 1)` when there is none or the name is empty. | Walks the source text line by line. |
@@ -1367,7 +1365,7 @@ The loop reads the tokens of one file one top-level item at a time (ADR-0036: ea
 | `keep non lib scoped fns` | 9841 | Gives the scoped functions that are not from a library. | Waits for the call and puts the matched item back: `[sf] :: (keep non lib scoped fns fs)`. Depth: the number of functions of the program. |
 | `finish strict user fns` | 9851 | Encodes the underscores of the program's functions only and gives their definitions. Comment: the names come from every module, the bodies of the libraries are not read again; up to 1.0.60 all of them were, before the unreached ones were dropped: 1.2 GB more for a program on five libraries. Also gives the base names of the functions of every module, for the strict check of calls (`strict ident call err`). | |
 | `parse strict user fns` | 9861 | Parses the tokens and gives the function definitions of the program for the strict check. No name resolution. | Parses every declaration, the libraries' too. |
-| `finish parse items` | 6812 | Calls `resolve scoped state` on the three lists. | |
+| `finish parse items` | 6812 | Calls `resolve scoped state` on the functions, the types, the opaque declarations and the errors of the items | |
 | `is catchall pat` | 4200 | True for a wildcard or a variable pattern. | |
 | `all catchall pats` | 4205 | True when every pattern of the list is a catch-all. | |
 | `is catchall case` | 4211 | True for a clause with patterns, no guard, and only catch-all patterns. | |
