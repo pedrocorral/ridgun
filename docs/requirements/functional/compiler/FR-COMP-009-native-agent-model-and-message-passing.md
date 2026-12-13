@@ -180,7 +180,8 @@ compiler does not follow it.
 - Point 6 and AC-5, parallel lines: two `||` lines do not run at the same time. On a machine
   with 16 processors, `fib 36` takes 183 ms and two `||` lines of it take 365 ms. A `||map` over
   4 elements takes the time of `map` (729 and 726 ms); over 64 elements it is about 8 times
-  faster. A small list is the common case, and nothing says where the limit is.
+  faster. A small list is the common case, and nothing says where the limit is. The measure
+  that must hold is FR-COMP-047 point 15.
 - Point 6, a send to an agent with a state: the first send returns at once; each later send
   waits for the step in work (three sends of a step of 100 ms take 201 ms).
 - Point 7, a sink with no `mailbox` option or with `mailbox N block`: a send returns only when

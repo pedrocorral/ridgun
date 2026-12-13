@@ -74,7 +74,8 @@ Checked on 1.1.68, 2026-12-13. The text above is the rule; these are the places 
 compiler does not follow it.
 - Section 3 (`||map`, `||filter`): a list of two or more elements does not go to the workers.
   On a machine with 16 processors a `||map` over 4 elements of 183 ms each takes 729 ms, the
-  time of `map`; over 64 elements it is about 8 times faster (FR-COMP-009, deviations).
+  time of `map`; over 64 elements it is about 8 times faster (FR-COMP-009, deviations). The
+  measure that must hold is FR-COMP-047 point 15.
 
 ## History
 - 2026-12-13: the signatures and AC1 to AC3 gave the function first (`map square [1, 2, 3, 4]`).

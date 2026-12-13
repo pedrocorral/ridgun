@@ -20,7 +20,8 @@ Ridgun has no loop statement: a program does a thing several times with a functi
 itself. Sometimes what the function does each time is one loop over the elements of tensors
 (FR-COMP-031 points 5 and 6). Then the program runs that loop the number of times inside one loop,
 with no call, no tuple and no opening of the tensors in between. This requirement states which
-functions are taken, by what they are and not by how they are written.
+functions are taken, by what they are and not by how they are written. It is the floor of the
+installed compiler; the rule with no form and no limit is FR-COMP-047 point 14.
 
 The form that the second half of FR-COMP-031 point 6 described has no rule of its own. It is one
 of the ways of writing this rule takes.

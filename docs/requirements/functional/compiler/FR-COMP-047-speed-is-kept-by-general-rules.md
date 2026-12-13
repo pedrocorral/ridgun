@@ -67,6 +67,32 @@ nothing else (the design: `docs/compiler/design/16-optimizations.md`).
 13. **Memory is kept like time.** The bytes that a value takes (a text, a list, a tuple, a record,
     for each size) and the peak memory of every measured program are not above what the installed
     compiler gives. A program that ends leaves no block.
+14. **Work on tensors repeated by a function costs one loop, however it is written.** A function
+    that calls itself after work on the elements of tensors pays, each round, the work on the
+    elements and nothing else: no call, no tuple of results, no tensor opened again, no block
+    reserved.
+    - The cost of a round does not depend on the way of writing: where the counter stands, how the
+      stop is written (a guard, an earlier clause, an alternative), new names or writes in place.
+    - No number ends it silently: not a count of tensors in one expression, not a count of
+      statements, not a count of element types.
+    - When a round cannot be run that way, the reason is one the program has (it reads what
+      another round writes, it calls what acts), and `ridgunc steps` says it for every such
+      function, with what to change. A function that gets no line does not exist.
+    - FR-COMP-031 and FR-COMP-036 state which functions the installed compiler takes. Their lists
+      of forms taken and not taken are the floor; this point is the rule.
+15. **Parallel work runs in parallel, at every size.** `||` lines, `||map` and `||filter` put
+    their pieces on the processors that are free.
+    - Pieces that cost: `n` independent pieces of equal cost on `n` or more free processors take
+      about the time of one piece, for every `n` from 2 up. No length of a list is too short.
+    - Pieces that cost little: the parallel form takes no more than the sequential form plus a
+      small fixed cost. A program is never slower for having said `||`.
+    - The order of the results, and the result, are those of the sequential form (FR-COMP-001).
+    - Memory: the peak memory grows with the number of processors in use, not with the number
+      of pieces.
+16. **Every write to a tensor writes the tensor.** A write of one element, of a row, of a column
+    and of every element (`a_i = e`, `w_ij = e`, any number of indexes) changes the tensor
+    itself, for every holder and for the caller, and reserves no block (FR-COMP-002 point 7).
+    The number of indexes changes neither who sees the write nor what it costs.
 
 ## Rationale
 The catalog records how each guarantee was first obtained and what went wrong (ADR-0048 lists the
@@ -100,11 +126,29 @@ the data cannot be broken by a later pass.
    literals of 8 000 and 32 000 elements, when they are compiled, then the time grows by less than a
    factor of five for four times the size; and the self-build's time and peak memory are not above
    the installed compiler's.
-9. **AC-9 (growth)**: given the gate, when it runs, then each point 1 to 7 has a case at two sizes
+9. **AC-9 (growth)**: given the gate, when it runs, then each of points 1 to 7 and 14 to 16 has a case at two sizes
    that names this requirement.
 10. **AC-10 (memory)**: given the cases that keep a million texts, lists, tuples and records
     (`tests/cases/perf/a_million_*`, `tests/runtime/run-memory-of-texts.sh`), when they run, then
     each stays inside its bound of bytes, and the cases that make and drop values leave nothing.
+11. **AC-11 (work on tensors, any way of writing)**: given one step on two tensors written in six
+    ways (the counter first, in the middle and last; the stop as a guard, as an earlier clause and
+    as an alternative; with new names and with writes in place), when each runs 1 000 and
+    100 000 rounds, then the time of a round of every way is within 1.3 times that of the fastest
+    way, the peak memory is the same at both sizes, and `ridgunc steps` has a line for each. Given
+    an expression that reads 40 tensors of two element types and a step of 300 statements, when
+    they are built, then each is one loop, or `ridgunc steps` says why not.
+12. **AC-12 (parallel work)**: given a function that computes for 100 ms or more, on a machine
+    with at least 4 free processors, then two `||` lines of it take at most 1.5 times one call,
+    and `||map` over 2, 4 and 64 elements takes at most 1.5 times one call for 2 and 4, and at
+    most 1.5 times (64 divided by the processors, rounded up) calls for 64. Given a function
+    that takes under a microsecond, then `||map` over 4 and over 100 000 elements takes at most
+    1.1 times `map` plus 1 ms. The results are those of `map`. The peak memory of the run over
+    100 000 elements is at most that of `map` plus a fixed amount for each processor.
+13. **AC-13 (every write is seen)**: given a tensor of one, two and three dimensions with a
+    second name and given to a function, when the function writes one element, a row, a column
+    and every element (with one, two and three indexes), then the second name and the caller
+    read the new values, and no block is reserved by the write.
 
 ## Out of scope
 How each rule is obtained (the design), and the form of a word in memory, which this requirement
