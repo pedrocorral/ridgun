@@ -31,7 +31,7 @@ One program for each row below. Each names `FR-COMP-047` and has the lines `aspe
 | AC-6 | `ridgunc lint` on the stages after the checker | — | no condition on the text of a function's name |
 | AC-7 | the cases of FR-COMP-011 AC-4 and AC-7 with 12 parameters and 40 locals | as those cases | the same bounds |
 | AC-8 | `a_function_of_many_statements_compiles_in_linear_time`; `a_long_list_literal_compiles_in_linear_time`; the self-build | 2 000 and 8 000 statements; 8 000 and 32 000 elements | time under five times for four times the size; self-build time and peak memory not above the installed compiler's |
-| AC-9 | the gate lists, for each of points 1 to 7, a case at two sizes that names this requirement | — | none missing |
+| AC-9 | the gate lists, for each of points 1 to 7 and 14 to 16, a case at two sizes that names this requirement | — | none missing |
 | AC-10 | `tests/cases/perf/a_million_*` and `tests/runtime/run-memory-of-texts.sh` (they exist) | as written | each inside its bound of bytes; nothing left by the cases that make and drop |
 | AC-11 | `a_step_on_tensors_costs_the_same_however_it_is_written` (six ways of writing); `a_wide_expression_and_a_long_step_are_one_loop` (40 tensors of two types; 300 statements) | 1 000 and 100 000 rounds | a round of every way within 1.3 times the fastest; the same peak memory at both sizes; a line of `ridgunc steps` for each |
 | AC-12 | `parallel_lines_and_a_parallel_map_run_in_parallel_at_every_size` (pieces of 100 ms: two `\|\|` lines, `\|\|map` over 2, 4, 64); `a_parallel_map_of_small_pieces_is_not_slower` (4 and 100 000 elements) | as written; at least 4 free processors | 1.5 times one call; 1.1 times `map` plus 1 ms; the results of `map`; memory by processor, not by piece |

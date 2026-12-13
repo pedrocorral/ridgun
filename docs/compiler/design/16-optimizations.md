@@ -102,8 +102,9 @@ that each round replaces by a value the body makes, or a `Let` that cannot chang
 hold of the round, by rules the design already has:
 - Its callers are the entry and itself, so each parameter has the mode that those calls give (R13).
 - A `Let` that every round reaches, whose operands are `same` parameters or constants, and whose
-  right side cannot act, stop or reserve (a size, two shapes compared, `Apart`), is a parameter of
-  the round: the entry computed it on its own way to the call. Where the path to the self call has
+  right side cannot act, stop or reserve and reads only words that cannot change (R9: a size, two
+  shapes compared, `Apart`; never an element of a tensor or a `mut` field, which a round may
+  write), is a parameter of the round: the entry computed it on its own way to the call. Where the path to the self call has
   tested it (the call lies in an arm of a `Switch` on it), the round holds its value and the test
   is not made again (R6).
 
