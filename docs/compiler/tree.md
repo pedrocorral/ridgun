@@ -39,6 +39,6 @@ The rows come from `parser.md`, where they were written; the line numbers are th
 | `field list count` | 223 | Number of fields. | Waits: `1 + (rec)`. |
 | `collect field arities` | 227 | For each field: the entry (name, 1); when the name has a `.`, also the entry of its base name. | Waits: `[entry] :: (rec)`. Depth = number of fields. |
 | `collect type arities` | 233 | For each type without fields: its variant entries. For each type with fields: the entry (type name, number of fields), its variant entries and its field entries. | Waits: several `::` joins after the recursive call. Depth = number of types of the program. |
-| `lookup arity in` | 240 | `lookup arity` on the entries of one name (`name map get`). | One search, then a walk of the entries of that name only (ADR-0018 note of 1.1.51). |
+| `lookup arity in` | 240 | `lookup arity` on the entries of one name (`key map get`). | One search, then a walk of the entries of that name only (ADR-0018 note of 1.1.51). |
 
 33 functions.

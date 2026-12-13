@@ -44,11 +44,13 @@ fn :: goes down [String] => Bool
         | otherwise => False
       goes down _ =  True
 
-fn :: found of (Bool, Int) => Bool
-      found of (f, _) =  f
+fn :: found of (Maybe Int) => Bool
+      found of (Some _) =  True
+      found of Nothing =  False
 
-fn :: value of (Bool, Int) => Int
-      value of (_, v) =  v
+fn :: value of (Maybe Int) Int => Int
+      value of (Some v) _ =  v
+      value of Nothing none =  none
 
 fn :: main => ()
       main =
@@ -73,7 +75,7 @@ fn :: main => ()
         e13 = assert true ((key map get new "another" 0) == 1 and not (key map has small "another")) "put first of a new name adds it, and the map before does not have it"
         e14 = assert true ((key map get small "step" 9) == 9 and (key map get small "step77" 9) == 9 and (key map get small "" 9) == 9) "a name the map does not have gives the value asked for that case"
         e15 = assert true (key map has small "step50" and not (key map has small "step51") and not (key map has MapEmpty "x")) "has"
-        e16 = assert true ((found of (key map find small "step9" 0)) and (value of (key map find small "step9" 0)) == 9 and not (found of (key map find small "step99" 0)) and (value of (key map find small "step99" 5)) == 5) "find says whether the name is there and gives its value"
+        e16 = assert true ((found of (key map find small "step9")) and (value of (key map find small "step9") 0) == 9 and not (found of (key map find small "step99")) and (value of (key map find small "step99") 5) == 5) "find says whether the name is there and gives its value"
         errs = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16
         report errs
 

@@ -170,8 +170,8 @@ fn :: clause width [RFnCase] => Int
 
 -- A use of a lifted function with the types of its arguments: its type applied to them.
 fn :: walk lifted String [IType] (String Int => IType) (KeyMap String [RFnCase]) IWalk => IType IWalk
-      walk lifted f ts look lifted (WalkState s m ns d e) =  (key map find m f (tcon "()")) ->
-        | (True, t) => apply type (t, WalkState s m ns d e) ts
+      walk lifted f ts look lifted (WalkState s m ns d e) =  (key map find m f) ->
+        | Some t => apply type (t, WalkState s m ns d e) ts
         | otherwise =>
           cases = key map get lifted f []
           walk lifted sig f cases ts look lifted (wfresh list (clause width cases) (WalkState s m ns d e))
@@ -179,13 +179,13 @@ fn :: walk lifted String [IType] (String Int => IType) (KeyMap String [RFnCase])
 -- ── Names and calls ──
 
 fn :: walk global String (String Int => IType) (KeyMap String [RFnCase]) IWalk => IType IWalk
-      walk global v look lifted w =  (key map find lifted v []) ->
-        | (True, _) => walk lifted v [] look lifted w
+      walk global v look lifted w =  (key map find lifted v) ->
+        | Some _ => walk lifted v [] look lifted w
         | otherwise => apply type (winstantiate (look v 0) w) []
 
 fn :: walk var String (String Int => IType) (KeyMap String [RFnCase]) (KeyMap String IType) IWalk => IType IWalk
-      walk var v look lifted env w =  (key map find env v (tcon "()")) ->
-        | (True, t) => (t, w)
+      walk var v look lifted env w =  (key map find env v) ->
+        | Some t => (t, w)
         | otherwise => walk global v look lifted w
 
 -- ── Operators ──
@@ -235,13 +235,13 @@ fn :: walk form RForm ([IType], IWalk) => IType IWalk
       walk form _ (_, w) =  wfresh w
 
 fn :: walk call global String [IType] (String Int => IType) (KeyMap String [RFnCase]) IWalk => IType IWalk
-      walk call global f ts look lifted w =  (key map find lifted f []) ->
-        | (True, _) => walk lifted f ts look lifted w
+      walk call global f ts look lifted w =  (key map find lifted f) ->
+        | Some _ => walk lifted f ts look lifted w
         | otherwise => walk call named f ts look w
 
 fn :: walk call with String (String Int => IType) (KeyMap String [RFnCase]) (KeyMap String IType) ([IType], IWalk) => IType IWalk
-      walk call with f look lifted env (ts, w) =  (key map find env f (tcon "()")) ->
-        | (True, t) => apply type (t, w) ts
+      walk call with f look lifted env (ts, w) =  (key map find env f) ->
+        | Some t => apply type (t, w) ts
         | otherwise => walk call global f ts look lifted w
 
 fn :: walk call String [RExpr] (String Int => IType) (KeyMap String [RFnCase]) (KeyMap String IType) IWalk => IType IWalk

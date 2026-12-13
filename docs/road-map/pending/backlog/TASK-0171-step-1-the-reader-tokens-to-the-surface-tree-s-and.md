@@ -24,6 +24,7 @@ The reader of 04 stages 1 and 2: `token`, `lexer`, `layout` (every block), `surf
 - [ ] Golden tests: `print (parse f)` gives back each source of the suites and of the compiler
 - [ ] The formatter on S gives the files it gave before, or each difference is decided and written
 - [ ] The build still reads with the old parser (no adapter in this step)
+- [ ] The calls of `key map get` (a value for a missing key) in the files this step writes again go: each place says what a missing key means (a case of its own, a `Diag`, or `ice`); the ratchet "a value for a missing key" is lowered to what is left
 ## Progress log (append-only, newest last)
 - 2026-12-13: created from docs/compiler/design/08-migration.md (ADR-0047), at the owner's request; it starts after TASK-0169, TASK-0170.
 ## Files changed (keep current)

@@ -28,6 +28,7 @@ The back end gives bytes and the commands of the outside tools as values; `drive
 ## Progress log (append-only, newest last)
 - 2026-12-13: created from docs/compiler/design/08-migration.md (ADR-0047), at the owner's request; it starts after nothing: it may start now.
 - 2026-12-13: done in 1.1.68.23. The composition of the build, the cache, the tool runs and the writing of files moved to `driver/`; the refusals inside the back end stay for TASK-0169 (they need `Diag`). E57 recorded (module names grow as a square).
+- 2026-12-13: the gate of 1.1.68.23 (`S/gate23`) failed only on faults open before the task: the stable build (the `hashmap` dependency in .stable/deps, with the build tool and the prompt of stable that need it), E50 (cases as a dependency) and the case of E47 (a build-error case that fails until E47 is fixed). `aix task done` refuses while they stand; the owner chose to keep the task open until they are fixed, then close it without --force.
 ## Files changed (keep current)
 - src/main/ridgun/lib/driver/{pipeline,cache,jobs,cli}.ridgun (new)
 - src/main/ridgun/lib/back/gen/{llvm,cpuops,x86_64}.ridgun, back/out/{emit,elf64}.ridgun, middle/lower/compiler.ridgun, ridgunc/main.ridgun

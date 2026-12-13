@@ -37,6 +37,11 @@ fn :: edges in [(Int, [Int])] Int => [Int]
         | v == u => next
         | otherwise => edges in rest u
 
+-- The components, or none when the walk refused: a refusal fails the checks that read them.
+fn :: parts or none (Maybe [[Int]]) => [[Int]]
+      parts or none (Some parts) =  parts
+      parts or none Nothing =  []
+
 fn :: sorted parts [[Int]] => [[Int]]
       sorted parts parts =  parts map (p => sort by ints p p)
 
@@ -50,7 +55,7 @@ fn :: main => ()
 fn :: speed run Int => ()
       speed run n =
         m = put all MapEmpty (count from 0 n [])
-        cyc = components n (v => (v < n - 1) -> | True => [v + 1] | False => [0])
+        cyc = parts or none (components n (v => (v < n - 1) -> | True => [v + 1] | False => [0]))
         echo "{key map size m 0} {list len cyc} {list len (list nth or cyc 0 [])}"
 
 fn :: unit checks => ()
@@ -65,8 +70,7 @@ fn :: unit checks => ()
         -- the map by text is the same map
         t = key map put (key map put (key map put MapEmpty "b" 2) "a" 1) "c" 3
         e5 = assert true ((key map get t "a" 0) == 1 and (key map get t "z" 0) == 0 and (key map size t 0) == 3) "the map by text answers as the map by number"
-        found, value = key map find t "c" 0
-        e6 = assert true (found and value == 3) "find gives whether the key is there and its value"
+        e6 = assert true ((key map find t "c") == (Some 3) and (key map find t "z") == Nothing) "find gives the value of a key, and Nothing for a key not there"
         -- identities
         e7 = assert true ((file number (File 4)) == 4 and (sym number (Sym 7)) == 7 and (local number (Local 0)) == 0) "each number is read back"
         -- spans
@@ -88,14 +92,14 @@ fn :: unit checks => ()
         e19 = assert true ((diag lines files (error at ErrSyntax (Span (File 1) 7 8) "" "unexpected end")) == ["syntax error at a.ridgun:4:1: unexpected end"]) "an error held by nothing has no holder"
         e20 = assert true ((diag lines files (ice "lower" (Span (File 9) 0 0) "no slot")) == ["internal error of the compiler in lower at (internal error of the compiler in diag: no file 9): no slot"]) "an internal error names its stage; a file not in the table is said, not guessed"
         -- components
-        e14 = assert true ((components 0 (v => [])) == []) "a graph of no node has no component"
+        e14 = assert true ((components 0 (v => [])) == (Some [])) "a graph of no node has no component"
         chain = [(0, [1]), (1, [2]), (2, [])]
-        e15 = assert true ((components 3 (v => edges in chain v)) == [[2], [1], [0]]) "a chain: each node is a component, the last reached first"
+        e15 = assert true ((components 3 (v => edges in chain v)) == (Some [[2], [1], [0]])) "a chain: each node is a component, the last reached first"
         cyc = [(0, [1]), (1, [0, 2]), (2, [2])]
-        e16 = assert true ((sorted parts (components 3 (v => edges in cyc v))) == [[2], [0, 1]]) "a cycle is one component, after the one it reaches; a loop on itself is a component"
+        e16 = assert true ((sorted parts (parts or none (components 3 (v => edges in cyc v)))) == [[2], [0, 1]]) "a cycle is one component, after the one it reaches; a loop on itself is a component"
         two = [(0, []), (1, [3]), (2, [1]), (3, [2])]
-        e17 = assert true ((sorted parts (components 4 (v => edges in two v))) == [[0], [1, 2, 3]]) "a node with no edge and a cycle of three are two components"
-        long = components 3000 (v => (v < 2999) -> | True => [v + 1] | False => [0])
+        e17 = assert true ((sorted parts (parts or none (components 4 (v => edges in two v)))) == [[0], [1, 2, 3]]) "a node with no edge and a cycle of three are two components"
+        long = parts or none (components 3000 (v => (v < 2999) -> | True => [v + 1] | False => [0]))
         e18 = assert true ((list len long) == 1 and (list len (list nth or long 0 [])) == 3000) "a cycle of 3000 nodes is one component"
         report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20)
 

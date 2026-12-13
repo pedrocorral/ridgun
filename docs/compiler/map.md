@@ -10,11 +10,16 @@ Type declared here: `KeyMap K V = MapEmpty | MapNode Int K V (KeyMap K V) (KeyMa
 The key is a text (`KeyMap String V`: a name; the sets and places of names of `names.md` stand on it) or a number (`KeyMap Int V`: a table by file, symbol or node number, 03 §1). A table by number is not a table by `int to str` of the number (01 D7).
 
 - A search or an addition takes a number of steps that grows with the logarithm of the size, for any keys in any order of arrival.
-- An addition gives a new map and the map before it stays as it was. It copies the path to its key: a walk that adds n keys holds n log n nodes at its peak (`tests/runtime/run-common.sh` measures 684 868 KB of peak for a map of 40 000 keys and the walk of `common/graph` over 40 000 nodes, and 2.1 times that for 80 000, 2026-12-13).
+- An addition gives a new map and the map before it stays as it was. It copies the path to its key: a walk that adds n keys holds n log n nodes at its peak (`tests/runtime/run-common.sh` measures 311 760 KB of peak for a map of 40 000 keys and the walk of `common/graph` over 40 000 nodes, and 2.1 times that for 80 000, 2026-12-13).
 - A walk gives the keys in their order, whatever the order they were put in.
 
 ## Why one map with the key as a parameter (1.1.68.24)
 Up to 1.1.68.23 this was `RNameMap V` in `common/names`, with the key always a text. The design (02, 09 §2) asks for a map by text and a map by number. Two trees would be two copies of the search and of the balancing (law 7: no twins). The type of the key became a parameter; the order is the `<` of the key, which the language has for Int and String. Measured on 2026-12-13 with 200 000 text keys: the generic tree took 1 080 to 1 180 ms, the tree by text 1 085 to 1 110 ms: no cost found. Every use was renamed in the same change (`RNameMap V` to `KeyMap String V`, `name map …` to `key map …`): no second name stays.
+
+## A missing key is `Nothing` (1.1.68.25)
+In 1.1.68.24 the search took a value to give for a missing key (`key map get m k none`, and `key map find m k none` giving `(Bool, value)`): the form of the old `name map get`, made the search of every new part. 01 rule 5 says there is no default value: a key that a fault of the compiler left out gave the made-up value and the build went on, where it must stop with an internal error of the stage and its place. `common/graph` read the number of a node with 0 for a missing one, and 0 is a node. An implementation error of 1.1.68.24, seen by a review the same day.
+
+Now the search gives `Maybe V` and asks for nothing. Each place that searches says what a missing key means there: a case of its own (a node not visited yet, a callee with no summary because it is a built-in), an error of the program, or an internal error. `key map has` and `key map get` walk the tree themselves and build no `Maybe`. Written over `key map find`, the compiler built itself in 33.0 s against 31.7 and 32.0 s for the installed one (2026-12-13, two runs each): 3.5% slower, against FR-COMP-047 point 11. The cause is that the compiler still builds a value that is only taken apart (`Some v`, at once matched), which point 5 of the same requirement forbids. When point 5 holds, `has` and `get` become `find` and the descent is written once. The 19 calls of the pair form were moved to `Maybe` in the same change. `key map get` stays only for the 120 calls of the stages that 08 writes again; it is counted down by the ratchet and none may be added (`tests/runtime/run-ratchets.sh`).
 
 ## The trees this map replaced
 needed an order of names that spreads them, and each such order failed for some names:
@@ -34,9 +39,9 @@ compiler was not faster than with the text alone, for any number, also one numbe
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `key map has` | 56 | True when the map has the name. | One search: at each node `==`, then `<`, then one side. Depth = height of the tree. Tail call. |
-| `key map get` | 33 | Gives the value of the name, or the third argument (`none`) when the map does not have the name. | One search. Tail call. The caller cannot tell a name that is not there from a name whose value is `none`. |
-| `key map find` | 41 | Gives the pair (True, the value of the name), or (False, `none`) when the map does not have the name. | One search for both answers. Tail call. |
+| `key map has` | 56 | True when the map has the key. | One search: at each node `==`, then `<`, then one side; tail call. Its own descent, not `find`: see "A missing key is `Nothing`". |
+| `key map get` | 41 | Gives the value of the key, or the third argument (`none`) when the map does not have it. | Its own descent (see "A missing key is `Nothing`"). The caller cannot tell a missing key from a key whose value is `none`: a value for a missing key, which 01 rule 5 forbids. Only the stages written before 08 use it; the ratchet "a value for a missing key" counts their calls (120 in 1.1.68.25) and each goes when its stage is written again (steps 1 to 4). |
+| `key map find` | 28 | Gives `Some` the value of the key, or `Nothing` when the map does not have it. The one search of the map. | At each node `==`, then `<`, then one side; tail call. It asks for no value for a missing key. |
 | `key map size` | 48 | Gives the number of names of the map added to the number `n` (give 0 for the size). | Walks every node. Waits on the left side; the call on the right side is a tail call. |
 
 ## Writing

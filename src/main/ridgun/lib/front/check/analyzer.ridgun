@@ -120,18 +120,22 @@ fn :: collect mutated call args [RExpr] [RParamEffect] Int RNameSeq => RNameSeq
       collect mutated call args (_:args) effs idx acc =
         collect mutated call args args effs (idx + 1) acc
 
-fn :: apply callee summary String [RExpr] String (Bool, RFnSummary) RNameSeq Bool RCostTier => RNameSeq Bool RCostTier
-      apply callee summary callee args cur_fn (found, (FnSummary _ effs s_yld s_cost _)) muts yld cost =
-        yld1 = yld or (thread call waits callee) or (found and s_yld)
-        cost1 = compute call cost callee cur_fn found s_cost cost
+-- A callee with no summary is not a function of the program (a built-in): it changes no argument,
+-- and waits only when it is a call that waits for a thread.
+fn :: apply callee summary String [RExpr] String (Maybe RFnSummary) RNameSeq Bool RCostTier => RNameSeq Bool RCostTier
+      apply callee summary callee args cur_fn (Some (FnSummary _ effs s_yld s_cost _)) muts yld cost =
+        yld1 = yld or (thread call waits callee) or s_yld
+        cost1 = compute call cost callee cur_fn True s_cost cost
         muts1 = collect mutated call args args effs 0 muts
         (muts1, yld1, cost1)
+      apply callee summary callee _ cur_fn Nothing muts yld cost =
+        (muts, yld or (thread call waits callee), compute call cost callee cur_fn False TierTrivial cost)
 
 -- ── Summary Table Lookup & Update ───────────────────────────
 
 -- The summaries by the name of the function: the map of `names.ridgun`.
-fn :: summary map get (KeyMap String RFnSummary) String => Bool RFnSummary
-      summary map get t name =  key map find t name (FnSummary name [] False TierTrivial StratInlineSequential)
+fn :: summary map get (KeyMap String RFnSummary) String => Maybe RFnSummary
+      summary map get t name =  key map find t name
 
 fn :: collect expr effects tuple RExpr String (KeyMap String RFnSummary) (RNameSeq, Bool, RCostTier) => RNameSeq Bool RCostTier
       collect expr effects tuple e cur_fn summaries (muts, yld, cost) =

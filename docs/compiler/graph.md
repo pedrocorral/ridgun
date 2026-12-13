@@ -7,16 +7,19 @@ Source: `src/main/ridgun/lib/common/graph.ridgun` (module `graph`, 1.1.68.24, 08
 
 The order it gives: a component comes after every component it reaches (the callees first). A pass that needs what a node reaches settles the components in that order.
 
-The state of the walk is the record `GraphWalk`. The stack and the components found are `KeyMap Int` by position, not lists. The first version kept the stack as a list in the state; the state is passed through the frames of the walk, and a list held that way was copied whole at each push: a cycle of 20 000 nodes ran out of 4 GB (2026-12-13). With maps, a cycle of 80 000 nodes takes 1.8 s and 2.1 times the memory of 40 000 (`tests/runtime/run-common.sh`).
+What the walk knows of a node is `Visit = Open Int | Done`: a node not in the map is not visited yet, which is a case of the walk, not a missing value. The number and the lowest number of the node being visited are arguments, and a visit gives back the lowest number it reached, so no read of the walk can miss. The stack and the components found are `KeyMap Int` by position: a list kept in the record was copied whole at each change of the record, and a cycle of 20 000 nodes ran out of 4 GB (2026-12-13). With maps and one map of visits, a cycle of 80 000 nodes takes 838 ms and 2.1 times the memory of 40 000 (`tests/runtime/run-common.sh`, 1.1.68.25; 1.8 s with the four maps of numbers of 1.1.68.24).
+
+`components` gives `Maybe [[Int]]`: `Nothing` only when a position the walk put on the stack is not found, which the walk's own rule makes impossible. The caller says it as an internal error of its stage at its span (01 rule 5); no component is guessed. Up to 1.1.68.24 the walk read missing numbers as 0, a valid node (see `map.md`, "A missing key is `Nothing`").
 
 | Function | What it does | Cost and notes |
 |---|---|---|
-| `components` | The components of the graph of the nodes 0 to n - 1, whose edges from a node are given by a function. In each component the nodes go from the top of the stack down to the node that closed it. | n + e steps, each a search of a map: (n + e) log n. |
-| `in order` | The components found, in the order they were closed. | |
+| `components` | The components of the graph of the nodes 0 to n - 1, whose edges from a node are given by a function; `Nothing` when the walk broke its own rule. In each component the nodes go from the top of the stack down to the node that closed it. | n + e steps, each a search of a map: (n + e) log n. |
+| `whole or nothing` | The components when the walk kept its rule, else `Nothing`. | |
+| `in order` | The components found, in the order they were closed; `Nothing` when a position is not there. | |
 | `visit from` | Starts a walk at each node not yet visited, in the order of the numbers. | |
-| `strong from` | Visits a node: gives it the next number, puts it on the stack, follows its edges, closes its component when it is the first node of it. | |
-| `follow edges` | For each edge: a node not visited is visited and lowers the number of this node to its own; a node on the stack lowers it to its number. | |
-| `lower low` | Sets the lowest number of a node to a lower one. | |
-| `close at` | When the lowest number of a node is its own: the nodes of the stack down to it are a component. | |
-| `stack part` | The nodes at the positions from the top down to a position. | |
-| `off stack` | Marks the nodes of a component as no longer on the stack. | |
+| `strong from` | Visits a node: gives it the next number and `Open`, puts it on the stack, follows its edges, closes its component when its lowest number is its own; gives the lowest number. | |
+| `follow edges` | For each edge: a node not visited is visited and gives its lowest number; an `Open` node gives its number; a `Done` node gives nothing. | |
+| `lower of` | The lower of two numbers. | |
+| `close from` | The nodes of the stack from a position up are a component: each becomes `Done`. | |
+| `stack part` | The nodes at the positions from the top down to a position; `Nothing` when one is not there. | |
+| `closed` | Marks the nodes of a component `Done`. | |

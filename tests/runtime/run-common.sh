@@ -6,10 +6,10 @@
 #   result:  the unit checks pass;
 #   targets: on LLVM (x86_64-linux) and on the pure x86-64 encoder (x86_64-elf);
 #   speed:   a map of n keys and the components of a cycle of n nodes grow as n log n: 80 000
-#            take less than 3 times 40 000 (1 820 ms and 845 ms on 2026-12-13; with a list as the
+#            take less than 3 times 40 000 (838 ms and 472 ms on 2026-12-13; with a list as the
 #            stack of the walk they grew as the square and 20 000 ran out of memory);
 #   memory:  the peak resident memory grows as n log n: 80 000 take less than 2.5 times 40 000
-#            (1 441 076 KB and 684 872 KB on 2026-12-13: each addition to a persistent map
+#            (653 868 KB and 311 760 KB on 2026-12-13: each addition to a persistent map
 #            copies the path to its key).
 # Run from the repository root:  sh tests/runtime/run-common.sh     RIDGUNC=/path/to/ridgunc
 set -u

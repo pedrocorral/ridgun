@@ -929,8 +929,8 @@ fn :: update type def RTypeDef RTypeDef => RTypeDef
 -- The types merged so far: their names, the last first, and each type by its name (ADR-0018). A second
 -- declaration of a name adds to the first (`update type def`), which keeps its place.
 fn :: merge type def [String] (KeyMap String RTypeDef) RTypeDef => [String] (KeyMap String RTypeDef)
-      merge type def order defs (TypeDef name tdps vs fs) =  (key map find defs name (TypeDef "" [] [] [])) ->
-        | (True, old) => (order, key map put defs name (update type def old (TypeDef name tdps vs fs)))
+      merge type def order defs (TypeDef name tdps vs fs) =  (key map find defs name) ->
+        | Some old => (order, key map put defs name (update type def old (TypeDef name tdps vs fs)))
         | otherwise => ([name] :: order, key map put defs name (TypeDef name tdps vs fs))
 
 fn :: types in order [String] (KeyMap String RTypeDef) [RTypeDef] => [RTypeDef]
@@ -1803,16 +1803,15 @@ idem :: builtin arity trie => KeyMap String RPrepWord
         builtin arity trie =  build prep trie (builtin arity entries) 0 MapEmpty
 
 -- The context of a scope is made once for its file, the first time a declaration of the file is read.
-fn :: get or compute mod ctx step RScope RAliasTable RModCtx (KeyMap String RModCtx) (Bool, RModCtx) => RModCtx (KeyMap String RModCtx)
-      get or compute mod ctx step _ _ _ cache (True, found_ctx) = (found_ctx, cache)
-      get or compute mod ctx step sc aliases base_ctx cache (False, _) =
+fn :: get or compute mod ctx step RScope RAliasTable RModCtx (KeyMap String RModCtx) (Maybe RModCtx) => RModCtx (KeyMap String RModCtx)
+      get or compute mod ctx step _ _ _ cache (Some found_ctx) = (found_ctx, cache)
+      get or compute mod ctx step sc aliases base_ctx cache Nothing =
         c1 = compute mod ctx sc aliases base_ctx
         (c1, key map put cache (scope file sc) c1)
 
 -- The contexts made so far, by file (ADR-0018): up to 1.1.50 a list that each new file walked.
-fn :: lookup mod ctx cache String (KeyMap String RModCtx) => Bool RModCtx
-      lookup mod ctx cache target ctxs =
-        key map find ctxs target (ModCtx [] [] [] MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty (DeclEntries MapEmpty MapEmpty))
+fn :: lookup mod ctx cache String (KeyMap String RModCtx) => Maybe RModCtx
+      lookup mod ctx cache target ctxs =  key map find ctxs target
 
 fn :: get or compute mod ctx RScope RAliasTable RModCtx (KeyMap String RModCtx) => RModCtx (KeyMap String RModCtx)
       get or compute mod ctx sc aliases base_ctx cache =
@@ -1892,8 +1891,8 @@ fn :: opaque defs of [RModAlias] [RScopedType] => KeyMap String RTypeDef
       opaque defs of _ s_tys =  opaque def map s_tys MapEmpty
 
 fn :: find opaque def (KeyMap String RTypeDef) String String => [RTypeDef]
-      find opaque def defs m tname =  (key map find defs (m + "\n" + tname) (TypeDef "" [] [] [])) ->
-        | (True, td) => [td]
+      find opaque def defs m tname =  (key map find defs (m + "\n" + tname)) ->
+        | Some td => [td]
         | otherwise => []
 
 fn :: opaque names [RModAlias] (KeyMap String RTypeDef) (KeyMap String Bool) (KeyMap String Bool) (KeyMap String Bool) => [ROpaqueName]

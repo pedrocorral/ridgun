@@ -9,7 +9,7 @@ Types found by unification. A type not written is an unknown, `IMeta n`; each us
 
 Types declared here:
 - `IType = IMeta Int | IVar String | ICon String [IType] | IFun [IType] IType`: an unknown; a variable of a signature (fixed inside a body, renewed at each call); any other type with its arguments (`ICon "List" [e]` is `[e]`); a function.
-- `ISolve = Solve Int (RNameMap IType) (RNameMap [String]) [Int] [String] (RNameMap Int) (RNameMap (RNameMap Bool))`: the number of the next unknown; what each solved unknown stands for, by its number; the types an unknown may still be; the unknowns given such a list; the errors in the order found; the rank of each unknown; the declared types, each with the set of the names of the types it embeds (`solution with decls`). The set is asked by name; up to 1.1.50 it was a list that each question walked (ADR-0018 note of 1.1.51).
+- `ISolve = Solve Int (KeyMap String IType) (KeyMap String [String]) [Int] [String] (KeyMap String Int) (KeyMap String (KeyMap String Bool))`: the number of the next unknown; what each solved unknown stands for, by its number; the types an unknown may still be; the unknowns given such a list; the errors in the order found; the rank of each unknown; the declared types, each with the set of the names of the types it embeds (`solution with decls`). The set is asked by name; up to 1.1.50 it was a list that each question walked (ADR-0018 note of 1.1.51).
 
 Not chosen (header comment): an unknown bound to the first type that meets it, with no way back, as `first known type` of the checker of 1.1.23 does: the order of the branches decided the type (RG-125, FINDINGS A58).
 
@@ -94,7 +94,7 @@ Measured: see ADR-0029, Progress.
 Written with the source on 2026-12-08 (ADR-0029 step 2, TASK-0116, 1.1.24). One row for each function, in source order. `module :: infer`; it imports `ast` and `names`. The header comment says what it does and what was not chosen (walking every function of the program).
 
 Types declared here:
-- `IWalk = WalkState ISolve (RNameMap IType) [String] Int [String]`: the solution; the type of each lifted function walked, by its name; their names, the last first; how deep the walk is inside clauses of lifted functions; the errors found there, the first first.
+- `IWalk = WalkState ISolve (KeyMap String IType) [String] Int [String]`: the solution; the type of each lifted function walked, by its name; their names, the last first; how deep the walk is inside clauses of lifted functions; the errors found there, the first first.
 
 The parameters `look` (`String Int => IType`, given by the checker), `lifted` (the clauses of each lifted function, by name) and `env` (the type of each local name) are passed down unchanged except `env`, which patterns, `=`, `e -> v` and `where` extend.
 

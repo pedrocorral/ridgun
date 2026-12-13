@@ -74,9 +74,8 @@ fn :: holder words String => String
 
 -- `FILE:LINE:COLUMN` of the first byte of a span.
 fn :: span place (KeyMap Int SourceText) Span => String
-      span place files at =
-        found, src = key map find files (file number (span_file at)) (SourceText "" [])
-        | found =>
+      span place files at =  (key map find files (file number (span_file at))) ->
+        | Some src =>
           line, column = line and column (source_starts src) (span_from at)
           (source_path src) + ":" + (int to str line) + ":" + (int to str column)
-        | otherwise => "(internal error of the compiler in diag: no file " + (int to str (file number (span_file at))) + ")"
+        | Nothing => "(internal error of the compiler in diag: no file " + (int to str (file number (span_file at))) + ")"

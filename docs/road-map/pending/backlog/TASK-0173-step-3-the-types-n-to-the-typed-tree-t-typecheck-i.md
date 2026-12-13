@@ -25,6 +25,7 @@ The checks of 05: type, unify, infer, the typed tree T, matrix, cover, marks and
 - [ ] The agent step as a type the inference can say (FINDINGS E50), and the restriction of operands (E54), decided in 05 before code
 - [ ] A3 and the comparison run; each program that built only by first-branch typing goes to the owner (08 step 3, expect)
 - [ ] In the change that makes T the path: delete the old checker and A2
+- [ ] The calls of `key map get` (a value for a missing key) in the files this step writes again go: each place says what a missing key means (a case of its own, a `Diag`, or `ice`); the ratchet "a value for a missing key" is lowered to what is left
 ## Progress log (append-only, newest last)
 - 2026-12-13: created from docs/compiler/design/08-migration.md (ADR-0047), at the owner's request; it starts after TASK-0172.
 ## Files changed (keep current)

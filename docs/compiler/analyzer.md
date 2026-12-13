@@ -6,8 +6,8 @@ Source: `src/main/ridgun/lib/front/check/analyzer.ridgun` (677 lines in 1.1.51).
 
 Names used in the rows:
 - "effects triple": `(RNameSeq, Bool, RCostTier)` = the names mutated so far (each once, in the order found, with their set: `name seq add`, `name seq has`), "yields" so far, the cost class so far. Up to 1.1.50 the names were a list that `add unique str` walked for each name added (ADR-0018 note of 1.1.51).
-- "safety pair": `((RNameMap Bool), [RAnalysisError])` = the set of the names moved by a send so far, the errors. Up to 1.1.50 the names were a list (ADR-0018 note of 1.1.51).
-- `mut_vars`: the set (`RNameMap Bool`) of the names of the tensors a function may send, plus `"chan:" + name` for each channel or agent. Up to 1.1.50 a list asked with `list contains` (ADR-0018 note of 1.1.51).
+- "safety pair": `((KeyMap String Bool), [RAnalysisError])` = the set of the names moved by a send so far, the errors. Up to 1.1.50 the names were a list (ADR-0018 note of 1.1.51).
+- `mut_vars`: the set (`KeyMap String Bool`) of the names of the tensors a function may send, plus `"chan:" + name` for each channel or agent. Up to 1.1.50 a list asked with `list contains` (ADR-0018 note of 1.1.51).
 
 Entry points: `analyze program errors` (line 657, called by `typecheck with typedef env` in typecheck.ridgun), `infer all summaries` (271), `analyze rprogram` (676).
 
@@ -22,12 +22,12 @@ The order of the cost classes and the strategy for each.
 | `strategy to str` | 662 | Gives the name of a strategy without `Strat`. | |
 
 ## Summary Table Lookup & Update (lines 51-98)
-The summaries of functions, as a list and as a map by name (`RNameMap RFnSummary`, the level tree of names.ridgun; no type is declared here for it), and the effect of a call on its arguments.
+The summaries of functions, as a list and as a map by name (`KeyMap String RFnSummary`, the level tree of names.ridgun; no type is declared here for it), and the effect of a call on its arguments.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `summary map get` | 132 | Looks a name up in the tree (`name map find`); gives (found, summary). Not found: (False, a summary with no effects, no yield, trivial, inline). | One search gives both answers. The summary for "not found" is an argument of that search. |
-| `summary map put` | 42 | Gives the tree with the name set to the summary (`name map put`); a name already there is replaced. | Builds the path from the root again. |
+| `summary map get` | 132 | Looks a name up in the tree (`key map find`); gives `Some` the summary, or `Nothing` for a callee that is not a function of the program (a built-in). | One search. Up to 1.1.68.24 it gave a made-up summary for a missing name (see `map.md`). |
+| `summary map put` | 42 | Gives the tree with the name set to the summary (`key map put`); a name already there is replaced. | Builds the path from the root again. |
 | `build summary map` | 45 | Puts every summary of a list into a tree. | Tail call over the list; one `summary map put` each. |
 | `is yielding builtin` | 110 | True for `recv`, `receive_from`, `try_receive_from`, `receive_from_timeout`, `send_to`, `ask_to`, `send_through`, `agent`, `stop`. | |
 | `param effect at` | 109 | Gives the effect at index `idx` of a list; `EffReadOnly` past its end. | |
@@ -50,7 +50,7 @@ Counts the calls a function makes to itself and walks an expression to find what
 | `collect stmt list effects tuple` | 149 | `collect stmt list effects` with the triple as one tuple. | |
 | `collect where effects` | 139 | Threads the triple through where-bindings; a binding with indexes adds its target to the mutated names. | |
 | `collect where effects tuple` | 145 | `collect where effects` with the triple as one tuple. | |
-| `apply callee summary` | 122 | Takes a call and the (found, summary) of its callee; gives the triple after the call: yields when the callee is a yielding builtin or its summary yields; cost from `compute call cost`; mutated names from `collect mutated call args`. | |
+| `apply callee summary` | 122 | Takes a call and the summary of its callee (`Maybe`); gives the triple after the call. With a summary: yields when the callee waits for a thread or its summary yields; cost from `compute call cost`; mutated names from `collect mutated call args`. With none (a built-in): changes no argument, yields only when it waits for a thread, cost of a callee not found. | The case of a callee with no summary is its own clause, not a made-up summary. |
 | `compute call cost` | 102 | A call to the current function gives at least `TierDynamicRecursive`. Else a callee with a summary gives the higher of the two costs; a callee without one changes nothing. | Every self call the walk reaches gives the recursive class here, before `adjust recursive cost` (line 257) runs. |
 
 ## Per-Function Static Summary Inference (lines 219-315)
@@ -77,13 +77,13 @@ Builds the summary of each function, in two passes over the program.
 | `infer all summaries` | 271 | Gives the summary of every function: pass 1 starts with no summaries; pass 2 starts with the nontrivial ones of pass 1. | Walks the whole program twice. Two passes only: no loop until nothing changes. |
 
 ## Free Variable Extraction & Where-Block DAG / Cycle Check (lines 317-400)
-The names an expression reads, the producer of each name in a where-block, the edges producer to consumer, and reachability in that graph. Type declared here: `RDagEdge = DagEdge Int Int` (line 21; from binding, to binding). The producers are a map from each target name to the index of its binding (`RNameMap Int`), and the edges are read through a map from each binding to the bindings it leads to (`dag adjacency`). Up to 1.1.50 the producers were a list of `RProducerEntry = ProducerEntry String Int`, and both were walked for each question (ADR-0018 note of 1.1.51).
+The names an expression reads, the producer of each name in a where-block, the edges producer to consumer, and reachability in that graph. Type declared here: `RDagEdge = DagEdge Int Int` (line 21; from binding, to binding). The producers are a map from each target name to the index of its binding (`KeyMap String Int`), and the edges are read through a map from each binding to the bindings it leads to (`dag adjacency`). Up to 1.1.50 the producers were a list of `RProducerEntry = ProducerEntry String Int`, and both were walked for each question (ADR-0018 note of 1.1.51).
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
 | `collect free vars` | 361 | Adds to `acc`, an `RNameSeq`, every variable name an expression holds (also the target of an `EIndexAssign`), each once, in the order found (`name seq add`). | Blocks, guards, where-blocks and parallel pipes are not walked (clause marked KEPT AS IT WAS, line 322). The name says "free" but no binder is removed: every `EVar` is added. |
 | `collect free vars list` | 355 | `collect free vars` over a list. | Tail call. |
-| `collect producers` | 348 | For each binding without indexes and with a target: puts its index under the target in the map (`str int map insert`). A target produced twice gives `ErrWhereCycle fn_name target`. Gives (producers, errors). | Tail call except in the duplicate branch, which adds the error after its own call (`add prod err`). One search (`name map has`) and one addition to the map for each binding. Up to 1.1.50 a list of entries that `lookup producer` walked (ADR-0018 note of 1.1.51). |
+| `collect producers` | 348 | For each binding without indexes and with a target: puts its index under the target in the map (`str int map insert`). A target produced twice gives `ErrWhereCycle fn_name target`. Gives (producers, errors). | Tail call except in the duplicate branch, which adds the error after its own call (`add prod err`). One search (`key map has`) and one addition to the map for each binding. Up to 1.1.50 a list of entries that `lookup producer` walked (ADR-0018 note of 1.1.51). |
 | `add prod err` | 343 | Puts one error in front of the errors of a (producers, errors) pair. | |
 | `build where edges` | 386 | For binding number `j`: an edge from the producer of each name its expression reads to `j`. Gives (edges, errors). | Not a tail call: joins this binding's edges with the rest after its own call (`merge edges and errs`). One waiting call for each binding. |
 | `edges for vars` | 380 | Looks up the producer of each name (`str int map lookup`; -1 when there is none). | One search of the map for each name. |

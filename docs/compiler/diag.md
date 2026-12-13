@@ -27,4 +27,4 @@ Source: `src/main/ridgun/lib/common/diag.ridgun` (module `diag`, 1.1.68.24, 08 s
 | `note line` | The line of one note. | |
 | `severity words` | `syntax error`, `visibility error`, `type error`, `warning`, `internal error of the compiler in <stage>`. | The words of the kinds are the words of `kind word` in `typecheck` (1.1.68); that one goes at step 0.2b, when the errors are `Diag`. |
 | `holder words` | ` in <holder>`, or nothing. | |
-| `span place` | `FILE:LINE:COLUMN` of the first byte of a span. A span whose file is not in the table is said as an internal error of `diag` in the place of the place: never a guessed file. | One search of the table, one walk of the line starts. |
+| `span place` | `FILE:LINE:COLUMN` of the first byte of a span. A span whose file is not in the table is said as an internal error of `diag` in the place of the place: never a guessed file. | One `key map find` of the table (`Nothing`: the internal error above), one walk of the line starts. |

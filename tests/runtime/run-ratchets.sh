@@ -17,6 +17,13 @@
 set -u
 files=$(find src/main/ridgun/lib src/main/ridgun/ridgunc -name '*.ridgun' | grep -v '/back/runtime/\(x86rt\|wasmrt\|llvminl\)\.ridgun' | sort)
 count() { cat $files | awk 'length($0) < 1500' | grep -cE "$1"; }
+# The calls written in code, comments left out; the file that defines the word is not a call of it.
+count_code() {
+  for f in $files; do
+    case $f in */lib/common/map.ridgun) continue ;; esac
+    awk 'length($0) < 1500' "$f" | grep -v '^ *--'
+  done | grep -cE "$1"
+}
 count_io() {
   for f in $files; do
     case $f in *ridgunc/main.ridgun|*/lib/driver/*) continue ;; esac
@@ -45,5 +52,6 @@ check "built-in by name at a call site" 103 "$(count 'call number "')"
 check "I/O inside stages" 52 "$(count_io "(^ *|[(=>,|] *)(echo|timing now|$io_words)( |\$|\))")"
 check "number sentinels" 69 "$(count '\(0 - [12]\)')"
 check "history comments" 0 "$(count 'Up to 1\.[0-9]')"
+check "a value for a missing key (key map get)" 120 "$(count_code 'key map get ')"
 check "findings and tasks cited in code" 1 "$(count 'FINDINGS|RG-[0-9]+|TASK-[0-9]+')"
 exit $failed

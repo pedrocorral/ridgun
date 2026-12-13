@@ -26,6 +26,7 @@ The middle of 06 and the layout of 07 stage 9: M with lower, match, closure, own
 - [ ] The fusion as a pass over M (FINDINGS E47 repaired there)
 - [ ] A4 and the comparison run; the traces of FR-COMP-002 AC2
 - [ ] In the change that switches: delete `compiler.ridgun`, `moves.ridgun`, `fuse/lower.ridgun`, the rest of `fuse/parse.ridgun`, the lowering half of `cpuops.ridgun`, A3
+- [ ] The calls of `key map get` (a value for a missing key) in the files this step writes again go: each place says what a missing key means (a case of its own, a `Diag`, or `ice`); the ratchet "a value for a missing key" is lowered to what is left
 ## Progress log (append-only, newest last)
 - 2026-12-13: created from docs/compiler/design/08-migration.md (ADR-0047), at the owner's request; it starts after TASK-0173.
 ## Files changed (keep current)

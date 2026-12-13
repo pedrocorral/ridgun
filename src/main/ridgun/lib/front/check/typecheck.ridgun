@@ -2000,12 +2000,12 @@ fn :: check timeout body RExpr String (KeyMap String [RTypeBind]) RTcEnv (RType,
 fn :: merge dim errs [RTypeError] ((KeyMap String String), [RTypeError]) => (KeyMap String String) [RTypeError]
       merge dim errs errs1 (dim_env2, errs2) = (dim_env2, errs1 :: errs2)
 
-fn :: check single dim String String String String (Bool, String) (KeyMap String String) => (KeyMap String String) [RTypeError]
-      check single dim ad pd callee fn_name (True, bound) dim_env =
+fn :: check single dim String String String String (Maybe String) (KeyMap String String) => (KeyMap String String) [RTypeError]
+      check single dim ad pd callee fn_name (Some bound) dim_env =
         | pd == "_" or ad == "_" => (dim_env, [])
         | bound != ad => (dim_env, [tc error fn_name ("tensor dimension mismatch in call to '" + (declared name callee) + "': symbolic dim '" + pd + "' bound to both '" + bound + "' and '" + ad + "'")])
         | otherwise => (dim_env, [])
-      check single dim ad pd _ _ (False, _) dim_env =
+      check single dim ad pd _ _ Nothing dim_env =
         | pd == "_" or ad == "_" => (dim_env, [])
         | otherwise => (key map put dim_env pd ad, [])
 
@@ -2013,8 +2013,8 @@ fn :: check single dim String String String String (Bool, String) (KeyMap String
 
 -- The symbolic dimensions bound in a call or an `@`, by name (ADR-0018 note of 1.1.51; up to 1.1.50 a
 -- list of `DimBind`, walked by each dimension).
-fn :: lookup dim bind (KeyMap String String) String => Bool String
-      lookup dim bind dims target =  key map find dims target ""
+fn :: lookup dim bind (KeyMap String String) String => Maybe String
+      lookup dim bind dims target =  key map find dims target
 
 fn :: bind or check dims [String] [String] String String (KeyMap String String) => (KeyMap String String) [RTypeError]
       bind or check dims [] _ _ _ dim_env = (dim_env, [])
@@ -4225,8 +4225,8 @@ fn :: rtype list arity errs RHolder (KeyMap String RTypeDef) [RType] [RTypeError
 -- type may also be written with the parameters that may be left out (`left out of`, infer): what
 -- an agent keeps, `(Agent Int Int [Int])`.
 fn :: type param count (KeyMap String RTypeDef) String => Int
-      type param count tdmap n =  (key map find tdmap n (TypeDef n [] [] [])) ->
-        | (True, (TypeDef _ tps _ _)) => list len tps
+      type param count tdmap n =  (key map find tdmap n) ->
+        | Some (TypeDef _ tps _ _) => list len tps
         | otherwise => 0
 
 fn :: type args count errs RHolder String [RType] Int => [RTypeError]

@@ -57,8 +57,8 @@ fn :: kinds of Int ISolve => [String]
 
 -- What a type stands for, one level: an unknown is followed while it is solved.
 fn :: walk unknown IType ISolve => IType
-      walk unknown (IMeta k) (Solve n s a o e r d) =  (key map find s (int to str k) (IMeta k)) ->
-        | (True, t) => walk unknown t (Solve n s a o e r d)
+      walk unknown (IMeta k) (Solve n s a o e r d) =  (key map find s (int to str k)) ->
+        | Some t => walk unknown t (Solve n s a o e r d)
         | otherwise => IMeta k
       walk unknown t _ =  t
 
@@ -163,8 +163,8 @@ fn :: renew fun IType ([IType], (KeyMap String IType), ISolve) => IType (KeyMap 
       renew fun r (ps, m, sol) =  renew fun end ps (renew r m sol)
 
 fn :: renew IType (KeyMap String IType) ISolve => IType (KeyMap String IType) ISolve
-      renew (IVar v) m sol =  (key map find m v (IVar v)) ->
-        | (True, u) => (u, m, sol)
+      renew (IVar v) m sol =  (key map find m v) ->
+        | Some u => (u, m, sol)
         | otherwise => renew fresh v m (fresh unknown sol)
       renew (ICon c xs) m sol =  renew con c (renew list xs m sol)
       renew (IFun ps r) m sol =  renew fun r (renew list ps m sol)

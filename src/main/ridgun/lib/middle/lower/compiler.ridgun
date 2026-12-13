@@ -247,16 +247,16 @@ fn :: copy types of [RTypeDef] RCopyTypes => RCopyTypes
         copy types of ts (CopyTypes (key map put first exact n (TypeDef n tdps vs fs)) (copy type ends n 1 (TypeDef n tdps vs fs) ends))
 
 -- The type of that name, or else the one whose name ends with `.` and that name (a module prefix).
-fn :: copy find def String RCopyTypes => Bool RTypeDef
-      copy find def w (CopyTypes exact ends) =  key map find exact w (TypeDef "" [] [] []) ->
-        | (True, d) => (True, d)
-        | otherwise => key map find ends ("." + w) (TypeDef "" [] [] [])
+fn :: copy find def String RCopyTypes => Maybe RTypeDef
+      copy find def w (CopyTypes exact ends) =  key map find exact w ->
+        | Some d => Some d
+        | Nothing => key map find ends ("." + w)
 
 -- ── Finding a type definition by name ──
 
 fn :: copy resolve type String RCopyTypes => String
       copy resolve type w tys =  copy find def w tys ->
-        | (True, (TypeDef n _ _ _)) => n
+        | Some (TypeDef n _ _ _) => n
         | otherwise => w
 
 fn :: copy words mutable [String] (KeyMap String Bool) RCopyTypes => Bool
@@ -337,7 +337,7 @@ fn :: copy same case => [RFnCase]
 
 fn :: copy adt cases String [RType] (KeyMap String Bool) RCopyTypes RCopyState => [RFnCase] RCopyState
       copy adt cases head targs muts tys st =  copy find def head tys ->
-        | (True, d) => copy def cases d targs muts tys st
+        | Some d => copy def cases d targs muts tys st
         | otherwise => (copy same case, st)
 
 -- A type with type arguments is written `(Box Counter)`, a tuple whose first word is a type that
@@ -351,7 +351,7 @@ fn :: copy cases by RType (KeyMap String Bool) RCopyTypes RCopyState => [RFnCase
           | otherwise => e
         copy list case (copy fn for row muts tys st)
       copy cases by (TyTuple ((TyVar h):targs)) muts tys st =  copy find def h tys ->
-        | (True, (TypeDef n tdps vs fs)) =>
+        | Some (TypeDef n tdps vs fs) =>
           | (copy poly vars vs fs) != [] => copy def cases (TypeDef n tdps vs fs) targs muts tys st
           | otherwise => copy tuple cases ([TyVar h] :: targs) muts tys st
         | otherwise => copy tuple cases ([TyVar h] :: targs) muts tys st
@@ -426,9 +426,9 @@ fn :: copy variant types [RVariant] [RType] => [RType]
 -- The variants of the member `m` of a union: those of its type, or its fields for a record. A member
 -- has no type parameters (ADR-0039 rule 1), so its variants are copied as they are written.
 fn :: member variants RType RCopyTypes => [RVariant]
-      member variants (TyVar m) (CopyTypes exact _) =  key map find exact m (TypeDef "" [] [] []) ->
-        | (True, (TypeDef n _ vs fs)) and (list len vs) == 0 => [TypeVariant n (fs map (| TypeField _ t _ => t))]
-        | (True, (TypeDef _ _ vs _)) => vs
+      member variants (TyVar m) (CopyTypes exact _) =  key map find exact m ->
+        | Some (TypeDef n _ vs fs) and (list len vs) == 0 => [TypeVariant n (fs map (| TypeField _ t _ => t))]
+        | Some (TypeDef _ _ vs _) => vs
         | otherwise => []
       member variants _ _ =  []
 

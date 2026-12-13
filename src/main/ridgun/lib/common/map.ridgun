@@ -22,21 +22,28 @@ module :: keymap
 
 type KeyMap K V = MapEmpty | MapNode Int K V (KeyMap K V) (KeyMap K V)
 
--- The value of the key, or `none` when the map does not have the key.
+-- The value of the key, or `Nothing` when the map does not have it: the one search of the map.
+-- It asks for no value for a missing key: what a missing key means is said where it is asked
+-- (01 rule 5).
+fn :: key map find (KeyMap K V) K => Maybe V
+      key map find MapEmpty _ =  Nothing
+      key map find (MapNode _ k v l r) s =
+        | s == k => Some v
+        | s < k => key map find l s
+        | otherwise => key map find r s
+
+-- The value of the key, or `none` when the map does not have it. Only the stages written before
+-- 08 use it: each such call is counted by the ratchet "a value for a missing key" and goes when its
+-- stage is written again (steps 1 to 4), where the stage says what a missing key means.
+-- `has` and `get` walk the tree themselves and build no `Maybe`: written over `find`, the compiler
+-- built itself 3.5% slower (FR-COMP-047 point 11), because it still builds a value that is only
+-- taken apart (point 5). With point 5 they become `find` and the descent is written once.
 fn :: key map get (KeyMap K V) K V => V
       key map get MapEmpty _ none =  none
       key map get (MapNode _ k v l r) s none =
         | s == k => v
         | s < k => key map get l s none
         | otherwise => key map get r s none
-
--- Whether the map has the key, and its value (`none` when it does not): one search.
-fn :: key map find (KeyMap K V) K V => Bool V
-      key map find MapEmpty _ none =  (False, none)
-      key map find (MapNode _ k v l r) s none =
-        | s == k => (True, v)
-        | s < k => key map find l s none
-        | otherwise => key map find r s none
 
 fn :: key map size (KeyMap K V) Int => Int
       key map size MapEmpty n =  n
