@@ -167,19 +167,22 @@ So the same symbol is also entered under its **subject form**: the first `Hole` 
 4. **Resolve.** The words chosen are one name. It goes to its declaration by the tiers: the first
    tier that has the template gives the symbol; several symbols there give `Among` when their kind may
    share, else a `Diag` (rule 4).
-5. **No reading.** If no template fits from `i`: when the item is a local or an operand, the segment
-   is that value applied to the operands after it (`Apply`), or the value alone. Otherwise it is a
-   `Diag`. When some template has all its words here but in other places, the message names that
-   template (rule 2: `add to 3 5`).
-6. **What is left.** Items after a complete reading are operands of an `Apply` of its result. Whether
-   the result can be applied is a question of types (stage 5).
-7. **The pipe.** `e -> seg`: `seg` is read with the subject forms only, the subject being `e`. The
-   forms that are not names (`-> v` binds, `-> ()` drops, `-> | p => r` matches) are told by their
-   shape before any trie is asked; they are builders of `core`.
-8. **A module word** (ADR-0028) in front of a segment chooses the trie of that module for the walk.
+5. **One rule for the rest.** A segment is a head followed by the operands given to its value; the
+   head is the reading from the first item with the most words. A value in first place with no name
+   after it is the reading with zero words, so `f x y` with a local `f`, a lone value, and items left
+   after a call are the same case: `Apply`. Whether the value can be applied is a question of types
+   (stage 5). A bare word that starts no reading is a `Diag`; when some template has all its words
+   here but in other places, the message names that template (rule 2: `add to 3 5`).
+6. **The pipe.** `e -> seg` is the segment whose first part is `e`: the subject form does the rest.
+   The forms after `->` that are not names (`-> v` binds, `-> ()` drops, `-> | p => r` matches) are
+   told by one function before any trie is asked.
+7. **A module word** (ADR-0028) in front of a segment chooses the trie of that module for the walk.
+8. **A hole has a kind** in the data of its template: it takes one item, or all that follows (a
+   built-in word such as the negation). No rule names a word.
 
-`segment` and `operand` are remembered by item position for the row in hand (a memo), so no item is
-read twice from the same place. A group is read once, as its own row.
+The search does not read operands: it runs on the items classed as "bare word" or "value", and the
+operands are read once, after the head is chosen. So there is no memo and nothing is read twice.
+How these functions are joined is in `10-compose-names.md`.
 
 **Cost:** for a row of `n` items and templates of at most `k` slots, at most `n × k` trie steps times
 the two ways; in practice linear. Nothing depends on the number of declarations of the program.

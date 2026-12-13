@@ -4,14 +4,16 @@ What is wrong in the sources today, the design that replaces it, the rules for w
 the order of work. Decided by ADR-0047 (accepted by the owner on 2026-12-13). The requirements (FR, ADR) say *what* the
 compiler does; these files say *with which data and which algorithm*.
 
-Read `01-rules.md` before any change to the compiler. Read `02` and `03` before writing a stage; then
-the one file of 04–07 for that stage.
+**Read `STONE.md` first, always.** It has the aim and the seven laws; every other file here is under
+it. Then `02` and `03` before writing a stage, and the one file of 04–07 for that stage. Agents load
+all of this with the skill `core-compiler-stone`.
 
 | File | What it holds | Read when |
 |---|---|---|
+| `STONE.md` | The aim (right, clear, general, small, fast, in that order); where the design lives (what is general, what is reused, how the parts are joined); the seven laws with the signs that one is broken; the way of work; the judge's seven questions | Always first, before any work on the compiler |
 | `00-audit.md` | The verdict on the sources at 1.1.68.18: the numbers, the twelve root causes with their evidence, the distance from accepted decisions, what is good and stays, defects seen in passing | To know why the code is as it is; to judge whether a fix is local or of the root |
 | `00-audit-phases.md` | The findings by phase, each with its file and line and its root cause | Before working on one file of the present sources |
-| `01-rules.md` | The rules: data, stages, functions, algorithms, errors; the three tools of every stage; the protocol for a fault and for a feature; the forbidden moves; how each rule is checked; the ratchets with their baseline | Before every change and every review |
+| `01-rules.md` | The laws spelled out as rules, with no limit of size: data, stages, functions, algorithms, errors; the three tools of every stage; the protocol for a fault and for a feature; the forbidden moves; how each rule is checked; the ratchets with their baseline | Before every change and every review |
 | `02-architecture.md` | The line of eleven stages, what each type may hold, who may import whom, the folders and files, the driver, diagnostics, identity | Before adding a file, an import, a pass or a field |
 | `03-data.md` | The types: identities, symbols, `Type`, and the five trees S, N, T, M, L; one walk for each tree | Before adding a constructor, a field, a table or a map |
 | `04-front.md` | Algorithms of stages 1–4: lexer, layout by column, parser to S, graph of files, symbols and scopes, the reading of names against a trie of templates, the builders that remove sugar | Working on reading, modules or names |
@@ -19,5 +21,7 @@ the one file of 04–07 for that stage.
 | `06-middle.md` | Algorithms of stages 7–8: normal form, decision trees, function values, agents; the one ownership pass; inlining; loops as values; reachability | Working on lowering, memory, fusion |
 | `07-back.md` | Algorithms of stages 9–11: the description of values, the runtime table, layout to L, one selection table, one assembler, LLVM IR as data, the object and its writers, targets | Working on a back end or a file format |
 | `08-migration.md` | The order of work: principles, the comparison run, steps 0–6 with what is written, deleted and adapted in each, and the open points for the owner | Planning or starting a step |
+| `09-composition.md` | How the compiler is assembled: the three levels, the table of general parts and who uses each, how a part is made general, combiners and leaves, the shapes of joining, bound or general with nothing between, the composition file, the checks K1–K11 (proposed) | Before designing, writing or reviewing any function of the compiler |
+| `10-compose-names.md` | Stage 4 composed to the function: the one rule, the tree, the combiners, the contract of each leaf; the model for the other stages (proposed) | Writing the reader of names; composing another stage |
 
 Open points that need the owner's answer are listed once, in `08-migration.md`.

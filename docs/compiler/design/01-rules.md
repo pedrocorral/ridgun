@@ -7,9 +7,18 @@ read_when: Before every change to the compiler. Before a review. When a fix seem
 ---
 # 01 — Rules
 
-The requirements say *what* the compiler does. These rules say *how its code may be shaped*. They are
-written so that a reviewer, or a program, can answer yes or no. A change that breaks a rule is not
-merged; a rule that is wrong is changed here first, with an ADR, never broken "this once".
+This file stands under `STONE.md`. The stone has the aim and the seven laws; read it first. Here the
+laws are spelled out as rules that a reviewer, or a program, can answer with yes or no, with the
+protocols and the checks.
+
+Every rule here states a law, and none is set aside. If a rule is wrong, it is changed here first,
+with an ADR.
+
+**No rule limits the length of a function, the number of its parameters, the width of a line or the
+length of a file.** Such numbers do not tell a good design from a bad one. What does is how the parts
+are joined, made general and reused (§4, and `09-composition.md`). A long function or a long list of
+arguments is a sign to read: usually a missing record (D4), two jobs in one, or a general part that
+was not taken out. The cause is repaired; nothing is counted.
 
 The order of thought is fixed: **data, then algorithm, then code**. If a change is hard, the data is
 wrong. Change the data.
@@ -63,14 +72,18 @@ wrong. Change the data.
 - **S6.** Generated data (runtime images, tables made by a script) lives in files that hold nothing
   else and name their generator in the first line.
 
-## 4. Functions and files
-- **F1.** A function has at most 4 parameters. More means a record is missing.
-- **F2.** A function has at most 40 lines and 3 levels of nesting. A switch over the constructors of
-  one type may be longer when each case is one line that calls a function.
-- **F3.** A line has at most 110 characters. A literal that is longer is data: it goes to a table.
-- **F4.** A file has one job, stated in its first comment, and at most 600 lines.
+## 4. General parts, reuse and files
+- **F1. A problem is solved once.** When two places have the same problem, there is one function for
+  it, and both call it. It is not copied, and no stage keeps its own version.
+- **F2. General by what it is given.** The uses of a shared function differ in a type, in a function
+  it is handed, or in data. Never in a flag or a mode that says which caller it serves. Its job can be
+  said without the words of any of its users.
+- **F3. Three levels; a call goes down only** (09 §1): parts that know nothing of Ridgun; the types of
+  the language with their operations; the functions of a stage. A part lives on the lowest level that
+  can hold it. A part of the first level names no stage, no target and no word of the language.
+- **F4.** A file has one job, stated in its first comment. Generated data is never in a file with code.
 - **F5.** A name says the thing. Not `finish x`, `x step`, `x cont`, `x more`, `x after`, `x 2`: a
-  function that exists only to take a tuple apart is a sign that F1 or D4 is broken upstream.
+  function that exists only to take a tuple apart shows a missing record upstream (D4).
 - **F6.** A parameter that the body does not read is removed with its callers' arguments.
 - **F7.** A tree is walked by its `kids`, `map kids` and `fold` (03 §9). A pass writes the cases it
   treats and ends with the walk. A second hand-written recursion over the same tree is refused.
@@ -150,7 +163,7 @@ stop and write it down before coding.
   misses a constructor, once catch-all clauses are gone.
 - **By `ridgunc lint`** (a tool to write in `tools/`, over S and the import lines; run by the gate):
   S1 (imports against the line of folders, cycles by `common/graph`), S2 (calls of I/O built-ins
-  outside `driver/`), F1–F4 (parameters, lines, nesting, width, file length), F5 (name patterns), F6
+  outside `driver/`), F3 (imports between the levels), F5 (name patterns), F6
   (unread parameters), F7 (a function with clauses on three or more constructors of a tree that does
   not call its walk), A3 (`:: [x]` on an accumulator in a recursive call), D8 (string literals over
   200 characters outside tables).
@@ -170,7 +183,7 @@ stop and write it down before coding.
 | History comments | `Up to 1\.[0-9]` | 241 | 0 |
 | Findings and tasks cited in code | `FINDINGS\|RG-[0-9]+\|TASK-[0-9]+` | 345 | 0 |
 
-- **By review.** Rules 1, 6, 7, 8, A1, A7 need a reader. The reviewer asks four questions: Where does
+- **By review.** Rules 1, 6, 7, 8, F1, F2, A1, A7 need a reader. The reviewer asks four questions: Where does
   this fact live? Which stage is first wrong? Which rule of 04–07 does this function implement? What
   would a second caller of this rule call?
 

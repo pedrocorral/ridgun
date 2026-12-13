@@ -81,7 +81,7 @@ Rules of the folders:
   A caller never reaches a helper of another stage.
 - The type a stage gives is declared in its folder. A later stage imports it. No stage imports a
   later one to "ask" something: what it needs comes in its input.
-- A file has one job and at most 600 lines. Generated data is never in a file with code.
+- A file has one job. Generated data is never in a file with code.
 
 ## The driver owns everything that is not translation
 A stage does no input or output: no `echo`, no `sys exit`, no `shell exec`, no file read or write, no

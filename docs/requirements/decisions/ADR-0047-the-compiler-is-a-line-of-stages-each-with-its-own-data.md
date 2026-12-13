@@ -73,8 +73,12 @@ wrong one is chosen, by people and by agents alike.
 7. **One selection table, one assembler, one object** (`07-back.md`). A size is the length of encoded
    bytes; an address is computed once, by the linker of objects; a target is listed only when its
    runtime is built for it.
-8. **The rules of `01-rules.md` bind every change** to the compiler from the day this is accepted,
-   with their checks (`ridgunc lint`, the cover check, the ratchets in the gate).
+8. **The seven laws of `docs/compiler/design/STONE.md` bind every change** to the compiler from the
+   day this is accepted. `01-rules.md` spells them out with their checks (`ridgunc lint`, the cover
+   check, the ratchets in the gate). (Amended by the owner's order on 2026-12-13: the laws were
+   gathered in the stone; the limits on the size of a function, of its parameters and of a file were
+   removed, because what makes the design good is how its parts are joined, made general and reused:
+   laws VI and VII, made concrete in `09-composition.md`.)
 9. **The order of work is `08-migration.md`**: steps 0–6, one pipeline at all times, each step closed
    by the comparison run, the fixed point and the gate.
 
