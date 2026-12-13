@@ -313,10 +313,10 @@ fn :: typedef name map [String] (RNameMap String) => RNameMap String
 -- `Real`, `Char` is `String`, as the checker reads them.
 fn :: embedded name RVariant => String
       embedded name (TypeVariant c (a:[])) =
-        | c != a => ""
-        | is int type name c => "Int"
-        | c == "Real" or c == "Float" => "Real"
-        | c == "String" or c == "Char" => "String"
+        | a != (decl type word c) => ""
+        | a == TyInt => "Int"
+        | a == TyReal => "Real"
+        | a == TyChar or a == TyString => "String"
         | otherwise => c
       embedded name _ =  ""
 
@@ -491,10 +491,10 @@ fn :: union param errs RHolder String [String] => [RTypeError]
       union param errs _ _ [] =  []
       union param errs here n tps =  [held error here ("the union '" + n + "' has type parameters (" + (str join tps " ") + "): a union has none (ADR-0039 rule 1)")]
 
-fn :: member param errs String String [String] (RNameMap RTypeDef) => [RTypeError]
+fn :: member param errs RHolder String [String] (RNameMap RTypeDef) => [RTypeError]
       member param errs here n ms all =  (ms filter (m => (typedef params count (typedef named m all)) > 0)) map (m => held error here ("the member '" + m + "' of the union '" + n + "' is a type with parameters: a member is a type without them (ADR-0039 rule 1)"))
 
-fn :: union cycle errs String String [String] => [RTypeError]
+fn :: union cycle errs RHolder String [String] => [RTypeError]
       union cycle errs _ _ [] =  []
       union cycle errs here n p =  [held error here ("the union '" + n + "' holds itself through its members: " + (str join ([n] :: p) ", ") + " (ADR-0039 rule 1)")]
 
@@ -842,23 +842,10 @@ fn :: derive step [(String, [String])] (RNameMap Bool) => RNameMap Bool
 fn :: derive closure [(String, [String])] (RNameMap Bool) => RNameMap Bool
       derive closure lets names =  derive next lets names (derive step lets names)
 
-fn :: thread pat names list [RPattern] [String] => [String]
-      thread pat names list [] acc =  acc
-      thread pat names list (p:ps) acc =  thread pat names list ps (thread pat names p acc)
-
-fn :: thread pat names RPattern [String] => [String]
-      thread pat names (PatVar v) acc =  acc :: [v]
-      thread pat names (PatSeqBind v) acc =  acc :: [v]
-      thread pat names (PatCons h t) acc =  thread pat names t (thread pat names h acc)
-      thread pat names (PatTuple ps) acc =  thread pat names list ps acc
-      thread pat names (PatCtor _ ps _) acc =  thread pat names list ps acc
-      thread pat names (PatForm _ ps) acc =  thread pat names list ps acc
-      thread pat names _ acc =  acc
-
 fn :: params reaching [RPattern] Int String [(String, [String])] (RNameMap Bool) (RNameMap Bool) => RNameMap Bool
       params reaching [] _ _ _ _ acc =  acc
       params reaching (p:ps) i name lets reach acc =
-        | name set meets (derive closure lets (name set of (thread pat names p []) NameMapEmpty)) reach => params reaching ps (i + 1) name lets reach (name set add acc ("P:" + name + ":" + (int to str i)))
+        | name set meets (derive closure lets (name set of (names bound by p []) NameMapEmpty)) reach => params reaching ps (i + 1) name lets reach (name set add acc ("P:" + name + ":" + (int to str i)))
         | otherwise => params reaching ps (i + 1) name lets reach acc
 
 fn :: thread params of [RFnCase] String (RNameMap Bool) (RNameMap Bool) => RNameMap Bool
@@ -1230,11 +1217,10 @@ fn :: tc refs pat RPattern (RNameMap Bool) [String] => (RNameMap Bool) [String]
         tc refs pat t (tc fst set r1) (tc snd list r1)
       tc refs pat (PatTuple ps) seen acc =
         tc refs pat list ps seen acc
-      tc refs pat (PatForm _ args) seen acc =  tc refs pat list args seen acc
       tc refs pat (PatCtor c args _) seen acc =
         r1 = tc add ref c seen acc
         tc refs pat list args (tc fst set r1) (tc snd list r1)
-      tc refs pat _ seen acc = (seen, acc)
+      tc refs pat p seen acc =  tc refs pat list (pat kids p) seen acc
 
 fn :: tc refs pat list [RPattern] (RNameMap Bool) [String] => (RNameMap Bool) [String]
       tc refs pat list [] seen acc = (seen, acc)
@@ -1330,14 +1316,13 @@ fn :: check pat ctors RPattern String (RNameMap [RTypeBind]) RTcEnv => [RTypeErr
       check pat ctors (PatTuple ps) fn_name locals env =
         check pat list ctors ps fn_name locals env
       check pat ctors (PatError f) fn_name _ _ =  [found fault fn_name f]
-      check pat ctors (PatForm _ args) fn_name locals env =  check pat list ctors args fn_name locals env
       check pat ctors (PatCtor c args ts) fn_name locals env =
         | (is known pat ctor c locals env) and (ctor fields fit c (list len args) locals env) => check pat list ctors args fn_name locals env
         | is known pat ctor c locals env => (placed type errors ts [tc error fn_name (ctor fields message c (list len args) locals env)]) :: (check pat list ctors args fn_name locals env)
         | c == "None" => (placed type errors ts [tc error fn_name old none message]) :: (check pat list ctors args fn_name locals env)
         | otherwise =>
           (placed type errors ts [tc error fn_name ("unknown constructor '" + c + "' in pattern")]) :: (check pat list ctors args fn_name locals env)
-      check pat ctors _ _ _ _ = []
+      check pat ctors p fn_name locals env =  check pat list ctors (pat kids p) fn_name locals env
 
 -- A constructor in a pattern takes as many patterns as its declaration has fields (FINDINGS A86: up
 -- to 1.1.32 `| Circle a b =>` for `Circle Int` built, and the run found no clause that matched).
@@ -1690,10 +1675,10 @@ fn :: bind pattern RPattern RType (RNameMap [RTypeBind]) RTcEnv => RNameMap [RTy
         bind pattern t (TyList elem_ty) locals1 env
       bind pattern (PatTuple pats) (TyTuple tys) locals env =
         bind tuple pats pats tys 0 locals env
-      bind pattern (PatForm PTensor (t_pat:dim_pats)) expected locals env =
+      bind pattern (PatTensor t_pat rank_pat dim_pats) expected locals env =
         locals1 = bind pattern t_pat (tensor pat expected expected) locals env
-        bind int pats dim_pats locals1 env
-      bind pattern (PatForm PAs (as_var:p:[])) expected locals env =  bind pattern p expected (bind pattern as_var expected locals env) env
+        bind int pats ([rank_pat] :: dim_pats) locals1 env
+      bind pattern (PatAs v p) expected locals env =  bind pattern p expected (bind pattern (PatVar v) expected locals env) env
       bind pattern (PatCtor ctor_name args _) expected locals env =  (ctor_name, args, expected) ->
         | (_, _, (TyCon tn (targ:targs))) =>
           bind tuple pats args (con ctor params env ctor_name tn ([targ] :: targs) (pat list arity args)) 0 locals env
@@ -1759,7 +1744,7 @@ fn :: result tensor info String String RType => [RTypeError]
 
 fn :: pat tensor info RPattern RType String RTcEnv => [RTypeError]
       pat tensor info (PatVar v) t fn_name _ =  tensor elem info fn_name v t
-      pat tensor info (PatForm PTensor ((PatVar v):_)) t fn_name _ =  tensor elem info fn_name v t
+      pat tensor info (PatTensor (PatVar v) _ _) t fn_name _ =  tensor elem info fn_name v t
       pat tensor info (PatTuple ps) (TyTuple ts) fn_name env =  param tensor infos ps ts fn_name env
       pat tensor info (PatCons h tl) (TyList e) fn_name env =  (pat tensor info h e fn_name env) :: (pat tensor info tl (TyList e) fn_name env)
       pat tensor info v t fn_name env =  (v, t) ->
@@ -2126,6 +2111,8 @@ fn :: lookup var step2 String String (Bool, RType) (RNameMap [RTypeBind]) => RTy
         -- an Int, FINDINGS A106)
         | name == "None" => (TyUnknown, [tc error fn_name old none message])
         | is element read of tensor name locals => (TyUnknown, [tc error fn_name (element read outside message name)])
+        -- a keyword no name took (`otherwise` alone): the lexer's one table of words says it
+        | is keyword everywhere (classify word name) => (TyUnknown, [tc error fn_name (binder word message (classify word name) "a value")])
         | otherwise => (TyUnknown, [tc error fn_name ("undefined variable '" + name + "'")])
 
 -- The name comes with its `_` encoded (`encode literal underscores`): the reader took it for a
@@ -3826,8 +3813,7 @@ fn :: pattern syntax errors of RPattern String => [RTypeError]
       pattern syntax errors of (PatCons h t) fn_name =  pattern syntax errors [h, t] fn_name
       pattern syntax errors of (PatTuple ps) fn_name =  pattern syntax errors ps fn_name
       pattern syntax errors of (PatCtor _ args _) fn_name =  pattern syntax errors args fn_name
-      pattern syntax errors of (PatForm _ args) fn_name =  pattern syntax errors args fn_name
-      pattern syntax errors of _ _ =  []
+      pattern syntax errors of p fn_name =  pattern syntax errors (pat kids p) fn_name
 
 fn :: check one case read RFnCase String [RType] RType Int (RNameMap [RTypeBind]) RTcEnv => [RTypeError]
       check one case read (FnCase pats guards body) fn_name param_tys ret_ty case_idx locals env =
@@ -4337,18 +4323,8 @@ fn :: shadow case [RPattern] [RGuard] RExpr (RNameMap Bool) (RNameMap Bool) => R
 -- Each name once, in the order met, with the set of them beside (`RNameSeq`, ADR-0018 note of
 -- 1.1.50): the shadowing asks the set; the lowering (compiler.ridgun) takes the list through the
 -- four functions of lists below. Up to 1.1.50 a list alone, and each name read it whole.
-fn :: collect pat vars RPattern         RNameSeq => RNameSeq
-      collect pat vars (PatVar v)       acc      =  name seq add acc v
-      collect pat vars (PatSeqBind v)   acc      =  name seq add acc v
-      collect pat vars (PatCons h t)    acc      =  collect pat vars t (collect pat vars h acc)
-      collect pat vars (PatTuple ps)    acc      =  collect pat seq vars ps acc
-      collect pat vars (PatCtor _ args _) acc      =  collect pat seq vars args acc
-      collect pat vars (PatForm _ args) acc        =  collect pat seq vars args acc
-      collect pat vars _                acc      =  acc
-
 fn :: collect pat seq vars [RPattern] RNameSeq => RNameSeq
-      collect pat seq vars [] acc = acc
-      collect pat seq vars (p:ps) acc = collect pat seq vars ps (collect pat vars p acc)
+      collect pat seq vars ps acc =  name seq add list acc (names bound by all ps [])
 
 fn :: collect pat list vars [RPattern] [String] => [String]
       collect pat list vars ps acc =  name seq list (collect pat seq vars ps (name seq of acc))
@@ -4465,7 +4441,7 @@ fn :: program ctor names [RTypeDef] (RNameMap Bool) => RNameMap Bool
 
 
 -- An error nothing written holds says the place of the declaration of its function (ADR-0035).
-fn :: at declaration (RNameMap [RToken]) RTypeError => RTypeError
+fn :: at declaration RDeclPlaces RTypeError => RTypeError
       at declaration places (TcError h (Fault ErrType "" t)) =  TcError h (Fault ErrType (decl place of places h) t)
       at declaration _ e =  e
 
@@ -4644,7 +4620,7 @@ fn :: strict ret errors [RToken]    String    => [RTypeError]
         | is bad strict return after_arrow => [tc error full_name ("strict mode: tuple output in '" + full_name + "' must use space-separated types (e.g. '=> Int Int'), not '(Int, Int)'")]
         | otherwise => []
 
-fn :: check strict hdr ([String], [String], [Bool], [RToken]) => [RTypeError] [RToken]
+fn :: check strict hdr ([String], [RType], [Bool], [RToken]) => [RTypeError] [RToken]
       check strict hdr (words, _, _, rest) =
         full_name = join words underscore words
         ((strict words errors words full_name) :: (strict ret errors rest full_name), rest)

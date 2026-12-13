@@ -67,16 +67,16 @@ type RCovHead = CovHead RCovKey [RPattern] | CovAny
 -- constructor is known by its name without its type or module (`Result.Ok` is `Ok`), as the checker
 -- knows it (`ctor fit`). A tensor pattern that writes its rank (`(Tensor[U8 * r * c] g)`) takes the
 -- tensors of that rank, whose dimensions its own patterns take: it is the head `KRank <rank>` of the
--- tensors (`PatForm (PRank k)`), with one column of `Int` for each dimension (`cover ctors`); one with a rank not written
+-- tensors (`PatRank k`), with one column of `Int` for each dimension (`cover ctors`); one with a rank not written
 -- (`(Tensor[U8] t)`, `(Tensor[U8 ^ k] t)`) takes every tensor. Up to 1.1.62 every tensor pattern was
 -- read as taking every value: `grid (Tensor[U8 * r * c] g) = ...` alone built, and a tensor of one
 -- dimension stopped at run time (FINDINGS A175).
 fn :: cover normal RPattern => RPattern
       cover normal (PatVar _) =  PatWild
       cover normal (PatSeqBind _) =  PatWild
-      cover normal (PatForm PTensor (_:(PatInt k):dims)) =  PatForm (PRank k) (dims map (d => cover normal d))
-      cover normal (PatForm PTensor _) =  PatWild
-      cover normal (PatForm PAs (_:p:[])) =  cover normal p
+      cover normal (PatTensor _ (PatInt k) dims) =  PatRank k (dims map (d => cover normal d))
+      cover normal (PatTensor _ _ _) =  PatWild
+      cover normal (PatAs _ p) =  cover normal p
       cover normal (PatCons h t) =  PatCons (cover normal h) (cover normal t)
       cover normal (PatTuple ps) =  PatTuple (ps map (p => cover normal p))
       cover normal (PatCtor c ps toks) =  PatCtor (ident base name c) (ps map (p => cover normal p)) toks
@@ -89,7 +89,7 @@ fn :: cover head RPattern => RCovHead
       cover head (PatCons h t) =  CovHead KCons [h, t]
       cover head (PatTuple ps) =  CovHead KTuple ps
       cover head (PatCtor c ps _) =  CovHead (KCtor c) ps
-      cover head (PatForm (PRank k) ps) =  CovHead (KRank k) ps
+      cover head (PatRank k ps) =  CovHead (KRank k) ps
       cover head (PatInt n) =  CovHead (KInt n) []
       cover head (PatReal s) =  CovHead (KReal s) []
       cover head (PatStr s) =  CovHead (KStr s) []
@@ -357,7 +357,7 @@ fn :: cover rebuild RCovKey [RPattern] => RPattern
       cover rebuild KCons (h:t:_) =  PatCons h t
       cover rebuild KCons _ =  PatCons PatWild PatWild
       cover rebuild KTuple ps =  PatTuple ps
-      cover rebuild (KRank k) ps =  PatForm (PRank k) ps
+      cover rebuild (KRank k) ps =  PatRank k ps
       cover rebuild (KInt n) _ =  PatInt n
       cover rebuild (KReal r) _ =  PatReal r
       cover rebuild (KStr t) _ =  PatStr t
@@ -379,13 +379,16 @@ fn :: cover fresh literal [RCovKey] => RPattern
         | KReal _ => PatReal (cover fresh real ([h] :: hs) 0)
         | KStr _ => PatStr (cover fresh text ([h] :: hs) "")
         | KRank _ => cover fresh rank ([h] :: hs) 1
-        | _ => PatWild
+        | KCtor _ => PatWild
+        | KEmpty => PatWild
+        | KCons => PatWild
+        | KTuple => PatWild
 
 -- A tensor of the first rank from 1 that no tensor pattern writes, `(Tensor[_ * _ * _] _)` for 2.
 fn :: cover fresh rank [RCovKey] Int => RPattern
       cover fresh rank heads k =
         | cover in list heads (KRank k) => cover fresh rank heads (k + 1)
-        | otherwise => PatForm (PRank k) (cover wilds k)
+        | otherwise => PatRank k (cover wilds k)
 
 fn :: cover fresh int [RCovKey] Int => Int
       cover fresh int hs k =
@@ -416,10 +419,10 @@ fn :: cover text RPattern => String
       cover text PatEmpty =  "[]"
       cover text (PatCons h t) =  "(" + (cover text cons h t) + ")"
       cover text (PatTuple ps) =  "(" + (cover joined (ps map (p => cover text p)) ", ") + ")"
-      cover text (PatForm PAs ((PatVar v):p:[])) =  v + "@" + (cover text p)
-      cover text (PatForm PTensor (b:rank:dims)) =  "(Tensor[_" + (cover tensor dims text rank dims) + "] " + (cover tensor binder b) + ")"
-      cover text (PatForm (PRank _) []) =  "(Tensor[_] _)"
-      cover text (PatForm (PRank _) ps) =  "(Tensor[_" + (cover tensor dims text (PatInt (list len ps)) ps) + "] _)"
+      cover text (PatAs v p) =  v + "@" + (cover text p)
+      cover text (PatTensor b rank dims) =  "(Tensor[_" + (cover tensor dims text rank dims) + "] " + (cover tensor binder b) + ")"
+      cover text (PatRank _ []) =  "(Tensor[_] _)"
+      cover text (PatRank _ ps) =  "(Tensor[_" + (cover tensor dims text (PatInt (list len ps)) ps) + "] _)"
       cover text (PatCtor c [] _) =  c
       cover text (PatCtor c ps _) =  "(" + c + " " + (cover joined (ps map (p => cover text p)) " ") + ")"
 
@@ -561,12 +564,11 @@ fn :: cover pats place [RPattern] => String
         | at => at
 
 fn :: cover pat place RPattern => String
-      cover pat place (PatForm _ ps) =  cover pats place ps
       cover pat place (PatCtor _ ps []) =  cover pats place ps
       cover pat place (PatCtor _ _ toks) =  place of tokens toks
       cover pat place (PatCons h t) =  cover pats place [h, t]
       cover pat place (PatTuple ps) =  cover pats place ps
-      cover pat place _ =  ""
+      cover pat place p =  cover pats place (pat kids p)
 
 -- What the error of the clauses or of the alternatives says (FR-COMP-046 point 3): one value they do
 -- not take, written as a pattern, and the two ways to write it.
@@ -598,10 +600,9 @@ fn :: cover pats unread [RPattern] => Bool
 fn :: cover pat unread RPattern => Bool
       cover pat unread (PatError _) =  True
       cover pat unread (PatCtor _ ps _) =  cover pats unread ps
-      cover pat unread (PatForm _ ps) =  cover pats unread ps
       cover pat unread (PatCons h t) =  (cover pat unread h) or (cover pat unread t)
       cover pat unread (PatTuple ps) =  cover pats unread ps
-      cover pat unread _ =  False
+      cover pat unread p =  cover pats unread (pat kids p)
 
 fn :: cover guards unread [RGuard] => Bool
       cover guards unread [] =  False

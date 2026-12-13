@@ -1,8 +1,8 @@
 -- @tests TS-COMP-038
 -- aspect: errors, context
--- case: a last guard `| n > 5 and otherwise =>` is a condition like any other, not the guard `| otherwise =>`: the block does not cover every case and the build says so; `otherwise` alone is the value true (`EBool True`), not the variable "otherwise" up to 1.1.68
+-- case: a last guard `| n > 5 and otherwise =>` is not the guard `| otherwise =>`: the language gives `otherwise` no value, so the word alone is said as a keyword that names nothing (from 1.1.68.8 to 1.1.68.19 it was the value true, FINDINGS E41)
 -- source: FR-COMP-038 (Guards 5); FINDINGS E36
--- expect-build-error: a guard block covers every case: end it with `| otherwise => result`
+-- expect-build-error: 'otherwise' is a keyword and names nothing
 
 fn :: size Int => String
       size n =

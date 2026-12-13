@@ -186,18 +186,12 @@ fn :: arities for wset (RNameMap Bool) (RNameMap RPrepWord) => [RArityEntry]
       arities for wset wset trie =
         collect arities from wset wset wset (name map size wset 0) trie []
 
-fn :: bind pat local arities RPattern (RNameMap [RArityEntry]) => RNameMap [RArityEntry]
-      bind pat local arities (PatVar v) arities = arity map local arities v
-      bind pat local arities (PatSeqBind v) arities = arity map local arities v
-      bind pat local arities (PatCons h t) arities = bind pat local arities t (bind pat local arities h arities)
-      bind pat local arities (PatTuple ps) arities = bind pat list local arities ps arities
-      bind pat local arities (PatCtor _ ps _) arities = bind pat list local arities ps arities
-      bind pat local arities (PatForm _ ps) arities = bind pat list local arities ps arities
-      bind pat local arities _ arities = arities
-
 fn :: bind pat list local arities [RPattern] (RNameMap [RArityEntry]) => RNameMap [RArityEntry]
-      bind pat list local arities [] arities = arities
-      bind pat list local arities (p:ps) arities = bind pat list local arities ps (bind pat local arities p arities)
+      bind pat list local arities ps arities =  arity map locals (names bound by all ps []) arities
+
+fn :: arity map locals [String] (RNameMap [RArityEntry]) => RNameMap [RArityEntry]
+      arity map locals [] arities =  arities
+      arity map locals (v:vs) arities =  arity map locals vs (arity map local arities v)
 
 -- The table of the names a body may use, by name (ADR-0018): each name with its entries in the order
 -- of the list it is made of, so the first of them is the one a walk of that list found first. A local
@@ -610,8 +604,8 @@ fn :: encode pat RPattern => RPattern
       encode pat (PatCons h t) =  PatCons (encode pat h) (encode pat t)
       encode pat (PatTuple ps) =  PatTuple (ps map (p => encode pat p))
       encode pat (PatCtor c ps ts) =  PatCtor c (ps map (p => encode pat p)) ts
-      encode pat (PatForm k ps) =  PatForm k (ps map (p => encode pat p))
-      encode pat p =  p
+      encode pat (PatAs v p) =  PatAs (encode binder v) (encode pat p)
+      encode pat p =  pat map kids p (q => encode pat q)
 
 -- What a subscript reads the elements of (FR-COMP-031): a local, or a function of the program with no
 -- parameters (`seed_i`).
@@ -1773,7 +1767,7 @@ fn :: resolve type name ctx String RModCtx RAliasTable => RType
 fn :: declared in scope String RModCtx => Bool
       declared in scope t1 ctx =
         | str contains t1 "." => True
-        | otherwise => (lookup in ctx scope ctx t1 (ctx type bst ctx)) -> (| NameNone => False | _ => True)
+        | otherwise => (lookup in ctx scope ctx t1 (ctx type bst ctx)) -> (| NameNone => False | otherwise => True)
 
 fn :: builtin type of read RNameRead String => RType
       builtin type of read (NameKey k) _ =  decl type word k
@@ -2036,8 +2030,7 @@ fn :: rewrite pat ctx RPattern String RModCtx RAliasTable => RPattern
         PatTuple (rewrite pat list ctx ps cur_mod ctx aliases)
       rewrite pat ctx (PatCtor c ps ts) cur_mod ctx aliases =
         ctor pat of read (resolve ctor ident ctx c cur_mod ctx aliases) c (rewrite pat list ctx ps cur_mod ctx aliases) ts
-      rewrite pat ctx (PatForm k ps) cur_mod ctx aliases =  PatForm k (rewrite pat list ctx ps cur_mod ctx aliases)
-      rewrite pat ctx p _ _ _ = p
+      rewrite pat ctx p cur_mod ctx aliases =  pat map kids p (q => rewrite pat ctx q cur_mod ctx aliases)
 
 fn :: rewrite pat list ctx [RPattern] String RModCtx RAliasTable => [RPattern]
       rewrite pat list ctx [] _ _ _ = []
@@ -3427,18 +3420,17 @@ fn :: guard refs list [RGuard] [String] => [String]
       guard refs list [] acc = acc
       guard refs list ((GuardBranch c e):gs) acc = guard refs list gs (expr refs e (expr refs c acc))
 
-fn :: pat refs RPattern [String] => [String]
-      pat refs (PatCtor c ps _) acc = pat refs list ps (["p:" + c] :: acc)
-      pat refs (PatForm _ ps) acc = pat refs list ps acc
-      pat refs (PatCons h t) acc = pat refs t (pat refs h acc)
-      pat refs (PatTuple ps) acc = pat refs list ps acc
-      pat refs (PatVar v) acc = ["b:" + v] :: acc
-      pat refs (PatSeqBind v) acc = ["b:" + v] :: acc
-      pat refs _ acc = acc
-
+-- The names the patterns bind (`b:`) and the constructors they name (`p:`).
 fn :: pat refs list [RPattern] [String] => [String]
-      pat refs list [] acc = acc
-      pat refs list (p:ps) acc = pat refs list ps (pat refs p acc)
+      pat refs list ps acc =  pat ctor refs list ps (lambda binder refs (names bound by all ps []) acc)
+
+fn :: pat ctor refs RPattern [String] => [String]
+      pat ctor refs (PatCtor c ps _) acc =  pat ctor refs list ps (["p:" + c] :: acc)
+      pat ctor refs p acc =  pat ctor refs list (pat kids p) acc
+
+fn :: pat ctor refs list [RPattern] [String] => [String]
+      pat ctor refs list [] acc =  acc
+      pat ctor refs list (p:ps) acc =  pat ctor refs list ps (pat ctor refs p acc)
 
 fn :: case refs [RFnCase] [String] => [String]
       case refs [] acc = acc

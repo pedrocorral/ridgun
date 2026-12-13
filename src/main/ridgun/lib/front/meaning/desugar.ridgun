@@ -62,7 +62,9 @@ fn :: pattern key RPattern => String
       pattern key (PatCons h t) =  "(" + (pattern key h) + ":" + (pattern key t) + ")"
       pattern key (PatTuple ps) =  "(" + (pattern keys ps) + ")"
       pattern key (PatCtor c ps _) =  "(" + c + " " + (pattern keys ps) + ")"
-      pattern key (PatForm k ps) =  "(" + (pat form word k) + " " + (pattern keys ps) + ")"
+      pattern key (PatTensor b k ds) =  "(<tensor> " + (pattern keys ([b, k] :: ds)) + ")"
+      pattern key (PatAs v p) =  "(<as> " + v + "," + (pattern keys [p]) + ")"
+      pattern key (PatRank k ds) =  "(<rank " + (int to str k) + "> " + (pattern keys ds) + ")"
       pattern key (PatSeqBind v) =  "@" + v
       pattern key (PatError f) =  "(error " + (fault text f) + ")"
 

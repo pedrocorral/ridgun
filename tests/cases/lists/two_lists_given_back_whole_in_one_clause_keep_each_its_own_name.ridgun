@@ -1,0 +1,28 @@
+-- @tests TS-COMP-024
+-- aspect: result, neighbours
+-- case: a clause that gives back two lists as they came (`[a] :: as`, `[b] :: bs`) and the same node twice: each node has a name of its own, a number in the order its key is found (`:as0`, `:as1`), and one node rebuilt twice is one name; a rebuild whose head the body binds again is built anew. Up to 1.1.68.19 the name was the text of the key (FINDINGS E42)
+-- source: FINDINGS E42; 03-data `As Local NPat`
+-- expect-output:
+--   [1, 2, 3, 10, 20]
+--   [5, 6, 5, 6]
+--   [9, 2, 3]
+
+fn :: both [Int] [Int] => [Int]
+      both (a:as) (b:bs) =  ([a] :: as) :: ([b] :: bs)
+      both xs ys =  xs :: ys
+
+fn :: twice [Int] => [Int]
+      twice (a:as) =  ([a] :: as) :: ([a] :: as)
+      twice xs =  xs
+
+fn :: first nine [Int] => [Int]
+      first nine (a:as) =
+        a = 9
+        [a] :: as
+      first nine xs =  xs
+
+fn :: main => ()
+      main =
+        echo (both [1, 2, 3] [10, 20])
+        echo (twice [5, 6])
+        echo (first nine [1, 2, 3])

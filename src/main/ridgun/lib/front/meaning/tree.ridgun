@@ -123,18 +123,12 @@ fn :: elem name RExpr => String
       elem name (EVar v) =  v
       elem name _ =  ""
 
+-- The names the patterns bind, the last first, before acc (`names bound by`, in the other order).
 fn :: collect pat list bound vars [RPattern] [String] => [String]
-      collect pat list bound vars [] acc = acc
-      collect pat list bound vars (p:ps) acc = collect pat list bound vars ps (collect pat bound vars p acc)
+      collect pat list bound vars ps acc =  (list reverse (names bound by all ps [])) :: acc
 
 fn :: collect pat bound vars RPattern [String] => [String]
-      collect pat bound vars (PatVar v) acc = [v] :: acc
-      collect pat bound vars (PatSeqBind v) acc = [v] :: acc
-      collect pat bound vars (PatCons h t) acc = collect pat bound vars t (collect pat bound vars h acc)
-      collect pat bound vars (PatTuple ps) acc = collect pat list bound vars ps acc
-      collect pat bound vars (PatCtor _ ps _) acc = collect pat list bound vars ps acc
-      collect pat bound vars (PatForm _ ps) acc = collect pat list bound vars ps acc
-      collect pat bound vars _ acc = acc
+      collect pat bound vars p acc =  (list reverse (names bound by p [])) :: acc
 
 fn :: collect poly var base String [String] => [String]
       collect poly var base b acc =
@@ -217,7 +211,7 @@ fn :: collect variant arities String [RVariant] => [RArityEntry]
       collect variant arities tdef_name ((TypeMember _):vs) =
         collect variant arities tdef_name vs
       collect variant arities tdef_name ((TypeVariant ctor args):vs) =
-        n = str list count args
+        n = list len args
         ((ctor spellings tdef_name ctor) map (c => ArityEntry c n [])) :: (collect variant arities tdef_name vs)
 
 fn :: field list count [RField] => Int

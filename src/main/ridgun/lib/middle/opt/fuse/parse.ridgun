@@ -1009,7 +1009,7 @@ fn :: into dest leaves [RStmt] String RFuseLeaves => String RFuseLeaves
       into dest leaves [] code leaves =  (code, leaves)
       into dest leaves (stmt:ss) code leaves =
         | (is into stmt stmt) and (fuse leaf at leaves (fuse stmt target stmt)) < 0 =>
-          into dest leaves ss (code + " t" + (fuse out subs (fuse toks (fuse stmt code stmt)) "") + " w" + (int to str (1000 + (fuse leaves count leaves)))) (fuse leaves add leaves (EVar (into target (fuse stmt var stmt))))
+          into dest leaves ss (code + " t" + (fuse out subs (fuse toks (fuse stmt code stmt)) "") + " w" + (int to str (1000 + (fuse leaves count leaves)))) (fuse leaves add leaves (EVar (fuse stmt target stmt)))
         | otherwise => into dest leaves ss code leaves
 
 fn :: fuse toks have a table [RFuseTok] => Bool

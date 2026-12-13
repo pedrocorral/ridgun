@@ -1,0 +1,19 @@
+-- @tests TS-COMP-024
+-- aspect: result, context
+-- case: the names a clause binds in a list, a tuple and a constructor pattern (`(x:rest)`, `(a, b)`, `Some k`) are read by the one rule of the names a pattern binds (`names bound by`): a lambda in the clause takes each from outside, and a name the lambda binds again is the lambda's own (FINDINGS E42)
+-- source: FINDINGS E42; ADR-0043
+-- expect-output:
+--   [14, 15]
+--   [7, 8]
+--   []
+
+fn :: spread [Int] (Int, Int) (Maybe Int) => [Int]
+      spread (x:rest) (a, b) (Some k) =  rest map (y => y + x + a + b + k - 3)
+      spread (x:rest) _ Nothing =  rest map (x => x + 6)
+      spread [] _ _ =  []
+
+fn :: main => ()
+      main =
+        echo (spread [10, 1, 2] (1, 2) (Some 3))
+        echo (spread [10, 1, 2] (0, 0) Nothing)
+        echo (spread [] (0, 0) Nothing)

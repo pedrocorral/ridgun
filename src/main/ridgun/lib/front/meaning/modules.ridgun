@@ -1908,7 +1908,7 @@ fn :: tensor elem sep tok RToken => Bool
 
 fn :: is bad tensor elem String RToken String RToken => Bool
       is bad tensor elem s open el sep =
-        s == "Tensor_GPU" and (tensor open tok open) and (is upper ident el) and (tensor elem sep tok sep) and (not (tensor elem type ok el))
+        s == "Tensor_GPU" and (tensor open tok open) and (is upper ident el) and (tensor elem sep tok sep) and (not (tensor elem word ok el))
 
 fn :: tensor elem msg String => String
       tensor elem msg el =  "Tensor_GPU element type '" + el + "' is not supported: a Tensor_GPU holds numbers only (Int, Byte, U8, U16, U32, U64, I8, I16, I32, I64, Usize, Real, Float)"

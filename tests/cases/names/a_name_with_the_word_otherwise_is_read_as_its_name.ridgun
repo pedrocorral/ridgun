@@ -1,0 +1,29 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: `otherwise` is a word of a declared name as any keyword in lower-case letters is (`pick otherwise`, `ends in otherwise`), beside the guard `| otherwise =>` in the same program; from 1.1.68.8 to 1.1.68.19 the parser made it `EBool True` and no call of such a name was read (FINDINGS E41)
+-- source: TS-COMP-005; FR-COMP-038; FINDINGS E41
+-- expect-output:
+--   5
+--   True
+--   False
+--   big
+
+fn :: pick otherwise Int => Int
+      pick otherwise n =  n + 1
+
+fn :: ends in otherwise [Bool] => Bool
+      ends in otherwise [] =  False
+      ends in otherwise (b:[]) =  b
+      ends in otherwise (_:bs) =  ends in otherwise bs
+
+fn :: main => ()
+      main =
+        echo (pick otherwise 4)
+        echo (ends in otherwise [False, True])
+        echo (ends in otherwise [])
+        echo (size (pick otherwise 6))
+
+fn :: size Int => String
+      size n =
+        | n > 5 => "big"
+        | otherwise => "small"

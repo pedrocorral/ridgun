@@ -27,21 +27,14 @@ type RPlace = Place Int Int Int Int
 type RLinePlace = LinePlace String [RPlace]
 
 -- 2. Patterns in Function & Operator Cases
--- The forms of a pattern that are no constructor of the program (ADR-0043, FINDINGS E36; up to 1.1.68
--- constructors named `:tensor-pat:` and `:as:`, and `#t<k>` in the checker of cover, told from a
--- constructor by their text): `PTensor`, a tensor taken apart (its binder, its rank, its dimensions);
--- `PAs`, a name for the whole value and a pattern of it (the `PatVar`, the pattern); `PRank k`, a
--- tensor of rank k in the checker of cover (its dimensions).
-type RPatForm = PTensor | PAs | PRank Int
-
--- The word a pattern form is said by in a key of the compiler (`pattern key`): never a constructor of
--- the program.
-fn :: pat form word RPatForm => String
-      pat form word PTensor =  "<tensor>"
-      pat form word PAs =  "<as>"
-      pat form word (PRank k) =  "<rank " + (int to str k) + ">"
-
-type RPattern = PatInt Int | PatReal String | PatStr String | PatBool Bool | PatVar String | PatWild | PatEmpty | PatCons RPattern RPattern | PatTuple [RPattern] | PatCtor String [RPattern] [RToken] | PatForm RPatForm [RPattern] | PatSeqBind String | PatError RError
+-- The forms of a pattern that are no constructor of the program (ADR-0043, FINDINGS E36, E40):
+-- `PatTensor b r ds`, a tensor taken apart (the pattern of its name, of its rank, of each dimension);
+-- `PatAs v p`, the name `v` for the whole value and a pattern `p` of it; `PatRank k ds`, a tensor of
+-- rank k in the checker of cover (a pattern for each dimension). Each part has a field of its own, so
+-- a clause takes a form whole. Up to 1.1.68 they were constructors named `:tensor-pat:` and `:as:`,
+-- and `#t<k>` in the checker of cover, told from a constructor by their text; up to 1.1.68.19 one
+-- `PatForm` with its parts in one list read by position, which no clause takes whole (E40).
+type RPattern = PatInt Int | PatReal String | PatStr String | PatBool Bool | PatVar String | PatWild | PatEmpty | PatCons RPattern RPattern | PatTuple [RPattern] | PatCtor String [RPattern] [RToken] | PatTensor RPattern RPattern [RPattern] | PatAs String RPattern | PatRank Int [RPattern] | PatSeqBind String | PatError RError
 
 -- 3. Binary Operators
 -- @implements FR-COMP-010
@@ -583,6 +576,43 @@ fn :: expr kids RExpr => [RExpr]
       expr kids (EAlts alts)           =  alts kids alts []
       expr kids (EAt _ e)              =  [e]
       expr kids _                      =  []
+
+-- `pat kids p`: the patterns directly inside p. The name of `v@q` is no pattern inside it: it is a
+-- name the pattern binds, which `names bound by` gives. A pass that walks patterns writes the clauses
+-- of the forms it reads and ends with one clause over this (as `expr kids` for expressions).
+fn :: pat kids RPattern => [RPattern]
+      pat kids (PatCons h t) =  [h, t]
+      pat kids (PatTuple ps) =  ps
+      pat kids (PatCtor _ ps _) =  ps
+      pat kids (PatTensor b k ds) =  [b, k] :: ds
+      pat kids (PatAs _ p) =  [p]
+      pat kids (PatRank _ ds) =  ds
+      pat kids _ =  []
+
+-- `pat map kids p f`: p with f applied to each pattern directly inside it, the same as `pat kids`
+-- gives. A pass that renames the names a pattern binds writes its clauses for `PatVar`, `PatSeqBind`
+-- and `PatAs` (`encode pat`).
+fn :: pat map kids RPattern (RPattern => RPattern) => RPattern
+      pat map kids (PatCons h t) f =  PatCons (f h) (f t)
+      pat map kids (PatTuple ps) f =  PatTuple (ps map f)
+      pat map kids (PatCtor c ps ts) f =  PatCtor c (ps map f) ts
+      pat map kids (PatTensor b k ds) f =  PatTensor (f b) (f k) (ds map f)
+      pat map kids (PatAs v p) f =  PatAs v (f p)
+      pat map kids (PatRank k ds) f =  PatRank k (ds map f)
+      pat map kids p _ =  p
+
+-- `names bound by p acc`: acc, then the names p binds, in the order they are written: a variable, a
+-- sequence `(xs)`, and the name of `v@q` before the names of q. The one rule of the names a pattern
+-- binds; every pass that collects them asks it (FINDINGS E42).
+fn :: names bound by RPattern [String] => [String]
+      names bound by (PatVar v) acc =  acc :: [v]
+      names bound by (PatSeqBind v) acc =  acc :: [v]
+      names bound by (PatAs v p) acc =  names bound by p (acc :: [v])
+      names bound by p acc =  names bound by all (pat kids p) acc
+
+fn :: names bound by all [RPattern] [String] => [String]
+      names bound by all [] acc =  acc
+      names bound by all (p:ps) acc =  names bound by all ps (names bound by p acc)
 
 fn :: stmt map exprs one RStmt (RExpr => RExpr) => RStmt
       stmt map exprs one (StmtLet v e) f   =  StmtLet v (f e)

@@ -320,28 +320,30 @@ fn :: cons head vars ConsHead => [String]
       cons head vars (HeadCtor _ vs) =  vs
       cons head vars (HeadInt _) =  []
 
-fn :: cons head word ConsHead => String
-      cons head word (HeadVar v) =  v
-      cons head word (HeadCtor c []) =  "#" + c
-      cons head word (HeadCtor c vs) =  "#" + c + "(" + (str join vs ",") + ")"
-      cons head word (HeadInt n) =  "#" + (int to str n)
+-- The name of each cons node shared in a clause: a new local, numbered in the order its key is first
+-- found, that holds nothing of the node (03-data `As Local NPat`); a `:` begins it, so no program
+-- writes it. A key is asked by `==`. Up to 1.1.68.19 the name was the text of the key (`:as:h #C t`),
+-- built from the heads and read as the key (FINDINGS E42).
+type ConsName = ConsName ConsKey String
 
--- The name of the list a key matches: a local no program can write (a `:` begins it), never read back.
-fn :: share cons key ConsKey => String
-      share cons key (ConsKey heads tail) =  ":as:" + (str join (heads map (h => cons head word h)) " ") + " " + tail
-      share cons key NoConsKey =  ""
+fn :: cons name of [ConsName] ConsKey => String
+      cons name of [] _ =  ""
+      cons name of ((ConsName k n):rest) key =
+        | k == key => n
+        | otherwise => cons name of rest key
 
 fn :: cons key rebound ConsKey (RNameMap Bool) => Bool
       cons key rebound (ConsKey [] tail) bound =  name set has bound tail
       cons key rebound (ConsKey (h:hs) tail) bound =  (any name in (cons head vars h) bound) or (cons key rebound (ConsKey hs tail) bound)
       cons key rebound NoConsKey _ =  True
 
--- The keys of the candidates none of whose names the body binds again.
-fn :: share cons keys [ConsKey] (RNameMap Bool) (RNameMap Bool) => RNameMap Bool
-      share cons keys [] _ acc =  acc
-      share cons keys (k:rest) bound acc =
-        | cons key rebound k bound => share cons keys rest bound acc
-        | otherwise => share cons keys rest bound (name set add acc (share cons key k))
+-- A name for each key of the candidates none of whose names the body binds again; one name for
+-- equal keys.
+fn :: share cons names [ConsKey] (RNameMap Bool) [ConsName] => [ConsName]
+      share cons names [] _ acc =  acc
+      share cons names (k:rest) bound acc =
+        | (cons key rebound k bound) or (cons name of acc k) != "" => share cons names rest bound acc
+        | otherwise => share cons names rest bound (acc :: [ConsName k (":as" + (int to str (list len acc)))])
 
 fn :: pat var names [RPattern] [String] => [String]
       pat var names [] acc =  acc
@@ -368,10 +370,10 @@ fn :: cons node key RPattern [ConsHead] => ConsKey
       cons node key v acc =  v ->
         | PatCons h (PatVar r) => (cons head of h) ->
           | k:[] => ConsKey (acc :: [k]) r
-          | _ => NoConsKey
+          | otherwise => NoConsKey
         | PatCons h t => (cons head of h) ->
           | k:[] => cons node key t (acc :: [k])
-          | _ => NoConsKey
+          | otherwise => NoConsKey
         | otherwise => NoConsKey
 
 fn :: pat cons cands RPattern [ConsKey] => [ConsKey]
@@ -382,8 +384,7 @@ fn :: pat cons cands RPattern [ConsKey] => [ConsKey]
         pat cons cands t (pat cons cands h added)
       pat cons cands (PatTuple ps) acc =  pat list cons cands ps acc
       pat cons cands (PatCtor _ args _) acc =  pat list cons cands args acc
-      pat cons cands (PatForm _ args) acc =  pat list cons cands args acc
-      pat cons cands _ acc =  acc
+      pat cons cands p acc =  pat list cons cands (pat kids p) acc
 
 fn :: pat list cons cands [RPattern] [ConsKey] => [ConsKey]
       pat list cons cands [] acc =  acc
@@ -415,48 +416,41 @@ fn :: rebuild key of [RExpr] String [ConsHead] => ConsKey
       rebuild key of [] r acc =  ConsKey acc r
       rebuild key of (e:es) r acc =  (cons head of elem e) ->
         | k:[] => rebuild key of es r (acc :: [k])
-        | _ => NoConsKey
+        | otherwise => NoConsKey
 
-fn :: rebuild key [RExpr] String => String
-      rebuild key [] _ =  ""
-      rebuild key elems r =  share cons key (rebuild key of elems r [])
+-- The name of the node a rebuild `[e1, ..., ek] :: r` makes again; "" for none.
+fn :: rebuild name [ConsName] [RExpr] String => String
+      rebuild name _ [] _ =  ""
+      rebuild name names elems r =  cons name of names (rebuild key of elems r [])
 
-fn :: share cons expr RExpr (RNameMap Bool) => RExpr
-      share cons expr (EBin bop l r) keys =  (bop, l, r) ->
-        | (OpConcat, (EList elems), (EVar r2)) and name set has keys (rebuild key elems r2) => EVar (rebuild key elems r2)
-        | otherwise => EBin bop (share cons expr l keys) (share cons expr r keys)
-      share cons expr e keys =  expr map kids e (x => share cons expr x keys)
+fn :: share cons expr RExpr [ConsName] => RExpr
+      share cons expr (EBin bop l r) names =  (bop, l, r) ->
+        | (OpConcat, (EList elems), (EVar r2)) and (rebuild name names elems r2) != "" => EVar (rebuild name names elems r2)
+        | otherwise => EBin bop (share cons expr l names) (share cons expr r names)
+      share cons expr e names =  expr map kids e (x => share cons expr x names)
 
-fn :: share cons wrap ConsKey RPattern (RNameMap Bool) => RPattern
-      share cons wrap NoConsKey p _ =  p
-      share cons wrap k p used =
-        | name set has used (share cons key k) => PatForm PAs [PatVar (share cons key k), p]
+fn :: share cons wrap ConsKey RPattern [ConsName] (RNameMap Bool) => RPattern
+      share cons wrap k p names used =  (cons name of names k) ->
+        | "" => p
+        | n and name set has used n => PatAs n p
         | otherwise => p
 
-fn :: share cons pat RPattern (RNameMap Bool) => RPattern
-      share cons pat (PatCons h t) used =  share cons wrap (cons node key (PatCons h t) []) (PatCons (share cons pat h used) (share cons pat t used)) used
-      share cons pat (PatTuple ps) used =  PatTuple (share cons pat list ps used)
-      share cons pat (PatCtor c args ts) used =  PatCtor c (share cons pat list args used) ts
-      share cons pat (PatForm k args) used =  PatForm k (share cons pat list args used)
-      share cons pat p _ =  p
+fn :: share cons pat RPattern [ConsName] (RNameMap Bool) => RPattern
+      share cons pat (PatCons h t) names used =  share cons wrap (cons node key (PatCons h t) []) (PatCons (share cons pat h names used) (share cons pat t names used)) names used
+      share cons pat p names used =  pat map kids p (q => share cons pat q names used)
 
-fn :: share cons pat list [RPattern] (RNameMap Bool) => [RPattern]
-      share cons pat list [] _ =  []
-      share cons pat list (p:ps) used =  [share cons pat p used] :: (share cons pat list ps used)
-
-fn :: share cons apply [RPattern] [RGuard] RExpr (RNameMap Bool) => RFnCase
-      share cons apply pats guards body NameMapEmpty =  FnCase pats guards body
-      share cons apply pats guards body keys =
-        guards2 = guards map exprs guards (x => share cons expr x keys)
-        body2 = share cons expr body keys
+fn :: share cons apply [RPattern] [RGuard] RExpr [ConsName] => RFnCase
+      share cons apply pats guards body [] =  FnCase pats guards body
+      share cons apply pats guards body names =
+        guards2 = guards map exprs guards (x => share cons expr x names)
+        body2 = share cons expr body names
         used = name seq set (cmm expr vars (EGuard guards2) (cmm expr vars body2 name seq empty))
-        FnCase (share cons pat list pats used) guards2 body2
+        FnCase (pats map (p => share cons pat p names used)) guards2 body2
 
 fn :: share cons case [RPattern] [RGuard] RExpr => RFnCase
       share cons case pats guards body =
         bound = name set of (collect expr list bound vars (guard kids guards []) (collect expr bound vars body [])) NameMapEmpty
-        keys = share cons keys (pat list cons cands pats []) bound NameMapEmpty
-        share cons apply pats guards body keys
+        share cons apply pats guards body (share cons names (pat list cons cands pats []) bound [])
 
 
 -- ── OPT-023: the only use of a name moves instead of cloning ──────────────

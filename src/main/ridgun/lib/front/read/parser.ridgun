@@ -162,8 +162,8 @@ fn :: prepend pat RPattern ([RPattern], [RToken]) => [RPattern] [RToken]
 -- element kind and the compiler reads the shape the right way (a packed
 -- Tensor[U8] keeps its dimensions inside its data, FR-COMP-022).
 fn :: name tensor pat binder RType (RPattern, [RToken]) => RPattern [RToken]
-      name tensor pat binder elem ((PatForm PTensor (PatWild:more)), rest) =
-        (PatForm PTensor ((PatVar ("_tp_" + (rtype to str elem))):more), rest)
+      name tensor pat binder elem ((PatTensor PatWild k ds), rest) =
+        (PatTensor (PatVar ("_tp_" + (rtype to str elem))) k ds, rest)
       name tensor pat binder _ r =  r
 
 fn :: strip rparen [RToken]         => [RToken]
@@ -172,11 +172,11 @@ fn :: strip rparen [RToken]         => [RToken]
 
 fn :: finish tensor pat with inner [RToken] RPattern [RPattern] (RPattern, [RToken]) => RPattern [RToken]
       finish tensor pat with inner popened rank_pat dim_pats (t_pat, after_t) =
-        close pattern group popened (PatForm PTensor ([t_pat, rank_pat] :: dim_pats), after_t)
+        close pattern group popened (PatTensor t_pat rank_pat dim_pats, after_t)
 
 fn :: finish tensor pat target [RToken] RPattern [RPattern] [RToken] => RPattern [RToken]
       finish tensor pat target _ rank_pat dim_pats (TokRParen:rest) =
-        (PatForm PTensor ([PatWild, rank_pat] :: dim_pats), rest)
+        (PatTensor PatWild rank_pat dim_pats, rest)
       finish tensor pat target popened rank_pat dim_pats ts =
         finish tensor pat with inner popened rank_pat dim_pats (parse pattern ts)
 
@@ -186,7 +186,7 @@ fn :: pat list count [RPattern] => Int
 
 fn :: finish tensor pat dims [RToken] ([RPattern], [RToken]) => RPattern [RToken]
       finish tensor pat dims [] (dim_pats, after_rb) =
-        (PatForm PTensor ([PatWild, PatInt (pat list count dim_pats)] :: dim_pats), after_rb)
+        (PatTensor PatWild (PatInt (pat list count dim_pats)) dim_pats, after_rb)
       finish tensor pat dims popened (dim_pats, after_rb) =
         finish tensor pat target popened (PatInt (pat list count dim_pats)) dim_pats after_rb
 
@@ -202,16 +202,16 @@ fn :: parse tensor pat dims [RToken] [RToken] => [RPattern] [RToken]
 
 fn :: parse tensor pat after elem [RToken] [RToken] (RType, [RToken]) => RPattern [RToken]
       parse tensor pat after elem _ [] (_, (TokRBracket:after_rb)) =
-        (PatForm PTensor [PatWild, PatWild], after_rb)
+        (PatTensor PatWild PatWild [], after_rb)
       parse tensor pat after elem _ popened (_, (TokRBracket:after_rb)) =
         finish tensor pat target popened PatWild [] after_rb
       parse tensor pat after elem _ [] (_, ((TokIdent "^"):(TokInt k):TokRBracket:after_rb)) =
-        (PatForm PTensor [PatWild, PatInt k], after_rb)
+        (PatTensor PatWild (PatInt k) [], after_rb)
       parse tensor pat after elem _ popened (_, ((TokIdent "^"):(TokInt k):TokRBracket:after_rb)) =
         finish tensor pat target popened (PatInt k) [] after_rb
       parse tensor pat after elem _ [] (_, ((TokIdent "^"):(TokIdent kv):TokRBracket:after_rb)) =
-        | kv == "_" => (PatForm PTensor [PatWild, PatWild], after_rb)
-        | otherwise => (PatForm PTensor [PatWild, PatVar kv], after_rb)
+        | kv == "_" => (PatTensor PatWild PatWild [], after_rb)
+        | otherwise => (PatTensor PatWild (PatVar kv) [], after_rb)
       parse tensor pat after elem _ popened (_, ((TokIdent "^"):(TokIdent kv):TokRBracket:after_rb)) =
         | kv == "_" => finish tensor pat target popened PatWild [] after_rb
         | otherwise => finish tensor pat target popened (PatVar kv) [] after_rb
@@ -1378,9 +1378,12 @@ fn :: parse atom base [RToken]           => RExpr [RToken]
       parse atom base ((TokForm k):rest) = (EForm k [], rest)
       parse atom base (TokTrue:rest)     =  (EBool True, rest)
       parse atom base (TokFalse:rest)    =  (EBool False, rest)
-      -- `otherwise` is true where a value is read (`| otherwise =>` is a guard of its own, `parse guards`); up to
-      -- 1.1.68 it was the variable "otherwise", which the cover read back by its text
-      parse atom base (TokOtherwise:rest) = (EBool True, rest)
+      -- `otherwise` is a word, as every keyword in lower-case letters is: it may be a word of a declared name
+      -- (`fn :: pick otherwise Int`, TS-COMP-005), which only the reader of names knows. `| otherwise =>` is
+      -- a guard of its own (`parse guards`); the language gives the word no value (FR-COMP-038), so a word
+      -- no name takes is said by the checker as a keyword that names nothing. From 1.1.68.8 to .19 it was
+      -- `EBool True` here: no name could have the word, and a value the language does not have built (E41).
+      parse atom base (TokOtherwise:rest) = (EVar "otherwise", rest)
       parse atom base (TokMut:rest)      =  (EVar "mut", rest)
       parse atom base (TokNot:rest)      =  (EVar "not", rest)
       parse atom base (TokAnd:rest)      =  (EVar "and", rest)
@@ -2666,10 +2669,9 @@ fn :: clause patterns [RPattern] => [RPattern]
 fn :: grouped name RPattern => RPattern
       grouped name (PatSeqBind v) =  PatVar v
       grouped name (PatCtor c args ts) =  PatCtor c (args map (a => grouped name a)) ts
-      grouped name (PatForm k args) =  PatForm k (args map (a => grouped name a))
       grouped name (PatCons h t) =  PatCons (grouped name h) (grouped name t)
       grouped name (PatTuple ps) =  PatTuple (ps map (p => grouped name p))
-      grouped name p =  p
+      grouped name p =  pat map kids p (a => grouped name a)
 
 fn :: grouped pattern (RPattern, [RToken]) => RPattern [RToken]
       grouped pattern (p, rest) =  (grouped name p, rest)

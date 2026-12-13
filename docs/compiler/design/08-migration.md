@@ -60,7 +60,7 @@ Each row: what is written, what is deleted, the adapter, how the step is known t
 |---|---|
 | Write | `files`, `symbols`, `scope`, `declare`, `template`, `reader`, `core` (N); verifier and dump of N |
 | Adapter A2 | `N → RProgram`: writes the old tree, with names spelled as the old checker and lowering expect. The one function that still knows those spellings |
-| Delete | `parser.ridgun` (old), `resolve.ridgun`, the loading and the prelude string of `modules.ridgun`, `expand cpu ops`, the lambda lifter (`desugar.ridgun`, which left the parser on 2026-12-13), `shadow builtins` |
+| Delete | `parser.ridgun` (old), `resolve.ridgun`, the loading and the prelude string of `modules.ridgun`, `expand cpu ops`, the lambda lifter (`desugar.ridgun`, which left the parser on 2026-12-13, with its forwarders `finish lift lambda fn`, `finish lift lambda`, `finish lift alternatives fn`, `finish lift alternative`, `lift alternative step`, `lift fndef step`, `collapse poly param step`), `shadow builtins`, the lists of the keyword words (the lexer's `classify word` and `is keyword everywhere`, builtins `is grammar word`, the list of the formatter: one table of words, the lexer giving `Word` and the grammar asking for it where it may stand, 15-compose-front; FINDINGS E41), the adapter "The words of a name" of `common/names.ridgun` (`last dot idx` and the functions after it in that section: names as text `module.base`, which symbols replace) |
 | Closed when | The comparison run is clean; the examples of ADR-0031 and FR-COMP-014 are golden tests of stage 4; the "reserved names" ratchet counts only the adapter |
 
 ### Step 3 — Types (05)

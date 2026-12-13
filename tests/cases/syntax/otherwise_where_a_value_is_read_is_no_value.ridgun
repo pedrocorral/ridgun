@@ -1,0 +1,10 @@
+-- @tests TS-COMP-038
+-- aspect: errors, context
+-- case: `otherwise` is the last guard, `| otherwise => result`, and nothing else (FR-COMP-038): read where a value is read, the word that no name takes is said as a keyword that names nothing, by the lexer's one table of words (`is keyword everywhere`); 1.1.68 said "undefined variable 'otherwise'", and from 1.1.68.8 to 1.1.68.19 it was the value true, a rule the language does not have (FINDINGS E41)
+-- source: FR-COMP-038 (Guards 1, Alternatives 3); FINDINGS E41
+-- expect-build-error: 'otherwise' is a keyword and names nothing
+
+fn :: main => ()
+      main =
+        flag = otherwise
+        echo flag

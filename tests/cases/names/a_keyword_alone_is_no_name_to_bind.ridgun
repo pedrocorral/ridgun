@@ -1,0 +1,11 @@
+-- @tests TS-COMP-005
+-- aspect: errors
+-- case: `otherwise` binds nothing: a parameter named so is refused where it is written, so the value the reader of names gives the word alone (`grammar word value`) is never a local (FINDINGS E41)
+-- source: TS-COMP-005; FR-COMP-038; FINDINGS E41
+-- expect-build-error: 'otherwise' is a keyword and names nothing
+
+fn :: twice Int => Int
+      twice otherwise =  otherwise + otherwise
+
+fn :: main => ()
+      main =  echo (twice 2)
