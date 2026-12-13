@@ -1,0 +1,72 @@
+-- @tests TS-COMP-053
+-- aspect: result, errors, neighbours, targets, speed, memory
+-- What a program asks of a target that its back end cannot give is refused before any writer runs,
+-- one text each (`target refusals`, 08 step 0.2b): no back end ends the process.
+--   result:     a program of plain operations is refused nothing on ARM64;
+--   errors:     a function of more than 512 values, an operation the ARM64 runtime does not have, a
+--               conditional jump of more than 1 MB, each named; two functions over the limit, two
+--               texts in their order;
+--   neighbours: a jump of the same long function that reaches is no refusal; the dispatchers the
+--               build adds are not asked for operations; the functions after a refused one are still
+--               laid out (the second one over the limit is named);
+--   targets:    x86-64 has none of the ARM64 limits; a target that needs page hashes is refused;
+--   speed and memory: with a number n, the refusals of a program of n functions for arm64-linux
+--               (tests/runtime/run-target-refusals.sh measures them).
+import common.ast
+import common.target
+import middle.lower.native
+import back.out.emit
+
+fn :: assert true Bool String => Int
+      assert true True _ = 0
+      assert true False msg =
+        echo "[FAIL] {msg}"
+        1
+
+fn :: prog [RNativeFn] => RNativeProg
+      prog fns =  NativeProg 1 2 3 4 (([1, 2, 3, 4] map (fid => NativeFn fid "added" 0 1 [NReturn])) :: fns) "ab"
+
+fn :: plain Int => RNativeFn
+      plain fid =  NativeFn fid "g" 2 6 [NPeekSlot 0, NStoreSlot 2, NJumpIfZero 1, NStoreSlot 3, NLabel 1, NReturn]
+
+fn :: plains Int [RNativeFn] => [RNativeFn]
+      plains 0 acc =  acc
+      plains n acc =  plains (n - 1) ([plain (n + 4)] :: acc)
+
+fn :: filler Int [RNativeInstr] => [RNativeInstr]
+      filler 0 acc =  acc
+      filler n acc =  filler (n - 1) ([NStoreSlot 0] :: acc)
+
+fn :: refusals on String RNativeProg => [String]
+      refusals on t p =  target refusals t (target named t) p
+
+fn :: names [String] String => Bool
+      names rs what =  (list len (rs filter (r => str contains r what))) > 0
+
+fn :: main => ()
+      main =  (cli args) ->
+        | (_:n:_) => echo (int to str (list len (refusals on "arm64-linux" (prog (plains (str to int n) [])))))
+        | otherwise => unit checks
+
+fn :: unit checks => ()
+      unit checks =
+        e1 = assert true ((list len (refusals on "arm64-linux" (prog (plains 100 [])))) == 0 and (list len (refusals on "arm64-windows" (prog (plains 100 [])))) == 0) "a program of plain operations is refused nothing on ARM64"
+        wide = prog [plain 5, NativeFn 6 "wide" 1 600 [NReturn], plain 7, NativeFn 8 "wider" 1 700 [NReturn]]
+        rw = refusals on "arm64-linux" wide
+        e2 = assert true ((list len rw) == 2 and str contains (list nth or rw 0 "") "the function 'wide' keeps 600 values; the ARM64 back end reaches 512" and str contains (list nth or rw 1 "") "'wider' keeps 700") "two functions over the slots of ARM64, each named, in their order"
+        talk = prog [NativeFn 5 "talks" 1 4 [NEcho 0 1, NEcho 0 1, NReturn], NativeFn 6 "__rg_dispatch_2" 1 4 [NEcho 0 1, NReturn]]
+        rt = refusals on "arm64-linux" talk
+        e3 = assert true ((list len rt) == 1 and names rt "the ARM64 runtime does not have echo (in 'talks') yet") "an operation the ARM64 runtime does not have is named once, not for a dispatcher"
+        far = prog [NativeFn 5 "far" 1 4 ((([NJumpIfZero 1] :: (filler 300000 [])) :: [NLabel 1, NReturn]))]
+        near = prog [NativeFn 5 "near" 1 4 ((([NJumpIfZero 1, NLabel 1] :: (filler 300000 [])) :: [NReturn]))]
+        rf = refusals on "arm64-linux" far
+        e4 = assert true ((list len rf) == 1 and names rf "the function 'far' cannot be built for ARM64: a conditional branch of it jumps farther than one reaches") "a conditional jump of more than 1 MB is refused, named"
+        e5 = assert true ((list len (refusals on "arm64-linux" near)) == 0) "a jump of a function as long that reaches is no refusal"
+        e6 = assert true ((list len (refusals on "x86_64-linux" wide)) == 0 and (list len (refusals on "x86_64-linux" far)) == 0 and (list len (refusals on "x86_64-elf" talk)) == 0) "x86-64 has none of the ARM64 limits"
+        rm = refusals on "x86_64-macos" (prog (plains 3 []))
+        e7 = assert true ((list len rm) == 1 and names rm "the target 'x86_64-macos' needs a code signature with the SHA-256 of each page") "a target that needs page hashes is refused, by the name it was asked by"
+        report (e1 + e2 + e3 + e4 + e5 + e6 + e7)
+
+fn :: report Int => ()
+      report 0 =  echo "[PASS] test target refusals"
+      report n =  echo "[FAIL] test target refusals ({n} error(s))"

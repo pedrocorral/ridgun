@@ -24,7 +24,6 @@ Locals of a NIR function: 0 = the arguments address (i32), 1 = the frame address
 | `wasm peek` | 185 | Gives the code that pushes the value of slot s (`i64.load` at frame + 8s). | |
 | `wasm acc` | 178 | Gives the code that pushes the accumulator (`local.get 2`). | |
 | `wasm rt` | 35 | Gives the call of an entry of the runtime by its name (rtentries.ridgun), with the arguments already pushed. | |
-| `wasm rt call` | 72 | Gives `call <index>`; for an entry the runtime does not export (index -1), the build stops and names it. | Up to 1.1.36 it gave `unreachable`, and the program stopped where it called the entry (FINDINGS E12). |
 | `wasm rt acc` | 125 | Gives the call of an entry of the runtime by its name followed by `local.set 2`: its result becomes the accumulator. | Up to 1.1.36 by number, written at 64 calls. |
 | `wasm c` | 128 | Gives `i64.const v`. | |
 | `wasm goto` | 172 | Gives the code that continues at block j: sets local 3 to j and branches `d` labels out, to the dispatch loop. | |
@@ -63,7 +62,7 @@ Runtime function k is the export `__rg_rt_<name>` of the runtime module, with th
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `wasm rt table` | 35 | Gives the table k -> function index of the export `__rg_rt_<name>` of entry k of rtentries.ridgun, for every entry; -1 for an entry the runtime does not export. | One search of the exports for each entry, at every build. Up to 1.1.36 the names were `wasm rt name`, a copy of the numbers. |
+| `wasm rt table` | 35 | Gives the table k -> function index of the export `__rg_rt_<name>` of entry k of rtentries.ridgun, for every entry; -1 for an entry the runtime does not export. | One search of the exports for each entry, at every build. Up to 1.1.36 the names were `wasm rt name`, a copy of the numbers. Every entry the encoder names is exported (TS-COMP-052 reads the names from this file: 57 on 2026-12-13); the 8 entries of contexts and shared values (`push_ctx` … `store_shared`) are not, and the encoder names none of them. Up to 1.1.68.28 every call checked the index and ended the process on -1 (`wasm rt call`). |
 
 ## Module (lines 313-366)
 Builds the final module.

@@ -123,15 +123,26 @@ fn :: build native target supported BuildOptions RNativeProg [String] String Str
 fn :: build for target BuildOptions RTarget RNativeProg String String String => Int
       build for target opts tg nprog cpu_ir output_bin t =
         | (target format tg) == "" => unknown target error t
-        | target needs page hashes tg => unsigned target error t
-        | otherwise => build targeted opts tg (on target tg nprog) cpu_ir output_bin
+        | otherwise => build targeted opts tg (on target tg nprog) cpu_ir output_bin t
 
 -- The verifier of the native program runs on the program the back end gets: a fault stops the build
--- with an internal error (`native program faults`); else the back end of the target writes it.
-fn :: build targeted BuildOptions RTarget RNativeProg String String => Int
-      build targeted opts tg tprog cpu_ir output_bin =  (verified tprog) ->
-        | [] => build on back end opts tg tprog cpu_ir output_bin
+-- with an internal error (`native program faults`); then what the target cannot give the program
+-- stops it with an error (`target refusals`); else the back end of the target writes it.
+fn :: build targeted BuildOptions RTarget RNativeProg String String String => Int
+      build targeted opts tg tprog cpu_ir output_bin t =  (verified tprog) ->
+        | [] => build allowed opts tg tprog cpu_ir output_bin (target refusals t tg tprog)
         | faults => internal errors said faults
+
+fn :: build allowed BuildOptions RTarget RNativeProg String String [String] => Int
+      build allowed opts tg tprog cpu_ir output_bin [] =  build on back end opts tg tprog cpu_ir output_bin
+      build allowed _ _ _ _ _ refusals =  refusals said refusals
+
+-- Each refusal of the target as an error of the build, and the status of one (1).
+fn :: refusals said [String] => Int
+      refusals said [] =  1
+      refusals said (r:rs) =
+        echo ("[ridgunc build] Error: " + r)
+        refusals said rs
 
 -- The faults of the native program, with the time the verifier took (`--timings`).
 fn :: verified RNativeProg => [String]
@@ -145,12 +156,6 @@ fn :: build on back end BuildOptions RTarget RNativeProg String String => Int
       build on back end opts tg tprog cpu_ir output_bin =
         | (target format tg) == "llvm" => build llvm x8664 executable opts tprog cpu_ir output_bin
         | otherwise => file for format (ir runtime on opts) (target format tg) (target arch tg) tprog -> write elf64 executable output_bin _
-
--- A target whose image needs page hashes the compiler cannot write (`target needs page hashes`).
-fn :: unsigned target error String => Int
-      unsigned target error t =
-        echo "[ridgunc build] Error: the target '{t}' needs a code signature with the SHA-256 of each page of the file, and the compiler has no SHA-256 (FR-COMP-034 AC-5): a signature it wrote would not match the pages. Build for another target"
-        1
 
 fn :: unknown target error String => Int
       unknown target error t =
@@ -224,17 +229,19 @@ fn :: build native so lowered RNativeProg [String] String String => Int
       build native so lowered nprog [] output_so target_arch =  build so for target (target named target_arch) nprog output_so target_arch
       build native so lowered _ faults _ _ =  internal errors said faults
 
--- A target whose image needs page hashes is refused; else the program on the target, if the verifier
--- finds no fault in it, is written.
+-- The program on the target, if the verifier finds no fault in it and the target refuses nothing of
+-- it, is written as a shared library.
 fn :: build so for target RTarget RNativeProg String String => Int
-      build so for target tg nprog output_so t =
-        | target needs page hashes tg => unsigned target error t
-        | otherwise => build so targeted tg (on target tg nprog) output_so t
+      build so for target tg nprog output_so t =  build so targeted tg (on target tg nprog) output_so t
 
 fn :: build so targeted RTarget RNativeProg String String => Int
       build so targeted tg tprog output_so t =  (verified tprog) ->
-        | [] => write so bytes (so for format (target format tg) (target arch tg) tprog) output_so t
+        | [] => build so allowed tg tprog output_so t (target refusals t tg tprog)
         | faults => internal errors said faults
+
+fn :: build so allowed RTarget RNativeProg String String [String] => Int
+      build so allowed tg tprog output_so t [] =  write so bytes (so for format (target format tg) (target arch tg) tprog) output_so t
+      build so allowed _ _ _ _ refusals =  refusals said refusals
 
 -- Only the Mach-O and PE targets emit a shared library. A Linux shared object is refused
 -- (ADR-0016): the ELF file had no dynamic section and exported nothing a program could call.

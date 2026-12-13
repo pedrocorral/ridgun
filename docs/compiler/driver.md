@@ -22,7 +22,11 @@ and step 5 replaces the script anyway: moving it now costs a move, not a rewrite
 What this step leaves for others:
 - 0.2b (TASK-0169): the refusals inside the stages (the ARM64 limits, `arm64 checked`, `unsigned
   target error`, the wasm runtime checks, the internal errors of `elf64` and `pe64`) still print and
-  exit; they become `Diag` and `ice`, which need `common/diag` (0.4, TASK-0168).
+  exit; they become `Diag` and `ice`, which need `common/diag` (0.4, TASK-0168). Done in 1.1.68.29:
+  no stage ends the process. What the target cannot give a program is refused by the driver before
+  any writer runs (`target refusals`); what the compiler's own tables hold (the wasm runtime, the
+  x86-64 jump table, the Windows syscall sites) is proved once by TS-COMP-052, and the writers are
+  total on it.
 - step 5 (TASK-0176): the build script becomes tool records run without a shell, and the parts of
   ADR-0015 become chunks of the call graph kept by the driver (07).
 
@@ -41,12 +45,13 @@ What this step leaves for others:
 | `has main fn` | True when a function is named `main`. | |
 | `build native target with cpu` | With no error in the processor operations: checks the built-ins of the target (`target builtin errors`); else prints the errors. | |
 | `build native target supported` | With no error: builds for the target named; else prints them. | |
-| `build for target` | "" is an unknown target, a target that needs page hashes is refused (`unsigned target error`); any other gets the program on the target (`on target`). | |
-| `build targeted` | The verifier of the native program (`native program faults`) runs once, on the program the back end gets; a fault stops the build with an internal error; else `build on back end`. | Up to 1.1.68.27 it ran on the program before `on target`, and each back end stopped itself on an instruction it does not take (`back end fault`) or on a label or function it did not find (`lookup label offset`). |
+| `build for target` | "" is an unknown target; any other gets the program on the target (`on target`). | |
+| `build targeted` | The verifier of the native program (`native program faults`) runs once, on the program the back end gets; a fault stops the build with an internal error; then what the target cannot give the program (`target refusals`) stops it with an error (`build allowed`); else `build on back end`. | Up to 1.1.68.27 it ran on the program before `on target`, and each back end stopped itself on an instruction it does not take (`back end fault`) or on a label or function it did not find (`lookup label offset`). |
+| `build allowed`, `build so allowed` | No refusal: the back end writes the file; else `refusals said`. | |
+| `refusals said` | Prints each refusal of the target as `[ridgunc build] Error: …` and gives 1. | Up to 1.1.68.28 the page hashes were refused here and the ARM64 limits in the back ends (`arm64 checked`, `arm64 reached`), which ended the process. |
 | `build on back end` | The format of the target chooses the back end: `llvm` builds with LLVM; any other writes the file of `file for format` with the runtime the options say. | |
-| `unsigned target error` | Prints "[ridgunc build] Error: the target '<t>' needs a code signature with the SHA-256 of each page of the file, and the compiler has no SHA-256 (FR-COMP-034 AC-5): a signature it wrote would not match the pages. Build for another target"; gives 1. | ADR-0032 rule 7. Moved from `back/out/emit` in 1.1.68.28, where it ended the process. |
 | `verified` | The faults of the native program (`native program faults`), with the time the verifier took (`--timings`: "verify the native program"). | |
-| `build so for target`, `build so targeted` | The same for a shared library: a target that needs page hashes is refused; the program on the target, if the verifier finds no fault in it, is written by `so for format`. | Up to 1.1.68.27 `emit so elf for target` and `so for target` (back/out/emit) did it, and a refusal ended the process there. |
+| `build so for target`, `build so targeted` | The same for a shared library: the program on the target, if the verifier finds no fault in it and the target refuses nothing of it, is written by `so for format`. | Up to 1.1.68.27 `emit so elf for target` and `so for target` (back/out/emit) did it, and a refusal ended the process there. |
 | `unknown target error` | Prints the target and the names of the targets; gives 1. | |
 | `build llvm x8664 executable` | With every LLVM tool: the LLVM build (`jobs`); else the pure encoder. | |
 | `build x8664 without llvm` | The x86-64 encoder writes the program and a note names the missing tools; a program with processor operations stops (FR-COMP-043, FR-COMP-034). | |

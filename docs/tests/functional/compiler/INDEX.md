@@ -50,3 +50,5 @@
 | `TS-COMP-049-the-small-types-every-stage-shares.md` | The small types every stage shares (map, id, span, diag, graph): values in and out, on two targets, time and memory that grow as n log n |
 | `TS-COMP-050-the-folders-import-along-the-line.md` | The folders of the compiler import along the line of the stages; an import to the right, or of `tools/` from a stage, is refused and named | FR-COMP-047 |
 | `TS-COMP-051-the-verifier-of-the-native-program.md` | The verifier of the native program refuses a slot, function, text or field the lowering did not record; linear in time and memory | FR-COMP-047 |
+| `TS-COMP-052-the-fixed-tables-of-the-back-ends.md` | The fixed tables of the back ends (x86-64 jump table, wasm runtime globals and exports, Windows syscall sites) hold, so no build checks them | FR-COMP-047 |
+| `TS-COMP-053-the-refusals-of-a-target.md` | What a program asks of a target that its back end cannot give is refused before any writer runs; linear in time and memory | FR-COMP-047, FR-COMP-034 |

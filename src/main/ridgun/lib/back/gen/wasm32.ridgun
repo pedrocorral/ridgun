@@ -377,29 +377,22 @@ fn :: wasm imported globals [Int] Int Int Int => Int
           | otherwise => wasm imported globals c (k + 3) (n - 1) (acc + 1)
 
 -- The end of a constant expression from `pos`: past its 0x0B. A global of the runtime is set by
--- `i32.const`, `i64.const` or `global.get`; any other operation stops the build, named.
+-- `i32.const`, `i64.const` or `global.get`: the module is the compiler's own, and the tests of the
+-- back end prove it of every global (TS-COMP-052); any other operation gives -1.
 fn :: wasm expr end [Int] Int => Int
       wasm expr end c pos =  c_(pos) ->
         | 11 => pos + 1
         | 65 => wasm expr end c (pos + 1 + (wasm uleb len c (pos + 1)))
         | 66 => wasm expr end c (pos + 1 + (wasm uleb len c (pos + 1)))
         | 35 => wasm expr end c (pos + 1 + (wasm uleb len c (pos + 1)))
-        | otherwise => wasm bad op c_(pos)
+        | otherwise => 0 - 1
 
-fn :: wasm bad op Int => Int
-      wasm bad op code =  wasm bad runtime "an operation {code} in the expression of a global"
-
--- The value of a constant expression: `i32.const` or `i64.const`.
+-- The value of a constant expression: `i32.const` or `i64.const` (the heap base the writer reads is
+-- one, TS-COMP-052); -1 for any other.
 fn :: wasm const value [Int] Int => Int
       wasm const value c pos =
         | c_(pos) == 65 or c_(pos) == 66 => wasm sleb at c (pos + 1)
-        | otherwise => wasm bad runtime "a global that is not set by a constant"
-
-fn :: wasm bad runtime String => Int
-      wasm bad runtime what =
-        echo "[ridgunc build] Error: the WebAssembly runtime module has {what}; it cannot be linked (src/main/runtime, wasm32)"
-        sys exit 1
-        0
+        | otherwise => 0 - 1
 
 -- Global `g` of the section from `pos`, with `g` counted from the first global of the section:
 -- its type (value type, mutability), then its expression.

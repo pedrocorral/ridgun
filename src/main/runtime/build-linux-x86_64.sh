@@ -115,7 +115,7 @@ if [ "$module" = yes ]; then
 fi
 if [ "$flat" = yes ]; then
   # 0x4011c0: the jump table of 56 slots of 8 bytes (rtentries.ridgun) comes first, at 0x401000;
-  # the encoder stops a build whose table has another size (`x86 flat placed`).
+  # tests/runtime/run-back-tables.sh (TS-COMP-052) refuses a table of another size.
   base=4198848
   # __rg_page0 (below): the four entry addresses that `build elf64 page0 kind` (elf64.ridgun) writes after
   # the ELF and program headers of the image, at 0x400080; the runtime reads them by this symbol.

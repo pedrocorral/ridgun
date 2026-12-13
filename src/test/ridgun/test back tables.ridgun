@@ -1,0 +1,97 @@
+-- @tests TS-COMP-052
+-- aspect: result, errors, neighbours, targets
+-- The fixed tables of the back ends hold (08 step 0.2b): what does not change from one program to
+-- another is proved here once, and no build checks it again.
+--   result:     the jump table of the x86-64 image of the IR runtime ends where the runtime was
+--               linked (`x86 flat base`); every global of the WebAssembly runtime module is set by a
+--               constant expression, and the heap base the writer reads is a constant;
+--   errors:     every `syscall` site of the Windows image holds 15, 5, in order: the 76 of the
+--               runtime (`win rt sites`) and those each routine of the x86-64 encoder records
+--               (`x86 syscall sites`), in the code the encoder writes;
+--   neighbours: `patch ud2` turns each site of the runtime into 15, 11 and changes no other byte;
+--   targets:    every entry of the runtime the WebAssembly encoder names is exported by the runtime
+--               module (`exports` mode: tests/runtime/run-back-tables.sh reads the names from the
+--               source of the encoder).
+import common.ast
+import middle.lower.native
+import back.gen.asm
+import back.gen.wasm32
+import back.gen.wasm
+import back.gen.x86_64
+import back.gen.x86flat
+import back.runtime.wasmrt
+import back.runtime.rtentries
+import back.out.pe64
+
+fn :: assert true Bool String => Int
+      assert true True _ = 0
+      assert true False msg =
+        echo "[FAIL] {msg}"
+        1
+
+fn :: upto Int Int [Int] => [Int]
+      upto k n acc =
+        | k >= n => list reverse acc
+        | otherwise => upto (k + 1) n ([k] :: acc)
+
+fn :: holds syscall [Int] Int => Bool
+      holds syscall bs s =  (list nth or bs s 0) == 15 and (list nth or bs (s + 1) 0) == 5
+
+fn :: ascending [Int] => Bool
+      ascending (a:b:rest) =  a + 2 <= b and ascending (b:rest)
+      ascending _ =  True
+
+-- The sites a routine records that do not hold 15, 5 in the code the encoder writes for it.
+fn :: routine misses RNativeInstr => Int
+      routine misses ins =
+        code = x8664 encode instr ins 4198400 4198400 16 4198400 [AnyLabelAt 0] [AnyLabelAt 0]
+        list len ((x86 syscall sites ins) filter (o => not (holds syscall code o)))
+
+fn :: total [Int] Int => Int
+      total [] acc =  acc
+      total (x:xs) acc =  total xs (acc + x)
+
+-- The end of every global's expression from `pos`; -1 when one is not a constant expression.
+fn :: globals end [Int] Int Int => Int
+      globals end _ pos 0 =  pos
+      globals end c pos n =
+        | pos < 0 => pos
+        | otherwise => globals end c (wasm expr end c (pos + 2)) (n - 1)
+
+fn :: differing [Int] [Int] Int => Int
+      differing (a:as) (b:bs) n =
+        | a == b => differing as bs n
+        | otherwise => differing as bs (n + 1)
+      differing _ _ n =  n
+
+-- With `exports` and names: the names the WebAssembly runtime module does not export, one a line.
+fn :: main => ()
+      main =  (cli args) ->
+        | (_:"exports":names) => not exported names
+        | otherwise => unit checks
+
+fn :: not exported [String] => ()
+      not exported names =
+        es = wasm read exports (wasm parse module (wasm hex bytes (wasm rt module hex)))
+        (names filter (n => (wasm export index es ("__rg_rt_" + n)) < 0)) map (n => echo n) -> ()
+
+fn :: unit checks => ()
+      unit checks =
+        e1 = assert true (((rt table vaddr) + (list len (x86 ir jump table 0 []))) == x86 flat base) "the jump table of the IR runtime ends where the runtime was linked"
+        secs = wasm parse module (wasm hex bytes (wasm rt module hex))
+        c6 = wasm section of 6 secs
+        e2 = assert true ((wasm count of c6) > 0 and (globals end c6 (wasm uleb len c6 0) (wasm count of c6)) > 0) "every global of the WebAssembly runtime is set by a constant expression"
+        heap = wasm global init secs (wasm export index (wasm read exports secs) "__heap_base")
+        e3 = assert true (heap > 0) "the heap base of the WebAssembly runtime is a constant"
+        rt = (build x8664 rt base) :: win rt ext
+        e4 = assert true ((list len (win rt sites)) == 76 and (list len ((win rt sites) filter (s => not (holds syscall rt s)))) == 0 and ascending (win rt sites)) "the 76 syscall sites of the Windows runtime hold 15, 5, in order"
+        kinds = ((upto 0 1200 []) map (b => NCallBuiltin b 1 2)) :: [NSortBy 1 0, NSortBy 1 1, NSortBy 1 2, NListGet 1 2, NIndexBorrowed 1 2 1, NIndexBorrowed 1 2 2, NIndexBorrowed 1 2 3, NIndex 1 2 1, NIndex 1 2 2, NIndex 1 2 3, NIndexSet 1 2 1, NIndexSet 1 2 2, NIndexSet 1 2 3]
+        e5 = assert true ((total (kinds map (k => list len (x86 syscall sites k))) 0) > 0 and (total (kinds map (k => routine misses k)) 0) == 0) "every syscall site a routine of the x86-64 encoder records holds 15, 5 in the code it writes"
+        patched = patch ud2 rt (win rt sites)
+        e6 = assert true ((list len patched) == (list len rt) and (differing rt patched 0) == 76 and (list len ((win rt sites) filter (s => (list nth or patched (s + 1) 0) != 11))) == 0) "patch ud2 turns each site into 15, 11 and changes no other byte"
+        e7 = assert true (not (holds syscall [15, 11] 0) and not (ascending [5, 3]) and (globals end [0, 127, 0, 16, 0, 11] 0 1) < 0) "a site without 15, 5, sites out of order and a global set by a call are seen"
+        report (e1 + e2 + e3 + e4 + e5 + e6 + e7)
+
+fn :: report Int => ()
+      report 0 =  echo "[PASS] test back tables"
+      report n =  echo "[FAIL] test back tables ({n} error(s))"

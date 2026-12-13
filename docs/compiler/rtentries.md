@@ -16,7 +16,7 @@ The first 56 entries (`rt slot entries`) are the slots of the jump table; the ot
 | `rt frame entries`, `rt match entries`, `rt value entries`, `rt wasm entries` | 21 | The names of the entries in the order of their numbers, in four lists (a list literal is one line). | |
 | `rt slot entries` | 35 | The entries of the jump table: the first three lists. | Made once (`idem ::`). |
 | `rt entry names` | 38 | Every entry, in the order of the numbers. | Made once. |
-| `rt slot count` | 42 | The slots of the jump table: 56. | The generator of x86flat.ridgun links the runtime after them; `x86 flat placed` stops a build whose table has another size. |
+| `rt slot count` | 42 | The slots of the jump table: 56. | The generator of x86flat.ridgun links the runtime after them; TS-COMP-052 refuses a table of another size. |
 | `rt entry count` | 45 | The entries: 66. | |
 | `rt entry map of`, `rt entry map` | 48 | The number of each name. | Made once. |
 | `rt slot` | 35 | The number of an entry, -1 for a name that is none. | One search of the map. |

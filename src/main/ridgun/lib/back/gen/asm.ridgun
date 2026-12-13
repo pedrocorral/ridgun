@@ -49,9 +49,9 @@ fn :: align up Int Int   => Int
 
 -- The offset of a label or of a function in the table a back end makes from the program. The verifier
 -- of the native program proves that every label a jump names and every function a call names is
--- there (`native program faults`); an entry of the WebAssembly runtime is refused where it is called
--- (`wasm rt call`). A search that misses gives -1, the answer of every table for a name it does not
--- hold.
+-- there (`native program faults`), and the tests of the back end that every entry of the runtime the
+-- WebAssembly encoder names is exported (TS-COMP-052). A search that misses gives -1, the answer of
+-- every table for a name it does not hold.
 fn :: lookup label offset [RLabelEntry] Int       => Int
       lookup label offset []            _ =  0 - 1
       lookup label offset ((AnyLabelAt off):_) _ =  off

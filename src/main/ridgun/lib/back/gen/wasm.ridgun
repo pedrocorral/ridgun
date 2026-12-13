@@ -66,16 +66,6 @@ fn :: wasm range Int Int [Int] => [Int]
 fn :: wasm c Int => [Int]
       wasm c v =  w i64 const v
 
--- A call of an entry the runtime does not export stops the build: up to 1.1.36 it became
--- `unreachable`, and the program stopped where it called it.
-fn :: wasm rt call String Int => [Int]
-      wasm rt call name idx =
-        | idx < 0 =>
-          echo "[ridgunc build] Error: the WebAssembly runtime does not export __rg_rt_{name}, which the program calls"
-          sys exit 1
-          []
-        | otherwise => w call idx
-
 -- The blocks of a function: the instructions before the first label, then one per label.
 fn :: wasm blocks [RNativeInstr] [RNativeInstr] [[RNativeInstr]] => [[RNativeInstr]]
       wasm blocks [] cur acc = acc :: [cur]
@@ -94,9 +84,14 @@ fn :: wasm sp WasmCtx => Int
 fn :: wasm fp64 => [Int]
       wasm fp64 =  (w local get 1) :: w i64 extend u
 
+-- Every entry of the runtime this encoder names (`wasm rt acc`, `wasm rt name`, `rt slot "start"`)
+-- is exported by the runtime module it links: a fact of the two, not of a program, proved by the
+-- tests of the back end (TS-COMP-052, tests/runtime/run-back-tables.sh, which read the names from
+-- this file).
+--
 -- Call an entry of the runtime with the arguments already pushed.
 fn :: wasm rt String WasmCtx => [Int]
-      wasm rt name (WasmCtx _ _ _ rts _) =  wasm rt call name (lookup label offset rts (rt slot name))
+      wasm rt name (WasmCtx _ _ _ rts _) =  w call (lookup label offset rts (rt slot name))
 
 -- Take a frame of `ns` slots from the shadow stack and move the `arity`
 -- arguments into it. A stack overflow wraps below address 0 and traps.
@@ -295,7 +290,7 @@ fn :: emit wasm module RNativeProg => [Int]
         nir = fns map (f => wasm nir func f fn_tbl rts sp ro_base n_types)
         main_idx = nir_base + nfns
         e_of = [main_fid, spawn_fid, call2_fid, binop_fid] map (fid => wasm c (tbase + (lookup label offset fn_tbl fid) - nir_base))
-        boot = (wasm c heap_start) :: (wasm concat e_of) :: (wasm rt call "start" (lookup label offset rts (rt slot "start")))
+        boot = (wasm c heap_start) :: (wasm concat e_of) :: (w call (lookup label offset rts (rt slot "start")))
         f_main = WasmFunc (n_types + 1) [] boot
         f_start = WasmFunc (n_types + 2) [] ((w call main_idx) :: w drop)
         funcs = nir :: [f_main, f_start]

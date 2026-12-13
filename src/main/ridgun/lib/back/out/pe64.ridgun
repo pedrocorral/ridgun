@@ -15,25 +15,18 @@ import back.gen.arm64
 import common.target
 module :: pe64
 
-fn :: patch ud2 fail Int [Int] => [Int]
-      patch ud2 fail s bytes =
-        echo "[ridgunc] internal error: the Windows image has no `syscall` (15, 5) at offset {s} of the bytes to patch; the list of sites does not match the code. Please report it."
-        sys exit 70
-        bytes
-
 fn :: patch ud2 walk [Int] Int Int [Int] [Int] => [Int]
-      patch ud2 walk []     _ s _  acc =  patch ud2 fail s acc
+      patch ud2 walk []     _ _ _  acc =  acc
       patch ud2 walk (b:bs) i s ss acc =
         | i < s => patch ud2 walk bs (i + 1) s ss (acc :: [b])
-        | i == s and b == 15 and (list nth or bs 0 0) == 5 => ss ->
+        | otherwise => ss ->
           | [] => (acc :: [15, 11]) :: (list drop bs 1)
           | (next_s:rest_s) => patch ud2 walk (list drop bs 1) (i + 2) next_s rest_s (acc :: [15, 11])
-        | otherwise => patch ud2 fail s (acc :: [b] :: bs)
 
 -- Turn the `syscall` (15, 5) at each offset, ascending, into `ud2` (15, 11).
--- A site that does not hold 15, 5, or that is past the end of the bytes or
--- out of order, stops the build: a `syscall` left in a Windows image is a
--- fault at run time, far from its cause.
+-- The sites are the code's own: those of the runtime (`win rt sites`) and
+-- those each routine of the encoder records (`x86 syscall sites`); the tests
+-- of the back end prove that each holds 15, 5, in order (TS-COMP-052).
 fn :: patch ud2 [Int] [Int] => [Int]
       patch ud2 bytes []     =  bytes
       patch ud2 bytes (s:ss) =  patch ud2 walk bytes 0 s ss []

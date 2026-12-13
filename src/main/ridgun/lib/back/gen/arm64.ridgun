@@ -602,22 +602,46 @@ fn :: arm64 encode instrs [RNativeInstr] Int Int Int Int [RLabelEntry] [RLabelEn
         arm64 encode instrs rest (cur_vaddr + sz) fn_vaddr num_slots rodata_vaddr lbl_table fn_table (acc :: bytes)
 
 -- A slot is reached as `sp + 8 * slot`, the 12-bit unsigned offset of ADD (`arm64 lea slot`): a
--- function of more slots would read and write other slots, so the build stops and names it
--- (ADR-0032 rule 7; backend-inventory row 25).
+-- function of more slots would read and write other slots, so it is refused (`arm64 refusals`;
+-- ADR-0032 rule 7; backend-inventory row 25).
 fn :: arm64 max slots => Int
       arm64 max slots =  4096 / 8
 
 fn :: arm64 encode fns [RNativeFn] Int [RLabelEntry] [Int] => [Int]
       arm64 encode fns [] _ _ acc = acc
-      arm64 encode fns ((NativeFn fid name arity num_slots instrs):rest) rodata_vaddr fn_table acc =
-        | num_slots > arm64 max slots => arm64 too many slots name num_slots
-        | otherwise =>
-          fn_vaddr = lookup label offset fn_table fid
-          sr = arm64 scan instrs instrs (fn_vaddr + 72) []
-          lbl_table = scan labels sr
-          pro = arm64 prologue fn_vaddr arity num_slots
-          fn_bytes = arm64 reached name fn_vaddr (scan offset sr) instrs lbl_table (arm64 encode instrs instrs (fn_vaddr + 72) fn_vaddr num_slots rodata_vaddr lbl_table fn_table pro)
-          arm64 encode fns rest rodata_vaddr fn_table (acc :: fn_bytes)
+      arm64 encode fns ((NativeFn fid _ arity num_slots instrs):rest) rodata_vaddr fn_table acc =
+        fn_vaddr = lookup label offset fn_table fid
+        sr = arm64 scan instrs instrs (fn_vaddr + 72) []
+        lbl_table = scan labels sr
+        pro = arm64 prologue fn_vaddr arity num_slots
+        fn_bytes = arm64 encode instrs instrs (fn_vaddr + 72) fn_vaddr num_slots rodata_vaddr lbl_table fn_table pro
+        arm64 encode fns rest rodata_vaddr fn_table (acc :: fn_bytes)
+
+-- ── What a program asks of ARM64 that the back end cannot give ──
+-- One text for each: an operation the ARM64 runtime does not have yet (`arm64 missing ops`),
+-- a function of more slots than ADD reaches (`arm64 max slots`), a branch that does not
+-- reach the place it jumps to. The layout is the writers' (the runtime kernel, then `arm64 scan
+-- fns`), so what is measured is what would be written. The driver says them and stops the build
+-- before any writer runs (`target refusals`, back/out/emit).
+fn :: arm64 refusals RNativeProg => [String]
+      arm64 refusals (NativeProg _ _ _ _ fns _) =
+        lacks = (arm64 missing ops fns []) ->
+          | [] => []
+          | missing => ["the ARM64 runtime does not have " + (str join missing ", ") + " yet (TASK-0096): the program uses them, and a file built without them would run and do nothing in their place"]
+        lacks :: (list reverse (arm64 fn refusals fns ((image text vaddr) + (list len (build arm64 rt kernel))) []))
+
+-- The refusals of each function, before `acc`, the last first. The functions are laid out in their
+-- order from `vaddr`, each after a prologue of 72 bytes, as `arm64 scan fns` lays them out.
+fn :: arm64 fn refusals [RNativeFn] Int [String] => [String]
+      arm64 fn refusals [] _ acc =  acc
+      arm64 fn refusals ((NativeFn _ name _ num_slots instrs):rest) vaddr acc =
+        sr = arm64 scan instrs instrs (vaddr + 72) []
+        arm64 fn refusals rest (scan offset sr) ((arm64 slot refusals name num_slots) :: (arm64 reach refusals name vaddr (scan offset sr) instrs (scan labels sr)) :: acc)
+
+fn :: arm64 slot refusals String Int => [String]
+      arm64 slot refusals name num_slots =
+        | num_slots > arm64 max slots => ["the function '{name}' keeps {num_slots} values; the ARM64 back end reaches {arm64 max slots} of a function (the 12-bit offset of ADD, 8 bytes each): split the function"]
+        | otherwise => []
 
 -- Every branch reaches the place it jumps to; otherwise the build stops and names the
 -- function: up to 1.1.36 the offset wrapped and the branch jumped elsewhere. A conditional
@@ -626,11 +650,11 @@ fn :: arm64 encode fns [RNativeFn] Int [RLabelEntry] [Int] => [Int]
 -- far jump`). `B` and `BL` jump to the runtime at the start of the text or to another
 -- function: a function that ends nearer than `arm64 call reach` to that start holds none that
 -- falls short.
-fn :: arm64 reached String Int Int [RNativeInstr] [RLabelEntry] [Int] => [Int]
-      arm64 reached name start end instrs lbls bytes =
-        | ((end - start) >= arm64 cond reach) and (arm64 far jump instrs (start + 72) lbls) => arm64 too far name "a conditional branch of it jumps farther than one reaches (1 MB): split the function"
-        | (end - (image text vaddr)) >= arm64 call reach => arm64 too far name "it ends farther from the runtime than a call reaches (128 MB)"
-        | otherwise => bytes
+fn :: arm64 reach refusals String Int Int [RNativeInstr] [RLabelEntry] => [String]
+      arm64 reach refusals name start end instrs lbls =
+        | ((end - start) >= arm64 cond reach) and (arm64 far jump instrs (start + 72) lbls) => ["the function '" + name + "' cannot be built for ARM64: a conditional branch of it jumps farther than one reaches (1 MB): split the function"]
+        | (end - (image text vaddr)) >= arm64 call reach => ["the function '" + name + "' cannot be built for ARM64: it ends farther from the runtime than a call reaches (128 MB)"]
+        | otherwise => []
 
 -- True when a conditional jump of the instructions, from `cur` on, does not reach its label.
 fn :: arm64 far jump [RNativeInstr] Int [RLabelEntry] => Bool
@@ -647,18 +671,6 @@ fn :: arm64 jump falls short RNativeInstr Int [RLabelEntry] => Bool
 fn :: arm64 beyond cond reach Int => Bool
       arm64 beyond cond reach d =  (d >= arm64 cond reach) or (d < (0 - arm64 cond reach))
 
-fn :: arm64 too far String String => [Int]
-      arm64 too far name why =
-        echo "[ridgunc build] Error: the function '{name}' cannot be built for ARM64: {why}"
-        sys exit 1
-        []
-
-fn :: arm64 too many slots String Int => [Int]
-      arm64 too many slots name num_slots =
-        limit = arm64 max slots
-        echo "[ridgunc build] Error: the function '{name}' keeps {num_slots} values; the ARM64 back end reaches {limit} of a function (the 12-bit offset of ADD, 8 bytes each): split the function"
-        sys exit 1
-        []
 
 -- ── What the ARM64 runtime does not have yet ──
 -- The operations whose runtime slot is a stub (`NOP; RET`, `MOVZ X0, #0; RET`) or that the encoder

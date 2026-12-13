@@ -78,24 +78,16 @@ fn :: x86 ir jump table Int [Int] => [Int]
 
 -- The IR runtime as the image's first region: the jump table of 56 slots
 -- (slot 0 enters `_start`), then the runtime linked at `x86 flat base`,
--- padded to 16 bytes.
+-- padded to 16 bytes. The runtime was linked to begin right after the table
+-- (src/main/runtime/build-linux-x86_64.sh --flat): the tests of the back end
+-- prove that the table ends there (TS-COMP-052; after a change of the number
+-- of slots, run that script with --flat again).
 fn :: build x8664 ir image => [Int]
       build x8664 ir image =
         jt = x86 ir jump table 0 []
         body = x86 flat bytes
         used = (list len jt) + (list len body)
-        (x86 flat placed jt) :: body :: (zero bytes ((16 - (used % 16)) % 16))
-
--- The runtime is linked to begin right after the jump table (`x86 flat base`, written by
--- src/main/runtime/build-linux-x86_64.sh --flat); a table of another size than the one it was
--- linked after stops the build, since every address of the runtime would be wrong.
-fn :: x86 flat placed [Int] => [Int]
-      x86 flat placed jt =
-        | ((rt table vaddr) + (list len jt)) == x86 flat base => jt
-        | otherwise =>
-          echo "[ridgunc build] Error: the jump table of the runtime has {rt slot count} slots, and src/main/ridgun/lib/back/gen/x86flat.ridgun was linked after another number: run sh src/main/runtime/build-linux-x86_64.sh --flat again"
-          sys exit 1
-          jt
+        jt :: body :: (zero bytes ((16 - (used % 16)) % 16))
 
 -- ── Freestanding Linux x86_64 Syscall Runtime Kernel (Region 1) ──
 
