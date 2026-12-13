@@ -1288,12 +1288,9 @@ fn :: x8664 encode instr RNativeInstr Int Int Int Int [RLabelEntry] [RLabelEntry
       x8664 encode instr NReturn cur_vaddr _ num_slots _ _ _ =
         fsz = x8664 frame size num_slots
         [72, 137, 231] :: (x86 mov imm64 rsi num_slots) :: [72, 137, 194] :: (x86 call rt "epilogue" (cur_vaddr + 21)) :: [72, 129, 196] :: (i32 le fsz) :: [93, 195]
-      x8664 encode instr NSysOs _ _ _ _ _ _ =
-        target not resolved "x86-64" "sys os"
-        []
-      x8664 encode instr NSysArch _ _ _ _ _ _ =
-        target not resolved "x86-64" "sys arch"
-        []
+      -- Never reached: the driver gives a back end no program with it (`native program faults`, after `on target`).
+      x8664 encode instr NSysOs _ _ _ _ _ _ =  []
+      x8664 encode instr NSysArch _ _ _ _ _ _ =  []
 
 fn :: x8664 encode instrs [RNativeInstr] Int Int Int Int [RLabelEntry] [RLabelEntry] [Int] => [Int]
       x8664 encode instrs [] _ _ _ _ _ _ acc = acc

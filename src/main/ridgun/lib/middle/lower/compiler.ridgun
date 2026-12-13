@@ -2023,7 +2023,7 @@ fn :: env var slot RNativeEnv String => Int
       env var slot (NativeEnv _ arity all_locals _ _ _ _ _ _) name =  local slot arity (key map get all_locals name (0 - 1))
 
 -- The slot of a local from its place among the locals; a local not recorded stays -1, which the
--- verifier of the native program refuses (`native names held`).
+-- verifier of the native program refuses (`native program faults`).
 fn :: local slot Int Int => Int
       local slot arity place =
         | place < 0 => place

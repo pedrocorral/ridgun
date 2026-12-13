@@ -47,14 +47,6 @@ fn :: file for format Bool String String RNativeProg => [Int]
       file for format _ "wasm" _ nprog          =  emit wasm module nprog
       file for format _ _ _ _                   =  []
 
-fn :: emit so elf for target RNativeProg String => [Int]
-      emit so elf for target nprog t =  so for target (target named t) nprog t
-
-fn :: so for target RTarget RNativeProg String => [Int]
-      so for target tg nprog t =
-        | target needs page hashes tg => unsigned target bytes t
-        | otherwise => so for format (target format tg) (target arch tg) (on target tg nprog)
-
 fn :: so for format String String RNativeProg => [Int]
       so for format "macho" "X86_64" nprog =  emit x8664 dylib macho64 nprog
       so for format "macho" "Arm64" nprog  =  emit arm64 dylib macho64 nprog
@@ -72,14 +64,3 @@ fn :: arm64 checked RNativeProg (RNativeProg => [Int]) => [Int]
           sys exit 1
           []
 
--- A target whose image needs page hashes the compiler cannot write (`target needs page hashes`).
-fn :: unsigned target error String => Int
-      unsigned target error t =
-        echo "[ridgunc build] Error: the target '{t}' needs a code signature with the SHA-256 of each page of the file, and the compiler has no SHA-256 (FR-COMP-034 AC-5): a signature it wrote would not match the pages. Build for another target"
-        sys exit 1
-        1
-
-fn :: unsigned target bytes String => [Int]
-      unsigned target bytes t =
-        unsigned target error t -> ()
-        []

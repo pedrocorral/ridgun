@@ -38,14 +38,29 @@ No stage prints or exits: each gives its result and a list of `Diag`; `driver/re
   errors with status 70 (`internal errors said`). Why not a check at each search: about a hundred
   searches have no state to record a fault in, and the program they build is the one place that holds
   every answer. Why not `Diag` yet: the native program has no spans; the faults are text until the
-  stages carry spans (steps 2 and 3), and one function of the driver says them. The I/O ratchet: 41 → 29.
+  stages carry spans (steps 2 and 3), and one function of the driver says them. The I/O ratchet: 41 → 29.- 2026-12-13: 1.1.68.28: the back ends stop nowhere on a fault of the compiler. The verifier runs once,
+  on the program a back end gets (after `on target`): a label a jump names is a label of its function,
+  defined once; a function a call names is a function of the program, numbered once; the four the
+  compiler adds are there; no `sys os`, `sys arch` or call of the runtime is left. `lookup label
+  offset` gives -1 on a miss; `back end fault`, `target not resolved`, `runtime call not made` are
+  gone; the clauses of those instructions write nothing. The refusal of a target that needs page
+  hashes is the driver's for a shared library too (`emit so elf for target`, `so for target`,
+  `unsigned target bytes` gone). FR-COMP-047 p11: a first form called a closure for each instruction
+  (+2 s); with a direct call and a Bool the verifier takes 230 ms; `on target` itself took 1.1 s with
+  two `map` and a copy of every instruction, and takes 82 ms walked directly with no copy where
+  nothing changes (FINDINGS E63). The I/O ratchet: 29 → 23.
+
 ## Files changed (keep current)
 - 1.1.68.27: `driver/timing` (moved from `common/`), `driver/pipeline`, `driver/cli`, `driver/jobs`,
   `ridgunc/main`, `tools/structure`, `front/meaning/resolve`, `middle/lower/{compiler,native,moves,cpuops}`;
   tests: `test native verifier` + `run-native.sh` (TS-COMP-051, in the gate loop), `run-internal-errors.sh`
   (through the verifier and the driver), `run-ratchets.sh` (29), `test cross platform targets` (two
   imports; FINDINGS E62); docs/compiler: compiler, native, driver, parser, structure, timing,
-  ridgunc-main, INDEX, FINDINGS E62.
+  ridgunc-main, INDEX, FINDINGS E62.- 1.1.68.28: `middle/lower/native` (verifier), `middle/lower/cpuops` (`on target`), `driver/pipeline`,
+  `back/out/emit`, `back/gen/{asm,x86_64,arm64,wasm,llvm}`, comments in `middle/lower/{compiler,moves}`;
+  tests: `test native verifier` (19 checks), `run-internal-errors.sh`, `run-ratchets.sh` (23);
+  docs/compiler: native, driver, compiler, asm, FINDINGS E63; TS-COMP-051.
+
 ## Verification performed (command → result, newest last)
 - 1.1.68.27: the installed 1.1.68.26 builds the source, which builds itself to the same bytes (fixed
   point). Groups with the new compiler: native (unit checks on x86_64-linux and x86_64-elf; 400 000
@@ -53,11 +68,20 @@ No stage prints or exits: each gives its result and a list of `Diag`; `driver/re
   (I/O 29), imports: all ok.
 - Self-build (FR-COMP-047 p11, p13), three pairs interleaved: installed 27.9, 28.3, 28.4 s, peaks
   1 791 212, 1 783 208, 1 781 608 KB; 1.1.68.27 28.3, 28.4, 28.6 s, peaks 1 791 172, 1 792 376,
-  1 800 412 KB. The means differ by 0.24 s and 9 MB, inside the spread of each compiler on this machine.
+  1 800 412 KB. The means differ by 0.24 s and 9 MB, inside the spread of each compiler on this machine.- 1.1.68.28: fixed point; groups native (`on target` and the verifier: 400 000 functions 2 670 ms,
+  200 000 1 283 ms; peaks 1 110 536 and 526 220 KB), internal-errors, driver, imports, ratchets (I/O 23), cli (sys os and sys arch on
+  x86_64-linux, x86_64-elf and wasm32; x86_64-windows; arm64-windows refused), the shared-library
+  checks (IDEM_OK ARCH_OK PLAIN_OK): all ok. x86_64-macos and arm64-macos, executable and shared
+  library, refused with status 1 and the text of before.
+- Self-build (FR-COMP-047 p11, p13), three pairs interleaved: installed 1.1.68.27 27.8, 27.9, 27.7 s,
+  peaks 1 784 468, 1 789 500, 1 788 584 KB; 1.1.68.28 27.0, 26.9, 26.8 s, peaks 1 784 600, 1 784 056,
+  1 785 512 KB: 0.9 s faster, the same memory.
+
 ## Exact next actions
-1. The refusals of the back ends: the verifier also proves the labels and the functions a back end
-   searches; what a target cannot do is found before the writer runs; the fixed tables of the
-   runtimes are proved by the tests of the back end. Then the reads of `modules` to the driver.
+1. The refusals left in the back ends: what a target cannot do (`arm64 checked`, `arm64 too far`,
+   `arm64 too many slots`) found before the writer runs; the fixed tables of the runtimes (`wasm rt
+   call`, `wasm bad runtime`, `x86 flat placed`, `patch ud2 fail`) proved by the tests of the back
+   ends. Then the reads of `modules` to the driver.
 ## Decisions / open questions
 - The design (docs/compiler/design) is the owner's: it is read and followed, never edited. Where it seems wrong, the case goes to FINDINGS.
 ## Definition of done checklist

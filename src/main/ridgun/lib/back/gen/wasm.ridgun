@@ -231,15 +231,10 @@ fn :: wasm instr RNativeInstr Int Int WasmCtx => [Int]
         copy :: move :: release :: jump
       wasm instr NReturn _ _ ctx =
         wasm fp64 :: (wasm c (wasm ns ctx)) :: wasm acc :: (wasm rt acc "epilogue" ctx) :: (w local get 1) :: (w i32 const ((wasm ns ctx) * 8)) :: w i32 add :: (w global set (wasm sp ctx)) :: wasm acc :: w return
-      wasm instr NSysOs _ _ _ =
-        target not resolved "WebAssembly" "sys os"
-        []
-      wasm instr NSysArch _ _ _ =
-        target not resolved "WebAssembly" "sys arch"
-        []
-      wasm instr (NCallRuntime _ _ _) _ _ _ =
-        runtime call not made "WebAssembly"
-        []
+      -- Never reached: the driver gives a back end no program with it (`native program faults`, after `on target`).
+      wasm instr NSysOs _ _ _ =  []
+      wasm instr NSysArch _ _ _ =  []
+      wasm instr (NCallRuntime _ _ _) _ _ _ =  []
 
 -- A helper on a text and an index (`str char at s i` on a local `s`): s stays in its slot, i is the
 -- accumulator. Every other number goes to the runtime's entry, which tells them apart.

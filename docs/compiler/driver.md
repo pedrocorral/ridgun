@@ -35,13 +35,18 @@ What this step leaves for others:
 | `build native target keyed` | A copy from the cache, when it has the file; else the build, kept when it gives 0. | |
 | `build native target loaded` | No files: an error. Else reads and checks the files, with the time of each phase. | |
 | `build native target after check` | No functions, or no `main`: an error. Else lowers the program. With type errors: prints them. | |
-| `build native target lowered` | The faults of the compiler that the lowering recorded and those the verifier of the native program finds (`native program faults`) stop the build (`internal errors said`, status 70); else writes the code of the processor operations once. | |
+| `build native target lowered` | The faults of the compiler that the lowering recorded stop the build (`internal errors said`, status 70); else writes the code of the processor operations once. The verifier runs later, on the program on its target (`build targeted`). | |
 | `internal errors said` | Prints each fault of the compiler as `[ridgunc] internal error: … Please report it with the source that gave it.` and gives 70: the one place that says an internal error of the lowering (02, the driver). | |
-| `build native so lowered` | The same check for a shared library before it is written. | |
+| `build native so lowered` | The faults the lowering recorded stop a shared library too. | |
 | `has main fn` | True when a function is named `main`. | |
 | `build native target with cpu` | With no error in the processor operations: checks the built-ins of the target (`target builtin errors`); else prints the errors. | |
 | `build native target supported` | With no error: builds for the target named; else prints them. | |
-| `build for target` | The format of the target chooses the back end: `llvm` builds with LLVM, "" is an unknown target, a target that needs page hashes is refused, any other writes the file of `file for format` with the runtime the options say. | |
+| `build for target` | "" is an unknown target, a target that needs page hashes is refused (`unsigned target error`); any other gets the program on the target (`on target`). | |
+| `build targeted` | The verifier of the native program (`native program faults`) runs once, on the program the back end gets; a fault stops the build with an internal error; else `build on back end`. | Up to 1.1.68.27 it ran on the program before `on target`, and each back end stopped itself on an instruction it does not take (`back end fault`) or on a label or function it did not find (`lookup label offset`). |
+| `build on back end` | The format of the target chooses the back end: `llvm` builds with LLVM; any other writes the file of `file for format` with the runtime the options say. | |
+| `unsigned target error` | Prints "[ridgunc build] Error: the target '<t>' needs a code signature with the SHA-256 of each page of the file, and the compiler has no SHA-256 (FR-COMP-034 AC-5): a signature it wrote would not match the pages. Build for another target"; gives 1. | ADR-0032 rule 7. Moved from `back/out/emit` in 1.1.68.28, where it ended the process. |
+| `verified` | The faults of the native program (`native program faults`), with the time the verifier took (`--timings`: "verify the native program"). | |
+| `build so for target`, `build so targeted` | The same for a shared library: a target that needs page hashes is refused; the program on the target, if the verifier finds no fault in it, is written by `so for format`. | Up to 1.1.68.27 `emit so elf for target` and `so for target` (back/out/emit) did it, and a refusal ended the process there. |
 | `unknown target error` | Prints the target and the names of the targets; gives 1. | |
 | `build llvm x8664 executable` | With every LLVM tool: the LLVM build (`jobs`); else the pure encoder. | |
 | `build x8664 without llvm` | The x86-64 encoder writes the program and a note names the missing tools; a program with processor operations stops (FR-COMP-043, FR-COMP-034). | |

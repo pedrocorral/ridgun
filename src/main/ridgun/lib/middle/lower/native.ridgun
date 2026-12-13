@@ -8,6 +8,7 @@
 module :: native
 
 import common.repr
+import common.map
 
 type RGtConv = GtListCopy | GtListTensor | GtTensorInts | GtTensorReals | GtShapeTensor | GtRepeat
 
@@ -52,101 +53,145 @@ fn :: gt conv number RGtConv => Int
       gt conv number GtRepeat      =  5
 
 -- ── The verifier of the native program (02: a verifier for each stage) ──
--- An operand that names a slot, a function, a text of the pool or a field is not negative. The tables
--- of the lowering (the slots of the locals, the numbers of the functions, the offsets of the texts,
--- the positions of the fields) give -1 for a name they do not hold, which only a fault of the compiler
--- asks for; the verifier finds it in the program the lowering gives, and the driver stops the build
--- with an internal error before any back end reads it (01 S2: a stage does no I/O; law 5). Every
--- constructor is named: one added without its clause does not build.
-fn :: native names held RNativeInstr => Bool
-      native names held (NLabel _) =  True
-      native names held NRealFromBits =  True
-      native names held NRealToBits =  True
-      native names held (NIsList s) =  s >= 0
-      native names held (NIsGen s) =  s >= 0
-      native names held (NListSet b i) =  b >= 0 and i >= 0
-      native names held (NListGet b i) =  b >= 0 and i >= 0
-      native names held (NSortBy s _) =  s >= 0
-      native names held (NGtConv s _) =  s >= 0
-      native names held (NJump _) =  True
-      native names held (NJumpIfZero _) =  True
-      native names held (NJumpIfNonZero _) =  True
-      native names held (NLoadImmInt _) =  True
-      native names held (NLoadImmRaw _) =  True
-      native names held (NLoadRealLit off _) =  off >= 0
-      native names held (NLoadStrLit off _) =  off >= 0
-      native names held (NLoadAdt0 off _) =  off >= 0
-      native names held (NCloneSlot s) =  s >= 0
-      native names held (NMoveSlot s) =  s >= 0
-      native names held (NPeekSlot s) =  s >= 0
-      native names held (NForgetSlot s) =  s >= 0
-      native names held (NStoreSlot s) =  s >= 0
-      native names held (NRebindSlot s) =  s >= 0
-      native names held (NCmmDropSlot s) =  s >= 0
-      native names held NDropVal =  True
-      native names held (NClearLocals a b) =  a >= 0 and b >= 0
-      native names held (NMatchInt s _) =  s >= 0
-      native names held (NMatchReal s off _) =  s >= 0 and off >= 0
-      native names held (NMatchStr s off _) =  s >= 0 and off >= 0
-      native names held (NMatchBool s _) =  s >= 0
-      native names held (NMatchEmpty s) =  s >= 0
-      native names held (NMatchNonEmpty s) =  s >= 0
-      native names held (NMatchTuple s _) =  s >= 0
-      native names held (NMatchAdt s off _ _) =  s >= 0 and off >= 0
-      native names held (NListHead s) =  s >= 0
-      native names held (NListTail s) =  s >= 0
-      native names held (NTupleGet s _) =  s >= 0
-      native names held (NAdtField s i) =  s >= 0 and i >= 0
-      native names held (NPackSeq _) =  True
-      native names held NAsBool =  True
-      native names held NNot =  True
-      native names held NOut =  True
-      native names held (NBinOp _ s) =  s >= 0
-      native names held (NAdtSet s i) =  s >= 0 and i >= 0
-      native names held (NMakeList s _) =  s >= 0
-      native names held (NMakeTuple s _) =  s >= 0
-      native names held (NMakeTensor s _) =  s >= 0
-      native names held (NMakeAdt off _ s _) =  off >= 0 and s >= 0
-      native names held (NEcho s _) =  s >= 0
-      native names held (NStrInterp s _) =  s >= 0
-      native names held (NIndex b i _) =  b >= 0 and i >= 0
-      native names held (NIndexSet b i _) =  b >= 0 and i >= 0
-      native names held (NSeqSelect off _) =  off >= 0
-      native names held (NEinsum s _ off _) =  s >= 0 and off >= 0
-      native names held (NTryEinsumReal s _ off _) =  s >= 0 and off >= 0
-      native names held (NHadamard _ s off _) =  s >= 0 and off >= 0
-      native names held NEnterRegion =  True
-      native names held (NExitRegion _) =  True
-      native names held (NCallFn fid s _) =  fid >= 0 and s >= 0
-      native names held (NCallBuiltin _ s _) =  s >= 0
-      native names held (NCallIndirect1 f a) =  f >= 0 and a >= 0
-      native names held (NCallIndirect2 f s) =  f >= 0 and s >= 0
-      native names held (NTailCall s _) =  s >= 0
-      native names held (NTailCallFn fid s _ _) =  fid >= 0 and s >= 0
-      native names held NReturn =  True
-      native names held NSysOs =  True
-      native names held NSysArch =  True
-      native names held (NIsPrim s _) =  s >= 0
-      native names held (NWord1Len s) =  s >= 0
-      native names held (NWord2Len s) =  s >= 0
-      native names held (NTensorDim s _) =  s >= 0
-      native names held (NIndexBorrowed b i _) =  b >= 0 and i >= 0
-      native names held (NTryCpuOp _ s _) =  s >= 0
-      native names held (NFused _ s off _) =  s >= 0 and off >= 0
-      native names held (NCallRuntime _ s _) =  s >= 0
+-- It runs once, on the program a back end gets (after `on target`), and finds what a back end would
+-- search and not find, or would be given and not take. An operand that names a slot, a text of the
+-- pool or a field is not negative: the tables of the lowering give -1 for a name they do not hold,
+-- which only a fault of the compiler asks for. A label a jump names is a label of its function,
+-- defined once; a function a call names is a function of the program, numbered once; the four
+-- functions the compiler adds are there. There is no `sys os` and no `sys arch` (`on target` makes
+-- them the constructor of the target, ADR-0032 rules 3 and 4) and no call of the runtime
+-- (`NCallRuntime`, which the x86-64 back end alone makes, for an image on the runtime of LLVM IR).
+-- The driver stops the build with an internal error before any back end reads a program with a fault
+-- (01 S2: a stage does no I/O; law 5). Every constructor is named: one added without its clause does
+-- not build.
+-- What is wrong with an instruction `native instr holds` refuses: one the back ends do not take, or
+-- an operand that names nothing.
+fn :: native instr why RNativeInstr => String
+      native instr why NSysOs =  no back end takes
+      native instr why NSysArch =  no back end takes
+      native instr why (NCallRuntime _ _ _) =  no back end takes
+      native instr why _ =  "an operand that names no slot, function, text, field or label the lowering made"
 
--- The faults of a program: one for each instruction with such an operand, naming its function and
--- its place, in the order of the functions and of their instructions. One walk, one reverse.
+fn :: no back end takes => String
+      no back end takes =  "an instruction no back end takes: `sys os` or `sys arch` before the target, or a call of the runtime only the x86-64 back end makes"
+
+-- True when a back end takes the instruction and every operand of it names what the lowering made.
+fn :: native instr holds RNativeInstr (KeyMap Int Bool) (KeyMap Int Bool) => Bool
+      native instr holds (NLabel _) _ _ =  True
+      native instr holds NRealFromBits _ _ =  True
+      native instr holds NRealToBits _ _ =  True
+      native instr holds (NIsList s) _ _ =  s >= 0
+      native instr holds (NIsGen s) _ _ =  s >= 0
+      native instr holds (NListSet b i) _ _ =  b >= 0 and i >= 0
+      native instr holds (NListGet b i) _ _ =  b >= 0 and i >= 0
+      native instr holds (NSortBy s _) _ _ =  s >= 0
+      native instr holds (NGtConv s _) _ _ =  s >= 0
+      native instr holds (NJump l) labels _ =  key map has labels l
+      native instr holds (NJumpIfZero l) labels _ =  key map has labels l
+      native instr holds (NJumpIfNonZero l) labels _ =  key map has labels l
+      native instr holds (NLoadImmInt _) _ _ =  True
+      native instr holds (NLoadImmRaw _) _ _ =  True
+      native instr holds (NLoadRealLit off _) _ _ =  off >= 0
+      native instr holds (NLoadStrLit off _) _ _ =  off >= 0
+      native instr holds (NLoadAdt0 off _) _ _ =  off >= 0
+      native instr holds (NCloneSlot s) _ _ =  s >= 0
+      native instr holds (NMoveSlot s) _ _ =  s >= 0
+      native instr holds (NPeekSlot s) _ _ =  s >= 0
+      native instr holds (NForgetSlot s) _ _ =  s >= 0
+      native instr holds (NStoreSlot s) _ _ =  s >= 0
+      native instr holds (NRebindSlot s) _ _ =  s >= 0
+      native instr holds (NCmmDropSlot s) _ _ =  s >= 0
+      native instr holds NDropVal _ _ =  True
+      native instr holds (NClearLocals a b) _ _ =  a >= 0 and b >= 0
+      native instr holds (NMatchInt s _) _ _ =  s >= 0
+      native instr holds (NMatchReal s off _) _ _ =  s >= 0 and off >= 0
+      native instr holds (NMatchStr s off _) _ _ =  s >= 0 and off >= 0
+      native instr holds (NMatchBool s _) _ _ =  s >= 0
+      native instr holds (NMatchEmpty s) _ _ =  s >= 0
+      native instr holds (NMatchNonEmpty s) _ _ =  s >= 0
+      native instr holds (NMatchTuple s _) _ _ =  s >= 0
+      native instr holds (NMatchAdt s off _ _) _ _ =  s >= 0 and off >= 0
+      native instr holds (NListHead s) _ _ =  s >= 0
+      native instr holds (NListTail s) _ _ =  s >= 0
+      native instr holds (NTupleGet s _) _ _ =  s >= 0
+      native instr holds (NAdtField s i) _ _ =  s >= 0 and i >= 0
+      native instr holds (NPackSeq _) _ _ =  True
+      native instr holds NAsBool _ _ =  True
+      native instr holds NNot _ _ =  True
+      native instr holds NOut _ _ =  True
+      native instr holds (NBinOp _ s) _ _ =  s >= 0
+      native instr holds (NAdtSet s i) _ _ =  s >= 0 and i >= 0
+      native instr holds (NMakeList s _) _ _ =  s >= 0
+      native instr holds (NMakeTuple s _) _ _ =  s >= 0
+      native instr holds (NMakeTensor s _) _ _ =  s >= 0
+      native instr holds (NMakeAdt off _ s _) _ _ =  off >= 0 and s >= 0
+      native instr holds (NEcho s _) _ _ =  s >= 0
+      native instr holds (NStrInterp s _) _ _ =  s >= 0
+      native instr holds (NIndex b i _) _ _ =  b >= 0 and i >= 0
+      native instr holds (NIndexSet b i _) _ _ =  b >= 0 and i >= 0
+      native instr holds (NSeqSelect off _) _ _ =  off >= 0
+      native instr holds (NEinsum s _ off _) _ _ =  s >= 0 and off >= 0
+      native instr holds (NTryEinsumReal s _ off _) _ _ =  s >= 0 and off >= 0
+      native instr holds (NHadamard _ s off _) _ _ =  s >= 0 and off >= 0
+      native instr holds NEnterRegion _ _ =  True
+      native instr holds (NExitRegion _) _ _ =  True
+      native instr holds (NCallFn fid s _) _ fids =  (key map has fids fid) and s >= 0
+      native instr holds (NCallBuiltin _ s _) _ _ =  s >= 0
+      native instr holds (NCallIndirect1 f a) _ _ =  f >= 0 and a >= 0
+      native instr holds (NCallIndirect2 f s) _ _ =  f >= 0 and s >= 0
+      native instr holds (NTailCall s _) _ _ =  s >= 0
+      native instr holds (NTailCallFn fid s _ _) _ fids =  (key map has fids fid) and s >= 0
+      native instr holds NReturn _ _ =  True
+      native instr holds NSysOs _ _ =  False
+      native instr holds NSysArch _ _ =  False
+      native instr holds (NIsPrim s _) _ _ =  s >= 0
+      native instr holds (NWord1Len s) _ _ =  s >= 0
+      native instr holds (NWord2Len s) _ _ =  s >= 0
+      native instr holds (NTensorDim s _) _ _ =  s >= 0
+      native instr holds (NIndexBorrowed b i _) _ _ =  b >= 0 and i >= 0
+      native instr holds (NTryCpuOp _ s _) _ _ =  s >= 0
+      native instr holds (NFused _ s off _) _ _ =  s >= 0 and off >= 0
+      native instr holds (NCallRuntime _ s _) _ _ =  False
+
+-- The faults of a program, in the order of the functions and of their instructions: a function the
+-- compiler adds that is not there, a number two functions have, a label a function defines twice, an
+-- instruction with an operand that names nothing. One walk for the numbers, one for each function.
 fn :: native program faults RNativeProg => [String]
-      native program faults (NativeProg _ _ _ _ fns _) =  list reverse (native fns faults fns [])
+      native program faults (NativeProg m s c b fns _) =
+        fids, twice = native fn numbers fns MapEmpty []
+        added = ([m, s, c, b] filter (f => not (key map has fids f))) map (f => "the program has no function " + (int to str f) + ", one the compiler adds")
+        again = (list reverse twice) map (f => "two functions of the program have the number " + (int to str f))
+        added :: again :: (list reverse (native fns faults fns fids []))
+
+-- The numbers of the functions, and those a function has that one before it had, the last first.
+fn :: native fn numbers [RNativeFn] (KeyMap Int Bool) [Int] => (KeyMap Int Bool) [Int]
+      native fn numbers [] seen twice =  (seen, twice)
+      native fn numbers ((NativeFn fid _ _ _ _):fs) seen twice =
+        | key map has seen fid => native fn numbers fs seen ([fid] :: twice)
+        | otherwise => native fn numbers fs (key map put seen fid True) twice
+
+-- The labels a function defines, and those it defines again, the last first.
+fn :: native labels [RNativeInstr] (KeyMap Int Bool) [Int] => (KeyMap Int Bool) [Int]
+      native labels [] seen twice =  (seen, twice)
+      native labels ((NLabel l):is) seen twice =
+        | key map has seen l => native labels is seen ([l] :: twice)
+        | otherwise => native labels is (key map put seen l True) twice
+      native labels (_:is) seen twice =  native labels is seen twice
 
 -- The faults of the functions, before `acc`, the last first.
-fn :: native fns faults [RNativeFn] [String] => [String]
-      native fns faults [] acc =  acc
-      native fns faults ((NativeFn _ name _ _ instrs):fs) acc =  native fns faults fs (native instr faults name instrs 0 acc)
+fn :: native fns faults [RNativeFn] (KeyMap Int Bool) [String] => [String]
+      native fns faults [] _ acc =  acc
+      native fns faults ((NativeFn _ name _ _ instrs):fs) fids acc =
+        labels, twice = native labels instrs MapEmpty []
+        defined = (twice map (l => "the function '" + name + "' defines the label " + (int to str l) + " twice")) :: acc
+        native fns faults fs fids (native instr faults name instrs 0 labels fids defined)
 
-fn :: native instr faults String [RNativeInstr] Int [String] => [String]
-      native instr faults _ [] _ acc =  acc
-      native instr faults name (i:is) k acc =
-        | native names held i => native instr faults name is (k + 1) acc
-        | otherwise => native instr faults name is (k + 1) (["the function '" + name + "' has at instruction " + (int to str k) + " a slot, function, text or field that the lowering did not record"] :: acc)
+-- One fault for each instruction with something wrong, naming the function, the place of the
+-- instruction and what is wrong, before `acc`, the last first. Each instruction is checked by a direct
+-- call: a closure called for each instruction (1.1.68.28, before it was replaced) made the self-build
+-- 2 s slower (FR-COMP-047 p11).
+fn :: native instr faults String [RNativeInstr] Int (KeyMap Int Bool) (KeyMap Int Bool) [String] => [String]
+      native instr faults _ [] _ _ _ acc =  acc
+      native instr faults name (i:is) k labels fids acc =
+        | native instr holds i labels fids => native instr faults name is (k + 1) labels fids acc
+        | otherwise => native instr faults name is (k + 1) labels fids (["the function '" + name + "' has at instruction " + (int to str k) + " " + (native instr why i)] :: acc)

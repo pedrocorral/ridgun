@@ -31,7 +31,7 @@ fn :: main => ()
       main =  probe (list nth or (cli args) 1 "")
 
 fn :: calling Int => RNativeProg
-      calling fid =  NativeProg 1 2 3 4 [NativeFn 5 "ghost fn" 0 2 [NCallFn fid 0 0, NReturn]] ""
+      calling fid =  NativeProg 1 2 3 4 (([1, 2, 3, 4] map (f => NativeFn f "added" 0 1 [NReturn])) :: [NativeFn 5 "ghost fn" 0 2 [NCallFn fid 0 0, NReturn]]) ""
 
 fn :: probe String => ()
       probe "known" =  echo (list len (native program faults (calling 5)))

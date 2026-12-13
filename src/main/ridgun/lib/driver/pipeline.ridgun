@@ -77,14 +77,13 @@ fn :: build native target after check BuildOptions RProgram String String [RType
           t0 = timing now
           nprog, seen = lower program to native prog infos
           timing report "lower to native code" t0 timing now
-          build native target lowered opts prog nprog (seen :: (native program faults nprog)) output_bin target_arch
+          build native target lowered opts prog nprog seen output_bin target_arch
       build native target after check _ _ _ _ errs _ =
         echo (format type errors errs)
         1
 
--- The faults of the compiler that the lowering saw or the verifier of its program found stop the
--- build before any back end; else the code of the processor operations is written once (its errors
--- and its text come from the same run).
+-- The faults of the compiler that the lowering saw stop the build; else the code of the processor
+-- operations is written once (its errors and its text come from the same run).
 fn :: build native target lowered BuildOptions RProgram RNativeProg [String] String String => Int
       build native target lowered opts prog nprog [] output_bin target_arch =
         fns = program fn defs prog
@@ -123,10 +122,35 @@ fn :: build native target supported BuildOptions RNativeProg [String] String Str
 -- The target decides the back end, and `sys os` and `sys arch` read it (ADR-0032 rule 4).
 fn :: build for target BuildOptions RTarget RNativeProg String String String => Int
       build for target opts tg nprog cpu_ir output_bin t =
-        | (target format tg) == "llvm" => build llvm x8664 executable opts (on target tg nprog) cpu_ir output_bin
         | (target format tg) == "" => unknown target error t
         | target needs page hashes tg => unsigned target error t
-        | otherwise => file for format (ir runtime on opts) (target format tg) (target arch tg) (on target tg nprog) -> write elf64 executable output_bin _
+        | otherwise => build targeted opts tg (on target tg nprog) cpu_ir output_bin
+
+-- The verifier of the native program runs on the program the back end gets: a fault stops the build
+-- with an internal error (`native program faults`); else the back end of the target writes it.
+fn :: build targeted BuildOptions RTarget RNativeProg String String => Int
+      build targeted opts tg tprog cpu_ir output_bin =  (verified tprog) ->
+        | [] => build on back end opts tg tprog cpu_ir output_bin
+        | faults => internal errors said faults
+
+-- The faults of the native program, with the time the verifier took (`--timings`).
+fn :: verified RNativeProg => [String]
+      verified tprog =
+        t0 = timing now
+        faults = native program faults tprog
+        timing report "verify the native program" t0 timing now
+        faults
+
+fn :: build on back end BuildOptions RTarget RNativeProg String String => Int
+      build on back end opts tg tprog cpu_ir output_bin =
+        | (target format tg) == "llvm" => build llvm x8664 executable opts tprog cpu_ir output_bin
+        | otherwise => file for format (ir runtime on opts) (target format tg) (target arch tg) tprog -> write elf64 executable output_bin _
+
+-- A target whose image needs page hashes the compiler cannot write (`target needs page hashes`).
+fn :: unsigned target error String => Int
+      unsigned target error t =
+        echo "[ridgunc build] Error: the target '{t}' needs a code signature with the SHA-256 of each page of the file, and the compiler has no SHA-256 (FR-COMP-034 AC-5): a signature it wrote would not match the pages. Build for another target"
+        1
 
 fn :: unknown target error String => Int
       unknown target error t =
@@ -191,14 +215,26 @@ fn :: build native so after check RProgram String String [RTypeError] [RFactOf] 
 fn :: build native so checked RProgram String String [RFactOf] [RTypeError] => Int
       build native so checked prog output_so target_arch infos [] =
         nprog, seen = lower library to native prog infos
-        build native so lowered nprog (seen :: (native program faults nprog)) output_so target_arch
+        build native so lowered nprog seen output_so target_arch
       build native so checked prog _ _ _ errs =
         echo (build errors text prog errs)
         1
 
 fn :: build native so lowered RNativeProg [String] String String => Int
-      build native so lowered nprog [] output_so target_arch =  write so bytes (emit so elf for target nprog target_arch) output_so target_arch
+      build native so lowered nprog [] output_so target_arch =  build so for target (target named target_arch) nprog output_so target_arch
       build native so lowered _ faults _ _ =  internal errors said faults
+
+-- A target whose image needs page hashes is refused; else the program on the target, if the verifier
+-- finds no fault in it, is written.
+fn :: build so for target RTarget RNativeProg String String => Int
+      build so for target tg nprog output_so t =
+        | target needs page hashes tg => unsigned target error t
+        | otherwise => build so targeted tg (on target tg nprog) output_so t
+
+fn :: build so targeted RTarget RNativeProg String String => Int
+      build so targeted tg tprog output_so t =  (verified tprog) ->
+        | [] => write so bytes (so for format (target format tg) (target arch tg) tprog) output_so t
+        | faults => internal errors said faults
 
 -- Only the Mach-O and PE targets emit a shared library. A Linux shared object is refused
 -- (ADR-0016): the ELF file had no dynamic section and exported nothing a program could call.

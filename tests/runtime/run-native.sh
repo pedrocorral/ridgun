@@ -5,7 +5,9 @@
 # faults the lowering records, beside their unit checks (src/test/ridgun/test native verifier.ridgun):
 #   result, errors, neighbours: the unit checks pass (see the test);
 #   targets: on LLVM (x86_64-linux) and on the pure x86-64 encoder (x86_64-elf);
-#   speed:   the verifier is linear: 400 000 functions take less than 3 times 200 000, plus 300 ms;
+#   speed:   `on target` and the verifier, over a program of n functions of which every other one
+#            asks for the target (`sys os`), grow as n log n: 400 000 functions take less than 3
+#            times 200 000, plus 300 ms (2 670 ms and 1 283 ms on 2026-12-13, 1.1.68.28);
 #   memory:  the peak resident memory of 400 000 functions is less than 2.5 times that of 200 000.
 # Run from the repository root:  sh tests/runtime/run-native.sh     RIDGUNC=/path/to/ridgunc
 set -u

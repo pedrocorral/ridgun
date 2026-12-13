@@ -1800,13 +1800,33 @@ fn :: lower kind to native RLowerKind RProgram [RFactOf] => RNativeProg [String]
         lower cpu program to native kind (Program fns tys dp faults) infos (cpu operation names fns fns [])
 
 -- `sys os` and `sys arch` are the constructors of the target: `NSysOs` and `NSysArch` become a
--- load of that constructor, once, before any back end (ADR-0032 rules 3 and 4).
+-- load of that constructor, once, before any back end (ADR-0032 rules 3 and 4). A function with
+-- neither keeps its instructions as they are, with no copy: few functions ask for the target. Each
+-- walk calls its function directly: up to 1.1.68.27 a closure for each function and one for each
+-- instruction (`map`), and a copy of every instruction, took 1.1 s of the self-build.
 fn :: on target RTarget RNativeProg => RNativeProg
       on target tg (NativeProg main_fid spawn_fid call2_fid binop_fid fns rodata_str) =
-        NativeProg main_fid spawn_fid call2_fid binop_fid (fns map (f => on target fn tg f)) rodata_str
+        NativeProg main_fid spawn_fid call2_fid binop_fid (on target fns tg fns []) rodata_str
+
+fn :: on target fns RTarget [RNativeFn] [RNativeFn] => [RNativeFn]
+      on target fns _ [] acc =  list reverse acc
+      on target fns tg (f:fs) acc =  on target fns tg fs ([on target fn tg f] :: acc)
 
 fn :: on target fn RTarget RNativeFn => RNativeFn
-      on target fn tg (NativeFn fid name arity nslots instrs) =  NativeFn fid name arity nslots (instrs map (i => on target instr tg i))
+      on target fn tg (NativeFn fid name arity nslots instrs) =
+        | asks the target instrs => NativeFn fid name arity nslots (on target instrs tg instrs [])
+        | otherwise => NativeFn fid name arity nslots instrs
+
+-- True when an instruction is `sys os` or `sys arch`.
+fn :: asks the target [RNativeInstr] => Bool
+      asks the target [] =  False
+      asks the target (NSysOs:_) =  True
+      asks the target (NSysArch:_) =  True
+      asks the target (_:is) =  asks the target is
+
+fn :: on target instrs RTarget [RNativeInstr] [RNativeInstr] => [RNativeInstr]
+      on target instrs _ [] acc =  list reverse acc
+      on target instrs tg (i:is) acc =  on target instrs tg is ([on target instr tg i] :: acc)
 
 fn :: on target instr RTarget RNativeInstr => RNativeInstr
       on target instr tg NSysOs   =  base pool ctor (target os tg)
