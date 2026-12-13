@@ -133,9 +133,15 @@ No stage prints or exits: each gives its result and a list of `Diag`; `driver/re
 - Self-build, three pairs interleaved: installed 1.1.68.28 26.6, 26.7, 27.0 s, peaks 1 783 104,
   1 787 356, 1 790 468 KB; 1.1.68.29 27.0, 26.9, 26.9 s, peaks 1 785 808, 1 786 368, 1 785 828 KB: the
   means differ by 0.13 s and no memory, inside the spread of each compiler.
+- 2026-12-13, the gate once at the end of the step (`sh tests/gate.sh`, at 436933d, 1.1.68.31):
+  fixed point OK, ratchets 0 over their line (I/O 0), imports, driver, native, back-tables,
+  target-refusals, loader-world and every other group hold. GATE-FAIL only on faults open before the
+  task: the `stable` build (with it `build tool` and `prompt of stable`), E47 (one case that must not
+  build), E50 (one case as a dependency); and `dependents`, which needs a folder beside the checkout
+  that the work tree it ran in does not have.
 
 ## Exact next actions
-1. The gate once, then close the task (`aix task done`), with TASK-0170.
+1. None: closed. Step 1 of 08 goes on in TASK-0171 (split in TASK-0178 to TASK-0185).
 
 ## Decisions / open questions
 - The design (docs/compiler/design) is the owner's: it is read and followed, never edited. Where it seems wrong, the case goes to FINDINGS.
@@ -150,10 +156,10 @@ No stage prints or exits: each gives its result and a list of `Diag`; `driver/re
   adapter at the edge (both reasons above); spans added to the old trees now (the trees steps 2 and
   3 replace, written twice).
 ## Definition of done checklist
-- [ ] Closed when: The I/O ratchet is 0 outside `driver/`; every stage is a function the driver calls (08 step 0, closed when).
-- [ ] Every new or moved function has its test at its stage (values in, values out)
-- [ ] The compiler built by itself builds itself to the same bytes (fixed point)
-- [ ] The gate is green, apart from the faults open before the task (FINDINGS), each named
-- [ ] No ratchet of 01 §9 went up; the lines of the ratchets lowered where a count fell
-- [ ] Installed (bin/ridgunc), committed (+0.0.0.1), docs/compiler/*.md say what is true
-- [ ] Nothing of docs/compiler/design edited
+- [x] Closed when: The I/O ratchet is 0 outside `driver/`; every stage is a function the driver calls (08 step 0, closed when).
+- [x] Every new or moved function has its test at its stage (values in, values out)
+- [x] The compiler built by itself builds itself to the same bytes (fixed point)
+- [x] The gate is green, apart from the faults open before the task (FINDINGS), each named
+- [x] No ratchet of 01 §9 went up; the lines of the ratchets lowered where a count fell
+- [x] Installed (bin/ridgunc), committed (+0.0.0.1), docs/compiler/*.md say what is true
+- [x] Nothing of docs/compiler/design edited
