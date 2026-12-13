@@ -1,0 +1,111 @@
+-- Proof of form for stage 6 (the checks): every combiner over empty leaves.
+import compose
+
+type TExpr   = TNode Int [TExpr]
+type TFn     = sym: Int, body: TExpr
+type Program = Program [TFn] [Int]
+type Marks   = Marks Int
+type Facts   = Facts [Marks]
+type Rows    = Rows Int
+
+fn :: functions Program     => [TFn]
+      functions (Program fs _) =  fs
+
+fn :: symbols Program       => [Int]
+      symbols (Program _ ss) =  ss
+
+fn :: kids TExpr        => [TExpr]
+      kids (TNode _ ks) =  ks
+
+-- walk family, level 1 through `kids`: every node for which the selector gives something
+fn :: sites TExpr (TExpr => [B]) => [B]
+      sites n     pick            =  (pick n) :: (flat ((kids n) map (k => sites k pick)))
+
+fn :: program sites Program (TExpr => [B]) => [B]
+      program sites p       pick           =  flat ((functions p) map (f => sites (body f) pick))
+
+fn :: components [Int Int] => [[Int]]
+      components edges     =  [edges map ((a b) => a)]
+
+-- leaves
+fn :: calls of Program => [Int Int]
+      calls of _       =  []
+fn :: no facts Program => Facts
+      no facts _       =  Facts []
+fn :: mark function Int Facts => Facts
+      mark function _   t     =  t
+fn :: settled Facts      => Int
+      settled (Facts ms) =  0
+fn :: as match TExpr => [TExpr]
+      as match n     =  [n]
+fn :: as par TExpr => [TExpr]
+      as par n     =  []
+fn :: as dropped TExpr => [TExpr]
+      as dropped n     =  []
+fn :: matrix of TExpr => Rows
+      matrix of _     =  Rows 0
+fn :: missing values Rows => [Diag]
+      missing values _    =  []
+fn :: useless arms Rows => [Diag]
+      useless arms _    =  []
+fn :: idle line TExpr Facts => [Diag]
+      idle line _     _     =  []
+fn :: par conflicts TExpr Facts => [Diag]
+      par conflicts _     _     =  []
+fn :: use after send TFn Facts => [Diag]
+      use after send _   _     =  []
+fn :: idem rule Int => [Diag]
+      idem rule _   =  []
+fn :: opaque rule Int => [Diag]
+      opaque rule _   =  []
+
+-- combiners
+fn :: check program Program => Out Facts
+      check program p       =  marks p -> (facts => faults (program faults p facts) facts)
+
+fn :: marks Program => Facts
+      marks p       =  calls of p -> components -> settle over (no facts p) with mark function by settled
+
+fn :: program faults Program Facts => [Diag]
+      program faults p       facts =
+        || cover p         -> a
+        || idle lines p facts -> b
+        || safety p facts  -> c
+        || declarations p  -> d
+        flat [a, b, c, d]
+
+fn :: cover Program => [Diag]
+      cover p       =  program sites p as match each check match -> flat
+
+fn :: check match TExpr => [Diag]
+      check match m     =  matrix of m -> (rows => match faults rows)
+
+fn :: match faults Rows => [Diag]
+      match faults rows =
+        || missing values rows -> a
+        || useless arms rows   -> b
+        flat [a, b]
+
+fn :: idle lines Program Facts => [Diag]
+      idle lines p       facts =  program sites p as dropped each (l => idle line l facts) -> flat
+
+fn :: safety Program Facts => [Diag]
+      safety p       facts =
+        || program sites p as par each (b => par conflicts b facts) -> flat -> a
+        || functions p each (f => use after send f facts) -> flat          -> b
+        flat [a, b]
+
+fn :: declarations Program => [Diag]
+      declarations p       =  symbols p each declaration faults -> flat
+
+fn :: declaration faults Int => [Diag]
+      declaration faults s   =
+        || idem rule s   -> a
+        || opaque rule s -> b
+        flat [a, b]
+
+fn :: main => ()
+      main =
+        p = Program [TFn 1 (TNode 0 [TNode 1 []])] [1]
+        res = check program p
+        echo (settled (value res))

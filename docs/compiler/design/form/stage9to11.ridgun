@@ -1,0 +1,143 @@
+-- Proof of form for stages 9, 10 and 11 (layout, select and encode, write): every combiner over empty leaves.
+import compose
+
+-- M and L (stubs)
+type MRhs   = Make Int | Part Int | Prim Int | CallOf Int | Count Int | Loop Int
+type MBody  = Let Int MRhs MBody | Join Int MBody MBody | Jump Int | Switch Int [MBody] | Ret Int
+type MFn    = sym: Int, body: MBody
+type LStmt  = Set Int Int | CallRt Int | Block Int [LStmt] | Leave Int | Return Int
+type LFn    = LFn Int Int [LStmt]
+type Pool   = Pool [Int]
+type Words  = fns: [LFn], pool: Pool
+type Ins    = Ins Int
+type Asm    = Asm [Int] [Int]
+type Code   = Code Int [Int]
+type Object = Object [Code] Pool
+type Image  = Image [Int]
+type Format = Elf | Pe | Wasm
+type Target = format: Format, loops: Bool, put: (Int => [Ins]), encode: (Ins => [Int])
+
+-- level 2 (stubs): operations of M and of L
+fn :: fold body MBody (MBody [B] => B) => B
+      fold body b     f                =  f b []
+fn :: live after MFn => [Int]
+      live after _   =  []
+fn :: linear [LStmt] => [LStmt]
+      linear ss      =  ss
+
+-- leaves of stage 9
+fn :: make words Int Int => [LStmt]
+      make words v   s   =  [CallRt s, Set v 0]
+fn :: part words Int Int => [LStmt]
+      part words v   k   =  [Set v k]
+fn :: prim words Int Int => [LStmt]
+      prim words v   op  =  [Set v op]
+fn :: call words Int Int => [LStmt]
+      call words v   s   =  [CallRt s]
+fn :: count words Int Int => [LStmt]
+      count words v   e   =  [CallRt e]
+fn :: loop nest Int Int => [LStmt]
+      loop nest v   l   =  [Set v l]
+fn :: loop wire Int Int => [LStmt]
+      loop wire v   l   =  [CallRt l]
+fn :: join block Int [[LStmt]] => [LStmt]
+      join block l   kids      =  [Block l (flat kids)]
+fn :: jump words Int => [LStmt]
+      jump words l   =  [Leave l]
+fn :: switch words Int [[LStmt]] => [LStmt]
+      switch words v   kids      =  flat kids
+fn :: return words Int => [LStmt]
+      return words v   =  [Return v]
+fn :: with slots [LStmt] MFn [Int] => LFn
+      with slots ss      f   live  =  LFn (sym f) 0 ss
+fn :: pool of [MFn] => Pool
+      pool of _     =  Pool []
+
+-- leaves of stage 10
+fn :: statement ins LStmt Target => [Ins]
+      statement ins _     t      =  (put t) 0
+fn :: empty asm => Asm
+      empty asm =  Asm [] []
+fn :: place Asm [Int] => Asm
+      place a   _     =  a
+fn :: resolve Asm => Asm
+      resolve a   =  a
+fn :: code of Asm LFn => Code
+      code of _   _   =  Code 0 []
+fn :: object of [Code] Pool => Object
+      object of cs     pool =  Object cs pool
+
+-- leaves of stage 11
+fn :: lay out [Object] Target => Image
+      lay out _        _      =  Image []
+fn :: place symbols Image => Image
+      place symbols i     =  i
+fn :: apply relocations Image => Out Image
+      apply relocations i     =  plain i
+fn :: elf file Image => [Int]
+      elf file _     =  []
+fn :: pe file Image => [Int]
+      pe file _     =  []
+fn :: wasm module Image => [Int]
+      wasm module _     =  []
+
+-- combiners of stage 9
+fn :: to words [MFn] Target => Words
+      to words fs    t      =
+        || fs each (f => layout function f t) -> fns
+        || pool of fs                         -> pool
+        Words fns pool
+
+fn :: layout function MFn Target => LFn
+      layout function f   t      =  fold body (body f) (n kids => node words n kids t) -> with slots f (live after f)
+
+fn :: node words MBody [[LStmt]] Target => [LStmt]
+      node words (Let v rhs _)  kids t =  flat ([rhs words rhs v t] :: kids)
+      node words (Join l _ _)   kids _ =  join block l kids
+      node words (Jump l)       _    _ =  jump words l
+      node words (Switch v _)   kids _ =  switch words v kids
+      node words (Ret v)        _    _ =  return words v
+
+fn :: rhs words MRhs Int Target => [LStmt]
+      rhs words (Make s)   v _ =  make words v s
+      rhs words (Part k)   v _ =  part words v k
+      rhs words (Prim op)  v _ =  prim words v op
+      rhs words (CallOf s) v _ =  call words v s
+      rhs words (Count e)  v _ =  count words v e
+      rhs words (Loop l)   v t =  loop words l v (loops t)
+
+fn :: loop words Int Int Bool => [LStmt]
+      loop words l   v   True  =  loop nest v l
+      loop words l   v   False =  loop wire v l
+
+-- combiners of stage 10 (the pure generators)
+fn :: machine code Words Target => Object
+      machine code w     t      =  (fns w) each (f => function code f t) -> object of (pool w)
+
+fn :: function code LFn          Target => Code
+      function code (LFn n p ss) t      =  linear ss -> select t -> assemble t -> code of (LFn n p ss)
+
+fn :: select [LStmt] Target => [Ins]
+      select ss      t      =  ss each (s => statement ins s t) -> flat
+
+fn :: assemble [Ins] Target => Asm
+      assemble is    t      =  is each (encode t) -> fold (a bytes => place a bytes) empty asm -> resolve
+
+-- combiners of stage 11
+fn :: write file [Object] Target => Out [Int]
+      write file objs     t      =  link objs t -> give (image => file bytes image (format t))
+
+fn :: link [Object] Target => Out Image
+      link objs     t      =  lay out objs t -> place symbols -> apply relocations
+
+fn :: file bytes Image Format => [Int]
+      file bytes i     Elf    =  elf file i
+      file bytes i     Pe     =  pe file i
+      file bytes i     Wasm   =  wasm module i
+
+fn :: main => ()
+      main =
+        t = Target Elf True (x => [Ins x]) (i => [0])
+        obj = machine code (to words [MFn 1 (Let 1 (Make 2) (Ret 1))] t) t
+        out = write file [obj] t
+        echo ((value out) fold (n b => n + 1) 0)

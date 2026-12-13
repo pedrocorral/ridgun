@@ -10,6 +10,9 @@ read_when: Before designing or writing any function of the compiler; before revi
 This file is laws VI and VII of `STONE.md` made concrete. It limits no size: not the length of a
 function, not the number of its arguments, not the depth of its calls.
 
+It is not a figure. The joining of every stage is written in Ridgun over empty leaves, in `form/`,
+and builds with the installed compiler: `10` to `15` are those files as documents.
+
 ## Why this file exists
 The audit found almost no function that is wrong on its own. The dirt is in three places, and none of
 them is inside a function:
@@ -43,10 +46,11 @@ written, it is looked for here; a problem that is not here and occurs in two pla
 **Level 1**
 | Part | The problem it solves | Used by |
 |---|---|---|
-| `common/compose`: `line`, `each`, `fold`, `until stable`; `Out` with `then`, `gather`, `plain` | Joining functions; carrying diagnostics beside a value | Every combiner of every stage |
-| `walk`, `map kids`, `fold`, given the `kids` of a tree (03 §9) | Visiting every node of a tree | Every pass over S, N, T and M; every printer; every verifier |
-| `common/graph`: `components` (Tarjan), their order | Groups and order in a graph that may have cycles | The marks (05); parameter modes and the order of inlining (06); the chunks of LLVM (07); the cycles of imports (`ridgunc lint`) |
-| `until stable` over `components` | The least fixed point on a finite lattice | Each mark (05); the parameter modes (06); the order of inlining (06) |
+| `common/compose`: `each`, `flat`, `fold`, `until stable … by`; `Out` with `plain`, `then`, `give`, `gather`, `faults` | Joining functions; carrying diagnostics beside a value | Every combiner of every stage |
+| The walk family, given the `kids` of a tree (03 §9): `map tree`, `fold tree`, `sites` (every node a selector takes), `hand down` (a value passed from each node to its parts) | Visiting every node of a tree | Every pass over S, N, T and M; every printer and verifier; what is wanted of each node (11); every `Match`, `Par`, lambda (12, 13) |
+| `common/graph`: `components` (Tarjan), their order | Groups and order in a graph that may have cycles | The marks (12); parameter modes and the order of inlining (13); the lines of a `Par` (12); the chunks of LLVM (07); the cycles of imports (`ridgunc lint`) |
+| `settle over … with … by` | The least table over the components of a graph, callees first | The marks, all in one lattice (12); the parameter modes (13) |
+| `closure from` | Everything reached from some roots, the neighbours given by a function | The graph of files and the closure of `export` (15); what a build reaches (13) |
 | `common/map` | Finding by number, finding by text | Everywhere a thing is looked up |
 
 **Level 2**
@@ -55,7 +59,10 @@ written, it is looked for here; a problem that is not here and occurs in two pla
 | The one `Type`, with its operations and its printer | What a type is | Inference and the checks (05), lowering (06), layout (07), every message |
 | `Sig`, read once from a declaration | What a function takes and gives | Declaring and reading names (04), inference (05) |
 | The trie of templates and `readings` | Which names fit a row of items | Every tier of a scope, every module alias; expressions and patterns alike (10) |
-| The matrix of patterns: `specialise`, `default` (Maranget) | Which values a set of rows covers | The cover check (05) and the decision trees of lowering (06) |
+| The matrix of patterns: `specialise`, `default` (Maranget) | Which values a set of rows covers | The cover check (12) and the decision trees of lowering (13) |
+| `value parts` of a node of N and T | Which parts give the value of a node | What is wanted of a branch (11); the last position of a body (13) |
+| `live after` and `recursion shape` of M | Which variables are used later; how a function that calls itself runs | Ownership (13) and the slots of a frame (14); a counted loop (13) and the jump of a tail call (14) |
+| `linear` of L | Structured control as labels and jumps | x86-64, ARM64 and LLVM (14); wasm reads L as it is |
 | The tables, one row for each key (01 D6) | A fact about an operator, a built-in, a runtime entry, a target | Every stage asks the row; none tests the name |
 | `common/repr` | How a value lies in memory | Lowering (06), layout and selection (07) |
 | `select` driven by a `TargetCode`; the one assembler with labels and fixups | Instructions for a machine; bytes whose references are known late | Every target: a target is a row and a `TargetCode`, not a copy of the generator |
@@ -101,9 +108,25 @@ Every combiner is one of these. They are functions (or forms) of `common/compose
 | **until stable** | repeat a step on a value of a finite lattice until it does not change | `start until stable step` |
 | **walk** | one function on every node of a tree, through that tree's `kids` | `tree walk f` |
 
+| **beside** | several functions on the same value, none reading another; their results joined | the `\|\|` lines of the language, then one function over their results |
+
 A recursion written by hand, a function that calls itself with an accumulator, a function named
 `… step`, `… cont`, `finish …`: each is one of these written badly, or a leaf. A shape that is truly
-missing is a general part like any other: it gets a row in §2 and is written once.
+missing is a general part like any other: it gets a row in §2 and is written once. (`beside` was
+found that way, composing stages 5 and 6.)
+
+**How a combiner is written** (facts of the language, found by compiling the joining):
+- The value that flows is the **first** parameter of every function; what it is read against (the
+  environment, the target, the symbols) comes after. A pipe gives its value there.
+- A line that goes on ends in `->`.
+- There is no partial application: a combiner hands the other arguments through a lambda that does
+  nothing else, `(x => f x env)`.
+- A `line` may name the result of each step and end in the constructor of what it makes (a rule of
+  the grammar, 15).
+- When the code of a step encloses the code of what follows it (lowering, 13), the line is written
+  with the rest handed to each step: `step x (r => rest r)`.
+So the body of a combiner holds calls, such lambdas, and constructors. It holds no test, no
+arithmetic and no literal.
 
 ## 6. Bound to one place, or general: nothing between
 - A function **bound to a place** has one caller. It may know its place.
@@ -116,7 +139,8 @@ missing is a general part like any other: it gets a row in §2 and is written on
 So the calls of a stage are a **tree** of bound functions that rests on shared parts.
 - **Knots.** A tree of the language is read by a function that calls itself on the parts: an
   expression holds expressions. Such an entry is a *knot*. A stage declares its knots, at most one for
-  each tree it reads. Apart from its knots, the stage has no cycle.
+  each tree it reads or makes. Apart from its knots, the stage has no cycle. Where the walk family
+  can carry the recursion, there is no knot at all: stages 5, 6, 8, 9, 10 and 11 have none.
 
 A drawing of the stage is therefore possible, and is part of its design (10 has one).
 
@@ -130,8 +154,9 @@ A drawing of the stage is therefore possible, and is part of its design (10 has 
   word that binds a local); one leaf at the end gives the dense numbers.
 - **One form for a result that may carry errors:** `Out T = value: T, diags: [Diag]`, with `x then f`
   (give the value of `x` to `f`, keep the diagnostics of both), `gather outs` (a list of `Out` to an
-  `Out` of the list) and `plain v`. No function takes an `Out` apart by hand, so there is nothing to
-  `finish`, `wrap` or `prepend`.
+  `Out` of the list), `x give f` (a function that cannot fail, on the value), `plain v` and
+  `faults ds v`. No function takes an `Out` apart by hand, so there is nothing to `finish`, `wrap`
+  or `prepend`.
 
 ## 8. The composition file
 Each stage folder has one file, `compose.ridgun`, which holds:
@@ -157,14 +182,15 @@ the tree does not have, or a part the table does not have, stops and says so; it
 | # | Rule | Checked by |
 |---|---|---|
 | K1 | A function is a combiner (in `compose.ridgun`) or a leaf (elsewhere), by where it is | the file it is in |
-| K2 | A combiner's body is one shape of §5 over names; it has no literal but a constructor | `ridgunc lint`, on S |
+| K2 | A combiner's body is one shape of §5: calls, lambdas that only hand arguments on, constructors; no test, arithmetic or literal | `ridgunc lint`, on S |
 | K3 | A call goes down: a leaf calls no combiner and no other leaf of its stage; level 1 imports nothing of level 2; no stage imports to its right | `ridgunc lint`, on the names of N and the import lines |
 | K4 | A function has one caller, or it is listed as general (§2) or shared (§8) | `ridgunc lint`, the call graph of the folder |
 | K5 | A stage has no cycle of calls but its declared knots | the same graph (`common/graph`) |
 | K6 | The signature of each leaf in the source equals the one in `compose.ridgun` | `ridgunc lint` |
 | K7 | Each leaf and each general part has tests of its own: values in, values out | the test folder mirrors them |
 | K8 | `compose.ridgun` and the design file of the stage change in the same commit | the gate, by the names of the files |
-| K9 | No function but `then`, `gather`, `plain` builds or opens an `Out` | `ridgunc lint`, on the constructor |
+| K9 | No function but those of `common/compose` builds or opens an `Out` | `ridgunc lint`, on the constructor |
+| K12 | The composition of every stage builds over empty leaves (`form/`), and the real `compose.ridgun` has the same combiners | the gate: `ridgunc check` on each file of `form/` |
 | K10 | A general or shared part takes no flag for its caller, and its job is said without the words of a user (§3) | review: the first question a reader asks |
 | K11 | No second solution of a problem that has a row in §2 | review; for the walks, 01 F7 by `ridgunc lint` |
 
@@ -184,6 +210,7 @@ What it does not stop: a leaf that is wrong, or ugly, inside. That is local, fou
 and rewritten without touching anything else. That trade is the point.
 
 ## 11. How a stage is designed with this
+Each of `10` to `15` was made this way, and has the same eight sections.
 1. Write the types that go in and out (03).
 2. **Name its problems.** For each: is it a row of §2? Then the stage uses that part. Is it new and
    general? Then it gets a row and is designed as a part, on the lowest level that can hold it.
@@ -193,4 +220,5 @@ and rewritten without touching anything else. That trade is the point.
 5. Find what two branches both need. It is shared: state it without the words of either (§3).
 6. Draw the tree. Each function is bound to one place or listed as shared; the knots are few.
 7. Read each `never` line against the functions beside it: no two own the same rule.
-8. Only then is a body given to someone to write.
+8. Write the joining over empty leaves and build it (`form/`).
+9. Only then is a body given to someone to write.

@@ -1,0 +1,122 @@
+-- Proof of form for stage 7 (lowering T to M): every combiner over empty leaves.
+import compose
+
+type MAtom = Var Int | Num Int
+type MRhs  = Use MAtom | Call Int [MAtom]
+type MBody = Let Int MRhs MBody | Join Int [Int] MBody MBody | Jump Int [MAtom] | Switch MAtom [MBody] | Ret MAtom | TailCall Int [MAtom]
+type MFn   = MFn Int MBody
+type K     = KRet | KJump Int | KBind (MAtom => MBody)
+
+type TExpr = id: Int, is: TKind
+type TKind = Lit Int | TCall Int [TExpr] | Then TExpr TExpr | TLet Int TExpr TExpr | TSet Int TExpr TExpr | Match [TExpr] [TExpr] | Lambda TExpr | Par [TExpr] TExpr
+type TFn   = sym: Int, body: TExpr
+type Piece = name: Int, code: TExpr
+type Env   = Env Int
+type Class = Atom MAtom | Value [TExpr] | Seq TExpr TExpr | Bind Int TExpr TExpr | Assign Int TExpr TExpr | Choice [TExpr] [TExpr]
+type Decision = Leaf Int | Test Int [Decision] | Guard Int TExpr Decision Decision
+
+-- level 2 (stubs): the walk family on T and on the decision tree
+fn :: map tree TExpr (TExpr => TExpr) => TExpr
+      map tree n     f                =  f n
+fn :: number nodes TExpr => TExpr
+      number nodes n     =  n
+fn :: sites TExpr (TExpr => [B]) => [B]
+      sites n     pick            =  pick n
+
+-- leaves
+fn :: plain form TExpr => TExpr
+      plain form n     =  n
+fn :: as lambda TExpr => [TExpr]
+      as lambda _     =  []
+fn :: unit of function TFn => Piece
+      unit of function f   =  Piece (sym f) (body f)
+fn :: unit of lambda TExpr => Piece
+      unit of lambda n     =  Piece (id n) n
+fn :: class of TExpr => Class
+      class of n     =  (is n) ->
+        | Lit v       => Atom (Num v)
+        | TCall _ xs  => Value xs
+        | Then a b    => Seq a b
+        | TLet l a b  => Bind l a b
+        | TSet l a b  => Assign l a b
+        | Match es as => Choice es as
+        | Lambda _    => Value []
+        | Par _ r     => Value [r]
+fn :: rhs of TExpr [MAtom] Env => MRhs
+      rhs of n     atoms   _   =  Call (id n) atoms
+fn :: deliver K MRhs TExpr => MBody
+      deliver KRet      rhs n =  Let (id n) rhs (Ret (Var (id n)))
+      deliver (KJump l) rhs n =  Let (id n) rhs (Jump l [Var (id n)])
+      deliver (KBind f) rhs n =  Let (id n) rhs (f (Var (id n)))
+fn :: bind local Int MAtom MBody => MBody
+      bind local l   a     rest  =  Let l (Use a) rest
+fn :: set local Int MAtom MBody => MBody
+      set local l   a     rest  =  Let l (Use a) rest
+fn :: with exit K TExpr (K => MBody) => MBody
+      with exit KRet      _ inner =  inner KRet
+      with exit (KJump l) _ inner =  inner (KJump l)
+      with exit (KBind f) n inner =  Join (id n) [id n] (f (Var (id n))) (inner (KJump (id n)))
+fn :: arm join TExpr MBody MBody => MBody
+      arm join arm   code  inner =  Join (id arm) [] code inner
+fn :: decide TExpr [MAtom] => Decision
+      decide _     _       =  Leaf 0
+fn :: jump to arm Int => MBody
+      jump to arm a   =  Jump a []
+fn :: switch of Int [MBody] => MBody
+      switch of col cases   =  Switch (Var col) cases
+fn :: guard switch MAtom Int MBody => MBody
+      guard switch c     arm no    =  Switch c [Jump arm [], no]
+fn :: function of MBody Piece => MFn
+      function of code  u    =  MFn (name u) code
+fn :: idem symbols [TFn] => [Int]
+      idem symbols _     =  []
+fn :: idem wrapper Int => MFn
+      idem wrapper s   =  MFn s (Ret (Num 0))
+
+-- combiners
+fn :: lower program [TFn] Env => [MFn]
+      lower program fs    env =
+        || fs each plain function -> units -> each (u => lower unit u env) -> code
+        || idem symbols fs each idem wrapper                                 -> wraps
+        flat [code, wraps]
+
+fn :: plain function TFn => TFn
+      plain function f   =  f with body = (map tree (body f) plain form -> number nodes)
+
+fn :: units [TFn] => [Piece]
+      units fs    =
+        || fs each unit of function                                              -> declared
+        || fs each (f => sites (body f) as lambda) -> flat -> each unit of lambda -> lifted
+        flat [declared, lifted]
+
+fn :: lower unit Piece Env => MFn
+      lower unit u    env =  lower (code u) KRet env -> function of u
+
+fn :: lower TExpr K Env => MBody
+      lower e     k env =  (class of e) ->
+        | Atom a          => deliver k (Use a) e
+        | Value parts     => in order parts env (atoms => deliver k (rhs of e atoms env) e)
+        | Seq a b         => lower a (KBind (v => lower b k env)) env
+        | Bind l a b      => lower a (KBind (v => bind local l v (lower b k env))) env
+        | Assign l a b    => lower a (KBind (v => set local l v (lower b k env))) env
+        | Choice es arms  => in order es env (atoms => lower match e atoms arms k env)
+
+-- the parts in the order they run, each handed the rest; then the rest of all
+fn :: in order [TExpr] Env ([MAtom] => MBody) => MBody
+      in order []      _   rest               =  rest []
+      in order (p:ps)  env rest               =  lower p (KBind (a => in order ps env (as => rest ([a] :: as)))) env
+
+fn :: lower match TExpr [MAtom] [TExpr] K Env => MBody
+      lower match e     atoms   arms    k env =
+        with exit k e (kx => arms fold (inner arm => arm join arm (lower arm kx env) inner) (emit (decide e atoms) env))
+
+fn :: emit Decision Env => MBody
+      emit (Leaf arm)           _   =  jump to arm arm
+      emit (Test col kids)      env =  switch of col (kids each (d => emit d env))
+      emit (Guard arm c yes no) env =  lower c (KBind (v => guard switch v arm (emit no env))) env
+
+fn :: main => ()
+      main =
+        f = TFn 1 (TExpr 0 (TCall 9 [TExpr 1 (Lit 3), TExpr 2 (Lit 4)]))
+        ms = lower program [f] (Env 0)
+        echo (ms fold (n m => n + 1) 0)

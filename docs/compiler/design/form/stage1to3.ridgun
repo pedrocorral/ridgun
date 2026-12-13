@@ -1,0 +1,207 @@
+-- Proof of form for stages 1, 2 and 3 (lex and layout, parse, declare): every kind of combiner over empty leaves.
+import compose
+
+-- ===== stage 1a: the lexer =====
+type Token = Token Int Int
+type Class = Letter | Digit | Quote | MarkByte | Space | End
+type Lex   = at: Int, src: [Int], made: [Token], modes: [Int], bad: [Diag]
+
+fn :: class at Lex => Class
+      class at s   =
+        | (at s) >= (count (src s)) => End
+        | otherwise                 => Letter
+fn :: word token Lex => Lex
+      word token s   =  s with at = (at s) + 1
+fn :: number token Lex => Lex
+      number token s   =  s with at = (at s) + 1
+fn :: text piece Lex => Lex
+      text piece s   =  s with at = (at s) + 1
+fn :: mark token Lex => Lex
+      mark token s   =  s with at = (at s) + 1
+fn :: skip space Lex => Lex
+      skip space s   =  s with at = (at s) + 1
+fn :: start lex [Int] => Lex
+      start lex bytes =  Lex 0 bytes [] [] []
+fn :: tokens of Lex => Out [Token]
+      tokens of s   =  faults (bad s) (made s)
+fn :: count [A]    => Int
+      count []     =  0
+      count (_:xs) =  1 + (count xs)
+
+fn :: lex [Int] => Out [Token]
+      lex bytes =  start lex bytes until stable take token by at -> tokens of
+
+fn :: take token Lex => Lex
+      take token s   =  (class at s) ->
+        | Letter   => word token s
+        | Digit    => number token s
+        | Quote    => text piece s
+        | MarkByte => mark token s
+        | Space    => skip space s
+        | End      => s
+
+-- ===== stage 1b: layout =====
+type Line   = Line Int [Token]
+type Levels = Levels [Int] [Token] [Diag]
+
+fn :: lines of [Token] => [Line]
+      lines of ts      =  [Line 1 ts]
+fn :: no levels => Levels
+      no levels =  Levels [] [] []
+fn :: close left Levels Line => Levels
+      close left st     _    =  st
+fn :: meet Levels Line => Levels
+      meet st     _    =  st
+fn :: token step Levels Token => Levels
+      token step st     _     =  st
+fn :: close all Levels => Out [Token]
+      close all (Levels _ out bad) =  faults bad out
+fn :: line tokens Line    => [Token]
+      line tokens (Line _ ts) =  ts
+
+fn :: layout [Token] => Out [Token]
+      layout ts      =  lines of ts -> fold (st line => line step st line) no levels -> close all
+
+fn :: line step Levels Line => Levels
+      line step st     line =  close left st line -> meet line -> (s => (line tokens line) fold (x t => token step x t) s)
+
+-- ===== stage 2: the parser =====
+type Cursor        = Cursor [Token] Int [Diag]
+type Parsed A = got: A, rest: Cursor
+type SExpr    = SWord Int | SGroup [SExpr] | SError
+type SClause  = SClause [SExpr] [SExpr]
+type SItem    = SSig [Int] | SOne SClause | SItemError
+type Start    = SigStart | ClauseStart | BadStart
+type AtomStart = WordStart | GroupStart | NoAtom
+
+-- the parser's state with its operations
+fn :: position Cursor     => Int
+      position (Cursor _ n _) =  n
+fn :: expect Cursor Int => Cursor
+      expect p _   =  p
+fn :: item start Cursor => Start
+      item start _ =  ClauseStart
+fn :: atom start Cursor => AtomStart
+      atom start _ =  NoAtom
+fn :: can start item Cursor => Bool
+      can start item _ =  False
+fn :: can start atom Cursor => Bool
+      can start atom _ =  False
+fn :: recover Cursor => Cursor
+      recover p =  p
+fn :: word atom Cursor => Parsed SExpr
+      word atom p =  Parsed (SWord 0) p
+fn :: slots Cursor => Parsed [Int]
+      slots p =  Parsed [] p
+fn :: file of (Parsed [SItem]) => Out [SItem]
+      file of x                =  plain (got x)
+
+-- repetition: a rule, while the next token can start it
+fn :: many Cursor (Cursor => Bool) (Cursor => Parsed A) => Parsed [A]
+      many p can          rule            =
+        | can p     => many more (rule p) can rule
+        | otherwise => Parsed [] p
+fn :: many more (Parsed A) (Cursor => Bool) (Cursor => Parsed A) => Parsed [A]
+      many more first      can          rule            =
+        many (rest first) can rule -> others
+        Parsed ([got first] :: (got others)) (rest others)
+
+fn :: parse file [Token] => Out [SItem]
+      parse file ts      =  many (Cursor ts 0 []) can start item item -> file of
+
+fn :: item Cursor => Parsed SItem
+      item p =  (item start p) ->
+        | SigStart    => signature item p
+        | ClauseStart => clause item p
+        | BadStart    => Parsed SItemError (recover p)
+
+fn :: signature item Cursor => Parsed SItem
+      signature item p =
+        slots (expect p 1) -> s
+        Parsed (SSig (got s)) (rest s)
+
+fn :: clause item Cursor => Parsed SItem
+      clause item p =
+        row p                        -> head
+        row (expect (rest head) 2)   -> body
+        Parsed (SOne (SClause (got head) (got body))) (rest body)
+
+fn :: row Cursor => Parsed [SExpr]
+      row p =  many p can start atom atom
+
+fn :: atom Cursor => Parsed SExpr
+      atom p =  (atom start p) ->
+        | WordStart  => word atom p
+        | GroupStart => group atom p
+        | NoAtom     => Parsed SError (recover p)
+
+fn :: group atom Cursor => Parsed SExpr
+      group atom p =
+        row (expect p 3) -> inside
+        Parsed (SGroup (got inside)) (expect (rest inside) 4)
+
+-- ===== stage 3: declare =====
+type SFile   = SFile Int [SItem]
+type Rows    = Rows [Int] [Diag]
+type Scope   = Scope [Int] [Int] [Int] [Int]
+type Program = Program [SFile] Rows [Scope] [Int]
+
+fn :: closure from [Int] (Int => [Int]) => [Int]
+      closure from roots next         =  roots
+fn :: imports of Int => [Int]
+      imports of _   =  []
+fn :: load file Int => Out SFile
+      load file n   =  plain (SFile n [])
+fn :: builtin rows => Rows
+      builtin rows =  Rows [] []
+fn :: declare item Rows SItem => Rows
+      declare item rows _     =  rows
+fn :: items of SFile     => [SItem]
+      items of (SFile _ is) =  is
+fn :: own tier SFile Rows => [Int]
+      own tier _     _    =  []
+fn :: direct tier SFile Rows => [Int]
+      direct tier _     _    =  []
+fn :: exported tier SFile Rows => [Int]
+      exported tier _     _    =  []
+fn :: builtin tier Rows => [Int]
+      builtin tier _    =  []
+fn :: resolve signature Int [Scope] => Out Int
+      resolve signature s   _       =  plain s
+fn :: written signatures Rows => [Int]
+      written signatures _    =  []
+fn :: row faults Rows    => [Diag]
+      row faults (Rows _ ds) =  ds
+
+fn :: declare Int => Out Program
+      declare entry =  files entry -> then (fs => declared fs (symbols fs))
+
+fn :: files Int => Out [SFile]
+      files entry =  closure from [entry] imports of -> each load file -> gather
+
+fn :: symbols [SFile] => Rows
+      symbols fs      =  fs each items of -> flat -> fold (rows it => declare item rows it) builtin rows
+
+fn :: declared [SFile] Rows => Out Program
+      declared fs      rows =
+        || fs each (f => scope of f rows) -> scopes
+        faults (row faults rows) scopes -> then (ss => signatures rows ss -> give (sigs => Program fs rows ss sigs))
+
+fn :: scope of SFile Rows => Scope
+      scope of f     rows =
+        || own tier f rows      -> a
+        || direct tier f rows   -> b
+        || exported tier f rows -> c
+        || builtin tier rows    -> d
+        Scope a b c d
+
+fn :: signatures Rows [Scope] => Out [Int]
+      signatures rows ss      =  written signatures rows each (s => resolve signature s ss) -> gather
+
+fn :: main => ()
+      main =
+        toks = lex [1, 2, 3]
+        laid = layout (value toks)
+        tree = parse file (value laid)
+        prog = declare 0
+        echo (count (value tree)) (count (diags prog))

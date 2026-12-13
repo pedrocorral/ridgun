@@ -16,7 +16,7 @@ positional parts that readers must count (today `ModCtx` has 14 and `TcProg` 10)
 type File  = File Int          -- a file read, in the order it was first reached
 type Sym   = Sym Int           -- a row of the table of symbols
 type Local = Local Int         -- a name bound in a function, numbered from 0 in that function
-type Meta  = Meta Int          -- an unknown type of one function
+type Meta  = At Int Int | OfLocal Local   -- an unknown type, known by its place: unknown k of node n; the type of a local (11)
 type Span  = file: File, from: Int, to: Int      -- bytes; `to` is the byte after
 ```
 - A number is given once, by the stage that creates the thing, and never changes.
@@ -92,7 +92,7 @@ type SKind = Lit Literal | Text [TextPart]            -- a text with its `{code}
 ## 5. N — the core tree (`front/meaning/core`)
 ```
 type NFn   = sym: Sym, params: [Local], body: NExpr, locals: Int
-type NExpr = at: Span, is: NKind
+type NExpr = at: Span, id: Int, is: NKind                 -- id: the number of the node, dense in its function (given by the last leaf of stage 4)
 type NKind = Lit Literal | Var Local | Ref Callee            -- a function or constructor as a value
            | Call Callee [NExpr] | Apply NExpr [NExpr]       -- a known name; a value applied
            | Lambda [NPat] NExpr
@@ -140,7 +140,7 @@ type MRhs  = Use MAtom | Call MCallee [MAtom] | Prim PrimOp [MAtom]
            | Closure Sym [MAtom] | Apply MAtom [MAtom]
            | Loop MLoop                             -- a fused loop: indices, reads, scalar body, writes
            | Inc MAtom | Dec MAtom | Reuse MAtom Sym [MAtom]         -- written by stage 8 only
-type MAtom = V MVar | I Int | R Real | S TextId | Unit | G Sym
+type MAtom = Var MVar | Num Int | Real Real | Text TextId | Unit | Global Sym   -- a constructor cannot have a name of one capital letter
 ```
 - Every variable is defined once; every operand is an atom; control is `Switch`, `Join`, `Jump`.
   Liveness, last use, inlining and reachability are each one short pass over this.

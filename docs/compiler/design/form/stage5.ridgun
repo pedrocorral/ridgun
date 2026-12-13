@@ -1,0 +1,152 @@
+-- Proof of form for stage 5 (inference): every combiner of the stage over empty leaves.
+import compose
+
+-- ---- level 2: the trees and the types (stubs) ----
+type Type    = TInt | TMeta Int Int | TFun [Type] Type
+type NExpr   = at: Int, id: Int, is: NKind
+type NKind   = Lit Int | Call Int [NExpr] | Match [NExpr] [NExpr]
+type NFn     = sym: Int, params: [Int], body: NExpr
+type TExpr   = TNode Int Type [TExpr]
+type TFn     = TFn Int TExpr
+type Symbols = Symbols [Type]
+type Want    = Wanted Type | Free
+
+fn :: kids NExpr => [NExpr]
+      kids n     =  (is n) ->
+        | Lit _      => []
+        | Call _ xs  => xs
+        | Match a b  => a :: b
+
+-- every node with what was handed to it from above (walk family, level 1 through `kids`)
+fn :: hand down NExpr Want (NExpr Want => [Want]) => [NExpr Want]
+      hand down n     w    f                      =
+        pair kids (kids n) (f n w) -> below
+        [(n, w)] :: (flat (below map ((k kw) => hand down k kw f)))
+
+fn :: pair kids [NExpr] [Want] => [NExpr Want]
+      pair kids (k:ks)  (w:ws) =  [(k, w)] :: (pair kids ks ws)
+      pair kids _       _      =  []
+
+fn :: fold tree NExpr (NExpr [B] => B) => B
+      fold tree n     f                =  f n ((kids n) map (k => fold tree k f))
+
+-- ---- stage 5: types of its own ----
+type Constraint = Eq Type Type | In Type [Type] | Choose Int [Int] | HasField Int | Member Int Type Type
+type Solve      = bound: Int, waiting: [Constraint], woken: [Constraint], found: [Diag]
+type Answer     = Answer Int
+
+-- ---- leaves (empty bodies; their contracts are in the design) ----
+fn :: signature equations NFn Symbols => [Constraint]
+      signature equations _   _       =  []
+
+fn :: pattern equations NFn => [Constraint]
+      pattern equations _   =  []
+
+fn :: sig result NFn Symbols => Want
+      sig result _   _       =  Free
+
+fn :: kid wants NExpr Want Symbols => [Want]
+      kid wants n     w    _       =  (kids n) map (k => w)
+
+fn :: value equations NExpr Want => [Constraint]
+      value equations _     _    =  []
+
+fn :: kind equations NExpr Symbols => [Constraint]
+      kind equations n     _       =  [Eq (TMeta (id n) 0) TInt]
+
+fn :: unify Solve Type Type => Solve
+      unify s     _    _    =  s with bound = (bound s) + 1
+
+fn :: in set Solve Type [Type] => Solve
+      in set s     _    _      =  s
+
+fn :: narrow Solve Int [Int] => Solve
+      narrow s     _   _     =  s
+
+fn :: field of Solve Int => Solve
+      field of s     _   =  s
+
+fn :: hold Solve Int Type Type => Solve
+      hold s     _   _    _    =  s
+
+fn :: take woken Solve => [Constraint] Solve
+      take woken s     =  (woken s, s with woken = [])
+
+fn :: release Solve => Solve
+      release s     =  s
+
+fn :: default Solve => Solve
+      default s     =  s
+
+fn :: progress Solve => Int
+      progress s     =  bound s
+
+fn :: leftover Solve => Out Answer
+      leftover s     =  Out (Answer (bound s)) (found s)
+
+fn :: empty solve => Solve
+      empty solve =  Solve 0 [] [] []
+
+fn :: typed node NExpr [TExpr] Answer => TExpr
+      typed node n     ks      _      =  TNode (id n) TInt ks
+
+-- ---- combiners: this is compose.ridgun of the stage ----
+fn :: type program [NFn] Symbols => Out [TFn]
+      type program fs    syms    =  fs each (f => type function f syms) -> gather
+
+fn :: type function NFn Symbols => Out TFn
+      type function f   syms    =  equations f syms -> solve -> give (a => typed f a)
+
+fn :: equations NFn Symbols => [Constraint]
+      equations f   syms    =
+        || signature equations f syms -> head
+        || body equations f syms      -> nodes
+        || pattern equations f        -> pats
+        flat [head, nodes, pats]
+
+fn :: body equations NFn Symbols => [Constraint]
+      body equations f   syms    =
+        hand down (body f) (sig result f syms) (n w => kid wants n w syms) ->
+          each ((n w) => node equations n w syms) -> flat
+
+fn :: node equations NExpr Want Symbols => [Constraint]
+      node equations n     w    syms    =
+        || value equations n w   -> flows
+        || kind equations n syms -> rules
+        flat [flows, rules]
+
+fn :: step Solve Constraint       => Solve
+      step s     (Eq a b)         =  unify s a b
+      step s     (In t set)       =  in set s t set
+      step s     (Choose n cands) =  narrow s n cands
+      step s     (HasField n)     =  field of s n
+      step s     (Member n a b)   =  hold s n a b
+
+fn :: solve [Constraint] => Out Answer
+      solve cs           =  cs fold (s c => step s c) empty solve -> settle -> leftover
+
+fn :: settle Solve => Solve
+      settle s     =  s until stable (x => x -> run -> relax -> default) by progress
+
+fn :: run Solve => Solve
+      run s     =  s until stable round by progress
+
+fn :: round Solve => Solve
+      round s     =  take woken s -> ((cs rest) => cs fold (x c => step x c) rest)
+
+fn :: relax Solve => Solve
+      relax s     =  s until stable (x => x -> release -> run) by progress
+
+fn :: typed NFn Answer => TFn
+      typed f   a      =  fold tree (body f) (n ks => typed node n ks a) -> TFn (sym f) _
+
+fn :: main => ()
+      main =
+        leaf = NExpr 0 1 (Lit 3)
+        f = NFn 7 [] (NExpr 0 0 (Call 2 [leaf, leaf]))
+        res = type program [f] (Symbols [])
+        echo (list size (value res)) (list size (diags res))
+
+fn :: list size [A]    => Int
+      list size []     =  0
+      list size (_:xs) =  1 + (list size xs)

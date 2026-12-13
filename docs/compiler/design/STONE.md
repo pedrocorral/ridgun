@@ -182,6 +182,6 @@ A question costs a minute. A clause costs for years.
 | `01-rules.md` | The laws spelled out as rules that can be answered with yes or no, the protocols, the checks. No limit of size | Each rule states a law; none is set aside |
 | `02-architecture.md`, `03-data.md` | The stages and their types (laws I and II made concrete) | The design; changed with an ADR |
 | `04` – `07` | The algorithm of each stage | The design |
-| `09-composition.md`, `10-compose-names.md` | Laws VI and VII made concrete: the general parts and who uses them, the levels, the shapes, the tree; one stage worked out | The design |
+| `09-composition.md`, `10` – `15`, `form/` | Laws VI and VII made concrete: the general parts and who uses them, the levels, the shapes; every stage worked out to the function, its joining compiled | The design |
 | `08-migration.md` | The order of work | The plan |
 | `00-audit.md` | What happens without the stone | The evidence |

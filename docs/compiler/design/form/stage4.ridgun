@@ -1,0 +1,128 @@
+-- Proof of form for stage 4 (reading names): every combiner over empty leaves.
+import compose
+
+type SExpr    = SRow [SExpr] | SBlock [SExpr] | SOptions [SExpr] | SWord String | SLit Int
+type SClause  = head: [SExpr], result: SExpr
+type Body     = sym: Int, clauses: [SClause]
+type Part     = Written SExpr | Cut MarkTree
+type MarkTree = Seg [Part] | Oper Int MarkTree MarkTree | Pipe MarkTree [SExpr]
+type Item     = Bare String Bool | Value
+type Fill     = At Int | Whole Int Int | Rest Int
+type Reading  = Reading Int Int [Fill]
+type Head     = Named Reading | First | NoHead
+type PipeForm = Into | Binds SExpr | Drops | Alternatives [SExpr]
+type NExpr    = NCall Int [NExpr] | NLit Int | NError
+type NPat     = NPat Int
+type NArm     = NArm [NPat] NExpr
+type NFn      = NFn Int [NArm]
+type Env      = scope: Int, locals: [String], self: Int
+type Bound    = pats: [NPat], inside: Env
+
+-- level 2 and the types with their operations of the stage (stubs): the trie, the scope, the builders of N
+fn :: readings Int [Item] => [Reading]
+      readings _   _      =  []
+fn :: trie for Env [Item] => Int
+      trie for env _      =  scope env
+fn :: declarations of Head Env => Out Head
+      declarations of h    _   =  plain h
+fn :: call of Head [NExpr] => NExpr
+      call of _    ops     =  NCall 0 ops
+fn :: function of clauses [NArm] Int => NFn
+      function of clauses arms   s   =  NFn s arms
+
+-- leaves
+fn :: head items SClause Env => Out [SExpr]
+      head items c       _   =  plain (head c)
+fn :: read pattern SExpr Env => Out NPat
+      read pattern _     _   =  plain (NPat 0)
+fn :: bind patterns [NPat] Env => Bound
+      bind patterns ps     env =  Bound ps env
+fn :: cut at marks [SExpr] => Out MarkTree
+      cut at marks es      =  plain (Seg (es each (e => Written e)))
+fn :: classify Part Env => Item
+      classify _    _   =  Value
+fn :: best reading [Reading] [Item] => Out Head
+      best reading _         _      =  plain NoHead
+fn :: fills of Head => [Fill]
+      fills of _    =  []
+fn :: part at [Part] Int => Part
+      part at (p:_)  _   =  p
+      part at []     _   =  Written (SLit 0)
+fn :: operator callee Int Env => Head
+      operator callee _   _   =  First
+fn :: pipe form [SExpr] Env => PipeForm
+      pipe form _       _   =  Into
+fn :: segment from MarkTree [SExpr] => MarkTree
+      segment from left     after   =  Seg ([Cut left] :: (after each (e => Written e)))
+fn :: number locals NFn => NFn
+      number locals f   =  f
+fn :: arm of NExpr Bound => NArm
+      arm of e     b     =  NArm (pats b) e
+fn :: literal SExpr => NExpr
+      literal _     =  NLit 0
+fn :: block of [NExpr] => NExpr
+      block of es      =  NCall 1 es
+
+-- combiners
+fn :: read program [Body] Env => Out [NFn]
+      read program bodies env =  bodies each (b => read function b env) -> gather
+
+fn :: read function Body Env => Out NFn
+      read function b    env =
+        (clauses b) each (c => read clause c env) -> gather -> give (arms => function of clauses arms (sym b) -> number locals)
+
+fn :: read clause SClause Env => Out NArm
+      read clause c       env =  head items c env -> then (items => read patterns items env) -> then (b => read result c b)
+
+fn :: read patterns [SExpr] Env => Out Bound
+      read patterns items   env =  items each (i => read pattern i env) -> gather -> give (ps => bind patterns ps env)
+
+fn :: read result SClause Bound => Out NArm
+      read result c       b     =  read expr (result c) (inside b) -> give (e => arm of e b)
+
+fn :: read expr SExpr         Env => Out NExpr
+      read expr (SRow es)     env =  cut at marks es -> then (tree => read marks tree env)
+      read expr (SBlock es)   env =  es each (e => read expr e env) -> gather -> give block of
+      read expr (SOptions es) env =  es each (e => read expr e env) -> gather -> give block of
+      read expr (SWord w)     env =  read marks (Seg [Written (SWord w)]) env
+      read expr (SLit n)      _   =  plain (literal (SLit n))
+
+fn :: read marks MarkTree      Env => Out NExpr
+      read marks (Seg parts)   env =  read segment parts env
+      read marks (Oper op a b) env =  read operator op a b env
+      read marks (Pipe a after) env =  read pipe a after env
+
+fn :: read segment [Part] Env => Out NExpr
+      read segment parts  env =  parts each (p => classify p env) -> pick head env -> then (h => read call h parts env)
+
+fn :: pick head [Item] Env => Out Head
+      pick head items  env =  readings (trie for env items) items -> best reading items -> then (h => declarations of h env)
+
+fn :: read call Head [Part] Env => Out NExpr
+      read call h    parts  env =  fills of h each (f => read fill f parts env) -> gather -> give (ops => call of h ops)
+
+fn :: read fill Fill      [Part] Env => Out NExpr
+      read fill (At i)    parts  env =  read part (part at parts i) env
+      read fill (Whole i j) parts env =  read part (part at parts i) env
+      read fill (Rest i)  parts  env =  read part (part at parts i) env
+
+fn :: read part Part        Env => Out NExpr
+      read part (Written e) env =  read expr e env
+      read part (Cut tree)  env =  read marks tree env
+
+fn :: read operator Int MarkTree MarkTree Env => Out NExpr
+      read operator op  a        b        env =
+        [a, b] each (t => read marks t env) -> gather -> give (ops => call of (operator callee op env) ops)
+
+fn :: read pipe MarkTree [SExpr] Env => Out NExpr
+      read pipe left     after   env =  (pipe form after env) ->
+        | Into           => read marks (segment from left after) env
+        | Binds e        => read marks left env
+        | Drops          => read marks left env
+        | Alternatives _ => read marks left env
+
+fn :: main => ()
+      main =
+        env = Env 0 [] 1
+        res = read program [Body 1 [SClause [SWord "x"] (SRow [SWord "add", SLit 3])]] env
+        echo ((value res) fold (n f => n + 1) 0)

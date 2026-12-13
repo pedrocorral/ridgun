@@ -28,6 +28,10 @@ diags: [Diag]`. All tables are by the number of a `Meta`; none by text.
 - The trail lets a constraint *try* a unification and take it back (`mark`, `undo to mark`).
 
 ### Two directions
+How this is composed is in `11-compose-types.md`: stating what must hold is apart from solving it.
+`infer` and `check` below are not two functions: what a place wants is a value handed down to each
+node, and each node states its equations. The rules of the table are the same.
+
 `infer e` gives the type of `e`; `check e want` is told the type wanted. `check` is used wherever the
 context knows the type: an argument (from the `Sig`), the body of a function (its result), the value
 of a binding with a written type, the arms of a `Match` (all against one `Meta` made for the match),
@@ -68,6 +72,9 @@ A constraint is stored in `waiting` under the `Meta`s it needs, and tried again 
   type: nothing. When `have` is still a `Meta`: wait. This is `hold`; it is never part of `unify`.
 
 ### The end of a function
+The order is `settle` of 11: everything that can move by itself; then each `Member` that still waits
+for a wanted type becomes an equation; only then the default.
+
 1. Run the waiting constraints until nothing changes.
 2. Apply the **one** default (ADR-0029 point 7): a meta with `In` that holds `Int` becomes `Int`.
    Run the constraints again.

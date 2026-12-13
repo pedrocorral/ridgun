@@ -15,8 +15,9 @@ control is a tree of `Let`, `Switch`, `Join`, `Jump`. A pass is a fold over that
 
 ### Expressions to normal form
 `lower e k`: lower `e`, then give its atom to the continuation `k` (the standard way to make A-normal
-form in one pass). State: one builder `B = next var, next label, lets so far` — fresh variables and
-labels come from it; nobody counts slots or labels by hand.
+form in one pass). A variable and a label are known by their place (the node whose value they hold),
+so there is no builder and no counter. How the functions are joined, and how `Par`, `Scope` and
+lambdas are first written with simpler forms, is in `13-compose-middle.md`.
 - A literal, a local, a global: an atom, no code.
 - `Call s args`: lower the arguments left to right, then `Let v (Call s atoms)`.
   A built-in whose row says `Inline op` gives `Prim op`; one whose row says `Runtime entry` gives a

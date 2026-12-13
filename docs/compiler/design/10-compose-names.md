@@ -90,8 +90,7 @@ read program                                   each function, gather
    │     │     ├─ read segment                 line
    │     │     │  ├─ classify           L      (each part)
    │     │     │  ├─ pick head                 line: scope.trie for → template.readings → best reading L → scope.declarations of
-   │     │     │  ├─ read fills                each fill: choose → part ⟲ · core.ref · rest ⟲
-   │     │     │  └─ apply              L      → core.call · core.apply
+   │     │     │  └─ read call                 line: fills of L → each read fill (choose: part ⟲ · core.ref · rest ⟲) → gather → apply L
    │     │     ├─ read operator                line: both sides ⟲ → operator callee L → core.call
    │     │     └─ read pipe                    line: pipe form L → choose: Into → read marks ⟲ (the left side as first part) · the three forms → core
    │     ├─ read block                         fold: the locals grow
@@ -103,45 +102,38 @@ read program                                   each function, gather
    ├─ core.function of clauses
    └─ number locals                     L
 ```
-Counts: 3 knots (expressions, patterns, mark trees: one for each tree read); about 20 combiners; 11 leaves;
-4 types with operations. The longest way from a knot to a leaf is five calls
-(`read expr → read row → read marks → read segment → pick head → best reading`).
+Three knots: expressions, patterns, mark trees: one for each tree read. In `form/stage4.ridgun` the
+leaf `apply` is the builder `call of`.
 
-## 5. The combiners
-The spelling is a sketch; it is fixed when the file is written. What matters is that each body is one
-shape over names.
+## 5. The combiners, as compiled
+`form/stage4.ridgun` holds every combiner of the tree over empty leaves and builds with
+`ridgunc check` (1.1.68). The flowing value is the first parameter; the environment follows.
 ```ridgun
-fn :: read program Program => Out [NFn]
-      read program p =  (bodies of p) each (read function p) -> gather
+fn :: read program [Body] Env => Out [NFn]
+      read program bodies env =  bodies each (b => read function b env) -> gather
 
-fn :: read function Program Body => Out NFn
-      read function p b =
-        (clauses of b) each (read clause (env of p b)) -> gather
-          then (function of clauses (sym of b)) -> number locals
+fn :: read clause SClause Env => Out NArm
+      read clause c       env =  head items c env -> then (items => read patterns items env) -> then (b => read result c b)
 
-fn :: read clause Env SClause => Out NArm
-      read clause env c =
-        head items (template of env) (row of c)
-          then (read patterns env)
-          then (bound => (read expr (env of bound) (body of c)) then (arm of bound))
+fn :: read expr SExpr         Env => Out NExpr
+      read expr (SRow es)     env =  cut at marks es -> then (tree => read marks tree env)
 
-fn :: read segment Env [Part] => Out NExpr
-      read segment env parts =
-        parts each (classify (locals of env)) -> pick head env
-          then (head => (read fills env parts head) then (apply head parts))
+fn :: read marks MarkTree      Env => Out NExpr
+      read marks (Seg parts)   env =  read segment parts env
+      read marks (Oper op a b) env =  read operator op a b env
+      read marks (Pipe a after) env =  read pipe a after env
 
-fn :: pick head Env [Item] => Out (Head, Callee)
-      pick head env items =
-        readings (trie for (scope of env) (module word of items)) items -> best reading
-          then (declarations of (scope of env))
+fn :: read segment [Part] Env => Out NExpr
+      read segment parts  env =  parts each (p => classify p env) -> pick head env -> then (h => read call h parts env)
 
-fn :: read marks Env MarkTree => Out NExpr
-      read marks env (Seg parts)      =  read segment env parts
-      read marks env (Op op a b)      =  read operator env op a b
-      read marks env (Pipe a after)   =  read pipe env a after
+fn :: pick head [Item] Env => Out Head
+      pick head items  env =  readings (trie for env items) items -> best reading items -> then (h => declarations of h env)
+
+fn :: read call Head [Part] Env => Out NExpr
+      read call h    parts  env =  fills of h each (f => read fill f parts env) -> gather -> give (ops => call of h ops)
 ```
-`read patterns` and `read block` are `fold`s whose state is the `Locals`; `read expr` and
-`read pattern` are `choose` over every kind of S, one clause each, none a catch-all.
+`read expr` and `read pattern` have one clause for each kind of S, none a catch-all. `read block` and
+`read patterns` hand the locals on from one statement or pattern to the next.
 
 ## 6. The leaves and their contracts
 | Leaf | Takes | Gives | Never |

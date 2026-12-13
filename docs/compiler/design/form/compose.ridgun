@@ -1,0 +1,37 @@
+-- Level 1: the shapes of joining (common/compose) and the walk family. Knows nothing of Ridgun.
+type Diag  = Diag String
+type Out T = value: T, diags: [Diag]
+
+fn :: plain A => Out A
+      plain v =  Out v []
+
+op :: (Out A) then (A => Out B) => Out B
+      x       then f            =
+        f (value x) -> y
+        Out (value y) ((diags x) :: (diags y))
+
+op :: (Out A) give (A => B) => Out B
+      x       give f        =  Out (f (value x)) (diags x)
+
+fn :: gather [Out A] => Out [A]
+      gather outs    =  Out (outs map (o => value o)) (outs fold (acc o => acc :: (diags o)) [])
+
+fn :: faults [Diag] A => Out A
+      faults ds     v =  Out v ds
+
+op :: [A] each (A => B) => [B]
+      xs  each f        =  xs map f
+
+fn :: flat [[A]] => [A]
+      flat xss   =  xss fold (acc xs => acc :: xs) []
+
+op :: A until stable (A => A) by (A => Int) => A
+      x until stable step     by size       =
+        step x -> y
+        | size y == size x => y
+        | otherwise        => y until stable step by size
+
+-- the least table over the components of a graph, callees first (common/graph gives the components)
+op :: [[N]] settle over T with (N T => T) by (T => Int) => T
+      comps settle over t with step       by size       =
+        comps fold (acc comp => acc until stable (x => comp fold (y n => step n y) x) by size) t

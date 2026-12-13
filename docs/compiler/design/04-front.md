@@ -67,8 +67,8 @@ requirement says it. It needs one sentence in FR-COMP-041 before this pass is wr
 ## Stage 2 — the parser (`front/read/parser`)
 **In:** tokens with layout. **Out:** `SFile`, `[Diag]`. It knows no declared name.
 
-State: `P = toks: Loci Token, at: Int, diags: [Diag]` — one record. Every rule of the grammar is one
-function `P => (node, P)`. There is no other way to thread the state, so there are no `finish…`
+State: `Cursor = toks: Loci Token, at: Int, diags: [Diag]` — one record. Every rule of the grammar is
+one function `Cursor => Parsed node` (the node and the cursor after it; 15). There is no other way to thread the state, so there are no `finish…`
 functions.
 
 Grammar, as functions (recursive descent; one token of look-ahead is enough because layout marked the

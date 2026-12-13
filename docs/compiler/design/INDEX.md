@@ -23,5 +23,11 @@ all of this with the skill `core-compiler-stone`.
 | `08-migration.md` | The order of work: principles, the comparison run, steps 0–6 with what is written, deleted and adapted in each, and the open points for the owner | Planning or starting a step |
 | `09-composition.md` | How the compiler is assembled: the three levels, the table of general parts and who uses each, how a part is made general, combiners and leaves, the shapes of joining, bound or general with nothing between, the composition file, the checks K1–K11 (proposed) | Before designing, writing or reviewing any function of the compiler |
 | `10-compose-names.md` | Stage 4 composed to the function: the one rule, the tree, the combiners, the contract of each leaf; the model for the other stages (proposed) | Writing the reader of names; composing another stage |
+| `11-compose-types.md` | Stage 5 composed: stating what must hold apart from solving it; unknowns known by their place; the five constraints; the order of the end of a function (proposed) | Writing the inference |
+| `12-compose-checks.md` | Stage 6 composed: the facts of the whole program once, then every check beside the others (proposed) | Writing or adding a check |
+| `13-compose-middle.md` | Stages 7 and 8 composed: where a value goes is handed to its node; the decision tree as a value; the passes of M in a line (proposed) | Writing the lowering or a pass on M |
+| `14-compose-back.md` | Stages 9, 10 and 11 composed: words by kind, one selector for every machine, one object, one link (proposed) | Writing the back end; adding a target |
+| `15-compose-front.md` | Stages 1, 2 and 3 composed: the lexer's loop, the off-side fold, the grammar as rules over a cursor, the table of symbols and the tiers (proposed) | Writing the lexer, the layout, the parser or the declarations |
+| `form/` | The joining of every stage in Ridgun over empty leaves, one file for each of the documents 10 to 15, and `compose.ridgun`, the general parts of joining. Each builds with `ridgunc check` | Before writing the real `compose.ridgun` of a stage: start from its file here |
 
 Open points that need the owner's answer are listed once, in `08-migration.md`.

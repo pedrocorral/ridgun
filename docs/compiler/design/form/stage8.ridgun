@@ -1,0 +1,81 @@
+-- Proof of form for stage 8 (optimise M to M): every combiner over empty leaves.
+import compose
+
+type MFn     = sym: Int, body: Int
+type Program = Program [MFn]
+type Modes   = Modes Int
+type Live    = Live Int
+type Shape   = Shape Int
+
+fn :: functions Program  => [MFn]
+      functions (Program fs) =  fs
+
+-- level 1 (stubs for common/graph)
+fn :: components [Int Int] => [[Int]]
+      components edges     =  [edges map ((a b) => a)]
+fn :: reachable from [Int] [Int Int] => [Int]
+      reachable from roots edges     =  roots
+
+-- level 2 (stub): an operation of M
+fn :: recursion shape MFn => Shape
+      recursion shape f   =  Shape (sym f)
+
+-- leaves
+fn :: calls of Program => [Int Int]
+      calls of _       =  []
+fn :: inline into Program Int => Program
+      inline into p       _   =  p
+fn :: join loops MFn => MFn
+      join loops f   =  f
+fn :: guard in place MFn => MFn
+      guard in place f   =  f
+fn :: as repeat MFn Shape => MFn
+      as repeat f   _     =  f
+fn :: roots Program => [Int]
+      roots _       =  []
+fn :: keep Program [Int] => Program
+      keep p       _     =  p
+fn :: all borrowed Program => Modes
+      all borrowed _       =  Modes 0
+fn :: mode step Int Modes => Modes
+      mode step _   m     =  m
+fn :: owned count Modes     => Int
+      owned count (Modes n) =  n
+fn :: live after MFn => Live
+      live after _   =  Live 0
+fn :: place counts MFn Live Modes => MFn
+      place counts f   _    _     =  f
+fn :: reuse MFn => MFn
+      reuse f   =  f
+fn :: cancel MFn => MFn
+      cancel f   =  f
+
+-- combiners
+fn :: optimise Program => Program
+      optimise p       =  p -> inline -> fuse loops -> reach -> own
+
+fn :: inline Program => Program
+      inline p       =  calls of p -> components -> fold (acc comp => comp fold (x f => inline into x f) acc) p
+
+fn :: fuse loops Program => Program
+      fuse loops p       =  functions p each fuse function -> Program
+
+fn :: fuse function MFn => MFn
+      fuse function f   =  f -> join loops -> guard in place -> (g => as repeat g (recursion shape g))
+
+fn :: reach Program => Program
+      reach p       =  reachable from (roots p) (calls of p) -> keep p _
+
+fn :: own Program => Program
+      own p       =  modes p -> (m => functions p each (f => own function f m)) -> Program
+
+fn :: modes Program => Modes
+      modes p       =  calls of p -> components -> settle over (all borrowed p) with mode step by owned count
+
+fn :: own function MFn Modes => MFn
+      own function f   m     =  live after f -> (live => place counts f live m) -> reuse -> cancel
+
+fn :: main => ()
+      main =
+        p = optimise (Program [MFn 1 0])
+        echo ((functions p) fold (n f => n + 1) 0)
