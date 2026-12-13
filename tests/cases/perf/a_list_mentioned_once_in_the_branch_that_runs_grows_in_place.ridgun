@@ -1,0 +1,17 @@
+-- @tests TS-COMP-011
+-- aspect: speed, memory
+-- case: a list mentioned once in each branch of a guard, and nowhere outside the guards, gives its value away in the branch that runs: 200 000 steps of `xs :: [n]` grow it in place, in little time. The names that move are `RMoveOnce`, one set for each reason; up to 1.1.68 the names of a branch were in one set with the prefix `#br`
+-- source: FINDINGS B30, E37; FR-COMP-031
+-- max-rss-mb: 60
+-- max-ms: 3000
+-- expect-output:
+--   200000
+
+fn :: by branch Int [Int] => Int
+      by branch 0 xs =  list len xs
+      by branch n xs =
+        | n > 0 => by branch (n - 1) (xs :: [n])
+        | otherwise => list len xs
+
+fn :: main => ()
+      main =  echo (by branch 200000 [])

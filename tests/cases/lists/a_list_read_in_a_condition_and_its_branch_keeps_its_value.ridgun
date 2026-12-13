@@ -1,0 +1,22 @@
+-- @tests TS-COMP-011
+-- aspect: result, neighbours
+-- case: a list read in a condition and then in its branch gives its value away only in the branch (the condition is over before the branch starts): each call gives the list it was given, with `0` added when the condition holds, and a list read twice in one branch is not moved at its first mention
+-- source: FINDINGS B30, E37
+-- expect-output:
+--   [5, 6, 0] [5, 6]
+--   [1, 1]
+
+fn :: keep Int [Int] => [Int]
+      keep n xs =
+        | (list len xs) > n => xs :: [0]
+        | otherwise => xs
+
+fn :: both [Int] => [Int]
+      both xs =
+        | (list len xs) > 0 => [list len xs] :: [list len xs]
+        | otherwise => xs
+
+fn :: main => ()
+      main =
+        echo (keep 1 [5, 6]) (keep 5 [5, 6])
+        echo (both [9])

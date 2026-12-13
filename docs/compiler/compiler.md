@@ -523,13 +523,13 @@ A pattern such as `(Tensor[String * r * c] t)` checks the heap tag and the shape
 | `move part pat names` | 4021 | Adds the variables of one pattern: of a cons pattern, a tuple, and a constructor that is not a `:` form and not a primitive type tag. | `acc :: [v]`. |
 | `move part pat list names` | 4017 | `move part pat names` for each pattern of a list. | Tail call. |
 | `move fuse branch` | 4088 | Rewrites one guard body with the names of `move fuse once` for that body, and with the names of `move branch pick` (mentioned once in this branch and not outside it). FR-COMP-031: a tensor that a fused expression reads may move when it is mentioned once in the branch that runs; with one owner the tensor takes the result in place (`rg_fuse_take`, fuse.ll). | Walks the body once more for the counts. |
-| `move branch pick` | 4075 | Adds `"#br " + name` to the set for each candidate that is mentioned once in the branch, has one binder, and is not mentioned outside the branch. | Three lookups for each candidate. |
-| `move gives` | 3927 | True when the name gives its value away at its one mention: the set has the name or `"#br " + name`. | |
+| `move branch pick` | 4075 | Adds to a set each candidate that is mentioned once in the branch, has one binder, and is not mentioned outside the branch; `move branch once` puts it as the third set of `RMoveOnce` (up to 1.1.68 the name `"#br " + name` in one set) | Three lookups for each candidate. |
+| `move gives` | 3927 | True when the name gives its value away at its one mention: it is in the first or the third set of `RMoveOnce` | |
 | `move expr` | 3947 | Rewrites the mentions that take the value. A `FFuse` call: its leaves (`move fuse leaves`). A call whose callee passes `move callee ok`: its arguments (`move args`, with the borrow mask `"#b " + f`). An operand of `::` and an item of a tuple: `move own`. Any other expression is given back as it is. | Comment: up to 1.0.68 only the arguments of `v = f x` moved; a list named once inside the result of a clause was cloned and the `::` copied it (docs/compiler/FINDINGS.md, B26). |
 | `move own` | 3930 | A variable that gives its value away (`move gives`) becomes `FMove` of it. Any other expression goes to `move expr`. | |
 | `move fuse once` | 4072 | Counts the mentions in one branch and adds the marks of `move fuse pick` to the set. | |
-| `move fuse pick` | 4066 | Adds `"#fz " + name` to the set for each candidate mentioned once in the branch and bound once in the clause. | |
-| `move fuse leaves` | 3913 | Rewrites the leaves of a fused expression: a variable in the set, or marked `#fz`, becomes `FMove` of it. | `acc :: [x]` for each leaf. |
+| `move fuse pick` | 4066 | Adds to a set each candidate mentioned once in the branch and bound once in the clause; `move fuse once` puts it as the second set of `RMoveOnce` (up to 1.1.68 the name `"#fz " + name` in one set) | |
+| `move fuse leaves` | 3913 | Rewrites the leaves of a fused expression: a variable in the first or the second set of `RMoveOnce` (`moves in fuse`) becomes `FMove` of it | `acc :: [x]` for each leaf. |
 | `move owned params` | 3996 | Gives the names of the parameters that a plain variable pattern binds and that the function does not borrow. | |
 | `move let names` | 4013 | Collects the names a `let` or a `mut` binding binds in every block of the expressions. | |
 | `move let name expr` | 4008 | Same for one expression: the `let` names of a block, then inside its statements; otherwise inside its parts. | |

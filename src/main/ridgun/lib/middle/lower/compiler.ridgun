@@ -1716,10 +1716,20 @@ fn :: prim type tag id String       => Int
       prim type tag id "Tensor_GPU" =  5
       prim type tag id _            =  0
 
-fn :: move fuse leaves [RExpr] (RNameMap Bool) [RExpr] => [RExpr]
+-- The names that give their value away at their one mention, one set for each reason (FINDINGS E37):
+-- bound once and mentioned once in the clause (`MoveOnce`'s first set); a tensor a fused expression of
+-- the branch that runs reads once (the second, looked at only by the leaves of a fused expression); a
+-- name mentioned once in the branch that runs and nowhere outside the guards (the third). Up to 1.1.68
+-- one set held the three, the last two told apart by the prefixes "#fz " and "#br " of the names.
+type RMoveOnce = MoveOnce (RNameMap Bool) (RNameMap Bool) (RNameMap Bool)
+
+fn :: moves in fuse RMoveOnce String => Bool
+      moves in fuse (MoveOnce o f _) u =  (name set has o u) or (name set has f u)
+
+fn :: move fuse leaves [RExpr] RMoveOnce [RExpr] => [RExpr]
       move fuse leaves [] _ acc =  acc
       move fuse leaves (leaf:ls) once acc =  leaf ->
-        | EVar u and ((name set has once u) or (name set has once ("#fz " + u))) => move fuse leaves ls once (acc :: [EForm FMove [EVar u]])
+        | EVar u and (moves in fuse once u) => move fuse leaves ls once (acc :: [EForm FMove [EVar u]])
         | otherwise => move fuse leaves ls once (acc :: [leaf])
 
 fn :: move callee ok String Int RFnFacts => Bool
@@ -1730,16 +1740,16 @@ fn :: move callee ok String Int RFnFacts => Bool
         | otherwise => (fact arity fam f) == n
 
 -- True when the name gives its value away at its one mention.
-fn :: move gives String (RNameMap Bool) => Bool
-      move gives u once =  (name set has once u) or (name set has once ("#br " + u))
+fn :: move gives String RMoveOnce => Bool
+      move gives u (MoveOnce o _ b) =  (name set has o u) or (name set has b u)
 
-fn :: move own RExpr (RNameMap Bool) RFnFacts => RExpr
+fn :: move own RExpr RMoveOnce RFnFacts => RExpr
       move own e once fam =  e ->
         | EVar u and move gives u once => EForm FMove [EVar u]
         | otherwise => move expr e once fam
 
 -- Only the arguments in the positions the callee owns: a borrowed position takes a plain variable as it is.
-fn :: move args [RExpr] Int Int (RNameMap Bool) RFnFacts [RExpr] => [RExpr]
+fn :: move args [RExpr] Int Int RMoveOnce RFnFacts [RExpr] => [RExpr]
       move args [] _ _ _ _ acc =  acc
       move args (a:as) mask i once fam acc =  a ->
         | EVar u and borrow bit mask i => move args as mask (i + 1) once fam (acc :: [EVar u])
@@ -1750,7 +1760,7 @@ fn :: move args [RExpr] Int Int (RNameMap Bool) RFnFacts [RExpr] => [RExpr]
 -- arguments of `v = f x` moved: a list named once inside the result of a clause
 -- (`Acc (add seen s) ([s] :: list)`, `[b] :: env`) was cloned, had two holders and the `::`
 -- copied it: the square of the length (docs/compiler/FINDINGS.md, B26).
-fn :: move expr RExpr (RNameMap Bool) RFnFacts => RExpr
+fn :: move expr RExpr RMoveOnce RFnFacts => RExpr
       move expr (EForm (FFuse code) leaves) once _ =  EForm (FFuse code) (move fuse leaves leaves once [])
       move expr (EForm (FTupleTaken n) (e:[])) once fam =  EForm (FTupleTaken n) [move expr e once fam]
       move expr (ECall f args) once fam =
@@ -1857,24 +1867,24 @@ fn :: move pick once [String] (RNameMap Int) (RNameMap Int) (RNameMap Bool) => R
 -- `let` was looked at, and not when it was one name: `ys = xs`, `mut ys = xs`, the binds of an
 -- inlined call (`:inl-grow:xs = xs`) and the tuple of `ys, j = grow xs k` cloned `xs`, the list
 -- had two holders, and `ys :: [k]` copied it every step: the square of the length (FINDINGS B30).
-fn :: move stmt RStmt (RNameMap Bool) RFnFacts => RStmt
+fn :: move stmt RStmt RMoveOnce RFnFacts => RStmt
       move stmt (StmtMut v (EForm (FFuse code) leaves)) once _ =  StmtMut v (EForm (FFuse code) (move fuse leaves leaves once []))
       move stmt (StmtMut v e) once fam =  StmtMut v (move own e once fam)
       move stmt (StmtLet v e) once fam =  StmtLet v (move own e once fam)
       move stmt s _ _ =  s
 
-fn :: move stmts [RStmt] [RStmt] (RNameMap Bool) RFnFacts => [RStmt]
+fn :: move stmts [RStmt] [RStmt] RMoveOnce RFnFacts => [RStmt]
       move stmts [] acc _ _ =  acc
       move stmts ((StmtExpr e):[]) acc once fam =  acc :: [StmtExpr (move body e once fam)]
       move stmts (s:ss) acc once fam =  move stmts ss (acc :: [move stmt s once fam]) once fam
 
-fn :: move branch RGuard (RNameMap Bool) RFnFacts => RGuard
+fn :: move branch RGuard RMoveOnce RFnFacts => RGuard
       move branch (GuardBranch c b) once fam =  GuardBranch c (move body b once fam)
 
-fn :: move branches [RGuard] (RNameMap Bool) RFnFacts => [RGuard]
+fn :: move branches [RGuard] RMoveOnce RFnFacts => [RGuard]
       move branches gs once fam =  gs map (g => move branch g once fam)
 
-fn :: move body RExpr (RNameMap Bool) RFnFacts => RExpr
+fn :: move body RExpr RMoveOnce RFnFacts => RExpr
       move body (EBlock stmts) once fam =  EBlock (move stmts stmts [] once fam)
       move body (EGuard gs) once fam =  EGuard (move branches gs once fam)
       move body (EWhere b binds) once fam =  EWhere (move body b once fam) binds
@@ -1883,29 +1893,32 @@ fn :: move body RExpr (RNameMap Bool) RFnFacts => RExpr
 fn :: move fuse pick [String] (RNameMap Int) (RNameMap Int) (RNameMap Bool) => RNameMap Bool
       move fuse pick [] _ _ acc =  acc
       move fuse pick (n:ns) uses binders acc =
-        | (str int map lookup uses n) == 1 and (str int map lookup binders n) == 1 => move fuse pick ns uses binders (name set add acc ("#fz " + n))
+        | (str int map lookup uses n) == 1 and (str int map lookup binders n) == 1 => move fuse pick ns uses binders (name set add acc n)
         | otherwise => move fuse pick ns uses binders acc
 
-fn :: move fuse once RExpr [String] (RNameMap Int) (RNameMap Bool) => RNameMap Bool
-      move fuse once b cands binders once =  move fuse pick cands (move count uses [b] NameMapEmpty) binders once
+fn :: move fuse once RExpr [String] (RNameMap Int) RMoveOnce => RMoveOnce
+      move fuse once b cands binders (MoveOnce o f br) =  MoveOnce o (move fuse pick cands (move count uses [b] NameMapEmpty) binders f) br
+
+fn :: move branch once [String] (RNameMap Int) (RNameMap Int) (RNameMap Int) RMoveOnce => RMoveOnce
+      move branch once cands in_b binders outside (MoveOnce o f br) =  MoveOnce o f (move branch pick cands in_b binders outside br)
 
 fn :: move branch pick [String] (RNameMap Int) (RNameMap Int) (RNameMap Int) (RNameMap Bool) => RNameMap Bool
       move branch pick [] _ _ _ acc =  acc
       move branch pick (n:ns) in_b binders outside acc =
-        | (str int map lookup in_b n) == 1 and (str int map lookup binders n) == 1 and (str int map lookup outside n) < 1 => move branch pick ns in_b binders outside (name set add acc ("#br " + n))
+        | (str int map lookup in_b n) == 1 and (str int map lookup binders n) == 1 and (str int map lookup outside n) < 1 => move branch pick ns in_b binders outside (name set add acc n)
         | otherwise => move branch pick ns in_b binders outside acc
 
 -- A tensor a fused expression reads may move when it is mentioned once in the branch that runs
 -- (FR-COMP-031): the branches of a clause exclude each other, and a condition is over before its
--- branch starts. Such names are in the set as `#fz name`; only the leaves of a fused expression
--- look at them. With one owner the tensor takes the result in place (`rg_fuse_take`, fuse.ll).
--- A name mentioned once in the branch that runs, and nowhere outside the guards, also gives
--- its value away at that mention (`#br name` in the set): the conditions are over before the
--- branch starts and the other branches do not run.
-fn :: move fuse branch RGuard [String] (RNameMap Int) (RNameMap Int) (RNameMap Bool) RFnFacts => RGuard
+-- branch starts. Such names are in the second set of `RMoveOnce`; only the leaves of a fused
+-- expression look at them. With one owner the tensor takes the result in place (`rg_fuse_take`,
+-- fuse.ll). A name mentioned once in the branch that runs, and nowhere outside the guards, also gives
+-- its value away at that mention (the third set): the conditions are over before the branch starts
+-- and the other branches do not run.
+fn :: move fuse branch RGuard [String] (RNameMap Int) (RNameMap Int) RMoveOnce RFnFacts => RGuard
       move fuse branch (GuardBranch c b) cands binders outside once fam =
         in_b = move count uses [b] NameMapEmpty
-        GuardBranch c (move body b (move branch pick cands in_b binders outside (move fuse once b cands binders once)) fam)
+        GuardBranch c (move body b (move branch once cands in_b binders outside (move fuse once b cands binders once)) fam)
 
 fn :: move once case RFnCase String RFnFacts => RFnCase
       move once case (FnCase pats guards body) name fam =
@@ -1915,7 +1928,7 @@ fn :: move once case RFnCase String RFnFacts => RFnCase
         binders = move count binders everything (move count pat names (collect pat list vars pats []) NameMapEmpty)
         owned = move owned params pats 0 mask []
         cands = (move let names everything []) :: owned :: (move part names pats [])
-        once = move pick once cands uses binders NameMapEmpty
+        once = MoveOnce (move pick once cands uses binders NameMapEmpty) NameMapEmpty NameMapEmpty
         outside = move count uses [body] NameMapEmpty
         FnCase pats (guards map (g => move fuse branch g cands binders outside once fam)) (move body body (move fuse once body cands binders once) fam)
 
