@@ -73,6 +73,17 @@ No stage prints or exits: each gives its result and a list of `Diag`; `driver/re
   a hidden global. `own file first` compares the path the program was loaded at instead of the keys,
   which asked the process for its folder. The I/O ratchet: 9 → 0 outside `driver/`, the closing rule
   of 08 step 0 for I/O; the loader is now tested on texts in memory (TS-COMP-054).
+- 2026-12-13: 1.1.68.31: FINDINGS E64, an implementation error of 1.1.68.27 found by the group
+  `cases-as-dependency`, which the pieces before did not run: 29 cases whose functions come from a
+  library stopped with an internal error of the verifier. The lowering read a rank or a dimension with
+  `NAdtField` and the code of the runtime (-1, -10 - k), a twin of `NWord1Len` and `NTensorDim`; the
+  verifier reads the operand of `NAdtField` as a field index. Repaired by the rule, not by the case:
+  the three functions that took a code take the read itself, and `NAdtField` holds only field
+  indices. Not chosen: a verifier that accepts the codes, which would keep the twin and copy the
+  codes of the runtime into a second place. On the way, the x86-64 encoder read the length of word 1
+  inline, the whole vector where a tail of a List counts from its start; it subtracts the start of a
+  List inline, as the runtime does. Not chosen: a call of `adt_field`, as ARM64 and wasm make, which
+  made the self-build 0.6 s slower (FR-COMP-047 p11).
 
 ## Files changed (keep current)
 - 1.1.68.27: `driver/timing` (moved from `common/`), `driver/pipeline`, `driver/cli`, `driver/jobs`,
@@ -94,6 +105,9 @@ No stage prints or exits: each gives its result and a list of `Diag`; `driver/re
   world`, `home folder`, `load from disk`), `ridgunc/main`; tests: `test loader world` +
   `run-loader-world.sh` (TS-COMP-054, in the gate loop), `run-ratchets.sh` (0); docs/compiler: parser,
   driver; TS-COMP-054 and its INDEX row.
+- 1.1.68.31: `middle/lower/compiler` (`lower dim bounds`, `lower tensor dim bind`, `lower tensor dim
+  cond`), `back/gen/x86_64` (`NWord1Len`); tests: `test native verifier` (e20), `test back
+  tables` (e8); docs/compiler: compiler, x86_64, FINDINGS E64.
 
 ## Verification performed (command → result, newest last)
 - 1.1.68.27: the installed 1.1.68.26 builds the source, which builds itself to the same bytes (fixed

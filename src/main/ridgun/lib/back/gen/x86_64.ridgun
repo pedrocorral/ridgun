@@ -1180,8 +1180,11 @@ fn :: x8664 encode instr RNativeInstr Int Int Int Int [RLabelEntry] [RLabelEntry
         (x86 mov slot rdi slot) :: (x86 call rt "list_tail" (cur_vaddr + 13))
       x8664 encode instr (NTupleGet slot idx) cur_vaddr _ _ _ _ _ =
         (x86 mov slot rdi slot) :: (x86 mov imm64 rsi idx) :: (x86 call rt "tuple_get" (cur_vaddr + 23))
+      -- the length of the vector in word 1, less the start in word 2 for a List (tag 2: a tail shares
+      -- the vector of the list it came from), as the runtime counts it (`rg_list_len`): mov rax,
+      -- [rdi+8]; mov rax, [rax+16]; cmp dword [rdi], 2; jne +4; sub rax, [rdi+16]; tag the Int
       x8664 encode instr (NWord1Len slot) _ _ _ _ _ _ =
-        (x86 mov slot rdi slot) :: [72, 139, 127, 8, 72, 139, 71, 16, 72, 1, 192, 72, 131, 200, 1]
+        (x86 mov slot rdi slot) :: [72, 139, 71, 8, 72, 139, 64, 16, 131, 63, 2, 117, 4, 72, 43, 71, 16, 72, 1, 192, 72, 131, 200, 1]
       x8664 encode instr (NWord2Len slot) _ _ _ _ _ _ =
         (x86 mov slot rdi slot) :: [72, 139, 127, 16, 72, 139, 71, 16, 72, 1, 192, 72, 131, 200, 1]
       -- the dimension k is read at [rdi + k * 8] with a displacement of 32 bits, as every slot is: a

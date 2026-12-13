@@ -2472,14 +2472,14 @@ fn :: env fn is heavy RNativeEnv String => Bool
       env fn is heavy (NativeEnv _ _ _ _ _ _ heavy_set _ _) fname =
         name set has heavy_set fname
 
--- The same check against `NAdtField b field`: `-1` is the length of a List,
--- `-10 - k` dimension k of a numeric tensor (row and column slices).
-fn :: lower dim bounds RNativeEnv Int Int Int Int RNativeCode => RNativeCode
-      lower dim bounds env b field is t st =
+-- The same check against the bound `bound` reads: the length of a List (`NWord1Len`), dimension k
+-- of a numeric tensor (`NTensorDim`, row and column slices).
+fn :: lower dim bounds RNativeEnv RNativeInstr Int Int RNativeCode => RNativeCode
+      lower dim bounds env bound is t st =
         oob_lbl = nc lbl st
         ok_lbl = oob_lbl + 1
         st0 = nc set lbl st (oob_lbl + 2)
-        st1 = nc emit list st0 [NCloneSlot is, NStoreSlot t, NAdtField b field, NBinOp (binop id OpLt) t, NAsBool, NJumpIfZero oob_lbl, NCloneSlot is, NStoreSlot t, NLoadImmInt 0, NBinOp (binop id OpGtEq) t, NAsBool, NJumpIfZero oob_lbl, NJump ok_lbl, NLabel oob_lbl] (t + 1)
+        st1 = nc emit list st0 [NCloneSlot is, NStoreSlot t, bound, NBinOp (binop id OpLt) t, NAsBool, NJumpIfZero oob_lbl, NCloneSlot is, NStoreSlot t, NLoadImmInt 0, NBinOp (binop id OpGtEq) t, NAsBool, NJumpIfZero oob_lbl, NJump ok_lbl, NLabel oob_lbl] (t + 1)
         st2 = lower expr env (ECall "sys_write_fd" [EInt 2, EStr (gen tensor oob msg)]) MapEmpty (t + 1) st1
         st3 = nc emit st2 NDropVal (t + 2)
         st4 = lower expr env (ECall "sys_exit" [EInt 1]) MapEmpty (t + 1) st3
@@ -2938,13 +2938,13 @@ fn :: lower tensor form RNativeEnv RForm [RExpr] (KeyMap String Bool) Int RNativ
           st1 = lower expr env baseE boundLocals sp st
           st2 = nc emit st1 (NStoreSlot sp) (sp + 1)
           st3 = lower expr env rowE boundLocals (sp + 1) st2
-          st4 = lower dim bounds env sp (0 - 10) (sp + 1) (sp + 2) (nc emit st3 (NStoreSlot (sp + 1)) (sp + 2))
+          st4 = lower dim bounds env (NTensorDim sp 0) (sp + 1) (sp + 2) (nc emit st3 (NStoreSlot (sp + 1)) (sp + 2))
           nc emit st4 (NCallBuiltin (call number "tensor_row_get") sp 2) (sp + 3)
       lower tensor form env FColSlice (baseE:colE:_) boundLocals sp st =
         st1 = lower expr env baseE boundLocals sp st
         st2 = nc emit st1 (NStoreSlot sp) (sp + 1)
         st3 = lower expr env colE boundLocals (sp + 1) st2
-        st4 = lower dim bounds env sp (0 - 11) (sp + 1) (sp + 2) (nc emit st3 (NStoreSlot (sp + 1)) (sp + 2))
+        st4 = lower dim bounds env (NTensorDim sp 1) (sp + 1) (sp + 2) (nc emit st3 (NStoreSlot (sp + 1)) (sp + 2))
         st5 = lower tensor get col slots env sp (sp + 1) (sp + 2) st4
         nc emit list st5 [NStoreSlot (sp + 2), NClearLocals sp (sp + 2), NMoveSlot (sp + 2)] (sp + 3)
       lower tensor form env FSetRow (baseE:rowE:vecE:_) boundLocals sp st =  baseE ->
@@ -2956,7 +2956,7 @@ fn :: lower tensor form RNativeEnv RForm [RExpr] (KeyMap String Bool) Int RNativ
           st1 = lower expr env baseE boundLocals sp st
           st2 = nc emit st1 (NStoreSlot sp) (sp + 1)
           st3 = lower expr env rowE boundLocals (sp + 1) st2
-          st4 = lower dim bounds env sp (0 - 10) (sp + 1) (sp + 2) (nc emit st3 (NStoreSlot (sp + 1)) (sp + 2))
+          st4 = lower dim bounds env (NTensorDim sp 0) (sp + 1) (sp + 2) (nc emit st3 (NStoreSlot (sp + 1)) (sp + 2))
           st5 = lower expr env vecE boundLocals (sp + 2) st4
           st6 = nc emit st5 (NStoreSlot (sp + 2)) (sp + 3)
           st7 = lower tensor set row slots sp (sp + 1) (sp + 2) (sp + 3) st6
@@ -2966,7 +2966,7 @@ fn :: lower tensor form RNativeEnv RForm [RExpr] (KeyMap String Bool) Int RNativ
         st1 = lower expr env baseE boundLocals sp st
         st2 = nc emit st1 (NStoreSlot sp) (sp + 1)
         st3 = lower expr env colE boundLocals (sp + 1) st2
-        st4 = lower dim bounds env sp (0 - 11) (sp + 1) (sp + 2) (nc emit st3 (NStoreSlot (sp + 1)) (sp + 2))
+        st4 = lower dim bounds env (NTensorDim sp 1) (sp + 1) (sp + 2) (nc emit st3 (NStoreSlot (sp + 1)) (sp + 2))
         st5 = lower expr env vecE boundLocals (sp + 2) st4
         st6 = nc emit st5 (NStoreSlot (sp + 2)) (sp + 3)
         st7 = lower tensor set col slots sp (sp + 1) (sp + 2) (sp + 3) st6
@@ -3677,7 +3677,7 @@ fn :: lower var index read RNativeEnv String [RExpr] (KeyMap String Bool) Int RN
 -- Stop with a runtime error unless 0 <= slot is < length of the List in
 -- slot b (FR-COMP-020 §8). Slot t is a scratch slot.
 fn :: lower gen bounds RNativeEnv Int Int Int RNativeCode => RNativeCode
-      lower gen bounds env b is t st =  lower dim bounds env b (0 - 1) is t st
+      lower gen bounds env b is t st =  lower dim bounds env (NWord1Len b) is t st
 
 -- The value is in slot vs, the List in tslot (borrowed).
 fn :: lower gen write RNativeEnv Int Int Int Int RNativeCode => RNativeCode
@@ -4672,18 +4672,19 @@ fn :: lower tuple pat binds RNativeEnv [RPattern] Int Int Int RNativeCode => RNa
           st3 = nc emit st2 (NClearLocals sp (sp + 1)) (sp + 1)
           lower tuple pat binds env ps slot (idx + 1) sp st3
 
-fn :: lower tensor dim bind RNativeEnv RPattern Int Int Int RNativeCode => RNativeCode
-      lower tensor dim bind env p slot field_code sp st =
+-- `read`: the read of the rank (`NWord1Len`) or of a dimension (`NTensorDim`).
+fn :: lower tensor dim bind RNativeEnv RPattern RNativeInstr Int RNativeCode => RNativeCode
+      lower tensor dim bind env p read sp st =
         | not (pat has vars p) => st
         | otherwise =>
-          st1 = nc emit list st [NAdtField slot field_code, NStoreSlot sp] (sp + 1)
+          st1 = nc emit list st [read, NStoreSlot sp] (sp + 1)
           st2 = lower pat binds env p sp True (sp + 1) st1
           nc emit st2 (NClearLocals sp (sp + 1)) (sp + 1)
 
 fn :: lower tensor dims bind list RNativeEnv [RPattern] Int Int Int RNativeCode => RNativeCode
       lower tensor dims bind list _ [] _ _ _ st = st
       lower tensor dims bind list env (p:ps) slot idx sp st =
-        st1 = lower tensor dim bind env p slot ((0 - 10) - idx) sp st
+        st1 = lower tensor dim bind env p (NTensorDim slot idx) sp st
         lower tensor dims bind list env ps slot (idx + 1) sp st1
 
 fn :: lower gen shape bind RNativeEnv Int RPattern Int Int Int RNativeCode => RNativeCode
@@ -4708,7 +4709,7 @@ fn :: lower gen tensor pat binds RNativeEnv Int RPattern RPattern [RPattern] Int
 
 fn :: lower tensor pat binds RNativeEnv RTensorPatMode RPattern RPattern [RPattern] Int Bool Int RNativeCode => RNativeCode
       lower tensor pat binds env PatModeNumeric t_pat rank_pat dim_pats slot move_ok sp st =
-        st1 = lower tensor dim bind env rank_pat slot (0 - 1) sp st
+        st1 = lower tensor dim bind env rank_pat (NWord1Len slot) sp st
         st2 = lower tensor dims bind list env dim_pats slot 0 sp st1
         lower pat binds env t_pat slot move_ok sp st2
       lower tensor pat binds env PatModeEither t_pat rank_pat dim_pats slot move_ok sp st =
@@ -4823,18 +4824,19 @@ fn :: lower tuple pat conds RNativeEnv [RPattern] Int Int Int Int RNativeCode =>
           st3 = nc emit st2 (NClearLocals sp (sp + 1)) (sp + 1)
           lower tuple pat conds env ps slot (idx + 1) fail_lbl sp st3
 
-fn :: lower tensor dim cond RNativeEnv RPattern Int Int Int Int RNativeCode => RNativeCode
-      lower tensor dim cond env p slot field_code fail_lbl sp st =
+-- `read`: the read of the rank (`NWord1Len`) or of a dimension (`NTensorDim`).
+fn :: lower tensor dim cond RNativeEnv RPattern RNativeInstr Int Int RNativeCode => RNativeCode
+      lower tensor dim cond env p read fail_lbl sp st =
         | not (pat needs check p) => st
         | otherwise =>
-          st1 = nc emit list st [NAdtField slot field_code, NStoreSlot sp] (sp + 1)
+          st1 = nc emit list st [read, NStoreSlot sp] (sp + 1)
           st2 = lower pat cond env p sp fail_lbl (sp + 1) st1
           nc emit st2 (NClearLocals sp (sp + 1)) (sp + 1)
 
 fn :: lower tensor dims cond list RNativeEnv [RPattern] Int Int Int Int RNativeCode => RNativeCode
       lower tensor dims cond list _ [] _ _ _ _ st = st
       lower tensor dims cond list env (p:ps) slot idx fail_lbl sp st =
-        st1 = lower tensor dim cond env p slot ((0 - 10) - idx) fail_lbl sp st
+        st1 = lower tensor dim cond env p (NTensorDim slot idx) fail_lbl sp st
         lower tensor dims cond list env ps slot (idx + 1) fail_lbl sp st1
 
 fn :: lower gen shape cond RNativeEnv Int RPattern Int Int Int Int RNativeCode => RNativeCode
@@ -4861,7 +4863,7 @@ fn :: lower tensor pat cond RNativeEnv RTensorPatMode RPattern RPattern [RPatter
       lower tensor pat cond env PatModeNumeric t_pat rank_pat dim_pats slot fail_lbl sp st =
         st1 = nc emit list st [NIsPrim slot PrimTensor, NJumpIfZero fail_lbl] sp
         st2 = lower pat cond env t_pat slot fail_lbl sp st1
-        st3 = lower tensor dim cond env rank_pat slot (0 - 1) fail_lbl sp st2
+        st3 = lower tensor dim cond env rank_pat (NWord1Len slot) fail_lbl sp st2
         lower tensor dims cond list env dim_pats slot 0 fail_lbl sp st3
       lower tensor pat cond env PatModeBytes t_pat rank_pat dim_pats slot fail_lbl sp st =
         st1 = nc emit list st [NIsPrim slot PrimTensor, NJumpIfZero fail_lbl] sp

@@ -8,7 +8,8 @@
 --   errors:     every `syscall` site of the Windows image holds 15, 5, in order: the 76 of the
 --               runtime (`win rt sites`) and those each routine of the x86-64 encoder records
 --               (`x86 syscall sites`), in the code the encoder writes;
---   neighbours: `patch ud2` turns each site of the runtime into 15, 11 and changes no other byte;
+--   neighbours: `patch ud2` turns each site of the runtime into 15, 11 and changes no other byte; the
+--               x86-64 read of the length of word 1 subtracts the start of a List, as the runtime does;
 --   targets:    every entry of the runtime the WebAssembly encoder names is exported by the runtime
 --               module (`exports` mode: tests/runtime/run-back-tables.sh reads the names from the
 --               source of the encoder).
@@ -90,7 +91,10 @@ fn :: unit checks => ()
         patched = patch ud2 rt (win rt sites)
         e6 = assert true ((list len patched) == (list len rt) and (differing rt patched 0) == 76 and (list len ((win rt sites) filter (s => (list nth or patched (s + 1) 0) != 11))) == 0) "patch ud2 turns each site into 15, 11 and changes no other byte"
         e7 = assert true (not (holds syscall [15, 11] 0) and not (ascending [5, 3]) and (globals end [0, 127, 0, 16, 0, 11] 0 1) < 0) "a site without 15, 5, sites out of order and a global set by a call are seen"
-        report (e1 + e2 + e3 + e4 + e5 + e6 + e7)
+        w1 = x8664 encode instr (NWord1Len 3) 4198400 4198400 16 4198400 [AnyLabelAt 0] [AnyLabelAt 0]
+        w1tail = list drop w1 ((list len w1) - 24)
+        e8 = assert true (w1tail == [72, 139, 71, 8, 72, 139, 64, 16, 131, 63, 2, 117, 4, 72, 43, 71, 16, 72, 1, 192, 72, 131, 200, 1]) "x86-64 reads the length of word 1 less the start of a List (tag 2); the jump over the subtraction skips its 4 bytes"
+        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8)
 
 fn :: report Int => ()
       report 0 =  echo "[PASS] test back tables"
