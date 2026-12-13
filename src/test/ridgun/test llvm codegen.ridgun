@@ -9,7 +9,7 @@
 -- @implements FR-COMP-011
 -- ============================================================
 
-import llvm
+import back.gen.llvm
 
 fn :: assert true Bool String => Int
       assert true True _ = 0

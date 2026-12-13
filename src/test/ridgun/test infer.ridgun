@@ -3,9 +3,10 @@
 -- Unit tests of the module `infer` (ADR-0029 step 1): unification of types written by hand, at
 -- the three levels of ADR-0029, with the same equations given in both orders where the order
 -- could matter, and the errors with both types named.
-import infer
+import common.ast
+import front.check.infer
 
-import names
+import common.names
 
 fn :: assert true Bool String => Int
       assert true True _ = 0
@@ -39,7 +40,7 @@ fn :: numtext => [String]
 
 fn :: has error ISolve String => Bool
       has error sol part =  (solution errors sol) ->
-        | (e:[]) => str contains e part
+        | (e:[]) => str contains (fault text e) part
         | otherwise => False
 
 fn :: no errors ISolve => Bool

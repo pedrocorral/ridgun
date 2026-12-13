@@ -7,7 +7,7 @@ The forms of the program written in fewer forms, before the module pass: a lambd
 
 Why a file of its own: up to 1.1.68.19 these rewrites were in `parser.ridgun`, which reached `resolve` and `modules` while both import it: one cycle of three files (ADR-0047; ADR-0045 step 2). `normalize fns`, the pass that calls them in order, stays in `resolve`: it also uses the reading of calls (`build prep trie`, `norm fndef list`), which is the module pass.
 
-Kept as they were by this move, and to be replaced (the stone, laws V, VI and VII): `pats width` and `exprs width` count as `list len` of the prelude does; `wilds`, `spread names` and `cover wilds` (`cover.ridgun`) are one function three times; `finish lift alternative`, `finish lift with timeout` and the `wrap lift …` functions only pass a tuple along; `group case` gives a clause with the body `EUnit` for an empty group, which the rule never gives, where an internal error belongs.
+Kept as they were by this move, and to be replaced (the stone, laws V, VI and VII): `pats width` and `exprs width` count as `list len` of the prelude does; `wilds` and `cover wilds` (`cover.ridgun`) are one function twice (`spread names`, a third, went with 1.1.68.21); `finish lift alternative`, `finish lift with timeout` and the `wrap lift …` functions only pass a tuple along; `group case` gives a clause with the body `EUnit` for an empty group, which the rule never gives, where an internal error belongs.
 
 The rows come from `parser.md`, where they were written; a function of the alternatives that has its description in a row of several functions there points to that row. The line numbers are those of the new file.
 
@@ -19,9 +19,8 @@ The rows come from `parser.md`, where they were written; a function of the alter
 | `alternative spreads` | 32 | One of the functions of the row `alternatives spread` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
 | `alternatives spread` | 40 | One of the functions of the row `alternatives spread` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
 | `exprs width` | 44 | The number of expressions of a list, added to `k`. | Tail call. The same count as `list len` of the prelude (a twin, kept by this move; FINDINGS E39). |
-| `pattern keys` | 48 | One of the functions of the row `alternatives on tuple` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
-| `pattern key` | 53 | One of the functions of the row `alternatives on tuple` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
-| `pattern slot` | 69 | One of the functions of the row `alternatives on tuple` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
+| `pattern slot` | 48 | A name, `_`, or another pattern: its number in the order the patterns of the alternatives are met (`slot number`, `==` on the pattern without places), the names it binds, and the patterns met with it. Up to 1.1.68.20 a text written from the pattern (`pattern key`), compared as text (FINDINGS E43); up to the review of 1.1.68.21 a place in a list of the different patterns, with -1 for a pattern not in it, which cannot happen (law V). | |
+| `pattern slot list`, `alternative shape list` | 56 | The slots of the patterns of a tuple, and the shapes of the alternatives, each with the patterns met before it. | Tail calls. |
 | `wild slots` | 74 | One of the functions of the row `alternatives on tuple` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
 | `pattern slots` | 78 | One of the functions of the row `alternatives on tuple` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
 | `alternative has cond` | 82 | One of the functions of the row `alternatives on tuple` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
@@ -38,13 +37,12 @@ The rows come from `parser.md`, where they were written; a function of the alter
 | `lift fndef step` | 144 | Rebuilds the function with its lifted clauses and goes on with the other functions. | Prepends to an accumulator: `[FnDef] :: rev_acc`. |
 | `alternative cond and` | 148 | One of the functions of the row `alternative case` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
 | `alternative case` | 156 | One of the functions of the row `alternative case` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
-| `var to pat` | 162 | `_` gives `PatWild`; `(a,b)` gives a `PatTuple`; every other name gives `PatVar`. | |  |
-| `vars to pat list` | 168 | The pattern of each name. | Waits: `[pat] :: (rec)`. |
 | `vars to expr list` | 172 | `EVar` of each name. | Waits: `[EVar v] :: (rec)`. |
+| `capture pats` | 154 | The captured locals as the first parameters of a lifted function: a `PatVar` each. | |
 | `build lambda call expr` | 176 | No captured names: `EVar lname`. Else `ECall lname` with the captured names as arguments. | |  |
 | `make poly type vars` | 180 | Gives the type variables (`TyVar` of a letter) for the indexes `idx` to `count - 1` (code 65 + index modulo 26). | Waits: `[letter] :: (rec)`. The letters repeat after 26. |
 | `prepend ty var idx` | 185 | Puts a type in front of the list of a pair (types, index). | Put-back: `[t] :: xs` (short list). |
-| `make lambda param ty vars` | 188 | Gives one type variable for each parameter of a lifted lambda (a tuple parameter gets the tuple of its variables), and the next free index. | Waits through `prepend ty var idx`. Depth = number of parameters. |
+| `make lambda param ty vars` | 188 | Gives one type variable for each parameter pattern of a lifted lambda (a tuple pattern gets the tuple of its variables), and the next free index. | Waits through `prepend ty var idx`. Depth = number of parameters. |
 | `finish lift lambda fn` | 198 | Builds the `FnDef` of the lambda (type variables for the parameters, the next letter for the result). Gives (the expression that replaces the lambda, the counter, the lifted functions with this one added). | Appends to an accumulator (`lifted1 :: [lfn]`). |
 | `finish lift lambda` | 204 | Finds the captured names of the lifted body. The parameters of the new function are the captured names, then the parameters of the lambda (`["_"]` when it has none; 1.1.12 joins `ensure non empty lambda params`). Its name is `__rg_lambda_` + the number. | `expand lambda param names` runs a second time on the same parameters. |
 | `lift lambda node` | 215 | Lifts the lambdas inside the body first (the parameters become locals; the counter goes up by 1, this lambda keeps the number `cnt`), then calls `finish lift lambda`. | Puts the parameters into the set of locals (`name set of`). |
@@ -58,10 +56,9 @@ The rows come from `parser.md`, where they were written; a function of the alter
 | `lift expr list built next` | 259 | Adds the lifted expression to the done list and goes back to the loop. | Appends to an accumulator (`done :: [e1]`). |
 | `lift expr list built` | 262 | The loop of `lift expr list lambdas`: lifts the next expression, or gives (done, counter, lifted) at the end. | Tail call, mutual with `lift expr list built next`. |
 | `lift expr list lambdas` | 269 | Lifts each expression of a list in turn; the counter and the lifted functions go from one to the next. Built in order with an accumulator: n expressions cost n steps. | |  |
-| `wilds` | 272 | `n` patterns `_`, in front of `acc`. | Tail call. A twin of `spread names` and of `cover wilds` (cover.ridgun); kept by this move. |
+| `wilds` | 272 | `n` patterns `_`, in front of `acc`. | Tail call. A twin of `cover wilds` (cover.ridgun); kept by this move. |
 | `spread case` | 276 | One of the functions of the row `alternatives spread` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
 | `finish spread alternatives` | 281 | One of the functions of the row `alternatives spread` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
-| `spread names` | 286 | `n` names `_`, in front of `acc`. | Tail call. A twin of `wilds`; kept by this move. |
 | `lift spread alternatives` | 290 | One of the functions of the row `alternatives spread` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
 | `wrap lift form` | 299 | Puts the lifted arguments back into their form (`EForm k`). |  |
 | `wrap lift call` | 302 | Builds `ECall fn_name` from the lifted arguments. | |  |
@@ -102,7 +99,7 @@ The rows come from `parser.md`, where they were written; a function of the alter
 | `lift with timeout lambdas` | 435 | Lifts the body of a `with timeout` after its value. |  |
 | `wrap lift at` | 439 | Puts the lifted expression back under its place (`EAt`). |  |
 | `wrap lift region` | 442 | Builds `EWithRegion` from the number and the lifted body. | |  |
-| `lift expr lambdas` | 445 | Walks an expression. Each lambda (`EForm FLambda`) becomes a top-level function and a reference to it. The counter and the list of lifted functions go through every sub-expression. Forms it enters: `ENot`, `EOut`, `EBin`, `ECall`, `EEcho`, `EStrInterp`, `EList`, `ETuple`, `ETensor`, `EIndex`, `EIndexAssign`, `ESeqSelect`, `EBlock`, `EGuard`, `EWhere`, `EParPipe`, `EWithCtx`, `EWithRegion`, and the parts of every form (`EForm`, `wrap lift form`, ADR-0043). Every other expression stays. | Recursion depth = depth of the expression. The locals are a set: `name set add` for the name of a `with` context, `name set of` for the names of a `where` (ADR-0018 note of 1.1.51). |
+| `lift expr lambdas` | 445 | Walks an expression. Each lambda (`ELambda`) becomes a top-level function and a reference to it. The counter and the list of lifted functions go through every sub-expression. Forms it enters: `ENot`, `EOut`, `EBin`, `ECall`, `EEcho`, `EStrInterp`, `EList`, `ETuple`, `ETensor`, `EIndex`, `EIndexAssign`, `ESeqSelect`, `EBlock`, `EGuard`, `EWhere`, `EParPipe`, `EWithCtx`, `EWithRegion`, and the parts of every form (`EForm`, `wrap lift form`, ADR-0043). Every other expression stays. | Recursion depth = depth of the expression. The locals are a set: `name set add` for the name of a `with` context, `name set of` for the names of a `where` (ADR-0018 note of 1.1.51). |
 | `finish lift case` | 496 | Puts a clause in front of the lifted clauses of a triple. | Put-back: `[fc1] :: cs1` (a list just built). |
 | `lift case step2` | 499 | Builds the clause and lifts the other clauses. | Waits: `finish lift case` runs after the recursive call. |
 | `lift case step` | 503 | Takes the lifted guards and lifts the body. | |  |

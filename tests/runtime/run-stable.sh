@@ -603,8 +603,9 @@ if cmp -s fmtbraces.ridgun fmtbraces2.ridgun && cmp -s fmtbraces.ridgun "$repo/t
 # parentheses, a `_` whose parameter the result uses written as the parameter, a result below its
 # alternative moved with its blank line, the comments kept; and alternatives that cannot be clauses stay alternatives (a
 # result that uses a parameter its pattern replaced, a condition followed by `otherwise`, a tuple
-# that is not only parameters, a last alternative that does not take every value). A second run changes
-# nothing, the program gives the same output before and after, and the result builds with --strict.
+# that is not only parameters). A second run changes nothing, the program gives the same output
+# before and after, and the result builds with --strict. Alternatives whose last one does not take
+# every value no longer build (ADR-0040, 1.1.56), so the program has none.
 cat > fmtparam.ridgun <<'EOF'
 fn :: walk Int Int Int => Int
       walk n acc k =  (n, acc, k) ->
@@ -641,15 +642,10 @@ fn :: shift Int Int => String
         | (1, _) => "one"
         | otherwise => "other"
 
-fn :: split Int Int => String
-      split n k =  (n, k) ->
-        | (0, j) => "a"
-        | (1, j) => "b"
-
 fn :: main => ()
       main =
         echo (walk 10 0 0) (size (Some 4) 0) (size Nothing 1) (name 0 3) (name 4 1)
-        echo (bump 0 2) (bump 1 7) (both 0 1) (both 0 0) (shift 0 0) (split 1 1)
+        echo (bump 0 2) (bump 1 7) (both 0 1) (both 0 0) (shift 0 0)
 EOF
 cat > fmtparam.want <<'EOF'
 fn :: walk Int Int Int => Int
@@ -686,15 +682,10 @@ fn :: shift Int Int => String
         | (1, _) => "one"
         | otherwise => "other"
 
-fn :: split Int Int => String
-      split n   k   =  (n, k) ->
-        | (0, j) => "a"
-        | (1, j) => "b"
-
 fn :: main => ()
       main =
         echo (walk 10 0 0) (size (Some 4) 0) (size Nothing 1) (name 0 3) (name 4 1)
-        echo (bump 0 2) (bump 1 7) (both 0 1) (both 0 0) (shift 0 0) (split 1 1)
+        echo (bump 0 2) (bump 1 7) (both 0 1) (both 0 0) (shift 0 0)
 EOF
 cp fmtparam.ridgun fmtparam0.ridgun
 timeout 120 stable format fmtparam.ridgun > fmtparam1.txt 2>&1

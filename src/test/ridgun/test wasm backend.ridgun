@@ -8,11 +8,11 @@
 -- aspect: errors, targets
 -- ============================================================
 import test
-import ast
-import lexer
-import parser
-import typecheck
-import compiler
+import common.ast
+import front.read.lexer
+import front.read.parser
+import front.check.typecheck
+import middle.lower.compiler
 
 fn :: wasm ints program => String
       wasm ints program =

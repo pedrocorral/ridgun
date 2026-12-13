@@ -1,9 +1,9 @@
 #!/bin/sh
 # @tests TS-COMP-031
 # aspect: result, context, targets, neighbours, speed, memory
-# The fused loops are the module `fuse` in lib/fuse/ since 1.1.18 (ADR-0026 step 3). This checks
+# The fused loops are the module `fuse` in lib/middle/opt/fuse/ (lib/fuse/ from 1.1.18, ADR-0026 step 3, to the layout by phase, ADR-0045). This checks
 # that the move kept the part whole and isolated, and that fused programs still run:
-#   - context: every function whose name starts with `fuse` is defined in lib/fuse/ and nowhere
+#   - context: every function whose name starts with `fuse` is defined in lib/middle/opt/fuse/ and nowhere
 #     else of the compiler; the entry file imports the four files; each file is `module :: fuse`;
 #   - neighbours: each file imports the modules of the compiler whose names it uses (ADR-0027 step 2,
 #     1.1.22): `check.ridgun` imports `typecheck`, `lower.ridgun` imports `compiler` (up to 1.1.18 an
@@ -32,18 +32,18 @@ lib=$repo/src/main/ridgun/lib
 cd "$tmp" || exit 1
 
 # ── context ─────────────────────────────────────────────────
-outside=$(grep -lE '^(fn|op|arch|idem) :: fuse( |$)' "$lib"/*.ridgun "$repo"/src/main/ridgun/ridgunc/main.ridgun 2> /dev/null)
-inside=$(cat "$lib"/fuse/*.ridgun | grep -cE '^(fn|op|arch|idem) :: fuse( |$)')
-if [ -z "$outside" ] && [ "$inside" -gt 0 ]; then ok "the $inside functions named fuse are all in lib/fuse/"; else bad "functions named fuse outside lib/fuse/: $outside (inside: $inside)"; fi
+outside=$(grep -rlE --include='*.ridgun' '^(fn|op|arch|idem) :: fuse( |$)' "$lib" "$repo"/src/main/ridgun/ridgunc/main.ridgun 2> /dev/null | grep -v "^$lib/middle/opt/fuse/")
+inside=$(cat "$lib"/middle/opt/fuse/*.ridgun | grep -cE '^(fn|op|arch|idem) :: fuse( |$)')
+if [ -z "$outside" ] && [ "$inside" -gt 0 ]; then ok "the $inside functions named fuse are all in lib/middle/opt/fuse/"; else bad "functions named fuse outside lib/middle/opt/fuse/: $outside (inside: $inside)"; fi
 missing=""
 for part in code parse check lower; do
-  grep -qx "import fuse.$part" "$lib/middle/opt/fuse/mod.ridgun" || missing="$missing entry:$part"
+  grep -qx "import middle.opt.fuse.$part" "$lib/middle/opt/fuse/mod.ridgun" || missing="$missing entry:$part"
   grep -qx 'module :: fuse' "$lib/middle/opt/fuse/$part.ridgun" || missing="$missing module:$part"
 done
 if [ -z "$missing" ]; then ok "the entry file imports the four files, each is module :: fuse"; else bad "the folder:$missing"; fi
 
 # ── neighbours: the imports of each file ────────────────────
-if grep -qx 'import typecheck' "$lib/middle/opt/fuse/check.ridgun" && grep -qx 'import compiler' "$lib/middle/opt/fuse/lower.ridgun"; then ok "check imports typecheck, lower imports compiler"; else bad "the imports of lib/fuse/: $(grep -h '^import' "$lib"/fuse/*.ridgun | tr '\n' ' ')"; fi
+if grep -qx 'import front.check.typecheck' "$lib/middle/opt/fuse/check.ridgun" && grep -qx 'import middle.lower.compiler' "$lib/middle/opt/fuse/lower.ridgun"; then ok "check imports typecheck, lower imports compiler"; else bad "the imports of lib/fuse/: $(grep -h '^import' "$lib"/fuse/*.ridgun | tr '\n' ' ')"; fi
 
 # ── result: the part is whole and its interface small ───────
 timeout 120 "$ridgunc" struct "$repo/src/main/ridgun/ridgunc/main.ridgun" --part fuse > part.out 2>&1

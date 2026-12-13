@@ -1,0 +1,16 @@
+-- @tests TS-COMP-028
+-- aspect: errors, neighbours
+-- case: a sum type continues only on a line that starts with `|`; a line under it that starts with a constructor and no `|` starts no declaration, and is said at that line
+-- source: FINDINGS E51
+-- expect-build-error: main.ridgun:9:12: unknown or invalid top-level declaration near 'Rect Int Int'
+
+type Shape = Circle Int
+           | Square Int
+           Rect Int Int
+
+fn :: area Shape => Int
+      area (Circle r) =  3 * r * r
+      area (Square s) =  s * s
+
+fn :: main => ()
+      main =  echo (area (Square 4))

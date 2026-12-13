@@ -426,7 +426,7 @@ fn :: norm expr RExpr              (RNameMap [RArityEntry]) => RExpr
       norm expr (EBin bop l r)     arities       =  EBin bop (norm expr l arities) (norm expr r arities)
       norm expr (EForm FGroup (inner:_)) arities =  norm expr inner arities
       -- a lambda is normalized when it is made a function (`lift expr lambdas`)
-      norm expr (EForm FLambda args) _ =  EForm FLambda args
+      norm expr (ELambda ps body) _ =  ELambda ps body
       norm expr (EForm FPipe args) arities =  norm pipe args args arities
       norm expr (ECall fn_name args) arities     =  norm call fn_name args arities
       norm expr (EEcho args)       arities       =  EEcho (norm expr list args arities)
@@ -524,8 +524,7 @@ fn :: ctor value expr (RNameMap Int) RExpr => RExpr
 fn :: ctor lambda String Int => RExpr
       ctor lambda c n =
         names = ctor lambda names 0 n
-        -- the parameters of a lambda are written as texts (`collect lambda param strs`)
-        EForm FLambda ((names map (v => EStr v)) :: [ECall c (names map (v => EVar v))])
+        ELambda (names map (v => PatVar v)) (ECall c (names map (v => EVar v)))
 
 fn :: ctor lambda names Int Int => [String]
       ctor lambda names i n =
@@ -546,14 +545,6 @@ fn :: str int map lookup (RNameMap Int) String => Int
 
 fn :: str int map insert (RNameMap Int) String Int => RNameMap Int
       str int map insert t k v =  name map put t k v
-
-fn :: collect lambda param strs [RExpr] [String] => [String]
-      collect lambda param strs [] acc = acc
-      collect lambda param strs (_:[]) acc = acc
-      collect lambda param strs ((EStr p):rest) acc =
-        collect lambda param strs rest ((expand lambda param names [p]) :: acc)
-      collect lambda param strs (_:rest) acc =
-        collect lambda param strs rest acc
 
 fn :: collect field base names [RField] (RNameMap Bool) => RNameMap Bool
       collect field base names [] acc = acc
@@ -595,7 +586,6 @@ fn :: encode binder String => String
       encode binder s =
         | s == "_" or s == "__" or s == "___" => s
         | is upper ident s => s
-        | str starts with s "(" => "(" + (str join ((split raw comma strs (str slice s 1 ((str len s) - 1))) map (p => encode binder p)) ",") + ")"
         | otherwise => encode literal underscores s
 
 fn :: encode pat RPattern => RPattern
@@ -639,15 +629,6 @@ fn :: encode ident underscores String (RNameMap Bool) (RNameMap Bool) => String
         | str contains v "." =>
           (ident mod prefix v) + "." + (encode literal underscores (ident base name v))
         | otherwise => encode literal underscores v
-
-fn :: encode lambda args underscores [RExpr] (RNameMap Bool) (RNameMap Bool) (RNameMap Bool) => [RExpr]
-      encode lambda args underscores [] _ _ _ = []
-      encode lambda args underscores (body_e:[]) locals field_names fn_names =
-        [encode expr underscores body_e locals field_names fn_names]
-      encode lambda args underscores ((EStr p):rest) locals field_names fn_names =
-        [EStr (encode binder p)] :: (encode lambda args underscores rest locals field_names fn_names)
-      encode lambda args underscores (p:rest) locals field_names fn_names =
-        [p] :: (encode lambda args underscores rest locals field_names fn_names)
 
 fn :: encode rec update args underscores [RExpr] (RNameMap Bool) (RNameMap Bool) (RNameMap Bool) => [RExpr]
       encode rec update args underscores [] _ _ _ = []
@@ -759,9 +740,9 @@ fn :: encode expr underscores RExpr (RNameMap Bool) (RNameMap Bool) (RNameMap Bo
       -- they see from outside, which are spelled already. Up to 1.1.50 those were spelled again:
       -- `a_i`, a local beside a local `a`, was not found inside a lambda and read the elements of
       -- `a` (FINDINGS A151).
-      encode expr underscores (EForm FLambda args) locals field_names fn_names =
-        locals1 = name set of ((collect lambda param strs args []) map (p => encode binder p)) locals
-        EForm FLambda (encode lambda args underscores args locals1 field_names fn_names)
+      encode expr underscores (ELambda ps body) locals field_names fn_names =
+        ps1 = ps map (p => encode pat p)
+        ELambda ps1 (encode expr underscores body (name set of (names bound by all ps1 []) locals) field_names fn_names)
       encode expr underscores (EAlts alts) locals field_names fn_names =
         EAlts (alts map (a => encode alt underscores a locals field_names fn_names))
       encode expr underscores (EForm FRecordUpdate (base_e:rest)) locals field_names fn_names =
@@ -2098,13 +2079,6 @@ fn :: rewrite expr list [RExpr] String (RNameMap Bool) RModCtx RAliasTable [RMod
       rewrite expr list es cur_mod locals special_ff aliases ctor_map fn_map field_map =
         es map (e => rewrite expr e cur_mod locals special_ff aliases ctor_map fn_map field_map)
 
-fn :: rewrite lambda args [RExpr] String (RNameMap Bool) RModCtx RAliasTable [RModAlias] [RModAlias] [RModAlias] => [RExpr]
-      rewrite lambda args [] _ _ _ _ _ _ _ = []
-      rewrite lambda args (body_e:[]) cur_mod locals special_ff aliases ctor_map fn_map field_map =
-        [rewrite expr body_e cur_mod locals special_ff aliases ctor_map fn_map field_map]
-      rewrite lambda args (p:rest) cur_mod locals special_ff aliases ctor_map fn_map field_map =
-        [p] :: (rewrite lambda args rest cur_mod locals special_ff aliases ctor_map fn_map field_map)
-
 fn :: ctx field single RModCtx => RNameMap Bool
       ctx field single (ModCtx _ _ _ _ _ _ _ _ _ fls _ _ _ _) = fls
 
@@ -2204,9 +2178,6 @@ fn :: rewrite call lower String [RExpr] String (RNameMap Bool) RModCtx RAliasTab
 -- pipe stage are read with the names in scope, parentheses hold one expression, and the parts of the
 -- others are operands.
 fn :: rewrite form RForm [RExpr] String (RNameMap Bool) RModCtx RAliasTable [RModAlias] [RModAlias] [RModAlias] => RExpr
-      rewrite form FLambda args cur_mod locals special_ff aliases ctor_map fn_map field_map =
-        locals1 = name set of (collect lambda param strs args []) locals
-        EForm FLambda (rewrite lambda args args cur_mod locals1 special_ff aliases ctor_map fn_map field_map)
       rewrite form FRecordUpdate (base_e:rest) cur_mod locals special_ff aliases ctor_map fn_map field_map =
         base_r = rewrite expr base_e cur_mod locals special_ff aliases ctor_map fn_map field_map
         fault or form FRecordUpdate ([base_r] :: (rewrite rec update args rest cur_mod locals special_ff aliases ctor_map fn_map field_map))
@@ -3147,6 +3118,24 @@ fn :: scope field entries [RScopedType] => [RArityEntry]
       scope field entries [] =  []
       scope field entries ((ScopedType _ _ (TypeDef _ _ _ fs) _):ts) =  (collect field arities fs) :: (scope field entries ts)
 
+-- The table of the names of the declarations holds each entry once: a name, its number of operands
+-- and its template. The declarations of one entry in several modules (a field `count` in each of 400
+-- types) are one entry, as the table says only which templates the words of a reading may fit; which
+-- declaration a module sees is `resolved entries`. Up to 1.1.68.20 the table kept one copy for each
+-- declaration, and every reading of every module walked all of them: 400 modules with one field
+-- each took 28 s, 200 took 3.7 s (FINDINGS E46).
+fn :: distinct entries [RArityEntry] (RNameMap Bool) => [RArityEntry]
+      distinct entries [] _ =  []
+      distinct entries ((ArityEntry k v t):rest) seen =
+        key = entry key (ArityEntry k v t)
+        | name map has seen key => distinct entries rest seen
+        | otherwise => [ArityEntry k v t] :: (distinct entries rest (name map put seen key True))
+
+fn :: entry key RArityEntry => String
+      entry key (ArityEntry k v t) =  k + " " + (int to str v) + " " + (str join (t map (b => b ->
+        | True => "1"
+        | False => "0")) "")
+
 fn :: scope name entries [RScopedFn] => [RArityEntry]
       scope name entries [] =  []
       scope name entries ((ScopedFn _ (FnDef fname ps _ _) tmpl _):fs) =
@@ -3410,7 +3399,7 @@ fn :: expr refs RExpr [String] => [String]
       expr refs (EVar n) acc = ["e:" + n] :: acc
       expr refs (EForm FRecordUpdate (base:rest)) acc = update refs rest (expr refs base acc)
       expr refs (EForm FFieldPut (base:(EStr f):v:_)) acc = expr refs v (expr refs base (["w:" + f] :: acc))
-      expr refs (EForm FLambda args) acc = expr refs list args (lambda binder refs (collect lambda param strs args []) acc)
+      expr refs (ELambda ps body) acc = expr refs body (lambda binder refs (names bound by all ps []) acc)
       expr refs (ECall n args) acc = expr refs list args (["e:" + n] :: acc)
       expr refs (EBlock ss) acc = stmt refs list ss acc
       expr refs (EWhere e ws) acc = where refs list ws (expr refs e acc)
@@ -3565,7 +3554,7 @@ fn :: resolve scoped state encoded [RScopedFn] [RScopedType] [RModAlias] RAliasT
         fls = add collided names collided_fields (declared alias names field_map NameMapEmpty)
         ffs0 = declared alias names field_map (declared alias names fn_map NameMapEmpty)
         ffs = add collided names collided_fields (add collided names (collided fn names collided_fns) ffs0)
-        all_scope = (scope name entries s_fns) :: (scope field entries s_tys)
+        all_scope = distinct entries ((scope name entries s_fns) :: (scope field entries s_tys)) NameMapEmpty
         init_ctx = ModCtx [] [] [] tb ts cb cs fb flb fls ffs (build prep trie all_scope 0 NameMapEmpty) NameMapEmpty (DeclEntries (fn decl entries s_fns NameMapEmpty) (field decl entries s_tys NameMapEmpty))
         ty_res = rewrite and merge types cached s_tys tnames Nothing init_ctx NameMapEmpty init_ctx collided_types collided_fields aliases [] NameMapEmpty
         opq = (opaque names opq_decls (opaque defs of opq_decls s_tys) collided_types collided_ctors collided_fields) :: (writable field owners s_tys collided_fields)

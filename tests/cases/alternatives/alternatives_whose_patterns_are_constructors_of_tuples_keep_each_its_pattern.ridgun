@@ -1,0 +1,27 @@
+-- @tests TS-COMP-038
+-- aspect: result, neighbours
+-- no-strict
+-- case: alternatives on a tuple whose patterns at one place are constructors of tuples with literals: a pattern written twice, with other spaces, is one pattern (its condition is closed by the next alternative); the same constructor with another literal or other names is another pattern. The compiler tells them apart by `==` on the patterns without their places, numbered (`slot others`); up to 1.1.68.20 by a text written from each (FINDINGS E43)
+-- source: FR-COMP-038 Alternatives 12; FINDINGS E43
+-- expect-output:
+--   big 1 5
+--   small 1 1
+--   two 9 0
+--   other 4
+--   none 7
+
+fn :: grade (Maybe (Int, Int)) Int => String
+      grade m k =  (m, k) ->
+        | (Some (1, v), j) and j > 2 => "big {v} {j}"
+        | (Some ( 1,  v), j) => "small {v} {j}"
+        | (Some (2, w), j) => "two {w} {j}"
+        | (Some (_, w), j) => "other {w}"
+        | (Nothing, j) => "none {j}"
+
+fn :: main => ()
+      main =
+        echo (grade (Some (1, 1)) 5)
+        echo (grade (Some (1, 1)) 1)
+        echo (grade (Some (2, 9)) 0)
+        echo (grade (Some (3, 4)) 0)
+        echo (grade Nothing 7)

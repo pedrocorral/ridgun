@@ -1194,11 +1194,16 @@ fn :: parse lambda paren [RToken] (RExpr, [RToken]) => RExpr [RToken]
         | TokRParen:after_rp => (e, after_rp)
         | otherwise => parse paren expr opened (e, rest)
 
-fn :: finish lambda expr [RExpr] (RExpr, [RToken]) => RExpr [RToken]
+fn :: finish lambda expr [RPattern] (RExpr, [RToken]) => RExpr [RToken]
       finish lambda expr params (body_e, rest) =
-        (EForm FLambda (params :: [body_e]), rest)
+        (ELambda params body_e, rest)
 
-fn :: parse lambda body [RExpr] [RToken] => RExpr [RToken]
+-- A name of the parameters of a lambda as a pattern: `_` takes the value and binds nothing.
+fn :: lambda param pattern String => RPattern
+      lambda param pattern "_" =  PatWild
+      lambda param pattern v =  PatVar v
+
+fn :: parse lambda body [RPattern] [RToken] => RExpr [RToken]
       parse lambda body params ((TokNewline nl):rest) =
         finish lambda expr params (parse case body ([TokNewline nl] :: rest))
       parse lambda body params ts =
@@ -1338,9 +1343,9 @@ fn :: parse alternative list [RToken] => [RAlt] [RToken]
 fn :: parse alternatives [RToken] => RExpr [RToken]
       parse alternatives ts =  finish alternatives (parse alternative list ts)
 
-fn :: parse lambda tup step [RExpr] [RToken] (Bool, [String], [RToken]) => RExpr [RToken]
+fn :: parse lambda tup step [RPattern] [RToken] (Bool, [String], [RToken]) => RExpr [RToken]
       parse lambda tup step params _ (True, tup_vars, after_tup) =
-        parse lambda expr after_tup (params :: [EStr ("(" + (str join tup_vars ",") + ")")])
+        parse lambda expr after_tup (params :: [PatTuple (tup_vars map (v => lambda param pattern v))])
       parse lambda tup step _ at (False, _, _) =  bad lambda param at (skip to rparen (drop one at) 0)
 
 -- A parameter the lambda does not take: the error at it, and the reading goes on at the `)` of the lambda.
@@ -1351,13 +1356,13 @@ fn :: drop one [RToken] => [RToken]
       drop one (_:rest) =  rest
       drop one [] =  []
 
-fn :: parse lambda expr [RToken] [RExpr] => RExpr [RToken]
+fn :: parse lambda expr [RToken] [RPattern] => RExpr [RToken]
       parse lambda expr (TokFatArrow:rest) params =
         parse lambda body params rest
       parse lambda expr (TokLParen:rest) params =
         parse lambda tup step params ([TokLParen] :: rest) (scan lambda tuple params rest [])
       parse lambda expr ts params =  ts ->
-        | t:rest and (name of token t) != "" and is lambda param ident (name of token t) => parse lambda expr rest (params :: [EStr (name of token t)])
+        | t:rest and (name of token t) != "" and is lambda param ident (name of token t) => parse lambda expr rest (params :: [lambda param pattern (name of token t)])
         | t:rest and is keyword everywhere t => (syntax error at ts (binder word message t "a parameter"), to closing paren rest 0)
         | t:rest and is lambda param token t => bad lambda param ts rest
         | t:rest and (t == TokLBracket or t == TokIdxLBracket) => bad lambda param ts rest
@@ -3089,8 +3094,14 @@ fn :: parse variants cont String ([RType], [RToken]) => RVariantsRead [RToken]
 
 -- ── Type Declarations (Sum Variants & Product Record Fields) ─
 
+-- The variants of a sum type. A line that starts with `|` goes on with them, as a line that starts a
+-- field goes on with a record (`parse record fields`): a declaration holds the next lines that start
+-- what it holds. Up to 1.1.68.21 the variants ended at the end of their first line, and a `|` on the
+-- next one was read as a guard with no block (FINDINGS E51).
 fn :: parse variants [RToken]          => RVariantsRead [RToken]
-      parse variants ((TokNewline _):rest) =  (VariantsRead [], rest)
+      parse variants ((TokNewline _):rest) =  rest ->
+        | TokPipe:_ => parse variants rest
+        | otherwise => (VariantsRead [], rest)
       parse variants (TokEof:rest)     =  (VariantsRead [], [TokEof] :: rest)
       parse variants []                =  (VariantsRead [], [])
       parse variants (TokPipe:rest)    =  parse variants rest

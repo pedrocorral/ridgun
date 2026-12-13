@@ -13,12 +13,6 @@ The rows come from `parser.md`, where they were written; the line numbers are th
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `split raw comma loop` | 24 | Cuts a string at each comma. The parts are not trimmed. | Tail call; appends to an accumulator. |
-| `split raw comma strs` | 30 | The parts of a string between commas; "" gives []. | |  |
-| `expand lambda param names` | 34 | A parameter written `(a,b)` becomes its names; every other parameter stays. | Waits: `(names) :: (rec)` and `[p] :: (rec)`. Depth = number of parameters. |
-| `collect lambda free locals` | 40 | Collects the free locals of a lambda body; the parameters of the lambda are added to the shadowed names. | Puts the parameters into the set of shadowed names (`name set of`). |
-| `prepend str expr` | 44 | Puts a string in front of the list of a pair (strings, expression). | Put-back: `[s] :: xs` (short list). |
-| `extract lambda params` | 47 | Takes the arguments of `__lambda__`. The `EStr` items are the parameters; the last item is the body. Gives (parameters, body). An item before the last that is not an `EStr` is dropped. | Waits through `prepend str expr`. Depth = number of parameters. |
 | `collect expr list free locals` | 54 | Applies `collect expr free locals` to each expression of a list. | Tail call. |
 | `collect stmt list free locals` | 59 | Collects over the statements of a block. A name bound by `let` or a mutable binding is shadowed for the statements that follow. | `name set add` on the set of shadowed names. Tail call. |
 | `collect where bound vars` | 74 | Adds the names bound by `where` bindings (those with a name) to the accumulator. | `[v] :: acc` in front of the accumulator. |

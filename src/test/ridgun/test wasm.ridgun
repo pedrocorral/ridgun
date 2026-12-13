@@ -4,7 +4,7 @@
 -- @tests TS-COMP-026
 -- ============================================================
 import test
-import wasm32
+import back.gen.wasm32
 
 -- AC1: LEB128 of known values.
 fn :: test leb128 => ()

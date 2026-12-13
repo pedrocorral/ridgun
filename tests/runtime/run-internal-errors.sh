@@ -20,9 +20,9 @@ trap 'rm -rf "$tmp"; rm -f "$probe"' EXIT
 # the probe sits beside the unit tests for the time of the run: that is where a program
 # finds the modules of the compiler
 cat > "$probe" <<'EOF'
-import ast
-import parser
-import compiler
+import common.ast
+import front.read.parser
+import middle.lower.compiler
 
 fn :: main => ()
       main =  probe (list nth or (cli args) 1 "")

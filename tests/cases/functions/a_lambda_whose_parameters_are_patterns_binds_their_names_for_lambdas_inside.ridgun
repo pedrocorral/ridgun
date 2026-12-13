@@ -1,0 +1,21 @@
+-- @tests TS-COMP-013
+-- aspect: result, context
+-- case: a lambda takes its parameters as patterns (a name, `_`, a tuple of names): the names of a tuple are seen by a lambda inside it, which captures them; `_` in a tuple binds nothing; a name of a tuple hides a local of the same name inside the lambda only. Up to 1.1.68.20 a tuple was the text "(a,b)" and each reader split it at its commas (FINDINGS E43)
+-- source: FR-COMP-013; FINDINGS E43
+-- expect-output:
+--   [[12, 22], [22, 32]]
+--   [1, 3]
+--   [1, 3]
+--   50
+--   [9, 9]
+
+fn :: main => ()
+      main =
+        xs = [(1, 2), (3, 4)]
+        ys = [10, 20]
+        echo (xs map ((a, b) => ys map (c => a * b + c)))
+        echo (xs map ((a, _) => a))
+        a = 50
+        echo (xs map ((a, b) => a))
+        echo a
+        echo (xs map (_ => 9))

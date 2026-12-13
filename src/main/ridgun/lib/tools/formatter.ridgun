@@ -690,11 +690,6 @@ fn :: fmt all names [String] Bool => Bool
         | w == "_" => wild_ok and (fmt all names ws wild_ok)
         | otherwise => (fmt is name w) and (fmt all names ws wild_ok)
 
-fn :: fmt some alternative missing [FmtAlternative] => Bool
-      fmt some alternative missing [] =  False
-      fmt some alternative missing (NoFmtAlternative:_) =  True
-      fmt some alternative missing (_:rest) =  fmt some alternative missing rest
-
 fn :: fmt join words [String] => String
       fmt join words [] =  ""
       fmt join words (w:[]) =  w
@@ -805,20 +800,38 @@ fn :: fmt text words String Int [String] Bool => [String]
         | fmt small letter (str char at t pos) and (pos == 0 or not (fmt word char (str char at t (pos - 1)))) => fmt text word t pos (fmt word end t pos) acc in_texts
         | otherwise => fmt text words t (pos + 1) acc in_texts
 
-fn :: fmt alternative slot String => AlternativeSlot
-      fmt alternative slot "_" =  SlotWild
-      fmt alternative slot t =
-        | fmt is name t => SlotName t
-        | otherwise => SlotOther t (fmt text words t 0 [] False)
+-- The text of a pattern of the alternatives is how this tool tells two patterns apart (it reads text):
+-- a slot that is no name and no `_` is numbered by its text (`slot number`).
+fn :: fmt alternative slot [String] String => AlternativeSlot [String]
+      fmt alternative slot seen "_" =  (SlotWild, seen)
+      fmt alternative slot seen t =
+        | fmt is name t => (SlotName t, seen)
+        | otherwise =>
+          n, seen_after = slot number seen t
+          (SlotOther n (fmt text words t 0 [] False), seen_after)
 
-fn :: fmt alternative shape FmtAlternative => AlternativeShape
-      fmt alternative shape (FmtAlternative slots cond result block _ _) =  AlternativeShape (slots map fmt alternative slot) (cond != "") (fmt text words (cond + " " + result + " " + (fmt join words block)) 0 [] True)
-      fmt alternative shape NoFmtAlternative =  AlternativeShape [SlotOther "?" []] True []
+fn :: fmt alternative slot list [String] [String] [AlternativeSlot] => [AlternativeSlot] [String]
+      fmt alternative slot list [] seen acc =  (acc, seen)
+      fmt alternative slot list (t:ts) seen acc =
+        s, seen_after = fmt alternative slot seen t
+        fmt alternative slot list ts seen_after (acc :: [s])
+
+-- The shapes of the alternatives, if every one was read: one that was not keeps the function as it is.
+fn :: fmt alternative shapes [FmtAlternative] [String] [AlternativeShape] => Maybe [AlternativeShape]
+      fmt alternative shapes [] _ acc =  Some acc
+      fmt alternative shapes (NoFmtAlternative:_) _ _ =  Nothing
+      fmt alternative shapes ((FmtAlternative slots cond result block _ _):rest) seen acc =
+        ss, seen_after = fmt alternative slot list slots seen []
+        fmt alternative shapes rest seen_after (acc :: [AlternativeShape ss (cond != "") (fmt text words (cond + " " + result + " " + (fmt join words block)) 0 [] True)])
+
+fn :: fmt shapes groups [String] [String] (Maybe [AlternativeShape]) => Maybe [ClauseGroup]
+      fmt shapes groups params elems (Some shapes) =  alternative clause groups params elems shapes
+      fmt shapes groups _ _ Nothing =  Nothing
 
 fn :: fmt param alternatives plan [String] [String] Int [String] [FmtAlternative] => [String]
       fmt param alternatives plan names params ind elems alternatives =
-        | not (fmt all names elems False) or not (fmt all names params True) or (fmt some alternative missing alternatives) => []
-        | otherwise => (alternative clause groups params elems (alternatives map fmt alternative shape)) ->
+        | not (fmt all names elems False) or not (fmt all names params True) => []
+        | otherwise => (fmt shapes groups params elems (fmt alternative shapes alternatives [] [])) ->
           | Some groups => fmt write groups names params ind alternatives groups
           | Nothing => []
 

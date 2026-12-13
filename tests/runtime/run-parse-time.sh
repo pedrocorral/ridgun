@@ -574,6 +574,7 @@ gen_groups() {
     for (i = 1; i <= n; i++) {
       print "fn :: g" i " (Int, [Int]) (Maybe Int) => Int" > f
       print "      g" i " (a, (h:_)) (Some b) =  (list len [a, h]) + (fst of (a, b)) + (h + b + " i ")" > f
+      print "      g" i " (a, []) (Some b) =  a + b" > f
       print "      g" i " (a, _) Nothing =  a" > f
       print "" > f
     }

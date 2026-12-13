@@ -1,0 +1,15 @@
+-- @tests TS-COMP-013
+-- aspect: result, errors
+-- no-strict
+-- case: a name written with `_` in a tuple parameter of a lambda is a name of its own (ADR-0031 rule 4), beside a local `a`: `a_b` is not an element of `a`. The names of the tuple are spelled by the encoding of a pattern, as every pattern; up to 1.1.68.20 the tuple was the text "(a_b,c)", spelled by a clause of its own (FINDINGS E43, A151)
+-- source: ADR-0031; FINDINGS A151, E43
+-- expect-output:
+--   [3, 7]
+--   [5, 5]
+
+fn :: main => ()
+      main =
+        a = 5
+        xs = [(1, 2), (3, 4)]
+        echo (xs map ((a_b, c) => a_b + c))
+        echo (xs map ((a_b, c) => a))

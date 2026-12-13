@@ -4,7 +4,7 @@
 -- source: ADR-0036 point 3; ADR-0028 rules 1 and 7; FINDINGS E37
 -- expect-output:
 --   12
---   Two 3 4
+--   (Two 3 4)
 
 module :: main
 

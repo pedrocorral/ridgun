@@ -1,0 +1,17 @@
+-- @tests TS-COMP-034
+-- aspect: errors, context
+-- case: the first statement of a variant gives no value and an instruction acts, so a variant builds; a line of the body of a variant that gives a value nothing uses (a call of a function that does nothing else) is still refused, at its place and in its variant. Up to 1.1.68.20 every variant was refused, at the place of its head (FINDINGS E44). In a block with a line of element reads every line is said at the declaration: the reader fuses that line before the places are kept (FINDINGS E47)
+-- source: FR-COMP-040; FR-COMP-034; FINDINGS E44, E47
+-- expect-build-error: main.ridgun:10:11 in variant 1 of the function 'sum4': the line that calls `one more` gives a value that nothing uses
+
+arch :: sum4 Tensor[U32 * 4] Tensor[U32 * 4] => Tensor[U32 * 4]
+        sum4 a b =  a_i + b_i
+        sum4 a b on x64 =
+          one more 3
+          a
+
+fn :: one more Int => Int
+      one more n =  n + 1
+
+fn :: main => ()
+      main =  echo (tensor to list (sum4 (Tensor[U32 * 4] with 1) (Tensor[U32 * 4] with 2)))

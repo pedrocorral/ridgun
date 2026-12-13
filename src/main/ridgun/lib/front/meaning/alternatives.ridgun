@@ -35,9 +35,27 @@
 import common.names
 module :: alternatives
 
--- What a pattern of the tuple is at one position: a name, `_`, or another pattern (its text, to
--- tell two patterns apart, and the names it binds).
-type AlternativeSlot = SlotName String | SlotWild | SlotOther String [String]
+-- What a pattern of the tuple is at one position: a name, `_`, or another pattern: its number, to tell
+-- two patterns apart, and the names it binds. The number is given in the order the patterns are met
+-- (`slot number`): equal patterns have one number. Each tool reads its patterns its own way, the
+-- compiler as nodes and `stable format` as texts, and numbers them with `slot number`. Up to 1.1.68.20
+-- the slot held a text, which the compiler wrote from its pattern to compare two (`pattern key`,
+-- FINDINGS E43).
+type AlternativeSlot = SlotName String | SlotWild | SlotOther Int [String]
+
+-- The place of a value among the values met, counted from i, if it was met.
+fn :: slot place [A] A Int => Maybe Int
+      slot place [] _ _ =  Nothing
+      slot place (x:xs) y i =
+        | x == y => Some i
+        | otherwise => slot place xs y (i + 1)
+
+-- The number of a value and the values met with it: a value met before keeps its number, a new one
+-- takes the next. Every value has a number, so a slot never needs one that names no pattern.
+fn :: slot number [A] A => Int [A]
+      slot number seen x =  (slot place seen x 0) ->
+        | Some i => (i, seen)
+        | Nothing => (list len seen, seen :: [x])
 
 -- One alternative: a slot for each element of the tuple, whether it has a condition (`and c`), and the
 -- names its condition and its result use. More names than are used is safe: it only keeps alternatives

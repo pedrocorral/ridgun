@@ -209,6 +209,16 @@ fn :: stmts write in place [RStmt] => Bool
 -- tensor, a fused loop that gives new values, a table read and the questions of a fused loop do not,
 -- their parts may. Up to 1.1.63 the forms of the fused loops were calls of names no function has, and
 -- every call of such a name acted.
+-- Whether a line of a form is more than the value it gives (FR-COMP-040); its parts are read apart.
+-- Every form is named, so a new one is decided here and never taken as pure by default. Up to
+-- 1.1.68.20 the last clause took every other form as pure: the first statement of a variant and the
+-- instructions of the processor, nodes since 1.1.68.4 and before that calls of names the checker
+-- took as acting, made every variant a line that drops a value (FINDINGS E44).
+-- Acting: an application of a value (it may be any function), a write in place, a call of a
+-- function given (`FUnpack2`), the result kept of an idem function and the code of a processor
+-- operation, and an instruction of the processor, which the compiler knows by name only (as a
+-- builtin outside the list of pure ones). The first statement of a variant gives no value: it says
+-- where the variant runs. The others make or read a value.
 fn :: form acts RForm => Bool
       form acts FChain =  True
       form acts FFieldPut =  True
@@ -218,7 +228,38 @@ fn :: form acts RForm => Bool
       form acts (FMapCols in_place) =  in_place
       form acts (FMapElems in_place) =  in_place
       form acts (FFuse code) =  fuse writes a leaf (fuse toks code)
-      form acts _ =  False
+      form acts FUnpack2 =  True
+      form acts (FIdemUnit _) =  True
+      form acts (FCpuUnit _) =  True
+      form acts (FCpuInstr _) =  True
+      form acts (FCpuVariant _ _ _) =  True
+      form acts FPipe =  False
+      form acts FGroup =  False
+      form acts FRecordUpdate =  False
+      form acts (FTypedTensor _) =  False
+      form acts FTensorZeros =  False
+      form acts FTensorWith =  False
+      form acts FGtNew =  False
+      form acts (FGtNoDefault _) =  False
+      form acts FCharZero =  False
+      form acts FTensorClone =  False
+      form acts FRowSlice =  False
+      form acts FColSlice =  False
+      form acts FTable =  False
+      form acts (FWritesApart _) =  False
+      form acts FTensorsApart =  False
+      form acts (FInto _) =  False
+      form acts (FIntoError _ _) =  False
+      form acts FMove =  False
+      form acts FLend =  False
+      form acts (FTakeField _) =  False
+      form acts (FSlot _) =  False
+      form acts (FMsgCopy _) =  False
+      form acts FU8Words =  False
+      form acts (FSinkOptions _ _) =  False
+      form acts (FAs _) =  False
+      form acts (FTupleTaken _) =  False
+      form acts (FTupleItem _) =  False
 
 fn :: act scan [RExpr] (RNameMap Bool) (RNameMap Bool) Bool [String] => Bool [String]
       act scan [] _ _ acts refs =  (acts, refs)
@@ -1799,7 +1840,6 @@ fn :: is packed elem RType => Bool
 -- copy `t_` are, as the forms of the reading; a fill, a slice, a write and a map of one are bound to a
 -- name first (ADR-0043).
 fn :: u8 visible form RForm => Bool
-      u8 visible form FLambda =  True
       u8 visible form FPipe =  True
       u8 visible form FChain =  True
       u8 visible form FGroup =  True
@@ -1814,6 +1854,7 @@ fn :: u8 visible RExpr => Bool
       u8 visible (EAt _ e) =  u8 visible e
       u8 visible (EVar _) =  True
       u8 visible (EForm k _) =  u8 visible form k
+      u8 visible (ELambda _ _) =  True
       u8 visible (ECall _ _) =  True
       u8 visible _ =  False
 
@@ -3741,6 +3782,8 @@ fn :: check expr RExpr String (RNameMap [RTypeBind]) RTcEnv => RType [RTypeError
         (TyUnknown, placed type errors ts [tc error fn_name "internal: an expression reached the type checker without its names read (ADR-0031 rule 4)"])
       check expr (EAlts _) fn_name _ _ =
         (TyUnknown, [tc error fn_name "internal: alternatives reached the type checker without being made a function (FR-COMP-038)"])
+      check expr (ELambda _ _) fn_name _ _ =
+        (TyUnknown, [tc error fn_name "internal: a lambda reached the type checker without being made a function (FR-COMP-013)"])
       check expr (ECall "agent" (f:i:[])) fn_name locals env =
         args_res = check expr list [f, i] fn_name locals env
         with thread errs "agent" [f, i] args_res fn_name locals env (with agent step fact fn_name f env args_res (with msg copy facts "agent" [f, i] args_res fn_name env (finish call check env "agent" [f, i] args_res fn_name locals env)))
@@ -3759,8 +3802,8 @@ fn :: check expr RExpr String (RNameMap [RTypeBind]) RTcEnv => RType [RTypeError
       check expr (EForm FChain args) fn_name locals env =  (check expr list args fn_name locals env) ->
         | ((fn_ty:rest_tys), arg_errs) => check call target env (applied shown name args) rest_tys arg_errs (True, fn_ty) fn_name
         | (_, arg_errs) => (TyUnknown, arg_errs)
-      -- a form over tensors has the type its kind gives its parts (`check tensor form`); a lambda, a
-      -- pipe and parentheses, which the lifting and the normalizer take away, a type not known here
+      -- a form over tensors has the type its kind gives its parts (`check tensor form`); a pipe and
+      -- parentheses, which the normalizer takes away, a type not known here
       check expr (EForm k parts) fn_name locals env =  check tensor form k (check expr list parts fn_name locals env) fn_name
       check expr (EEcho args) fn_name locals env =
         args_res = check expr list args fn_name locals env
@@ -4699,8 +4742,6 @@ fn :: strict expr errors RExpr String RStrictNames [RTypeError] => [RTypeError]
         -- `a_i`: a tensor read with one subscript (FR-COMP-031); a name that is not one is undefined
         | (one letter sub v) > 0 => acc
         | otherwise => acc :: (strict ident call err fn_name fns v)
-      strict expr errors (EForm FLambda args) fn_name fns acc =
-        strict expr list errors args fn_name fns acc
       strict expr errors (EForm FRecordUpdate (base_e:rest)) fn_name fns acc =
         strict expr list errors rest fn_name fns (strict expr errors base_e fn_name fns acc)
       strict expr errors (EForm FFieldPut (base_e:rest)) fn_name fns acc =
@@ -4756,7 +4797,7 @@ fn :: strict bound list [RExpr] (RNameMap Bool) => RNameMap Bool
 fn :: strict bound expr RExpr (RNameMap Bool) => RNameMap Bool
       strict bound expr (EBlock stmts) acc =  strict bound stmts stmts acc
       strict bound expr (EWhere body binds) acc =  strict bound list ([body] :: (where bound exprs binds)) (name set of (collect where bound vars binds []) acc)
-      strict bound expr (EForm FLambda args) acc =  strict bound list args (name set of (collect lambda param strs args []) acc)
+      strict bound expr (ELambda ps body) acc =  strict bound expr body (name set of (names bound by all ps []) acc)
       strict bound expr (EAlts alts) acc =  strict bound alts alts acc
       strict bound expr e acc =  strict bound list (expr kids e) acc
 

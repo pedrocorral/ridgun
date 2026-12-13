@@ -6,19 +6,19 @@
 -- @implements FR-COMP-015
 -- ============================================================
 import test
-import ast
-import lexer
-import parser
-import typecheck
-import compiler
-import elf64
-import macho64
-import pe64
-import x86_64
-import llvm
-import arm64
-import wasm32
-import target
+import common.ast
+import front.read.lexer
+import front.read.parser
+import front.check.typecheck
+import middle.lower.compiler
+import back.out.elf64
+import back.out.macho64
+import back.out.pe64
+import back.gen.x86_64
+import back.gen.llvm
+import back.gen.arm64
+import back.gen.wasm32
+import common.target
 
 fn :: byte at idx [Int]  Int => Int
       byte at idx []     _   =  0 - 1

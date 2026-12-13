@@ -45,55 +45,47 @@ fn :: exprs width [RExpr] Int => Int
       exprs width [] k =  k
       exprs width (_:rest) k =  exprs width rest (k + 1)
 
-fn :: pattern keys [RPattern] => String
-      pattern keys [] =  ""
-      pattern keys (p:ps) =  (pattern key p) + "," + (pattern keys ps)
+-- The slot of a pattern of the tuple, and the patterns met with it. A pattern is numbered without its
+-- places: two alternatives that write the same pattern write equal values.
+fn :: pattern slot [RPattern] RPattern => AlternativeSlot [RPattern]
+      pattern slot seen (PatVar v) =  (SlotName v, seen)
+      pattern slot seen PatWild =  (SlotWild, seen)
+      pattern slot seen p =
+        n, seen_after = slot number seen (pat without places p)
+        (SlotOther n (collect pat bound vars p []), seen_after)
 
--- A text that tells two patterns apart: the same text for the same pattern.
-fn :: pattern key RPattern => String
-      pattern key (PatInt n) =  int to str n
-      pattern key (PatReal r) =  r
-      pattern key (PatStr s) =  "\"" + s + "\""
-      pattern key (PatBool True) =  "True"
-      pattern key (PatBool False) =  "False"
-      pattern key (PatVar v) =  v
-      pattern key PatWild =  "_"
-      pattern key PatEmpty =  "[]"
-      pattern key (PatCons h t) =  "(" + (pattern key h) + ":" + (pattern key t) + ")"
-      pattern key (PatTuple ps) =  "(" + (pattern keys ps) + ")"
-      pattern key (PatCtor c ps _) =  "(" + c + " " + (pattern keys ps) + ")"
-      pattern key (PatTensor b k ds) =  "(<tensor> " + (pattern keys ([b, k] :: ds)) + ")"
-      pattern key (PatAs v p) =  "(<as> " + v + "," + (pattern keys [p]) + ")"
-      pattern key (PatRank k ds) =  "(<rank " + (int to str k) + "> " + (pattern keys ds) + ")"
-      pattern key (PatSeqBind v) =  "@" + v
-      pattern key (PatError f) =  "(error " + (fault text f) + ")"
-
-fn :: pattern slot RPattern => AlternativeSlot
-      pattern slot (PatVar v) =  SlotName v
-      pattern slot PatWild =  SlotWild
-      pattern slot p =  SlotOther (pattern key p) (collect pat bound vars p [])
+fn :: pattern slot list [RPattern] [RPattern] [AlternativeSlot] => [AlternativeSlot] [RPattern]
+      pattern slot list [] seen acc =  (acc, seen)
+      pattern slot list (p:ps) seen acc =
+        s, seen_after = pattern slot seen p
+        pattern slot list ps seen_after (acc :: [s])
 
 fn :: wild slots Int [AlternativeSlot] => [AlternativeSlot]
       wild slots 0 acc =  acc
       wild slots n acc =  wild slots (n - 1) ([SlotWild] :: acc)
 
-fn :: pattern slots Int RPattern => [AlternativeSlot]
-      pattern slots _ (PatTuple ps) =  ps map pattern slot
-      pattern slots n _ =  wild slots n []
+fn :: pattern slots [RPattern] Int RPattern => [AlternativeSlot] [RPattern]
+      pattern slots seen _ (PatTuple ps) =  pattern slot list ps seen []
+      pattern slots seen n _ =  (wild slots n [], seen)
 
 fn :: alternative has cond RExpr => Bool
       alternative has cond (EBool True) =  False
       alternative has cond _ =  True
 
-fn :: alternative shape (RNameMap Bool) Int RAlt => AlternativeShape
-      alternative shape names n (Alt p cond body) =
+fn :: alternative shape (RNameMap Bool) [RPattern] Int RAlt => AlternativeShape [RPattern]
+      alternative shape names seen n (Alt p cond body) =
         _, free = collect expr free locals (EList [cond, body]) names NameMapEmpty (NameMapEmpty, [])
-        AlternativeShape (pattern slots n p) (alternative has cond cond) free
+        slots, seen_after = pattern slots seen n p
+        (AlternativeShape slots (alternative has cond cond) free, seen_after)
+
+fn :: alternative shape list (RNameMap Bool) Int [RAlt] [RPattern] [AlternativeShape] => [AlternativeShape]
+      alternative shape list _ _ [] _ acc =  acc
+      alternative shape list names n (a:rest) seen acc =
+        shape, seen_after = alternative shape names seen n a
+        alternative shape list names n rest seen_after (acc :: [shape])
 
 fn :: alternative shapes [String] Int [RAlt] => [AlternativeShape]
-      alternative shapes names n alternatives =
-        name_set = name set of names NameMapEmpty
-        alternatives map (a => alternative shape name_set n a)
+      alternative shapes names n alternatives =  alternative shape list (name set of names NameMapEmpty) n alternatives [] []
 
 fn :: param name RPattern => String
       param name (PatVar v) =  v
@@ -161,15 +153,9 @@ fn :: alternative case [RPattern] RExpr RExpr => RFnCase
       alternative case ps (EBool True) body =  FnCase ps [] body
       alternative case ps c body =  FnCase ps [GuardBranch c body] EUnit
 
-fn :: var to pat String => RPattern
-      var to pat "_" = PatWild
-      var to pat v =
-        | str starts with v "(" => PatTuple (vars to pat list (split raw comma strs (str slice v 1 ((str len v) - 1))))
-        | otherwise => PatVar v
-
-fn :: vars to pat list [String] => [RPattern]
-      vars to pat list [] = []
-      vars to pat list (v:vs) = [var to pat v] :: (vars to pat list vs)
+-- The parameters a lifted function takes first: the locals its body captures.
+fn :: capture pats [String] => [RPattern]
+      capture pats caps =  caps map (c => PatVar c)
 
 fn :: vars to expr list [String] => [RExpr]
       vars to expr list [] = []
@@ -187,37 +173,36 @@ fn :: make poly type vars Int Int => [RType]
 fn :: prepend ty var idx RType ([RType], Int) => [RType] Int
       prepend ty var idx t (xs, next_idx) = ([t] :: xs, next_idx)
 
-fn :: make lambda param ty vars [String] Int => [RType] Int
+-- The type variables of the parameters of a lifted function, one for each parameter and a tuple of
+-- one for each element for a tuple pattern; and the next free index.
+fn :: make lambda param ty vars [RPattern] Int => [RType] Int
       make lambda param ty vars [] idx = ([], idx)
-      make lambda param ty vars (p:ps) idx =
-        | str starts with p "(" =>
-          tvs = split raw comma strs (str slice p 1 ((str len p) - 1))
-          k = str list count tvs
-          prepend ty var idx (TyTuple (make poly type vars idx (idx + k))) (make lambda param ty vars ps (idx + k))
-        | otherwise =>
-          prepend ty var idx (TyVar (char from code (65 + (idx % 26)))) (make lambda param ty vars ps (idx + 1))
+      make lambda param ty vars ((PatTuple ts):ps) idx =
+        k = list len ts
+        prepend ty var idx (TyTuple (make poly type vars idx (idx + k))) (make lambda param ty vars ps (idx + k))
+      make lambda param ty vars (_:ps) idx =
+        prepend ty var idx (TyVar (char from code (65 + (idx % 26)))) (make lambda param ty vars ps (idx + 1))
 
-fn :: finish lift lambda fn String [String] [String] RExpr Int [RFnDef] ([RType], Int) => RExpr Int [RFnDef]
+fn :: finish lift lambda fn String [String] [RPattern] RExpr Int [RFnDef] ([RType], Int) => RExpr Int [RFnDef]
       finish lift lambda fn lname caps all_params body1 cnt1 lifted1 (ty_vars, next_idx) =
         ret_var = TyVar (char from code (65 + (next_idx % 26)))
-        lfn = FnDef lname ty_vars ret_var [FnCase (vars to pat list all_params) [] body1]
+        lfn = FnDef lname ty_vars ret_var [FnCase all_params [] body1]
         (build lambda call expr lname caps, cnt1, lifted1 :: [lfn])
 
-fn :: finish lift lambda [String] (RNameMap Bool) Int (RExpr, Int, [RFnDef]) => RExpr Int [RFnDef]
+-- A lambda of no parameter takes one value it does not read.
+fn :: finish lift lambda [RPattern] (RNameMap Bool) Int (RExpr, Int, [RFnDef]) => RExpr Int [RFnDef]
       finish lift lambda lparams locals my_id (body1, cnt1, lifted1) =
-        bound_names = expand lambda param names lparams
-        _, caps = collect expr free locals body1 locals (name set of bound_names NameMapEmpty) (NameMapEmpty, [])
+        _, caps = collect expr free locals body1 locals (name set of (names bound by all lparams []) NameMapEmpty) (NameMapEmpty, [])
         eff_params =  lparams ->
-          | [] => ["_"]
+          | [] => [PatWild]
           | otherwise => lparams
-        all_params = caps :: eff_params
+        all_params = (capture pats caps) :: eff_params
         lname = "__rg_lambda_" + (int to str my_id)
         finish lift lambda fn lname caps all_params body1 cnt1 lifted1 (make lambda param ty vars all_params 0)
 
-fn :: lift lambda node ([String], RExpr) (RNameMap Bool) Int [RFnDef] => RExpr Int [RFnDef]
-      lift lambda node (lparams, lbody) locals cnt lifted =
-        bound_names = expand lambda param names lparams
-        lifted_body = lift expr lambdas lbody (name set of bound_names locals) (cnt + 1) lifted
+fn :: lift lambda node [RPattern] RExpr (RNameMap Bool) Int [RFnDef] => RExpr Int [RFnDef]
+      lift lambda node lparams lbody locals cnt lifted =
+        lifted_body = lift expr lambdas lbody (name set of (names bound by all lparams []) locals) (cnt + 1) lifted
         finish lift lambda lparams locals cnt lifted_body
 
 fn :: alternatives captures [RFnCase] (RNameMap Bool) ((RNameMap Bool), [String]) => (RNameMap Bool) [String]
@@ -228,7 +213,7 @@ fn :: alternatives captures [RFnCase] (RNameMap Bool) ((RNameMap Bool), [String]
         alternatives captures cs locals (collect expr free locals (EList ([b] :: in_guards)) locals (name set of bound NameMapEmpty) acc)
 
 fn :: with capture pats [String] RFnCase => RFnCase
-      with capture pats caps (FnCase ps gs b) =  FnCase ((vars to pat list caps) :: ps) gs b
+      with capture pats caps (FnCase ps gs b) =  FnCase ((capture pats caps) :: ps) gs b
 
 fn :: finish lift alternatives fn String [String] [RFnCase] Int [RFnDef] ([RType], Int) => RExpr Int [RFnDef]
       finish lift alternatives fn lname caps cases cnt1 lifted1 (ty_vars, next_idx) =
@@ -239,7 +224,7 @@ fn :: finish lift alternatives (RNameMap Bool) Int ([RFnCase], Int, [RFnDef]) =>
       finish lift alternatives locals my_id (cases, cnt1, lifted1) =
         _, caps = alternatives captures cases locals (NameMapEmpty, [])
         lname = "__rg_lambda_" + (int to str my_id)
-        finish lift alternatives fn lname caps (cases map (c => with capture pats caps c)) cnt1 lifted1 (make lambda param ty vars (caps :: ["_"]) 0)
+        finish lift alternatives fn lname caps (cases map (c => with capture pats caps c)) cnt1 lifted1 (make lambda param ty vars ((capture pats caps) :: [PatWild]) 0)
 
 fn :: finish lift alternative RFnCase ([RFnCase], Int, [RFnDef]) => [RFnCase] Int [RFnDef]
       finish lift alternative fc (fcs, c, l) =  ([fc] :: fcs, c, l)
@@ -285,10 +270,6 @@ fn :: finish spread alternatives String [String] [RFnCase] [RExpr] Int [RFnDef] 
         ret_var = TyVar (char from code (65 + (next_idx % 26)))
         (ECall lname ((vars to expr list caps) :: es1), cnt2, lifted2 :: [FnDef lname ty_vars ret_var cases])
 
-fn :: spread names Int [String] => [String]
-      spread names 0 acc =  acc
-      spread names n acc =  spread names (n - 1) (["_"] :: acc)
-
 fn :: lift spread alternatives (RNameMap Bool) Int ([RFnCase], Int, [RFnDef]) [RExpr] => RExpr Int [RFnDef]
       lift spread alternatives locals my_id (cases, cnt1, lifted1) es =
         n = exprs width es 0
@@ -296,7 +277,7 @@ fn :: lift spread alternatives (RNameMap Bool) Int ([RFnCase], Int, [RFnDef]) [R
         lname = "__rg_lambda_" + (int to str my_id)
         spread = cases map (c => with capture pats caps (spread case n c))
         lift expr list lambdas es locals cnt1 lifted1 -> (| (es1, cnt2, lifted2) =>
-          finish spread alternatives lname caps spread es1 cnt2 lifted2 (make lambda param ty vars (caps :: (spread names n [])) 0))
+          finish spread alternatives lname caps spread es1 cnt2 lifted2 (make lambda param ty vars ((capture pats caps) :: (wilds n [])) 0))
 
 fn :: wrap lift form RForm ([RExpr], Int, [RFnDef]) => RExpr Int [RFnDef]
       wrap lift form k (es1, c1, l1) = (EForm k es1, c1, l1)
@@ -445,8 +426,8 @@ fn :: wrap lift region Int (RExpr, Int, [RFnDef]) => RExpr Int [RFnDef]
       wrap lift region q (b1, c1, l1) = (EWithRegion q b1, c1, l1)
 
 fn :: lift expr lambdas RExpr (RNameMap Bool) Int [RFnDef] => RExpr Int [RFnDef]
-      lift expr lambdas (EForm FLambda args) locals cnt lifted =
-        lift lambda node (extract lambda params args) locals cnt lifted
+      lift expr lambdas (ELambda ps body) locals cnt lifted =
+        lift lambda node ps body locals cnt lifted
       lift expr lambdas (EAlts alternatives) locals cnt lifted =
         finish lift alternatives locals cnt (lift alternative list alternatives locals (cnt + 1) lifted)
       lift expr lambdas (EForm FPipe ((ETuple es):(EAlts alternatives):[])) locals cnt lifted =

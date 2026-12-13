@@ -9,7 +9,10 @@
 --   - the names a pattern binds (`collect pat bound vars`) and the names an expression uses that it
 --     does not bind (`collect expr free locals`), for the lifting of lambdas and for the checks.
 --
--- They read no text and change no tree. Up to 1.1.68.19 they were in the parser, which reached the
+-- They change no tree. One of them reads text: `read names of` takes the tensor an element read
+-- names out of the name itself (`a_i` reads `a`), because the reader writes an element read as a name
+-- (FINDINGS E48). Up to 1.1.68.20 the parameters of a
+-- lambda were texts too, split here at their commas (FINDINGS E43). Up to 1.1.68.19 they were in the parser, which reached the
 -- module pass to use them while the module pass used the parser: one cycle (ADR-0047, the line of
 -- stages). Here they stand after the reader; the rewrites (`desugar.ridgun`), the module pass and
 -- the checks import them.
@@ -20,36 +23,6 @@ import common.builtins
 import front.read.lexer
 import front.read.parser
 module :: tree
-
-fn :: split raw comma loop String Int Int Int [String] => [String]
-      split raw comma loop s start pos len acc =
-        | pos >= len => acc :: [str slice s start len]
-        | (str char at s pos) == 44 => split raw comma loop s (pos + 1) (pos + 1) len (acc :: [str slice s start pos])
-        | otherwise => split raw comma loop s start (pos + 1) len acc
-
-fn :: split raw comma strs String => [String]
-      split raw comma strs "" = []
-      split raw comma strs s = split raw comma loop s 0 0 (str len s) []
-
-fn :: expand lambda param names [String] => [String]
-      expand lambda param names [] = []
-      expand lambda param names (p:ps) =
-        | str starts with p "(" => (split raw comma strs (str slice p 1 ((str len p) - 1))) :: (expand lambda param names ps)
-        | otherwise => [p] :: (expand lambda param names ps)
-
-fn :: collect lambda free locals ([String], RExpr) (RNameMap Bool) (RNameMap Bool) ((RNameMap Bool), [String]) => (RNameMap Bool) [String]
-      collect lambda free locals (lparams, lbody) outer_locals shadowed acc =
-        collect expr free locals lbody outer_locals (name set of (expand lambda param names lparams) shadowed) acc
-
-fn :: prepend str expr String ([String], RExpr) => [String] RExpr
-      prepend str expr s (xs, e) = ([s] :: xs, e)
-
-fn :: extract lambda params [RExpr] => [String] RExpr
-      extract lambda params (body_e:[]) = ([], body_e)
-      extract lambda params ((EStr p):rest) =
-        prepend str expr p (extract lambda params rest)
-      extract lambda params (_:rest) = extract lambda params rest
-      extract lambda params [] = ([], EUnit)
 
 fn :: collect expr list free locals [RExpr] (RNameMap Bool) (RNameMap Bool) ((RNameMap Bool), [String]) => (RNameMap Bool) [String]
       collect expr list free locals [] _ _ acc = acc
@@ -84,8 +57,8 @@ fn :: collect where list free locals [RWhereBind] (RNameMap Bool) (RNameMap Bool
 
 fn :: collect expr free locals RExpr (RNameMap Bool) (RNameMap Bool) ((RNameMap Bool), [String]) => (RNameMap Bool) [String]
       collect expr free locals (EVar v) outer_locals shadowed acc =  collect free names (read names of v) outer_locals shadowed acc
-      collect expr free locals (EForm FLambda args) outer_locals shadowed acc =
-        collect lambda free locals (extract lambda params args) outer_locals shadowed acc
+      collect expr free locals (ELambda ps body) outer_locals shadowed acc =
+        collect expr free locals body outer_locals (name set of (names bound by all ps []) shadowed) acc
       collect expr free locals (ECall fn_name args) outer_locals shadowed acc =
         acc1 = collect expr free locals (EVar fn_name) outer_locals shadowed acc
         collect expr list free locals args outer_locals shadowed acc1

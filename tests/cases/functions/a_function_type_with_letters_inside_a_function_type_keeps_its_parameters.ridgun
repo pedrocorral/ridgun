@@ -1,0 +1,26 @@
+-- @tests TS-COMP-028
+-- aspect: result, context
+-- case: a parameter whose type is a function that takes a function, written with letters (`(A, (B => C) => C)`: a step given an element and the rest), keeps both its parameters: the step is called with the element and a function, and the rest of all gets the results in order; the same signature with named types builds the same
+-- source: FINDINGS E52
+-- expect-output:
+--   [10, 20, 30]
+--   60
+
+fn :: in order [A] (A, (B => C) => C) ([B] => C) => C
+      in order [] _ rest =  rest []
+      in order (p:ps) step rest =  step p (a => in order ps step (as => rest ([a] :: as)))
+
+fn :: tens Int (Int => [Int]) => [Int]
+      tens x k =  k (x * 10)
+
+fn :: tens sum Int (Int => Int) => Int
+      tens sum x k =  k (x * 10)
+
+fn :: sum all [Int] => Int
+      sum all [] =  0
+      sum all (x:xs) =  x + (sum all xs)
+
+fn :: main => ()
+      main =
+        echo (in order [1, 2, 3] tens (xs => xs))
+        echo (in order [1, 2, 3] tens sum sum all)

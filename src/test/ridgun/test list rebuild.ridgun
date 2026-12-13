@@ -3,9 +3,9 @@
 -- Unit tests of the pass "A rebuilt cons pattern is the matched list" (compiler.ridgun,
 -- FR-COMP-024): a clause that takes a list apart and builds the same list again uses the
 -- matched list, and `::` does not run. docs/etc/lists_and_concatenation.md says why it matters.
-import ast
-import parser
-import compiler
+import common.ast
+import front.read.parser
+import middle.lower.compiler
 
 fn :: assert true Bool String => Int
       assert true True _ = 0

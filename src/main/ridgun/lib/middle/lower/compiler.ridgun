@@ -4306,6 +4306,7 @@ fn :: lower expr RNativeEnv RExpr (RNameMap Bool) Int RNativeCode => RNativeCode
       lower expr env (ESpine _ _) _ _ st =  form not lowered "an expression not yet read (a spine)" st
       lower expr env (EOpMark w) _ _ st =  form not lowered ("the operator mark '" + w + "'") st
       lower expr env (EAlts _) _ _ st =  form not lowered "alternatives not made a function" st
+      lower expr env (ELambda _ _) _ _ st =  form not lowered "a lambda not made a function" st
       lower expr env (EAt _ _) _ _ st =  form not lowered "an expression with its place" st
       lower expr env (EError _) _ _ st =  form not lowered "an expression that could not be read" st
       lower expr env (EForm k parts) bound_locals sp st =  lower tensor form env k parts bound_locals sp st
