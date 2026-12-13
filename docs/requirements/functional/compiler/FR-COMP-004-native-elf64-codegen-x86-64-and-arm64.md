@@ -1,40 +1,74 @@
 ---
 id: FR-COMP-004
-title: 100% Pure-Ridgun Native ELF64 Code Generation for x86_64 and ARM64 Without Rust or rustc
+title: The compiler is pure Ridgun and writes native executables for x86-64 and ARM64 with no other compiler
 status: implemented
 priority: must
 created: 2026-10-21
-updated: 2026-11-09
+updated: 2026-12-13
 depends_on:
   - FR-COMP-001
   - FR-COMP-002
   - FR-COMP-003
+related:
+  - ADR-0002
+  - ADR-0048
+  - ADR-0013
+  - FR-COMP-011
+  - FR-COMP-026
+  - FR-COMP-043
+  - FR-COMP-047
 verified_by: [TS-COMP-011]
 ---
-# FR-COMP-004 — 100% Pure-Ridgun Native ELF64 Code Generation for `x86_64` and `ARM64` Without Rust or `rustc`
+# FR-COMP-004 — Pure Ridgun, native executables, no other compiler
+
+Until 2026-12-13 this text named the source files that did each part. It now says what is built and
+what the build may use; which file does it is the design's matter (ADR-0048).
 
 ## Statement
-The `ridgunc` compiler and the Ridgun repository SHALL be 100% self-contained in pure Ridgun (`.ridgun`) with zero Rust or C source files (`.rs`, `.c`), zero `Cargo.toml`/`Cargo.lock` manifests, and zero invocations of `rustc`, `clang`, or `gcc`:
-1. **Native ELF64 Binary Emission (`src/main/ridgun/lib/back/gen/llvm.ridgun` and `src/main/ridgun/lib/back/out/elf64.ridgun`)**:
-   - `ridgunc build` and `ridgunc run` SHALL emit standalone Linux ELF64 executables without invoking `rustc`, `clang`, or `gcc` (using pure LLVM IR `.ll` compiled via `llc -O2 -filetype=obj` and linked via `ld` on `x86_64` per `ADR-0002`, and direct `elf64.ridgun` emission on `ARM64`).
-   - The native backend SHALL support both Linux `x86_64` (`e_machine = EM_X86_64 = 62`) and Linux `ARM64` / `AArch64` (`e_machine = EM_AARCH64 = 183`, Raspberry Pi 3/4/5).
-2. **Native Codegen Backends (`src/main/ridgun/lib/back/gen/llvm.ridgun`, `src/main/ridgun/lib/back/gen/x86_64.ridgun`, and `src/main/ridgun/lib/back/gen/arm64.ridgun`)**:
-   - All reachable Ridgun functions (`fn ::` and `op ::`), pattern matches, guards (`|`), parallel DAG blocks (`||`), mutable bindings (`mut`), tail-call loops (TCO), and `RMM1`/`RMM2` memory management operations SHALL be compiled directly into native `x86_64` or `ARM64` machine instructions.
-   - All runtime primitives (`Int`, `Real`, `String`, `Bool`, `List`, `Tuple`, `Adt`, `Tensor`, `einsum`, Hadamard `@+`/`@-`/`@*`/`@/`, `map`, `||map`, `filter`, `||filter`, `fold`, channels/mailboxes, `context`/`shared`/`atomic`, `with region`, and POSIX/Linux OS built-ins) SHALL be embedded directly as native machine code inside the ELF64 binary.
-3. **Tail Calls in Constant Memory (`OPT-002`, `OPT-019`)**:
-   - A call in tail position (the last expression of a function body, a block, a guard branch or a `where` body) SHALL reuse the caller's frame, so a chain of such calls runs any number of rounds in constant stack and memory. This holds for a function that calls itself (`OPT-002`) and for calls to other functions with all their arguments, including cycles of two or more functions (`OPT-019`).
-   - A unit function (`=> ()`) whose last expression calls another unit function SHALL keep that call in tail position.
-   - Limits: on LLVM, a caller or callee with more than 8 parameters, and on the x86-64 encoder a callee with more than 32 parameters, gets a plain call followed by a return. The ARM64 encoder does not reuse the frame for calls to other functions yet (one frame per round).
-4. **Complete Elimination of Legacy Rust Code**:
-   - The legacy `src/main/rust/` directory, `Cargo.toml`, and `Cargo.lock` SHALL be removed from the repository.
-   - `src/main/ridgun/lib/middle/lower/compiler.ridgun` SHALL contain zero embedded Rust source code and zero `rustc` shell commands.
+1. **Pure Ridgun.** The compiler, `stable` and every tool of the repository are written in Ridgun.
+   The runtime of a program is written once, by hand, in LLVM IR (ADR-0013). The repository holds no
+   source of Rust and no manifest of its tools, and no source of the compiler holds Rust text or runs
+   `rustc`. The one source in C is the host on which the tests of the wasm32 target run a program
+   (`tests/wasm/wasi-host.c`, FR-COMP-026); no build of the compiler or of a program reads it.
+2. **No other compiler.** `ridgunc build` and `ridgunc run` write a standalone executable without
+   running `rustc`, `clang` or `gcc`. There are two ways to make the machine code, and a program
+   gives the same output built either way (FR-COMP-043 point 4):
+   - the encoder of the target writes the whole file itself, with the runtime already compiled
+     inside the compiler, and runs no tool; what it cannot build stops the build (FR-COMP-043
+     point 3);
+   - the LLVM way writes LLVM IR and runs the tools of LLVM and the linker (ADR-0002).
+   x86-64 takes the LLVM way when its tools are installed and its encoder when they are not
+   (FR-COMP-043); ARM64 is written by its encoder.
+3. **Targets.** Linux x86-64 and Linux ARM64 (Raspberry Pi 3, 4, 5) as ELF64 files; the header of
+   each names its machine (`EM_X86_64 = 62`, `EM_AARCH64 = 183`).
+4. **The whole language is machine code.** Every function and operator a program reaches, its
+   patterns, guards, parallel lines, mutable names, tail calls and the handling of memory
+   (FR-COMP-002) are instructions of the target in the file. So is everything the language provides
+   at run time: numbers, texts, lists, tuples, records, tensors and their operations, the collection
+   operators and their parallel forms, channels and agents, shared values, regions, and the calls of
+   the system. The file needs no library beside it.
+5. **Tail calls in constant memory.** A call in tail position (the last expression of a body, of a
+   block, of a guard branch) runs in constant stack and memory for any number of rounds: a function
+   that calls itself, a call of another function with all its arguments, and cycles of two or more
+   functions. A function that gives `()` and ends in a call of another that gives `()` keeps that
+   call last. The rule, with no limit, is FR-COMP-047 point 1.
+   **Limits of the installed compiler**, which FR-COMP-047 removes: on LLVM a caller or callee of
+   more than 8 parameters, and on the x86-64 encoder a callee of more than 32, gets a call and a
+   return; the ARM64 encoder keeps one frame for each round between different functions.
 
 ## Rationale
-- Eliminating the intermediate Rust transpilation step and `rustc` dependency makes Ridgun a 100% self-hosted native compiler, reduces executable link/emission time from ~30s to milliseconds, supports cross-compilation to `ARM64` (Raspberry Pi) out of the box, and removes all non-Ridgun source code from the project.
+Without a second compiler in the middle the project is one language, an executable is written in
+milliseconds instead of half a minute, and a program is built for ARM64 from any machine.
 
 ## Acceptance Criteria
-1. **AC-1 (Zero Rust / Zero `rustc`)**: No `.rs` files, `Cargo.toml`, or `rustc` invocations remain anywhere in `src/` or the repository root.
-2. **AC-2 (Self-Hosting Stage 1 & Stage 2)**: `target/ridgunc` compiles `src/main/ridgun/ridgunc/main.ridgun` and `src/main/ridgun/stable/main.ridgun` into native ELF64 executables (`Stage 1`), and `Stage 1` recompiles them into identical `Stage 2` native ELF64 executables without `rustc`.
-3. **AC-3 (Full Language & Test Suite Parity)**: `./target/stable check`, `./target/stable test` (all 4 test suites: `test_basics.ridgun`, `test_core_language.ridgun`, `test_parallel_and_tensors.ridgun`, `test_strings.ridgun`), and `./target/stable format` pass with 0 errors.
-4. **AC-4 (`x86_64` and `ARM64` ELF64 Target Support)**: `ridgunc build` supports emitting both `x86_64` (`EM_X86_64 = 62`) and `ARM64` (`EM_AARCH64 = 183`) ELF64 binaries.
-5. **AC-5 (Tail Calls Between Functions)**: `tests/cases/functions/mutual_tail_calls_3m.ridgun` (3 000 000 rounds between two functions, 3 000 000 between two unit functions, 1 000 000 turns of a three-function ring) prints the expected output with a peak resident memory below 64 MB, built for LLVM and for the x86-64 encoder (`--target x86_64-elf`).
+1. **AC-1 (no Rust, one C file)**: no `.rs` file and no `Cargo.toml` is in the repository; its only
+   `.c` file is `tests/wasm/wasi-host.c`; no source under `src/` runs `rustc`, `clang` or `gcc`.
+2. **AC-2 (builds itself)**: the installed compiler builds `ridgunc` and `stable` (stage 1), and
+   stage 1 builds them again into the same files (stage 2), with no other compiler.
+3. **AC-3 (the whole language)**: `stable check`, `stable test` (every suite under
+   `src/test/ridgun/`) and `stable format` pass with 0 errors.
+4. **AC-4 (targets)**: `ridgunc build` writes ELF64 files for x86-64 (`62`) and for ARM64 (`183`).
+5. **AC-5 (tail calls between functions)**: `tests/cases/functions/mutual_tail_calls_3m.ridgun`
+   (3 000 000 rounds between two functions, 3 000 000 between two functions that give `()`,
+   1 000 000 turns of a ring of three) prints the expected output with a peak resident memory under
+   64 MB, built the LLVM way and by the x86-64 encoder (`--target x86_64-elf`).

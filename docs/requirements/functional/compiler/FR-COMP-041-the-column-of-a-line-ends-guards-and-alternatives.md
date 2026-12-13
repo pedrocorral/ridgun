@@ -10,6 +10,7 @@ related:
   - FR-COMP-003
   - FR-COMP-038
   - FR-TOOL-001
+  - FR-COMP-048
 verified_by: [TS-COMP-041]
 ---
 # FR-COMP-041 — The column of a line ends guards and alternatives

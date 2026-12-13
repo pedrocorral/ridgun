@@ -175,10 +175,12 @@ and none needs a file, a program or another leaf to be run.
   with several values is declared so.
 - A constructor with parts takes parentheses where several patterns stand in a row (the head of a
   clause), and none where one pattern stands alone (an alternative): the language as it is.
-- `pipe form` is the one home of "bound or called after `->`". ADR-0031 leaves the rule out. It is
-  read from FR-COMP-014 and FR-COMP-038; where they are silent, what the installed compiler does on
-  the corpus is the rule: the golden tests of the step that writes this stage show it, and it is
-  written into FR-COMP-014 in that step.
+- `pipe form` is the one home of "bound or called after `->`". The rule is FR-COMP-014 point 3: the
+  word is called when a name of the scope has a template that begins with a slot followed by that
+  word, or when it is a field of the scope; a local is never one; else it is bound. Whether the word
+  is written again later does not matter, nor whether the call would be whole: a template with more
+  words counts, and the call that lacks them is an error (the installed compiler binds there). (ADR-0031 leaves it out; an earlier text of this file said
+  the rule was not written.)
 
 ## 8. How this stage is judged
 By the seven questions of the stone, on §1 (is the rule general?), §4 (is it a tree; are the knots

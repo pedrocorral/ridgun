@@ -113,7 +113,7 @@ finds the design does not cover a case stops and writes the case down; it does n
 Decided on 2026-12-13 by the laws of the stone. The reason of each is where the point stood.
 | # | Point | Decision | Done in |
 |---|---|---|---|
-| 1 | The column rule is stated for options only (FR-COMP-041) | One rule for options, blocks, clauses and items; the sentence is added to FR-COMP-041 (04, 15) | step 1 |
+| 1 | The column rule is stated for options only (FR-COMP-041) | One rule for options, declarations, clauses and the lines of a block: FR-COMP-048 (04, 15) | step 1 |
 | 2 | FR-COMP-002 names `RCmmAlias` and `rg_cmm_drop_unless`, which are in no source | The requirement is rewritten as behaviour; they are not built. The traces of its AC2 are the test (06) | step 4 |
 | 3 | ARM64, Windows and macOS have no runtime built the one way | Each is completed the one way, in that order; the old path of a target goes when the target passes on the new one; none builds that may run wrong (07) | step 5 |
 | 4 | ADR-0015 rule 1 is not what runs | The rule of the ADR is implemented with `components`; the hash of the name goes (07) | step 5 |

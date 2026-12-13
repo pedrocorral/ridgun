@@ -2,7 +2,7 @@
 
 These are small Ridgun programs. Each one states what the language promises and checks that the compiler keeps the promise. They complement the suites in `src/test/ridgun/`.
 
-Every expected value comes from the language's own documents, and each case says which. A behaviour the documents leave open or contradict isn't turned into a test: it is listed below under "Decisions pending". (`integration.rs` in this folder is the old Rust-era suite; FR-COMP-004 says no `.rs` should remain.)
+Every expected value comes from the language's own documents, and each case says which. A behaviour the documents leave open or contradict isn't turned into a test: it is listed below under "Decisions pending".
 
 ## Run them
 ```bash

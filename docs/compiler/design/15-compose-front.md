@@ -150,5 +150,4 @@ questions asked of `Cursor`. The graph of files and the closure of `export` are 
 **In 09.** `closure from` gets its row. A `line` may name the results of its steps and end in a
 constructor (a rule of grammar "in a row").
 
-**Decided** (04): the column rule is one for options, blocks, clauses and items. FR-COMP-041 gets its
-sentence in step 1.
+**Decided** (04): the column rule is one for options, blocks, clauses and items. FR-COMP-048 states it.

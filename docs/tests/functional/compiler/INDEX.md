@@ -45,3 +45,4 @@
 | `TS-COMP-045-unions-of-declared-types.md` | Unions of declared types: a member holds where its union is expected, one way; their limits; `receive from timeout` gives `Result T ChanErr`; speed and memory | FR-COMP-045 |
 | `TS-COMP-046-clauses-and-alternatives-cover-every-value.md` | The clauses of a function and the alternatives on a value cover every value; the build names a value they leave | FR-COMP-046 |
 | `TS-COMP-047-speed-and-memory-come-from-general-rules.md` | The cases owed for the general rules of speed and memory: each at two sizes, time and peak memory, every back end (planned) | FR-COMP-047 |
+| `TS-COMP-048-the-column-of-a-line-ends-every-nested-part.md` | The cases owed for the rule of the column on declarations, clauses and blocks, with what 1.1.68 does today for each (planned) | FR-COMP-048 |

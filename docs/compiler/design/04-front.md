@@ -44,7 +44,10 @@ For each line (its first token `t` at column `c`), outside a group:
 1. While `c` is left of the top level's column: write `Close`, pop. (One line can close several.)
 2. If `c` equals the top level's column: write `Next`. For an `Options` level this needs `t` to be
    `|` (or `||`); any other first token closes the list first (FR-COMP-041 point 4).
-3. If `c` is right of it: the line continues the current element, unless step 4 opened a level.
+3. If `c` is right of it and step 4 opened no level: the line goes on with the current element. It
+   must be a line that goes on (FR-COMP-048 point 4): the line before ends with an operator that
+   waits for its right operand (the table of marks), or `t` is `->`. Else a `Diag` that gives the
+   column of the level, and the line is read as `Next`.
 4. A token that *asks for a body* (`=`, `=>`, `->` at the end of a line) makes the next line open a
    `Block` at its own column, which must be right of the line that asked (point 7: else a `Diag`).
    A `|` that is the first of its list opens `Options` at the column of **its line** (point 1); more
@@ -62,7 +65,8 @@ So a declaration, its clauses and their bodies are delimited by the same three t
 eleven line scanners and seven recovery skippers of the parser.
 **Decided:** the column rule is one. Points 1 to 4 of FR-COMP-041 hold for a block, a clause and an
 item as for an option: it is what every program does and what the formatter keeps (`fmt keep
-levels`). The sentence that says so is added to FR-COMP-041 in step 1, with this pass.
+levels`). FR-COMP-048 states it. The installed compiler does not check it (it takes a line of a block at any
+column); this pass does, and the comparison run of step 1 lists every source that breaks it.
 
 ## Stage 2 — the parser (`front/read/parser`)
 **In:** tokens with layout. **Out:** `SFile`, `[Diag]`. It knows no declared name.
