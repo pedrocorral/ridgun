@@ -4,40 +4,64 @@ title: Unified `=` Block Grammar (`(none)`, `|`, `||` without `where`) and Expli
 status: implemented
 priority: must
 created: 2026-10-20
-updated: 2026-12-05
+updated: 2026-12-13
 depends_on:
   - FR-COMP-002
 verified_by: []
 ---
-# FR-COMP-003 — Unified `=` Block Grammar (`(none)`, `|`, `||` without `where`) and Explicit `mut` Variable Bindings
-
-> **Changed by FR-COMP-038 (1.1.0, 2026-12-05):** a guard gives its result with `=>`: `| cond => e`, `| otherwise => e`. The `=` of a clause or a binding stays. `| cond = e` does not build.
+# FR-COMP-003 — Unified `=` Block Grammar (`(none)`, `|`, `||` without `where`) and Explicit `mut`
 
 ## Statement
-The Ridgun language and `ridgunc` compiler SHALL unify block, conditional, parallel, and variable-binding syntax under four rules:
-1. **Universal `=` Right-Hand Side (`(none)` / `|` / `||`)**: Every function clause (`fn ::`), operator clause (`op ::`), local variable binding (`x =` / `mut x =`), and guard branch (`| cond =>` / `| otherwise =>`) SHALL require `=` (a guard gives its result with `=>`, FR-COMP-038) and SHALL accept any of the following right-hand-side forms:
-   - Inline expression (optionally followed on subsequent lines by `|| expr -> var` parallel bindings),
+Blocks, conditions, parallel lines and variable bindings follow one syntax, under four rules:
+1. **Universal `=` Right-Hand Side (`(none)` / `|` / `||`)**: Every function clause (`fn ::`),
+   operator clause (`op ::`) and local variable binding (`x =` / `mut x =`) has `=`. Every guard
+   branch (`| cond =>` / `| otherwise =>`) gives its result with `=>` (FR-COMP-038). Each of them
+   accepts any of these forms on its right-hand side:
+   - Inline expression (optionally followed on the next lines by `|| expr -> var` parallel
+     bindings),
    - Sequential block (indented lines with no prefix),
    - Conditional guard block (`| cond => ...` and `| otherwise => ...`),
    - Parallel DAG block (`|| expr -> var` or `|| expr`).
 2. **Guard Blocks (`|`) Behind `=`; the Column Ends Nested Blocks**:
-   - Guarded function and operator clauses SHALL include `=` after their pattern list (`name pats =` followed by `| cond => ...`).
-   - Local variable bindings SHALL support conditional guard blocks (`x =` followed by `| cond => ...`).
-   - Guard branches (`| cond =>` and `| otherwise =>`) SHALL support nested `|` guard blocks to form arbitrary decision trees (3–4+ levels deep).
-   - A guard block ends at its `| otherwise => expr` line (FR-COMP-038 Guards 5 and Alternatives 11, 1.1.3): `otherwise` takes every case left, so nothing can follow it, and the next `|` line belongs to the outer level. No closing mark is written after it.
-   - The column of a line ends a block (FR-COMP-041, from 1.1.11): a line at the column of a list of `|` or `||` lines that is not one of them, or a line further left, ends the list. Up to 1.1.10 **`|.`** closed a block that nothing else ended and **`||.`** closed a parallel block before sequential lines; from 1.1.11 neither is part of the language, and a written one does not build.
+   - A function or operator clause with guards has `=` after its pattern list (`name pats =`
+     followed by `| cond => ...`). A guard with no `=` before it does not build.
+   - A local variable binding takes a conditional guard block (`x =` followed by
+     `| cond => ...`).
+   - A guard branch (`| cond =>` and `| otherwise =>`) takes a nested `|` guard block. Guards so
+     form decision trees of any shape (3–4+ levels deep).
+   - A guard block ends at its `| otherwise => expr` line (FR-COMP-038 Guards 5 and
+     Alternatives 11): `otherwise` takes every case left, so nothing can follow it, and the next
+     `|` line belongs to the outer level. No closing mark is written after it.
+   - The column of a line ends a block (FR-COMP-041): a line at the column of a list of `|` or
+     `||` lines that is not one of them, or a line further left, ends the list. **`|.`** and
+     **`||.`** are not part of the language, and a written one does not build.
 3. **Elimination of `where` in Favor of `||`**:
-   - The `where` keyword SHALL be removed from the language grammar.
-   - Named parallel sub-computations feeding an expression SHALL be written directly as `|| expr -> var` (or `|| expr -> target[i, j]`) beneath the expression.
-4. **Immutable-by-Default (`x = ...`), Explicit Mutable Variables (`mut x = ...`), and Lowercase Logical Operators (`and`, `or`, `xor`, `not`)**:
-   - A binding `x = expr` without `mut` SHALL declare an immutable local variable; reassigning an immutable variable in the same scope SHALL be rejected at compile time, unless `x` was previously declared with `mut x = expr` in that scope.
-   - Reassigning a `mut` variable (`x = new_expr`) SHALL integrate with `RMM2` (`FR-COMP-002`) by incrementing (`+1`) the new structure before decrementing (`-1`, and destroying on `0` with child cascade) the previous structure held by `x`.
-   - Word-based logical operators SHALL be lowercase (`and`, `or`, `xor`, `not`), while also remaining usable as contextual words inside natural-language operator declarations (`op ::`).
+   - `where` is not a keyword of the grammar of the language.
+   - Named parallel sub-computations that feed an expression are written directly as
+     `|| expr -> var` (or `|| expr -> target[i, j]`) beneath the expression.
+4. **Immutable-by-Default (`x = ...`), Explicit Mutable Variables (`mut x = ...`), and Lowercase
+   Logical Operators (`and`, `or`, `xor`, `not`)**:
+   - A binding `x = expr` without `mut` declares an immutable local variable. Reassigning an
+     immutable variable in the same scope is rejected at compile time, unless `x` was declared
+     before with `mut x = expr` in that scope.
+   - Reassigning a `mut` variable (`x = new_expr`) follows `RMM2` (`FR-COMP-002`). The new
+     structure gets one more holder (`+1`) before the previous structure held by `x` loses one
+     (`-1`). A previous structure that reaches `0` is destroyed, and its children lose one holder
+     each in turn.
+   - The logical operators written as words are lowercase (`and`, `or`, `xor`, `not`). They stay
+     usable as words inside the declaration of a natural-language operator (`op ::`).
 
 ## Rationale
-- Placing `|` behind `=` eliminates the only syntactic exception where function clauses omitted `=`, aligns `=` vertically under `=>` across 100% of declarations, enables inline conditional variable assignments (`x =` followed by `|`), and allows recursive decision trees (`| otherwise =` followed by nested `|`).
-- Replacing `where` with `|| expr -> var` removes a redundant keyword and unifies Ridgun's block prefixes into a clean triad: **nothing** (sequential), **`|`** (conditional OR choice), and **`||`** (parallel AND execution).
-- Immutable-by-default (`x = ...`) keeps mathematical expressions clean while `mut x = ...` (at declaration, followed by `x = ...` on update) makes mutability explicit to both human readers and the `RMM2` memory manager.
+- Placing `|` behind `=` removes the only exception of the syntax, where function clauses
+  omitted `=`. It aligns `=` vertically under `=>` across 100% of declarations. It enables inline
+  conditional variable assignments (`x =` followed by `|`). It allows recursive decision trees
+  (`| otherwise =>` followed by nested `|`).
+- Replacing `where` with `|| expr -> var` removes a redundant keyword. The block prefixes of
+  Ridgun become a clean triad: **nothing** (sequential), **`|`** (conditional OR choice), and
+  **`||`** (parallel AND execution).
+- Immutable-by-default (`x = ...`) keeps mathematical expressions clean. `mut x = ...` at the
+  declaration, followed by `x = ...` on update, makes mutability explicit to human readers and to
+  the `RMM2` memory manager.
 
 ## Functional Specification
 
@@ -61,8 +85,11 @@ fn :: compute_invoice Int Bool => Int
         base - discount
 ```
 
-### 3. Case 3 — Deeply Nested Decision Trees (`|` Inside `| cond =>` / `| otherwise =>`) and the Column That Ends Them
-When a nested `|` sub-tree finishes and the outer level continues below it, the inner `| otherwise => val` line ends the inner block and returns to the parent level (from 1.1.3; up to 1.1.2 a `|.` was written after it). From 1.1.11 the column of the next line ends every level (FR-COMP-041):
+### 3. Case 3 — Deeply Nested Decision Trees and the Column That Ends Them
+A decision tree is deeply nested when `|` lines stand inside `| cond =>` / `| otherwise =>`.
+When a nested `|` sub-tree finishes and the outer level continues below it, the inner
+`| otherwise => val` line ends the inner block and returns to the parent level. The column of the
+next line ends every level (FR-COMP-041):
 
 ```ridgun
 fn :: evaluate_payment Account Customer Payment => String
@@ -91,7 +118,9 @@ fn :: evaluate_payment Account Customer Payment => String
                 | otherwise => "APPROVED_RETAIL_LOW_AMOUNT"
 ```
 
-Similarly, when a parallel `||` block or a conditional `|` assignment sits in the middle of a sequential block and execution continues with subsequent statements, the next statement, at the column of the `||` or `|` lines, returns to the sequential level (up to 1.1.10 `||.` / `|.` marked it):
+Similarly, a parallel `||` block or a conditional `|` assignment may sit in the middle of a
+sequential block, with more statements after it. The next statement, at the column of the `||` or
+`|` lines, returns to the sequential level:
 
 ```ridgun
 fn :: charge_order Payment => Int
@@ -121,24 +150,46 @@ fn :: charge_order Payment => Int
   ```
 - **Indexed parallel slot assignment (`|| expr -> target[i, j]`)**:
   ```ridgun
-  fn :: fill_row => Tensor
-        fill_row =  m
+  fn :: fill_row Tensor[Real * 1 * 2] => Tensor[Real * 1 * 2]
+        fill_row m =  m
           || 10.0 -> m[0, 0]
           || 20.0 -> m[0, 1]
   ```
 
 ### 5. Case 5 — Immutable (`x = ...`) vs Mutable (`mut x = ...`) Variables & `RMM2` Lifecycle
 - **Immutable binding (`x = expr`)**:
-  - `x` is bound once (`+1` on structure assignment). Any subsequent `x = ...` in the same scope without a prior `mut x = ...` raises a compile-time error (`ErrImmutableReassign`).
+  - `x` is bound once (`+1` on structure assignment). Any later `x = ...` in the same scope
+    without a `mut x = ...` before it is a compile-time error. Its message is
+    `cannot reassign immutable variable 'x'; declare it with 'mut x = ...' first`.
 - **Mutable declaration & reassignment (`mut x = expr`, then `x = new_expr`)**:
-  - First declaration `mut x = e1`: marks `x` as mutable in the current scope and assigns `e1` (`+1`).
+  - First declaration `mut x = e1`: marks `x` as mutable in the current scope and assigns `e1`
+    (`+1`).
   - Subsequent update `x = e2`:
-    1. Evaluates `e2` and increments its reference count (`+1`).
-    2. Decrements (`-1`) the old value stored in `x` (destroying it and cascading `-1` to its children if its count reaches `0`).
+    1. Evaluates `e2` and gives its value one more holder (`+1`).
+    2. Takes one holder (`-1`) from the old value stored in `x`. If its count reaches `0` it is
+       destroyed, and `-1` goes on to its children.
     3. Stores `e2` into `x`.
-    *(Incrementing `e2` before decrementing the old `x` guarantees safety on self-referential updates such as `x = choose_list cond x other` or `x = x[0]`).*
+    *(The `+1` of `e2` comes before the `-1` of the old `x`. This keeps updates that name `x`
+    itself safe, such as `x = choose_list cond x other` or `x = x[0]`.)*
 
 ## Acceptance Criteria
-- AC1: `=` precedes `|` in function/operator clauses, local variable bindings, and nested `|` decision trees.
-- AC2: `|| expr -> var` replaces `where` for parallel DAG bindings, and `where` is no longer a reserved keyword.
-- AC3: `mut x = ...` enables subsequent `x = ...` reassignments in the same scope under `RMM2`, while reassigning a non-`mut` variable fails typechecking.
+- AC1: `=` precedes `|` in function/operator clauses, local variable bindings, and nested `|`
+  decision trees.
+- AC2: `|| expr -> var` replaces `where` for parallel DAG bindings, and `where` is no longer a
+  reserved keyword.
+- AC3: `mut x = ...` enables later `x = ...` reassignments in the same scope under `RMM2`, while
+  reassigning a non-`mut` variable fails typechecking.
+
+## History
+- 2026-12-13: the example `fill_row` named a tensor `m` that nothing bound, and did not build;
+  `m` is now its parameter (run on 1.1.68). The Rationale wrote a guard with `=`.
+- This requirement removed the `where` keyword from the grammar in favour of `||` lines.
+- 1.1.0 (2026-12-05), FR-COMP-038: a guard gives its result with `=>` (`| cond => e`,
+  `| otherwise => e`). The `=` of a clause or a binding stays. `| cond = e` does not build.
+- 1.1.3: a guard block ends at its `| otherwise => expr` line. Up to 1.1.2 a `|.` was written
+  after the `| otherwise` line of an inner block.
+- 1.1.11, FR-COMP-041: the column of a line ends a block. Up to 1.1.10 `|.` closed a block that
+  nothing else ended, and `||.` closed a parallel block before sequential lines (`||.` / `|.`
+  marked the return to the sequential level).
+- 2026-12-13: restated as behaviour (ADR-0048). The internal name of the error for a reassigned
+  immutable variable left the text; its message took its place.
