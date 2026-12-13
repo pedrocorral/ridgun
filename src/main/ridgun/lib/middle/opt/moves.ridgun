@@ -6,46 +6,15 @@
 
 import common.ast
 
-import front.read.lexer
-
-import front.read.parser
-
 import front.check.analyzer
 
 import front.check.typecheck
 
 import common.names
 
-import common.builtins
-
-import common.target
-
 import back.out.elf64
 
-import back.gen.x86_64
-
-import back.gen.arm64
-
-import back.gen.llvm
-
-import common.timing
-
-import back.out.macho64
-
-import back.out.pe64
-
-import back.gen.wasm32
-
-import back.gen.wasm
-
-import middle.opt.fuse
-
 import middle.lower.compiler
-
-import back.out.emit
-
-import back.gen.cpuops
-
 
 import front.meaning.resolve
 module :: moves

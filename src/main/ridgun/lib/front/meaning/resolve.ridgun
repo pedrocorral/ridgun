@@ -12,15 +12,12 @@ import common.names
 
 import common.builtins
 
-import front.meaning.alternatives
-
 import middle.opt.fuse
 
 import front.read.parser
 
-import tools.buildfile
-
-import front.meaning.modules
+import front.meaning.tree
+import front.meaning.desugar
 
 module :: resolve
 
@@ -212,9 +209,6 @@ fn :: arity map of [RArityEntry] (RNameMap [RArityEntry]) => RNameMap [RArityEnt
 
 fn :: arity map local (RNameMap [RArityEntry]) String => RNameMap [RArityEntry]
       arity map local arities v =  name map put arities v ([ArityEntry v (0 - 2) []] :: (name map get arities v []))
-
-fn :: lookup arity in (RNameMap [RArityEntry]) String => Int
-      lookup arity in arities target =  lookup arity (name map get arities target []) target
 
 -- The first entry of the name: 0 when it is a name without operands, else -1.
 fn :: lookup var arity (RNameMap [RArityEntry]) String => Int
@@ -553,40 +547,11 @@ fn :: normalize fns RProgram (RNameMap [Bool]) => [RFnDef]
         pmap = build prep trie arities 0 NameMapEmpty
         norm fndef list fns1 pmap
 
--- `run` is where the characters not yet copied start: they are copied in one piece at each `_`
--- and at the end. Up to 1.0.67 each character was cut out and joined on its own, for every name
--- with a `_` in the program.
-fn :: encode literal underscores loop String Int Int Int String => String
-      encode literal underscores loop s pos len run acc =
-        | pos >= len => acc + (str slice s run len)
-        | (str char at s pos) == 95 => encode literal underscores loop s (pos + 1) len (pos + 1) (acc + (str slice s run pos) + "__U__")
-        | otherwise => encode literal underscores loop s (pos + 1) len run acc
-
-fn :: encode literal underscores String => String
-      encode literal underscores s =
-        | not (str contains s "_") => s
-        | (str starts with s "__") or (str starts with s ":") => s
-        | otherwise => encode literal underscores loop s 0 (str len s) 0 ""
-
-
-fn :: mod key of String => String
-      mod key of "" = "__app__"
-      mod key of m  = m
-
-fn :: default if empty String String => String
-      default if empty "" fallback = fallback
-      default if empty val _ = val
-
 fn :: str int map lookup (RNameMap Int) String => Int
       str int map lookup t s =  name map get t s (0 - 1)
 
 fn :: str int map insert (RNameMap Int) String Int => RNameMap Int
       str int map insert t k v =  name map put t k v
-
-fn :: ident mod prefix String => String
-      ident mod prefix s =
-        d = last dot idx s 0 (str len s) (0 - 1)
-        ident mod prefix slice s d
 
 fn :: collect lambda param strs [RExpr] [String] => [String]
       collect lambda param strs [] acc = acc
@@ -1144,9 +1109,6 @@ fn :: field fn clash (RNameMap RModOwner) String String => Bool
         | not (name map has owners n) => False
         | otherwise => (name map get owners n OwnedByMany) != (OwnedBy mk)
 
-fn :: str map get (RNameMap String) String => String
-      str map get t s =  name map get t s ""
-
 fn :: collect collided types [RScopedType] (RNameMap RModOwner) (RNameMap Bool) => RNameMap Bool
       collect collided types [] _ acc = acc
       collect collided types ((ScopedType (Scope m _ _) True _ _):ts) tmap acc =
@@ -1209,10 +1171,6 @@ fn :: field mod map [RScopedType] (RNameMap RModOwner) => RNameMap RModOwner
 fn :: collect collided fields [RScopedType] (RNameMap Bool) => RNameMap Bool
       collect collided fields s_tys acc =
         collect field fn collided s_tys (field mod map s_tys NameMapEmpty) acc
-
--- `put` keeps the value a name already has; `set` gives it the new one.
-fn :: str map put (RNameMap String) String String => RNameMap String
-      str map put t k v =  name map put first t k v
 
 fn :: collect collided fns step [RScopedFn] String String String (RNameMap String) (RNameMap Bool) => RNameMap Bool
       collect collided fns step fs fname mk "" seen_map col_set =
@@ -1300,6 +1258,27 @@ fn :: canon scoped name String String (RNameMap Bool) => String
       canon scoped name m name collided =
         | name set has collided name => (mod key of m) + "." + name
         | otherwise => name
+
+-- The place of the declaration of each function, by the name the module pass gives it
+-- (`canon scoped name`): the place an error falls back to when nothing written holds it (ADR-0035).
+fn :: decl places [RScopedFn] RCollidedFns [RDeclPlace] => [RDeclPlace]
+      decl places [] _ acc =  acc
+      decl places ((ScopedFn _ _ _ []):fs) collided acc =  decl places fs collided acc
+      decl places ((ScopedFn (Scope m _ _) (FnDef fname _ _ _) _ ts):fs) collided acc =
+        decl places fs collided ([DeclPlace (HeldByFn (canon fn name m fname collided)) ts] :: acc)
+
+-- The place of the declaration of each type, by the name the module pass gives it: an error
+-- about a type, held by no function, says it (ADR-0035 rule 3; FINDINGS A107).
+fn :: type decl places [RScopedType] (RNameMap Bool) [RDeclPlace] => [RDeclPlace]
+      type decl places [] _ acc =  acc
+      type decl places ((ScopedType _ _ _ []):ts) collided acc =  type decl places ts collided acc
+      type decl places ((ScopedType (Scope m _ _) _ (TypeDef tname _ _ _) ts):rest) collided acc =
+        type decl places rest collided ([DeclPlace (HeldByType (canon scoped name m tname collided)) ts] :: acc)
+
+-- A spine of one item made by the reading has no tokens of its own: the holder's are its place.
+fn :: spine ref tokens [RToken] [RToken] => [RToken]
+      spine ref tokens [] cur =  cur
+      spine ref tokens ts _ =  ts
 
 fn :: build base type map [RScopedType] (RNameMap Bool) (RNameMap Bool) => [RModAlias]
       build base type map [] _ _ = []
@@ -2313,26 +2292,6 @@ fn :: rd elems String Int [Bool] => [String]
       rd elems k v [] =  (rd name words k) :: (rd slots v)
       rd elems k _ t =  rd elems walk (rd name words k) t
 
--- The words of a name in their order. A `_` joins two words; a `_` written in a word is spelled
--- `__U__` (`encode literal underscores`) and stays in it: `ip_is_local` is one word, not three.
-fn :: rd name words String => [String]
-      rd name words k =
-        | rd is module word k => rd words with module (ident mod prefix k) (rd name words (ident base name k))
-        | otherwise => list reverse (rd name words at k 0 0 (str len k) [])
-
-fn :: rd words with module String [String] => [String]
-      rd words with module _ [] =  []
-      rd words with module m (w:ws) =  [m + "." + w] :: ws
-
-fn :: rd name words at String Int Int Int [String] => [String]
-      rd name words at s start pos len acc =
-        | pos >= len and start >= len => acc
-        | pos >= len => [str slice s start len] :: acc
-        | (pos + 5) <= len and (str slice s pos (pos + 5)) == "__U__" => rd name words at s start (pos + 5) len acc
-        | (str char at s pos) == 95 and pos > start => rd name words at s (pos + 1) (pos + 1) len ([str slice s start pos] :: acc)
-        | (str char at s pos) == 95 => rd name words at s (pos + 1) (pos + 1) len acc
-        | otherwise => rd name words at s start (pos + 1) len acc
-
 fn :: rd slots Int => [String]
       rd slots n =
         | n <= 0 => []
@@ -2385,13 +2344,6 @@ fn :: rd word RExpr => String
         | otherwise => ""
       rd word (EOpMark w) =  w
       rd word _ =  ""
-
--- A name written with its module, `m.scale` or `geo.clamp` (docs/lang/spec.md, qualified access:
--- a lower name after a dot is a function or a field of the module): a word of the reader, the first
--- word of the names of that module (`rd qualified entries`). Up to 1.1.37 it was no word, and its
--- words were joined by a pass of their own (FINDINGS E18, A57).
-fn :: rd is module word String => Bool
-      rd is module word w =  (str contains w ".") and (not (str starts with w "__")) and (is lower ident (ident base name w)) and (not (is subscript ident (ident base name w)))
 
 fn :: rd is mark RExpr => Bool
       rd is mark (EOpMark _) =  True
@@ -2566,9 +2518,6 @@ fn :: rd pick two RRdHit RRdHit => RRdHit
         | n1 != n2 => rd ambiguous n1 n2 nw1 (rd larger k1 k2)
         | k2 > k1 => RdHit nw2 n2 o2 k2 w2
         | otherwise => RdHit nw1 n1 o1 k1 w1
-
-fn :: rd spoken String => String
-      rd spoken name =  str join (rd name words name) " "
 
 fn :: rd ambiguous String String Int Int => RRdHit
       rd ambiguous n1 n2 nw k =
@@ -3682,3 +3631,16 @@ fn :: finish parse items ([RScopedItem], [RScopedType], RAliasTable) => RProgram
 fn :: finish parse items mod ([RScopedItem], [RScopedType], RAliasTable) => [RScopedItem] [RScopedType] RAliasTable
       finish parse items mod (s_fns, s_tys, aliases) =
         (list reverse s_fns, list reverse s_tys, aliases)
+
+-- The program and the templates of its declarations, by the name each has after the module pass
+-- (`mk.name` when two modules declare it, else `name`): the reading of calls needs both
+-- (ADR-0031 rule 2).
+fn :: parse items templated ([RScopedItem], [RScopedType], RAliasTable) => RProgram (RNameMap [Bool])
+      parse items templated (items, s_tys, aliases) =
+        (finish parse items (items, s_tys, aliases), template map (scoped fns of items) NameMapEmpty)
+
+fn :: template map [RScopedFn] (RNameMap [Bool]) => RNameMap [Bool]
+      template map [] acc =  acc
+      template map ((ScopedFn _ _ [] _):fs) acc =  template map fs acc
+      template map ((ScopedFn (Scope m _ _) (FnDef fname _ _ _) tmpl _):fs) acc =
+        template map fs (name map put (name map put acc ((mod key of m) + "." + fname) tmpl) fname tmpl)

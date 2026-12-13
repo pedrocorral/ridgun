@@ -34,6 +34,8 @@ import front.check.cover
 import front.meaning.resolve
 
 import front.meaning.modules
+import front.meaning.tree
+import front.meaning.desugar
 module :: typecheck
 
 -- What the checker knows of the whole program: the declared types, for each name the set of the

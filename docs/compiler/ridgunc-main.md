@@ -114,4 +114,17 @@ The source has no section heading. All functions are here.
 | `dispatch cli` | 335 | Takes the strict flag and the cleaned arguments and starts the command. See the table "Command line accepted" above. | Words in another order than the forms fall to a shorter form. `steps` with no file is no form: it falls to the last clause, which calls it an unknown command. A first word that is no command: prints "ridgunc: unknown command '<word>'", the help, and ends with status 2. |
 | `main` | 379 | Strips the runner arguments, reads the strict flag, removes `--strict`, `--quiet` and `--timings`, and dispatches. | |
 
-Functions documented: 47
+## `ridgunc steps` (FR-COMP-036 point 8), moved from the parser (2026-12-13)
+
+The report reads the program as the module pass does (`graph decls`, `parse items templated`, `normalize fns`) and asks the rule of the fused loops (`fuse rep notes`). It joins four phases and reads no tokens, so it is wiring of the driver, not reading: up to 1.1.68.19 it was in `parser.ridgun`, which imported `resolve`, `modules` and `fuse` for it, and the first two import the parser (one cycle; ADR-0047, ADR-0045 step 2). The rows come from `parser.md`; the line numbers are those of `main.ridgun`.
+
+| Function | Line | What it does | Notes |
+|---|---|---|---|
+| `steps spaced` | 476 | Gives the name with a space for each `_` (code 95). | One string join for each character. A `_` written in a name is kept as `__U__` (`encode literal underscores`) and is printed as two spaces, `U`, two spaces: `fn :: grow_all twice` gives the line `grow  U  all twice: taken` (ridgunc 1.0.95). |
+| `steps report numbered` | 483 | Gives one line `<name> (step <i>): <note>` for each note, `i` from 1. | Append onto `acc`. `i` counts the notes, not the clauses of the function. |
+| `steps report lines` | 489 | One note: one line `<name>: <note>`. No note, or several: `steps report numbered`. The name goes through `steps spaced`. | Comment: the name as it is written in the source: the parts of a name are kept with `_` between them. With more than one step clause, each line has its number. `steps spaced` runs for a function with no note too. |
+| `steps report fns` | 493 | For each function: its clauses through `fuse late cases` and `fuse blocks case` (what `fuse late fn` and `fuse blocks fn` do before the rule), then the notes of the rule (`fuse rep notes`), then their lines (`steps report lines`). | Append `acc :: (...)` for each function. The rule runs here apart from the build: `ridgunc steps` builds nothing. |
+| `steps report` | 502 | Gives the lines of `ridgunc steps` for a parsed program: the functions of `normalize fns`, then `steps report fns`. |  |
+| `steps of graph` | 505 | The report of `ridgunc steps`: the steps of each function of the files of the program. |  |
+
+Functions documented: 53

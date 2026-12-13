@@ -60,7 +60,7 @@ Each row: what is written, what is deleted, the adapter, how the step is known t
 |---|---|
 | Write | `files`, `symbols`, `scope`, `declare`, `template`, `reader`, `core` (N); verifier and dump of N |
 | Adapter A2 | `N → RProgram`: writes the old tree, with names spelled as the old checker and lowering expect. The one function that still knows those spellings |
-| Delete | `parser.ridgun` (old), `resolve.ridgun`, the loading and the prelude string of `modules.ridgun`, `expand cpu ops`, the lambda lifter of the parser, `shadow builtins` |
+| Delete | `parser.ridgun` (old), `resolve.ridgun`, the loading and the prelude string of `modules.ridgun`, `expand cpu ops`, the lambda lifter (`desugar.ridgun`, which left the parser on 2026-12-13), `shadow builtins` |
 | Closed when | The comparison run is clean; the examples of ADR-0031 and FR-COMP-014 are golden tests of stage 4; the "reserved names" ratchet counts only the adapter |
 
 ### Step 3 — Types (05)

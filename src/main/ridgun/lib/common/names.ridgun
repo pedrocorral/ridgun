@@ -194,3 +194,114 @@ fn :: name seq add RNameSeq String => RNameSeq
 fn :: name seq add list RNameSeq [String] => RNameSeq
       name seq add list s [] =  s
       name seq add list s (n:ns) =  name seq add list (name seq add s n) ns
+
+-- ── The words of a name (ADR-0045 step 2) ─────────────────────
+-- A name is the text `module.base` until names are symbols (ADR-0047 decision 3). These read its
+-- parts and write the key of a module; every phase uses them, so they are here and not in the phase
+-- that wrote them first (the parser, the module pass, the loader of modules).
+
+fn :: last dot idx String Int Int Int => Int
+      last dot idx s pos len last_d =
+        | pos >= len => last_d
+        | (str char at s pos) == 46 => last dot idx s (pos + 1) len pos
+        | otherwise => last dot idx s (pos + 1) len last_d
+
+fn :: first dot idx String Int Int => Int
+      first dot idx s pos len =
+        | pos >= len => 0 - 1
+        | (str char at s pos) == 46 => pos
+        | otherwise => first dot idx s (pos + 1) len
+
+fn :: ident base start String => Int
+      ident base start s =
+        d = last dot idx s 0 (str len s) (0 - 1)
+        d + 1
+
+fn :: is upper ident String => Bool
+      is upper ident s      =
+        c = str char at s (ident base start s)
+        c >= 65 and c <= 90
+
+fn :: is lower ident String => Bool
+      is lower ident s      =
+        c = str char at s (ident base start s)
+        (c >= 97 and c <= 122) or c == 95 or (str starts with s "||")
+
+fn :: ident base slice String Int => String
+      ident base slice s d =
+        | d < 0 => s
+        | otherwise => str slice s (d + 1) (str len s)
+
+fn :: ident base name String => String
+      ident base name s =
+        d = last dot idx s 0 (str len s) (0 - 1)
+        ident base slice s d
+
+fn :: ident mod prefix slice String Int => String
+      ident mod prefix slice s d =
+        | d <= 0 => ""
+        | otherwise => str slice s 0 d
+
+fn :: ident first prefix String => String
+      ident first prefix s =
+        d = first dot idx s 0 (str len s)
+        ident mod prefix slice s d
+
+fn :: ident after first dot String => String
+      ident after first dot s =
+        d = first dot idx s 0 (str len s)
+        ident base slice s d
+
+fn :: ident mod prefix String => String
+      ident mod prefix s =
+        d = last dot idx s 0 (str len s) (0 - 1)
+        ident mod prefix slice s d
+
+fn :: mod key of String => String
+      mod key of "" = "__app__"
+      mod key of m  = m
+
+fn :: encode literal underscores String => String
+      encode literal underscores s =
+        | not (str contains s "_") => s
+        | (str starts with s "__") or (str starts with s ":") => s
+        | otherwise => encode literal underscores loop s 0 (str len s) 0 ""
+
+-- `run` is where the characters not yet copied start: they are copied in one piece at each `_`
+-- and at the end. Up to 1.0.67 each character was cut out and joined on its own, for every name
+-- with a `_` in the program.
+fn :: encode literal underscores loop String Int Int Int String => String
+      encode literal underscores loop s pos len run acc =
+        | pos >= len => acc + (str slice s run len)
+        | (str char at s pos) == 95 => encode literal underscores loop s (pos + 1) len (pos + 1) (acc + (str slice s run pos) + "__U__")
+        | otherwise => encode literal underscores loop s (pos + 1) len run acc
+
+fn :: str map get (RNameMap String) String => String
+      str map get t s =  name map get t s ""
+
+-- `put` keeps the value a name already has; `set` gives it the new one.
+fn :: str map put (RNameMap String) String String => RNameMap String
+      str map put t k v =  name map put first t k v
+
+-- A name as the program writes it starts with a letter; the forms the parser makes start with `__` or `:`.
+fn :: is written name String => Bool
+      is written name w =  (str len w) > 0 and (is letter code (str char at w 0))
+
+fn :: is letter code Int => Bool
+      is letter code c =  (c >= 97 and c <= 122) or (c >= 65 and c <= 90)
+
+-- A text with each character of code `c` written as `by` (`import a.b` is `a/b`; a submodule
+-- `pub/internals` is shown `pub internals`).
+fn :: chars replaced String Int String => String
+      chars replaced s c by =  chars replaced loop s c by 0 (str len s) ""
+
+fn :: chars replaced loop String Int String Int Int String => String
+      chars replaced loop s c by pos len acc =
+        | pos >= len => acc
+        | (str char at s pos) == c => chars replaced loop s c by (pos + 1) len (acc + by)
+        | otherwise => chars replaced loop s c by (pos + 1) len (acc + (str slice s pos (pos + 1)))
+
+-- A text, or `fallback` when the text is empty.
+fn :: default if empty String String => String
+      default if empty "" fallback = fallback
+      default if empty val _ = val

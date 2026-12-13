@@ -10,10 +10,6 @@ import front.read.lexer
 
 import common.names
 
-import common.builtins
-
-import front.meaning.alternatives
-
 import middle.opt.fuse
 
 import front.read.parser
@@ -23,13 +19,6 @@ import front.meaning.resolve
 import tools.buildfile
 
 module :: modules
-
--- ── The scope of a declaration (ADR-0036 point 6) ───────────
-fn :: scope mod RScope => String
-      scope mod (Scope m _ _) =  m
-
-fn :: scope file RScope => String
-      scope file (Scope _ f _) =  f
 
 fn :: add alias unique String String RAliasTable => RAliasTable
       add alias unique tk tv (AliasTable names imps exps specs) =  AliasTable (add rel unique tk tv names) imps exps specs
@@ -49,22 +38,6 @@ fn :: is prelude spec String => Bool
       is prelude spec s =  s == "prelude"
 
 -- ── The name of a module (ADR-0036 point 3) ─────────────────
--- The words of a `module ::` line (its tokens after `::`), or [] when one of them is not a word.
--- One word names a module (ADR-0028 rule 1); several name a submodule (rule 7, `module line name`).
--- Up to 1.1.39 the module was the first word of the line and the others were not read: `module ::
--- pub internals` was the module `pub` (RG-120, FINDINGS A121).
-fn :: module line words [RToken] [String] => [String]
-      module line words [] acc =  list reverse acc
-      module line words (TokEof:_) acc =  list reverse acc
-      module line words ((TokNewline _):_) acc =  list reverse acc
-      module line words ((TokIdent w):rest) acc =
-        | (w != "") and (not (str contains w ".")) => module line words rest ([w] :: acc)
-        | otherwise => []
-      module line words _ _ =  []
-
-fn :: module line is words [RToken] => Bool
-      module line is words ts =  (list len (module line words ts [])) > 0
-
 fn :: joined words [String] String => String
       joined words [] _ =  ""
       joined words (w:[]) _ =  w
@@ -120,12 +93,6 @@ fn :: export target RScope String RAliasTable => String
         | "" => default if empty (alias table first aliases ((scope file sc) + "." + (mod name of spec spec))) (mod name of spec spec)
         | m => m
 
--- The spec of an `export` line written with directories (`export web/router`), "" when no name ends it.
-fn :: export spec of [RToken] String => String
-      export spec of ((TokIdent w):TokSlash:rest) acc =  export spec of rest (acc + w + "/")
-      export spec of ((TokIdent w):_) acc =  acc + w
-      export spec of _ _ =  ""
-
 fn :: ends with ext String String => Bool
       ends with ext s ext =  ((str len s) > (str len ext)) and ((str slice s ((str len s) - (str len ext)) (str len s)) == ext)
 
@@ -160,16 +127,27 @@ fn :: strip module ext String => String
 fn :: has module ext String => Bool
       has module ext spec =  (ext of (module exts) spec) != ""
 
--- A text with each character of code `c` written as `by` (`import a.b` is `a/b`; a submodule
--- `pub/internals` is shown `pub internals`).
-fn :: chars replaced String Int String => String
-      chars replaced s c by =  chars replaced loop s c by 0 (str len s) ""
+fn :: is library spec String => Bool
+      is library spec spec =  (ext of (library exts) spec) != ""
 
-fn :: chars replaced loop String Int String Int Int String => String
-      chars replaced loop s c by pos len acc =
-        | pos >= len => acc
-        | (str char at s pos) == c => chars replaced loop s c by (pos + 1) len (acc + by)
-        | otherwise => chars replaced loop s c by (pos + 1) len (acc + (str slice s pos (pos + 1)))
+fn :: stem with exts String [String] => [String]
+      stem with exts _ []     =  []
+      stem with exts s (e:es) =  [s + e] :: (stem with exts s es)
+
+-- Every stem with every extension, stem by stem, so a nearer place wins over
+-- a farther one and, in one place, the new extension wins over the old one.
+fn :: with exts [String] [String] => [String]
+      with exts []     _    =  []
+      with exts (s:ss) exts =  (stem with exts s exts) :: (with exts ss exts)
+
+fn :: dep subdir paths String [String] String => [String]
+      dep subdir paths _ [] _ = []
+      dep subdir paths deps_base (d:ds) spec =
+        | is library spec spec =>
+          stem = strip module ext spec
+          (with exts [deps_base + "/" + d + "/target/bundles/" + stem, deps_base + "/" + d + "/target/" + stem, deps_base + "/" + d + "/" + stem] (library exts)) :: (dep subdir paths deps_base ds spec)
+        | otherwise =>
+          (with exts [deps_base + "/" + d + "/target/bundles/" + spec, deps_base + "/" + d + "/target/" + spec, deps_base + "/" + d + "/" + spec] (library exts)) :: (with exts [deps_base + "/" + d + "/src/main/ridgun/lib/" + spec, deps_base + "/" + d + "/src/main/ridgun/" + spec, deps_base + "/" + d + "/src/main/ridgun/" + spec + "/lib"] (source exts)) :: (dep subdir paths deps_base ds spec)
 
 fn :: norm spec path String => String
       norm spec path spec =
@@ -194,139 +172,6 @@ fn :: mod name of spec String => String
         s2 = norm spec path s1
         sl = last slash idx s2 0 (str len s2) (0 - 1)
         mod name after slash s2 sl
-
-fn :: parse export after dirs [RToken] [RScopedItem] [RScopedType] RAliasTable RScope => [RScopedItem] [RScopedType] RAliasTable
-      parse export after dirs ((TokStr spec):rest) s_fns s_tys aliases scope =
-        parse items loop (skip to newline rest) s_fns s_tys (add mod export scope (mod name of spec spec) aliases) scope
-      parse export after dirs ((TokIdent target):rest) s_fns s_tys aliases scope =
-        parse items loop (skip to newline rest) s_fns s_tys (add mod export scope target aliases) scope
-      -- no name after the directories: the line is read as before, as `export` and what follows
-      parse export after dirs ts s_fns s_tys aliases scope =
-        parse items loop ([TokIdent "export"] :: ts) s_fns s_tys aliases scope
-
--- `export dir/sub/name`: the directories are skipped and the name is read here. Up to 1.0.67
--- `parse items loop` put the word `export` back in front of what was left for each directory:
--- that word is not the token that sat there, so all the tokens left of the program were copied.
-fn :: skip export dirs [RToken] => [RToken]
-      skip export dirs ((TokIdent _):TokSlash:rest) =  skip export dirs rest
-      skip export dirs ts =  ts
-
-fn :: has non eof tok [RToken] => Bool
-      has non eof tok [] = False
-      has non eof tok (TokEof:_) = False
-      has non eof tok ((TokNewline _):rest) = has non eof tok rest
-      has non eof tok (_:_) = True
-
-fn :: continue after rem [RToken] ([RScopedItem], [RScopedType], RAliasTable) RScope => [RScopedItem] [RScopedType] RAliasTable
-      continue after rem after_chunk (s_fns1, s_tys1, aliases1) scope =
-        parse items loop after_chunk s_fns1 s_tys1 aliases1 scope
-
-fn :: drain rem chunk [RToken] [RToken] [RScopedItem] [RScopedType] RAliasTable RScope => [RScopedItem] [RScopedType] RAliasTable
-      drain rem chunk rem_chunk after_chunk s_fns s_tys aliases scope =
-        | has non eof tok rem_chunk =>
-          rem_res = parse items loop rem_chunk s_fns s_tys aliases scope
-          continue after rem after_chunk rem_res scope
-        | otherwise =>
-          parse items loop after_chunk s_fns s_tys aliases scope
-
--- The template of a declaration: for each place of its header, False for a word of the name and
--- True for an operand (`add Int to Int` gives [False, True, False, True]). A call matches it with
--- each word in its place (ADR-0031 rule 2); `finish op header` keeps only the joined name.
-fn :: header template ([String], [RType], [Bool], [RToken]) => [Bool]
-      header template (_, _, tmpl, _) =  tmpl
-
-fn :: decl template [RToken] => [Bool]
-      decl template (TokFn:TokColonColon:rest) =  header template (scan op header rest [] [] [])
-      decl template (TokOp:TokColonColon:rest) =  header template (scan op header rest [] [] [])
-      decl template ts =  header template (scan op header ts [] [] [])
-
-fn :: scan op type slot [String] [RType] [Bool] (RType, [RToken]) => [String] [RType] [Bool] [RToken]
-      scan op type slot words params tmpl (ty, rest) =
-        scan op header rest words (params :: [ty]) (tmpl :: [True])
-
-fn :: scan op header [RToken] [String] [RType] [Bool] => [String] [RType] [Bool] [RToken]
-      scan op header ts words params tmpl =
-        -- the header ends at the end of the line: the tokens are given back as they came, with the
-        -- newline first. Up to 1.0.61 the newline was taken off and put back (`[TokNewline] :: rest`),
-        -- which makes a copy of all the tokens that are left; the strict pass does it once for each
-        -- header of the program (1.3 GB when the copies were kept, 2.5 s when they were not).
-        | (is newline (tok head ts)) or (tok head ts) == TokEof => (words, params, tmpl, ts)
-        | otherwise => ts ->
-          | TokFatArrow:rest => (words, params, tmpl, rest)
-          | TokArrow:rest => (words, params, tmpl, rest)
-          | [] => (words, params, tmpl, [])
-          | (TokIdent s):rest and is upper ident s => scan op type slot words params tmpl (parse type tok ([TokIdent s] :: rest))
-          | (TokIdent s):rest => scan op header rest (words :: [encode literal underscores s]) params (tmpl :: [False])
-          -- a keyword or an operator of the template, by the one rule `op header word` (FINDINGS E21)
-          | t:rest and (op header word t) != "" =>
-            scan op header rest (words :: [op header word t]) params (tmpl :: [False])
-          | TokLParen:rest =>
-            scan op type slot words params tmpl (parse type tok ([TokLParen] :: rest))
-          | TokLBracket:rest =>
-            scan op type slot words params tmpl (parse type tok ([TokLBracket] :: rest))
-          | _:rest =>
-            scan op header rest words params tmpl
-
-fn :: is prefix fn tmpl [Bool] [String] => Bool
-      is prefix fn tmpl (False:_) (w:[]) = is lower ident w
-      is prefix fn tmpl _ _ = False
-
-fn :: finish fn def String [RType] RType ([RFnCase], [RToken]) => RFnDef [RToken]
-      finish fn def name params ret_ty (cases, rest) =
-        (FnDef name params ret_ty cases, rest)
-
--- The clause that has the error says in which function it is, so that it can be found.
-fn :: name guard error String RFnCase => RFnCase
-      name guard error fn_name c =  c ->
-        | FnCase pats [] (EError (Fault k at msg)) and str contains msg (guard without equals message) => FnCase pats [] (EError (Fault k at (msg + " (in the function '" + fn_name + "')")))
-        | otherwise => c
-
-fn :: parse fn cases cont String [RFnCase] (RFnCase, [RToken]) => [RFnCase] [RToken]
-      parse fn cases cont fn_name acc (c, rest) =  parse fn cases check fn_name (acc :: [name guard error fn_name c]) (skip newlines rest)
-
-fn :: parse fn cases check String [RFnCase] [RToken] => [RFnCase] [RToken]
-      parse fn cases check fn_name acc ts =  ts ->
-        | t:rest and (name of token t) != "" and (encode literal underscores (name of token t)) == fn_name => parse fn cases cont fn_name acc (parse fn case from rest)
-        | otherwise => (acc, ts)
-
--- The clauses of one function, in order, built with an accumulator: n clauses cost n steps.
-fn :: parse fn cases String [RToken] => [RFnCase] [RToken]
-      parse fn cases fn_name ts       =  parse fn cases check fn_name [] (skip newlines ts)
-
-fn :: parse fn decl cases String [RType] (RType, [RToken]) => RFnDef [RToken]
-      parse fn decl cases name params (ret_ty, rest) =
-        cs_res = parse fn cases name rest
-        finish fn def name params ret_ty cs_res
-
-fn :: parse fn decl ret String ([RType], [RToken]) => RFnDef [RToken]
-      parse fn decl ret name (params, (TokFatArrow:rest)) =
-        rt_res = parse return types rest
-        parse fn decl cases name params rt_res
-      parse fn decl ret name (params, (TokArrow:rest)) =
-        rt_res = parse return types rest
-        parse fn decl cases name params rt_res
-      parse fn decl ret name (params, rest) =
-        parse fn decl cases name params (TyUnit, rest)
-
-fn :: prepend param type RType ([RType], [RToken]) => [RType] [RToken]
-      prepend param type t (ts, rest)          =  ([t] :: ts, rest)
-
-fn :: parse param types cont (RType, [RToken]) => [RType] [RToken]
-      parse param types cont (ty, rest)         =
-        p_more = parse param types rest
-        prepend param type ty p_more
-
-fn :: parse param types [RToken]           => [RType] [RToken]
-      parse param types (TokFatArrow:rest) =  ([], [TokFatArrow] :: rest)
-      parse param types (TokArrow:rest)    =  ([], [TokArrow] :: rest)
-      parse param types ((TokNewline nl):rest)  =  ([], [TokNewline nl] :: rest)
-      parse param types (TokEof:rest)      =  ([], [TokEof] :: rest)
-      parse param types []                 =  ([], [])
-      parse param types ts                 =
-        p1 = parse type tok ts
-        parse param types cont p1
-
-
 
 -- ── The packages a build may see (FR-COMP-029) ──────────────
 -- A build is in a project when the current folder has a `build.ridgun`. In a
@@ -1752,7 +1597,16 @@ fn :: graph decls [RgFile] => [RScopedItem] [RScopedType] RAliasTable
       graph decls rgfs =
         secs = rgfs map (f => file sections f)
         known = RgKnown (file modules rgfs NameMapEmpty) (declared modules secs NameMapEmpty) (named files rgfs NameMapEmpty)
-        finish parse items mod (graph decls loop rgfs secs known [] [] empty alias table)
+        items, s_tys, aliases = finish parse items mod (graph decls loop rgfs secs known [] [] empty alias table)
+        (items, s_tys, items exports added items aliases)
+
+-- The `export` lines of the program (`ItemExport`), added to the table in the order they are read.
+-- An export reads only the imports of its own section (`export target`), each section has its own
+-- key, and nothing reads the exports while the files are read: so they are added once, after them.
+fn :: items exports added [RScopedItem] RAliasTable => RAliasTable
+      items exports added [] aliases =  aliases
+      items exports added ((ItemExport sc target):items) aliases =  items exports added items (add mod export sc target aliases)
+      items exports added (_:items) aliases =  items exports added items aliases
 
 fn :: named files [RgFile] (RNameMap Bool) => RNameMap Bool
       named files [] acc =  acc
@@ -1783,13 +1637,6 @@ fn :: file sections RgFile => [RgSection]
       file sections (RgFile p m _ _ _ toks _) =
         parts = split sections (declaration tokens toks) True [] []
         name sections parts p m 0 []
-
--- The tokens the declarations of a file are read from: without the marks of the layout pass, and
--- with each `arch ::` and `idem ::` declaration written as the functions it stands for. A program
--- and a build file are read from them alike (`file values`): a build file may declare a value with
--- `idem ::`, and up to 1.1.44 `ridgunc values` took it for a syntax error.
-fn :: declaration tokens [RToken] => [RToken]
-      declaration tokens toks =  expand cpu ops (drop layout marks toks []) [] True
 
 fn :: split sections [RToken] Bool [RToken] [[RToken]] => [[RToken]]
       split sections [] _ cur acc =  list reverse ([list reverse cur] :: acc)
@@ -1843,8 +1690,8 @@ fn :: each section decls [RgSection] Int [RgEdge] Bool RgKnown [RScopedItem] [RS
         sc = Scope m key lib
         own = section edges edges top from (next section line rest)
         written = own filter (e => (from == 0) or (not (edge in lines e 0 top)))
-        s_fns1, s_tys1, aliases1 = parse items loop ts ((import errors sc written known) :: s_fns) s_tys (file imports key m own known aliases) sc
-        each section decls rest top edges lib known s_fns1 s_tys1 aliases1
+        s_fns1, s_tys1 = parse items loop ts ((import errors sc written known) :: s_fns) s_tys sc
+        each section decls rest top edges lib known s_fns1 s_tys1 (file imports key m own known aliases)
 
 -- The line of the first `module ::` line of a file, -1 when it has none.
 fn :: first module line [RgSection] => Int
@@ -2195,31 +2042,3 @@ fn :: count typedef list [RTypeDef] => Int
 
 fn :: count type defs RProgram        => Int
       count type defs (Program _ tys _ _) =  count typedef list tys
-
--- The place of the declaration of each function, by the name the module pass gives it
--- (`canon scoped name`): the place an error falls back to when nothing written holds it (ADR-0035).
-fn :: decl places [RScopedFn] RCollidedFns [RDeclPlace] => [RDeclPlace]
-      decl places [] _ acc =  acc
-      decl places ((ScopedFn _ _ _ []):fs) collided acc =  decl places fs collided acc
-      decl places ((ScopedFn (Scope m _ _) (FnDef fname _ _ _) _ ts):fs) collided acc =
-        decl places fs collided ([DeclPlace (HeldByFn (canon fn name m fname collided)) ts] :: acc)
-
--- The place of the declaration of each type, by the name the module pass gives it: an error
--- about a type, held by no function, says it (ADR-0035 rule 3; FINDINGS A107).
-fn :: type decl places [RScopedType] (RNameMap Bool) [RDeclPlace] => [RDeclPlace]
-      type decl places [] _ acc =  acc
-      type decl places ((ScopedType _ _ _ []):ts) collided acc =  type decl places ts collided acc
-      type decl places ((ScopedType (Scope m _ _) _ (TypeDef tname _ _ _) ts):rest) collided acc =
-        type decl places rest collided ([DeclPlace (HeldByType (canon scoped name m tname collided)) ts] :: acc)
-
--- A spine of one item made by the reading has no tokens of its own: the holder's are its place.
-fn :: spine ref tokens [RToken] [RToken] => [RToken]
-      spine ref tokens [] cur =  cur
-      spine ref tokens ts _ =  ts
-
--- A name as the program writes it starts with a letter; the forms the parser makes start with `__` or `:`.
-fn :: is written name String => Bool
-      is written name w =  (str len w) > 0 and (is letter code (str char at w 0))
-
-fn :: is letter code Int => Bool
-      is letter code c =  (c >= 97 and c <= 122) or (c >= 65 and c <= 90)

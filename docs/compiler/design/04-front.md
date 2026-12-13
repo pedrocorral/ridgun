@@ -216,7 +216,7 @@ After this stage the verifier of N checks: no `Word`, no `Row`; every `Local` is
 use on every path; every `Callee` is a symbol of the table.
 
 **Replaces:** the encoding pass (`__U__`, `__S__`); `rd tab` rebuilt at eight sites; the seven guards
-of `rd read callee`; `unimported join`; `norm expr`; the lambda lifter in the parser; eight walks of
+of `rd read callee`; `unimported join`; `norm expr`; the lambda lifter (`desugar.ridgun`; in the parser up to 1.1.68.19); eight walks of
 each body in `resolve`; "as written" for a name not found.
 
 ## What the tools read

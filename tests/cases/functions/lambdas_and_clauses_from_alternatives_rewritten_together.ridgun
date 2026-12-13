@@ -1,0 +1,26 @@
+-- @tests TS-COMP-038
+-- aspect: result, neighbours
+-- no-strict
+-- case: the rewrites that left the parser on 2026-12-13 (`desugar.ridgun`) give the values they gave there, together in one function: alternatives on its parameters lowered as its clauses, one of them a lambda that uses two parameters; and a lambda in a function of its own that uses a local and a parameter
+-- source: FR-COMP-038 Alternatives 12; ADR-0045 step 2 (2026-12-13); docs/compiler/desugar.md
+-- expect-output:
+--   15 7
+--   9
+
+fn :: plus Int Int => Int
+      plus a b =  a + b
+
+fn :: scaled [Int] Int Int => Int
+      scaled xs k n =  (n, k) ->
+        | (0, j) => j
+        | otherwise => (xs map (x => x * k + n)) -> fold plus 0
+
+fn :: shifted [Int] Int => Int
+      shifted xs k =
+        d = k * 2
+        (xs map (x => x + d + k)) -> fold plus 0
+
+fn :: main => ()
+      main =
+        echo (scaled [1, 2, 3] 2 1) (scaled [] 7 0)
+        echo (shifted [1, 2] 1)

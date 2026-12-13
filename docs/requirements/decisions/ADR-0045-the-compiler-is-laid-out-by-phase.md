@@ -28,7 +28,7 @@ moves, processor operations, emission). Nothing said which phase a file is, nor 
 |---|---|---|
 | `common/` | across all phases: tree, symbols, built-ins, target | ast, builtins, names, target, timing, version |
 | `front/read/` | 1-2: text to tokens, tokens to tree | lexer, parser |
-| `front/meaning/` | 3-4: names, scopes, modules, imports; sugar to the core | resolve, modules, alternatives |
+| `front/meaning/` | 3-4: names, scopes, modules, imports; sugar to the core | tree, desugar, resolve, modules, alternatives |
 | `front/check/` | 5-6: types, cover of patterns, safety | typecheck, infer/, cover, analyzer |
 | `middle/lower/` | 7: tree to the native IR | compiler |
 | `middle/opt/` | 8: fused loops, moves instead of clones | fuse/, moves |
@@ -52,3 +52,30 @@ Each file keeps `module :: <its file name>`; an import names the path (`import f
   the back end; `typecheck` builds the cover table and imports `fuse`; `llvm` imports `parser`.
 - The rule to check, once those are moved: a folder imports only `common/` and the folders of earlier
   phases (front before middle before back; `tools/` may import any).
+- Step 2, first part (2026-12-13, after 1.1.68.19; not built when written): the cycle `parser` ↔
+  `resolve` ↔ `modules` is gone, by moves, and the cycle `modules` ↔ `buildfile` with it.
+  - The facts read from the tree (arities, generic parameters, bound and free names) left the parser
+    for `front/meaning/tree`; the rewrites (lambda lifting, alternatives on parameters as clauses,
+    generic parameters collapsed) for `front/meaning/desugar`, after `tree` and before `resolve`.
+    `normalize fns` stays in `resolve`: it also uses the reading of calls.
+  - The words of a name (`ident …`, `mod key of`, `encode literal underscores`, `chars replaced`,
+    `default if empty`) went to `common/names`; the declaration readers, the reading of `export` lines
+    and the words of a name as a call reads them (`rd name words`, `rd spoken`) and `declaration tokens`
+    to the parser; the paths of libraries to `modules`; the places of declarations and
+    `parse items templated` to `resolve`; the report of `ridgunc steps` to the driver (`main.ridgun`).
+  - One change of data, not a move: an `export` line is an item (`ItemExport scope m`), as `opaque type`
+    already was; the module pass adds the exports to the table after all files are read
+    (`items exports added`), so the parser holds no table of aliases and no longer carries one through
+    every function of its loop. The result is the same table: an export reads only the imports of its
+    own section, each section has its own key, and nothing reads the exports while the files are read.
+    `export dir/"file"` now keeps the text as written, as `export "file"` does.
+  - Why not one file `desugar` for both: `resolve`, `typecheck` and `compiler` need the facts and not
+    the rewrites. Why not the facts in `common`: they read the tree of the parser (`RArityEntry`).
+  - Measured by name (the functions and types each file uses of another): parser → resolve 0,
+    parser → modules 0, resolve → modules 0 (the prelude functions, `list reverse` and the like, are
+    in every program without an import). The parser imports nothing of `front/meaning`; `buildfile`
+    imports only `common` and `front/read`. Unused imports removed: the back ends of `moves` and five of
+    `compiler`.
+  - Left for the next parts: `parser` → `fuse` and `typecheck` → `fuse` (front imports middle);
+    `modules` → `fuse` (`normalize program` calls `fuse late fns`; `graph program placed` has five
+    callers, so the call moves with the driver of ADR-0047 step 0); `modules` → `buildfile`.

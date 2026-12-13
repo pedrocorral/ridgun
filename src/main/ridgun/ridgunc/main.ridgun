@@ -17,13 +17,16 @@ import middle.lower.compiler
 import tools.structure
 import common.version
 
+import front.meaning.resolve
 import front.meaning.modules
+import middle.opt.fuse
 
 import tools.buildfile
 
 import back.out.emit
 
 import back.gen.cpuops
+import common.names
 -- The source of ridgunc itself, by the end of its path: `ridgunc.ridgun` or `ridgunc/main.ridgun`, after
 -- a `/` or alone. Up to 1.1.33 a part of the path was enough, and a program `myridgunc.ridgun` given
 -- to `ridgunc run` printed the help (FINDINGS A108).
@@ -465,3 +468,39 @@ fn :: main => ()
         -- here they leave the words, so they can stand anywhere on the line
         clean_args = strip strict flag args -> filter (a => a != "--quiet" and a != "--timings")
         dispatch cli strict_mode clean_args
+
+-- ── `ridgunc steps` (FR-COMP-036 point 8) ─────────────────────
+
+-- A `_` written in a name is kept as `__U__`; the `_` between the parts of a name is a space
+-- in the source.
+fn :: steps spaced String Int String => String
+      steps spaced name i acc =
+        | i >= (str len name) => acc
+        | (i + 5) <= (str len name) and (str slice name i (i + 5)) == "__U__" => steps spaced name (i + 5) (acc + "_")
+        | (str char at name i) == 95 => steps spaced name (i + 1) (acc + " ")
+        | otherwise => steps spaced name (i + 1) (acc + (str slice name i (i + 1)))
+
+fn :: steps report numbered String [String] Int [String] => [String]
+      steps report numbered _ [] _ acc =  acc
+      steps report numbered name (note:ns) i acc =  steps report numbered name ns (i + 1) (acc :: [name + " (step " + (int to str i) + "): " + note])
+
+-- The name as it is written in the source: the parts of a name are kept with `_` between
+-- them. With more than one step clause, each line has its number.
+fn :: steps report lines String [String] [String] => [String]
+      steps report lines name (note:[]) [] =  [(steps spaced name 0 "") + ": " + note]
+      steps report lines name notes acc =  steps report numbered (steps spaced name 0 "") notes 1 acc
+
+fn :: steps report fns [RFnDef] [String] => [String]
+      steps report fns [] acc =  acc
+      steps report fns ((FnDef name ps _ cs):fs) acc =
+        steps report fns fs (acc :: (steps report lines name (fuse rep notes name ps ((fuse late cases (cs map (c => case without places c))) map (c => fuse blocks case ps c)) [] []) []))
+
+-- `ridgunc steps`: for each function with a clause that is a step on tensors, whether it is
+-- taken as one loop done n times, and the first reason when it is not (FR-COMP-036 point 8).
+-- The functions are read as `normalize program` reads them, up to the point where the rule
+-- is asked; the notes come from the rule itself (`fuse rep notes`).
+fn :: steps report (RProgram, (RNameMap [Bool])) => [String]
+      steps report ((Program fns tys dp faults), tmap) =  steps report fns (normalize fns (Program fns tys dp faults) tmap) []
+
+fn :: steps of graph [RgFile] => [String]
+      steps of graph rgfs =  steps report (parse items templated (graph decls rgfs))

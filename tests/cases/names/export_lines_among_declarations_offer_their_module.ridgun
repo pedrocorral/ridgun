@@ -1,0 +1,42 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: `export` lines among the declarations of a module offer its names as an `export` line alone does: one written between two functions, one written as a text (`export "shapes"`), and one module exported by two modules; the module pass adds the export of each item, in the order they are read, after all files are read (`ItemExport`, 2026-12-13); up to 1.1.68.19 the parser added it to the table of aliases while it read the line
+-- source: FR-COMP-032 points 2 and 3; ADR-0045 step 2 (2026-12-13); docs/compiler/parser.md `items exports added`
+-- expect-output:
+--   8 3 4
+--   16
+
+module :: shapes
+
+fn :: side => Int
+      side =  4
+
+module :: middle
+
+import shapes
+
+fn :: twice Int => Int
+      twice n =  n * 2
+
+export shapes
+
+fn :: thrice Int => Int
+      thrice n =  n * 3
+
+module :: other
+
+import shapes
+export "shapes"
+
+fn :: four Int => Int
+      four n =  n * 4
+
+module :: main
+
+import middle
+import other
+
+fn :: main => ()
+      main =
+        echo (twice side) (thrice 1) (middle.side)
+        echo (four (other.side))

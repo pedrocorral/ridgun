@@ -1,0 +1,18 @@
+-- @tests TS-COMP-005
+-- aspect: errors
+-- case: an `export` line whose directories end with no name (`export shapes/`) exports nothing: the line is read again as `export` and what follows, which starts no declaration, and the build stops at it; the reading of `export` lines left the module pass for the parser on 2026-12-13 (`parse export after dirs`)
+-- source: FR-COMP-032 point 2 (`export web/router`); docs/compiler/parser.md `parse export after dirs`
+-- expect-build-error: unknown or invalid top-level declaration
+
+module :: shapes
+
+fn :: side => Int
+      side =  4
+
+module :: main
+
+import shapes
+export shapes/
+
+fn :: main => ()
+      main =  echo side

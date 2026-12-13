@@ -1,0 +1,38 @@
+-- @tests TS-COMP-038
+-- aspect: result, context
+-- case: in strict mode, the rewrites that left the parser on 2026-12-13 (`desugar.ridgun`, `tree.ridgun`): alternatives in a body that use a local are lifted with it, a lambda inside one of them uses the value of the alternative, and a type with a parameter written alone (`Box`) takes any of its values
+-- source: FR-COMP-038; FR-COMP-013 point 1; ADR-0045 step 2 (2026-12-13); docs/compiler/desugar.md
+-- expect-output:
+--   fizz 7
+--   r2 6
+--   2
+--   9 14
+
+type Box A = Box A
+
+fn :: plus Int Int => Int
+      plus a b =  a + b
+
+fn :: label Int Int => String
+      label n base =
+        m = n + base
+        (n % 3) ->
+          | 0 => "fizz {m}"
+          | r => "r{r} {m}"
+
+fn :: one Box => Int
+      one _ =  1
+
+fn :: spread [Int] Int => Int
+      spread xs k =
+        m = k + 1
+        (k % 2) ->
+          | 0 => (xs map (x => x + m)) -> fold plus 0
+          | r => (xs map (x => x * m + r)) -> fold plus 0
+
+fn :: main => ()
+      main =
+        echo (label 3 4)
+        echo (label 5 1)
+        echo (int to str ((one (Box 5)) + (one (Box "a"))))
+        echo (spread [1, 2] 2) (spread [1, 2] 3)

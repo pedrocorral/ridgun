@@ -8,19 +8,7 @@ import common.ast
 
 import front.read.lexer
 
-import common.names
-
-import common.builtins
-
-import front.meaning.alternatives
-
-import middle.opt.fuse
-
 import front.read.parser
-
-import front.meaning.resolve
-
-import front.meaning.modules
 
 module :: buildfile
 
@@ -40,13 +28,14 @@ type RFileValue = FileValue String RExpr Int Int | FileCode String Int Int Strin
 
 fn :: file values String String => [RFileValue]
       file values path src =
-        s_fns, _, _ = parse items loop (declaration tokens (tokenize file path src)) [] [] empty alias table (Scope "" "" False)
+        s_fns, _ = parse items loop (declaration tokens (tokenize file path src)) [] [] (Scope "" "" False)
         values of scoped (list reverse s_fns) []
 
 fn :: values of scoped [RScopedItem] [RFileValue] => [RFileValue]
       values of scoped [] acc =  list reverse acc
       values of scoped ((ItemFault f):rest) acc =  values of scoped rest ([FileValueError (placed (fault place f) (fault text f))] :: acc)
       values of scoped ((ItemOpaque _ _):rest) acc =  values of scoped rest acc
+      values of scoped ((ItemExport _ _):rest) acc =  values of scoped rest acc
       values of scoped ((ItemFn (ScopedFn _ (FnDef name params _ _) _ ts)):rest) acc =
         | (list len params) > 0 => values of scoped rest acc
         | is expanded declaration name => values of scoped rest acc

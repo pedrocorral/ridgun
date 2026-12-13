@@ -71,4 +71,32 @@ Type declared here: `RNameSeq = NameSeq [String] (RNameMap Bool)` (line 167): na
 | `name seq add` | 186 | Adds the name at the end, when the set does not have it yet. | One search; a new name costs one append to the list and one addition to the set. |
 | `name seq add list` | 191 | Adds each name of a list, in order (`name seq add`). | Tail call. |
 
-Functions documented: 28
+## The words of a name, moved from the parser and the module pass (2026-12-13)
+
+Every phase reads the parts of a name (`module.base`) and writes the key of a module, so these are here and not in the phase that wrote them first. Up to 1.1.68.19 they were in `parser.ridgun` and `resolve.ridgun`, and the parser reached `resolve` and `modules` for some of them while both import the parser: one cycle (ADR-0047; ADR-0045 step 2). `chars replaced` and `default if empty` serve names (a module spec to a path, a module name as shown, a name or its fallback). The rows come from `parser.md`; the line numbers are those of `names.ridgun`.
+
+| Function | Line | What it does | Cost and notes |
+|---|---|---|---|
+| `last dot idx` | 203 | Gives the index of the last `.` (code 46) in a string from `pos`, or the given default. | Walks the string. |
+| `first dot idx` | 209 | Gives the index of the first `.` from `pos`, or -1. | Walks the string up to the dot. |
+| `ident base start` | 215 | Gives the index after the last dot of an identifier (0 when it has no dot). | Walks the string. |
+| `is upper ident` | 220 | True when the first character after the last dot is `A` to `Z`. | Calls `ident base start` (walks the string). |
+| `is lower ident` | 225 | True when the first character after the last dot is `a` to `z` or `_`, or the string starts with two pipe characters. | Calls `ident base start`. |
+| `ident base slice` | 230 | Gives the string after index `d`; gives the whole string when `d < 0`. | |  |
+| `ident base name` | 235 | Gives the part of an identifier after its last dot. | Walks the string. |
+| `ident mod prefix slice` | 240 | Gives the first `d` characters; gives `""` when `d <= 0`. | |  |
+| `ident first prefix` | 245 | Gives the part of an identifier before its first dot, or `""`. | |  |
+| `ident after first dot` | 250 | Gives the part of an identifier after its first dot; the whole string when it has no dot. | |  |
+| `ident mod prefix` | 255 | Gives the part of an identifier before its last dot, or `""`. | Walks the string. |
+| `mod key of` | 260 | "" gives `__app__`; else the module name of the entry. | |  |
+| `encode literal underscores` | 264 | Gives the string unchanged when it has no `_`, or starts with `__` or `:`; otherwise replaces each `_` with `__U__`. | Called for each identifier compared with a function name (`parse fn cases check`, `scan op header`, `match op keyword`). |
+| `encode literal underscores loop` | 273 | Copies the string into `acc`; each `_` (code 95) becomes `__U__`. `run` is where the characters not yet copied start. | Tail call. One string join for each `_` and one at the end: the characters between are copied in one piece. |
+| `str map get` | 279 | Gives the text of a name in an `RNameMap String`; "" when the name is not there (`name map get`). | One search. |
+| `str map put` | 283 | Puts a name and a text (`name map put first`); an existing name **keeps its old value**. | An existing name costs one search and builds no node. |
+| `is written name` | 287 | True when the name starts with a letter: a name as the program writes it (the forms the parser makes start with `__` or `:`). |  |
+| `is letter code` | 290 | True for the code of a letter `a`-`z` or `A`-`Z`. |  |
+| `chars replaced` | 295 | A text with each character of one code written as another text (`.` as `/` in a spec, `/` as a space in a shown submodule). |  |
+| `chars replaced loop` | 298 | The loop of `chars replaced`; one `acc + character` for each character. |  |
+| `default if empty` | 305 | Gives the second string when the first is `""`. | |  |
+
+Functions documented: 49
