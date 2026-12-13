@@ -3,10 +3,6 @@ Ordered by priority (top first).
 
 | Task | Title | Requirements |
 |---|---|---|
-| `TASK-0167-step-0-2a-the-input-and-output-of-the-back-end-bel.md` | Step 0.2a: the input and output of the back end belong to driver/ | `FR-COMP-004`, `FR-COMP-026` |
-| `TASK-0168-step-0-4-common-id-span-diag-and-graph-the-small-t.md` | Step 0.4: common/id, span, diag and graph, the small types every stage shares | — |
-| `TASK-0170-step-0-3-no-import-cycle-between-folders-the-instr.md` | Step 0.3: no import cycle between folders; the instruction type out of elf64, the parser out of modules | — |
-| `TASK-0169-step-0-2b-a-stage-gives-its-errors-as-diag-only-dr.md` | Step 0.2b: a stage gives its errors as Diag; only driver/ prints and exits | `FR-COMP-041` |
 | `TASK-0125-b31-mode-2-the-state-of-an-agent-whose-step-is-a-l.md` | B31 mode 2: the state of an agent whose step is a lambda or a function value grows in place | `FR-COMP-009` |
 | `TASK-0126-rg-139-importing-a-library-bundle-gives-the-module.md` | RG-139: importing a library bundle gives the module the bundle is named after, whatever file it stores first | `FR-COMP-012`, `FR-COMP-032` |
 | `TASK-0127-rg-140-stable-build-stable-test-and-stable-check-r.md` | RG-140: `stable build`, `stable test` and `stable check` read the same file for `import str` | `FR-COMP-012` |

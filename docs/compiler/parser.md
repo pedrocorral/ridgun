@@ -1553,3 +1553,13 @@ A reader takes a token only when it starts what it reads. Any other token is a s
 | `past refused group` | 1909 | After a token that cannot be a pattern: a `[` takes its group with it, up to its `]` on the line (FINDINGS A148); any other token is taken alone. |  |
 
 Functions documented: 1551
+
+## The pick among the names that fit (front/meaning/resolve, ADR-0031; 1.1.68.27)
+A pick is among one hit or more: `rd pick` takes the first and the rest, so a pick among none cannot be written. Up to 1.1.68.26 it took a list and stopped the build with an internal error on an empty one (`rd no hit`, an `echo` and `sys exit 70` inside the reader, 02: no stage does I/O); every caller had already found one hit or more, by a pattern or by a test of the length, and now says so by its pattern.
+
+| Function | Line | What it does | Notes |
+|---|---|---|---|
+| `rd pick` | 2425 | The longest of the hits; of one name, the one that takes more items; two of one length are an error (`rd pick two`). | |
+| `rd mark hits` | 2527 | The names declared with the word of a mark that start here (`not empty xs`); none when the mark is not a lower-case word. | |
+| `rd read mark` | 2534 | A mark that starts a name declared with it is read as that name; else it is a mark. | |
+| `rd best ref` | 2340 | The hit of the most words among the first and the rest; on a tie, the first. | Takes the first and the rest, like `rd pick`. The best of the rest is found once: up to 1.1.68.26 it was found a second time to be given back, twice at each step of the list. |

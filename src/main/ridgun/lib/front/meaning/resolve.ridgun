@@ -2326,7 +2326,7 @@ fn :: rd fit partial [String] [RExpr] Int => RRdFit
 fn :: rd fit refs [RRdHit] [String] [RExpr] [RExpr] Int [RArityEntry] => RRdFit
       rd fit refs [] es (it:more) ops n tab =  rd fit es more (ops :: [it]) (n + 1) tab
       rd fit refs [] _ [] _ _ _ =  RdNo
-      rd fit refs hits es items ops n tab =  rd fit ref (rd best ref hits) hits es items ops n tab
+      rd fit refs (h:hs) es items ops n tab =  rd fit ref (rd best ref h hs) (h:hs) es items ops n tab
 
 fn :: rd fit ref RRdHit [RRdHit] [String] [RExpr] [RExpr] Int [RArityEntry] => RRdFit
       rd fit ref (RdHit nw name ref_ops k _) hits es items ops n tab =
@@ -2335,13 +2335,14 @@ fn :: rd fit ref RRdHit [RRdHit] [String] [RExpr] [RExpr] Int [RArityEntry] => R
           | fit => fit
       rd fit ref (RdBoth _ _ _) _ _ _ _ _ _ =  RdNo
 
-fn :: rd best ref [RRdHit] => RRdHit
-      rd best ref [] =  rd no hit "rd best ref"
-      rd best ref (h:[]) =  h
-      rd best ref ((RdHit nw name ops k wh):rest) =  (rd best ref rest) ->
-        | RdHit nw2 _ _ _ _ and nw2 > nw => rd best ref rest
+-- The hit of the most words among the first and the rest; on a tie, the first. The best of the rest is
+-- found once (up to 1.1.68.26 it was found again to be given back: twice at each step).
+fn :: rd best ref RRdHit [RRdHit] => RRdHit
+      rd best ref h [] =  h
+      rd best ref (RdHit nw name ops k wh) (n:rest) =  (rd best ref n rest) ->
+        | RdHit nw2 n2 o2 k2 w2 and nw2 > nw => RdHit nw2 n2 o2 k2 w2
         | otherwise => RdHit nw name ops k wh
-      rd best ref ((RdBoth nw f k):_) =  RdBoth nw f k
+      rd best ref (RdBoth nw f k) _ =  RdBoth nw f k
 
 fn :: rd without ref String [RRdHit] => [RRdHit]
       rd without ref _ [] =  []
@@ -2420,19 +2421,10 @@ fn :: rd slot count [String] => Int
         | otherwise => rd slot count es
 
 -- The longest; of one name, the one that takes more items; two names of one length are an error.
--- Every caller gives the pickers the hits it found, one or more (`rd read at`, `rd whole of`, `rd read
--- callee` after its clause of none, `rd read agent parts`, `rd read piped`): none is a fault of the
--- compiler, said as one (ADR-0040 point 5).
-fn :: rd pick [RRdHit] => RRdHit
-      rd pick [] =  rd no hit "rd pick"
-      rd pick (h:[]) =  h
-      rd pick (h:rest) =  rd pick two h (rd pick rest)
-
-fn :: rd no hit String => RRdHit
-      rd no hit who =
-        echo ("[ridgunc] internal error: the reading of names asks '" + who + "' to choose among no name. Please report it with the source that gave it.")
-        sys exit 70
-        RdBoth 0 (syntax fault "" "no name to read") 0
+-- A pick is among one hit or more: the first and the rest, so a pick among none cannot be written.
+fn :: rd pick RRdHit [RRdHit] => RRdHit
+      rd pick h [] =  h
+      rd pick h (n:rest) =  rd pick two h (rd pick n rest)
 
 fn :: rd pick two RRdHit RRdHit => RRdHit
       rd pick two (RdBoth nw f k) _ =  RdBoth nw f k
@@ -2461,7 +2453,7 @@ fn :: rd whole after [RExpr] [RArityEntry] (KeyMap String Bool) => Int
 
 fn :: rd whole of [RRdHit] => Int
       rd whole of [] =  0
-      rd whole of hits =  (rd pick hits) ->
+      rd whole of (h:hs) =  (rd pick h hs) ->
         | RdHit nw _ _ _ True => nw
         | otherwise => 0
 
@@ -2532,25 +2524,29 @@ fn :: rd misplaced error String [RArityEntry] => RRdOut
 -- An operator written as a word (`not`, `shl`) is a word like any other: the first word of a name
 -- declared with it, written whole here (`not empty xs` with `not empty _` in scope), else the
 -- operator. In parentheses, `(not)`, it is never a word of a name (rule 4).
-fn :: rd mark starts name [RExpr] [RArityEntry] (KeyMap String Bool) => Bool
-      rd mark starts name (it:more) tab locals =
-        | not (is lower ident (rd word it)) => False
-        | otherwise => (list len (rd decl hits tab (it:more) locals tab [])) > 0
-      rd mark starts name _ _ _ =  False
+fn :: rd mark hits [RExpr] [RArityEntry] (KeyMap String Bool) => [RRdHit]
+      rd mark hits (it:more) tab locals =
+        | not (is lower ident (rd word it)) => []
+        | otherwise => rd decl hits tab (it:more) locals tab []
+      rd mark hits [] _ _ =  []
+
+-- A mark that starts a name declared with it is read as that name; else it is a mark.
+fn :: rd read mark RExpr [RExpr] [RArityEntry] (KeyMap String Bool) [RRdOut] [RRdHit] => [RRdOut]
+      rd read mark it more tab locals acc (h:hs) =  rd read taken (it:more) tab locals acc (rd pick h hs)
+      rd read mark it more tab locals acc [] =  rd read more tab locals ([RdMark (rd word it)] :: acc)
 
 fn :: rd read [RExpr] [RArityEntry] (KeyMap String Bool) [RRdOut] => [RRdOut]
       rd read [] _ _ acc =  list reverse acc
       rd read (it:more) tab locals acc =
-        | (rd is mark it) and (rd mark starts name (it:more) tab locals) => rd read taken (it:more) tab locals acc (rd pick (rd decl hits tab (it:more) locals tab []))
-        | rd is mark it => rd read more tab locals ([RdMark (rd word it)] :: acc)
-        | otherwise => rd read at (it:more) tab locals acc (rd decl hits tab (it:more) locals tab [])
+        | rd is mark it => rd read mark it more tab locals acc (rd mark hits (it:more) tab locals)
+        | otherwise => rd read at it more tab locals acc (rd decl hits tab (it:more) locals tab [])
 
-fn :: rd read at [RExpr] [RArityEntry] (KeyMap String Bool) [RRdOut] [RRdHit] => [RRdOut]
-      rd read at (it:more) tab locals acc [] =
-        chained = rd chained hits acc (it:more) tab
-        | (list len chained) > 0 => rd read chain (it:more) tab locals acc (rd pick chained)
-        | otherwise => rd read callee (it:more) tab locals acc (rd whole after more tab locals) (rd before hits tab (it:more) tab [])
-      rd read at items tab locals acc hits =  rd read named items tab locals acc (rd pick hits) (rd chained hits acc items tab)
+fn :: rd read at RExpr [RExpr] [RArityEntry] (KeyMap String Bool) [RRdOut] [RRdHit] => [RRdOut]
+      rd read at it more tab locals acc [] =
+        (rd chained hits acc (it:more) tab) ->
+          | (c:cs) => rd read chain (it:more) tab locals acc (rd pick c cs)
+          | [] => rd read callee (it:more) tab locals acc (rd whole after more tab locals) (rd before hits tab (it:more) tab [])
+      rd read at it more tab locals acc (h:hs) =  rd read named (it:more) tab locals acc (rd pick h hs) (rd chained hits acc (it:more) tab)
 
 -- What was read just before is the first operand of a name written after it that takes it, as
 -- FR-COMP-014 point 1 says: `x f a2 ... aN` is `x -> f a2 ... aN`. So the chain comes before the name
@@ -2559,8 +2555,8 @@ fn :: rd read at [RExpr] [RArityEntry] (KeyMap String Bool) [RRdOut] [RRdHit] =>
 -- of a call is applied to a value only in parentheses, `(low w) up`, and two calls side by side are
 -- two values in parentheses, `echo (f x) (g y)`.
 fn :: rd read named [RExpr] [RArityEntry] (KeyMap String Bool) [RRdOut] RRdHit [RRdHit] => [RRdOut]
-      rd read named items tab locals acc (RdHit nw name ops k w) (c:cs) =  (rd pick (c:cs)) ->
-        | RdHit cw _ _ _ _ and cw >= nw => rd read chain items tab locals acc (rd pick (c:cs))
+      rd read named items tab locals acc (RdHit nw name ops k w) (c:cs) =  (rd pick c cs) ->
+        | RdHit cw _ _ _ _ and cw >= nw => rd read chain items tab locals acc (rd pick c cs)
         | otherwise => rd read taken items tab locals acc (RdHit nw name ops k w)
       rd read named items tab locals acc hit _ =  rd read taken items tab locals acc hit
 
@@ -2593,7 +2589,7 @@ fn :: rd read callee [RExpr] [RArityEntry] (KeyMap String Bool) [RRdOut] Int [RR
         | whole > 0 => (list reverse ([RdItem it] :: acc)) :: (rd read more tab locals [])
         | (rd misplaced tab (it:more)) != "" => list reverse ([rd misplaced error (rd misplaced tab (it:more)) tab] :: acc)
         | otherwise => rd read more tab locals ([RdItem it] :: acc)
-      rd read callee (it:more) tab locals acc whole hits =  (rd pick hits) ->
+      rd read callee (it:more) tab locals acc whole (h:hs) =  (rd pick h hs) ->
         | RdBoth _ f _ and (rd paren op it) != "" => list reverse ([RdFault f] :: acc)
         | RdHit _ name _ _ _ and (rd paren op it) != "" and (rd slot first name tab) => list reverse ([rd two ways name] :: acc)
         | RdHit _ _ _ _ _ and (rd paren op it) != "" => rd read more tab locals ([RdMark (rd paren op it)] :: acc)
@@ -2887,7 +2883,7 @@ fn :: rd read agent parts [RExpr] (KeyMap String Bool) RModCtx (RExpr => RExpr) 
       rd read agent parts [] _ _ _ _ =  []
       rd read agent parts (it:more) locals ctx sub resolve =  (rd refs (rd tab (it:more) ctx locals) (it:more) []) ->
         | [] => [rd value item it locals sub resolve] :: (rd read echo more locals ctx sub resolve)
-        | refs => (rd best ref refs) ->
+        | (r:rs) => (rd best ref r rs) ->
           | RdHit _ name _ k _ => [var of read (resolve name) name] :: (rd read echo (list drop (it:more) k) locals ctx sub resolve)
           | RdBoth _ f _ => [EError f]
 
@@ -2944,7 +2940,7 @@ fn :: rd read piped RExpr RExpr (KeyMap String Bool) RModCtx (RExpr => RExpr) (S
         | rd has placeholder items => EForm FPipe [left_e, sub rhs_e]
         | otherwise => (rd piped hits tab items locals tab []) ->
           | [] => EForm FPipe [left_e, sub rhs_e]
-          | hits => rd read piped hit (rd pick hits) left_e items locals ctx tab sub resolve
+          | (h:hs) => rd read piped hit (rd pick h hs) left_e items locals ctx tab sub resolve
 
 fn :: rd read piped hit RRdHit RExpr [RExpr] (KeyMap String Bool) RModCtx [RArityEntry] (RExpr => RExpr) (String => RNameRead) => RExpr
       rd read piped hit (RdBoth _ f _) _ _ _ _ _ _ _ =  EError f

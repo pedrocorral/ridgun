@@ -34,7 +34,10 @@ What this step leaves for others:
 | `exe cache path` | The file of the cache for this build, or "" when the options keep none. Reads the bytes of the compiler (`/proc/self/exe`) only when there is a folder. | |
 | `build native target keyed` | A copy from the cache, when it has the file; else the build, kept when it gives 0. | |
 | `build native target loaded` | No files: an error. Else reads and checks the files, with the time of each phase. | |
-| `build native target after check` | No functions, or no `main`: an error. Else lowers the program and writes the code of the processor operations once. With type errors: prints them. | |
+| `build native target after check` | No functions, or no `main`: an error. Else lowers the program. With type errors: prints them. | |
+| `build native target lowered` | The faults of the compiler that the lowering recorded and those the verifier of the native program finds (`native program faults`) stop the build (`internal errors said`, status 70); else writes the code of the processor operations once. | |
+| `internal errors said` | Prints each fault of the compiler as `[ridgunc] internal error: … Please report it with the source that gave it.` and gives 70: the one place that says an internal error of the lowering (02, the driver). | |
+| `build native so lowered` | The same check for a shared library before it is written. | |
 | `has main fn` | True when a function is named `main`. | |
 | `build native target with cpu` | With no error in the processor operations: checks the built-ins of the target (`target builtin errors`); else prints the errors. | |
 | `build native target supported` | With no error: builds for the target named; else prints them. | |

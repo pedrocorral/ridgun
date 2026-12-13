@@ -88,6 +88,8 @@ Types and state of the native lowering (implements FR-COMP-002, 004, 016, 017). 
 | `nc max sp` | 6435 | Gives the highest slot used. | |
 | `nc set lbl` | 4168 | Gives the state with a new next label. | |
 | `nc emit` | 4171 | Adds one instruction at the end and raises the highest slot to `used_sp` when it is larger. | Constant when the state has one holder (OPT-022). |
+| `nc fault` | – | Records a fault of the compiler in the state (`ncode_faults`): the function is lowered on, and the driver stops the build with an internal error. Since 1.1.68.27: before, the lowering printed and called `sys exit 70` (01 S2: a stage does no I/O). | |
+| `local slot` | – | The slot of a local from its place among the locals: arity + place; -1 for a local not recorded. | |
 | `nc emit list` | 4143 | Adds a list of instructions at the end and raises the highest slot. | Length of the added list when the state has one holder. |
 
 ## String Pool (.rodata) Collection & Interning (lines 838-940)
@@ -114,8 +116,7 @@ Collects every string the program needs (literals, Real literals, names of const
 | `pool rodata` | 3118 | Gives the read-only text of a pool. | |
 | `pool str map` | 3121 | Gives the offset map of a pool. | |
 | `non neg int` | 3275 | Gives the value when it is >= 0, otherwise 0. | |
-| `known place` | 3285 | Gives a place the compiler recorded before the lowering (the offset of a text in the pool, the position of a field, the slot of a local) when it is 0 or more. A place below 0: prints "[ridgunc] internal error: the compiler asks for the <what> '<name>', which it did not record. ..." and ends the program with status 70. | Comment: the answer used to be 0, and the program read the first text, the first field or the first parameter without a word (docs/compiler/FINDINGS.md, A1). |
-| `lookup str off` | 3293 | Gives the offset of a string in the map. | A string that is not in the pool stops the build: `known place` prints an internal error and ends with status 70. |
+| `lookup str off` | 3293 | Gives the offset of a string in the pool; -1 for a string not in it. | The verifier of the native program refuses -1. |
 | `field entry names` | 2431 | Adds the name of every `FieldEntry` to a set. | Tail call. |
 | `collect fields walk` | 2422 | Builds the table of the fields of every record in one walk over the fields of all the types: each name once, with the position it has in its first record. `seen` is the set of the names already in the table. For each field goes on with `collect fields base`. | Appends at the end (`acc :: [FieldEntry ...]`). Comment: the table was searched from its start for every field, the square of the number of fields; the table and its order are the same. |
 | `collect fields base` | 2409 | A qualified field name (`m.f`) whose base name (`f`) is not in the set yet also adds an entry for the base name at the same position. Then goes on with the next field (`collect fields walk`). | `ident base name` up to three times for a qualified name. |
@@ -185,13 +186,12 @@ Reads the fields of `RNativeEnv` and maps names to builtin numbers.
 | `env fn name` | 5369 | Gives the name of the function being lowered. | |
 | `env arity` | 6438 | Gives the arity of the function being lowered. | |
 | `env str off` | 4238 | Gives the pool offset of a string. | 0 when the string is not in the pool. |
-| `env fn id` | 4194 | Gives the id of a function name. | A name that is not in the program stops the build (`known fn id`: internal error, status 70). |
-| `known fn id` | 4182 | Gives the number of a function when it is 0 or more. Below 0: prints "[ridgunc] internal error: the compiler names the function '<name>', which is not in the program. ..." and ends the program with status 70. | |
+| `env fn id` | 4194 | Gives the id of a function name; -1 for a name not in the program. | The verifier of the native program refuses -1 (`native names held`): the build stops with an internal error, status 70. |
 | `env fn arity` | 4241 | Gives the value stored for a name in the arity map (`str int map lookup`, not clamped). | The same map holds the marks `#g`, `#b` (`:stform:` until 1.1.66). |
 | `env fn is heavy` | 4652 | True when a function name is in the heavy set. | |
-| `env field idx` | 4483 | Gives the position of a field. | A field that was not recorded stops the build (`known place`: internal error, status 70). |
+| `env field idx` | 4483 | Gives the position of a field; -1 for a field not recorded. | The verifier refuses -1 in an instruction; `lower field put`, which writes the position as a value, records the fault itself. |
 | `env has field` | 5202 | True when the field map has the name. | |
-| `env var slot` | 4200 | Gives the slot of a local: arity + its place in the locals, read from the map of the places of the locals (field 3 of `RNativeEnv`, made by `name places` in `lower fndef`). | One search of the map. Up to 1.1.50 `find local idx` and `lookup local` walked the list of the locals for every variable read (ADR-0018 note of 1.1.51). A name that is not a local stops the build (`known place`). |
+| `env var slot` | 4200 | Gives the slot of a local: arity + its place in the locals, read from the map of the places of the locals (field 3 of `RNativeEnv`, made by `name places` in `lower fndef`); -1 for a local not recorded (`local slot`), which the verifier refuses. | One search of the map. Up to 1.1.50 `find local idx` and `lookup local` walked the list of the locals for every variable read (ADR-0018 note of 1.1.51). A name that is not a local stops the build (`known place`). |
 | `binop op tag` | 2259 | Gives the text of an operator (`+`, `-`, `*`, `/`, `%`, `and`, `or`, `xor`, `shl`, `shr`, `rotr`, `mulhi`, `clmul`, `clmulhi`, `rotl`). | Any other operator gives `+`. |
 
 ## Expression & Statement Lowering to Native IR (lines 1507-1533)
@@ -225,7 +225,7 @@ Lowers a variable read, a record field read, set and update. Lines 1611-1614: a 
 | `lower record updates` | 4558 | For each pair (`EStr field`, value) of a record update: stores the record in sp, lowers the value, sets the field with `lower field set`. | Stops at the first argument pair that does not start with `EStr`. |
 | `lower field set` | 4551 | Emits `NAdtSet sp idx`; for a field with more than one position stores the value in sp+1 and emits the alternatives. | |
 | `lower var expr` | 4367 | Lowers a name, in this order: a bound local gives `NCloneSlot`; a built-in that is one native instruction gives it (`native zero arg`: `sys_os`, `sys_arch`); an upper-case identifier gives `NLoadAdt0 offset length` of its base name; a zero-argument builtin gives `NCallBuiltin id sp 0`; a function of arity 0 gives `NCallFn id sp 0`; a function of one parameter or more gives `NLoadStrLit` of its name (the value the dispatchers call); anything else stops the build (`unresolved name`). | Up to 1.1.37 anything else became the text of its name (FINDINGS E8). The bound locals are a set (`KeyMap String Bool`): one search of it. Up to 1.1.50 a list that `lookup local` walked (ADR-0018 note of 1.1.51). |
-| `unresolved name` | 4393 | A name that is no local, constructor, built-in or function of the program reaches the lowering only by a fault of the compiler: it says so and stops with status 70. Over the cases of tests/cases every name that reached the old text was a function of one parameter or more (148 names, 1.1.38 source). | |
+| `unresolved name` | 4393 | A name that is no local, constructor, built-in or function of the program reaches the lowering only by a fault of the compiler: it is recorded in the state (`nc fault`) and the driver stops the build with an internal error (status 70). Over the cases of tests/cases every name that reached the old text was a function of one parameter or more (148 names, 1.1.38 source). | |
 | `native zero arg`, `is native zero arg` | 4402 | The built-ins of no operand that are one native instruction (`NSysOs`, `NSysArch`): one table for the name as a value and for its call without operands (`lower call expr`). | |
 | `env is getter` | 5219 | True when the name is a generated field accessor (mark `#g <name>` equal to 1). Lines 1615-1617: a program function with the same name as a field replaces the accessor, and then `fname x` must call that function. | |
 | `getter set` | 7208 | `getter set`: the fields that no function of the program replaces, whose getter the compiler writes (`fact is getter`; up to 1.1.68 the mark `#g <field>` in the map of arities) | |
@@ -582,7 +582,7 @@ When the last clause can fail (a refutable pattern, or guards without `otherwise
 | `last case can fail` | 3095 | Gives `case can fail` of the last clause; False for no clause. | |
 | `no match msgs` | 3109 | Gives the message of every function whose last clause can fail. | Walks the whole program. Not a tail call. |
 | `lower no match tail` | 7142 | After the clauses: when the last clause can fail, `sys_write_fd 2 message`, `sys_exit 1`, then unit and `NReturn`; otherwise only unit and `NReturn`. | |
-| `lower fndef list acc` | 7195 | Lowers every function with `lower fndef`. | Prepends and reverses once at the end. |
+| `lower fndef list acc` | 7195 | Lowers every function with `lower fndef`; gives the functions and the faults of the compiler their states recorded. | Prepends and reverses once at the end. |
 | `lower field getter fns` | 7221 | Builds a native getter for each record field that no user function names. | |
 | `field getter fn` | 7214 | The getter of one field: `NAdtField 0 idx, NReturn`; for a field with alternatives (`env field is alt`) the code of `lower field alt`. | |
 
@@ -703,7 +703,7 @@ A processor operation `f` (parser.ridgun) becomes two functions: `f_cpuportable`
 | `with idem infos` | 7806 | Copies the facts of the type checker about `f` for `f_idembody` (`info copies` with the part `PartIdemBody`) | Each bar of a fact is one search of the map of the idem functions. The result is in reverse order. |
 | `idem errors` | 370 | Gives the errors of the parameters of the idem functions, each held by its function (`TypeError name msg`). An argument of an idem function is compared by value: an agent or a function is not. | `cpu find fn` for each name: one search of the map of the functions (`cpu fn map`). |
 | `idem param errors` | 194 | Adds an error held by the function for each parameter type that holds a function type (`type has fun`) or names a type of another thread (`is thread type` of each name in it). |  |
-| `lower program to native` | 7891 | Entry point for a program: `lower kind to native LowerProgram`. | |
+| `lower program to native` | 7891 | Entry point for a program: `lower kind to native LowerProgram`. Gives the native program and the faults of the compiler the lowering recorded; the driver adds those of `native program faults` and stops on any. | |
 | `lower kind to native` | 7894 | The one pipeline of a program and of a shared library: finds the processor operations (`cpu operation names`) and goes on with `lower cpu program to native`; the kind goes down to `lower plain program to native`. | FINDINGS E7. |
 | `lower cpu program to native` | 7880 | With no processor operation: `lower idem program to native`. Else finds the units (`cpu unit names`), numbers them in a map (`name places`), replaces them (`with cpu units`), copies their facts (`with cpu infos`), and goes on with `lower idem program to native`. | Takes the kind (`RLowerKind`) and passes it on. |
 | `lower idem program to native` | 7816 | Finds the idem functions (`idem names`) and goes on with `lower idem program with`. | Takes the kind (`RLowerKind`) and passes it on. |

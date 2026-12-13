@@ -42,21 +42,12 @@ fn :: non neg int Int => Int
         | v >= 0 => v
         | otherwise => 0
 
--- A place the compiler recorded before the lowering: the offset of a text in the pool, the
--- position of a field, the slot of a local. A name that was not recorded is a fault of the
--- compiler (a pass made a name after the tables were built): the build stops and says which.
--- The answer used to be 0, and the program read the first text of the pool, the first field
--- or the first parameter without a word.
-fn :: known place Int String String => Int
-      known place v what name =
-        | v >= 0 => v
-        | otherwise =>
-          echo ("[ridgunc] internal error: the compiler asks for the " + what + " '" + name + "', which it did not record. Please report it with the source that gave it.")
-          sys exit 70
-          0
-
+-- The offset of a text in the pool, recorded before the lowering. A text not recorded is a fault of
+-- the compiler (a pass made a name after the tables were built): its offset stays -1, which the
+-- verifier of the native program refuses (`native names held`), and the build stops. (The answer
+-- was 0 once, and the program read the first text of the pool without a word.)
 fn :: lookup str off (KeyMap String Int) String => Int
-      lookup str off mp target = known place (str int map lookup mp target) "text" target
+      lookup str off mp target = str int map lookup mp target
 
 -- The alternatives of each field at other positions in other records, in order (`RFieldAltAt`: the
 -- position, the constructor's name as offset and length in the pool, its number of fields).

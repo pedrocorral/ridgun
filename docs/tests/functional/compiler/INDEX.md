@@ -49,3 +49,4 @@
 | `TS-COMP-048-the-column-of-a-line-ends-every-nested-part.md` | The cases owed for the rule of the column on declarations, clauses and blocks, with what 1.1.68 does today for each (planned) | FR-COMP-048 |
 | `TS-COMP-049-the-small-types-every-stage-shares.md` | The small types every stage shares (map, id, span, diag, graph): values in and out, on two targets, time and memory that grow as n log n |
 | `TS-COMP-050-the-folders-import-along-the-line.md` | The folders of the compiler import along the line of the stages; an import to the right, or of `tools/` from a stage, is refused and named | FR-COMP-047 |
+| `TS-COMP-051-the-verifier-of-the-native-program.md` | The verifier of the native program refuses a slot, function, text or field the lowering did not record; linear in time and memory | FR-COMP-047 |

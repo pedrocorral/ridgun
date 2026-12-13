@@ -119,11 +119,12 @@ type RFnTypeFacts = FnTypeFacts (KeyMap String RElemKind) (KeyMap String RElemKi
 type RNativeEnv = NativeEnv String Int (KeyMap String Int) (KeyMap String Int) (KeyMap String Int) RFnFacts (KeyMap String Bool) RFieldFacts RFnTypeFacts
 
 -- The code of one function while it is lowered: the instructions emitted so far (in order), the next
--- label and the highest slot used. A record, because the instruction list is the one thing that grows
+-- label, the highest slot used and the faults of the compiler seen there (internal errors, which the
+-- driver prints; a stage does no I/O, 01 S2). A record, because the instruction list is the one thing that grows
 -- at every step and `nc emit` must not copy it: it reads the field in the constructor call of the new
 -- state (`RNativeCode ((ncode_ins st) :: [one]) ...`), which moves the list out of the old state
 -- (OPT-022). A positional constructor matched in the parameters copied the list at each instruction.
-type RNativeCode = ncode_ins: [RNativeInstr], ncode_lbl: Int, ncode_msp: Int
+type RNativeCode = ncode_ins: [RNativeInstr], ncode_lbl: Int, ncode_msp: Int, ncode_faults: [String]
 
 -- A field whose position differs between records (`timeout_ms` is field 1 of
 -- `Cfg` and field 2 of `Conn`) is read, set and called by the record's
@@ -198,11 +199,8 @@ fn :: copy fill call RExpr RExpr [RExpr] => RExpr
       copy fill call k v (n:[]) =  ECall "__rg_mfill1" [k, v, n, EList []]
       copy fill call k v (r:c:_) =  ECall "__rg_mfill2" [k, v, r, c, EList []]
       -- the parser writes a fill with its dimensions (`finish tensor alloc with`): one without them is
-      -- a fault of the compiler (ADR-0040 point 5)
-      copy fill call _ _ [] =
-        echo "[ridgunc] internal error: the compiler copies a fill of a tensor with no dimensions. Please report it with the source that gave it."
-        sys exit 70
-        EUnit
+      -- a fault of the compiler (ADR-0040 point 5), an error node the lowering reports
+      copy fill call _ _ [] =  EError (Fault ErrType "" "a fill of a tensor with no dimensions, which the parser always writes with them")
 
 fn :: copy rewrite expr RExpr (KeyMap String String) => RExpr
       copy rewrite expr e names =  e ->
@@ -1969,7 +1967,7 @@ fn :: nc lbl RNativeCode => Int
       nc lbl st = ncode_lbl st
 
 fn :: nc emit list RNativeCode [RNativeInstr] Int => RNativeCode
-      nc emit list st more used_sp = RNativeCode ((ncode_ins st) :: more) (ncode_lbl st) (max int (ncode_msp st) used_sp)
+      nc emit list st more used_sp = RNativeCode ((ncode_ins st) :: more) (ncode_lbl st) (max int (ncode_msp st) used_sp) (ncode_faults st)
 
 -- The names of `xs` that `allowed` holds (the names the block has bound so far), in the order of `xs`.
 fn :: cmm filter in list [String] RNameSeq => [String]
@@ -1994,10 +1992,15 @@ fn :: cpu portable name RExpr => String
       cpu portable name _ =  ""
 
 fn :: nc set lbl RNativeCode Int     => RNativeCode
-      nc set lbl st new_lbl = RNativeCode (ncode_ins st) new_lbl (ncode_msp st)
+      nc set lbl st new_lbl = RNativeCode (ncode_ins st) new_lbl (ncode_msp st) (ncode_faults st)
 
 fn :: nc emit RNativeCode RNativeInstr Int     => RNativeCode
-      nc emit st one used_sp = RNativeCode ((ncode_ins st) :: [one]) (ncode_lbl st) (max int (ncode_msp st) used_sp)
+      nc emit st one used_sp = RNativeCode ((ncode_ins st) :: [one]) (ncode_lbl st) (max int (ncode_msp st) used_sp) (ncode_faults st)
+
+-- A fault of the compiler seen while a function is lowered: the build stops there, and the driver
+-- says it as an internal error.
+fn :: nc fault RNativeCode String => RNativeCode
+      nc fault st msg = RNativeCode (ncode_ins st) (ncode_lbl st) (ncode_msp st) ((ncode_faults st) :: [msg])
 
 fn :: lower expr list to slots RNativeEnv [RExpr] (KeyMap String Bool) Int Int RNativeCode => RNativeCode
       lower expr list to slots _ [] _ _ _ st = st
@@ -2007,25 +2010,24 @@ fn :: lower expr list to slots RNativeEnv [RExpr] (KeyMap String Bool) Int Int R
         st2 = nc emit st1 (NStoreSlot cur_slot) (cur_slot + 1)
         lower expr list to slots env es bound_locals sp (idx + 1) st2
 
-fn :: known fn id Int String => Int
-      known fn id id fname =
-        | id >= 0 => id
-        | otherwise =>
-          echo ("[ridgunc] internal error: the compiler names the function '" + fname + "', which is not in the program. Please report it with the source that gave it.")
-          sys exit 70
-          0
 
 -- The number of a function. A name that is not in the program is a fault of the compiler (a
 -- pass named a function it did not make): the build stops and says which. `use of undefined
 -- value '@__rg_fn_0'` from LLVM, or a wrong call in the pure encoder.
 fn :: env fn id RNativeEnv String => Int
-      env fn id (NativeEnv _ _ _ _ fn_id_map _ _ _ _) fname =  known fn id (str int map lookup fn_id_map fname) fname
+      env fn id (NativeEnv _ _ _ _ fn_id_map _ _ _ _) fname =  str int map lookup fn_id_map fname
 
 -- ── Local Variable Table Helpers ────────────────────────────
 
 fn :: env var slot RNativeEnv String => Int
-      env var slot (NativeEnv _ arity all_locals _ _ _ _ _ _) name =
-        arity + (known place (key map get all_locals name (0 - 1)) "local" name)
+      env var slot (NativeEnv _ arity all_locals _ _ _ _ _ _) name =  local slot arity (key map get all_locals name (0 - 1))
+
+-- The slot of a local from its place among the locals; a local not recorded stays -1, which the
+-- verifier of the native program refuses (`native names held`).
+fn :: local slot Int Int => Int
+      local slot arity place =
+        | place < 0 => place
+        | otherwise => arity + place
 
 fn :: lower lent to slots RNativeEnv [RExpr] Int Int RNativeCode => RNativeCode
       lower lent to slots _ [] _ _ st =  st
@@ -2217,9 +2219,7 @@ fn :: lower var expr RNativeEnv String (KeyMap String Bool) Int RNativeCode => R
 -- program of one parameter or more (148 names, checked on 1.1.38 source).
 fn :: unresolved name String RNativeCode => RNativeCode
       unresolved name name st =
-        echo ("[ridgunc] internal error: the compiler lowers the name '" + name + "', which is no local, constructor, built-in or function of the program. Please report it with the source that gave it.")
-        sys exit 70
-        st
+        nc fault st ("the compiler lowers the name '" + name + "', which is no local, constructor, built-in or function of the program")
 
 -- The built-ins of no operand that are one native instruction: the system and the processor the
 -- program runs on. One table for the name read as a value and for its call without operands; up to
@@ -2306,8 +2306,7 @@ fn :: env is real tensor RNativeEnv String => Bool
       env is real tensor env v =  (env tensor kind env v) == KindReal
 
 fn :: env field idx RNativeEnv String => Int
-      env field idx (NativeEnv _ _ _ _ _ _ _ fields _) fname =
-        known place (field position fields fname) "field" fname
+      env field idx (NativeEnv _ _ _ _ _ _ _ fields _) fname =  field position fields fname
 
 fn :: env field alts RNativeEnv String => [RFieldAltAt]
       env field alts (NativeEnv _ _ _ _ _ _ _ fields _) fname =  field alts fields fname
@@ -2360,6 +2359,7 @@ fn :: lower field put RNativeEnv String RExpr RExpr (KeyMap String Bool) Int RNa
           st0 = nc set lbl st (base + n + 1)
           st1 = lower expr list to slots env [base_e, EInt 0, val_e] bound_locals sp 0 st0
           lower field alt none env fname n base (sp + 3) (lower field put alternatives env fname sp 0 n base st1)
+        | (env field idx env fname) < 0 => nc fault st ("the compiler sets the field '" + fname + "', which it did not record")
         | otherwise => lower expr env (ECall "__rg_field_put" [base_e, EInt (env field idx env fname), val_e]) bound_locals sp st
 
 fn :: lower field put alternatives RNativeEnv String Int Int Int Int RNativeCode => RNativeCode
@@ -4271,14 +4271,12 @@ fn :: lower expr RNativeEnv RExpr (KeyMap String Bool) Int RNativeCode => RNativ
       lower expr env (EAlts _) _ _ st =  form not lowered "alternatives not made a function" st
       lower expr env (ELambda _ _) _ _ st =  form not lowered "a lambda not made a function" st
       lower expr env (EAt _ _) _ _ st =  form not lowered "an expression with its place" st
-      lower expr env (EError _) _ _ st =  form not lowered "an expression that could not be read" st
+      lower expr env (EError f) _ _ st =  nc fault st ("the compiler lowers an expression in error: " + (fault text f))
       lower expr env (EForm k parts) bound_locals sp st =  lower tensor form env k parts bound_locals sp st
 
 fn :: form not lowered String RNativeCode => RNativeCode
       form not lowered what st =
-        echo ("[ridgunc] internal error: the compiler lowers " + what + ", which an earlier pass removes. Please report it with the source that gave it.")
-        sys exit 70
-        st
+        nc fault st ("the compiler lowers " + what + ", which an earlier pass removes")
 
 fn :: nc max sp RNativeCode => Int
       nc max sp st = ncode_msp st
@@ -5021,7 +5019,7 @@ fn :: borrow fn instrs Int Int [RNativeInstr] => [RNativeInstr]
 fn :: nc instrs RNativeCode => [RNativeInstr]
       nc instrs st = ncode_ins st
 
-fn :: lower fndef RFnDef (KeyMap String Int) (KeyMap String Int) RFnFacts (KeyMap String Bool) RFieldFacts (KeyMap String RFnTypeFacts) String => RNativeFn
+fn :: lower fndef RFnDef (KeyMap String Int) (KeyMap String Int) RFnFacts (KeyMap String Bool) RFieldFacts (KeyMap String RFnTypeFacts) String => RNativeFn [String]
       lower fndef (FnDef name params ret raw_cases) str_map fn_id_map fn_arity_map heavy_set field_map elem_tbl holder =
         cases1 = share cons cases (maybe wrap unit cases name ret fn_arity_map raw_cases)
         cases2 = take field cases cases1 name fn_arity_map field_map
@@ -5032,17 +5030,18 @@ fn :: lower fndef RFnDef (KeyMap String Int) (KeyMap String Int) RFnFacts (KeyMa
         base_sp = arity + (list len all_locals)
         elem_vars = key map get elem_tbl name no type facts
         env = NativeEnv name arity (name places all_locals 0 MapEmpty) str_map fn_id_map fn_arity_map heavy_set field_map elem_vars
-        init_st = RNativeCode [] 1 (max int (base_sp + 1) 2)
+        init_st = RNativeCode [] 1 (max int (base_sp + 1) 2) []
         st1 = lower cases list env cases base_sp init_st
         st2 = lower no match tail env holder cases base_sp st1
         bmask = env borrow mask env name
-        NativeFn fid name arity (nc max sp st2) (borrow fn instrs bmask arity (nc instrs st2))
+        (NativeFn fid name arity (nc max sp st2) (borrow fn instrs bmask arity (nc instrs st2)), ncode_faults st2)
 
-fn :: lower fndef list acc [RFnDef] (KeyMap String Int) (KeyMap String Int) RFnFacts (KeyMap String Bool) RFieldFacts (KeyMap String RFnTypeFacts) (KeyMap String String) [RNativeFn] => [RNativeFn]
-      lower fndef list acc [] _ _ _ _ _ _ _ acc = list reverse acc
-      lower fndef list acc ((FnDef name ps r cs):fs) str_map fn_id_map fn_arity_map heavy_set field_map elem_tbl holders acc =
-        nf = lower fndef (FnDef name ps r cs) str_map fn_id_map fn_arity_map heavy_set field_map elem_tbl (program holder holders name 1000)
-        lower fndef list acc fs str_map fn_id_map fn_arity_map heavy_set field_map elem_tbl holders ([nf] :: acc)
+-- The functions lowered, in order, and the faults of the compiler seen while they were lowered.
+fn :: lower fndef list acc [RFnDef] (KeyMap String Int) (KeyMap String Int) RFnFacts (KeyMap String Bool) RFieldFacts (KeyMap String RFnTypeFacts) (KeyMap String String) [RNativeFn] [String] => [RNativeFn] [String]
+      lower fndef list acc [] _ _ _ _ _ _ _ acc faults = (list reverse acc, faults)
+      lower fndef list acc ((FnDef name ps r cs):fs) str_map fn_id_map fn_arity_map heavy_set field_map elem_tbl holders acc faults =
+        nf, more = lower fndef (FnDef name ps r cs) str_map fn_id_map fn_arity_map heavy_set field_map elem_tbl (program holder holders name 1000)
+        lower fndef list acc fs str_map fn_id_map fn_arity_map heavy_set field_map elem_tbl holders ([nf] :: acc) (faults :: more)
 
 -- The functions that give `()`, read by `unit tail call ok` (`fact gives unit`).
 fn :: unit fn set [RFnDef] (KeyMap String Bool) => KeyMap String Bool
@@ -5058,21 +5057,21 @@ fn :: getter set [RFieldEntry] (KeyMap String Bool) (KeyMap String Bool) => KeyM
         | name set has fn_name_set fname => getter set rest fn_name_set m
         | otherwise => getter set rest fn_name_set (name set add m fname)
 
-fn :: field getter fn Int String Int RNativeEnv => RNativeFn
+fn :: field getter fn Int String Int RNativeEnv => RNativeFn [String]
       field getter fn fid fname idx env =
         | env field is alt env fname =>
-          st = lower field alt env fname 0 (0 - 1) 1 (RNativeCode [] 1 2)
-          NativeFn fid fname 1 (nc max sp st) ((nc instrs st) :: [NReturn])
-        | otherwise => NativeFn fid fname 1 2 [NAdtField 0 idx, NReturn]
+          st = lower field alt env fname 0 (0 - 1) 1 (RNativeCode [] 1 2 [])
+          (NativeFn fid fname 1 (nc max sp st) ((nc instrs st) :: [NReturn]), ncode_faults st)
+        | otherwise => (NativeFn fid fname 1 2 [NAdtField 0 idx, NReturn], [])
 
-fn :: lower field getter fns [RFieldEntry] (KeyMap String Bool) (KeyMap String Int) (KeyMap String Int) RFieldFacts [RNativeFn] => [RNativeFn]
-      lower field getter fns [] _ _ _ _ acc = list reverse acc
-      lower field getter fns ((FieldEntry fname idx):rest) fn_name_set fn_id_map str_map field_map acc =
-        | name set has fn_name_set fname => lower field getter fns rest fn_name_set fn_id_map str_map field_map acc
+fn :: lower field getter fns [RFieldEntry] (KeyMap String Bool) (KeyMap String Int) (KeyMap String Int) RFieldFacts [RNativeFn] [String] => [RNativeFn] [String]
+      lower field getter fns [] _ _ _ _ acc faults = (list reverse acc, faults)
+      lower field getter fns ((FieldEntry fname idx):rest) fn_name_set fn_id_map str_map field_map acc faults =
+        | name set has fn_name_set fname => lower field getter fns rest fn_name_set fn_id_map str_map field_map acc faults
         | otherwise =>
           fid = lookup fn id map fn_id_map fname
-          nf = field getter fn fid fname idx (NativeEnv fname 1 MapEmpty str_map fn_id_map no fn facts MapEmpty field_map no type facts)
-          lower field getter fns rest fn_name_set fn_id_map str_map field_map ([nf] :: acc)
+          nf, more = field getter fn fid fname idx (NativeEnv fname 1 MapEmpty str_map fn_id_map no fn facts MapEmpty field_map no type facts)
+          lower field getter fns rest fn_name_set fn_id_map str_map field_map ([nf] :: acc) (faults :: more)
 
 fn :: instrs have tail call fn [RNativeInstr] => Bool
       instrs have tail call fn [] = False
@@ -5116,7 +5115,7 @@ fn :: build lib entry wrapper Int       => RNativeFn
 
 -- A shared library is lowered by the pipeline of a program (`lower kind to native`), with
 -- every function a root and reached from outside.
-fn :: lower library to native RProgram [RFactOf] => RNativeProg
+fn :: lower library to native RProgram [RFactOf] => RNativeProg [String]
       lower library to native prog infos =  lower kind to native LowerLibrary prog infos
 
 fn :: cpu unit pats [RType] Int => [RPattern]
@@ -5463,7 +5462,9 @@ fn :: lower entry wrapper RLowerKind Int [RFnDef] (KeyMap String Bool) (KeyMap S
       lower entry wrapper LowerProgram entry_fid fns fn_names fn_id_map =  build main wrapper with drains entry_fid (idem sink names fns fn_names []) fn_id_map
       lower entry wrapper LowerLibrary entry_fid _ _ _ =  build lib entry wrapper entry_fid
 
-fn :: lower plain program to native RLowerKind RProgram [RFactOf] => RNativeProg
+-- The native program and the faults of the compiler seen while it was lowered (`native program
+-- faults` finds the rest); the driver stops on either.
+fn :: lower plain program to native RLowerKind RProgram [RFactOf] => RNativeProg [String]
       lower plain program to native kind (Program user_fns0 tys _ _) infos =
         user_fns = shadow builtins (with tensor copies user_fns0 tys)
         raw_fns = with gt helpers (with s2i helper user_fns)
@@ -5507,10 +5508,10 @@ fn :: lower plain program to native RLowerKind RProgram [RFactOf] => RNativeProg
         call2_slots = max int 9 (4 + (highest entry arity fn_tbl))
         call2_disp = NativeFn (call2 dispatch fid) "__rg_dispatch_call2" 3 call2_slots (build call2 dispatch instrs fn_tbl str_map disp_set (fns giving functions fns (fields giving functions tys MapEmpty)) 1 [])
         binop_disp = NativeFn (binop dispatch fid) "__rg_dispatch_binop" 3 6 (build binop dispatch instrs fn_tbl str_map 1 [])
-        user_native_fns = lower fndef list acc fns str_map fn_id_map fn_arity_map_b heavy_set field_map (type facts map infos MapEmpty) holders []
-        field_native_fns = lower field getter fns field_tbl fn_name_set fn_id_map str_map field_map []
+        user_native_fns, user_faults = lower fndef list acc fns str_map fn_id_map fn_arity_map_b heavy_set field_map (type facts map infos MapEmpty) holders [] []
+        field_native_fns, field_faults = lower field getter fns field_tbl fn_name_set fn_id_map str_map field_map [] []
         all_native_fns = [main_wrapper, spawn_disp, call2_disp, binop_disp] :: user_native_fns :: field_native_fns
-        NativeProg 1 2 3 4 (fill tail call fns all_native_fns (tail callee slots all_native_fns MapEmpty) []) rodata_str
+        (NativeProg 1 2 3 4 (fill tail call fns all_native_fns (tail callee slots all_native_fns MapEmpty) []) rodata_str, user_faults :: field_faults)
 
 -- `names`: the number of each idem function (`name places`).
 fn :: with idem units [RFnDef] (KeyMap String Int) => [RFnDef]
@@ -5531,13 +5532,13 @@ fn :: with idem infos [RFactOf] (KeyMap String Int) [RFactOf] => [RFactOf]
       with idem infos [] _ acc =  acc
       with idem infos (i:is) names acc =  with idem infos is names (info copies i names PartIdemBody ([i] :: acc))
 
-fn :: lower idem program with RLowerKind RProgram [RFactOf] [String] => RNativeProg
+fn :: lower idem program with RLowerKind RProgram [RFactOf] [String] => RNativeProg [String]
       lower idem program with kind prog infos [] =  lower plain program to native kind prog infos
       lower idem program with kind (Program fns tys dp faults) infos names =
         ix = name places names 0 MapEmpty
         lower plain program to native kind (Program (with idem units fns ix) tys dp faults) (with idem infos infos ix [])
 
-fn :: lower idem program to native RLowerKind RProgram [RFactOf] => RNativeProg
+fn :: lower idem program to native RLowerKind RProgram [RFactOf] => RNativeProg [String]
       lower idem program to native kind (Program fns tys dp faults) infos =
         lower idem program with kind (Program fns tys dp faults) infos (idem names fns fns [])
 

@@ -1,7 +1,7 @@
 ---
 id: TASK-0169
 title: Step 0.2b: a stage gives its errors as Diag; only driver/ prints and exits
-status: pending             # pending | going-on | blocked | completed
+status: going-on
 created: 2026-12-13
 completed:
 requirements: [FR-COMP-041]
@@ -10,9 +10,9 @@ security: []                # VUL-* to address
 context_files: [docs/compiler/design/STONE.md, docs/compiler/design/02-architecture.md, docs/compiler/design/08-migration.md, src/main/ridgun/lib/common/diag.ridgun, src/main/ridgun/lib/front/meaning/resolve.ridgun, src/main/ridgun/lib/front/meaning/modules.ridgun, src/main/ridgun/lib/middle/lower/compiler.ridgun, src/main/ridgun/ridgunc/main.ridgun]
 scope: [src/main/ridgun/lib/front/, src/main/ridgun/lib/middle/, src/main/ridgun/lib/back/, src/main/ridgun/lib/driver/, src/main/ridgun/ridgunc/main.ridgun]
 after: [TASK-0168, TASK-0167]
-owner:                      # the seat that holds it (agent-001 ...), signed by aix task start
-claimed:
-claimed_by:                 # tool user@host behind the seat at that moment (stays after the seat is released)
+owner: agent-001
+claimed: 2026-12-13T16:52:59Z
+claimed_by: claude claude@solarfall
 policy:                     # a cycle for this task only (hotfix, release, ...); empty = the project's (aix policy)
 ---
 # TASK-0169 — Step 0.2b: a stage gives its errors as Diag; only driver/ prints and exits
@@ -29,12 +29,35 @@ No stage prints or exits: each gives its result and a list of `Diag`; `driver/re
 - [ ] The I/O ratchet reaches 0 outside `driver/` and `ridgunc/main.ridgun`
 ## Progress log (append-only, newest last)
 - 2026-12-13: created from docs/compiler/design/08-migration.md (ADR-0047), at the owner's request; it starts after TASK-0168, TASK-0167.
+- 2026-12-13: 1.1.68.27, the first part: the clock and the dumps to the driver (`common/timing` is
+  `driver/timing`; `tools/structure` gives its lines, `ridgunc/main` prints them); `resolve` picks among
+  one hit or more (`rd pick`, `rd best ref` take the first and the rest: no internal stop is left);
+  the lowering stops nowhere. Its tables give -1 for a name they do not hold; a fault it sees where it
+  holds its state is recorded there (`nc fault`); the verifier of the native program (`native program
+  faults`, 02: a verifier for each stage) refuses an operand of -1; the driver says both as internal
+  errors with status 70 (`internal errors said`). Why not a check at each search: about a hundred
+  searches have no state to record a fault in, and the program they build is the one place that holds
+  every answer. Why not `Diag` yet: the native program has no spans; the faults are text until the
+  stages carry spans (steps 2 and 3), and one function of the driver says them. The I/O ratchet: 41 → 29.
 ## Files changed (keep current)
--
+- 1.1.68.27: `driver/timing` (moved from `common/`), `driver/pipeline`, `driver/cli`, `driver/jobs`,
+  `ridgunc/main`, `tools/structure`, `front/meaning/resolve`, `middle/lower/{compiler,native,moves,cpuops}`;
+  tests: `test native verifier` + `run-native.sh` (TS-COMP-051, in the gate loop), `run-internal-errors.sh`
+  (through the verifier and the driver), `run-ratchets.sh` (29), `test cross platform targets` (two
+  imports; FINDINGS E62); docs/compiler: compiler, native, driver, parser, structure, timing,
+  ridgunc-main, INDEX, FINDINGS E62.
 ## Verification performed (command → result, newest last)
--
+- 1.1.68.27: the installed 1.1.68.26 builds the source, which builds itself to the same bytes (fixed
+  point). Groups with the new compiler: native (unit checks on x86_64-linux and x86_64-elf; 400 000
+  functions 806 ms, 200 000 415 ms; peaks 688 084 and 346 064 KB), internal-errors, driver, ratchets
+  (I/O 29), imports: all ok.
+- Self-build (FR-COMP-047 p11, p13), three pairs interleaved: installed 27.9, 28.3, 28.4 s, peaks
+  1 791 212, 1 783 208, 1 781 608 KB; 1.1.68.27 28.3, 28.4, 28.6 s, peaks 1 791 172, 1 792 376,
+  1 800 412 KB. The means differ by 0.24 s and 9 MB, inside the spread of each compiler on this machine.
 ## Exact next actions
-1. Read the context files; then the first item of the plan.
+1. The refusals of the back ends: the verifier also proves the labels and the functions a back end
+   searches; what a target cannot do is found before the writer runs; the fixed tables of the
+   runtimes are proved by the tests of the back end. Then the reads of `modules` to the driver.
 ## Decisions / open questions
 - The design (docs/compiler/design) is the owner's: it is read and followed, never edited. Where it seems wrong, the case goes to FINDINGS.
 ## Definition of done checklist

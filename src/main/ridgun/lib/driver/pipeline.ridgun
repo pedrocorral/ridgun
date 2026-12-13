@@ -10,7 +10,7 @@ module :: pipeline
 
 import common.ast
 import common.target
-import common.timing
+import driver.timing
 import front.read.parser
 import front.meaning.modules
 import front.check.typecheck
@@ -75,17 +75,30 @@ fn :: build native target after check BuildOptions RProgram String String [RType
           1
         | otherwise =>
           t0 = timing now
-          nprog = lower program to native prog infos
+          nprog, seen = lower program to native prog infos
           timing report "lower to native code" t0 timing now
-          -- The code of the processor operations is written once: its errors and its text come
-          -- from the same run.
-          fns = program fn defs prog
-          ops = cpu operation names fns fns []
-          gen = cpu program gen fns ops
-          build native target with cpu opts prog nprog (gen build errors fns ops gen) (cpu gen ir ops gen) output_bin target_arch
+          build native target lowered opts prog nprog (seen :: (native program faults nprog)) output_bin target_arch
       build native target after check _ _ _ _ errs _ =
         echo (format type errors errs)
         1
+
+-- The faults of the compiler that the lowering saw or the verifier of its program found stop the
+-- build before any back end; else the code of the processor operations is written once (its errors
+-- and its text come from the same run).
+fn :: build native target lowered BuildOptions RProgram RNativeProg [String] String String => Int
+      build native target lowered opts prog nprog [] output_bin target_arch =
+        fns = program fn defs prog
+        ops = cpu operation names fns fns []
+        gen = cpu program gen fns ops
+        build native target with cpu opts prog nprog (gen build errors fns ops gen) (cpu gen ir ops gen) output_bin target_arch
+      build native target lowered _ _ _ faults _ _ =  internal errors said faults
+
+-- Each fault of the compiler as an internal error, and the status of one (70).
+fn :: internal errors said [String] => Int
+      internal errors said [] =  70
+      internal errors said (f:fs) =
+        echo ("[ridgunc] internal error: " + f + ". Please report it with the source that gave it.")
+        internal errors said fs
 
 fn :: has main fn [RFnDef] => Bool
       has main fn [] =  False
@@ -177,10 +190,15 @@ fn :: build native so after check RProgram String String [RTypeError] [RFactOf] 
 -- executable.
 fn :: build native so checked RProgram String String [RFactOf] [RTypeError] => Int
       build native so checked prog output_so target_arch infos [] =
-        write so bytes (emit so elf for target (lower library to native prog infos) target_arch) output_so target_arch
+        nprog, seen = lower library to native prog infos
+        build native so lowered nprog (seen :: (native program faults nprog)) output_so target_arch
       build native so checked prog _ _ _ errs =
         echo (build errors text prog errs)
         1
+
+fn :: build native so lowered RNativeProg [String] String String => Int
+      build native so lowered nprog [] output_so target_arch =  write so bytes (emit so elf for target nprog target_arch) output_so target_arch
+      build native so lowered _ faults _ _ =  internal errors said faults
 
 -- Only the Mach-O and PE targets emit a shared library. A Linux shared object is refused
 -- (ADR-0016): the ELF file had no dynamic section and exported nothing a program could call.

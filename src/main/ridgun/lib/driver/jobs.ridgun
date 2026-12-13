@@ -7,7 +7,7 @@
 
 module :: jobs
 
-import common.timing
+import driver.timing
 import middle.lower.native
 import back.gen.asm
 import back.gen.llvm

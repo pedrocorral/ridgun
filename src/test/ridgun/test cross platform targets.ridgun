@@ -7,7 +7,9 @@
 -- ============================================================
 import test
 import front.read.lexer
+import front.meaning.modules
 import driver.pipeline
+import driver.jobs
 import common.repr
 import middle.lower.native
 import back.gen.asm
@@ -27,7 +29,8 @@ fn :: byte at idx [Int]  Int => Int
 
 fn :: lower sample prog String => RNativeProg
       lower sample prog src    =
-        lower program to native (parse tokens (tokenize src src)) []
+        nprog, _ = lower program to native (parse tokens (tokenize src src)) []
+        nprog
 
 fn :: test macho64 x8664 and arm64 headers => ()
       test macho64 x8664 and arm64 headers =

@@ -2,7 +2,7 @@
 
 Written with the source on 2026-11-30 (ridgunc 1.0.100); line numbers taken again and section 8 added with 1.1.16. One row for each function, in source order, with the line of its `fn ::` line in 1.1.51.
 
-The file is `ridgunc struct <file>` (FR-TOOL-005): the text of the file with its functions in an order of definition, a function before every function that calls it. It reads and prints; it writes no file. It is the module `structure`; it imports `ast`, `lexer`, `parser` and `names`. Up to 1.1.22 it was in the fixed list `is core compiler mod` and shared the namespace of the root; ADR-0027 ended the list in 1.1.23. `run cli struct` of `ridgunc/main.ridgun` calls `struct bad module`, `struct proposal` and `struct print blocks`; `run cli struct part` calls `struct part seeds` and `struct part report` (section 8).
+The file is `ridgunc struct <file>` (FR-TOOL-005): the text of the file with its functions in an order of definition, a function before every function that calls it. It reads and gives lines, which `ridgunc/main` prints (no stage prints, 02); it writes no file. It is the module `structure`; it imports `ast`, `lexer`, `parser` and `names`. Up to 1.1.22 it was in the fixed list `is core compiler mod` and shared the namespace of the root; ADR-0027 ended the list in 1.1.23. `run cli struct` of `ridgunc/main.ridgun` calls `struct bad module`, `struct proposal` and `struct block lines`; `run cli struct part` calls `struct part seeds` and `struct part report` (section 8).
 
 Types: `StructRaw` (`StructRaw text starts-inside-a-text`); `StructLine` (`StructLine text kind`: 0 blank, 1 comment at column 0, 2 start of a function, 3 start of another declaration, 4 `module ::`, 5 any other line); `StructPlaced` (`StructPlaced text kind place`: 0 in the block above, 1 with the next declaration, 2 in the tail); `StructBlock` (`StructBlock kind name lines`); `StructState` (`StructState placed order-last-first`); `StructOwners` (`StructOwners first-branch shared`).
 
@@ -115,9 +115,7 @@ How it works: the text is cut into lines, each marked when it starts inside `"â€
 | `struct proposal split` | 399 | Names, graph, roots, order, blocks. | |
 | `struct non empty` | 388 | Drops empty blocks. | |
 | `struct bad module` | 441 | True when the text has a `module ::` (at column 0 outside a text) that a function could be moved across (`struct module misplaced`). | Called `struct module in` before 1.1.16. |
-| `struct print blocks` | 457 | Prints the blocks, one blank line between two. | One `echo` for each line: joining 10 000 lines with `str join` copies the text each time. |
-| `struct print gap` | 446 | The blank line between two blocks. | |
-| `struct print lines` | 450 | Prints lines. | |
+| `struct block lines` | 445 | The lines of the blocks, one blank line between two; `ridgunc/main` prints them, one `echo` for each line (joining 10 000 lines with `str join` copies the text each time). | |
 
 ## 8. Measures of a part (1.1.16, FR-TOOL-005 rule 6)
 
@@ -133,7 +131,7 @@ How it works: the text is cut into lines, each marked when it starts inside `"â€
 | `struct pick` | 475 | The names of a list in a set (or not in it), in their order. | |
 | `struct part seeds` | 502 | The functions named by the prefix, in the order of the program; empty: the command stops with status 1. | |
 | `struct add caller` | 507 | Adds a caller to each function it calls. | |
-| `struct callers` | 512 | The edges turned round: who calls each function. | The callers stand last first; `struct print interface` turns them. |
+| `struct callers` | 512 | The edges turned round: who calls each function. | The callers stand last first; `struct interface lines` turns them. |
 | `struct joiners` | 518 | The functions out of the part that something calls and only the part calls. | A function nothing calls does not join. Whether every caller is in the part is `all names in` of names.ridgun; up to 1.1.50 the file had its own copy, `struct all in` (ADR-0018 note of 1.1.51). |
 | `struct grow` | 526 | Adds the joiners again and again until none is left. | Two helpers that call each other and only the part calls do not join: each has a caller out of the part. |
 | `struct line counts` | 532 | The lines of the blocks of each function. | |
@@ -142,8 +140,8 @@ How it works: the text is cut into lines, each marked when it starts inside `"â€
 | `struct count outside` | 557 | The pairs (function, function out of the part) of a graph: the calls in or out. | |
 | `struct mark outside` | 548 | The functions out of the part that the part calls. | |
 | `struct with outside` | 542 | The interface: functions of the part that a function out of it calls. | |
-| `struct print interface` | 561 | One line for each function of the interface, with its callers. | |
-| `struct print indented` | 567 | One line for each name, indented. | |
-| `struct part report` | 574 | Builds the graph, the part and the measures, and prints them (FR-TOOL-005 rule 6). | |
+| `struct interface lines` | 547 | One line for each function of the interface, with its callers. | |
+| `struct indented lines` | 552 | One line for each name, indented. | |
+| `struct part report` | 557 | Builds the graph, the part and the measures, and gives their lines (FR-TOOL-005 rule 6); `ridgunc/main` prints them. | |
 
 99 functions.

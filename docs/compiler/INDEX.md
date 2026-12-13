@@ -44,7 +44,7 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `elf64.md`, `macho64.md`, `pe64.md` | the three writers of executables | 8, 30, 49 | The file an executable is written into |
 | `formatter.md` | `src/main/ridgun/lib/tools/formatter.ridgun` | 97 | `stable format` |
 | `structure.md` | `src/main/ridgun/lib/tools/structure.ridgun` | 99 | `ridgunc struct`: the functions of a file in an order of definition |
-| `timing.md` | `src/main/ridgun/lib/common/timing.ridgun` | 3 | `--timings` |
+| `timing.md` | `src/main/ridgun/lib/driver/timing.ridgun` | 3 | `--timings`: the clock of each phase, read and printed by the driver |
 | `ridgunc-main.md` | `src/main/ridgun/ridgunc/main.ridgun` | 41 | The commands and flags of `ridgunc` |
 | `stable.md` | `src/main/ridgun/stable/main.ridgun` | 286 | The build tool: dependencies, tests, the source stamp |
 | `lineedit.md` | `src/main/ridgun/stable/lineedit.ridgun` | 47 | The line editor of the `stable>` prompt: raw terminal, keys, history (FR-TOOL-006) |

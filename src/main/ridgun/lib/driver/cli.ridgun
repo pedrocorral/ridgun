@@ -6,7 +6,7 @@
 
 module :: cli
 
-import common.timing
+import driver.timing
 import driver.cache
 
 -- The options of a build (a record, 03: a type of more than three parts has named fields):

@@ -44,15 +44,20 @@ The folders import as the line of 02 says (common, then each folder only those t
 - Self-build of this source (FR-COMP-047 p11, p13): installed 1.1.68.25 28.1 s and 25.8 s, peak
   1 783 556 and 1 767 792 KB; 1.1.68.26 29.4 s and 26.2 s, peak 1 766 108 and 1 766 368 KB (runs
   interleaved: the time is the same within the spread of the machine; memory 17 MB lower).
+- The gate on 1.1.68.26 (`sh tests/gate.sh`, 2026-12-13): fixed point OK, `imports` ok, every group
+  green but the faults open before the task: the stable build (the `hashmap` dependency in
+  .stable/deps, refused by ADR-0040) and the two groups that need that build (build tool, prompt of
+  stable); FINDINGS E50 (one case as a dependency); FINDINGS E47 (its case among those that must not
+  build).
 ## Exact next actions
-1. The gate on 1.1.68.26; then `aix task done TASK-0170`.
+1. None: done.
 ## Decisions / open questions
 - The design (docs/compiler/design) is the owner's: it is read and followed, never edited. Where it seems wrong, the case goes to FINDINGS.
 ## Definition of done checklist
-- [ ] Closed when: No import cycle between folders and no import to the right, checked by the gate.
-- [ ] Every new or moved function has its test at its stage (values in, values out)
-- [ ] The compiler built by itself builds itself to the same bytes (fixed point)
-- [ ] The gate is green, apart from the faults open before the task (FINDINGS), each named
-- [ ] No ratchet of 01 §9 went up; the lines of the ratchets lowered where a count fell
-- [ ] Installed (bin/ridgunc), committed (+0.0.0.1), docs/compiler/*.md say what is true
-- [ ] Nothing of docs/compiler/design edited
+- [x] Closed when: No import cycle between folders and no import to the right, checked by the gate.
+- [x] Every new or moved function has its test at its stage (values in, values out)
+- [x] The compiler built by itself builds itself to the same bytes (fixed point)
+- [x] The gate is green, apart from the faults open before the task (FINDINGS), each named
+- [x] No ratchet of 01 §9 went up; the lines of the ratchets lowered where a count fell
+- [x] Installed (bin/ridgunc), committed (+0.0.0.1), docs/compiler/*.md say what is true
+- [x] Nothing of docs/compiler/design edited

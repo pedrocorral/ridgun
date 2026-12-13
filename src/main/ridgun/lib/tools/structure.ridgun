@@ -441,23 +441,11 @@ fn :: struct bad module String => Bool
         text -> struct split lines -> struct classify -> struct places -> marked
         struct module misplaced (struct blocks only (struct group marked (0 - 1) [] [] [] [])) False False
 
-fn :: struct print gap Bool => ()
-      struct print gap True =  ()
-      struct print gap False =  echo ""
-
-fn :: struct print lines [String] => ()
-      struct print lines [] =  ()
-      struct print lines (l:ls) =
-        echo l
-        struct print lines ls
-
--- The blocks, one blank line between two of them.
-fn :: struct print blocks [[String]] Bool => ()
-      struct print blocks [] _ =  ()
-      struct print blocks (b:bs) is_first =
-        struct print gap is_first
-        struct print lines b
-        struct print blocks bs False
+-- The lines of the blocks, one blank line between two of them.
+fn :: struct block lines [[String]] => [String]
+      struct block lines [] =  []
+      struct block lines (b:[]) =  b
+      struct block lines (b:bs) =  b :: [""] :: (struct block lines bs)
 
 -- ── 9. The measures of a part (`--part`, FR-TOOL-005 rule 6) ──
 
@@ -556,20 +544,17 @@ fn :: struct count outside [String] (KeyMap String [String]) (KeyMap String Bool
       struct count outside [] _ _ acc =  acc
       struct count outside (n:ns) graph members acc =  struct count outside ns graph members (acc + (list len (struct outside (key map get graph n []) members)))
 
-fn :: struct print interface [String] (KeyMap String [String]) (KeyMap String Bool) => ()
-      struct print interface [] _ _ =  ()
-      struct print interface (n:ns) callers members =
-        echo (struct swap ("  " + n + " <- " + (str join (list reverse (struct outside (key map get callers n []) members)) ", ")) "_" " ")
-        struct print interface ns callers members
+fn :: struct interface lines [String] (KeyMap String [String]) (KeyMap String Bool) => [String]
+      struct interface lines [] _ _ =  []
+      struct interface lines (n:ns) callers members =
+        [struct swap ("  " + n + " <- " + (str join (list reverse (struct outside (key map get callers n []) members)) ", ")) "_" " "] :: (struct interface lines ns callers members)
 
-fn :: struct print indented [String] => ()
-      struct print indented [] =  ()
-      struct print indented (n:ns) =
-        echo ("  " + (struct swap n "_" " "))
-        struct print indented ns
+fn :: struct indented lines [String] => [String]
+      struct indented lines [] =  []
+      struct indented lines (n:ns) =  ["  " + (struct swap n "_" " ")] :: (struct indented lines ns)
 
--- The measures of the part named by `prefix` in the program `prog`, whose text is `src`.
-fn :: struct part report String RProgram String => ()
+-- The lines of the measures of the part named by `prefix` in the program `prog`, whose text is `src`.
+fn :: struct part report String RProgram String => [String]
       struct part report prefix (Program fns _ _ _) src =
         refs = struct refs map fns MapEmpty
         names = struct program names fns MapEmpty []
@@ -583,9 +568,4 @@ fn :: struct part report String RProgram String => ()
         iface = struct with outside inside callers members
         used = struct pick names (struct mark outside inside edges members MapEmpty) True
         joined = struct pick inside seeds False
-        echo ("part " + prefix + ": " + (int to str (list len inside)) + " functions, " + (int to str (struct sum lines inside counts 0)) + " lines, " + (int to str (list len joined)) + " joined as helpers")
-        echo ("interface: " + (int to str (list len iface)) + " functions called from outside, " + (int to str (struct count outside iface callers members 0)) + " calls in")
-        struct print interface iface callers members
-        echo ("uses from outside: " + (int to str (list len used)) + " functions, " + (int to str (struct count outside inside edges members 0)) + " calls out")
-        struct print indented used
-        echo ("joined: " + (struct swap (str join joined "; ") "_" " "))
+        ["part " + prefix + ": " + (int to str (list len inside)) + " functions, " + (int to str (struct sum lines inside counts 0)) + " lines, " + (int to str (list len joined)) + " joined as helpers", "interface: " + (int to str (list len iface)) + " functions called from outside, " + (int to str (struct count outside iface callers members 0)) + " calls in"] :: (struct interface lines iface callers members) :: ["uses from outside: " + (int to str (list len used)) + " functions, " + (int to str (struct count outside inside edges members 0)) + " calls out"] :: (struct indented lines used) :: ["joined: " + (struct swap (str join joined "; ") "_" " ")]

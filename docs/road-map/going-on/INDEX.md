@@ -3,4 +3,8 @@
 |---|---|
 | `STATE.md` | Session snapshot — read first |
 | `TASK-0002-upgrade-ridgun-rust-vm-and-compiler-adts-where-dag.md` | Active task: Upgrade Ridgun Rust VM and Compiler |
+| `TASK-0167-step-0-2a-the-input-and-output-of-the-back-end-bel.md` | Active task: Step 0.2a: the input and output of the back end belong to driver/ |
+| `TASK-0168-step-0-4-common-id-span-diag-and-graph-the-small-t.md` | Active task: Step 0.4: common/id, span, diag and graph, the small types every stage shares |
+| `TASK-0170-step-0-3-no-import-cycle-between-folders-the-instr.md` | Active task: Step 0.3: no import cycle between folders; the instruction type out of elf64, the parser out of modules |
+| `TASK-0169-step-0-2b-a-stage-gives-its-errors-as-diag-only-dr.md` | Active task: Step 0.2b: a stage gives its errors as Diag; only driver/ prints and exits |
 | `agents/` | The seats taken by agents (`aix agent claim | release | list`), one file each |

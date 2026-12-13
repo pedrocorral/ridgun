@@ -214,12 +214,18 @@ fn :: run cli steps loaded String [RgFile] => ()
 fn :: run cli steps String => ()
       run cli steps input_path =  run cli steps loaded input_path (load program input_path)
 
+fn :: print lines [String] => ()
+      print lines [] =  ()
+      print lines (l:ls) =
+        echo l
+        print lines ls
+
 fn :: run cli struct part of String RProgram String => ()
       run cli struct part of prefix (Program fns gs dp faults) src =
         | (list len (struct part seeds fns prefix)) == 0 =>
           echo ("[ridgunc struct] no function of the program is `" + prefix + "` or starts with `" + prefix + " `")
           sys exit 1
-        | otherwise => struct part report prefix (Program fns gs dp faults) src
+        | otherwise => print lines (struct part report prefix (Program fns gs dp faults) src)
 
 fn :: run cli struct part loaded String String String => ()
       run cli struct part loaded input_path _ "" =
@@ -239,7 +245,7 @@ fn :: run cli struct part String String => ()
 
 fn :: run cli struct program String [RgFile] => ()
       run cli struct program text rgfs =
-        struct print blocks (struct proposal text (graph program rgfs)) True
+        print lines (struct block lines (struct proposal text (graph program rgfs)))
 
 fn :: run cli struct text String String => ()
       run cli struct text input_path "" =

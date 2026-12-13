@@ -1,5 +1,5 @@
 -- ============================================================
--- src/main/ridgun/lib/common/timing.ridgun The time of each phase of a build,
+-- src/main/ridgun/lib/driver/timing.ridgun The time of each phase of a build,
 -- printed with `ridgunc build --timings` (docs/etc/testing_in_segments.md): so
 -- a project, and the segment tests, can see which phase costs.
 -- ============================================================

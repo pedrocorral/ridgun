@@ -49,7 +49,7 @@ check "text surgery" 547 "$(count 'str starts with|str contains|str slice|str en
 check "literal tests of a text" 162 "$(count '[=!]= "[A-Za-z_|:]')"
 check "types as text" 117 "$(count 'parse type str|rtype to str')"
 check "built-in by name at a call site" 103 "$(count 'call number "')"
-check "I/O inside stages" 52 "$(count_io "(^ *|[(=>,|] *)(echo|timing now|$io_words)( |\$|\))")"
+check "I/O inside stages" 29 "$(count_io "(^ *|[(=>,|] *)(echo|timing now|$io_words)( |\$|\))")"
 check "number sentinels" 69 "$(count '\(0 - [12]\)')"
 check "history comments" 0 "$(count 'Up to 1\.[0-9]')"
 check "a value for a missing key (key map get)" 120 "$(count_code 'key map get ')"

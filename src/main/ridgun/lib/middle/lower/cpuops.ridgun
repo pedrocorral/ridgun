@@ -1781,7 +1781,7 @@ fn :: with cpu infos [RFactOf] (KeyMap String Int) [RFactOf] => [RFactOf]
       with cpu infos [] _ acc =  acc
       with cpu infos (i:is) ops acc =  with cpu infos is ops (info copies i ops PartCpuPortable ([i] :: acc))
 
-fn :: lower cpu program to native RLowerKind RProgram [RFactOf] [String] => RNativeProg
+fn :: lower cpu program to native RLowerKind RProgram [RFactOf] [String] => RNativeProg [String]
       lower cpu program to native kind prog infos [] =  lower idem program to native kind prog infos
       lower cpu program to native kind (Program fns tys dp faults) infos ops =
         units = cpu unit names fns ops
@@ -1792,10 +1792,10 @@ fn :: lower cpu program to native RLowerKind RProgram [RFactOf] [String] => RNat
 -- the idem functions.
 -- The names of the operations, of the units and of the idem functions are each found once
 -- here and passed on: each is a walk over all the functions of the program.
-fn :: lower program to native RProgram [RFactOf] => RNativeProg
+fn :: lower program to native RProgram [RFactOf] => RNativeProg [String]
       lower program to native prog infos =  lower kind to native LowerProgram prog infos
 
-fn :: lower kind to native RLowerKind RProgram [RFactOf] => RNativeProg
+fn :: lower kind to native RLowerKind RProgram [RFactOf] => RNativeProg [String]
       lower kind to native kind (Program fns tys dp faults) infos =
         lower cpu program to native kind (Program fns tys dp faults) infos (cpu operation names fns fns [])
 
