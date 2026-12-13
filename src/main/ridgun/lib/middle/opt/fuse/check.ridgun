@@ -299,7 +299,7 @@ fn :: fuse is local (Bool, RType) => Bool
 
 fn :: fuse fn leaf facts walk [RExpr] [RType] String (RNameMap [RTypeBind]) [RTypeError] => [RTypeError]
       fuse fn leaf facts walk (v2:ls) (t:ts) fn_name locals acc =  v2 ->
-        | EVar v and (is packed tensor t) and not (fuse is local (scope lookup locals v)) => fuse fn leaf facts walk ls ts fn_name locals (acc :: (tensor elem info fn_name ("()" + v) t))
+        | EVar v and (is packed tensor t) and not (fuse is local (scope lookup locals v)) => fuse fn leaf facts walk ls ts fn_name locals (acc :: (result tensor info fn_name v t))
         | otherwise => fuse fn leaf facts walk ls ts fn_name locals acc
       fuse fn leaf facts walk _ _ _ _ acc =  acc
 

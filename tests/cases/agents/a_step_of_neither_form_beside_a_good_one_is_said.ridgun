@@ -1,0 +1,18 @@
+-- @tests TS-COMP-009
+-- aspect: errors, context
+-- case: in a function with an agent whose step gives its new state, a second agent whose step keeps [Int] and gives Int gives neither form: the build says so for that step. The facts of the steps are `FactStepForm`, one for each step by the key of its expression (FINDINGS E37)
+-- source: FR-COMP-009 points 1-2; FINDINGS B31, E37
+-- expect-build-error: the step of an agent gives its new state, or its new state and a reply: it keeps [Int] and gives Int
+
+fn :: grow [Int] Int => [Int]
+      grow xs n =  [n] :: xs
+
+fn :: count [Int] Int => Int
+      count held i =  list len held + i
+
+fn :: main => ()
+      main =
+        g = agent (grow) []
+        c = agent (count) []
+        echo (ask 1 to g)
+        echo (ask 1 to c)

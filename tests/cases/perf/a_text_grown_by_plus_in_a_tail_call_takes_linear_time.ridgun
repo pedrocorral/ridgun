@@ -1,0 +1,15 @@
+-- @tests TS-COMP-011
+-- aspect: speed, memory
+-- case: a String grown by `acc + "ab"` in the tail call of 200 000 steps is appended in place (OPT-020: the checker says the name holds a String, `FactStrName`), in little time and memory; with a copy at each step it would take the square of the length. Up to 1.1.68 the fact was the text `fn|$acc|S`
+-- source: OPT-020; FINDINGS E37
+-- max-rss-mb: 60
+-- max-ms: 3000
+-- expect-output:
+--   400000
+
+fn :: grow text Int String => Int
+      grow text 0 acc =  str len acc
+      grow text n acc =  grow text (n - 1) (acc + "ab")
+
+fn :: main => ()
+      main =  echo (grow text 200000 "")

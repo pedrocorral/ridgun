@@ -532,14 +532,14 @@ fn :: thread call message String Int => Int
         | otherwise => 0 - 1
 
 -- The key of an expression that crosses to another agent, for the facts of the checker that the
--- lowering reads (ADR-0041): its names and calls, without places and moves. A name with a bar is
--- left out, so that the key has none (a fact is `function|key|way`); two expressions of one key
--- share their facts, and facts that differ copy the most.
+-- lowering reads (ADR-0041): its names and calls, without places and moves. Two expressions of one
+-- key share their facts, and facts that differ copy the most. Up to 1.1.68 a name with a bar in it
+-- was left out (written `?`), because a fact was the text `function|key|way` (FINDINGS E37).
 fn :: msg site key RExpr => String
       msg site key (EAt _ e) =  msg site key e
       msg site key (EForm FMove (e:[])) =  msg site key e
-      msg site key (EVar v) =  msg site name v
-      msg site key (ECall f args) =  (msg site name f) + "(" + (msg site keys args) + ")"
+      msg site key (EVar v) =  v
+      msg site key (ECall f args) =  f + "(" + (msg site keys args) + ")"
       msg site key (EForm k args) =  (form word k) + "(" + (msg site keys args) + ")"
       msg site key (ETuple es) =  "(" + (msg site keys es) + ")"
       msg site key (EList es) =  "[" + (msg site keys es) + "]"
@@ -549,11 +549,6 @@ fn :: msg site keys [RExpr] => String
       msg site keys [] =  ""
       msg site keys (e:[]) =  msg site key e
       msg site keys (e:es) =  (msg site key e) + "," + (msg site keys es)
-
-fn :: msg site name String => String
-      msg site name n =
-        | str contains n "|" => "?"
-        | otherwise => n
 
 fn :: thread call waits String => Bool
       thread call waits name =  (thread call row name) ->

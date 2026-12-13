@@ -76,8 +76,6 @@ type RFnEntry = FnEntry String Int Int
 
 type RFieldEntry = FieldEntry String Int
 
--- Field 3: the place of each local of the function (`name places`); field 9: the kind of the
--- elements of each tensor of the function (`tensor kind map`).
 -- What the lowering knows of each function, one map for each relation (FINDINGS E37): its arity, whether
 -- it gives `()` (its call in the tail place of a unit function is a jump), whether it is the getter of
 -- a field, and the mask of the parameters it borrows. Up to 1.1.68 one map of numbers held the four,
@@ -117,7 +115,20 @@ fn :: field is big RFieldFacts String => Bool
 fn :: field alts RFieldFacts String => [RFieldAltAt]
       field alts (FieldFacts _ _ a) f =  name map get a f []
 
-type RNativeEnv = NativeEnv String Int (RNameMap Int) (RNameMap Int) (RNameMap Int) RFnFacts (RNameMap Bool) RFieldFacts (RNameMap String)
+-- The facts of the checker about one function, one map for each relation (FINDINGS E37): the kind of
+-- the elements of each tensor a name binds and of the tensor a call of each function gives, the names
+-- that hold a String, the form of each step of an agent and the way of the copy of what crosses at
+-- each expression (sent, replies), these by the key of the expression (`msg site key`). Facts of one
+-- name that differ merge to the unknown kind (`merge tensor kind`), ways that differ to 2 (the way
+-- that copies the most), forms that differ to 8. Up to 1.1.68 the facts were texts `fn|key|value`,
+-- cut at each bar into one map of texts by what came before it, a prefix of the key telling the
+-- relation (`()f`, `$v`, `:agstep:`, `:cross:`, `:reply:`).
+type RFnTypeFacts = FnTypeFacts (RNameMap String) (RNameMap String) (RNameMap Bool) (RNameMap Int) (RNameMap Int) (RNameMap Int)
+
+-- Field 3: the place of each local of the function (`name places`); field 6: the facts of the
+-- functions (`RFnFacts`); field 8: the facts of the fields (`RFieldFacts`); field 9: the facts of the
+-- checker about the function (`RFnTypeFacts`).
+type RNativeEnv = NativeEnv String Int (RNameMap Int) (RNameMap Int) (RNameMap Int) RFnFacts (RNameMap Bool) RFieldFacts RFnTypeFacts
 
 -- The code of one function while it is lowered: the instructions emitted so far (in order), the next
 -- label and the highest slot used. A record, because the instruction list is the one thing that grows
@@ -1941,18 +1952,52 @@ fn :: move once case RFnCase String RFnFacts => RFnCase
 -- checked at run time (`NIsList`). GenTensor accesses check bounds.
 -- @implements FR-COMP-020
 
--- The tensor facts of each function, by its name, made once for the program: a fact `f|rest` gives
--- `rest` to the text before each of its bars, the last fact first, as the walk of all the facts for
--- `f|` gave them. Up to 1.1.50 each function walked the facts of all the functions (FINDINGS A144).
-fn :: fn tensor elems map [String] (RNameMap [String]) => RNameMap [String]
-      fn tensor elems map [] acc =  acc
-      fn tensor elems map (i:is) acc =  fn tensor elems map is (fn tensor elems bars i 0 acc)
+-- The facts of each function, by its name, made once for the program (`RFnTypeFacts`). Up to 1.1.50
+-- each function walked the facts of all the functions (FINDINGS A144).
+fn :: type facts map [RFactOf] (RNameMap RFnTypeFacts) => RNameMap RFnTypeFacts
+      type facts map [] acc =  acc
+      type facts map ((FactOf f fact):fs) acc =  type facts map fs (name map put acc f (add type fact (name map get acc f no type facts) fact))
 
-fn :: fn tensor elems bars String Int (RNameMap [String]) => RNameMap [String]
-      fn tensor elems bars i p acc =
-        | p >= (str len i) => acc
-        | (str char at i p) == 124 => fn tensor elems bars i (p + 1) (name map put acc (str slice i 0 p) ([str slice i (p + 1) (str len i)] :: (name map get acc (str slice i 0 p) [])))
-        | otherwise => fn tensor elems bars i (p + 1) acc
+fn :: no type facts => RFnTypeFacts
+      no type facts =  FnTypeFacts NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty
+
+fn :: add type fact RFnTypeFacts RLowerFact => RFnTypeFacts
+      add type fact (FnTypeFacts ns rs ss fs cs ps) (FactTensorKind v k) =  FnTypeFacts (put kind fact ns v k) rs ss fs cs ps
+      add type fact (FnTypeFacts ns rs ss fs cs ps) (FactResultKind f k) =  FnTypeFacts ns (put kind fact rs f k) ss fs cs ps
+      add type fact (FnTypeFacts ns rs ss fs cs ps) (FactStrName v) =  FnTypeFacts ns rs (name set add ss v) fs cs ps
+      add type fact (FnTypeFacts ns rs ss fs cs ps) (FactStepForm key form) =  FnTypeFacts ns rs ss (put int fact fs key form 8) cs ps
+      add type fact (FnTypeFacts ns rs ss fs cs ps) (FactCrossWay CrossSends key way) =  FnTypeFacts ns rs ss fs (put int fact cs key way 2) ps
+      add type fact (FnTypeFacts ns rs ss fs cs ps) (FactCrossWay CrossReplies key way) =  FnTypeFacts ns rs ss fs cs (put int fact ps key way 2)
+      add type fact facts FactShowsTensor =  facts
+
+fn :: put kind fact (RNameMap String) String String => RNameMap String
+      put kind fact m k kind =  name map put m k (merge tensor kind (name map get m k "") kind)
+
+-- A number for the key, or `differ` when the key has another already.
+fn :: put int fact (RNameMap Int) String Int Int => RNameMap Int
+      put int fact m k v differ =  name map put m k (merge int fact (name map get m k (0 - 1)) v differ)
+
+fn :: merge int fact Int Int Int => Int
+      merge int fact old v differ =
+        | old < 0 => v
+        | old == v => old
+        | otherwise => differ
+
+fn :: facts tensor kind RFnTypeFacts String => String
+      facts tensor kind (FnTypeFacts ns _ _ _ _ _) v =  tensor kind lookup (name map get ns v "")
+
+fn :: facts result kind RFnTypeFacts String => String
+      facts result kind (FnTypeFacts _ rs _ _ _ _) f =  tensor kind lookup (name map get rs f "")
+
+fn :: facts holds str RFnTypeFacts String => Bool
+      facts holds str (FnTypeFacts _ _ ss _ _ _) v =  name set has ss v
+
+fn :: facts step form RFnTypeFacts String => Int
+      facts step form (FnTypeFacts _ _ _ fs _ _) key =  step mode of kind (name map get fs key 0)
+
+fn :: facts cross way RFnTypeFacts RCrossAt String => Int
+      facts cross way (FnTypeFacts _ _ _ _ cs _) CrossSends key =  copy way of (name map get cs key (0 - 1))
+      facts cross way (FnTypeFacts _ _ _ _ _ ps) CrossReplies key =  copy way of (name map get ps key (0 - 1))
 
 fn :: nc lbl RNativeCode => Int
       nc lbl st = ncode_lbl st
@@ -2072,27 +2117,20 @@ fn :: merge tensor kind String String => String
         | a == b => a
         | otherwise => "U"
 
--- The kind of the elements of each tensor of a function, by its name: a fact `v|K` gives `K` to
--- the text before each of its bars, and the facts of one name are merged in the order of the list
--- (`merge tensor kind` depends on it), as the walk of the list for `v|` merged them. Up to 1.1.50
--- each question walked all the facts of the function (FINDINGS A144).
-fn :: tensor kind map [String] (RNameMap String) => RNameMap String
-      tensor kind map [] acc =  acc
-      tensor kind map (e:es) acc =  tensor kind map es (tensor kind bars e 0 acc)
-
-fn :: tensor kind bars String Int (RNameMap String) => RNameMap String
-      tensor kind bars e p acc =
-        | p >= (str len e) => acc
-        | (str char at e p) == 124 => tensor kind bars e (p + 1) (name map put acc (str slice e 0 p) (merge tensor kind (name map get acc (str slice e 0 p) "") (str slice e (p + 1) (str len e))))
-        | otherwise => tensor kind bars e (p + 1) acc
-
 -- No fact, or facts that merge to nothing: an unknown kind.
 fn :: tensor kind lookup String => String
       tensor kind lookup "" =  "U"
       tensor kind lookup found =  found
 
 fn :: env tensor raw kind RNativeEnv String => String
-      env tensor raw kind (NativeEnv _ _ _ _ _ _ _ _ elems) v =  tensor kind lookup (name map get elems v "")
+      env tensor raw kind env v =  facts tensor kind (env type facts env) v
+
+-- The kind of the tensor a call of `f` gives, or `f` read as a name (a function with no parameters).
+fn :: env result raw kind RNativeEnv String => String
+      env result raw kind env f =  facts result kind (env type facts env) f
+
+fn :: env type facts RNativeEnv => RFnTypeFacts
+      env type facts (NativeEnv _ _ _ _ _ _ _ _ facts) =  facts
 
 -- "H" (U16) and "W" (U32) are packed as "B" (U8) is, with wider elements; the size is in the tensor
 -- (bytes.ll), so everything but a fused expression treats the three as "B".
@@ -2110,9 +2148,9 @@ fn :: is u8 elem name String => Bool
 
 fn :: expr tensor raw kind RNativeEnv RExpr => String
       -- a name with no fact of its own may be a function with no parameters: the fact of its
-      -- result (`()name`, typecheck.ridgun `fuse fn leaf facts`)
+      -- result (`FactResultKind`, typecheck.ridgun `fuse fn leaf facts`)
       expr tensor raw kind env (EVar v) =  (env tensor raw kind env v) ->
-        | "U" => env tensor raw kind env ("()" + v)
+        | "U" => env result raw kind env v
         | kind => kind
       expr tensor raw kind env (EForm FMove ((EVar v):_)) =  env tensor raw kind env v
       expr tensor raw kind env (EForm FTable (e:_)) =  expr tensor raw kind env e
@@ -2138,7 +2176,7 @@ fn :: expr tensor raw kind RNativeEnv RExpr => String
       expr tensor raw kind env v =  v ->
         | EForm (FTypedTensor ty) _ and is u8 elem name ty => "B"
         | EForm (FCpuInstr _) (g:_) => expr tensor raw kind env g
-        | ECall f _ => env tensor raw kind env ("()" + f)
+        | ECall f _ => env result raw kind env f
         | otherwise => "U"
 
 fn :: expr tensor kind RNativeEnv RExpr => String
@@ -2165,7 +2203,7 @@ fn :: show tensor kind RNativeEnv RExpr => String
       show tensor kind env (EEinsum (e:_) _) =  show tensor kind env e
       show tensor kind env (EBin OpMatMul l _) =  show tensor kind env l
       show tensor kind env v =  v ->
-        | ECall f _ => env tensor kind env ("()" + f)
+        | ECall f _ => packed as b (env result raw kind env f)
         | otherwise => "U"
 
 fn :: show tensor expr RNativeEnv RExpr => RExpr
@@ -2272,14 +2310,15 @@ fn :: copy slot ins Int Int Int => [RNativeInstr]
 -- The way of the copy of what an expression sends ("cross") or of the replies of the agent it names
 -- ("reply"), from the facts of the checker; 2, the way that copies the most, with no fact or with
 -- facts that differ.
-fn :: cross way RNativeEnv String RExpr => Int
-      cross way env kind (EForm (FSlot _) (e:[])) =  cross way env kind e
-      cross way env kind e =  copy way of (env tensor raw kind env (":" + kind + ":" + (msg site key e)))
+fn :: cross way RNativeEnv RCrossAt RExpr => Int
+      cross way env at (EForm (FSlot _) (e:[])) =  cross way env at e
+      cross way env at e =  facts cross way (env type facts env) at (msg site key e)
 
-fn :: copy way of String => Int
-      copy way of "0" =  0
-      copy way of "1" =  1
-      copy way of _ =  2
+-- No fact (-1), or a way not known: 2, the way that copies the most.
+fn :: copy way of Int => Int
+      copy way of w =
+        | w == 0 or w == 1 => w
+        | otherwise => 2
 
 -- A numeric tensor of any rank from `[value, d1, ..., dn]`, every element
 -- equal to `value` (`NGtConv GtShapeTensor`): `Tensor[T * dims] with v`, and zero
@@ -2519,7 +2558,7 @@ fn :: lower indirect call slots RNativeEnv Int [RExpr] (RNameMap Bool) Int RNati
 -- checker gives it (`:cross:` facts), and nothing is wrapped for way 0.
 
 fn :: msg copy expr RNativeEnv RExpr => RExpr
-      msg copy expr env e =  msg copy wrap (cross way env "cross" e) e
+      msg copy expr env e =  msg copy wrap (cross way env CrossSends e) e
 
 fn :: msg copy wrap Int RExpr => RExpr
       msg copy wrap 0 e =  e
@@ -2560,11 +2599,13 @@ fn :: stateful agent mode RNativeEnv RExpr (RNameMap Bool) => Int
 -- call; any other step, or one of a variable type, was mode 2, whose result a rule read at run time
 -- by looking at the old state, which the step then could not take whole (FINDINGS B31).
 fn :: step form of agent RNativeEnv RExpr => Int
-      step form of agent env fn_e =  step mode of kind (env tensor kind env (":agstep:" + (msg site key (bare fn_e))))
+      step form of agent env fn_e =  facts step form (env type facts env) (msg site key (bare fn_e))
 
-fn :: step mode of kind String => Int
-      step mode of kind "7" =  7
-      step mode of kind _ =  8
+-- No fact (0), or a form not known: 8.
+fn :: step mode of kind Int => Int
+      step mode of kind f =
+        | f == 7 => 7
+        | otherwise => 8
 
 -- Mode checks for the stateful branch: modes 7 and 8 are stateful agents (2, a step whose form was
 -- read at run time, is gone since 1.1.67).
@@ -2672,12 +2713,12 @@ fn :: emit sink flush or state Bool Int Int Int => [RNativeInstr]
 -- it (ADR-0041).
 fn :: step copy way RNativeEnv RExpr (RNameMap Bool) => Int
       step copy way env (EVar f) bound_locals =
-        | name set has bound_locals f => cross way env "cross" (EVar f)
+        | name set has bound_locals f => cross way env CrossSends (EVar f)
         | otherwise => 0
       step copy way env (ECall f []) bound_locals =
-        | name set has bound_locals f => cross way env "cross" (ECall f [])
+        | name set has bound_locals f => cross way env CrossSends (ECall f [])
         | otherwise => 0
-      step copy way env e _ =  cross way env "cross" e
+      step copy way env e _ =  cross way env CrossSends e
 
 fn :: lower agent call RNativeEnv String [RExpr] (RNameMap Bool) Int RNativeCode => RNativeCode
       lower agent call env "agent" (fn_e:[]) bound_locals sp st =
@@ -2702,7 +2743,7 @@ fn :: lower agent call RNativeEnv String [RExpr] (RNameMap Bool) Int RNativeCode
         ins = (copy slot ins (step copy way env fn_e bound_locals) sp (sp + 5)) :: [NMoveSlot (sp + 1), NStoreSlot (sp + 5), NMakeList (sp + 6) 0, NStoreSlot (sp + 6), NMoveSlot (sp + 2), NStoreSlot (sp + 7), NLoadImmInt 0, NStoreSlot (sp + 8), NMakeTuple (sp + 5) 4, NStoreSlot (sp + 4), NMoveSlot (sp + 3), NStoreSlot (sp + 2), NLoadImmInt 6, NStoreSlot (sp + 3), NMakeTuple (sp + 3) 2, NStoreSlot (sp + 3), NCallBuiltin (call number "new_channel") (sp + 1) 0, NStoreSlot (sp + 1), NCloneSlot (sp + 1), NStoreSlot (sp + 4), NCallBuiltin (call number "chan_send") (sp + 3) 2, NDropVal, NClearLocals (sp + 3) (sp + 9), NMakeTuple sp 3]
         nc emit list st1 ins (sp + 9)
       lower agent call env "send_to" (msg_e:ag_e:[]) bound_locals sp st =
-        reply_way = cross way env "reply" ag_e
+        reply_way = cross way env CrossReplies ag_e
         st1 = lower expr env msg_e bound_locals sp st
         st2 = nc emit st1 (NStoreSlot sp) (sp + 1)
         st3 = lower expr env ag_e bound_locals (sp + 1) st2
@@ -2756,7 +2797,7 @@ fn :: lower agent call RNativeEnv String [RExpr] (RNameMap Bool) Int RNativeCode
         st6 = nc emit st5 NDropVal sp
         lower agent call env "receive_from" [EForm (FSlot (g + 1)) [ag_e]] bound_locals sp st6
       lower agent call env "receive_from" (target_e:[]) bound_locals sp st =
-        reply_way = cross way env "reply" target_e
+        reply_way = cross way env CrossReplies target_e
         st1 = lower expr env target_e bound_locals sp st
         st2 = nc emit st1 (NStoreSlot sp) (sp + 1)
         not_ag_lbl = nc lbl st2
@@ -2774,7 +2815,7 @@ fn :: lower agent call RNativeEnv String [RExpr] (RNameMap Bool) Int RNativeCode
         ins_no_job = [NLabel no_job_lbl, NMoveSlot (sp + 2), NStoreSlot (sp + 7), NCloneSlot (sp + 1), NStoreSlot (sp + 8), NCallBuiltin (call number "chan_send") (sp + 7) 2, NDropVal, NClearLocals (sp + 1) (sp + 13), NCallBuiltin (call number "chan_recv") sp 1, NStoreSlot sp, NMatchTuple sp 2, NJumpIfZero unwrap_blk_lbl, NTupleGet sp 1, NStoreSlot (sp + 1), NClearLocals sp (sp + 1), NMoveSlot (sp + 1), NJump done_lbl, NLabel unwrap_blk_lbl, NMoveSlot sp, NJump done_lbl, NLabel not_ag_lbl, NCallBuiltin (call number "chan_recv") sp 1, NLabel done_lbl]
         nc emit list st3 (ins_check :: ins_pop :: ins_st :: ins_no_job) (sp + 27)
       lower agent call env "try_receive_from" (target_e:[]) bound_locals sp st =
-        reply_way = cross way env "reply" target_e
+        reply_way = cross way env CrossReplies target_e
         st1 = lower expr env target_e bound_locals sp st
         st2 = nc emit st1 (NStoreSlot sp) (sp + 1)
         not_ag_lbl = nc lbl st2
@@ -2805,7 +2846,7 @@ fn :: lower agent call RNativeEnv String [RExpr] (RNameMap Bool) Int RNativeCode
         st_stop_await_lbl = no_jobs_lbl + 3
         st_stop_await_lbl2 = no_jobs_lbl + 4
         st2 = nc set lbl st1 (no_jobs_lbl + 6)
-        ins_flush = [NStoreSlot sp, NCloneSlot sp, NStoreSlot (sp + 1)] :: (emit sink flush or state False (cross way env "reply" ag_e) (sp + 1) flush_lbl) :: [NDropVal]
+        ins_flush = [NStoreSlot sp, NCloneSlot sp, NStoreSlot (sp + 1)] :: (emit sink flush or state False (cross way env CrossReplies ag_e) (sp + 1) flush_lbl) :: [NDropVal]
         ins_open = [NTupleGet sp 1, NStoreSlot (sp + 1), NCloneSlot (sp + 1), NStoreSlot (sp + 2), NCallBuiltin (call number "chan_recv") (sp + 2) 1, NStoreSlot (sp + 2), NTupleGet (sp + 2) 0, NStoreSlot (sp + 3), NTupleGet (sp + 2) 1, NStoreSlot (sp + 4), NMatchInt (sp + 3) 3, NJumpIfZero st_stop_lbl]
         ins_loop = [NLabel loop_lbl, NMatchNonEmpty (sp + 4), NJumpIfZero no_jobs_lbl, NListHead (sp + 4), NStoreSlot (sp + 5), NListTail (sp + 4), NStoreSlot (sp + 4), NTupleGet (sp + 5) 1, NStoreSlot (sp + 5), NCallBuiltin (call number "agent_await") (sp + 5) 1, NDropVal, NJump loop_lbl]
         ins_st_stop = [NLabel st_stop_lbl] :: (stateful mode check (sp + 3) no_jobs_lbl (no_jobs_lbl + 5)) :: [NTupleGet (sp + 4) 1, NStoreSlot (sp + 5), NMatchInt (sp + 5) 0, NJumpIfZero st_stop_await_lbl, NJump no_jobs_lbl, NLabel st_stop_await_lbl, NMatchInt (sp + 5) 1, NJumpIfZero st_stop_await_lbl2, NJump no_jobs_lbl, NLabel st_stop_await_lbl2, NTupleGet (sp + 5) 1, NStoreSlot (sp + 5), NCallBuiltin (call number "agent_await") (sp + 5) 1, NDropVal]
@@ -2829,13 +2870,13 @@ fn :: lower agent call RNativeEnv String [RExpr] (RNameMap Bool) Int RNativeCode
         st1 = lower expr env ag_e bound_locals sp st
         base_lbl = nc lbl st1
         st2 = nc set lbl st1 (base_lbl + sink flush labels)
-        ins = [NStoreSlot sp] :: (emit sink flush or state False (cross way env "reply" ag_e) sp base_lbl)
+        ins = [NStoreSlot sp] :: (emit sink flush or state False (cross way env CrossReplies ag_e) sp base_lbl)
         nc emit list st2 ins (sp + sink flush slots)
       lower agent call env "agent_state" (ag_e:[]) bound_locals sp st =
         st1 = lower expr env ag_e bound_locals sp st
         base_lbl = nc lbl st1
         st2 = nc set lbl st1 (base_lbl + sink flush labels)
-        ins = [NStoreSlot sp] :: (emit sink flush or state True (cross way env "reply" ag_e) sp base_lbl)
+        ins = [NStoreSlot sp] :: (emit sink flush or state True (cross way env CrossReplies ag_e) sp base_lbl)
         nc emit list st2 ins (sp + sink flush slots)
       lower agent call _ _ _ _ _ st = st
 
@@ -3228,7 +3269,7 @@ fn :: msg copied at RNativeEnv [RExpr] Int Int => [RExpr]
 
 fn :: msg needs copy RNativeEnv RExpr => Bool
       msg needs copy _ (EForm (FMsgCopy _) _) =  False
-      msg needs copy env e =  (cross way env "cross" e) > 0
+      msg needs copy env e =  (cross way env CrossSends e) > 0
 
 fn :: pad syscall args [RExpr] => [RExpr]
       pad syscall args args =
@@ -4420,7 +4461,7 @@ fn :: can move param var String (RNameMap Bool) RNameSeq RNameSeq => Bool
 -- `acc + sep + x` appends twice: the inner result is a new String or `acc`
 -- itself, owned once.
 fn :: str add chain RNativeEnv RExpr => Bool
-      str add chain env (EVar v) =  (env tensor kind env ("$" + v)) == "S"
+      str add chain env (EVar v) =  facts holds str (env type facts env) v
       str add chain env (EBin OpAdd l _) =  str add chain env l
       str add chain _ _ =  False
 
@@ -5030,7 +5071,7 @@ fn :: borrow fn instrs Int Int [RNativeInstr] => [RNativeInstr]
 fn :: nc instrs RNativeCode => [RNativeInstr]
       nc instrs st = ncode_ins st
 
-fn :: lower fndef RFnDef (RNameMap Int) (RNameMap Int) RFnFacts (RNameMap Bool) RFieldFacts (RNameMap [String]) String => RNativeFn
+fn :: lower fndef RFnDef (RNameMap Int) (RNameMap Int) RFnFacts (RNameMap Bool) RFieldFacts (RNameMap RFnTypeFacts) String => RNativeFn
       lower fndef (FnDef name params ret raw_cases) str_map fn_id_map fn_arity_map heavy_set field_map elem_tbl holder =
         cases1 = share cons cases (maybe wrap unit cases name ret fn_arity_map raw_cases)
         cases2 = take field cases cases1 name fn_arity_map field_map
@@ -5039,7 +5080,7 @@ fn :: lower fndef RFnDef (RNameMap Int) (RNameMap Int) RFnFacts (RNameMap Bool) 
         arity = infer fndef arity params cases
         all_locals = collect cases all locals cases []
         base_sp = arity + (list len all_locals)
-        elem_vars = tensor kind map (name map get elem_tbl name []) NameMapEmpty
+        elem_vars = name map get elem_tbl name no type facts
         env = NativeEnv name arity (name places all_locals 0 NameMapEmpty) str_map fn_id_map fn_arity_map heavy_set field_map elem_vars
         init_st = RNativeCode [] 1 (max int (base_sp + 1) 2)
         st1 = lower cases list env cases base_sp init_st
@@ -5047,7 +5088,7 @@ fn :: lower fndef RFnDef (RNameMap Int) (RNameMap Int) RFnFacts (RNameMap Bool) 
         bmask = env borrow mask env name
         NativeFn fid name arity (nc max sp st2) (borrow fn instrs bmask arity (nc instrs st2))
 
-fn :: lower fndef list acc [RFnDef] (RNameMap Int) (RNameMap Int) RFnFacts (RNameMap Bool) RFieldFacts (RNameMap [String]) (RNameMap String) [RNativeFn] => [RNativeFn]
+fn :: lower fndef list acc [RFnDef] (RNameMap Int) (RNameMap Int) RFnFacts (RNameMap Bool) RFieldFacts (RNameMap RFnTypeFacts) (RNameMap String) [RNativeFn] => [RNativeFn]
       lower fndef list acc [] _ _ _ _ _ _ _ acc = list reverse acc
       lower fndef list acc ((FnDef name ps r cs):fs) str_map fn_id_map fn_arity_map heavy_set field_map elem_tbl holders acc =
         nf = lower fndef (FnDef name ps r cs) str_map fn_id_map fn_arity_map heavy_set field_map elem_tbl (program holder holders name 1000)
@@ -5080,7 +5121,7 @@ fn :: lower field getter fns [RFieldEntry] (RNameMap Bool) (RNameMap Int) (RName
         | name set has fn_name_set fname => lower field getter fns rest fn_name_set fn_id_map str_map field_map acc
         | otherwise =>
           fid = lookup fn id map fn_id_map fname
-          nf = field getter fn fid fname idx (NativeEnv fname 1 NameMapEmpty str_map fn_id_map no fn facts NameMapEmpty field_map NameMapEmpty)
+          nf = field getter fn fid fname idx (NativeEnv fname 1 NameMapEmpty str_map fn_id_map no fn facts NameMapEmpty field_map no type facts)
           lower field getter fns rest fn_name_set fn_id_map str_map field_map ([nf] :: acc)
 
 fn :: instrs have tail call fn [RNativeInstr] => Bool
@@ -5158,20 +5199,20 @@ fn :: build lib entry wrapper Int       => RNativeFn
 -- every function a root and reached from outside. Up to 1.1.36 it had a copy of that pipeline
 -- without the processor operations, the idem functions, the borrow marks and the step forms
 -- (FINDINGS E7).
-fn :: lower library to native RProgram [String] => RNativeProg
+fn :: lower library to native RProgram [RFactOf] => RNativeProg
       lower library to native prog infos =  lower kind to native LowerLibrary prog infos
 
 -- The errors of the `arch ::` and `idem ::` declarations stop a shared library as they stop an
 -- executable. This path did not ask for them: a declaration that `build` refuses made a
 -- library (docs/compiler/FINDINGS.md, A10).
-fn :: build native so checked RProgram String String [String] [RTypeError] => Int
+fn :: build native so checked RProgram String String [RFactOf] [RTypeError] => Int
       build native so checked prog output_so target_arch infos [] =
         build native so for arch (lower library to native prog infos) output_so target_arch
       build native so checked prog _ _ _ errs =
         echo (build errors text prog errs)
         1
 
-fn :: build native so after check RProgram String String [RTypeError] [String] => Int
+fn :: build native so after check RProgram String String [RTypeError] [RFactOf] => Int
       build native so after check prog output_so target_arch [] infos =
         | ((count fn defs prog) == 0) and ((count type defs prog) == 0) =>
           echo "[ridgunc build --so] Error: no functions or types found in source"
@@ -5223,11 +5264,10 @@ fn :: build fn refs map [RFnDef] (RNameMap [String]) => RNameMap [String]
       build fn refs map ((FnDef name _ _ cases):fs) mp =
         build fn refs map fs (fn refs map insert mp name (name seq list (collect refs cases cases name seq empty)))
 
-fn :: tensor show roots [String] => [String]
+fn :: tensor show roots [RFactOf] => [String]
       tensor show roots [] =  []
-      tensor show roots (i:is) =
-        | str contains i "|:show|" => ["__rg_tensor_show_real", "__rg_tensor_show_int"]
-        | otherwise => tensor show roots is
+      tensor show roots ((FactOf _ FactShowsTensor):_) =  ["__rg_tensor_show_real", "__rg_tensor_show_int"]
+      tensor show roots (_:is) =  tensor show roots is
 
 -- The names a function refers to, by the name of the function: the map of `names.ridgun`.
 fn :: fn refs map lookup (RNameMap [String]) String => [String]
@@ -5544,7 +5584,7 @@ fn :: lower entry wrapper RLowerKind Int [RFnDef] (RNameMap Bool) (RNameMap Int)
       lower entry wrapper LowerProgram entry_fid fns fn_names fn_id_map =  build main wrapper with drains entry_fid (idem sink names fns fn_names []) fn_id_map
       lower entry wrapper LowerLibrary entry_fid _ _ _ =  build lib entry wrapper entry_fid
 
-fn :: lower plain program to native RLowerKind RProgram [String] => RNativeProg
+fn :: lower plain program to native RLowerKind RProgram [RFactOf] => RNativeProg
       lower plain program to native kind (Program user_fns0 tys _ _) infos =
         user_fns = shadow builtins (with tensor copies user_fns0 tys)
         raw_fns = with gt helpers (with s2i helper user_fns)
@@ -5588,7 +5628,7 @@ fn :: lower plain program to native RLowerKind RProgram [String] => RNativeProg
         call2_slots = max int 9 (4 + (highest entry arity fn_tbl))
         call2_disp = NativeFn (call2 dispatch fid) "__rg_dispatch_call2" 3 call2_slots (build call2 dispatch instrs fn_tbl str_map disp_set (fns giving functions fns (fields giving functions tys NameMapEmpty)) 1 [])
         binop_disp = NativeFn (binop dispatch fid) "__rg_dispatch_binop" 3 6 (build binop dispatch instrs fn_tbl str_map 1 [])
-        user_native_fns = lower fndef list acc fns str_map fn_id_map fn_arity_map_b heavy_set field_map (fn tensor elems map infos NameMapEmpty) holders []
+        user_native_fns = lower fndef list acc fns str_map fn_id_map fn_arity_map_b heavy_set field_map (type facts map infos NameMapEmpty) holders []
         field_native_fns = lower field getter fns field_tbl fn_name_set fn_id_map str_map field_map []
         all_native_fns = [main_wrapper, spawn_disp, call2_disp, binop_disp] :: user_native_fns :: field_native_fns
         NativeProg 1 2 3 4 (fill tail call fns all_native_fns (tail callee slots all_native_fns NameMapEmpty) []) rodata_str
@@ -5601,37 +5641,24 @@ fn :: with idem units [RFnDef] (RNameMap Int) => [RFnDef]
           [FnDef (part name name PartIdemBody) ps ret cases, FnDef name ps ret [FnCase (cpu unit pats ps 0) [] (EForm (FIdemUnit (cpu op index names name)) ([EVar (part name name PartIdemBody)] :: (cpu unit vars ps 0)))]] :: (with idem units fs names)
         | otherwise => [FnDef name ps ret cases] :: (with idem units fs names)
 
--- The end of the name of `ix` that the fact `i` is about (`i` starts with the name and `|`), -1
--- for none. Each `|` of `i` ends a name that may be one; when several are, the one first in the
--- list that `ix` numbers, as the walk of that list found it.
-fn :: info owner end String Int (RNameMap Int) Int Int => Int
-      info owner end i pos ix best_k best_end =
-        | pos >= (str len i) => best_end
-        | (str char at i pos) != 124 => info owner end i (pos + 1) ix best_k best_end
-        | otherwise =>
-          k = name map get ix (str slice i 0 pos) (0 - 1)
-          | k >= 0 and (best_k < 0 or k < best_k) => info owner end i (pos + 1) ix k pos
-          | otherwise => info owner end i (pos + 1) ix best_k best_end
-
--- The fact `i` about a function of `ix` is a fact about the function named with `suffix` too.
-fn :: info copies String (RNameMap Int) RFnPart [String] => [String]
-      info copies i ix part acc =
-        end = info owner end i 0 ix (0 - 1) (0 - 1)
-        | end < 0 => acc
-        | otherwise => [(part name (str slice i 0 end) part) + (str slice i end (str len i))] :: acc
+-- A fact of a function of `ix` is a fact of its part `part` too (ADR-0046).
+fn :: info copies RFactOf (RNameMap Int) RFnPart [RFactOf] => [RFactOf]
+      info copies (FactOf f fact) ix part acc =
+        | (name map get ix f (0 - 1)) >= 0 => [FactOf (part name f part) fact] :: acc
+        | otherwise => acc
 
 -- The facts of the type checker about `f` are those of `f_idembody` too.
-fn :: with idem infos [String] (RNameMap Int) [String] => [String]
+fn :: with idem infos [RFactOf] (RNameMap Int) [RFactOf] => [RFactOf]
       with idem infos [] _ acc =  acc
       with idem infos (i:is) names acc =  with idem infos is names (info copies i names PartIdemBody ([i] :: acc))
 
-fn :: lower idem program with RLowerKind RProgram [String] [String] => RNativeProg
+fn :: lower idem program with RLowerKind RProgram [RFactOf] [String] => RNativeProg
       lower idem program with kind prog infos [] =  lower plain program to native kind prog infos
       lower idem program with kind (Program fns tys dp faults) infos names =
         ix = name places names 0 NameMapEmpty
         lower plain program to native kind (Program (with idem units fns ix) tys dp faults) (with idem infos infos ix [])
 
-fn :: lower idem program to native RLowerKind RProgram [String] => RNativeProg
+fn :: lower idem program to native RLowerKind RProgram [RFactOf] => RNativeProg
       lower idem program to native kind (Program fns tys dp faults) infos =
         lower idem program with kind (Program fns tys dp faults) infos (idem names fns fns [])
 

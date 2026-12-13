@@ -1886,12 +1886,12 @@ fn :: bind case patterns [RPattern] [RType] Bool Int (RNameMap [RTypeBind]) RTcE
 
 -- ── Tensor element facts for lowering (FR-COMP-020) ──────────
 -- Lowering is untyped, so the type checker reports the element kind of
--- every tensor variable it binds, as a `TypeFact` whose
--- text is `fn|var|K`: K is `N` (Int), `R` (Real), `B` (U8), `H` (U16),
--- `W` (U32), `L` (a list: stored as a GenTensor), `G` (any other type:
--- stored as a GenTensor) or `U` (unknown or a type variable).
+-- every tensor variable it binds, as a `TypeFact` `FactTensorKind var K`:
+-- K is `N` (Int), `R` (Real), `B` (U8), `H` (U16), `W` (U32), `L` (a list:
+-- stored as a GenTensor), `G` (any other type: stored as a GenTensor) or `U`
+-- (unknown or a type variable); of the tensor a call gives, `FactResultKind`.
 -- `typecheck program all` gives them apart from the errors; `typecheck
--- program` drops them; `tensor infos of` takes their texts out of a list.
+-- program` drops them; `tensor infos of` takes them out of a list.
 
 fn :: tensor elem kind RType => String
       tensor elem kind (TyVar "U8")  =  "B"
@@ -1910,8 +1910,13 @@ fn :: tensor elem kind RType => String
       tensor elem kind _             =  "U"
 
 fn :: tensor elem info String String RType => [RTypeError]
-      tensor elem info fn_name v (TyTensor e _) =  [TypeFact (fn_name + "|" + v + "|" + (tensor elem kind e))]
+      tensor elem info fn_name v (TyTensor e _) =  [TypeFact (FactOf fn_name (FactTensorKind v (tensor elem kind e)))]
       tensor elem info _ _ _ =  []
+
+-- The kind of the tensor a call of `f` gives, or `f` read as a name.
+fn :: result tensor info String String RType => [RTypeError]
+      result tensor info fn_name f (TyTensor e _) =  [TypeFact (FactOf fn_name (FactResultKind f (tensor elem kind e)))]
+      result tensor info _ _ _ =  []
 
 fn :: pat tensor info RPattern RType String RTcEnv => [RTypeError]
       pat tensor info (PatVar v) t fn_name _ =  tensor elem info fn_name v t
@@ -2006,8 +2011,8 @@ fn :: show tensor fact String RExpr RType => [RTypeError]
       show tensor fact fn_name v (TyTensor el d) =
         | (is packed elem el) and not (u8 visible v) => u8 use errs fn_name v (TyTensor el d)
         | otherwise => v ->
-          | ECall f _ => (tensor elem info fn_name ":show" (TyTensor el d)) :: (tensor elem info fn_name ("()" + f) (TyTensor el d))
-          | otherwise => tensor elem info fn_name ":show" (TyTensor el d)
+          | ECall f _ => [TypeFact (FactOf fn_name FactShowsTensor)] :: (result tensor info fn_name f (TyTensor el d))
+          | otherwise => [TypeFact (FactOf fn_name FactShowsTensor)]
       show tensor fact _ _ _ =  []
 
 fn :: show tensor facts String [RExpr] [RType] => [RTypeError]
@@ -2318,7 +2323,7 @@ fn :: lookup var type String String (RNameMap [RTypeBind]) RTcEnv => RType [RTyp
 -- tail position lowering then appends to `v` in place when it is its last
 -- use and has one owner (OPT-020).
 fn :: str add fact String String (RType, [RTypeError]) => RType [RTypeError]
-      str add fact fn_name v (TyString, errs) =  (TyString, errs :: [TypeFact (fn_name + "|$" + v + "|S")])
+      str add fact fn_name v (TyString, errs) =  (TyString, errs :: [TypeFact (FactOf fn_name (FactStrName v))])
       str add fact _ _ res =  res
 
 fn :: check overload lookup RTcEnv String RType RType (Bool, RType) String => RType [RTypeError]
@@ -2445,7 +2450,7 @@ fn :: finish binop check RBinOp (RType, [RTypeError]) (RType, [RTypeError]) RTcE
 -- The fact `()f` of a call that gives a tensor; nothing for any other expression.
 fn :: call tensor fact String RExpr RType => [RTypeError]
       call tensor fact fn_name (EAt _ e) t =  call tensor fact fn_name e t
-      call tensor fact fn_name (ECall f _) t =  tensor elem info fn_name ("()" + f) t
+      call tensor fact fn_name (ECall f _) t =  result tensor info fn_name f t
       call tensor fact _ _ _ =  []
 
 fn :: check one record field RTcEnv RType String (RType, [RTypeError]) String (Bool, RType) => [RTypeError]
@@ -2550,7 +2555,7 @@ fn :: with u8 use errs String RExpr RType (RType, [RTypeError]) => RType [RTypeE
 -- lowering knows the tensor is packed wherever the call is used.
 fn :: with u8 call fact String String (RType, [RTypeError]) => RType [RTypeError]
       with u8 call fact fn_name callee (t, errs) =
-        | is packed tensor t => (t, errs :: (tensor elem info fn_name ("()" + callee) t))
+        | is packed tensor t => (t, errs :: (result tensor info fn_name callee t))
         | otherwise => (t, errs)
 
 -- Bytes and words, and tensors side by side (FR-COMP-031).
@@ -2650,8 +2655,8 @@ fn :: with thread errs String [RExpr] ([RType], [RTypeError]) String (RNameMap [
         | NameMapEmpty => (t, errs)
         | info => (t, errs :: (thread errs of callee args tys fn_name locals info (env tainted env) 0))
 
-fn :: agent step mark String String String => RTypeError
-      agent step mark fn_name key form =  TypeFact (fn_name + "|:agstep:" + key + "|" + form)
+fn :: agent step mark String String Int => RTypeError
+      agent step mark fn_name key form =  TypeFact (FactOf fn_name (FactStepForm key form))
 
 -- The form of the step of a stateful agent, for every step: 8 when it gives its new state, 7 when
 -- it gives (new state, reply). `sig_st` is the state its own type writes and `st` the state the
@@ -2663,11 +2668,11 @@ fn :: agent step mark String String String => RTypeError
 fn :: agent step form info RTcEnv String String RType RType RType => [RTypeError]
       agent step form info env fn_name key sig_st st ret =
         | ret == TyUnknown or sig_st == TyUnknown => [agent step form err fn_name st ret]
-        | ret == sig_st => [agent step mark fn_name key "8"]
-        | (first of pair ty ret) == sig_st => [agent step mark fn_name key "7"]
+        | ret == sig_st => [agent step mark fn_name key 8]
+        | (first of pair ty ret) == sig_st => [agent step mark fn_name key 7]
         | (is poly tyvar st) or (is poly tyvar ret) => [agent step form err fn_name st ret]
-        | agree env ret st => [agent step mark fn_name key "8"]
-        | (not (is poly tyvar (first of pair ty ret))) and (agree env (first of pair ty ret) st) => [agent step mark fn_name key "7"]
+        | agree env ret st => [agent step mark fn_name key 8]
+        | (not (is poly tyvar (first of pair ty ret))) and (agree env (first of pair ty ret) st) => [agent step mark fn_name key 7]
         | otherwise => [agent step form err fn_name st ret]
 
 fn :: first of pair ty RType => RType
@@ -2689,7 +2694,7 @@ fn :: agent step info String RExpr RTcEnv [RType] => [RTypeError]
 
 -- The form of an agent's step comes from its type when the agent is made:
 -- 8 when the step returns the state, 7 when it returns (state, reply).
--- Lowering reads the info ":agstep:<key>", the key of the expression of the step (`msg site key`,
+-- Lowering reads the fact `FactStepForm key form`, the key of the expression of the step (`msg site key`,
 -- as the facts of what crosses), for every step (RG-115; up to 1.1.66 for a name or a call only).
 fn :: with agent step fact String RExpr RTcEnv ([RType], [RTypeError]) (RType, [RTypeError]) => RType [RTypeError]
       with agent step fact fn_name f env (arg_tys, _) (t, errs) =
@@ -2748,13 +2753,13 @@ fn :: ty copy way RType Bool RTcEnv (RNameMap Bool) => Int
         | otherwise => ctor args copy way (name map get (env ctor args env) n []) env (name set add seen n) (tys copy way ts inner env seen 0)
       ty copy way _ _ _ _ =  0
 
-fn :: cross fact String String RExpr Int => RTypeError
-      cross fact fn_name kind e way =  TypeFact (fn_name + "|:" + kind + ":" + (msg site key e) + "|" + (int to str way))
+fn :: cross fact String RCrossAt RExpr Int => RTypeError
+      cross fact fn_name at e way =  TypeFact (FactOf fn_name (FactCrossWay at (msg site key e) way))
 
 -- The way of the replies of an agent of type t; none when its type is not known.
 fn :: reply facts String RExpr RType RTcEnv => [RTypeError]
-      reply facts fn_name e (TyCon "Agent" (_:(out:_))) env =  [cross fact fn_name "reply" e (ty copy way out False env NameMapEmpty)]
-      reply facts fn_name e (TyCon "SinkAgent" (_:(st:[]))) env =  [cross fact fn_name "reply" e (ty copy way st False env NameMapEmpty)]
+      reply facts fn_name e (TyCon "Agent" (_:(out:_))) env =  [cross fact fn_name CrossReplies e (ty copy way out False env NameMapEmpty)]
+      reply facts fn_name e (TyCon "SinkAgent" (_:(st:[]))) env =  [cross fact fn_name CrossReplies e (ty copy way st False env NameMapEmpty)]
       reply facts _ _ _ _ =  []
 
 -- The operand that names the agent whose replies a call takes or makes; -1 for none.
@@ -2769,7 +2774,7 @@ fn :: reply operand String Int => Int
 -- The step of an agent goes to it with what it holds.
 fn :: step cross facts String String [RExpr] [RType] RTcEnv => [RTypeError]
       step cross facts fn_name callee (f:_) (t:_) env =
-        | callee == "agent" or callee == "agent_sink" => [cross fact fn_name "cross" f (ty copy way t False env NameMapEmpty)]
+        | callee == "agent" or callee == "agent_sink" => [cross fact fn_name CrossSends f (ty copy way t False env NameMapEmpty)]
         | otherwise => []
       step cross facts _ _ _ _ _ =  []
 
@@ -2781,7 +2786,7 @@ fn :: nth rexpr [RExpr] Int => RExpr
 fn :: sent facts String [RExpr] [RType] Int RTcEnv => [RTypeError]
       sent facts fn_name args tys pos env =
         | pos < 0 => []
-        | otherwise => [cross fact fn_name "cross" (nth rexpr args pos) (ty copy way (nth rtype tys pos) False env NameMapEmpty)]
+        | otherwise => [cross fact fn_name CrossSends (nth rexpr args pos) (ty copy way (nth rtype tys pos) False env NameMapEmpty)]
 
 fn :: reply site facts String [RExpr] [RType] Int RTcEnv => [RTypeError]
       reply site facts fn_name args tys pos env =
@@ -4620,7 +4625,7 @@ fn :: decl place of (RNameMap [RToken]) String => String
       decl place of places name =  place of tokens (name map get places name [])
 
 -- The errors of a program and, apart, the facts for lowering (ADR-0029 point 8).
-fn :: typecheck program all RProgram => [RTypeError] [String]
+fn :: typecheck program all RProgram => [RTypeError] [RFactOf]
       typecheck program all prog =
         found = typecheck program found prog
         (drop tensor infos found [], tensor infos of found [])
@@ -4981,7 +4986,7 @@ fn :: check strict files [RgFile] => [RTypeError]
         user_fns, fns, fields = parse strict user fns rgfs
         hdr_errs :: (strict fndef list errors user_fns (StrictNames fns fields) (error fn names hdr_errs NameMapEmpty) []) :: (strict dropped errs user_fns)
 
-fn :: tensor infos of [RTypeError] [String] => [String]
+fn :: tensor infos of [RTypeError] [RFactOf] => [RFactOf]
       tensor infos of [] acc =  acc
-      tensor infos of ((TypeFact msg):es) acc =  tensor infos of es ([msg] :: acc)
+      tensor infos of ((TypeFact f):es) acc =  tensor infos of es ([f] :: acc)
       tensor infos of (_:es) acc =  tensor infos of es acc

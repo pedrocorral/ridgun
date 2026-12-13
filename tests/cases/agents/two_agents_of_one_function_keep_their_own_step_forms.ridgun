@@ -1,0 +1,38 @@
+-- @tests TS-COMP-009
+-- @tests TS-COMP-020
+-- aspect: result, context
+-- needs-threads
+-- case: in one function, an agent whose step gives its new state and one whose step gives (new state, reply), and an agent whose reply is a tensor it keeps: each answers by the form of its own step, and the caller writes its copy of the tensor without changing the agent's. The facts of the checker are `RLowerFact`, one constructor for each relation (`FactStepForm`, `FactCrossWay`), kept by the lowering in one map for each; up to 1.1.68 they were texts `fn|key|value` told apart by prefixes of the key (`:agstep:`, `:cross:`, `:reply:`)
+-- source: FR-COMP-009 points 1-2; FR-COMP-020 point 13; ADR-0041; FINDINGS E37
+-- expect-output:
+--   [5] 1
+--   [6, 5] 2
+--   7
+--   8
+
+fn :: grow [Int] Int => [Int]
+      grow xs n =  [n] :: xs
+
+fn :: remember [Int] Int => [Int] Int
+      remember xs n =  ([n] :: xs, list len ([n] :: xs))
+
+fn :: keep Tensor[Int * 2] Int => Tensor[Int * 2]
+      keep t x =
+        t_(0) = t_(0) + x
+        t
+
+fn :: main => ()
+      main =
+        g = agent (grow) []
+        r = agent (remember) []
+        echo (ask 5 to g) (ask 5 to r)
+        echo (ask 6 to g) (ask 6 to r)
+        k = agent (keep) (Tensor[Int * 2])
+        t1 = ask 7 to k
+        echo t1_(0)
+        t1_(0) = 1000
+        t2 = ask 1 to k
+        echo t2_(0)
+        stop g
+        stop r
+        stop k

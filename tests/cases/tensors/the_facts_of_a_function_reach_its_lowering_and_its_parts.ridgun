@@ -1,0 +1,30 @@
+-- @tests TS-COMP-020
+-- @tests TS-COMP-035
+-- aspect: result, neighbours, targets
+-- case: the facts the checker gives the lowering, one constructor for each relation: a tensor a call gives, shown by `echo` (`FactResultKind`, `FactShowsTensor`), a tensor a name binds (`FactTensorKind`) in the body of an `idem ::` function, whose facts are those of its part too (`info copies`), and a String grown by `+` (`FactStrName`). Up to 1.1.68 a fact was the text `fn|key|value`, and its copy for a part of a function looked for the name of the function among its bars
+-- source: FR-COMP-020 §10; FR-COMP-035; ADR-0046; OPT-020; FINDINGS E37
+-- expect-output:
+--   Tensor(shape=[3], data=[0, 4, 0])
+--   6 6
+--   abababab
+
+fn :: ramp => Tensor[Int * 3]
+      ramp =
+        t = Tensor[Int * 3]
+        t_(1) = 4
+        t
+
+idem :: total => Int
+        total =
+          t = Tensor[Int * 3] with 2
+          t_(0) + t_(1) + t_(2)
+
+fn :: twice text Int String => String
+      twice text 0 acc =  acc
+      twice text n acc =  twice text (n - 1) (acc + "ab")
+
+fn :: main => ()
+      main =
+        echo ramp
+        echo total total
+        echo (twice text 4 "")

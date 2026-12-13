@@ -287,11 +287,28 @@ type RErrKind = ErrSyntax | ErrVisibility | ErrType
 
 type RError = Fault RErrKind String String
 
+-- What crosses at an expression: what it sends to another agent, or the replies of the agent it names.
+type RCrossAt = CrossSends | CrossReplies
+
+-- A fact the checker finds for the lowering, one constructor for each relation (FINDINGS E37).
+-- `FactTensorKind name K`: a name of the function binds a tensor of elements of kind K (`N` Int, `R`
+-- Real, `B` U8, `H` U16, `W` U32, `L` a list, `G` any other type, `U` unknown). `FactResultKind f K`:
+-- a call of `f`, or `f` read as a name, gives such a tensor. `FactShowsTensor`: the function shows a
+-- tensor (`echo`), so the show functions of the runtime are kept. `FactStrName name`: the name holds a
+-- String. `FactStepForm key form`: the step of an agent written as the expression of `key` (`msg site
+-- key`) gives its new state (8) or its new state and a reply (7). `FactCrossWay at key way`: what
+-- crosses at that expression is copied in way 0, 1 or 2. Up to 1.1.68 a fact was the text
+-- `fn|key|value`, its relation told apart by a prefix of the key (`()f`, `:show`, `$v`, `:agstep:`,
+-- `:cross:`, `:reply:`), and a name with a bar in it had to be kept out of the keys.
+type RLowerFact = FactTensorKind String String | FactResultKind String String | FactShowsTensor | FactStrName String | FactStepForm String Int | FactCrossWay RCrossAt String Int
+
+-- A fact of the function named.
+type RFactOf = FactOf String RLowerFact
+
 -- What the checker finds: an error held by a function of the program (`TcError`, the function and the
--- error), or a fact for later passes (`TypeFact`, the text `fn|name|K` that lowering reads), which is
--- not an error (ADR-0029 point 8, TASK-0116 step 5 part 5; up to 1.1.26 a fact was an error of the
--- function ":tensor-elem:").
-type RTypeError = TcError String RError | TypeFact String
+-- error), or a fact for later passes (`TypeFact`), which is not an error (ADR-0029 point 8, TASK-0116
+-- step 5 part 5; up to 1.1.26 a fact was an error of the function ":tensor-elem:").
+type RTypeError = TcError String RError | TypeFact RFactOf
 
 -- A type error of the function h, with no place yet.
 fn :: tc error String String => RTypeError
