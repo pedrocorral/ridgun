@@ -1,0 +1,43 @@
+-- @tests TS-COMP-011
+-- aspect: speed, memory, result, neighbours
+-- case: alternatives whose branch calls its own function, with a condition, so that a branch may fail and fall to the next: 100 000 rounds of two steps each end in time, and a branch that fails leaves the next one the values it was given. Each alternative is a clause of a lifted function; a clause that may fall to the next copies its parameters into its names. Up to 1.1.68.35 the parameters kept those values to the end of the function, so the state had two holders for the whole branch and each `::` copied its list: 20 000 rounds took 2.3 s, 40 000 took 9.5 s. Neighbours: the branch whose condition fails (the parameters are still whole for the next one), and the last alternative, which takes every value and never copied
+-- source: docs/compiler/FINDINGS.md B41
+-- expect-output:
+--   200000 0 -1
+--   0 0
+-- max-ms: 3000
+-- max-rss-mb: 200
+
+type R = r_items: [Int], r_tags: [Int], r_n: Int
+
+fn :: grow R Int => R
+      grow (R items tags n) k =  R ([k] :: items) tags n
+
+fn :: set tags R [Int] => R
+      set tags (R items _ n) tags =  R items tags n
+
+fn :: step R Int => R
+      step r k =  (r_tags r) ->
+        | (t:rest) and t > 0 => step (grow (set tags r rest) k) k
+        | (_:rest) => grow (set tags r rest) (0 - k)
+        | otherwise => r
+
+fn :: rounds Int R => R
+      rounds 0 r =  r
+      rounds k r =  rounds (k - 1) (step (set tags r [1, 0]) k)
+
+fn :: total [Int] Int => Int
+      total [] acc =  acc
+      total (x:xs) acc =  total xs (acc + x)
+
+fn :: first [Int] => Int
+      first (x:_) =  x
+      first [] =  0
+
+fn :: main => ()
+      main =
+        done = rounds 100000 (R [] [] 0)
+        items = r_items done
+        echo (list len items) (total items 0) (first items)
+        last = step (R [] [] 0) 5
+        echo (list len (r_items last)) (r_n last)

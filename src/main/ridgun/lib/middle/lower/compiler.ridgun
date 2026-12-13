@@ -1786,8 +1786,7 @@ fn :: move owns back [RExpr] RMoveAt RFnFacts => [RExpr] RMoveAt
 -- argument and as read while the call runs: it moves when it is named once without that read.
 -- The call still reads it in place, and drops its slot when it returns (`borrow moved local`,
 -- `borrow drop ins`). Kept to the end of the clause, a value the callee made from its parts had a
--- second holder while the rest of the expression ran, and a `::` on a list in it copied the list
--- (FINDINGS B39).
+-- second holder while the rest of the expression ran, and a `::` on a list in it copied the list.
 fn :: move plain [RExpr] Int Int RMoveAt RMoveAt => [RExpr]
       move plain [] _ _ _ _ =  []
       move plain (a:as) mask i at all =
@@ -1848,10 +1847,10 @@ fn :: move expr RExpr RMoveAt RFnFacts => RExpr RMoveAt
         moved, at_elems = move items elems 0 [] at fam
         (ETuple moved, at_elems)
       -- `r with f = v`: the record, then each value (`lower record updates`). A record that is a name
-      -- read nowhere after is given to the update, which writes its fields in place (`__rg_rt_adt_set`
-      -- with one holder); up to 1.1.68.34 it was cloned, the update copied it, and the old record
-      -- kept every field until the end of the clause, so a list in it was copied at its next growth
-      -- (FINDINGS B39). Each value is stored in the record: a mention that takes it.
+      -- read nowhere after is given to the update, which then writes its fields in place
+      -- (`__rg_rt_adt_set` with one holder); a copy would keep the old record and its fields to the end
+      -- of the clause, and a list among them would be copied at its next growth. Each value is stored
+      -- in the record: a mention that takes it.
       move expr (EForm FRecordUpdate (base:pairs)) at fam =
         moved_pairs, at_pairs = move owns back pairs at fam
         moved_base, at_base = move own base at_pairs fam
@@ -3352,7 +3351,7 @@ fn :: borrow local arg RExpr (KeyMap String Bool) => Bool
 
 -- A local the moves give away at this call (`#move v`, OPT-023): read in place like any local, and
 -- its own slot dropped when the call returns (`borrow drop ins`), so the value the callee made from
--- its parts is their one holder for the rest of the expression (FINDINGS B39).
+-- its parts is their one holder for the rest of the expression.
 fn :: borrow moved local RExpr (KeyMap String Bool) => Bool
       borrow moved local (EForm FMove ((EVar v):[])) bound_locals =  name set has bound_locals v
       borrow moved local _ _ =  False
@@ -5064,16 +5063,39 @@ fn :: lower pat list cond RNativeEnv [RPattern] Int Int Int RNativeCode => RNati
         st1 = lower pat cond env p idx fail_lbl sp st
         lower pat list cond env ps (idx + 1) fail_lbl sp st1
 
-fn :: lower case guards RNativeEnv [RGuard] (KeyMap String Bool) Int RNativeCode => RNativeCode
-      lower case guards _ [] _ _ st = st
-      lower case guards env ((GuardBranch cond body):gs) bound_locals sp st =
+-- The branches of a clause, each tried in its order: a branch taken first lets go of what the
+-- clause keeps only for the clauses after it (`taken`, see `clause release ins`).
+fn :: lower case guards RNativeEnv [RGuard] [RNativeInstr] (KeyMap String Bool) Int RNativeCode => RNativeCode
+      lower case guards _ [] _ _ _ st = st
+      lower case guards env ((GuardBranch cond body):gs) taken bound_locals sp st =
         next_lbl = nc lbl st
         st1 = nc set lbl st (next_lbl + 1)
         st2 = lower expr env cond bound_locals sp st1
-        st3 = nc emit list st2 [NAsBool, NJumpIfZero next_lbl] sp
+        st3 = nc emit list st2 ([NAsBool, NJumpIfZero next_lbl] :: taken) sp
         st4 = lower tail return env body bound_locals sp st3
         st5 = nc emit st4 (NLabel next_lbl) sp
-        lower case guards env gs bound_locals sp st5
+        lower case guards env gs taken bound_locals sp st5
+
+-- A clause that may still fall to the next one copies its parameters into its names, since the next
+-- clause reads them. Once one of its branches is taken nothing reads them again: each parameter the
+-- function owns is let go, but the one whose slot is a name of the clause. Kept to the end of the
+-- function, every part of a parameter had two holders for the whole body, and a `::` on a list among
+-- them copied the list: a branch of alternatives that calls its own function grew its list in the
+-- square of its length.
+fn :: clause release ins RNativeEnv [RPattern] Int Int (KeyMap Int Bool) [RNativeInstr] => [RNativeInstr]
+      clause release ins _ [] _ _ _ acc =  acc
+      clause release ins env (p:ps) i mask named acc =
+        | (pat binds a sequence p) or (borrow bit mask i) or (key map has named i) => clause release ins env ps (i + 1) mask named acc
+        | otherwise => clause release ins env ps (i + 1) mask named (acc :: [NClearLocals i (i + 1)])
+
+fn :: pat binds a sequence RPattern => Bool
+      pat binds a sequence (PatSeqBind _) =  True
+      pat binds a sequence _ =  False
+
+-- The slots of the names a clause binds.
+fn :: name slots RNativeEnv [String] (KeyMap Int Bool) => KeyMap Int Bool
+      name slots _ [] acc =  acc
+      name slots env (v:vs) acc =  name slots env vs (key map put acc (env var slot env v) True)
 
 fn :: lower single case RNativeEnv RFnCase Bool Int RNativeCode => RNativeCode
       lower single case env (FnCase pats [] body) _ sp st =
@@ -5090,11 +5112,15 @@ fn :: lower single case RNativeEnv RFnCase Bool Int RNativeCode => RNativeCode
         arity = env arity env
         fail_lbl = nc lbl st
         move_args = is_last or (guards have otherwise guards)
-        bound_locals = name set of (collect pat list vars pats []) MapEmpty
+        names = collect pat list vars pats []
+        bound_locals = name set of names MapEmpty
+        taken =
+          | move_args => []
+          | otherwise => clause release ins env pats 0 (env borrow mask env (env fn name env)) (name slots env names MapEmpty) []
         st -> nc set lbl (fail_lbl + 1)
           -> lower pat list cond env pats 0 fail_lbl sp _
           -> lower pat list binds env pats 0 arity move_args sp _
-          -> lower case guards env guards bound_locals sp _
+          -> lower case guards env guards taken bound_locals sp _
           -> st4
         st4 -> nc emit list [NLabel fail_lbl, NClearLocals arity (nc max sp st4)] sp
 

@@ -31,6 +31,7 @@ automated_in:
   - tests/cases/perf/list_in_a_rebuilt_record_is_not_copied.ridgun
   - tests/cases/perf/list_taken_out_of_a_pair_grows_in_place.ridgun
   - tests/cases/perf/a_value_made_again_from_its_parts_keeps_its_list_growing_in_place.ridgun
+  - tests/cases/perf/a_branch_that_calls_its_own_function_keeps_its_list_growing_in_place.ridgun
   - tests/cases/variables/a_name_mentioned_again_further_out_in_one_expression_keeps_its_value.ridgun
   - tests/cases/perf/a_list_given_to_a_new_name_grows_in_place.ridgun
   - tests/cases/agents/a_list_given_to_a_new_name_grows_in_place_in_an_agent.ridgun
@@ -96,6 +97,7 @@ Values that move at their last use:
 | `tests/cases/lists/record_fields_stay_intact_when_a_field_is_taken.ridgun` | A field moves out of a record only when nothing else sees the record. The record of the caller, a second name, a later read of the same field and a branch that returns the record whole keep their values. |
 | `tests/cases/perf/list_taken_out_of_a_pair_grows_in_place.ridgun` | A list taken out of a constructor or a tuple in the parameters and put back longer grows in place: 200 000 steps of four forms within 3 s and 200 MB. |
 | `tests/cases/perf/a_value_made_again_from_its_parts_keeps_its_list_growing_in_place.ridgun` | A step that makes a value again (a constructor or a tuple from the parts of its parameter, `r with f = v` in a helper or in the loop) and a step that grows the list in it, in one expression; and a part given back by a helper and grown by its caller: 200 000 rounds of each form in 3 s and 200 MB. Three forms were quadratic up to 1.1.68.34 (FINDINGS B39); the other two keep their neighbours. |
+| `tests/cases/perf/a_branch_that_calls_its_own_function_keeps_its_list_growing_in_place.ridgun` | Alternatives whose branch calls its own function, with a condition that may fail and fall to the next branch: 100 000 rounds of two steps in 3 s and 200 MB, and the branch after a failed condition gets the values whole. Quadratic up to 1.1.68.35 (FINDINGS B41). |
 | `tests/cases/variables/a_name_mentioned_again_further_out_in_one_expression_keeps_its_value.ridgun` | A name given to a call nested in another, to a tuple, to both sides of `::`, to a guard inside a guard and to `|| e -> name` lines, and mentioned again further out, keeps its value: the moves count each mention once (FINDINGS B38). |
 | `tests/cases/perf/a_list_given_to_a_new_name_grows_in_place.ridgun` | A list given to a new name at its one mention grows in place: 200 000 steps of four forms (a tuple taken apart from an inlined call and from a call, a `mut` binding, a `let` of the name) end in 3 s and 60 MB; up to 1.1.63 each step copied the list (FINDINGS B30). Aspects: speed, memory, result. Not covered: a name given to a new name inside a `where` binding. |
 | `tests/cases/agents/a_list_given_to_a_new_name_grows_in_place_in_an_agent.ridgun` | The same four forms in the function an agent runs: three asks of 100 000 steps each end in 3 s (up to 1.1.63 about 63 s, FINDINGS B30). Aspects: context, speed, result. The state of the agent itself: `agents/the_state_of_an_agent_grows_in_place.ridgun`. |
