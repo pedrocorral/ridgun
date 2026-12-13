@@ -162,6 +162,25 @@ fn :: vars to expr list [String] => [RExpr]
       vars to expr list [] = []
       vars to expr list (v:vs) = [EVar v] :: (vars to expr list vs)
 
+-- The call of a lifted function on the values of a pipe or of a tuple taken apart by alternatives:
+-- the values are made first, in their order, then the captures are read, as the code is written
+-- (`e -> | ...`: the value, then the stage). The lifted function takes the captures first (a lambda
+-- value is the partial call of its captures), so with captures the values go through names of their
+-- own. Why: with the captures read first, a capture the value also reads (`class at s -> | Quote =>
+-- open s ...`) was not at its last mention, `s` was cloned into the call, and a state that keeps a
+-- list copied it at every step (OPT-023).
+fn :: lifted call String [RExpr] [RExpr] => RExpr
+      lifted call lname [] values =  ECall lname values
+      lifted call lname caps values =
+        stmts, refs = lifted value stmts lname values 0 [] []
+        EBlock (stmts :: [StmtExpr (ECall lname (caps :: refs))])
+
+fn :: lifted value stmts String [RExpr] Int [RStmt] [RExpr] => [RStmt] [RExpr]
+      lifted value stmts _ [] _ stmts refs =  (stmts, refs)
+      lifted value stmts lname (v:vs) i stmts refs =
+        n = ":val:" + lname + ":" + (int to str i)
+        lifted value stmts lname vs (i + 1) (stmts :: [StmtLet n v]) (refs :: [EVar n])
+
 fn :: build lambda call expr String [String] => RExpr
       build lambda call expr lname [] = EVar lname
       build lambda call expr lname caps = ECall lname (vars to expr list caps)
@@ -269,7 +288,7 @@ fn :: spread case Int RFnCase => RFnCase
 fn :: finish spread alternatives String [String] [RFnCase] [RExpr] Int [RFnDef] ([RType], Int) => RExpr Int [RFnDef]
       finish spread alternatives lname caps cases es1 cnt2 lifted2 (ty_vars, next_idx) =
         ret_var = TyVar (char from code (65 + (next_idx % 26)))
-        (ECall lname ((vars to expr list caps) :: es1), cnt2, lifted2 :: [FnDef lname ty_vars ret_var cases])
+        (lifted call lname (vars to expr list caps) es1, cnt2, lifted2 :: [FnDef lname ty_vars ret_var cases])
 
 fn :: lift spread alternatives (KeyMap String Bool) Int ([RFnCase], Int, [RFnDef]) [RExpr] => RExpr Int [RFnDef]
       lift spread alternatives locals my_id (cases, cnt1, lifted1) es =

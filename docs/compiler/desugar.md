@@ -39,6 +39,8 @@ The rows come from `parser.md`, where they were written; a function of the alter
 | `alternative case` | 156 | One of the functions of the row `alternative case` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
 | `vars to expr list` | 172 | `EVar` of each name. | Waits: `[EVar v] :: (rec)`. |
 | `capture pats` | 154 | The captured locals as the first parameters of a lifted function: a `PatVar` each. | |
+| `lifted call` | 172 | The call of a lifted function on the values of a pipe or of a tuple taken apart by alternatives. No captures: `ECall lname values`. With captures: a block that binds each value to a name of its own (`:val:<lname>:<i>`, in their order), then calls `lname` with the captures and those names. The value is made first, as the pipe is written, and a capture the value also reads is at its last mention (OPT-023 in compiler.md): up to 1.1.68.31 the captures came first, the capture was cloned, and a state that keeps a list was copied at each step of a pipe that is no tail call. | The names are unique in a clause: one lifted function for each place. |
+| `lifted value stmts` | 178 | The `let` of each value and the name that reads it, in their order. | `acc :: [x]`. |
 | `build lambda call expr` | 176 | No captured names: `EVar lname`. Else `ECall lname` with the captured names as arguments. | |  |
 | `make poly type vars` | 180 | Gives the type variables (`TyVar` of a letter) for the indexes `idx` to `count - 1` (code 65 + index modulo 26). | Waits: `[letter] :: (rec)`. The letters repeat after 26. |
 | `prepend ty var idx` | 185 | Puts a type in front of the list of a pair (types, index). | Put-back: `[t] :: xs` (short list). |
@@ -58,7 +60,7 @@ The rows come from `parser.md`, where they were written; a function of the alter
 | `lift expr list lambdas` | 269 | Lifts each expression of a list in turn; the counter and the lifted functions go from one to the next. Built in order with an accumulator: n expressions cost n steps. | |  |
 | `wilds` | 272 | `n` patterns `_`, in front of `acc`. | Tail call. A twin of `cover wilds` (cover.ridgun); kept by this move. |
 | `spread case` | 276 | One of the functions of the row `alternatives spread` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
-| `finish spread alternatives` | 281 | One of the functions of the row `alternatives spread` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
+| `finish spread alternatives` | 288 | One of the functions of the row `alternatives spread` of `parser.md` (Guards with `=>` and pattern alternatives); its call is `lifted call`. |  |
 | `lift spread alternatives` | 290 | One of the functions of the row `alternatives spread` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
 | `wrap lift form` | 299 | Puts the lifted arguments back into their form (`EForm k`). |  |
 | `wrap lift call` | 302 | Builds `ECall fn_name` from the lifted arguments. | |  |

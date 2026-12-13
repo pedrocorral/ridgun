@@ -1,6 +1,6 @@
 -- @tests TS-COMP-011
 -- aspect: speed, memory
--- case: a list mentioned once in each branch of a guard, and nowhere outside the guards, gives its value away in the branch that runs: 200 000 steps of `xs :: [n]` grow it in place, in little time. The names that move are `RMoveOnce`, one set for each reason; up to 1.1.68 the names of a branch were in one set with the prefix `#br`
+-- case: a list mentioned once in each branch of a guard, and nowhere outside the guards, gives its value away in the branch that runs: 200 000 steps of `xs :: [n]` grow it in place, in little time. The branch that runs follows its condition, and nothing after the guard mentions the list (`RMoveAt`); up to 1.1.68.31 the names that moved were sets, one for each reason
 -- source: FINDINGS B30, E37; FR-COMP-031
 -- max-rss-mb: 60
 -- max-ms: 3000

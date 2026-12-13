@@ -315,9 +315,10 @@ fn :: norm pipe step RExpr RExpr (KeyMap String [RArityEntry]) => RExpr
         | otherwise => EForm FChain ([norm expr head_e arities, norm expr left_e arities] :: (norm expr list args arities))
       norm pipe step left_e (ECall fn_name args) arities =
         | str starts with fn_name "__rg_lambda_" =>
-          -- a lambda or pattern alternatives that captured names (FR-COMP-038): the captures come
-          -- first and the value of the pipeline last, as the lifted function takes them
-          ECall fn_name ((norm expr list args arities) :: [norm expr left_e arities])
+          -- a lambda or pattern alternatives that captured names (FR-COMP-038): the lifted function
+          -- takes the captures first and the value of the pipeline last; the value is made first
+          -- (`lifted call`)
+          lifted call fn_name (norm expr list args arities) [norm expr left_e arities]
         | has placeholder arg args =>
           norm call fn_name (replace placeholder arg args left_e) arities
         | (lookup arity in arities fn_name) == (0 - 2) =>

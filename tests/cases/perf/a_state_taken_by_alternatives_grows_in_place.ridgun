@@ -1,0 +1,36 @@
+-- @tests TS-COMP-011
+-- aspect: speed, memory, result
+-- case: `next = (kind of s) -> | 0 => grow s 1 | ...`, a pipe that is no tail call, reads the state for the value of the pipe and captures it for the alternatives; the value is made first and the capture is the last mention, so 200 000 steps grow the list in place. Up to 1.1.68.31 the lifted function took its captures first, the capture was read before the value, `s` was cloned, and the list was copied at every step (a tail call deferred the plain capture and did not copy)
+-- source: OPT-023 (docs/compiler/compiler.md); `lifted call` (desugar); FR-COMP-047 point 13; TASK-0178
+-- max-rss-mb: 80
+-- max-ms: 3000
+-- expect-output:
+--   200000
+--   399999
+
+type St = st_at: Int, st_n: Int, st_made: [Int]
+
+fn :: kind of St => Int
+      kind of s =  (st_at s) % 3
+
+fn :: grow St Int => St
+      grow (St at n made) k =  St (at + 1) n ([k] :: made)
+
+fn :: step St => St
+      step s =
+        next =  (kind of s) ->
+          | 0 => grow s 1
+          | 1 => grow s 2
+          | otherwise => grow s 3
+        next
+
+fn :: run St => St
+      run s =
+        | (st_at s) >= (st_n s) => s
+        | otherwise => run (step s)
+
+fn :: main => ()
+      main =
+        made = st_made (run (St 0 200000 []))
+        echo (list len made)
+        echo (made fold (acc k => acc + k) 0)

@@ -1,0 +1,37 @@
+-- @tests TS-COMP-011
+-- aspect: result, neighbours
+-- case: a parameter given as a plain argument of a self tail call and read again inside a later argument (`walk cs targets (over targets c acc)`) keeps its value in both: the tail call reads the plain one after the others (it defers it), so the inner call must not take it. The same in a call that is no tail call, with the plain argument first and last. A list taken by a borrowing callee in place and given whole in the same call keeps its value too. Seen while writing the last-use move (1.1.68.32): the runner of the cases, built with it, lost its list of targets after the first case
+-- source: OPT-023 (docs/compiler/compiler.md); `tco deferred vars`; TASK-0178
+-- expect-output:
+--   [4, 5, 6]
+--   ([3], [3, 3])
+--   ([3, 3], [3])
+--   [1, 2, 3, 1]
+--   [1, 2, 3]
+
+fn :: over [String] String [Int] => [Int]
+      over ts c acc =  acc :: [(list len ts) + (str len c)]
+
+fn :: walk [String] [String] [Int] => [Int]
+      walk [] _ acc =  acc
+      walk (c:cs) targets acc =  walk cs targets (over targets c acc)
+
+fn :: pair [Int] [Int] => [Int] [Int]
+      pair a b =  (a, b)
+
+fn :: lens [String] => [Int]
+      lens ts =  [list len ts]
+
+fn :: both [Int] [Int] => [Int]
+      both [] ys =  ys
+      both (h:_) ys =  ys :: [h]
+
+fn :: main => ()
+      main =
+        targets = ["x", "y", "z"]
+        echo (walk ["a", "bb", "ccc"] targets [])
+        echo (pair (lens targets) (over targets "" (lens targets)))
+        echo (pair (over targets "" (lens targets)) (lens targets))
+        xs = [1, 2, 3]
+        echo (both xs xs)
+        echo xs

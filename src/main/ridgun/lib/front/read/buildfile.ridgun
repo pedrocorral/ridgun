@@ -23,6 +23,7 @@ module :: buildfile
 -- tool that needs it as a value says so, with its place. `FileValueError`: the file does not parse.
 type RFileValue = FileValue String RExpr Int Int | FileCode String Int Int String | FileValueError String
 
+-- @implements FR-TOOL-007
 fn :: file values String String => [RFileValue]
       file values path src =
         s_fns, _ = parse items loop (declaration tokens (tokenize file path src)) [] [] (Scope "" "" False)

@@ -1,0 +1,25 @@
+-- @tests TS-COMP-011
+-- aspect: speed, memory, result
+-- case: a record that keeps a list is read (`size x`) and then given to its step (`step x`) in the next statement; it gives its value at that last mention, through a function value, so 200 000 steps grow the list in place. Up to 1.1.68.31 a name moved only at its one mention in the clause: the step got a clone, the list had two holders and was copied at every step
+-- source: OPT-023 (docs/compiler/compiler.md); FR-COMP-047 point 13; TASK-0178
+-- max-rss-mb: 80
+-- max-ms: 3000
+-- expect-output:
+--   200000
+
+type St = st_at: Int, st_n: Int, st_made: [Int]
+
+fn :: tick St => St
+      tick (St at n made) =
+        | at >= n => St at n made
+        | otherwise => St (at + 1) n ([at] :: made)
+
+fn :: settle St (St => St) (St => Int) => St
+      settle x step size =
+        before = size x
+        y = step x
+        | (size y) == before => y
+        | otherwise => settle y step size
+
+fn :: main => ()
+      main =  echo (list len (st_made (settle (St 0 200000 []) tick st_at)))

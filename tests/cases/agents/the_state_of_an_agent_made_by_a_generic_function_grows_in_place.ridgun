@@ -13,7 +13,7 @@ fn :: keep [Int] Int => [Int] Int
         ys = held :: [i]
         (ys, list len ys)
 
-fn :: started (S Int => S Int) S => (Agent Int Int S)
+fn :: started (S Int => S Int) S => Agent Int Int S
       started f s =  agent f s
 
 fn :: asked (Agent Int Int) Int Int => Int

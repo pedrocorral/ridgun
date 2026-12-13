@@ -436,16 +436,16 @@ fn :: share cons case [RPattern] [RGuard] RExpr => RFnCase
         share cons apply pats guards body (share cons names (pat list cons cands pats []) bound [])
 
 
--- ── OPT-023: the only use of a name moves instead of cloning ──────────────
+-- ── OPT-023: the last use of a name moves instead of cloning ──────────────
 -- `st1 = f st x` clones `st` into the argument, so the callee sees two owners and an in-place
 -- update inside it (`ins :: [one]`) copies. A chain of such states made every step cost the size of
 -- the state: lowering a list literal of 32 000 numbers took 10 s. Here, in a clause, a name that
--- is bound once (a parameter the function owns, or a `let`) and mentioned once, as a plain
--- argument of a call written as `let` (not the last statement: that call is a tail call and moves
--- its arguments already), becomes `#move name`: lowering loads the slot and empties it. Only calls of
--- user functions with all their arguments (the arguments of the positions the callee owns), and
--- constructors. Not rewritten: conditions of guards (a failed guard goes on to the next clause, which
--- would read the name again), the right sides of `where`, and anything below a call.
-fn :: move once cases [RFnCase] String RFnFacts => [RFnCase]
-      move once cases cs name fam =  cs map (c => move once case c name fam)
+-- is bound once (a `let`, a parameter the function owns, a part a pattern names) becomes
+-- `#move name` at a mention that takes a value (an argument a callee keeps, a part of a constructor
+-- or a tuple, an operand of `::`, a binding) when no mention of it follows in the order the code
+-- runs (`RMoveAt`): lowering loads the slot and empties it. Not rewritten: conditions of guards (a
+-- failed guard goes on to the next clause, which would read the name again), the right sides of
+-- `where`, and anything below a call that keeps nothing.
+fn :: move last cases [RFnCase] String RFnFacts => [RFnCase]
+      move last cases cs name fam =  cs map (c => move last case c name fam)
 

@@ -1695,54 +1695,109 @@ fn :: prim type tag id String       => Int
       prim type tag id "Tensor_GPU" =  5
       prim type tag id _            =  0
 
--- The names that give their value away at their one mention, one set for each reason: bound once and
--- mentioned once in the clause (`MoveOnce`'s first set); a tensor a fused expression of the branch
--- that runs reads once (the second, looked at only by the leaves of a fused expression); a name
--- mentioned once in the branch that runs and nowhere outside the guards (the third).
-type RMoveOnce = MoveOnce (KeyMap String Bool) (KeyMap String Bool) (KeyMap String Bool)
+-- ── OPT-023: a name gives its value at its last mention ──
+-- `MoveAt cands locals after`: the names the clause binds once and owns (`cands`), the names it binds
+-- (`locals`), and how many times each name is mentioned after the mention in hand, in the order the
+-- code runs (`after`). A candidate gives its value away at a mention that takes a value when no
+-- mention follows it: nothing reads the name again, so its clone and its drop are one move.
+-- The order is the one the lowering follows: the statements of a block one after the other, a
+-- condition before its branch (the conditions after it do not run when the branch does), the
+-- computed arguments of a call left to right with its plain locals in their place or after them
+-- (`move args back`), then the callee and the locals a borrowing callee reads in place
+-- (`NPeekSlot`) while it runs, the left operand of `::` before the right one. Up to 1.1.68.31 a name moved only at its one mention in the clause:
+-- `before = size x` then `step x` cloned `x`, a state that keeps a list had two holders, and each
+-- step copied the list (the reader of step 1 took the square of the length of the file).
+type RMoveAt = MoveAt (KeyMap String Bool) (KeyMap String Bool) (KeyMap String Int)
 
-fn :: moves in fuse RMoveOnce String => Bool
-      moves in fuse (MoveOnce o f _) u =  (name set has o u) or (name set has f u)
+fn :: move after RMoveAt [RExpr] => RMoveAt
+      move after (MoveAt c l after) es =  MoveAt c l (move count uses es after)
 
-fn :: move fuse leaves [RExpr] RMoveOnce [RExpr] => [RExpr]
+fn :: move locals RMoveAt => KeyMap String Bool
+      move locals (MoveAt _ l _) =  l
+
+-- True when the name gives its value away at the mention in hand.
+fn :: move gives String RMoveAt => Bool
+      move gives u (MoveAt c _ after) =  (name set has c u) and (str int map lookup after u) < 1
+
+-- A fused expression reads its leaves together: a leaf gives its value when its name is no other
+-- leaf and nothing after reads it (the count holds the leaves and what follows).
+fn :: move fuse leaves [RExpr] RMoveAt [RExpr] => [RExpr]
       move fuse leaves [] _ acc =  acc
-      move fuse leaves (leaf:ls) once acc =  leaf ->
-        | EVar u and (moves in fuse once u) => move fuse leaves ls once (acc :: [EForm FMove [EVar u]])
-        | otherwise => move fuse leaves ls once (acc :: [leaf])
+      move fuse leaves (leaf:ls) (MoveAt c l seen) acc =  leaf ->
+        | EVar u and (name set has c u) and (str int map lookup seen u) == 1 => move fuse leaves ls (MoveAt c l seen) (acc :: [EForm FMove [EVar u]])
+        | otherwise => move fuse leaves ls (MoveAt c l seen) (acc :: [leaf])
 
-fn :: move callee ok String Int RFnFacts => Bool
-      move callee ok f n fam =
-        | (str len f) == 0 => False
-        | str starts with f "__" => False
-        | is upper ident f => True
-        | otherwise => (fact arity fam f) == n
+-- The borrow mask of a call that keeps its arguments, -1 for one that does not: a function of the
+-- program called with all its arguments (its mask) or with fewer (the closure keeps them all: 0), a
+-- constructor (0), a function value a local names (0: a function called as a value borrows
+-- nothing). What the lowering does not make as a call (`made as a call`) keeps nothing: a builtin
+-- only reads its arguments, a tensor helper reads its operand where it is.
+fn :: move callee mask String Int RMoveAt RFnFacts => Int
+      move callee mask f n at fam =
+        | (str len f) == 0 => -1
+        | name set has (move locals at) f => 0
+        | is upper ident f => 0
+        | not (made as a call f) => -1
+        | (fact arity fam f) == n => non neg int (fact borrow mask fam f)
+        | (fact arity fam f) > n => 0
+        | otherwise => -1
 
--- True when the name gives its value away at its one mention.
-fn :: move gives String RMoveOnce => Bool
-      move gives u (MoveOnce o _ b) =  (name set has o u) or (name set has b u)
+fn :: move own RExpr RMoveAt RFnFacts => RExpr
+      move own e at fam =  e ->
+        | EVar u and move gives u at => EForm FMove [EVar u]
+        | otherwise => move expr e at fam
 
-fn :: move own RExpr RMoveOnce RFnFacts => RExpr
-      move own e once fam =  e ->
-        | EVar u and move gives u once => EForm FMove [EVar u]
-        | otherwise => move expr e once fam
+-- The arguments of a call or the items of a tuple, the last first. The computed ones are made left
+-- to right. One that is a plain local is read in its place, or after the others when it is a
+-- parameter a later argument reads (a self tail call defers it, `tco deferred vars`): so a plain
+-- local moves only when no other argument names it (`all` counts every argument once), and a
+-- computed argument sees as after it the computed ones on its right and every plain local of the
+-- call (`at`). A local in a borrowed position is read in place while the call runs: it stays.
+fn :: move args back [RExpr] Int Int RMoveAt RMoveAt RFnFacts => [RExpr] RMoveAt
+      move args back [] _ _ at _ _ =  ([], at)
+      move args back (a:as) mask i at all fam =
+        rest, at_rest = move args back as mask (i + 1) at all fam
+        moved =  a ->
+          | EVar u and borrow bit mask i and name set has (move locals at) u => EVar u
+          | EVar u and move alone gives u all => EForm FMove [EVar u]
+          | EVar u => EVar u
+          | otherwise => move own a at_rest fam
+        ([moved] :: rest, move after at_rest [a])
 
--- Only the arguments in the positions the callee owns: a borrowed position takes a plain variable as it is.
-fn :: move args [RExpr] Int Int RMoveOnce RFnFacts [RExpr] => [RExpr]
-      move args [] _ _ _ _ acc =  acc
-      move args (a:as) mask i once fam acc =  a ->
-        | EVar u and borrow bit mask i => move args as mask (i + 1) once fam (acc :: [EVar u])
-        | otherwise => move args as mask (i + 1) once fam (acc :: [move own a once fam])
+-- True when the name is a candidate mentioned once in what the count holds: the mention in hand.
+fn :: move alone gives String RMoveAt => Bool
+      move alone gives u (MoveAt c _ seen) =  (name set has c u) and (str int map lookup seen u) == 1
 
--- The mentions that take the value: an argument a callee owns, a part of a constructor or of
--- a tuple, an operand of `::`, at any depth through those forms.
-fn :: move expr RExpr RMoveOnce RFnFacts => RExpr
-      move expr (EForm (FFuse code) leaves) once _ =  EForm (FFuse code) (move fuse leaves leaves once [])
-      move expr (EForm (FTupleTaken n) (e:[])) once fam =  EForm (FTupleTaken n) [move expr e once fam]
-      move expr (ECall f args) once fam =
-        | move callee ok f (list len args) fam => ECall f (move args args (non neg int (fact borrow mask fam f)) 0 once fam [])
-        | otherwise => ECall f args
-      move expr (EBin OpConcat l r) once fam =  EBin OpConcat (move own l once fam) (move own r once fam)
-      move expr (ETuple elems) once fam =  ETuple (elems map (e => move own e once fam))
+fn :: move plain args [RExpr] => [RExpr]
+      move plain args args =  args filter (| EVar _ => True | otherwise => False)
+
+-- The arguments of a call, then the callee and the locals a borrowing callee reads in place, which
+-- are read while the call runs.
+fn :: move items [RExpr] Int RMoveAt RFnFacts => [RExpr]
+      move items args mask at fam =
+        moved, _ = move args back args mask 0 (move after at (move plain args args)) (move after at args) fam
+        moved
+
+fn :: move call args String [RExpr] Int RMoveAt RFnFacts => [RExpr]
+      move call args f args mask at fam =  move items args mask (move after at ([EVar f] :: (borrow peeked args args mask (move locals at) 0 []))) fam
+
+-- The mentions that take the value: an argument a callee keeps (a function of the program, a
+-- constructor, a function value), a part of a tuple, an operand of `::`, at any depth through those
+-- forms.
+fn :: move expr RExpr RMoveAt RFnFacts => RExpr
+      move expr (EForm (FFuse code) leaves) at _ =  EForm (FFuse code) (move fuse leaves leaves (move after at leaves) [])
+      move expr (EForm (FTupleTaken n) (e:[])) at fam =  EForm (FTupleTaken n) [move expr e at fam]
+      -- a block or a guard that gives a value runs whole before what follows it
+      move expr (EBlock stmts) at fam =  move body (EBlock stmts) at fam
+      move expr (EGuard gs) at fam =  move body (EGuard gs) at fam
+      -- an application of a value (`lower chain`): the value, then the arguments, all kept by the call
+      move expr (EForm FChain items) at fam =  EForm FChain (move items items 0 at fam)
+      move expr (ECall f args) at fam =
+        mask = move callee mask f (list len args) at fam
+        | mask < 0 => ECall f args
+        | otherwise => ECall f (move call args f args mask at fam)
+      move expr (EBin OpConcat l r) at fam =  EBin OpConcat (move own l (move after at [r]) fam) (move own r at fam)
+      move expr (ETuple elems) at fam =  ETuple (move items elems 0 at fam)
       move expr e _ _ =  e
 
 fn :: move bump (KeyMap String Int) String => KeyMap String Int
@@ -1829,81 +1884,50 @@ fn :: move part names [RPattern] [String] => [String]
       move part names ((PatVar _):ps) acc =  move part names ps acc
       move part names (p:ps) acc =  move part names ps (move part pat names p acc)
 
--- The names bound once and mentioned once.
-fn :: move pick once [String] (KeyMap String Int) (KeyMap String Int) (KeyMap String Bool) => KeyMap String Bool
-      move pick once [] _ _ acc =  acc
-      move pick once (n:ns) uses binders acc =
-        | (str int map lookup uses n) == 1 and (str int map lookup binders n) == 1 => move pick once ns uses binders (name set add acc n)
-        | otherwise => move pick once ns uses binders acc
+-- The candidates bound once.
+fn :: move bound once [String] (KeyMap String Int) (KeyMap String Bool) => KeyMap String Bool
+      move bound once [] _ acc =  acc
+      move bound once (n:ns) binders acc =
+        | (str int map lookup binders n) == 1 => move bound once ns binders (name set add acc n)
+        | otherwise => move bound once ns binders acc
 
 -- A binding, `let` or `mut`, gives its value to its name: a name that is all the value gives its
 -- value away there (`move own`), as an operand of `::` does. `ys = xs`, `mut ys = xs`, the binds
 -- of an inlined call (`:inl-grow:xs = xs`) and the tuple of `ys, j = grow xs k` cloned `xs`, the
 -- list had two holders, and `ys :: [k]` copied it every step: the square of the length.
-fn :: move stmt RStmt RMoveOnce RFnFacts => RStmt
-      move stmt (StmtMut v (EForm (FFuse code) leaves)) once _ =  StmtMut v (EForm (FFuse code) (move fuse leaves leaves once []))
-      move stmt (StmtMut v e) once fam =  StmtMut v (move own e once fam)
-      move stmt (StmtLet v e) once fam =  StmtLet v (move own e once fam)
+fn :: move stmt RStmt RMoveAt RFnFacts => RStmt
+      move stmt (StmtMut v e) at fam =  StmtMut v (move own e at fam)
+      move stmt (StmtLet v e) at fam =  StmtLet v (move own e at fam)
       move stmt s _ _ =  s
 
-fn :: move stmts [RStmt] [RStmt] RMoveOnce RFnFacts => [RStmt]
-      move stmts [] acc _ _ =  acc
-      move stmts ((StmtExpr e):[]) acc once fam =  acc :: [StmtExpr (move body e once fam)]
-      move stmts (s:ss) acc once fam =  move stmts ss (acc :: [move stmt s once fam]) once fam
+-- The statements of a block, the last first: each sees the mentions of the statements after it.
+fn :: move stmts back [RStmt] RMoveAt RFnFacts => [RStmt] RMoveAt
+      move stmts back [] at _ =  ([], at)
+      move stmts back ((StmtExpr e):[]) at fam =  ([StmtExpr (move body e at fam)], move after at [e])
+      move stmts back (st:ss) at fam =
+        rest, at_rest = move stmts back ss at fam
+        ([move stmt st at_rest fam] :: rest, move after at_rest (stmt kids [st] []))
 
-fn :: move branch RGuard RMoveOnce RFnFacts => RGuard
-      move branch (GuardBranch c b) once fam =  GuardBranch c (move body b once fam)
+-- A body: the statements of a block in order, the branch of each guard after its condition, the
+-- body of a `where` before its bindings are read.
+fn :: move body RExpr RMoveAt RFnFacts => RExpr
+      move body (EBlock stmts) at fam =
+        moved, _ = move stmts back stmts at fam
+        EBlock moved
+      move body (EGuard gs) at fam =  EGuard (gs map (| GuardBranch c b => GuardBranch c (move body b at fam)))
+      move body (EWhere b binds) at fam =  EWhere (move body b (move after at (binds map (| WhereBind e _ _ => e))) fam) binds
+      move body e at fam =  move expr e at fam
 
-fn :: move branches [RGuard] RMoveOnce RFnFacts => [RGuard]
-      move branches gs once fam =  gs map (g => move branch g once fam)
-
-fn :: move body RExpr RMoveOnce RFnFacts => RExpr
-      move body (EBlock stmts) once fam =  EBlock (move stmts stmts [] once fam)
-      move body (EGuard gs) once fam =  EGuard (move branches gs once fam)
-      move body (EWhere b binds) once fam =  EWhere (move body b once fam) binds
-      move body e once fam =  move expr e once fam
-
-fn :: move fuse pick [String] (KeyMap String Int) (KeyMap String Int) (KeyMap String Bool) => KeyMap String Bool
-      move fuse pick [] _ _ acc =  acc
-      move fuse pick (n:ns) uses binders acc =
-        | (str int map lookup uses n) == 1 and (str int map lookup binders n) == 1 => move fuse pick ns uses binders (name set add acc n)
-        | otherwise => move fuse pick ns uses binders acc
-
-fn :: move fuse once RExpr [String] (KeyMap String Int) RMoveOnce => RMoveOnce
-      move fuse once b cands binders (MoveOnce o f br) =  MoveOnce o (move fuse pick cands (move count uses [b] MapEmpty) binders f) br
-
-fn :: move branch once [String] (KeyMap String Int) (KeyMap String Int) (KeyMap String Int) RMoveOnce => RMoveOnce
-      move branch once cands in_b binders outside (MoveOnce o f br) =  MoveOnce o f (move branch pick cands in_b binders outside br)
-
-fn :: move branch pick [String] (KeyMap String Int) (KeyMap String Int) (KeyMap String Int) (KeyMap String Bool) => KeyMap String Bool
-      move branch pick [] _ _ _ acc =  acc
-      move branch pick (n:ns) in_b binders outside acc =
-        | (str int map lookup in_b n) == 1 and (str int map lookup binders n) == 1 and (str int map lookup outside n) < 1 => move branch pick ns in_b binders outside (name set add acc n)
-        | otherwise => move branch pick ns in_b binders outside acc
-
--- A tensor a fused expression reads may move when it is mentioned once in the branch that runs
--- (FR-COMP-031): the branches of a clause exclude each other, and a condition is over before its
--- branch starts. Such names are in the second set of `RMoveOnce`; only the leaves of a fused
--- expression look at them. With one owner the tensor takes the result in place (`rg_fuse_take`,
--- fuse.ll). A name mentioned once in the branch that runs, and nowhere outside the guards, also gives
--- its value away at that mention (the third set): the conditions are over before the branch starts
--- and the other branches do not run.
-fn :: move fuse branch RGuard [String] (KeyMap String Int) (KeyMap String Int) RMoveOnce RFnFacts => RGuard
-      move fuse branch (GuardBranch c b) cands binders outside once fam =
-        in_b = move count uses [b] MapEmpty
-        GuardBranch c (move body b (move branch once cands in_b binders outside (move fuse once b cands binders once)) fam)
-
-fn :: move once case RFnCase String RFnFacts => RFnCase
-      move once case (FnCase pats guards body) name fam =
+fn :: move last case RFnCase String RFnFacts => RFnCase
+      move last case (FnCase pats guards body) name fam =
         mask = non neg int (fact borrow mask fam name)
         everything = (guard kids guards []) :: [body]
-        uses = move count uses everything MapEmpty
         binders = move count binders everything (move count pat names (collect pat list vars pats []) MapEmpty)
-        owned = move owned params pats 0 mask []
-        cands = (move let names everything []) :: owned :: (move part names pats [])
-        once = MoveOnce (move pick once cands uses binders MapEmpty) MapEmpty MapEmpty
-        outside = move count uses [body] MapEmpty
-        FnCase pats (guards map (g => move fuse branch g cands binders outside once fam)) (move body body (move fuse once body cands binders once) fam)
+        lets = move let names everything []
+        cands = (lets :: (move owned params pats 0 mask [])) :: (move part names pats [])
+        locals = name set of (lets :: (collect pat list vars pats [])) MapEmpty
+        at = MoveAt (move bound once cands binders MapEmpty) locals MapEmpty
+        FnCase pats (guards map (| GuardBranch c b => GuardBranch c (move body b at fam))) (move body body at fam)
 
 -- ── Tensor element access by element kind (FR-COMP-020) ──────
 -- The type checker reports the element kind of each tensor variable
@@ -4428,7 +4452,13 @@ fn :: is gt pseudo name String => Bool
 -- position as `NTailCallFn` (OPT-019).
 fn :: is plain call target RNativeEnv String [RExpr] (KeyMap String Bool) => Bool
       is plain call target env fname args bound_locals =
-        (not (name set has bound_locals fname)) and (not (is upper ident fname)) and (call id of fname) < 0 and (not (is agent call name fname)) and (not (is gt pseudo name fname)) and fname != "sys_os" and fname != "sys_arch" and (list len args) == (env fn arity env fname) and (not ((env has field env fname) and (env fn arity env fname) == 1 and (list len args) > 1))
+        (not (name set has bound_locals fname)) and (not (is upper ident fname)) and (made as a call fname) and (list len args) == (env fn arity env fname) and (not ((env has field env fname) and (env fn arity env fname) == 1 and (list len args) > 1))
+
+-- A name the lowering makes as a call of a function of the program, by the name alone: not a
+-- builtin, an agent operation, a tensor helper it writes as instructions (which read their
+-- operands where they are, `NGtConv`, `NIsList`), or the zero-argument questions of the system.
+fn :: made as a call String => Bool
+      made as a call fname =  (call id of fname) < 0 and (not (is agent call name fname)) and (not (is gt pseudo name fname)) and fname != "sys_os" and fname != "sys_arch"
 
 fn :: is direct call target RNativeEnv String [RExpr] (KeyMap String Bool) => Bool
       is direct call target env fname args bound_locals =
@@ -5025,7 +5055,7 @@ fn :: lower fndef RFnDef (KeyMap String Int) (KeyMap String Int) RFnFacts (KeyMa
       lower fndef (FnDef name params ret raw_cases) str_map fn_id_map fn_arity_map heavy_set field_map elem_tbl holder =
         cases1 = share cons cases (maybe wrap unit cases name ret fn_arity_map raw_cases)
         cases2 = take field cases cases1 name fn_arity_map field_map
-        cases = move once cases cases2 name fn_arity_map
+        cases = move last cases cases2 name fn_arity_map
         fid = lookup fn id map fn_id_map name
         arity = infer fndef arity params cases
         all_locals = collect cases all locals cases []
