@@ -79,7 +79,9 @@ are files of the runtime library, compiled with the program like the prelude. It
 operation: stage 8 does. It runs no optimisation and no reachability.
 
 ## Stage 8 — optimise (`middle/opt/…`): M to M, one pass each
-Order: `inline`, `loops`, `reach`, `own`. `own` is last because it is the only one that counts uses.
+Order: `open calls` (`inline`, `simplify`, `specialise`, until nothing changes), `loops`, `reach`,
+`own`. `own` is last because it is the only one that counts uses. `simplify`, `specialise` and what
+the catalog of optimizations asks of `own` and of the back end are in `16-optimizations.md`.
 
 ### Ownership (`own`) — the one home of FR-COMP-002
 Every clone, move, borrow, drop and in-place reuse of the program is written here. The method is
@@ -90,7 +92,8 @@ reference counting placed by liveness, with borrowed parameters and reuse (Ullri
 2. **How each parameter is taken**: `owned` (the callee must free or pass it on) or `borrowed` (the
    caller keeps it). A fixed point over the components of the call graph: start with every parameter
    borrowed; a parameter becomes owned when the body returns it, stores it in a value, captures it,
-   passes it to an owned parameter, or writes it in place. Functions that can be called through a
+   passes it to an owned parameter, writes it in place, or when a tail call gives it a variable the
+   caller owns (16, R2). A tensor write does not make it owned (16, R5). Functions that can be called through a
    closure, and exported ones, take everything owned (one calling rule for unknown callers).
 3. **Liveness.** One backward fold over the body gives, for each point, the variables used later.
    `Join` bodies are not recursive, so one pass is exact.
@@ -102,15 +105,16 @@ reference counting placed by liveness, with borrowed parameters and reuse (Ullri
      `Switch`, a variable live before it and dead in one arm gets its `Dec` at the start of that arm.
    - `Ret v`: nothing for `v` (returned without a count, as the requirement says).
 5. **Reuse.** A `Dec x` followed on the same path by a `Make` of the same size becomes `Reuse x …`:
-   the runtime writes in place when `x` is the only owner, else allocates. In-place writes of tensors
-   and of `mut` fields (FR-COMP-037) are the same rule: the write takes its target owned.
+   the runtime writes in place when `x` is the only owner, else allocates. A write of a `mut` field
+   (FR-COMP-037) is the same rule: the write takes its target owned. A tensor is written through (16,
+   R5). The parts of a value at its last use are taken (16, R4). A built-in says how it takes each
+   parameter in its row (16, R3).
 6. **Cancel.** An `Inc x` and a `Dec x` with nothing between them that can free `x` are removed.
 What FR-COMP-002 calls RMM1 (no counter touched when the flow is known) is the result of steps 2, 4
 and 6 on such code; RMM2 is what remains. It is one algorithm, not two sets of mechanisms.
-**Open point for the owner:** the text of FR-COMP-002 describes an alias table (`RCmmAlias`) and
-`rg_cmm_drop_unless`. Neither is in the sources or the runtime today. Either the requirement is
-rewritten to state the behaviour (what is counted, when, the traces of its AC2) or the table is
-built. The traces of AC2 are the acceptance test of this pass in both cases.
+**Decided:** FR-COMP-002 is rewritten in step 4 to state the behaviour (what is counted, when, the
+traces of its AC2). The alias table (`RCmmAlias`) and `rg_cmm_drop_unless` it names are in no source
+and are not built. The traces of AC2 are the acceptance test of this pass.
 **Replaces:** the eleven mechanisms of 00 C6; 276 hand-written memory instructions; the borrow masks
 with their exclusion lists; the plain and tail copies of the drop logic.
 
@@ -166,7 +170,7 @@ Checked after each pass in the test build: each variable defined once and before
 `Jump` goes to a `Join` that encloses it with the right number of atoms; every body ends in `Ret`,
 `TailCall`, `Jump` or `Stop`; after `own`, on every path each owned counted variable is given away or
 `Dec`'d exactly once. The last check finds a leak or a double free at build time, at the function
-that has it.
+that has it. In every pass: no `Let v (Call …)` is followed by `Ret v`; it is a `TailCall` (16, R1).
 
 ## Cost
 Lowering and each pass are linear in the size of M, except the two fixed points (parameter modes,

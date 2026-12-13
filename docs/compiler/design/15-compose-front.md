@@ -1,7 +1,7 @@
 ---
 id: DESIGN-COMP-15
 title: The composition of stages 1, 2 and 3 — tokens, layout, the surface tree and the declarations, worked out to the function
-status: proposed
+status: accepted
 related: [ADR-0047, ADR-0031, ADR-0036, ADR-0028, FR-COMP-039, FR-COMP-041, DESIGN-COMP-STONE, DESIGN-COMP-04, DESIGN-COMP-09]
 read_when: Before writing any function of the lexer, of the layout, of the parser, or of the stage that makes the symbols, the scopes and the signatures.
 ---
@@ -150,5 +150,5 @@ questions asked of `Cursor`. The graph of files and the closure of `export` are 
 **In 09.** `closure from` gets its row. A `line` may name the results of its steps and end in a
 constructor (a rule of grammar "in a row").
 
-**Not settled here:** the column rule for blocks and items needs its sentence in FR-COMP-041 (04,
-open point 1).
+**Decided** (04): the column rule is one for options, blocks, clauses and items. FR-COMP-041 gets its
+sentence in step 1.

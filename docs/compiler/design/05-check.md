@@ -72,8 +72,9 @@ A constraint is stored in `waiting` under the `Meta`s it needs, and tried again 
   type: nothing. When `have` is still a `Meta`: wait. This is `hold`; it is never part of `unify`.
 
 ### The end of a function
-The order is `settle` of 11: everything that can move by itself; then each `Member` that still waits
-for a wanted type becomes an equation; only then the default.
+The order is the nesting of `settle` in 11: everything that follows from what is written; then a
+`Member` whose wanted type nobody declared becomes an equation; then the default; last, a `Member`
+whose type had is still unknown takes the type wanted.
 
 1. Run the waiting constraints until nothing changes.
 2. Apply the **one** default (ADR-0029 point 7): a meta with `In` that holds `Int` becomes `Int`.

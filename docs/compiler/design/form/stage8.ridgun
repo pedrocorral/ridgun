@@ -6,6 +6,7 @@ type Program = Program [MFn]
 type Modes   = Modes Int
 type Live    = Live Int
 type Shape   = Shape Int
+type Site    = Site Int Int Int
 
 fn :: functions Program  => [MFn]
       functions (Program fs) =  fs
@@ -25,6 +26,20 @@ fn :: calls of Program => [Int Int]
       calls of _       =  []
 fn :: inline into Program Int => Program
       inline into p       _   =  p
+fn :: known values MFn => MFn
+      known values f   =  f
+fn :: rebuilt values MFn => MFn
+      rebuilt values f   =  f
+fn :: unused values MFn => MFn
+      unused values f   =  f
+fn :: size of MFn => Int
+      size of f   =  body f
+fn :: known function sites Program [Shape] => [Site]
+      known function sites _       _       =  []
+fn :: copy for Program Site => Program
+      copy for p       _    =  p
+fn :: calls left Program => Int
+      calls left _       =  0
 fn :: join loops MFn => MFn
       join loops f   =  f
 fn :: guard in place MFn => MFn
@@ -45,6 +60,8 @@ fn :: live after MFn => Live
       live after _   =  Live 0
 fn :: place counts MFn Live Modes => MFn
       place counts f   _    _     =  f
+fn :: take parts MFn => MFn
+      take parts f   =  f
 fn :: reuse MFn => MFn
       reuse f   =  f
 fn :: cancel MFn => MFn
@@ -52,7 +69,21 @@ fn :: cancel MFn => MFn
 
 -- combiners
 fn :: optimise Program => Program
-      optimise p       =  p -> inline -> fuse loops -> reach -> own
+      optimise p       =  p -> open calls -> fuse loops -> reach -> own
+
+fn :: open calls Program => Program
+      open calls p       =  p until stable (x => x -> inline -> simplify -> specialise) by calls left
+
+fn :: simplify Program => Program
+      simplify p       =  functions p each simplify function -> Program
+
+fn :: simplify function MFn => MFn
+      simplify function f   =  f until stable (g => g -> known values -> rebuilt values -> unused values) by size of
+
+fn :: specialise Program => Program
+      specialise p       =
+        functions p each recursion shape -> (shapes => known function sites p shapes) ->
+          fold (acc site => copy for acc site) p
 
 fn :: inline Program => Program
       inline p       =  calls of p -> components -> fold (acc comp => comp fold (x f => inline into x f) acc) p
@@ -73,7 +104,7 @@ fn :: modes Program => Modes
       modes p       =  calls of p -> components -> settle over (all borrowed p) with mode step by owned count
 
 fn :: own function MFn Modes => MFn
-      own function f   m     =  live after f -> (live => place counts f live m) -> reuse -> cancel
+      own function f   m     =  live after f -> (live => place counts f live m) -> take parts -> reuse -> cancel
 
 fn :: main => ()
       main =

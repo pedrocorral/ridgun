@@ -1,7 +1,7 @@
 ---
 id: DESIGN-COMP-14
 title: The composition of stages 9, 10 and 11 — words, instructions and the file, worked out to the function
-status: proposed
+status: accepted
 related: [ADR-0047, ADR-0032, ADR-0013, ADR-0015, FR-COMP-043, DESIGN-COMP-STONE, DESIGN-COMP-07, DESIGN-COMP-09]
 read_when: Before writing any function of the layout, of a generator of code, of the assembler, of the linker or of a writer; before adding a target.
 ---
@@ -133,5 +133,6 @@ functions with the driver between them: IR as a value out, an `Object` read back
 **Proved here:** a record that holds functions works as the description of a target, so "a target is
 a row" is the code, not a figure of speech.
 
-**Not settled here:** which targets stay in the table (07, open point), and the rule for the parts
-of an LLVM build (ADR-0015, open point).
+**Decided** (07): every target is completed the one way, ARM64 first; none is lost on the way and
+none builds that may run wrong. The parts of an LLVM build are the components of the call graph, as
+ADR-0015 says. The calling rule and what is said to LLVM are in `16-optimizations.md` (R1, R8, R9).

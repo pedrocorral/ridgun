@@ -1,7 +1,7 @@
 ---
 id: DESIGN-COMP-13
 title: The composition of stages 7 and 8 — lowering and optimising, worked out to the function
-status: proposed
+status: accepted
 related: [ADR-0047, ADR-0009, ADR-0041, FR-COMP-002, FR-COMP-009, FR-COMP-035, FR-COMP-036, DESIGN-COMP-STONE, DESIGN-COMP-06, DESIGN-COMP-09]
 read_when: Before writing any function of the lowering, of the decision trees, of closures, of ownership, of loops or of inlining.
 ---
@@ -77,13 +77,14 @@ lower program                              beside, joined by flat
 │              └─ Guard    lower ⟲ the condition, handed: guard switch L
 └─ each idem symbol: idem wrapper L
 
-optimise                                   line: inline → fuse loops → reach → own
-├─ inline                                  line: calls of L → components → fold, callees first: inline into L
+optimise                                   line: open calls → fuse loops → reach → own
+├─ open calls                              until stable: inline → simplify → specialise (16)
+│  └─ inline                               line: calls of L → components → fold, callees first: inline into L
 ├─ fuse loops                              each function: line: join loops L → guard in place L → as repeat L (M.recursion shape)
 ├─ reach                                   line: roots L, calls of L → reachable from → keep L
 └─ own                                     line: modes → each function: own function
    ├─ modes                                line: calls of L → components → settle over, with mode step L, by owned count
-   └─ own function                         line: M.live after → place counts L → reuse L → cancel L
+   └─ own function                         line: M.live after → place counts L → take parts L → reuse L → cancel L
 ```
 
 ## 5. The combiners, as compiled
@@ -108,7 +109,7 @@ fn :: lower match TExpr [MAtom] [TExpr] K Env => MBody
         with exit k e (kx => arms fold (inner arm => arm join arm (lower arm kx env) inner) (emit (decide e atoms) env))
 
 fn :: optimise Program => Program
-      optimise p       =  p -> inline -> fuse loops -> reach -> own
+      optimise p       =  p -> open calls -> fuse loops -> reach -> own
 
 fn :: modes Program => Modes
       modes p       =  calls of p -> components -> settle over (all borrowed p) with mode step by owned count
@@ -156,6 +157,9 @@ the atoms of M are `Var`, `Num`, `Real`, `Text`, `Unit`, `Global`, not `V`, `I`,
   moves to `common/compose` when the fault is repaired.
 - A sum type must be written on one line: a `|` at the start of the next line is read as a guard.
 
-**Not settled here:**
-- FR-COMP-002 describes mechanisms that exist nowhere (08, open point 2). `place counts` is written
-  from the behaviour (the traces of its AC2), not from those names.
+**Decided here:**
+- `place counts` is written from the behaviour (the traces of AC2 of FR-COMP-002), not from the
+  mechanisms that text names: they are in no source. The requirement is rewritten in step 4 (06).
+- The catalog of optimizations and FR-COMP-011 are part of this stage. `16-optimizations.md` adds
+  the passes they need: the line is now `open calls → fuse loops → reach → own`, with `simplify` and
+  `specialise` inside `open calls`, `take parts` in `own function`, and one more line in `mode step`.

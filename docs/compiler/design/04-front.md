@@ -60,9 +60,9 @@ So a declaration, its clauses and their bodies are delimited by the same three t
 **Cost:** one pass. **Errors:** `|.` written (point 9); a body line not further right (point 7).
 **Replaces:** `line has equals`, `line has fat arrow`, `is top decl start`, `split top decl chunk`,
 eleven line scanners and seven recovery skippers of the parser.
-**Open point for the owner:** FR-COMP-041 states the column rule for options. For blocks and items it
-is what every program already does and what the formatter keeps (`fmt keep levels`), but no
-requirement says it. It needs one sentence in FR-COMP-041 before this pass is written.
+**Decided:** the column rule is one. Points 1 to 4 of FR-COMP-041 hold for a block, a clause and an
+item as for an option: it is what every program does and what the formatter keeps (`fmt keep
+levels`). The sentence that says so is added to FR-COMP-041 in step 1, with this pass.
 
 ## Stage 2 — the parser (`front/read/parser`)
 **In:** tokens with layout. **Out:** `SFile`, `[Diag]`. It knows no declared name.

@@ -19,7 +19,7 @@ ARM64 stubs with another layout).
 
 ## The runtime interface (`back/runtime/entries`)
 One table, one row for each entry of the runtime:
-`name | operands: [Kind] | result: Maybe Kind | may wait | may allocate`, with `Kind = Word | Ptr |
+`name | operands: [Kind] | result: Maybe Kind | may wait | may allocate | fresh`, with `Kind = Word | Ptr |
 F64 | SlotAddr`. It is generated from the runtime's sources by the script that builds the runtime,
 and the build fails when an entry the compiler names is not exported.
 - **One entry does one operation** (ADR-0032 rule 3). No argument is a code that selects another
@@ -65,6 +65,9 @@ close to this shape.
 registers hold a value only inside one statement. A linear-scan allocator can later be one pass
 `L => L` that turns slots into registers; nothing else changes. (Said plainly so that nobody adds
 "a small cache of the accumulator" inside an encoder.)
+The calling rule (no call receives the address of a slot; arguments by value; every target jumps on
+a tail call) and what is said to LLVM about words that cannot change are in `16-optimizations.md`
+(R1, R8, R9). They are what keeps today's speed.
 
 ### One assembler (`back/gen/asm`)
 `Asm = bytes: ByteBuilder, labels: Loci (Maybe Int), fixups: [Fixup], relocs: [Reloc]`.
@@ -92,9 +95,9 @@ blocks: [LlBlock]`, `LlBlock = label, [LlIns], LlEnd`. One printer writes the te
 **Parts and the cache belong to the driver** (ADR-0015): after stage 8 the driver cuts the functions
 by the components of the call graph into chunks; a chunk's key is the hash of its printed IR, the
 target, the level and the versions of the tools used; chunks not in the cache go through `opt` and
-`llc` on several workers. **Open point for the owner:** today parts are chosen by a hash of the
-function's name, which ADR-0015 does not say. Either the ADR's rule is implemented here, or the ADR
-is replaced by one that states the hash rule and why.
+`llc` on several workers. **Decided:** the rule of ADR-0015 is implemented: the parts are the
+components of the call graph (`components`, 09 §2). The parts chosen by a hash of the function's name
+go with the old generator.
 The driver holds each tool as a record (path found once, arguments as a list) and runs it without a
 shell line built from texts; work files are made in a directory the driver creates for the build
 with a name that cannot be guessed, never taken from `/tmp` because they are present.
@@ -127,13 +130,15 @@ A target is one row of `common/target`: system, processor, file format, which ge
 (pure, LLVM), whether it compiles loops, its `TargetCode`, its writer — as constructors, not texts.
 **A target is in the table only when the runtime is built for it** (ADR-0013). Today that is true
 for Linux x86-64 and wasm32.
-**Open point for the owner.** The sources also offer: ARM64 (the runtime is 56 hand stubs, many of
+The sources also offer: ARM64 (the runtime is 56 hand stubs, many of
 which do not do the operation), Windows (the old runtime blob with `syscall` patched and emulated as
-ADR-0007 decided, plus two C layers as bytes), macOS (unreachable). FR-COMP-004 and FR-COMP-015 list them. Under this
-design each is either completed the one way (the IR runtime with a layer for that system, built by
-`llc` for that processor; then the target costs its `TargetCode` and its row), or it leaves the table
-and the build says "not supported yet". Which ones, and in which order, is a product decision. What
-the design refuses is the third state they are in now: a target that builds and may run wrong.
+ADR-0007 decided, plus two C layers as bytes), macOS (unreachable). FR-COMP-004 and FR-COMP-015 list them. **Decided:** each
+is completed the one way (the IR runtime with a layer for that system, built by `llc` for that
+processor; then the target costs its `TargetCode` and its row), in the order of what each needs:
+ARM64 (the processor only), Windows (a layer), macOS (a layer and a writer). The old path of a
+target is deleted in the change in which the target passes its tests on the new one, so no target is
+lost on the way. After step 5 a target not completed says "not supported yet". No target stays in
+the third state they are in now: one that builds and may run wrong.
 
 ## What leaves the sources
 The old runtime blob and the hand routines beside it (about 100 KB of machine code as lists of

@@ -1,7 +1,7 @@
 ---
 id: DESIGN-COMP-12
 title: The composition of stage 6 — the checks, worked out to the function
-status: proposed
+status: accepted
 related: [ADR-0047, ADR-0040, ADR-0044, ADR-0041, FR-COMP-035, FR-COMP-037, FR-COMP-040, FR-COMP-046, DESIGN-COMP-STONE, DESIGN-COMP-05, DESIGN-COMP-09]
 read_when: Before writing or changing a check of cover, of what a function does, of safety between threads, of a declaration, or of strict mode.
 ---
@@ -117,9 +117,9 @@ of inlining. Finding "every `Match`", "every `Par`", "every dropped line" is one
 The safety rule of FR-COMP-037 for code that reaches another thread has its own leaf.
 **In 09.** `settle over` gets its row; `sites` joins the walk family; `faults` joins `Out`.
 
-**Not settled here:**
-- FR-COMP-040 point 3 (`--strict` asks for `-> ()` after a call that acts and gives a value) must know
-  that `-> ()` was written. N and T have no node for it (03). Either `-> ()` becomes a node of N, or
-  this rule is a strict rule on S that is handed the facts.
-- Use after send walks a body in the order it runs and joins at a choice. If a second check needs
-  that walk, it becomes a general part (09 §3: the second use); with one user it stays a leaf.
+**Decided here:**
+- The written `-> ()` is a node: `Discard e` in N and in T (03). `Drop` stays the conversion the types
+  ask for at a result (11). The strict rule of FR-COMP-040 point 3 reads T: a line that is not the
+  last, acts, gives a value, and is not a `Discard`.
+- Use after send stays a leaf: it has one user (09 §3). A second check that needs its walk makes the
+  walk a general part in that change.

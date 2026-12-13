@@ -13,5 +13,5 @@ ones are in `03-data.md`. The real `compose.ridgun` of a stage starts from its f
 | `stage5.ridgun` | The inference: `equations`, `solve`, `settle`, `typed`; `hand down` and `fold tree` | `11-compose-types.md` | Writing stage 5 |
 | `stage6.ridgun` | The checks: `marks` by `settle over`, the checks beside each other | `12-compose-checks.md` | Writing stage 6 |
 | `stage7.ridgun` | The lowering: `lower` with where the value goes, `in order`, `lower match`, `emit` | `13-compose-middle.md` | Writing stage 7 |
-| `stage8.ridgun` | The passes on M in a line; `modes` by `settle over`; `own function` | `13-compose-middle.md` | Writing stage 8 |
+| `stage8.ridgun` | The passes on M in a line; `open calls` (`inline`, `simplify`, `specialise`); `modes` by `settle over`; `own function` | `13-compose-middle.md`, `16-optimizations.md` | Writing stage 8 |
 | `stage9to11.ridgun` | Layout by kind, one selector, the assembler fold, `link`, the writers; a target as a record that holds functions | `14-compose-back.md` | Writing the back end |

@@ -1,7 +1,7 @@
 ---
 id: DESIGN-COMP-10
 title: The composition of stage 4 — reading names, worked out to the function
-status: proposed
+status: accepted
 related: [ADR-0047, ADR-0031, ADR-0028, FR-COMP-014, DESIGN-COMP-04, DESIGN-COMP-09]
 read_when: Before writing any function of the reader of names; as the model for the composition file of another stage.
 ---
@@ -169,15 +169,17 @@ and none needs a file, a program or another leaf to be run.
    is the design working, not a fault. 09 §6 now says: a function is bound to one place, or it is
    general and knows none of its callers; nothing between.
 
-**Not settled by this document** (they are questions about the language, to be answered from
-ADR-0031, FR-COMP-014 and FR-COMP-038 when the golden tests are written, and brought to the owner
-where those do not answer):
-- which built-in words take all that follows (`Rest`), and whether `echo` with several values is one
-  of them or a rule of its own that should be removed;
-- the exact rule of `pipe form`: when a word after `->` is bound and when it is called (ADR-0031
-  leaves it out on purpose);
-- whether a `Name` in a pattern always needs parentheses to take parts.
+**Decided here:**
+- No word of a built-in takes all that follows by a rule of the reader. A built-in is a declaration
+  (03 §2); a last parameter written `T...` takes the rest, for a built-in as for any function. `echo`
+  with several values is declared so.
+- A constructor with parts takes parentheses where several patterns stand in a row (the head of a
+  clause), and none where one pattern stands alone (an alternative): the language as it is.
+- `pipe form` is the one home of "bound or called after `->`". ADR-0031 leaves the rule out. It is
+  read from FR-COMP-014 and FR-COMP-038; where they are silent, what the installed compiler does on
+  the corpus is the rule: the golden tests of the step that writes this stage show it, and it is
+  written into FR-COMP-014 in that step.
 
-## 8. What the owner reads to judge this stage
-§1 (is the rule general?), §4 (is it a tree; are the knots only the three?), the `never` column of §6
-(does each rule of the language have one home?). Not the bodies.
+## 8. How this stage is judged
+By the seven questions of the stone, on §1 (is the rule general?), §4 (is it a tree; are the knots
+only the three?) and the `never` column of §6 (does each rule of the language have one home?).

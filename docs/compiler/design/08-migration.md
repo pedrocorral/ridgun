@@ -109,15 +109,17 @@ One file of one stage, with: the section of 04–07 that states its algorithm; t
 reads and gives; the rules of 01; the golden tests to pass. Not "make test X pass". An agent that
 finds the design does not cover a case stops and writes the case down; it does not add a clause.
 
-## Open points for the owner
-| # | Point | Needed before |
-|---|---|---|
-| 1 | FR-COMP-041 says the column rule for options. A sentence must say it for blocks, clauses and items too (04, stage 1b) | step 1 |
-| 2 | FR-COMP-002 describes `RCmmAlias` and `rg_cmm_drop_unless`; neither is in the sources or the runtime. Rewrite the requirement as behaviour, or build what it describes (06, `own`) | step 4 |
-| 3 | ARM64, Windows and macOS have no runtime built the one way of ADR-0013. For each: complete it, or take it out of the table until it is (07, Targets) | step 5 |
-| 4 | ADR-0015 rule 1 (parts by call graph) is not what runs (parts by a hash of the name). Implement the rule or replace the ADR (07) | step 5 |
-| 5 | Inside its own body, a variable of a signature is fixed (05). Programs that build today only because it is not will stop | step 3 |
-| 6 | The defects of 00 §7: who repairs them and when, given that another session holds `fuse` and `typecheck` now | step 0 |
+## The open points, decided
+Decided on 2026-12-13 by the laws of the stone. The reason of each is where the point stood.
+| # | Point | Decision | Done in |
+|---|---|---|---|
+| 1 | The column rule is stated for options only (FR-COMP-041) | One rule for options, blocks, clauses and items; the sentence is added to FR-COMP-041 (04, 15) | step 1 |
+| 2 | FR-COMP-002 names `RCmmAlias` and `rg_cmm_drop_unless`, which are in no source | The requirement is rewritten as behaviour; they are not built. The traces of its AC2 are the test (06) | step 4 |
+| 3 | ARM64, Windows and macOS have no runtime built the one way | Each is completed the one way, in that order; the old path of a target goes when the target passes on the new one; none builds that may run wrong (07) | step 5 |
+| 4 | ADR-0015 rule 1 is not what runs | The rule of the ADR is implemented with `components`; the hash of the name goes (07) | step 5 |
+| 5 | A variable of a signature is fixed in its own body | It is fixed: ADR-0029 point 1. The comparison run lists the sources that break; they are corrected (11) | step 3 |
+| 6 | The defects of 00 §7 | A defect that gives a wrong program today is repaired in the present code as the general rule, by the session that holds the file. Every other defect goes with its stage | step 0 and on |
+| 7 | The catalog of optimizations and FR-COMP-011 were not in the design | Each is a general rule with one home (16). Time and peak memory are part of the comparison run | steps 4 and 5 |
 
 ## What this plan does not promise
 It gives no dates. The steps are ordered by what depends on what, not by size. The sizes are not

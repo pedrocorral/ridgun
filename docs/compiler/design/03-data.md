@@ -48,7 +48,8 @@ type Attrs   = exported: Bool, opaque: Bool, idem: Bool, arch: Bool, mut: Bool, 
 - The name of a symbol in the output file is made by one function, `link name`, at stage 10.
 - A built-in is a symbol whose `body` is a row of the registry. No stage asks "is this name a
   built-in": it reads `body`. The registry is data: a list of rows
-  `words | signature | runtime symbol or inline operation | flags (waits, hands to a thread, acts)`,
+  `words | signature | runtime symbol or inline operation | flags (waits, hands to a thread, acts) |
+  how each parameter is taken (owned, borrowed), reuses k, reads pieces` (the last three: 16, R3, R11),
   written once (ADR-0032 rule 1, ADR-0033), checked by the build against the exports of the runtime.
 
 ## 3. Types (`front/check/type`)
@@ -102,6 +103,7 @@ type NKind = Lit Literal | Var Local | Ref Callee            -- a function or co
            | Tuple [NExpr] | List [NExpr] | Record Sym [NField] | Update NExpr [NField]
            | Field NExpr FieldRef | FieldSet NExpr FieldRef NExpr
            | Tensor NTensorForm [NExpr]                      -- literal, zeros, slice, element `a_ij`, write
+           | Discard NExpr                                   -- the written `-> ()` (12)
            | Scope ScopeKind NExpr NExpr                     -- `with timeout`, `with region`
            | NError
 type Callee   = One Sym | Among [Sym]       -- a name several declarations share; stage 5 chooses
@@ -140,6 +142,7 @@ type MRhs  = Use MAtom | Call MCallee [MAtom] | Prim PrimOp [MAtom]
            | Closure Sym [MAtom] | Apply MAtom [MAtom]
            | Loop MLoop                             -- a fused loop: indices, reads, scalar body, writes
            | Inc MAtom | Dec MAtom | Reuse MAtom Sym [MAtom]         -- written by stage 8 only
+           | Unpack MAtom [MVar]                                    -- the parts of a value at its last use (16, R4)
 type MAtom = Var MVar | Num Int | Real Real | Text TextId | Unit | Global Sym   -- a constructor cannot have a name of one capital letter
 ```
 - Every variable is defined once; every operand is an atom; control is `Switch`, `Join`, `Jump`.
