@@ -76,7 +76,9 @@ The catalog also shows seven mistakes of the present code. Each is a fact writte
    general rule leaves it, and that is written down as a gap with its measure.
 7. **FR-COMP-002 states behaviour.** It named a table and a guard that are in no source. It now says
    what is counted, when a value is freed, who owns a value at a call, and that a tensor is written
-   through.
+   through. FR-COMP-010 said a write is in place "when refcount == 1"; FR-COMP-011 and the installed
+   compiler write through for every holder (checked on 1.1.68: after `b = a`, a write through `b` is
+   read through `a`, and a write in a function is read by its caller). FR-COMP-010 is corrected.
 
 Accepted by the owner's order of 2026-12-13: "adapt the requirements to preserve the optimizations";
 "it has to be fast without botches; learn from the mistakes of those who made the compiler".

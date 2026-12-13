@@ -13,7 +13,7 @@ related:
   - ADR-0047
   - ADR-0048
   - FR-COMP-004
-tests: []
+tests: [TS-COMP-047]
 ---
 # FR-COMP-047 — Speed and memory come from general rules
 

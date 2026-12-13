@@ -24,7 +24,7 @@ The Ridgun language and `ridgunc` / `stable` toolchain SHALL provide first-class
    - Contiguous 64-bit integer/byte element storage (`Int`, `U64`, `U32`, `Byte`/`U8`) SHALL preserve full 64-bit precision without lossy `f64` conversion.
 
 2. **Unified Subscript (`_`) Indexing, Slicing & Views**:
-   - Subscript notation `m_(i)`, `m_(i, j)`, `m_ij` SHALL read or update (`m_(ia) = expr` with `RMM2` in-place mutation when `refcount == 1` or on an `in` view) elements of a tensor.
+   - Subscript notation `m_(i)`, `m_(i, j)`, `m_ij` SHALL read or update (`m_(ia) = expr` changes the tensor in place, for every name that holds it: FR-COMP-002 point 7) elements of a tensor.
    - Partial subscripts `m_(r,)` (row `r` view) and `m_(,c)` (column `c` strided view) and range slices `m_(r1..r2, c1..c2)` SHALL produce lightweight tensor views (`Tensor`) referencing the underlying buffer with base offset and strides (zero heap copy when read or mutated via `in`).
 
 3. **Axis-Aware `map` / `||map` and In-Place `map f in m` / `||map f in m`**:
