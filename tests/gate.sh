@@ -83,6 +83,8 @@ RIDGUNC=$V/k2 timeout 900 sh tests/runtime/run-texts-in-the-old-runtime.sh > "$V
 rc=$?; echo "texts in the old runtime rc $rc : $(tail -1 "$V/oldrt.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 mkdir -p "$V/so"; bash tests/toolchain/so_refuses_arch_and_idem_errors.sh "$V/k2" "$V/so" > "$V/so.txt" 2>&1
 if [ "$(tr '\n' ' ' < "$V/so.txt")" = "IDEM_OK ARCH_OK PLAIN_OK " ]; then echo "shared library checks rc 0" >> "$ST"; else echo "shared library checks rc 1 : $(tr '\n' ' ' < "$V/so.txt" | cut -c1-80)" >> "$ST"; ok=0; fi
+timeout 300 sh tests/runtime/run-ratchets.sh > "$V/ratchets.txt" 2>&1
+rc=$?; echo "ratchets rc $rc : $(grep -c '^FAIL' "$V/ratchets.txt") over their line" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 RIDGUNC=$V/k2 timeout 1500 sh tests/runtime/run-module-names.sh > "$V/modnames.txt" 2>&1
 rc=$?; echo "module names rc $rc : $(tail -1 "$V/modnames.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 RIDGUNC=$V/k2 timeout 1500 sh tests/runtime/run-type-values.sh > "$V/typevalues.txt" 2>&1
