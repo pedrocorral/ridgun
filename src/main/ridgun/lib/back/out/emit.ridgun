@@ -57,9 +57,7 @@ fn :: join summaries [String] => String
       join summaries (s:ss)   =  "-- SUMMARY: {s}\n" + (join summaries ss)
 
 -- A bundle holds each file of the library once, as written (`-- RIDGUNLIB2`, ADR-0036 point 2,
--- `bundle v2 text`): the files no library brought, the file built first. Up to 1.1.39 it held the
--- text of the library as the loader pasted it, with marker lines (`-- RIDGUNLIB1`), which the loader
--- still reads.
+-- `bundle v2 text`): the files no library brought, the file built first.
 fn :: emit rglib payload RProgram String [RgFile]  => String
       emit rglib payload prog root own =
         prog -> count fn defs -> fn_count
@@ -92,8 +90,7 @@ fn :: emit rglib file String     String      => Int
       emit rglib file input_path output_path =  emit rglib file loaded input_path output_path (load program input_path)
 
 -- The functions of the program by their name, for the code of the processor operations and the
--- idem functions: the first function of a name, the one a walk of the list found (ADR-0018). Up to
--- 1.1.50 each question walked the list of all the functions (FINDINGS A144).
+-- idem functions: the first function of a name, the one a walk of the list found (ADR-0018).
 fn :: cpu fn map [RFnDef] (RNameMap RFnDef) => RNameMap RFnDef
       cpu fn map [] acc =  acc
       cpu fn map (f:fs) acc =  cpu fn map fs (name map put first acc (cpu fn def name f) f)

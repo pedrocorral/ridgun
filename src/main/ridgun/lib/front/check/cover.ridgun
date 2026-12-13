@@ -27,18 +27,14 @@ module :: cover
 type RCovCtor = CovCtor RCovKey [RType]
 
 -- What stands at the head of a column: a constructor of the program or `True`/`False` (its name), the
--- empty List, a cons node, a tuple, an Int, a Real or a String (its value), a tensor of rank k. Up to
--- 1.1.68 a text (`[]`, `:`, `()`, `#i5`, `#r1.5`, `#sab`, `#t2`), told apart by its first letters
--- (FINDINGS E36).
+-- empty List, a cons node, a tuple, an Int, a Real or a String (its value), a tensor of rank k.
 type RCovKey = KCtor String | KEmpty | KCons | KTuple | KInt Int | KReal String | KStr String | KRank Int
 
 -- A type with constructors: its parameters and its constructors, in the order they are declared.
 type RCovType = CovType [String] [RCovCtor]
 
--- The types the check knows, one map for each relation (FINDINGS E37): every declared type by its name
--- (`cover table type`), and the type that declares each constructor (`cover ctor declarer`). Up to
--- 1.1.68 one map held both, the second under the names `of:<constructor>`, and a column whose type
--- came from its constructors had the type named `of:<constructor>`, a name no type has.
+-- The types the check knows, one map for each relation: every declared type by its name (`cover table
+-- type`), and the type that declares each constructor (`cover ctor declarer`).
 type RCovTable = CovTable (RNameMap RCovType) (RNameMap RCovType)
 
 -- The type of a column: a type (`ColumnOf`), or the type that declares the constructor its patterns
@@ -63,14 +59,13 @@ fn :: cover ctors with [String] [RType] [RCovCtor] => [RCovCtor]
 -- The head of a pattern: its key and the patterns of its fields. A literal is a head of its own.
 type RCovHead = CovHead RCovKey [RPattern] | CovAny
 
--- A pattern as it covers: a name and `_` take every value; `name@p` covers what `p` covers; a
--- constructor is known by its name without its type or module (`Result.Ok` is `Ok`), as the checker
--- knows it (`ctor fit`). A tensor pattern that writes its rank (`(Tensor[U8 * r * c] g)`) takes the
--- tensors of that rank, whose dimensions its own patterns take: it is the head `KRank <rank>` of the
--- tensors (`PatRank k`), with one column of `Int` for each dimension (`cover ctors`); one with a rank not written
--- (`(Tensor[U8] t)`, `(Tensor[U8 ^ k] t)`) takes every tensor. Up to 1.1.62 every tensor pattern was
--- read as taking every value: `grid (Tensor[U8 * r * c] g) = ...` alone built, and a tensor of one
--- dimension stopped at run time (FINDINGS A175).
+-- A pattern as it covers: a name and `_` take every value; `name@p` covers what `p` covers; a constructor is
+-- known by its name without its type or module (`Result.Ok` is `Ok`), as the checker knows it (`ctor fit`). A
+-- tensor pattern that writes its rank (`(Tensor[U8 * r * c] g)`) takes the tensors of that rank, whose dimensions
+-- its own patterns take: it is the head `KRank <rank>` of the tensors (`PatRank k`), with one column of `Int` for
+-- each dimension (`cover ctors`); one with a rank not written (`(Tensor[U8] t)`, `(Tensor[U8 ^ k] t)`) takes
+-- every tensor. `grid (Tensor[U8 * r * c] g) = ...` alone built, and a tensor of one dimension stopped at run
+-- time.
 fn :: cover normal RPattern => RPattern
       cover normal (PatVar _) =  PatWild
       cover normal (PatSeqBind _) =  PatWild
@@ -158,13 +153,13 @@ fn :: cover type named (RNameMap RCovType) String => RCovType
         | CovType [] [] => name map get tab (ident base name n) (CovType [] [])
         | found => found
 
--- The type of a column: its declared type when that type has every constructor its patterns write;
--- else the one its patterns give, when they give one (FR-COMP-046 point 2 reads the patterns by their
--- type). A constructor belongs to the one type that declares it (`cover ctor declarer`, typecheck.ridgun
--- `cover ctor declarers`): a type of the program named like a built-in one (ADR-0033 rule
--- 2: `type Maybe = Box Int | NoBox` beside `Some 3`) has a name the two share, and its constructors
--- tell them apart. Up to the first build of the check the name alone was read, and `Some k` and
--- `Nothing` were read as the values of the program's `Maybe` (FINDINGS A164).
+-- The type of a column: its declared type when that type has every constructor its patterns write; else
+-- the one its patterns give, when they give one (FR-COMP-046 point 2 reads the patterns by their type).
+-- A constructor belongs to the one type that declares it (`cover ctor declarer`, typecheck.ridgun `cover
+-- ctor declarers`): a type of the program named like a built-in one (ADR-0033 rule 2: `type Maybe = Box
+-- Int | NoBox` beside `Some 3`) has a name the two share, and its constructors tell them apart. Up to
+-- the first build of the check the name alone was read, and `Some k` and `Nothing` were read as the
+-- values of the program's `Maybe`.
 fn :: cover column type RCovTable (RNameMap [String]) RType [RCovKey] => RCovColumn
       cover column type _ _ t [] =  ColumnOf t
       cover column type tab owners t (h:hs) =
@@ -585,7 +580,7 @@ fn :: cover alternatives message [RPattern] => String
 -- clause it is in, and the clauses left are not those written (one fault, one message; ADR-0040). The
 -- checker leaves out, the same way, a function its other checks found an error in (`cover kept`,
 -- typecheck.ridgun). Up to the first build of the check `flip and b` said the keyword and that no
--- clause took `True` (FINDINGS A164).
+-- clause took `True`.
 fn :: cover fn unread RFnDef => Bool
       cover fn unread (FnDef _ _ _ cases) =  cover cases unread cases
 

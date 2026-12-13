@@ -9,7 +9,7 @@
 --
 -- A function is spelled with the words of its name joined by `_` (`str len` is "str_len"), the
 -- spelling the reading gives a name of several words. The facts of the other phases (its type,
--- how it is lowered) are added to its row when that phase moves here (TASK-0118).
+-- how it is lowered) are added to its row when that phase moves here.
 import common.ast
 import common.names
 module :: builtins
@@ -43,20 +43,15 @@ fn :: net fn rows => [RBuiltinFn]
 fn :: agent fn rows => [RBuiltinFn]
       agent fn rows =  [BuiltinFn "send_to" 2, BuiltinFn "ask_to" 2, BuiltinOp "send_through" [False, True, False, True], BuiltinFn "receive_from" 1, BuiltinFn "try_receive_from" 1, BuiltinFn "receive_from_timeout" 2, BuiltinFn "stop" 1, BuiltinFn "agent_alive" 1, BuiltinFn "agent_dropped" 1, BuiltinFn "agent_flush" 1, BuiltinFn "agent_state" 1, BuiltinFn "new_mailbox" 0, BuiltinFn "new_channel" 0, BuiltinFn "new_bounded_channel" 1, BuiltinFn "chan_send" 2, BuiltinFn "chan_recv" 1, BuiltinFn "chan_try_recv" 1]
 
--- Functions of lists: `map`, `filter`, `fold` and their parallel forms. They are operators with the
--- collection first, `op :: [A] map (A => B) => [B]`, `op :: [A] fold (B A => B) B => B`, so `xs map f`
--- and `xs -> map f` are one call (FR-COMP-014: what comes from the left is the first operand);
--- `map f in x` and `||map f in x` write the elements of a tensor in place (`map _ in _`). Up to 1.1.31 they were functions of the
--- form `map f xs`, and a list of combinators let the collection stand before them.
--- `list len`, `list nth or`, `list last or` and `list drop` read what the run time keeps of a list, in
--- a constant time (FR-COMP-024 point 4, built-ins 171 to 174); up to 1.1.53 they were functions of
--- the prelude that walked the list (FINDINGS A157).
+-- Functions of lists: `map`, `filter`, `fold` and their parallel forms. They are operators with the collection first, `op :: [A]
+-- map (A => B) => [B]`, `op :: [A] fold (B A => B) B => B`, so `xs map f` and `xs -> map f` are one call (FR-COMP-014: what comes
+-- from the left is the first operand); `map f in x` and `||map f in x` write the elements of a tensor in place (`map _ in _`).
+-- `list len`, `list nth or`, `list last or` and `list drop` read what the run time keeps of a list, in a constant time
+-- (FR-COMP-024 point 4, built-ins 171 to 174); up to 1.1.53 they were functions of the prelude that walked the list.
 fn :: list fn rows => [RBuiltinFn]
       list fn rows =  [BuiltinOp "seq_map" [True, False, False, True], BuiltinOp "par_map" [True, False, False, True], BuiltinOp "seq_filter" [True, False, False, True], BuiltinOp "par_filter" [True, False, False, True], BuiltinOp "map" [True, False, True], BuiltinOp "||map" [True, False, True], BuiltinOp "filter" [True, False, True], BuiltinOp "||filter" [True, False, True], BuiltinOp "fold" [True, False, True, True], BuiltinOp "map_in" [False, True, False, True], BuiltinOp "||map_in" [False, True, False, True], BuiltinFn "list_len" 1, BuiltinFn "list_nth_or" 3, BuiltinFn "list_last_or" 2, BuiltinFn "list_drop" 2]
 
--- The counters of the memory manager. Up to 1.1.53 `assert_equals` and `assert_true` were rows too,
--- with no type and no lowering: the asserts are functions of the module `test` that stable writes
--- (FINDINGS A158).
+-- The counters of the memory manager.
 fn :: check fn rows => [RBuiltinFn]
       check fn rows =  [BuiltinFn "cmm_live_blocks" 0, BuiltinFn "cmm_cond_spared" 0, BuiltinFn "cmm_cond_freed" 0, BuiltinFn "cmm_same_ptr" 2]
 
@@ -148,12 +143,11 @@ fn :: is runtime type String  => Bool
       is runtime type "SysArch"   =  True
       is runtime type _           =  False
 
--- The built-in types that take types, with the number they take: a parameter list reads
--- `Maybe Int` and `Agent Int String` as one type each, as it reads a type of the program with
--- parameters. Up to 1.1.35 the parser named `Maybe` alone, and `ask twice Agent Int Int Int`
--- was read as four parameters (FINDINGS E23). `Agent` counts the two a program writes, what it
--- takes and what it gives: what it keeps, its third (`agent ty`), is written in parentheses only
--- (`(Agent Int Int [Int])`), so `ask twice Agent Int Int Int` stays four parameters.
+-- The built-in types that take types, with the number they take: a parameter list reads `Maybe
+-- Int` and `Agent Int String` as one type each, as it reads a type of the program with
+-- parameters. `Agent` counts the two a program writes, what it takes and what it gives: what it
+-- keeps, its third (`agent ty`), is written in parentheses only (`(Agent Int Int [Int])`), so
+-- `ask twice Agent Int Int Int` stays four parameters.
 fn :: generic runtime types => [(String, Int)]
       generic runtime types =  [("Maybe", 1), ("Result", 2), ("Agent", 2), ("SinkAgent", 2)]
 
@@ -194,7 +188,7 @@ fn :: is runtime ctor String  =>  Bool
 
 -- The constructors of the built-in types with the number of their fields, -1 for a name that is
 -- none. The parser makes `xs map Some` the function of its field from here, as for a constructor of
--- the program (`ctor field counts`); up to 1.1.35 it named `Some` itself (FINDINGS E23).
+-- the program (`ctor field counts`); up to 1.1.35 it named `Some` itself.
 fn :: runtime ctor fields String => Int
       runtime ctor fields "True"    =  0
       runtime ctor fields "False"   =  0
@@ -283,7 +277,7 @@ fn :: is int type name String => Bool
       is int type name s      =
         s == "Int" or s == "Byte" or s == "U8" or s == "U16" or s == "U32" or s == "U64" or s == "I8" or s == "I16" or s == "I32" or s == "I64" or s == "Usize"
 
--- ── The meaning of the built-in words of a type (FINDINGS E38, 1.1.68.19) ──
+-- ── The meaning of the built-in words of a type ──
 -- The parser gives a type with every word a name (`TyVar`). The module pass reads each name in the
 -- scope of its module; a word that no module in that scope declares is a built-in word, and it gets
 -- its meaning here: the integer words are `Int`, `Real` and `Float` the reals, `Actor` the agent,
@@ -291,8 +285,6 @@ fn :: is int type name String => Bool
 -- type a module declares is chosen before the built-in one of the same name (ADR-0033 rule 2: the
 -- built-ins are the last tier), so a program's own `type Real` stays its own. In the element place
 -- of a tensor `U8` and `Byte` are the packed byte, `U16` and `U32` their own widths (FR-COMP-022).
--- Up to 1.1.68 the checker read the meaning from the text of the type (`parse type str`), after
--- the module pass had rewritten the names, and a type of the program named `Real` was the real.
 fn :: decl type word String => RType
       decl type word w =
         | is int type name w => TyInt
@@ -331,9 +323,7 @@ fn :: elem value type RType => RType
 -- agent made without one, whose `agent state` is `()`). `agent state` gives the third (FR-COMP-009
 -- point 7). Written `Agent In Out`, a type says nothing of what the agent keeps and holds an agent
 -- that keeps anything (`left out of`, infer); `agent state` of such an agent does not build, since
--- nothing tells what it gives. Up to 1.1.65 the type had the first two only and `agent state` gave
--- the type of the replies, which is the state only for a step `S M => S`: `s + 1` on a list state
--- built and printed `()` (FINDINGS A179).
+-- nothing tells what it gives. `s + 1` on a list state built and printed `()`.
 fn :: agent ty RType RType RType => RType
       agent ty msg out kept =  TyCon "Agent" [msg, out, kept]
 
@@ -468,7 +458,7 @@ fn :: builtin call id String             => Int
       builtin call id "group_as_u32" =  154
       -- 157 is what makes `group as u64` a builtin for the passes that ask (`builtin call id` >= 0).
       -- `lower expr` lowers its calls to builtin 161, which also takes the kind of the group; the
-      -- runtime keeps 157 for a packed group (docs/compiler/FINDINGS.md, C8).
+      -- runtime keeps 157 for a packed group.
       builtin call id "group_as_u64" =  157
       builtin call id "siphash13_range_low" =  149
       builtin call id "tensor_from_str"  =  108
@@ -531,14 +521,10 @@ fn :: builtin zero arg id String             => Int
       builtin zero arg id "cmm_cond_freed"   =  7
       builtin zero arg id _                  =  -1
 
--- ── The calls that take a value to another thread or wait for one (FINDINGS E2, E10) ──
+-- ── The calls that take a value to another thread or wait for one ──
 -- One row for each built-in or form that hands values to another thread, waits for another thread,
 -- a process, the clock or the network, or both. Every phase reads these facts here, and nowhere
--- else. Up to 1.1.34 they were six lists in four files (`is channel send call` and `is yielding
--- builtin` in the analysis, `is thread callee` and `msg arg pos` in the checker, `msg send names`
--- and two copies by name in the lowering, `is heavy builtin` here), each without names the others
--- had: a mutable message of `ask` was not moved, `chan_send` did not wait, `receive_from_timeout`,
--- `chan_recv`, `sys_exec` and the network were not heavy.
+-- else.
 --
 -- `ThreadCall name operands message waits crosses`:
 --   `message`: the operand that goes to another thread by value when the call has `operands`
@@ -581,8 +567,7 @@ fn :: thread call message String Int => Int
 
 -- The key of an expression that crosses to another agent, for the facts of the checker that the
 -- lowering reads (ADR-0041): its names and calls, without places and moves. Two expressions of one
--- key share their facts, and facts that differ copy the most. Up to 1.1.68 a name with a bar in it
--- was left out (written `?`), because a fact was the text `function|key|way` (FINDINGS E37).
+-- key share their facts, and facts that differ copy the most.
 fn :: msg site key RExpr => String
       msg site key (EAt _ e) =  msg site key e
       msg site key (EForm FMove (e:[])) =  msg site key e
@@ -644,17 +629,13 @@ fn :: value types of [RTypeBind] => [RTypeBind]
 -- runtime must run it itself (it takes the channel lock, starts the jobs, keeps the tagged
 -- replies), so an encoder with routines of its own calls the runtime for it too. The symbols are
 -- exports of src/main/runtime/abi/helpers.ll and inline.ll: tests/runtime/run-cli.sh checks each
--- one is defined there, and a program that calls a missing one does not link. Up to 1.1.30 the
--- LLVM back end had a clause for each helper and sent the others to three symbols by ranges of
--- the number (two of them only called `__rg_rt_builtin`), and the x86-64 encoder kept its own
--- list of the numbers the runtime owns.
+-- one is defined there, and a program that calls a missing one does not link.
 type RHelperShape = OnFrame | OnFrameCount | OnNothing | OnTextIndex
 
 type RBuiltinOwner = BuiltinHelper RHelperShape String | BuiltinRuntime Bool
 
 -- One row for each number that is not called through `__rg_rt_builtin` alone, under the spelling of
--- its call (`call number`). Up to 1.1.36 this table was keyed by the numbers themselves, a copy of
--- the numbers of `builtin call id` (FINDINGS E11).
+-- its call (`call number`).
 type ROwnerRow = OwnerRow String RBuiltinOwner
 
 fn :: builtin owner rows => [ROwnerRow]
@@ -666,7 +647,7 @@ fn :: owner helper rows => [ROwnerRow]
 -- The builtins of tensors that the LLVM back end gives to a helper of its own (abi/helpers.ll). The
 -- runtime has each of them too (88 to 95, `rg_builtin_more`); an x86-64 image with the IR runtime calls
 -- the runtime's (`x86 mark ir builtin`), and only an image that keeps the blob writes the routines of
--- x86_64.ridgun (TASK-0096).
+-- x86_64.ridgun.
 fn :: owner tensor helper rows => [ROwnerRow]
       owner tensor helper rows =  [OwnerRow "tensor_fill" (BuiltinHelper OnFrameCount "__rg_builtin_tensor_fill"), OwnerRow "tensor_elem_op" (BuiltinHelper OnFrame "__rg_builtin_tensor_bitop"), OwnerRow "tensor_row_get" (BuiltinHelper OnFrame "__rg_builtin_tensor_row_slice"), OwnerRow "tensor_row_set" (BuiltinHelper OnFrame "__rg_builtin_tensor_set_row"), OwnerRow "tensor_col_get" (BuiltinHelper OnFrame "__rg_builtin_tensor_col_slice"), OwnerRow "tensor_col_set" (BuiltinHelper OnFrame "__rg_builtin_tensor_set_col")]
 
@@ -683,13 +664,11 @@ idem :: builtin owner map => RNameMap RBuiltinOwner
 fn :: builtin owner Int => RBuiltinOwner
       builtin owner b =  name map get builtin owner map (int to str b) (BuiltinRuntime False)
 
--- ── The calls of the runtime that the compiler makes itself (ADR-0032 rule 1, FINDINGS E11) ──
+-- ── The calls of the runtime that the compiler makes itself (ADR-0032 rule 1) ──
 -- No name of a program calls them, so they are not built-in functions: each has its number here,
 -- once, under the spelling of its operation (most are the labels of the runtime's switches,
 -- src/main/runtime/core/*.ll). The compiler writes them, and the back ends tell them apart, by that
--- spelling (`call number`). Up to 1.1.36 each place wrote the number (`NCallBuiltin 57`, 105 sites
--- in the lowering), and the x86-64 encoder, the PE writer, the WebAssembly and the LLVM back ends
--- chose by it.
+-- spelling (`call number`).
 type RRuntimeCall = RuntimeCall String Int
 
 fn :: runtime call rows => [RRuntimeCall]

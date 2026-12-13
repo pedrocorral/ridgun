@@ -27,13 +27,11 @@ type RPlace = Place Int Int Int Int
 type RLinePlace = LinePlace String [RPlace]
 
 -- 2. Patterns in Function & Operator Cases
--- The forms of a pattern that are no constructor of the program (ADR-0043, FINDINGS E36, E40):
--- `PatTensor b r ds`, a tensor taken apart (the pattern of its name, of its rank, of each dimension);
--- `PatAs v p`, the name `v` for the whole value and a pattern `p` of it; `PatRank k ds`, a tensor of
--- rank k in the checker of cover (a pattern for each dimension). Each part has a field of its own, so
--- a clause takes a form whole. Up to 1.1.68 they were constructors named `:tensor-pat:` and `:as:`,
--- and `#t<k>` in the checker of cover, told from a constructor by their text; up to 1.1.68.19 one
--- `PatForm` with its parts in one list read by position, which no clause takes whole (E40).
+-- The forms of a pattern that are no constructor of the program (ADR-0043): `PatTensor b r ds`, a
+-- tensor taken apart (the pattern of its name, of its rank, of each dimension); `PatAs v p`, the name
+-- `v` for the whole value and a pattern `p` of it; `PatRank k ds`, a tensor of rank k in the checker
+-- of cover (a pattern for each dimension). Each part has a field of its own, so a clause takes a form
+-- whole.
 type RPattern = PatInt Int | PatReal String | PatStr String | PatBool Bool | PatVar String | PatWild | PatEmpty | PatCons RPattern RPattern | PatTuple [RPattern] | PatCtor String [RPattern] [RToken] | PatTensor RPattern RPattern [RPattern] | PatAs String RPattern | PatRank Int [RPattern] | PatSeqBind String | PatError RError
 
 -- 3. Binary Operators
@@ -68,57 +66,47 @@ type RExpr = EInt Int | EReal String | EStr String | EStrInterp [RExpr] | EBool 
 -- its parts. A form calls no function of the program: a walk goes through its parts (`expr kids`), and a
 -- pass that treats a form in its own way matches its kind, never a text.
 
--- A lambda `(x (a, b) => e)` is `ELambda` (its parameters as patterns, a name or a tuple of names,
--- and its body) until it is made a function (`lift expr lambdas`); up to 1.1.68.20 it was a form whose
--- parameters were texts, a tuple written "(a,b)" and split at its commas (FINDINGS E43).
--- The kinds of form (ADR-0043): `FPipe`, a stage `e -> f` that the reading
--- did not make a call (the value, then the stage), until the normalizer makes it one; `FChain`, an
--- application of a value (the value, then its operands: a local applied, ADR-0031 rule 1); `FGroup`,
--- an operand in parentheses, until the normalizer takes it off; `FRecordUpdate`, `{r | f = v}` (the
--- record, then each field as a text and its value); `FFieldPut`, `s.f = e` (the record, the field as a
--- text, the value). Up to 1.1.60 each was a call of a reserved name (`__lambda__`, `__pipe__`,
--- `__chain__`, `__group__`, `__record_update__`, `__field_put__`; FINDINGS E36).
--- The forms over tensors (since 1.1.62; up to 1.1.61 calls named `:typed-tensor:`, `:tensor-zeros:` ...):
--- `FTypedTensor t`, a tensor made with its element type `t` (the tensor it makes); `FTensorZeros`,
--- `FTensorWith` and `FGtNew`, a tensor of numbers filled with zeros, one filled with a value, and one of
--- other elements (the value, then the dimensions); `FGtNoDefault t`, the default of an element type `t`
--- that has none (an error of the checker); `FCharZero`, the default of `Char`; `FTensorClone`, a copy
--- `t_` (the tensor); `FRowSlice` and `FColSlice`, a row and a column (the tensor, the index, and for a
--- row in a loop over rows the size of a row); `FSetRow` and `FSetCol`, a write of a row and of a column
--- (the tensor, the index, the value); `FMapRows`, `FMapCols` and `FMapElems`, a map over the rows, the
--- columns and the elements (the function, the tensor), in place when it holds True (`map in`).
--- The forms of the fused loops (fuse/, FR-COMP-031; up to 1.1.63 calls of `:fuse:` and the other names
--- with colons, ADR-0043 step 3): `FFuse code`, one fused loop, its program `code` (fuse/code.ridgun) and
--- its leaves; `FTable`, a tensor read by index in a loop (the tensor); `FWritesApart k`, whether the `k`
--- tensors written are each on a block of its own (the written, then the read); `FTensorsApart`, whether
--- two tensors are on two blocks (the two); `FInto subs`, the statement `a_<subs> = e` that writes every
--- element of `a` (the tensor `EVar a`, the value; up to 1.1.68 a let of the name `:into:<subs>:<a>`,
--- read back by the fusion); `FIntoError target subs`, `a_i = e` that writes no element (an error of the
--- checker); `FAs t`, `e as t` before the late fusion makes it a loop or a mask of the
--- number (the value; up to 1.1.63 a call of `:as:`).
--- The values taken apart (`a, b = e`, `t_(i), u_(j) = e`, and the results of a fused loop of several):
--- `FTupleTaken n`, the value given to `n` names or places (the value); `FTupleItem k`, its item `k` (the
--- name that holds it). Up to 1.1.63 the number and the role were written in the name of the tuple
--- (`:tup-a:3:`, `:idx-tup-t:`) and read back from it.
--- The marks of the code the lowering makes (up to 1.1.63 `#move`, `#lend`, `#take f`, `:slot:`,
--- `:msg-copy:`, `:u8-words:`, `__unpack2__`, `:idem:`, `:cpu:`): `FMove`, the last use of a variable,
--- whose value moves (the variable); `FLend`, a tensor lent to a loop that writes it (the variable);
--- `FTakeField f`, field `f` of a dead record (the record); `FSlot k`, a value put in slot `k` (the
--- value); `FMsgCopy way`, a message copied for an agent (the message); `FU8Words`, a packed tensor shown
--- as words (the tensor); `FUnpack2`, a call of a function of two parameters with one tuple (the
+-- A lambda `(x (a, b) => e)` is `ELambda` (its parameters as patterns, a name or a tuple of names, and
+-- its body) until it is made a function (`lift expr lambdas`); up to 1.1.68.20 it was a form whose
+-- parameters were texts, a tuple written "(a,b)" and split at its commas. The kinds of form (ADR-0043):
+-- `FPipe`, a stage `e -> f` that the reading did not make a call (the value, then the stage), until the
+-- normalizer makes it one; `FChain`, an application of a value (the value, then its operands: a local
+-- applied, ADR-0031 rule 1); `FGroup`, an operand in parentheses, until the normalizer takes it off;
+-- `FRecordUpdate`, `{r | f = v}` (the record, then each field as a text and its value); `FFieldPut`, `s.f
+-- = e` (the record, the field as a text, the value). The forms over tensors (since 1.1.62; up to 1.1.61
+-- calls named `:typed-tensor:`, `:tensor-zeros:` ...): `FTypedTensor t`, a tensor made with its element
+-- type `t` (the tensor it makes); `FTensorZeros`, `FTensorWith` and `FGtNew`, a tensor of numbers filled
+-- with zeros, one filled with a value, and one of other elements (the value, then the dimensions);
+-- `FGtNoDefault t`, the default of an element type `t` that has none (an error of the checker);
+-- `FCharZero`, the default of `Char`; `FTensorClone`, a copy `t_` (the tensor); `FRowSlice` and
+-- `FColSlice`, a row and a column (the tensor, the index, and for a row in a loop over rows the size of a
+-- row); `FSetRow` and `FSetCol`, a write of a row and of a column (the tensor, the index, the value);
+-- `FMapRows`, `FMapCols` and `FMapElems`, a map over the rows, the columns and the elements (the
+-- function, the tensor), in place when it holds True (`map in`). The forms of the fused loops (fuse/,
+-- FR-COMP-031; up to 1.1.63 calls of `:fuse:` and the other names with colons, ADR-0043 step 3): `FFuse
+-- code`, one fused loop, its program `code` (fuse/code.ridgun) and its leaves; `FTable`, a tensor read by
+-- index in a loop (the tensor); `FWritesApart k`, whether the `k` tensors written are each on a block of
+-- its own (the written, then the read); `FTensorsApart`, whether two tensors are on two blocks (the two);
+-- `FInto subs`, the statement `a_<subs> = e` that writes every element of `a` (the tensor `EVar a`, the
+-- value; up to 1.1.68 a let of the name `:into:<subs>:<a>`, read back by the fusion); `FIntoError target
+-- subs`, `a_i = e` that writes no element (an error of the checker); `FAs t`, `e as t` before the late
+-- fusion makes it a loop or a mask of the number (the value; up to 1.1.63 a call of `:as:`). The values
+-- taken apart (`a, b = e`, `t_(i), u_(j) = e`, and the results of a fused loop of several): `FTupleTaken
+-- n`, the value given to `n` names or places (the value); `FTupleItem k`, its item `k` (the name that
+-- holds it). The marks of the code the lowering makes (up to 1.1.63 `#move`, `#lend`, `#take f`,
+-- `:slot:`, `:msg-copy:`, `:u8-words:`, `__unpack2__`, `:idem:`, `:cpu:`): `FMove`, the last use of a
+-- variable, whose value moves (the variable); `FLend`, a tensor lent to a loop that writes it (the
+-- variable); `FTakeField f`, field `f` of a dead record (the record); `FSlot k`, a value put in slot `k`
+-- (the value); `FMsgCopy way`, a message copied for an agent (the message); `FU8Words`, a packed tensor
+-- shown as words (the tensor); `FUnpack2`, a call of a function of two parameters with one tuple (the
 -- function, the tuple); `FIdemUnit k`, the result kept of idem function `k` (its body, the arguments);
 -- `FCpuUnit k`, the vector code of processor operation `k` or its portable function (the function, the
--- arguments).
--- `FSinkOptions cap drain`: the head of `agent sink f init, mailbox N drop|block, drain D` (FR-COMP-009),
--- read by the parser with its options: `cap` N for `drop`, -N for `block`, 0 for none; `drain` the
--- milliseconds, 5000 when not written. Up to 1.1.68 the parser kept `sink` and the options as words
--- (`EVar "sink"`, `EVar "mailbox"`, ...) and resolve read them back by their text, so a value named
--- `drain` or `mailbox` among the operands was taken for an option.
--- The forms the expansion of `arch ::` writes into the tokens (FR-COMP-034, ADR-0017), carried by
--- `TokForm` and read as nodes: `FCpuVariant arch feats by`, the first statement of a variant (its
--- architecture, its features, its rows a turn); `FCpuInstr s`, the instruction `cpu s` of a variant (its
--- operands). Up to 1.1.68 they were the names `__cpuvar__` and `__cpu__<s>`, told by their text in the
--- checker, the lowering and the code of the variants.
+-- arguments). `FSinkOptions cap drain`: the head of `agent sink f init, mailbox N drop|block, drain D`
+-- (FR-COMP-009), read by the parser with its options: `cap` N for `drop`, -N for `block`, 0 for none;
+-- `drain` the milliseconds, 5000 when not written. The forms the expansion of `arch ::` writes into the
+-- tokens (FR-COMP-034, ADR-0017), carried by `TokForm` and read as nodes: `FCpuVariant arch feats by`,
+-- the first statement of a variant (its architecture, its features, its rows a turn); `FCpuInstr s`, the
+-- instruction `cpu s` of a variant (its operands).
 type RForm = FPipe | FChain | FGroup | FRecordUpdate | FFieldPut | FTypedTensor RType | FTensorZeros | FTensorWith | FGtNew | FGtNoDefault RType | FCharZero | FTensorClone | FRowSlice | FColSlice | FSetRow | FSetCol | FMapRows Bool | FMapCols Bool | FMapElems Bool | FFuse String | FTable | FWritesApart Int | FTensorsApart | FInto String | FIntoError String String | FMove | FLend | FTakeField String | FSlot Int | FMsgCopy Int | FU8Words | FUnpack2 | FIdemUnit Int | FCpuUnit Int | FCpuVariant String String Int | FCpuInstr String | FSinkOptions Int Int | FAs String | FTupleTaken Int | FTupleItem Int
 
 -- The word a form is said by in a key of the compiler (a message site, `msg site key`): never a name of
@@ -170,11 +158,10 @@ type RAlt = Alt RPattern RExpr RExpr
 -- 8. Function Case & Function Definition
 type RFnCase = FnCase [RPattern] [RGuard] RExpr
 
--- The types of the parameters and of the result are values (`RType`), read once by the parser
--- (FINDINGS E38, 1.1.68.19): every word a name (`TyVar`) until the module pass has read it in its
--- scope, a built-in word given its meaning when no module there declares it; an error found while the
--- type or a name in it was read is the node `TyFault` where it was found. Up to 1.1.68 they were
--- texts, with the error written between `__type_fault__` and `__end_type_fault__`.
+-- The types of the parameters and of the result are values (`RType`), read once by the parser: every
+-- word a name (`TyVar`) until the module pass has read it in its scope, a built-in word given its
+-- meaning when no module there declares it; an error found while the type or a name in it was read is
+-- the node `TyFault` where it was found.
 type RFnDef = FnDef String [RType] RType [RFnCase]
 
 -- The functions the compiler writes for a declaration `f` (ADR-0046), each a part of `f`: its variant
@@ -184,8 +171,7 @@ type RFnDef = FnDef String [RType] RType [RFnCase]
 -- written (`PartIdemBody`) and the portable definition of a processor operation (`PartCpuPortable`),
 -- written by the lowering. A library keeps its functions by name, so the name is the link to `f`,
 -- spelled as a linker spells a mangled name: written by `part name` and read by `fn role`, here and
--- nowhere else. Up to 1.1.68 eight places wrote or cut the spelling with their own suffixes and
--- offsets (12, 13 and 14 characters).
+-- nowhere else.
 type RFnPart = PartVariant Int | PartCpuMarker | PartIdemMarker | PartIdemBody | PartCpuPortable
 
 -- What a function is: a function of its own, or a part of the function `f`.
@@ -254,17 +240,14 @@ type RTypeDef = TypeDef String [String] [RVariant] [RField]
 
 -- 10. Complete Parsed Program
 -- The third list: the place of the declaration of each function, by the name the reading gives it (ADR-0035).
--- The fourth: the errors found while the declarations were read (a declaration that cannot be read, an
--- import that reaches no module, a private name used where it is not seen), said before the errors of the
--- functions. Up to 1.1.57 each was a function named `__syntax_error__` or `__unresolved_import__` among
--- the functions, which every pass had to know by its name (FINDINGS E35).
+-- The fourth: the errors found while the declarations were read (a declaration that cannot be read, an import
+-- that reaches no module, a private name used where it is not seen), said before the errors of the functions.
 type RProgram = Program [RFnDef] [RTypeDef] [RDeclPlace] [RError]
 
--- What holds an error (FINDINGS E37): a function, by its name (`in function 'f'`); a type declaration,
--- by its name (`in type 'T'`, FINDINGS A107); nothing: an error found while the declarations were read
--- (`program faults`, said as it is), or an error of the code of a processor operation not yet given to
--- the function whose body was written (`hold gen errors`). Up to 1.1.68 a text: the name of
--- the function, `type ` and the name of the type, or the empty text.
+-- What holds an error: a function, by its name (`in function 'f'`); a type declaration, by its name
+-- (`in type 'T'`); nothing: an error found while the declarations were read (`program faults`, said as
+-- it is), or an error of the code of a processor operation not yet given to the function whose body
+-- was written (`hold gen errors`).
 type RHolder = HeldByFn String | HeldByType String | HeldByNone
 
 -- The tokens of the declaration of a function or a type, the place of an error it holds that nothing
@@ -272,21 +255,18 @@ type RHolder = HeldByFn String | HeldByType String | HeldByNone
 type RDeclPlace = DeclPlace RHolder [RToken]
 
 -- 11. Type System ADTs (for typecheck.ridgun)
--- `TyCon name args` is a named type with its arguments (ADR-0029 point 2): `Maybe Int` is
--- `TyCon "Maybe" [TyInt]`; a declared type without parameters is `TyCon name []` (TASK-0116 step 5).
--- `TyOneOf ts` is one of the types `ts`, not yet known which: a constructor two declared types
--- have (ADR-0029 point 7).
--- `TyUnknown` is a type nothing has fixed yet (ADR-0029 point 1): what a name not found, an empty
--- list (`[TyUnknown]`), a sequence select of a value not known or a failed call give. Up to 1.1.31 it was
--- `TyVar` with the texts `_any`, `_empty` and `_seq`, told apart from a variable of a signature by
--- the text (type-inference-inventory rows 15, 30).
--- `TyFault f` is a type written in the source that could not be read, or a name in it that could not
--- be read (two modules give it, or only a module that is not imported has it): its error, where it
--- stands (ADR-0042 points 5 and 6, FINDINGS E38). The checker says it in the place of the type.
+-- `TyCon name args` is a named type with its arguments (ADR-0029 point 2): `Maybe Int` is `TyCon "Maybe"
+-- [TyInt]`; a declared type without parameters is `TyCon name []`. `TyOneOf ts` is one of the types `ts`,
+-- not yet known which: a constructor two declared types have (ADR-0029 point 7). `TyUnknown` is a type
+-- nothing has fixed yet (ADR-0029 point 1): what a name not found, an empty list (`[TyUnknown]`), a
+-- sequence select of a value not known or a failed call give. `TyFault f` is a type written in the source
+-- that could not be read, or a name in it that could not be read (two modules give it, or only a module
+-- that is not imported has it): its error, where it stands (ADR-0042 points 5 and 6). The checker says it
+-- in the place of the type.
 type RType = TyInt | TyReal | TyChar | TyString | TyBool | TyUnit | TyList RType | TyTuple [RType] | TyTensor RType [String] | TyVariadic RType | TyFun [RType] RType | TyVar String | TyCon String [RType] | TyOneOf [RType] | TyUnknown | TyFault RError
 
 -- A type as the source writes it, for the messages and the words of the compiler (up to 1.1.68 in
--- typecheck.ridgun; every pass gives types now, FINDINGS E38).
+-- typecheck.ridgun; every pass gives types now).
 fn :: rtype to str RType              => String
       rtype to str TyInt              =  "Int"
       rtype to str TyReal             =  "Real"
@@ -405,11 +385,9 @@ type RTypeBind = TypeBind String RType
 
 -- An error is a value: its kind, the place where it is written (`file:line:column`, "" until a pass
 -- that knows the place gives it) and its text. A pattern or an expression that could not be read is
--- the node of its error (`PatError`, `EError`), at the place of the tree where it was found. Up to
--- 1.1.57 the kind and the place were written into the text and read back from it (a text that began
--- with `at ` was a placed error, `visibility: ` a visibility error, the holder "syntax" a syntax
--- error), and the node was a call or a constructor named `__syntax_error__` that every pass had to
--- know by its spelling (FINDINGS E34, E35).
+-- the node of its error (`PatError`, `EError`), at the place of the tree where it was found. ` a
+-- visibility error, the holder "syntax" a syntax error), and the node was a call or a constructor
+-- named `__syntax_error__` that every pass had to know by its spelling.
 type RErrKind = ErrSyntax | ErrVisibility | ErrType
 
 type RError = Fault RErrKind String String
@@ -421,8 +399,7 @@ type RCrossAt = CrossSends | CrossReplies
 -- (FR-COMP-020): an Int, a Real, a U8, a U16, a U32, a list (a GenTensor), any other type (a
 -- GenTensor), or not known (a type variable, or facts that differ). The checker finds it (`tensor
 -- elem kind`), the lowering reads it (`expr tensor raw kind`), and the fused loops write it as the
--- digit of the runtime (`kind digit`, fuse.ll). Up to 1.1.68 it was a letter (`N`, `R`, `B`,
--- `H`, `W`, `L`, `G`, `U`) and an empty text for no fact (FINDINGS E38).
+-- digit of the runtime (`kind digit`, fuse.ll).
 type RElemKind = KindInt | KindReal | KindU8 | KindU16 | KindU32 | KindList | KindOther | KindUnknown
 
 -- The kinds as the runtime writes them (src/main/runtime/core/fuse.ll), one digit of 3 bits each:
@@ -450,24 +427,21 @@ fn :: kind lg RElemKind => Int
       kind lg KindU32 =  2
       kind lg _ =  3
 
--- A fact the checker finds for the lowering, one constructor for each relation (FINDINGS E37).
--- `FactTensorKind name K`: a name of the function binds a tensor of elements of kind K (`RElemKind`).
--- `FactResultKind f K`:
+-- A fact the checker finds for the lowering, one constructor for each relation. `FactTensorKind name
+-- K`: a name of the function binds a tensor of elements of kind K (`RElemKind`). `FactResultKind f K`:
 -- a call of `f`, or `f` read as a name, gives such a tensor. `FactShowsTensor`: the function shows a
 -- tensor (`echo`), so the show functions of the runtime are kept. `FactStrName name`: the name holds a
 -- String. `FactStepForm key form`: the step of an agent written as the expression of `key` (`msg site
 -- key`) gives its new state (8) or its new state and a reply (7). `FactCrossWay at key way`: what
--- crosses at that expression is copied in way 0, 1 or 2. Up to 1.1.68 a fact was the text
--- `fn|key|value`, its relation told apart by a prefix of the key (`()f`, `:show`, `$v`, `:agstep:`,
--- `:cross:`, `:reply:`), and a name with a bar in it had to be kept out of the keys.
+-- crosses at that expression is copied in way 0, 1 or 2.
 type RLowerFact = FactTensorKind String RElemKind | FactResultKind String RElemKind | FactShowsTensor | FactStrName String | FactStepForm String Int | FactCrossWay RCrossAt String Int
 
 -- A fact of the function named.
 type RFactOf = FactOf String RLowerFact
 
 -- What the checker finds: an error held by a function of the program (`TcError`, the function and the
--- error), or a fact for later passes (`TypeFact`), which is not an error (ADR-0029 point 8, TASK-0116
--- step 5 part 5; up to 1.1.26 a fact was an error of the function ":tensor-elem:").
+-- error), or a fact for later passes (`TypeFact`), which is not an error (ADR-0029 point 8; up to
+-- 1.1.26 a fact was an error of the function ":tensor-elem:").
 type RTypeError = TcError RHolder RError | TypeFact RFactOf
 
 -- A type error of the function h, with no place yet.
@@ -604,7 +578,7 @@ fn :: pat without places RPattern => RPattern
 
 -- `names bound by p acc`: acc, then the names p binds, in the order they are written: a variable, a
 -- sequence `(xs)`, and the name of `v@q` before the names of q. The one rule of the names a pattern
--- binds; every pass that collects them asks it (FINDINGS E42).
+-- binds; every pass that collects them asks it.
 fn :: names bound by RPattern [String] => [String]
       names bound by (PatVar v) acc =  acc :: [v]
       names bound by (PatSeqBind v) acc =  acc :: [v]
@@ -726,10 +700,7 @@ fn :: fn without places RFnDef => RFnDef
 
 -- The spellings of a constructor in every table of constructors (FR-COMP-012 AC-3): its name, and its
 -- name after the name of its type (`DbVal.Foo`), which the module pass writes for a constructor that
--- two modules declare. Up to 1.1.41 the type checker (`register variants`) and the arities of the
--- normalizer (`collect variant arities`) knew both and the fields of a constructor applied as a value
--- (`ctor field counts`) the name alone, so `x == Foo 5` and `xs map Foo` built and stopped when they
--- ran (FINDINGS A135).
+-- two modules declare.
 fn :: ctor spellings String String => [String]
       ctor spellings tname c =  [c, tname + "." + c]
 
@@ -756,7 +727,7 @@ fn :: expr has fuse RExpr => Bool
 -- The operators a program may give a meaning for its own types (`op :: Vec * Int => Vec`,
 -- docs/lang/spec.md "Operator Overloading"): the reading keeps such an operator (`rd entry is
 -- overload`), the type checker finds the overload by the types of the operands, and the lowering
--- calls it through the dispatch of operators. One list for the three (FINDINGS A103).
+-- calls it through the dispatch of operators. One list for the three.
 fn :: is overloadable operator String => Bool
       is overloadable operator "+" =  True
       is overloadable operator "-" =  True

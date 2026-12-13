@@ -54,9 +54,7 @@ fn :: win rt sites => [Int]
       win rt sites =  [10023, 10072, 10262, 10286, 10301, 14651, 15654, 15732, 19034, 29856, 30186, 30429, 30622, 30796, 31064, 32682, 32869, 32896, 32999, 33131, 33288, 33301, 33337, 33395, 33427, 33440, 36884, 36912, 36937, 37795, 37814, 40515, 40525, 41657, 41685, 43700, 44636, 44661, 45048, 45232, 45402, 45758, 49400, 49822, 50102, 50370, 50815, 50837, 50892, 50943, 51311, 51398, 52039, 52096, 55420, 87771, 87934, 88080, 88767, 88859, 88924, 88976, 89048, 89179, 89317, 89551, 89633, 89838, 89869, 90192, 90220, 90240, 90360, 90733, 90743, 100832]
 
 -- Offsets of the `syscall` instructions inside the encoding of an instruction: the encoder keeps them
--- with its routines (`x86 syscall sites`). Up to 1.1.36 they were written here again, the sum of the
--- bytes before each routine and the place in it, one clause for each instruction and built-in
--- (FINDINGS E11).
+-- with its routines (`x86 syscall sites`).
 fn :: win sys sites RNativeInstr => [Int]
       win sys sites ins =  x86 syscall sites ins
 

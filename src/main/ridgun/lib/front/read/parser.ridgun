@@ -36,12 +36,9 @@ type RPrepArity = PrepArity RArityEntry Int
 -- The arities of the program, by the words of their names (a tree of words: `parse`, below it
 -- `expr`, below that `list`, ...). At each depth, a map from a word to `PrepWord ends kids`:
 -- `ends` holds the entries whose name ends at this word, the last of the program first;
--- `kids` holds the words that follow it in a longer name.
--- Why: a function needs only the entries whose words it all has (`arities for wset`). Up to
--- 1.0.67 the entries were kept by their first word only, and each function tried every entry
--- that began with one of its words: in a program where many names begin alike (`parse ...`,
--- `is ...`), that is the number of functions times the number of names. Here a function goes
--- down only the words it has, so the work does not grow with the program.
+-- `kids` holds the words that follow it in a longer name. Why: a function needs only the
+-- entries whose words it all has (`arities for wset`). Here a function goes down only the
+-- words it has, so the work does not grow with the program.
 type RPrepWord = PrepWord [RPrepArity] (RNameMap RPrepWord)
 
 -- ── Scoped Module Namespace Resolution ──────────────────────
@@ -62,16 +59,14 @@ type RScopedFn = ScopedFn RScope RFnDef [Bool] [RToken]
 -- What the reading of the declarations of a file gives, in their order: a function with its scope, or
 -- an error found there (a declaration that cannot be read, an import that reaches no module). An error
 -- is not a function: up to 1.1.57 it was a function named `__syntax_error__` (or
--- `__unresolved_import__`) that every later pass had to know by its name (FINDINGS E35). The module
--- pass takes the functions (`scoped fns of`); the errors go to the program as they are
--- (`scoped faults of`, the errors of `RProgram`).
--- `ItemOpaque scope T`: `opaque type T` in the module of `scope` (ADR-0042), for the module pass
--- (`scoped opaques of`). Up to 1.1.68 it was a type named `__opaque__` among the types, whose one
--- variant named T, which the module pass took out of the list by that name (FINDINGS E37).
--- `ItemExport scope m`: `export m` in the module of `scope`, `m` as the line writes it (FR-COMP-032);
--- the module pass finds the module it names and adds it to the exports (`items exports added`). The
--- reading of the file needs no table of aliases: up to 1.1.68.19 the parser added the export to that
--- table itself, and carried the table through every function of its loop for that one line.
+-- `__unresolved_import__`) that every later pass had to know by its name. The module pass takes the
+-- functions (`scoped fns of`); the errors go to the program as they are (`scoped faults of`, the
+-- errors of `RProgram`). `ItemOpaque scope T`: `opaque type T` in the module of `scope` (ADR-0042),
+-- for the module pass (`scoped opaques of`). `ItemExport scope m`: `export m` in the module of
+-- `scope`, `m` as the line writes it (FR-COMP-032); the module pass finds the module it names and adds
+-- it to the exports (`items exports added`). The reading of the file needs no table of aliases: up to
+-- 1.1.68.19 the parser added the export to that table itself, and carried the table through every
+-- function of its loop for that one line.
 type RScopedItem = ItemFn RScopedFn | ItemFault RError | ItemOpaque RScope String | ItemExport RScope String
 
 fn :: scoped fns of [RScopedItem] => [RScopedFn]
@@ -99,21 +94,17 @@ type RScopedType = ScopedType RScope Bool RTypeDef [RToken]
 
 type RModAlias = ModAlias String String
 -- One relation of names to values (`add rel unique`): each name with its values in the order they were
--- added, and the set of the pairs (`<name>\n<value>`), so that a pair is added once (ADR-0018). Up to
--- 1.1.50 the aliases were one list of pairs that every question walked (FINDINGS A144).
+-- added, and the set of the pairs (`<name>\n<value>`), so that a pair is added once (ADR-0018).
 type RAliasRel = AliasRel (RNameMap [String]) (RNameMap Bool)
 
--- The relations of the modules of the program, one for each (FINDINGS E37): the aliases (`<file>.<name>`
--- to a module), the modules each file imports, the modules each module exports, and the module an
--- import of a spec brings in a file (`<file>\n<spec module>`). Up to 1.1.55 the last three shared the map
--- of the aliases, told apart by a prefix of the key (`__imp__:`, `__exp__:`, `__spec__:`), so every walk
--- of the aliases also met them.
+-- The relations of the modules of the program, one for each: the aliases (`<file>.<name>` to a module),
+-- the modules each file imports, the modules each module exports, and the module an import of a spec
+-- brings in a file (`<file>\n<spec module>`).
 type RAliasTable = AliasTable RAliasRel RAliasRel RAliasRel RAliasRel
 
 -- Fields 5, 7, 10 and 11: the names of types, of constructors, of fields, and of fields and functions,
--- that some module declares, each a set (FINDINGS E37); a name not seen where it is used but declared
--- somewhere is said as not seen, not as unknown. Up to 1.1.68 each was a map to the module that declares
--- the name or to the text `__multi__`, values nothing read.
+-- that some module declares, each a set; a name not seen where it is used but declared somewhere is said
+-- as not seen, not as unknown.
 type RModCtx = ModCtx [String] [String] [String] (RNameMap String) (RNameMap Bool) (RNameMap String) (RNameMap Bool) (RNameMap String) (RNameMap String) (RNameMap Bool) (RNameMap Bool) (RNameMap RPrepWord) (RNameMap String) RDeclEntries
 
 -- The entry of the reading of each declaration of the program: its functions, then its fields, each
@@ -127,17 +118,16 @@ type RDeclEntries = DeclEntries (RNameMap RArityEntry) (RNameMap RArityEntry)
 -- own; the functions themselves are in a map by name (`defs`, `merge fn def scoped fast`).
 -- Why, both measured:
 --   - A call that is the last act of a function takes the place of its caller only when the
---     function called has at most eight parameters. Up to 1.0.67 these functions had 14 and 18:
---     each call waited for the next, one level for each function of the program, and each level
---     held the list, so the list was copied at every function (16 000 functions: 2.3 s here).
+--     function called has at most eight parameters; with more, each call waits for the next, one
+--     level for each function of the program, and each level holds the list, so the list is
+--     copied at every function (16 000 functions: 2.3 s).
 --   - A tuple matched in the parameters still holds its list while the body runs: putting an
 --     item in front of that list copies it. `rewrite and merge fns next` takes the tuple that
 --     `merge fn def scoped fast` gives apart in a call that is its last act.
--- What the walk needs and never changes is one value: the base context, the function names that
--- collide, the aliases, the maps of constructors, functions and fields, the opaque names.
--- The names of functions that need their module (FINDINGS E37): those two modules declare (`<module>.<name>`),
--- and the prelude functions a function of another module shadows (`prelude.<name>`, found only in the last
--- tier, FR-COMP-024). Up to 1.1.68 one set held both, the second as `prelude:<name>`.
+-- What the walk needs and never changes is one value: the base context, the function names that collide, the
+-- aliases, the maps of constructors, functions and fields, the opaque names. The names of functions that need
+-- their module: those two modules declare (`<module>.<name>`), and the prelude functions a function of another
+-- module shadows (`prelude.<name>`, found only in the last tier, FR-COMP-024).
 type RCollidedFns = CollidedFns (RNameMap Bool) (RNameMap Bool)
 
 type RRewriteEnv = RewriteEnv RModCtx RCollidedFns RAliasTable [RModAlias] [RModAlias] [RModAlias] [ROpaqueName]
@@ -223,15 +213,15 @@ fn :: parse tensor pat typed [RToken] [RToken] (RType, [RToken]) => RPattern [RT
         | Nothing => name tensor pat binder elem (parse tensor pat after elem bopened popened (elem, rest))
 
 -- ── Type reading ────────────────────────────────────────────
--- The readers of a type give the type as a value (`RType`, FINDINGS E38, 1.1.68.19): every word a
--- name (`TyVar`), `()` the unit, `[...]` a list, a group in parentheses a tuple of its items, a
--- function type `TyFun`, a tensor `TyTensor` with its element type (`TyUnknown` when none) and its
--- sizes, `T...` a variadic. The meaning of the built-in words (`Int`, `Maybe`, `U8` ...) is given by
--- the module pass, to a word no module in scope declares (`resolve type name ctx`), because a type a
--- module declares is chosen before the built-in one of the same name (ADR-0033 rule 2). An error is the
--- node `TyFault` where it was found. The shapes are those the texts had (`(Box Int)` is the tuple of
--- `Box` and `Int`, which the checker makes an application, `qualify declared adt`); up to 1.1.68 they
--- were texts read again by the checker (`parse type str`), with the error written in them.
+-- The readers of a type give the type as a value (`RType`): every word a name (`TyVar`), `()` the unit,
+-- `[...]` a list, a group in parentheses a tuple of its items, a function type `TyFun`, a tensor
+-- `TyTensor` with its element type (`TyUnknown` when none) and its sizes, `T...` a variadic. The
+-- meaning of the built-in words (`Int`, `Maybe`, `U8` ...) is given by the module pass, to a word no
+-- module in scope declares (`resolve type name ctx`), because a type a module declares is chosen before
+-- the built-in one of the same name (ADR-0033 rule 2). An error is the node `TyFault` where it was
+-- found. The shapes are those the texts had (`(Box Int)` is the tuple of `Box` and `Int`, which the
+-- checker makes an application, `qualify declared adt`); up to 1.1.68 they were texts read again by the
+-- checker (`parse type str`), with the error written in them.
 
 fn :: check variadic suffix (RType, [RToken]) => RType [RToken]
       check variadic suffix (base_ty, (TokEllipsis:rest)) = (TyVariadic base_ty, rest)
@@ -271,9 +261,8 @@ fn :: merge type fn [RToken] [RType] (RType, [RToken]) => RType [RToken]
 
 -- The name a token gives where a name is read (docs/lang/spec.md, keywords and names): a word, and `with`,
 -- which the lexer cannot place (`f with x = e` is a clause of two parameters, `r with x = e` an update of a
--- record; only the reading around it tells them apart), so every reader of a name takes it from here.
--- "" for a token that names nothing. Up to 1.1.36 each reader had its own clause for `with` (and for
--- `type`, `fn`, `op` in some of them: FINDINGS E22).
+-- record; only the reading around it tells them apart), so every reader of a name takes it from here. ""
+-- for a token that names nothing.
 fn :: name of token RToken => String
       name of token (TokIdent w) =  w
       name of token TokWith =  "with"
@@ -305,14 +294,12 @@ fn :: is paren lambda [RToken] Bool => Bool
         | t:rest and is keyword everywhere t => is paren lambda rest True
         | otherwise => False
 
--- ── A lambda is known by its `=>`, not by its parameters (FINDINGS A154, ADR-0040 point 1) ──
+-- ── A lambda is known by its `=>`, not by its parameters (ADR-0040 point 1) ──
 -- What comes before a `=>` at the level of the group, when it is a run of words, literals and groups
 -- with nothing else between them, is the parameters of a lambda; `parse lambda expr` reads them one
 -- by one, and a parameter it does not take (a constructor, a literal, a list) is a syntax error at
--- that parameter. Up to 1.1.54 a group was a lambda only when every parameter was one it takes, so
--- `xs map ((Some x) => x + 1)` was read as a group that holds an expression and the error named an
--- outer `(` that was closed ("the line ends before its ')'"). A `,`, an operator or a `|` before the
--- `=>` makes the group no lambda (a tuple, alternatives, a guard).
+-- that parameter. A `,`, an operator or a `|` before the `=>` makes the group no lambda (a tuple,
+-- alternatives, a guard).
 fn :: is lambda head [RToken] Int Bool => Bool
       is lambda head [] _ _ =  False
       is lambda head (TokFatArrow:_) 0 has_p =  has_p
@@ -333,9 +320,8 @@ fn :: closes lambda head [RToken] Int Bool => Bool
       closes lambda head rest d has_p =  is lambda head rest (d - 1) has_p
 
 -- A token that may stand in the parameters of a lambda as written: a name (`name of token`, so `with`
--- too: up to 1.1.55 this reader took a word only, and `(with => with + 1)` was no lambda, FINDINGS
--- A162), a literal, a `:` or a `-` of a pattern. Which of them a lambda takes is said by
--- `parse lambda expr`.
+-- too: up to 1.1.55 this reader took a word only, and `(with => with + 1)` was no lambda), a literal,
+-- a `:` or a `-` of a pattern. Which of them a lambda takes is said by `parse lambda expr`.
 fn :: is lambda param token RToken => Bool
       is lambda param token (TokInt _) =  True
       is lambda param token (TokReal _) =  True
@@ -384,13 +370,11 @@ fn :: parse return types [RToken] => RType [RToken]
         first, rest = parse type tok ts
         parse return types more [first] rest
 
--- The items of a type in parentheses. Words side by side are one item, a type applied to its
--- arguments (`Maybe String`); a comma closes an item. `flat` keeps every word of every item in
--- one list: the form of the parameters of a function type (`(S J => S R)`, FR-COMP-008) and of
--- one application (`(Box Int)` is the tuple of `Box` and `Int`). `done` keeps the items a comma
--- closed, an item of several words the tuple of its words, so `(Maybe String, Maybe Int)` is a pair
--- of two `Maybe`s. `item` is the words of the item being read. Up to 1.1.25 the words of all the items were one
--- list, read as one `Maybe` with three arguments (docs/compiler/FINDINGS.md, A64).
+-- The items of a type in parentheses. Words side by side are one item, a type applied to its arguments (`Maybe
+-- String`); a comma closes an item. `flat` keeps every word of every item in one list: the form of the
+-- parameters of a function type (`(S J => S R)`, FR-COMP-008) and of one application (`(Box Int)` is the tuple
+-- of `Box` and `Int`). `done` keeps the items a comma closed, an item of several words the tuple of its words,
+-- so `(Maybe String, Maybe Int)` is a pair of two `Maybe`s. `item` is the words of the item being read.
 fn :: parse type tuple rest [RToken] [RType] [RType] [RType] [RToken] => RType [RToken]
       parse type tuple rest opened done item flat (TokComma:rest) =
         next_ty, rest2 = parse type item opened rest
@@ -609,10 +593,9 @@ fn :: rd name words at String Int Int Int [String] => [String]
         | (str char at s pos) == 95 => rd name words at s (pos + 1) (pos + 1) len acc
         | otherwise => rd name words at s start (pos + 1) len acc
 
--- A name written with its module, `m.scale` or `geo.clamp` (docs/lang/spec.md, qualified access:
--- a lower name after a dot is a function or a field of the module): a word of the reader, the first
--- word of the names of that module (`rd qualified entries`). Up to 1.1.37 it was no word, and its
--- words were joined by a pass of their own (FINDINGS E18, A57).
+-- A name written with its module, `m.scale` or `geo.clamp` (docs/lang/spec.md, qualified access: a
+-- lower name after a dot is a function or a field of the module): a word of the reader, the first
+-- word of the names of that module (`rd qualified entries`).
 fn :: rd is module word String => Bool
       rd is module word w =  (str contains w ".") and (not (str starts with w "__")) and (is lower ident (ident base name w)) and (not (is subscript ident (ident base name w)))
 
@@ -662,9 +645,9 @@ fn :: tuple elem args (RPattern, [RToken]) => RPattern [RToken]
       tuple elem args res       =  res
 
 -- Inside parentheses a constructor takes the patterns after it, up to `,`, `:` or `)`: the first
--- item, an item of a tuple (`(x, Ask n)`), an item of a list taken apart (`(x : Some y : rest)`).
+-- item, an item of a tuple (`(x, Ask n)`), an item of a list taken apart (`(x: Some y: rest)`).
 -- One rule for every item: up to 1.1.33 an item after `:` was read without them, and the clause
--- was refused with a wrong number of patterns (FINDINGS A94; RG-114 had added the first two).
+-- was refused with a wrong number of patterns.
 fn :: parse inner pattern [RToken] => RPattern [RToken]
       parse inner pattern ts       =  tuple elem args (parse pattern ts)
 
@@ -680,8 +663,8 @@ fn :: parse tuple pats [RToken] [RToken] => [RPattern] [RToken]
 fn :: finish tuple pat RPattern ([RPattern], [RToken]) => RPattern [RToken]
       finish tuple pat p1       (ps, rest)             =  (PatTuple ([p1] :: ps), rest)
 
--- A constructor with arguments may open a tuple or a cons pattern:
--- `(End _, n)`, `(Ask n : rest)` (RG-114).
+-- A constructor with arguments may open a tuple or a cons pattern: `(End _,
+-- n)`, `(Ask n: rest)`.
 fn :: after ctor pattern [RToken] (RPattern, [RToken]) => RPattern [RToken]
       after ctor pattern opened (p, (TokComma:rest)) =  finish tuple pat p (parse tuple pats opened rest)
       after ctor pattern opened (p, (TokColon:rest)) =  finish cons pat p (parse cons tail opened rest)
@@ -737,9 +720,9 @@ fn :: parse pattern [RToken]           => RPattern [RToken]
         | (TokIdent s):(TokLBracket:rest2) and (s == "Tensor" or s == "Tensor_GPU") => parse tensor pat ([TokLBracket] :: rest2) ([TokLParen] :: rest) rest2
         | otherwise => parse paren pattern first rest
       -- a token that cannot start a pattern is said where it is written (docs/lang/spec.md, what binds is a
-      -- name or a pattern; ADR-0034); up to 1.1.36 it was read as `_` (FINDINGS E22)
-      -- A `[` that starts no pattern (a list pattern is `[]` or `(x : rest)`) takes its group with it, up
-      -- to its `]` on the line: the reader goes on after it, and the `]` is not said again (FINDINGS A148).
+      -- name or a pattern; ADR-0034); up to 1.1.36 it was read as `_` A `[` that starts no pattern (a list
+      -- pattern is `[]` or `(x: rest)`) takes its group with it, up to its `]` on the line: the reader goes
+      -- on after it, and the `]` is not said again.
       parse pattern (t:rest)           =
         | (name of token t) != "" => (PatVar (name of token t), rest)
         | otherwise => (PatError (syntax fault (place of tokens ([t] :: rest)) (binder word message t "a pattern")), past refused group t rest)
@@ -792,14 +775,13 @@ fn :: placed String String => String
 fn :: syntax error at [RToken] String => RExpr
       syntax error at ts msg =  EError (syntax fault (place of tokens ts) msg)
 
--- ── A group closes with its own closer (FR-COMP-041 point 10, FINDINGS A140) ──
+-- ── A group closes with its own closer (FR-COMP-041 point 10) ──
 -- `opened` holds the tokens from the opener of a group: `(` closes with `)`, `[` with `]`. The reader
 -- of a group asks for its closer where the group can end. Anything else there is a syntax error at
 -- the place of the opener that names what came: the end of the line or of the file, the closer of
 -- another group, another token. A group goes on to the next line only where its expression does,
 -- since the readers inside it skip a line break only there; a comma does not. The same holds in
--- expressions, patterns and types. Up to 1.1.46 each reader had a last clause that returned without
--- its closer: `("x"` built, `(1 + 2]` was `(1 + 2)`.
+-- expressions, patterns and types. `("x"` built, `(1 + 2]` was `(1 + 2)`.
 fn :: closer of RToken => RToken
       closer of TokLParen =  TokRParen
       closer of _ =  TokRBracket
@@ -853,11 +835,9 @@ fn :: line end of [RToken] => [RToken]
       line end of (_:rest) =  line end of rest
 
 -- An expression in a group, then its closer. When something else comes, the error is said at the opener,
--- and the reading goes on after the group's own closer when it is on the line, so the groups around
--- it close as written; an error the expression already is (a group inside it left open) is kept, since
--- it names the first fault. Up to 1.1.54 the rest of the line went with the group, each group around
--- it said "the line ends before its ')'", and only that message of the outermost was left
--- (`echo (id (1 + 2]))`, FINDINGS A154).
+-- and the reading goes on after the group's own closer when it is on the line, so the groups around it
+-- close as written; an error the expression already is (a group inside it left open) is kept, since it
+-- names the first fault.
 fn :: close expr group [RToken] (RExpr, [RToken]) => RExpr [RToken]
       close expr group opened (e, (t:rest)) =
         | closes group opened [t] => (e, rest)
@@ -932,9 +912,8 @@ fn :: parse group pattern [RToken] [RToken] => RPattern [RToken]
 
 -- Whether a token starts a pattern: the first tokens `parse pattern` reads (a literal, a name, `-`,
 -- `(`, `[`). A constructor in parentheses takes the patterns after it while one starts; any other
--- token ends them, and the reader of the group asks for its closer there. Up to 1.1.46 the patterns
--- ended at a list of tokens (`)`, `,`, `:`, `=>`, `and`, the end of the line), and the end of the
--- line was taken away: `f (Some n = n` said "'=' cannot be a pattern".
+-- token ends them, and the reader of the group asks for its closer there. `f (Some n = n` said "'='
+-- cannot be a pattern".
 fn :: starts pattern RToken => Bool
       starts pattern (TokInt _) =  True
       starts pattern (TokIntMin _) =  True
@@ -950,10 +929,8 @@ fn :: starts pattern RToken => Bool
       starts pattern t =  (name of token t) != ""
 
 -- A syntax error in a type is the node `TyFault` with the message and its place (`type syntax error`):
--- a group not closed (point 10), a token that starts no type (point 11). The checker says it
--- (`type fault of`, common/ast.ridgun); the rest of the line is not read again. Up to 1.1.68 the type
--- was a text and the error was written in it between `__type_fault__` and `__end_type_fault__`
--- (FINDINGS E38).
+-- a group not closed (point 10), a token that starts no type (point 11). The checker says it (`type
+-- fault of`, common/ast.ridgun); the rest of the line is not read again.
 fn :: type syntax error [RToken] String [RToken] => RType [RToken]
       type syntax error at_ts msg rest =  (type syntax fault at_ts msg, line end of rest)
 
@@ -964,11 +941,10 @@ fn :: open type group [RToken] [RToken] => RType [RToken]
       open type group opened rest =  type syntax error opened (open group message opened rest) rest
 
 
--- ── A token starts what is read where it stands (FR-COMP-041 point 11, FINDINGS A147) ──
+-- ── A token starts what is read where it stands (FR-COMP-041 point 11) ──
 -- A reader takes a token only when it starts what it reads: an expression, a type, a variant of a
 -- type. Any other token there is a syntax error at its place that names it, and the end of the line
--- or of the file says what is missing. Up to 1.1.48 `parse atom base` read such a token as `()`,
--- `parse type tok` as `Int`, and `parse variants` dropped the rest of the line.
+-- or of the file says what is missing.
 fn :: starts nothing message String [RToken] => String
       starts nothing message what ((TokNewline _):_) =  what + " is missing: the line ends (FR-COMP-041 point 11)"
       starts nothing message what (TokEof:_) =  what + " is missing: the file ends (FR-COMP-041 point 11)"
@@ -1096,7 +1072,7 @@ fn :: finish tensor alloc with RType [RExpr] (RExpr, [RToken]) => RExpr [RToken]
         | tensor elem type ok elem_ty => (EForm (FTypedTensor elem_ty) [EForm FTensorWith ([v] :: dims)], rest)
         | otherwise => (EForm (FTypedTensor elem_ty) [EForm FGtNew ([v] :: dims)], rest)
 
--- The zero of the element type: a tensor of Reals is made of `0.0`, so it keeps the kind R (FINDINGS A52).
+-- The zero of the element type: a tensor of Reals is made of `0.0`, so it keeps the kind R.
 fn :: tensor zero fill RType  => RExpr
       tensor zero fill (TyVar "Real")  =  EReal "0.0"
       tensor zero fill _       =  EInt 0
@@ -1142,7 +1118,7 @@ fn :: tensor alloc of (RType, [RToken]) => RExpr [RToken]
 fn :: finish tensor lit ([RExpr], [RToken]) => RExpr [RToken]
       finish tensor lit (elems, rest)       =  (ETensor elems, rest)
 
--- ── Out-of-range integer literals (RG-113) ──────────────────
+-- ── Out-of-range integer literals ──────────────────
 -- The lexer marks a decimal literal above the Int maximum as TokBadInt and the
 -- literal 9223372036854775808 as TokIntMin. Each one becomes a syntax error,
 -- except TokIntMin directly after a minus: a unary minus makes it the Int
@@ -1259,13 +1235,11 @@ fn :: next alternatives (Bool, [RToken]) => [RAlt] [RToken]
 
 -- An alternative is kept as `Alt pattern condition result`; an alternative without `and` has the condition True.
 -- FR-COMP-038 (Alternatives 11, 1.1.3): `| otherwise => e` takes every value, so no alternative can follow it:
--- the alternatives end there, as if `|.` were written after it, and the next `|` line belongs to the
--- block around them. A `|.` written after it is read and changes nothing. Guards end the same
--- way at their `otherwise` (`finish otherwise guard`).
--- FR-COMP-038 (Alternatives 13, 1.1.9): so does an alternative whose pattern takes every value without a
--- condition: a name (`| hit => hit`, which keeps the value, as `otherwise` cannot), or a tuple of names
--- and `_`. Up to 1.1.8 the alternatives went on after it: an alternative of the outer level written
--- next was read as one of these, which nothing reaches.
+-- the alternatives end there, as if `|.` were written after it, and the next `|` line belongs to the block
+-- around them. A `|.` written after it is read and changes nothing. Guards end the same way at their `otherwise`
+-- (`finish otherwise guard`). FR-COMP-038 (Alternatives 13, 1.1.9): so does an alternative whose pattern takes
+-- every value without a condition: a name (`| hit => hit`, which keeps the value, as `otherwise` cannot), or a
+-- tuple of names and `_`.
 fn :: parse alternative after body RPattern RExpr (RExpr, [RToken]) => [RAlt] [RToken]
       parse alternative after body p c (body, rest) =
         | (takes every value p) and (is true condition c) => last alternative (Alt p (EBool True) body) (strip optional pipe dot rest)
@@ -1403,8 +1377,8 @@ fn :: parse atom base [RToken]           => RExpr [RToken]
       parse atom base ((TokBadInt _):rest) = (EInt 0, rest)
       parse atom base (TokMinus:(TokReal r):rest) = (EReal ("-" + r), rest)
       -- `() => e` before `()`: up to 1.1.62 this clause came after the one of `()` and was never reached
-      -- (FINDINGS A174, ADR-0044); the forms `g = () => 5`, `f () => 5` and `(() => 5)` are said by the
-      -- readers before this one
+      -- (ADR-0044); the forms `g = () => 5`, `f () => 5` and `(() => 5)` are said by the readers before
+      -- this one
       parse atom base (TokLParen:TokRParen:TokFatArrow:rest) =
         (syntax error at ([TokLParen, TokRParen, TokFatArrow] :: rest) "zero-parameter lambda uses '(=> expr)', not '(() => expr)'", skip to newline rest)
       parse atom base (TokLParen:TokRParen:rest) = (EUnit, rest)
@@ -1617,7 +1591,6 @@ fn :: is tok sink [RToken] => Bool
 -- `agent sink f init, mailbox N drop, drain D` (FR-COMP-009): the operands are atoms, read by the reader
 -- of names (`rd read form`); the options after the commas are read here, once, into the head of the call,
 -- `FSinkOptions cap drain`. A comma not followed by an option is left to what holds the call (a tuple).
--- Up to 1.1.68 the options were kept as atoms and read back from their words in resolve.
 type RSinkRead = SinkRead Int Int [RToken] | SinkFault RExpr [RToken]
 
 fn :: parse agent sink [RToken] => RExpr [RToken]
@@ -1642,8 +1615,8 @@ fn :: sink options next [RToken] Int Int => RSinkRead
         | otherwise => SinkRead cap drain ([TokComma] :: rest)
       sink options next rest cap drain =  SinkRead cap drain rest
 
--- One option and what follows it. A wrong option is said at its first word, with what is written
--- (FINDINGS E20); its atoms are passed over.
+-- One option and what follows it. A wrong option is said at its first word, with what is
+-- written; its atoms are passed over.
 fn :: parse sink options [RToken] Int Int => RSinkRead
       parse sink options ((TokIdent "mailbox"):(TokInt n):(TokIdent "drop"):rest) _ drain =  sink options next rest n drain
       parse sink options ((TokIdent "mailbox"):(TokInt n):(TokIdent "block"):rest) _ drain =  sink options next rest (0 - n) drain
@@ -1732,17 +1705,15 @@ fn :: one letter sub String => Int
 -- place where it is written (`bare`, ADR-0035): `is fuse read`, `fuse base name` and `fuse operand`
 -- (the last two in lib/fuse/parse.ridgun: a function named `fuse` is in the module `fuse`, ADR-0026;
 -- `fuse base name` was here from 1.1.37 to 1.1.39).
--- Up to 1.1.36 some of these patterns looked at the node itself, and a read written at a known place
--- was taken as a number (FINDINGS A88, E30).
 fn :: is fuse read RExpr => Bool
       is fuse read e =  is fuse read shape (bare e)
 
 fn :: is fuse read shape RExpr => Bool
       is fuse read shape (EVar v) =  (is subscript ident v) or ((one letter sub v) > 0)
       -- a loop that gives one number (`tensor sum e`) is a number, not a read of elements:
-      -- what is done with the number is done after the loop. (Up to 1.0.87 it was taken as
-      -- a read: `(tensor sum a) + k` became one program with the `+ k` after the total, which
-      -- the LLVM back end left out and the runtime refused.)
+      -- what is done with the number is done after the loop. `(tensor sum a) + k` became one
+      -- program with the `+ k` after the total, which the LLVM back end left out and the
+      -- runtime refused.)
       is fuse read shape (EForm (FFuse code) _) =  not (fuse gives a number (fuse toks code))
       is fuse read shape (EIndex b (idx:[])) =  (fuse base name b) != "" and (is fuse read idx)
       is fuse read shape _ =  False
@@ -1790,9 +1761,9 @@ fn :: make matmul or einsum RExpr RExpr => RExpr
 -- An operand of `@` written with a subscript gives its indices (docs/lang/spec.md, tensor contraction:
 -- the subscript indices on each operand define the contraction), in either spelling the names have by
 -- then: `a_ij`, `A_pq` (`is subscript ident`), and `a_k`, one index letter after a tensor in scope,
--- which the reading of names spelled `a__S__k` (`one letter read at`). Up to 1.1.36 only the first:
--- `M_ij @ V_j`, a product of a matrix and a vector, read `V_j` as each element of `V` and was refused
--- (FINDINGS A114). ("", "") for any other operand.
+-- which the reading of names spelled `a__S__k` (`one letter read at`). `M_ij @ V_j`, a product of a
+-- matrix and a vector, read `V_j` as each element of `V` and was refused. ("", "") for any other
+-- operand.
 fn :: einsum operand RExpr => String String
       einsum operand (EVar v) =
         | is subscript ident v => split subscript v
@@ -1804,10 +1775,7 @@ fn :: einsum operand RExpr => String String
 -- ── An expression as written (ADR-0031 rule 4: names are read before operators) ──
 -- The parser decides no name and no operator: an expression with operators is `ESpine`, its
 -- operands, words and operators side by side, read later in the scope of its body (`rd read
--- expr`). Parentheses end it: what they hold is one operand. Up to 1.1.31 the operators were
--- applied here, before the names were known, and a name with an operator word in it (`test ini
--- sections and typed getters`, `query c with s and ps`) was cut at that word and joined again
--- afterwards only when the left part was no name (`can absorb mixfix conj`, names-inventory 2.6).
+-- expr`). Parentheses end it: what they hold is one operand.
 fn :: parse logic expr [RToken] => RExpr [RToken]
       parse logic expr ts =  spine finish ts (spine collect ts [])
 
@@ -1843,8 +1811,8 @@ fn :: spine collect [RToken] [RExpr] => [RExpr] [RToken]
 
 -- Where an operand is expected, an operator of the language (`not`, `and`, `xor`, `+`, any of
 -- `spine op`) is kept as a mark, for the reader to decide (ADR-0031 rule 4): the first word of a
--- name, an operator written before its operand, or an operand missing. Up to 1.1.31 only `not`
--- was. A `-` written against a number is that number (`-3`), not an operator.
+-- name, an operator written before its operand, or an operand missing. A `-` written against a
+-- number is that number (`-3`), not an operator.
 fn :: spine starts operand [RToken] => Bool
       spine starts operand (TokMinus:((TokInt _):_)) =  True
       spine starts operand (TokMinus:((TokIntMin _):_)) =  True
@@ -1878,10 +1846,9 @@ fn :: spine cast ty [RToken] => String
         | otherwise => ""
       spine cast ty _ =  ""
 
--- The operator a token is, as written; "" for none.
--- The operator a token is in an expression: its text when the table of operators gives it a level
--- (`mark level`); a word (`shl`, `mulhi`) only at the level of the products. Up to 1.1.35 this was
--- a list of its own of the tokens and their texts (FINDINGS E21).
+-- The operator a token is, as written; "" for none. The operator a token is in an expression: its
+-- text when the table of operators gives it a level (`mark level`); a word (`shl`, `mulhi`) only
+-- at the level of the products.
 fn :: spine op RToken => String
       spine op (TokIdent w) =
         | (mark level w) == 5 => w
@@ -1955,7 +1922,7 @@ fn :: mark binop String => RBinOp
       mark binop "clmul" =  OpClmul
       mark binop "clmulhi" =  OpClmulHi
       -- not reached: the reading asks it only for the operators of levels 3 to 5 of `mark level`,
-      -- and each has its clause above (FINDINGS E20; up to 1.1.34 `+` was this clause)
+      -- and each has its clause above (up to 1.1.34 `+` was this clause)
       mark binop _ =  OpAdd
 
 fn :: finish with region Int RExpr (Bool, [RToken]) => RExpr [RToken]
@@ -1970,9 +1937,7 @@ fn :: skip opt dtok [RToken]     => [RToken]
       skip opt dtok (TokDo:rest) =  rest
       skip opt dtok ts           =  ts
 
--- `with timeout d body` is a node of its own, `EWithTimeout d body` (ADR-0043). Up to 1.1.68 it was
--- `EWithCtx "__rg_timeout_ms__" d body`, a context known by the text of its name: the checker and the
--- lowering read the name, and no other context ever existed.
+-- `with timeout d body` is a node of its own, `EWithTimeout d body` (ADR-0043).
 fn :: finish with timeout RExpr RExpr (Bool, [RToken]) => RExpr [RToken]
       finish with timeout val_e body (_, after_dot) = (EWithTimeout val_e body, after_dot)
 
@@ -2018,7 +1983,7 @@ fn :: parse with expr [RToken] => RExpr [RToken]
 -- What is written at a known place keeps its tokens (ADR-0035 rule 1): an operand that the reading gives
 -- as one item (a lone name, a literal) becomes a spine of that item, as an operand with operators is one.
 -- For a stage of a pipe (`xs -> lenght`) and the value taken apart by `a, b, c = e`; up to 1.1.36 their
--- errors said the place of the declaration (FINDINGS A100).
+-- errors said the place of the declaration.
 fn :: written at [RToken] (RExpr, [RToken]) => RExpr [RToken]
       written at _ ((ESpine sts items), rest) =  (ESpine sts items, rest)
       written at ts (e, rest) =  (ESpine ts [e], rest)
@@ -2136,8 +2101,8 @@ fn :: parse pipe where target (RExpr, [RToken]) => [RWhereBind] [RToken]
 fn :: parse pipe where bind (RExpr, [RToken]) => [RWhereBind] [RToken]
       parse pipe where bind (e, (TokArrow:(TokIdent v):TokIdxLBracket:rest)) =
         -- the places of parallel writes are numbers written in the program, so the analysis proves
-        -- that two lines write two places (FINDINGS E20); any other index is said here, where it is
-        -- written (up to 1.1.34 it ended the indices with no word, and the line was misread)
+        -- that two lines write two places; any other index is said here, where it is written (up to
+        -- 1.1.34 it ended the indices with no word, and the line was misread)
         | indices are numbers rest => parse pipe where indexed e v (parse int indices rest)
         | otherwise => parse pipe where indexed (syntax error at rest ("the place of a parallel write is written with numbers, as in '-> " + v + "[0, 1]': the build proves that two lines write two places")) v ([], skip past rbracket rest)
       parse pipe where bind (e, (TokArrow:(TokIdent v):rest)) =
@@ -2165,12 +2130,8 @@ fn :: prepend stmt RStmt ([RStmt], [RToken]) => [RStmt] [RToken]
       prepend stmt s     (ss, rest)          =  ([s] :: ss, rest)
 
 -- A statement is followed by the next line of its block; the block ends at a `|` of the options
--- around it (the layout pass, FR-COMP-041). Up to 1.1.32 a statement whose next line was a name
--- followed by a `|` line ended the block there, as if that line were the head of a clause with
--- guards (a form without `=` the language does not have: guards always follow `=`, spec "Guards
--- Always Follow `=`"); a statement of the program as the line before the last line of an alternative
--- followed by more alternatives ended the function (RG-131). Statements of the built-ins that write
--- (`echo`, `sys_close`...) were listed as exceptions (`is echo expr`).
+-- around it (the layout pass, FR-COMP-041). Statements of the built-ins that write (`echo`,
+-- `sys_close`...) were listed as exceptions (`is echo expr`).
 fn :: finish expr stmt (RExpr, [RToken]) => [RStmt] [RToken]
       finish expr stmt (e, rest) =  prepend stmt (StmtExpr (pipe into name form e)) (parse block stmts safe rest)
 
@@ -2211,7 +2172,7 @@ fn :: parse let rhs [RToken]          => RExpr [RToken]
         finish par pipe (parse par pipe branches ([TokDoublePipe] :: rest))
       parse let rhs ts =
         -- a lambda as written, whatever its parameters: up to 1.1.54 only names were known, and
-        -- `f = Some x => x + 1` gave three errors about other things (FINDINGS A154)
+        -- `f = Some x => x + 1` gave three errors about other things
         | is lambda head ts 0 False =>
           (syntax error at ts "lambda expression must be enclosed in parentheses: '(x => expr)'", skip to newline ts)
         | otherwise =>
@@ -2231,8 +2192,7 @@ fn :: is field write name String => Bool
         d > 0 and (d + 1) < (str len name) and (is lower ident (str slice name 0 d)) and (first dot idx (str slice name (d + 1) (str len name)) 0 ((str len name) - d - 1)) < 0
 
 -- A statement the reader builds itself (`s.f = e`, a write of a row or a column) is read where it is
--- written, from its first token (ADR-0035): an error of the write has the place of its line. Up to 1.1.62
--- it was held by its function at the place of the declaration (FINDINGS A172).
+-- written, from its first token (ADR-0035): an error of the write has the place of its line.
 fn :: finish field write stmt [RToken] String (RExpr, [RToken]) => [RStmt] [RToken]
       finish field write stmt ts name (e, rest) =
         more = parse block stmts safe rest
@@ -2305,8 +2265,7 @@ fn :: finish tup destructure more String [String] RExpr ([RStmt], [RToken]) => [
 fn :: finish tup destructure String [String] (RExpr, [RToken]) => [RStmt] [RToken]
       finish tup destructure first_v vars (rhs_e, after_rhs) =
         -- the value is given to as many names as are written (`FTupleTaken`): the type checker says a
-        -- value of another size (`names taken errs`, FINDINGS A117). Up to 1.1.63 the number was written
-        -- in the name of the tuple (`:tup-a:3:`) and read back from it.
+        -- value of another size (`names taken errs`).
         tmp_name = ":tup-" + first_v
         more_res = parse block stmts safe after_rhs
         finish tup destructure more tmp_name vars rhs_e more_res
@@ -2495,8 +2454,7 @@ fn :: parse block safe dispatch [RToken]          => [RStmt] [RToken]
       parse block safe dispatch (TokPipeInBlock:rest) =  finish expr stmt (parse guard block ([TokPipe] :: rest))
       parse block safe dispatch (TokPipeDot:rest) =  ([], [TokPipeDot] :: rest)
       parse block safe dispatch (TokDoublePipeDot:rest) = ([], [TokDoublePipeDot] :: rest)
-      -- the left of `=` is a name or a pattern (docs/lang/spec.md, what binds is a name or a pattern; FINDINGS
-      -- E22: up to 1.1.36 `not = 4` was read as an expression and stopped the type checker)
+      -- the left of `=` is a name or a pattern (docs/lang/spec.md, what binds is a name or a pattern)
       parse block safe dispatch (TokMut:t:TokEquals:rest) =
         | (name of token t) != "" => finish mut stmt (name of token t) (parse let rhs rest)
         | otherwise => finish expr stmt (syntax error at ([t, TokEquals] :: rest) (binder word message t "the left of '='"), skip to newline rest)
@@ -2647,8 +2605,7 @@ fn :: parse fn case after eq [RPattern] [RToken] [RToken] => RFnCase [RToken]
 -- The patterns of a clause, read by its name (`parse fn case from`) or by its template (`parse op cases
 -- step`). One name in parentheses that is the whole list, `(s)`, binds the parameters as one sequence
 -- (docs/lang/spec.md, "Seq binding"); anywhere else parentheses only group, and `(rest)` is `rest`.
--- Up to 1.1.61 every name in parentheses was a sequence, which is an Int inside another pattern:
--- `size (Box _ (rest)) = list len rest` did not build (FINDINGS A169).
+-- `size (Box _ (rest)) = list len rest` did not build.
 fn :: parse fn case after pats ([RPattern], [RToken]) => RFnCase [RToken]
       parse fn case after pats (pats, rest) =  parse fn case after clause (clause patterns pats, rest)
 
@@ -2717,8 +2674,7 @@ fn :: match op keyword RToken       String => Bool
       match op keyword t            kw     =  (op header word t) != "" and (op header word t) == kw
 
 -- The words of an `op ::` template that are not names: a keyword written in lower-case letters
--- (`fn`, `with`, `and`, `not`, ...) and an operator a program may overload (`+ - * / %`). Up to
--- 1.1.35 the header and the matching of a call each had a list of these tokens and their texts.
+-- (`fn`, `with`, `and`, `not`, ...) and an operator a program may overload (`+ - * / %`).
 fn :: op header word RToken => String
       op header word (TokIdent _) =  ""
       op header word t =  (token text t) ->
@@ -2818,9 +2774,7 @@ fn :: scan op type slot [String] [RType] [Bool] (RType, [RToken]) => [String] [R
 fn :: scan op header [RToken] [String] [RType] [Bool] => [String] [RType] [Bool] [RToken]
       scan op header ts words params tmpl =
         -- the header ends at the end of the line: the tokens are given back as they came, with the
-        -- newline first. Up to 1.0.61 the newline was taken off and put back (`[TokNewline] :: rest`),
-        -- which makes a copy of all the tokens that are left; the strict pass does it once for each
-        -- header of the program (1.3 GB when the copies were kept, 2.5 s when they were not).
+        -- newline first.
         | (is newline (tok head ts)) or (tok head ts) == TokEof => (words, params, tmpl, ts)
         | otherwise => ts ->
           | TokFatArrow:rest => (words, params, tmpl, rest)
@@ -2828,7 +2782,7 @@ fn :: scan op header [RToken] [String] [RType] [Bool] => [String] [RType] [Bool]
           | [] => (words, params, tmpl, [])
           | (TokIdent s):rest and is upper ident s => scan op type slot words params tmpl (parse type tok ([TokIdent s] :: rest))
           | (TokIdent s):rest => scan op header rest (words :: [encode literal underscores s]) params (tmpl :: [False])
-          -- a keyword or an operator of the template, by the one rule `op header word` (FINDINGS E21)
+          -- a keyword or an operator of the template, by the one rule `op header word`
           | t:rest and (op header word t) != "" =>
             scan op header rest (words :: [op header word t]) params (tmpl :: [False])
           | TokLParen:rest =>
@@ -2923,9 +2877,9 @@ fn :: decl named [RToken] => Bool
         | otherwise => True
 
 -- A declaration without a name (`fn ::` alone, `fn :: => Int`, `fn :: 5`) has no words: it is an
--- error of the file, not a function (FINDINGS E35; up to 1.1.57 a function `__syntax_error__`). The
--- clauses of a function without words matched nothing and the parser read them without end, until
--- the memory was full (found on 2026-11-22 with a text that was not a program).
+-- error of the file, not a function (up to 1.1.57 a function `__syntax_error__`). The clauses of a
+-- function without words matched nothing and the parser read them without end, until the memory was
+-- full (found on 2026-11-22 with a text that was not a program).
 fn :: parse items unnamed [RToken] [RToken] [RScopedItem] [RScopedType] RScope => [RScopedItem] [RScopedType]
       parse items unnamed header after_chunk s_fns s_tys scope =  (scan op header header [] [] []) ->
         | (_, _, _, rest) => parse items after fault (fault at tokens rest "a declaration needs a name after '::', as in 'fn :: double Int => Int'") (skip to newline rest) after_chunk s_fns s_tys scope
@@ -2979,9 +2933,9 @@ fn :: skip hardware fields [RToken] => [RToken]
 
 -- `hardware ::` was removed in 1.0.52: it only gave names to numbers (a base address and its
 -- offsets), which functions that give a number do. The word stays known so that the build says so.
--- The rest it gives is what follows the header line and the lines `name : Type @ offset` of the
--- old declaration: those lines are read by `parse items loop` like any other, so a line that is
--- no declaration is still reported. Up to 1.0.67 the rest was `[]` and such a line was dropped.
+-- The rest it gives is what follows the header line and the lines `name: Type @ offset` of the old
+-- declaration: those lines are read by `parse items loop` like any other, so a line that is no
+-- declaration is still reported.
 
 fn :: parse chunk hw ([RToken], [RToken]) [RScopedItem] [RScopedType] RScope => [RScopedItem] [RScopedType]
       parse chunk hw (chunk, after_chunk) s_fns s_tys scope =
@@ -3013,8 +2967,7 @@ fn :: tparam names [String] Int => [String]
         | otherwise => [char from code (65 + idx)] :: (tparam names tps (idx + 1))
 
 -- The type with each parameter of the declaration of a longer name as the letter of its place, where
--- it stands in the type (`Page [Item]`, `(Maybe Item)`). Up to 1.1.68 the type was a text, and only a
--- type that was the parameter alone or `[` it `]` was written again (FINDINGS E38).
+-- it stands in the type (`Page [Item]`, `(Maybe Item)`).
 fn :: subst tparams in type RType [String] Int => RType
       subst tparams in type t [] _ = t
       subst tparams in type t (tp:tps) idx =
@@ -3082,8 +3035,7 @@ fn :: parse variants cont String ([RType], [RToken]) => RVariantsRead [RToken]
 
 -- The variants of a sum type. A line that starts with `|` goes on with them, as a line that starts a
 -- field goes on with a record (`parse record fields`): a declaration holds the next lines that start
--- what it holds. Up to 1.1.68.21 the variants ended at the end of their first line, and a `|` on the
--- next one was read as a guard with no block (FINDINGS E51).
+-- what it holds.
 fn :: parse variants [RToken]          => RVariantsRead [RToken]
       parse variants ((TokNewline _):rest) =  rest ->
         | TokPipe:_ => parse variants rest
@@ -3151,7 +3103,7 @@ fn :: parse record fields [RToken]          => RFieldsRead [RToken]
       parse record fields []                =  (FieldsRead [], [])
       parse record fields (TokComma:rest)   =  parse record fields rest
       -- a token where a field is named that is no name is said, with its place (docs/lang/spec.md, keywords
-      -- and names); up to 1.1.36 the record ended there with no word (FINDINGS E22)
+      -- and names); up to 1.1.36 the record ended there with no word
       parse record fields (TokMut:t:rest)   =
         | (name of token t) != "" => parse record fields cont flag (name of token t) True (parse field type tok (strip optional colon rest))
         | otherwise => field name error TokMut ([t] :: rest)
@@ -3181,9 +3133,7 @@ fn :: collect type decl params [RToken] [String] => [String] [RToken]
 
 -- What the reading of a type declaration gives: the declaration, the error that stopped it (a token
 -- that starts no variant or names no field, FR-COMP-041 point 11), or nothing it could be (neither a
--- record nor constructors, FINDINGS A104). Up to 1.1.57 the error was a variant or a field named
--- `__syntax_error__`, and a declaration that was neither a type named `Unknown`, so a program could
--- not declare a type `Unknown` (FINDINGS A166, E35).
+-- record nor constructors).
 type RTypeRead = TypeRead RTypeDef | TypeUnread RError | TypeNeither
 
 -- The variants or the fields of a type as they are read, or the error that stopped them.
@@ -3199,9 +3149,7 @@ fn :: parse type decl [RToken] => RTypeRead [RToken]
 
 fn :: parse chunk type Bool ([RToken], [RToken]) [RScopedItem] [RScopedType] RScope => [RScopedItem] [RScopedType]
       parse chunk type is_exp (chunk, after_chunk) s_fns s_tys scope =  (parse type decl chunk) ->
-        -- A type is a record or constructors (docs/lang/spec.md, "Algebraic Data Types"). Up to 1.1.33
-        -- anything else (`type Pair = (Int, Int)`, `type T`) became a type `Unknown` with no word, and
-        -- the uses of `Pair` said what did not fit (FINDINGS A104).
+        -- A type is a record or constructors (docs/lang/spec.md, "Algebraic Data Types").
         | (TypeUnread f, _) => parse items after fault f [] after_chunk s_fns s_tys scope
         | (TypeNeither, _) =>
           parse items after fault (fault at tokens chunk "a type is a record ('type Point = x: Int, y: Int') or constructors ('type Shape = Circle Int | Empty'), and this declaration is neither: a type has no other name (no alias), so write the record or the constructors") [] after_chunk s_fns s_tys scope
@@ -3272,8 +3220,7 @@ fn :: tok tail [RToken] => [RToken]
 
 -- The words of a `module ::` line (its tokens after `::`), or [] when one of them is not a word.
 -- One word names a module (ADR-0028 rule 1); several name a submodule (rule 7, `module line name`).
--- Up to 1.1.39 the module was the first word of the line and the others were not read: `module ::
--- pub internals` was the module `pub` (RG-120, FINDINGS A121).
+-- `module :: pub internals` was the module `pub`.
 fn :: module line words [RToken] [String] => [String]
       module line words [] acc =  list reverse acc
       module line words (TokEof:_) acc =  list reverse acc
@@ -3292,9 +3239,7 @@ fn :: export spec of [RToken] String => String
       export spec of ((TokIdent w):_) acc =  acc + w
       export spec of _ _ =  ""
 
--- The directories of an `export` line (`export dir/sub/...`) are skipped where they are. Up to 1.0.67
--- `parse items loop` put the word `export` back in front of what was left for each directory:
--- that word is not the token that sat there, so all the tokens left of the program were copied.
+-- The directories of an `export` line (`export dir/sub/...`) are skipped where they are.
 fn :: skip export dirs [RToken] => [RToken]
       skip export dirs ((TokIdent _):TokSlash:rest) =  skip export dirs rest
       skip export dirs ts =  ts
@@ -3333,8 +3278,8 @@ fn :: parse items loop [RToken] [RScopedItem] [RScopedType] RScope => [RScopedIt
       parse items loop (TokEof:_)         s_fns s_tys _      =  (s_fns, s_tys)
       parse items loop ((TokNewline _):rest)  s_fns s_tys scope =  parse items loop rest s_fns s_tys scope
       -- a line of the program that starts with `@` is no declaration, and is said where it is (up to
-      -- 1.1.34 it was skipped with no word, FINDINGS E20; up to 1.1.39 the lines `@__rg_...` of the
-      -- loader were skipped here, ADR-0036)
+      -- 1.1.34 it was skipped with no word; up to 1.1.39 the lines `@__rg_...` of the loader were
+      -- skipped here, ADR-0036)
       parse items loop (TokAt:rest)       s_fns s_tys scope =
         err = fault at tokens ([TokAt] :: rest) "a line that starts with '@' is no declaration: a declaration starts with 'fn ::', 'op ::', 'type', 'import' or 'module ::'"
         parse items loop (skip to newline rest) ([ItemFault err] :: s_fns) s_tys scope
@@ -3387,8 +3332,7 @@ fn :: parse items loop [RToken] [RScopedItem] [RScopedType] RScope => [RScopedIt
 
 -- ── Top-Level Program Loop ────────────────────────────────── _
 
--- A word of a declared name: a name (`name of token`) or a keyword word. Up to 1.1.36 a list of its own
--- (`not`, `with`, `and`, `or`, `xor`, `type`), a third copy of which keywords are words (FINDINGS E21, E22).
+-- A word of a declared name: a name (`name of token`) or a keyword word.
 fn :: token word RToken => String
       token word t =
         | (name of token t) != "" => name of token t
@@ -3418,7 +3362,7 @@ fn :: add cpu clause [RToken] [[RToken]] => [[RToken]]
       add cpu clause cur done =  done :: [list reverse cur]
 
 -- The clauses of the declaration: a clause starts at a line that begins with the words of the name.
--- Each clause keeps the newline that ends its last line, with the places of that line (FINDINGS A142).
+-- Each clause keeps the newline that ends its last line, with the places of that line.
 fn :: split cpu clauses [RToken] [String] [RToken] [[RToken]] => [[RToken]]
       split cpu clauses [] _ cur done =  add cpu clause cur done
       split cpu clauses ((TokNewline nl):rest) words cur done =
@@ -3436,8 +3380,6 @@ fn :: cpu clause on at [RToken] Int => Int
 
 -- `cpu <instruction>` in a portable definition is the error (`TokFault`) and the name of the
 -- instruction, two tokens for two, so the tokens keep their places (a variant: `cpu variant calls`).
--- Up to 1.1.57 it was a call of a function `__cpu_in_portable__` the checker knew by its name
--- (FINDINGS E35).
 fn :: cpu body calls [RToken] RError => [RToken]
       cpu body calls [] _ =  []
       cpu body calls ((TokIdent "cpu"):(TokIdent s):rest) bad =  [TokFault bad, TokStr s] :: (cpu body calls rest bad)
@@ -3539,14 +3481,11 @@ fn :: expand cpu op decl ([RToken], [RToken]) [RToken] => [RToken]
       expand cpu op decl (chunk, rest) acc =
         expand cpu op lines (header line (chunk :: [made newline]) []) rest acc
 
--- ── The places of the lines an expansion writes (FINDINGS A141, A142, ADR-0034) ──
--- A token finds its place by the newline that ends its line: the places of the tokens of the line,
--- in order, then that of the newline. A line the expansion copies keeps its newline. A line it
--- writes from parts of lines gets a newline with the places of the tokens it stands for: `fn ::`
--- those of `arch ::` (of the clause, for a variant, which is declared there), the tag of a variant
--- (`cpuvariant v1`) that of its `on`, the form `FCpuVariant` that of the architecture. Up to 1.1.47 those lines ended with a newline made without
--- places, and an error in an `arch ::` declaration had none ("type error in function 'twice'").
--- The place of the token `i` of the line the newline ends ("" for a newline made without places): an
+-- ── The places of the lines an expansion writes (ADR-0034) ──
+-- A token finds its place by the newline that ends its line: the places of the tokens of the line, in order, then that of the newline. A line the
+-- expansion copies keeps its newline. A line it writes from parts of lines gets a newline with the places of the tokens it stands for: `fn ::`
+-- those of `arch ::` (of the clause, for a variant, which is declared there), the tag of a variant (`cpuvariant v1`) that of its `on`, the form
+-- `FCpuVariant` that of the architecture. The place of the token `i` of the line the newline ends ("" for a newline made without places): an
 -- error of a whole `arch ::` declaration is said at its `arch` (ADR-0035 rule 3).
 fn :: newline place at RToken Int => String
       newline place at (TokNewline (LinePlace f ps)) i =  place text f (list nth or ps i (Place 0 0 0 0))

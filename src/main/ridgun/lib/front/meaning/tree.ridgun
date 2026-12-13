@@ -9,13 +9,9 @@
 --   - the names a pattern binds (`collect pat bound vars`) and the names an expression uses that it
 --     does not bind (`collect expr free locals`), for the lifting of lambdas and for the checks.
 --
--- They change no tree. One of them reads text: `read names of` takes the tensor an element read
--- names out of the name itself (`a_i` reads `a`), because the reader writes an element read as a name
--- (FINDINGS E48). Up to 1.1.68.20 the parameters of a
--- lambda were texts too, split here at their commas (FINDINGS E43). Up to 1.1.68.19 they were in the parser, which reached the
--- module pass to use them while the module pass used the parser: one cycle (ADR-0047, the line of
--- stages). Here they stand after the reader; the rewrites (`desugar.ridgun`), the module pass and
--- the checks import them.
+-- They change no tree. One of them reads text: `read names of` takes the tensor an element read names out of the name itself
+-- (`a_i` reads `a`), because the reader writes an element read as a name. Here they stand after the reader; the rewrites
+-- (`desugar.ridgun`), the module pass and the checks import them.
 
 import common.ast
 import common.names
@@ -85,7 +81,7 @@ fn :: collect free names [String] (RNameMap Bool) (RNameMap Bool) ((RNameMap Boo
 -- (`elements read of`, lexer) or held as `a__S__k` after the reading (`one letter sub`). The walks of
 -- the locals a body uses (the captures of a lambda, the alternatives written as clauses) count both:
 -- up to 1.1.37 `(a, n) -> | (_, 0) => tensor sum a_i` lost the parameter `a` and did not build
--- ("undefined variable 'a'", FINDINGS E24).
+-- ("undefined variable 'a'").
 fn :: read names of String => [String]
       read names of v =
         | (one letter sub v) > 0 => [v, str slice v 0 (one letter sub v)]
@@ -110,8 +106,7 @@ fn :: collect poly var base String [String] => [String]
 
 -- The type variables of a type: each name of one capital letter, wherever it is (inside a list, a
 -- tuple, a function type, the element of a tensor or the arguments of another type). The sizes of a
--- tensor are no types. Up to 1.1.68 the type was a text and every word of one capital letter in it
--- was taken, those of the message of an error in it too (FINDINGS E38).
+-- tensor are no types.
 fn :: collect poly vars in type RType [String] => [String]
       collect poly vars in type (TyVar w) acc =  collect poly var base w acc
       collect poly vars in type (TyList t) acc =  collect poly vars in type t acc

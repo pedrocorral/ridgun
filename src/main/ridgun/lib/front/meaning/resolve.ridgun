@@ -195,7 +195,6 @@ fn :: arity map locals [String] (RNameMap [RArityEntry]) => RNameMap [RArityEntr
 -- The table of the names a body may use, by name (ADR-0018): each name with its entries in the order
 -- of the list it is made of, so the first of them is the one a walk of that list found first. A local
 -- goes in front of the entries of its name and hides them, as it hid them in front of the list.
--- Up to 1.1.50 the table was the list, and every name of a body walked it (FINDINGS A144).
 fn :: arity map of [RArityEntry] (RNameMap [RArityEntry]) => RNameMap [RArityEntry]
       arity map of [] acc =  acc
       arity map of ((ArityEntry k v t):rest) acc =  arity map of rest (name map put acc k ((name map get acc k []) :: [ArityEntry k v t]))
@@ -299,8 +298,6 @@ fn :: norm pipe step RExpr RExpr (RNameMap [RArityEntry]) => RExpr
           EEcho (norm expr list (args :: [left_e]) arities)
       -- `e -> v` names the value only as the last stage of a statement, and the reading has made that
       -- `v = e` (`rewrite stmt list`, FR-COMP-014 point 3); here it is in an expression, and calls `v`.
-      -- Up to 1.1.33 a name that no function has was made a binding here too, so `n = xs -> lenght`
-      -- built with no error and `n` was not what the line says (FINDINGS A95).
       -- A local there is applied as a value (ADR-0031 rule 1, `rd apply`).
       norm pipe step left_e (EVar fn_name) arities =
         | (lookup arity in arities fn_name) == (0 - 2) => EForm FChain [EVar fn_name, norm expr left_e arities]
@@ -310,9 +307,8 @@ fn :: norm pipe step RExpr RExpr (RNameMap [RArityEntry]) => RExpr
       -- "undefined function '__syntax_error__'").
       norm pipe step _ (EError f) _ =  EError f
       -- an application of a value (a local applied, ADR-0031 rule 1) takes the piped value as its first
-      -- operand, or at its `_`, as a call does; the value stays its head. Up to 1.1.60 it was a call of
-      -- `__chain__`, and the piped value went in front of the value: `n -> g 10`, with `g` a parameter,
-      -- applied `n` to `g` and `10` ("'n' is not a function", FINDINGS A168).
+      -- operand, or at its `_`, as a call does; the value stays its head. `n -> g 10`, with `g` a
+      -- parameter, applied `n` to `g` and `10` ("'n' is not a function").
       norm pipe step left_e (EForm FChain (head_e:args)) arities =
         | has placeholder arg args => norm expr (EForm FChain ([head_e] :: (replace placeholder arg args left_e))) arities
         | otherwise => EForm FChain ([norm expr head_e arities, norm expr left_e arities] :: (norm expr list args arities))
@@ -347,8 +343,7 @@ fn :: build sink call expr RExpr [RExpr] (Int, Int) (RNameMap [RArityEntry]) => 
         ECall "agent_sink" [norm expr step_fn_e arities, norm expr (EForm FChain ([first_a] :: more_a)) arities, EInt cap_code, EInt drain_ms]
 
 -- The head of the call holds the options, read by the parser (`FSinkOptions`, FR-COMP-009); the
--- operands are the function and the first state. Up to 1.1.68 the options were words among the
--- operands, read back here (`parse sink opt atoms`).
+-- operands are the function and the first state.
 fn :: norm agent sink [RExpr] (RNameMap [RArityEntry]) => RExpr
       norm agent sink ((EForm (FSinkOptions cap drain) []):step_fn_e:rest) arities =
         build sink call expr step_fn_e rest (cap, drain) arities
@@ -444,9 +439,7 @@ fn :: bind where local arities [RWhereBind] (RNameMap [RArityEntry]) => RNameMap
         | otherwise => bind where local arities wbs arities
 
 -- The names a `where` binds are locals of its body and of its binds, wherever it stands: at the top
--- of a clause or under a guard. Up to 1.1.37 only a clause body bound them (`norm case body`), and
--- under a guard a `where` name of no argument would have been a call of the function of that name
--- (FINDINGS E19).
+-- of a clause or under a guard.
 fn :: norm where RExpr [RWhereBind] (RNameMap [RArityEntry]) => RExpr
       norm where body binds ar =  EWhere (norm expr body ar) (wheres map exprs binds (x => norm expr x ar))
 
@@ -456,12 +449,10 @@ fn :: norm case list [RFnCase] (RNameMap [RArityEntry]) => [RFnCase]
         case_arities = bind pat list local arities pats fn_arities
         [FnCase pats (norm guard list guards case_arities) (norm expr body case_arities)] :: (norm case list cs fn_arities)
 
--- The facts of the names a body uses, looked up by their canonical names: the module pass has
--- resolved every name in the scope of the body (ADR-0031 rule 1), so a canonical name is one
--- declaration of the program, and the table of the program answers for it (`arities for wset` keeps the
--- entries whose words the body has, an index). Up to 1.1.31 the table was also filtered by the modules
--- the body sees (`seen arities`), and a word left bare that a module not seen had was marked
--- `__unimported__` here (`scope checked`, FINDINGS A73): no word reaches this pass unread now.
+-- The facts of the names a body uses, looked up by their canonical names: the module pass has resolved
+-- every name in the scope of the body (ADR-0031 rule 1), so a canonical name is one declaration of the
+-- program, and the table of the program answers for it (`arities for wset` keeps the entries whose
+-- words the body has, an index).
 fn :: norm fndef list acc [RFnDef] (RNameMap RPrepWord) [RFnDef] => [RFnDef]
       norm fndef list acc [] _ rev_acc = list reverse rev_acc
       norm fndef list acc ((FnDef name params ret_ty cases):fs) pmap rev_acc =
@@ -473,12 +464,11 @@ fn :: norm fndef list [RFnDef] (RNameMap RPrepWord) => [RFnDef]
       norm fndef list fns pmap =
         norm fndef list acc fns pmap []
 
--- A constructor with fields given as a value (`xs map Some`, `g = Box`) is the function of its
--- fields: `Box` is `(f0 => Box f0)`, made here before the lambdas are lifted, so it is lifted as any
--- lambda (FINDINGS A109). Up to 1.1.34 the lowering made it a constructor without fields
--- (`NLoadAdt0`): `[1, 2] map Some` printed `[(), ()]`, and `unbox (g 9)` stopped at run time. A
--- constructor applied by the reading as a value (`EForm FChain` with all its fields) is the constructor
--- applied. The patterns are not expressions here, so a pattern is not changed.
+-- A constructor with fields given as a value (`xs map Some`, `g = Box`) is the function of its fields:
+-- `Box` is `(f0 => Box f0)`, made here before the lambdas are lifted, so it is lifted as any lambda.
+-- `[1, 2] map Some` printed `[(), ()]`, and `unbox (g 9)` stopped at run time. A constructor applied by
+-- the reading as a value (`EForm FChain` with all its fields) is the constructor applied. The patterns
+-- are not expressions here, so a pattern is not changed.
 fn :: ctor field counts [RTypeDef] => RNameMap Int
       ctor field counts tys =  ctor field counts in tys NameMapEmpty
 
@@ -580,7 +570,7 @@ fn :: should encode ident underscores String (RNameMap Bool) (RNameMap Bool) => 
 -- A name bound by a pattern, a parameter, `=`, `mut`, `where` or `-> v`, and a field: a `_` written in
 -- it is part of its spelling, as in the name of a function (ADR-0031 rule 4). The joined name `the size`
 -- is `the_size`; the local, the field or the function written `the_size` is `the__U__size`, so the two
--- never meet (FINDINGS A71, A72). `_` alone is no name.
+-- never meet. `_` alone is no name.
 fn :: encode binder String => String
       encode binder s =
         | s == "_" or s == "__" or s == "___" => s
@@ -691,8 +681,7 @@ fn :: is into statement String RExpr (RNameMap Bool) => Bool
       is into statement v e locals =  (into split at v) > 0 and (name set has locals (str slice v 0 (into split at v))) and (not (name set has locals (encode binder v))) and (expr reads elements e)
 
 -- The write is a form of the tree, `EForm (FInto subs) [EVar a, e]` (ADR-0043): the fusion takes it
--- by its kind. Up to 1.1.68 it was a let of the name `:into:<subs>:<a>`, and the fusion read the
--- tensor and the subscripts back from the text of the name.
+-- by its kind.
 fn :: into statement String RExpr => RStmt
       into statement v e =  StmtExpr (EForm (FInto (str slice v ((into split at v) + 1) (str len v))) [EVar (str slice v 0 (into split at v)), e])
 
@@ -736,9 +725,8 @@ fn :: encode expr underscores RExpr (RNameMap Bool) (RNameMap Bool) (RNameMap Bo
       encode expr underscores (EVar v) locals field_names fn_names =
         EVar (encode ident underscores v locals fn_names)
       -- A lambda and a `where` add the names they bind, spelled once by `encode binder`, to the names
-      -- they see from outside, which are spelled already. Up to 1.1.50 those were spelled again:
-      -- `a_i`, a local beside a local `a`, was not found inside a lambda and read the elements of
-      -- `a` (FINDINGS A151).
+      -- they see from outside, which are spelled already. `a_i`, a local beside a local `a`, was not
+      -- found inside a lambda and read the elements of `a`.
       encode expr underscores (ELambda ps body) locals field_names fn_names =
         ps1 = ps map (p => encode pat p)
         ELambda ps1 (encode expr underscores body (name set of (names bound by all ps1 []) locals) field_names fn_names)
@@ -882,15 +870,11 @@ fn :: update fn def [RFnDef] RFnDef => [RFnDef]
       update fn def ((FnDef k old_ps old_ret old_cs):fs) (FnDef target new_ps new_ret new_cs) =
         [FnDef k old_ps old_ret (merge fn cases old_cs new_cs)] :: (update fn def fs (FnDef target new_ps new_ret new_cs))
 
--- A second declaration of a canonical name adds constructors to the type of its patterns, or it is
--- kept and the type checker stops the build ("duplicate function definition"), in a library as in a
--- program (names-inventory 5.2; ADR-0030: a canonical name is one declaration of its module). Up to
--- 1.1.31 the second declaration in a library was dropped and the first won; the loader reads a
--- module once by its import (`append rglib if unseen`), so a library has no second copy to drop.
--- The functions kept so far are their names, the last first, one for each declaration kept, and the
--- declarations of each name, the last first (ADR-0018): `fns in order` gives them in the order they were
--- kept. Up to 1.1.50 they were one list, and each declaration that extends another walked all of it
--- (FINDINGS A144).
+-- A second declaration of a canonical name adds constructors to the type of its patterns, or it is kept
+-- and the type checker stops the build ("duplicate function definition"), in a library as in a program
+-- (names-inventory 5.2; ADR-0030: a canonical name is one declaration of its module). The functions kept
+-- so far are their names, the last first, one for each declaration kept, and the declarations of each
+-- name, the last first (ADR-0018): `fns in order` gives them in the order they were kept.
 fn :: merge fn def scoped fast [String] (RNameMap [RFnDef]) (RNameMap Bool) RFnDef => [String] (RNameMap [RFnDef]) (RNameMap Bool)
       merge fn def scoped fast order defs seen_fns (FnDef name ps ret cs) =
         | not (name set has seen_fns name) =>
@@ -912,7 +896,7 @@ fn :: fns in order [String] (RNameMap [RFnDef]) [RFnDef] => [RFnDef]
         | otherwise => fns in order ns defs acc
 
 -- The names of the variants of a type in one set (ADR-0018): a constructor as `c:<name>`, a member
--- as `m:<name>`. Up to 1.1.50 each new variant walked the list of the old ones (FINDINGS A144).
+-- as `m:<name>`.
 fn :: variant keys [RVariant] (RNameMap Bool) => RNameMap Bool
       variant keys [] acc =  acc
       variant keys ((TypeVariant c _):vs) acc =  variant keys vs (name set add acc ("c:" + c))
@@ -942,8 +926,7 @@ fn :: update type def RTypeDef RTypeDef => RTypeDef
         TypeDef k tdps (old_vs :: (filter new variants (variant keys old_vs NameMapEmpty) new_vs)) (old_fs :: (filter new fields (field name set old_fs NameMapEmpty) new_fs))
 
 -- The types merged so far: their names, the last first, and each type by its name (ADR-0018). A second
--- declaration of a name adds to the first (`update type def`), which keeps its place. Up to 1.1.50 the
--- types were a list: each new one was put at its end, and each second declaration walked it (B25, A144).
+-- declaration of a name adds to the first (`update type def`), which keeps its place.
 fn :: merge type def [String] (RNameMap RTypeDef) RTypeDef => [String] (RNameMap RTypeDef)
       merge type def order defs (TypeDef name tdps vs fs) =  (name map find defs name (TypeDef "" [] [] [])) ->
         | (True, old) => (order, name map put defs name (update type def old (TypeDef name tdps vs fs)))
@@ -953,8 +936,7 @@ fn :: types in order [String] (RNameMap RTypeDef) [RTypeDef] => [RTypeDef]
       types in order [] _ acc =  acc
       types in order (n:ns) defs acc =  types in order ns defs ([name map get defs n (TypeDef "" [] [] [])] :: acc)
 
--- `main`, the entry of a program. Up to 1.1.68 also a name between `__` and `__` or `:` and `:`, the
--- internal forms a parse error left; an error is a value since ADR-0042, and no such function is made.
+-- `main`, the entry of a program.
 fn :: is special top fn String => Bool
       is special top fn name =  name == "main"
 
@@ -985,13 +967,13 @@ fn :: collect root words set [RScopedFn] (RNameMap Bool) => RNameMap Bool
         | otherwise => collect root words set sfs acc
 
 
--- An `arch ::` function `f` of a library has its variants in `f_cpuvariant_v<k>` and its marker
--- in `f_cpuvariant_v0`; an `idem ::` function has `f_idemmark_v0` (`expand cpu ops`). No body names
+-- An `arch ::` function `f` of a library has its variants in `f_cpuvariant_v<k>` and its marker in
+-- `f_cpuvariant_v0`; an `idem ::` function has `f_idemmark_v0` (`expand cpu ops`). No body names
 -- those words, so they are in the set from the start: the variants and the marker stay when `f`
--- does. Without them a library's `arch ::` function was built as its portable definition only,
--- and its `idem ::` function as an ordinary one (report of Vonkeep, 2026-11-22). The number of a
--- variant is any `v<k>` after one of the two words (`word in set`): up to 1.1.35 the set held
--- `v0` to `v16`, and the variants from the 17th on were left out (FINDINGS E23).
+-- does. Without them a library's `arch ::` function was built as its portable definition only, and
+-- its `idem ::` function as an ordinary one (report of Vonkeep, 2026-11-22). The number of a
+-- variant is any `v<k>` after one of the two words (`word in set`): up to 1.1.35 the set held `v0`
+-- to `v16`, and the variants from the 17th on were left out.
 fn :: marker words set => RNameMap Bool
       marker words set =  name set of [cpu variant word, idem marker word] NameMapEmpty
 
@@ -1071,8 +1053,8 @@ fn :: scoped type names [RScopedType] (RNameMap Bool) => RNameMap Bool
       scoped type names ((ScopedType _ _ (TypeDef tname _ _ _) _):ts) acc =
         scoped type names ts (name set add acc tname)
 
--- The module that declares a name, or more than one (FINDINGS E37); up to 1.1.68 the text `:<module>`
--- or `__multi__` in a map of texts.
+-- The module that declares a name, or more than one; up to 1.1.68 the text `:<module>` or `__multi__`
+-- in a map of texts.
 type RModOwner = OwnedBy String | OwnedByMany
 
 -- A name declared in another module than `mk`, or in more than one.
@@ -1100,9 +1082,9 @@ fn :: fn mod map step String String (RNameMap RModOwner) => RNameMap RModOwner
         | otherwise => name map put acc n OwnedByMany
 
 -- For each name the module that declares it, `OwnedBy (:<module>)`, or `OwnedByMany` when two modules
--- do. A name collides when another module declares it too. Built in one walk: up to 1.0.68
--- each type, field and constructor read the whole list of types to ask it, and the time
--- grew with the square of their number (docs/compiler/FINDINGS.md, B25).
+-- do. A name collides when another module declares it too. Built in one walk: up to 1.0.68 each type,
+-- field and constructor read the whole list of types to ask it, and the time grew with the square of
+-- their number.
 fn :: type mod map [RScopedType] (RNameMap RModOwner) => RNameMap RModOwner
       type mod map [] acc = acc
       type mod map ((ScopedType _ True _ _):ts) acc = type mod map ts acc
@@ -1220,7 +1202,7 @@ fn :: ctor mod map [RScopedType] (RNameMap RModOwner) => RNameMap RModOwner
 
 -- `type Name = Other`, with `Other` a type of the program or a qualified name, is another
 -- name for that type. The names of the types come in a set: with the list of the types every
--- such declaration read the whole list (docs/compiler/FINDINGS.md, B25).
+-- such declaration read the whole list.
 fn :: is single variant alias RTypeDef (RNameMap Bool) => Bool
       is single variant alias (TypeDef _ _ ((TypeVariant vname []):[]) []) _ =  str contains vname "."
       is single variant alias _ _ = False
@@ -1240,7 +1222,7 @@ fn :: decl places [RScopedFn] RCollidedFns [RDeclPlace] => [RDeclPlace]
         decl places fs collided ([DeclPlace (HeldByFn (canon fn name m fname collided)) ts] :: acc)
 
 -- The place of the declaration of each type, by the name the module pass gives it: an error
--- about a type, held by no function, says it (ADR-0035 rule 3; FINDINGS A107).
+-- about a type, held by no function, says it (ADR-0035 rule 3).
 fn :: type decl places [RScopedType] (RNameMap Bool) [RDeclPlace] => [RDeclPlace]
       type decl places [] _ acc =  acc
       type decl places ((ScopedType _ _ _ []):ts) collided acc =  type decl places ts collided acc
@@ -1316,7 +1298,7 @@ fn :: own mods of String => [String]
       own mods of cur_mod =  [mod key of cur_mod]
 
 -- `seen` with the items of `xs` it does not hold yet at its end, in their order, and the set of its
--- items (`set`, which holds those of `seen`). Up to 1.1.50 each item walked `seen` (ADR-0018).
+-- items (`set`, which holds those of `seen`).
 fn :: add all unique end [String] [String] (RNameMap Bool) [String] => [String] (RNameMap Bool)
       add all unique end [] seen set rev_new =  (seen :: (list reverse rev_new), set)
       add all unique end (x:xs) seen set rev_new =
@@ -1373,9 +1355,7 @@ fn :: prelude tier RNameRead String => RNameRead
 
 -- ── What the reading of a name gives (ADR-0042 point 6) ──
 -- The key of one declaration, nothing (no module in scope has the name), or the error of the name:
--- two modules of one tier offer it, or only a module that is not imported has it. Up to 1.1.58 the
--- error was spelled into the name (`__ambiguous__.X`, `__unimported__.X`) and the checker looked for
--- it in a callee, a record field, a constructor of a pattern and a type (FINDINGS E35).
+-- two modules of one tier offer it, or only a module that is not imported has it.
 type RNameRead = NameKey String | NameNone | NameFault RError
 
 fn :: is name none RNameRead => Bool
@@ -1408,8 +1388,8 @@ fn :: call of read RNameRead String [RExpr] => RExpr
       call of read NameNone w args =  ECall w args
       call of read (NameFault f) _ _ =  EError f
 
--- A name in a type (a type is a value, FINDINGS E38): its key, the name as written, or its error
--- where it stands (`TyFault`, said by the checker in the place of the type, ADR-0042 point 6).
+-- A name in a type (a type is a value): its key, the name as written, or its error where it
+-- stands (`TyFault`, said by the checker in the place of the type, ADR-0042 point 6).
 fn :: type of read RNameRead String => RType
       type of read (NameKey k) _ =  TyVar k
       type of read NameNone w =  TyVar w
@@ -1589,12 +1569,9 @@ fn :: aliases to str map [RModAlias] (RNameMap String) => RNameMap String
       aliases to str map ((ModAlias k v):rest) acc =
         aliases to str map rest (str map put acc k v)
 
--- The names some module declares, each a set (FINDINGS E37): the name of each alias `<module>.<name>`,
--- the names that collided, the constructors of the types. A name not seen where it is used, but declared
--- somewhere, is said as not seen. Up to 1.1.68 each was a map to the module of the name, or to the text
--- `__multi__` for a name of two modules or one collided, values nothing read; and beside them were
--- `add word mod step`, `add word mod one` and `add split ident word mod`, with a value `__builtin__`,
--- which nothing called.
+-- The names some module declares, each a set: the name of each alias `<module>.<name>`, the names that
+-- collided, the constructors of the types. A name not seen where it is used, but declared somewhere, is
+-- said as not seen.
 fn :: add collided names (RNameMap Bool) (RNameMap Bool) => RNameMap Bool
       add collided names NameMapEmpty acc = acc
       add collided names (NameMapNode _ c _ l r) acc =
@@ -1658,11 +1635,10 @@ fn :: name through module String RAliasTable (RNameMap String) => RNameRead
 
 -- The modules the prefixes written in a module name: its import aliases (`import inner as i`: `i` is
 -- `inner`), from the list `expand mod alias` reads (keys `<module>.<alias>`). A prefix that is no
--- alias is the module itself. The reader resolves `i.inner value` by it (`rd tab`, `rd resolve`):
--- up to 1.1.37 the alias was known only to the rewrite after the reading (FINDINGS E18).
--- The names that start with `mk` are one run of the tree, which is in the order of the texts (bytes,
--- then length: `rg_compare`), so the walk goes down only where that run is; each name gives its first
--- value. Up to 1.1.50 every alias of the program was read for each file (ADR-0018).
+-- alias is the module itself. The reader resolves `i.inner value` by it (`rd tab`, `rd resolve`): up
+-- to 1.1.37 the alias was known only to the rewrite after the reading. The names that start with `mk`
+-- are one run of the tree, which is in the order of the texts (bytes, then length: `rg_compare`), so
+-- the walk goes down only where that run is; each name gives its first value.
 fn :: module prefixes of String RAliasTable (RNameMap String) => RNameMap String
       module prefixes of mk (AliasTable (AliasRel vals _) _ _ _) acc =  module prefixes in mk vals acc
 
@@ -1761,15 +1737,13 @@ fn :: is type var String => Bool
       is type var t =  (str len t) == 1
 
 -- A type name no module this one sees declares: a built-in type (the last tier, ADR-0033 rule 2),
--- else the type of a module not imported.
--- What a name means is decided by the scope of the body alone (ADR-0031 rule 1; names-inventory 1.4):
--- the lookup in the tiers, own, direct, transitive and the prelude, each one an error when two of its
--- modules have the name (5.3). When the scope has no such name, the program decides only the message:
--- a built-in is itself; a name some module of the program declares is that module's, not imported
--- (`unseen fault`, said where the name is read, ADR-0042 point 6; `is_type` chooses its message); any
--- other name is left for the error of the phase that needs it. Up to 1.1.31 a name that one module of
--- the whole program declared was kept as written without the lookup, and the first module of the own
--- tier won.
+-- else the type of a module not imported. What a name means is decided by the scope of the body alone
+-- (ADR-0031 rule 1; names-inventory 1.4): the lookup in the tiers, own, direct, transitive and the
+-- prelude, each one an error when two of its modules have the name (5.3). When the scope has no such
+-- name, the program decides only the message: a built-in is itself; a name some module of the program
+-- declares is that module's, not imported (`unseen fault`, said where the name is read, ADR-0042
+-- point 6; `is_type` chooses its message); any other name is left for the error of the phase that
+-- needs it.
 fn :: scope or diagnose RNameRead String Bool Bool Bool => RNameRead
       scope or diagnose NameNone name True _ _ =  NameKey name
       scope or diagnose NameNone name False True is_type =  NameFault (unseen fault name is_type)
@@ -1778,9 +1752,7 @@ fn :: scope or diagnose RNameRead String Bool Bool Bool => RNameRead
 
 -- The names of a type read in the scope of a module (ADR-0031 rule 1), each where it stands, and the
 -- built-in words given their meaning (`resolve type name ctx`): the type the checker and the lowering
--- take. The sizes of a tensor are no types and stay as written. Up to 1.1.68 the type was a text and
--- each word of it that looked like a name was read in turn, the error written in the text (FINDINGS
--- E38).
+-- take. The sizes of a tensor are no types and stay as written.
 fn :: resolve type ctx RType RModCtx RAliasTable => RType
       resolve type ctx t ctx aliases =  resolve type names ctx t ctx aliases
 
@@ -1907,7 +1879,7 @@ fn :: opaque names of type String String [RTypeDef] (RNameMap Bool) (RNameMap Bo
         [OpaqueName canon_t "type" tname tname m, OpaqueName canon_t "constructor" tname tname m] :: (opaque field names m tname fs cf)
 
 -- The declarations of the types, not `expand`, by module and name (`<module>\n<name>`), the first of
--- each (ADR-0018). Up to 1.1.50 each `opaque type` walked the list of the types for its own.
+-- each (ADR-0018).
 fn :: opaque def map [RScopedType] (RNameMap RTypeDef) => RNameMap RTypeDef
       opaque def map [] acc =  acc
       opaque def map ((ScopedType (Scope m _ _) False (TypeDef t tdps vs fs) _):ts) acc =  opaque def map ts (name map put first acc (m + "\n" + t) (TypeDef t tdps vs fs))
@@ -1990,8 +1962,7 @@ fn :: resolve ctor ident ctx String String RModCtx RAliasTable => RNameRead
 -- A built-in constructor that a type of the program also has (`Timeout`, `Ok`) is written with its type
 -- (`Timeout.Timeout`, `Result.Ok`, its spelling of FR-COMP-012 AC-3), as a name two modules declare:
 -- the checker binds the constructors of the whole program, and the one of the program keeps the name
--- alone (ADR-0039 rule 7, ADR-0031 rule 1). Up to 1.1.45 both were the name alone; with `Maybe` only
--- the order of the bindings chose, and a `Timeout` without fields hid the `Timeout Int` of a program.
+-- alone (ADR-0039 rule 7, ADR-0031 rule 1).
 fn :: ctor in scope RNameRead String Bool => RNameRead
       ctor in scope NameNone c True =
         | (is builtin ctor c) and (builtin ctor type c) != "" => NameKey ((builtin ctor type c) + "." + c)
@@ -2092,8 +2063,7 @@ fn :: rewrite rec update args [RExpr] String (RNameMap Bool) RModCtx RAliasTable
 
 -- The arguments of a call written one after another (a constructor, a local, a name with a dot):
 -- each is an operand, read by the one reader (`rd read operands`), so the words of a name in scope
--- are that one name and one operand (`TyTensor u8 elem ty []`). Up to 1.1.31 the words were kept
--- as written and the normalizer joined them (`scope name run`).
+-- are that one name and one operand (`TyTensor u8 elem ty []`).
 fn :: rewrite arg list [RExpr] String (RNameMap Bool) RModCtx RAliasTable [RModAlias] [RModAlias] [RModAlias] => [RExpr]
       rewrite arg list args cur_mod locals special_ff aliases ctor_map fn_map field_map =
         rd read operands args locals special_ff (x => rewrite expr x cur_mod locals special_ff aliases ctor_map fn_map field_map) (n => rd resolve n special_ff)
@@ -2186,7 +2156,7 @@ fn :: rewrite form RForm [RExpr] String (RNameMap Bool) RModCtx RAliasTable [RMo
       rewrite form FGroup args cur_mod locals special_ff aliases ctor_map fn_map field_map =
         EForm FGroup (rewrite expr list args cur_mod locals special_ff aliases ctor_map fn_map field_map)
       -- the element type of a tensor the body makes is read in the scope of the body, as a type of a
-      -- signature is (FINDINGS E38: up to 1.1.68 it was a text the checker read without the scope)
+      -- signature is
       rewrite form (FTypedTensor e) args cur_mod locals special_ff aliases ctor_map fn_map field_map =
         EForm (FTypedTensor (resolve elem type ctx e special_ff aliases)) (rewrite arg list args cur_mod locals special_ff aliases ctor_map fn_map field_map)
       rewrite form (FGtNoDefault e) args cur_mod locals special_ff aliases ctor_map fn_map field_map =
@@ -2227,7 +2197,7 @@ fn :: rewrite call scoped String [RExpr] String (RNameMap Bool) RModCtx RAliasTa
           fn1 = ctx expand alias special_ff fn_name
           rewrite call lower fn1 args cur_mod locals special_ff aliases ctor_map fn_map field_map
 
--- ── One reading of names (ADR-0031 rules 2 to 4; TASK-0121) ──
+-- ── One reading of names (ADR-0031 rules 2 to 4) ──
 -- An expression is read once, in the scope of its body: the names it sees (`rd tab`:
 -- its module's, its imports', then the built-ins) and its locals. Its items are its words, its
 -- operands and its operators as written (`ESpine`, or one application). At each place the
@@ -2236,10 +2206,8 @@ fn :: rewrite call scoped String [RExpr] String (RNameMap Bool) RModCtx RAliasTa
 -- operators are applied after, by their level (`mark level`).
 
 -- A template that fits: its words, its name, its operands, the items it takes, and whether every
--- operand is written (else a partial application).
--- A name that fits, or two names of one length that both fit (an error, with the length and the items
--- the two take, ADR-0031 rule 2). Up to 1.1.57 the error was a hit of a name `__syntax_error__`, and a
--- reading that could not go on a call of it (FINDINGS E35).
+-- operand is written (else a partial application). A name that fits, or two names of one length that
+-- both fit (an error, with the length and the items the two take, ADR-0031 rule 2).
 type RRdHit = RdHit Int String [RExpr] Int Bool | RdBoth Int RError Int
 type RRdFit = RdNo | RdFit [RExpr] Int
 type RRdOut = RdCall String [RExpr] | RdItem RExpr | RdMark String | RdChain RRdOut String [RExpr] | RdFault RError
@@ -2314,9 +2282,8 @@ fn :: rd flatten [RExpr] => [RExpr]
       rd flatten (e:es) =  (rd flat one e) :: (rd flatten es)
 
 -- An application the tokens gave, not in parentheses, is items side by side: its head, a word or a
--- constructor, and what follows it; the reader decides what takes what. Up to 1.1.35 a constructor
--- head was kept with what followed it, and only after an operator word: `pick Nothing 9` was read,
--- `first or Nothing 9` was `Nothing` applied to 9 (FINDINGS A113).
+-- constructor, and what follows it; the reader decides what takes what. `pick Nothing 9` was read,
+-- `first or Nothing 9` was `Nothing` applied to 9.
 fn :: rd flat one RExpr => [RExpr]
       rd flat one (EForm FChain args) =  args map (a => rd as mark a)
       rd flat one (ECall w args) =
@@ -2590,20 +2557,17 @@ fn :: rd read at [RExpr] [RArityEntry] (RNameMap Bool) [RRdOut] [RRdHit] => [RRd
 -- read with its operands after it, unless that one has more words (ADR-0031 rule 2: the longer name
 -- first). `low w up`, `w low up` and `w low up low` read left to right, `low (up (low w))`; the result
 -- of a call is applied to a value only in parentheses, `(low w) up`, and two calls side by side are
--- two values in parentheses, `echo (f x) (g y)`. Up to 1.1.42 the name with its operands after it won,
--- or the name without them as a function value, and `low w up` applied the text `low w` to `up`
--- (FINDINGS A138).
+-- two values in parentheses, `echo (f x) (g y)`.
 fn :: rd read named [RExpr] [RArityEntry] (RNameMap Bool) [RRdOut] RRdHit [RRdHit] => [RRdOut]
       rd read named items tab locals acc (RdHit nw name ops k w) (c:cs) =  (rd pick (c:cs)) ->
         | RdHit cw _ _ _ _ and cw >= nw => rd read chain items tab locals acc (rd pick (c:cs))
         | otherwise => rd read taken items tab locals acc (RdHit nw name ops k w)
       rd read named items tab locals acc hit _ =  rd read taken items tab locals acc hit
 
--- What is read just before is the first operand of a name whose words start here (FR-COMP-014
--- point 1; names-inventory 2.8): `rows of t map f`, `xs map f filter g`. The operand read holds its
--- slot while the template is fitted: a value that is no word and no mark (`EUnit`), dropped by its
--- place in `rd read chain`. Up to 1.1.68 it was the name `__rd_prev__`, kept from being a word by its
--- `__`.
+-- What is read just before is the first operand of a name whose words start here (FR-COMP-014 point
+-- 1; names-inventory 2.8): `rows of t map f`, `xs map f filter g`. The operand read holds its slot
+-- while the template is fitted: a value that is no word and no mark (`EUnit`), dropped by its place
+-- in `rd read chain`.
 fn :: rd chained hits [RRdOut] [RExpr] [RArityEntry] => [RRdHit]
       rd chained hits (p:_) items tab =
         | rd out operand p => rd before hits tab ([EUnit] :: items) tab []
@@ -2641,19 +2605,16 @@ fn :: rd read callee [RExpr] [RArityEntry] (RNameMap Bool) [RRdOut] Int [RRdHit]
 -- The head of a call is the callee of the name written whole after it when the head is a name that
 -- takes operands: a constructor (a word with a capital, FR-COMP-005), whose fields are its operands,
 -- or a name of the table whose template has an operand, a function or an operator of the program or a
--- built-in written at the head of its call (ADR-0033 point 4: `map double [1, 2]` is
--- `map (double [1, 2])`; `plus double 3 4` is `plus (double 3) 4`). A value is not: a local, a
--- literal, a value in parentheses, a name without operands. Written before a name that takes it as
--- its first operand, a value is that operand whatever follows the name (FR-COMP-014 point 1,
--- ADR-0031 rule 2), as it already was in every other place (`k x low` is `k (low x)`): `w low up` is
--- `up (low w)`, `greeting low up` is `up (low greeting)`. A value is applied to what follows only
--- when no name after it takes it (`on the answer`); a local function is applied to a call in
--- parentheses, `k (low up)`. Up to 1.1.42 every head was the callee when what followed it was a name
--- whole (FINDINGS A138); 1.1.43 kept only the constructor and read `map double [1, 2]` as
--- `double map` (FINDINGS A139). What follows the callee is its operands, read as a reading of their
--- own (`rd read callee`, `whole > 0`): none of them takes the callee as its first operand, so the
--- chain of FR-COMP-014 (`rd read named`) does not reach it; in 1.1.43 it did, and `plus` as the
--- callee was still `double plus`.
+-- built-in written at the head of its call (ADR-0033 point 4: `map double [1, 2]` is `map (double [1,
+-- 2])`; `plus double 3 4` is `plus (double 3) 4`). A value is not: a local, a literal, a value in
+-- parentheses, a name without operands. Written before a name that takes it as its first operand, a
+-- value is that operand whatever follows the name (FR-COMP-014 point 1, ADR-0031 rule 2), as it
+-- already was in every other place (`k x low` is `k (low x)`): `w low up` is `up (low w)`, `greeting
+-- low up` is `up (low greeting)`. A value is applied to what follows only when no name after it takes
+-- it (`on the answer`); a local function is applied to a call in parentheses, `k (low up)`. What
+-- follows the callee is its operands, read as a reading of their own (`rd read callee`, `whole > 0`):
+-- none of them takes the callee as its first operand, so the chain of FR-COMP-014 (`rd read named`)
+-- does not reach it; in 1.1.43 it did, and `plus` as the callee was still `double plus`.
 fn :: rd callee by form RExpr [RArityEntry] (RNameMap Bool) => Bool
       rd callee by form (EVar w) tab locals =
         | name set has locals w => False
@@ -2731,11 +2692,11 @@ fn :: rd close run [RExpr] [RExpr] (RNameMap Bool) => [RExpr]
       rd close run (e:[]) acc _ =  [e] :: acc
       rd close run cur acc locals =  [rd apply (list reverse cur) locals] :: acc
 
--- A local is the name wherever it is in scope (ADR-0031 rule 1): an application of a local is an
--- application of a value (`EForm FChain`, ADR-0043), never a call by its name. So no pass after the reading can
--- take it for the function of the same name: up to 1.1.33 the lowering inlined the function
--- `double` for a parameter `double` (`apply double n = double n` gave 10 for `apply (x => x + 1) 5`),
--- and the fusion took a call of a parameter for a call of the function itself (FINDINGS A89).
+-- A local is the name wherever it is in scope (ADR-0031 rule 1): an application of a local is an application of
+-- a value (`EForm FChain`, ADR-0043), never a call by its name. So no pass after the reading can take it for
+-- the function of the same name: up to 1.1.33 the lowering inlined the function `double` for a parameter
+-- `double` (`apply double n = double n` gave 10 for `apply (x => x + 1) 5`), and the fusion took a call of a
+-- parameter for a call of the function itself.
 fn :: rd apply [RExpr] (RNameMap Bool) => RExpr
       rd apply ((EVar w):args) locals =
         | (is lower ident w) and (not (name set has locals w)) => ECall w args
@@ -2757,9 +2718,8 @@ fn :: rd known units [RExpr] (RNameMap Bool) RModCtx => [RExpr]
 -- `x_i` reads the elements of `x` only where `x` is a name in scope and `x_i` is not one (FR-COMP-031):
 -- a local `rate_ii`, a name of the program `base jill` (its words joined `base_jill`) and a built-in
 -- are names. A name is held as an operand in parentheses is (`EForm FGroup`, which the normalizer takes
--- off), so the operators do not take it for a read. Up to 1.1.35 the operators decided by the
--- spelling alone: `rate_ii + 1` and `1 + base jill` were reads of `rate` and `base`, and `sys kill`
--- was kept a name by a test of the word `kill` (FINDINGS E23).
+-- off), so the operators do not take it for a read. `rate_ii + 1` and `1 + base jill` were reads of
+-- `rate` and `base`, and `sys kill` was kept a name by a test of the word `kill`.
 fn :: rd name not read RExpr (RNameMap Bool) RModCtx => RExpr
       rd name not read (EVar v) locals ctx =
         | not (is subscript ident v) => EVar v
@@ -2881,8 +2841,7 @@ fn :: rd resolve String RModCtx => RNameRead
 
 -- The arguments of `echo` are read as one run of items (rule 4): a name takes its operands where it
 -- stands, and each read item is one value printed (`echo f x y` prints `f x`, then `y`). With an
--- operator among them the run is one expression. Up to 1.1.31 the normalizer took for each word
--- of arity n the next n items (`fold echo args`, names-inventory 2.9).
+-- operator among them the run is one expression.
 fn :: rd read echo [RExpr] (RNameMap Bool) RModCtx (RExpr => RExpr) (String => RNameRead) => [RExpr]
       rd read echo items locals ctx sub resolve =
         outs = (rd read (rd flatten items) (rd tab items ctx locals) locals []) map (o => rd finish o sub resolve)
@@ -2894,11 +2853,10 @@ fn :: rd has mark [RExpr] => Bool
       rd has mark (e:es) =  (rd is mark e) or (rd has mark es)
 
 -- The forms of the grammar (`agent`, `agent sink`, `send _ to _`, `ask _ to _`, docs/lang/spec.md): the
--- form splits its items into its parts, and each part is read by this reader. The function of an
--- agent is a name as a value: the longest name written whole at the head (`rd refs`, the rule of a
--- slot of any template), else the first item. The other parts are runs of operands (`rd read
--- echo`), the target after `to` one expression. Up to 1.1.31 the normalizer joined the words of
--- the function over its table (`collapse fn ref args`, names-inventory 2.7).
+-- form splits its items into its parts, and each part is read by this reader. The function of an agent
+-- is a name as a value: the longest name written whole at the head (`rd refs`, the rule of a slot of
+-- any template), else the first item. The other parts are runs of operands (`rd read echo`), the target
+-- after `to` one expression.
 fn :: rd read form String [RExpr] (RNameMap Bool) RModCtx (RExpr => RExpr) (String => RNameRead) => RExpr
       rd read form "agent" ((EForm (FSinkOptions cap drain) []):rest) locals ctx sub resolve =
         ECall "agent" ([EForm (FSinkOptions cap drain) []] :: (rd read agent parts rest locals ctx sub resolve))
@@ -2918,7 +2876,7 @@ fn :: rd form message [RExpr] => [RExpr]
 -- took a declared name that fits before the form, `rd form is name`). The form leaves the reader as
 -- its operation (`ask_to`, `send_to`), so no pass after it decides by the word: up to 1.1.38 the
 -- normalizer, which runs after the reading, made every call of `ask` an `ask_to`, a declared `ask`
--- included ("'ask ... to' needs an agent, and the target is String", RG-133).
+-- included ("'ask ... to' needs an agent, and the target is String").
 fn :: rd form without to String [RExpr] => RExpr
       rd form without to name (ag:msgs) =
         | (form prefix operation name) != "" and (list len msgs) > 0 => ECall (form prefix operation name) [pack send to msg msgs, ag]
@@ -2959,8 +2917,7 @@ fn :: rd form is name String [RExpr] (RNameMap Bool) RModCtx => Bool
         (list len (rd decl hits tab ([EVar w] :: (args map (a => rd as mark a))) locals tab [])) > 0
 
 -- `x out` is the form `out` (the parser's `EOut`) unless a name in scope is written whole by
--- those two words (`fn :: total out`): the longer name first (ADR-0031 rule 3). Up to 1.1.31 the
--- normalizer looked for `x_out` among the functions of the whole program.
+-- those two words (`fn :: total out`): the longer name first (ADR-0031 rule 3).
 fn :: rd out is name RExpr (RNameMap Bool) RModCtx => Bool
       rd out is name (EVar w) locals ctx =  (rd whole after [EVar w, EVar "out"] (rd tab [EVar w, EVar "out"] ctx locals) locals) == 2
       rd out is name _ _ _ =  False
@@ -3012,15 +2969,11 @@ fn :: rd piped hit of String [String] [RExpr] (RNameMap Bool) [RArityEntry] [RRd
       rd piped hit of _ _ [] _ _ acc =  acc
 
 
--- The names one reading can use: those of the scope whose words are all words of what it reads,
--- found in the tree of words of the program and in that of the built-ins (`arities for wset`). Up to
--- 1.1.32 source every reading went through the names of the whole body (`ctx for function`, made
--- for FINDINGS B28): a body of n calls of n modules read n times a table of n names
--- (the gate, names offered by export: 400 modules 39 s, 200 modules 10 s; 1.1.31: 5 s and 2 s).
--- A local is the name wherever it is in scope (ADR-0031 rule 1): a name of one word that is a local
--- is not in the table, so no way of reading finds the function it hides, the operand written before
--- a name (`at_hash t`, with a function `t`) included. Up to 1.1.33 the local was looked at in one way
--- of reading only (`rd hit declared`), and `at_hash t` was read as `t at_hash` (RG-130, FINDINGS A89).
+-- The names one reading can use: those of the scope whose words are all words of what it reads, found
+-- in the tree of words of the program and in that of the built-ins (`arities for wset`). A local is
+-- the name wherever it is in scope (ADR-0031 rule 1): a name of one word that is a local is not in the
+-- table, so no way of reading finds the function it hides, the operand written before a name (`at_hash
+-- t`, with a function `t`) included.
 fn :: rd tab [RExpr] RModCtx (RNameMap Bool) => [RArityEntry]
       rd tab items ctx locals =
         ws = rd words of items NameMapEmpty
@@ -3030,10 +2983,8 @@ fn :: rd tab [RExpr] RModCtx (RNameMap Bool) => [RArityEntry]
 
 -- The words of what a reading reads: those of its items, of the applications among them, and not
 -- those in parentheses, which are read by their own reading (ADR-0031 rule 3: a word in parentheses
--- is never a word of a name outside them). Up to 1.1.41 the words inside the parentheses were taken
--- too, so a line of N calls in parentheses joined by an operator (`0 + (f1 1) + (f2 2) ...`) had a
--- table of N names for each of its 2N places: 1.1.41 spent 2.4 s on 1000 and 10.2 s on 2000 (FINDINGS
--- B29). Inside another expression (a list, a function without a name) every word is still taken.
+-- is never a word of a name outside them). Inside another expression (a list, a function without a
+-- name) every word is still taken.
 fn :: rd words of [RExpr] (RNameMap Bool) => RNameMap Bool
       rd words of [] acc =  acc
       rd words of (e:es) acc =  rd words of es (rd words of one e acc)
@@ -3046,10 +2997,8 @@ fn :: rd words of one RExpr (RNameMap Bool) => RNameMap Bool
 -- A name written with its module reads by the templates of that module, as any name reads by the
 -- templates of its scope (ADR-0031 rules 2 and 3): `m.scale x by 2` is `scale _ by _` of `m` when
 -- `m` has it, and `geo.clamp 42 between 0 and 10` is the operator `clamp _ between _ and _` of `geo`
--- (FR-COMP-012, FINDINGS A57). Each name of the program whose first word follows the module, and
--- that the module has, is in the table as the module, a dot and the name. Up to 1.1.37 the words
--- after it were joined while the joined name was in the module, locals included, with no template
--- (`try consume mod words`, FINDINGS E18), and an operator of several parts was not found (A57).
+-- (FR-COMP-012). Each name of the program whose first word follows the module, and that the module
+-- has, is in the table as the module, a dot and the name.
 fn :: rd qualified entries [String] [RArityEntry] RModCtx => [RArityEntry]
       rd qualified entries [] _ _ =  []
       rd qualified entries (w:ws) found ctx =  (rd module entries (ident mod prefix w) (ident base name w) found ctx) :: (rd qualified entries ws found ctx)
@@ -3075,9 +3024,7 @@ fn :: rd dotted words [RExpr] [String] => [String]
 -- An overload of an operator (`op :: Vec * Int`, `op :: Complex + Complex`: docs/lang/spec.md,
 -- "Operator Overloading") is that operator for its types, not a name: the reading keeps the
 -- operator, and the types choose the overload (`check overloaded arith` in the type checker, the
--- dispatch of the lowering). Up to 1.1.33 it was a name of the table, and every `a * k` of the
--- program was read as a call of it, `2 * 3` and the `a * k` on Int of its own body included
--- (FINDINGS A103).
+-- dispatch of the lowering).
 fn :: rd entry is overload RArityEntry => Bool
       rd entry is overload (ArityEntry k v t) =  rd elems are one operator (rd elems k v t)
 
@@ -3097,13 +3044,11 @@ fn :: ctx word trie RModCtx => RNameMap RPrepWord
 fn :: ctx decl entries RModCtx => RDeclEntries
       ctx decl entries (ModCtx _ _ _ _ _ _ _ _ _ _ _ _ _ d) = d
 
--- The functions of the program by the name their module gives them, with
--- their arity and template.
+-- The functions of the program by the name their module gives them, with their arity and template.
 -- The fields of the program are names of the reading, as its functions are: a field is a name whose
 -- getter takes the record (ADR-0031 rule 2 and its note of 1.1.32, FR-COMP-014), so `doc title` is
 -- `title doc` as `s low` is `low s` and as `doc -> title` is. The entries are those of the arities of
--- the normalizer (`collect field arities`). Up to 1.1.41 the table of the reading held the functions
--- alone, and a field written after its record was read as a call of the record (FINDINGS A136).
+-- the normalizer (`collect field arities`).
 fn :: scope field entries [RScopedType] => [RArityEntry]
       scope field entries [] =  []
       scope field entries ((ScopedType _ _ (TypeDef _ _ _ fs) _):ts) =  (collect field arities fs) :: (scope field entries ts)
@@ -3111,9 +3056,7 @@ fn :: scope field entries [RScopedType] => [RArityEntry]
 -- The table of the names of the declarations holds each entry once: a name, its number of operands
 -- and its template. The declarations of one entry in several modules (a field `count` in each of 400
 -- types) are one entry, as the table says only which templates the words of a reading may fit; which
--- declaration a module sees is `resolved entries`. Up to 1.1.68.20 the table kept one copy for each
--- declaration, and every reading of every module walked all of them: 400 modules with one field
--- each took 28 s, 200 took 3.7 s (FINDINGS E46).
+-- declaration a module sees is `resolved entries`.
 fn :: distinct entries [RArityEntry] (RNameMap Bool) => [RArityEntry]
       distinct entries [] _ =  []
       distinct entries ((ArityEntry k v t):rest) seen =
@@ -3132,12 +3075,7 @@ fn :: scope name entries [RScopedFn] => [RArityEntry]
         [ArityEntry (ident base name fname) (fn def arity ps) tmpl] :: (scope name entries fs)
 
 -- The names a module sees (ADR-0031 rule 1): of the declarations of the program, those its names
--- resolve to (`resolved entries`); the built-ins follow them in `rd tab`, the last tier. Up to
--- 1.1.41 an entry was kept when its name resolved to any declaration, so a declaration of a module
--- the module does not see was read by the template of its name: with a function `capabilities` of
--- no operand in the program and a field `capabilities` of a module it does not import,
--- `(vkd pool 2) capabilities` was read as the getter of the field (1.1.42, with the fields in the
--- table, FINDINGS A136).
+-- resolve to (`resolved entries`); the built-ins follow them in `rd tab`, the last tier.
 fn :: names in scope [RArityEntry] RModCtx => [RArityEntry]
       names in scope [] _ =  []
       names in scope ((ArityEntry k v t):rest) ctx =
@@ -3193,12 +3131,10 @@ fn :: word count [Bool] => Int
 
 -- `e -> v`, the last stage of a statement, gives the name `v` to the value of `e` when `v` is no name
 -- of the scope that takes `e` as its first operand (FR-COMP-014 point 3: "not a declared
--- function/operator taking arguments"): the reader looks for a template that begins with a slot
--- and then `v` (`rd piped hits`), the same reading `e -> f x` gets, and a field of the scope is such
--- a name (its getter takes the record); a local is never one. A
--- word of the grammar (`echo`), a constructor and a name said with its module are not names of a
--- block. Up to 1.1.31 three passes guessed it apart: a name of no arity, or named again in a later
--- statement, or not `echo` (names-inventory 3.4).
+-- function/operator taking arguments"): the reader looks for a template that begins with a slot and
+-- then `v` (`rd piped hits`), the same reading `e -> f x` gets, and a field of the scope is such a
+-- name (its getter takes the record); a local is never one. A word of the grammar (`echo`), a
+-- constructor and a name said with its module are not names of a block.
 fn :: rd pipe binds String (RNameMap Bool) RModCtx => Bool
       rd pipe binds v locals ctx =
         tab = rd tab [EVar v] ctx locals
@@ -3264,7 +3200,7 @@ fn :: rewrite expr RExpr String (RNameMap Bool) RModCtx RAliasTable [RModAlias] 
         | is upper ident v => var of read (resolve ctor ident ctx v cur_mod special_ff aliases) v
         | otherwise => var of read (resolve lower ident v cur_mod locals special_ff aliases fn_map field_map) v
       -- The pattern of an alternative is a pattern, as the head of a clause is: its names bind, and the
-      -- condition and the result see them (RG-130, ADR-0034).
+      -- condition and the result see them (ADR-0034).
       rewrite expr (EAlts alts) cur_mod locals special_ff aliases ctor_map fn_map field_map =
         EAlts (alts map (a => rewrite alt a cur_mod locals special_ff aliases ctor_map fn_map field_map))
       rewrite expr (EForm k args) cur_mod locals special_ff aliases ctor_map fn_map field_map =
@@ -3300,9 +3236,7 @@ fn :: rewrite expr RExpr String (RNameMap Bool) RModCtx RAliasTable [RModAlias] 
 -- Bindings"): a line that uses the name another line gives comes after it, whatever the order they
 -- are written in. The order is decided here, once, when the names are read, and every later pass
 -- (the type checker, the inference, the analysis of the waves, the lowering) takes the lines in it.
--- Up to 1.1.34 the type checker and the inference took them as written, and `|| inc a -> b` above
--- `|| inc n -> a` said "undefined variable 'a'" (FINDINGS E4). Lines that need one another (a
--- cycle) keep their order, and the analysis says the cycle.
+-- Lines that need one another (a cycle) keep their order, and the analysis says the cycle.
 fn :: wheres by dependencies [RWhereBind] => [RWhereBind]
       wheres by dependencies binds =
         -- `|| e` without a name is an item of the tuple of the lines, in the order written
@@ -3585,8 +3519,7 @@ fn :: member of found String RNameRead => RVariant
 fn :: resolve scoped state split [RScopedFn] [RScopedType] [RModAlias] RAliasTable [RError] => RProgram
       resolve scoped state split raw_s_fns s_tys opq_decls aliases faults =
         -- Every program goes through the module pass, the one place where its names are read
-        -- (ADR-0031 rule 4). Up to 1.1.31 a program without modules skipped it and was read by
-        -- the normalizer only.
+        -- (ADR-0031 rule 4).
         enc_s_fns = encode all scoped fns raw_s_fns s_tys
         s_fns = prune unreachable lib fns enc_s_fns
         resolve scoped state encoded s_fns (encode scoped types s_tys) opq_decls aliases faults

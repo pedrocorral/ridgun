@@ -15,14 +15,10 @@ import back.gen.x86flat
 import back.runtime.rtentries
 module :: x86_64
 
--- With the IR runtime the builtins the runtime owns (`is runtime owned builtin`, the registry)
--- go through the runtime's own entry: the instruction becomes `NCallRuntime`, the generic call.
--- The builtins of tensors that LLVM gives to a helper of its own (`is tensor helper builtin`: a fill, the element-wise operations, a row and a column, read and
--- written) go through the runtime too, which makes each tensor with the kind of its elements (FINDINGS
--- A52). Up to 1.1.55 only the element-wise operations did; the other five were the routines of this
--- file, written for the blob: they made a tensor with no kind, and a row of a table of Reals stopped
--- the program (`r = m[1]`: an illegal instruction). Those routines stay for the images that keep the
--- blob, which has no kinds (TASK-0096 removes them).
+-- With the IR runtime the builtins the runtime owns (`is runtime owned builtin`, the registry) go through the runtime's own entry: the instruction becomes
+-- `NCallRuntime`, the generic call. The builtins of tensors that LLVM gives to a helper of its own (`is tensor helper builtin`: a fill, the element-wise
+-- operations, a row and a column, read and written) go through the runtime too, which makes each tensor with the kind of its elements. Those routines stay for
+-- the images that keep the blob, which has no kinds.
 fn :: x86 mark ir builtin RNativeInstr => RNativeInstr
       x86 mark ir builtin (NCallBuiltin b_id slot count) =
         | (is runtime owned builtin b_id) or (is tensor helper builtin b_id) => NCallRuntime b_id slot count
@@ -33,7 +29,7 @@ fn :: x86 mark ir builtin RNativeInstr => RNativeInstr
 -- The conversions between Lists and tensors go through the runtime too (`gt conv runtime call rows`),
 -- which makes a tensor with the kind of its elements: up to 1.1.55 they were the routines of this file
 -- (`x86 gt conv bytes`), written for the blob, and `[Tensor[Real * 2] with 0.5]` showed the bits of the
--- words (FINDINGS A52). The routines stay for the images that keep the blob.
+-- words. The routines stay for the images that keep the blob.
 fn :: x86 gt conv call RGtConv => String
       x86 gt conv call GtListCopy =  "gt_list_copy"
       x86 gt conv call GtListTensor =  "gt_list_tensor"
@@ -728,13 +724,11 @@ fn :: build x8664 rt kernel => [Int]
 --   (rsp = rbp - frame size cs); slots count..cs-1 are zeroed (rep stosq);
 --   then a jump to the callee's body, after its 42-byte prologue. The callee
 --   returns straight to our caller. Any number of arguments: each moves with 32-bit
---   displacements (16 bytes), and rg_tco_copy takes the count. Up to 1.1.30 at most 32, a
---   number with no reason found; above it the call kept its frame (ADR-0032 rule 6).
---   Which call jumps is decided once, before any back end (`tail call jumps`, FINDINGS E16).
+--   displacements (16 bytes), and rg_tco_copy takes the count (ADR-0032 rule 6).
+--   Which call jumps is decided once, before any back end (`tail call jumps`).
 
 -- The size of an instruction (pass 1): the length of its bytes, the instruction encoded at
--- address 0 with every label and function at 0. Up to 1.1.30 a table of 101 sizes kept apart from
--- the encoder had to agree with it clause by clause (ADR-0032 rule 6, backend-inventory row 26).
+-- address 0 with every label and function at 0.
 fn :: x8664 instr size RNativeInstr => Int
       x8664 instr size ins =  list len (x8664 encode instr ins 0 0 0 0 [AnyLabelAt 0] [AnyLabelAt 0])
 
@@ -801,8 +795,8 @@ fn :: x86 cmp at rdi Int => [Int]
       x86 cmp at rdi v =  [72, 131, 63, x86 imm8 v]
 
 -- The test of the tag of a type on the heap: the whole word for a number (0 is a Real, the high bit a
--- boxed Int) and a text, the low half for a tensor, whose high half holds the kind of its elements
--- (FINDINGS A52). The jumps around it are counted from its length.
+-- boxed Int) and a text, the low half for a tensor, whose high half holds the kind of its elements.
+-- The jumps around it are counted from its length.
 fn :: x86 prim tag cmp RPrimType => [Int]
       x86 prim tag cmp PrimTensor =  [131, 63, x86 imm8 tensor heap tag]
       x86 prim tag cmp p =  x86 cmp at rdi (heap tag of prim p)
@@ -853,9 +847,9 @@ fn :: x86 call abs Int => [Int]
 -- `NRealFromBits` (FR-COMP-020 section 2): acc holds the word of a tensor of Reals, a tagged Int or a
 -- boxed one (header 0x8000000000000000), and becomes the Real `[0, bits, 0]` (`box_rval`); 0 is the Real
 -- 0.0; any other value (a row of a table, read as `m[1]`) passes through. The jumps are counted from the
--- lengths of the parts they skip (FINDINGS A160): up to 1.1.55 they were numbers written for a call of
--- 5 bytes; `x86 call abs` is 12, so a value that passes through jumped into the middle of that call and
--- the program stopped with an illegal instruction.
+-- lengths of the parts they skip: up to 1.1.55 they were numbers written for a call of 5 bytes; `x86
+-- call abs` is 12, so a value that passes through jumped into the middle of that call and the program
+-- stopped with an illegal instruction.
 fn :: x86 real from bits Int => [Int]
       x86 real from bits cur_vaddr =
         sub_sp = [72, 131, 236, 32]
@@ -888,15 +882,14 @@ fn :: x86 gt conv bytes Int => [Int]
 fn :: x86 sort by old => RX86Routine
       x86 sort by old =  X86Routine [83, 85, 65, 84, 65, 85, 65, 86, 65, 87, 72, 131, 236, 72, 72, 137, 84, 36, 48, 69, 49, 192, 69, 49, 201, 72, 133, 255, 116, 29, 64, 246, 199, 7, 117, 23, 72, 139, 71, 8, 76, 139, 72, 8, 76, 139, 64, 16, 72, 139, 79, 16, 77, 141, 12, 201, 73, 41, 200, 76, 137, 76, 36, 24, 76, 137, 68, 36, 40, 69, 49, 210, 69, 49, 219, 72, 133, 246, 116, 29, 64, 246, 198, 7, 117, 23, 72, 139, 70, 8, 76, 139, 88, 8, 76, 139, 80, 16, 72, 139, 78, 16, 77, 141, 28, 203, 73, 41, 202, 76, 137, 92, 36, 32, 77, 57, 208, 15, 133, 63, 2, 0, 0, 77, 133, 192, 117, 22, 72, 137, 231, 49, 246, 72, 184, 120, 16, 64, 0, 0, 0, 0, 0, 255, 208, 233, 17, 2, 0, 0, 74, 141, 60, 197, 0, 0, 0, 0, 72, 184, 254, 43, 64, 0, 0, 0, 0, 0, 255, 208, 73, 137, 196, 72, 139, 124, 36, 40, 72, 193, 231, 3, 72, 184, 254, 43, 64, 0, 0, 0, 0, 0, 255, 208, 73, 137, 197, 72, 139, 76, 36, 40, 49, 192, 72, 141, 84, 0, 1, 73, 137, 20, 196, 73, 199, 68, 197, 0, 1, 0, 0, 0, 72, 255, 192, 72, 57, 200, 114, 230, 65, 190, 1, 0, 0, 0, 76, 59, 116, 36, 40, 15, 141, 225, 0, 0, 0, 69, 49, 255, 76, 59, 124, 36, 40, 15, 141, 200, 0, 0, 0, 72, 139, 68, 36, 40, 75, 141, 28, 55, 72, 57, 195, 72, 15, 79, 216, 72, 137, 92, 36, 64, 75, 141, 12, 119, 72, 57, 193, 72, 15, 79, 200, 72, 137, 76, 36, 56, 72, 137, 221, 76, 137, 251, 72, 59, 92, 36, 64, 125, 82, 72, 59, 108, 36, 56, 125, 75, 73, 139, 60, 236, 73, 139, 52, 220, 72, 139, 68, 36, 32, 72, 209, 255, 72, 139, 60, 248, 72, 209, 254, 72, 139, 52, 240, 232, 149, 1, 0, 0, 72, 137, 217, 72, 1, 233, 72, 43, 76, 36, 64, 132, 192, 116, 14, 73, 139, 4, 236, 73, 137, 68, 205, 0, 72, 255, 197, 235, 181, 73, 139, 4, 220, 73, 137, 68, 205, 0, 72, 255, 195, 235, 167, 72, 137, 217, 72, 1, 233, 72, 43, 76, 36, 64, 72, 59, 92, 36, 64, 125, 17, 73, 139, 4, 220, 73, 137, 68, 205, 0, 72, 255, 195, 72, 255, 193, 235, 232, 72, 59, 108, 36, 56, 125, 17, 73, 139, 4, 236, 73, 137, 68, 205, 0, 72, 255, 197, 72, 255, 193, 235, 232, 79, 141, 60, 119, 233, 45, 255, 255, 255, 77, 135, 229, 73, 209, 230, 233, 20, 255, 255, 255, 49, 219, 73, 139, 4, 220, 72, 209, 248, 72, 139, 76, 36, 24, 72, 139, 60, 193, 72, 184, 40, 16, 64, 0, 0, 0, 0, 0, 255, 208, 73, 137, 4, 220, 72, 255, 195, 72, 59, 92, 36, 40, 114, 214, 72, 139, 68, 36, 40, 72, 137, 4, 36, 76, 137, 100, 36, 8, 72, 137, 68, 36, 16, 72, 137, 231, 72, 184, 181, 56, 64, 0, 0, 0, 0, 0, 255, 208, 72, 199, 4, 36, 2, 0, 0, 0, 72, 137, 68, 36, 8, 72, 199, 68, 36, 16, 0, 0, 0, 0, 72, 137, 231, 72, 184, 183, 60, 64, 0, 0, 0, 0, 0, 255, 208, 72, 137, 195, 72, 139, 68, 36, 40, 72, 137, 4, 36, 76, 137, 108, 36, 8, 72, 137, 68, 36, 16, 72, 137, 231, 72, 184, 181, 56, 64, 0, 0, 0, 0, 0, 255, 208, 72, 199, 4, 36, 2, 0, 0, 0, 72, 137, 68, 36, 8, 72, 199, 68, 36, 16, 0, 0, 0, 0, 72, 137, 231, 72, 184, 183, 60, 64, 0, 0, 0, 0, 0, 255, 208, 72, 137, 199, 72, 184, 48, 16, 64, 0, 0, 0, 0, 0, 255, 208, 72, 137, 216, 72, 131, 196, 72, 65, 95, 65, 94, 65, 93, 65, 92, 93, 91, 233, 145, 1, 0, 0, 184, 1, 0, 0, 0, 191, 2, 0, 0, 0, 72, 141, 53, 71, 1, 0, 0, 186, 57, 0, 0, 0, 15, 5, 72, 131, 236, 8, 106, 3, 72, 137, 230, 191, 24, 0, 0, 0, 186, 1, 0, 0, 0, 72, 184, 184, 17, 64, 0, 0, 0, 0, 0, 255, 208, 15, 11, 72, 131, 124, 36, 56, 0, 117, 43, 64, 246, 199, 1, 116, 8, 73, 137, 248, 73, 209, 248, 235, 4, 76, 139, 71, 8, 64, 246, 198, 1, 116, 8, 73, 137, 241, 73, 209, 249, 235, 4, 76, 139, 78, 8, 77, 57, 200, 15, 156, 192, 195, 72, 133, 255, 15, 132, 150, 0, 0, 0, 64, 246, 199, 7, 15, 133, 140, 0, 0, 0, 131, 63, 1, 15, 133, 131, 0, 0, 0, 72, 133, 246, 116, 126, 64, 246, 198, 7, 117, 120, 131, 62, 1, 117, 115, 76, 139, 71, 8, 76, 139, 78, 8, 77, 139, 80, 16, 77, 139, 89, 16, 73, 139, 120, 8, 73, 139, 113, 8, 76, 137, 209, 76, 57, 217, 73, 15, 71, 203, 49, 210, 72, 137, 200, 72, 41, 208, 72, 131, 248, 8, 114, 32, 72, 139, 4, 23, 76, 139, 4, 22, 76, 57, 192, 117, 6, 72, 131, 194, 8, 235, 225, 72, 15, 200, 73, 15, 200, 76, 57, 192, 15, 146, 192, 195, 72, 57, 202, 115, 23, 15, 182, 4, 23, 68, 15, 182, 4, 22, 68, 57, 192, 117, 5, 72, 255, 194, 235, 232, 15, 146, 192, 195, 77, 57, 218, 15, 146, 192, 195, 72, 131, 236, 24, 72, 137, 116, 36, 8, 72, 184, 40, 16, 64, 0, 0, 0, 0, 0, 255, 208, 72, 137, 4, 36, 72, 139, 124, 36, 8, 72, 184, 40, 16, 64, 0, 0, 0, 0, 0, 255, 208, 72, 137, 194, 191, 8, 0, 0, 0, 72, 137, 230, 72, 184, 40, 17, 64, 0, 0, 0, 0, 0, 255, 208, 72, 131, 196, 24, 72, 131, 248, 6, 15, 148, 192, 195, 114, 117, 110, 116, 105, 109, 101, 32, 101, 114, 114, 111, 114, 58, 32, 115, 111, 114, 116, 32, 98, 121, 58, 32, 116, 104, 101, 32, 108, 105, 115, 116, 115, 32, 104, 97, 118, 101, 32, 100, 105, 102, 102, 101, 114, 101, 110, 116, 32, 108, 101, 110, 103, 116, 104, 115, 10] [720]
 
--- Before the runtime index calls (rt 38, rt 39), with rdi = the base slot,
--- rsi = the index slots and rdx = their count: stop with `runtime error:
--- tensor index out of range` (stderr, exit status 1 through builtin 24)
--- when an Int index of a numeric tensor (heap tag 5) is outside its
--- dimension. Uses r8-r11 only. 178 bytes; source `bounds.s` in
--- docs/etc/gentensor.md.
--- `NListGet` body: rdi = the List, rsi = the index (tagged Int). 169 bytes.
--- `NSortBy` body: rdi = the List, rsi = the keys, rdx = the mode. 1099 bytes.
--- With each routine, where its `syscall`s are (`x86 syscall instr`, FINDINGS E11).
+-- Before the runtime index calls (rt 38, rt 39), with rdi = the base slot, rsi =
+-- the index slots and rdx = their count: stop with `runtime error: tensor index
+-- out of range` (stderr, exit status 1 through builtin 24) when an Int index of a
+-- numeric tensor (heap tag 5) is outside its dimension. Uses r8-r11 only. 178
+-- bytes; source `bounds.s` in docs/etc/gentensor.md. `NListGet` body: rdi = the
+-- List, rsi = the index (tagged Int). 169 bytes. `NSortBy` body: rdi = the List,
+-- rsi = the keys, rdx = the mode. 1099 bytes. With each routine, where its
+-- `syscall`s are (`x86 syscall instr`).
 fn :: x86 sort by => RX86Routine
       x86 sort by =  X86Routine [83, 85, 65, 84, 65, 85, 65, 86, 65, 87, 72, 131, 236, 72, 72, 137, 84, 36, 48, 69, 49, 192, 69, 49, 201, 72, 133, 255, 116, 29, 64, 246, 199, 7, 117, 23, 72, 139, 71, 8, 76, 139, 72, 8, 76, 139, 64, 16, 72, 139, 79, 16, 77, 141, 12, 201, 73, 41, 200, 76, 137, 76, 36, 24, 76, 137, 68, 36, 40, 69, 49, 210, 69, 49, 219, 72, 133, 246, 116, 29, 64, 246, 198, 7, 117, 23, 72, 139, 70, 8, 76, 139, 88, 8, 76, 139, 80, 16, 72, 139, 78, 16, 77, 141, 28, 203, 73, 41, 202, 76, 137, 92, 36, 32, 77, 57, 208, 15, 133, 63, 2, 0, 0, 77, 133, 192, 117, 22, 72, 137, 231, 49, 246, 72, 184, 120, 16, 64, 0, 0, 0, 0, 0, 255, 208, 233, 17, 2, 0, 0, 74, 141, 60, 197, 0, 0, 0, 0, 72, 184, 254, 43, 64, 0, 0, 0, 0, 0, 255, 208, 73, 137, 196, 72, 139, 124, 36, 40, 72, 193, 231, 3, 72, 184, 254, 43, 64, 0, 0, 0, 0, 0, 255, 208, 73, 137, 197, 72, 139, 76, 36, 40, 49, 192, 72, 141, 84, 0, 1, 73, 137, 20, 196, 73, 199, 68, 197, 0, 1, 0, 0, 0, 72, 255, 192, 72, 57, 200, 114, 230, 65, 190, 1, 0, 0, 0, 76, 59, 116, 36, 40, 15, 141, 225, 0, 0, 0, 69, 49, 255, 76, 59, 124, 36, 40, 15, 141, 200, 0, 0, 0, 72, 139, 68, 36, 40, 75, 141, 28, 55, 72, 57, 195, 72, 15, 79, 216, 72, 137, 92, 36, 64, 75, 141, 12, 119, 72, 57, 193, 72, 15, 79, 200, 72, 137, 76, 36, 56, 72, 137, 221, 76, 137, 251, 72, 59, 92, 36, 64, 125, 82, 72, 59, 108, 36, 56, 125, 75, 73, 139, 60, 236, 73, 139, 52, 220, 72, 139, 68, 36, 32, 72, 209, 255, 72, 139, 60, 248, 72, 209, 254, 72, 139, 52, 240, 232, 149, 1, 0, 0, 72, 137, 217, 72, 1, 233, 72, 43, 76, 36, 64, 132, 192, 116, 14, 73, 139, 4, 236, 73, 137, 68, 205, 0, 72, 255, 197, 235, 181, 73, 139, 4, 220, 73, 137, 68, 205, 0, 72, 255, 195, 235, 167, 72, 137, 217, 72, 1, 233, 72, 43, 76, 36, 64, 72, 59, 92, 36, 64, 125, 17, 73, 139, 4, 220, 73, 137, 68, 205, 0, 72, 255, 195, 72, 255, 193, 235, 232, 72, 59, 108, 36, 56, 125, 17, 73, 139, 4, 236, 73, 137, 68, 205, 0, 72, 255, 197, 72, 255, 193, 235, 232, 79, 141, 60, 119, 233, 45, 255, 255, 255, 77, 135, 229, 73, 209, 230, 233, 20, 255, 255, 255, 49, 219, 73, 139, 4, 220, 72, 209, 248, 72, 139, 76, 36, 24, 72, 139, 60, 193, 72, 184, 40, 16, 64, 0, 0, 0, 0, 0, 255, 208, 73, 137, 4, 220, 72, 255, 195, 72, 59, 92, 36, 40, 114, 214, 72, 139, 68, 36, 40, 72, 137, 4, 36, 76, 137, 100, 36, 8, 72, 137, 68, 36, 16, 72, 137, 231, 72, 184, 181, 56, 64, 0, 0, 0, 0, 0, 255, 208, 72, 199, 4, 36, 2, 0, 0, 0, 72, 137, 68, 36, 8, 72, 199, 68, 36, 16, 0, 0, 0, 0, 72, 137, 231, 72, 184, 183, 60, 64, 0, 0, 0, 0, 0, 255, 208, 72, 137, 195, 72, 139, 68, 36, 40, 72, 137, 4, 36, 76, 137, 108, 36, 8, 72, 137, 68, 36, 16, 72, 137, 231, 72, 184, 181, 56, 64, 0, 0, 0, 0, 0, 255, 208, 72, 199, 4, 36, 2, 0, 0, 0, 72, 137, 68, 36, 8, 72, 199, 68, 36, 16, 0, 0, 0, 0, 72, 137, 231, 72, 184, 183, 60, 64, 0, 0, 0, 0, 0, 255, 208, 72, 137, 199, 72, 184, 48, 16, 64, 0, 0, 0, 0, 0, 255, 208, 72, 137, 216, 72, 131, 196, 72, 65, 95, 65, 94, 65, 93, 65, 92, 93, 91, 233, 145, 1, 0, 0, 184, 1, 0, 0, 0, 191, 2, 0, 0, 0, 72, 141, 53, 71, 1, 0, 0, 186, 57, 0, 0, 0, 15, 5, 72, 131, 236, 8, 106, 3, 72, 137, 230, 191, 24, 0, 0, 0, 186, 1, 0, 0, 0, 72, 184, 184, 17, 64, 0, 0, 0, 0, 0, 255, 208, 15, 11, 72, 131, 124, 36, 56, 0, 117, 43, 64, 246, 199, 1, 116, 8, 73, 137, 248, 73, 209, 248, 235, 4, 76, 139, 71, 8, 64, 246, 198, 1, 116, 8, 73, 137, 241, 73, 209, 249, 235, 4, 76, 139, 78, 8, 77, 57, 200, 15, 156, 192, 195, 72, 133, 255, 15, 132, 150, 0, 0, 0, 64, 246, 199, 7, 15, 133, 140, 0, 0, 0, 131, 63, 1, 15, 133, 131, 0, 0, 0, 72, 133, 246, 116, 126, 64, 246, 198, 7, 117, 120, 131, 62, 1, 117, 115, 76, 139, 87, 8, 76, 139, 94, 8, 72, 131, 199, 16, 72, 131, 198, 16, 15, 31, 132, 0, 0, 0, 0, 0, 76, 137, 209, 76, 57, 217, 73, 15, 71, 203, 49, 210, 72, 137, 200, 72, 41, 208, 72, 131, 248, 8, 114, 32, 72, 139, 4, 23, 76, 139, 4, 22, 76, 57, 192, 117, 6, 72, 131, 194, 8, 235, 225, 72, 15, 200, 73, 15, 200, 76, 57, 192, 15, 146, 192, 195, 72, 57, 202, 115, 23, 15, 182, 4, 23, 68, 15, 182, 4, 22, 68, 57, 192, 117, 5, 72, 255, 194, 235, 232, 15, 146, 192, 195, 77, 57, 218, 15, 146, 192, 195, 72, 131, 236, 24, 72, 137, 116, 36, 8, 72, 184, 40, 16, 64, 0, 0, 0, 0, 0, 255, 208, 72, 137, 4, 36, 72, 139, 124, 36, 8, 72, 184, 40, 16, 64, 0, 0, 0, 0, 0, 255, 208, 72, 137, 194, 191, 8, 0, 0, 0, 72, 137, 230, 72, 184, 40, 17, 64, 0, 0, 0, 0, 0, 255, 208, 72, 131, 196, 24, 72, 131, 248, 6, 15, 148, 192, 195, 114, 117, 110, 116, 105, 109, 101, 32, 101, 114, 114, 111, 114, 58, 32, 115, 111, 114, 116, 32, 98, 121, 58, 32, 116, 104, 101, 32, 108, 105, 115, 116, 115, 32, 104, 97, 118, 101, 32, 100, 105, 102, 102, 101, 114, 101, 110, 116, 32, 108, 101, 110, 103, 116, 104, 115, 10] [720]
 
@@ -951,8 +944,7 @@ fn :: x86 mov imm64 r8 Int => [Int]
 
 -- The routines of this encoder, by the name of their call (`call number`, builtins.ridgun): their
 -- bytes, and where each `syscall` is in them, which a PE image turns into a call of its shim
--- (pe64.ridgun `win sys sites`). Up to 1.1.36 the table was keyed by the numbers, and pe64.ridgun
--- wrote the offsets again, number by number (FINDINGS E11).
+-- (pe64.ridgun `win sys sites`).
 type RX86Routine = X86Routine [Int] [Int] | X86NoRoutine
 
 fn :: x86 routine String => RX86Routine
@@ -1008,9 +1000,7 @@ fn :: x86 call code RX86Call => [Int]
       x86 call code X86NoCall =  []
 
 -- The instructions whose code holds `syscall`, with where (`X86Call`): the encoder writes the code,
--- and a PE image turns each `syscall` into a call of its shim (pe64.ridgun `win sys sites`). Up to
--- 1.1.36 pe64.ridgun wrote the offset of each of these instructions again (741, 113, 132, 148 and
--- one for each built-in), the sum of the bytes before a routine and the place in it (FINDINGS E11).
+-- and a PE image turns each `syscall` into a call of its shim (pe64.ridgun `win sys sites`).
 fn :: x86 syscall instr RNativeInstr Int Int [RLabelEntry] => RX86Call
       x86 syscall instr (NSortBy slot mode) _ _ _ =
         | mode >= 2 => x86 with routine ((x86 mov slot rdi slot) :: [72, 139, 180, 36] :: (i32 le ((slot + 1) * 8)) :: [186] :: (i32 le (mode - 2))) x86 sort by old []
@@ -1028,8 +1018,7 @@ fn :: x86 syscall instr RNativeInstr Int Int [RLabelEntry] => RX86Call
 
 -- The code of a call of a number that has a routine of this encoder, with the offsets of its `syscall`s
 -- in that code; `X86NoCall` for a number the runtime's dispatchers take. One clause for each call, by
--- its name (`call number`). Up to 1.1.36 a clause of `x8664 encode instr` for each number, a range of
--- numbers (90 to 99) for the rest, and pe64.ridgun wrote the offsets again (FINDINGS E11).
+-- its name (`call number`).
 type RX86Call = X86Call [Int] [Int] | X86NoCall
 
 fn :: x86 builtin call Int Int Int Int Int [RLabelEntry] => RX86Call
@@ -1204,7 +1193,7 @@ fn :: x8664 encode instr RNativeInstr Int Int Int Int [RLabelEntry] [RLabelEntry
       x8664 encode instr (NWord2Len slot) _ _ _ _ _ _ =
         (x86 mov slot rdi slot) :: [72, 139, 127, 16, 72, 139, 71, 16, 72, 1, 192, 72, 131, 200, 1]
       -- the dimension k is read at [rdi + k * 8] with a displacement of 32 bits, as every slot is: a
-      -- displacement of one signed byte held k up to 15 only (FINDINGS E14)
+      -- displacement of one signed byte held k up to 15 only
       x8664 encode instr (NTensorDim slot k) _ _ _ _ _ _ =
         (x86 mov slot rdi slot) :: [72, 139, 127, 8, 72, 139, 127, 8, 72, 139, 135] :: (i32 le (k * 8)) :: [72, 1, 192, 12, 1]
       x8664 encode instr (NAdtField slot idx) vaddr _ _ _ _ _ =
@@ -1341,11 +1330,10 @@ fn :: x86 reloc addr Int => Int
       x86 reloc addr 4289168 =  x86 flat entry "builtin"
       x86 reloc addr old     =  x86 reloc slot addr old 1
 
--- Hand-assembled routines of this file call the old blob by address
--- (`mov rax, <address>` then `call rax` or `jmp rax`). In an IR image each
--- address becomes the address of the IR function that does the same.
--- Transitional (TASK-0096): each routine is replaced by a call of an IR helper,
--- then this goes.
+-- Hand-assembled routines of this file call the old blob by address (`mov rax,
+-- <address>` then `call rax` or `jmp rax`). In an IR image each address becomes
+-- the address of the IR function that does the same. Transitional: each routine
+-- is replaced by a call of an IR helper, then this goes.
 fn :: x86 reloc code [Int] [Int] => [Int]
       x86 reloc code [] acc = acc
       x86 reloc code (72:184:a:b:c:0:0:0:0:0:255:opc:rest) acc =

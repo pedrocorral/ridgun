@@ -122,10 +122,7 @@ fn :: name map put first (RNameMap V) String V => RNameMap V
         | otherwise => name map put t k v
 
 -- ── Sets of names, places of names, names in order ──────────────────
--- One place for each of these (ADR-0018 note of 1.1.51). Up to 1.1.50 the parser had the set
--- (`str set has`, `str set add`, `str list to set`) and the checker, the alternatives, the fuse
--- pass and the lowering each wrote their own copy of the set made from a list, of the place of
--- each name, and of the names in order with their set: nine functions for three.
+-- One place for each of these (ADR-0018 note of 1.1.51).
 
 -- A set of names is the map of each of its names to True.
 fn :: name set has (RNameMap Bool) String => Bool
@@ -165,8 +162,7 @@ fn :: name places [String] Int (RNameMap Int) => RNameMap Int
       name places (n:ns) i acc =  name places ns (i + 1) (name map put first acc n i)
 
 -- Names in the order they came, each once, with the set of them beside: the list for what is
--- said or walked in that order, the set for the question whether a name is there. Up to 1.1.50
--- a list alone, and each question walked it: n names cost n x n (FINDINGS A144).
+-- said or walked in that order, the set for the question whether a name is there.
 type RNameSeq = NameSeq [String] (RNameMap Bool)
 
 fn :: name seq empty => RNameSeq
@@ -268,8 +264,7 @@ fn :: encode literal underscores String => String
         | otherwise => encode literal underscores loop s 0 (str len s) 0 ""
 
 -- `run` is where the characters not yet copied start: they are copied in one piece at each `_`
--- and at the end. Up to 1.0.67 each character was cut out and joined on its own, for every name
--- with a `_` in the program.
+-- and at the end.
 fn :: encode literal underscores loop String Int Int Int String => String
       encode literal underscores loop s pos len run acc =
         | pos >= len => acc + (str slice s run len)

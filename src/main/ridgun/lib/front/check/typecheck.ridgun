@@ -50,15 +50,12 @@ module :: typecheck
 -- a binding `__mutable__` made into a list again at each call of the body).
 type RTcProg = TcProg (RNameMap (RNameMap Bool)) (RNameMap String) (RNameMap [RFnCase]) (RNameMap [String]) (RNameMap Bool) IUnions (RNameMap [[RType]]) (RNameMap (RNameMap Bool)) (RNameMap Bool) (RNameMap [RTypeBind])
 
--- The checker's environment in the body of a function: the signatures of the names it refers to,
--- and what it knows of the program. Every place two types meet reads the table of declared types
--- through it (`agree`), and a binding whose type is open walks the statements after it with it
--- (`learned type`) (ADR-0029 step 5, TASK-0116).
--- The binds of the functions a function uses, the program, and the locals in scope whose value read
--- a mutable one when they were bound (a closure that captured it, a List of such closures: `taint
--- mark`). Up to 1.1.55 the last were binds of the map of the locals under the key `__mutfn__:<name>`
--- (FINDINGS E37); a set of their own keeps the scope of the block, since the environment goes down
--- into what the block holds and does not come back up.
+-- The checker's environment in the body of a function: the signatures of the names it refers to, and
+-- what it knows of the program. Every place two types meet reads the table of declared types through
+-- it (`agree`), and a binding whose type is open walks the statements after it with it (`learned
+-- type`) (ADR-0029 step 5). The binds of the functions a function uses, the program, and the locals
+-- in scope whose value read a mutable one when they were bound (a closure that captured it, a List
+-- of such closures: `taint mark`).
 type RTcEnv = TcEnv (RNameMap [RTypeBind]) RTcProg (RNameMap Bool)
 
 fn :: env binds RTcEnv => RNameMap [RTypeBind]
@@ -106,7 +103,7 @@ fn :: env ctor args RTcEnv => RNameMap [[RType]]
       env ctor args (TcEnv _ (TcProg _ _ _ _ _ _ a _ _ _) _) =  a
 
 -- The argument types of the constructors of each declared type, from the bindings of the program:
--- what a type holds is read from its declaration, whatever names a function uses (FINDINGS A149).
+-- what a type holds is read from its declaration, whatever names a function uses.
 fn :: ctor args of types (RNameMap [RTypeBind]) (RNameMap [[RType]]) => RNameMap [[RType]]
       ctor args of types NameMapEmpty acc =  acc
       ctor args of types (NameMapNode _ _ bs l r) acc =  ctor args of types r (ctor args of types l (ctor args of binds bs acc))
@@ -119,8 +116,8 @@ fn :: ctor args of binds [RTypeBind] (RNameMap [[RType]]) => RNameMap [[RType]]
       ctor args of binds (_:rest) acc =  ctor args of binds rest acc
 
 -- For each constructor, the types whose declarations have it: the variants of a sum, the name of a
--- record. Read from the declarations of the program and its libraries, not from the bindings,
--- which keep one type for a constructor of a library (FINDINGS A85: the pattern `Red` of a `Paint`).
+-- record. Read from the declarations of the program and its libraries, not from the bindings, which
+-- keep one type for a constructor of a library.
 fn :: ctor types of tdefs [RTypeDef] (RNameMap [String]) => RNameMap [String]
       ctor types of tdefs [] m =  m
       ctor types of tdefs ((TypeDef name _ [] _):ts) m =  ctor types of tdefs ts (ctor type add m name name)
@@ -167,7 +164,7 @@ fn :: fndef name set [RFnDef] (RNameMap Bool) => RNameMap Bool
 
 -- The pure built-ins and forms, each with whether it calls a function it is given (its type in the
 -- registry takes a function: `map`, `filter`, `fold`, `sort by`): such a call acts when the
--- function given may act (FINDINGS A99).
+-- function given may act.
 fn :: pure builtin set => RNameMap Bool
       pure builtin set =  mark calling builtins (builtin fn types) (names to false set pure builtin names NameMapEmpty)
 
@@ -187,7 +184,7 @@ fn :: is fun type RType => Bool
       is fun type _ =  False
 
 -- A function given as a local (a parameter, a name of the block) may be any function, one that acts
--- too: `each xs f = xs map f` acts. Up to 1.1.33 it was taken as pure, and the line was refused.
+-- too: `each xs f = xs map f` acts.
 fn :: gives unknown fn [RExpr] (RNameMap Bool) => Bool
       gives unknown fn [] _ =  False
       gives unknown fn ((EAt _ e):es) users =  gives unknown fn ([e] :: es) users
@@ -201,24 +198,18 @@ fn :: stmts write in place [RStmt] => Bool
       stmts write in place ((StmtIndexAssign _ _ _):_) =  True
       stmts write in place (_:ss) =  stmts write in place ss
 
--- What the expressions do: whether one of them acts by itself, and the functions of the
--- program they use (called or given as a value).
--- A form acts by itself (ADR-0043) when it applies a value, whose effects are not known here, or writes
--- in place (a field, a row, a column, a map in place, a fused loop that writes a tensor it is given);
--- a lambda, a pipe, parentheses, a record update, a new tensor, a copy, a slice, a map that gives a new
--- tensor, a fused loop that gives new values, a table read and the questions of a fused loop do not,
--- their parts may. Up to 1.1.63 the forms of the fused loops were calls of names no function has, and
--- every call of such a name acted.
--- Whether a line of a form is more than the value it gives (FR-COMP-040); its parts are read apart.
--- Every form is named, so a new one is decided here and never taken as pure by default. Up to
--- 1.1.68.20 the last clause took every other form as pure: the first statement of a variant and the
--- instructions of the processor, nodes since 1.1.68.4 and before that calls of names the checker
--- took as acting, made every variant a line that drops a value (FINDINGS E44).
--- Acting: an application of a value (it may be any function), a write in place, a call of a
--- function given (`FUnpack2`), the result kept of an idem function and the code of a processor
--- operation, and an instruction of the processor, which the compiler knows by name only (as a
--- builtin outside the list of pure ones). The first statement of a variant gives no value: it says
--- where the variant runs. The others make or read a value.
+-- What the expressions do: whether one of them acts by itself, and the functions of the program they
+-- use (called or given as a value). A form acts by itself (ADR-0043) when it applies a value, whose
+-- effects are not known here, or writes in place (a field, a row, a column, a map in place, a fused
+-- loop that writes a tensor it is given); a lambda, a pipe, parentheses, a record update, a new tensor,
+-- a copy, a slice, a map that gives a new tensor, a fused loop that gives new values, a table read and
+-- the questions of a fused loop do not, their parts may. Whether a line of a form is more than the
+-- value it gives (FR-COMP-040); its parts are read apart. Every form is named, so a new one is decided
+-- here and never taken as pure by default. Acting: an application of a value (it may be any function),
+-- a write in place, a call of a function given (`FUnpack2`), the result kept of an idem function and
+-- the code of a processor operation, and an instruction of the processor, which the compiler knows by
+-- name only (as a builtin outside the list of pure ones). The first statement of a variant gives no
+-- value: it says where the variant runs. The others make or read a value.
 fn :: form acts RForm => Bool
       form acts FChain =  True
       form acts FFieldPut =  True
@@ -629,8 +620,7 @@ fn :: tensor elem any => RType
 
 -- The entry of a declared type: its name, with its marks after a `|`. The entries are kept
 -- by the name in a tree. They were a list read from its start for every type named in a
--- signature, a constructor or a field: 39% of the check of a program of 2000 types
--- (docs/compiler/FINDINGS.md, B25).
+-- signature, a constructor or a field: 39% of the check of a program of 2000 types.
 fn :: lookup declared adt entry (RNameMap String) String => String
       lookup declared adt entry tnames target =  str map get tnames target
 
@@ -695,7 +685,7 @@ fn :: put ctor local step (RNameMap [RTypeBind]) String RType (Bool, RType) => R
 
 -- A constructor another type has too joins the types (`join ctor types`). The scope is a map by
 -- name (ADR-0018 note of 1.1.50); up to 1.1.49 it was a list, and a set of the names bound kept the
--- constructors from reading it (FINDINGS B25).
+-- constructors from reading it.
 fn :: put ctor local bind (RNameMap [RTypeBind]) String RType => RNameMap [RTypeBind]
       put ctor local bind locals ctor adt_ty =  put ctor local step locals ctor adt_ty (scope lookup locals ctor)
 
@@ -744,9 +734,8 @@ fn :: register field accessors [RField] [RType] RType (RNameMap [RTypeBind]) => 
         fns1 = put type bind fns fname (TyFun [adt_ty] fty)
         register field accessors fs ftys adt_ty (put base field bind fname adt_ty fty fns1)
 
--- The `mut` fields of the records of the program, in a map of their own (FINDINGS E37): the binds
--- `s.f = e` looks for. Up to 1.1.55 they were binds of the map of the functions, under the key
--- `__mut__:<field>`, so the check of each function had to name that key among the names it uses.
+-- The `mut` fields of the records of the program, in a map of their own: the binds `s.f = e`
+-- looks for.
 fn :: writable field list (RNameMap String) [RTypeDef] [RTypeParts] (RNameMap [RTypeBind]) => RNameMap [RTypeBind]
       writable field list _ [] _ w =  w
       writable field list _ _ [] w =  w
@@ -767,7 +756,7 @@ fn :: register record helpers String RType [RField] [RType] ((RNameMap [RTypeBin
 
 -- The type a declaration gives its constructors: a type with parameters is a `TyCon` with
 -- them as variables (`Maybe A`, `Box T`), so `Some n` is a `Maybe` of the type of `n`; a type
--- without parameters is `TyCon name []` (ADR-0029 point 2, TASK-0116 steps 4 and 5).
+-- without parameters is `TyCon name []` (ADR-0029 point 2).
 fn :: declared type of (RNameMap String) String [String] => RType
       declared type of tnames name [] =  qualify declared adt tnames (TyVar name)
       declared type of _ name tdps =  TyCon name (tdps map (p => TyVar p))
@@ -790,7 +779,7 @@ fn :: register typedef list (RNameMap String) [RTypeDef] [RTypeParts] (RNameMap 
         register typedef list cont tnames ts ps (register typedef tnames t p locals fns)
 
 -- The declarations of the program: a name declared twice, and a signature with no clause (up to
--- 1.1.29 it built, and the program stopped when it ran, with the name of a caller: FINDINGS A75).
+-- 1.1.29 it built, and the program stopped when it ran).
 fn :: check duplicate fndefs acc [RFnDef] (RNameMap Bool) [RTypeError] => [RTypeError]
       check duplicate fndefs acc []       _    acc =  rev type errs acc []
       check duplicate fndefs acc ((FnDef name _ _ []):fs) seen acc =
@@ -816,7 +805,7 @@ fn :: words meet [String] (RNameMap Bool) => Bool
         | otherwise => words meet ws info
 
 -- A type is mutable when one of the names it holds is a mutable type (`type names in`; up to 1.1.68
--- the words of its text, FINDINGS E38).
+-- the words of its text).
 fn :: rtype mutable RType (RNameMap Bool) => Bool
       rtype mutable _ NameMapEmpty =  False
       rtype mutable t info =  words meet (type names in t []) info
@@ -984,7 +973,7 @@ fn :: rev type binds [RTypeBind] [RTypeBind] => [RTypeBind]
 
 -- A function with its signature parsed into types once for the whole check (type-inference-inventory
 -- row 14): the signatures registered, the walk of `infer` and the check of each body read these
--- types. Up to 1.1.31 each of the three parsed the text of the signature again.
+-- types.
 type RSigFn = SigFn RFnDef [RType] RType
 
 fn :: sig fn of (RNameMap String) RFnDef => RSigFn
@@ -992,8 +981,8 @@ fn :: sig fn of (RNameMap String) RFnDef => RSigFn
         SigFn (FnDef name ps r cases) ((qualify declared adt list tnames ps) map (t => undeclared unknown tnames NameMapEmpty t)) (undeclared unknown tnames NameMapEmpty (qualify declared adt tnames r))
 
 -- A name of a type that `signature type errs` or `typedef type errs` says is declared nowhere has the
--- unknown type, so what uses it says nothing more (as an undefined name, FINDINGS A106, A107). `vars`:
--- the set of the parameters of the type declaration that holds it (none in a signature).
+-- unknown type, so what uses it says nothing more (as an undefined name). `vars`: the set of the
+-- parameters of the type declaration that holds it (none in a signature).
 fn :: undeclared unknown (RNameMap String) (RNameMap Bool) RType => RType
       undeclared unknown tnames vars (TyVar w) =
         | (is type of program tnames w) or (name set has vars w) => TyVar w
@@ -1094,17 +1083,16 @@ fn :: rtypes to itypes [RType] String Int => [IType]
       rtypes to itypes [] _ _ =  []
       rtypes to itypes (t:ts) path i =  [rtype to itype t (path + (int to str i) + ".")] :: (rtypes to itypes ts path (i + 1))
 
--- ── The lifted lambdas and alternatives, typed by unification (ADR-0029 step 2, TASK-0116) ──
+-- ── The lifted lambdas and alternatives, typed by unification (ADR-0029 step 2) ──
 -- A lambda and pattern alternatives are lifted to `__rg_lambda_<k>`, whose parameters (the captured
 -- names, then the value) have type variables. Each function that calls or names one is walked by
 -- `infer function` (lib/infer/walk.ridgun) with its signature: the clauses of the lifted function
--- are walked at its use, in the same solution, so what the call gives, what the clauses do and
--- what the result must be all meet in `unify`. The solved types are the signatures of the lifted
+-- are walked at its use, in the same solution, so what the call gives, what the clauses do and what
+-- the result must be all meet in `unify`. The solved types are the signatures of the lifted
 -- functions, which are then checked as ordinary functions; a type still unknown keeps the letter
--- the parser gave. The errors the walk finds inside lifted clauses are reported (FINDINGS A59).
--- Not chosen (up to 1.1.23): three extra entries (`:lamret:`, `:lamval:`, `:lamargs:`) and the type
--- `_lamv`, each the first type known, so the order of the branches decided the type (RG-125,
--- FINDINGS A58).
+-- the parser gave. The errors the walk finds inside lifted clauses are reported. Not chosen (up to
+-- 1.1.23): three extra entries (`:lamret:`, `:lamval:`, `:lamargs:`) and the type `_lamv`, each the
+-- first type known, so the order of the branches decided the type.
 
 fn :: is sig letter String => Bool
       is sig letter s =  (str len s) == 1 and (str char at s 0) >= 65 and (str char at s 0) <= 90
@@ -1173,9 +1161,7 @@ fn :: infer look (RNameMap [RTypeBind]) (RNameMap [RTypeBind]) String Int => ITy
       infer look lmap fmap name n =  infer pick (scoped binds (tbind map get lmap name) (tbind map get fmap name)) n
 
 -- The binds of a name in a scope: those of the inner scope hide those of the outer one, whatever
--- their arity, as the checker resolves a name (`resolve callee for args`, ADR-0031 rule 1). Up to
--- 1.1.34 the walk joined both and the arity chose, so a function could win there over a local of
--- the same name that the checker takes (FINDINGS E5).
+-- their arity, as the checker resolves a name (`resolve callee for args`, ADR-0031 rule 1).
 fn :: scoped binds [RTypeBind] [RTypeBind] => [RTypeBind]
       scoped binds [] outer =  outer
       scoped binds inner _ =  inner
@@ -1318,7 +1304,7 @@ fn :: tc refs cases [RFnCase] (RNameMap Bool) [String] => (RNameMap Bool) [Strin
         tc refs cases cs (tc fst set r3) (tc snd list r3)
 
 -- The bindings of the names a function refers to, from the bindings of the program: a scope by name
--- (ADR-0018 note of 1.1.50). Up to 1.1.49 a list of them, walked by every lookup (FINDINGS A144).
+-- (ADR-0018 note of 1.1.50).
 fn :: scope of refs [String] (RNameMap [RTypeBind]) (RNameMap [RTypeBind]) => RNameMap [RTypeBind]
       scope of refs [] _ acc =  acc
       scope of refs (k:ks) m acc =  (tbind map get m k) ->
@@ -1365,12 +1351,11 @@ fn :: check pat ctors RPattern String (RNameMap [RTypeBind]) RTcEnv => [RTypeErr
           (placed type errors ts [tc error fn_name ("unknown constructor '" + c + "' in pattern")]) :: (check pat list ctors args fn_name locals env)
       check pat ctors p fn_name locals env =  check pat list ctors (pat kids p) fn_name locals env
 
--- A constructor in a pattern takes as many patterns as its declaration has fields (FINDINGS A86: up
--- to 1.1.32 `| Circle a b =>` for `Circle Int` built, and the run found no clause that matched).
--- The forms the language makes (`True`, the names of number types, `:tensor-pat:`) and a name no
--- declaration gives a number of fields to are not counted here. A constructor without fields is in
--- the locals (`register variants`), one with fields in the binds: both are counted (FINDINGS A86:
--- up to 1.1.33 `| Red x =>` for `Red` with no field built).
+-- A constructor in a pattern takes as many patterns as its declaration has fields (and the run
+-- found no clause that matched). The forms the language makes (`True`, the names of number types,
+-- `:tensor-pat:`) and a name no declaration gives a number of fields to are not counted here. A
+-- constructor without fields is in the locals (`register variants`), one with fields in the binds:
+-- both are counted.
 fn :: ctor fields fit String Int (RNameMap [RTypeBind]) RTcEnv => Bool
       ctor fields fit c n locals env =  (ctor arities all c locals env) ->
         | [] => True
@@ -1403,10 +1388,10 @@ fn :: fields count text Int => String
       fields count text 1 =  "1 field"
       fields count text k =  (int to str k) + " fields"
 
--- A literal in a pattern is of the type of the value it is matched against (FINDINGS A85: up to
--- 1.1.32 `f "x" =` for an `Int` parameter built, a clause that can never match). Only a type
--- that is known and is no other kind of value is said; a variable, an unknown, a choice of types
--- and a declared type (that may embed the literal's type) are left to the uses.
+-- A literal in a pattern is of the type of the value it is matched against (a clause that can
+-- never match). Only a type that is known and is no other kind of value is said; a variable, an
+-- unknown, a choice of types and a declared type (that may embed the literal's type) are left to
+-- the uses.
 fn :: pattern fit errors [RPattern] [RType] Int String RTcEnv (RNameMap [RTypeBind]) => [RTypeError]
       pattern fit errors [] _ _ _ _ _ =  []
       pattern fit errors (p:ps) tys idx fn_name env locals =
@@ -1414,8 +1399,8 @@ fn :: pattern fit errors [RPattern] [RType] Int String RTcEnv (RNameMap [RTypeBi
 
 -- Every kind of pattern, at every depth, against the type of what it is matched against: a literal,
 -- a tuple, a list taken apart, and a constructor (of the type of the value, and then each of its
--- patterns against the type of its field). Up to 1.1.33 a constructor was not compared, nor what it
--- holds: `size (Circle r)` for a `Maybe Int` and `size (Some "x")` built (FINDINGS A85, A86).
+-- patterns against the type of its field). `size (Circle r)` for a `Maybe Int` and `size (Some
+-- "x")` built.
 fn :: pattern fit RPattern RType String RTcEnv (RNameMap [RTypeBind]) => [RTypeError]
       pattern fit (PatInt k) t fn_name _ _ =  literal fit (int to str k) "Int" (int literal fits t) t fn_name
       pattern fit (PatReal r) t fn_name _ _ =  literal fit r "Real" (real literal fits t) t fn_name
@@ -1432,8 +1417,6 @@ fn :: pattern fit RPattern RType String RTcEnv (RNameMap [RTypeBind]) => [RTypeE
 -- The declared types a constructor makes, by the declarations (`env ctor types`): a constructor two
 -- types have (`Eof` of `IoError` and of `IoResult`, ADR-0029 point 7) makes each, and fits a value of
 -- either; none for a form of the language and for a name that `check pat ctors` says is unknown.
--- Up to 1.1.34 they were read from the bindings, which keep one type for a constructor of a library:
--- the gate of 1.1.34 refused `paint name Red` with `Red` of `Light` and of `Paint` in a library.
 fn :: ctor type heads String (RNameMap [RTypeBind]) RTcEnv => [String]
       ctor type heads c _ env =  name map get (env ctor types env) (ident base name c) []
 
@@ -1565,7 +1548,7 @@ fn :: is u8 tensor RType => Bool
       is u8 tensor (TyTensor (TyVar "U8") _) =  True
       is u8 tensor _                          =  False
 
--- ── Where two types meet (ADR-0029 step 5, TASK-0116) ──────────
+-- ── Where two types meet (ADR-0029 step 5) ──────────
 -- One function decides whether two types can be one: `agree`. Both types become types of `infer`
 -- and are made one by `unify` in a solution that knows the declared types (`env decls`): a `Num`
 -- meets an `Int` when `type Num = Int Int | …`; a letter of a signature is renewed as an unknown
@@ -1885,13 +1868,11 @@ fn :: show tensor facts String [RExpr] [RType] => [RTypeError]
       show tensor facts _ _ _ =  []
 
 -- ── Facts for shown tensors, packed tensors and parameters ──
--- `echo` and string interpolation show a numeric tensor with its element
--- type (FR-COMP-020 §10). Each shown tensor gets a `:show` fact (so the
--- show helpers are kept) and, for a call, the `()f` fact of its result.
--- What showing a value (`echo`, `"{x}"`) adds to the check of the values: the facts of the tensors
--- shown, and an error for each value without a text, at its place (docs/lang/spec.md, "What has a
--- text"; FINDINGS A112). Up to 1.1.36 `echo (add 1)` wrote `(add, [1])`, a lambda its lifted name and an
--- agent its addresses: the compiler's forms, which the language does not have.
+-- `echo` and string interpolation show a numeric tensor with its element type (FR-COMP-020 §10). Each
+-- shown tensor gets a `:show` fact (so the show helpers are kept) and, for a call, the `()f` fact of its
+-- result. What showing a value (`echo`, `"{x}"`) adds to the check of the values: the facts of the
+-- tensors shown, and an error for each value without a text, at its place (docs/lang/spec.md, "What has
+-- a text").
 fn :: with show checks String RTcEnv [RExpr] ([RType], [RTypeError]) (RType, [RTypeError]) => RType [RTypeError]
       with show checks fn_name env es (tys, _) (t, errs) =  (t, errs :: (show tensor facts fn_name es tys) :: (textless shown errs fn_name (env textless env) es tys []))
 
@@ -1981,7 +1962,6 @@ fn :: gen tensor elem str RType => String
       gen tensor elem str t              =  rtype to str t
 
 -- `packed_ok`: the form also takes a packed tensor (a copy, a row, a write of a row; `form takes packed`).
--- Up to 1.1.61 this was told by the text of the message (FINDINGS E36).
 fn :: numeric tensor arg errs String Bool [RType] String => [RTypeError]
       numeric tensor arg errs _ _ [] _ =  []
       numeric tensor arg errs what packed_ok (t:ts) fn_name =
@@ -2053,7 +2033,7 @@ fn :: check einsum one (RType, [RTypeError]) String String (RNameMap String) => 
         | (str list count dims) > 0 and (str list count dims) == (str len sub) => merge dim errs errs1 (bind or check dims dims (sub chars to strs sub 0 (str len sub)) "einsum" fn_name dim_env)
         -- an operand of `@` has one index per dimension (docs/lang/spec.md, tensor contraction); up to 1.1.36
         -- a known rank that differed gave no word, and `M_ij @ V_jk` with `V` of rank 1 built and gave an
-        -- empty tensor (FINDINGS A115)
+        -- empty tensor
         | (str list count dims) > 0 => (dim_env, errs1 :: [tc error fn_name ("an operand of '@' is written with " + (int to str (str len sub)) + " indices ('_" + sub + "') and its tensor has rank " + (int to str (str list count dims)) + ": one index per dimension")])
         | otherwise => (dim_env, errs1)
       check einsum one (_, errs1) _ _ dim_env = (dim_env, errs1)
@@ -2149,20 +2129,18 @@ fn :: lookup var step2 String String (Bool, RType) (RNameMap [RTypeBind]) => RTy
         | is subscript ident name => lookup subscript base (split subscript name) locals
         -- a name said to be wrong has the unknown type, as an undefined function has: what uses it
         -- gives no second error (up to 1.1.33 it was an Int, and `foo + "!"` said a second error about
-        -- an Int, FINDINGS A106)
+        -- an Int)
         | name == "None" => (TyUnknown, [tc error fn_name old none message])
         | is element read of tensor name locals => (TyUnknown, [tc error fn_name (element read outside message name)])
         -- a keyword no name took (`otherwise` alone): the lexer's one table of words says it
         | is keyword everywhere (classify word name) => (TyUnknown, [tc error fn_name (binder word message (classify word name) "a value")])
         | otherwise => (TyUnknown, [tc error fn_name ("undefined variable '" + name + "'")])
 
--- The name comes with its `_` encoded (`encode literal underscores`): the reader took it for a
--- name, as it is not an operand of an element-wise operator.
--- `x_i` with `x` a name in scope reads each element of `x` (spec, element-wise expressions; the same
--- condition as the reader, `is tensor base`, which asks for the name and not its type). It is
--- found here only where it is not an operand of the element-wise operators: an argument of a function
--- of the program, for one (FINDINGS A81: a module that declares its own `shr` reads `x_i shr 3` as a
--- call of it). Up to 1.1.32 source this said "undefined variable", which was false.
+-- The name comes with its `_` encoded (`encode literal underscores`): the reader took it for a name,
+-- as it is not an operand of an element-wise operator. `x_i` with `x` a name in scope reads each
+-- element of `x` (spec, element-wise expressions; the same condition as the reader, `is tensor base`,
+-- which asks for the name and not its type). It is found here only where it is not an operand of the
+-- element-wise operators: an argument of a function of the program, for one.
 fn :: is element read of tensor String (RNameMap [RTypeBind]) => Bool
       is element read of tensor coded locals =
         name = decode literal underscores coded
@@ -2470,8 +2448,7 @@ fn :: found fault String RError => RTypeError
 
 -- A name of the program as its declaration writes it. A name two modules declare is keyed with its
 -- module (`module.name`, `canon scoped name`; `__app__.name` for the program), and the key is said by
--- its name: the place of the message says where (ADR-0037 rule 3). Up to 1.1.59 the key reached the
--- message ("in function '__app__.twice'", "function '__app__.twice' arg #0", FINDINGS A167).
+-- its name: the place of the message says where (ADR-0037 rule 3).
 fn :: declared name String => String
       declared name k =  ident base name k
 
@@ -2531,13 +2508,10 @@ fn :: with thread errs String [RExpr] ([RType], [RTypeError]) String (RNameMap [
 fn :: agent step mark String String Int => RTypeError
       agent step mark fn_name key form =  TypeFact (FactOf fn_name (FactStepForm key form))
 
--- The form of the step of a stateful agent, for every step: 8 when it gives its new state, 7 when
--- it gives (new state, reply). `sig_st` is the state its own type writes and `st` the state the
--- agent keeps (the first state when `sig_st` is a variable): a step `a Int => a` gives its state,
--- whatever `a` is. A step that gives neither does not build. Up to 1.1.66 a step of a variable type,
--- or one that is not a name or a call (no key), had no form, and the lowering read its result by a
--- rule at run time that looked at the old state (mode 2, FINDINGS B31): a state shaped like a pair
--- was split, and the old state was kept for the rule.
+-- The form of the step of a stateful agent, for every step: 8 when it gives its new state, 7 when it
+-- gives (new state, reply). `sig_st` is the state its own type writes and `st` the state the agent
+-- keeps (the first state when `sig_st` is a variable): a step `a Int => a` gives its state, whatever
+-- `a` is. A step that gives neither does not build.
 fn :: agent step form info RTcEnv String String RType RType RType => [RTypeError]
       agent step form info env fn_name key sig_st st ret =
         | ret == TyUnknown or sig_st == TyUnknown => [agent step form err fn_name st ret]
@@ -2565,22 +2539,21 @@ fn :: agent step info String RExpr RTcEnv [RType] => [RTypeError]
         agent step form info env fn_name (msg site key (bare f)) s_ty (agent state ty s_ty init_ty) ret_ty
       agent step info _ _ _ _ = []
 
--- The form of an agent's step comes from its type when the agent is made:
--- 8 when the step returns the state, 7 when it returns (state, reply).
--- Lowering reads the fact `FactStepForm key form`, the key of the expression of the step (`msg site key`,
--- as the facts of what crosses), for every step (RG-115; up to 1.1.66 for a name or a call only).
+-- The form of an agent's step comes from its type when the agent is made: 8 when the step returns the
+-- state, 7 when it returns (state, reply). Lowering reads the fact `FactStepForm key form`, the key of
+-- the expression of the step (`msg site key`, as the facts of what crosses), for every step (up to 1.1.66
+-- for a name or a call only).
 fn :: with agent step fact String RExpr RTcEnv ([RType], [RTypeError]) (RType, [RTypeError]) => RType [RTypeError]
       with agent step fact fn_name f env (arg_tys, _) (t, errs) =
         (t, errs :: (agent step info fn_name f env arg_tys))
 
 -- ── What crosses to another agent (ADR-0041, FR-COMP-020 point 13) ──
--- A value that goes to another agent (a message, a first state, the step of an agent and what it
--- holds, a reply) is copied in every part that is or holds mutable data, at any depth. Its type gives
--- the way of the copy (`ty copy way`), a fact for the lowering keyed by the function and the form of
--- the expression (`fn|:cross:<key>|<way>` for what is sent, `fn|:reply:<key>|<way>` for the replies of
--- the agent of that expression): 0 shares the value, 1 copies its numeric tensors and rebuilds what
--- holds one, 2 copies every list too (a tensor of other elements is a list at run time). Up to 1.1.52 a
--- message whose tensor was not a variable or the result of a call was a compile error (FINDINGS A155).
+-- A value that goes to another agent (a message, a first state, the step of an agent and what it holds,
+-- a reply) is copied in every part that is or holds mutable data, at any depth. Its type gives the way
+-- of the copy (`ty copy way`), a fact for the lowering keyed by the function and the form of the
+-- expression (`fn|:cross:<key>|<way>` for what is sent, `fn|:reply:<key>|<way>` for the replies of the
+-- agent of that expression): 0 shares the value, 1 copies its numeric tensors and rebuilds what holds
+-- one, 2 copies every list too (a tensor of other elements is a list at run time).
 
 fn :: copy way max Int Int => Int
       copy way max a b =
@@ -2681,9 +2654,7 @@ fn :: pack agent msg ty [RType]     => RType
       pack agent msg ty tys         =  TyTuple tys
 
 -- `agent f s0` is an agent with a state: its step gives `(new_state, reply)`, so what it answers is
--- the second of the pair (spec, Native Agent Model: `(S In => S Out) S => Agent In Out`). Up to 1.1.31
--- the pair was taken for the state when it agreed with it, a guess that a state of a type variable
--- (`S`) always met, so `agent prun s0` with `prun S (PMsg S J R) => S R` was an `Agent … (S, R)`.
+-- the second of the pair (spec, Native Agent Model: `(S In => S Out) S => Agent In Out`).
 fn :: infer stateful agent out RTcEnv RType RType => RType
       infer stateful agent out _ _ ret_ty =  ret_ty ->
         | TyTuple (_:(r2:[])) => r2
@@ -2728,7 +2699,7 @@ fn :: check agent send RTcEnv [RType] [RTypeError] String => RType [RTypeError]
           (TyUnit, arg_errs :: [tc error fn_name ("sink agent message has type " + (rtype to str msg_ty) + ", expected " + (rtype to str in_ty))])
       -- The target is an agent (the registry: `send_to (A, Agent)`). Only a target whose type the uses
       -- decide is left to them; up to 1.1.33 any other target built (`send 1 to ch` with `ch` an
-      -- `Int`), and the run sent nowhere (FINDINGS A96).
+      -- `Int`), and the run sent nowhere.
       check agent send env (_:t:[]) arg_errs fn_name =  (TyUnit, arg_errs :: (agent target errs "send" t fn_name))
       check agent send env _ arg_errs _ = (TyUnit, arg_errs)
 
@@ -2752,8 +2723,8 @@ fn :: is sink agent arg [RType] => Bool
       is sink agent arg ((TyCon "SinkAgent" _):_) = True
       is sink agent arg _ = False
 
--- An agent whose type is written `Agent In Out` (FINDINGS A179): what it keeps is not said, so
--- `agent state` of it has no type to give.
+-- An agent whose type is written `Agent In Out`: what it keeps is not said, so `agent state`
+-- of it has no type to give.
 fn :: keeps unsaid [RType] => Bool
       keeps unsaid ((TyCon "Agent" (_:_:[])):[]) =  True
       keeps unsaid _ =  False
@@ -2948,9 +2919,8 @@ fn :: collect matching sigs RTcEnv [RTypeBind] String [RType] => [RType]
         collect matching sigs env rest target arg_tys
 
 -- A local is the name wherever it is in scope (ADR-0031 rule 1): a call of a local is a call of
--- the local, and a local that is not a function, called with arguments, is the error of
--- `check call target`. Up to 1.1.25 such a local fell through to the function of the same name,
--- while the lowering called the local: the build passed and the call gave `()` (RG-127, A63).
+-- the local, and a local that is not a function, called with arguments, is the error of `check
+-- call target`.
 fn :: resolve callee for args String [RType] (RNameMap [RTypeBind]) RTcEnv => Bool RType
       resolve callee for args callee arg_tys locals env =  (scope lookup locals callee) ->
         | (True, TyFun p r) => (True, TyFun p r)
@@ -2995,8 +2965,7 @@ fn :: check tensor form RForm ([RType], [RTypeError]) String => RType [RTypeErro
 -- The part of a form over tensors that is its tensor, and the part that is its index (-1 for none): a
 -- copy, a row, a column and their writes take the tensor first and the index second; a map takes its
 -- function first and the tensor second (ast.ridgun, `RForm`). A part of another type is said with the
--- words of the form. Up to 1.1.61 only the elements of the tensor were checked: `xs_(0,) = v` on a list
--- built, and the program gave nothing (FINDINGS A171).
+-- words of the form. `xs_(0,) = v` on a list built, and the program gave nothing.
 fn :: form tensor part RForm => Int
       form tensor part FTensorClone =  0
       form tensor part FRowSlice =  0
@@ -3015,9 +2984,8 @@ fn :: form index part RForm => Int
       form index part FSetCol =  1
       form index part _ =  0 - 1
 
--- The value a write of a row or a column puts in the table: a tensor, the row or the column. Up to 1.1.62
--- not checked: `m_(1,) = 3` and `m_(1,) = [7.5, 8.5, 9.5]` built, and the program stopped with no output
--- and the exit status 0 (FINDINGS A171).
+-- The value a write of a row or a column puts in the table: a tensor, the row or the column. `m_(1,) = 3`
+-- and `m_(1,) = [7.5, 8.5, 9.5]` built, and the program stopped with no output and the exit status 0.
 fn :: form value part RForm => Int
       form value part FSetRow =  2
       form value part FSetCol =  2
@@ -3095,9 +3063,9 @@ fn :: finish call check RTcEnv String [RExpr] ([RType], [RTypeError]) String (RN
       finish call check env callee args (arg_tys, arg_errs) fn_name locals env =
         check call target env callee arg_tys arg_errs (resolve callee for args callee arg_tys locals env) fn_name
 
--- The name an application of a value is said by: the local it calls (`twice (twice + "!")` with
--- a parameter `twice`: "'twice' is not a function"), or "<expr>" for a value that has no name.
--- The reading writes every call of a local as such an application (ADR-0031 rule 1, FINDINGS A89).
+-- The name an application of a value is said by: the local it calls (`twice (twice + "!")` with a
+-- parameter `twice`: "'twice' is not a function"), or "<expr>" for a value that has no name. The
+-- reading writes every call of a local as such an application (ADR-0031 rule 1).
 fn :: applied shown name [RExpr] => String
       applied shown name ((EVar v):_) =  word shown name v
       applied shown name ((EAt _ e):rest) =  applied shown name ([e] :: rest)
@@ -3183,13 +3151,11 @@ fn :: literal leaf count [RType] RType => Int
       literal leaf count [] _ =  0
       literal leaf count (t:ts) k =  (literal leaf is t k) + (literal leaf count ts k)
 
--- A literal whose elements are all `Real` (also in its rows) is a
--- `Tensor[Real]`, all `Int` a `Tensor[Int]`; other literals (empty, or
--- with elements of an open type) keep an open element type.
--- The dimensions of a literal: the number of its elements, then the dimensions its rows share when
--- each is a literal List (`Tensor [[1.5, 2.5], [3.5, 4.5]]` is 2 by 2); rows that are not all literal
--- Lists of one shape leave the dimensions unknown. Up to 1.1.55 a literal had none, so `m[1]` of a table
--- read as an element and had the type of one (spec.md "Indexing": `row = m[0]`; FINDINGS A160).
+-- A literal whose elements are all `Real` (also in its rows) is a `Tensor[Real]`, all `Int` a
+-- `Tensor[Int]`; other literals (empty, or with elements of an open type) keep an open element type. The
+-- dimensions of a literal: the number of its elements, then the dimensions its rows share when each is a
+-- literal List (`Tensor [[1.5, 2.5], [3.5, 4.5]]` is 2 by 2); rows that are not all literal Lists of one
+-- shape leave the dimensions unknown. `row = m[0]`).
 fn :: tensor literal dims [RExpr] => [String]
       tensor literal dims elems =  (tensor literal row dims elems) ->
         | Some inner => [int to str (list len elems)] :: inner
@@ -3262,7 +3228,7 @@ fn :: tensor index ty RType [String] Int => RType
 -- What an index reads. An item of a tuple that it does not have is an error: `a, b, c = pair` takes
 -- a tuple of 2 apart as 3 (the reading writes it `t[0]`, `t[1]`, `t[2]`), and up to 1.1.33 it built
 -- and stopped at run time. A base whose type the uses decide gives an unknown, as a pattern does
--- (`bind pattern`); up to 1.1.33 it gave `Int`, and `a, b = p` bound both as `Int` (FINDINGS A93).
+-- (`bind pattern`); up to 1.1.33 it gave `Int`, and `a, b = p` bound both as `Int`.
 fn :: index read RType [RExpr] String => RType [RTypeError]
       index read (TyTuple elem_tys) ((EInt k):[]) fn_name =
         | k >= 0 and k < (list len elem_tys) => (rtype at elem_tys k, [])
@@ -3414,7 +3380,7 @@ fn :: check where expr RExpr [RWhereBind] String (RNameMap [RTypeBind]) RTcEnv =
         check where body body fn_name env w_res
 
 -- A condition is a Bool as every other test of a Bool is (`agree`): a type the uses decide, or the
--- unknown type of a name already said to be wrong, gives no second error (FINDINGS A106).
+-- unknown type of a name already said to be wrong, gives no second error.
 fn :: check guard cond ty RTcEnv RType String Int => [RTypeError]
       check guard cond ty env c_ty fn_name idx =
         | agree env c_ty TyBool => []
@@ -3504,7 +3470,7 @@ fn :: check immut reassign String String (RNameMap Bool) (RNameMap Bool) => [RTy
         | name set has immuts name => [tc error fn_name ("cannot reassign immutable variable '" + name + "'; declare it with 'mut " + name + " = ...' first")]
         | otherwise => []
 
--- ── What later uses learn of a binding (ADR-0029 point 3, TASK-0116 step 5, part 4) ──
+-- ── What later uses learn of a binding (ADR-0029 point 3, part 4) ──
 -- `v = e` whose type is open, because the value does not say all of it (`[]` is a list of
 -- `_empty`; a value not known is `_any`), takes from the statements after it what they need of
 -- `v`: they are walked with `v` an unknown that starts at that type, in a solution that knows the
@@ -3598,21 +3564,18 @@ fn :: check block stmts scoped [RStmt] RType String (RNameMap [RTypeBind]) RTcEn
 
 -- An error a statement makes itself (a name bound again that is not `mut`, an element that cannot hold
 -- the value written) is said at the place of the value it binds or writes, which is on its line, as a
--- tuple of another size is (below). The statement keeps no place of its own (`RStmt`); a statement
--- that is a form (`s.f = e`, a write of a row) is read where it is written (`finish field write stmt`).
--- Up to 1.1.62 these errors were held by the function at the place of its declaration (FINDINGS A172).
+-- tuple of another size is (below). The statement keeps no place of its own (`RStmt`); a statement that
+-- is a form (`s.f = e`, a write of a row) is read where it is written (`finish field write stmt`).
 fn :: placed by value RExpr [RTypeError] => [RTypeError]
       placed by value (EAt ts _) errs =  placed type errors ts errs
       placed by value _ errs =  errs
 
 -- `a, b, c = e` binds as many names as `e` has values (docs/lang/spec.md, sequences: a fixed number of
--- values; `_` for one not kept), and `t_(i), u_(j) = e` as many places: the reading gives the value
--- with that number (`EForm (FTupleTaken n)`, `finish tup destructure`, `finish multi idx assign`; up to
+-- values; `_` for one not kept), and `t_(i), u_(j) = e` as many places: the reading gives the value with
+-- that number (`EForm (FTupleTaken n)`, `finish tup destructure`, `finish multi idx assign`; up to
 -- 1.1.63 the number was written in the name of the tuple, `:tup-a:3:`, and the places were not counted).
--- A tuple of another size, or one value, is said at the place of `e`, and the tuple is then unknown,
--- so its items say nothing more. Up to 1.1.36 only more names than values were said, by
--- the read of the missing item and at the place of the declaration; fewer names dropped values (`a, b
--- = three n`), and one value stopped at run time (FINDINGS A100, A117).
+-- A tuple of another size, or one value, is said at the place of `e`, and the tuple is then unknown, so
+-- its items say nothing more.
 fn :: names taken errs Int RExpr RType String => [RTypeError]
       names taken errs 0 _ _ _ =  []
       names taken errs n val_e (TyTuple tys) fn_name =
@@ -3684,7 +3647,7 @@ fn :: check expr RExpr String (RNameMap [RTypeBind]) RTcEnv => RType [RTypeError
       check expr (EForm (FIntoError base subs) []) fn_name _ _ =
         (TyUnit, [tc error fn_name (into error text base subs)])
       -- `a, b = e` and `t_(i), u_(j) = e`: the value given to `n` names or places, each the item of its
-      -- place (FINDINGS A117)
+      -- place
       check expr (EForm (FTupleTaken n) (val_e:[])) fn_name locals env =
         v_res = check expr val_e fn_name locals env
         n_errs = names taken errs n val_e (fst ty v_res) fn_name
@@ -3769,8 +3732,7 @@ fn :: check expr RExpr String (RNameMap [RTypeBind]) RTcEnv => RType [RTypeError
       check expr (EError f) fn_name _ _ =
         (TyUnknown, [found fault fn_name f])
       -- Every form of expression has its clause (ADR-0034): a form the reading should have taken away is
-      -- said, never a stop of the compiler. Up to 1.1.36 `not = 4` stopped it ("no clause of function
-      -- 'check_expr'", FINDINGS E22).
+      -- said, never a stop of the compiler.
       check expr (EOpMark w) fn_name _ _ =
         (TyUnknown, [TcError (HeldByFn fn_name) (syntax fault "" (syntax error where ("the operator '" + w + "' stands without its operands") fn_name))])
       check expr (ESpine ts _) fn_name _ _ =
@@ -3836,7 +3798,6 @@ fn :: check expr RExpr String (RNameMap [RTypeBind]) RTcEnv => RType [RTypeError
 
 -- A syntax error in a pattern is said before the count of the patterns (ADR-0034): the token that
 -- cannot start a pattern is what was written wrong, and the count it makes is not what was written.
--- Up to 1.1.38 `m ["a", x] = 1` said "case #0 has 5 pattern(s), expected 1", and not the `[` (RG-005).
 fn :: check one case RFnCase String [RType] RType Int (RNameMap [RTypeBind]) RTcEnv => [RTypeError]
       check one case (FnCase pats guards body) fn_name param_tys ret_ty case_idx locals env =  (pattern syntax errors pats fn_name) ->
         | [] => check one case read (FnCase pats guards body) fn_name param_tys ret_ty case_idx locals env
@@ -3978,8 +3939,8 @@ fn :: dropped value errs [RFnDef] => [RTypeError]
 -- The function that holds each lifted lambda or set of alternatives (`__rg_lambda_<k>`): the
 -- function whose clauses name it. An error found in a lifted function is said in the function of
 -- the program that holds it, through as many lifted ones as it is nested in: the program has no
--- function named `__rg_lambda_0` (FINDINGS A65; up to 1.1.26 `map (x => undefined thing x)`
--- said "type error in function '__rg_lambda_0'").
+-- function named `__rg_lambda_0` (up to 1.1.26 `map (x => undefined thing x)` said "type error
+-- in function '__rg_lambda_0'").
 fn :: lambda holders [RFnDef] (RNameMap String) => RNameMap String
       lambda holders [] acc =  acc
       lambda holders ((FnDef name _ _ cases):fs) acc =
@@ -4120,7 +4081,6 @@ fn :: cover own table [RTypeDef] [RTypeParts] (RNameMap RCovType) => RNameMap RC
 
 -- The type that declares each constructor, by the name of the constructor: the program's after the
 -- built-in ones, so a constructor of the program hides a built-in one of its name (ADR-0033 rule 2).
--- Up to 1.1.68 it was in the map of the types, under `of:<constructor>` (FINDINGS E37).
 fn :: cover ctor declarers [RTypeDef] [RTypeParts] (RNameMap RCovType) => RNameMap RCovType
       cover ctor declarers ((TypeDef n tps vs fs):ds) ((TypeParts _ vtys ftys):ps) acc =
         cs = cover own ctors n vs vtys ftys
@@ -4184,8 +4144,8 @@ fn :: cover unique ctors [RCovCtor] (RNameMap Bool) [RCovCtor] => [RCovCtor]
 -- (`is builtin type`), or a declared one, the program's and the built-in ones with constructors
 -- (`builtin typedefs`, in `tnames`) (docs/lang/spec.md, polymorphic type variables: a name of more than
 -- one letter is a concrete or declared type). Said at the place of the declaration of the function
--- (ADR-0035 rule 3). Up to 1.1.36 any other name was read as a type variable: `fn :: size Strng => Int`
--- built, and only a call or a body said "expected Strng", far from where it is written (FINDINGS A107).
+-- (ADR-0035 rule 3). `fn :: size Strng => Int` built, and only a call or a body said "expected Strng",
+-- far from where it is written.
 fn :: signature errs of fdefs (RNameMap String) (RNameMap RTypeDef) [RFnDef] [RTypeError] => [RTypeError]
       signature errs of fdefs _ _ [] acc =  acc
       signature errs of fdefs tnames tdmap (f:fs) acc =
@@ -4194,8 +4154,8 @@ fn :: signature errs of fdefs (RNameMap String) (RNameMap RTypeDef) [RFnDef] [RT
 
 -- The same rule in a type declaration: the type of a field or of a value of a constructor is a type;
 -- the parameters of the type (`type Pair A B`, `type Page Item`) are its variables. Held by the type
--- (`type Shape`), at the place of its declaration. Up to 1.1.36 `type Shape = Circle Radus` built, and
--- `x: Intt` said "expected Intt" at a use of the constructor (FINDINGS A107).
+-- (`type Shape`), at the place of its declaration. Intt` said "expected Intt" at a use of the
+-- constructor.
 fn :: typedef type errs (RNameMap String) (RNameMap RTypeDef) [RTypeDef] [RTypeError] => [RTypeError]
       typedef type errs _ _ [] acc =  acc
       typedef type errs tnames tdmap ((TypeDef tname tdps vs fs):ds) acc =
@@ -4239,10 +4199,9 @@ fn :: signature type errs (RNameMap String) (RNameMap RTypeDef) RFnDef => [RType
         type arity errs (HeldByFn name) tdmap tnames tys (undeclared type errs (HeldByFn name) tnames (list unique strs (type name words of list tys [])) [])
 
 -- A declared type with parameters is written alone, for any value of it, or with as many arguments
--- as its parameters, wherever a type is written (FR-COMP-013 point 1). Up to 1.1.51 every word
--- after its name was an argument: `=> Box Int Int` was a `Box` of two, and the error came at a use
--- (FINDINGS A152). A type with no declared parameters (a variable in its variants only) is not
--- counted.
+-- as its parameters, wherever a type is written (FR-COMP-013 point 1). `=> Box Int Int` was a
+-- `Box` of two, and the error came at a use. A type with no declared parameters (a variable in its
+-- variants only) is not counted.
 fn :: type arity errs RHolder (RNameMap RTypeDef) (RNameMap String) [RType] [RTypeError] => [RTypeError]
       type arity errs _ _ _ [] acc =  acc
       type arity errs holder tdmap tnames (t:ts) acc =
@@ -4263,7 +4222,7 @@ fn :: rtype list arity errs RHolder (RNameMap RTypeDef) [RType] [RTypeError] => 
 
 -- The number of the parameters of a declared type: 0 for a type without them, or not declared. A
 -- type may also be written with the parameters that may be left out (`left out of`, infer): what
--- an agent keeps, `(Agent Int Int [Int])` (FINDINGS A179).
+-- an agent keeps, `(Agent Int Int [Int])`.
 fn :: type param count (RNameMap RTypeDef) String => Int
       type param count tdmap n =  (name map find tdmap n (TypeDef n [] [] [])) ->
         | (True, (TypeDef _ tps _ _)) => list len tps
@@ -4304,11 +4263,10 @@ fn :: is type of program (RNameMap String) String => Bool
 fn :: undeclared type message String => String
       undeclared type message w =  "the type '" + w + "' is declared nowhere: a type is declared, built in, or a variable (one capital letter, or a parameter of the type declaration that names it)"
 
--- The names of types in types: the names whose last part starts with a capital (`[Item]`,
--- `Result Int String`, `Tensor[Point * r]`, `shapes.Box` give `Item`, `Result`, `Point`, `shapes.Box`;
--- the built-in words have their meaning already, `resolve type name ctx`); the last part, so that a name written
--- with its module is a name of a type too. The sizes of a tensor are no types. Up to 1.1.68 the words
--- were read from the text of the type (FINDINGS E38).
+-- The names of types in types: the names whose last part starts with a capital (`[Item]`, `Result Int String`,
+-- `Tensor[Point * r]`, `shapes.Box` give `Item`, `Result`, `Point`, `shapes.Box`; the built-in words have their
+-- meaning already, `resolve type name ctx`); the last part, so that a name written with its module is a name of
+-- a type too. The sizes of a tensor are no types.
 fn :: type name words of list [RType] [String] => [String]
       type name words of list [] acc =  acc
       type name words of list (t:ts) acc =  type name words of list ts (type name words t acc)
@@ -4333,14 +4291,13 @@ fn :: list unique strs [String] => [String]
 -- What the check of a program finds: its errors and the facts (`TypeFact`) for lowering
 -- (FR-COMP-020), in one list.
 -- ── A definition of the program shadows a built-in (ADR-0008 point 5) ──
--- A program that defines a function named like a built-in (`sys rename` in a library, `stop` in a
--- test, an operator `send _ to _`) gets its own function: the definition and every call of that name
--- that is no local are renamed (`__user__` before the name), so no path of a built-in sees them. The
--- type checker, with the analyzer, reads the program so (`typecheck program found`), as the lowering
--- does (compiler.ridgun calls `shadow builtins` before it lowers): up to 1.1.38 only the lowering did, and the type
--- checker checked a declared `send _ to _` as the operation of `send` (RG-133, FINDINGS A118). A name
--- renamed so is said as the program writes it (`shown names`). Programs without such a name are left
--- as they are.
+-- A program that defines a function named like a built-in (`sys rename` in a library, `stop` in a test, an operator
+-- `send _ to _`) gets its own function: the definition and every call of that name that is no local are renamed
+-- (`__user__` before the name), so no path of a built-in sees them. The type checker, with the analyzer, reads the
+-- program so (`typecheck program found`), as the lowering does (compiler.ridgun calls `shadow builtins` before it
+-- lowers): up to 1.1.38 only the lowering did, and the type checker checked a declared `send _ to _` as the
+-- operation of `send`. A name renamed so is said as the program writes it (`shown names`). Programs without such a
+-- name are left as they are.
 fn :: shadow name String (RNameMap Bool) (RNameMap Bool) => String
       shadow name n names locals =
         | (name set has names n) and (not (name set has locals n)) => "__user__" + n
@@ -4360,7 +4317,7 @@ fn :: shadow case [RPattern] [RGuard] RExpr (RNameMap Bool) (RNameMap Bool) => R
 -- The names a case binds (its patterns, its lets, its `where`): a local of that name is not renamed.
 -- Each name once, in the order met, with the set of them beside (`RNameSeq`, ADR-0018 note of
 -- 1.1.50): the shadowing asks the set; the lowering (compiler.ridgun) takes the list through the
--- four functions of lists below. Up to 1.1.50 a list alone, and each name read it whole.
+-- four functions of lists below.
 fn :: collect pat seq vars [RPattern] RNameSeq => RNameSeq
       collect pat seq vars ps acc =  name seq add list acc (names bound by all ps [])
 
@@ -4452,7 +4409,7 @@ fn :: typecheck program found RProgram => [RTypeError]
         env_pair = register typedef list tnames reg_tdefs parts (build tbind map builtin value types) (build tbind map (builtin fn types))
         writable = writable field list tnames reg_tdefs parts NameMapEmpty
         places = decl place map dp (DeclPlaces NameMapEmpty NameMapEmpty)
-        -- the errors found while the declarations were read come first, as they are (FINDINGS E35)
+        -- the errors found while the declarations were read come first, as they are
         (faults map (f => TcError HeldByNone f)) :: ((typecheck with typedef env tnames (Program fdefs tdefs dp faults) parts fdefs writable env_pair) map (e => at declaration places e))
 
 -- The built-in types, with each constructor that a type of the program also has bound by its spelling
@@ -4483,9 +4440,9 @@ fn :: at declaration RDeclPlaces RTypeError => RTypeError
       at declaration places (TcError h (Fault ErrType "" t)) =  TcError h (Fault ErrType (decl place of places h) t)
       at declaration _ e =  e
 
--- The tokens of the declaration of each function and of each type, by its name, one map for each
--- (FINDINGS E37), the first declaration of a name (ADR-0018 note of 1.1.51; up to 1.1.50 the list of
--- the places was walked for each error). Up to 1.1.68 one map held both, a type under `type <name>`.
+-- The tokens of the declaration of each function and of each type, by its name, one map for each,
+-- the first declaration of a name (ADR-0018 note of 1.1.51; up to 1.1.50 the list of the places was
+-- walked for each error).
 type RDeclPlaces = DeclPlaces (RNameMap [RToken]) (RNameMap [RToken])
 
 fn :: decl place map [RDeclPlace] RDeclPlaces => RDeclPlaces
@@ -4535,8 +4492,7 @@ fn :: format type errors [RTypeError] => [String]
 -- The errors found after the types, while the code is made: the checks of `arch ::` and `idem ::`,
 -- the code of the processor operations, the built-ins a target does not have. Each is held by the
 -- function it is about (a lifted lambda by the function that holds it) and is said as an error of
--- the meaning is, at the place of the declaration of that function (ADR-0035 rules 3 and 5, FINDINGS
--- A146). Up to 1.1.47 they had no place and no holder: "[processor operation 'twice': ...]".
+-- the meaning is, at the place of the declaration of that function (ADR-0035 rules 3 and 5).
 fn :: build errors text RProgram [RTypeError] => [String]
       build errors text (Program fdefs _ dp _) errs =
         places = decl place map dp (DeclPlaces NameMapEmpty NameMapEmpty)
@@ -4556,16 +4512,16 @@ fn :: shown holder RHolder => RHolder
       shown holder HeldByNone =  HeldByNone
 
 -- What holds an error (`RHolder`): a function (`in function 'f'`) or a type declaration (`in type
--- 'T'`, FINDINGS A107); nothing is said for an error held by nothing.
+-- 'T'`); nothing is said for an error held by nothing.
 fn :: holder part RHolder => String
       holder part (HeldByFn f) =  " in " + (function words f)
       holder part (HeldByType t) =  " in type '" + (declared name t) + "'"
       holder part HeldByNone =  ""
 
 -- A function as the program writes it. The compiler writes the variants of an `arch ::` function as
--- `f cpuvariant v<k>`, its marker as `f cpuvariant v0`, and the marker of an `idem ::` function as
--- `f idemmark v0`. An error in one of them is said in `f`, or in its variant k (FINDINGS A145); up to
--- 1.1.47 the message named the function the compiler wrote, `mix_cpuvariant_v1`.
+-- `f cpuvariant v<k>`, its marker as `f cpuvariant v0`, and the marker of an `idem ::` function as `f
+-- idemmark v0`. An error in one of them is said in `f`, or in its variant k; up to 1.1.47 the message
+-- named the function the compiler wrote, `mix_cpuvariant_v1`.
 fn :: function words String => String
       function words h0 =  role words (fn role (declared name h0))
 
@@ -4645,7 +4601,6 @@ fn :: is bad strict return [RToken]         => Bool
 
 -- The output alone in one group of parentheses, `=> (Int Int)` or `=> (Page Int)`: a tuple or a
 -- type with its arguments, which the tokens do not tell apart; both are written without them.
--- Up to 1.1.50 it was said as a tuple with commas, also for `=> (Page Int)` (FINDINGS A150).
 fn :: is lone paren result [RToken] => Bool
       is lone paren result (TokLParen:TokRParen:_) =  False
       is lone paren result (TokLParen:rest) =  (not (has arrow before rparen rest 0)) and (not (paren group has comma rest 0)) and (paren group ends the line rest 0)
@@ -4836,8 +4791,8 @@ fn :: strict dropped fndefs [RFnDef] (RNameMap String) [RTypeError] => [RTypeErr
         strict dropped fndefs fs rets (strict dropped walk (fndef exprs cases []) name rets acc)
 
 -- The declared result of each function that acts, as the source writes it (`()` for none: the
--- built-in words have their meaning, so `=> Unit` gives none too, FINDINGS E38); a function that
--- does not act is left out, so its calls are not asked for `-> ()`.
+-- built-in words have their meaning, so `=> Unit` gives none too); a function that does not act
+-- is left out, so its calls are not asked for `-> ()`.
 fn :: strict acting rets [RFnDef] (RNameMap Bool) (RNameMap String) => RNameMap String
       strict acting rets [] _ m =  m
       strict acting rets ((FnDef name _ ret _):fs) acting m =
@@ -4856,11 +4811,9 @@ fn :: strict dropped errs [RFnDef] => [RTypeError]
 
 fn :: check strict files [RgFile] => [RTypeError]
       check strict files rgfs =
-        -- the tokens as the build reads them (`parse tokens`): `arch ::` and `idem ::` already
-        -- written as functions. Up to 1.0.60 this pass read them raw; each `arch ::` function of a
-        -- library was then parsed as something it is not, and a program on the crypto library took
-        -- 1.2 GB more to check than to build (libs, 2026-11-22). The headers are those of the files no
-        -- library brought (ADR-0036 point 6; up to 1.1.39, the tokens after a marker line).
+        -- the tokens as the build reads them (`parse tokens`): `arch ::` and `idem ::` already written
+        -- as functions. The headers are those of the files no library brought (ADR-0036 point 6; up to
+        -- 1.1.39, the tokens after a marker line).
         hdr_errs = check strict hdr tokens (expand cpu ops (graph tokens (program files rgfs)) [] True)
         user_fns, fns, fields = parse strict user fns rgfs
         hdr_errs :: (strict fndef list errors user_fns (StrictNames fns fields) (error fn names hdr_errs NameMapEmpty) []) :: (strict dropped errs user_fns)

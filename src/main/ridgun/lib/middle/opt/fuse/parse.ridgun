@@ -139,9 +139,8 @@ fn :: fuse leaf name RExpr => String
       fuse leaf name _ =  ""
 
 -- ── Small functions of the step that repeats (FR-COMP-036) ──────
--- The rule itself is below (`fuse rep cases`). Up to 1.0.90 a first rule stood here
--- (`fuse repeat case`, since 1.0.39): it took one way of writing and looked at one clause alone.
--- It is deleted since 1.0.92; what it took, the one rule takes (ADR-0021, "As built (1.0.91)").
+-- The rule itself is below (`fuse rep cases`). It is deleted since 1.0.92; what it took, the one
+-- rule takes (ADR-0021, "As built (1.0.91)").
 
 -- The names of the tensors the loop writes, "" for a destination that is not a name.
 fn :: fuse dest names [RFuseTok] [RExpr] [String] => [String]
@@ -343,13 +342,12 @@ fn :: fuse feed text Int => String
         | otherwise => " f" + (int to str pos)
 
 -- A tensor read by index is a leaf of its own, kept apart as `:tbl: t` (a pass-through): the
--- same name read element by element is another leaf.
--- A tensor the loop reads in several statements is read once: leaf number p keeps its element as
--- value 1000 + p (the statements use the values from 0 up; a loop has at most 150 statements).
--- The leaves of a loop as it is made: the list in its order, the place of the first leaf that is
--- a name (`EVar`) for each name, and how many leaves there are. A leaf is asked for by its name
--- (`fuse leaf at`): when each question walked the list, a loop of n leaves cost n×n (FINDINGS
--- A144, ADR-0018).
+-- same name read element by element is another leaf. A tensor the loop reads in several
+-- statements is read once: leaf number p keeps its element as value 1000 + p (the statements use
+-- the values from 0 up; a loop has at most 150 statements). The leaves of a loop as it is made:
+-- the list in its order, the place of the first leaf that is a name (`EVar`) for each name, and
+-- how many leaves there are. A leaf is asked for by its name (`fuse leaf at`): when each
+-- question walked the list, a loop of n leaves cost n×n (ADR-0018).
 type RFuseLeaves = FuseLeaves [RExpr] (RNameMap Int) Int
 
 fn :: fuse no leaves => RFuseLeaves
@@ -661,8 +659,7 @@ fn :: fuse rep single code [RFuseTok] String => String
 -- A left side with an index writes the content of a tensor. `a_i = e`, with a variable `a` in
 -- scope, no variable `a_i`, and `e` an element-wise expression of those subscripts, writes
 -- element i of `e` into element i of `a`: the loop of `e` gets `a` as the tensor of its result
--- (`d<leaf>`), whoever else holds it. Up to 1.0.84 the statement bound a new variable named
--- `a_i` and left `a` as it was, with no message.
+-- (`d<leaf>`), whoever else holds it.
 --   1. `into statement name`, while names are resolved: the statement is marked.
 --   2. A run of joined statements (`fuse run ...`): the mark is a result of the loop with a
 --      destination, and later statements of the run read the new elements of `a`.
@@ -890,7 +887,7 @@ fn :: fuse rep cases String [RType] [RFnCase] [RFnCase] => [RFnCase]
 
 -- The element type of a parameter that is a tensor, as the kinds of the fusion name it (`Real`, `Int`,
 -- `U8`, `U16`, `U32`; "" for no tensor or another element). The type is a value the module pass has
--- read (FINDINGS E38): up to 1.1.68 the word was cut out of its text, as it was written.
+-- read: up to 1.1.68 the word was cut out of its text, as it was written.
 fn :: fuse type elem RType => String
       fuse type elem (TyTensor e _) =  fuse elem word e
       fuse type elem _ =  ""
@@ -1078,8 +1075,6 @@ fn :: fuse rep tables [RFuseTok] [RExpr] [String] => [String]
 -- from the tensor written (builtin 166):
 --   - apart: the loop writes in place, as for any write;
 --   - not apart (or a table that is no name): the value is made first, then written.
--- Up to 1.0.94 the loop always wrote in place: with `t` the tensor written, the LLVM back end
--- gave one result and the runtime another, and neither was the value before the write.
 fn :: fuse into with tables (RNameMap String) RStmt Int => [RStmt]
       fuse into with tables kinds stmt place =  stmt ->
         | StmtExpr (EForm (FInto subs) ((EVar base):(EForm (FFuse code) leaves):[])) and (fuse toks have a table (fuse toks code)) =>
@@ -1280,16 +1275,14 @@ fn :: fuse run read names (RNameMap String) [RStmt] (RNameMap Bool) (RNameMap Bo
         fuse run read names kinds ss dests locals (fuse leaf read names kinds (fuse toks (fuse stmt code stmt)) (fuse stmt leaves stmt) dests locals acc)
 
 -- Several statements in one loop, with a write in place. In the loop each element reads its
--- tensors once, then every statement is done on that element. That is the statements one
--- after the other only when no tensor the loop writes is, under another name, a tensor it
--- reads or writes too: `c_i = b_i + 1` then `n = c_i + a_i`, with `a` the tensor `c`, must
--- give `n` the new elements. A name does not say, so the loop asks when it runs (builtin
--- 167, one call): each tensor written on a block of elements of its own among all the
--- tensors of the loop. Yes: the loop. No, or a tensor that is no name of the block or of the
--- parameters: the statements one after the other, each its own loop. Up to 1.0.94 the loop
--- always ran, and gave the old elements (all back ends alike).
--- `dests`: the tensors written, as a set and in their order; `locals`: the names the statements
--- of the loop bind.
+-- tensors once, then every statement is done on that element. That is the statements one after
+-- the other only when no tensor the loop writes is, under another name, a tensor it reads or
+-- writes too: `c_i = b_i + 1` then `n = c_i + a_i`, with `a` the tensor `c`, must give `n` the
+-- new elements. A name does not say, so the loop asks when it runs (builtin 167, one call):
+-- each tensor written on a block of elements of its own among all the tensors of the loop. Yes:
+-- the loop. No, or a tensor that is no name of the block or of the parameters: the statements
+-- one after the other, each its own loop. `dests`: the tensors written, as a set and in their
+-- order; `locals`: the names the statements of the loop bind.
 fn :: fuse run asked (RNameMap String) [RStmt] [RStmt] Int ((RNameMap Bool), [String]) (RNameMap Bool) => [RStmt]
       fuse run asked _ run rest _ (_, []) _ =  fuse run merged run rest
       fuse run asked kinds run rest place (dest_set, dests) locals =
@@ -1376,8 +1369,7 @@ fn :: fuse stmts write [RStmt] => Bool
 --   - the write first: `vars` holds the tensor (its name, not the mark of the statement), and
 --     `fuse scalars free` keeps the reader out;
 --   - the reader first: `fuse run reads apart`.
--- Up to 1.0.86 `vars` held the mark, and the second check did not exist: `c_i = b_(p_i)` and
--- `b_i = b_i + 1` in one block gave elements of `b` already written.
+-- `c_i = b_(p_i)` and `b_i = b_i + 1` in one block gave elements of `b` already written.
 -- `locals`: the names the statements of the run bind (`fuse run local add`).
 fn :: fuse run reads apart [RStmt] (RNameMap Bool) RStmt => Bool
       fuse run reads apart run locals stmt =
@@ -1558,7 +1550,7 @@ fn :: fuse late node RExpr => RExpr
 
 -- The reductions a fused loop runs, each with its id in the program of fuse.ll (`r<id>`: 0 the sum, 30
 -- the smallest, 31 the largest): one table, read where a call of one is fused; -1 for any other
--- function. Up to 1.1.36 three clauses wrote each name with its number (FINDINGS E29).
+-- function.
 fn :: fuse reduction id String => Int
       fuse reduction id "tensor_sum" =  0
       fuse reduction id "tensor_min" =  30

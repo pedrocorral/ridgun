@@ -44,7 +44,7 @@ fn :: non neg int Int => Int
 -- position of a field, the slot of a local. A name that was not recorded is a fault of the
 -- compiler (a pass made a name after the tables were built): the build stops and says which.
 -- The answer used to be 0, and the program read the first text of the pool, the first field
--- or the first parameter without a word (docs/compiler/FINDINGS.md, A1).
+-- or the first parameter without a word.
 fn :: known place Int String String => Int
       known place v what name =
         | v >= 0 => v
@@ -95,10 +95,7 @@ fn :: rev native instrs [RNativeInstr] [RNativeInstr] => [RNativeInstr]
       rev native instrs (x:xs) acc = rev native instrs xs ([x] :: acc)
 
 -- The items of the tuple in slot `from` go to the slots from `first` on, and the tuple is let go,
--- so the slots hold the items alone when the callee gets them (FINDINGS B26, B31). Up to 1.1.64
--- only a call given one tuple (`FUnpack2`) let it go; the dispatchers of jobs and of function
--- values kept it until they returned, and the state an agent gives to the job of a heavy step had
--- two holders: a step that grew it copied it at every message.
+-- so the slots hold the items alone when the callee gets them.
 fn :: unpack tuple ins Int Int Int => [RNativeInstr]
       unpack tuple ins from first count =  (unpack tuple items from first 0 count) :: [NClearLocals from (from + 1)]
 
@@ -107,11 +104,10 @@ fn :: unpack tuple items Int Int Int Int => [RNativeInstr]
         | idx >= count => []
         | otherwise => [NTupleGet from idx, NStoreSlot (first + idx)] :: (unpack tuple items from first (idx + 1) count)
 
--- The end of a dispatcher of function values: the value names no function it has. Every function
--- named as a value is in it (`collect disp fndefs`), so this is a fault of the compiler: the program
--- says so, with the value, and stops with status 70, as the build does for its own faults (`known fn
--- id`). Up to 1.1.37 it gave unit, and the program went on with a value it never made (FINDINGS E8).
--- Slots 3 and 4 are free there: a dispatcher has 6 slots or more (`spawn dispatch slots`, 9 for call2).
+-- The end of a dispatcher of function values: the value names no function it has. Every function named
+-- as a value is in it (`collect disp fndefs`), so this is a fault of the compiler: the program says so,
+-- with the value, and stops with status 70, as the build does for its own faults (`known fn id`). Slots
+-- 3 and 4 are free there: a dispatcher has 6 slots or more (`spawn dispatch slots`, 9 for call2).
 fn :: dispatch fault instrs (RNameMap Int) => [RNativeInstr]
       dispatch fault instrs str_map =
         msg = dispatch fault text
@@ -144,9 +140,9 @@ fn :: build spawn dispatch instrs [RFnEntry] (RNameMap Int) (RNameMap Bool) Int 
           alternative = [NMatchStr 0 off (str len name), NJumpIfZero lbl2, NMatchTuple 1 2, NJumpIfZero lbl, NTupleGet 1 0, NStoreSlot 2, NTupleGet 1 1, NStoreSlot 5, NClearLocals 1 2] :: (unpack tuple ins 5 3 2) :: [NCallFn fid 2 3, NReturn, NLabel lbl] :: (unpack tuple ins 1 2 3) :: [NCallFn fid 2 3, NReturn, NLabel lbl2]
           build spawn dispatch instrs rest str_map disp_set (lbl + 2) (rev native instrs alternative rev_acc)
         | arity >= 4 =>
-          -- The argument is a tuple with one item for each parameter (the message of an agent
-          -- of this function). There was no alternative above three parameters: the call gave ()
-          -- without a word (docs/compiler/FINDINGS.md, A12). The frame has `spawn dispatch slots`.
+          -- The argument is a tuple with one item for each parameter (the message of an agent of
+          -- this function). There was no alternative above three parameters: the call gave ()
+          -- without a word. The frame has `spawn dispatch slots`.
           off = lookup str off str_map name
           alternative = [NMatchStr 0 off (str len name), NJumpIfZero lbl, NMatchTuple 1 arity, NJumpIfZero lbl] :: (unpack tuple ins 1 2 arity) :: [NCallFn fid 2 arity, NReturn, NLabel lbl]
           build spawn dispatch instrs rest str_map disp_set (lbl + 1) (rev native instrs alternative rev_acc)
@@ -162,7 +158,7 @@ fn :: build spawn dispatch entry [RFnEntry] (RNameMap Int) (RNameMap Bool) => [R
         build spawn dispatch instrs fn_tbl str_map disp_set 3 init_rev
 
 -- The constructor around the arguments after the first one, as a list, when a function value
--- that is not a closure is called with three arguments or more (docs/compiler/FINDINGS.md, A12).
+-- that is not a closure is called with three arguments or more.
 fn :: more tag off => Int
       more tag off =  base pool off (base pool strs) "__rg_more__" 0
 
@@ -190,16 +186,13 @@ fn :: build call2 unpack list Int Int => [RNativeInstr]
 --   `__rg_more__ list`  a call of a function value with three arguments or more: the others;
 --   anything else       the second argument itself (a call with two arguments), or a tuple of
 --                       the others (a call the runtime makes).
--- A list argument stays whole: it is never taken for a closure's rest (RG-115). Not a
--- 1-tuple: a 1-element list matches one.
--- A function of one parameter called with more arguments takes the first and the value it
--- gives is called with the ones left (with two parameters or more the type checker refuses
--- the call): `k = adder` and `k 5 10`, with `adder` of one
--- parameter, is `(adder 5) 10`, as the type checker reads it. Up to 1.0.68 there was no alternative
--- for a function of one parameter and the call gave `()` (docs/compiler/FINDINGS.md, A12).
--- The alternative of a function of one parameter is long, and only a function that can give a
--- function needs it (`chain_set`): a program of 24 000 record fields had 24 000 such alternatives for
--- its accessors and the compiler ran out of memory writing them.
+-- A list argument stays whole: it is never taken for a closure's rest. Not a 1-tuple: a 1-element
+-- list matches one. A function of one parameter called with more arguments takes the first and the
+-- value it gives is called with the ones left (with two parameters or more the type checker refuses
+-- the call): `k = adder` and `k 5 10`, with `adder` of one parameter, is `(adder 5) 10`, as the type
+-- checker reads it. The alternative of a function of one parameter is long, and only a function that
+-- can give a function needs it (`chain_set`): a program of 24 000 record fields had 24 000 such
+-- alternatives for its accessors and the compiler ran out of memory writing them.
 fn :: build call2 dispatch instrs [RFnEntry] (RNameMap Int) (RNameMap Bool) (RNameMap Bool) Int [RNativeInstr] => [RNativeInstr]
       build call2 dispatch instrs [] str_map _ _ _ rev_acc =
         rev native instrs (rev native instrs (dispatch fault instrs str_map) rev_acc) []
@@ -232,7 +225,7 @@ fn :: build call2 dispatch instrs [RFnEntry] (RNameMap Int) (RNameMap Bool) (RNa
           build call2 dispatch instrs rest str_map disp_set chain_set lbl rev_acc
 
 -- A type a function may be: a variable of one letter (or of none, written by the compiler), or one
--- that holds a function type (up to 1.1.68 read from the text of the type, FINDINGS E38).
+-- that holds a function type (up to 1.1.68 read from the text of the type).
 fn :: type can be function RType => Bool
       type can be function (TyVar w) =  (str len w) < 2
       type can be function TyUnknown =  True
@@ -268,8 +261,7 @@ fn :: build binop dispatch instrs [RFnEntry] (RNameMap Int) Int [RNativeInstr] =
           build binop dispatch instrs rest str_map lbl rev_acc
 
 -- The names an expression mentions, each once, in the order the walk meets them: the list gives
--- the order of the drops, the set answers whether a name is there. Up to 1.1.50 a list alone did
--- both, and each name added walked it (FINDINGS A144).
+-- the order of the drops, the set answers whether a name is there.
 fn :: cmm expr list vars [RExpr] RNameSeq => RNameSeq
       cmm expr list vars [] acc = acc
       cmm expr list vars (e:es) acc = cmm expr list vars es (cmm expr vars e acc)
@@ -307,8 +299,7 @@ fn :: cmm vars of RExpr => [String]
       cmm vars of e =  name seq list (cmm expr vars e name seq empty)
 
 -- A head of a cons node that this pass can name again: a variable, a constructor on variables (none
--- for a constant), a number. Up to 1.1.68 a head was a text (`h`, `#C`, `#C(a,b)`, `#i5`), and the
--- names it holds were read back from its parentheses and commas (FINDINGS E36).
+-- for a constant), a number.
 type ConsHead = HeadVar String | HeadCtor String [String] | HeadInt Int
 
 -- The heads of a cons node, in order, and the name of its tail; `NoConsKey` when a head is of a form
@@ -322,8 +313,7 @@ fn :: cons head vars ConsHead => [String]
 
 -- The name of each cons node shared in a clause: a new local, numbered in the order its key is first
 -- found, that holds nothing of the node (03-data `As Local NPat`); a `:` begins it, so no program
--- writes it. A key is asked by `==`. Up to 1.1.68.19 the name was the text of the key (`:as:h #C t`),
--- built from the heads and read as the key (FINDINGS E42).
+-- writes it. A key is asked by `==`.
 type ConsName = ConsName ConsKey String
 
 fn :: cons name of [ConsName] ConsKey => String

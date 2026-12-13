@@ -37,12 +37,10 @@ fn :: fmt trim right loop String Int => String
 fn :: fmt trim right String => String
       fmt trim right s      =  fmt trim right loop s (str len s)
 
--- A text ends where the lexer says (`text after`, lexer.ridgun): the code in
--- its braces may hold texts of its own, `{list nth or xs 9 "q\"uote"}` (FR-COMP-039). Up to 1.1.10
--- the formatter closed the text at the first quote inside the braces, read `}"` as the start of a
--- text that never ended, and took the rest of the file as one line: each run added a blank line at
--- the end. Not chosen: a second scanner of texts here, which would drift from the lexer's; up to
--- 1.1.37 the other readers of a line here had one (`fmt skip quoted`, FINDINGS E25).
+-- A text ends where the lexer says (`text after`, lexer.ridgun): the code in its braces may hold
+-- texts of its own, `{list nth or xs 9 "q\"uote"}` (FR-COMP-039). Not chosen: a second scanner of
+-- texts here, which would drift from the lexer's; up to 1.1.37 the other readers of a line here
+-- had one (`fmt skip quoted`).
 fn :: fmt split raw lines loop String Int Int Int Int [String] => [String]
       fmt split raw lines loop s pos len line_start quote_st acc =
         | pos >= len and line_start == len => acc
@@ -209,7 +207,7 @@ fn :: fmt parse sig tokens Int String String [FmtToken] => FmtSig
         -- `arch ::` and `idem ::` are headers too. They fell to the rule of a signature without
         -- a keyword below, and their clauses went to column 0.
         | (_, ((FmtTok kind _):((FmtTok "::" _):rest))) and (kind == "fn" or kind == "op" or kind == "arch" or kind == "idem") => fmt finish sig parse clean cmt kind (fmt split sig arrow rest [])
-        -- what a line at column 0 starts is the one rule of the lexer (`line decl kind`, FINDINGS A90)
+        -- what a line at column 0 starts is the one rule of the lexer (`line decl kind`)
         | (0, ((FmtTok w _):_)) and (not (str starts with w "--")) and (not (str starts with w "|")) and (is sig kind (line decl kind clean)) => fmt finish bare sig parse clean cmt (fmt split sig arrow toks [])
         | otherwise => NoSig
 
@@ -227,12 +225,11 @@ fn :: fmt is top decl toks Int String [FmtToken] => Bool
         | str starts with tr "@" => True
         | otherwise => v2 ->
           | (FmtTok w col):rest =>
-            -- a line that starts in column 1 with one of these words is a declaration. Up to 1.0.67
-            -- the column was not asked: a clause of a function whose name starts with `type`,
-            -- `expand`, `import`, ... (`expand cpu ops toks ...`, `type err count ...`) was taken for a
-            -- declaration and moved to column 1, which changes what the file means.
-            -- what a line at column 0 starts is the one rule of the lexer (`line decl kind`): up to 1.1.33
-            -- `module ::` was missing here, and `stable format` moved it into the body above (FINDINGS A90)
+            -- a line that starts in column 1 with one of these words is a declaration. (`expand cpu ops
+            -- toks ...`, `type err count ...`) was taken for a declaration and moved to column 1, which
+            -- changes what the file means. what a line at column 0 starts is the one rule of the lexer
+            -- (`line decl kind`): up to 1.1.33 `module ::` was missing here, and `stable format` moved it
+            -- into the body above
             | v == 0 and (not (str starts with w "--")) and (not (str starts with w "|")) => not (is body kind (line decl kind (fmt strip comment tr)))
             | otherwise => False
           | [] => False
@@ -339,12 +336,11 @@ fn :: fmt is stray line Int String String => Bool
 --       h1 = sha512 add state h v2 0
 --   sha512 blocks loop h1 ... (off + 128)
 --     | otherwise =>
--- Up to 1.1.10 a block went on to the next `|` line, so the line was the last of the block. From
--- 1.1.11 it would end the list, and the `| otherwise =>` after it would belong to nothing, so it
--- can only be a line of the block: `stable format` moves it to the column of the line before it. A
--- line that ends with `=`, `=>` or `->` (a clause head, a binding with guards) or that binds a name
--- (` = `: guards after it may be its own, FR-COMP-041 point 8) is left where it is; such a line is
--- the value of its block, never a binding.
+-- From 1.1.11 it would end the list, and the `| otherwise =>` after it would belong to nothing, so
+-- it can only be a line of the block: `stable format` moves it to the column of the line before it.
+-- A line that ends with `=`, `=>` or `->` (a clause head, a binding with guards) or that binds a
+-- name (` = `: guards after it may be its own, FR-COMP-041 point 8) is left where it is; such a
+-- line is the value of its block, never a binding.
 fn :: fmt lift strays [String] Int => [String]
       fmt lift strays [] _ =  []
       fmt lift strays (l:ls) pc =
@@ -405,8 +401,7 @@ fn :: fmt drop closers line String String [String] String [String] => [String]
 
 -- `|.` and `||.` are not part of the language from 1.1.11 (FR-COMP-041): the column of a line ends
 -- options. `stable format` drops every one, at the end of a line or alone on a line; a comment on the
--- line stays. Up to 1.1.10 it dropped only the `|.` after a one-line `otherwise` (Alternatives 11) or
--- after an alternative that takes every value (Alternatives 13).
+-- line stays.
 fn :: fmt drop closers after last guard [String] String [String] => [String]
       fmt drop closers after last guard [] _ acc =  acc
       fmt drop closers after last guard (l:ls) prev acc =  fmt drop closers line l (fmt trim (fmt strip comment l)) ls prev acc
@@ -512,9 +507,6 @@ fn :: fmt max widths [Int]  [String] => [Int]
       fmt max widths (w:ws) (s:ss)   =  [fmt slot width w (str len s)] :: (fmt max widths ws ss)
 
 -- The widths of the slots of the signature: each the widest of the signature and the clause heads.
--- Up to 1.1.11 it also took the widths of `where` bindings (`name -> e`), a part the language no
--- longer has; the flag that turned that on was False in every call (FINDINGS A35), so that code
--- was removed with the type `FmtWhereBind`.
 fn :: fmt scan group widths FmtSig [String] [Int] => [Int]
       fmt scan group widths _ [] widths =  widths
       fmt scan group widths sig (line:rest) widths =  (fmt parse clause line sig line (fmt guards of head line rest)) ->
@@ -529,9 +521,8 @@ fn :: fmt head lines at Int [String] => [String]
 
 -- The one rule of the clause heads, for the widths of the columns and for the formatting of each line:
 -- a head is at the column of the first line of the group (`hc`) or left of it; a line further right is
--- in a body (the lexer reads it so: FR-COMP-041). Up to 1.1.36 the formatting read every line as a
--- possible head: `config = 5`, a local of `config`, was written as a head (`config =  5`), and a line
--- with `->` was left out by a rule of its own (FINDINGS E26).
+-- in a body (the lexer reads it so: FR-COMP-041). `config = 5`, a local of `config`, was written as a
+-- head (`config = 5`), and a line with `->` was left out by a rule of its own.
 fn :: fmt is head line Int String => Bool
       fmt is head line hc l =  (fmt leading indent l) <= hc
 
@@ -777,9 +768,7 @@ fn :: fmt text word String Int Int [String] Bool => [String]
       fmt text word t start stop acc in_texts =  fmt text words t stop (acc :: (fmt word names (str slice t start stop))) in_texts
 
 -- The names a word of a body names: the word, and the tensor it reads when it is written as a read
--- of elements (`elements read of`, lexer). Up to 1.1.37 the tensor was not seen, and `stable format`
--- wrote `pick a n = (a, n) -> | (_, 0) => a_(0)` as `pick _ 0 = a_(0)`, which does not build
--- (FINDINGS E24).
+-- of elements (`elements read of`, lexer).
 fn :: fmt word names String => [String]
       fmt word names w =
         | (elements read of w) != "" => [w, elements read of w]

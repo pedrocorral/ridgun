@@ -13,17 +13,14 @@ import front.read.parser
 module :: buildfile
 
 -- ── The values of a build file (FR-TOOL-007, ADR-0038) ──────────────
--- A build file (`build.ridgun`, a plugin file, `omni.lock`) is read once, by this parser, as any
--- Ridgun file: each declaration without operands is a value, its body a literal (a text, a whole
--- number, `True`, `False`, or a list of these), with the bytes of the file it takes (`Place`).
--- `ridgunc values` gives them, `stable` takes every value from there, and a build reads its
--- `dependencies` by it. Up to 1.1.44 `stable` found a value by looking for a line that started with
--- its name, and this compiler found `dependencies` by the text `fn :: dependencies` and the first
--- `[` and `]` after it: a value written on the line after its name was not seen (FINDINGS E33).
+-- A build file (`build.ridgun`, a plugin file, `omni.lock`) is read once, by this parser, as any Ridgun
+-- file: each declaration without operands is a value, its body a literal (a text, a whole number,
+-- `True`, `False`, or a list of these), with the bytes of the file it takes (`Place`). `ridgunc values`
+-- gives them, `stable` takes every value from there, and a build reads its `dependencies` by it.
 -- `FileValue name literal start end`: the name with its words apart (`project name`), and the bytes
 -- where the value starts and where it ends (the byte after it). `FileCode name start end place`: a
--- declaration without operands whose body is code, not a literal (a plugin file holds functions);
--- the tool that needs it as a value says so, with its place. `FileValueError`: the file does not parse.
+-- declaration without operands whose body is code, not a literal (a plugin file holds functions); the
+-- tool that needs it as a value says so, with its place. `FileValueError`: the file does not parse.
 type RFileValue = FileValue String RExpr Int Int | FileCode String Int Int String | FileValueError String
 
 fn :: file values String String => [RFileValue]

@@ -104,8 +104,7 @@ fn :: struct new line String Int Int [StructRaw] => [StructRaw]
       struct new line src pos len acc =  struct scan src (pos + 1) len (pos + 1) 0 False acc
 
 -- A text opens at a quote and ends where the lexer says (`text after`): each line break inside it
--- ends a line, and the next line starts inside a text. Up to 1.1.37 a scanner of its own closed a
--- text at a quote inside its code (FINDINGS E25).
+-- ends a line, and the next line starts inside a text.
 fn :: struct text lines String Int Int Int Int Bool [StructRaw] => [StructRaw]
       struct text lines src pos e len start in_text acc =
         | pos >= e => struct scan src e len start 0 in_text acc
@@ -134,9 +133,7 @@ fn :: struct split lines String => [StructRaw]
 -- The names a function names in a call or as a value, in the order of its body: the references the
 -- one walk of the program gives (`expr refs`, `guard refs list`, `pat refs list` of the parser: every
 -- node, its places and its alternatives included), less the names the function binds (its patterns,
--- locals, lambda parameters, `where` names), which are not its calls. Up to 1.1.36 a walk of its own
--- missed `EAt`, `ESpine` and `EAlts` and counted a local named as a function as a call of it
--- (FINDINGS E27).
+-- locals, lambda parameters, `where` names), which are not its calls.
 fn :: struct cases refs [RFnCase] => [String]
       struct cases refs cases =
         refs = list reverse (struct case refs list cases [])

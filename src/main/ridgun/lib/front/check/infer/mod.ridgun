@@ -14,9 +14,8 @@
 --   - `settle unknowns` is the one default: an unknown left with a list of types takes the first.
 --
 -- Not chosen: binding an unknown to the first type that meets it, with no way back (the checker of
--- 1.1.23, `first known type`): the order of the branches decided the type (RG-125, FINDINGS A58).
--- The checker reads this module since step 2 of TASK-0116 (1.1.24): `walk.ridgun` walks the bodies
--- that call lifted lambdas and alternatives. Unit cases: src/test/ridgun/test infer.ridgun.
+-- 1.1.23, `first known type`): the order of the branches decided the type. `walk.ridgun` walks the
+-- bodies that call lifted lambdas and alternatives. Unit cases: src/test/ridgun/test infer.ridgun.
 module :: infer
 
 import common.ast
@@ -27,8 +26,8 @@ type IType = IMeta Int | IVar String | ICon String [IType] | IFun [IType] IType
 -- The solution so far: the number of the next unknown, the type each solved unknown stands for
 -- (by its number), the types an unknown may still be, the unknowns that were given such a list,
 -- the errors, in the order they were found, the rank of each unknown, and the declared types: for
--- each name, the set of the names of the types its variants embed (ADR-0029 step 5, TASK-0116). A
--- set, asked by name (ADR-0018 note of 1.1.51); up to 1.1.50 a list, walked by each question.
+-- each name, the set of the names of the types its variants embed (ADR-0029 step 5). A set, asked
+-- by name (ADR-0018 note of 1.1.51); up to 1.1.50 a list, walked by each question.
 type ISolve = Solve Int (RNameMap IType) (RNameMap [String]) [Int] [RError] (RNameMap Int) (RNameMap (RNameMap Bool))
 
 fn :: empty solution => ISolve
@@ -276,9 +275,9 @@ fn :: unify walked IType IType ISolve => ISolve
       unify walked a b sol =  mismatch a b sol
 
 -- The last parameters of a built-in type that a written type may leave out: what an agent keeps
--- (`Agent In Out`, its state; builtins `agent ty`, FINDINGS A179). Such a type holds an agent that
--- keeps anything; `unify list` stops at the shorter list. Not chosen: a new unknown for the state
--- of each `Agent In Out` that is read, which would make an agent given as a parameter keep a type
+-- (`Agent In Out`, its state; builtins `agent ty`). Such a type holds an agent that keeps
+-- anything; `unify list` stops at the shorter list. Not chosen: a new unknown for the state of
+-- each `Agent In Out` that is read, which would make an agent given as a parameter keep a type
 -- that agrees with any use of its state; and a third parameter that must be written, which would
 -- stop every program that writes `Agent In Out`.
 fn :: left out of String => Int

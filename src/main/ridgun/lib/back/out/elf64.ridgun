@@ -168,20 +168,17 @@ fn :: write elf64 executable String     [Int]     => Int
         sys chmod output_bin 493 -> check chmod status
 
 -- ── The codes the runtime routines read (ADR-0032 rule 3) ──────────────────
--- A native instruction means one operation. Up to 1.1.30 several operations were one instruction
--- chosen by a negative or large argument (`NMatchAdt _ _ _ -3`, `NAdtField _ -10`, `NHadamard
--- 1000+k`), and every back end decoded the numbers again. Now each is its own instruction; where a
--- routine of a runtime takes several operations under one entry, the code it reads for each is
--- written here, once, for the back ends that call that entry.
--- ── The words of the values (ADR-0032, FINDINGS E13) ─────────
--- Every value of a program is a 64-bit word. An Int n is the tagged word 2n + 1: bit 0
--- (`int tag bit`) is set, and an Int too large for it is boxed on the heap. A Bool is 2
--- (False) or 6 (True): the two differ in `bool bit` alone. Unit, and a slot that holds
--- nothing, is 0. Any other word has its three low bits clear (`heap pointer bits`) and is the
--- address of a heap object whose first word holds its heap tag. The lowering and every back
--- end write these words, and the immediates that test them, by these functions; the runtime
--- of IR reads them (src/main/runtime/core/value.ll). Up to 1.1.36 each back end wrote the
--- numbers, and the ARM64 `as bool` and `not` read the wrong bit of a Bool.
+-- A native instruction means one operation. Now each is its own instruction; where a routine of a
+-- runtime takes several operations under one entry, the code it reads for each is written here,
+-- once, for the back ends that call that entry.
+-- ── The words of the values (ADR-0032) ─────────
+-- Every value of a program is a 64-bit word. An Int n is the tagged word 2n + 1: bit 0 (`int
+-- tag bit`) is set, and an Int too large for it is boxed on the heap. A Bool is 2 (False) or
+-- 6 (True): the two differ in `bool bit` alone. Unit, and a slot that holds nothing, is 0.
+-- Any other word has its three low bits clear (`heap pointer bits`) and is the address of a
+-- heap object whose first word holds its heap tag. The lowering and every back end write
+-- these words, and the immediates that test them, by these functions; the runtime of IR reads
+-- them (src/main/runtime/core/value.ll).
 
 -- 2^k.
 fn :: word bit Int => Int

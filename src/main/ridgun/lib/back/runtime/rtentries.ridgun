@@ -1,19 +1,17 @@
--- ════════════════════════════════════════════════════════════════════
--- rtentries.ridgun — the numbers of the entries of the runtime (ADR-0032, FINDINGS E12)
+-- ════════════════════════════════════════════════════════════════════ rtentries.ridgun
+-- — the numbers of the entries of the runtime (ADR-0032)
 -- ════════════════════════════════════════════════════════════════════
 --
--- The entries of the runtime that the back ends call by number, in the order of their
--- numbers. The first `rt slot count` are the slots of the jump table at the start of the text
--- of an x86-64 or ARM64 image (slot n at `rt index vaddr n`); the WebAssembly back end alone
--- calls the rest by number (the native back ends have code of their own for them). An entry
--- is the function `__rg_rt_<name>` of the runtime of IR (src/main/runtime/core); the eight
--- slots of `context ::` and `shared ::` (43 to 46, 49 to 52) are routines of the old blob
--- alone, which no back end calls.
--- Each back end keeps its code or address of an entry under the entry's name (`x86 blob entry`,
--- `x86 flat entry`, `arm64 rt entry`, the exports of the WebAssembly runtime) and calls it by
--- the name (`x86 call rt`, `arm64 bl rt`, `wasm rt`); the number is written here alone. Up to
--- 1.1.36 the WebAssembly back end, the generator of x86flat.ridgun and the ARM64 stubs each
--- wrote the names by number, and 166 calls wrote the number.
+-- The entries of the runtime that the back ends call by number, in the order of their numbers.
+-- The first `rt slot count` are the slots of the jump table at the start of the text of an
+-- x86-64 or ARM64 image (slot n at `rt index vaddr n`); the WebAssembly back end alone calls
+-- the rest by number (the native back ends have code of their own for them). An entry is the
+-- function `__rg_rt_<name>` of the runtime of IR (src/main/runtime/core); the eight slots of
+-- `context ::` and `shared ::` (43 to 46, 49 to 52) are routines of the old blob alone, which
+-- no back end calls. Each back end keeps its code or address of an entry under the entry's name
+-- (`x86 blob entry`, `x86 flat entry`, `arm64 rt entry`, the exports of the WebAssembly
+-- runtime) and calls it by the name (`x86 call rt`, `arm64 bl rt`, `wasm rt`); the number is
+-- written here alone.
 
 import common.names
 import back.out.elf64

@@ -71,18 +71,15 @@ type RFnEntry = FnEntry String Int Int
 
 type RFieldEntry = FieldEntry String Int
 
--- What the lowering knows of each function, one map for each relation (FINDINGS E37): its arity, whether
--- it gives `()` (its call in the tail place of a unit function is a jump), whether it is the getter of
--- a field, and the mask of the parameters it borrows. Up to 1.1.68 one map of numbers held the four,
--- told apart by the prefixes "#u ", "#g " and "#b " of its keys.
+-- What the lowering knows of each function, one map for each relation: its arity, whether it gives `()`
+-- (its call in the tail place of a unit function is a jump), whether it is the getter of a field, and
+-- the mask of the parameters it borrows.
 type RFnFacts = FnFacts (RNameMap Int) (RNameMap Bool) (RNameMap Bool) (RNameMap Int)
 
 -- What the lowering knows of each field: its position, whether its type is large (a list or a String,
 -- which a read may take out of its record), and for a field at other positions in other records its
 -- alternatives, in order (`FieldAltAt position name-offset name-length fields`: the position, the name
--- of the constructor as its offset and length in the pool of texts, the number of its fields). Up to
--- 1.1.68 one map of numbers held them, told apart by the prefixes "#fb ", "#fa ", "#fo ", "#fl " and
--- "#fn " of its keys and by the number of the alternative at their end.
+-- of the constructor as its offset and length in the pool of texts, the number of its fields).
 type RFieldAltAt = FieldAltAt Int Int Int Int
 type RFieldFacts = FieldFacts (RNameMap Int) (RNameMap Bool) (RNameMap [RFieldAltAt])
 
@@ -110,14 +107,12 @@ fn :: field is big RFieldFacts String => Bool
 fn :: field alts RFieldFacts String => [RFieldAltAt]
       field alts (FieldFacts _ _ a) f =  name map get a f []
 
--- The facts of the checker about one function, one map for each relation (FINDINGS E37): the kind of
--- the elements of each tensor a name binds and of the tensor a call of each function gives, the names
--- that hold a String, the form of each step of an agent and the way of the copy of what crosses at
--- each expression (sent, replies), these by the key of the expression (`msg site key`). Facts of one
--- name that differ merge to the unknown kind (`merge tensor kind`), ways that differ to 2 (the way
--- that copies the most), forms that differ to 8. Up to 1.1.68 the facts were texts `fn|key|value`,
--- cut at each bar into one map of texts by what came before it, a prefix of the key telling the
--- relation (`()f`, `$v`, `:agstep:`, `:cross:`, `:reply:`).
+-- The facts of the checker about one function, one map for each relation: the kind of the elements of
+-- each tensor a name binds and of the tensor a call of each function gives, the names that hold a
+-- String, the form of each step of an agent and the way of the copy of what crosses at each
+-- expression (sent, replies), these by the key of the expression (`msg site key`). Facts of one name
+-- that differ merge to the unknown kind (`merge tensor kind`), ways that differ to 2 (the way that
+-- copies the most), forms that differ to 8.
 type RFnTypeFacts = FnTypeFacts (RNameMap RElemKind) (RNameMap RElemKind) (RNameMap Bool) (RNameMap Int) (RNameMap Int) (RNameMap Int)
 
 -- Field 3: the place of each local of the function (`name places`); field 6: the facts of the
@@ -152,7 +147,7 @@ type RCopyState = CopyState (RNameMap String) [RFnDef] Int
 
 -- The types of the program by name, for the copies: by the whole name, and by each end of a name
 -- that starts at a `.` after its first character (the name after a module prefix): `copy types
--- of`. Up to 1.1.50 each question walked the list of the types (FINDINGS A144).
+-- of`.
 type RCopyTypes = CopyTypes (RNameMap RTypeDef) (RNameMap RTypeDef)
 
 -- ============================================================
@@ -188,7 +183,7 @@ type CpuVal = CvGrp Int Int String | CvTbl Int Int String | CvInt String | CvSte
 type CpuTy = CtGrp Int Int | CtTbl Int Int | CtInt | CtBad
 
 -- cg_errs: the errors found while the code is written, each held by the function it is about
--- (`hold gen errors`): "" until the operation or the unit that holds it is known (FINDINGS A146).
+-- (`hold gen errors`): "" until the operation or the unit that holds it is known.
 type CpuGen = cg_code: String, cg_n: Int, cg_errs: [RTypeError], cg_decls: [String]
 
 -- What is fixed while one profile is written: the functions of the program, the operations, the
@@ -281,8 +276,8 @@ fn :: copy poly vars [RVariant] [RField] => [String]
 
 -- ── Type arguments ──
 
--- Each type variable becomes its argument, where it stands (a type is a value, FINDINGS E38; up to
--- 1.1.68 the words of the text were replaced, an argument of several words put in parentheses).
+-- Each type variable becomes its argument, where it stands (a type is a value; up to 1.1.68 the
+-- words of the text were replaced, an argument of several words put in parentheses).
 fn :: copy subst RType [String] [RType] => RType
       copy subst t [] _ =  t
       copy subst t _ [] =  t
@@ -568,7 +563,7 @@ fn :: with gt helpers [RFnDef] => [RFnDef]
         | has fndef named fns "__rg_gt_new1" => fns
         | otherwise => fns :: (gt helper fndefs)
 
--- ── 64-bit `str_to_int` (RG-113) ────────────────────────────
+-- ── 64-bit `str_to_int` ────────────────────────────
 -- The runtime builtin (id 13) parses correctly but tags its result without
 -- heap-boxing, so values with |n| >= 2^62 lose bit 62. Calls to `str_to_int`
 -- are lowered to the Ridgun helper below, which keeps the builtin for strings
@@ -680,10 +675,7 @@ fn :: collect fn names [RFnDef] => [String]
 -- A built-in function that takes operands, named as a value or given fewer operands than it takes,
 -- is a function value: a function of the program of its name and parameters calls it with all of
 -- them (`make builtin wrapper fndef`), and the dispatchers call that function. Every built-in of the
--- registry that takes one operand or more is one, whatever its number and its arity. Up to 1.1.37 a
--- test of numbers left out `map`, `filter` and `fold` (53 to 56, 61) and every built-in of more
--- than three operands, and `g = map double` then `g [1, 2, 3]` stopped with a segmentation fault
--- (FINDINGS A79).
+-- registry that takes one operand or more is one, whatever its number and its arity.
 fn :: is wrapable builtin fn String => Bool
       is wrapable builtin fn name =  (call id of name) >= 0 and (builtin fn arity name) >= 1
 
@@ -844,7 +836,7 @@ fn :: inline leaf call String [RExpr] (Bool, [String], RExpr) => RExpr
 
 -- The functions that can be put in place, by name: the entries of each name in the order of the
 -- program (`collect inline expr fns`), so that a question takes the first of its arity, as the walk
--- of the list did. Up to 1.1.50 each call walked the list of all the entries (FINDINGS A144).
+-- of the list did.
 fn :: inline expr table [RInlineExprEntry] (RNameMap [RInlineExprEntry]) => RNameMap [RInlineExprEntry]
       inline expr table [] acc =  acc
       inline expr table ((InlineExprEntry name pnames body):rest) acc =
@@ -1086,9 +1078,8 @@ fn :: prep call String [RExpr]         (Bool, Int, Bool) => RExpr
         | otherwise => ECall fname ((list take args (arity - 1)) :: [EList (list drop args (arity - 1))])
 -- One argument for a function of more parameters (FR-COMP-003, `check tuple chain call` in the type
 -- checker): a tuple of as many items spreads over them, any other value is a partial application.
--- One rule for every arity; `__unpack2__` asks the value (`NMatchTuple`). Up to 1.1.33 a function
--- of three or more parameters spread only a tuple written there (`ETuple`, `ESeqSelect`,
--- `EParPipe`): `sum3 t` with `t = (1, 2, 3)` gave a closure (FINDINGS A92).
+-- One rule for every arity; `__unpack2__` asks the value (`NMatchTuple`). `sum3 t` with `t = (1, 2,
+-- 3)` gave a closure.
       prep call fname args v =  (args, v) ->
         | ((single_arg:[]), (True, arity, False)) and arity >= 2 and (not (is non tuple expr single_arg)) and (not (str starts with fname "__rg_lambda_")) =>
           EForm FUnpack2 [EVar fname, single_arg]
@@ -1319,7 +1310,7 @@ fn :: last case can fail [RFnCase] => Bool
       last case can fail (c:[]) =  case can fail c
       last case can fail (_:cs) =  last case can fail cs
 
--- ── No matching clause (RG-114) ─────────────────────────────
+-- ── No matching clause ─────────────────────────────
 -- When the last clause can fail (a refutable pattern, or guards without
 -- `otherwise`), a call that matches no clause prints a runtime error to
 -- stderr and exits with status 1 instead of returning the zero value.
@@ -1327,8 +1318,7 @@ fn :: last case can fail [RFnCase] => Bool
 
 -- A program that builds holds no value that no clause takes (ADR-0040, FR-COMP-046 point 4): the build
 -- checks it (cover.ridgun). The stop stays as a check of the compiler, said as its internal error and
--- naming the function of the program, the holder of alternatives (`program holder`). Up to 1.1.55 it
--- was a run-time error of the program and named `__rg_lambda_0` for alternatives (FINDINGS A153).
+-- naming the function of the program, the holder of alternatives (`program holder`).
 fn :: no match msg String => String
       no match msg holder =  "internal error of the compiler: no clause of '" + (decode literal underscores holder) + "' took the value it was given, though the build checks that every value is taken (ADR-0040)\n"
 
@@ -1470,7 +1460,7 @@ fn :: compute heavy fn set [RFnDef] => RNameMap Bool
         -- A round that changes something marks at least one function, so the count of the
         -- pairs is enough rounds for any program. The limit was 8: in a chain of callers
         -- written in an order where each round marks one, the ninth and later callers stayed
-        -- unmarked, and an agent of such a function ran in the sender (FINDINGS.md, A2).
+        -- unmarked, and an agent of such a function ran in the sender.
         expand heavy fixpoint ref_pairs direct_set (1 + (list len ref_pairs))
 
 -- A field that holds a text or a list (what a copy of the record would copy in full).
@@ -1710,11 +1700,10 @@ fn :: prim type tag id String       => Int
       prim type tag id "Tensor_GPU" =  5
       prim type tag id _            =  0
 
--- The names that give their value away at their one mention, one set for each reason (FINDINGS E37):
--- bound once and mentioned once in the clause (`MoveOnce`'s first set); a tensor a fused expression of
--- the branch that runs reads once (the second, looked at only by the leaves of a fused expression); a
--- name mentioned once in the branch that runs and nowhere outside the guards (the third). Up to 1.1.68
--- one set held the three, the last two told apart by the prefixes "#fz " and "#br " of the names.
+-- The names that give their value away at their one mention, one set for each reason: bound once and
+-- mentioned once in the clause (`MoveOnce`'s first set); a tensor a fused expression of the branch
+-- that runs reads once (the second, looked at only by the leaves of a fused expression); a name
+-- mentioned once in the branch that runs and nowhere outside the guards (the third).
 type RMoveOnce = MoveOnce (RNameMap Bool) (RNameMap Bool) (RNameMap Bool)
 
 fn :: moves in fuse RMoveOnce String => Bool
@@ -1750,10 +1739,7 @@ fn :: move args [RExpr] Int Int RMoveOnce RFnFacts [RExpr] => [RExpr]
         | otherwise => move args as mask (i + 1) once fam (acc :: [move own a once fam])
 
 -- The mentions that take the value: an argument a callee owns, a part of a constructor or of
--- a tuple, an operand of `::`, at any depth through those forms. Up to 1.0.68 only the
--- arguments of `v = f x` moved: a list named once inside the result of a clause
--- (`Acc (add seen s) ([s] :: list)`, `[b] :: env`) was cloned, had two holders and the `::`
--- copied it: the square of the length (docs/compiler/FINDINGS.md, B26).
+-- a tuple, an operand of `::`, at any depth through those forms.
 fn :: move expr RExpr RMoveOnce RFnFacts => RExpr
       move expr (EForm (FFuse code) leaves) once _ =  EForm (FFuse code) (move fuse leaves leaves once [])
       move expr (EForm (FTupleTaken n) (e:[])) once fam =  EForm (FTupleTaken n) [move expr e once fam]
@@ -1812,7 +1798,7 @@ fn :: move owned params [RPattern] Int Int [String] => [String]
       move owned params (_:ps) i mask acc =  move owned params ps (i + 1) mask acc
 
 -- A `mut` binding is a binding as a `let` is: the binds of an inlined call and the tuple of
--- `a, b = e` are `mut` bindings (FINDINGS B30).
+-- `a, b = e` are `mut` bindings.
 fn :: move let stmt names [RStmt] [String] => [String]
       move let stmt names [] acc =  acc
       move let stmt names ((StmtLet v _):ss) acc =  move let stmt names ss (acc :: [v])
@@ -1856,10 +1842,9 @@ fn :: move pick once [String] (RNameMap Int) (RNameMap Int) (RNameMap Bool) => R
         | otherwise => move pick once ns uses binders acc
 
 -- A binding, `let` or `mut`, gives its value to its name: a name that is all the value gives its
--- value away there (`move own`), as an operand of `::` does. Up to 1.1.63 only the value of a
--- `let` was looked at, and not when it was one name: `ys = xs`, `mut ys = xs`, the binds of an
--- inlined call (`:inl-grow:xs = xs`) and the tuple of `ys, j = grow xs k` cloned `xs`, the list
--- had two holders, and `ys :: [k]` copied it every step: the square of the length (FINDINGS B30).
+-- value away there (`move own`), as an operand of `::` does. `ys = xs`, `mut ys = xs`, the binds
+-- of an inlined call (`:inl-grow:xs = xs`) and the tuple of `ys, j = grow xs k` cloned `xs`, the
+-- list had two holders, and `ys :: [k]` copied it every step: the square of the length.
 fn :: move stmt RStmt RMoveOnce RFnFacts => RStmt
       move stmt (StmtMut v (EForm (FFuse code) leaves)) once _ =  StmtMut v (EForm (FFuse code) (move fuse leaves leaves once []))
       move stmt (StmtMut v e) once fam =  StmtMut v (move own e once fam)
@@ -1933,8 +1918,7 @@ fn :: move once case RFnCase String RFnFacts => RFnCase
 -- is checked at run time (`NIsList`). GenTensor accesses check bounds.
 -- @implements FR-COMP-020
 
--- The facts of each function, by its name, made once for the program (`RFnTypeFacts`). Up to 1.1.50
--- each function walked the facts of all the functions (FINDINGS A144).
+-- The facts of each function, by its name, made once for the program (`RFnTypeFacts`).
 fn :: type facts map [RFactOf] (RNameMap RFnTypeFacts) => RNameMap RFnTypeFacts
       type facts map [] acc =  acc
       type facts map ((FactOf f fact):fs) acc =  type facts map fs (name map put acc f (add type fact (name map get acc f no type facts) fact))
@@ -2035,9 +2019,8 @@ fn :: known fn id Int String => Int
           0
 
 -- The number of a function. A name that is not in the program is a fault of the compiler (a
--- pass named a function it did not make): the build stops and says which. Up to 1.0.65 the
--- answer was 0, and the program called function 0: `use of undefined value '@__rg_fn_0'` from
--- LLVM, or a wrong call in the pure encoder (docs/compiler/FINDINGS.md, A1).
+-- pass named a function it did not make): the build stops and says which. `use of undefined
+-- value '@__rg_fn_0'` from LLVM, or a wrong call in the pure encoder.
 fn :: env fn id RNativeEnv String => Int
       env fn id (NativeEnv _ _ _ _ fn_id_map _ _ _ _) fname =  known fn id (str int map lookup fn_id_map fname) fname
 
@@ -2055,7 +2038,7 @@ fn :: lower lent to slots RNativeEnv [RExpr] Int Int RNativeCode => RNativeCode
       lower lent to slots env (_:es) sp idx st =
         lower lent to slots env es sp (idx + 1) (nc emit list st [NLoadImmRaw (unit word), NStoreSlot (sp + idx)] (sp + idx + 1))
 
--- ── 64-bit Int literals (RG-113) ────────────────────────────
+-- ── 64-bit Int literals ────────────────────────────
 -- An immediate Int is tagged as (n * 2) + 1, so NLoadImmInt and NMatchInt only
 -- hold -2^62 .. 2^62 - 1. A wider literal is built at run time as
 -- (n / 2) * 2 + (n - (n / 2) * 2) with NBinOp, whose result every backend
@@ -2141,9 +2124,9 @@ fn :: expr tensor raw kind RNativeEnv RExpr => RElemKind
       expr tensor raw kind env (EForm (FFuse code) leaves) =  fuse leaves kind env (fuse toks code) leaves
       -- `Tensor[Real * n] with v` and `Tensor[Int * n] with v` written in place (in `echo`, in a
       -- text): their kind is their element type, as for a name bound to them; a tensor of other
-      -- elements has none here. The element type is a value the module pass has read (FINDINGS
-      -- E38): up to 1.1.68 the words `Real`, `Int`, `U16`, `U32`, `U8` and `Byte` were matched as
-      -- written, and `Float`, `I64` and the other words of the same types had no kind.
+      -- elements has none here. The element type is a value the module pass has read: up to
+      -- 1.1.68 the words `Real`, `Int`, `U16`, `U32`, `U8` and `Byte` were matched as written,
+      -- and `Float`, `I64` and the other words of the same types had no kind.
       expr tensor raw kind _ (EForm (FTypedTensor e) _) =  number elem kind e
       expr tensor raw kind env (EForm FTensorClone (b:_)) =  expr tensor raw kind env b
       expr tensor raw kind env (EForm FRowSlice (g:_)) =  expr tensor raw kind env g
@@ -2234,9 +2217,8 @@ fn :: lower var expr RNativeEnv String (RNameMap Bool) Int RNativeCode => RNativ
 
 -- A name that is no local, constructor, built-in or function of the program reaches the lowering
 -- only by a fault of the compiler (the checker refuses an unknown name): the build stops and says
--- which. Up to 1.1.37 it became the text of its name, and the program went on with a value nobody
--- wrote (FINDINGS E8). Over the cases of tests/cases every name that reached that text was a
--- function of the program of one parameter or more (148 names, checked on 1.1.38 source).
+-- which. Over the cases of tests/cases every name that reached that text was a function of the
+-- program of one parameter or more (148 names, checked on 1.1.38 source).
 fn :: unresolved name String RNativeCode => RNativeCode
       unresolved name name st =
         echo ("[ridgunc] internal error: the compiler lowers the name '" + name + "', which is no local, constructor, built-in or function of the program. Please report it with the source that gave it.")
@@ -2245,7 +2227,7 @@ fn :: unresolved name String RNativeCode => RNativeCode
 
 -- The built-ins of no operand that are one native instruction: the system and the processor the
 -- program runs on. One table for the name read as a value and for its call without operands; up to
--- 1.1.37 each of the two places compared the two names (FINDINGS E8).
+-- 1.1.37 each of the two places compared the two names.
 fn :: native zero arg String => [RNativeInstr]
       native zero arg "sys_os" =  [NSysOs]
       native zero arg "sys_arch" =  [NSysArch]
@@ -2284,8 +2266,7 @@ fn :: lower value lit eq RNativeEnv RExpr String Int Int (RNameMap Bool) Int RNa
         nc emit list st2 [NStoreSlot sp, NMatchStr sp (env str off env s) (str len s), NJumpIfZero lbl, NClearLocals sp (sp + 1), NLoadImmRaw same, NJump (lbl + 1), NLabel lbl, NClearLocals sp (sp + 1), NLoadImmRaw other, NLabel (lbl + 1)] (sp + 1)
 
 -- What crosses to another agent, copied in the way its type gives (ADR-0041): the value goes to slot
--- sp and `msg_copy` (builtin 170) copies every part of it that is or holds mutable data. Up to 1.1.52
--- only a tensor variable, the result of a call and a tuple of them were copied, one by one.
+-- sp and `msg_copy` (builtin 170) copies every part of it that is or holds mutable data.
 fn :: lower msg copy RNativeEnv Int RExpr (RNameMap Bool) Int RNativeCode => RNativeCode
       lower msg copy env way e bound_locals sp st =
         st1 = lower expr env e bound_locals sp st
@@ -2374,7 +2355,7 @@ fn :: lower field alt none RNativeEnv String Int Int Int RNativeCode => RNativeC
 -- the position in `sp + 1`, the value in `sp + 2`. A field at other positions in other records is
 -- found by the constructor of the record, as a read and a `with` find it (`lower field alt`): up to
 -- 1.1.33 the position in the first record that has the field was written for every record, and
--- `c.timeout_ms = 5` on a `Conn` wrote its `port` (FINDINGS A91).
+-- `c.timeout_ms = 5` on a `Conn` wrote its `port`.
 fn :: lower field put RNativeEnv String RExpr RExpr (RNameMap Bool) Int RNativeCode => RNativeCode
       lower field put env fname base_e val_e bound_locals sp st =
         | env field is alt env fname =>
@@ -2558,7 +2539,7 @@ fn :: msg copy wrap Int RExpr => RExpr
 -- takes a pair as its message, spread over them (4); any other takes the message as it is (1). A
 -- name, a partial call (`agent (triple 100)`) and a lambda (lifted, with its captures first) are
 -- one rule: up to 1.1.34 only the name counted the operands, and `agent (a b => k + a * 10 + b)`
--- stopped at run time with "head of an empty sequence" (FINDINGS E6).
+-- stopped at run time with "head of an empty sequence".
 fn :: agent fn mode RNativeEnv RExpr (RNameMap Bool) => Int
       agent fn mode env (EVar fname) bound_locals =  agent step mode env fname 0 bound_locals
       agent fn mode env (ECall fname args) bound_locals =  agent step mode env fname (list len args) bound_locals
@@ -2583,10 +2564,7 @@ fn :: stateful agent mode RNativeEnv RExpr (RNameMap Bool) => Int
 -- The form of the step of a stateful agent (FR-COMP-009): 7 when it gives (new state, reply), 8
 -- when it gives the new state, which is also the reply. The checker gives it for every step, keyed
 -- by the expression of the step as the facts of what crosses (`msg site key`), and a step of
--- neither form does not build (`agent step form info`). Up to 1.1.66 the lowering read it from the
--- text of the signature of a named step (`:stform:`), and from the checker for a local name or a
--- call; any other step, or one of a variable type, was mode 2, whose result a rule read at run time
--- by looking at the old state, which the step then could not take whole (FINDINGS B31).
+-- neither form does not build (`agent step form info`).
 fn :: step form of agent RNativeEnv RExpr => Int
       step form of agent env fn_e =  facts step form (env type facts env) (msg site key (bare fn_e))
 
@@ -2607,13 +2585,10 @@ fn :: emit indirect2 call Int Int Int Int => [RNativeInstr]
         done_lbl = plain_lbl + 1
         [NMatchTuple fn_slot 2, NJumpIfZero plain_lbl, NTupleGet fn_slot 0, NStoreSlot tmp_sp, NTupleGet fn_slot 1, NStoreSlot (tmp_sp + 1), NMakeList arg1_slot 2, NBinOp 14 (tmp_sp + 1), NStoreSlot (tmp_sp + 1), NListHead (tmp_sp + 1), NStoreSlot (tmp_sp + 2), NListTail (tmp_sp + 1), NStoreSlot (tmp_sp + 3), NMoveSlot (tmp_sp + 2), NStoreSlot (tmp_sp + 1), NMoveSlot (tmp_sp + 3), NStoreSlot (tmp_sp + 2), NMakeAdt (rest tag off) 11 (tmp_sp + 2) 1, NStoreSlot (tmp_sp + 2), NCallIndirect2 tmp_sp (tmp_sp + 1), NJump done_lbl, NLabel plain_lbl, NCallIndirect2 fn_slot arg1_slot, NLabel done_lbl]
 
--- The state of a stateful agent goes to its step at its last mention, as any value does (FINDINGS
--- B26, B30, B31): the pair the mailbox gave (slot sp + 5) and the pair of the state and its flag
--- (sp + 7) are let go once their parts are read, and the state is moved into the call, so the step
--- holds it alone and can grow it in place. Up to 1.1.64 the state was cloned with both pairs still
--- holding it: a step that gave `held :: [i]` copied the list at every message. Up to 1.1.66 a step
--- of mode 2 (its form not known before it ran) kept a hold on the old state for the rule that read
--- its result at run time; every step has its form from the checker now (`step form of agent`).
+-- The state of a stateful agent goes to its step at its last mention, as any value does: the pair
+-- the mailbox gave (slot sp + 5) and the pair of the state and its flag (sp + 7) are let go once
+-- their parts are read, and the state is moved into the call, so the step holds it alone and can
+-- grow it in place.
 fn :: give state ins Int Int Bool => [RNativeInstr]
       give state ins from_slot to_slot keeps_place =
         [NMoveSlot from_slot, NStoreSlot to_slot] :: (state place ins keeps_place from_slot)
@@ -2624,15 +2599,12 @@ fn :: state place ins Bool Int => [RNativeInstr]
       state place ins False _ =  []
       state place ins True slot =  [NLoadImmRaw (unit word), NStoreSlot slot]
 
--- The job of a heavy step is settled here, and only here (FINDINGS A178): a payload whose flag is
--- a job `(tid, handle)` (`(state, (tid, handle))`) has the job awaited, its result read by the form
--- of the step (`step form branch`), the
--- reply sent on the reply channel `r_slot` tagged with the thread that sent the message, and the
--- payload `p_slot` made `(new state, 1)`. A payload whose flag is 0 or 1 has no job and stays.
--- `polls`: a job that is not over leaves the payload as it is and goes to `poll_lbl` (`try receive
--- from`). Slots `b` to `b + 11` and labels `lbl` to `lbl + 4` are its own. Up to 1.1.64 send,
--- receive and try receive each wrote this sequence, and `agent state` and `agent flush` had none:
--- they gave the state from before the job and left it running.
+-- The job of a heavy step is settled here, and only here: a payload whose flag is a job `(tid,
+-- handle)` (`(state, (tid, handle))`) has the job awaited, its result read by the form of the step
+-- (`step form branch`), the reply sent on the reply channel `r_slot` tagged with the thread that
+-- sent the message, and the payload `p_slot` made `(new state, 1)`. A payload whose flag is 0 or 1
+-- has no job and stays. `polls`: a job that is not over leaves the payload as it is and goes to
+-- `poll_lbl` (`try receive from`). Slots `b` to `b + 11` and labels `lbl` to `lbl + 4` are its own.
 fn :: settle step ins Int Int Int Int Int Int Bool Int => [RNativeInstr]
       settle step ins way m_slot r_slot p_slot b lbl polls poll_lbl =
         end_lbl = lbl
@@ -2665,7 +2637,7 @@ fn :: sink flush slots => Int
       sink flush slots =  33
 
 -- The slots of a send to an agent, counted from its first slot: `ask` keeps its message and its
--- agent above them. Up to 1.1.64 `ask` wrote 19 and 20, the bound of the send as it was then.
+-- agent above them.
 fn :: send slots => Int
       send slots =  32
 
@@ -2764,7 +2736,7 @@ fn :: lower agent call RNativeEnv String [RExpr] (RNameMap Bool) Int RNativeCode
         ins_unpack = [NMatchTuple (sp + 1) 3, NJumpIfZero raw_chan_lbl, NTupleGet (sp + 1) 0, NStoreSlot (sp + 2), NTupleGet (sp + 1) 1, NStoreSlot (sp + 3), NTupleGet (sp + 1) 2, NStoreSlot (sp + 4), NCloneSlot (sp + 3), NStoreSlot (sp + 5), NCallBuiltin (call number "chan_recv") (sp + 5) 1, NStoreSlot (sp + 5), NTupleGet (sp + 5) 0, NStoreSlot (sp + 6), NTupleGet (sp + 5) 1, NStoreSlot (sp + 7)]
         ins_stateless = [NMatchInt (sp + 6) 1, NJumpIfZero stateless2_lbl, NCloneSlot sp, NStoreSlot (sp + 8)] :: (emit indirect1 call (sp + 2) (sp + 8) (sp + 13) call1_plain_lbl) :: [NStoreSlot (sp + 8)] :: (copy slot ins reply_way (sp + 8) (sp + 17)) :: [NCloneSlot (sp + 8), NStoreSlot (sp + 9), NCloneSlot (sp + 4), NStoreSlot (sp + 10), NCallBuiltin (call number "chan_send_tagged") (sp + 9) 2, NDropVal, NCloneSlot (sp + 5), NStoreSlot (sp + 9), NCloneSlot (sp + 3), NStoreSlot (sp + 10), NCallBuiltin (call number "chan_send") (sp + 9) 2, NDropVal, NJump done_lbl]
         -- mode 4: the pair is spread over the two operands the step still takes; the step may be a
-        -- function or a closure (a partial call, a lambda with captures), as in mode 1 (FINDINGS E6)
+        -- function or a closure (a partial call, a lambda with captures), as in mode 1
         ins_stateless2 = [NLabel stateless2_lbl, NMatchInt (sp + 6) 4, NJumpIfZero stateful_lbl, NTupleGet sp 0, NStoreSlot (sp + 8), NTupleGet sp 1, NStoreSlot (sp + 9)] :: (emit indirect2 call (sp + 2) (sp + 8) (sp + 13) pair_plain_lbl) :: [NStoreSlot (sp + 8)] :: (copy slot ins reply_way (sp + 8) (sp + 17)) :: [NCloneSlot (sp + 8), NStoreSlot (sp + 9), NCloneSlot (sp + 4), NStoreSlot (sp + 10), NCallBuiltin (call number "chan_send_tagged") (sp + 9) 2, NDropVal, NCloneSlot (sp + 5), NStoreSlot (sp + 9), NCloneSlot (sp + 3), NStoreSlot (sp + 10), NCallBuiltin (call number "chan_send") (sp + 9) 2, NDropVal, NJump done_lbl]
         ins_stateful = [NLabel stateful_lbl] :: (stateful mode check (sp + 6) heavy_lbl st_mode_ok_lbl) :: [NTupleGet (sp + 7) 0, NStoreSlot (sp + 8), NTupleGet (sp + 7) 1, NStoreSlot (sp + 9), NMatchInt (sp + 9) 0, NJumpIfZero st_async_lbl, NCmmDropSlot (sp + 5), NCmmDropSlot (sp + 7)] :: (give state ins (sp + 8) (sp + 9) False) :: [NCloneSlot sp, NStoreSlot (sp + 10)] :: (emit indirect2 call (sp + 2) (sp + 9) (sp + 13) call2_plain_lbl) :: [NStoreSlot (sp + 10)] :: (step form branch (sp + 6) same_sync_lbl split_sync_lbl) :: [NLabel same_sync_lbl, NCloneSlot (sp + 10), NStoreSlot (sp + 8), NCloneSlot (sp + 10), NStoreSlot (sp + 11), NJump save_sync_lbl, NLabel split_sync_lbl, NTupleGet (sp + 10) 0, NStoreSlot (sp + 8), NTupleGet (sp + 10) 1, NStoreSlot (sp + 11), NLabel save_sync_lbl] :: (copy slot ins reply_way (sp + 11) (sp + 17)) :: [NCloneSlot (sp + 4), NStoreSlot (sp + 12), NCallBuiltin (call number "chan_send_tagged") (sp + 11) 2, NDropVal, NLoadImmInt 0, NStoreSlot (sp + 9), NMakeTuple (sp + 8) 2, NStoreSlot (sp + 9), NCloneSlot (sp + 6), NStoreSlot (sp + 8), NMakeTuple (sp + 8) 2, NStoreSlot (sp + 8), NCloneSlot (sp + 3), NStoreSlot (sp + 9), NCallBuiltin (call number "chan_send") (sp + 8) 2, NDropVal, NJump done_lbl, NLabel st_async_lbl] :: (settle step ins reply_way (sp + 6) (sp + 4) (sp + 7) (sp + 20) settle_lbl False 0) :: [NTupleGet (sp + 7) 0, NStoreSlot (sp + 8), NCmmDropSlot (sp + 5), NCmmDropSlot (sp + 7)] :: (give state ins (sp + 8) (sp + 10) True) :: [NCloneSlot sp, NStoreSlot (sp + 11), NMakeTuple (sp + 10) 2, NStoreSlot (sp + 10), NCloneSlot (sp + 2), NStoreSlot (sp + 9), NCallBuiltin (call number "agent_spawn") (sp + 9) 2, NStoreSlot (sp + 10), NCallBuiltin (call number "thread_id") 0 0, NStoreSlot (sp + 9), NMakeTuple (sp + 9) 2, NStoreSlot (sp + 9), NMakeTuple (sp + 8) 2, NStoreSlot (sp + 9), NCloneSlot (sp + 6), NStoreSlot (sp + 8), NMakeTuple (sp + 8) 2, NStoreSlot (sp + 8), NCloneSlot (sp + 3), NStoreSlot (sp + 9), NCallBuiltin (call number "chan_send") (sp + 8) 2, NDropVal, NJump done_lbl]
         ins_heavy = [NLabel heavy_lbl, NMatchInt (sp + 6) 3, NJumpIfZero sink_lbl, NCloneSlot (sp + 2), NStoreSlot (sp + 8), NCloneSlot sp, NStoreSlot (sp + 9), NCallBuiltin (call number "agent_spawn") (sp + 8) 2, NStoreSlot (sp + 10), NCallBuiltin (call number "thread_id") 0 0, NStoreSlot (sp + 9), NMakeTuple (sp + 9) 2, NStoreSlot (sp + 9), NMoveSlot (sp + 7), NStoreSlot (sp + 8), NMakeList (sp + 9) 1, NBinOp 14 (sp + 8), NStoreSlot (sp + 9), NLoadImmInt 3, NStoreSlot (sp + 8), NMakeTuple (sp + 8) 2, NStoreSlot (sp + 9), NCloneSlot (sp + 3), NStoreSlot (sp + 10), NCallBuiltin (call number "chan_send") (sp + 9) 2, NDropVal, NJump done_lbl]
@@ -2774,7 +2746,7 @@ fn :: lower agent call RNativeEnv String [RExpr] (RNameMap Bool) Int RNativeCode
       -- the message and the agent are each made once, in their order, and wait in slots above those
       -- of the send: the send takes the message and one hold on the agent, the receive the other; up
       -- to 1.1.52 the agent was made again for the receive, and `ask 5 to (agent f)` sent to one
-      -- agent and waited on another (FINDINGS A156)
+      -- agent and waited on another
       lower agent call env "ask_to" (msg_e:ag_e:[]) bound_locals sp st =
         m = sp + send slots
         g = m + 1
@@ -3266,7 +3238,7 @@ fn :: pad syscall args [RExpr] => [RExpr]
         | (list len args) >= 7 => args
         | otherwise => pad syscall args (args :: [EInt 0])
 
--- ── Borrowed parameters (TASK-0059) ─────────────────────────
+-- ── Borrowed parameters ─────────────────────────
 -- A parameter is borrowed when every clause matches it with a pattern that
 -- only reads it (a constructor, tuple, `[]`, string or `_` pattern): the
 -- value itself is never bound to a name. The callee then leaves the value
@@ -3361,9 +3333,9 @@ fn :: lower chain RNativeEnv [RExpr] (RNameMap Bool) Int RNativeCode => RNativeC
 fn :: lower call expr RNativeEnv String [RExpr] (RNameMap Bool) Int RNativeCode => RNativeCode
       lower call expr env fname args bound_locals sp st =  args ->
         -- the operand that goes to another thread is copied in its mutable parts, in the way its type
-        -- gives (ADR-0041), for every call the registry names (`thread call message`, FINDINGS E2); up
-        -- to 1.1.34 the copy was written in the lowering of each of `agent`, `agent sink`, `send to`,
-        -- `send through` and `chan send`
+        -- gives (ADR-0041), for every call the registry names (`thread call message`); up to 1.1.34
+        -- the copy was written in the lowering of each of `agent`, `agent sink`, `send to`, `send
+        -- through` and `chan send`
         | _:_ and (not (name set has bound_locals fname)) and (msg operand needs copy env fname args) =>
           lower call expr env fname (msg operand copied env fname args) bound_locals sp st
         | otherwise =>
@@ -3382,9 +3354,7 @@ fn :: lower call expr RNativeEnv String [RExpr] (RNameMap Bool) Int RNativeCode 
             | rec_e:call_args and (env has field env fname) and (env is getter env fname) and (list len call_args) == 0 =>
               lower named field read env fname rec_e bound_locals sp st
             -- `adder 5 10`, with `adder` a function of one parameter that gives a function: the
-            -- type checker reads it as `(adder 5) 10` (`check call sig`), and so does this. Up to
-            -- 1.0.67 the call was lowered with two arguments for a function of one, and the program
-            -- printed the closure instead of 15 (docs/compiler/FINDINGS.md, A12).
+            -- type checker reads it as `(adder 5) 10` (`check call sig`), and so does this.
             | rec_e:call_args and (not (env has field env fname)) and (env fn arity env fname) == 1 and (list len call_args) >= 1 and (not (is upper ident fname)) =>
               lower chain env ([ECall fname [rec_e]] :: call_args) bound_locals sp st
             | otherwise =>
@@ -3478,11 +3448,9 @@ fn :: ein dim ins [String] Int Int String Int => [RNativeInstr]
           p = ein pos (list nth or subs k "") l 0
           [NTensorDim (sp + k) p, NStoreSlot (sp + n + i)] :: (ein dim ins subs sp n lets (i + 1))
 
--- The slots of `@` on Real tensors after r: r + 1 (sum), r + 2 (product), r + 3 (base copy),
--- r + 4 (scratch), then from r + 5 the indices of one read or one write, as many as the largest
--- rank among the operands and the result (`ein frame`). Up to 1.1.36 the indices had the 8 slots from
--- r + 4 and the scratch was r + 12: a rank of 9 or more wrote over the scratch and past the frame,
--- and a contraction of a rank-11 tensor stopped with a segmentation fault (FINDINGS E14).
+-- The slots of `@` on Real tensors after r: r + 1 (sum), r + 2 (product), r + 3 (base copy), r + 4
+-- (scratch), then from r + 5 the indices of one read or one write, as many as the largest rank among
+-- the operands and the result (`ein frame`).
 fn :: ein scratch Int => Int
       ein scratch r =  r + 4
 
@@ -4233,8 +4201,7 @@ fn :: lower expr RNativeEnv RExpr (RNameMap Bool) Int RNativeCode => RNativeCode
         st1 = lower expr list to slots env elems bound_locals sp 0 st
         nc emit st1 (NMakeTuple sp count) (sp + count + 1)
       -- The elements go as they are: the runtime takes the word of each (the bits of a Real) and
-      -- the kind of the words from them (`rg_value_kind`, FINDINGS A52). Up to 1.1.55 each Real
-      -- was turned into its bits here, and the tensor could not know it held Reals.
+      -- the kind of the words from them (`rg_value_kind`).
       lower expr env (ETensor elems) bound_locals sp st =
         count = list len elems
         st1 = lower expr list to slots env elems bound_locals sp 0 st
@@ -4647,7 +4614,6 @@ fn :: lower gen shape value RNativeEnv Int Int Int Int RNativeCode => RNativeCod
 
 -- The code a tensor shape pattern emits (`tensor pat mode`): numeric only, packed bytes, a
 -- GenTensor only (of lists, or of any other type), or both, chosen at run time with `NIsList`.
--- Up to 1.1.68 a letter, `N`, `B`, `L`, `G` or `D` (FINDINGS E38).
 type RTensorPatMode = PatModeNumeric | PatModeBytes | PatModeGenLists | PatModeGen | PatModeEither
 
 fn :: gen tensor pat flag RTensorPatMode => Int
@@ -4826,11 +4792,11 @@ fn :: lower pat list binds RNativeEnv [RPattern] Int Int Bool Int RNativeCode =>
         lower pat list binds env ps (idx + 1) arity True sp st1
       lower pat list binds env (p:ps) idx arity move_args sp st =  move_args ->
         -- A parameter taken apart by a tuple or a constructor pattern is let go once its parts
-        -- have their names, when the clause may empty the parameters and the function owns
-        -- it. Why: the parameter kept the tuple until the function returned, the tuple kept
-        -- its parts, and each part had two holders; a `::` on a list taken out of a pair
-        -- copied the list every time (the string pool, the binds of the type checker: the
-        -- square of the size of the program; docs/compiler/FINDINGS.md, B26).
+        -- have their names, when the clause may empty the parameters and the function owns it.
+        -- Why: the parameter kept the tuple until the function returned, the tuple kept its
+        -- parts, and each part had two holders; a `::` on a list taken out of a pair copied
+        -- the list every time (the string pool, the binds of the type checker: the square of
+        -- the size of the program).
         | True and (pat takes apart p) and (not (borrow bit (env borrow mask env (env fn name env)) idx)) =>
           st1 = lower pat binds env p idx False sp st
           st2 = nc emit st1 (NClearLocals idx (idx + 1)) sp
@@ -5129,12 +5095,10 @@ fn :: fill tail call fns [RNativeFn] (RNameMap Int) [RNativeFn] => [RNativeFn]
         | instrs have tail call fn ins => fill tail call fns fs m ([NativeFn fid nm ar ns (fill tail call instrs ins m [])] :: acc)
         | otherwise => fill tail call fns fs m ([NativeFn fid nm ar ns ins] :: acc)
 
--- OPT-019, one rule for every back end (FINDINGS E16): a tail call to another function jumps into
--- the frame of its callee when the callee is a function of the program whose frame is known here
--- (`cs`, -1 when it is not) and takes the arguments; otherwise it is a call and a return, written
--- here once. Up to 1.1.36 each back end decided it on its own: x86-64 and WebAssembly by the frame
--- (`count >= 0 and cs >= count`), LLVM by the number of the function (`is program fid`), so a
--- change of one rule changed one back end. ARM64 has no jump into another frame yet (arm64.md).
+-- OPT-019, one rule for every back end: a tail call to another function jumps into the frame of
+-- its callee when the callee is a function of the program whose frame is known here (`cs`, -1 when
+-- it is not) and takes the arguments; otherwise it is a call and a return, written here once.
+-- ARM64 has no jump into another frame yet (arm64.md).
 fn :: tail call jumps Int Int Int => Bool
       tail call jumps fid count cs =  (is program fid fid) and count >= 0 and cs >= count
 
@@ -5184,15 +5148,13 @@ fn :: build lib entry wrapper Int       => RNativeFn
       build lib entry wrapper entry_fid =  NativeFn (entry fid) "__rg_entry_main" 0 2 [NCallFn entry_fid 0 (0 - 1), NReturn]
 
 -- A shared library is lowered by the pipeline of a program (`lower kind to native`), with
--- every function a root and reached from outside. Up to 1.1.36 it had a copy of that pipeline
--- without the processor operations, the idem functions, the borrow marks and the step forms
--- (FINDINGS E7).
+-- every function a root and reached from outside.
 fn :: lower library to native RProgram [RFactOf] => RNativeProg
       lower library to native prog infos =  lower kind to native LowerLibrary prog infos
 
 -- The errors of the `arch ::` and `idem ::` declarations stop a shared library as they stop an
 -- executable. This path did not ask for them: a declaration that `build` refuses made a
--- library (docs/compiler/FINDINGS.md, A10).
+-- library.
 fn :: build native so checked RProgram String String [RFactOf] [RTypeError] => Int
       build native so checked prog output_so target_arch infos [] =
         build native so for arch (lower library to native prog infos) output_so target_arch
@@ -5280,12 +5242,11 @@ fn :: filter reachable fndefs [RFnDef] (RNameMap Bool) [RFnDef] => [RFnDef]
 -- The set holds the functions that can be called by their name at run time: a name used as
 -- a value, a text with the name of a function, a call with fewer arguments than parameters.
 -- It is also the set of functions that do not borrow (`borrow_excl`). Two rules keep it
--- exact (docs/compiler/FINDINGS.md, B12):
+-- exact:
 --   only a name of a function goes in (`ar_map` has it): every question asked to the set
 --   is about a function;
 --   a name that is a parameter of the clause is the parameter, not the function: `lower var
---   expr` reads the local first. Up to 1.0.68 a function named like a parameter or a
---   variable anywhere in the program never borrowed.
+--   expr` reads the local first.
 -- A name bound inside the body (a `let`, a parameter of a lambda) still goes in: it is a
 -- function before its binding and a local after, and this walk does not follow the order.
 -- `params`: the names the parameters of the clause bind.
@@ -5513,16 +5474,15 @@ fn :: borrow first masks [RFnDef] (RNameMap Bool) (RNameMap Int) (RNameMap Int) 
       borrow first masks ((FnDef name _ _ cases):fs) excluded ar_map masks =
         borrow first masks fs excluded ar_map (borrow keep mask masks name (fn borrow mask name cases excluded ar_map))
 
--- Functions in `excluded` can be called with owned arguments (function
--- values, partial application, dispatch by name, agents, entry points) or
--- are called in tail position, so they never borrow.
--- A parameter is not borrowed either when a clause gives a part of it away: the part is an
--- operand of `::`, or an argument of a function that owns that argument. Why: the caller of a
--- borrowing function keeps the value, so the part has two holders and a `::` on it copies the
--- list each time (`add new (Acc count items) x = Acc (count + 1) ([x] :: items)` in a loop:
--- the square of the length; docs/compiler/FINDINGS.md, B26). Taking a borrow away changes who
--- owns the arguments of the callers' callers, so the masks are worked out again until none
--- changes; they only lose bits.
+-- Functions in `excluded` can be called with owned arguments (function values, partial
+-- application, dispatch by name, agents, entry points) or are called in tail position, so
+-- they never borrow. A parameter is not borrowed either when a clause gives a part of it
+-- away: the part is an operand of `::`, or an argument of a function that owns that argument.
+-- Why: the caller of a borrowing function keeps the value, so the part has two holders and a
+-- `::` on it copies the list each time (`add new (Acc count items) x = Acc (count + 1) ([x]
+-- :: items)` in a loop: the square of the length). Taking a borrow away changes who owns the
+-- arguments of the callers' callers, so the masks are worked out again until none changes;
+-- they only lose bits.
 fn :: borrow masks [RFnDef] (RNameMap Bool) (RNameMap Int) (RNameMap Int) => RNameMap Int
       borrow masks fns excluded ar_map m =
         borrow put masks fns (borrow settle fns (borrow first masks fns excluded ar_map NameMapEmpty)) m
@@ -5550,13 +5510,13 @@ fn :: idem sink names [RFnDef] (RNameMap Bool) [String] => [String]
         | otherwise => idem sink names fs all acc
 
 -- What is lowered: a program, entered by `main`, or a shared library, whose every function a
--- caller outside it reaches (FINDINGS E7).
+-- caller outside it reaches.
 type RLowerKind = LowerProgram | LowerLibrary
 
 -- The functions the reachability starts from: `main` of a program (docs/lang/spec.md: "the
 -- required entry point"; a program without it is refused before, `build native target after
--- check`; up to 1.1.33 the last function of no arguments became the entry, FINDINGS A97), every
--- function of a library; and the tensors that are shown.
+-- check`; up to 1.1.33 the last function of no arguments became the entry), every function of a
+-- library; and the tensors that are shown.
 fn :: lower roots RLowerKind [RFnDef] [String] => [String]
       lower roots LowerProgram _ show_roots =  ["main"] :: show_roots
       lower roots LowerLibrary user_fns show_roots =  (collect fn names user_fns) :: show_roots

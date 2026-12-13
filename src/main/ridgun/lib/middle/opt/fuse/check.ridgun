@@ -34,7 +34,7 @@ fn :: fuse check done [RFuseTok] String [String] (RType, [RTypeError]) [RTypeErr
           | fuse reduces toks => elem ->
             | TyReal => TyReal
             -- elements whose type is not known are said by the walk, and the result is not known
-            -- either: no second error where it is used (FINDINGS E29, A106)
+            -- either: no second error where it is used
             | TyUnknown => TyUnknown
             | otherwise => TyInt
           | nout == 0 => tensor_ty
@@ -56,13 +56,11 @@ fn :: fuse result dims [RFuseTok] [RType] String => [String]
       fuse result dims [] _ _ =  []
 
 -- The kind of number an element type is (`RElemKind`: a Real, an integer of 64 bits, U8, U16, U32),
--- `Nothing` when it is not a number. Up to 1.1.68 a text: `R`, `N`, the name of a packed type, or the
--- empty text (FINDINGS E38). A number that has not met a tensor yet is `?i` (an Int),
--- `?r` (a Real) or `#n` (the integer n written in the expression).
--- A tensor whose element type is not known (a parameter typed `Tensor`) is in no class: the code of
--- what reads its elements depends on that type, which a tensor does not carry at run time (FR-COMP-020
--- §7). Up to 1.1.36 it was read as `N` (64-bit integers), and a tensor of `Real` gave the bits of its
--- numbers (FINDINGS E29).
+-- `Nothing` when it is not a number. `R`, `N`, the name of a packed type, or the empty text. A number
+-- that has not met a tensor yet is `?i` (an Int), `?r` (a Real) or `#n` (the integer n written in the
+-- expression). A tensor whose element type is not known (a parameter typed `Tensor`) is in no class:
+-- the code of what reads its elements depends on that type, which a tensor does not carry at run time
+-- (FR-COMP-020 §7).
 fn :: fuse elem class RType => Maybe RElemKind
       fuse elem class TyReal =  Some KindReal
       fuse elem class TyInt =  Some KindInt
@@ -96,7 +94,7 @@ fn :: classes differ (Maybe RElemKind) (Maybe RElemKind) => Bool
       classes differ _ _ =  False
 
 -- What needs tensors of numbers and got another one says which: a tensor whose element type is not
--- known asks for that type (FR-COMP-020 §7, FINDINGS E29).
+-- known asks for that type (FR-COMP-020 §7).
 fn :: numbers needed message String RType => String
       numbers needed message what TyUnknown =  unknown elem message what
       numbers needed message what e =  what + " needs tensors of numbers, got a tensor of " + (rtype to str e)
@@ -334,11 +332,10 @@ fn :: fuse fn leaf facts walk [RExpr] [RType] String (RNameMap [RTypeBind]) [RTy
 -- Every tensor read has the element type of the result; a number is an Int (a Real for tensors of
 -- Real); a tensor of Real takes + - * / only; the subscripts of every read fit those of the result.
 -- An index (`t_(index)`) is an expression of its own: its tensors agree among themselves and are
--- integers, and the tensor it reads has the type of the expression around it.
--- A tensor a loop reads under a name that is no local (`a_i + seed_i`, with `seed` a function
--- with no parameters) is the result of that function: it gets the fact of the result of a
--- call (`()seed`), which says of what its elements are. Without it the loop read the tensor
--- as whole numbers of 64 bits: the LLVM back end did not build the program, the others gave
--- wrong elements (up to 1.0.91; FINDINGS A48, A49).
+-- integers, and the tensor it reads has the type of the expression around it. A tensor a loop reads
+-- under a name that is no local (`a_i + seed_i`, with `seed` a function with no parameters) is the
+-- result of that function: it gets the fact of the result of a call (`()seed`), which says of what
+-- its elements are. Without it the loop read the tensor as whole numbers of 64 bits: the LLVM back
+-- end did not build the program, the others gave wrong elements (up to 1.0.91).
 fn :: fuse fn leaf facts [RExpr] String (RNameMap [RTypeBind]) ([RType], [RTypeError]) [RTypeError] => [RType] [RTypeError]
       fuse fn leaf facts leaves fn_name locals (tys, errs) acc =  (tys, errs :: (fuse fn leaf facts walk leaves tys fn_name locals acc))

@@ -1,12 +1,12 @@
--- The walk of a body: the equations of each expression, given to `unify` (ADR-0029 step 2, TASK-0116).
--- It is a file of the module `infer` (lib/infer/); the entry file is lib/infer/mod.ridgun.
+-- The walk of a body: the equations of each expression, given to `unify` (ADR-0029 step 2). It is a
+-- file of the module `infer` (lib/infer/); the entry file is lib/infer/mod.ridgun.
 --
 -- The checker walks each function that calls a lifted lambda or set of alternatives
 -- (`__rg_lambda_<k>`), with its signature: a call of a lifted function walks the clauses of that
 -- function there, once, with an unknown for each parameter and one for its result, in the same
 -- solution as the function that holds it. What the call gives, what the clauses do and what the
--- result must be all meet in `unify`, so the order of the branches does not decide the type
--- (RG-125, FINDINGS A58). The solved types become the signatures of the lifted functions.
+-- result must be all meet in `unify`, so the order of the branches does not decide the type. The
+-- solved types become the signatures of the lifted functions.
 --
 -- The checker gives `look`: the signature of a top-level name for a number of arguments, with
 -- `IVar "_…"` where it does not know (renewed as an unknown at each use, so less is known and

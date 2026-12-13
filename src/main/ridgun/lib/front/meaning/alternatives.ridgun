@@ -38,9 +38,7 @@ module :: alternatives
 -- What a pattern of the tuple is at one position: a name, `_`, or another pattern: its number, to tell
 -- two patterns apart, and the names it binds. The number is given in the order the patterns are met
 -- (`slot number`): equal patterns have one number. Each tool reads its patterns its own way, the
--- compiler as nodes and `stable format` as texts, and numbers them with `slot number`. Up to 1.1.68.20
--- the slot held a text, which the compiler wrote from its pattern to compare two (`pattern key`,
--- FINDINGS E43).
+-- compiler as nodes and `stable format` as texts, and numbers them with `slot number`.
 type AlternativeSlot = SlotName String | SlotWild | SlotOther Int [String]
 
 -- The place of a value among the values met, counted from i, if it was met.

@@ -109,13 +109,11 @@ op :: config of values [StableValue] => StableConfig
 
 -- ── The values of a build file (FR-TOOL-007, ADR-0038) ──────────────
 -- `stable` reads no build file itself (`build.ridgun`, a plugin file, `omni.lock`): `ridgunc values`
--- reads it with the parser of the compiler and writes its values, one line each:
--- `<start>-<end> <name> = <literal>`, the bytes of the file the value takes, its name with its words
--- apart and its literal as the lexer reads it, which `stable` reads with the lexer (`written texts`);
--- or `<start>-<end> <name> is code at <place>` for a body that is code. They go to a file of
--- `.stable`: `sys exec` gives the status of a program, not what it prints. Up to 1.1.44 `stable`
--- found a value by looking for a line that started with its name, and a value written on the line
--- after its name, valid Ridgun, was taken for missing (FINDINGS E33).
+-- reads it with the parser of the compiler and writes its values, one line each: `<start>-<end>
+-- <name> = <literal>`, the bytes of the file the value takes, its name with its words apart and its
+-- literal as the lexer reads it, which `stable` reads with the lexer (`written texts`); or
+-- `<start>-<end> <name> is code at <place>` for a body that is code. They go to a file of `.stable`:
+-- `sys exec` gives the status of a program, not what it prints.
 type StableValue = StableValue String String Int Int | StableCode String String
 
 op :: values of file String => [StableValue]
@@ -1096,8 +1094,7 @@ op :: dependencies declaration [String] => String
       dependencies declaration deps =  "fn :: dependencies => [String]\n      dependencies =  [" + (format dep items deps) + "]\n"
 
 -- `stable add` changes the bytes of the list the parser read (FR-TOOL-007 point 4), whatever its
--- header and its layout; a file without the list gets the declaration at its end. Up to 1.1.44 the
--- line that started with `dependencies` was written again, and a list on the next line was not seen.
+-- header and its layout; a file without the list gets the declaration at its end.
 op :: write dependencies [String] => ()
       write dependencies deps =
         | not (file exists (build file)) => write file (build file) (dependencies declaration deps) -> ()
@@ -1341,11 +1338,11 @@ op :: stamp entries [String] in String top Bool => [String]
         stamp entry full name e top at_top then rest
 
 -- The sources a build reads, folder by folder in name order; ./target and ./.git are left out.
--- ./.stable/deps is read on purpose (docs/compiler/FINDINGS.md, B21): the libraries a build
--- reads are there, and tests and scripts write them without `stable deps`, also twice in one
--- second. A stamp `stable deps` would keep, or the size and time of each file, would miss such
--- a change and `stable run` would start an old program. The cost is small: 162 files and
--- 3.8 MB in Vonkeep add 70 ms to a `stable run`.
+-- ./.stable/deps is read on purpose: the libraries a build reads are there, and tests and
+-- scripts write them without `stable deps`, also twice in one second. A stamp `stable deps`
+-- would keep, or the size and time of each file, would miss such a change and `stable run`
+-- would start an old program. The cost is small: 162 files and 3.8 MB in Vonkeep add 70 ms to
+-- a `stable run`.
 op :: stamp files in String top Bool => [String]
       stamp files in dir top at_top =  stamp entries (list sort texts (list dir dir)) in dir top at_top
 
@@ -1651,9 +1648,8 @@ fn :: declared names of lines [String] [String] => [String]
 
 -- The names the files declare. `fn ::`, `arch ::`, `idem ::`: the words up to the first type.
 -- `op ::`: its name has its parameters between its words (`op :: seal Page with aes round`),
--- so each run of words between two parameters is a name: a call has each run whole
--- (`seal p with aes round`). Up to 1.0.82 an `op ::` gave no name, and an operation whose
--- name is a part of one counted as called where the `op` was called (FINDINGS A42).
+-- so each run of words between two parameters is a name: a call has each run whole (`seal p
+-- with aes round`).
 fn :: declared names of files [String] [String] => [String]
       declared names of files [] acc =  acc
       declared names of files (f:fs) acc =
@@ -1786,8 +1782,7 @@ fn :: cpu ops not called [String] String [String] [String] => [String]
         | otherwise => cpu ops not called ns code names (acc :: [n])
 
 -- 34 is `"`, 39 is `'`, 92 the backslash before a character of a text, 45 the `-` of a
--- comment, 123 and 125 the braces. Up to 1.0.82 a text in single quotes was read as code, so
--- the name of an operation inside it counted as a call (docs/compiler/FINDINGS.md, A42).
+-- comment, 123 and 125 the braces.
 fn :: code scan step String Int Int Int String Int => String
       code scan step l i n 1 acc 92 =  code scan l (i + 2) n 1 acc
       code scan step l i n 1 acc 34 =  code scan l (i + 1) n 0 (acc + " ")
@@ -1825,10 +1820,9 @@ fn :: code of lines [String] String => String
       code of lines (l:ls) acc =  code of lines ls (acc + (code of line l) + "\n")
 
 -- An operation has a test when the code of a test file calls it: the name as whole words,
--- outside comments and texts, and not as a part of the longer name of another function
--- (`aes round` inside `aes round keys`). Up to 1.0.78 it was a search of the name in the text
--- of the test files, so a name in a comment passed (docs/compiler/FINDINGS.md, A27).
--- `tests`: the text of the test files. `names`: the names declared in the sources and the tests.
+-- outside comments and texts, and not as a part of the longer name of another function (`aes
+-- round` inside `aes round keys`). `tests`: the text of the test files. `names`: the names
+-- declared in the sources and the tests.
 fn :: cpu ops without a test [String] String [String] [String] => [String]
       cpu ops without a test ops tests names acc =  cpu ops not called ops (code of lines (str split tests "\n") "") names acc
 

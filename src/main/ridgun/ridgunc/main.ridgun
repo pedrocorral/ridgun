@@ -28,8 +28,7 @@ import back.out.emit
 import back.gen.cpuops
 import common.names
 -- The source of ridgunc itself, by the end of its path: `ridgunc.ridgun` or `ridgunc/main.ridgun`, after
--- a `/` or alone. Up to 1.1.33 a part of the path was enough, and a program `myridgunc.ridgun` given
--- to `ridgunc run` printed the help (FINDINGS A108).
+-- a `/` or alone.
 fn :: is ridgunc script String => Bool
       is ridgunc script p =  (path ends with file p "ridgunc.ridgun") or (path ends with file p "ridgunc/main.ridgun") or (path ends with file p "ridgunc.rg") or (path ends with file p "ridgunc/main.rg")
 
@@ -385,10 +384,7 @@ fn :: run cli build on SysOs Bool String String => ()
 fn :: run cli build Bool String String => ()
       run cli build strict_mode input_path output_bin = run cli build on (host os) strict_mode input_path output_bin
 
--- The words of `build`, read in any order (FINDINGS A108). Up to 1.1.33 each order of the words was a
--- clause of its own (20 clauses): an order not written took an option for the file (`build --target
--- x86_64-linux --so lib.ridgun` built a file `--so`), and a word that is no option (`--stirct`) was
--- taken for the file to build, with no word.
+-- The words of `build`, read in any order.
 type BuildWords = bw_kind: String, bw_target: String, bw_input: String, bw_output: String, bw_error: String
 
 fn :: read build words [String] BuildWords => BuildWords

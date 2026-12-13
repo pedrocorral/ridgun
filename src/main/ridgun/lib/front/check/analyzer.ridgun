@@ -277,8 +277,8 @@ fn :: rev analysis errs [RAnalysisError] [RAnalysisError] => [RAnalysisError]
       rev analysis errs [] acc = acc
       rev analysis errs (x:xs) acc = rev analysis errs xs ([x] :: acc)
 
--- A parameter that holds a channel or an agent, by its declared type (a type is a value, FINDINGS E38;
--- up to 1.1.68 its text was read, and `Actor`, the old word of an agent, was not taken).
+-- A parameter that holds a channel or an agent, by its declared type (a type is a value; up to 1.1.68
+-- its text was read, and `Actor`, the old word of an agent, was not taken).
 fn :: is chan or agent param ty RType => Bool
       is chan or agent param ty (TyVar w) =  is chan or agent word w
       is chan or agent param ty (TyCon w _) =  is chan or agent word w
@@ -330,7 +330,7 @@ fn :: mark sent expr vars RExpr (RNameMap Bool) (RNameMap Bool) => RNameMap Bool
 
 -- What goes to another thread by value is moved: the message of a send (`send m to a`, `ask m to
 -- a`, `send m through ch`) and the first state of an agent, the operand the registry names
--- (`thread call message`, FINDINGS E2). Up to 1.1.34 a list here had the sends but not `ask_to`.
+-- (`thread call message`).
 fn :: mark channel sent String [RExpr] (RNameMap Bool) (RNameMap Bool) => RNameMap Bool
       mark channel sent callee v mut_vars moved =  (thread call message callee (list len v)) ->
         | k and k >= 0 => mark sent expr vars (list nth or v k EUnit) mut_vars moved
@@ -395,9 +395,8 @@ fn :: build where edges [RWhereBind] Int (RNameMap Int) String => [RDagEdge] [RA
         e_rest = build where edges wbs (j + 1) prods fn_name
         merge edges and errs e_here e_rest
 
--- The edges of a where-block by the number of the binding they leave, each list in the order of
--- the edges; the number is the key, in text (as `infer` keys its unknowns). Up to 1.1.50 each step of
--- a walk read the whole list of edges, and `visited` was a list (ADR-0018 note of 1.1.51).
+-- The edges of a where-block by the number of the binding they leave, each list in the order of the
+-- edges; the number is the key, in text (as `infer` keys its unknowns).
 fn :: dag adjacency [RDagEdge] (RNameMap [Int]) => RNameMap [Int]
       dag adjacency [] m =  m
       dag adjacency ((DagEdge src dst):es) m =  dag adjacency es (name map put m (int to str src) ((name map get m (int to str src) []) :: [dst]))
@@ -447,9 +446,7 @@ fn :: collect bind accesses RWhereBind (RNameMap RFnSummary) => RNameSeq RNameSe
 -- ── Disjoint Slice & Parallel Mutation Conflict Check ────────
 
 -- Two writes of `var` go to two places when their indices differ at some position they both have:
--- `out[0, 0]` and `out[0, 1]` are two places; `out[0]` (a row) and `out[0, 1]` are not. Up to 1.1.34
--- only the first index was compared, and `out[0, 0]` with `out[0, 1]` was said to conflict (FINDINGS
--- E20; the spec writes `|| expr -> out[i, j]`).
+-- `out[0, 0]` and `out[0, 1]` are two places; `out[0]` (a row) and `out[0, 1]` are not.
 fn :: are disjoint slices String RWhereBind RWhereBind => Bool
       are disjoint slices var (WhereBind _ t1 is1) (WhereBind _ t2 is2) =  t1 == var and t2 == var and (indices differ is1 is2)
 

@@ -131,8 +131,7 @@ fn :: arm64 rt entry String => [Int]
       arm64 rt entry "str_interp" =  (arm64 ldr base 0 0) :: arm64 ret
       -- rg_pack_seq: NOP ; RET (X0 holds frame ptr)
       arm64 rt entry "pack_seq" =  arm64 nop :: arm64 ret
-      -- rg_as_bool: UBFX X0, X0, #bool bit, #1 ; RET (1 for True, 0 for False). Up to 1.1.36 it
-      -- read bit 1, which True and False both have (FINDINGS E13).
+      -- rg_as_bool: UBFX X0, X0, #bool bit, #1; RET (1 for True, 0 for False).
       arm64 rt entry "as_bool" =  (u32 le (arm64 ubfx bit 0 0 (bool bit))) :: arm64 ret
       -- rg_match_int: branch to 0x401220 (+94 words from slot 21)
       arm64 rt entry "match_int" =  (arm64 b 4198944 (rt slot vaddr "match_int")) :: arm64 nop
@@ -160,8 +159,7 @@ fn :: arm64 rt entry String => [Int]
       arm64 rt entry "adt_field" =  (u32 le 4167113216) :: arm64 ret
       -- rg_adt_set: STR X2, [X0, X1, LSL #3] ; RET
       arm64 rt entry "adt_set" =  (u32 le 4162918914) :: arm64 ret
-      -- rg_not: EOR X0, X0, #bool mask ; RET (True and False change places). Up to 1.1.36
-      -- EOR #2, which made 4 and 0 of them (FINDINGS E13).
+      -- rg_not: EOR X0, X0, #bool mask; RET (True and False change places).
       arm64 rt entry "bool_inv" =  (u32 le (arm64 bit imm (arm64 eor op) 0 0 (bool bit))) :: arm64 ret
       -- rg_out: MOVZ X0, #0 ; RET
       arm64 rt entry "out" =  (u32 le (arm64 movz 0 0 0)) :: arm64 ret
@@ -492,10 +490,9 @@ fn :: arm64 encode instr RNativeInstr Int Int Int Int [RLabelEntry] [RLabelEntry
         (arm64 ldr slot 0 slot) :: (u32 le (arm64 bit imm (arm64 and op) 0 0 (int tag bit)))
       arm64 encode instr (NIsPrim slot PrimBool) _ _ _ _ _ _ =
         (arm64 ldr slot 0 slot) :: (u32 le (arm64 clear bit imm (arm64 and op) 0 0 (bool bit))) :: (u32 le (arm64 cmp imm 0 (false word))) :: (u32 le 2594117600)
-      -- A type on the heap, as on x86-64: 1 for a word that is an address (not 0, its low bits
-      -- clear: CBZ and B.NE go past the end with 0) whose heap tag is the type's (LDR X1, [X1];
-      -- CMP X1, #tag; CSET X0, EQ). Up to 1.1.36 one clause for each type, which compared X0 (0)
-      -- in place of the tag, tested four low bits, and took a 0 word to the comparison (FINDINGS E13).
+      -- A type on the heap, as on x86-64: 1 for a word that is an address (not 0, its low bits clear:
+      -- CBZ and B.NE go past the end with 0) whose heap tag is the type's (LDR X1, [X1]; CMP X1, #tag;
+      -- CSET X0, EQ).
       arm64 encode instr (NIsPrim slot p) _ _ _ _ _ _ =
         (arm64 ldr slot 1 slot) :: (u32 le (arm64 movz 0 0 0)) :: (u32 le (arm64 cbz 1 24)) :: (u32 le (arm64 low bits imm (arm64 ands op) 31 1 (heap pointer bits))) :: (u32 le (arm64 bne 16)) :: (u32 le 4181721121) :: (u32 le (arm64 cmp imm 1 (heap tag of prim p))) :: (u32 le 2594117600)
       arm64 encode instr (NMatchAdt slot off len arity) cur_vaddr _ _ rodata_vaddr _ _ =
@@ -608,7 +605,7 @@ fn :: arm64 encode instrs [RNativeInstr] Int Int Int Int [RLabelEntry] [RLabelEn
 
 -- A slot is reached as `sp + 8 * slot`, the 12-bit unsigned offset of ADD (`arm64 lea slot`): a
 -- function of more slots would read and write other slots, so the build stops and names it
--- (ADR-0032 rule 7; backend-inventory row 25; FINDINGS A76).
+-- (ADR-0032 rule 7; backend-inventory row 25).
 fn :: arm64 max slots => Int
       arm64 max slots =  4096 / 8
 
@@ -624,11 +621,11 @@ fn :: arm64 encode fns [RNativeFn] Int [RLabelEntry] [Int] => [Int]
           fn_bytes = arm64 reached name fn_vaddr (scan offset sr) instrs lbl_table (arm64 encode instrs instrs (fn_vaddr + 72) fn_vaddr num_slots rodata_vaddr lbl_table fn_table pro)
           arm64 encode fns rest rodata_vaddr fn_table (acc :: fn_bytes)
 
--- Every branch reaches the place it jumps to; otherwise the build stops and names the function
--- (FINDINGS E31): up to 1.1.36 the offset wrapped and the branch jumped elsewhere. A
--- conditional branch (`NJumpIfZero`, `NJumpIfNonZero`) jumps inside its function, so only in a
--- function longer than `arm64 cond reach` can one fall short, and only there are they measured
--- (`arm64 far jump`). `B` and `BL` jump to the runtime at the start of the text or to another
+-- Every branch reaches the place it jumps to; otherwise the build stops and names the
+-- function: up to 1.1.36 the offset wrapped and the branch jumped elsewhere. A conditional
+-- branch (`NJumpIfZero`, `NJumpIfNonZero`) jumps inside its function, so only in a function
+-- longer than `arm64 cond reach` can one fall short, and only there are they measured (`arm64
+-- far jump`). `B` and `BL` jump to the runtime at the start of the text or to another
 -- function: a function that ends nearer than `arm64 call reach` to that start holds none that
 -- falls short.
 fn :: arm64 reached String Int Int [RNativeInstr] [RLabelEntry] [Int] => [Int]
@@ -686,11 +683,10 @@ fn :: emit arm64 elf kind Int RNativeProg => [Int]
 fn :: emit arm64 elf RNativeProg => [Int]
       emit arm64 elf nprog       =  emit arm64 elf kind 2 nprog
 
--- ── What the ARM64 runtime does not have yet (TASK-0096) ──
--- The operations whose runtime slot is a stub (`NOP ; RET`, `MOVZ X0, #0 ; RET`) or that the
--- encoder writes as a NOP or a zero. A program that uses one is refused, and the build names them:
--- a back end never writes a NOP for an operation it does not have (FINDINGS A98). Up to 1.1.33 the
--- build gave a file, and the program ran and printed nothing.
+-- ── What the ARM64 runtime does not have yet ──
+-- The operations whose runtime slot is a stub (`NOP; RET`, `MOVZ X0, #0; RET`) or that the encoder
+-- writes as a NOP or a zero. A program that uses one is refused, and the build names them: a back
+-- end never writes a NOP for an operation it does not have.
 fn :: arm64 missing ops [RNativeFn] [String] => [String]
       arm64 missing ops [] acc =  acc
       arm64 missing ops ((NativeFn _ name _ _ instrs):fs) acc =

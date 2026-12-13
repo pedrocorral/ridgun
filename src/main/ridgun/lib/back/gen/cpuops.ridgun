@@ -161,7 +161,6 @@ fn :: cpu variant check String String Int [String] [String] => [String]
       cpu variant check name arch by v acc =
         -- the processor and the number of groups are checked first, whatever the body names: up to
         -- 1.0.65 a variant without instructions passed with any processor name and any `by`
-        -- (docs/compiler/FINDINGS.md, A6 and A7)
         | arch != "x64" and arch != "arm64" => acc :: ["processor operation '" + name + "': a variant is for x64 or arm64, not for '" + arch + "'"]
         | by != 1 and by != 2 and by != 4 => acc :: ["processor operation '" + name + "': a variant takes 1, 2 or 4 groups at once, not " + (int to str by) + " ('by " + (int to str by) + "')"]
         | otherwise => (arch, v) ->
@@ -189,8 +188,7 @@ fn :: cpu variant errors (RNameMap RFnDef) [String] [RTypeError] => [RTypeError]
 
 -- A type is compared by value unless it holds a function (`=>`) or a type of another thread (`is
 -- thread type`, builtins.ridgun) as one of its words: `[Agent Int Int]` holds an agent, `AgentInfo` is
--- a type of the program. Up to 1.1.35 a text test refused every type whose name holds `Agent` or
--- `Channel` (FINDINGS E9).
+-- a type of the program.
 fn :: idem param errors String [RType] [RTypeError] => [RTypeError]
       idem param errors _ [] acc =  acc
       idem param errors name (p:ps) acc =
@@ -214,8 +212,7 @@ fn :: idem errors (RNameMap RFnDef) [String] [RTypeError] => [RTypeError]
 fn :: idem names [RFnDef] [RFnDef] [String] => [String]
       idem names [] _ acc =  acc
       -- one walk: a marker `f_idemmark_v0` stands right after `f` (`expand idem decl`), so the
-      -- markers give the names in the order of the program. Up to 1.0.66 each function asked
-      -- the whole list for its marker: the square of the number of functions, three times a build.
+      -- markers give the names in the order of the program.
       idem names ((FnDef name _ _ _):fs) all acc =  (fn role name) ->
         | RoleOf f PartIdemMarker => idem names fs all (acc :: [f])
         | otherwise => idem names fs all acc
@@ -259,10 +256,8 @@ fn :: cpu calls in list [RExpr] (RNameMap Int) [String] => [String]
       cpu calls in list [] _ acc =  acc
       cpu calls in list (e:es) ops acc =  cpu calls in list es ops (cpu calls in e ops acc)
 
--- A call is found at any depth: inside a form, a condition, an operand, an alternative
--- (`expr kids`, ast.ridgun 14). Up to 1.1.61 only calls, tuples and blocks were walked, and the
--- parts of a form were not: a call inside `t_(r,) = f t_(r,) k` was not found once the row was a
--- form (ADR-0043), and its unit was not built (FINDINGS A170).
+-- A call is found at any depth: inside a form, a condition, an operand, an alternative (`expr
+-- kids`, ast.ridgun 14).
 fn :: cpu calls in RExpr (RNameMap Int) [String] => [String]
       cpu calls in (ECall name args) ops acc =
         | name map has ops name => cpu calls in list args ops (acc :: [name])
@@ -302,7 +297,7 @@ fn :: cpu tensor dims type Int [String] => CpuTy
 
 -- The width of an element as a power of two of bytes: `U8` (and `Byte`) 0, `U16` 1, `U32` 2, a word
 -- of 64 bits 3 (`U64`, the same type as `Int` once the built-in words have their meaning, `decl elem
--- type`: up to 1.1.68 the text was read and `Tensor[Int * 4]` was no group, FINDINGS E38).
+-- type`: up to 1.1.68 the text was read and `Tensor[Int * 4]` was no group).
 fn :: cpu elem lg RType => Int
       cpu elem lg (TyVar "U8") =  0
       cpu elem lg (TyVar "U16") =  1
@@ -424,8 +419,6 @@ fn :: cpu loop move String RExpr Bool => Int
 --     (`CvLanes`), and a number parameter of an operation at width g is g numbers too.
 --   - A group that goes round (the state of a hash: each row needs the one before) keeps the
 --     loop one row a turn.
--- Up to 1.0.83 any group parameter kept the loop one row a turn, so a counter loop never
--- took a `by n` variant, and nothing said so (ADR-0017, "As built (1.0.84)").
 
 -- How a parameter moves at each turn: 0 stays, 1 one more, -1 the count, 99 anything else.
 fn :: cpu loop moves [String] [RExpr] Int Int [Int] => [Int]
@@ -529,7 +522,7 @@ fn :: cpu fn ret RFnDef => RType
 
 -- The result of an operation is a group or several groups. A table or an Int is a type the
 -- reader knows, so `cpu any bad` let it pass, and the build stopped later with a message that
--- blamed the value of the body (docs/compiler/FINDINGS.md, A8).
+-- blamed the value of the body.
 fn :: cpu all groups [CpuTy] => Bool
       cpu all groups [] =  True
       cpu all groups ((CtGrp _ _):ts) =  cpu all groups ts
@@ -1155,8 +1148,7 @@ fn :: cpu call args [CpuTy] [CpuVal] Int [String] CpuGen => [String] CpuGen
 
 -- The arguments are checked against the parameters here. The type check does not know the size
 -- of the group that `group pick` or `group as` gives, and LLVM takes a call whose argument
--- types are not those of the function: the program ran with a wrong value and no message
--- (docs/compiler/FINDINGS.md, A9).
+-- types are not those of the function: the program ran with a wrong value and no message.
 fn :: cpu call CpuCtx String ([CpuVal], CpuGen) => CpuVal CpuGen
       cpu call ctx name (args, st) =
         | not (cpu args fit (cpu wide types (cpu types of (cpu fn params (cpu find fn (cx_fns ctx) name))) (cx_g ctx)) args) =>
@@ -1635,8 +1627,6 @@ fn :: cpu feature sets (RNameMap RFnDef) [String] Int [String] => [String]
 
 -- Every parameter moves in a way a wide turn has (it stays, goes up by one, or is the count),
 -- and a group stays: a group that goes round (the state of a hash) needs the row before it.
--- Up to 1.0.83 a loop with any group parameter went one row at a time, so a loop with a
--- group that only stays (the `iv` of a counter mode) never took a `by n` variant.
 fn :: cpu wide moves fit [CpuTy] [Int] => Bool
       cpu wide moves fit [] [] =  True
       cpu wide moves fit ((CtGrp _ _):ts) (m:ms) =  m == 0 and (cpu wide moves fit ts ms)
@@ -1783,16 +1773,15 @@ fn :: fn defs build errors [RFnDef] => [RTypeError]
 
 -- What stops the build of a program that has no type errors: the errors of its processor
 -- operations (`arch ::`) and of its `idem ::` functions. One place for them: the build of an
--- executable, the build of a shared object and `ridgunc check` all ask here, so that `check`
--- does not pass a program a build then refuses (FR-COMP-034 point 9). Each is said at the place of
--- the function that holds it (`build errors text`, FINDINGS A146).
+-- executable, the build of a shared object and `ridgunc check` all ask here, so that `check` does
+-- not pass a program a build then refuses (FR-COMP-034 point 9). Each is said at the place of the
+-- function that holds it (`build errors text`).
 fn :: program build errors RProgram => [String]
       program build errors prog =  build errors text prog (fn defs build errors (program fn defs prog))
 
 -- `locals` are the names a clause binds (parameters, `x = ...`, `where`). Such a name is the
 -- local in that clause, not the function, and it keeps its name: the patterns and the bindings
--- are not renamed, so a renamed read found no local and gave the function instead
--- (docs/compiler/FINDINGS.md, A11).
+-- are not renamed, so a renamed read found no local and gave the function instead.
 
 -- ── Processor operations (FR-COMP-034, ADR-0017) ────────────
 -- A processor operation `f` (parser.ridgun) becomes two functions:
@@ -1833,8 +1822,7 @@ fn :: lower kind to native RLowerKind RProgram [RFactOf] => RNativeProg
       lower kind to native kind (Program fns tys dp faults) infos =
         lower cpu program to native kind (Program fns tys dp faults) infos (cpu operation names fns fns [])
 
--- The names `emit elf for target` knows, and the two of the pure x86-64 encoder. Up to 1.0.64
--- any other word after `--target` gave an x86-64 ELF without a word.
+-- The names `emit elf for target` knows, and the two of the pure x86-64 encoder.
 fn :: file for format String String RNativeProg => [Int]
       file for format "elf" "X86_64" nprog   =  emit x8664 elf nprog
       file for format "elf" "Arm64" nprog    =  arm64 checked nprog (n => emit arm64 elf n)
@@ -1845,8 +1833,8 @@ fn :: file for format String String RNativeProg => [Int]
       file for format "wasm" _ nprog         =  emit wasm module nprog
       file for format _ _ _                  =  []
 
--- An ARM64 file is written only for a program that uses what the ARM64 runtime has
--- (`arm64 missing ops`); otherwise the build stops and names what it lacks (FINDINGS A98).
+-- An ARM64 file is written only for a program that uses what the ARM64 runtime has (`arm64
+-- missing ops`); otherwise the build stops and names what it lacks.
 fn :: arm64 checked RNativeProg (RNativeProg => [Int]) => [Int]
       arm64 checked (NativeProg m s c b fns r) emit =  (arm64 missing ops fns []) ->
         | [] => emit (NativeProg m s c b fns r)
@@ -1884,8 +1872,7 @@ fn :: build for target RTarget RNativeProg String String String => Int
         | otherwise => file for format (target format tg) (target arch tg) (on target tg nprog) -> write elf64 executable output_bin _
 
 -- `sys os` and `sys arch` are the constructors of the target: `NSysOs` and `NSysArch` become a
--- load of that constructor, once, before any back end (ADR-0032 rules 3 and 4). Up to 1.1.30
--- each back end read them at fixed places of the pool, so wasm32 answered `Linux` and `X86_64`.
+-- load of that constructor, once, before any back end (ADR-0032 rules 3 and 4).
 fn :: on target RTarget RNativeProg => RNativeProg
       on target tg (NativeProg main_fid spawn_fid call2_fid binop_fid fns rodata_str) =
         NativeProg main_fid spawn_fid call2_fid binop_fid (fns map (f => on target fn tg f)) rodata_str
@@ -1926,7 +1913,7 @@ fn :: net builtin name Int => String
       net builtin name 134 =  "net peer ip"
       net builtin name _   =  "net resolve"
 
--- Held by the function that calls it, which the place of the error names (FINDINGS A146).
+-- Held by the function that calls it, which the place of the error names.
 fn :: net on wasm message Int => String
       net on wasm message b =  "'" + (net builtin name b) + "' is not available for the target wasm32: WASI preview 1 has no sockets (FR-COMP-026)"
 
@@ -1946,8 +1933,7 @@ fn :: wasm builtin errors RNativeProg => [RTypeError]
 
 -- The builtins a target does not have, found in the lowered program before it is written.
 -- WebAssembly (FR-COMP-026 point 7, AC5): WASI preview 1 has no sockets, so a call of `net …`
--- stops the build and names the builtin, the function and the target. Up to 1.0.100 the
--- program was built and stopped when it ran ("builtin 126 not available on this target").
+-- stops the build and names the builtin, the function and the target.
 fn :: target builtin errors RNativeProg String => [RTypeError]
       target builtin errors nprog t =
         | t == "wasm32" or t == "wasm" => wasm builtin errors nprog

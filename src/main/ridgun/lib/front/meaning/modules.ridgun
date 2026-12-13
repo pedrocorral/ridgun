@@ -32,8 +32,7 @@ fn :: add file import rel String String RAliasTable => RAliasTable
       add file import rel f m (AliasTable names imps exps specs) =  AliasTable names (add rel unique f m imps) exps specs
 
 -- `import prelude` names the prelude, which every program has already (FR-COMP-024): it reads no
--- file and does nothing. Up to 1.1.22 a fixed list of the names of the files of the compiler was
--- read like this, and their text was put into the root of the program (ADR-0027).
+-- file and does nothing.
 fn :: is prelude spec String => Bool
       is prelude spec s =  s == "prelude"
 
@@ -43,14 +42,13 @@ fn :: joined words [String] String => String
       joined words (w:[]) _ =  w
       joined words (w:ws) sep =  w + sep + (joined words ws sep)
 
--- What a `module ::` line names: the root of the program (`main`, `root`), a module by its path of
--- words, or nothing, for a line whose name is not words (the file keeps its key, and the module pass
--- says the line is wrong). Up to 1.1.68 the root was the text "" and nothing the text "__none__",
--- which each reader compared. A module name is one word (ADR-0028 rule 1); a line of several words names a
--- submodule (ADR-0028 rule 7, decided by the user on 2026-12-11): `module :: pub internals` is the
--- module `internals` inside `pub`, a module of its own (ADR-0026: its own names and imports), known
--- by its path of words, `pub/internals`, as an import names it (`import pub/internals`). The first
--- build of 1.1.40 joined the words as one name, `pub_internals` (FINDINGS A130).
+-- What a `module ::` line names: the root of the program (`main`, `root`), a module by its path of words,
+-- or nothing, for a line whose name is not words (the file keeps its key, and the module pass says the
+-- line is wrong). A module name is one word (ADR-0028 rule 1); a line of several words names a submodule
+-- (ADR-0028 rule 7, decided by the user on 2026-12-11): `module :: pub internals` is the module
+-- `internals` inside `pub`, a module of its own (ADR-0026: its own names and imports), known by its path
+-- of words, `pub/internals`, as an import names it (`import pub/internals`). The first build of 1.1.40
+-- joined the words as one name, `pub_internals`.
 type RModLine = ModRoot | ModNamed String | ModNotWords
 
 fn :: module line name [RToken] => RModLine
@@ -63,12 +61,10 @@ fn :: module line of String => RModLine
       module line of m =  ModNamed m
 
 -- ── The imports of a file (ADR-0036 point 5) ────────────────
--- An import holds in the file where it is written: the file sees the module of each (the imports of
--- the table, by the path of the file), and knows it by the name the import gives it (`as`, else the last word of
--- the spec) when that name is not the module's (`<path>.<name>`). The imports of the other files of
--- the module, and those of the modules imported, are not seen (decided by the user on 2026-12-11, as
--- Scala does). Up to 1.1.39 the imports were kept under the name of the module, so each file of a
--- module saw the imports of all of them (RG-120, FINDINGS A102).
+-- An import holds in the file where it is written: the file sees the module of each (the imports of the table,
+-- by the path of the file), and knows it by the name the import gives it (`as`, else the last word of the spec)
+-- when that name is not the module's (`<path>.<name>`). The imports of the other files of the module, and those
+-- of the modules imported, are not seen (decided by the user on 2026-12-11, as Scala does).
 fn :: add file import String String String String RAliasTable => RAliasTable
       add file import _ _ _ "" aliases =  aliases
       add file import f own bind m aliases =
@@ -83,11 +79,10 @@ fn :: add mod export RScope String RAliasTable => RAliasTable
       add mod export sc target aliases =  (aliases, export target sc target aliases) ->
         | ((AliasTable names imps exps specs), m) => AliasTable names imps (add rel unique (mod key of (scope mod sc)) m exps) specs
 
--- `export m` names a module as the import wrote it (FR-COMP-032 point 2: `export web/router`): the
--- module the import of that spec brings in this file (the spec imports of the table, kept by `add spec import`); else
--- the module the file knows by the last word (`as`, or the base name of a file that declares no
--- module); else the module of that name. Up to 1.1.40 only the last word was read, so `export
--- web/router` of a file of `module :: web` worked only while the base name `router` named it.
+-- `export m` names a module as the import wrote it (FR-COMP-032 point 2: `export web/router`): the module the import
+-- of that spec brings in this file (the spec imports of the table, kept by `add spec import`); else the module the
+-- file knows by the last word (`as`, or the base name of a file that declares no module); else the module of that
+-- name.
 fn :: export target RScope String RAliasTable => String
       export target sc spec aliases =  (spec import of aliases (scope file sc) (spec module spec)) ->
         | "" => default if empty (alias table first aliases ((scope file sc) + "." + (mod name of spec spec))) (mod name of spec spec)
@@ -174,14 +169,11 @@ fn :: mod name of spec String => String
         mod name after slash s2 sl
 
 -- ── The packages a build may see (FR-COMP-029) ──────────────
--- A build is in a project when the current folder has a `build.ridgun`. In a
--- project only the packages that file lists in `dependencies` are visible, in
--- the project's `.stable/deps` (where `stable deps` puts them), as with the
--- `build-depends` of Cabal. Outside a project every installed package is
--- visible, as with plain `ghc`.
--- `idem ::`: the file is read once for the whole build, and its list of dependencies is found
--- once (`declared entries`). Up to 1.0.67 each question about the project (`in project`,
--- `declared packages`), several for each import, read the file and looked through it again.
+-- A build is in a project when the current folder has a `build.ridgun`. In a project only the
+-- packages that file lists in `dependencies` are visible, in the project's `.stable/deps`
+-- (where `stable deps` puts them), as with the `build-depends` of Cabal. Outside a project
+-- every installed package is visible, as with plain `ghc`. `idem ::`: the file is read once
+-- for the whole build, and its list of dependencies is found once (`declared entries`).
 -- @implements FR-COMP-029
 idem :: project build file => String
         project build file =  read file "build.ridgun"
@@ -208,8 +200,7 @@ fn :: package name of String => String
       package name of dep =  package name cut dep (find sub dep "@" 0)
 
 -- The entries of the list `dependencies` as the parser reads it (`file values`, FR-COMP-029 point 2;
--- a version after `@` is cut). Up to 1.1.44 they were found by the text `fn :: dependencies` and the
--- first `[` and `]` after it (FINDINGS E33).
+-- a version after `@` is cut).
 fn :: declared entries in String => [String]
       declared entries in src =  (literal texts (file value named "dependencies" (file values "build.ridgun" src))) map (d => package name of d)
 
@@ -312,12 +303,10 @@ fn :: declared path paths String => [String]
 
 -- The first candidate that has a text: its path and its text, ("", "") when none has. The loader of
 -- libraries needs both (a module is known by its file, ADR-0030 point 6); the text alone and the path
--- alone are taken from it, so there is one reader of candidates.
--- The first candidate that has a text: its path, written once (`normal path`: no `.` or `..` part,
--- no `//`), and its text. Every file the loader finds comes through here, so a file has one spelling
--- in the graph, in a bundle and in the errors, as it has one key (`path key`, ADR-0030 point 6). Up to
--- 1.1.67 the path kept the folders the import went through, and a bundle wrote
--- `./kit/base/../../kit/base/text_internals.ridgun` (RG-139).
+-- alone are taken from it, so there is one reader of candidates. The first candidate that has a text:
+-- its path, written once (`normal path`: no `.` or `..` part, no `//`), and its text. Every file the
+-- loader finds comes through here, so a file has one spelling in the graph, in a bundle and in the
+-- errors, as it has one key (`path key`, ADR-0030 point 6).
 fn :: try read candidate [String] => String String
       try read candidate []     =  ("", "")
       try read candidate (p:ps) =  (read file p) ->
@@ -352,9 +341,7 @@ fn :: find rglib bundle String String => String String
 -- Each place where a module file can be, and right after it the entry file of a module folder
 -- at that place (`<place>/mod`): a module that is a folder is found wherever a module that is
 -- one file is found, and at each place the file comes first (FR-COMP-012 AC-8, ADR-0026, since
--- 1.1.17). Up to 1.1.16 only `pdir/spec/mod` was tried, so `import fuse` from a file of the
--- compiler, whose program is in `ridgunc/`, did not find `lib/fuse/mod.ridgun`, while it found
--- `lib/names.ridgun` (through `pdir/../lib`).
+-- 1.1.17).
 fn :: with folder entries [String] => [String]
       with folder entries [] =  []
       with folder entries (p:ps) =  [p, p + "/mod"] :: (with folder entries ps)
@@ -389,13 +376,8 @@ fn :: has same dir rglib String String => Bool
         | is library spec spec => (found text (try read candidate (stem with exts (pdir + "/" + (strip module ext spec)) (library exts)))) != ""
         | otherwise => (found text (try read candidate (stem with exts (pdir + "/" + spec) (library exts)))) != ""
 
--- The folder of a file: the folder of its path, where its imports are looked for from (ADR-0030
--- point 6: beside the importer first). Up to 1.1.67 the folder of a file found by an import was the
--- folder of the importer joined with the folders the spec writes (`child pdir for spec`): a file
--- found under `lib/` by `import kit/base/slug` from `src/main/ridgun/main.ridgun` looked for its
--- imports from `src/main/ridgun/kit/base`, a folder that is not its own, so its `import str` read the
--- package `str`, while the same file built as the entry of its library read its sibling `str.ridgun`
--- (RG-140: `stable check` passed, `stable build` failed).
+-- The folder of a file: the folder of its path, where its imports are looked for from (ADR-0030 point
+-- 6: beside the importer first).
 fn :: file folder String => String
       file folder p =  rglib dir of p 0 (str len p) (0 - 1)
 
@@ -957,14 +939,11 @@ fn :: prt science [Int] Int => String
 -- The loader reads the file of the program and each file an import names, once, known by its path
 -- without `.` and `..` (`path key`). A file is parsed alone: its tokens carry its path for their
 -- places, its module is its own (`module ::`, else its key), and its imports are edges to the files
--- they name. Up to 1.1.39 the loader pasted every file into one text between marker lines and one
--- pass read that text with a stack of strings: a file read through a bundle and through its folder
--- was pasted twice (RG-132, FINDINGS A119), and the imports of a file were seen by every file of its
--- module (RG-120, FINDINGS A102). Not chosen: the file in the keys of the pasted text (ADR-0036
--- option 1), which keeps every rule a rule about strings in one list.
--- RgFile path module lib named text tokens imports: the path the file was first found at (its scope,
--- and the file of its places); its module; whether a library brought it (a bundle, a package, the
--- prelude); whether a `module ::` line names its module; its text; its tokens; its imports.
+-- they name. Not chosen: the file in the keys of the pasted text (ADR-0036 option 1), which keeps
+-- every rule a rule about strings in one list. RgFile path module lib named text tokens imports: the
+-- path the file was first found at (its scope, and the file of its places); its module; whether a
+-- library brought it (a bundle, a package, the prelude); whether a `module ::` line names its
+-- module; its text; its tokens; its imports.
 type RgFile = RgFile String String Bool Bool String [RToken] [RgEdge]
 
 -- An import: its spec and its `as` name as written; the path of the file it names ("" when it names
@@ -997,8 +976,7 @@ type RgHeld = RgHeld String String [RgEdge] (RNameMap String)
 
 -- The module a file takes when it has no `module ::` line (ADR-0036 point 3): the root, for the file
 -- of the program; the name given, the stem of a bundle for its first file; else the key of its path
--- (`keyed module`). Up to 1.1.55 it was a String, "" for the root and `__key__` for the key, so a
--- module named so would have been read as the key (FINDINGS E37).
+-- (`keyed module`).
 type RgDefaultMod = DefaultRoot | DefaultNamed String | DefaultKeyed
 
 -- A file of a bundle of `-- RIDGUNLIB1` being read: its path, its lines (the last first), how many,
@@ -1022,17 +1000,15 @@ fn :: prelude file => RgFile
       prelude file =  RgFile "<module prelude>" "prelude" True True (prelude source) (tokenize file "<module prelude>" (prelude source)) []
 
 -- The program of the file at `path`: the prelude, then each file once, a file an import names before
--- the file that imports it; [] when the file is not there or is empty.
--- A module of the project comes before any package (FR-COMP-028 point 4; FR-COMP-029 point 2: the
--- packages are looked into only for an import that is not a module of the project). The modules of
--- the project are the modules of its files: of their `module ::` lines (a section of a file may
--- declare one) or of their keys. So the project is read first (`load file`, which looks for the
--- imports of its files only in the project); then each import of the project that no file of the
--- project has is the module of that name when the project has one, else it is looked for in the
--- packages (`resolve pending`), whatever the order of the lines and of the files. Up to 1.1.39 a module
--- of the project answered such an import only when it was read before the import line, and the first
--- build of 1.1.40 looked in the packages first (`module :: socket` ... `import socket` read
--- `~/.omni/lib/socket.rglib`, FINDINGS A132). The files are then put in the order of the graph.
+-- the file that imports it; [] when the file is not there or is empty. A module of the project comes
+-- before any package (FR-COMP-028 point 4; FR-COMP-029 point 2: the packages are looked into only for
+-- an import that is not a module of the project). The modules of the project are the modules of its
+-- files: of their `module ::` lines (a section of a file may declare one) or of their keys. So the
+-- project is read first (`load file`, which looks for the imports of its files only in the project);
+-- then each import of the project that no file of the project has is the module of that name when the
+-- project has one, else it is looked for in the packages (`resolve pending`), whatever the order of the
+-- lines and of the files. `import socket` read `~/.omni/lib/socket.rglib`). The files are then put in
+-- the order of the graph.
 fn :: load program String => [RgFile]
       load program path =  (read file path) ->
         | "" => []
@@ -1276,10 +1252,9 @@ fn :: not found message String String => String
         | pkgs => ambiguous import message spec pkgs
 
 -- ── The import lines of a file ──────────────────────────────
--- A line whose first token is `import`, at column 1, read from the tokens of the file (ADR-0036
--- point 1); its spec and its `as` name are read from the text of the line by `parse import spec line`,
--- the one reader of an import line. Up to 1.1.39 the lines were found by scanning the text, so a line
--- `import x` inside a text of several lines was taken for one.
+-- A line whose first token is `import`, at column 1, read from the tokens of the file (ADR-0036 point
+-- 1); its spec and its `as` name are read from the text of the line by `parse import spec line`, the
+-- one reader of an import line.
 fn :: import specs [RToken] String => [RgSpec]
       import specs toks text =  specs of lines (import lines of (drop layout marks toks []) True []) text 0 (str len text) 1 []
 
@@ -1325,8 +1300,8 @@ fn :: spec of import line String [RToken] => RgSpec
 -- ── A bundle is a folder held in one file (ADR-0036 point 2) ──
 -- A bundle holds the files of the project that built it (ADR-0030 point 6): each file it holds is
 -- the file of that path in that folder, so a file read through the bundle and through the folder of
--- the package is one file (RG-132). A bundle that does not start with `-- RIDGUNLIB` is one file,
--- the bundle itself.
+-- the package is one file. A bundle that does not start with `-- RIDGUNLIB` is one file, the bundle
+-- itself.
 fn :: is bundle path String => Bool
       is bundle path path =  (ext of (library exts) path) != ""
 
@@ -1334,9 +1309,7 @@ fn :: is bundle path String => Bool
 -- (`target/bundles`, `target`, `build`, `dist`: the folders where the search of a bundle looks in a
 -- project, `rglib bundle candidates`, and in a package, FR-COMP-028 point 2; `stable build lib`
 -- writes into `target`), else `<dir>/<P>`, the folder of its name beside it (where `stable deps`
--- copies a bundle, FR-COMP-029 point 2). Up to 1.1.41 it was `<dir>/<P>` in
--- every place, so `pk/target/bundles/kit.ridgunlib` held `pk/target/bundles/kit/src/...` and the
--- files of `pk/src/...` that an import of a path reached were read a second time (FINDINGS A134).
+-- copies a bundle, FR-COMP-029 point 2).
 fn :: bundle folder String => String
       bundle folder path =  bundle folder in path (path dir of path)
 
@@ -1550,11 +1523,11 @@ fn :: v2 text String String Int Int Int String ((RNameMap String), [RgHeld]) => 
         v2 files folder s (pos + n + 1) len "" NameMapEmpty ([RgHeld path (str slice s pos (min int (pos + n) len)) [] hmap] :: acc)
 
 -- The text of a bundle of `-- RIDGUNLIB2` for the files no library brought (`program files`), each with
--- the imports that name another of them, the library's own file (`root`, the file built) first, as
--- the reader takes it (`load held files`: the bundle is known as its first file). The graph gives the
--- files a file imports before it, so up to 1.1.67 the own file came last, and an app that imported
--- the bundle saw the module of the file stored first (RG-139: `import kit` saw `text_internals`).
--- Not chosen: a line naming the own file, which would change the format other bundles are read in.
+-- the imports that name another of them, the library's own file (`root`, the file built) first, as the
+-- reader takes it (`load held files`: the bundle is known as its first file). The graph gives the files
+-- a file imports before it, so up to 1.1.67 the own file came last, and an app that imported the bundle
+-- saw the module of the file stored first. Not chosen: a line naming the own file, which would change
+-- the format other bundles are read in.
 fn :: bundle v2 text String String [RgFile] => String
       bundle v2 text header root rgfs =  header + (str join ((own file first root rgfs) map (f => v2 section f (bundle paths rgfs NameMapEmpty))) "")
 
@@ -1577,16 +1550,16 @@ fn :: v2 import lines RgEdge (RNameMap Bool) => String
 -- ── The files parsed one by one (ADR-0036 point 3) ──────────
 -- Each file is read alone by the module pass, in its scope: its module, its path, whether a library
 -- brought it. Before it, its imports are kept as the aliases of its path (`file imports`), and an
--- import found nowhere is an error at its line (`import errors`).
--- A file may hold several modules: a `module ::` line sets the module of the declarations after it, up
--- to the next one (FR-COMP-012 point 1; a case of one file writes `module :: store` ... `module ::
--- main` with `import store`). So a file is cut into sections at its `module ::` lines, and each is
--- read as a file: its module, its own scope (`path`, then `path#1`, `path#2`, ...) and its imports.
--- The declarations before the first `module ::` line are in the module of the file (the root for the
--- file of the program, as in 1.1.39). An import holds where it is written, as in Scala: one written
--- before the first `module ::` line holds in the whole file (the compiler's own files import so,
--- `import ast` then `module :: fuse`), one written in a section holds in that section. The first
--- build of 1.1.40 read the whole file as its first module (FINDINGS A127).
+-- import found nowhere is an error at its line (`import errors`). A file may hold several modules: a
+-- `module ::` line sets the module of the declarations after it, up to the next one (FR-COMP-012 point
+-- 1; a case of one file writes `module :: store` ... `module :: main` with `import store`). So a file
+-- is cut into sections at its `module ::` lines, and each is read as a file: its module, its own scope
+-- (`path`, then `path#1`, `path#2`, ...) and its imports. The declarations before the first `module
+-- ::` line are in the module of the file (the root for the file of the program, as in 1.1.39). An
+-- import holds where it is written, as in Scala: one written before the first `module ::` line holds
+-- in the whole file (the compiler's own files import so, `import ast` then `module :: fuse`), one
+-- written in a section holds in that section. The first build of 1.1.40 read the whole file as its
+-- first module.
 type RgSection = RgSection String String Int [RToken]
 
 -- What the module pass knows of the graph: the module of each file (by its path), the modules some
@@ -1730,7 +1703,7 @@ fn :: edge module String String RgKnown => String
 -- name after `as`; else, for a file that names no module, the base name of the file (its key may be
 -- `router__2`); else none, since a module that a file declares is named by its name and not by the
 -- name of its file (`import forum/router` of `module :: forum`: `forum.entry`, not `router.entry`).
--- The first build of 1.1.40 gave every import the base name of its file (FINDINGS A129).
+-- The first build of 1.1.40 gave every import the base name of its file.
 fn :: bind name String String String RgKnown => String
       bind name spec "" target known =
         | target != "" and (not (known names its module known target)) => mod name of spec spec
@@ -1743,7 +1716,7 @@ fn :: import errors RScope [RgEdge] RgKnown => [RScopedItem]
         | known declares known (spec module spec) => import errors sc es known
         | msg != "" => [ItemFault (fault at tokens line msg)] :: (import errors sc es known)
         -- an import that reaches no module is said as what a module sees (up to 1.1.57: a type error
-        -- of a function 'import', FINDINGS E35)
+        -- of a function 'import')
         | otherwise => [ItemFault (Fault ErrVisibility (place of tokens line) ("unresolved import '" + spec + "': module not found in project or .stable/deps"))] :: (import errors sc es known)
       import errors sc (_:es) known =  import errors sc es known
 
@@ -1790,11 +1763,11 @@ fn :: program files [RgFile] => [RgFile]
       program files (f:fs) =  [f] :: (program files fs)
 
 -- The key of the cache of executables: the text of each file, in the order of the graph, after a line
--- with its module and whether a library brought it. What a program does is fixed by those; the
--- folder it sits in is not part of the executable (two builds of one program in two folders differ
--- only in the bytes that differ between two builds in one folder). The first build of 1.1.40 put the
--- absolute path of each file in the key, so a program built from another folder or checkout never
--- found its executable in the cache: the fault ADR-0015 recorded for a name in the key (FINDINGS A133).
+-- with its module and whether a library brought it. What a program does is fixed by those; the folder
+-- it sits in is not part of the executable (two builds of one program in two folders differ only in the
+-- bytes that differ between two builds in one folder). The first build of 1.1.40 put the absolute path
+-- of each file in the key, so a program built from another folder or checkout never found its
+-- executable in the cache: the fault ADR-0015 recorded for a name in the key.
 fn :: graph source [RgFile] => String
       graph source rgfs =  str join (rgfs map (f => "-- file " + (graph key line f) + "\n" + (rg file text f) + "\n")) ""
 
@@ -1968,8 +1941,7 @@ fn :: one letter type names [RToken] Bool [String] => [String]
 -- does not read it as a constructor either. So:
 --   - a constructor cannot have such a name (a pattern would bind a variable, not match it);
 --   - a type with such a name cannot be named inside a type declaration (`type M = Leaf |
---     Node String M`): there it is read as a variable. Up to 1.0.67 this built, and a list
---     read back from the value came out empty.
+--     Node String M`): there it is read as a variable.
 -- A record type named `R` that no other type names is right, and stays.
 -- `at_start`: the token is the first of its line. `in_type`: inside a `type` declaration.
 -- `names`: the types of the program whose name is one capital letter.

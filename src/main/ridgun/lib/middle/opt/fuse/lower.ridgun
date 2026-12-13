@@ -53,7 +53,6 @@ fn :: fuse result kind RNativeEnv [RFuseTok] [RExpr] [Maybe RElemKind] [(Int, Ma
 
 -- The kind of the tensor a fused expression gives: the kinds of its values, followed through it.
 -- `stack`: the kinds of the values, the last first (`Nothing` for a number); `vals`: those set by `w`.
--- Up to 1.1.68 a kind was a letter and a number the empty text (FINDINGS E38).
 fn :: fuse leaves kind RNativeEnv [RFuseTok] [RExpr] => RElemKind
       fuse leaves kind env toks leaves =  fuse result kind env toks leaves [] []
 
@@ -74,11 +73,8 @@ fn :: fuse lend leaves [RExpr] [Int] Int [RExpr] => [RExpr]
 -- The loop writes the elements of a tensor that its name holds before, during and after the
 -- loop; it is no new holder of it, and it gives nothing back. So the leaf of a destination is
 -- the value of the slot of the name (`#lend`, `NPeekSlot`), with no count taken, and the
--- runners (`rg_fuse_into`) empty that leaf and give no value for that result. Up to 1.0.86 the
--- leaf was a second holder and the tensor came back as a result: for each loop and each
--- destination a count taken, a place in a tuple and a count given back, which made sixteen
--- writes in place cost more than sixteen new names that move (libs, 2026-11-25).
--- A destination that is read for the last time (`#move`) is lent too: its name still drops it.
+-- runners (`rg_fuse_into`) empty that leaf and give no value for that result. A destination
+-- that is read for the last time (`#move`) is lent too: its name still drops it.
 fn :: fuse dest leaves [RFuseTok] [Int] => [Int]
       fuse dest leaves [] acc =  acc
       fuse dest leaves ((FtInto k):ts) acc =  fuse dest leaves ts (acc :: [k])
