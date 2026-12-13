@@ -175,9 +175,9 @@ fn :: is upper ident String => Bool
 -- binds the tensor to a hidden name, so the type checker records its
 -- element kind and the compiler reads the shape the right way (a packed
 -- Tensor[U8] keeps its dimensions inside its data, FR-COMP-022).
-fn :: name tensor pat binder String (RPattern, [RToken]) => RPattern [RToken]
+fn :: name tensor pat binder RType (RPattern, [RToken]) => RPattern [RToken]
       name tensor pat binder elem ((PatForm PTensor (PatWild:more)), rest) =
-        (PatForm PTensor ((PatVar ("_tp_" + elem)):more), rest)
+        (PatForm PTensor ((PatVar ("_tp_" + (rtype to str elem))):more), rest)
       name tensor pat binder _ r =  r
 
 fn :: strip rparen [RToken]         => [RToken]
@@ -214,7 +214,7 @@ fn :: parse tensor pat dims [RToken] [RToken] => [RPattern] [RToken]
         | otherwise => prepend pat (PatVar v) (parse tensor pat dims bopened rest)
       parse tensor pat dims bopened rest =  close pattern items bopened [] rest
 
-fn :: parse tensor pat after elem [RToken] [RToken] (String, [RToken]) => RPattern [RToken]
+fn :: parse tensor pat after elem [RToken] [RToken] (RType, [RToken]) => RPattern [RToken]
       parse tensor pat after elem _ [] (_, (TokRBracket:after_rb)) =
         (PatForm PTensor [PatWild, PatWild], after_rb)
       parse tensor pat after elem _ popened (_, (TokRBracket:after_rb)) =
@@ -234,43 +234,56 @@ fn :: parse tensor pat after elem [RToken] [RToken] (String, [RToken]) => RPatte
       parse tensor pat after elem bopened popened (_, rest) =
         finish tensor pat dims popened (parse tensor pat dims bopened rest)
 
-fn :: parse tensor pat typed [RToken] [RToken] (String, [RToken]) => RPattern [RToken]
+fn :: parse tensor pat typed [RToken] [RToken] (RType, [RToken]) => RPattern [RToken]
       parse tensor pat typed bopened popened (elem, rest) =  (type fault of elem) ->
         | Some f => (PatError f, rest)
         | Nothing => name tensor pat binder elem (parse tensor pat after elem bopened popened (elem, rest))
 
--- ── Type String Parsing ─────────────────────────────────────
+-- ── Type reading ────────────────────────────────────────────
+-- The readers of a type give the type as a value (`RType`, FINDINGS E38, 1.1.68.19): every word a
+-- name (`TyVar`), `()` the unit, `[...]` a list, a group in parentheses a tuple of its items, a
+-- function type `TyFun`, a tensor `TyTensor` with its element type (`TyUnknown` when none) and its
+-- sizes, `T...` a variadic. The meaning of the built-in words (`Int`, `Maybe`, `U8` ...) is given by
+-- the module pass, to a word no module in scope declares (`resolve type name ctx`), because a type a
+-- module declares is chosen before the built-in one of the same name (ADR-0033 rule 2). An error is the
+-- node `TyFault` where it was found. The shapes are those the texts had (`(Box Int)` is the tuple of
+-- `Box` and `Int`, which the checker makes an application, `qualify declared adt`); up to 1.1.68 they
+-- were texts read again by the checker (`parse type str`), with the error written in them.
 
-fn :: check variadic suffix (String, [RToken]) => String [RToken]
-      check variadic suffix (base_ty, (TokEllipsis:rest)) = (base_ty + "...", rest)
+fn :: check variadic suffix (RType, [RToken]) => RType [RToken]
+      check variadic suffix (base_ty, (TokEllipsis:rest)) = (TyVariadic base_ty, rest)
       check variadic suffix res                =  res
 
-fn :: merge type list [RToken] String (String, [RToken]) => String [RToken]
+fn :: merge type list [RToken] [RType] (RType, [RToken]) => RType [RToken]
       merge type list opened acc (next_ty, rest) =
-        parse type list rest opened (acc + ", " + next_ty, rest) True
+        parse type list rest opened (acc :: [next_ty]) rest
 
-fn :: finish type list String [RToken] Bool => String [RToken]
-      finish type list acc rest True = ("[(" + acc + ")]", rest)
-      finish type list acc rest False = ("[" + acc + "]", rest)
+-- A group of several types: the tuple of them; one type is itself.
+fn :: type group [RType] => RType
+      type group (t:[]) =  t
+      type group [] =  TyUnit
+      type group ts =  TyTuple ts
 
-fn :: parse type list rest [RToken] (String, [RToken]) Bool => String [RToken]
-      parse type list rest opened (acc, (TokComma:rest)) _ =
+-- The items of a list type: `[A]` is the list of `A`, `[A, B]` and `[Box Int]` the list of the tuple of
+-- the items, every word an item (the form of the texts up to 1.1.68).
+fn :: parse type list rest [RToken] [RType] [RToken] => RType [RToken]
+      parse type list rest opened acc (TokComma:rest) =
         p2 = parse type item opened rest
         merge type list opened acc p2
-      parse type list rest opened (acc, ((TokIdent s):rest)) _ =
+      parse type list rest opened acc ((TokIdent s):rest) =
         | is upper ident s => merge type list opened acc (parse type tok ([TokIdent s] :: rest))
         | otherwise => open type group opened ([TokIdent s] :: rest)
-      parse type list rest opened (acc, (TokLBracket:rest)) _ =
+      parse type list rest opened acc (TokLBracket:rest) =
         p2 = parse type tok ([TokLBracket] :: rest)
         merge type list opened acc p2
-      parse type list rest opened (acc, (TokLParen:rest)) _ =
+      parse type list rest opened acc (TokLParen:rest) =
         p2 = parse type tok ([TokLParen] :: rest)
         merge type list opened acc p2
-      parse type list rest _ (acc, (TokRBracket:rest)) is_tup = finish type list acc rest is_tup
-      parse type list rest opened (_, rest) _ = open type group opened rest
+      parse type list rest _ acc (TokRBracket:rest) = (TyList (type group acc), rest)
+      parse type list rest opened _ rest = open type group opened rest
 
-fn :: merge type fn [RToken] String (String, [RToken]) => String [RToken]
-      merge type fn _ acc (ret_ty, (TokRParen:rest)) = ("(" + acc + " => " + ret_ty + ")", rest)
+fn :: merge type fn [RToken] [RType] (RType, [RToken]) => RType [RToken]
+      merge type fn _ params (ret_ty, (TokRParen:rest)) = (TyFun params ret_ty, rest)
       merge type fn opened _ (_, rest) =  open type group opened rest
 
 fn :: is lower ident String => Bool
@@ -368,92 +381,80 @@ fn :: skip to rparen [RToken] Int => [RToken]
       skip to rparen (TokRParen:rest) d = skip to rparen rest (d - 1)
       skip to rparen (_:rest) d = skip to rparen rest d
 
-fn :: merge return types String (String, [RToken]) => String [RToken]
+fn :: merge return types [RType] (RType, [RToken]) => RType [RToken]
       merge return types acc    (next_ty, rest)    =
-        parse return types more (acc + ", " + next_ty, rest) True
+        parse return types more (acc :: [next_ty]) rest
 
-fn :: finish return types String [RToken] Bool => String [RToken]
-      finish return types acc rest True = ("(" + acc + ")", rest)
-      finish return types acc rest False = (acc, rest)
-
-fn :: parse return types more (String, [RToken]) Bool => String [RToken]
-      parse return types more (acc, (TokComma:rest)) _ =
+-- The result of a function: one type, or the tuple of the types written side by side or with commas.
+fn :: parse return types more [RType] [RToken] => RType [RToken]
+      parse return types more acc (TokComma:rest) =
         p2 = parse type tok rest
         merge return types acc p2
-      parse return types more (acc, ((TokIdent s):rest)) is_tup =
+      parse return types more acc ((TokIdent s):rest) =
         | is upper ident s => merge return types acc (parse type tok ([TokIdent s] :: rest))
-        | otherwise => finish return types acc ([TokIdent s] :: rest) is_tup
-      parse return types more (acc, (TokLBracket:rest)) _ =
+        | otherwise => (type group acc, [TokIdent s] :: rest)
+      parse return types more acc (TokLBracket:rest) =
         p2 = parse type tok ([TokLBracket] :: rest)
         merge return types acc p2
-      parse return types more (acc, (TokLParen:rest)) _ =
+      parse return types more acc (TokLParen:rest) =
         p2 = parse type tok ([TokLParen] :: rest)
         merge return types acc p2
-      parse return types more (acc, rest) is_tup = finish return types acc rest is_tup
+      parse return types more acc rest = (type group acc, rest)
 
-fn :: parse return types [RToken] => String [RToken]
+fn :: parse return types [RToken] => RType [RToken]
       parse return types ts       =
-        p1 = parse type tok ts
-        parse return types more p1 False
+        first, rest = parse type tok ts
+        parse return types more [first] rest
 
 -- The items of a type in parentheses. Words side by side are one item, a type applied to its
 -- arguments (`Maybe String`); a comma closes an item. `flat` keeps every word of every item in
 -- one list: the form of the parameters of a function type (`(S J => S R)`, FR-COMP-008) and of
--- one application (`(Box Int)` is `(Box, Int)`). `done` keeps the items a comma closed, an item
--- of several words in its own parentheses, so `(Maybe String, Maybe Int)` is a pair of two
--- `Maybe`s, `((Maybe, String), (Maybe, Int))`. Up to 1.1.25 the words of all the items were one
+-- one application (`(Box Int)` is the tuple of `Box` and `Int`). `done` keeps the items a comma
+-- closed, an item of several words the tuple of its words, so `(Maybe String, Maybe Int)` is a pair
+-- of two `Maybe`s. `item` is the words of the item being read. Up to 1.1.25 the words of all the items were one
 -- list, read as one `Maybe` with three arguments (docs/compiler/FINDINGS.md, A64).
-fn :: parse type tuple rest [RToken] String String Int (String, [RToken]) => String [RToken]
-      parse type tuple rest opened done item words (flat, (TokComma:rest)) =
+fn :: parse type tuple rest [RToken] [RType] [RType] [RType] [RToken] => RType [RToken]
+      parse type tuple rest opened done item flat (TokComma:rest) =
         next_ty, rest2 = parse type item opened rest
-        parse type tuple rest opened (type items closed done item words) next_ty 1 (flat + ", " + next_ty, rest2)
-      parse type tuple rest opened _ _ _ (flat, (TokFatArrow:rest)) =  merge type fn opened flat (parse type returns opened rest)
-      parse type tuple rest opened _ _ _ (flat, (TokArrow:rest)) =  merge type fn opened flat (parse type returns opened rest)
-      parse type tuple rest opened done item words (flat, (TokLBracket:rest)) =
+        parse type tuple rest opened (done :: [type group item]) [next_ty] (flat :: [next_ty]) rest2
+      parse type tuple rest opened _ _ flat (TokFatArrow:rest) =  merge type fn opened flat (parse type returns opened rest)
+      parse type tuple rest opened _ _ flat (TokArrow:rest) =  merge type fn opened flat (parse type returns opened rest)
+      parse type tuple rest opened done item flat (TokLBracket:rest) =
         next_ty, rest2 = parse type tok ([TokLBracket] :: rest)
-        parse type tuple rest opened done (item + ", " + next_ty) (words + 1) (flat + ", " + next_ty, rest2)
-      parse type tuple rest opened done item words (flat, (TokLParen:rest)) =
+        parse type tuple rest opened done (item :: [next_ty]) (flat :: [next_ty]) rest2
+      parse type tuple rest opened done item flat (TokLParen:rest) =
         next_ty, rest2 = parse type tok ([TokLParen] :: rest)
-        parse type tuple rest opened done (item + ", " + next_ty) (words + 1) (flat + ", " + next_ty, rest2)
-      parse type tuple rest _ done item words (flat, (TokRParen:rest)) =  (type items text done item words flat, rest)
-      parse type tuple rest opened done item words (flat, rest) =  rest ->
+        parse type tuple rest opened done (item :: [next_ty]) (flat :: [next_ty]) rest2
+      parse type tuple rest _ done item flat (TokRParen:rest) =  (type items of done item flat, rest)
+      parse type tuple rest opened done item flat ts =  ts ->
         | (TokIdent s):rest2 and is upper ident s =>
           next_ty, rest3 = parse type tok ([TokIdent s] :: rest2)
-          parse type tuple rest opened done (item + ", " + next_ty) (words + 1) (flat + ", " + next_ty, rest3)
-        | otherwise => open type group opened rest
+          parse type tuple rest opened done (item :: [next_ty]) (flat :: [next_ty]) rest3
+        | otherwise => open type group opened ts
 
--- The items closed so far with one more: an item of several words in parentheses.
-fn :: type items closed String String Int => String
-      type items closed "" item words =  type item text item words
-      type items closed done item words =  done + ", " + (type item text item words)
+-- A type in parentheses: without a comma, all its words (`(Box Int)` is the tuple of `Box` and `Int`);
+-- with one, its items, an item of several words the tuple of them.
+fn :: type items of [RType] [RType] [RType] => RType
+      type items of [] _ flat =  type group flat
+      type items of done item _ =  type group (done :: [type group item])
 
-fn :: type item text String Int => String
-      type item text item 1 =  item
-      type item text item _ =  "(" + item + ")"
-
--- The text of a type in parentheses: without a comma, all its words (`(Box, Int)`); with one,
--- its items.
-fn :: type items text String String Int String => String
-      type items text "" _ _ flat =  "(" + flat + ")"
-      type items text done item words _ =  "(" + (type items closed done item words) + ")"
-
-fn :: parse type paren [RToken] [RToken] => String [RToken]
-      parse type paren _ (TokRParen:rest) =  ("()", rest)
+fn :: parse type paren [RToken] [RToken] => RType [RToken]
+      parse type paren _ (TokRParen:rest) =  (TyUnit, rest)
       parse type paren opened (TokLParen:TokRParen:TokFatArrow:rest) =
-        merge type fn opened (type syntax text opened "zero-parameter function type in signature uses '(=> Type)', not '(() => Type)'") (parse type tok rest)
+        merge type fn opened [type syntax fault opened "zero-parameter function type in signature uses '(=> Type)', not '(() => Type)'"] (parse type tok rest)
       parse type paren opened (TokFatArrow:rest) =
-        merge type fn opened "()" (parse type tok rest)
+        merge type fn opened [TyUnit] (parse type tok rest)
       parse type paren opened ts =
         | line ends ts => open type group opened ts
         | otherwise => parse type paren words opened ts
 
-fn :: parse type paren words [RToken] [RToken] => String [RToken]
+fn :: parse type paren words [RToken] [RToken] => RType [RToken]
       parse type paren words opened ts =  ts ->
         | (TokIdent s):rest and (is lower ident s) and (is paren lambda ([TokIdent s] :: rest) False) =>
-          (type syntax text ts "function type in signature must use uppercase type names (e.g. '(Conn => Conn)'), not lowercase lambda parameters", skip to rparen rest 0)
+          (type syntax fault ts "function type in signature must use uppercase type names (e.g. '(Conn => Conn)'), not lowercase lambda parameters", skip to rparen rest 0)
         | otherwise =>
           first_ty, rest2 = parse type tok ts
-          parse type tuple rest opened "" first_ty 1 (first_ty, rest2)
+          parse type tuple rest opened [] [first_ty] [first_ty] rest2
 
 fn :: is ascii letter Int => Bool
       is ascii letter c =  (c >= 65 and c <= 90) or (c >= 97 and c <= 122)
@@ -464,7 +465,7 @@ fn :: is ascii upper Int => Bool
 fn :: is ascii digit or us Int => Bool
       is ascii digit or us c =  (c >= 48 and c <= 57) or c == 95
 
--- Every word of a type string starts with an upper-case letter, so
+-- Every part of a name of a type (or of a size) starts with an upper-case letter, so
 -- `[x]` or `(a)` in a tensor literal is not taken for an element type.
 fn :: type words upper String Int Int Bool => Bool
       type words upper s pos len at_start =
@@ -473,51 +474,61 @@ fn :: type words upper String Int Int Bool => Bool
         | is ascii digit or us (str char at s pos) => type words upper s (pos + 1) len False
         | otherwise => type words upper s (pos + 1) len True
 
-fn :: tensor elem accept String [RToken] [RToken] => String [RToken]
+-- An element type is a type whose names all start with a capital letter, with no error in it, so
+-- `[x]` or `(a)` in a tensor literal is not taken for an element type.
+fn :: tensor elem accept RType [RToken] [RToken] => RType [RToken]
       tensor elem accept e rest orig =
-        | type words upper e 0 (str len e) True => (e, rest)
-        | otherwise => ("", orig)
+        | (type names upper e) and (not (has type fault e)) => (e, rest)
+        | otherwise => (TyUnknown, orig)
 
-fn :: tensor elem check (String, [RToken]) [RToken] => String [RToken]
+fn :: type names upper RType => Bool
+      type names upper (TyVar w) =  type words upper w 0 (str len w) True
+      type names upper (TyList t) =  type names upper t
+      type names upper (TyTuple ts) =  (list len (ts filter (t => not (type names upper t)))) == 0
+      type names upper (TyTensor e dims) =  (type names upper e) and ((list len (dims filter (d => not (type words upper d 0 (str len d) True)))) == 0)
+      type names upper (TyVariadic t) =  type names upper t
+      type names upper (TyFun ps r) =  (list len ((ps :: [r]) filter (t => not (type names upper t)))) == 0
+      type names upper _ =  True
+
+fn :: tensor elem check (RType, [RToken]) [RToken] => RType [RToken]
       tensor elem check (e, (TokStar:rest)) orig =  tensor elem accept e ([TokStar] :: rest) orig
       tensor elem check (e, (TokRBracket:rest)) orig =  tensor elem accept e ([TokRBracket] :: rest) orig
       tensor elem check (e, (TokComma:rest)) orig =  tensor elem accept e ([TokComma] :: rest) orig
       tensor elem check (e, (TokRParen:rest)) orig =  tensor elem accept e ([TokRParen] :: rest) orig
-      tensor elem check _ orig =  ("", orig)
+      tensor elem check _ orig =  (TyUnknown, orig)
 
--- The text of a tensor type (`finish tensor type`, `finish typed tensor type`): `Tensor` alone;
--- `Tensor(d1,d2)` with sizes and no element type; `Tensor:E` with an element type;
--- `Tensor:E@d1,d2` with both (FR-COMP-020 §2).
+-- A tensor type is `TyTensor e dims`: `e` the element type, `TyUnknown` when none is written; `dims`
+-- the sizes as written, none for `Tensor` alone (FR-COMP-020 §2).
 
 -- The element type may be any type (FR-COMP-020 §1): `Tensor[String * n]`,
 -- `Tensor[[Int] * n]`, `Tensor[(Int, String) * n]`. `tensor elem prefix`
 -- reads it and returns the tokens from the following `*`, `,`, `]` or `)`;
--- it returns "" and the tokens unchanged when there is no element type.
+-- it returns `TyUnknown` and the tokens unchanged when there is no element type.
 
-fn :: tensor elem prefix [RToken] => String [RToken]
+fn :: tensor elem prefix [RToken] => RType [RToken]
       tensor elem prefix ((TokIdent e):rest) =
-        | is upper ident e => (e, rest)
-        | otherwise => ("", [TokIdent e] :: rest)
+        | is upper ident e => (TyVar e, rest)
+        | otherwise => (TyUnknown, [TokIdent e] :: rest)
       tensor elem prefix (TokLBracket:rest) =  tensor elem check (parse type tok ([TokLBracket] :: rest)) ([TokLBracket] :: rest)
       tensor elem prefix (TokIdxLBracket:rest) =  tensor elem check (parse type tok ([TokLBracket] :: rest)) ([TokIdxLBracket] :: rest)
       tensor elem prefix (TokLParen:rest) =  tensor elem check (parse type tok ([TokLParen] :: rest)) ([TokLParen] :: rest)
-      tensor elem prefix ts =  ("", ts)
+      tensor elem prefix ts =  (TyUnknown, ts)
 
-fn :: finish tensor type (String, [RToken]) => String [RToken]
-      finish tensor type ("", rest)         =  ("Tensor", rest)
-      finish tensor type (dims, rest)       =  ("Tensor(" + dims + ")", rest)
+-- The sizes are read as the tensor type without its element type (`TyTensor TyUnknown dims`), or the
+-- error of the group; the element type is put in it here.
+fn :: finish typed tensor type RType (RType, [RToken]) => RType [RToken]
+      finish typed tensor type e ((TyTensor _ dims), rest) =  (TyTensor e dims, rest)
+      finish typed tensor type _ res =  res
 
-fn :: finish typed tensor type String (String, [RToken]) => String [RToken]
-      finish typed tensor type "" res          =  finish tensor type res
-      finish typed tensor type e ("", rest)    =  ("Tensor:" + e, rest)
-      finish typed tensor type e (dims, rest)  =  ("Tensor:" + e + "@" + dims, rest)
+fn :: join tensor dim String (RType, [RToken]) => RType [RToken]
+      join tensor dim d ((TyTensor e dims), rest) =  (TyTensor e ([d] :: dims), rest)
+      join tensor dim _ res =  res
 
-fn :: join tensor dim String (String, [RToken]) => String [RToken]
-      join tensor dim d      ("", rest)         =  (d, rest)
-      join tensor dim d      (more, rest)       =  (d + "," + more, rest)
+fn :: no tensor dims [RToken] => RType [RToken]
+      no tensor dims rest =  (TyTensor TyUnknown [], rest)
 
-fn :: parse tensor dims [RToken] [RToken] => String [RToken]
-      parse tensor dims _ (TokRParen:rest) =  ("", rest)
+fn :: parse tensor dims [RToken] [RToken] => RType [RToken]
+      parse tensor dims _ (TokRParen:rest) =  no tensor dims rest
       parse tensor dims opened (TokComma:rest) =  parse tensor dims opened rest
       parse tensor dims opened ((TokIdent d):rest) =
         more = parse tensor dims opened rest
@@ -527,15 +538,14 @@ fn :: parse tensor dims [RToken] [RToken] => String [RToken]
         join tensor dim (int to str n) more
       parse tensor dims opened rest =  open type group opened rest
 
--- `finish typed tensor type` with no element type is `finish tensor type`.
-fn :: typed paren tensor type tok [RToken] [RToken] => String [RToken]
+fn :: typed paren tensor type tok [RToken] [RToken] => RType [RToken]
       typed paren tensor type tok opened ts =
         e, rest = tensor elem prefix ts
         finish typed tensor type e (parse tensor dims opened rest)
 
-fn :: parse tensor bracket tail [RToken] [RToken] => String [RToken]
-      parse tensor bracket tail _ (TokRBracket:rest) =  ("", rest)
-      parse tensor bracket tail _ ((TokIdent "^"):(TokInt _):TokRBracket:rest) = ("", rest)
+fn :: parse tensor bracket tail [RToken] [RToken] => RType [RToken]
+      parse tensor bracket tail _ (TokRBracket:rest) =  no tensor dims rest
+      parse tensor bracket tail _ ((TokIdent "^"):(TokInt _):TokRBracket:rest) = no tensor dims rest
       parse tensor bracket tail opened (TokStar:rest) =  parse tensor bracket tail opened rest
       parse tensor bracket tail opened (TokComma:rest) =  parse tensor bracket tail opened rest
       parse tensor bracket tail opened ((TokIdent d):rest) =
@@ -546,35 +556,34 @@ fn :: parse tensor bracket tail [RToken] [RToken] => String [RToken]
         join tensor dim (int to str n) more
       parse tensor bracket tail opened rest =  open type group opened rest
 
-fn :: parse tensor bracket dims [RToken] [RToken] => String [RToken]
-      parse tensor bracket dims _ ((TokIdent _):TokRBracket:rest) = ("", rest)
+fn :: parse tensor bracket dims [RToken] [RToken] => RType [RToken]
+      parse tensor bracket dims _ ((TokIdent _):TokRBracket:rest) = no tensor dims rest
       parse tensor bracket dims opened ((TokIdent _):rest) = parse tensor bracket tail opened rest
       parse tensor bracket dims opened ts =  parse tensor bracket tail opened ts
 
--- `Tensor[E * d1 * d2]` keeps its element type as `Tensor:E@d1,d2`, and
--- `Tensor[E]` as `Tensor:E` (FR-COMP-020 §2). A bare `Tensor` has no
--- element type.
-fn :: typed tensor type tok [RToken] [RToken] => String [RToken]
+-- `Tensor[E * d1 * d2]` keeps its element type and its sizes, `Tensor[E]` its element type
+-- (FR-COMP-020 §2). A bare `Tensor` has no element type.
+fn :: typed tensor type tok [RToken] [RToken] => RType [RToken]
       typed tensor type tok opened ts =  (tensor elem prefix ts) ->
-        | ("", rest) => finish tensor type (parse tensor bracket dims opened rest)
+        | (TyUnknown, rest) => parse tensor bracket dims opened rest
         | (e, rest) => finish typed tensor type e (parse tensor bracket tail opened rest)
 
-fn :: parse type tok [RToken]           => String [RToken]
+fn :: parse type tok [RToken]           => RType [RToken]
       parse type tok (TokLBracket:rest) =
-        p = parse type item ([TokLBracket] :: rest) rest
-        check variadic suffix (parse type list rest ([TokLBracket] :: rest) p False)
+        first, rest2 = parse type item ([TokLBracket] :: rest) rest
+        check variadic suffix (parse type list rest ([TokLBracket] :: rest) [first] rest2)
       parse type tok (TokLParen:rest)   =
         check variadic suffix (parse type paren ([TokLParen] :: rest) rest)
       parse type tok ((TokIdent s):TokLParen:rest) =
         | s == "Tensor" or s == "Tensor_GPU" => check variadic suffix (typed paren tensor type tok ([TokLParen] :: rest) rest)
-        | otherwise => check variadic suffix (s, [TokLParen] :: rest)
+        | otherwise => check variadic suffix (TyVar s, [TokLParen] :: rest)
       parse type tok ((TokIdent s):rest) =  rest ->
         | TokIdxLBracket:rest3 and (s == "Tensor" or s == "Tensor_GPU") => check variadic suffix (typed tensor type tok ([TokIdxLBracket] :: rest3) rest3)
         | TokLBracket:rest2 and (s == "Tensor" or s == "Tensor_GPU") => check variadic suffix (typed tensor type tok ([TokLBracket] :: rest2) rest2)
         | otherwise =>
-          check variadic suffix (s, rest)
+          check variadic suffix (TyVar s, rest)
       parse type tok (t:rest)           =  type syntax error ([t] :: rest) (starts nothing message "a type" ([t] :: rest)) ([t] :: rest)
-      parse type tok []                 =  ("()", [])
+      parse type tok []                 =  (TyUnit, [])
 
 fn :: parse tensor pat [RToken] [RToken] [RToken] => RPattern [RToken]
       parse tensor pat bopened popened ts =  parse tensor pat typed bopened popened (parse type tok ts)
@@ -932,48 +941,18 @@ fn :: starts pattern RToken => Bool
       starts pattern TokLBracket =  True
       starts pattern t =  (name of token t) != ""
 
--- The readers of types give texts, so a syntax error in a type is a text that holds the message with
--- its place (`type syntax error`): a group not closed (point 10), a token that starts no type (point
--- 11). The checker says it (`type fault of`, `check sig syntax errs`, `typedef type errs`); the
--- rest of the line is not read again.
-fn :: type syntax error [RToken] String [RToken] => String [RToken]
-      type syntax error at_ts msg rest =  (type syntax text at_ts msg, line end of rest)
+-- A syntax error in a type is the node `TyFault` with the message and its place (`type syntax error`):
+-- a group not closed (point 10), a token that starts no type (point 11). The checker says it
+-- (`type fault of`, common/ast.ridgun); the rest of the line is not read again. Up to 1.1.68 the type
+-- was a text and the error was written in it between `__type_fault__` and `__end_type_fault__`
+-- (FINDINGS E38).
+fn :: type syntax error [RToken] String [RToken] => RType [RToken]
+      type syntax error at_ts msg rest =  (type syntax fault at_ts msg, line end of rest)
 
--- A type is a text (`FnDef`, `TypeVariant`, `TypeField`), so an error found while it is read, or
--- while the names in it are read (ADR-0042 point 6), is written in that text: its kind, its place and its
--- message, each in its own part, and read back whole by `type fault of` (FINDINGS E38: the general
--- rule is a type that is a value). The reading of the names of a type passes over it
--- (`rewrite type str loop ctx`).
-fn :: type fault text RError => String
-      type fault text (Fault k at t) =  "__type_fault__" + (kind mark k) + at + "__type_fault_text__" + t + "__end_type_fault__"
+fn :: type syntax fault [RToken] String => RType
+      type syntax fault at_ts msg =  TyFault (syntax fault (place of tokens at_ts) msg)
 
-fn :: type syntax text [RToken] String => String
-      type syntax text at_ts msg =  type fault text (syntax fault (place of tokens at_ts) msg)
-
-fn :: kind mark RErrKind => String
-      kind mark ErrSyntax =  "s"
-      kind mark ErrVisibility =  "v"
-      kind mark ErrType =  "t"
-
-fn :: kind of mark String => RErrKind
-      kind of mark "s" =  ErrSyntax
-      kind of mark "v" =  ErrVisibility
-      kind of mark _ =  ErrType
-
-fn :: has type fault String => Bool
-      has type fault t =  str contains t "__type_fault__"
-
-fn :: type fault of String => Maybe RError
-      type fault of t =
-        | has type fault t => Some (type fault from t ((find sub t "__type_fault__" 0) + 14))
-        | otherwise => Nothing
-
-fn :: type fault from String Int => RError
-      type fault from t s =
-        m = find sub t "__type_fault_text__" s
-        Fault (kind of mark (str slice t s (s + 1))) (str slice t (s + 1) m) (str slice t (m + 19) (find sub t "__end_type_fault__" (m + 19)))
-
-fn :: open type group [RToken] [RToken] => String [RToken]
+fn :: open type group [RToken] [RToken] => RType [RToken]
       open type group opened rest =  type syntax error opened (open group message opened rest) rest
 
 
@@ -989,13 +968,13 @@ fn :: starts nothing message String [RToken] => String
       starts nothing message what (t:_) =  "'" + (token text t) + "' cannot start " + what + " (FR-COMP-041 point 11)"
 
 -- An item of a group of types: the end of the line where one starts leaves the group open.
-fn :: parse type item [RToken] [RToken] => String [RToken]
+fn :: parse type item [RToken] [RToken] => RType [RToken]
       parse type item opened ts =
         | line ends ts => open type group opened ts
         | otherwise => parse type tok ts
 
 -- The result of a function type in parentheses, after its `=>`.
-fn :: parse type returns [RToken] [RToken] => String [RToken]
+fn :: parse type returns [RToken] [RToken] => RType [RToken]
       parse type returns opened ts =
         | line ends ts => open type group opened ts
         | otherwise => parse return types ts
@@ -1078,49 +1057,54 @@ fn :: build str expr String => RExpr
 
 fn :: is tensor alloc [RToken] => Bool
       is tensor alloc ts =  (tensor elem prefix ts) ->
-        | ("", _) => False
+        | (TyUnknown, _) => False
         | (_, (TokStar:_)) => True
         | otherwise => False
 
-fn :: tensor elem type ok String => Bool
-      tensor elem type ok "Real"  =  True
-      tensor elem type ok "Float" =  True
-      tensor elem type ok "Int"   =  True
-      tensor elem type ok "Byte"  =  True
-      tensor elem type ok "Usize" =  True
-      tensor elem type ok "U8"    =  True
-      tensor elem type ok "U16"   =  True
-      tensor elem type ok "U32"   =  True
-      tensor elem type ok "U64"   =  True
-      tensor elem type ok "I8"    =  True
-      tensor elem type ok "I16"   =  True
-      tensor elem type ok "I32"   =  True
-      tensor elem type ok "I64"   =  True
-      tensor elem type ok _       =  False
+-- An element type of numbers, by its word as written (the meaning of the words is given later, by
+-- the module pass; a tensor of numbers is filled with zeros or with a value, FR-COMP-020).
+fn :: tensor elem type ok RType => Bool
+      tensor elem type ok (TyVar w) =  tensor elem word ok w
+      tensor elem type ok _ =  False
 
-fn :: finish tensor alloc with String [RExpr] (RExpr, [RToken]) => RExpr [RToken]
+fn :: tensor elem word ok String => Bool
+      tensor elem word ok "Real"  =  True
+      tensor elem word ok "Float" =  True
+      tensor elem word ok "Int"   =  True
+      tensor elem word ok "Byte"  =  True
+      tensor elem word ok "Usize" =  True
+      tensor elem word ok "U8"    =  True
+      tensor elem word ok "U16"   =  True
+      tensor elem word ok "U32"   =  True
+      tensor elem word ok "U64"   =  True
+      tensor elem word ok "I8"    =  True
+      tensor elem word ok "I16"   =  True
+      tensor elem word ok "I32"   =  True
+      tensor elem word ok "I64"   =  True
+      tensor elem word ok _       =  False
+
+fn :: finish tensor alloc with RType [RExpr] (RExpr, [RToken]) => RExpr [RToken]
       finish tensor alloc with elem_ty dims (v, rest) =
         | tensor elem type ok elem_ty => (EForm (FTypedTensor elem_ty) [EForm FTensorWith ([v] :: dims)], rest)
         | otherwise => (EForm (FTypedTensor elem_ty) [EForm FGtNew ([v] :: dims)], rest)
 
 -- The zero of the element type: a tensor of Reals is made of `0.0`, so it keeps the kind R (FINDINGS A52).
-fn :: tensor zero fill String  => RExpr
-      tensor zero fill "Real"  =  EReal "0.0"
+fn :: tensor zero fill RType  => RExpr
+      tensor zero fill (TyVar "Real")  =  EReal "0.0"
       tensor zero fill _       =  EInt 0
 
-fn :: gen tensor default String => RExpr
-      gen tensor default "String" =  EStr ""
-      gen tensor default "Bool" =  EBool False
-      gen tensor default "Char" =  EForm FCharZero []
-      gen tensor default e =
-        | str starts with e "[" => EList []
-        | otherwise => EForm (FGtNoDefault e) []
+fn :: gen tensor default RType => RExpr
+      gen tensor default (TyVar "String") =  EStr ""
+      gen tensor default (TyVar "Bool") =  EBool False
+      gen tensor default (TyVar "Char") =  EForm FCharZero []
+      gen tensor default (TyList _) =  EList []
+      gen tensor default e =  EForm (FGtNoDefault e) []
 
 -- A numeric tensor is filled with zeros. A tensor of any other element
 -- type is a GenTensor (FR-COMP-020 §6): it starts with the default value
 -- of its element type, and a type without one is a type error.
 -- `Tensor[T * dims] with v` gives every element the value `v`.
-fn :: finish tensor alloc String  ([RExpr], [RToken]) => RExpr [RToken]
+fn :: finish tensor alloc RType  ([RExpr], [RToken]) => RExpr [RToken]
       finish tensor alloc elem_ty (dims, (TokWith:rest)) =
         finish tensor alloc with elem_ty dims (parse expr rest)
       finish tensor alloc elem_ty (dims, rest) =
@@ -1144,7 +1128,7 @@ fn :: parse tensor alloc dims [RToken]           => [RExpr] [RToken]
         d_res = parse atom ts
         parse tensor alloc dims cont d_res
 
-fn :: tensor alloc of (String, [RToken]) => RExpr [RToken]
+fn :: tensor alloc of (RType, [RToken]) => RExpr [RToken]
       tensor alloc of (e, rest) =  finish tensor alloc e (parse tensor alloc dims rest)
 
 fn :: finish tensor lit ([RExpr], [RToken]) => RExpr [RToken]
@@ -2934,57 +2918,44 @@ fn :: param alternatives groups of [String] ([RExpr], [RAlt]) => Maybe [ClauseGr
 fn :: param alternatives groups [RPattern] RExpr => Maybe [ClauseGroup]
       param alternatives groups pats body =  param alternatives groups of (pats map param name) (alternatives on tuple body)
 
-fn :: strip ty brackets String => String
-      strip ty brackets s =
-        | (str len s) >= 2 and (str starts with s "[") => strip ty brackets (str slice s 1 ((str len s) - 1))
-        | otherwise => s
-
 fn :: ident base name String => String
       ident base name s =
         d = last dot idx s 0 (str len s) (0 - 1)
         ident base slice s d
-
-fn :: is type word char Int => Bool
-      is type word char c =  (c >= 65 and c <= 90) or (c >= 97 and c <= 122) or (c >= 48 and c <= 57) or c == 95 or c == 46 or c == 58
-
-fn :: type word end String Int Int => Int
-      type word end s pos len =
-        | pos >= len => len
-        | is type word char (str char at s pos) => type word end s (pos + 1) len
-        | otherwise => pos
 
 fn :: collect poly var base String [String] => [String]
       collect poly var base b acc =
         | (str len b) == 1 and (is upper ident b) and (not (list contains acc b)) => acc :: [b]
         | otherwise => acc
 
-fn :: collect poly vars scan String Int Int [String] => [String]
-      collect poly vars scan s pos len acc =
-        | pos >= len => acc
-        | (is type word char (str char at s pos)) =>
-          word_end = type word end s pos len
-          collect poly vars scan s word_end len (collect poly var base (str slice s pos word_end) acc)
-        | otherwise => collect poly vars scan s (pos + 1) len acc
-
--- The type variables of a type text: each word of one capital letter, wherever it is (inside a
--- list, a tuple, a function type or the arguments of another type).
-fn :: collect poly vars in str String [String] => [String]
-      collect poly vars in str s acc =  collect poly vars scan s 0 (str len s) acc
+-- The type variables of a type: each name of one capital letter, wherever it is (inside a list, a
+-- tuple, a function type, the element of a tensor or the arguments of another type). The sizes of a
+-- tensor are no types. Up to 1.1.68 the type was a text and every word of one capital letter in it
+-- was taken, those of the message of an error in it too (FINDINGS E38).
+fn :: collect poly vars in type RType [String] => [String]
+      collect poly vars in type (TyVar w) acc =  collect poly var base w acc
+      collect poly vars in type (TyList t) acc =  collect poly vars in type t acc
+      collect poly vars in type (TyTuple ts) acc =  collect poly vars in types ts acc
+      collect poly vars in type (TyTensor e _) acc =  collect poly vars in type e acc
+      collect poly vars in type (TyVariadic t) acc =  collect poly vars in type t acc
+      collect poly vars in type (TyFun ps r) acc =  collect poly vars in types (ps :: [r]) acc
+      collect poly vars in type (TyCon _ args) acc =  collect poly vars in types args acc
+      collect poly vars in type _ acc =  acc
 
 fn :: collect poly vars in fields [RField] [String] => [String]
       collect poly vars in fields [] acc = acc
       collect poly vars in fields ((TypeField _ fty _):fs) acc =
-        collect poly vars in fields fs (collect poly vars in str fty acc)
+        collect poly vars in fields fs (collect poly vars in type fty acc)
 
-fn :: collect poly vars in strs [String] [String] => [String]
-      collect poly vars in strs [] acc = acc
-      collect poly vars in strs (s:ss) acc =
-        collect poly vars in strs ss (collect poly vars in str s acc)
+fn :: collect poly vars in types [RType] [String] => [String]
+      collect poly vars in types [] acc = acc
+      collect poly vars in types (t:ts) acc =
+        collect poly vars in types ts (collect poly vars in type t acc)
 
 fn :: collect poly vars in variants [RVariant] [String] => [String]
       collect poly vars in variants [] acc = acc
       collect poly vars in variants ((TypeVariant _ args):vs) acc =
-        collect poly vars in variants vs (collect poly vars in strs args acc)
+        collect poly vars in variants vs (collect poly vars in types args acc)
       collect poly vars in variants ((TypeMember _):vs) acc =  collect poly vars in variants vs acc
 
 fn :: prepend poly arity String Int [RArityEntry] => [RArityEntry]
@@ -3010,20 +2981,24 @@ fn :: lookup arity [RArityEntry] String => Int
         | v >= 0 and k == target => v
         | otherwise => lookup arity rest target
 
-fn :: collapse poly param step String [String] Int Int (RNameMap [RArityEntry]) => [String]
+fn :: collapse poly param step RType [RType] Int Int (RNameMap [RArityEntry]) => [RType]
       collapse poly param step p ps k target_arity poly_arities =
-        | k > 0 and (str list count ps) >= k =>
-          app_s = "(" + p + ", " + (str join (list take ps k) ", ") + ")"
-          [app_s] :: (collapse poly param list (list drop ps k) (target_arity - 1) poly_arities)
+        | k > 0 and (list len ps) >= k =>
+          [TyTuple ([p] :: (list take ps k))] :: (collapse poly param list (list drop ps k) (target_arity - 1) poly_arities)
         | otherwise =>
           [p] :: (collapse poly param list ps (target_arity - 1) poly_arities)
 
-fn :: collapse poly param list [String] Int (RNameMap [RArityEntry]) => [String]
+-- The number of parameters of the type a word names, -1 for any other type.
+fn :: poly arity of RType (RNameMap [RArityEntry]) => Int
+      poly arity of (TyVar w) poly_arities =  lookup arity in poly_arities w
+      poly arity of _ _ =  -1
+
+fn :: collapse poly param list [RType] Int (RNameMap [RArityEntry]) => [RType]
       collapse poly param list [] _ _ = []
       collapse poly param list (p:ps) target_arity poly_arities =
-        | (1 + (str list count ps)) <= target_arity => [p] :: ps
+        | (1 + (list len ps)) <= target_arity => [p] :: ps
         | otherwise =>
-          k = lookup arity in poly_arities p
+          k = poly arity of p poly_arities
           collapse poly param step p ps k target_arity poly_arities
 
 fn :: collapse fndef poly params [RFnDef] (RNameMap [RArityEntry]) [RFnDef] => [RFnDef]
@@ -3035,7 +3010,7 @@ fn :: collapse fndef poly params [RFnDef] (RNameMap [RArityEntry]) [RFnDef] => [
         params1 = collapse poly param list params pat_ar poly_arities
         collapse fndef poly params fs poly_arities ([FnDef name params1 ret_ty cases] :: rev_acc)
 
-fn :: lift fndef step String [String] String ([RFnCase], Int, [RFnDef]) [RFnDef] [RFnDef] => [RFnDef]
+fn :: lift fndef step String [RType] RType ([RFnCase], Int, [RFnDef]) [RFnDef] [RFnDef] => [RFnDef]
       lift fndef step name params ret_ty (cs1, c1, l1) fs rev_acc =
         lift fndef list lambdas fs c1 l1 ([FnDef name params ret_ty cs1] :: rev_acc)
 
@@ -3071,29 +3046,27 @@ fn :: build lambda call expr String [String] => RExpr
       build lambda call expr lname [] = EVar lname
       build lambda call expr lname caps = ECall lname (vars to expr list caps)
 
-fn :: make poly type vars Int Int => [String]
+fn :: make poly type vars Int Int => [RType]
       make poly type vars idx count =
         | idx >= count => []
-        | otherwise => [char from code (65 + (idx % 26))] :: (make poly type vars (idx + 1) count)
+        | otherwise => [TyVar (char from code (65 + (idx % 26)))] :: (make poly type vars (idx + 1) count)
 
-fn :: prepend ty var idx String ([String], Int) => [String] Int
-      prepend ty var idx s (xs, next_idx) = ([s] :: xs, next_idx)
+fn :: prepend ty var idx RType ([RType], Int) => [RType] Int
+      prepend ty var idx t (xs, next_idx) = ([t] :: xs, next_idx)
 
-fn :: make lambda param ty vars [String] Int => [String] Int
+fn :: make lambda param ty vars [String] Int => [RType] Int
       make lambda param ty vars [] idx = ([], idx)
       make lambda param ty vars (p:ps) idx =
         | str starts with p "(" =>
           tvs = split raw comma strs (str slice p 1 ((str len p) - 1))
           k = str list count tvs
-          tup_ty = "(" + (str join (make poly type vars idx (idx + k)) ", ") + ")"
-          prepend ty var idx tup_ty (make lambda param ty vars ps (idx + k))
+          prepend ty var idx (TyTuple (make poly type vars idx (idx + k))) (make lambda param ty vars ps (idx + k))
         | otherwise =>
-          v = char from code (65 + (idx % 26))
-          prepend ty var idx v (make lambda param ty vars ps (idx + 1))
+          prepend ty var idx (TyVar (char from code (65 + (idx % 26)))) (make lambda param ty vars ps (idx + 1))
 
-fn :: finish lift lambda fn String [String] [String] RExpr Int [RFnDef] ([String], Int) => RExpr Int [RFnDef]
+fn :: finish lift lambda fn String [String] [String] RExpr Int [RFnDef] ([RType], Int) => RExpr Int [RFnDef]
       finish lift lambda fn lname caps all_params body1 cnt1 lifted1 (ty_vars, next_idx) =
-        ret_var = char from code (65 + (next_idx % 26))
+        ret_var = TyVar (char from code (65 + (next_idx % 26)))
         lfn = FnDef lname ty_vars ret_var [FnCase (vars to pat list all_params) [] body1]
         (build lambda call expr lname caps, cnt1, lifted1 :: [lfn])
 
@@ -3124,9 +3097,9 @@ fn :: alternatives captures [RFnCase] (RNameMap Bool) ((RNameMap Bool), [String]
 fn :: with capture pats [String] RFnCase => RFnCase
       with capture pats caps (FnCase ps gs b) =  FnCase ((vars to pat list caps) :: ps) gs b
 
-fn :: finish lift alternatives fn String [String] [RFnCase] Int [RFnDef] ([String], Int) => RExpr Int [RFnDef]
+fn :: finish lift alternatives fn String [String] [RFnCase] Int [RFnDef] ([RType], Int) => RExpr Int [RFnDef]
       finish lift alternatives fn lname caps cases cnt1 lifted1 (ty_vars, next_idx) =
-        ret_var = char from code (65 + (next_idx % 26))
+        ret_var = TyVar (char from code (65 + (next_idx % 26)))
         (build lambda call expr lname caps, cnt1, lifted1 :: [FnDef lname ty_vars ret_var cases])
 
 fn :: finish lift alternatives (RNameMap Bool) Int ([RFnCase], Int, [RFnDef]) => RExpr Int [RFnDef]
@@ -3174,9 +3147,9 @@ fn :: spread case Int RFnCase => RFnCase
       spread case n (FnCase (_:[]) gs b) =  FnCase (wilds n []) gs b
       spread case _ c =  c
 
-fn :: finish spread alternatives String [String] [RFnCase] [RExpr] Int [RFnDef] ([String], Int) => RExpr Int [RFnDef]
+fn :: finish spread alternatives String [String] [RFnCase] [RExpr] Int [RFnDef] ([RType], Int) => RExpr Int [RFnDef]
       finish spread alternatives lname caps cases es1 cnt2 lifted2 (ty_vars, next_idx) =
-        ret_var = char from code (65 + (next_idx % 26))
+        ret_var = TyVar (char from code (65 + (next_idx % 26)))
         (ECall lname ((vars to expr list caps) :: es1), cnt2, lifted2 :: [FnDef lname ty_vars ret_var cases])
 
 fn :: spread names Int [String] => [String]
@@ -3480,16 +3453,16 @@ fn :: builtin arity entry RBuiltinFn => RArityEntry
       builtin arity entry (BuiltinFn k ar) =  ArityEntry k ar []
       builtin arity entry (BuiltinOp k t) =  ArityEntry k (builtin operand count t) t
 
-fn :: has variadic param [String] => Bool
+-- A function takes any number of arguments when a parameter is variadic (`T...`).
+fn :: has variadic param [RType] => Bool
       has variadic param []       =  False
-      has variadic param (p:ps) =
-        | str contains p "..." => True
-        | otherwise => has variadic param ps
+      has variadic param ((TyVariadic _):_) =  True
+      has variadic param (_:ps) =  has variadic param ps
 
-fn :: fn def arity [String] => Int
+fn :: fn def arity [RType] => Int
       fn def arity params =
         | has variadic param params => 999
-        | otherwise => str list count params
+        | otherwise => list len params
 
 fn :: collect fn arities [RFnDef] (RNameMap [Bool]) => [RArityEntry]
       collect fn arities [] _ = builtin arity entries
@@ -3602,7 +3575,7 @@ fn :: parse op cases next [Bool] [String] [RFnCase] [RToken] => [RFnCase] [RToke
 fn :: parse op cases [Bool] [String] [RToken] => [RFnCase] [RToken]
       parse op cases tmpl kws ts =  parse op cases next tmpl kws [] (skip newlines ts)
 
-fn :: finish op decl String [String] [String] [Bool] (String, [RToken]) => RFnDef [RToken]
+fn :: finish op decl String [String] [RType] [Bool] (RType, [RToken]) => RFnDef [RToken]
       finish op decl mangled words params tmpl (ret_ty, rest) =
         cs_res = parse op cases tmpl words rest
         finish fn def mangled params ret_ty cs_res
@@ -3610,14 +3583,14 @@ fn :: finish op decl String [String] [String] [Bool] (String, [RToken]) => RFnDe
 -- A header without words names no function: its name is empty and it has no clause. The reading of
 -- the declarations never takes one (`decl named`, `parse items unnamed`); the tools that only ask
 -- the name of a declaration (`struct decl name`) get "".
-fn :: finish op header ([String], [String], [Bool], [RToken]) => RFnDef [RToken]
-      finish op header ([], _, _, rest)                        =  (FnDef "" [] "()" [], skip to newline rest)
+fn :: finish op header ([String], [RType], [Bool], [RToken]) => RFnDef [RToken]
+      finish op header ([], _, _, rest)                        =  (FnDef "" [] TyUnit [], skip to newline rest)
       finish op header (words, params, tmpl, rest)            =
         mangled = join words underscore words
         rt_res = parse return types rest
         finish op decl mangled words params tmpl rt_res
 
-fn :: dispatch bare decl [RToken] ([String], [String], [Bool], [RToken]) => RFnDef [RToken]
+fn :: dispatch bare decl [RToken] ([String], [RType], [Bool], [RToken]) => RFnDef [RToken]
       dispatch bare decl v hdr =  (v, hdr) ->
         | ((t:rest), (words, _, tmpl, _)) and (name of token t) != "" and is prefix fn tmpl tmpl words => parse fn decl ret (encode literal underscores (name of token t)) (parse param types rest)
         | otherwise =>
@@ -3734,12 +3707,6 @@ fn :: parse items after type mod Bool [RToken] (RTypeDef, [RToken]) [RToken] [RS
         cur_mod = scope mod scope
         drain rem chunk rem_chunk after_chunk s_fns ([ScopedType scope is_exp tdef chunk] :: s_tys) aliases scope
 
-fn :: subst one tparam str String String String => String
-      subst one tparam str ty_s tp letter =
-        | ty_s == tp => letter
-        | ty_s == ("[" + tp + "]") => "[" + letter + "]"
-        | otherwise => ty_s
-
 -- The parameters of a type declaration, in their order, as `subst tparams in str` writes
 -- them in its variants and fields: a one-letter name stays, a longer one is the letter of
 -- its place (`type Page Item` is `Page A`). The type checker reads them (`TypeDef`).
@@ -3749,27 +3716,29 @@ fn :: tparam names [String] Int => [String]
         | (str len tp) == 1 => [tp] :: (tparam names tps (idx + 1))
         | otherwise => [char from code (65 + idx)] :: (tparam names tps (idx + 1))
 
-fn :: subst tparams in str String [String] Int => String
-      subst tparams in str ty_s [] _ = ty_s
-      subst tparams in str ty_s (tp:tps) idx =
-        | (str len tp) == 1 => subst tparams in str ty_s tps (idx + 1)
-        | otherwise => subst tparams in str (subst one tparam str ty_s tp (char from code (65 + idx))) tps (idx + 1)
+-- The type with each parameter of the declaration of a longer name as the letter of its place, where
+-- it stands in the type (`Page [Item]`, `(Maybe Item)`). Up to 1.1.68 the type was a text, and only a
+-- type that was the parameter alone or `[` it `]` was written again (FINDINGS E38).
+fn :: subst tparams in type RType [String] Int => RType
+      subst tparams in type t [] _ = t
+      subst tparams in type t (tp:tps) idx =
+        | (str len tp) == 1 => subst tparams in type t tps (idx + 1)
+        | otherwise => subst tparams in type (subst type var t tp (TyVar (char from code (65 + idx)))) tps (idx + 1)
 
-fn :: subst tparams in strs [String] [String] => [String]
-      subst tparams in strs [] _ = []
-      subst tparams in strs (s:ss) tps = [subst tparams in str s tps 0] :: (subst tparams in strs ss tps)
+fn :: subst tparams in types [RType] [String] => [RType]
+      subst tparams in types ts tps =  ts map (t => subst tparams in type t tps 0)
 
 fn :: subst tparams in variants [RVariant] [String] => [RVariant]
       subst tparams in variants [] _ = []
       subst tparams in variants ((TypeVariant c args):vs) tps =
-        [TypeVariant c (subst tparams in strs args tps)] :: (subst tparams in variants vs tps)
+        [TypeVariant c (subst tparams in types args tps)] :: (subst tparams in variants vs tps)
       subst tparams in variants ((TypeMember m):vs) tps =
         [TypeMember m] :: (subst tparams in variants vs tps)
 
 fn :: subst tparams in fields [RField] [String] => [RField]
       subst tparams in fields [] _ = []
       subst tparams in fields ((TypeField fnm fty fm):fs) tps =
-        [TypeField fnm (subst tparams in str fty tps 0) fm] :: (subst tparams in fields fs tps)
+        [TypeField fnm (subst tparams in type fty tps 0) fm] :: (subst tparams in fields fs tps)
 
 fn :: apply tparams to tdef [String] (RTypeRead, [RToken]) => RTypeRead [RToken]
       apply tparams to tdef [] res = res
@@ -3781,12 +3750,15 @@ fn :: finish sum type String (RVariantsRead, [RToken]) => RTypeRead [RToken]
       finish sum type name   ((VariantsRead vars), rest) =  (TypeRead (TypeDef name [] vars []), rest)
       finish sum type _      ((VariantsUnread f), rest)  =  (TypeUnread f, rest)
 
-fn :: parse variant args cont (String, [RToken]) => [String] [RToken]
+fn :: parse variant args cont (RType, [RToken]) => [RType] [RToken]
       parse variant args cont (ty, rest)         =
         more = parse variant args rest
-        prepend str ty more
+        prepend type ty more
 
-fn :: parse variant args [RToken]          => [String] [RToken]
+fn :: prepend type RType ([RType], [RToken]) => [RType] [RToken]
+      prepend type t (ts, rest) =  ([t] :: ts, rest)
+
+fn :: parse variant args [RToken]          => [RType] [RToken]
       parse variant args (TokPipe:rest)    =  ([], [TokPipe] :: rest)
       parse variant args ((TokNewline nl):rest) =  ([], [TokNewline nl] :: rest)
       parse variant args (TokEof:rest)     =  ([], [TokEof] :: rest)
@@ -3799,13 +3771,13 @@ fn :: prepend variant RVariant (RVariantsRead, [RToken]) => RVariantsRead [RToke
       prepend variant v        ((VariantsRead vs), rest) =  (VariantsRead ([v] :: vs), rest)
       prepend variant _        ((VariantsUnread f), rest) =  (VariantsUnread f, rest)
 
-fn :: norm variant args String [String] => [String]
+fn :: norm variant args String [RType] => [RType]
       norm variant args ctor   [] =
-        | is prim type ctor => [ctor]
+        | is prim type ctor => [TyVar ctor]
         | otherwise => []
       norm variant args _      args     =  args
 
-fn :: parse variants cont String ([String], [RToken]) => RVariantsRead [RToken]
+fn :: parse variants cont String ([RType], [RToken]) => RVariantsRead [RToken]
       parse variants cont ctor   (args, rest)         =
         more = parse variants rest
         prepend variant (TypeVariant ctor (norm variant args ctor args)) more
@@ -3826,39 +3798,42 @@ fn :: finish record type String (RFieldsRead, [RToken]) => RTypeRead [RToken]
       finish record type name   ((FieldsRead flds), rest) =  (TypeRead (TypeDef name [] [] flds), rest)
       finish record type _      ((FieldsUnread f), rest)  =  (TypeUnread f, rest)
 
-fn :: parse field type step String (String, [RToken]) => String [RToken]
+fn :: parse field type step [RType] (RType, [RToken]) => RType [RToken]
       parse field type step acc (next_ty, rest) =
-        parse field type more (acc + ", " + next_ty, rest) True
+        parse field type more acc next_ty rest
 
-fn :: parse field type more (String, [RToken]) Bool => String [RToken]
-      parse field type more (acc, ((TokIdent s):rest)) is_app =
+-- The type of a field: one type, or the tuple of the types written side by side (`Maybe Int`), up
+-- to the next name followed by `:` (the next field).
+fn :: parse field type more [RType] RType [RToken] => RType [RToken]
+      parse field type more acc t ((TokIdent s):rest) =
         | (is upper ident s) and (tok head rest) != TokColon =>
           t2 = parse type tok ([TokIdent s] :: rest)
-          parse field type step acc t2
-        | otherwise => finish return types acc ([TokIdent s] :: rest) is_app
-      parse field type more (acc, (TokLBracket:rest)) _ =
+          parse field type step (acc :: [t]) t2
+        | otherwise => (type group (acc :: [t]), [TokIdent s] :: rest)
+      parse field type more acc t (TokLBracket:rest) =
         t2 = parse type tok ([TokLBracket] :: rest)
-        parse field type step acc t2
-      parse field type more (acc, (TokLParen:rest)) _ =
+        parse field type step (acc :: [t]) t2
+      parse field type more acc t (TokLParen:rest) =
         t2 = parse type tok ([TokLParen] :: rest)
-        parse field type step acc t2
-      parse field type more (acc, rest) is_app = finish return types acc rest is_app
+        parse field type step (acc :: [t]) t2
+      parse field type more acc t rest = (type group (acc :: [t]), rest)
 
-fn :: parse field type tok [RToken] => String [RToken]
+fn :: parse field type tok [RToken] => RType [RToken]
       parse field type tok ts =
-        parse field type more (parse type tok ts) False
+        t, rest = parse type tok ts
+        parse field type more [] t rest
 
 fn :: prepend field RField (RFieldsRead, [RToken]) => RFieldsRead [RToken]
       prepend field f      ((FieldsRead fs), rest) =  (FieldsRead ([f] :: fs), rest)
       prepend field _      ((FieldsUnread e), rest) =  (FieldsUnread e, rest)
 
 -- `mut total: Int`: the field can be written in place by its module (FR-COMP-037).
-fn :: parse record fields cont flag String Bool (String, [RToken]) => RFieldsRead [RToken]
+fn :: parse record fields cont flag String Bool (RType, [RToken]) => RFieldsRead [RToken]
       parse record fields cont flag fname is_mut (fty, rest) =
         more = parse record fields rest
         prepend field (TypeField fname fty is_mut) more
 
-fn :: parse record fields cont String (String, [RToken]) => RFieldsRead [RToken]
+fn :: parse record fields cont String (RType, [RToken]) => RFieldsRead [RToken]
       parse record fields cont fname ty_res =  parse record fields cont flag fname False ty_res
 
 fn :: strip optional colon [RToken]        => [RToken]

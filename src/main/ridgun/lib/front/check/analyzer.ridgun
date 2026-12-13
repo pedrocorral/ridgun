@@ -49,7 +49,7 @@ fn :: build summary map [RFnSummary] (RNameMap RFnSummary) => RNameMap RFnSummar
 
 -- ── Per-Function Static Summary Inference ───────────────────
 
-fn :: init readonly effects [String] => [RParamEffect]
+fn :: init readonly effects [RType] => [RParamEffect]
       init readonly effects []       =  []
       init readonly effects (_:ps)   =  [EffReadOnly] :: (init readonly effects ps)
 
@@ -277,20 +277,24 @@ fn :: rev analysis errs [RAnalysisError] [RAnalysisError] => [RAnalysisError]
       rev analysis errs [] acc = acc
       rev analysis errs (x:xs) acc = rev analysis errs xs ([x] :: acc)
 
-fn :: is chan or agent param ty String => Bool
-      is chan or agent param ty "Channel" = True
-      is chan or agent param ty "Agent"   = True
-      is chan or agent param ty "SinkAgent" = True
-      is chan or agent param ty pty =
-        (str starts with pty "(Agent") or (str starts with pty "(SinkAgent")
+-- A parameter that holds a channel or an agent, by its declared type (a type is a value, FINDINGS E38;
+-- up to 1.1.68 its text was read, and `Actor`, the old word of an agent, was not taken).
+fn :: is chan or agent param ty RType => Bool
+      is chan or agent param ty (TyVar w) =  is chan or agent word w
+      is chan or agent param ty (TyCon w _) =  is chan or agent word w
+      is chan or agent param ty (TyTuple ((TyVar w):_)) =  w == "Agent" or w == "SinkAgent"
+      is chan or agent param ty _ =  False
+
+fn :: is chan or agent word String => Bool
+      is chan or agent word w =  w == "Channel" or w == "Agent" or w == "SinkAgent"
 
 -- The parameters that hold a tensor, and `chan:<name>` for those that hold a channel or an agent: a
 -- set, asked by name (ADR-0018 note of 1.1.51; up to 1.1.50 a list).
-fn :: collect mutable params [String]   [RPattern]        => RNameMap Bool
+fn :: collect mutable params [RType]   [RPattern]        => RNameMap Bool
       collect mutable params []         _                 =  NameMapEmpty
       collect mutable params _          []                =  NameMapEmpty
       collect mutable params (pty:ptys) ((PatVar v):pats) =
-        | str starts with pty "Tensor" => name set add (collect mutable params ptys pats) v
+        | is tensor type pty => name set add (collect mutable params ptys pats) v
         | is chan or agent param ty pty => name set add (collect mutable params ptys pats) ("chan:" + v)
         | otherwise => collect mutable params ptys pats
       collect mutable params (_:ptys)   (_:pats)          =  collect mutable params ptys pats
@@ -636,7 +640,7 @@ fn :: check guards safety [RGuard] String (RNameMap Bool) (RNameMap RFnSummary) 
 fn :: extract analysis errs ((RNameMap Bool), [RAnalysisError]) [RAnalysisError] => [RAnalysisError]
       extract analysis errs (_, errs) more = errs :: more
 
-fn :: check cases safety [RFnCase] String [String] (RNameMap RFnSummary) => [RAnalysisError]
+fn :: check cases safety [RFnCase] String [RType] (RNameMap RFnSummary) => [RAnalysisError]
       check cases safety [] _ _ _ = []
       check cases safety ((FnCase pats guards body):cs) fn_name param_types summaries =
         mut_params = collect mutable params param_types pats

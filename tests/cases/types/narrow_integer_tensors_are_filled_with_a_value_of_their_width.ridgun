@@ -1,0 +1,14 @@
+-- @tests TS-COMP-022
+-- aspect: targets, result
+-- case: tensors of `U8`, `U16`, `U32` and `Int` filled with a value hold that value in each element, read back as an `Int`; the element type is a type read once (`decl elem word`), up to 1.1.68 the word cut out of the text `Tensor:U16@4` by each pass
+-- source: FR-COMP-022; FR-COMP-020 §2; FINDINGS E38
+-- expect-output:
+--   28 400 280000 12
+
+fn :: main => ()
+      main =
+        a = Tensor[U8 * 4] with 7
+        b = Tensor[U16 * 4] with 100
+        c = Tensor[U32 * 4] with 70000
+        d = Tensor[Int * 4] with 3
+        echo (tensor sum a) (tensor sum b) (tensor sum c) (tensor sum d)

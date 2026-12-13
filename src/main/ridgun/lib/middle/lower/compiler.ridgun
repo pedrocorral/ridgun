@@ -218,7 +218,7 @@ fn :: copy fill call RExpr RExpr [RExpr] => RExpr
 
 fn :: copy rewrite expr RExpr (RNameMap String) => RExpr
       copy rewrite expr e names =  e ->
-        | EForm (FTypedTensor t) ((EForm FGtNew (v:dims)):more) and (name map get names t "") != "" => EForm (FTypedTensor t) ([copy fill call (EVar (name map get names t "")) (copy rewrite expr v names) (dims map (x => copy rewrite expr x names))] :: more)
+        | EForm (FTypedTensor t) ((EForm FGtNew (v:dims)):more) and (name map get names (rtype to str t) "") != "" => EForm (FTypedTensor t) ([copy fill call (EVar (name map get names (rtype to str t) "")) (copy rewrite expr v names) (dims map (x => copy rewrite expr x names))] :: more)
         | otherwise => expr map kids e (x => copy rewrite expr x names)
 
 -- ── Rewriting the fills ──
@@ -274,8 +274,9 @@ fn :: copy words mutable [String] (RNameMap Bool) RCopyTypes => Bool
         | name set has muts (copy resolve type w tys) => True
         | otherwise => copy words mutable ws muts tys
 
-fn :: copy text mutable String (RNameMap Bool) RCopyTypes => Bool
-      copy text mutable s muts tys =  copy words mutable (type words loop s 0 (str len s) "" []) muts tys
+-- A type is mutable when it names a mutable type (one with a `mut` field, or one that holds one).
+fn :: copy type mutable RType (RNameMap Bool) RCopyTypes => Bool
+      copy type mutable t muts tys =  copy words mutable (type names in t []) muts tys
 
 fn :: copy list case (String, RCopyState) => [RFnCase] RCopyState
       copy list case (k, st) =  ([FnCase [PatVar "__x"] [] (ECall "__rg_mcopyl" [EVar k, EVar "__x", EList []])], st)
@@ -283,50 +284,35 @@ fn :: copy list case (String, RCopyState) => [RFnCase] RCopyState
 fn :: copy poly vars [RVariant] [RField] => [String]
       copy poly vars vs fs =  collect poly vars in fields fs (collect poly vars in variants vs [])
 
-fn :: copy subst word String String String Int Int Int String => String
-      copy subst word s p a e pos len acc =
-        | (str slice s pos e) == p => copy subst scan s p a e len (acc + a)
-        | otherwise => copy subst scan s p a e len (acc + (str slice s pos e))
-
-fn :: copy subst scan String String String Int Int String => String
-      copy subst scan s p a pos len acc =
-        | pos >= len => acc
-        | is type word char (str char at s pos) => copy subst word s p a (type word end s pos len) pos len acc
-        | otherwise => copy subst scan s p a (pos + 1) len (acc + (str slice s pos (pos + 1)))
-
 -- ── Type arguments ──
 
--- Each type variable becomes its argument, in parentheses when it has more than one word.
-fn :: copy subst String [String] [String] => String
-      copy subst s [] _ =  s
-      copy subst s _ [] =  s
-      copy subst s (p:ps) (a:as) =
-        arg =
-          | str contains a " " => "(" + a + ")"
-          | otherwise => a
-        copy subst (copy subst scan s p arg 0 (str len s) "") ps as
+-- Each type variable becomes its argument, where it stands (a type is a value, FINDINGS E38; up to
+-- 1.1.68 the words of the text were replaced, an argument of several words put in parentheses).
+fn :: copy subst RType [String] [RType] => RType
+      copy subst t [] _ =  t
+      copy subst t _ [] =  t
+      copy subst t (p:ps) (a:as) =  copy subst (subst type var t p a) ps as
 
 fn :: copy var names String Int Int [String] => [String]
       copy var names p i n acc =
         | i >= n => acc
         | otherwise => copy var names p (i + 1) n (acc :: [p + (int to str i)])
 
-fn :: copy is fun text String => Bool
-      copy is fun text t =  parse type str t ->
-        | TyFun _ _ => True
-        | otherwise => False
+fn :: copy is fun type RType => Bool
+      copy is fun type (TyFun _ _) =  True
+      copy is fun type _ =  False
 
 -- The value of each field: a call of the copy function of its type when the type is mutable
 -- and not a function, else the field as it is.
-fn :: copy args [String] [String] (RNameMap Bool) RCopyTypes [RExpr] RCopyState => [RExpr] RCopyState
+fn :: copy args [RType] [String] (RNameMap Bool) RCopyTypes [RExpr] RCopyState => [RExpr] RCopyState
       copy args [] _ _ _ acc st =  (acc, st)
       copy args _ [] _ _ acc st =  (acc, st)
       copy args (t:ts) (v:vs) muts tys acc st =
-        | (copy text mutable t muts tys) and (not (copy is fun text t)) => copy fn for t muts tys st -> (| (k, st1) =>
+        | (copy type mutable t muts tys) and (not (copy is fun type t)) => copy fn for t muts tys st -> (| (k, st1) =>
             copy args ts vs muts tys (acc :: [ECall k [EVar v]]) st1)
         | otherwise => copy args ts vs muts tys (acc :: [EVar v]) st
 
-fn :: copy variant cases [RVariant] [String] [String] (RNameMap Bool) RCopyTypes [RFnCase] RCopyState => [RFnCase] RCopyState
+fn :: copy variant cases [RVariant] [String] [RType] (RNameMap Bool) RCopyTypes [RFnCase] RCopyState => [RFnCase] RCopyState
       copy variant cases [] _ _ _ _ acc st =  (acc, st)
       -- a member is copied as a value of its type: by the constructors of that type (ADR-0039 rule 2)
       copy variant cases ((TypeMember m):vs) pvs targs muts tys acc st =
@@ -334,105 +320,96 @@ fn :: copy variant cases [RVariant] [String] [String] (RNameMap Bool) RCopyTypes
       copy variant cases ((TypeVariant c []):vs) pvs targs muts tys acc st =
         copy variant cases vs pvs targs muts tys (acc :: [FnCase [PatCtor c [] []] [] (EVar c)]) st
       copy variant cases ((TypeVariant c args):vs) pvs targs muts tys acc st =
-        texts = args map (t => copy subst t pvs targs)
-        vars = copy var names "__v" 0 (list len texts) []
-        copy args texts vars muts tys [] st -> (| (cargs, st1) =>
+        parts = args map (t => copy subst t pvs targs)
+        vars = copy var names "__v" 0 (list len parts) []
+        copy args parts vars muts tys [] st -> (| (cargs, st1) =>
           copy variant cases vs pvs targs muts tys (acc :: [FnCase [PatCtor c (vars map (v => PatVar v)) []] [] (ECall c cargs)]) st1)
 
 -- A record is made again with its constructor; a type with variants gets one case for each.
-fn :: copy def cases RTypeDef [String] (RNameMap Bool) RCopyTypes RCopyState => [RFnCase] RCopyState
+fn :: copy def cases RTypeDef [RType] (RNameMap Bool) RCopyTypes RCopyState => [RFnCase] RCopyState
       copy def cases (TypeDef _ tdps vs []) targs muts tys st =
         copy variant cases vs (copy poly vars vs []) targs muts tys [] st
       copy def cases (TypeDef n _ _ fs) targs muts tys st =
-        texts = (fs map (| TypeField _ t _ => t)) map (t => copy subst t (copy poly vars [] fs) targs)
-        vars = copy var names "__f" 0 (list len texts) []
-        copy args texts vars muts tys [] st -> (| (args, st1) =>
+        parts = (fs map (| TypeField _ t _ => t)) map (t => copy subst t (copy poly vars [] fs) targs)
+        vars = copy var names "__f" 0 (list len parts) []
+        copy args parts vars muts tys [] st -> (| (args, st1) =>
           ([FnCase [PatCtor n (vars map (v => PatVar v)) []] [] (ECall n args)], st1))
 
 fn :: copy tuple cases [RType] (RNameMap Bool) RCopyTypes RCopyState => [RFnCase] RCopyState
       copy tuple cases ts muts tys st =
         vars = copy var names "__t" 0 (list len ts) []
-        copy args (ts map (t => rtype to str t)) vars muts tys [] st -> (| (args, st1) =>
+        copy args ts vars muts tys [] st -> (| (args, st1) =>
           ([FnCase [PatTuple (vars map (v => PatVar v))] [] (ETuple args)], st1))
 
 fn :: copy same case => [RFnCase]
       copy same case =  [FnCase [PatVar "__x"] [] (EVar "__x")]
 
-fn :: copy adt cases [String] (RNameMap Bool) RCopyTypes RCopyState => [RFnCase] RCopyState
-      copy adt cases [] _ _ st =  (copy same case, st)
-      copy adt cases (head:targs) muts tys st =  copy find def head tys ->
+fn :: copy adt cases String [RType] (RNameMap Bool) RCopyTypes RCopyState => [RFnCase] RCopyState
+      copy adt cases head targs muts tys st =  copy find def head tys ->
         | (True, d) => copy def cases d targs muts tys st
         | otherwise => (copy same case, st)
 
-fn :: copy push word String [String] => [String]
-      copy push word "" acc =  acc
-      copy push word w acc =  acc :: [w]
-
-fn :: copy split char String Int Int Int String [String] Int String => [String]
-      copy split char s pos len depth cur acc c ch =
-        | c == 32 and depth == 0 => copy split scan s (pos + 1) len depth "" (copy push word cur acc)
-        | c == 40 or c == 91 => copy split scan s (pos + 1) len (depth + 1) (cur + ch) acc
-        | c == 41 or c == 93 => copy split scan s (pos + 1) len (depth - 1) (cur + ch) acc
-        | otherwise => copy split scan s (pos + 1) len depth (cur + ch) acc
-
-fn :: copy split scan String Int Int Int String [String] => [String]
-      copy split scan s pos len depth cur acc =
-        | pos >= len => copy push word cur acc
-        | otherwise => copy split char s pos len depth cur acc (str char at s pos) (str slice s pos (pos + 1))
-
--- The words of a type text at the top level: `Box (Maybe Int)` gives `Box`, `(Maybe Int)`.
-fn :: copy split top String => [String]
-      copy split top s =  copy split scan s 0 (str len s) 0 "" []
-
--- A type with type arguments is written `(Box, Counter)` once the module is read: a tuple whose
--- first word is a type that has type variables. A tensor of rank 2 is a list of rows: each row
--- is copied as a list.
+-- A type with type arguments is written `(Box Counter)`, a tuple whose first word is a type that
+-- has type variables (`TyCon` once the checker has read it). A tensor of rank 2 is a list of rows:
+-- each row is copied as a list.
 fn :: copy cases by RType (RNameMap Bool) RCopyTypes RCopyState => [RFnCase] RCopyState
-      copy cases by (TyList inner) muts tys st =  copy list case (copy fn for (rtype to str inner) muts tys st)
+      copy cases by (TyList inner) muts tys st =  copy list case (copy fn for inner muts tys st)
       copy cases by (TyTensor e dims) muts tys st =
         row =
-          | (list len dims) >= 2 => "[" + (rtype to str e) + "]"
-          | otherwise => rtype to str e
+          | (list len dims) >= 2 => TyList e
+          | otherwise => e
         copy list case (copy fn for row muts tys st)
       copy cases by (TyTuple ((TyVar h):targs)) muts tys st =  copy find def h tys ->
         | (True, (TypeDef n tdps vs fs)) =>
-          | (copy poly vars vs fs) != [] => copy def cases (TypeDef n tdps vs fs) (targs map (a => rtype to str a)) muts tys st
+          | (copy poly vars vs fs) != [] => copy def cases (TypeDef n tdps vs fs) targs muts tys st
           | otherwise => copy tuple cases ([TyVar h] :: targs) muts tys st
         | otherwise => copy tuple cases ([TyVar h] :: targs) muts tys st
       copy cases by (TyTuple ts) muts tys st =  copy tuple cases ts muts tys st
-      copy cases by (TyCon "Maybe" (inner:[])) muts tys st =  copy args [rtype to str inner] ["__s"] muts tys [] st -> (| (args, st1) =>
+      copy cases by (TyCon "Maybe" (inner:[])) muts tys st =  copy args [inner] ["__s"] muts tys [] st -> (| (args, st1) =>
           ([FnCase [PatCtor "Nothing" [] []] [] (EVar "Nothing"), FnCase [PatCtor "Some" [PatVar "__s"] []] [] (ECall "Some" args)], st1))
-      copy cases by (TyVar s) muts tys st =
-        copy adt cases (copy split top s) muts tys st
+      copy cases by (TyCon n targs) muts tys st =  copy adt cases n targs muts tys st
+      copy cases by (TyVar s) muts tys st =  copy adt cases s [] muts tys st
       copy cases by _ _ _ st =  (copy same case, st)
 
 -- ── Making the copy function of a type ──
 
 -- A type gets its name before its cases are made: a type that holds itself (`next: Maybe Node`)
--- calls its own function.
-fn :: copy fn for String (RNameMap Bool) RCopyTypes RCopyState => String RCopyState
-      copy fn for t muts tys (CopyState names made k) =  name map get names t "" ->
+-- calls its own function. The functions are kept by the type as the source writes it.
+fn :: copy fn for RType (RNameMap Bool) RCopyTypes RCopyState => String RCopyState
+      copy fn for t muts tys (CopyState names made k) =  name map get names (rtype to str t) "" ->
         | "" =>
           fname = "__rg_mcopy_" + (int to str k)
-          copy cases by (parse type str t) muts tys (CopyState (name map put names t fname) made (k + 1)) -> (| (cases, CopyState n2 m2 k2) =>
-            (fname, CopyState n2 (m2 :: [FnDef fname ["A"] "A" cases]) k2))
+          copy cases by t muts tys (CopyState (name map put names (rtype to str t) fname) made (k + 1)) -> (| (cases, CopyState n2 m2 k2) =>
+            (fname, CopyState n2 (m2 :: [FnDef fname [TyVar "A"] (TyVar "A") cases]) k2))
         | known => (known, CopyState names made k)
 
-fn :: copy fns for [String] (RNameMap Bool) RCopyTypes RCopyState => RCopyState
+fn :: copy fns for [RType] (RNameMap Bool) RCopyTypes RCopyState => RCopyState
       copy fns for [] _ _ st =  st
       copy fns for (t:ts) muts tys st =  copy fn for t muts tys st ->
         | (_, st1) => copy fns for ts muts tys st1
 
-fn :: copy types in expr RExpr (RNameMap Bool) RCopyTypes RNameSeq => RNameSeq
+-- The element types found so far, each once (by the type as written), in the order they were found.
+type RCopyFound = CopyFound RNameSeq [RType]
+
+fn :: copy found add RCopyFound RType => RCopyFound
+      copy found add (CopyFound seen ts) t =  CopyFound (name seq add seen (rtype to str t)) (ts :: [t])
+
+fn :: copy found has RCopyFound RType => Bool
+      copy found has (CopyFound seen _) t =  name seq has seen (rtype to str t)
+
+fn :: copy found types RCopyFound => [RType]
+      copy found types (CopyFound _ ts) =  ts
+
+fn :: copy types in expr RExpr (RNameMap Bool) RCopyTypes RCopyFound => RCopyFound
       copy types in expr e muts tys acc =  e ->
-        | EForm (FTypedTensor t) ((EForm FGtNew args):_) and (copy text mutable t muts tys) and (not (name seq has acc t)) => copy types in list args muts tys (name seq add acc t)
+        | EForm (FTypedTensor t) ((EForm FGtNew args):_) and (copy type mutable t muts tys) and (not (copy found has acc t)) => copy types in list args muts tys (copy found add acc t)
         | otherwise => copy types in list (expr kids e) muts tys acc
 
-fn :: copy types in list [RExpr] (RNameMap Bool) RCopyTypes RNameSeq => RNameSeq
+fn :: copy types in list [RExpr] (RNameMap Bool) RCopyTypes RCopyFound => RCopyFound
       copy types in list [] _ _ acc =  acc
       copy types in list (e:es) muts tys acc =  copy types in list es muts tys (copy types in expr e muts tys acc)
 
-fn :: copy types in cases [RFnCase] (RNameMap Bool) RCopyTypes RNameSeq => RNameSeq
+fn :: copy types in cases [RFnCase] (RNameMap Bool) RCopyTypes RCopyFound => RCopyFound
       copy types in cases [] _ _ acc =  acc
       copy types in cases ((FnCase _ gs body):cs) muts tys acc =
         in_guards = copy types in list (gs map (| GuardBranch c e => EList [c, e])) muts tys acc
@@ -440,35 +417,36 @@ fn :: copy types in cases [RFnCase] (RNameMap Bool) RCopyTypes RNameSeq => RName
 
 -- ── The element types that need a copy ──
 
-fn :: copy types in fndefs [RFnDef] (RNameMap Bool) RCopyTypes RNameSeq => RNameSeq
+fn :: copy types in fndefs [RFnDef] (RNameMap Bool) RCopyTypes RCopyFound => RCopyFound
       copy types in fndefs [] _ _ acc =  acc
       copy types in fndefs ((FnDef _ _ _ cases):fs) muts tys acc =  copy types in fndefs fs muts tys (copy types in cases cases muts tys acc)
 
-fn :: copy texts mutable [String] (RNameMap Bool) RCopyTypes => Bool
-      copy texts mutable [] _ _ =  False
-      copy texts mutable (t:ts) muts tys =
-        | copy text mutable t muts tys => True
-        | otherwise => copy texts mutable ts muts tys
+fn :: copy types mutable [RType] (RNameMap Bool) RCopyTypes => Bool
+      copy types mutable [] _ _ =  False
+      copy types mutable (t:ts) muts tys =
+        | copy type mutable t muts tys => True
+        | otherwise => copy types mutable ts muts tys
 
-fn :: copy variant texts [RVariant] [String] => [String]
-      copy variant texts [] acc =  acc
-      copy variant texts ((TypeVariant _ args):vs) acc =  copy variant texts vs (acc :: args)
-      copy variant texts ((TypeMember m):vs) acc =  copy variant texts vs (acc :: [m])
+fn :: copy variant types [RVariant] [RType] => [RType]
+      copy variant types [] acc =  acc
+      copy variant types ((TypeVariant _ args):vs) acc =  copy variant types vs (acc :: args)
+      copy variant types ((TypeMember m):vs) acc =  copy variant types vs (acc :: [m])
 
 -- The variants of the member `m` of a union: those of its type, or its fields for a record. A member
 -- has no type parameters (ADR-0039 rule 1), so its variants are copied as they are written.
-fn :: member variants String RCopyTypes => [RVariant]
-      member variants m (CopyTypes exact _) =  name map find exact m (TypeDef "" [] [] []) ->
+fn :: member variants RType RCopyTypes => [RVariant]
+      member variants (TyVar m) (CopyTypes exact _) =  name map find exact m (TypeDef "" [] [] []) ->
         | (True, (TypeDef n _ vs fs)) and (list len vs) == 0 => [TypeVariant n (fs map (| TypeField _ t _ => t))]
         | (True, (TypeDef _ _ vs _)) => vs
         | otherwise => []
+      member variants _ _ =  []
 
 -- `tys`: the types, walked in order; `ct`: the same by name. `names` and `acc` are sets.
 fn :: copy mut step RCopyTypes [RTypeDef] (RNameMap Bool) (RNameMap Bool) => RNameMap Bool
       copy mut step _ [] _ acc =  acc
-      copy mut step ct ((TypeDef n tdps vs fs):ts) names acc =  (fs map (| TypeField _ t _ => t)) :: (copy variant texts vs []) ->
-        | texts =>
-          | (not (name set has acc n)) and (copy texts mutable texts names ct) => copy mut step ct ts names (name set add acc n)
+      copy mut step ct ((TypeDef n tdps vs fs):ts) names acc =  (fs map (| TypeField _ t _ => t)) :: (copy variant types vs []) ->
+        | parts =>
+          | (not (name set has acc n)) and (copy types mutable parts names ct) => copy mut step ct ts names (name set add acc n)
           | otherwise => copy mut step ct ts names acc
 
 fn :: copy mut grow [RTypeDef] RCopyTypes (RNameMap Bool) => RNameMap Bool
@@ -498,7 +476,7 @@ fn :: with tensor copies [RFnDef] [RTypeDef] => [RFnDef]
 fn :: with tensor copies of [RFnDef] [RTypeDef] RCopyTypes (RNameMap Bool) => [RFnDef]
       with tensor copies of fns tys ct seeds =
         muts = copy mut grow tys ct seeds
-        (name seq list (copy types in fndefs fns muts ct name seq empty)) ->
+        (copy found types (copy types in fndefs fns muts ct (CopyFound name seq empty []))) ->
           | [] => fns
           | ts => copy finish fns (copy fns for ts muts ct (CopyState NameMapEmpty [] 0))
 
@@ -529,6 +507,12 @@ fn :: binop op tag RBinOp => String
 fn :: is poly elem name String => Bool
       is poly elem name s =  (str len s) == 1 and (str char at s 0) >= 65 and (str char at s 0) <= 90
 
+-- An element type that is a variable of a type (one capital letter): a tensor of it is made by the
+-- functions of the generic tensors.
+fn :: is poly elem type RType => Bool
+      is poly elem type (TyVar w) =  is poly elem name w
+      is poly elem type _ =  False
+
 -- The names a function refers to, each once, in the order the walk meets them (`RNameSeq`).
 fn :: collect refs expr list [RExpr] RNameSeq => RNameSeq
       collect refs expr list [] acc = acc
@@ -540,7 +524,7 @@ fn :: collect refs expr RExpr              RNameSeq => RNameSeq
       collect refs expr (EVar name)        acc      =  name seq add acc name
       collect refs expr (EBin bop l r)     acc      =  collect refs expr r (collect refs expr l (name seq add acc (binop op tag bop)))
       collect refs expr (EForm (FTypedTensor ty) rest) acc =
-        | is poly elem name ty => collect refs expr list rest (name seq add acc "__rg_gt_poly")
+        | is poly elem type ty => collect refs expr list rest (name seq add acc "__rg_gt_poly")
         | otherwise => collect refs expr list rest acc
       -- a tensor of other elements is made by the functions of the generic tensors
       collect refs expr (EForm FGtNew parts) acc =  collect refs expr list parts (name seq add (name seq add (name seq add acc "__rg_gt_new1") "__rg_gt_new2") "__rg_gt_shape")
@@ -744,17 +728,17 @@ fn :: collect builtin val fndefs [RFnDef] RNameSeq => RNameSeq
 fn :: make builtin wrapper fndef String Int => RFnDef
       make builtin wrapper fndef name n =
         ps = wrapper param names 0 n
-        FnDef name (wrapper type names 0 n) (char from code (65 + n)) [FnCase (ps map (p => PatVar p)) [] (ECall name (ps map (p => EVar p)))]
+        FnDef name (wrapper type names 0 n) (TyVar (char from code (65 + n))) [FnCase (ps map (p => PatVar p)) [] (ECall name (ps map (p => EVar p)))]
 
 fn :: wrapper param names Int Int => [String]
       wrapper param names i n =
         | i >= n => []
         | otherwise => ["__p" + (int to str i)] :: (wrapper param names (i + 1) n)
 
-fn :: wrapper type names Int Int => [String]
+fn :: wrapper type names Int Int => [RType]
       wrapper type names i n =
         | i >= n => []
-        | otherwise => [char from code (65 + i)] :: (wrapper type names (i + 1) n)
+        | otherwise => [TyVar (char from code (65 + i))] :: (wrapper type names (i + 1) n)
 
 fn :: build builtin wrapper fndefs [String] (RNameMap Bool) => [RFnDef]
       build builtin wrapper fndefs [] _ = []
@@ -762,19 +746,16 @@ fn :: build builtin wrapper fndefs [String] (RNameMap Bool) => [RFnDef]
         | name set has existing_set b => build builtin wrapper fndefs bs existing_set
         | otherwise => [make builtin wrapper fndef b (builtin fn arity b)] :: (build builtin wrapper fndefs bs existing_set)
 
-fn :: infer fndef arity [String] [RFnCase] => Int
+fn :: infer fndef arity [RType] [RFnCase] => Int
       infer fndef arity params   ((FnCase ((PatSeqBind _):[]) _ _):_) = list len params
       infer fndef arity _        ((FnCase pats _ _):_) = list len pats
       infer fndef arity params   []        =  list len params
 
-fn :: str ends with dots String => Bool
-      str ends with dots s      =
-        len = str len s
-        len > 3 and (str slice s (len - 3) len) == "..."
-
-fn :: params has variadic [String] => Bool
+-- A function whose last parameter is variadic (`T...`).
+fn :: params has variadic [RType] => Bool
       params has variadic []       =  False
-      params has variadic (p:[])   =  str ends with dots p
+      params has variadic ((TyVariadic _):[]) =  True
+      params has variadic (_:[])   =  False
       params has variadic (_:ps)   =  params has variadic ps
 
 fn :: build cg sigs acc [RFnDef] [RCgSig] => [RCgSig]
@@ -1503,8 +1484,11 @@ fn :: compute heavy fn set [RFnDef] => RNameMap Bool
         -- unmarked, and an agent of such a function ran in the sender (FINDINGS.md, A2).
         expand heavy fixpoint ref_pairs direct_set (1 + (list len ref_pairs))
 
-fn :: is big field type String => Bool
-      is big field type ftype =  ftype == "String" or ((str len ftype) >= 2 and (str slice ftype 0 1) == "[")
+-- A field that holds a text or a list (what a copy of the record would copy in full).
+fn :: is big field type RType => Bool
+      is big field type TyString =  True
+      is big field type (TyList _) =  True
+      is big field type _ =  False
 
 fn :: big field set of [RField] (RNameMap Bool) => RNameMap Bool
       big field set of [] mp =  mp
@@ -1548,8 +1532,18 @@ fn :: expr has self tail call String RExpr => Bool
       expr has self tail call target (EWhere body _) = expr has self tail call target body
       expr has self tail call _ _ = False
 
-fn :: is unit ret String => Bool
-      is unit ret ret =  ret == "()" or ret == "Unit"
+-- A function that gives no value: its result is `()` (written `()` or `Unit`, the same type once the
+-- built-in words have their meaning, `resolve type name ctx`).
+fn :: is unit ret RType => Bool
+      is unit ret TyUnit =  True
+      is unit ret _ =  False
+
+-- The type of a sink agent, alone or with what it keeps (`SinkAgent Int [Int]`).
+fn :: is sink agent type RType => Bool
+      is sink agent type (TyVar "SinkAgent") =  True
+      is sink agent type (TyCon "SinkAgent" _) =  True
+      is sink agent type (TyTuple ((TyVar "SinkAgent"):_)) =  True
+      is sink agent type _ =  False
 
 -- A unit function keeps a call in tail position as it is (no `()` after it)
 -- when it calls itself, or (OPT-019) another unit function with all its
@@ -1595,7 +1589,7 @@ fn :: wrap unit return cases String RFnFacts [RFnCase] => [RFnCase]
       wrap unit return cases name units ((FnCase pats guards body):cs) =
         [FnCase pats (wrap unit return guards name units guards) body] :: (wrap unit return cases name units cs)
 
-fn :: maybe wrap unit cases String String RFnFacts [RFnCase] => [RFnCase]
+fn :: maybe wrap unit cases String RType RFnFacts [RFnCase] => [RFnCase]
       maybe wrap unit cases name ret units cases =
         | is unit ret ret => wrap unit return cases name units cases
         | otherwise => cases
@@ -2140,8 +2134,13 @@ fn :: env tensor kind RNativeEnv String => RElemKind
 -- sure that every packed tensor that is read, shown, hashed or turned
 -- into a list is one of the expressions below.
 -- @implements FR-COMP-022
-fn :: is u8 elem name String => Bool
-      is u8 elem name s =  s == "U8" or s == "Byte"
+
+-- The kind of a tensor of numbers by its element type; none for other elements.
+fn :: number elem kind RType => RElemKind
+      number elem kind e =  (tensor elem kind e) ->
+        | KindOther => KindUnknown
+        | KindList => KindUnknown
+        | k => k
 
 fn :: expr tensor raw kind RNativeEnv RExpr => RElemKind
       -- a name with no fact of its own may be a function with no parameters: the fact of its
@@ -2153,11 +2152,11 @@ fn :: expr tensor raw kind RNativeEnv RExpr => RElemKind
       expr tensor raw kind env (EForm FTable (e:_)) =  expr tensor raw kind env e
       expr tensor raw kind env (EForm (FFuse code) leaves) =  fuse leaves kind env (fuse toks code) leaves
       -- `Tensor[Real * n] with v` and `Tensor[Int * n] with v` written in place (in `echo`, in a
-      -- text): their kind is their element type, as for a name bound to them
-      expr tensor raw kind _ (EForm (FTypedTensor "Real") _) =  KindReal
-      expr tensor raw kind _ (EForm (FTypedTensor "Int") _) =  KindInt
-      expr tensor raw kind _ (EForm (FTypedTensor "U16") _) =  KindU16
-      expr tensor raw kind _ (EForm (FTypedTensor "U32") _) =  KindU32
+      -- text): their kind is their element type, as for a name bound to them; a tensor of other
+      -- elements has none here. The element type is a value the module pass has read (FINDINGS
+      -- E38): up to 1.1.68 the words `Real`, `Int`, `U16`, `U32`, `U8` and `Byte` were matched as
+      -- written, and `Float`, `I64` and the other words of the same types had no kind.
+      expr tensor raw kind _ (EForm (FTypedTensor e) _) =  number elem kind e
       expr tensor raw kind env (EForm FTensorClone (b:_)) =  expr tensor raw kind env b
       expr tensor raw kind env (EForm FRowSlice (g:_)) =  expr tensor raw kind env g
       expr tensor raw kind env (ECall "group_pick" (g:_)) =  expr tensor raw kind env g
@@ -2171,7 +2170,6 @@ fn :: expr tensor raw kind RNativeEnv RExpr => RElemKind
       expr tensor raw kind _ (ECall "group_as_u16" _) =  KindU16
       expr tensor raw kind _ (ECall "group_as_u32" _) =  KindU32
       expr tensor raw kind env v =  v ->
-        | EForm (FTypedTensor ty) _ and is u8 elem name ty => KindU8
         | EForm (FCpuInstr _) (g:_) => expr tensor raw kind env g
         | ECall f _ => env result raw kind env f
         | otherwise => KindUnknown
@@ -2946,15 +2944,13 @@ fn :: is fill form RForm => Bool
 
 fn :: lower tensor form RNativeEnv RForm [RExpr] (RNameMap Bool) Int RNativeCode => RNativeCode
       lower tensor form env (FTypedTensor ty) (inner:_) boundLocals sp st =  inner ->
-        | EForm k args and (is u8 elem name ty) and (is fill form k) =>
+        | EForm k args and (number elem kind ty) == KindU8 and (is fill form k) =>
           count = list len args
           st1 = lower expr list to slots env args boundLocals sp 0 st
           nc emit st1 (NCallBuiltin (call number "u8_tensor_new") sp count) (sp + count + 1)
-        | EForm k args and (ty == "U16" or ty == "U32") and (is fill form k) =>
+        | EForm k args and ((number elem kind ty) == KindU16 or (number elem kind ty) == KindU32) and (is fill form k) =>
           count = list len args
-          lg =
-            | ty == "U16" => 1
-            | otherwise => 2
+          lg = kind lg (number elem kind ty)
           st1 = nc emit list st [NLoadImmInt lg, NStoreSlot sp] (sp + 1)
           st2 = lower expr list to slots env args boundLocals (sp + 1) 0 st1
           nc emit st2 (NCallBuiltin (call number "packed_tensor_new") sp (count + 1)) (sp + count + 2)
@@ -5249,11 +5245,11 @@ fn :: build native target so library String String String => Int
       build native target so library input_path output_so target_arch =
         input_path -> load program -> build native so loaded input_path output_so target_arch _
 
-fn :: cpu unit pats [String] Int => [RPattern]
+fn :: cpu unit pats [RType] Int => [RPattern]
       cpu unit pats [] _ =  []
       cpu unit pats (_:ps) i =  [PatVar ("cpu_p" + (int to str i))] :: (cpu unit pats ps (i + 1))
 
-fn :: cpu unit vars [String] Int => [RExpr]
+fn :: cpu unit vars [RType] Int => [RExpr]
       cpu unit vars [] _ =  []
       cpu unit vars (_:ps) i =  [EVar ("cpu_p" + (int to str i))] :: (cpu unit vars ps (i + 1))
 
@@ -5566,7 +5562,7 @@ fn :: build main wrapper with drains Int [String] (RNameMap Int) => RNativeFn
 fn :: idem sink names [RFnDef] (RNameMap Bool) [String] => [String]
       idem sink names [] _ acc =  acc
       idem sink names (v:fs) all acc =  v ->
-        | FnDef name [] ret _ and (str starts with ret "SinkAgent") and (name set has all (part name name PartIdemBody)) => idem sink names fs all ([name] :: acc)
+        | FnDef name [] ret _ and (is sink agent type ret) and (name set has all (part name name PartIdemBody)) => idem sink names fs all ([name] :: acc)
         | otherwise => idem sink names fs all acc
 
 -- What is lowered: a program, entered by `main`, or a shared library, whose every function a

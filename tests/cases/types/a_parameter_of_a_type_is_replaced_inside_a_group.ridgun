@@ -1,0 +1,21 @@
+-- @tests TS-COMP-013
+-- aspect: result, neighbours
+-- case: a parameter of a type with a long name is replaced wherever it stands in a constructor, here inside the group `(Maybe Item)`; up to 1.1.68 the text of the type was replaced only when it was the parameter alone or `[Item]`, so `Item` stayed a name declared nowhere
+-- source: FR-COMP-013 point 1; FINDINGS E38 (1.1.68.19, point 1)
+-- expect-output:
+--   4
+--   0
+--   9
+
+type Box Item = Box (Maybe Item) | Empty
+
+fn :: inner (Box Int) => Int
+      inner (Box (Some n)) =  n
+      inner (Box Nothing) =  0
+      inner Empty =  9
+
+fn :: main => ()
+      main =
+        echo (inner (Box (Some 4)))
+        echo (inner (Box Nothing))
+        echo (inner Empty)

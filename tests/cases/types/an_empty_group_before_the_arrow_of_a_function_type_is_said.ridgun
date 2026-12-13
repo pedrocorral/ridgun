@@ -1,0 +1,12 @@
+-- @tests TS-COMP-008
+-- aspect: errors, neighbours
+-- case: a function type written `(() => Int)` in a signature stops the build with its message, held by the function that writes it; the error is a node of the type where it was read (`TyFault`), up to 1.1.68 a marker text `__err_unit_fn_type__` the checker looked for
+-- source: FR-COMP-008; ADR-0042 point 5; FINDINGS E38
+-- expect-build-error: zero-parameter function type in signature uses '(=> Type)', not '(() => Type)'
+
+fn :: run (() => Int) => Int
+      run f =  f
+
+fn :: main => ()
+      main =
+        echo 1

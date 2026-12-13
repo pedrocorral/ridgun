@@ -85,40 +85,38 @@ Reads a type from the tokens and gives it as one string (for example `[Int]`, `(
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `check variadic suffix` | 191 | When the tokens after a type start with `TokEllipsis`, adds `...` to the type string and drops the token. | |
-| `parse tensor dims` | 421 | Reads the dimensions of `Tensor(...)` up to `)`, a newline, `TokEof` or the end; gives them joined with commas. Identifiers and integers are dimensions; commas and other tokens are skipped. | Waits: `join tensor dim` runs after the recursive call. Depth: the number of dimensions. |
-| `parse tensor bracket tail` | 438 | Same for `Tensor[...]`: reads up to `]`; `^ Int ]` ends the list; `*` and `,` are skipped. | Waits (`join tensor dim` after the call). Depth: the number of dimensions. |
-| `parse tensor bracket dims` | 451 | Drops a leading identifier (an element type): `Ident ]` gives no dimensions; otherwise calls `parse tensor bracket tail`. | |
-| `join tensor dim` | 417 | Puts one dimension in front of the joined string, with a comma when the string is not empty. | |
-| `finish tensor type` | 408 | Gives `Tensor` for no dimensions, else `Tensor(dims)`. | |
-| `tensor elem prefix` | 399 | Reads the element type at the start of a tensor bracket. An upper-case identifier is the element type. A `[`, an index bracket or a `(` is parsed as a type with `parse type tok` and checked by `tensor elem check`. Gives `""` and the tokens unchanged when there is no element type. | Put-back (same token) at lines 264, 265, 267. Put-back (other) at line 266: after `TokIdxLBracket` it builds `[TokLBracket] :: rest` for `parse type tok`. Each of lines 265 to 267 builds the list twice (one for the parse, one as `orig`). |
-| `tensor elem check` | 383 | Accepts the parsed element type only when the next token is `*`, `]`, `,` or `)`; otherwise gives `""` and the original tokens. | Put-back (same token) at lines 271 to 274. |
-| `tensor elem accept` | 378 | Accepts the element type when `type words upper` is True; otherwise gives `""` and the original tokens. | |
+| `check variadic suffix` | 253 | When the tokens after a type start with `TokEllipsis`, makes the type `TyVariadic` and drops the token. |  |
+| `parse tensor dims` | 530 | Reads the sizes of `Tensor(...)` up to `)` and gives `TyTensor TyUnknown dims` (`no tensor dims` at the `)`). Identifiers and integers are sizes, kept as written; commas are skipped. Any other token is a group not closed (`open type group`). | Waits: `join tensor dim` runs after the call. Depth: the number of sizes. |
+| `parse tensor bracket tail` | 546 | Same for `Tensor[...]`: reads up to `]`; `^ Int ]` ends the list; `*` and `,` are skipped. | Waits (`join tensor dim` after the call). Depth: the number of sizes. |
+| `parse tensor bracket dims` | 559 | Drops a leading identifier (an element type): `Ident ]` gives no sizes; otherwise calls `parse tensor bracket tail`. |  |
+| `join tensor dim` | 523 | Puts one size in front of the sizes of the tensor type read after it; an error stays. |  |
+| `no tensor dims` | 527 | A tensor type with no element type and no sizes: the end of the sizes. |  |
+| `tensor elem prefix` | 508 | Reads the element type at the start of a tensor bracket. An upper-case identifier is the element type (`TyVar`). A `[`, an index bracket or a `(` is read as a type with `parse type tok` and checked by `tensor elem check`. Gives `TyUnknown` and the tokens unchanged when there is no element type. |  |
+| `tensor elem check` | 493 | Accepts the element type read only when the next token is `*`, `]`, `,` or `)`; otherwise gives `TyUnknown` and the original tokens. | Put-back (same token). |
+| `tensor elem accept` | 479 | Accepts the element type when every name in it starts with a capital (`type names upper`) and it holds no error; otherwise gives `TyUnknown` and the original tokens. |  |
+| `type names upper` | 484 | True when every name in a type, its sizes included, starts with a capital letter (`type words upper`). |  |
 | `type words upper` | 371 | True when every word of the type string starts with an upper-case letter (comment: so `[x]` or `(a)` in a tensor literal is not taken for an element type). | The recursive call of the letter clause is the right side of `and`. Walks the string. |
 | `is ascii letter` | 360 | True for `A`-`Z` and `a`-`z`. | |
 | `is ascii upper` | 363 | True for `A`-`Z`. | |
 | `is ascii digit or us` | 366 | True for `0`-`9` and `_`. | |
-| `typed tensor type tok` | 459 | Reads the inside of `Tensor[...]` as a type string: element type first (`tensor elem prefix`), then dimensions. Alternatives on that result: without an element type, the old form through `parse tensor bracket dims`; with one, the dimensions through `parse tensor bracket tail`, then `finish typed tensor type` (1.1.12 joins `finish typed tensor elem`). | |
-| `typed paren tensor type tok` | 433 | Same as `typed tensor type tok` for `Tensor(...)`: the element type and the dimensions of `parse tensor dims` go to `finish typed tensor type`, which with no element type is `finish tensor type` (1.1.12 joins `finish typed paren tensor elem`). | |
-| `finish typed tensor type` | 412 | Builds `Tensor:E` or `Tensor:E@dims`; with an empty element type it calls `finish tensor type`. | |
-| `parse type tok` | 464 | Reads one type and gives (type string, tokens after it). `[` starts a list type, `(` a tuple or function type, `Tensor`/`Tensor_GPU` followed by `(` or a bracket a tensor type, an identifier a named type. Any other token, and the end of the line, is a syntax error in the type text at its place (`type syntax error`, `starts nothing message`, FR-COMP-041 point 11; up to 1.1.48 it gave `Int`, FINDINGS A147); an empty list gives `()`. Each result goes through `check variadic suffix`. | Put-back (same token) at line 330 (`[TokLParen] :: rest` after a name that is not a tensor). Recursion depth: the nesting of the type. |
-| `parse type list rest` | 203 | Continues a list type after its first element: a comma, an upper-case identifier, `[` or `(` adds one more element; a lower-case identifier or any other token ends it; `]` is taken. | Put-back (same token) at lines 345, 346, 348, 351. Mutual recursion with `merge type list`, as tail calls. |
-| `merge type list` | 195 | Adds the next element to the string (`acc, next`) and continues with the tuple flag set. | |
-| `finish type list` | 199 | Gives `[acc]`, or `[(acc)]` when there was more than one element. | |
-| `parse type paren` | 342 | Reads what follows `(` in a type: `)` gives `()`; `=> T` a function type without parameters; `() => T` gives the marker `__err_unit_fn_type__`; a lower-case name that starts a lambda gives the marker `__err_lower_fn_type__` and skips to the closing `)`; otherwise the first type and `parse type tuple rest`. | Put-back (same token) at line 371, inside the guard. |
+| `typed tensor type tok` | 566 | Reads the inside of `Tensor[...]`: element type first (`tensor elem prefix`), then the sizes. Without an element type, the old form through `parse tensor bracket dims`; with one, `finish typed tensor type` puts it in the type the sizes give. |  |
+| `typed paren tensor type tok` | 541 | Same as `typed tensor type tok` for `Tensor(...)`: the element type and the sizes of `parse tensor dims` go to `finish typed tensor type`. |  |
+| `finish typed tensor type` | 519 | Puts the element type in the `TyTensor` the sizes give; an error of the sizes stays. Up to 1.1.68 it built the text `Tensor:E@dims`. |  |
+| `parse type tok` | 571 | Reads one type and gives it as a value (`RType`, FINDINGS E38) with the tokens after it. `[` starts a list type, `(` a group or a function type, `Tensor`/`Tensor_GPU` followed by `(` or a bracket a tensor type, an identifier a name (`TyVar`, whose meaning the module pass gives). Any other token is a syntax error at it (`type syntax error`); the end of the tokens gives `TyUnit`. | Put-back (same token) at line 330 (`[TokLParen] :: rest` after a name that is not a tensor). Recursion depth: the nesting of the type. |
+| `parse type list rest` | 269 | Continues a list type after its first element: a comma, an upper-case identifier, `[` or `(` adds one more element; `]` ends it with `TyList` of the group of the elements (`type group`); a lower-case identifier or any other token is a group not closed. | Put-back (same token) at lines 345, 346, 348, 351. Mutual recursion with `merge type list`, as tail calls. |
+| `merge type list` | 257 | Adds the next element to the elements and continues. |  |
+| `type group` | 262 | A group of several types: the tuple of them; one type is itself; none is `TyUnit`. |  |
+| `parse type paren` | 441 | Reads what follows `(` in a type: `)` gives `TyUnit`; `=> T` a function type of `TyUnit`; `() => T` a function type whose parameter is the error "zero-parameter function type in signature uses '(=> Type)'..." (`type syntax fault`); else `parse type paren words`. Up to 1.1.68 the errors were marker texts (`__err_unit_fn_type__`). |  |
 | `skip to rparen` | 264 | Skips tokens to the `)` that closes the current depth and gives the tokens after it. Stops at `TokEof`, and at a newline at depth 0, and gives the list with that token first. | Put-back (same token) at lines 379 and 380. Tail call. |
-| `parse type tuple rest` | 308 | Continues a type in parentheses. An upper-case identifier, `[` or `(` adds a word to the item being read; a comma closes the item and starts another; `=>` or `->` makes a function type of all the words (`flat`), whose result is read with `parse return types` (`(S J => S R)` gives the pair, as a signature does, FR-COMP-008); `)` or anything else closes it with `type items text`. | Up to 1.1.25 words and commas made one list: `(Maybe String, Maybe Int)` was `(Maybe, String, Maybe, Int)`, read by the checker as one `Maybe` of three arguments (FINDINGS A64). |
-| `type items closed` | 328 | The items a comma closed, with one more: an item of several words in parentheses (`type item text`). | |
-| `type item text` | 332 | One item: a single word as it is, several words in parentheses (`(Maybe, String)`). | |
-| `type items text` | 338 | The text of a type in parentheses: without a comma all its words, one application (`(Box, Int)`); with one, its items (`((Maybe, String), (Maybe, Int))`). | |
-| `merge type fn` | 219 | Builds `(acc => ret)` and drops a following `)`. | |
-| `parse return types` | 296 | Reads the return types of a signature: one type gives itself, several give `(a, b)`. | |
-| `parse return types more` | 281 | Continues after the first return type: a comma, an upper-case identifier, `[` or `(` adds one; anything else ends. | Put-back (same token) at lines 425, 426, 428, 431. |
-| `merge return types` | 273 | Adds the next type to the string and continues with the tuple flag set. | |
-| `finish return types` | 277 | Gives `(acc)` for several types, `acc` for one. | |
-| `parse param types` | 7100 | Reads the parameter types of a signature up to `=>`, `->`, a newline or `TokEof` (not taken), and gives the list of type strings. | Put-back (same token) at lines 444 to 447; `rest` is all the tokens that are left. Waits through `parse param types cont`. Depth: the number of parameter types. |
-| `parse param types cont` | 7095 | Reads the remaining parameter types, then puts this one in front. | Waits: `prepend str` runs after the call to `parse param types` returns. |
-| `prepend str` | 7092 | Puts a string in front of the list of a (list, tokens) pair. | Prepend: `[s] :: xs`. |
+| `parse type tuple rest` | 416 | Continues a type in parentheses. An upper-case identifier, `[` or `(` adds a type to the item being read; a comma closes the item and starts another; `=>` or `->` makes a function type of all the types (`flat`), whose result is read by `parse type returns`; `)` gives `type items of`. | Up to 1.1.25 words and commas made one list: `(Maybe String, Maybe Int)` was `(Maybe, String, Maybe, Int)`, read by the checker as one `Maybe` of three arguments (FINDINGS A64). |
+| `type items of` | 437 | A type in parentheses: without a comma, all its types (`(Box Int)` is the tuple of `Box` and `Int`, which the checker makes an application); with one, its items, an item of several types the tuple of them. |  |
+| `merge type fn` | 285 | Builds `TyFun params ret` and takes the following `)`; without it, a group not closed. |  |
+| `parse return types` | 404 | Reads the result types of a signature: one type gives itself, several the tuple of them (`type group`). |  |
+| `parse return types more` | 389 | Continues after the first result type: a comma, an upper-case identifier, `[` or `(` adds one; anything else ends. | Put-back (same token) at lines 425, 426, 428, 431. |
+| `merge return types` | 384 | Adds the next type to the types read and continues. |  |
+| `parse param types` | 314 | Reads the parameter types of a signature up to `=>`, `->`, a newline or `TokEof` (not taken), and gives the list of types. | Put-back (same token) at lines 444 to 447; `rest` is all the tokens that are left. Waits through `parse param types cont`. Depth: the number of parameter types. |
+| `parse param types cont` | 314 | Reads the remaining parameter types, then puts this one in front. | Waits: `prepend param type` runs after the call to `parse param types` returns. |
+| `prepend param type` | 311 | Puts a type in front of the list of a (types, tokens) pair. | Prepend: `[t] :: xs`. |
 
 ## Pattern Parsing (lines 461-671)
 Reads the patterns of a clause: literals, variables, constructors, tuples, cons patterns, tensor patterns.
@@ -132,10 +130,10 @@ Reads the patterns of a clause: literals, variables, constructors, tuples, cons 
 | `finish tensor pat with inner` | 134 | Builds `PatForm PTensor` with the name pattern, the rank pattern and the dimension patterns; drops a closing `)`. | Prepend: `[t_pat, rank_pat] :: dim_pats`. |
 | `finish tensor pat target` | 138 | After the bracket of a parenthesised tensor pattern: `)` gives the pattern with no name; otherwise reads one pattern for the name. | Prepend: `[PatWild, rank_pat] :: dim_pats` (line 493). |
 | `finish tensor pat dims` | 148 | Makes the rank pattern from the number of dimensions; with parentheses it goes on to the name, without it gives the pattern. | Prepend at line 501. `pat list count` walks the dimensions. |
-| `parse tensor pat after elem` | 164 | Reads what follows the element type in a tensor pattern: `]` (no rank, no dimensions), `^ Int ]` or `^ name ]` (a rank), or `*` and the dimensions. | Put-back (same token) at line 519 (`[TokStar] :: after_star`). |
+| `parse tensor pat after elem` | 217 | Reads what follows the element type in a tensor pattern: `]` (no rank, no sizes), `^ Int ]` or `^ name ]` (a rank), or `*` and the sizes. The element type is a value. | Put-back (same token) at line 519 (`[TokStar] :: after_star`). |
 | `parse tensor pat` | 481 | Reads a tensor pattern from the tokens after `Tensor[`: the element type with `parse type tok`, then the rest. | |
-| `parse tensor pat typed` | 184 | Calls `parse tensor pat after elem` and gives the result to `name tensor pat binder`. | |
-| `name tensor pat binder` | 125 | A tensor pattern without a name gets the hidden name `_tp_<elem>` (comment: so the type checker records the element kind and the compiler reads the shape the right way; a packed `Tensor[U8]` keeps its dimensions inside its data, FR-COMP-022). | |
+| `parse tensor pat typed` | 237 | Calls `parse tensor pat after elem` and gives the result to `name tensor pat binder`. |  |
+| `name tensor pat binder` | 178 | A tensor pattern without a name gets the hidden name `_tp_` followed by the text of its element type (`rtype to str`), so the type checker records the element kind and the compiler reads the shape the right way. |  |
 | `parse pattern` | 596 | Reads one pattern: an integer (also negative, also the lowest integer), a real, a string, `True`/`False`, `[]` (`PatEmpty`), `()` (`PatWild`), the keywords `type` and `with` as variable names, a tensor pattern, an identifier (`_` is `PatWild`; a subscript name gives a variable of its base; an upper-case name longer than one character gives `PatCtor` without arguments; else `PatVar`), or `(` and a pattern in parentheses. `TokIntMin` alone and `TokBadInt` give `PatInt 0`. Any other token gives `PatWild`. | Recursion depth: the nesting of the pattern. |
 | `parse paren pattern` | 581 | After the first pattern inside `(`: `:` makes a cons pattern, `,` a tuple, `)` the pattern itself (a name in parentheses is a sequence binding here, made that name again unless it is the whole list of a clause: `clause patterns`, FINDINGS A169); a constructor or a variable followed by more patterns becomes a constructor with arguments. | |
 | `after ctor pattern` | 570 | After a constructor with arguments: `,` opens a tuple, `:` a cons pattern, `)` ends (comment: `(End _, n)`, `(Ask n : rest)`, RG-114). | |
@@ -302,14 +300,14 @@ The atoms (literals, names, parentheses, lists, lambdas, tensor allocations and 
 | `parse lambda body` | 1056 | The body of a lambda: after a newline a block or guards (`parse case body`); otherwise an expression. | Put-back (same token) at line 1994. |
 | `parse lambda paren` | 1047 | After the lambda: looks for the closing `)` past newlines: with `)` gives the lambda; otherwise gives it to `parse paren expr` on the original tokens (1.1.12 joins `finish lambda paren`). | Holds the tokens twice (as they are, and after `skip newlines`). |
 | `finish lambda expr` | 1052 | Builds `ECall "__lambda__"` with the parameters and the body last. | Append: `params :: [body_e]`. |
-| `tensor zero fill` | 958 | Gives `EInt 0` for any element type. | |
+| `tensor zero fill` | 1092 | Gives `EReal "0.0"` for a tensor of `Real`, so it keeps the kind R (FINDINGS A52); `EInt 0` for any other element type. |  |
 | `parse tensor alloc dims` | 985 | Reads the dimensions of `Tensor[E * d1 * d2]` as atoms up to `]`, a newline or `TokEof`. | Waits through `parse tensor alloc dims cont`. |
 | `parse tensor alloc dims cont` | 980 | Reads the remaining dimensions, then puts this one in front. | Waits: `prepend expr` after the call. Depth: the number of dimensions. |
-| `is tensor alloc` | 931 | True when the bracket starts with an element type followed by `*`: alternatives on the result of `tensor elem prefix` (1.1.12 joins `tensor alloc starts`). | |
-| `tensor alloc of` | 997 | Reads the dimensions and builds the allocation. | |
-| `finish tensor alloc` | 973 | Builds `ECall ":typed-tensor:" [EStr elem, ...]`: `:tensor-zeros:` for a numeric element type (`tensor elem type ok`, not in this range), `:gt-new:` with the default value of the type otherwise (comment: a GenTensor, FR-COMP-020 §6; a type without a default is a type error). `with v` after the bracket gives every element the value `v`. | Prepend: `[fill] :: dims`. |
-| `finish tensor alloc with` | 953 | Same with a given value: `:tensor-with:` or `:gt-new:`. | Prepend: `[v] :: dims`. |
-| `gen tensor default` | 961 | Gives the default value of an element type: `""` for `String`, `False` for `Bool`, `:char-zero:` for `Char`, `[]` for a list type, else `ECall ":gt-no-default:"`. | |
+| `is tensor alloc` | 1058 | True when the bracket starts with an element type followed by `*`: the element type of `tensor elem prefix` is not `TyUnknown`. |  |
+| `tensor alloc of` | 1131 | Reads the sizes and builds the allocation with the element type read. |  |
+| `finish tensor alloc` | 1107 | Builds `EForm (FTypedTensor elem)`: zeros (`FTensorZeros`) for a numeric element type (`tensor elem type ok`), a GenTensor (`FGtNew`) with the default value of the type otherwise (FR-COMP-020 §6). The element type is a value. |  |
+| `finish tensor alloc with` | 1086 | Same with a given value: `FTensorWith` or `FGtNew`. | Prepend: `[v] :: dims`. |
+| `gen tensor default` | 1096 | Gives the default value of an element type: `""` for `String`, `False` for `Bool`, `FCharZero` for `Char`, `[]` for a list type, else `FGtNoDefault` of the type. |  |
 | `finish tensor lit` | 1000 | Builds `ETensor elems`. | |
 | `parse postfix index` | 1313 | A name followed by an index bracket collects the indexes into `EIndex` (alternatives: no index gives the name alone; 1.1.12 joins `finish index expr`). A name that ends with `_` followed by `(` is a subscript on the name without the underscore. Then `check chained subscript`. | Put-back (same token) at line 2071. |
 | `check chained subscript` | 1308 | While `_ (` follows, parses one more subscript on the result. | |
@@ -451,9 +449,9 @@ The clauses of a function and the `fn ::` declaration. `parse bare decl` is not 
 | `parse fn cases check` | 7068 | A clause starts when the next token is an identifier whose encoded text equals the function name (or the keyword token for the names `fn`, `op`, `type`, `with`). Otherwise the clauses end. | Put-back (same token) at lines 2759, 2761 and 2764 (the last two in guards); `rest` is all the tokens that are left. `encode literal underscores` runs for each clause. |
 | `parse fn cases cont` | 7065 | Adds the clause to `acc`, skips newlines and continues. | Tail call. Append: `acc :: [c]`. |
 | `parse fn decl` | 7216 | `fn ::` goes to `parse bare decl`. Any other start gives `FnDef "unknown" [] "()" []` and drops one token. | |
-| `parse fn decl ret` | 7082 | After the parameter types: `=>` or `->` reads the return types; without one the return type is `()`. | |
-| `parse fn decl cases` | 7077 | Reads the clauses of the function. | |
-| `finish fn def` | 7055 | Builds `FnDef name params ret cases`. | |
+| `parse fn decl ret` | 301 | After the parameter types: `=>` or `->` reads the result types; without one the result is `TyUnit`. |  |
+| `parse fn decl cases` | 296 | Reads the clauses of the function. |  |
+| `finish fn def` | 274 | Builds `FnDef name params ret cases`, its types values (`RType`, FINDINGS E38). |  |
 
 ## Custom Operators (`op :: ...`) (lines 2800-2900)
 The header of an operator declaration (words and type slots) and the match of its clauses against that template. The section goes on after line 2900. `skip true slots` and `try parse op pat` are not in this range.
@@ -462,7 +460,7 @@ The header of an operator declaration (words and type slots) and the match of it
 |---|---|---|---|
 | `join words underscore` | 7112 | Joins the words with `_`; gives `op` for no word. | Waits: `w + "_" + (recursive call)`. Depth: the number of words. |
 | `scan op header` | 7028 | Reads the header of an operator up to the end of the line, `=>` or `->`: a lower-case name, or a token whose `op header word` is not empty, is a word (a False slot); an upper-case name, `(` or `[` starts a type. Up to 1.1.35 it had one alternative for each keyword and sign. | Put-back (same token) at lines 2818, 2857, 2859, to parse a type; `rest` is all the tokens that are left. Append onto `words` and `tmpl`. Tail calls through `scan op type slot`. |
-| `scan op type slot` | 7024 | Adds a parameter type and a True slot and continues the scan. | Append onto `params` and `tmpl`. |
+| `scan op type slot` | 243 | Adds a parameter type (a value) and a True slot and continues the scan. | Append onto `params` and `tmpl`. |
 | `match op keyword` | 7127 | True when the token is the given word: an identifier by its encoded text, any other token by `op header word`, the rule the header is read with (1.1.36, FINDINGS E21). | |
 | `op header word` | 7134 | The word of an `op ::` template a token is when it is not a name: its text (`token text`) when that is a keyword of lower-case letters or a sign a program may overload (`is overloadable operator`), else "". | |
 | `try parse op template` | 7165 | Matches the tokens of a clause against the slots and the words of an operator: a True slot reads a pattern, a word must match its token (not followed by `::`). Gives (True, patterns, tokens) when the template is used up, or at `=` or at a newline and `TokPipe` with no word left. Gives False when a pattern slot meets the start of a top-level declaration. | The body goes on after line 2900; only the clauses up to line 2900 are described. Put-back (same token) at lines 2891 and 2892. `pat list count pats` walks the patterns at line 2894. |
@@ -483,7 +481,7 @@ Reads an `op ::` declaration, and a declaration without a keyword: the header (w
 | `parse bare decl` | 7211 | Parses a declaration that has no keyword. Scans the header and gives the tokens and the header to `dispatch bare decl`. | `ts` goes to `scan op header` and to `dispatch bare decl`: two holders while the header is scanned (`scan op header` puts tokens back, see the lists document, section 4). |
 | `dispatch bare decl` | 7205 | When the header has the form of a function with one word (an identifier, or `fn`, `op`, `type`, `with` used as a name), parses it as a function: `parse fn decl ret name (parse param types rest)`. An identifier name goes through `encode literal underscores`. In every other case: `finish op header`. | The header is read twice in the function case: once by `scan op header`, once by `parse param types`. |
 | `finish op header` | 7359 | Header without words: gives a `FnDef` without a name and skips to the newline; `parse chunk fn` does not reach it, because a declaration without a name is read by `parse items unnamed` (`decl named`). Header with words: joins the words (`join words underscore`), reads the return types, and calls `finish op decl`. | |
-| `finish op decl` | 7189 | Reads the clauses with `parse op cases` and builds the `FnDef` with `finish fn def`. | |
+| `finish op decl` | 3580 | Reads the clauses with `parse op cases` and builds the `FnDef` with `finish fn def`. |  |
 
 ## Hardware MMIO Blocks (`hardware :: Name @ 0x...`) (lines 2977-2987)
 `hardware ::` was removed in 1.0.52: it only gave names to numbers, which functions that give a number do. The word stays known so that the build says so.
@@ -500,23 +498,23 @@ Reads `type Name Params = ...`: a sum type (variants separated by `|`) or a reco
 |---|---|---|---|
 | `parse variants` | 7561 | Reads the variants of a sum type up to the newline and gives `VariantsRead` with them, or `VariantsUnread` with the error that stopped it (ADR-0042 point 4). A newline ends the list (it is taken). `TokEof` ends it and stays. `\|` is skipped. An identifier is a constructor: its arguments are read, then `parse variants cont`. Any other token is the error, at its place; the rest of the line is not read (FR-COMP-041 point 11; up to 1.1.48 the rest of the line was dropped without a word, FINDINGS A147; up to 1.1.57 the error was a variant `__syntax_error__`). | Put-back: `[TokEof] :: rest`, same item (the rest is the token list of the program). Waits through `parse variants cont`: depth = number of variants. |
 | `parse variant args` | 7360 | Reads the argument types of one variant. Stops at `\|`, newline or `TokEof` (each stays) or at the end. Else reads one type with `parse type tok` and goes on in `parse variant args cont`. | Put-back, three clauses: `[TokPipe] :: rest`, `[TokNewline] :: rest`, `[TokEof] :: rest`, same item each (the rest is the token list of the program). |
-| `parse variant args cont` | 7355 | Reads the other arguments and puts the type just read in front (`prepend str`). | Waits: the join runs after `parse variant args` returns. Depth = number of arguments. |
-| `norm variant args` | 7372 | A variant without arguments whose constructor has the name of a primitive type gets that name as its one argument. Other variants are not changed. | |
+| `parse variant args cont` | 3755 | Reads the other arguments and puts the type just read in front (`prepend type`). | Waits: the join runs after `parse variant args` returns. Depth = number of arguments. |
+| `prepend type` | 3760 | Puts a type in front of the list of a (types, tokens) pair. | Prepend: `[t] :: xs`. |
+| `norm variant args` | 3776 | A variant without arguments whose constructor has the name of a primitive type gets that name (`TyVar`) as its one argument. Other variants are not changed. |  |
 | `parse variants cont` | 7378 | Reads the other variants and puts `TypeVariant ctor args` in front (`prepend variant`). | Waits: the join runs after `parse variants` returns. Depth = number of variants. |
 | `prepend variant` | 7369 | Puts a variant in front of the list of a pair (variants, tokens). | Put-back: `[v] :: vs` (short list). |
 | `strip optional colon` | 7432 | Drops a `TokColon` at the front of the tokens. | |
-| `parse field type more` | 7402 | Goes on with a field type that has more parts. When the next token is an upper identifier not followed by `:`, or `[`, or `(`, it reads one more type (`parse type tok`) and joins it in `parse field type step`. Else it ends with `finish return types acc rest is_app`. | Put-back, four places: `[TokIdent s] :: rest` (twice), `[TokLBracket] :: rest`, `[TokLParen] :: rest`. Same item each, but the list pattern is inside a tuple pattern; unclear whether FR-COMP-024 covers that form. The rest is the token list of the program. |
-| `parse field type step` | 7398 | Joins the type text (`acc + ", " + next_ty`) and goes back to `parse field type more` with `is_app` True. | |
-| `parse field type tok` | 7416 | Reads the first type of a field and gives it to `parse field type more` with `is_app` False. | |
+| `parse field type more` | 3809 | Goes on with a field type that has more parts. When the next token is an upper identifier not followed by `:`, or `[`, or `(`, it reads one more type (`parse type tok`) and adds it in `parse field type step`. Else it ends: one type is itself, several the tuple of them (`type group`). | Put-back, four places: `[TokIdent s] :: rest` (twice), `[TokLBracket] :: rest`, `[TokLParen] :: rest`. Same item each, but the list pattern is inside a tuple pattern; unclear whether FR-COMP-024 covers that form. The rest is the token list of the program. |
+| `parse field type step` | 3803 | Adds the type read to the types of the field and goes back to `parse field type more`. |  |
+| `parse field type tok` | 3823 | Reads the first type of a field and gives it to `parse field type more`. |  |
 | `parse record fields` | 7436 | Reads the fields of a record: `name : type` after a newline, or `name type` with an optional colon. `type` and `with` can be field names. Commas are skipped. A newline that no field follows ends the list. `TokEof` ends it and stays. Any other token ends it and skips to the newline. | Put-back: `[TokEof] :: rest`, same item (token list of the program). Waits through `parse record fields cont`: depth = number of fields. |
 | `parse record fields cont` | 7429 | Reads the other fields and puts `TypeField fname fty` in front (`prepend field`). | Waits: the join runs after `parse record fields` returns. |
 | `prepend field` | 7420 | Puts a field in front of the list of a pair (fields, tokens). | Put-back: `[f] :: fs` (short list). |
 | `collect type decl params` | 7462 | Collects the upper identifiers after the type name, up to `=`. Gives the parameters and the tokens from `=` on. | Put-back: `[TokEquals] :: rest`, same item (token list of the program). Appends to an accumulator (`acc :: [p]`). |
-| `subst one tparam str` | 7310 | Gives `letter` when the type text is the parameter `tp`, `[letter]` when it is `[tp]`, else the text as it is. | Only these two forms are replaced: a parameter inside a tuple, a deeper list or the arguments of another type stays. |
-| `subst tparams in str` | 7325 | For each type parameter longer than one character, replaces it in the type text by the letter with code 65 + its index (`A`, `B`, ...). Parameters of one character stay. | |
-| `subst tparams in strs` | 7331 | Applies `subst tparams in str` to each text of a list. | Waits: `[x] :: (rec)`. Depth = length of the list (short). |
-| `subst tparams in variants` | 7335 | Applies the replacement to the arguments of each variant. | Waits: `[x] :: (rec)`. Depth = number of variants. |
-| `subst tparams in fields` | 7342 | Applies the replacement to the type of each field. | Waits: `[x] :: (rec)`. Depth = number of fields. |
+| `subst tparams in variants` | 3733 | Applies the replacement to the arguments of each variant (`subst tparams in types`). | Waits: `[x] :: (rec)`. Depth = number of variants. |
+| `subst tparams in fields` | 3740 | Applies the replacement to the type of each field. | Waits: `[x] :: (rec)`. Depth = number of fields. |
+| `subst tparams in type` | 3724 | For each type parameter longer than one character, replaces it everywhere in the type by the letter with code 65 + its index (`subst type var`). Up to 1.1.68 only a parameter at the top level or in `[tp]` was replaced (`subst one tparam str`); one inside a tuple or the arguments of another type stayed. |  |
+| `subst tparams in types` | 3730 | Applies `subst tparams in type` to each type of a list. | Waits: `[x] :: (rec)`. Short list. |
 | `apply tparams to tdef` | 7347 | No parameters: gives the pair (type, tokens) as it is. Else replaces the parameters in the variants and the fields and keeps their names in order (`tparam names`) in the `TypeDef`. | |
 | `tparam names` | 7319 | The names of the parameters of a type, in order. A one-letter parameter keeps its name; a longer one gets the letter of its place (`A`, `B`, …), the same letter `subst tparams` writes into the variants. | |
 | `parse type decl after params` | 7451 | Reads the part after the name and the parameters. `=` then a newline: skips the newlines and tries again. `=` then an upper identifier: a sum type. `=` then a lower identifier, `type` or `with`: a record. Anything else: `TypeDef "Unknown" [] []` and skip to the newline. | Put-back, new list: `[TokEquals] :: (skip newlines rest)` is not the matched list (the newlines are gone), so `::` runs on the rest of the token list of the program. Put-back, same item: `[TokIdent first_w] :: rest` (twice), `[TokType] :: rest`, `[TokWith] :: rest`; the list pattern is inside a tuple pattern. |
@@ -540,8 +538,8 @@ Rewrites the parsed program. It joins words into function names with the list of
 | `has arity prefix` | 3338 | Calls `has arity prefix loop` with the length of the prefix. | |
 | `fn base name set` | 3117 | Adds the base name of every function to a string set. | Tail call with an accumulator. Walk of all the functions. |
 | `filter arity prefix loop` | 3375 | Keeps the entry (`pref`, `-2`) and the entries with arity `>= 0` whose name is `pref` or `pref` followed by `_`. These are the candidates for a call that starts with the word `pref`. | Walk of the arity list. Waits: `[entry] :: (rec)` for every entry kept. Called for each call expression and each word tried as the start of a name. |
-| `has variadic param` | 3255 | True when a parameter type text has `...`. | |
-| `fn def arity` | 3261 | 999 for a variadic function, else the number of parameters. | The clause is written without indentation in the source. |
+| `has variadic param` | 3459 | True when a parameter type is `TyVariadic` (written `T...`). | Only the top level of a parameter: a `...` inside a type is not a variadic parameter. |
+| `fn def arity` | 3464 | 999 for a variadic function, else the number of parameters. |  |
 | `arity matches` | 3371 | 999 matches every count of 1 or more. Any other arity must be `>= 0` and equal to the count. | |
 | `builtin arity entries` | 3057 | The built-in functions of the registry (`builtin fn rows`, src/main/ridgun/lib/common/builtins.ridgun, ADR-0033) as entries of the arity table, made once (`idem`): its last tier. Up to 1.1.28 three lists of the parser said what a built-in is, and they differed (names-inventory 4.1). | |
 | `builtin arity entry` | 3251 | One row of the registry as an entry, with no template. | |
@@ -693,9 +691,9 @@ Rewrites the parsed program. It joins words into function names with the list of
 | `collect stmt list free locals` | 2543 | Collects over the statements of a block. A name bound by `let` or a mutable binding is shadowed for the statements that follow. | `name set add` on the set of shadowed names. Tail call. |
 | `collect guard list free locals` | 2606 | Collects over the condition and the body of each guard. | Tail call. |
 | `collect where list free locals` | 2564 | Collects over the expression of each `where` binding. | Tail call. |
-| `make poly type vars` | 2851 | Gives the letters for the indexes `idx` to `count - 1` (code 65 + index modulo 26). | Waits: `[letter] :: (rec)`. The letters repeat after 26. |
-| `make lambda param ty vars` | 2859 | Gives one type variable for each parameter of a lifted lambda (a tuple parameter gets `(A, B)`), and the next free index. | Waits through `prepend ty var idx`. Depth = number of parameters. |
-| `prepend ty var idx` | 2856 | Puts a string in front of the list of a pair (strings, index). | Put-back: `[s] :: xs` (short list). |
+| `make poly type vars` | 3051 | Gives the type variables (`TyVar` of a letter) for the indexes `idx` to `count - 1` (code 65 + index modulo 26). | Waits: `[letter] :: (rec)`. The letters repeat after 26. |
+| `make lambda param ty vars` | 3059 | Gives one type variable for each parameter of a lifted lambda (a tuple parameter gets the tuple of its variables), and the next free index. | Waits through `prepend ty var idx`. Depth = number of parameters. |
+| `prepend ty var idx` | 3056 | Puts a type in front of the list of a pair (types, index). | Put-back: `[t] :: xs` (short list). |
 | `var to pat` | 2833 | `_` gives `PatWild`; `(a,b)` gives a `PatTuple`; every other name gives `PatVar`. | |
 | `vars to pat list` | 2839 | The pattern of each name. | Waits: `[pat] :: (rec)`. |
 | `vars to expr list` | 2843 | `EVar` of each name. | Waits: `[EVar v] :: (rec)`. |
@@ -751,19 +749,16 @@ Rewrites the parsed program. It joins words into function names with the list of
 | `lift fndef list lambdas` | 3240 | Lifts the lambdas of every function; first turns alternatives on the parameters into clauses (`clauses from param alternatives`, 1.1.5). Gives the functions in their order, then the lifted functions, and the read scopes with each lifted lambda in the module of the function that holds it (`lambda scopes`). | Tail call (mutual with `lift fndef step`), reversed accumulator. At the end `(list reverse rev_acc) :: lifted`: one join of two lists of functions. |
 | `lift fndef step` | 2815 | Rebuilds the function with its lifted clauses and goes on with the other functions. | Prepends to an accumulator: `[FnDef] :: rev_acc`. |
 | `lambda scopes` | 2626 | Puts the lambdas numbered from `k` to `end` (those lifted out of one function, nested ones included) in the module of the function that holds them. | |
-| `strip ty brackets` | 2714 | While the text has 2 characters or more and starts with `[`: drops its first and last character. | The last character is not checked. |
-| `collect poly vars in str` | 2748 | Collects the type variables of a type text: each word of one capital letter, wherever it is (inside a list, a tuple, a function type or the arguments of another type). | |
-| `collect poly vars scan` | 2738 | The loop of `collect poly vars in str`: finds each word and gives it to `collect poly var base`. | Tail call. Walk of the type text. |
-| `is type word char` | 2724 | True for a letter, a digit, `_`, `.` and `:`. | |
-| `type word end` | 2727 | Gives the index after the last character of the word that starts at `pos`. | |
 | `collect poly var base` | 2733 | Adds the word to the accumulator when it is one upper letter that is not there yet. | Appends to an accumulator; one `list contains` walk. |
-| `collect poly vars in strs` | 2756 | Collects over each text of a list. | Tail call. |
-| `collect poly vars in variants` | 2761 | Collects over the arguments of each variant. | Tail call. |
-| `collect poly vars in fields` | 2751 | Collects over the type of each field. | Tail call. |
+| `collect poly vars in variants` | 2957 | Collects over the arguments of each variant. | Tail call. |
+| `collect poly vars in fields` | 2947 | Collects over the type of each field. | Tail call. |
+| `collect poly vars in type` | 2937 | Collects the type variables of a type: each name of one capital letter, wherever it is (a list, a tuple, a tensor element, a function type, the arguments of another type). |  |
+| `collect poly vars in types` | 2952 | Collects over each type of a list. | Tail call. |
 | `collect poly type arities` | 2776 | For each type: the number of different type variables in its variants and its fields. The list ends with the built-in types that take types, from `generic runtime types` (builtins.ridgun): `Maybe` 1, `Agent` 2, `SinkAgent` 2 (1.1.36, FINDINGS E23). | Waits: `prepend poly arity` runs after the recursive call. Depth = number of types of the program. |
 | `prepend poly arity` | 2767 | Count 0: gives the list as it is. Else puts the entry (name, count) in front; a name with `.` also gets the entry of its base name. | Put-back: `[entries] :: rest` (a list just built). |
-| `collapse poly param list` | 2798 | When a function has more parameter type texts than its first clause has patterns: joins a polymorphic type name with its arguments into one text `(T, a, b)`, until the count fits. | Put-back: `[p] :: ps`, same items (the matched list). `str list count ps` at each step. |
-| `collapse poly param step` | 2790 | The type has `k > 0` type variables and `k` texts follow: joins them (`str join`, `list take`, `list drop`). Else keeps the text. Then goes on with the rest. | Waits: `[text] :: (collapse poly param list ...)`. Depth = number of parameters. |
+| `collapse poly param list` | 2998 | When a function has more parameter types than its first clause has patterns: joins a polymorphic type name with its arguments into one tuple type `(T a b)`, until the count fits (`poly arity of`). | Put-back: `[p] :: ps`, same items (the matched list). `str list count ps` at each step. |
+| `collapse poly param step` | 2986 | The type has `k > 0` type variables and `k` types follow: makes the tuple of them (`list take`, `list drop`). Else keeps the type. Then goes on with the rest. | Waits: `[text] :: (collapse poly param list ...)`. Depth = number of parameters. |
+| `poly arity of` | 2994 | The number of parameters of the type a name gives, -1 for any other type. |  |
 | `collapse fndef poly params` | 2806 | Applies `collapse poly param list` to the parameters of every function, with the number of patterns of its first clause (0 without clauses; 1.1.12 joins `first case pat arity`). | Tail call. Prepends to an accumulator (`[FnDef] :: rev_acc`), then `list reverse`. |
 
 `ridgunc steps` (1.0.94): the rows from `steps report` to `steps of tokens`. Comment: for each function with a clause that is a step on tensors, whether it is taken as one loop done n times, and the first reason when it is not. The functions are read as `normalize program` reads them, up to the point where the rule is asked (`normalize fns`, taken out of `normalize program` for this); the notes come from the rule itself (`fuse rep notes`), so what is told is what the build does. The rule is FR-COMP-036 point 8 and AC-17; the reasons are in ADR-0021, section "As built (1.0.94)". The command is in ridgunc-main.md (`run cli steps`).
@@ -1075,7 +1070,9 @@ The section resolves names across modules. The alias table (`RAliasTable`) holds
 | `canon scoped name` | 4574 | Gives the final name of a name of module `m`: `main` stays; a collided name becomes `<module>.<name>`. For a function, `canon fn name` first gives `prelude.<name>` to a prelude function another module shadows | One search of the set of collided names for each name (ADR-0018 note of 1.1.51). |
 | `build base type map` | 4583 | Builds `ModAlias "<module key>.<type>" <final name>` for each scoped type that is not a single variant alias. | Waits for the call: `[ModAlias ...] :: (build base type map ts ...)`. Depth: the number of types. |
 | `resolve target type alias` | 4716 | Resolves the target of a type alias: expands the module alias, then calls the step. | |
-| `resolve target type step` | 4707 | Dotted name: its entry in the base type map, or the name. Plain name: `lookup in mod scope`, or the name. | |
+| `resolve target type step` | 1529 | Dotted name: its entry in the base type map, or the name. Plain name: `lookup in mod scope`, or the name. The target of an alias is read as a name (`type key of read`): the key, or the name as written when it holds an error, read again at the use. |  |
+| `type of read` | 1465 | The type a reading gives: `TyVar` of the key, or `TyFault` of the error. |  |
+| `type key of read` | 1473 | The key a reading gives, or the name as written when it holds an error. |  |
 | `default if empty` | 3871 | Gives the second string when the first is `""`. | |
 | `build alias type map` | 4724 | For each single variant alias type, adds `ModAlias "<module key>.<type>" <resolved target>` to the accumulator. | `[ModAlias ...] :: acc` in front of the accumulator. The target is resolved against a map of the accumulator built so far (`found`: for each name its value nearest the front of `acc`, as `aliases to str map` gives it), one search (ADR-0018 note of 1.1.51). Up to 1.1.50 it walked `acc`. |
 | `build variant ctor entries` | 4762 | Builds the map entries for the constructors of one type: `<type>.<ctor>` and the two module entries of `build variant mod step`. | Makes its recursive call first and builds on the result. Depth: the number of variants. Counts with `count ctor in mod`: one search in the map of counts for each variant. |
@@ -1086,8 +1083,6 @@ The section resolves names across modules. The alias table (`RAliasTable`) holds
 | `build field entries for mod` | 4799 | Builds `ModAlias "<module key>.<field>" <final name>` for each field of one type. | Waits for the call: `[ModAlias ...] :: (...)`. |
 | `build field map` | 4806 | Joins the field entries of all scoped types. | Waits for the call: `(entries) :: (build field map ts ...)`. Depth: the number of types. |
 | `build fn map` | 4811 | Builds `ModAlias "<module key>.<fn>" <final name>` for each scoped function. | Waits for the call: `[ModAlias ...] :: (build fn map fs ...)`. Depth: the number of functions of the program and its libraries. |
-| `is type ident char` | 5023 | True for a letter, a digit, `_` or `.` (character code). | |
-| `scan type ident end` | 5027 | Gives the position after the run of type identifier characters that starts at `pos`. | |
 | `resolve one type ident` | 8752 | Resolves one type word against the linear maps. A word that does not start with a capital, or a type variable (`is type var`), stays; a built-in type is found after the scope. | Version on linear lists; the `ctx` version is at line 6558. |
 | `resolve one type step` | 8745 | Dotted name: its entry in the type map, or the name. Plain: `lookup in mod scope`, then the fallback. | |
 | `rewrite type str loop` | 8759 | Walks a type string. Replaces each identifier by its resolved name; copies the other characters. | Tail call. Joins strings at each step (`acc + resolved`, `acc + ch`): one character at a time outside identifiers. |
@@ -1133,13 +1128,20 @@ Type declared here: `RRewriteEnv = RewriteEnv base_ctx collided_fns aliases ctor
 |---|---|---|---|
 | `name through module` | 4933 | Takes a qualified name `<module>.<name>`, the aliases and a map. Gives the entry of the nearest module that `<module>` exports and that has the name, or `""`. | Limit: 3 steps. |
 | `through hops` | 5128 | `NameNone` when no step is left or the identifier has a dot. Else the modules the current ones export (renames expanded, the modules asked removed), looked up as one tier: no hit, one more step; a hit or the error of two at one step, that reading. | One search of the alias table for each module of each step. The modules asked are a set. |
-| `resolve one type ident ctx` | 5208 | Resolves one type word with a `ModCtx` and gives its text. A word without a capital first letter, or a type variable, stays. Dotted: its entry in the type map, else `name through module`, else the word. Plain: the tiers (`lookup in ctx scope`), then `scope or diagnose`: a built-in type stays; a type only a module not imported has is its error. An error is written in the text of the type (`type text of read`, `type fault text`, FINDINGS E38). | |
+| `resolve one type ident ctx` | 1789 | Resolves one type word with a `ModCtx` and gives its key. A word without a capital first letter, or a type variable, stays. Dotted: its entry in the type map, else `name through module`, else the word. Plain: the tiers of the scope. |  |
+| `read type name ctx` | 1772 | Reads one name of a type in the scope (tiers of ADR-0031) and gives the reading (`RNameRead`): a key, or the error (not found, not imported, two modules). |  |
+| `is type var word` | 1778 | True for a type variable: one capital letter. |  |
+| `resolve type name ctx` | 1784 | The type a name gives in the scope: when a module in scope declares it (`declared in scope`), `TyVar` of its key or `TyFault` of the error of the reading; else the built-in word with its meaning (`builtin type of read`, `decl type word`). ADR-0033 rule 2: the built-ins are the last tier. | |
+| `declared in scope` | 1794 | True when a module in the scope of this one declares a type of that name (`lookup in ctx scope`); a name written with its module is always a module's. | One lookup in the tiers. |
+| `builtin type of read` | 1799 | The type of a name no module in scope declares: the built-in word with its meaning (`decl type word`), or the error of the reading. | |
+| `resolve type names ctx` | 1847 | Reads every name of a type in the scope, wherever it is (`resolve type name ctx`); a group through `resolve type group ctx`, the element of a tensor through `resolve elem type ctx`; the sizes of a tensor are left as written. | |
+| `resolve type ctx` | 1836 | The type the checker and the lowering take: the names read in the scope and the built-in words given their meaning (`resolve type names ctx`). Up to 1.1.68 the names of the text were rewritten and the checker read the meaning from the text after them, so a type of the program named `Real` was the real. | |
+| `resolve types ctx` | 1838 | `resolve type ctx` of each type of a list. | Short list. |
+| `resolve elem type ctx` | 1841 | The element type of a tensor read in the scope: `U8`, `Byte`, `U16`, `U32` have their meaning as elements (`decl elem word`) when no module in scope declares them; any other through `resolve type names ctx`. Used for the parameters and for the forms of a body (`FTypedTensor`, `FGtNoDefault`), new in 1.1.68.19: up to 1.1.68 those were texts left as written. | |
+| `resolve type group ctx` | 1860 | A group of types, as written and as read: `(Maybe T)` is the option of `T` when no module in scope declares a type `Maybe` (the word through its aliases); a group of one type is that type; any other stays a group, which the checker makes an application (`qualify declared adt`). | |
 | `is type var` | 5005 | A one-letter type is a type variable (the grammar). | |
 | `builtin tier type` | 5417 | Comment: a type name no module this one sees declares is a built-in type (the last tier, ADR-0033 rule 2), else the type of a module not imported. | |
 | `builtin tier ctor` | 5423 | The same for a constructor. | |
-| `rewrite type str loop ctx` | 5033 | Walks a type string and replaces each identifier by its resolved name (`ModCtx` version). | Tail call. Joins strings at each step, one character at a time outside identifiers. |
-| `rewrite type str ctx` | 5045 | Rewrites a type string from position 0. | |
-| `rewrite type str list ctx` | 5049 | Rewrites each type string of a list. | Waits for the call: `[...] :: (rewrite type str list ctx ts ...)`. Short list (parameter types). |
 | `resolve ctor ident ctx` | 5223 | Resolves a constructor name with a `ModCtx`: expands the module alias and looks it up in scope; a constructor that no module this one sees declares is a built-in one, else not imported (`builtin tier ctor`). In one function with alternatives since 1.1.8 (FR-COMP-038 AC 17); its steps: Dotted name: scope lookup, direct entry, `name through module`, then `resolve ctor dot fallback`. Plain: the single-module map and `resolve ctor single dispatch`. Then: Same rule as `resolve one type single dispatch`, for a constructor and the constructor maps. | |
 | `rewrite pat ctx` | 5240 | Rewrites the constructor names inside a pattern (`ModCtx` version). | Recursion on the pattern tree. |
 | `rewrite pat list ctx` | 5249 | Rewrites each pattern of a list. | Waits for the call: `[...] :: (rewrite pat list ctx ps ...)`. |
@@ -1197,15 +1199,15 @@ Type declared here: `RRewriteEnv = RewriteEnv base_ctx collided_fns aliases ctor
 | `rewrite stmt list` | 6429 | Rewrites the statements of a block. A `let`, a `mut` and a pipe into a variable add the name to the locals for the statements after. | Waits for the call: `[stmt] :: (rewrite stmt list ss ...)` in every clause. `name set add` on the set of locals. Depth: the number of statements. |
 | `rewrite where list` | 6446 | Rewrites the expression of each `where` binding. | Waits for the call: `[WhereBind ...] :: (...)`. |
 | `rewrite fn cases` | 6536 | Rewrites each clause of a function: the patterns, then the guards and the body with the pattern variables as locals. | Waits for the call: `[FnCase ...] :: (rewrite fn cases cs ...)`. Depth: the number of clauses. |
-| `rewrite variants ctx` | 5084 | Rewrites the argument types of each variant. | Waits for the call: `[TypeVariant ...] :: (...)`. |
-| `rewrite fields ctx` | 5091 | Gives each field its final name (`canon scoped name`) and its rewritten type. | Waits for the call: `[TypeField ...] :: (...)`. |
+| `rewrite variants ctx` | 1871 | Reads the argument types of each variant in the scope (`resolve types ctx`). | Waits for the call: `[TypeVariant ...] :: (...)`. |
+| `rewrite fields ctx` | 1878 | Gives each field its final name (`canon scoped name`) and its type read in the scope. | Waits for the call: `[TypeField ...] :: (...)`. |
 | `rewrite and merge types step` | 5097 | Rewrites one type and merges it into the types so far with `merge type def` (their names in order and a map by name). With the Bool True the type name is resolved as a type word; with False it gets its final name from the set of collided names. | Mutual tail recursion with `rewrite and merge types cached`. |
 | `rewrite and merge types cached` | 5113 | Walks the scoped types. Skips single variant aliases. Reuses the `ModCtx` of the previous type when the module is the same; else gets it from the cache. At the end gives the merged types in the order of their first declaration (`types in order`) and the cache. | `is single variant alias` reads the set of the type names: one search for each type. |
 | `merge fn def scoped fast` | 4248 | Adds a function definition to the functions kept so far: their names, the last first, one for each declaration kept (`order`), and the declarations of each name, the last first (`defs`, `fn defs add`). A new name: added. A name seen, with constructor cases, whose last declaration it extends (`has extensible fn def`): every declaration of the name takes its cases (`update fn def`). Else added. | One search for the name and one for its declarations (ADR-0018 note of 1.1.51). Up to 1.1.50 the functions were one list, and each declaration that extends another walked all of it (`has extensible fn def`, `update fn def`; FINDINGS A144). |
 | `fn defs add` | 4257 | Puts a declaration in front of the declarations of its name. | One search and one put. |
 | `kept fn name` | 4260 | The name of a definition. |  |
 | `fns in order` | 4264 | The functions kept, in the order they were kept: `order` has the last first, and so has the list of each name, so each name read takes the last of its own. | One search and one put for each name of `order`; builds the list from the end. |
-| `rewrite scoped fn` | 6545 | Rewrites one function: final name, parameter types, return type, clauses. | Called once for each function; it is not part of the chain of last calls. |
+| `rewrite scoped fn` | 3389 | Rewrites one function: final name, parameter and result types read in the scope (`resolve types ctx`, `resolve type ctx`), clauses. | Called once for each function; it is not part of the chain of last calls. |
 | `opaque errors of fn` | 6693 | The opaque-type errors of the clauses of a rewritten function (`opaque violations`). | |
 | `rewrite env mod ctx` | 6712 | `get or compute mod ctx` with the aliases and the base context of the `RRewriteEnv`. | |
 | `rewrite and merge fn step` | 6701 | Rewrites one function (`rewrite scoped fn`), merges it, adds the opaque-type errors of its clauses, and goes on with `rewrite and merge fns next`. | Its last act is a call, and every function of the walk has at most eight parameters, so no call waits for the next (a call to a function of more than eight parameters is not replaced by its callee: up to 1.0.67 the walk had one waiting level for each function of the program, each holding the list of the functions so far, and the list was copied at each function). The names of the functions so far (`order`) and their declarations by name (`defs`) are parameters of their own: a tuple matched in the parameters holds its list while the body runs. |
@@ -1382,7 +1384,7 @@ The loop reads the tokens of one file one top-level item at a time (ADR-0036: ea
 | `filter new fields` | 4290 | Gives the new fields whose name the set of the old fields (`field name set`) does not hold. | Waits for the call: `[TypeField ...] :: (...)`. One search for each new field. |
 | `str list same` | 4180 | True when two string lists are equal. | |
 | `has any fn case` | 4187 | True when the clause list is not empty. | |
-| `is adt ext fndef` | 4191 | True when the parameter types and the return type are the same and the new definition brings a clause for a new constructor. | |
+| `is adt ext fndef` | 898 | True when the parameter types and the result type are the same (compared by `rtype to str`) and the new definition brings a clause for a new constructor. |  |
 | `has extensible fn def` | 4196 | Takes the declarations of one name, the last first: true when the new definition extends the last one (`is adt ext fndef`). | Reads the first declaration only (ADR-0018 note of 1.1.51). |
 | `update fn def` | 4234 | Takes the declarations of one name: each takes the clauses of the new definition (`merge fn cases`). | Waits for the call: `[FnDef ...] :: (update fn def fs ...)`. Depth: the number of declarations of the name. Up to 1.1.50 it rebuilt the whole function list (ADR-0018 note of 1.1.51). |
 | `cases have any adt ctor` | 4157 | True when a clause has a constructor pattern. | |
@@ -1598,7 +1600,8 @@ The lexer marks a decimal literal above the Int maximum as `TokBadInt` and the l
 | `int lit errors` | 9936 | Walks the tokens with the token before and the name of the current function. Adds an error for each `TokBadInt` (a character the lexer does not know when its text starts with `char `: `unknown char error fndef`; a mark of the layout pass when it starts with `layout `: `layout error fndef`; else an integer out of range), for each `TokIntMin` that does not follow a minus, and for each bad `Tensor_GPU` element type. | Runs over the whole token list; tail call. `acc :: [error]` at each error. |
 | `tensor open tok` | 9911 | True for `[`, the index `[` and `(`. | |
 | `tensor elem sep tok` | 9917 | True for `*`, `,` and `]`. | |
-| `tensor elem type ok` | 937 | True for Real, Float, Int, Byte, Usize, U8, U16, U32, U64, I8, I16, I32, I64. | |
+| `tensor elem type ok` | 1066 | True for a name (`TyVar`) that `tensor elem word ok` takes: Real, Float, Int, Byte, Usize, U8, U16, U32, U64, I8, I16, I32, I64. |  |
+| `tensor elem word ok` | 1070 | The names of the numeric element types. |  |
 | `is bad tensor elem` | 9923 | True for `Tensor_GPU`, an opening token, an upper-case element name that is not a numeric type, and a separator. | Tests `Tensor_GPU` only. `tensor word` (`Tensor` or `Tensor_GPU`), which nothing called, was deleted in 1.1.12. |
 | `tensor elem msg` | 9927 | Gives the message `Tensor_GPU element type '<el>' is not supported: a Tensor_GPU holds numbers only (...)`. | |
 | `tensor elem error fault` | 10100 | Gives the error with that message, and the function name when it is known. | |
@@ -1623,7 +1626,7 @@ The reading of a file gives every variant as a constructor. The module pass deci
 | `ctor in scope` | 5234 | A constructor the scope does not have and that is built in: written with its built-in type (`Timeout.Timeout`, `builtin ctor type`) when a type of the program also has it, so the checker tells them apart (ADR-0039 rule 7); else as `scope or diagnose`. | Called by `resolve ctor ident ctx` for expressions and patterns. |
 | `with members` | 6769 | Makes the members of each union (ADR-0039 rule 1): a variant written as a name alone, without fields, that names a type the module of the declaration sees is a `TypeMember`. Called by `resolve scoped state encoded` after the table of the types (`tb`, `ts`) and before those of the constructors. | The context of each file once (`get or compute mod ctx`). |
 | `member or variant` | 6775 | One variant: the name of its own type is its constructor (`type Timeout = Timeout`); a name with its module is a constructor (alone, an alias: `is single variant alias`); else a member when the scope has the type (`lookup in ctx scope`). |  |
-| `member of found` | 6782 | A member by the name the scope gives, or a built-in type (`is runtime type`), or a constructor. |  |
+| `member of found` | 3629 | A member by the name the scope gives (`TypeMember (TyVar key)`), or a built-in type (`is runtime type`), or a constructor; a name that is no type gives `TypeMember (TyFault ...)`. |  |
 
 ## A group closes with its own closer (FR-COMP-041 point 10, 1.1.47)
 Every reader of a group asks for its closer where the group can end. This covers expressions (`parse paren expr`, `parse lambda paren`, `parse comma exprs`, `parse subscript paren`, `parse subscript after first`, `finish col slice expr`), patterns (`parse paren pattern`, `after ctor pattern`, `parse tuple pats`, `parse cons tail`, the tensor patterns) and types (`parse type paren`, `parse type tuple rest`, `merge type fn`, `parse type list rest`, `parse tensor dims`, `parse tensor bracket tail`). Each of them takes `opened`, the tokens from its opener. Anything else where the closer should be is a syntax error at the place of the opener, which names what came. Up to 1.1.46 each reader had a last clause that returned without its closer (FINDINGS A140). A tuple without parentheses (`check trailing comma and where`) has no group: `opened` is `[]`.
@@ -1648,12 +1651,12 @@ Every reader of a group asks for its closer where the group can end. This covers
 | `close pattern items` | 783 | The patterns of a group, then its closer. | `parse tuple pats cont`, `parse tensor pat dims`. |
 | `parse group pattern` | 790 | An item of a group of patterns (after `,` or `:`). |  |
 | `starts pattern` | 800 | Whether a token starts a pattern (the first tokens `parse pattern` reads): a constructor in parentheses takes patterns while one starts. | Up to 1.1.46 `parse ctor subpats` stopped at a list of tokens and took the end of the line away. |
-| `open type group` | 821 | A type group not closed: `type syntax error` at its opener, for the checker. | The readers of types give texts. |
-| `type fault of` | 940 | The error a type text holds (`Some`), or `Nothing`: a group not closed (point 10), a token that starts no type (point 11), a type only a module not imported has, two modules that give a type (ADR-0042 point 6). The text holds the kind, the place and the message (`type fault text`). Up to 1.1.58 `type syntax message` and `type syntax place`, with no kind. | `str contains` first; `find sub` only when it is there. |
+| `open type group` | 955 | A type group not closed: `type syntax error` at its opener. | The readers of types give values; the error is the node `TyFault`. |
+| `type fault of` | 340 | The first error a type holds (`Some`), or `Nothing`: a group not closed (point 10), a token that starts no type (point 11), a type only a module not imported has, two modules that give a type (ADR-0042 point 6). In ast.ridgun since 1.1.68.19: the error is the node `TyFault` where it was found, so it is looked for in the value; up to 1.1.68 it was written in the text between markers. |  |
 | `type syntax cut` | 829 | The message between its marks, `__type_syntax__` and `__end_type_syntax__`. |  |
-| `parse type item` | 844 | An item of a group of types. |  |
-| `parse type returns` | 850 | The result of a function type in parentheses, after its `=>`. |  |
-| `parse type paren words` | 352 | A type in parentheses after its first token: a lambda written as a type, or its items. | Split from `parse type paren`. |
+| `parse type item` | 971 | An item of a group of types. |  |
+| `parse type returns` | 977 | The result of a function type in parentheses, after its `=>`. |  |
+| `parse type paren words` | 451 | A type in parentheses after its first token: a lambda written as a type (an error `TyFault`, and the tokens after the `)`), or its items. | Split from `parse type paren`. |
 | `parse paren pattern first` | 576 | The first pattern in parentheses. |  |
 
 ## The places of the lines of `arch ::` (FINDINGS A142, ADR-0034, 1.1.48)
@@ -1681,7 +1684,8 @@ A reader takes a token only when it starts what it reads. Any other token is a s
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `type syntax error` | 818 | A syntax error in a type: a text that holds the message with the place of the tokens given, and the rest of the line, which is not read again. |  |
+| `type syntax error` | 949 | A syntax error in a type: the error as a type (`type syntax fault`, the place of the tokens given) and the rest of the line, which is not read again. |  |
+| `type syntax fault` | 952 | The error of a type as a type: `TyFault` of a syntax error at the place of the tokens given. |  |
 | `starts nothing message` | 837 | The message of a token where an expression, a type or a variant starts and that starts none: "'X' cannot start a type", or "a type is missing: the line ends" (or the file). |  |
 | `parse item expr` | 762 | An item of a group or of a tuple: a comma or a closer where it starts is a syntax error at that token, which is left to the group, so the group goes on and closes (`[1, , 2]` is one error). |  |
 | `ends an item` | 767 | True for `,`, `)` and `]`. |  |

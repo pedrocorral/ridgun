@@ -1,0 +1,15 @@
+-- @tests TS-COMP-040
+-- aspect: context, result
+-- case: in strict mode a line that calls a function declared `=> Unit` needs no `-> ()`, as one declared `=> ()` does: `Unit` is the unit once the module pass has given the built-in words their meaning; up to 1.1.68 strict mode compared the text of the result with `()`
+-- source: FR-COMP-040 point 3; FINDINGS E38 (1.1.68.19, point 3)
+-- expect-output:
+--   a
+--   b
+
+fn :: shout String => Unit
+      shout s =  echo s
+
+fn :: main => ()
+      main =
+        shout "a"
+        shout "b"

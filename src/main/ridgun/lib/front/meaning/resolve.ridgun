@@ -895,9 +895,9 @@ fn :: has any fn case [RFnCase] => Bool
       has any fn case []        =  False
       has any fn case (_:_)     =  True
 
-fn :: is adt ext fndef [String] String [RFnCase] [String] String [RFnCase] => Bool
+fn :: is adt ext fndef [RType] RType [RFnCase] [RType] RType [RFnCase] => Bool
       is adt ext fndef old_ps old_ret old_cs new_ps new_ret new_cs =
-        (str list same old_ps new_ps) and (old_ret == new_ret) and (has any fn case (filter new extension cases (case ctor set old_cs NameMapEmpty) new_cs))
+        (str list same (old_ps map (t => rtype to str t)) (new_ps map (t => rtype to str t))) and (rtype to str old_ret) == (rtype to str new_ret) and (has any fn case (filter new extension cases (case ctor set old_cs NameMapEmpty) new_cs))
 
 -- The declarations of one name, the last first: the last one decides whether a new one extends it.
 fn :: has extensible fn def [RFnDef] RFnDef => Bool
@@ -979,7 +979,7 @@ fn :: fns in order [String] (RNameMap [RFnDef]) [RFnDef] => [RFnDef]
 fn :: variant keys [RVariant] (RNameMap Bool) => RNameMap Bool
       variant keys [] acc =  acc
       variant keys ((TypeVariant c _):vs) acc =  variant keys vs (name set add acc ("c:" + c))
-      variant keys ((TypeMember m):vs) acc =  variant keys vs (name set add acc ("m:" + m))
+      variant keys ((TypeMember m):vs) acc =  variant keys vs (name set add acc ("m:" + (rtype to str m)))
 
 fn :: filter new variants (RNameMap Bool) [RVariant] => [RVariant]
       filter new variants _          []         =  []
@@ -987,7 +987,7 @@ fn :: filter new variants (RNameMap Bool) [RVariant] => [RVariant]
         | name set has old ("c:" + ctor) => filter new variants old vs
         | otherwise => [TypeVariant ctor args] :: (filter new variants old vs)
       filter new variants old     ((TypeMember m):vs) =
-        | name set has old ("m:" + m) => filter new variants old vs
+        | name set has old ("m:" + (rtype to str m)) => filter new variants old vs
         | otherwise => [TypeMember m] :: (filter new variants old vs)
 
 fn :: field name set [RField] (RNameMap Bool) => RNameMap Bool
@@ -1460,12 +1460,19 @@ fn :: call of read RNameRead String [RExpr] => RExpr
       call of read NameNone w args =  ECall w args
       call of read (NameFault f) _ _ =  EError f
 
--- The name in the text of a type (a type is a text, FINDINGS E38): its key, the name as written, or
--- its error written in the text (`type fault text`).
-fn :: type text of read RNameRead String => String
-      type text of read (NameKey k) _ =  k
-      type text of read NameNone w =  w
-      type text of read (NameFault f) _ =  type fault text f
+-- A name in a type (a type is a value, FINDINGS E38): its key, the name as written, or its error
+-- where it stands (`TyFault`, said by the checker in the place of the type, ADR-0042 point 6).
+fn :: type of read RNameRead String => RType
+      type of read (NameKey k) _ =  TyVar k
+      type of read NameNone w =  TyVar w
+      type of read (NameFault f) _ =  TyFault f
+
+-- A name of a type kept as a word (the name a declaration gives itself, the target of an alias of a
+-- type): its key, else the name as written. An error of the name is said where a type names it:
+-- there the name is read again in the scope of that place (`resolve type name ctx`).
+fn :: type key of read RNameRead String => String
+      type key of read (NameKey k) _ =  k
+      type key of read _ w =  w
 
 -- A constructor of a pattern: an error is said at the constructor.
 fn :: ctor pat of read RNameRead String [RPattern] [RToken] => RPattern
@@ -1525,7 +1532,7 @@ fn :: resolve target type step RScope String RAliasTable (RNameMap String) => St
           found = str map get base_tmap t1
           default if empty found t1
         | otherwise =>
-          type text of read (lookup in mod scope sc t1 aliases base_tmap) t1
+          type key of read (lookup in mod scope sc t1 aliases base_tmap) t1
 
 fn :: resolve target type alias RScope String RAliasTable (RNameMap String) => String
       resolve target type alias sc raw_target aliases base_tmap =
@@ -1761,12 +1768,45 @@ fn :: lookup in ctx scope RModCtx String (RNameMap String) => RNameRead
 fn :: ctx type single RModCtx => RNameMap Bool
       ctx type single (ModCtx _ _ _ _ ts _ _ _ _ _ _ _ _ _) = ts
 
+-- What a word of a type names in the scope of a module, the word with its aliases read through.
+fn :: read type name ctx String RModCtx RAliasTable => RNameRead
+      read type name ctx t1 ctx aliases =
+        | str contains t1 "." => key first (str map get (ctx type bst ctx) t1) (name through module t1 aliases (ctx type bst ctx))
+        | otherwise => scope or diagnose (lookup in ctx scope ctx t1 (ctx type bst ctx)) t1 (is builtin type t1) (name map has (ctx type single ctx) t1) True
+
+-- Whether a word of a type is a variable of the type: a lower-case word, or a one-letter word.
+fn :: is type var word String => Bool
+      is type var word tok =  (not (is upper ident tok)) or (is type var tok)
+
+-- The word read: the type a module in scope declares by that name (its key), its error where it
+-- stands, or, when no module in scope declares it, the built-in word with its meaning (`decl type
+-- word`, builtins.ridgun; ADR-0033 rule 2, the built-ins are the last tier).
+fn :: resolve type name ctx String RModCtx RAliasTable => RType
+      resolve type name ctx tok ctx aliases =
+        | is type var word tok => TyVar tok
+        | otherwise =>
+          t1 = ctx expand alias ctx tok
+          | declared in scope t1 ctx => type of read (read type name ctx t1 ctx aliases) t1
+          | otherwise => builtin type of read (read type name ctx t1 ctx aliases) t1
+
+-- Whether a module in the scope of this one declares a type of that name; a name written with its
+-- module is always a module's.
+fn :: declared in scope String RModCtx => Bool
+      declared in scope t1 ctx =
+        | str contains t1 "." => True
+        | otherwise => (lookup in ctx scope ctx t1 (ctx type bst ctx)) -> (| NameNone => False | _ => True)
+
+fn :: builtin type of read RNameRead String => RType
+      builtin type of read (NameKey k) _ =  decl type word k
+      builtin type of read (NameFault f) _ =  TyFault f
+      builtin type of read NameNone name =  decl type word name
+
 fn :: resolve one type ident ctx String String RModCtx RAliasTable => String
-      resolve one type ident ctx tok cur_mod ctx aliases =
-        | (not (is upper ident tok)) or (is type var tok) => tok
-        | otherwise => (ctx expand alias ctx tok) ->
-          | t1 and (str contains t1 ".") => type text of read (key first (str map get (ctx type bst ctx) t1) (name through module t1 aliases (ctx type bst ctx))) t1
-          | t1 => type text of read (scope or diagnose (lookup in ctx scope ctx t1 (ctx type bst ctx)) t1 (is builtin type t1) (name map has (ctx type single ctx) t1) True) t1
+      resolve one type ident ctx tok _ ctx aliases =
+        | is type var word tok => tok
+        | otherwise =>
+          t1 = ctx expand alias ctx tok
+          type key of read (read type name ctx t1 ctx aliases) t1
 
 -- A one-letter type is a type variable (the grammar).
 fn :: is type var String => Bool
@@ -1788,39 +1828,44 @@ fn :: scope or diagnose RNameRead String Bool Bool Bool => RNameRead
       scope or diagnose NameNone name False False _ =  NameKey name
       scope or diagnose hit _ _ _ _ =  hit
 
-fn :: is type ident char Int => Bool
-      is type ident char c =
-        (c >= 65 and c <= 90) or (c >= 97 and c <= 122) or (c >= 48 and c <= 57) or c == 95 or c == 46
+-- The names of a type read in the scope of a module (ADR-0031 rule 1), each where it stands, and the
+-- built-in words given their meaning (`resolve type name ctx`): the type the checker and the lowering
+-- take. The sizes of a tensor are no types and stay as written. Up to 1.1.68 the type was a text and
+-- each word of it that looked like a name was read in turn, the error written in the text (FINDINGS
+-- E38).
+fn :: resolve type ctx RType RModCtx RAliasTable => RType
+      resolve type ctx t ctx aliases =  resolve type names ctx t ctx aliases
 
-fn :: scan type ident end String Int Int => Int
-      scan type ident end s pos len =
-        | pos >= len => pos
-        | is type ident char (str char at s pos) => scan type ident end s (pos + 1) len
-        | otherwise => pos
+-- The element type of a tensor: in that place `U8` and `Byte` are the packed byte, `U16` and `U32`
+-- their own widths, when no module in scope declares a type of that name.
+fn :: resolve elem type ctx RType RModCtx RAliasTable => RType
+      resolve elem type ctx (TyVar w) ctx aliases =
+        | (is packed elem word w) and (not (declared in scope w ctx)) => decl elem word w
+        | otherwise => resolve type names ctx (TyVar w) ctx aliases
+      resolve elem type ctx t ctx aliases =  resolve type names ctx t ctx aliases
 
-fn :: rewrite type str loop ctx String Int Int String RModCtx RAliasTable String => String
-      rewrite type str loop ctx s pos len cur_mod ctx aliases acc =
-        | pos >= len => acc
-        | (str slice s pos (pos + 14)) == "__type_fault__" =>
-          end_p = (find sub s "__end_type_fault__" pos) + 18
-          rewrite type str loop ctx s end_p len cur_mod ctx aliases (acc + (str slice s pos end_p))
-        | is type ident char (str char at s pos) =>
-          end_p = scan type ident end s pos len
-          tok = str slice s pos end_p
-          resolved = resolve one type ident ctx tok cur_mod ctx aliases
-          rewrite type str loop ctx s end_p len cur_mod ctx aliases (acc + resolved)
-        | otherwise =>
-          ch = str slice s pos (pos + 1)
-          rewrite type str loop ctx s (pos + 1) len cur_mod ctx aliases (acc + ch)
+fn :: resolve type names ctx RType RModCtx RAliasTable => RType
+      resolve type names ctx (TyVar w) ctx aliases =  resolve type name ctx w ctx aliases
+      resolve type names ctx (TyList t) ctx aliases =  TyList (resolve type names ctx t ctx aliases)
+      resolve type names ctx (TyTuple ts) ctx aliases =  resolve type group ctx ts (ts map (t => resolve type names ctx t ctx aliases)) ctx
+      resolve type names ctx (TyTensor e dims) ctx aliases =  TyTensor (resolve elem type ctx e ctx aliases) dims
+      resolve type names ctx (TyVariadic t) ctx aliases =  TyVariadic (resolve type names ctx t ctx aliases)
+      resolve type names ctx (TyFun ps r) ctx aliases =  TyFun (ps map (t => resolve type names ctx t ctx aliases)) (resolve type names ctx r ctx aliases)
+      resolve type names ctx (TyCon n args) ctx aliases =  TyCon n (args map (t => resolve type names ctx t ctx aliases))
+      resolve type names ctx t _ _ =  t
 
-fn :: rewrite type str ctx String String RModCtx RAliasTable => String
-      rewrite type str ctx s cur_mod ctx aliases =
-        rewrite type str loop ctx s 0 (str len s) cur_mod ctx aliases ""
+-- A group of types, as written and as read: `(Maybe T)` is the option of `T` when no module in scope
+-- declares a type `Maybe` (the word through its aliases); a group of one type is that type; any other
+-- group stays a group (the checker makes it an application, `qualify declared adt`).
+fn :: resolve type group ctx [RType] [RType] RModCtx => RType
+      resolve type group ctx ((TyVar h):_:[]) (rh:x:[]) ctx =
+        | (ctx expand alias ctx h) == "Maybe" and (not (declared in scope "Maybe" ctx)) => make option type x
+        | otherwise => TyTuple [rh, x]
+      resolve type group ctx _ (t:[]) _ =  t
+      resolve type group ctx _ ts _ =  TyTuple ts
 
-fn :: rewrite type str list ctx [String] String RModCtx RAliasTable => [String]
-      rewrite type str list ctx [] _ _ _ = []
-      rewrite type str list ctx (t:ts) cur_mod ctx aliases =
-        [rewrite type str ctx t cur_mod ctx aliases] :: (rewrite type str list ctx ts cur_mod ctx aliases)
+fn :: resolve types ctx [RType] RModCtx RAliasTable => [RType]
+      resolve types ctx ts ctx aliases =  ts map (t => resolve type ctx t ctx aliases)
 
 
 -- The context of a module: what it sees. The names of the program are in a tree of words made
@@ -1855,7 +1900,7 @@ fn :: get or compute mod ctx RScope RAliasTable RModCtx (RNameMap RModCtx) => RM
 fn :: rewrite variants ctx [RVariant] String RModCtx RAliasTable => [RVariant]
       rewrite variants ctx [] _ _ _ = []
       rewrite variants ctx ((TypeVariant c args):vs) cur_mod ctx aliases =
-        [TypeVariant c (rewrite type str list ctx args cur_mod ctx aliases)] :: (rewrite variants ctx vs cur_mod ctx aliases)
+        [TypeVariant c (resolve types ctx args ctx aliases)] :: (rewrite variants ctx vs cur_mod ctx aliases)
       rewrite variants ctx ((TypeMember m):vs) cur_mod ctx aliases =
         [TypeMember m] :: (rewrite variants ctx vs cur_mod ctx aliases)
 
@@ -1863,7 +1908,7 @@ fn :: rewrite fields ctx [RField] String RModCtx (RNameMap Bool) RAliasTable => 
       rewrite fields ctx [] _ _ _ _ = []
       rewrite fields ctx ((TypeField fname fty fm):fs) cur_mod ctx collided_fields aliases =
         canon_f = canon scoped name cur_mod fname collided_fields
-        [TypeField canon_f (rewrite type str ctx fty cur_mod ctx aliases) fm] :: (rewrite fields ctx fs cur_mod ctx collided_fields aliases)
+        [TypeField canon_f (resolve type ctx fty ctx aliases) fm] :: (rewrite fields ctx fs cur_mod ctx collided_fields aliases)
 
 fn :: rewrite and merge types step [RScopedType] (RNameMap Bool) Bool RScope String [String] [RVariant] [RField] (RModCtx, (RNameMap RModCtx)) RModCtx (RNameMap Bool) (RNameMap Bool) RAliasTable [String] (RNameMap RTypeDef) => [RTypeDef] (RNameMap RModCtx)
       rewrite and merge types step ts all_ts True sc tname tdps vs fs (ctx, cache1) base_ctx collided_types collided_fields aliases order defs =
@@ -2203,6 +2248,12 @@ fn :: rewrite form RForm [RExpr] String (RNameMap Bool) RModCtx RAliasTable [RMo
       -- what parentheses hold is one expression, read where it is written
       rewrite form FGroup args cur_mod locals special_ff aliases ctor_map fn_map field_map =
         EForm FGroup (rewrite expr list args cur_mod locals special_ff aliases ctor_map fn_map field_map)
+      -- the element type of a tensor the body makes is read in the scope of the body, as a type of a
+      -- signature is (FINDINGS E38: up to 1.1.68 it was a text the checker read without the scope)
+      rewrite form (FTypedTensor e) args cur_mod locals special_ff aliases ctor_map fn_map field_map =
+        EForm (FTypedTensor (resolve elem type ctx e special_ff aliases)) (rewrite arg list args cur_mod locals special_ff aliases ctor_map fn_map field_map)
+      rewrite form (FGtNoDefault e) args cur_mod locals special_ff aliases ctor_map fn_map field_map =
+        EForm (FGtNoDefault (resolve elem type ctx e special_ff aliases)) (rewrite arg list args cur_mod locals special_ff aliases ctor_map fn_map field_map)
       -- the parts of any other form are its operands, read as those of a call are (`rewrite arg list`),
       -- as they were when the form was a call of a reserved name (up to 1.1.61)
       rewrite form k args cur_mod locals special_ff aliases ctor_map fn_map field_map =
@@ -3364,11 +3415,11 @@ fn :: rewrite fn cases [RFnCase] String RModCtx RAliasTable [RModAlias] [RModAli
         body1 = rewrite expr body cur_mod locals special_ff aliases ctor_map fn_map field_map
         [FnCase pats1 guards1 body1] :: (rewrite fn cases cs cur_mod special_ff aliases ctor_map fn_map field_map)
 
-fn :: rewrite scoped fn String String [String] String [RFnCase] RModCtx RRewriteEnv => RFnDef
+fn :: rewrite scoped fn String String [RType] RType [RFnCase] RModCtx RRewriteEnv => RFnDef
       rewrite scoped fn m fname ps ret cs sp1 (RewriteEnv _ collided_fns aliases ctor_map fn_map field_map _) =
         canon_fn = canon fn name m fname collided_fns
-        ps1 = rewrite type str list ctx ps m sp1 aliases
-        ret1 = rewrite type str ctx ret m sp1 aliases
+        ps1 = resolve types ctx ps sp1 aliases
+        ret1 = resolve type ctx ret sp1 aliases
         cs1 = rewrite fn cases cs m sp1 aliases ctor_map fn_map field_map
         FnDef canon_fn ps1 ret1 cs1
 
@@ -3606,10 +3657,10 @@ fn :: member or variant RModCtx String RVariant => RVariant
 
 fn :: member of found String RNameRead => RVariant
       member of found c NameNone =
-        | is runtime type c => TypeMember c
+        | is runtime type c => TypeMember (TyVar c)
         | otherwise => TypeVariant c []
-      member of found _ (NameKey hit) =  TypeMember hit
-      member of found _ (NameFault f) =  TypeMember (type fault text f)
+      member of found _ (NameKey hit) =  TypeMember (TyVar hit)
+      member of found _ (NameFault f) =  TypeMember (TyFault f)
 
 fn :: resolve scoped state split [RScopedFn] [RScopedType] [RModAlias] RAliasTable [RError] => RProgram
       resolve scoped state split raw_s_fns s_tys opq_decls aliases faults =

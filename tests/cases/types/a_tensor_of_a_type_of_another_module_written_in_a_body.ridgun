@@ -1,0 +1,24 @@
+-- @tests TS-COMP-020
+-- aspect: context, neighbours
+-- case: the element type of a tensor written in a body (`Tensor[Shape * 3] with ...`) is read in the scope of its module like any other type: here a type of an imported module, filled and read back; up to 1.1.68 the element type of a body stayed as written
+-- source: FR-COMP-020 §6; ADR-0031 rule 1; FINDINGS E38 (1.1.68.19, point 2)
+-- expect-output:
+--   2 2 5
+
+module :: shapes
+
+type Shape = Circle Int | Square Int
+
+fn :: size Shape => Int
+      size (Circle r) =  r
+      size (Square s) =  s
+
+module :: main
+
+import shapes
+
+fn :: main => ()
+      main =
+        t = Tensor[Shape * 3] with (Circle 2)
+        t_(2) = Square 5
+        echo (size (t_(0))) (size (t_(1))) (size (t_(2)))

@@ -286,7 +286,7 @@ fn :: drop tensor infos [RTypeError] [RTypeError] => [RTypeError]
 -- its constructor and a type by its text).
 fn :: builtin typedefs => [RTypeDef]
       builtin typedefs =
-        [TypeDef "Channel" [] [] [], TypeDef "SysOs" [] [TypeVariant "Linux" [], TypeVariant "MacOS" [], TypeVariant "Windows" [], TypeVariant "Wasi" []] [], TypeDef "SysArch" [] [TypeVariant "X86_64" [], TypeVariant "Arm64" [], TypeVariant "Wasm32" []] [], TypeDef "Maybe" ["A"] [TypeVariant "Nothing" [], TypeVariant "Some" ["A"]] [], TypeDef "Result" ["T", "E"] [TypeVariant "Ok" ["T"], TypeVariant "Err" ["E"]] [], TypeDef "Timeout" [] [TypeVariant "Timeout" []] [], TypeDef "ChanErr" [] [TypeMember "Timeout"] [], TypeDef "Agent" ["A", "B"] [] [], TypeDef "SinkAgent" ["A", "B"] [] []]
+        [TypeDef "Channel" [] [] [], TypeDef "SysOs" [] [TypeVariant "Linux" [], TypeVariant "MacOS" [], TypeVariant "Windows" [], TypeVariant "Wasi" []] [], TypeDef "SysArch" [] [TypeVariant "X86_64" [], TypeVariant "Arm64" [], TypeVariant "Wasm32" []] [], TypeDef "Maybe" ["A"] [TypeVariant "Nothing" [], TypeVariant "Some" [TyVar "A"]] [], TypeDef "Result" ["T", "E"] [TypeVariant "Ok" [TyVar "T"], TypeVariant "Err" [TyVar "E"]] [], TypeDef "Timeout" [] [TypeVariant "Timeout" []] [], TypeDef "ChanErr" [] [TypeMember (TyVar "Timeout")] [], TypeDef "Agent" ["A", "B"] [] [], TypeDef "SinkAgent" ["A", "B"] [] []]
 
 fn :: typedef entry name String Int => String
       typedef entry name e bar =
@@ -303,10 +303,6 @@ fn :: first bar idx String Int Int => Int
 fn :: typedef name map [String] (RNameMap String) => RNameMap String
       typedef name map [] acc = acc
       typedef name map (e:es) acc = typedef name map es (str map put acc (typedef entry name e (first bar idx e 0 (str len e))) e)
-
-fn :: is int type name String => Bool
-      is int type name s      =
-        s == "Int" or s == "Byte" or s == "U8" or s == "U16" or s == "U32" or s == "U64" or s == "I8" or s == "I16" or s == "I32" or s == "I64" or s == "Usize"
 
 -- ── Type Environment Lookup & Registration ──────────────────
 
@@ -341,7 +337,7 @@ fn :: program ctor types RProgram => RNameMap [String]
 
 fn :: direct members [RVariant] => [String]
       direct members [] =  []
-      direct members ((TypeMember m):vs) =  [m] :: (direct members vs)
+      direct members ((TypeMember (TyVar m)):vs) =  [m] :: (direct members vs)
       direct members (_:vs) =  direct members vs
 
 -- The declared types by their names, made once: a member is found without reading the list.
@@ -577,20 +573,6 @@ fn :: collect typedef names [RTypeDef] => [String]
       collect typedef names ((TypeDef name tdps vars fields):ts) =
         [(name + (poly tag for tdef tdps vars fields))] :: (collect typedef names ts)
 
-fn :: rtype list to str [RType] => String
-      rtype list to str []      =  ""
-      rtype list to str (t:[])  =  rtype to str t
-      rtype list to str (t:ts)  =  (rtype to str t) + ", " + (rtype list to str ts)
-
-fn :: tensor elem suffix RType => String
-      tensor elem suffix (TyUnknown) =  ""
-      tensor elem suffix e              =  "[" + (rtype to str e) + "]"
-
-fn :: ends with ellipsis String => Bool
-      ends with ellipsis s      =
-        len = str len s
-        len > 3 and (str slice s (len - 3) len) == "..."
-
 -- ── Tensor element types (FR-COMP-020 §2) ─────────────────────
 -- `TyTensor e dims`: `e` is the element type, or `TyUnknown` when the
 -- source gives none (a bare `Tensor`, a literal, a slice). Reading an
@@ -600,138 +582,7 @@ fn :: ends with ellipsis String => Bool
 fn :: tensor elem any => RType
       tensor elem any =  TyUnknown
 
--- ── Packed byte tensors (FR-COMP-022) ─────────────────────────
--- In element position `U8` and `Byte` are their own type, `TyVar "U8"`:
--- a `Tensor[U8]` stores one byte per element, so it is compatible only
--- with another `Tensor[U8]` (not with `Tensor[Int]`, a bare `Tensor` or
--- `Tensor[T]`). Lowering then always knows when a tensor is packed
--- (element kind "B"). Reading an element gives an `Int`; writing takes one.
-fn :: tensor elem type str String => RType
-      tensor elem type str e =
-        | e == "U8" or e == "Byte" => u8 elem ty
-        | e == "U16" or e == "U32" => TyVar e
-        | otherwise => parse type str e
-
 -- ── String & Type Formatting Helpers ────────────────────────
-
-fn :: trim leading spaces String Int Int => String
-      trim leading spaces s pos len =
-        | pos >= len => ""
-        | (str char at s pos) == 32 => trim leading spaces s (pos + 1) len
-        | otherwise => str slice s pos len
-
-fn :: trim str String => String
-      trim str s      =  trim leading spaces s 0 (str len s)
-
-fn :: split by comma loop String Int Int Int Int [String] => [String]
-      split by comma loop s start pos len depth acc =
-        | pos >= len => acc :: [trim str (str slice s start len)]
-        | (str char at s pos) == 40 or (str char at s pos) == 91 => split by comma loop s start (pos + 1) len (depth + 1) acc
-        | (str char at s pos) == 41 or (str char at s pos) == 93 => split by comma loop s start (pos + 1) len (depth - 1) acc
-        | depth == 0 and (str char at s pos) == 44 => split by comma loop s (pos + 1) (pos + 1) len 0 (acc :: [trim str (str slice s start pos)])
-        | otherwise => split by comma loop s start (pos + 1) len depth acc
-
-fn :: split comma strs String => [String]
-      split comma strs ""     =  []
-      split comma strs s      =  split by comma loop s 0 0 (str len s) 0 []
-
-fn :: tc find at sign String Int Int => Int
-      tc find at sign s pos len =
-        | pos >= len => len
-        | (str char at s pos) == 64 => pos
-        | otherwise => tc find at sign s (pos + 1) len
-
--- `Tensor:E` or `Tensor:E@d1,d2` from the parser, without "Tensor:".
-fn :: parse typed tensor str String => RType
-      parse typed tensor str rest =
-        p = tc find at sign rest 0 (str len rest)
-        e = str slice rest 0 p
-        dims = str slice rest p (str len rest)
-        | dims == "" => TyTensor (tensor elem type str e) []
-        | otherwise => TyTensor (tensor elem type str e) (split comma strs (str slice dims 1 (str len dims)))
-
--- `Tensor[E]` and `Tensor[E](d1, d2)`, the form `rtype to str` writes;
--- types that travel as strings (e.g. inside `Option`) read back as tensors.
-fn :: bracket tensor of String Int => RType
-      bracket tensor of s p =
-        e = str slice s 7 p
-        dims = str slice s (p + 1) (str len s)
-        | dims == "" => TyTensor (tensor elem type str e) []
-        | otherwise => TyTensor (tensor elem type str e) (split comma strs (str slice dims 1 ((str len dims) - 1)))
-
-fn :: tc find close bracket String Int Int => Int
-      tc find close bracket s pos len =
-        | pos >= len => len
-        | (str char at s pos) == 93 => pos
-        | otherwise => tc find close bracket s (pos + 1) len
-
-fn :: find fat arrow idx String Int Int => Int
-      find fat arrow idx s pos len =
-        | (pos + 4) > len => -1
-        | (str slice s pos (pos + 4)) == " => " => pos
-        | otherwise => find fat arrow idx s (pos + 1) len
-
-fn :: parse type list strs [String] => [RType]
-      parse type list strs []       =  []
-      parse type list strs (s:ss)   =  [parse type str s] :: (parse type list strs ss)
-
-fn :: parse paren type split String Int => RType
-      parse paren type split inner -1 =  (split comma strs inner) ->
-        | (single:[]) => parse type str single
-        | ("Maybe":inner_s:[]) => make option type (parse type str inner_s)
-        | parts => TyTuple (parse type list strs parts)
-      parse paren type split inner idx =
-        lhs_s = str slice inner 0 idx
-        rhs_s = str slice inner (idx + 4) (str len inner)
-        TyFun (parse type list strs (split comma strs lhs_s)) (parse type str rhs_s)
-
-fn :: parse paren type inner String => RType
-      parse paren type inner inner  =
-        arrow_idx = find fat arrow idx inner 0 (str len inner)
-        parse paren type split inner arrow_idx
-
-fn :: parse type str String => RType
-      parse type str s =
-        | ends with ellipsis s => TyVariadic (parse type str (str slice s 0 ((str len s) - 3)))
-        | is int type name s => TyInt
-        | s == "Real" or s == "Float" => TyReal
-        | s == "Char" => TyChar
-        | s == "String" => TyString
-        | s == "Bool" => TyBool
-        | s == "Unit" or s == "()" => TyUnit
-        | s == "Actor" => TyVar "Agent"
-        | s == "Tensor" or s == "Tensor_GPU" => TyTensor (tensor elem any) []
-        | str starts with s "Tensor:" => parse typed tensor str (str slice s 7 (str len s))
-        | str starts with s "Tensor(" => TyTensor (tensor elem any) (split comma strs (str slice s 7 ((str len s) - 1)))
-        | str starts with s "Tensor[" => bracket tensor of s (tc find close bracket s 7 (str len s))
-        | str starts with s "[" => TyList (parse type str (str slice s 1 ((str len s) - 1)))
-        | str starts with s "(" => parse paren type inner (str slice s 1 ((str len s) - 1))
-        | otherwise => TyVar s
-
-fn :: rtype to str RType              => String
-      rtype to str TyInt              =  "Int"
-      rtype to str TyReal             =  "Real"
-      rtype to str TyChar             =  "Char"
-      rtype to str TyString           =  "String"
-      rtype to str TyBool             =  "Bool"
-      rtype to str TyUnit             =  "()"
-      rtype to str (TyList inner)     =  "[" + (rtype to str inner) + "]"
-      rtype to str (TyTuple elems)    =  "(" + (rtype list to str elems) + ")"
-      rtype to str (TyTensor e [])    =  "Tensor" + (tensor elem suffix e)
-      rtype to str (TyTensor e dims)  =  "Tensor" + (tensor elem suffix e) + "(" + (str join dims ", ") + ")"
-      rtype to str (TyVariadic inner) =  (rtype to str inner) + "..."
-      rtype to str (TyFun (TyUnit:[]) ret) = "(=> " + (rtype to str ret) + ")"
-      rtype to str (TyFun [] ret)     =  "(=> " + (rtype to str ret) + ")"
-      rtype to str (TyFun params ret) =  "(" + (rtype list to str params) + " => " + (rtype to str ret) + ")"
-      rtype to str (TyVar name) =  name
-      rtype to str TyUnknown =  "an unknown type"
-      rtype to str (TyOneOf (t:_)) =  rtype to str t
-      rtype to str (TyOneOf []) =  rtype to str TyUnknown
-      rtype to str (TyCon name args) =  name + (rtype args text args)
--- The arguments of a named type as the source writes them, each after a space.
-fn :: rtype args text [RType] => String
-      rtype args text [] =  ""
-      rtype args text (t:ts) =  " " + (rtype to str t) + (rtype args text ts)
 
 -- The entry of a declared type: its name, with its marks after a `|`. The entries are kept
 -- by the name in a tree. They were a list read from its start for every type named in a
@@ -921,28 +772,11 @@ fn :: words meet [String] (RNameMap Bool) => Bool
         | name set has info ("T:" + w) => True
         | otherwise => words meet ws info
 
-fn :: word flush String [String] => [String]
-      word flush "" acc =  acc
-      word flush w acc =  acc :: [w]
-
--- The words of a type as `rtype to str` writes it: a type is mutable when one of its words is a
--- mutable type.
-fn :: is mutable word char Int => Bool
-      is mutable word char c =  (c >= 48 and c <= 57) or (c >= 65 and c <= 90) or (c >= 97 and c <= 122) or c == 95 or c == 46
-
-fn :: type words loop String Int Int String [String] => [String]
-      type words loop s pos len cur acc =
-        | pos >= len => word flush cur acc
-        | is mutable word char (str char at s pos) => type words loop s (pos + 1) len (cur + (str slice s pos (pos + 1))) acc
-        | otherwise => type words loop s (pos + 1) len "" (word flush cur acc)
-
-fn :: text mutable String (RNameMap Bool) => Bool
-      text mutable _ NameMapEmpty =  False
-      text mutable s info =  words meet (type words loop s 0 (str len s) "" []) info
-
+-- A type is mutable when one of the names it holds is a mutable type (`type names in`; up to 1.1.68
+-- the words of its text, FINDINGS E38).
 fn :: rtype mutable RType (RNameMap Bool) => Bool
       rtype mutable _ NameMapEmpty =  False
-      rtype mutable t info =  text mutable (rtype to str t) info
+      rtype mutable t info =  words meet (type names in t []) info
 
 fn :: thread params next [RFnDef] (RNameMap Bool) (RNameMap Bool) => RNameMap Bool
       thread params next fdefs known next =
@@ -1055,16 +889,16 @@ type RTypeParts = TypeParts String [[RType]] [RType]
 fn :: type parts of (RNameMap String) RTypeDef => RTypeParts
       type parts of tnames (TypeDef name tdps vs fs) =
         vars = name set of tdps NameMapEmpty
-        parsed = (s => undeclared unknown tnames vars (qualify declared adt tnames (parse type str s)))
-        TypeParts (shown adt name tnames name) (vs map (v => (variant arg strs v) map parsed)) (fs map (| TypeField _ fty _ => parsed fty))
+        parsed = (t => undeclared unknown tnames vars (qualify declared adt tnames t))
+        TypeParts (shown adt name tnames name) (vs map (v => (variant arg types v) map parsed)) (fs map (| TypeField _ fty _ => parsed fty))
 
 fn :: all part types RTypeParts => [RType]
       all part types (TypeParts _ vts fts) =  (vts fold (acc ts => acc :: ts) []) :: fts
 
-fn :: variant arg strs RVariant => [String]
-      variant arg strs (TypeVariant _ args) =  args
+fn :: variant arg types RVariant => [RType]
+      variant arg types (TypeVariant _ args) =  args
       -- a union holds the values of its member: the member is its part (the search of `mut` fields)
-      variant arg strs (TypeMember m) =  [m]
+      variant arg types (TypeMember m) =  [m]
 
 fn :: parts mention [RType] (RNameMap Bool) => Bool
       parts mention [] _ =  False
@@ -1125,7 +959,7 @@ type RSigFn = SigFn RFnDef [RType] RType
 
 fn :: sig fn of (RNameMap String) RFnDef => RSigFn
       sig fn of tnames (FnDef name ps r cases) =
-        SigFn (FnDef name ps r cases) ((qualify declared adt list tnames (parse type list strs ps)) map (t => undeclared unknown tnames NameMapEmpty t)) (undeclared unknown tnames NameMapEmpty (qualify declared adt tnames (parse type str r)))
+        SigFn (FnDef name ps r cases) ((qualify declared adt list tnames ps) map (t => undeclared unknown tnames NameMapEmpty t)) (undeclared unknown tnames NameMapEmpty (qualify declared adt tnames r))
 
 -- A name of a type that `signature type errs` or `typedef type errs` says is declared nowhere has the
 -- unknown type, so what uses it says nothing more (as an undefined name, FINDINGS A106, A107). `vars`:
@@ -1139,6 +973,9 @@ fn :: undeclared unknown (RNameMap String) (RNameMap Bool) RType => RType
       undeclared unknown tnames vars (TyVariadic t) =  TyVariadic (undeclared unknown tnames vars t)
       undeclared unknown tnames vars (TyFun ps r) =  TyFun (ps map (t => undeclared unknown tnames vars t)) (undeclared unknown tnames vars r)
       undeclared unknown tnames vars (TyCon c args) =  TyCon c (args map (t => undeclared unknown tnames vars t))
+      -- a type that could not be read has its error said where it is written (`check sig syntax errs`,
+      -- `typedef type errs`); where it is used it is unknown, as a name declared nowhere is
+      undeclared unknown _ _ (TyFault _) =  TyUnknown
       undeclared unknown _ _ t =  t
 
 fn :: sig fn def RSigFn => RFnDef
@@ -1342,15 +1179,16 @@ fn :: put lifted binds (RNameMap [RTypeBind]) [RTypeBind] => RNameMap [RTypeBind
 fn :: inferred binds ([RTypeBind], [RTypeError]) => [RTypeBind]
       inferred binds (b, _) =  b
 
--- An error in a parameter or the result, which the text of the type holds (`type fault of`, parser):
+-- An error in a parameter or the result, which the type holds where it was found (`TyFault`,
+-- `type fault of`, common/ast.ridgun):
 -- a type group not closed (FR-COMP-041 point 10) at its opener, a token that starts no type (point
 -- 11) at the token, a type only a module not imported has (ADR-0042 point 6).
-fn :: check sig syntax errs [String] String String => [RTypeError]
-      check sig syntax errs [] ret_str fn_name =  sig text faults ret_str fn_name
-      check sig syntax errs (p:ps) ret_str fn_name =  (sig text faults p fn_name) :: (check sig syntax errs ps ret_str fn_name)
+fn :: check sig syntax errs [RType] RType String => [RTypeError]
+      check sig syntax errs [] ret fn_name =  sig type faults ret fn_name
+      check sig syntax errs (p:ps) ret fn_name =  (sig type faults p fn_name) :: (check sig syntax errs ps ret fn_name)
 
-fn :: sig text faults String String => [RTypeError]
-      sig text faults t fn_name =  (type fault of t) ->
+fn :: sig type faults RType String => [RTypeError]
+      sig type faults t fn_name =  (type fault of t) ->
         | Some f => [found fault fn_name f]
         | Nothing => []
 
@@ -2500,20 +2338,20 @@ fn :: check field put (RType, [RTypeError]) String (RType, [RTypeError]) String 
         m_errs = field put writable errors base_ty fname fn_name f_errs (lookup record field for type env (env writable binds of env fname) fname base_ty)
         (TyUnit, base_errs :: f_errs :: m_errs)
 
-fn :: typed tensor result String (RType, [RTypeError]) => RType [RTypeError]
-      typed tensor result e ((TyTensor _ dims), errs) =  (TyTensor (tensor elem type str e) dims, errs)
-      typed tensor result e (_, errs)                  =  (TyTensor (tensor elem type str e) [], errs)
+fn :: typed tensor result RType (RType, [RTypeError]) => RType [RTypeError]
+      typed tensor result e ((TyTensor _ dims), errs) =  (TyTensor e dims, errs)
+      typed tensor result e (_, errs)                  =  (TyTensor e [], errs)
 
 -- `Tensor[T * dims] with v`: `v` must have the element type `T`.
-fn :: tensor with value errs RTcEnv String RType String (RType, [RTypeError]) => RType [RTypeError]
+fn :: tensor with value errs RTcEnv RType RType String (RType, [RTypeError]) => RType [RTypeError]
       tensor with value errs env elem_ty v_ty fn_name (t, errs) =
-        | agree env (parse type str elem_ty) v_ty => (t, errs)
-        | otherwise => (t, errs :: [tc error fn_name ("cannot fill a tensor of " + elem_ty + " with " + (rtype to str v_ty))])
+        | agree env (elem value type elem_ty) v_ty => (t, errs)
+        | otherwise => (t, errs :: [tc error fn_name ("cannot fill a tensor of " + (rtype to str elem_ty) + " with " + (rtype to str v_ty))])
 
 -- ── Typed tensors, words, groups and tensor literals ────────
 -- Allocation with a value: `Tensor[T * dims] with v`, or the default value
 -- of `T` (FR-COMP-020 §6).
-fn :: typed tensor with check String RExpr RExpr String (RNameMap [RTypeBind]) RTcEnv => RType [RTypeError]
+fn :: typed tensor with check RType RExpr RExpr String (RNameMap [RTypeBind]) RTcEnv => RType [RTypeError]
       typed tensor with check elem_ty v inner fn_name locals env =
         v_ty = fst ty (check expr v fn_name locals env)
         typed tensor result elem_ty (tensor with value errs env elem_ty v_ty fn_name (check expr inner fn_name locals env))
@@ -3862,7 +3700,7 @@ fn :: check expr RExpr String (RNameMap [RTypeBind]) RTcEnv => RType [RTypeError
         b_res = check expr base_e fn_name locals env
         check field put b_res fname (check expr val_e fn_name locals env) fn_name env
       check expr (EForm (FTypedTensor elem_ty) ((EForm FGtNew ((EForm (FGtNoDefault _) _):_)):_)) fn_name _ _ =
-        (TyTensor (parse type str elem_ty) [], [tc error fn_name ("a tensor of " + elem_ty + " has no default element value; give one with 'Tensor[" + elem_ty + " * n] with v'")])
+        (TyTensor elem_ty [], [tc error fn_name ("a tensor of " + (rtype to str elem_ty) + " has no default element value; give one with 'Tensor[" + (rtype to str elem_ty) + " * n] with v'")])
       check expr (EForm (FTypedTensor elem_ty) ((EForm FTensorWith (v:dims)):_)) fn_name locals env =
         typed tensor with check elem_ty v (EForm FTensorWith (v:dims)) fn_name locals env
       check expr (EForm (FTypedTensor elem_ty) ((EForm FGtNew (v:dims)):_)) fn_name locals env =
@@ -4016,8 +3854,8 @@ fn :: check function typed RTcProg String [RType] RType [RFnCase] (RNameMap [RTy
         check fn cases cases name param_tys ret_ty 0 loc_binds (TcEnv fn_binds tprog NameMapEmpty)
 
 fn :: check one function RTcProg RSigFn (RNameMap [RTypeBind]) (RNameMap [RTypeBind]) => [RTypeError]
-      check one function tprog (SigFn (FnDef name param_strs ret_str cases) param_tys ret_ty) lmap fmap =
-        (check sig syntax errs param_strs ret_str name) :: (check function typed tprog name param_tys ret_ty cases lmap fmap)
+      check one function tprog (SigFn (FnDef name param_written ret_written cases) param_tys ret_ty) lmap fmap =
+        (check sig syntax errs param_written ret_written name) :: (check function typed tprog name param_tys ret_ty cases lmap fmap)
 
 fn :: check all functions acc RTcProg [RSigFn] (RNameMap [RTypeBind]) (RNameMap [RTypeBind]) [RTypeError] => [RTypeError]
       check all functions acc tprog [] _ _ acc = rev type errs acc []
@@ -4335,19 +4173,19 @@ fn :: signature errs of fdefs (RNameMap String) (RNameMap RTypeDef) [RFnDef] [RT
 fn :: typedef type errs (RNameMap String) (RNameMap RTypeDef) [RTypeDef] [RTypeError] => [RTypeError]
       typedef type errs _ _ [] acc =  acc
       typedef type errs tnames tdmap ((TypeDef tname tdps vs fs):ds) acc =
-        texts = (variant type texts vs []) :: (field type texts fs [])
-        typedef type errs tnames tdmap ds (typedef text errs tname tdps tnames tdmap texts (type syntax errs tname texts []) acc)
+        tys = (variant part types vs []) :: (field part types fs [])
+        typedef type errs tnames tdmap ds (typedef part errs tname tdps tnames tdmap tys (type syntax errs tname tys []) acc)
 
--- The names of the types a declaration writes, each declared; or, when a type group in it is not
--- closed (FR-COMP-041 point 10), that error alone, since its text holds no types.
-fn :: typedef text errs String [String] (RNameMap String) (RNameMap RTypeDef) [String] [RTypeError] [RTypeError] => [RTypeError]
-      typedef text errs tname tdps tnames tdmap texts [] acc =
+-- The names of the types a declaration writes, each declared; or, when a type in it holds an error
+-- (a group not closed, FR-COMP-041 point 10), those errors alone.
+fn :: typedef part errs String [String] (RNameMap String) (RNameMap RTypeDef) [RType] [RTypeError] [RTypeError] => [RTypeError]
+      typedef part errs tname tdps tnames tdmap tys [] acc =
         vars = name set of tdps NameMapEmpty
-        words = (list unique strs (type name words of list texts [])) filter (w => not (name set has vars w))
-        type arity errs (HeldByType tname) tdmap tnames texts (undeclared type errs (HeldByType tname) tnames words acc)
-      typedef text errs _ _ _ _ _ open_errs acc =  acc :: open_errs
+        words = (list unique strs (type name words of list tys [])) filter (w => not (name set has vars w))
+        type arity errs (HeldByType tname) tdmap tnames tys (undeclared type errs (HeldByType tname) tnames words acc)
+      typedef part errs _ _ _ _ _ open_errs acc =  acc :: open_errs
 
-fn :: type syntax errs String [String] [RTypeError] => [RTypeError]
+fn :: type syntax errs String [RType] [RTypeError] => [RTypeError]
       type syntax errs _ [] acc =  acc
       type syntax errs tname (t:ts) acc =  (type fault of t) ->
         | Some f => type syntax errs tname ts (acc :: [typedef fault tname f])
@@ -4357,32 +4195,32 @@ fn :: typedef fault String RError => RTypeError
       typedef fault tname (Fault ErrSyntax at m) =  TcError (HeldByType tname) (Fault ErrSyntax at (m + " (in the type '" + tname + "')"))
       typedef fault tname f =  TcError (HeldByType tname) f
 
-fn :: variant type texts [RVariant] [String] => [String]
-      variant type texts [] acc =  acc
-      variant type texts ((TypeVariant _ tys):vs) acc =  variant type texts vs (acc :: tys)
-      variant type texts ((TypeMember m):vs) acc =
-        | has type fault m => variant type texts vs (acc :: [m])
-        | otherwise => variant type texts vs acc
+fn :: variant part types [RVariant] [RType] => [RType]
+      variant part types [] acc =  acc
+      variant part types ((TypeVariant _ tys):vs) acc =  variant part types vs (acc :: tys)
+      variant part types ((TypeMember m):vs) acc =
+        | has type fault m => variant part types vs (acc :: [m])
+        | otherwise => variant part types vs acc
 
-fn :: field type texts [RField] [String] => [String]
-      field type texts [] acc =  acc
-      field type texts ((TypeField _ ty _):fs) acc =  field type texts fs (acc :: [ty])
+fn :: field part types [RField] [RType] => [RType]
+      field part types [] acc =  acc
+      field part types ((TypeField _ ty _):fs) acc =  field part types fs (acc :: [ty])
 
--- A text with a type group not closed holds no types: `check sig syntax errs` says it.
+-- A type that holds an error is said by `check sig syntax errs`.
 fn :: signature type errs (RNameMap String) (RNameMap RTypeDef) RFnDef => [RTypeError]
       signature type errs tnames tdmap (FnDef name ps r _) =
-        texts = (ps :: [r]) filter (t => not (has type fault t))
-        type arity errs (HeldByFn name) tdmap tnames texts (undeclared type errs (HeldByFn name) tnames (list unique strs (type name words of list texts [])) [])
+        tys = (ps :: [r]) filter (t => not (has type fault t))
+        type arity errs (HeldByFn name) tdmap tnames tys (undeclared type errs (HeldByFn name) tnames (list unique strs (type name words of list tys [])) [])
 
 -- A declared type with parameters is written alone, for any value of it, or with as many arguments
 -- as its parameters, wherever a type is written (FR-COMP-013 point 1). Up to 1.1.51 every word
 -- after its name was an argument: `=> Box Int Int` was a `Box` of two, and the error came at a use
 -- (FINDINGS A152). A type with no declared parameters (a variable in its variants only) is not
 -- counted.
-fn :: type arity errs RHolder (RNameMap RTypeDef) (RNameMap String) [String] [RTypeError] => [RTypeError]
+fn :: type arity errs RHolder (RNameMap RTypeDef) (RNameMap String) [RType] [RTypeError] => [RTypeError]
       type arity errs _ _ _ [] acc =  acc
       type arity errs holder tdmap tnames (t:ts) acc =
-        type arity errs holder tdmap tnames ts (rtype arity errs holder tdmap (qualify declared adt tnames (parse type str t)) acc)
+        type arity errs holder tdmap tnames ts (rtype arity errs holder tdmap (qualify declared adt tnames t) acc)
 
 fn :: rtype arity errs RHolder (RNameMap RTypeDef) RType [RTypeError] => [RTypeError]
       rtype arity errs holder tdmap (TyCon n args) acc =
@@ -4440,23 +4278,26 @@ fn :: is type of program (RNameMap String) String => Bool
 fn :: undeclared type message String => String
       undeclared type message w =  "the type '" + w + "' is declared nowhere: a type is declared, built in, or a variable (one capital letter, or a parameter of the type declaration that names it)"
 
--- The names of types in the texts of types: the words whose last part starts with a capital (`[Item]`,
--- `Result Int String`, `Tensor[Real * r * k]`, `shapes.Box` give `Item`, `Result`, `Int`, `String`,
--- `Tensor`, `Real`, `shapes.Box`), read as the module pass reads them (`is type ident char`); the last
--- part, so that a name written with its module is a name of a type too.
-fn :: type name words of list [String] [String] => [String]
+-- The names of types in types: the names whose last part starts with a capital (`[Item]`,
+-- `Result Int String`, `Tensor[Point * r]`, `shapes.Box` give `Item`, `Result`, `Point`, `shapes.Box`;
+-- the built-in words have their meaning already, `resolve type name ctx`); the last part, so that a name written
+-- with its module is a name of a type too. The sizes of a tensor are no types. Up to 1.1.68 the words
+-- were read from the text of the type (FINDINGS E38).
+fn :: type name words of list [RType] [String] => [String]
       type name words of list [] acc =  acc
-      type name words of list (t:ts) acc =  type name words of list ts (type name words t 0 (str len t) acc)
+      type name words of list (t:ts) acc =  type name words of list ts (type name words t acc)
 
-fn :: type name words String Int Int [String] => [String]
-      type name words t pos len acc =
-        | pos >= len => acc
-        | is type ident char (str char at t pos) =>
-          stop = scan type ident end t pos len
-          w = str slice t pos stop
-          | (str len w) > 0 and (starts a capital (ident base name w) 0) => type name words t stop len (acc :: [w])
-          | otherwise => type name words t stop len acc
-        | otherwise => type name words t (pos + 1) len acc
+fn :: type name words RType [String] => [String]
+      type name words (TyVar w) acc =
+        | (str len w) > 0 and (starts a capital (ident base name w) 0) => acc :: [w]
+        | otherwise => acc
+      type name words (TyList t) acc =  type name words t acc
+      type name words (TyTuple ts) acc =  type name words of list ts acc
+      type name words (TyTensor e _) acc =  type name words e acc
+      type name words (TyVariadic t) acc =  type name words t acc
+      type name words (TyFun ps r) acc =  type name words of list (ps :: [r]) acc
+      type name words (TyCon n args) acc =  type name words of list args (acc :: [n])
+      type name words _ acc =  acc
 
 -- Each name once, in the order of its first place: a list with the set of its names beside
 -- (`RNameSeq`, ADR-0018 note of 1.1.51).
@@ -4981,12 +4822,13 @@ fn :: strict dropped fndefs [RFnDef] (RNameMap String) [RTypeError] => [RTypeErr
       strict dropped fndefs ((FnDef name _ _ cases):fs) rets acc =
         strict dropped fndefs fs rets (strict dropped walk (fndef exprs cases []) name rets acc)
 
--- The declared result of each function that acts; a function that does not act is left out, so
--- its calls are not asked for `-> ()`.
+-- The declared result of each function that acts, as the source writes it (`()` for none: the
+-- built-in words have their meaning, so `=> Unit` gives none too, FINDINGS E38); a function that
+-- does not act is left out, so its calls are not asked for `-> ()`.
 fn :: strict acting rets [RFnDef] (RNameMap Bool) (RNameMap String) => RNameMap String
       strict acting rets [] _ m =  m
       strict acting rets ((FnDef name _ ret _):fs) acting m =
-        | name map has acting name => strict acting rets fs acting (name map put m name ret)
+        | name map has acting name => strict acting rets fs acting (name map put m name (rtype to str ret))
         | otherwise => strict acting rets fs acting m
 
 -- `--strict`: a line of a block that is not the last one and calls a function declared to give a

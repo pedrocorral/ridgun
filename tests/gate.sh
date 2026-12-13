@@ -85,6 +85,8 @@ mkdir -p "$V/so"; bash tests/toolchain/so_refuses_arch_and_idem_errors.sh "$V/k2
 if [ "$(tr '\n' ' ' < "$V/so.txt")" = "IDEM_OK ARCH_OK PLAIN_OK " ]; then echo "shared library checks rc 0" >> "$ST"; else echo "shared library checks rc 1 : $(tr '\n' ' ' < "$V/so.txt" | cut -c1-80)" >> "$ST"; ok=0; fi
 RIDGUNC=$V/k2 timeout 1500 sh tests/runtime/run-module-names.sh > "$V/modnames.txt" 2>&1
 rc=$?; echo "module names rc $rc : $(tail -1 "$V/modnames.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
+RIDGUNC=$V/k2 timeout 1500 sh tests/runtime/run-type-values.sh > "$V/typevalues.txt" 2>&1
+rc=$?; echo "type values rc $rc : $(tail -1 "$V/typevalues.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 RIDGUNC=$V/k2 timeout 1500 sh tests/runtime/run-internal-errors.sh > "$V/internal.txt" 2>&1
 rc=$?; echo "internal errors rc $rc : $(tail -1 "$V/internal.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 RIDGUNC=$V/k2 STABLE=$V/stable timeout 1500 sh tests/runtime/run-stable.sh > "$V/stabletool.txt" 2>&1

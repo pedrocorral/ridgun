@@ -124,7 +124,7 @@ type RExpr = EInt Int | EReal String | EStr String | EStrInterp [RExpr] | EBool 
 -- architecture, its features, its rows a turn); `FCpuInstr s`, the instruction `cpu s` of a variant (its
 -- operands). Up to 1.1.68 they were the names `__cpuvar__` and `__cpu__<s>`, told by their text in the
 -- checker, the lowering and the code of the variants.
-type RForm = FLambda | FPipe | FChain | FGroup | FRecordUpdate | FFieldPut | FTypedTensor String | FTensorZeros | FTensorWith | FGtNew | FGtNoDefault String | FCharZero | FTensorClone | FRowSlice | FColSlice | FSetRow | FSetCol | FMapRows Bool | FMapCols Bool | FMapElems Bool | FFuse String | FTable | FWritesApart Int | FTensorsApart | FInto String | FIntoError String String | FMove | FLend | FTakeField String | FSlot Int | FMsgCopy Int | FU8Words | FUnpack2 | FIdemUnit Int | FCpuUnit Int | FCpuVariant String String Int | FCpuInstr String | FSinkOptions Int Int | FAs String | FTupleTaken Int | FTupleItem Int
+type RForm = FLambda | FPipe | FChain | FGroup | FRecordUpdate | FFieldPut | FTypedTensor RType | FTensorZeros | FTensorWith | FGtNew | FGtNoDefault RType | FCharZero | FTensorClone | FRowSlice | FColSlice | FSetRow | FSetCol | FMapRows Bool | FMapCols Bool | FMapElems Bool | FFuse String | FTable | FWritesApart Int | FTensorsApart | FInto String | FIntoError String String | FMove | FLend | FTakeField String | FSlot Int | FMsgCopy Int | FU8Words | FUnpack2 | FIdemUnit Int | FCpuUnit Int | FCpuVariant String String Int | FCpuInstr String | FSinkOptions Int Int | FAs String | FTupleTaken Int | FTupleItem Int
 
 -- The word a form is said by in a key of the compiler (a message site, `msg site key`): never a name of
 -- the program, so no key of a form is the key of a call.
@@ -135,11 +135,11 @@ fn :: form word RForm => String
       form word FGroup =  "<group>"
       form word FRecordUpdate =  "<record update>"
       form word FFieldPut =  "<field put>"
-      form word (FTypedTensor t) =  "<tensor of " + t + ">"
+      form word (FTypedTensor t) =  "<tensor of " + (rtype to str t) + ">"
       form word FTensorZeros =  "<tensor of zeros>"
       form word FTensorWith =  "<tensor with>"
       form word FGtNew =  "<tensor of values>"
-      form word (FGtNoDefault t) =  "<no default of " + t + ">"
+      form word (FGtNoDefault t) =  "<no default of " + (rtype to str t) + ">"
       form word FCharZero =  "<char zero>"
       form word FTensorClone =  "<tensor copy>"
       form word FRowSlice =  "<row>"
@@ -176,7 +176,12 @@ type RAlt = Alt RPattern RExpr RExpr
 -- 8. Function Case & Function Definition
 type RFnCase = FnCase [RPattern] [RGuard] RExpr
 
-type RFnDef = FnDef String [String] String [RFnCase]
+-- The types of the parameters and of the result are values (`RType`), read once by the parser
+-- (FINDINGS E38, 1.1.68.19): every word a name (`TyVar`) until the module pass has read it in its
+-- scope, a built-in word given its meaning when no module there declares it; an error found while the
+-- type or a name in it was read is the node `TyFault` where it was found. Up to 1.1.68 they were
+-- texts, with the error written between `__type_fault__` and `__end_type_fault__`.
+type RFnDef = FnDef String [RType] RType [RFnCase]
 
 -- The functions the compiler writes for a declaration `f` (ADR-0046), each a part of `f`: its variant
 -- k (`PartVariant k`) and the marker of a processor operation (`PartCpuMarker`, which gives the number
@@ -242,10 +247,12 @@ fn :: is part role RFnRole => Bool
 -- name alone in a union (`type AppErr = ChanErr | FileErr`), whose values are values of the union with
 -- nothing around them (ADR-0039 rule 1, FR-COMP-045). The module pass makes the members, by the scope
 -- of the declaration (`with members`); the reading of the file gives constructors only.
-type RVariant = TypeVariant String [String] | TypeMember String
+-- The types are values as those of a function are (`RFnDef`); a member is the type it names (a name
+-- the module pass has read, or the error of that name).
+type RVariant = TypeVariant String [RType] | TypeMember RType
 
 -- The Bool is True for a field declared `mut` (FR-COMP-037).
-type RField = TypeField String String Bool
+type RField = TypeField String RType Bool
 
 -- A type declaration: its name, its parameters in their order (`type Pair A B`), its variants
 -- and its fields.
@@ -279,7 +286,125 @@ type RDeclPlace = DeclPlace RHolder [RToken]
 -- list (`[TyUnknown]`), a sequence select of a value not known or a failed call give. Up to 1.1.31 it was
 -- `TyVar` with the texts `_any`, `_empty` and `_seq`, told apart from a variable of a signature by
 -- the text (type-inference-inventory rows 15, 30).
-type RType = TyInt | TyReal | TyChar | TyString | TyBool | TyUnit | TyList RType | TyTuple [RType] | TyTensor RType [String] | TyVariadic RType | TyFun [RType] RType | TyVar String | TyCon String [RType] | TyOneOf [RType] | TyUnknown
+-- `TyFault f` is a type written in the source that could not be read, or a name in it that could not
+-- be read (two modules give it, or only a module that is not imported has it): its error, where it
+-- stands (ADR-0042 points 5 and 6, FINDINGS E38). The checker says it in the place of the type.
+type RType = TyInt | TyReal | TyChar | TyString | TyBool | TyUnit | TyList RType | TyTuple [RType] | TyTensor RType [String] | TyVariadic RType | TyFun [RType] RType | TyVar String | TyCon String [RType] | TyOneOf [RType] | TyUnknown | TyFault RError
+
+-- A type as the source writes it, for the messages and the words of the compiler (up to 1.1.68 in
+-- typecheck.ridgun; every pass gives types now, FINDINGS E38).
+fn :: rtype to str RType              => String
+      rtype to str TyInt              =  "Int"
+      rtype to str TyReal             =  "Real"
+      rtype to str TyChar             =  "Char"
+      rtype to str TyString           =  "String"
+      rtype to str TyBool             =  "Bool"
+      rtype to str TyUnit             =  "()"
+      rtype to str (TyList inner)     =  "[" + (rtype to str inner) + "]"
+      rtype to str (TyTuple elems)    =  "(" + (rtype list to str elems) + ")"
+      rtype to str (TyTensor e [])    =  "Tensor" + (tensor elem suffix e)
+      rtype to str (TyTensor e dims)  =  "Tensor" + (tensor elem suffix e) + "(" + (dims text dims) + ")"
+      rtype to str (TyVariadic inner) =  (rtype to str inner) + "..."
+      rtype to str (TyFun (TyUnit:[]) ret) = "(=> " + (rtype to str ret) + ")"
+      rtype to str (TyFun [] ret)     =  "(=> " + (rtype to str ret) + ")"
+      rtype to str (TyFun params ret) =  "(" + (rtype list to str params) + " => " + (rtype to str ret) + ")"
+      rtype to str (TyVar name) =  name
+      rtype to str TyUnknown =  "an unknown type"
+      rtype to str (TyOneOf (t:_)) =  rtype to str t
+      rtype to str (TyOneOf []) =  rtype to str TyUnknown
+      rtype to str (TyCon name args) =  name + (rtype args text args)
+      rtype to str (TyFault _) =  "a type that cannot be read"
+
+-- The arguments of a named type as the source writes them, each after a space.
+fn :: rtype args text [RType] => String
+      rtype args text [] =  ""
+      rtype args text (t:ts) =  " " + (rtype to str t) + (rtype args text ts)
+
+-- The sizes of a tensor type as written, a comma and a space between them.
+fn :: dims text [String] => String
+      dims text [] =  ""
+      dims text (d:[]) =  d
+      dims text (d:ds) =  d + ", " + (dims text ds)
+
+fn :: rtype list to str [RType] => String
+      rtype list to str []      =  ""
+      rtype list to str (t:[])  =  rtype to str t
+      rtype list to str (t:ts)  =  (rtype to str t) + ", " + (rtype list to str ts)
+
+fn :: tensor elem suffix RType => String
+      tensor elem suffix (TyUnknown) =  ""
+      tensor elem suffix e              =  "[" + (rtype to str e) + "]"
+
+-- The first error a type holds, in the order the source writes it (the parameters of a function
+-- type before its result): the one the checker says for it.
+fn :: type fault of RType => Maybe RError
+      type fault of (TyFault f) =  Some f
+      type fault of (TyList t) =  type fault of t
+      type fault of (TyTuple ts) =  type fault of list ts
+      type fault of (TyTensor e _) =  type fault of e
+      type fault of (TyVariadic t) =  type fault of t
+      type fault of (TyFun ps r) =  type fault of list (ps :: [r])
+      type fault of (TyCon _ args) =  type fault of list args
+      type fault of (TyOneOf ts) =  type fault of list ts
+      type fault of _ =  Nothing
+
+fn :: type fault of list [RType] => Maybe RError
+      type fault of list [] =  Nothing
+      type fault of list (t:ts) =  (type fault of t) ->
+        | Some f => Some f
+        | Nothing => type fault of list ts
+
+-- The type with every variable named `v` as the type `by`, where it stands.
+fn :: subst type var RType String RType => RType
+      subst type var (TyVar w) v by =
+        | w == v => by
+        | otherwise => TyVar w
+      subst type var (TyList t) v by =  TyList (subst type var t v by)
+      subst type var (TyTuple ts) v by =  TyTuple (ts map (t => subst type var t v by))
+      subst type var (TyTensor e dims) v by =  TyTensor (subst type var e v by) dims
+      subst type var (TyVariadic t) v by =  TyVariadic (subst type var t v by)
+      subst type var (TyFun ps r) v by =  TyFun (ps map (t => subst type var t v by)) (subst type var r v by)
+      subst type var (TyCon n args) v by =  TyCon n (args map (t => subst type var t v by))
+      subst type var (TyOneOf ts) v by =  TyOneOf (ts map (t => subst type var t v by))
+      subst type var t _ _ =  t
+
+-- The names a type holds, in the order it writes them: its own, those of its parts, of the element of a
+-- tensor and of its arguments (not the sizes of a tensor, which are no types).
+fn :: type names in RType [String] => [String]
+      type names in (TyVar w) acc =  acc :: [w]
+      type names in (TyCon n args) acc =  type names in list args (acc :: [n])
+      type names in (TyList t) acc =  type names in t acc
+      type names in (TyTuple ts) acc =  type names in list ts acc
+      type names in (TyTensor e _) acc =  type names in e acc
+      type names in (TyVariadic t) acc =  type names in t acc
+      type names in (TyFun ps r) acc =  type names in list (ps :: [r]) acc
+      type names in (TyOneOf ts) acc =  type names in list ts acc
+      type names in _ acc =  acc
+
+fn :: type names in list [RType] [String] => [String]
+      type names in list [] acc =  acc
+      type names in list (t:ts) acc =  type names in list ts (type names in t acc)
+
+-- Whether a type holds a function type anywhere in it.
+fn :: type has fun RType => Bool
+      type has fun (TyFun _ _) =  True
+      type has fun (TyList t) =  type has fun t
+      type has fun (TyTuple ts) =  (list len (ts filter (t => type has fun t))) > 0
+      type has fun (TyTensor e _) =  type has fun e
+      type has fun (TyVariadic t) =  type has fun t
+      type has fun (TyCon _ args) =  (list len (args filter (t => type has fun t))) > 0
+      type has fun _ =  False
+
+-- Whether a type is a tensor (of any element type and sizes).
+fn :: is tensor type RType => Bool
+      is tensor type (TyTensor _ _) =  True
+      is tensor type _ =  False
+
+-- Whether a type holds an error.
+fn :: has type fault RType => Bool
+      has type fault t =  (type fault of t) ->
+        | Some _ => True
+        | Nothing => False
 
 type RTypeBind = TypeBind String RType
 

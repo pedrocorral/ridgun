@@ -11,9 +11,8 @@ Rewrites the program before code generation: packs the extra arguments of a vari
 | `build cg sig map` | 2826 | Puts a list of `CgSig` in a map with `name map put first`: the first signature of a name stays. | One search for each function, and one insertion for a new name. Tail call. |
 | `lookup cg sig map` | 2881 | Gives (found, arity, is variadic) for a name: reads the name (`name map get`, with a `CgSig` of arity -1 for a name that is not there) and goes on with `cg sig found`. | One search. |
 | `cg sig found` | 2875 | A `CgSig` with an arity below 0 gives (False, 0, False); else (True, arity, is variadic). | A name the map does not have and a name stored with a negative arity give the same answer. |
-| `str ends with dots` | 2522 | True when a string is longer than 3 characters and ends with `...`. | |
-| `params has variadic` | 2527 | True when the last parameter name ends with `...`. | Walks the parameters. |
-| `infer fndef arity` | 2517 | Gives the arity of a function: the number of patterns of its first clause; the number of declared parameters when that clause is a single `PatSeqBind` or when there is no clause. | |
+| `params has variadic` | 765 | True when the last parameter type is `TyVariadic` (written `T...`). | Walks the parameters. |
+| `infer fndef arity` | 759 | Gives the arity of a function: the number of patterns of its first clause; the number of declared parameter types when that clause is a single `PatSeqBind` or when there is no clause. |  |
 | `build cg sigs acc` | 2532 | Builds one `CgSig name arity variadic` for each function, in order. | Walks the whole program. Tail call; reverses the result once. |
 | `build cg sigs` | 2537 | `build cg sigs acc` from an empty list. | |
 | `bind pat cg sigs` | 2835 | Marks every variable a pattern binds (`PatVar`, `PatSeqBind`, inside `PatCons`, `PatTuple`, `PatCtor`) with arity -2 in the tree. | |
@@ -468,8 +467,9 @@ A pattern such as `(Tensor[String * r * c] t)` checks the heap tag and the shape
 | `unit tail call ok` | 3740 | Gives True for a call that a unit function keeps in tail position: a call of itself, or (OPT-019) a call of another unit function (`fact gives unit`) with all its arguments (`fact arity`) that is not an agent call. For another expression: `expr has self tail call` | |
 | `wrap unit return expr` | 3762 | Wraps a body: `()` stays; a block, guards and a `where` are wrapped inside; an accepted tail call stays; anything else becomes the block `e; ()`. | |
 | `wrap unit return cases` | 3774 | Wraps the body of a clause without guards, or the guard bodies of a clause with guards. | Not a tail call. |
-| `is unit ret` | 3734 | Gives True when the return type is `()` or `Unit`. | |
-| `maybe wrap unit cases` | 3781 | Wraps the clauses when the function returns unit; gives them back otherwise. | |
+| `is unit ret` | 1547 | True when the result type is the unit (`TyUnit`: `()` and, since 1.1.68.19, `Unit`, which the module pass reads as the unit). |  |
+| `is sink agent type` | 1552 | True for the type of a sink agent (`SinkAgent`, alone, applied, or as the head of a group). |  |
+| `maybe wrap unit cases` | 1602 | Wraps the clauses when the function gives the unit; gives them back otherwise. |  |
 
 ## A rebuilt cons pattern is the matched list (FR-COMP-024) (lines 3844-4019)
 
@@ -509,7 +509,7 @@ A pattern such as `(Tensor[String * r * c] t)` checks the heap tag and the shape
 |---|---|---|---|
 | `big field set` | 3270 | `big field set`: the fields of each type whose type is a list or a String (`field is big`; up to 1.1.68 the mark `"#fb " + field` in the map of positions) | Walks all the type definitions. |
 | `big field set of` | 3253 | Same for the fields of one type | |
-| `is big field type` | 3250 | Gives True when the type is `String` or starts with `[`. | |
+| `is big field type` | 1498 | True when the type is `String` or a list. |  |
 
 ## OPT-023: the only use of a name moves instead of cloning (lines 4046-4344)
 
@@ -628,7 +628,7 @@ Finds the functions that can be called by name at run time and builds the three 
 | `fns giving functions` | 3482 | Adds to a set the name of each function whose declared result can be a function (`type can be function`: by the comment a function type, a type variable, or no declared result). | Tail call. |
 | `fields giving functions` | 3494 | Adds the fields that can hold a function, for every type (`field list giving functions`). | |
 | `field list giving functions` | 3488 | For each field whose type can be a function: adds its name and its base name (`ident base name`) to the set. | |
-| `type can be function` | 3477 | True for a type text of fewer than 2 characters (not declared, or a type variable) and for one that holds `=>`. | |
+| `type can be function` | 267 | True for a type a function may be: a variable of one letter, a name of none (`TyVar` shorter than 2), the unknown type, or one that holds a function type anywhere (`type has fun`). Up to 1.1.68 read from the text of the type (`=>` in it). |  |
 | `call2 apply rest` | 3415 | Gives the instructions of a loop: the value in slot 3 is called with each item of the list in slot 2, one at a time (`emit indirect1 call`), and the last value is returned. With an empty list the value itself is returned. | Comment: slots 4 to 8 and four labels. |
 | `is overloadable binop name` | 3493 | Gives True for `+`, `-`, `*`, `/`, `%`. | |
 | `build binop dispatch instrs` | 3498 | Builds `__rg_dispatch_binop`: one alternative for each function of arity 2 named as one of those operators. | |
@@ -686,8 +686,8 @@ A processor operation `f` (parser.ridgun) becomes two functions: `f_cpuportable`
 | `cpu portable name` | 4163 | Gives the name of the portable function named in `FCpuUnit`: the name of an `EVar` or the head of an `ECall`; "" for another expression. | Comment: the name of a function without parameters is read as a call of it by the time the form is lowered. |
 | `cpu self calls` | 7844 | Rewrites the clauses of the portable form so that it calls itself, not `FCpuUnit`. | Not a tail call. |
 | `cpu self call` | 7838 | A call of `name` becomes a call of `name_cpuportable`; other expressions are rewritten inside. | |
-| `cpu unit pats` | 7345 | Gives the patterns `cpu_p0`, `cpu_p1`, ... one for each parameter. | Not a tail call. |
-| `cpu unit vars` | 7349 | Gives the variables `cpu_p0`, `cpu_p1`, ... one for each parameter. | Not a tail call. |
+| `cpu unit pats` | 5258 | Gives the patterns `cpu_p0`, `cpu_p1`, ... one for each parameter type. | Not a tail call. |
+| `cpu unit vars` | 5262 | Gives the variables `cpu_p0`, `cpu_p1`, ... one for each parameter type. | Not a tail call. |
 | `with cpu infos` | 7876 | Copies the facts of the type checker about `f` for `f_cpuportable` (`info copies` with the part `PartCpuPortable`) | Each bar of a fact is one search of the map of the units. Up to 1.1.50 `cpu info copies` tested each fact against each unit name. The result is in reverse order. |
 
 ## Idem functions (FR-COMP-035) (lines 4854-5026)
@@ -702,7 +702,7 @@ A processor operation `f` (parser.ridgun) becomes two functions: `f_cpuportable`
 | `info copies` | 7799 | When the fact is of a function of `ix`, adds the same fact for the part `part` of that function (`part name`, ADR-0046). Up to 1.1.68 a fact was a text and `info owner end` looked for the end of the name of its function among its bars | Replaces `idem info copies` and `cpu info copies` of 1.1.50, which tested each fact against each name of a list (ADR-0018 note of 1.1.51). |
 | `with idem infos` | 7806 | Copies the facts of the type checker about `f` for `f_idembody` (`info copies` with the part `PartIdemBody`) | Each bar of a fact is one search of the map of the idem functions. The result is in reverse order. |
 | `idem errors` | 370 | Gives the errors of the parameters of the idem functions, each held by its function (`TypeError name msg`). An argument of an idem function is compared by value: an agent or a function is not. | `cpu find fn` for each name: one search of the map of the functions (`cpu fn map`). |
-| `idem param errors` | 363 | Adds an error held by the function for each parameter type that holds `=>` or a type of another thread. |  |
+| `idem param errors` | 194 | Adds an error held by the function for each parameter type that holds a function type (`type has fun`) or names a type of another thread (`is thread type` of each name in it). |  |
 | `lower program to native` | 7891 | Entry point for a program: `lower kind to native LowerProgram`. | |
 | `lower kind to native` | 7894 | The one pipeline of a program and of a shared library: finds the processor operations (`cpu operation names`) and goes on with `lower cpu program to native`; the kind goes down to `lower plain program to native`. | FINDINGS E7. |
 | `lower cpu program to native` | 7880 | With no processor operation: `lower idem program to native`. Else finds the units (`cpu unit names`), numbers them in a map (`name places`), replaces them (`with cpu units`), copies their facts (`with cpu infos`), and goes on with `lower idem program to native`. | Takes the kind (`RLowerKind`) and passes it on. |
@@ -726,9 +726,9 @@ A processor operation `f` (parser.ridgun) becomes two functions: `f_cpuportable`
 
 `Tensor[T * dims] with v`, when `T` is mutable, gives each element its own copy of `v`. `lower plain program to native` (programs and shared libraries) calls `with tensor copies` first, on the functions and the types of the whole program.
 
-- `with tensor copies`: the types with a `mut` field (`copy mut seeds`, with `has writable field` of typecheck.ridgun). A program without one asks no type by name, and the maps below are not made. Else `with tensor copies of` adds the types that mention one of them in a field or a variant, until no type is added (`copy mut grow`). The names of the mutable types are a set. A word of a type text is found by its name, or by the name after a module prefix (`copy find def`), in two maps made once (`RCopyTypes`, `copy types of`). Up to 1.1.50 each question walked the list of the types and the list of the mutable names (`copy find exact`, `copy find ends`, `list contains`; ADR-0018 note of 1.1.51).
-- `copy types in fndefs`: the element types of every `:typed-tensor:` with `:gt-new:` whose type is mutable, each once, in the order the functions name them (an `RNameSeq`): that order numbers their copy functions.
-- `copy fn for`: the function `__rg_mcopy_<k>` of a type text. The name is kept before the cases are made, so a type that holds itself calls its own function. `copy cases by` makes the cases: a record is made again with its constructor; a type with variants gets one case for each; `Maybe`, a tuple, a list and a tensor (rank 2: a list of rows) get their own cases. A type with type arguments is the tuple `(Box, Counter)` after the module is read: its fields get the arguments in place of the type variables (`copy subst`). Each field whose type is mutable, and is not a function, is passed to the copy function of its type (`copy args`); the other fields are kept.
+- `with tensor copies`: the types with a `mut` field (`copy mut seeds`, with `has writable field` of typecheck.ridgun). A program without one asks no type by name, and the maps below are not made. Else `with tensor copies of` adds the types that mention one of them in a field or a variant, until no type is added (`copy mut grow`). The names of the mutable types are a set. A name in a type is found by its name, or by the name after a module prefix (`copy find def`), in two maps made once (`RCopyTypes`, `copy types of`). Up to 1.1.50 each question walked the list of the types and the list of the mutable names (`copy find exact`, `copy find ends`, `list contains`; ADR-0018 note of 1.1.51).
+- `copy types in fndefs`: the element types of every `FTypedTensor` with `FGtNew` whose type is mutable, each once by its text (`rtype to str`), in the order the functions name them (`RCopyFound`: the set of the texts and the types in order): that order numbers their copy functions.
+- `copy fn for`: the function `__rg_mcopy_<k>` of a type, kept by its text. The name is kept before the cases are made, so a type that holds itself calls its own function. `copy cases by` makes the cases: a record is made again with its constructor; a type with variants gets one case for each; `Maybe`, a tuple, a list and a tensor (rank 2: a list of rows) get their own cases. A type with type arguments is the tuple of `Box` and `Counter` after the module is read (or `TyCon` once the checker has made it an application): its fields get the arguments in place of the type variables wherever they are in the type (`copy subst`, `subst type var`; up to 1.1.68 a word of the text was replaced). Each field whose type is mutable, and is not a function, is passed to the copy function of its type (`copy args`); the other fields are kept.
 - `copy rewrite case`: each such fill becomes `__rg_mfill1 copy v n []` or `__rg_mfill2 copy v r c []`. These and `__rg_mcopyl` are parsed from `copy helper src`.
 
 Why here and not in the runtime: the copy needs the fields and the constructors, which the type definitions give. A copy in the runtime would need a walk of the blocks in three back ends. Why not in the parser: the types of other modules are known only once the whole program is read.
@@ -737,7 +737,7 @@ Why here and not in the runtime: the copy needs the fields and the constructors,
 |---|---|---|---|
 | `copy type ends` | 2001 | Puts the type `d` in the map of the ends under each end of its name `n` that starts at a `.` after its first character (the name after a module prefix). A type earlier in the program keeps an end two types share (`name map put first`). | One step for each character of the name. |
 | `copy types of` | 2007 | Builds the two maps of `RCopyTypes` from the types of the program: each type by its whole name, and by each end of its name (`copy type ends`). The first type of a name stays, the one a walk of the list found. | One walk of the types. ADR-0018 note of 1.1.51: up to 1.1.50 `copy find exact` and `copy find ends` walked the list of the types for each word of a type text. |
-| `with tensor copies of` | 2252 | With the maps of the types and the types that have a `mut` field: the mutable types (`copy mut grow`), then the element types that need a copy (`copy types in fndefs`). None: the functions as they are. Else the copy functions and the rewritten fills (`copy finish` of `copy fns for`). | |
+| `with tensor copies of` | 486 | With the maps of the types and the types that have a `mut` field: the mutable types (`copy mut grow`), then the element types that need a copy (`copy types in fndefs`, each type once by its text, `RCopyFound`). None: the functions as they are. Else the copy functions and the rewritten fills (`copy finish` of `copy fns for`). |  |
 
 ## Library (.ridgunlib / .so) & ELF64 Emission (lines 5027-5220)
 
@@ -816,7 +816,6 @@ A `Tensor[U8]` (kind "B") is handled by the shared runtime extension (builtins 1
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `is u8 elem name` | 4288 | True for the type names "U8" and "Byte". | |
 
 ## Fused element-wise expressions (FR-COMP-031, ast.ridgun) (lines 5288-5472)
 
@@ -836,6 +835,7 @@ A `Tensor[U8]` (kind "B") is handled by the shared runtime extension (builtins 1
 | `group literal bytes` | 4636 | Gives the bytes of the numbers: for each `EInt v`, `size` items `EInt ((v shr (8 * k)) and 255)`, the low byte first. An item that is not an `EInt` gives no byte. | Appends at the end (`acc :: [...]`). Builds `[EInt v] :: xs` again for each byte. |
 | `lower lent to slots` | 4204 | Puts each expression of a list in the slots from `sp + idx` on: a name as the value of its slot with no new holder (`NPeekSlot`, then `NStoreSlot`); any other expression as the raw number 0 (1.0.95). | Called by `lower expr` for the tensors of `FWritesApart`, which the parser gives as names only (`fuse names to vars`). Tail call; `nc emit list` for each. |
 | `expr tensor raw kind` | 4291 | Gives the raw kind (`RElemKind`) of an expression: the fact of a variable (also inside `FMove`); for a name with no fact of its own (`KindUnknown`), the fact `FactResultKind` of the name (1.0.92): the name may be a function with no parameters | A `FFuse` argument is tokenized again (`fuse toks`) at each call. A name is looked up twice in the facts since 1.0.92 (`env tensor raw kind` for `v` and for `()v`), each one search of the map of the kinds (up to 1.1.50 each one walk of the whole list). |
+| `number elem kind` | 2149 | The kind of a numeric element type (`tensor elem kind`); any other element (a list, a declared type) gives `KindUnknown`. Used for the element of `FTypedTensor`, now a type. |  |
 | `lower u8 read` | 5775 | Emits `t_(i ...)` on a `Tensor[U8]`: builtin 105 with slots [i ..., t]. For a local variable the tensor is borrowed (`NPeekSlot`); a temporary base is evaluated into a slot and dropped after the read. | |
 | `env is real tensor` | 4480 | True when the kind of the variable is `KindReal`. | |
 
@@ -896,6 +896,7 @@ The runtime contraction multiplies Int words, so on `Tensor[Real]` operands it m
 | `ein store ins` | 5693 | Gives the instructions that store the sum into the result with `NIndexSet`: at index 0 when no letter stays, else at the result indices. | |
 | `ein drop ops` | 5712 | Gives one `NCmmDropSlot` for each of the n operand slots. | Not a tail call. |
 | `is poly elem name` | 2283 | True for a name of one capital letter (a type variable). Comment: a `Tensor[Int]` or `Tensor[Real]` may hold a List at run time when a generic function made it (`Tensor[V * n] with v`); only a program where `__rg_gt_poly` is reachable pays for the check (libs report 2026-11-08). | Used at line 4414 to mark `__rg_gt_poly` as reachable. |
+| `is poly elem type` | 522 | True for an element type that is a type variable (`is poly elem name` of a name). |  |
 | `emit tensor store` | 5868 | Emits `t_(i ...) = v` with the value in acc and the indices in slots from `sp`: kind "B" calls builtin 106; more than two indices, or kind "N"/"R" in a program without `__rg_gt_poly`, emit `NIndexSet`; kind "G"/"L" emit the list write; the rest emit a run-time test `NIsList` that chooses between the two. | Calls `env tensor kind` up to five times (one walk of the facts each). |
 | `lower gen write` | 5857 | Emits the write into a GenTensor with the value in slot `vs` and the List in `tslot` (borrowed): a bounds check and `NListSet` for one index; for two, a bounds check on the row index, the row read with `NIndex`, a bounds check on the column, `NListSet` on the row, and the drop of the row. | |
 
@@ -946,8 +947,8 @@ Finds the processor operations and their variants among the functions of the pro
 | `cpu index of` | 419 | Gives the position of a text in a list, counted from `i`; -1 when it is not there. | Walks the list. Asked only of lists the compiler bounds: the sets of features of a unit (at most 3) and the keys of its profiles (at most 8). |
 | `cpu op index` | 426 | Gives the number of an operation from the map of the numbers of the operations (`name places`); -1 when it is not there. | One search. Up to 1.1.50 `cpu index of` on the list of the operations. |
 | `cpu find fn` | 273 | Gives the function with this name from the map of the functions (`name map get`); an empty `FnDef "" [] "" []` when there is none. | One search. |
-| `cpu fn params` | 312 | Gives the parameter types of a function. | |
-| `cpu fn ret` | 713 | Gives the return type text of a function. | |
+| `cpu fn params` | 143 | Gives the parameter types of a function. |  |
+| `cpu fn ret` | 531 | Gives the result type of a function. |  |
 | `cpu variant total` | 217 | Counts the variants of an operation: the largest k such that `v1` to `vk` exist. | One `cpu has fn` search for each variant. Called as a loop bound at each step of several walks. |
 | `cpu variant head` | 269 | Reads the first statement of a variant, the form `FCpuVariant proc feats by`, and gives the three values; `("", "", 0)` when the function has no such statement. | |
 | `cpu head proc` | 265 | Gives the processor of a head. | |
@@ -979,19 +980,19 @@ A library writes the name the maker of the processor gives an instruction (`cpu 
 
 ## Types (lines 6148-6235)
 
-Reads the parameter and result type texts of an operation into `CpuTy` values and writes them as LLVM types.
+Reads the parameter and result types of an operation into `CpuTy` values and writes them as LLVM types.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `cpu elem lg` | 480 | Maps "U8" and "Byte" to 0, "U16" to 1, "U32" to 2, "U64" to 3; any other to -1. | |
-| `cpu find char` | 450 | Gives the position of a character code in a text from `pos`; -1 when it is not there. | |
-| `cpu type of` | 490 | Reads a type text: "Int" is `CtInt`; "Tensor:U32@4" a group of 4; "Tensor:U8@11,16" a table of rows of 16; "Tensor:U8@256" a table (more than 64 elements in one dimension); anything else `CtBad`. | Calls `cpu find char` three times on the same text. |
-| `cpu tensor type` | 469 | From the element size and the dimensions text: `CtBad` for an unknown element; with a comma, the table type of the text after it; with one number, a table when it is more than 64, a group when it is 1 to 64, `CtBad` below 1 or when it is not digits. | With "a,b" only the text after the first comma is read; the first dimension is not checked. |
+| `cpu elem lg` | 306 | The size of an element as a power of two of bytes: `U8` (and `Byte`, which the module pass makes the packed byte, `decl elem word`) 0, `U16` 1, `U32` 2, `Int` 3 (`U64` and `Int` are one type, `TyInt`, since 1.1.68.19; up to 1.1.68 the text `Int` was not a 64-bit element here); any other -1. |  |
+| `cpu type of` | 317 | Reads a type: `Int` is `CtInt`; a tensor `Tensor[U32 * 4]` a group of 4; `Tensor[U8 * 11 * 16]` a table of rows of 16; `Tensor[U8 * 256]` a table (more than 64 elements in one size); anything else `CtBad`. | Up to 1.1.68 it cut the text `Tensor:E@dims` with `cpu find char`. |
+| `cpu tensor type` | 287 | From the element size and the sizes: `CtBad` for an unknown element; else `cpu tensor dims type`. |  |
+| `cpu tensor dims type` | 292 | The type of a tensor by its sizes: two sizes the table type of the second (`cpu table type`); one size a table when it is more than 64, a group when it is 1 to 64, `CtBad` below 1 or when it is not digits; three sizes or more `CtBad`. Up to 1.1.68 a text of three sizes was read after its first comma. |  |
 | `cpu table type` | 463 | Gives `CtTbl lg cols` when the column text is digits and 1 to 64; else `CtBad`. | |
 | `cpu all digits` | 456 | True when a text is not empty and holds digits only. | |
-| `cpu types of` | 497 | Reads each type text of a list. | Not a tail call. |
-| `cpu result types` | 510 | Reads the result types: "Tensor:U8@16" gives one type; "(Tensor:U8@16, Tensor:U32@4)" one for each part. | |
-| `cpu split list` | 502 | Splits "a, b, c" at each comma followed by a space. | Appends at the end. |
+| `cpu types of` | 322 | Reads each type of a list. |  |
+| `cpu result types` | 329 | Reads the result types: a tuple gives one for each part, any other type one. |  |
+| `cpu last is int` | 1720 | True when the last of a list of types is `Int`. |  |
 | `cpu bits` | 724 | Gives the text of `8 shl lg` (8, 16, 32, 64). | |
 | `cpu vec ty` | 727 | Writes the vector type `<n x i<bits>>`. | |
 | `cpu ir ty` | 730 | Writes the IR type of a `CpuTy`: the vector type for a group, `ptr` for a table, `i64` for a number and for `CtBad`. | |
@@ -1307,7 +1308,7 @@ The entry points: the IR text and the errors of the processor operations of a pr
 ## The copy of a value of a union (ADR-0039, 1.1.46)
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `member variants` | 2214 | The variants of a member of a union: those of its type, or its fields for a record. `copy variant cases` copies a member by them, and `copy variant texts` gives the member as a part (a union holds a `mut` field when a member does). | One search of the map of the types by whole name (`RCopyTypes`); up to 1.1.50 a walk of the list of the types. A member has no type parameters, so its variants are copied as written. |
+| `member variants` | 447 | The variants of a member of a union: those of its type, or its fields for a record. `copy variant cases` copies a member by them, and `copy variant types` gives the member as a part (a union holds a `mut` field when a member does). | One search of the map of the types by whole name (`RCopyTypes`); up to 1.1.50 a walk of the list of the types. A member has no type parameters, so its variants are copied as written. |
 
 ## Errors found while the code is made (FINDINGS A146, ADR-0035, 1.1.48)
 The checks of `arch ::` and `idem ::`, the errors of writing the code of the processor operations and the built-ins a target does not have are found after the types, on the program without places. Each is held by the function it is about (`TypeError holder msg`) and is said by `build errors text` (typecheck.ridgun) at the place of that function's declaration, as an error of the meaning (ADR-0035 rules 3 and 5). Up to 1.1.47 they were texts without a place: "[processor operation 'twice': ...]".

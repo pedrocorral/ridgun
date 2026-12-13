@@ -629,9 +629,9 @@ fn :: fuse rep with step String (RNameMap Bool) [RPattern] [RGuard] [RGuard] [RE
 
 -- The parameters that are whole numbers (`Int`): only such a number may move. The number of
 -- times is made with whole division.
-fn :: fuse rep ints [String] [String] (RNameMap Bool) => RNameMap Bool
+fn :: fuse rep ints [RType] [String] (RNameMap Bool) => RNameMap Bool
       fuse rep ints (ty:tys) (v:vs) acc =
-        | ty == "Int" => fuse rep ints tys vs (name map put acc v True)
+        | ty == TyInt => fuse rep ints tys vs (name map put acc v True)
         | otherwise => fuse rep ints tys vs acc
       fuse rep ints _ _ acc =  acc
 
@@ -744,12 +744,12 @@ fn :: fuse rep step String [RStmt] => String [RExpr] [String] [RExpr] Bool RExpr
         | otherwise => ("", [], [], [], False, EBool True)
 
 -- `own`: the condition of the branch of the step (`EBool True` for `otherwise`).
-fn :: fuse rep clause own String [String] [RPattern] [RGuard] [RGuard] [RExpr] [RStmt] RFnCase RExpr => RFnCase String
+fn :: fuse rep clause own String [RType] [RPattern] [RGuard] [RGuard] [RExpr] [RStmt] RFnCase RExpr => RFnCase String
       fuse rep clause own name tys pats front after stops stmts c own =
         fuse rep with step name (fuse rep ints tys (fuse repeat params pats []) NameMapEmpty) pats front after stops stmts c (fuse repeat params pats []) own (fuse rep step name stmts)
 
 -- `front`: the branches before the step, kept as they are. `c`: the clause as written.
-fn :: fuse rep clause String [String] [RPattern] [RGuard] [RExpr] [RStmt] RFnCase => RFnCase String
+fn :: fuse rep clause String [RType] [RPattern] [RGuard] [RExpr] [RStmt] RFnCase => RFnCase String
       fuse rep clause name tys pats front stops stmts c =  fuse rep clause own name tys pats front [] stops stmts c (EBool True)
 
 fn :: fuse rep conds [RGuard] [RExpr] => [RExpr]
@@ -773,7 +773,7 @@ fn :: fuse rep not RExpr => RExpr
       fuse rep not (EBin OpNeq a b) =  EBin OpEq a b
       fuse rep not e =  e
 
-fn :: fuse rep guarded at String [String] [RPattern] [RGuard] [RGuard] [RExpr] RGuard RFnCase => RFnCase String
+fn :: fuse rep guarded at String [RType] [RPattern] [RGuard] [RGuard] [RExpr] RGuard RFnCase => RFnCase String
       fuse rep guarded at name tys pats front after stops (GuardBranch (EBool True) (EBlock stmts)) c =
         fuse rep clause own name tys pats front after (stops :: (fuse rep conds front [])) stmts c (EBool True)
       fuse rep guarded at name tys pats front after stops v c =  v ->
@@ -797,7 +797,7 @@ fn :: fuse rep guards from [RGuard] Int => [RGuard]
 -- `count`: how many branches are a step; `at`: the place of the first. The branches before
 -- it are stops; the branches after it are as written (they are reached when the condition of
 -- the step is false).
-fn :: fuse rep guarded String [String] [RPattern] [RGuard] [RExpr] Int Int RFnCase => RFnCase String
+fn :: fuse rep guarded String [RType] [RPattern] [RGuard] [RExpr] Int Int RFnCase => RFnCase String
       fuse rep guarded name _ _ _ _ 0 _ c =  (c, fuse rep note when (fuse rep loose step name c) (fuse rep loose text))
       fuse rep guarded name tys pats guards stops 1 at c =
         fuse rep guarded at name tys pats (fuse rep guards to guards at []) (fuse rep guards from guards (at + 1)) stops (list nth or guards at (GuardBranch (EBool False) EUnit)) c
@@ -816,7 +816,7 @@ fn :: fuse rep step at String [RGuard] Int => Int
         | GuardBranch _ (EBlock stmts) and fuse rep seems a step name stmts => i
         | otherwise => fuse rep step at name gs (i + 1)
 
-fn :: fuse rep case String [String] RFnCase ([RExpr], Bool) => RFnCase String
+fn :: fuse rep case String [RType] RFnCase ([RExpr], Bool) => RFnCase String
       fuse rep case name _ c (_, False) =  (c, fuse rep note when (fuse rep loose step name c) "a clause before this one is not a stop that always stops (one literal in the place of a parameter, and no branch that may be false)")
       fuse rep case name tys (FnCase pats [] (EBlock stmts)) (stops, True) =
         fuse rep clause name tys pats [] stops stmts (FnCase pats [] (EBlock stmts))
@@ -856,7 +856,7 @@ fn :: fuse rep case params RFnCase => [String]
       fuse rep case params (FnCase pats _ _) =  fuse repeat params pats []
 
 -- The notes of the clauses of a function, in their order ("" left out).
-fn :: fuse rep notes String [String] [RFnCase] [RFnCase] [String] => [String]
+fn :: fuse rep notes String [RType] [RFnCase] [RFnCase] [String] => [String]
       fuse rep notes _ _ [] _ acc =  acc
       fuse rep notes name tys (c:cs) done acc =  (fuse rep case name tys c (fuse rep literal stops done (fuse rep case params c) [])) ->
         | (taken, "") => fuse rep notes name tys cs (done :: [taken]) acc
@@ -884,22 +884,26 @@ fn :: fuse rep taken case (RFnCase, String) => RFnCase
 --     Any other stop: the clause is left as written.
 --   - A clause is looked at only when every clause before it is a stop by a literal in the
 --     place of one parameter (`rounds a b 0 = ...`): that literal is a stop `k == 0`.
-fn :: fuse rep cases String [String] [RFnCase] [RFnCase] => [RFnCase]
+fn :: fuse rep cases String [RType] [RFnCase] [RFnCase] => [RFnCase]
       fuse rep cases _ _ [] done =  done
       fuse rep cases name tys (c:cs) done =  fuse rep cases name tys cs (done :: [fuse rep taken case (fuse rep case name tys c (fuse rep literal stops done (fuse rep case params c) []))])
 
-fn :: fuse type elem name String Int Int Int => String
-      fuse type elem name ty from pos len =
-        | pos >= len => str slice ty from len
-        | (str char at ty pos) == 64 => str slice ty from pos
-        | otherwise => fuse type elem name ty from (pos + 1) len
+-- The element type of a parameter that is a tensor, as the kinds of the fusion name it (`Real`, `Int`,
+-- `U8`, `U16`, `U32`; "" for no tensor or another element). The type is a value the module pass has
+-- read (FINDINGS E38): up to 1.1.68 the word was cut out of its text, as it was written.
+fn :: fuse type elem RType => String
+      fuse type elem (TyTensor e _) =  fuse elem word e
+      fuse type elem _ =  ""
 
-fn :: fuse type elem String => String
-      fuse type elem ty =
-        | str starts with ty "Tensor:" => fuse type elem name ty 7 7 (str len ty)
-        | otherwise => ""
+fn :: fuse elem word RType => String
+      fuse elem word TyReal =  "Real"
+      fuse elem word TyInt =  "Int"
+      fuse elem word (TyVar "U8") =  "U8"
+      fuse elem word (TyVar "U16") =  "U16"
+      fuse elem word (TyVar "U32") =  "U32"
+      fuse elem word e =  rtype to str e
 
-fn :: fuse param kinds [String] [RPattern] (RNameMap String) => RNameMap String
+fn :: fuse param kinds [RType] [RPattern] (RNameMap String) => RNameMap String
       fuse param kinds (ty:tys) ((PatVar v):pats) acc =  fuse param kinds tys pats (name map put acc v (fuse type elem ty))
       fuse param kinds (_:tys) (_:pats) acc =  fuse param kinds tys pats acc
       fuse param kinds _ _ acc =  acc
@@ -961,9 +965,7 @@ fn :: fuse stmt kind (RNameMap String) [RFuseTok] [RExpr] [String] => String
 -- The element type of what an expression gives, when the text says it.
 fn :: fuse expr kind (RNameMap String) RExpr => String
       fuse expr kind kinds (EForm (FFuse code) leaves) =  fuse stmt kind kinds (fuse toks code) leaves []
-      fuse expr kind _ (EForm (FTypedTensor ty) _) =
-        | ty == "Byte" => "U8"
-        | otherwise => ty
+      fuse expr kind _ (EForm (FTypedTensor ty) _) =  fuse elem word ty
       fuse expr kind _ _ =  ""
 
 fn :: fuse stmt expr RStmt => RExpr
@@ -1488,7 +1490,7 @@ fn :: fuse blocks expr (RNameMap String) RExpr => RExpr
       fuse blocks expr kinds (EBlock stmts) =  EBlock (fuse blocks stmts kinds (into prepare stmts stmts []) [])
       fuse blocks expr kinds e =  expr map kids e (x => fuse blocks expr kinds x)
 
-fn :: fuse blocks case [String] RFnCase => RFnCase
+fn :: fuse blocks case [RType] RFnCase => RFnCase
       fuse blocks case tys (FnCase pats guards body) =
         kinds = fuse param kinds tys pats NameMapEmpty
         FnCase pats (guards map exprs guards (x => fuse blocks expr kinds x)) (fuse blocks expr kinds body)

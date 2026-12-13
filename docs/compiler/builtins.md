@@ -94,3 +94,14 @@ The type checker writes a fact for each value that crosses to another agent, and
 |---|---|---|---|
 | `msg site key` | 529 | The key of an expression: its names and calls, its forms by `form word` (ADR-0043), its tuples and lists, without places (`EAt`) and moves (`FMove`); any other form is `?`. A name is itself: up to 1.1.68 a name with a bar was `?` (`msg site name`), because a fact was the text `function|key|way` (FINDINGS E37). | Two expressions of one key share their facts; facts that differ give the way that copies the most. |
 | `msg site keys` | 538 | The keys of a list of expressions, joined by commas. | |
+
+## The meaning of the built-in words of a type (FINDINGS E38, 1.1.68.19)
+The parser gives every word of a type as a name; the module pass reads each name in the scope of its module, and a word no module in that scope declares gets its built-in meaning here. Up to 1.1.68 the checker read the meaning from the text (`parse type str`) after the module pass had rewritten the names, so a type of the program named like a built-in one (`type Real`) was the built-in one.
+
+| Function | Line | What it does | Cost and notes |
+|---|---|---|---|
+| `is int type name` | 282 | True for `Int`, `Byte`, `U8`, `U16`, `U32`, `U64`, `I8`, `I16`, `I32`, `I64`, `Usize`. Moved from typecheck.ridgun in 1.1.68.19. | Up to 11 string comparisons. |
+| `decl type word` | 296 | The meaning of a built-in word of a type: integer words `TyInt`, `Real`/`Float` `TyReal`, `Char`, `String`, `Bool`, `Unit`; `Actor` the agent (`TyVar "Agent"`); `Tensor` alone a tensor of no element type; any other word stays a name. The module pass calls it for a word no module in scope declares (`resolve type name ctx`), so a type a module declares is chosen before the built-in one of the same name (ADR-0033 rule 2). |  |
+| `is packed elem word` | 309 | True for `U8`, `Byte`, `U16`, `U32`: the words that have a meaning of their own as the element type of a tensor. |  |
+| `decl elem word` | 316 | The meaning of such a word as an element type: `U8` and `Byte` the packed byte (`u8 elem ty`), `U16` and `U32` their own widths (FR-COMP-022). |  |
+| `elem value type` | 323 | The type of one element of a tensor as a value: a byte or a narrow integer is an `Int`. |  |

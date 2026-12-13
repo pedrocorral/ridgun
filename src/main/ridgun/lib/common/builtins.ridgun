@@ -278,6 +278,54 @@ fn :: u8 tensor ty => RType
 fn :: make option type RType     => RType
       make option type t =  TyCon "Maybe" [t]
 
+-- The words of the integer types: each one is an `Int` where a type is written.
+fn :: is int type name String => Bool
+      is int type name s      =
+        s == "Int" or s == "Byte" or s == "U8" or s == "U16" or s == "U32" or s == "U64" or s == "I8" or s == "I16" or s == "I32" or s == "I64" or s == "Usize"
+
+-- ── The meaning of the built-in words of a type (FINDINGS E38, 1.1.68.19) ──
+-- The parser gives a type with every word a name (`TyVar`). The module pass reads each name in the
+-- scope of its module; a word that no module in that scope declares is a built-in word, and it gets
+-- its meaning here: the integer words are `Int`, `Real` and `Float` the reals, `Actor` the agent,
+-- `Tensor` alone a tensor of no element type (`(Maybe T)` the option: `resolve type group ctx`). A
+-- type a module declares is chosen before the built-in one of the same name (ADR-0033 rule 2: the
+-- built-ins are the last tier), so a program's own `type Real` stays its own. In the element place
+-- of a tensor `U8` and `Byte` are the packed byte, `U16` and `U32` their own widths (FR-COMP-022).
+-- Up to 1.1.68 the checker read the meaning from the text of the type (`parse type str`), after
+-- the module pass had rewritten the names, and a type of the program named `Real` was the real.
+fn :: decl type word String => RType
+      decl type word w =
+        | is int type name w => TyInt
+        | w == "Real" or w == "Float" => TyReal
+        | w == "Char" => TyChar
+        | w == "String" => TyString
+        | w == "Bool" => TyBool
+        | w == "Unit" => TyUnit
+        | w == "Actor" => TyVar "Agent"
+        | w == "Tensor" or w == "Tensor_GPU" => TyTensor TyUnknown []
+        | otherwise => TyVar w
+
+-- The word of an element type that has a meaning of its own in that place, and that meaning.
+fn :: is packed elem word String => Bool
+      is packed elem word "U8" =  True
+      is packed elem word "Byte" =  True
+      is packed elem word "U16" =  True
+      is packed elem word "U32" =  True
+      is packed elem word _ =  False
+
+fn :: decl elem word String => RType
+      decl elem word "U8" =  u8 elem ty
+      decl elem word "Byte" =  u8 elem ty
+      decl elem word w =  TyVar w
+
+-- The type of one element of a tensor as a value: a byte or a narrow integer is an `Int` when it is
+-- read or written (FR-COMP-022).
+fn :: elem value type RType => RType
+      elem value type (TyVar "U8") =  TyInt
+      elem value type (TyVar "U16") =  TyInt
+      elem value type (TyVar "U32") =  TyInt
+      elem value type t =  t
+
 
 -- The type of an agent: what it takes, what it gives and what it keeps (its state; `()` for an
 -- agent made without one, whose `agent state` is `()`). `agent state` gives the third (FR-COMP-009

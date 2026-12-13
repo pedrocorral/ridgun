@@ -262,8 +262,12 @@ fn :: build call2 dispatch instrs [RFnEntry] (RNameMap Int) (RNameMap Bool) (RNa
         | otherwise =>
           build call2 dispatch instrs rest str_map disp_set chain_set lbl rev_acc
 
-fn :: type can be function String => Bool
-      type can be function ty =  (str len ty) < 2 or (str contains ty "=>")
+-- A type a function may be: a variable of one letter (or of none, written by the compiler), or one
+-- that holds a function type (up to 1.1.68 read from the text of the type, FINDINGS E38).
+fn :: type can be function RType => Bool
+      type can be function (TyVar w) =  (str len w) < 2
+      type can be function TyUnknown =  True
+      type can be function t =  type has fun t
 
 -- The functions of one parameter whose result can be a function: the declared result is a
 -- function type, a type variable, or not declared (a lambda). And the fields that hold one.

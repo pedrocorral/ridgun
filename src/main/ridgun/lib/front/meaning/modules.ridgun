@@ -232,7 +232,7 @@ fn :: drain rem chunk [RToken] [RToken] [RScopedItem] [RScopedType] RAliasTable 
 -- The template of a declaration: for each place of its header, False for a word of the name and
 -- True for an operand (`add Int to Int` gives [False, True, False, True]). A call matches it with
 -- each word in its place (ADR-0031 rule 2); `finish op header` keeps only the joined name.
-fn :: header template ([String], [String], [Bool], [RToken]) => [Bool]
+fn :: header template ([String], [RType], [Bool], [RToken]) => [Bool]
       header template (_, _, tmpl, _) =  tmpl
 
 fn :: decl template [RToken] => [Bool]
@@ -240,11 +240,11 @@ fn :: decl template [RToken] => [Bool]
       decl template (TokOp:TokColonColon:rest) =  header template (scan op header rest [] [] [])
       decl template ts =  header template (scan op header ts [] [] [])
 
-fn :: scan op type slot [String] [String] [Bool] (String, [RToken]) => [String] [String] [Bool] [RToken]
-      scan op type slot words params tmpl (ty_str, rest) =
-        scan op header rest words (params :: [ty_str]) (tmpl :: [True])
+fn :: scan op type slot [String] [RType] [Bool] (RType, [RToken]) => [String] [RType] [Bool] [RToken]
+      scan op type slot words params tmpl (ty, rest) =
+        scan op header rest words (params :: [ty]) (tmpl :: [True])
 
-fn :: scan op header [RToken] [String] [String] [Bool] => [String] [String] [Bool] [RToken]
+fn :: scan op header [RToken] [String] [RType] [Bool] => [String] [RType] [Bool] [RToken]
       scan op header ts words params tmpl =
         -- the header ends at the end of the line: the tokens are given back as they came, with the
         -- newline first. Up to 1.0.61 the newline was taken off and put back (`[TokNewline] :: rest`),
@@ -271,7 +271,7 @@ fn :: is prefix fn tmpl [Bool] [String] => Bool
       is prefix fn tmpl (False:_) (w:[]) = is lower ident w
       is prefix fn tmpl _ _ = False
 
-fn :: finish fn def String [String] String ([RFnCase], [RToken]) => RFnDef [RToken]
+fn :: finish fn def String [RType] RType ([RFnCase], [RToken]) => RFnDef [RToken]
       finish fn def name params ret_ty (cases, rest) =
         (FnDef name params ret_ty cases, rest)
 
@@ -293,12 +293,12 @@ fn :: parse fn cases check String [RFnCase] [RToken] => [RFnCase] [RToken]
 fn :: parse fn cases String [RToken] => [RFnCase] [RToken]
       parse fn cases fn_name ts       =  parse fn cases check fn_name [] (skip newlines ts)
 
-fn :: parse fn decl cases String [String] (String, [RToken]) => RFnDef [RToken]
+fn :: parse fn decl cases String [RType] (RType, [RToken]) => RFnDef [RToken]
       parse fn decl cases name params (ret_ty, rest) =
         cs_res = parse fn cases name rest
         finish fn def name params ret_ty cs_res
 
-fn :: parse fn decl ret String ([String], [RToken]) => RFnDef [RToken]
+fn :: parse fn decl ret String ([RType], [RToken]) => RFnDef [RToken]
       parse fn decl ret name (params, (TokFatArrow:rest)) =
         rt_res = parse return types rest
         parse fn decl cases name params rt_res
@@ -306,17 +306,17 @@ fn :: parse fn decl ret String ([String], [RToken]) => RFnDef [RToken]
         rt_res = parse return types rest
         parse fn decl cases name params rt_res
       parse fn decl ret name (params, rest) =
-        parse fn decl cases name params ("()", rest)
+        parse fn decl cases name params (TyUnit, rest)
 
-fn :: prepend str String ([String], [RToken]) => [String] [RToken]
-      prepend str s      (xs, rest)           =  ([s] :: xs, rest)
+fn :: prepend param type RType ([RType], [RToken]) => [RType] [RToken]
+      prepend param type t (ts, rest)          =  ([t] :: ts, rest)
 
-fn :: parse param types cont (String, [RToken]) => [String] [RToken]
+fn :: parse param types cont (RType, [RToken]) => [RType] [RToken]
       parse param types cont (ty, rest)         =
         p_more = parse param types rest
-        prepend str ty p_more
+        prepend param type ty p_more
 
-fn :: parse param types [RToken]           => [String] [RToken]
+fn :: parse param types [RToken]           => [RType] [RToken]
       parse param types (TokFatArrow:rest) =  ([], [TokFatArrow] :: rest)
       parse param types (TokArrow:rest)    =  ([], [TokArrow] :: rest)
       parse param types ((TokNewline nl):rest)  =  ([], [TokNewline nl] :: rest)

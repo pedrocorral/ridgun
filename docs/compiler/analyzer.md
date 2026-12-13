@@ -58,7 +58,7 @@ Builds the summary of each function, in two passes over the program.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `init readonly effects` | 52 | Gives one `EffReadOnly` for each parameter. | Not a tail call (`[x] :: (rest)`); the list is the parameters of one function. |
+| `init readonly effects` | 52 | Gives one `EffReadOnly` for each parameter type. | Not a tail call (`[x] :: (rest)`); the list is the parameters of one function. |
 | `update param effects` | 208 | Takes the patterns of a case, the effects so far and the names the case mutates; a parameter bound by a plain variable that is mutated becomes `EffMutates`. | One search of the set of the mutated names for each parameter (`name seq has`). Not a tail call; one function's parameters. Only `PatVar` patterns are seen: a variable inside a tuple or constructor pattern is not. |
 | `collect guards effects` | 197 | Threads the triple through the condition and body of each guard. | |
 | `collect guards effects tuple` | 204 | `collect guards effects` with the triple as one tuple. | |
@@ -138,8 +138,9 @@ A variable sent through a channel or to an agent must not be used after the send
 | `join branch moves` | 619 | Joins one branch with the branches after it: the moved names are the union of both sets (`name set union`), the errors are those of the branch and then those of the rest. | Comment: each branch starts from the names moved before the guard; after the guard a name is moved when any branch sent it. |
 | `check stmt list safety` | 542 | Threads statements. `x = Tensor[...]` (a literal) adds `x` to `mut_vars`; a binding to a channel or agent adds `"chan:" + x`; a `mut` binding adds the name. `StmtIndexAssign` checks its target as a use. | Not a tail call (errors joined in `check stmt list safety tuple`). Only a tensor literal makes a `let` name sendable; a tensor from a call does not. |
 | `check stmt list safety tuple` | 526 | `check stmt list safety` from a safety pair; joins the errors. | |
-| `is chan or agent param ty` | 280 | True for the type texts `Channel`, `Agent`, `SinkAgent`, or a text that starts with `(Agent` or `(SinkAgent`. | |
-| `collect mutable params` | 289 | From the parameter type texts and the patterns of a case, a set (`name set add`): a `PatVar` whose type text starts with `Tensor` gives its name; one with a channel or agent type gives `"chan:" + name`. | Not a tail call; one function's parameters. Only `PatVar` patterns are seen. |
+| `is chan or agent param ty` | 282 | True for a channel or agent type: the name `Channel`, `Agent`, `SinkAgent` (`is chan or agent word`), the same applied (`TyCon`) or as the head of a group (`(Agent In Out)`). `Actor` is read as `Agent` by the module pass (`decl type word`). |  |
+| `is chan or agent word` | 288 | True for the names `Channel`, `Agent` and `SinkAgent`. |  |
+| `collect mutable params` | 293 | From the parameter types and the patterns of a case, a set (`name set add`): a `PatVar` whose type is a tensor (`is tensor type`) gives its name; one with a channel or agent type gives `"chan:" + name`. | Not a tail call; one function's parameters. Only `PatVar` patterns are seen. |
 | `check cases safety` | 636 | For each case: checks the guards and the body, each from an empty set of moved names; gives the errors. | Not a tail call: joins the errors after its own call returns, over the cases of one function. |
 | `extract analysis errs` | 633 | Gives the errors of a safety pair in front of `more`. | |
 | `rev analysis errs` | 276 | Reverses a list of errors onto `acc`. | Tail call. |

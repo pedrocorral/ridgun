@@ -104,7 +104,7 @@ fn :: cpu variant head RFnDef => String String Int
       cpu variant head _ =  ("", "", 0)
 
 fn :: cpu find fn (RNameMap RFnDef) String => RFnDef
-      cpu find fn fm target =  name map get fm target (FnDef "" [] "" [])
+      cpu find fn fm target =  name map get fm target (FnDef "" [] TyUnit [])
 
 fn :: cpu head by (String, String, Int) => Int
       cpu head by (_, _, n) =  n
@@ -140,7 +140,7 @@ fn :: cpu fn body RFnDef => RExpr
       cpu fn body (FnDef _ _ _ ((FnCase _ [] body):[])) =  body
       cpu fn body _ =  EUnit
 
-fn :: cpu fn params RFnDef => [String]
+fn :: cpu fn params RFnDef => [RType]
       cpu fn params (FnDef _ ps _ _) =  ps
 
 -- arm64: the names are declared so that a library may write its variants; this back end does
@@ -191,10 +191,10 @@ fn :: cpu variant errors (RNameMap RFnDef) [String] [RTypeError] => [RTypeError]
 -- thread type`, builtins.ridgun) as one of its words: `[Agent Int Int]` holds an agent, `AgentInfo` is
 -- a type of the program. Up to 1.1.35 a text test refused every type whose name holds `Agent` or
 -- `Channel` (FINDINGS E9).
-fn :: idem param errors String [String] [RTypeError] => [RTypeError]
+fn :: idem param errors String [RType] [RTypeError] => [RTypeError]
       idem param errors _ [] acc =  acc
       idem param errors name (p:ps) acc =
-        | (str contains p "=>") or (list len ((type words loop p 0 (str len p) "" []) filter (w => is thread type w))) > 0 => idem param errors name ps (acc :: [tc error name ("idem function '" + name + "': a parameter of type " + p + " cannot be compared by value; an idem function takes numbers, texts, lists, tuples and values of a type")])
+        | (type has fun p) or (list len ((type names in p []) filter (w => is thread type (ident base name w)))) > 0 => idem param errors name ps (acc :: [tc error name ("idem function '" + name + "': a parameter of type " + (rtype to str p) + " cannot be compared by value; an idem function takes numbers, texts, lists, tuples and values of a type")])
         | otherwise => idem param errors name ps acc
 
 -- An argument of an idem function is compared by value: an agent or a function is not.
@@ -269,12 +269,6 @@ fn :: cpu calls in RExpr (RNameMap Int) [String] => [String]
         | otherwise => cpu calls in list args ops acc
       cpu calls in e ops acc =  cpu calls in list (expr kids e) ops acc
 
-fn :: cpu find char String Int Int Int => Int
-      cpu find char s c pos len =
-        | pos >= len => 0 - 1
-        | (str char at s pos) == c => pos
-        | otherwise => cpu find char s c (pos + 1) len
-
 fn :: cpu all digits String Int Int => Bool
       cpu all digits s pos len =
         | len == 0 => False
@@ -288,51 +282,49 @@ fn :: cpu table type Int String => CpuTy
         | (str to int cols) < 1 or (str to int cols) > 64 => CtBad
         | otherwise => CtTbl lg (str to int cols)
 
-fn :: cpu tensor type Int String => CpuTy
+-- A tensor of one size is a group (up to 64 elements) or a table; of two, a table of rows of the
+-- second size; any other is no type of group code.
+fn :: cpu tensor type Int [String] => CpuTy
       cpu tensor type lg dims =
         | lg < 0 => CtBad
-        | (cpu find char dims 44 0 (str len dims)) >= 0 => cpu table type lg (str slice dims ((cpu find char dims 44 0 (str len dims)) + 1) (str len dims))
-        | not (cpu all digits dims 0 (str len dims)) => CtBad
-        | (str to int dims) > 64 => CtTbl lg (str to int dims)
-        | (str to int dims) < 1 => CtBad
-        | otherwise => CtGrp lg (str to int dims)
+        | otherwise => cpu tensor dims type lg dims
+
+fn :: cpu tensor dims type Int [String] => CpuTy
+      cpu tensor dims type lg (_:cols:[]) =  cpu table type lg cols
+      cpu tensor dims type lg (n:[]) =
+        | not (cpu all digits n 0 (str len n)) => CtBad
+        | (str to int n) > 64 => CtTbl lg (str to int n)
+        | (str to int n) < 1 => CtBad
+        | otherwise => CtGrp lg (str to int n)
+      cpu tensor dims type _ _ =  CtBad
 
 -- ── Types ────────────────────────────────────────────────────
 
-fn :: cpu elem lg String => Int
-      cpu elem lg "U8" =  0
-      cpu elem lg "Byte" =  0
-      cpu elem lg "U16" =  1
-      cpu elem lg "U32" =  2
-      cpu elem lg "U64" =  3
+-- The width of an element as a power of two of bytes: `U8` (and `Byte`) 0, `U16` 1, `U32` 2, a word
+-- of 64 bits 3 (`U64`, the same type as `Int` once the built-in words have their meaning, `decl elem
+-- type`: up to 1.1.68 the text was read and `Tensor[Int * 4]` was no group, FINDINGS E38).
+fn :: cpu elem lg RType => Int
+      cpu elem lg (TyVar "U8") =  0
+      cpu elem lg (TyVar "U16") =  1
+      cpu elem lg (TyVar "U32") =  2
+      cpu elem lg TyInt =  3
       cpu elem lg _ =  0 - 1
 
--- "Tensor:U32@4" a group of 4; "Tensor:U8@11,16" a table of rows of 16; "Tensor:U8@256" a
--- table (more than 64 elements in one dimension); "Int".
-fn :: cpu type of String => CpuTy
-      cpu type of "Int" =  CtInt
-      cpu type of s =
-        | not (str starts with s "Tensor:") => CtBad
-        | (cpu find char s 64 0 (str len s)) < 0 => CtBad
-        | otherwise => cpu tensor type (cpu elem lg (str slice s 7 (cpu find char s 64 0 (str len s)))) (str slice s ((cpu find char s 64 0 (str len s)) + 1) (str len s))
+-- `Tensor[U32 * 4]` a group of 4; `Tensor[U8 * 11 * 16]` a table of rows of 16; `Tensor[U8 * 256]`
+-- a table (more than 64 elements in one dimension); `Int`.
+fn :: cpu type of RType => CpuTy
+      cpu type of TyInt =  CtInt
+      cpu type of (TyTensor e dims) =  cpu tensor type (cpu elem lg e) dims
+      cpu type of _ =  CtBad
 
-fn :: cpu types of [String] => [CpuTy]
-      cpu types of [] =  []
-      cpu types of (s:ss) =  [cpu type of s] :: (cpu types of ss)
+fn :: cpu types of [RType] => [CpuTy]
+      cpu types of ts =  ts map (t => cpu type of t)
 
--- The parts of "a, b, c" (the separator is a comma and a space).
-fn :: cpu split list String Int Int [String] => [String]
-      cpu split list s from pos acc =
-        | pos >= (str len s) => acc :: [str slice s from (str len s)]
-        | (str char at s pos) == 44 and (pos + 1) < (str len s) and (str char at s (pos + 1)) == 32 => cpu split list s (pos + 2) (pos + 2) (acc :: [str slice s from pos])
-        | otherwise => cpu split list s from (pos + 1) acc
-
--- The result types: "Tensor:U8@16" or "(Tensor:U8@16, Tensor:U32@4)". A loop over rows reads
--- its result with this too: it may give a table (the one it was given and wrote).
-fn :: cpu result types String => [CpuTy]
-      cpu result types s =
-        | str starts with s "(" => cpu types of (cpu split list (str slice s 1 ((str len s) - 1)) 0 0 [])
-        | otherwise => [cpu type of s]
+-- The result types: one type, or a tuple of them. A loop over rows reads its result with this too:
+-- it may give a table (the one it was given and wrote).
+fn :: cpu result types RType => [CpuTy]
+      cpu result types (TyTuple ts) =  cpu types of ts
+      cpu result types t =  [cpu type of t]
 
 fn :: cpu pat names [RPattern] [String] => [String]
       cpu pat names [] acc =  acc
@@ -532,7 +524,7 @@ fn :: cpu wide types [CpuTy] Int => [CpuTy]
       cpu wide types ((CtGrp lg n):ts) g =  [CtGrp lg (n * g)] :: (cpu wide types ts g)
       cpu wide types (t:ts) g =  [t] :: (cpu wide types ts g)
 
-fn :: cpu fn ret RFnDef => String
+fn :: cpu fn ret RFnDef => RType
       cpu fn ret (FnDef _ _ ret _) =  ret
 
 -- The result of an operation is a group or several groups. A table or an Int is a type the
@@ -1720,6 +1712,13 @@ fn :: cpu loop guard count RFnDef => String
       cpu loop guard count (FnDef _ _ _ ((FnCase _ ((GuardBranch (EBin OpLtEq (EVar k) (EInt 0)) _):(GuardBranch (EBool True) _):[]) _):[])) =  k
       cpu loop guard count _ =  ""
 
+-- Whether the last parameter is an `Int` (the count of a loop).
+fn :: cpu last is int [RType] => Bool
+      cpu last is int [] =  False
+      cpu last is int (TyInt:[]) =  True
+      cpu last is int (_:[]) =  False
+      cpu last is int (_:ts) =  cpu last is int ts
+
 fn :: cpu last str [String] => String
       cpu last str [] =  ""
       cpu last str (s:[]) =  s
@@ -1736,7 +1735,7 @@ fn :: cpu last expr [RExpr] => RExpr
 
 fn :: cpu loop shape (RNameMap Int) RFnDef String [String] => Bool
       cpu loop shape ops (FnDef name ps ret cases) k pats =
-        (list len pats) == (list len ps) and (not (list contains pats "")) and (cpu last str pats) == k and (cpu last str ps) == "Int" and (not (cpu any bad (cpu types of ps))) and (not (cpu any bad (cpu result types ret))) and (list len (cpu loop next name (cpu loop step (FnDef name ps ret cases)))) == (list len ps) and (cpu counts down (cpu last expr (cpu loop next name (cpu loop step (FnDef name ps ret cases)))) k) and (list len (cpu loop calls (cpu loop stmts (cpu loop step (FnDef name ps ret cases)) []) (cpu loop next name (cpu loop step (FnDef name ps ret cases))) ops)) > 0
+        (list len pats) == (list len ps) and (not (list contains pats "")) and (cpu last str pats) == k and (cpu last is int ps) and (not (cpu any bad (cpu types of ps))) and (not (cpu any bad (cpu result types ret))) and (list len (cpu loop next name (cpu loop step (FnDef name ps ret cases)))) == (list len ps) and (cpu counts down (cpu last expr (cpu loop next name (cpu loop step (FnDef name ps ret cases)))) k) and (list len (cpu loop calls (cpu loop stmts (cpu loop step (FnDef name ps ret cases)) []) (cpu loop next name (cpu loop step (FnDef name ps ret cases))) ops)) > 0
 
 -- A variant or the marker of a processor operation: no loop of its own.
 fn :: is cpu part RFnRole => Bool

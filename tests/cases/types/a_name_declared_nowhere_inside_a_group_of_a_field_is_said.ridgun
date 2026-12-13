@@ -1,0 +1,15 @@
+-- @tests TS-COMP-013
+-- aspect: errors, result
+-- case: a name of a type that nothing declares, written inside a group of a constructor (`(Maybe Book)`), stops the build at the type that writes it; the names are found in the type as a value, wherever they stand
+-- source: FR-COMP-013; ADR-0031 rule 1; FINDINGS E38
+-- expect-build-error: the type 'Book' is declared nowhere
+
+type Shelf = Shelf (Maybe Book) | Bare
+
+fn :: count Shelf => Int
+      count (Shelf _) =  1
+      count Bare =  0
+
+fn :: main => ()
+      main =
+        echo (count Bare)

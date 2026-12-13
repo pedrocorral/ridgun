@@ -1,0 +1,27 @@
+-- @tests TS-COMP-005
+-- aspect: result, context
+-- case: a type of the program named like a built-in word (`Bool`) is the program's in its signatures, and the built-in one is still the type of a comparison in a guard; up to 1.1.68 the module pass gave the type its bare name and the checker read the word `Bool` of the rewritten text as the built-in type, so `flip No` did not build
+-- source: ADR-0033 rule 2 (the built-ins are the last tier); FINDINGS E38 (1.1.68.19, point 9)
+-- expect-output:
+--   yes
+--   big
+
+type Bool = Yes | No
+
+fn :: flip Bool => Bool
+      flip Yes =  No
+      flip No =  Yes
+
+fn :: say Bool => String
+      say Yes =  "yes"
+      say No =  "no"
+
+fn :: pick Int => String
+      pick n =
+        | n > 2 => "big"
+        | otherwise => "small"
+
+fn :: main => ()
+      main =
+        echo (say (flip No))
+        echo (pick 3)
