@@ -29,7 +29,6 @@ module :: resolve
 --   a name -> a number:    RNameMap Int     (-1 for a name it does not have)
 
 
-
 fn :: rev str list [String] [String] => [String]
       rev str list [] acc = acc
       rev str list (x:xs) acc = rev str list xs ([x] :: acc)
@@ -904,8 +903,6 @@ fn :: merge fn def scoped fast [String] (RNameMap [RFnDef]) (RNameMap Bool) RFnD
 fn :: fn defs add (RNameMap [RFnDef]) RFnDef => RNameMap [RFnDef]
       fn defs add defs (FnDef name ps ret cs) =  name map put defs name ([FnDef name ps ret cs] :: (name map get defs name []))
 
-fn :: kept fn name RFnDef => String
-      kept fn name (FnDef name _ _ _) =  name
 
 -- `order` has the last first, and so has the list of each name: each name read takes the last of its own.
 fn :: fns in order [String] (RNameMap [RFnDef]) [RFnDef] => [RFnDef]
@@ -1282,9 +1279,6 @@ fn :: ctx expand alias RModCtx String => String
           | "" => s
           | target => target + "." + (ident after first dot s)
 
--- The values of an alias in the order they were added, each once (`add alias unique`).
-fn :: alias table values RAliasTable String => [String]
-      alias table values (AliasTable names _ _ _) k =  rel values names k
 
 fn :: rel values RAliasRel String => [String]
       rel values (AliasRel vals _) k =  name map get vals k []
@@ -2556,10 +2550,6 @@ fn :: spine fault [RExpr] => Maybe RError
       spine fault ((EError f):_) =  Some f
       spine fault (_:items) =  spine fault items
 
--- What the reader holds of an error, as the node of the error (ast.ridgun `EError`).
-fn :: rd error expr [RExpr] => RExpr
-      rd error expr ((EError f):_) =  EError f
-      rd error expr _ =  EError (syntax fault "" "this expression could not be read")
 
 fn :: rd misplaced error String [RArityEntry] => RRdOut
       rd misplaced error k tab =  (template error tab k) ->

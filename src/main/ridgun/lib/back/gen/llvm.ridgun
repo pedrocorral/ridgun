@@ -618,8 +618,6 @@ fn :: llvm hint attr Bool => String
       llvm hint attr True =  "inlinehint "
       llvm hint attr False =  ""
 
-fn :: emit llvm fn RNativeFn Int => String
-      emit llvm fn nf rodata_len =  emit llvm fn linked nf rodata_len ""
 
 fn :: llvm rodata len String => Int
       llvm rodata len ""     =  1
@@ -1357,36 +1355,11 @@ fn :: llvm fuse progs [RNativeFn] (RNameMap Bool) [RNativeInstr] => [RNativeInst
       llvm fuse progs ((NativeFn _ _ _ _ ins):fs) seen acc =
         llvm fuse progs next fs (llvm fuse progs in ins seen acc)
 
--- `targets`: the sorted fids of `NTailCallFn` targets. The functions come in
--- increasing fid order, so one pass drops the targets below the current fid.
-fn :: emit llvm fn list linked [RNativeFn] Int [Int] [String] => [String]
-      emit llvm fn list linked [] _ _ acc = list reverse acc
-      emit llvm fn list linked ((NativeFn fid nm ar ns ins):fs) rodata_len targets acc =
-        rest_t = llvm drop targets below targets fid
-        fn_ir = emit llvm fn linked (NativeFn fid nm ar ns ins) rodata_len (llvm target linkage rest_t fid)
-        -- A comment with the name before each function: the IR kept with RIDGUN_KEEP_IR, and
-        -- a profile by `__rg_fn_<id>_reg`, can be read. Two items put in front one at a time:
-        -- a list of two in front of `acc` copies `acc` for each function.
-        emit llvm fn list linked fs rodata_len rest_t ([fn_ir] :: (["; fn {fid}: " + nm + "\n"] :: acc))
-
-fn :: emit llvm fn list [RNativeFn] Int [String] => [String]
-      emit llvm fn list fns rodata_len acc =
-        targets = llvm tail targets fns []
-        emit llvm fn list linked fns rodata_len (sort by ints targets targets) acc
 
 -- The head of an LLVM module: the layout and the triple of the target (ADR-0032 rule 4).
 fn :: llvm module head RTarget => String
       llvm module head tg =  "target datalayout = \"" + (target layout tg) + "\"\ntarget triple = \"" + (target triple tg) + "\"\n\n"
 
-fn :: emit llvm ir RNativeProg String => String
-      emit llvm ir (NativeProg main_fid spawn_fid call2_fid binop_fid fns0 rodata_str) cpu_ir =
-        fns = fns0
-        rlen = llvm rodata len rodata_str
-        resc = llvm escape rodata rodata_str
-        mod_hdr = (llvm module head llvm path target) + "@__rg_page0 = global {{ ptr, ptr, ptr, ptr }} {{ ptr @__rg_fn_{main_fid}, ptr @__rg_fn_{spawn_fid}, ptr @__rg_fn_{call2_fid}, ptr @__rg_fn_{binop_fid} }}, align 8\n@__rg_rodata = private unnamed_addr constant [{rlen} x i8] c\"{resc}\", align 16\n\n"
-        fn_chunks = emit llvm fn list fns rlen []
-        fuse_chunks = llvm fuse defs (llvm fuse progs fns NameMapEmpty []) rodata_str
-        join str tree ([mod_hdr, join str tree (llvm inline helper lines), "\n", join str tree (llvm helper declaration lines), "\n"] :: fuse_chunks :: [cpu_ir, "\n"] :: fn_chunks :: ["!0 = !{{}}\n"])
 
 fn :: check host llc fd Int => Bool
       check host llc fd fd =
@@ -1694,7 +1667,6 @@ fn :: llvm shared helper lines [String] [String] => [String]
 fn :: llvm fuse declares [String] => String
       llvm fuse declares [] =  ""
       llvm fuse declares (d:_) =  d
-
 
 
 fn :: llvm text decls next [RLlFn] ((RNameMap Bool), [String]) => [String]

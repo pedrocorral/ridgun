@@ -402,7 +402,6 @@ fn :: has type fault RType => Bool
 
 type RTypeBind = TypeBind String RType
 
-type RDimBind = DimBind String String
 
 -- An error is a value: its kind, the place where it is written (`file:line:column`, "" until a pass
 -- that knows the place gives it) and its text. A pattern or an expression that could not be read is
@@ -506,12 +505,6 @@ type RFnSummary = FnSummary String [RParamEffect] Bool RCostTier RExecStrategy
 -- `ErrAt`: an error of the analysis found under an expression read where it is written (ADR-0035).
 type RAnalysisError = ErrWhereCycle String String | ErrParallelMutation String String | ErrUseAfterSend String String | ErrAt [RToken] RAnalysisError
 
--- 13. Self-Hosted Bytecode Instruction Set
-type RInstr = BPushInt Int | BPushReal String | BPushStr String | BStrInterp Int | BPushBool Bool | BPushUnit | BPushListEmpty | BListConcat Int | BListHead | BListTail | BMakeTuple Int | BTupleGet Int | BMakeAdt String Int | BAdtField Int | BMakeTensor Int | BTensorGet Int | BTensorSet Int | BTensorMatMul | BTensorEinsum [String] | BTensorHadamard RBinOp String String | BSeqFlatJoin | BPackSeq Int Int | BSeqSelectMask String | BLoadLocal Int | BStoreLocal Int | BPop | BAdd | BSub | BMul | BDiv | BMod | BCmpEq | BCmpNeq | BCmpGt | BCmpLt | BCmpGtEq | BCmpLtEq | BAnd | BOr | BXor | BNot | BEcho Int | BOut | BCall String Int | BPushCtx String | BPopCtx String | BEnterRegion Int | BExitRegion | BJump Int | BJumpIfFalse Int | BJumpIfNeq Int | BJumpIfEmpty Int | BJumpIfNotEmpty Int | BJumpIfNotAdt String Int | BReturn
-
-type RCompiledFn = CompiledFn String Int [RInstr]
-
-type RCompiledProg = CompiledProg [RCompiledFn]
 
 fn :: stmt kids [RStmt] [RExpr] => [RExpr]
       stmt kids [] acc = acc

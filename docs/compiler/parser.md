@@ -115,7 +115,6 @@ Reads the patterns of a clause: literals, variables, constructors, tuples, cons 
 | `extract fst str` | 509 | Gives the first string of a pair. | |
 | `pat list count` | 144 | Counts the patterns of a list. | Waits: `1 + (pat list count ps)`. Depth: the length of the list. |
 | `parse tensor pat dims` | 154 | Reads the dimensions of a tensor pattern (`* Int`, `* name`, `* _`) up to `]`, a newline or `TokEof`; gives a list of patterns. Other tokens are skipped. | Waits (`prepend pat` after the call). Depth: the number of dimensions. |
-| `strip rparen` | 130 | Drops a leading `)`. | |
 | `finish tensor pat with inner` | 134 | Builds `PatTensor` with the name pattern, the rank pattern and the dimension patterns; drops a closing `)`. | Each part in its own field (FINDINGS E40). |
 | `finish tensor pat target` | 138 | After the bracket of a parenthesised tensor pattern: `)` gives the pattern with no name; otherwise reads one pattern for the name. | Prepend: `[PatWild, rank_pat] :: dim_pats` (line 493). |
 | `finish tensor pat dims` | 148 | Makes the rank pattern from the number of dimensions; with parentheses it goes on to the name, without it gives the pattern. | Prepend at line 501. `pat list count` walks the dimensions. |
@@ -798,7 +797,6 @@ The 11 declarations at lines 5595-5642 are text inside the string literal of `pr
 | `kept path parts` | 8516 | The parts kept, the last first: `.` and empty parts go, `..` takes away the part before it (`path part up`). | Tail call. |
 | `path part up` | 8523 | `..` over the parts kept: the last part goes; with none, or a `..` last, the `..` is kept. |  |
 | `joined path` | 8529 | The parts joined with `/`. |  |
-| `skip line spaces` | 7529 | Index of the first character from `p` that is not a space or a tab, up to `end_p`. | |
 | `file folder` | 8744 | The folder of a file: the folder of its path (`rglib dir of`). The imports of the program and of every file an import finds are looked for from it (ADR-0030 point 6). Up to 1.1.67 a file found by an import used `child pdir for spec`, the folder of its importer joined with the folder part of the spec, which is not the file's own folder when the file is found under `lib/` (FINDINGS A181). | |
 | `prelude source` | 8534 | Gives the source text of the prelude as one string literal (lines 5593-5645). | |
 | `list reverse` | 8538 | Prelude text. The list in reverse order. | Not a function of the parser module (inside the string of `prelude source`). |
@@ -914,7 +912,6 @@ The section resolves names across modules. The alias table (`RAliasTable`) holds
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `alias table values` | 4611 | The values of a key of the alias table, in the order they were added, each once; [] when it has none. | One search. |
 | `alias table first` | 4615 | The first value of a key of the alias table, or `""`. It does what `lookup str map` did on the list of pairs up to 1.1.50; the other uses of `lookup str map` read an `RNameMap String` (`str map get`). | One search. |
 | `expand mod alias` | 4595 | Takes a name, the path of its file and the aliases. If the name has a dot, it replaces the first prefix by the module the alias `<file>.<prefix>` names (`alias table first`). No alias: the name as it came; else `target + "." + rest`. | One search of the alias table for each dotted name. |
 | `is single variant alias` | 4570 | True when a type definition has exactly one variant without arguments and no fields, and the variant name has a dot or is in the set of the names of the scoped types. | One search in the set. Comment: with the list of the types every such declaration read the whole list (docs/compiler/FINDINGS.md, B25). |
@@ -922,7 +919,7 @@ The section resolves names across modules. The alias table (`RAliasTable`) holds
 | `add all unique end` | 4627 | Gives `seen` with the items of the first list that it does not hold yet at its end, in their order, and the set of its items (the set holds those of `seen`). | Tail call. One search of the set for each item (ADR-0018 note of 1.1.51). Up to 1.1.50 one `list contains` for each item: the square of the length. |
 | `own mods of` | 4622 | Gives the module key of the current module and the modules recorded under `__ren__:<key>`. | One walk of the alias list. |
 | `filter out mods` | 4634 | Gives the modules of the list, in their order, that the set `excl` does not hold. | Waits for the call: `[m] :: (filter out mods ms excl)`. One search for each module. |
-| `direct imports of` | 4640 | Gives the modules the current module imports: imports of its own modules, renames expanded, own modules removed. | One search of the alias table (`alias table values`). Not cached here; `compute mod ctx` stores the result. |
+| `direct imports of` | 4640 | Gives the modules the current module imports: imports of its own modules, renames expanded, own modules removed. | One search of the alias table (`file imports of`). Not cached here; `compute mod ctx` stores the result. |
 | `expand imp hop` | 8711 | Gives a list of modules with their imports added, renames expanded. | |
 | `collect exps for mods` | 4648 | For each module of a list, adds its `__exp__:` values that are not found yet (`collect exps of mod`): `rev` holds the modules found, the last first, and `seen` the same as a set. Gives them in the order found. Comment (FR-COMP-032, as Haskell): a module sees the names the imported modules offer with `export`, and those the exported modules offer in turn; what a module imports for its own use is not seen from outside. | One search of the alias table for each module and one search of the set for each value (ADR-0018 note of 1.1.51). |
 | `collect exps of mod` | 4653 | Adds the values of one module that `seen` does not hold, then goes on with the next module (`collect exps for mods`). | Tail call, mutual with `collect exps for mods`. |
@@ -1092,7 +1089,6 @@ Type declared here: `RRewriteEnv = RewriteEnv base_ctx collided_fns aliases ctor
 | `rewrite and merge types cached` | 5113 | Walks the scoped types. Skips single variant aliases. Reuses the `ModCtx` of the previous type when the module is the same; else gets it from the cache. At the end gives the merged types in the order of their first declaration (`types in order`) and the cache. | `is single variant alias` reads the set of the type names: one search for each type. |
 | `merge fn def scoped fast` | 4248 | Adds a function definition to the functions kept so far: their names, the last first, one for each declaration kept (`order`), and the declarations of each name, the last first (`defs`, `fn defs add`). A new name: added. A name seen, with constructor cases, whose last declaration it extends (`has extensible fn def`): every declaration of the name takes its cases (`update fn def`). Else added. | One search for the name and one for its declarations (ADR-0018 note of 1.1.51). Up to 1.1.50 the functions were one list, and each declaration that extends another walked all of it (`has extensible fn def`, `update fn def`; FINDINGS A144). |
 | `fn defs add` | 4257 | Puts a declaration in front of the declarations of its name. | One search and one put. |
-| `kept fn name` | 4260 | The name of a definition. |  |
 | `fns in order` | 4264 | The functions kept, in the order they were kept: `order` has the last first, and so has the list of each name, so each name read takes the last of its own. | One search and one put for each name of `order`; builds the list from the end. |
 | `rewrite scoped fn` | 3389 | Rewrites one function: final name, parameter and result types read in the scope (`resolve types ctx`, `resolve type ctx`), clauses. | Called once for each function; it is not part of the chain of last calls. |
 | `opaque errors of fn` | 6693 | The opaque-type errors of the clauses of a rewritten function (`opaque violations`). | |
@@ -1120,9 +1116,7 @@ Type declared here: `RRewriteEnv = RewriteEnv base_ctx collided_fns aliases ctor
 | `marker words set` | 4351 | Gives the set of the words `cpuvariant` and `idemmark`; a variant number `v<k>` after one of them is in the set for any k (`word in set`, 1.1.36, FINDINGS E23; up to 1.1.35 the set held `v0` to `v16`). Comment (report of Vonkeep, 2026-11-22): an `arch ::` function `f` of a library has its variants in `f_cpuvariant_v<k>` and its marker in `f_cpuvariant_v0`; an `idem ::` function has `f_idemmark_v0`. No body names those words, so they are in the set from the start. Without them a library's `arch ::` function was built as its portable definition only, and its `idem ::` function as an ordinary one. | Limit: variants up to `v16`. |
 | `prune unreachable lib fns` | 4415 | When the list has both program and library functions, removes the library functions the program does not reach by the words of its names. Else gives the list as it came. | |
 | `collect field base names` | 3894 | Adds the base name of each field to a set. | |
-| `collect typedef field names` | 9831 | Does that for every type definition of a list. | |
 | `collect scoped type field names` | 3899 | Does that for every scoped type of a list. | |
-| `collect fndef base names` | 9836 | Adds the base name of each function definition to a set. | |
 | `collect scoped fn base names` | 3904 | Adds the base name of each scoped function to a set. | |
 | `expr mentions var` | 3692 | True when an expression names the target: as a variable (or the base of a subscript name), a call head, the target of an index assignment, or inside its children. The right side of a pipe into a variable is not counted. | Recursion on the expression tree. |
 | `expr list mentions var` | 3686 | True when an expression of the list mentions the target. | |

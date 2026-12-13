@@ -61,7 +61,6 @@ Not chosen (header comment): an unknown bound to the first type that meets it, w
 
 `IUnions` (line 285): for each union the set of the types it reaches (asked by name; up to 1.1.50 a list, ADR-0018 note of 1.1.51), for each declared type with parameters whether each follows (ADR-0039, 1.1.46).
 
-| `no unions` | 287 | A table without unions. |  |
 | `is member of` | 290 | Whether a type is one the union reaches. | Two searches: the union, then its set. |
 | `follows of` | 295 | Whether each argument of a type follows its member: all for a list and a tuple, the table for a declared type, none for any other (a tensor, `Agent`, `Channel`). |  |
 | `bools of` | 300 | A list of n truths. |  |

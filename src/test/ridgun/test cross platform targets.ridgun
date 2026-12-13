@@ -18,6 +18,7 @@ import back.gen.x86_64
 import back.gen.llvm
 import back.gen.arm64
 import back.gen.wasm32
+import back.gen.cpuops
 import common.target
 
 fn :: byte at idx [Int]  Int => Int

@@ -908,11 +908,6 @@ fn :: fuse param kinds [RType] [RPattern] (RNameMap String) => RNameMap String
       fuse param kinds (_:tys) (_:pats) acc =  fuse param kinds tys pats acc
       fuse param kinds _ _ acc =  acc
 
-fn :: find char from String Int Int Int => Int
-      find char from s c pos len =
-        | pos >= len => len
-        | (str char at s pos) == c => pos
-        | otherwise => find char from s c (pos + 1) len
 
 -- The tensor a marked statement writes; any other name is itself.
 fn :: fuse known kind String => String
@@ -1595,20 +1590,4 @@ fn :: fuse blocks placed RFnDef => RFnDef
 fn :: fuse late fns [RFnDef] => [RFnDef]
       fuse late fns fns =  fns map (f => fuse late fn f)
 
-fn :: fuse leaves one kind next (RNameMap String) [RFuseTok] [RExpr] String String => String
-      fuse leaves one kind next kinds ts ls kind k =
-        | k == "" => ""
-        | kind == "?" or kind == k => fuse leaves one kind kinds ts ls k
-        | otherwise => ""
 
--- The one element type of the tensors a program reads; "" when one is not known or two differ.
-fn :: fuse leaves one kind (RNameMap String) [RFuseTok] [RExpr] String => String
-      fuse leaves one kind _ [] _ "?" =  ""
-      fuse leaves one kind _ [] _ kind =  kind
-      fuse leaves one kind kinds ((FtTensor _):ts) ((EVar v):ls) kind =  fuse leaves one kind next kinds ts ls kind (fuse kind of kinds v)
-      fuse leaves one kind _ ((FtTensor _):_) _ _ =  ""
-      fuse leaves one kind _ (FtGather:_) _ _ =  ""
-      fuse leaves one kind _ ((FtReduce _):_) _ _ =  ""
-      fuse leaves one kind _ (FtCount:_) _ _ =  ""
-      fuse leaves one kind kinds (FtScalar:ts) (_:ls) kind =  fuse leaves one kind kinds ts ls kind
-      fuse leaves one kind kinds (_:ts) ls kind =  fuse leaves one kind kinds ts ls kind

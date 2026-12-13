@@ -3358,11 +3358,6 @@ fn :: check tuple seq mask [RType] String [RTypeError] String => RType [RTypeErr
 
 -- ── Expression & Call Type Checking ─────────────────────────
 
-fn :: count char in str String Int Int Int => Int
-      count char in str s pos len target_ch =
-        | pos >= len => 0
-        | (str char at s pos) == target_ch => 1 + (count char in str s (pos + 1) len target_ch)
-        | otherwise => count char in str s (pos + 1) len target_ch
 
 fn :: check seq select (RType, [RTypeError]) String String => RType [RTypeError]
       check seq select ((TyTuple elem_tys), b_errs) mask fn_name =
@@ -4512,7 +4507,6 @@ fn :: typecheck program all RProgram => [RTypeError] [RFactOf]
 
 fn :: typecheck program RProgram => [RTypeError]
       typecheck program prog =  drop tensor infos (typecheck program found prog) []
-
 
 
 fn :: type err count [RTypeError] => Int

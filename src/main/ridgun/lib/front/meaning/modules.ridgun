@@ -1813,16 +1813,6 @@ fn :: lone file [RToken] => RgFile
       lone file toks =  RgFile "" "" False False "" toks []
 
 
-fn :: collect typedef field names [RTypeDef] (RNameMap Bool) => RNameMap Bool
-      collect typedef field names [] acc = acc
-      collect typedef field names ((TypeDef _ _ _ fs):ts) acc =
-        collect typedef field names ts (collect field base names fs acc)
-
-fn :: collect fndef base names [RFnDef] (RNameMap Bool) => RNameMap Bool
-      collect fndef base names [] acc = acc
-      collect fndef base names ((FnDef fname _ _ _):fs) acc =
-        collect fndef base names fs (name set add acc (ident base name fname))
-
 fn :: keep non lib scoped fns [RScopedFn] => [RScopedFn]
       keep non lib scoped fns [] = []
       keep non lib scoped fns ((ScopedFn (Scope _ _ True) _ _ _):fs) = keep non lib scoped fns fs

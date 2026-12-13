@@ -10,15 +10,11 @@ module :: wasm32
 -- A function type: parameter types, result types.
 type WasmType = WasmType [Int] [Int]
 
--- An imported function: module, name, type index.
-type WasmImport = WasmImport String String Int
 
 -- A defined function: type index, the type of each local after the parameters, body
 -- (instructions without the final `end`).
 type WasmFunc = WasmFunc Int [Int] [Int]
 
--- A global: value type, mutable, initial value (a constant instruction, without `end`).
-type WasmGlobal = WasmGlobal Int Bool [Int]
 
 -- An export: name, kind, index.
 type WasmExport = WasmExport String Int Int
@@ -26,9 +22,6 @@ type WasmExport = WasmExport String Int Int
 -- An active data segment of memory 0: offset, bytes.
 type WasmData = WasmData Int [Int]
 
--- Types, imports, functions, memory minimum pages (0 = no memory), maximum pages (0 = none),
--- globals, exports, data.
-type WasmModule = WasmModule [WasmType] [WasmImport] [WasmFunc] Int Int [WasmGlobal] [WasmExport] [WasmData]
 
 -- ── Linking a prebuilt module (ADR-0013) ─────────────────────
 -- The runtime is a linked wasm32 module built by LLVM. A program is linked to
@@ -106,8 +99,6 @@ fn :: wasm name String => [Int]
         bs = str to bytes s
         (wasm uleb (list len bs)) :: bs
 
-fn :: wasm import item WasmImport => [Int]
-      wasm import item (WasmImport m n ti) =  (wasm name m) :: ((wasm name n) :: ([0] :: (wasm uleb ti)))
 
 fn :: wasm func index item WasmFunc => [Int]
       wasm func index item (WasmFunc ti _ _) =  wasm uleb ti
@@ -120,12 +111,6 @@ fn :: wasm memory items Int Int => [[Int]]
       wasm memory items 0  _  =  []
       wasm memory items lo hi =  [wasm limits lo hi]
 
-fn :: wasm global item WasmGlobal => [Int]
-      wasm global item (WasmGlobal t is_mut init) =
-        mut_byte =
-          | is_mut => 1
-          | otherwise => 0
-        [t, mut_byte] :: (init :: [11])
 
 fn :: wasm export item WasmExport => [Int]
       wasm export item (WasmExport n k i) =  (wasm name n) :: ([k] :: (wasm uleb i))
@@ -158,18 +143,6 @@ fn :: wasm data item WasmData => [Int]
 fn :: wasm header => [Int]
       wasm header =  [0, 97, 115, 109, 1, 0, 0, 0]
 
--- The binary module, sections in the order the format requires.
-fn :: wasm module bytes WasmModule => [Int]
-      wasm module bytes (WasmModule types imports funcs mlo mhi globals exports datas) =
-        s1  = wasm section 1 (types map (x => wasm type item x))
-        s2  = wasm section 2 (imports map (x => wasm import item x))
-        s3  = wasm section 3 (funcs map (x => wasm func index item x))
-        s5  = wasm section 5 (wasm memory items mlo mhi)
-        s6  = wasm section 6 (globals map (x => wasm global item x))
-        s7  = wasm section 7 (exports map (x => wasm export item x))
-        s10 = wasm section 10 (funcs map (x => wasm code item x))
-        s11 = wasm section 11 (datas map (x => wasm data item x))
-        wasm concat [wasm header, s1, s2, s3, s5, s6, s7, s10, s11]
 
 -- ── Instructions ─────────────────────────────────────────────
 -- Each gives the bytes of one instruction. Block types are empty (0x40).

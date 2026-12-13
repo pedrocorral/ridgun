@@ -166,9 +166,6 @@ fn :: name tensor pat binder RType (RPattern, [RToken]) => RPattern [RToken]
         (PatTensor (PatVar ("_tp_" + (rtype to str elem))) k ds, rest)
       name tensor pat binder _ r =  r
 
-fn :: strip rparen [RToken]         => [RToken]
-      strip rparen (TokRParen:rest) =  rest
-      strip rparen ts               =  ts
 
 fn :: finish tensor pat with inner [RToken] RPattern [RPattern] (RPattern, [RToken]) => RPattern [RToken]
       finish tensor pat with inner popened rank_pat dim_pats (t_pat, after_t) =
@@ -1804,17 +1801,6 @@ fn :: einsum operand RExpr => String String
       einsum operand _ =  ("", "")
 
 
-
-
-
-
-
-
-
-
-
-
-
 -- ── An expression as written (ADR-0031 rule 4: names are read before operators) ──
 -- The parser decides no name and no operator: an expression with operators is `ESpine`, its
 -- operands, words and operators side by side, read later in the scope of its body (`rd read
@@ -3251,11 +3237,6 @@ fn :: syntax err tok preview [RToken] Int => String
             | "" => token text t
             | nxt => (token text t) + " " + nxt
 
-fn :: skip line spaces String Int Int => Int
-      skip line spaces s p end_p =
-        | p >= end_p => p
-        | (str char at s p) == 32 or (str char at s p) == 9 => skip line spaces s (p + 1) end_p
-        | otherwise => p
 
 fn :: decode literal underscores loop String Int Int String => String
       decode literal underscores loop s pos len acc =

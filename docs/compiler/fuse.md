@@ -106,8 +106,6 @@ Comment: consecutive statements that each bind a fused expression over tensors o
 | `fuse width name` | 938 | Gives the type name of a width code: 3 `U8`, 4 `U16`, 5 `U32`, else `U64`. | |
 | `fuse kind of pair` | 934 | Gives the kind of two operands: the second when the first is a number, else the first. | |
 | `fuse known kind` | 912 | Gives `""` for `?`, else the kind. | |
-| `fuse leaves one kind` | 1586 | Gives the one element type of the tensors a program reads; `""` when one is not known, two differ, or the program has a gather, a reduce or a count token. | No call of it is in this range. |
-| `fuse leaves one kind next` | 1579 | Continues when the kind agrees with the one found so far; else `""`. | |
 | `fuse stmt code` | 975 | Gives the code string of a `StmtLet` or `StmtMut` whose value is a `FFuse` node; else `""`. | |
 | `fuse stmt leaves` | 980 | Gives the leaves of such a statement; else `[]`. | |
 | `fuse stmt var` | 688 | Gives the name a `StmtLet` or `StmtMut` binds; else `""`. | |
@@ -195,7 +193,6 @@ A left side with an index writes the content of a tensor. `a_i = e`, with a vari
 | `is into name` | 675 | True for a name that starts with `:into:`: the mark of a write. The mark is `:into:<subs>:<a>`. | |
 | `into target` | 904 | Gives the tensor a marked statement writes (the text after the `:` that ends the subscripts of the mark); any other name is itself. | |
 | `into subs` | 909 | Gives the subscripts of a mark (the text between `:into:` and the next `:`). | |
-| `find char from` | 897 | Gives the place of the first character of code `c` from `pos`; the length when there is none. | Tail call. |
 | `into prepare stmts` | 1464 | Step 2, before the statements of a block are joined into loops: each marked `let` is replaced by what `into prepared` gives; the other statements stay. | `acc :: [...]`. Tail call. |
 | `into prepared` | 1450 | Takes the marked name, the value and the name `tmp` for a value made first (`into prepare stmts` gives `:intoval:<place in the block>:<a>`, so two such statements on one tensor in one block have two names; up to 1.0.86 the name was `:intoval:<a>` for both). For a `FFuse` value: when it is not one plain value (`into plain value`) with the subscripts of the left side, the error statement; when it reads the tensor by index (`into reads by index`), two statements: the value under the name `tmp`, then the write of that value (`t<subs>`); else the statement as it is. For `a_i = b_i` (one read, not yet a loop): a `FFuse` node `t<subs>` on `b`. Any other value: the error statement. | Tokenizes the code (`fuse toks`) up to three times. |
 | `into first` | 1445 | The first item of a pair of texts. | |

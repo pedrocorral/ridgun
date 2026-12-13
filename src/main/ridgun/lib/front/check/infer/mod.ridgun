@@ -295,8 +295,6 @@ fn :: unify IType IType ISolve => ISolve
 -- table`, typecheck).
 type IUnions = Unions (RNameMap (RNameMap Bool)) (RNameMap [Bool])
 
-fn :: no unions => IUnions
-      no unions =  Unions NameMapEmpty NameMapEmpty
 
 fn :: is member of String String IUnions => Bool
       is member of c d (Unions m _) =  name map has (name map get m d NameMapEmpty) c

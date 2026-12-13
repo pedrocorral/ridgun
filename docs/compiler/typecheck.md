@@ -139,7 +139,6 @@ Sequence masks, variables, calls (fixed, variadic, partial, tuple spread, polymo
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `count char in str` | 3308 | Counts a character in a text from `pos`. | Not a tail call (`1 + ...`); the text is one mask. |
 | `seq select type` | 2641 | The type of a sequence select on a value of unknown type, from the mask's count of `+` and of spaces. | Walks the mask twice. |
 | `decide seq select type` | 2635 | More than one `+`, or no `+` and at least one space: `TyVar "_seq"`. Else `Int`. | |
 | `select positional mask tys` | 3238 | Gives the types at the positions where the mask has `+`, up to `limit`. | Not a tail call. `rtype at` walks from the start for each position. |
