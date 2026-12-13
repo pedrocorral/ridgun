@@ -1134,48 +1134,54 @@ fn :: scoped type names [RScopedType] (RNameMap Bool) => RNameMap Bool
       scoped type names ((ScopedType _ _ (TypeDef tname _ _ _) _):ts) acc =
         scoped type names ts (name set add acc tname)
 
-fn :: field fn clash String String => Bool
-      field fn clash "" _ = False
-      field fn clash found mk = found != mk
+-- The module that declares a name, or more than one (FINDINGS E37); up to 1.1.68 the text `:<module>`
+-- or `__multi__` in a map of texts.
+type RModOwner = OwnedBy String | OwnedByMany
+
+-- A name declared in another module than `mk`, or in more than one.
+fn :: field fn clash (RNameMap RModOwner) String String => Bool
+      field fn clash owners n mk =
+        | not (name map has owners n) => False
+        | otherwise => (name map get owners n OwnedByMany) != (OwnedBy mk)
 
 fn :: str map get (RNameMap String) String => String
       str map get t s =  name map get t s ""
 
-fn :: collect collided types [RScopedType] (RNameMap String) (RNameMap Bool) => RNameMap Bool
+fn :: collect collided types [RScopedType] (RNameMap RModOwner) (RNameMap Bool) => RNameMap Bool
       collect collided types [] _ acc = acc
       collect collided types ((ScopedType (Scope m _ _) True _ _):ts) tmap acc =
         collect collided types ts tmap acc
       collect collided types ((ScopedType (Scope m _ _) False (TypeDef tname _ _ _) _):ts) tmap acc =
-        | field fn clash (str map get tmap tname) (":" + m) =>
+        | field fn clash tmap tname (":" + m) =>
           collect collided types ts tmap (name set add acc tname)
         | otherwise => collect collided types ts tmap acc
 
 fn :: str map set (RNameMap String) String String => RNameMap String
       str map set t k v =  name map put t k v
 
-fn :: fn mod map step String String String (RNameMap String) => RNameMap String
-      fn mod map step mk fname "" acc = str map set acc fname mk
-      fn mod map step mk fname prev acc =
-        | prev == mk => acc
-        | otherwise => str map set acc fname "__multi__"
+fn :: fn mod map step String String (RNameMap RModOwner) => RNameMap RModOwner
+      fn mod map step mk n acc =
+        | not (name map has acc n) => name map put acc n (OwnedBy mk)
+        | (name map get acc n OwnedByMany) == (OwnedBy mk) => acc
+        | otherwise => name map put acc n OwnedByMany
 
--- For each name the module that declares it, as `:<module>`, or `__multi__` when two modules
+-- For each name the module that declares it, `OwnedBy (:<module>)`, or `OwnedByMany` when two modules
 -- do. A name collides when another module declares it too. Built in one walk: up to 1.0.68
 -- each type, field and constructor read the whole list of types to ask it, and the time
 -- grew with the square of their number (docs/compiler/FINDINGS.md, B25).
-fn :: type mod map [RScopedType] (RNameMap String) => RNameMap String
+fn :: type mod map [RScopedType] (RNameMap RModOwner) => RNameMap RModOwner
       type mod map [] acc = acc
       type mod map ((ScopedType _ True _ _):ts) acc = type mod map ts acc
       type mod map ((ScopedType (Scope m _ _) False (TypeDef tname _ _ _) _):ts) acc =
-        type mod map ts (fn mod map step (":" + m) tname (str map get acc tname) acc)
+        type mod map ts (fn mod map step (":" + m) tname acc)
 
-fn :: field fn collided from list [RField] String (RNameMap String) (RNameMap Bool) => RNameMap Bool
+fn :: field fn collided from list [RField] String (RNameMap RModOwner) (RNameMap Bool) => RNameMap Bool
       field fn collided from list [] _ _ acc = acc
       field fn collided from list ((TypeField fname _ _):fs) mk fmap acc =
-        | field fn clash (str map get fmap fname) mk => field fn collided from list fs mk fmap (name set add acc fname)
+        | field fn clash fmap fname mk => field fn collided from list fs mk fmap (name set add acc fname)
         | otherwise => field fn collided from list fs mk fmap acc
 
-fn :: collect field fn collided [RScopedType] (RNameMap String) (RNameMap Bool) => RNameMap Bool
+fn :: collect field fn collided [RScopedType] (RNameMap RModOwner) (RNameMap Bool) => RNameMap Bool
       collect field fn collided [] _ acc = acc
       collect field fn collided ((ScopedType (Scope m _ _) _ (TypeDef _ _ _ fs) _):ts) fmap acc =
         collect field fn collided ts fmap (field fn collided from list fs (":" + m) fmap acc)
@@ -1184,17 +1190,17 @@ fn :: collect field fn collided [RScopedType] (RNameMap String) (RNameMap Bool) 
 -- in another module (the root program included): the field is then
 -- qualified like two fields of the same name (libs report 2026-11-08: a
 -- program `fn :: items` replaced the accessor `items` inside a lib).
-fn :: fn mod map [RScopedFn] (RNameMap String) => RNameMap String
+fn :: fn mod map [RScopedFn] (RNameMap RModOwner) => RNameMap RModOwner
       fn mod map [] acc = acc
       fn mod map ((ScopedFn (Scope m _ _) (FnDef fname _ _ _) _ _):fs) acc =
-        fn mod map fs (fn mod map step (":" + m) fname (str map get acc fname) acc)
+        fn mod map fs (fn mod map step (":" + m) fname acc)
 
-fn :: field mod map fields [RField] String (RNameMap String) => RNameMap String
+fn :: field mod map fields [RField] String (RNameMap RModOwner) => RNameMap RModOwner
       field mod map fields [] _ acc = acc
       field mod map fields ((TypeField fname _ _):fs) mk acc =
-        field mod map fields fs mk (fn mod map step mk fname (str map get acc fname) acc)
+        field mod map fields fs mk (fn mod map step mk fname acc)
 
-fn :: field mod map [RScopedType] (RNameMap String) => RNameMap String
+fn :: field mod map [RScopedType] (RNameMap RModOwner) => RNameMap RModOwner
       field mod map [] acc = acc
       field mod map ((ScopedType (Scope m _ _) _ (TypeDef _ _ _ fs) _):ts) acc =
         field mod map ts (field mod map fields fs (":" + m) acc)
@@ -1230,7 +1236,7 @@ fn :: collect collided fns fast [RScopedFn] (RNameMap String) (RNameMap Bool) =>
 fn :: prelude shadowed fns [RScopedFn] (RNameMap Bool) (RNameMap Bool) => RNameMap Bool
       prelude shadowed fns [] _ acc = acc
       prelude shadowed fns ((ScopedFn (Scope m _ _) (FnDef fname _ _ _) _ _):fs) names acc =
-        | ((mod key of m) == "prelude") and (name set has names fname) => prelude shadowed fns fs names (name set add acc ("prelude:" + fname))
+        | ((mod key of m) == "prelude") and (name set has names fname) => prelude shadowed fns fs names (name set add acc fname)
         | otherwise => prelude shadowed fns fs names acc
 
 fn :: non prelude fn names [RScopedFn] (RNameMap Bool) => RNameMap Bool
@@ -1240,34 +1246,43 @@ fn :: non prelude fn names [RScopedFn] (RNameMap Bool) => RNameMap Bool
         | otherwise => non prelude fn names fs (name set add acc fname)
 
 -- A prelude function never collides (FR-COMP-024): another module's function keeps its plain name, and the
--- prelude's is renamed `prelude.<name>` (marked `prelude:<name>` here) and found only in the last tier.
-fn :: collect collided fns [RScopedFn] [RScopedFn] (RNameMap Bool) => RNameMap Bool
+-- prelude's is renamed `prelude.<name>` (the second set of `RCollidedFns`) and found only in the last tier.
+fn :: collect collided fns [RScopedFn] [RScopedFn] (RNameMap Bool) => RCollidedFns
       collect collided fns fs _ acc =
-        base = collect collided fns fast fs NameMapEmpty acc
-        prelude shadowed fns fs (non prelude fn names fs NameMapEmpty) base
+        CollidedFns (collect collided fns fast fs NameMapEmpty acc) (prelude shadowed fns fs (non prelude fn names fs NameMapEmpty) NameMapEmpty)
 
-fn :: collect ctors collided from vars String [RVariant] (RNameMap String) (RNameMap Bool) => RNameMap Bool
+fn :: collided fn names RCollidedFns => RNameMap Bool
+      collided fn names (CollidedFns c _) =  c
+
+-- The name of a function after the module pass (`canon scoped name`); a prelude function a function of
+-- another module shadows is `prelude.<name>`.
+fn :: canon fn name String String RCollidedFns => String
+      canon fn name m name (CollidedFns collided hidden) =
+        | ((mod key of m) == "prelude") and (name set has hidden name) => "prelude." + name
+        | otherwise => canon scoped name m name collided
+
+fn :: collect ctors collided from vars String [RVariant] (RNameMap RModOwner) (RNameMap Bool) => RNameMap Bool
       collect ctors collided from vars _ [] _ acc = acc
       collect ctors collided from vars m ((TypeVariant c _):vs) cmap acc =
-        | field fn clash (str map get cmap c) (":" + m) =>
+        | field fn clash cmap c (":" + m) =>
           collect ctors collided from vars m vs cmap (name set add acc c)
         | otherwise => collect ctors collided from vars m vs cmap acc
       collect ctors collided from vars m ((TypeMember _):vs) cmap acc =  collect ctors collided from vars m vs cmap acc
 
-fn :: collect collided ctors [RScopedType] (RNameMap String) (RNameMap Bool) => RNameMap Bool
+fn :: collect collided ctors [RScopedType] (RNameMap RModOwner) (RNameMap Bool) => RNameMap Bool
       collect collided ctors [] _ acc = acc
       collect collided ctors ((ScopedType _ True _ _):ts) cmap acc = collect collided ctors ts cmap acc
       collect collided ctors ((ScopedType (Scope m _ _) False (TypeDef _ _ vs _) _):ts) cmap acc =
         acc1 = collect ctors collided from vars m vs cmap acc
         collect collided ctors ts cmap acc1
 
-fn :: ctor mod map vars [RVariant] String (RNameMap String) => RNameMap String
+fn :: ctor mod map vars [RVariant] String (RNameMap RModOwner) => RNameMap RModOwner
       ctor mod map vars [] _ acc = acc
       ctor mod map vars ((TypeVariant c _):vs) mk acc =
-        ctor mod map vars vs mk (fn mod map step mk c (str map get acc c) acc)
+        ctor mod map vars vs mk (fn mod map step mk c acc)
       ctor mod map vars ((TypeMember _):vs) mk acc =  ctor mod map vars vs mk acc
 
-fn :: ctor mod map [RScopedType] (RNameMap String) => RNameMap String
+fn :: ctor mod map [RScopedType] (RNameMap RModOwner) => RNameMap RModOwner
       ctor mod map [] acc = acc
       ctor mod map ((ScopedType _ True _ _):ts) acc = ctor mod map ts acc
       ctor mod map ((ScopedType (Scope m _ _) False (TypeDef _ _ vs _) _):ts) acc =
@@ -1283,7 +1298,6 @@ fn :: is single variant alias RTypeDef (RNameMap Bool) => Bool
 fn :: canon scoped name String String (RNameMap Bool) => String
       canon scoped name "" "main" _ = "main"
       canon scoped name m name collided =
-        | ((mod key of m) == "prelude") and (name set has collided ("prelude:" + name)) => "prelude." + name
         | name set has collided name => (mod key of m) + "." + name
         | otherwise => name
 
@@ -1608,10 +1622,10 @@ fn :: build field map [RScopedType] (RNameMap Bool) => [RModAlias]
       build field map ((ScopedType (Scope m _ _) _ (TypeDef _ _ _ fs) _):ts) collided_fields =
         (build field entries for mod m fs collided_fields) :: (build field map ts collided_fields)
 
-fn :: build fn map [RScopedFn] (RNameMap Bool) => [RModAlias]
+fn :: build fn map [RScopedFn] RCollidedFns => [RModAlias]
       build fn map [] _ = []
       build fn map ((ScopedFn (Scope m _ _) (FnDef fname _ _ _) _ _):fs) collided_fns =
-        canon_fn = canon scoped name m fname collided_fns
+        canon_fn = canon fn name m fname collided_fns
         mk = mod key of m
         [ModAlias (mk + "." + fname) canon_fn] :: (build fn map fs collided_fns)
 
@@ -1620,81 +1634,34 @@ fn :: aliases to str map [RModAlias] (RNameMap String) => RNameMap String
       aliases to str map ((ModAlias k v):rest) acc =
         aliases to str map rest (str map put acc k v)
 
-fn :: mark collided multi (RNameMap Bool) (RNameMap String) => RNameMap String
-      mark collided multi NameMapEmpty acc = acc
-      mark collided multi (NameMapNode _ c _ l r) acc =
-        mark collided multi r (mark collided multi l (str map set acc c "__multi__"))
+-- The names some module declares, each a set (FINDINGS E37): the name of each alias `<module>.<name>`,
+-- the names that collided, the constructors of the types. A name not seen where it is used, but declared
+-- somewhere, is said as not seen. Up to 1.1.68 each was a map to the module of the name, or to the text
+-- `__multi__` for a name of two modules or one collided, values nothing read; and beside them were
+-- `add word mod step`, `add word mod one` and `add split ident word mod`, with a value `__builtin__`,
+-- which nothing called.
+fn :: add collided names (RNameMap Bool) (RNameMap Bool) => RNameMap Bool
+      add collided names NameMapEmpty acc = acc
+      add collided names (NameMapNode _ c _ l r) acc =
+        add collided names r (add collided names l (name set add acc c))
 
-fn :: add single mod step String String String (RNameMap String) => RNameMap String
-      add single mod step m base "" acc = str map set acc base m
-      add single mod step m base prev acc =
-        | prev == m => acc
-        | otherwise => str map set acc base "__multi__"
+fn :: declared alias names [RModAlias] (RNameMap Bool) => RNameMap Bool
+      declared alias names [] acc = acc
+      declared alias names ((ModAlias k _):rest) acc =
+        | str contains k "." => declared alias names rest (name set add acc (ident base name k))
+        | otherwise => declared alias names rest acc
 
-fn :: add single mod entry String String String (RNameMap String) => RNameMap String
-      add single mod entry m base canon acc =
-        | canon != base => str map set acc base "__multi__"
-        | otherwise =>
-          prev = str map get acc base
-          add single mod step m base prev acc
+fn :: add declared ctors [RVariant] (RNameMap Bool) => RNameMap Bool
+      add declared ctors [] acc = acc
+      add declared ctors ((TypeVariant c _):vs) acc =  add declared ctors vs (name set add acc c)
+      add declared ctors (_:vs) acc =  add declared ctors vs acc
 
-fn :: build single mod map [RModAlias] (RNameMap String) => RNameMap String
-      build single mod map [] acc = acc
-      build single mod map ((ModAlias k v):rest) acc =
-        | str contains k "." =>
-          m = ident mod prefix k
-          base = ident base name k
-          build single mod map rest (add single mod entry m base v acc)
-        | otherwise => build single mod map rest acc
-
-fn :: add ctor single variants String Bool [RVariant] (RNameMap Bool) (RNameMap String) => RNameMap String
-      add ctor single variants _ _ [] _ acc = acc
-      add ctor single variants mk True ((TypeVariant c _):vs) collided_ctors acc =
-        add ctor single variants mk True vs collided_ctors (str map set acc c "__multi__")
-      add ctor single variants mk False ((TypeVariant c _):vs) collided_ctors acc =
-        | name set has collided_ctors c =>
-          add ctor single variants mk False vs collided_ctors (str map set acc c "__multi__")
-        | otherwise =>
-          add ctor single variants mk False vs collided_ctors (add single mod entry mk c c acc)
-      add ctor single variants mk any_tier ((TypeMember _):vs) collided_ctors acc =
-        add ctor single variants mk any_tier vs collided_ctors acc
-
-fn :: build ctor single map [RScopedType] (RNameMap Bool) (RNameMap Bool) (RNameMap String) => RNameMap String
-      build ctor single map [] _ _ acc = acc
-      build ctor single map ((ScopedType (Scope m _ _) is_exp tdef _):ts) all_ts collided_ctors acc =
-        | is single variant alias tdef all_ts =>
-          build ctor single map ts all_ts collided_ctors acc
+fn :: declared ctor names [RScopedType] (RNameMap Bool) (RNameMap Bool) => RNameMap Bool
+      declared ctor names [] _ acc = acc
+      declared ctor names ((ScopedType _ _ tdef _):ts) all_ts acc =
+        | is single variant alias tdef all_ts => declared ctor names ts all_ts acc
         | otherwise => tdef ->
-          | TypeDef _ _ vs _ =>
-            mk = mod key of m
-            acc1 = add ctor single variants mk is_exp vs collided_ctors acc
-            build ctor single map ts all_ts collided_ctors acc1
-
-fn :: add word mod step String String String (RNameMap String) => RNameMap String
-      add word mod step w mk "" acc = str map set (str map set acc (mk + "." + w) "1") w mk
-      add word mod step _ _ "__builtin__" acc = acc
-      add word mod step w mk prev acc =
-        | prev == mk => acc
-        | otherwise => str map set (str map set acc (mk + "." + w) "1") w "__multi__"
-
-fn :: add word mod one String String (RNameMap String) => RNameMap String
-      add word mod one "" _ acc = acc
-      add word mod one w "__builtin__" acc = str map set acc w "__builtin__"
-      add word mod one w mk acc =
-        prev = str map get acc w
-        add word mod step w mk prev acc
-
-fn :: add split ident word mod String Int Int Int String (RNameMap String) => RNameMap String
-      add split ident word mod s start pos len mk acc =
-        | pos >= len and start >= len => acc
-        | pos >= len => add word mod one (str slice s start len) mk acc
-        | (str char at s pos) == 95 and pos > start =>
-          acc1 = add word mod one (str slice s start pos) mk acc
-          add split ident word mod s (pos + 1) (pos + 1) len mk acc1
-        | (str char at s pos) == 95 =>
-          add split ident word mod s (pos + 1) (pos + 1) len mk acc
-        | otherwise =>
-          add split ident word mod s start (pos + 1) len mk acc
+          | TypeDef _ _ vs _ => declared ctor names ts all_ts (add declared ctors vs acc)
 
 fn :: ctx type bst RModCtx => RNameMap String
       ctx type bst (ModCtx _ _ _ tb _ _ _ _ _ _ _ _ _ _) = tb
@@ -1791,7 +1758,7 @@ fn :: lookup in ctx scope RModCtx String (RNameMap String) => RNameRead
             | hit => hit
         | hit => hit
 
-fn :: ctx type single RModCtx => RNameMap String
+fn :: ctx type single RModCtx => RNameMap Bool
       ctx type single (ModCtx _ _ _ _ ts _ _ _ _ _ _ _ _ _) = ts
 
 fn :: resolve one type ident ctx String String RModCtx RAliasTable => String
@@ -2018,7 +1985,7 @@ fn :: scoped fn scope RScopedFn => RScope
 fn :: ctx ctor bst RModCtx => RNameMap String
       ctx ctor bst (ModCtx _ _ _ _ _ cb _ _ _ _ _ _ _ _) = cb
 
-fn :: ctx ctor single RModCtx => RNameMap String
+fn :: ctx ctor single RModCtx => RNameMap Bool
       ctx ctor single (ModCtx _ _ _ _ _ _ cs _ _ _ _ _ _ _) = cs
 
 fn :: resolve ctor ident ctx String String RModCtx RAliasTable => RNameRead
@@ -2053,7 +2020,7 @@ fn :: rewrite pat list ctx [RPattern] String RModCtx RAliasTable => [RPattern]
       rewrite pat list ctx (p:ps) cur_mod ctx aliases =
         [rewrite pat ctx p cur_mod ctx aliases] :: (rewrite pat list ctx ps cur_mod ctx aliases)
 
-fn :: ctx ff single RModCtx => RNameMap String
+fn :: ctx ff single RModCtx => RNameMap Bool
       ctx ff single (ModCtx _ _ _ _ _ _ _ _ _ _ ffs _ _ _) = ffs
 
 fn :: ctx fn bst RModCtx => RNameMap String
@@ -2106,7 +2073,7 @@ fn :: resolve lower ident String String (RNameMap Bool) RModCtx RAliasTable [RMo
           | v1 =>
             (lookup scoped fn or field ctx v1 special_ff) ->
               | NameNone and (is grammar word v1) => NameKey v1
-              | NameNone and ((str map get (ctx ff single special_ff) v1) != "") => NameFault (unseen fault v1 False)
+              | NameNone and (name set has (ctx ff single special_ff) v1) => NameFault (unseen fault v1 False)
               | NameNone => NameKey v1
               | in_scope => in_scope
 
@@ -2121,7 +2088,7 @@ fn :: rewrite lambda args [RExpr] String (RNameMap Bool) RModCtx RAliasTable [RM
       rewrite lambda args (p:rest) cur_mod locals special_ff aliases ctor_map fn_map field_map =
         [p] :: (rewrite lambda args rest cur_mod locals special_ff aliases ctor_map fn_map field_map)
 
-fn :: ctx field single RModCtx => RNameMap String
+fn :: ctx field single RModCtx => RNameMap Bool
       ctx field single (ModCtx _ _ _ _ _ _ _ _ _ fls _ _ _ _) = fls
 
 fn :: resolve field str String String RModCtx RAliasTable => RNameRead
@@ -2184,7 +2151,7 @@ fn :: unimported longest [String] [RExpr] Int [RArityEntry] RModCtx => RNameRead
 
 fn :: lookup any unimported ff String RModCtx => RNameRead
       lookup any unimported ff base ctx =
-        | (str map get (ctx ff single ctx) base) != "" => NameFault (unseen fault base False)
+        | name set has (ctx ff single ctx) base => NameFault (unseen fault base False)
         | otherwise => NameNone
 
 fn :: finish scoped mod call String [RExpr] String (RNameMap Bool) RModCtx RAliasTable [RModAlias] [RModAlias] [RModAlias] (RNameRead, [RExpr], [RExpr]) => RExpr
@@ -3399,7 +3366,7 @@ fn :: rewrite fn cases [RFnCase] String RModCtx RAliasTable [RModAlias] [RModAli
 
 fn :: rewrite scoped fn String String [String] String [RFnCase] RModCtx RRewriteEnv => RFnDef
       rewrite scoped fn m fname ps ret cs sp1 (RewriteEnv _ collided_fns aliases ctor_map fn_map field_map _) =
-        canon_fn = canon scoped name m fname collided_fns
+        canon_fn = canon fn name m fname collided_fns
         ps1 = rewrite type str list ctx ps m sp1 aliases
         ret1 = rewrite type str ctx ret m sp1 aliases
         cs1 = rewrite fn cases cs m sp1 aliases ctor_map fn_map field_map
@@ -3579,7 +3546,7 @@ fn :: rewrite and merge fns cached [RScopedFn] (Maybe String) RModCtx (RNameMap 
 
 -- The program: its functions, its types, the places of its declarations, and the errors found while
 -- they were read (the declarations, the imports, the private names used where they are not seen).
-fn :: resolve scoped state finish ([RTypeDef], (RNameMap RModCtx)) [RScopedFn] RModCtx (RNameMap Bool) (RNameMap Bool) RAliasTable [RModAlias] [RModAlias] [RModAlias] [RModAlias] [ROpaqueName] [RError] [RDeclPlace] [RError] => RProgram
+fn :: resolve scoped state finish ([RTypeDef], (RNameMap RModCtx)) [RScopedFn] RModCtx RCollidedFns (RNameMap Bool) RAliasTable [RModAlias] [RModAlias] [RModAlias] [RModAlias] [ROpaqueName] [RError] [RDeclPlace] [RError] => RProgram
       resolve scoped state finish (tys_out, cache1) s_fns init_ctx collided_fns collided_fields aliases type_map ctor_map fn_map field_map opq exp_errs type_places faults =
         fns_out, opq_errs = rewrite and merge fns cached s_fns Nothing init_ctx cache1 (RewriteEnv init_ctx collided_fns aliases ctor_map fn_map field_map opq) [] NameMapEmpty NameMapEmpty []
         Program fns_out tys_out (decl places s_fns collided_fns type_places) (faults :: exp_errs :: opq_errs)
@@ -3591,7 +3558,7 @@ fn :: resolve scoped state encoded [RScopedFn] [RScopedType] [RModAlias] RAliasT
         base_tmap = build base type map c_tys tnames collided_types
         type_map = build alias type map c_tys tnames collided_types aliases base_tmap (aliases to str map base_tmap NameMapEmpty)
         tb = aliases to str map type_map NameMapEmpty
-        ts = mark collided multi collided_types (build single mod map type_map NameMapEmpty)
+        ts = add collided names collided_types (declared alias names type_map NameMapEmpty)
         s_tys = with members c_tys aliases (ModCtx [] [] [] tb ts NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty (DeclEntries NameMapEmpty NameMapEmpty)) NameMapEmpty
         collided_fields = collect field fn collided s_tys (fn mod map s_fns NameMapEmpty) (collect collided fields s_tys NameMapEmpty)
         collided_fns = collect collided fns s_fns s_fns NameMapEmpty
@@ -3600,12 +3567,12 @@ fn :: resolve scoped state encoded [RScopedFn] [RScopedType] [RModAlias] RAliasT
         field_map = build field map s_tys collided_fields
         fn_map = build fn map s_fns collided_fns
         cb = aliases to str map ctor_map NameMapEmpty
-        cs = build ctor single map s_tys tnames collided_ctors ts
+        cs = declared ctor names s_tys tnames ts
         fb = aliases to str map fn_map NameMapEmpty
         flb = aliases to str map field_map NameMapEmpty
-        fls = mark collided multi collided_fields (build single mod map field_map NameMapEmpty)
-        ffs0 = build single mod map field_map (build single mod map fn_map NameMapEmpty)
-        ffs = mark collided multi collided_fields (mark collided multi collided_fns ffs0)
+        fls = add collided names collided_fields (declared alias names field_map NameMapEmpty)
+        ffs0 = declared alias names field_map (declared alias names fn_map NameMapEmpty)
+        ffs = add collided names collided_fields (add collided names (collided fn names collided_fns) ffs0)
         all_scope = (scope name entries s_fns) :: (scope field entries s_tys)
         init_ctx = ModCtx [] [] [] tb ts cb cs fb flb fls ffs (build prep trie all_scope 0 NameMapEmpty) NameMapEmpty (DeclEntries (fn decl entries s_fns NameMapEmpty) (field decl entries s_tys NameMapEmpty))
         ty_res = rewrite and merge types cached s_tys tnames Nothing init_ctx NameMapEmpty init_ctx collided_types collided_fields aliases [] NameMapEmpty

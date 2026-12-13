@@ -99,7 +99,11 @@ type RAliasRel = AliasRel (RNameMap [String]) (RNameMap Bool)
 -- of the aliases also met them.
 type RAliasTable = AliasTable RAliasRel RAliasRel RAliasRel RAliasRel
 
-type RModCtx = ModCtx [String] [String] [String] (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap RPrepWord) (RNameMap String) RDeclEntries
+-- Fields 5, 7, 10 and 11: the names of types, of constructors, of fields, and of fields and functions,
+-- that some module declares, each a set (FINDINGS E37); a name not seen where it is used but declared
+-- somewhere is said as not seen, not as unknown. Up to 1.1.68 each was a map to the module that declares
+-- the name or to the text `__multi__`, values nothing read.
+type RModCtx = ModCtx [String] [String] [String] (RNameMap String) (RNameMap Bool) (RNameMap String) (RNameMap Bool) (RNameMap String) (RNameMap String) (RNameMap Bool) (RNameMap Bool) (RNameMap RPrepWord) (RNameMap String) RDeclEntries
 
 -- The entry of the reading of each declaration of the program: its functions, then its fields, each
 -- by the key of its module and its name (`m.name`, the keys of the maps of functions and of fields).
@@ -120,7 +124,12 @@ type RDeclEntries = DeclEntries (RNameMap RArityEntry) (RNameMap RArityEntry)
 --     `merge fn def scoped fast` gives apart in a call that is its last act.
 -- What the walk needs and never changes is one value: the base context, the function names that
 -- collide, the aliases, the maps of constructors, functions and fields, the opaque names.
-type RRewriteEnv = RewriteEnv RModCtx (RNameMap Bool) RAliasTable [RModAlias] [RModAlias] [RModAlias] [ROpaqueName]
+-- The names of functions that need their module (FINDINGS E37): those two modules declare (`<module>.<name>`),
+-- and the prelude functions a function of another module shadows (`prelude.<name>`, found only in the last
+-- tier, FR-COMP-024). Up to 1.1.68 one set held both, the second as `prelude:<name>`.
+type RCollidedFns = CollidedFns (RNameMap Bool) (RNameMap Bool)
+
+type RRewriteEnv = RewriteEnv RModCtx RCollidedFns RAliasTable [RModAlias] [RModAlias] [RModAlias] [ROpaqueName]
 
 -- The scopes in which the normalization reads the bodies (ADR-0031 rule 1, names-inventory 1.2):
 -- the module key of each function by its name after the module pass (a lifted lambda has the one

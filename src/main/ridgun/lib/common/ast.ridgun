@@ -260,8 +260,9 @@ type RTypeDef = TypeDef String [String] [RVariant] [RField]
 type RProgram = Program [RFnDef] [RTypeDef] [RDeclPlace] [RError]
 
 -- What holds an error (FINDINGS E37): a function, by its name (`in function 'f'`); a type declaration,
--- by its name (`in type 'T'`, FINDINGS A107); nothing yet, an error of the code of a processor operation
--- that `hold gen errors` gives to the function whose body was written. Up to 1.1.68 a text: the name of
+-- by its name (`in type 'T'`, FINDINGS A107); nothing: an error found while the declarations were read
+-- (`program faults`, said as it is), or an error of the code of a processor operation not yet given to
+-- the function whose body was written (`hold gen errors`). Up to 1.1.68 a text: the name of
 -- the function, `type ` and the name of the type, or the empty text.
 type RHolder = HeldByFn String | HeldByType String | HeldByNone
 

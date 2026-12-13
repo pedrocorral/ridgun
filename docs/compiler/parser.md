@@ -1053,17 +1053,17 @@ The section resolves names across modules. The alias table (`RAliasTable`) holds
 | `field mod map` | 4488 | Builds the same map for the field names of every scoped type (`field mod map fields`). | One walk of the types. A type with the Bool field True is not left out here. |
 | `field mod map fields` | 4483 | Records each field name of one type with the module key (`fn mod map step`). | Tail call. |
 | `collect collided fields` | 4494 | Collects, over all scoped types, the field names that two modules have: builds the map of `field mod map` and runs `collect field fn collided` with it. | Two walks of the types and their fields. |
-| `fn mod map` | 4478 | Builds a map from function name to `":" + module`, or `"__multi__"` when two modules have the name. Comment: a field that clashes with a function of the same name in another module is qualified like two fields of one name (libs report 2026-11-08: a program `fn :: items` replaced the accessor `items` inside a lib). | One pass over the functions. |
-| `fn mod map step` | 4447 | Sets the entry for a name: the module when there was none, `"__multi__"` when the previous module is another one. | |
-| `field fn clash` | 4428 | True when the map has an entry for the field name and it is not the field's module. | |
+| `fn mod map` | 4478 | Builds a map from function name to the module that declares it, `OwnedBy (":" + module)`, or `OwnedByMany` when two modules have the name (`RModOwner`, FINDINGS E37; up to 1.1.68 the texts `:<module>` and `__multi__`). Comment: a field that clashes with a function of the same name in another module is qualified | One pass over the functions. |
+| `fn mod map step` | 4447 | Sets the owner of a name: `OwnedBy` the module when there was none, `OwnedByMany` when another module had it | |
+| `field fn clash` | 4428 | True when the map has an owner for the name and it is not `OwnedBy` the given module | |
 | `field fn collided from list` | 4463 | Collects the fields of one type whose name a function of another module has. | |
 | `collect field fn collided` | 4469 | Collects those fields over all scoped types. | |
 | `is special top fn` | 4416 | True for `main`, the entry of a program (up to 1.1.68 also a name between `__` and `__` or `:` and `:`, `is internal form`). | |
 | `collect collided fns fast` | 4511 | Collects the names of functions that two modules define. Skips the special names and the prelude's functions. Uses a map of names seen and a set of names collected. | One pass over the functions. |
 | `collect collided fns step` | 4502 | First time a name is seen: records its module. Seen in another module: adds the name to the set of collided names. | Up to 1.1.50 the names were also a list in front of the set (ADR-0018 note of 1.1.51). |
-| `collect collided fns` | 4535 | Gives the set of the collided function names, with a `prelude:<name>` mark for each prelude function that another module also defines. Comment (FR-COMP-024): a prelude function never collides; the other module keeps the plain name, the prelude's is renamed `prelude.<name>` and found only in the last tier. | The second parameter is not used. |
+| `collect collided fns` | 4535 | Gives the names of functions that need their module (`RCollidedFns`): the collided ones, and apart the prelude functions that a function of another module also defines (`prelude shadowed fns`; up to 1.1.68 in the same set as `prelude:<name>`). Comment (FR-COMP-024): a prelude function never collides; the prelude's is renamed `prelude.<name>` and found only in the last tier | The second parameter is not used. |
 | `non prelude fn names` | 4527 | Gives the set of names of the functions that are not in the prelude. | |
-| `prelude shadowed fns` | 4521 | Adds `"prelude:" + name` for each prelude function whose name is in the set. | `name set add` on the set of collided names. |
+| `prelude shadowed fns` | 4521 | Adds the name of each prelude function whose name is in the set of the names of other modules | `name set add` on the set of collided names. |
 | `ctor mod map` | 4561 | Builds the same map for the constructors of every scoped type whose Bool field is False (`ctor mod map vars`). | One walk of the types. |
 | `ctor mod map vars` | 4555 | Records each constructor of one type with the module key (`fn mod map step`). | Tail call. |
 | `ctor count map` | 4793 | Builds a map from the key `<constructor>`, a line break, `<module>` to the number of types of that module that have the constructor. A type with the Bool field True is left out. | One walk of the types. |
@@ -1072,7 +1072,7 @@ The section resolves names across modules. The alias table (`RAliasTable`) holds
 | `count or zero` | 4742 | Gives 0 for a number below 0 (a lookup that found nothing), else the number. | Comment: `max int` is of the analyzer, which the parser does not import. |
 | `collect ctors collided from vars` | 4540 | Collects the constructors of one type whose entry in the map of `ctor mod map` is not the module of the type. | One search for each constructor. |
 | `collect collided ctors` | 4548 | Collects those constructors over all scoped types with Bool field False. | One walk of the types. |
-| `canon scoped name` | 4574 | Gives the final name of a name of module `m`: `main` and the two error names stay; a prelude name marked `prelude:<name>` becomes `prelude.<name>`; a collided name becomes `<module key>.<name>`; else the name. | One search of the set of collided names for each name (ADR-0018 note of 1.1.51). |
+| `canon scoped name` | 4574 | Gives the final name of a name of module `m`: `main` stays; a collided name becomes `<module>.<name>`. For a function, `canon fn name` first gives `prelude.<name>` to a prelude function another module shadows | One search of the set of collided names for each name (ADR-0018 note of 1.1.51). |
 | `build base type map` | 4583 | Builds `ModAlias "<module key>.<type>" <final name>` for each scoped type that is not a single variant alias. | Waits for the call: `[ModAlias ...] :: (build base type map ts ...)`. Depth: the number of types. |
 | `resolve target type alias` | 4716 | Resolves the target of a type alias: expands the module alias, then calls the step. | |
 | `resolve target type step` | 4707 | Dotted name: its entry in the base type map, or the name. Plain name: `lookup in mod scope`, or the name. | |
@@ -1100,30 +1100,24 @@ The section resolves names across modules. The alias table (`RAliasTable`) holds
 | `collect pat list bound vars` | 2656 | Does the same for a list of patterns. | |
 | `collect where bound vars` | 2558 | Adds the names bound by `where` bindings (those with a name) to the accumulator. | `[v] :: acc` in front of the accumulator. |
 | `aliases to str map` | 4818 | Puts each `ModAlias key value` of a linear list into an `RNameMap String`. | One pass. |
-| `add single mod step` | 4828 | Sets the module of a base name: the module when none was set, `"__multi__"` when another module was set. | |
-| `add single mod entry` | 4834 | Marks the base name `"__multi__"` when the canonical name differs from the base; else calls the step. | |
-| `build single mod map` | 4841 | From a linear map with keys `<module>.<base>`, builds a map from base name to the one module that has it, or `"__multi__"`. | One pass. |
-| `mark collided multi` | 4823 | Sets each name of a set to `"__multi__"` in the map. |  |
-| `add ctor single variants` | 4850 | Adds the constructors of one type to the single-module map. With the Bool True, or for a collided constructor, the entry is `"__multi__"`. | One search of the set of collided constructors for each constructor. |
-| `build ctor single map` | 4862 | Builds the single-module map of constructors over all scoped types that are not single variant aliases. | `is single variant alias` reads the set of the type names: one search for each type. |
-| `add word mod step` | 4873 | Records a word of a function name: sets `<module>.<word>` to `"1"` and the word to the module, or to `"__multi__"` when another module has the word. A `"__builtin__"` word stays. | |
-| `add word mod one` | 4880 | Ignores the empty word. A built-in word is set to `"__builtin__"`. Else reads the previous entry and calls the step. | |
-| `add split ident word mod` | 4887 | Splits an identifier at each `_` and records each word with `add word mod one`. | Walks the characters of the name. |
-| `build builtin word mod map` | 5327 | Records the words of every built-in name (from the arity entries) as `"__builtin__"`. | |
+| `declared alias names` | 4841 | From the aliases `<module>.<base>`, the set of the base names (up to 1.1.68 `build single mod map`, a map to the module of each base or `__multi__`, whose values nothing read) | One pass. |
+| `add collided names` | 4823 | Adds each name of a set to a set of the names some module declares (up to 1.1.68 `mark collided multi`, which set each to `__multi__` in a map whose values nothing read) |  |
+| `add declared ctors` | 4850 | Adds the constructors of one type to a set | One search of the set of collided constructors for each constructor. |
+| `declared ctor names` | 4862 | The set of the constructors of all scoped types that are not single variant aliases, beside the names it starts with | `is single variant alias` reads the set of the type names: one search for each type. |
 | `build fn word mod map` | 5333 | Records the words of the base name of every scoped function with its module key. | One pass over the functions. |
 | `ctx own` | 4983 | Gives field 1 of `ModCtx`: the own modules. | |
 | `ctx direct` | 4980 | Gives field 2: the direct imports. | |
 | `ctx trans` | 4977 | Gives field 3: the transitive imports. | |
 | `ctx vis set` | 5393 | Gives field 4: the set of visible modules. | |
 | `ctx type bst` | 4899 | Gives field 5: the type map. | |
-| `ctx type single` | 4994 | Gives field 6: the single-module map of types. | |
+| `ctx type single` | 4994 | Gives field 5: the set of the names of types some module declares | |
 | `ctx ctor bst` | 5217 | Gives field 7: the constructor map. | |
-| `ctx ctor single` | 5220 | Gives field 8: the single-module map of constructors. | |
+| `ctx ctor single` | 5220 | Gives field 7: the set of the names of constructors some module declares | |
 | `ctx fn bst` | 5257 | Gives field 9: the function map. | |
 | `ctx decl entries` | 6326 | Gives field 14: the entries of the declarations of the program by module (`DeclEntries`). | |
 | `ctx field bst` | 5260 | Gives field 10: the field map. | |
-| `ctx field single` | 5322 | Gives field 11: the single-module map of fields. | |
-| `ctx ff single` | 5254 | Gives field 12: the single-module map of functions and fields. | |
+| `ctx field single` | 5322 | Gives field 10: the set of the names of fields some module declares | |
+| `ctx ff single` | 5254 | Gives field 11: the set of the names of fields and functions some module declares | |
 | `ctx word mod` | 5706 | Gives field 13: the word-to-module map. | |
 | `lookup all mod keys bst` | 4908 | For each module of a list, looks up `<module>.<ident>` in an `RNameMap String` and collects the values found (`add tier hit`). Since 1.1.51 `lookup in mod scope` uses it too; its twin on a linear list, `lookup all mod keys`, is gone. | One map search for each module. |
 | `lookup all mod keys bst step` | 4902 | Goes on with `lookup all mod keys bst`; adds the value found when it is not `""` (`add tier hit`). |  |
@@ -1157,7 +1151,6 @@ Type declared here: `RRewriteEnv = RewriteEnv base_ctx collided_fns aliases ctor
 | `ident has word part` | 8780 | True when `word` is the whole name or one of its words between underscores (start, middle or end). | |
 | `fn map has vis word part` | 8784 | True when a key of the linear function map belongs to a visible module and its base name has the word as a part. | Walks the whole function map. |
 | `mod list has word part` | 5709 | True when the word map has `<module>.<word>` for a module of the list. | |
-| `scope has word part dispatch` | 5715 | Takes the word's entry in the word map. No entry: False. `"__builtin__"`: True. `"__multi__"`: checks the own, direct, transitive and prelude modules. One module: True when it is visible. | The function map parameter is not used. |
 | `scope has word part ctx` | 5724 | True when a word is part of a function name that is in scope. | |
 | `compute mod ctx` | 5058 | Takes a module, the aliases and a base `ModCtx`. Gives a `ModCtx` with the module's own, direct and transitive modules, the nine maps of the base, the tree of words of the names of the program (`build prep trie`, made once in `init ctx`), and the modules its prefixes name (`module prefixes of`, 1.1.38). | |
 | `module prefixes of` | 4944 | The modules the prefixes written in a module name: its import aliases (`import inner as i`: `i` is `inner`), from the keys `<file>.<alias>` of the alias table, which `expand mod alias` reads. The reader resolves `i.inner value` by it; up to 1.1.37 only the rewrite after the reading knew the alias (FINDINGS E18). | Goes down the tree of the values only where the keys that start with `<file>.` are (`module prefixes in`): the tree is in the order of the texts, so those keys are one run of it (ADR-0018 note of 1.1.51). Up to 1.1.50 every alias of the program was read for each file. |
@@ -1170,7 +1163,6 @@ Type declared here: `RRewriteEnv = RewriteEnv base_ctx collided_fns aliases ctor
 | `lookup mod ctx cache` | 5076 | Looks for the context of a file in the cache, a map by the path of the file (`name map find`). Gives `(True, ctx)` or `(False, an empty ModCtx)`. | One search (ADR-0018 note of 1.1.51). Up to 1.1.50 the cache was a list of `ModCtxEntry` that each new file walked. |
 | `get or compute mod ctx step` | 5069 | Found: gives the context and the cache. Not found: computes the context and adds it to the cache. | `name map put` of the context under the path of its file. |
 | `get or compute mod ctx` | 5080 | Gives the `ModCtx` of a module and the cache, computing the context when the cache does not have it. | |
-| `is in ctx sp set` | 5656 | True when a name needs scope resolution: several modules have it, or one module that is not visible: alternatives on the entry of the function-or-field single map (`""`: False; `"__multi__"`: True; 1.1.12 joins `is in ctx sp step`). | |
 | `resolve lower ident` | 5508 | Resolves a lower-case name and gives an `RNameRead`. A local is its key. Dotted: the function map, the field map, `name through module` on each, else the name. Plain: the tiers (`lookup scoped fn or field ctx`); with no hit a reserved word is itself, a name that some module has is the error of a name not imported (`unseen fault`), any other name is itself. `rewrite expr` makes it `EVar` or `EError` (`var of read`). Up to 1.1.58 `"__unimported__." + name`, which the checker said as "undefined variable '__unimported__.seven'" (FINDINGS A131). | |
 | `resolve field str` | 5325 | Resolves a field name: expands the module alias and calls the step. In one function with alternatives since 1.1.8 (FR-COMP-038 AC 17); its steps: Dotted name: its entry in the field map, or the name. Plain: the field single map and `resolve field single dispatch`. Then: Same rule as `resolve one type single dispatch`, for a field and the field maps. | |
 | `lookup any unimported ff` | 5595 | The error of a name not imported (`NameFault`) when some module has the name, else `NameNone`. | |

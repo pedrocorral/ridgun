@@ -1,0 +1,24 @@
+-- @tests TS-COMP-005
+-- aspect: errors, neighbours
+-- case: a function that only a module not imported declares is said as being in a module this one does not import, not as unknown: the names some module declares are a set (`ctx ff single`); up to 1.1.68 a map to the module of each name or to `__multi__`, whose values nothing read
+-- source: ADR-0031; FINDINGS E37
+-- expect-build-error: 'secret' is in a module this one does not import
+
+module :: vault
+
+fn :: secret => Int
+      secret =  7
+
+module :: door
+
+import vault
+
+fn :: knock => Int
+      knock =  secret
+
+module :: main
+
+import door
+
+fn :: main => ()
+      main =  echo knock secret

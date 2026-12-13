@@ -4591,7 +4591,7 @@ fn :: typecheck program found RProgram => [RTypeError]
         writable = writable field list tnames reg_tdefs parts NameMapEmpty
         places = decl place map dp (DeclPlaces NameMapEmpty NameMapEmpty)
         -- the errors found while the declarations were read come first, as they are (FINDINGS E35)
-        (faults map (f => TcError "" f)) :: ((typecheck with typedef env tnames (Program fdefs tdefs dp faults) parts fdefs writable env_pair) map (e => at declaration places e))
+        (faults map (f => TcError HeldByNone f)) :: ((typecheck with typedef env tnames (Program fdefs tdefs dp faults) parts fdefs writable env_pair) map (e => at declaration places e))
 
 -- The built-in types, with each constructor that a type of the program also has bound by its spelling
 -- with its type only (`Timeout.Timeout`, `Result.Ok`): the program's hides the built-in one, which the

@@ -2198,11 +2198,11 @@ fn :: count type defs RProgram        => Int
 
 -- The place of the declaration of each function, by the name the module pass gives it
 -- (`canon scoped name`): the place an error falls back to when nothing written holds it (ADR-0035).
-fn :: decl places [RScopedFn] (RNameMap Bool) [RDeclPlace] => [RDeclPlace]
+fn :: decl places [RScopedFn] RCollidedFns [RDeclPlace] => [RDeclPlace]
       decl places [] _ acc =  acc
       decl places ((ScopedFn _ _ _ []):fs) collided acc =  decl places fs collided acc
       decl places ((ScopedFn (Scope m _ _) (FnDef fname _ _ _) _ ts):fs) collided acc =
-        decl places fs collided ([DeclPlace (HeldByFn (canon scoped name m fname collided)) ts] :: acc)
+        decl places fs collided ([DeclPlace (HeldByFn (canon fn name m fname collided)) ts] :: acc)
 
 -- The place of the declaration of each type, by the name the module pass gives it: an error
 -- about a type, held by no function, says it (ADR-0035 rule 3; FINDINGS A107).

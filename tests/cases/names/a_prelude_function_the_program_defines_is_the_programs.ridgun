@@ -1,0 +1,12 @@
+-- @tests TS-COMP-024
+-- aspect: result, neighbours
+-- case: the program defines `list take`, a function of the prelude: its calls are the program's, and `list reverse` of the prelude, beside it, is the prelude's. The prelude functions a function of another module shadows are a set of their own (`RCollidedFns`); up to 1.1.68 they were in the set of the collided names as `prelude:<name>`, and also reached the set of the names of fields and functions
+-- source: FR-COMP-024 point 2; FINDINGS A157, E37
+-- expect-output:
+--   [9] [2, 1]
+
+fn :: list take [Int] Int => [Int]
+      list take _ _ =  [9]
+
+fn :: main => ()
+      main =  echo (list take [1, 2, 3] 2) (list reverse [1, 2])

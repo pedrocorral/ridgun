@@ -1,0 +1,24 @@
+-- @tests TS-COMP-038
+-- aspect: result, context
+-- case: two modules each declare a function `tag`; each module's calls are its own (the own module comes first), and the module that imports the other reaches the other's function through a function of it. The owner of a name is `RModOwner` (`OwnedBy`, `OwnedByMany`); up to 1.1.68 the texts `:<module>` and `__multi__`
+-- source: FR-COMP-038; ADR-0031 rule 1; FINDINGS E37
+-- expect-output:
+--   main label
+
+module :: label
+
+fn :: tag => String
+      tag =  "label"
+
+fn :: label tag => String
+      label tag =  tag
+
+module :: main
+
+import label
+
+fn :: tag => String
+      tag =  "main"
+
+fn :: main => ()
+      main =  echo tag (label tag)
