@@ -26,6 +26,7 @@ Reproduce Solstice's RG-134 on ridgunc 1.1.67 with the repro of its register; if
 - [ ] Write the result into Solstice's register row (status, version)
 ## Progress log (append-only, newest last)
 - 2026-12-12: created from the list of open faults (session of 1.1.67).
+- 2026-12-13: reproduced on 1.1.68: the compiler is right (`xs fold add pair 0`, the collection first); spec.md:130 wrote the old order. Fixed in the spec on 2026-12-13 (docs only, no compiler change).
 ## Files changed (keep current)
 -
 ## Verification performed (command → result, newest last)

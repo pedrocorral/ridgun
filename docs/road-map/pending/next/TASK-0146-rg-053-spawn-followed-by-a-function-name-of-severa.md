@@ -26,6 +26,7 @@ Reproduce Solstice's RG-053 on ridgunc 1.1.67 with the repro of its register; if
 - [ ] Write the result into Solstice's register row (status, version)
 ## Progress log (append-only, newest last)
 - 2026-12-12: created from the list of open faults (session of 1.1.67).
+- 2026-12-13: not applicable on 1.1.68: `spawn` and `join` were removed (FR-COMP-009:42,68); a program that writes them stops with the removal message.
 ## Files changed (keep current)
 -
 ## Verification performed (command → result, newest last)

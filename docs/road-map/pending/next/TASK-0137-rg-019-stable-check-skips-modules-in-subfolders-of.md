@@ -26,6 +26,7 @@ Reproduce Solstice's RG-019 on ridgunc 1.1.67 with the repro of its register; if
 - [ ] Write the result into Solstice's register row (status, version)
 ## Progress log (append-only, newest last)
 - 2026-12-12: created from the list of open faults (session of 1.1.67).
+- 2026-12-13: still fails on 1.1.68: `stable check` reads `lib/<a>/<b>/x.ridgun` two levels deep only (stable.md:65,163).
 ## Files changed (keep current)
 -
 ## Verification performed (command → result, newest last)

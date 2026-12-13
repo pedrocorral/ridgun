@@ -80,7 +80,7 @@ The documents leave these points open, or say different things in different plac
   - Overflow, and `/` and `%` with negative operands (truncation or floor), are unspecified, as is division by zero.
 - **Negative literals.** Book 03:67 lists `-100` as an Int literal. spec.md:611 and the PAL guide write `0 - 1` and `(0 - 1)`.
 - **Strings: bytes or code points.** spec.md:284,291 say a String is a sequence of code points. The harness skill:213-216 says `str_len` counts bytes and `str_char_at` returns a byte. Today `str_slice` snaps to UTF-8 boundaries while the others count bytes (Solstice register RG-087).
-- **Operator precedence.** spec.md:216-222 says symbolic operators bind tighter than application, yet spec.md:356 writes `x + sum_list xs`.
+- **Operator precedence.** spec.md:222-224 says symbolic operators bind tighter than the operator words around them, yet spec.md:435 writes `x + sum list xs`, read as `x + (sum list xs)`.
 - **Short-circuit `and` / `or`.** Unspecified. FR-COMP-010:26 also makes them bitwise on Int.
 - **Record update syntax.** spec.md:517, book 06:42 and the harness show `r with f: v`. The compiler and the owner's decision (2026-10-23) use `r with f = v`, so those documents are stale.
 - **Clause merging versus duplicate definitions.** FR-COMP-005 §3 says a second `fn ::` declaration merges its clauses. Since 0.9.17, the same name defined in two imported modules is reported as a duplicate definition. When each one applies needs saying.

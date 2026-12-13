@@ -26,6 +26,7 @@ Reproduce Solstice's RG-008 on ridgunc 1.1.67 with the repro of its register; if
 - [ ] Write the result into Solstice's register row (status, version)
 ## Progress log (append-only, newest last)
 - 2026-12-12: created from the list of open faults (session of 1.1.67).
+- 2026-12-13: still fails on 1.1.68: the codes `ErrDagCycle` and `ErrImmutableReassign` are not in the messages (FR-COMP-003:132 names `ErrImmutableReassign`); a `where` cycle also gives a false "undefined variable 'b'" after the cycle error.
 ## Files changed (keep current)
 -
 ## Verification performed (command → result, newest last)

@@ -26,6 +26,7 @@ Reproduce Solstice's RG-116 on ridgunc 1.1.67 with the repro of its register; if
 - [ ] Write the result into Solstice's register row (status, version)
 ## Progress log (append-only, newest last)
 - 2026-12-12: created from the list of open faults (session of 1.1.67).
+- 2026-12-13: still fails on 1.1.68: macOS executables carry no SHA-256 code signature (FR-COMP-034 AC-5). ARM64 Windows is TASK-0096, excluded by the owner.
 ## Files changed (keep current)
 -
 ## Verification performed (command → result, newest last)

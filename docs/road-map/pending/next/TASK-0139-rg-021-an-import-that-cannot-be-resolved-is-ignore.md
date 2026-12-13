@@ -26,6 +26,7 @@ Reproduce Solstice's RG-021 on ridgunc 1.1.67 with the repro of its register; if
 - [ ] Write the result into Solstice's register row (status, version)
 ## Progress log (append-only, newest last)
 - 2026-12-12: created from the list of open faults (session of 1.1.67).
+- 2026-12-13: reproduced on 1.1.68 with the repro of the register: no longer fails. To close with its case after the gate of 1.1.68.19 (step 11).
 ## Files changed (keep current)
 -
 ## Verification performed (command → result, newest last)
