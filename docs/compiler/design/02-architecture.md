@@ -68,7 +68,7 @@ common ◀ front/read ◀ front/meaning ◀ front/check ◀ middle/lower ◀ mid
 | `front/meaning/` | `files` (graph), `symbols`, `scope`, `declare`, `template` (trie), `reader`, `core` (N and its builders) | `read program : Path => Program N, [Diag]` |
 | `front/check/` | `type`, `unify`, `infer`, `typed` (T), `cover`, `marks`, `safety`, `strict` | `check program : Program N => Program T, Facts, [Diag]` |
 | `middle/lower/` | `mir` (M), `match`, `closure`, `lower`, `verify`, `print` | `lower program : Program T, Facts => M` |
-| `middle/opt/` | `own` (counts), `inline`, `loops` (fusion), `reach` | `optimise : M => M` |
+| `middle/opt/` | `inline`, `simplify`, `specialise`, `loops` (fusion), `reach`, `own` (counts): 16 | `optimise : M => M` |
 | `back/lir/` | `lir` (L), `layout`, `verify`, `print` | `to words : M, Target => L` |
 | `back/gen/` | `asm` (labels, fixups), `x86_64/`, `arm64/`, `wasm/`, `llvm/` (each: `select`, `encode`) | `generate : L, Target => Object` |
 | `back/out/` | `object`, `elf`, `macho`, `pe`, `wasm module` | `write : Object, Target => Bytes` |

@@ -136,7 +136,7 @@ general part of law VI, and stands below them. So the calls of a stage are a tre
 general parts, cut only at the declared knots where a tree of the language is read.
 Data passes by arguments and results only, and a function is given what it reads.
 The joining of a stage stands in one file. It is **designed**, with the types, before any body is
-written, and it is what the owner reads. It is not grown by whoever needs one more call.
+written, and it is what is judged. It is not grown by whoever needs one more call.
 
 You have broken it when:
 - a test, a literal or a calculation sits between two calls;
@@ -152,8 +152,8 @@ Before writing anything:
    changes first (I).
 3. **Which general part already solves this problem?** (VI.) Use it. If it is not general enough,
    make it so. Write a new part only for a problem the compiler does not have yet.
-4. **Which function of the tree is it?** (VII.) If none, the design of the stage changes first, and
-   the owner sees that change.
+4. **Which function of the tree is it?** (VII.) If none, the design of the stage changes first, in a
+   session whose task is the design, and that change is judged by the questions below.
 5. **Write its test:** values in, values out.
 6. **Write the function.**
 

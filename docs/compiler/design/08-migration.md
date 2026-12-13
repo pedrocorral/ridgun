@@ -31,8 +31,8 @@ For the sources of the test suites and the compiler itself:
 - **Fixed point**, then the gate, once.
 Every run has a time limit and a memory limit and keeps its whole log.
 A program that the new stage refuses and the old one took is not repaired by loosening the stage. It
-is shown to the owner with the rule that refuses it: either the program is wrong or the requirement
-has a gap.
+is written down with the rule that refuses it: either the program is wrong and is corrected, or the
+requirement has a gap and is completed.
 
 ## The steps
 Each row: what is written, what is deleted, the adapter, how the step is known to be closed.
@@ -75,8 +75,8 @@ Each row: what is written, what is deleted, the adapter, how the step is known t
 ### Step 4 — Middle and layout (06, 07 stage 9)
 | | |
 |---|---|
-| Write | `mir` (M), `lower`, `match`, `closure`, `own`, `inline`, `loops`, `reach`; `lir` (L), `layout`, `repr`; verifiers and dumps of M and L |
-| Runtime | New entries: closures and `apply`; the count operations as `own` uses them. The agent protocol and the tensor helpers as files of the runtime library. The values file generated from `repr` |
+| Write | `mir` (M), `lower`, `match`, `closure`, `own`, `inline`, `simplify`, `specialise`, `loops`, `reach` (the passes and their rules: 16); `lir` (L), `layout`, `repr`; verifiers and dumps of M and L |
+| Runtime | New entries: closures and `apply`; the count operations as `own` uses them; how each built-in takes its parameters, in its row (16, R3). The agent protocol and the tensor helpers as files of the runtime library. The values file generated from `repr` |
 | Adapter A4 | `L → RNativeProg`: each `CallRt` becomes the old instruction of that entry, structured control becomes labels. The old encoders keep working unchanged |
 | Delete | `compiler.ridgun`, `moves.ridgun`, `fuse/lower.ridgun` and the rest of `fuse/parse.ridgun`, the lowering half of `cpuops.ridgun`, A3 |
 | Closed when | The comparison run is clean; the verifier of M (each owned value freed once on each path) passes on every function of the suites and of the compiler; the traces of FR-COMP-002 AC2 pass |

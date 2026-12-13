@@ -175,7 +175,7 @@ A contract has three lines:
 The `never` line is the important one: it says which neighbouring rule this function does not own.
 
 **Who may change it.** A leaf body is anyone's work. The composition file and the table of §2 change
-only together with the design document, and the owner reads that change. An agent that needs a call
+only together with the design document, in a session whose task is the design. An agent that needs a call
 the tree does not have, or a part the table does not have, stops and says so; it does not add it.
 
 ## 9. The rules, as checks
