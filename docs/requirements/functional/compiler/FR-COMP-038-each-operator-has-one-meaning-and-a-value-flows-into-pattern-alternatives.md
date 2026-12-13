@@ -229,7 +229,7 @@ fn :: size of (Maybe [Int]) => String
 8. Alternatives in parentheses capture a local name.
 9. `Maybe`, `Nothing` and `Some` work in signatures, patterns, tensors and `echo`.
 10. `Option` and `None` do not compile, and the message names `Maybe` and `Nothing`.
-11. The compiler builds itself with these forms (a fixed point), and the three back ends give the
+11. The compiler builds itself with these forms (a fixed point), and every back end gives the
     same output for the cases of this requirement.
 12. `| Some x and x < 10 =>` is taken only when x < 10; otherwise the next alternative is tried; the
     names of the pattern are seen in the condition.

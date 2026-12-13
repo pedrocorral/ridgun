@@ -42,8 +42,8 @@ function, or a line of a block. A *block* is the lines that follow a line ending
 5. **A line further left ends the part, and every part it leaves.** It must stand at the column of a
    part that is still open (a block around it, the clauses, column 0). A line at a column that no
    open part has does not build; the message gives the columns it could stand at.
-6. **Groups and lists of options are as FR-COMP-041 says.** Inside `(` and `[` the column decides
-   nothing (points 6 and 10 there); a `|` line follows points 1 to 5 and 8 there.
+6. **Groups and lists of options are as FR-COMP-041 says.** Inside `(` and `[` its points 5, 6, 7
+   and 10 hold as they are; a `|` line follows points 1 to 5 and 8 there.
 7. **One rule, one place.** After the reading of the columns, no later part of the compiler looks
    at a column. `stable format` keeps the levels of the lines it is given.
 

@@ -95,7 +95,9 @@ pipeline (`->`) hands the value on, and a line that acts needs no `_ =`.
    - A line that is not the last drops its value, and what it made is freed as FR-COMP-002 says.
    - When the last line of a function that gives `()` has another value, the value is dropped and
      the function gives `()`; `-> ()` says so in writing.
-   - A line that gives a value nothing uses and does nothing else does not build (FR-COMP-040).
+   - A line that is not the last one, gives a value nothing uses and does nothing else does not
+     build (FR-COMP-040). **Deviation of the installed compiler** (checked on 1.1.68): a last
+     line `f x -> ()`, where `f` only computes, does not build either; `f x` alone there does.
 
 ## Rationale
 Steps written left to right (`xs map f -> filter g -> send to my_agent -> result`) follow the

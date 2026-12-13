@@ -69,10 +69,10 @@ a runtime that is built once and kept.
    - **A body of several lines**: a lambda may have a new line after `=>`, and then an indented
      block of several statements (or a block of `|` guards) before the closing `)`:
      ```ridgun
-     map (x =>
+     [1, 2, 3] map (x =>
        doubled = x * 2
        doubled + offset
-     ) [1, 2, 3]
+     )
      ```
    - **Types in capitals, values in small letters (`(Conn => Conn)` vs. `(conn => conn)`)**:
      `(Conn => Conn)` is a function type and `(conn => conn)` is a lambda value. Type names in
@@ -84,8 +84,8 @@ a runtime that is built once and kept.
      names is taken. Any other (a constructor such as `Some x` or `Conn`, a literal, a list, a `:`
      pattern) stops the build with a syntax error at that parameter. The error says that a lambda
      takes names and tuples of names, and that a choice on a value is written as alternatives
-     `(| pattern => ... | _ => ...)` (ADR-0040 point 1). The reading goes on after the `)` of the
-     lambda, so the groups around it close as written. The same head after `=` without
+     `(| pattern => ... | otherwise => ...)` (ADR-0040 point 1). The reading goes on after the
+     `)` of the lambda, so the groups around it close as written. The same head after `=` without
      parentheses gives the error of the mandatory parentheses, whatever its parameters. A `,`, an
      operator or a `|` before the `=>` makes the group no lambda (a tuple, alternatives, a guard).
    - A lambda may capture immutable local names and the parameters of the function around it
@@ -196,8 +196,11 @@ a runtime that is built once and kept.
 ## Deviations of the installed compiler
 Checked on 1.1.68, 2026-12-13. The text above is the rule; these are the places where the
 compiler does not follow it.
-- Point 2, the first code example: it gives the function to `map` first, which does not build
-  since 1.1.32 (the collection comes first, FR-COMP-014 point 1).
+- Point 2, the message for a pattern as a lambda parameter: it shows the alternatives as
+  `(| pattern => ... | _ => ...)`, and `| _ =>` does not build (FR-COMP-038).
+- Point 3, a module with its own `Some`: under a signature that expects `Maybe Int`, a bare
+  `Some n` in a pattern is read as the built-in's and builds. In a call it is the module's own,
+  as the rule says.
 - Point 6, the mode of a new file: `write file` makes it `0644` under a umask of 000 too, so the
   mode is not "`0666` before `umask`". Under a umask of 077 it is `0600`.
 - Point 6, a call with too many arguments: `add two 1 2 3` for a function of two says
@@ -229,3 +232,6 @@ compiler does not follow it.
   of a group, and the error named an outer `(` that was closed.
 - 2026-12-13 (ADR-0048): restated as behaviour. The names of the files, passes and internal
   types of the compiler left the text.
+- 2026-12-13: compared with FR-COMP-014 and FR-COMP-038. The example of a lambda of several
+  lines gave the function to `map` first (it does not build since 1.1.32): the collection is
+  first now, and the example runs. The alternatives of the lambda message end in `otherwise`.

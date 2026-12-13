@@ -28,12 +28,13 @@ Terms used here:
 ## Statement
 1. **A list of options belongs to the line where its first `|` is.** In
    ```
-   sign n =
-     | n < 0 => -1
-     | n == 0 => 0
-     | otherwise => 1
+   fn :: sign Int => Int
+         sign n   =
+           | n < 0 => -1
+           | n == 0 => 0
+           | otherwise => 1
    ```
-   the list starts on the line `| n < 0 => -1`, at column 2.
+   the list starts on the line `| n < 0 => -1`, at column 8.
 2. **A line further right than that line is part of the current option.** It is the result of the
    option, or a line of its block, or a nested list of options.
 3. **A `|` line at the column of the list is the next option of that list.**
@@ -116,9 +117,9 @@ one, and that guards cannot follow statements. Nothing after `| otherwise =>` is
 
 ## Acceptance Criteria
 1. **AC-1**: options of one line and of several lines, with a block in an option followed by the
-   next option, give the value of the option chosen on both back ends.
+   next option, give the value of the option chosen on every back end.
 2. **AC-2**: a nested list that ends with `otherwise`, with a name, or with a constructor,
-   followed by an option of the outer list, gives each value on both back ends.
+   followed by an option of the outer list, gives each value on every back end.
 3. **AC-3**: a line further left than a list ends it (one level and two levels at once), and a
    statement after the list runs.
 4. **AC-4**: guards after statements in a block, several `|` on one line, a list in parentheses
@@ -166,3 +167,5 @@ one, and that guards cannot follow statements. Nothing after `| otherwise =>` is
 - 2026-12-13: AC-7 and the rationale named two other repositories that had to build with the
   rule. A requirement of the compiler is checked by the gate of this repository; the names are
   removed.
+- 2026-12-13: the example of point 1 had its clause at column 0, where FR-COMP-048 point 2 lets
+  no clause stand; it is written as in a file now. "Both back ends" is "every back end".

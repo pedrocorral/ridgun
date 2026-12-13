@@ -27,7 +27,9 @@ A constructor name may be used by several `type` declarations, a type is open to
      ```
    - In a pattern and in a constructor call, a shared name is the constructor of the type that
      the signature of the enclosing `fn ::` or `op ::` expects in that column. The type may also
-     be written in front (`TypeName.CtorName`).
+     be written in front (`TypeName.CtorName`). A name that the module shares with a built-in
+     type (`Some`, `Nothing`, `Ok`, `Err`) is the module's own when it is written alone; the
+     built-in one is written with its type, `Maybe.Some` (ADR-0039 rule 7, FR-COMP-013).
 2. **Open Type Extensions (`expand type`)**:
    - `expand type UpperName = ...` extends an existing sum ADT (`type UpperName = ...`) with
      more variant constructors, or an existing product record
@@ -82,8 +84,8 @@ A constructor name may be used by several `type` declarations, a type is open to
    not `"_"`; `--strict` Enforcement)**:
    - A `fn ::` declaration and its clauses accept a function name of several words separated
      by spaces (e.g., `fn :: describe something Something => String`,
-     `fn :: project name => String`, `fn :: sum variadic Int... => Int`). Names of one word and
-     names with underscores are accepted too when `--strict` is not enabled.
+     `fn :: project name => String`, `fn :: sum variadic Int... => Int`). Names of one word are
+     accepted too, and names with underscores when `--strict` is not enabled.
    - A call of a name of several words has each word in the place its declaration gives it, as
      an operator does (`digits end "x" 3` for `fn :: digits end String Int`). A call with a word
      out of place is refused with a message that names the declaration. A local or a
@@ -146,3 +148,6 @@ A constructor name may be used by several `type` declarations, a type is open to
   Up to 1.1.62 the example of point 3 had a clause for `DbError` too, and its `_` was never
   reached.
 - 2026-12-13: restated as behaviour (ADR-0048).
+- 2026-12-13: compared with FR-COMP-013 and FR-COMP-040. Point 1 gave a shared name to the type
+  the signature expects with no word on the built-in types; ADR-0039 rule 7 gives the module's
+  own first. Point 4 tied names of one word to builds without `--strict`; only `_` is refused.

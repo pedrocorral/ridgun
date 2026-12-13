@@ -17,8 +17,14 @@ The Ridgun language and the `ridgunc` / `stable` toolchain have one type syntax 
 sequences and tuples. Space-separated types (`T1 T2 ... Tn`) are written without redundant commas
 or outer parentheses in return types, in list brackets, and in parenthesized tuple types:
 
-1. **Space-Separated Return Types After `=>` / `->`**:
-   - After `=>` or `->` in a `fn ::`, `op ::`, or prefixless signature, two or more
+1. **Space-Separated Return Types After `=>`**:
+   - `=>` gives the result of a signature (FR-COMP-038: `->` flows, `=>` gives).
+     **Deviation of the installed compiler** (checked on 1.1.68): `->` is still taken in the
+     place of `=>` in a signature and in a function type.
+   - A declared generic type takes its arguments first: `=> Box Int` is one type and
+     `[Box Int]` a list of them. Beside another type it is in parentheses: `=> (Box Int) Int`
+     (FR-COMP-013). The rules below are for types that take no arguments.
+   - After `=>` in a `fn ::`, `op ::`, or prefixless signature, two or more
      space-separated type expressions `T1 T2 ... Tn` are the return type. It is a tuple/sequence
      with one element for each of them, equivalent to `(T1, T2, ..., Tn)`:
      ```ridgun
@@ -44,7 +50,7 @@ or outer parentheses in return types, in list brackets, and in parenthesized tup
    - Inside a parenthesized type expression `(...)`, two or more space-separated (or
      comma-separated) type expressions `(T1 T2 ... Tn)` are a tuple with one element for each of
      them, equivalent to `(T1, T2, ..., Tn)`. The exception is when the parentheses contain a
-     function arrow `=>` / `->`: that is a first-class function type `(T1 T2 => Ret)`. A
+     function arrow `=>`: that is a first-class function type `(T1 T2 => Ret)`. A
      generic type with its arguments is that type, not a tuple: `(Box Int)`,
      `(Result A String)` (FR-COMP-013). Example:
      ```ridgun
@@ -73,12 +79,12 @@ or outer parentheses in return types, in list brackets, and in parenthesized tup
   `(Int, String, Int)` are both typed sequences (`seq`). To require `Int String Int` on the left
   of `=>` and force `(Int, Int, [(String, String)], String)` on the right of `=>` added
   punctuation noise for no reason.
-- **Zero Syntactic Ambiguity**: In languages of the ML/Haskell family, juxtaposition in types
-  (`Maybe Int`) is the application of a type constructor. Ridgun instead uses explicit
-  parentheses for parameterized types (`Tensor(Float, 3, 3)`) and brackets for lists (`[T]`).
-  Furthermore, every type token starts with an uppercase letter (`A`..`Z`, `Int`, `String`),
-  `[`, or `(`, while function and operator words are lowercase. So space-separated types
-  `T1 T2` never collide with type constructors or operator keywords.
+- **No ambiguity**: a declared generic type knows how many arguments it takes, so `Box Int` is
+  read as that type and what follows it as the next one (FR-COMP-013); with more arguments than
+  parameters the build stops and asks for parentheses. A tensor writes its arguments in
+  brackets or parentheses (`Tensor(Float, 3, 3)`), and a list in brackets (`[T]`). Every type
+  token starts with an uppercase letter (`A`..`Z`, `Int`, `String`), `[`, or `(`, while function
+  and operator words are lowercase, so types side by side never collide with operator words.
 
 ## Acceptance Criteria
 1. **AC-1 (Space-Separated Return Types)**: A signature that returns several space-separated
@@ -98,3 +104,7 @@ or outer parentheses in return types, in list brackets, and in parenthesized tup
 ## History
 - 2026-12-13: restated as behaviour (ADR-0048). The name of the source file that made the
   canonical type string left point 5.
+- 2026-12-13: compared with FR-COMP-013 and FR-COMP-038. Points 1 and 2 and the rationale said
+  that types side by side are always a tuple and never a type with its argument; FR-COMP-013
+  gives a declared generic type its arguments. `->` was written as a second arrow of a
+  signature; FR-COMP-038 gives it one meaning, and the compiler still takes it.
