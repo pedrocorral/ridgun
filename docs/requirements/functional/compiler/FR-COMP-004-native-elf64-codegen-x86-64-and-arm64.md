@@ -26,16 +26,17 @@ what the build may use; which file does it is the design's matter (ADR-0048).
 
 ## Statement
 1. **Pure Ridgun.** The compiler, `stable` and every tool of the repository are written in Ridgun.
-   The runtime of a program is written once, by hand, in LLVM IR (ADR-0013). The repository holds no
-   source of Rust and no manifest of its tools, and no source of the compiler holds Rust text or runs
-   `rustc`. The one source in C is the host on which the tests of the wasm32 target run a program
+   The runtime of a program is written once, by hand, in LLVM IR (ADR-0013). The repository holds
+   no source of Rust and no manifest of its tools, and no source of the compiler holds Rust text
+   or runs `rustc`. The one source in C is the host on which the tests of the wasm32 target run a program
    (`tests/wasm/wasi-host.c`, FR-COMP-026); no build of the compiler or of a program reads it.
 2. **No other compiler.** `ridgunc build` and `ridgunc run` write a standalone executable without
    running `rustc`, `clang` or `gcc`. There are two ways to make the machine code, and a program
    gives the same output built either way (FR-COMP-043 point 4):
    - the encoder of the target writes the whole file itself, with the runtime already compiled
-     inside the compiler, and runs no tool; what it cannot build stops the build (FR-COMP-043
-     point 3);
+     inside the compiler, and runs no compiler, assembler or linker; what it cannot build stops
+     the build (FR-COMP-043 point 3). The build runs commands of the system (`sh`, `mkdir`, `cp`,
+     `mv`, `find`, `du`, `cut`, `dirname`) only to keep its cache of executables;
    - the LLVM way writes LLVM IR and runs the tools of LLVM and the linker (ADR-0002).
    x86-64 takes the LLVM way when its tools are installed and its encoder when they are not
    (FR-COMP-043); ARM64 is written by its encoder.
