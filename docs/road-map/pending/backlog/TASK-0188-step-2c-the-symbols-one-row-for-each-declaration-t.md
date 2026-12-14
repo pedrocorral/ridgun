@@ -28,13 +28,20 @@ Stage 3b: one walk over the items of every file in the order of the graph makes 
 - [ ] Tests: each kind of item, the shared kinds (FR-COMP-005, a field of two records), the second declaration, on both targets
 ## Progress log (append-only, newest last)
 - 2026-12-14: created by splitting TASK-0172 (08 step 2) into tasks of a day.
+- 2026-12-14: read 04 3b, 03 §2, 15 §6, ADR-0031 rule 6, FR-COMP-005; the cases of `expand type` across modules. The open points are under Decisions.
 ## Files changed (keep current)
 -
 ## Verification performed (command → result, newest last)
 -
 ## Exact next actions
-1. Read the context files; then the first item of the plan.
+1. 1.1.68.63, before 3b: the built-in types and constructors of common/builtins become rows (ADR-0033: the registry is rows), and the predicates (`is prim type`, `is runtime type`, `generic runtime types`, `is thread type`, `runtime ctor fields`, `builtin ctor type`, `is builtin ctor`) are read from them, one home; the -1 of `runtime ctor fields` and the "" of `builtin ctor type` become `Maybe`. Keep the facts exactly: `SinkAgent` takes 2 types and lives on a thread, but `is runtime type` says False for it today (say it in FINDINGS if it is a fault, do not change it here).
+2. 1.1.68.64: front/meaning/declare.ridgun, stage 3b: `Rows` (the declarations by number, the first row of each module, kind and template, the diagnostics); `Decl` with the written signature (no `Sig` before 3d); `Owner` (a type of the table, or the name `expand type` wrote, read at 3d); the built-ins first; the walk over the items of `files` in order; module sections; clauses attached; rule 6 for types (E84); a second `fn ::` of one template joins the first (FR-COMP-005 point 3); `ridgunc dump` of the rows; tests on both targets; the rows of every source of the suites (run-files compare, or its own line).
 ## Decisions / open questions
+- What 04 stage 3b does not name, read on 2026-12-14 (to decide by STONE and note in ASSUMPTIONS when written):
+  - FR-COMP-005 point 3: a second `fn ::`/`op ::` of one template in one module merges its clauses into the first (one symbol); whether the merge is allowed (the clauses take constructors the first does not name) needs the patterns read, so it is decided where clauses are read (stage 4/5), not at 3b. 04 3b point 2 (a second declaration is a Diag) holds for types, not for functions.
+  - FR-COMP-005 point 2: `expand type X` adds constructors or fields to a type that may be in another module (tests/cases/opaque: only an opaque type refuses it). Its owner is known only through the scope (3c/3d): the row says the owner as written, and 3d resolves it.
+  - 3b has no `Sig` yet (3d makes it from what was written): the rows of 3b carry the written signature; `Symbols` with `Sig` is the output of 3d. No placeholder `Sig`.
+  - FR-COMP-005 point 4: a variant named by a type (`type Something = String | Int`) is a constructor row whose words are that name.
 - The design (docs/compiler/design) is the owner's: it is read and followed, never edited. Where it seems wrong, the case goes to FINDINGS.
 - The measure of growth is the rule of tests/runtime/growth.sh (ASSUMPTIONS A35).
 ## Definition of done checklist
