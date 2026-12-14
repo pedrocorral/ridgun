@@ -1,0 +1,45 @@
+---
+id: TASK-0191
+title: Step 2f: the reader of names: marks, segments, readings; the golden tests
+status: pending             # pending | going-on | blocked | completed
+created: 2026-12-14
+completed:
+requirements: [FR-COMP-014, FR-COMP-032, FR-COMP-047]
+tests: []                   # TS-* to automate
+security: []                # VUL-* to address
+context_files: [docs/compiler/design/STONE.md, docs/compiler/design/03-data.md, docs/compiler/design/04-front.md, docs/compiler/design/10-compose-names.md, docs/compiler/design/form/stage4.ridgun]
+scope: [src/main/ridgun/lib/front/meaning/reader.ridgun, src/main/ridgun/lib/front/meaning/compose.ridgun, src/test/ridgun/]
+parent: TASK-0172
+owner:                      # the seat that holds it (agent-001 ...), signed by aix task start
+claimed:
+claimed_by:                 # tool user@host behind the seat at that moment (stays after the seat is released)
+policy:                     # a cycle for this task only (hotfix, release, ...); empty = the project's (aix policy)
+---
+# TASK-0191 — Step 2f: the reader of names: marks, segments, readings; the golden tests
+
+## Goal (one sentence)
+Stage 4, reading one row (04, 10): cut at the marks, classify the items, the readings from the trie, the one with most words wins, two of the same words an ambiguity, the head resolved by the tiers, the operands read after; the examples of ADR-0031 and FR-COMP-014 are its golden tests.
+## Plan
+- [ ] `cut at marks`, `classify`, `best reading`, `operator callee`, `pipe form` (the one home of FR-COMP-014 point 3), `statement form`, `apply` (10 §6), each with its tests
+- [ ] The combiners of 10 §5 as `front/meaning/compose`, the knots expressions, patterns, mark trees
+- [ ] A module word in front of a segment chooses the trie of that module (ADR-0028)
+- [ ] The golden tests: every example of ADR-0031 and FR-COMP-014, each from the sentence of 10 §1 and the data of the templates; one that cannot be derived goes to the owner as a question, not a clause
+- [ ] Growth: rows of n items, templates of k slots (n × k), nothing grows with the number of declarations
+## Progress log (append-only, newest last)
+- 2026-12-14: created by splitting TASK-0172 (08 step 2) into tasks of a day.
+## Files changed (keep current)
+-
+## Verification performed (command → result, newest last)
+-
+## Exact next actions
+1. Read the context files; then the first item of the plan.
+## Decisions / open questions
+- The design (docs/compiler/design) is the owner's: it is read and followed, never edited. Where it seems wrong, the case goes to FINDINGS.
+- The measure of growth is the rule of tests/runtime/growth.sh (ASSUMPTIONS A35).
+## Definition of done checklist
+- [ ] Closed when: every row of every source of the suites and of the compiler reads to N, or to a Diag at its cause.
+- [ ] Every new or moved function has its test at its stage (values in, values out)
+- [ ] The compiler built by itself builds itself to the same bytes (fixed point)
+- [ ] No ratchet of 01 §9 went up; the lines of the ratchets lowered where a count fell
+- [ ] Installed (bin/ridgunc), committed (+0.0.0.1), docs/compiler/*.md say what is true
+- [ ] Nothing of docs/compiler/design edited

@@ -7,6 +7,15 @@ Ordered by priority (top first). Task files: TASK-NNNN-title.md
 | `TASK-0183-step-1f-ridgunc-dump-stage-2-and-ridgunc-lint-over.md` | Step 1f: ridgunc dump --stage 2 and ridgunc lint over S | `FR-COMP-041` |
 | `TASK-0184-step-1g-stable-format-reads-s-its-own-scanner-goes.md` | Step 1g: stable format reads S; its own scanner goes | `FR-COMP-041`, `FR-COMP-008` |
 | `TASK-0185-step-1h-ridgunc-struct-and-strict-read-s-their-own.md` | Step 1h: ridgunc struct and --strict read S; their own grammars go | `FR-COMP-041` |
+| `TASK-0186-step-2a-n-the-table-of-symbols-and-type-with-their.md` | Step 2a: N, the table of symbols and Type, with their verifier and dump | `FR-COMP-047` |
+| `TASK-0187-step-2b-the-graph-of-files-by-one-ordered-search-t.md` | Step 2b: the graph of files by one ordered search; the prelude is a file | `FR-COMP-024`, `FR-COMP-028`, `FR-COMP-029`, `FR-COMP-047` |
+| `TASK-0188-step-2c-the-symbols-one-row-for-each-declaration-t.md` | Step 2c: the symbols: one row for each declaration; two of one template a Diag | `FR-COMP-005`, `FR-COMP-012`, `FR-COMP-047` |
+| `TASK-0189-step-2d-the-tries-of-templates-and-the-scope-of-ea.md` | Step 2d: the tries of templates and the scope of each file by its tiers | `FR-COMP-012`, `FR-COMP-032`, `FR-COMP-047` |
+| `TASK-0190-step-2e-the-signatures-each-written-type-resolved-.md` | Step 2e: the signatures: each written type resolved once, in its scope | `FR-COMP-012`, `FR-COMP-047` |
+| `TASK-0191-step-2f-the-reader-of-names-marks-segments-reading.md` | Step 2f: the reader of names: marks, segments, readings; the golden tests | `FR-COMP-014`, `FR-COMP-032`, `FR-COMP-047` |
+| `TASK-0192-step-2g-locals-patterns-and-the-builders-of-core.md` | Step 2g: locals, patterns and the builders of core | `FR-COMP-014`, `FR-COMP-047` |
+| `TASK-0193-step-2h-adapter-a2-n-to-the-old-tree-and-the-compa.md` | Step 2h: adapter A2 (N to the old tree) and the comparison run | `FR-COMP-047` |
+| `TASK-0194-step-2i-n-is-the-path-the-old-parser-resolve-desug.md` | Step 2i: N is the path; the old parser, resolve, desugar and the loader go | `FR-COMP-012`, `FR-COMP-014`, `FR-COMP-024`, `FR-COMP-032`, `FR-COMP-047` |
 | `TASK-0175-step-5a-assembler-object-link-and-writers-under-th.md` | Step 5a: assembler, object, link and writers under the old encoders | `FR-COMP-004`, `FR-COMP-026` |
 | `TASK-0172-step-2-the-meaning-s-to-the-core-tree-n-the-old-pa.md` | Step 2: the meaning, S to the core tree N; the old parser, resolve and desugar deleted | `FR-COMP-012`, `FR-COMP-024`, `FR-COMP-032`, `FR-COMP-014` |
 | `TASK-0173-step-3-the-types-n-to-the-typed-tree-t-typecheck-i.md` | Step 3: the types, N to the typed tree T; typecheck, infer and analyzer deleted | `FR-COMP-042`, `FR-COMP-013`, `FR-COMP-038`, `FR-COMP-040` |

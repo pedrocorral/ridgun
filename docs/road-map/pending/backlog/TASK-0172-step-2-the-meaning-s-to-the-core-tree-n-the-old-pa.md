@@ -20,7 +20,7 @@ policy:                     # a cycle for this task only (hotfix, release, ...);
 ## Goal (one sentence)
 The meaning of 04 stages 3 and 4: files, symbols, scope, declare, template, reader and the core tree N with its verifier and dump; adapter A2 (N to the old tree) is the one function that still knows the old spellings.
 ## Plan
-- [ ] Split in tasks of a day before it starts
+- [x] Split in tasks of a day before it starts: TASK-0186 (2a, N, symbols, Type), TASK-0187 (2b, files), TASK-0188 (2c, symbols), TASK-0189 (2d, tries and scopes), TASK-0190 (2e, signatures), TASK-0191 (2f, the reader of names), TASK-0192 (2g, locals, patterns, core), TASK-0193 (2h, A2 and the comparison), TASK-0194 (2i, N the path, the old code goes)
 - [ ] N, its verifier and its printer first
 - [ ] The names of modules by number: the time of `module names` grows with their number, not its square (FINDINGS E57); golden tests from the examples of ADR-0031 and FR-COMP-014
 - [ ] The errors of the meaning (`RError`, and the `Fault` texts of the loader and of `resolve`) are `Diag` at the span of their cause, made by the stage, said by the driver through `diag lines`; an error of today with no place gets the span of what it is about (a whole file is the span of its bytes); the cases whose text changes say so (moved from TASK-0169)
@@ -30,6 +30,7 @@ The meaning of 04 stages 3 and 4: files, symbols, scope, declare, template, read
 - [ ] The calls of `key map get` (a value for a missing key) in the files this step writes again go: each place says what a missing key means (a case of its own, a `Diag`, or `ice`); the ratchet "a value for a missing key" is lowered to what is left
 ## Progress log (append-only, newest last)
 - 2026-12-13: created from docs/compiler/design/08-migration.md (ADR-0047), at the owner's request; it starts after TASK-0171.
+- 2026-12-14: split into TASK-0186 to TASK-0194; TASK-0171 (step 1) is done in code with 1.1.68.59.
 ## Files changed (keep current)
 -
 ## Verification performed (command → result, newest last)
