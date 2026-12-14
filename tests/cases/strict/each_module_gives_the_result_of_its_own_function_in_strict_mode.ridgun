@@ -1,0 +1,33 @@
+-- @tests TS-COMP-040
+-- aspect: result, context, neighbours
+-- case: in strict mode each module's function gives its own result: two modules declare `ping`, the one of `main` gives `()` and its line needs no mark, the one of `tools` gives an `Int` and its line says `-> ()`; a function of `tools` declared `=> Unit` needs no mark either. The rule reads the program after the module pass, where each name is one function and `Unit` is the unit
+-- source: FR-COMP-040 point 3; FINDINGS E74
+-- expect-output:
+--   main a
+--   b
+--   tools 3
+--   end
+
+module :: tools
+
+fn :: ping Int => Int
+      ping n =
+        echo "tools {n}"
+        n
+
+fn :: note String => Unit
+      note s =  echo s
+
+module :: main
+
+import tools
+
+fn :: ping String => ()
+      ping s =  echo "main {s}"
+
+fn :: main => ()
+      main =
+        ping "a"
+        note "b"
+        tools.ping 3 -> ()
+        echo "end"

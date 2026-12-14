@@ -1,0 +1,29 @@
+-- @tests TS-COMP-040
+-- aspect: errors, context
+-- case: in strict mode a line that calls the function of another module and drops its value is said with the name of that function, though the module of `main` declares a function of the same name that gives `()`
+-- source: FR-COMP-040 point 3; FINDINGS E74
+-- expect-build-error: strict mode: the line that calls `tools.ping` drops the value it gives (Int): write `-> ()` after the call to say so
+
+module :: tools
+
+fn :: ping Int => Int
+      ping n =
+        echo "tools {n}"
+        n
+
+fn :: note String => Unit
+      note s =  echo s
+
+module :: main
+
+import tools
+
+fn :: ping String => ()
+      ping s =  echo "main {s}"
+
+fn :: main => ()
+      main =
+        ping "a"
+        note "b"
+        tools.ping 3
+        echo "end"

@@ -4793,9 +4793,9 @@ fn :: strict dropped fndefs [RFnDef] (KeyMap String String) [RTypeError] => [RTy
       strict dropped fndefs ((FnDef name _ _ cases):fs) rets acc =
         strict dropped fndefs fs rets (strict dropped walk (fndef exprs cases []) name rets acc)
 
--- The declared result of each function that acts, as the source writes it (`()` for none: the
--- built-in words have their meaning, so `=> Unit` gives none too); a function that does not act
--- is left out, so its calls are not asked for `-> ()`.
+-- The declared result of each function that acts, after the module pass (`()` for none: `=> Unit`
+-- is the unit there, `decl type word`); a function that does not act is left out, so its calls are
+-- not asked for `-> ()`.
 fn :: strict acting rets [RFnDef] (KeyMap String Bool) (KeyMap String String) => KeyMap String String
       strict acting rets [] _ m =  m
       strict acting rets ((FnDef name _ ret _):fs) acting m =
@@ -4818,8 +4818,9 @@ fn :: check strict files [RgFile] => [RTypeError]
         -- as functions. The headers are those of the files no library brought (ADR-0036 point 6; up to
         -- 1.1.39, the tokens after a marker line).
         hdr_errs = check strict hdr tokens (expand cpu ops (graph tokens (program files rgfs)) [] True)
-        user_fns, fns, fields = parse strict user fns rgfs
-        hdr_errs :: (strict fndef list errors user_fns (StrictNames fns fields) (error fn names hdr_errs MapEmpty) []) :: (strict dropped errs user_fns)
+        decls = graph decls rgfs
+        user_fns, fns, fields = finish strict user fns decls
+        hdr_errs :: (strict fndef list errors user_fns (StrictNames fns fields) (error fn names hdr_errs MapEmpty) []) :: (strict dropped errs (strict own fns decls))
 
 fn :: tensor infos of [RTypeError] [RFactOf] => [RFactOf]
       tensor infos of [] acc =  acc

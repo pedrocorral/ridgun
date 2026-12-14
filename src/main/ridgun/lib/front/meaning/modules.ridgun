@@ -1830,9 +1830,13 @@ fn :: finish strict user fns ([RScopedItem], [RScopedType], RAliasTable) => [RFn
         enc_s_fns = encode scoped fn list (keep non lib scoped fns raw_s_fns) field_names fn_names
         (filter non lib scoped fns enc_s_fns, fn_names, collect scoped type field names (encode scoped types s_tys) MapEmpty)
 
-fn :: parse strict user fns [RgFile] => [RFnDef] (KeyMap String Bool) (KeyMap String Bool)
-      parse strict user fns rgfs =
-        finish strict user fns (graph decls rgfs)
+-- The program's own functions (not of a library) after the module pass: their names and the words
+-- of their types have their meaning, as the checks read them.
+fn :: strict own fns ([RScopedItem], [RScopedType], RAliasTable) => [RFnDef]
+      strict own fns decls =  own fn defs (finish parse items decls) (program fn names decls)
+
+fn :: own fn defs RProgram (KeyMap String Bool) => [RFnDef]
+      own fn defs (Program fns _ _ _) own =  fns filter (| FnDef name _ _ _ => name set has own name)
 
 fn :: add int lit errors RProgram [RError] => RProgram
       add int lit errors prog [] =  prog

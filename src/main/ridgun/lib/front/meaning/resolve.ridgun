@@ -3544,13 +3544,29 @@ fn :: member of found String RNameRead => RVariant
       member of found _ (NameKey hit) =  TypeMember (TyVar hit)
       member of found _ (NameFault f) =  TypeMember (TyFault f)
 
+-- The functions the module pass reads: each one encoded, and the functions of a library that
+-- nothing reaches dropped.
+fn :: pass scoped fns [RScopedFn] [RScopedType] => [RScopedFn]
+      pass scoped fns raw_s_fns s_tys =  prune unreachable lib fns (encode all scoped fns raw_s_fns s_tys)
+
 fn :: resolve scoped state split [RScopedFn] [RScopedType] [RModAlias] RAliasTable [RError] => RProgram
       resolve scoped state split raw_s_fns s_tys opq_decls aliases faults =
         -- Every program goes through the module pass, the one place where its names are read
         -- (ADR-0031 rule 4).
-        enc_s_fns = encode all scoped fns raw_s_fns s_tys
-        s_fns = prune unreachable lib fns enc_s_fns
-        resolve scoped state encoded s_fns (encode scoped types s_tys) opq_decls aliases faults
+        resolve scoped state encoded (pass scoped fns raw_s_fns s_tys) (encode scoped types s_tys) opq_decls aliases faults
+
+-- The names the module pass gives the functions of the program, not of a library (`canon fn name`,
+-- with the collisions of the functions it reads): the functions of the resolved program that are
+-- the program's own.
+fn :: program fn names ([RScopedItem], [RScopedType], RAliasTable) => KeyMap String Bool
+      program fn names (items, s_tys, _) =
+        s_fns = pass scoped fns (scoped fns of items) s_tys
+        own fn names s_fns (collect collided fns s_fns s_fns MapEmpty) MapEmpty
+
+fn :: own fn names [RScopedFn] RCollidedFns (KeyMap String Bool) => KeyMap String Bool
+      own fn names [] _ acc =  acc
+      own fn names ((ScopedFn (Scope _ _ True) _ _ _):fs) collided acc =  own fn names fs collided acc
+      own fn names ((ScopedFn (Scope m _ False) (FnDef fname _ _ _) _ _):fs) collided acc =  own fn names fs collided (name set add acc (canon fn name m fname collided))
 
 fn :: resolve scoped state [RScopedFn] [RScopedType] [RModAlias] RAliasTable [RError] => RProgram
       resolve scoped state raw_s_fns s_tys opq_decls aliases faults =

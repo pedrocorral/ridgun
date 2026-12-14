@@ -1,0 +1,15 @@
+-- @tests TS-COMP-040
+-- aspect: errors, neighbours
+-- case: in strict mode a line that calls a function whose name has two words, acts and drops a text stops the build, as one of one word does; the strict rule reads the calls after the module pass, where a name of several words is one call (up to 1.1.68.55 it read a reading of the words without their arities and saw no such call)
+-- source: FR-COMP-040 point 3; FINDINGS E74
+-- expect-build-error: strict mode: the line that calls `save row` drops the value it gives (String): write `-> ()` after the call to say so
+
+fn :: save row Int => String
+      save row n =
+        echo "row {n}"
+        "saved"
+
+fn :: main => ()
+      main =
+        save row 3
+        echo "end"
