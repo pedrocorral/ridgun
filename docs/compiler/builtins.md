@@ -35,9 +35,16 @@ Type declared here: `RBuiltinFn = BuiltinFn String Int` (line 15): the spelling 
 |---|---|---|---|
 | `is prim type` | 135 | The types of numbers, texts, characters and truth (15). | Clauses on the text. |
 | `is builtin type` | 154 | A primitive type or a type the runtime gives. | |
-| `is runtime type` | 159 | `Unit`, `Actor`, `Agent`, `Tensor`, `Tensor_GPU`, `Maybe`, `Byte`, `Ptr`, `Channel`, `Fd`, `Socket`, `Pid`, `Any`, `SysOs`, `SysArch`. | |
+| `is runtime type` | 159 | A built-in type that is not primitive: one of `runtime type set`. | One search of a map made once. |
+| `builtin typedefs` | 167 | The built-in types with a declaration (1.1.68.64, moved from the checker): `Channel` (no constructor), `SysOs`, `SysArch`, `Maybe A`, `Result T E`, `Timeout`, `ChanErr` (the member `Timeout`), `Agent A B`, `SinkAgent A B`. The one home of their parameters, constructors and members: the checker binds them as types of the program; `runtime type set`, `generic runtime types`, `builtin ctor table` read them. | `idem`: made once. |
+| `undeclared runtime types` | 172 | The built-in types the runtime gives with no declaration, known by name only: `Unit`, `Actor`, `Tensor`, `Tensor_GPU`, `Byte`, `Ptr`, `Fd`, `Socket`, `Pid`, `Any`. |  |
+| `runtime type set` | 176 | The names of the declared and the undeclared built-in types. Read from the declarations, `SinkAgent` is in it (E95). | `idem`. |
+| `names set of` | 179 | A set of names from a list. |  |
+| `declared type name` | 183 | The name of a declaration. |  |
+| `generic runtime types` | 191 | The built-in types with parameters and how many, in the order of their declarations: `Maybe` 1, `Result` 2, `Agent` 2, `SinkAgent` 2. |  |
+| `generic of typedefs` | 194 | The walk of `generic runtime types`. |  |
 | `is builtin ctor` | 199 | A primitive type used as a conversion, or a constructor the runtime gives. | |
-| `is runtime ctor` | 220 | `True`, `False`, `Some`, `Nothing`, `Linux`, `MacOS`, `Windows`, `X86_64`, `Arm64`. | |
+| `is runtime ctor` | 241 | A constructor of a built-in type: one `runtime ctor fields` knows. |  |
 | `is grammar word` | 250 | The words the grammar reads (ADR-0033 rule 4): `to`, `in`, `as`, `with`, `not`, `and`, `or`, `xor`, `out`, `otherwise`, `agent`, `send`, `ask`. Such a word heads its own form: it is never the operand moved before a name, and a word left alone is never taken as a name of a module not seen. | Clauses on the text. |
 | `form operation` | 276 | The operation a form of one word is when written with `to`: `send` gives `send_to`, `ask` gives `ask_to`, any other word itself. The reader gives it (`rd read form`, 1.1.39, RG-133). |  |
 | `form prefix operation` | 283 | The operation of a form written with the agent first and no `to`: `ask` gives `ask_to` (FR-COMP-009 point 2), any other word "". |  |
@@ -81,11 +88,18 @@ ADR-0032 rule 1 (1.1.31). Types declared here: `RHelperShape = OnFrame | OnFrame
 | `owner is runtime` | 764 | True for `BuiltinRuntime True`. | |
 
 ## Built-in types of errors (ADR-0039 rule 7, 1.1.46)
-`Result T E = Ok T | Err E`, `Timeout = Timeout` and `ChanErr = Timeout` are built-in types, as `Maybe`: in `is runtime type`, `generic runtime types` (`Result`, 2), `runtime ctor fields` (`Ok` 1, `Err` 1, `Timeout` 0), and in `builtin typedefs` of the checker. `receive_from_timeout` is `Channel Int => Result A ChanErr`.
+`Result T E = Ok T | Err E`, `Timeout = Timeout` and `ChanErr = Timeout` are built-in types, as `Maybe`: rows of `builtin typedefs`, from which `is runtime type`, `generic runtime types` (`Result`, 2) and `runtime ctor fields` (`Ok` 1, `Err` 1, `Timeout` 0) are read. `receive_from_timeout` is `Channel Int => Result A ChanErr`.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `builtin ctor type` | 205 | The built-in type of a built-in constructor with a type declaration (`Some` → `Maybe`, `Ok` → `Result`, `Timeout` → `Timeout`, `Linux` → `SysOs`), or "". | The module pass writes a built-in constructor that a type of the program also has with this type (`ctor in scope`). |
+| `builtin ctor type` | 217 | The built-in type of a constructor of a declared built-in type (`Some` → `Maybe`, `Ok` → `Result`, `Timeout` → `Timeout`, `Linux` → `SysOs`); nothing for `True`, `False`, a primitive type used as a conversion and a name that is none (1.1.68.64: `Maybe String`, was ""). |  |
+| `BuiltinCtor` | 223 | A constructor of a declared built-in type: its type and the number of its fields. |  |
+| `builtin ctor table` | 225 | Each constructor of `builtin typedefs` with its type and its fields; a member of a union is no constructor of it. | `idem`. |
+| `ctors of typedefs` | 228 | The walk of `builtin ctor table` over the declarations. |  |
+| `variant ctors` | 232 | The constructors of one declaration. |  |
+| `prim ctor rows` | 238 | The constructors of a primitive type with their fields: `True` and `False` of `Bool`, which has no declaration. |  |
+| `runtime ctor fields` | 250 | The number of fields of a built-in constructor: from `builtin ctor table`, else from `prim ctor rows`; nothing for a name that is none (1.1.68.64: `Maybe Int`, was -1). |  |
+| `prim ctor fields` | 255 | The search of `runtime ctor fields` in `prim ctor rows`. |  |
 
 ## The key of what crosses to another agent (ADR-0041, 1.1.53)
 The type checker writes a fact for each value that crosses to another agent, and the lowering reads it; both name the value by the same key. `thread call senders` and `senders of rows`, the names of the calls that sent a value, are removed: no pass reads them from 1.1.53.

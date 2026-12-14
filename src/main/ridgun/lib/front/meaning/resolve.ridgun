@@ -469,9 +469,12 @@ fn :: norm fndef RFnDef (KeyMap String [RArityEntry]) => RFnDef
 fn :: ctor field counts [RTypeDef] => KeyMap String Int
       ctor field counts tys =  ctor field counts in tys MapEmpty
 
--- A constructor of the program, else one of the built-in types (`runtime ctor fields`).
-fn :: ctor field count (KeyMap String Int) String => Int
-      ctor field count counts c =  key map get counts c (runtime ctor fields c)
+-- The number of fields of a constructor of the program, else of one of the built-in types
+-- (`runtime ctor fields`); nothing for a name that is no constructor.
+fn :: ctor field count (KeyMap String Int) String => Maybe Int
+      ctor field count counts c =  (key map find counts c) ->
+        | Some n => Some n
+        | Nothing => runtime ctor fields c
 
 fn :: ctor field counts in [RTypeDef] (KeyMap String Int) => KeyMap String Int
       ctor field counts in [] m =  m
@@ -497,13 +500,11 @@ fn :: ctor values in fndef RFnDef (KeyMap String Int) => RFnDef
         FnDef name params ret_ty (cases map (| FnCase ps gs b => FnCase ps (guards map exprs gs (e => ctor value expr counts e)) (ctor value expr counts b)))
 
 fn :: ctor value expr (KeyMap String Int) RExpr => RExpr
-      ctor value expr counts (EVar c) =
-        n = ctor field count counts c
-        | n > 0 => ctor lambda c n
+      ctor value expr counts (EVar c) =  (ctor field count counts c) ->
+        | Some n and n > 0 => ctor lambda c n
         | otherwise => EVar c
-      ctor value expr counts (EForm FChain ((EVar c):args)) =
-        n = ctor field count counts c
-        | n > 0 and (list len args) == n => ECall c (args map (a => ctor value expr counts a))
+      ctor value expr counts (EForm FChain ((EVar c):args)) =  (ctor field count counts c) ->
+        | Some n and n > 0 and (list len args) == n => ECall c (args map (a => ctor value expr counts a))
         | otherwise => expr map kids (EForm FChain ([EVar c] :: args)) (x => ctor value expr counts x)
       ctor value expr counts e =  expr map kids e (x => ctor value expr counts x)
 
@@ -1989,9 +1990,9 @@ fn :: resolve ctor ident ctx String String RModCtx RAliasTable => RNameRead
 -- the checker binds the constructors of the whole program, and the one of the program keeps the name
 -- alone (ADR-0039 rule 7, ADR-0031 rule 1).
 fn :: ctor in scope RNameRead String Bool => RNameRead
-      ctor in scope NameNone c True =
-        | (is builtin ctor c) and (builtin ctor type c) != "" => NameKey ((builtin ctor type c) + "." + c)
-        | otherwise => scope or diagnose NameNone c (is builtin ctor c) True False
+      ctor in scope NameNone c True =  (builtin ctor type c) ->
+        | Some t => NameKey (t + "." + c)
+        | Nothing => scope or diagnose NameNone c (is builtin ctor c) True False
       ctor in scope found c declared =  scope or diagnose found c (is builtin ctor c) declared False
 
 fn :: rewrite pat ctx RPattern String RModCtx RAliasTable => RPattern

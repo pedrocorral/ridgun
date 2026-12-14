@@ -324,13 +324,6 @@ fn :: drop tensor infos [RTypeError] [RTypeError] => [RTypeError]
       drop tensor infos ((TypeFact _):es) acc =  drop tensor infos es acc
       drop tensor infos (e:es) acc =  drop tensor infos es ([e] :: acc)
 
--- `Channel` is a declared type without constructors: a channel is a value of its own type, made by
--- `new channel` (ADR-0029 point 2; up to 1.1.31 the registry wrote it `TyVar "Channel"`, a variable by
--- its constructor and a type by its text).
-fn :: builtin typedefs => [RTypeDef]
-      builtin typedefs =
-        [TypeDef "Channel" [] [] [], TypeDef "SysOs" [] [TypeVariant "Linux" [], TypeVariant "MacOS" [], TypeVariant "Windows" [], TypeVariant "Wasi" []] [], TypeDef "SysArch" [] [TypeVariant "X86_64" [], TypeVariant "Arm64" [], TypeVariant "Wasm32" []] [], TypeDef "Maybe" ["A"] [TypeVariant "Nothing" [], TypeVariant "Some" [TyVar "A"]] [], TypeDef "Result" ["T", "E"] [TypeVariant "Ok" [TyVar "T"], TypeVariant "Err" [TyVar "E"]] [], TypeDef "Timeout" [] [TypeVariant "Timeout" []] [], TypeDef "ChanErr" [] [TypeMember (TyVar "Timeout")] [], TypeDef "Agent" ["A", "B"] [] [], TypeDef "SinkAgent" ["A", "B"] [] []]
-
 fn :: typedef entry name String Int => String
       typedef entry name e bar =
         | bar < 0 => e

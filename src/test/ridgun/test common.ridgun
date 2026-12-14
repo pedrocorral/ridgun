@@ -1,8 +1,9 @@
 -- @tests TS-COMP-049
--- aspect: result, errors, neighbours
+-- aspect: result, errors, neighbours, targets
 -- Unit tests of the small types every stage shares (08 step 0, 03 §1, 02 "Diagnostics", 09 §2):
 -- common/map with a number and with a text for key, common/id, common/span, common/diag, the
--- components of common/graph, and the combiners of common/compose (09 §2).
+-- components of common/graph, the combiners of common/compose (09 §2), and the built-in types of
+-- common/builtins, each fact read from the one list of their declarations (`builtin typedefs`).
 --   result:     each function gives what it must for values written by hand;
 --   errors:     a key that is not there gives the value asked for its absence; no entry at most
 --               a key below the first or in an empty map; an internal error and an error stop the
@@ -10,6 +11,11 @@
 --   neighbours: the map by number and the map by text are one map: the same functions, the same
 --               answers for the same order of keys; the diagnostics of the combiners keep the order
 --               of the steps that gave them.
+--   built-in types: the types with parameters, the type and the fields of each constructor, the
+--               names of the types that are not primitive, all from the declarations; a constructor
+--               of a primitive type (`True`) has fields and no declared type; a member (`Timeout`
+--               of `ChanErr`) is no constructor of the union; a name that is none gives nothing.
+--   targets:    tests/runtime/run-common.sh builds these checks for LLVM and for the x86-64 encoder.
 import common.map
 import common.id
 import common.span
@@ -17,6 +23,7 @@ import common.diag
 import common.graph
 import common.compose
 import common.ast
+import common.builtins
 
 fn :: assert true Bool String => Int
       assert true True _ = 0
@@ -124,7 +131,25 @@ fn :: unit checks => ()
         wide = line starts (lines text 5000 "")
         l5, c5 = line and column wide 24995
         e30 = assert true (l5 == 5000 and c5 == 1 and (key map size wide 0) == 5001) "the line of a byte deep in a text of 5000 lines"
-        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30)
+        -- the built-in types (common/builtins)
+        e31 = assert true (generic runtime types == [("Maybe", 1), ("Result", 2), ("Agent", 2), ("SinkAgent", 2)]) "the built-in types with parameters, in the order of their declarations"
+        e32 = assert true ((builtin ctor type "Some") == (Some "Maybe") and (builtin ctor type "Ok") == (Some "Result") and (builtin ctor type "Wasm32") == (Some "SysArch") and (builtin ctor type "True") == Nothing and (builtin ctor type "U8") == Nothing and (builtin ctor type "Nope") == Nothing) "the type of a constructor of a declared built-in type, and nothing for the rest"
+        e33 = assert true ((runtime ctor fields "Some") == (Some 1) and (runtime ctor fields "Nothing") == (Some 0) and (runtime ctor fields "Err") == (Some 1) and (runtime ctor fields "True") == (Some 0) and (runtime ctor fields "False") == (Some 0) and (runtime ctor fields "Nope") == Nothing) "the fields of a built-in constructor, of a primitive type too, and nothing for a name that is none"
+        e34 = assert true ((is runtime type "Channel") and (is runtime type "ChanErr") and (is runtime type "SinkAgent") and (is runtime type "Unit") and (is runtime type "Any") and not (is runtime type "Int") and not (is runtime type "Nope")) "every declared built-in type and every undeclared one is a runtime type; a primitive one and a name that is none are not"
+        e35 = assert true ((is runtime ctor "X86_64") and (is runtime ctor "True") and not (is runtime ctor "U8") and (is builtin ctor "U8") and not (is builtin ctor "Nope")) "a primitive type is a built-in constructor (a conversion) but no constructor of the runtime"
+        e36 = assert true ((builtin ctor type "Timeout") == (Some "Timeout") and (runtime ctor fields "Timeout") == (Some 0)) "a member of a union (`Timeout` of `ChanErr`) is no constructor of the union: `Timeout` is the constructor of its own type"
+        e37 = assert true (every ctor known builtin typedefs) "each constructor of each declared built-in type has its type and its fields, from the one list"
+        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37)
+
+-- Each constructor of each declaration names its declaration and has as many fields as written.
+fn :: every ctor known [RTypeDef] => Bool
+      every ctor known [] =  True
+      every ctor known ((TypeDef n _ vs _):ds) =  (variants known n vs) and every ctor known ds
+
+fn :: variants known String [RVariant] => Bool
+      variants known _ [] =  True
+      variants known n ((TypeVariant c tys):vs) =  (builtin ctor type c) == (Some n) and (runtime ctor fields c) == (Some (list len tys)) and variants known n vs
+      variants known n ((TypeMember _):vs) =  variants known n vs
 
 -- n lines of `line\n`, five bytes each.
 fn :: lines text Int String => String

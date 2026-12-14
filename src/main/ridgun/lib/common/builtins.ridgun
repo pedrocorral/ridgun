@@ -157,25 +157,31 @@ fn :: is builtin type String => Bool
         | otherwise => is runtime type s
 
 fn :: is runtime type String  => Bool
-      is runtime type "Unit"      =  True
-      is runtime type "Actor"     =  True
-      is runtime type "Agent"     =  True
-      is runtime type "Tensor"    =  True
-      is runtime type "Tensor_GPU" = True
-      is runtime type "Maybe"     =  True
-      is runtime type "Result"    =  True
-      is runtime type "Timeout"   =  True
-      is runtime type "ChanErr"   =  True
-      is runtime type "Byte"      =  True
-      is runtime type "Ptr"       =  True
-      is runtime type "Channel"   =  True
-      is runtime type "Fd"        =  True
-      is runtime type "Socket"    =  True
-      is runtime type "Pid"       =  True
-      is runtime type "Any"       =  True
-      is runtime type "SysOs"     =  True
-      is runtime type "SysArch"   =  True
-      is runtime type _           =  False
+      is runtime type s =  key map has runtime type set s
+
+-- The built-in types with a declaration: their parameters, their constructors and members. The one
+-- home of these facts: the checker binds them as the types of the program, and the predicates of
+-- the registry read them (`runtime type set`, `generic runtime types`, `builtin ctor table`).
+-- `Channel` is a declared type without constructors: a channel is a value of its own type, made by
+-- `new channel` (ADR-0029 point 2).
+idem :: builtin typedefs => [RTypeDef]
+        builtin typedefs =
+          [TypeDef "Channel" [] [] [], TypeDef "SysOs" [] [TypeVariant "Linux" [], TypeVariant "MacOS" [], TypeVariant "Windows" [], TypeVariant "Wasi" []] [], TypeDef "SysArch" [] [TypeVariant "X86_64" [], TypeVariant "Arm64" [], TypeVariant "Wasm32" []] [], TypeDef "Maybe" ["A"] [TypeVariant "Nothing" [], TypeVariant "Some" [TyVar "A"]] [], TypeDef "Result" ["T", "E"] [TypeVariant "Ok" [TyVar "T"], TypeVariant "Err" [TyVar "E"]] [], TypeDef "Timeout" [] [TypeVariant "Timeout" []] [], TypeDef "ChanErr" [] [TypeMember (TyVar "Timeout")] [], TypeDef "Agent" ["A", "B"] [] [], TypeDef "SinkAgent" ["A", "B"] [] []]
+
+-- The built-in types the runtime gives with no declaration: known by their name only.
+fn :: undeclared runtime types => [String]
+      undeclared runtime types =  ["Unit", "Actor", "Tensor", "Tensor_GPU", "Byte", "Ptr", "Fd", "Socket", "Pid", "Any"]
+
+-- The names of the built-in types that are not primitive: the declared ones and the undeclared ones.
+idem :: runtime type set => KeyMap String Bool
+        runtime type set =  names set of ((builtin typedefs) map (d => declared type name d)) (names set of undeclared runtime types MapEmpty)
+
+fn :: names set of [String] (KeyMap String Bool) => KeyMap String Bool
+      names set of [] acc =  acc
+      names set of (n:ns) acc =  names set of ns (key map put acc n True)
+
+fn :: declared type name RTypeDef => String
+      declared type name (TypeDef n _ _ _) =  n
 
 -- The built-in types that take types, with the number they take: a parameter list reads `Maybe
 -- Int` and `Agent Int String` as one type each, as it reads a type of the program with
@@ -183,7 +189,12 @@ fn :: is runtime type String  => Bool
 -- keeps, its third (`agent ty`), is written in parentheses only (`(Agent Int Int [Int])`), so
 -- `ask twice Agent Int Int Int` stays four parameters.
 fn :: generic runtime types => [(String, Int)]
-      generic runtime types =  [("Maybe", 1), ("Result", 2), ("Agent", 2), ("SinkAgent", 2)]
+      generic runtime types =  generic of typedefs builtin typedefs []
+
+fn :: generic of typedefs [RTypeDef] [(String, Int)] => [(String, Int)]
+      generic of typedefs [] acc =  list reverse acc
+      generic of typedefs ((TypeDef _ [] _ _):ds) acc =  generic of typedefs ds acc
+      generic of typedefs ((TypeDef n ps _ _):ds) acc =  generic of typedefs ds ([(n, list len ps)] :: acc)
 
 -- The types of values that live on another thread: an agent, a sink, a channel. A value of one is not
 -- compared by value (an `idem` function does not take it).
@@ -201,44 +212,51 @@ fn :: is builtin ctor String => Bool
         | is prim type c => True
         | otherwise => is runtime ctor c
 
--- The built-in type of a built-in constructor with a type declaration (`builtin typedefs`), or "".
-fn :: builtin ctor type String => String
-      builtin ctor type "Some"    =  "Maybe"
-      builtin ctor type "Nothing" =  "Maybe"
-      builtin ctor type "Ok"      =  "Result"
-      builtin ctor type "Err"     =  "Result"
-      builtin ctor type "Timeout" =  "Timeout"
-      builtin ctor type "Linux"   =  "SysOs"
-      builtin ctor type "MacOS"   =  "SysOs"
-      builtin ctor type "Windows" =  "SysOs"
-      builtin ctor type "Wasi"    =  "SysOs"
-      builtin ctor type "X86_64"  =  "SysArch"
-      builtin ctor type "Arm64"   =  "SysArch"
-      builtin ctor type "Wasm32"  =  "SysArch"
-      builtin ctor type _         =  ""
+-- The built-in type of a built-in constructor with a type declaration (`builtin typedefs`); nothing
+-- for the rest (`True` and `False`, a primitive type used as a conversion, a name that is none).
+fn :: builtin ctor type String => Maybe String
+      builtin ctor type c =  (key map find builtin ctor table c) ->
+        | Some k => Some (bctor_type k)
+        | Nothing => Nothing
+
+-- A constructor of a declared built-in type: its type and the number of its fields.
+type BuiltinCtor = bctor_type: String, bctor_fields: Int
+
+idem :: builtin ctor table => KeyMap String BuiltinCtor
+        builtin ctor table =  ctors of typedefs builtin typedefs MapEmpty
+
+fn :: ctors of typedefs [RTypeDef] (KeyMap String BuiltinCtor) => KeyMap String BuiltinCtor
+      ctors of typedefs [] acc =  acc
+      ctors of typedefs ((TypeDef n _ vs _):ds) acc =  ctors of typedefs ds (variant ctors n vs acc)
+
+fn :: variant ctors String [RVariant] (KeyMap String BuiltinCtor) => KeyMap String BuiltinCtor
+      variant ctors _ [] acc =  acc
+      variant ctors t ((TypeVariant c tys):vs) acc =  variant ctors t vs (key map put acc c (BuiltinCtor t (list len tys)))
+      variant ctors t ((TypeMember _):vs) acc =  variant ctors t vs acc
+
+-- The constructors of a primitive type, with the number of their fields: `True` and `False` of `Bool`.
+fn :: prim ctor rows => [(String, Int)]
+      prim ctor rows =  [("True", 0), ("False", 0)]
 
 fn :: is runtime ctor String  =>  Bool
-      is runtime ctor c =  (runtime ctor fields c) >= 0
+      is runtime ctor c =  (runtime ctor fields c) ->
+        | Some _ => True
+        | Nothing => False
 
--- The constructors of the built-in types with the number of their fields, -1 for a name that is
--- none. The parser makes `xs map Some` the function of its field from here, as for a constructor of
--- the program (`ctor field counts`); up to 1.1.35 it named `Some` itself.
-fn :: runtime ctor fields String => Int
-      runtime ctor fields "True"    =  0
-      runtime ctor fields "False"   =  0
-      runtime ctor fields "Some"    =  1
-      runtime ctor fields "Nothing" =  0
-      runtime ctor fields "Ok"      =  1
-      runtime ctor fields "Err"     =  1
-      runtime ctor fields "Timeout" =  0
-      runtime ctor fields "Linux"   =  0
-      runtime ctor fields "MacOS"   =  0
-      runtime ctor fields "Windows" =  0
-      runtime ctor fields "Wasi"    =  0
-      runtime ctor fields "X86_64"  =  0
-      runtime ctor fields "Arm64"   =  0
-      runtime ctor fields "Wasm32"  =  0
-      runtime ctor fields _         =  0 - 1
+-- The constructors of the built-in types with the number of their fields, nothing for a name that
+-- is none: those of the declared built-in types, then those of a primitive type. The parser makes
+-- `xs map Some` the function of its field from here, as for a constructor of the program
+-- (`ctor field counts`).
+fn :: runtime ctor fields String => Maybe Int
+      runtime ctor fields c =  (key map find builtin ctor table c) ->
+        | Some k => Some (bctor_fields k)
+        | Nothing => prim ctor fields c prim ctor rows
+
+fn :: prim ctor fields String [(String, Int)] => Maybe Int
+      prim ctor fields _ [] =  Nothing
+      prim ctor fields c ((n, k):rest) =
+        | n == c => Some k
+        | otherwise => prim ctor fields c rest
 
 -- The words the grammar reads (ADR-0033 rule 4). Such a word heads its own form: it is never
 -- the operand moved before a name, and a word left alone is never taken as a name of a module

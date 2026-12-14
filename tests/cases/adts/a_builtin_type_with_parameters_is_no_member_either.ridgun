@@ -1,0 +1,11 @@
+-- @tests TS-COMP-045
+-- aspect: errors, neighbours
+-- case: a union whose member is the built-in `SinkAgent`, a type with two parameters, does not build, as with `Agent`; before 1.1.68.64 `SinkAgent` was taken for a new constructor of the union with no word
+-- source: FR-COMP-045 point 1, AC-5; ADR-0039 rule 1; FINDINGS E95
+-- expect-build-error: main.ridgun:8:1 in type 'Kind': the member 'SinkAgent' of the union 'Kind' is a type with parameters
+
+type Gone = Gone
+type Kind = Gone | SinkAgent
+
+fn :: main => ()
+      main =  echo 1

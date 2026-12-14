@@ -29,6 +29,7 @@ Stage 3b: one walk over the items of every file in the order of the graph makes 
 ## Progress log (append-only, newest last)
 - 2026-12-14: created by splitting TASK-0172 (08 step 2) into tasks of a day.
 - 2026-12-14: read 04 3b, 03 §2, 15 §6, ADR-0031 rule 6, FR-COMP-005; the cases of `expand type` across modules. The open points are under Decisions.
+- 2026-12-14, 1.1.68.64: the built-in types are rows: `builtin typedefs` moved to common/builtins and `is runtime type`, `generic runtime types`, `builtin ctor type` (Maybe), `runtime ctor fields` (Maybe) are read from it (E95: `SinkAgent` was no runtime type; A47: `True`/`False` stay a row of a primitive type). Tests: test common e31–e37 on both targets, the case of E95.
 ## Files changed (keep current)
 -
 ## Verification performed (command → result, newest last)

@@ -45,6 +45,7 @@ and the components of a cycle of n nodes.
 | AC-17 | result, errors | `key map at most` at a key, between two keys, past the last, below the first, in an empty map (e28, e29; 1.1.68.48) | the key itself; the greatest key below; the last; nothing; nothing |
 | AC-18 | result | the line of byte 24 995 of 5 000 lines of five bytes (e30) | line 5 000, column 1; 5 001 starts |
 | AC-19 | speed | k diagnostics of one file of n lines printed with their lines (`ridgunc lint`, TS-COMP-060 AC-11) | grows as n: one search for each diagnostic, not a walk of the lines (FINDINGS B42) |
+| AC-20 | result, neighbours, errors | the built-in types of common/builtins (e31–e37), on LLVM and on the x86-64 encoder | the types with parameters, the type and the fields of each constructor and the names of the runtime types are read from `builtin typedefs`; `True` has fields and no declared type; a member (`Timeout` of `ChanErr`) is no constructor of the union; a name that is none gives `Nothing` (E95) |
 
 Not covered here: the use of these types by the stages (step 0.2b and later carry their own
 cases); other targets than the two above.
