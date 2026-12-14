@@ -309,7 +309,8 @@ fn :: writes mut [String] => Bool
 
 -- Row 0 is the module of the built-ins (no words: no file names it); then the primitive types, the
 -- declared and the undeclared built-in types with their constructors, the type of lists, the
--- constructors of `Bool`, and the built-in functions, each a row of the registry (common/builtins).
+-- constructors of `Bool`, the built-in functions and the operators, each a row of the registry
+-- (common/builtins).
 fn :: builtin rows => Rows
       builtin rows =
         e = empty rows
@@ -318,7 +319,7 @@ fn :: builtin rows => Rows
         r2 = (builtin typedefs) fold (q d => builtin typedef q d) r1
         r3 = builtin type row ((undeclared runtime types) fold (q n => builtin type row q n) r2) list type word
         r4 = (prim ctor rows) fold (q c => builtin prim ctor q c) r3
-        registry fns (builtin fn rows) 0 r4
+        registry operators operators (list len (builtin fn rows)) (registry fns (builtin fn rows) 0 r4)
 
 -- The place of a row of the registry: no file holds it.
 fn :: nowhere => Span
@@ -352,6 +353,40 @@ fn :: registry fns [RBuiltinFn] Int Rows => Rows
 fn :: builtin fn decl Rows Int RBuiltinFn => Rows
       builtin fn decl r k (BuiltinFn name arity) =  registry fn row r k name ((slots of words (list reverse (ident words list name)) []) :: (operand holes arity []))
       builtin fn decl r k (BuiltinOp name places) =  registry fn row r k name (op template places (list reverse (ident words list name)) [])
+
+-- The operators of the table, each a row by its template, numbered after the functions; the pipe
+-- has none.
+fn :: registry operators [Operator] Int Rows => Rows
+      registry operators [] _ r =  r
+      registry operators (o:os) k r =  (operator slots o) ->
+        | Some slots => registry operators os (k + 1) (registry fn row r k (op_spelling o) slots)
+        | Nothing => registry operators os k r
+
+-- The template of an operator: its word between two holes, or before its one hole when it stands
+-- before its operand (`not _`). The pipe is a form of the language, not a call, and has none.
+fn :: operator slots Operator => Maybe [Slot]
+      operator slots (Operator w _ _ JoinLeft) =  Some [Hole, Word w, Hole]
+      operator slots (Operator w _ _ JoinRight) =  Some [Hole, Word w, Hole]
+      operator slots (Operator w _ _ JoinNone) =  Some [Hole, Word w, Hole]
+      operator slots (Operator w _ _ JoinPrefix) =  Some [Word w, Hole]
+      operator slots (Operator _ _ _ JoinPipe) =  Nothing
+
+-- Whether a template is an operator's: one word, the spelling of an operator, placed as the template
+-- of that operator places it. The built-in `_ + _` is, and so is an overload `op :: Vec + Vec`;
+-- `mask xor _ _` is a name.
+fn :: is operator template [Slot] => Bool
+      is operator template slots =  (slot words slots []) ->
+        | (w:[]) => operator placed (operator spelled w) slots
+        | otherwise => False
+
+fn :: operator placed (Maybe Operator) [Slot] => Bool
+      operator placed (Some o) slots =  (operator slots o) == (Some slots)
+      operator placed Nothing _ =  False
+
+fn :: slot words [Slot] [String] => [String]
+      slot words [] acc =  list reverse acc
+      slot words ((Word w):ss) acc =  slot words ss ([w] :: acc)
+      slot words (Hole:ss) acc =  slot words ss acc
 
 fn :: operand holes Int [Slot] => [Slot]
       operand holes 0 acc =  acc

@@ -56,15 +56,20 @@ Stage 3b of 04, the symbols (08 step 2c, TASK-0188, 1.1.68.65): one walk over th
 | `mixed parts` | 295 | The diagnostic of a part of the other kind than the first. |  |
 | `part row` | 299 | A variant that could not be read has no name: the parser said it. |  |
 | `writes mut` | 303 | Whether the words before a field hold `mut`. |  |
-| `builtin rows` | 313 | Row 0 is the module of the built-ins (no words: no file names it); then the primitive types, the declared and the undeclared built-in types with their constructors, the type of lists (`list type word`, 1.1.68.68, A67), the constructors of `Bool`, and the built-in functions, each a row of the registry (common/builtins). |  |
-| `nowhere` | 324 | The place of a row of the registry: no file holds it. |  |
-| `builtin type row` | 327 | A built-in type: a row of the module of the built-ins, with its key. |  |
-| `builtin typedef` | 330 | A declared built-in type (`builtin typedefs`): its row, then one for each constructor, owned by it. |  |
-| `builtin variant` | 335 | A constructor of a declared built-in type; a member of a union makes no row. |  |
-| `builtin prim ctor` | 340 | `True` and `False`: constructors of the primitive type `Bool`. |  |
-| `registry fns` | 348 | A built-in function: its words, then a hole for each operand (`BuiltinFn`); or its template, a hole for each True (`BuiltinOp`). The functions of the registry, each with its row number. |  |
-| `builtin fn decl` | 352 | A function of the registry: its template from its spelling (`BuiltinFn`: the words, then a hole for each operand; `BuiltinOp`: a hole for each True). |  |
-| `operand holes` | 356 | n holes. |  |
-| `op template` | 360 | The template of a `BuiltinOp`: a hole for True, the next word of the spelling for False. |  |
-| `registry fn row` | 368 | A built-in function is row k of the registry. A template the registry gives twice is a fault of the registry. |  |
-| `builtin body` | 376 | Called in the runtime or written inline, as the owner of its call says; a row with no call is lowered by its name (E96). |  |
+| `builtin rows` | 314 | Row 0 is the module of the built-ins (no words: no file names it); then the primitive types, the declared and the undeclared built-in types with their constructors, the type of lists (`list type word`, 1.1.68.68, A67), the constructors of `Bool`, and the built-in functions, each a row of the registry (common/builtins). |  |
+| `nowhere` | 325 | The place of a row of the registry: no file holds it. |  |
+| `builtin type row` | 328 | A built-in type: a row of the module of the built-ins, with its key. |  |
+| `builtin typedef` | 331 | A declared built-in type (`builtin typedefs`): its row, then one for each constructor, owned by it. |  |
+| `builtin variant` | 336 | A constructor of a declared built-in type; a member of a union makes no row. |  |
+| `builtin prim ctor` | 341 | `True` and `False`: constructors of the primitive type `Bool`. |  |
+| `registry fns` | 349 | A built-in function: its words, then a hole for each operand (`BuiltinFn`); or its template, a hole for each True (`BuiltinOp`). The functions of the registry, each with its row number. |  |
+| `registry operators` | 359 | The operators of the table (common/builtins, `operators`), each a row of the registry by its template, numbered after the functions; the pipe has none. | 1.1.68.71 |
+| `operator slots` | 367 | The template of an operator: its word between two holes, or before its one hole when it stands before its operand (`not _`); none for the pipe, a form of the language. | 1.1.68.71 |
+| `is operator template` | 377 | Whether a template is an operator's: one word, the spelling of an operator, placed as that operator's template places it (the built-in `_ + _`, an overload `op :: Vec + Vec`); `mask xor _ _` is a name. | 1.1.68.71 |
+| `operator placed` | 382 | Whether a template is the one of an operator found by its word. | 1.1.68.71 |
+| `slot words` | 386 | The words of a template, in order. | 1.1.68.71 |
+| `builtin fn decl` | 353 | A function of the registry: its template from its spelling (`BuiltinFn`: the words, then a hole for each operand; `BuiltinOp`: a hole for each True). |  |
+| `operand holes` | 391 | n holes. |  |
+| `op template` | 395 | The template of a `BuiltinOp`: a hole for True, the next word of the spelling for False. |  |
+| `registry fn row` | 403 | A built-in function is row k of the registry. A template the registry gives twice is a fault of the registry. |  |
+| `builtin body` | 411 | Called in the runtime or written inline, as the owner of its call says; a row with no call is lowered by its name (E96). |  |

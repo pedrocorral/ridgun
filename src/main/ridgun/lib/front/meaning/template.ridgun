@@ -60,7 +60,16 @@ type Reading = end: TrieEnd, words: Int, fills: [Fill], next: Int
 -- ── Making ────────────────────────────────────────────────────
 
 fn :: no templates => Templates
-      no templates =  Templates (key map put MapEmpty 0 empty node) 1
+      no templates =  Templates (key map put (key map put MapEmpty names root empty node) operators root empty node) 2
+
+-- The two roots: the templates of names below the first, those of operators below the second
+-- (declare, `is operator template`). No reading of a name starts at the second, so a word operator
+-- is never a name by its own template; the reader finds an operator by its own (`operator ends`).
+fn :: names root => Int
+      names root =  0
+
+fn :: operators root => Int
+      operators root =  1
 
 fn :: empty node => TrieNode
       empty node =  TrieNode MapEmpty Nothing (Ends MapEmpty 0) (Ends MapEmpty 0)
@@ -85,7 +94,9 @@ fn :: templates row Templates Int (Maybe Decl) => Templates
 
 fn :: enter kind Templates Sym SymKind Sym [Slot] => Templates
       enter kind t _ IsModule _ _ =  t
-      enter kind t s kind m slots =  enter forms t s kind m slots
+      enter kind t s kind m slots =
+        | is operator template slots => add from t operators root (Placed s kind m False) slots
+        | otherwise => enter forms t s kind m slots
 
 -- A template, and its subject form when it has one.
 fn :: enter forms Templates Sym SymKind Sym [Slot] => Templates
@@ -109,7 +120,7 @@ fn :: without first hole [Slot] [Slot] => Maybe [Slot]
 
 -- One template from the root: each slot an edge, made when the node has none; the symbol at the end.
 fn :: add template Templates Placed [Slot] => Templates
-      add template t p slots =  add from t 0 p slots
+      add template t p slots =  add from t names root p slots
 
 fn :: add from Templates Int Placed [Slot] => Templates
       add from t n p [] =  node with end t n p
@@ -203,10 +214,24 @@ fn :: any key in (KeyMap Int A) (KeyMap Int B) => Bool
         | any key in l other => True
         | otherwise => any key in r other
 
+-- The symbols the scope sees for an operator: those at the end of its template below the root of
+-- the operators, of every tier (stage 5 chooses among them by the types, FR-COMP-030); none when no
+-- module of the program declares it.
+fn :: operator ends Trie [Slot] => [Placed]
+      operator ends t slots =  (path end (trie_templates t) operators root slots) ->
+        | Some n => seen ends t (TrieEnd n False)
+        | Nothing => []
+
+fn :: path end Templates Int [Slot] => Maybe Int
+      path end _ n [] =  Some n
+      path end t n (s:ss) =  (edge of t n s) ->
+        | Some child => path end t child ss
+        | Nothing => Nothing
+
 -- Every reading from the first item, in the order the walk finds them: along a word before along
 -- a hole.
 fn :: readings Trie [Item] => [Reading]
-      readings t items =  list reverse (walk t 0 items 0 0 [] [])
+      readings t items =  list reverse (walk t names root items 0 0 [] [])
 
 -- From node n at item i, having used `words` words and made `fills` (the last first): the readings
 -- that end here, then those along the word edge of the item and along the hole edge.
@@ -246,7 +271,7 @@ fn :: along operand Trie Int Item [Item] Int Int [Fill] [Reading] => [Reading]
         one = (local) ->
           | True => walk t h rest (i + 1) words ([FillItem i] :: fills) acc
           | False => acc
-        (spelled names t 0 ([Bare w local] :: rest) i i []) fold (rs sp => along spelled t h sp words fills rs) one
+        (spelled names t names root ([Bare w local] :: rest) i i []) fold (rs sp => along spelled t h sp words fills rs) one
 
 -- A name written whole: from item i, word edges only, ending on a symbol the scope sees by its
 -- template; each end with the items after it.

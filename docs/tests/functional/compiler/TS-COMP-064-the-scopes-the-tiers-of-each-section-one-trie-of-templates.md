@@ -36,6 +36,11 @@ build does not read them yet (08 step 2i).
   own module (e14).
 - AC-10 (neighbours, errors): an import written before the first `module ::` line of a file holds in
   every section of the file (ADR-0036 point 5, e17), and one that names no module is said once (e18).
+- AC-11 (result, neighbours): every operator of the table of operators is a row of the registry by
+  its template (`_ + _`, `not _`), the pipe none; the template of an operator, built-in or an
+  overload (`op :: V + V`), is below the root of the operators, both seen of every tier; no reading
+  of a name takes a word operator by its own template (`a and b`), and a name may hold one
+  (`mask xor _ _`) (e19-e22; ASSUMPTIONS A77, A78).
 - AC-6 (context): every source of tests/cases, src/test/ridgun and src/main/ridgun gives its scopes
   with no diagnostic but in the cases that must not build and the sources of
   tests/runtime/declare-decided.txt.

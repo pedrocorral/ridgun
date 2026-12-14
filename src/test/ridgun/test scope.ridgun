@@ -203,6 +203,27 @@ fn :: e18 => Int
 
 -- ── growth ──────────────────────────────────────────────────
 
+-- The symbols the scope of a function sees for an operator, by its template.
+fn :: operators in Read [Slot] [Slot] => [String]
+      operators in rd words slots =  (scope of fn rd words) ->
+        | Some s => (operator ends (trie for (read_templates rd) s Nothing) slots) map (p => sym text (read_rows rd) (placed_sym p))
+        | Nothing => ["no scope"]
+
+fn :: plain main => [(String, String)]
+      plain main =  [("main.ridgun", "fn :: main => ()\n      main =  ()\n")]
+
+fn :: e19 => Int
+      e19 =  same (readings in (read in plain main) [Word "main"] [Value, spoken "and", Value]) [] "e19 a word operator is no name: `_ and _` is below the root of the operators, and no reading takes `and`"
+
+fn :: e20 => Int
+      e20 =  same (readings in (read in [("main.ridgun", "fn :: mask xor Int Int => Int\n      mask xor a b =  a\nfn :: main => ()\n      main =  ()\n")]) [Word "main"] [spoken "mask", spoken "xor", Value, Value]) ["mask xor _ _ w2 [at 2, at 3] next 4"] "e20 a name may hold a word operator: `mask xor _ _` reads with both words"
+
+fn :: e21 => Int
+      e21 =  same ((operators in (read in plain main) [Word "main"] [Hole, Word "+", Hole]) :: (operators in (read in plain main) [Word "main"] [Word "not", Hole]) :: (operators in (read in plain main) [Word "main"] [Hole, Word "->", Hole])) ["_ + _ of ", "not _ of "] "e21 each operator of the table is a row of the registry by its template; the pipe has none"
+
+fn :: e22 => Int
+      e22 =  same (operators in (read in [("main.ridgun", "type V = V Int\nop :: V + V => V\n      (V a) + (V b) =  V (a + b)\nfn :: main => ()\n      main =  ()\n")]) [Word "main"] [Hole, Word "+", Hole]) ["_ + _ of ", "_ + _ of main"] "e22 an overload of an operator is below the root of the operators too, beside the built-in one: both are seen, of every tier"
+
 fn :: many source Int => [(String, String)]
       many source n =  [("main.ridgun", (many imports 1 n "") + "fn :: main => ()\n      main =  ()\n"), ("base.ridgun", "module :: base\nfn :: b Int => Int\n      b x =  x\n")] :: (many files 1 n [])
 
@@ -254,6 +275,6 @@ fn :: main => ()
           rd = read in (many source (str to int n))
           echo "{seen count rd} {entry readings rd}"
         | otherwise =>
-          failed = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18
+          failed = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22
           | failed == 0 => echo "[PASS] test scope"
           | otherwise => echo "[FAIL] test scope ({failed} error(s))"

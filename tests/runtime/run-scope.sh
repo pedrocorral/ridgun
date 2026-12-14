@@ -13,7 +13,10 @@
 #   speed, memory: an entry that imports n modules, each offering one module with `export`: its
 #                  scope sees n + 4 modules; the instructions (n = 200, 400 and 600) and the peak
 #                  (n = 1 000, 2 000 and 3 000) grow as n or n log n (tests/runtime/growth.sh,
-#                  FR-COMP-047 points 10 to 13; FINDINGS E57).
+#                  FR-COMP-047 points 10 to 13; FINDINGS E57); n modules that each declare and
+#                  read one name: the instructions (n = 200, 400, 600) and the peak (n = 1 500,
+#                  3 000, 4 500: at 1 000, 2 000 and 3 000 one block that grows by doubling gave
+#                  steps of 43 and 87 MB, at 1 500 of 98 and 91; FINDINGS E66, E101, E103).
 # Run from the repository root:  sh tests/runtime/run-scope.sh     RIDGUNC=/path/to/ridgunc
 set -u
 ulimit -v 6000000
@@ -62,7 +65,7 @@ if [ -x "$t" ]; then
   if [ "$a $b $c" = "201 401 601" ]; then ok "n modules that each declare and read one name read it once in each of their two sections and in the entry: $a, $b and $c"; else bad "100, 200 and 300 modules of one name gave '$a', '$b' and '$c' readings, not 201, 401 and 601"; fi
   each() { exec $under "$t" "$1" tags; }
   if grows "instructions each" 200 500000000; then ok "instructions, n modules of one name (FINDINGS E66): $grown"; else bad "speed, in instructions, n modules of one name: $grown"; fi
-  if grows "peak_kb each" 1000 4096; then ok "peak in KB, n modules of one name: $grown"; else bad "memory, in KB, n modules of one name: $grown"; fi
+  if grows "peak_kb each" 1500 4096; then ok "peak in KB, n modules of one name: $grown"; else bad "memory, in KB, n modules of one name: $grown"; fi
 else
   bad "no build to measure"
 fi
