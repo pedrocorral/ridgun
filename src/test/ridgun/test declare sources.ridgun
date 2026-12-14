@@ -1,0 +1,35 @@
+-- @tests TS-COMP-063
+-- aspect: context
+-- The rows of stage 3b for sources on the disk: for each path, the graph of its files (`files`, in
+-- the world of the disk, `disk world`), then `declare files`; prints the number of rows the files add
+-- after those of the built-ins and each diagnostic of 3b, one a line (tests/runtime/run-declare.sh
+-- runs it over every source of tests/cases, src/test/ridgun and src/main/ridgun).
+import common.id
+import common.span
+import common.diag
+import common.compose
+import front.meaning.files
+import front.meaning.modules
+import front.meaning.declare
+import driver.pipeline
+
+fn :: declare one RgWorld String => ()
+      declare one w path =  (world read w path) ->
+        | Some text => declare text w path text
+        | Nothing => echo "missing {path}"
+
+fn :: declare text RgWorld String String => ()
+      declare text w path text =
+        r = declare files (value (files w (prelude source) path text))
+        echo "rows {path} {(rows_next r) - (rows_next (builtin rows))} {list len (rows_diags r)}"
+        (list reverse (rows_diags r)) map (d => said line path d) -> ()
+
+fn :: said line String Diag => ()
+      said line path d =
+        f = file number (span_file (diag_span d))
+        echo "said {path} file {f} at {span_from (diag_span d)}: {diag_text d}"
+
+fn :: main => ()
+      main =  (cli args) ->
+        | (_:paths) => paths map (p => declare one (disk world) p) -> ()
+        | otherwise => echo "usage: test declare sources <file>..."

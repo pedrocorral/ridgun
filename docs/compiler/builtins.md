@@ -33,13 +33,14 @@ Type declared here: `RBuiltinFn = BuiltinFn String Int` (line 15): the spelling 
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `is prim type` | 135 | The types of numbers, texts, characters and truth (15). | Clauses on the text. |
+| `is prim type` | 136 | A primitive type: one of `prim type set`. | One search of a map made once. |
+| `prim type names` | 140 | The types of numbers, texts, characters and truth (15), by name: the one list stage 3b makes their rows from. | |
+| `prim type set` | 143 | The set of `prim type names`. | `idem`. |
 | `is builtin type` | 154 | A primitive type or a type the runtime gives. | |
 | `is runtime type` | 159 | A built-in type that is not primitive: one of `runtime type set`. | One search of a map made once. |
 | `builtin typedefs` | 167 | The built-in types with a declaration (1.1.68.64, moved from the checker): `Channel` (no constructor), `SysOs`, `SysArch`, `Maybe A`, `Result T E`, `Timeout`, `ChanErr` (the member `Timeout`), `Agent A B`, `SinkAgent A B`. The one home of their parameters, constructors and members: the checker binds them as types of the program; `runtime type set`, `generic runtime types`, `builtin ctor table` read them. | `idem`: made once. |
 | `undeclared runtime types` | 172 | The built-in types the runtime gives with no declaration, known by name only: `Unit`, `Actor`, `Tensor`, `Tensor_GPU`, `Byte`, `Ptr`, `Fd`, `Socket`, `Pid`, `Any`. |  |
 | `runtime type set` | 176 | The names of the declared and the undeclared built-in types. Read from the declarations, `SinkAgent` is in it (E95). | `idem`. |
-| `names set of` | 179 | A set of names from a list. |  |
 | `declared type name` | 183 | The name of a declaration. |  |
 | `generic runtime types` | 191 | The built-in types with parameters and how many, in the order of their declarations: `Maybe` 1, `Result` 2, `Agent` 2, `SinkAgent` 2. |  |
 | `generic of typedefs` | 194 | The walk of `generic runtime types`. |  |

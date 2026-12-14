@@ -63,6 +63,8 @@ Every phase reads the parts of a name (`module.base`) and writes the key of a mo
 | `chars replaced` | 231 | A text with each character of one code written as another text (`.` as `/` in a spec, `/` as a space in a shown submodule). |  |
 | `chars replaced loop` | 234 | The loop of `chars replaced`; one `acc + character` for each character. |  |
 | `default if empty` | 241 | Gives the second string when the first is `""`. | |  |
+| `split ident words list` | 256 | Cuts a name at each `_`; empty parts are dropped. | Moved from front/meaning/resolve in 1.1.68.65, so that stage 3b reads the words of a row of the registry from here. |
+| `ident words list` | 267 | The words of a name written with `_` between them, the last word first. | |
 | `line end at` | 256 | The end of the line that holds a byte: the byte of its newline, else the end of the text. | Moved here from front/read/rtree/lexer in 1.1.68.62: the reader of a bundle and the old reader use one copy. |
 | `blank trimmed` | 263 | A text without the spaces, tabs and carriage returns at its ends. | Was `rglib trim` of front/read/rtree/parser up to 1.1.68.61; one copy for the reader of a bundle and the old reader. |
 | `blank trimmed lead` | 268 | The blanks at the start taken away. | |

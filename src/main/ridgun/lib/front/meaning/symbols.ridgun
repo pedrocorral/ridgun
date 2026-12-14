@@ -22,8 +22,9 @@ type SymKind = IsFn | IsCtor | IsType | IsField | IsModule
 type Slot = Word String | Hole
 
 -- Where the code of a symbol comes from: the clauses of the source, or row k of the registry,
--- called in the runtime or written inline.
-type Body = BodySource | BodyRuntime Int | BodyInline Int
+-- called in the runtime or written inline, or a row whose lowering the registry does not say (the
+-- lowering of the old tree writes it by its name).
+type Body = BodySource | BodyRuntime Int | BodyInline Int | BodyRow Int
 
 -- A variant of an `arch` function: the processor it is for (`on x64`) and the span of its clause.
 type Variant = variant_on: String, variant_at: Span

@@ -1,0 +1,347 @@
+-- Stage 3b of 04: the symbols. One walk over the items of every file, in the order of the graph of
+-- files, from the rows of the built-ins (ADR-0033: the registry is the rows of the table loaded
+-- first). Each declaration makes one row; each constructor and field of a type makes one with its
+-- owner; each `module ::` line, and the module a file is without one, makes one. Two declarations of
+-- one type in one module are a diagnostic at the second, naming the first (ADR-0031 rule 6); a second
+-- `fn ::` or `op ::` of one template in one module joins the first (FR-COMP-005 point 3), and so does
+-- a clause written at the level of the file after it. No body is read.
+module :: declare
+
+import common.id
+import common.span
+import common.map
+import common.diag
+import common.ast
+import common.names
+import common.builtins
+import front.read.surface
+import front.meaning.symbols
+import front.meaning.files
+
+-- What is written of a declaration, for stage 3d and stage 4 to read: the signature items of a
+-- function with their clauses, the last written first; the parameters of a type; the types written
+-- in a constructor or a field (whether `Out A` is one type or two is told at 3d, A16); the spelling
+-- of a row of the registry, by which 3d reads its signature; nothing for a module.
+type Written = WrittenFn [SItem] | WrittenType [String] | WrittenParts [SType] | WrittenRow String | WrittenModule
+
+-- The owner of a constructor or a field: a type of the table; the type `expand type` names, found
+-- by 3d in the scope of its file (it may be of another module, FR-COMP-005 point 2); none.
+type Owner = OwnerNone | OwnerSym Sym | OwnerNamed Span String
+
+-- A row of stage 3b: the symbol without its `Sig`, which 3d makes from what is written.
+type Decl = decl_kind: SymKind, decl_words: [Slot], decl_module: Sym, decl_owner: Owner, decl_body: Body, decl_attrs: Attrs, decl_span: Span, decl_written: Written
+
+-- The signature the clauses after it join: none at the start of a file; one; or one that could not be
+-- read, whose clauses are skipped (its fault is said once, by the parser).
+type Last = LastNone | LastSig Sym | LastBroken
+
+-- The table being made: the rows by number, the number of the next; each declaration by its key
+-- (its kind, its module and its template, `declared key`); the module in hand and the signature in
+-- hand; the diagnostics; the spellings of the marks, by which an operator is a template.
+type Rows = rows_decls: KeyMap Int Decl, rows_next: Int, rows_keys: KeyMap String Int, rows_module: Sym, rows_last: Last, rows_diags: [Diag], rows_marks: KeyMap Int String
+
+-- ── The line ──────────────────────────────────────────────────
+
+-- The rows of the built-ins, then the declarations of every file, in the order of the graph.
+fn :: declare files [Loaded] => Rows
+      declare files ls =  ls fold (r l => declare file r l) (builtin rows)
+
+fn :: declare file Rows Loaded => Rows
+      declare file r l =  (sfile_items (loaded_tree l)) fold (q i => declare item q i) (start file r l)
+
+-- An item into the rows: its symbols, or the clause it is, joined to the signature before it.
+fn :: declare item Rows SItem => Rows
+      declare item r (SItem sp k) =  k ->
+        | SModule words => enter module r sp words
+        | SSignature kind slots _ nested => declare signature r (SItem sp k) kind slots nested
+        | SClause _ _ => join clause r (SItem sp k)
+        | STypeDecl words name params parts => declare type r sp words name params parts
+        | SImport _ _ => r
+        | SExport _ => r
+        | SItemError _ => r with rows_last = LastBroken
+
+-- ── The table ─────────────────────────────────────────────────
+
+fn :: empty rows => Rows
+      empty rows =  Rows MapEmpty 0 MapEmpty (Sym 0) LastNone [] (marks by number (mark spellings) 0 MapEmpty)
+
+fn :: marks by number [String] Int (KeyMap Int String) => KeyMap Int String
+      marks by number [] _ acc =  acc
+      marks by number (m:ms) k acc =  marks by number ms (k + 1) (key map put acc k m)
+
+-- The rows with one more row; the number it got is `rows_next` before.
+fn :: add decl Rows Decl => Rows
+      add decl r d =  r with rows_decls = key map put (rows_decls r) (rows_next r) d, rows_next = (rows_next r) + 1
+
+fn :: decl at Rows Sym => Maybe Decl
+      decl at r (Sym n) =  key map find (rows_decls r) n
+
+fn :: replace decl Rows Sym Decl => Rows
+      replace decl r (Sym n) d =  r with rows_decls = key map put (rows_decls r) n d
+
+fn :: rows said Rows Diag => Rows
+      rows said r d =  r with rows_diags = [d] :: (rows_diags r)
+
+-- The key of a declaration that a second one of its kind, module and template would meet: `f` for a
+-- function, `t` for a type, `m` for a module (by its name, the module has none yet).
+fn :: declared key String Sym [Slot] => String
+      declared key what (Sym m) words =  what + "{m} " + (template as text words)
+
+fn :: decl keyed Rows String => Maybe Sym
+      decl keyed r key =  (key map find (rows_keys r) key) ->
+        | Some n => Some (Sym n)
+        | Nothing => Nothing
+
+fn :: keep key Rows String => Rows
+      keep key r key =  r with rows_keys = key map put (rows_keys r) key (rows_next r)
+
+-- ── Modules ───────────────────────────────────────────────────
+
+-- A file starts in the module it is without a module line: the prelude for file 0, the root for the
+-- entry, file 1 (the order of `files`), else its stem (A45); its `module ::` lines move the walk to
+-- theirs.
+fn :: start file Rows Loaded => Rows
+      start file r l =  (start module r (loaded_tree l) (file module of (file number (loaded_file l)) (loaded_path l)) []) with rows_last = LastNone
+
+fn :: file module of Int String => RModLine
+      file module of 0 _ =  ModNamed prelude module
+      file module of 1 _ =  ModRoot
+      file module of _ path =  ModNamed (mod name of spec path)
+
+fn :: enter module Rows Span [String] => Rows
+      enter module r sp words =  (module line of (str join words "/")) ->
+        | ModNotWords => rows said r (error at ErrSyntax sp "" "a module line names its module by words: `module :: name` (ADR-0028 rule 1)")
+        | line => (module at r sp line words) with rows_last = LastNone
+
+fn :: start module Rows SFile RModLine [String] => Rows
+      start module r f line words =  module at r (Span (sfile_file f) 0 0) line words
+
+-- The module of a line: its row when the walk met it before, else a new row.
+fn :: module at Rows Span RModLine [String] => Rows
+      module at r sp line words =
+        key = module key line
+        (decl keyed r key) ->
+          | Some m => r with rows_module = m
+          | Nothing => (add decl (keep key r key) (Decl IsModule (module words line words) (Sym (rows_next r)) OwnerNone BodySource (no attrs) sp WrittenModule)) with rows_module = Sym (rows_next r)
+
+fn :: module key RModLine => String
+      module key ModRoot =  "m"
+      module key (ModNamed n) =  "m " + n
+      module key ModNotWords =  "m"
+
+-- The words of a module: those written on its line, else its name (the stem of its file, A45); the
+-- root is `main`.
+fn :: module words RModLine [String] => [Slot]
+      module words ModRoot _ =  [Word "main"]
+      module words (ModNamed n) [] =  [Word n]
+      module words (ModNamed _) ws =  slots of words ws []
+      module words ModNotWords _ =  []
+
+fn :: slots of words [String] [Slot] => [Slot]
+      slots of words [] acc =  list reverse acc
+      slots of words (w:ws) acc =  slots of words ws ([Word w] :: acc)
+
+-- ── Functions ─────────────────────────────────────────────────
+
+-- A signature: a new row, or the row of its template in this module, which it joins (FR-COMP-005
+-- point 3; whether the clauses may be joined is told where their patterns are read, stage 4).
+fn :: declare signature Rows SItem SigKind [SSlot] [SItem] => Rows
+      declare signature r item kind slots nested =
+        (slots template (rows_marks r) slots []) ->
+          | Some words => signature row r item kind nested words (declared key "f" (rows_module r) words)
+          | Nothing => rows said r (ice "declare" (item_at item) "a mark of a signature has no spelling in the table of marks")
+
+fn :: signature row Rows SItem SigKind [SItem] [Slot] String => Rows
+      signature row r item kind nested words key =  (decl keyed r key) ->
+        | Some s => join signature r s item nested
+        | Nothing => (add decl (keep key r key) (Decl IsFn words (rows_module r) OwnerNone BodySource (kind attrs kind nested) (item_at item) (WrittenFn [item]))) with rows_last = LastSig (Sym (rows_next r))
+
+fn :: join signature Rows Sym SItem [SItem] => Rows
+      join signature r s item nested =  (decl at r s) ->
+        | Some d => (replace decl r s (d with decl_written = written with (decl_written d) item, decl_attrs = (decl_attrs d) with attr_variants = (attr_variants (decl_attrs d)) :: (arch variants nested []))) with rows_last = LastSig s
+        | Nothing => rows said r (ice "declare" (item_at item) "the key of a function names no row")
+
+-- A clause at the level of the file joins the signature before it.
+fn :: join clause Rows SItem => Rows
+      join clause r item =  (rows_last r) ->
+        | LastSig s => (decl at r s) ->
+          | Some d => replace decl r s (d with decl_written = written with (decl_written d) item)
+          | Nothing => rows said r (ice "declare" (item_at item) "the signature in hand names no row")
+        | LastBroken => r
+        | LastNone => rows said r (error at ErrSyntax (item_at item) "" "a clause stands before any signature: write `fn :: …` above it (04 stage 3b point 3)")
+
+fn :: written with Written SItem => Written
+      written with (WrittenFn items) item =  WrittenFn ([item] :: items)
+      written with w _ =  w
+
+-- The template of a signature: its words, a number of the name as a word, a mark by its spelling, a
+-- hole for each type; nothing when a mark is not in the table the parser read it from.
+fn :: slots template (KeyMap Int String) [SSlot] [Slot] => Maybe [Slot]
+      slots template _ [] acc =  Some (list reverse acc)
+      slots template marks ((SlotWord _ w):ss) acc =  slots template marks ss ([Word w] :: acc)
+      slots template marks ((SlotNumber _ n):ss) acc =  slots template marks ss ([Word (int to str n)] :: acc)
+      slots template marks ((SlotMark _ k):ss) acc =  (key map find marks k) ->
+        | Some m => slots template marks ss ([Word m] :: acc)
+        | Nothing => Nothing
+      slots template marks ((SlotType _):ss) acc =  slots template marks ss ([Hole] :: acc)
+
+-- The facts of a signature by its kind: `idem`; `arch` with the processors its clauses name.
+fn :: kind attrs SigKind [SItem] => Attrs
+      kind attrs KindIdem _ =  (no attrs) with attr_idem = True
+      kind attrs KindArch nested =  (no attrs) with attr_arch = True, attr_variants = arch variants nested []
+      kind attrs _ _ =  no attrs
+
+-- The clauses written for one processor: `twice a on x64 = …` is the variant `x64`.
+fn :: arch variants [SItem] [Variant] => [Variant]
+      arch variants [] acc =  list reverse acc
+      arch variants ((SItem sp (SClause head _)):items) acc =  (processor of head) ->
+        | Some p => arch variants items ([Variant p sp] :: acc)
+        | Nothing => arch variants items acc
+      arch variants (_:items) acc =  arch variants items acc
+
+fn :: processor of SExpr => Maybe String
+      processor of (SExpr _ (SRow xs)) =  processor at end (list reverse xs)
+      processor of _ =  Nothing
+
+fn :: processor at end [SExpr] => Maybe String
+      processor at end ((SExpr _ (SWord p)):(SExpr _ (SWord "on")):_) =  Some p
+      processor at end _ =  Nothing
+
+-- ── Types ─────────────────────────────────────────────────────
+
+-- A type: one row, and one for each part with the type as its owner; `expand type` adds parts to the
+-- type it names, found at 3d.
+fn :: declare type Rows Span [String] String [String] [SPart] => Rows
+      declare type r sp words name params parts =
+        | is expand words => declare parts r (OwnerNamed sp name) (part kind of parts) parts
+        | otherwise => new type r sp words name params parts
+
+fn :: new type Rows Span [String] String [String] [SPart] => Rows
+      new type r sp words name params parts =
+        key = declared key "t" (rows_module r) [Word name]
+        (decl keyed r key) ->
+          | Some first => rows said r (second type r sp name first)
+          | Nothing =>
+            t = Sym (rows_next r)
+            typed = add decl (keep key r key) (Decl IsType [Word name] (rows_module r) OwnerNone BodySource ((no attrs) with attr_opaque = is opaque words) sp (WrittenType params))
+            declare parts typed (OwnerSym t) (part kind of parts) parts
+
+-- ADR-0031 rule 6: a second declaration of one type in one module, said at it, naming the first.
+fn :: second type Rows Span String Sym => Diag
+      second type r sp name first =  (decl at r first) ->
+        | Some d => (error at ErrType sp "type '{name}'" "the type '{name}' is declared twice in this module (ADR-0031 rule 6)") with diag_notes = [Note (decl_span d) "the first declaration is here"]
+        | Nothing => ice "declare" sp "the key of a type names no row"
+
+fn :: is expand [String] => Bool
+      is expand [] =  False
+      is expand ("expand":_) =  True
+      is expand (_:ws) =  is expand ws
+
+fn :: is opaque [String] => Bool
+      is opaque [] =  False
+      is opaque ("opaque":_) =  True
+      is opaque (_:ws) =  is opaque ws
+
+-- One declaration writes variants or fields; its first part says which.
+type PartKind = PartsOfVariants | PartsOfFields
+
+fn :: part kind of [SPart] => PartKind
+      part kind of ((SField _ _ _ _ _):_) =  PartsOfFields
+      part kind of _ =  PartsOfVariants
+
+-- The parts of a type: a constructor or a field each, with the owner; a part of the other kind than
+-- the first is said, and makes no row.
+fn :: declare parts Rows Owner PartKind [SPart] => Rows
+      declare parts r owner kind parts =  parts fold (q p => declare part q owner kind p) r
+
+fn :: declare part Rows Owner PartKind SPart => Rows
+      declare part r owner PartsOfVariants (SVariant sp c tys) =  part row r IsCtor c owner (no attrs) sp tys
+      declare part r owner PartsOfFields (SField sp words n _ tys) =  part row r IsField n owner ((no attrs) with attr_mut = writes mut words) sp tys
+      declare part r _ PartsOfVariants (SField sp _ _ _ _) =  rows said r (mixed parts sp)
+      declare part r _ PartsOfFields (SVariant sp _ _) =  rows said r (mixed parts sp)
+
+fn :: mixed parts Span => Diag
+      mixed parts sp =  error at ErrSyntax sp "" "a type declares variants or fields, not both: this part is of the other kind than the first"
+
+-- A variant that could not be read has no name: the parser said it.
+fn :: part row Rows SymKind String Owner Attrs Span [SType] => Rows
+      part row r _ "" _ _ _ _ =  r
+      part row r what name owner facts sp tys =  add decl r (Decl what [Word name] (rows_module r) owner BodySource facts sp (WrittenParts tys))
+
+fn :: writes mut [String] => Bool
+      writes mut [] =  False
+      writes mut ("mut":_) =  True
+      writes mut (_:ws) =  writes mut ws
+
+-- ── The built-ins ─────────────────────────────────────────────
+
+-- Row 0 is the module of the built-ins (no words: no file names it); then the primitive types, the
+-- declared and the undeclared built-in types with their constructors, the constructors of `Bool`, and
+-- the built-in functions, each a row of the registry (common/builtins).
+fn :: builtin rows => Rows
+      builtin rows =
+        r0 = add decl (empty rows) (Decl IsModule [] (Sym 0) OwnerNone BodySource (no attrs) nowhere WrittenModule)
+        r1 = (prim type names) fold (q n => builtin type row q n) r0
+        r2 = (builtin typedefs) fold (q d => builtin typedef q d) r1
+        r3 = (undeclared runtime types) fold (q n => builtin type row q n) r2
+        r4 = (prim ctor rows) fold (q c => builtin prim ctor q c) r3
+        registry fns (builtin fn rows) 0 r4
+
+-- The place of a row of the registry: no file holds it.
+fn :: nowhere => Span
+      nowhere =  Span (File 0) 0 0
+
+fn :: builtin type row Rows String => Rows
+      builtin type row r name =  add decl (keep key r (declared key "t" (Sym 0) [Word name])) (Decl IsType [Word name] (Sym 0) OwnerNone BodySource (no attrs) nowhere (WrittenRow name))
+
+fn :: builtin typedef Rows RTypeDef => Rows
+      builtin typedef r (TypeDef name _ variants _) =
+        t = Sym (rows_next r)
+        variants fold (q v => builtin variant q t v) (builtin type row r name)
+
+fn :: builtin variant Rows Sym RVariant => Rows
+      builtin variant r t (TypeVariant c _) =  add decl r (Decl IsCtor [Word c] (Sym 0) (OwnerSym t) BodySource (no attrs) nowhere (WrittenRow c))
+      builtin variant r _ (TypeMember _) =  r
+
+-- `True` and `False`: constructors of the primitive type `Bool`.
+fn :: builtin prim ctor Rows (String, Int) => Rows
+      builtin prim ctor r (c, _) =  (decl keyed r (declared key "t" (Sym 0) [Word "Bool"])) ->
+        | Some t => add decl r (Decl IsCtor [Word c] (Sym 0) (OwnerSym t) BodySource (no attrs) nowhere (WrittenRow c))
+        | Nothing => rows said r (ice "declare" nowhere "the registry has no row of the type Bool")
+
+-- A built-in function: its words, then a hole for each operand (`BuiltinFn`); or its template, a
+-- hole for each True (`BuiltinOp`).
+-- The functions of the registry, each with its row number.
+fn :: registry fns [RBuiltinFn] Int Rows => Rows
+      registry fns [] _ r =  r
+      registry fns (f:fs) k r =  registry fns fs (k + 1) (builtin fn decl r k f)
+
+fn :: builtin fn decl Rows Int RBuiltinFn => Rows
+      builtin fn decl r k (BuiltinFn name arity) =  registry fn row r k name ((slots of words (list reverse (ident words list name)) []) :: (operand holes arity []))
+      builtin fn decl r k (BuiltinOp name places) =  registry fn row r k name (op template places (list reverse (ident words list name)) [])
+
+fn :: operand holes Int [Slot] => [Slot]
+      operand holes 0 acc =  acc
+      operand holes n acc =  operand holes (n - 1) ([Hole] :: acc)
+
+fn :: op template [Bool] [String] [Slot] => [Slot]
+      op template [] _ acc =  list reverse acc
+      op template (True:ps) ws acc =  op template ps ws ([Hole] :: acc)
+      op template (False:ps) (w:ws) acc =  op template ps ws ([Word w] :: acc)
+      op template (False:ps) [] acc =  op template ps [] acc
+
+-- A built-in function is row k of the registry. A template the registry gives twice is a fault of
+-- the registry.
+fn :: registry fn row Rows Int String [Slot] => Rows
+      registry fn row r k name words =
+        key = declared key "f" (Sym 0) words
+        | key map has (rows_keys r) key => rows said r (ice "declare" nowhere "the registry gives the template of '{name}' twice")
+        | otherwise => add decl (keep key r key) (Decl IsFn words (Sym 0) OwnerNone (builtin body k (builtin call id name)) (no attrs) nowhere (WrittenRow name))
+
+-- Called in the runtime or written inline, as the owner of its call says; a row with no call is
+-- lowered by its name: the registry does not say how.
+fn :: builtin body Int Int => Body
+      builtin body k n =
+        | n < 0 => BodyRow k
+        | owner is runtime (builtin owner n) => BodyRuntime k
+        | otherwise => BodyInline k

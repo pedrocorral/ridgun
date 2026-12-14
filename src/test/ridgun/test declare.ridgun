@@ -1,0 +1,173 @@
+-- @tests TS-COMP-063
+-- aspect: result, neighbours, errors, targets
+-- Stage 3b, the symbols (front/meaning/declare, `declare files`), over the files of a world made of a
+-- map of paths to texts (test files.ridgun): each check gives the rows the program adds after the
+-- rows of the built-ins, one a line (`kind template in module`, the owner, the facts, the number of
+-- items written of a function), or the diagnostics.
+--   result:     the built-ins first (row 0 their module, a primitive type, a constructor of `Maybe`
+--               owned by it, `True` owned by `Bool`, a function of the registry with its body), one
+--               row for each row of the registry; a function, an operator, a number of a name; the
+--               rows of a type, of its variants and of its fields with their owner; `idem`, `arch`
+--               with the processors of its clauses, `mut`, `opaque`; the module of an entry, of a
+--               `module ::` line and of a file with none (its stem);
+--   neighbours: a second `fn ::` of one template in one module joins the first, in another module
+--               it is a row of its own; a clause at the level of the file joins the signature
+--               before it; two types of one module may share a constructor; `expand type` names the
+--               type it adds to; a type of one name in two modules is two rows;
+--   errors:     a type declared twice in one module, at the second, with a note at the first
+--               (ADR-0031 rule 6, E84); a clause before any signature; a type that mixes variants
+--               and fields; the clauses of a signature that could not be read say nothing more;
+--   targets:    tests/runtime/run-declare.sh builds these checks for LLVM and for the x86-64 encoder.
+-- Mode `<n>`: a file of n declarations; prints the number of rows it adds (run-declare.sh measures
+-- its growth).
+import common.id
+import common.span
+import common.diag
+import common.map
+import common.compose
+import common.builtins
+import front.read.surface
+import front.meaning.files
+import front.meaning.symbols
+import front.meaning.declare
+
+fn :: check Bool String => Int
+      check True _ =  0
+      check False what =
+        echo "[FAIL] {what}"
+        1
+
+fn :: same [String] [String] String => Int
+      same got want what =  check (got == want) "{what}: got {str join got " | "}, want {str join want " | "}"
+
+fn :: text at (KeyMap String String) String => String
+      text at m p =  (key map find m p) ->
+        | Some t => t
+        | Nothing => ""
+
+fn :: map of [(String, String)] (KeyMap String String) => KeyMap String String
+      map of [] acc =  acc
+      map of ((p, t):ps) acc =  map of ps (key map put acc p t)
+
+-- The rows of the files of a world of the pairs given, the entry `main.ridgun`.
+fn :: rows in [(String, String)] => Rows
+      rows in pairs =
+        m = map of pairs MapEmpty
+        declare files (value (files (rg world (p => key map find m (normal path p)) (x => []) "/p" "/home/u" Nothing) "-- the prelude\n" "main.ridgun" (text at m "main.ridgun")))
+
+fn :: rows of String => Rows
+      rows of src =  rows in [("main.ridgun", src)]
+
+-- The rows a program adds after those of the built-ins, one a line.
+fn :: added Rows => [String]
+      added r =  rows text r (rows_next (builtin rows)) []
+
+fn :: rows text Rows Int [String] => [String]
+      rows text r n acc =
+        | n >= (rows_next r) => list reverse acc
+        | otherwise => (key map find (rows_decls r) n) ->
+          | Some d => rows text r (n + 1) ([decl line r d] :: acc)
+          | Nothing => rows text r (n + 1) (["#{n} missing"] :: acc)
+
+fn :: decl line Rows Decl => String
+      decl line r d =  (kind word (decl_kind d)) + " " + (template as text (decl_words d)) + " in " + (module name r (decl_module d)) + (owner text r (decl_owner d)) + (facts text (decl_attrs d)) + (written text (decl_written d))
+
+fn :: kind word SymKind => String
+      kind word IsFn =  "fn"
+      kind word IsCtor =  "ctor"
+      kind word IsType =  "type"
+      kind word IsField =  "field"
+      kind word IsModule =  "module"
+
+fn :: module name Rows Sym => String
+      module name r (Sym n) =  (key map find (rows_decls r) n) ->
+        | Some d => template as text (decl_words d)
+        | Nothing => "#{n}"
+
+fn :: owner text Rows Owner => String
+      owner text _ OwnerNone =  ""
+      owner text r (OwnerSym s) =  " of " + (module name r s)
+      owner text _ (OwnerNamed _ n) =  " of named " + n
+
+fn :: facts text Attrs => String
+      facts text a =  (flag (attr_idem a) " idem") + (flag (attr_arch a) " arch") + (flag (attr_mut a) " mut") + (flag (attr_opaque a) " opaque") + (str join ((attr_variants a) map (v => " on " + (variant_on v))) "")
+
+fn :: flag Bool String => String
+      flag True s =  s
+      flag False _ =  ""
+
+fn :: written text Written => String
+      written text (WrittenFn items) =  " ({list len items})"
+      written text _ =  ""
+
+fn :: diag texts Rows => [String]
+      diag texts r =  (list reverse (rows_diags r)) map (d => (diag_text d) + (notes text (diag_notes d)) + " @{span_from (diag_span d)}")
+
+fn :: notes text [Note] => String
+      notes text ns =  str join (ns map (n => note text n)) ""
+
+fn :: note text Note => String
+      note text (Note sp t) =  " [" + t + " @{span_from sp}]"
+
+-- The row of the built-ins whose template is the text given, as a line.
+fn :: builtin line String => String
+      builtin line t =  find line (builtin rows) t 0
+
+fn :: find line Rows String Int => String
+      find line r t n =
+        | n >= (rows_next r) => "none"
+        | otherwise => (key map find (rows_decls r) n) ->
+          | Some d and (template as text (decl_words d)) == t => decl line r d
+          | otherwise => find line r t (n + 1)
+
+fn :: body of builtin String => String
+      body of builtin t =  body at (builtin rows) t 0
+
+fn :: body at Rows String Int => String
+      body at r t n =
+        | n >= (rows_next r) => "none"
+        | otherwise => (key map find (rows_decls r) n) ->
+          | Some d and (template as text (decl_words d)) == t => body text (decl_body d)
+          | otherwise => body at r t (n + 1)
+
+fn :: body text Body => String
+      body text BodySource =  "source"
+      body text (BodyRuntime _) =  "runtime"
+      body text (BodyInline _) =  "inline"
+      body text (BodyRow _) =  "row"
+
+-- A file of n declarations: types with a constructor and functions, in turn.
+fn :: many source Int [String] => String
+      many source 0 acc =  str join acc ""
+      many source n acc =  many source (n - 1) (["type T{n} = C{n} Int\nfn :: f{n} Int => Int\n      f{n} x =  x\n"] :: acc)
+
+fn :: main => ()
+      main =  (cli args) ->
+        | (_:n:_) => echo (int to str ((rows_next (rows of (many source (str to int n) []))) - (rows_next (builtin rows))))
+        | otherwise => unit checks
+
+fn :: unit checks => ()
+      unit checks =
+        b = builtin rows
+        e1 = same [builtin line "", builtin line "Int", builtin line "Some", builtin line "True"] ["module  in ", "type Int in ", "ctor Some in  of Maybe", "ctor True in  of Bool"] "the built-ins: their module is row 0, with no words; a primitive type; a constructor owned by its declared type; True owned by Bool"
+        e2 = check ((list len (diag texts b)) == 0) "the rows of the registry say nothing: each built-in has its number and its template once"
+        e3 = same [builtin line "str len _", body of builtin "str len _"] ["fn str len _ in ", "inline"] "a function of the registry: its words, a hole for each operand, its body"
+        e4 = same (added (rows of "fn :: add Int to Int => Int\n      add a to b =  a + b\nop :: Int plus Int => Int\nop :: Int + Int => Int\nfn :: fnv1a 32 String => Int\n")) ["module prelude in prelude", "module main in main", "fn add _ to _ in main (1)", "fn _ plus _ in main (1)", "fn _ + _ in main (1)", "fn fnv1a 32 _ in main (1)"] "the entry is the root module; a function, an operator of words, of a mark, a number of the name"
+        e5 = same (added (rows of "idem :: squares => [Int]\n        squares =  [1]\narch :: twice Int => Int\n        twice a        =  a + a\n        twice a on x64 =  a * 2\n")) ["module prelude in prelude", "module main in main", "fn squares in main idem (1)", "fn twice _ in main arch on x64 (1)"] "idem and arch, with the processor of a clause"
+        e6 = same (added (rows of "type Shape = Circle Int | Dot\nopaque type Cfg = mut host: String, port: Int\n")) ["module prelude in prelude", "module main in main", "type Shape in main", "ctor Circle in main of Shape", "ctor Dot in main of Shape", "type Cfg in main opaque", "field host in main of Cfg mut", "field port in main of Cfg"] "a type with its variants, a record with its fields, mut and opaque"
+        e7 = same (diag texts (rows of "type Box = Box Int\ntype Box = Box String\n")) ["the type 'Box' is declared twice in this module (ADR-0031 rule 6) [the first declaration is here @0] @19"] "a type declared twice in one module: at the second, naming the first (E84)"
+        e8 = same (added (rows of "type Box = Box Int\ntype Box = Box String\n")) ["module prelude in prelude", "module main in main", "type Box in main", "ctor Box in main of Box"] "the second declaration of a type makes no row"
+        e9 = same (added (rows of "fn :: name Int => String\n      name 1 =  \"one\"\nfn :: name Int => String\n      name _ =  \"many\"\n")) ["module prelude in prelude", "module main in main", "fn name _ in main (2)"] "a second fn :: of one template in one module joins the first (FR-COMP-005 point 3)"
+        e10 = same (added (rows of "swap A with B => (B, A)\nswap x with y =  (y, x)\nfn :: g => Int\n")) ["module prelude in prelude", "module main in main", "fn swap _ with _ in main (2)", "fn g in main (1)"] "a clause at the level of the file joins the signature before it"
+        e11 = same (diag texts (rows of "f x =  x\nfn :: g => Int\n")) ["a clause stands before any signature: write `fn :: …` above it (04 stage 3b point 3) @0"] "a clause before any signature"
+        e12 = same (added (rows of "type Shape = Dot\nexpand type Shape = Tri Int\ntype Other = Dot | Line\n")) ["module prelude in prelude", "module main in main", "type Shape in main", "ctor Dot in main of Shape", "ctor Tri in main of named Shape", "type Other in main", "ctor Dot in main of Other", "ctor Line in main of Other"] "expand type names its type; two types of one module share a constructor"
+        e13 = same (diag texts (rows of "type Mixed = A Int | b: Int\n")) ["a type declares variants or fields, not both: this part is of the other kind than the first @21"] "a type that mixes variants and fields"
+        e14 = same (added (rows of "module :: store\nfn :: get => Int\ntype Box = Box Int\nmodule :: main\nfn :: get => Int\ntype Box = Box Int\n")) ["module prelude in prelude", "module main in main", "module store in store", "fn get in store (1)", "type Box in store", "ctor Box in store of Box", "fn get in main (1)", "type Box in main", "ctor Box in main of Box"] "module sections: one name in two modules is two rows, a module line met again is its row"
+        e15 = same (added (rows in [("main.ridgun", "import lib/b\nfn :: main => ()\n"), ("lib/b.ridgun", "fn :: b one => Int\n")])) ["module prelude in prelude", "module main in main", "fn main in main (1)", "module b in b", "fn b one in b (1)"] "a file with no module line is the module of its stem (A45), after the entry"
+        e16 = same (diag texts (rows of "swap A , => B\nswap x =  x\nfn :: g => Int\n")) [] "the clause after a signature that could not be read says nothing more: the parser said its fault"
+        e17 = check ((list len (diag texts (rows of (many source 30 []))))  == 0 and ((rows_next (rows of (many source 30 []))) - (rows_next b)) == 92) "30 types with a constructor and 30 functions: 92 rows with the two modules, no diagnostic"
+        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17)
+
+fn :: report Int => ()
+      report 0 =  echo "[PASS] test declare"
+      report n =  echo "[FAIL] test declare ({n} error(s))"

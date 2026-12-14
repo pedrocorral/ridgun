@@ -12,6 +12,7 @@
 -- how it is lowered) are added to its row when that phase moves here.
 import common.map
 import common.ast
+import common.names
 module :: builtins
 
 -- A built-in is declared as a name is: `BuiltinFn` as `fn ::` (its words, then its operands),
@@ -133,22 +134,14 @@ fn :: is builtin fn String => Bool
 
 -- The types of numbers, texts, characters and truth.
 fn :: is prim type String   => Bool
-      is prim type "Int"    =  True
-      is prim type "U8"     =  True
-      is prim type "U16"    =  True
-      is prim type "U32"    =  True
-      is prim type "U64"    =  True
-      is prim type "I8"     =  True
-      is prim type "I16"    =  True
-      is prim type "I32"    =  True
-      is prim type "I64"    =  True
-      is prim type "Usize"  =  True
-      is prim type "Real"   =  True
-      is prim type "Float"  =  True
-      is prim type "String" =  True
-      is prim type "Char"   =  True
-      is prim type "Bool"   =  True
-      is prim type _        =  False
+      is prim type s =  name set has prim type set s
+
+-- The primitive types, by name.
+fn :: prim type names => [String]
+      prim type names =  ["Int", "U8", "U16", "U32", "U64", "I8", "I16", "I32", "I64", "Usize", "Real", "Float", "String", "Char", "Bool"]
+
+idem :: prim type set => KeyMap String Bool
+        prim type set =  name set of prim type names MapEmpty
 
 -- The built-in types: the primitive ones and those the runtime gives.
 fn :: is builtin type String => Bool
@@ -174,11 +167,7 @@ fn :: undeclared runtime types => [String]
 
 -- The names of the built-in types that are not primitive: the declared ones and the undeclared ones.
 idem :: runtime type set => KeyMap String Bool
-        runtime type set =  names set of ((builtin typedefs) map (d => declared type name d)) (names set of undeclared runtime types MapEmpty)
-
-fn :: names set of [String] (KeyMap String Bool) => KeyMap String Bool
-      names set of [] acc =  acc
-      names set of (n:ns) acc =  names set of ns (key map put acc n True)
+        runtime type set =  name set of ((builtin typedefs) map (d => declared type name d)) (name set of undeclared runtime types MapEmpty)
 
 fn :: declared type name RTypeDef => String
       declared type name (TypeDef n _ _ _) =  n

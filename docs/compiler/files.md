@@ -6,7 +6,8 @@ Where the file an import names is (04 stage 3a; FR-COMP-028, FR-COMP-029, ADR-00
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `is prelude spec` | 32 | True for `prelude`: `import prelude` names the prelude, which every program has already (FR-COMP-024), so it reads no file and does nothing. | Up to 1.1.22 this was `is core compiler mod`, a fixed list of the names of the files of the compiler, whose text was put into the root of the program; ADR-0027 ended it. |
+| `is prelude spec` | 32 | True for `prelude module`: `import prelude` names the prelude, which every program has already (FR-COMP-024), so it reads no file and does nothing. | Up to 1.1.22 this was `is core compiler mod`, a fixed list of the names of the files of the compiler, whose text was put into the root of the program; ADR-0027 ended it. |
+| `prelude module` | 36 | The module of the prelude, file 0 of the graph: an import names it so, and stage 3b gives the prelude this module (1.1.68.65). | |
 | `ends with ext` | 35 | True when the string is longer than the extension and ends with it. | |
 | `ext of` | 38 | The first extension of the list that the string ends with, or "". | |
 | `library exts` | 44 | Gives `[".ridgunlib", ".rglib"]`. | |

@@ -252,6 +252,22 @@ fn :: join str pairs [String] [String] => [String]
       join str pairs (a:[]) acc = list reverse ([a] :: acc)
       join str pairs (a:b:rest) acc = join str pairs rest ([a + b] :: acc)
 
+-- The words of a name written with `_` between them (`str_len`), the last word first.
+fn :: split ident words list String Int Int Int [String] => [String]
+      split ident words list s start pos len acc =
+        | pos >= len and start >= len => acc
+        | pos >= len => [str slice s start len] :: acc
+        | (str char at s pos) == 95 and pos > start =>
+          split ident words list s (pos + 1) (pos + 1) len ([str slice s start pos] :: acc)
+        | (str char at s pos) == 95 =>
+          split ident words list s (pos + 1) (pos + 1) len acc
+        | otherwise =>
+          split ident words list s start (pos + 1) len acc
+
+fn :: ident words list String => [String]
+      ident words list "" = []
+      ident words list s = split ident words list s 0 0 (str len s) []
+
 -- The end of the line that holds byte `pos`: the byte of its newline, else the end of the text.
 fn :: line end at String Int Int => Int
       line end at s pos len =

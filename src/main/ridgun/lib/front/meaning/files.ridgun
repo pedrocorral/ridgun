@@ -30,7 +30,11 @@ import front.read.compose
 -- `import prelude` names the prelude, which every program has already (FR-COMP-024): it reads no
 -- file and does nothing.
 fn :: is prelude spec String => Bool
-      is prelude spec s =  s == "prelude"
+      is prelude spec s =  s == prelude module
+
+-- The module of the prelude, file 0 of the graph: an import names it so, and it is no file.
+fn :: prelude module => String
+      prelude module =  "prelude"
 
 fn :: ends with ext String String => Bool
       ends with ext s ext =  ((str len s) > (str len ext)) and ((str slice s ((str len s) - (str len ext)) (str len s)) == ext)

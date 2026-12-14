@@ -34,21 +34,6 @@ fn :: rev str list [String] [String] => [String]
       rev str list [] acc = acc
       rev str list (x:xs) acc = rev str list xs ([x] :: acc)
 
-fn :: split ident words list String Int Int Int [String] => [String]
-      split ident words list s start pos len acc =
-        | pos >= len and start >= len => acc
-        | pos >= len => [str slice s start len] :: acc
-        | (str char at s pos) == 95 and pos > start =>
-          split ident words list s (pos + 1) (pos + 1) len ([str slice s start pos] :: acc)
-        | (str char at s pos) == 95 =>
-          split ident words list s (pos + 1) (pos + 1) len acc
-        | otherwise =>
-          split ident words list s start (pos + 1) len acc
-
-fn :: ident words list String => [String]
-      ident words list "" = []
-      ident words list s = split ident words list s 0 0 (str len s) []
-
 fn :: prep word add RPrepWord [String] RPrepArity => RPrepWord
       prep word add (PrepWord ends kids) [] pa = PrepWord ([pa] :: ends) kids
       prep word add (PrepWord ends kids) ws pa = PrepWord ends (prep trie add kids ws pa)
