@@ -28,8 +28,10 @@ import front.read.cursor
 -- What the token in hand starts at the level of the items.
 type ItemStart = SigStart | ModuleStart | TypeStart | ImportStart | ExportStart | ClauseStart | BadStart
 
--- What the token in hand starts inside a row.
-type AtomStart = ALit | AText | AWord | AName | AMark | AParen | ABracket | ABraced | ABad | ANone
+-- What the token in hand starts inside a row: a literal and its value, a text, a word, a name, a
+-- mark of the row and its row in the table, a group, a list, a nested part, bytes that are no
+-- token; or nothing (a mark that ends a row, a closer, the end).
+type AtomStart = ALit SLiteral | AText | AWord | AName | AMark Int | AParen | ABracket | ABraced | ABad | ANone
 
 -- What the token in hand starts inside a type.
 type TypeLead = TNamed | TList | TParen | TNone
@@ -47,10 +49,10 @@ fn :: parse file String [String] File [Token] => Out SFile
 -- The tokens of code, and the spans of the comments, in order.
 fn :: code and comments [Token] [Token] [Span] => [Token] [Span]
       code and comments [] code acc =  (list reverse code, list reverse acc)
-      code and comments (t:ts) code acc =  (tok_kind t) ->
-        | TNewLine => code and comments ts code acc
-        | TComment => code and comments ts code ([tok_span t] :: acc)
-        | otherwise => code and comments ts ([t] :: code) acc
+      code and comments (t:ts) code acc =  (line part of (tok_kind t)) ->
+        | Break => code and comments ts code acc
+        | Comment => code and comments ts code ([tok_span t] :: acc)
+        | Code => code and comments ts ([t] :: code) acc
 
 -- The items of the file: the layout writes them in one part, `TOpen`, the items with a `TNext`
 -- between two, `TClose`. A file of no code has no part.
@@ -98,44 +100,51 @@ fn :: item start Cursor => ItemStart
         | at word p "type" and next is p (k => k == TName) => TypeStart
         | (at word p "opaque" or at word p "expand") and next at word p "type" and ahead is p 2 (k => k == TName) => TypeStart
         | otherwise => (first ender (cur_toks p) p 0) ->
-          | Some MEquals => ClauseStart
-          | Some MArrow => SigStart
-          | none and at word p "import" and next is p (k => starts a path k) => ImportStart
-          | none and at word p "export" and next is p (k => not (is end kind k)) => ExportStart
-          | none and can start head p => ClauseStart
-          | otherwise => BadStart
+          | Some start => start
+          | Nothing => unended start p
+
+-- An item whose first row has neither `=` nor `=>`.
+fn :: unended start Cursor => ItemStart
+      unended start p =
+        | at word p "import" and next is p (k => starts a path k) => ImportStart
+        | at word p "export" and next is p (k => not (is end kind k)) => ExportStart
+        | can start head p => ClauseStart
+        | otherwise => BadStart
 
 -- A pattern starts with a word, a name, a literal, a text or a group; never with a mark.
 fn :: can start head Cursor => Bool
       can start head p =  (atom start p) ->
-        | ALit => True
+        | ALit _ => True
         | AText => True
         | AWord => True
         | AName => True
+        | AMark _ => False
         | AParen => True
         | ABracket => True
-        | otherwise => False
+        | ABraced => False
+        | ABad => False
+        | ANone => False
 
 fn :: starts a path TokKind => Bool
-      starts a path k =  k ->
-        | TWord => True
-        | TName => True
-        | TTextOpen => True
-        | TRaw => True
-        | otherwise => False
+      starts a path k =  k == TWord or k == TName or k == TTextOpen or k == TRaw
 
--- The first `=` or `=>` of the item in hand outside its groups and parts; none when the item ends
--- first. It reads only the first row of the item.
-fn :: first ender [Token] Cursor Int => Maybe MarkRole
+-- The first `=` (a clause) or `=>` (a signature) of the item in hand outside its groups and parts;
+-- none when the item ends first. It reads only the first row of the item. The next element of a
+-- part opened inside the row leaves the depth as it is.
+fn :: first ender [Token] Cursor Int => Maybe ItemStart
       first ender [] _ _ =  Nothing
-      first ender (t:ts) p depth =  (tok_kind t) ->
-        | k and is open kind k => first ender ts p (depth + 1)
-        | k and is end kind k and depth == 0 => Nothing
-        | k and is end kind k => first ender ts p (depth - 1)
-        | otherwise => (token role p t) ->
-          | Some MEquals and depth == 0 => Some MEquals
-          | Some MArrow and depth == 0 => Some MArrow
-          | otherwise => first ender ts p depth
+      first ender (t:ts) p depth =  (nest of (tok_kind t)) ->
+        | OpensGroup => first ender ts p (depth + 1)
+        | OpensPart => first ender ts p (depth + 1)
+        | ClosesGroup and depth == 0 => Nothing
+        | ClosesGroup => first ender ts p (depth - 1)
+        | ClosesPart and depth == 0 => Nothing
+        | ClosesPart => first ender ts p (depth - 1)
+        | NextPart and depth == 0 => Nothing
+        | NextPart => first ender ts p depth
+        | Flat and depth == 0 and (token role p t) == (Some MEquals) => Some ClauseStart
+        | Flat and depth == 0 and (token role p t) == (Some MArrow) => Some SigStart
+        | Flat => first ender ts p depth
 
 -- An item that starts nothing: one diagnostic, and the item as an error.
 fn :: error item Cursor String => Parsed SItem
@@ -188,19 +197,15 @@ fn :: closed nested Cursor => Cursor
 -- the template).
 fn :: can start slot Cursor => Bool
       can start slot p =  (in hand p) ->
-        | Some t => (tok_kind t) ->
-          | TWord => True
-          | TNum _ => True
-          | TMark _ => slot mark p t
-          | k => (type start p) != TNone
+        | Some t => (mark row of (tok_kind t)) ->
+          | Some _ => slot mark p t
+          | Nothing => (tok_kind t) == TWord or (whole value (atom start p)) != Nothing or (type start p) != TNone
         | Nothing => False
 
 fn :: slot mark Cursor Token => Bool
-      slot mark p t =  (token role p t) ->
-        | Some MArrow => False
-        | Some MEquals => False
-        | Some MComma => False
-        | otherwise => True
+      slot mark p t =
+        r = token role p t
+        not (r == (Some MArrow) or r == (Some MEquals) or r == (Some MComma))
 
 fn :: slot Cursor => Parsed SSlot
       slot p =  (in hand p) ->
@@ -210,13 +215,33 @@ fn :: slot Cursor => Parsed SSlot
           Parsed (SlotType (got ty)) (rest ty)
 
 fn :: slot of Cursor Token => Parsed SSlot
-      slot of p t =  (tok_kind t) ->
-        | TWord and not (token names a type p t) => Parsed (SlotWord (tok_span t) (spelling p t)) (take p)
-        | TNum _ => Parsed (SlotWord (tok_span t) (spelling p t)) (take p)
-        | TMark k => Parsed (SlotMark (tok_span t) k) (take p)
-        | otherwise =>
+      slot of p t =  (mark row of (tok_kind t)) ->
+        | Some k => Parsed (SlotMark (tok_span t) k) (take p)
+        | Nothing and slot word p t => Parsed (SlotWord (tok_span t) (spelling p t)) (take p)
+        | Nothing =>
           ty = type atom p
           Parsed (SlotType (got ty)) (rest ty)
+
+-- A word of the name of a signature: a word that names no type, or a whole number (`fnv1a 32`).
+fn :: slot word Cursor Token => Bool
+      slot word p t =  ((tok_kind t) == TWord and not (token names a type p t)) or (whole value (atom start p)) != Nothing
+
+-- The value of a whole number; none for any other start.
+fn :: whole value AtomStart => Maybe Int
+      whole value a =  a ->
+        | ALit (LInt v) => Some v
+        | ALit LMinInt => Nothing
+        | ALit (LReal _) => Nothing
+        | ALit (LRaw _) => Nothing
+        | AText => Nothing
+        | AWord => Nothing
+        | AName => Nothing
+        | AMark _ => Nothing
+        | AParen => Nothing
+        | ABracket => Nothing
+        | ABraced => Nothing
+        | ABad => Nothing
+        | ANone => Nothing
 
 -- `module :: name`: its words.
 fn :: module item Cursor => Parsed SItem
@@ -253,15 +278,19 @@ fn :: path text Cursor => Parsed String
 -- The pieces of a text of no code, as one path.
 fn :: text path Cursor => Parsed String
       text path p =  (in hand p) ->
-        | Some t => (tok_kind t) ->
-          | TTextPart s =>
+        | Some t => (text part of (tok_kind t)) ->
+          | PieceOfText s =>
             more = text path (take p)
             Parsed (s + (got more)) (rest more)
-          | TTextClose => Parsed "" (take p)
-          | otherwise =>
-            r = recover p "a path"
-            Parsed "" (rest r)
+          | EndOfText => Parsed "" (take p)
+          | CodeOfText => no path p
+          | NotOfText => no path p
         | Nothing => Parsed "" p
+
+fn :: no path Cursor => Parsed String
+      no path p =
+        r = recover p "a path"
+        Parsed "" (rest r)
 
 fn :: alias of Cursor => Parsed String
       alias of p =
@@ -371,15 +400,26 @@ fn :: clause item Cursor => Parsed SItem
 
 -- ── Types: the second knot ──
 
+-- What the token in hand starts inside a type: a name, or a word written with its module
+-- (`d.Config`); `[ ]`; `( )`; or nothing.
 fn :: type start Cursor => TypeLead
-      type start p =  (in hand p) ->
-        | Some t => (tok_kind t) ->
-          | TName => TNamed
-          | TWord and token names a type p t => TNamed
-          | TOpenBracket => TList
-          | TOpenParen => TParen
-          | otherwise => TNone
-        | Nothing => TNone
+      type start p =  (atom start p) ->
+        | AName => TNamed
+        | AWord and hand names a type p => TNamed
+        | AWord => TNone
+        | ABracket => TList
+        | AParen => TParen
+        | ALit _ => TNone
+        | AText => TNone
+        | AMark _ => TNone
+        | ABraced => TNone
+        | ABad => TNone
+        | ANone => TNone
+
+fn :: hand names a type Cursor => Bool
+      hand names a type p =  (in hand p) ->
+        | Some t => token names a type p t
+        | Nothing => False
 
 fn :: can start type Cursor => Bool
       can start type p =  (type start p) != TNone
@@ -428,13 +468,10 @@ fn :: named type Cursor Span => Parsed SType
 fn :: dim Cursor => Parsed SDim
       dim p =
         after = take p
-        (in hand after) ->
-          | Some t => (tok_kind t) ->
-            | TNum v => Parsed (SDimNum v) (take after)
-            | TWord => Parsed (SDimWord (spelling after t)) (take after)
-            | otherwise =>
-              r = recover after "a dimension"
-              Parsed (SDimWord "") (rest r)
+        a = atom start after
+        (whole value a) ->
+          | Some v => Parsed (SDimNum v) (take after)
+          | Nothing and a == AWord => Parsed (SDimWord (hand text after)) (take after)
           | Nothing =>
             r = recover after "a dimension"
             Parsed (SDimWord "") (rest r)
@@ -565,7 +602,12 @@ fn :: ends a row MarkRole => Bool
         | MComma => True
         | MBar => True
         | MBars => True
-        | otherwise => False
+        | MColons => False
+        | MColon => False
+        | MDots => False
+        | MStar => False
+        | MPlus => False
+        | MOperator => False
 
 fn :: atom start Cursor => AtomStart
       atom start p =  (in hand p) ->
@@ -574,20 +616,29 @@ fn :: atom start Cursor => AtomStart
 
 fn :: atom start of Cursor Token => AtomStart
       atom start of p t =  (tok_kind t) ->
-        | TNum _ => ALit
-        | TNumMin => ALit
-        | TReal => ALit
-        | TRaw => ALit
-        | TTextOpen => AText
         | TWord => AWord
         | TName => AName
+        | TNum v => ALit (LInt v)
+        | TNumMin => ALit LMinInt
+        | TReal => ALit (LReal (spelling p t))
+        | TRaw => ALit (LRaw (raw inside p t))
+        | TTextOpen => AText
+        | TTextPart _ => ANone
+        | TCodeOpen => ANone
+        | TCodeClose => ANone
+        | TTextClose => ANone
         | TMark _ and ends a row (role or operator (token role p t)) => ANone
-        | TMark _ => AMark
+        | TMark k => AMark k
         | TOpenParen => AParen
+        | TCloseParen => ANone
         | TOpenBracket => ABracket
-        | TOpen => ABraced
+        | TCloseBracket => ANone
+        | TNewLine => ANone
+        | TComment => ANone
         | TBad => ABad
-        | otherwise => ANone
+        | TOpen => ABraced
+        | TNext => ANone
+        | TClose => ANone
 
 fn :: role or operator (Maybe MarkRole) => MarkRole
       role or operator m =  m ->
@@ -616,11 +667,11 @@ fn :: atom core Cursor => Parsed SExpr
       atom core p =
         from = hand span p
         (atom start p) ->
-          | ALit => literal atom p from
+          | ALit lit => Parsed (SExpr (span since (take p) from) (SLit lit)) (take p)
           | AText => text atom (take p) from []
           | AWord => Parsed (SExpr (span since (take p) from) (SWord (hand text p))) (take p)
           | AName => Parsed (SExpr (span since (take p) from) (SName (hand text p))) (take p)
-          | AMark => mark atom p from
+          | AMark k => Parsed (SExpr (span since (take p) from) (SMark k)) (take p)
           | AParen => paren atom (take p) from
           | ABracket => list atom (take p) from
           | ABraced => braced p
@@ -629,28 +680,9 @@ fn :: atom core Cursor => Parsed SExpr
             r = recover p "an expression"
             Parsed (SExpr from (SError (got r))) (rest r)
 
-fn :: literal atom Cursor Span => Parsed SExpr
-      literal atom p from =  (in hand p) ->
-        | Some t => Parsed (SExpr (tok_span t) (SLit (literal of p t))) (take p)
-        | Nothing => Parsed (SExpr from (SError (starts nothing p "an expression"))) p
-
-fn :: literal of Cursor Token => SLiteral
-      literal of p t =  (tok_kind t) ->
-        | TNum v => LInt v
-        | TNumMin => LMinInt
-        | TRaw => LRaw (raw inside p t)
-        | otherwise => LReal (spelling p t)
-
 -- The bytes of a text in single quotes, between them.
 fn :: raw inside Cursor Token => String
       raw inside p t =  token inside (cur_src p) t
-
-fn :: mark atom Cursor Span => Parsed SExpr
-      mark atom p from =  (in hand p) ->
-        | Some t => (tok_kind t) ->
-          | TMark k => Parsed (SExpr (tok_span t) (SMark k)) (take p)
-          | otherwise => Parsed (SExpr from (SError (starts nothing p "an expression"))) p
-        | Nothing => Parsed (SExpr from (SError (starts nothing p "an expression"))) p
 
 -- A token the lexer could not read: it said why at the same place.
 fn :: bad atom Cursor Span => Parsed SExpr
@@ -659,15 +691,15 @@ fn :: bad atom Cursor Span => Parsed SExpr
 -- The pieces of a text and its code, to its end.
 fn :: text atom Cursor Span [STextPart] => Parsed SExpr
       text atom p from acc =  (in hand p) ->
-        | Some t => (tok_kind t) ->
-          | TTextPart s => text atom (take p) from ([SPiece s] :: acc)
-          | TCodeOpen =>
+        | Some t => (text part of (tok_kind t)) ->
+          | PieceOfText s => text atom (take p) from ([SPiece s] :: acc)
+          | CodeOfText =>
             before = said count p
             code = expression (take p)
             closed = closer of (rest code) TCodeClose "`}`" before
             text atom closed from ([SCode (got code)] :: acc)
-          | TTextClose => Parsed (SExpr (span since (take p) from) (SText (list reverse acc))) (take p)
-          | otherwise =>
+          | EndOfText => Parsed (SExpr (span since (take p) from) (SText (list reverse acc))) (take p)
+          | NotOfText =>
             r = closer fault p TTextClose (starts nothing p "the end of the text")
             Parsed (SExpr (span since (rest r) from) (SError (got r))) (rest r)
         | Nothing =>
@@ -799,13 +831,18 @@ fn :: quota start Cursor => Bool
 
 fn :: do ahead [Token] Cursor Int => Bool
       do ahead [] _ _ =  False
-      do ahead (t:ts) p depth =  (tok_kind t) ->
-        | TWord and depth == 0 and token is word p t "do" => True
-        | k and is open kind k => do ahead ts p (depth + 1)
-        | k and is end kind k and depth == 0 => False
-        | k and is end kind k => do ahead ts p (depth - 1)
-        | k and depth == 0 and ends a row (role or operator (token role p t)) => False
-        | otherwise => do ahead ts p depth
+      do ahead (t:ts) p depth =  (nest of (tok_kind t)) ->
+        | OpensGroup => do ahead ts p (depth + 1)
+        | OpensPart => do ahead ts p (depth + 1)
+        | ClosesGroup and depth == 0 => False
+        | ClosesGroup => do ahead ts p (depth - 1)
+        | ClosesPart and depth == 0 => False
+        | ClosesPart => do ahead ts p (depth - 1)
+        | NextPart and depth == 0 => False
+        | NextPart => do ahead ts p depth
+        | Flat and depth == 0 and token is word p t "do" => True
+        | Flat and depth == 0 and ends a row (role or operator (token role p t)) => False
+        | Flat => do ahead ts p depth
 
 -- `with timeout 100 do`: the words up to `do`, then its body: the block on the lines after it, or
 -- the rest of the row.

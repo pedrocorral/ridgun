@@ -16,6 +16,13 @@ Texts (FR-COMP-039 as decided on 2026-12-13): in a text `{{` and `\{` write a br
 |---|---|---|---|---|
 | `TokKind` | token.ridgun | 27 | The kinds of token: words, names, numbers with their value, reals, raw texts, the parts of a text (open, piece with its escapes read, code open and close, close), marks by their row in the table, brackets, new lines, comments, bad bytes. | No keyword is a kind: the parser knows where the grammar asks for one. |
 | `Token` | token.ridgun | 29 | A kind and the span it was written in. | A token holds no copy of the source and no line number: its text is the bytes of its span. |
+| `Nest` | token.ridgun | 34 | Where a token stands in the nesting: it opens or closes a group the source writes (`(`, `[`, the code of a text), opens a part the layout makes, starts its next element, ends it, or none of these. |  |
+| `LinePart` | token.ridgun | 37 | What a token is to the lines: a break, a comment, or code. |  |
+| `InText` | token.ridgun | 41 | What a token is inside a text: a piece with its escapes read, the start of its code, its end; or no part of a text. |  |
+| `nest of` | token.ridgun | 47 | The nest of a kind. | With `line part of`, `mark row of` and `text part of`, a question asked by class: each names every kind (03 §9), so the layout, the cursor and the parser keep no list of kinds of their own and a new kind is placed once in each. Each answers by its match alone: a record of the four facts made at each question cost the parser a quarter of its time (20 000 lines, 1 300 to 1 750 ms). |
+| `line part of` | token.ridgun | 72 | The part of a line of a kind. |  |
+| `mark row of` | token.ridgun | 97 | The row of a mark in the table of marks; none for any other kind. |  |
+| `text part of` | token.ridgun | 122 | The part of a text of a kind. |  |
 | `Mode` | lexer.ridgun | 28 | A text or the code of a text being read, with the byte that opened it. |  |
 | `Class` | lexer.ridgun | 32 | The class of the byte in hand in the mode in hand; it chooses one leaf. |  |
 | `Lex` | lexer.ridgun | 37 | The state: the byte in hand, the source, its length and file, the marks and their first bytes, the tokens made, the open modes, the diagnostics. |  |

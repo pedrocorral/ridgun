@@ -26,7 +26,7 @@ type MarkRole = MEquals | MArrow | MComma | MBar | MBars | MColons | MColon | MD
 -- `cur_toks`: the tokens from the one in hand on (no line breaks, no comments); `cur_at`: how many
 -- were taken; `cur_last`: where the last one taken ends; `cur_groups`: how many groups (`(`, `[`,
 -- the code of a text) the tokens taken left open; `cur_diags`: the diagnostics, the last first;
--- `cur_src`: the source (the spelling of a word is its bytes); `cur_roles`: the role of each row of
+-- `cur_src`: the source (the spelling of a word is its bytes); `cur_roles`: the role of each mark row of
 -- the table of marks; `cur_file`: the file.
 type Cursor = cur_toks: [Token], cur_at: Int, cur_last: Int, cur_groups: Int, cur_diags: [Diag], cur_src: String, cur_roles: KeyMap Int MarkRole, cur_file: File
 
@@ -34,7 +34,7 @@ type Cursor = cur_toks: [Token], cur_at: Int, cur_last: Int, cur_groups: Int, cu
 type Parsed A = got: A, rest: Cursor
 
 -- The roles of the marks, by their spelling: the one table the grammar reads (15 §1, a new operator
--- is a row of the table of marks and nothing here).
+-- is a mark row of the table of marks and nothing here).
 fn :: grammar marks => [(String, MarkRole)]
       grammar marks =  [("=", MEquals), ("=>", MArrow), (",", MComma), ("|", MBar), ("||", MBars), ("::", MColons), (":", MColon), ("...", MDots), ("*", MStar), ("+", MPlus)]
 
@@ -73,9 +73,9 @@ fn :: hand role Cursor => Maybe MarkRole
         | [] => Nothing
 
 fn :: token role Cursor Token => Maybe MarkRole
-      token role p t =  (tok_kind t) ->
-        | TMark k => key map find (cur_roles p) k
-        | otherwise => Nothing
+      token role p t =  (mark row of (tok_kind t)) ->
+        | Some k => key map find (cur_roles p) k
+        | Nothing => Nothing
 
 fn :: at mark Cursor MarkRole => Bool
       at mark p r =  (hand role p) ->
@@ -132,10 +132,7 @@ fn :: token is word Cursor Token String => Bool
 
 -- True when the token is a name, or a word that is a name written with its module (`d.Config`).
 fn :: token names a type Cursor Token => Bool
-      token names a type p t =  (tok_kind t) ->
-        | TName => True
-        | TWord => names a type (cur_src p) t
-        | otherwise => False
+      token names a type p t =  (tok_kind t) == TName or ((tok_kind t) == TWord and names a type (cur_src p) t)
 
 -- The bytes of the token in hand; "" after the last.
 fn :: hand text Cursor => String
@@ -165,25 +162,21 @@ fn :: ends here Cursor TokKind => Bool
         | is group closer k => (cur_groups p) > 0
         | otherwise => is end kind k
 
+-- The questions of nesting, each read from the nest of the kind (front/read/token, `nest of`).
 fn :: is end kind TokKind => Bool
-      is end kind k =  k ->
-        | TNext => True
-        | TClose => True
-        | otherwise => is group closer k
+      is end kind k =  (nest of k) ->
+        | OpensGroup => False
+        | ClosesGroup => True
+        | OpensPart => False
+        | NextPart => True
+        | ClosesPart => True
+        | Flat => False
 
 fn :: is group closer TokKind => Bool
-      is group closer k =  k ->
-        | TCloseParen => True
-        | TCloseBracket => True
-        | TCodeClose => True
-        | otherwise => False
+      is group closer k =  (nest of k) == ClosesGroup
 
 fn :: is group opener TokKind => Bool
-      is group opener k =  k ->
-        | TOpenParen => True
-        | TOpenBracket => True
-        | TCodeOpen => True
-        | otherwise => False
+      is group opener k =  (nest of k) == OpensGroup
 
 -- ── The operations ──
 
@@ -254,10 +247,7 @@ fn :: closer fault Cursor TokKind Diag => Parsed Diag
 
 -- The closers the lexer keeps by its modes (FR-COMP-039): the end of a text and of its code.
 fn :: lexer keeps TokKind => Bool
-      lexer keeps k =  k ->
-        | TTextClose => True
-        | TCodeClose => True
-        | otherwise => False
+      lexer keeps k =  k == TTextClose or k == TCodeClose
 
 fn :: recover with Cursor Diag => Parsed Diag
       recover with p d =  Parsed d (skip level (noted p d) 0)
@@ -278,12 +268,13 @@ fn :: skip step Cursor Int TokKind => Cursor
         | otherwise => skip level (take p) depth
 
 fn :: is open kind TokKind => Bool
-      is open kind k =  k ->
-        | TOpen => True
-        | TOpenParen => True
-        | TOpenBracket => True
-        | TCodeOpen => True
-        | otherwise => False
+      is open kind k =  (nest of k) ->
+        | OpensGroup => True
+        | ClosesGroup => False
+        | OpensPart => True
+        | NextPart => False
+        | ClosesPart => False
+        | Flat => False
 
 -- The token in hand is taken when `pick` says yes of it; else the diagnostic that `what` is
 -- missing, and on to the end of the level. True when it was taken. `before`: the diagnostics said

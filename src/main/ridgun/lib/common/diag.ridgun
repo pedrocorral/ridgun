@@ -47,8 +47,9 @@ fn :: with note Diag Span String => Diag
 -- Whether the build stops: an error or an internal error; a warning does not stop it.
 fn :: stops build Diag => Bool
       stops build d =  (diag_severity d) ->
+        | Error _ => True
         | Warning => False
-        | otherwise => True
+        | Internal _ => True
 
 -- The diagnostic as the build prints it (ADR-0035), one line for it and one for each note:
 --   `type error at FILE:LINE:COLUMN in function 'f': text`

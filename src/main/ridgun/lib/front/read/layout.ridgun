@@ -61,7 +61,7 @@ type LineEnd = NoLineYet | EndsAsking Int | EndsWaiting Int | EndsPlain Int
 
 -- The state of the pass: the levels (innermost first), the tokens written (last first), the
 -- diagnostics (last first), how the line before ends, the column of the line in hand, the role
--- of each row of the table of marks, and the source (the spelling of a word of `body words`).
+-- of each mark row of the table of marks, and the source (the spelling of a word of `body words`).
 type Levels = lv_stack: [Level], lv_out: [Token], lv_bad: [Diag], lv_end: LineEnd, lv_column: Int, lv_roles: KeyMap Int Role, lv_src: String
 
 -- ── The combiner (15 §5) ──
@@ -101,24 +101,25 @@ fn :: lines of String [Token] => Lines
 -- line of code (last first); `acc`: the lines made (last first).
 fn :: lines from String [Token] Int [Token] [Line] => Lines
       lines from _ [] _ held acc =  Lines (list reverse acc) (list reverse held)
-      lines from src (t:ts) start held acc =  (tok_kind t) ->
-        | TNewLine => lines from src ts (span_to (tok_span t)) ([t] :: held) acc
-        | TComment => lines from src ts start ([t] :: held) acc
-        | otherwise =>
+      lines from src (t:ts) start held acc =  (line part of (tok_kind t)) ->
+        | Break => lines from src ts (span_to (tok_span t)) ([t] :: held) acc
+        | Comment => lines from src ts start ([t] :: held) acc
+        | Code =>
           mine, rest = line rest ts []
           lines from src rest start [] ([Line (list reverse held) (column of indent src start (span_from (tok_span t)) 0) t mine] :: acc)
 
 -- The tokens up to the end of the line, and the tokens from its break on.
 fn :: line rest [Token] [Token] => [Token] [Token]
       line rest [] acc =  (list reverse acc, [])
-      line rest (t:ts) acc =  (tok_kind t) ->
-        | TNewLine => (list reverse acc, [t] :: ts)
-        | otherwise => line rest ts ([t] :: acc)
+      line rest (t:ts) acc =  (line part of (tok_kind t)) ->
+        | Break => (list reverse acc, [t] :: ts)
+        | Comment => line rest ts ([t] :: acc)
+        | Code => line rest ts ([t] :: acc)
 
 fn :: no levels String [String] => Levels
       no levels src marks =  Levels [] [] [] NoLineYet 0 (mark roles marks 0 MapEmpty) src
 
--- The role of each row of the table of marks: a mark of `structural marks` has its own; every
+-- The role of each mark row of the table of marks: a mark of `structural marks` has its own; every
 -- other mark of the table (`mark spellings`) is an operator.
 fn :: mark roles [String] Int (KeyMap Int Role) => KeyMap Int Role
       mark roles [] _ m =  m
@@ -144,7 +145,8 @@ fn :: place line Levels Line => Levels
       place line st line =  (lv_end st) ->
         | NoLineYet => first line st line
         | EndsAsking asker => asked st line asker
-        | otherwise => by column st line
+        | EndsWaiting _ => by column st line
+        | EndsPlain _ => by column st line
 
 -- The first line opens the level of the items, at column 0 (FR-COMP-048 point 1).
 fn :: first line Levels Line => Levels
@@ -225,32 +227,40 @@ fn :: right of Levels Line [Level] Int => Levels
 fn :: goes on Levels Token => Bool
       goes on st lead =  (lv_end st) ->
         | EndsWaiting _ => True
-        | otherwise => is pipes st lead
+        | NoLineYet => is pipes st lead
+        | EndsAsking _ => is pipes st lead
+        | EndsPlain _ => is pipes st lead
 
 -- A line that starts with `|` or `||` and is no next option starts a list at its column.
 fn :: options at line Levels Line => Levels
-      options at line st line =  (mark role st (line_first line)) ->
-        | Some (StartsOption m) => open level st (line_first line) (LOptions m True (line_column line))
-        | otherwise => st
+      options at line st line =  (option of (mark role st (line_first line))) ->
+        | Some m => open level st (line_first line) (LOptions m True (line_column line))
+        | Nothing => st
 
 -- One token: a group opened or closed; a list of options opened inside a line; a mark that is no
 -- part of the language said; any other token written as it is.
 fn :: token step Levels Token => Levels
-      token step st t =  (tok_kind t) ->
-        | TOpenParen => push (write st t) LGroup
-        | TOpenBracket => push (write st t) LGroup
-        | TCodeOpen => push (write st t) LGroup
-        | TCloseParen => write (close group st t) t
-        | TCloseBracket => write (close group st t) t
-        | TCodeClose => write (close group st t) t
-        | TMark k => mark step st t k
-        | otherwise => write st t
+      token step st t =  (nest of (tok_kind t)) ->
+        | OpensGroup => push (write st t) LGroup
+        | ClosesGroup => write (close group st t) t
+        | OpensPart => write st t
+        | NextPart => write st t
+        | ClosesPart => write st t
+        | Flat => flat step st t
+
+fn :: flat step Levels Token => Levels
+      flat step st t =  (mark row of (tok_kind t)) ->
+        | Some k => mark step st t k
+        | Nothing => write st t
 
 fn :: mark step Levels Token Int => Levels
       mark step st t k =  (key map find (lv_roles st) k) ->
         | Some (StartsOption m) => option mark st t m
         | Some (Removed spelled) => fault (write st (Token TBad (tok_span t))) t ("`" + spelled + "` is not part of the language: delete it (the column of the line after a list of options ends it)")
-        | Some _ => write st t
+        | Some AsksBody => write st t
+        | Some Pipes => write st t
+        | Some Alone => write st t
+        | Some Waits => write st t
         | Nothing => write (say st (ice "layout" (tok_span t) ("the mark of row " + (int to str k) + " is not in the table of marks the lexer was given"))) t
 
 -- A `|` or `||` right after `=`, `=>`, `->`, `(` or `[` starts a list of options at the column of
@@ -268,12 +278,11 @@ fn :: after an opener Levels => Bool
         | (o:_) => opener st o
         | otherwise => False
 
+-- `(`, `[`, or a mark that asks for a body; the code of a text and a word open no list.
 fn :: opener Levels Token => Bool
-      opener st o =  (tok_kind o) ->
-        | TOpenParen => True
-        | TOpenBracket => True
-        | TMark _ => asks body st o
-        | otherwise => False
+      opener st o =  (mark row of (tok_kind o)) ->
+        | Some _ => asks body st o
+        | Nothing => (tok_kind o) == TOpenParen or (tok_kind o) == TOpenBracket
 
 -- A closer ends every level opened inside its group, and the group (FR-COMP-041 point 6). A closer
 -- with no group open is written as it is: the parser says it.
@@ -284,29 +293,44 @@ fn :: close group Levels Token => Levels
 
 fn :: pop to group Levels Token => Levels
       pop to group st t =  (lv_stack st) ->
-        | (LGroup:rest) => set stack st rest
+        | (lvl:rest) and is group lvl => set stack st rest
         | (_:rest) => pop to group (made (set stack st rest) TClose t) t
         | [] => st
 
 fn :: has group [Level] => Bool
       has group [] =  False
-      has group (LGroup:_) =  True
-      has group (_:rest) =  has group rest
+      has group (lvl:rest) =  is group lvl or has group rest
+
+-- A group is ended by its closer; every other level by a `TClose` the layout makes.
+fn :: is group Level => Bool
+      is group lvl =  lvl ->
+        | LItem _ => False
+        | LBlock _ => False
+        | LOptions _ _ _ => False
+        | LGroup => True
 
 -- How a line ends: with a mark that asks for a body, with an operator, or with neither. A comment
 -- at its end is not part of its code.
 fn :: how it ends Levels Line => LineEnd
       how it ends st line =  (mark role st (last code token (line_first line) (line_rest line))) ->
-        | Some AsksBody => EndsAsking (line_column line)
-        | Some Pipes => EndsAsking (line_column line)
-        | Some Waits => EndsWaiting (line_column line)
-        | otherwise => EndsPlain (line_column line)
+        | Some r => line end of r (line_column line)
+        | Nothing => EndsPlain (line_column line)
+
+fn :: line end of Role Int => LineEnd
+      line end of r col =  r ->
+        | AsksBody => EndsAsking col
+        | Pipes => EndsAsking col
+        | StartsOption _ => EndsPlain col
+        | Removed _ => EndsPlain col
+        | Alone => EndsPlain col
+        | Waits => EndsWaiting col
 
 fn :: last code token Token [Token] => Token
       last code token t [] =  t
-      last code token t (u:us) =  (tok_kind u) ->
-        | TComment => last code token t us
-        | otherwise => last code token u us
+      last code token t (u:us) =  (line part of (tok_kind u)) ->
+        | Comment => last code token t us
+        | Break => last code token u us
+        | Code => last code token u us
 
 -- Every level still open closed at the end of the file, then the breaks and comments after the
 -- last line; the tokens and the diagnostics in their order.
@@ -317,7 +341,7 @@ fn :: close all [Token] Levels => Out [Token]
 
 fn :: close every Levels Span => Levels
       close every st sp =  (lv_stack st) ->
-        | (LGroup:rest) => close every (set stack st rest) sp
+        | (lvl:rest) and is group lvl => close every (set stack st rest) sp
         | (_:rest) => close every (set stack (write st (Token TClose sp)) rest) sp
         | [] => st
 
@@ -365,12 +389,12 @@ fn :: next of Levels Line => Levels
 fn :: fault Levels Token String => Levels
       fault st at msg =  say st (error at ErrSyntax (tok_span at) "" msg)
 
--- The role of a token: of a mark, its row; of a word, its row of `body words`; none for any other.
+-- The role of a token: of a mark, its row; of a word, its mark row of `body words`; none for any other.
 fn :: mark role Levels Token => Maybe Role
-      mark role st t =  (tok_kind t) ->
-        | TMark k => key map find (lv_roles st) k
-        | TWord => word role (token bytes (lv_src st) t) body words
-        | otherwise => Nothing
+      mark role st t =  (mark row of (tok_kind t)) ->
+        | Some k => key map find (lv_roles st) k
+        | Nothing and (tok_kind t) == TWord => word role (token bytes (lv_src st) t) body words
+        | Nothing => Nothing
 
 fn :: word role String [(String, Role)] => Maybe Role
       word role _ [] =  Nothing
@@ -379,14 +403,21 @@ fn :: word role String [(String, Role)] => Maybe Role
         | otherwise => word role w rest
 
 fn :: starts option Levels Token Int => Bool
-      starts option st t m =  (mark role st t) ->
-        | Some (StartsOption k) => k == m
-        | otherwise => False
+      starts option st t m =  (option of (mark role st t)) == (Some m)
+
+-- The mark of the list of options a role starts: 1 for `|`, 2 for `||`; none for any other.
+fn :: option of (Maybe Role) => Maybe Int
+      option of role =  role ->
+        | Some (StartsOption m) => Some m
+        | Some AsksBody => Nothing
+        | Some Pipes => Nothing
+        | Some (Removed _) => Nothing
+        | Some Alone => Nothing
+        | Some Waits => Nothing
+        | Nothing => Nothing
 
 fn :: is pipes Levels Token => Bool
-      is pipes st t =  (mark role st t) ->
-        | Some Pipes => True
-        | otherwise => False
+      is pipes st t =  (mark role st t) == (Some Pipes)
 
 fn :: asks body Levels Token => Bool
       asks body st t =  (mark role st t) ->
@@ -399,17 +430,21 @@ fn :: opens body Role => Bool
       opens body r =  r ->
         | AsksBody => True
         | Pipes => True
-        | otherwise => False
+        | StartsOption _ => False
+        | Removed _ => False
+        | Alone => False
+        | Waits => False
 
 fn :: starts any option Levels Token => Bool
-      starts any option st t =  (mark role st t) ->
-        | Some (StartsOption _) => True
-        | otherwise => False
+      starts any option st t =  (option of (mark role st t)) != Nothing
 
 fn :: top is item Levels => Bool
       top is item st =  (lv_stack st) ->
         | ((LItem _):_) => True
-        | otherwise => False
+        | ((LBlock _):_) => False
+        | ((LOptions _ _ _):_) => False
+        | (LGroup:_) => False
+        | [] => False
 
 -- The `TClose`s a line makes stand at the first break before it, or at its first token.
 fn :: close place Line => Token

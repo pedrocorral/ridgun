@@ -179,7 +179,8 @@ fn :: unit checks => ()
         e34 = same (shown "fn :: fnv1a 32 String => Int\n      fnv1a 32 s =  0\n") "{{fn:: fnv1a 32 <String> => <Int> {{(fnv1a #32 s) = (#0)}}}" "a number is a word of the name of a signature; in a clause it is a literal of the row"
         e30 = no errs "fn :: s Int => Int\n      s n =\n        | n < 0 => 0\n        | otherwise => 1\n" "a right file says nothing"
         e35 = same (shown "fn :: t => Int\n      t =  g (acc x => x) (a, b => a)\n") "{{fn:: t => <Int> {{(t) = (g \\(acc x) -> (x) \\(a), (b) -> (a))}}}" "the parameters of a lambda as written: one row of two, or two rows"
-        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35)
+        e36 = same (shown "u x =  with k (y ->\n        | a => b\n        | c => d) do\n          1\n") "{{(u x) = (Q[k P((y -> B[(A[| (a) => (b) | (c) => (d)])]))] B[(#1)])}" "`with` before `do` when a part opened in its words has a next element"
+        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36)
 
 fn :: report Int => ()
       report 0 =  echo "[PASS] test parser"
