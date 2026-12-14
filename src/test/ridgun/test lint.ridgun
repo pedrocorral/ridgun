@@ -7,11 +7,14 @@
 --               and of a stage from tools/, a file in no folder (S1); a cycle of two modules and of
 --               one (S1); a call of a system built-in, of the network, after `->`, inside a group,
 --               and `echo` in a stage (S2); a name that begins with `finish`, ends with `more`, ends
---               with one digit, also in a file outside the library (F5);
+--               with one digit, also in a file outside the library (F5); a value no clause reads, a
+--               place every clause leaves with `_`, a clause at the level of the file (F6);
 --   neighbours: imports to the left, of common/, inside the folder, of no folder of the library;
 --               a call in driver/; a word of a system built-in inside a longer name
 --               (`x86 blob echo`); a file outside the library; a component of one module that does
---               not import itself; `fnv1a 32`, `step count`, `finished`, an operator (F5);
+--               not import itself; `fnv1a 32`, `step count`, `finished`, an operator (F5); a place
+--               one clause matches and another reads, a head that does not line up with the slots,
+--               a value read in the code of a text (F6);
 --   errors:     the place of a file: under the root with and without its last `/`, a folder
 --               module, outside the root, not a source;
 --   context:    the compiler itself is read in tests/runtime/run-lint.sh.
@@ -81,7 +84,12 @@ fn :: main => ()
         e23 = same (found [(Some ["common", "a"], "x =  1\nfn :: walk 2 Int => Int\n")]) "F5@7 `walk 2`: a name says the thing, not `2` (01 F5)" "F5: a twin numbered"
         e24 = same (found [(Some ["common", "a"], "fn :: fnv1a 32 Int => Int\nfn :: step count Int => Int\nfn :: finished Int => Int\nop :: Int + Int => Int\n")]) "" "F5: a width, `step` and `finish` inside a name, an operator"
         e25 = same (found [(Nothing, "fn :: a step => Int\n")]) "F5@0 `a step`: a name says the thing, not `step` (01 F5)" "F5: a file outside the library"
-        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25)
+        e26 = same (found [(Some ["common", "a"], "fn :: f Int Int => Int\n      f x y =  x\n")]) "F6@0 `f`: the value in place 2 is read by no clause (01 F6)" "F6: a value no clause reads"
+        e27 = same (found [(Some ["common", "a"], "fn :: g Int Int => Int\n      g 0 y =  y\n      g x _ =  x\n")]) "" "F6: a place one clause matches and another reads"
+        e28 = same (found [(Some ["common", "a"], "fn :: h Int => Int\n      h _ =  1\n")]) "F6@0 `h`: the value in place 1 is read by no clause (01 F6)" "F6: a place every clause leaves with `_`"
+        e29 = same (found [(Some ["common", "a"], "fn :: k Int => Int\n      k =  1\nfn :: m String => String\n      m s =  \"a{{s}\"\n")]) "" "F6: a head that does not line up; a value read in the code of a text"
+        e30 = same (found [(Some ["common", "a"], "fn :: n Int => Int\nn x =  1\n")]) "F6@0 `n`: the value in place 1 is read by no clause (01 F6)" "F6: a clause at the level of the file belongs to the signature before it"
+        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30)
 
 fn :: report Int => ()
       report 0 =  echo "[PASS] test lint"

@@ -14,7 +14,7 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `lex.md` | `src/main/ridgun/lib/front/read/token.ridgun`, `lexer.ridgun` | 79 | Stage 1a of 04 (08 step 1a): the bytes of one file to its tokens with their spans, in one pass; the token holds no text |
 | `layout.md` | `src/main/ridgun/lib/front/read/layout.ridgun` | 72 | Stage 1b of 04 (08 step 1b): the tokens of one file with `TOpen`, `TNext` and `TClose`, placed by one off-side rule in one pass; no later stage reads a column |
 | `parse.md` | `src/main/ridgun/lib/front/read/surface.ridgun`, `cursor.ridgun`, `parser.ridgun`, `compose.ridgun` | 180 | Stage 2 of 04 (08 steps 1c and 1d): the laid-out tokens of one file to S, by recursive descent on the made tokens; one diagnostic for each fault; `surface of`, the bytes of a file to S |
-| `print.md` | `src/main/ridgun/lib/front/read/print.ridgun`, `dump.ridgun` | 91 | The printer of stage 2 of 04 (08 step 1e): S back to text, changing spaces and line breaks only, comments back by span; the dump, S without its spans, the form of the comparison run |
+| `print.md` | `src/main/ridgun/lib/front/read/print.ridgun`, `dump.ridgun` | 90 | The printer of stage 2 of 04 (08 step 1e): S back to text, changing spaces and line breaks only, comments back by span; the dump, S without its spans, the form of the comparison run |
 | `compose.md` | `src/main/ridgun/lib/common/compose.ridgun` | 8 | The shapes of joining of 09 §5: `Out`, `plain`, `faults`, `then`, `give`, `gather`, `each`, `flat`, `until stable` |
 | `ast.md` | `src/main/ridgun/lib/common/ast.ridgun` | 12, and every type but `RFuseTok` | The types of the program tree, tokens, native instructions |
 | `alternatives.md` | `src/main/ridgun/lib/front/meaning/alternatives.ridgun` | 25 | Alternatives on the parameters of a function are its clauses: the one rule for the lowering, `--strict` and `stable format` (FR-COMP-038 Alternatives 12) |
@@ -50,7 +50,7 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `elf64.md`, `macho64.md`, `pe64.md` | the three writers of executables | 8, 30, 49 | The file an executable is written into |
 | `formatter.md` | `src/main/ridgun/lib/tools/formatter.ridgun` | 97 | `stable format` |
 | `structure.md` | `src/main/ridgun/lib/tools/structure.ridgun` | 99 | `ridgunc struct`: the functions of a file in an order of definition |
-| `lint.md` | `src/main/ridgun/lib/tools/lint.ridgun` | 73 | `ridgunc lint`: the rules of 01 §9 read over S, each a row (S1: the line of the folders and the cycles of modules; S2: what acts on the world outside driver/; F5: names that say no thing) |
+| `lint.md` | `src/main/ridgun/lib/tools/lint.ridgun` | 95 | `ridgunc lint`: the rules of 01 §9 read over S, each a row (S1: the line of the folders and the cycles of modules; S2: what acts on the world outside driver/; F5: names that say no thing; F6: values no clause reads) |
 | `timing.md` | `src/main/ridgun/lib/driver/timing.ridgun` | 3 | `--timings`: the clock of each phase, read and printed by the driver |
 | `ridgunc-main.md` | `src/main/ridgun/ridgunc/main.ridgun` | 41 | The commands and flags of `ridgunc` |
 | `stable.md` | `src/main/ridgun/stable/main.ridgun` | 286 | The build tool: dependencies, tests, the source stamp |

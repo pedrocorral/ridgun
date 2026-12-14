@@ -14,7 +14,8 @@ Step 1 of `docs/compiler/design/08-migration.md` (TASK-0183) and 01 §9: `ridgun
 FILES` reads the files to S (driver/lints), reads the rules over them (tools/lint) and prints what
 breaks each as a diagnostic, `breaks rule <rule> at FILE:LINE:COLUMN: …`, sorted by file and place.
 From 1.1.68.44: S1 (the line of the folders, the cycles of modules) and S2 (what acts on the world
-outside driver/); from 1.1.68.45 F5 (names that say no thing, ASSUMPTIONS A29). ASSUMPTIONS A28 gives the form.
+outside driver/); from 1.1.68.45 F5 (names that say no thing, ASSUMPTIONS A29); from 1.1.68.46 F6 (values no clause
+reads, A30). ASSUMPTIONS A28 gives the form.
 
 ## Preconditions / fixtures
 - `bin/ridgunc`; run `sh tests/runtime/run-lint.sh` from the repository root (the gate runs it as
@@ -37,12 +38,14 @@ and files of n lines, five to an item, each item with a call that acts, at n = 1
 | AC-6 | neighbours | e10, e11, e15: a call in driver/; `x86 blob echo`; `sys os`; a file outside the library | nothing |
 | AC-7 | errors | e16 to e20: the place of a file under the root, with and without its last `/`, a folder module, outside the root, not a source | the words of the place, or none |
 | AC-8 | targets | the unit checks | pass on x86_64-linux (LLVM) and x86_64-elf (the pure encoder) |
-| AC-9 | context | the compiler, `src/main/ridgun/lib` and `ridgunc/main.ridgun` | no finding in the files 08 writes; no S1 against the line and no S2; the cycles of FINDINGS E69 (3) and the names of F5 (183) at most their lines |
+| AC-9 | context | the compiler, `src/main/ridgun/lib` and `ridgunc/main.ridgun` | no finding in the files 08 writes; no S1 against the line and no S2; the cycles of FINDINGS E69 (3), the names of F5 (183) and the values of F6 (26) at most their lines |
 | AC-10 | errors | a tree with an import to the right; no `--root` | status 1 and the line `breaks rule S1 at lib/front/check/a.ridgun:2:1: …`; status 2 and the form of the command |
 | AC-11 | speed | 10 000, 20 000, 30 000 lines | 10 000 lines more give as many findings more; 20 000 take less than 3 times 10 000, plus 300 ms |
 | AC-13 | result | e21 to e23, e25: a name that begins with `finish`, ends with `more`, ends with one digit; a file outside the library | F5, at the signature, naming the name and the word |
 | AC-14 | neighbours | e24: `fnv1a 32`, `step count`, `finished`, an operator | nothing |
+| AC-15 | result | e26, e28, e30: a value no clause reads; a place every clause leaves with `_`; a clause at the level of the file | F6, at the signature, with the number of the hole |
+| AC-16 | neighbours | e27, e29: a place one clause matches and another reads; a head that does not line up; a value read in the code of a text | nothing |
 | AC-12 | memory | the peak resident memory | 20 000 lines less than 2.5 times 10 000 |
 
-Not covered here: F3, F6, F7, A3 and D8 (rows of the lint still to write, TASK-0183); the
+Not covered here: F3, F7, A3 and D8 (rows of the lint still to write, TASK-0183); the
 second half of S1, entries offered by `export` (no file has one, A28).

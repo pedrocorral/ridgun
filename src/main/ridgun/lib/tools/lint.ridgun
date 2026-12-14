@@ -33,9 +33,16 @@ type Paths = Paths (Maybe Int) (KeyMap String Paths)
 -- how many.
 type Modules = mods_names: Paths, mods_words: KeyMap Int [String], mods_count: Int
 
--- How an item of a row stands for the calls in it: a word, a mark (after which a call may start), or
--- anything else.
-type RowItem = IsWord Span String | IsMark | IsOther
+-- What a node of S is, as far as the rules read it: a row, a word, a mark, a group, a list, a match,
+-- a text, a name (a constructor or a type), or anything else. One function names every kind of S
+-- (`shape of`, 03 §9); each rule reads the shape.
+type Shape = IsRow [SExpr] | IsWord String | IsMark Int | IsParen SExpr | IsList | IsArms [SArm] | IsText [STextPart] | IsName String | IsOther
+
+-- A function of a file: the place of its signature, its slots, and its clauses (head, body) in order.
+type Function = fun_at: Span, fun_slots: [SSlot], fun_clauses: [(SExpr, SExpr)]
+
+-- The clauses at the level of the file after a signature, and the items after them.
+type Taken = taken_clauses: [(SExpr, SExpr)], taken_rest: [SItem]
 
 -- A part of the name of a signature: a word, or a whole number.
 type NameWord = Said String | Numbered Int
@@ -46,7 +53,7 @@ fn :: lint [(Maybe [String], SFile)] => [Diag]
 
 -- The rules, by the names 01 gives them.
 fn :: lint rules => [(String, ([(Maybe [String], SFile)] => [Finding]))]
-      lint rules =  [("S1", folders kept), ("S1", no cycle), ("S2", world kept), ("F5", names said)]
+      lint rules =  [("S1", folders kept), ("S1", no cycle), ("S2", world kept), ("F5", names said), ("F6", values read)]
 
 fn :: run rules [(String, ([(Maybe [String], SFile)] => [Finding]))] [(Maybe [String], SFile)] [Diag] => [Diag]
       run rules [] _ acc =  list reverse acc
@@ -293,7 +300,7 @@ fn :: item bodies [SItem] [SExpr] => [SExpr]
         | SItemError _ => item bodies rest acc
 
 fn :: row acting (KeyMap String Bool) [Finding] SExpr => [Finding]
-      row acting names acc x =  calls acting (row calls (row items (row of (sx_is x)) []) True Nothing []) names acc
+      row acting names acc x =  calls acting (row calls (row of x) True Nothing []) names acc
 
 fn :: calls acting [(Span, [String])] (KeyMap String Bool) [Finding] => [Finding]
       calls acting [] _ acc =  acc
@@ -314,65 +321,69 @@ fn :: joined name String String => String
       joined name "" w =  w
       joined name joined w =  joined + "_" + w
 
--- The items of a row; no items for a node that is not a row.
-fn :: row of SKind => [SExpr]
-      row of k =  k ->
-        | SRow items => items
-        | SLit _ => []
-        | SText _ => []
-        | SWord _ => []
-        | SName _ => []
-        | SMark _ => []
-        | SParen _ => []
-        | STuple _ => []
-        | SList _ => []
-        | SLambda _ _ => []
-        | SMask _ => []
-        | SIndex _ _ => []
-        | SBlock _ => []
-        | SArms _ => []
-        | SPar _ => []
-        | SBind _ _ => []
-        | SWith _ _ => []
-        | SQuota _ _ => []
-        | SError _ => []
-
-fn :: row items [SExpr] [RowItem] => [RowItem]
-      row items [] acc =  list reverse acc
-      row items (x:xs) acc =  row items xs ([row item (sx_at x) (sx_is x)] :: acc)
-
-fn :: row item Span SKind => RowItem
-      row item at k =  k ->
-        | SWord w => IsWord at w
-        | SMark _ => IsMark
+-- The shape of a node: names every kind of S (03 §9).
+fn :: shape of SExpr => Shape
+      shape of x =  (sx_is x) ->
+        | SRow items => IsRow items
+        | SWord w => IsWord w
+        | SMark k => IsMark k
+        | SParen y => IsParen y
+        | SList _ => IsList
+        | SArms arms => IsArms arms
+        | SText parts => IsText parts
+        | SName n => IsName n
         | SLit _ => IsOther
-        | SText _ => IsOther
-        | SName _ => IsOther
-        | SRow _ => IsOther
-        | SParen _ => IsOther
         | STuple _ => IsOther
-        | SList _ => IsOther
         | SLambda _ _ => IsOther
         | SMask _ => IsOther
         | SIndex _ _ => IsOther
         | SBlock _ => IsOther
-        | SArms _ => IsOther
         | SPar _ => IsOther
         | SBind _ _ => IsOther
         | SWith _ _ => IsOther
         | SQuota _ _ => IsOther
         | SError _ => IsOther
 
+-- The items of a row; none for a node that is not a row.
+fn :: row of SExpr => [SExpr]
+      row of x =  row items (shape of x)
+
+fn :: row items Shape => [SExpr]
+      row items (IsRow items) =  items
+      row items (IsWord _) =  []
+      row items (IsMark _) =  []
+      row items (IsParen _) =  []
+      row items IsList =  []
+      row items (IsArms _) =  []
+      row items (IsText _) =  []
+      row items (IsName _) =  []
+      row items IsOther =  []
+
 -- The calls of a row: each run of words that starts the row or follows a mark, with the place of its
 -- first word. `open`: a call may start at the item in hand; `hand`: the call in hand, its words last
 -- first.
-fn :: row calls [RowItem] Bool (Maybe (Span, [String])) [(Span, [String])] => [(Span, [String])]
+fn :: row calls [SExpr] Bool (Maybe (Span, [String])) [(Span, [String])] => [(Span, [String])]
       row calls [] _ hand acc =  list reverse (call ended hand acc)
-      row calls ((IsWord at w):rest) open hand acc =
-        | open => row calls rest False (Some (at, [w])) (call ended hand acc)
-        | otherwise => row calls rest False (word kept hand w) acc
-      row calls (IsMark:rest) _ hand acc =  row calls rest True Nothing (call ended hand acc)
-      row calls (IsOther:rest) _ hand acc =  row calls rest False Nothing (call ended hand acc)
+      row calls (x:rest) open hand acc =  (shape of x) ->
+        | IsWord w => row calls rest False (word joined open hand (sx_at x) w) (word ends open hand acc)
+        | IsMark _ => row calls rest True Nothing (call ended hand acc)
+        | IsRow _ => row calls rest False Nothing (call ended hand acc)
+        | IsParen _ => row calls rest False Nothing (call ended hand acc)
+        | IsList => row calls rest False Nothing (call ended hand acc)
+        | IsArms _ => row calls rest False Nothing (call ended hand acc)
+        | IsText _ => row calls rest False Nothing (call ended hand acc)
+        | IsName _ => row calls rest False Nothing (call ended hand acc)
+        | IsOther => row calls rest False Nothing (call ended hand acc)
+
+-- A word where a call may start starts one, and the call in hand ends; any other word joins the
+-- call in hand.
+fn :: word joined Bool (Maybe (Span, [String])) Span String => Maybe (Span, [String])
+      word joined True _ at w =  Some (at, [w])
+      word joined False hand _ w =  word kept hand w
+
+fn :: word ends Bool (Maybe (Span, [String])) [(Span, [String])] => [(Span, [String])]
+      word ends True hand acc =  call ended hand acc
+      word ends False _ acc =  acc
 
 -- A word joins the call in hand; with no call in hand it starts none (it is inside a longer name or
 -- an argument).
@@ -455,3 +466,134 @@ fn :: name text [NameWord] [String] => String
 fn :: word text NameWord => String
       word text (Said w) =  w
       word text (Numbered v) =  int to str v
+
+-- ── The functions of a file ─────────────────────────────────
+
+-- Each signature of a file with its clauses, head and body, in order: those the layout nests in
+-- it, then those at the level of the file up to the next item that is not a clause (a clause at
+-- the level of the file belongs to the signature before it, 03 §4).
+fn :: functions of [SItem] [Function] => [Function]
+      functions of [] acc =  list reverse acc
+      functions of (i:rest) acc =  (item_is i) ->
+        | SSignature _ slots _ nested =>
+          later = clauses taken rest []
+          functions of (taken_rest later) ([Function (item_at i) slots ((nested clauses nested []) :: (taken_clauses later))] :: acc)
+        | SClause _ _ => functions of rest acc
+        | STypeDecl _ _ _ _ => functions of rest acc
+        | SImport _ _ => functions of rest acc
+        | SExport _ => functions of rest acc
+        | SModule _ => functions of rest acc
+        | SItemError _ => functions of rest acc
+
+fn :: nested clauses [SItem] [(SExpr, SExpr)] => [(SExpr, SExpr)]
+      nested clauses [] acc =  list reverse acc
+      nested clauses (i:rest) acc =  (item_is i) ->
+        | SClause h b => nested clauses rest ([(h, b)] :: acc)
+        | SSignature _ _ _ _ => nested clauses rest acc
+        | STypeDecl _ _ _ _ => nested clauses rest acc
+        | SImport _ _ => nested clauses rest acc
+        | SExport _ => nested clauses rest acc
+        | SModule _ => nested clauses rest acc
+        | SItemError _ => nested clauses rest acc
+
+-- The clauses at the level of the file from the item in hand, and the items after them.
+fn :: clauses taken [SItem] [(SExpr, SExpr)] => Taken
+      clauses taken [] acc =  Taken (list reverse acc) []
+      clauses taken (i:rest) acc =  (item_is i) ->
+        | SClause h b => clauses taken rest ([(h, b)] :: acc)
+        | SSignature _ _ _ _ => Taken (list reverse acc) ([i] :: rest)
+        | STypeDecl _ _ _ _ => Taken (list reverse acc) ([i] :: rest)
+        | SImport _ _ => Taken (list reverse acc) ([i] :: rest)
+        | SExport _ => Taken (list reverse acc) ([i] :: rest)
+        | SModule _ => Taken (list reverse acc) ([i] :: rest)
+        | SItemError _ => Taken (list reverse acc) ([i] :: rest)
+
+-- The items of the head of a clause: the items of its row, or the one atom it is.
+fn :: head items SExpr => [SExpr]
+      head items h =  (row of h) ->
+        | [] => [h]
+        | items => items
+
+-- The words a body names, anywhere in it (`fold tree`).
+fn :: words named SExpr => KeyMap String Bool
+      words named b =  fold tree b MapEmpty (seen x => word named seen x)
+
+fn :: word named (KeyMap String Bool) SExpr => KeyMap String Bool
+      word named seen x =  (word of (shape of x)) ->
+        | Some w => key map put seen w True
+        | Nothing => seen
+
+-- ── F6: every value a function is given is read ─────────────
+
+-- A hole of a signature that no clause reads (01 F6): in every clause the pattern in its place is a
+-- word the body never names (`_` among them). A pattern that is not one word (a constructor, a
+-- number, a list) reads the value by matching it. A clause whose head does not line up with the
+-- slots of the signature reads every place: the lint cannot say which.
+fn :: values read [(Maybe [String], SFile)] => [Finding]
+      values read files =  files reading files []
+
+fn :: files reading [(Maybe [String], SFile)] [Finding] => [Finding]
+      files reading [] acc =  acc
+      files reading ((_, t):rest) acc =  files reading rest (functions reading (functions of (sfile_items t) []) acc)
+
+fn :: functions reading [Function] [Finding] => [Finding]
+      functions reading [] acc =  acc
+      functions reading (f:fs) acc =  functions reading fs (holes reading f (fun_slots f) (heads of (fun_clauses f) (list len (fun_slots f)) []) 0 1 acc)
+
+-- Each clause as the places of its head (none when the head does not line up with the slots) and
+-- the words its body names.
+fn :: heads of [(SExpr, SExpr)] Int [(Maybe [SExpr], KeyMap String Bool)] => [(Maybe [SExpr], KeyMap String Bool)]
+      heads of [] _ acc =  list reverse acc
+      heads of ((h, b):rest) n acc =  heads of rest n ([(lined (head items h) n, words named b)] :: acc)
+
+fn :: lined [SExpr] Int => Maybe [SExpr]
+      lined items n =
+        | (list len items) == n => Some items
+        | otherwise => Nothing
+
+-- The slots of a signature with the place k of each and the number h of each hole.
+fn :: holes reading Function [SSlot] [(Maybe [SExpr], KeyMap String Bool)] Int Int [Finding] => [Finding]
+      holes reading _ [] _ _ _ acc =  acc
+      holes reading f ((SlotType _):rest) heads k h acc =  holes reading f rest heads (k + 1) (h + 1) (hole read f heads k h acc)
+      holes reading f ((SlotWord _ _):rest) heads k h acc =  holes reading f rest heads (k + 1) h acc
+      holes reading f ((SlotNumber _ _):rest) heads k h acc =  holes reading f rest heads (k + 1) h acc
+      holes reading f ((SlotMark _ _):rest) heads k h acc =  holes reading f rest heads (k + 1) h acc
+
+fn :: hole read Function [(Maybe [SExpr], KeyMap String Bool)] Int Int [Finding] => [Finding]
+      hole read _ [] _ _ acc =  acc
+      hole read f heads k h acc =
+        | every clause leaves heads k => [Broken (fun_at f) ("`" + (name text (name of (fun_slots f) []) []) + "`: the value in place " + (int to str h) + " is read by no clause (01 F6)")] :: acc
+        | otherwise => acc
+
+fn :: every clause leaves [(Maybe [SExpr], KeyMap String Bool)] Int => Bool
+      every clause leaves [] _ =  True
+      every clause leaves ((places, named):rest) k =  clause leaves places named k and every clause leaves rest k
+
+-- True when the pattern in place k is one word the body never names.
+fn :: clause leaves (Maybe [SExpr]) (KeyMap String Bool) Int => Bool
+      clause leaves Nothing _ _ =  False
+      clause leaves (Some places) named k =  (place at places k) ->
+        | Some x => word left (word of (shape of x)) named
+        | Nothing => False
+
+fn :: word left (Maybe String) (KeyMap String Bool) => Bool
+      word left (Some w) named =  not (key map has named w)
+      word left Nothing _ =  False
+
+-- The word a node is; none for any other shape.
+fn :: word of Shape => Maybe String
+      word of (IsWord w) =  Some w
+      word of (IsRow _) =  Nothing
+      word of (IsMark _) =  Nothing
+      word of (IsParen _) =  Nothing
+      word of IsList =  Nothing
+      word of (IsArms _) =  Nothing
+      word of (IsText _) =  Nothing
+      word of (IsName _) =  Nothing
+      word of IsOther =  Nothing
+
+fn :: place at [SExpr] Int => Maybe SExpr
+      place at [] _ =  Nothing
+      place at (x:xs) k =
+        | k == 0 => Some x
+        | otherwise => place at xs (k - 1)

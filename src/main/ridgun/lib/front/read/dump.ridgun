@@ -4,14 +4,15 @@
 -- by its place (`@from-to`, the bytes of its span) and the file by the places of its comments; and,
 -- with no place, the form in which two trees are compared "places apart" (08, the comparison run):
 -- two trees with the same dump are the same tree but for their spans. The two differ in the
--- function they give a span to (`place text` or `no place`), not in a mode. An item is in `{ }`, a row in `( )`, a
--- word as written, a name with `^`, a mark as written, a literal with `#`, a text in `"`, a block
--- `B[ ; ]`, options `A[ | ]`, `||` lines `P[ ; ]`, a bind `p := e`, a lambda `\ps -> e`, a tuple
--- `T[ , ]`, a list `L[ , ]`, a group `P( )`, an index `e@[ ]`, an update `e with{f := v}`, a quota
--- `Q[ ] e`, a mask `M[ ]`, an error `!`; a type is in `< >`. One pass: the pieces are gathered,
--- the last first, and joined once, so the cost is the size of the tree at any depth. Each node is
--- taken apart by its patterns and each list walked by a function of its own, with no lambda: a
--- lambda that holds a local copies what it is given, and a list grown through it costs its square.
+-- function they give a span to (`place text`, or one that gives "" for every span), not in a mode.
+-- An item is in `{ }`, a row in `( )`, a word as written, a name with `^`, a mark as written, a
+-- literal with `#`, a text in `"`, a block `B[ ; ]`, options `A[ | ]`, `||` lines `P[ ; ]`, a bind
+-- `p := e`, a lambda `\ps -> e`, a tuple `T[ , ]`, a list `L[ , ]`, a group `P( )`, an index `e@[
+-- ]`, an update `e with{f := v}`, a quota `Q[ ] e`, a mask `M[ ]`, an error `!`; a type is in `<
+-- >`. One pass: the pieces are gathered, the last first, and joined once, so the cost is the size
+-- of the tree at any depth. Each node is taken apart by its patterns and each list walked by a
+-- function of its own, with no lambda: a lambda that holds a local copies what it is given, and a
+-- list grown through it costs its square.
 -- @implements FR-COMP-047
 -- ============================================================
 
@@ -23,7 +24,7 @@ import front.read.surface
 -- The items of a file, separated by a space, places apart; `marks` are the spellings of the table
 -- of marks.
 fn :: dump file SFile [String] => String
-      dump file (SFile _ items _) marks =  str join (list reverse (d items marks (sp => no place sp) items "" [])) ""
+      dump file (SFile _ items _) marks =  str join (list reverse (d items marks (_ => "") items "" [])) ""
 
 -- The items of a file with the place of each node, then the places of its comments: the dump of
 -- `ridgunc dump --stage 2`, complete (01 §7, T1).
@@ -34,14 +35,11 @@ fn :: dump file placed SFile [String] => String
 
 -- One item alone, places apart.
 fn :: dump item SItem [String] => String
-      dump item i marks =  str join (list reverse (d item marks (sp => no place sp) i [])) ""
+      dump item i marks =  str join (list reverse (d item marks (_ => "") i [])) ""
 
 -- One expression alone, places apart.
 fn :: dump expr SExpr [String] => String
-      dump expr e marks =  str join (list reverse (d expr marks (sp => no place sp) e [])) ""
-
-fn :: no place Span => String
-      no place _ =  ""
+      dump expr e marks =  str join (list reverse (d expr marks (_ => "") e [])) ""
 
 fn :: place text Span => String
       place text sp =  "@" + (int to str (span_from sp)) + "-" + (int to str (span_to sp))

@@ -12,8 +12,8 @@
 #              common/id, span, diag, graph, compose); in the code before 08 no import against the line
 #              of the folders (02, TS-COMP-050) and nothing that acts on the world outside driver/
 #              (01 S2), and the counts of the rules it still breaks may only go down (the cycles of
-#              FINDINGS E69, the names of F5): each line is below, and a change that lowers a count
-#              lowers its line;
+#              FINDINGS E69, the names of F5, the values of F6): each line is below, and a change
+#              that lowers a count lowers its line;
 #   errors:    a tree with an import to the right is refused with the file, line and column, status 1;
 #              a line without `--root` is refused with the form of the command, status 2;
 #   speed:     n lines of items, each with a call that acts, are linted in time that grows as n:
@@ -47,7 +47,7 @@ timeout 300 "$ridgunc" lint --root "$lib" $(find "$lib" -name '*.ridgun' | sort)
 fresh='/lib/front/read/(token|lexer|layout|surface|cursor|parser|print|dump|compose)\.ridgun:|/lib/driver/(dumps|report|lints)\.ridgun:|/lib/tools/lint\.ridgun:|/lib/common/(id|span|diag|graph|compose)\.ridgun:'
 n=$(grep -cE "$fresh" "$tmp/self.txt")
 if [ "$n" -eq 0 ]; then ok "the files 08 writes break no rule"; else bad "the files 08 writes break $n:"; grep -E "$fresh" "$tmp/self.txt" | head -20; fi
-counted='import each other \(S1: a cycle\)$|^breaks rule F5 '
+counted='import each other \(S1: a cycle\)$|^breaks rule F5 |^breaks rule F6 '
 n=$(grep -vE "$counted" "$tmp/self.txt" | grep -c .)
 if [ "$n" -eq 0 ]; then ok "the compiler keeps the line of the folders and acts on the world in driver/ only"; else bad "the compiler breaks $n rules that are not counted:"; grep -vE "$counted" "$tmp/self.txt" | head -20; fi
 held() {  # held <name> <highest allowed> <pattern>
@@ -58,6 +58,7 @@ held() {  # held <name> <highest allowed> <pattern>
 }
 held "cycles of modules (S1, FINDINGS E69)" 3 'import each other \(S1: a cycle\)$'
 held "names that say no thing (F5)" 183 '^breaks rule F5 '
+held "values no clause reads (F6)" 26 '^breaks rule F6 '
 
 # errors
 mkdir -p "$tmp/e/lib/front/check" "$tmp/e/lib/back/out"
