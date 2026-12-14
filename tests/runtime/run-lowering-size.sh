@@ -8,18 +8,26 @@
 #   - one function with a block of 800 and 1600 calls, each binding a name, all added at the end.
 #   - one `::` chain of N and 2N parts, and one call nested N and 2N deep, each giving its list to
 #     the next: the moves of OPT-023 walk each once.
-# For the first two the phase "lower to native code" of the second program takes at most 3 times
-# the first (twice the work, with room for noise); for the third, at most 2.5 times plus 60 ms,
-# and its build stays under 1 GB of peak resident memory. Each program prints the right value.
+# For each shape the build of n, 2n and 3n grows as n or n log n (tests/runtime/growth.sh: the
+# second step under 1.2 times the first), in the instructions of the compiler from one n and in its
+# peak resident memory from another, larger; the program of 2n prints the right value, and the
+# compiler stays under 1 GB of peak resident memory in the build of 1600 calls.
 # Why: at every statement of a block the compiler walked all the statements that were left to
 # find the names still in use, and it searched the table of fields from its start for every
 # field: both the square of the size (docs/compiler/FINDINGS.md, B9 and B14). The block of calls:
 # up to 1.1.50 the lowering asked the locals and the names in scope of a function by walking
 # their lists (FINDINGS A144, ADR-0018 note of 1.1.51): 1600 calls took 3.2 times the 800, a
 # bound of 3 times plus 300 ms did not see it.
+# What is counted is the compiler alone (ASSUMPTIONS A36), in the build with LLVM, the one a program
+# gets by default, where the phase "lower to native code" writes its IR: its instructions (valgrind
+# does not follow the programs the compiler starts) and its peak (the one it gives with --timings).
+# Not the build for the pure x86-64 encoder: its tables of labels are lists and its code a list of
+# Int until step 5a (ASSUMPTIONS A9), a square in time and stairs in memory, known and planned,
+# which every shape would measure instead of its own lowering.
 # Run from the repository root:  sh tests/runtime/run-lowering-size.sh
 set -u
 ulimit -v 6000000
+repo=$PWD
 ridgunc=${RIDGUNC:-$PWD/bin/ridgunc}
 case $ridgunc in /*) ;; *) ridgunc=$PWD/$ridgunc ;; esac
 RIDGUN_JOBS=${RIDGUN_JOBS:-4}; export RIDGUN_JOBS
@@ -105,40 +113,20 @@ gen_calls() {
   }' > "$2"
 }
 
-# lower_ms <file> <out>: the best of two builds, in ms; 0 when the build fails
-lower_ms() {
-  best=0
-  for try in 1 2; do
-    timeout 600 "$ridgunc" build "$1" -o "$2" --quiet --timings > build.log 2>&1 || { echo 0; return; }
-    t=$(sed -n 's/.*lower to native code: \([0-9]*\) ms.*/\1/p' build.log | head -1)
-    case $t in ''|*[!0-9]*) echo 0; return ;; esac
-    if [ "$best" -eq 0 ] || [ "$t" -lt "$best" ]; then best=$t; fi
-  done
-  echo "$best"
-}
+. "$repo/tests/runtime/growth.sh"
+
+# The build of the shape `$gen` at a size, under the counter that `under`
+# names (growth.sh).
+each() { [ -f "$tmp/$gen$1.ridgun" ] || "$gen" "$1" "$tmp/$gen$1.ridgun"; cd "$tmp" && RIDGUN_NO_CACHE=1 exec $under "$ridgunc" build "$gen$1.ridgun" -o "$gen$1.x" --quiet; }
 
 failed=0
 
-# shape <name> <generator> <n> <what the large program prints> [<times> <tenths> <ms>]: the large
-# program lowers in at most <times>.<tenths> times the small one plus <ms> (3.0 and 300 by default)
+# shape <name> <generator> <n> <what the program of 2n prints>
 shape() {
-  name=$1; gen=$2; n=$3; want=$4; times=${5:-3}; tenths=${6:-0}; slack=${7:-300}
-  "$gen" "$n" small.ridgun
-  "$gen" $((n * 2)) large.ridgun
-  ts=$(lower_ms small.ridgun small)
-  tl=$(lower_ms large.ridgun large)
-  if [ "$ts" -eq 0 ] || [ "$tl" -eq 0 ]; then
-    echo "FAIL  lowering size, $name: a build failed or printed no time ($n: $ts ms, $((n * 2)): $tl ms)"; head -c 400 build.log; echo
-    failed=1
-    return
-  fi
-  if [ "$tl" -le $(((ts * (times * 10 + tenths)) / 10 + slack)) ]; then
-    echo "ok    lowering size, $name: lowering $((n * 2)) takes $tl ms, $n takes $ts ms"
-  else
-    echo "FAIL  lowering size, $name: lowering $((n * 2)) takes $tl ms, over $times.$tenths times the $ts ms of $n plus $slack ms"
-    failed=1
-  fi
-  out=$(timeout 30 ./large 2>&1)
+  name=$1; gen=$2; n=$3; m=$4; want=$5
+  if grows "instructions each" "$n" 500000000; then echo "ok    lowering size, $name, instructions: $grown"; else echo "FAIL  lowering size, $name, instructions: $grown"; failed=1; fi
+  if grows "self_kb each" "$m" 4096; then echo "ok    lowering size, $name, peak in KB: $grown"; else echo "FAIL  lowering size, $name, peak in KB: $grown"; failed=1; fi
+  out=$(cd "$tmp" && timeout 30 "./$gen$((n * 2)).x" 2>&1)
   if [ "$out" = "$want" ]; then
     echo "ok    lowering size, $name: the program of $((n * 2)) prints the right value"
   else
@@ -147,25 +135,17 @@ shape() {
   fi
 }
 
-shape "statements of a block" gen_block 1000 2000
+shape "statements of a block" gen_block 1000 8000 2000
 # 12 000 and 24 000 fields. Up to 1.0.68 the second took 6.2 s against 1.6 s: the string pool
 # and the binds of the type checker copied their list for each name (docs/compiler/FINDINGS.md
 # B26).
-shape "record fields" gen_fields 12000 3
-shape "calls of a block" gen_calls 800 1282400 2 5 60
+shape "record fields" gen_fields 12000 12000 3
+shape "calls of a block" gen_calls 800 3200 1282400
 
-# The peak resident memory of the build of the block of 1600 calls.
-(RIDGUN_NO_CACHE=1 timeout 600 "$ridgunc" build large.ridgun -o large3 --quiet > /dev/null 2>&1) &
-pid=$!
-top=0
-while kill -0 "$pid" 2> /dev/null; do
-  for p in $pid $(pgrep -P "$pid" 2> /dev/null); do
-    v=$(awk '/VmHWM/{print $2}' "/proc/$p/status" 2> /dev/null)
-    case $v in ''|*[!0-9]*) ;; *) [ "$v" -gt "$top" ] && top=$v ;; esac
-  done
-  sleep 0.02
-done
-wait "$pid"
+# The peak resident memory of the compiler in the build of the block of 1600 calls.
+calls_build() { cd "$tmp" && RIDGUN_NO_CACHE=1 exec $under "$ridgunc" build gen_calls1600.ridgun -o large3 --quiet; }
+top=$(self_kb calls_build 1600)
+case $top in ''|*[!0-9]*) top=0 ;; esac
 if [ "$top" -gt 0 ] && [ "$top" -le 1048576 ]; then
   echo "ok    lowering size, calls of a block: the build of 1600 peaks at $top KB (at most 1048576)"
 else
@@ -175,9 +155,9 @@ fi
 
 # In 1.1.68.32 and 1.1.68.33 the moves counted the arguments of a call again for every call around
 # it: a call nested 4000 deep lowered in 2205 ms against 602 ms for 2000 (66 and 58 ms with
-# 1.1.68.31), which a bound of 3 times plus 300 ms lets pass at 1000 and 2000 (FINDINGS B38).
-shape "a chain of ::" gen_chain 2000 4001
-shape "a call nested deep" gen_nest 2000 4001 2 5 100
+# 1.1.68.31), which a bound of 3 times plus 300 ms let pass at 1000 and 2000 (FINDINGS B38).
+shape "a chain of ::" gen_chain 2000 2000 4001
+shape "a call nested deep" gen_nest 2000 2000 4001
 
 cd /
 [ "$failed" -eq 0 ] && echo "the lowering time grows with the size of the block, with the number of fields, with the calls of a block and with the depth of a chain"

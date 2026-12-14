@@ -103,14 +103,17 @@ type RAliasRel = AliasRel (KeyMap String [String]) (KeyMap String Bool)
 -- brings in a file (`<file>\n<spec module>`).
 type RAliasTable = AliasTable RAliasRel RAliasRel RAliasRel RAliasRel
 
--- Fields 5, 7, 10 and 11: the names of types, of constructors, of fields, and of fields and functions,
+-- Fields 1, 2 and 3: the modules of the tiers of a name (its own module, its direct imports, what they
+-- offer), each a set; the order of a tier says nothing, as a name two modules of one tier give is an
+-- error whatever their order. Fields 5, 7, 10 and 11: the names of types, of constructors, of fields, and of fields and functions,
 -- that some module declares, each a set; a name not seen where it is used but declared somewhere is said
 -- as not seen, not as unknown.
-type RModCtx = ModCtx [String] [String] [String] (KeyMap String String) (KeyMap String Bool) (KeyMap String String) (KeyMap String Bool) (KeyMap String String) (KeyMap String String) (KeyMap String Bool) (KeyMap String Bool) (KeyMap String RPrepWord) (KeyMap String String) RDeclEntries
+type RModCtx = ModCtx RNameSet RNameSet RNameSet (KeyMap String String) (KeyMap String Bool) (KeyMap String String) (KeyMap String Bool) (KeyMap String String) (KeyMap String String) (KeyMap String Bool) (KeyMap String Bool) (KeyMap String RPrepWord) (KeyMap String String) RDeclEntries
 
--- The entry of the reading of each declaration of the program: its functions, then its fields, each
--- by the key of its module and its name (`m.name`, the keys of the maps of functions and of fields).
-type RDeclEntries = DeclEntries (KeyMap String RArityEntry) (KeyMap String RArityEntry)
+-- The declarations of the program: the entry of the reading of each function, then of each field, by
+-- the key of its module and its name (`m.name`, the keys of the maps of functions and of fields); then
+-- the modules that declare each name (a type, a constructor, a function or a field), by the name.
+type RDeclEntries = DeclEntries (KeyMap String RArityEntry) (KeyMap String RArityEntry) (KeyMap String RNameSet)
 
 -- ── The walk that rewrites every function of the program ────
 -- `rewrite and merge fns cached`, `rewrite and merge fn step`, `rewrite and merge fn step pair`

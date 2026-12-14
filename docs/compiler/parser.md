@@ -908,7 +908,7 @@ Check: lines 2901 to 5800 have 424 lines that start with `fn ::`, `op ::`, `idem
 
 ## Scoped Module Namespace Resolution (lines 5647-6528; documented from line 5804)
 
-The section resolves names across modules. The alias table (`RAliasTable`) holds scoped aliases (`<module>.<alias>`), renames (`__ren__:<module>`), imports (`__imp__:<module>`) and exports (`__exp__:<module>`). A name is looked up in tiers: the module's own modules, the modules it imports, the modules those export, and last the prelude (FR-COMP-024, FR-COMP-032). The section also finds names that two modules define ("collided"), builds the maps from `<module>.<name>` to the final name, and declares `RModCtx` (line 6357): own modules, direct imports, transitive imports, the set of visible modules (an `KeyMap String Bool`), and nine `KeyMap String String` values (type, type single, ctor, ctor single, fn, field, field single, fn-or-field single, word-to-module).
+The section resolves names across modules. The alias table (`RAliasTable`) holds scoped aliases (`<module>.<alias>`), renames (`__ren__:<module>`), imports (`__imp__:<module>`) and exports (`__exp__:<module>`). A name is looked up in tiers: the module's own modules, the modules it imports, the modules those export, and last the prelude (FR-COMP-024, FR-COMP-032). The section also finds names that two modules define ("collided"), builds the maps from `<module>.<name>` to the final name, and declares `RModCtx` (line 6357): own modules, direct imports, transitive imports, each a set with its count (`RNameSet`; up to 1.1.68.50 lists, FINDINGS E73), the set of visible modules (an `KeyMap String Bool`), and nine `KeyMap String String` values (type, type single, ctor, ctor single, fn, field, field single, fn-or-field single, word-to-module).
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
@@ -985,9 +985,13 @@ The section resolves names across modules. The alias table (`RAliasTable`) holds
 | `add declared ctors` | 4850 | Adds the constructors of one type to a set | One search of the set of collided constructors for each constructor. |
 | `declared ctor names` | 4862 | The set of the constructors of all scoped types that are not single variant aliases, beside the names it starts with | `is single variant alias` reads the set of the type names: one search for each type. |
 | `build fn word mod map` | 5333 | Records the words of the base name of every scoped function with its module key. | One pass over the functions. |
-| `ctx own` | 4983 | Gives field 1 of `ModCtx`: the own modules. | |
-| `ctx direct` | 4980 | Gives field 2: the direct imports. | |
-| `ctx trans` | 4977 | Gives field 3: the transitive imports. | |
+| `ctx own` | 1677 | Gives field 1 of `ModCtx`: the own modules, a set with its count (`RNameSet`). | |
+| `ctx direct` | 1674 | Gives field 2: the direct imports, a set with its count. | |
+| `ctx trans` | 1671 | Gives field 3: the transitive imports, a set with its count. | |
+| `tier mods to ask` | 1684 | The modules of a tier to ask for a name: the tier and the modules that declare the name (`decl mods named`) meet by a walk of the smaller set, each of its modules looked for in the other. Comment: always the tier would make a module that imports n modules and says their n names cost n × n; always the modules that declare the name would make n modules that each declare a name and say it cost n × n (FINDINGS E73). | The count of each set is kept with it, so the smaller is known at once. |
+| `tier asks` | 1689 | `tier mods to ask` for a tier of a `ModCtx` and a name. | |
+| `decl mods of names`, `decl mods at dots`, `decl mods put` | 1694 | The modules that declare each name, from the keys `m.name` of a table: a key gives `m` at each of its dots, so the set of a name holds every module `m` for which `m.name` is a key, whatever dots the name has. Made once in `init ctx` from the tables of types, constructors, functions and fields and the entries of the functions and fields, and kept in `RDeclEntries`. | One pass over the characters of each key. |
+| `decl mods named` | 1707 | The modules that declare a name (`name count empty` for none). | One search. |
 | `ctx vis set` | 5393 | Gives field 4: the set of visible modules. | |
 | `ctx type bst` | 4899 | Gives field 5: the type map. | |
 | `ctx type single` | 4994 | Gives field 5: the set of the names of types some module declares | |
@@ -1001,7 +1005,7 @@ The section resolves names across modules. The alias table (`RAliasTable`) holds
 | `ctx word mod` | 5706 | Gives field 13: the word-to-module map. | |
 | `lookup all mod keys bst` | 4908 | For each module of a list, looks up `<module>.<ident>` in an `KeyMap String String` and collects the values found (`add tier hit`). Since 1.1.51 `lookup in mod scope` uses it too; its twin on a linear list, `lookup all mod keys`, is gone. | One map search for each module. |
 | `lookup all mod keys bst step` | 4902 | Goes on with `lookup all mod keys bst`; adds the value found when it is not `""` (`add tier hit`). |  |
-| `lookup in ctx scope` | 4986 | Looks up an identifier in the own modules of a `ModCtx`, then calls tier 1. In one function with alternatives since 1.1.8 (FR-COMP-038 AC 17); its steps: An own hit: gives the first one. None: looks in the direct imports and calls tier 2. Then: No hit so far: looks in the transitive imports, then in `prelude.<ident>`. Else gives the hit. | Uses the lists stored in the context; no walk of the alias list. |
+| `lookup in ctx scope` | 1710 | Looks up an identifier in the own modules of a `ModCtx`, then the direct imports, then the transitive imports, then `prelude.<ident>`: the first tier with a hit gives it. The modules asked in each tier are `tier asks`. In one function with alternatives since 1.1.8 (FR-COMP-038 AC 17). | Each tier costs the smaller of its size and the number of modules that declare the name (FINDINGS E73). |
 
 ## A name said with the module that brings it (FR-COMP-032) (lines 6529-7489)
 
@@ -1033,13 +1037,13 @@ Type declared here: `RRewriteEnv = RewriteEnv base_ctx collided_fns aliases ctor
 | `lookup mod fn or field ctx` | 5269 | Gives the entry of `<module>.<base>` in the function map, else in the field map, else `""`. | |
 | `lookup all mod fn or field ctx` | 5282 | Collects that entry for each module of a list, without duplicates. | |
 | `lookup all mod ff ctx step` | 5276 | Goes on with `lookup all mod fn or field ctx`; adds the value found when it is not `""` (`add tier hit`). |  |
-| `lookup scoped fn or field ctx` | 5288 | Gives the name a function or field has in the scope of a `ModCtx`, or `""`. In one function with alternatives since 1.1.8 (FR-COMP-038 AC 17); its steps: Takes a base name and its entry in the function-or-field single map. No entry: tier 3. `"__multi__"`: the own modules, then tier 1. One module: the name when the module is visible, else tier 3. Then: An own hit: gives the first one. None: looks in the direct imports and calls tier 2. Then: No hit so far: looks in the transitive imports, then the prelude, then tier 3. Else gives the hit. | |
+| `lookup scoped fn or field ctx` | 2045 | Gives the name a function or field has in the scope of a `ModCtx`: the own modules, then the direct imports, then the transitive imports, then the prelude, then the built-ins (`lookup scoped ff t3`); the first tier with a hit gives it, two modules of one tier the error of the name. The modules asked in each tier are `tier asks`. | Each tier costs the smaller of its size and the number of modules that declare the name (FINDINGS E73). |
 | `lookup scoped ff t3` | 5263 | No hit: gives the name when it is a built-in function of the registry or an internal form, else `""`. A hit: the hit. | |
 | `ident has word part` | 8780 | True when `word` is the whole name or one of its words between underscores (start, middle or end). | |
 | `fn map has vis word part` | 8784 | True when a key of the linear function map belongs to a visible module and its base name has the word as a part. | Walks the whole function map. |
 | `mod list has word part` | 5709 | True when the word map has `<module>.<word>` for a module of the list. | |
 | `scope has word part ctx` | 5724 | True when a word is part of a function name that is in scope. | |
-| `compute mod ctx` | 5058 | Takes a module, the aliases and a base `ModCtx`. Gives a `ModCtx` with the module's own, direct and transitive modules, the nine maps of the base, the tree of words of the names of the program (`build prep trie`, made once in `init ctx`), and the modules its prefixes name (`module prefixes of`, 1.1.38). | |
+| `compute mod ctx` | 1820 | Takes a module, the aliases and a base `ModCtx`. Gives a `ModCtx` with the module's own, direct and transitive modules (each a set with its count, `name count set` of names.ridgun), the nine maps of the base, the tree of words of the names of the program (`build prep trie`, made once in `init ctx`), the modules its prefixes name (`module prefixes of`, 1.1.38), and the declarations of the program (`RDeclEntries`, made once). | |
 | `module prefixes of` | 4944 | The modules the prefixes written in a module name: its import aliases (`import inner as i`: `i` is `inner`), from the keys `<file>.<alias>` of the alias table, which `expand mod alias` reads. The reader resolves `i.inner value` by it; up to 1.1.37 only the rewrite after the reading knew the alias (FINDINGS E18). | Goes down the tree of the values only where the keys that start with `<file>.` are (`module prefixes in`): the tree is in the order of the texts, so those keys are one run of it (ADR-0018 note of 1.1.51). Up to 1.1.50 every alias of the program was read for each file. |
 | `module prefixes in` | 4947 | The walk of `module prefixes of`: a key below `mk` goes right; a key that starts with `mk` is put (`module prefix put`) and both sides are read; a key above goes left. | Waits on both sides; reads only the run of the keys that start with `mk` and the path to it. |
 | `module prefix put` | 4954 | Puts the alias of a key (`<file>.<alias>`, no `.` after the prefix of the file) with its first value. |  |
@@ -1064,9 +1068,9 @@ Type declared here: `RRewriteEnv = RewriteEnv base_ctx collided_fns aliases ctor
 | `names in scope` | 6352 | The entries of a reading that the module sees (ADR-0031 rule 1): of the functions (`scope name entries`) and fields (`scope field entries`) of the program found by the words, those whose entry is the entry of a declaration their name resolves to (`resolved entries`). Up to 1.1.41 an entry was kept when its name resolved to any declaration (FINDINGS A137). | One walk of the tiers for each entry found. |
 | `distinct entries`, `entry key` | 6340 | The table of the names of the declarations, each entry (name, operands, template) once: the same field in 400 types is one entry; which declaration a module sees is `resolved entries` (FINDINGS E46). | One pass with a set of the keys. |
 | `has entry` | 6358 | True when a list has an entry of that arity and template. | |
-| `resolved entries` | 6366 | The entries of the declarations a name resolves to from a module: the first tier where a module declares it (own, direct, what they offer, the prelude), as `lookup scoped fn or field ctx`. | |
-| `first tier entries` | 6369 | The entries of the first tier that has any. | |
-| `tier entries` | 6375 | The entries of the modules of one tier that declare the name: a function before a field of one module, as `lookup mod fn or field ctx`. | Two modules give two: the name is ambiguous. |
+| `resolved entries` | 3114 | The entries of the declarations a name resolves to from a module: the first tier where a module declares it (own, direct, what they offer, the prelude), as `lookup scoped fn or field ctx`; the modules of each tier are `tier asks`. | |
+| `first tier entries` | 3117 | The entries of the first tier that has any. | |
+| `tier entries` | 3123 | The entries of the modules of one tier that declare the name: a function before a field of one module, as `lookup mod fn or field ctx`. | Two modules give two: the name is ambiguous. |
 | `fn decl entries` | 6384 | The entry of each function of the program by `m.name`, the key of `build fn map`. | Made once, in the context of the program. |
 | `field decl entries` | 6391 | The entry of each field of the program by `m.name`, the key of `build field entries for mod`. | Made once. |
 | `put field entries` | 6395 | Puts the entry of each field of a type, arity 1, under the key of its module. | |

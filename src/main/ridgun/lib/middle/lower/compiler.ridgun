@@ -185,13 +185,17 @@ type CpuTy = CtGrp Int Int | CtTbl Int Int | CtInt | CtBad
 -- (`hold gen errors`): "" until the operation or the unit that holds it is known.
 type CpuGen = cg_code: String, cg_n: Int, cg_errs: [RTypeError], cg_decls: [String]
 
+-- The variant chosen for an operation: its name and the number of the variant (1 for the first).
+type CpuChoice = CpuChoice String Int
+
 -- What is fixed while one profile is written: the functions of the program, the operations, the
--- variant chosen for each (0: the portable definition) and the prefix of the names.
+-- variant chosen for each operation the unit reaches, by its number (none: the portable definition),
+-- and the prefix of the names.
 -- cx_g: how many groups a value holds side by side (1, or the width of a wide loop); cx_by: how
 -- many the body being written was made for (`by n` of its variant; 1 for the others).
 -- cx_fns: the functions of the program by name (`cpu fn map`); cx_ops: the number of each operation
 -- (`name places`).
-type CpuCtx = cx_fns: (KeyMap String RFnDef), cx_ops: (KeyMap String Int), cx_sel: [Int], cx_tag: String, cx_g: Int, cx_by: Int
+type CpuCtx = cx_fns: (KeyMap String RFnDef), cx_ops: (KeyMap String Int), cx_sel: (KeyMap Int CpuChoice), cx_tag: String, cx_g: Int, cx_by: Int
 
 -- ── Agents (FR-COMP-009) ────────────────────────────────────
 

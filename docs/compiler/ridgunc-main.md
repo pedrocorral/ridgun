@@ -51,7 +51,7 @@ Flags:
 | `--so` | `dispatch cli` | Builds a native shared library. |
 | `--target <arch>` | `dispatch cli` | The target of the build. The names are not checked in this file. |
 | `-o <out>` | `dispatch cli` | The output path. |
-| `--timings` | `lib/timing.ridgun` (`timings on`), from the raw arguments | Prints the time of each build phase. `main` removes it from the words, so it can stand anywhere on the line. |
+| `--timings` | `lib/timing.ridgun` (`timings on`), from the raw arguments | Prints the time of each build phase, and last the peak resident memory of the compiler alone (`timing peak`, which `main` calls after the command). `main` removes it from the words, so it can stand anywhere on the line. |
 
 The order of the words is fixed. Examples that follow from the patterns: `build <file> --lib --target <arch>` matches `build <file> --lib` and the target is ignored; `build -o <out> <file>` matches `build <file>` with `-o` as the file.
 

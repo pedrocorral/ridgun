@@ -25,7 +25,16 @@
 #                        gives 255 456 and 255 160). Memory is measured at sizes whose runs take
 #                        seconds: a structure that grows by doubling makes the steps of small sizes
 #                        uneven, the same in every run (the layout of 5 000 lines: steps of 24 668
-#                        and 18 388 KB; of 20 000: 83 008 and 84 936).
+#                        and 18 388 KB; of 20 000: 83 008 and 84 936). A run whose peak is one value
+#                        that grows by doubling is uneven at every size: the heap gives a block
+#                        above 4 KiB at a power of two and keeps it (heap.ll), so that peak climbs
+#                        by stairs (the code of the pure x86-64 encoder, a list of Int: 49, 76, 88,
+#                        80, 82, 129 and 139 MB over `check` for 3 000 to 9 000 functions).
+#   self_kb RUN n        the peak resident memory of the compiler alone in `RUN n`, in KB: the last
+#                        line of `--timings` (VmHWM of the process, read by the compiler as it
+#                        ends), not the programs it starts. For a build: the instructions and the
+#                        peak are then both those of the compiler (ASSUMPTIONS A36). Needs `repo`,
+#                        the root of the repository (tests/runtime/timed.sh).
 # Why instructions and not the time on the clock or on the CPU (ASSUMPTIONS A35): with other work
 # on the machine, the time of one lint of 40 000 lines, the least of three, was 4 924 ms in one run
 # and 5 319 ms in the next, and the CPU time of 60 000 lines 7 919 ms and 9 003 ms; a program
@@ -57,6 +66,10 @@ instructions() {
   (under="valgrind --tool=cachegrind --cache-sim=no --cachegrind-out-file=/dev/null --log-file=$log"; "$1" "$2") > /dev/null 2>&1
   sed -n 's/.*I *refs: *\([0-9,]*\).*/\1/p' "$log" | tr -d , | head -1
   rm -f "$log"
+}
+
+self_kb() {
+  (under="sh $repo/tests/runtime/timed.sh"; "$1" "$2") 2> /dev/null | sed -n 's/^\[ridgunc timings\] peak resident memory: \([0-9]*\) KB$/\1/p' | tail -1
 }
 
 peak_kb() {

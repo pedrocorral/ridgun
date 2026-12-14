@@ -900,7 +900,7 @@ Types:
 - The names in scope are an `KeyMap String CpuVal`: each name with its value. Up to 1.1.50 a list of `CpuBind name value` that each read walked (ADR-0018 note of 1.1.51).
 - `CpuTy`: `CtGrp lg n`, `CtTbl lg k`, `CtInt`, `CtBad` (the type of a parameter or of a result).
 - `CpuGen`: `cg_code` (the text), `cg_n` (the next number for `%c<n>`), `cg_errs`, `cg_decls`.
-- `CpuCtx`: `cx_fns` (the functions of the program by name, `cpu fn map`), `cx_ops` (the number of each operation by its name, `name places`), `cx_sel` (the variant chosen for each; 0 is the portable definition), `cx_tag` (the prefix of the names), `cx_g` (how many groups a value holds side by side: 1, or the width of a wide loop), `cx_by` (how many groups the body being written was made for).
+- `CpuCtx`: `cx_fns` (the functions of the program by name, `cpu fn map`), `cx_ops` (the number of each operation by its name, `name places`), `cx_sel` (the variant chosen for each operation the unit reaches, `CpuChoice` (its name, the number of the variant), by the number of the operation; one with none keeps its portable definition), `cx_tag` (the prefix of the names), `cx_g` (how many groups a value holds side by side: 1, or the width of a wide loop), `cx_by` (how many groups the body being written was made for).
 
 ## The operations of a program (lines 5955-6058)
 
@@ -1120,8 +1120,8 @@ Writes the body of one operation as an internal LLVM function for one profile.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `cpu sel of` | 479 | Gives the variant chosen at position i of the selection; 0 past the end. | |
-| `cpu body fn` | 486 | Gives the function of the program that holds the body for this profile: the portable definition when the selection is 0, else the chosen variant. | Calls `cpu op index` and `cpu sel of` twice. |
+| `cpu sel of`, `cpu choice variant` | 482 | Gives the variant chosen for the operation of number i (one search of the selection); 0, the portable definition, when the selection has none. | |
+| `cpu body fn` | 489 | Gives the function of the program that holds the body for this profile: the portable definition when the selection is 0, else the chosen variant. | Calls `cpu op index` and `cpu sel of` twice. |
 | `cpu pat names` | 301 | Gives the name of each variable pattern; "" for a pattern that is not a variable. | Appends at the end. |
 | `cpu fn body` | 117 | Gives the body of a function of one clause without guards; `EUnit` for any other shape. | |
 | `cpu param val` | 1168 | Makes the value of a parameter from its type and its IR name. | |
@@ -1149,18 +1149,18 @@ Finds every operation an operation reaches through the calls in its bodies.
 
 ## Profiles (lines 6822-6876)
 
-A profile is a choice of one variant (or the portable definition) for each operation a unit reaches. The sets of features of the usable variants give a mask of bits; each mask gives a selection. The sets of features of a unit (at most 3) and the keys of its profiles (at most 8) stay lists: the compiler bounds them (ADR-0018 note of 1.1.51). The names the unit reaches are a set (`name set of` in `cpu unit sized`).
+A profile is a choice of one variant (or the portable definition) for each operation a unit reaches; a selection holds only those operations, by their number (FINDINGS E72: up to 1.1.68.50 it held a choice for every operation of the program, so each unit cost the size of the program). The sets of features of the usable variants give a mask of bits; each mask gives a selection. The sets of features of a unit (at most 3) and the keys of its profiles (at most 8) stay lists: the compiler bounds them (ADR-0018 note of 1.1.51).
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
 | `cpu feature sets` | 1601 | Gives the feature texts of the usable variants of a list of operations at width w, each once. | |
 | `cpu feature sets of` | 1592 | Adds the feature text of each usable variant of one operation. | Calls `cpu variant total` at each step; `cpu variant feats` walks the body of each usable variant. |
 | `cpu mask has` | 422 | True when bit i of the mask is set. | With i of -1 (a feature text that is not in the sets) the shift count is negative; the code does not guard it. |
-| `cpu choose` | 426 | Gives the first usable variant of an operation whose feature set the mask has; 0 for none. | Walks the body of each usable variant (`cpu variant feats`) at each call. |
-| `cpu selection` | 434 | Gives the variant of each operation of the program for a mask; 0 for those the unit does not reach (the set of the reached names). | Appends at the end. One search of the set and one `cpu choose` for each reached operation. |
-| `cpu profile key` | 441 | Gives the key of a profile: the selection for one group at a time, "\|", the selection at width w. | Two `cpu selection` walks at each call. |
-| `cpu sel key` | 418 | Writes a selection as "k." for each operation. | |
-| `cpu sel feats` | 470 | Gives the features a selection needs, as LLVM writes them ("+aes"), each once. | Walks the body of each chosen variant. |
+| `cpu choose` | 428 | Gives the first usable variant of an operation whose feature set the mask has; 0 for none. | Walks the body of each usable variant (`cpu variant feats`) at each call. |
+| `cpu selection`, `cpu chosen` | 436 | Gives the variant of each operation the unit reaches for a mask, by the number of the operation (`opix`); an operation that keeps its portable definition (0) is not put in. Comment: a choice for every operation of the program would make each unit cost the size of the program. | One `cpu choose` and one insertion for each reached operation. |
+| `cpu profile key` | 447 | Gives the key of a profile: the selection for one group at a time, "\|", the selection at width w. | Two `cpu selection` walks at each call. |
+| `cpu sel key` | 419 | Writes a selection as "i:k." for each operation it holds, in the order of their numbers. | |
+| `cpu sel feats` | 475 | Gives the features a selection needs, as LLVM writes them ("+aes"), each once. | Walks the body of each chosen variant. |
 | `cpu plus words` | 445 | Splits "a,b" at the commas, puts "+" before each word and adds it once; skips a space at the start of a word. | |
 
 ## The unit of an operation: wrappers and the choice (lines 6877-7014)
@@ -1169,12 +1169,12 @@ A unit is an operation, or a loop over rows, that the compiled program can call.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `cpu unit ir` | 1640 | Writes unit `idx`. For an operation: its reach, the feature sets at width 1, then `cpu unit sized`. For a loop: its reach, the feature sets at its width, then `cpu unit sized`. The errors left without a holder are held by the unit (`hold gen errors`). | For a loop, `cpu loop width` is computed twice. The names of the units and the number of each operation (`opix`, `name places`) come as parameters. |
-| `cpu unit sized` | 1584 | With more than 3 feature sets: the error "its variants name more than 3 sets of features". Otherwise puts the reached names in a set (`name set of`) and writes the profiles and then the choice. | Runs the masks three times: in `cpu unit profiles`, `cpu profile keys` and `cpu profile of masks`. At most 8 masks. |
-| `cpu profile keys` | 1570 | Gives the distinct profile keys, in the order of the masks that give them. | One `cpu profile key` for each mask. |
-| `cpu profile of masks` | 1576 | Gives, for each mask, the number of its profile. | One `cpu profile key` for each mask. Appends at the end. |
-| `cpu unit profiles` | 1467 | For each mask whose profile is new: writes the functions of the reached operations at width 1, the same at the wide width when the profile has one, and the wrapper. The tag of the names is `__rg_cpu_u<idx>_p<pid>`. | `cpu profile key` is computed up to twice for each mask, and both selections again. Each profile is written in a text of its own (`cg fresh`) and joined after (`cg after`). |
-| `cpu profile width` | 464 | Gives w when the selection chooses a variant for some operation; 1 when every operation runs its portable definition. Comment: such a profile gains nothing from wide turns. | |
+| `cpu unit ir` | 1644 | Writes unit `idx`. For an operation: its reach, the feature sets at width 1, then `cpu unit sized`. For a loop: its reach, the feature sets at its width, then `cpu unit sized`. The errors left without a holder are held by the unit (`hold gen errors`). | For a loop, `cpu loop width` is computed twice. The number of each operation (`opix`, `name places`) comes as a parameter. |
+| `cpu unit sized` | 1587 | With more than 3 feature sets: the error "its variants name more than 3 sets of features". Otherwise writes the profiles and then the choice. | Runs the masks three times: in `cpu unit profiles`, `cpu profile keys` and `cpu profile of masks`. At most 8 masks. |
+| `cpu profile keys` | 1573 | Gives the distinct profile keys, in the order of the masks that give them. | One `cpu profile key` for each mask. |
+| `cpu profile of masks` | 1579 | Gives, for each mask, the number of its profile. | One `cpu profile key` for each mask. Appends at the end. |
+| `cpu unit profiles` | 1470 | For each mask whose profile is new: writes the functions of the reached operations at width 1, the same at the wide width when the profile has one, and the wrapper. The tag of the names is `__rg_cpu_u<idx>_p<pid>`. | `cpu profile key` is computed up to twice for each mask, and both selections again. Each profile is written in a text of its own (`cg fresh`) and joined after (`cg after`). |
+| `cpu profile width` | 470 | Gives w when the selection chooses a variant for some operation; 1 when it holds none (every operation runs its portable definition). Comment: such a profile gains nothing from wide turns. | |
 | `cpu wide operation fns` | 1215 | Writes the functions of the reached operations at the wide width; nothing when the width is 1. | |
 | `cpu unit wrapper` | 1455 | Writes the wrapper of an operation (`cpu wrapper`) or of a loop (`cpu loop wrapper`). | |
 | `cpu operation fns` | 1211 | Writes the function of each operation of a list. | |
@@ -1265,10 +1265,10 @@ The entry points: the IR text and the errors of the processor operations of a pr
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `cpu all units` | 1659 | Writes each unit from `idx` to `total - 1` with `cpu unit ir`, each in a text of its own (`cpu all units next`); at the end joins the texts of `parts` once. | Comment: a line added to a text that has two holders copies the text, so one text for the whole program cost the square of its length. |
+| `cpu all units` | 1661 | Writes each unit with `cpu unit ir`, each in a text of its own (`cpu all units next`); at the end joins the texts of `parts` once. | Comment: a line added to a text that has two holders copies the text, so one text for the whole program cost the square of its length. |
 | `cpu all units next` | 341 | Keeps the text of the unit just written in `parts` and goes on with `cpu all units` for the next unit, with an empty text (`cg fresh`). | `parts :: [text]`. |
 | `cpu program gen` | 1730 | Gives the code of every unit of the program (`cpu program gen units` with the functions by name, `cpu fn map`, the number of each operation, `name places`, and `cpu unit names`); a new empty state when the program has no operation. | Called once for a build of an executable (`build native target after check`); its result gives the errors (`gen build errors`) and the text (`cpu gen ir`). `ops build errors` calls it for the errors only (the path of a shared library, and `ridgunc check`). |
-| `cpu program gen units` | 1664 | Writes all the units from a new state (`cpu all units` from 0, with no part). | |
+| `cpu program gen units` | 1666 | Writes all the units from a new state (`cpu all units` from 0, with no part, and the number of operations). | |
 | `cpu gen ir` | 1889 | Gives the LLVM IR of the processor operations of a program from what `cpu program gen` gave (`cpu units text`); "" when the program has no operation. | |
 | `cpu units text` | 1883 | Gives the full text: the `declare` lines of the runtime functions (`rg_cpu_has`, `rg_cpu_variants`, `rg_cpu_rows`, `rg_cpu_check`, `rg_cpu_open`, `rg_cpu_table` with two `i64`, `rg_cpu_new`, `rg_cpu_int`, `rg_cpu_drop`, `rg_cpu_tuple`), the collected declarations, and the code. | |
 

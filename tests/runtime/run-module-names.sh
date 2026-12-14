@@ -67,7 +67,6 @@ gen_clash() {
 each() { [ -d "$tmp/m$1" ] || gen_clash "$1" "$tmp/m$1"; cd "$tmp/m$1" && RIDGUN_NO_CACHE=1 exec $under "$ridgunc" check main.ridgun; }
 
 failed=0
-gen_clash 200 m200
 gen_clash 400 m400
 
 if grows "instructions each" 200 500000000; then echo "ok    module names, speed, instructions: $grown"; else echo "FAIL  module names, speed, instructions: $grown"; failed=1; fi

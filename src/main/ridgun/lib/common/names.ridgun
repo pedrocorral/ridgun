@@ -47,6 +47,36 @@ fn :: name places [String] Int (KeyMap String Int) => KeyMap String Int
       name places [] _ acc =  acc
       name places (n:ns) i acc =  name places ns (i + 1) (key map put first acc n i)
 
+-- A set of names with the number of its names: two sets meet by a walk of the smaller, each of its
+-- names asked of the other, and the counts say which is smaller at once. The set is the map of
+-- names to True as above, not a second tree.
+type RNameSet = NameSet Int (KeyMap String Bool)
+
+fn :: name count empty => RNameSet
+      name count empty =  NameSet 0 MapEmpty
+
+fn :: name count add RNameSet String => RNameSet
+      name count add (NameSet n s) x =
+        | name set has s x => NameSet n s
+        | otherwise => NameSet (n + 1) (name set add s x)
+
+-- Each name of a list put into a set with its count.
+fn :: name count set [String] RNameSet => RNameSet
+      name count set [] acc =  acc
+      name count set (x:xs) acc =  name count set xs (name count add acc x)
+
+-- The names of a set, in the order of the texts.
+fn :: name set members (KeyMap String Bool) [String] => [String]
+      name set members MapEmpty acc =  acc
+      name set members (MapNode _ k _ l r) acc =  name set members l ([k] :: (name set members r acc))
+
+-- The names of a set that the set `inside` has.
+fn :: name set members in (KeyMap String Bool) (KeyMap String Bool) [String] => [String]
+      name set members in MapEmpty _ acc =  acc
+      name set members in (MapNode _ k _ l r) inside acc =
+        | name set has inside k => name set members in l inside ([k] :: (name set members in r inside acc))
+        | otherwise => name set members in l inside (name set members in r inside acc)
+
 -- Names in the order they came, each once, with the set of them beside: the list for what is
 -- said or walked in that order, the set for the question whether a name is there.
 type RNameSeq = NameSeq [String] (KeyMap String Bool)

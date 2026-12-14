@@ -28,6 +28,7 @@ import middle.lower.cpuops
 import driver.pipeline
 import driver.dumps
 import driver.report
+import driver.timing
 import driver.lints
 import tools.lint
 -- The source of ridgunc itself, by the end of its path: `ridgunc.ridgun` or `ridgunc/main.ridgun`, after
@@ -479,6 +480,7 @@ fn :: main => ()
         -- here they leave the words, so they can stand anywhere on the line
         clean_args = strip strict flag args -> filter (a => a != "--quiet" and a != "--timings")
         dispatch cli strict_mode clean_args
+        timing peak
 
 -- ── `ridgunc dump --stage N` (01 §7, T1) ─────────────────────
 

@@ -2,17 +2,23 @@
 # @tests TS-COMP-013
 # aspect: speed, result, neighbours, context, targets, memory, errors
 # @tests TS-COMP-045
-# The time of a build grows with the size of the program, not with its square.
-# A program of N small functions, with one `idem ::` and one `arch ::` function among them,
-# is built for N = 1500 and N = 3000. The phase "lower to native code" of the second takes at
-# most 3 times the first (twice the work, with room for noise), and the program prints the
-# right numbers.
+# The cost of a build grows with the size of the program, not with its square.
+# A program of N small functions, with one `idem ::` and one `arch ::` function among them, is
+# built with LLVM at N = 1500, 3000 and 4500: the instructions and the peak resident memory of the
+# compiler alone (valgrind does not follow LLVM, which the compiler starts; the peak is the one the
+# compiler gives with --timings) grow by two steps, the second under 1.2 times the first
+# (tests/runtime/growth.sh, ASSUMPTIONS A35, A36). The program of 3000 prints the right numbers.
+# Not the build for the pure x86-64 encoder: its tables of labels are lists and its code a list of
+# Int until step 5a (ASSUMPTIONS A9); its build of 1500, 3000 and 4500 functions gave steps of 1.17
+# in instructions, `lookup label offset` alone growing 3.95 times from 1500 to 3000, and its peak
+# climbs by the stairs of that list (growth.sh).
 # Why: from 1.0.47 to 1.0.66 the compiler looked for the marker of each function in the whole
 # list of functions, three times a build (`idem names`, `cpu operation names`): the square of
 # the number of functions. A test program of Vonkeep spent 11 s in this phase, 2.5 s without.
 # Run from the repository root:  sh tests/runtime/run-build-time.sh
 set -u
 ulimit -v 6000000
+repo=$PWD
 ridgunc=${RIDGUNC:-$PWD/bin/ridgunc}
 case $ridgunc in /*) ;; *) ridgunc=$PWD/$ridgunc ;; esac
 RIDGUN_JOBS=${RIDGUN_JOBS:-4}; export RIDGUN_JOBS
@@ -47,34 +53,15 @@ gen() {
   }' > "$2"
 }
 
-# lower_ms <file> <out>: the best of two builds, in ms; 0 when the build fails
-lower_ms() {
-  best=0
-  for try in 1 2; do
-    timeout 600 "$ridgunc" build "$1" -o "$2" --quiet --timings > build.log 2>&1 || { echo 0; return; }
-    t=$(sed -n 's/.*lower to native code: \([0-9]*\) ms.*/\1/p' build.log | head -1)
-    case $t in ''|*[!0-9]*) echo 0; return ;; esac
-    if [ "$best" -eq 0 ] || [ "$t" -lt "$best" ]; then best=$t; fi
-  done
-  echo "$best"
-}
+. "$repo/tests/runtime/growth.sh"
+
+# The build of the program of $1 functions, under the counter `under` names (growth.sh).
+each() { [ -f "$tmp/g$1.ridgun" ] || gen "$1" "$tmp/g$1.ridgun"; cd "$tmp" && RIDGUN_NO_CACHE=1 exec $under "$ridgunc" build "g$1.ridgun" -o "g$1" --quiet; }
 
 failed=0
-gen 1500 small.ridgun
-gen 3000 large.ridgun
-ts=$(lower_ms small.ridgun small)
-tl=$(lower_ms large.ridgun large)
-if [ "$ts" -eq 0 ] || [ "$tl" -eq 0 ]; then
-  echo "FAIL  build time: a build failed or printed no time (1500: $ts ms, 3000: $tl ms)"; head -c 400 build.log; echo
-  exit 1
-fi
-if [ "$tl" -le $((ts * 3 + 300)) ]; then
-  echo "ok    build time: lowering 3000 functions takes $tl ms, 1500 functions $ts ms"
-else
-  echo "FAIL  build time: lowering 3000 functions takes $tl ms, over 3 times the $ts ms of 1500 functions"
-  failed=1
-fi
-out=$(timeout 30 ./large 2>&1)
+if grows "instructions each" 1500 500000000; then echo "ok    build time, instructions: $grown"; else echo "FAIL  build time, instructions: $grown"; failed=1; fi
+if grows "self_kb each" 1500 4096; then echo "ok    build time, peak in KB: $grown"; else echo "FAIL  build time, peak in KB: $grown"; failed=1; fi
+out=$(timeout 30 ./g3000 2>&1)
 want="3000 3 3
 Tensor(shape=[4], data=[42, 42, 42, 42])"
 if [ "$out" = "$want" ]; then
@@ -162,9 +149,11 @@ if [ "$rce" -ne 0 ] && grep -q "step3000" be.log && [ ! -e bad ]; then echo "ok 
 # speed, memory, result. n unions of two levels (`Pw = Pu | Pc | ChanErr`, `Pu = Pa | Pb`), each
 # matched by one function, against the same functions over n sum types with the same constructors.
 # The members, their constructors, their limits and the parameters that follow are made once, by
-# maps (`typedef map`, `with members`): the check with unions takes at most 1.5 times (+300 ms) the
-# check without them, and its peak memory at most 64 MB more. Measured 2026-12-11 with 800: 878 and
-# 675 ms; with 1600: 2946 and 2984 ms (both grow faster than the size: FINDINGS A144).
+# maps (`typedef map`, `with members`). `ridgunc check` of the unions grows by the rule of
+# growth.sh in instructions (400, 800, 1200) and in peak memory (800, 1600, 2400); at 800 it runs
+# at most 1.5 times the instructions of the check of the sum types, and its peak is at most 64 MB
+# over theirs (the bound of 1.1.46, for 800). Why the growth: up to 1.1.50 both grew faster than the size (FINDINGS A144: 675
+# and 2 984 ms for 800 and 1600 sum types).
 gen_unions() {
   awk -v n="$1" -v plain="${3:-}" 'BEGIN {
     for (i = 0; i < n; i++) {
@@ -182,54 +171,24 @@ gen_unions() {
     print "        echo t" n " (w0 Pb0) (w0 (Pc0 \"abc\"))"
   }' > "$2"
 }
-# check_ms <file> <out>: the best of two checks, in ms; 0 when the build fails
-check_ms() {
-  best=0
-  for try in 1 2; do
-    timeout 600 "$ridgunc" build "$1" -o "$2" --quiet --timings > check.log 2>&1 || { echo 0; return; }
-    t=$(sed -n 's/.*typecheck and analysis: \([0-9]*\) ms.*/\1/p' check.log | head -1)
-    case $t in ''|*[!0-9]*) echo 0; return ;; esac
-    if [ "$best" -eq 0 ] || [ "$t" -lt "$best" ]; then best=$t; fi
-  done
-  echo "$best"
-}
-# peak_kb <file> <out>: the peak resident memory of the build and of every process it starts
-descendants() { for c in $(pgrep -P "$1" 2> /dev/null); do echo "$c"; descendants "$c"; done; }
-peak_kb() {
-  timeout 600 "$ridgunc" build "$1" -o "$2" --quiet > /dev/null 2>&1 &
-  pid=$!
-  top=0
-  while kill -0 "$pid" 2> /dev/null; do
-    for p in $pid $(descendants "$pid"); do
-      v=$(awk '/VmHWM/{print $2}' "/proc/$p/status" 2> /dev/null)
-      case $v in ''|*[!0-9]*) ;; *) [ "$v" -gt "$top" ] && top=$v ;; esac
-    done
-    sleep 0.02
-  done
-  wait "$pid"
-  echo "$top"
-}
-gen_unions 800 unions.ridgun
-gen_unions 800 sums.ridgun plain
-tu=$(check_ms unions.ridgun unions)
-tp=$(check_ms sums.ridgun sums)
-if [ "$tu" -eq 0 ] || [ "$tp" -eq 0 ]; then
-  echo "FAIL  unions: a build failed or printed no time (unions: $tu ms, sums: $tp ms)"; head -c 400 check.log; echo
-  failed=1
-elif [ "$tu" -le $((tp * 3 / 2 + 300)) ]; then
-  echo "ok    unions: the check of 800 functions over unions takes $tu ms, over sum types $tp ms"
-else
-  echo "FAIL  unions: the check of 800 functions over unions takes $tu ms, over 1.5 times the $tp ms over sum types"
-  failed=1
-fi
-mu=$(peak_kb unions.ridgun unions2)
-mp=$(peak_kb sums.ridgun sums2)
-if [ "$mu" -gt 0 ] && [ "$mp" -gt 0 ] && [ "$mu" -le $((mp + 65536)) ]; then
-  echo "ok    unions: the build with unions peaks at $mu KB, without them at $mp KB"
-else
-  echo "FAIL  unions: the build with unions peaks at $mu KB, without them at $mp KB (at most 65536 KB more)"
-  failed=1
-fi
+# The check of the program of $1 unions, and of $1 sum types, under the counter `under` names.
+unions_each() { [ -f "$tmp/u$1.ridgun" ] || gen_unions "$1" "$tmp/u$1.ridgun"; cd "$tmp" && RIDGUN_NO_CACHE=1 exec $under "$ridgunc" check "u$1.ridgun"; }
+sums_each() { [ -f "$tmp/s$1.ridgun" ] || gen_unions "$1" "$tmp/s$1.ridgun" plain; cd "$tmp" && RIDGUN_NO_CACHE=1 exec $under "$ridgunc" check "s$1.ridgun"; }
+if grows "instructions unions_each" 400 500000000; then echo "ok    unions, instructions: $grown"; else echo "FAIL  unions, instructions: $grown"; failed=1; fi
+if grows "peak_kb unions_each" 800 4096; then echo "ok    unions, peak in KB: $grown"; else echo "FAIL  unions, peak in KB: $grown"; failed=1; fi
+iu=$(instructions unions_each 800); is=$(instructions sums_each 800)
+case "$iu$is" in
+  ''|*[!0-9]*) echo "FAIL  unions: a check gave no count ($iu and $is)"; failed=1 ;;
+  *) if [ $((iu * 2)) -le $((is * 3)) ]; then echo "ok    unions: the check of 800 functions over unions runs $iu instructions, over sum types $is"; else echo "FAIL  unions: the check of 800 functions over unions runs $iu instructions, over 1.5 times the $is over sum types"; failed=1; fi ;;
+esac
+mu=$(peak_kb unions_each 800); mp=$(peak_kb sums_each 800)
+case "$mu$mp" in
+  ''|*[!0-9]*) echo "FAIL  unions: a check gave no peak ($mu and $mp)"; failed=1 ;;
+  *) if [ "$mu" -le $((mp + 65536)) ]; then echo "ok    unions: the check of 800 unions peaks at $mu KB, of 800 sum types at $mp KB"; else echo "FAIL  unions: the check of 800 unions peaks at $mu KB, of 800 sum types at $mp KB (at most 65536 KB more)"; failed=1; fi ;;
+esac
+cd "$tmp" || exit 1
+RIDGUN_NO_CACHE=1 timeout 600 "$ridgunc" build u800.ridgun -o unions --quiet > ub.log 2>&1
+RIDGUN_NO_CACHE=1 timeout 600 "$ridgunc" build s800.ridgun -o sums --quiet > sb.log 2>&1
 ou=$(timeout 30 ./unions 2>&1); op=$(timeout 30 ./sums 2>&1)
 if [ "$ou" = "800 1 3" ] && [ "$op" = "800 1 3" ]; then
   echo "ok    unions: both programs print 800 1 3"

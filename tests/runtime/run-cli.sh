@@ -8,6 +8,9 @@
 #   - an unknown command says so and ends with status 2 (it printed the help with status 0);
 #   - `--timings`, `--strict` and `--quiet` may stand anywhere, alone or together (`--timings`
 #     before the file was read as the file);
+#   - `--timings` ends with the peak resident memory of the compiler alone: of a build for the
+#     pure x86-64 encoder, which starts no other program, the peak the kernel gives for the run,
+#     to 1 MB; of a build with LLVM, no more than the peak of the run and of LLVM;
 #   - the targets a project builds for give a file: x86_64-linux, x86_64-elf, wasm32;
 #   - a program that did not change is not built again: the second build is a copy of the
 #     first (1.0.76), a change in an imported module, `--timings` and RIDGUN_NO_CACHE are real
@@ -135,6 +138,28 @@ for form in "build --timings main.ridgun -o t1" "build main.ridgun --timings -o 
   timeout 300 "$ridgunc" $form > out.txt 2>&1; rc=$?
   if [ "$rc" -eq 0 ] && [ -x t1 ] && grep -q "ridgunc timings" out.txt && [ "$(./t1)" = built ]; then ok "'$form' builds and prints the times"; else bad "'$form': status $rc, $(head -c 200 out.txt)"; fi
 done
+
+# result, context: the peak of the compiler alone. The kernel's peak of a run (`busybox time -v`,
+# wait4) is that of the compiler and of the programs it starts; for the pure x86-64 encoder they are
+# one process, so the two agree; with LLVM the compiler's is at most the run's.
+peak_line() { sed -n 's/^\[ridgunc timings\] peak resident memory: \([0-9]*\) KB$/\1/p' "$1" | tail -1; }
+if command -v busybox > /dev/null 2>&1; then
+  for t in x86_64-elf x86_64-linux; do
+    busybox time -v env RIDGUN_NO_CACHE=1 timeout 300 "$ridgunc" build main.ridgun -o t4 --timings --target "$t" > out.txt 2> time.txt
+    self=$(peak_line out.txt); tree=$(sed -n 's/.*Maximum resident set size (kbytes): *\([0-9]*\).*/\1/p' time.txt | tail -1)
+    last=$(grep '^\[ridgunc timings\]' out.txt | tail -1)
+    case $t in x86_64-elf) near=$(( self - tree < 1024 && tree - self < 1024 )) ;; *) near=$(( self <= tree )) ;; esac
+    if [ -n "$self" ] && [ "$self" -gt 0 ] && [ -n "$tree" ] && [ "$near" -eq 1 ] && [ "$last" = "[ridgunc timings] peak resident memory: $self KB" ]; then
+      ok "--timings ends with the peak of the compiler alone ($t): $self KB, the run $tree KB"
+    else
+      bad "--timings, the peak of the compiler ($t): '$self' KB, the run '$tree' KB, last line '$last'"
+    fi
+  done
+else
+  bad "--timings, the peak of the compiler: busybox is not installed, nothing to compare with"
+fi
+timeout 300 "$ridgunc" build main.ridgun -o t4 > out.txt 2>&1
+if [ -z "$(peak_line out.txt)" ]; then ok "without --timings no peak is printed"; else bad "a build without --timings printed the peak"; fi
 
 # neighbours: the three flags together
 rm -f t2

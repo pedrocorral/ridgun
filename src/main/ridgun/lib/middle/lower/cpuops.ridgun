@@ -338,9 +338,9 @@ fn :: cpu loop calls [RStmt] [RExpr] (KeyMap String Int) => [String]
 fn :: cg fresh CpuGen => CpuGen
       cg fresh st =  CpuGen "" (cg_n st) (cg_errs st) (cg_decls st)
 
-fn :: cpu all units next (KeyMap String RFnDef) [String] (KeyMap String Int) [String] Int Int [String] CpuGen => CpuGen
-      cpu all units next fns ops opix units total idx parts st =
-        cpu all units fns ops opix units total (idx + 1) (parts :: [cg_code st]) (cg fresh st)
+fn :: cpu all units next (KeyMap String RFnDef) (KeyMap String Int) [String] Int Int [String] CpuGen => CpuGen
+      cpu all units next fns opix units nops idx parts st =
+        cpu all units fns opix units nops (idx + 1) (parts :: [cg_code st]) (cg fresh st)
 
 -- Every body of an operation: the portable one and the variants.
 fn :: cpu calls of (KeyMap String RFnDef) (KeyMap String Int) String Int [String] => [String]
@@ -415,9 +415,10 @@ fn :: held by String RTypeError => RTypeError
       held by h (TcError HeldByNone f) =  TcError (HeldByFn h) f
       held by _ e =  e
 
-fn :: cpu sel key [Int] String => String
-      cpu sel key [] acc =  acc
-      cpu sel key (s:ss) acc =  cpu sel key ss (acc + (int to str s) + ".")
+-- The choices of a selection as a text, in the order of the numbers of the operations.
+fn :: cpu sel key (KeyMap Int CpuChoice) String => String
+      cpu sel key MapEmpty acc =  acc
+      cpu sel key (MapNode _ i (CpuChoice _ k) l r) acc =  cpu sel key r ((cpu sel key l acc) + (int to str i) + ":" + (int to str k) + ".")
 
 fn :: cpu mask has Int Int => Bool
       cpu mask has mask i =  ((mask shr i) and 1) == 1
@@ -429,18 +430,23 @@ fn :: cpu choose (KeyMap String RFnDef) String [String] Int Int Int => Int
         | (cpu variant usable fns name k w) and (cpu mask has mask (cpu index of sets (cpu variant feats fns name k) 0)) => k
         | otherwise => cpu choose fns name sets mask w (k + 1)
 
--- The variant of each operation of the program for a mask (0 for those the unit does not reach).
--- `reach`: the set of the names the unit reaches.
-fn :: cpu selection (KeyMap String RFnDef) [String] (KeyMap String Bool) [String] Int Int [Int] => [Int]
-      cpu selection _ [] _ _ _ _ acc =  acc
-      cpu selection fns (n:ns) reach sets mask w acc =
-        | name set has reach n => cpu selection fns ns reach sets mask w (acc :: [cpu choose fns n sets mask w 1])
-        | otherwise => cpu selection fns ns reach sets mask w (acc :: [0])
+-- The variant of each operation the unit reaches for a mask, by the number of the operation; one that
+-- keeps its portable definition has none. `reach`: the names the unit reaches. Why not a choice for
+-- every operation of the program: each unit would cost the size of the program.
+fn :: cpu selection (KeyMap String RFnDef) (KeyMap String Int) [String] [String] Int Int (KeyMap Int CpuChoice) => KeyMap Int CpuChoice
+      cpu selection _ _ [] _ _ _ acc =  acc
+      cpu selection fns opix (n:ns) sets mask w acc =
+        | key map has opix n => cpu selection fns opix ns sets mask w (cpu chosen acc (cpu op index opix n) n (cpu choose fns n sets mask w 1))
+        | otherwise => cpu selection fns opix ns sets mask w acc
+
+fn :: cpu chosen (KeyMap Int CpuChoice) Int String Int => KeyMap Int CpuChoice
+      cpu chosen acc _ _ 0 =  acc
+      cpu chosen acc i n k =  key map put acc i (CpuChoice n k)
 
 -- A profile is the choice for one group at a time and, in a wide loop, the choice at its width.
-fn :: cpu profile key (KeyMap String RFnDef) [String] (KeyMap String Bool) [String] Int Int => String
-      cpu profile key fns ops reach sets mask w =
-        (cpu sel key (cpu selection fns ops reach sets mask 1 []) "") + "|" + (cpu sel key (cpu selection fns ops reach sets mask w []) "")
+fn :: cpu profile key (KeyMap String RFnDef) (KeyMap String Int) [String] [String] Int Int => String
+      cpu profile key fns opix reach sets mask w =
+        (cpu sel key (cpu selection fns opix reach sets mask 1 MapEmpty) "") + "|" + (cpu sel key (cpu selection fns opix reach sets mask w MapEmpty) "")
 
 fn :: cpu plus words String Int Int [String] => [String]
       cpu plus words s from pos acc =
@@ -461,26 +467,23 @@ fn :: cg last CpuGen => String
       cg last st =  "%c" + (int to str ((cg_n st) - 1))
 
 -- A profile where every operation runs its portable definition gains nothing from wide turns.
-fn :: cpu profile width [Int] Int => Int
-      cpu profile width [] _ =  1
-      cpu profile width (0:ss) w =  cpu profile width ss w
-      cpu profile width (_:_) w =  w
+fn :: cpu profile width (KeyMap Int CpuChoice) Int => Int
+      cpu profile width MapEmpty _ =  1
+      cpu profile width _ w =  w
 
 -- The features a selection needs, as LLVM writes them ("+aes,+sse2").
-fn :: cpu sel feats (KeyMap String RFnDef) [String] [Int] [String] => [String]
-      cpu sel feats _ [] _ acc =  acc
-      cpu sel feats _ _ [] acc =  acc
-      cpu sel feats fns (n:ns) (s:ss) acc =
-        | s == 0 => cpu sel feats fns ns ss acc
-        | otherwise => cpu sel feats fns ns ss (cpu plus words (cpu variant feats fns n s) 0 0 acc)
+fn :: cpu sel feats (KeyMap String RFnDef) (KeyMap Int CpuChoice) [String] => [String]
+      cpu sel feats _ MapEmpty acc =  acc
+      cpu sel feats fns (MapNode _ _ (CpuChoice n k) l r) acc =  cpu sel feats fns r (cpu plus words (cpu variant feats fns n k) 0 0 (cpu sel feats fns l acc))
 
 -- ── One operation as a function ──────────────────────────────
 
-fn :: cpu sel of [Int] Int => Int
-      cpu sel of [] _ =  0
-      cpu sel of (s:ss) i =
-        | i <= 0 => s
-        | otherwise => cpu sel of ss (i - 1)
+-- The variant chosen for the operation of number `i`; 0, the portable definition, for none.
+fn :: cpu sel of (KeyMap Int CpuChoice) Int => Int
+      cpu sel of sel i =  cpu choice variant (key map get sel i (CpuChoice "" 0))
+
+fn :: cpu choice variant CpuChoice => Int
+      cpu choice variant (CpuChoice _ k) =  k
 
 -- The function of the program that holds the body for this profile.
 fn :: cpu body fn CpuCtx String => RFnDef
@@ -1462,25 +1465,25 @@ fn :: cg after CpuGen CpuGen => CpuGen
       cg after st piece =  CpuGen ((cg_code st) + (cg_code piece)) (cg_n piece) (cg_errs piece) (cg_decls piece)
 
 -- The functions and the wrapper of each profile.
--- `reach`: the names the unit reaches, in order; `rset`: the same names as a set. `keys` are at
--- most 8 (the masks of 3 sets of features): a list.
-fn :: cpu unit profiles (KeyMap String RFnDef) [String] (KeyMap String Int) Int String [String] (KeyMap String Bool) [String] Int Int [String] CpuGen => CpuGen
-      cpu unit profiles fns ops opix idx name reach rset sets w mask keys st =
+-- `reach`: the names the unit reaches, in order. `keys` are at most 8 (the masks of 3 sets of
+-- features): a list.
+fn :: cpu unit profiles (KeyMap String RFnDef) (KeyMap String Int) Int String [String] [String] Int Int [String] CpuGen => CpuGen
+      cpu unit profiles fns opix idx name reach sets w mask keys st =
         | mask >= (1 shl (list len sets)) => st
-        | list contains keys (cpu profile key fns ops rset sets mask w) => cpu unit profiles fns ops opix idx name reach rset sets w (mask + 1) keys st
+        | list contains keys (cpu profile key fns opix reach sets mask w) => cpu unit profiles fns opix idx name reach sets w (mask + 1) keys st
         | otherwise =>
-          sel = cpu selection fns ops rset sets mask 1 []
-          wsel = cpu selection fns ops rset sets mask w []
+          sel = cpu selection fns opix reach sets mask 1 MapEmpty
+          wsel = cpu selection fns opix reach sets mask w MapEmpty
           pid = list len keys
           tag = "__rg_cpu_u" + (int to str idx) + "_p" + (int to str pid)
           ctx = CpuCtx fns opix sel tag 1 1
           wctx = CpuCtx fns opix wsel tag (cpu profile width wsel w) 1
-          feats = str join (cpu sel feats fns ops wsel (cpu sel feats fns ops sel [])) ","
+          feats = str join (cpu sel feats fns wsel (cpu sel feats fns sel [])) ","
           -- the profile is written in a text of its own and put after the unit so far once
           -- (see `cpu all units`)
           p1 = cpu wide operation fns wctx reach feats (cpu operation fns ctx reach feats (cg fresh st))
           p2 = cpu unit wrapper ctx wctx name feats p1
-          cpu unit profiles fns ops opix idx name reach rset sets w (mask + 1) (keys :: [cpu profile key fns ops rset sets mask w]) (cg after st p2)
+          cpu unit profiles fns opix idx name reach sets w (mask + 1) (keys :: [cpu profile key fns opix reach sets mask w]) (cg after st p2)
 
 -- ── The choice at start ──────────────────────────────────────
 -- `@__rg_cpu_unit_<idx>`: the profile is found the first time (the features the processor has
@@ -1567,27 +1570,26 @@ fn :: cpu unit choice Int String [String] [String] [Int] CpuGen => CpuGen
         cpu choice switch u (list len keys) st6
 
 -- The distinct selections, in the order of the masks that give them.
-fn :: cpu profile keys (KeyMap String RFnDef) [String] (KeyMap String Bool) [String] Int Int [String] => [String]
-      cpu profile keys fns ops reach sets w mask acc =
+fn :: cpu profile keys (KeyMap String RFnDef) (KeyMap String Int) [String] [String] Int Int [String] => [String]
+      cpu profile keys fns opix reach sets w mask acc =
         | mask >= (1 shl (list len sets)) => acc
-        | otherwise => cpu profile keys fns ops reach sets w (mask + 1) (cpu add unique acc (cpu profile key fns ops reach sets mask w))
+        | otherwise => cpu profile keys fns opix reach sets w (mask + 1) (cpu add unique acc (cpu profile key fns opix reach sets mask w))
 
 -- For each mask, the number of its profile.
-fn :: cpu profile of masks (KeyMap String RFnDef) [String] (KeyMap String Bool) [String] Int Int [String] [Int] => [Int]
-      cpu profile of masks fns ops reach sets w mask keys acc =
+fn :: cpu profile of masks (KeyMap String RFnDef) (KeyMap String Int) [String] [String] Int Int [String] [Int] => [Int]
+      cpu profile of masks fns opix reach sets w mask keys acc =
         | mask >= (1 shl (list len sets)) => acc
         | otherwise =>
-          key = cpu profile key fns ops reach sets mask w
+          key = cpu profile key fns opix reach sets mask w
           keys1 = cpu add unique keys key
-          cpu profile of masks fns ops reach sets w (mask + 1) keys1 (acc :: [cpu index of keys1 key 0])
+          cpu profile of masks fns opix reach sets w (mask + 1) keys1 (acc :: [cpu index of keys1 key 0])
 
-fn :: cpu unit sized (KeyMap String RFnDef) [String] (KeyMap String Int) Int String [String] [String] Int CpuGen => CpuGen
-      cpu unit sized fns ops opix idx name reach sets w st =
+fn :: cpu unit sized (KeyMap String RFnDef) (KeyMap String Int) Int String [String] [String] Int CpuGen => CpuGen
+      cpu unit sized fns opix idx name reach sets w st =
         | (list len sets) > 3 => cg err st ("processor operation '" + name + "': its variants name more than 3 sets of features")
         | otherwise =>
-          rset = name set of reach MapEmpty
-          st1 = cpu unit profiles fns ops opix idx name reach rset sets w 0 [] st
-          cpu unit choice idx name sets (cpu profile keys fns ops rset sets w 0 []) (cpu profile of masks fns ops rset sets w 0 [] []) st1
+          st1 = cpu unit profiles fns opix idx name reach sets w 0 [] st
+          cpu unit choice idx name sets (cpu profile keys fns opix reach sets w 0 []) (cpu profile of masks fns opix reach sets w 0 [] []) st1
 
 fn :: cpu feature sets of (KeyMap String RFnDef) String Int Int [String] => [String]
       cpu feature sets of fns name w k acc =
@@ -1637,17 +1639,17 @@ fn :: cpu loop width (KeyMap String RFnDef) RFnDef [String] => Int
 
 -- `units`: the names of all the units (`cpu unit names`), found once for the program.
 -- `opix`: the number of each operation (`name places`).
-fn :: cpu unit ir (KeyMap String RFnDef) [String] (KeyMap String Int) [String] Int CpuGen => CpuGen
-      cpu unit ir fns ops opix units idx st =
-        | idx < (list len ops) =>
-          name = list nth or ops idx ""
+-- The unit `name`, the `idx`-th of the program: one of the `nops` operations, which come first, or a
+-- loop over rows.
+fn :: cpu unit ir (KeyMap String RFnDef) (KeyMap String Int) Int String Int CpuGen => CpuGen
+      cpu unit ir fns opix nops name idx st =
+        | idx < nops =>
           reach = cpu reach fns opix [name] [] MapEmpty
-          hold gen errors (cpu unit sized fns ops opix idx name reach (cpu feature sets fns reach 1 []) 1 st) name
+          hold gen errors (cpu unit sized fns opix idx name reach (cpu feature sets fns reach 1 []) 1 st) name
         | otherwise =>
-          name = list nth or units idx ""
           f = cpu find fn fns name
           reach = cpu reach fns opix (cpu loop calls (cpu loop stmts (cpu loop step f) []) (cpu loop next name (cpu loop step f)) opix) [] MapEmpty
-          hold gen errors (cpu unit sized fns ops opix idx name reach (cpu feature sets fns reach (cpu loop width fns f reach) []) (cpu loop width fns f reach) st) name
+          hold gen errors (cpu unit sized fns opix idx name reach (cpu feature sets fns reach (cpu loop width fns f reach) []) (cpu loop width fns f reach) st) name
 
 -- ── The whole program ────────────────────────────────────────
 
@@ -1656,13 +1658,13 @@ fn :: cpu unit ir (KeyMap String RFnDef) [String] (KeyMap String Int) [String] I
 -- they are joined once at the end. Why: a line added to a text that has two holders copies
 -- the text (`cg line`, `cg def` after a `cg last` of the same state), so one text for the
 -- whole program cost the square of its length.
-fn :: cpu all units (KeyMap String RFnDef) [String] (KeyMap String Int) [String] Int Int [String] CpuGen => CpuGen
-      cpu all units fns ops opix units total idx parts st =
-        | idx >= total => CpuGen (str join parts "") (cg_n st) (cg_errs st) (cg_decls st)
-        | otherwise => cpu all units next fns ops opix units total idx parts (cpu unit ir fns ops opix units idx st)
+fn :: cpu all units (KeyMap String RFnDef) (KeyMap String Int) [String] Int Int [String] CpuGen => CpuGen
+      cpu all units _ _ [] _ _ parts st =  CpuGen (str join parts "") (cg_n st) (cg_errs st) (cg_decls st)
+      cpu all units fns opix (name:rest) nops idx parts st =
+        cpu all units next fns opix rest nops idx parts (cpu unit ir fns opix nops name idx st)
 
 fn :: cpu program gen units (KeyMap String RFnDef) [String] (KeyMap String Int) [String] => CpuGen
-      cpu program gen units fns ops opix units =  cpu all units fns ops opix units (list len units) 0 [] cpu gen new
+      cpu program gen units fns ops opix units =  cpu all units fns opix units (list len ops) 0 [] cpu gen new
 
 -- ── A loop over the rows of a tensor (ADR-0017 point 4) ──────
 -- A function that repeats itself with a count is one loop when its step is group code that

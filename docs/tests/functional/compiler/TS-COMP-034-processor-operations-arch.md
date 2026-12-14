@@ -133,7 +133,7 @@ These files proved a criterion of this TS, or a point of its requirement, and ca
 - `tests/cases/removed/sha256_builtins_fail.ridgun` → FR-COMP-034 AC-5 (the builtins are gone; the message names the library).
 - `tests/cases/strict/arch_and_idem_functions_pass_strict_mode.ridgun` → beyond the criteria: `--strict` reads an `arch ::` declaration as the build does. Also listed in TS-COMP-035.
 - `tests/cases/removed/cpu_op_declaration_fails.ridgun` → beyond the criteria: `cpu op ::` does not build and the message names `arch ::` (first line of the Statement; ADR-0017). Its source line names no requirement.
-- `tests/runtime/run-cli.sh` → FR-COMP-034 AC-8, the part "`ridgunc check` stops with the same message". The script also checks things of other requirements.
+- `tests/runtime/run-cli.sh` → FR-COMP-034 AC-8, the part "`ridgunc check` stops with the same message". The script also checks things of other requirements: among them that `--timings` ends with the peak of the compiler alone, the measure of memory of the checks of TS-COMP-013 (FINDINGS E80): for the pure x86-64 encoder the peak the kernel gives for the run, to 1 MB, and with LLVM no more than it; without `--timings` no such line.
 - `tests/runtime/run-stable.sh` → FR-COMP-034 AC-7, the part "`stable test` fails for an operation with a variant and no test". The script also checks things of FR-TOOL requirements.
 - `tests/toolchain/so_refuses_arch_and_idem_errors.sh` → FR-COMP-034 AC-8, partly (`ridgunc build --so` stops on the same errors). Also FR-COMP-035.
 - `tests/runtime/run-dependents.sh` → beyond the criteria (an `arch ::` function of a bundle keeps its variants). Its header names no requirement.

@@ -1668,20 +1668,57 @@ fn :: module of first part String Int (KeyMap String String) => String
           | "" => m
           | target => target
 
-fn :: ctx trans RModCtx => [String]
+fn :: ctx trans RModCtx => RNameSet
       ctx trans (ModCtx _ _ t _ _ _ _ _ _ _ _ _ _ _) = t
 
-fn :: ctx direct RModCtx => [String]
+fn :: ctx direct RModCtx => RNameSet
       ctx direct (ModCtx _ d _ _ _ _ _ _ _ _ _ _ _ _) = d
 
-fn :: ctx own RModCtx => [String]
+fn :: ctx own RModCtx => RNameSet
       ctx own (ModCtx own _ _ _ _ _ _ _ _ _ _ _ _ _) = own
 
+-- The modules of a tier to ask for a name: the tier and the modules that declare the name meet by a
+-- walk of the smaller set, each of its modules looked for in the other. Why not always the tier: a
+-- module that imports n modules and says their n names cost n × n; why not always the modules that
+-- declare the name: n modules that each declare a name and say it cost n × n.
+fn :: tier mods to ask RNameSet RNameSet => [String]
+      tier mods to ask (NameSet tn ts) (NameSet dn ds) =
+        | tn <= dn => name set members ts []
+        | otherwise => name set members in ds ts []
+
+fn :: tier asks RModCtx RNameSet String => [String]
+      tier asks ctx tier name =  tier mods to ask tier (decl mods named (ctx decl entries ctx) name)
+
+-- The modules that declare each name: a key `m.name` of a table gives `m` at each dot of the key, so
+-- the set of a name holds every module `m` for which `m.name` is a key, whatever dots the name has.
+fn :: decl mods of names (KeyMap String V) (KeyMap String RNameSet) => KeyMap String RNameSet
+      decl mods of names MapEmpty acc =  acc
+      decl mods of names (MapNode _ k _ l r) acc =  decl mods of names r (decl mods at dots k 0 (decl mods of names l acc))
+
+fn :: decl mods at dots String Int (KeyMap String RNameSet) => KeyMap String RNameSet
+      decl mods at dots k pos acc =
+        | pos >= (str len k) => acc
+        | (str char at k pos) == 46 => decl mods at dots k (pos + 1) (decl mods put acc (str slice k (pos + 1) (str len k)) (str slice k 0 pos))
+        | otherwise => decl mods at dots k (pos + 1) acc
+
+fn :: decl mods put (KeyMap String RNameSet) String String => KeyMap String RNameSet
+      decl mods put acc name m =  key map put acc name (name count add (key map get acc name (name count empty)) m)
+
+-- The context of no module, from the tables of the program. The modules that declare each name are
+-- made here from those same tables, so the map and the tables never disagree.
+fn :: base mod ctx (KeyMap String String) (KeyMap String Bool) (KeyMap String String) (KeyMap String Bool) (KeyMap String String) (KeyMap String String) (KeyMap String Bool) (KeyMap String Bool) (KeyMap String RPrepWord) (KeyMap String RArityEntry) (KeyMap String RArityEntry) => RModCtx
+      base mod ctx tb ts cb cs fb flb fls ffs trie fn_entries field_entries =
+        decl_mods = decl mods of names tb (decl mods of names cb (decl mods of names fb (decl mods of names flb (decl mods of names fn_entries (decl mods of names field_entries MapEmpty)))))
+        ModCtx (name count empty) (name count empty) (name count empty) tb ts cb cs fb flb fls ffs trie MapEmpty (DeclEntries fn_entries field_entries decl_mods)
+
+fn :: decl mods named RDeclEntries String => RNameSet
+      decl mods named (DeclEntries _ _ mods) name =  key map get mods name (name count empty)
+
 fn :: lookup in ctx scope RModCtx String (KeyMap String String) => RNameRead
-      lookup in ctx scope ctx ident map_bst =  (select tier hits (lookup all mod keys bst (ctx own ctx) ident map_bst []) ident) ->
+      lookup in ctx scope ctx ident map_bst =  (select tier hits (lookup all mod keys bst (tier asks ctx (ctx own ctx) ident) ident map_bst []) ident) ->
         | NameNone =>
-          (select tier hits (lookup all mod keys bst (ctx direct ctx) ident map_bst []) ident) ->
-            | NameNone => prelude tier (select tier hits (lookup all mod keys bst (ctx trans ctx) ident map_bst []) ident) (str map get map_bst ("prelude." + ident))
+          (select tier hits (lookup all mod keys bst (tier asks ctx (ctx direct ctx) ident) ident map_bst []) ident) ->
+            | NameNone => prelude tier (select tier hits (lookup all mod keys bst (tier asks ctx (ctx trans ctx) ident) ident map_bst []) ident) (str map get map_bst ("prelude." + ident))
             | hit => hit
         | hit => hit
 
@@ -1791,7 +1828,7 @@ fn :: compute mod ctx RScope RAliasTable RModCtx => RModCtx
       compute mod ctx sc aliases (ModCtx _ _ _ tb ts cb cs fb flb fls ffs trie _ decls) =
         direct_imps = direct imports of sc aliases
         trans_imps = trans imports of sc direct_imps aliases
-        ModCtx (own mods of (scope mod sc)) direct_imps trans_imps tb ts cb cs fb flb fls ffs trie (module prefixes of ((scope file sc) + ".") aliases MapEmpty) decls
+        ModCtx (name count set (own mods of (scope mod sc)) (name count empty)) (name count set direct_imps (name count empty)) (name count set trans_imps (name count empty)) tb ts cb cs fb flb fls ffs trie (module prefixes of ((scope file sc) + ".") aliases MapEmpty) decls
 
 -- The built-in names by the words of their names, made once.
 idem :: builtin arity trie => KeyMap String RPrepWord
@@ -2013,10 +2050,10 @@ fn :: lookup all mod fn or field ctx [String] String RModCtx [String] => [String
         lookup all mod ff ctx step ms base ctx acc found
 
 fn :: lookup scoped fn or field ctx String RModCtx => RNameRead
-      lookup scoped fn or field ctx base ctx =  (select tier hits (lookup all mod fn or field ctx (ctx own ctx) base ctx []) base) ->
+      lookup scoped fn or field ctx base ctx =  (select tier hits (lookup all mod fn or field ctx (tier asks ctx (ctx own ctx) base) base ctx []) base) ->
         | NameNone =>
-          (select tier hits (lookup all mod fn or field ctx (ctx direct ctx) base ctx []) base) ->
-            | NameNone => lookup scoped ff t3 base (prelude tier (select tier hits (lookup all mod fn or field ctx (ctx trans ctx) base ctx []) base) (lookup mod fn or field ctx "prelude" base ctx))
+          (select tier hits (lookup all mod fn or field ctx (tier asks ctx (ctx direct ctx) base) base ctx []) base) ->
+            | NameNone => lookup scoped ff t3 base (prelude tier (select tier hits (lookup all mod fn or field ctx (tier asks ctx (ctx trans ctx) base) base ctx []) base) (lookup mod fn or field ctx "prelude" base ctx))
             | hit => hit
         | hit => hit
 
@@ -3082,7 +3119,7 @@ fn :: has entry [RArityEntry] Int [Bool] => Bool
 -- direct imports, what they offer, the prelude), and in a module a function before a field, as
 -- `lookup mod fn or field ctx` resolves. Two modules of one tier give both: the name is ambiguous.
 fn :: resolved entries String RModCtx => [RArityEntry]
-      resolved entries base ctx =  first tier entries [ctx own ctx, ctx direct ctx, ctx trans ctx, ["prelude"]] base ctx
+      resolved entries base ctx =  first tier entries [tier asks ctx (ctx own ctx) base, tier asks ctx (ctx direct ctx) base, tier asks ctx (ctx trans ctx) base, ["prelude"]] base ctx
 
 fn :: first tier entries [[String]] String RModCtx => [RArityEntry]
       first tier entries [] _ _ =  []
@@ -3092,11 +3129,11 @@ fn :: first tier entries [[String]] String RModCtx => [RArityEntry]
 
 fn :: tier entries [String] String RDeclEntries [RArityEntry] => [RArityEntry]
       tier entries [] _ _ acc =  acc
-      tier entries (m:ms) base (DeclEntries fns flds) acc =
+      tier entries (m:ms) base (DeclEntries fns flds mods) acc =
         key = m + "." + base
-        | key map has fns key => tier entries ms base (DeclEntries fns flds) ([key map get fns key (ArityEntry "" 0 [])] :: acc)
-        | key map has flds key => tier entries ms base (DeclEntries fns flds) ([key map get flds key (ArityEntry "" 0 [])] :: acc)
-        | otherwise => tier entries ms base (DeclEntries fns flds) acc
+        | key map has fns key => tier entries ms base (DeclEntries fns flds mods) ([key map get fns key (ArityEntry "" 0 [])] :: acc)
+        | key map has flds key => tier entries ms base (DeclEntries fns flds mods) ([key map get flds key (ArityEntry "" 0 [])] :: acc)
+        | otherwise => tier entries ms base (DeclEntries fns flds mods) acc
 
 -- The entry of each function by the key of its module and its name, as `build fn map` keys it.
 fn :: fn decl entries [RScopedFn] (KeyMap String RArityEntry) => KeyMap String RArityEntry
@@ -3455,7 +3492,7 @@ fn :: resolve scoped state encoded [RScopedFn] [RScopedType] [RModAlias] RAliasT
         type_map = build alias type map c_tys tnames collided_types aliases base_tmap (aliases to str map base_tmap MapEmpty)
         tb = aliases to str map type_map MapEmpty
         ts = add collided names collided_types (declared alias names type_map MapEmpty)
-        s_tys = with members c_tys aliases (ModCtx [] [] [] tb ts MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty (DeclEntries MapEmpty MapEmpty)) MapEmpty
+        s_tys = with members c_tys aliases (base mod ctx tb ts MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty) MapEmpty
         collided_fields = collect field fn collided s_tys (fn mod map s_fns MapEmpty) (collect collided fields s_tys MapEmpty)
         collided_fns = collect collided fns s_fns s_fns MapEmpty
         collided_ctors = collect collided ctors s_tys (ctor mod map s_tys MapEmpty) MapEmpty
@@ -3470,7 +3507,7 @@ fn :: resolve scoped state encoded [RScopedFn] [RScopedType] [RModAlias] RAliasT
         ffs0 = declared alias names field_map (declared alias names fn_map MapEmpty)
         ffs = add collided names collided_fields (add collided names (collided fn names collided_fns) ffs0)
         all_scope = distinct entries ((scope name entries s_fns) :: (scope field entries s_tys)) MapEmpty
-        init_ctx = ModCtx [] [] [] tb ts cb cs fb flb fls ffs (build prep trie all_scope 0 MapEmpty) MapEmpty (DeclEntries (fn decl entries s_fns MapEmpty) (field decl entries s_tys MapEmpty))
+        init_ctx = base mod ctx tb ts cb cs fb flb fls ffs (build prep trie all_scope 0 MapEmpty) (fn decl entries s_fns MapEmpty) (field decl entries s_tys MapEmpty)
         ty_res = rewrite and merge types cached s_tys tnames Nothing init_ctx MapEmpty init_ctx collided_types collided_fields aliases [] MapEmpty
         opq = (opaque names opq_decls (opaque defs of opq_decls s_tys) collided_types collided_ctors collided_fields) :: (writable field owners s_tys collided_fields)
         exp_errs = opaque expand errors s_tys (opaque type map opq MapEmpty) aliases init_ctx

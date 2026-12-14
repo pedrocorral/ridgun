@@ -9,7 +9,7 @@ One place for each word of a set of names (ADR-0018 note of 1.1.51). Up to 1.1.5
 
 A set of names is the map of each of its names to `True` (`KeyMap K Bool`). The source comment says why no set type of its own: a second tree would be another copy of the search.
 
-Type declared here: `RNameSeq = NameSeq [String] (KeyMap K Bool)` (line 167): names in the order they came, each once, with the set of them beside. The list is for what is said or walked in that order; the set is for the question whether a name is there. Up to 1.1.49 a list alone, and each question walked it: n names cost n x n (FINDINGS A144).
+Type declared here: `RNameSet = NameSet Int (KeyMap String Bool)` (line 53, 1.1.68.51, FINDINGS E73): a set with the number of its names, so that two sets meet by a walk of the smaller (`tier mods to ask` in resolve.ridgun); the set is the map above, not a second tree. Type declared here: `RNameSeq = NameSeq [String] (KeyMap K Bool)` (line 167): names in the order they came, each once, with the set of them beside. The list is for what is said or walked in that order; the set is for the question whether a name is there. Up to 1.1.49 a list alone, and each question walked it: n names cost n x n (FINDINGS A144).
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
@@ -21,6 +21,11 @@ Type declared here: `RNameSeq = NameSeq [String] (KeyMap K Bool)` (line 167): na
 | `all names in` | 149 | True when every name of the list is in the set. True for an empty list. | One search of the set for each name. Recursive call on the right side of `and`. |
 | `name set meets` | 154 | True when the two sets have a name in common. | Comment: each name of the first is asked of the second. Walks the first set; one search of the second for each of its names. Recursive calls on the right side of `or`. |
 | `name places` | 160 | Gives the place of each name of a list, counted from `i`, in a map (the third argument). A name written twice keeps its first place, the one a walk of the list finds. | `key map put first` for each name. Tail call. |
+| `name count empty` | 55 | The empty set with its count, 0. | |
+| `name count add` | 58 | Gives the set with the name in it and its count one more; a name already there leaves both. | One search; a new name, one addition. |
+| `name count set` | 64 | Puts each name of a list into a set with its count. | One `name count add` for each name. Tail call. |
+| `name set members` | 69 | The names of a set, in the order of the texts. | One walk of the set. |
+| `name set members in` | 74 | The names of a set that another set has. | One walk of the first set; one search of the other for each of its names. |
 | `name seq empty` | 169 | No names. | |
 | `name seq of` | 173 | A list as it is, with the set of its names (`name set of`). | Comment: what a walk adds to it is checked against both. A name written twice in the list stays twice in the list. |
 | `name seq list` | 176 | Gives the names, in the order they came. | Reads one field. |

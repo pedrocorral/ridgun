@@ -10,14 +10,18 @@
 # The walk of bodies (ADR-0029 step 2, 1.1.24):
 #   - targets: a program whose alternatives and lambdas take their types from the walk prints the same
 #     on LLVM and on the pure x86-64 encoder;
-#   - speed: the check of a program with n functions, each with alternatives inside a lambda, grows
-#     about linearly: 1600 functions take less than 3 times the check of 800 (the walk is once per
-#     function and once per lifted function; measured 2026-12-08: 128 and 245 ms with 1.1.24,
-#     393 and 1 435 ms with 1.1.23, whose ordering of the lifted functions was quadratic);
-#   - memory: the build of the 1600 stays under 1 GB of peak resident memory.
+#   - speed: `ridgunc check` of a program with n functions, each with alternatives inside a lambda,
+#     grows as n or n log n from n = 400 (tests/runtime/growth.sh: the instructions at n, 2n and 3n,
+#     the second step under 1.2 times the first): the walk is once per function and once per lifted
+#     function (1.1.23 ordered the lifted functions by a walk of the square: 393 and 1 435 ms for 800
+#     and 1600, 128 and 245 ms with 1.1.24);
+#   - memory: the peak resident memory of the same check, by the same rule from n = 800; the compiler
+#     stays under 1 GB of peak resident memory in the build of 1600 (its own peak, --timings).
 # The scopes of the checker (ADR-0018 note of 1.1.50, FINDINGS A144):
-#   - speed: n declared types named by one function: 1600 take less than 3 times the check of 800;
-#   - memory: the build of the 1600 types stays under 1 GB of peak resident memory; it prints its sum.
+#   - speed: n declared types named by one function: `ridgunc check` grows as n or n log n from
+#     n = 400, by the same rule;
+#   - memory: the peak of the same check, by the same rule from n = 800; the compiler stays under 1 GB
+#     of peak resident memory in the build of the 1600 types (its own peak); it prints its sum.
 # Run from the repository root:  sh tests/runtime/run-infer.sh     RIDGUNC=/path/to/ridgunc
 set -u
 ulimit -v 6000000
@@ -32,6 +36,7 @@ failed=0
 ok() { echo "ok    infer: $1"; }
 bad() { echo "FAIL  infer: $1"; failed=1; }
 src="$repo/src/test/ridgun/test infer.ridgun"
+. "$repo/tests/runtime/growth.sh"
 
 # ── targets ─────────────────────────────────────────────────
 for target in x86_64-linux x86_64-elf; do
@@ -41,16 +46,11 @@ for target in x86_64-linux x86_64-elf; do
 done
 
 # ── memory ──────────────────────────────────────────────────
+# The run of the unit checks, under the counter that `under` names (growth.sh).
+unit_run() { exec $under "$tmp/t-x86_64-linux"; }
 if [ -x "$tmp/t-x86_64-linux" ]; then
-  "$tmp/t-x86_64-linux" > /dev/null 2>&1 &
-  pid=$!
-  top=0
-  while kill -0 "$pid" 2> /dev/null; do
-    v=$(awk '/VmHWM/{print $2}' "/proc/$pid/status" 2> /dev/null)
-    case $v in ''|*[!0-9]*) ;; *) [ "$v" -gt "$top" ] && top=$v ;; esac
-    sleep 0.002
-  done
-  wait "$pid"
+  top=$(peak_kb unit_run 0)
+  case $top in ''|*[!0-9]*) top=0 ;; esac
   if [ "$top" -gt 0 ] && [ "$top" -le 65536 ]; then ok "peak memory $top KB (at most 65536)"; else bad "peak memory $top KB (at most 65536)"; fi
 else
   bad "no build to measure"
@@ -82,26 +82,14 @@ gen() {
   done
   printf 'fn :: main => ()\n      main =  echo (f0 [0, 1])\n'
 }
-check_ms() {
-  mkdir -p "$tmp/n$1"
-  gen "$1" > "$tmp/n$1/main.ridgun"
-  (cd "$tmp/n$1" && RIDGUN_NO_CACHE=1 timeout 600 "$ridgunc" build main.ridgun -o p --quiet --timings 2>&1 | grep 'typecheck' | grep -o '[0-9]* ms' | grep -o '[0-9]*')
-}
-t4=$(check_ms 800); t8=$(check_ms 1600)
-case "$t4$t8" in ''|*[!0-9]*) bad "no time of the check (800: $t4, 1600: $t8)" ;;
-  *) if [ "$t8" -lt $((3 * t4 + 30)) ]; then ok "the check of 1600 functions with lifted alternatives: $t8 ms, of 800: $t4 ms"; else bad "the check grows faster than linear: 800 $t4 ms, 1600 $t8 ms"; fi ;;
-esac
-(cd "$tmp/n1600" && RIDGUN_NO_CACHE=1 timeout 600 "$ridgunc" build main.ridgun -o p2 --quiet > /dev/null 2>&1) &
-pid=$!
-top=0
-while kill -0 "$pid" 2> /dev/null; do
-  for p in $pid $(pgrep -P "$pid" 2> /dev/null); do
-    v=$(awk '/VmHWM/{print $2}' "/proc/$p/status" 2> /dev/null)
-    case $v in ''|*[!0-9]*) ;; *) [ "$v" -gt "$top" ] && top=$v ;; esac
-  done
-  sleep 0.02
-done
-wait "$pid"
+# The check of n of them, under the counter that `under` names (growth.sh).
+walk_each() { [ -d "$tmp/n$1" ] || { mkdir -p "$tmp/n$1" && gen "$1" > "$tmp/n$1/main.ridgun"; }; cd "$tmp/n$1" && RIDGUN_NO_CACHE=1 exec $under "$ridgunc" check main.ridgun; }
+# The build of the 1600, under the counter of memory.
+walk_build() { cd "$tmp/n1600" && RIDGUN_NO_CACHE=1 exec $under "$ridgunc" build main.ridgun -o p2 --quiet; }
+if grows "instructions walk_each" 400 500000000; then ok "the check of functions with lifted alternatives, instructions: $grown"; else bad "the check of functions with lifted alternatives, instructions: $grown"; fi
+if grows "peak_kb walk_each" 800 4096; then ok "the check of functions with lifted alternatives, peak in KB: $grown"; else bad "the check of functions with lifted alternatives, peak in KB: $grown"; fi
+top=$(self_kb walk_build 1600)
+case $top in ''|*[!0-9]*) top=0 ;; esac
 if [ "$top" -gt 0 ] && [ "$top" -le 1048576 ]; then ok "the build of 1600 functions with lifted alternatives: peak $top KB (at most 1048576)"; else bad "the build of 1600: peak $top KB (at most 1048576)"; fi
 out=$(timeout 30 "$tmp/n1600/p2" 2>&1)
 [ "$out" = "[z, n0]" ] && ok "the 1600 run" || bad "the 1600 printed: $out"
@@ -122,29 +110,15 @@ gen_types() {
   while [ "$i" -le "$1" ]; do printf ' + (f%d (A%d 1))' "$i" "$i"; i=$((i + 1)); done
   printf '\n\nfn :: main => ()\n      main =  echo total\n'
 }
-check_types_ms() {
-  mkdir -p "$tmp/types$1"
-  gen_types "$1" > "$tmp/types$1/main.ridgun"
-  (cd "$tmp/types$1" && RIDGUN_NO_CACHE=1 timeout 600 "$ridgunc" build main.ridgun -o p --quiet --timings 2>&1 | grep 'typecheck' | grep -o '[0-9]* ms' | grep -o '[0-9]*')
-}
-u4=$(check_types_ms 800); u8=$(check_types_ms 1600)
-case "$u4$u8" in ''|*[!0-9]*) bad "no time of the check of declared types (800: $u4, 1600: $u8)" ;;
-  *) if [ "$u8" -lt $((3 * u4 + 30)) ]; then ok "the check of 1600 declared types named by one function: $u8 ms, of 800: $u4 ms"; else bad "the check of declared types grows faster than linear: 800 $u4 ms, 1600 $u8 ms"; fi ;;
-esac
+types_each() { [ -d "$tmp/types$1" ] || { mkdir -p "$tmp/types$1" && gen_types "$1" > "$tmp/types$1/main.ridgun"; }; cd "$tmp/types$1" && RIDGUN_NO_CACHE=1 exec $under "$ridgunc" check main.ridgun; }
+types_build() { cd "$tmp/types1600" && RIDGUN_NO_CACHE=1 exec $under "$ridgunc" build main.ridgun -o p --quiet; }
+if grows "instructions types_each" 400 500000000; then ok "the check of declared types named by one function, instructions: $grown"; else bad "the check of declared types named by one function, instructions: $grown"; fi
+if grows "peak_kb types_each" 800 4096; then ok "the check of declared types named by one function, peak in KB: $grown"; else bad "the check of declared types named by one function, peak in KB: $grown"; fi
+top=$(self_kb types_build 1600)
+case $top in ''|*[!0-9]*) top=0 ;; esac
+if [ "$top" -gt 0 ] && [ "$top" -le 1048576 ]; then ok "the build of 1600 declared types: peak $top KB (at most 1048576)"; else bad "the build of 1600 declared types: peak $top KB (at most 1048576)"; fi
 out=$(timeout 30 "$tmp/types1600/p" 2>&1)
 [ "$out" = "1282400" ] && ok "the program of 1600 declared types prints 1282400" || bad "the program of 1600 declared types printed: $out"
-(cd "$tmp/types1600" && RIDGUN_NO_CACHE=1 timeout 600 "$ridgunc" build main.ridgun -o p3 --quiet > /dev/null 2>&1) &
-pid=$!
-top=0
-while kill -0 "$pid" 2> /dev/null; do
-  for p in $pid $(pgrep -P "$pid" 2> /dev/null); do
-    v=$(awk '/VmHWM/{print $2}' "/proc/$p/status" 2> /dev/null)
-    case $v in ''|*[!0-9]*) ;; *) [ "$v" -gt "$top" ] && top=$v ;; esac
-  done
-  sleep 0.02
-done
-wait "$pid"
-if [ "$top" -gt 0 ] && [ "$top" -le 1048576 ]; then ok "the build of 1600 declared types: peak $top KB (at most 1048576)"; else bad "the build of 1600 declared types: peak $top KB (at most 1048576)"; fi
 
 [ "$failed" -eq 0 ] && echo "the module infer holds"
 exit $failed

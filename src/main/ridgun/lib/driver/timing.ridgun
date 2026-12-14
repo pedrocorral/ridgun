@@ -20,3 +20,46 @@ fn :: timing report String Int Int => ()
       timing report name t0 t1 =
         | timings on => echo ("[ridgunc timings] " + name + ": " + (int to str ((t1 - t0) / 1000000)) + " ms")
         | otherwise => ()
+
+-- Prints "[ridgunc timings] peak resident memory: N KB" when --timings is on: the most memory the
+-- process of the compiler has held (VmHWM in /proc/self/status), the compiler alone and not the
+-- programs it starts (LLVM). Nothing where the system does not say it.
+fn :: timing peak => ()
+      timing peak =
+        | timings on => timing peak line (timing hwm kb (read file "/proc/self/status"))
+        | otherwise => ()
+
+fn :: timing peak line Int => ()
+      timing peak line kb =
+        | kb < 0 => ()
+        | otherwise => echo ("[ridgunc timings] peak resident memory: " + (int to str kb) + " KB")
+
+-- The number of the line "VmHWM:   <n> kB" of a status of /proc, -1 without that line.
+fn :: timing hwm kb String => Int
+      timing hwm kb status =  timing hwm from status 0
+
+-- From the line that begins at `i`: the number of the first line that begins with "VmHWM:".
+fn :: timing hwm from String Int => Int
+      timing hwm from status i =
+        | (i + 6) > (str len status) => 0 - 1
+        | (str slice status i (i + 6)) == "VmHWM:" => timing number status (i + 6) 0 False
+        | otherwise => timing hwm from status (timing next line status i)
+
+-- Where the line after the one at `i` begins: after its line break, or the end of the text.
+fn :: timing next line String Int => Int
+      timing next line s i =
+        | i >= (str len s) => i
+        | (str char at s i) == 10 => i + 1
+        | otherwise => timing next line s (i + 1)
+
+-- The digits after the blanks at `i`, as a number; -1 when there is none.
+fn :: timing number String Int Int Bool => Int
+      timing number s i acc seen =
+        | i >= (str len s) => timing number end acc seen
+        | (not seen) and (((str char at s i) == 32) or ((str char at s i) == 9)) => timing number s (i + 1) acc False
+        | ((str char at s i) >= 48) and ((str char at s i) <= 57) => timing number s (i + 1) ((acc * 10) + ((str char at s i) - 48)) True
+        | otherwise => timing number end acc seen
+
+fn :: timing number end Int Bool => Int
+      timing number end acc True =  acc
+      timing number end _ False =  0 - 1

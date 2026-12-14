@@ -85,4 +85,19 @@ Why not option 4: no evidence that it pays for a second structure with a rule of
     order and never asked by name, a question asked once of a list just made.
   Not chosen: a set type of its own beside `RNameMap`. A set is the map of each name to True; a
   second tree would be the tenth copy of the search that 1.0.80 made one.
+- 1.1.68.51 (2026-12-14, FINDINGS E72, E73): two collections the rule kept as lists grew with the
+  program, each walked for every name or every unit. The tiers of a module (its own module, its
+  direct imports, what they offer) were lists, and each name of its bodies asked every module of a
+  tier whether it declares the name: a file that imports n modules and says their n names cost
+  n × n. The selection of a profile of an `arch ::` unit was a list keyed by the number of every
+  operation of the program, made for each unit: n operations cost n × n. A list keyed by a number
+  stays only when what one item reaches bounds its length, not the program.
+  - The tiers are sets with their count (`RNameSet` in `names.ridgun`: the map of names to True and
+    the number of its names, not a second tree). The modules that declare each name are a map made
+    once (`decl mods of names`). A tier and the modules that declare a name meet by a walk of the
+    smaller set (`tier mods to ask`).
+  - The selection holds the operations the unit reaches, by their number (`KeyMap Int CpuChoice`).
+  Not chosen: walking always the tier, or always the modules that declare the name. Each gives one
+  of the two shapes n × n: a file that imports n modules and says their names, or n modules that
+  each declare a name and say it (tests/runtime/run-module-names.sh).
 

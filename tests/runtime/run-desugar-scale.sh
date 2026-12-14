@@ -8,10 +8,10 @@
 # alternative that uses a local, a parameter and the value of the alternative; each calls the one
 # before, and `main` imports the bundle and calls the last. The rewrites left the parser on
 # 2026-12-13 (`desugar.ridgun`, `tree.ridgun`; ADR-0045 step 2).
-#   speed:   the phase "parse" (which holds the module pass and the rewrites) of 400 functions takes
-#            at most 3 times the time of 200 functions plus 300 ms;
-#   memory:  the peak memory of the compiler for 400 functions is at most 3 times that of 200 plus
-#            100 MB;
+#   speed:   `ridgunc check` of n functions (the loader, the module pass and the rewrites in the
+#            phase "parse", the checker) grows as n or n log n, from n = 200 (tests/runtime/growth.sh:
+#            the instructions at n, 2n and 3n, the second step under 1.2 times the first);
+#   memory:  the peak resident memory of the same check, by the same rule;
 #   targets: the program of 400 functions built for the pure x86-64 encoder gives the same number,
 #            and the build for wasm32 is a module;
 #   context: the functions are in a bundle in .stable/deps, not in the file of the program;
@@ -20,6 +20,7 @@
 # Run from the repository root:  sh tests/runtime/run-desugar-scale.sh
 set -u
 ulimit -v 6000000
+repo=$PWD
 ridgunc=${RIDGUNC:-$PWD/bin/ridgunc}
 case $ridgunc in /*) ;; *) ridgunc=$PWD/$ridgunc ;; esac
 RIDGUN_JOBS=${RIDGUN_JOBS:-4}; export RIDGUN_JOBS
@@ -58,45 +59,16 @@ gen_lib() {
   }'
 }
 
-parse_ms() {
-  best=0
-  for try in 1 2; do
-    (cd "$1" && timeout 600 "$ridgunc" build main.ridgun -o prog --quiet --timings > prog.log 2>&1) || { echo 0; return; }
-    t=$(sed -n 's/.*\[ridgunc timings\] parse: \([0-9]*\) ms.*/\1/p' "$1/prog.log" | head -1)
-    case $t in ''|*[!0-9]*) echo 0; return ;; esac
-    if [ "$best" -eq 0 ] || [ "$t" -lt "$best" ]; then best=$t; fi
-  done
-  echo "$best"
-}
+. "$repo/tests/runtime/growth.sh"
 
-peak_kb() {
-  (cd "$1" && RIDGUN_NO_CACHE=1 exec "$ridgunc" build main.ridgun -o mem.out --quiet > mem.log 2>&1) &
-  pid=$!
-  top=0
-  while kill -0 "$pid" 2> /dev/null; do
-    for q in $pid $(pgrep -P "$pid" 2> /dev/null); do
-      v=$(awk '/VmHWM/{print $2}' "/proc/$q/status" 2> /dev/null)
-      case $v in ''|*[!0-9]*) ;; *) [ "$v" -gt "$top" ] && top=$v ;; esac
-    done
-    sleep 0.05
-  done
-  wait "$pid" || top=0
-  echo "$top"
-}
+# The check of n functions of the bundle, under the counter that `under` names (growth.sh).
+each() { [ -d "$tmp/l$1" ] || gen_lib "$1" "$tmp/l$1"; cd "$tmp/l$1" && RIDGUN_NO_CACHE=1 exec $under "$ridgunc" check main.ridgun; }
 
 failed=0
-gen_lib 200 l200
 gen_lib 400 l400
 
-ts=$(parse_ms l200)
-tl=$(parse_ms l400)
-if [ "$ts" -eq 0 ] || [ "$tl" -eq 0 ]; then
-  echo "FAIL  rewrites, speed: a build failed or printed no time (200: $ts ms, 400: $tl ms)"; tail -5 l200/prog.log l400/prog.log; failed=1
-elif [ "$tl" -le $((ts * 3 + 300)) ]; then
-  echo "ok    rewrites, speed: 400 functions take $tl ms, 200 take $ts ms"
-else
-  echo "FAIL  rewrites, speed: 400 functions take $tl ms, over 3 times the $ts ms of 200 plus 300 ms"; failed=1
-fi
+if grows "instructions each" 200 500000000; then echo "ok    rewrites, speed, instructions: $grown"; else echo "FAIL  rewrites, speed, instructions: $grown"; failed=1; fi
+(cd l400 && RIDGUN_NO_CACHE=1 timeout 600 "$ridgunc" build main.ridgun -o prog --quiet > prog.log 2>&1) || { echo "FAIL  rewrites: the build of 400 functions"; tail -5 l400/prog.log; failed=1; }
 
 out=$(timeout 60 l400/prog 2>&1)
 if [ "$out" = "161200" ]; then
@@ -105,15 +77,7 @@ else
   echo "FAIL  rewrites, result and context: the program printed '$out', not 161200"; failed=1
 fi
 
-ks=$(peak_kb l200)
-kl=$(peak_kb l400)
-if [ "$ks" -eq 0 ] || [ "$kl" -eq 0 ]; then
-  echo "FAIL  rewrites, memory: a build failed ($ks KB, $kl KB)"; failed=1
-elif [ "$kl" -le $((ks * 3 + 100000)) ]; then
-  echo "ok    rewrites, memory: 400 functions take $kl KB, 200 take $ks KB"
-else
-  echo "FAIL  rewrites, memory: 400 functions take $kl KB, over 3 times the $ks KB of 200 plus 100 MB"; failed=1
-fi
+if grows "peak_kb each" 200 4096; then echo "ok    rewrites, memory, peak in KB: $grown"; else echo "FAIL  rewrites, memory, peak in KB: $grown"; failed=1; fi
 
 (cd l400 && timeout 600 "$ridgunc" build main.ridgun -o prog_x --quiet --target x86_64-elf > bx.log 2>&1)
 rx=$(timeout 60 l400/prog_x 2>&1)

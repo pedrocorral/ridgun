@@ -5,93 +5,86 @@
 # aspect: speed, result, memory, neighbours
 # Six of these measures found FINDINGS B28 (the module pass read every name for each call and
 # each module) in the gate of 1.1.26: family 4 000 took 73.7 s, long names 4 000 took 301 s.
-# The time of the phase "parse" grows with the size of the program, not with its square.
-# Two programs are built at a size N and at 2N; the phase "parse" of the second takes at most
-# 3 times the first plus 300 ms (twice the work, with room for noise), and each program prints
-# the right number.
-#   1. A family of functions whose names start with the same word (`calc s1`, `calc s2`, ...),
-#      each with three clauses and `let` statements that call the one before: 2000 and 4000.
-#   2. A program that imports N modules of 20 functions each: 200 and 400 import lines.
-#   3. N types in 20 modules (constructors, records, other names for Int): 2000 and 4000.
-#   4. A family of functions with long names that differ only in the middle (the first 24 and
-#      the last 24 characters are the same in all), declared in the order of their texts:
-#      2000 and 4000. Names that come in order made a list of a tree that was not kept
-#      level, and names alike made one of a tree ordered by a number made of a part of the
-#      name (15 s for 4000). The map of names is a level tree in the order of the texts
-#      (names.ridgun, 1.0.80): its depth does not depend on the names.
-#   5. The phase "typecheck and analysis" of a family of functions that go through the parts of
-#      the type checker joined with alternatives in 1.1.7 (FR-COMP-038 AC 17): a constructor
-#      pattern, a function given as a parameter and called, a lambda, a generic function, a
-#      field written with `with`, statements that bind names, a call with a list of
-#      arguments: 1000 and 2000. The same bound of time; and the peak memory of the compiler
-#      for 2000 is at most 3 times the one for 1000 plus 100 MB.
-#   6. A program that reaches the functions of N modules through a module that offers them
-#      all with `export`, each call naming its function without the module: 200 and 400
-#      modules. Every name is found by the lookups of the parser that 1.1.8 joined with
-#      alternatives (FR-COMP-038 AC 17): the module itself, its imports, then what they offer.
-#      The same bound of time on the phase "parse", and of memory as in 5.
-#   7. A family of functions whose alternatives end with an alternative that takes every value,
-#      a name and a tuple of names, nested two levels deep and followed by an alternative of the
-#      outer level (FR-COMP-038 Alternatives 13, 1.1.9): 1000 and 2000. The parser
-#      asks of each alternative whether its pattern takes every value. The same bound of time on
-#      the phase "parse", and of memory as in 5; the program prints the sum and the value of the
-#      outer alternative (1.1.8 stopped at run time there).
-#   8. A family of functions whose guards take several lines, follow statements, nest and end
-#      by the column of the next line, one line leaving two levels at once (FR-COMP-041,
-#      1.1.11): 1000 and 2000. The lexer reads the column of every line. The same bound of time
-#      on the phase "parse", and of memory as in 5; the program prints the sum.
+# The reading of a program grows with its size, not with its square. Each case below is a program
+# made at a size n; `ridgunc check` of it (the loader with the lexer, the module pass and the
+# rewrites, the checker) runs at n, 2n and 3n, and its instructions and its peak resident memory
+# grow by two steps, the second under 1.2 times the first (tests/runtime/growth.sh, ASSUMPTIONS
+# A35). `measure` at the end gives each case its n for the instructions, its n for the memory (larger:
+# a structure that grows by doubling makes uneven steps at small sizes), and a size whose program
+# prints the right number. A case names the phase it was written for; the check holds the phases
+# before it too.
+#   1. A family of functions whose names start with the same word (`calc s1`, `calc s2`, ...), each
+#      with three clauses and `let` statements that call the one before.
+#   2. A program that imports N modules of 20 functions each.
+#   3. N types in 20 modules (constructors, records, other names for Int).
+#   4. A family of functions with long names that differ only in the middle (the first 24 and the
+#      last 24 characters are the same in all), declared in the order of their texts. Names that
+#      come in order made a list of a tree that was not kept level, and names alike made one of a
+#      tree ordered by a number made of a part of the name (15 s for 4000). The map of names is a
+#      level tree in the order of the texts (names.ridgun, 1.0.80): its depth does not depend on the
+#      names.
+#   5. The phase "typecheck and analysis" of a family of functions that go through the parts of the
+#      type checker joined with alternatives in 1.1.7 (FR-COMP-038 AC 17): a constructor pattern, a
+#      function given as a parameter and called, a lambda, a generic function, a field written with
+#      `with`, statements that bind names, a call with a list of arguments.
+#   6. A program that reaches the functions of N modules through a module that offers them all with
+#      `export`, each call naming its function without the module. Every name is found by the
+#      lookups of the parser that 1.1.8 joined with alternatives (FR-COMP-038 AC 17): the module
+#      itself, its imports, then what they offer.
+#   7. A family of functions whose alternatives end with an alternative that takes every value, a
+#      name and a tuple of names, nested two levels deep and followed by an alternative of the outer
+#      level (FR-COMP-038 Alternatives 13, 1.1.9). The parser asks of each alternative whether its
+#      pattern takes every value. The program prints the sum and the value of the outer alternative
+#      (1.1.8 stopped at run time there).
+#   8. A family of functions whose guards take several lines, follow statements, nest and end by the
+#      column of the next line, one line leaving two levels at once (FR-COMP-041, 1.1.11). The lexer
+#      reads the column of every line. The program prints the sum.
 #   9. The lexer (phase "load source and imports", which tokenizes each file since 1.1.40, ADR-0036;
-#      "tokenize" up to 1.1.39) of the programs of 8 at 2000 and 4000, and of 1: the same bound of
-#      time, and the 4000 of 8 within 2000 ms (FINDINGS B27: the layout pass of the lexer put
-#      each end of a level under the line breaks written before it, and 1.1.19 spent 7.3 s on
-#      the 2000 of 8; the breaks are now held back, `lay newlines`).
-#  10. The phase "typecheck and analysis" of a family of functions where declared types meet an
-#      Int they embed and a constructor two types have (TASK-0116 step 5, `agree`): 1000 and 2000.
-#      The same bound of time, and of memory as in 5; the program prints the total.
-#  11. The lexer ("load source and imports") on one line of N numbers in a list: 2000 and 4000 (ADR-0034: the lexer
-#      gives each token of a line its column, counted from the token before it, so a line costs
-#      its length and not its square; the newline keeps the places of its line). The same bound
-#      of time, and of memory as in 5; the program prints the sum.
-#  12. The phase "parse" of one line of N calls in a list: 2000 and 4000 (ADR-0034: each call keeps
-#      the tokens where it is written, and its place is found in them only for an error; a place
-#      found for each call would cost the rest of the line each time). The same bound of time, and
-#      of memory as in 5; the program prints the sum.
+#      "tokenize" up to 1.1.39) of the programs of 8 and of 1: the 4000 of 8 within 2000 ms of that
+#      phase (FINDINGS B27: the layout pass of the lexer put each end of a level under the line
+#      breaks written before it, and 1.1.19 spent 7.3 s on the 2000 of 8; the breaks are now held
+#      back, `lay newlines`).
+#  10. The phase "typecheck and analysis" of a family of functions where declared types meet an Int
+#      they embed and a constructor two types have (TASK-0116 step 5, `agree`). The program prints
+#      the total.
+#  11. The lexer ("load source and imports") on one line of N numbers in a list (ADR-0034: the lexer
+#      gives each token of a line its column, counted from the token before it, so a line costs its
+#      length and not its square; the newline keeps the places of its line). The program prints the
+#      sum.
+#  12. The phase "parse" of one line of N calls in a list (ADR-0034: each call keeps the tokens
+#      where it is written, and its place is found in them only for an error; a place found for each
+#      call would cost the rest of the line each time). The program prints the sum.
 #  13. The phase "typecheck and analysis" of N functions whose lines are applications, nested and
-#      side by side: 1000 and 2000 (ADR-0035: each one is checked inside the place where it is
-#      written, `EAt`, and the place is found only for an error). The same bound of time, and of
-#      memory as in 5; the program prints the total.
-#  14. The phase "parse" of N functions whose lines call names written with their module, an operator
-#      of several parts through the alias of its module included (`m.scale x by 2`, `g.clamp x
-#      between 0 and 10`, `m.scale twice x`): 1000 and 2000 (1.1.38, FINDINGS E18, A57: the reader
-#      puts the names of the module written before a word in the table of each reading, `rd
-#      qualified entries`). The same bound of time, and of memory as in 5; the program prints the sum.
+#      side by side (ADR-0035: each one is checked inside the place where it is written, `EAt`, and
+#      the place is found only for an error). The program prints the total.
+#  14. The phase "parse" of N functions whose lines call names written with their module, an
+#      operator of several parts through the alias of its module included (`m.scale x by 2`,
+#      `g.clamp x between 0 and 10`, `m.scale twice x`) (1.1.38, FINDINGS E18, A57: the reader puts
+#      the names of the module written before a word in the table of each reading, `rd qualified
+#      entries`). The program prints the sum.
 #  15. The phase "load source and imports" of a program of N modules that each import the package
-#      `kit` (its bundle and its folder in .stable/deps) and its module `kit/server/srv` by path:
-#      100 and 200 modules (ADR-0030 point 6, 1.1.39: the loader finds the file of each import
-#      before it decides, and keeps the place of an import so that it looks for it once). The same
-#      bound of time, and of memory as in 5; the program prints the total.
-#  16. The phase "load source and imports" of a program of N files that each import a module one
-#      of their own sections declares: 100 and 200 files (1.1.41, FINDINGS A132: the loader reads the
-#      project, then answers each import the project has no file for by the module of its name, by a
-#      map, not by a walk of every answer for every import). The same bound of time, and of memory as
-#      in 5; the program prints the total.
+#      `kit` (its bundle and its folder in .stable/deps) and its module `kit/server/srv` by path
+#      (ADR-0030 point 6, 1.1.39: the loader finds the file of each import before it decides, and
+#      keeps the place of an import so that it looks for it once). The program prints the total.
+#  16. The phase "load source and imports" of a program of N files that each import a module one of
+#      their own sections declares (1.1.41, FINDINGS A132: the loader reads the project, then
+#      answers each import the project has no file for by the module of its name, by a map, not by a
+#      walk of every answer for every import). The program prints the total.
 #  17. The phase "parse" of N record types of two fields, each field written after its record in a
-#      function (`(r a1) + (r b1)`): 1000 and 2000 (1.1.42, FINDINGS A136: the fields of the program
-#      are names of the reading, in the table of every reading, `scope field entries`). The same
-#      bound of time, and of memory as in 5; the program prints the value of the last function.
-#  18. The phase "parse" of one line of N calls in parentheses joined by `+`: 1000 and 2000 (1.1.42,
-#      FINDINGS B29: a reading takes the words of its items and not those in parentheses, which are
-#      read by their own reading; 1.1.41 spent 2.4 s on 1000 and 10.2 s on 2000). The same bound of
-#      time, and of memory as in 5; the program prints the sum.
+#      function (`(r a1) + (r b1)`) (1.1.42, FINDINGS A136: the fields of the program are names of
+#      the reading, in the table of every reading, `scope field entries`). The program prints the
+#      value of the last function.
+#  18. The phase "parse" of one line of N calls in parentheses joined by `+` (1.1.42, FINDINGS B29:
+#      a reading takes the words of its items and not those in parentheses, which are read by their
+#      own reading; 1.1.41 spent 2.4 s on 1000 and 10.2 s on 2000). The program prints the sum.
 #  19. The phase "parse" of N functions whose signatures, patterns and bodies are groups of every
 #      kind: a tuple and a list in a type, a tuple, a cons and a constructor in parentheses as
-#      patterns, a list, a tuple and calls in parentheses in the body: 1000 and 2000 (1.1.47,
-#      FR-COMP-041 point 10, FINDINGS A140: every reader of a group asks for its closer). The same
-#      bound of time, and of memory as in 5; the program prints the total.
-#  20. The phase "parse" of N `arch ::` functions, each with a portable definition and a variant whose
-#      body is a block of two lines: 200 and 400 (1.1.48, FINDINGS A142: every line the expansion
-#      writes has a newline with places, `newline from`, `cpu variant calls`). The same bound of time,
-#      and of memory as in 5; the program prints the total.
+#      patterns, a list, a tuple and calls in parentheses in the body (1.1.47, FR-COMP-041 point 10,
+#      FINDINGS A140: every reader of a group asks for its closer). The program prints the total.
+#  20. The phase "parse" of N `arch ::` functions, each with a portable definition and a variant
+#      whose body is a block of two lines (1.1.48, FINDINGS A142: every line the expansion writes
+#      has a newline with places, `newline from`, `cpu variant calls`). The program prints the
+#      total.
 # Why (docs/compiler/FINDINGS.md B4, B5, B7), all in `parser.ridgun` up to 1.0.67:
 #   - The arities of the program were kept by the first word of their names, and each function
 #     tried every entry that started with one of its words: 4000 functions of one family spent
@@ -102,9 +95,17 @@
 #     0.2 GB and 1.2 s now).
 #   - Each type, field and constructor read the whole list of the types to learn whether
 #     another module declares the same name (B25): 2000 types spent 2.1 s there.
+# Found by the growth of 16 and 20 (FINDINGS E73 and E72, 1.1.68.51):
+#   - Each name of a body asked every module of a tier of its module whether it declares the name:
+#     the main file of 16, which imports the N files and says their N names, cost N × N. The tier
+#     and the modules that declare the name now meet by a walk of the smaller set.
+#   - The check of the operations of the processor gave each unit the choice of a variant for every
+#     operation of the program: N `arch ::` functions cost N × N. A unit holds the choices of the
+#     operations it reaches.
 # Run from the repository root:  sh tests/runtime/run-parse-time.sh
 set -u
 ulimit -v 6000000
+repo=$PWD
 ridgunc=${RIDGUNC:-$PWD/bin/ridgunc}
 case $ridgunc in /*) ;; *) ridgunc=$PWD/$ridgunc ;; esac
 RIDGUN_JOBS=${RIDGUN_JOBS:-4}; export RIDGUN_JOBS
@@ -628,268 +629,71 @@ groups_total() {
   awk -v n="$1" 'BEGIN { print 9 * n + n * (n + 1) / 2 }'
 }
 
-parse_ms() {
-  phase=${4:-parse}
-  best=0
-  for try in 1 2; do
-    (cd "$1" && timeout 600 "$ridgunc" build "$2" -o "$3" --quiet --timings > "$3.log" 2>&1) || { echo 0; return; }
-    t=$(sed -n "s/.*\[ridgunc timings\] $phase: \([0-9]*\) ms.*/\1/p" "$1/$3.log" | head -1)
-    case $t in ''|*[!0-9]*) echo 0; return ;; esac
-    if [ "$best" -eq 0 ] || [ "$t" -lt "$best" ]; then best=$t; fi
-  done
-  echo "$best"
+. "$repo/tests/runtime/growth.sh"
+
+# The folder of the program of a case at a size, made once; the program is its main.ridgun. The
+# generators of one file are given the file, the others the folder.
+made() {
+  d=$tmp/$1/$2
+  [ -f "$d/main.ridgun" ] && return 0
+  mkdir -p "$d"
+  case $1 in
+    family|middle|checks|meets|ends|layout|long|calls|placed) "gen_$1" "$2" "$d/main.ridgun" ;;
+    *) "gen_$1" "$2" "$d" ;;
+  esac
 }
+
+# The check of the program of the case `$case` at a size, under the counter `under` names (growth.sh):
+# the loader with the lexer, the module pass and the rewrites, the checker; no lowering, no LLVM.
+each() { made "$case" "$1" && cd "$tmp/$case/$1" && RIDGUN_NO_CACHE=1 exec $under "$ridgunc" check main.ridgun; }
 
 failed=0
 
-# check <what> <small n> <large n> <small ms> <large ms> <log of the small build> <log of the large build>
-check() {
-  if [ "$4" -eq 0 ] || [ "$5" -eq 0 ]; then
-    echo "FAIL  parse time, $1: a build failed or printed no time ($2: $4 ms, $3: $5 ms)"
-    cat "$6" "$7"
-    failed=1
-  elif [ "$5" -le $(($4 * 3 + 300)) ]; then
-    echo "ok    parse time, $1: $3 take $5 ms, $2 take $4 ms"
+# measure <what> <case> <n of the instructions> <m of the memory> <size r> <what the program of r prints>
+measure() {
+  case=$2
+  if grows "instructions each" "$3" 500000000; then echo "ok    parse time, $1, instructions: $grown"; else echo "FAIL  parse time, $1, instructions: $grown"; failed=1; fi
+  if grows "peak_kb each" "$4" 4096; then echo "ok    parse time, $1, peak in KB: $grown"; else echo "FAIL  parse time, $1, peak in KB: $grown"; failed=1; fi
+  made "$2" "$5"
+  d=$tmp/$2/$5
+  (cd "$d" && RIDGUN_NO_CACHE=1 timeout 600 "$ridgunc" build main.ridgun -o prog --quiet > build.log 2>&1)
+  out=$(timeout 60 "$d/prog" 2>&1)
+  if [ "$out" = "$6" ]; then
+    echo "ok    parse time, $1: the program of $5 prints $6"
   else
-    echo "FAIL  parse time, $1: $3 take $5 ms, over 3 times the $4 ms of $2 plus 300 ms"
+    echo "FAIL  parse time, $1: the program of $5 printed '$(printf %s "$out" | head -c 200)', not $6"; head -c 400 "$d/build.log"
     failed=1
   fi
 }
 
-# prints <what> <program> <expected output>
-prints() {
-  out=$(timeout 60 "$2" 2>&1)
-  if [ "$out" = "$3" ]; then
-    echo "ok    parse time, $1: the program prints $3"
-  else
-    echo "FAIL  parse time, $1: the program printed '$out', not $3"
-    failed=1
-  fi
-}
+measure "functions of one family" family 125 2000 4000 3999
+measure "import lines" modules 40 200 400 23
+measure "types in modules" types 700 2000 4000 7
+measure "long names that differ in the middle" middle 250 2000 4000 4000
+measure "type check of clauses, lambdas, generic calls and fields" checks 125 1000 2000 "$(checks_total 2000)"
+measure "type check where declared types meet what they embed" meets 280 4000 2000 "$(meets_total 2000)"
+measure "names offered by export" exports 40 200 400 "$(exports_total 400)"
+measure "alternatives that end with a name" ends 75 1000 2000 "$(ends_total 2000)"
+measure "options ended by the column of a line" layout 100 1000 2000 "$(layout_total 2000)"
+measure "one line of many numbers" long 10000 20000 4000 8002000
+measure "one line of many calls" calls 2000 16000 4000 8006000
+measure "type check of lines that keep their place" placed 135 1000 2000 "$(placed_total 2000)"
+measure "names written with their module" qual 250 1000 2000 224000
+measure "imports of one package by its bundle and its path" pkg 60 400 200 3600
+measure "imports that modules of sections answer" sections 60 400 200 400
+measure "fields written after their records" fields 350 1000 2000 3
+measure "calls in parentheses joined by an operator" paren_sum 450 1000 2000 2003000
+measure "groups that ask for their closers" groups 100 1000 2000 "$(groups_total 2000)"
+measure "arch functions whose lines have places" arch 125 800 400 "$(arch_total 400)"
 
-mkdir family
-gen_family 2000 family/small.ridgun
-gen_family 4000 family/large.ridgun
-ts=$(parse_ms family small.ridgun small)
-tl=$(parse_ms family large.ridgun large)
-check "functions of one family" 2000 4000 "$ts" "$tl" family/small.log family/large.log
-prints "functions of one family" family/large 3999
-
-gen_modules 200 mods200
-gen_modules 400 mods400
-ts=$(parse_ms mods200 main.ridgun prog)
-tl=$(parse_ms mods400 main.ridgun prog)
-check "import lines" 200 400 "$ts" "$tl" mods200/prog.log mods400/prog.log
-prints "import lines" mods400/prog 23
-
-gen_types 2000 types2000
-gen_types 4000 types4000
-ts=$(parse_ms types2000 main.ridgun prog)
-tl=$(parse_ms types4000 main.ridgun prog)
-check "types in modules" 2000 4000 "$ts" "$tl" types2000/prog.log types4000/prog.log
-prints "types in modules" types4000/prog 7
-
-mkdir middle
-gen_middle 2000 middle/small.ridgun
-gen_middle 4000 middle/large.ridgun
-ts=$(parse_ms middle small.ridgun small)
-tl=$(parse_ms middle large.ridgun large)
-check "long names that differ in the middle" 2000 4000 "$ts" "$tl" middle/small.log middle/large.log
-prints "long names that differ in the middle" middle/large 4000
-
-mkdir checks
-gen_checks 1000 checks/small.ridgun
-gen_checks 2000 checks/large.ridgun
-ts=$(parse_ms checks small.ridgun small "typecheck and analysis")
-tl=$(parse_ms checks large.ridgun large "typecheck and analysis")
-check "type check of clauses, lambdas, generic calls and fields" 1000 2000 "$ts" "$tl" checks/small.log checks/large.log
-prints "type check of clauses, lambdas, generic calls and fields" checks/large "$(checks_total 2000)"
-
-# peak_kb <dir> <file>: the highest resident memory of the compiler building <file>, in KB;
-# 0 when the build fails. The cache of executables is off (RIDGUN_NO_CACHE): `parse_ms` builds with
-# --timings, which has no cache, so a compiler that had built the same program in an earlier run gave
-# a copy here, 0 KB for the first program ("a build failed") and the memory of a copy for the second
-# (found with 1.1.11, whose compiler had built these programs before the gate).
-peak_kb() {
-  (cd "$1" && RIDGUN_NO_CACHE=1 exec "$ridgunc" build "$2" -o mem.out --quiet > mem.log 2>&1) &
-  pid=$!
-  top=0
-  while kill -0 "$pid" 2> /dev/null; do
-    for q in $pid $(pgrep -P "$pid" 2> /dev/null); do
-      v=$(awk '/VmHWM/{print $2}' "/proc/$q/status" 2> /dev/null)
-      case $v in ''|*[!0-9]*) ;; *) [ "$v" -gt "$top" ] && top=$v ;; esac
-    done
-    sleep 0.05
-  done
-  wait "$pid" || top=0
-  echo "$top"
-}
-# memory <what> <small n> <large n> <small KB> <large KB>
-memory() {
-  if [ "$4" -eq 0 ] || [ "$5" -eq 0 ]; then
-    echo "FAIL  $1 memory: a build failed ($4 KB, $5 KB)"
-    failed=1
-  elif [ "$5" -le $(($4 * 3 + 100000)) ]; then
-    echo "ok    $1 memory: $3 take $5 KB, $2 take $4 KB"
-  else
-    echo "FAIL  $1 memory: $3 take $5 KB, over 3 times the $4 KB of $2 plus 100 MB"
-    failed=1
-  fi
-}
-memory "type check" 1000 2000 "$(peak_kb checks small.ridgun)" "$(peak_kb checks large.ridgun)"
-
-# 10. Where two types meet (TASK-0116 step 5, 1.1.27): each meeting of a declared type and an Int it
-# embeds, or of a constructor two types have and one of them, is one `unify` with the table of
-# declarations (`agree`); the phase "typecheck and analysis" grows with the program, as in 5.
-mkdir meets
-gen_meets 1000 meets/small.ridgun
-gen_meets 2000 meets/large.ridgun
-ts=$(parse_ms meets small.ridgun small "typecheck and analysis")
-tl=$(parse_ms meets large.ridgun large "typecheck and analysis")
-check "type check where declared types meet what they embed" 1000 2000 "$ts" "$tl" meets/small.log meets/large.log
-prints "type check where declared types meet what they embed" meets/large "$(meets_total 2000)"
-memory "where declared types meet" 1000 2000 "$(peak_kb meets small.ridgun)" "$(peak_kb meets large.ridgun)"
-
-gen_exports 200 exp200
-gen_exports 400 exp400
-ts=$(parse_ms exp200 main.ridgun prog)
-tl=$(parse_ms exp400 main.ridgun prog)
-check "names offered by export" 200 400 "$ts" "$tl" exp200/prog.log exp400/prog.log
-prints "names offered by export" exp400/prog "$(exports_total 400)"
-memory "names offered by export" 200 400 "$(peak_kb exp200 main.ridgun)" "$(peak_kb exp400 main.ridgun)"
-
-mkdir ends
-gen_ends 1000 ends/small.ridgun
-gen_ends 2000 ends/large.ridgun
-ts=$(parse_ms ends small.ridgun small)
-tl=$(parse_ms ends large.ridgun large)
-check "alternatives that end with a name" 1000 2000 "$ts" "$tl" ends/small.log ends/large.log
-prints "alternatives that end with a name" ends/large "$(ends_total 2000)"
-memory "alternatives that end with a name" 1000 2000 "$(peak_kb ends small.ridgun)" "$(peak_kb ends large.ridgun)"
-
-mkdir layout
-gen_layout 1000 layout/small.ridgun
-gen_layout 2000 layout/large.ridgun
-ts=$(parse_ms layout small.ridgun small)
-tl=$(parse_ms layout large.ridgun large)
-check "options ended by the column of a line" 1000 2000 "$ts" "$tl" layout/small.log layout/large.log
-prints "options ended by the column of a line" layout/large "$(layout_total 2000)"
-memory "options ended by the column of a line" 1000 2000 "$(peak_kb layout small.ridgun)" "$(peak_kb layout large.ridgun)"
-
-# 9. The lexer (FINDINGS B27): the cases above measure "parse" only, and up to 1.1.19 the layout
-# pass of the lexer took 7.3 s of "tokenize" for the 2000 functions of 8. Since 1.1.40 each file is
-# tokenized by the loader (ADR-0036), so the lexer is in the phase "load source and imports".
-gen_layout 4000 layout/huge.ridgun
-ts=$(parse_ms layout large.ridgun large "load source and imports")
-tl=$(parse_ms layout huge.ridgun huge "load source and imports")
-check "tokenize, options ended by the column of a line" 2000 4000 "$ts" "$tl" layout/large.log layout/huge.log
-if [ "$tl" -gt 0 ] && [ "$tl" -le 2000 ]; then
-  echo "ok    parse time, tokenize of 4000 functions with options: $tl ms (at most 2000)"
-else
-  echo "FAIL  parse time, tokenize of 4000 functions with options: $tl ms (at most 2000)"
-  failed=1
-fi
-ts=$(parse_ms family small.ridgun small "load source and imports")
-tl=$(parse_ms family large.ridgun large "load source and imports")
-check "tokenize, functions of one family (no options)" 2000 4000 "$ts" "$tl" family/small.log family/large.log
-
-# 11. One line of many tokens (ADR-0034).
-mkdir long
-gen_long 2000 long/small.ridgun
-gen_long 4000 long/large.ridgun
-ts=$(parse_ms long small.ridgun small "load source and imports")
-tl=$(parse_ms long large.ridgun large "load source and imports")
-check "tokenize, one line of many numbers" 2000 4000 "$ts" "$tl" long/small.log long/large.log
-prints "one line of many numbers" long/large "8002000"
-memory "one line of many numbers" 2000 4000 "$(peak_kb long small.ridgun)" "$(peak_kb long large.ridgun)"
-
-# 12. One line of many calls (ADR-0034).
-mkdir calls
-gen_calls 2000 calls/small.ridgun
-gen_calls 4000 calls/large.ridgun
-ts=$(parse_ms calls small.ridgun small)
-tl=$(parse_ms calls large.ridgun large)
-check "one line of many calls" 2000 4000 "$ts" "$tl" calls/small.log calls/large.log
-prints "one line of many calls" calls/large "8006000"
-memory "one line of many calls" 2000 4000 "$(peak_kb calls small.ridgun)" "$(peak_kb calls large.ridgun)"
-
-# 13. Lines that keep the place where they are written (ADR-0035).
-mkdir placed
-gen_placed 1000 placed/small.ridgun
-gen_placed 2000 placed/large.ridgun
-ts=$(parse_ms placed small.ridgun small "typecheck and analysis")
-tl=$(parse_ms placed large.ridgun large "typecheck and analysis")
-check "type check of lines that keep their place" 1000 2000 "$ts" "$tl" placed/small.log placed/large.log
-prints "type check of lines that keep their place" placed/large "$(placed_total 2000)"
-memory "lines that keep their place" 1000 2000 "$(peak_kb placed small.ridgun)" "$(peak_kb placed large.ridgun)"
-
-# 14. Names written with their module (1.1.38, FINDINGS E18, A57).
-gen_qual 1000 qual1000
-gen_qual 2000 qual2000
-ts=$(parse_ms qual1000 main.ridgun prog)
-tl=$(parse_ms qual2000 main.ridgun prog)
-check "names written with their module" 1000 2000 "$ts" "$tl" qual1000/prog.log qual2000/prog.log
-prints "names written with their module" qual2000/prog 224000
-memory "names written with their module" 1000 2000 "$(peak_kb qual1000 main.ridgun)" "$(peak_kb qual2000 main.ridgun)"
-
-# 15. Many modules that import one package by its bundle and by a path (1.1.39, FINDINGS A119).
-gen_pkg 100 pkg100
-gen_pkg 200 pkg200
-ts=$(parse_ms pkg100 main.ridgun prog "load source and imports")
-tl=$(parse_ms pkg200 main.ridgun prog "load source and imports")
-check "imports of one package by its bundle and its path" 100 200 "$ts" "$tl" pkg100/prog.log pkg200/prog.log
-prints "imports of one package by its bundle and its path" pkg200/prog 3600
-memory "imports of one package by its bundle and its path" 100 200 "$(peak_kb pkg100 main.ridgun)" "$(peak_kb pkg200 main.ridgun)"
-
-# 16. Imports that modules of the project answer, declared in sections of the files that import them:
-# the loader reads the project, then answers each such import by the module of its name, with no
-# search in the packages (1.1.41, FINDINGS A132). Each file has two sections and one such import.
-gen_sections 100 sec100
-gen_sections 200 sec200
-ts=$(parse_ms sec100 main.ridgun prog "load source and imports")
-tl=$(parse_ms sec200 main.ridgun prog "load source and imports")
-check "imports that modules of sections answer" 100 200 "$ts" "$tl" sec100/prog.log sec200/prog.log
-prints "imports that modules of sections answer" sec200/prog 400
-memory "imports that modules of sections answer" 100 200 "$(peak_kb sec100 main.ridgun)" "$(peak_kb sec200 main.ridgun)"
-
-# 17. Fields written after their records: every field is a name of the reading (1.1.42, FINDINGS A136).
-gen_fields 1000 fld1000
-gen_fields 2000 fld2000
-ts=$(parse_ms fld1000 main.ridgun prog)
-tl=$(parse_ms fld2000 main.ridgun prog)
-check "fields written after their records" 1000 2000 "$ts" "$tl" fld1000/prog.log fld2000/prog.log
-prints "fields written after their records" fld2000/prog 3
-memory "fields written after their records" 1000 2000 "$(peak_kb fld1000 main.ridgun)" "$(peak_kb fld2000 main.ridgun)"
-
-# 18. Calls in parentheses joined by an operator on one line: each group is read by its own reading,
-# and its words are not in the table of the line (1.1.42, FINDINGS B29).
-gen_paren_sum 1000 psum1000
-gen_paren_sum 2000 psum2000
-ts=$(parse_ms psum1000 main.ridgun prog)
-tl=$(parse_ms psum2000 main.ridgun prog)
-check "calls in parentheses joined by an operator" 1000 2000 "$ts" "$tl" psum1000/prog.log psum2000/prog.log
-prints "calls in parentheses joined by an operator" psum2000/prog 2003000
-memory "calls in parentheses joined by an operator" 1000 2000 "$(peak_kb psum1000 main.ridgun)" "$(peak_kb psum2000 main.ridgun)"
-
-# 19. Groups of every kind in signatures, patterns and bodies: each reader asks for its closer
-# (1.1.47, FR-COMP-041 point 10, FINDINGS A140).
-gen_groups 1000 grp1000
-gen_groups 2000 grp2000
-ts=$(parse_ms grp1000 main.ridgun prog)
-tl=$(parse_ms grp2000 main.ridgun prog)
-check "groups that ask for their closers" 1000 2000 "$ts" "$tl" grp1000/prog.log grp2000/prog.log
-prints "groups that ask for their closers" grp2000/prog "$(groups_total 2000)"
-memory "groups that ask for their closers" 1000 2000 "$(peak_kb grp1000 main.ridgun)" "$(peak_kb grp2000 main.ridgun)"
-
-# 20. `arch ::` functions with a variant whose body is a block: the expansion gives every line it
-# writes a newline with places (1.1.48, FINDINGS A142, ADR-0034).
-gen_arch 200 arch200
-gen_arch 400 arch400
-ts=$(parse_ms arch200 main.ridgun prog)
-tl=$(parse_ms arch400 main.ridgun prog)
-check "arch functions whose lines have places" 200 400 "$ts" "$tl" arch200/prog.log arch400/prog.log
-prints "arch functions whose lines have places" arch400/prog "$(arch_total 400)"
-memory "arch functions whose lines have places" 200 400 "$(peak_kb arch200 main.ridgun)" "$(peak_kb arch400 main.ridgun)"
+# 9. The lexer of the 4000 functions of 8 within 2000 ms of the phase "load source and imports"
+# (FINDINGS B27: 1.1.19 spent 7.3 s on the 2000 of 8): a bound of the time itself, read once.
+made layout 4000
+lex=$(cd "$tmp/layout/4000" && RIDGUN_NO_CACHE=1 timeout 600 "$ridgunc" build main.ridgun -o lex --quiet --timings 2>&1 | sed -n 's/.*\[ridgunc timings\] load source and imports: \([0-9]*\) ms.*/\1/p' | head -1)
+case $lex in
+  ''|*[!0-9]*) echo "FAIL  parse time, tokenize of 4000 functions with options: no time of the phase"; failed=1 ;;
+  *) if [ "$lex" -le 2000 ]; then echo "ok    parse time, tokenize of 4000 functions with options: $lex ms (at most 2000)"; else echo "FAIL  parse time, tokenize of 4000 functions with options: $lex ms (at most 2000)"; failed=1; fi ;;
+esac
 
 cd /
 [ "$failed" -eq 0 ] && echo "the parse time grows with the size of the program"
