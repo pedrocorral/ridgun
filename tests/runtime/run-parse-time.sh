@@ -85,6 +85,8 @@
 #      whose body is a block of two lines (1.1.48, FINDINGS A142: every line the expansion writes
 #      has a newline with places, `newline from`, `cpu variant calls`). The program prints the
 #      total.
+#  21. One call nested N deep in parentheses, `grow (grow (... (grow xs)))` (1.1.68.52, FINDINGS
+#      E79: each `(` walked its group to the end for a `=>`). The program prints the length.
 # Why (docs/compiler/FINDINGS.md B4, B5, B7), all in `parser.ridgun` up to 1.0.67:
 #   - The arities of the program were kept by the first word of their names, and each function
 #     tried every entry that started with one of its words: 4000 functions of one family spent
@@ -95,13 +97,17 @@
 #     0.2 GB and 1.2 s now).
 #   - Each type, field and constructor read the whole list of the types to learn whether
 #     another module declares the same name (B25): 2000 types spent 2.1 s there.
-# Found by the growth of 16 and 20 (FINDINGS E73 and E72, 1.1.68.51):
+# Found by the growth of 16 and 20 (FINDINGS E73 and E72, 1.1.68.51), and of the nested call of
+# tests/runtime/run-lowering-size.sh (E79, 1.1.68.52, case 21 here):
 #   - Each name of a body asked every module of a tier of its module whether it declares the name:
 #     the main file of 16, which imports the N files and says their N names, cost N × N. The tier
 #     and the modules that declare the name now meet by a walk of the smaller set.
 #   - The check of the operations of the processor gave each unit the choice of a variant for every
 #     operation of the program: N `arch ::` functions cost N × N. A unit holds the choices of the
 #     operations it reaches.
+#   - Each `(` walked its group to its `)` to learn whether a `=>` makes it a lambda: a call nested
+#     N deep cost N × N. The first item of a group, read as an expression, says when to ask: only a
+#     group whose item ends at neither its `)` nor a `,` is asked.
 # Run from the repository root:  sh tests/runtime/run-parse-time.sh
 set -u
 ulimit -v 6000000
@@ -566,6 +572,26 @@ gen_paren_sum() {
   }'
 }
 
+# gen_nested <n> <dir>: one call of `grow` nested n deep, each in parentheses around the next.
+gen_nested() {
+  mkdir -p "$2"
+  awk -v n="$1" -v d="$2" 'BEGIN {
+    f = d "/main.ridgun"
+    print "fn :: grow [Int] => [Int]" > f
+    print "      grow xs =  xs :: [1]" > f
+    print "" > f
+    line = "      build =  "
+    for (i = 1; i <= n; i++) line = line "grow ("
+    line = line "[0]"
+    for (i = 1; i <= n; i++) line = line ")"
+    print "fn :: build => [Int]" > f
+    print line > f
+    print "" > f
+    print "fn :: main => ()" > f
+    print "      main =  echo (list len build)" > f
+  }'
+}
+
 # gen_groups <n> <dir>: g1 .. gn, each with groups in its signature, its patterns and its body;
 # `g k (1, [2, 3]) (Some 4)` is 9 + k (`groups_total`).
 gen_groups() {
@@ -685,6 +711,7 @@ measure "fields written after their records" fields 350 1000 2000 3
 measure "calls in parentheses joined by an operator" paren_sum 450 1000 2000 2003000
 measure "groups that ask for their closers" groups 100 1000 2000 "$(groups_total 2000)"
 measure "arch functions whose lines have places" arch 125 800 400 "$(arch_total 400)"
+measure "a call nested in parentheses" nested 2000 8000 2000 2001
 
 # 9. The lexer of the 4000 functions of 8 within 2000 ms of the phase "load source and imports"
 # (FINDINGS B27: 1.1.19 spent 7.3 s on the 2000 of 8): a bound of the time itself, read once.

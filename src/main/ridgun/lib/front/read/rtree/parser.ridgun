@@ -323,6 +323,23 @@ fn :: closes lambda head [RToken] Int Bool => Bool
       closes lambda head _ 0 _ =  False
       closes lambda head rest d has_p =  is lambda head rest (d - 1) has_p
 
+-- A group, `rest` after its `(`, and its first item read as an expression. The item ends where a
+-- row ends (04-front, stage 2): an item that ends at the `)` or at a `,` of its group has no `=>`
+-- at its level before them, so the group is no lambda and nothing more is read. Only a group whose
+-- item ends at another token is asked `is lambda head`, from its start: a lambda, or a group with a
+-- fault in it. So each token is read once by the item, and at most once more by the question of
+-- its own group: a group inside n groups is not walked again by each of them.
+fn :: paren or lambda [RToken] (RExpr, [RToken]) => RExpr [RToken]
+      paren or lambda rest (e, after) =
+        | item ends group after => parse paren expr ([TokLParen] :: rest) (e, after)
+        | is lambda head rest 0 False => parse lambda paren ([TokLParen] :: rest) (parse lambda expr rest [])
+        | otherwise => parse paren expr ([TokLParen] :: rest) (e, after)
+
+fn :: item ends group [RToken] => Bool
+      item ends group (TokRParen:_) =  True
+      item ends group (TokComma:_) =  True
+      item ends group _ =  False
+
 -- A token that may stand in the parameters of a lambda as written: a name (`name of token`, so `with`
 -- too: up to 1.1.55 this reader took a word only, and `(with => with + 1)` was no lambda), a literal,
 -- a `:` or a `-` of a pattern. Which of them a lambda takes is said by `parse lambda expr`.
@@ -1392,9 +1409,7 @@ fn :: parse atom base [RToken]           => RExpr [RToken]
         parse lambda paren ([TokLParen, TokFatArrow] :: rest) (parse lambda body [] rest)
       parse atom base (TokLParen:TokPipe:rest) =
         parse lambda paren ([TokLParen, TokPipe] :: rest) (parse alternatives ([TokPipe] :: rest))
-      parse atom base (TokLParen:rest) =
-        | is lambda head rest 0 False => parse lambda paren ([TokLParen] :: rest) (parse lambda expr rest [])
-        | otherwise => parse paren expr ([TokLParen] :: rest) (parse group item ([TokLParen] :: rest) rest)
+      parse atom base (TokLParen:rest) =  paren or lambda rest (parse group item ([TokLParen] :: rest) rest)
       parse atom base (TokLBracket:TokRBracket:rest) = (EList [], rest)
       parse atom base (TokLBracket:rest) =
         elems_res = parse comma exprs ([TokLBracket] :: rest) rest
