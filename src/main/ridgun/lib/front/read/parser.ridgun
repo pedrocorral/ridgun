@@ -217,14 +217,17 @@ fn :: slot Cursor => Parsed SSlot
 fn :: slot of Cursor Token => Parsed SSlot
       slot of p t =  (mark row of (tok_kind t)) ->
         | Some k => Parsed (SlotMark (tok_span t) k) (take p)
-        | Nothing and slot word p t => Parsed (SlotWord (tok_span t) (spelling p t)) (take p)
-        | Nothing =>
+        | Nothing => plain slot p t (whole value (atom start p))
+
+-- A slot that is no mark: a whole number of the name (`fnv1a 32`), a word of the name (a word that
+-- names no type), or a type.
+fn :: plain slot Cursor Token (Maybe Int) => Parsed SSlot
+      plain slot p t (Some v) =  Parsed (SlotNumber (tok_span t) v) (take p)
+      plain slot p t Nothing =
+        | (tok_kind t) == TWord and not (token names a type p t) => Parsed (SlotWord (tok_span t) (spelling p t)) (take p)
+        | otherwise =>
           ty = type atom p
           Parsed (SlotType (got ty)) (rest ty)
-
--- A word of the name of a signature: a word that names no type, or a whole number (`fnv1a 32`).
-fn :: slot word Cursor Token => Bool
-      slot word p t =  ((tok_kind t) == TWord and not (token names a type p t)) or (whole value (atom start p)) != Nothing
 
 -- The value of a whole number; none for any other start.
 fn :: whole value AtomStart => Maybe Int

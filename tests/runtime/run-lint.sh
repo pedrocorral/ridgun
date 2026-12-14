@@ -7,10 +7,13 @@
 #   result, neighbours: the unit checks pass (S1: the line of the folders and the cycles of modules;
 #              S2: what acts on the world outside driver/; the place of a file under the root);
 #   targets:   the unit checks on LLVM (x86_64-linux) and on the pure x86-64 encoder (x86_64-elf);
-#   context:   the compiler itself (src/main/ridgun/lib and ridgunc/main.ridgun): no import against
-#              the line of the folders (02, TS-COMP-050), nothing that acts on the world outside
-#              driver/ (01 S2); the cycles of modules inside a folder, open before the lint (FINDINGS
-#              E69), may only go down: their line is below;
+#   context:   the compiler itself (src/main/ridgun/lib and ridgunc/main.ridgun): no finding in the
+#              files 08 writes (the reader of step 1, the driver's dumps, report and lints, the lint,
+#              common/id, span, diag, graph, compose); in the code before 08 no import against the line
+#              of the folders (02, TS-COMP-050) and nothing that acts on the world outside driver/
+#              (01 S2), and the counts of the rules it still breaks may only go down (the cycles of
+#              FINDINGS E69, the names of F5): each line is below, and a change that lowers a count
+#              lowers its line;
 #   errors:    a tree with an import to the right is refused with the file, line and column, status 1;
 #              a line without `--root` is refused with the form of the command, status 2;
 #   speed:     n lines of items, each with a call that acts, are linted in time that grows as n:
@@ -30,7 +33,6 @@ failed=0
 ok() { echo "ok    lint: $1"; }
 bad() { echo "FAIL  lint: $1"; failed=1; }
 ms() { echo $(( $(date +%s%N) / 1000000 )); }
-cycles_line=3
 
 # result, neighbours, targets
 for target in x86_64-linux x86_64-elf; do
@@ -42,13 +44,20 @@ done
 # context
 lib=src/main/ridgun/lib
 timeout 300 "$ridgunc" lint --root "$lib" $(find "$lib" -name '*.ridgun' | sort) src/main/ridgun/ridgunc/main.ridgun > "$tmp/self.txt" 2>&1
-rc=$?
-cycles=$(grep -c '^breaks rule S1 at .*import each other (S1: a cycle)$' "$tmp/self.txt")
-others=$(grep -v 'import each other (S1: a cycle)$' "$tmp/self.txt" | grep -c .)
-if [ "$others" -eq 0 ]; then ok "the compiler keeps the line of the folders and acts on the world in driver/ only"; else bad "the compiler (status $rc):"; grep -v 'import each other (S1: a cycle)$' "$tmp/self.txt" | head -20; fi
-if [ "$cycles" -gt "$cycles_line" ]; then bad "cycles of modules: $cycles, more than $cycles_line"; grep 'import each other' "$tmp/self.txt"
-elif [ "$cycles" -lt "$cycles_line" ]; then ok "cycles of modules: $cycles (its line is $cycles_line: lower the line to $cycles)"
-else ok "cycles of modules: $cycles"; fi
+fresh='/lib/front/read/(token|lexer|layout|surface|cursor|parser|print|dump|compose)\.ridgun:|/lib/driver/(dumps|report|lints)\.ridgun:|/lib/tools/lint\.ridgun:|/lib/common/(id|span|diag|graph|compose)\.ridgun:'
+n=$(grep -cE "$fresh" "$tmp/self.txt")
+if [ "$n" -eq 0 ]; then ok "the files 08 writes break no rule"; else bad "the files 08 writes break $n:"; grep -E "$fresh" "$tmp/self.txt" | head -20; fi
+counted='import each other \(S1: a cycle\)$|^breaks rule F5 '
+n=$(grep -vE "$counted" "$tmp/self.txt" | grep -c .)
+if [ "$n" -eq 0 ]; then ok "the compiler keeps the line of the folders and acts on the world in driver/ only"; else bad "the compiler breaks $n rules that are not counted:"; grep -vE "$counted" "$tmp/self.txt" | head -20; fi
+held() {  # held <name> <highest allowed> <pattern>
+  c=$(grep -cE "$3" "$tmp/self.txt")
+  if [ "$c" -gt "$2" ]; then bad "$1: $c, more than $2"; grep -E "$3" "$tmp/self.txt" | head -20
+  elif [ "$c" -lt "$2" ]; then ok "$1: $c (its line is $2: lower the line to $c)"
+  else ok "$1: $c"; fi
+}
+held "cycles of modules (S1, FINDINGS E69)" 3 'import each other \(S1: a cycle\)$'
+held "names that say no thing (F5)" 183 '^breaks rule F5 '
 
 # errors
 mkdir -p "$tmp/e/lib/front/check" "$tmp/e/lib/back/out"

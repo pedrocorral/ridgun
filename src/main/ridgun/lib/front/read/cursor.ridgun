@@ -184,12 +184,12 @@ fn :: is group opener TokKind => Bool
 -- (OPT-023, as the state of the lexer and of the layout).
 fn :: take Cursor => Cursor
       take (Cursor toks at last groups ds src roles f) =  toks ->
-        | (t:more) => Cursor more (at + 1) (span_to (tok_span t)) (groups after groups (tok_kind t)) ds src roles f
+        | (t:more) => Cursor more (at + 1) (span_to (tok_span t)) (groups with token groups (tok_kind t)) ds src roles f
         | [] => Cursor [] at last groups ds src roles f
 
 -- The groups open after a token: one more after an opener, one less after the closer of one.
-fn :: groups after Int TokKind => Int
-      groups after n k =
+fn :: groups with token Int TokKind => Int
+      groups with token n k =
         | is group opener k => n + 1
         | is group closer k and n > 0 => n - 1
         | otherwise => n
@@ -256,10 +256,10 @@ fn :: recover with Cursor Diag => Parsed Diag
 fn :: skip level Cursor Int => Cursor
       skip level p depth =  (in hand p) ->
         | Nothing => p
-        | Some t => skip step p depth (tok_kind t)
+        | Some t => skip by kind p depth (tok_kind t)
 
-fn :: skip step Cursor Int TokKind => Cursor
-      skip step p depth k =
+fn :: skip by kind Cursor Int TokKind => Cursor
+      skip by kind p depth k =
         | (is open kind k) => skip level (take p) (depth + 1)
         | (is group closer k) and depth == 0 and (cur_groups p) == 0 => skip level (take p) depth
         | (is end kind k) and depth == 0 => p

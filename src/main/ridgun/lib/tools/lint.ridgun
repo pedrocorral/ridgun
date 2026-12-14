@@ -37,13 +37,16 @@ type Modules = mods_names: Paths, mods_words: KeyMap Int [String], mods_count: I
 -- anything else.
 type RowItem = IsWord Span String | IsMark | IsOther
 
+-- A part of the name of a signature: a word, or a whole number.
+type NameWord = Said String | Numbered Int
+
 -- What breaks the rules in the files: rule after rule, each finding with the name of its rule.
 fn :: lint [(Maybe [String], SFile)] => [Diag]
       lint files =  run rules lint rules files []
 
 -- The rules, by the names 01 gives them.
 fn :: lint rules => [(String, ([(Maybe [String], SFile)] => [Finding]))]
-      lint rules =  [("S1", folders kept), ("S1", no cycle), ("S2", world kept)]
+      lint rules =  [("S1", folders kept), ("S1", no cycle), ("S2", world kept), ("F5", names said)]
 
 fn :: run rules [(String, ([(Maybe [String], SFile)] => [Finding]))] [(Maybe [String], SFile)] [Diag] => [Diag]
       run rules [] _ acc =  list reverse acc
@@ -302,10 +305,10 @@ fn :: calls acting [(Span, [String])] (KeyMap String Bool) [Finding] => [Finding
 fn :: world call [String] String [String] (KeyMap String Bool) => Maybe String
       world call [] _ _ _ =  Nothing
       world call (w:ws) joined written names =
-        name = joined name joined w
-        said = [w] :: written
-        | key map has names name => Some (str join (list reverse said) " ")
-        | otherwise => world call ws name said names
+        full = joined name joined w
+        spoken = [w] :: written
+        | key map has names full => Some (str join (list reverse spoken) " ")
+        | otherwise => world call ws full spoken names
 
 fn :: joined name String String => String
       joined name "" w =  w
@@ -380,3 +383,75 @@ fn :: word kept (Maybe (Span, [String])) String => Maybe (Span, [String])
 fn :: call ended (Maybe (Span, [String])) [(Span, [String])] => [(Span, [String])]
       call ended Nothing acc =  acc
       call ended (Some (at, ws)) acc =  [(at, list reverse ws)] :: acc
+
+-- ── F5: a name says the thing ───────────────────────────────
+
+-- No name of a signature whose first word is `finish`, whose last word is `step`, `cont`, `more` or
+-- `after`, or whose last word is one digit (`x 2`, a twin numbered; `fnv1a 32` names a width): such
+-- a word says where the function stands in a sequence, not what it gives (01 F5).
+fn :: first words refused => [String]
+      first words refused =  ["finish"]
+
+fn :: last words refused => [String]
+      last words refused =  ["step", "cont", "more", "after"]
+
+fn :: names said [(Maybe [String], SFile)] => [Finding]
+      names said files =  files named files (names set (first words refused) MapEmpty) (names set (last words refused) MapEmpty) []
+
+fn :: files named [(Maybe [String], SFile)] (KeyMap String Bool) (KeyMap String Bool) [Finding] => [Finding]
+      files named [] _ _ acc =  acc
+      files named ((_, t):rest) firsts lasts acc =  files named rest firsts lasts (items named (sfile_items t) firsts lasts acc)
+
+fn :: items named [SItem] (KeyMap String Bool) (KeyMap String Bool) [Finding] => [Finding]
+      items named [] _ _ acc =  acc
+      items named (i:rest) firsts lasts acc =  (item_is i) ->
+        | SSignature _ slots _ _ => items named rest firsts lasts (name said (item_at i) (name of slots []) firsts lasts acc)
+        | SClause _ _ => items named rest firsts lasts acc
+        | STypeDecl _ _ _ _ => items named rest firsts lasts acc
+        | SImport _ _ => items named rest firsts lasts acc
+        | SExport _ => items named rest firsts lasts acc
+        | SModule _ => items named rest firsts lasts acc
+        | SItemError _ => items named rest firsts lasts acc
+
+-- The words and numbers of the name of a signature, in order; its marks and holes apart.
+fn :: name of [SSlot] [NameWord] => [NameWord]
+      name of [] acc =  list reverse acc
+      name of ((SlotWord _ w):rest) acc =  name of rest ([Said w] :: acc)
+      name of ((SlotNumber _ v):rest) acc =  name of rest ([Numbered v] :: acc)
+      name of ((SlotMark _ _):rest) acc =  name of rest acc
+      name of ((SlotType _):rest) acc =  name of rest acc
+
+fn :: name said Span [NameWord] (KeyMap String Bool) (KeyMap String Bool) [Finding] => [Finding]
+      name said _ [] _ _ acc =  acc
+      name said at (w:ws) firsts lasts acc =
+        | refused first w firsts => [Broken at (name refused ([w] :: ws) w)] :: acc
+        | otherwise => (refused last (last word w ws) lasts) ->
+          | Some bad => [Broken at (name refused ([w] :: ws) bad)] :: acc
+          | Nothing => acc
+
+fn :: refused first NameWord (KeyMap String Bool) => Bool
+      refused first (Said w) firsts =  key map has firsts w
+      refused first (Numbered _) _ =  False
+
+fn :: refused last NameWord (KeyMap String Bool) => Maybe NameWord
+      refused last (Said w) lasts =
+        | key map has lasts w => Some (Said w)
+        | otherwise => Nothing
+      refused last (Numbered v) _ =
+        | v >= 0 and v <= 9 => Some (Numbered v)
+        | otherwise => Nothing
+
+fn :: last word NameWord [NameWord] => NameWord
+      last word w [] =  w
+      last word _ (x:xs) =  last word x xs
+
+fn :: name refused [NameWord] NameWord => String
+      name refused words bad =  "`" + (name text words []) + "`: a name says the thing, not `" + (word text bad) + "` (01 F5)"
+
+fn :: name text [NameWord] [String] => String
+      name text [] acc =  str join (list reverse acc) " "
+      name text (w:ws) acc =  name text ws ([word text w] :: acc)
+
+fn :: word text NameWord => String
+      word text (Said w) =  w
+      word text (Numbered v) =  int to str v

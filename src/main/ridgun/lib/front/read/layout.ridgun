@@ -74,21 +74,21 @@ fn :: layout String [String] [Token] => Out [Token]
 
 -- One line: the levels it closes and its place against the level in hand, then each of its
 -- tokens; then how it ends.
-fn :: line step Levels Line => Levels
-      line step st line =
+fn :: line laid Levels Line => Levels
+      line laid st line =
         placed = place line (set column st (line_column line)) line
-        stepped = lay tokens (line_rest line) (token step placed (line_first line))
+        stepped = lay tokens (line_rest line) (token laid placed (line_first line))
         ending = how it ends stepped line
         set end stepped ending
 
 -- Each line in its order, and each token of a line.
 fn :: lay lines [Line] Levels => Levels
       lay lines [] st =  st
-      lay lines (line:rest) st =  lay lines rest (line step st line)
+      lay lines (line:rest) st =  lay lines rest (line laid st line)
 
 fn :: lay tokens [Token] Levels => Levels
       lay tokens [] st =  st
-      lay tokens (t:rest) st =  lay tokens rest (token step st t)
+      lay tokens (t:rest) st =  lay tokens rest (token laid st t)
 
 -- ── The leaves (15 §6) ──
 
@@ -239,22 +239,22 @@ fn :: options at line Levels Line => Levels
 
 -- One token: a group opened or closed; a list of options opened inside a line; a mark that is no
 -- part of the language said; any other token written as it is.
-fn :: token step Levels Token => Levels
-      token step st t =  (nest of (tok_kind t)) ->
+fn :: token laid Levels Token => Levels
+      token laid st t =  (nest of (tok_kind t)) ->
         | OpensGroup => push (write st t) LGroup
         | ClosesGroup => write (close group st t) t
         | OpensPart => write st t
         | NextPart => write st t
         | ClosesPart => write st t
-        | Flat => flat step st t
+        | Flat => flat token laid st t
 
-fn :: flat step Levels Token => Levels
-      flat step st t =  (mark row of (tok_kind t)) ->
-        | Some k => mark step st t k
+fn :: flat token laid Levels Token => Levels
+      flat token laid st t =  (mark row of (tok_kind t)) ->
+        | Some k => mark laid st t k
         | Nothing => write st t
 
-fn :: mark step Levels Token Int => Levels
-      mark step st t k =  (key map find (lv_roles st) k) ->
+fn :: mark laid Levels Token Int => Levels
+      mark laid st t k =  (key map find (lv_roles st) k) ->
         | Some (StartsOption m) => option mark st t m
         | Some (Removed spelled) => fault (write st (Token TBad (tok_span t))) t ("`" + spelled + "` is not part of the language: delete it (the column of the line after a list of options ends it)")
         | Some AsksBody => write st t

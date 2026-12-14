@@ -23,9 +23,9 @@ Three questions the design does not answer were settled by the least work to und
 | `LineEnd` | layout.ridgun | 60 | How the line of code before the line in hand ends: nothing yet, a mark that asks for a body, an operator, or neither; each with its column. |  |
 | `Levels` | layout.ridgun | 65 | The state: the levels (innermost first), the tokens written and the diagnostics (last first), how the line before ends, the column of the line in hand, the role of each row of the table of marks, the source. | The source is given to the lexer's questions for the indent of a line (tabs, `column of indent`) and the spelling of a word of `body words` (`token bytes`; ASSUMPTIONS A10, A12): the lexer is the home of the bytes (01 §9). |
 | `layout` | layout.ridgun | 70 | The tokens of a file with their made tokens: `lines of`, `lay lines` from `no levels`, `close all`. | The combiner of 15 §5. One pass over the lines, one over the tokens of each. |
-| `line step` | layout.ridgun | 77 | One line: `set column`, `place line`, `token step` of its first token and `lay tokens` of the rest, `how it ends`, `set end`. |  |
-| `lay lines` | layout.ridgun | 85 | Each line in its order (`line step`). |  |
-| `lay tokens` | layout.ridgun | 89 | Each token of a line in its order (`token step`). |  |
+| `line laid` | layout.ridgun | 77 | One line: `set column`, `place line`, `token laid` of its first token and `lay tokens` of the rest, `how it ends`, `set end`. |  |
+| `lay lines` | layout.ridgun | 85 | Each line in its order (`line laid`). |  |
+| `lay tokens` | layout.ridgun | 89 | Each token of a line in its order (`token laid`). |  |
 | `lines of` | layout.ridgun | 97 | The lines of code of the tokens, each with its column. |  |
 | `lines from` | layout.ridgun | 102 | The lines from a token on: a break starts a new line, a comment is held with the breaks, any other token starts a line of code with the rest of its line (`line rest`). | A line that holds only a comment places nothing. |
 | `line rest` | layout.ridgun | 112 | The tokens up to the end of a line, and the tokens from its break on. |  |
@@ -46,8 +46,8 @@ Three questions the design does not answer were settled by the least work to und
 | `right of` | layout.ridgun | 216 | A line further right than the level in hand: after levels it closed, a diagnostic that names the columns it could stand at; a line that goes on (`goes on`); a list of options; under an item, the level of its clauses; else a diagnostic. | FR-COMP-048 points 4 and 5. The level of the clauses: ASSUMPTIONS A11. |
 | `goes on` | layout.ridgun | 227 | A line goes on with the one before when that one ends with an operator, or when it starts with `->`. | FR-COMP-041 point 10. |
 | `options at line` | layout.ridgun | 235 | A line that starts with `|` or `||` opens a list of options at its column. |  |
-| `token step` | layout.ridgun | 242 | One token: `(`, `[` and the code of a text open a group; their closers close it (`close group`); a mark by its role (`mark step`); any other written as it is. |  |
-| `mark step` | layout.ridgun | 256 | A mark by its role: an option mark (`option mark`); a removed mark becomes `TBad` with its diagnostic; any other written. A row with no role is an internal error. | FR-COMP-041 point 9. |
+| `token laid` | layout.ridgun | 242 | One token: `(`, `[` and the code of a text open a group; their closers close it (`close group`); a mark by its role (`mark laid`); any other written as it is. |  |
+| `mark laid` | layout.ridgun | 256 | A mark by its role: an option mark (`option mark`); a removed mark becomes `TBad` with its diagnostic; any other written. A row with no role is an internal error. | FR-COMP-041 point 9. |
 | `option mark` | layout.ridgun | 268 | A `|` or `||` right after a mark that asks for a body, `(` or `[` opens a list of options at the column of its line (`inline options`); any other is written. | FR-COMP-041 points 1 and 5. |
 | `inline options` | layout.ridgun | 273 | Opens a list of options that starts inside a line, at the column of the line. |  |
 | `after an opener` | layout.ridgun | 276 | True when the last token written opens: `opener`. |  |
@@ -71,7 +71,7 @@ Three questions the design does not answer were settled by the least work to und
 | `open level` | layout.ridgun | 383 | A level opened, and its `TOpen`. |  |
 | `next of` | layout.ridgun | 386 | A `TNext` at the first token of a line. |  |
 | `fault` | layout.ridgun | 389 | A syntax diagnostic at a token. |  |
-| `flat step` | layout.ridgun | 251 | A token that neither opens nor closes: a mark by its role (`mark step`), any other written as it is. |  |
+| `flat token laid` | layout.ridgun | 251 | A token that neither opens nor closes: a mark by its role (`mark laid`), any other written as it is. |  |
 | `is group` | layout.ridgun | 305 | True for a group, which its closer ends; every other level is ended by a `TClose` the layout makes. | Names each level (03 §9). |
 | `line end of` | layout.ridgun | 319 | How a line ends, by the role of its last code token: asking for a body, waiting for an operand, or plain. | Names each role (03 §9). |
 | `option of` | layout.ridgun | 409 | The mark of the list of options a role starts (1 for `|`, 2 for `||`); none for any other. | Names each role (03 §9); `starts option`, `starts any option` and `options at line` read it. |

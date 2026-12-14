@@ -87,6 +87,7 @@ fn :: d slots [String] (Span => String) [SSlot] String [String] => [String]
 fn :: d slot [String] (Span => String) SSlot [String] => [String]
       d slot marks at s acc =  s ->
         | SlotWord sp w => put (at sp) (put w acc)
+        | SlotNumber sp v => put (at sp) (put (int to str v) acc)
         | SlotMark sp k => put (at sp) (put (list nth or marks k "?") acc)
         | SlotType t => d type at t acc
 

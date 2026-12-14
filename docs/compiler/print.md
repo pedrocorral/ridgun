@@ -53,7 +53,7 @@ S back to text (04 stage 2, `print`): the base of the formatter. The walk of S g
 | `p dims` | print.ridgun | 179 | The dimensions of a shape, each after ` * `. |  |
 | `p type` | print.ridgun | 183 | A type by its form: a name, `[ ]`, `( )`, a tuple, `(=> R)`, `(A => R)`, a shape, a rest; an error as written. |  |
 | `dim text` | print.ridgun | 195 | A dimension as written. |  |
-| `p body after` | print.ridgun | 202 | A body after a mark that asks for one (`=`, `=>`, `do`): a block goes on the lines after it, and the space after the mark is then never written; anything else after the space. |  |
+| `p mark body` | print.ridgun | 202 | A body after a mark that asks for one (`=`, `=>`, `do`): a block goes on the lines after it, and the space after the mark is then never written; anything else after the space. |  |
 | `p block` | print.ridgun | 206 | The statements of a block, each on a line of its own at `col`. |  |
 | `p options` | print.ridgun | 216 | Options and `\|\|` lines where the layout reads them (front/read/layout, `option mark` and `options at line`): on the line after a piece that opens; one a line at the column of the line when they start it (a statement that is only options); after other code, the guards of the row (FR-COMP-048), one a line two columns right of its line. |  |
 | `p par options` | print.ridgun | 222 | `\|\|` lines by the rule of `p options`. |  |

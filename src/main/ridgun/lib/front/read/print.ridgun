@@ -106,6 +106,7 @@ fn :: p slots [SSlot] String [Piece] => [Piece]
 fn :: p slot SSlot [Piece] => [Piece]
       p slot s acc =  s ->
         | SlotWord at _ => put (Bytes at False) acc
+        | SlotNumber at _ => put (Bytes at False) acc
         | SlotMark at _ => put (Bytes at False) acc
         | SlotType t => p type t acc
 
@@ -199,8 +200,8 @@ fn :: dim text SDim => String
 
 -- A body after a mark that asks for one (`=`, `=>`, `do`): a block goes on the lines after it, and
 -- the space after the mark is then never written; anything else after the space.
-fn :: p body after String String SExpr Int [Piece] => [Piece]
-      p body after src sign b col acc =  p expression src b col (opener (sign + " ") acc)
+fn :: p mark body String String SExpr Int [Piece] => [Piece]
+      p mark body src sign b col acc =  p expression src b col (opener (sign + " ") acc)
 
 -- The statements of a block, each on a line of its own at `col`.
 fn :: p block String [SExpr] Int [Piece] => [Piece]
@@ -246,7 +247,7 @@ fn :: p pars String [SExpr] Int String [Piece] => [Piece]
       p pars src (l:ls) col before acc =  p pars src ls col " " (p expression src l col (mark "|| " (mark before acc)))
 
 fn :: p arm String SArm Int [Piece] => [Piece]
-      p arm src (SArm _ head b) col acc =  p body after src " =>" b col (p expression src head col (mark "| " acc))
+      p arm src (SArm _ head b) col acc =  p mark body src " =>" b col (p expression src head col (mark "| " acc))
 
 -- Expressions told apart by `, `.
 fn :: p exprs String [SExpr] Int String [Piece] => [Piece]
@@ -295,14 +296,14 @@ fn :: p atom String SExpr Int String String [Piece] => [Piece]
         | SParen y => mark ")" (p expression src y col (opener "(" acc))
         | STuple parts => mark close (p exprs src parts col "" (opener open acc))
         | SList parts => mark "]" (p exprs src parts col "" (opener "[" acc))
-        | SLambda ps b => mark ")" (p body after src " =>" b col (p exprs src ps col "" (opener "(" acc)))
+        | SLambda ps b => mark ")" (p mark body src " =>" b col (p exprs src ps col "" (opener "(" acc)))
         | SIndex y is => mark "]" (p exprs src is col "" (opener "[" (p atom src y col "(" ")" acc)))
         | SBlock stmts => p block src stmts (col + 2) acc
         | SArms arms => p options src arms col acc
         | SPar ls => p par options src ls col acc
-        | SBind lhs v => p body after src " =" v col (p expression src lhs col acc)
+        | SBind lhs v => p mark body src " =" v col (p expression src lhs col acc)
         | SWith base fields => p field sets src fields col "" (mark " with " (p expression src base col acc))
-        | SQuota ws b => p body after src " do" b col (p atoms src ws col (mark "with " acc))
+        | SQuota ws b => p mark body src " do" b col (p atoms src ws col (mark "with " acc))
 
 -- True for a mark that asks for a body, by the table of the layout.
 fn :: mark opens String Span => Bool

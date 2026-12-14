@@ -30,9 +30,9 @@ type SItem = item_at: Span, item_is: SItemKind
 -- `export`, as written. `SModule`: the words after `module ::`.
 type SItemKind = SSignature String [SSlot] [SType] [SItem] | SClause SExpr SExpr | STypeDecl [String] String [String] [SPart] | SImport [String] String | SExport String | SModule [String] | SItemError Diag
 
--- A slot of a signature: a word of the name, a mark of the name (`op :: Int + Int`), or a type,
--- which is a hole of the template (04 stage 4).
-type SSlot = SlotWord Span String | SlotMark Span Int | SlotType SType
+-- A slot of a signature: a word of the name, a whole number of the name (`fnv1a 32`), a mark of the
+-- name (`op :: Int + Int`), or a type, which is a hole of the template (04 stage 4).
+type SSlot = SlotWord Span String | SlotNumber Span Int | SlotMark Span Int | SlotType SType
 
 -- A part of a type declaration: a variant (its name and the types of its values) or a field (the
 -- words before its name, `mut`; its name; True when `:` is written after it; its type). One

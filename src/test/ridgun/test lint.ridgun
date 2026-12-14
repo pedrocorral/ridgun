@@ -6,11 +6,12 @@
 --   result:     an import to the right in the line of the folders, an import of tools/ from a stage
 --               and of a stage from tools/, a file in no folder (S1); a cycle of two modules and of
 --               one (S1); a call of a system built-in, of the network, after `->`, inside a group,
---               and `echo` in a stage (S2);
+--               and `echo` in a stage (S2); a name that begins with `finish`, ends with `more`, ends
+--               with one digit, also in a file outside the library (F5);
 --   neighbours: imports to the left, of common/, inside the folder, of no folder of the library;
 --               a call in driver/; a word of a system built-in inside a longer name
 --               (`x86 blob echo`); a file outside the library; a component of one module that does
---               not import itself;
+--               not import itself; `fnv1a 32`, `step count`, `finished`, an operator (F5);
 --   errors:     the place of a file: under the root with and without its last `/`, a folder
 --               module, outside the root, not a source;
 --   context:    the compiler itself is read in tests/runtime/run-lint.sh.
@@ -75,7 +76,12 @@ fn :: main => ()
         e18 = same (placed "lib" "lib/front/check/infer/mod.ridgun") "front.check.infer" "a folder module by its folder"
         e19 = same (placed "lib" "src/a.ridgun") "none" "a file outside the root"
         e20 = same (placed "lib" "lib/a/b.txt") "none" "a file that is not a source"
-        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20)
+        e21 = same (found [(Some ["common", "a"], "fn :: finish x Int => Int\n")]) "F5@0 `finish x`: a name says the thing, not `finish` (01 F5)" "F5: a name that begins with `finish`"
+        e22 = same (found [(Some ["common", "a"], "fn :: walk more Int => Int\n")]) "F5@0 `walk more`: a name says the thing, not `more` (01 F5)" "F5: a name that ends with `more`"
+        e23 = same (found [(Some ["common", "a"], "x =  1\nfn :: walk 2 Int => Int\n")]) "F5@7 `walk 2`: a name says the thing, not `2` (01 F5)" "F5: a twin numbered"
+        e24 = same (found [(Some ["common", "a"], "fn :: fnv1a 32 Int => Int\nfn :: step count Int => Int\nfn :: finished Int => Int\nop :: Int + Int => Int\n")]) "" "F5: a width, `step` and `finish` inside a name, an operator"
+        e25 = same (found [(Nothing, "fn :: a step => Int\n")]) "F5@0 `a step`: a name says the thing, not `step` (01 F5)" "F5: a file outside the library"
+        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25)
 
 fn :: report Int => ()
       report 0 =  echo "[PASS] test lint"
