@@ -51,6 +51,18 @@ type Part = InS SExpr | InN NExpr
 -- the most words; its first part, a value, when no name reads from it; none, said in a diagnostic.
 type Lead = ByName Reading | ByFirst | NoLead
 
+-- What follows a pipe: a call the value enters, a word the value is bound to, a drop, or options
+-- matched against the value.
+type PipeForm = Into | Bind SExpr | Drop | Alternatives [SArm]
+
+-- A statement of a block: a value bound to a pattern (`v = e`), a value given, or a value whose row
+-- ends in a pipe to one item, which `pipe form` says is bound to it or is a call (`e -> v`): the row
+-- before that pipe, the pieces after it, the whole statement.
+type Statement = Binds SExpr SExpr | Gives SExpr | EndsInPipe SExpr [RowPiece] SExpr
+
+-- The value of a head: a call of its callee with the operands of its holes, or its first part.
+type Called = Calls Callee [NExpr] | Valued NExpr
+
 -- ── Cut at marks ──────────────────────────────────────────────
 
 -- The items of a row, cut at each mark the table of operators has; a mark it has not (`||map`, a
@@ -276,3 +288,119 @@ fn :: callee of placed [Placed] Operator Span => Out Callee
       callee of placed [] o at =  faults [ice "reader" at "no row of the scope declares the operator '{op_spelling o}'"] (CallAmong [])
       callee of placed (p:[]) _ _ =  plain (CallOne (placed_sym p))
       callee of placed ps _ _ =  plain (CallAmong (ps map (p => placed_sym p)))
+
+-- ── Pipe form ─────────────────────────────────────────────────
+
+-- What follows a pipe, the one home of FR-COMP-014 point 3: a list of options is matched against
+-- the value; `()` drops it; a bare word alone (on the line or below) is bound to the value when it is a local or when no
+-- name of the scope takes a value written before it (a template that begins with a hole and that
+-- word, by `takes subject`: a function, an operator, a field); anything else is a call the value
+-- enters. Whether the call would be whole, and whether the word is written again, do not count.
+fn :: pipe form [RowPiece] Locals Trie => PipeForm
+      pipe form ((Run (e:[])):[]) ls t =  one after pipe (unwrapped e) ls t
+      pipe form _ _ _ =  Into
+
+fn :: one after pipe SExpr Locals Trie => PipeForm
+      one after pipe e ls t =  (arms written e, unit written e, word item e ls) ->
+        | (Some arms, _, _) => Alternatives arms
+        | (_, True, _) => Drop
+        | (_, _, Some (Bare w local)) => word after pipe e w local t
+        | otherwise => Into
+
+fn :: word after pipe SExpr String Bool Trie => PipeForm
+      word after pipe e _ True _ =  Bind e
+      word after pipe e w False t =
+        | takes subject t w => Into
+        | otherwise => Bind e
+
+-- An item that wraps one item, a block of one line or a row of one item, is that item: the options
+-- of `x ->` written on the lines below are a block of one row.
+fn :: unwrapped SExpr => SExpr
+      unwrapped e =  (block one e, row one e) ->
+        | (Some x, _) => unwrapped x
+        | (_, Some x) => unwrapped x
+        | otherwise => e
+
+fn :: block one SExpr => Maybe SExpr
+      block one (SExpr _ (SBlock (x:[]))) =  Some x
+      block one _ =  Nothing
+
+fn :: row one SExpr => Maybe SExpr
+      row one (SExpr _ (SRow (x:[]))) =  Some x
+      row one _ =  Nothing
+
+fn :: arms written SExpr => Maybe [SArm]
+      arms written (SExpr _ (SArms arms)) =  Some arms
+      arms written _ =  Nothing
+
+fn :: unit written SExpr => Bool
+      unit written (SExpr _ (STuple [])) =  True
+      unit written _ =  False
+
+-- ── Statement form ────────────────────────────────────────────
+
+-- One statement of a block: `p = e` binds; a row whose last pipe is followed by one item ends in a
+-- pipe, and `pipe form` says whether that item is bound (FR-COMP-014 point 3: only the last pipe of
+-- a line may bind); any other statement gives its value. The value is not read.
+fn :: statement form SExpr (KeyMap Int String) => Statement
+      statement form e marks =  (bind parts e, row items e) ->
+        | (Some (p, v), _) => Binds p v
+        | (_, Some items) => piped statement e items (last pipe at items marks 0 Nothing)
+        | otherwise => Gives e
+
+fn :: bind parts SExpr => Maybe (SExpr, SExpr)
+      bind parts (SExpr _ (SBind p v)) =  Some (p, v)
+      bind parts _ =  Nothing
+
+fn :: row items SExpr => Maybe [SExpr]
+      row items (SExpr _ (SRow es)) =  Some es
+      row items _ =  Nothing
+
+-- The place of the last pipe among the items of a row.
+fn :: last pipe at [SExpr] (KeyMap Int String) Int (Maybe Int) => Maybe Int
+      last pipe at [] _ _ found =  found
+      last pipe at (e:es) marks k found =
+        | is pipe mark e marks => last pipe at es marks (k + 1) (Some k)
+        | otherwise => last pipe at es marks (k + 1) found
+
+fn :: is pipe mark SExpr (KeyMap Int String) => Bool
+      is pipe mark e marks =  (mark number e) ->
+        | Some n => spelled pipe (key map find marks n)
+        | Nothing => False
+
+fn :: spelled pipe (Maybe String) => Bool
+      spelled pipe (Some w) =  (operator spelled w) ->
+        | Some o => is pipe o
+        | Nothing => False
+      spelled pipe Nothing =  False
+
+-- A row whose last pipe is followed by one item: the items before that pipe as a row of their own.
+fn :: piped statement SExpr [SExpr] (Maybe Int) => Statement
+      piped statement e items (Some k) =
+        | k >= 1 and k == (list len items) - 2 => EndsInPipe (row of items e (first items items k [])) [Run [list last or items e]] e
+        | otherwise => Gives e
+      piped statement e _ Nothing =  Gives e
+
+fn :: first items [SExpr] Int [SExpr] => [SExpr]
+      first items [] _ acc =  list reverse acc
+      first items (x:xs) k acc =
+        | k <= 0 => list reverse acc
+        | otherwise => first items xs (k - 1) ([x] :: acc)
+
+-- Items as one row, from the start of the first to the end of the last; at the place of the
+-- statement when there is none.
+fn :: row of items SExpr [SExpr] => SExpr
+      row of items e [] =  e
+      row of items _ (x:xs) =  SExpr (Span (span_file (sx_at x)) (span_from (sx_at x)) (span_to (sx_at (list last or xs x)))) (SRow ([x] :: xs))
+
+-- ── Apply ─────────────────────────────────────────────────────
+
+-- The head of a segment with the operands written after it: its value alone, or that value applied
+-- to them. Whether the value can be applied is for stage 5 to judge.
+fn :: apply Span Called [NExpr] => NExpr
+      apply at c [] =  called value at c
+      apply at c rest =  NExpr at 0 (NApply (called value at c) rest)
+
+fn :: called value Span Called => NExpr
+      called value at (Calls c ops) =  NExpr at 0 (NCall c ops)
+      called value _ (Valued v) =  v

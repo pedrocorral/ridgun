@@ -7,7 +7,9 @@
 --               takes the levels above its own (`not a == b`);
 --               a part classified as a word of a name or a value; the head of a segment, the
 --               reading with the most words, from hand-made readings and from the trie of a
---               program; the symbols of an operator, the built-in one and an overload;
+--               program; the symbols of an operator, the built-in one and an overload; what
+--               follows a pipe: a call, a word bound, a drop, options; a statement that binds,
+--               ends in a pipe or gives its value; a head applied to the operands after it;
 --   neighbours: a mark that is no operator (`||map`) stays an item of its run; an operator before
 --               its operand with none after it is the operator as a value; one before another;
 --               the right-joining `:` beside `+` of its level; a row with no operator;
@@ -303,6 +305,83 @@ fn :: e11 => Int
           | (Some t, Some u) => (same text (callee at pg t "+") "among _ + _ of , _ + _ of main" "e11 an operator calls the built-in one and every overload the scope sees") + (same text (callee at bare u "+") "one _ + _ of " "e11 the built-in operator alone") + (same text (callee at bare u "not") "one not _ of " "e11 an operator before its operand") + (same text (callee at bare u "->") "among  said: the pipe is no call: it is cut before the operators are joined" "e11 the pipe is no call")
           | otherwise => check False "e11 the programs have a section for main"
 
+-- ── what follows a pipe ─────────────────────────────────────
+
+fn :: pipe text => String
+      pipe text =  "fn :: tagval Int => Int\n      tagval x =  x\nop :: Int scaled by Int => Int\n      a scaled by b =  a * b\nfn :: zero => Int\n      zero =  0\ntype Doc = title: Int\nmodule :: other\nfn :: hidden Int => Int\n      hidden x =  x\nmodule :: main\nfn :: main => ()\n      main =  ()\n"
+
+fn :: form word PipeForm => String
+      form word Into =  "into"
+      form word (Bind (SExpr _ (SWord w))) =  "bind " + w
+      form word (Bind _) =  "bind"
+      form word Drop =  "drop"
+      form word (Alternatives arms) =  "alternatives {list len arms}"
+
+-- What follows the first pipe of a row, with `x` and `f` locals, in the section of `main`.
+fn :: form after Trie String => String
+      form after t text =
+        ls = bind local (bind local no locals "x" 0) "f" 1
+        out = cut at marks (row of text) marks then (ps => pipe pieces ps)
+        (piped_after (value out)) ->
+          | ((_, ps):_) => form word (pipe form ps ls t)
+          | otherwise => "no pipe"
+
+fn :: e12 => Int
+      e12 =
+        pg = program of pipe text
+        (main trie pg) ->
+          | Some t =>
+            got = ["x -> tagval", "x -> scaled", "x -> zero", "x -> title", "x -> f", "x -> fresh", "x -> hidden", "x -> ()", "x -> map f", "x -> Some"] map (w => form after t w)
+            same text (str join got ", ") "into, into, bind zero, into, bind f, bind fresh, bind hidden, drop, into, into" "e12 a word after a pipe is called when a name of the scope takes a value before it (a function, an operator lacking words, a field), and bound when it is a local, a name of no operand, no name, or a name of a module the section does not see; `()` drops; more than one item is a call"
+          | Nothing => check False "e12 the program has a section for main"
+
+fn :: e13 => Int
+      e13 =
+        pg = program of pipe text
+        (main trie pg) ->
+          | Some t => (same text (form after t "x ->\n        | 1 => 2\n        | otherwise => 3") "alternatives 2" "e13 options after a pipe, on the lines below, are matched against the value") + (same text (form after t "x ->\n        zero") "bind zero" "e13 a word alone on the line below a pipe is bound") + (same text (form after t "x ->\n        tagval") "into" "e13 a name on the line below a pipe is called")
+          | Nothing => check False "e13 the program has a section for main"
+
+-- ── statements and heads applied ───────────────────────────
+
+-- The statements of the block of `main`.
+fn :: block of String => [SExpr]
+      block of text =  (row of text) ->
+        | ((SExpr _ (SBlock ss)):_) => ss
+        | es => es
+
+fn :: statement word String Statement => String
+      statement word src (Binds p v) =  "binds " + (span text src p) + " to " + (span text src v)
+      statement word src (Gives e) =  "gives " + (span text src e)
+      statement word src (EndsInPipe before ps whole) =  "pipes " + (span text src before) + " into " + (pieces text src ps)
+
+fn :: span text String SExpr => String
+      span text src e =  str slice src (span_from (sx_at e)) (span_to (sx_at e))
+
+fn :: e14 => Int
+      e14 =
+        text = "\n        y = 1 + 2\n        y + 1 -> z\n        xs map f -> filter g -> found\n        x -> f y\n        -> w\n        echo y"
+        src = lead + text + "\n"
+        got = (block of text) map (st => statement word src (statement form st marks))
+        same text (str join got "; ") "binds y to 1 + 2; pipes y + 1 into [z]; pipes xs map f -> filter g into [found]; gives x -> f y; gives -> w; gives echo y" "e14 a statement binds, ends in a pipe to one item (the last pipe only), or gives its value"
+
+fn :: n text NExpr => String
+      n text (NExpr _ _ (NLit (LitInt v))) =  "{v}"
+      n text (NExpr _ _ (NCall (CallOne (Sym k)) ops)) =  "call #{k}(" + (str join (ops map (o => n text o)) ", ") + ")"
+      n text (NExpr _ _ (NApply f ops)) =  "apply " + (n text f) + "(" + (str join (ops map (o => n text o)) ", ") + ")"
+      n text _ =  "?"
+
+fn :: lit Int => NExpr
+      lit v =  NExpr at 0 (NLit (LitInt v))
+
+fn :: e15 => Int
+      e15 =
+        a = same text (n text (apply at (Calls (CallOne (Sym 7)) [lit 1, lit 2]) [])) "call #7(1, 2)" "e15 a named head is a call of its callee with the operands of its holes"
+        b = same text (n text (apply at (Calls (CallOne (Sym 7)) [lit 1]) [lit 3, lit 4])) "apply call #7(1)(3, 4)" "e15 the operands after the head are applied to its value"
+        c = same text (n text (apply at (Valued (lit 5)) [lit 6])) "apply 5(6)" "e15 a first part that is a value is applied to the operands after it"
+        d = same text (n text (apply at (Valued (lit 5)) [])) "5" "e15 a value alone is itself"
+        a + b + c + d
+
 -- ── the growth ──────────────────────────────────────────────
 
 fn :: many joined Int Int [Joined String] => [Joined String]
@@ -325,6 +404,6 @@ fn :: main => ()
       main =  (cli args) ->
         | (_:n:_) => echo "{operands of (value (join operators (many joined 0 (str to int n) []) (Span (File 1) 0 0)))}"
         | otherwise =>
-          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11
+          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15
           | fails == 0 => echo "[PASS] test reader"
           | otherwise => echo "[FAIL] test reader: {fails}"

@@ -39,12 +39,22 @@ Step 2f of `docs/compiler/design/08-migration.md` (TASK-0191), 10 §6: the leave
   the trie of a program, `add _ to _` over `add _` (e10; ASSUMPTIONS A80).
 - AC-10 (result, neighbours): an operator calls the built-in one and every overload the scope sees;
   the built-in alone; an operator before its operand; the pipe is no call (e11).
+- AC-11 (result, neighbours): after a pipe, a word is called when a name of the scope takes a value
+  before it (a function; an operator whose call lacks words, `x -> scaled`; a field) and bound when
+  it is a local, a name of no operand, no name, or a name of a module the section does not see;
+  `()` drops; more than one item, or a constructor, is a call (e12); options and words written on
+  the lines below a pipe are read as on its line (e13; FR-COMP-014 point 3, A81).
+- AC-12 (result, neighbours): a statement binds (`y = 1 + 2`), ends in a pipe to one item (the last
+  pipe of its line only), or gives its value; a line that starts with `->` gives (e14).
+- AC-13 (result): a named head is a call with the operands of its holes, and the operands after a
+  head are applied to its value; a value alone is itself (e15).
 - AC-6 (targets): the unit checks on LLVM and on the x86-64 encoder.
 - AC-7 (speed, memory): n operands joined by `+` and `*` in turn give a tree of n operands; the
   instructions at n = 20 000, 40 000, 60 000 and the peak at n = 100 000, 200 000, 300 000 grow as n
   or n log n (growth.sh).
 
 Not covered here: the reading of a run into segments and the word operators no reading takes;
-`pipe form`, `statement form`, `apply`; the build of N from the tree; the diagnostic that names a
+the reader of a block (a line that starts with `->` joined to the line before); the build of N
+from the tree; the diagnostic that names a
 template whose words are all in the segment in other places (10 §6, `best reading`); a word of a
 module in front of a name (ADR-0028).

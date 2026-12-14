@@ -4,6 +4,8 @@ The leaves of stage 4, the reader of names (10 §6; 1.1.68.72, 08 step 2f, TASK-
 
 Why `Part` is `InS SExpr | InN NExpr` and not `Written SExpr | Cut MarkTree` (10 §2): under A79 the left side of a pipe and the head of a segment arrive read, as N, not as a tree to read; `Written` is a type of front/meaning/declare. Why `Lead` and not `Head`: the name is a type of front/meaning/sigs.
 
+Why `pipe form` asks the modules below a node of the trie (template, `takes subject`) and not the readings: FR-COMP-014 point 3 counts a template with more words (`3 -> scaled` with `_ scaled by _` is a call that lacks `by`), and a reading ends only where a whole template ends; a walk under the node would cost as many nodes as the templates below it, the modules below cost the smaller of two maps (FR-COMP-047). Why `statement form` does not decide `e -> v` itself: whether `v` is bound is the rule of `pipe form`, its one home (10 §7); the statement says only that its row ends in a pipe to one item (`EndsInPipe`), and the reader of a block asks `pipe form` (ASSUMPTIONS A81).
+
 | Function or type | Line | What it does | Notes |
 |---|---|---|---|
 | `RowPiece` | 33 | A row cut at the marks of its operators: a run of items with no such mark between them, or the operator of a mark and where it is written. | 1.1.68.72; 1.1.68.73: named `RowPiece`, the name `Piece` is taken by front/meaning/sigs. |
@@ -12,40 +14,62 @@ Why `Part` is `InS SExpr | InN NExpr` and not `Written SExpr | Cut MarkTree` (10
 | `Joint` | 44 | The operators of a row joined: an operand; an operator with its operands (none: the operator as a value); the place of an operand that is missing, said in a diagnostic. | 1.1.68.72 |
 | `Part` | 48 | A part of a run: an item as written, in S, or a value already read, in N (the left side of a pipe, the head read before the rest of its segment). | 1.1.68.73 |
 | `Lead` | 52 | The head of a segment (10 §2 `Head`; the name is taken by front/meaning/sigs): the reading with the most words; its first part, a value, when no name reads from it; none, said in a diagnostic. | 1.1.68.73 |
-| `cut at marks` | 59 | The items of a row, cut at each mark the table of operators has; a mark it has not (a word of a list built-in written with marks) stays an item of its run. `marks`: the table of marks by number, as the lexer numbered them. | 1.1.68.72 |
-| `pieces of` | 62 | The pieces so far and the run being made, item by item. | 1.1.68.72 |
-| `mark number` | 72 | The number of a mark in the table of marks; none for any other item. | 1.1.68.72 |
-| `run piece` | 76 | The run being made as a piece, when it has items. | 1.1.68.72 |
-| `pipe pieces` | 85 | The pieces of a row told apart at the marks of the operator that joins as the pipe, the lowest: what is before the first pipe, and what each pipe gives its form to (FR-COMP-014 point 3, `pipe form`). A pipe with nothing before it or after it is said there. | 1.1.68.72 |
-| `piped of` | 88 | The pieces before the first pipe. | 1.1.68.72 |
-| `afters of` | 95 | The pieces after each pipe, up to the next. | 1.1.68.72 |
-| `is pipe` | 102 | Whether an operator joins as the pipe. | 1.1.68.72 |
-| `said sides` | 106 | A side of a pipe with no piece, said at the pipe. | 1.1.68.72 |
-| `first side` | 109 | Nothing before the first pipe. | 1.1.68.72 |
-| `after side` | 113 | Nothing after a pipe. | 1.1.68.72 |
-| `join operators` | 125 | The operators of a row joined by their levels and by how they join (common/builtins, `operators`): a higher level first; at one level, those that join from the left from the left, those that join from the right from the right, and two that join neither way are said. An operator written before its operand takes the expression of the levels above its own (`not a == b` is the negation of `a == b`); with no operand after it, it is the operator as a value. `row`: the place of the row, where an operand missing at its end is said. | 1.1.68.72 |
-| `climb` | 129 | The expression of the levels from `least` up at the front of the list, and what is after it. | 1.1.68.72 |
-| `operand of` | 133 | One operand: an operand read, or an operator written before its operand with what it takes. | 1.1.68.72 |
-| `prefix operand` | 140 | An operator written before its operand, with the expression of the levels above its own; alone, as a value, when no operand follows. | 1.1.68.72 |
-| `starts operand` | 146 | Whether an operand starts the list: an operand read, or an operator written before its operand. | 1.1.68.72 |
-| `joined from` | 153 | The operators after an operand that join at the level `least` or above, each with the operand after it. | 1.1.68.72 |
-| `takes left` | 160 | Whether an operator after an operand takes it as its left operand at the level `least`. | 1.1.68.72 |
-| `right level` | 169 | The least level of the operand after an operator: its own when it joins from the right, the next above it otherwise. | 1.1.68.72 |
-| `no chain` | 174 | Two operators of one level that join neither way, one after the other (`a < b < c`). | 1.1.68.72 |
-| `applied one` | 180 | An operator with its one operand. | 1.1.68.72 |
-| `applied two` | 183 | An operator with its two operands. | 1.1.68.72 |
-| `whole joined` | 187 | The whole row joined: nothing may be left after the expression. | 1.1.68.72 |
-| `left over` | 194 | An operator left after the whole expression: one written before its operand, after an operand; the pipe, which `pipe pieces` cuts before the operators are joined. | 1.1.68.72 |
-| `end of row` | 202 | The empty place at the end of a row. | 1.1.68.72 |
-| `classify` | 210 | Whether a part may be a word of a name: a bare word, with whether it is a local, a constructor's word, and a mark the table of operators has not, by its spelling; every other part is a value. Nothing is opened and the scope is not asked. | 1.1.68.73 |
-| `word item` | 219 | A bare word, with whether it is a local; one kind of node of S asked (01 F7). | 1.1.68.73 |
-| `name item` | 223 | A constructor's word. | 1.1.68.73 |
-| `mark item` | 227 | A mark the table of operators has not, by its spelling; a number not in the table is an internal error. | 1.1.68.73 |
-| `best reading` | 239 | The head of a segment from the readings from its first item: the one with the most words. Two with the most words that read the items otherwise are said with both templates, and none is the head; with no reading, a first part that is a value or a local is the head, and a bare word is said. No tier, order of declaration or kind of name prefers one. `at`: the place of the first part; `named`: the template a reading ends on, as the diagnostic writes it. | 1.1.68.73 |
-| `most words` | 244 | The most words of the readings. | 1.1.68.73 |
-| `with words` | 250 | The readings with that many words. | 1.1.68.73 |
-| `same reading` | 253 | Whether two readings read the items alike: the same end, fills and next item. | 1.1.68.73 |
-| `one reading` | 256 | The head, when every other reading with as many words reads alike; else the two said. | 1.1.68.73 |
-| `no reading` | 260 | The head with no reading: a value or a local first, or a bare word said. | 1.1.68.73 |
-| `operator callee` | 270 | The symbols declared for an operator that the scope sees, of every tier: the built-in one and every overload. Stage 5 chooses among them by the types (FR-COMP-030); this leaf chooses none. | 1.1.68.73 |
-| `callee of placed` | 275 | The symbols as a callee: one, or the symbols among which stage 5 chooses. | 1.1.68.73 |
+| `PipeForm` | 56 | What follows a pipe: a call the value enters, a word the value is bound to, a drop, or options matched against the value. | 1.1.68.74 |
+| `Statement` | 61 | A statement of a block: a value bound to a pattern (`v = e`), a value given, or a value whose row ends in a pipe to one item, which `pipe form` says is bound to it or is a call (`e -> v`): the row before that pipe, the pieces after it, the whole statement. | 1.1.68.74 |
+| `Called` | 64 | The value of a head: a call of its callee with the operands of its holes, or its first part. | 1.1.68.74 |
+| `cut at marks` | 71 | The items of a row, cut at each mark the table of operators has; a mark it has not (a word of a list built-in written with marks) stays an item of its run. `marks`: the table of marks by number, as the lexer numbered them. | 1.1.68.72 |
+| `pieces of` | 74 | The pieces so far and the run being made, item by item. | 1.1.68.72 |
+| `mark number` | 84 | The number of a mark in the table of marks; none for any other item. | 1.1.68.72 |
+| `run piece` | 88 | The run being made as a piece, when it has items. | 1.1.68.72 |
+| `pipe pieces` | 97 | The pieces of a row told apart at the marks of the operator that joins as the pipe, the lowest: what is before the first pipe, and what each pipe gives its form to (FR-COMP-014 point 3, `pipe form`). A pipe with nothing before it or after it is said there. | 1.1.68.72 |
+| `piped of` | 100 | The pieces before the first pipe. | 1.1.68.72 |
+| `afters of` | 107 | The pieces after each pipe, up to the next. | 1.1.68.72 |
+| `is pipe` | 114 | Whether an operator joins as the pipe. | 1.1.68.72 |
+| `said sides` | 118 | A side of a pipe with no piece, said at the pipe. | 1.1.68.72 |
+| `first side` | 121 | Nothing before the first pipe. | 1.1.68.72 |
+| `after side` | 125 | Nothing after a pipe. | 1.1.68.72 |
+| `join operators` | 137 | The operators of a row joined by their levels and by how they join (common/builtins, `operators`): a higher level first; at one level, those that join from the left from the left, those that join from the right from the right, and two that join neither way are said. An operator written before its operand takes the expression of the levels above its own (`not a == b` is the negation of `a == b`); with no operand after it, it is the operator as a value. `row`: the place of the row, where an operand missing at its end is said. | 1.1.68.72 |
+| `climb` | 141 | The expression of the levels from `least` up at the front of the list, and what is after it. | 1.1.68.72 |
+| `operand of` | 145 | One operand: an operand read, or an operator written before its operand with what it takes. | 1.1.68.72 |
+| `prefix operand` | 152 | An operator written before its operand, with the expression of the levels above its own; alone, as a value, when no operand follows. | 1.1.68.72 |
+| `starts operand` | 158 | Whether an operand starts the list: an operand read, or an operator written before its operand. | 1.1.68.72 |
+| `joined from` | 165 | The operators after an operand that join at the level `least` or above, each with the operand after it. | 1.1.68.72 |
+| `takes left` | 172 | Whether an operator after an operand takes it as its left operand at the level `least`. | 1.1.68.72 |
+| `right level` | 181 | The least level of the operand after an operator: its own when it joins from the right, the next above it otherwise. | 1.1.68.72 |
+| `no chain` | 186 | Two operators of one level that join neither way, one after the other (`a < b < c`). | 1.1.68.72 |
+| `applied one` | 192 | An operator with its one operand. | 1.1.68.72 |
+| `applied two` | 195 | An operator with its two operands. | 1.1.68.72 |
+| `whole joined` | 199 | The whole row joined: nothing may be left after the expression. | 1.1.68.72 |
+| `left over` | 206 | An operator left after the whole expression: one written before its operand, after an operand; the pipe, which `pipe pieces` cuts before the operators are joined. | 1.1.68.72 |
+| `end of row` | 214 | The empty place at the end of a row. | 1.1.68.72 |
+| `classify` | 222 | Whether a part may be a word of a name: a bare word, with whether it is a local, a constructor's word, and a mark the table of operators has not, by its spelling; every other part is a value. Nothing is opened and the scope is not asked. | 1.1.68.73 |
+| `word item` | 231 | A bare word, with whether it is a local; one kind of node of S asked (01 F7). | 1.1.68.73 |
+| `name item` | 235 | A constructor's word. | 1.1.68.73 |
+| `mark item` | 239 | A mark the table of operators has not, by its spelling; a number not in the table is an internal error. | 1.1.68.73 |
+| `best reading` | 251 | The head of a segment from the readings from its first item: the one with the most words. Two with the most words that read the items otherwise are said with both templates, and none is the head; with no reading, a first part that is a value or a local is the head, and a bare word is said. No tier, order of declaration or kind of name prefers one. `at`: the place of the first part; `named`: the template a reading ends on, as the diagnostic writes it. | 1.1.68.73 |
+| `most words` | 256 | The most words of the readings. | 1.1.68.73 |
+| `with words` | 262 | The readings with that many words. | 1.1.68.73 |
+| `same reading` | 265 | Whether two readings read the items alike: the same end, fills and next item. | 1.1.68.73 |
+| `one reading` | 268 | The head, when every other reading with as many words reads alike; else the two said. | 1.1.68.73 |
+| `no reading` | 272 | The head with no reading: a value or a local first, or a bare word said. | 1.1.68.73 |
+| `operator callee` | 282 | The symbols declared for an operator that the scope sees, of every tier: the built-in one and every overload. Stage 5 chooses among them by the types (FR-COMP-030); this leaf chooses none. | 1.1.68.73 |
+| `callee of placed` | 287 | The symbols as a callee: one, or the symbols among which stage 5 chooses. | 1.1.68.73 |
+| `pipe form` | 299 | What follows a pipe, the one home of FR-COMP-014 point 3: a list of options is matched against the value; `()` drops it; a bare word alone (on the line or below) is bound to the value when it is a local or when no name of the scope takes a value written before it (a template that begins with a hole and that word, by `takes subject`: a function, an operator, a field); anything else is a call the value enters. Whether the call would be whole, and whether the word is written again, do not count. | 1.1.68.74 |
+| `one after pipe` | 303 | One item after a pipe: options, `()`, a bare word, or a call. | 1.1.68.74 |
+| `word after pipe` | 310 | A bare word after a pipe: bound when it is a local or when no name of the scope takes a value before it. | 1.1.68.74 |
+| `unwrapped` | 318 | An item that wraps one item, a block of one line or a row of one item, is that item: the options of `x ->` written on the lines below are a block of one row. | 1.1.68.74 |
+| `block one` | 324 | The one line of a block of one line. | 1.1.68.74 |
+| `row one` | 328 | The one item of a row of one item. | 1.1.68.74 |
+| `arms written` | 332 | The options of a list of options. | 1.1.68.74 |
+| `unit written` | 336 | Whether an item is `()`. | 1.1.68.74 |
+| `statement form` | 345 | One statement of a block: `p = e` binds; a row whose last pipe is followed by one item ends in a pipe, and `pipe form` says whether that item is bound (FR-COMP-014 point 3: only the last pipe of a line may bind); any other statement gives its value. The value is not read. | 1.1.68.74 |
+| `bind parts` | 351 | The pattern and the value of `p = e`. | 1.1.68.74 |
+| `row items` | 355 | The items of a row. | 1.1.68.74 |
+| `last pipe at` | 360 | The place of the last pipe among the items of a row. | 1.1.68.74 |
+| `is pipe mark` | 366 | Whether an item is a mark of the operator that joins as the pipe. | 1.1.68.74 |
+| `spelled pipe` | 371 | Whether a spelling is the pipe's. | 1.1.68.74 |
+| `piped statement` | 378 | A row whose last pipe is followed by one item: the items before that pipe as a row of their own. | 1.1.68.74 |
+| `first items` | 384 | The first k items of a list. | 1.1.68.74 |
+| `row of items` | 392 | Items as one row, from the start of the first to the end of the last; at the place of the statement when there is none. | 1.1.68.74 |
+| `apply` | 400 | The head of a segment with the operands written after it: its value alone, or that value applied to them. Whether the value can be applied is for stage 5 to judge. | 1.1.68.74 |
+| `called value` | 404 | The value of a head alone. | 1.1.68.74 |

@@ -26,9 +26,13 @@ import front.meaning.declare
 -- entered by its subject form.
 type Placed = placed_sym: Sym, placed_kind: SymKind, placed_module: Sym, placed_subject: Bool
 
--- A node: its edges by word, its edge for a hole, and the symbols that end there by their plain form
--- and by their subject form.
-type TrieNode = node_words: KeyMap String Int, node_hole: Maybe Int, node_plain: Ends, node_subject: Ends
+-- A node: its edges by word, its edge for a hole, the symbols that end there by their plain form and
+-- by their subject form, and the modules with a template through it.
+type TrieNode = node_words: KeyMap String Int, node_hole: Maybe Int, node_plain: Ends, node_subject: Ends, node_below: Below
+
+-- The modules with a template that goes through a node or ends there, and how many they are: whether
+-- the scope sees a name that begins with a path is the smaller of the two maps walked (`sees below`).
+type Below = below_by: KeyMap Int Bool, below_count: Int
 
 -- The symbols that end at a node in one form, by the number of their module, the last entered first;
 -- and how many modules have one. A scope meets them by its modules (`met ends`): the work is the
@@ -72,7 +76,7 @@ fn :: operators root => Int
       operators root =  1
 
 fn :: empty node => TrieNode
-      empty node =  TrieNode MapEmpty Nothing (Ends MapEmpty 0) (Ends MapEmpty 0)
+      empty node =  TrieNode MapEmpty Nothing (Ends MapEmpty 0) (Ends MapEmpty 0) (Below MapEmpty 0)
 
 -- The templates of the types, in the order of the rows: the template of a type is its name, whole
 -- at 3b, and stage 3d reads the names of types by them. Every other row but the modules (a module is
@@ -123,8 +127,11 @@ fn :: add template Templates Placed [Slot] => Templates
       add template t p slots =  add from t names root p slots
 
 fn :: add from Templates Int Placed [Slot] => Templates
-      add from t n p [] =  node with end t n p
-      add from t n p (s:ss) =  (edge of t n s) ->
+      add from t n p slots =  add along (below put t n (placed_module p)) n p slots
+
+fn :: add along Templates Int Placed [Slot] => Templates
+      add along t n p [] =  node with end t n p
+      add along t n p (s:ss) =  (edge of t n s) ->
         | Some child => add from t child p ss
         | Nothing => add from (new edge t n s) (tpl_next t) p ss
 
@@ -164,6 +171,17 @@ fn :: ends put Ends Placed => Ends
         | Some ps => e with ends_by = key map put (ends_by e) (sym number of (placed_module p)) ([p] :: ps)
         | Nothing => Ends (key map put (ends_by e) (sym number of (placed_module p)) [p]) ((ends_count e) + 1)
 
+-- A node with the module of a template that goes through it.
+fn :: below put Templates Int Sym => Templates
+      below put t n m =
+        node = node of t n
+        t with tpl_nodes = key map put (tpl_nodes t) n (node with node_below = below with (node_below node) (sym number of m))
+
+fn :: below with Below Int => Below
+      below with b m =
+        | key map has (below_by b) m => b
+        | otherwise => Below (key map put (below_by b) m True) ((below_count b) + 1)
+
 fn :: sym number of Sym => Int
       sym number of (Sym m) =  m
 
@@ -179,6 +197,21 @@ fn :: sees end Trie TrieEnd => Bool
         ends = form ends t e
         | (ends_count ends) <= (trie_count t) => any key in (ends_by ends) (trie_seen t)
         | otherwise => any key in (trie_seen t) (ends_by ends)
+
+-- Whether the scope sees a symbol whose template goes through a node or ends there.
+fn :: sees below Trie Int => Bool
+      sees below t n =
+        below = node_below (node of (trie_templates t) n)
+        | (below_count below) <= (trie_count t) => any key in (below_by below) (trie_seen t)
+        | otherwise => any key in (trie_seen t) (below_by below)
+
+-- Whether the scope sees a name whose template begins with a hole and then the word, by its plain
+-- or its subject form: a function, an operator or a field that takes the value written before the
+-- word as its first operand (FR-COMP-014 point 3, `pipe form`).
+fn :: takes subject Trie String => Bool
+      takes subject t w =  (path end (trie_templates t) names root [Hole, Word w]) ->
+        | Some n => sees below t n
+        | Nothing => False
 
 fn :: form ends Trie TrieEnd => Ends
       form ends t (TrieEnd n True) =  node_subject (node of (trie_templates t) n)
