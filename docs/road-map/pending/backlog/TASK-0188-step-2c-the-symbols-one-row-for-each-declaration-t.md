@@ -20,18 +20,20 @@ policy:                     # a cycle for this task only (hotfix, release, ...);
 ## Goal (one sentence)
 Stage 3b: one walk over the items of every file in the order of the graph makes one row of the table for each declaration, constructor and field (with its owner) and module section; two declarations of one template in one module are a `Diag` at the second naming the first (ADR-0031 rule 6), but for the kinds that may share a name.
 ## Plan
-- [ ] `declare item` (15 §6): the rows with the symbols of one item; reads no body; expands no declaration into others
-- [ ] `idem`, `arch`, the variants of an operation and its portable definition are fields of one symbol (`Attrs`); no marker function, no spelled suffix
-- [ ] The built-ins first, from the rows of the registry (common/builtins, ADR-0033)
-- [ ] Clauses attached to the signature they follow (the layout nested them)
-- [ ] FINDINGS E84 repaired: a type declared twice in one module is the `Diag` of rule 6
-- [ ] Tests: each kind of item, the shared kinds (FR-COMP-005, a field of two records), the second declaration, on both targets
+- [x] `declare item` (15 §6): the rows with the symbols of one item; reads no body; expands no declaration into others
+- [x] `idem`, `arch`, the variants of an operation and its portable definition are fields of one symbol (`Attrs`); no marker function, no spelled suffix
+- [x] The built-ins first, from the rows of the registry (common/builtins, ADR-0033)
+- [x] Clauses attached to the signature they follow (the layout nested them)
+- [x] FINDINGS E84 repaired: a type declared twice in one module is the `Diag` of rule 6 (on the path of S; the build reads it from 2i, TASK-0194)
+- [x] Tests: each kind of item, the shared kinds (FR-COMP-005, a field of two records), the second declaration, on both targets
 ## Progress log (append-only, newest last)
 - 2026-12-14: created by splitting TASK-0172 (08 step 2) into tasks of a day.
 - 2026-12-14: read 04 3b, 03 §2, 15 §6, ADR-0031 rule 6, FR-COMP-005; the cases of `expand type` across modules. The open points are under Decisions.
 - 2026-12-14, 1.1.68.64: the built-in types are rows: `builtin typedefs` moved to common/builtins and `is runtime type`, `generic runtime types`, `builtin ctor type` (Maybe), `runtime ctor fields` (Maybe) are read from it (E95: `SinkAgent` was no runtime type; A47: `True`/`False` stay a row of a primitive type). Tests: test common e31–e37 on both targets, the case of E95.
 - 2026-12-14, 1.1.68.65: stage 3b written: front/meaning/declare (`declare files`, `declare item`), the built-ins first (row 0 their module; types, constructors, the functions of the registry by their row, A53, E96); modules (A52); functions joined (A49); types said twice (E84); `expand type` owners named (A51); constructors by their name (A50); `Rows` of `Decl`, no `Sig` before 3d (A48). Tests: test declare (17 checks) on both targets; the rows of every source (988) with no diagnostic but the cases that must not build and two demos that do not build (tests/runtime/declare-decided.txt); 3n rows for n declarations, growth measured (run-declare.sh). Left for the next change: the dump of the rows (`ridgunc dump`), which needs the world of the disk in the driver.
 - 2026-12-14, 1.1.68.66: `ridgunc dump --stage 3b`: the dump reads the world of the disk (`RgWorld`, `Dumped` with the files it read), the printer of the rows (front/meaning/rowsdump, A54). Tests: run-dump (TS-COMP-059 AC-10 to AC-14): the rows of two files, the built-ins first, a type said twice with status 1, a file not there with status 2, the 14 sources of front/meaning, the growth of stage 3b.
+- 2026-12-14, 1.1.68.67: a field of two records is two rows with no diagnostic (test declare e18); each row knows its section (A56), for 3c. The plan and the definition of done hold; `aix task done` waits while the gate fails on E50 and A6, which are older than this task.
+
 ## Files changed (keep current)
 -
 ## Verification performed (command → result, newest last)
@@ -49,9 +51,9 @@ Stage 3b: one walk over the items of every file in the order of the graph makes 
 - The design (docs/compiler/design) is the owner's: it is read and followed, never edited. Where it seems wrong, the case goes to FINDINGS.
 - The measure of growth is the rule of tests/runtime/growth.sh (ASSUMPTIONS A35).
 ## Definition of done checklist
-- [ ] Closed when: the table of symbols of every source of the suites and of the compiler is made, and E84 is a Diag.
-- [ ] Every new or moved function has its test at its stage (values in, values out)
-- [ ] The compiler built by itself builds itself to the same bytes (fixed point)
-- [ ] No ratchet of 01 §9 went up; the lines of the ratchets lowered where a count fell
-- [ ] Installed (bin/ridgunc), committed (+0.0.0.1), docs/compiler/*.md say what is true
-- [ ] Nothing of docs/compiler/design edited
+- [x] Closed when: the table of symbols of every source of the suites and of the compiler is made, and E84 is a Diag.
+- [x] Every new or moved function has its test at its stage (values in, values out)
+- [x] The compiler built by itself builds itself to the same bytes (fixed point)
+- [x] No ratchet of 01 §9 went up; the lines of the ratchets lowered where a count fell
+- [x] Installed (bin/ridgunc), committed (+0.0.0.1), docs/compiler/*.md say what is true
+- [x] Nothing of docs/compiler/design edited

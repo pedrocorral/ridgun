@@ -368,9 +368,9 @@ fn :: hidden message for String [String] (Maybe String) => Maybe String
         Some ("module '" + spec + "' was found at '" + found + "', outside the dependencies of build.ridgun; declare the package that has it and run 'stable deps'")
 
 fn :: packages with module RgWorld String [String] String [String] => [String]
-      packages with module w _ [] _ acc = acc
+      packages with module w _ [] _ acc = list reverse acc
       packages with module w base (d:ds) spec acc =
-        | has candidate w (dep subdir paths base [d] spec) => packages with module w base ds spec (acc :: [d])
+        | has candidate w (dep subdir paths base [d] spec) => packages with module w base ds spec ([d] :: acc)
         | otherwise => packages with module w base ds spec acc
 
 fn :: undeclared entries [String] (KeyMap String Bool) => [String]
@@ -453,8 +453,8 @@ fn :: path lead String => String
 
 fn :: path parts String Int Int Int [String] => [String]
       path parts s pos len start acc =
-        | pos >= len => acc :: [str slice s start len]
-        | (str char at s pos) == 47 => path parts s (pos + 1) len (pos + 1) (acc :: [str slice s start pos])
+        | pos >= len => list reverse ([str slice s start len] :: acc)
+        | (str char at s pos) == 47 => path parts s (pos + 1) len (pos + 1) ([str slice s start pos] :: acc)
         | otherwise => path parts s (pos + 1) len start acc
 
 -- The parts kept, the last first: `..` takes away the part before it, when there is one to take.

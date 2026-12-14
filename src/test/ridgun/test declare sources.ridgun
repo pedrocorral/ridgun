@@ -1,8 +1,9 @@
 -- @tests TS-COMP-063
 -- aspect: context
 -- The rows of stage 3b for sources on the disk: for each path, the graph of its files (`files`, in
--- the world of the disk, `disk world`), then `declare files`; prints the number of rows the files add
--- after those of the built-ins and each diagnostic of 3b, one a line (tests/runtime/run-declare.sh
+-- the world of the disk, `disk world`), then `declare files`, and with a first word `3c` the scopes
+-- of stage 3c; prints the number of rows the files add after those of the built-ins, the number of
+-- diagnostics, and each diagnostic of 3b (and of 3c), one a line (tests/runtime/run-declare.sh
 -- runs it over every source of tests/cases, src/test/ridgun and src/main/ridgun).
 import common.id
 import common.span
@@ -11,18 +12,27 @@ import common.compose
 import front.meaning.files
 import front.meaning.modules
 import front.meaning.declare
+import front.meaning.template
+import front.meaning.scope
 import driver.pipeline
 
-fn :: declare one RgWorld String => ()
-      declare one w path =  (world read w path) ->
-        | Some text => declare text w path text
+fn :: declare one RgWorld Bool String => ()
+      declare one w scoped path =  (world read w path) ->
+        | Some text => declare text w scoped path text
         | Nothing => echo "missing {path}"
 
-fn :: declare text RgWorld String String => ()
-      declare text w path text =
-        r = declare files (value (files w (prelude source) path text))
-        echo "rows {path} {(rows_next r) - (rows_next (builtin rows))} {list len (rows_diags r)}"
-        (list reverse (rows_diags r)) map (d => said line path d) -> ()
+-- The rows, and with `3c` the scopes too: the diagnostics of 3b, then those of 3c.
+fn :: declare text RgWorld Bool String String => ()
+      declare text w scoped path text =
+        loaded = value (files w (prelude source) path text)
+        r = declare files loaded
+        ds = (list reverse (rows_diags r)) :: (scope diags scoped loaded r)
+        echo "rows {path} {(rows_next r) - (rows_next (builtin rows))} {list len ds}"
+        ds map (d => said line path d) -> ()
+
+fn :: scope diags Bool [Loaded] Rows => [Diag]
+      scope diags True loaded r =  diags (scopes of loaded r (templates of r))
+      scope diags False _ _ =  []
 
 fn :: said line String Diag => ()
       said line path d =
@@ -31,5 +41,6 @@ fn :: said line String Diag => ()
 
 fn :: main => ()
       main =  (cli args) ->
-        | (_:paths) => paths map (p => declare one (disk world) p) -> ()
+        | (_:"3c":paths) => paths map (p => declare one (disk world) True p) -> ()
+        | (_:paths) => paths map (p => declare one (disk world) False p) -> ()
         | otherwise => echo "usage: test declare sources <file>..."

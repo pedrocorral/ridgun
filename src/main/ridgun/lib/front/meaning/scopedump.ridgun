@@ -1,0 +1,38 @@
+-- ============================================================
+-- src/main/ridgun/lib/front/meaning/scopedump.ridgun
+-- The scopes of stage 3c in a short form: the dump of stage 3c (01 §7, T1), complete. One line a
+-- section, in the order of the sections: `scope <k>:`, then each tier with its modules in the
+-- order of their numbers (`own <m>#<n>; direct …; exported …; builtin …;`, a tier with no module
+-- printed empty), then the words that name a module (` words <word>=<m>#<n>, …`).
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: scopedump
+
+import common.id
+import common.map
+import front.meaning.symbols
+import front.meaning.declare
+import front.meaning.scope
+import front.meaning.rowsdump
+
+fn :: printed scopes Rows (KeyMap Int Scope) => String
+      printed scopes r ss =  str join ((key map pairs ss) map (p => printed scope r p)) (char from code 10)
+
+fn :: printed scope Rows (Int, Scope) => String
+      printed scope r (k, s) =
+        pairs = key map pairs (scope_tiers s)
+        tiers = str join ([(TierOwn, "own"), (TierDirect, "direct"), (TierExported, "exported"), (TierBuiltin, "builtin")] map (tw => printed tier r pairs tw)) ""
+        "scope {k}:" + tiers + " words " + (str join ((key map pairs (scope_words s)) map (p => printed word r p)) ", ")
+
+fn :: printed tier Rows [(Int, Tier)] (Tier, String) => String
+      printed tier r pairs (tier, word) =  " " + word + " " + (str join ((pairs filter (p => (pair tier p) == tier)) map (p => printed sym r (Sym (pair module p)))) ", ") + ";"
+
+fn :: pair tier (Int, Tier) => Tier
+      pair tier (_, t) =  t
+
+fn :: pair module (Int, Tier) => Int
+      pair module (m, _) =  m
+
+fn :: printed word Rows (String, Int) => String
+      printed word r (w, m) =  w + "=" + (printed sym r (Sym m))

@@ -324,19 +324,14 @@ fn :: alias of Cursor => Parsed String
         | at word p "as" and next is p (k => k == TWord) => Parsed (hand text (take p)) (take (take p))
         | otherwise => Parsed "" p
 
--- `export` and what it names, as written (stage 3 reads it).
+-- `export` and the path it names, read as the path of an import (`export m`, `export web/router`,
+-- `export "m"`): the module it offers is the one an import of its module names so (stage 3c).
 fn :: export item Cursor => Parsed SItem
       export item p =
         from = hand span p
-        named = take p
-        start = hand span named
-        ended = to item end named
-        Parsed (SItem (span since ended from) (SExport (source between (cur_src ended) (span_from start) (cur_last ended)))) ended
-
-fn :: to item end Cursor => Cursor
-      to item end p =
-        | at end p => p
-        | otherwise => to item end (take p)
+        path = path text (take p)
+        ended = item end (rest path) "the export"
+        Parsed (SItem (span since ended from) (SExport (word parts (got path)))) ended
 
 -- `type Name Params = parts`, after `opaque` or `expand` when written.
 fn :: type item Cursor => Parsed SItem

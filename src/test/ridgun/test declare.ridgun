@@ -161,12 +161,13 @@ fn :: unit checks => ()
         e10 = same (added (rows of "swap A with B => (B, A)\nswap x with y =  (y, x)\nfn :: g => Int\n")) ["module prelude in prelude", "module main in main", "fn swap _ with _ in main (2)", "fn g in main (1)"] "a clause at the level of the file joins the signature before it"
         e11 = same (diag texts (rows of "f x =  x\nfn :: g => Int\n")) ["a clause stands before any signature: write `fn :: …` above it (04 stage 3b point 3) @0"] "a clause before any signature"
         e12 = same (added (rows of "type Shape = Dot\nexpand type Shape = Tri Int\ntype Other = Dot | Line\n")) ["module prelude in prelude", "module main in main", "type Shape in main", "ctor Dot in main of Shape", "ctor Tri in main of named Shape", "type Other in main", "ctor Dot in main of Other", "ctor Line in main of Other"] "expand type names its type; two types of one module share a constructor"
+        e18 = same (added (rows of "type P = x: Int, y: Int\ntype Q = x: Int\n")) ["module prelude in prelude", "module main in main", "type P in main", "field x in main of P", "field y in main of P", "type Q in main", "field x in main of Q"] "a field of two records: two rows, no diagnostic"
         e13 = same (diag texts (rows of "type Mixed = A Int | b: Int\n")) ["a type declares variants or fields, not both: this part is of the other kind than the first @21"] "a type that mixes variants and fields"
         e14 = same (added (rows of "module :: store\nfn :: get => Int\ntype Box = Box Int\nmodule :: main\nfn :: get => Int\ntype Box = Box Int\n")) ["module prelude in prelude", "module main in main", "module store in store", "fn get in store (1)", "type Box in store", "ctor Box in store of Box", "fn get in main (1)", "type Box in main", "ctor Box in main of Box"] "module sections: one name in two modules is two rows, a module line met again is its row"
         e15 = same (added (rows in [("main.ridgun", "import lib/b\nfn :: main => ()\n"), ("lib/b.ridgun", "fn :: b one => Int\n")])) ["module prelude in prelude", "module main in main", "fn main in main (1)", "module b in b", "fn b one in b (1)"] "a file with no module line is the module of its stem (A45), after the entry"
         e16 = same (diag texts (rows of "swap A , => B\nswap x =  x\nfn :: g => Int\n")) [] "the clause after a signature that could not be read says nothing more: the parser said its fault"
         e17 = check ((list len (diag texts (rows of (many source 30 []))))  == 0 and ((rows_next (rows of (many source 30 []))) - (rows_next b)) == 92) "30 types with a constructor and 30 functions: 92 rows with the two modules, no diagnostic"
-        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17)
+        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18)
 
 fn :: report Int => ()
       report 0 =  echo "[PASS] test declare"

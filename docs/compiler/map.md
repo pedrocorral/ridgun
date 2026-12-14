@@ -64,4 +64,5 @@ compiler was not faster than with the text alone, for any number, also one numbe
 | `key map level by` | 106 | With a difference above 1: `key map turn right`. Below -1: `key map turn left`. Else `key map node`. | |
 | `key map turn right` | 94 | The left side is two higher. When the right side of the left node is higher than its left side, that inner node becomes the top (a double turn). Otherwise the left node becomes the top (a single turn). A left side that is empty gives a plain `key map node`. | Builds two or three nodes. |
 | `key map turn left` | 100 | The mirror of `key map turn right`: the right side is two higher. When the left side of the right node is higher than its right side, that inner node becomes the top. Otherwise the right node becomes the top. A right side that is empty gives a plain `key map node`. | Builds two or three nodes. |
-
+| `key map pairs` | 136 | The pairs of a map, by their keys in order: each node once. | 1.1.68.67: the dump of stage 3c prints the scopes and their tiers by it. |
+| `key map pairs onto` | 139 | The pairs of a map put before a list: the left side, the node, the right side. | |

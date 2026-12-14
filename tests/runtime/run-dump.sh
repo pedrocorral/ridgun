@@ -5,7 +5,9 @@
 # the printer of its type, then its diagnostics, sorted, once.
 #   result:    stage 2 prints S, each node followed by the bytes of its span, then the places of
 #              the comments; stage 3b prints the rows of every file the entry reaches, one a line
-#              with its number, module, owner, facts, body, what is written and its place;
+#              with its number, module, owner, facts, body, what is written, its section and its
+#              place, then the sections with their imports and exports; stage 3c prints the scope
+#              of each section, its tiers and the words of its modules;
 #   errors:    a file with a fault prints its tree and the diagnostic at its line and column, with
 #              status 1; a stage that has no dump is refused with the stages that have one, and a
 #              line without its stage or file is refused, each with status 2;
@@ -46,20 +48,30 @@ printf 'import shapes\ntype Pair = Pair Int Int\nfn :: main => ()\n      main = 
 got=$(cd "$tmp" && timeout 20 "$ridgunc" dump --stage 3b m.ridgun 2>&1); rc=$?
 mine=$(printf '%s\n' "$got" | grep ' @[12]:')
 m=$(printf '%s\n' "$mine" | sed -n 's/^#\([0-9]*\) module main .*/\1/p'); m=${m:-0}; t=$((m + 1)); s=$((m + 4)); h=$((m + 5))
-want="#$m module main in main#$m @1:0-0
-#$t type Pair in main#$m @1:14-38
-#$((m + 2)) ctor Pair in main#$m of Pair#$t parts 2 @1:26-38
-#$((m + 3)) fn main in main#$m items 1 @1:39-96
-#$s module shapes in shapes#$s @2:0-0
-#$h type Shape in shapes#$s @2:17-55
-#$((m + 6)) ctor Circle in shapes#$s of Shape#$h parts 1 @2:30-41
-#$((m + 7)) ctor Square in shapes#$s of Shape#$h parts 1 @2:44-55
-#$((m + 8)) fn area _ in shapes#$s items 1 @2:56-142"
-if [ "$rc" -eq 0 ] && [ "$mine" = "$want" ]; then ok "stage 3b prints the rows of the entry and of the file it imports, each with its place"; else bad "stage 3b of two files: status $rc, got '$mine'"; fi
+c=$(printf '%s\n' "$mine" | sed -n 's/^#[0-9]* module main .* section \([0-9]*\) .*/\1/p'); c=${c:-0}; d=$((c + 2))
+want="#$m module main in main#$m section $c @1:0-0
+#$t type Pair in main#$m section $c @1:14-38
+#$((m + 2)) ctor Pair in main#$m of Pair#$t parts 2 section $c @1:26-38
+#$((m + 3)) fn main in main#$m items 1 section $c @1:39-96
+#$s module shapes in shapes#$s section $((c + 1)) @2:0-0
+#$h type Shape in shapes#$s section $d @2:17-55
+#$((m + 6)) ctor Circle in shapes#$s of Shape#$h parts 1 section $d @2:30-41
+#$((m + 7)) ctor Square in shapes#$s of Shape#$h parts 1 section $d @2:44-55
+#$((m + 8)) fn area _ in shapes#$s items 1 section $d @2:56-142"
+secs=$(printf '%s\n' "$got" | grep '^section [0-9]* @[12] ')
+wsecs="section $c @1 in main#$m import shapes @0
+section $((c + 1)) @2 in shapes#$s
+section $d @2 in shapes#$s lined"
+if [ "$rc" -eq 0 ] && [ "$mine" = "$want" ] && [ "$secs" = "$wsecs" ]; then ok "stage 3b prints the rows of the entry and of the file it imports, each with its section and its place, then the sections with their imports"; else bad "stage 3b of two files: status $rc, got '$mine' '$secs'"; fi
+
+scopes=$(cd "$tmp" && timeout 20 "$ridgunc" dump --stage 3c m.ridgun 2>&1); rc=$?
+mine=$(printf '%s\n' "$scopes" | grep "^scope $c: ")
+case $mine in "scope $c: own main#$m; direct shapes#$s; exported ; builtin #0, prelude#"*"; words main=main#$m, shapes=shapes#$s") said=1 ;; *) said=0 ;; esac
+if [ "$rc" -eq 0 ] && [ "$said" -eq 1 ]; then ok "stage 3c prints the scope of each section: its tiers and the words of its modules"; else bad "stage 3c of two files: status $rc, got '$mine'"; fi
 
 # neighbours
 first=$(printf '%s\n' "$got" | sed -n 1p); prel=$(printf '%s\n' "$got" | grep -m1 ' @0:' | grep -v ' in #0 ')
-if [ "$first" = "#0 module  in #0 @0:0-0" ] && [ -z "$prel" ]; then ok "stage 3b prints the rows of the built-ins first, row 0 their module"; else bad "stage 3b: the first row is '$first', a row of the prelude stands before the built-ins: '$prel'"; fi
+if [ "$first" = "#0 module  in #0 section 0 @0:0-0" ] && [ -z "$prel" ]; then ok "stage 3b prints the rows of the built-ins first, row 0 their module"; else bad "stage 3b: the first row is '$first', a row of the prelude stands before the built-ins: '$prel'"; fi
 printf 'type T = A\ntype U = B\ntype T = C\n' > "$tmp/twice.ridgun"
 got=$(cd "$tmp" && timeout 20 "$ridgunc" dump --stage 3b twice.ridgun 2>&1); rc=$?
 case $got in *"twice.ridgun:3:1"*"the type 'T' is declared twice in this module"*"note at twice.ridgun:1:1"*) said=1 ;; *) said=0 ;; esac
@@ -77,7 +89,7 @@ got=$(cd "$tmp" && timeout 20 "$ridgunc" dump --stage 2 b.ridgun 2>&1); rc=$?
 case $got in *'syntax error at b.ridgun:1:8: `)` is missing'*) said=1 ;; *) said=0 ;; esac
 if [ "$rc" -eq 1 ] && [ "$said" -eq 1 ]; then ok "a file with a fault prints the diagnostic at its line and column, with status 1"; else bad "a group never closed: status $rc, got '$got'"; fi
 got=$(cd "$tmp" && timeout 20 "$ridgunc" dump --stage 9 a.ridgun 2>&1); rc=$?
-case $got in *'stage 9 has no dump; the stages that have one: 2, 3b'*) said=1 ;; *) said=0 ;; esac
+case $got in *'stage 9 has no dump; the stages that have one: 2, 3b, 3c'*) said=1 ;; *) said=0 ;; esac
 if [ "$rc" -eq 2 ] && [ "$said" -eq 1 ]; then ok "a stage with no dump is refused with the stages that have one, status 2"; else bad "stage 9: status $rc, got '$got'"; fi
 got=$(cd "$tmp" && timeout 20 "$ridgunc" dump a.ridgun 2>&1); rc=$?
 case $got in *'ridgunc dump --stage <n> <file.ridgun>'*) said=1 ;; *) said=0 ;; esac

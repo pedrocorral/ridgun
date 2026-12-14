@@ -5,7 +5,7 @@ status: pending             # pending | going-on | blocked | completed
 created: 2026-12-14
 completed:
 requirements: [FR-COMP-012, FR-COMP-032, FR-COMP-047]
-tests: []                   # TS-* to automate
+tests: [TS-COMP-064]        # TS-* to automate
 security: []                # VUL-* to address
 context_files: [docs/compiler/design/STONE.md, docs/compiler/design/03-data.md, docs/compiler/design/04-front.md, docs/compiler/design/10-compose-names.md, docs/compiler/design/15-compose-front.md]
 scope: [src/main/ridgun/lib/front/meaning/template.ridgun, src/main/ridgun/lib/front/meaning/scope.ridgun]
@@ -20,13 +20,15 @@ policy:                     # a cycle for this task only (hotfix, release, ...);
 ## Goal (one sentence)
 Stage 3c: the trie of templates (`Word w` and `Hole` edges, each symbol also under its subject form) and the scope of each file as its tiers in the order of ADR-0031 rule 1, an alias a separate map to a trie (ADR-0028); the names of modules are numbers.
 ## Plan
-- [ ] `front/meaning/template`: `Trie` with `add` and `readings` (10 §3), a hole with its kind in the data (`One`, `Rest`); the subject form an entry, not a case
-- [ ] `front/meaning/scope`: `own tier`, `direct tier`, `exported tier` (the closure of `export` by `closure from`), `builtin tier`; `trie for`, `declarations of`
-- [ ] `import … as m` is a map `m → Trie`
-- [ ] The time of the names of modules grows with their number, not its square (FINDINGS E57)
-- [ ] Tests: the tiers of ADR-0031 rule 1 on hand-made tables; `readings` on hand-made tries; growth in modules and templates
+- [x] `front/meaning/template`: `Trie` with `add` and `readings` (10 §3); the subject form an entry, not a case; the kind `Rest` of a hole comes with the registry row that says it (A58, 2f)
+- [x] `front/meaning/scope`: `own tier`, `direct tier`, `exported tier` (the closure of `export` by `closure from`), `builtin tier`; `trie for`, `declarations of`
+- [x] `import … as m` is a map `m → Trie`
+- [x] The time of the names of modules grows with their number, not its square (FINDINGS E57): on the path of S (run-scope.sh); the build reads it from 2i
+- [x] Tests: the tiers of ADR-0031 rule 1 on hand-made tables; `readings` on hand-made tries; growth in modules and templates
 ## Progress log (append-only, newest last)
 - 2026-12-14: created by splitting TASK-0172 (08 step 2) into tasks of a day.
+- 2026-12-14, 1.1.68.67: front/meaning/template (one trie of the templates of the program, each also by its subject form; `readings`, A55, A59) and front/meaning/scope (the tiers of each section, A56; the words of its modules and aliases, A61; `declarations of`, A57; the modules of imports and exports, A60); stage 3b keeps the sections and the section of each row; `export` is read as the path of an import (parser); `ridgunc dump --stage 3c` (front/meaning/scopedump). Tests: test scope (16 checks) on both targets; the scopes of the 993 sources with no diagnostic but the cases that must not build and the two decided demos; growth in modules (run-scope.sh); run-dump AC-15; test parser e9, e50. `Rest` waits for the registry (A58, 2f). E57: the scopes grow as the modules on the path of S (run-scope.sh); the build reads the old index until 2i, so E57 closes by TASK-0194.
+
 ## Files changed (keep current)
 -
 ## Verification performed (command → result, newest last)

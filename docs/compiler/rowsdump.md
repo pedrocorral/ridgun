@@ -4,15 +4,19 @@ The printer of stage 3b (01 §7, T1; 1.1.68.66, TASK-0188): the rows of `declare
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `printed rows` | 24 | The rows, one a line, from row 0 to the last, joined once. |  |
-| `printed from` | 27 | The lines of the rows from k on, gathered the last first. |  |
-| `printed number` | 32 | The line of row k; `none` for a number with no row (a hole the table never has). |  |
-| `printed decl` | 37 | One row: its number, kind, template, module, owner, facts, body, what is written and its place. |  |
-| `printed kind` | 40 | The kind of a row as a word. |  |
-| `printed sym` | 48 | A symbol by the template of its row and its number (`main#284`), so two rows of one template are told apart. |  |
-| `printed owner` | 53 | The owner of a constructor or a field: a row, or the name `expand type` names (`of named`). |  |
-| `printed facts` | 58 | The facts of `Attrs` that hold, each a word, then each variant with its processor. |  |
-| `printed flag` | 61 | The word when the fact holds. |  |
-| `printed body` | 65 | The row of the registry of a built-in function and how it is lowered; nothing for the clauses of a source. |  |
-| `printed written` | 71 | What is written: the number of signatures of a function, the parameters of a type, the number of types of a part, the spelling of a row of the registry. |  |
-| `printed place` | 79 | The file and the bytes of the row. The rows of the built-ins (module #0) have no written place: their span is byte 0 of file 0 (A54), and their module tells them. |  |
+| `printed rows` | 27 | The rows, one a line, from row 0 to the last, joined once. |  |
+| `printed from` | 30 | The lines of the rows from k on, gathered the last first. |  |
+| `printed number` | 35 | The line of row k; `none` for a number with no row (a hole the table never has). |  |
+| `printed decl` | 40 | One row: its number, kind, template, module, owner, facts, body, what is written and its place. |  |
+| `printed kind` | 43 | The kind of a row as a word. |  |
+| `printed sym` | 51 | A symbol by the template of its row and its number (`main#284`), so two rows of one template are told apart. |  |
+| `printed owner` | 56 | The owner of a constructor or a field: a row, or the name `expand type` names (`of named`). |  |
+| `printed facts` | 61 | The facts of `Attrs` that hold, each a word, then each variant with its processor. |  |
+| `printed flag` | 64 | The word when the fact holds. |  |
+| `printed body` | 68 | The row of the registry of a built-in function and how it is lowered; nothing for the clauses of a source. |  |
+| `printed written` | 74 | What is written: the number of signatures of a function, the parameters of a type, the number of types of a part, the spelling of a row of the registry. |  |
+| `printed place` | 82 | The file and the bytes of the row. The rows of the built-ins (module #0) have no written place: their span is byte 0 of file 0 (A54), and their module tells them. |  |
+| `printed sections` | 85 | The sections, one a line, after the rows. | 1.1.68.67 |
+| `printed section` | 90 | One section: its number, file and module, ` lined` when a `module ::` line opened it, its imports and exports in the order written. | 1.1.68.67 |
+| `printed brought` | 93 | An import: its words, its alias, the byte of its item. | 1.1.68.67 |
+| `printed offered` | 97 | An export: its words and the byte of its item. | 1.1.68.67 |

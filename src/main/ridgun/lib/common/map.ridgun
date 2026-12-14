@@ -132,3 +132,10 @@ fn :: key map put first (KeyMap K V) K V => KeyMap K V
         | key map has t k => t
         | otherwise => key map put t k v
 
+-- The pairs of a map, by their keys in order: the walk of the map, each node once.
+fn :: key map pairs (KeyMap K V) => [(K, V)]
+      key map pairs m =  key map pairs onto m []
+
+fn :: key map pairs onto (KeyMap K V) [(K, V)] => [(K, V)]
+      key map pairs onto MapEmpty acc =  acc
+      key map pairs onto (MapNode _ k v l r) acc =  key map pairs onto l ([(k, v)] :: (key map pairs onto r acc))

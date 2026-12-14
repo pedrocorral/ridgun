@@ -1,0 +1,231 @@
+-- @tests TS-COMP-064
+-- aspect: result, neighbours, errors, targets
+-- Stage 3c, the trie of templates and the scopes (front/meaning/template, front/meaning/scope), over
+-- the files of a world made of a map of paths to texts, through stage 3b (test declare.ridgun):
+--   result:     `readings` from the first item: the words of a name and its operands in their
+--               places, the subject form (`x add to y`), a name written whole as an operand, every
+--               reading of a row (the longer and the shorter); the tiers of a section: its own
+--               module, a module it imports, a module that module offers with `export`, followed
+--               to its end, the prelude and the built-ins; the word of a module and of an alias;
+--   neighbours: the first tier that has a name gives it (own over an import, an import over an
+--               export); a name of a module the section does not import gives no reading; the
+--               constructors of two types share a name (`Among`); an alias holds in its section only;
+--               an import before the first `module ::` line holds in every section of its file;
+--   errors:     one name in two modules of one tier (ADR-0031 rule 4); an import that names no
+--               module (ADR-0036 point 5), said once when it holds in several sections, but
+--               `import prelude`; an export that names no import of
+--               its module, an export written as a text read as the path of an import;
+--   targets:    tests/runtime/run-scope.sh builds these checks for LLVM and for the x86-64 encoder.
+-- Mode `<n>`: an entry that imports n modules, each offering one module `base` with `export`; prints
+-- the number of modules the scope of the entry sees, n + 4 (run-scope.sh measures the growth,
+-- FINDINGS E57).
+import common.id
+import common.span
+import common.diag
+import common.map
+import common.compose
+import front.meaning.files
+import front.meaning.symbols
+import front.meaning.core
+import front.meaning.declare
+import front.meaning.template
+import front.meaning.scope
+
+fn :: check Bool String => Int
+      check True _ =  0
+      check False what =
+        echo "[FAIL] {what}"
+        1
+
+fn :: same [String] [String] String => Int
+      same got want what =  check (got == want) "{what}: got {str join got " | "}, want {str join want " | "}"
+
+fn :: text at (KeyMap String String) String => String
+      text at m p =  (key map find m p) ->
+        | Some t => t
+        | Nothing => ""
+
+fn :: map of [(String, String)] (KeyMap String String) => KeyMap String String
+      map of [] acc =  acc
+      map of ((p, t):ps) acc =  map of ps (key map put acc p t)
+
+-- The program of a world of the pairs given, the entry `main.ridgun`, read to its scopes.
+type Read = read_rows: Rows, read_scopes: KeyMap Int Scope, read_diags: [Diag]
+
+fn :: read in [(String, String)] => Read
+      read in pairs =
+        m = map of pairs MapEmpty
+        loaded = files (rg world (p => key map find m (normal path p)) (x => []) "/p" "/home/u" Nothing) "-- the prelude\nfn :: twice Int => Int\n      twice x =  x + x\n" "main.ridgun" (text at m "main.ridgun")
+        r = declare files (value loaded)
+        s = scopes of (value loaded) r (templates of r)
+        Read r (value s) ((diags loaded) :: (rows_diags r) :: (diags s))
+
+-- The scope of the section a row of a function was declared in.
+fn :: scope of fn Read [Slot] => Maybe Scope
+      scope of fn rd words =  (first fn (read_rows rd) words 0) ->
+        | Some d => key map find (read_scopes rd) (decl_section d)
+        | Nothing => Nothing
+
+fn :: first fn Rows [Slot] Int => Maybe Decl
+      first fn r words k =
+        | k >= (rows_next r) => Nothing
+        | otherwise => (decl at r (Sym k)) ->
+          | Some d and (decl_kind d) == IsFn and (decl_words d) == words and (decl_module d) != (Sym 0) => Some d
+          | otherwise => first fn r words (k + 1)
+
+-- A reading as a line: the templates it ends on, its words, its fills, the item after it.
+fn :: reading line Trie Rows Reading => String
+      reading line t r (Reading e words fills next) =  (str join ((seen ends t e) map (p => end text r p)) " / ") + " w{words} [" + (str join (fills map (f => fill text r t f)) ", ") + "] next {next}"
+
+fn :: end text Rows Placed => String
+      end text r p =  (decl at r (placed_sym p)) ->
+        | Some d => (subject mark (placed_subject p)) + (template as text (decl_words d))
+        | Nothing => "?"
+
+fn :: subject mark Bool => String
+      subject mark True =  "subject "
+      subject mark False =  ""
+
+fn :: fill text Rows Trie Fill => String
+      fill text _ _ (FillItem i) =  "at {i}"
+      fill text r t (FillName i j e) =  "whole {i}-{j} " + (str join ((seen ends t e) map (p => end text r p)) " / ")
+
+-- The readings of items in the scope of the section of a function.
+fn :: readings in Read [Slot] [Item] => [String]
+      readings in rd words items =  (scope of fn rd words) ->
+        | Some s => (readings (trie for s Nothing) items) map (x => reading line (trie for s Nothing) (read_rows rd) x)
+        | Nothing => ["no scope"]
+
+-- The declaration a reading of a whole row ends on, by the tiers.
+fn :: declared in Read [Slot] [Item] => [String]
+      declared in rd words items =  (scope of fn rd words) ->
+        | Some s => (readings (trie for s Nothing) items) filter (x => (next x) == (list len items)) map (x => callee line rd s x)
+        | Nothing => ["no scope"]
+
+fn :: callee line Read Scope Reading => String
+      callee line rd s x =
+        answer = declarations of s (end x) [IsFn, IsCtor] (Span (File 1) 0 0)
+        (callee text (read_rows rd) (value answer)) + (str join ((diags answer) map (d => " said: " + (diag_text d))) "")
+
+fn :: callee text Rows Callee => String
+      callee text r (CallOne s) =  sym text r s
+      callee text r (CallAmong ss) =  "among " + (str join (ss map (s => sym text r s)) ", ")
+
+fn :: sym text Rows Sym => String
+      sym text r s =  (decl at r s) ->
+        | Some d => (template as text (decl_words d)) + " of " + (module text r (decl_module d))
+        | Nothing => "?"
+
+fn :: module text Rows Sym => String
+      module text r m =  (decl at r m) ->
+        | Some d => template as text (decl_words d)
+        | Nothing => "?"
+
+fn :: diag texts [Diag] => [String]
+      diag texts ds =  ds map (d => diag_text d)
+
+fn :: spoken String => Item
+      spoken x =  Bare x False
+
+-- ── result ──────────────────────────────────────────────────
+
+fn :: e1 => Int
+      e1 =  same (readings in (read in [("main.ridgun", "fn :: add Int to Int => Int\n      add a to b =  a + b\nfn :: main => ()\n      main =  ()\n")]) [Word "main"] [spoken "add", Value, spoken "to", Value]) ["add _ to _ w2 [at 1, at 3] next 4"] "e1 a template of words and holes reads its operands in their places"
+
+fn :: e2 => Int
+      e2 =  same (readings in (read in [("main.ridgun", "fn :: add Int to Int => Int\n      add a to b =  a + b\nfn :: main => ()\n      main =  ()\n")]) [Word "main"] [Value, spoken "add", spoken "to", Value]) ["subject add _ to _ w2 [at 0, at 3] next 4"] "e2 the subject form: the first operand before the name"
+
+fn :: e3 => Int
+      e3 =  same (readings in (read in [("main.ridgun", "fn :: tag Int => Int\n      tag x =  x\nfn :: tag len Int => Int\n      tag len x =  x\nfn :: len => Int\n      len =  1\nfn :: main => ()\n      main =  ()\n")]) [Word "main"] [spoken "tag", spoken "len", Value]) ["tag len _ w2 [at 2] next 3", "tag _ w1 [whole 1-2 len] next 2"] "e3 every reading of a row: the longer name, and the shorter with a name written whole"
+
+fn :: e4 => Int
+      e4 =  same (readings in (read in [("main.ridgun", "fn :: seven => Int\n      seven =  7\nfn :: half Int => Int\n      half x =  x / 2\nfn :: main => ()\n      main =  ()\n")]) [Word "main"] [spoken "half", spoken "seven"]) ["half _ w1 [whole 1-2 seven] next 2"] "e4 a name written whole fills a hole"
+
+-- ── tiers ───────────────────────────────────────────────────
+
+fn :: tiers world => [(String, String)]
+      tiers world =  [("main.ridgun", "import a\nfn :: f Int => Int\n      f x =  x\nfn :: main => ()\n      main =  ()\n"), ("a.ridgun", "module :: a\nimport b\nexport b\nfn :: f Int => Int\n      f x =  x\nfn :: g Int => Int\n      g x =  x\n"), ("b.ridgun", "module :: b\nfn :: g Int => Int\n      g x =  x\nfn :: h Int => Int\n      h x =  x\n")]
+
+fn :: e5 => Int
+      e5 =  same (declared in (read in tiers world) [Word "main"] [spoken "f", Value]) ["f _ of main"] "e5 the own module before a module it imports"
+
+fn :: e6 => Int
+      e6 =  same (declared in (read in tiers world) [Word "main"] [spoken "g", Value]) ["g _ of a"] "e6 a module imported before one it offers"
+
+fn :: e7 => Int
+      e7 =  same (declared in (read in tiers world) [Word "main"] [spoken "h", Value]) ["h _ of b"] "e7 a module offered with export, followed"
+
+fn :: e8 => Int
+      e8 =  same (declared in (read in tiers world) [Word "main"] [spoken "twice", Value]) ["twice _ of prelude"] "e8 the prelude, in the last tier"
+
+fn :: e9 => Int
+      e9 =  same (declared in (read in [("main.ridgun", "import a\nfn :: main => ()\n      main =  ()\n"), ("a.ridgun", "module :: a\nimport b\nfn :: f Int => Int\n      f x =  x\n"), ("b.ridgun", "module :: b\nfn :: h Int => Int\n      h x =  x\n")]) [Word "main"] [spoken "h", Value]) [] "e9 a module the section does not import, nor its imports offer, gives no reading"
+
+fn :: e10 => Int
+      e10 =  same (declared in (read in [("main.ridgun", "import a\nimport b\nfn :: main => ()\n      main =  ()\n"), ("a.ridgun", "module :: a\nfn :: f Int => Int\n      f x =  x\n"), ("b.ridgun", "module :: b\nfn :: f Int => Int\n      f x =  x\n")]) [Word "main"] [spoken "f", Value]) ["among f _ of b, f _ of a said: this name is declared twice in one tier of the scope: write the module in front of it (ADR-0031 rule 4)"] "e10 one name in two modules of one tier"
+
+fn :: e11 => Int
+      e11 =  same (declared in (read in [("main.ridgun", "import a\nimport b\nfn :: main => ()\n      main =  ()\n"), ("a.ridgun", "module :: a\ntype T = Leaf\n"), ("b.ridgun", "module :: b\ntype U = Leaf\n")]) [Word "main"] [spoken "Leaf"]) ["among Leaf of b, Leaf of a"] "e11 the constructors of two types share a name"
+
+-- ── errors ──────────────────────────────────────────────────
+
+fn :: e12 => Int
+      e12 =  same (diag texts (read_diags (read in [("main.ridgun", "import nowhere\nfn :: main => ()\n      main =  ()\n")]))) ["'import nowhere' names no module: no file of that path and no module of that name in the project (ADR-0036 point 5)"] "e12 an import that names no module"
+
+fn :: e13 => Int
+      e13 =  same (diag texts (read_diags (read in [("main.ridgun", "import a\nfn :: main => ()\n      main =  ()\n"), ("a.ridgun", "module :: a\nexport b\nfn :: f Int => Int\n      f x =  x\n")]))) ["'export b' names no module this module imports: an export offers a module its module imports, written as in the import (FR-COMP-032 point 2)"] "e13 an export that names no import of its module"
+
+-- ── words and sections ──────────────────────────────────────
+
+fn :: alias world => [(String, String)]
+      alias world =  [("main.ridgun", "module :: shapes\nfn :: side Int => Int\n      side x =  x\nmodule :: maker\nimport shapes as s\nfn :: make => Int\n      make =  1\nmodule :: other\nimport shapes\nfn :: make two => Int\n      make two =  2\nmodule :: main\nfn :: main => ()\n      main =  ()\n")]
+
+fn :: word in Read [Slot] String => String
+      word in rd words x =  (scope of fn rd words) ->
+        | Some s => (module of word s x) -> | Some m => module text (read_rows rd) m | Nothing => "none"
+        | Nothing => "no scope"
+
+fn :: e14 => Int
+      e14 =  same [word in (read in alias world) [Word "make"] "s", word in (read in alias world) [Word "make", Word "two"] "s", word in (read in alias world) [Word "make", Word "two"] "shapes", word in (read in alias world) [Word "make"] "maker"] ["shapes", "none", "shapes", "maker"] "e14 an alias names its module in its section only; the word of an import and of the own module"
+
+-- The imports written before the first `module ::` line of a file hold in the whole file (ADR-0036
+-- point 5): in the section of each module of the file, and said once.
+fn :: e17 => Int
+      e17 =  same (declared in (read in [("main.ridgun", "import shapes\nmodule :: app\nfn :: f => Int\n      f =  1\nmodule :: main\nfn :: main => ()\n      main =  ()\n"), ("shapes.ridgun", "module :: shapes\nfn :: area Int => Int\n      area x =  x\n")]) [Word "f"] [spoken "area", Value]) ["area _ of shapes"] "e17 an import before the first module line holds in the section of a module"
+
+fn :: e18 => Int
+      e18 =  same (diag texts (read_diags (read in [("main.ridgun", "import nowhere\nmodule :: a\nfn :: f => Int\n      f =  1\nmodule :: main\nfn :: main => ()\n      main =  ()\n")]))) ["'import nowhere' names no module: no file of that path and no module of that name in the project (ADR-0036 point 5)"] "e18 an import before the first module line that names no module is said once"
+
+-- ── growth ──────────────────────────────────────────────────
+
+fn :: many source Int => [(String, String)]
+      many source n =  [("main.ridgun", (many imports 1 n "") + "fn :: main => ()\n      main =  ()\n"), ("base.ridgun", "module :: base\nfn :: b Int => Int\n      b x =  x\n")] :: (many files 1 n [])
+
+fn :: many imports Int Int String => String
+      many imports k n acc =
+        | k > n => acc
+        | otherwise => many imports (k + 1) n (acc + "import m{k}\n")
+
+fn :: many files Int Int [(String, String)] => [(String, String)]
+      many files k n acc =
+        | k > n => acc
+        | otherwise => many files (k + 1) n ([("m{k}.ridgun", "module :: m{k}\nimport base\nexport base\nfn :: f{k} Int => Int\n      f{k} x =  x\n")] :: acc)
+
+fn :: seen count Read => Int
+      seen count rd =  (scope of fn rd [Word "main"]) ->
+        | Some s => key map size (scope_seen s) 0
+        | Nothing => 0
+
+fn :: e15 => Int
+      e15 =  same (diag texts (read_diags (read in [("main.ridgun", "import prelude\nfn :: main => ()\n      main =  ()\n")]))) [] "e15 `import prelude` names the prelude, in the last tier: nothing is said"
+
+fn :: e16 => Int
+      e16 =  same (declared in (read in [("main.ridgun", "import a\nfn :: main => ()\n      main =  ()\n"), ("a.ridgun", "module :: a\nimport b\nexport \"b\"\n"), ("b.ridgun", "module :: b\nfn :: h Int => Int\n      h x =  x\n")]) [Word "main"] [spoken "h", Value]) ["h _ of b"] "e16 an export written as a text is read as the path of an import"
+
+fn :: main => ()
+      main =  (cli args) ->
+        | (_:n:_) => echo "{seen count (read in (many source (str to int n)))}"
+        | otherwise =>
+          failed = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18
+          | failed == 0 => echo "[PASS] test scope"
+          | otherwise => echo "[FAIL] test scope ({failed} error(s))"

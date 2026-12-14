@@ -47,7 +47,7 @@ done
 # context
 lib=src/main/ridgun/lib
 timeout 300 "$ridgunc" lint --root "$lib" $(find "$lib" -name '*.ridgun' | sort) src/main/ridgun/ridgunc/main.ridgun > "$tmp/self.txt" 2>&1
-fresh='/lib/front/read/(token|lexer|layout|surface|cursor|parser|print|dump|compose)\.ridgun:|/lib/front/meaning/(types|symbols|core|verify|dump)\.ridgun:|/lib/driver/(dumps|report|lints)\.ridgun:|/lib/tools/lint\.ridgun:|/lib/common/(id|span|diag|graph|compose)\.ridgun:'
+fresh='/lib/front/read/(token|lexer|layout|surface|cursor|parser|print|dump|compose)\.ridgun:|/lib/front/meaning/(types|symbols|core|verify|dump|files|declare|rowsdump|template|scope|scopedump)\.ridgun:|/lib/driver/(dumps|report|lints)\.ridgun:|/lib/tools/lint\.ridgun:|/lib/common/(id|span|diag|graph|compose)\.ridgun:'
 # The findings of a rule that the design itself breaks are held by their count below, over every
 # file, and not here (FINDINGS E76: 09 puts `Out`, which holds a `Diag`, on level 1).
 designed='^breaks rule F3 '
@@ -63,9 +63,9 @@ held() {  # held <name> <highest allowed> <pattern>
   else ok "$1: $c"; fi
 }
 held "cycles of modules (S1, FINDINGS E69)" 3 'import each other \(S1: a cycle\)$'
-held "names that say no thing (F5)" 183 '^breaks rule F5 '
+held "names that say no thing (F5)" 182 '^breaks rule F5 '
 held "values no clause reads (F6)" 26 '^breaks rule F6 '
-held "lists made longer at their end (A3)" 284 '^breaks rule A3 '
+held "lists made longer at their end (A3)" 272 '^breaks rule A3 '
 held "texts of a program outside a table (D8)" 53 '^breaks rule D8 '
 held "parts of level 1 that import the language (F3, FINDINGS E76)" 1 '^breaks rule F3 '
 

@@ -62,3 +62,4 @@
 | `TS-COMP-061-the-data-of-n-the-symbols-and-the-types-with-their-verifier-and-dump.md` | the data of stages 3 and 4 (N, the table of symbols, the types), the verifier and the dump of N, growing as the tree | you change `front/meaning/types`, `symbols`, `core`, `verify` or `dump` |
 | `TS-COMP-062-the-graph-of-files-reads-each-file-once-in-the-order-it-is-reached.md` | the graph of files of stage 3a: each file once, the prelude first, in the order first reached; the search of an import; growing as the files | you change `files` or `closure from` |
 | `TS-COMP-063-the-symbols-one-row-for-each-declaration-the-built-ins-first.md` | stage 3b, the symbols: one row for each declaration, constructor, field and module, the built-ins first; a type declared twice said (E84) |
+| `TS-COMP-064-the-scopes-the-tiers-of-each-section-one-trie-of-templates.md` | stage 3c, the scopes: the tiers of each section, one trie of templates, the readings of a row |

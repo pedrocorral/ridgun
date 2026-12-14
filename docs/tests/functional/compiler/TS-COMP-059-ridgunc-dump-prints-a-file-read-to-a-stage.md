@@ -42,6 +42,7 @@ Small files written by the script, each with the output and status it must give;
 | AC-12 | errors | a type declared twice, at stage 3b | the diagnostic at the second (line and column) with a note at the first, no row for the second; status 1 |
 | AC-13 | errors | a file that is not there; a stage with no dump | `the file is not there`, status 2; the refusal names the stages `2, 3b`, status 2 |
 | AC-14 | context, speed, memory | every source of `front/meaning`; 4 000 to 12 000 and 20 000 to 60 000 lines | status 0; the instructions and the peak of stage 3b grow by two steps, as AC-8 and AC-9 |
+| AC-15 | result | `dump --stage 3c` of an entry that imports a module; `dump --stage 3b` of the same | the scope of the section of the entry: its own module, the module it imports, the prelude and the built-ins, the words of its modules; each row of 3b with its section, then the sections with their imports; the refusal names the stages `2, 3b, 3c` |
 
 Not covered here: the dumps of the stages after 2 (each step of 08 adds its row to `stage dumps`);
 the targets (the command prints text, built on the host); `ridgunc lint` (TS-COMP-060).
