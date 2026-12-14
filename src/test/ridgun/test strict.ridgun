@@ -1,0 +1,74 @@
+-- @tests TS-COMP-008
+-- aspect: result, neighbours, errors, targets
+-- The checks of `--strict` over S (front/check/strict): each check gives a source and the
+-- diagnostics `strict signature diags` gives for its items, each as its byte, its holder and the
+-- start of its text.
+--   result:     a word with `_` in a name, each one at its word; a result alone in parentheses; a
+--               tuple with commas as the first result; `op ::`, `arch ::` and `idem ::` signatures too;
+--   neighbours: `=> ()`, `=> [Int, Int]` (a list), `=> (Box Int) Int` (types side by side), a
+--               function type and `=> Maybe (Int, Int)` are no fault; a name of several words is said
+--               as written;
+--   errors:     the place of each diagnostic is the word or the type it is about;
+--   targets:    tests/runtime/run-strict.sh builds these checks for LLVM and for the x86-64 encoder.
+-- Mode `<n>`: n lines of signatures with comments, one in five with a word written with `_`, read
+-- and checked; prints the number of diagnostics (tests/runtime/run-strict.sh measures its growth).
+import common.id
+import common.span
+import common.diag
+import common.compose
+import common.builtins
+import front.read.compose
+import front.read.surface
+import front.check.strict
+
+fn :: check Bool String => Int
+      check True _ =  0
+      check False what =
+        echo "[FAIL] {what}"
+        1
+
+fn :: found String => [Diag]
+      found src =  strict signature diags (sfile_items (value (surface of src (File 1) (mark spellings))))
+
+-- Each diagnostic as `<byte> <holder>: <the first 24 bytes of its text>`.
+fn :: said String => [String]
+      said src =  (found src) map (d => (int to str (span_from (diag_span d))) + " " + (diag_holder d) + ": " + (str slice (diag_text d) 0 (least of 24 (str len (diag_text d)))))
+
+fn :: least of Int Int => Int
+      least of a b =
+        | a < b => a
+        | otherwise => b
+
+fn :: same [String] [String] String => Int
+      same got want what =  check (got == want) "{what}: got {str join got " | "}, want {str join want " | "}"
+
+-- n lines in items of five: a comment, a signature, its clause, a blank line; every fifth item's
+-- name has a word with `_`.
+fn :: signed source Int => String
+      signed source n =  str join (item list (n / 5) []) ""
+
+fn :: item list Int [String] => [String]
+      item list k acc =
+        | k == 0 => acc
+        | (k % 5) == 0 => item list (k - 1) (["-- item {k}\nfn :: f_{k} Int => Int\n      f_{k} x =  x + {k}\n\n\n"] :: acc)
+        | otherwise => item list (k - 1) (["-- item {k}\nfn :: f {k} Int => Int\n      f {k} x =  x + {k}\n\n\n"] :: acc)
+
+fn :: main => ()
+      main =  (cli args) ->
+        | (_:n:_) => echo (int to str (list len (found (signed source (str to int n)))))
+        | otherwise => unit checks
+
+fn :: unit checks => ()
+      unit checks =
+        e1 = same (said "fn :: plus_one Int => Int\n      plus_one n =  n + 1\n") ["6 function 'plus_one': strict mode: '_' is forb"] "a word with `_`, at the word"
+        e2 = same (said "fn :: a_b and c_d Int => Int\n      a_b and c_d n =  n\n") ["6 function 'a_b and c_d': strict mode: '_' is forb", "14 function 'a_b and c_d': strict mode: '_' is forb"] "each word with `_`, each at its word, the name as written"
+        e3 = same (said "fn :: wrap Int => (Box Int)\n      wrap n =  Box n\n") ["18 function 'wrap': strict mode: the output "] "a result alone in parentheses, at the parentheses"
+        e4 = same (said "fn :: last pair Int => (Int, Int)\n      last pair n =  (n, n)\n") ["23 function 'last pair': strict mode: tuple outpu"] "a tuple with commas as a result, the name of two words as written"
+        e5 = same (said "op :: Int plus_one => Int\n      n plus_one =  n + 1\n") ["10 function 'plus_one': strict mode: '_' is forb"] "an `op ::` signature"
+        e6 = same (said "arch :: mix_up Int => Int\n        mix_up a =  a\n\nidem :: keep_it Int => Int\n        keep_it a =  a\n") ["8 function 'mix_up': strict mode: '_' is forb", "57 function 'keep_it': strict mode: '_' is forb"] "`arch ::` and `idem ::` signatures"
+        e7 = same (said "fn :: u Int => ()\n      u n =  ()\n\nfn :: l Int => [Int, Int]\n      l n =  [(n, n)]\n\nfn :: g Int => (Box Int) Int\n      g n =  (Box n) n\n\nfn :: h (Int => Int) => (Int => Int)\n      h f =  f\n\nfn :: m Int => Maybe (Int, Int)\n      m n =  Some (n, n)\n") [] "`()`, a list of tuples, types side by side, a function type and a tuple as the argument of a type are no fault"
+        e8 = same (said "type Box A = Box A\n\nfn :: two words Int => Int\n      two words n =  n\n") [] "a type and a right signature give nothing"
+        e9 = same (said "fn :: first two Int => (Int, Int) Int\n      first two n =  (n, n) n\n") ["23 function 'first two': strict mode: tuple outpu"] "a tuple written first among the results"
+        n = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9
+        | n == 0 => echo "[PASS] test strict"
+        | otherwise => echo "[FAIL] test strict: {n} check(s)"

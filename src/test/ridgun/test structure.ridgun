@@ -1,0 +1,78 @@
+-- @tests TS-TOOL-005
+-- aspect: result, neighbours, errors, targets
+-- The blocks of `ridgunc struct` read from S (tools/structure, `struct file blocks`): each check
+-- gives a source and the head, the blocks and the tail it is cut into, each block as `M <key>` (it
+-- moves) or `S` (it stays) and its lines joined by `/`.
+--   result:     a paragraph of comments the file starts with and a blank line follows is the head;
+--               the comments after the last item are the tail; the comments at the first column
+--               above an item are its own, an indented comment after an item is the item's above;
+--               a clause at the first column joins its signature; a text over lines with `fn ::`
+--               in it stays whole; the key of a function is its words, numbers and marks joined by `_`;
+--   neighbours: a comment with no blank line after it is no head; imports and types stay; blank lines
+--               inside a block stay, at its edges they go;
+--   errors:     a `module ::` after a function, and a second one, are said; one above them is not;
+--   targets:    tests/runtime/run-struct.sh builds these checks for LLVM and for the x86-64 encoder.
+-- Mode `<n>`: n lines of functions with comments cut into blocks; prints the number of blocks
+-- (tests/runtime/run-struct.sh measures its growth).
+import common.compose
+import tools.structure
+
+fn :: check Bool String => Int
+      check True _ =  0
+      check False what =
+        echo "[FAIL] {what}"
+        1
+
+fn :: block shown StructBlock => String
+      block shown (Moves key lines) =  "M " + key + ": " + (str join lines "/")
+      block shown (Stays lines) =  "S: " + (str join lines "/")
+
+-- The head, each block and the tail, in that order, each on one line.
+fn :: cut of String => [String]
+      cut of src =  file shown (value (struct file blocks src))
+
+fn :: file shown StructFile => [String]
+      file shown (StructFile head blocks tail) =  ["head " + (str join head "/")] :: (blocks map (b => block shown b)) :: ["tail " + (str join tail "/")]
+
+fn :: faults of String => Int
+      faults of src =  list len (diags (struct file blocks src))
+
+fn :: same [String] [String] String => Int
+      same got want what =  check (got == want) "{what}: got {str join got " | "}, want {str join want " | "}"
+
+-- n lines in functions of five: a comment, a signature, its clause, an indented comment, a blank line.
+fn :: blocks source Int => String
+      blocks source n =  str join (fn list (n / 5) []) ""
+
+fn :: fn list Int [String] => [String]
+      fn list k acc =
+        | k == 0 => acc
+        | otherwise => fn list (k - 1) (["-- function {k}\nfn :: f {k} Int => Int\n      f {k} x =  x + {k}\n      -- after {k}\n\n"] :: acc)
+
+fn :: block count String => Int
+      block count src =  (value (struct file blocks src)) ->
+        | StructFile _ blocks _ => list len blocks
+
+fn :: main => ()
+      main =  (cli args) ->
+        | (_:n:_) => echo (int to str (block count (blocks source (str to int n))))
+        | otherwise => unit checks
+
+fn :: unit checks => ()
+      unit checks =
+        e1 = same (cut of "-- head\n-- two\n\nfn :: a => Int\n      a =  1\n") ["head -- head/-- two", "M a: fn :: a => Int/      a =  1", "tail "] "a paragraph of comments and a blank line: the head"
+        e2 = same (cut of "-- about a\nfn :: a => Int\n      a =  1\n") ["head ", "M a: -- about a/fn :: a => Int/      a =  1", "tail "] "a comment with no blank line after it goes with the item below"
+        e3 = same (cut of "fn :: a => Int\n      a =  1\n      -- still a\n\n-- about b\nfn :: b => Int\n      b =  2\n") ["head ", "M a: fn :: a => Int/      a =  1/      -- still a", "M b: -- about b/fn :: b => Int/      b =  2", "tail "] "an indented comment is the item's above, a comment at the first column the one's below"
+        e4 = same (cut of "fn :: a => Int\n      a =  1\n\n-- end\n\n-- last\n") ["head ", "M a: fn :: a => Int/      a =  1", "tail -- end//-- last"] "the comments after the last item: the tail"
+        e5 = same (cut of "fn :: count [Int] => Int\ncount [] =  0\ncount (_:xs) =  1 + (count xs)\n") ["head ", "M count: fn :: count [Int] => Int/count [] =  0/count (_:xs) =  1 + (count xs)", "tail "] "clauses at the first column join their signature"
+        e6 = same (cut of "fn :: t => String\n      t =  \"a\nfn :: b => Int\"\n") ["head ", "M t: fn :: t => String/      t =  \"a/fn :: b => Int\"", "tail "] "a text over lines with `fn ::` in it stays whole"
+        e7 = same (cut of "import common.map\n\ntype Box = Box Int\n\nfn :: a => Int\n      a =  1\n") ["head ", "S: import common.map", "S: type Box = Box Int", "M a: fn :: a => Int/      a =  1", "tail "] "an import and a type stay"
+        e8 = same (cut of "op :: Int + Int => Int\n      a + b =  a\n\nfn :: fuse loop Int => Int\n      fuse loop n =  n\n") ["head ", "M +: op :: Int + Int => Int/      a + b =  a", "M fuse_loop: fn :: fuse loop Int => Int/      fuse loop n =  n", "tail "] "the key: the words and the marks of the name joined by `_`"
+        e13 = same (cut of "fn :: with_default and b Int => Int\n      with_default and b n =  n\n") ["head ", "M with__U__default_and_b: fn :: with_default and b Int => Int/      with_default and b n =  n", "tail "] "the key: a `_` written in a word is `__U__`"
+        e9 = same (cut of "fn :: a => Int\n      a =\n\n        1\n\n\n\nfn :: b => Int\n      b =  2\n") ["head ", "M a: fn :: a => Int/      a =//        1", "M b: fn :: b => Int/      b =  2", "tail "] "a blank line inside a block stays, the ones at its edge go"
+        e10 = check ((faults of "fn :: a => Int\n      a =  1\n\nmodule :: m\n") == 1) "a module :: after a function is said"
+        e11 = check ((faults of "module :: m\n\nmodule :: n\n\nfn :: a => Int\n      a =  1\n") == 1) "a second module :: is said"
+        e12 = check ((faults of "-- m\nmodule :: m\n\nfn :: a => Int\n      a =  1\n") == 0) "one module :: above the functions is no fault"
+        n = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13
+        | n == 0 => echo "[PASS] test structure"
+        | otherwise => echo "[FAIL] test structure: {n} check(s)"

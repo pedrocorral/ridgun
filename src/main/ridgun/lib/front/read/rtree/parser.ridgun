@@ -3488,12 +3488,6 @@ fn :: expand cpu op lines ([RToken], RToken, [RToken]) [RToken] [RToken] => [RTo
         acc3 = emit cpu marker name_toks header_nl (cpu variant count clauses 0) (has any tok portable) acc2
         expand cpu ops rest acc3 True
 
--- The tokens of a line, without its newline, and the rest (`strict hdr loop`, typecheck).
-fn :: toks to newline [RToken] [RToken] => [RToken] [RToken]
-      toks to newline [] acc =  (list reverse acc, [])
-      toks to newline ((TokNewline _):rest) acc =  (list reverse acc, rest)
-      toks to newline (t:rest) acc =  toks to newline rest ([t] :: acc)
-
 -- The header of the declaration (after `arch ::`), the newline that ends it, and the rest.
 fn :: header line [RToken] [RToken] => [RToken] RToken [RToken]
       header line [] acc =  (list reverse acc, made newline, [])

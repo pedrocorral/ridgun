@@ -173,6 +173,31 @@ fn :: mod key of String => String
       mod key of "" = "__app__"
       mod key of m  = m
 
+-- A name the program writes, as the reader of the build keys it: a `_` written in a word is `__U__`
+-- (`encode literal underscores`), the space between two words is `_` (`fuse loop` is `fuse_loop`,
+-- `a_b c` is `a__U__b_c`).
+fn :: key of written String => String
+      key of written s =  key of written from s 0 0 ""
+
+-- `run` is where the characters not yet copied start.
+fn :: key of written from String Int Int String => String
+      key of written from s pos run acc =
+        | pos >= (str len s) => acc + (str slice s run pos)
+        | (str char at s pos) == 95 => key of written from s (pos + 1) (pos + 1) (acc + (str slice s run pos) + "__U__")
+        | (str char at s pos) == 32 => key of written from s (pos + 1) (pos + 1) (acc + (str slice s run pos) + "_")
+        | otherwise => key of written from s (pos + 1) run acc
+
+-- A key of the reader of the build as the program writes the name: `key of written` turned back.
+fn :: written name of String => String
+      written name of key =  written name from key 0 ""
+
+fn :: written name from String Int String => String
+      written name from name i acc =
+        | i >= (str len name) => acc
+        | (i + 5) <= (str len name) and (str slice name i (i + 5)) == "__U__" => written name from name (i + 5) (acc + "_")
+        | (str char at name i) == 95 => written name from name (i + 1) (acc + " ")
+        | otherwise => written name from name (i + 1) (acc + (str slice name i (i + 1)))
+
 fn :: encode literal underscores String => String
       encode literal underscores s =
         | not (str contains s "_") => s

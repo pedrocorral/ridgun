@@ -13,26 +13,26 @@ Type declared here: `RNameSet = NameSet Int (KeyMap String Bool)` (line 53, 1.1.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `name set has` | 128 | True when the set has the name. | `key map has`: one search. |
-| `name set add` | 131 | Gives the set with the name in it. | `key map put first`: a name already there costs one search and builds no node. |
-| `name set of` | 135 | Puts each name of a list into a set (the second argument; give `MapEmpty` for a new set). | One addition for each name. Tail call. |
-| `name set union` | 140 | Puts each name of the first set into the second. | Walks every node of the first set; one addition for each. Comment: a set has no order to keep. Waits on the left side; the call on the right side is a tail call. |
-| `any name in` | 145 | True when a name of the list is in the set. False for an empty list. | One search of the set for each name. Recursive call on the right side of `or`. |
-| `all names in` | 149 | True when every name of the list is in the set. True for an empty list. | One search of the set for each name. Recursive call on the right side of `and`. |
-| `name set meets` | 154 | True when the two sets have a name in common. | Comment: each name of the first is asked of the second. Walks the first set; one search of the second for each of its names. Recursive calls on the right side of `or`. |
-| `name places` | 160 | Gives the place of each name of a list, counted from `i`, in a map (the third argument). A name written twice keeps its first place, the one a walk of the list finds. | `key map put first` for each name. Tail call. |
+| `name set has` | 14 | True when the set has the name. | `key map has`: one search. |
+| `name set add` | 17 | Gives the set with the name in it. | `key map put first`: a name already there costs one search and builds no node. |
+| `name set of` | 21 | Puts each name of a list into a set (the second argument; give `MapEmpty` for a new set). | One addition for each name. Tail call. |
+| `name set union` | 26 | Puts each name of the first set into the second. | Walks every node of the first set; one addition for each. Comment: a set has no order to keep. Waits on the left side; the call on the right side is a tail call. |
+| `any name in` | 31 | True when a name of the list is in the set. False for an empty list. | One search of the set for each name. Recursive call on the right side of `or`. |
+| `all names in` | 35 | True when every name of the list is in the set. True for an empty list. | One search of the set for each name. Recursive call on the right side of `and`. |
+| `name set meets` | 40 | True when the two sets have a name in common. | Comment: each name of the first is asked of the second. Walks the first set; one search of the second for each of its names. Recursive calls on the right side of `or`. |
+| `name places` | 46 | Gives the place of each name of a list, counted from `i`, in a map (the third argument). A name written twice keeps its first place, the one a walk of the list finds. | `key map put first` for each name. Tail call. |
 | `name count empty` | 55 | The empty set with its count, 0. | |
 | `name count add` | 58 | Gives the set with the name in it and its count one more; a name already there leaves both. | One search; a new name, one addition. |
 | `name count set` | 64 | Puts each name of a list into a set with its count. | One `name count add` for each name. Tail call. |
 | `name set members` | 69 | The names of a set, in the order of the texts. | One walk of the set. |
 | `name set members in` | 74 | The names of a set that another set has. | One walk of the first set; one search of the other for each of its names. |
-| `name seq empty` | 169 | No names. | |
-| `name seq of` | 173 | A list as it is, with the set of its names (`name set of`). | Comment: what a walk adds to it is checked against both. A name written twice in the list stays twice in the list. |
-| `name seq list` | 176 | Gives the names, in the order they came. | Reads one field. |
-| `name seq set` | 179 | Gives the set of the names. | Reads one field. |
-| `name seq has` | 182 | True when the names have the name. | One search of the set. |
-| `name seq add` | 186 | Adds the name at the end, when the set does not have it yet. | One search; a new name costs one append to the list and one addition to the set. |
-| `name seq add list` | 191 | Adds each name of a list, in order (`name seq add`). | Tail call. |
+| `name seq empty` | 84 | No names. | |
+| `name seq of` | 88 | A list as it is, with the set of its names (`name set of`). | Comment: what a walk adds to it is checked against both. A name written twice in the list stays twice in the list. |
+| `name seq list` | 91 | Gives the names, in the order they came. | Reads one field. |
+| `name seq set` | 94 | Gives the set of the names. | Reads one field. |
+| `name seq has` | 97 | True when the names have the name. | One search of the set. |
+| `name seq add` | 101 | Adds the name at the end, when the set does not have it yet. | One search; a new name costs one append to the list and one addition to the set. |
+| `name seq add list` | 106 | Adds each name of a list, in order (`name seq add`). | Tail call. |
 
 ## The words of a name, moved from the parser and the module pass (2026-12-13)
 
@@ -40,26 +40,28 @@ Every phase reads the parts of a name (`module.base`) and writes the key of a mo
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `last dot idx` | 203 | Gives the index of the last `.` (code 46) in a string from `pos`, or the given default. | Walks the string. |
-| `first dot idx` | 209 | Gives the index of the first `.` from `pos`, or -1. | Walks the string up to the dot. |
-| `ident base start` | 215 | Gives the index after the last dot of an identifier (0 when it has no dot). | Walks the string. |
-| `is upper ident` | 220 | True when the first character after the last dot is `A` to `Z`. | Calls `ident base start` (walks the string). |
-| `is lower ident` | 225 | True when the first character after the last dot is `a` to `z` or `_`, or the string starts with two pipe characters. | Calls `ident base start`. |
-| `ident base slice` | 230 | Gives the string after index `d`; gives the whole string when `d < 0`. | |  |
-| `ident base name` | 235 | Gives the part of an identifier after its last dot. | Walks the string. |
-| `ident mod prefix slice` | 240 | Gives the first `d` characters; gives `""` when `d <= 0`. | |  |
-| `ident first prefix` | 245 | Gives the part of an identifier before its first dot, or `""`. | |  |
-| `ident after first dot` | 250 | Gives the part of an identifier after its first dot; the whole string when it has no dot. | |  |
-| `ident mod prefix` | 255 | Gives the part of an identifier before its last dot, or `""`. | Walks the string. |
-| `mod key of` | 260 | "" gives `__app__`; else the module name of the entry. | |  |
-| `encode literal underscores` | 264 | Gives the string unchanged when it has no `_`, or starts with `__` or `:`; otherwise replaces each `_` with `__U__`. | Called for each identifier compared with a function name (`parse fn cases check`, `scan op header`, `match op keyword`). |
-| `encode literal underscores loop` | 273 | Copies the string into `acc`; each `_` (code 95) becomes `__U__`. `run` is where the characters not yet copied start. | Tail call. One string join for each `_` and one at the end: the characters between are copied in one piece. |
-| `str map get` | 279 | Gives the text of a name in an `KeyMap K String`; "" when the name is not there (`key map get`). | One search. |
-| `str map put` | 283 | Puts a name and a text (`key map put first`); an existing name **keeps its old value**. | An existing name costs one search and builds no node. |
-| `is written name` | 287 | True when the name starts with a letter: a name as the program writes it (the forms the parser makes start with `__` or `:`). |  |
-| `is letter code` | 290 | True for the code of a letter `a`-`z` or `A`-`Z`. |  |
-| `chars replaced` | 295 | A text with each character of one code written as another text (`.` as `/` in a spec, `/` as a space in a shown submodule). |  |
-| `chars replaced loop` | 298 | The loop of `chars replaced`; one `acc + character` for each character. |  |
-| `default if empty` | 305 | Gives the second string when the first is `""`. | |  |
+| `last dot idx` | 115 | Gives the index of the last `.` (code 46) in a string from `pos`, or the given default. | Walks the string. |
+| `first dot idx` | 121 | Gives the index of the first `.` from `pos`, or -1. | Walks the string up to the dot. |
+| `ident base start` | 127 | Gives the index after the last dot of an identifier (0 when it has no dot). | Walks the string. |
+| `is upper ident` | 132 | True when the first character after the last dot is `A` to `Z`. | Calls `ident base start` (walks the string). |
+| `is lower ident` | 137 | True when the first character after the last dot is `a` to `z` or `_`, or the string starts with two pipe characters. | Calls `ident base start`. |
+| `ident base slice` | 142 | Gives the string after index `d`; gives the whole string when `d < 0`. | |  |
+| `ident base name` | 147 | Gives the part of an identifier after its last dot. | Walks the string. |
+| `ident mod prefix slice` | 152 | Gives the first `d` characters; gives `""` when `d <= 0`. | |  |
+| `ident first prefix` | 157 | Gives the part of an identifier before its first dot, or `""`. | |  |
+| `ident after first dot` | 162 | Gives the part of an identifier after its first dot; the whole string when it has no dot. | |  |
+| `ident mod prefix` | 167 | Gives the part of an identifier before its last dot, or `""`. | Walks the string. |
+| `mod key of` | 172 | "" gives `__app__`; else the module name of the entry. | |  |
+| `key of written`, `key of written from` | 179 | A name as the program writes it made the key the reader of the build gives it: a `_` written in a word is `__U__`, the space between two words is `_`. | Added in 1.1.68.59 for `ridgunc struct`, which reads its blocks from S and meets the calls of the old tree by this key (ASSUMPTIONS A40). |
+| `written name of`, `written name from` | 191 | The key turned back into the name as written: `__U__` is `_`, `_` is a space. | Moved in 1.1.68.59 from `steps spaced` of ridgunc/main; `struct --part` used `struct swap`, which printed `__U__` as `  U  `. |
+| `encode literal underscores` | 201 | Gives the string unchanged when it has no `_`, or starts with `__` or `:`; otherwise replaces each `_` with `__U__`. | Called for each identifier compared with a function name (`parse fn cases check`, `scan op header`, `match op keyword`). |
+| `encode literal underscores loop` | 209 | Copies the string into `acc`; each `_` (code 95) becomes `__U__`. `run` is where the characters not yet copied start. | Tail call. One string join for each `_` and one at the end: the characters between are copied in one piece. |
+| `str map get` | 215 | Gives the text of a name in an `KeyMap K String`; "" when the name is not there (`key map get`). | One search. |
+| `str map put` | 219 | Puts a name and a text (`key map put first`); an existing name **keeps its old value**. | An existing name costs one search and builds no node. |
+| `is written name` | 223 | True when the name starts with a letter: a name as the program writes it (the forms the parser makes start with `__` or `:`). |  |
+| `is letter code` | 226 | True for the code of a letter `a`-`z` or `A`-`Z`. |  |
+| `chars replaced` | 231 | A text with each character of one code written as another text (`.` as `/` in a spec, `/` as a space in a shown submodule). |  |
+| `chars replaced loop` | 234 | The loop of `chars replaced`; one `acc + character` for each character. |  |
+| `default if empty` | 241 | Gives the second string when the first is `""`. | |  |
 
 Functions documented: 49

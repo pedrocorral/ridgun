@@ -245,10 +245,11 @@ type RTypeDef = TypeDef String [String] [RVariant] [RField]
 type RProgram = Program [RFnDef] [RTypeDef] [RDeclPlace] [RError]
 
 -- What holds an error: a function, by its name (`in function 'f'`); a type declaration, by its name
--- (`in type 'T'`); nothing: an error found while the declarations were read (`program faults`, said as
--- it is), or an error of the code of a processor operation not yet given to the function whose body
--- was written (`hold gen errors`).
-type RHolder = HeldByFn String | HeldByType String | HeldByNone
+-- (`in type 'T'`); what a `Diag` names as its holder, as the program writes it (`HeldAs`: the checks
+-- over S, whose names are the words of S); nothing: an error found while the declarations were read
+-- (`program faults`, said as it is), or an error of the code of a processor operation not yet given to
+-- the function whose body was written (`hold gen errors`).
+type RHolder = HeldByFn String | HeldByType String | HeldAs String | HeldByNone
 
 -- The tokens of the declaration of a function or a type, the place of an error it holds that nothing
 -- written holds (ADR-0035).

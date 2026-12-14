@@ -277,21 +277,6 @@ fn :: scan string end String Int Int Int => Int
         | quote_ch == 34 and (str char at src pos) == 123 => scan string end after code src pos len (code brace end src (pos + 1) len False)
         | otherwise => scan string end src (pos + 1) len quote_ch
 
--- The place right after the text that opens at `pos`, with `"` (escapes, and code in braces:
--- `scan string end`) or with `'` (raw, up to the next `'`: `scan raw string end`), as the tokens
--- read it; the end of the source when the text does not end. The formatter and `ridgunc struct`
--- skip a text by it: up to 1.1.37 each had a scanner of its own, which closed a text at a quote
--- inside its code and read a `\` in a raw text as an escape.
-fn :: text after String Int Int => Int
-      text after src pos len =
-        | (str char at src pos) == 39 => text close after (scan raw string end src (pos + 1) len) len
-        | otherwise => text close after (scan string end src (pos + 1) len 34) len
-
-fn :: text close after Int Int => Int
-      text close after close len =
-        | close >= len => len
-        | otherwise => close + 1
-
 -- Whether a text the lexer gave (`TokStr`) holds code: a `{` that is not doubled and has its `}`.
 fn :: has interp brace String Int Int => Bool
       has interp brace s pos len =
@@ -607,8 +592,7 @@ fn :: line end at String Int Int => Int
         | (str char at src pos) == 10 => pos
         | otherwise => line end at src (pos + 1) len
 
--- ── What a line of a file starts (one rule for the lexer, the reader of imports, `ridgunc struct`
--- and the formatter) ── A declaration starts at column 0 (docs/lang/spec.md: "starts at column 0"), and
+-- ── What a line of a file starts (the reader of imports) ── A declaration starts at column 0 (docs/lang/spec.md: "starts at column 0"), and
 -- only in the shape of its declaration, because a clause may start with any word of a name, at column 0 too
 -- (`type err count [] = 0`, `import line m = ...`): `fn`, `op`, `arch`, `idem` before `::` (2); `type`
 -- before a name with a capital, `opaque type`, `expand type`, `@`, and `agent`, `global`, `hardware`,
@@ -633,14 +617,6 @@ fn :: line decl kind String => RLineKind
 fn :: is import kind RLineKind => Bool
       is import kind LineImport =  True
       is import kind _ =  False
-
-fn :: is sig kind RLineKind => Bool
-      is sig kind LineSig =  True
-      is sig kind _ =  False
-
-fn :: is body kind RLineKind => Bool
-      is body kind LineBody =  True
-      is body kind _ =  False
 
 fn :: line is indented String => Bool
       line is indented text =  (str char at text 0) == 32 or (str char at text 0) == 9

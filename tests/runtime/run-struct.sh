@@ -24,7 +24,15 @@
 #     resident memory, with the same lines as the file;
 #   - neighbours: a text in `'…'` spanning lines with `fn ::` at column 0 stays whole, a
 #     function declared twice moves as one, an `op ::` takes its place by its calls; a local
-#     named as a function is not a call of it (since 1.1.37, FINDINGS E27).
+#     named as a function is not a call of it (since 1.1.37, FINDINGS E27);
+#   - the blocks read from S (since 1.1.68.59): the unit checks of src/test/ridgun/test
+#     structure.ridgun (the head, the tail, the comments above and below an item, a clause at the
+#     first column, the key of a name, the faults of `module ::`), built for LLVM and for the
+#     x86-64 encoder; n lines of functions cut into blocks, n = 10 000, 20 000 and 30 000: the
+#     blocks grow by one step, the instructions and the peak as n (tests/runtime/growth.sh);
+#   - errors: a file that does not read is not ordered: its diagnostics and status 1.
+# Not covered here: the order of a file of another module than its program's (each file is
+# ordered with the calls of its program, `program calls`).
 # Run from the repository root:  sh tests/runtime/run-struct.sh     RIDGUNC=/path/to/ridgunc
 set -u
 ulimit -v 6000000
@@ -39,6 +47,27 @@ cd "$tmp" || exit 1
 failed=0
 ok() { echo "ok    struct: $1"; }
 bad() { echo "FAIL  struct: $1"; failed=1; }
+. "$repo/tests/runtime/growth.sh"
+
+# ── the blocks read from S: the unit checks, on both targets, and their growth ──
+for target in x86_64-linux x86_64-elf; do
+  (cd "$repo" && RIDGUN_NO_CACHE=1 timeout 600 "$ridgunc" build "src/test/ridgun/test structure.ridgun" -o "$tmp/u-$target" --quiet --target "$target") > "u-$target.log" 2>&1
+  out=$(timeout 60 "./u-$target" 2>&1)
+  if [ "$out" = "[PASS] test structure" ]; then ok "the unit checks of the blocks pass ($target)"; else bad "the unit checks of the blocks ($target): $(head -c 300 "u-$target.log") $out"; fi
+done
+u=$tmp/u-x86_64-linux
+if [ -x "$u" ]; then
+  a=$(timeout 120 "$u" 10000 2>&1); b=$(timeout 120 "$u" 20000 2>&1); c=$(timeout 120 "$u" 30000 2>&1)
+  if [ "$a" -gt 0 ] 2> /dev/null && [ "$b" -gt "$a" ] && [ $((c - b)) -eq $((b - a)) ]; then ok "blocks: $a, $b and $c at 10 000, 20 000 and 30 000 lines"; else bad "blocks: 10 000 gave '$a', 20 000 '$b', 30 000 '$c'"; fi
+  each() { exec $under "$u" "$1"; }
+  if grows "instructions each" 10000 500000000; then ok "blocks, instructions: $grown"; else bad "blocks, speed in instructions: $grown"; fi
+  if grows "peak_kb each" 20000 4096; then ok "blocks, peak in KB: $grown"; else bad "blocks, memory in KB: $grown"; fi
+fi
+
+# ── errors: a file that does not read ──
+printf 'fn :: a => Int\n      a =  (1\n\nfn :: main => ()\n      main =  echo (int to str a)\n' > noread.ridgun
+timeout 60 "$ridgunc" struct noread.ridgun > out.txt 2>&1; rc=$?
+if [ "$rc" -eq 1 ] && grep -q "noread.ridgun:" out.txt && ! grep -q "^fn ::" out.txt; then ok "a file that does not read: its diagnostics and status 1"; else bad "a file that does not read: status $rc, $(head -c 300 out.txt)"; fi
 
 # ── result ──────────────────────────────────────────────────
 cat > order.ridgun <<'RIDGUN_ORDER'

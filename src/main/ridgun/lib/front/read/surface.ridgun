@@ -79,6 +79,28 @@ type SArm = arm_at: Span, arm_head: SExpr, arm_body: SExpr
 -- `f = v` of `r with f = v`.
 type SFieldSet = SFieldSet Span String SExpr
 
+-- ── The name of a signature ──
+-- A part of the name of a signature: a word, or a whole number. Its marks and its holes (the types
+-- of its template) are no part of it.
+type NameWord = Said String | Numbered Int
+
+-- The words and numbers of the name of a signature, in order.
+fn :: name of [SSlot] [NameWord] => [NameWord]
+      name of [] acc =  list reverse acc
+      name of ((SlotWord _ w):rest) acc =  name of rest ([Said w] :: acc)
+      name of ((SlotNumber _ v):rest) acc =  name of rest ([Numbered v] :: acc)
+      name of ((SlotMark _ _):rest) acc =  name of rest acc
+      name of ((SlotType _):rest) acc =  name of rest acc
+
+-- The name as the program writes it: its words and numbers, one space between two.
+fn :: name text [NameWord] [String] => String
+      name text [] acc =  str join (list reverse acc) " "
+      name text (w:ws) acc =  name text ws ([word text w] :: acc)
+
+fn :: word text NameWord => String
+      word text (Said w) =  w
+      word text (Numbered v) =  int to str v
+
 -- ── The walk of S (03 §9) ──
 -- `kids`: the direct children of a node, in the order they are evaluated; `map kids`: the node with
 -- each child replaced by what the function gives of it; `fold tree`: the function given the value

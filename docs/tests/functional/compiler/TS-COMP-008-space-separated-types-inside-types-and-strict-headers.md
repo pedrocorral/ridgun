@@ -14,6 +14,8 @@ automated_in:
   - tests/cases/strict/output_with_a_generic_type_in_parentheses.ridgun
   - tests/cases/strict/the_output_alone_in_parentheses_is_said_as_written_in_parentheses.ridgun
   - tests/cases/strict/tuple_return_fails.ridgun
+  - src/test/ridgun/test strict.ridgun
+  - tests/runtime/run-strict.sh
 ---
 # TS-COMP-008 — Space-separated types inside types and in strict headers
 
@@ -39,6 +41,21 @@ automated_in:
 - beyond the criteria → the three cases prove the rule for generic types: a type name with its arguments, in parentheses, is one type. FR-COMP-008 does not state it; the `source:` lines name the libs report of 2026-11-21.
 - `tests/cases/strict/the_output_alone_in_parentheses_is_said_as_written_in_parentheses.ridgun` → the strict pass over headers: an output alone in one group of parentheses is refused with the form to write, not as a tuple with commas (FINDINGS A150).
 - `tests/cases/strict/an_output_that_is_a_type_with_arguments_is_written_without_parentheses.ridgun` → FR-COMP-008 AC-3, partly: a type with its arguments, a list among them, written as the output without parentheses, alone and beside another type, under `--strict`.
+
+## The checks of the signatures over S (1.1.68.59, 08 step 1h)
+`--strict` reads the signatures of S (front/check/strict), every kind of them, and says each fault at the word or the type it is about, in the function named as the program writes it. `sh tests/runtime/run-strict.sh`:
+
+| Check | Aspect | Expected |
+|---|---|---|
+| `test strict` e1, e2 | result, errors | each word of a name written with `_`, at its word |
+| `test strict` e3, e4, e9 | result, errors | a result alone in parentheses, at the parentheses; a tuple with commas as the first result, at the tuple |
+| `test strict` e5, e6 | result | `op ::`, `arch ::` and `idem ::` signatures are read the same way |
+| `test strict` e7, e8 | neighbours | `=> ()`, `=> [Int, Int]`, `=> (Box Int) Int`, a function type, `=> Maybe (Int, Int)`, a type and a right signature give nothing |
+| the unit built twice | targets | the same checks pass for LLVM and for the x86-64 encoder |
+| `ridgunc check --strict` of the compiler | context | 0 errors: the compiler keeps every check of the mode |
+| n lines of signatures, n = 10 000, 20 000, 30 000 | speed, memory | the diagnostics grow by one step; the instructions and the peak grow as n (growth.sh) |
+
+`header_error_after_many_functions_is_reported.ridgun` expects the place and the name as written (`main.ridgun:16:24 in function 'last pair'`); up to 1.1.68.58 the error had no place and named `'last_pair'`, the spelling of the compiler.
 
 ## Not covered here (to avoid duplication)
 - see TS-COMP-009 for agents whose step has the form `S M => S R`.

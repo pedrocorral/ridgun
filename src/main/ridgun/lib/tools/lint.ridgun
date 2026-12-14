@@ -49,9 +49,6 @@ type Taken = taken_clauses: [(SExpr, SExpr)], taken_rest: [SItem]
 -- The kinds of the trees among the files read: the tree of each kind, and how many each tree has.
 type Kinds = kinds_tree: KeyMap String String, kinds_count: KeyMap String Int
 
--- A part of the name of a signature: a word, or a whole number.
-type NameWord = Said String | Numbered Int
-
 -- What breaks the rules in the files: rule after rule, each finding with the name of its rule.
 fn :: lint [(Maybe [String], SFile)] => [Diag]
       lint files =  run rules lint rules files []
@@ -464,14 +461,6 @@ fn :: items named [SItem] (KeyMap String Bool) (KeyMap String Bool) [Finding] =>
         | SModule _ => items named rest firsts lasts acc
         | SItemError _ => items named rest firsts lasts acc
 
--- The words and numbers of the name of a signature, in order; its marks and holes apart.
-fn :: name of [SSlot] [NameWord] => [NameWord]
-      name of [] acc =  list reverse acc
-      name of ((SlotWord _ w):rest) acc =  name of rest ([Said w] :: acc)
-      name of ((SlotNumber _ v):rest) acc =  name of rest ([Numbered v] :: acc)
-      name of ((SlotMark _ _):rest) acc =  name of rest acc
-      name of ((SlotType _):rest) acc =  name of rest acc
-
 fn :: name said Span [NameWord] (KeyMap String Bool) (KeyMap String Bool) [Finding] => [Finding]
       name said _ [] _ _ acc =  acc
       name said at (w:ws) firsts lasts acc =
@@ -498,14 +487,6 @@ fn :: last word NameWord [NameWord] => NameWord
 
 fn :: name refused [NameWord] NameWord => String
       name refused words bad =  "`" + (name text words []) + "`: a name says the thing, not `" + (word text bad) + "` (01 F5)"
-
-fn :: name text [NameWord] [String] => String
-      name text [] acc =  str join (list reverse acc) " "
-      name text (w:ws) acc =  name text ws ([word text w] :: acc)
-
-fn :: word text NameWord => String
-      word text (Said w) =  w
-      word text (Numbered v) =  int to str v
 
 -- ── The functions of a file ─────────────────────────────────
 

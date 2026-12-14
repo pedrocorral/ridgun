@@ -1,8 +1,8 @@
 -- @tests TS-COMP-008
 -- aspect: errors
--- case: --strict reads the header of every function of the program: an error in the last one, after others that are right, is reported
+-- case: --strict reads the header of every function of the program: an error in the last one, after others that are right, is reported at the result it is about, in the function named as the program writes it (up to 1.1.68.58 with no place, and 'last_pair', the spelling of the compiler)
 -- source: book 02:193-197; FR-COMP-008; the header pass was rewritten in 1.0.61
--- expect-build-error: strict mode: tuple output in 'last_pair'
+-- expect-build-error: main.ridgun:16:24 in function 'last pair': strict mode: tuple output in 'last pair'
 
 fn :: one Int => Int
       one n =  n + 1

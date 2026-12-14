@@ -29,6 +29,12 @@ import front.read.rtree.parser
 import front.check.analyzer
 import common.names
 import common.builtins
+import common.id
+import common.span
+import common.diag
+import front.read.compose
+import front.read.surface
+import front.check.strict
 import front.read.fusetext
 import front.check.fusecheck
 import front.check.infer
@@ -1774,11 +1780,9 @@ fn :: pat tensor info RPattern RType String RTcEnv => [RTypeError]
       pat tensor info (PatTensor (PatVar v) _ _) t fn_name _ =  tensor elem info fn_name v t
       pat tensor info (PatTuple ps) (TyTuple ts) fn_name env =  param tensor infos ps ts fn_name env
       pat tensor info (PatCons h tl) (TyList e) fn_name env =  (pat tensor info h e fn_name env) :: (pat tensor info tl (TyList e) fn_name env)
-      pat tensor info v t fn_name env =  (v, t) ->
-        | ((PatCtor c args _), (TyCon tn (targ:targs))) => param tensor infos args (con ctor params env c tn ([targ] :: targs) (pat list arity args)) fn_name env
-        | otherwise => v ->
-          | PatCtor c args _ => param tensor infos args (ctor param types for env c t (pat list arity args)) fn_name env
-          | otherwise => []
+      pat tensor info (PatCtor c args _) (TyCon tn (targ:targs)) fn_name env =  param tensor infos args (con ctor params env c tn ([targ] :: targs) (pat list arity args)) fn_name env
+      pat tensor info (PatCtor c args _) t fn_name env =  param tensor infos args (ctor param types for env c t (pat list arity args)) fn_name env
+      pat tensor info _ _ _ _ =  []
 
 -- Every variable a parameter pattern binds records the element kind of
 -- its tensor type, wherever it sits: alone, in a shape pattern, a tuple, a
@@ -2889,12 +2893,11 @@ fn :: check call target RTcEnv String [RType] [RTypeError] (Bool, RType) String 
       check call target env _ _ arg_errs (True, (TyUnknown)) _ =  (TyUnknown, arg_errs)
       check call target env callee _ arg_errs (True, _) fn_name =
         (TyUnknown, arg_errs :: [tc error fn_name ("'" + (declared name callee) + "' is not a function")])
-      check call target env callee v arg_errs (False, _) fn_name =  v ->
-        | otherwise =>
-          | callee == "sha256" or str starts with callee "sha256_" => (TyUnknown, arg_errs :: [tc error fn_name ("undefined function '" + callee + "': SHA-256 left the compiler in 1.0.56 and is in the crypto library ('import crypto')")])
-          | (str contains callee "__U__") and (is builtin fn (decode literal underscores callee)) => (TyUnknown, arg_errs :: [tc error fn_name (written builtin message (decode literal underscores callee))])
-          | callee == "None" => (TyUnknown, arg_errs :: [tc error fn_name old none message])
-          | otherwise => (TyUnknown, arg_errs :: [tc error fn_name ("undefined function '" + callee + "'")])
+      check call target env callee _ arg_errs (False, _) fn_name =
+        | callee == "sha256" or str starts with callee "sha256_" => (TyUnknown, arg_errs :: [tc error fn_name ("undefined function '" + callee + "': SHA-256 left the compiler in 1.0.56 and is in the crypto library ('import crypto')")])
+        | (str contains callee "__U__") and (is builtin fn (decode literal underscores callee)) => (TyUnknown, arg_errs :: [tc error fn_name (written builtin message (decode literal underscores callee))])
+        | callee == "None" => (TyUnknown, arg_errs :: [tc error fn_name old none message])
+        | otherwise => (TyUnknown, arg_errs :: [tc error fn_name ("undefined function '" + callee + "'")])
 
 fn :: merge matching sigs [RType] => Bool RType
       merge matching sigs []      =  (False, TyInt)
@@ -4457,6 +4460,7 @@ fn :: decl place map [RDeclPlace] RDeclPlaces => RDeclPlaces
 fn :: decl place of RDeclPlaces RHolder => String
       decl place of (DeclPlaces fs _) (HeldByFn f) =  place of tokens (key map get fs (shown names f) [])
       decl place of (DeclPlaces _ tys) (HeldByType t) =  place of tokens (key map get tys (shown names t) [])
+      decl place of _ (HeldAs _) =  ""
       decl place of _ HeldByNone =  ""
 
 -- The errors of a program and, apart, the facts for lowering (ADR-0029 point 8).
@@ -4512,6 +4516,7 @@ fn :: type error text RHolder String String => String
 fn :: shown holder RHolder => RHolder
       shown holder (HeldByFn f) =  HeldByFn (decode literal underscores (shown names f))
       shown holder (HeldByType t) =  HeldByType (decode literal underscores (shown names t))
+      shown holder (HeldAs h) =  HeldAs h
       shown holder HeldByNone =  HeldByNone
 
 -- What holds an error (`RHolder`): a function (`in function 'f'`) or a type declaration (`in type
@@ -4519,6 +4524,8 @@ fn :: shown holder RHolder => RHolder
 fn :: holder part RHolder => String
       holder part (HeldByFn f) =  " in " + (function words f)
       holder part (HeldByType t) =  " in type '" + (declared name t) + "'"
+      holder part (HeldAs "") =  ""
+      holder part (HeldAs h) =  " in " + h
       holder part HeldByNone =  ""
 
 -- A function as the program writes it. The compiler writes the variants of an `arch ::` function as
@@ -4533,120 +4540,9 @@ fn :: role words RFnRole => String
       role words (RoleOf f _) =  "function '" + f + "'"
       role words (RoleOwn f) =  "function '" + f + "'"
 
-fn :: strict hdr line errors ([RTypeError], [RToken]) => [RTypeError]
-      strict hdr line errors (errs, _) =  errs
-
--- ── Strict mode (`--strict`): no `_` in names, no tuple written as a result ──
-
-fn :: strict words errors [String] String    => [RTypeError]
-      strict words errors []       _         =  []
-      strict words errors (w:ws)   full_name =
-        | str contains w "_" => [tc error full_name ("strict mode: '_' is forbidden in fn/op declaration '" + full_name + "' (token '" + w + "'); use spaces instead")]
-        | otherwise => strict words errors ws full_name
-
-fn :: has top comma before nl [RToken] Int => Bool
-      has top comma before nl [] _ = False
-      has top comma before nl ((TokNewline _):_) _ = False
-      has top comma before nl (TokEof:_) _ = False
-      has top comma before nl (TokLParen:rest) d = has top comma before nl rest (d + 1)
-      has top comma before nl (TokLBracket:rest) d = has top comma before nl rest (d + 1)
-      has top comma before nl (TokIdxLBracket:rest) d = has top comma before nl rest (d + 1)
-      has top comma before nl (TokRParen:rest) d = has top comma before nl rest (d - 1)
-      has top comma before nl (TokRBracket:rest) d = has top comma before nl rest (d - 1)
-      has top comma before nl (TokComma:_) 0 = True
-      has top comma before nl (_:rest) d = has top comma before nl rest d
-
-fn :: has arrow before rparen [RToken] Int => Bool
-      has arrow before rparen [] _ = False
-      has arrow before rparen ((TokNewline _):_) _ = False
-      has arrow before rparen (TokEof:_) _ = False
-      has arrow before rparen (TokLParen:rest) d = has arrow before rparen rest (d + 1)
-      has arrow before rparen (TokRParen:_) 0 = False
-      has arrow before rparen (TokRParen:rest) d = has arrow before rparen rest (d - 1)
-      has arrow before rparen (TokFatArrow:_) 0 = True
-      has arrow before rparen (TokArrow:_) 0 = True
-      has arrow before rparen (_:rest) d = has arrow before rparen rest d
-
-fn :: paren group has comma [RToken] Int => Bool
-      paren group has comma [] _ = False
-      paren group has comma ((TokNewline _):_) _ = False
-      paren group has comma (TokEof:_) _ = False
-      paren group has comma (TokComma:_) 0 = True
-      paren group has comma (TokRParen:_) 0 = False
-      paren group has comma (TokRParen:rest) d = paren group has comma rest (d - 1)
-      paren group has comma (TokLParen:rest) d = paren group has comma rest (d + 1)
-      paren group has comma (TokLBracket:rest) d = paren group has comma rest (d + 1)
-      paren group has comma (TokRBracket:rest) d = paren group has comma rest (d - 1)
-      paren group has comma (_:rest) d = paren group has comma rest d
-
-fn :: paren group ends the line [RToken] Int => Bool
-      paren group ends the line [] _ = True
-      paren group ends the line ((TokNewline _):_) _ = True
-      paren group ends the line (TokEof:_) _ = True
-      paren group ends the line (TokRParen:(TokNewline _):_) 0 = True
-      paren group ends the line (TokRParen:TokEof:_) 0 = True
-      paren group ends the line (TokRParen:[]) 0 = True
-      paren group ends the line (TokRParen:_) 0 = False
-      paren group ends the line (TokRParen:rest) d = paren group ends the line rest (d - 1)
-      paren group ends the line (TokLParen:rest) d = paren group ends the line rest (d + 1)
-      paren group ends the line (_:rest) d = paren group ends the line rest d
-
-fn :: is bad strict return [RToken]         => Bool
-      is bad strict return (TokLParen:TokRParen:rest) = has top comma before nl rest 0
-      -- `(Int, Int)` is the tuple with a comma; `(T3 A B C) Int` is a type with its arguments and
-      -- then another type, which is the form asked for
-      is bad strict return (TokLParen:rest) =
-        | has arrow before rparen rest 0 => has top comma before nl rest 1
-        | paren group has comma rest 0 => True
-        | paren group ends the line rest 0 => True
-        | otherwise => has top comma before nl rest 1
-      is bad strict return rest             =  has top comma before nl rest 0
-
--- The output alone in one group of parentheses, `=> (Int Int)` or `=> (Page Int)`: a tuple or a
--- type with its arguments, which the tokens do not tell apart; both are written without them.
-fn :: is lone paren result [RToken] => Bool
-      is lone paren result (TokLParen:TokRParen:_) =  False
-      is lone paren result (TokLParen:rest) =  (not (has arrow before rparen rest 0)) and (not (paren group has comma rest 0)) and (paren group ends the line rest 0)
-      is lone paren result _ =  False
-
-fn :: strict ret errors [RToken]    String    => [RTypeError]
-      strict ret errors after_arrow full_name =
-        | is lone paren result after_arrow => [tc error full_name ("strict mode: the output of '" + full_name + "' is written in parentheses: write it without them (e.g. '=> Int Int', not '=> (Int Int)'; '=> Page Int', not '=> (Page Int)')")]
-        | is bad strict return after_arrow => [tc error full_name ("strict mode: tuple output in '" + full_name + "' must use space-separated types (e.g. '=> Int Int'), not '(Int, Int)'")]
-        | otherwise => []
-
-fn :: check strict hdr ([String], [RType], [Bool], [RToken]) => [RTypeError] [RToken]
-      check strict hdr (words, _, _, rest) =
-        full_name = join words underscore words
-        ((strict words errors words full_name) :: (strict ret errors rest full_name), rest)
-
-fn :: strict hdr line ([RToken], [RToken]) [RTypeError] => [RTypeError]
-      strict hdr line (line, after) acc =
-        strict hdr loop after (acc :: (strict hdr line errors (check strict hdr (scan op header line [] [] []))))
-
-fn :: strict hdr loop [RToken] [RTypeError] => [RTypeError]
-      strict hdr loop []         acc =  acc
-      strict hdr loop (TokEof:_) acc =  acc
-      strict hdr loop (TokFn:TokColonColon:rest) acc =
-        strict hdr line (toks to newline rest []) acc
-      strict hdr loop (TokOp:TokColonColon:rest) acc =
-        strict hdr line (toks to newline rest []) acc
-      strict hdr loop (_:rest)   acc =
-        strict hdr loop rest acc
-
--- One pass over the tokens with the errors carried along; each header is read from its own
--- line, taken out as a short list.
--- Why it is written this way (measured on 2026-11-22, libs' `test mail`, 121 000 tokens, 1 400
--- headers):
---   - `[tok] :: rest`, with `rest` a tail of a list the function does not own, makes a copy of
---     all of `rest`. The header scan of the parser puts a token back in front of what is left
---     at the end of a header and at each of its types, so reading one header from the list of
---     all the tokens copied all the tokens after it: 2.5 s for the pass.
---   - up to 1.0.60 the errors were joined after the call came back (`errs :: (pass rest)`), so
---     every copy was kept until the last header: 1.3 GB.
--- On a line of twenty tokens the copies cost nothing, and no call waits for another.
-fn :: check strict hdr tokens [RToken]   => [RTypeError]
-      check strict hdr tokens toks       =  strict hdr loop toks []
+-- ── Strict mode (`--strict`) ──
+-- The checks over S are in front/check/strict; here they meet the checks over the old tree, which
+-- step 2 of 08 moves onto N.
 
 -- A built-in written with `_` (`str_len`): a `_` written is part of the name, so it names no
 -- declaration; the name of the built-in is its words (ADR-0033 rule 5).
@@ -4685,7 +4581,7 @@ fn :: strict lone otherwise err String [RGuard] => [RTypeError]
         | (GuardBranch (EBool True) _):[] => [tc error fn_name "strict mode: a guard block whose only line is `| otherwise => e` always gives e: write e alone"]
         | otherwise => []
 
--- The four walks below carry the errors along (`acc`), as `strict hdr loop` does. They run over
+-- The four walks below carry the errors along (`acc`). They run over
 -- every function of the program: joined after each call came back, the errors of one function
 -- were copied once for each function before it, and every call waited for the next one.
 -- The order of the errors is the order of the source.
@@ -4720,19 +4616,6 @@ fn :: strict case list errors [RFnCase] String RStrictNames [RTypeError] => [RTy
       strict case list errors [] _ _ acc = acc
       strict case list errors ((FnCase pats gs body):cs) fn_name fns acc =
         strict case list errors cs fn_name fns (strict expr errors body fn_name fns (strict expr list errors (guard kids gs []) fn_name fns (acc :: (strict lone otherwise err fn_name gs) :: (strict param alternatives err fn_name pats gs body))))
-
--- The functions that errors are about, a set asked by name (ADR-0018 note of 1.1.51; up to 1.1.50 the
--- list of the errors was walked for each function).
-fn :: error fn names [RTypeError] (KeyMap String Bool) => KeyMap String Bool
-      error fn names [] acc =  acc
-      error fn names ((TcError (HeldByFn f) _):es) acc =  error fn names es (name set add acc f)
-      error fn names (_:es) acc =  error fn names es acc
-
-fn :: strict bare decl err String (KeyMap String Bool) => [RTypeError]
-      strict bare decl err fname hdr_fns =
-        | (str contains fname "__U__") and (not (name set has hdr_fns fname)) =>
-          [tc error fname ("strict mode: '_' is forbidden in fn/op declaration '" + (decode literal underscores fname) + "'; use spaces instead")]
-        | otherwise => []
 
 -- The names a function binds, added to `acc`: its patterns, `=`, `mut`, `where`, the parameters of its
 -- lambdas, the patterns of its alternatives and the names after `->` (all of them, in any block: the
@@ -4769,10 +4652,10 @@ fn :: where bound exprs [RWhereBind] => [RExpr]
       where bound exprs [] =  []
       where bound exprs ((WhereBind e _ _):wbs) =  [e] :: (where bound exprs wbs)
 
-fn :: strict fndef list errors [RFnDef] RStrictNames (KeyMap String Bool) [RTypeError] => [RTypeError]
-      strict fndef list errors [] _ _ acc = acc
-      strict fndef list errors ((FnDef fname _ _ cases):fs) (StrictNames fns fields) hdr_fns acc =
-        strict fndef list errors fs (StrictNames fns fields) hdr_fns (strict case list errors cases fname (StrictNames fns (strict bound names cases fields)) (acc :: (strict bare decl err fname hdr_fns)))
+fn :: strict fndef list errors [RFnDef] RStrictNames [RTypeError] => [RTypeError]
+      strict fndef list errors [] _ acc = acc
+      strict fndef list errors ((FnDef fname _ _ cases):fs) (StrictNames fns fields) acc =
+        strict fndef list errors fs (StrictNames fns fields) (strict case list errors cases fname (StrictNames fns (strict bound names cases fields)) acc)
 
 fn :: strict dropped stmts [RStmt] String (KeyMap String String) [RTypeError] => [RTypeError]
       strict dropped stmts [] _ _ acc =  acc
@@ -4812,15 +4695,35 @@ fn :: strict dropped errs [RFnDef] => [RTypeError]
         acting = acting set fdefs users pure builtin set
         strict dropped fndefs fdefs (strict acting rets fdefs acting MapEmpty) []
 
+-- The errors of `--strict`: over S, the files no library brought (ADR-0036 point 6); over the old
+-- tree, the calls and the bodies of their functions, and the values their lines drop.
 fn :: check strict files [RgFile] => [RTypeError]
       check strict files rgfs =
-        -- the tokens as the build reads them (`parse tokens`): `arch ::` and `idem ::` already written
-        -- as functions. The headers are those of the files no library brought (ADR-0036 point 6; up to
-        -- 1.1.39, the tokens after a marker line).
-        hdr_errs = check strict hdr tokens (expand cpu ops (graph tokens (program files rgfs)) [] True)
         decls = graph decls rgfs
         user_fns, fns, fields = finish strict user fns decls
-        hdr_errs :: (strict fndef list errors user_fns (StrictNames fns fields) (error fn names hdr_errs MapEmpty) []) :: (strict dropped errs (strict own fns decls))
+        (strict surface errors (program files rgfs) 0) :: (strict fndef list errors user_fns (StrictNames fns fields) []) :: (strict dropped errs (strict own fns decls))
+
+-- File after file, S read from its text and the checks of its signatures (front/check/strict), each
+-- at its place in the file. What the reading of S says is not said here: until step 2 of 08 the
+-- reader of the build says whether a file reads, so a fault has one message whatever the flags
+-- (ASSUMPTIONS A39).
+fn :: strict surface errors [RgFile] Int => [RTypeError]
+      strict surface errors [] _ =  []
+      strict surface errors ((RgFile path _ _ _ text _ _):fs) k =
+        here = key map put MapEmpty k (SourceText path (span.line starts text))
+        ((strict signature diags (sfile_items (value (surface of text (File k) (mark spellings))))) map (d => old error of diag here d)) :: (strict surface errors fs (k + 1))
+
+-- A `Diag` as the old checker gives an error, for the printer of the old errors (`format type
+-- errors`): its kind, its place and its holder as the diagnostic says them. The checks of S give
+-- errors only; any other severity here is an internal error.
+fn :: old error of diag (KeyMap Int SourceText) Diag => RTypeError
+      old error of diag files d =  TcError (HeldAs (diag_holder d)) (old fault of (diag_severity d) (span place files (diag_span d)) (diag_text d))
+
+fn :: old fault of Severity String String => RError
+      old fault of (Error kind) at msg =  Fault kind at msg
+      old fault of (Internal stage) at msg =  Fault ErrType at ("internal error of the compiler in " + stage + ": " + msg)
+      old fault of Breaks at msg =  Fault ErrType at ("internal error of the compiler in strict: a rule of 01 §9 among the errors of --strict: " + msg)
+      old fault of Warning at msg =  Fault ErrType at ("internal error of the compiler in strict: a warning among the errors of --strict: " + msg)
 
 fn :: tensor infos of [RTypeError] [RFactOf] => [RFactOf]
       tensor infos of [] acc =  acc

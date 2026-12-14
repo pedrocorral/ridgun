@@ -3350,6 +3350,46 @@ fn :: expr refs RExpr [String] => [String]
       expr refs (EWhere e ws) acc = where refs list ws (expr refs e acc)
       expr refs e acc = expr refs list (expr kids e) acc
 
+-- The names each function of the program names in a call or as a value, in the order of its body:
+-- the references of the one walk (`expr refs`, `guard refs list`, `pat refs list`: every node, its
+-- places and its alternatives included), less the names the function binds (its patterns, locals,
+-- lambda parameters, `where` names), which are not its calls. `ridgunc struct` orders by it.
+fn :: program calls RProgram => KeyMap String [String]
+      program calls (Program fns _ _ _) =  fns fold (acc f => calls of def acc f) MapEmpty
+
+fn :: calls of def (KeyMap String [String]) RFnDef => KeyMap String [String]
+      calls of def acc (FnDef n _ _ cases) =  key map put acc n (calls of cases cases)
+
+fn :: calls of cases [RFnCase] => [String]
+      calls of cases cases =
+        refs = list reverse (cases fold (acc c => case refs of c acc) [])
+        bound = bound refs set refs MapEmpty
+        (refs of kind refs "e:" []) filter (n => not (name set has bound n))
+
+fn :: case refs of RFnCase [String] => [String]
+      case refs of (FnCase pats gs body) acc =  expr refs body (guard refs list gs (pat refs list pats acc))
+
+-- The names the references bind (`b:`), as a set.
+fn :: bound refs set [String] (KeyMap String Bool) => KeyMap String Bool
+      bound refs set [] acc =  acc
+      bound refs set (r:rs) acc =
+        | str starts with r "b:" => bound refs set rs (name set add acc (str slice r 2 (str len r)))
+        | otherwise => bound refs set rs acc
+
+-- The names of the references of one kind (`e:` a use, `b:` a binding), in their order.
+fn :: refs of kind [String] String [String] => [String]
+      refs of kind [] _ acc =  list reverse acc
+      refs of kind (r:rs) kind acc =
+        | str starts with r kind => refs of kind rs kind ([str slice r 2 (str len r)] :: acc)
+        | otherwise => refs of kind rs kind acc
+
+-- The functions of the program, in its order.
+fn :: program fn order RProgram => [String]
+      program fn order (Program fns _ _ _) =  fns map (f => fn def name of f)
+
+fn :: fn def name of RFnDef => String
+      fn def name of (FnDef n _ _ _) =  n
+
 fn :: guard refs list [RGuard] [String] => [String]
       guard refs list [] acc = acc
       guard refs list ((GuardBranch c e):gs) acc = guard refs list gs (expr refs e (expr refs c acc))

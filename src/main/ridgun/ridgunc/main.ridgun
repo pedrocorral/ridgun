@@ -9,6 +9,7 @@
 -- @implements FR-COMP-015
 -- ============================================================
 import common.map
+import common.names
 import common.ast
 import front.read.rtree.parser
 import front.check.analyzer
@@ -229,12 +230,23 @@ fn :: print lines [String] => ()
         echo l
         print lines ls
 
-fn :: run cli struct part of String RProgram String => ()
-      run cli struct part of prefix (Program fns gs dp faults) src =
-        | (list len (struct part seeds fns prefix)) == 0 =>
+fn :: run cli struct part of String RProgram [(String, String)] => ()
+      run cli struct part of prefix prog sources =
+        | (list len (struct part seeds (program fn order prog) prefix)) == 0 =>
           echo ("[ridgunc struct] no function of the program is `" + prefix + "` or starts with `" + prefix + " `")
           sys exit 1
-        | otherwise => print lines (struct part report prefix (Program fns gs dp faults) src)
+        | otherwise => struct said sources (struct part report prefix (program fn order prog) (program calls prog) (sources map (p => source text of p)))
+
+fn :: source text of (String, String) => String
+      source text of (_, text) =  text
+
+-- What `struct` prints, or the diagnostics of reading the files and status 1 when one stops it.
+fn :: struct said [(String, String)] (Out [String]) => ()
+      struct said sources o =
+        | any stops (diags o) =>
+          show lines (report lines (source table sources 1 MapEmpty) (diags o))
+          sys exit 1
+        | otherwise => print lines (value o)
 
 fn :: run cli struct part loaded String String String => ()
       run cli struct part loaded input_path _ "" =
@@ -242,7 +254,7 @@ fn :: run cli struct part loaded String String String => ()
         sys exit 1
       run cli struct part loaded input_path prefix _ =
         rgfs = load from disk input_path
-        run cli struct part of prefix (graph program rgfs) (graph texts rgfs)
+        run cli struct part of prefix (graph program rgfs) (rgfs map (f => (rg file path f, rg file text f)))
 
 -- `ridgunc struct <file> --part <prefix>`: the measures of a part of the program of the file
 -- (FR-TOOL-005 rule 6, ADR-0026). Writes no file. Exit status 0.
@@ -252,19 +264,17 @@ fn :: run cli struct part String String => ()
         sys exit 1
       run cli struct part input_path prefix =  run cli struct part loaded input_path prefix (read file input_path)
 
-fn :: run cli struct program String [RgFile] => ()
-      run cli struct program text rgfs =
-        print lines (struct block lines (struct proposal text (graph program rgfs)))
-
 fn :: run cli struct text String String => ()
       run cli struct text input_path "" =
         echo ("[ridgunc struct] Error: empty or missing source file: " + input_path)
         sys exit 1
-      run cli struct text input_path text =
-        | struct bad module text =>
-          echo ("[ridgunc struct] " + input_path + ": a `module ::` after a function, or a second one, is not ordered: a function moved across it would change module")
-          sys exit 1
-        | otherwise => run cli struct program text (load from disk input_path)
+      run cli struct text input_path text =  run cli struct read input_path text (struct file blocks text)
+
+-- The blocks of the file read to S, then the program read as `check` reads it for its calls.
+fn :: run cli struct read String String (Out StructFile) => ()
+      run cli struct read input_path text o =
+        | any stops (diags o) => struct said [(input_path, text)] (o give (_ => []))
+        | otherwise => print lines (struct proposal (value o) (program calls (graph program (load from disk input_path))))
 
 -- `ridgunc struct <file>`: the text of the file with its functions in an order of definition
 -- (FR-TOOL-005). It reads the program as `check` does and writes no file. Exit status 0.
@@ -536,15 +546,6 @@ fn :: show lines [String] => ()
 
 -- ── `ridgunc steps` (FR-COMP-036 point 8) ─────────────────────
 
--- A `_` written in a name is kept as `__U__`; the `_` between the parts of a name is a space
--- in the source.
-fn :: steps spaced String Int String => String
-      steps spaced name i acc =
-        | i >= (str len name) => acc
-        | (i + 5) <= (str len name) and (str slice name i (i + 5)) == "__U__" => steps spaced name (i + 5) (acc + "_")
-        | (str char at name i) == 95 => steps spaced name (i + 1) (acc + " ")
-        | otherwise => steps spaced name (i + 1) (acc + (str slice name i (i + 1)))
-
 fn :: steps report numbered String [String] Int [String] => [String]
       steps report numbered _ [] _ acc =  acc
       steps report numbered name (note:ns) i acc =  steps report numbered name ns (i + 1) (acc :: [name + " (step " + (int to str i) + "): " + note])
@@ -552,8 +553,8 @@ fn :: steps report numbered String [String] Int [String] => [String]
 -- The name as it is written in the source: the parts of a name are kept with `_` between
 -- them. With more than one step clause, each line has its number.
 fn :: steps report lines String [String] [String] => [String]
-      steps report lines name (note:[]) [] =  [(steps spaced name 0 "") + ": " + note]
-      steps report lines name notes acc =  steps report numbered (steps spaced name 0 "") notes 1 acc
+      steps report lines name (note:[]) [] =  [(written name of name) + ": " + note]
+      steps report lines name notes acc =  steps report numbered (written name of name) notes 1 acc
 
 fn :: steps report fns [RFnDef] [String] => [String]
       steps report fns [] acc =  acc

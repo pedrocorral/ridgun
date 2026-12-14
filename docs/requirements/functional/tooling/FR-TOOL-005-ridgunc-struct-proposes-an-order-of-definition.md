@@ -202,3 +202,26 @@ names in the text, and a word common in comments or texts added false calls.
 - `macho64.ridgun` and `pe64.ridgun` lost their `module :: root` line (ADR-0027): with the fixed
   list gone they are ordinary modules, `macho64` and `pe64`, and `compiler.ridgun` imports both.
   Both files were already in the order `ridgunc struct` prints.
+
+## Applied to the compiler (1.1.68.59)
+- The blocks are read from S (08 step 1h, 04 "What the tools read"): each item of S and each
+  comment has a span, and their lines are the blocks. Rule 1 reads the same with S in place of
+  the line scanner: a comment at the first column above an item is the item's, an indented line
+  is the item's above it (layout), a clause at the first column joins its signature, a line no
+  span takes is blank. The scanner of lines, its kinds of lines and the name read from the first
+  line by the old parser are gone.
+- The name of a block (rule 2) is the key the reader of the build gives the signature: its words,
+  numbers and marks as written, made a key by `key of written` (ASSUMPTIONS A40). The calls
+  (rule 3) are given by the driver (`program calls`, front/meaning): a tool imports common and
+  front/read only (02).
+- Decided differences, over the 941 sources of src/main/ridgun and tests/cases compared with the
+  struct of 1.1.68.58: (1) blank lines before the tail are gone (rule 1, "blank lines at the edges
+  of a block are removed"; the old struct kept two before a tail in nine files); (2) a file that
+  does not read is not ordered: its diagnostics and status 1 (33 cases of syntax errors; the old
+  struct ordered their lines); (3) a `module ::` after a function is said at its place as a
+  diagnostic (38 files). Every other file gives the same bytes.
+- `--part` (rule 6) counts the lines of a function from the blocks of S of its own file, and prints
+  a name as written (`written name of`): the old one printed a `_` written in a name as `  U  `
+  and missed lines of functions whose name has one (FINDINGS E85).
+- `--part` on the whole compiler gives what 1.1.68.58 gave: `fuse` 302 functions, 1 837
+  lines; `cpu` 264 functions, 1 570 lines; `prr` 32 functions, 143 lines; the same interfaces.
