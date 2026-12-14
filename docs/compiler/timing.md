@@ -14,7 +14,7 @@ The time of each phase of a build, printed with `ridgunc build --timings` (TASK-
 | `timing report` | 19 | Takes a phase name and two clock values t0 and t1. When `--timings` is on, prints `[ridgunc timings] <name>: N ms`, where N is (t1 - t0) / 1000000. Else does nothing. | Called from `lib/compiler.ridgun` and `lib/llvm.ridgun`. |
 
 | `timing peak` | 27 | When `--timings` is on, prints `[ridgunc timings] peak resident memory: N KB`, N the VmHWM of `/proc/self/status`: the most memory the process of the compiler has held, not the programs it starts (LLVM). Nothing where the status has no such line. | Called once, by `main`, after the command: the last line of `--timings`. Why: the peak the kernel gives for a run (`wait4`) is the largest of the compiler and of the programs it starts, and the peak of a build with LLVM is mostly LLVM's; the checks of growth count the compiler alone (ASSUMPTIONS A36, `self_kb` in tests/runtime/growth.sh). Why not read VmHWM from outside while the compiler runs: a run can end between two reads. |
-| `timing peak line` | 32 | Prints the line of a number of KB; nothing for -1. | |
-| `timing hwm kb` | 38 | The number of the line `VmHWM:   <n> kB` of a status of /proc, -1 without that line. | `timing hwm after`, `timing hwm number`: the text after the label, trimmed, up to its space. |
+| `timing peak line` | 32 | Prints the line of a number of KB; nothing for `Nothing`. | |
+| `timing hwm kb` | 37 | The number of the line `VmHWM:   <n> kB` of a status of /proc (`Maybe Int`); `Nothing` without that line or without a number on it. | `timing hwm from` cuts each line once and asks whether it begins with `VmHWM:` (`str starts with`; driver/ is an edge, where a text from the system is read); `timing next line`, `timing number`: the digits after the blanks. Up to 1.1.68.56 a missing line was the number -1 and the line was tested with `==` on a slice. Unit checks e20–e23 of `test driver`. |
 
 Functions documented: 6

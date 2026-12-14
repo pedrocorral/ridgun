@@ -1122,7 +1122,7 @@ Writes the body of one operation as an internal LLVM function for one profile.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `cpu sel of`, `cpu choice variant` | 482 | Gives the variant chosen for the operation of number i (one search of the selection); 0, the portable definition, when the selection has none. | |
+| `cpu sel of`, `cpu choice variant` | 482 | Gives the variant chosen for the operation of number i (one search of the selection, `key map find`); 0, the portable definition, when the unit chose none for it (`Nothing`). | Up to 1.1.68.56 the search was given a made-up choice `CpuChoice "" 0` to give for a missing key (01 rule 5). |
 | `cpu body fn` | 489 | Gives the function of the program that holds the body for this profile: the portable definition when the selection is 0, else the chosen variant. | Calls `cpu op index` and `cpu sel of` twice. |
 | `cpu pat names` | 301 | Gives the name of each variable pattern; "" for a pattern that is not a variable. | Appends at the end. |
 | `cpu fn body` | 117 | Gives the body of a function of one clause without guards; `EUnit` for any other shape. | |

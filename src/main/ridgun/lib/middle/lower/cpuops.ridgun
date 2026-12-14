@@ -478,12 +478,14 @@ fn :: cpu sel feats (KeyMap String RFnDef) (KeyMap Int CpuChoice) [String] => [S
 
 -- ── One operation as a function ──────────────────────────────
 
--- The variant chosen for the operation of number `i`; 0, the portable definition, for none.
+-- The variant chosen for the operation of number `i`; 0, the portable definition, when the unit
+-- chose none for it.
 fn :: cpu sel of (KeyMap Int CpuChoice) Int => Int
-      cpu sel of sel i =  cpu choice variant (key map get sel i (CpuChoice "" 0))
+      cpu sel of sel i =  cpu choice variant (key map find sel i)
 
-fn :: cpu choice variant CpuChoice => Int
-      cpu choice variant (CpuChoice _ k) =  k
+fn :: cpu choice variant (Maybe CpuChoice) => Int
+      cpu choice variant (Some (CpuChoice _ k)) =  k
+      cpu choice variant Nothing =  0
 
 -- The function of the program that holds the body for this profile.
 fn :: cpu body fn CpuCtx String => RFnDef

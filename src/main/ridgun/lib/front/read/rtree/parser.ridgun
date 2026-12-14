@@ -81,9 +81,9 @@ fn :: scoped faults of [RScopedItem] => [RError]
       scoped faults of (_:items) =  scoped faults of items
 
 -- The opaque types, each as its module and its name.
-fn :: scoped opaques of [RScopedItem] => [RModAlias]
+fn :: scoped opaques of [RScopedItem] => [ROpaqueDecl]
       scoped opaques of [] =  []
-      scoped opaques of ((ItemOpaque (Scope m _ _) tname):items) =  [ModAlias m tname] :: (scoped opaques of items)
+      scoped opaques of ((ItemOpaque (Scope m _ _) tname):items) =  [OpaqueDecl m tname] :: (scoped opaques of items)
       scoped opaques of (_:items) =  scoped opaques of items
 
 -- A syntax error at the place of the first of the tokens.
@@ -93,7 +93,15 @@ fn :: fault at tokens [RToken] String => RError
 -- The tokens of the declaration: the place its errors fall back to, as a function's (ADR-0035).
 type RScopedType = ScopedType RScope Bool RTypeDef [RToken]
 
-type RModAlias = ModAlias String String
+-- A name a module declares and the value its key gives: the module and the name are fields, and
+-- the key `<module>.<name>` of the tables is made of them (`mod alias key`), never cut back apart.
+type RModAlias = ModAlias String String String
+
+fn :: mod alias key String String => String
+      mod alias key m n =  m + "." + n
+
+-- An opaque type: its module and its name.
+type ROpaqueDecl = OpaqueDecl String String
 -- One relation of names to values (`add rel unique`): each name with its values in the order they were
 -- added, and the set of the pairs (`<name>\n<value>`), so that a pair is added once (ADR-0018).
 type RAliasRel = AliasRel (KeyMap String [String]) (KeyMap String Bool)

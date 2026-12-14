@@ -1238,7 +1238,7 @@ fn :: build base type map [RScopedType] (KeyMap String Bool) (KeyMap String Bool
           | TypeDef tname _ _ _ =>
             canon_t = canon scoped name m tname collided_types
             mk = mod key of m
-            [ModAlias (mk + "." + tname) canon_t] :: (build base type map ts all_ts collided_types)
+            [ModAlias mk tname canon_t] :: (build base type map ts all_ts collided_types)
 
 -- A name said with a prefix its file knows by an import (`as`, or the last word of the spec when it is
 -- not the module's name): the prefix made the module (`<file>.<prefix>`, `add file import`).
@@ -1472,8 +1472,8 @@ fn :: build alias type map [RScopedType] (KeyMap String Bool) (KeyMap String Boo
         | ScopedType sc _ (TypeDef tname _ ((TypeVariant raw_target []):[]) []) _ and is single variant alias (TypeDef tname [] [TypeVariant raw_target []] []) all_ts =>
           canon_target = resolve target type alias sc raw_target aliases found
           mk = mod key of (scope mod sc)
-          acc1 = [ModAlias (mk + "." + tname) canon_target] :: acc
-          build alias type map ts all_ts collided_types aliases acc1 (str map set found (mk + "." + tname) canon_target)
+          acc1 = [ModAlias mk tname canon_target] :: acc
+          build alias type map ts all_ts collided_types aliases acc1 (str map set found (mod alias key mk tname) canon_target)
         | otherwise =>
           build alias type map ts all_ts collided_types aliases acc found
 
@@ -1491,9 +1491,9 @@ fn :: count or zero Int => Int
 
 fn :: build variant mod step String String String String String Int [RModAlias] => [RModAlias]
       build variant mod step mk tname canon_t c c_canon 1 acc =
-        [ModAlias (mk + "." + tname + "." + c) (canon_t + "." + c), ModAlias (mk + "." + c) c_canon] :: acc
+        [ModAlias mk (tname + "." + c) (canon_t + "." + c), ModAlias mk c c_canon] :: acc
       build variant mod step mk tname canon_t c _ _ acc =
-        [ModAlias (mk + "." + tname + "." + c) (canon_t + "." + c), ModAlias (mk + "." + c) c] :: acc
+        [ModAlias mk (tname + "." + c) (canon_t + "." + c), ModAlias mk c c] :: acc
 
 fn :: build variant mod entries String String String String String Int [RModAlias] => [RModAlias]
       build variant mod entries m tname canon_t c c_canon mod_cnt acc =
@@ -1509,7 +1509,7 @@ fn :: build variant ctor entries String String String [RVariant] (KeyMap String 
       build variant ctor entries m tname canon_t ((TypeVariant c _):vs) all_ts collided_ctors =
         rest = build variant ctor entries m tname canon_t vs all_ts collided_ctors
         c_canon = canon variant ctor c canon_t collided_ctors
-        e_base = [ModAlias (canon_t + "." + c) (canon_t + "." + c)]
+        e_base = [ModAlias canon_t c (mod alias key canon_t c)]
         build variant mod entries m tname canon_t c c_canon (count ctor in mod all_ts m c) (e_base :: rest)
       build variant ctor entries m tname canon_t ((TypeMember _):vs) all_ts collided_ctors =
         build variant ctor entries m tname canon_t vs all_ts collided_ctors
@@ -1546,7 +1546,7 @@ fn :: build field entries for mod String [RField] (KeyMap String Bool) => [RModA
       build field entries for mod m ((TypeField fname _ _):fs) collided_fields =
         canon_f = canon scoped name m fname collided_fields
         mk = mod key of m
-        [ModAlias (mk + "." + fname) canon_f] :: (build field entries for mod m fs collided_fields)
+        [ModAlias mk fname canon_f] :: (build field entries for mod m fs collided_fields)
 
 fn :: build field map [RScopedType] (KeyMap String Bool) => [RModAlias]
       build field map [] _ = []
@@ -1558,12 +1558,12 @@ fn :: build fn map [RScopedFn] RCollidedFns => [RModAlias]
       build fn map ((ScopedFn (Scope m _ _) (FnDef fname _ _ _) _ _):fs) collided_fns =
         canon_fn = canon fn name m fname collided_fns
         mk = mod key of m
-        [ModAlias (mk + "." + fname) canon_fn] :: (build fn map fs collided_fns)
+        [ModAlias mk fname canon_fn] :: (build fn map fs collided_fns)
 
 fn :: aliases to str map [RModAlias] (KeyMap String String) => KeyMap String String
       aliases to str map [] acc = acc
-      aliases to str map ((ModAlias k v):rest) acc =
-        aliases to str map rest (str map put acc k v)
+      aliases to str map ((ModAlias m n v):rest) acc =
+        aliases to str map rest (str map put acc (mod alias key m n) v)
 
 -- The names some module declares, each a set: the name of each alias `<module>.<name>`, the names that
 -- collided, the constructors of the types. A name not seen where it is used, but declared somewhere, is
@@ -1575,9 +1575,7 @@ fn :: add collided names (KeyMap String Bool) (KeyMap String Bool) => KeyMap Str
 
 fn :: declared alias names [RModAlias] (KeyMap String Bool) => KeyMap String Bool
       declared alias names [] acc = acc
-      declared alias names ((ModAlias k _):rest) acc =
-        | str contains k "." => declared alias names rest (name set add acc (ident base name k))
-        | otherwise => declared alias names rest acc
+      declared alias names ((ModAlias _ n _):rest) acc =  declared alias names rest (name set add acc n)
 
 fn :: add declared ctors [RVariant] (KeyMap String Bool) => KeyMap String Bool
       add declared ctors [] acc = acc
@@ -1689,30 +1687,25 @@ fn :: tier mods to ask RNameSet RNameSet => [String]
 fn :: tier asks RModCtx RNameSet String => [String]
       tier asks ctx tier name =  tier mods to ask tier (decl mods named (ctx decl entries ctx) name)
 
--- The modules that declare each name: a key `m.name` of a table gives `m` at each dot of the key, so
--- the set of a name holds every module `m` for which `m.name` is a key, whatever dots the name has.
-fn :: decl mods of names (KeyMap String V) (KeyMap String RNameSet) => KeyMap String RNameSet
-      decl mods of names MapEmpty acc =  acc
-      decl mods of names (MapNode _ k _ l r) acc =  decl mods of names r (decl mods at dots k 0 (decl mods of names l acc))
+-- The modules that declare each name, from the aliases the tables are made of: the alias of name
+-- `n` in module `m` puts `m` in the set of `n`.
+fn :: decl mods of aliases [RModAlias] (KeyMap String RNameSet) => KeyMap String RNameSet
+      decl mods of aliases [] acc =  acc
+      decl mods of aliases ((ModAlias m n _):rest) acc =  decl mods of aliases rest (key map put acc n (name count add (decl mods found (key map find acc n)) m))
 
-fn :: decl mods at dots String Int (KeyMap String RNameSet) => KeyMap String RNameSet
-      decl mods at dots k pos acc =
-        | pos >= (str len k) => acc
-        | (str char at k pos) == 46 => decl mods at dots k (pos + 1) (decl mods put acc (str slice k (pos + 1) (str len k)) (str slice k 0 pos))
-        | otherwise => decl mods at dots k (pos + 1) acc
+-- A name no module declares has no module to ask.
+fn :: decl mods found (Maybe RNameSet) => RNameSet
+      decl mods found (Some mods) =  mods
+      decl mods found Nothing =  name count empty
 
-fn :: decl mods put (KeyMap String RNameSet) String String => KeyMap String RNameSet
-      decl mods put acc name m =  key map put acc name (name count add (key map get acc name (name count empty)) m)
-
--- The context of no module, from the tables of the program. The modules that declare each name are
--- made here from those same tables, so the map and the tables never disagree.
-fn :: base mod ctx (KeyMap String String) (KeyMap String Bool) (KeyMap String String) (KeyMap String Bool) (KeyMap String String) (KeyMap String String) (KeyMap String Bool) (KeyMap String Bool) (KeyMap String RPrepWord) (KeyMap String RArityEntry) (KeyMap String RArityEntry) => RModCtx
-      base mod ctx tb ts cb cs fb flb fls ffs trie fn_entries field_entries =
-        decl_mods = decl mods of names tb (decl mods of names cb (decl mods of names fb (decl mods of names flb (decl mods of names fn_entries (decl mods of names field_entries MapEmpty)))))
+-- The context of no module, from the tables of the program and the modules that declare each name
+-- (`decl mods of aliases` of the aliases those tables are made of, so the two never disagree).
+fn :: base mod ctx (KeyMap String String) (KeyMap String Bool) (KeyMap String String) (KeyMap String Bool) (KeyMap String String) (KeyMap String String) (KeyMap String Bool) (KeyMap String Bool) (KeyMap String RPrepWord) (KeyMap String RArityEntry) (KeyMap String RArityEntry) (KeyMap String RNameSet) => RModCtx
+      base mod ctx tb ts cb cs fb flb fls ffs trie fn_entries field_entries decl_mods =
         ModCtx (name count empty) (name count empty) (name count empty) tb ts cb cs fb flb fls ffs trie MapEmpty (DeclEntries fn_entries field_entries decl_mods)
 
 fn :: decl mods named RDeclEntries String => RNameSet
-      decl mods named (DeclEntries _ _ mods) name =  key map get mods name (name count empty)
+      decl mods named (DeclEntries _ _ mods) name =  decl mods found (key map find mods name)
 
 fn :: lookup in ctx scope RModCtx String (KeyMap String String) => RNameRead
       lookup in ctx scope ctx ident map_bst =  (select tier hits (lookup all mod keys bst (tier asks ctx (ctx own ctx) ident) ident map_bst []) ident) ->
@@ -1918,7 +1911,7 @@ fn :: opaque def map [RScopedType] (KeyMap String RTypeDef) => KeyMap String RTy
       opaque def map (_:ts) acc =  opaque def map ts acc
 
 -- The map is made only for a program that declares an opaque type.
-fn :: opaque defs of [RModAlias] [RScopedType] => KeyMap String RTypeDef
+fn :: opaque defs of [ROpaqueDecl] [RScopedType] => KeyMap String RTypeDef
       opaque defs of [] _ =  MapEmpty
       opaque defs of _ s_tys =  opaque def map s_tys MapEmpty
 
@@ -1927,9 +1920,9 @@ fn :: find opaque def (KeyMap String RTypeDef) String String => [RTypeDef]
         | Some td => [td]
         | otherwise => []
 
-fn :: opaque names [RModAlias] (KeyMap String RTypeDef) (KeyMap String Bool) (KeyMap String Bool) (KeyMap String Bool) => [ROpaqueName]
+fn :: opaque names [ROpaqueDecl] (KeyMap String RTypeDef) (KeyMap String Bool) (KeyMap String Bool) (KeyMap String Bool) => [ROpaqueName]
       opaque names [] _ _ _ _ = []
-      opaque names ((ModAlias m tname):ds) defs ct cc cf =
+      opaque names ((OpaqueDecl m tname):ds) defs ct cc cf =
         (opaque names of type m tname (find opaque def defs m tname) ct cc cf) :: (opaque names ds defs ct cc cf)
 
 fn :: writable field owners of String String [RField] (KeyMap String Bool) => [ROpaqueName]
@@ -3484,7 +3477,7 @@ fn :: resolve scoped state finish ([RTypeDef], (KeyMap String RModCtx)) [RScoped
         fns_out, opq_errs = rewrite and merge fns cached s_fns Nothing init_ctx cache1 (RewriteEnv init_ctx collided_fns aliases ctor_map fn_map field_map opq) [] MapEmpty MapEmpty []
         Program fns_out tys_out (decl places s_fns collided_fns type_places) (faults :: exp_errs :: opq_errs)
 
-fn :: resolve scoped state encoded [RScopedFn] [RScopedType] [RModAlias] RAliasTable [RError] => RProgram
+fn :: resolve scoped state encoded [RScopedFn] [RScopedType] [ROpaqueDecl] RAliasTable [RError] => RProgram
       resolve scoped state encoded s_fns c_tys opq_decls aliases faults =
         tnames = scoped type names c_tys MapEmpty
         collided_types = collect collided types c_tys (type mod map c_tys MapEmpty) MapEmpty
@@ -3492,7 +3485,7 @@ fn :: resolve scoped state encoded [RScopedFn] [RScopedType] [RModAlias] RAliasT
         type_map = build alias type map c_tys tnames collided_types aliases base_tmap (aliases to str map base_tmap MapEmpty)
         tb = aliases to str map type_map MapEmpty
         ts = add collided names collided_types (declared alias names type_map MapEmpty)
-        s_tys = with members c_tys aliases (base mod ctx tb ts MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty) MapEmpty
+        s_tys = with members c_tys aliases (base mod ctx tb ts MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty (decl mods of aliases type_map MapEmpty)) MapEmpty
         collided_fields = collect field fn collided s_tys (fn mod map s_fns MapEmpty) (collect collided fields s_tys MapEmpty)
         collided_fns = collect collided fns s_fns s_fns MapEmpty
         collided_ctors = collect collided ctors s_tys (ctor mod map s_tys MapEmpty) MapEmpty
@@ -3507,7 +3500,7 @@ fn :: resolve scoped state encoded [RScopedFn] [RScopedType] [RModAlias] RAliasT
         ffs0 = declared alias names field_map (declared alias names fn_map MapEmpty)
         ffs = add collided names collided_fields (add collided names (collided fn names collided_fns) ffs0)
         all_scope = distinct entries ((scope name entries s_fns) :: (scope field entries s_tys)) MapEmpty
-        init_ctx = base mod ctx tb ts cb cs fb flb fls ffs (build prep trie all_scope 0 MapEmpty) (fn decl entries s_fns MapEmpty) (field decl entries s_tys MapEmpty)
+        init_ctx = base mod ctx tb ts cb cs fb flb fls ffs (build prep trie all_scope 0 MapEmpty) (fn decl entries s_fns MapEmpty) (field decl entries s_tys MapEmpty) (decl mods of aliases field_map (decl mods of aliases fn_map (decl mods of aliases ctor_map MapEmpty)))
         ty_res = rewrite and merge types cached s_tys tnames Nothing init_ctx MapEmpty init_ctx collided_types collided_fields aliases [] MapEmpty
         opq = (opaque names opq_decls (opaque defs of opq_decls s_tys) collided_types collided_ctors collided_fields) :: (writable field owners s_tys collided_fields)
         exp_errs = opaque expand errors s_tys (opaque type map opq MapEmpty) aliases init_ctx
@@ -3549,7 +3542,7 @@ fn :: member of found String RNameRead => RVariant
 fn :: pass scoped fns [RScopedFn] [RScopedType] => [RScopedFn]
       pass scoped fns raw_s_fns s_tys =  prune unreachable lib fns (encode all scoped fns raw_s_fns s_tys)
 
-fn :: resolve scoped state split [RScopedFn] [RScopedType] [RModAlias] RAliasTable [RError] => RProgram
+fn :: resolve scoped state split [RScopedFn] [RScopedType] [ROpaqueDecl] RAliasTable [RError] => RProgram
       resolve scoped state split raw_s_fns s_tys opq_decls aliases faults =
         -- Every program goes through the module pass, the one place where its names are read
         -- (ADR-0031 rule 4).
@@ -3568,7 +3561,7 @@ fn :: own fn names [RScopedFn] RCollidedFns (KeyMap String Bool) => KeyMap Strin
       own fn names ((ScopedFn (Scope _ _ True) _ _ _):fs) collided acc =  own fn names fs collided acc
       own fn names ((ScopedFn (Scope m _ False) (FnDef fname _ _ _) _ _):fs) collided acc =  own fn names fs collided (name set add acc (canon fn name m fname collided))
 
-fn :: resolve scoped state [RScopedFn] [RScopedType] [RModAlias] RAliasTable [RError] => RProgram
+fn :: resolve scoped state [RScopedFn] [RScopedType] [ROpaqueDecl] RAliasTable [RError] => RProgram
       resolve scoped state raw_s_fns s_tys opq_decls aliases faults =
         resolve scoped state split raw_s_fns s_tys opq_decls aliases faults
 

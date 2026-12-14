@@ -1,0 +1,29 @@
+-- @tests TS-COMP-038
+-- aspect: result, neighbours
+-- case: two modules declare a constructor `Square` and a function `area`; the program reaches each through the name of its module (`g.Square`, `k.area`), and the constructor also through its type (`g.Shape.Square`). The modules that declare a name are made from the module and the name of each declaration, as fields; up to 1.1.68.56 they were cut back out of the text of the key `<module>.<name>` at each of its dots
+-- source: 01 §9 (text surgery); STONE law 3 (one home for every fact)
+-- expect-output:
+--   9 10 sq 4
+
+module :: shape
+
+type Shape = Square Int | Tri Int Int
+
+fn :: area Shape => Int
+      area (Square s) =  s * s
+      area (Tri b h) =  (b * h) / 2
+
+module :: mark
+
+type Mark = Square String
+
+fn :: area Mark => String
+      area (Square s) =  s
+
+module :: main
+
+import shape as g
+import mark as k
+
+fn :: main => ()
+      main =  echo (g.area (g.Square 3)) (g.area (g.Tri 4 5)) (k.area (k.Square "sq")) (g.area (g.Shape.Square 2))

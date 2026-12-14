@@ -29,20 +29,20 @@ fn :: timing peak => ()
         | timings on => timing peak line (timing hwm kb (read file "/proc/self/status"))
         | otherwise => ()
 
-fn :: timing peak line Int => ()
-      timing peak line kb =
-        | kb < 0 => ()
-        | otherwise => echo ("[ridgunc timings] peak resident memory: " + (int to str kb) + " KB")
+fn :: timing peak line (Maybe Int) => ()
+      timing peak line (Some kb) =  echo ("[ridgunc timings] peak resident memory: " + (int to str kb) + " KB")
+      timing peak line Nothing =  ()
 
--- The number of the line "VmHWM:   <n> kB" of a status of /proc, -1 without that line.
-fn :: timing hwm kb String => Int
+-- The number of the line "VmHWM:   <n> kB" of a status of /proc; Nothing without that line.
+fn :: timing hwm kb String => Maybe Int
       timing hwm kb status =  timing hwm from status 0
 
--- From the line that begins at `i`: the number of the first line that begins with "VmHWM:".
-fn :: timing hwm from String Int => Int
+-- From the line that begins at `i`: the number of the first line that begins with "VmHWM:". Each
+-- line is cut once, so the walk is one pass over the status.
+fn :: timing hwm from String Int => Maybe Int
       timing hwm from status i =
-        | (i + 6) > (str len status) => 0 - 1
-        | (str slice status i (i + 6)) == "VmHWM:" => timing number status (i + 6) 0 False
+        | i >= (str len status) => Nothing
+        | str starts with (str slice status i (timing next line status i)) "VmHWM:" => timing number status (i + 6) 0 False
         | otherwise => timing hwm from status (timing next line status i)
 
 -- Where the line after the one at `i` begins: after its line break, or the end of the text.
@@ -52,14 +52,14 @@ fn :: timing next line String Int => Int
         | (str char at s i) == 10 => i + 1
         | otherwise => timing next line s (i + 1)
 
--- The digits after the blanks at `i`, as a number; -1 when there is none.
-fn :: timing number String Int Int Bool => Int
+-- The digits after the blanks at `i`, as a number; Nothing when there is none.
+fn :: timing number String Int Int Bool => Maybe Int
       timing number s i acc seen =
         | i >= (str len s) => timing number end acc seen
         | (not seen) and (((str char at s i) == 32) or ((str char at s i) == 9)) => timing number s (i + 1) acc False
         | ((str char at s i) >= 48) and ((str char at s i) <= 57) => timing number s (i + 1) ((acc * 10) + ((str char at s i) - 48)) True
         | otherwise => timing number end acc seen
 
-fn :: timing number end Int Bool => Int
-      timing number end acc True =  acc
-      timing number end _ False =  0 - 1
+fn :: timing number end Int Bool => Maybe Int
+      timing number end acc True =  Some acc
+      timing number end _ False =  Nothing
