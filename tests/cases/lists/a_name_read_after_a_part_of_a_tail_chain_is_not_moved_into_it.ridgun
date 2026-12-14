@@ -1,0 +1,44 @@
+-- @tests TS-COMP-013
+-- aspect: result, context, neighbours
+-- case: in a tail position a parameter on the left of `::` that a later part reads again is not moved into the left part: in a chain of `::`, in the first argument of a call whose later argument reads it, in a chain nested in the right side, and in a chain of `+` on texts
+-- source: FINDINGS E78 (what a tail position evaluates after a part is shared, not copied, and still read for the names it holds)
+-- expect-output:
+--   5 9
+--   5 9
+--   6 14
+--   ab!ab
+--   3 6
+
+fn :: total [Int] => Int
+      total [] =  0
+      total (x:rest) =  x + (total rest)
+
+fn :: twice [Int] Int => [Int]
+      twice xs n =  xs :: [n] :: xs
+
+fn :: join [Int] [Int] => [Int]
+      join a b =  a :: b
+
+fn :: wrap [Int] => [Int]
+      wrap xs =  join (xs :: [1]) xs
+
+fn :: nested [Int] => [Int]
+      nested xs =  [0] :: (xs :: ([2] :: xs))
+
+fn :: shout String => String
+      shout s =  s + "!" + s
+
+fn :: last moved [Int] => [Int]
+      last moved xs =  [1] :: [2] :: xs
+
+fn :: main => ()
+      main =
+        a = twice [1, 2] 3
+        echo (list len a) (total a)
+        b = wrap [2, 2]
+        echo (list len b) (total b)
+        c = nested [3, 3]
+        echo (list len c) (total c)
+        echo (shout "ab")
+        d = last moved [3]
+        echo (list len d) (total d)

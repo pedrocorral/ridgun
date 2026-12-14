@@ -25,7 +25,9 @@
 # Int until step 5a (ASSUMPTIONS A9), a square in time and stairs in memory, known and planned,
 # which every shape would measure instead of its own lowering.
 # The rule of growth found two more (1.1.68.51): a call nested n deep spent n × n instructions in
-# the phase "parse", where each `(` walked its group to its end for a `=>` (FINDINGS E79, 1.1.68.52).
+# the phase "parse", where each `(` walked its group to its end for a `=>` (FINDINGS E79, 1.1.68.52);
+# and the peak of the compiler for a chain of n `::` grew as n × n, the lowering of a tail position
+# giving each part a new list of what is after it (FINDINGS E78, 1.1.68.54).
 # Run from the repository root:  sh tests/runtime/run-lowering-size.sh
 set -u
 ulimit -v 6000000

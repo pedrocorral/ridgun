@@ -4510,11 +4510,23 @@ fn :: tco deferred arg RExpr RNameSeq (KeyMap String Bool) => String
         | EVar v and (name seq has deferred v) and (not (name set has seen v)) => v
         | otherwise => ""
 
-fn :: lower tco arg list to slots RNativeEnv [RExpr] [RExpr] (KeyMap String Bool) RNameSeq Int Int RNativeCode => RNativeCode
+-- What a tail position still evaluates after the expression being lowered: one expression, or the
+-- rest of a list of them, before what comes after its parent; `AfterNone` at the top. Each level
+-- adds its part in front and shares the rest, so a chain of n parts holds n parts in all, not the
+-- n lists of what each part has after it. It is read only for the names that a local about to move
+-- must not have (`after vars`).
+type RAfter = AfterNone | AfterOne RExpr RAfter | AfterList [RExpr] RAfter
+
+fn :: after vars RAfter RNameSeq => RNameSeq
+      after vars AfterNone acc =  acc
+      after vars (AfterOne e rest) acc =  after vars rest (cmm expr vars e acc)
+      after vars (AfterList es rest) acc =  after vars rest (cmm expr list vars es acc)
+
+fn :: lower tco arg list to slots RNativeEnv [RExpr] RAfter (KeyMap String Bool) RNameSeq Int Int RNativeCode => RNativeCode
       lower tco arg list to slots _ [] _ _ _ _ _ st = st
       lower tco arg list to slots env (e:es) after bound_locals scope_vars sp idx st =
         cur_slot = sp + idx
-        st1 = lower tco arg expr env e (es :: after) bound_locals scope_vars cur_slot st
+        st1 = lower tco arg expr env e (AfterList es after) bound_locals scope_vars cur_slot st
         st2 = nc emit st1 (NStoreSlot cur_slot) (cur_slot + 1)
         lower tco arg list to slots env es after bound_locals scope_vars sp (idx + 1) st2
 
@@ -4568,14 +4580,14 @@ fn :: borrow peeked args [RExpr] Int (KeyMap String Bool) Int [RExpr] => [RExpr]
         | (borrow bit mask idx) and (borrow local arg e bound_locals) => borrow peeked args es mask bound_locals (idx + 1) (acc :: [e])
         | otherwise => borrow peeked args es mask bound_locals (idx + 1) acc
 
-fn :: lower tco borrow args RNativeEnv [RExpr] [RExpr] Int (KeyMap String Bool) RNameSeq Int Int RNativeCode => RNativeCode
+fn :: lower tco borrow args RNativeEnv [RExpr] RAfter Int (KeyMap String Bool) RNameSeq Int Int RNativeCode => RNativeCode
       lower tco borrow args _ [] _ _ _ _ _ _ st = st
       lower tco borrow args env (e:es) after mask bound_locals scope_vars sp idx st =
         | (borrow bit mask idx) and (borrow in place e bound_locals) =>
           lower tco borrow args env es after mask bound_locals scope_vars sp (idx + 1) st
         | otherwise =>
           cur_slot = sp + idx
-          st1 = lower tco arg expr env e (es :: after) bound_locals scope_vars cur_slot st
+          st1 = lower tco arg expr env e (AfterList es after) bound_locals scope_vars cur_slot st
           st2 = nc emit st1 (NStoreSlot cur_slot) (cur_slot + 1)
           lower tco borrow args env es after mask bound_locals scope_vars sp (idx + 1) st2
 
@@ -4585,21 +4597,21 @@ fn :: lower tco borrow args RNativeEnv [RExpr] [RExpr] Int (KeyMap String Bool) 
 -- cloning `acc` made the loop quadratic). A local passed to a borrowed
 -- parameter is read after the owned arguments are computed, so it counts as
 -- a later use and is never moved by them.
-fn :: lower tco borrow call RNativeEnv String [RExpr] [RExpr] (KeyMap String Bool) RNameSeq Int RNativeCode => RNativeCode
+fn :: lower tco borrow call RNativeEnv String [RExpr] RAfter (KeyMap String Bool) RNameSeq Int RNativeCode => RNativeCode
       lower tco borrow call env fname args after bound_locals scope_vars sp st =
         count = list len args
         mask = env borrow mask env fname
         top = sp + (2 * count) + 1
         peeked = borrow peeked args args mask bound_locals 0 []
-        st1 = lower tco borrow args env args (peeked :: after) mask bound_locals scope_vars sp 0 st
+        st1 = lower tco borrow args env args (AfterList peeked after) mask bound_locals scope_vars sp 0 st
         st2 = nc emit list st1 (borrow fixup ins env args mask bound_locals sp count 0 []) top
         st3 = nc emit st2 (NCallFn (env fn id env fname) sp count) top
         drops = borrow drop ins env args mask bound_locals sp count 0 []
         lower borrow cleanup drops (sp + (2 * count)) top st3
 
-fn :: lower tco arg expr RNativeEnv RExpr [RExpr] (KeyMap String Bool) RNameSeq Int RNativeCode => RNativeCode
+fn :: lower tco arg expr RNativeEnv RExpr RAfter (KeyMap String Bool) RNameSeq Int RNativeCode => RNativeCode
       lower tco arg expr env (EBin OpConcat l r) es bound_locals scope_vars sp st =
-        st1 = lower tco arg expr env l ([r] :: es) bound_locals scope_vars sp st
+        st1 = lower tco arg expr env l (AfterOne r es) bound_locals scope_vars sp st
         st2 = nc emit st1 (NStoreSlot sp) (sp + 1)
         st3 = lower tco arg expr env r es bound_locals scope_vars (sp + 1) st2
         nc emit st3 (NBinOp 14 sp) (sp + 1)
@@ -4608,10 +4620,10 @@ fn :: lower tco arg expr RNativeEnv RExpr [RExpr] (KeyMap String Bool) RNameSeq 
         st1 = lower tco arg list to slots env elems es bound_locals scope_vars sp 0 st
         nc emit st1 (NMakeTuple sp count) (sp + count + 1)
       lower tco arg expr env e es bound_locals scope_vars sp st =  e ->
-        | EVar v and can move param var v bound_locals scope_vars (cmm expr list vars es name seq empty) =>
+        | EVar v and can move param var v bound_locals scope_vars (after vars es name seq empty) =>
           nc emit st (NMoveSlot (env var slot env v)) sp
         | EBin OpAdd l r and str add chain env l =>
-          st1 = lower tco arg expr env l ([r] :: es) bound_locals scope_vars sp st
+          st1 = lower tco arg expr env l (AfterOne r es) bound_locals scope_vars sp st
           st2 = nc emit st1 (NStoreSlot sp) (sp + 1)
           st3 = lower tco arg expr env r es bound_locals scope_vars (sp + 1) st2
           done_lbl = nc lbl st3
@@ -4633,7 +4645,7 @@ fn :: lower tco args deferred RNativeEnv [RExpr] RNameSeq (KeyMap String Bool) (
           lower tco args deferred env es deferred (name set add seen (tco deferred arg e deferred seen)) bound_locals scope_vars sp (idx + 1) st
         | otherwise =>
           cur_slot = sp + idx
-          st1 = lower tco arg expr env e es bound_locals (name seq add list scope_vars (name seq list deferred)) cur_slot st
+          st1 = lower tco arg expr env e (AfterList es AfterNone) bound_locals (name seq add list scope_vars (name seq list deferred)) cur_slot st
           st2 = nc emit st1 (NStoreSlot cur_slot) (cur_slot + 1)
           lower tco args deferred env es deferred seen bound_locals scope_vars sp (idx + 1) st2
 
@@ -4684,14 +4696,14 @@ fn :: lower tail return expr RNativeEnv RExpr (KeyMap String Bool) RNameSeq [Str
       lower tail return expr env expr bound_locals scope_vars used sp st =  (expr, used) ->
         | (ECall fname args, _) and is direct call target env fname args bound_locals =>
           count = list len args
-          st1 = lower tco arg list to slots env args [] bound_locals scope_vars sp 0 st
+          st1 = lower tco arg list to slots env args AfterNone bound_locals scope_vars sp 0 st
           st2 = lower cmm drops env used (sp + count + 1) st1
           nc emit st2 (NTailCallFn (env fn id env fname) sp count 0) (sp + count + 1)
         | (_, []) =>
-          st1 = lower tco arg expr env expr [] bound_locals scope_vars sp st
+          st1 = lower tco arg expr env expr AfterNone bound_locals scope_vars sp st
           nc emit st1 NReturn sp
         | otherwise =>
-          st1 = lower tco arg expr env expr [] bound_locals scope_vars sp st
+          st1 = lower tco arg expr env expr AfterNone bound_locals scope_vars sp st
           st2 = nc emit st1 (NStoreSlot sp) (sp + 1)
           st3 = lower cmm drops env used (sp + 1) st2
           nc emit list st3 [NMoveSlot sp, NReturn] (sp + 1)
