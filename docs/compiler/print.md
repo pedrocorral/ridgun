@@ -1,6 +1,6 @@
 # src/main/ridgun/lib/front/read/print.ridgun and dump.ridgun: function reference
 
-Source: `front/read/print.ridgun` (the printer of S), `front/read/dump.ridgun` (S without its spans), 1.1.68.40, 08 step 1 (TASK-0182). The printer of 04 stage 2 and the base of the formatter (`stable format` moves onto it in TASK-0184); the dump is the form of the comparison run, and `ridgunc dump --stage 2` (TASK-0183) prints it.
+Source: `front/read/print.ridgun` (the printer of S), `front/read/dump.ridgun` (S in a short form), 1.1.68.43, 08 step 1 (TASK-0182). The printer of 04 stage 2 and the base of the formatter (`stable format` moves onto it in TASK-0184); the dump, places apart, is the form of the comparison run; with the place of each node (`@from-to`) and of each comment it is what `ridgunc dump --stage 2` prints (TASK-0183, TS-COMP-059), complete as 01 §7 T1 asks. The two differ in the function the dump is given for a span (`no place`, `place text`), not in a mode (F2).
 
 ## Why
 The print changes spaces and line breaks and nothing else (04, what the tools read). Every word, name, mark, literal and text is written with the bytes of its span: the printer never spells a token again, so an escape, a raw text or a number comes out as the source writes it, and the bytes have one home (the source, read through the lexer's `source between`).
@@ -86,32 +86,39 @@ S back to text (04 stage 2, `print`): the base of the formatter. The walk of S g
 | `nothing written` | print.ridgun | 411 | True when the writer has written nothing yet. |  |
 | `indent` | print.ridgun | 415 | `n` spaces. |  |
 
-## dump.ridgun (164 lines)
+## dump.ridgun (193 lines)
 S in a short form without its spans (T1 of 01 §7 for stage 2): the form in which two trees are compared places apart. The round trip of the printer compares the dump of a source with the dump of its print; the parser's checks read S through it.
 
 | Function | File | Line | What it does | Cost and notes |
 |---|---|---|---|---|
-| `dump file` | dump.ridgun | 22 | The items of a file, separated by a space; `marks` are the spellings of the table of marks. |  |
-| `dump item` | dump.ridgun | 26 | One item alone. |  |
-| `dump expr` | dump.ridgun | 30 | One expression alone. |  |
-| `put` | dump.ridgun | 37 | An empty text is no piece. |  |
-| `d items` | dump.ridgun | 41 | The items, told apart by a space. |  |
-| `d item` | dump.ridgun | 45 | An item in `{ }`. |  |
-| `d slots` | dump.ridgun | 60 | The slots of a signature. |  |
-| `d slot` | dump.ridgun | 64 | A word, a mark by its spelling, or a type. |  |
-| `d parts` | dump.ridgun | 70 | The parts of a type, told apart by ` \| `. |  |
-| `d part` | dump.ridgun | 74 | A variant or a field. |  |
-| `colon mark` | dump.ridgun | 79 | `:` when the field writes it. |  |
-| `d types` | dump.ridgun | 83 | Types told apart by a space. |  |
-| `d type groups` | dump.ridgun | 87 | The parts of a tuple type, told apart by `, `. |  |
-| `d dims` | dump.ridgun | 91 | The dimensions of a shape. |  |
-| `dim text` | dump.ridgun | 95 | A dimension as written. |  |
-| `d type` | dump.ridgun | 100 | A type in `< >` by its form. |  |
-| `d exprs` | dump.ridgun | 111 | Expressions told apart by the text given. |  |
-| `d expr` | dump.ridgun | 115 | An expression by its form (the header gives each). |  |
-| `d arms` | dump.ridgun | 137 | Options, `\| head => body`. |  |
-| `d fields` | dump.ridgun | 141 | The fields of an update, `name := value`. |  |
-| `d text parts` | dump.ridgun | 145 | The pieces and the code of a text. |  |
-| `mask text` | dump.ridgun | 151 | A mask, `+` for a place taken, `_` for one left. |  |
-| `mask char` | dump.ridgun | 154 | One place of a mask. |  |
-| `literal text` | dump.ridgun | 158 | A literal after `#`. |  |
+| `dump file` | dump.ridgun | 25 | The items of a file, separated by a space, places apart; `marks` are the spellings of the table of marks. |  |
+| `dump file placed` | dump.ridgun | 30 | The items of a file with the place of each node, then the places of its comments: the dump of `ridgunc dump --stage 2`, complete (01 §7, T1). |  |
+| `dump item` | dump.ridgun | 36 | One item alone, places apart. |  |
+| `dump expr` | dump.ridgun | 40 | One expression alone, places apart. |  |
+| `no place` | dump.ridgun | 43 | The place of a node where trees are compared places apart: nothing. |  |
+| `place text` | dump.ridgun | 46 | The place of a node in the dump of stage 2: `@from-to`, the bytes of its span. |  |
+| `d notes` | dump.ridgun | 49 | The places of the comments, in order. |  |
+| `put` | dump.ridgun | 57 | An empty text is no piece. |  |
+| `d items` | dump.ridgun | 61 | The items, told apart by a space. |  |
+| `d item` | dump.ridgun | 65 | An item in `{ }`. |  |
+| `d item kind` | dump.ridgun | 68 | An item by its kind: names every kind (03 §9). |  |
+| `d slots` | dump.ridgun | 83 | The slots of a signature. |  |
+| `d slot` | dump.ridgun | 87 | A word, a mark by its spelling, or a type. |  |
+| `d parts` | dump.ridgun | 93 | The parts of a type, told apart by ` \| `. |  |
+| `d part` | dump.ridgun | 97 | A variant or a field. |  |
+| `colon mark` | dump.ridgun | 102 | `:` when the field writes it. |  |
+| `d types` | dump.ridgun | 106 | Types told apart by a space. |  |
+| `d type groups` | dump.ridgun | 110 | The parts of a tuple type, told apart by `, `. |  |
+| `d dims` | dump.ridgun | 114 | The dimensions of a shape. |  |
+| `dim text` | dump.ridgun | 118 | A dimension as written. |  |
+| `d type` | dump.ridgun | 123 | A type in `< >` by its form. |  |
+| `d type kind` | dump.ridgun | 126 | A type by its kind: names every kind. |  |
+| `d exprs` | dump.ridgun | 137 | Expressions told apart by the text given. |  |
+| `d expr` | dump.ridgun | 141 | An expression by its form (the header gives each). |  |
+| `d kind` | dump.ridgun | 144 | A node by its kind: names every kind. |  |
+| `d arms` | dump.ridgun | 166 | Options, `\| head => body`. |  |
+| `d fields` | dump.ridgun | 170 | The fields of an update, `name := value`. |  |
+| `d text parts` | dump.ridgun | 174 | The pieces and the code of a text. |  |
+| `mask text` | dump.ridgun | 180 | A mask, `+` for a place taken, `_` for one left. |  |
+| `mask char` | dump.ridgun | 183 | One place of a mask. |  |
+| `literal text` | dump.ridgun | 187 | A literal after `#`. |  |

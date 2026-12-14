@@ -1,0 +1,38 @@
+-- ============================================================
+-- src/main/ridgun/lib/driver/dumps.ridgun
+-- The dump of each stage that has one (02, the driver, point 1; 01 §7, T1): the source of one file
+-- read to that stage and printed by the printer of its type, with the diagnostics of the stages it
+-- went through. A stage is a row of the table, by the number 04 gives it; `ridgunc dump --stage N`
+-- is the only path to a stage under work (08 principle 3).
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: dumps
+
+import common.id
+import common.compose
+import common.builtins
+import front.read.compose
+import front.read.dump
+
+-- The stages that have a dump: its number, and the reading and printing of one file.
+fn :: stage dumps => [(String, (String File => Out String))]
+      stage dumps =  [("2", (src f => surface dump src f))]
+
+-- Stage 2: S, each node with its place, then the places of the comments.
+fn :: surface dump String File => Out String
+      surface dump src f =
+        got = surface of src f (mark spellings)
+        faults (diags got) (dump file placed (value got) (mark spellings))
+
+-- The printer of a stage by its number; none for a stage with no dump.
+fn :: printer of String [(String, (String File => Out String))] => Maybe (String File => Out String)
+      printer of _ [] =  Nothing
+      printer of n ((k, p):rest) =
+        | k == n => Some p
+        | otherwise => printer of n rest
+
+-- The numbers of the stages that have a dump, for the words of a refusal.
+fn :: dumped stages [(String, (String File => Out String))] => [String]
+      dumped stages [] =  []
+      dumped stages ((k, _):rest) =  [k] :: (dumped stages rest)

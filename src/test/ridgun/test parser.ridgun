@@ -186,6 +186,9 @@ fn :: renamed SExpr => SExpr
 fn :: walked Int => Int
       walked n =  (count nodes (nested source n)) + (count nodes (deep source n))
 
+fn :: placed String => String
+      placed src =  dump file placed (value (parsed src)) (mark spellings)
+
 fn :: main => ()
       main =  (cli args) ->
         | (_:mode:paths) and mode == "files" => echo "{file faults paths} fault(s)"
@@ -237,7 +240,9 @@ fn :: unit checks => ()
         e38 = same (leaves "t =  g (x => x > 0) \"s{{u}v\" (r with f = w) [| p => q]\n") "g x x > #0 u r w p q " "the walk of S goes in the order of evaluation: a lambda, a text, an update, the head of an option before its body"
         e39 = same (unchanged "t =  (a, b => a) m[i, j] \"x{{y}\" (r with f = v) (k ->\n        | p => q\n        | otherwise => s)\n") "same" "`map kids` with a function that gives each child back gives the node back"
         e40 = same (all renamed "t =  f (a, b) [c] (x => y)\n") "(z z z z)" "`map kids` replaces each child of the node by what the function gives"
-        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40)
+        e41 = same (placed "t x =  f x[1]\n-- c\n") "{{(t@0-1 x@2-3)@0-3 = (f@7-8 x@9-10@[(#1@11-12)@11-12]@9-13)@7-13}@0-13\n-- comments @14-18" "the dump of stage 2: each node with the bytes of its span, then the comments"
+        e42 = same (placed "fn :: k [Int] => Int\n      k xs =  \"a{{xs}\"\n") "{{fn:: k@6-7 <[<Int>@9-12]>@8-13 => <Int>@17-20 {{(k@27-28 xs@29-31)@27-31 = (\"a{{(xs@38-40)@38-40}\"@35-42)@35-42}@27-42}@0-42\n-- comments" "the dump of stage 2: the places of a signature, its slots and types, a clause, a text and its code"
+        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42)
 
 fn :: report Int => ()
       report 0 =  echo "[PASS] test parser"

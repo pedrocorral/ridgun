@@ -15,6 +15,8 @@ import front.check.analyzer
 import front.check.typecheck
 import tools.structure
 import common.version
+import common.id
+import common.compose
 
 import front.meaning.resolve
 import front.meaning.modules
@@ -24,6 +26,8 @@ import front.read.buildfile
 
 import middle.lower.cpuops
 import driver.pipeline
+import driver.dumps
+import driver.report
 -- The source of ridgunc itself, by the end of its path: `ridgunc.ridgun` or `ridgunc/main.ridgun`, after
 -- a `/` or alone.
 fn :: is ridgunc script String => Bool
@@ -72,6 +76,7 @@ fn :: run cli help => ()
         echo "  struct  <file.ridgun>                              Print the file with its functions in an order of definition (each after what it calls); writes nothing"
         echo "  struct  <file.ridgun> --part <prefix>              Print the measures of a part: functions, lines, interface, what it uses from outside; writes nothing"
         echo "  values  <file.ridgun> [-o out]                     The values the file declares (a build file), each with its bytes in the file; writes only <out>"
+        echo "  dump    --stage <n> <file.ridgun>                  Print the file read to stage n by the printer of its type, then its diagnostics; writes nothing"
         echo "  prelude                                            Print the prelude: helpers every program calls without import"
         echo "  version | -v | --version                           Show compiler version"
         echo "  help    | -h | --help                              Show this help message"
@@ -451,6 +456,8 @@ fn :: dispatch cli Bool        [String]        => ()
       dispatch cli _ ("values":input_path:"-o":out_path:_) = run cli values input_path out_path
       dispatch cli _ ("values":input_path:_) = run cli values input_path ""
       dispatch cli _ ("values":[]) = run cli values "" ""
+      dispatch cli _ ("dump":"--stage":stage:input_path:_) = run cli dump stage input_path
+      dispatch cli _ ("dump":_) = run cli dump usage
       dispatch cli strict_mode ("build":words) = run cli build words strict_mode (read build words words (BuildWords "" "" "" "" ""))
       dispatch cli _           (word:_)        =
         -- a word that is no command: say so and end with status 2 (it printed the help and ended
@@ -467,6 +474,36 @@ fn :: main => ()
         -- here they leave the words, so they can stand anywhere on the line
         clean_args = strip strict flag args -> filter (a => a != "--quiet" and a != "--timings")
         dispatch cli strict_mode clean_args
+
+-- ── `ridgunc dump --stage N` (01 §7, T1) ─────────────────────
+
+-- The file read to the stage and printed by the printer of its type (driver/dumps), then its
+-- diagnostics, sorted, once (driver/report); status 1 when one of them stops a build.
+fn :: run cli dump String String => ()
+      run cli dump stage input_path =  (printer of stage stage dumps) ->
+        | Some printer => show dump input_path (read file input_path) (printer (read file input_path) (File 1))
+        | Nothing =>
+          names = str join (dumped stages stage dumps) ", "
+          echo "[ridgunc dump] Error: stage {stage} has no dump; the stages that have one: {names}"
+          sys exit 2
+
+fn :: run cli dump usage => ()
+      run cli dump usage =
+        echo "[ridgunc dump] Error: ridgunc dump --stage <n> <file.ridgun>"
+        sys exit 2
+
+fn :: show dump String String (Out String) => ()
+      show dump path src o =
+        echo (value o)
+        show lines (report lines (source table [(path, src)] 1 MapEmpty) (diags o))
+        | any stops (diags o) => sys exit 1
+        | otherwise => ()
+
+fn :: show lines [String] => ()
+      show lines [] =  ()
+      show lines (l:ls) =
+        echo l
+        show lines ls
 
 -- ── `ridgunc steps` (FR-COMP-036 point 8) ─────────────────────
 

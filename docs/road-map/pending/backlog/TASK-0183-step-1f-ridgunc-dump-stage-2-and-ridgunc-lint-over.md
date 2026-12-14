@@ -20,11 +20,12 @@ policy:                     # a cycle for this task only (hotfix, release, ...);
 ## Goal (one sentence)
 `ridgunc dump --stage 2` prints S; `ridgunc lint` reads S for the checks of 01 §9 that are about what is written.
 ## Plan
-- [ ] The dump through `print` and a printer of the tree
+- [x] The dump through `print` and a printer of the tree
 - [ ] `ridgunc lint` over S; the checks of 01 §9 that read sources move onto it
 ## Progress log (append-only, newest last)
 - 2026-12-13: created by splitting TASK-0171 (08 step 1) into tasks of a day.
 - 2026-12-14: 1.1.68.42. Before the lint: the walk of S that 03 §9 asks and step 1c left out (FINDINGS E68): `kids`, `map kids`, `fold tree` in front/read/surface (ASSUMPTIONS A26), checks e37 to e40 and the `walk` measure of the parser group; `tests/runtime/reading-stage.sh` takes any number of measured modes.
+- 2026-12-14: 1.1.68.43. `ridgunc dump --stage N FILE`: driver/dumps (a table of the stages that have a dump, one row: 2) and driver/report (diagnostics sorted by file and place, printed once); the dump of S with the place of each node and comment (ASSUMPTIONS A27); `tests/runtime/run-dump.sh` (TS-COMP-059) in the gate.
 ## Files changed (keep current)
 -
 ## Verification performed (command → result, newest last)

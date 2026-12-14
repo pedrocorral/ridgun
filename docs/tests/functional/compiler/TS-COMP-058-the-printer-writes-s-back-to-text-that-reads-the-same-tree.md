@@ -47,4 +47,4 @@ of n lines with comments and blank lines; `deep` and n print a call nested n dee
 | AC-17 | speed, memory | a call nested n deep, n = 10 000, 20 000, 30 000 (`deep`) | the print grows by one step; the same lines of time and peak |
 
 Not covered here: the conventions of the formatter (columns aligned, long lines, `stable format`,
-TASK-0184); `ridgunc dump --stage 2` (TASK-0183); the parser (TS-COMP-057).
+TASK-0184); `ridgunc dump --stage 2` (TS-COMP-059); the parser (TS-COMP-057).

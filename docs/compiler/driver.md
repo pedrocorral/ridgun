@@ -123,3 +123,24 @@ Steps, in order:
 
 Facts from the comment: the cache is in the cache folder of the user, not in `/tmp`, which is memory on many systems. Up to 1.0.58 it was `/tmp/__rg_objcache` with a bound of seven days only: 11 GB of memory in three days of work (2026-11-22). The key of an object holds the hash of the part (with `inl.bc` linked in) and the LLVM version; the level is always `-O2`. `RIDGUN_JOBS` is the number of jobs of `xargs`; the number of parts is set by ridgunc (`llvm part count`), not by the script.
 
+## dumps (1.1.68.43, TASK-0183)
+`ridgunc dump --stage N FILE` (01 §7, T1): the file read to stage N and printed by the printer of its type. A stage is a row of `stage dumps`, by the number 04 gives it, with the reading and printing of one file; the command looks the number up, and a number with no row is refused with the numbers that have one. Each step of 08 that writes a stage adds its row; this is the only path to a stage under work (08 principle 3). Decided against: a clause of `dispatch cli` for each stage (a new stage would touch the dispatch, and the refusal could not name the stages that have a dump).
+
+| Function | What it does | Notes |
+|---|---|---|
+| `stage dumps` | The stages that have a dump: its number and its reading and printing of one file. | One row today: stage 2. |
+| `surface dump` | Stage 2: S of the file with the place of each node and comment (`dump file placed`), and the diagnostics of stages 1a to 2. |  |
+| `printer of` | The printer of a stage by its number; none for a stage with no dump. |  |
+| `dumped stages` | The numbers of the stages that have a dump, for the words of a refusal. |  |
+
+## report (1.1.68.43, TASK-0183)
+The diagnostics of a run as 02 point 2 asks: sorted by file and place and printed once, each by `diag lines` (common/diag, ADR-0035). `ridgunc dump` prints with it; the build prints through it from step 2 (TASK-0172), when the stages give `Diag`.
+
+| Function | What it does | Notes |
+|---|---|---|
+| `source table` | The table of the files read: the number of each, its path, where its lines start. | Numbers from the one given, in order. |
+| `report lines` | The lines of the diagnostics, sorted by file and place. | One sort (`sort by ints`) by `place key`. |
+| `place keys` | The key of each diagnostic, in order. |  |
+| `place key` | The file of a span above every place of a source, then the place: one number. | A file is at most 4 GB. |
+| `lines of` | The lines of each diagnostic, in order. |  |
+| `any stops` | True when one of the diagnostics stops a run (`stops build`). |  |

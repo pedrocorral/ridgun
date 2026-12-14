@@ -1,0 +1,41 @@
+---
+id: TS-COMP-059
+title: ridgunc dump prints a file read to a stage by the printer of its type, then its diagnostics, in time and memory that grow as its input
+level: functional
+covers: [FR-COMP-047, FR-COMP-041]
+status: automated
+automated_in:
+  - tests/runtime/run-dump.sh
+  - src/test/ridgun/test parser.ridgun
+---
+# TS-COMP-059 — ridgunc dump prints a file read to a stage
+
+Step 1 of `docs/compiler/design/08-migration.md` (TASK-0183) and 01 §7 T1: `ridgunc dump --stage N
+FILE` reads the file to stage N, prints it by the printer of that stage's type and then its
+diagnostics, sorted by file and place, once (02, the driver, points 1 and 2). Stage 2 prints S in
+the dump of `front/read/dump`, each node followed by the bytes of its span and the file by the
+places of its comments. It is the only path to a stage under work (08 principle 3).
+
+## Preconditions / fixtures
+- `bin/ridgunc`; run `sh tests/runtime/run-dump.sh` from the repository root (the gate runs it as
+  the group `dump`).
+
+## Steps / inputs
+Small files written by the script, each with the output and status it must give; the sources of
+`front/read`; files of n lines, five to an item, at n = 10 000, 20 000 and 30 000.
+
+## Expected results (map to acceptance criteria)
+| AC | Aspect | Check | Expected |
+|---|---|---|---|
+| AC-1 | result | a clause with an index and a comment | each node followed by `@from-to`; the line `-- comments` with the place of the comment; status 0 |
+| AC-2 | result | e41, e42 of `test parser`: the dump with places of a clause, an index, a signature with its slots and types, a text with code | the places are the bytes of each span |
+| AC-3 | neighbours | a file with no comment | the line `-- comments` alone |
+| AC-4 | errors | a group never closed | the tree, then `syntax error at FILE:1:8: ...`; status 1 |
+| AC-5 | errors | `--stage 9` | refused, with the stages that have a dump; status 2 |
+| AC-6 | errors | no `--stage` | refused with the form of the command; status 2 |
+| AC-7 | context | every source of `front/read` | status 0 |
+| AC-8 | speed | 10 000, 20 000, 30 000 lines | 10 000 lines more give as many items more; 20 000 take less than 3 times 10 000, plus 300 ms |
+| AC-9 | memory | the peak resident memory | 20 000 lines less than 2.5 times 10 000 |
+
+Not covered here: the dumps of the stages after 2 (each step of 08 adds its row to `stage dumps`);
+the targets (the command prints text, built on the host); `ridgunc lint` (TS-COMP-060).
