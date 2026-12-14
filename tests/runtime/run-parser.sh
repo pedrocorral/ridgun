@@ -17,4 +17,4 @@
 #            timed the same way, give back the depth n;
 #   memory:  the peak resident memory of 20 000 lines is less than 2.5 times that of 10 000.
 # Run from the repository root:  sh tests/runtime/run-parser.sh     RIDGUNC=/path/to/ridgunc
-exec sh tests/runtime/reading-stage.sh parser parse items "the parser reads the tokens of a file to S in one pass" "a call nested n deep and a chain of n ::"
+exec sh tests/runtime/reading-stage.sh parser parse items "the parser reads the tokens of a file to S in one pass" deep "a call nested n deep and a chain of n ::" walk "the walk of S over n lines and a call nested n deep"

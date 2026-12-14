@@ -9,10 +9,12 @@
 # same step from 10 000 to 20 000 and to 30 000, and 20 000 take less than 3 times 10 000 plus
 # 300 ms); the peak memory (20 000 lines less than 2.5 times 10 000).
 #   arguments:  the stage; the verb of a source that passes it; the unit the program counts for n;
-#               the line said when every check holds; and, when the program has a `deep` mode (the
-#               depth of a nesting n deep), what it measures, timed and weighed the same way.
-# Run from the repository root:  sh tests/runtime/reading-stage.sh STAGE VERB UNIT HELD   RIDGUNC=…
-stage=$1 verb=$2 unit=$3 held=$4 deep=${5:-}
+#               the line said when every check holds; then, for each other mode of the program
+#               that takes n (`deep`: a nesting n deep; `walk`: the walk of S over it), the mode
+#               and what it measures, timed and weighed the same way.
+# Run from the repository root:  sh tests/runtime/reading-stage.sh STAGE VERB UNIT HELD [MODE WHAT]…   RIDGUNC=…
+stage=$1 verb=$2 unit=$3 held=$4
+shift 4
 set -u
 ulimit -v 6000000
 repo=$PWD
@@ -83,7 +85,7 @@ if [ -x "$t" ]; then
     if [ "$p2" -gt 0 ] && [ $((2 * p4)) -lt $((5 * p2)) ]; then ok "$2: the peak of 20 000 is $p4 KB, of 10 000 $p2 KB"; else bad "memory of $2: the peak of 20 000 is $p4 KB, of 10 000 $p2 KB (at most 2.5 times)"; fi
   }
   measure "" "lines ($unit)"
-  [ -n "$deep" ] && measure deep "$deep"
+  while [ $# -ge 2 ]; do measure "$1" "$2"; shift 2; done
 else
   bad "no build to measure"
 fi

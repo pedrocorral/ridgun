@@ -7,12 +7,14 @@ Source: `front/read/surface.ridgun` (S), `front/read/cursor.ridgun` (the cursor)
 
 No name is known at this stage. A row keeps its atoms side by side (`SRow`), and a list of `|` options is one node (`SArms`): whether they are guards or alternatives is decided by stage 4, since the `->` that makes them alternatives can stand a block away (ASSUMPTIONS A16). Types side by side are kept as written (A17).
 
+The walk of S (03 §9) is beside its type: `kids` gives the children of a node in the order they are evaluated, `map kids` rebuilds a node from what a function gives of each child, `fold tree` gives a function the value so far and every node, a node before its children. A pass over S writes the cases it treats and ends with the walk, and only these three end a match on `SKind` with a catch-all; they name every kind. The built-in `fold` of lists keeps its name, so the walk is `fold tree`, the name 13 gives the walk of T. `fold tree` threads a value, the shape a check that gathers from every node needs (`ridgunc lint`); the walk of M in 14 (`fold body`) gives each node the values of its children, the shape a back end needs (ASSUMPTIONS A26).
+
 One fault, one diagnostic (FR-COMP-041 point 11): a rule that refuses notes one diagnostic and skips to the end of its part (`skip level`), and a closer or a `take if` that finds a fault already said there says nothing more (`said count`). The words name the token and what it cannot start, or what is missing and whether the line or the file ends.
 
 ## Measured
-`tests/runtime/run-parser.sh` (TS-COMP-057), 1.1.68.38: a file of n lines of items, rows, texts and options, read by the lexer, the layout and the parser, grows as n in time and memory (10 000 lines in 655 ms and 159 712 KB, 20 000 in 1 315 ms and 309 212 KB); a call nested n deep with a chain of n `::` too (10 000 in 253 ms, 20 000 in 510 ms), with no limit of depth; every source of the compiler and of the suites that must build parses with no diagnostic.
+`tests/runtime/run-parser.sh` (TS-COMP-057), 1.1.68.38 (the walk 1.1.68.42): a file of n lines of items, rows, texts and options, read by the lexer, the layout and the parser, grows as n in time and memory (10 000 lines in 655 ms and 159 712 KB, 20 000 in 1 315 ms and 309 212 KB); a call nested n deep with a chain of n `::` too (10 000 in 253 ms, 20 000 in 510 ms), with no limit of depth; the walk of S over both (`walk` mode, every node counted with `fold tree`: 136 004 nodes at 10 000 in 1 030 ms, 272 004 at 20 000 in 2 133 ms, the reading included) grows as n, and a nesting 30 000 deep is walked; every source of the compiler and of the suites that must build parses with no diagnostic.
 
-## surface.ridgun (80 lines)
+## surface.ridgun (174 lines)
 S, the surface tree (03, 04 stage 2): declarations, and bodies as rows of atoms. No name is known here, so a row keeps its atoms side by side for stage 4 to read; every node has its span.
 
 | Function | File | Line | What it does | Cost and notes |
@@ -31,6 +33,18 @@ S, the surface tree (03, 04 stage 2): declarations, and bodies as rows of atoms.
 | `STextPart` | surface.ridgun | 73 | A piece of a text with its escapes read, or the code of `{ }` as a row. |  |
 | `SArm` | surface.ridgun | 76 | An option: `\| head => body`. |  |
 | `SFieldSet` | surface.ridgun | 79 | `f = v` of `r with f = v`. |  |
+| `kids` | surface.ridgun | 88 | The direct children of a node, in the order they are evaluated: the code of a text, the parts of a group, the parameters of a lambda then its body, the head of each option then its body, the base of an update then each value (03 §9). |  |
+| `text codes` | surface.ridgun | 110 | The code of each piece of a text, in order. |  |
+| `arm kids` | surface.ridgun | 116 | The head of each option, then its body. |  |
+| `field values` | surface.ridgun | 120 | The value of each field set of an update, in order. |  |
+| `map kids` | surface.ridgun | 124 | The node with each child replaced by what the function gives of it; its span and kind kept. |  |
+| `map kind` | surface.ridgun | 127 | `map kids` on the kind of a node: names every kind (03 §9). |  |
+| `map all` | surface.ridgun | 149 | The function given each node of a list, in order. |  |
+| `map text` | surface.ridgun | 153 | The function given the code of each piece of a text. |  |
+| `map arms` | surface.ridgun | 158 | The function given the head and the body of each option. |  |
+| `map fields` | surface.ridgun | 162 | The function given the value of each field set. |  |
+| `fold tree` | surface.ridgun | 166 | The function given the value so far and each node of the tree, a node before its children, in the order of `kids`. One recursion over the depth of the tree. |  |
+| `fold all` | surface.ridgun | 171 | `fold tree` over each node of a list, in order. |  |
 
 ## cursor.ridgun (316 lines)
 The state of the parser (04 stage 2): the tokens left, the end of the last token taken, the depth of groups open, the diagnostics, the source, the roles of the marks, the file. The questions read the token in hand; the operations take it, note a fault, or skip to the end of the part in hand.

@@ -58,8 +58,8 @@ type SExpr = sx_at: Span, sx_is: SKind
 -- starts with a capital. `SMark k`: row k of the table of marks. `SRow`: items side by side, the
 -- spine of every expression. `SParen`, `STuple`, `SList`: `( )`, `( , )`, `[ ]`. `SLambda`: the
 -- parameters as written, the rows told apart by `,`, and the body: `(x y => e)` is one row of two
--- parameters, `(a, b => e)` two rows, one tuple parameter for stage 4. `SMask`: `(+ _ +)`, True for `+`. `SIndex`: `e[i, j]`.
--- `SBlock`: the statements of a block. `SArms`: a list of `|` options, guards or alternatives: stage
+-- parameters, `(a, b => e)` two rows, one tuple parameter for stage 4. `SMask`: `(+ _ +)`, True
+-- for `+`. `SIndex`: `e[i, j]`. `SBlock`: the statements of a block. `SArms`: a list of `|` options, guards or alternatives: stage
 -- 4 tells them by what stands before the list (04 stage 4 point 6; ASSUMPTIONS A15). `SPar`: the
 -- lines of a `||` list. `SBind`: `p = e`. `SWith`: `r with f = v, g = w`. `SQuota`: the words of
 -- `with timeout 100 do` and its block. `SError`: what could not be read, said in its `Diag`.
@@ -77,3 +77,97 @@ type SArm = arm_at: Span, arm_head: SExpr, arm_body: SExpr
 
 -- `f = v` of `r with f = v`.
 type SFieldSet = SFieldSet Span String SExpr
+
+-- ── The walk of S (03 §9) ──
+-- `kids`: the direct children of a node, in the order they are evaluated; `map kids`: the node with
+-- each child replaced by what the function gives of it; `fold tree`: the function given the value
+-- so far and each node of the tree, a node before its children. A pass over S writes the cases it
+-- treats and ends with these; only they may end a match on `SKind` with a catch-all, and they name
+-- every kind. Each list is walked by a function of its own.
+
+fn :: kids SExpr => [SExpr]
+      kids (SExpr _ k) =  k ->
+        | SLit _ => []
+        | SText parts => text codes parts []
+        | SWord _ => []
+        | SName _ => []
+        | SMark _ => []
+        | SRow items => items
+        | SParen y => [y]
+        | STuple parts => parts
+        | SList parts => parts
+        | SLambda ps b => ps :: [b]
+        | SMask _ => []
+        | SIndex y is => [y] :: is
+        | SBlock stmts => stmts
+        | SArms arms => arm kids arms []
+        | SPar ls => ls
+        | SBind lhs v => [lhs, v]
+        | SWith base fields => [base] :: (field values fields [])
+        | SQuota ws b => ws :: [b]
+        | SError _ => []
+
+fn :: text codes [STextPart] [SExpr] => [SExpr]
+      text codes [] acc =  list reverse acc
+      text codes ((SPiece _):ps) acc =  text codes ps acc
+      text codes ((SCode e):ps) acc =  text codes ps ([e] :: acc)
+
+-- The head of each option, then its body.
+fn :: arm kids [SArm] [SExpr] => [SExpr]
+      arm kids [] acc =  list reverse acc
+      arm kids ((SArm _ h b):rs) acc =  arm kids rs ([b, h] :: acc)
+
+fn :: field values [SFieldSet] [SExpr] => [SExpr]
+      field values [] acc =  list reverse acc
+      field values ((SFieldSet _ _ v):fs) acc =  field values fs ([v] :: acc)
+
+fn :: map kids SExpr (SExpr => SExpr) => SExpr
+      map kids (SExpr at k) f =  SExpr at (map kind k f)
+
+fn :: map kind SKind (SExpr => SExpr) => SKind
+      map kind k f =  k ->
+        | SLit l => SLit l
+        | SText parts => SText (map text parts f [])
+        | SWord w => SWord w
+        | SName n => SName n
+        | SMark m => SMark m
+        | SRow items => SRow (map all items f [])
+        | SParen y => SParen (f y)
+        | STuple parts => STuple (map all parts f [])
+        | SList parts => SList (map all parts f [])
+        | SLambda ps b => SLambda (map all ps f []) (f b)
+        | SMask places => SMask places
+        | SIndex y is => SIndex (f y) (map all is f [])
+        | SBlock stmts => SBlock (map all stmts f [])
+        | SArms arms => SArms (map arms arms f [])
+        | SPar ls => SPar (map all ls f [])
+        | SBind lhs v => SBind (f lhs) (f v)
+        | SWith base fields => SWith (f base) (map fields fields f [])
+        | SQuota ws b => SQuota (map all ws f []) (f b)
+        | SError d => SError d
+
+fn :: map all [SExpr] (SExpr => SExpr) [SExpr] => [SExpr]
+      map all [] _ acc =  list reverse acc
+      map all (x:xs) f acc =  map all xs f ([f x] :: acc)
+
+fn :: map text [STextPart] (SExpr => SExpr) [STextPart] => [STextPart]
+      map text [] _ acc =  list reverse acc
+      map text ((SPiece s):ps) f acc =  map text ps f ([SPiece s] :: acc)
+      map text ((SCode e):ps) f acc =  map text ps f ([SCode (f e)] :: acc)
+
+fn :: map arms [SArm] (SExpr => SExpr) [SArm] => [SArm]
+      map arms [] _ acc =  list reverse acc
+      map arms ((SArm at h b):rs) f acc =  map arms rs f ([SArm at (f h) (f b)] :: acc)
+
+fn :: map fields [SFieldSet] (SExpr => SExpr) [SFieldSet] => [SFieldSet]
+      map fields [] _ acc =  list reverse acc
+      map fields ((SFieldSet at n v):fs) f acc =  map fields fs f ([SFieldSet at n (f v)] :: acc)
+
+fn :: fold tree SExpr A (A SExpr => A) => A
+      fold tree x acc f =
+        below = kids x
+        fold all below (f acc x) f
+
+fn :: fold all [SExpr] A (A SExpr => A) => A
+      fold all [] acc _ =  acc
+      fold all (x:xs) acc f =  fold all xs (fold tree x acc f) f

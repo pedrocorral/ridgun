@@ -24,6 +24,7 @@ policy:                     # a cycle for this task only (hotfix, release, ...);
 - [ ] `ridgunc lint` over S; the checks of 01 §9 that read sources move onto it
 ## Progress log (append-only, newest last)
 - 2026-12-13: created by splitting TASK-0171 (08 step 1) into tasks of a day.
+- 2026-12-14: 1.1.68.42. Before the lint: the walk of S that 03 §9 asks and step 1c left out (FINDINGS E68): `kids`, `map kids`, `fold tree` in front/read/surface (ASSUMPTIONS A26), checks e37 to e40 and the `walk` measure of the parser group; `tests/runtime/reading-stage.sh` takes any number of measured modes.
 ## Files changed (keep current)
 -
 ## Verification performed (command → result, newest last)

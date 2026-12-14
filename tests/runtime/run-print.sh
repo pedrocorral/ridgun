@@ -20,4 +20,4 @@
 #            the same way, gives a print that grows by the same step;
 #   memory:  the peak resident memory of 20 000 lines is less than 2.5 times that of 10 000.
 # Run from the repository root:  sh tests/runtime/run-print.sh     RIDGUNC=/path/to/ridgunc
-exec sh tests/runtime/reading-stage.sh print "print back to the same tree" lines "the printer writes S back to text that reads the same tree" "a call nested n deep"
+exec sh tests/runtime/reading-stage.sh print "print back to the same tree" lines "the printer writes S back to text that reads the same tree" deep "a call nested n deep"

@@ -47,6 +47,10 @@ suites (`files` mode). The speed run takes a number n and reads a file of n line
 | AC-12b | result | e34: `fn :: fnv1a 32 String => Int` and its clause | a number is a word of the name; in the clause, a literal of the row |
 | AC-12c | result | e35: `(acc x => x)` and `(a, b => a)` | the parameters of a lambda as written: one row of two, or two rows (one tuple parameter for stage 4) |
 | AC-12d | result | e36: `with k (y ->` and a block of options, `) do` and its block | a quota: the next element of a part opened inside its words leaves the depth as it is (FINDINGS E67) |
+| AC-12e | result | e37: `f (a, b) [c] m[i]` | `fold tree` meets 14 nodes: the row, each atom, each group and the row of each of its parts |
+| AC-12f | result | e38: a lambda, a text with code, an update, a list with an option | the leaves in the order of evaluation: parameters before the body, the code of a text, the base of an update before its values, the head of an option before its body |
+| AC-12g | result | e39, e40: `map kids` with the identity on every kind of node; with a function that gives a word | the node printed the same; each child replaced |
+| AC-19c | speed, memory | `walk` mode: `fold tree` over n lines and a call nested n deep | linear time and memory at 10 000, 20 000 and 30 000; no limit of depth |
 | AC-13 | errors | e21–e24, e27: a token that cannot stand among the slots, start a type, a variant, an expression, a declaration | one diagnostic in the words of FR-COMP-041 point 11, at the token |
 | AC-14 | errors | e25, e26: a clause with no `=`; the item after it | the diagnostic, and the next item read |
 | AC-15 | errors | e28: a token after the end of a clause | the diagnostic names the end of the clause |
