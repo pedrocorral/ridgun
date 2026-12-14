@@ -1,0 +1,78 @@
+-- ============================================================
+-- src/main/ridgun/lib/front/read/surface.ridgun
+-- S, the surface tree (03 §4): what is written, nothing more. The parser of 04 stage 2 makes it;
+-- the formatter, `ridgunc struct` and `--strict` read it and have no grammar of their own.
+-- S has no call, no variable, no constructor: a word is not yet a name, and no operator is applied
+-- (stage 4 reads the rows). A pattern is an expression too: what it is comes from where it stands.
+-- Every node has the span of the bytes it was written in.
+-- @implements FR-COMP-041
+-- @implements FR-COMP-048
+-- ============================================================
+
+module :: surface
+
+import common.id
+import common.span
+import common.diag
+
+-- A file: its items in order, and the spans of its comments (the formatter puts them back by span).
+type SFile = sfile_file: File, sfile_items: [SItem], sfile_comments: [Span]
+
+type SItem = item_at: Span, item_is: SItemKind
+
+-- `SSignature`: the kind word before `::` (`fn`, `op`, `arch`, `idem`; "" for a signature written
+-- without one), the slots before `=>`, the types after it, and the items nested in it by layout
+-- (its clauses; the variants of `arch`). `SClause`: the row left of `=`, as written, and the body.
+-- A clause at the level of the file belongs to the signature before it (stage 3). `STypeDecl`: the
+-- words before `type` (`opaque`, `expand`), the name, its parameters, and the parts after `=`.
+-- `SImport`: the path as written and the name after `as` ("" without one). `SExport`: what follows
+-- `export`, as written. `SModule`: the words after `module ::`.
+type SItemKind = SSignature String [SSlot] [SType] [SItem] | SClause SExpr SExpr | STypeDecl [String] String [String] [SPart] | SImport String String | SExport String | SModule [String] | SItemError Diag
+
+-- A slot of a signature: a word of the name, a mark of the name (`op :: Int + Int`), or a type,
+-- which is a hole of the template (04 stage 4).
+type SSlot = SlotWord Span String | SlotMark Span Int | SlotType SType
+
+-- A part of a type declaration: a variant (its name and the types of its values) or a field (the
+-- words before its name, `mut`; its name; True when `:` is written after it; its type). One
+-- declaration writes one kind; stage 3 says it when both are mixed.
+type SPart = SVariant Span String [SType] | SField Span [String] String Bool [SType]
+
+-- A type as written. Types side by side are kept side by side: whether `Out A` is one type with its
+-- argument or two types depends on the parameters of `Out`, which stage 3 knows (ADR-0031, FR-COMP-013;
+-- docs/compiler/ASSUMPTIONS.md A16). `SNamed`: a name, with its module when written (`d.Config`).
+-- `SListOf`, `SGroupOf`: the types inside `[ ]` and `( )`. `STupleOf`: the parts of `( , )` or `[ , ]`.
+-- `SFunOf`: `(A B => C)`. `STensorOf`: a name with a shape, `Tensor[U32 * 4]`: the name as written, the
+-- element and the dimensions.
+-- `SRest`: `Int...`. `STypeError`: a token that cannot start a type, said in its `Diag`.
+type SType = st_at: Span, st_is: STypeKind
+
+type STypeKind = SNamed String | SListOf [SType] | SGroupOf [SType] | STupleOf [[SType]] | SFunOf [SType] [SType] | STensorOf String [SType] [SDim] | SRest SType | STypeError Diag
+
+type SDim = SDimNum Int | SDimWord String
+
+type SExpr = sx_at: Span, sx_is: SKind
+
+-- `SLit`: a number or a text in single quotes. `SText`: a text in double quotes, its pieces and its
+-- code. `SWord`: a word that starts with a small letter (`map`, `m.name`, `a_ij`); `SName`: one that
+-- starts with a capital. `SMark k`: row k of the table of marks. `SRow`: items side by side, the
+-- spine of every expression. `SParen`, `STuple`, `SList`: `( )`, `( , )`, `[ ]`. `SLambda`: the
+-- parameters and the body of `(x y => e)`. `SMask`: `(+ _ +)`, True for `+`. `SIndex`: `e[i, j]`.
+-- `SBlock`: the statements of a block. `SArms`: a list of `|` options, guards or alternatives: stage
+-- 4 tells them by what stands before the list (04 stage 4 point 6; ASSUMPTIONS A15). `SPar`: the
+-- lines of a `||` list. `SBind`: `p = e`. `SWith`: `r with f = v, g = w`. `SQuota`: the words of
+-- `with timeout 100 do` and its block. `SError`: what could not be read, said in its `Diag`.
+type SKind = SLit SLiteral | SText [STextPart] | SWord String | SName String | SMark Int | SRow [SExpr] | SParen SExpr | STuple [SExpr] | SList [SExpr] | SLambda [SExpr] SExpr | SMask [Bool] | SIndex SExpr [SExpr] | SBlock [SExpr] | SArms [SArm] | SPar [SExpr] | SBind SExpr SExpr | SWith SExpr [SFieldSet] | SQuota [SExpr] SExpr | SError Diag
+
+-- `LInt`: a whole number and its value; `LMinInt`: 9223372036854775808, a number only after a
+-- minus; `LReal`, `LRaw`: as written.
+type SLiteral = LInt Int | LMinInt | LReal String | LRaw String
+
+-- A piece of a text with its escapes read, or the code of `{ }` as a row.
+type STextPart = SPiece String | SCode SExpr
+
+-- An option: `| head => body`.
+type SArm = arm_at: Span, arm_head: SExpr, arm_body: SExpr
+
+-- `f = v` of `r with f = v`.
+type SFieldSet = SFieldSet Span String SExpr

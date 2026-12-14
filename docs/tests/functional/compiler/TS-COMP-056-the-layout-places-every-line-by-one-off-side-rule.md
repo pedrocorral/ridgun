@@ -7,6 +7,8 @@ status: automated
 automated_in:
   - src/test/ridgun/test layout.ridgun
   - tests/runtime/run-layout.sh
+  - tests/runtime/reading-stage.sh
+  - tests/runtime/reading-decided.txt
 ---
 # TS-COMP-056 — The layout places every line by one off-side rule
 

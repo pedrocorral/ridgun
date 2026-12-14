@@ -1,0 +1,283 @@
+-- @tests TS-COMP-057
+-- aspect: result, errors, neighbours, targets, speed, memory, context
+-- The parser of 04 stage 2 (front/read/parser, front/read/cursor, front/read/surface), read through
+-- front/read/compose (the bytes of a file, lexed and laid out, to S). Each check shows the tree in
+-- a short form: an item in `{ }`, a row in `( )`, a word as written, a name with `^`, a mark as
+-- written, a literal with `#`, a text in `"`, a block `B[ ; ]`, options `A[ | ]`, `||` lines
+-- `P[ ; ]`, a bind `p := e`, a lambda `\ps -> e`, a tuple `T[ , ]`, a list `L[ , ]`, an index
+-- `e@[ ]`, an update `e with{f := v}`, a quota `Q[ ] e`, an error `!`; a type in `< >`.
+--   result:     each item kind (signatures with and without a kind word, a type of variants, of fields
+--               on one line and on lines after it, opaque and expand, import with and without `as`, a
+--               text path, export, module, the clauses of a signature and of `arch`); each type form
+--               (a name, a name with its module, a list, a tuple, a group, a function, a shape, a
+--               rest, the unit); each atom (numbers, a raw text, a text with code inside a text, a
+--               word, a name, a mark, a group, a tuple, a list, a lambda, a mask, an index); a block,
+--               guards, alternatives after `->`, `||` lines, a bind, `a, b = e`, an update, a quota;
+--   errors:     a token that cannot start a type, a variant, an expression, a declaration; a clause
+--               with no `=`; the end of the line where a type is asked; where each restarts;
+--   neighbours: `e [i]` is a list beside `e`, `e[i]` an index; `with` that is no update; `type` as a
+--               word of a name; comments are kept by span, not in the tree;
+--   context:    a program with agents (`agent`, `send … to`, `try receive from`); the comparison run
+--               reads the libraries of .stable/deps as other projects get them;
+--   speed and memory: with a number n, a file of n lines of items, rows, texts and options; with
+--               `deep` and n, a call nested n deep and a chain of n `::`
+--               (tests/runtime/run-parser.sh);
+--   targets:    tests/runtime/run-parser.sh builds these checks for LLVM and for the x86-64 encoder.
+-- With `files` and paths: the diagnostics of the parse of each file, one a line (the comparison run
+-- of 08 step 1).
+import common.id
+import common.span
+import common.diag
+import common.compose
+import common.builtins
+import front.read.token
+import front.read.lexer
+import front.read.layout
+import front.read.surface
+import front.read.cursor
+import front.read.parser
+import front.read.compose
+
+fn :: assert true Bool String => Int
+      assert true True _ = 0
+      assert true False msg =
+        echo "[FAIL] {msg}"
+        1
+
+-- The source read to S: lexed, laid out, parsed; the diagnostics of the three stages.
+fn :: parsed String => Out SFile
+      parsed src =  surface of src (File 3) (mark spellings)
+
+fn :: shown String => String
+      shown src =  str join ((sfile_items (value (parsed src))) map (i => show item i)) " "
+
+fn :: errs String => String
+      errs src =  str join ((diags (parsed src)) map (d => diag_text d)) " | "
+
+fn :: show item SItem => String
+      show item (SItem _ k) =  k ->
+        | SSignature kind slots result nested => "{{" + kind + ":: " + (str join (slots map (s => show slot s)) " ") + " => " + (show types result) + (show nested nested) + "}"
+        | SClause head b => "{{" + (show expr head) + " = " + (show expr b) + "}"
+        | STypeDecl words name params parts => "{{" + (str join (words :: ["type", name] :: params) " ") + " = " + (str join (parts map (q => show part q)) " | ") + "}"
+        | SImport path alias => "{{import " + path + " as " + alias + "}"
+        | SExport what => "{{export " + what + "}"
+        | SModule ws => "{{module " + (str join ws " ") + "}"
+        | SItemError d => "{{!}"
+
+fn :: show nested [SItem] => String
+      show nested [] =  ""
+      show nested items =  " " + (str join (items map (i => show item i)) " ")
+
+fn :: show slot SSlot => String
+      show slot s =  s ->
+        | SlotWord _ w => w
+        | SlotMark _ k => list nth or (mark spellings) k "?"
+        | SlotType t => show type t
+
+fn :: show part SPart => String
+      show part q =  q ->
+        | SVariant _ n tys => n + (types after tys)
+        | SField _ words n colon tys => (str join (words :: [n]) " ") + (colon mark colon) + (types after tys)
+
+fn :: colon mark Bool => String
+      colon mark True =  ":"
+      colon mark False =  ""
+
+fn :: types after [SType] => String
+      types after [] =  ""
+      types after tys =  " " + (show types tys)
+
+fn :: show types [SType] => String
+      show types tys =  str join (tys map (t => show type t)) " "
+
+fn :: show type SType => String
+      show type (SType _ k) =  k ->
+        | SNamed n => "<" + n + ">"
+        | SListOf tys => "<[" + (show types tys) + "]>"
+        | SGroupOf tys => "<(" + (show types tys) + ")>"
+        | STupleOf parts => "<T" + (str join (parts map (ps => show types ps)) ", ") + ">"
+        | SFunOf a b => "<" + (show types a) + " -> " + (show types b) + ">"
+        | STensorOf n elem dims => "<" + n + "[" + (show types elem) + (str join (dims map (d => show dim d)) "") + "]>"
+        | SRest t => (show type t) + "..."
+        | STypeError _ => "<!>"
+
+fn :: show dim SDim => String
+      show dim d =  d ->
+        | SDimNum v => " * " + (int to str v)
+        | SDimWord w => " * " + w
+
+fn :: show exprs [SExpr] String => String
+      show exprs es sep =  str join (es map (e => show expr e)) sep
+
+fn :: show expr SExpr => String
+      show expr (SExpr _ k) =  k ->
+        | SLit l => show literal l
+        | SText parts => "\"" + (str join (parts map (q => show text part q)) "") + "\""
+        | SWord w => w
+        | SName n => "^" + n
+        | SMark m => list nth or (mark spellings) m "?"
+        | SRow items => "(" + (show exprs items " ") + ")"
+        | SParen e => "P(" + (show expr e) + ")"
+        | STuple es => "T[" + (show exprs es ", ") + "]"
+        | SList es => "L[" + (show exprs es ", ") + "]"
+        | SLambda ps b => "\\" + (show exprs ps " ") + " -> " + (show expr b)
+        | SMask bs => "M[" + (str join (bs map (b => mask char b)) "") + "]"
+        | SIndex e is => (show expr e) + "@[" + (show exprs is ", ") + "]"
+        | SBlock es => "B[" + (show exprs es " ; ") + "]"
+        | SArms arms => "A[" + (str join (arms map (a => "| " + (show expr (arm_head a)) + " => " + (show expr (arm_body a)))) " ") + "]"
+        | SPar es => "P[" + (show exprs es " ; ") + "]"
+        | SBind a b => (show expr a) + " := " + (show expr b)
+        | SWith base fields => (show expr base) + " with{{" + (str join (fields map (f => show field f)) ", ") + "}"
+        | SQuota ws b => "Q[" + (show exprs ws " ") + "] " + (show expr b)
+        | SError _ => "!"
+
+fn :: mask char Bool => String
+      mask char True =  "+"
+      mask char False =  "_"
+
+fn :: show field SFieldSet => String
+      show field (SFieldSet _ n v) =  n + " := " + (show expr v)
+
+fn :: show literal SLiteral => String
+      show literal l =  l ->
+        | LInt v => "#" + (int to str v)
+        | LMinInt => "#min"
+        | LReal r => "#" + r
+        | LRaw r => "#'" + r + "'"
+
+fn :: show text part STextPart => String
+      show text part q =  q ->
+        | SPiece s => s
+        | SCode e => "{{" + (show expr e) + "}"
+
+fn :: same String String String => Int
+      same got want what =  assert true (got == want) "{what}: got '{got}', want '{want}'"
+
+fn :: no errs String String => Int
+      no errs src what =  same (errs src) "" what
+
+fn :: err is String String String => Int
+      err is src want what =  same (errs src) want what
+
+-- n lines in items of five lines each: a signature, a clause with a block, a text with code, a list
+-- of options with a call.
+fn :: nested source Int => String
+      nested source n =  str join (item list (n / 5) []) ""
+
+fn :: item list Int [String] => [String]
+      item list k acc =
+        | k == 0 => acc
+        | otherwise => item list (k - 1) (["fn :: f{k} Int [Int] => (Int, String)\n      f{k} x xs =\n        y = \"n {{x + {k}} of {{list len xs}\"\n        | x > 0 => (x, y)\n        | otherwise => (g (h x) [1, 2], y)\n"] :: acc)
+
+-- With `deep` and n: a call nested n deep (`f (f (… 1 …))`) and a chain of n `::` in a row; the
+-- depth of the groups read back, or the diagnostics.
+fn :: deep source Int => String
+      deep source n =  "fn :: deep => Int\n      deep =  " + (str join (copies n "f (" []) "") + "1" + (str join (copies n ")" []) "") + "\nfn :: chain => [Int]\n      chain =  " + (str join (copies n "1 :: " []) "") + "[]\n"
+
+fn :: copies Int String [String] => [String]
+      copies k s acc =
+        | k == 0 => acc
+        | otherwise => copies (k - 1) s ([s] :: acc)
+
+fn :: deepest Out SFile => String
+      deepest o =
+        | (list len (diags o)) > 0 => "faults: " + (int to str (list len (diags o)))
+        | otherwise => (sfile_items (value o)) ->
+          | (i:_) => int to str (item depth i)
+          | [] => "no item"
+
+fn :: item depth SItem => Int
+      item depth i =  (item_is i) ->
+        | SSignature _ _ _ (c:_) => item depth c
+        | SClause _ body => expr depth body
+        | otherwise => 0
+
+fn :: expr depth SExpr => Int
+      expr depth e =  (sx_is e) ->
+        | SParen x => 1 + (expr depth x)
+        | SRow xs => xs fold (acc x => deeper acc (expr depth x)) 0
+        | otherwise => 0
+
+fn :: deeper Int Int => Int
+      deeper a b =
+        | b > a => b
+        | otherwise => a
+
+-- The diagnostics of the parse of each file, with its line and column; a path that is no file is a
+-- fault too.
+fn :: file faults [String] => Int
+      file faults [] =  0
+      file faults (p:ps) =
+        | is there (file lstat p) => (one file faults p) + (file faults ps)
+        | otherwise =>
+          echo "{p}: no such file"
+          1 + (file faults ps)
+
+fn :: is there (Bool, String, Int, Int, Int, String, String, Int, String) => Bool
+      is there (ok, _, _, _, _, _, _, _, _) =  ok
+
+fn :: one file faults String => Int
+      one file faults p =
+        src = read file p
+        ds = diags (parsed src)
+        starts = line starts src
+        ds fold (k d => k + (said at p starts d)) 0
+
+fn :: said at String [Int] Diag => Int
+      said at p starts d =
+        line, col = line and column starts (span_from (diag_span d))
+        echo "{p}:{line}:{col}: {diag_text d}"
+        1
+
+fn :: count items Out SFile => Int
+      count items o =  list len (sfile_items (value o))
+
+fn :: main => ()
+      main =  (cli args) ->
+        | (_:mode:paths) and mode == "files" => echo "{file faults paths} fault(s)"
+        | (_:mode:n:_) and mode == "deep" => echo (deepest (parsed (deep source (str to int n))))
+        | (_:n:_) => echo (int to str (count items (parsed (nested source (str to int n)))))
+        | otherwise => unit checks
+
+fn :: unit checks => ()
+      unit checks =
+        e1 = same (shown "fn :: f Int => Int\n      f x =  x\n      f y =  y\n") "{{fn:: f <Int> => <Int> {{(f x) = (x)} {{(f y) = (y)}}}" "a signature and its clauses"
+        e2 = same (shown "op :: Int plus Int => Int\n      a plus b =  a + b\n") "{{op:: <Int> plus <Int> => <Int> {{(a plus b) = (a + b)}}}" "an operator: its words and its types"
+        e3 = same (shown "op :: Int + Int => Int\n") "{{op:: <Int> + <Int> => <Int>}" "a mark of the name"
+        e4 = same (shown "swap A with B => (B, A)\nswap x with y =  (y, x)\n") "{{:: swap <A> with <B> => <T<B>, <A>>} {{(swap x with y) = (T[(y), (x)])}" "a signature written without its kind word, and its clause"
+        e5 = same (shown "type Shape = Circle Int\n           | Square Int Int\n") "{{type Shape = Circle <Int> | Square <Int> <Int>}" "a type of variants on two lines"
+        e6 = same (shown "type Cfg = host: String, port: Int\n") "{{type Cfg = host: <String> | port: <Int>}" "a type of fields on one line"
+        e7 = same (shown "type Cfg =\n  host: String\n  port: Int\n") "{{type Cfg = host: <String> | port: <Int>}" "a type of fields on the lines after it"
+        e8 = same (shown "opaque type Box T = Box T\nexpand type Shape = Tri Int\n") "{{opaque type Box T = Box <T>} {{expand type Shape = Tri <Int>}" "opaque and expand, a parameter"
+        e9 = same (shown "module :: demo\nimport common.map\nimport x.y as m\nimport \"a.b\"\nexport shapes/\n") "{{module demo} {{import common.map as } {{import x.y as m} {{import a.b as } {{export shapes/}" "module, imports, export"
+        e10 = same (shown "fn :: t (KeyMap String Int) [Int] d.Config (Int => Int) Tensor[U32 * n] Int... => ()\n") "{{fn:: t <(<KeyMap> <String> <Int>)> <[<Int>]> <d.Config> <<Int> -> <Int>> <Tensor[<U32> * n]> <Int>... => <()>}" "every form of a type"
+        e11 = same (shown "fn :: g [String String] => [(A, B)]\n") "{{fn:: g <[<String> <String>]> => <[<T<A>, <B>>]>}" "a list of two types, a list of a tuple"
+        q = "\""
+        e12 = same (shown ("fn :: h => Int\n      h =  f 1 2.5 'raw' " + q + "a {{x + " + q + "b {{y}" + q + "} c" + q + " Some -x\n")) ("{{fn:: h => <Int> {{(h) = (f #1 #2.5 #'raw' " + q + "a {{(x + " + q + "b {{(y)}" + q + ")} c" + q + " ^Some - x)}}}") "literals, a text with code inside a text, a name, a mark"
+        e13 = same (shown "fn :: k => Int\n      k =  (a, b) [1, 2] (x y => x + y) (+ _ +) m[i, j] m [i]\n") "{{fn:: k => <Int> {{(k) = (T[(a), (b)] L[(#1), (#2)] \\x y -> (x + y) M[+_+] m@[(i), (j)] m L[(i)])}}}" "a tuple, a list, a lambda, a mask, an index, a list beside a word"
+        e14 = same (shown "fn :: s Int => Int\n      s n =\n        | n < 0 => 0\n        | otherwise => 1\n") "{{fn:: s <Int> => <Int> {{(s n) = B[(A[| (n < #0) => (#0) | (otherwise) => (#1)])]}}}" "guards after `=`"
+        e15 = same (shown "fn :: p Int => String\n      p n =  n ->\n        | 1 => \"one\"\n        | otherwise => \"many\"\n") "{{fn:: p <Int> => <String> {{(p n) = (n -> B[(A[| (#1) => (\"one\") | (otherwise) => (\"many\")])])}}}" "alternatives after `->`"
+        e16 = same (shown "fn :: q Int => Int\n      q n =\n        a, b = pair n\n        || a + 1 -> c\n        mut d = c\n        r with f = 1, g = 2\n") "{{fn:: q <Int> => <Int> {{(q n) = B[T[(a), (b)] := (pair n) ; (P[(a + #1 -> c)]) ; (mut d) := (c) ; ((r) with{{f := (#1), g := (#2)})]}}}" "a bind of two names, `||` lines, `mut`, an update"
+        e17 = same (shown "fn :: d => Int\n      d =\n        with timeout 100 do\n          1\n        2\n") "{{fn:: d => <Int> {{(d) = B[(Q[timeout #100] B[(#1)]) ; (#2)]}}}" "a quota and its block (FR-COMP-007)"
+        e18 = same (shown "arch :: twice Tensor[U32 * 4] => Tensor[U32 * 4]\n        twice a        =  a_i + a_i\n        twice a on x64 =  a_i shl 1\n") "{{arch:: twice <Tensor[<U32> * 4]> => <Tensor[<U32> * 4]> {{(twice a) = (a_i + a_i)} {{(twice a on x64) = (a_i shl #1)}}}" "the variants of `arch`"
+        e19 = same (shown "fn :: m [Int] => [Int]\n      m xs =  xs map (x =>\n        | x > 0 => 1\n        | otherwise => 0)\n") "{{fn:: m <[<Int>]> => <[<Int>]> {{(m xs) = (xs map \\x -> B[(A[| (x > #0) => (#1) | (otherwise) => (#0)])])}}}" "options inside a lambda inside a group"
+        e20 = same (shown "fn :: w => Int\n      w =  t with 0\n-- a comment\nfn :: type word Int => Int\n") "{{fn:: w => <Int> {{(w) = (t with #0)}}} {{fn:: type word <Int> => <Int>}" "`with` that is no update; `type` as a word of a name; a comment"
+        e21 = err is "fn :: f , => Int\n" "',' cannot start `=>` and the type of the result (FR-COMP-041 point 11)" "a token that cannot stand among the slots"
+        e22 = err is "fn :: f [ => Int\n" "'=>' cannot start a type (FR-COMP-041 point 11)" "a token that cannot start a type"
+        e23 = err is "type T = 3 | B\n" "'3' cannot start a variant of a type (FR-COMP-041 point 11)" "a token that cannot start a variant"
+        e24 = err is "fn :: f => Int\n      f =  ]\n" "']' cannot start an expression (FR-COMP-041 point 11)" "a token that cannot start an expression"
+        e25 = err is "fn :: f => Int\n      f x\nfn :: g => Int\n" "`=` and the body of the clause is missing: the line ends (FR-COMP-041 point 11)" "a clause with no `=`"
+        e26 = same (shown "fn :: f => Int\n      f x\nfn :: g => Int\n") "{{fn:: f => <Int> {{!}}} {{fn:: g => <Int>}" "after a clause with no `=`, the next item is read"
+        e27 = err is "@ x\nfn :: g => Int\n" "'@' cannot start a declaration (FR-COMP-041 point 11)" "a token that cannot start a declaration"
+        e28 = err is "fn :: f => Int\n      f =  x =\n" "'=' stands after the end of the clause (FR-COMP-041 point 11)" "a token after the end of a clause"
+        e29 = same (shown "") "" "an empty file has no item"
+        e31 = same (shown "type C = mut total: Int, name String\nfn :: run lazy (=> Int) => Int\n      run lazy t =  with timeout 5 do (t ())\nopaque type map [] acc =  acc\nimport line m =  m\n") "{{type C = mut total: <Int> | name <String>} {{fn:: run lazy < -> <Int>> => <Int> {{(run lazy t) = (Q[timeout #5] (P((t T[]))))}}} {{(opaque type map L[] acc) = (acc)} {{(import line m) = (m)}" "`mut` and a field without `:`, a function of no parameter, a quota inside a row, clauses whose names start with `opaque type` and `import`"
+        e32 = same (shown "fn :: main => ()\n      main =\n        ag = agent (make point)\n        send 3 to ag\n        echo (describe (try receive from ag))\n") "{{fn:: main => <()> {{(main) = B[(ag) := (agent P((make point))) ; (send #3 to ag) ; (echo P((describe P((try receive from ag)))))]}}}" "a program with agents"
+        e33 = err is ("fn :: f => String\n      f =  " + q + "{{\\" + q + "a\\" + q + ":" + q + " + " + q + "x" + q + "\n") ("unknown character '\\' (code 92): it is not part of the language outside a text in quotes or a comment | this text is not closed: write `" + q + "` at its end | the code of this text is not closed: write `}` after it (a brace of the text is `{{{{`)") "a text whose code is never closed is said by the lexer, once for each part still open, and the parser says it again nowhere"
+        e34 = same (shown "fn :: fnv1a 32 String => Int\n      fnv1a 32 s =  0\n") "{{fn:: fnv1a 32 <String> => <Int> {{(fnv1a #32 s) = (#0)}}}" "a number is a word of the name of a signature; in a clause it is a literal of the row"
+        e30 = no errs "fn :: s Int => Int\n      s n =\n        | n < 0 => 0\n        | otherwise => 1\n" "a right file says nothing"
+        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34)
+
+fn :: report Int => ()
+      report 0 =  echo "[PASS] test parser"
+      report n =  echo "[FAIL] test parser ({n} error(s))"

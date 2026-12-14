@@ -1,0 +1,825 @@
+-- ============================================================
+-- src/main/ridgun/lib/front/read/parser.ridgun
+-- Stage 2 of 04: the tokens of one file, with the made tokens of the layout, to S (03 §4). It knows
+-- no declared name, applies no operator and joins no word into a name: stage 4 does.
+-- The rule (15 §1): a rule of the grammar is a function from the place in the tokens to a node and
+-- the place after it (`Cursor => Parsed node`). A rule is made of other rules in three ways only:
+-- one after another, one chosen by the token in hand, one repeated while the token in hand can
+-- start it (`many`, `separated`). What may start, and where to restart, are asked of the cursor.
+-- Two knots, one for each tree: `row` (expressions, patterns) and `type atom` (types).
+-- Where a token cannot start what is read, one diagnostic at that token and an error node; the
+-- parser goes on at the next place the layout made (`recover`). It never invents a value.
+-- @implements FR-COMP-041
+-- @implements FR-COMP-048
+-- ============================================================
+
+module :: parser
+
+import common.ast
+import common.id
+import common.span
+import common.diag
+import common.compose
+import front.read.token
+import front.read.lexer
+import front.read.surface
+import front.read.cursor
+
+-- What the token in hand starts at the level of the items.
+type ItemStart = SigStart | ModuleStart | TypeStart | ImportStart | ExportStart | ClauseStart | BadStart
+
+-- What the token in hand starts inside a row.
+type AtomStart = ALit | AText | AWord | AName | AMark | AParen | ABracket | ABraced | ABad | ANone
+
+-- What the token in hand starts inside a type.
+type TypeLead = TNamed | TList | TParen | TNone
+
+-- ── The combiner (15 §5) ──
+
+-- The tokens `ts` of the source `src` of file `f`, laid out, lexed with the marks `marks`: the file
+-- as written. The line breaks are no part of S; the comments are kept by their spans.
+fn :: parse file String [String] File [Token] => Out SFile
+      parse file src marks f ts =
+        code, comments = code and comments ts [] []
+        items = file items (cursor at code src marks f)
+        faults (cursor diags (rest items)) (SFile f (got items) comments)
+
+-- The tokens of code, and the spans of the comments, in order.
+fn :: code and comments [Token] [Token] [Span] => [Token] [Span]
+      code and comments [] code acc =  (list reverse code, list reverse acc)
+      code and comments (t:ts) code acc =  (tok_kind t) ->
+        | TNewLine => code and comments ts code acc
+        | TComment => code and comments ts code ([tok_span t] :: acc)
+        | otherwise => code and comments ts ([t] :: code) acc
+
+-- The items of the file: the layout writes them in one part, `TOpen`, the items with a `TNext`
+-- between two, `TClose`. A file of no code has no part.
+fn :: file items Cursor => Parsed [SItem]
+      file items p =
+        | hand is p (k => k == TOpen) =>
+          items = separated (take p) (q => hand is q (k => k == TNext)) item
+          Parsed (got items) (closed part (rest items))
+        | otherwise => Parsed [] (left over p)
+
+-- The `TClose` of the part in hand; what stands before it was said by the rule that stopped there.
+fn :: closed part Cursor => Cursor
+      closed part p =
+        | hand is p (k => k == TClose) => left over (take p)
+        | otherwise => rest (recover with p (after the end p "the item"))
+
+-- Tokens after the last part are none; one would be said.
+fn :: left over Cursor => Cursor
+      left over p =
+        | hand is p (k => True) => rest (recover with p (after the end p "the file"))
+        | otherwise => p
+
+-- ── Items ──
+
+fn :: item Cursor => Parsed SItem
+      item p =  (item start p) ->
+        | SigStart => signature item p
+        | ModuleStart => module item p
+        | TypeStart => type item p
+        | ImportStart => import item p
+        | ExportStart => export item p
+        | ClauseStart => clause item p
+        | BadStart => error item p "a declaration"
+
+-- A word and `::` start a signature (`fn ::`, `op ::`, `arch ::`, `idem ::`), but `module ::`;
+-- `type` and the name of a type, after `opaque` or `expand` too, a type. Any other item is a clause
+-- when `=` comes before `=>` in its first row, and a signature written without its kind word when
+-- `=>` comes first; so `import line m = …` is a clause. An item with neither is an import after
+-- `import` and a path, an export after `export`, else a clause whose `=` is missing when it starts
+-- as a pattern can.
+fn :: item start Cursor => ItemStart
+      item start p =
+        | at word p "module" and next at mark p MColons => ModuleStart
+        | hand is p (k => k == TWord) and next at mark p MColons => SigStart
+        | at word p "type" and next is p (k => k == TName) => TypeStart
+        | (at word p "opaque" or at word p "expand") and next at word p "type" and ahead is p 2 (k => k == TName) => TypeStart
+        | otherwise => (first ender (cur_toks p) p 0) ->
+          | Some MEquals => ClauseStart
+          | Some MArrow => SigStart
+          | none and at word p "import" and next is p (k => starts a path k) => ImportStart
+          | none and at word p "export" and next is p (k => not (is end kind k)) => ExportStart
+          | none and can start head p => ClauseStart
+          | otherwise => BadStart
+
+-- A pattern starts with a word, a name, a literal, a text or a group; never with a mark.
+fn :: can start head Cursor => Bool
+      can start head p =  (atom start p) ->
+        | ALit => True
+        | AText => True
+        | AWord => True
+        | AName => True
+        | AParen => True
+        | ABracket => True
+        | otherwise => False
+
+fn :: starts a path TokKind => Bool
+      starts a path k =  k ->
+        | TWord => True
+        | TName => True
+        | TTextOpen => True
+        | TRaw => True
+        | otherwise => False
+
+-- The first `=` or `=>` of the item in hand outside its groups and parts; none when the item ends
+-- first. It reads only the first row of the item.
+fn :: first ender [Token] Cursor Int => Maybe MarkRole
+      first ender [] _ _ =  Nothing
+      first ender (t:ts) p depth =  (tok_kind t) ->
+        | k and is open kind k => first ender ts p (depth + 1)
+        | k and is end kind k and depth == 0 => Nothing
+        | k and is end kind k => first ender ts p (depth - 1)
+        | otherwise => (token role p t) ->
+          | Some MEquals and depth == 0 => Some MEquals
+          | Some MArrow and depth == 0 => Some MArrow
+          | otherwise => first ender ts p depth
+
+-- An item that starts nothing: one diagnostic, and the item as an error.
+fn :: error item Cursor String => Parsed SItem
+      error item p what =
+        from = hand span p
+        r = recover p what
+        Parsed (SItem (span since (rest r) from) (SItemError (got r))) (rest r)
+
+-- `fn :: f Int => Int` and its clauses, nested by the layout: the kind word, the slots before `=>`,
+-- the types after it, then the items of its part.
+fn :: signature item Cursor => Parsed SItem
+      signature item p =
+        from = hand span p
+        before = said count p
+        kind = kind word p
+        slots = many (after kind word p) can start slot slot
+        arrow = expect (rest slots) (q => at mark q MArrow) "`=>` and the type of the result" before
+        | got arrow =>
+          result = many (rest arrow) can start type type atom
+          nested = nested items (rest result)
+          ended = item end (rest nested) "the declaration"
+          Parsed (SItem (span since ended from) (SSignature kind (got slots) (got result) (got nested))) ended
+        | otherwise => Parsed (SItem (span since (rest arrow) from) (SItemError (starts nothing (rest slots) "`=>` and the type of the result"))) (rest arrow)
+
+-- The kind word of a signature, "" when it is written without one.
+fn :: kind word Cursor => String
+      kind word p =
+        | next at mark p MColons => hand text p
+        | otherwise => ""
+
+fn :: after kind word Cursor => Cursor
+      after kind word p =
+        | next at mark p MColons => take (take p)
+        | otherwise => p
+
+-- The items of the part after an item (its clauses, the variants of `arch`); none without one.
+fn :: nested items Cursor => Parsed [SItem]
+      nested items p =
+        | hand is p (k => k == TOpen) =>
+          items = separated (take p) (q => hand is q (k => k == TNext)) item
+          Parsed (got items) (closed nested (rest items))
+        | otherwise => Parsed [] p
+
+fn :: closed nested Cursor => Cursor
+      closed nested p =
+        | hand is p (k => k == TClose) => take p
+        | otherwise => rest (recover with p (after the end p "the declaration"))
+
+-- A slot: a word of the name (a number too: `fnv1a 32`), a mark of the name, or a type (a hole of
+-- the template).
+fn :: can start slot Cursor => Bool
+      can start slot p =  (in hand p) ->
+        | Some t => (tok_kind t) ->
+          | TWord => True
+          | TNum _ => True
+          | TMark _ => slot mark p t
+          | k => (type start p) != TNone
+        | Nothing => False
+
+fn :: slot mark Cursor Token => Bool
+      slot mark p t =  (token role p t) ->
+        | Some MArrow => False
+        | Some MEquals => False
+        | Some MComma => False
+        | otherwise => True
+
+fn :: slot Cursor => Parsed SSlot
+      slot p =  (in hand p) ->
+        | Some t => slot of p t
+        | Nothing =>
+          ty = type atom p
+          Parsed (SlotType (got ty)) (rest ty)
+
+fn :: slot of Cursor Token => Parsed SSlot
+      slot of p t =  (tok_kind t) ->
+        | TWord and not (token names a type p t) => Parsed (SlotWord (tok_span t) (spelling p t)) (take p)
+        | TNum _ => Parsed (SlotWord (tok_span t) (spelling p t)) (take p)
+        | TMark k => Parsed (SlotMark (tok_span t) k) (take p)
+        | otherwise =>
+          ty = type atom p
+          Parsed (SlotType (got ty)) (rest ty)
+
+-- `module :: name`: its words.
+fn :: module item Cursor => Parsed SItem
+      module item p =
+        from = hand span p
+        words = many (take (take p)) (q => hand is q (k => k == TWord)) word text
+        ended = item end (rest words) "the module line"
+        Parsed (SItem (span since ended from) (SModule (got words))) ended
+
+fn :: word text Cursor => Parsed String
+      word text p =  Parsed (hand text p) (take p)
+
+-- An item ends where the layout ends it; anything before is said, once.
+fn :: item end Cursor String => Cursor
+      item end p what =
+        | at end p => p
+        | otherwise => rest (recover with p (after the end p what))
+
+-- `import a.b`, `import a.b as m`, `import "a.b"`.
+fn :: import item Cursor => Parsed SItem
+      import item p =
+        from = hand span p
+        path = path text (take p)
+        alias = alias of (rest path)
+        ended = item end (rest alias) "the import"
+        Parsed (SItem (span since ended from) (SImport (got path) (got alias))) ended
+
+fn :: path text Cursor => Parsed String
+      path text p =  (in hand p) ->
+        | Some t and (tok_kind t) == TRaw => Parsed (raw inside p t) (take p)
+        | Some t and (tok_kind t) == TTextOpen => text path (take p)
+        | otherwise => Parsed (hand text p) (take p)
+
+-- The pieces of a text of no code, as one path.
+fn :: text path Cursor => Parsed String
+      text path p =  (in hand p) ->
+        | Some t => (tok_kind t) ->
+          | TTextPart s =>
+            more = text path (take p)
+            Parsed (s + (got more)) (rest more)
+          | TTextClose => Parsed "" (take p)
+          | otherwise =>
+            r = recover p "a path"
+            Parsed "" (rest r)
+        | Nothing => Parsed "" p
+
+fn :: alias of Cursor => Parsed String
+      alias of p =
+        | at word p "as" and next is p (k => k == TWord) => Parsed (hand text (take p)) (take (take p))
+        | otherwise => Parsed "" p
+
+-- `export` and what it names, as written (stage 3 reads it).
+fn :: export item Cursor => Parsed SItem
+      export item p =
+        from = hand span p
+        named = take p
+        start = hand span named
+        ended = to item end named
+        Parsed (SItem (span since ended from) (SExport (source between (cur_src ended) (span_from start) (cur_last ended)))) ended
+
+fn :: to item end Cursor => Cursor
+      to item end p =
+        | at end p => p
+        | otherwise => to item end (take p)
+
+-- `type Name Params = parts`, after `opaque` or `expand` when written.
+fn :: type item Cursor => Parsed SItem
+      type item p =
+        from = hand span p
+        before = said count p
+        words = many p (q => at word q "opaque" or at word q "expand") word text
+        named = take (rest words)
+        name = name text named
+        params = many (rest name) (q => hand is q (k => k == TName)) word text
+        eq = expect (rest params) (q => at mark q MEquals) "`=` and the parts of the type" before
+        | got eq =>
+          parts = type parts (rest eq) 0 []
+          ended = item end (rest parts) "the type"
+          Parsed (SItem (span since ended from) (STypeDecl (got words) (got name) (got params) (got parts))) ended
+        | otherwise => Parsed (SItem (span since (rest eq) from) (SItemError (starts nothing (rest params) "`=` and the parts of the type"))) (rest eq)
+
+fn :: name text Cursor => Parsed String
+      name text p =
+        | hand is p (k => k == TName) => Parsed (hand text p) (take p)
+        | otherwise => Parsed "" p
+
+-- The parts of a type declaration: variants after `|`, fields after `,`, and the parts of the lines
+-- after it, which the layout opened (`depth` counts them). The declaration ends where the layout
+-- ends it.
+fn :: type parts Cursor Int [SPart] => Parsed [SPart]
+      type parts p depth acc =  (in hand p) ->
+        | Some t => type parts at p depth acc t
+        | Nothing => Parsed (list reverse acc) p
+
+fn :: type parts at Cursor Int [SPart] Token => Parsed [SPart]
+      type parts at p depth acc t =
+        | (tok_kind t) == TOpen => type parts (take p) (depth + 1) acc
+        | (tok_kind t) == TClose and depth > 0 => type parts (take p) (depth - 1) acc
+        | (tok_kind t) == TNext and depth > 0 => type parts (take p) depth acc
+        | at end p => Parsed (list reverse acc) p
+        | at mark p MBar or at mark p MComma => type parts (take p) depth acc
+        | otherwise =>
+          one = type part p
+          type parts (rest one) depth ([got one] :: acc)
+
+-- A field (`mut name: Type`, the `:` and `mut` when written) or a variant (`Name Types`, `m.Name`).
+fn :: type part Cursor => Parsed SPart
+      type part p =  (in hand p) ->
+        | Some t and field begins p => field part p (tok_span t)
+        | Some t and (type start p) == TNamed =>
+          tys = many (take p) can start type type atom
+          Parsed (SVariant (span since (rest tys) (tok_span t)) (spelling p t) (got tys)) (rest tys)
+        | otherwise =>
+          r = recover p "a variant of a type"
+          Parsed (SVariant (hand span p) "" [SType (hand span p) (STypeError (got r))]) (rest r)
+
+-- A field begins with a word that is no type, after `mut` when written.
+fn :: field begins Cursor => Bool
+      field begins p =
+        | at word p "mut" and next is p (k => k == TWord) => True
+        | otherwise => (in hand p) ->
+          | Some t => (tok_kind t) == TWord and not (token names a type p t)
+          | Nothing => False
+
+fn :: field part Cursor Span => Parsed SPart
+      field part p from =
+        words = many p (q => at word q "mut" and next is q (k => k == TWord)) word text
+        name = hand text (rest words)
+        named = take (rest words)
+        colon = at mark named MColon
+        typed = after colon named colon
+        tys = many typed can start type type atom
+        Parsed (SField (span since (rest tys) from) (got words) name colon (got tys)) (rest tys)
+
+fn :: after colon Cursor Bool => Cursor
+      after colon p written =
+        | written => take p
+        | otherwise => p
+
+-- A clause: its row as written, `=`, its body.
+fn :: clause item Cursor => Parsed SItem
+      clause item p =
+        from = hand span p
+        before = said count p
+        head = pattern row p
+        eq = expect (rest head) (q => at mark q MEquals) "`=` and the body of the clause" before
+        | got eq =>
+          b = body (rest eq)
+          ended = item end (rest b) "the clause"
+          Parsed (SItem (span since ended from) (SClause (got head) (got b))) ended
+        | otherwise => Parsed (SItem (span since (rest eq) from) (SItemError (starts nothing (rest head) "`=` and the body of the clause"))) (rest eq)
+
+-- ── Types: the second knot ──
+
+fn :: type start Cursor => TypeLead
+      type start p =  (in hand p) ->
+        | Some t => (tok_kind t) ->
+          | TName => TNamed
+          | TWord and token names a type p t => TNamed
+          | TOpenBracket => TList
+          | TOpenParen => TParen
+          | otherwise => TNone
+        | Nothing => TNone
+
+fn :: can start type Cursor => Bool
+      can start type p =  (type start p) != TNone
+
+-- One type: a name (with a shape when `[` touches it), `[ ]`, `( )`; then `...` for the rest.
+fn :: type atom Cursor => Parsed SType
+      type atom p =
+        from = hand span p
+        one = type core p
+        | at mark (rest one) MDots => Parsed (SType (span since (take (rest one)) from) (SRest (got one))) (take (rest one))
+        | otherwise => one
+
+fn :: type core Cursor => Parsed SType
+      type core p =
+        from = hand span p
+        before = said count p
+        (type start p) ->
+          | TNamed => named type p from
+          | TList =>
+            parts = type group parts (take p)
+            closed = closer of (rest parts) TCloseBracket "`]`" before
+            Parsed (SType (span since closed from) (list type of (got parts))) closed
+          | TParen and next is p (k => k == TCloseParen) => Parsed (SType (span since (take (take p)) from) (SGroupOf [])) (take (take p))
+          | TParen and next at mark p MArrow =>
+            result = many (take (take p)) can start type type atom
+            closed = closer of (rest result) TCloseParen "`)`" before
+            Parsed (SType (span since closed from) (SFunOf [] (got result))) closed
+          | TParen => paren type (take p) from
+          | TNone =>
+            r = recover p "a type"
+            Parsed (SType from (STypeError (got r))) (rest r)
+
+-- A name; with a shape when `[` touches it: `Tensor[U32 * 4]`, the element then each dimension
+-- after `*`.
+fn :: named type Cursor Span => Parsed SType
+      named type p from =
+        name = hand text p
+        before = said count p
+        | next is p (k => k == TOpenBracket) and next touches p =>
+          elem = many (take (take p)) can start type type atom
+          dims = many (rest elem) (q => at mark q MStar) dim
+          closed = closer of (rest dims) TCloseBracket "`]`" before
+          Parsed (SType (span since closed from) (STensorOf name (got elem) (got dims))) closed
+        | otherwise => Parsed (SType (span since (take p) from) (SNamed name)) (take p)
+
+fn :: dim Cursor => Parsed SDim
+      dim p =
+        after = take p
+        (in hand after) ->
+          | Some t => (tok_kind t) ->
+            | TNum v => Parsed (SDimNum v) (take after)
+            | TWord => Parsed (SDimWord (spelling after t)) (take after)
+            | otherwise =>
+              r = recover after "a dimension"
+              Parsed (SDimWord "") (rest r)
+          | Nothing =>
+            r = recover after "a dimension"
+            Parsed (SDimWord "") (rest r)
+
+-- The types of a group, each part a sequence of at least one type; the parts are told by `,`.
+fn :: type group parts Cursor => Parsed [[SType]]
+      type group parts p =  separated p (q => at mark q MComma) type seq
+
+fn :: type seq Cursor => Parsed [SType]
+      type seq p =
+        | can start type p => many p can start type type atom
+        | otherwise =>
+          from = hand span p
+          r = recover p "a type"
+          Parsed [SType from (STypeError (got r))] (rest r)
+
+fn :: list type of [[SType]] => STypeKind
+      list type of parts =  parts ->
+        | (one:[]) => SListOf one
+        | otherwise => SListOf [SType (parts span parts) (STupleOf parts)]
+
+fn :: parts span [[SType]] => Span
+      parts span parts =  (flat parts) ->
+        | (a:more) => Span (span_file (st_at a)) (span_from (st_at a)) (span_to (st_at (list last or more a)))
+        | [] => Span (File 0) 0 0
+
+-- `()`, `(A B)`, `(A, B)`, `(A B => C)`.
+fn :: paren type Cursor Span => Parsed SType
+      paren type p from =
+        before = said count p
+        parts = type group parts p
+        | at mark (rest parts) MArrow =>
+          result = many (take (rest parts)) can start type type atom
+          closed = closer of (rest result) TCloseParen "`)`" before
+          Parsed (SType (span since closed from) (SFunOf (flat (got parts)) (got result))) closed
+        | otherwise =>
+          closed = closer of (rest parts) TCloseParen "`)`" before
+          Parsed (SType (span since closed from) (paren kind (got parts))) closed
+
+fn :: paren kind [[SType]] => STypeKind
+      paren kind parts =  parts ->
+        | [] => SGroupOf []
+        | (one:[]) => SGroupOf one
+        | otherwise => STupleOf parts
+
+-- The closer of a part: taken when it is in hand, else said once (`closer fault`).
+fn :: closer of Cursor TokKind String Int => Cursor
+      closer of p k what before =
+        | hand is p (h => h == k) => take p
+        | (said count p) > before => p
+        | otherwise => rest (closer fault p k (closer missing p what))
+
+-- ── Expressions: the first knot ──
+
+-- A row: atoms and marks side by side until a token that ends it (15 §4). `r with f = v` gives its
+-- row so far to the update.
+fn :: row Cursor => Parsed SExpr
+      row p =  row of p True
+
+-- The row left of `=` in a clause is a pattern: its first `=` ends it, so `with` there is a word.
+fn :: pattern row Cursor => Parsed SExpr
+      pattern row p =  row of p False
+
+fn :: row of Cursor Bool => Parsed SExpr
+      row of p updates =
+        from = hand span p
+        items = row items p updates []
+        Parsed (SExpr (span since (rest items) from) (SRow (got items))) (rest items)
+
+fn :: row items Cursor Bool [SExpr] => Parsed [SExpr]
+      row items p updates acc =
+        | updates and update start p => update of p acc
+        | (list len acc) == 0 and quota start p =>
+          one = quota p
+          row items (rest one) updates ([got one] :: acc)
+        | can start atom p =>
+          one = atom p
+          row items (rest one) updates ([got one] :: acc)
+        | otherwise => Parsed (list reverse acc) p
+
+-- `with` and `f =`: the fields of an update, whose record is the row before it.
+fn :: update start Cursor => Bool
+      update start p =  at word p "with" and next is p (k => k == TWord) and field after with p
+
+fn :: field after with Cursor => Bool
+      field after with p =  next at mark (take p) MEquals
+
+fn :: update of Cursor [SExpr] => Parsed [SExpr]
+      update of p acc =
+        base = list reverse acc
+        from = (base) ->
+          | (a:_) => sx_at a
+          | [] => hand span p
+        fields = separated (take p) (q => at mark q MComma and field start (take q)) field set
+        Parsed [SExpr (span since (rest fields) from) (SWith (SExpr (base span base from) (SRow base)) (got fields))] (rest fields)
+
+fn :: base span [SExpr] Span => Span
+      base span [] from =  from
+      base span (a:more) _ =  Span (span_file (sx_at a)) (span_from (sx_at a)) (span_to (sx_at (list last or more a)))
+
+fn :: field start Cursor => Bool
+      field start p =  hand is p (k => k == TWord) and next at mark p MEquals
+
+fn :: field set Cursor => Parsed SFieldSet
+      field set p =
+        from = hand span p
+        name = hand text p
+        value = row (take (take p))
+        Parsed (SFieldSet (span since (rest value) from) name (got value)) (rest value)
+
+-- A row, or the rows of `a, b`: a tuple.
+fn :: expression Cursor => Parsed SExpr
+      expression p =
+        from = hand span p
+        parts = separated p (q => at mark q MComma) row
+        Parsed (one or tuple (got parts) (span since (rest parts) from)) (rest parts)
+
+fn :: one or tuple [SExpr] Span => SExpr
+      one or tuple parts at =  parts ->
+        | (one:[]) => one
+        | otherwise => SExpr at (STuple parts)
+
+-- The marks that end a row: `=`, `=>`, `,`, `|`, `||`. Every other mark is an operator of the row.
+fn :: ends a row MarkRole => Bool
+      ends a row r =  r ->
+        | MEquals => True
+        | MArrow => True
+        | MComma => True
+        | MBar => True
+        | MBars => True
+        | otherwise => False
+
+fn :: atom start Cursor => AtomStart
+      atom start p =  (in hand p) ->
+        | Some t => atom start of p t
+        | Nothing => ANone
+
+fn :: atom start of Cursor Token => AtomStart
+      atom start of p t =  (tok_kind t) ->
+        | TNum _ => ALit
+        | TNumMin => ALit
+        | TReal => ALit
+        | TRaw => ALit
+        | TTextOpen => AText
+        | TWord => AWord
+        | TName => AName
+        | TMark _ and ends a row (role or operator (token role p t)) => ANone
+        | TMark _ => AMark
+        | TOpenParen => AParen
+        | TOpenBracket => ABracket
+        | TOpen => ABraced
+        | TBad => ABad
+        | otherwise => ANone
+
+fn :: role or operator (Maybe MarkRole) => MarkRole
+      role or operator m =  m ->
+        | Some r => r
+        | Nothing => MOperator
+
+fn :: can start atom Cursor => Bool
+      can start atom p =  (atom start p) != ANone
+
+-- One atom, then the indexes that touch it: `m[i, j]`.
+fn :: atom Cursor => Parsed SExpr
+      atom p =
+        one = atom core p
+        indexed (rest one) (got one)
+
+fn :: indexed Cursor SExpr => Parsed SExpr
+      indexed p e =
+        before = said count p
+        | hand is p (k => k == TOpenBracket) and (span_from (hand span p)) == (cur_last p) =>
+          items = group items (take p)
+          closed = closer of (rest items) TCloseBracket "`]`" before
+          indexed closed (SExpr (span since closed (sx_at e)) (SIndex e (got items)))
+        | otherwise => Parsed e p
+
+fn :: atom core Cursor => Parsed SExpr
+      atom core p =
+        from = hand span p
+        (atom start p) ->
+          | ALit => literal atom p from
+          | AText => text atom (take p) from []
+          | AWord => Parsed (SExpr (span since (take p) from) (SWord (hand text p))) (take p)
+          | AName => Parsed (SExpr (span since (take p) from) (SName (hand text p))) (take p)
+          | AMark => mark atom p from
+          | AParen => paren atom (take p) from
+          | ABracket => list atom (take p) from
+          | ABraced => braced p
+          | ABad => bad atom p from
+          | ANone =>
+            r = recover p "an expression"
+            Parsed (SExpr from (SError (got r))) (rest r)
+
+fn :: literal atom Cursor Span => Parsed SExpr
+      literal atom p from =  (in hand p) ->
+        | Some t => Parsed (SExpr (tok_span t) (SLit (literal of p t))) (take p)
+        | Nothing => Parsed (SExpr from (SError (starts nothing p "an expression"))) p
+
+fn :: literal of Cursor Token => SLiteral
+      literal of p t =  (tok_kind t) ->
+        | TNum v => LInt v
+        | TNumMin => LMinInt
+        | TRaw => LRaw (raw inside p t)
+        | otherwise => LReal (spelling p t)
+
+-- The bytes of a text in single quotes, between them.
+fn :: raw inside Cursor Token => String
+      raw inside p t =  token inside (cur_src p) t
+
+fn :: mark atom Cursor Span => Parsed SExpr
+      mark atom p from =  (in hand p) ->
+        | Some t => (tok_kind t) ->
+          | TMark k => Parsed (SExpr (tok_span t) (SMark k)) (take p)
+          | otherwise => Parsed (SExpr from (SError (starts nothing p "an expression"))) p
+        | Nothing => Parsed (SExpr from (SError (starts nothing p "an expression"))) p
+
+-- A token the lexer could not read: it said why at the same place.
+fn :: bad atom Cursor Span => Parsed SExpr
+      bad atom p from =  Parsed (SExpr (span since (take p) from) (SError (error at ErrSyntax from "" ("'" + (hand text p) + "' is no token")))) (take p)
+
+-- The pieces of a text and its code, to its end.
+fn :: text atom Cursor Span [STextPart] => Parsed SExpr
+      text atom p from acc =  (in hand p) ->
+        | Some t => (tok_kind t) ->
+          | TTextPart s => text atom (take p) from ([SPiece s] :: acc)
+          | TCodeOpen =>
+            before = said count p
+            code = expression (take p)
+            closed = closer of (rest code) TCodeClose "`}`" before
+            text atom closed from ([SCode (got code)] :: acc)
+          | TTextClose => Parsed (SExpr (span since (take p) from) (SText (list reverse acc))) (take p)
+          | otherwise =>
+            r = closer fault p TTextClose (starts nothing p "the end of the text")
+            Parsed (SExpr (span since (rest r) from) (SError (got r))) (rest r)
+        | Nothing =>
+          r = closer fault p TTextClose (starts nothing p "the end of the text")
+          Parsed (SExpr from (SError (got r))) (rest r)
+
+-- `( )`: nothing, a mask, a lambda, one row, or a tuple.
+fn :: paren atom Cursor Span => Parsed SExpr
+      paren atom p from =
+        | hand is p (k => k == TCloseParen) => Parsed (SExpr (span since (take p) from) (STuple [])) (take p)
+        | mask ahead p (cur_toks p) False => mask atom p from []
+        | otherwise =>
+          parts = separated p (q => at mark q MComma) row
+          paren rest (rest parts) from (got parts) (said count p)
+
+-- `before`: the diagnostics said when the group opened.
+fn :: paren rest Cursor Span [SExpr] Int => Parsed SExpr
+      paren rest p from parts before =
+        | at mark p MArrow =>
+          b = body (take p)
+          closed = closer of (rest b) TCloseParen "`)`" before
+          Parsed (SExpr (span since closed from) (SLambda (lambda params parts) (got b))) closed
+        | otherwise =>
+          closed = closer of p TCloseParen "`)`" before
+          Parsed (SExpr (span since closed from) (paren of parts)) closed
+
+-- The parameters of a lambda: the items of its row (`(acc x => e)`), or its parts (`(a, b) => e`
+-- is read as one tuple parameter by stage 4).
+fn :: lambda params [SExpr] => [SExpr]
+      lambda params parts =  parts ->
+        | ((SExpr _ (SRow items)):[]) => items
+        | otherwise => parts
+
+fn :: paren of [SExpr] => SKind
+      paren of parts =  parts ->
+        | (one:[]) => SParen one
+        | otherwise => STuple parts
+
+-- A mask is `+` and `_`, at least one, up to `)`: `(+ _ _ +)`.
+fn :: mask ahead Cursor [Token] Bool => Bool
+      mask ahead p ts seen =  ts ->
+        | (t:more) and (tok_kind t) == TCloseParen => seen
+        | (t:more) and (token role p t) == (Some MPlus) => mask ahead p more True
+        | (t:more) and token is word p t "_" => mask ahead p more True
+        | otherwise => False
+
+fn :: mask atom Cursor Span [Bool] => Parsed SExpr
+      mask atom p from acc =
+        | hand is p (k => k == TCloseParen) => Parsed (SExpr (span since (take p) from) (SMask (list reverse acc))) (take p)
+        | otherwise => mask atom (take p) from ([at mark p MPlus] :: acc)
+
+-- `[ ]`: the rows of a list.
+fn :: list atom Cursor Span => Parsed SExpr
+      list atom p from =
+        before = said count p
+        items = group items p
+        closed = closer of (rest items) TCloseBracket "`]`" before
+        Parsed (SExpr (span since closed from) (SList (got items))) closed
+
+fn :: group items Cursor => Parsed [SExpr]
+      group items p =
+        | hand is p (k => k == TCloseBracket) => Parsed [] p
+        | otherwise => separated p (q => at mark q MComma) row
+
+-- ── Bodies ──
+
+-- The body after `=` or `=>`: the part the layout opened on the lines after it, or the rest of
+-- the line.
+fn :: body Cursor => Parsed SExpr
+      body p =
+        | hand is p (k => k == TOpen) => braced p
+        | can start atom p => expression p
+        | otherwise =>
+          r = recover p "an expression"
+          Parsed (SExpr (hand span p) (SError (got r))) (rest r)
+
+-- A part the layout made: a list of `|` options, the lines of `||`, or a block of statements.
+fn :: braced Cursor => Parsed SExpr
+      braced p =
+        from = hand span p
+        before = said count p
+        inside = take p
+        | at mark inside MBar =>
+          arms = many inside can start arm arm
+          closed = closer of (rest arms) TClose "the end of the options" before
+          Parsed (SExpr (span since closed from) (SArms (got arms))) closed
+        | at mark inside MBars =>
+          lines = many inside can start par line par line
+          closed = closer of (rest lines) TClose "the end of the lines of `||`" before
+          Parsed (SExpr (span since closed from) (SPar (got lines))) closed
+        | otherwise =>
+          stmts = separated inside (q => hand is q (k => k == TNext)) statement
+          closed = closer of (rest stmts) TClose "the end of the block" before
+          Parsed (SExpr (span since closed from) (SBlock (got stmts))) closed
+
+-- An option starts with `|`, on its line (after `TNext`) or inside one.
+fn :: can start arm Cursor => Bool
+      can start arm p =  at mark p MBar or (hand is p (k => k == TNext) and next at mark p MBar)
+
+fn :: arm Cursor => Parsed SArm
+      arm p =
+        before = said count p
+        bar = after next p
+        from = hand span bar
+        head = row (take bar)
+        arrow = expect (rest head) (q => at mark q MArrow) "`=>` and the value of the option" before
+        | got arrow =>
+          b = body (rest arrow)
+          Parsed (SArm (span since (rest b) from) (got head) (got b)) (rest b)
+        | otherwise => Parsed (SArm (span since (rest arrow) from) (got head) (SExpr (hand span (rest head)) (SError (starts nothing (rest head) "`=>` and the value of the option")))) (rest arrow)
+
+fn :: after next Cursor => Cursor
+      after next p =
+        | hand is p (k => k == TNext) => take p
+        | otherwise => p
+
+fn :: can start par line Cursor => Bool
+      can start par line p =  at mark p MBars or (hand is p (k => k == TNext) and next at mark p MBars)
+
+fn :: par line Cursor => Parsed SExpr
+      par line p =  expression (take (after next p))
+
+-- A statement of a block: `p = e`, or an expression.
+fn :: statement Cursor => Parsed SExpr
+      statement p =
+        from = hand span p
+        lhs = expression p
+        | at mark (rest lhs) MEquals =>
+          value = body (take (rest lhs))
+          Parsed (SExpr (span since (rest value) from) (SBind (got lhs) (got value))) (rest value)
+        | otherwise => lhs
+
+-- A row that starts with `with` and has the word `do` before it ends is a quota (FR-COMP-007).
+fn :: quota start Cursor => Bool
+      quota start p =  at word p "with" and do ahead (cur_toks p) p 0
+
+fn :: do ahead [Token] Cursor Int => Bool
+      do ahead [] _ _ =  False
+      do ahead (t:ts) p depth =  (tok_kind t) ->
+        | TWord and depth == 0 and token is word p t "do" => True
+        | k and is open kind k => do ahead ts p (depth + 1)
+        | k and is end kind k and depth == 0 => False
+        | k and is end kind k => do ahead ts p (depth - 1)
+        | k and depth == 0 and ends a row (role or operator (token role p t)) => False
+        | otherwise => do ahead ts p depth
+
+-- `with timeout 100 do`: the words up to `do`, then its body: the block on the lines after it, or
+-- the rest of the row.
+fn :: quota Cursor => Parsed SExpr
+      quota p =
+        from = hand span p
+        words = many (take p) (q => can start atom q and not (at word q "do")) atom
+        after = take (rest words)
+        b = body after
+        Parsed (SExpr (span since (rest b) from) (SQuota (got words) (got b))) (rest b)

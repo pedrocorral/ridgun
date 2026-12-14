@@ -1,0 +1,5 @@
+# The diagnostics of the comparison runs of tests/runtime/reading-stage.sh that are decided, not
+# faults (08, the comparison run: "each difference is a decided one"): a path and a line, a tab,
+# then the finding or the decision that settles it. The runner names each one it meets; a row
+# whose diagnostics are gone is deleted with the change that removed them.
+.stable/deps/log.ridgunlib:132	E65: `{` before `\"` in a text opens code by the rule of FR-COMP-039 (ASSUMPTIONS A1); the library writes `{{` before step 2

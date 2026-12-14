@@ -1,0 +1,19 @@
+-- @implements FR-COMP-047, FR-COMP-041, FR-COMP-048
+-- The reading of 04, stages 1 and 2, joined (15 §4 and §5): the bytes of one file to S, through the
+-- lexer, the layout and the parser. The diagnostics of each stage come in the order of the stages
+-- (`then`). This file holds the wiring and no rule; the driver gives it the bytes it read.
+module :: compose
+
+import common.id
+import common.span
+import common.compose
+import front.read.token
+import front.read.lexer
+import front.read.layout
+import front.read.surface
+import front.read.parser
+
+-- The S of a file: its bytes, its file and the spellings of the table of marks. 02 names the export
+-- of `front/read` `read file`, the name of the built-in that reads a file: this is `surface of`.
+fn :: surface of String File [String] => Out SFile
+      surface of src f marks =  lex src f marks then (ts => layout src marks ts) then (laid => parse file src marks f laid)

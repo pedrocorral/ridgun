@@ -1,0 +1,324 @@
+-- ============================================================
+-- src/main/ridgun/lib/front/read/cursor.ridgun
+-- The state of the parser of 04 stage 2, with its operations (15 §3): the place in the tokens, the
+-- questions "what can start here", which consume nothing, `take`, `expect` (the token a rule asks
+-- for, or one diagnostic), `recover` (one diagnostic at the token in hand and on to the next place
+-- the layout made) and `many` (a rule, while the token in hand can start it). Every rule of the
+-- grammar is a function `Cursor => Parsed node`; no rule reads a column, since the layout marked
+-- every end (`TNext`, `TClose`).
+-- @implements FR-COMP-041
+-- ============================================================
+
+module :: cursor
+
+import common.ast
+import common.id
+import common.span
+import common.diag
+import common.map
+import front.read.token
+import front.read.lexer
+
+-- The role of a mark in the grammar: the marks it reads by their place. Every other mark is an
+-- operator, which stage 4 applies.
+type MarkRole = MEquals | MArrow | MComma | MBar | MBars | MColons | MColon | MDots | MStar | MPlus | MOperator
+
+-- `cur_toks`: the tokens from the one in hand on (no line breaks, no comments); `cur_at`: how many
+-- were taken; `cur_last`: where the last one taken ends; `cur_groups`: how many groups (`(`, `[`,
+-- the code of a text) the tokens taken left open; `cur_diags`: the diagnostics, the last first;
+-- `cur_src`: the source (the spelling of a word is its bytes); `cur_roles`: the role of each row of
+-- the table of marks; `cur_file`: the file.
+type Cursor = cur_toks: [Token], cur_at: Int, cur_last: Int, cur_groups: Int, cur_diags: [Diag], cur_src: String, cur_roles: KeyMap Int MarkRole, cur_file: File
+
+-- A node, and the place after it.
+type Parsed A = got: A, rest: Cursor
+
+-- The roles of the marks, by their spelling: the one table the grammar reads (15 §1, a new operator
+-- is a row of the table of marks and nothing here).
+fn :: grammar marks => [(String, MarkRole)]
+      grammar marks =  [("=", MEquals), ("=>", MArrow), (",", MComma), ("|", MBar), ("||", MBars), ("::", MColons), (":", MColon), ("...", MDots), ("*", MStar), ("+", MPlus)]
+
+-- A cursor at the first of the tokens `ts` of the source `src`, lexed with the marks `marks`.
+fn :: cursor at [Token] String [String] File => Cursor
+      cursor at ts src marks f =  Cursor ts 0 0 0 [] src (roles of marks 0 MapEmpty) f
+
+fn :: roles of [String] Int (KeyMap Int MarkRole) => KeyMap Int MarkRole
+      roles of [] _ m =  m
+      roles of (s:ss) k m =  roles of ss (k + 1) (key map put m k (role of spelling s (grammar marks)))
+
+fn :: role of spelling String [(String, MarkRole)] => MarkRole
+      role of spelling _ [] =  MOperator
+      role of spelling s ((w, r):more) =
+        | s == w => r
+        | otherwise => role of spelling s more
+
+-- ── The questions: what is in hand ──
+
+-- The token in hand; `Nothing` after the last.
+fn :: in hand Cursor => Maybe Token
+      in hand p =  (cur_toks p) ->
+        | (t:_) => Some t
+        | [] => Nothing
+
+-- The kind of the token in hand: True when there is one and `pick` says yes of its kind.
+fn :: hand is Cursor (TokKind => Bool) => Bool
+      hand is p pick =  (cur_toks p) ->
+        | (t:_) => pick (tok_kind t)
+        | [] => False
+
+-- The role of the token in hand when it is a mark.
+fn :: hand role Cursor => Maybe MarkRole
+      hand role p =  (cur_toks p) ->
+        | (t:_) => token role p t
+        | [] => Nothing
+
+fn :: token role Cursor Token => Maybe MarkRole
+      token role p t =  (tok_kind t) ->
+        | TMark k => key map find (cur_roles p) k
+        | otherwise => Nothing
+
+fn :: at mark Cursor MarkRole => Bool
+      at mark p r =  (hand role p) ->
+        | Some h => h == r
+        | Nothing => False
+
+-- True when the token in hand is the word `w` (a keyword is a word the grammar asks for where it
+-- may stand, 15 §1).
+fn :: at word Cursor String => Bool
+      at word p w =  (cur_toks p) ->
+        | (t:_) and (tok_kind t) == TWord => (spelling p t) == w
+        | otherwise => False
+
+-- The same question of the token after the one in hand.
+fn :: next at mark Cursor MarkRole => Bool
+      next at mark p r =  (cur_toks p) ->
+        | (_:t:_) => (token role p t) == (Some r)
+        | otherwise => False
+
+fn :: next at word Cursor String => Bool
+      next at word p w =  (cur_toks p) ->
+        | (_:t:_) and (tok_kind t) == TWord => (spelling p t) == w
+        | otherwise => False
+
+fn :: next is Cursor (TokKind => Bool) => Bool
+      next is p pick =  (cur_toks p) ->
+        | (_:t:_) => pick (tok_kind t)
+        | otherwise => False
+
+-- The same question of the token `n` places after the one in hand.
+fn :: ahead is Cursor Int (TokKind => Bool) => Bool
+      ahead is p n pick =  kind ahead (cur_toks p) n pick
+
+fn :: kind ahead [Token] Int (TokKind => Bool) => Bool
+      kind ahead [] _ _ =  False
+      kind ahead (t:ts) n pick =
+        | n == 0 => pick (tok_kind t)
+        | otherwise => kind ahead ts (n - 1) pick
+
+-- True when the token after the one in hand starts where the one in hand ends: `e[i]` is an index,
+-- `e [i]` a list beside `e`.
+fn :: next touches Cursor => Bool
+      next touches p =  (cur_toks p) ->
+        | (a:b:_) => (span_to (tok_span a)) == (span_from (tok_span b))
+        | otherwise => False
+
+-- The bytes of a token (the lexer reads them, 01 §9).
+fn :: spelling Cursor Token => String
+      spelling p t =  token bytes (cur_src p) t
+
+-- True when the token is the word `w`: the grammar asks for a keyword where it may stand.
+fn :: token is word Cursor Token String => Bool
+      token is word p t w =  (tok_kind t) == TWord and (spelling p t) == w
+
+-- True when the token is a name, or a word that is a name written with its module (`d.Config`).
+fn :: token names a type Cursor Token => Bool
+      token names a type p t =  (tok_kind t) ->
+        | TName => True
+        | TWord => names a type (cur_src p) t
+        | otherwise => False
+
+-- The bytes of the token in hand; "" after the last.
+fn :: hand text Cursor => String
+      hand text p =  (cur_toks p) ->
+        | (t:_) => spelling p t
+        | [] => ""
+
+-- Where the token in hand starts, as a span of no bytes; after the last, where the last one ends.
+fn :: hand span Cursor => Span
+      hand span p =  (cur_toks p) ->
+        | (t:_) => Span (cur_file p) (span_from (tok_span t)) (span_from (tok_span t))
+        | [] => Span (cur_file p) (cur_last p) (cur_last p)
+
+-- The span from `from` to the end of the last token taken.
+fn :: span since Cursor Span => Span
+      span since p from =  Span (cur_file p) (span_from from) (cur_last p)
+
+-- True at the end of a part the layout made, of a group that is open, or of the tokens: no rule
+-- goes on here. A closer of no open group ends nothing: it is a token that starts nothing.
+fn :: at end Cursor => Bool
+      at end p =  (cur_toks p) ->
+        | (t:_) => ends here p (tok_kind t)
+        | [] => True
+
+fn :: ends here Cursor TokKind => Bool
+      ends here p k =
+        | is group closer k => (cur_groups p) > 0
+        | otherwise => is end kind k
+
+fn :: is end kind TokKind => Bool
+      is end kind k =  k ->
+        | TNext => True
+        | TClose => True
+        | otherwise => is group closer k
+
+fn :: is group closer TokKind => Bool
+      is group closer k =  k ->
+        | TCloseParen => True
+        | TCloseBracket => True
+        | TCodeClose => True
+        | otherwise => False
+
+fn :: is group opener TokKind => Bool
+      is group opener k =  k ->
+        | TOpenParen => True
+        | TOpenBracket => True
+        | TCodeOpen => True
+        | otherwise => False
+
+-- ── The operations ──
+
+-- The cursor after the token in hand. Each change takes the cursor apart once and makes it once
+-- (OPT-023, as the state of the lexer and of the layout).
+fn :: take Cursor => Cursor
+      take (Cursor toks at last groups ds src roles f) =  toks ->
+        | (t:more) => Cursor more (at + 1) (span_to (tok_span t)) (groups after groups (tok_kind t)) ds src roles f
+        | [] => Cursor [] at last groups ds src roles f
+
+-- The groups open after a token: one more after an opener, one less after the closer of one.
+fn :: groups after Int TokKind => Int
+      groups after n k =
+        | is group opener k => n + 1
+        | is group closer k and n > 0 => n - 1
+        | otherwise => n
+
+fn :: noted Cursor Diag => Cursor
+      noted (Cursor toks at last groups ds src roles f) d =  Cursor toks at last groups ([d] :: ds) src roles f
+
+-- How many diagnostics were said: a rule that finds its end missing after one was said inside it
+-- says nothing more (one fault, one diagnostic).
+fn :: said count Cursor => Int
+      said count p =  list len (cur_diags p)
+
+-- The diagnostic of a token that cannot start `what` where it stands, or of the end of the line or
+-- of the file there (FR-COMP-041 point 11).
+fn :: starts nothing Cursor String => Diag
+      starts nothing p what =  said at p (lines end text p what ("' cannot start " + what))
+
+-- The diagnostic of a token after the end of `what`: `what` ended before it.
+fn :: after the end Cursor String => Diag
+      after the end p what =  said at p (lines end text p ("the end of " + what) ("' stands after the end of " + what))
+
+-- The diagnostic of a closer that is missing before the token in hand.
+fn :: closer missing Cursor String => Diag
+      closer missing p what =  said at p (lines end text p what ("' stands where " + what + " closes the group"))
+
+fn :: said at Cursor String => Diag
+      said at p text =  error at ErrSyntax (hand span p) "" (text + " (FR-COMP-041 point 11)")
+
+-- `what is missing` at the end of the line or of the file; else the token in hand and `tail`.
+fn :: lines end text Cursor String String => String
+      lines end text p what tail =  (cur_toks p) ->
+        | [] => what + " is missing: the file ends"
+        | toks and only closes toks => what + " is missing: the file ends"
+        | (t:_) and (tok_kind t) == TNext => what + " is missing: the line ends"
+        | (t:_) and (tok_kind t) == TClose => what + " is missing: the line ends"
+        | (t:_) => "'" + (spelling p t) + tail
+
+fn :: only closes [Token] => Bool
+      only closes [] =  True
+      only closes (t:ts) =  (tok_kind t) == TClose and only closes ts
+
+-- One diagnostic at the token in hand, then on to the next place the layout made at the level in
+-- hand (`TNext` or `TClose`) or to the closer of the group in hand (04 stage 2): the diagnostic
+-- and the cursor there. The tokens of the parts and groups opened on the way are skipped whole.
+fn :: recover Cursor String => Parsed Diag
+      recover p what =  recover with p (starts nothing p what)
+
+-- The fault of a missing closer. The lexer keeps the end of a text and of its code, and at the end
+-- of the file it says each one still open (`not closed`): there the parser notes no second
+-- diagnostic for the same fault, and the node holds the diagnostic. Any other is noted (`recover`).
+fn :: closer fault Cursor TokKind Diag => Parsed Diag
+      closer fault p k d =
+        | lexer keeps k and only closes (cur_toks p) => Parsed d (skip level p 0)
+        | otherwise => recover with p d
+
+-- The closers the lexer keeps by its modes (FR-COMP-039): the end of a text and of its code.
+fn :: lexer keeps TokKind => Bool
+      lexer keeps k =  k ->
+        | TTextClose => True
+        | TCodeClose => True
+        | otherwise => False
+
+fn :: recover with Cursor Diag => Parsed Diag
+      recover with p d =  Parsed d (skip level (noted p d) 0)
+
+-- Skip to the end of the level in hand: `depth` counts the parts and groups opened since.
+fn :: skip level Cursor Int => Cursor
+      skip level p depth =  (in hand p) ->
+        | Nothing => p
+        | Some t => skip step p depth (tok_kind t)
+
+fn :: skip step Cursor Int TokKind => Cursor
+      skip step p depth k =
+        | (is open kind k) => skip level (take p) (depth + 1)
+        | (is group closer k) and depth == 0 and (cur_groups p) == 0 => skip level (take p) depth
+        | (is end kind k) and depth == 0 => p
+        | (is end kind k) and k == TNext => skip level (take p) depth
+        | (is end kind k) => skip level (take p) (depth - 1)
+        | otherwise => skip level (take p) depth
+
+fn :: is open kind TokKind => Bool
+      is open kind k =  k ->
+        | TOpen => True
+        | TOpenParen => True
+        | TOpenBracket => True
+        | TCodeOpen => True
+        | otherwise => False
+
+-- The token in hand is taken when `pick` says yes of it; else the diagnostic that `what` is
+-- missing, and on to the end of the level. True when it was taken. `before`: the diagnostics said
+-- when the rule that asks began; when one was said since, the token missing is its consequence
+-- and is not said again (one fault, one diagnostic).
+fn :: expect Cursor (Cursor => Bool) String Int => Parsed Bool
+      expect p pick what before =
+        | pick p => Parsed True (take p)
+        | (said count p) > before => Parsed False p
+        | otherwise =>
+          r = recover p what
+          Parsed False (rest r)
+
+-- Repetition (15 §3): `rule` while the token in hand can start it, the results in order.
+fn :: many Cursor (Cursor => Bool) (Cursor => Parsed A) => Parsed [A]
+      many p can rule =  many from p can rule []
+
+fn :: many from Cursor (Cursor => Bool) (Cursor => Parsed A) [A] => Parsed [A]
+      many from p can rule acc =
+        | can p =>
+          one = rule p
+          many from (rest one) can rule ([got one] :: acc)
+        | otherwise => Parsed (list reverse acc) p
+
+-- `rule` once, then again after each `sep` the token in hand is: `a, b, c`.
+fn :: separated Cursor (Cursor => Bool) (Cursor => Parsed A) => Parsed [A]
+      separated p sep rule =  separated from (rule p) sep rule []
+
+fn :: separated from (Parsed A) (Cursor => Bool) (Cursor => Parsed A) [A] => Parsed [A]
+      separated from one sep rule acc =
+        got_one = got one
+        after = rest one
+        | sep after => separated from (rule (take after)) sep rule ([got_one] :: acc)
+        | otherwise => Parsed (list reverse ([got_one] :: acc)) after
+
+-- The diagnostics, in the order they were found.
+fn :: cursor diags Cursor => [Diag]
+      cursor diags p =  list reverse (cur_diags p)
