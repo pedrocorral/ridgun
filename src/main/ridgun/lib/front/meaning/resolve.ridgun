@@ -453,18 +453,13 @@ fn :: norm case list [RFnCase] (KeyMap String [RArityEntry]) => [RFnCase]
 
 -- The facts of the names a body uses, looked up by their canonical names: the module pass has resolved
 -- every name in the scope of the body (ADR-0031 rule 1), so a canonical name is one declaration of the
--- program, and the table of the program answers for it (`arities for wset` keeps the entries whose
--- words the body has, an index).
-fn :: norm fndef list acc [RFnDef] (KeyMap String RPrepWord) [RFnDef] => [RFnDef]
-      norm fndef list acc [] _ rev_acc = list reverse rev_acc
-      norm fndef list acc ((FnDef name params ret_ty cases):fs) pmap rev_acc =
-        wset = collect cases words set cases MapEmpty
-        fn_arities = arity map of (arities for wset wset pmap) MapEmpty
-        norm fndef list acc fs pmap ([FnDef name params ret_ty (norm case list cases fn_arities)] :: rev_acc)
+-- program, and one table of the program, by name, answers every body. A table for each body, made from
+-- the entries whose words it has, gave each body that says a name all the modules that declare it.
+fn :: norm fndef list [RFnDef] (KeyMap String [RArityEntry]) => [RFnDef]
+      norm fndef list fns arities =  fns map (f => norm fndef f arities)
 
-fn :: norm fndef list [RFnDef] (KeyMap String RPrepWord) => [RFnDef]
-      norm fndef list fns pmap =
-        norm fndef list acc fns pmap []
+fn :: norm fndef RFnDef (KeyMap String [RArityEntry]) => RFnDef
+      norm fndef (FnDef name params ret_ty cases) arities =  FnDef name params ret_ty (norm case list cases arities)
 
 -- A constructor with fields given as a value (`xs map Some`, `g = Box`) is the function of its fields:
 -- `Box` is `(f0 => Box f0)`, made here before the lambdas are lifted, so it is lifted as any lambda.
@@ -528,8 +523,7 @@ fn :: normalize fns RProgram (KeyMap String [Bool]) => [RFnDef]
         fns0 = collapse fndef poly params fns poly_arities []
         fns1 = lift fndef list lambdas (ctor values in fndefs fns0 (ctor field counts tys)) 0 [] []
         arities = (collect fn arities fns1 tmap) :: (collect type arities tys)
-        pmap = build prep trie arities 0 MapEmpty
-        norm fndef list fns1 pmap
+        norm fndef list fns1 (arity map of arities MapEmpty)
 
 fn :: str int map lookup (KeyMap String Int) String => Int
       str int map lookup t s =  key map get t s (0 - 1)
