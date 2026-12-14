@@ -41,14 +41,14 @@ and files of n lines, five to an item, each item with a call that acts, at n = 1
 | AC-8 | targets | the unit checks | pass on x86_64-linux (LLVM) and x86_64-elf (the pure encoder) |
 | AC-9 | context | the compiler, `src/main/ridgun/lib` and `ridgunc/main.ridgun` | no finding in the files 08 writes; no S1 against the line and no S2; the cycles of FINDINGS E69 (3), the names of F5 (183) the values of F6 (26), the lists of A3 (286) and the texts of D8 (53) at most their lines |
 | AC-10 | errors | a tree with an import to the right; no `--root` | status 1 and the line `breaks rule S1 at lib/front/check/a.ridgun:2:1: …`; status 2 and the form of the command |
-| AC-11 | speed | 10 000, 20 000, 30 000 lines | 10 000 lines more give as many findings more; 20 000 take less than 3 times 10 000, plus 300 ms |
+| AC-11 | speed | 10 000, 20 000, 30 000 lines | 10 000 lines more give as many findings more; the instructions at n, 2n and 3n grow by two steps, the second under 1.2 times the first and the first at least 500 000 000 (tests/runtime/growth.sh, ASSUMPTIONS A35), n = 2 000 |
 | AC-13 | result | e21 to e23, e25: a name that begins with `finish`, ends with `more`, ends with one digit; a file outside the library | F5, at the signature, naming the name and the word |
 | AC-14 | neighbours | e24: `fnv1a 32`, `step count`, `finished`, an operator | nothing |
 | AC-15 | result | e26, e28, e30: a value no clause reads; a place every clause leaves with `_`; a clause at the level of the file | F6, at the signature, with the number of the hole |
 | AC-16 | neighbours | e27, e29: a place one clause matches and another reads; a head that does not line up; a value read in the code of a text | nothing |
 | AC-17 | result | e31, e32, e34, e36: three kinds matched in clauses, then in options, with no walk; `xs :: [n]` in a call of the function itself; a text of 201 characters | F7, A3, D8, each at its place |
 | AC-18 | neighbours | e33, e35, e37: every kind; a walk called; `[n] :: xs`; the call of another function; 200 characters; a table | nothing |
-| AC-12 | memory | the peak resident memory | 20 000 lines less than 2.5 times 10 000 |
+| AC-12 | memory | the peak resident memory | the peak at n, 2n and 3n grows by two steps, the second under 1.2 times the first and the first at least 4 096 KB (growth.sh), n = 20 000 |
 
 Not covered here: F3 (rows of the lint still to write, TASK-0183); the
 second half of S1, entries offered by `export` (no file has one, A28).

@@ -5,12 +5,13 @@
 # step 0) beside their unit checks (src/test/ridgun/test common.ridgun):
 #   result:  the unit checks pass;
 #   targets: on LLVM (x86_64-linux) and on the pure x86-64 encoder (x86_64-elf);
-#   speed:   a map of n keys and the components of a cycle of n nodes grow as n log n: 80 000
-#            take less than 3 times 40 000 (838 ms and 472 ms on 2026-12-13; with a list as the
-#            stack of the walk they grew as the square and 20 000 ran out of memory);
-#   memory:  the peak resident memory grows as n log n: 80 000 take less than 2.5 times 40 000
-#            (653 868 KB and 311 760 KB on 2026-12-13: each addition to a persistent map
-#            copies the path to its key).
+#   speed:   a map of n keys and the components of a cycle of n nodes grow as n log n, from
+#            n = 10 000 (tests/runtime/growth.sh: the instructions at n, 2n and 3n, the second step
+#            under 1.2 times the first); with a list as the stack of the walk they grew as the
+#            square and 20 000 ran out of memory;
+#   memory:  the peak resident memory grows as n log n, by the same rule, from n = 40 000 (runs of
+#            seconds, where a structure that grows by doubling leaves even steps), read when the run
+#            ends: each addition to a persistent map copies the path to its key.
 # Run from the repository root:  sh tests/runtime/run-common.sh     RIDGUNC=/path/to/ridgunc
 set -u
 ulimit -v 6000000
@@ -25,7 +26,7 @@ failed=0
 ok() { echo "ok    common: $1"; }
 bad() { echo "FAIL  common: $1"; failed=1; }
 src="$repo/src/test/ridgun/test common.ridgun"
-ms() { echo $(( $(date +%s%N) / 1000000 )); }
+. "$PWD/tests/runtime/growth.sh"
 
 for target in x86_64-linux x86_64-elf; do
   RIDGUN_NO_CACHE=1 timeout 300 "$ridgunc" build "$src" -o "$tmp/t-$target" --quiet --target "$target" > "$tmp/$target.log" 2>&1
@@ -35,23 +36,11 @@ done
 
 t=$tmp/t-x86_64-linux
 if [ -x "$t" ]; then
-  t0=$(ms); a=$(timeout 120 "$t" 40000 2>&1); t1=$(ms); b=$(timeout 120 "$t" 80000 2>&1); t2=$(ms)
-  small=$((t1 - t0)); large=$((t2 - t1))
-  if [ "$a" = "40000 1 40000" ] && [ "$b" = "80000 1 80000" ] && [ "$large" -lt $((3 * small + 300)) ]; then ok "80 000 take $large ms, 40 000 take $small ms"; else bad "speed: 40 000 gave '$a' in $small ms, 80 000 gave '$b' in $large ms (at most 3 times plus 300 ms)"; fi
-  peak() {
-    "$t" "$1" > /dev/null 2>&1 &
-    pid=$!
-    top=0
-    while kill -0 "$pid" 2> /dev/null; do
-      v=$(awk '/VmHWM/{print $2}' "/proc/$pid/status" 2> /dev/null)
-      case $v in ''|*[!0-9]*) ;; *) [ "$v" -gt "$top" ] && top=$v ;; esac
-      sleep 0.01
-    done
-    wait "$pid"
-    echo "$top"
-  }
-  p40=$(peak 40000); p80=$(peak 80000)
-  if [ "$p40" -gt 0 ] && [ $((2 * p80)) -lt $((5 * p40)) ]; then ok "the peak of 80 000 is $p80 KB, of 40 000 $p40 KB"; else bad "memory: the peak of 80 000 is $p80 KB, of 40 000 $p40 KB (at most 2.5 times)"; fi
+  a=$(timeout 120 "$t" 40000 2>&1); b=$(timeout 120 "$t" 80000 2>&1)
+  if [ "$a" = "40000 1 40000" ] && [ "$b" = "80000 1 80000" ]; then ok "40000 gives '$a', 80000 gives '$b'"; else bad "result: 40000 gave '$a', 80000 gave '$b'"; fi
+  each() { exec $under "$t" "$1"; }
+  if grows "instructions each" 10000 500000000; then ok "keys and nodes, instructions: $grown"; else bad "speed of keys and nodes, in instructions: $grown"; fi
+  if grows "peak_kb each" 40000 4096; then ok "keys and nodes, peak in KB: $grown"; else bad "memory of keys and nodes, in KB: $grown"; fi
 else
   bad "no build to measure"
 fi

@@ -33,7 +33,7 @@ stops with status 1 before any writer runs.
 | AC-7 | targets | a program for x86_64-macos | one refusal, the page hashes, by the name the target was asked by |
 | AC-8 | errors | `ridgunc build --so` of a function of 603 values for arm64-windows (run-cli.sh) | status 1, the refusal printed, no file written |
 | AC-9 | speed | the refusals of 200 000 and 400 000 functions for arm64-linux | 400 000 less than 3 times 200 000, plus 300 ms (2 848 ms and 1 493 ms on 2026-12-13) |
-| AC-10 | memory | peak resident memory at the two sizes | 400 000 less than 2.5 times 200 000 |
+| AC-10 | memory | peak resident memory at n, 2n and 3n | the peak at n, 2n and 3n grows by two steps, the second under 1.2 times the first and the first at least 4 096 KB (growth.sh), n = 200 000 |
 
 Not covered here: a function that ends farther than a call reaches (128 MB), which needs a program
 of that size; the page hashes of arm64-macos together with the ARM64 limits (each is checked alone).

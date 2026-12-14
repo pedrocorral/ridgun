@@ -16,10 +16,13 @@
 #              that lowers a count lowers its line;
 #   errors:    a tree with an import to the right is refused with the file, line and column, status 1;
 #              a line without `--root` is refused with the form of the command, status 2;
-#   speed:     n lines of items, each with a call that acts, are linted in time that grows as n:
-#              20 000 lines take less than 3 times 10 000, plus 300 ms; 10 000 lines more give as
-#              many findings more;
-#   memory:    the peak resident memory of 20 000 lines is less than 2.5 times that of 10 000.
+#   speed:     n lines of items, each with a call that acts, are linted in time that grows as n,
+#              from n = 2 000 (tests/runtime/growth.sh: the instructions at n, 2n and 3n, the second
+#              step under 1.2 times the first); 10 000 lines more give as many findings more (the
+#              lines of k findings in a file of n lines grew as k times n up to 1.1.68.47, FINDINGS
+#              B42);
+#   memory:    the peak resident memory, by the same rule, from n = 20 000 (runs of seconds, where a
+#              structure that grows by doubling leaves even steps), read when the run ends.
 # Run from the repository root:  sh tests/runtime/run-lint.sh     RIDGUNC=/path/to/ridgunc
 set -u
 ulimit -v 6000000
@@ -32,7 +35,7 @@ trap 'rm -rf "$tmp"' EXIT
 failed=0
 ok() { echo "ok    lint: $1"; }
 bad() { echo "FAIL  lint: $1"; failed=1; }
-ms() { echo $(( $(date +%s%N) / 1000000 )); }
+. "$PWD/tests/runtime/growth.sh"
 
 # result, neighbours, targets
 for target in x86_64-linux x86_64-elf; do
@@ -85,21 +88,12 @@ lines() {
 }
 lint_of() { (cd "$tmp/s$1" && timeout 120 "$ridgunc" lint --root lib lib/common/big.ridgun 2>&1 | grep -c '^breaks rule S2'); }
 for k in 10000 20000 30000; do lines $k; done
-t0=$(ms); a=$(lint_of 10000); t1=$(ms); b=$(lint_of 20000); t2=$(ms); c=$(lint_of 30000)
-small=$((t1 - t0)); large=$((t2 - t1))
-if [ "$a" -gt 0 ] && [ "$b" -gt "$a" ] && [ $((c - b)) -eq $((b - a)) ] && [ "$large" -lt $((3 * small + 300)) ]; then ok "lines: 20 000 take $large ms, 10 000 take $small ms ($a, $b and $c findings)"; else bad "speed: 10 000 gave $a findings in $small ms, 20 000 gave $b in $large ms, 30 000 gave $c (at most 3 times plus 300 ms; growing by one step)"; fi
-peak() {
-  (cd "$tmp/s$1" && exec "$ridgunc" lint --root lib lib/common/big.ridgun) > /dev/null 2>&1 &
-  pid=$!; top=0
-  while kill -0 "$pid" 2> /dev/null; do
-    v=$(awk '/VmHWM/{print $2}' "/proc/$pid/status" 2> /dev/null)
-    case $v in ''|*[!0-9]*) ;; *) [ "$v" -gt "$top" ] && top=$v ;; esac
-    sleep 0.01
-  done
-  wait "$pid"; echo "$top"
-}
-p2=$(peak 10000); p4=$(peak 20000)
-if [ "$p2" -gt 0 ] && [ $((2 * p4)) -lt $((5 * p2)) ]; then ok "lines: the peak of 20 000 is $p4 KB, of 10 000 $p2 KB"; else bad "memory: the peak of 20 000 is $p4 KB, of 10 000 $p2 KB (at most 2.5 times)"; fi
+a=$(lint_of 10000); b=$(lint_of 20000); c=$(lint_of 30000)
+if [ "$a" -gt 0 ] && [ "$b" -gt "$a" ] && [ $((c - b)) -eq $((b - a)) ]; then ok "lines: $a, $b and $c findings at 10 000, 20 000 and 30 000"; else bad "result: 10 000 gave $a findings, 20 000 gave $b, 30 000 gave $c (growing by one step)"; fi
+each() { cd "$tmp/s$1" && exec $under "$ridgunc" lint --root lib lib/common/big.ridgun; }
+for k in 2000 4000 6000 40000 60000; do lines $k; done
+if grows "instructions each" 2000 500000000; then ok "lines, instructions: $grown"; else bad "speed of lines, in instructions: $grown"; fi
+if grows "peak_kb each" 20000 4096; then ok "lines, peak in KB: $grown"; else bad "memory of lines, in KB: $grown"; fi
 
 [ "$failed" -eq 0 ] && echo "ok    ridgunc lint reads the rules of 01 §9 over S"
 exit $failed

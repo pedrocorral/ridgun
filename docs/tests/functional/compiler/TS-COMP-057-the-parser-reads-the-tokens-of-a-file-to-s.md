@@ -59,9 +59,9 @@ suites (`files` mode). The speed run takes a number n and reads a file of n line
 | AC-17 | targets | the unit checks | pass on x86_64-linux (LLVM) and x86_64-elf (the pure encoder) |
 | AC-18 | result | the comparison run: every source of the compiler and of the suites but the cases written not to build, in groups of 100 paths | no diagnostic, and every group read; with no library in `.stable/deps` the run fails rather than read none |
 | AC-18b | context | the comparison run reads the libraries of `.stable/deps`, as other projects get them; e32: a program with agents | no diagnostic but the decided ones of `tests/runtime/reading-decided.txt`, each named (E65); a block of binds and calls |
-| AC-19 | speed | 10 000, 20 000 and 30 000 lines of items, rows, texts and options (lexer, layout, parser) | 10 000 lines more give as many items more; 20 000 take less than 3 times 10 000, plus 300 ms |
-| AC-19b | speed, memory | a call nested n deep and a chain of n `::` in a row, n = 10 000, 20 000, 30 000 (`deep`) | the depth n read back; 20 000 take less than 3 times 10 000 plus 300 ms; the peak less than 2.5 times |
-| AC-20 | memory | peak resident memory at 10 000 and 20 000 lines | 20 000 less than 2.5 times 10 000 |
+| AC-19 | speed | 10 000, 20 000 and 30 000 lines of items, rows, texts and options (lexer, layout, parser) | 10 000 lines more give as many items more; the instructions at n, 2n and 3n grow by two steps, the second under 1.2 times the first and the first at least 500 000 000 (tests/runtime/growth.sh, ASSUMPTIONS A35), n = 5 000 |
+| AC-19b | speed, memory | a call nested n deep and a chain of n `::` in a row, n = 10 000, 20 000, 30 000 (`deep`) | the depth n read back; the instructions at n, 2n and 3n grow by two steps, the second under 1.2 times the first and the first at least 500 000 000 (tests/runtime/growth.sh, ASSUMPTIONS A35), n = 5 000; the peak at n, 2n and 3n grows by two steps, the second under 1.2 times the first and the first at least 4 096 KB (growth.sh), n = 20 000 |
+| AC-20 | memory | peak resident memory at n, 2n and 3n | the peak at n, 2n and 3n grows by two steps, the second under 1.2 times the first and the first at least 4 096 KB (growth.sh), n = 20 000 |
 
 Not covered here: the reading of names (stage 4); declare (stage 3); the printer of S (TS-COMP-058,
 TASK-0182); the reader in use, which the suites cover as before; the lexer (TS-COMP-055) and the

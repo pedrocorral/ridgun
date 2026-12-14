@@ -31,7 +31,7 @@ from texts in memory, so the loader is tested with values in and values out.
 | AC-6 | neighbours | an import by a relative path and one by the absolute path of the same file, with the working folder of the world | one file; with another working folder, two (the check fails) |
 | AC-7 | targets | outside a project, a module only in `<home>/.omni/lib` | found there |
 | AC-8 | speed | a chain of 10 000 and of 20 000 modules, each importing the next | 20 000 less than 3 times 10 000, plus 300 ms (1 405 ms and 704 ms on 2026-12-13) |
-| AC-9 | memory | peak resident memory at the two sizes | 20 000 less than 2.5 times 10 000 |
+| AC-9 | memory | peak resident memory at n, 2n and 3n | the peak at n, 2n and 3n grows by two steps, the second under 1.2 times the first and the first at least 4 096 KB (growth.sh), n = 10 000 |
 
 Not covered here: the disk itself (`disk world`, driver/pipeline: every build of the suites reads
 through it); bundles (`.rglib`), which the groups `modules` and `imports` build from files; an

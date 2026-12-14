@@ -5,9 +5,8 @@
 # the suites and of the libraries of .stable/deps (the path other projects get them by) but the
 # cases written not to build goes through the stage with no diagnostic (`files` mode, groups of 100
 # paths, every group read; a diagnostic decided in tests/runtime/reading-decided.txt is named, not
-# counted); the speed of n lines (the number the program prints for n grows by the
-# same step from 10 000 to 20 000 and to 30 000, and 20 000 take less than 3 times 10 000 plus
-# 300 ms); the peak memory (20 000 lines less than 2.5 times 10 000).
+# counted); n lines (the number the program prints for n grows by the same step from 10 000 to
+# 20 000 and to 30 000); their time and peak memory, which grow as n or n log n (growth.sh).
 #   arguments:  the stage; the verb of a source that passes it; the unit the program counts for n;
 #               the line said when every check holds; then, for each other mode of the program
 #               that takes n (`deep`: a nesting n deep; `walk`: the walk of S over it), the mode
@@ -28,7 +27,7 @@ failed=0
 ok() { echo "ok    $stage: $1"; }
 bad() { echo "FAIL  $stage: $1"; failed=1; }
 src="$repo/src/test/ridgun/test $stage.ridgun"
-ms() { echo $(( $(date +%s%N) / 1000000 )); }
+. "$repo/tests/runtime/growth.sh"
 
 for target in x86_64-linux x86_64-elf; do
   RIDGUN_NO_CACHE=1 timeout 600 "$ridgunc" build "$src" -o "$tmp/t-$target" --quiet --target "$target" > "$tmp/$target.log" 2>&1
@@ -58,31 +57,20 @@ if [ -x "$t" ]; then
 
   # One measure of a mode of the program (`$1`, empty for the plain number n), named `$2`: what it
   # gives for n grows by the same step from 10 000 to 20 000 and to 30 000 (a file that has a line
-  # may give a part of its own, as the close of its last level); 20 000 take less than 3 times
-  # 10 000 plus 300 ms; the peak of 20 000 is less than 2.5 times that of 10 000.
+  # may give a part of its own, as the close of its last level); its time and its peak memory grow
+  # as n or n log n, the instructions from 5 000 and the peak from 20 000 (tests/runtime/growth.sh).
   run() { if [ -n "$1" ]; then timeout 120 "$t" "$1" "$2"; else timeout 120 "$t" "$2"; fi; }
-  peak() {
-    if [ -n "$1" ]; then "$t" "$1" "$2" > /dev/null 2>&1 & else "$t" "$2" > /dev/null 2>&1 & fi
-    pid=$!
-    top=0
-    while kill -0 "$pid" 2> /dev/null; do
-      v=$(awk '/VmHWM/{print $2}' "/proc/$pid/status" 2> /dev/null)
-      case $v in ''|*[!0-9]*) ;; *) [ "$v" -gt "$top" ] && top=$v ;; esac
-      sleep 0.01
-    done
-    wait "$pid"
-    echo "$top"
-  }
+  mode=
+  each() { if [ -n "$mode" ]; then exec $under "$t" "$mode" "$1"; else exec $under "$t" "$1"; fi; }
   measure() {
-    t0=$(ms); a=$(run "$1" 10000 2>&1); t1=$(ms); b=$(run "$1" 20000 2>&1); t2=$(ms)
-    c=$(run "$1" 30000 2>&1)
-    small=$((t1 - t0)); large=$((t2 - t1))
+    a=$(run "$1" 10000 2>&1); b=$(run "$1" 20000 2>&1); c=$(run "$1" 30000 2>&1)
     case $a in ''|*[!0-9]*) a=0 ;; esac
     case $b in ''|*[!0-9]*) b=0 ;; esac
     case $c in ''|*[!0-9]*) c=0 ;; esac
-    if [ "$a" -gt 0 ] && [ "$b" -gt "$a" ] && [ $((c - b)) -eq $((b - a)) ] && [ "$large" -lt $((3 * small + 300)) ]; then ok "$2: 20 000 take $large ms, 10 000 take $small ms ($a, $b and $c at 10 000, 20 000 and 30 000)"; else bad "speed of $2: 10 000 gave '$a' in $small ms, 20 000 gave '$b' in $large ms, 30 000 gave '$c' (at most 3 times plus 300 ms; growing by one step)"; fi
-    p2=$(peak "$1" 10000); p4=$(peak "$1" 20000)
-    if [ "$p2" -gt 0 ] && [ $((2 * p4)) -lt $((5 * p2)) ]; then ok "$2: the peak of 20 000 is $p4 KB, of 10 000 $p2 KB"; else bad "memory of $2: the peak of 20 000 is $p4 KB, of 10 000 $p2 KB (at most 2.5 times)"; fi
+    if [ "$a" -gt 0 ] && [ "$b" -gt "$a" ] && [ $((c - b)) -eq $((b - a)) ]; then ok "$2: $a, $b and $c at 10 000, 20 000 and 30 000"; else bad "result of $2: 10 000 gave '$a', 20 000 gave '$b', 30 000 gave '$c' (growing by one step)"; fi
+    mode=$1
+    if grows "instructions each" 5000 500000000; then ok "$2, instructions: $grown"; else bad "speed of $2, in instructions: $grown"; fi
+    if grows "peak_kb each" 20000 4096; then ok "$2, peak in KB: $grown"; else bad "memory of $2, in KB: $grown"; fi
   }
   measure "" "lines ($unit)"
   while [ $# -ge 2 ]; do measure "$1" "$2"; shift 2; done

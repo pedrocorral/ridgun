@@ -7,10 +7,13 @@
 #            comments, places, the faults of a text left open or a byte that is no part of the
 #            language);
 #   targets: on LLVM (x86_64-linux) and on the pure x86-64 encoder (x86_64-elf);
-#   speed:   n lines of 17 tokens are read in time that grows as n: 20 000 lines take less than
-#            3 times 10 000, plus 300 ms (557 ms and 294 ms on 2026-12-13; up to the moves of
-#            1.1.68.32 they grew as the square);
-#   memory:  the peak resident memory of 20 000 lines is less than 2.5 times that of 10 000.
+#   speed:   n lines of 17 tokens are read in time that grows as n, from n = 5 000
+#            (tests/runtime/growth.sh: the instructions at n, 2n and 3n, the second step under 1.2
+#            times the first); 10 000 and 20 000 lines give 170 000 and 340 000 tokens; up to the
+#            moves of 1.1.68.32 they grew as the square;
+#   memory:  the peak resident memory grows as n, by the same rule, from n = 20 000 (runs of
+#            seconds, where a structure that grows by doubling leaves even steps), read when the run
+#            ends.
 # Run from the repository root:  sh tests/runtime/run-lexer.sh     RIDGUNC=/path/to/ridgunc
 set -u
 ulimit -v 6000000
@@ -25,7 +28,7 @@ failed=0
 ok() { echo "ok    lexer: $1"; }
 bad() { echo "FAIL  lexer: $1"; failed=1; }
 src="$repo/src/test/ridgun/test lexer.ridgun"
-ms() { echo $(( $(date +%s%N) / 1000000 )); }
+. "$PWD/tests/runtime/growth.sh"
 
 for target in x86_64-linux x86_64-elf; do
   RIDGUN_NO_CACHE=1 timeout 600 "$ridgunc" build "$src" -o "$tmp/t-$target" --quiet --target "$target" > "$tmp/$target.log" 2>&1
@@ -35,23 +38,11 @@ done
 
 t=$tmp/t-x86_64-linux
 if [ -x "$t" ]; then
-  t0=$(ms); a=$(timeout 120 "$t" 10000 2>&1); t1=$(ms); b=$(timeout 120 "$t" 20000 2>&1); t2=$(ms)
-  small=$((t1 - t0)); large=$((t2 - t1))
-  if [ "$a" = "170000" ] && [ "$b" = "340000" ] && [ "$large" -lt $((3 * small + 300)) ]; then ok "20 000 lines take $large ms, 10 000 take $small ms"; else bad "speed: 10 000 lines gave '$a' in $small ms, 20 000 gave '$b' in $large ms (at most 3 times plus 300 ms)"; fi
-  peak() {
-    "$t" "$1" > /dev/null 2>&1 &
-    pid=$!
-    top=0
-    while kill -0 "$pid" 2> /dev/null; do
-      v=$(awk '/VmHWM/{print $2}' "/proc/$pid/status" 2> /dev/null)
-      case $v in ''|*[!0-9]*) ;; *) [ "$v" -gt "$top" ] && top=$v ;; esac
-      sleep 0.01
-    done
-    wait "$pid"
-    echo "$top"
-  }
-  p2=$(peak 10000); p4=$(peak 20000)
-  if [ "$p2" -gt 0 ] && [ $((2 * p4)) -lt $((5 * p2)) ]; then ok "the peak of 20 000 lines is $p4 KB, of 10 000 $p2 KB"; else bad "memory: the peak of 20 000 lines is $p4 KB, of 10 000 $p2 KB (at most 2.5 times)"; fi
+  a=$(timeout 120 "$t" 10000 2>&1); b=$(timeout 120 "$t" 20000 2>&1)
+  if [ "$a" = "170000" ] && [ "$b" = "340000" ]; then ok "10000 gives '$a', 20000 gives '$b'"; else bad "result: 10000 gave '$a', 20000 gave '$b'"; fi
+  each() { exec $under "$t" "$1"; }
+  if grows "instructions each" 5000 500000000; then ok "lines, instructions: $grown"; else bad "speed of lines, in instructions: $grown"; fi
+  if grows "peak_kb each" 20000 4096; then ok "lines, peak in KB: $grown"; else bad "memory of lines, in KB: $grown"; fi
 else
   bad "no build to measure"
 fi

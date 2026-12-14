@@ -11,10 +11,12 @@
 #            diagnostic, but the cases that must not build (`expect-build-error`);
 #   context: the libraries of .stable/deps, the path other projects get them by, are part of the
 #            comparison run; the unit checks hold a program with agents;
-#   speed:   n lines of items, rows, texts and options are read (lexer, layout, parser) in time
-#            that grows as n: 20 000 lines take less than 3 times 10 000, plus 300 ms; 10 000 lines
-#            more give as many items more; a call nested n deep and a chain of n `::` (`deep`),
-#            timed the same way, give back the depth n;
-#   memory:  the peak resident memory of 20 000 lines is less than 2.5 times that of 10 000.
+#   speed:   n lines of items, rows, texts and options are read (lexer, layout, parser) in time that
+#            grows as n, from n = 5 000 (tests/runtime/growth.sh: the instructions at n, 2n and 3n,
+#            the second step under 1.2 times the first); 10 000 lines more give as many items more;
+#            a call nested n deep and a chain of n `::` (`deep`), measured the same way, give back
+#            the depth n;
+#   memory:  the peak resident memory, by the same rule, from n = 20 000 (runs of seconds, where a
+#            structure that grows by doubling leaves even steps), read when the run ends.
 # Run from the repository root:  sh tests/runtime/run-parser.sh     RIDGUNC=/path/to/ridgunc
 exec sh tests/runtime/reading-stage.sh parser parse items "the parser reads the tokens of a file to S in one pass" deep "a call nested n deep and a chain of n ::" walk "the walk of S over n lines and a call nested n deep"

@@ -32,7 +32,7 @@ errors and stops with status 70.
 | AC-10 | errors | `sys os`, `sys arch` and a call of the runtime in a program for a back end | one fault each; none after `on target` for x86_64-linux |
 | AC-6 | targets | the unit checks | pass on x86_64-linux (LLVM) and x86_64-elf (the pure encoder) |
 | AC-7 | speed | `on target` and the verifier over 200 000 and 400 000 functions, every other one with `sys os` | 400 000 less than 3 times 200 000, plus 300 ms |
-| AC-8 | memory | peak resident memory at the two sizes | 400 000 less than 2.5 times 200 000 |
+| AC-8 | memory | peak resident memory at n, 2n and 3n | the peak at n, 2n and 3n grows by two steps, the second under 1.2 times the first and the first at least 4 096 KB (growth.sh), n = 200 000 |
 
 Not covered here: a fault the lowering records in its state (`nc fault`) for a real program, which
 only a fault of the compiler makes (no source reaches it); that a slot is below the slots of its

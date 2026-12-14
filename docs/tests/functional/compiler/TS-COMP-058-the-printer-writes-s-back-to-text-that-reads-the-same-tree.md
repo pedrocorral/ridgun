@@ -43,7 +43,7 @@ of n lines with comments and blank lines; `deep` and n print a call nested n dee
 | AC-13 | context | e14: a program with agents | as written |
 | AC-14 | targets | the unit checks | pass on x86_64-linux (LLVM) and x86_64-elf (the pure encoder) |
 | AC-15 | errors, context | the comparison run: every source of the compiler, of the suites and of the libraries of `.stable/deps` that parses with no diagnostic, in groups of 100 paths | the round trip holds for each; a fault names the file and the first difference; every group read |
-| AC-16 | speed, memory | 10 000, 20 000 and 30 000 lines with comments and blank lines (lexer, layout, parser, printer) | 10 000 lines more give as many lines more; 20 000 take less than 3 times 10 000 plus 300 ms; the peak less than 2.5 times |
+| AC-16 | speed, memory | 10 000, 20 000 and 30 000 lines with comments and blank lines (lexer, layout, parser, printer) | 10 000 lines more give as many lines more; the instructions at n, 2n and 3n grow by two steps, the second under 1.2 times the first and the first at least 500 000 000 (tests/runtime/growth.sh, ASSUMPTIONS A35), n = 5 000; the peak at n, 2n and 3n grows by two steps, the second under 1.2 times the first and the first at least 4 096 KB (growth.sh), n = 20 000 |
 | AC-17 | speed, memory | a call nested n deep, n = 10 000, 20 000, 30 000 (`deep`) | the print grows by one step; the same lines of time and peak |
 
 Not covered here: the conventions of the formatter (columns aligned, long lines, `stable format`,

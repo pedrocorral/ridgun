@@ -31,6 +31,7 @@ policy:                     # a cycle for this task only (hotfix, release, ...);
 - 2026-12-14: 1.1.68.46. F6 in the lint (ASSUMPTIONS A30): one shape of a node for every rule (`shape of`), the functions of a file read once (`functions of`); `no place` of front/read/dump given as a lambda; the 26 holes of the old code held as a count.
 - 2026-12-14: 1.1.68.47. F7, A3 and D8 in the lint (ASSUMPTIONS A31 to A33); `common/graph` builds its lists in front and reverses once; A3 286 and D8 53 of the old code held as counts.
 - 2026-12-14: 1.1.68.48. The line of a diagnostic is one search of a map of the starts of the lines (`key map at most` in `common/map`): the walk of the lines made `ridgunc lint` grow as the square of its findings (FINDINGS B42), seen by the check of growth n, 2n, 3n. ASSUMPTIONS A32 corrected: an accumulator the call owns is made longer in place.
+- 2026-12-14: 1.1.68.49. One rule of growth for the checks of speed and memory of tests/runtime (`growth.sh`, ASSUMPTIONS A35): n, 2n and 3n, the second step under 1.2 times the first, the instructions counted by valgrind; in the lexer, the reading stages, common, native, target refusals, loader world, dump and lint. Asked by the session that checks FR-COMP-047: the bound `3 times plus 300 ms` let a square pass.
 ## Files changed (keep current)
 -
 ## Verification performed (command → result, newest last)

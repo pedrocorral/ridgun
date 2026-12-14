@@ -40,8 +40,8 @@ code, a unit, a comment).
 | AC-10 | result | comments, new lines, a text in single quotes; an empty file | tokens of their own, as written; no token |
 | AC-11 | result | the span of every token of a line | the bytes it was written in |
 | AC-12 | targets | the unit checks | pass on x86_64-linux (LLVM) and x86_64-elf (the pure encoder) |
-| AC-13 | speed | 10 000 and 20 000 lines | 170 000 and 340 000 tokens; 20 000 take less than 3 times 10 000, plus 300 ms (557 ms and 294 ms on 2026-12-13) |
-| AC-14 | memory | peak resident memory at the two sizes | 20 000 less than 2.5 times 10 000 |
+| AC-13 | speed | 10 000 and 20 000 lines | 170 000 and 340 000 tokens; the instructions at n, 2n and 3n grow by two steps, the second under 1.2 times the first and the first at least 500 000 000 (tests/runtime/growth.sh, ASSUMPTIONS A35), n = 5 000 |
+| AC-14 | memory | peak resident memory at n, 2n and 3n | the peak at n, 2n and 3n grows by two steps, the second under 1.2 times the first and the first at least 4 096 KB (growth.sh), n = 20 000 |
 
 The comparison of the plan of TASK-0178 is not in the suite: it lexed every source of the suites
 and of the compiler on 2026-12-13 (964 files, 1 060 033 tokens). The only diagnostics were those

@@ -36,8 +36,8 @@ and the components of a cycle of n nodes.
 | AC-8 | errors | a span whose file is not in the table | said as an internal error of `diag`, not a guessed file |
 | AC-9 | result | `components` of: no node, a chain, a cycle with a loop, a node and a cycle of three | the components, none before one it reaches |
 | AC-10 | targets | the unit checks | pass on x86_64-linux (LLVM) and x86_64-elf (the pure encoder) |
-| AC-11 | speed | the speed run at 40 000 and 80 000 | 80 000 take less than 3 times 40 000, plus 300 ms |
-| AC-12 | memory | peak resident memory at 40 000 and 80 000 | 80 000 less than 2.5 times 40 000 |
+| AC-11 | speed | the speed run at 40 000 and 80 000 | the instructions at n, 2n and 3n grow by two steps, the second under 1.2 times the first and the first at least 500 000 000 (tests/runtime/growth.sh, ASSUMPTIONS A35), n = 10 000 |
+| AC-12 | memory | peak resident memory at n, 2n and 3n | the peak at n, 2n and 3n grows by two steps, the second under 1.2 times the first and the first at least 4 096 KB (growth.sh), n = 40 000 |
 | AC-13 | result | `plain`, `faults`, `value`, `diags` of `common/compose` (08 step 1a) | a value with no diagnostic; a value with its own |
 | AC-14 | neighbours | `then` and `gather` of results with diagnostics | the value of the last step; the diagnostics in the order of the steps and of the list (a `then` that put them the other way round fails it) |
 | AC-15 | result | `give`, `each`, `flat` | a plain function on the value, the diagnostics kept; every item; the lists in order |

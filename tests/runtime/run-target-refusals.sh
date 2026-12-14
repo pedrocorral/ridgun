@@ -4,9 +4,11 @@
 # What a program asks of a target that its back end cannot give is refused before any writer runs
 # (`target refusals`, back/out/emit), beside its unit checks (src/test/ridgun/test target refusals.ridgun):
 #   result, errors, neighbours, targets: the unit checks pass (see the test);
-#   speed:   the refusals of a program of n functions for arm64-linux grow as n log n: 400 000
-#            functions take less than 3 times 200 000, plus 300 ms;
-#   memory:  the peak resident memory of 400 000 functions is less than 2.5 times that of 200 000.
+#   speed:   the refusals of a program of n functions for arm64-linux grow as n log n, from
+#            n = 40 000 (tests/runtime/growth.sh: the instructions at n, 2n and 3n, the second step
+#            under 1.2 times the first);
+#   memory:  the peak resident memory, by the same rule, from n = 200 000 (runs of seconds, where a
+#            structure that grows by doubling leaves even steps), read when the run ends.
 # Run from the repository root:  sh tests/runtime/run-target-refusals.sh     RIDGUNC=/path/to/ridgunc
 set -u
 ulimit -v 6000000
@@ -21,7 +23,7 @@ failed=0
 ok() { echo "ok    target refusals: $1"; }
 bad() { echo "FAIL  target refusals: $1"; failed=1; }
 src="$repo/src/test/ridgun/test target refusals.ridgun"
-ms() { echo $(( $(date +%s%N) / 1000000 )); }
+. "$PWD/tests/runtime/growth.sh"
 
 for target in x86_64-linux; do
   RIDGUN_NO_CACHE=1 timeout 600 "$ridgunc" build "$src" -o "$tmp/t-$target" --quiet --target "$target" > "$tmp/$target.log" 2>&1
@@ -31,23 +33,11 @@ done
 
 t=$tmp/t-x86_64-linux
 if [ -x "$t" ]; then
-  t0=$(ms); a=$(timeout 120 "$t" 200000 2>&1); t1=$(ms); b=$(timeout 120 "$t" 400000 2>&1); t2=$(ms)
-  small=$((t1 - t0)); large=$((t2 - t1))
-  if [ "$a" = "0" ] && [ "$b" = "0" ] && [ "$large" -lt $((3 * small + 300)) ]; then ok "400 000 functions take $large ms, 200 000 take $small ms"; else bad "speed: 200 000 gave '$a' in $small ms, 400 000 gave '$b' in $large ms"; fi
-  peak() {
-    "$t" "$1" > /dev/null 2>&1 &
-    pid=$!
-    top=0
-    while kill -0 "$pid" 2> /dev/null; do
-      v=$(awk '/VmHWM/{print $2}' "/proc/$pid/status" 2> /dev/null)
-      case $v in ''|*[!0-9]*) ;; *) [ "$v" -gt "$top" ] && top=$v ;; esac
-      sleep 0.01
-    done
-    wait "$pid"
-    echo "$top"
-  }
-  p2=$(peak 200000); p4=$(peak 400000)
-  if [ "$p2" -gt 0 ] && [ $((2 * p4)) -lt $((5 * p2)) ]; then ok "the peak of 400 000 is $p4 KB, of 200 000 $p2 KB"; else bad "memory: the peak of 400 000 is $p4 KB, of 200 000 $p2 KB (at most 2.5 times)"; fi
+  a=$(timeout 120 "$t" 200000 2>&1); b=$(timeout 120 "$t" 400000 2>&1)
+  if [ "$a" = "0" ] && [ "$b" = "0" ]; then ok "200000 gives '$a', 400000 gives '$b'"; else bad "result: 200000 gave '$a', 400000 gave '$b'"; fi
+  each() { exec $under "$t" "$1"; }
+  if grows "instructions each" 40000 500000000; then ok "functions, instructions: $grown"; else bad "speed of functions, in instructions: $grown"; fi
+  if grows "peak_kb each" 200000 4096; then ok "functions, peak in KB: $grown"; else bad "memory of functions, in KB: $grown"; fi
 else
   bad "no build to measure"
 fi

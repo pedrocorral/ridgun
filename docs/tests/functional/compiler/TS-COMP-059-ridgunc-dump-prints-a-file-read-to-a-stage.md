@@ -34,8 +34,8 @@ Small files written by the script, each with the output and status it must give;
 | AC-5 | errors | `--stage 9` | refused, with the stages that have a dump; status 2 |
 | AC-6 | errors | no `--stage` | refused with the form of the command; status 2 |
 | AC-7 | context | every source of `front/read` | status 0 |
-| AC-8 | speed | 10 000, 20 000, 30 000 lines | 10 000 lines more give as many items more; 20 000 take less than 3 times 10 000, plus 300 ms |
-| AC-9 | memory | the peak resident memory | 20 000 lines less than 2.5 times 10 000 |
+| AC-8 | speed | 10 000, 20 000, 30 000 lines | 10 000 lines more give as many items more; the instructions at n, 2n and 3n grow by two steps, the second under 1.2 times the first and the first at least 500 000 000 (tests/runtime/growth.sh, ASSUMPTIONS A35), n = 4 000 |
+| AC-9 | memory | the peak resident memory | the peak at n, 2n and 3n grows by two steps, the second under 1.2 times the first and the first at least 4 096 KB (growth.sh), n = 20 000 |
 
 Not covered here: the dumps of the stages after 2 (each step of 08 adds its row to `stage dumps`);
 the targets (the command prints text, built on the host); `ridgunc lint` (TS-COMP-060).

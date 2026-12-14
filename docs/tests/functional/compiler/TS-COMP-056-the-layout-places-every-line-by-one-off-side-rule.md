@@ -52,8 +52,8 @@ and lays out n lines nested four deep.
 | AC-16 | targets | the unit checks | pass on x86_64-linux (LLVM) and x86_64-elf (the pure encoder) |
 | AC-17 | result | the comparison run: every source of the compiler and of the suites but the cases written not to build (`expect-build-error`), in groups of 100 paths | no diagnostic, and every group read (FR-COMP-048 AC-6) |
 | AC-17b | context | the comparison run reads the libraries of `.stable/deps`, as other projects get them; e24: a program with agents | no diagnostic; the block of `main` with its statements and its options |
-| AC-18 | speed | 10 000, 20 000 and 30 000 lines nested four deep | 10 000 lines more give as many tokens more at each size; 20 000 take less than 3 times 10 000, plus 300 ms |
-| AC-19 | memory | peak resident memory at the two sizes | 20 000 less than 2.5 times 10 000 |
+| AC-18 | speed | 10 000, 20 000 and 30 000 lines nested four deep | 10 000 lines more give as many tokens more at each size; the instructions at n, 2n and 3n grow by two steps, the second under 1.2 times the first and the first at least 500 000 000 (tests/runtime/growth.sh, ASSUMPTIONS A35), n = 5 000 |
+| AC-19 | memory | peak resident memory at n, 2n and 3n | the peak at n, 2n and 3n grows by two steps, the second under 1.2 times the first and the first at least 4 096 KB (growth.sh), n = 20 000 |
 
 Not covered here: the parser that reads these tokens (TS-COMP-057; the reader in use reads them from step 2, TASK-0172); the reader in use, which
 reads the columns itself and which the suites cover as before; the lexer (TS-COMP-055).

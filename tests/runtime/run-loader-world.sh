@@ -4,9 +4,11 @@
 # The loader of the program reads only through the world the driver gives it (`RgWorld`,
 # front/meaning/modules; 04 stage 3), beside its unit checks (src/test/ridgun/test loader world.ridgun):
 #   result, errors, neighbours, targets: the unit checks pass, on a world of texts in memory;
-#   speed:   a chain of n modules, each importing the next, loads in time that grows as n log n:
-#            20 000 modules take less than 3 times 10 000, plus 300 ms;
-#   memory:  the peak resident memory of 20 000 modules is less than 2.5 times that of 10 000.
+#   speed:   a chain of n modules, each importing the next, loads in time that grows as n log n,
+#            from n = 2 000 (tests/runtime/growth.sh: the instructions at n, 2n and 3n, the second
+#            step under 1.2 times the first);
+#   memory:  the peak resident memory, by the same rule, from n = 10 000 (runs of seconds, where a
+#            structure that grows by doubling leaves even steps), read when the run ends.
 # Run from the repository root:  sh tests/runtime/run-loader-world.sh     RIDGUNC=/path/to/ridgunc
 set -u
 ulimit -v 6000000
@@ -21,7 +23,7 @@ failed=0
 ok() { echo "ok    loader world: $1"; }
 bad() { echo "FAIL  loader world: $1"; failed=1; }
 src="$repo/src/test/ridgun/test loader world.ridgun"
-ms() { echo $(( $(date +%s%N) / 1000000 )); }
+. "$PWD/tests/runtime/growth.sh"
 
 for target in x86_64-linux; do
   RIDGUN_NO_CACHE=1 timeout 600 "$ridgunc" build "$src" -o "$tmp/t-$target" --quiet --target "$target" > "$tmp/$target.log" 2>&1
@@ -31,23 +33,11 @@ done
 
 t=$tmp/t-x86_64-linux
 if [ -x "$t" ]; then
-  t0=$(ms); a=$(timeout 120 "$t" 10000 2>&1); t1=$(ms); b=$(timeout 120 "$t" 20000 2>&1); t2=$(ms)
-  small=$((t1 - t0)); large=$((t2 - t1))
-  if [ "$a" = "10002" ] && [ "$b" = "20002" ] && [ "$large" -lt $((3 * small + 300)) ]; then ok "20 000 modules take $large ms, 10 000 take $small ms"; else bad "speed: 10 000 gave '$a' in $small ms, 20 000 gave '$b' in $large ms"; fi
-  peak() {
-    "$t" "$1" > /dev/null 2>&1 &
-    pid=$!
-    top=0
-    while kill -0 "$pid" 2> /dev/null; do
-      v=$(awk '/VmHWM/{print $2}' "/proc/$pid/status" 2> /dev/null)
-      case $v in ''|*[!0-9]*) ;; *) [ "$v" -gt "$top" ] && top=$v ;; esac
-      sleep 0.01
-    done
-    wait "$pid"
-    echo "$top"
-  }
-  p2=$(peak 10000); p4=$(peak 20000)
-  if [ "$p2" -gt 0 ] && [ $((2 * p4)) -lt $((5 * p2)) ]; then ok "the peak of 20 000 is $p4 KB, of 10 000 $p2 KB"; else bad "memory: the peak of 20 000 is $p4 KB, of 10 000 $p2 KB (at most 2.5 times)"; fi
+  a=$(timeout 120 "$t" 10000 2>&1); b=$(timeout 120 "$t" 20000 2>&1)
+  if [ "$a" = "10002" ] && [ "$b" = "20002" ]; then ok "10000 gives '$a', 20000 gives '$b'"; else bad "result: 10000 gave '$a', 20000 gave '$b'"; fi
+  each() { exec $under "$t" "$1"; }
+  if grows "instructions each" 2000 500000000; then ok "modules, instructions: $grown"; else bad "speed of modules, in instructions: $grown"; fi
+  if grows "peak_kb each" 10000 4096; then ok "modules, peak in KB: $grown"; else bad "memory of modules, in KB: $grown"; fi
 else
   bad "no build to measure"
 fi

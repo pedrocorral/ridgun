@@ -12,8 +12,10 @@
 #            (`expect-build-error`);
 #   context: the libraries of .stable/deps, the path other projects get them by, are part of the
 #            comparison run; the unit checks hold a program with agents;
-#   speed:   n lines nested four deep are laid out in time that grows as n: 20 000 lines take less
-#            than 3 times 10 000, plus 300 ms;
-#   memory:  the peak resident memory of 20 000 lines is less than 2.5 times that of 10 000.
+#   speed:   n lines nested four deep are laid out in time that grows as n, from n = 5 000
+#            (tests/runtime/growth.sh: the instructions at n, 2n and 3n, the second step under 1.2
+#            times the first);
+#   memory:  the peak resident memory, by the same rule, from n = 20 000 (runs of seconds, where a
+#            structure that grows by doubling leaves even steps), read when the run ends.
 # Run from the repository root:  sh tests/runtime/run-layout.sh     RIDGUNC=/path/to/ridgunc
 exec sh tests/runtime/reading-stage.sh layout "lay out" tokens "the layout places every line by one off-side rule in one pass"
