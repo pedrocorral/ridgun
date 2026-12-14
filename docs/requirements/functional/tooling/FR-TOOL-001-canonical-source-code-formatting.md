@@ -11,6 +11,8 @@ tests: []
 ---
 # FR-TOOL-001 — Canonical aesthetic source code formatting (`stable format`)
 
+> **Note (2026-12-14, 1.1.68.58):** from 08 step 1g `stable format` is the print of S (docs/compiler/design/04-front.md, What the tools read): spaces and line breaks change, nothing else; one space between two atoms that do not touch. The column alignment of §2 and §3 and the rewrites of code below (alternatives as clauses, closers removed, results moved) describe the formatter of 1.1.68.56 and earlier, which that step deleted (docs/compiler/ASSUMPTIONS.md A38). A file that does not read is left as it is, its diagnostics said, and the run ends with status 1.
+
 ## Statement
 The `stable` build tool SHALL provide a `format` command (`stable format [path...]` and interactive `stable> format [path...]`) that formats Ridgun (`.ridgun`) source files according to the canonical signature-aligned layout rules defined in `ridgun-mode.el`, purely as an aesthetic tooling transformation without making column alignment a compiler requirement.
 

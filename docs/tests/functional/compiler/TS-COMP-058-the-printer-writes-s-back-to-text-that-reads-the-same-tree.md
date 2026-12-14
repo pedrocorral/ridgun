@@ -8,6 +8,9 @@ automated_in:
   - src/test/ridgun/test print.ridgun
   - tests/runtime/run-print.sh
   - tests/runtime/reading-stage.sh
+  - src/test/ridgun/test formatter.ridgun
+  - tests/runtime/run-formatter.sh
+  - tests/runtime/run-stable.sh
 ---
 # TS-COMP-058 — The printer writes S back to text that reads the same tree
 
@@ -45,6 +48,10 @@ of n lines with comments and blank lines; `deep` and n print a call nested n dee
 | AC-15 | errors, context | the comparison run: every source of the compiler, of the suites and of the libraries of `.stable/deps` that parses with no diagnostic, in groups of 100 paths | the round trip holds for each; a fault names the file and the first difference; every group read |
 | AC-16 | speed, memory | 10 000, 20 000 and 30 000 lines with comments and blank lines (lexer, layout, parser, printer) | 10 000 lines more give as many lines more; the instructions at n, 2n and 3n grow by two steps, the second under 1.2 times the first and the first at least 500 000 000 (tests/runtime/growth.sh, ASSUMPTIONS A35), n = 5 000; the peak at n, 2n and 3n grows by two steps, the second under 1.2 times the first and the first at least 4 096 KB (growth.sh), n = 20 000 |
 | AC-17 | speed, memory | a call nested n deep, n = 10 000, 20 000, 30 000 (`deep`) | the print grows by one step; the same lines of time and peak |
+| AC-18 | result, neighbours, errors, targets | test formatter: `stable format` (`format ridgun source`) on odd spaces, on its own output, on comments and three blank lines, on a `(` not closed; both targets (run-formatter.sh) | the print of S; the same text again; the comments kept, two blank lines; diagnostics and no text written (08 step 1g, ASSUMPTIONS A38) |
+| AC-19 | result, neighbours, errors | run-stable.sh: `stable format` on `arch ::`, `idem ::` and `fn ::` with lined-up columns, on files in the layout of the print, on files with `|.` and alternatives left of their block beside one that reads | the print of S and no change the second time; the files as they are; those that do not read left as they are, said, the other written, status 1. Runs when the gate builds `stable` (ASSUMPTIONS A6) |
+| AC-20 | context | run-formatter.sh: every source of the compiler, of the suites and of the libraries of `.stable/deps` that must build, formatted (`test formatter files`) | no diagnostic but the decided ones (tests/runtime/reading-decided.txt); a second format changes nothing |
+| AC-21 | speed, memory | run-formatter.sh: n lines with comments, blank lines and odd spaces formatted, n = 10 000, 20 000, 30 000 | the lines grow by one step; the instructions and the peak grow as n or n log n (growth.sh; FR-COMP-047 points 10 to 13) |
 
-Not covered here: the conventions of the formatter (columns aligned, long lines, `stable format`,
-TASK-0184); `ridgunc dump --stage 2` (TS-COMP-059); the parser (TS-COMP-057).
+Not covered here: `stable format` through the `stable` program while it cannot be built (AC-19,
+ASSUMPTIONS A6); long lines (the print does not break a row); `ridgunc dump --stage 2` (TS-COMP-059); the parser (TS-COMP-057).

@@ -253,21 +253,23 @@ Heading only. The functions of `stable test` are in the next section.
 | `announce portable run` | 1665 | Prints nothing for an empty list. Else prints "The project has processor operations with variants: each suite runs twice, the second time with RIDGUN_CPU=2". | |
 | `finish task test with _` | 1669 | Prints "Passed N/N test suite(s) — 0 failures." and gives 0, or "Passed N/T test suite(s) — F failed." and gives 1. | |
 
-## Task 6: `format` (Canonical Aesthetic Formatting) (lines 918-975)
-`stable format [file...]` (also `fmt`): rewrites source files in the canonical layout with `format ridgun source` of `lib/formatter.ridgun`.
+## Task 6: `format` (the print of S) (lines 1494-1561)
+`stable format [file...]` (also `fmt`): writes each file as `format ridgun source` of `lib/tools/formatter.ridgun` gives it, the print of S (04, what the tools read): spaces and line breaks change, nothing else. A file that does not read is left as it is.
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `read raw file at _` | 1502 | Gives the text of a file. | |
-| `report unchanged file _` | 1505 | Prints `[ok] <path> (already formatted)` and gives 0. | |
-| `save formatted file _ content _` | 1510 | Writes the formatted text to the file, prints `[fmt] <path> (formatted)` and gives 1. | Overwrites the file in place. |
-| `apply formatted content _ orig _ formatted _` | 1516 | Writes the file only when the formatted text differs from the original. Gives 1 when written, 0 when not. | |
-| `format file at _` | 1521 | Reads a file, formats its text and applies the result. | |
-| `format single file` | 1526 | Same as `format file at`, as a function that `map` can take. | |
-| `format file list _ changed _ total _` | 1529 | Formats every file of a list. Gives (number changed, number of files). | |
-| `include build file if present` | 1490 | Gives a list with the build file when it exists, else `[]`. | |
-| `finish task format with _` | 1495 | Prints "Formatted C/T file(s) using canonical Ridgun style." and gives 0. | Always 0. |
-| `run task format on _ args _` | 1534 | Command `stable format`. With no path: formats the build file and the source files of the source and test folders (two levels each). With paths: formats those files, even without a project. | Without a project and without paths: `no project loaded error`. |
+| `FormatDone` | 1494 | What `format` did to one file: `Unchanged`, `Written`, `Unread`. | |
+| `finish task format with _` | 1498 | Prints "Formatted W/T file(s)." and gives 0; when files do not read, says how many and gives 1. | Right, or refuse (STONE law 5): a run that left a file unformatted does not end with status 0. |
+| `read raw file at _` | 1508 | Gives the text of a file. | |
+| `report unchanged file` | 1511 | Prints `[ok] <path> (already formatted)`; `Unchanged`. | |
+| `save formatted file` | 1516 | Writes the formatted text to the file, prints `[fmt] <path> (formatted)`; `Written`. | Overwrites the file in place. |
+| `report unread file` | 1523 | Prints `[err] <path> (not formatted: it does not read)` and the diagnostics of its reading with their lines (`report lines`, driver/report); `Unread`. | The file is not written. |
+| `format done` | 1529 | Chooses by the result of the formatter: diagnostics, then a text equal to the file, then a new text. | |
+| `format file at _` | 1535 | Reads a file and formats it (`format done`). | |
+| `done counts` | 1540 | Counts the files written, the files that do not read, of all. | One walk. |
+| `format file list` | 1546 | Formats every file of a list; gives the three counts. | |
+| `include build file if present` | 1488 | Gives a list with the build file when it exists, else `[]`. | |
+| `run task format on _ args _` | 1549 | Command `stable format`. With no path: formats the build file and the source files of the source and test folders (two levels each). With paths: formats those files, even without a project. | Without a project and without paths: `no project loaded error`. |
 
 ## Task 7: `clean` & `info` & `help` (lines 976-1024)
 `stable clean` and `stable info`. The help text itself is in the Task 9 section (`run task help`).

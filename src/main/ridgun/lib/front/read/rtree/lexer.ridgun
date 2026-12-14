@@ -219,7 +219,7 @@ fn :: all einstein idx chars String Int Int => Bool
 -- `a_` (the head of `a_(e)`): a name, `_`, then index letters or nothing (FR-COMP-031, `is index
 -- letter`); "" for any other word. Which such word is a read is decided by the scope (`rd name not
 -- read`); the walks of the names a body uses count the tensor too, since more names than are used is
--- safe there: the formatter (`fmt word names`) and the parser (`read names of`).
+-- safe there: the parser (`read names of`).
 fn :: elements read of String => String
       elements read of w =
         u = find underscore w 0 (str len w)

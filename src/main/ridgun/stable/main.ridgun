@@ -13,6 +13,9 @@
 -- ============================================================
 import common.map
 import tools.formatter
+import common.compose
+import common.diag
+import driver.report
 import front.read.rtree.lexer
 import str
 
@@ -496,7 +499,7 @@ op :: run task help => Int
         echo "  run [target] [args...]      Build (if needed) and run executable (default: main_entry)"
         echo "  test                        Discover, typecheck, compile, and execute all test suites in src/test/ridgun/"
         echo "  check                       Typecheck and run static analysis across all modules in src/main/ridgun/"
-        echo "  format | fmt [file...]      Apply canonical aesthetic column-alignment formatting to .ridgun files"
+        echo "  format | fmt [file...]      Write .ridgun files in the layout of the compiler's printer (spaces and line breaks)"
         echo "  clean                       Remove compiled .ridgunlib artifacts from target/"
         echo "  tasks                       List built-in commands and custom tasks from build.ridgun & plugins"
         echo "  plugins                     List discovered and configured stable plugins"
@@ -1487,44 +1490,61 @@ op :: include build file if present => [String]
         | file exists (build file) => [build file]
         | otherwise => []
 
-op :: finish task format with (Int, Int)     => Int
-      finish task format with (chg_c, tot_c) =
-        log success "Formatted {chg_c}/{tot_c} file(s) using canonical Ridgun style."
-        0
+-- What `format` did to one file.
+type FormatDone = Unchanged | Written | Unread
 
--- ── Task 6: `format` (Canonical Aesthetic Formatting) ───────
+-- The files formatted, the files that do not read, of all the files given. A file that does not
+-- read stops the task with status 1, after every other file is done.
+op :: finish task format with (Int, Int, Int)     => Int
+      finish task format with (written, 0, total) =
+        log success "Formatted {written}/{total} file(s)."
+        0
+      finish task format with (written, unread, total) =
+        log error "Formatted {written}/{total} file(s); {unread} do not read and were left as they are."
+        1
+
+-- ── Task 6: `format` (the print of S: spaces and line breaks) ───────
 
 op :: read raw file at String => String
       read raw file at path   =  read file path
 
-op :: report unchanged file String => Int
+fn :: report unchanged file String => FormatDone
       report unchanged file path   =
         log ok "{path} (already formatted)"
-        0
+        Unchanged
 
-op :: save formatted file String content String    => Int
-      save formatted file path   content formatted =
+fn :: save formatted file String String => FormatDone
+      save formatted file path formatted =
         write file path formatted
         log step "fmt" "{path} (formatted)"
-        1
+        Written
 
-op :: apply formatted content String orig String formatted String        => Int
-      apply formatted content path   orig raw    formatted formatted_src =
-        | raw == formatted_src => report unchanged file path
-        | otherwise => save formatted file path content formatted_src
+-- A file that does not read is not written; its diagnostics are said with their lines.
+fn :: report unread file String String [Diag] => FormatDone
+      report unread file path raw ds =
+        log err "{path} (not formatted: it does not read)"
+        echo (str join (report lines (source table [(path, raw)] 0 MapEmpty) ds) (char from code 10))
+        Unread
 
-op :: format file at String => Int
+fn :: format done String String (Out String) => FormatDone
+      format done path raw out =
+        | (list len (diags out)) > 0 => report unread file path raw (diags out)
+        | (value out) == raw => report unchanged file path
+        | otherwise => save formatted file path (value out)
+
+op :: format file at String => FormatDone
       format file at path   =
         raw = read raw file at path
-        raw -> format ridgun source -> apply formatted content path orig raw formatted _
+        raw -> format ridgun source -> format done path raw _
 
-fn :: format single file String => Int
-      format single file path   =  format file at path
+fn :: done counts [FormatDone] Int Int Int => (Int, Int, Int)
+      done counts [] written unread total =  (written, unread, total)
+      done counts (Written:ds) written unread total =  done counts ds (written + 1) unread total
+      done counts (Unread:ds) written unread total =  done counts ds written (unread + 1) total
+      done counts (Unchanged:ds) written unread total =  done counts ds written unread total
 
-op :: format file list [String] changed Int   total Int   => Int Int
-      format file list paths    changed chg_c total tot_c =
-        paths map (format single file) -> deltas
-        (sum ints deltas acc chg_c, tot_c + (list len paths))
+fn :: format file list [String] => (Int, Int, Int)
+      format file list paths =  done counts (paths map (p => format file at p)) 0 0 (list len paths)
 
 op :: run task format on StableConfig args [String]     => Int
       run task format on (ProjectConfig "" _ _ _ _ _) args [] =
@@ -1535,10 +1555,10 @@ op :: run task format on StableConfig args [String]     => Int
         t_files = list rg files in tdir
         all_files = b_files :: s_files :: t_files
         log info "Formatting project '{name_str}' source files ..."
-        finish task format with (format file list all_files changed 0 total 0)
+        finish task format with (format file list all_files)
       run task format on _            args target_paths =
         log info "Formatting specified Ridgun file(s) ..."
-        finish task format with (format file list target_paths changed 0 total 0)
+        finish task format with (format file list target_paths)
 
 op :: ensure target built Bool from String into String version String => Int
       ensure target built True from _ into _ version _ = 0

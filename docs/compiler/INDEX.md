@@ -48,7 +48,7 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `arm64.md` | `src/main/ridgun/lib/back/gen/arm64.ridgun` | 76 | The ARM64 encoder |
 | `wasm.md`, `wasm32.md` | `src/main/ridgun/lib/back/gen/wasm.ridgun`, `wasm32.ridgun` | 27, 78 | The WebAssembly back end |
 | `elf64.md`, `macho64.md`, `pe64.md` | the three writers of executables | 8, 30, 49 | The file an executable is written into |
-| `formatter.md` | `src/main/ridgun/lib/tools/formatter.ridgun` | 97 | `stable format` |
+| `formatter.md` | `src/main/ridgun/lib/tools/formatter.ridgun` | 1 | `stable format`, the print of S |
 | `structure.md` | `src/main/ridgun/lib/tools/structure.ridgun` | 99 | `ridgunc struct`: the functions of a file in an order of definition |
 | `lint.md` | `src/main/ridgun/lib/tools/lint.ridgun` | 143 | `ridgunc lint`: the rules of 01 §9 read over S, each a row (S1: the line of the folders and the cycles of modules; S2: what acts on the world outside driver/; F5: names that say no thing; F6: values no clause reads; F7: trees walked; A3: lists built forwards; D8: no program as text) |
 | `timing.md` | `src/main/ridgun/lib/driver/timing.ridgun` | 3 | `--timings`: the clock of each phase, read and printed by the driver |

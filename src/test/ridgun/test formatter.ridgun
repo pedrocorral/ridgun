@@ -1,0 +1,87 @@
+-- @tests TS-COMP-058
+-- aspect: result, neighbours, errors, targets
+-- `stable format` (tools/formatter): the print of S (04, what the tools read). Each check gives a
+-- source and what `format ridgun source` gives for it.
+--   result:     spaces made one inside a line, a clause at 6, `=` and two spaces before its result;
+--               formatted again the text is the same;
+--   neighbours: a header comment and a comment after code stay where they are, three blank lines
+--               are two; a text already in the layout of the print comes back as it is;
+--   errors:     a source that does not read (a `(` the line does not close) gives its diagnostics,
+--               and the caller writes nothing (`format done` of src/main/ridgun/stable);
+--   targets:    tests/runtime/run-formatter.sh builds these checks for LLVM and for the x86-64 encoder.
+-- Modes for tests/runtime/reading-stage.sh: `files <path>...` formats each source and counts those
+-- that give a diagnostic or that a second format changes; `<n>` formats n lines with comments and
+-- blank lines and prints the lines it gives (their speed and memory grow as n).
+-- Not covered here: `stable format` through the `stable` program, which cannot be built while a
+-- library of .stable/deps fails ADR-0040 (ASSUMPTIONS A6); tests/runtime/run-stable.sh checks it
+-- when the gate builds `stable`.
+import common.compose
+import common.map
+import common.span
+import common.diag
+import front.read.lexer
+import tools.formatter
+
+fn :: check Bool String => Int
+      check True _ =  0
+      check False what =
+        echo "[FAIL] {what}"
+        1
+
+fn :: same String String String => Int
+      same got want what =  check (got == want) "{what}: got '{got}', want '{want}'"
+
+fn :: formatted String => String
+      formatted src =  value (format ridgun source src)
+
+-- The faults of one source: each diagnostic of its reading at its line and column, or a format that
+-- a second format changes.
+fn :: file faults [String] => Int
+      file faults [] =  0
+      file faults (p:ps) =  (one file faults p (read file p)) + (file faults ps)
+
+fn :: one file faults String String => Int
+      one file faults p src =  (format ridgun source src) ->
+        | o and (list len (diags o)) > 0 => (diags o) fold (k d => k + (said at p (line starts src) d)) 0
+        | o and (formatted (value o)) != (value o) =>
+          echo "{p}: a second format changes it"
+          1
+        | otherwise => 0
+
+fn :: said at String (KeyMap Int Int) Diag => Int
+      said at p starts d =
+        line, col = line and column starts (span_from (diag_span d))
+        echo "{p}:{line}:{col}: {diag_text d}"
+        1
+
+-- n lines in items of five lines each, with a comment line, a comment after code and a blank line.
+fn :: noted source Int => String
+      noted source n =  str join (item list (n / 5) []) ""
+
+fn :: item list Int [String] => [String]
+      item list k acc =
+        | k == 0 => acc
+        | otherwise => item list (k - 1) (["-- item {k}\nfn :: f{k}  Int =>  Int  -- the sum\n      f{k}   x =\n        x  +  {k}\n\n"] :: acc)
+
+fn :: main => ()
+      main =  (cli args) ->
+        | (_:mode:paths) and mode == "files" => echo "{file faults paths} fault(s)"
+        | (_:n:_) => echo (int to str (breaks between (formatted (noted source (str to int n))) 0 (str len (formatted (noted source (str to int n))))))
+        | otherwise => unit checks
+
+fn :: unit checks => ()
+      unit checks =
+        loose = "fn :: f  Int   => Int\n      f   x =   x  +  1\n"
+        tight = "fn :: f Int => Int\n      f x =  x + 1\n"
+        noted = "-- head\nfn :: g Int => Int   -- the sum\n      g x =\n        x + 2\n\n\n\nfn :: h => Int\n      h =  3\n"
+        noted_out = "-- head\nfn :: g Int => Int -- the sum\n      g x =\n        x + 2\n\n\nfn :: h => Int\n      h =  3\n"
+        open = format ridgun source "fn :: k Int => Int\n      k x =  (x + 1\n"
+        e1 = same (formatted loose) tight "spaces made one"
+        e2 = same (formatted (formatted loose)) tight "formatted again"
+        e3 = same (formatted noted) noted_out "comments kept, three blank lines made two"
+        e4 = same (formatted tight) tight "a text in the layout of the print"
+        e5 = check ((list len (diags (format ridgun source loose))) == 0) "a source that reads has no diagnostic"
+        e6 = check ((list len (diags open)) > 0) "a `(` not closed gives a diagnostic"
+        n = e1 + e2 + e3 + e4 + e5 + e6
+        | n == 0 => echo "[PASS] test formatter"
+        | otherwise => echo "[FAIL] test formatter: {n} check(s)"
