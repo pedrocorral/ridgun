@@ -1,0 +1,150 @@
+-- ============================================================
+-- src/main/ridgun/lib/front/meaning/core.ridgun
+-- N, the core tree (03 §5): what stage 4 makes of S. No name is a text: a use of a local is its
+-- number, a call is its symbol, or the symbols the scope allows when the types must choose. Every
+-- choice is a `NMatch`: the clauses of a function match its parameters, alternatives match a
+-- value, guards match nothing and have conditions. No sugar is left: pipes, groups, masks,
+-- `-> v`, the subject before a name and interpolation are calls, lets and matches. A lambda stays
+-- a lambda. Every node has the span of what was written that made it, and a number dense in its
+-- function, given by the last step of stage 4.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: core
+
+import common.id
+import common.span
+
+-- A function: its symbol, its parameters, its body, and the number of its locals.
+type NFn = nfn_sym: Sym, nfn_params: [Local], nfn_body: NExpr, nfn_locals: Int
+
+type NExpr = nx_at: Span, nx_id: Int, nx_is: NKind
+
+-- `NRef`: a function or a constructor as a value. `NCall`: a known name with its operands;
+-- `NApply`: a value applied to operands. `NLetMut`, `NSet`: a local that may be set, and a setting
+-- of it. `NThen`: a value whose result is not used, then the rest. `NPar`: the `||` lines, joined
+-- by the locals they use, and the result. `NRecord`: a record built by its fields; `NUpdate`: a
+-- record with fields changed (`r with f = e`). `NFieldOf`, `NFieldSet`: a field read, a field set.
+-- `NTensor`: a form of tensor with its parts. `NDiscard`: a written `-> ()`. `NScope`: `with
+-- timeout`, `with region`, with its argument and its body. `NError`: what could not be read, said
+-- in a diagnostic where it was found.
+type NKind = NLit Literal | NVar Local | NRef Callee | NCall Callee [NExpr] | NApply NExpr [NExpr] | NLambda [NPat] NExpr | NLet NPat NExpr NExpr | NLetMut Local NExpr NExpr | NSet Local NExpr | NThen NExpr NExpr | NMatch [NExpr] [NArm] | NPar [NBind] NExpr | NTuple [NExpr] | NList [NExpr] | NRecord Sym [NField] | NUpdate NExpr [NField] | NFieldOf NExpr FieldRef | NFieldSet NExpr FieldRef NExpr | NTensor TensorForm [NExpr] | NDiscard NExpr | NScope ScopeKind NExpr NExpr | NError
+
+-- A value written in the source. A text with no code in it is one literal.
+type Literal = LitInt Int | LitReal String | LitRaw String | LitText String
+
+-- A name one declaration has, or the declarations a name shares (stage 5 chooses by types).
+type Callee = CallOne Sym | CallAmong [Sym]
+
+type FieldRef = FieldOne Sym | FieldAmong [Sym]
+
+-- An arm of a match: a pattern for each value matched, a condition, the result.
+type NArm = narm_pats: [NPat], narm_cond: Maybe NExpr, narm_result: NExpr
+
+-- A line of `||`: the pattern it binds and its value.
+type NBind = nbind_pat: NPat, nbind_value: NExpr
+
+-- A field given its value.
+type NField = nfield_ref: FieldRef, nfield_value: NExpr
+
+-- The forms of a tensor: a literal, zeros, a slice, the element `a_ij`, the writing of an element.
+type TensorForm = TensorLiteral | TensorZeros | TensorSlice | TensorElement | TensorWrite
+
+type ScopeKind = ScopeTimeout | ScopeRegion
+
+type NPat = np_at: Span, np_is: PKind
+
+-- `PBind`: a new local. `PCtor`: a constructor and the patterns of its parts. `PCons`: the head
+-- and the rest of a list; `PEmpty`: the empty list. `PAs`: a local for the whole value matched.
+type PKind = PWild | PBind Local | PLit Literal | PCtor Callee [NPat] | PTuple [NPat] | PCons NPat NPat | PEmpty | PAs Local NPat | PError
+
+-- ── The walk of N (03 §9) ──
+-- `n kids`: the direct children of a node, in the order they are evaluated; `n map kids`: the node
+-- with each child replaced by what the function gives of it. Patterns are not children: they are
+-- read by the functions that bind. A pass over N writes the cases it treats and ends with these;
+-- only they may end a match on `NKind` with a catch-all, and they name every kind. Each list is
+-- walked by a function of its own.
+
+fn :: n kids NExpr => [NExpr]
+      n kids (NExpr _ _ k) =  k ->
+        | NLit _ => []
+        | NVar _ => []
+        | NRef _ => []
+        | NCall _ args => args
+        | NApply f args => [f] :: args
+        | NLambda _ b => [b]
+        | NLet _ v rest => [v, rest]
+        | NLetMut _ v rest => [v, rest]
+        | NSet _ v => [v]
+        | NThen a b => [a, b]
+        | NMatch es arms => es :: (n arm kids arms [])
+        | NPar binds r => (n bind values binds []) :: [r]
+        | NTuple es => es
+        | NList es => es
+        | NRecord _ fields => n field kids fields []
+        | NUpdate r fields => [r] :: (n field kids fields [])
+        | NFieldOf r _ => [r]
+        | NFieldSet r _ v => [r, v]
+        | NTensor _ parts => parts
+        | NDiscard e => [e]
+        | NScope _ a b => [a, b]
+        | NError => []
+
+-- The condition of each arm, when it has one, then its result.
+fn :: n arm kids [NArm] [NExpr] => [NExpr]
+      n arm kids [] acc =  list reverse acc
+      n arm kids ((NArm _ (Some c) r):arms) acc =  n arm kids arms ([r, c] :: acc)
+      n arm kids ((NArm _ Nothing r):arms) acc =  n arm kids arms ([r] :: acc)
+
+fn :: n bind values [NBind] [NExpr] => [NExpr]
+      n bind values [] acc =  list reverse acc
+      n bind values ((NBind _ v):bs) acc =  n bind values bs ([v] :: acc)
+
+fn :: n field kids [NField] [NExpr] => [NExpr]
+      n field kids [] acc =  list reverse acc
+      n field kids ((NField _ v):fs) acc =  n field kids fs ([v] :: acc)
+
+fn :: n map kids NExpr (NExpr => NExpr) => NExpr
+      n map kids (NExpr at id k) f =  NExpr at id (n map kind k f)
+
+fn :: n map kind NKind (NExpr => NExpr) => NKind
+      n map kind k f =  k ->
+        | NLit l => NLit l
+        | NVar l => NVar l
+        | NRef c => NRef c
+        | NCall c args => NCall c (n map all args f [])
+        | NApply g args => NApply (f g) (n map all args f [])
+        | NLambda ps b => NLambda ps (f b)
+        | NLet p v rest => NLet p (f v) (f rest)
+        | NLetMut l v rest => NLetMut l (f v) (f rest)
+        | NSet l v => NSet l (f v)
+        | NThen a b => NThen (f a) (f b)
+        | NMatch es arms => NMatch (n map all es f []) (n map arms arms f [])
+        | NPar binds r => NPar (n map binds binds f []) (f r)
+        | NTuple es => NTuple (n map all es f [])
+        | NList es => NList (n map all es f [])
+        | NRecord s fields => NRecord s (n map fields fields f [])
+        | NUpdate r fields => NUpdate (f r) (n map fields fields f [])
+        | NFieldOf r fr => NFieldOf (f r) fr
+        | NFieldSet r fr v => NFieldSet (f r) fr (f v)
+        | NTensor form parts => NTensor form (n map all parts f [])
+        | NDiscard e => NDiscard (f e)
+        | NScope sk a b => NScope sk (f a) (f b)
+        | NError => NError
+
+fn :: n map all [NExpr] (NExpr => NExpr) [NExpr] => [NExpr]
+      n map all [] _ acc =  list reverse acc
+      n map all (x:xs) f acc =  n map all xs f ([f x] :: acc)
+
+fn :: n map arms [NArm] (NExpr => NExpr) [NArm] => [NArm]
+      n map arms [] _ acc =  list reverse acc
+      n map arms ((NArm ps (Some c) r):arms) f acc =  n map arms arms f ([NArm ps (Some (f c)) (f r)] :: acc)
+      n map arms ((NArm ps Nothing r):arms) f acc =  n map arms arms f ([NArm ps Nothing (f r)] :: acc)
+
+fn :: n map binds [NBind] (NExpr => NExpr) [NBind] => [NBind]
+      n map binds [] _ acc =  list reverse acc
+      n map binds ((NBind p v):bs) f acc =  n map binds bs f ([NBind p (f v)] :: acc)
+
+fn :: n map fields [NField] (NExpr => NExpr) [NField] => [NField]
+      n map fields [] _ acc =  list reverse acc
+      n map fields ((NField fr v):fs) f acc =  n map fields fs f ([NField fr (f v)] :: acc)

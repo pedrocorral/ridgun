@@ -1,0 +1,78 @@
+-- ============================================================
+-- src/main/ridgun/lib/front/meaning/types.ridgun
+-- The types of the language as the compiler holds them (03 §3). A written type is read into a
+-- `Type` once, at stage 3, in the scope of its file; no stage holds a type as text. A built-in
+-- type is a symbol as any other, so a type is a symbol with its arguments, a function, a tuple, a
+-- tensor, a variable of the signature in hand, an unknown, or the type of what could not be read.
+-- The file is in front/meaning, the folder of stage 3 that makes the types: front/check, where 03
+-- names it, stands to the right of it (02; docs/compiler/ASSUMPTIONS.md A41).
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: types
+
+import common.id
+
+-- `TCon`: a type symbol and its arguments (`Int`, `[A]` by the symbol of lists, `Maybe Int`, a
+-- record, a union). `TFun`: the parameters and the result. `TTensor`: the element and the
+-- dimensions. `TVar k`: variable k of the signature in hand, fixed in its body. `TMeta`: an unknown,
+-- solved at stage 5. `TError`: the type of what could not be read, said once where it was made.
+type Type = TCon Sym [Type] | TFun [Type] Type | TTuple [Type] | TTensor Type [Dim] | TVar Int | TMeta Meta | TError
+
+-- A dimension of a tensor: a size, or variable k of the signature (`Tensor[U32 * n]`).
+type Dim = DimSize Int | DimVar Int
+
+-- A signature: the types of the parameters, the type of a last parameter that takes all that
+-- follows (`T...`), the result (several results are one tuple), and the number of its variables.
+type Sig = sig_params: [Type], sig_rest: Maybe Type, sig_result: Type, sig_vars: Int
+
+-- A type as text, each symbol by the name `name` gives it: `Maybe (Pair Int Bool)`, `(Int, Bool)`,
+-- `(Int Int => Bool)`, `Tensor[U32 * 4 * v0]`, `v0` for variable 0, `?3.1` for unknown 1 of node
+-- 3, `?l2` for the type of local 2, `!` for the error. An argument with arguments of its own is in
+-- parentheses.
+fn :: type as text (Sym => String) Type => String
+      type as text name (TCon s []) =  name s
+      type as text name (TCon s args) =  (name s) + " " + (str join (arg texts name args []) " ")
+      type as text name (TFun ps r) =  "(" + (str join (arg texts name ps []) " ") + " => " + (type as text name r) + ")"
+      type as text name (TTuple ts) =  "(" + (str join (types as texts name ts []) ", ") + ")"
+      type as text name (TTensor e ds) =  "Tensor[" + (type as text name e) + (dim texts ds "") + "]"
+      type as text _ (TVar k) =  "v{k}"
+      type as text _ (TMeta m) =  meta text m
+      type as text _ TError =  "!"
+
+-- A type standing as an argument: in parentheses when it has arguments of its own.
+fn :: arg text (Sym => String) Type => String
+      arg text name (TCon s []) =  name s
+      arg text name (TCon s (a:as)) =  "(" + (type as text name (TCon s (a:as))) + ")"
+      arg text name (TFun ps r) =  type as text name (TFun ps r)
+      arg text name (TTuple ts) =  type as text name (TTuple ts)
+      arg text name (TTensor e ds) =  type as text name (TTensor e ds)
+      arg text name (TVar k) =  type as text name (TVar k)
+      arg text name (TMeta m) =  type as text name (TMeta m)
+      arg text name TError =  type as text name TError
+
+fn :: arg texts (Sym => String) [Type] [String] => [String]
+      arg texts _ [] acc =  list reverse acc
+      arg texts name (t:ts) acc =  arg texts name ts ([arg text name t] :: acc)
+
+fn :: types as texts (Sym => String) [Type] [String] => [String]
+      types as texts _ [] acc =  list reverse acc
+      types as texts name (t:ts) acc =  types as texts name ts ([type as text name t] :: acc)
+
+fn :: dim texts [Dim] String => String
+      dim texts [] acc =  acc
+      dim texts ((DimSize n):ds) acc =  dim texts ds (acc + " * {n}")
+      dim texts ((DimVar k):ds) acc =  dim texts ds (acc + " * v{k}")
+
+fn :: meta text Meta => String
+      meta text (At n k) =  "?{n}.{k}"
+      meta text (OfLocal (Local l)) =  "?l{l}"
+
+-- A signature as text: its parameters side by side, the last that takes the rest followed by
+-- `...`, then `=>` and the result.
+fn :: sig text (Sym => String) Sig => String
+      sig text name (Sig ps rest r _) =  str join ((arg texts name ps []) :: (rest texts name rest) :: ["=>", type as text name r]) " "
+
+fn :: rest texts (Sym => String) (Maybe Type) => [String]
+      rest texts _ Nothing =  []
+      rest texts name (Some t) =  [(arg text name t) + "..."]

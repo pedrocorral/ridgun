@@ -24,6 +24,7 @@ Stage 4, locals and patterns, and the builders of core (04): one scope of locals
 - [ ] A name bound twice in one pattern is a `Diag`; each binding form pushes its locals for the part it covers
 - [ ] The builders for each row of the table of 04: clauses, guards, alternatives, pipes, lets, `-> ()`, texts, `with`, tensors, `||` lines, `with timeout` and `with region`, lambdas
 - [ ] The verifier of N passes on every function read
+- [ ] `ridgunc dump --stage 4`: the dump of N (front/meaning/dump) of a file, in the dump family of step 1f (moved from TASK-0186)
 - [ ] Tests of each leaf and builder with hand-made inputs, on both targets
 ## Progress log (append-only, newest last)
 - 2026-12-14: created by splitting TASK-0172 (08 step 2) into tasks of a day.

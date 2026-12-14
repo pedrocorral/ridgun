@@ -1,0 +1,156 @@
+-- @tests TS-COMP-061
+-- aspect: result, neighbours, errors, targets
+-- The data of stages 3 and 4 (03 §2, §3, §5): `Type` and `Sig` as text (front/meaning/types), the
+-- table of symbols (front/meaning/symbols), the walk of N (front/meaning/core), the verifier of N
+-- (front/meaning/verify) and the dump of N (front/meaning/dump), each given values made by hand.
+--   result:     each type and signature as text; the numbers of the table; the children of each
+--               form in their order; a function that is right gives no fault; the dump of a
+--               function, every node with its number and its place;
+--   neighbours: a type with no argument, a signature with no parameter, a symbol with no row, a
+--               match arm with no condition, the `||` lines joined by their data;
+--   errors:     a local used where no binding reaches (after its let, in another arm, outside its
+--               lambda), bound twice, outside the count; a symbol of no row (in a call, in a
+--               pattern); a node number given twice; numbers that are not dense;
+--   targets:    tests/runtime/run-core.sh builds these checks for LLVM and for the x86-64 encoder.
+-- Mode `<n>`: a function of n lets in a chain, verified and dumped; prints the number of faults and
+-- the length of the dump (tests/runtime/run-core.sh measures its growth).
+import common.id
+import common.span
+import common.diag
+import front.meaning.types
+import front.meaning.symbols
+import front.meaning.core
+import front.meaning.verify
+import front.meaning.dump
+
+fn :: check Bool String => Int
+      check True _ =  0
+      check False what =
+        echo "[FAIL] {what}"
+        1
+
+fn :: same text String String String => Int
+      same text got want what =  check (got == want) "{what}: got '{got}', want '{want}'"
+
+fn :: same texts [String] [String] String => Int
+      same texts got want what =  check (got == want) "{what}: got {str join got " | "}, want {str join want " | "}"
+
+fn :: nm Sym => String
+      nm (Sym 0) =  "Int"
+      nm (Sym 1) =  "Maybe"
+      nm (Sym 2) =  "Pair"
+      nm (Sym n) =  "S{n}"
+
+fn :: tint => Type
+      tint =  TCon (Sym 0) []
+
+-- A node of number `id` at the bytes `id` to `id + 1`.
+fn :: nx Int NKind => NExpr
+      nx id k =  NExpr (Span (File 1) id (id + 1)) id k
+
+fn :: pat PKind => NPat
+      pat k =  NPat (Span (File 1) 0 1) k
+
+fn :: row SymKind [Slot] => SymInfo
+      row kind words =  SymInfo kind words (Sym 0) Nothing (Sig [] Nothing TError 0) BodySource no attrs (Span (File 1) 0 1)
+
+-- `add _ to _` is symbol 0, `Some _` symbol 1.
+fn :: table => Symbols
+      table =  add symbol (add symbol no symbols (row IsFn [Word "add", Hole, Word "to", Hole])) (row IsCtor [Word "Some", Hole])
+
+fn :: ids [NExpr] => [Int]
+      ids es =  es map (e => nx_id e)
+
+fn :: faults of NFn => [String]
+      faults of f =  (verify n table f) map (d => diag_text d)
+
+fn :: fn of [Local] Int NExpr => NFn
+      fn of params count body =  NFn (Sym 0) params body count
+
+fn :: var Int Int => NExpr
+      var id l =  nx id (NVar (Local l))
+
+fn :: one Int => NExpr
+      one id =  nx id (NLit (LitInt 1))
+
+fn :: types checks => Int
+      types checks =
+        a = same text (type as text nm tint) "Int" "a type with no argument"
+        b = same text (type as text nm (TCon (Sym 1) [TCon (Sym 2) [tint, TVar 0]])) "Maybe (Pair Int v0)" "an argument with arguments, in parentheses"
+        c = same text (type as text nm (TFun [tint, TCon (Sym 1) [tint]] (TTuple [tint, TError]))) "(Int (Maybe Int) => (Int, !))" "a function, a tuple, the error"
+        d = same text (type as text nm (TTensor (TCon (Sym 3) []) [DimSize 4, DimVar 0])) "Tensor[S3 * 4 * v0]" "a tensor and its dimensions"
+        e = same texts [type as text nm (TMeta (At 3 1)), type as text nm (TMeta (OfLocal (Local 2)))] ["?3.1", "?l2"] "the two unknowns"
+        f = same text (sig text nm (Sig [tint, TCon (Sym 1) [tint]] (Some tint) tint 0)) "Int (Maybe Int) Int... => Int" "a signature with a rest"
+        g = same text (sig text nm (Sig [] Nothing tint 0)) "=> Int" "a signature with no parameter"
+        a + b + c + d + e + f + g
+
+fn :: symbols checks => Int
+      symbols checks =
+        t = table
+        a = check ((sym number (next sym no symbols)) == 0 and (sym number (next sym t)) == 2 and (symbol count t) == 2) "the rows are numbered from 0"
+        b = same texts [symbol text t (Sym 0), symbol text t (Sym 1), symbol text t (Sym 5)] ["add _ to _#0", "Some _#1", "#5"] "a symbol as the dumps print it"
+        c = check (found row (symbol of t (Sym 1)) == "Some _" and found row (symbol of t (Sym 2)) == "none") "the row of a symbol, none past the table"
+        a + b + c
+
+fn :: found row (Maybe SymInfo) => String
+      found row (Some info) =  template as text (sym_words info)
+      found row Nothing =  "none"
+
+fn :: kids checks => Int
+      kids checks =
+        m = nx 0 (NMatch [one 1] [NArm [pat PWild] (Some (one 2)) (one 3), NArm [pat PWild] Nothing (one 4)])
+        p = nx 0 (NPar [NBind (pat PWild) (one 1), NBind (pat PWild) (one 2)] (one 3))
+        r = nx 0 (NUpdate (one 1) [NField (FieldOne (Sym 0)) (one 2), NField (FieldOne (Sym 0)) (one 3)])
+        q = nx 0 (NFieldSet (one 1) (FieldOne (Sym 0)) (one 2))
+        a = check ((ids (n kids m)) == [1, 2, 3, 4]) "a match: the values, then each condition and result"
+        b = check ((ids (n kids p)) == [1, 2, 3]) "the `||` lines, then the result"
+        c = check ((ids (n kids r)) == [1, 2, 3] and (ids (n kids q)) == [1, 2]) "an update and a field set"
+        e = check (((n kids (n map kids m (x => nx (nx_id x) NError))) map (x => nx_is x)) == [NError, NError, NError, NError]) "map kids replaces each child, the numbers kept"
+        a + b + c + e
+
+fn :: verify checks => Int
+      verify checks =
+        good = fn of [Local 0] 2 (nx 0 (NLet (pat (PBind (Local 1))) (var 1 0) (nx 2 (NCall (CallOne (Sym 0)) [var 3 1, one 4]))))
+        a = same texts (faults of good) [] "a right function"
+        b = same texts (faults of (fn of [Local 0] 2 (var 0 1))) ["local 1 is used where no binding of it reaches"] "a local with no binding"
+        c = same texts (faults of (fn of [Local 0] 2 (nx 0 (NLet (pat (PBind (Local 0))) (one 1) (var 2 0))))) ["local 0 is bound twice in the function"] "a local bound twice"
+        d = same texts (faults of (fn of [Local 5] 2 (one 0))) ["local 5 is not one of the 2 locals of the function"] "a local outside the count"
+        e = same texts (faults of (fn of [] 0 (nx 0 (NCall (CallOne (Sym 9)) [])))) ["symbol 9 is not a row of the table"] "a call of no row"
+        f = same texts (faults of (fn of [] 0 (nx 0 (NTuple [one 0])))) ["node number 0 is given twice"] "a node number twice"
+        g = same texts (faults of (fn of [] 0 (nx 0 (NTuple [one 5])))) ["the node numbers are not 0 to n - 1: the greatest is 5, with 2 nodes"] "numbers that are not dense"
+        h = same texts (faults of (fn of [Local 0] 2 (nx 0 (NMatch [var 1 0] [NArm [pat (PBind (Local 1))] Nothing (var 2 1), NArm [pat PWild] Nothing (var 3 1)])))) ["local 1 is used where no binding of it reaches"] "the local of an arm in the next arm"
+        i = same texts (faults of (fn of [] 2 (nx 0 (NThen (nx 1 (NLet (pat (PBind (Local 1))) (one 2) (var 3 1))) (var 4 1))))) ["local 1 is used where no binding of it reaches"] "a local after its let"
+        j = same texts (faults of (fn of [] 3 (nx 0 (NPar [NBind (pat (PBind (Local 1))) (var 1 2), NBind (pat (PBind (Local 2))) (one 2)] (var 3 1))))) [] "the `||` lines joined by their data"
+        k = same texts (faults of (fn of [] 2 (nx 0 (NThen (nx 1 (NLambda [pat (PBind (Local 1))] (var 2 1))) (var 3 1))))) ["local 1 is used where no binding of it reaches"] "a parameter of a lambda outside it"
+        l = same texts (faults of (fn of [] 2 (nx 0 (NMatch [one 1] [NArm [pat (PCtor (CallOne (Sym 9)) [pat (PBind (Local 1))])] Nothing (var 2 1)])))) ["symbol 9 is not a row of the table"] "a constructor of no row in a pattern"
+        a + b + c + d + e + f + g + h + i + j + k + l
+
+fn :: dump checks => Int
+      dump checks =
+        f = fn of [Local 0] 2 (nx 0 (NLet (pat (PBind (Local 1))) (var 1 0) (nx 2 (NCall (CallOne (Sym 0)) [var 3 1, one 4]))))
+        g = fn of [Local 0] 2 (nx 0 (NMatch [var 1 0] [NArm [pat (PCtor (CallAmong [Sym 0, Sym 1]) [pat (PBind (Local 1))])] (Some (var 2 1)) (nx 3 (NLit (LitText "x")))]))
+        a = same text (dump n table f) "fn add _ to _#0 (l0) locals 2 = (let l1 (var l0)^1@1-2 (call add _ to _#0 (var l1)^3@3-4 (lit 1)^4@4-5)^2@2-3)^0@0-1" "a let and a call"
+        b = same text (dump n table g) "fn add _ to _#0 (l0) locals 2 = (match [ (var l0)^1@1-2] (arm (<add _ to _#0 | Some _#1> l1) if (var l1)^2@2-3 => (lit \"x\")^3@3-4))^0@0-1" "a match, a shared name, a condition"
+        a + b
+
+-- A function of n lets in a chain: `l(k+1) = l(k) + 1`, the last local its result.
+fn :: chain Int => NFn
+      chain n =  fn of [Local 0] (n + 1) (chain from n n (var (2 * n) n))
+
+fn :: chain from Int Int NExpr => NExpr
+      chain from 0 _ acc =  acc
+      chain from k n acc =  chain from (k - 1) n (nx (2 * k - 2) (NLet (pat (PBind (Local k))) (nx (2 * k - 1) (NCall (CallOne (Sym 0)) [])) acc))
+
+fn :: main => ()
+      main =  (cli args) ->
+        | (_:n:_) => sized (chain (str to int n))
+        | otherwise => unit checks
+
+fn :: sized NFn => ()
+      sized f =  echo "{list len (verify n table f)} {str len (dump n table f)}"
+
+fn :: unit checks => ()
+      unit checks =
+        n = types checks + symbols checks + kids checks + verify checks + dump checks
+        | n == 0 => echo "[PASS] test core"
+        | otherwise => echo "[FAIL] test core: {n} check(s)"

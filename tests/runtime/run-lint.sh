@@ -47,7 +47,7 @@ done
 # context
 lib=src/main/ridgun/lib
 timeout 300 "$ridgunc" lint --root "$lib" $(find "$lib" -name '*.ridgun' | sort) src/main/ridgun/ridgunc/main.ridgun > "$tmp/self.txt" 2>&1
-fresh='/lib/front/read/(token|lexer|layout|surface|cursor|parser|print|dump|compose)\.ridgun:|/lib/driver/(dumps|report|lints)\.ridgun:|/lib/tools/lint\.ridgun:|/lib/common/(id|span|diag|graph|compose)\.ridgun:'
+fresh='/lib/front/read/(token|lexer|layout|surface|cursor|parser|print|dump|compose)\.ridgun:|/lib/front/meaning/(types|symbols|core|verify|dump)\.ridgun:|/lib/driver/(dumps|report|lints)\.ridgun:|/lib/tools/lint\.ridgun:|/lib/common/(id|span|diag|graph|compose)\.ridgun:'
 # The findings of a rule that the design itself breaks are held by their count below, over every
 # file, and not here (FINDINGS E76: 09 puts `Out`, which holds a `Diag`, on level 1).
 designed='^breaks rule F3 '
