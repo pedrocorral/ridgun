@@ -1335,6 +1335,12 @@ fn :: llvm fuse progs [RNativeFn] (KeyMap String Bool) [RNativeInstr] => [RNativ
       llvm fuse progs ((NativeFn _ _ _ _ ins):fs) seen acc =
         llvm fuse progs next fs (llvm fuse progs in ins seen acc)
 
+-- The name of an LLVM module, its first line: `llc` gives the object it makes a symbol FILE with
+-- this name, and not the name of the file the IR is read from, which for a program built in one
+-- file has the number of the process in it: the same input gives the same bytes.
+fn :: llvm module name String => String
+      llvm module name name =  "source_filename = \"" + name + "\"\n"
+
 -- The head of an LLVM module: the layout and the triple of the target (ADR-0032 rule 4).
 fn :: llvm module head RTarget => String
       llvm module head tg =  "target datalayout = \"" + (target layout tg) + "\"\ntarget triple = \"" + (target triple tg) + "\"\n\n"
@@ -1531,9 +1537,9 @@ fn :: llvm text decls [RLlFn] (KeyMap String Bool) [String] => [String]
       llvm text decls [] _ acc =  acc
       llvm text decls ((LlFn _ _ _ _ defs _ _ _):rs) seen acc =  llvm text decls next rs (llvm text decls of defs seen acc)
 
-fn :: llvm part join String String [RLlFn] [String] => String
-      llvm part join head own fns decls =
-        join str tree ([head] :: decls :: (llvm text decls fns MapEmpty []) :: ["\n", own] :: (llvm fn texts fns []) :: ["!0 = !{{}}\n"])
+fn :: llvm part join String String String [RLlFn] [String] => String
+      llvm part join name head own fns decls =
+        join str tree ([llvm module name name, head] :: decls :: (llvm text decls fns MapEmpty []) :: ["\n", own] :: (llvm fn texts fns []) :: ["!0 = !{{}}\n"])
 
 fn :: llvm decl params Int String => String
       llvm decl params n acc =
@@ -1584,9 +1590,10 @@ fn :: llvm own seen [RLlFn] (KeyMap String Bool) => KeyMap String Bool
 -- The text of a part: `head` (what every part has, then what this part has before its
 -- functions), the declarations its functions need, the functions.
 -- `own_calls`: the functions the text `own` names (page 0 names the entry and the dispatchers).
-fn :: llvm part text String String [Int] [RLlFn] (KeyMap String Int) Bool => String
-      llvm part text head own own_calls fns fn_decls own_miscs =
-        llvm part join head own fns (llvm part needs fns fn_decls own_miscs (llvm call needs own_calls fn_decls ((llvm own seen fns MapEmpty), [])))
+-- A part of the IR, by its name: the name of the file and of the module are one.
+fn :: llvm ir part String String String [Int] [RLlFn] (KeyMap String Int) Bool => RIrPart
+      llvm ir part name head own own_calls fns fn_decls own_miscs =
+        IrPart name (llvm part join name head own fns (llvm part needs fns fn_decls own_miscs (llvm call needs own_calls fn_decls ((llvm own seen fns MapEmpty), []))))
 
 fn :: llvm part of String Int => Int
       llvm part of name parts =  (siphash13 range low "ridgun llvm part" name 0 (str len name)) % parts
@@ -1655,25 +1662,25 @@ type RLlvmIr = LlvmOne String | LlvmParts [RIrPart]
 fn :: llvm part files [RLlFn] Int Int String (KeyMap String Int) [RIrPart] => [RIrPart]
       llvm part files recs k parts head fn_decls acc =
         | k >= parts => list reverse acc
-        | otherwise => llvm part files recs (k + 1) parts head fn_decls ([IrPart ("part" + (int to str k)) (llvm part text head "" [] (llvm part fns recs k parts []) fn_decls False)] :: acc)
+        | otherwise => llvm part files recs (k + 1) parts head fn_decls ([llvm ir part ("part" + (int to str k)) head "" [] (llvm part fns recs k parts []) fn_decls False] :: acc)
 
 -- `one_file`: the driver asks for one text whatever the size (RIDGUN_ONE_FILE, RIDGUN_KEEP_IR).
 fn :: llvm ir sized [RLlFn] (KeyMap String Int) [String] String String String [Int] Int String Bool Int => RLlvmIr
       llvm ir sized recs fn_decls fuse_chunks cpu_ir triple page0 page_fids rlen resc one_file size =
         | size < llvm one file limit or one_file =>
-          LlvmOne (join str tree ([triple, page0, "@__rg_rodata = private unnamed_addr constant [{rlen} x i8] c\"{resc}\", align 16\n\n"] :: (llvm text defs recs MapEmpty []) :: ["\n", join str tree (llvm inline helper lines), "\n", join str tree (llvm helper declaration lines), "\n"] :: fuse_chunks :: [cpu_ir, "\n"] :: (llvm fn texts recs []) :: ["!0 = !{{}}\n"]))
+          LlvmOne (join str tree ([llvm module name "program", triple, page0, "@__rg_rodata = private unnamed_addr constant [{rlen} x i8] c\"{resc}\", align 16\n\n"] :: (llvm text defs recs MapEmpty []) :: ["\n", join str tree (llvm inline helper lines), "\n", join str tree (llvm helper declaration lines), "\n"] :: fuse_chunks :: [cpu_ir, "\n"] :: (llvm fn texts recs []) :: ["!0 = !{{}}\n"]))
         | otherwise =>
           parts = llvm part count (list len recs) llvm parts least
           common = join str tree ([triple] :: (llvm shared helper lines (llvm inline helper lines) []) :: ["\n"] :: (llvm helper declaration lines) :: ["\n", llvm fuse declares fuse_chunks])
           extern_head = common + "@__rg_rodata = external constant [0 x i8]\n"
           -- The data of the program is a part of its own: it changes with any text of the
           -- program, and it is small.
-          data_part = IrPart "partdata" (llvm part text common (join str tree ([page0, "@__rg_rodata = unnamed_addr constant [{rlen} x i8] c\"{resc}\", align 16\n\n"] :: (llvm text defs recs MapEmpty []))) page_fids [] fn_decls False)
+          data_part = llvm ir part "partdata" common (join str tree ([page0, "@__rg_rodata = unnamed_addr constant [{rlen} x i8] c\"{resc}\", align 16\n\n"] :: (llvm text defs recs MapEmpty []))) page_fids [] fn_decls False
           -- the fused loops and processor operations: their entries are external as written
           own0 = join str tree ((list drop fuse_chunks 1) :: [cpu_ir, "\n"])
-          first_part = IrPart "part0" (llvm part text extern_head own0 [] (llvm part fns recs 0 parts []) fn_decls True)
+          first_part = llvm ir part "part0" extern_head own0 [] (llvm part fns recs 0 parts []) fn_decls True
           inl = llvm inl fns recs []
-          inl_part = IrPart "inl.ll" (llvm part text extern_head (join str tree (llvm inl wrapper decls inl [])) [] inl fn_decls False)
+          inl_part = llvm ir part "inl.ll" extern_head (join str tree (llvm inl wrapper decls inl [])) [] inl fn_decls False
           LlvmParts ([data_part, first_part] :: (llvm part files recs 1 parts extern_head fn_decls []) :: [inl_part])
 
 fn :: llvm ir of RNativeProg String Bool => RLlvmIr

@@ -5,7 +5,10 @@
 # runs the outside tools and keeps the cache of executables.
 #   result:     the unit checks of driver/ (src/test/ridgun/test driver.ridgun) pass, and a program
 #               built through the driver prints what it must;
-#   targets:    both on LLVM (x86_64-linux) and on the pure x86-64 encoder (x86_64-elf);
+#   targets:    both on LLVM (x86_64-linux) and on the pure x86-64 encoder (x86_64-elf), and on each
+#               two builds of one program, by two processes, are the same bytes (STONE law 5; up to
+#               1.1.68.52 the LLVM build had the name of its file of IR, with the number of the
+#               process, in the program: FINDINGS E75);
 #   errors:     an unknown target and a program without `main` stop the build with their message;
 #   context:    RIDGUN_KEEP_IR keeps the IR as one file; RIDGUN_RUNTIME=old builds on the old blob;
 #               a library bundle (`build --lib`) is written by the driver;
@@ -41,6 +44,8 @@ for target in x86_64-linux x86_64-elf; do
   RIDGUN_NO_CACHE=1 timeout 300 "$ridgunc" build hello.ridgun -o "h-$target" --quiet --target "$target" > "h-$target.log" 2>&1
   out=$(timeout 30 "./h-$target" 2>&1)
   if [ "$out" = "42" ]; then ok "a program built through the driver prints 42 ($target)"; else bad "a program ($target): $(head -c 300 "h-$target.log") $out"; fi
+  RIDGUN_NO_CACHE=1 timeout 300 "$ridgunc" build hello.ridgun -o "h2-$target" --quiet --target "$target" > "h2-$target.log" 2>&1
+  if [ -s "h-$target" ] && cmp -s "h-$target" "h2-$target"; then ok "two builds of one program are the same bytes ($target)"; else bad "two builds of one program ($target): $(cmp "h-$target" "h2-$target" 2>&1 | head -c 200)"; fi
 done
 
 # ── errors ────────────────────────────────────────────────────

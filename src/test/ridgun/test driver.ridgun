@@ -36,6 +36,11 @@ fn :: part text [RIrPart] String => String
         | name == wanted => text
         | otherwise => part text rest wanted
 
+-- Every part begins with the name of its module, the name of its file.
+fn :: parts named [RIrPart] => Bool
+      parts named [] =  True
+      parts named ((IrPart name text):rest) =  (str starts with text ("source_filename = \"" + name + "\"\n")) and (parts named rest)
+
 fn :: parts of RLlvmIr => [RIrPart]
       parts of (LlvmOne _) =  []
       parts of (LlvmParts ps) =  ps
@@ -69,10 +74,11 @@ fn :: main => ()
         e12 = assert true ((str starts with n1 "/c/") and (str slice n1 ((str len n1) - 19) (str len n1)) == ".x86_64-linux..llvm") "the name is in the folder and ends with the target, the runtime and the tools"
         e13 = assert true ((not (exe cache copy "" "/nowhere/x")) and (exe cache keep "" "x" 3) == 3 and (exe cache keep "/nowhere/c" "x" 1) == 1) "nothing is copied or kept without a name, or for a failed build"
         -- the IR as a value
-        e14 = assert true (str starts with (one text (ir at 0 False)) "T\nP\n") "a small program is one text: the head, then the entries"
-        e15 = assert true ((part names (ir at 0 True)) == [] and (str starts with (one text (ir at 999999999 True)) "T\nP\n")) "asked as one file, a large program is one text"
+        e14 = assert true (str starts with (one text (ir at 0 False)) "source_filename = \"program\"\nT\nP\n") "a small program is one text: its name, the head, then the entries"
+        e15 = assert true ((part names (ir at 0 True)) == [] and (str starts with (one text (ir at 999999999 True)) "source_filename = \"program\"\nT\nP\n")) "asked as one file, a large program is one text"
         names = part names (ir at 999999999 False)
         e16 = assert true (names == ["partdata"] :: (numbered parts 0 llvm parts least []) :: ["inl.ll"]) "a large program is partdata, part0 to the last part, and inl.ll"
+        e19 = assert true (parts named (parts of (ir at 999999999 False))) "each part names its module as its file is named, so the program does not hold the name of a file of the build"
         -- the files the driver writes
         dir = "/tmp/__rg_test_driver_" + (int to str (sys getpid))
         big = ir at 999999999 False
@@ -81,7 +87,7 @@ fn :: main => ()
         write llvm ir (LlvmOne "one text\n") (dir + "/one.ll") "" (dir + "/kept.ll")
         e18 = assert true ((read file (dir + "/one.ll")) == "one text\n" and (read file (dir + "/kept.ll")) == "one text\n") "one text is written, and kept where RIDGUN_KEEP_IR says"
         shell exec ("rm -rf \"" + dir + "\"") -> ()
-        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18)
+        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19)
 
 fn :: report Int => ()
       report 0 =  echo "[PASS] test driver"

@@ -32,7 +32,12 @@ automated_in:
   compiler, target, runtime, tools) changes it; a second build is the file the first kept, in under
   half its time; nothing is kept without a name or for a failed build.
 - The IR of the LLVM back end is a value: a small program is one text; a large one is `partdata`,
-  `part0` … and `inl.ll`; the driver writes each where the build script reads it.
+  `part0` … and `inl.ll`; the driver writes each where the build script reads it. Each module begins
+  with its name (`source_filename`): `program` for one text, the name of its file for a part.
+- The same input, the same bytes (STONE law 5): the program of two functions built twice without the
+  cache, by two processes, is the same file on `x86_64-linux` and on `x86_64-elf`. Up to 1.1.68.52 the
+  LLVM build of one text gave its object the name of the file of the IR, with the number of the
+  process in it (FINDINGS E75).
 - Errors: an unknown target and a program without `main` stop the build with their message, and
   write no file.
 - Memory: the build of the unit checks stays under 1.25 GB of peak resident memory.
@@ -41,3 +46,5 @@ automated_in:
 - The run of `opt`/`llc` on the parts of a large program (3 MB of IR or more): the build script is the
   same as before and the gate builds the compiler itself, which takes that path.
 - A host without LLVM: the gate runs where the tools are installed.
+- Two builds of a large program (parts) compared byte for byte: the gate builds the compiler three
+  times and compares the last two (the fixed point).
