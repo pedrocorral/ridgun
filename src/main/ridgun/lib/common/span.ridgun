@@ -9,28 +9,31 @@
 module :: span
 
 import common.id
+import common.map
 
 -- The bytes from `span_from` to the byte before `span_to` of the file `span_file`.
 type Span = span_file: File, span_from: Int, span_to: Int
 
--- The byte where each line of a text starts: 0, and each byte after a newline.
-fn :: line starts String => [Int]
-      line starts text =  newline starts (tensor to list (tensor from str text)) 0 [0]
+-- The byte where each line of a text starts, with the number of the line from 1: byte 0 starts
+-- line 1, and each byte after a newline the next line. A map by the byte, so that the line of a
+-- byte is one search (`key map at most`) and not a walk over the lines before it: the walk made
+-- the lines of k diagnostics in a file of n lines cost k times n.
+fn :: line starts String => KeyMap Int Int
+      line starts text =  newline starts (tensor to list (tensor from str text)) 0 2 (key map put MapEmpty 0 1)
 
-fn :: newline starts [Int] Int [Int] => [Int]
-      newline starts [] _ acc =  list reverse acc
-      newline starts (b:bs) i acc =
-        | b == 10 => newline starts bs (i + 1) ([i + 1] :: acc)
-        | otherwise => newline starts bs (i + 1) acc
+fn :: newline starts [Int] Int Int (KeyMap Int Int) => KeyMap Int Int
+      newline starts [] _ _ acc =  acc
+      newline starts (b:bs) i k acc =
+        | b == 10 => newline starts bs (i + 1) (k + 1) (key map put acc (i + 1) k)
+        | otherwise => newline starts bs (i + 1) k acc
 
 -- The line and the column, both from 1, of a byte of a text whose lines start at `starts`. The
 -- column counts bytes.
-fn :: line and column [Int] Int => Int Int
-      line and column [] at =  (1, at + 1)
-      line and column (first:rest) at =  line in rest at 1 first
+fn :: line and column (KeyMap Int Int) Int => Int Int
+      line and column starts at =  line from (key map at most starts at) at
 
-fn :: line in [Int] Int Int Int => Int Int
-      line in [] at k start =  (k, at - start + 1)
-      line in (s:ss) at k start =
-        | s > at => (k, at - start + 1)
-        | otherwise => line in ss at (k + 1) s
+-- The line that starts at or before the byte. A table of `line starts` always holds byte 0, so no
+-- start is found only for a byte before the text, counted as line 1 is.
+fn :: line from (Maybe (Int, Int)) Int => Int Int
+      line from (Some (start, k)) at =  (k, at - start + 1)
+      line from Nothing at =  (1, at + 1)

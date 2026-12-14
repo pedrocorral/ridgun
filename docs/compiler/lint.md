@@ -131,7 +131,7 @@ A rule is a row of `lint rules`: its name (01) and a function from the files to 
 | `any call named` | 719 | True when a call begins with one of the names given. | |
 | `constructor of` | 724 | The name a node is; none for any other shape. | |
 | `arms of` | 737 | The options of a match; none for any other shape. | |
-| `lists forwards` | 756 | No function calls itself with a list made longer at its end, `x :: [y]` (01 A3): the list is copied whole at each call, so building it costs the square of its length. A call of the function itself is a call whose words begin with the words its name begins with (a name that starts with a hole is not read); the list made longer is an argument of that row, a group whose row ends with `::` and a list. | |
+| `lists forwards` | 756 | No function calls itself with a list made longer at its end, `x :: [y]` (01 A3): a list is built by putting in front and reversing once, whether or not the list the call is given is its own to make longer in place (ASSUMPTIONS A32). A call of the function itself is a call whose words begin with the words its name begins with (a name that starts with a hole is not read); the list made longer is an argument of that row, a group whose row ends with `::` and a list. | |
 | `files appending` | 759 | `functions appending` over the functions of each file. | |
 | `functions appending` | 763 | A3 over the clauses of each function, with its own name. | |
 | `lead words` | 768 | The words a name begins with, up to its first hole or mark. | |

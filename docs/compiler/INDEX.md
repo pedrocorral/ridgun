@@ -23,7 +23,7 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `repr.md` | `src/main/ridgun/lib/common/repr.ridgun` | 26 | How a value is laid out in a word and on the heap, and the codes the runtime routines read (ADR-0032): what the lowering and every back end share |
 | `rtentries.md` | `src/main/ridgun/lib/back/runtime/rtentries.ridgun` | 17 | The numbers of the entries of the runtime that the back ends call: the slots of the jump table of x86-64 and ARM64, the exports of WebAssembly (FINDINGS E12) |
 | `names.md` | `src/main/ridgun/lib/common/names.ridgun` | 36 | The words on names that stand on the map by text: sets of names, places of names, names in order, the parts of a name |
-| `map.md` | `src/main/ridgun/lib/common/map.ridgun` | 13 | The one map from a key to a value (`KeyMap K V`, a level tree in the order of the keys): every table by name (`KeyMap String V`) or by number (`KeyMap Int V`) |
+| `map.md` | `src/main/ridgun/lib/common/map.ridgun` | 15 | The one map from a key to a value (`KeyMap K V`, a level tree in the order of the keys): every table by name (`KeyMap String V`) or by number (`KeyMap Int V`) |
 | `id.md` | `src/main/ridgun/lib/common/id.ridgun` | 3 | The numbers that name files, symbols, locals and unknown types (03 §1), each its own type |
 | `span.md` | `src/main/ridgun/lib/common/span.ridgun` | 4 | The place of what was written: a file and a range of bytes; line and column from the starts of the lines |
 | `diag.md` | `src/main/ridgun/lib/common/diag.ridgun` | 16 | One diagnostic for every stage (02): kind, code, span, holder, text, notes; `ice`; the printed text of ADR-0035 |

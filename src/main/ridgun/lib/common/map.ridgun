@@ -45,6 +45,20 @@ fn :: key map get (KeyMap K V) K V => V
         | s < k => key map get l s none
         | otherwise => key map get r s none
 
+-- The entry with the greatest key that is not above `s`, or `Nothing` when every key is above it:
+-- in a map of the starts of ranges, the range that holds `s`. One descent, as `find`.
+fn :: key map at most (KeyMap K V) K => Maybe (K, V)
+      key map at most MapEmpty _ =  Nothing
+      key map at most (MapNode _ k v l r) s =
+        | s == k => Some (k, v)
+        | s < k => key map at most l s
+        | otherwise => key map below or (key map at most r s) k v
+
+-- The entry found on the right of a node, or the node itself when none is.
+fn :: key map below or (Maybe (K, V)) K V => Maybe (K, V)
+      key map below or (Some found) _ _ =  Some found
+      key map below or Nothing k v =  Some (k, v)
+
 fn :: key map size (KeyMap K V) Int => Int
       key map size MapEmpty n =  n
       key map size (MapNode _ _ _ l r) n =  key map size r (key map size l (n + 1))

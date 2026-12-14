@@ -42,6 +42,9 @@ and the components of a cycle of n nodes.
 | AC-14 | neighbours | `then` and `gather` of results with diagnostics | the value of the last step; the diagnostics in the order of the steps and of the list (a `then` that put them the other way round fails it) |
 | AC-15 | result | `give`, `each`, `flat` | a plain function on the value, the diagnostics kept; every item; the lists in order |
 | AC-16 | result | `until stable` from a value that moves and from one that does not; 100 000 steps | stops where the measure stays; the value given back; no stack grows with the steps |
+| AC-17 | result, errors | `key map at most` at a key, between two keys, past the last, below the first, in an empty map (e28, e29; 1.1.68.48) | the key itself; the greatest key below; the last; nothing; nothing |
+| AC-18 | result | the line of byte 24 995 of 5 000 lines of five bytes (e30) | line 5 000, column 1; 5 001 starts |
+| AC-19 | speed | k diagnostics of one file of n lines printed with their lines (`ridgunc lint`, TS-COMP-060 AC-11) | grows as n: one search for each diagnostic, not a walk of the lines (FINDINGS B42) |
 
 Not covered here: the use of these types by the stages (step 0.2b and later carry their own
 cases); other targets than the two above.

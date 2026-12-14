@@ -28,7 +28,7 @@ type Note = Note Span String
 type Diag = diag_severity: Severity, diag_code: String, diag_span: Span, diag_holder: String, diag_text: String, diag_notes: [Note]
 
 -- A file as a diagnostic names it: its path and the starts of its lines.
-type SourceText = source_path: String, source_starts: [Int]
+type SourceText = source_path: String, source_starts: KeyMap Int Int
 
 -- An error of the program.
 fn :: error at RErrKind Span String String => Diag

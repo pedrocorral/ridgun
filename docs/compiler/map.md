@@ -39,27 +39,29 @@ compiler was not faster than with the text alone, for any number, also one numbe
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `key map has` | 56 | True when the map has the key. | One search: at each node `==`, then `<`, then one side; tail call. Its own descent, not `find`: see "A missing key is `Nothing`". |
+| `key map has` | 70 | True when the map has the key. | One search: at each node `==`, then `<`, then one side; tail call. Its own descent, not `find`: see "A missing key is `Nothing`". |
 | `key map get` | 41 | Gives the value of the key, or the third argument (`none`) when the map does not have it. | Its own descent (see "A missing key is `Nothing`"). The caller cannot tell a missing key from a key whose value is `none`: a value for a missing key, which 01 rule 5 forbids. Only the stages written before 08 use it; the ratchet "a value for a missing key" counts their calls (120 in 1.1.68.25) and each goes when its stage is written again (steps 1 to 4). |
 | `key map find` | 28 | Gives `Some` the value of the key, or `Nothing` when the map does not have it. The one search of the map. | At each node `==`, then `<`, then one side; tail call. It asks for no value for a missing key. |
-| `key map size` | 48 | Gives the number of names of the map added to the number `n` (give 0 for the size). | Walks every node. Waits on the left side; the call on the right side is a tail call. |
+| `key map at most` | 50 | Gives `Some` the entry with the greatest key not above the one given, or `Nothing` when every key is above it (and in an empty map). In a map of the starts of ranges, the range that holds a value: the line of a byte (`common/span`, 1.1.68.48). | One descent, as `find`: a key above the node goes right and keeps the node as the answer if the right side has none (`key map below or`). Tail call on the left; on the right it waits for the side. |
+| `key map below or` | 58 | The entry found on the right side, or the node itself when none was found. | |
+| `key map size` | 62 | Gives the number of names of the map added to the number `n` (give 0 for the size). | Walks every node. Waits on the left side; the call on the right side is a tail call. |
 
 ## Writing
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `key map put` | 106 | Gives the map with the name set to the value. A name already there gets the new value, in a node with the same height and sides. A new name becomes a node of height 1 at the place of an empty side, and each node on the way up is made again with `key map level`. | Not a tail call: the node is built after the recursive call. Depth = height of the tree. Builds the path from the root again; the map given stays as it was. |
-| `key map put first` | 116 | Gives the map as it is when it has the name (the value the name has stays). Else `key map put`. | A name already there costs one search (`key map has`) and builds no node. A new name costs that search and then the walk of `key map put`. The comment: the set of the words of a function gets the same word many times. |
+| `key map put` | 120 | Gives the map with the name set to the value. A name already there gets the new value, in a node with the same height and sides. A new name becomes a node of height 1 at the place of an empty side, and each node on the way up is made again with `key map level`. | Not a tail call: the node is built after the recursive call. Depth = height of the tree. Builds the path from the root again; the map given stays as it was. |
+| `key map put first` | 130 | Gives the map as it is when it has the name (the value the name has stays). Else `key map put`. | A name already there costs one search (`key map has`) and builds no node. A new name costs that search and then the walk of `key map put`. The comment: the set of the words of a function gets the same word many times. |
 
 ## Keeping the tree level
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `key map height` | 65 | Gives the height kept in a node; 0 for the empty map. | Reads one field. |
-| `key map node` | 75 | Builds a node over two sides: its height is 1 + the height of the higher side. | Does not turn anything: the caller gives two sides that are level with each other. |
-| `key map taller` | 69 | Gives the larger of two numbers. | |
-| `key map level` | 100 | Builds a node over two sides of which one grew by one: takes the height of the left side minus the height of the right side and goes on with `key map level by`. | |
-| `key map level by` | 92 | With a difference above 1: `key map turn right`. Below -1: `key map turn left`. Else `key map node`. | |
-| `key map turn right` | 80 | The left side is two higher. When the right side of the left node is higher than its left side, that inner node becomes the top (a double turn). Otherwise the left node becomes the top (a single turn). A left side that is empty gives a plain `key map node`. | Builds two or three nodes. |
-| `key map turn left` | 86 | The mirror of `key map turn right`: the right side is two higher. When the left side of the right node is higher than its right side, that inner node becomes the top. Otherwise the right node becomes the top. A right side that is empty gives a plain `key map node`. | Builds two or three nodes. |
+| `key map height` | 79 | Gives the height kept in a node; 0 for the empty map. | Reads one field. |
+| `key map node` | 89 | Builds a node over two sides: its height is 1 + the height of the higher side. | Does not turn anything: the caller gives two sides that are level with each other. |
+| `key map taller` | 83 | Gives the larger of two numbers. | |
+| `key map level` | 114 | Builds a node over two sides of which one grew by one: takes the height of the left side minus the height of the right side and goes on with `key map level by`. | |
+| `key map level by` | 106 | With a difference above 1: `key map turn right`. Below -1: `key map turn left`. Else `key map node`. | |
+| `key map turn right` | 94 | The left side is two higher. When the right side of the left node is higher than its left side, that inner node becomes the top (a double turn). Otherwise the left node becomes the top (a single turn). A left side that is empty gives a plain `key map node`. | Builds two or three nodes. |
+| `key map turn left` | 100 | The mirror of `key map turn right`: the right side is two higher. When the left side of the right node is higher than its right side, that inner node becomes the top. Otherwise the right node becomes the top. A right side that is empty gives a plain `key map node`. | Builds two or three nodes. |
 

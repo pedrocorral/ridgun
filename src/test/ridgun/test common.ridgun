@@ -4,8 +4,9 @@
 -- common/map with a number and with a text for key, common/id, common/span, common/diag, the
 -- components of common/graph, and the combiners of common/compose (09 §2).
 --   result:     each function gives what it must for values written by hand;
---   errors:     a key that is not there gives the value asked for its absence; an internal
---               error and an error stop the build, a warning does not;
+--   errors:     a key that is not there gives the value asked for its absence; no entry at most
+--               a key below the first or in an empty map; an internal error and an error stop the
+--               build, a warning does not;
 --   neighbours: the map by number and the map by text are one map: the same functions, the same
 --               answers for the same order of keys; the diagnostics of the combiners keep the order
 --               of the steps that gave them.
@@ -77,7 +78,7 @@ fn :: unit checks => ()
         e7 = assert true ((file number (File 4)) == 4 and (sym number (Sym 7)) == 7 and (local number (Local 0)) == 0) "each number is read back"
         -- spans
         starts = line starts "ab\ncd\n\nx"
-        e8 = assert true (starts == [0, 3, 6, 7]) "the lines start at 0 and after each newline"
+        e8 = assert true ((key map find starts 0) == (Some 1) and (key map find starts 3) == (Some 2) and (key map find starts 6) == (Some 3) and (key map find starts 7) == (Some 4) and (key map size starts 0) == 4) "the lines start at 0 and after each newline, each with its number"
         l1, c1 = line and column starts 0
         l2, c2 = line and column starts 4
         l3, c3 = line and column starts 7
@@ -89,7 +90,7 @@ fn :: unit checks => ()
         d = with note (error at ErrType place "function 'f'" "undefined variable 'x'") (Span (File 2) 0 1) "declared here"
         e11 = assert true ((diag_text d) == "undefined variable 'x'" and (list len (diag_notes d)) == 1 and (stops build d)) "an error holds its text and its notes, and stops the build"
         e12 = assert true ((stops build (ice "lower" place "no slot")) and not (stops build (warning at place "unused"))) "an internal error stops the build, a warning does not"
-        files = key map put (key map put MapEmpty 1 (SourceText "a.ridgun" starts)) 2 (SourceText "b.ridgun" [0])
+        files = key map put (key map put MapEmpty 1 (SourceText "a.ridgun" starts)) 2 (SourceText "b.ridgun" (line starts ""))
         e13 = assert true ((diag lines files d) == ["type error at a.ridgun:2:1 in function 'f': undefined variable 'x'", "  note at b.ridgun:1:1: declared here"]) "an error prints as ADR-0035 says, with its notes"
         e19 = assert true ((diag lines files (error at ErrSyntax (Span (File 1) 7 8) "" "unexpected end")) == ["syntax error at a.ridgun:4:1: unexpected end"]) "an error held by nothing has no holder"
         e20 = assert true ((diag lines files (ice "lower" (Span (File 9) 0 0) "no slot")) == ["internal error of the compiler in lower at (internal error of the compiler in diag: no file 9): no slot"]) "an internal error names its stage; a file not in the table is said, not guessed"
@@ -116,7 +117,19 @@ fn :: unit checks => ()
         e25 = assert true (([1, 2, 3] each (x => x * 2)) == [2, 4, 6] and (flat [[1], [], [2, 3]]) == [1, 2, 3] and (flat []) == []) "each applies to every item; flat joins the lists in order"
         e26 = assert true ((0 until stable toward five by (x => x)) == 5 and (9 until stable toward five by (x => x)) == 9) "until stable steps until the measure stays, and a value already stable is given back"
         e27 = assert true ((0 until stable toward many by (x => x)) == 100000) "until stable takes 100 000 steps in a loop of constant depth"
-        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27)
+        -- the entry at most a key
+        ranges = key map put (key map put (key map put MapEmpty 10 "a") 20 "b") 30 "c"
+        e28 = assert true ((key map at most ranges 20) == (Some (20, "b")) and (key map at most ranges 25) == (Some (20, "b")) and (key map at most ranges 99) == (Some (30, "c"))) "at most gives the key itself, the greatest key below, the last key past the end"
+        e29 = assert true ((key map at most ranges 9) == Nothing and (key map at most MapEmpty 3) == Nothing) "at most gives nothing below the first key and in an empty map"
+        wide = line starts (lines text 5000 "")
+        l5, c5 = line and column wide 24995
+        e30 = assert true (l5 == 5000 and c5 == 1 and (key map size wide 0) == 5001) "the line of a byte deep in a text of 5000 lines"
+        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30)
+
+-- n lines of `line\n`, five bytes each.
+fn :: lines text Int String => String
+      lines text 0 acc =  acc
+      lines text n acc =  lines text (n - 1) (acc + "line\n")
 
 fn :: toward five Int => Int
       toward five x =

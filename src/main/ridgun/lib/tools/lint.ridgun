@@ -748,11 +748,11 @@ fn :: arms of Shape => [SArm]
 
 -- ── A3: lists are built forwards ────────────────────────────
 
--- No function calls itself with a list made longer at its end, `x :: [y]` (01 A3): the list is
--- copied whole at each call, so building it costs the square of its length. A call of the
--- function itself is a call whose words begin with the words its name begins with (a name that
--- starts with a hole is not read); the list made longer is an argument of that row, a group whose
--- row ends with `::` and a list.
+-- No function calls itself with a list made longer at its end, `x :: [y]` (01 A3): a list is built
+-- by putting in front and reversing once, whether or not the list the call is given is its own to
+-- make longer in place (ASSUMPTIONS A32). A call of the function itself is a call whose words begin
+-- with the words its name begins with (a name that starts with a hole is not read); the list made
+-- longer is an argument of that row, a group whose row ends with `::` and a list.
 fn :: lists forwards [(Maybe [String], SFile)] => [Finding]
       lists forwards files =  files appending files (roles of mark spellings 0 MapEmpty) []
 

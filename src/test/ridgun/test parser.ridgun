@@ -23,6 +23,7 @@
 -- With `files` and paths: the diagnostics of the parse of each file, one a line (the comparison run
 -- of 08 step 1).
 import common.id
+import common.map
 import common.span
 import common.diag
 import common.compose
@@ -125,7 +126,7 @@ fn :: one file faults String => Int
         starts = line starts src
         ds fold (k d => k + (said at p starts d)) 0
 
-fn :: said at String [Int] Diag => Int
+fn :: said at String (KeyMap Int Int) Diag => Int
       said at p starts d =
         line, col = line and column starts (span_from (diag_span d))
         echo "{p}:{line}:{col}: {diag_text d}"
