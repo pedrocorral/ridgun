@@ -45,9 +45,9 @@ fn :: whole or nothing Bool (Maybe [[Int]]) => Maybe [[Int]]
 -- The positions 0 to n - 1 of a map by position, in order; `Nothing` when one is not there.
 fn :: in order (KeyMap Int [Int]) Int Int [[Int]] => Maybe [[Int]]
       in order found k n acc =
-        | k >= n => Some acc
+        | k >= n => Some (list reverse acc)
         | otherwise => (key map find found k) ->
-          | Some part => in order found (k + 1) n (acc :: [part])
+          | Some part => in order found (k + 1) n ([part] :: acc)
           | Nothing => Nothing
 
 fn :: visit from Int Int (Int => [Int]) GraphWalk => GraphWalk
@@ -95,9 +95,9 @@ fn :: close from Int GraphWalk => GraphWalk
 -- The nodes at the positions from p down to `from`, the top first; `Nothing` when one is not there.
 fn :: stack part (KeyMap Int Int) Int Int [Int] => Maybe [Int]
       stack part st p from acc =
-        | p < from => Some acc
+        | p < from => Some (list reverse acc)
         | otherwise => (key map find st p) ->
-          | Some u => stack part st (p - 1) from (acc :: [u])
+          | Some u => stack part st (p - 1) from ([u] :: acc)
           | Nothing => Nothing
 
 fn :: closed [Int] (KeyMap Int Visit) => KeyMap Int Visit

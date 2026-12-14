@@ -8,13 +8,16 @@
 --               one (S1); a call of a system built-in, of the network, after `->`, inside a group,
 --               and `echo` in a stage (S2); a name that begins with `finish`, ends with `more`, ends
 --               with one digit, also in a file outside the library (F5); a value no clause reads, a
---               place every clause leaves with `_`, a clause at the level of the file (F6);
+--               place every clause leaves with `_`, a clause at the level of the file (F6); three
+--               kinds of a tree matched in clauses and in options with no walk (F7); a call of the
+--               function itself with `xs :: [n]` (A3); a text of 201 characters (D8);
 --   neighbours: imports to the left, of common/, inside the folder, of no folder of the library;
 --               a call in driver/; a word of a system built-in inside a longer name
 --               (`x86 blob echo`); a file outside the library; a component of one module that does
 --               not import itself; `fnv1a 32`, `step count`, `finished`, an operator (F5); a place
 --               one clause matches and another reads, a head that does not line up with the slots,
---               a value read in the code of a text (F6);
+--               a value read in the code of a text (F6); every kind matched, a walk called (F7);
+--               `[n] :: xs`, the call of another function (A3); 200 characters, a table (D8);
 --   errors:     the place of a file: under the root with and without its last `/`, a folder
 --               module, outside the root, not a source;
 --   context:    the compiler itself is read in tests/runtime/run-lint.sh.
@@ -89,7 +92,23 @@ fn :: main => ()
         e28 = same (found [(Some ["common", "a"], "fn :: h Int => Int\n      h _ =  1\n")]) "F6@0 `h`: the value in place 1 is read by no clause (01 F6)" "F6: a place every clause leaves with `_`"
         e29 = same (found [(Some ["common", "a"], "fn :: k Int => Int\n      k =  1\nfn :: m String => String\n      m s =  \"a{{s}\"\n")]) "" "F6: a head that does not line up; a value read in the code of a text"
         e30 = same (found [(Some ["common", "a"], "fn :: n Int => Int\nn x =  1\n")]) "F6@0 `n`: the value in place 1 is read by no clause (01 F6)" "F6: a clause at the level of the file belongs to the signature before it"
-        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30)
+        sk = "type SKind = KA | KB | KC | KD\n"
+        e31 = same (found [(Some ["common", "a"], sk + "fn :: f SKind => Int\n      f KA =  1\n      f KB =  2\n      f KC =  3\n")]) "F7@31 `f` matches 3 of the 4 kinds of SKind and calls none of its walk (01 F7)" "F7: three kinds of a tree in the heads of clauses, no walk"
+        e32 = same (found [(Some ["common", "a"], sk + "fn :: g SKind => Int\n      g x =  x ->\n        | KA => 1\n        | KB => 2\n        | KC => 3\n")]) "F7@31 `g` matches 3 of the 4 kinds of SKind and calls none of its walk (01 F7)" "F7: three kinds in the heads of options, no walk"
+        e33 = same (found [(Some ["common", "a"], sk + "fn :: h SKind => Int\n      h KA =  1\n      h KB =  2\n      h KC =  3\n      h KD =  4\nfn :: k SKind => [SKind]\n      k KA =  []\n      k KB =  []\n      k KC =  []\n      k x =  kids x\n")]) "" "F7: every kind; a walk called"
+        e34 = same (found [(Some ["common", "a"], "fn :: r [Int] Int => [Int]\n      r xs 0 =  xs\n      r xs n =  r (xs :: [n]) (n - 1)\n")]) "A3@62 a call of the function itself with a list made longer at its end (`:: [..]`): put in front and reverse once (01 A3)" "A3: a call of the function itself with `xs :: [n]`"
+        e35 = same (found [(Some ["common", "a"], "fn :: r [Int] Int => [Int]\n      r xs 0 =  xs\n      r xs n =  r ([n] :: xs) (n - 1)\nfn :: q [Int] Int => [Int]\n      q xs n =  r (xs :: [n]) n\n")]) "" "A3: put in front; the call of another function"
+        e36 = same (found [(Some ["common", "a"], "fn :: x => String\n      x =  \"" + (letters 201) + "\"\n")]) "D8@29 a text of 201 characters outside a table (01 D8)" "D8: a text of 201 characters"
+        e37 = same (found [(Some ["common", "a"], "fn :: x => String\n      x =  \"" + (letters 200) + "\"\nfn :: y => [String]\n      y =  [\"" + (letters 300) + "\"]\n")]) "" "D8: 200 characters; a table"
+        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37)
+
+-- A text of n letters.
+fn :: letters Int => String
+      letters n =  letters onto n ""
+
+fn :: letters onto Int String => String
+      letters onto 0 acc =  acc
+      letters onto n acc =  letters onto (n - 1) (acc + "a")
 
 fn :: report Int => ()
       report 0 =  echo "[PASS] test lint"

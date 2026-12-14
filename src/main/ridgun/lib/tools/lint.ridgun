@@ -1,10 +1,10 @@
 -- ============================================================
--- src/main/ridgun/lib/tools/lint.ridgun
--- `ridgunc lint` (01 §9): the rules the compiler keeps for its own code that can be read in what is
--- written, read over S (front/read/surface). A rule is a row: its name, and a function from the files
--- read to what breaks it. A file comes as its place under the root of the library (the words of its
--- folders and its name, a folder module by its folder; Nothing outside the library) and its tree.
--- The walk over the rows is the wiring; each rule computes.
+-- src/main/ridgun/lib/tools/lint.ridgun `ridgunc lint` (01 §9): the rules the compiler keeps for
+-- its own code that can be read in what is written, read over S (front/read/surface). A rule is a
+-- row: its name, and a function from the files read to what breaks it. A file comes as its place
+-- under the root of the library (the words of its folders and its name, a folder module by its
+-- folder; Nothing outside the library) and its tree. The walk over the rows is the wiring; each
+-- rule computes.
 -- @implements FR-COMP-047
 -- ============================================================
 
@@ -17,6 +17,7 @@ import common.map
 import common.graph
 import common.builtins
 import front.read.surface
+import front.read.cursor
 
 -- What a rule finds: a place that breaks it, or a fault of the lint itself (an internal error).
 type Finding = Broken Span String | Lost Span String
@@ -33,16 +34,20 @@ type Paths = Paths (Maybe Int) (KeyMap String Paths)
 -- how many.
 type Modules = mods_names: Paths, mods_words: KeyMap Int [String], mods_count: Int
 
--- What a node of S is, as far as the rules read it: a row, a word, a mark, a group, a list, a match,
--- a text, a name (a constructor or a type), or anything else. One function names every kind of S
--- (`shape of`, 03 §9); each rule reads the shape.
-type Shape = IsRow [SExpr] | IsWord String | IsMark Int | IsParen SExpr | IsList | IsArms [SArm] | IsText [STextPart] | IsName String | IsOther
+-- What a node of S is, as far as the rules read it: a row, a word, a mark, a group, a list, a
+-- match, a text, a raw text, a name (a constructor or a type), or anything else. One function names
+-- every kind of S (`shape of`, 03 §9); each rule reads the shape.
+type Shape = IsRow [SExpr] | IsWord String | IsMark Int | IsParen SExpr | IsList | IsArms [SArm] | IsText [STextPart] | IsRaw String | IsName String | IsOther
 
--- A function of a file: the place of its signature, its slots, and its clauses (head, body) in order.
+-- A function of a file: the place of its signature, its slots, and its clauses (head, body) in
+-- order.
 type Function = fun_at: Span, fun_slots: [SSlot], fun_clauses: [(SExpr, SExpr)]
 
 -- The clauses at the level of the file after a signature, and the items after them.
 type Taken = taken_clauses: [(SExpr, SExpr)], taken_rest: [SItem]
+
+-- The kinds of the trees among the files read: the tree of each kind, and how many each tree has.
+type Kinds = kinds_tree: KeyMap String String, kinds_count: KeyMap String Int
 
 -- A part of the name of a signature: a word, or a whole number.
 type NameWord = Said String | Numbered Int
@@ -53,7 +58,7 @@ fn :: lint [(Maybe [String], SFile)] => [Diag]
 
 -- The rules, by the names 01 gives them.
 fn :: lint rules => [(String, ([(Maybe [String], SFile)] => [Finding]))]
-      lint rules =  [("S1", folders kept), ("S1", no cycle), ("S2", world kept), ("F5", names said), ("F6", values read)]
+      lint rules =  [("S1", folders kept), ("S1", no cycle), ("S2", world kept), ("F5", names said), ("F6", values read), ("F7", trees walked), ("A3", lists forwards), ("D8", no source)]
 
 fn :: run rules [(String, ([(Maybe [String], SFile)] => [Finding]))] [(Maybe [String], SFile)] [Diag] => [Diag]
       run rules [] _ acc =  list reverse acc
@@ -304,18 +309,18 @@ fn :: row acting (KeyMap String Bool) [Finding] SExpr => [Finding]
 
 fn :: calls acting [(Span, [String])] (KeyMap String Bool) [Finding] => [Finding]
       calls acting [] _ acc =  acc
-      calls acting ((at, words):rest) names acc =  (world call words "" [] names) ->
+      calls acting ((at, words):rest) names acc =  (called name words "" [] names) ->
         | Some name => calls acting rest names ([Broken at ("`" + name + "` acts on the world; only driver/ does (01 S2)")] :: acc)
         | Nothing => calls acting rest names acc
 
--- The first of the names a call's words begin with that acts, as written (words apart).
-fn :: world call [String] String [String] (KeyMap String Bool) => Maybe String
-      world call [] _ _ _ =  Nothing
-      world call (w:ws) joined written names =
+-- The first of the names given that a call's words begin with, as written (words apart).
+fn :: called name [String] String [String] (KeyMap String Bool) => Maybe String
+      called name [] _ _ _ =  Nothing
+      called name (w:ws) joined written names =
         full = joined name joined w
         spoken = [w] :: written
         | key map has names full => Some (str join (list reverse spoken) " ")
-        | otherwise => world call ws full spoken names
+        | otherwise => called name ws full spoken names
 
 fn :: joined name String String => String
       joined name "" w =  w
@@ -332,7 +337,7 @@ fn :: shape of SExpr => Shape
         | SArms arms => IsArms arms
         | SText parts => IsText parts
         | SName n => IsName n
-        | SLit _ => IsOther
+        | SLit l => literal shape l
         | STuple _ => IsOther
         | SLambda _ _ => IsOther
         | SMask _ => IsOther
@@ -343,6 +348,12 @@ fn :: shape of SExpr => Shape
         | SWith _ _ => IsOther
         | SQuota _ _ => IsOther
         | SError _ => IsOther
+
+fn :: literal shape SLiteral => Shape
+      literal shape (LRaw s) =  IsRaw s
+      literal shape (LInt _) =  IsOther
+      literal shape LMinInt =  IsOther
+      literal shape (LReal _) =  IsOther
 
 -- The items of a row; none for a node that is not a row.
 fn :: row of SExpr => [SExpr]
@@ -356,12 +367,13 @@ fn :: row items Shape => [SExpr]
       row items IsList =  []
       row items (IsArms _) =  []
       row items (IsText _) =  []
+      row items (IsRaw _) =  []
       row items (IsName _) =  []
       row items IsOther =  []
 
--- The calls of a row: each run of words that starts the row or follows a mark, with the place of its
--- first word. `open`: a call may start at the item in hand; `hand`: the call in hand, its words last
--- first.
+-- The calls of a row: each run of words that starts the row or follows a mark, with the place of
+-- its first word. `open`: a call may start at the item in hand; `hand`: the call in hand, its words
+-- last first.
 fn :: row calls [SExpr] Bool (Maybe (Span, [String])) [(Span, [String])] => [(Span, [String])]
       row calls [] _ hand acc =  list reverse (call ended hand acc)
       row calls (x:rest) open hand acc =  (shape of x) ->
@@ -372,6 +384,7 @@ fn :: row calls [SExpr] Bool (Maybe (Span, [String])) [(Span, [String])] => [(Sp
         | IsList => row calls rest False Nothing (call ended hand acc)
         | IsArms _ => row calls rest False Nothing (call ended hand acc)
         | IsText _ => row calls rest False Nothing (call ended hand acc)
+        | IsRaw _ => row calls rest False Nothing (call ended hand acc)
         | IsName _ => row calls rest False Nothing (call ended hand acc)
         | IsOther => row calls rest False Nothing (call ended hand acc)
 
@@ -589,6 +602,7 @@ fn :: word of Shape => Maybe String
       word of IsList =  Nothing
       word of (IsArms _) =  Nothing
       word of (IsText _) =  Nothing
+      word of (IsRaw _) =  Nothing
       word of (IsName _) =  Nothing
       word of IsOther =  Nothing
 
@@ -597,3 +611,282 @@ fn :: place at [SExpr] Int => Maybe SExpr
       place at (x:xs) k =
         | k == 0 => Some x
         | otherwise => place at xs (k - 1)
+
+-- ── F7: a tree is walked by its walk ────────────────────────
+
+-- The trees of the compiler and the names of their walk, joined as names are joined (03 §9).
+fn :: tree walks => [(String, [String])]
+      tree walks =  [("SKind", ["kids", "map_kids", "fold_tree", "fold_all"])]
+
+-- A function that matches three or more kinds of a tree and not all of them treats the cases it
+-- writes and leaves the rest to the walk, so it calls the walk (01 F7); one that matches every kind
+-- is a walk of its own kind (`kids`, `shape of`). The kinds of a tree are read from its declaration
+-- among the files given; a match is a constructor in the head of a clause or of an option.
+fn :: trees walked [(Maybe [String], SFile)] => [Finding]
+      trees walked files =
+        kinds = tree kinds files (tree names (tree walks) MapEmpty) (Kinds MapEmpty MapEmpty)
+        files walking files kinds []
+
+fn :: tree names [(String, [String])] (KeyMap String Bool) => KeyMap String Bool
+      tree names [] acc =  acc
+      tree names ((t, _):rest) acc =  tree names rest (key map put acc t True)
+
+fn :: tree kinds [(Maybe [String], SFile)] (KeyMap String Bool) Kinds => Kinds
+      tree kinds [] _ acc =  acc
+      tree kinds ((_, t):rest) trees acc =  tree kinds rest trees (declared kinds (sfile_items t) trees acc)
+
+fn :: declared kinds [SItem] (KeyMap String Bool) Kinds => Kinds
+      declared kinds [] _ acc =  acc
+      declared kinds (i:rest) trees acc =  (item_is i) ->
+        | STypeDecl _ name _ parts => declared kinds rest trees (variants of parts name (key map has trees name) acc)
+        | SSignature _ _ _ _ => declared kinds rest trees acc
+        | SClause _ _ => declared kinds rest trees acc
+        | SImport _ _ => declared kinds rest trees acc
+        | SExport _ => declared kinds rest trees acc
+        | SModule _ => declared kinds rest trees acc
+        | SItemError _ => declared kinds rest trees acc
+
+fn :: variants of [SPart] String Bool Kinds => Kinds
+      variants of _ _ False acc =  acc
+      variants of [] _ True acc =  acc
+      variants of ((SVariant _ v _):rest) t True acc =  variants of rest t True (Kinds (key map put (kinds_tree acc) v t) (key map put (kinds_count acc) t ((count at (kinds_count acc) t) + 1)))
+      variants of ((SField _ _ _ _ _):rest) t True acc =  variants of rest t True acc
+
+-- A count by name; none counted yet is 0.
+fn :: count at (KeyMap String Int) String => Int
+      count at m k =  (key map find m k) ->
+        | Some c => c
+        | Nothing => 0
+
+fn :: files walking [(Maybe [String], SFile)] Kinds [Finding] => [Finding]
+      files walking [] _ acc =  acc
+      files walking ((_, t):rest) kinds acc =  files walking rest kinds (functions walking (functions of (sfile_items t) []) kinds acc)
+
+fn :: functions walking [Function] Kinds [Finding] => [Finding]
+      functions walking [] _ acc =  acc
+      functions walking (f:fs) kinds acc =
+        matched = tree counts (pattern names (fun_clauses f) []) (kinds_tree kinds) MapEmpty MapEmpty
+        functions walking fs kinds (trees of f (tree walks) matched (kinds_count kinds) (calls of (fun_clauses f) []) acc)
+
+-- The constructors named in the heads of the clauses and of the options of their bodies.
+fn :: pattern names [(SExpr, SExpr)] [String] => [String]
+      pattern names [] acc =  acc
+      pattern names ((h, b):rest) acc =  pattern names rest (fold tree b (fold tree h acc (seen x => name in seen x)) (seen x => option names seen x))
+
+fn :: name in [String] SExpr => [String]
+      name in acc x =  (constructor of (shape of x)) ->
+        | Some n => [n] :: acc
+        | Nothing => acc
+
+fn :: option names [String] SExpr => [String]
+      option names acc x =  arm heads (arms of (shape of x)) acc
+
+fn :: arm heads [SArm] [String] => [String]
+      arm heads [] acc =  acc
+      arm heads (a:rest) acc =  arm heads rest (fold tree (arm_head a) acc (seen x => name in seen x))
+
+-- How many kinds of each tree the names give, each name once.
+fn :: tree counts [String] (KeyMap String String) (KeyMap String Bool) (KeyMap String Int) => KeyMap String Int
+      tree counts [] _ _ acc =  acc
+      tree counts (n:ns) kinds seen acc =
+        | key map has seen n => tree counts ns kinds seen acc
+        | otherwise => tree counts ns kinds (key map put seen n True) (counted (key map find kinds n) acc)
+
+fn :: counted (Maybe String) (KeyMap String Int) => KeyMap String Int
+      counted (Some t) acc =  key map put acc t ((count at acc t) + 1)
+      counted Nothing acc =  acc
+
+-- The calls of the bodies, each as its words.
+fn :: calls of [(SExpr, SExpr)] [[String]] => [[String]]
+      calls of [] acc =  acc
+      calls of ((_, b):rest) acc =  calls of rest (fold tree b acc (seen x => row words seen x))
+
+fn :: row words [[String]] SExpr => [[String]]
+      row words acc x =  call words (row calls (row of x) True Nothing []) acc
+
+fn :: call words [(Span, [String])] [[String]] => [[String]]
+      call words [] acc =  acc
+      call words ((_, ws):rest) acc =  call words rest ([ws] :: acc)
+
+fn :: trees of Function [(String, [String])] (KeyMap String Int) (KeyMap String Int) [[String]] [Finding] => [Finding]
+      trees of _ [] _ _ _ acc =  acc
+      trees of f ((t, walk):rest) matched totals calls acc =
+        m = count at matched t
+        total = count at totals t
+        | m >= 3 and m < total and not (any call named calls (names set walk MapEmpty)) => trees of f rest matched totals calls ([Broken (fun_at f) ("`" + (name text (name of (fun_slots f) []) []) + "` matches " + (int to str m) + " of the " + (int to str total) + " kinds of " + t + " and calls none of its walk (01 F7)")] :: acc)
+        | otherwise => trees of f rest matched totals calls acc
+
+fn :: any call named [[String]] (KeyMap String Bool) => Bool
+      any call named [] _ =  False
+      any call named (ws:rest) names =  (called name ws "" [] names) != Nothing or any call named rest names
+
+-- The name a node is; none for any other shape.
+fn :: constructor of Shape => Maybe String
+      constructor of (IsName n) =  Some n
+      constructor of (IsRow _) =  Nothing
+      constructor of (IsWord _) =  Nothing
+      constructor of (IsMark _) =  Nothing
+      constructor of (IsParen _) =  Nothing
+      constructor of IsList =  Nothing
+      constructor of (IsArms _) =  Nothing
+      constructor of (IsText _) =  Nothing
+      constructor of (IsRaw _) =  Nothing
+      constructor of IsOther =  Nothing
+
+-- The options of a match; none for any other shape.
+fn :: arms of Shape => [SArm]
+      arms of (IsArms arms) =  arms
+      arms of (IsRow _) =  []
+      arms of (IsWord _) =  []
+      arms of (IsMark _) =  []
+      arms of (IsParen _) =  []
+      arms of IsList =  []
+      arms of (IsText _) =  []
+      arms of (IsRaw _) =  []
+      arms of (IsName _) =  []
+      arms of IsOther =  []
+
+-- ── A3: lists are built forwards ────────────────────────────
+
+-- No function calls itself with a list made longer at its end, `x :: [y]` (01 A3): the list is
+-- copied whole at each call, so building it costs the square of its length. A call of the
+-- function itself is a call whose words begin with the words its name begins with (a name that
+-- starts with a hole is not read); the list made longer is an argument of that row, a group whose
+-- row ends with `::` and a list.
+fn :: lists forwards [(Maybe [String], SFile)] => [Finding]
+      lists forwards files =  files appending files (roles of mark spellings 0 MapEmpty) []
+
+fn :: files appending [(Maybe [String], SFile)] (KeyMap Int MarkRole) [Finding] => [Finding]
+      files appending [] _ acc =  acc
+      files appending ((_, t):rest) roles acc =  files appending rest roles (functions appending (functions of (sfile_items t) []) roles acc)
+
+fn :: functions appending [Function] (KeyMap Int MarkRole) [Finding] => [Finding]
+      functions appending [] _ acc =  acc
+      functions appending (f:fs) roles acc =  functions appending fs roles (clauses appending (fun_clauses f) (own name (lead words (fun_slots f) [])) roles acc)
+
+-- The words a name begins with, up to its first hole or mark.
+fn :: lead words [SSlot] [String] => [String]
+      lead words [] acc =  list reverse acc
+      lead words ((SlotWord _ w):rest) acc =  lead words rest ([w] :: acc)
+      lead words ((SlotNumber _ v):rest) acc =  lead words rest ([int to str v] :: acc)
+      lead words ((SlotMark _ _):_) acc =  list reverse acc
+      lead words ((SlotType _):_) acc =  list reverse acc
+
+-- The name of a function joined as names are joined, as a set; none for a name that starts with a
+-- hole.
+fn :: own name [String] => KeyMap String Bool
+      own name [] =  MapEmpty
+      own name (w:ws) =  key map put MapEmpty (joined words ws w) True
+
+fn :: joined words [String] String => String
+      joined words [] acc =  acc
+      joined words (w:ws) acc =  joined words ws (joined name acc w)
+
+fn :: clauses appending [(SExpr, SExpr)] (KeyMap String Bool) (KeyMap Int MarkRole) [Finding] => [Finding]
+      clauses appending [] _ _ acc =  acc
+      clauses appending ((_, b):rest) own roles acc =  clauses appending rest own roles (fold tree b acc (seen x => appending at own roles seen x))
+
+fn :: appending at (KeyMap String Bool) (KeyMap Int MarkRole) [Finding] SExpr => [Finding]
+      appending at own roles acc x =
+        items = row of x
+        | calls itself (row calls items True Nothing []) own and any appended items roles => [Broken (sx_at x) "a call of the function itself with a list made longer at its end (`:: [..]`): put in front and reverse once (01 A3)"] :: acc
+        | otherwise => acc
+
+fn :: calls itself [(Span, [String])] (KeyMap String Bool) => Bool
+      calls itself [] _ =  False
+      calls itself ((_, ws):rest) own =  (called name ws "" [] own) != Nothing or calls itself rest own
+
+fn :: any appended [SExpr] (KeyMap Int MarkRole) => Bool
+      any appended [] _ =  False
+      any appended (x:xs) roles =  appended (paren of (shape of x)) roles or any appended xs roles
+
+fn :: appended (Maybe SExpr) (KeyMap Int MarkRole) => Bool
+      appended Nothing _ =  False
+      appended (Some y) roles =  ends appending (list reverse (row of y)) roles
+
+-- True when a row, read from its end, is a list after `::`.
+fn :: ends appending [SExpr] (KeyMap Int MarkRole) => Bool
+      ends appending (last:before:_) roles =  (shape of last) == IsList and is colons (mark of (shape of before)) roles
+      ends appending _ _ =  False
+
+fn :: is colons (Maybe Int) (KeyMap Int MarkRole) => Bool
+      is colons Nothing _ =  False
+      is colons (Some k) roles =  (key map find roles k) == (Some MColons)
+
+-- The group a node is; none for any other shape.
+fn :: paren of Shape => Maybe SExpr
+      paren of (IsParen y) =  Some y
+      paren of (IsRow _) =  Nothing
+      paren of (IsWord _) =  Nothing
+      paren of (IsMark _) =  Nothing
+      paren of IsList =  Nothing
+      paren of (IsArms _) =  Nothing
+      paren of (IsText _) =  Nothing
+      paren of (IsRaw _) =  Nothing
+      paren of (IsName _) =  Nothing
+      paren of IsOther =  Nothing
+
+-- The mark a node is; none for any other shape.
+fn :: mark of Shape => Maybe Int
+      mark of (IsMark k) =  Some k
+      mark of (IsRow _) =  Nothing
+      mark of (IsWord _) =  Nothing
+      mark of (IsParen _) =  Nothing
+      mark of IsList =  Nothing
+      mark of (IsArms _) =  Nothing
+      mark of (IsText _) =  Nothing
+      mark of (IsRaw _) =  Nothing
+      mark of (IsName _) =  Nothing
+      mark of IsOther =  Nothing
+
+-- ── D8: the compiler writes no source ───────────────────────
+
+-- The longest text a clause may hold outside a table (01 D8): a longer one is a program written in
+-- a string. A table is a clause whose body is one list.
+fn :: text bound => Int
+      text bound =  200
+
+fn :: no source [(Maybe [String], SFile)] => [Finding]
+      no source files =  files texting files []
+
+fn :: files texting [(Maybe [String], SFile)] [Finding] => [Finding]
+      files texting [] acc =  acc
+      files texting ((_, t):rest) acc =  files texting rest (functions texting (functions of (sfile_items t) []) acc)
+
+fn :: functions texting [Function] [Finding] => [Finding]
+      functions texting [] acc =  acc
+      functions texting (f:fs) acc =  functions texting fs (clauses texting (fun_clauses f) acc)
+
+fn :: clauses texting [(SExpr, SExpr)] [Finding] => [Finding]
+      clauses texting [] acc =  acc
+      clauses texting ((_, b):rest) acc =
+        | one list (row of b) => clauses texting rest acc
+        | otherwise => clauses texting rest (fold tree b acc (seen x => long text seen x))
+
+fn :: one list [SExpr] => Bool
+      one list (x:[]) =  (shape of x) == IsList
+      one list _ =  False
+
+fn :: long text [Finding] SExpr => [Finding]
+      long text acc x =
+        n = text length (shape of x)
+        | n > text bound => [Broken (sx_at x) ("a text of " + (int to str n) + " characters outside a table (01 D8)")] :: acc
+        | otherwise => acc
+
+-- The characters of a text, its code apart; 0 for a node that is no text.
+fn :: text length Shape => Int
+      text length (IsText parts) =  pieces length parts 0
+      text length (IsRaw s) =  str len s
+      text length (IsRow _) =  0
+      text length (IsWord _) =  0
+      text length (IsMark _) =  0
+      text length (IsParen _) =  0
+      text length IsList =  0
+      text length (IsArms _) =  0
+      text length (IsName _) =  0
+      text length IsOther =  0
+
+fn :: pieces length [STextPart] Int => Int
+      pieces length [] n =  n
+      pieces length ((SPiece t):rest) n =  pieces length rest (n + (str len t))
+      pieces length ((SCode _):rest) n =  pieces length rest n
