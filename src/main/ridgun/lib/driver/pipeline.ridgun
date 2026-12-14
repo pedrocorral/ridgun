@@ -12,6 +12,7 @@ import common.ast
 import common.target
 import driver.timing
 import front.read.rtree.parser
+import front.meaning.files
 import front.meaning.modules
 import front.check.typecheck
 import middle.lower.compiler

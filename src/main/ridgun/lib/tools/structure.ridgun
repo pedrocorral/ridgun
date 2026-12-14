@@ -552,7 +552,7 @@ fn :: struct part lines String [String] (KeyMap String [String]) [StructFile] =>
 -- The measures of a part, with the diagnostics of reading the files of the program, which are read
 -- as the files of number 1, 2, … in the order of `texts`.
 fn :: struct part report String [String] (KeyMap String [String]) [String] => Out [String]
-      struct part report prefix fns refs texts =  (gather (struct texts blocks texts 1)) give (files => struct part lines prefix fns refs files)
+      struct part report prefix fns refs texts =  (gather (struct texts blocks texts 1)) give (read => struct part lines prefix fns refs read)
 
 fn :: struct part seeds [String] String => [String]
       struct part seeds fns prefix =

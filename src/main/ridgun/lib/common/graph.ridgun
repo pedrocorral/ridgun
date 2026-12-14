@@ -3,7 +3,8 @@
 -- The components of a graph that may have cycles, and their order (09 §2): the strongly
 -- connected components by Tarjan's algorithm, each node visited once and each edge followed
 -- once. A component comes after every component it reaches (callees first), so a pass that
--- needs what a node reaches settles the components in the order given.
+-- needs what a node reaches settles the components in the order given. And everything a graph
+-- reaches from some roots (`closure from`, 15 §3): the graph of files, the closure of `export`.
 -- ============================================================
 
 module :: graph
@@ -103,3 +104,21 @@ fn :: stack part (KeyMap Int Int) Int Int [Int] => Maybe [Int]
 fn :: closed [Int] (KeyMap Int Visit) => KeyMap Int Visit
       closed [] visits =  visits
       closed (u:us) visits =  closed us (key map put visits u Done)
+
+-- ── What a graph reaches (15 §3) ──
+-- Everything reached from the roots, each node once, in the order nodes are first reached: a root,
+-- then what it reaches, before the next root. A node is known by its key (`key`); its value is made
+-- once, by `make`, given the number of the node in that order (0 first) and the node; the nodes it
+-- leads to are read from its value (`next`), so what is found while a node is made (the imports a
+-- file writes) is made once. Each node is made once and each edge followed once; the set of the
+-- keys seen is a level tree, so the cost is the nodes and the edges times the logarithm of the nodes.
+fn :: closure from [N] (N => K) (Int N => V) (V => [N]) => [V]
+      closure from roots key make next =  list reverse (reach from roots key make next MapEmpty 0 [])
+
+fn :: reach from [N] (N => K) (Int N => V) (V => [N]) (KeyMap K Bool) Int [V] => [V]
+      reach from [] _ _ _ _ _ acc =  acc
+      reach from (n:ns) key make next seen count acc =
+        | key map has seen (key n) => reach from ns key make next seen count acc
+        | otherwise =>
+          v = make count n
+          reach from ((next v) :: ns) key make next (key map put seen (key n) True) (count + 1) ([v] :: acc)

@@ -276,7 +276,14 @@ fn :: path text Cursor => Parsed String
       path text p =  (in hand p) ->
         | Some t and (tok_kind t) == TRaw => Parsed (raw inside p t) (take p)
         | Some t and (tok_kind t) == TTextOpen => text path (take p)
-        | otherwise => Parsed (hand text p) (take p)
+        | otherwise => slashed path (hand text p) (take p)
+
+-- A path written with `/` between its words (`import lib/db/paquete`): one text, as a dot and a slash
+-- mean the same in a path (FR-COMP-028 point 1).
+fn :: slashed path String Cursor => Parsed String
+      slashed path acc p =  (cur_toks p) ->
+        | (s:w:_) and (spelling p s) == "/" and (tok_kind w) == TWord => slashed path (acc + "/" + (spelling p w)) (take (take p))
+        | otherwise => Parsed acc p
 
 -- The pieces of a text of no code, as one path.
 fn :: text path Cursor => Parsed String

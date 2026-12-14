@@ -674,36 +674,8 @@ Finds the file of an import: file extensions, candidate paths for a local module
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `source exts` | 6927 | Gives `[".ridgun", ".rg"]`. | |
-| `library exts` | 6919 | Gives `[".ridgunlib", ".rglib"]`. | |
-| `module exts` | 6930 | The library extensions, then the source extensions. | |
-| `ends with ext` | 6910 | True when the string is longer than the extension and ends with it. | |
-| `ext of` | 6913 | The first extension of the list that the string ends with, or "". | |
-| `strip ext len` | 6933 | Cuts the length of the extension from the end of the string; an empty extension changes nothing. | |
-| `strip module ext` | 6938 | The path without its source or library extension. | |
-| `is library spec` | 8016 | True when the spec ends with a library extension. | |
-| `has module ext` | 6941 | True when the spec ends with a source or library extension. | |
-| `with exts` | 8025 | Every stem with every extension, stem by stem: a nearer place wins over a farther one and, in one place, the first extension of the list wins. | Waits: `(paths of one stem) :: (rec)`. Depth = number of stems. |
-| `stem with exts` | 8019 | One stem with each extension. | Waits: `[s + e] :: (rec)`. |
-| `is prelude spec` | 6835 | True for `prelude`: `import prelude` names the prelude, which every program has already (FR-COMP-024), so it reads no file and does nothing. | Up to 1.1.22 this was `is core compiler mod`, a fixed list of the names of the files of the compiler, whose text was put into the root of the program; ADR-0027 ended it. |
-| `try read candidate` | 8666 | Reads each path in order through the world (`world read`). Gives the first path whose text is not empty, written once (`normal path`: no `.` or `..` part; up to 1.1.67 as the candidate was written, FINDINGS A180), with its text, or ("", ""). The one reader of candidates: the loader of libraries needs the file and its text (ADR-0030 point 6, 1.1.39), and `try read candidate paths` and `try find candidate path` take one of the two from it. | One file read for each path tried. |
-| `found path` | 8331 | The path of a (path, text) that a finder gave. |  |
-| `found text` | 8334 | The text of a (path, text) that a finder gave. |  |
-| `try find candidate path` | 8388 | The path of `try read candidate`. | Reads the whole file to know that it is there. |
-| `rglib dir of` | 8381 | The folder part of a path (up to its last `/`); "." when the path has no `/`. | Walk of the path, character by character. |
 | `strip quotes len` | 7994 | When the string has 2 characters or more and starts with `"` or `'`: drops its first and last character. | The last character is not checked. |
 | `strip quotes` | 7999 | Calls `strip quotes len` with the length. | |
-| `norm spec path` | 6955 | A spec with a module extension stays. Else each `.` becomes `/` (`pk.db.mod` gives `pk/db/mod`). | |
-| `with folder entries` | 8362 | Each stem, followed by the same stem with `/mod`: the entry file of a module folder at that place (1.1.17, FR-COMP-012 AC-8). | |
-| `local rg candidate paths` | 8369 | The paths where a local source module can be: 12 stems (`pdir/spec`, `pdir/spec/lib`, one, two and three folders up, `../lib`, `../../main/ridgun/lib`, `../../main/ridgun`, `src/main/ridgun/lib`, `src/main/ridgun`, `src/main/ridgun/spec/lib`, `spec`), each followed by its `/mod` (`with folder entries`, 1.1.17; up to 1.1.16 only `pdir/spec/mod`), each with the source extensions. An import that names its file with a source extension finds it under either name; a library extension is left as it is. | 48 paths. |
-| `find local rg module` | 8376 | A module of the project: the first candidate path that has a text (`local rg candidate paths`), with the spec as written, then after `norm spec path`; its path and its text, or ("", ""). 1.1.39 joins `read local rg module raw`, `find local rg module raw` and the two fallbacks. | Up to 96 file reads on a miss. |
-| `dep subdir paths` | 8029 | For each package folder `d` under `deps_base`: a library spec gives `d/target/bundles`, `d/target`, `d` with the library extensions; any other spec gives those and `d/src/main/ridgun/lib`, `d/src/main/ridgun`, `d/src/main/ridgun/spec/lib` with the source extensions. | Waits: several `::` joins after the recursive call. Depth = number of package folders. 6 or 12 paths for each package. |
-| `first slash idx` | 8241 | Index of the first `/` from `pos`, or -1. | |
-| `spec root dir` | 8258 | Unclear: gives `ident mod prefix slice base sl`, where `base` is the spec without its extension and `sl` the index of its first `/`. `ident mod prefix slice` is declared outside this range. | |
-| `spec root dir fallback` | 8264 | `spec root dir`, or the spec without its extension when that is "" (1.1.12 joins `spec root dir or strip`). | |
-| `qualified dep paths` | 8254 | `import pk.db.mod`: the paths of the module `db/mod` of the package in the folder `pk`, where a package keeps its modules (its bundles and its sources). | |
-| `qualified dep paths at` | 8247 | No `/` in the spec: []. Else `dep subdir paths` for the package before the first `/` (when `visible package` lets it) and the module after it. | |
-| `all deps base paths` | 8275 | For each base folder: `base/spec` with the extensions; the package named as the root of the spec; for a spec that is not a library, the qualified paths; then every package folder of the base. | Waits: several `::` joins after the recursive call. `package folders base` runs for each base (a directory listing, or a read of `build.ridgun`). The list can be long: 12 paths for each package of each base. |
 
 ## The values of a build file (FR-TOOL-007, ADR-0038, 1.1.45)
 A build file (`build.ridgun`, a plugin file, `omni.lock`) is read once, by this parser, as any Ridgun file: each declaration without operands is a value, its body a literal, with the bytes of the file it takes. `ridgunc values` gives them, `stable` takes every value from there, and `declared entries in` reads `dependencies` by them. Type `RFileValue`: `FileValue name literal start end`, `FileCode name start end place` (a body that is code), `FileValueError message` (the file does not parse).
@@ -733,33 +705,6 @@ A build is in a project when the current folder has a `build.ridgun`. In a proje
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `RgWorld`, `rg world` | 183 | What the loader reads (04 stage 3: the driver gives the reading, this stage does no I/O): a reader of files ("" when there is none), a lister of folders, the working folder, the home folder, whether the working folder has a `build.ridgun`, and the entries of its `dependencies` (`declared entries in`, once a load). `rg world` makes it from a reader, a lister, the two folders and the text of `build.ridgun`. | The driver makes it from the disk (`disk world`, driver/pipeline); a test makes it from texts in memory (TS-COMP-054). Up to 1.1.68.29 the loader read the disk, the environment and the working folder itself (`project build file` and `declared entries`, `idem ::`; `resolve parser home dir`; `sys getcwd` in `path key`). Not chosen: a reader for each kind of read passed to each function, which is the same record spread over many parameters. |
-| `world read`, `world list`, `world cwd`, `world home` | 186 | The reader, the lister and the two folders of a world. | |
-| `in project` | 204 | True when the working folder of the world has a `build.ridgun`. | A field of the world. Used by many functions of this section. |
-| `find sub` | 8204 | Index of the first place at or after `pos` where `sub` is in `s`; -1 when there is none or `pos < 0`. | One `str slice` and one comparison for each position. |
-| `declared packages` | 8231 | The names of the declared packages. An entry of `dependencies` is a name (`"libs"`, `"libs@0.3"`) or a path to a package folder or to one module file; the name is the last part of the path. | Reads and scans `build.ridgun` at each call. |
-| `declared entries` | 230 | The entries of `dependencies` of `build.ridgun`, from the world. | Found once a load, when the world is made (`rg world`). |
-| `entry package name` | 8201 | The part of an entry after its last `/`. | |
-| `entry folder` | 8304 | The part of an entry before its last `/`. | |
-| `entry folder at` | 8299 | "." when the index of the slash is `<= 0`; else the text before it. | |
-| `declared path paths` | 8317 | Where a module is when its package was declared by path: inside the folder named, or the file named itself. Outside a project: []. | |
-| `entry path paths` | 8307 | An entry without `/` gives nothing. An entry that is a module file gives that file when its name without extension is the spec. A folder entry gives `dep subdir paths` and `qualified dep paths` for it. | Waits: `[e] :: (rec)` and joins after the recursive call. Depth = number of entries. |
-| `declared entries in` | 8222 | The entries of `dependencies` as the parser reads the text (`file values`, `file value named`, `literal texts`), each without the version after `@`. | Up to 1.1.44 it found the text `fn :: dependencies` and the first `[` and `]` after it (FINDINGS E33). |
-| `package name of` | 8216 | The entry without the version after `@`. | |
-| `package name cut` | 8211 | The text before index `at`, or the whole text when `at < 0`. | |
-| `package folders` | 8270 | The package folders of a place the build may look into: in a project the declared packages, else the entries of `base` (`world list`). | Two fields of the world in a project, or a listing of the folder. |
-| `visible package` | 8235 | `[name]` when the build may see the package folder `name`, else []. | Two fields of the world; in a project one search of the declared names. |
-| `stdlib deps bases` | 8294 | In a project: `[".stable/deps"]`. Else `all deps places`. | |
-| `all deps places` | 8289 | Every place a package can be installed in (the only places outside a project): `.stable/deps` in the current folder, in `pdir` and in up to four folders above it, `.omni/lib`, `.local/lib/ridgun` and `.stable/deps` in the home folder of the world (`world home`). | 9 places. |
-| `hidden import message` | 8452 | For an import a project cannot see: the message that says where the module is (GHC: "it is a member of the hidden package ..."), or "" when it is nowhere. Outside a project and for `import prelude`: "". | |
-| `hidden message of` | 8444 | When the spec names its package first and that folder has the module: the message for that package. Else `hidden message scan`. | Calls `hidden qualified package` twice with the same arguments (the files are read twice). |
-| `hidden qualified package` | 8410 | `import pk.mod` where the folder `pk` of `.stable/deps` has the module: gives `pk`, else "". | File reads through `try find candidate path`. |
-| `hidden message scan` | 8440 | Looks for the module in the folders of `.stable/deps` that are not declared, and in every install place. Gives the message of `hidden message for`. | A directory listing of `.stable/deps` and of each of the 9 places; file reads for every candidate path. Runs only when an import is not found. |
-| `undeclared entries` | 8429 | The entries that are not in the declared set. | Waits: `[e] :: (rec)`. One search of the set for each entry (`hidden message scan` makes the set with `name set of`). |
-| `every place paths` | 8435 | For each place: `place/spec` with the module extensions, then the paths in every folder of the place. | Waits: joins after the recursive call. One `list dir` for each place. |
-| `hidden message for` | 8416 | With a package: "module ... is in the package ..., which build.ridgun does not list in its dependencies; add it with 'stable add ...'". Without a package and without a path: "". With a path only: "module ... was found at ..., outside the dependencies of build.ridgun; ...". | |
-| `rglib bundle candidates` | 8337 | The places of the bundle or module of a package that a spec names. A library spec: local places first (the stem, `pdir`, `target/bundles`, `build`, `target`, `dist`, `lib`), then the packages. Another spec: the packages, then the local places. (Up to 1.1.38 `resolve rglib bundle raw`, which read them.) |  |
-| `find rglib bundle` | 8349 | A bundle or a module of a package: `try read candidate` over `rglib bundle candidates`, with the spec as written, then after `norm spec path`; ("", "") for `import prelude`. | One file read for each place tried. |
 | `rglib trim lead` | 7965 | Drops spaces, tabs and carriage returns at the start. | |
 | `rglib trim trail` | 7971 | Drops spaces, tabs and carriage returns at the end. | |
 | `rglib trim` | 7977 | Drops them at both ends. | |
@@ -767,11 +712,7 @@ A build is in a project when the current folder has a `build.ridgun`. In a proje
 | `find import as kw` | 7988 | Index of the first ` as ` (with its spaces), or -1. | One `str slice` for each position. |
 | `split import as idx` | 8002 | Gives (spec, alias), each trimmed and without quotes; the alias is "" when the index is `< 0`. | |
 | `parse import spec line` | 8010 | Takes the text after `import `. Drops the comment, trims, and gives (spec, alias). | |
-| `last slash idx` | 6961 | Index of the last `/` from `pos`; gives `last_s` when there is none. | |
-| `mod name after slash` | 6967 | The text after index `sl`, or the whole text when `sl < 0`. | |
-| `mod name of spec` | 6972 | The module name of a spec: without its extension, dots read as slashes, the part after the last `/`. | |
 | `resolve rglib for spec` | 7903 | Parses the spec of an import line and gives `resolve rglib clean` for it. | |
-| `has same dir rglib` | 8391 | True when a library bundle of the spec is in `pdir`. | Reads the whole bundle to give a Bool. |
 
 ## An import found in two packages (FR-COMP-028) (lines 5347-5646)
 `import util` that is not a module of the project is looked for in the installed packages. Written with its package first (`import pk.util`, or a package folder named as the module) it names one file. Written without it, every package folder is searched: when two of them have the module, the import is an error that names both, as in Haskell; the compiler does not pick one. The folders are those of the first place that has the module (the project's `.stable/deps` comes before `~/.omni/lib`). The section also has the scan of a source text for imports, the loading of a program with its modules and libraries, and the prelude.
@@ -780,27 +721,13 @@ The 11 declarations at lines 5595-5642 are text inside the string literal of `pr
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `ambiguous import packages` | 8484 | The packages that have the module of an import written without its package, when there are two or more. `import prelude` gives []. | |
-| `ambiguous in bases` | 8463 | For each base: when the module is found directly, in the package named as its root, or by its qualified path, gives [] (not ambiguous). Else lists the package folders that have it and decides with alternatives on that list: none tries the other bases, one gives [], two or more are given (1.1.12 joins `ambiguous in base`). | Up to three path searches for each base, then one search for each package folder; each search reads files. |
-| `packages with module` | 8423 | The package folders of a base that have the module. | Tail call; appends to an accumulator. One path search (file reads) for each package folder. |
-| `ambiguous import message` | 8458 | "import ... is ambiguous: the packages 'a' and 'b' both have it; write the package first, as in 'import a.spec'". With fewer than two names: "import ... is ambiguous". | |
-| `find rglib in package` | 9295 | No two packages have the module: `find rglib bundle`. Else ("", ""): the import is ambiguous, said by `append rglib not found`. |  |
 | `import place key` | 9268 | The key of the place of an import, its folder and its spec: the same place names the same file, so it is looked for once. |  |
-| `is bundle path` | 9357 | True for a path with the extension of a library (`library exts`). |  |
 | `bundle folder` | 9367 | The folder whose files a bundle holds (ADR-0030 point 6): the project above the build folder the bundle is in, else `<dir>/<P>`, where `stable deps` puts a package (FR-COMP-029 point 2). Up to 1.1.41 always `<dir>/<P>` (FINDINGS A134). | |
 | `bundle folder in` | 9370 | `bundle folder` with the folder of the path: the build folder it ends with is cut off (`.` when nothing is left), or the path loses its extension. | |
 | `path dir of` | 9376 | The folder of a path as written, `""` for a file of the working folder. | |
 | `build folders` | 9381 | `target/bundles`, `target`, `build`, `dist`: the folders of a project where the search of a bundle looks. | |
 | `build folder of` | 9385 | The build folder a folder ends with, as it ends (`target` or `/target`), else `""`. | First match in the order of `build folders`. |
 | `held file path` | 9393 | A file of a bundle: its path in the folder of the bundle, through `normal path`. The six places that read a path of a bundle use it. | |
-| `path key` | 489 | The key of a file: its path made absolute from the working folder of the world (`world cwd`), then `normal path`. One file is one key whether it was found by a path from the working folder or by one from the folder of the program. | Up to 1.1.68.29 it asked the process for its working folder (`sys getcwd`) at each call. |
-| `normal path` | 8501 | A path without its `.` and `..` parts and with `//` made one. |  |
-| `path lead` | 8504 | "/" for an absolute path, else "". |  |
-| `path parts` | 8509 | The parts of a path between its `/`. | Appends to an accumulator. |
-| `kept path parts` | 8516 | The parts kept, the last first: `.` and empty parts go, `..` takes away the part before it (`path part up`). | Tail call. |
-| `path part up` | 8523 | `..` over the parts kept: the last part goes; with none, or a `..` last, the `..` is kept. |  |
-| `joined path` | 8529 | The parts joined with `/`. |  |
-| `file folder` | 8744 | The folder of a file: the folder of its path (`rglib dir of`). The imports of the program and of every file an import finds are looked for from it (ADR-0030 point 6). Up to 1.1.67 a file found by an import used `child pdir for spec`, the folder of its importer joined with the folder part of the spec, which is not the file's own folder when the file is found under `lib/` (FINDINGS A181). | |
 | `prelude source` | 8534 | Gives the source text of the prelude as one string literal (lines 5593-5645). | |
 | `list reverse` | 8538 | Prelude text. The list in reverse order. | Not a function of the parser module (inside the string of `prelude source`). |
 | `prelude reverse onto` | 8541 | Prelude text. Puts each item of the first list in front of the accumulator. | Inside the string. Tail call. Prepends to an accumulator: `[x] :: acc`. |
@@ -1349,11 +1276,6 @@ The loader reads the file of the program and each file an import names, once, kn
 | `order visit edges` | 9247 | The files the edges of a file name, walked. |  |
 | `load found` | 9255 | Reads the found file unless its path was read already; an edge either way. | A file reached twice is read once (RG-132). |
 | `load if new` | 9262 | Reads a file whose path was not read yet. |  |
-| `find import file` | 9275 | The file of an import: in the project (`find project file`), else in the packages (`find package file`). |  |
-| `find project file` | 9281 | The file of an import in the project: a bundle beside the importer, else a module of the project. |  |
-| `find package file` | 9289 | The file of an import in the packages (FR-COMP-028 points 2 and 3). |  |
-| `from a library` | 9292 | A found file of a library route. |  |
-| `not found message` | 9300 | The error of an import found nowhere: the two packages that have it, else the one that hides it, else "". |  |
 | `import specs` | 9310 | The import lines of the tokens of a file. |  |
 | `import lines of` | 9313 | The lines of the tokens that start with `import` at column 1. |  |
 | `line tokens` | 9323 | The tokens up to the next newline. |  |

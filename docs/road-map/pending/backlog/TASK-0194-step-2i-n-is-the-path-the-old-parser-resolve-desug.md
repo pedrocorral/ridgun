@@ -25,6 +25,7 @@ N is the path of the build; in the same change the old parser, `resolve.ridgun`,
 - [ ] The errors of the meaning are `Diag` at the span of their cause, said by the driver through `diag lines` (moved from TASK-0169); each case whose text changes says so
 - [ ] The calls of `key map get` in the files written again go: each place says what a missing key means; the ratchet is lowered
 - [ ] ASSUMPTIONS A39 and A40 closed: struct and strict read N's calls and keys
+- [ ] FINDINGS E87: a case of the build where a lambda parameter is named as a function of a module the file reaches through another import (the reproduction of E87); it builds and prints `[2, 3]`
 - [ ] FR-COMP-047 point 11: the compiler building itself takes no more time or memory than the installed one
 ## Progress log (append-only, newest last)
 - 2026-12-14: created by splitting TASK-0172 (08 step 2) into tasks of a day.

@@ -12,6 +12,7 @@
 --   speed and memory: with a number n, a chain of n modules each importing the next
 --               (tests/runtime/run-loader-world.sh measures it).
 import common.map
+import front.meaning.files
 import front.meaning.modules
 
 fn :: assert true Bool String => Int

@@ -1,0 +1,115 @@
+-- @tests TS-COMP-062
+-- aspect: result, neighbours, errors, targets
+-- The graph of files of stage 3a (front/meaning/files, `files`), in a world made of a map of paths
+-- to texts (no file system): each check gives the files and says the paths read, in order, with
+-- their numbers, the imports of a file, or the diagnostics.
+--   result:     the prelude is file 0 and the entry file 1; the files an entry reaches, each once,
+--               in the order they are first reached, through a cycle and through two imports of one
+--               file; the file each import names, at its place;
+--   neighbours: `import prelude` adds no edge; an import found nowhere is no error at this stage;
+--               a path written with `/`;
+--   errors:     an import two packages have, at the import; a bundle, which the graph does not
+--               open; a file that does not read gives the diagnostics of S;
+--   targets:    tests/runtime/run-files.sh builds these checks for LLVM and for the x86-64 encoder.
+-- Mode `<n>`: a chain of n files, each importing the next; prints the number of files read
+-- (tests/runtime/run-files.sh measures its growth).
+import common.id
+import common.span
+import common.diag
+import common.map
+import common.compose
+import front.meaning.files
+
+fn :: check Bool String => Int
+      check True _ =  0
+      check False what =
+        echo "[FAIL] {what}"
+        1
+
+fn :: same [String] [String] String => Int
+      same got want what =  check (got == want) "{what}: got {str join got " | "}, want {str join want " | "}"
+
+fn :: text at (KeyMap String String) String => String
+      text at m p =  (key map find m p) ->
+        | Some t => t
+        | Nothing => ""
+
+fn :: list at (KeyMap String [String]) String => [String]
+      list at m d =  (key map find m d) ->
+        | Some es => es
+        | Nothing => []
+
+fn :: map of [(String, String)] (KeyMap String String) => KeyMap String String
+      map of [] acc =  acc
+      map of ((p, t):ps) acc =  map of ps (key map put acc p t)
+
+fn :: dirs of [(String, [String])] (KeyMap String [String]) => KeyMap String [String]
+      dirs of [] acc =  acc
+      dirs of ((d, es):ds) acc =  dirs of ds (key map put acc d es)
+
+-- A world outside a project (no build.ridgun) whose files are the pairs and whose folders list the
+-- entries given; the entry is `main.ridgun`.
+fn :: run in [(String, String)] [(String, [String])] => Out [Loaded]
+      run in pairs dirs =
+        m = map of pairs MapEmpty
+        d = dirs of dirs MapEmpty
+        files (rg world (p => text at m p) (x => list at d x) "/p" "/home/u" "") "-- the prelude\n" "main.ridgun" (text at m "main.ridgun")
+
+fn :: run [(String, String)] => Out [Loaded]
+      run pairs =  run in pairs []
+
+-- Each file as `<number> <path>`.
+fn :: read of (Out [Loaded]) => [String]
+      read of o =  (value o) map (l => "{file number (loaded_file l)} {loaded_path l}")
+
+fn :: said (Out [Loaded]) => [String]
+      said o =  (diags o) map (d => "{file number (span_file (diag_span d))}:{span_from (diag_span d)} {diag_text d}")
+
+-- The imports of the file of number k, each as `<byte> <path as written> -> <file found>`.
+fn :: imports at (Out [Loaded]) Int => [String]
+      imports at o k =  flat ((value o) map (l => file imports l k))
+
+fn :: file imports Loaded Int => [String]
+      file imports l k =
+        | (file number (loaded_file l)) == k => (loaded_imports l) map (i => import said i)
+        | otherwise => []
+
+fn :: import said Imported => String
+      import said i =  (imported_to i) ->
+        | Some f => "{span_from (imported_at i)} {imported_spec i} -> {found_path f}"
+        | Nothing => "{span_from (imported_at i)} {imported_spec i} -> none"
+
+-- A chain of n files: `main.ridgun` imports `f1`, each `fk` imports `f(k+1)`, the last none.
+fn :: chain Int Int [(String, String)] => [(String, String)]
+      chain k n acc =
+        | k > n => acc
+        | k == n => chain (k + 1) n ([("f{k}.ridgun", "fn :: v{k} => Int\n      v{k} =  {k}\n")] :: acc)
+        | otherwise => chain (k + 1) n ([("f{k}.ridgun", "import f{k + 1}\n")] :: acc)
+
+fn :: unit checks => ()
+      unit checks =
+        one = run [("main.ridgun", "fn :: main => ()\n      main =  echo 1\n")]
+        a = same (read of one) ["0 <prelude>", "1 main.ridgun"] "the prelude is file 0, the entry file 1"
+        net = run [("main.ridgun", "import a\nimport b\n"), ("a.ridgun", "import b\n"), ("b.ridgun", "import a\nimport prelude\n")]
+        b = same (read of net) ["0 <prelude>", "1 main.ridgun", "2 a.ridgun", "3 b.ridgun"] "each file once, in the order first reached, through a cycle"
+        c = same (said net) [] "a graph that reads has no diagnostic"
+        d = same (imports at net 1) ["0 a -> a.ridgun", "9 b -> b.ridgun"] "the file each import names, at its place"
+        e = same (imports at net 3) ["0 a -> a.ridgun"] "`import prelude` adds no edge"
+        lost = run [("main.ridgun", "import nowhere\n")]
+        f = same ((read of lost) :: (said lost) :: (imports at lost 1)) ["0 <prelude>", "1 main.ridgun", "0 nowhere -> none"] "an import found nowhere is no error here"
+        sl = run [("main.ridgun", "import lib/db/store\n"), ("lib/db/store.ridgun", "fn :: s => Int\n      s =  1\n")]
+        g = same (read of sl) ["0 <prelude>", "1 main.ridgun", "2 lib/db/store.ridgun"] "a path written with `/`"
+        amb = run in [("main.ridgun", "import util\n"), (".stable/deps/pk1/src/main/ridgun/lib/util.ridgun", "fn :: u => Int\n      u =  1\n"), (".stable/deps/pk2/src/main/ridgun/lib/util.ridgun", "fn :: u => Int\n      u =  2\n")] [(".stable/deps", ["pk1", "pk2"])]
+        h = same (said amb) ["1:0 import 'util' is ambiguous: the packages 'pk1' and 'pk2' both have it; write the package first, as in 'import pk1.util'"] "an import two packages have, at the import"
+        bun = run [("main.ridgun", "import kit\n"), ("kit.ridgunlib", "-- RIDGUNLIB2\n")]
+        i = same (said bun) ["1:0 the graph of files opens no bundle: 'kit.ridgunlib', which 'import kit' names"] "a bundle is not opened"
+        bad = run [("main.ridgun", "import a\n"), ("a.ridgun", "fn :: f => Int\n      f =  (1\n")]
+        j = check ((list len (said bad)) > 0 and (list len ((said bad) filter (s => not (str starts with s "2:")))) == 0) "a file that does not read gives the diagnostics of S, in that file: {str join (said bad) " | "}"
+        n = a + b + c + d + e + f + g + h + i + j
+        | n == 0 => echo "[PASS] test files"
+        | otherwise => echo "[FAIL] test files: {n} check(s)"
+
+fn :: main => ()
+      main =  (cli args) ->
+        | (_:n:_) => echo (int to str (list len (value (run ([("main.ridgun", "import f1\n")] :: (chain 1 (str to int n) []))))))
+        | otherwise => unit checks

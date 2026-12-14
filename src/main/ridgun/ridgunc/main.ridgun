@@ -20,6 +20,7 @@ import common.id
 import common.compose
 
 import front.meaning.resolve
+import front.meaning.files
 import front.meaning.modules
 import front.meaning.fusing
 

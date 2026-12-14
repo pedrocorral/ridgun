@@ -23,3 +23,13 @@ What the walk knows of a node is `Visit = Open Int | Done`: a node not in the ma
 | `close from` | The nodes of the stack from a position up are a component: each becomes `Done`. | |
 | `stack part` | The nodes at the positions from the top down to a position; `Nothing` when one is not there. | |
 | `closed` | Marks the nodes of a component `Done`. | |
+
+## What a graph reaches (15 §3), 1.1.68.61
+`closure from` gives everything reached from some roots, each node once, in the order nodes are first reached. A node is known by a key; its value is made once, given its number in that order, and the nodes it leads to are read from its value, so what is found while a node is made (the imports a file writes) is made once (ASSUMPTIONS A43). Its users: the graph of files (04 stage 3a, `files`); the closure of `export` (08 step 2d).
+
+| Function | Line | What it does | Notes |
+|---|---|---|---|
+| `closure from` | 115 | The values of the nodes reached from the roots, in the order first reached. | Each node made once, each edge followed once; the keys seen are a level tree: (nodes + edges) × log nodes. |
+| `reach from` | 118 | The walk: a node whose key is seen is passed over; else its value is made with the next number and the nodes it leads to go first. | |
+
+Tests: src/test/ridgun/test files.ridgun (through `files`), tests/runtime/run-files.sh (a chain of n files, linear).

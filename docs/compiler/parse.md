@@ -143,76 +143,77 @@ The rules of 04 stage 2: one function for each form of the grammar, chosen by th
 | `word text` | parser.ridgun | 257 | The bytes of the token in hand, and the cursor after it. |  |
 | `item end` | parser.ridgun | 261 | An item ends where the layout ends it; anything before is said, once. |  |
 | `import item` | parser.ridgun | 267 | `import a.b`, `import a.b as m`, `import "a.b"`. |  |
-| `path text` | parser.ridgun | 275 | What an import names: a raw text without its quotes, a text, or a word as written. |  |
-| `text path` | parser.ridgun | 282 | The pieces of a text of no code, as one path. |  |
-| `no path` | parser.ridgun | 293 | A token that cannot stand in a path: said, and the rest of the part passed over. |  |
-| `alias of` | parser.ridgun | 298 | The name after `as`, or none. |  |
-| `export item` | parser.ridgun | 304 | `export` and what it names, as written (stage 3 reads it). |  |
-| `to item end` | parser.ridgun | 312 | The cursor at the end of the item in hand. |  |
-| `type item` | parser.ridgun | 318 | `type Name Params = parts`, after `opaque` or `expand` when written. |  |
-| `name text` | parser.ridgun | 333 | The name of a type in hand, or none. |  |
-| `type parts` | parser.ridgun | 341 | The parts of a type declaration: variants after `\|`, fields after `,`, and the parts of the lines after it, which the layout opened (`depth` counts them). The declaration ends where the layout ends it. |  |
-| `type parts at` | parser.ridgun | 346 | One token of `type parts`: a block on the lines after `=` goes one deeper, `\|` and `,` separate parts, the end of the item ends them. |  |
-| `type part` | parser.ridgun | 358 | A field (`mut name: Type`, the `:` and `mut` when written) or a variant (`Name Types`, `m.Name`). |  |
-| `field begins` | parser.ridgun | 369 | A field begins with a word that is no type, after `mut` when written. |  |
-| `field part` | parser.ridgun | 376 | A field: the words before its name (`mut`), its name, whether `:` is written, its types. |  |
-| `after colon` | parser.ridgun | 386 | The cursor after `:` when it is written. |  |
-| `clause item` | parser.ridgun | 392 | A clause: its row as written, `=`, its body. |  |
-| `type start` | parser.ridgun | 408 | What the token in hand starts inside a type: a name, or a word written with its module (`d.Config`); `[ ]`; `( )`; or nothing. |  |
-| `hand names a type` | parser.ridgun | 422 | True when the token in hand names a type (`token names a type`); False after the last. |  |
-| `can start type` | parser.ridgun | 427 | True when the token in hand starts a type. |  |
-| `type atom` | parser.ridgun | 431 | One type: a name (with a shape when `[` touches it), `[ ]`, `( )`; then `...` for the rest. |  |
-| `type core` | parser.ridgun | 438 | A type by the rule its start names; the end of the line or a token that starts no type is said. |  |
-| `named type` | parser.ridgun | 460 | A name; with a shape when `[` touches it: `Tensor[U32 * 4]`, the element then each dimension after `*`. |  |
-| `dim` | parser.ridgun | 471 | One dimension of a shape after its separator: a number or a word. |  |
-| `type group parts` | parser.ridgun | 483 | The types of a group, each part a sequence of at least one type; the parts are told by `,`. |  |
-| `type seq` | parser.ridgun | 486 | Types side by side, at least one; none is a diagnostic and an error node. |  |
-| `list type of` | parser.ridgun | 494 | A list of one part holds its types; of more, a tuple of them. |  |
-| `parts span` | parser.ridgun | 499 | The span from the first type of the parts to the last. |  |
-| `paren type` | parser.ridgun | 505 | `()`, `(A B)`, `(A, B)`, `(A B => C)`. |  |
-| `paren kind` | parser.ridgun | 517 | `()` is the unit, one part a group, more a tuple. |  |
-| `closer of` | parser.ridgun | 524 | The closer of a part: taken when it is in hand, else said once (`closer fault`). |  |
-| `row` | parser.ridgun | 534 | A row: atoms and marks side by side until a token that ends it (15 §4). `r with f = v` gives its row so far to the update. |  |
-| `pattern row` | parser.ridgun | 538 | The row left of `=` in a clause is a pattern: its first `=` ends it, so `with` there is a word. |  |
-| `row of` | parser.ridgun | 541 | A row from the token in hand, with or without updates. |  |
-| `row items` | parser.ridgun | 547 | The atoms of a row up to its end: a quota at its start, an update when allowed. |  |
-| `update start` | parser.ridgun | 559 | `with` and `f =`: the fields of an update, whose record is the row before it. |  |
-| `field after with` | parser.ridgun | 562 | True when the token after `with` is followed by `=`: `with` starts an update. |  |
-| `update of` | parser.ridgun | 565 | `e with f = v, g = w`: the atoms read so far are the record, then the fields set. |  |
-| `base span` | parser.ridgun | 574 | The span of the atoms that are the record of an update. |  |
-| `field start` | parser.ridgun | 578 | A word followed by `=` sets a field. |  |
-| `field set` | parser.ridgun | 581 | One field set: its name and its value, a row. |  |
-| `expression` | parser.ridgun | 589 | A row, or the rows of `a, b`: a tuple. |  |
-| `one or tuple` | parser.ridgun | 595 | One expression as it is, more as a tuple. |  |
-| `ends a row` | parser.ridgun | 601 | The marks that end a row: `=`, `=>`, `,`, `\|`, `\|\|`. Every other mark is an operator of the row. |  |
-| `atom start` | parser.ridgun | 615 | What the token in hand starts as an atom (`atom start of`), or nothing at the end. |  |
-| `atom start of` | parser.ridgun | 620 | The start a token kind gives: a literal, a text, a word, a name, a mark that is no ender of a row, a group, a list, a bad token. |  |
-| `role or operator` | parser.ridgun | 646 | The role of a mark, `MOperator` for one the table does not name. |  |
-| `can start atom` | parser.ridgun | 651 | True when the token in hand starts an atom. |  |
-| `atom` | parser.ridgun | 655 | One atom, then the indexes that touch it: `m[i, j]`. |  |
-| `indexed` | parser.ridgun | 660 | An atom followed by `[` that touches it is an index (`a[i]`); `a [i]` is a list beside it. |  |
-| `atom core` | parser.ridgun | 669 | An atom by the rule its start names. |  |
-| `raw inside` | parser.ridgun | 687 | The bytes of a text in single quotes, between them. |  |
-| `bad atom` | parser.ridgun | 691 | A token the lexer could not read: it said why at the same place. |  |
-| `text atom` | parser.ridgun | 695 | The pieces of a text and its code, to its end. |  |
-| `paren atom` | parser.ridgun | 713 | `( )`: nothing, a mask, a lambda, one row, or a tuple. |  |
-| `paren rest` | parser.ridgun | 722 | `before`: the diagnostics said when the group opened. |  |
-| `paren of` | parser.ridgun | 732 | One part in `( )` is a group, more a tuple. |  |
-| `mask ahead` | parser.ridgun | 738 | A mask is `+` and `_`, at least one, up to `)`: `(+ _ _ +)`. |  |
-| `mask atom` | parser.ridgun | 745 | `(+ _ _ +)`: one Bool for each place, True where a `+` stands. |  |
-| `list atom` | parser.ridgun | 751 | `[ ]`: the rows of a list. |  |
-| `group items` | parser.ridgun | 758 | The rows of `[ ]` separated by `,`; none for `[]`. |  |
-| `body` | parser.ridgun | 767 | The body after `=` or `=>`: the part the layout opened on the lines after it, or the rest of the line. |  |
-| `braced` | parser.ridgun | 776 | A part the layout made: a list of `\|` options, the lines of `\|\|`, or a block of statements. |  |
-| `can start arm` | parser.ridgun | 795 | An option starts with `\|`, on its line (after `TNext`) or inside one. |  |
-| `arm` | parser.ridgun | 798 | One option: its head, `=>`, its body. |  |
-| `after next` | parser.ridgun | 810 | The cursor past a `TNext` in hand. |  |
-| `can start par line` | parser.ridgun | 815 | True at a `\|\|` line, at its first or after a `TNext`. |  |
-| `par line` | parser.ridgun | 818 | One `\|\|` line: its expression. |  |
-| `statement` | parser.ridgun | 822 | A statement of a block: `p = e`, or an expression. |  |
-| `quota start` | parser.ridgun | 832 | A row that starts with `with` and has the word `do` before it ends is a quota (FR-COMP-007). |  |
-| `do ahead` | parser.ridgun | 835 | The scan of `quota start`: `do` at depth 0 before the row ends. |  |
-| `quota` | parser.ridgun | 852 | `with timeout 100 do`: the words up to `do`, then its body: the block on the lines after it, or the rest of the row. |  |
+| `path text` | parser.ridgun | 275 | What an import names: a raw text without its quotes, a text, or a word as written, with the words after it that a `/` joins (`slashed path`). |  |
+| `slashed path` | parser.ridgun | 283 | A path written with `/` between its words (`import lib/db/paquete`): one text, as a dot and a slash mean the same in a path (FR-COMP-028 point 1; FINDINGS E86). |  |
+| `text path` | parser.ridgun | 289 | The pieces of a text of no code, as one path. |  |
+| `no path` | parser.ridgun | 300 | A token that cannot stand in a path: said, and the rest of the part passed over. |  |
+| `alias of` | parser.ridgun | 305 | The name after `as`, or none. |  |
+| `export item` | parser.ridgun | 311 | `export` and what it names, as written (stage 3 reads it). |  |
+| `to item end` | parser.ridgun | 319 | The cursor at the end of the item in hand. |  |
+| `type item` | parser.ridgun | 325 | `type Name Params = parts`, after `opaque` or `expand` when written. |  |
+| `name text` | parser.ridgun | 340 | The name of a type in hand, or none. |  |
+| `type parts` | parser.ridgun | 348 | The parts of a type declaration: variants after `\|`, fields after `,`, and the parts of the lines after it, which the layout opened (`depth` counts them). The declaration ends where the layout ends it. |  |
+| `type parts at` | parser.ridgun | 353 | One token of `type parts`: a block on the lines after `=` goes one deeper, `\|` and `,` separate parts, the end of the item ends them. |  |
+| `type part` | parser.ridgun | 365 | A field (`mut name: Type`, the `:` and `mut` when written) or a variant (`Name Types`, `m.Name`). |  |
+| `field begins` | parser.ridgun | 376 | A field begins with a word that is no type, after `mut` when written. |  |
+| `field part` | parser.ridgun | 383 | A field: the words before its name (`mut`), its name, whether `:` is written, its types. |  |
+| `after colon` | parser.ridgun | 393 | The cursor after `:` when it is written. |  |
+| `clause item` | parser.ridgun | 399 | A clause: its row as written, `=`, its body. |  |
+| `type start` | parser.ridgun | 415 | What the token in hand starts inside a type: a name, or a word written with its module (`d.Config`); `[ ]`; `( )`; or nothing. |  |
+| `hand names a type` | parser.ridgun | 429 | True when the token in hand names a type (`token names a type`); False after the last. |  |
+| `can start type` | parser.ridgun | 434 | True when the token in hand starts a type. |  |
+| `type atom` | parser.ridgun | 438 | One type: a name (with a shape when `[` touches it), `[ ]`, `( )`; then `...` for the rest. |  |
+| `type core` | parser.ridgun | 445 | A type by the rule its start names; the end of the line or a token that starts no type is said. |  |
+| `named type` | parser.ridgun | 467 | A name; with a shape when `[` touches it: `Tensor[U32 * 4]`, the element then each dimension after `*`. |  |
+| `dim` | parser.ridgun | 478 | One dimension of a shape after its separator: a number or a word. |  |
+| `type group parts` | parser.ridgun | 490 | The types of a group, each part a sequence of at least one type; the parts are told by `,`. |  |
+| `type seq` | parser.ridgun | 493 | Types side by side, at least one; none is a diagnostic and an error node. |  |
+| `list type of` | parser.ridgun | 501 | A list of one part holds its types; of more, a tuple of them. |  |
+| `parts span` | parser.ridgun | 506 | The span from the first type of the parts to the last. |  |
+| `paren type` | parser.ridgun | 512 | `()`, `(A B)`, `(A, B)`, `(A B => C)`. |  |
+| `paren kind` | parser.ridgun | 524 | `()` is the unit, one part a group, more a tuple. |  |
+| `closer of` | parser.ridgun | 531 | The closer of a part: taken when it is in hand, else said once (`closer fault`). |  |
+| `row` | parser.ridgun | 541 | A row: atoms and marks side by side until a token that ends it (15 §4). `r with f = v` gives its row so far to the update. |  |
+| `pattern row` | parser.ridgun | 545 | The row left of `=` in a clause is a pattern: its first `=` ends it, so `with` there is a word. |  |
+| `row of` | parser.ridgun | 548 | A row from the token in hand, with or without updates. |  |
+| `row items` | parser.ridgun | 554 | The atoms of a row up to its end: a quota at its start, an update when allowed. |  |
+| `update start` | parser.ridgun | 566 | `with` and `f =`: the fields of an update, whose record is the row before it. |  |
+| `field after with` | parser.ridgun | 569 | True when the token after `with` is followed by `=`: `with` starts an update. |  |
+| `update of` | parser.ridgun | 572 | `e with f = v, g = w`: the atoms read so far are the record, then the fields set. |  |
+| `base span` | parser.ridgun | 581 | The span of the atoms that are the record of an update. |  |
+| `field start` | parser.ridgun | 585 | A word followed by `=` sets a field. |  |
+| `field set` | parser.ridgun | 588 | One field set: its name and its value, a row. |  |
+| `expression` | parser.ridgun | 596 | A row, or the rows of `a, b`: a tuple. |  |
+| `one or tuple` | parser.ridgun | 602 | One expression as it is, more as a tuple. |  |
+| `ends a row` | parser.ridgun | 608 | The marks that end a row: `=`, `=>`, `,`, `\|`, `\|\|`. Every other mark is an operator of the row. |  |
+| `atom start` | parser.ridgun | 622 | What the token in hand starts as an atom (`atom start of`), or nothing at the end. |  |
+| `atom start of` | parser.ridgun | 627 | The start a token kind gives: a literal, a text, a word, a name, a mark that is no ender of a row, a group, a list, a bad token. |  |
+| `role or operator` | parser.ridgun | 653 | The role of a mark, `MOperator` for one the table does not name. |  |
+| `can start atom` | parser.ridgun | 658 | True when the token in hand starts an atom. |  |
+| `atom` | parser.ridgun | 662 | One atom, then the indexes that touch it: `m[i, j]`. |  |
+| `indexed` | parser.ridgun | 667 | An atom followed by `[` that touches it is an index (`a[i]`); `a [i]` is a list beside it. |  |
+| `atom core` | parser.ridgun | 676 | An atom by the rule its start names. |  |
+| `raw inside` | parser.ridgun | 694 | The bytes of a text in single quotes, between them. |  |
+| `bad atom` | parser.ridgun | 698 | A token the lexer could not read: it said why at the same place. |  |
+| `text atom` | parser.ridgun | 702 | The pieces of a text and its code, to its end. |  |
+| `paren atom` | parser.ridgun | 720 | `( )`: nothing, a mask, a lambda, one row, or a tuple. |  |
+| `paren rest` | parser.ridgun | 729 | `before`: the diagnostics said when the group opened. |  |
+| `paren of` | parser.ridgun | 739 | One part in `( )` is a group, more a tuple. |  |
+| `mask ahead` | parser.ridgun | 745 | A mask is `+` and `_`, at least one, up to `)`: `(+ _ _ +)`. |  |
+| `mask atom` | parser.ridgun | 752 | `(+ _ _ +)`: one Bool for each place, True where a `+` stands. |  |
+| `list atom` | parser.ridgun | 758 | `[ ]`: the rows of a list. |  |
+| `group items` | parser.ridgun | 765 | The rows of `[ ]` separated by `,`; none for `[]`. |  |
+| `body` | parser.ridgun | 774 | The body after `=` or `=>`: the part the layout opened on the lines after it, or the rest of the line. |  |
+| `braced` | parser.ridgun | 783 | A part the layout made: a list of `\|` options, the lines of `\|\|`, or a block of statements. |  |
+| `can start arm` | parser.ridgun | 802 | An option starts with `\|`, on its line (after `TNext`) or inside one. |  |
+| `arm` | parser.ridgun | 805 | One option: its head, `=>`, its body. |  |
+| `after next` | parser.ridgun | 817 | The cursor past a `TNext` in hand. |  |
+| `can start par line` | parser.ridgun | 822 | True at a `\|\|` line, at its first or after a `TNext`. |  |
+| `par line` | parser.ridgun | 825 | One `\|\|` line: its expression. |  |
+| `statement` | parser.ridgun | 829 | A statement of a block: `p = e`, or an expression. |  |
+| `quota start` | parser.ridgun | 839 | A row that starts with `with` and has the word `do` before it ends is a quota (FR-COMP-007). |  |
+| `do ahead` | parser.ridgun | 842 | The scan of `quota start`: `do` at depth 0 before the row ends. |  |
+| `quota` | parser.ridgun | 859 | `with timeout 100 do`: the words up to `do`, then its body: the block on the lines after it, or the rest of the row. |  |
 
 ## compose.ridgun (20 lines)
 The wiring of 15 §5 for stages 1 and 2: the bytes of a file through the lexer, the layout and the parser, the diagnostics in the order of the stages. No rule here (law 6).
