@@ -144,3 +144,13 @@ The diagnostics of a run as 02 point 2 asks: sorted by file and place and printe
 | `place key` | The file of a span above every place of a source, then the place: one number. | A file is at most 4 GB. |
 | `lines of` | The lines of each diagnostic, in order. |  |
 | `any stops` | True when one of the diagnostics stops a run (`stops build`). |  |
+
+## lints (1.1.68.44, TASK-0183)
+The files `ridgunc lint --root DIR FILES` is given (01 §9), read for `tools/lint`: each read to S (stage 2) and numbered in order, with its place under the root. The place is a fact of the path, text at the edge (02), so the driver says it and the lint reads words only (ASSUMPTIONS A28). `ridgunc/main.ridgun` reads the files, calls `read for lint` and `lint`, and prints what both give through `report`. driver/ may not import tools/ (S1), so the call of the lint is in `ridgunc/main.ridgun`, which stands above the line.
+
+| Function | What it does | Notes |
+|---|---|---|
+| `read for lint` | Each file read to S and numbered from n, in order, with its place under the root; the diagnostics of reading them. |  |
+| `place under` | Where a file stands under the root: the words of its folders and its name, a folder module (`x/mod.ridgun`) by its folder; Nothing outside the root or for a file that is not a source. The root with or without its last `/`. | Cuts the path at `/` with `pieces between` (front/read/lexer). |
+| `no last slash` | The root without its last `/`. |  |
+| `folder module` | The words of a path, `mod` as the name of its file taken as its folder. |  |

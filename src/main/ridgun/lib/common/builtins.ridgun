@@ -21,7 +21,7 @@ type RBuiltinFn = BuiltinFn String Int | BuiltinOp String [Bool]
 
 -- One row for each built-in function: its spelling and its arity, by family.
 fn :: builtin fn rows => [RBuiltinFn]
-      builtin fn rows =  text fn rows :: tensor fn rows :: system fn rows :: net fn rows :: agent fn rows :: list fn rows :: check fn rows
+      builtin fn rows =  text fn rows :: tensor fn rows :: system fn rows :: target fn rows :: net fn rows :: agent fn rows :: list fn rows :: check fn rows
 
 -- Texts and numbers.
 fn :: text fn rows => [RBuiltinFn]
@@ -33,7 +33,16 @@ fn :: tensor fn rows => [RBuiltinFn]
 
 -- Files, processes, the clock and the command line.
 fn :: system fn rows => [RBuiltinFn]
-      system fn rows =  [BuiltinFn "read_file" 1, BuiltinFn "load_rg_source" 1, BuiltinFn "read_bytes" 1, BuiltinFn "write_bytes" 2, BuiltinFn "write_file" 2, BuiltinFn "shell_exec" 1, BuiltinFn "list_dir" 1, BuiltinFn "file_lstat" 1, BuiltinFn "sys_os" 0, BuiltinFn "sys_arch" 0, BuiltinFn "sys_mkdir" 2, BuiltinFn "sys_chmod" 2, BuiltinFn "sys_exec" 3, BuiltinFn "sys_chdir" 1, BuiltinFn "sys_getcwd" 0, BuiltinFn "sys_getenv" 1, BuiltinFn "sys_hasenv" 1, BuiltinFn "sys_setenv" 2, BuiltinFn "sys_exit" 1, BuiltinFn "sys_getuid" 0, BuiltinFn "sys_getgid" 0, BuiltinFn "sys_getpid" 0, BuiltinFn "sys_time_ms" 0, BuiltinFn "sys_time_ns" 0, BuiltinFn "sys_wall_time_ms" 0, BuiltinFn "sys_read_into" 4, BuiltinFn "sys_write_from" 4, BuiltinFn "sys_deadline_ms" 0, BuiltinFn "sys_remaining_ms" 0, BuiltinFn "sys_sleep_ms" 1, BuiltinFn "sys_open_mode" 2, BuiltinFn "sys_open" 3, BuiltinFn "sys_close" 1, BuiltinFn "sys_read_fd" 2, BuiltinFn "sys_write_fd" 2, BuiltinFn "sys_poll" 3, BuiltinFn "sys_terminate" 2, BuiltinFn "sys_kill" 2, BuiltinFn "sys_call" 7, BuiltinFn "sys_pipe" 0, BuiltinFn "sys_waitpid" 2, BuiltinFn "sys_username" 1, BuiltinFn "sys_user_groups" 1, BuiltinFn "sys_lookup_uid_gid" 1, BuiltinFn "sys_setresgid" 1, BuiltinFn "sys_setgroups" 1, BuiltinFn "sys_setresuid" 1, BuiltinFn "sys_execve" 3, BuiltinFn "remove_file" 1, BuiltinFn "remove_dir" 1, BuiltinFn "rename_path" 2, BuiltinFn "sys_read_pass" 1, BuiltinFn "cli_args" 0]
+      system fn rows =  [BuiltinFn "read_file" 1, BuiltinFn "load_rg_source" 1, BuiltinFn "read_bytes" 1, BuiltinFn "write_bytes" 2, BuiltinFn "write_file" 2, BuiltinFn "shell_exec" 1, BuiltinFn "list_dir" 1, BuiltinFn "file_lstat" 1, BuiltinFn "sys_mkdir" 2, BuiltinFn "sys_chmod" 2, BuiltinFn "sys_exec" 3, BuiltinFn "sys_chdir" 1, BuiltinFn "sys_getcwd" 0, BuiltinFn "sys_getenv" 1, BuiltinFn "sys_hasenv" 1, BuiltinFn "sys_setenv" 2, BuiltinFn "sys_exit" 1, BuiltinFn "sys_getuid" 0, BuiltinFn "sys_getgid" 0, BuiltinFn "sys_getpid" 0, BuiltinFn "sys_time_ms" 0, BuiltinFn "sys_time_ns" 0, BuiltinFn "sys_wall_time_ms" 0, BuiltinFn "sys_read_into" 4, BuiltinFn "sys_write_from" 4, BuiltinFn "sys_deadline_ms" 0, BuiltinFn "sys_remaining_ms" 0, BuiltinFn "sys_sleep_ms" 1, BuiltinFn "sys_open_mode" 2, BuiltinFn "sys_open" 3, BuiltinFn "sys_close" 1, BuiltinFn "sys_read_fd" 2, BuiltinFn "sys_write_fd" 2, BuiltinFn "sys_poll" 3, BuiltinFn "sys_terminate" 2, BuiltinFn "sys_kill" 2, BuiltinFn "sys_call" 7, BuiltinFn "sys_pipe" 0, BuiltinFn "sys_waitpid" 2, BuiltinFn "sys_username" 1, BuiltinFn "sys_user_groups" 1, BuiltinFn "sys_lookup_uid_gid" 1, BuiltinFn "sys_setresgid" 1, BuiltinFn "sys_setgroups" 1, BuiltinFn "sys_setresuid" 1, BuiltinFn "sys_execve" 3, BuiltinFn "remove_file" 1, BuiltinFn "remove_dir" 1, BuiltinFn "rename_path" 2, BuiltinFn "sys_read_pass" 1, BuiltinFn "cli_args" 0]
+
+-- What the program is built for: the system and the processor. They read nothing of the world when
+-- the program runs; the target answers them (01 S2 counts the system rows, not these).
+fn :: target fn rows => [RBuiltinFn]
+      target fn rows =  [BuiltinFn "sys_os" 0, BuiltinFn "sys_arch" 0]
+
+-- The statements of the grammar that act on the world: `echo` writes a line.
+fn :: world statements => [String]
+      world statements =  ["echo"]
 
 -- The network.
 fn :: net fn rows => [RBuiltinFn]

@@ -115,6 +115,21 @@ fn :: word end Lex Int => Int
         | b == 46 and is letter (byte at s (i + 1))     => word end s (i + 1)
         | otherwise                                      => i
 
+-- The words of a word with dots (`front.read.lexer`, a path of modules), in order, without the
+-- dots: the lexer reads a `.` before a letter as part of the word (`word end`).
+fn :: word parts String => [String]
+      word parts w =  pieces between w 46
+
+-- The pieces of a text between the bytes b, in order: n bytes b give n + 1 pieces, empty ones kept.
+fn :: pieces between String Int => [String]
+      pieces between s b =  pieces from s b 0 0 (str len s) []
+
+fn :: pieces from String Int Int Int Int [String] => [String]
+      pieces from s b start i n acc =
+        | i >= n => list reverse ([str slice s start i] :: acc)
+        | (str char at s i) == b => pieces from s b (i + 1) (i + 1) n ([str slice s start i] :: acc)
+        | otherwise => pieces from s b start (i + 1) n acc
+
 -- A number: `0x` and hex digits; digits with a point and digits, or an exponent, is a real; else
 -- a whole number and a unit (`_KB`, `_ms`). A `_` between two digits is for the eye.
 fn :: number token Lex => Lex

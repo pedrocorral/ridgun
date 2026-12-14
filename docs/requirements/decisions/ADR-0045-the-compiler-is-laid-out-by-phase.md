@@ -80,7 +80,7 @@ Each file keeps `module :: <its file name>`; an import names the path (`import f
     `modules` → `fuse` (`normalize program` calls `fuse late fns`; `graph program placed` has five
     callers, so the call moves with the driver of ADR-0047 step 0); `modules` → `buildfile`.
 - Step 2, second part (2026-12-13, 1.1.68.26; step 0.3 of `docs/compiler/design/08-migration.md`,
-  TASK-0170): no folder imports one to its right, checked by the gate (`tests/runtime/run-imports.sh`,
+  TASK-0170): no folder imports one to its right, checked by the gate (`tests/runtime/run-imports.sh`; from 1.1.68.44 `ridgunc lint` over S, `tests/runtime/run-lint.sh`,
   TS-COMP-050), with the line of 02: `common`, `front/read`, `front/meaning`, `front/check`,
   `middle/lower`, `middle/opt`, `back/lir`, `back/runtime`, `back/gen`, `back/out`, `driver`;
   `tools/` imports `common`, `front/read` and `front/meaning`.

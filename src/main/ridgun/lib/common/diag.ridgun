@@ -15,8 +15,9 @@ import common.map
 import common.id
 import common.span
 
--- `Internal`: an internal error of the stage named.
-type Severity = Error RErrKind | Warning | Internal String
+-- `Internal`: an internal error of the stage named. `Breaks`: the source breaks a rule the compiler
+-- keeps for its own code (01 §9, read by `ridgunc lint`); `diag_code` names the rule.
+type Severity = Error RErrKind | Breaks | Warning | Internal String
 
 -- A place and what it adds to a diagnostic ("the other definition is here").
 type Note = Note Span String
@@ -37,6 +38,10 @@ fn :: warning at Span String => Diag
       warning at at msg =  Diag Warning "" at "" msg []
 
 -- An internal error of a stage, at the place it was found.
+-- A rule of 01 §9 that the source breaks, at its place.
+fn :: breaks at String Span String => Diag
+      breaks at rule at msg =  Diag Breaks rule at "" msg []
+
 fn :: ice String Span String => Diag
       ice stage at msg =  Diag (Internal stage) "" at "" msg []
 
@@ -48,15 +53,17 @@ fn :: with note Diag Span String => Diag
 fn :: stops build Diag => Bool
       stops build d =  (diag_severity d) ->
         | Error _ => True
+        | Breaks => True
         | Warning => False
         | Internal _ => True
 
 -- The diagnostic as the build prints it (ADR-0035), one line for it and one for each note:
---   `type error at FILE:LINE:COLUMN in function 'f': text`
+--   `type error at FILE:LINE:COLUMN in function 'f': text`, the code after the severity when the
+-- spec gives one (`breaks rule S1 at FILE:LINE:COLUMN: text`).
 -- A span whose file is not in the table is itself an internal error, and is said as one.
 fn :: diag lines (KeyMap Int SourceText) Diag => [String]
       diag lines files d =
-        head = (severity words (diag_severity d)) + " at " + (span place files (diag_span d)) + (holder words (diag_holder d)) + ": " + (diag_text d)
+        head = (severity words (diag_severity d)) + (code words (diag_code d)) + " at " + (span place files (diag_span d)) + (holder words (diag_holder d)) + ": " + (diag_text d)
         [head] :: ((diag_notes d) map (n => note line files n))
 
 fn :: note line (KeyMap Int SourceText) Note => String
@@ -66,8 +73,13 @@ fn :: severity words Severity => String
       severity words (Error ErrSyntax) =  "syntax error"
       severity words (Error ErrVisibility) =  "visibility error"
       severity words (Error ErrType) =  "type error"
+      severity words Breaks =  "breaks rule"
       severity words Warning =  "warning"
       severity words (Internal stage) =  "internal error of the compiler in " + stage
+
+fn :: code words String => String
+      code words "" =  ""
+      code words c =  " " + c
 
 fn :: holder words String => String
       holder words "" =  ""

@@ -267,7 +267,7 @@ fn :: import item Cursor => Parsed SItem
         path = path text (take p)
         alias = alias of (rest path)
         ended = item end (rest alias) "the import"
-        Parsed (SItem (span since ended from) (SImport (got path) (got alias))) ended
+        Parsed (SItem (span since ended from) (SImport (word parts (got path)) (got alias))) ended
 
 fn :: path text Cursor => Parsed String
       path text p =  (in hand p) ->

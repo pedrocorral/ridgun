@@ -5,7 +5,8 @@ level: functional
 covers: [FR-COMP-047]
 status: automated
 automated_in:
-  - tests/runtime/run-imports.sh
+  - tests/runtime/run-lint.sh
+  - src/main/ridgun/lib/tools/lint.ridgun
 ---
 # TS-COMP-050 — The folders import along the line
 
@@ -15,7 +16,7 @@ folders to its left, never one to its right, so no cycle between folders can be 
 reads the import lines until `ridgunc lint` does it.
 
 ## Preconditions / fixtures
-- The sources; run `sh tests/runtime/run-imports.sh` from the repository root (the gate runs it as
+- The sources; run `sh tests/runtime/run-lint.sh` from the repository root (from 1.1.68.44 `ridgunc lint` reads the line over S; `run-imports.sh`, which read the import lines with `awk`, is gone) (the gate runs it as
   the group `imports`). It builds nothing.
 
 ## Steps / inputs

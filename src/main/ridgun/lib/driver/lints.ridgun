@@ -1,0 +1,46 @@
+-- ============================================================
+-- src/main/ridgun/lib/driver/lints.ridgun
+-- The files `ridgunc lint` is given (01 §9), read for it: each with its place under the root of the
+-- library and its tree (stage 2), and the diagnostics of reading them. The place is a fact of the
+-- path, so the driver says it (02: text of paths at the edge); tools/lint reads words only.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: lints
+
+import common.id
+import common.compose
+import common.diag
+import common.builtins
+import front.read.lexer
+import front.read.surface
+import front.read.compose
+
+-- Each file read to S and numbered from n, in order, with its place under the root.
+fn :: read for lint String [(String, String)] Int [(Maybe [String], SFile)] [Diag] => Out [(Maybe [String], SFile)]
+      read for lint _ [] _ acc ds =  faults ds (list reverse acc)
+      read for lint root ((path, src):rest) n acc ds =
+        got = surface of src (File n) (mark spellings)
+        read for lint root rest (n + 1) ([(place under root path, value got)] :: acc) ((diags got) :: ds)
+
+-- Where a file stands under the root: the words of its folders and its name, a folder module
+-- (`x/mod.ridgun`) by its folder. Nothing for a file outside the root or not of Ridgun. The root
+-- is written with or without its last `/`.
+fn :: place under String String => Maybe [String]
+      place under root path =
+        lead = (no last slash root) + "/"
+        n = str len path
+        | n > (str len lead) + 7 and str starts with path lead and (str slice path (n - 7) n) == ".ridgun" => Some (folder module (pieces between (str slice path (str len lead) (n - 7)) 47) [])
+        | otherwise => Nothing
+
+fn :: no last slash String => String
+      no last slash root =
+        n = str len root
+        | n > 1 and (str char at root (n - 1)) == 47 => str slice root 0 (n - 1)
+        | otherwise => root
+
+-- The words of a path with `mod` as the name of its file taken as its folder.
+fn :: folder module [String] [String] => [String]
+      folder module [] acc =  list reverse acc
+      folder module ("mod":[]) acc =  list reverse acc
+      folder module (w:ws) acc =  folder module ws ([w] :: acc)

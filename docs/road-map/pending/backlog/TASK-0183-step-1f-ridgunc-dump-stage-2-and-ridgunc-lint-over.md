@@ -26,6 +26,7 @@ policy:                     # a cycle for this task only (hotfix, release, ...);
 - 2026-12-13: created by splitting TASK-0171 (08 step 1) into tasks of a day.
 - 2026-12-14: 1.1.68.42. Before the lint: the walk of S that 03 §9 asks and step 1c left out (FINDINGS E68): `kids`, `map kids`, `fold tree` in front/read/surface (ASSUMPTIONS A26), checks e37 to e40 and the `walk` measure of the parser group; `tests/runtime/reading-stage.sh` takes any number of measured modes.
 - 2026-12-14: 1.1.68.43. `ridgunc dump --stage N FILE`: driver/dumps (a table of the stages that have a dump, one row: 2) and driver/report (diagnostics sorted by file and place, printed once); the dump of S with the place of each node and comment (ASSUMPTIONS A27); `tests/runtime/run-dump.sh` (TS-COMP-059) in the gate.
+- 2026-12-14: 1.1.68.44. `ridgunc lint --root DIR FILES`: tools/lint (rules as rows; S1: the line of the folders and the cycles of modules by common/graph; S2: what acts on the world outside driver/), driver/lints (each file read to S with its place), the severity `Breaks` with the rule as its code; S holds an import path as its words; `sys os` and `sys arch` a family of rows of their own. `tests/runtime/run-lint.sh` (TS-COMP-060) in the gate in place of `run-imports.sh` and of the I/O ratchet. Found: three cycles of modules inside folders (FINDINGS E69, a count of 3), a lambda parameter taken for a function (E70). ASSUMPTIONS A28.
 ## Files changed (keep current)
 -
 ## Verification performed (command → result, newest last)

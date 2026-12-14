@@ -1,0 +1,382 @@
+-- ============================================================
+-- src/main/ridgun/lib/tools/lint.ridgun
+-- `ridgunc lint` (01 §9): the rules the compiler keeps for its own code that can be read in what is
+-- written, read over S (front/read/surface). A rule is a row: its name, and a function from the files
+-- read to what breaks it. A file comes as its place under the root of the library (the words of its
+-- folders and its name, a folder module by its folder; Nothing outside the library) and its tree.
+-- The walk over the rows is the wiring; each rule computes.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: lint
+
+import common.id
+import common.span
+import common.diag
+import common.map
+import common.graph
+import common.builtins
+import front.read.surface
+
+-- What a rule finds: a place that breaks it, or a fault of the lint itself (an internal error).
+type Finding = Broken Span String | Lost Span String
+
+-- A folder of the line (02): its words, the folders it may import (itself among them), and whether
+-- its code may act on the world (01 S2).
+type Folder = folder_words: [String], folder_may: [[String]], folder_acts: Bool
+
+-- A tree of paths by their words: the number at the end of a path, and the paths below each word
+-- (01 D7: a key of several parts is a nested map).
+type Paths = Paths (Maybe Int) (KeyMap String Paths)
+
+-- The files that are modules of the library: each path by its number, the words of each number,
+-- how many.
+type Modules = mods_names: Paths, mods_words: KeyMap Int [String], mods_count: Int
+
+-- How an item of a row stands for the calls in it: a word, a mark (after which a call may start), or
+-- anything else.
+type RowItem = IsWord Span String | IsMark | IsOther
+
+-- What breaks the rules in the files: rule after rule, each finding with the name of its rule.
+fn :: lint [(Maybe [String], SFile)] => [Diag]
+      lint files =  run rules lint rules files []
+
+-- The rules, by the names 01 gives them.
+fn :: lint rules => [(String, ([(Maybe [String], SFile)] => [Finding]))]
+      lint rules =  [("S1", folders kept), ("S1", no cycle), ("S2", world kept)]
+
+fn :: run rules [(String, ([(Maybe [String], SFile)] => [Finding]))] [(Maybe [String], SFile)] [Diag] => [Diag]
+      run rules [] _ acc =  list reverse acc
+      run rules ((name, rule):rest) files acc =  run rules rest files (as diags name (rule files) acc)
+
+fn :: as diags String [Finding] [Diag] => [Diag]
+      as diags _ [] acc =  acc
+      as diags name (f:fs) acc =  as diags name fs ([as diag name f] :: acc)
+
+fn :: as diag String Finding => Diag
+      as diag name (Broken at msg) =  breaks at name at msg
+      as diag name (Lost at msg) =  ice ("lint " + name) at msg
+
+-- ── The line of the folders ─────────────────────────────────
+
+-- The folders, left to right: each imports common/ and the folders to its left, and only driver/
+-- acts on the world. back/runtime holds the generated data that back/gen links, so it stands
+-- before it.
+-- tools/ reads common/, front/read and front/meaning, and acts on nothing. The folders a folder may
+-- import are kept right first, as the line puts them in front.
+fn :: folders => [Folder]
+      folders =  (line of folder line []) :: [Folder ["tools"] [["tools"], ["front", "meaning"], ["front", "read"], ["common"]] False]
+
+fn :: folder line => [([String], Bool)]
+      folder line =  [(["common"], False), (["front", "read"], False), (["front", "meaning"], False), (["front", "check"], False), (["middle", "lower"], False), (["middle", "opt"], False), (["back", "lir"], False), (["back", "runtime"], False), (["back", "gen"], False), (["back", "out"], False), (["driver"], True)]
+
+fn :: line of [([String], Bool)] [[String]] => [Folder]
+      line of [] _ =  []
+      line of ((words, acts):rest) left =
+        may = [words] :: left
+        [Folder words may acts] :: (line of rest may)
+
+-- The folder that holds a path: the longest folder its words begin with.
+fn :: folder of [String] [Folder] (Maybe Folder) => Maybe Folder
+      folder of _ [] best =  best
+      folder of words (f:fs) best =
+        | words begin (folder_words f) words and longer than (folder_words f) best => folder of words fs (Some f)
+        | otherwise => folder of words fs best
+
+fn :: longer than [String] (Maybe Folder) => Bool
+      longer than _ Nothing =  True
+      longer than words (Some f) =  (list len words) > (list len (folder_words f))
+
+fn :: words begin [String] [String] => Bool
+      words begin [] _ =  True
+      words begin (_:_) [] =  False
+      words begin (a:x) (b:y) =  a == b and words begin x y
+
+fn :: same words [String] [String] => Bool
+      same words a b =  words begin a b and (list len a) == (list len b)
+
+fn :: words among [[String]] [String] => Bool
+      words among [] _ =  False
+      words among (w:ws) words =  same words w words or words among ws words
+
+-- The imports of the items of a file: the place of each and the words of its path.
+fn :: imports of [SItem] [(Span, [String])] => [(Span, [String])]
+      imports of [] acc =  list reverse acc
+      imports of (i:rest) acc =  (item_is i) ->
+        | SImport path _ => imports of rest ([(item_at i, path)] :: acc)
+        | SSignature _ _ _ _ => imports of rest acc
+        | SClause _ _ => imports of rest acc
+        | STypeDecl _ _ _ _ => imports of rest acc
+        | SExport _ => imports of rest acc
+        | SModule _ => imports of rest acc
+        | SItemError _ => imports of rest acc
+
+-- The place of a whole file, for what is said of the file and not of a line.
+fn :: whole file SFile => Span
+      whole file t =  Span (sfile_file t) 0 0
+
+-- ── S1: each import names a folder its own may import ────────
+
+-- An import whose first words name no folder is not of the library: S1 says nothing of it. A file
+-- of the library that stands in no folder of the line breaks it.
+fn :: folders kept [(Maybe [String], SFile)] => [Finding]
+      folders kept files =  files kept files []
+
+fn :: files kept [(Maybe [String], SFile)] [Finding] => [Finding]
+      files kept [] acc =  acc
+      files kept ((place, t):rest) acc =  files kept rest (file kept place t acc)
+
+fn :: file kept (Maybe [String]) SFile [Finding] => [Finding]
+      file kept Nothing _ acc =  acc
+      file kept (Some words) t acc =  (folder of words folders Nothing) ->
+        | Some f => imports kept (imports of (sfile_items t) []) words f acc
+        | Nothing => [Broken (whole file t) ("the file " + (str join words "/") + " stands in no folder of the line (02)")] :: acc
+
+fn :: imports kept [(Span, [String])] [String] Folder [Finding] => [Finding]
+      imports kept [] _ _ acc =  acc
+      imports kept ((at, path):rest) words f acc =  imports kept rest words f (import kept at path (folder of path folders Nothing) words f acc)
+
+fn :: import kept Span [String] (Maybe Folder) [String] Folder [Finding] => [Finding]
+      import kept _ _ Nothing _ _ acc =  acc
+      import kept at path (Some g) words f acc =
+        | words among (folder_may f) (folder_words g) => acc
+        | otherwise => [Broken at ((str join words "/") + " imports " + (str join path ".") + ": " + (str join (folder_words f) "/") + " may import " + (folder names (folder_may f) []) + ", not " + (str join (folder_words g) "/") + " (02)")] :: acc
+
+fn :: folder names [[String]] [String] => String
+      folder names [] acc =  str join acc ", "
+      folder names (w:ws) acc =  folder names ws ([str join w "/"] :: acc)
+
+-- ── S1: no module imports itself through others ──────────────
+
+-- The modules are the files of the library; an import names one by the words of its path. The
+-- strongly connected components of the graph of imports (common/graph): a component of two or more
+-- modules is a cycle, said once, at an import of its first module that stays in it.
+fn :: no cycle [(Maybe [String], SFile)] => [Finding]
+      no cycle [] =  []
+      no cycle ((place, t):rest) =
+        files = [(place, t)] :: rest
+        m = modules of files (Modules (Paths Nothing MapEmpty) MapEmpty 0)
+        edges = edges of files (mods_names m) 0 MapEmpty
+        (components (mods_count m) (i => targets (imports at edges i) [])) ->
+          | Some parts => cycles of parts m edges []
+          | Nothing => [Lost (whole file t) "the walk of the graph of imports broke its own rule (common/graph)"]
+
+fn :: paths put Paths [String] Int => Paths
+      paths put (Paths _ below) [] n =  Paths (Some n) below
+      paths put (Paths here below) (w:ws) n =  Paths here (key map put below w (paths put (paths below below w) ws n))
+
+-- The paths below a word; none yet when no path put went through it.
+fn :: paths below (KeyMap String Paths) String => Paths
+      paths below below w =  (key map find below w) ->
+        | Some p => p
+        | Nothing => Paths Nothing MapEmpty
+
+fn :: paths find Paths [String] => Maybe Int
+      paths find (Paths here _) [] =  here
+      paths find (Paths _ below) (w:ws) =  (key map find below w) ->
+        | Some p => paths find p ws
+        | Nothing => Nothing
+
+fn :: modules of [(Maybe [String], SFile)] Modules => Modules
+      modules of [] m =  m
+      modules of ((Nothing, _):rest) m =  modules of rest m
+      modules of ((Some words, _):rest) m =
+        n = mods_count m
+        modules of rest (Modules (paths put (mods_names m) words n) (key map put (mods_words m) n words) (n + 1))
+
+-- The imports of each module that name a module, by its number (the numbers of `modules of`).
+fn :: edges of [(Maybe [String], SFile)] Paths Int (KeyMap Int [(Span, Int)]) => KeyMap Int [(Span, Int)]
+      edges of [] _ _ acc =  acc
+      edges of ((Nothing, _):rest) names i acc =  edges of rest names i acc
+      edges of ((Some _, t):rest) names i acc =  edges of rest names (i + 1) (key map put acc i (named imports names (imports of (sfile_items t) []) []))
+
+fn :: named imports Paths [(Span, [String])] [(Span, Int)] => [(Span, Int)]
+      named imports _ [] acc =  list reverse acc
+      named imports names ((at, path):rest) acc =  (paths find names path) ->
+        | Some j => named imports names rest ([(at, j)] :: acc)
+        | Nothing => named imports names rest acc
+
+-- The imports of a module by its number; a number that names no module imports nothing.
+fn :: imports at (KeyMap Int [(Span, Int)]) Int => [(Span, Int)]
+      imports at edges i =  (key map find edges i) ->
+        | Some es => es
+        | Nothing => []
+
+fn :: targets [(Span, Int)] [Int] => [Int]
+      targets [] acc =  list reverse acc
+      targets ((_, j):rest) acc =  targets rest ([j] :: acc)
+
+fn :: cycles of [[Int]] Modules (KeyMap Int [(Span, Int)]) [Finding] => [Finding]
+      cycles of [] _ _ acc =  acc
+      cycles of (c:cs) m edges acc =  cycles of cs m edges (cycle of c m edges acc)
+
+-- The modules of a component by their numbers, the first first; one module that imports itself is
+-- a cycle too: its import stays in it.
+fn :: cycle of [Int] Modules (KeyMap Int [(Span, Int)]) [Finding] => [Finding]
+      cycle of c m edges acc =  sorted cycle (sort by ints c c) m edges acc
+
+fn :: sorted cycle [Int] Modules (KeyMap Int [(Span, Int)]) [Finding] => [Finding]
+      sorted cycle [] _ _ acc =  acc
+      sorted cycle (first:rest) m edges acc =
+        members = member set ([first] :: rest) MapEmpty
+        (staying (imports at edges first) members) ->
+          | Some at => [Broken at ("the modules " + (module names ([first] :: rest) m []) + " import each other (S1: a cycle)")] :: acc
+          | Nothing => acc
+
+fn :: member set [Int] (KeyMap Int Bool) => KeyMap Int Bool
+      member set [] acc =  acc
+      member set (x:xs) acc =  member set xs (key map put acc x True)
+
+fn :: staying [(Span, Int)] (KeyMap Int Bool) => Maybe Span
+      staying [] _ =  Nothing
+      staying ((at, j):rest) members =
+        | key map has members j => Some at
+        | otherwise => staying rest members
+
+fn :: module names [Int] Modules [String] => String
+      module names [] _ acc =  str join (list reverse acc) ", "
+      module names (x:xs) m acc =  (key map find (mods_words m) x) ->
+        | Some words => module names xs m ([str join words "."] :: acc)
+        | Nothing => module names xs m acc
+
+-- ── S2: only driver/ acts on the world ───────────────────────
+
+-- No file of a folder that may not act calls a built-in of the system or network rows of the
+-- registry (common/builtins) or writes a statement that acts (`world statements`). A call starts a
+-- row or follows a mark in it (`x -> read file`); its first words, joined as a name is joined
+-- (`read file` is `read_file`), name the built-in. A word inside a longer name (`x86 blob echo`)
+-- starts no call.
+fn :: world kept [(Maybe [String], SFile)] => [Finding]
+      world kept files =  files acting files (world names) []
+
+fn :: world names => KeyMap String Bool
+      world names =  names set (world statements) (fn names (system fn rows :: net fn rows) MapEmpty)
+
+fn :: fn names [RBuiltinFn] (KeyMap String Bool) => KeyMap String Bool
+      fn names [] acc =  acc
+      fn names ((BuiltinFn name _):rest) acc =  fn names rest (key map put acc name True)
+      fn names ((BuiltinOp _ _):rest) acc =  fn names rest acc
+
+fn :: names set [String] (KeyMap String Bool) => KeyMap String Bool
+      names set [] acc =  acc
+      names set (n:ns) acc =  names set ns (key map put acc n True)
+
+fn :: files acting [(Maybe [String], SFile)] (KeyMap String Bool) [Finding] => [Finding]
+      files acting [] _ acc =  acc
+      files acting ((Nothing, _):rest) names acc =  files acting rest names acc
+      files acting ((Some words, t):rest) names acc =  files acting rest names (file acting (folder of words folders Nothing) t names acc)
+
+-- A file in no folder is said by S1; a folder that acts is let act.
+fn :: file acting (Maybe Folder) SFile (KeyMap String Bool) [Finding] => [Finding]
+      file acting Nothing _ _ acc =  acc
+      file acting (Some f) t names acc =
+        | folder_acts f => acc
+        | otherwise => bodies acting (item bodies (sfile_items t) []) names acc
+
+fn :: bodies acting [SExpr] (KeyMap String Bool) [Finding] => [Finding]
+      bodies acting [] _ acc =  acc
+      bodies acting (b:bs) names acc =  bodies acting bs names (fold tree b acc (sofar x => row acting names sofar x))
+
+-- The bodies of the clauses of the items of a file, those inside a signature among them.
+fn :: item bodies [SItem] [SExpr] => [SExpr]
+      item bodies [] acc =  acc
+      item bodies (i:rest) acc =  (item_is i) ->
+        | SSignature _ _ _ clauses => item bodies rest (item bodies clauses acc)
+        | SClause _ body => item bodies rest ([body] :: acc)
+        | STypeDecl _ _ _ _ => item bodies rest acc
+        | SImport _ _ => item bodies rest acc
+        | SExport _ => item bodies rest acc
+        | SModule _ => item bodies rest acc
+        | SItemError _ => item bodies rest acc
+
+fn :: row acting (KeyMap String Bool) [Finding] SExpr => [Finding]
+      row acting names acc x =  calls acting (row calls (row items (row of (sx_is x)) []) True Nothing []) names acc
+
+fn :: calls acting [(Span, [String])] (KeyMap String Bool) [Finding] => [Finding]
+      calls acting [] _ acc =  acc
+      calls acting ((at, words):rest) names acc =  (world call words "" [] names) ->
+        | Some name => calls acting rest names ([Broken at ("`" + name + "` acts on the world; only driver/ does (01 S2)")] :: acc)
+        | Nothing => calls acting rest names acc
+
+-- The first of the names a call's words begin with that acts, as written (words apart).
+fn :: world call [String] String [String] (KeyMap String Bool) => Maybe String
+      world call [] _ _ _ =  Nothing
+      world call (w:ws) joined written names =
+        name = joined name joined w
+        said = [w] :: written
+        | key map has names name => Some (str join (list reverse said) " ")
+        | otherwise => world call ws name said names
+
+fn :: joined name String String => String
+      joined name "" w =  w
+      joined name joined w =  joined + "_" + w
+
+-- The items of a row; no items for a node that is not a row.
+fn :: row of SKind => [SExpr]
+      row of k =  k ->
+        | SRow items => items
+        | SLit _ => []
+        | SText _ => []
+        | SWord _ => []
+        | SName _ => []
+        | SMark _ => []
+        | SParen _ => []
+        | STuple _ => []
+        | SList _ => []
+        | SLambda _ _ => []
+        | SMask _ => []
+        | SIndex _ _ => []
+        | SBlock _ => []
+        | SArms _ => []
+        | SPar _ => []
+        | SBind _ _ => []
+        | SWith _ _ => []
+        | SQuota _ _ => []
+        | SError _ => []
+
+fn :: row items [SExpr] [RowItem] => [RowItem]
+      row items [] acc =  list reverse acc
+      row items (x:xs) acc =  row items xs ([row item (sx_at x) (sx_is x)] :: acc)
+
+fn :: row item Span SKind => RowItem
+      row item at k =  k ->
+        | SWord w => IsWord at w
+        | SMark _ => IsMark
+        | SLit _ => IsOther
+        | SText _ => IsOther
+        | SName _ => IsOther
+        | SRow _ => IsOther
+        | SParen _ => IsOther
+        | STuple _ => IsOther
+        | SList _ => IsOther
+        | SLambda _ _ => IsOther
+        | SMask _ => IsOther
+        | SIndex _ _ => IsOther
+        | SBlock _ => IsOther
+        | SArms _ => IsOther
+        | SPar _ => IsOther
+        | SBind _ _ => IsOther
+        | SWith _ _ => IsOther
+        | SQuota _ _ => IsOther
+        | SError _ => IsOther
+
+-- The calls of a row: each run of words that starts the row or follows a mark, with the place of its
+-- first word. `open`: a call may start at the item in hand; `hand`: the call in hand, its words last
+-- first.
+fn :: row calls [RowItem] Bool (Maybe (Span, [String])) [(Span, [String])] => [(Span, [String])]
+      row calls [] _ hand acc =  list reverse (call ended hand acc)
+      row calls ((IsWord at w):rest) open hand acc =
+        | open => row calls rest False (Some (at, [w])) (call ended hand acc)
+        | otherwise => row calls rest False (word kept hand w) acc
+      row calls (IsMark:rest) _ hand acc =  row calls rest True Nothing (call ended hand acc)
+      row calls (IsOther:rest) _ hand acc =  row calls rest False Nothing (call ended hand acc)
+
+-- A word joins the call in hand; with no call in hand it starts none (it is inside a longer name or
+-- an argument).
+fn :: word kept (Maybe (Span, [String])) String => Maybe (Span, [String])
+      word kept Nothing _ =  Nothing
+      word kept (Some (at, ws)) w =  Some (at, [w] :: ws)
+
+fn :: call ended (Maybe (Span, [String])) [(Span, [String])] => [(Span, [String])]
+      call ended Nothing acc =  acc
+      call ended (Some (at, ws)) acc =  [(at, list reverse ws)] :: acc

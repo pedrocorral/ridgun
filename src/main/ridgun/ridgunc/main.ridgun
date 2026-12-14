@@ -28,6 +28,8 @@ import middle.lower.cpuops
 import driver.pipeline
 import driver.dumps
 import driver.report
+import driver.lints
+import tools.lint
 -- The source of ridgunc itself, by the end of its path: `ridgunc.ridgun` or `ridgunc/main.ridgun`, after
 -- a `/` or alone.
 fn :: is ridgunc script String => Bool
@@ -77,6 +79,7 @@ fn :: run cli help => ()
         echo "  struct  <file.ridgun> --part <prefix>              Print the measures of a part: functions, lines, interface, what it uses from outside; writes nothing"
         echo "  values  <file.ridgun> [-o out]                     The values the file declares (a build file), each with its bytes in the file; writes only <out>"
         echo "  dump    --stage <n> <file.ridgun>                  Print the file read to stage n by the printer of its type, then its diagnostics; writes nothing"
+        echo "  lint    --root <dir> <file.ridgun>...               The rules of 01 §9 read over S: what breaks each, by rule and place; writes nothing"
         echo "  prelude                                            Print the prelude: helpers every program calls without import"
         echo "  version | -v | --version                           Show compiler version"
         echo "  help    | -h | --help                              Show this help message"
@@ -458,6 +461,8 @@ fn :: dispatch cli Bool        [String]        => ()
       dispatch cli _ ("values":[]) = run cli values "" ""
       dispatch cli _ ("dump":"--stage":stage:input_path:_) = run cli dump stage input_path
       dispatch cli _ ("dump":_) = run cli dump usage
+      dispatch cli _ ("lint":"--root":root:paths) = run cli lint root paths
+      dispatch cli _ ("lint":_) = run cli lint usage
       dispatch cli strict_mode ("build":words) = run cli build words strict_mode (read build words words (BuildWords "" "" "" "" ""))
       dispatch cli _           (word:_)        =
         -- a word that is no command: say so and end with status 2 (it printed the help and ended
@@ -498,6 +503,28 @@ fn :: show dump String String (Out String) => ()
         show lines (report lines (source table [(path, src)] 1 MapEmpty) (diags o))
         | any stops (diags o) => sys exit 1
         | otherwise => ()
+
+-- ── `ridgunc lint --root DIR FILES` (01 §9) ─────────────────
+
+-- The files read to S (driver/lints), the rules read over them (tools/lint), then what breaks each
+-- and the diagnostics of reading, sorted, once; status 1 when there is one.
+fn :: run cli lint String [String] => ()
+      run cli lint root paths =
+        sources = read sources paths []
+        got = read for lint root sources 1 [] []
+        found = (diags got) :: (lint (value got))
+        show lines (report lines (source table sources 1 MapEmpty) found)
+        | any stops found => sys exit 1
+        | otherwise => ()
+
+fn :: run cli lint usage => ()
+      run cli lint usage =
+        echo "[ridgunc lint] Error: ridgunc lint --root <dir> <file.ridgun>..."
+        sys exit 2
+
+fn :: read sources [String] [(String, String)] => [(String, String)]
+      read sources [] acc =  list reverse acc
+      read sources (p:ps) acc =  read sources ps ([(p, read file p)] :: acc)
 
 fn :: show lines [String] => ()
       show lines [] =  ()

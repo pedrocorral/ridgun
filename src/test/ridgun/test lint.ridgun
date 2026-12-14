@@ -1,0 +1,82 @@
+-- @tests TS-COMP-060
+-- aspect: result, errors, neighbours, context
+-- `ridgunc lint` (tools/lint, 01 §9) over S, and the place of a file under the root (driver/lints).
+-- Each check gives files, each with its place and its source, and what the lint finds in them: the
+-- rule, the byte where it is found, and its words.
+--   result:     an import to the right in the line of the folders, an import of tools/ from a stage
+--               and of a stage from tools/, a file in no folder (S1); a cycle of two modules and of
+--               one (S1); a call of a system built-in, of the network, after `->`, inside a group,
+--               and `echo` in a stage (S2);
+--   neighbours: imports to the left, of common/, inside the folder, of no folder of the library;
+--               a call in driver/; a word of a system built-in inside a longer name
+--               (`x86 blob echo`); a file outside the library; a component of one module that does
+--               not import itself;
+--   errors:     the place of a file: under the root with and without its last `/`, a folder
+--               module, outside the root, not a source;
+--   context:    the compiler itself is read in tests/runtime/run-lint.sh.
+import common.id
+import common.span
+import common.diag
+import common.compose
+import common.builtins
+import front.read.surface
+import front.read.compose
+import driver.lints
+import tools.lint
+
+fn :: assert true Bool String => Int
+      assert true True _ = 0
+      assert true False msg =
+        echo "[FAIL] {msg}"
+        1
+
+fn :: same String String String => Int
+      same got want what =  assert true (got == want) "{what}: got '{got}', want '{want}'"
+
+-- The files with their places and sources, read and numbered from 1.
+fn :: read files [(Maybe [String], String)] Int [(Maybe [String], SFile)] => [(Maybe [String], SFile)]
+      read files [] _ acc =  list reverse acc
+      read files ((place, src):rest) n acc =  read files rest (n + 1) ([(place, value (surface of src (File n) (mark spellings)))] :: acc)
+
+-- What the lint finds, one finding a part: the rule, `@` the byte, the words.
+fn :: found [(Maybe [String], String)] => String
+      found files =  str join ((lint (read files files 1 [])) map (d => said d)) " | "
+
+fn :: said Diag => String
+      said d =  (diag_code d) + "@" + (int to str (span from (diag_span d))) + " " + (diag_text d)
+
+fn :: span from Span => Int
+      span from (Span _ from _) =  from
+
+fn :: placed String String => String
+      placed root path =  (place under root path) ->
+        | Some words => str join words "."
+        | Nothing => "none"
+
+fn :: main => ()
+      main =
+        e1 = same (found [(Some ["front", "check", "a"], "import back.out.b\n")]) "S1@0 front/check/a imports back.out.b: front/check may import common, front/read, front/meaning, front/check, not back/out (02)" "S1: an import to the right of the line"
+        e2 = same (found [(Some ["middle", "lower", "a"], "import tools.lint\n")]) "S1@0 middle/lower/a imports tools.lint: middle/lower may import common, front/read, front/meaning, front/check, middle/lower, not tools (02)" "S1: a stage imports tools/"
+        e3 = same (found [(Some ["tools", "a"], "import middle.lower.compiler\n")]) "S1@0 tools/a imports middle.lower.compiler: tools may import common, front/read, front/meaning, tools, not middle/lower (02)" "S1: tools/ imports a stage"
+        e4 = same (found [(Some ["back", "gen", "a"], "import common.map\nimport front.read.lexer\nimport back.gen.b\nimport io\n")]) "" "S1: imports to the left, of common/, inside the folder and of no folder of the library"
+        e5 = same (found [(Some ["weird", "a"], "f =  1\n")]) "S1@0 the file weird/a stands in no folder of the line (02)" "S1: a file in no folder"
+        e6 = same (found [(Some ["common", "a"], "import common.b\n"), (Some ["common", "b"], "x =  1\nimport common.a\n")]) "S1@0 the modules common.a, common.b import each other (S1: a cycle)" "S1: a cycle of two modules, said once at an import of the first"
+        e7 = same (found [(Some ["common", "a"], "import common.a\n")]) "S1@0 the modules common.a import each other (S1: a cycle)" "S1: a module that imports itself"
+        e8 = same (found [(Some ["common", "a"], "import common.b\n"), (Some ["common", "b"], "x =  1\n"), (Nothing, "import common.a\n")]) "" "S1: no cycle; a file outside the library is no module"
+        e9 = same (found [(Some ["front", "read", "a"], "f p =  read file p\n")]) "S2@7 `read file` acts on the world; only driver/ does (01 S2)" "S2: a system built-in in a stage"
+        e10 = same (found [(Some ["driver", "a"], "f p =  read file p\n")]) "" "S2: driver/ acts"
+        e11 = same (found [(Some ["back", "gen", "a"], "f p =  x86 blob echo p\n")]) "" "S2: a word of a built-in inside a longer name starts no call"
+        e12 = same (found [(Some ["common", "a"], "f p =  p -> sys exit\n")]) "S2@12 `sys exit` acts on the world; only driver/ does (01 S2)" "S2: a call after a mark"
+        e13 = same (found [(Some ["common", "a"], "fn :: f Int => ()\n      f p =  g (net send p 1 2)\n")]) "S2@34 `net send` acts on the world; only driver/ does (01 S2)" "S2: the network, inside a group, in a clause of a signature"
+        e14 = same (found [(Some ["middle", "opt", "a"], "f p =\n  echo \"a\"\n  1\n")]) "S2@8 `echo` acts on the world; only driver/ does (01 S2)" "S2: a statement that acts"
+        e15 = same (found [(Some ["common", "a"], "f =  sys os\n"), (Nothing, "g p =  read file p\n")]) "" "S2: what names the target; a file outside the library"
+        e16 = same (placed "lib" "lib/front/read/lexer.ridgun") "front.read.lexer" "the place of a file under the root"
+        e17 = same (placed "lib/" "lib/common/map.ridgun") "common.map" "a root with its last slash"
+        e18 = same (placed "lib" "lib/front/check/infer/mod.ridgun") "front.check.infer" "a folder module by its folder"
+        e19 = same (placed "lib" "src/a.ridgun") "none" "a file outside the root"
+        e20 = same (placed "lib" "lib/a/b.txt") "none" "a file that is not a source"
+        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20)
+
+fn :: report Int => ()
+      report 0 =  echo "[PASS] test lint"
+      report n =  echo "[FAIL] test lint ({n} error(s))"

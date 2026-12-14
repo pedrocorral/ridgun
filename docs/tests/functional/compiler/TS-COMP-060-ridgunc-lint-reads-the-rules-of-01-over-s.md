@@ -1,0 +1,46 @@
+---
+id: TS-COMP-060
+title: ridgunc lint reads the rules the compiler keeps for its own code over S, and says what breaks each at its place, in time and memory that grow as its input
+level: functional
+covers: [FR-COMP-047]
+status: automated
+automated_in:
+  - src/test/ridgun/test lint.ridgun
+  - tests/runtime/run-lint.sh
+---
+# TS-COMP-060 — ridgunc lint reads the rules of 01 §9 over S
+
+Step 1 of `docs/compiler/design/08-migration.md` (TASK-0183) and 01 §9: `ridgunc lint --root DIR
+FILES` reads the files to S (driver/lints), reads the rules over them (tools/lint) and prints what
+breaks each as a diagnostic, `breaks rule <rule> at FILE:LINE:COLUMN: …`, sorted by file and place.
+From 1.1.68.44: S1 (the line of the folders, the cycles of modules) and S2 (what acts on the world
+outside driver/). ASSUMPTIONS A28 gives the form.
+
+## Preconditions / fixtures
+- `bin/ridgunc`; run `sh tests/runtime/run-lint.sh` from the repository root (the gate runs it as
+  the group `lint`).
+
+## Steps / inputs
+The unit checks give files, each with its place and source, and the findings they must give. The
+runtime script reads the compiler, a small tree with an import to the right, a line without `--root`,
+and files of n lines, five to an item, each item with a call that acts, at n = 10 000, 20 000 and
+30 000.
+
+## Expected results (map to acceptance criteria)
+| AC | Aspect | Check | Expected |
+|---|---|---|---|
+| AC-1 | result | e1 to e3: an import to the right of the line; a stage that imports tools/; tools/ that imports a stage | S1, at the import, with the folders the file may import |
+| AC-2 | result | e5: a file of the library in no folder | S1, at the file |
+| AC-3 | result | e6, e7: a cycle of two modules; a module that imports itself | S1 once, at an import of the first module, naming the modules by number |
+| AC-4 | neighbours | e4, e8: imports to the left, of common/, inside the folder, of no folder; no cycle; a file outside the library | nothing |
+| AC-5 | result | e9, e12 to e14: a system built-in, a call after `->`, the network inside a group in a clause of a signature, `echo` | S2, at the first word of the call |
+| AC-6 | neighbours | e10, e11, e15: a call in driver/; `x86 blob echo`; `sys os`; a file outside the library | nothing |
+| AC-7 | errors | e16 to e20: the place of a file under the root, with and without its last `/`, a folder module, outside the root, not a source | the words of the place, or none |
+| AC-8 | targets | the unit checks | pass on x86_64-linux (LLVM) and x86_64-elf (the pure encoder) |
+| AC-9 | context | the compiler, `src/main/ridgun/lib` and `ridgunc/main.ridgun` | no S1 against the line and no S2; the cycles of FINDINGS E69 at most their line (3) |
+| AC-10 | errors | a tree with an import to the right; no `--root` | status 1 and the line `breaks rule S1 at lib/front/check/a.ridgun:2:1: …`; status 2 and the form of the command |
+| AC-11 | speed | 10 000, 20 000, 30 000 lines | 10 000 lines more give as many findings more; 20 000 take less than 3 times 10 000, plus 300 ms |
+| AC-12 | memory | the peak resident memory | 20 000 lines less than 2.5 times 10 000 |
+
+Not covered here: F3, F5, F6, F7, A3 and D8 (rows of the lint still to write, TASK-0183); the
+second half of S1, entries offered by `export` (no file has one, A28).
