@@ -31,7 +31,7 @@ of n lines with comments and blank lines; `deep` and n print a call nested n dee
 | AC-1 | result | e1, e2, e23: a signature and its clauses; odd spaces; no kind word and `arch ::` | the clauses under the name (6, 0, 8); one space between words; `=  ` before a body on its line |
 | AC-2 | result | e3, e4, e12, e13: a block, options, `\|\|` lines, a quota | each statement, option or line on a line of its own, two columns right of its line |
 | AC-3 | result | e6, e7: a type on one line, its fields on the lines after it, its variants a line | as the source places them, the `\|` of a variant under the `=` |
-| AC-4 | result | e8: the body of a lambda on the lines after `=>` inside a group | the block two columns right of its line, the group closed after it |
+| AC-4 | result | e8, e26: the body of a lambda on the lines after `=>` inside a group; its parameters as one row, or rows told apart by `,` | the block two columns right of its line, the group closed after it; the parameters as written |
 | AC-5 | result | e9: a row the source broke over lines | one line |
 | AC-6 | neighbours | e11: `xs[0]`, `-x`, a mask, a raw text, a text with code, a list, a tuple, an update | touching atoms touch; each written as its bytes |
 | AC-7 | neighbours | e5, e15, e10: a header, a comment after code, a comment line in a block, a comment after `=`, a comment inside a broken row | each put back by its span; the rest of the row four columns right; no line ends with a space |

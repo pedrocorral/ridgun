@@ -45,6 +45,7 @@ suites (`files` mode). The speed run takes a number n and reads a file of n line
 | AC-11 | neighbours | e20, e13: `with` that is no update; `type` as a word of a name; `e [i]` beside `e[i]` | a word; a clause; a list beside a word against an index |
 | AC-12 | result | e31: `mut` before a field, a field without `:`, `(=> Int)`, clauses whose names start with `opaque type` and `import` | the words before the field and whether `:` is written; a function of no parameter; clauses, since `=` comes first |
 | AC-12b | result | e34: `fn :: fnv1a 32 String => Int` and its clause | a number is a word of the name; in the clause, a literal of the row |
+| AC-12c | result | e35: `(acc x => x)` and `(a, b => a)` | the parameters of a lambda as written: one row of two, or two rows (one tuple parameter for stage 4) |
 | AC-13 | errors | e21–e24, e27: a token that cannot stand among the slots, start a type, a variant, an expression, a declaration | one diagnostic in the words of FR-COMP-041 point 11, at the token |
 | AC-14 | errors | e25, e26: a clause with no `=`; the item after it | the diagnostic, and the next item read |
 | AC-15 | errors | e28: a token after the end of a clause | the diagnostic names the end of the clause |

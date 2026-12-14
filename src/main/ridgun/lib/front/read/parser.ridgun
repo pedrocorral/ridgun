@@ -689,17 +689,10 @@ fn :: paren rest Cursor Span [SExpr] Int => Parsed SExpr
         | at mark p MArrow =>
           b = body (take p)
           closed = closer of (rest b) TCloseParen "`)`" before
-          Parsed (SExpr (span since closed from) (SLambda (lambda params parts) (got b))) closed
+          Parsed (SExpr (span since closed from) (SLambda parts (got b))) closed
         | otherwise =>
           closed = closer of p TCloseParen "`)`" before
           Parsed (SExpr (span since closed from) (paren of parts)) closed
-
--- The parameters of a lambda: the items of its row (`(acc x => e)`), or its parts (`(a, b) => e`
--- is read as one tuple parameter by stage 4).
-fn :: lambda params [SExpr] => [SExpr]
-      lambda params parts =  parts ->
-        | ((SExpr _ (SRow items)):[]) => items
-        | otherwise => parts
 
 fn :: paren of [SExpr] => SKind
       paren of parts =  parts ->

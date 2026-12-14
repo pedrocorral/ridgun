@@ -12,7 +12,7 @@ One fault, one diagnostic (FR-COMP-041 point 11): a rule that refuses notes one 
 ## Measured
 `tests/runtime/run-parser.sh` (TS-COMP-057), 1.1.68.38: a file of n lines of items, rows, texts and options, read by the lexer, the layout and the parser, grows as n in time and memory (10 000 lines in 655 ms and 159 712 KB, 20 000 in 1 315 ms and 309 212 KB); a call nested n deep with a chain of n `::` too (10 000 in 253 ms, 20 000 in 510 ms), with no limit of depth; every source of the compiler and of the suites that must build parses with no diagnostic.
 
-## surface.ridgun (79 lines)
+## surface.ridgun (80 lines)
 S, the surface tree (03, 04 stage 2): declarations, and bodies as rows of atoms. No name is known here, so a row keeps its atoms side by side for stage 4 to read; every node has its span.
 
 | Function | File | Line | What it does | Cost and notes |
@@ -26,11 +26,11 @@ S, the surface tree (03, 04 stage 2): declarations, and bodies as rows of atoms.
 | `STypeKind` | surface.ridgun | 50 | A type as written: a name, a list, a group, a tuple, a function, a shape with its element name and dimensions, a rest (`...`), or an error. |  |
 | `SDim` | surface.ridgun | 52 | A dimension of a shape: a number or a word. |  |
 | `SExpr` | surface.ridgun | 54 | An expression: its span and what it is. |  |
-| `SKind` | surface.ridgun | 65 | `SLit`: a number or a text in single quotes. `SText`: a text in double quotes, its pieces and its code. `SWord`: a word that starts with a small letter (`map`, `m.name`, `a_ij`); `SName`: one that starts with a capital. `SMark k`: row k of the table of marks. `SRow`: items side by side, the spine of every expression. `SParen`, `STuple`, `SList`: `( )`, `( , )`, `[ ]`. `SLambda`: the parameters and the body of `(x y => e)`. `SMask`: `(+ _ +)`, True for `+`. `SIndex`: `e[i, j]`. `SBlock`: the statements of a block. `SArms`: a list of `\|` options, guards or alternatives: stage 4 tells them by what stands before the list (04 stage 4 point 6; ASSUMPTIONS A15). `SPar`: the lines of a `\|\|` list. `SBind`: `p = e`. `SWith`: `r with f = v, g = w`. `SQuota`: the words of `with timeout 100 do` and its block. `SError`: what could not be read, said in its `Diag`. |  |
-| `SLiteral` | surface.ridgun | 69 | `LInt`: a whole number and its value; `LMinInt`: 9223372036854775808, a number only after a minus; `LReal`, `LRaw`: as written. |  |
-| `STextPart` | surface.ridgun | 72 | A piece of a text with its escapes read, or the code of `{ }` as a row. |  |
-| `SArm` | surface.ridgun | 75 | An option: `\| head => body`. |  |
-| `SFieldSet` | surface.ridgun | 78 | `f = v` of `r with f = v`. |  |
+| `SKind` | surface.ridgun | 66 | `SLit`: a number or a text in single quotes. `SText`: a text in double quotes, its pieces and its code. `SWord`: a word that starts with a small letter (`map`, `m.name`, `a_ij`); `SName`: one that starts with a capital. `SMark k`: row k of the table of marks. `SRow`: items side by side, the spine of every expression. `SParen`, `STuple`, `SList`: `( )`, `( , )`, `[ ]`. `SLambda`: the parameters as written, the rows told apart by `,`, and the body: `(x y => e)` is one row of two parameters, `(a, b => e)` two rows, one tuple parameter for stage 4. `SMask`: `(+ _ +)`, True for `+`. `SIndex`: `e[i, j]`. `SBlock`: the statements of a block. `SArms`: a list of `\|` options, guards or alternatives: stage 4 tells them by what stands before the list (04 stage 4 point 6; ASSUMPTIONS A15). `SPar`: the lines of a `\|\|` list. `SBind`: `p = e`. `SWith`: `r with f = v, g = w`. `SQuota`: the words of `with timeout 100 do` and its block. `SError`: what could not be read, said in its `Diag`. |  |
+| `SLiteral` | surface.ridgun | 70 | `LInt`: a whole number and its value; `LMinInt`: 9223372036854775808, a number only after a minus; `LReal`, `LRaw`: as written. |  |
+| `STextPart` | surface.ridgun | 73 | A piece of a text with its escapes read, or the code of `{ }` as a row. |  |
+| `SArm` | surface.ridgun | 76 | An option: `\| head => body`. |  |
+| `SFieldSet` | surface.ridgun | 79 | `f = v` of `r with f = v`. |  |
 
 ## cursor.ridgun (325 lines)
 The state of the parser (04 stage 2): the tokens left, the end of the last token taken, the depth of groups open, the diagnostics, the source, the roles of the marks, the file. The questions read the token in hand; the operations take it, note a fault, or skip to the end of the part in hand.
@@ -91,7 +91,7 @@ The state of the parser (04 stage 2): the tokens left, the end of the last token
 | `separated from` | cursor.ridgun | 315 | The loop of `separated`. |  |
 | `cursor diags` | cursor.ridgun | 323 | The diagnostics, in the order they were found. |  |
 
-## parser.ridgun (826 lines)
+## parser.ridgun (819 lines)
 The rules of 04 stage 2: one function for each form of the grammar, chosen by the token in hand; the layout has made every nested part a `TOpen` … `TClose`, so no rule reads a column.
 
 | Function | File | Line | What it does | Cost and notes |
@@ -178,23 +178,22 @@ The rules of 04 stage 2: one function for each form of the grammar, chosen by th
 | `text atom` | parser.ridgun | 660 | The pieces of a text and its code, to its end. |  |
 | `paren atom` | parser.ridgun | 678 | `( )`: nothing, a mask, a lambda, one row, or a tuple. |  |
 | `paren rest` | parser.ridgun | 687 | `before`: the diagnostics said when the group opened. |  |
-| `lambda params` | parser.ridgun | 699 | The parameters of a lambda: the items of its row (`(acc x => e)`), or its parts (`(a, b) => e` is read as one tuple parameter by stage 4). |  |
-| `paren of` | parser.ridgun | 704 | One part in `( )` is a group, more a tuple. |  |
-| `mask ahead` | parser.ridgun | 710 | A mask is `+` and `_`, at least one, up to `)`: `(+ _ _ +)`. |  |
-| `mask atom` | parser.ridgun | 717 | `(+ _ _ +)`: one Bool for each place, True where a `+` stands. |  |
-| `list atom` | parser.ridgun | 723 | `[ ]`: the rows of a list. |  |
-| `group items` | parser.ridgun | 730 | The rows of `[ ]` separated by `,`; none for `[]`. |  |
-| `body` | parser.ridgun | 739 | The body after `=` or `=>`: the part the layout opened on the lines after it, or the rest of the line. |  |
-| `braced` | parser.ridgun | 748 | A part the layout made: a list of `\|` options, the lines of `\|\|`, or a block of statements. |  |
-| `can start arm` | parser.ridgun | 767 | An option starts with `\|`, on its line (after `TNext`) or inside one. |  |
-| `arm` | parser.ridgun | 770 | One option: its head, `=>`, its body. |  |
-| `after next` | parser.ridgun | 782 | The cursor past a `TNext` in hand. |  |
-| `can start par line` | parser.ridgun | 787 | True at a `\|\|` line, at its first or after a `TNext`. |  |
-| `par line` | parser.ridgun | 790 | One `\|\|` line: its expression. |  |
-| `statement` | parser.ridgun | 794 | A statement of a block: `p = e`, or an expression. |  |
-| `quota start` | parser.ridgun | 804 | A row that starts with `with` and has the word `do` before it ends is a quota (FR-COMP-007). |  |
-| `do ahead` | parser.ridgun | 807 | The scan of `quota start`: `do` at depth 0 before the row ends. |  |
-| `quota` | parser.ridgun | 819 | `with timeout 100 do`: the words up to `do`, then its body: the block on the lines after it, or the rest of the row. |  |
+| `paren of` | parser.ridgun | 697 | One part in `( )` is a group, more a tuple. |  |
+| `mask ahead` | parser.ridgun | 703 | A mask is `+` and `_`, at least one, up to `)`: `(+ _ _ +)`. |  |
+| `mask atom` | parser.ridgun | 710 | `(+ _ _ +)`: one Bool for each place, True where a `+` stands. |  |
+| `list atom` | parser.ridgun | 716 | `[ ]`: the rows of a list. |  |
+| `group items` | parser.ridgun | 723 | The rows of `[ ]` separated by `,`; none for `[]`. |  |
+| `body` | parser.ridgun | 732 | The body after `=` or `=>`: the part the layout opened on the lines after it, or the rest of the line. |  |
+| `braced` | parser.ridgun | 741 | A part the layout made: a list of `\|` options, the lines of `\|\|`, or a block of statements. |  |
+| `can start arm` | parser.ridgun | 760 | An option starts with `\|`, on its line (after `TNext`) or inside one. |  |
+| `arm` | parser.ridgun | 763 | One option: its head, `=>`, its body. |  |
+| `after next` | parser.ridgun | 775 | The cursor past a `TNext` in hand. |  |
+| `can start par line` | parser.ridgun | 780 | True at a `\|\|` line, at its first or after a `TNext`. |  |
+| `par line` | parser.ridgun | 783 | One `\|\|` line: its expression. |  |
+| `statement` | parser.ridgun | 787 | A statement of a block: `p = e`, or an expression. |  |
+| `quota start` | parser.ridgun | 797 | A row that starts with `with` and has the word `do` before it ends is a quota (FR-COMP-007). |  |
+| `do ahead` | parser.ridgun | 800 | The scan of `quota start`: `do` at depth 0 before the row ends. |  |
+| `quota` | parser.ridgun | 812 | `with timeout 100 do`: the words up to `do`, then its body: the block on the lines after it, or the rest of the row. |  |
 
 ## compose.ridgun (20 lines)
 The wiring of 15 §5 for stages 1 and 2: the bytes of a file through the lexer, the layout and the parser, the diagnostics in the order of the stages. No rule here (law 6).

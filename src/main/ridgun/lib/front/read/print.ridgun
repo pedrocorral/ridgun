@@ -20,9 +20,14 @@ import front.read.surface
 import front.read.lexer
 import front.read.layout
 
--- A piece of the print: bytes of the source as written; a text of the print (`=`, `(`, a space);
--- a new line at a column, before the source byte its first token stands at.
-type Piece = Bytes Span | Mark String | Line Int Int
+-- A piece of the print: the bytes of a span of the source; a text of the print (`=`, `(`); one
+-- space between two atoms; a new line at a column, before the source byte its first token stands
+-- at. A piece of bytes or of text is True when it opens: a mark that asks for a body, `(` or `[`,
+-- after which the layout reads `|` and `||` as a list inside the line.
+type Piece = Bytes Span Bool | Mark String Bool | Gap | Line Int Int
+
+-- What the last piece written is, the spaces between atoms passed over.
+type Before = OnNewLine | AfterOpener | AfterCode
 
 -- The writer: the text written, the last piece first; the comments not yet placed, in their order;
 -- the source byte after the last thing written; the column of the line in hand; True while nothing
@@ -44,15 +49,28 @@ fn :: print file String SFile => String
 -- own, with no lambda: a field read beside a node that is used again copies what the field holds,
 -- and a lambda that holds a local copies what it is given, so a list grown through it costs its
 -- square. A list told apart by a text takes, with each element, the text before it: "" for the
--- first.
+-- first. Every match on a type of S names each of its constructors (03 §9).
 
 fn :: put Piece [Piece] => [Piece]
       put x acc =  [x] :: acc
 
--- An empty text is no piece.
+-- A text of the print that does not open, and one that opens. An empty text is no piece.
 fn :: mark String [Piece] => [Piece]
       mark "" acc =  acc
-      mark s acc =  [Mark s] :: acc
+      mark s acc =  [Mark s False] :: acc
+
+fn :: opener String [Piece] => [Piece]
+      opener "" acc =  acc
+      opener s acc =  [Mark s True] :: acc
+
+fn :: before of [Piece] => Before
+      before of [] =  OnNewLine
+      before of ((Line _ _):_) =  OnNewLine
+      before of (Gap:rest) =  before of rest
+      before of ((Mark _ True):_) =  AfterOpener
+      before of ((Mark _ False):_) =  AfterCode
+      before of ((Bytes _ True):_) =  AfterOpener
+      before of ((Bytes _ False):_) =  AfterCode
 
 -- Items, each on a line of its own at `col`.
 fn :: p items String [SItem] Int [Piece] => [Piece]
@@ -60,7 +78,8 @@ fn :: p items String [SItem] Int [Piece] => [Piece]
       p items src (i:is) col acc =  p items src is col (p item src i col acc)
 
 -- An item on a line of its own at `col`. The clauses of a signature stand under its name: the
--- width of what is written before it (`fn :: ` 6, `arch :: ` 8, nothing 0).
+-- width of what is written before it (`fn :: ` 6, `arch :: ` 8, nothing 0). An import, an export
+-- and a module line are written as their bytes.
 fn :: p item String SItem Int [Piece] => [Piece]
       p item src (SItem at k) col acc =
         lined = put (Line col (span_from at)) acc
@@ -69,9 +88,12 @@ fn :: p item String SItem Int [Piece] => [Piece]
             under = col + (str len (kind prefix kind))
             typed = p types result "" (mark " => " (p slots slots "" (mark (kind prefix kind) lined)))
             p items src nested under typed
-          | SClause head b => p clause body src b col (p expression src head col lined)
+          | SClause head b => p expression src b col (opener " =  " (p expression src head col lined))
           | STypeDecl words name params parts => p type decl src at (str join (words :: ["type", name] :: params) " ") parts col lined
-          | otherwise => put (Bytes at) lined
+          | SImport _ _ => put (Bytes at False) lined
+          | SExport _ => put (Bytes at False) lined
+          | SModule _ => put (Bytes at False) lined
+          | SItemError _ => put (Bytes at False) lined
 
 fn :: kind prefix String => String
       kind prefix "" =  ""
@@ -83,32 +105,38 @@ fn :: p slots [SSlot] String [Piece] => [Piece]
 
 fn :: p slot SSlot [Piece] => [Piece]
       p slot s acc =  s ->
-        | SlotWord at _ => put (Bytes at) acc
-        | SlotMark at _ => put (Bytes at) acc
+        | SlotWord at _ => put (Bytes at False) acc
+        | SlotMark at _ => put (Bytes at False) acc
         | SlotType t => p type t acc
 
--- `type Name params = parts`: on one line when the source wrote them on the line of the item; else
--- a variant a line, its `|` under the `=`, or a field a line, two columns in.
+-- `type Name params = parts`: on one line when the source writes its last part on the line of the
+-- item; else a variant a line, its `|` under the `=`, or a field a line, two columns in. A type
+-- with no part is its head alone.
 fn :: p type decl String Span String [SPart] Int [Piece] => [Piece]
       p type decl src at head parts col acc =
         named = mark head acc
-        bar = col + (str len head) + 1
-        | on one line src at parts => p parts parts (part sep parts) "" (mark " = " named)
-        | otherwise => parts ->
-          | ((SVariant _ _ _):_) => p variant lines parts bar "" (mark " = " named)
-          | otherwise => p field lines parts (col + 2) (mark " =" named)
+        one = on one line src at parts
+        parts ->
+          | [] => named
+          | ((SVariant _ _ _):_) and one => p parts parts " | " "" (mark " = " named)
+          | ((SVariant _ _ _):_) => p variant lines parts (col + (str len head) + 1) (mark " = " named)
+          | ((SField _ _ _ _ _):_) and one => p parts parts ", " "" (mark " = " named)
+          | ((SField _ _ _ _ _):_) => p field lines parts (col + 2) (mark " =" named)
 
 fn :: p parts [SPart] String String [Piece] => [Piece]
       p parts [] _ _ acc =  acc
       p parts (q:qs) sep before acc =  p parts qs sep sep (p part q (mark before acc))
 
 -- The first variant after `= `, each other on a line of its own at `bar`, after `| `.
-fn :: p variant lines [SPart] Int String [Piece] => [Piece]
-      p variant lines [] _ _ acc =  acc
-      p variant lines (q:qs) bar before acc =
+fn :: p variant lines [SPart] Int [Piece] => [Piece]
+      p variant lines [] _ acc =  acc
+      p variant lines (q:qs) bar acc =  p barred variants qs bar (p part q acc)
+
+fn :: p barred variants [SPart] Int [Piece] => [Piece]
+      p barred variants [] _ acc =  acc
+      p barred variants (q:qs) bar acc =
         from = span_from (part at q)
-        | before == "" => p variant lines qs bar "| " (p part q acc)
-        | otherwise => p variant lines qs bar before (p part q (mark before (put (Line bar from) acc)))
+        p barred variants qs bar (p part q (mark "| " (put (Line bar from) acc)))
 
 fn :: p field lines [SPart] Int [Piece] => [Piece]
       p field lines [] _ acc =  acc
@@ -117,17 +145,18 @@ fn :: p field lines [SPart] Int [Piece] => [Piece]
         p field lines qs col (p part q (put (Line col from) acc))
 
 fn :: on one line String Span [SPart] => Bool
-      on one line src at parts =  (breaks between src (span_from at) (span_from (part at (list last or parts (SVariant at "" []))))) == 0
+      on one line src at parts =  (breaks between src (span_from at) (span_from (last part at parts at))) == 0
+
+-- The span of the last part; `at` for none.
+fn :: last part at [SPart] Span => Span
+      last part at [] at =  at
+      last part at (q:[]) _ =  part at q
+      last part at (_:qs) at =  last part at qs at
 
 fn :: part at SPart => Span
       part at q =  q ->
         | SVariant at _ _ => at
         | SField at _ _ _ _ => at
-
-fn :: part sep [SPart] => String
-      part sep parts =  parts ->
-        | ((SField _ _ _ _ _):_) => ", "
-        | otherwise => " | "
 
 fn :: p part SPart [Piece] => [Piece]
       p part q acc =  q ->
@@ -161,37 +190,40 @@ fn :: p type SType [Piece] => [Piece]
         | SFunOf a b => mark ")" (p types b "" (mark " => " (p types a "" (mark "(" acc))))
         | STensorOf n elem dims => mark "]" (p dims dims (p types elem "" (mark (n + "[") acc)))
         | SRest t => mark "..." (p type t acc)
-        | STypeError _ => put (Bytes at) acc
+        | STypeError _ => put (Bytes at False) acc
 
 fn :: dim text SDim => String
       dim text d =  d ->
         | SDimNum v => int to str v
         | SDimWord w => w
 
--- The body of a clause: a block on the lines after `=`; else on its line. The layout makes a block
--- of what the source writes on the lines after a mark.
-fn :: p clause body String SExpr Int [Piece] => [Piece]
-      p clause body src b col acc =  b ->
-        | (SExpr _ (SBlock stmts)) => p block src stmts (col + 2) (mark " =" acc)
-        | otherwise => p expression src b col (mark " =  " acc)
-
--- A body after a mark (`=`, `=>`, `do`): on the lines after it when a block, else after a space.
+-- A body after a mark that asks for one (`=`, `=>`, `do`): a block goes on the lines after it, and
+-- the space after the mark is then never written; anything else after the space.
 fn :: p body after String String SExpr Int [Piece] => [Piece]
-      p body after src sign b col acc =  b ->
-        | (SExpr _ (SBlock stmts)) => p block src stmts (col + 2) (mark sign acc)
-        | otherwise => p expression src b col (mark (sign + " ") acc)
+      p body after src sign b col acc =  p expression src b col (opener (sign + " ") acc)
 
--- The statements of a block, each on a line of its own at `col`. A statement that is only options
--- or `||` lines is those, one a line at the column of the block.
+-- The statements of a block, each on a line of its own at `col`.
 fn :: p block String [SExpr] Int [Piece] => [Piece]
       p block _ [] _ acc =  acc
-      p block src (x:xs) col acc =  p block src xs col (p block line src x col acc)
+      p block src (x:xs) col acc =
+        from = span_from (sx_at x)
+        p block src xs col (p expression src x col (put (Line col from) acc))
 
-fn :: p block line String SExpr Int [Piece] => [Piece]
-      p block line src x col acc =  x ->
-        | (SExpr _ (SRow ((SExpr _ (SArms arms)):[]))) => p arm lines src arms col acc
-        | (SExpr _ (SRow ((SExpr _ (SPar ls)):[]))) => p par lines src ls col acc
-        | (SExpr at _) => p statement src x col (put (Line col (span_from at)) acc)
+-- Options and `||` lines where the layout reads them (front/read/layout, `option mark` and
+-- `options at line`): on the line after a piece that opens; one a line at the column of the line
+-- when they start it (a statement that is only options); after other code, the guards of the row
+-- (FR-COMP-048), one a line two columns right of its line.
+fn :: p options String [SArm] Int [Piece] => [Piece]
+      p options src arms col acc =  (before of acc) ->
+        | AfterOpener => p arms src arms col "" acc
+        | OnNewLine => p arm lines src arms col acc
+        | AfterCode => p arm lines src arms (col + 2) acc
+
+fn :: p par options String [SExpr] Int [Piece] => [Piece]
+      p par options src ls col acc =  (before of acc) ->
+        | AfterOpener => p pars src ls col "" acc
+        | OnNewLine => p par lines src ls col acc
+        | AfterCode => p par lines src ls (col + 2) acc
 
 fn :: p arm lines String [SArm] Int [Piece] => [Piece]
       p arm lines _ [] _ acc =  acc
@@ -205,7 +237,6 @@ fn :: p par lines String [SExpr] Int [Piece] => [Piece]
         from = span_from (sx_at l)
         p par lines src ls col (p expression src l col (mark "|| " (put (Line col from) acc)))
 
--- Options and `||` lines on the line of their mark.
 fn :: p arms String [SArm] Int String [Piece] => [Piece]
       p arms _ [] _ _ acc =  acc
       p arms src (r:rs) col before acc =  p arms src rs col " " (p arm src r col (mark before acc))
@@ -217,11 +248,6 @@ fn :: p pars String [SExpr] Int String [Piece] => [Piece]
 fn :: p arm String SArm Int [Piece] => [Piece]
       p arm src (SArm _ head b) col acc =  p body after src " =>" b col (p expression src head col (mark "| " acc))
 
-fn :: p statement String SExpr Int [Piece] => [Piece]
-      p statement src x col acc =  x ->
-        | (SExpr _ (SBind lhs v)) => p body after src " =" v col (p expression src lhs col acc)
-        | otherwise => p expression src x col acc
-
 -- Expressions told apart by `, `.
 fn :: p exprs String [SExpr] Int String [Piece] => [Piece]
       p exprs _ [] _ _ acc =  acc
@@ -231,68 +257,56 @@ fn :: p field sets String [SFieldSet] Int String [Piece] => [Piece]
       p field sets _ [] _ _ acc =  acc
       p field sets src ((SFieldSet _ n v):fs) col before acc =  p field sets src fs col ", " (p expression src v col (mark (n + " = ") (mark before acc)))
 
--- An expression where the parser reads one: a tuple of rows written with commas, a row, or one
--- node. A tuple inside a row is an atom, written with its `( )`.
+-- An expression where the parser reads one: a tuple there is written without its `( )`.
 fn :: p expression String SExpr Int [Piece] => [Piece]
-      p expression src x col acc =  x ->
-        | (SExpr _ (STuple parts)) => p exprs src parts col "" acc
-        | (SExpr _ (SRow items)) => p atoms src items col acc
-        | otherwise => p atom src x col acc
+      p expression src x col acc =  p atom src x col "" "" acc
 
--- The atoms of a row: one space between two atoms that do not touch in the source. Options and
--- `||` lines are where the layout reads them (front/read/layout, `option mark`): on the line when
--- they start the row or follow a mark that asks for a body (`opens body`); after any other atom
--- they are the guards of the row (FR-COMP-048), on the lines after it, two columns right of its
--- line.
+-- The atoms of a row: one space between two atoms that do not touch in the source.
 fn :: p atoms String [SExpr] Int [Piece] => [Piece]
       p atoms _ [] _ acc =  acc
       p atoms src (x:xs) col acc =
         at = sx_at x
-        opens = atom opens src x
-        p atoms after src xs at opens col (p atom src x col acc)
+        p spaced atoms src xs at col (p atom src x col "(" ")" acc)
 
-fn :: p atoms after String [SExpr] Span Bool Int [Piece] => [Piece]
-      p atoms after _ [] _ _ _ acc =  acc
-      p atoms after src (x:xs) before opened col acc =  x ->
-        | (SExpr at (SArms arms)) and not opened => p atoms after src xs at False col (p arm lines src arms (col + 2) acc)
-        | (SExpr at (SPar ls)) and not opened => p atoms after src xs at False col (p par lines src ls (col + 2) acc)
-        | (SExpr at _) =>
-          opens = atom opens src x
-          p atoms after src xs at opens col (p atom src x col (gap before at acc))
-
--- True for a mark that asks for a body, by the table of the layout.
-fn :: atom opens String SExpr => Bool
-      atom opens src x =  x ->
-        | (SExpr at (SMark _)) => opens body (role of spelling (source between src (span_from at) (span_to at)) structural marks)
-        | otherwise => False
+fn :: p spaced atoms String [SExpr] Span Int [Piece] => [Piece]
+      p spaced atoms _ [] _ _ acc =  acc
+      p spaced atoms src (x:xs) before col acc =
+        at = sx_at x
+        p spaced atoms src xs at col (p atom src x col "(" ")" (gap before at acc))
 
 fn :: gap Span Span [Piece] => [Piece]
       gap before next acc =
         | (span_to before) == (span_from next) => acc
-        | otherwise => mark " " acc
+        | otherwise => put Gap acc
 
-fn :: p atom String SExpr Int [Piece] => [Piece]
-      p atom src x col acc =  x ->
-        | (SExpr _ (SRow items)) => p atoms src items col acc
-        | (SExpr _ (SParen y)) => mark ")" (p expression src y col (mark "(" acc))
-        | (SExpr _ (STuple parts)) => mark ")" (p exprs src parts col "" (mark "(" acc))
-        | (SExpr _ (SList parts)) => mark "]" (p exprs src parts col "" (mark "[" acc))
-        | (SExpr _ (SLambda ps b)) => mark ")" (p body after src " =>" b col (p params src ps col (mark "(" acc)))
-        | (SExpr _ (SIndex y is)) => mark "]" (p exprs src is col "" (mark "[" (p atom src y col acc)))
-        | (SExpr _ (SBlock stmts)) => p block src stmts (col + 2) acc
-        | (SExpr _ (SArms arms)) => p arms src arms col "" acc
-        | (SExpr _ (SPar ls)) => p pars src ls col "" acc
-        | (SExpr _ (SBind _ _)) => p statement src x col acc
-        | (SExpr _ (SWith base fields)) => p field sets src fields col "" (mark " with " (p expression src base col acc))
-        | (SExpr _ (SQuota ws b)) => p body after src " do" b col (p atoms src ws col (mark "with " acc))
-        | (SExpr at _) => put (Bytes at) acc
+-- One node by its form; `open` and `close` stand around a tuple (`( )` inside a row, nothing where
+-- an expression is read). A word, a name, a literal, a text, a mask and an error are their bytes; a
+-- mark is its bytes, and opens when the table of the layout says it asks for a body.
+fn :: p atom String SExpr Int String String [Piece] => [Piece]
+      p atom src (SExpr at k) col open close acc =  k ->
+        | SLit _ => put (Bytes at False) acc
+        | SText _ => put (Bytes at False) acc
+        | SWord _ => put (Bytes at False) acc
+        | SName _ => put (Bytes at False) acc
+        | SMark _ => put (Bytes at (mark opens src at)) acc
+        | SMask _ => put (Bytes at False) acc
+        | SError _ => put (Bytes at False) acc
+        | SRow items => p atoms src items col acc
+        | SParen y => mark ")" (p expression src y col (opener "(" acc))
+        | STuple parts => mark close (p exprs src parts col "" (opener open acc))
+        | SList parts => mark "]" (p exprs src parts col "" (opener "[" acc))
+        | SLambda ps b => mark ")" (p body after src " =>" b col (p exprs src ps col "" (opener "(" acc)))
+        | SIndex y is => mark "]" (p exprs src is col "" (opener "[" (p atom src y col "(" ")" acc)))
+        | SBlock stmts => p block src stmts (col + 2) acc
+        | SArms arms => p options src arms col acc
+        | SPar ls => p par options src ls col acc
+        | SBind lhs v => p body after src " =" v col (p expression src lhs col acc)
+        | SWith base fields => p field sets src fields col "" (mark " with " (p expression src base col acc))
+        | SQuota ws b => p body after src " do" b col (p atoms src ws col (mark "with " acc))
 
--- The parameters of a lambda: the atoms of its row, or its parts written with commas.
-fn :: p params String [SExpr] Int [Piece] => [Piece]
-      p params src ps col acc =  ps ->
-        | [] => acc
-        | ((SExpr _ (SRow _)):_) => p exprs src ps col "" acc
-        | otherwise => p atoms src ps col acc
+-- True for a mark that asks for a body, by the table of the layout.
+fn :: mark opens String Span => Bool
+      mark opens src at =  opens body (role of spelling (source between src (span_from at) (span_to at)) structural marks)
 
 -- ── The writer ──
 
@@ -306,11 +320,12 @@ fn :: write all String [Piece] Pen => Pen
 -- One piece: the comments before it placed, then the piece.
 fn :: write String Pen Piece => Pen
       write src q piece =  piece ->
-        | Bytes at =>
+        | Bytes at _ =>
           further = (pen_col q) + 4
           placed = notes before src q (span_from at) further
           inside dropped (text (source between src (span_from at) (span_to at)) placed) (span_to at)
-        | Mark s => text s q
+        | Mark s _ => text s q
+        | Gap => text " " q
         | Line c at =>
           placed = notes before src q at c
           new line src placed c at

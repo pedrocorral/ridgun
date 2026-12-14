@@ -57,7 +57,8 @@ type SExpr = sx_at: Span, sx_is: SKind
 -- code. `SWord`: a word that starts with a small letter (`map`, `m.name`, `a_ij`); `SName`: one that
 -- starts with a capital. `SMark k`: row k of the table of marks. `SRow`: items side by side, the
 -- spine of every expression. `SParen`, `STuple`, `SList`: `( )`, `( , )`, `[ ]`. `SLambda`: the
--- parameters and the body of `(x y => e)`. `SMask`: `(+ _ +)`, True for `+`. `SIndex`: `e[i, j]`.
+-- parameters as written, the rows told apart by `,`, and the body: `(x y => e)` is one row of two
+-- parameters, `(a, b => e)` two rows, one tuple parameter for stage 4. `SMask`: `(+ _ +)`, True for `+`. `SIndex`: `e[i, j]`.
 -- `SBlock`: the statements of a block. `SArms`: a list of `|` options, guards or alternatives: stage
 -- 4 tells them by what stands before the list (04 stage 4 point 6; ASSUMPTIONS A15). `SPar`: the
 -- lines of a `||` list. `SBind`: `p = e`. `SWith`: `r with f = v, g = w`. `SQuota`: the words of
