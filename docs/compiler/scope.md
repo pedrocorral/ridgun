@@ -5,7 +5,7 @@ Stage 3c of 04, the scopes (1.1.68.67, 08 step 2d, TASK-0189): the tiers of ADR-
 | Function or type | Line | What it does | Notes |
 |---|---|---|---|
 | `Tier` | 32 | The tiers of ADR-0031 rule 1, the first first. |  |
-| `Scope` | 37 | The scope of a section: the tier of each module it sees, by the number of the module; the module each word in front of a name names. The templates of the program are one value beside the scopes (`trie for`, A63). | 1.1.68.68: no templates in it. |
+| `Scope` | 37 | The scope of a section: the tier of each module it sees, by the number of the module; the module each word in front of a name names; how many modules it sees. The templates of the program are one value beside the scopes (`trie for`, A63). | 1.1.68.68: no templates in it; 1.1.68.69: the count (E101). |
 | `Known` | 42 | What 3c knows of the program while it makes the scopes: the imports by their place, the number of each file by its path, the module of each file, the imports of each module, the modules each module offers with `export`. |  |
 | `scopes of` | 47 | The scope of every section, by its number, and what was said of the imports and the exports. |  |
 | `scope put` | 55 | One scope into the map by its section. |  |

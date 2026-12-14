@@ -26,14 +26,21 @@ import front.meaning.declare
 -- entered by its subject form.
 type Placed = placed_sym: Sym, placed_kind: SymKind, placed_module: Sym, placed_subject: Bool
 
--- A node: its edges by word, its edge for a hole, the symbols that end there, the last entered first.
-type TrieNode = node_words: KeyMap String Int, node_hole: Maybe Int, node_ends: [Placed]
+-- A node: its edges by word, its edge for a hole, and the symbols that end there by their plain form
+-- and by their subject form.
+type TrieNode = node_words: KeyMap String Int, node_hole: Maybe Int, node_plain: Ends, node_subject: Ends
+
+-- The symbols that end at a node in one form, by the number of their module, the last entered first;
+-- and how many modules have one. A scope meets them by its modules (`met ends`): the work is the
+-- smaller of the two, whatever the number of modules that declare one name (FR-COMP-047).
+type Ends = ends_by: KeyMap Int [Placed], ends_count: Int
 
 -- The templates of a program: the nodes by number, node 0 the root, and the number the next node gets.
 type Templates = tpl_nodes: KeyMap Int TrieNode, tpl_next: Int
 
--- The templates as a walk sees them: the symbols of the modules in `trie_seen` and no other.
-type Trie = trie_templates: Templates, trie_seen: KeyMap Int Bool
+-- The templates as a walk sees them: the symbols of the modules in `trie_seen` and no other, and how
+-- many modules that is.
+type Trie = trie_templates: Templates, trie_seen: KeyMap Int Bool, trie_count: Int
 
 -- Where a reading ends: the node, and whether the symbols it reads there were entered by their
 -- subject form (then the first fill is the first operand of the template).
@@ -53,7 +60,10 @@ type Reading = end: TrieEnd, words: Int, fills: [Fill], next: Int
 -- ── Making ────────────────────────────────────────────────────
 
 fn :: no templates => Templates
-      no templates =  Templates (key map put MapEmpty 0 (TrieNode MapEmpty Nothing [])) 1
+      no templates =  Templates (key map put MapEmpty 0 empty node) 1
+
+fn :: empty node => TrieNode
+      empty node =  TrieNode MapEmpty Nothing (Ends MapEmpty 0) (Ends MapEmpty 0)
 
 -- The templates of the types, in the order of the rows: the template of a type is its name, whole
 -- at 3b, and stage 3d reads the names of types by them. Every other row but the modules (a module is
@@ -110,7 +120,7 @@ fn :: add from Templates Int Placed [Slot] => Templates
 fn :: node of Templates Int => TrieNode
       node of t n =  (key map find (tpl_nodes t) n) ->
         | Some node => node
-        | Nothing => TrieNode MapEmpty Nothing []
+        | Nothing => empty node
 
 fn :: edge of Templates Int Slot => Maybe Int
       edge of t n (Word w) =  key map find (node_words (node of t n)) w
@@ -121,7 +131,7 @@ fn :: new edge Templates Int Slot => Templates
       new edge t n s =
         k = tpl_next t
         joined = joined edge (node of t n) s k
-        Templates (key map put (key map put (tpl_nodes t) n joined) k (TrieNode MapEmpty Nothing [])) (k + 1)
+        Templates (key map put (key map put (tpl_nodes t) n joined) k empty node) (k + 1)
 
 fn :: joined edge TrieNode Slot Int => TrieNode
       joined edge node (Word w) k =  node with node_words = key map put (node_words node) w k
@@ -130,16 +140,68 @@ fn :: joined edge TrieNode Slot Int => TrieNode
 fn :: node with end Templates Int Placed => Templates
       node with end t n p =
         node = node of t n
-        t with tpl_nodes = key map put (tpl_nodes t) n (node with node_ends = [p] :: (node_ends node))
+        t with tpl_nodes = key map put (tpl_nodes t) n (node ended node p)
+
+-- A node with one more symbol, in the ends of its form.
+fn :: node ended TrieNode Placed => TrieNode
+      node ended node p =
+        | placed_subject p => node with node_subject = ends put (node_subject node) p
+        | otherwise => node with node_plain = ends put (node_plain node) p
+
+fn :: ends put Ends Placed => Ends
+      ends put e p =  (key map find (ends_by e) (sym number of (placed_module p))) ->
+        | Some ps => e with ends_by = key map put (ends_by e) (sym number of (placed_module p)) ([p] :: ps)
+        | Nothing => Ends (key map put (ends_by e) (sym number of (placed_module p)) [p]) ((ends_count e) + 1)
+
+fn :: sym number of Sym => Int
+      sym number of (Sym m) =  m
 
 -- ── Walking ───────────────────────────────────────────────────
 
--- The symbols the scope sees at a node, of one form.
+-- The symbols the scope sees at a node, of one form: by their modules in the order of their numbers.
 fn :: seen ends Trie TrieEnd => [Placed]
-      seen ends t (TrieEnd n subject) =  (node_ends (node of (trie_templates t) n)) filter (p => (placed_subject p) == subject and seen module t (placed_module p))
+      seen ends t e =  met ends (form ends t e) t
 
-fn :: seen module Trie Sym => Bool
-      seen module t (Sym m) =  key map has (trie_seen t) m
+-- Whether the scope sees a symbol at a node, of one form: it stops at the first.
+fn :: sees end Trie TrieEnd => Bool
+      sees end t e =
+        ends = form ends t e
+        | (ends_count ends) <= (trie_count t) => any key in (ends_by ends) (trie_seen t)
+        | otherwise => any key in (trie_seen t) (ends_by ends)
+
+fn :: form ends Trie TrieEnd => Ends
+      form ends t (TrieEnd n True) =  node_subject (node of (trie_templates t) n)
+      form ends t (TrieEnd n False) =  node_plain (node of (trie_templates t) n)
+
+-- The ends of the modules the scope sees: the smaller of the two maps walked, the other searched.
+fn :: met ends Ends Trie => [Placed]
+      met ends ends t =
+        | (ends_count ends) <= (trie_count t) => list reverse ((key map pairs (ends_by ends)) fold (acc mp => seen of mp (trie_seen t) acc) [])
+        | otherwise => list reverse ((key map pairs (trie_seen t)) fold (acc mp => ends of mp (ends_by ends) acc) [])
+
+-- The symbols put in front of the list, the last first, so that one reverse at the end keeps their order.
+fn :: put before [Placed] [Placed] => [Placed]
+      put before ps acc =  ps fold (a p => [p] :: a) acc
+
+-- The ends of a module put before the list when the scope sees the module.
+fn :: seen of (Int, [Placed]) (KeyMap Int Bool) [Placed] => [Placed]
+      seen of (m, ps) seen acc =
+        | key map has seen m => put before ps acc
+        | otherwise => acc
+
+-- The ends of a module the scope sees put before the list when the node has some.
+fn :: ends of (Int, Bool) (KeyMap Int [Placed]) [Placed] => [Placed]
+      ends of (m, _) by acc =  (key map find by m) ->
+        | Some ps => put before ps acc
+        | Nothing => acc
+
+-- Whether a key of the first map is in the second, the first walked from its root.
+fn :: any key in (KeyMap Int A) (KeyMap Int B) => Bool
+      any key in MapEmpty _ =  False
+      any key in (MapNode _ k _ l r) other =
+        | key map has other k => True
+        | any key in l other => True
+        | otherwise => any key in r other
 
 -- Every reading from the first item, in the order the walk finds them: along a word before along
 -- a hole.
@@ -160,9 +222,9 @@ fn :: ended Trie Int Int Int [Fill] [Reading] => [Reading]
       ended t n i words fills acc =  [False, True] fold (rs subject => end of form t (TrieEnd n subject) i words fills rs) acc
 
 fn :: end of form Trie TrieEnd Int Int [Fill] [Reading] => [Reading]
-      end of form t e i words fills acc =  (seen ends t e) ->
-        | [] => acc
-        | otherwise => [Reading e words (list reverse fills) i] :: acc
+      end of form t e i words fills acc =
+        | sees end t e => [Reading e words (list reverse fills) i] :: acc
+        | otherwise => acc
 
 -- A bare word goes along the edge of its word.
 fn :: along word Trie Int Item [Item] Int Int [Fill] [Reading] => [Reading]
@@ -207,5 +269,5 @@ fn :: spelled on Trie (Maybe Int) [Item] Int Int [Spelled] => [Spelled]
 -- The end at node n, when the name has a word and the scope sees a symbol of its plain form there.
 fn :: spelled here Trie Int [Item] Int Int [Spelled] => [Spelled]
       spelled here t n items from j acc =
-        | j > from and (list len (seen ends t (TrieEnd n False))) > 0 => [Spelled (FillName from j (TrieEnd n False)) items j] :: acc
+        | j > from and sees end t (TrieEnd n False) => [Spelled (FillName from j (TrieEnd n False)) items j] :: acc
         | otherwise => acc

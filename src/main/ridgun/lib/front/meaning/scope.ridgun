@@ -32,9 +32,9 @@ import front.meaning.template
 type Tier = TierOwn | TierDirect | TierExported | TierBuiltin
 
 -- The scope of a section: the tier of each module it sees, by the number of the module; the module
--- each word in front of a name names. The templates of the program are one value beside the scopes
--- (`trie for`).
-type Scope = scope_tiers: KeyMap Int Tier, scope_seen: KeyMap Int Bool, scope_words: KeyMap String Int
+-- each word in front of a name names, and how many modules it sees. The templates of the program are
+-- one value beside the scopes (`trie for`).
+type Scope = scope_tiers: KeyMap Int Tier, scope_seen: KeyMap Int Bool, scope_words: KeyMap String Int, scope_count: Int
 
 -- What 3c knows of the program while it makes the scopes: the imports by their place, the number
 -- of each file by its path, the module of each file, the imports of each module, the modules each
@@ -191,7 +191,7 @@ fn :: section scope Rows Known (Int, Section) => Out (Int, Scope)
         seen = ([section_module sec] :: direct :: offered :: (builtin modules r)) fold (acc m => seen put acc m) MapEmpty
         words = named fold (acc nb => word put r acc nb) (module word put r MapEmpty (section_module sec) "")
         said = (list take named (list len (section_brought sec))) fold (acc nb => brought said acc nb) []
-        faults said (n, Scope tiers seen words)
+        faults said (n, Scope tiers seen words (key map size seen 0))
 
 -- An import of a section with the module it names.
 type BroughtModule = bm_import: Brought, bm_named: Named
@@ -252,8 +252,8 @@ fn :: named word (KeyMap String Int) [Slot] Int => KeyMap String Int
 -- The trie a walk reads: the templates of the program as the scope sees them, every module it sees,
 -- or the module a word in front of a name names.
 fn :: trie for Templates Scope (Maybe Sym) => Trie
-      trie for t s Nothing =  Trie t (scope_seen s)
-      trie for t _ (Some (Sym m)) =  Trie t (key map put MapEmpty m True)
+      trie for t s Nothing =  Trie t (scope_seen s) (scope_count s)
+      trie for t _ (Some (Sym m)) =  Trie t (key map put MapEmpty m True) 1
 
 -- The module a word in front of a name names in the scope, if any.
 fn :: module of word Rows Scope [String] => Maybe Sym

@@ -32,7 +32,7 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `files.md` | `src/main/ridgun/lib/front/meaning/files.ridgun` | 132 | Where the file an import names is: the one ordered search of FR-COMP-028 and FR-COMP-029 over the world the driver gives; 04 stage 3a, the graph of files |
 | `declare.md` | `src/main/ridgun/lib/front/meaning/declare.ridgun` | 59 | Stage 3b, the symbols: one row for each declaration, constructor, field and module, the built-ins first; a second type of one name in one module said, a second `fn ::` of one template joined (08 step 2c). |
 | `rowsdump.md` | `src/main/ridgun/lib/front/meaning/rowsdump.ridgun` | 12 | The printer of stage 3b: the rows in a short form, one a line, for `ridgunc dump --stage 3b`. |
-| `template.md` | `src/main/ridgun/lib/front/meaning/template.ridgun` | 37 | The trie of templates of stage 3c: one for the program, each template also by its subject form; `readings`, every path from the first item a scope sees. |
+| `template.md` | `src/main/ridgun/lib/front/meaning/template.ridgun` | 48 | The trie of templates of stage 3c: one for the program, each template also by its subject form; `readings`, every path from the first item a scope sees. |
 | `scope.md` | `src/main/ridgun/lib/front/meaning/scope.ridgun` | 51 | Stage 3c, the scopes: the tiers of each section, the words of its modules, `declarations of`. |
 | `scopedump.md` | `src/main/ridgun/lib/front/meaning/scopedump.ridgun` | 6 | The printer of stage 3c, for `ridgunc dump --stage 3c`. |
 | `sigs.md` | `src/main/ridgun/lib/front/meaning/sigs.ridgun` | 118 | Stage 3d, the signatures: each written type read once in the scope of its section into a `Type`, the `Sig` of every row, and the trie with every template as cut. |

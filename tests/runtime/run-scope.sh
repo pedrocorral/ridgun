@@ -54,10 +54,15 @@ fi
 t=$tmp/t-x86_64-linux
 if [ -x "$t" ]; then
   a=$(timeout 120 "$t" 100 2>&1); b=$(timeout 120 "$t" 200 2>&1); c=$(timeout 120 "$t" 300 2>&1)
-  if [ "$a $b $c" = "104 204 304" ]; then ok "an entry that imports n modules sees n + 4: $a, $b and $c"; else bad "100, 200 and 300 modules gave '$a', '$b' and '$c' modules seen, not 104, 204 and 304"; fi
+  if [ "$a|$b|$c" = "104 1|204 1|304 1" ]; then ok "an entry that imports n modules sees n + 4 and reads one name of them once: $a, $b and $c"; else bad "100, 200 and 300 modules gave '$a', '$b' and '$c', not '104 1', '204 1' and '304 1'"; fi
   each() { exec $under "$t" "$1"; }
-  if grows "instructions each" 200 500000000; then ok "instructions: $grown"; else bad "speed, in instructions: $grown"; fi
-  if grows "peak_kb each" 1000 4096; then ok "peak in KB: $grown"; else bad "memory, in KB: $grown"; fi
+  if grows "instructions each" 200 500000000; then ok "instructions, an entry that sees n modules (FINDINGS E57): $grown"; else bad "speed, in instructions, an entry that sees n modules: $grown"; fi
+  if grows "peak_kb each" 1000 4096; then ok "peak in KB, an entry that sees n modules: $grown"; else bad "memory, in KB, an entry that sees n modules: $grown"; fi
+  a=$(timeout 120 "$t" 100 tags 2>&1); b=$(timeout 120 "$t" 200 tags 2>&1); c=$(timeout 120 "$t" 300 tags 2>&1)
+  if [ "$a $b $c" = "201 401 601" ]; then ok "n modules that each declare and read one name read it once in each of their two sections and in the entry: $a, $b and $c"; else bad "100, 200 and 300 modules of one name gave '$a', '$b' and '$c' readings, not 201, 401 and 601"; fi
+  each() { exec $under "$t" "$1" tags; }
+  if grows "instructions each" 200 500000000; then ok "instructions, n modules of one name (FINDINGS E66): $grown"; else bad "speed, in instructions, n modules of one name: $grown"; fi
+  if grows "peak_kb each" 1000 4096; then ok "peak in KB, n modules of one name: $grown"; else bad "memory, in KB, n modules of one name: $grown"; fi
 else
   bad "no build to measure"
 fi

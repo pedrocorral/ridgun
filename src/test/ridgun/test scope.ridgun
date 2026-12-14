@@ -17,8 +17,11 @@
 --               its module, an export written as a text read as the path of an import;
 --   targets:    tests/runtime/run-scope.sh builds these checks for LLVM and for the x86-64 encoder.
 -- Mode `<n>`: an entry that imports n modules, each offering one module `base` with `export`; prints
--- the number of modules the scope of the entry sees, n + 4 (run-scope.sh measures the growth,
--- FINDINGS E57).
+-- the number of modules the scope of the entry sees, n + 4, and the readings of `b _` there, 1
+-- (FINDINGS E57). Mode `<n> tags`: n modules that each declare `tag` and read it, and an entry that
+-- imports them all; prints the readings of `tag _` in the scope of every section (FINDINGS
+-- E66); each module has two sections, its head and that of its `module ::` line, so 2 n + 1.
+-- run-scope.sh measures the growth of both.
 import common.id
 import common.span
 import common.diag
@@ -164,10 +167,10 @@ fn :: e9 => Int
       e9 =  same (declared in (read in [("main.ridgun", "import a\nfn :: main => ()\n      main =  ()\n"), ("a.ridgun", "module :: a\nimport b\nfn :: f Int => Int\n      f x =  x\n"), ("b.ridgun", "module :: b\nfn :: h Int => Int\n      h x =  x\n")]) [Word "main"] [spoken "h", Value]) [] "e9 a module the section does not import, nor its imports offer, gives no reading"
 
 fn :: e10 => Int
-      e10 =  same (declared in (read in [("main.ridgun", "import a\nimport b\nfn :: main => ()\n      main =  ()\n"), ("a.ridgun", "module :: a\nfn :: f Int => Int\n      f x =  x\n"), ("b.ridgun", "module :: b\nfn :: f Int => Int\n      f x =  x\n")]) [Word "main"] [spoken "f", Value]) ["among f _ of b, f _ of a said: this name is declared twice in one tier of the scope: write the module in front of it (ADR-0031 rule 4)"] "e10 one name in two modules of one tier"
+      e10 =  same (declared in (read in [("main.ridgun", "import a\nimport b\nfn :: main => ()\n      main =  ()\n"), ("a.ridgun", "module :: a\nfn :: f Int => Int\n      f x =  x\n"), ("b.ridgun", "module :: b\nfn :: f Int => Int\n      f x =  x\n")]) [Word "main"] [spoken "f", Value]) ["among f _ of a, f _ of b said: this name is declared twice in one tier of the scope: write the module in front of it (ADR-0031 rule 4)"] "e10 one name in two modules of one tier"
 
 fn :: e11 => Int
-      e11 =  same (declared in (read in [("main.ridgun", "import a\nimport b\nfn :: main => ()\n      main =  ()\n"), ("a.ridgun", "module :: a\ntype T = Leaf\n"), ("b.ridgun", "module :: b\ntype U = Leaf\n")]) [Word "main"] [spoken "Leaf"]) ["among Leaf of b, Leaf of a"] "e11 the constructors of two types share a name"
+      e11 =  same (declared in (read in [("main.ridgun", "import a\nimport b\nfn :: main => ()\n      main =  ()\n"), ("a.ridgun", "module :: a\ntype T = Leaf\n"), ("b.ridgun", "module :: b\ntype U = Leaf\n")]) [Word "main"] [spoken "Leaf"]) ["among Leaf of a, Leaf of b"] "e11 the constructors of two types share a name"
 
 -- ── errors ──────────────────────────────────────────────────
 
@@ -213,6 +216,26 @@ fn :: many files Int Int [(String, String)] => [(String, String)]
         | k > n => acc
         | otherwise => many files (k + 1) n ([("m{k}.ridgun", "module :: m{k}\nimport base\nexport base\nfn :: f{k} Int => Int\n      f{k} x =  x\n")] :: acc)
 
+fn :: entry readings Read => Int
+      entry readings rd =  (scope of fn rd [Word "main"]) ->
+        | Some s => list len ((readings (trie for (read_templates rd) s Nothing) [Bare "b" False, Value]) filter (x => (next x) == 2))
+        | Nothing => 0
+
+fn :: tags source Int => [(String, String)]
+      tags source n =  [("main.ridgun", (many imports 1 n "") + "fn :: main => ()\n      main =  ()\n")] :: (tags files 1 n [])
+
+fn :: tags files Int Int [(String, String)] => [(String, String)]
+      tags files k n acc =
+        | k > n => acc
+        | otherwise => tags files (k + 1) n ([("m{k}.ridgun", "module :: m{k}\nfn :: tag Int => Int\n      tag x =  x\nfn :: use{k} => Int\n      use{k} =  tag 1\n")] :: acc)
+
+-- The readings of `tag _` in the scope of every section.
+fn :: tag readings Read => Int
+      tag readings rd =  (key map pairs (read_scopes rd)) fold (acc ks => acc + (tag readings in rd ks)) 0
+
+fn :: tag readings in Read (Int, Scope) => Int
+      tag readings in rd (_, s) =  list len ((readings (trie for (read_templates rd) s Nothing) [Bare "tag" False, Value]) filter (x => (next x) == 2))
+
 fn :: seen count Read => Int
       seen count rd =  (scope of fn rd [Word "main"]) ->
         | Some s => key map size (scope_seen s) 0
@@ -226,7 +249,10 @@ fn :: e16 => Int
 
 fn :: main => ()
       main =  (cli args) ->
-        | (_:n:_) => echo "{seen count (read in (many source (str to int n)))}"
+        | (_:n:"tags":_) => echo "{tag readings (read in (tags source (str to int n)))}"
+        | (_:n:_) =>
+          rd = read in (many source (str to int n))
+          echo "{seen count rd} {entry readings rd}"
         | otherwise =>
           failed = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18
           | failed == 0 => echo "[PASS] test scope"

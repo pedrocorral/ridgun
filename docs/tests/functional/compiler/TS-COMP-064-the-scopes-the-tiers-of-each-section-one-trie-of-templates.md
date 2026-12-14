@@ -41,7 +41,9 @@ build does not read them yet (08 step 2i).
   tests/runtime/declare-decided.txt.
 - AC-7 (speed, memory): an entry that imports n modules, each offering one module with `export`, sees
   n + 4 modules; the instructions at n = 200, 400, 600 and the peak at n = 1 000, 2 000, 3 000 grow as
-  n or n log n (growth.sh; FINDINGS E57).
+  n or n log n (growth.sh; FINDINGS E57), and the entry reads one name of those modules once; n
+  modules that each declare and read one name read it once in each of their sections, and the
+  instructions and the peak grow as n or n log n (FINDINGS E66, E101).
 - AC-8 (targets): the unit checks on LLVM and on the x86-64 encoder.
 - AC-9 (result): `ridgunc dump --stage 3c` prints the scope of each section (TS-COMP-059 AC-15).
 
