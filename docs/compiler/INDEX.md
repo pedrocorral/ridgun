@@ -36,7 +36,8 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `scope.md` | `src/main/ridgun/lib/front/meaning/scope.ridgun` | 51 | Stage 3c, the scopes: the tiers of each section, the words of its modules, `declarations of`. |
 | `scopedump.md` | `src/main/ridgun/lib/front/meaning/scopedump.ridgun` | 6 | The printer of stage 3c, for `ridgunc dump --stage 3c`. |
 | `sigs.md` | `src/main/ridgun/lib/front/meaning/sigs.ridgun` | 118 | Stage 3d, the signatures: each written type read once in the scope of its section into a `Type`, the `Sig` of every row, and the trie with every template as cut. |
-| `reader.md` | `src/main/ridgun/lib/front/meaning/reader.ridgun` | 29 | Stage 4, the leaves of the reader of names: a row cut at the marks of its operators and at its pipes, the operators joined by the levels of one table. |
+| `locals.md` | `src/main/ridgun/lib/front/meaning/locals.ridgun` | 5 | Stage 4, the locals: each word bound known by the place of the word that binds it. |
+| `reader.md` | `src/main/ridgun/lib/front/meaning/reader.ridgun` | 43 | Stage 4, the leaves of the reader of names: a row cut at the marks of its operators and at its pipes, the operators joined by the levels of one table. |
 | `sigsdump.md` | `src/main/ridgun/lib/front/meaning/sigsdump.ridgun` | 5 | The printer of stage 3d, for `ridgunc dump --stage 3d`. |
 | `tokencheck.md` | `src/main/ridgun/lib/front/read/tokencheck.ridgun` | 26 | The errors the tokens of one file show before it is parsed: integers out of range, unknown characters, the column rule, tensor element types, one-letter type parameters, `Option` |
 | `tree.md` | `src/main/ridgun/lib/front/meaning/tree.ridgun` | 33 | What the tree of the parser says of its names: the operands of each function, constructor and field, the generic parameters of types, the names a pattern binds and an expression uses free (2026-12-13, out of the parser) |

@@ -30,10 +30,21 @@ Step 2f of `docs/compiler/design/08-migration.md` (TASK-0191), 10 §6: the leave
   (`||map`) stays an item of its run; a row with no operator is one run; a group is one item (e5).
 - AC-5 (result, errors): the pieces between the pipes of a row (e6); a pipe with nothing before it
   or after it is said at the pipe (e7).
+- AC-8 (result, neighbours, errors): a part is a word of a name, with whether it is a local, a
+  constructor's word, a mark that is no operator, or a value; a group is a value and is not opened;
+  a mark not in the table is an internal error (e8).
+- AC-9 (result, neighbours, errors): the head is the reading with the most words; two with as many
+  words that read otherwise are said with both templates and none is the head; one reading found
+  twice is one; with no reading a value or a local is the head and a bare word is said (e9); from
+  the trie of a program, `add _ to _` over `add _` (e10; ASSUMPTIONS A80).
+- AC-10 (result, neighbours): an operator calls the built-in one and every overload the scope sees;
+  the built-in alone; an operator before its operand; the pipe is no call (e11).
 - AC-6 (targets): the unit checks on LLVM and on the x86-64 encoder.
 - AC-7 (speed, memory): n operands joined by `+` and `*` in turn give a tree of n operands; the
   instructions at n = 20 000, 40 000, 60 000 and the peak at n = 100 000, 200 000, 300 000 grow as n
   or n log n (growth.sh).
 
-Not covered here: the reading of a run into segments and the word operators no reading takes
-(`classify`, `best reading`), `operator callee`, `pipe form`; the build of N from the tree.
+Not covered here: the reading of a run into segments and the word operators no reading takes;
+`pipe form`, `statement form`, `apply`; the build of N from the tree; the diagnostic that names a
+template whose words are all in the segment in other places (10 §6, `best reading`); a word of a
+module in front of a name (ADR-0028).

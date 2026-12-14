@@ -5,12 +5,16 @@
 --               operators joined by their levels, marks and words of one table: a higher level
 --               first, from the left, from the right (`:`), an operator before its operand that
 --               takes the levels above its own (`not a == b`);
+--               a part classified as a word of a name or a value; the head of a segment, the
+--               reading with the most words, from hand-made readings and from the trie of a
+--               program; the symbols of an operator, the built-in one and an overload;
 --   neighbours: a mark that is no operator (`||map`) stays an item of its run; an operator before
 --               its operand with none after it is the operator as a value; one before another;
 --               the right-joining `:` beside `+` of its level; a row with no operator;
 --   errors:     two comparisons in a row; an operand missing at the end, before an operator; an
 --               operator written before its operand standing after one; a pipe with nothing
---               before it or after it;
+--               before it or after it; two readings with as many words that read otherwise; a
+--               bare word no name reads from; a local or a value with no reading is the head;
 --   targets:    tests/runtime/run-reader.sh builds these checks for LLVM and for the x86-64 encoder.
 -- Mode `<n>`: n operands joined by `+` and `*` in turn; prints the number of operands of the
 -- tree (run-reader.sh measures the growth).
@@ -22,7 +26,14 @@ import common.compose
 import common.builtins
 import front.read.surface
 import front.read.compose
+import front.meaning.files
+import front.meaning.symbols
+import front.meaning.core
 import front.meaning.declare
+import front.meaning.template
+import front.meaning.scope
+import front.meaning.sigs
+import front.meaning.locals
 import front.meaning.reader
 
 fn :: check Bool String => Int
@@ -54,11 +65,11 @@ fn :: marks => KeyMap Int String
       marks =  marks by number (mark spellings) 0 MapEmpty
 
 -- A piece as the source writes it: a run in brackets, a mark by its spelling.
-fn :: piece text String Piece => String
+fn :: piece text String RowPiece => String
       piece text src (Run xs) =  "[" + (str slice src (span_from (sx_at (list nth or xs 0 (SExpr (Span (File 1) 0 0) (SWord "?"))))) (span_to (sx_at (list last or xs (SExpr (Span (File 1) 0 0) (SWord "?")))))) + "]"
-      piece text _ (Mark o _) =  op_spelling o
+      piece text _ (Marked o _) =  op_spelling o
 
-fn :: pieces text String [Piece] => String
+fn :: pieces text String [RowPiece] => String
       pieces text src ps =  str join (ps map (p => piece text src p)) " "
 
 fn :: cut text String => String
@@ -72,7 +83,7 @@ fn :: piped text String => String
         out = cut at marks (row of text) marks then (ps => pipe pieces ps)
         (pieces text src (piped_first (value out))) + (str join ((piped_after (value out)) map (a => " | " + (pieces text src (pair second a)))) "") + (said text (diags out))
 
-fn :: pair second (Span, [Piece]) => [Piece]
+fn :: pair second (Span, [RowPiece]) => [RowPiece]
       pair second (_, ps) =  ps
 
 fn :: said text [Diag] => String
@@ -143,9 +154,9 @@ fn :: e5 =>  Int
 fn :: e6 => Int
       e6 =  (same text (piped text "x + 1 -> f -> g y") "[x] + [1] | [f] | [g y]" "e6 the pieces between the pipes") + (same text (piped text "x and y") "[x and y]" "e6 a row with no pipe")
 
-fn :: pipe mark => Piece
+fn :: pipe mark => RowPiece
       pipe mark =  (operator spelled "->") ->
-        | Some o => Mark o (Span (File 1) 5 7)
+        | Some o => Marked o (Span (File 1) 5 7)
         | Nothing => Run []
 
 fn :: e7 => Int
@@ -154,6 +165,143 @@ fn :: e7 => Int
         before = pipe pieces [pipe mark, x]
         after = pipe pieces [x, pipe mark]
         (same text (said text (diags before)) " said: nothing stands before this pipe: `->` gives the value on its left to what follows it" "e7 a pipe with nothing before it") + (same text (said text (diags after)) " said: nothing stands after this pipe: `->` gives the value on its left to what follows it" "e7 a pipe with nothing after it")
+
+-- ── parts and heads ─────────────────────────────────────────
+
+fn :: at => Span
+      at =  Span (File 1) 0 1
+
+fn :: item text Out Item => String
+      item text out =  (item word (value out)) + (said text (diags out))
+
+fn :: item word Item => String
+      item word (Bare w True) =  "local " + w
+      item word (Bare w False) =  "word " + w
+      item word Value =  "value"
+
+fn :: mark index String [String] Int => Int
+      mark index _ [] k =  k
+      mark index w (m:ms) k =
+        | m == w => k
+        | otherwise => mark index w ms (k + 1)
+
+fn :: e8 => Int
+      e8 =
+        ls = bind local no locals "x" 3
+        got = [InS (SExpr at (SWord "x")), InS (SExpr at (SWord "f")), InS (SExpr at (SName "Some")), InS (SExpr at (SMark (mark index "||map" (mark spellings) 0))), InS (SExpr at (SLit (LInt 2))), InS (SExpr at (SParen (SExpr at (SWord "x")))), InN (NExpr at 0 (NLit (LitInt 1))), InS (SExpr at (SMark 100000))] map (p => item text (classify p ls marks))
+        same text (str join got ", ") "local x, word f, word Some, word ||map, value, value, value, value said: a mark of a row is not in the table of marks" "e8 a part is a word of a name, with whether it is a local, or a value; a group is a value and is not opened"
+
+fn :: lead text Out Lead => String
+      lead text out =  (lead word (value out)) + (said text (diags out))
+
+fn :: lead word Lead => String
+      lead word (ByName r) =  "name #{end_node (end r)} w{words r} next {next r}"
+      lead word ByFirst =  "first"
+      lead word NoLead =  "none"
+
+fn :: node name TrieEnd => String
+      node name e =  "#{end_node e}"
+
+fn :: best of [Reading] [Item] => String
+      best of rs items =  lead text (best reading rs items at (e => node name e))
+
+fn :: e9 => Int
+      e9 =
+        long = Reading (TrieEnd 3 False) 2 [FillItem 1, FillItem 3] 4
+        short = Reading (TrieEnd 5 False) 1 [FillItem 1] 2
+        other = Reading (TrieEnd 7 True) 2 [FillItem 0, FillItem 2] 4
+        a = same text (best of [short, long] [Bare "add" False, Value, Bare "to" False, Value]) "name #3 w2 next 4" "e9 the reading with the most words is the head"
+        b = same text (best of [long, other] [Value, Bare "add" False, Value]) "none said: two names read these words with as many words: '#3' and '#7'; write the one meant with parentheses or with the word of its module" "e9 two readings with as many words that read otherwise are said, and none is the head"
+        c = same text (best of [long, long] [Bare "add" False]) "name #3 w2 next 4" "e9 one reading found twice is one"
+        d = same text (str join [best of [] [Value], best of [] [Bare "x" True, Value], best of [] [Bare "zork" False], best of [] []] "; ") "first; first; none said: no name of the scope reads from 'zork' here; none said: a segment with no part" "e9 with no reading, a value or a local is the head, a bare word is said"
+        a + b + c + d
+
+-- ── a program read to its trie ──────────────────────────────
+
+type Program = prog_rows: Rows, prog_scopes: KeyMap Int Scope, prog_templates: Templates
+
+fn :: program of String => Program
+      program of text =
+        m = key map put MapEmpty "main.ridgun" text
+        loaded = files (rg world (p => key map find m (normal path p)) (x => []) "/p" "/home/u" Nothing) "-- the prelude\n" "main.ridgun" text
+        r = declare files (value loaded)
+        sc = scopes of (value loaded) r
+        Program r (value sc) (signed_templates (value (signatures of r (value sc) (type templates r))))
+
+-- The trie of the section of `main`.
+fn :: main trie Program => Maybe Trie
+      main trie pg =  (main decl (prog_rows pg) 0) ->
+        | Some d => trie in pg (key map find (prog_scopes pg) (decl_section d))
+        | Nothing => Nothing
+
+fn :: trie in Program (Maybe Scope) => Maybe Trie
+      trie in pg (Some sc) =  Some (trie for (prog_templates pg) sc Nothing)
+      trie in _ Nothing =  Nothing
+
+fn :: main decl Rows Int => Maybe Decl
+      main decl r k =
+        | k >= (rows_next r) => Nothing
+        | otherwise => (decl at r (Sym k)) ->
+          | Some d and (decl_kind d) == IsFn and (decl_words d) == [Word "main"] and (decl_module d) != (Sym 0) => Some d
+          | otherwise => main decl r (k + 1)
+
+fn :: main text => String
+      main text =  "fn :: add Int to Int => Int\n      add a to b =  a + b\nfn :: add Int => Int\n      add a =  a\ntype V = V Int\nop :: V + V => V\n      (V a) + (V b) =  V (a + b)\nfn :: main => ()\n      main =  ()\n"
+
+fn :: template named Program Trie TrieEnd => String
+      template named pg t e =  str join ((seen ends t e) map (p => decl template (decl at (prog_rows pg) (placed_sym p)))) " / "
+
+fn :: decl template (Maybe Decl) => String
+      decl template (Some d) =  template as text (decl_words d)
+      decl template Nothing =  "?"
+
+fn :: e10 => Int
+      e10 =
+        pg = program of main text
+        (main trie pg) ->
+          | Some t =>
+            items = [Bare "add" False, Value, Bare "to" False, Value]
+            got = best reading (readings t items) items at (e => template named pg t e)
+            (same text (lead word (value got)) "name #{lead node (value got)} w2 next 4" "e10 the head from the trie of a program: `add _ to _` over `add _`") + (same text (lead template pg t (value got)) "add _ to _" "e10 the head is the template with the most words")
+          | Nothing => check False "e10 the program has a section for main"
+
+fn :: lead node Lead => Int
+      lead node (ByName r) =  end_node (end r)
+      lead node _ =  -1
+
+fn :: lead template Program Trie Lead => String
+      lead template pg t (ByName r) =  template named pg t (end r)
+      lead template _ _ _ =  "no head"
+
+fn :: callee names Program Out Callee => String
+      callee names pg out =  (callee words pg (value out)) + (said text (diags out))
+
+fn :: callee words Program Callee => String
+      callee words pg (CallOne s) =  "one " + (sym module pg s)
+      callee words pg (CallAmong ss) =  "among " + (str join (ss map (s => sym module pg s)) ", ")
+
+fn :: sym module Program Sym => String
+      sym module pg s =  (decl at (prog_rows pg) s) ->
+        | Some d => (template as text (decl_words d)) + " of " + (module word pg (decl_module d))
+        | Nothing => "?"
+
+fn :: module word Program Sym => String
+      module word pg m =  (decl at (prog_rows pg) m) ->
+        | Some d => template as text (decl_words d)
+        | Nothing => "?"
+
+fn :: callee at Program Trie String => String
+      callee at pg t w =  (operator spelled w) ->
+        | Some o => callee names pg (operator callee o t at)
+        | Nothing => "no operator " + w
+
+fn :: e11 => Int
+      e11 =
+        pg = program of main text
+        bare = program of "fn :: main => ()\n      main =  ()\n"
+        (main trie pg, main trie bare) ->
+          | (Some t, Some u) => (same text (callee at pg t "+") "among _ + _ of , _ + _ of main" "e11 an operator calls the built-in one and every overload the scope sees") + (same text (callee at bare u "+") "one _ + _ of " "e11 the built-in operator alone") + (same text (callee at bare u "not") "one not _ of " "e11 an operator before its operand") + (same text (callee at bare u "->") "among  said: the pipe is no call: it is cut before the operators are joined" "e11 the pipe is no call")
+          | otherwise => check False "e11 the programs have a section for main"
 
 -- ── the growth ──────────────────────────────────────────────
 
@@ -177,6 +325,6 @@ fn :: main => ()
       main =  (cli args) ->
         | (_:n:_) => echo "{operands of (value (join operators (many joined 0 (str to int n) []) (Span (File 1) 0 0)))}"
         | otherwise =>
-          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7
+          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11
           | fails == 0 => echo "[PASS] test reader"
           | otherwise => echo "[FAIL] test reader: {fails}"

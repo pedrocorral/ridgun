@@ -6,13 +6,16 @@
 -- (`join operators`). The levels and the joins are the rows of one table (common/builtins,
 -- `operators`): no leaf names an operator. A word operator is a word of S, an operator only where no
 -- reading of its segment takes it (ASSUMPTIONS A77), so the levels are used after the runs are read,
--- not while the row is cut (A79).
+-- not while the row is cut (A79). A run is read by its parts: each says whether it may be a word of
+-- a name (`classify`), the head is the reading with the most words (`best reading`), and an
+-- operator is a call of the symbols declared for it (`operator callee`).
 -- @implements FR-COMP-014
 -- @implements FR-COMP-047
 -- ============================================================
 
 module :: reader
 
+import common.id
 import common.span
 import common.map
 import common.diag
@@ -20,14 +23,18 @@ import common.ast
 import common.compose
 import common.builtins
 import front.read.surface
+import front.meaning.declare
+import front.meaning.template
+import front.meaning.core
+import front.meaning.locals
 
 -- A row cut at the marks of its operators: a run of items with no such mark between them, or the
 -- operator of a mark and where it is written.
-type Piece = Run [SExpr] | Mark Operator Span
+type RowPiece = Run [SExpr] | Marked Operator Span
 
 -- A row cut at its pipes: the pieces before the first, then each pipe with the pieces after it, up
 -- to the next.
-type Piped = piped_first: [Piece], piped_after: [(Span, [Piece])]
+type Piped = piped_first: [RowPiece], piped_after: [(Span, [RowPiece])]
 
 -- An operand already read, or an operator, in the order of the row: what `join operators` joins.
 type Joined A = Operand Span A | Oper Operator Span
@@ -36,20 +43,28 @@ type Joined A = Operand Span A | Oper Operator Span
 -- as a value); the place of an operand that is missing, said in a diagnostic.
 type Joint A = One A | Applied Operator Span [Joint A] | Missing Span
 
+-- A part of a run: an item as written, in S, or a value already read, in N (the left side of a
+-- pipe, the head read before the rest of its segment).
+type Part = InS SExpr | InN NExpr
+
+-- The head of a segment (10 §2 `Head`; the name is taken by front/meaning/sigs): the reading with
+-- the most words; its first part, a value, when no name reads from it; none, said in a diagnostic.
+type Lead = ByName Reading | ByFirst | NoLead
+
 -- ── Cut at marks ──────────────────────────────────────────────
 
 -- The items of a row, cut at each mark the table of operators has; a mark it has not (`||map`, a
 -- word of a name written with marks) stays an item of its run. `marks`: the table of marks by
 -- number, as the lexer numbered them.
-fn :: cut at marks [SExpr] (KeyMap Int String) => Out [Piece]
+fn :: cut at marks [SExpr] (KeyMap Int String) => Out [RowPiece]
       cut at marks items marks =  pieces of items marks [] []
 
-fn :: pieces of [SExpr] (KeyMap Int String) [SExpr] [Piece] => Out [Piece]
+fn :: pieces of [SExpr] (KeyMap Int String) [SExpr] [RowPiece] => Out [RowPiece]
       pieces of [] _ run acc =  plain (list reverse (run piece run acc))
       pieces of (e:es) marks run acc =  (mark number e) ->
         | Some k => (key map find marks k) ->
           | Some w => (operator spelled w) ->
-            | Some o => pieces of es marks [] ([Mark o (sx_at e)] :: (run piece run acc))
+            | Some o => pieces of es marks [] ([Marked o (sx_at e)] :: (run piece run acc))
             | Nothing => pieces of es marks ([e] :: run) acc
           | Nothing => faults [ice "reader" (sx_at e) "a mark of a row is not in the table of marks"] []
         | Nothing => pieces of es marks ([e] :: run) acc
@@ -58,7 +73,7 @@ fn :: mark number SExpr => Maybe Int
       mark number (SExpr _ (SMark k)) =  Some k
       mark number _ =  Nothing
 
-fn :: run piece [SExpr] [Piece] => [Piece]
+fn :: run piece [SExpr] [RowPiece] => [RowPiece]
       run piece [] acc =  acc
       run piece run acc =  [Run (list reverse run)] :: acc
 
@@ -67,21 +82,21 @@ fn :: run piece [SExpr] [Piece] => [Piece]
 -- The pieces of a row told apart at the marks of the operator that joins as the pipe, the lowest:
 -- what is before the first pipe, and what each pipe gives its form to (FR-COMP-014 point 3, `pipe
 -- form`). A pipe with nothing before it or after it is said there.
-fn :: pipe pieces [Piece] => Out Piped
+fn :: pipe pieces [RowPiece] => Out Piped
       pipe pieces ps =  piped of ps [] -> said sides
 
-fn :: piped of [Piece] [Piece] => Piped
+fn :: piped of [RowPiece] [RowPiece] => Piped
       piped of [] cur =  Piped (list reverse cur) []
-      piped of ((Mark o sp):ps) cur =
+      piped of ((Marked o sp):ps) cur =
         | is pipe o => Piped (list reverse cur) (afters of ps sp [] [])
-        | otherwise => piped of ps ([Mark o sp] :: cur)
+        | otherwise => piped of ps ([Marked o sp] :: cur)
       piped of ((Run xs):ps) cur =  piped of ps ([Run xs] :: cur)
 
-fn :: afters of [Piece] Span [Piece] [(Span, [Piece])] => [(Span, [Piece])]
+fn :: afters of [RowPiece] Span [RowPiece] [(Span, [RowPiece])] => [(Span, [RowPiece])]
       afters of [] at cur acc =  list reverse ([(at, list reverse cur)] :: acc)
-      afters of ((Mark o sp):ps) at cur acc =
+      afters of ((Marked o sp):ps) at cur acc =
         | is pipe o => afters of ps sp [] ([(at, list reverse cur)] :: acc)
-        | otherwise => afters of ps at ([Mark o sp] :: cur) acc
+        | otherwise => afters of ps at ([Marked o sp] :: cur) acc
       afters of ((Run xs):ps) at cur acc =  afters of ps at ([Run xs] :: cur) acc
 
 fn :: is pipe Operator => Bool
@@ -91,11 +106,11 @@ fn :: is pipe Operator => Bool
 fn :: said sides Piped => Out Piped
       said sides p =  faults ((first side (piped_first p) (piped_after p)) :: ((piped_after p) fold (acc a => acc :: (after side a)) [])) p
 
-fn :: first side [Piece] [(Span, [Piece])] => [Diag]
+fn :: first side [RowPiece] [(Span, [RowPiece])] => [Diag]
       first side [] ((sp, _):_) =  [error at ErrSyntax sp "" "nothing stands before this pipe: `->` gives the value on its left to what follows it"]
       first side _ _ =  []
 
-fn :: after side (Span, [Piece]) => [Diag]
+fn :: after side (Span, [RowPiece]) => [Diag]
       after side (sp, []) =  [error at ErrSyntax sp "" "nothing stands after this pipe: `->` gives the value on its left to what follows it"]
       after side _ =  []
 
@@ -186,3 +201,78 @@ fn :: left over Operator Span => Diag
 -- The empty place at the end of a row.
 fn :: end of row Span => Span
       end of row (Span f _ to) =  Span f to to
+
+-- ── Classify ──────────────────────────────────────────────────
+
+-- Whether a part may be a word of a name: a bare word, with whether it is a local, a constructor's
+-- word, and a mark the table of operators has not, by its spelling; every other part is a value.
+-- Nothing is opened and the scope is not asked.
+fn :: classify Part Locals (KeyMap Int String) => Out Item
+      classify (InS e) ls marks =  (word item e ls, name item e, mark number e) ->
+        | (Some it, _, _) => plain it
+        | (_, Some it, _) => plain it
+        | (_, _, Some k) => mark item k marks (sx_at e)
+        | otherwise => plain Value
+      classify (InN _) _ _ =  plain Value
+
+-- Each question asks one kind of node of S.
+fn :: word item SExpr Locals => Maybe Item
+      word item (SExpr _ (SWord w)) ls =  Some (Bare w (has local ls w))
+      word item _ _ =  Nothing
+
+fn :: name item SExpr => Maybe Item
+      name item (SExpr _ (SName w)) =  Some (Bare w False)
+      name item _ =  Nothing
+
+fn :: mark item Int (KeyMap Int String) Span => Out Item
+      mark item k marks at =  (key map find marks k) ->
+        | Some w => plain (Bare w False)
+        | Nothing => faults [ice "reader" at "a mark of a row is not in the table of marks"] Value
+
+-- ── Best reading ──────────────────────────────────────────────
+
+-- The head of a segment from the readings from its first item: the one with the most words. Two
+-- with the most words that read the items otherwise are said with both templates, and none is the
+-- head; with no reading, a first part that is a value or a local is the head, and a bare word is
+-- said. No tier, order of declaration or kind of name prefers one. `at`: the place of the first
+-- part; `named`: the template a reading ends on, as the diagnostic writes it.
+fn :: best reading [Reading] [Item] Span (TrieEnd => String) => Out Lead
+      best reading rs items at named =  (with words rs (most words rs 0)) ->
+        | [] => no reading items at
+        | (r:rest) => one reading r (rest filter (x => not (same reading x r))) at named
+
+fn :: most words [Reading] Int => Int
+      most words [] m =  m
+      most words (r:rs) m =
+        | (words r) > m => most words rs (words r)
+        | otherwise => most words rs m
+
+fn :: with words [Reading] Int => [Reading]
+      with words rs m =  rs filter (r => (words r) == m)
+
+fn :: same reading Reading Reading => Bool
+      same reading a b =  (end a) == (end b) and (fills a) == (fills b) and (next a) == (next b)
+
+fn :: one reading Reading [Reading] Span (TrieEnd => String) => Out Lead
+      one reading r [] _ _ =  plain (ByName r)
+      one reading r (x:_) at named =  faults [error at ErrVisibility at "" "two names read these words with as many words: '{named (end r)}' and '{named (end x)}'; write the one meant with parentheses or with the word of its module"] NoLead
+
+fn :: no reading [Item] Span => Out Lead
+      no reading [] at =  faults [ice "reader" at "a segment with no part"] NoLead
+      no reading (Value:_) _ =  plain ByFirst
+      no reading ((Bare _ True):_) _ =  plain ByFirst
+      no reading ((Bare w False):_) at =  faults [error at ErrVisibility at "" "no name of the scope reads from '{w}' here"] NoLead
+
+-- ── Operator callee ───────────────────────────────────────────
+
+-- The symbols declared for an operator that the scope sees, of every tier: the built-in one and
+-- every overload. Stage 5 chooses among them by the types (FR-COMP-030); this leaf chooses none.
+fn :: operator callee Operator Trie Span => Out Callee
+      operator callee o t at =  (operator slots o) ->
+        | Some slots => callee of placed (operator ends t slots) o at
+        | Nothing => faults [ice "reader" at "the pipe is no call: it is cut before the operators are joined"] (CallAmong [])
+
+fn :: callee of placed [Placed] Operator Span => Out Callee
+      callee of placed [] o at =  faults [ice "reader" at "no row of the scope declares the operator '{op_spelling o}'"] (CallAmong [])
+      callee of placed (p:[]) _ _ =  plain (CallOne (placed_sym p))
+      callee of placed ps _ _ =  plain (CallAmong (ps map (p => placed_sym p)))

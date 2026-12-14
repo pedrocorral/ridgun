@@ -1,0 +1,29 @@
+-- ============================================================
+-- src/main/ridgun/lib/front/meaning/locals.ridgun
+-- The locals of stage 4 (10 §3): the words a row sees bound while it is read, each known by the
+-- place of the word that binds it. A word bound again stands for the newer local from there on.
+-- The dense numbers of the locals of a function are given at its end (`number locals`), so no
+-- counter is carried while reading.
+-- @implements FR-COMP-014
+-- ============================================================
+
+module :: locals
+
+import common.id
+import common.map
+
+-- The locals a row sees, by their word: the local of the place that bound the word last.
+type Locals = locals_by: KeyMap String Local
+
+fn :: no locals => Locals
+      no locals =  Locals MapEmpty
+
+-- The locals with a word bound at a place (the start of the word that binds it).
+fn :: bind local Locals String Int => Locals
+      bind local ls w place =  Locals (key map put (locals_by ls) w (Local place))
+
+fn :: find local Locals String => Maybe Local
+      find local ls w =  key map find (locals_by ls) w
+
+fn :: has local Locals String => Bool
+      has local ls w =  key map has (locals_by ls) w
