@@ -1,0 +1,188 @@
+-- ============================================================
+-- src/main/ridgun/lib/front/meaning/reader.ridgun
+-- The leaves of stage 4, the reader of names (10 §6), each a function of written values to values.
+-- A row is cut at the marks of its operators (`cut at marks`), the pieces between its pipes are told
+-- apart (`pipe pieces`), and the operators of a row, marks and words, are joined by their levels
+-- (`join operators`). The levels and the joins are the rows of one table (common/builtins,
+-- `operators`): no leaf names an operator. A word operator is a word of S, an operator only where no
+-- reading of its segment takes it (ASSUMPTIONS A77), so the levels are used after the runs are read,
+-- not while the row is cut (A79).
+-- @implements FR-COMP-014
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: reader
+
+import common.span
+import common.map
+import common.diag
+import common.ast
+import common.compose
+import common.builtins
+import front.read.surface
+
+-- A row cut at the marks of its operators: a run of items with no such mark between them, or the
+-- operator of a mark and where it is written.
+type Piece = Run [SExpr] | Mark Operator Span
+
+-- A row cut at its pipes: the pieces before the first, then each pipe with the pieces after it, up
+-- to the next.
+type Piped = piped_first: [Piece], piped_after: [(Span, [Piece])]
+
+-- An operand already read, or an operator, in the order of the row: what `join operators` joins.
+type Joined A = Operand Span A | Oper Operator Span
+
+-- The operators of a row joined: an operand; an operator with its operands (none: the operator
+-- as a value); the place of an operand that is missing, said in a diagnostic.
+type Joint A = One A | Applied Operator Span [Joint A] | Missing Span
+
+-- ── Cut at marks ──────────────────────────────────────────────
+
+-- The items of a row, cut at each mark the table of operators has; a mark it has not (`||map`, a
+-- word of a name written with marks) stays an item of its run. `marks`: the table of marks by
+-- number, as the lexer numbered them.
+fn :: cut at marks [SExpr] (KeyMap Int String) => Out [Piece]
+      cut at marks items marks =  pieces of items marks [] []
+
+fn :: pieces of [SExpr] (KeyMap Int String) [SExpr] [Piece] => Out [Piece]
+      pieces of [] _ run acc =  plain (list reverse (run piece run acc))
+      pieces of (e:es) marks run acc =  (mark number e) ->
+        | Some k => (key map find marks k) ->
+          | Some w => (operator spelled w) ->
+            | Some o => pieces of es marks [] ([Mark o (sx_at e)] :: (run piece run acc))
+            | Nothing => pieces of es marks ([e] :: run) acc
+          | Nothing => faults [ice "reader" (sx_at e) "a mark of a row is not in the table of marks"] []
+        | Nothing => pieces of es marks ([e] :: run) acc
+
+fn :: mark number SExpr => Maybe Int
+      mark number (SExpr _ (SMark k)) =  Some k
+      mark number _ =  Nothing
+
+fn :: run piece [SExpr] [Piece] => [Piece]
+      run piece [] acc =  acc
+      run piece run acc =  [Run (list reverse run)] :: acc
+
+-- ── Pipe pieces ───────────────────────────────────────────────
+
+-- The pieces of a row told apart at the marks of the operator that joins as the pipe, the lowest:
+-- what is before the first pipe, and what each pipe gives its form to (FR-COMP-014 point 3, `pipe
+-- form`). A pipe with nothing before it or after it is said there.
+fn :: pipe pieces [Piece] => Out Piped
+      pipe pieces ps =  piped of ps [] -> said sides
+
+fn :: piped of [Piece] [Piece] => Piped
+      piped of [] cur =  Piped (list reverse cur) []
+      piped of ((Mark o sp):ps) cur =
+        | is pipe o => Piped (list reverse cur) (afters of ps sp [] [])
+        | otherwise => piped of ps ([Mark o sp] :: cur)
+      piped of ((Run xs):ps) cur =  piped of ps ([Run xs] :: cur)
+
+fn :: afters of [Piece] Span [Piece] [(Span, [Piece])] => [(Span, [Piece])]
+      afters of [] at cur acc =  list reverse ([(at, list reverse cur)] :: acc)
+      afters of ((Mark o sp):ps) at cur acc =
+        | is pipe o => afters of ps sp [] ([(at, list reverse cur)] :: acc)
+        | otherwise => afters of ps at ([Mark o sp] :: cur) acc
+      afters of ((Run xs):ps) at cur acc =  afters of ps at ([Run xs] :: cur) acc
+
+fn :: is pipe Operator => Bool
+      is pipe o =  (op_join o) == JoinPipe
+
+-- A side of a pipe with no piece, said at the pipe.
+fn :: said sides Piped => Out Piped
+      said sides p =  faults ((first side (piped_first p) (piped_after p)) :: ((piped_after p) fold (acc a => acc :: (after side a)) [])) p
+
+fn :: first side [Piece] [(Span, [Piece])] => [Diag]
+      first side [] ((sp, _):_) =  [error at ErrSyntax sp "" "nothing stands before this pipe: `->` gives the value on its left to what follows it"]
+      first side _ _ =  []
+
+fn :: after side (Span, [Piece]) => [Diag]
+      after side (sp, []) =  [error at ErrSyntax sp "" "nothing stands after this pipe: `->` gives the value on its left to what follows it"]
+      after side _ =  []
+
+-- ── Join operators ────────────────────────────────────────────
+
+-- The operators of a row joined by their levels and by how they join (common/builtins,
+-- `operators`): a higher level first; at one level, those that join from the left from the left,
+-- those that join from the right from the right, and two that join neither way are said. An
+-- operator written before its operand takes the expression of the levels above its own (`not a ==
+-- b` is the negation of `a == b`); with no operand after it, it is the operator as a value. `row`:
+-- the place of the row, where an operand missing at its end is said.
+fn :: join operators [Joined A] Span => Out (Joint A)
+      join operators xs row =  climb xs 0 row then (p => whole joined p)
+
+-- The expression of the levels from `least` up at the front of the list, and what is after it.
+fn :: climb [Joined A] Int Span => Out (Joint A, [Joined A])
+      climb xs least row =  operand of xs row then (p => joined from p least row)
+
+-- One operand: an operand read, or an operator written before its operand with what it takes.
+fn :: operand of [Joined A] Span => Out (Joint A, [Joined A])
+      operand of [] row =  faults [error at ErrSyntax (end of row row) "" "an operand is missing at the end of the expression"] (Missing (end of row row), [])
+      operand of ((Operand _ v):rest) _ =  plain (One v, rest)
+      operand of ((Oper o sp):rest) row =
+        | (op_join o) == JoinPrefix => prefix operand o sp rest row
+        | otherwise => faults [error at ErrSyntax sp "" "an operand is missing before '{op_spelling o}'"] (Missing sp, [Oper o sp] :: rest)
+
+fn :: prefix operand Operator Span [Joined A] Span => Out (Joint A, [Joined A])
+      prefix operand o sp rest row =
+        | starts operand rest => climb rest (right level o) row give (p => applied one o sp p)
+        | otherwise => plain (Applied o sp [], rest)
+
+-- Whether an operand starts the list: an operand read, or an operator written before its operand.
+fn :: starts operand [Joined A] => Bool
+      starts operand [] =  False
+      starts operand ((Operand _ _):_) =  True
+      starts operand ((Oper o _):_) =  (op_join o) == JoinPrefix
+
+-- The operators after an operand that join at the level `least` or above, each with the operand
+-- after it.
+fn :: joined from (Joint A, [Joined A]) Int Span => Out (Joint A, [Joined A])
+      joined from (l, ((Oper o sp):rest)) least row =
+        | takes left o least => climb rest (right level o) row give (p => applied two o sp l p) then (p => no chain o p) then (p => joined from p least row)
+        | otherwise => plain (l, [Oper o sp] :: rest)
+      joined from p _ _ =  plain p
+
+-- Whether an operator after an operand takes it as its left operand at the level `least`.
+fn :: takes left Operator Int => Bool
+      takes left (Operator _ _ l JoinLeft) least =  l >= least
+      takes left (Operator _ _ l JoinRight) least =  l >= least
+      takes left (Operator _ _ l JoinNone) least =  l >= least
+      takes left (Operator _ _ _ JoinPrefix) _ =  False
+      takes left (Operator _ _ _ JoinPipe) _ =  False
+
+-- The least level of the operand after an operator: its own when it joins from the right, the
+-- next above it otherwise.
+fn :: right level Operator => Int
+      right level (Operator _ _ l JoinRight) =  l
+      right level o =  (op_level o) + 1
+
+-- Two operators of one level that join neither way, one after the other (`a < b < c`).
+fn :: no chain Operator (Joint A, [Joined A]) => Out (Joint A, [Joined A])
+      no chain o (v, ((Oper o2 sp2):rest)) =
+        | (op_join o) == JoinNone and (op_join o2) == JoinNone and (op_level o2) == (op_level o) => faults [error at ErrSyntax sp2 "" "'{op_spelling o}' and '{op_spelling o2}' join neither way: write `a {op_spelling o} b and b {op_spelling o2} c`, or parentheses"] (v, [Oper o2 sp2] :: rest)
+        | otherwise => plain (v, [Oper o2 sp2] :: rest)
+      no chain _ p =  plain p
+
+fn :: applied one Operator Span (Joint A, [Joined A]) => (Joint A, [Joined A])
+      applied one o sp (v, rest) =  (Applied o sp [v], rest)
+
+fn :: applied two Operator Span (Joint A) (Joint A, [Joined A]) => (Joint A, [Joined A])
+      applied two o sp l (r, rest) =  (Applied o sp [l, r], rest)
+
+-- The whole row joined: nothing may be left after the expression.
+fn :: whole joined (Joint A, [Joined A]) => Out (Joint A)
+      whole joined (v, []) =  plain v
+      whole joined (v, ((Oper o sp):_)) =  faults [left over o sp] v
+      whole joined (v, ((Operand sp _):_)) =  faults [ice "reader" sp "two operands side by side: a run is read into segments that end only at an operator"] v
+
+-- An operator left after the whole expression: one written before its operand, after an operand;
+-- the pipe, which `pipe pieces` cuts before the operators are joined.
+fn :: left over Operator Span => Diag
+      left over (Operator w _ _ JoinPrefix) sp =  error at ErrSyntax sp "" "'{w}' stands after an operand, but it is written before its operand: join the two with an operator, or write parentheses"
+      left over (Operator w _ _ JoinPipe) sp =  ice "reader" sp "the pipe '{w}' is cut before the operators are joined"
+      left over (Operator w _ _ JoinLeft) sp =  ice "reader" sp "'{w}' was left by a level under the least"
+      left over (Operator w _ _ JoinRight) sp =  ice "reader" sp "'{w}' was left by a level under the least"
+      left over (Operator w _ _ JoinNone) sp =  ice "reader" sp "'{w}' was left by a level under the least"
+
+-- The empty place at the end of a row.
+fn :: end of row Span => Span
+      end of row (Span f _ to) =  Span f to to

@@ -5,7 +5,7 @@ status: pending             # pending | going-on | blocked | completed
 created: 2026-12-14
 completed:
 requirements: [FR-COMP-014, FR-COMP-032, FR-COMP-047]
-tests: []                   # TS-* to automate
+tests: [TS-COMP-066]
 security: []                # VUL-* to address
 context_files: [docs/compiler/design/STONE.md, docs/compiler/design/03-data.md, docs/compiler/design/04-front.md, docs/compiler/design/10-compose-names.md, docs/compiler/design/form/stage4.ridgun]
 scope: [src/main/ridgun/lib/front/meaning/reader.ridgun, src/main/ridgun/lib/front/meaning/compose.ridgun, src/test/ridgun/]
@@ -29,12 +29,15 @@ Stage 4, reading one row (04, 10): cut at the marks, classify the items, the rea
 - 2026-12-14: created by splitting TASK-0172 (08 step 2) into tasks of a day.
 - 2026-12-14 (1.1.68.70): the table of operators, one list of rows (spelling, mark or word, level, join) in common/builtins; the lexer's marks and the reader in use (`mark level`, `mark prefix`) read it. The word operators of docs/lang/spec.md meet the cut at marks of 04 and 10 by A77 (FINDINGS E102).
 - 2026-12-14 (1.1.68.71): each operator of the table is a row of the registry by its template; an operator's template, built-in or an overload, is below a second root of the trie, where no reading of a name starts (A78); the reader finds it there (`operator ends`). The peak of run-scope's E66 shape is measured from n = 1 500 (E103).
+- 2026-12-15 (1.1.68.72): the leaves `cut at marks`, `pipe pieces` and `join operators` (front/meaning/reader), with test reader and run-reader.sh (TS-COMP-066); the levels are used after the runs are read (A79).
 ## Files changed (keep current)
 - src/main/ridgun/lib/common/builtins.ridgun (`operators`), src/main/ridgun/lib/front/read/rtree/parser.ridgun (`mark level`, `mark prefix` read it), src/test/ridgun/test common.ridgun (e38-e41)
 - src/main/ridgun/lib/front/meaning/declare.ridgun (`registry operators`, `operator slots`, `is operator template`), template.ridgun (`names root`, `operators root`, `operator ends`), src/test/ridgun/test scope.ridgun (e19-e22), tests/runtime/run-scope.sh
+- src/main/ridgun/lib/front/meaning/reader.ridgun, src/test/ridgun/test reader.ridgun, tests/runtime/run-reader.sh, docs/compiler/reader.md, TS-COMP-066
 ## Verification performed (command → result, newest last)
 - 1.1.68.70: fixed point; run-common, lexer, layout, parser, print, formatter, lint, ratchets ok; groups names 230/230, syntax 104/104, functions 108/108.
 - 1.1.68.71: fixed point; run-declare, scope, sigs, dump, lint, ratchets ok.
+- 1.1.68.72: fixed point; run-reader, lint, ratchets, dump ok.
 ## Exact next actions
 1. Read the context files; then the first item of the plan.
 ## Decisions / open questions

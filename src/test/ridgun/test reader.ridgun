@@ -1,0 +1,182 @@
+-- @tests TS-COMP-066
+-- aspect: result, neighbours, errors, targets, speed, memory
+-- The leaves of stage 4 (front/meaning/reader), each on written values:
+--   result:     a row cut at the marks of its operators; the pieces between its pipes; the
+--               operators joined by their levels, marks and words of one table: a higher level
+--               first, from the left, from the right (`:`), an operator before its operand that
+--               takes the levels above its own (`not a == b`);
+--   neighbours: a mark that is no operator (`||map`) stays an item of its run; an operator before
+--               its operand with none after it is the operator as a value; one before another;
+--               the right-joining `:` beside `+` of its level; a row with no operator;
+--   errors:     two comparisons in a row; an operand missing at the end, before an operator; an
+--               operator written before its operand standing after one; a pipe with nothing
+--               before it or after it;
+--   targets:    tests/runtime/run-reader.sh builds these checks for LLVM and for the x86-64 encoder.
+-- Mode `<n>`: n operands joined by `+` and `*` in turn; prints the number of operands of the
+-- tree (run-reader.sh measures the growth).
+import common.id
+import common.span
+import common.map
+import common.diag
+import common.compose
+import common.builtins
+import front.read.surface
+import front.read.compose
+import front.meaning.declare
+import front.meaning.reader
+
+fn :: check Bool String => Int
+      check True _ =  0
+      check False what =
+        echo "[FAIL] {what}"
+        1
+
+fn :: same text String String String => Int
+      same text got want what =  check (got == want) "{what}: got '{got}', want '{want}'"
+
+-- ── rows written in a clause ────────────────────────────────
+
+fn :: lead => String
+      lead =  "fn :: main => ()\n      main =  "
+
+-- The items of the body of `main =  <text>`.
+fn :: row of String => [SExpr]
+      row of text =  clause body (sfile_items (value (surface of (lead + text + "\n") (File 1) (mark spellings))))
+
+fn :: clause body [SItem] => [SExpr]
+      clause body [] =  []
+      clause body ((SItem _ (SSignature _ _ _ nested)):_) =  clause body nested
+      clause body ((SItem _ (SClause _ (SExpr _ (SRow es)))):_) =  es
+      clause body ((SItem _ (SClause _ e)):_) =  [e]
+      clause body (_:rest) =  clause body rest
+
+fn :: marks => KeyMap Int String
+      marks =  marks by number (mark spellings) 0 MapEmpty
+
+-- A piece as the source writes it: a run in brackets, a mark by its spelling.
+fn :: piece text String Piece => String
+      piece text src (Run xs) =  "[" + (str slice src (span_from (sx_at (list nth or xs 0 (SExpr (Span (File 1) 0 0) (SWord "?"))))) (span_to (sx_at (list last or xs (SExpr (Span (File 1) 0 0) (SWord "?")))))) + "]"
+      piece text _ (Mark o _) =  op_spelling o
+
+fn :: pieces text String [Piece] => String
+      pieces text src ps =  str join (ps map (p => piece text src p)) " "
+
+fn :: cut text String => String
+      cut text text =
+        out = cut at marks (row of text) marks
+        (pieces text (lead + text + "\n") (value out)) + (said text (diags out))
+
+fn :: piped text String => String
+      piped text text =
+        src = lead + text + "\n"
+        out = cut at marks (row of text) marks then (ps => pipe pieces ps)
+        (pieces text src (piped_first (value out))) + (str join ((piped_after (value out)) map (a => " | " + (pieces text src (pair second a)))) "") + (said text (diags out))
+
+fn :: pair second (Span, [Piece]) => [Piece]
+      pair second (_, ps) =  ps
+
+fn :: said text [Diag] => String
+      said text [] =  ""
+      said text ds =  " said: " + (str join (ds map (d => diag_text d)) "; ")
+
+-- ── operators joined ────────────────────────────────────────
+
+-- The words of a text, each an operator of the table or an operand, at its place.
+fn :: flat of String => [Joined String]
+      flat of text =  flat words (words of text 0 0 []) 0 []
+
+fn :: words of String Int Int [String] => [String]
+      words of s i from acc =
+        | i >= (str len s) => list reverse (word at s from i acc)
+        | (str char at s i) == 32 => words of s (i + 1) (i + 1) (word at s from i acc)
+        | otherwise => words of s (i + 1) from acc
+
+fn :: word at String Int Int [String] => [String]
+      word at s from to acc =
+        | to > from => [str slice s from to] :: acc
+        | otherwise => acc
+
+fn :: flat words [String] Int [Joined String] => [Joined String]
+      flat words [] _ acc =  list reverse acc
+      flat words (w:ws) k acc =  flat words ws (k + 1) ([flat word w (Span (File 1) k k)] :: acc)
+
+fn :: flat word String Span => Joined String
+      flat word w sp =  (operator spelled w) ->
+        | Some o => Oper o sp
+        | Nothing => Operand sp w
+
+fn :: joint text (Joint String) => String
+      joint text (One v) =  v
+      joint text (Applied o _ []) =  "(" + (op_spelling o) + ")"
+      joint text (Applied o _ (x:[])) =  "(" + (op_spelling o) + " " + (joint text x) + ")"
+      joint text (Applied o _ (x:y:_)) =  "(" + (joint text x) + " " + (op_spelling o) + " " + (joint text y) + ")"
+      joint text (Missing _) =  "?"
+
+fn :: joined text String => String
+      joined text text =
+        out = join operators (flat of text) (Span (File 1) 0 99)
+        (joint text (value out)) + (said text (diags out))
+
+fn :: joins [(String, String)] String => Int
+      joins pairs what =  pairs fold (acc p => acc + (one join p what)) 0
+
+fn :: one join (String, String) String => Int
+      one join (text, want) what =  same text (joined text text) want "{what}: {text}"
+
+-- ── the checks ──────────────────────────────────────────────
+
+fn :: e1 => Int
+      e1 =  joins [("a + b * c", "(a + (b * c))"), ("a * b + c", "((a * b) + c)"), ("a == b + c", "(a == (b + c))"), ("a == 1 and b == 2", "((a == 1) and (b == 2))"), ("a + b shl c", "(a + (b shl c))")] "e1 a higher level joins first, marks and words of one table"
+
+fn :: e2 => Int
+      e2 =  joins [("a - b - c", "((a - b) - c)"), ("a : b : c", "(a : (b : c))"), ("a + b : c + d", "((a + b) : (c + d))"), ("a or b or c", "((a or b) or c)")] "e2 left-joining operators join from the left, right-joining from the right, beside a left one of their level"
+
+fn :: e3 => Int
+      e3 =  joins [("not a == b", "(not (a == b))"), ("not a and b", "((not a) and b)"), ("not not a", "(not (not a))"), ("not", "(not)"), ("a and not b", "(a and (not b))"), ("a", "a")] "e3 an operator before its operand takes the levels above its own; with none after it, it is the operator as a value"
+
+fn :: e4 => Int
+      e4 =  joins [("a == b == c", "((a == b) == c) said: '==' and '==' join neither way: write `a == b and b == c`, or parentheses"), ("a < b > c", "((a < b) > c) said: '<' and '>' join neither way: write `a < b and b > c`, or parentheses"), ("a +", "(a + ?) said: an operand is missing at the end of the expression"), ("+ a", "(? + a) said: an operand is missing before '+'"), ("a not b", "a said: 'not' stands after an operand, but it is written before its operand: join the two with an operator, or write parentheses")] "e4 the errors of joining, each at its place with the tree read on"
+
+fn :: e5 =>  Int
+      e5 =  (same text (cut text "x + f y * 2") "[x] + [f y] * [2]" "e5 a row cut at the marks of its operators") + (same text (cut text "xs ||map f") "[xs ||map f]" "e5 a mark that is no operator stays an item of its run") + (same text (cut text "f x y") "[f x y]" "e5 a row with no operator is one run") + (same text (cut text "a * (b + c)") "[a] * [(b + c)]" "e5 a group is one item of its run")
+
+fn :: e6 => Int
+      e6 =  (same text (piped text "x + 1 -> f -> g y") "[x] + [1] | [f] | [g y]" "e6 the pieces between the pipes") + (same text (piped text "x and y") "[x and y]" "e6 a row with no pipe")
+
+fn :: pipe mark => Piece
+      pipe mark =  (operator spelled "->") ->
+        | Some o => Mark o (Span (File 1) 5 7)
+        | Nothing => Run []
+
+fn :: e7 => Int
+      e7 =
+        x = Run [SExpr (Span (File 1) 0 1) (SWord "x")]
+        before = pipe pieces [pipe mark, x]
+        after = pipe pieces [x, pipe mark]
+        (same text (said text (diags before)) " said: nothing stands before this pipe: `->` gives the value on its left to what follows it" "e7 a pipe with nothing before it") + (same text (said text (diags after)) " said: nothing stands after this pipe: `->` gives the value on its left to what follows it" "e7 a pipe with nothing after it")
+
+-- ── the growth ──────────────────────────────────────────────
+
+fn :: many joined Int Int [Joined String] => [Joined String]
+      many joined k n acc =
+        | k >= n => list reverse acc
+        | k == 0 => many joined 1 n [Operand (Span (File 1) 0 0) "a"]
+        | otherwise => many joined (k + 1) n ([Operand (Span (File 1) k k) "a", flat word (spelling at k) (Span (File 1) k k)] :: acc)
+
+fn :: spelling at Int => String
+      spelling at k =
+        | (k % 2) == 0 => "+"
+        | otherwise => "*"
+
+fn :: operands of (Joint String) => Int
+      operands of (One _) =  1
+      operands of (Applied _ _ xs) =  xs fold (acc x => acc + (operands of x)) 0
+      operands of (Missing _) =  0
+
+fn :: main => ()
+      main =  (cli args) ->
+        | (_:n:_) => echo "{operands of (value (join operators (many joined 0 (str to int n) []) (Span (File 1) 0 0)))}"
+        | otherwise =>
+          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7
+          | fails == 0 => echo "[PASS] test reader"
+          | otherwise => echo "[FAIL] test reader: {fails}"

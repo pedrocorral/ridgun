@@ -64,3 +64,4 @@
 | `TS-COMP-063-the-symbols-one-row-for-each-declaration-the-built-ins-first.md` | stage 3b, the symbols: one row for each declaration, constructor, field and module, the built-ins first; a type declared twice said (E84) |
 | `TS-COMP-064-the-scopes-the-tiers-of-each-section-one-trie-of-templates.md` | stage 3c, the scopes: the tiers of each section, one trie of templates, the readings of a row |
 | `TS-COMP-065-the-signatures-each-written-type-read-once-in-its-scope.md` | stage 3d, the signatures: each written type read once in the scope of its section, types alone and by the patterns, the state of an agent, a module of the program by its word |
+| `TS-COMP-066-the-reader-of-names-cut-at-marks-pipes-operators-joined-by-level.md` | stage 4, the leaves of the reader of names: a row cut at the marks of its operators and at its pipes, the operators joined by the levels of one table |
