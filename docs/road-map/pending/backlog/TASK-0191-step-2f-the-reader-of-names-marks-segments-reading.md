@@ -27,10 +27,11 @@ Stage 4, reading one row (04, 10): cut at the marks, classify the items, the rea
 - [ ] Growth: rows of n items, templates of k slots (n × k), nothing grows with the number of declarations
 ## Progress log (append-only, newest last)
 - 2026-12-14: created by splitting TASK-0172 (08 step 2) into tasks of a day.
+- 2026-12-14 (1.1.68.70): the table of operators, one list of rows (spelling, mark or word, level, join) in common/builtins; the lexer's marks and the reader in use (`mark level`, `mark prefix`) read it. The word operators of docs/lang/spec.md meet the cut at marks of 04 and 10 by A77 (FINDINGS E102).
 ## Files changed (keep current)
--
+- src/main/ridgun/lib/common/builtins.ridgun (`operators`), src/main/ridgun/lib/front/read/rtree/parser.ridgun (`mark level`, `mark prefix` read it), src/test/ridgun/test common.ridgun (e38-e41)
 ## Verification performed (command → result, newest last)
--
+- 1.1.68.70: fixed point; run-common, lexer, layout, parser, print, formatter, lint, ratchets ok; groups names 230/230, syntax 104/104, functions 108/108.
 ## Exact next actions
 1. Read the context files; then the first item of the plan.
 ## Decisions / open questions

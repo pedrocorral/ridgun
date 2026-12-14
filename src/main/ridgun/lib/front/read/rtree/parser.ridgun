@@ -1883,46 +1883,22 @@ fn :: spine op RToken => String
         | w and (mark level w) > 0 => w
         | otherwise => ""
 
--- The operators of the language as written: their level (5 binds tightest) and their operation,
--- one table for the parser and the reader. `and`, `or`, `xor` 1; `not` 2, before an operand;
--- the comparisons 3; `+ - :: :` 4; `* / % @` and the words of the shifts and products 5.
--- The operators of the language written before their operand, and the node each makes. The
--- operator table (`mark level`, `mark binop`, these two) is the one place that names operators.
+-- The level of an operator and whether it stands before its operand are read from the table of
+-- operators (`operators`, common/builtins); `mark unary` and `mark binop` give the node of the old
+-- tree each makes. A word of no operator has level 0.
 fn :: mark prefix String => Bool
-      mark prefix "not" =  True
-      mark prefix _ =  False
+      mark prefix w =  (operator spelled w) ->
+        | Some o => (op_join o) == JoinPrefix
+        | Nothing => False
 
 fn :: mark unary String RExpr => RExpr
       mark unary "not" e =  ENot e
       mark unary w e =  ECall w [e]
 
 fn :: mark level String => Int
-      mark level "and" =  1
-      mark level "or" =  1
-      mark level "xor" =  1
-      mark level "not" =  2
-      mark level "==" =  3
-      mark level "!=" =  3
-      mark level ">" =  3
-      mark level "<" =  3
-      mark level ">=" =  3
-      mark level "<=" =  3
-      mark level "+" =  4
-      mark level "-" =  4
-      mark level "::" =  4
-      mark level ":" =  4
-      mark level "*" =  5
-      mark level "/" =  5
-      mark level "%" =  5
-      mark level "@" =  5
-      mark level "shl" =  5
-      mark level "shr" =  5
-      mark level "rotl" =  5
-      mark level "rotr" =  5
-      mark level "mulhi" =  5
-      mark level "clmul" =  5
-      mark level "clmulhi" =  5
-      mark level _ =  0
+      mark level w =  (operator spelled w) ->
+        | Some o => op_level o
+        | Nothing => 0
 
 fn :: mark binop String => RBinOp
       mark binop "and" =  OpAnd

@@ -139,7 +139,23 @@ fn :: unit checks => ()
         e35 = assert true ((is runtime ctor "X86_64") and (is runtime ctor "True") and not (is runtime ctor "U8") and (is builtin ctor "U8") and not (is builtin ctor "Nope")) "a primitive type is a built-in constructor (a conversion) but no constructor of the runtime"
         e36 = assert true ((builtin ctor type "Timeout") == (Some "Timeout") and (runtime ctor fields "Timeout") == (Some 0)) "a member of a union (`Timeout` of `ChanErr`) is no constructor of the union: `Timeout` is the constructor of its own type"
         e37 = assert true (every ctor known builtin typedefs) "each constructor of each declared built-in type has its type and its fields, from the one list"
-        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37)
+        -- the table of operators (common/builtins)
+        e38 = assert true ((operators filter (o => (op_written o) == ByMark and not (list contains mark spellings (op_spelling o)))) == [] and (operators filter (o => (op_written o) == ByWord and list contains mark spellings (op_spelling o))) == []) "every operator written with a mark is a mark of the lexer, and no word operator is"
+        e39 = assert true ((key map size operators by spelling 0) == (list len operators) and (list len symbol marks) == 24 and (list contains symbol marks "->") and (list contains symbol marks "=>") and not (list contains symbol marks "and")) "one row for each spelling; the marks of the grammar and those of the operators are the 24 marks"
+        e40 = assert true ((level of "->") < (level of "or") and (level of "and") < (level of "not") and (level of "not") < (level of "==") and (level of "==") < (level of "+") and (level of "+") < (level of "*") and (level of "shl") == (level of "*")) "the pipe is the lowest; then the word operators of truth, the negation, the comparisons, the sums, the products"
+        e41 = assert true ((join of "->") == (Some JoinPipe) and (join of "not") == (Some JoinPrefix) and (join of "==") == (Some JoinNone) and (join of ":") == (Some JoinRight) and (join of "-") == (Some JoinLeft) and (join of "map") == Nothing) "how each operator joins; a word of no operator has no row"
+        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41)
+
+-- The level of an operator by its spelling; a word of no operator is said by a level below every level.
+fn :: level of String => Int
+      level of w =  (operator spelled w) ->
+        | Some o => op_level o
+        | Nothing => 0 - 1
+
+fn :: join of String => Maybe OpJoin
+      join of w =  (operator spelled w) ->
+        | Some o => Some (op_join o)
+        | Nothing => Nothing
 
 -- Each constructor of each declaration names its declaration and has as many fields as written.
 fn :: every ctor known [RTypeDef] => Bool
