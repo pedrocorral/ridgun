@@ -3,7 +3,8 @@
 -- The dump of each stage that has one (02, the driver, point 1; 01 §7, T1): the source of one file
 -- read to that stage and printed by the printer of its type, with the diagnostics of the stages it
 -- went through. A stage is a row of the table, by the number 04 gives it; `ridgunc dump --stage N`
--- is the only path to a stage under work (08 principle 3).
+-- is the only path to a stage under work (08 principle 3). A stage reads the world the driver gives,
+-- so a stage after the graph of files (3a) reads every file the entry reaches.
 -- @implements FR-COMP-047
 -- ============================================================
 
@@ -14,25 +15,41 @@ import common.compose
 import common.builtins
 import front.read.compose
 import front.read.dump
+import front.meaning.files
+import front.meaning.modules
+import front.meaning.declare
+import front.meaning.rowsdump
+
+-- What a dump gives: the files it read, by number from `dumped_from` (each its path and its text,
+-- for the places of the diagnostics), and the text printed with the diagnostics.
+type Dumped = dumped_from: Int, dumped_files: [(String, String)], dumped_out: Out String
 
 -- The stages that have a dump: its number, and the reading and printing of one file.
-fn :: stage dumps => [(String, (String File => Out String))]
-      stage dumps =  [("2", (src f => surface dump src f))]
+fn :: stage dumps => [(String, (RgWorld String String => Dumped))]
+      stage dumps =  [("2", (w path src => surface dump path src)), ("3b", (w path src => rows dump w path src))]
 
--- Stage 2: S, each node with its place, then the places of the comments.
-fn :: surface dump String File => Out String
-      surface dump src f =
-        got = surface of src f (mark spellings)
-        faults (diags got) (dump file placed (value got) (mark spellings))
+-- Stage 2: S of the entry, file 1, each node with its place, then the places of the comments.
+fn :: surface dump String String => Dumped
+      surface dump path src =
+        got = surface of src (File 1) (mark spellings)
+        Dumped 1 [(path, src)] (faults (diags got) (dump file placed (value got) (mark spellings)))
+
+-- Stage 3b: the rows of every file the graph of the entry reaches, the built-ins first, with the
+-- diagnostics of 3a and 3b; the files are those of the graph, the prelude first (file 0).
+fn :: rows dump RgWorld String String => Dumped
+      rows dump w path src =
+        got = files w (prelude source) path src
+        r = declare files (value got)
+        Dumped 0 ((value got) map (l => (loaded_path l, loaded_text l))) (faults ((diags got) :: (list reverse (rows_diags r))) (printed rows r))
 
 -- The printer of a stage by its number; none for a stage with no dump.
-fn :: printer of String [(String, (String File => Out String))] => Maybe (String File => Out String)
+fn :: printer of String [(String, (RgWorld String String => Dumped))] => Maybe (RgWorld String String => Dumped)
       printer of _ [] =  Nothing
       printer of n ((k, p):rest) =
         | k == n => Some p
         | otherwise => printer of n rest
 
 -- The numbers of the stages that have a dump, for the words of a refusal.
-fn :: dumped stages [(String, (String File => Out String))] => [String]
+fn :: dumped stages [(String, (RgWorld String String => Dumped))] => [String]
       dumped stages [] =  []
       dumped stages ((k, _):rest) =  [k] :: (dumped stages rest)

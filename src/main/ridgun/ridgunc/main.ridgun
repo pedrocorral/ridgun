@@ -495,11 +495,12 @@ fn :: main => ()
 
 -- ── `ridgunc dump --stage N` (01 §7, T1) ─────────────────────
 
--- The file read to the stage and printed by the printer of its type (driver/dumps), then its
--- diagnostics, sorted, once (driver/report); status 1 when one of them stops a build.
+-- The file read to the stage, in the world of the disk, and printed by the printer of its type
+-- (driver/dumps), then its diagnostics, sorted, once (driver/report); status 1 when one of them
+-- stops a build, status 2 when the file is not there.
 fn :: run cli dump String String => ()
       run cli dump stage input_path =  (printer of stage stage dumps) ->
-        | Some printer => show dump input_path (read file input_path) (printer (read file input_path) (File 1))
+        | Some printer => show dump (reading of printer (disk world) input_path)
         | Nothing =>
           names = str join (dumped stages stage dumps) ", "
           echo "[ridgunc dump] Error: stage {stage} has no dump; the stages that have one: {names}"
@@ -510,12 +511,22 @@ fn :: run cli dump usage => ()
         echo "[ridgunc dump] Error: ridgunc dump --stage <n> <file.ridgun>"
         sys exit 2
 
-fn :: show dump String String (Out String) => ()
-      show dump path src o =
+-- The entry read from the world and given to the printer; nothing when it is not there.
+fn :: reading of (RgWorld String String => Dumped) RgWorld String => Maybe Dumped
+      reading of printer w path =  (world read w path) ->
+        | Some src => Some (printer w path src)
+        | Nothing => Nothing
+
+fn :: show dump (Maybe Dumped) => ()
+      show dump (Some d) =
+        o = dumped_out d
         echo (value o)
-        show lines (report lines (source table [(path, src)] 1 MapEmpty) (diags o))
+        show lines (report lines (source table (dumped_files d) (dumped_from d) MapEmpty) (diags o))
         | any stops (diags o) => sys exit 1
         | otherwise => ()
+      show dump Nothing =
+        echo "[ridgunc dump] Error: the file is not there"
+        sys exit 2
 
 -- ── `ridgunc lint --root DIR FILES` (01 §9) ─────────────────
 

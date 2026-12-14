@@ -4,17 +4,22 @@
 # `ridgunc dump --stage N FILE` (01 §7, T1; 08 step 1f): the file read to stage N and printed by
 # the printer of its type, then its diagnostics, sorted, once.
 #   result:    stage 2 prints S, each node followed by the bytes of its span, then the places of
-#              the comments;
+#              the comments; stage 3b prints the rows of every file the entry reaches, one a line
+#              with its number, module, owner, facts, body, what is written and its place;
 #   errors:    a file with a fault prints its tree and the diagnostic at its line and column, with
 #              status 1; a stage that has no dump is refused with the stages that have one, and a
 #              line without its stage or file is refused, each with status 2;
-#   neighbours: a file with no comment prints the line of the comments empty;
-#   speed:     n lines of items are dumped in time that grows as n, from n = 4 000
+#   neighbours: a file with no comment prints the line of the comments empty; at stage 3b the rows
+#              of the built-ins come first, row 0 their module, then those of the prelude (file 0);
+#              a type declared twice at stage 3b is said with a note at the first, status 1, and a
+#              file that is not there is refused with status 2;
+#   speed:     n lines of items are dumped (stage 2, stage 3b) in time that grows as n, from n = 4 000
 #              (tests/runtime/growth.sh: the instructions at n, 2n and 3n, the second step under 1.2
 #              times the first); 10 000 lines more give as many items more;
 #   memory:    the peak resident memory, by the same rule, from n = 20 000 (runs of seconds, where a
 #              structure that grows by doubling leaves even steps), read when the run ends;
-#   context:   every source of the reader of step 1 (front/read) is dumped with status 0.
+#   context:   every source of the reader of step 1 (front/read) is dumped with status 0, and every
+#              source of front/meaning at stage 3b.
 # Run from the repository root:  sh tests/runtime/run-dump.sh     RIDGUNC=/path/to/ridgunc
 set -u
 ulimit -v 6000000
@@ -36,7 +41,31 @@ want='{(t@0-1 x@2-3)@0-3 = (f@7-8 x@9-10@[(#1@11-12)@11-12]@9-13)@7-13}@0-13
 -- comments @14-18'
 if [ "$rc" -eq 0 ] && [ "$got" = "$want" ]; then ok "stage 2 prints S with the place of each node and of each comment"; else bad "stage 2 of a clause with an index and a comment: status $rc, got '$got'"; fi
 
+printf 'module :: shapes\ntype Shape = Circle Real | Square Real\nfn :: area Shape => Real\n      area (Circle r) =  r * r\n      area (Square s) =  s * s\n' > "$tmp/shapes.ridgun"
+printf 'import shapes\ntype Pair = Pair Int Int\nfn :: main => ()\n      main =  echo "{area (Circle 1.0)}"\n' > "$tmp/m.ridgun"
+got=$(cd "$tmp" && timeout 20 "$ridgunc" dump --stage 3b m.ridgun 2>&1); rc=$?
+mine=$(printf '%s\n' "$got" | grep ' @[12]:')
+m=$(printf '%s\n' "$mine" | sed -n 's/^#\([0-9]*\) module main .*/\1/p'); m=${m:-0}; t=$((m + 1)); s=$((m + 4)); h=$((m + 5))
+want="#$m module main in main#$m @1:0-0
+#$t type Pair in main#$m @1:14-38
+#$((m + 2)) ctor Pair in main#$m of Pair#$t parts 2 @1:26-38
+#$((m + 3)) fn main in main#$m items 1 @1:39-96
+#$s module shapes in shapes#$s @2:0-0
+#$h type Shape in shapes#$s @2:17-55
+#$((m + 6)) ctor Circle in shapes#$s of Shape#$h parts 1 @2:30-41
+#$((m + 7)) ctor Square in shapes#$s of Shape#$h parts 1 @2:44-55
+#$((m + 8)) fn area _ in shapes#$s items 1 @2:56-142"
+if [ "$rc" -eq 0 ] && [ "$mine" = "$want" ]; then ok "stage 3b prints the rows of the entry and of the file it imports, each with its place"; else bad "stage 3b of two files: status $rc, got '$mine'"; fi
+
 # neighbours
+first=$(printf '%s\n' "$got" | sed -n 1p); prel=$(printf '%s\n' "$got" | grep -m1 ' @0:' | grep -v ' in #0 ')
+if [ "$first" = "#0 module  in #0 @0:0-0" ] && [ -z "$prel" ]; then ok "stage 3b prints the rows of the built-ins first, row 0 their module"; else bad "stage 3b: the first row is '$first', a row of the prelude stands before the built-ins: '$prel'"; fi
+printf 'type T = A\ntype U = B\ntype T = C\n' > "$tmp/twice.ridgun"
+got=$(cd "$tmp" && timeout 20 "$ridgunc" dump --stage 3b twice.ridgun 2>&1); rc=$?
+case $got in *"twice.ridgun:3:1"*"the type 'T' is declared twice in this module"*"note at twice.ridgun:1:1"*) said=1 ;; *) said=0 ;; esac
+if [ "$rc" -eq 1 ] && [ "$said" -eq 1 ] && [ "$(printf '%s\n' "$got" | grep -c ' @1:')" -eq 5 ]; then ok "stage 3b says a type declared twice at the second, with a note at the first, and makes no row of it; status 1"; else bad "a type declared twice at stage 3b: status $rc, got '$(printf '%s\n' "$got" | grep -v ' @0:')'"; fi
+got=$(cd "$tmp" && timeout 20 "$ridgunc" dump --stage 3b none.ridgun 2>&1); rc=$?
+if [ "$rc" -eq 2 ] && [ "$got" = "[ridgunc dump] Error: the file is not there" ]; then ok "a file that is not there is refused, status 2"; else bad "a file that is not there: status $rc, got '$got'"; fi
 printf 't =  1\n' > "$tmp/n.ridgun"
 got=$(cd "$tmp" && timeout 20 "$ridgunc" dump --stage 2 n.ridgun 2>&1); rc=$?
 if [ "$rc" -eq 0 ] && [ "$got" = '{(t@0-1)@0-1 = (#1@5-6)@5-6}@0-6
@@ -48,7 +77,7 @@ got=$(cd "$tmp" && timeout 20 "$ridgunc" dump --stage 2 b.ridgun 2>&1); rc=$?
 case $got in *'syntax error at b.ridgun:1:8: `)` is missing'*) said=1 ;; *) said=0 ;; esac
 if [ "$rc" -eq 1 ] && [ "$said" -eq 1 ]; then ok "a file with a fault prints the diagnostic at its line and column, with status 1"; else bad "a group never closed: status $rc, got '$got'"; fi
 got=$(cd "$tmp" && timeout 20 "$ridgunc" dump --stage 9 a.ridgun 2>&1); rc=$?
-case $got in *'stage 9 has no dump; the stages that have one: 2'*) said=1 ;; *) said=0 ;; esac
+case $got in *'stage 9 has no dump; the stages that have one: 2, 3b'*) said=1 ;; *) said=0 ;; esac
 if [ "$rc" -eq 2 ] && [ "$said" -eq 1 ]; then ok "a stage with no dump is refused with the stages that have one, status 2"; else bad "stage 9: status $rc, got '$got'"; fi
 got=$(cd "$tmp" && timeout 20 "$ridgunc" dump a.ridgun 2>&1); rc=$?
 case $got in *'ridgunc dump --stage <n> <file.ridgun>'*) said=1 ;; *) said=0 ;; esac
@@ -61,6 +90,12 @@ for f in src/main/ridgun/lib/front/read/*.ridgun; do
   timeout 60 "$ridgunc" dump --stage 2 "$f" > "$tmp/ctx.txt" 2>&1 || bads="$bads $f"
 done
 if [ "$n" -gt 0 ] && [ -z "$bads" ]; then ok "the $n sources of front/read are dumped with status 0"; else bad "sources of front/read dumped with a fault:$bads"; fi
+n=0; bads=""
+for f in src/main/ridgun/lib/front/meaning/*.ridgun; do
+  n=$((n + 1))
+  timeout 60 "$ridgunc" dump --stage 3b "$f" > "$tmp/ctx.txt" 2>&1 || bads="$bads $f"
+done
+if [ "$n" -gt 0 ] && [ -z "$bads" ]; then ok "the $n sources of front/meaning are dumped at stage 3b with status 0"; else bad "sources of front/meaning dumped at stage 3b with a fault:$bads"; fi
 
 # speed and memory: n lines, five to an item.
 lines() {
@@ -81,6 +116,9 @@ each() { exec $under "$ridgunc" dump --stage 2 "$tmp/l$1.ridgun"; }
 for k in 4000 8000 12000 40000 60000; do lines $k; done
 if grows "instructions each" 4000 500000000; then ok "lines, instructions: $grown"; else bad "speed of lines, in instructions: $grown"; fi
 if grows "peak_kb each" 20000 4096; then ok "lines, peak in KB: $grown"; else bad "memory of lines, in KB: $grown"; fi
+each() { exec $under "$ridgunc" dump --stage 3b "$tmp/l$1.ridgun"; }
+if grows "instructions each" 4000 500000000; then ok "stage 3b, instructions: $grown"; else bad "speed of stage 3b, in instructions: $grown"; fi
+if grows "peak_kb each" 20000 4096; then ok "stage 3b, peak in KB: $grown"; else bad "memory of stage 3b, in KB: $grown"; fi
 
 [ "$failed" -eq 0 ] && echo "ok    ridgunc dump prints a file read to a stage by the printer of its type"
 exit $failed

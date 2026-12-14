@@ -1,0 +1,80 @@
+-- ============================================================
+-- src/main/ridgun/lib/front/meaning/rowsdump.ridgun
+-- The rows of stage 3b in a short form: the dump of stage 3b (01 §7, T1), complete, the rows of
+-- the built-ins included. One line a row, by its number:
+--   `#<n> <kind> <template> in <module>#<m>`, then ` of <owner>#<o>` for a constructor or a field
+--   (` of named <name>` for the type `expand type` names, found at 3d), the facts (` exported`,
+--   ` opaque`, ` idem`, ` arch`, ` mut`, ` on <processor>` for each variant), the body of a row of
+--   the registry (` runtime <k>`, ` inline <k>`, ` row <k>`; none for the clauses of a source), what
+--   is written (` items <n>` for a function, ` params <names>` for a type, ` parts <n>` for a
+--   constructor or a field, ` spelled <name>` for a row of the registry) and the place
+--   (` @<file>:<from>-<to>`).
+-- One pass over the numbers; each line is gathered, the last piece first, and joined once.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: rowsdump
+
+import common.id
+import common.span
+import common.map
+import front.meaning.symbols
+import front.meaning.declare
+
+fn :: printed rows Rows => String
+      printed rows r =  str join (list reverse (printed from r 0 [])) (char from code 10)
+
+fn :: printed from Rows Int [String] => [String]
+      printed from r k acc =
+        | k >= (rows_next r) => acc
+        | otherwise => printed from r (k + 1) ([printed number r k] :: acc)
+
+fn :: printed number Rows Int => String
+      printed number r k =  (key map find (rows_decls r) k) ->
+        | Some d => printed decl r k d
+        | Nothing => "#{k} none"
+
+fn :: printed decl Rows Int Decl => String
+      printed decl r k d =  "#{k} " + (str join [printed kind (decl_kind d), " ", template as text (decl_words d), " in ", printed sym r (decl_module d), printed owner r (decl_owner d), printed facts (decl_attrs d), printed body (decl_body d), printed written (decl_written d), printed place (decl_span d)] "")
+
+fn :: printed kind SymKind => String
+      printed kind IsFn =  "fn"
+      printed kind IsCtor =  "ctor"
+      printed kind IsType =  "type"
+      printed kind IsField =  "field"
+      printed kind IsModule =  "module"
+
+-- A symbol by the template of its row and its number.
+fn :: printed sym Rows Sym => String
+      printed sym r (Sym n) =  (key map find (rows_decls r) n) ->
+        | Some d => (template as text (decl_words d)) + "#{n}"
+        | Nothing => "#{n}"
+
+fn :: printed owner Rows Owner => String
+      printed owner _ OwnerNone =  ""
+      printed owner r (OwnerSym s) =  " of " + (printed sym r s)
+      printed owner _ (OwnerNamed _ n) =  " of named " + n
+
+fn :: printed facts Attrs => String
+      printed facts a =  (printed flag (attr_exported a) " exported") + (printed flag (attr_opaque a) " opaque") + (printed flag (attr_idem a) " idem") + (printed flag (attr_arch a) " arch") + (printed flag (attr_mut a) " mut") + (str join ((attr_variants a) map (v => " on " + (variant_on v))) "")
+
+fn :: printed flag Bool String => String
+      printed flag True s =  s
+      printed flag False _ =  ""
+
+fn :: printed body Body => String
+      printed body BodySource =  ""
+      printed body (BodyRuntime k) =  " runtime {k}"
+      printed body (BodyInline k) =  " inline {k}"
+      printed body (BodyRow k) =  " row {k}"
+
+fn :: printed written Written => String
+      printed written (WrittenFn items) =  " items {list len items}"
+      printed written (WrittenType []) =  ""
+      printed written (WrittenType params) =  " params " + (str join params " ")
+      printed written (WrittenParts parts) =  " parts {list len parts}"
+      printed written (WrittenRow name) =  " spelled " + name
+      printed written WrittenModule =  ""
+
+fn :: printed place Span => String
+      printed place (Span (File f) from to) =  " @{f}:{from}-{to}"

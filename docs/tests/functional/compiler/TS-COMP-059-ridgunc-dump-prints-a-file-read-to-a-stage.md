@@ -7,6 +7,7 @@ status: automated
 automated_in:
   - tests/runtime/run-dump.sh
   - src/test/ridgun/test parser.ridgun
+  - src/test/ridgun/test declare.ridgun
 ---
 # TS-COMP-059 — ridgunc dump prints a file read to a stage
 
@@ -36,6 +37,11 @@ Small files written by the script, each with the output and status it must give;
 | AC-7 | context | every source of `front/read` | status 0 |
 | AC-8 | speed | 10 000, 20 000, 30 000 lines | 10 000 lines more give as many items more; the instructions at n, 2n and 3n grow by two steps, the second under 1.2 times the first and the first at least 500 000 000 (tests/runtime/growth.sh, ASSUMPTIONS A35), n = 4 000 |
 | AC-9 | memory | the peak resident memory | the peak at n, 2n and 3n grows by two steps, the second under 1.2 times the first and the first at least 4 096 KB (growth.sh), n = 20 000 |
+| AC-10 | result | `dump --stage 3b` of an entry that imports a module | the rows of both files, each with its number, module, owner, facts, what is written and its place, in the order of the graph; status 0 |
+| AC-11 | neighbours | the same dump | row 0 is the module of the built-ins and no row of the prelude stands before the rows of the built-ins |
+| AC-12 | errors | a type declared twice, at stage 3b | the diagnostic at the second (line and column) with a note at the first, no row for the second; status 1 |
+| AC-13 | errors | a file that is not there; a stage with no dump | `the file is not there`, status 2; the refusal names the stages `2, 3b`, status 2 |
+| AC-14 | context, speed, memory | every source of `front/meaning`; 4 000 to 12 000 and 20 000 to 60 000 lines | status 0; the instructions and the peak of stage 3b grow by two steps, as AC-8 and AC-9 |
 
 Not covered here: the dumps of the stages after 2 (each step of 08 adds its row to `stage dumps`);
 the targets (the command prints text, built on the host); `ridgunc lint` (TS-COMP-060).
