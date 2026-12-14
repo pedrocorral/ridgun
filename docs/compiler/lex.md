@@ -69,14 +69,17 @@ Texts (FR-COMP-039 as decided on 2026-12-13): in a text `{{` and `\{` write a br
 | `token bytes` | lexer.ridgun | 357 | The bytes of a token of the source. | The layout and the parser read a word through it: this stage is the home of the bytes (01 §9, text surgery). |
 | `token inside` | lexer.ridgun | 361 | The bytes between the first and the last byte of a token: a text in single quotes without them. |  |
 | `source between` | lexer.ridgun | 365 | The bytes between two places of the source (what an `export` names, as written). |  |
-| `names a type` | lexer.ridgun | 370 | True when the last part of a word, after its last `.`, starts with a capital: `d.Config` is a name written with its module. | Read from its end; a word has a letter after each point, so there is no other case. |
-| `last part capital` | lexer.ridgun | 373 | The scan of `names a type`, from the last byte back to the first point. |  |
-| `column of indent` | lexer.ridgun | 381 | The column of a byte of a line whose bytes before it are spaces and tabs: a tab moves to the next multiple of 8. | FR-COMP-041; the layout asks it for the column of a line (ASSUMPTIONS A10). |
-| `byte at` | lexer.ridgun | 388 | The byte at a place, or -1 past the end. |  |
-| `spelled at` | lexer.ridgun | 393 | A text is written at a place of the source. |  |
-| `spelled from` | lexer.ridgun | 396 | The bytes of a text from a position are those of the source. |  |
-| `is small` | lexer.ridgun | 402 | A small letter or `_`. |  |
-| `is capital` | lexer.ridgun | 405 | A capital letter. |  |
-| `is digit` | lexer.ridgun | 408 | A digit. |  |
-| `is letter` | lexer.ridgun | 411 | A small or capital letter or `_`. |  |
-| `is word byte` | lexer.ridgun | 414 | A byte that may go on a word: a letter, `_` or a digit. |  |
+| `breaks between` | lexer.ridgun | 369 | The number of line breaks between two places of the source (the printer keeps the blank lines). |  |
+| `breaks from` | lexer.ridgun | 372 | The loop of `breaks between`. |  |
+| `starts its line` | lexer.ridgun | 379 | True when the byte at a place is the first of its line (the printer puts a comment that starts its line at column 0). |  |
+| `names a type` | lexer.ridgun | 386 | True when the last part of a word, after its last `.`, starts with a capital: `d.Config` is a name written with its module. | Read from its end; a word has a letter after each point, so there is no other case. |
+| `last part capital` | lexer.ridgun | 389 | The scan of `names a type`, from the last byte back to the first point. |  |
+| `column of indent` | lexer.ridgun | 397 | The column of a byte of a line whose bytes before it are spaces and tabs: a tab moves to the next multiple of 8. | FR-COMP-041; the layout asks it for the column of a line (ASSUMPTIONS A10). |
+| `byte at` | lexer.ridgun | 404 | The byte at a place, or -1 past the end. |  |
+| `spelled at` | lexer.ridgun | 409 | A text is written at a place of the source. |  |
+| `spelled from` | lexer.ridgun | 412 | The bytes of a text from a position are those of the source. |  |
+| `is small` | lexer.ridgun | 418 | A small letter or `_`. |  |
+| `is capital` | lexer.ridgun | 421 | A capital letter. |  |
+| `is digit` | lexer.ridgun | 424 | A digit. |  |
+| `is letter` | lexer.ridgun | 427 | A small or capital letter or `_`. |  |
+| `is word byte` | lexer.ridgun | 430 | A byte that may go on a word: a letter, `_` or a digit. |  |

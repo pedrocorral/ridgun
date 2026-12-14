@@ -1,6 +1,6 @@
 #!/bin/sh
 # The checks of a stage of the reading (04 stages 1b and 2; 08 step 1), for the scripts that name
-# it (run-layout.sh, run-parser.sh): its unit checks (src/test/ridgun/test STAGE.ridgun) built for
+# it (run-layout.sh, run-parser.sh, run-print.sh): its unit checks (src/test/ridgun/test STAGE.ridgun) built for
 # LLVM and for the x86-64 encoder; the comparison run, in which every source of the compiler, of
 # the suites and of the libraries of .stable/deps (the path other projects get them by) but the
 # cases written not to build goes through the stage with no diagnostic (`files` mode, groups of 100

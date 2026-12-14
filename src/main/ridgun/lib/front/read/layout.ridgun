@@ -390,8 +390,15 @@ fn :: is pipes Levels Token => Bool
 
 fn :: asks body Levels Token => Bool
       asks body st t =  (mark role st t) ->
-        | Some AsksBody => True
-        | Some Pipes => True
+        | Some r => opens body r
+        | Nothing => False
+
+-- True for a role that asks for a body (`=`, `=>`, `do`, `->`): after it a `|` or `||` starts a list
+-- of options inside the line (the printer reads the same rule to write such a list on its line).
+fn :: opens body Role => Bool
+      opens body r =  r ->
+        | AsksBody => True
+        | Pipes => True
         | otherwise => False
 
 fn :: starts any option Levels Token => Bool

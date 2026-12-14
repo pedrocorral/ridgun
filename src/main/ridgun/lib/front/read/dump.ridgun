@@ -1,0 +1,163 @@
+-- ============================================================
+-- src/main/ridgun/lib/front/read/dump.ridgun
+-- S in a short form without its spans: the dump of stage 2 (08 step 1, `ridgunc dump --stage 2`),
+-- and the form in which two trees are compared "places apart" (08, the comparison run): two trees
+-- with the same dump are the same tree but for their spans. An item is in `{ }`, a row in `( )`, a
+-- word as written, a name with `^`, a mark as written, a literal with `#`, a text in `"`, a block
+-- `B[ ; ]`, options `A[ | ]`, `||` lines `P[ ; ]`, a bind `p := e`, a lambda `\ps -> e`, a tuple
+-- `T[ , ]`, a list `L[ , ]`, a group `P( )`, an index `e@[ ]`, an update `e with{f := v}`, a quota
+-- `Q[ ] e`, a mask `M[ ]`, an error `!`; a type is in `< >`. One pass: the pieces are gathered,
+-- the last first, and joined once, so the cost is the size of the tree at any depth. Each node is
+-- taken apart by its patterns and each list walked by a function of its own, with no lambda: a
+-- lambda that holds a local copies what it is given, and a list grown through it costs its square.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: dump
+
+import common.span
+import front.read.surface
+
+-- The items of a file, separated by a space; `marks` are the spellings of the table of marks.
+fn :: dump file SFile [String] => String
+      dump file (SFile _ items _) marks =  str join (list reverse (d items marks items "" [])) ""
+
+-- One item alone.
+fn :: dump item SItem [String] => String
+      dump item i marks =  str join (list reverse (d item marks i [])) ""
+
+-- One expression alone.
+fn :: dump expr SExpr [String] => String
+      dump expr e marks =  str join (list reverse (d expr marks e [])) ""
+
+-- ── The walk: each function takes the pieces so far, the last first, and gives them with its own;
+-- a list told apart by a text takes, with each element, the text before it: "" for the first ──
+
+-- An empty text is no piece.
+fn :: put String [String] => [String]
+      put "" acc =  acc
+      put s acc =  [s] :: acc
+
+fn :: d items [String] [SItem] String [String] => [String]
+      d items _ [] _ acc =  acc
+      d items marks (i:is) before acc =  d items marks is " " (d item marks i (put before acc))
+
+fn :: d item [String] SItem [String] => [String]
+      d item marks (SItem _ k) acc =  k ->
+        | SSignature kind slots result nested =>
+          head = d slots marks slots "" (put (kind + ":: ") (put "{{" acc))
+          typed = d types result "" (put " => " head)
+          put "}" (d items marks nested " " typed)
+        | SClause head b => put "}" (d expr marks b (put " = " (d expr marks head (put "{{" acc))))
+        | STypeDecl words name params parts =>
+          named = put (str join (words :: ["type", name] :: params) " ") (put "{{" acc)
+          put "}" (d parts parts "" (put " = " named))
+        | SImport path alias => put ("{{import " + path + " as " + alias + "}") acc
+        | SExport what => put ("{{export " + what + "}") acc
+        | SModule ws => put ("{{module " + (str join ws " ") + "}") acc
+        | SItemError _ => put "{{!}" acc
+
+fn :: d slots [String] [SSlot] String [String] => [String]
+      d slots _ [] _ acc =  acc
+      d slots marks (s:ss) before acc =  d slots marks ss " " (d slot marks s (put before acc))
+
+fn :: d slot [String] SSlot [String] => [String]
+      d slot marks s acc =  s ->
+        | SlotWord _ w => put w acc
+        | SlotMark _ k => put (list nth or marks k "?") acc
+        | SlotType t => d type t acc
+
+fn :: d parts [SPart] String [String] => [String]
+      d parts [] _ acc =  acc
+      d parts (q:qs) before acc =  d parts qs " | " (d part q (put before acc))
+
+fn :: d part SPart [String] => [String]
+      d part q acc =  q ->
+        | SVariant _ n tys => d types tys " " (put n acc)
+        | SField _ words n colon tys => d types tys " " (put (colon mark colon) (put (str join (words :: [n]) " ") acc))
+
+fn :: colon mark Bool => String
+      colon mark True =  ":"
+      colon mark False =  ""
+
+fn :: d types [SType] String [String] => [String]
+      d types [] _ acc =  acc
+      d types (t:ts) before acc =  d types ts " " (d type t (put before acc))
+
+fn :: d type groups [[SType]] String [String] => [String]
+      d type groups [] _ acc =  acc
+      d type groups (g:gs) before acc =  d type groups gs ", " (d types g "" (put before acc))
+
+fn :: d dims [SDim] [String] => [String]
+      d dims [] acc =  acc
+      d dims (x:xs) acc =  d dims xs (put (dim text x) (put " * " acc))
+
+fn :: dim text SDim => String
+      dim text x =  x ->
+        | SDimNum v => int to str v
+        | SDimWord w => w
+
+fn :: d type SType [String] => [String]
+      d type (SType _ k) acc =  k ->
+        | SNamed n => put ">" (put n (put "<" acc))
+        | SListOf tys => put "]>" (d types tys "" (put "<[" acc))
+        | SGroupOf tys => put ")>" (d types tys "" (put "<(" acc))
+        | STupleOf parts => put ">" (d type groups parts "" (put "<T" acc))
+        | SFunOf a b => put ">" (d types b "" (put " -> " (d types a "" (put "<" acc))))
+        | STensorOf n elem dims => put "]>" (d dims dims (d types elem "" (put "[" (put n (put "<" acc)))))
+        | SRest t => put "..." (d type t acc)
+        | STypeError _ => put "<!>" acc
+
+fn :: d exprs [String] [SExpr] String String [String] => [String]
+      d exprs _ [] _ _ acc =  acc
+      d exprs marks (e:es) sep before acc =  d exprs marks es sep sep (d expr marks e (put before acc))
+
+fn :: d expr [String] SExpr [String] => [String]
+      d expr marks (SExpr _ k) acc =  k ->
+        | SLit l => put (literal text l) acc
+        | SText parts => put "\"" (d text parts marks parts (put "\"" acc))
+        | SWord w => put w acc
+        | SName n => put n (put "^" acc)
+        | SMark m => put (list nth or marks m "?") acc
+        | SRow items => put ")" (d exprs marks items " " "" (put "(" acc))
+        | SParen e => put ")" (d expr marks e (put "P(" acc))
+        | STuple es => put "]" (d exprs marks es ", " "" (put "T[" acc))
+        | SList es => put "]" (d exprs marks es ", " "" (put "L[" acc))
+        | SLambda ps b => d expr marks b (put " -> " (d exprs marks ps " " "" (put "\\" acc)))
+        | SMask bs => put "]" (put (mask text bs) (put "M[" acc))
+        | SIndex e is => put "]" (d exprs marks is ", " "" (put "@[" (d expr marks e acc)))
+        | SBlock es => put "]" (d exprs marks es " ; " "" (put "B[" acc))
+        | SArms arms => put "]" (d arms marks arms "" (put "A[" acc))
+        | SPar es => put "]" (d exprs marks es " ; " "" (put "P[" acc))
+        | SBind a b => d expr marks b (put " := " (d expr marks a acc))
+        | SWith base fields => put "}" (d fields marks fields "" (put " with{{" (d expr marks base acc)))
+        | SQuota ws b => d expr marks b (put "] " (d exprs marks ws " " "" (put "Q[" acc)))
+        | SError _ => put "!" acc
+
+fn :: d arms [String] [SArm] String [String] => [String]
+      d arms _ [] _ acc =  acc
+      d arms marks ((SArm _ head b):rs) before acc =  d arms marks rs " " (d expr marks b (put " => " (d expr marks head (put "| " (put before acc)))))
+
+fn :: d fields [String] [SFieldSet] String [String] => [String]
+      d fields _ [] _ acc =  acc
+      d fields marks ((SFieldSet _ n v):fs) before acc =  d fields marks fs ", " (d expr marks v (put " := " (put n (put before acc))))
+
+fn :: d text parts [String] [STextPart] [String] => [String]
+      d text parts _ [] acc =  acc
+      d text parts marks (q:qs) acc =  q ->
+        | SPiece s => d text parts marks qs (put s acc)
+        | SCode e => d text parts marks qs (put "}" (d expr marks e (put "{{" acc)))
+
+fn :: mask text [Bool] => String
+      mask text bs =  str join (bs map (b => mask char b)) ""
+
+fn :: mask char Bool => String
+      mask char True =  "+"
+      mask char False =  "_"
+
+fn :: literal text SLiteral => String
+      literal text l =  l ->
+        | LInt v => "#" + (int to str v)
+        | LMinInt => "#min"
+        | LReal r => "#" + r
+        | LRaw r => "#'" + r + "'"

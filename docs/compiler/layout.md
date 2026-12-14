@@ -76,10 +76,11 @@ Three questions the design does not answer were settled by the least work to und
 | `starts option` | layout.ridgun | 381 | True when the token starts an option of the mark given. |  |
 | `is pipes` | layout.ridgun | 386 | True when the token is `->`. |  |
 | `asks body` | layout.ridgun | 391 | True when the token asks for a body (`=`, `=>`, `do`, `->`). |  |
-| `starts any option` | layout.ridgun | 397 | True when the token starts an option of either mark. |  |
-| `top is item` | layout.ridgun | 402 | True when the level in hand is the items. |  |
-| `close place` | layout.ridgun | 408 | Where the `TClose`s of a line stand: at the first break before it, or at its first token. |  |
-| `at start` | layout.ridgun | 413 | A span of no bytes where a token starts. |  |
-| `end span` | layout.ridgun | 417 | The end of the file: where the breaks after the last line start, or after the last token written. |  |
-| `columns text` | layout.ridgun | 422 | The columns of the levels a line could stand at, the innermost first. | For the diagnostic of `right of`. |
-| `level columns` | layout.ridgun | 426 | The column of a level, none for a group. |  |
+| `opens body` | layout.ridgun | 398 | True for a role that asks for a body (`=`, `=>`, `do`, `->`): after it a `|` or `||` starts a list of options inside the line. One home for the layout and the printer of S, which writes such a list on its line by the same rule. |  |
+| `starts any option` | layout.ridgun | 404 | True when the token starts an option of either mark. |  |
+| `top is item` | layout.ridgun | 409 | True when the level in hand is the items. |  |
+| `close place` | layout.ridgun | 415 | Where the `TClose`s of a line stand: at the first break before it, or at its first token. |  |
+| `at start` | layout.ridgun | 420 | A span of no bytes where a token starts. |  |
+| `end span` | layout.ridgun | 424 | The end of the file: where the breaks after the last line start, or after the last token written. |  |
+| `columns text` | layout.ridgun | 429 | The columns of the levels a line could stand at, the innermost first. | For the diagnostic of `right of`. |
+| `level columns` | layout.ridgun | 433 | The column of a level, none for a group. |  |

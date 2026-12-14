@@ -22,9 +22,10 @@ list of `|` options is one node. The reader in use stays beside it until step 2 
   the group `parser`).
 
 ## Steps / inputs
-The unit checks are sources written by hand, each with S in a short form (the header of
-`test parser.ridgun` gives it: an item in `{ }`, a row in `( )`, a type in `< >`, a block `B[ ]`,
-options `A[ ]`, `||` lines `P[ ]`, an error `!`). The fault checks give the words of the
+The unit checks are sources written by hand, each with S in a short form: the dump of
+`front/read/dump` (its header gives it: an item in `{ }`, a row in `( )`, a type in `< >`, a block
+`B[ ]`, options `A[ ]`, `||` lines `P[ ]`, an error `!`), the form the printer's round trip
+compares too (TS-COMP-058). The fault checks give the words of the
 diagnostic and their count. The comparison run parses each source of the compiler and of the
 suites (`files` mode). The speed run takes a number n and reads a file of n lines; `deep` and n read a call nested n deep and a chain of n `::`.
 
@@ -56,6 +57,6 @@ suites (`files` mode). The speed run takes a number n and reads a file of n line
 | AC-19b | speed, memory | a call nested n deep and a chain of n `::` in a row, n = 10 000, 20 000, 30 000 (`deep`) | the depth n read back; 20 000 take less than 3 times 10 000 plus 300 ms; the peak less than 2.5 times |
 | AC-20 | memory | peak resident memory at 10 000 and 20 000 lines | 20 000 less than 2.5 times 10 000 |
 
-Not covered here: the reading of names (stage 4); declare (stage 3); the printer of S (`print`,
+Not covered here: the reading of names (stage 4); declare (stage 3); the printer of S (TS-COMP-058,
 TASK-0182); the reader in use, which the suites cover as before; the lexer (TS-COMP-055) and the
 layout (TS-COMP-056).

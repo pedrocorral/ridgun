@@ -365,6 +365,22 @@ fn :: token inside String Token => String
 fn :: source between String Int Int => String
       source between src from to =  str slice src from to
 
+-- The number of line breaks between two places of the source (the printer keeps the blank lines).
+fn :: breaks between String Int Int => Int
+      breaks between src from to =  breaks from src from to 0
+
+fn :: breaks from String Int Int Int => Int
+      breaks from src i to n =
+        | i >= to => n
+        | (str char at src i) == 10 => breaks from src (i + 1) to (n + 1)
+        | otherwise => breaks from src (i + 1) to n
+
+-- True when the byte at `i` is the first of its line.
+fn :: starts its line String Int => Bool
+      starts its line src i =
+        | i == 0 => True
+        | otherwise => (str char at src (i - 1)) == 10
+
 -- True when the last part of a word, after its last `.`, starts with a capital: `d.Config` is a
 -- name written with its module. A word has a letter after each of its points (`word end`).
 fn :: names a type String Token => Bool

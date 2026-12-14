@@ -4,7 +4,6 @@ Ordered by priority (top first). Task files: TASK-NNNN-title.md
 | Task | Title | Requirements |
 |---|---|---|
 | `TASK-0171-step-1-the-reader-tokens-to-the-surface-tree-s-and.md` | Step 1: the reader, tokens to the surface tree S and back to text | `FR-COMP-041`, `FR-COMP-008`, `FR-COMP-014`, `FR-COMP-048` |
-| `TASK-0182-step-1e-print-s-and-the-round-trip-over-every-sour.md` | Step 1e: print S, and the round trip over every source as golden tests | `FR-COMP-041`, `FR-COMP-008` |
 | `TASK-0183-step-1f-ridgunc-dump-stage-2-and-ridgunc-lint-over.md` | Step 1f: ridgunc dump --stage 2 and ridgunc lint over S | `FR-COMP-041` |
 | `TASK-0184-step-1g-stable-format-reads-s-its-own-scanner-goes.md` | Step 1g: stable format reads S; its own scanner goes | `FR-COMP-041`, `FR-COMP-008` |
 | `TASK-0185-step-1h-ridgunc-struct-and-strict-read-s-their-own.md` | Step 1h: ridgunc struct and --strict read S; their own grammars go | `FR-COMP-041` |

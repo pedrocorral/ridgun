@@ -13,9 +13,9 @@
 #               starts a line or follows `(`, `=`, `>`, `,` or `|`, so a name that holds the word
 #               (`x86 blob echo`, the routine of the x86-64 encoder) is not a call;
 #   neighbours: the history and citation counts read comments, where the docs are the home of the facts;
-#               text surgery leaves out the lexer of stage 1a and driver/, and the literal tests of a
-#               text the lexer and driver/cli, the homes their goals name (the printers, which the
-#               goal of text surgery also names, have no file of their own yet, so they are counted).
+#               text surgery leaves out the lexer of stage 1a, the printer of S (front/read/print)
+#               and driver/, and the literal tests of a text the lexer and driver/cli, the homes
+#               their goals name.
 # Run from the repository root:  sh tests/runtime/run-ratchets.sh
 set -u
 files=$(find src/main/ridgun/lib src/main/ridgun/ridgunc -name '*.ridgun' | grep -v '/back/runtime/\(x86rt\|wasmrt\|llvminl\)\.ridgun' | sort)
@@ -51,7 +51,7 @@ check() {  # check <name> <highest allowed> <count>
   fi
 }
 check "reserved names in texts" 110 "$(count '"__[a-zA-Z]')"
-check "text surgery" 547 "$(count_but '/lib/front/read/lexer\.ridgun$|/lib/driver/' 'str starts with|str contains|str slice|str ends with|str char at')"
+check "text surgery" 547 "$(count_but '/lib/front/read/lexer\.ridgun$|/lib/front/read/print\.ridgun$|/lib/driver/' 'str starts with|str contains|str slice|str ends with|str char at')"
 check "literal tests of a text" 161 "$(count_but '/lib/front/read/lexer\.ridgun$|/lib/driver/cli\.ridgun$' '[=!]= "[A-Za-z_|:]')"
 check "types as text" 117 "$(count 'parse type str|rtype to str')"
 check "built-in by name at a call site" 103 "$(count 'call number "')"

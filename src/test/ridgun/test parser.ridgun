@@ -1,11 +1,8 @@
 -- @tests TS-COMP-057
 -- aspect: result, errors, neighbours, targets, speed, memory, context
 -- The parser of 04 stage 2 (front/read/parser, front/read/cursor, front/read/surface), read through
--- front/read/compose (the bytes of a file, lexed and laid out, to S). Each check shows the tree in
--- a short form: an item in `{ }`, a row in `( )`, a word as written, a name with `^`, a mark as
--- written, a literal with `#`, a text in `"`, a block `B[ ; ]`, options `A[ | ]`, `||` lines
--- `P[ ; ]`, a bind `p := e`, a lambda `\ps -> e`, a tuple `T[ , ]`, a list `L[ , ]`, an index
--- `e@[ ]`, an update `e with{f := v}`, a quota `Q[ ] e`, an error `!`; a type in `< >`.
+-- front/read/compose (the bytes of a file, lexed and laid out, to S). Each check shows the tree as
+-- front/read/dump writes it (its header gives the form).
 --   result:     each item kind (signatures with and without a kind word, a type of variants, of fields
 --               on one line and on lines after it, opaque and expand, import with and without `as`, a
 --               text path, export, module, the clauses of a signature and of `arch`); each type form
@@ -37,6 +34,7 @@ import front.read.surface
 import front.read.cursor
 import front.read.parser
 import front.read.compose
+import front.read.dump
 
 fn :: assert true Bool String => Int
       assert true True _ = 0
@@ -49,106 +47,10 @@ fn :: parsed String => Out SFile
       parsed src =  surface of src (File 3) (mark spellings)
 
 fn :: shown String => String
-      shown src =  str join ((sfile_items (value (parsed src))) map (i => show item i)) " "
+      shown src =  dump file (value (parsed src)) (mark spellings)
 
 fn :: errs String => String
       errs src =  str join ((diags (parsed src)) map (d => diag_text d)) " | "
-
-fn :: show item SItem => String
-      show item (SItem _ k) =  k ->
-        | SSignature kind slots result nested => "{{" + kind + ":: " + (str join (slots map (s => show slot s)) " ") + " => " + (show types result) + (show nested nested) + "}"
-        | SClause head b => "{{" + (show expr head) + " = " + (show expr b) + "}"
-        | STypeDecl words name params parts => "{{" + (str join (words :: ["type", name] :: params) " ") + " = " + (str join (parts map (q => show part q)) " | ") + "}"
-        | SImport path alias => "{{import " + path + " as " + alias + "}"
-        | SExport what => "{{export " + what + "}"
-        | SModule ws => "{{module " + (str join ws " ") + "}"
-        | SItemError d => "{{!}"
-
-fn :: show nested [SItem] => String
-      show nested [] =  ""
-      show nested items =  " " + (str join (items map (i => show item i)) " ")
-
-fn :: show slot SSlot => String
-      show slot s =  s ->
-        | SlotWord _ w => w
-        | SlotMark _ k => list nth or (mark spellings) k "?"
-        | SlotType t => show type t
-
-fn :: show part SPart => String
-      show part q =  q ->
-        | SVariant _ n tys => n + (types after tys)
-        | SField _ words n colon tys => (str join (words :: [n]) " ") + (colon mark colon) + (types after tys)
-
-fn :: colon mark Bool => String
-      colon mark True =  ":"
-      colon mark False =  ""
-
-fn :: types after [SType] => String
-      types after [] =  ""
-      types after tys =  " " + (show types tys)
-
-fn :: show types [SType] => String
-      show types tys =  str join (tys map (t => show type t)) " "
-
-fn :: show type SType => String
-      show type (SType _ k) =  k ->
-        | SNamed n => "<" + n + ">"
-        | SListOf tys => "<[" + (show types tys) + "]>"
-        | SGroupOf tys => "<(" + (show types tys) + ")>"
-        | STupleOf parts => "<T" + (str join (parts map (ps => show types ps)) ", ") + ">"
-        | SFunOf a b => "<" + (show types a) + " -> " + (show types b) + ">"
-        | STensorOf n elem dims => "<" + n + "[" + (show types elem) + (str join (dims map (d => show dim d)) "") + "]>"
-        | SRest t => (show type t) + "..."
-        | STypeError _ => "<!>"
-
-fn :: show dim SDim => String
-      show dim d =  d ->
-        | SDimNum v => " * " + (int to str v)
-        | SDimWord w => " * " + w
-
-fn :: show exprs [SExpr] String => String
-      show exprs es sep =  str join (es map (e => show expr e)) sep
-
-fn :: show expr SExpr => String
-      show expr (SExpr _ k) =  k ->
-        | SLit l => show literal l
-        | SText parts => "\"" + (str join (parts map (q => show text part q)) "") + "\""
-        | SWord w => w
-        | SName n => "^" + n
-        | SMark m => list nth or (mark spellings) m "?"
-        | SRow items => "(" + (show exprs items " ") + ")"
-        | SParen e => "P(" + (show expr e) + ")"
-        | STuple es => "T[" + (show exprs es ", ") + "]"
-        | SList es => "L[" + (show exprs es ", ") + "]"
-        | SLambda ps b => "\\" + (show exprs ps " ") + " -> " + (show expr b)
-        | SMask bs => "M[" + (str join (bs map (b => mask char b)) "") + "]"
-        | SIndex e is => (show expr e) + "@[" + (show exprs is ", ") + "]"
-        | SBlock es => "B[" + (show exprs es " ; ") + "]"
-        | SArms arms => "A[" + (str join (arms map (a => "| " + (show expr (arm_head a)) + " => " + (show expr (arm_body a)))) " ") + "]"
-        | SPar es => "P[" + (show exprs es " ; ") + "]"
-        | SBind a b => (show expr a) + " := " + (show expr b)
-        | SWith base fields => (show expr base) + " with{{" + (str join (fields map (f => show field f)) ", ") + "}"
-        | SQuota ws b => "Q[" + (show exprs ws " ") + "] " + (show expr b)
-        | SError _ => "!"
-
-fn :: mask char Bool => String
-      mask char True =  "+"
-      mask char False =  "_"
-
-fn :: show field SFieldSet => String
-      show field (SFieldSet _ n v) =  n + " := " + (show expr v)
-
-fn :: show literal SLiteral => String
-      show literal l =  l ->
-        | LInt v => "#" + (int to str v)
-        | LMinInt => "#min"
-        | LReal r => "#" + r
-        | LRaw r => "#'" + r + "'"
-
-fn :: show text part STextPart => String
-      show text part q =  q ->
-        | SPiece s => s
-        | SCode e => "{{" + (show expr e) + "}"
 
 fn :: same String String String => Int
       same got want what =  assert true (got == want) "{what}: got '{got}', want '{want}'"

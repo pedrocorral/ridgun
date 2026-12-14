@@ -1,0 +1,175 @@
+-- @tests TS-COMP-058
+-- aspect: result, errors, neighbours, targets, speed, memory, context
+-- The printer of 04 stage 2 (front/read/print): S back to text, changing spaces and line breaks and
+-- nothing else. Each check gives a source and the text printed from its S.
+--   result:     a signature and its clauses (`fn ::` at 6, `arch ::` at 8, no kind word at 0);
+--               spaces made one; a block, options, `||` lines, a bind,
+--               a quota; options on the line of their mark (`=`, `->`), after `->` on the lines after
+--               it, and after the atoms of a row (guards); a type on one line and on the lines after it; a lambda whose body is a
+--               block inside a group; a row the source broke over lines is one line; texts, raw
+--               texts, masks, indexes, lists, tuples, updates as written;
+--   neighbours: two atoms that touch stay touching (`a[i]`, `-x`, `x+1`); the comments: a header,
+--               after the code of a line, on a line of their own in a block, after a mark that ends
+--               a line, inside a row the source broke; blank lines kept, three made two;
+--   errors:     the round trip (`files`): the print parses with no diagnostic, reads the same S as
+--               the source (front/read/dump, places apart), keeps the comments in their order, and
+--               printed again gives the same text; a fault names the file and the first difference;
+--   context:    a program with agents; the round trip reads the libraries of .stable/deps;
+--   speed and memory: with a number n, n lines with comments and blank lines; with `deep` and n, a
+--               call nested n deep (tests/runtime/run-print.sh);
+--   targets:    tests/runtime/run-print.sh builds these checks for LLVM and for the x86-64 encoder.
+-- With `files` and paths: the round trip of each file, one fault a line. With `show` and a path:
+-- the print of that file.
+import common.id
+import common.span
+import common.diag
+import common.compose
+import common.builtins
+import front.read.token
+import front.read.lexer
+import front.read.surface
+import front.read.compose
+import front.read.dump
+import front.read.print
+
+fn :: assert true Bool String => Int
+      assert true True _ = 0
+      assert true False msg =
+        echo "[FAIL] {msg}"
+        1
+
+fn :: parsed String => Out SFile
+      parsed src =  surface of src (File 3) (mark spellings)
+
+fn :: printed String => String
+      printed src =  print file src (value (parsed src))
+
+fn :: same String String String => Int
+      same got want what =  assert true (got == want) "{what}: got '{got}', want '{want}'"
+
+-- The round trip of a source: "" when it holds, else the first fault.
+fn :: round trip String => String
+      round trip src =
+        first = parsed src
+        text = print file src (value first)
+        second = parsed text
+        | (list len (diags first)) > 0 => ""
+        | (list len (diags second)) > 0 => "the print does not parse: " + (fault text text (diags second))
+        | (tree of first) != (tree of second) => "the print reads another tree: " + (first difference (tree of first) (tree of second))
+        | (notes of src (value first)) != (notes of text (value second)) => "the comments differ"
+        | (print file text (value second)) != text => "printed again it differs: " + (first difference text (print file text (value second)))
+        | otherwise => ""
+
+fn :: tree of Out SFile => String
+      tree of o =  dump file (value o) (mark spellings)
+
+fn :: notes of String SFile => [String]
+      notes of src f =  (sfile_comments f) map (n => source between src (span_from n) (span_to n))
+
+fn :: fault text String [Diag] => String
+      fault text src ds =  ds ->
+        | (d:_) => (place of src (span_from (diag_span d))) + ": " + (diag_text d)
+        | [] => ""
+
+fn :: place of String Int => String
+      place of src at =  "line " + (int to str ((breaks between src 0 at) + 1))
+
+-- Forty bytes from the first byte where two texts differ, in each.
+fn :: first difference String String => String
+      first difference a b =
+        i = differ at a b 0
+        "at byte {i}: '" + (str slice a i (min of (i + 40) (str len a))) + "' against '" + (str slice b i (min of (i + 40) (str len b))) + "'"
+
+fn :: differ at String String Int => Int
+      differ at a b i =
+        | i >= (str len a) or i >= (str len b) => i
+        | (str char at a i) != (str char at b i) => i
+        | otherwise => differ at a b (i + 1)
+
+fn :: min of Int Int => Int
+      min of x y =
+        | x < y => x
+        | otherwise => y
+
+-- n lines in items of five lines each, with a comment line, a comment after code and a blank line.
+fn :: noted source Int => String
+      noted source n =  str join (item list (n / 5) []) ""
+
+fn :: item list Int [String] => [String]
+      item list k acc =
+        | k == 0 => acc
+        | otherwise => item list (k - 1) (["-- item {k}\nfn :: f{k} Int => Int  -- the sum\n      f{k} x =\n        x + {k}\n\n"] :: acc)
+
+fn :: line count String => Int
+      line count s =  breaks between s 0 (str len s)
+
+-- A call nested n deep.
+fn :: deep source Int => String
+      deep source n =  "fn :: deep => Int\n      deep =  " + (str join (copies n "f (" []) "") + "1" + (str join (copies n ")" []) "") + "\n"
+
+fn :: copies Int String [String] => [String]
+      copies k s acc =
+        | k == 0 => acc
+        | otherwise => copies (k - 1) s ([s] :: acc)
+
+-- The round trip of each file, with its path; a path that is no file is a fault.
+fn :: file faults [String] => Int
+      file faults [] =  0
+      file faults (p:ps) =
+        | is there (file lstat p) => (one file faults p) + (file faults ps)
+        | otherwise =>
+          echo "{p}: no such file"
+          1 + (file faults ps)
+
+fn :: is there (Bool, String, Int, Int, Int, String, String, Int, String) => Bool
+      is there (ok, _, _, _, _, _, _, _, _) =  ok
+
+fn :: one file faults String => Int
+      one file faults p =
+        why = round trip (read file p)
+        | why == "" => 0
+        | otherwise =>
+          echo "{p}: {why}"
+          1
+
+fn :: main => ()
+      main =  (cli args) ->
+        | (_:mode:paths) and mode == "files" => echo "{file faults paths} fault(s)"
+        | (_:mode:p:_) and mode == "show" => echo (printed (read file p))
+        | (_:mode:n:_) and mode == "deep" => echo (int to str (str len (printed (deep source (str to int n)))))
+        | (_:n:_) => echo (int to str (line count (printed (noted source (str to int n)))))
+        | otherwise => unit checks
+
+fn :: unit checks => ()
+      unit checks =
+        q = "\""
+        e1 = same (printed "fn :: f Int => Int\n      f x =  x\n      f y =  y\n") "fn :: f Int => Int\n      f x =  x\n      f y =  y\n" "a signature and its clauses"
+        e2 = same (printed "fn ::  f   Int  =>  Int\n   f  x   =   x+1\n") "fn :: f Int => Int\n      f x =  x+1\n" "spaces made one; the clauses under the name; `x+1` touches"
+        e3 = same (printed "fn :: g Int => Int\n      g x =\n          a = x\n          a\n") "fn :: g Int => Int\n      g x =\n        a = x\n        a\n" "a block two columns right of its line"
+        e4 = same (printed "fn :: s Int => Int\n      s n =\n        | n < 0 => 0\n        | otherwise =>\n            n\n") "fn :: s Int => Int\n      s n =\n        | n < 0 => 0\n        | otherwise =>\n          n\n" "options, one a line; a body on the lines after `=>`"
+        e5 = same (printed "-- head\n\nfn :: h Int => Int  -- tail\n      h x =\n        -- own\n        y = x\n\n\n\n        y\n") "-- head\n\nfn :: h Int => Int -- tail\n      h x =\n        -- own\n        y = x\n\n\n        y\n" "a header, a comment after code, a comment line in a block; three blank lines made two"
+        e6 = same (printed "type Shape = Circle Int | Square Int Int\ntype Cfg =\n  host: String\n  port: Int\n") "type Shape = Circle Int | Square Int Int\ntype Cfg =\n  host: String\n  port: Int\n" "a type on one line, and its fields on the lines after it"
+        e7 = same (printed "type T = A\n       | B Int\n") "type T = A\n       | B Int\n" "variants a line, the `|` under the `=`"
+        e8 = same (printed "fn :: m [Int] => [Int]\n      m xs =  xs map (x =>\n           y = x * 2\n           y + 1)\n") "fn :: m [Int] => [Int]\n      m xs =  xs map (x =>\n        y = x * 2\n        y + 1)\n" "the body of a lambda on the lines after `=>`, inside its group"
+        e9 = same (printed "fn :: k Int => Int\n      k x =  x +\n         1\n") "fn :: k Int => Int\n      k x =  x + 1\n" "a row the source broke over lines is one line"
+        e10 = same (printed "fn :: k Int => Int\n      k x =  x + -- one\n         1\n") "fn :: k Int => Int\n      k x =  x + -- one\n          1\n" "a comment inside a row the source broke: the row goes on four columns right"
+        e11 = same (printed ("fn :: t [Int] => String\n      t xs =  f xs[0] -x (+ _ +) 'raw' " + q + "a {{x}" + q + " [1, 2] (3, 4) (r with n = 1)\n")) ("fn :: t [Int] => String\n      t xs =  f xs[0] -x (+ _ +) 'raw' " + q + "a {{x}" + q + " [1, 2] (3, 4) (r with n = 1)\n") "touching atoms touch; texts, raw texts, masks, indexes, lists, tuples, updates as written"
+        e12 = same (printed "fn :: w Int => Int\n      w x =\n        || f x -> a\n        || g x -> b\n") "fn :: w Int => Int\n      w x =\n        || f x -> a\n        || g x -> b\n" "`||` lines"
+        e13 = same (printed "fn :: v Int => Int\n      v x =\n        with timeout 5 do\n          x\n") "fn :: v Int => Int\n      v x =\n        with timeout 5 do\n          x\n" "a quota and its block"
+        e14 = same (printed "fn :: main => ()\n      main =\n        ag = agent (make point)\n        send 3 to ag\n") "fn :: main => ()\n      main =\n        ag = agent (make point)\n        send 3 to ag\n" "a program with agents"
+        e15 = same (printed "fn :: a Int => Int\n      a x =  -- why\n        x\n") "fn :: a Int => Int\n      a x = -- why\n        x\n" "a comment after `=` that ends its line"
+        e16 = same (round trip "fn ::  f   Int  =>  Int\n   f  x   =   x+1 -- c\n\n\n\n-- d\nfn :: g => Int\n      g =  1\n") "" "the round trip of a source with odd spaces and comments"
+        e17 = same (round trip "fn :: f Int => Int\n      f x =  x\n") "" "the round trip of a right source"
+        e18 = same (printed "") "\n" "an empty file prints one line break"
+        e19 = same (printed "fn :: c Int => Int\n      c j =\n        t = | j > 9 => 9 | otherwise =>  j\n        t\n") "fn :: c Int => Int\n      c j =\n        t = | j > 9 => 9 | otherwise => j\n        t\n" "options on the line of their mark stay on it"
+        e20 = same (round trip "fn :: c Int => Int\n      c j =  | j > 9 => 9 | otherwise => j\n") "" "the round trip of options on the line of `=`"
+        e21 = same (printed "fn :: d => Int\n      d =  a + b\n        || f 1 -> a\n        || g 2 -> b\n") "fn :: d => Int\n      d =  a + b\n        || f 1 -> a\n        || g 2 -> b\n" "`||` lines after the atoms of a row: on the lines after it"
+        e22 = same (printed "fn :: z Int => String\n      z n =\n        limit = 10\n            | n < limit => 1\n            | otherwise => 2\n") "fn :: z Int => String\n      z n =\n        limit = 10\n          | n < limit => 1\n          | otherwise => 2\n" "guards after the atoms of a bind: two columns right of its line"
+        e23 = same (printed "swap A with B  =>  (B, A)\nswap x with y =  (y, x)\narch :: v Int => Int\n        v x =  x\n") "swap A with B => (B, A)\nswap x with y =  (y, x)\narch :: v Int => Int\n        v x =  x\n" "a signature with no kind word and its clause at column 0; the clauses of `arch ::` at 8"
+        e24 = same (printed "fn :: y Int => [Int]\n      y v =  g (v => (v < 9) -> | True => [v]   | False => [0])\n") "fn :: y Int => [Int]\n      y v =  g (v => (v < 9) -> | True => [v] | False => [0])\n" "options after `->` on its line stay on it"
+        e25 = same (round trip "fn :: y Int => Int\n      y v =  v ->\n        | 0 => 1\n        | n => n\n") "" "the round trip of options on the lines after `->`"
+        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25)
+
+fn :: report Int => ()
+      report 0 =  echo "[PASS] test print"
+      report n =  echo "[FAIL] test print ({n} error(s))"
