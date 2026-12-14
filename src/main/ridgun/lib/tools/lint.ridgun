@@ -58,7 +58,7 @@ fn :: lint [(Maybe [String], SFile)] => [Diag]
 
 -- The rules, by the names 01 gives them.
 fn :: lint rules => [(String, ([(Maybe [String], SFile)] => [Finding]))]
-      lint rules =  [("S1", folders kept), ("S1", no cycle), ("S2", world kept), ("F5", names said), ("F6", values read), ("F7", trees walked), ("A3", lists forwards), ("D8", no source)]
+      lint rules =  [("S1", folders kept), ("S1", no cycle), ("S2", world kept), ("F3", levels kept), ("F5", names said), ("F6", values read), ("F7", trees walked), ("A3", lists forwards), ("D8", no source)]
 
 fn :: run rules [(String, ([(Maybe [String], SFile)] => [Finding]))] [(Maybe [String], SFile)] [Diag] => [Diag]
       run rules [] _ acc =  list reverse acc
@@ -407,6 +407,33 @@ fn :: word kept (Maybe (Span, [String])) String => Maybe (Span, [String])
 fn :: call ended (Maybe (Span, [String])) [(Span, [String])] => [(Span, [String])]
       call ended Nothing acc =  acc
       call ended (Some (at, ws)) acc =  [(at, list reverse ws)] :: acc
+
+-- ── F3: a part of level 1 imports only parts of level 1 ─────
+
+-- The files of level 1 (09 §1 and §2): the parts that know nothing of Ridgun.
+fn :: general parts => [[String]]
+      general parts =  [["common", "compose"], ["common", "graph"], ["common", "map"]]
+
+-- A file of level 1 imports no file of another level (01 F3: the imports between the levels). A file
+-- outside the library, or of another level, is not read.
+fn :: levels kept [(Maybe [String], SFile)] => [Finding]
+      levels kept files =  files leveled files []
+
+fn :: files leveled [(Maybe [String], SFile)] [Finding] => [Finding]
+      files leveled [] acc =  acc
+      files leveled ((place, t):rest) acc =  files leveled rest (file leveled place t acc)
+
+fn :: file leveled (Maybe [String]) SFile [Finding] => [Finding]
+      file leveled Nothing _ acc =  acc
+      file leveled (Some part) t acc =
+        | words among (general parts) part => imports leveled (imports of (sfile_items t) []) part acc
+        | otherwise => acc
+
+fn :: imports leveled [(Span, [String])] [String] [Finding] => [Finding]
+      imports leveled [] _ acc =  acc
+      imports leveled ((at, path):rest) part acc =
+        | words among (general parts) path => imports leveled rest part acc
+        | otherwise => imports leveled rest part ([Broken at ((str join part "/") + " is of level 1 and imports " + (str join path ".") + ", which is not (01 F3)")] :: acc)
 
 -- ── F5: a name says the thing ───────────────────────────────
 

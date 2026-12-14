@@ -12,7 +12,7 @@
 #              common/id, span, diag, graph, compose); in the code before 08 no import against the line
 #              of the folders (02, TS-COMP-050) and nothing that acts on the world outside driver/
 #              (01 S2), and the counts of the rules it still breaks may only go down (the cycles of
-#              FINDINGS E69, the names of F5, the values of F6, the lists of A3, the texts of D8): each line is below, and a change
+#              FINDINGS E69, the names of F5, the values of F6, the lists of A3, the texts of D8, the levels of F3): each line is below, and a change
 #              that lowers a count lowers its line;
 #   errors:    a tree with an import to the right is refused with the file, line and column, status 1;
 #              a line without `--root` is refused with the form of the command, status 2;
@@ -48,9 +48,12 @@ done
 lib=src/main/ridgun/lib
 timeout 300 "$ridgunc" lint --root "$lib" $(find "$lib" -name '*.ridgun' | sort) src/main/ridgun/ridgunc/main.ridgun > "$tmp/self.txt" 2>&1
 fresh='/lib/front/read/(token|lexer|layout|surface|cursor|parser|print|dump|compose)\.ridgun:|/lib/driver/(dumps|report|lints)\.ridgun:|/lib/tools/lint\.ridgun:|/lib/common/(id|span|diag|graph|compose)\.ridgun:'
-n=$(grep -cE "$fresh" "$tmp/self.txt")
-if [ "$n" -eq 0 ]; then ok "the files 08 writes break no rule"; else bad "the files 08 writes break $n:"; grep -E "$fresh" "$tmp/self.txt" | head -20; fi
-counted='import each other \(S1: a cycle\)$|^breaks rule F5 |^breaks rule F6 |^breaks rule A3 |^breaks rule D8 '
+# The findings of a rule that the design itself breaks are held by their count below, over every
+# file, and not here (FINDINGS E76: 09 puts `Out`, which holds a `Diag`, on level 1).
+designed='^breaks rule F3 '
+n=$(grep -E "$fresh" "$tmp/self.txt" | grep -vE "$designed" | grep -c .)
+if [ "$n" -eq 0 ]; then ok "the files 08 writes break no rule"; else bad "the files 08 writes break $n:"; grep -E "$fresh" "$tmp/self.txt" | grep -vE "$designed" | head -20; fi
+counted='import each other \(S1: a cycle\)$|^breaks rule F5 |^breaks rule F6 |^breaks rule A3 |^breaks rule D8 |^breaks rule F3 '
 n=$(grep -vE "$counted" "$tmp/self.txt" | grep -c .)
 if [ "$n" -eq 0 ]; then ok "the compiler keeps the line of the folders and acts on the world in driver/ only"; else bad "the compiler breaks $n rules that are not counted:"; grep -vE "$counted" "$tmp/self.txt" | head -20; fi
 held() {  # held <name> <highest allowed> <pattern>
@@ -62,8 +65,9 @@ held() {  # held <name> <highest allowed> <pattern>
 held "cycles of modules (S1, FINDINGS E69)" 3 'import each other \(S1: a cycle\)$'
 held "names that say no thing (F5)" 183 '^breaks rule F5 '
 held "values no clause reads (F6)" 26 '^breaks rule F6 '
-held "lists made longer at their end (A3)" 286 '^breaks rule A3 '
+held "lists made longer at their end (A3)" 284 '^breaks rule A3 '
 held "texts of a program outside a table (D8)" 53 '^breaks rule D8 '
+held "parts of level 1 that import the language (F3, FINDINGS E76)" 1 '^breaks rule F3 '
 
 # errors
 mkdir -p "$tmp/e/lib/front/check" "$tmp/e/lib/back/out"

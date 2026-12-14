@@ -37,6 +37,7 @@ policy:                     # a cycle for this task only (hotfix, release, ...);
 - 2026-12-14: 1.1.68.52. FINDINGS E79 closed: each `(` walked its group to its `)` for a `=>`, so a call nested n deep cost n × n in the phase "parse"; the first item of a group, read as an expression, says when to ask (`paren or lambda`). 2 000 and 4 000 deep: 90 and 183 ms, against 363 and 1 192. run-parse-time case 21.
 - 2026-12-14: 1.1.68.53. FINDINGS E75 closed: every LLVM module begins with its name (`llvm module name`), so `llc` no longer names an object after its file of IR; run-driver builds one program twice on each target and compares the bytes.
 - 2026-12-14: 1.1.68.54. FINDINGS E78 closed: the lowering of a tail position gave each part of a `::` chain a new list of what comes after it; an `RAfter` shares the rest. 2 000, 4 000 and 8 000 parts: 144, 230 and 403 MB, against 155, 327 and 853.
+- 2026-12-14: 1.1.68.55. F3 in the lint (ASSUMPTIONS A34): the files of level 1 a table; the one finding, `common/compose` importing `common.diag`, comes from the design itself (FINDINGS E76) and is held as a count. The A3 line falls to 284 (the lists of the tail position of 1.1.68.54). Every rule of 01 §9 that S can read is in the lint.
 ## Files changed (keep current)
 -
 ## Verification performed (command → result, newest last)

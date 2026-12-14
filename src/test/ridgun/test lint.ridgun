@@ -10,14 +10,17 @@
 --               with one digit, also in a file outside the library (F5); a value no clause reads, a
 --               place every clause leaves with `_`, a clause at the level of the file (F6); three
 --               kinds of a tree matched in clauses and in options with no walk (F7); a call of the
---               function itself with `xs :: [n]` (A3); a text of 201 characters (D8);
+--               function itself with `xs :: [n]` (A3); a text of 201 characters (D8); a part of
+--               level 1 that imports a file of level 2 (F3);
 --   neighbours: imports to the left, of common/, inside the folder, of no folder of the library;
 --               a call in driver/; a word of a system built-in inside a longer name
 --               (`x86 blob echo`); a file outside the library; a component of one module that does
 --               not import itself; `fnv1a 32`, `step count`, `finished`, an operator (F5); a place
 --               one clause matches and another reads, a head that does not line up with the slots,
 --               a value read in the code of a text (F6); every kind matched, a walk called (F7);
---               `[n] :: xs`, the call of another function (A3); 200 characters, a table (D8);
+--               `[n] :: xs`, the call of another function (A3); 200 characters, a table (D8); a part
+--               of level 1 that imports one of level 1, a file of level 2 that imports one of
+--               level 2 (F3);
 --   errors:     the place of a file: under the root with and without its last `/`, a folder
 --               module, outside the root, not a source;
 --   context:    the compiler itself is read in tests/runtime/run-lint.sh.
@@ -100,7 +103,9 @@ fn :: main => ()
         e35 = same (found [(Some ["common", "a"], "fn :: r [Int] Int => [Int]\n      r xs 0 =  xs\n      r xs n =  r ([n] :: xs) (n - 1)\nfn :: q [Int] Int => [Int]\n      q xs n =  r (xs :: [n]) n\n")]) "" "A3: put in front; the call of another function"
         e36 = same (found [(Some ["common", "a"], "fn :: x => String\n      x =  \"" + (letters 201) + "\"\n")]) "D8@29 a text of 201 characters outside a table (01 D8)" "D8: a text of 201 characters"
         e37 = same (found [(Some ["common", "a"], "fn :: x => String\n      x =  \"" + (letters 200) + "\"\nfn :: y => [String]\n      y =  [\"" + (letters 300) + "\"]\n")]) "" "D8: 200 characters; a table"
-        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37)
+        e38 = same (found [(Some ["common", "graph"], "import common.diag\n")]) "F3@0 common/graph is of level 1 and imports common.diag, which is not (01 F3)" "F3: a part of level 1 that imports a file of level 2"
+        e39 = same (found [(Some ["common", "graph"], "import common.map\n"), (Some ["common", "diag"], "import common.span\n")]) "" "F3: level 1 imports level 1; level 2 imports level 2"
+        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39)
 
 -- A text of n letters.
 fn :: letters Int => String

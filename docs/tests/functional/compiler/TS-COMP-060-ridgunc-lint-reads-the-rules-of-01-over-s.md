@@ -16,7 +16,7 @@ breaks each as a diagnostic, `breaks rule <rule> at FILE:LINE:COLUMN: …`, sort
 From 1.1.68.44: S1 (the line of the folders, the cycles of modules) and S2 (what acts on the world
 outside driver/); from 1.1.68.45 F5 (names that say no thing, ASSUMPTIONS A29); from 1.1.68.46 F6 (values no clause
 reads, A30); from 1.1.68.47 F7 (trees walked, A31), A3 (lists built forwards, A32) and D8 (no program
-as text, A33). ASSUMPTIONS A28 gives the form.
+as text, A33); from 1.1.68.55 F3 (imports between the levels, A34; FINDINGS E76). ASSUMPTIONS A28 gives the form.
 
 ## Preconditions / fixtures
 - `bin/ridgunc`; run `sh tests/runtime/run-lint.sh` from the repository root (the gate runs it as
@@ -39,7 +39,7 @@ and files of n lines, five to an item, each item with a call that acts, at n = 1
 | AC-6 | neighbours | e10, e11, e15: a call in driver/; `x86 blob echo`; `sys os`; a file outside the library | nothing |
 | AC-7 | errors | e16 to e20: the place of a file under the root, with and without its last `/`, a folder module, outside the root, not a source | the words of the place, or none |
 | AC-8 | targets | the unit checks | pass on x86_64-linux (LLVM) and x86_64-elf (the pure encoder) |
-| AC-9 | context | the compiler, `src/main/ridgun/lib` and `ridgunc/main.ridgun` | no finding in the files 08 writes; no S1 against the line and no S2; the cycles of FINDINGS E69 (3), the names of F5 (183) the values of F6 (26), the lists of A3 (286) and the texts of D8 (53) at most their lines |
+| AC-9 | context | the compiler, `src/main/ridgun/lib` and `ridgunc/main.ridgun` | no finding in the files 08 writes; no S1 against the line and no S2; the cycles of FINDINGS E69 (3), the names of F5 (183) the values of F6 (26), the lists of A3 (284) the texts of D8 (53) and the levels of F3 (1) at most their lines |
 | AC-10 | errors | a tree with an import to the right; no `--root` | status 1 and the line `breaks rule S1 at lib/front/check/a.ridgun:2:1: …`; status 2 and the form of the command |
 | AC-11 | speed | 10 000, 20 000, 30 000 lines | 10 000 lines more give as many findings more; the instructions at n, 2n and 3n grow by two steps, the second under 1.2 times the first and the first at least 500 000 000 (tests/runtime/growth.sh, ASSUMPTIONS A35), n = 2 000 |
 | AC-13 | result | e21 to e23, e25: a name that begins with `finish`, ends with `more`, ends with one digit; a file outside the library | F5, at the signature, naming the name and the word |
@@ -48,7 +48,8 @@ and files of n lines, five to an item, each item with a call that acts, at n = 1
 | AC-16 | neighbours | e27, e29: a place one clause matches and another reads; a head that does not line up; a value read in the code of a text | nothing |
 | AC-17 | result | e31, e32, e34, e36: three kinds matched in clauses, then in options, with no walk; `xs :: [n]` in a call of the function itself; a text of 201 characters | F7, A3, D8, each at its place |
 | AC-18 | neighbours | e33, e35, e37: every kind; a walk called; `[n] :: xs`; the call of another function; 200 characters; a table | nothing |
+| AC-19 | result, neighbours | e38, e39: a part of level 1 that imports a file of level 2; level 1 that imports level 1, level 2 that imports level 2 | F3 at the import; nothing |
 | AC-12 | memory | the peak resident memory | the peak at n, 2n and 3n grows by two steps, the second under 1.2 times the first and the first at least 4 096 KB (growth.sh), n = 20 000 |
 
-Not covered here: F3 (rows of the lint still to write, TASK-0183); the
+Not covered here: none of the rules of 01 §9 (rows of the lint still to write, TASK-0183); the
 second half of S1, entries offered by `export` (no file has one, A28).
