@@ -20,15 +20,41 @@ type SFile = sfile_file: File, sfile_items: [SItem], sfile_comments: [Span]
 
 type SItem = item_at: Span, item_is: SItemKind
 
--- `SSignature`: the kind word before `::` (`fn`, `op`, `arch`, `idem`; "" for a signature written
--- without one), the slots before `=>`, the types after it, and the items nested in it by layout
--- (its clauses; the variants of `arch`). `SClause`: the row left of `=`, as written, and the body.
+-- `SSignature`: its kind (the word before `::`), the slots before `=>`, the types after it, and the
+-- items nested in it by layout (its clauses; the variants of `arch`). `SClause`: the row left of `=`, as written, and the body.
 -- A clause at the level of the file belongs to the signature before it (stage 3). `STypeDecl`: the
 -- words before `type` (`opaque`, `expand`), the name, its parameters, and the parts after `=`.
 -- `SImport`: the words of the path (`common.map` is ["common", "map"]) and the name after `as`
 -- ("" without one). `SExport`: what follows
 -- `export`, as written. `SModule`: the words after `module ::`.
-type SItemKind = SSignature String [SSlot] [SType] [SItem] | SClause SExpr SExpr | STypeDecl [String] String [String] [SPart] | SImport [String] String | SExport String | SModule [String] | SItemError Diag
+type SItemKind = SSignature SigKind [SSlot] [SType] [SItem] | SClause SExpr SExpr | STypeDecl [String] String [String] [SPart] | SImport [String] String | SExport String | SModule [String] | SItemError Diag
+
+-- The kind of a signature: `fn ::`, `op ::`, `arch ::`, `idem ::`, or none written (`f Int => Int`).
+type SigKind = KindFn | KindOp | KindArch | KindIdem | KindNone
+
+-- The word of each kind that has one: the parser reads a kind from it, the printers write it.
+fn :: sig kinds => [(SigKind, String)]
+      sig kinds =  [(KindFn, "fn"), (KindOp, "op"), (KindArch, "arch"), (KindIdem, "idem")]
+
+-- The kind a word before `::` writes, nothing for a word that writes none.
+fn :: sig kind of String => Maybe SigKind
+      sig kind of w =  kind spelled w sig kinds
+
+fn :: kind spelled String [(SigKind, String)] => Maybe SigKind
+      kind spelled _ [] =  Nothing
+      kind spelled w ((k, s):rest) =
+        | s == w => Some k
+        | otherwise => kind spelled w rest
+
+-- The word of a kind, nothing for `KindNone`.
+fn :: sig kind word SigKind => Maybe String
+      sig kind word k =  word of kind k sig kinds
+
+fn :: word of kind SigKind [(SigKind, String)] => Maybe String
+      word of kind _ [] =  Nothing
+      word of kind k ((j, s):rest) =
+        | j == k => Some s
+        | otherwise => word of kind k rest
 
 -- A slot of a signature: a word of the name, a whole number of the name (`fnv1a 32`), a mark of the
 -- name (`op :: Int + Int`), or a type, which is a hole of the template (04 stage 4).

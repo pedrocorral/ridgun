@@ -43,3 +43,5 @@ The migration is closed: the old types of `common/ast.ridgun` and `driver/adapte
 - [ ] No ratchet of 01 §9 went up; the lines of the ratchets lowered where a count fell
 - [ ] Installed (bin/ridgunc), committed (+0.0.0.1), docs/compiler/*.md say what is true
 - [ ] Nothing of docs/compiler/design edited
+- [ ] The owner has reviewed every row of docs/compiler/ASSUMPTIONS.md (A1 on) and each is confirmed or undone; named in particular A8 (nested guards: depth times size), A9 (the table of labels, TASK-0175) and A38 (the formatter without the columns of FR-TOOL-001 §2 and §3)
+- [ ] No row of docs/compiler/FINDINGS.md is open: each is closed by its step or by the type that makes it impossible, checked with grep

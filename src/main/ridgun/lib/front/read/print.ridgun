@@ -95,9 +95,10 @@ fn :: p item String SItem Int [Piece] => [Piece]
           | SModule _ => put (Bytes at False) lined
           | SItemError _ => put (Bytes at False) lined
 
-fn :: kind prefix String => String
-      kind prefix "" =  ""
-      kind prefix kind =  kind + " :: "
+fn :: kind prefix SigKind => String
+      kind prefix kind =  (sig kind word kind) ->
+        | Some w => w + " :: "
+        | Nothing => ""
 
 fn :: p slots [SSlot] String [Piece] => [Piece]
       p slots [] _ acc =  acc

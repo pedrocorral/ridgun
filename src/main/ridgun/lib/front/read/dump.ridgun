@@ -63,10 +63,16 @@ fn :: d items [String] (Span => String) [SItem] String [String] => [String]
 fn :: d item [String] (Span => String) SItem [String] => [String]
       d item marks at (SItem sp k) acc =  put (at sp) (d item kind marks at k acc)
 
+-- The word of a kind as the dump writes it, nothing for a signature written without one.
+fn :: kind text SigKind => String
+      kind text kind =  (sig kind word kind) ->
+        | Some w => w
+        | Nothing => ""
+
 fn :: d item kind [String] (Span => String) SItemKind [String] => [String]
       d item kind marks at k acc =  k ->
         | SSignature kind slots result nested =>
-          head = d slots marks at slots "" (put (kind + ":: ") (put "{{" acc))
+          head = d slots marks at slots "" (put ((kind text kind) + ":: ") (put "{{" acc))
           typed = d types at result "" (put " => " head)
           put "}" (d items marks at nested " " typed)
         | SClause head b => put "}" (d expr marks at b (put " = " (d expr marks at head (put "{{" acc))))
