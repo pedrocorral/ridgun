@@ -56,6 +56,9 @@ fn :: kind of tok TokKind => String
       kind of tok TNewLine =  "nl"
       kind of tok TComment =  "c"
       kind of tok TBad =  "bad"
+      kind of tok TOpen =  "{{"
+      kind of tok TNext =  ";"
+      kind of tok TClose =  "}"
 
 fn :: errs String => [String]
       errs src =  (diags (lexed src)) map (d => diag_text d)

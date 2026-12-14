@@ -12,6 +12,7 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `closing/` | — | — | The reports of the six passes that closed the findings on 2026-11-23: the evidence for the state of an item (see `closing/INDEX.md`) |
 | `lexer.md` | `src/main/ridgun/lib/front/read/rtree/lexer.ridgun` | 51 | Text to tokens, for the reader in use (in `front/read/rtree/` from 1.1.68.33; step 2 of 08 deletes the folder) |
 | `lex.md` | `src/main/ridgun/lib/front/read/token.ridgun`, `lexer.ridgun` | 55 | Stage 1a of 04 (08 step 1a): the bytes of one file to its tokens with their spans, in one pass; the token holds no text |
+| `layout.md` | `src/main/ridgun/lib/front/read/layout.ridgun` | 69 | Stage 1b of 04 (08 step 1b): the tokens of one file with `TOpen`, `TNext` and `TClose`, placed by one off-side rule in one pass; no later stage reads a column |
 | `compose.md` | `src/main/ridgun/lib/common/compose.ridgun` | 8 | The shapes of joining of 09 §5: `Out`, `plain`, `faults`, `then`, `give`, `gather`, `each`, `flat`, `until stable` |
 | `ast.md` | `src/main/ridgun/lib/common/ast.ridgun` | 12, and every type but `RFuseTok` | The types of the program tree, tokens, native instructions |
 | `alternatives.md` | `src/main/ridgun/lib/front/meaning/alternatives.ridgun` | 25 | Alternatives on the parameters of a function are its clauses: the one rule for the lowering, `--strict` and `stable format` (FR-COMP-038 Alternatives 12) |

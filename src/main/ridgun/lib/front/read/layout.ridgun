@@ -1,0 +1,430 @@
+-- ============================================================
+-- src/main/ridgun/lib/front/read/layout.ridgun
+-- Stage 1b of 04: the tokens of one file with three made tokens that say where each nested part
+-- starts (`TOpen`), where its next element starts (`TNext`) and where it ends (`TClose`). After
+-- this pass no stage looks at a column.
+-- The rule (15 §1): one off-side rule for every nested part: the items of the file, the clauses of
+-- a declaration, the lines of a block and the lists of options (FR-COMP-041, FR-COMP-048). A line
+-- is placed by its column against a stack of levels:
+--   1. a line left of the level in hand closes it, and every level it is left of; a list of
+--      options is also closed by a line at its column that does not start with its mark, and a
+--      list that starts inside a line by any line not further right than that line;
+--   2. a line at the column of the level in hand is its next element;
+--   3. a line further right goes on with the element in hand where an expression goes on: after a
+--      line that ends with an operator, or when it starts with `->`. A line that starts with `|`
+--      or `||` starts a list of options. The first line further right than an item opens the
+--      level of its clauses (docs/compiler/ASSUMPTIONS.md A11). Any other line is a diagnostic;
+--   4. the line after one that ends with `=`, `=>`, `->` or `do` opens a block at its own column, which
+--      must be further right than the line that asked for it;
+--   5. `(`, `[` and the code of a text are groups: inside one a line goes on with the line before,
+--      but a line that rule 4 or a `|` opens; its closer closes every level opened inside it;
+--   6. the line breaks and the lines of comments before a line are written after the `TClose`s
+--      the line makes, so a close stands at the end of the part it closes.
+-- The column of a line is read from the bytes before its first token: a tab moves to the next
+-- multiple of 8 (FR-COMP-041), so the pass is given the source with its tokens (ASSUMPTIONS A10).
+-- @implements FR-COMP-041
+-- @implements FR-COMP-048
+-- ============================================================
+
+module :: layout
+
+import common.ast
+import common.id
+import common.span
+import common.diag
+import common.map
+import common.compose
+import front.read.token
+import front.read.lexer
+
+-- What a mark of the table of marks, or a word of `body words`, does to the lines: it asks for a
+-- body on the next line (`=`, `=>`, `do`); it asks for a body at the end of a line and goes on with the line before at its start
+-- (`->`); it starts an option of the list of `|` (1) or of `||` (2); it is no part of the language
+-- (`|.`, `||.`, FR-COMP-041 point 9); it stands alone (`,`, `...`, `@`: a line does not go on after
+-- it); or it is an operator, which waits for its right operand.
+type Role = AsksBody | Pipes | StartsOption Int | Removed String | Alone | Waits
+
+-- A level and its column: the items of the file; the clauses of an item or the lines of a block;
+-- a list of options of the mark 1 (`|`) or 2 (`||`), True when its first mark starts its line; a
+-- group, whose closer ends it.
+type Level = LItem Int | LBlock Int | LOptions Int Bool Int | LGroup
+
+-- A line of code: the line breaks and the lines of comments before it, its column, its first token
+-- and the tokens after it on the line.
+type Line = line_before: [Token], line_column: Int, line_first: Token, line_rest: [Token]
+
+-- The lines of code of a file, and the breaks and comments after the last one.
+type Lines = lines_all: [Line], lines_after: [Token]
+
+-- How the line of code before the line in hand ends, and its column.
+type LineEnd = NoLineYet | EndsAsking Int | EndsWaiting Int | EndsPlain Int
+
+-- The state of the pass: the levels (innermost first), the tokens written (last first), the
+-- diagnostics (last first), how the line before ends, the column of the line in hand, the role
+-- of each row of the table of marks, and the source (the spelling of a word of `body words`).
+type Levels = lv_stack: [Level], lv_out: [Token], lv_bad: [Diag], lv_end: LineEnd, lv_column: Int, lv_roles: KeyMap Int Role, lv_src: String
+
+-- ── The combiner (15 §5) ──
+
+-- The tokens `ts` of the source `src`, lexed with the marks `marks`, with their made tokens.
+fn :: layout String [String] [Token] => Out [Token]
+      layout src marks ts =
+        ls = lines of src ts
+        close all (lines_after ls) (lay lines (lines_all ls) (no levels src marks))
+
+-- One line: the levels it closes and its place against the level in hand, then each of its
+-- tokens; then how it ends.
+fn :: line step Levels Line => Levels
+      line step st line =
+        placed = place line (set column st (line_column line)) line
+        stepped = lay tokens (line_rest line) (token step placed (line_first line))
+        ending = how it ends stepped line
+        set end stepped ending
+
+-- Each line in its order, and each token of a line.
+fn :: lay lines [Line] Levels => Levels
+      lay lines [] st =  st
+      lay lines (line:rest) st =  lay lines rest (line step st line)
+
+fn :: lay tokens [Token] Levels => Levels
+      lay tokens [] st =  st
+      lay tokens (t:rest) st =  lay tokens rest (token step st t)
+
+-- ── The leaves (15 §6) ──
+
+-- The lines of code of the tokens, each with its column; a line whose first token is a comment is
+-- kept with the breaks before the next line of code.
+fn :: lines of String [Token] => Lines
+      lines of src ts =  lines from src ts 0 [] []
+
+-- `start`: the byte where the line in hand starts; `held`: the breaks and comments since the last
+-- line of code (last first); `acc`: the lines made (last first).
+fn :: lines from String [Token] Int [Token] [Line] => Lines
+      lines from _ [] _ held acc =  Lines (list reverse acc) (list reverse held)
+      lines from src (t:ts) start held acc =  (tok_kind t) ->
+        | TNewLine => lines from src ts (span_to (tok_span t)) ([t] :: held) acc
+        | TComment => lines from src ts start ([t] :: held) acc
+        | otherwise =>
+          mine, rest = line rest ts []
+          lines from src rest start [] ([Line (list reverse held) (column of indent src start (span_from (tok_span t)) 0) t mine] :: acc)
+
+-- The tokens up to the end of the line, and the tokens from its break on.
+fn :: line rest [Token] [Token] => [Token] [Token]
+      line rest [] acc =  (list reverse acc, [])
+      line rest (t:ts) acc =  (tok_kind t) ->
+        | TNewLine => (list reverse acc, [t] :: ts)
+        | otherwise => line rest ts ([t] :: acc)
+
+fn :: no levels String [String] => Levels
+      no levels src marks =  Levels [] [] [] NoLineYet 0 (mark roles marks 0 MapEmpty) src
+
+-- The role of each row of the table of marks: a mark of `structural marks` has its own; every
+-- other mark of the table (`mark spellings`) is an operator.
+fn :: mark roles [String] Int (KeyMap Int Role) => KeyMap Int Role
+      mark roles [] _ m =  m
+      mark roles (s:ss) k m =  mark roles ss (k + 1) (key map put m k (role of spelling s structural marks))
+
+fn :: structural marks => [(String, Role)]
+      structural marks =  [("=", AsksBody), ("=>", AsksBody), ("->", Pipes), ("|", StartsOption 1), ("||", StartsOption 2), ("|.", Removed "|."), ("||.", Removed "||."), (",", Alone), ("...", Alone), ("@", Alone)]
+
+-- The words that ask for a body at the end of a line: `with timeout 100 do` (FR-COMP-007), whose
+-- body is the block on the lines after it (docs/compiler/ASSUMPTIONS.md A12).
+fn :: body words => [(String, Role)]
+      body words =  [("do", AsksBody)]
+
+fn :: role of spelling String [(String, Role)] => Role
+      role of spelling _ [] =  Waits
+      role of spelling s ((w, r):rest) =
+        | s == w => r
+        | otherwise => role of spelling s rest
+
+-- The place of a line: the first line opens the items; a line after one that asks for a body opens
+-- a block; any other line is placed by its column.
+fn :: place line Levels Line => Levels
+      place line st line =  (lv_end st) ->
+        | NoLineYet => first line st line
+        | EndsAsking asker => asked st line asker
+        | otherwise => by column st line
+
+-- The first line opens the level of the items, at column 0 (FR-COMP-048 point 1).
+fn :: first line Levels Line => Levels
+      first line st line =
+        opened = open level (write all st (line_before line)) (line_first line) (LItem 0)
+        | (line_column line) == 0 => opened
+        | otherwise => fault opened (line_first line) ("a declaration starts at column 0: this line stands at column " + (int to str (line_column line)))
+
+-- The line after one that ends with `=`, `=>`, `->` or `do` (`asker`: the column of that line) opens a
+-- block at its column, further right than that line (FR-COMP-041 point 7). The rule is the same
+-- inside a group (FR-COMP-048 point 6): the body of `(x =>` on the lines after it is a block, which
+-- the closer of the group ends (docs/lang/spec.md, a lambda of several lines).
+fn :: asked Levels Line Int => Levels
+      asked st line asker =
+        | (line_column line) > asker => options at line (open level (write all st (line_before line)) (line_first line) (LBlock (line_column line))) line
+        | otherwise => by column (fault st (line_first line) ("the line after one that ends with `=`, `=>`, `->` or `do` is its body: it starts further right than that line, which is at column " + (int to str asker) + ": this one is at column " + (int to str (line_column line)))) line
+
+-- A line placed by its column: the levels it closes (`close left`), the breaks before it, then its
+-- place against the level in hand (`meet`).
+fn :: by column Levels Line => Levels
+      by column st line =
+        before = lv_stack st
+        closed = close left st line
+        meet (write all closed (line_before line)) line before
+
+-- A `TClose` for each level the line ends, at the first break before it.
+fn :: close left Levels Line => Levels
+      close left st line =  (lv_stack st) ->
+        | (lvl:rest) and ends at st lvl line => close left (made (set stack st rest) TClose (close place line)) line
+        | otherwise => st
+
+-- True when the line ends the level: it stands left of it; for a list of options whose mark starts
+-- its line, it stands at its column and does not start with that mark; for a list that starts
+-- inside a line, it is not further right than that line. A group is ended by its closer only.
+fn :: ends at Levels Level Line => Bool
+      ends at _ (LItem col) line =  (line_column line) < col
+      ends at _ (LBlock col) line =  (line_column line) < col
+      ends at st (LOptions m True col) line =  (line_column line) < col or ((line_column line) == col and not (starts option st (line_first line) m))
+      ends at _ (LOptions _ False col) line =  (line_column line) <= col
+      ends at _ LGroup _ =  False
+
+-- The place of a line against the level in hand, after the levels it closed (`before`: the levels
+-- as they were before it).
+fn :: meet Levels Line [Level] => Levels
+      meet st line before =  (lv_stack st) ->
+        | (LGroup:_) => options at line st line
+        | ((LOptions m starts col):_) => meet options st line before m starts col
+        | ((LItem col):_) => at or right of st line before col
+        | ((LBlock col):_) => at or right of st line before col
+        | [] => st
+
+-- A line at the column of a list of options is its next option (`close left` closed the list for
+-- any other line there); a line further right that starts with the mark of a list that starts
+-- inside a line is its next option too.
+fn :: meet options Levels Line [Level] Int Bool Int => Levels
+      meet options st line before m starts col =
+        | (line_column line) == col => next of st line
+        | (not starts) and (starts option st (line_first line) m) => next of st line
+        | otherwise => right of st line before col
+
+fn :: at or right of Levels Line [Level] Int => Levels
+      at or right of st line before col =
+        | (line_column line) == col => options at line (next of st line) line
+        | otherwise => right of st line before col
+
+-- A line further right than the level in hand (FR-COMP-048 points 4 and 5).
+fn :: right of Levels Line [Level] Int => Levels
+      right of st line before col =
+        lead = line_first line
+        | (list len before) > (list len (lv_stack st)) => next of (fault st lead ("this line stands at column " + (int to str (line_column line)) + ", where no open part stands: it can stand at column " + (columns text before))) line
+        | goes on st lead => st
+        | starts any option st lead => options at line st line
+        | top is item st => open level st lead (LBlock (line_column line))
+        | otherwise => next of (fault st lead ("this line goes on with nothing: it stands right of column " + (int to str col) + ", where its part stands, and a line goes on only after an operator or when it starts with `->`")) line
+
+-- A line goes on with the one before when that one ends with an operator, or when it starts with
+-- `->` (FR-COMP-041 point 10).
+fn :: goes on Levels Token => Bool
+      goes on st lead =  (lv_end st) ->
+        | EndsWaiting _ => True
+        | otherwise => is pipes st lead
+
+-- A line that starts with `|` or `||` and is no next option starts a list at its column.
+fn :: options at line Levels Line => Levels
+      options at line st line =  (mark role st (line_first line)) ->
+        | Some (StartsOption m) => open level st (line_first line) (LOptions m True (line_column line))
+        | otherwise => st
+
+-- One token: a group opened or closed; a list of options opened inside a line; a mark that is no
+-- part of the language said; any other token written as it is.
+fn :: token step Levels Token => Levels
+      token step st t =  (tok_kind t) ->
+        | TOpenParen => push (write st t) LGroup
+        | TOpenBracket => push (write st t) LGroup
+        | TCodeOpen => push (write st t) LGroup
+        | TCloseParen => write (close group st t) t
+        | TCloseBracket => write (close group st t) t
+        | TCodeClose => write (close group st t) t
+        | TMark k => mark step st t k
+        | otherwise => write st t
+
+fn :: mark step Levels Token Int => Levels
+      mark step st t k =  (key map find (lv_roles st) k) ->
+        | Some (StartsOption m) => option mark st t m
+        | Some (Removed spelled) => fault (write st (Token TBad (tok_span t))) t ("`" + spelled + "` is not part of the language: delete it (the column of the line after a list of options ends it)")
+        | Some _ => write st t
+        | Nothing => write (say st (ice "layout" (tok_span t) ("the mark of row " + (int to str k) + " is not in the table of marks the lexer was given"))) t
+
+-- A `|` or `||` right after `=`, `=>`, `->`, `(` or `[` starts a list of options at the column of
+-- its line (FR-COMP-041 points 1 and 5); any other is written as it is.
+fn :: option mark Levels Token Int => Levels
+      option mark st t m =
+        | after an opener st => inline options st t m (lv_column st)
+        | otherwise => write st t
+
+fn :: inline options Levels Token Int Int => Levels
+      inline options st t m col =  write (open level st t (LOptions m False col)) t
+
+fn :: after an opener Levels => Bool
+      after an opener st =  (lv_out st) ->
+        | (o:_) => opener st o
+        | otherwise => False
+
+fn :: opener Levels Token => Bool
+      opener st o =  (tok_kind o) ->
+        | TOpenParen => True
+        | TOpenBracket => True
+        | TMark _ => asks body st o
+        | otherwise => False
+
+-- A closer ends every level opened inside its group, and the group (FR-COMP-041 point 6). A closer
+-- with no group open is written as it is: the parser says it.
+fn :: close group Levels Token => Levels
+      close group st t =
+        | has group (lv_stack st) => pop to group st t
+        | otherwise => st
+
+fn :: pop to group Levels Token => Levels
+      pop to group st t =  (lv_stack st) ->
+        | (LGroup:rest) => set stack st rest
+        | (_:rest) => pop to group (made (set stack st rest) TClose t) t
+        | [] => st
+
+fn :: has group [Level] => Bool
+      has group [] =  False
+      has group (LGroup:_) =  True
+      has group (_:rest) =  has group rest
+
+-- How a line ends: with a mark that asks for a body, with an operator, or with neither. A comment
+-- at its end is not part of its code.
+fn :: how it ends Levels Line => LineEnd
+      how it ends st line =  (mark role st (last code token (line_first line) (line_rest line))) ->
+        | Some AsksBody => EndsAsking (line_column line)
+        | Some Pipes => EndsAsking (line_column line)
+        | Some Waits => EndsWaiting (line_column line)
+        | otherwise => EndsPlain (line_column line)
+
+fn :: last code token Token [Token] => Token
+      last code token t [] =  t
+      last code token t (u:us) =  (tok_kind u) ->
+        | TComment => last code token t us
+        | otherwise => last code token u us
+
+-- Every level still open closed at the end of the file, then the breaks and comments after the
+-- last line; the tokens and the diagnostics in their order.
+fn :: close all [Token] Levels => Out [Token]
+      close all after st =  (lv_out st) ->
+        | (o:_) => laid out (write all (close every st (end span after o)) after)
+        | [] => laid out (write all st after)
+
+fn :: close every Levels Span => Levels
+      close every st sp =  (lv_stack st) ->
+        | (LGroup:rest) => close every (set stack st rest) sp
+        | (_:rest) => close every (set stack (write st (Token TClose sp)) rest) sp
+        | [] => st
+
+fn :: laid out Levels => Out [Token]
+      laid out st =  faults (list reverse (lv_bad st)) (list reverse (lv_out st))
+
+-- ── The state ──
+-- Each change takes the state apart once and makes it once, and a step reads what it needs of the
+-- state before it gives the state on: a state read after it is given has two holders, and the
+-- next token written would copy the list of tokens (OPT-023; front/read/lexer.ridgun says the
+-- same of its state).
+
+fn :: write Levels Token => Levels
+      write (Levels stack out bad end col roles src) t =  Levels stack ([t] :: out) bad end col roles src
+
+fn :: write all Levels [Token] => Levels
+      write all st [] =  st
+      write all st (t:ts) =  write all (write st t) ts
+
+fn :: push Levels Level => Levels
+      push (Levels stack out bad end col roles src) lvl =  Levels ([lvl] :: stack) out bad end col roles src
+
+fn :: set stack Levels [Level] => Levels
+      set stack (Levels _ out bad end col roles src) stack =  Levels stack out bad end col roles src
+
+fn :: set column Levels Int => Levels
+      set column (Levels stack out bad end _ roles src) col =  Levels stack out bad end col roles src
+
+fn :: set end Levels LineEnd => Levels
+      set end (Levels stack out bad _ col roles src) end =  Levels stack out bad end col roles src
+
+fn :: say Levels Diag => Levels
+      say (Levels stack out bad end col roles src) d =  Levels stack out ([d] :: bad) end col roles src
+
+-- A made token of kind `k`, of no bytes, where `at` starts.
+fn :: made Levels TokKind Token => Levels
+      made st k at =  write st (Token k (at start at))
+
+fn :: open level Levels Token Level => Levels
+      open level st at lvl =  made (push st lvl) TOpen at
+
+fn :: next of Levels Line => Levels
+      next of st line =  made st TNext (line_first line)
+
+fn :: fault Levels Token String => Levels
+      fault st at msg =  say st (error at ErrSyntax (tok_span at) "" msg)
+
+-- The role of a token: of a mark, its row; of a word, its row of `body words`; none for any other.
+fn :: mark role Levels Token => Maybe Role
+      mark role st t =  (tok_kind t) ->
+        | TMark k => key map find (lv_roles st) k
+        | TWord => word role (token bytes (lv_src st) t) body words
+        | otherwise => Nothing
+
+fn :: word role String [(String, Role)] => Maybe Role
+      word role _ [] =  Nothing
+      word role w ((s, r):rest) =
+        | w == s => Some r
+        | otherwise => word role w rest
+
+fn :: starts option Levels Token Int => Bool
+      starts option st t m =  (mark role st t) ->
+        | Some (StartsOption k) => k == m
+        | otherwise => False
+
+fn :: is pipes Levels Token => Bool
+      is pipes st t =  (mark role st t) ->
+        | Some Pipes => True
+        | otherwise => False
+
+fn :: asks body Levels Token => Bool
+      asks body st t =  (mark role st t) ->
+        | Some AsksBody => True
+        | Some Pipes => True
+        | otherwise => False
+
+fn :: starts any option Levels Token => Bool
+      starts any option st t =  (mark role st t) ->
+        | Some (StartsOption _) => True
+        | otherwise => False
+
+fn :: top is item Levels => Bool
+      top is item st =  (lv_stack st) ->
+        | ((LItem _):_) => True
+        | otherwise => False
+
+-- The `TClose`s a line makes stand at the first break before it, or at its first token.
+fn :: close place Line => Token
+      close place line =  (line_before line) ->
+        | (h:_) => h
+        | otherwise => line_first line
+
+fn :: at start Token => Span
+      at start t =  Span (span_file (tok_span t)) (span_from (tok_span t)) (span_from (tok_span t))
+
+-- The end of the file: where the breaks after the last line start, or after the last token written.
+fn :: end span [Token] Token => Span
+      end span (h:_) _ =  at start h
+      end span [] o =  Span (span_file (tok_span o)) (span_to (tok_span o)) (span_to (tok_span o))
+
+-- The columns of the levels a line could stand at, the innermost first.
+fn :: columns text [Level] => String
+      columns text lvls =  str join (flat (lvls map (l => level columns l))) ", "
+
+-- The column of a level, none for a group.
+fn :: level columns Level => [String]
+      level columns (LItem c) =  [int to str c]
+      level columns (LBlock c) =  [int to str c]
+      level columns (LOptions _ _ c) =  [int to str c]
+      level columns LGroup =  []

@@ -1,0 +1,136 @@
+-- @tests TS-COMP-056
+-- aspect: result, errors, neighbours, targets, speed, memory, context
+-- The layout of 04 stage 1b (front/read/layout): the tokens of a file with `TOpen`, `TNext` and
+-- `TClose` (shown `{`, `;`, `}`; a line break `/`, a comment `#`), by one off-side rule.
+--   result:     the clauses of a declaration; a block after `=`, and after `do` (FR-COMP-007); a line that closes several levels;
+--               a list of `|` after `=`; `||` lines and the line after them; a list that starts
+--               inside a line and ends at its group's closer; lines that go on after an operator
+--               and before `->`; guards after the lines of a block; the breaks and comments before
+--               a line written after the `TClose`s it makes (FINDINGS B27);
+--   errors:     `|.` written; a body line not further right; a line that goes on with nothing
+--               (FR-COMP-048 AC-3); a line at a column no open part has (AC-5); a declaration at
+--               column 2 (AC-1); a second clause further right or further left (AC-2);
+--   neighbours: a tab is the next multiple of 8, so a tab and 8 spaces are one column; inside a
+--               group a line goes on; a list of `|` inside a lambda inside a group; the body of a
+--               lambda on the lines after `=>` is a block that `)` ends, further right than its line;
+--   context:    a program with agents (`agent`, `send … to`, `try receive from`); the comparison run
+--               reads the libraries of .stable/deps as other projects get them;
+--   speed and memory: with a number n, a file of n lines nested four deep (tests/runtime/run-layout.sh);
+--   targets:    tests/runtime/run-layout.sh builds these checks for LLVM and for the x86-64 encoder.
+-- With `files` and paths: the diagnostics of the layout of each file, one a line (the comparison
+-- run of 08 step 1).
+import common.id
+import common.span
+import common.diag
+import common.compose
+import common.builtins
+import front.read.token
+import front.read.lexer
+import front.read.layout
+
+fn :: assert true Bool String => Int
+      assert true True _ = 0
+      assert true False msg =
+        echo "[FAIL] {msg}"
+        1
+
+fn :: laid String => Out [Token]
+      laid src =  layout src (mark spellings) (value (lex src (File 3) (mark spellings)))
+
+fn :: shown String => String
+      shown src =  str join ((value (laid src)) map (t => shown token src t)) " "
+
+fn :: shown token String Token => String
+      shown token src t =  (tok_kind t) ->
+        | TOpen => "{{"
+        | TNext => ";"
+        | TClose => "}"
+        | TNewLine => "/"
+        | TComment => "#"
+        | otherwise => str slice src (span_from (tok_span t)) (span_to (tok_span t))
+
+fn :: errs String => [String]
+      errs src =  (diags (laid src)) map (d => diag_text d)
+
+fn :: same String String String => Int
+      same got want what =  assert true (got == want) "{what}: got '{got}', want '{want}'"
+
+fn :: no errs String String => Int
+      no errs src what =  same (str join (errs src) " | ") "" what
+
+fn :: err is String String String => Int
+      err is src want what =  same (str join (errs src) " | ") want what
+
+-- n lines in functions of five lines each, nested four deep: the clauses, a block, a list of
+-- options, a block.
+fn :: nested source Int => String
+      nested source n =  str join (fn list (n / 5) []) ""
+
+fn :: fn list Int [String] => [String]
+      fn list k acc =
+        | k == 0 => acc
+        | otherwise => fn list (k - 1) (["fn :: f{k} Int => Int\n      f{k} x =\n        | x > 0 =>\n          y = x + {k}\n          y\n"] :: acc)
+
+-- The diagnostics of the layout of each file, with its line and column; a path that is no file is
+-- a fault too.
+fn :: file faults [String] => Int
+      file faults [] =  0
+      file faults (p:ps) =
+        | is there (file lstat p) => (one file faults p) + (file faults ps)
+        | otherwise =>
+          echo "{p}: no such file"
+          1 + (file faults ps)
+
+fn :: is there (Bool, String, Int, Int, Int, String, String, Int, String) => Bool
+      is there (ok, _, _, _, _, _, _, _, _) =  ok
+
+fn :: one file faults String => Int
+      one file faults p =
+        src = read file p
+        ds = diags (layout src (mark spellings) (value (lex src (File 1) (mark spellings))))
+        starts = line starts src
+        ds fold (k d => k + (said at p starts d)) 0
+
+fn :: said at String [Int] Diag => Int
+      said at p starts d =
+        line, col = line and column starts (span_from (diag_span d))
+        echo "{p}:{line}:{col}: {diag_text d}"
+        1
+
+fn :: main => ()
+      main =  (cli args) ->
+        | (_:mode:paths) and mode == "files" => echo "{file faults paths} fault(s)"
+        | (_:n:_) => echo (int to str (list len (value (laid (nested source (str to int n))))))
+        | otherwise => unit checks
+
+fn :: unit checks => ()
+      unit checks =
+        e1 = same (shown "fn :: f Int => Int\n      f x =  x\n      f y =  y\n") "{{ fn :: f Int => Int / {{ f x = x / ; f y = y } } /" "the clauses of a declaration"
+        e2 = same (shown "fn :: g Int => Int\n      g x =\n        a = x\n        a\nfn :: h => Int\n      h =  1\n") "{{ fn :: g Int => Int / {{ g x = / {{ a = x / ; a } } / ; fn :: h => Int / {{ h = 1 } } /" "a block after `=`, and a line that closes two levels"
+        e3 = same (shown "fn :: s Int => Int\n      s n =\n        | n < 0 => 0\n        | otherwise => 1\n") "{{ fn :: s Int => Int / {{ s n = / {{ {{ | n < 0 => 0 / ; | otherwise => 1 } } } } /" "a list of `|` after `=`"
+        e4 = same (shown "fn :: p Int => Int\n      p n =\n        || n + 1 -> a\n        a\n") "{{ fn :: p Int => Int / {{ p n = / {{ {{ || n + 1 -> a } / ; a } } } /" "`||` lines and the line after them at their column"
+        e5 = same (shown "fn :: k Int => Int\n      k c =  (c => | c == 0 => 1 | otherwise => 2) c\n") "{{ fn :: k Int => Int / {{ k c = ( c => {{ | c == 0 => 1 | otherwise => 2 } ) c } } /" "a list that starts inside a line ends at the closer of its group"
+        e6 = same (shown "fn :: q Int => Int\n      q n =\n        a = n +\n          1\n        xs map f\n          -> g\n") "{{ fn :: q Int => Int / {{ q n = / {{ a = n + / 1 / ; xs map f / -> g } } } /" "a line goes on after an operator and before `->`"
+        e7 = same (shown "fn :: gs Int => Int\n      gs n =\n        m = n\n        | m > 0 => 1\n        | otherwise => 0\n") "{{ fn :: gs Int => Int / {{ gs n = / {{ m = n / ; {{ | m > 0 => 1 / ; | otherwise => 0 } } } } /" "guards after the lines of a block (FR-COMP-041 point 8)"
+        e8 = same (shown "fn :: z => Int\n      z =\n        1\n\n-- c\nfn :: zz => Int\n") "{{ fn :: z => Int / {{ z = / {{ 1 } } / / # / ; fn :: zz => Int } /" "the breaks and comments before a line come after its closes"
+        e9 = same (shown "fn :: t => Int\n\tt =  1\n        t =  2\n") "{{ fn :: t => Int / {{ t = 1 / ; t = 2 } } /" "a tab and eight spaces are one column"
+        e10 = same (shown "fn :: ls => [Int]\n      ls =  [1,\n  2]\n") "{{ fn :: ls => [ Int ] / {{ ls = [ 1 , / 2 ] } } /" "inside a group the columns open nothing"
+        e11 = same (shown "fn :: m [Int] => [Int]\n      m xs =  xs map (x =>\n        | x > 0 => 1\n        | otherwise => 0)\n") "{{ fn :: m [ Int ] => [ Int ] / {{ m xs = xs map ( x => / {{ {{ | x > 0 => 1 / ; | otherwise => 0 } } ) } } /" "a list of `|` inside a lambda inside a group"
+        e12 = no errs "fn :: s Int => Int\n      s n =\n        | n < 0 => 0\n        | otherwise => 1\n" "a right layout says nothing"
+        e13 = err is "fn :: r Int => Int\n      r n =  | n > 0 => 1 |.\n" "`|.` is not part of the language: delete it (the column of the line after a list of options ends it)" "`|.` written"
+        e14 = err is "fn :: u Int => Int\n      u n =\n      n\n" "the line after one that ends with `=`, `=>`, `->` or `do` is its body: it starts further right than that line, which is at column 6: this one is at column 6" "a body line not further right"
+        e15 = err is "fn :: v => Int\n      v =\n        a = 1\n          b = 2\n        a\n" "this line goes on with nothing: it stands right of column 8, where its part stands, and a line goes on only after an operator or when it starts with `->`" "a line that goes on with nothing (FR-COMP-048 AC-3)"
+        e16 = err is "fn :: w => Int\n      w =\n        a = 1\n       a\n" "this line stands at column 7, where no open part stands: it can stand at column 8, 6, 0" "a line at a column no open part has (AC-5)"
+        e17 = err is "  fn :: x => Int\n" "a declaration starts at column 0: this line stands at column 2" "a declaration at column 2 (AC-1)"
+        e18 = err is "fn :: y Int => Int\n      y 0 =  1\n    y n =  n\n" "this line stands at column 4, where no open part stands: it can stand at column 6, 0" "a second clause further left (AC-2)"
+        e19 = err is "fn :: y Int => Int\n      y 0 =  1\n        y n =  n\n" "this line goes on with nothing: it stands right of column 6, where its part stands, and a line goes on only after an operator or when it starts with `->`" "a second clause further right (AC-2)"
+        e20 = same (shown "") "" "an empty file has no token"
+        e22 = same (shown "fn :: n [Int] => [Int]\n      n xs =  xs map (x =>\n        y = x * 2\n        y + 1\n      )\n") "{{ fn :: n [ Int ] => [ Int ] / {{ n xs = xs map ( x => / {{ y = x * 2 / ; y + 1 } / ) } } /" "the body of a lambda on the lines after `=>` is a block, which `)` ends"
+        e23 = err is "fn :: o [Int] => [Int]\n      o xs =  xs map (x =>\n      x)\n" "the line after one that ends with `=`, `=>`, `->` or `do` is its body: it starts further right than that line, which is at column 6: this one is at column 6" "inside a group, a body line not further right"
+        e24 = same (shown "fn :: main => ()\n      main =\n        ag = agent (make point)\n        send 3 to ag\n        | ready => echo (describe (try receive from ag))\n        | otherwise => ()\n") "{{ fn :: main => ( ) / {{ main = / {{ ag = agent ( make point ) / ; send 3 to ag / ; {{ | ready => echo ( describe ( try receive from ag ) ) / ; | otherwise => ( ) } } } } /" "a program with agents"
+        e21 = same (shown "fn :: d => Int\n      d =\n        with timeout 100 do\n          1\n        2\n") "{{ fn :: d => Int / {{ d = / {{ with timeout 100 do / {{ 1 } / ; 2 } } } /" "`do` at the end of a line asks for a body (FR-COMP-007)"
+        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24)
+
+fn :: report Int => ()
+      report 0 =  echo "[PASS] test layout"
+      report n =  echo "[FAIL] test layout ({n} error(s))"

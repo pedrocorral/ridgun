@@ -22,6 +22,8 @@ import common.span
 -- (`TCodeOpen`, the tokens of the code, `TCodeClose`), then `TTextClose`. `TMark k`: row k of the
 -- marks the lexer was given (`+`, `->`, `||map`). `TComment`: from `--` to the end of the line.
 -- `TBad`: bytes that are no token; the lexer said why in a diagnostic at the same span.
-type TokKind = TWord | TName | TNum Int | TNumMin | TReal | TRaw | TTextOpen | TTextPart String | TCodeOpen | TCodeClose | TTextClose | TMark Int | TOpenParen | TCloseParen | TOpenBracket | TCloseBracket | TNewLine | TComment | TBad
+-- `TOpen`, `TNext`, `TClose`: made by the layout (04 stage 1b), of no bytes: where a nested part
+-- starts, where its next element starts, where it ends.
+type TokKind = TWord | TName | TNum Int | TNumMin | TReal | TRaw | TTextOpen | TTextPart String | TCodeOpen | TCodeClose | TTextClose | TMark Int | TOpenParen | TCloseParen | TOpenBracket | TCloseBracket | TNewLine | TComment | TBad | TOpen | TNext | TClose
 
 type Token = tok_kind: TokKind, tok_span: Span

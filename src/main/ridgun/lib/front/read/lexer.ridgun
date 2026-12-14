@@ -349,6 +349,41 @@ fn :: not closed Lex [Mode] => [Diag]
       not closed s ((InText p):rest) =  [error at ErrSyntax (Span (lex_file s) p (p + 1)) "" "this text is not closed: write `\"` at its end"] :: (not closed s rest)
       not closed s ((InCode p):rest) =  [error at ErrSyntax (Span (lex_file s) p (p + 1)) "" "the code of this text is not closed: write `}` after it (a brace of the text is `{{{{`)"] :: (not closed s rest)
 
+-- ── The bytes of a token, for the stages after it ──
+-- This stage is the home of the bytes (01 §9, text surgery): the layout and the parser read a
+-- token through these questions, and no other stage reads a byte of the source.
+
+-- The bytes of the token `t` of the source `src`.
+fn :: token bytes String Token => String
+      token bytes src t =  str slice src (span_from (tok_span t)) (span_to (tok_span t))
+
+-- The bytes between the first and the last byte of a token: a text in single quotes, without them.
+fn :: token inside String Token => String
+      token inside src t =  str slice src ((span_from (tok_span t)) + 1) ((span_to (tok_span t)) - 1)
+
+-- The bytes from `from` to `to`.
+fn :: source between String Int Int => String
+      source between src from to =  str slice src from to
+
+-- True when the last part of a word, after its last `.`, starts with a capital: `d.Config` is a
+-- name written with its module. A word has a letter after each of its points (`word end`).
+fn :: names a type String Token => Bool
+      names a type src t =  last part capital src (span_from (tok_span t)) ((span_to (tok_span t)) - 1)
+
+fn :: last part capital String Int Int => Bool
+      last part capital src from i =
+        | i <= from => False
+        | (str char at src i) == 46 => is capital (str char at src (i + 1))
+        | otherwise => last part capital src from (i - 1)
+
+-- The column of the byte `at` of a line whose bytes from `i` on are spaces and tabs: a tab moves to
+-- the next multiple of 8 (FR-COMP-041).
+fn :: column of indent String Int Int Int => Int
+      column of indent src i at w =
+        | i >= at => w
+        | (str char at src i) == 9 => column of indent src (i + 1) at (((w / 8) + 1) * 8)
+        | otherwise => column of indent src (i + 1) at (w + 1)
+
 -- The byte at `i`, or -1 past the end.
 fn :: byte at Lex Int => Int
       byte at s i =

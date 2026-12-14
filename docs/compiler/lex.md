@@ -14,8 +14,8 @@ Texts (FR-COMP-039 as decided on 2026-12-13): in a text `{{` and `\{` write a br
 
 | Function | File | Line | What it does | Cost and notes |
 |---|---|---|---|---|
-| `TokKind` | token.ridgun | 25 | The kinds of token: words, names, numbers with their value, reals, raw texts, the parts of a text (open, piece with its escapes read, code open and close, close), marks by their row in the table, brackets, new lines, comments, bad bytes. | No keyword is a kind: the parser knows where the grammar asks for one. |
-| `Token` | token.ridgun | 27 | A kind and the span it was written in. | A token holds no copy of the source and no line number: its text is the bytes of its span. |
+| `TokKind` | token.ridgun | 27 | The kinds of token: words, names, numbers with their value, reals, raw texts, the parts of a text (open, piece with its escapes read, code open and close, close), marks by their row in the table, brackets, new lines, comments, bad bytes. | No keyword is a kind: the parser knows where the grammar asks for one. |
+| `Token` | token.ridgun | 29 | A kind and the span it was written in. | A token holds no copy of the source and no line number: its text is the bytes of its span. |
 | `Mode` | lexer.ridgun | 28 | A text or the code of a text being read, with the byte that opened it. |  |
 | `Class` | lexer.ridgun | 32 | The class of the byte in hand in the mode in hand; it chooses one leaf. |  |
 | `Lex` | lexer.ridgun | 37 | The state: the byte in hand, the source, its length and file, the marks and their first bytes, the tokens made, the open modes, the diagnostics. |  |
@@ -66,11 +66,17 @@ Texts (FR-COMP-039 as decided on 2026-12-13): in a text `{{` and `\{` write a br
 | `close mode` | lexer.ridgun | 339 | A token of one byte that closes a text or its code, and the modes left after it. |  |
 | `bad` | lexer.ridgun | 343 | A `TBad` from the byte in hand to `to`, and its diagnostic. |  |
 | `not closed` | lexer.ridgun | 347 | A diagnostic for each text and code still open at the end, at the byte that opened it. |  |
-| `byte at` | lexer.ridgun | 353 | The byte at a place, or -1 past the end. |  |
-| `spelled at` | lexer.ridgun | 358 | A text is written at a place of the source. |  |
-| `spelled from` | lexer.ridgun | 361 | The bytes of a text from a position are those of the source. |  |
-| `is small` | lexer.ridgun | 367 | A small letter or `_`. |  |
-| `is capital` | lexer.ridgun | 370 | A capital letter. |  |
-| `is digit` | lexer.ridgun | 373 | A digit. |  |
-| `is letter` | lexer.ridgun | 376 | A small or capital letter or `_`. |  |
-| `is word byte` | lexer.ridgun | 379 | A byte that may go on a word: a letter, `_` or a digit. |  |
+| `token bytes` | lexer.ridgun | 357 | The bytes of a token of the source. | The layout and the parser read a word through it: this stage is the home of the bytes (01 §9, text surgery). |
+| `token inside` | lexer.ridgun | 361 | The bytes between the first and the last byte of a token: a text in single quotes without them. |  |
+| `source between` | lexer.ridgun | 365 | The bytes between two places of the source (what an `export` names, as written). |  |
+| `names a type` | lexer.ridgun | 370 | True when the last part of a word, after its last `.`, starts with a capital: `d.Config` is a name written with its module. | Read from its end; a word has a letter after each point, so there is no other case. |
+| `last part capital` | lexer.ridgun | 373 | The scan of `names a type`, from the last byte back to the first point. |  |
+| `column of indent` | lexer.ridgun | 381 | The column of a byte of a line whose bytes before it are spaces and tabs: a tab moves to the next multiple of 8. | FR-COMP-041; the layout asks it for the column of a line (ASSUMPTIONS A10). |
+| `byte at` | lexer.ridgun | 388 | The byte at a place, or -1 past the end. |  |
+| `spelled at` | lexer.ridgun | 393 | A text is written at a place of the source. |  |
+| `spelled from` | lexer.ridgun | 396 | The bytes of a text from a position are those of the source. |  |
+| `is small` | lexer.ridgun | 402 | A small letter or `_`. |  |
+| `is capital` | lexer.ridgun | 405 | A capital letter. |  |
+| `is digit` | lexer.ridgun | 408 | A digit. |  |
+| `is letter` | lexer.ridgun | 411 | A small or capital letter or `_`. |  |
+| `is word byte` | lexer.ridgun | 414 | A byte that may go on a word: a letter, `_` or a digit. |  |
