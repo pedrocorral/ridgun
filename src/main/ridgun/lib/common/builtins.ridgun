@@ -161,6 +161,15 @@ idem :: builtin typedefs => [RTypeDef]
         builtin typedefs =
           [TypeDef "Channel" [] [] [], TypeDef "SysOs" [] [TypeVariant "Linux" [], TypeVariant "MacOS" [], TypeVariant "Windows" [], TypeVariant "Wasi" []] [], TypeDef "SysArch" [] [TypeVariant "X86_64" [], TypeVariant "Arm64" [], TypeVariant "Wasm32" []] [], TypeDef "Maybe" ["A"] [TypeVariant "Nothing" [], TypeVariant "Some" [TyVar "A"]] [], TypeDef "Result" ["T", "E"] [TypeVariant "Ok" [TyVar "T"], TypeVariant "Err" [TyVar "E"]] [], TypeDef "Timeout" [] [TypeVariant "Timeout" []] [], TypeDef "ChanErr" [] [TypeMember (TyVar "Timeout")] [], TypeDef "Agent" ["A", "B"] [] [], TypeDef "SinkAgent" ["A", "B"] [] []]
 
+-- The word of the row of the type of lists: `[A]` is that type applied to `A` (03 §3). No source
+-- writes it as a name: a list type is written with `[`.
+fn :: list type word => String
+      list type word =  "[]"
+
+-- The word of the row of the tensor a type of the registry writes (`TyTensor`).
+fn :: tensor type word => String
+      tensor type word =  "Tensor"
+
 -- The built-in types the runtime gives with no declaration: known by their name only.
 fn :: undeclared runtime types => [String]
       undeclared runtime types =  ["Unit", "Actor", "Tensor", "Tensor_GPU", "Byte", "Ptr", "Fd", "Socket", "Pid", "Any"]
@@ -184,6 +193,20 @@ fn :: generic of typedefs [RTypeDef] [(String, Int)] => [(String, Int)]
       generic of typedefs [] acc =  list reverse acc
       generic of typedefs ((TypeDef _ [] _ _):ds) acc =  generic of typedefs ds acc
       generic of typedefs ((TypeDef n ps _ _):ds) acc =  generic of typedefs ds ([(n, list len ps)] :: acc)
+
+-- The last parameters of a built-in type that a written type may leave out, after those of its
+-- declaration: what an agent keeps (`Agent In Out`, its state; `agent ty`). Such a type holds an
+-- agent that keeps anything (FR-COMP-009 point 5).
+fn :: types left out => [(String, Int)]
+      types left out =  [("Agent", 1)]
+
+fn :: left out of String => Int
+      left out of w =  (types left out) fold (n tl => left out kept n tl w) 0
+
+fn :: left out kept Int (String, Int) String => Int
+      left out kept n (t, k) w =
+        | t == w => k
+        | otherwise => n
 
 -- The types of values that live on another thread: an agent, a sink, a channel. A value of one is not
 -- compared by value (an `idem` function does not take it).

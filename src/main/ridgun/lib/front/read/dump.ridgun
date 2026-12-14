@@ -130,7 +130,7 @@ fn :: d type (Span => String) SType [String] => [String]
 
 fn :: d type kind (Span => String) STypeKind [String] => [String]
       d type kind at k acc =  k ->
-        | SNamed n => put ">" (put n (put "<" acc))
+        | SNamed n => put ">" (put (str join n ".") (put "<" acc))
         | SListOf tys => put "]>" (d types at tys "" (put "<[" acc))
         | SGroupOf tys => put ")>" (d types at tys "" (put "<(" acc))
         | STupleOf parts => put ">" (d type groups at parts "" (put "<T" acc))

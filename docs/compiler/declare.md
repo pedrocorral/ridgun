@@ -56,7 +56,7 @@ Stage 3b of 04, the symbols (08 step 2c, TASK-0188, 1.1.68.65): one walk over th
 | `mixed parts` | 295 | The diagnostic of a part of the other kind than the first. |  |
 | `part row` | 299 | A variant that could not be read has no name: the parser said it. |  |
 | `writes mut` | 303 | Whether the words before a field hold `mut`. |  |
-| `builtin rows` | 313 | Row 0 is the module of the built-ins (no words: no file names it); then the primitive types, the declared and the undeclared built-in types with their constructors, the constructors of `Bool`, and the built-in functions, each a row of the registry (common/builtins). |  |
+| `builtin rows` | 313 | Row 0 is the module of the built-ins (no words: no file names it); then the primitive types, the declared and the undeclared built-in types with their constructors, the type of lists (`list type word`, 1.1.68.68, A67), the constructors of `Bool`, and the built-in functions, each a row of the registry (common/builtins). |  |
 | `nowhere` | 324 | The place of a row of the registry: no file holds it. |  |
 | `builtin type row` | 327 | A built-in type: a row of the module of the built-ins, with its key. |  |
 | `builtin typedef` | 330 | A declared built-in type (`builtin typedefs`): its row, then one for each constructor, owned by it. |  |

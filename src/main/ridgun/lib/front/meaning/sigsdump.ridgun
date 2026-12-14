@@ -1,0 +1,41 @@
+-- ============================================================
+-- src/main/ridgun/lib/front/meaning/sigsdump.ridgun
+-- The signatures of stage 3d in a short form: the dump of stage 3d (01 §7, T1), complete. One line a
+-- row that has a signature, in the order of the rows: `#<n> <template>: <sig>`, each type by the
+-- template of its row (`[] Int` for a list of `Int`, `v0` for variable 0); then ` of <m>#<n>` for a
+-- constructor or a field, the type it belongs to, and ` member` for a member of a union. A row with
+-- no line has no signature: a module, or a built-in the registry writes no type for.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: sigsdump
+
+import common.id
+import common.map
+import front.meaning.symbols
+import front.meaning.types
+import front.meaning.declare
+import front.meaning.rowsdump
+import front.meaning.sigs
+
+fn :: printed signatures Rows Signed => String
+      printed signatures r sd =  str join ((key map pairs (signed_rows sd)) map (p => printed signature r sd p)) (char from code 10)
+
+fn :: printed signature Rows Signed (Int, Signature) => String
+      printed signature r sd (k, sgn) =  "#{k} {template as text (sign_words sgn)}: {sig text (t => type word r t) (sign_sig sgn)}" + (owner said r sd k) + (member said sd k)
+
+-- A type symbol by its template: `Maybe`; `[]`, the type of lists.
+fn :: type word Rows Sym => String
+      type word r t =  (decl at r t) ->
+        | Some d => template as text (decl_words d)
+        | Nothing => "?"
+
+fn :: owner said Rows Signed Int => String
+      owner said r sd k =  (key map find (signed_owners sd) k) ->
+        | Some t => " of " + (printed sym r (Sym t))
+        | Nothing => ""
+
+fn :: member said Signed Int => String
+      member said sd k =
+        | key map has (signed_members sd) k => " member"
+        | otherwise => ""

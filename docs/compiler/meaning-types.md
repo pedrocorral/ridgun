@@ -2,7 +2,7 @@
 
 Written with the source of ridgunc 1.1.68.60 on 2026-12-14 (08 step 2a, TASK-0186).
 
-The types of the language as the compiler holds them (03 §3): `Type`, `Dim`, `Sig`, and their text. A written type is read into a `Type` once, at stage 3 (08 step 2e); no stage holds a type as text. The file stands in front/meaning, not in front/check where 03 names it: stage 3 makes the types, and front/check is to its right in the line of the folders (02; ASSUMPTIONS A41).
+The types of the language as the compiler holds them (03 §3): `Type`, `Dim`, `Sig`, and their text. Since 1.1.68.68 `TTensor` holds the row of its tensor (`Tensor` or `Tensor_GPU`), its element and its dimensions (A71). A written type is read into a `Type` once, at stage 3 (08 step 2e); no stage holds a type as text. The file stands in front/meaning, not in front/check where 03 names it: stage 3 makes the types, and front/check is to its right in the line of the folders (02; ASSUMPTIONS A41).
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|

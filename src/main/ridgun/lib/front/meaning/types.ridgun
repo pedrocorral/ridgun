@@ -14,10 +14,10 @@ module :: types
 import common.id
 
 -- `TCon`: a type symbol and its arguments (`Int`, `[A]` by the symbol of lists, `Maybe Int`, a
--- record, a union). `TFun`: the parameters and the result. `TTensor`: the element and the
--- dimensions. `TVar k`: variable k of the signature in hand, fixed in its body. `TMeta`: an unknown,
+-- record, a union). `TFun`: the parameters and the result. `TTensor`: the tensor type (`Tensor`,
+-- `Tensor_GPU`), the element and the dimensions. `TVar k`: variable k of the signature in hand, fixed in its body. `TMeta`: an unknown,
 -- solved at stage 5. `TError`: the type of what could not be read, said once where it was made.
-type Type = TCon Sym [Type] | TFun [Type] Type | TTuple [Type] | TTensor Type [Dim] | TVar Int | TMeta Meta | TError
+type Type = TCon Sym [Type] | TFun [Type] Type | TTuple [Type] | TTensor Sym Type [Dim] | TVar Int | TMeta Meta | TError
 
 -- A dimension of a tensor: a size, or variable k of the signature (`Tensor[U32 * n]`).
 type Dim = DimSize Int | DimVar Int
@@ -35,7 +35,7 @@ fn :: type as text (Sym => String) Type => String
       type as text name (TCon s args) =  (name s) + " " + (str join (arg texts name args []) " ")
       type as text name (TFun ps r) =  "(" + (str join (arg texts name ps []) " ") + " => " + (type as text name r) + ")"
       type as text name (TTuple ts) =  "(" + (str join (types as texts name ts []) ", ") + ")"
-      type as text name (TTensor e ds) =  "Tensor[" + (type as text name e) + (dim texts ds "") + "]"
+      type as text name (TTensor s e ds) =  (name s) + "[" + (type as text name e) + (dim texts ds "") + "]"
       type as text _ (TVar k) =  "v{k}"
       type as text _ (TMeta m) =  meta text m
       type as text _ TError =  "!"
@@ -46,7 +46,7 @@ fn :: arg text (Sym => String) Type => String
       arg text name (TCon s (a:as)) =  "(" + (type as text name (TCon s (a:as))) + ")"
       arg text name (TFun ps r) =  type as text name (TFun ps r)
       arg text name (TTuple ts) =  type as text name (TTuple ts)
-      arg text name (TTensor e ds) =  type as text name (TTensor e ds)
+      arg text name (TTensor s e ds) =  type as text name (TTensor s e ds)
       arg text name (TVar k) =  type as text name (TVar k)
       arg text name (TMeta m) =  type as text name (TMeta m)
       arg text name TError =  type as text name TError

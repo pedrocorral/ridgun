@@ -485,7 +485,7 @@ fn :: named type Cursor Span => Parsed SType
           dims = many (rest elem) (q => at mark q MStar) dim
           closed = closer of (rest dims) TCloseBracket "`]`" before
           Parsed (SType (span since closed from) (STensorOf name (got elem) (got dims))) closed
-        | otherwise => Parsed (SType (span since (take p) from) (SNamed name)) (take p)
+        | otherwise => Parsed (SType (span since (take p) from) (SNamed (word parts name))) (take p)
 
 fn :: dim Cursor => Parsed SDim
       dim p =

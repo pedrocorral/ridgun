@@ -1,0 +1,842 @@
+-- ============================================================
+-- src/main/ridgun/lib/front/meaning/sigs.ridgun
+-- Stage 3d of 04: the signatures. Each written type is read once, in the scope of the section that
+-- writes it, into a `Type` (03 §3): a name is a type symbol found by the tiers of the scope
+-- (`declarations of`); a word of one capital letter, or a parameter of the type being declared, is
+-- a variable of the signature. A type with parameters written alone stands for any value of it;
+-- followed by types, it takes them as its arguments (FR-COMP-008, FR-COMP-013 point 1). The inputs
+-- of a function are as many as the patterns of its first clause: a run of as many types as patterns
+-- is each type alone, a longer one is cut by the parameters of its names; a tuple written without
+-- parentheses holds no type with its arguments. A name not found is said
+-- once, where it is written, and is `TError`. The holes of a template are the parameters as cut, so
+-- the template of a row is whole only here, and the trie of the program gets every row but the
+-- types here (`signed templates`). A built-in has the type its row of the registry writes, read by
+-- `registry type`, the one function that reads a type of the registry.
+-- @implements FR-COMP-005
+-- @implements FR-COMP-008
+-- @implements FR-COMP-012
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: sigs
+
+import common.id
+import common.span
+import common.map
+import common.diag
+import common.ast
+import common.builtins
+import common.compose
+import front.read.surface
+import front.meaning.symbols
+import front.meaning.types
+import front.meaning.core
+import front.meaning.declare
+import front.meaning.template
+import front.meaning.scope
+
+-- The signature of a row: its template, a hole for each parameter, and its `Sig`.
+type Signature = sign_words: [Slot], sign_sig: Sig
+
+-- Stage 3d: the signature of each row that writes one, by the number of the row; the owner of each
+-- constructor and field; the constructors that are members of a union (FR-COMP-005 point 4); the
+-- templates of the program, every row but the modules in them.
+type Signed = signed_rows: KeyMap Int Signature, signed_owners: KeyMap Int Int, signed_members: KeyMap Int Bool, signed_templates: Templates
+
+-- What a written type is read with: the rows, the templates of the types, the scope of its section,
+-- the type of lists, the types of the registry by the name of their row.
+type Sight = sight_rows: Rows, sight_types: Templates, sight_scope: Scope, sight_list: Sym, sight_registry: KeyMap String [RType]
+
+-- The variables of the signature being read, by their spelling, and the number the next one gets;
+-- whether a word of one capital letter makes a new one (a function, a built-in) or only the
+-- parameters of the type are variables (its constructors and fields); what was said.
+type Vars = vars_named: KeyMap String Int, vars_next: Int, vars_said: [Diag]
+
+-- What a name of a type is: variable k; a type symbol with the number of its parameters; nothing
+-- (said where it was read).
+type Head = HeadVar Int | HeadType Sym Int Int | HeadNone
+
+-- A type of a row as cut, and whether it was written as a name with its arguments.
+type Piece = piece_type: Type, piece_applied: Bool
+
+-- A part of the row of a signature before `=>`: a word of the name, or the types side by side
+-- between two words.
+type SigPart = PartWord String SSlot | PartTypes [SType] (Maybe Int)
+
+-- ── The line of the stage ─────────────────────────────────────
+
+-- The signatures of every row, from the rows, the scope of each section and the templates of the
+-- types; then the templates of the program, the types first.
+fn :: signatures of Rows (KeyMap Int Scope) Templates => Out Signed
+      signatures of r scopes tt =
+        mdx = sign rows from r scopes (registry types of (builtin fn types) MapEmpty) 0 (Out (Signed MapEmpty MapEmpty MapEmpty tt) [])
+        mdx give (sd => sd with signed_templates = signed templates r (signed_rows sd) 0 (signed_templates sd))
+
+-- The templates of every row but the types, which are in them already, and the modules: the
+-- template of its signature, or of its row when it has none (a built-in the registry writes no
+-- type for, whose row has a hole for each operand).
+fn :: signed templates Rows (KeyMap Int Signature) Int Templates => Templates
+      signed templates r sgs k t =
+        | k >= (rows_next r) => t
+        | otherwise => signed templates r sgs (k + 1) (signed row template t (Sym k) (decl at r (Sym k)) (key map find sgs k))
+
+fn :: signed row template Templates Sym (Maybe Decl) (Maybe Signature) => Templates
+      signed row template t s (Some d) sgn =  (decl_kind d) ->
+        | IsType => t
+        | otherwise => enter kind t s (decl_kind d) (decl_module d) (template of row d sgn)
+      signed row template t _ Nothing _ =  t
+
+fn :: template of row Decl (Maybe Signature) => [Slot]
+      template of row _ (Some sgn) =  sign_words sgn
+      template of row d Nothing =  decl_words d
+
+-- The types of the registry by the name of their row, each name with every type written for it.
+fn :: registry types of [RTypeBind] (KeyMap String [RType]) => KeyMap String [RType]
+      registry types of [] acc =  acc
+      registry types of ((TypeBind n t):bs) acc =  (key map find acc n) ->
+        | Some ts => registry types of bs (key map put acc n (ts :: [t]))
+        | Nothing => registry types of bs (key map put acc n [t])
+
+fn :: sign rows from Rows (KeyMap Int Scope) (KeyMap String [RType]) Int (Out Signed) => Out Signed
+      sign rows from r scopes reg k acc =
+        | k >= (rows_next r) => acc
+        | otherwise => sign rows from r scopes reg (k + 1) (sign row r scopes reg k acc)
+
+fn :: sign row Rows (KeyMap Int Scope) (KeyMap String [RType]) Int (Out Signed) => Out Signed
+      sign row r scopes reg k acc =  (decl at r (Sym k)) ->
+        | Some d => (key map find scopes (decl_section d)) ->
+          | Some sc => acc then (sd => sign decl (Sight r (signed_templates sd) sc (list type of r) reg) k d sd)
+          | Nothing => acc then (sd => faults [ice "sigs" (decl_span d) "a row names a section with no scope"] sd)
+        | Nothing => acc
+
+-- The type of lists: a row of the built-ins.
+fn :: list type of Rows => Sym
+      list type of r =  (decl keyed r (declared key "t" (Sym 0) [Word list type word])) ->
+        | Some s => s
+        | Nothing => Sym 0
+
+-- One row, by its kind and what is written of it.
+fn :: sign decl Sight Int Decl Signed => Out Signed
+      sign decl sg k d sd =  (decl_kind d) ->
+        | IsModule => plain sd
+        | IsType => plain (signature put sd k (type signature sg k d))
+        | IsFn => fn signed sg k d sd
+        | IsCtor => ctor signed sg k d sd
+        | IsField => field signed sg k d sd
+
+fn :: signature put Signed Int Signature => Signed
+      signature put sd k sgn =  sd with signed_rows = key map put (signed_rows sd) k sgn
+
+fn :: owner put Signed Int Sym => Signed
+      owner put sd k (Sym t) =  sd with signed_owners = key map put (signed_owners sd) k t
+
+-- ── Types ─────────────────────────────────────────────────────
+
+-- A type: no parameter of a function, and the type itself applied to its variables.
+fn :: type signature Sight Int Decl => Signature
+      type signature sg k d =
+        n = type arity (sight_rows sg) (Sym k)
+        Signature (decl_words d) (Sig [] Nothing (TCon (Sym k) (vars list 0 n [])) n)
+
+fn :: vars list Int Int [Type] => [Type]
+      vars list k n acc =
+        | k >= n => list reverse acc
+        | otherwise => vars list (k + 1) n ([TVar k] :: acc)
+
+-- The number of parameters of a type: those its declaration writes; those the registry gives a
+-- built-in type (`generic runtime types`), none when it gives it none.
+fn :: type arity Rows Sym => Int
+      type arity r t =  (decl at r t) ->
+        | Some d => written arity (decl_written d)
+        | Nothing => 0
+
+fn :: written arity Written => Int
+      written arity (WrittenType ps) =  list len ps
+      written arity (WrittenRow w) =  registry arity (generic runtime types) w
+      written arity _ =  0
+
+-- The most arguments a type takes: its parameters, and those of a built-in type that a written type
+-- may leave out (`types left out`, builtins).
+fn :: type most Rows Sym => Int
+      type most r t =  (type arity r t) + (left out of (owner word r t))
+
+fn :: registry arity [(String, Int)] String => Int
+      registry arity [] _ =  0
+      registry arity ((w, n):tl) name =
+        | w == name => n
+        | otherwise => registry arity tl name
+
+-- The parameters of a type as the variables of its parts, by their spelling.
+fn :: type params Rows Sym => [String]
+      type params r t =  (decl at r t) ->
+        | Some d => written params (decl_written d)
+        | Nothing => []
+
+fn :: written params Written => [String]
+      written params (WrittenType ps) =  ps
+      written params (WrittenRow w) =  typedef params (builtin typedefs) w
+      written params _ =  []
+
+fn :: typedef params [RTypeDef] String => [String]
+      typedef params [] _ =  []
+      typedef params ((TypeDef n ps _ _):ds) w =
+        | n == w => ps
+        | otherwise => typedef params ds w
+
+-- ── Functions ─────────────────────────────────────────────────
+
+-- A function of a source: the signature first written is the row's; one written again for it joins
+-- its clauses (FR-COMP-005 point 3) and writes the same template and types, else it is said. A
+-- built-in: the type its row of the registry writes, with the template of its row; none when the
+-- registry writes it no type, or several.
+fn :: fn signed Sight Int Decl Signed => Out Signed
+      fn signed sg k d sd =  (decl_written d) ->
+        | WrittenFn items => written fn sg k d (list reverse (items filter (it => is signature item it))) sd
+        | WrittenRow w => (key map find (sight_registry sg) w) ->
+          | Some ts => plain (registry fn sg k d ts sd)
+          | Nothing => plain sd
+        | otherwise => faults [ice "sigs" (decl_span d) "a function writes no signature"] sd
+
+fn :: is signature item SItem => Bool
+      is signature item it =  (item_is it) ->
+        | SSignature _ _ _ _ => True
+        | otherwise => False
+
+fn :: written fn Sight Int Decl [SItem] Signed => Out Signed
+      written fn sg k d [] sd =  faults [ice "sigs" (decl_span d) "a function writes no signature"] sd
+      written fn sg k d (ld:lt) sd =
+        mdx = item signature sg ld
+        again = lt fold (acc it => acc :: (other signature sg (value mdx) ld it)) []
+        faults ((diags mdx) :: again) (signature put sd k (value mdx))
+
+-- A signature written again for one row: what reading it says, and whether its template or types
+-- are others than the first's.
+fn :: other signature Sight Signature SItem SItem => [Diag]
+      other signature sg mdx ld it =
+        tw = item signature sg it
+        | (value tw) == mdx => diags tw
+        | otherwise => (diags tw) :: [(error at ErrType (item_at it) "" "this signature writes other types than the first of '{template as text (sign_words mdx)}': the clauses of one function are joined under one signature (FR-COMP-005 point 3)") with diag_notes = [Note (item_at ld) "the first signature is here"]]
+
+-- The signature of a `fn ::`, `op ::`, `idem ::` or `arch ::` item.
+fn :: item signature Sight SItem => Out Signature
+      item signature sg it =  (item_is it) ->
+        | SSignature _ sl res nested => (sig parts (rows_marks (sight_rows sg)) sl []) then (pts => slots signature sg (open vars) (patterns put pts (first clause nested) []) res)
+        | otherwise => faults [ice "sigs" (item_at it) "a signature item is no signature"] (Signature [] (Sig [] Nothing TError 0))
+
+fn :: open vars => Vars
+      open vars =  Vars MapEmpty 0 []
+
+-- The items left of `=` in the first clause of a signature; none when it has no clause.
+fn :: first clause [SItem] => [SExpr]
+      first clause [] =  []
+      first clause (it:tl) =  (item_is it) ->
+        | SClause hd _ => (sx_is hd) ->
+          | SRow xs => xs
+          | otherwise => [hd]
+        | otherwise => first clause tl
+
+-- Each run of types with the number of patterns the first clause writes for it: the items of the
+-- clause between the words of the template (FR-COMP-013 point 1). From a word the clause does not
+-- write, the runs keep no number.
+fn :: patterns put [SigPart] [SExpr] [SigPart] => [SigPart]
+      patterns put [] _ acc =  list reverse acc
+      patterns put ((PartTypes side _):pts) xs acc =
+        pn = patterns before (run end pts) xs 0
+        patterns put pts (list drop xs pn) ([PartTypes side (Some pn)] :: acc)
+      patterns put ((PartWord w sl):pts) (x:xs) acc =
+        | slot written sl x => patterns put pts xs ([PartWord w sl] :: acc)
+        | otherwise => (list reverse acc) :: ([PartWord w sl] :: pts)
+      patterns put pts [] acc =  (list reverse acc) :: pts
+
+-- The slot of the template that ends a run of types; none at the end.
+fn :: run end [SigPart] => Maybe SSlot
+      run end [] =  Nothing
+      run end ((PartWord _ sl):_) =  Some sl
+      run end (_:pts) =  run end pts
+
+fn :: patterns before (Maybe SSlot) [SExpr] Int => Int
+      patterns before _ [] pn =  pn
+      patterns before (Some sl) (x:xs) pn =
+        | slot written sl x => pn
+        | otherwise => patterns before (Some sl) xs (pn + 1)
+      patterns before Nothing (_:xs) pn =  patterns before Nothing xs (pn + 1)
+
+-- Whether an item of a clause writes a slot of the template: its word, its number, its mark. Each
+-- question asks one kind of node; the slot chooses which.
+fn :: slot written SSlot SExpr => Bool
+      slot written (SlotWord _ w) x =  word written w x
+      slot written (SlotNumber _ n) x =  number written n x
+      slot written (SlotMark _ m) x =  mark written m x
+      slot written (SlotType _) _ =  False
+
+fn :: word written String SExpr => Bool
+      word written w (SExpr _ (SWord v)) =  v == w
+      word written _ _ =  False
+
+fn :: number written Int SExpr => Bool
+      number written n (SExpr _ (SLit (LInt v))) =  v == n
+      number written _ _ =  False
+
+fn :: mark written Int SExpr => Bool
+      mark written m (SExpr _ (SMark k)) =  k == m
+      mark written _ _ =  False
+
+-- The row before `=>` as words of the name, each with its slot, and the types between them; a mark
+-- by its spelling in the table of marks.
+fn :: sig parts (KeyMap Int String) [SSlot] [SigPart] => Out [SigPart]
+      sig parts _ [] acc =  plain (list reverse acc)
+      sig parts mk ((SlotWord sp w):ss) acc =  sig parts mk ss ([PartWord w (SlotWord sp w)] :: acc)
+      sig parts mk ((SlotNumber sp n):ss) acc =  sig parts mk ss ([PartWord (int to str n) (SlotNumber sp n)] :: acc)
+      sig parts mk ((SlotMark sp m):ss) acc =  (key map find mk m) ->
+        | Some w => sig parts mk ss ([PartWord w (SlotMark sp m)] :: acc)
+        | Nothing => faults [ice "sigs" sp "a mark of a signature is not in the table of marks"] []
+      sig parts mk ((SlotType st):ss) acc =  acc ->
+        | ((PartTypes side _):tl) => sig parts mk ss ([PartTypes (side :: [st]) Nothing] :: tl)
+        | otherwise => sig parts mk ss ([PartTypes [st] Nothing] :: acc)
+
+-- The template and the `Sig`: each run of types cut into parameters, a hole for each; a last
+-- parameter written `T...` takes the rest (a hole too, read at stage 4); the types after `=>`.
+fn :: slots signature Sight Vars [SigPart] [SType] => Out Signature
+      slots signature sg vs pts res =
+        lastrest = final rest pts
+        sh = (cut final pts lastrest) fold (acc p => part signed sg acc p) (Shaped [] [] vs)
+        resty, afterrest = final type sg (shaped_vars sh) lastrest
+        resx, fin = run type sg afterrest (types span res) res
+        faults (list reverse (vars_said fin)) (Signature ((shaped_words sh) :: (final hole lastrest)) (Sig (shaped_params sh) resty resx (vars_next fin)))
+
+-- What the walk over the parts of a signature has made: the template, the parameters, the
+-- variables.
+type Shaped = shaped_words: [Slot], shaped_params: [Type], shaped_vars: Vars
+
+fn :: part signed Sight Shaped SigPart => Shaped
+      part signed sg sh (PartWord w _) =  sh with shaped_words = (shaped_words sh) :: [Word w]
+      part signed sg sh (PartTypes side pn) =
+        cutx, vs = run pieces sg (shaped_vars sh) side pn
+        Shaped ((shaped_words sh) :: (cutx map (_ => Hole))) ((shaped_params sh) :: (cutx map (p => piece_type p))) vs
+
+-- The type written `T...` at the end of the row, if any.
+fn :: final rest [SigPart] => Maybe SType
+      final rest pts =  (list reverse pts) ->
+        | ((PartTypes side _):_) => (list reverse side) ->
+          | ((SType _ (SRest inner)):_) => Some inner
+          | otherwise => Nothing
+        | otherwise => Nothing
+
+fn :: cut final [SigPart] (Maybe SType) => [SigPart]
+      cut final pts Nothing =  pts
+      cut final pts (Some _) =  (list reverse pts) ->
+        | ((PartTypes side pn):before) => list reverse (types before final (list take side ((list len side) - 1)) (one less pn) before)
+        | otherwise => pts
+
+fn :: types before final [SType] (Maybe Int) [SigPart] => [SigPart]
+      types before final [] _ before =  before
+      types before final side pn before =  [PartTypes side pn] :: before
+
+-- The patterns of a run without the one of its last parameter `T...`.
+fn :: one less (Maybe Int) => Maybe Int
+      one less (Some n) =  Some (n - 1)
+      one less Nothing =  Nothing
+
+fn :: final type Sight Vars (Maybe SType) => (Maybe Type) Vars
+      final type _ vs Nothing =  (Nothing, vs)
+      final type sg vs (Some st) =
+        t, af = one type sg vs st
+        (Some t, af)
+
+fn :: final hole (Maybe SType) => [Slot]
+      final hole Nothing =  []
+      final hole (Some _) =  [Hole]
+
+fn :: types span [SType] => Span
+      types span [] =  Span (File 0) 0 0
+      types span (t:tl) =  Span (span_file (st_at t)) (span_from (st_at t)) (span_to (st_at (list last or tl t)))
+
+-- A built-in function: the one type its row of the registry writes; its template stays the
+-- template of its row, which has a hole for each parameter.
+fn :: registry fn Sight Int Decl [RType] Signed => Signed
+      registry fn sg k d ((TyFun ps res):[]) sd =
+        | every sayable ([res] :: ps) =>
+          pms, rx, vs = registry params sg (open vars) ps []
+          resty, fin = registry type sg vs res
+          signature put sd k (Signature (decl_words d) (Sig pms rx resty (vars_next fin)))
+        | otherwise => sd
+      registry fn sg k d (t:[]) sd =
+        | sayable t =>
+          resty, fin = registry type sg (open vars) t
+          signature put sd k (Signature (decl_words d) (Sig [] Nothing resty (vars_next fin)))
+        | otherwise => sd
+      registry fn _ _ _ _ sd =  sd
+
+fn :: every sayable [RType] => Bool
+      every sayable ts =  list len (ts filter (t => not (sayable t))) == 0
+
+-- A type of the registry a `Type` says: one of several types (`TyOneOf`) is a constraint the
+-- checker keeps (05), not a type.
+fn :: sayable RType => Bool
+      sayable (TyOneOf _) =  False
+      sayable (TyFault _) =  False
+      sayable (TyList t) =  sayable t
+      sayable (TyTuple ts) =  every sayable ts
+      sayable (TyTensor t _) =  sayable t
+      sayable (TyVariadic t) =  sayable t
+      sayable (TyFun ps r) =  every sayable ([r] :: ps)
+      sayable (TyCon _ ts) =  every sayable ts
+      sayable _ =  True
+
+fn :: registry params Sight Vars [RType] [Type] => [Type] (Maybe Type) Vars
+      registry params _ vs [] acc =  (list reverse acc, Nothing, vs)
+      registry params sg vs ((TyVariadic t):[]) acc =
+        tyx, af = registry type sg vs t
+        (list reverse acc, Some tyx, af)
+      registry params sg vs (t:ts) acc =
+        tyx, af = registry type sg vs t
+        registry params sg af ts ([tyx] :: acc)
+
+-- ── Constructors and fields ───────────────────────────────────
+
+-- A constructor: a parameter for each type written after it, cut as a row is; the result is its
+-- type applied to the type's variables. A variant that writes only the name of another type in scope
+-- is a member of the union: a constructor of one parameter, that type (FR-COMP-005 point 4). A
+-- constructor of the registry: the fields its declaration in the registry writes.
+fn :: ctor signed Sight Int Decl Signed => Out Signed
+      ctor signed sg k d sd =  (owner of sg d) then (t => ctor typed sg k d t (owner put sd k t))
+
+fn :: ctor typed Sight Int Decl Sym Signed => Out Signed
+      ctor typed sg k d t sd =  (decl_written d) ->
+        | WrittenParts [] => member or ctor sg k d t (member type sg t (decl_words d)) sd
+        | WrittenParts tz => ctor fields sg k d t tz sd
+        | WrittenRow c => plain (registry ctor sg k d t c sd)
+        | otherwise => faults [ice "sigs" (decl_span d) "a constructor writes no parts"] sd
+
+fn :: ctor fields Sight Int Decl Sym [SType] Signed => Out Signed
+      ctor fields sg k d t tz sd =
+        cutx, vs = pieces sg (type vars (sight_rows sg) t) tz Nothing []
+        n = list len (type params (sight_rows sg) t)
+        mdx = Signature ((decl_words d) :: (cutx map (_ => Hole))) (Sig (cutx map (p => piece_type p)) Nothing (TCon t (vars list 0 n [])) (vars_next vs))
+        faults (list reverse (vars_said vs)) (signature put sd k mdx)
+
+-- The type a variant with no parts names, when it names a type in scope other than its own.
+fn :: member type Sight Sym [Slot] => Maybe Sym
+      member type sg t ((Word w):[]) =  (value (type named sg (Span (File 0) 0 0) [w])) ->
+        | HeadType m _ _ and m != t => Some m
+        | otherwise => Nothing
+      member type _ _ _ =  Nothing
+
+fn :: member or ctor Sight Int Decl Sym (Maybe Sym) Signed => Out Signed
+      member or ctor sg k d t (Some m) sd =
+        n = list len (type params (sight_rows sg) t)
+        hl, vs = member held sg m
+        mdx = Signature ((decl_words d) :: [Hole]) (Sig [hl] Nothing (TCon t (vars list 0 n [])) n)
+        plain ((signature put sd k mdx) with signed_members = key map put (signed_members sd) k True)
+      member or ctor sg k d t Nothing sd =  ctor fields sg k d t [] sd
+
+-- The type a member holds: the type its name means (`applied`), the type with its variables when it
+-- has parameters.
+fn :: member held Sight Sym => Type Vars
+      member held sg m =
+        n = type arity (sight_rows sg) m
+        | n == 0 => applied sg (open vars) m []
+        | otherwise => (TCon m (vars list 0 n []), open vars)
+
+-- A constructor of a built-in type: its fields as the registry writes them.
+fn :: registry ctor Sight Int Decl Sym String Signed => Signed
+      registry ctor sg k d t c sd =
+        pms = type params (sight_rows sg) t
+        fieldtys = variant fields (builtin typedefs) (owner word (sight_rows sg) t) c
+        hl, vs = registry list sg (named vars pms) fieldtys []
+        signature put sd k (Signature ((decl_words d) :: (fieldtys map (_ => Hole))) (Sig hl Nothing (TCon t (vars list 0 (list len pms) [])) (vars_next vs)))
+
+fn :: owner word Rows Sym => String
+      owner word r t =  (decl at r t) ->
+        | Some d => (decl_written d) ->
+          | WrittenRow w => w
+          | otherwise => ""
+        | Nothing => ""
+
+-- The fields of variant c of the built-in type named w; none for a variant the registry declares
+-- with none, or for `True` and `False`, the variants of the primitive type `Bool` (`prim ctor rows`).
+fn :: variant fields [RTypeDef] String String => [RType]
+      variant fields [] _ _ =  []
+      variant fields ((TypeDef n _ vs _):ds) w c =
+        | n == w => fields of variant vs c
+        | otherwise => variant fields ds w c
+
+fn :: fields of variant [RVariant] String => [RType]
+      fields of variant [] _ =  []
+      fields of variant ((TypeVariant n fs):vs) c =
+        | n == c => fs
+        | otherwise => fields of variant vs c
+      fields of variant ((TypeMember _):vs) c =  fields of variant vs c
+
+fn :: registry list Sight Vars [RType] [Type] => [Type] Vars
+      registry list _ vs [] acc =  (list reverse acc, vs)
+      registry list sg vs (t:ts) acc =
+        tyx, af = registry type sg vs t
+        registry list sg af ts ([tyx] :: acc)
+
+-- A field: one parameter, its record; its type is the types written after it, as one type.
+fn :: field signed Sight Int Decl Signed => Out Signed
+      field signed sg k d sd =  (owner of sg d) then (t => field typed sg k d t (owner put sd k t))
+
+fn :: field typed Sight Int Decl Sym Signed => Out Signed
+      field typed sg k d t sd =  (decl_written d) ->
+        | WrittenParts tz =>
+          tyx, vs = run type sg (type vars (sight_rows sg) t) (types span tz) tz
+          n = list len (type params (sight_rows sg) t)
+          mdx = Signature ((decl_words d) :: [Hole]) (Sig [TCon t (vars list 0 n [])] Nothing tyx (vars_next vs))
+          faults (list reverse (vars_said vs)) (signature put sd k mdx)
+        | otherwise => faults [ice "sigs" (decl_span d) "a field writes no type"] sd
+
+-- The type a constructor or a field belongs to: the type of its declaration, or the type
+-- `expand type` names, found in the scope of its section.
+fn :: owner of Sight Decl => Out Sym
+      owner of sg d =  (decl_owner d) ->
+        | OwnerSym t => plain t
+        | OwnerNamed sp w => (type named sg sp [w]) give (h => headed owner h)
+        | OwnerNone => faults [ice "sigs" (decl_span d) "a part has no owner"] (Sym 0)
+
+fn :: headed owner Head => Sym
+      headed owner (HeadType t _ _) =  t
+      headed owner _ =  Sym 0
+
+-- The variables of the parts of type t: its parameters first, by their spelling; a letter of a part
+-- that is no parameter is a variable of that part's signature (04 3d: a type variable is what the
+-- language says one is, FR-COMP-008 point 1).
+fn :: type vars Rows Sym => Vars
+      type vars r t =  named vars (type params r t)
+
+fn :: named vars [String] => Vars
+      named vars ps =  Vars (numbered names ps 0 MapEmpty) (list len ps) []
+
+fn :: numbered names [String] Int (KeyMap String Int) => KeyMap String Int
+      numbered names [] _ acc =  acc
+      numbered names (p:ps) k acc =  numbered names ps (k + 1) (key map put acc p k)
+
+-- ── Reading a written type ────────────────────────────────────
+
+-- A type that stands alone: an argument, an element, a part of a tuple, a parameter of a function.
+fn :: one type Sight Vars SType => Type Vars
+      one type sg vs st =  (st_is st) ->
+        | SNamed ws => named alone sg vs (st_at st) ws
+        | SListOf side => listed sg vs (st_at st) side
+        | SGroupOf side => run type sg vs (st_at st) side
+        | STupleOf pts => tupled sg vs pts []
+        | SFunOf pms res => function type sg vs pms res
+        | STensorOf w elem shp => tensor type sg vs (st_at st) w elem shp
+        | SRest _ => (TError, said vs (error at ErrType (st_at st) "" "`T...` is the last parameter of a signature, and stands nowhere else"))
+        | STypeError _ => (TError, vs)
+
+fn :: listed Sight Vars Span [SType] => Type Vars
+      listed sg vs sp side =
+        t, af = run type sg vs sp side
+        (TCon (sight_list sg) [t], af)
+
+fn :: tupled Sight Vars [[SType]] [Type] => Type Vars
+      tupled _ vs [] acc =  (TTuple (list reverse acc), vs)
+      tupled sg vs (pt:pts) acc =
+        t, af = run type sg vs (types span pt) pt
+        tupled sg af pts ([t] :: acc)
+
+fn :: function type Sight Vars [SType] [SType] => Type Vars
+      function type sg vs pms res =
+        cutx, af = pieces sg vs pms Nothing []
+        r, fin = run type sg af (types span res) res
+        (TFun (cutx map (p => piece_type p)) r, fin)
+
+-- The types side by side that make one type: one, or the tuple of several (FR-COMP-008); a type
+-- with its arguments beside another is in parentheses (FR-COMP-008 point 1).
+fn :: run type Sight Vars Span [SType] => Type Vars
+      run type sg vs sp side =
+        cutx, af = pieces sg vs side Nothing []
+        cutx ->
+          | [] => (TTuple [], af)
+          | (sol:[]) => (piece_type sol, af)
+          | otherwise => (TTuple (cutx map (p => piece_type p)), beside said af sp cutx)
+
+fn :: beside said Vars Span [Piece] => Vars
+      beside said vs sp cutx =
+        | list len (cutx filter (p => piece_applied p)) == 0 => vs
+        | otherwise => said vs (error at ErrType sp "" "a type with its arguments stands beside another type: write it in parentheses, as `(Maybe Int) Int` (FR-COMP-008 point 1)")
+
+-- A run of the inputs of a function, by the patterns of its first clause (FR-COMP-013 point 1): as
+-- many types as patterns, or more patterns, is each type alone; with more types, a type with
+-- parameters takes its arguments from the types after it. A pattern may bind a sequence of inputs
+-- (FR-COMP-008: the inputs are a sequence), so more types than patterns is no fault here.
+fn :: run pieces Sight Vars [SType] (Maybe Int) => [Piece] Vars
+      run pieces sg vs side (Some pn) =
+        | pn >= (list len side) =>
+          ts, af = alone types sg vs side []
+          (ts map (t => Piece t False), af)
+        | otherwise => pieces sg vs side (Some pn) []
+      run pieces sg vs side Nothing =  pieces sg vs side Nothing []
+
+-- A row of types cut by the parameters of their names (FR-COMP-008, FR-COMP-013), with the number
+-- of pieces the patterns still want, if any.
+fn :: pieces Sight Vars [SType] (Maybe Int) [Piece] => [Piece] Vars
+      pieces _ vs [] _ acc =  (list reverse acc, vs)
+      pieces sg vs (st:tl) wanted acc =  (st_is st) ->
+        | SNamed ws =>
+          hd, af = named head sg vs (st_at st) ws
+          headed pieces sg af st ws hd tl wanted acc
+        | otherwise =>
+          t, af = one type sg vs st
+          pieces sg af tl (one less wanted) ([Piece t False] :: acc)
+
+fn :: headed pieces Sight Vars SType [String] Head [SType] (Maybe Int) [Piece] => [Piece] Vars
+      headed pieces sg vs st ws (HeadType t least most) tl wanted acc =
+        | most == 0 or (list len tl) == 0 =>
+          tyx, af = alone applied sg vs t least
+          pieces sg af tl (one less wanted) ([Piece tyx False] :: acc)
+        | least > (list len tl) => (list reverse ([Piece TError True] :: acc), said vs (too few args (st_at st) ws least (list len tl)))
+        | otherwise =>
+          tk = args taken least most (list len tl) wanted
+          given, af = alone types sg vs (list take tl tk) []
+          tyx, fin = applied sg af t given
+          pieces sg fin (list drop tl tk) (one less wanted) ([Piece tyx True] :: acc)
+      headed pieces sg vs _ _ (HeadVar k) tl wanted acc =  pieces sg vs tl (one less wanted) ([Piece (TVar k) False] :: acc)
+      headed pieces sg vs _ _ HeadNone tl wanted acc =  pieces sg vs tl (one less wanted) ([Piece TError False] :: acc)
+
+-- How many of the r types after a name it takes: its parameters, and those it may leave out
+-- (FR-COMP-009 point 5) as long as a type is left for each piece the patterns want after it.
+fn :: args taken Int Int Int (Maybe Int) => Int
+      args taken least most r (Some q) =  at least least (at most most (r - (q - 1)))
+      args taken _ most r Nothing =  at most most r
+
+fn :: at least Int Int => Int
+      at least a b =
+        | b < a => a
+        | otherwise => b
+
+fn :: at most Int Int => Int
+      at most a b =
+        | b > a => a
+        | otherwise => b
+
+fn :: alone types Sight Vars [SType] [Type] => [Type] Vars
+      alone types _ vs [] acc =  (list reverse acc, vs)
+      alone types sg vs (st:tl) acc =
+        t, af = one type sg vs st
+        alone types sg af tl ([t] :: acc)
+
+fn :: too few args Span [String] Int Int => Diag
+      too few args sp ws n k =  error at ErrType sp "" "the type '{str join ws "."}' takes {n} argument(s), and {k} type(s) follow it (FR-COMP-008)"
+
+-- A name standing alone: a variable, or a type, any value of it when it has parameters
+-- (FR-COMP-013 point 1).
+fn :: named alone Sight Vars Span [String] => Type Vars
+      named alone sg vs sp ws =
+        hd, af = named head sg vs sp ws
+        hd ->
+          | HeadVar k => (TVar k, af)
+          | HeadType t least _ => alone applied sg af t least
+          | HeadNone => (TError, af)
+
+-- A type written alone: a new variable for each of its parameters.
+fn :: alone applied Sight Vars Sym Int => Type Vars
+      alone applied sg vs t n =
+        given, af = fresh vars vs n []
+        applied sg af t given
+
+fn :: fresh vars Vars Int [Type] => [Type] Vars
+      fresh vars vs n acc =
+        | (list len acc) >= n => (list reverse acc, vs)
+        | otherwise =>
+          v, af = fresh var vs
+          fresh vars af n ([v] :: acc)
+
+-- A name: a variable when it is a parameter of the type being declared, one already seen, or one
+-- capital letter (spec, type variables); else the type the scope gives it.
+fn :: named head Sight Vars Span [String] => Head Vars
+      named head sg vs sp ws =  ws ->
+        | (w:[]) => (key map find (vars_named vs) w) ->
+          | Some k => (HeadVar k, vs)
+          | Nothing => word head sg vs sp w
+        | otherwise => found head sg vs sp ws
+
+fn :: word head Sight Vars Span String => Head Vars
+      word head sg vs sp w =
+        | (str len w) == 1 => new var vs w
+        | otherwise => found head sg vs sp [w]
+
+fn :: found head Sight Vars Span [String] => Head Vars
+      found head sg vs sp ws =
+        fnd = type named sg sp ws
+        (value fnd, said all vs (diags fnd))
+
+fn :: new var Vars String => Head Vars
+      new var vs w =
+        k, af = var number vs w
+        (HeadVar k, af)
+
+fn :: said Vars Diag => Vars
+      said vs d =  vs with vars_said = [d] :: (vars_said vs)
+
+fn :: said all Vars [Diag] => Vars
+      said all vs ds =  ds fold (acc d => said acc d) vs
+
+-- The type symbol of a name, by the tiers of the scope; with the word of a module in front of it,
+-- of that module (ADR-0028).
+fn :: type named Sight Span [String] => Out Head
+      type named sg sp ws =
+        w = list last or ws ""
+        mods = list take ws ((list len ws) - 1)
+        | list len mods == 0 => type in trie sg sp w (trie for (sight_types sg) (sight_scope sg) Nothing)
+        | otherwise => (module of word (sight_rows sg) (sight_scope sg) mods) ->
+          | Some m => type in trie sg sp w (trie for (sight_types sg) (sight_scope sg) (Some m))
+          | Nothing => faults [error at ErrVisibility sp "" "'{str join mods "."}' in front of '{w}' names no module: an alias of this section, or a module of the program (FR-COMP-012 point 3, ADR-0028)"] HeadNone
+
+fn :: type in trie Sight Span String Trie => Out Head
+      type in trie sg sp w t =  (edge of (sight_types sg) 0 (Word w)) ->
+        | Some n and list len ((seen ends t (TrieEnd n False)) filter (p => (placed_kind p) == IsType)) > 0 =>
+          (declarations of t (sight_scope sg) (TrieEnd n False) [IsType] sp) give (c => callee head (sight_rows sg) c)
+        | otherwise => faults [error at ErrType sp "type '{w}'" "no type '{w}' in the scope of this file: declare it, or import the module that declares it (a name of more than one letter is a type, never a variable)"] HeadNone
+
+fn :: callee head Rows Callee => Head
+      callee head r (CallOne t) =  HeadType t (type arity r t) (type most r t)
+      callee head _ (CallAmong _) =  HeadNone
+
+-- A type symbol with its arguments, as a source writes it. A built-in type whose word means another
+-- type in the registry (`decl type word`: `Byte` and the other integer words are `Int`, `Float` is
+-- `Real`, `Unit` is `()`, `Actor` an agent) is that type; `Tensor` alone is a tensor of any element.
+-- A word that means itself is its row.
+fn :: applied Sight Vars Sym [Type] => Type Vars
+      applied sg vs t given =  (owner word (sight_rows sg) t) ->
+        | "" => (TCon t given, vs)
+        | w => meaning of sg vs t given w (decl type word w)
+
+fn :: meaning of Sight Vars Sym [Type] String RType => Type Vars
+      meaning of sg vs t given w (TyTensor _ _) =
+        v, af = fresh var vs
+        (TTensor t v [], af)
+      meaning of sg vs t given w meant =
+        | means itself meant w => (TCon t given, vs)
+        | otherwise => registry type sg vs meant
+
+-- Whether a built-in word means its own row: a word the registry gives no meaning (`TyVar` of
+-- itself), or the first word of a primitive type (`Int` of the integer words).
+fn :: means itself RType String => Bool
+      means itself (TyVar v) w =  v == w
+      means itself meant w =  (prim word meant) == Some w
+
+-- The word of the row of a primitive type of the registry: the first of the primitive types whose
+-- meaning it is (`prim type names`, `decl type word`).
+fn :: prim word RType => Maybe String
+      prim word t =  prim word in prim type names t
+
+fn :: prim word in [String] RType => Maybe String
+      prim word in [] _ =  Nothing
+      prim word in (w:ws) t =
+        | (decl type word w) == t => Some w
+        | otherwise => prim word in ws t
+
+-- A tensor: its element, each dimension a size or a variable (FR-COMP-022: `U8`, `Byte`, `U16` and
+-- `U32` are their own widths as an element).
+fn :: tensor type Sight Vars Span String [SType] [SDim] => Type Vars
+      tensor type sg vs sp w elem shp =  (decl type word w) ->
+        | TyTensor _ _ => (registry named sg w) ->
+          | Some t =>
+            e, af = element type sg vs sp elem
+            ds, fin = dims of af shp []
+            (TTensor t e ds, fin)
+          | Nothing => (TError, said vs (ice "sigs" sp "the registry has no row of the tensor '{w}'"))
+        | otherwise => (TError, said vs (error at ErrType sp "" "'{w}' takes no shape: a tensor is written with `[`, `Tensor[U8 * 4]`"))
+
+fn :: element type Sight Vars Span [SType] => Type Vars
+      element type sg vs sp elem =  elem ->
+        | ((SType _ (SNamed (w:[]))):[]) and is packed elem word w => packed type sg vs sp (decl elem word w)
+        | otherwise => run type sg vs sp elem
+
+-- A packed element is the row of its width, not `Int` (FR-COMP-022).
+fn :: packed type Sight Vars Span RType => Type Vars
+      packed type sg vs sp (TyVar w) =  (registry named sg w) ->
+        | Some t => (TCon t [], vs)
+        | Nothing => (TError, said vs (ice "sigs" sp "the registry has no row of the element '{w}'"))
+      packed type sg vs sp _ =  (TError, said vs (ice "sigs" sp "the registry gives a packed element no word of its own"))
+
+fn :: dims of Vars [SDim] [Dim] => [Dim] Vars
+      dims of vs [] acc =  (list reverse acc, vs)
+      dims of vs ((SDimNum n):tl) acc =  dims of vs tl ([DimSize n] :: acc)
+      dims of vs ((SDimWord w):tl) acc =
+        k, af = var number vs w
+        dims of af tl ([DimVar k] :: acc)
+
+-- ── The types of the registry ─────────────────────────────────
+
+-- A built-in type by the name of its row.
+fn :: registry named Sight String => Maybe Sym
+      registry named sg w =  decl keyed (sight_rows sg) (declared key "t" (Sym 0) [Word w])
+
+-- A type of the registry: each word of a type the type of that row of the built-ins (the words of
+-- the registry are meanings already: `U8` in a tensor is the packed byte), a word of one capital
+-- letter a variable; an unknown (`TyUnknown`) any type, a new variable; a name of a type with
+-- parameters written alone takes new variables.
+fn :: registry type Sight Vars RType => Type Vars
+      registry type sg vs TyUnit =  (TTuple [], vs)
+      registry type sg vs TyUnknown =  fresh var vs
+      registry type sg vs (TyList t) =
+        e, af = registry type sg vs t
+        (TCon (sight_list sg) [e], af)
+      registry type sg vs (TyTuple ts) =
+        hl, af = registry list sg vs ts []
+        (TTuple hl, af)
+      registry type sg vs (TyFun ps r) =
+        hl, af = registry list sg vs ps []
+        resx, fin = registry type sg af r
+        (TFun hl resx, fin)
+      registry type sg vs (TyTensor t shp) =
+        e, af = registry type sg vs t
+        ds, fin = dims of af (shp map (w => tensor dim w)) []
+        (registry named sg tensor type word) ->
+          | Some s => (TTensor s e ds, fin)
+          | Nothing => (TError, said fin (ice "sigs" (Span (File 0) 0 0) "the registry has no row of tensors"))
+      registry type sg vs (TyVariadic t) =  registry type sg vs t
+      registry type sg vs (TyVar w) =  registry word sg vs w []
+      registry type sg vs (TyCon w ts) =
+        hl, af = registry list sg vs ts []
+        registry word sg af w hl
+      registry type sg vs (TyOneOf _) =  (TError, said vs (ice "sigs" (Span (File 0) 0 0) "a type of the registry is one of several types"))
+      registry type sg vs (TyFault _) =  (TError, said vs (ice "sigs" (Span (File 0) 0 0) "a type of the registry could not be read"))
+      registry type sg vs t =  (prim word t) ->
+        | Some w => registry word sg vs w []
+        | Nothing => (TError, said vs (ice "sigs" (Span (File 0) 0 0) "a type of the registry has no row"))
+
+-- A dimension the registry writes: a number of digits is a size, a word a variable.
+fn :: tensor dim String => SDim
+      tensor dim w =
+        | (int to str (str to int w)) == w => SDimNum (str to int w)
+        | otherwise => SDimWord w
+
+fn :: fresh var Vars => Type Vars
+      fresh var vs =  (TVar (vars_next vs), vs with vars_next = (vars_next vs) + 1)
+
+-- A word of a type of the registry, with its arguments.
+fn :: registry word Sight Vars String [Type] => Type Vars
+      registry word sg vs w given =
+        | (str len w) == 1 => registry var vs w
+        | otherwise => (registry named sg w) ->
+          | Some t => registry applied sg vs t given (type arity (sight_rows sg) t)
+          | Nothing => (TError, said vs (ice "sigs" (Span (File 0) 0 0) "the registry writes the type '{w}', which it does not declare"))
+
+fn :: registry var Vars String => Type Vars
+      registry var vs w =
+        k, af = var number vs w
+        (TVar k, af)
+
+fn :: registry applied Sight Vars Sym [Type] Int => Type Vars
+      registry applied sg vs t [] n =
+        | n > 0 => fresh applied sg vs t n []
+        | otherwise => (TCon t [], vs)
+      registry applied sg vs t given _ =  (TCon t given, vs)
+
+fn :: fresh applied Sight Vars Sym Int [Type] => Type Vars
+      fresh applied sg vs t n acc =
+        | (list len acc) >= n => (TCon t (list reverse acc), vs)
+        | otherwise =>
+          v, af = fresh var vs
+          fresh applied sg af t n ([v] :: acc)
+
+-- A variable by its spelling: the number it has, or a new one.
+fn :: var number Vars String => Int Vars
+      var number vs w =  (key map find (vars_named vs) w) ->
+        | Some k => (k, vs)
+        | Nothing => (vars_next vs, vs with vars_named = key map put (vars_named vs) w (vars_next vs), vars_next = (vars_next vs) + 1)

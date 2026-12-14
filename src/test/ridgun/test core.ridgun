@@ -39,6 +39,7 @@ fn :: nm Sym => String
       nm (Sym 0) =  "Int"
       nm (Sym 1) =  "Maybe"
       nm (Sym 2) =  "Pair"
+      nm (Sym 4) =  "Tensor"
       nm (Sym n) =  "S{n}"
 
 fn :: tint => Type
@@ -78,7 +79,7 @@ fn :: types checks => Int
         a = same text (type as text nm tint) "Int" "a type with no argument"
         b = same text (type as text nm (TCon (Sym 1) [TCon (Sym 2) [tint, TVar 0]])) "Maybe (Pair Int v0)" "an argument with arguments, in parentheses"
         c = same text (type as text nm (TFun [tint, TCon (Sym 1) [tint]] (TTuple [tint, TError]))) "(Int (Maybe Int) => (Int, !))" "a function, a tuple, the error"
-        d = same text (type as text nm (TTensor (TCon (Sym 3) []) [DimSize 4, DimVar 0])) "Tensor[S3 * 4 * v0]" "a tensor and its dimensions"
+        d = same text (type as text nm (TTensor (Sym 4) (TCon (Sym 3) []) [DimSize 4, DimVar 0])) "Tensor[S3 * 4 * v0]" "a tensor and its dimensions"
         e = same texts [type as text nm (TMeta (At 3 1)), type as text nm (TMeta (OfLocal (Local 2)))] ["?3.1", "?l2"] "the two unknowns"
         f = same text (sig text nm (Sig [tint, TCon (Sym 1) [tint]] (Some tint) tint 0)) "Int (Maybe Int) Int... => Int" "a signature with a rest"
         g = same text (sig text nm (Sig [] Nothing tint 0)) "=> Int" "a signature with no parameter"

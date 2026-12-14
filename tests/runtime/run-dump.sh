@@ -7,7 +7,8 @@
 #              the comments; stage 3b prints the rows of every file the entry reaches, one a line
 #              with its number, module, owner, facts, body, what is written, its section and its
 #              place, then the sections with their imports and exports; stage 3c prints the scope
-#              of each section, its tiers and the words of its modules;
+#              of each section, its tiers and the words of its modules; stage 3d prints the
+#              signature of each row of the files, its template, its types, the type of a part;
 #   errors:    a file with a fault prints its tree and the diagnostic at its line and column, with
 #              status 1; a stage that has no dump is refused with the stages that have one, and a
 #              line without its stage or file is refused, each with status 2;
@@ -69,6 +70,17 @@ mine=$(printf '%s\n' "$scopes" | grep "^scope $c: ")
 case $mine in "scope $c: own main#$m; direct shapes#$s; exported ; builtin #0, prelude#"*"; words main=main#$m, shapes=shapes#$s") said=1 ;; *) said=0 ;; esac
 if [ "$rc" -eq 0 ] && [ "$said" -eq 1 ]; then ok "stage 3c prints the scope of each section: its tiers and the words of its modules"; else bad "stage 3c of two files: status $rc, got '$mine'"; fi
 
+signed=$(cd "$tmp" && timeout 20 "$ridgunc" dump --stage 3d m.ridgun 2>&1); rc=$?
+mine=$(printf '%s\n' "$signed" | awk -v m="$m" '{ n = substr($1, 2) + 0 } substr($1, 1, 1) == "#" && n >= m')
+want="#$t Pair: => Pair
+#$((m + 2)) Pair _ _: Int Int => Pair of Pair#$t
+#$((m + 3)) main: => ()
+#$h Shape: => Shape
+#$((m + 6)) Circle _: Real => Shape of Shape#$h
+#$((m + 7)) Square _: Real => Shape of Shape#$h
+#$((m + 8)) area _: Shape => Real"
+if [ "$rc" -eq 0 ] && [ "$mine" = "$want" ]; then ok "stage 3d prints the signature of each row of the files: its template with a hole for each parameter, its types, the type of each part"; else bad "stage 3d of two files: status $rc, got '$mine'"; fi
+
 # neighbours
 first=$(printf '%s\n' "$got" | sed -n 1p); prel=$(printf '%s\n' "$got" | grep -m1 ' @0:' | grep -v ' in #0 ')
 if [ "$first" = "#0 module  in #0 section 0 @0:0-0" ] && [ -z "$prel" ]; then ok "stage 3b prints the rows of the built-ins first, row 0 their module"; else bad "stage 3b: the first row is '$first', a row of the prelude stands before the built-ins: '$prel'"; fi
@@ -89,7 +101,7 @@ got=$(cd "$tmp" && timeout 20 "$ridgunc" dump --stage 2 b.ridgun 2>&1); rc=$?
 case $got in *'syntax error at b.ridgun:1:8: `)` is missing'*) said=1 ;; *) said=0 ;; esac
 if [ "$rc" -eq 1 ] && [ "$said" -eq 1 ]; then ok "a file with a fault prints the diagnostic at its line and column, with status 1"; else bad "a group never closed: status $rc, got '$got'"; fi
 got=$(cd "$tmp" && timeout 20 "$ridgunc" dump --stage 9 a.ridgun 2>&1); rc=$?
-case $got in *'stage 9 has no dump; the stages that have one: 2, 3b, 3c'*) said=1 ;; *) said=0 ;; esac
+case $got in *'stage 9 has no dump; the stages that have one: 2, 3b, 3c, 3d'*) said=1 ;; *) said=0 ;; esac
 if [ "$rc" -eq 2 ] && [ "$said" -eq 1 ]; then ok "a stage with no dump is refused with the stages that have one, status 2"; else bad "stage 9: status $rc, got '$got'"; fi
 got=$(cd "$tmp" && timeout 20 "$ridgunc" dump a.ridgun 2>&1); rc=$?
 case $got in *'ridgunc dump --stage <n> <file.ridgun>'*) said=1 ;; *) said=0 ;; esac

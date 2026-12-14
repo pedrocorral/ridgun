@@ -55,10 +55,12 @@ type Reading = end: TrieEnd, words: Int, fills: [Fill], next: Int
 fn :: no templates => Templates
       no templates =  Templates (key map put MapEmpty 0 (TrieNode MapEmpty Nothing [])) 1
 
--- The templates of every row but the modules (a module is named by a word in front of a name,
--- ADR-0028, and is no template of the trie), in the order of the rows.
-fn :: templates of Rows => Templates
-      templates of r =  templates from r 0 (no templates)
+-- The templates of the types, in the order of the rows: the template of a type is its name, whole
+-- at 3b, and stage 3d reads the names of types by them. Every other row but the modules (a module is
+-- named by a word in front of a name, ADR-0028, and is no template of the trie) enters at 3d, when
+-- its holes are known (front/meaning/sigs, `signed templates`).
+fn :: type templates Rows => Templates
+      type templates r =  templates from r 0 (no templates)
 
 fn :: templates from Rows Int Templates => Templates
       templates from r k t =
@@ -66,7 +68,9 @@ fn :: templates from Rows Int Templates => Templates
         | otherwise => templates from r (k + 1) (templates row t k (decl at r (Sym k)))
 
 fn :: templates row Templates Int (Maybe Decl) => Templates
-      templates row t k (Some d) =  enter kind t (Sym k) (decl_kind d) (decl_module d) (decl_words d)
+      templates row t k (Some d) =  (decl_kind d) ->
+        | IsType => enter kind t (Sym k) IsType (decl_module d) (decl_words d)
+        | otherwise => t
       templates row t _ Nothing =  t
 
 fn :: enter kind Templates Sym SymKind Sym [Slot] => Templates

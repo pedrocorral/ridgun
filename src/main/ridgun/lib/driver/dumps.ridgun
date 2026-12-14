@@ -22,6 +22,8 @@ import front.meaning.rowsdump
 import front.meaning.template
 import front.meaning.scope
 import front.meaning.scopedump
+import front.meaning.sigs
+import front.meaning.sigsdump
 
 -- What a dump gives: the files it read, by number from `dumped_from` (each its path and its text,
 -- for the places of the diagnostics), and the text printed with the diagnostics.
@@ -29,7 +31,7 @@ type Dumped = dumped_from: Int, dumped_files: [(String, String)], dumped_out: Ou
 
 -- The stages that have a dump: its number, and the reading and printing of one file.
 fn :: stage dumps => [(String, (RgWorld String String => Dumped))]
-      stage dumps =  [("2", (w path src => surface dump path src)), ("3b", (w path src => rows dump w path src)), ("3c", (w path src => scopes dump w path src))]
+      stage dumps =  [("2", (w path src => surface dump path src)), ("3b", (w path src => rows dump w path src)), ("3c", (w path src => scopes dump w path src)), ("3d", (w path src => signatures dump w path src))]
 
 -- Stage 2: S of the entry, file 1, each node with its place, then the places of the comments.
 fn :: surface dump String String => Dumped
@@ -63,5 +65,15 @@ fn :: scopes dump RgWorld String String => Dumped
       scopes dump w path src =
         got = files w (prelude source) path src
         r = declare files (value got)
-        s = scopes of (value got) r (templates of r)
+        s = scopes of (value got) r
         Dumped 0 ((value got) map (l => (loaded_path l, loaded_text l))) (faults ((diags got) :: (list reverse (rows_diags r)) :: (diags s)) (printed scopes r (value s)))
+
+-- Stage 3d: the signature of every row of every file the graph of the entry reaches, with the
+-- diagnostics of 3a to 3d.
+fn :: signatures dump RgWorld String String => Dumped
+      signatures dump w path src =
+        got = files w (prelude source) path src
+        r = declare files (value got)
+        s = scopes of (value got) r
+        sd = signatures of r (value s) (type templates r)
+        Dumped 0 ((value got) map (l => (loaded_path l, loaded_text l))) (faults ((diags got) :: (list reverse (rows_diags r)) :: (diags s) :: (diags sd)) (printed signatures r (value sd)))

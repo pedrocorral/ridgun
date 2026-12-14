@@ -30,6 +30,7 @@ import front.meaning.core
 import front.meaning.declare
 import front.meaning.template
 import front.meaning.scope
+import front.meaning.sigs
 
 fn :: check Bool String => Int
       check True _ =  0
@@ -50,15 +51,16 @@ fn :: map of [(String, String)] (KeyMap String String) => KeyMap String String
       map of ((p, t):ps) acc =  map of ps (key map put acc p t)
 
 -- The program of a world of the pairs given, the entry `main.ridgun`, read to its scopes.
-type Read = read_rows: Rows, read_scopes: KeyMap Int Scope, read_diags: [Diag]
+type Read = read_rows: Rows, read_scopes: KeyMap Int Scope, read_templates: Templates, read_diags: [Diag]
 
 fn :: read in [(String, String)] => Read
       read in pairs =
         m = map of pairs MapEmpty
         loaded = files (rg world (p => key map find m (normal path p)) (x => []) "/p" "/home/u" Nothing) "-- the prelude\nfn :: twice Int => Int\n      twice x =  x + x\n" "main.ridgun" (text at m "main.ridgun")
         r = declare files (value loaded)
-        s = scopes of (value loaded) r (templates of r)
-        Read r (value s) ((diags loaded) :: (rows_diags r) :: (diags s))
+        s = scopes of (value loaded) r
+        sd = signatures of r (value s) (type templates r)
+        Read r (value s) (signed_templates (value sd)) ((diags loaded) :: (rows_diags r) :: (diags s))
 
 -- The scope of the section a row of a function was declared in.
 fn :: scope of fn Read [Slot] => Maybe Scope
@@ -93,18 +95,18 @@ fn :: fill text Rows Trie Fill => String
 -- The readings of items in the scope of the section of a function.
 fn :: readings in Read [Slot] [Item] => [String]
       readings in rd words items =  (scope of fn rd words) ->
-        | Some s => (readings (trie for s Nothing) items) map (x => reading line (trie for s Nothing) (read_rows rd) x)
+        | Some s => (readings (trie for (read_templates rd) s Nothing) items) map (x => reading line (trie for (read_templates rd) s Nothing) (read_rows rd) x)
         | Nothing => ["no scope"]
 
 -- The declaration a reading of a whole row ends on, by the tiers.
 fn :: declared in Read [Slot] [Item] => [String]
       declared in rd words items =  (scope of fn rd words) ->
-        | Some s => (readings (trie for s Nothing) items) filter (x => (next x) == (list len items)) map (x => callee line rd s x)
+        | Some s => (readings (trie for (read_templates rd) s Nothing) items) filter (x => (next x) == (list len items)) map (x => callee line rd s x)
         | Nothing => ["no scope"]
 
 fn :: callee line Read Scope Reading => String
       callee line rd s x =
-        answer = declarations of s (end x) [IsFn, IsCtor] (Span (File 1) 0 0)
+        answer = declarations of (trie for (read_templates rd) s Nothing) s (end x) [IsFn, IsCtor] (Span (File 1) 0 0)
         (callee text (read_rows rd) (value answer)) + (str join ((diags answer) map (d => " said: " + (diag_text d))) "")
 
 fn :: callee text Rows Callee => String
@@ -182,7 +184,7 @@ fn :: alias world => [(String, String)]
 
 fn :: word in Read [Slot] String => String
       word in rd words x =  (scope of fn rd words) ->
-        | Some s => (module of word s x) -> | Some m => module text (read_rows rd) m | Nothing => "none"
+        | Some s => (module of word (read_rows rd) s [x]) -> | Some m => module text (read_rows rd) m | Nothing => "none"
         | Nothing => "no scope"
 
 fn :: e14 => Int

@@ -67,14 +67,14 @@ type SPart = SVariant Span String [SType] | SField Span [String] String Bool [ST
 
 -- A type as written. Types side by side are kept side by side: whether `Out A` is one type with its
 -- argument or two types depends on the parameters of `Out`, which stage 3 knows (ADR-0031, FR-COMP-013;
--- docs/compiler/ASSUMPTIONS.md A16). `SNamed`: a name, with its module when written (`d.Config`).
+-- docs/compiler/ASSUMPTIONS.md A16). `SNamed`: the words of a name, the word of its module first when written (`d.Config` is `d`, `Config`).
 -- `SListOf`, `SGroupOf`: the types inside `[ ]` and `( )`. `STupleOf`: the parts of `( , )` or `[ , ]`.
 -- `SFunOf`: `(A B => C)`. `STensorOf`: a name with a shape, `Tensor[U32 * 4]`: the name as written, the
 -- element and the dimensions.
 -- `SRest`: `Int...`. `STypeError`: a token that cannot start a type, said in its `Diag`.
 type SType = st_at: Span, st_is: STypeKind
 
-type STypeKind = SNamed String | SListOf [SType] | SGroupOf [SType] | STupleOf [[SType]] | SFunOf [SType] [SType] | STensorOf String [SType] [SDim] | SRest SType | STypeError Diag
+type STypeKind = SNamed [String] | SListOf [SType] | SGroupOf [SType] | STupleOf [[SType]] | SFunOf [SType] [SType] | STensorOf String [SType] [SDim] | SRest SType | STypeError Diag
 
 type SDim = SDimNum Int | SDimWord String
 

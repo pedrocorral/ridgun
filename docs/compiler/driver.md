@@ -131,10 +131,11 @@ Facts from the comment: the cache is in the cache folder of the user, not in `/t
 | Function | What it does | Notes |
 |---|---|---|
 | `Dumped` | What a dump gives: the files it read from `dumped_from` (path and text, for the places of the diagnostics) and the text with the diagnostics. | 1.1.68.66: a stage after 3a reads every file the entry reaches, so the dump says which. |
-| `stage dumps` | The stages that have a dump: its number and its reading and printing of the entry, in the world the driver gives (`RgWorld`). | Three rows: stage 2, stage 3b (1.1.68.66), stage 3c (1.1.68.67). |
+| `stage dumps` | The stages that have a dump: its number and its reading and printing of the entry, in the world the driver gives (`RgWorld`). | Four rows: stage 2, stage 3b (1.1.68.66), stage 3c (1.1.68.67), stage 3d (1.1.68.68). |
 | `surface dump` | Stage 2: S of the entry, file 1, with the place of each node and comment (`dump file placed`), and the diagnostics of stages 1a to 2. |  |
 | `rows dump` | Stage 3b: the rows of every file the graph of the entry reaches (`files`, then `declare files`), printed by `printed rows`, with the diagnostics of 3a and 3b; the files from 0, the prelude first. | 1.1.68.66, TASK-0188. |
 | `scopes dump` | Stage 3c: the scope of every section of every file the graph of the entry reaches, printed by `printed scopes`, with the diagnostics of 3a, 3b and 3c. | 1.1.68.67, TASK-0189. |
+| `signatures dump` | Stage 3d: the signature of every row of the sources the graph of the entry reaches, printed by `printed signatures` (front/meaning/sigsdump), with the diagnostics of 3a to 3d. | 1.1.68.68, TASK-0190. |
 | `printer of` | The printer of a stage by its number; none for a stage with no dump. |  |
 | `dumped stages` | The numbers of the stages that have a dump, for the words of a refusal. |  |
 | `reading of` (ridgunc/main) | The entry read from the world of the disk and given to the printer; nothing when it is not there. | 1.1.68.66: up to then the dump read the file with `read file`, which gives "" for a path that is not there. |

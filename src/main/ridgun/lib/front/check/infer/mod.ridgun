@@ -20,6 +20,7 @@ module :: infer
 
 import common.map
 import common.ast
+import common.builtins
 import front.check.infer.walk
 type IType = IMeta Int | IVar String | ICon String [IType] | IFun [IType] IType
 
@@ -274,16 +275,11 @@ fn :: unify walked IType IType ISolve => ISolve
         | otherwise => mismatch (IFun ps r) (IFun qs q) sol
       unify walked a b sol =  mismatch a b sol
 
--- The last parameters of a built-in type that a written type may leave out: what an agent keeps
--- (`Agent In Out`, its state; builtins `agent ty`). Such a type holds an agent that keeps
--- anything; `unify list` stops at the shorter list. Not chosen: a new unknown for the state of
--- each `Agent In Out` that is read, which would make an agent given as a parameter keep a type
--- that agrees with any use of its state; and a third parameter that must be written, which would
--- stop every program that writes `Agent In Out`.
-fn :: left out of String => Int
-      left out of "Agent" =  1
-      left out of _ =  0
-
+-- A type that leaves out its last parameters (`left out of`, builtins) holds a value that has
+-- anything for them; `unify list` stops at the shorter list. Not chosen: a new unknown for the
+-- state of each `Agent In Out` that is read, which would make an agent given as a parameter keep a
+-- type that agrees with any use of its state; and a third parameter that must be written, which
+-- would stop every program that writes `Agent In Out`.
 -- States that `a` and `b` are one type.
 fn :: unify IType IType ISolve => ISolve
       unify a b sol =  unify walked (walk unknown a sol) (walk unknown b sol) sol

@@ -3,3 +3,4 @@
 # same lines; a row whose diagnostics are gone is deleted with the change that removed them.
 src/test/ridgun/strings.ridgun	does not build: 12 bindings at the level of the file with no signature (`name = "Ridgun"`), refused by the old reader at the same lines ("unknown or invalid top-level declaration")
 src/test/ridgun/tensors.ridgun	does not build: 16 bindings and clauses at the level of the file with no signature, refused by the old reader there (19 such errors), with its type errors
+src/main/ridgun/lib/front/check/infer/walk.ridgun	does not build alone: a file of module `infer` whose types (`IType`, `ISolve`) are declared in front/check/infer/mod.ridgun, the other file of its module, which imports it and is not reached from it; the old reader stops there too ("the type 'ISolve' is declared nowhere")

@@ -63,3 +63,4 @@
 | `TS-COMP-062-the-graph-of-files-reads-each-file-once-in-the-order-it-is-reached.md` | the graph of files of stage 3a: each file once, the prelude first, in the order first reached; the search of an import; growing as the files | you change `files` or `closure from` |
 | `TS-COMP-063-the-symbols-one-row-for-each-declaration-the-built-ins-first.md` | stage 3b, the symbols: one row for each declaration, constructor, field and module, the built-ins first; a type declared twice said (E84) |
 | `TS-COMP-064-the-scopes-the-tiers-of-each-section-one-trie-of-templates.md` | stage 3c, the scopes: the tiers of each section, one trie of templates, the readings of a row |
+| `TS-COMP-065-the-signatures-each-written-type-read-once-in-its-scope.md` | stage 3d, the signatures: each written type read once in the scope of its section, types alone and by the patterns, the state of an agent, a module of the program by its word |

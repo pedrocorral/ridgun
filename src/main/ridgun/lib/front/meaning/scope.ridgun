@@ -32,8 +32,9 @@ import front.meaning.template
 type Tier = TierOwn | TierDirect | TierExported | TierBuiltin
 
 -- The scope of a section: the tier of each module it sees, by the number of the module; the module
--- each word in front of a name names; the templates of the program.
-type Scope = scope_tiers: KeyMap Int Tier, scope_seen: KeyMap Int Bool, scope_words: KeyMap String Int, scope_templates: Templates
+-- each word in front of a name names. The templates of the program are one value beside the scopes
+-- (`trie for`).
+type Scope = scope_tiers: KeyMap Int Tier, scope_seen: KeyMap Int Bool, scope_words: KeyMap String Int
 
 -- What 3c knows of the program while it makes the scopes: the imports by their place, the number
 -- of each file by its path, the module of each file, the imports of each module, the modules each
@@ -43,12 +44,12 @@ type Known = known_imports: KeyMap String Imported, known_files: KeyMap String I
 -- ── The line of the stage ─────────────────────────────────────
 
 -- The scope of every section, by its number, and what was said of the imports and the exports.
-fn :: scopes of [Loaded] Rows Templates => Out (KeyMap Int Scope)
-      scopes of files r t =
+fn :: scopes of [Loaded] Rows => Out (KeyMap Int Scope)
+      scopes of files r =
         k0 = Known (imports by place files) (files by path files) (file modules r) (brought by module r) MapEmpty
         offers = offers of r k0
         k = k0 with known_offers = value offers
-        made = (sections in order r) map (sec => section scope r k t sec)
+        made = (sections in order r) map (sec => section scope r k sec)
         faults ((diags offers) :: (made fold (acc o => acc :: (diags o)) [])) (made fold (acc o => scope put acc (value o)) MapEmpty)
 
 fn :: scope put (KeyMap Int Scope) (Int, Scope) => KeyMap Int Scope
@@ -179,8 +180,8 @@ fn :: brought put (KeyMap Int [Brought]) Sym Brought => KeyMap Int [Brought]
 
 -- The scope of a section: the tiers put from the last to the first, so the first tier of a module
 -- is the one it keeps; the words of its modules and of its aliases.
-fn :: section scope Rows Known Templates (Int, Section) => Out (Int, Scope)
-      section scope r k t (n, sec) =
+fn :: section scope Rows Known (Int, Section) => Out (Int, Scope)
+      section scope r k (n, sec) =
         named = (section brought r sec) map (b => brought module r k b)
         direct = named fold (acc nb => direct of acc nb) []
         offered = closure from direct (m => sym number m) (_ m => m) (m => offers by k m)
@@ -190,7 +191,7 @@ fn :: section scope Rows Known Templates (Int, Section) => Out (Int, Scope)
         seen = ([section_module sec] :: direct :: offered :: (builtin modules r)) fold (acc m => seen put acc m) MapEmpty
         words = named fold (acc nb => word put r acc nb) (module word put r MapEmpty (section_module sec) "")
         said = (list take named (list len (section_brought sec))) fold (acc nb => brought said acc nb) []
-        faults said (n, Scope tiers seen words t)
+        faults said (n, Scope tiers seen words)
 
 -- An import of a section with the module it names.
 type BroughtModule = bm_import: Brought, bm_named: Named
@@ -248,26 +249,42 @@ fn :: named word (KeyMap String Int) [Slot] Int => KeyMap String Int
 
 -- ── Asking a scope ────────────────────────────────────────────
 
--- The trie a walk reads: every module the scope sees, or the module a word in front of a name names.
-fn :: trie for Scope (Maybe Sym) => Trie
-      trie for s Nothing =  Trie (scope_templates s) (scope_seen s)
-      trie for s (Some (Sym m)) =  Trie (scope_templates s) (key map put MapEmpty m True)
+-- The trie a walk reads: the templates of the program as the scope sees them, every module it sees,
+-- or the module a word in front of a name names.
+fn :: trie for Templates Scope (Maybe Sym) => Trie
+      trie for t s Nothing =  Trie t (scope_seen s)
+      trie for t _ (Some (Sym m)) =  Trie t (key map put MapEmpty m True)
 
 -- The module a word in front of a name names in the scope, if any.
-fn :: module of word Scope String => Maybe Sym
-      module of word s w =  (key map find (scope_words s) w) ->
+fn :: module of word Rows Scope [String] => Maybe Sym
+      module of word r s ws =  (key map find (scope_words s) (str join ws " ")) ->
         | Some m => Some (Sym m)
-        | Nothing => Nothing
+        | Nothing => program module r ws
 
--- The declarations of a name: of the kinds the reader takes, in the first tier that has one.
+-- A module of the program by its words: from another module its names are written with its word in
+-- front, where no import of the section brings it (FR-COMP-012 point 3).
+fn :: program module Rows [String] => Maybe Sym
+      program module r ws =  (module line of (str join ws "/")) ->
+        | ModNotWords => Nothing
+        | line => decl keyed r (module key line)
+
+-- The declarations of a name where a walk of trie t ended: of the kinds the reader takes, of the
+-- modules the trie sees, in the first tier that has one.
 -- Several there are one name shared when the language lets their kind share it (constructors of
 -- several types, fields of several records), else two declarations of one name in one tier: said
 -- at the name (ADR-0031 rule 4).
-fn :: declarations of Scope TrieEnd [SymKind] Span => Out Callee
-      declarations of s e kinds sp =
-        here = (node_ends (node of (scope_templates s) (end_node e))) filter (p => (placed_subject p) == (end_subject e) and (wanted kind kinds (placed_kind p)))
+fn :: declarations of Trie Scope TrieEnd [SymKind] Span => Out Callee
+      declarations of t s e kinds sp =
+        here = (seen ends t e) filter (p => wanted kind kinds (placed_kind p))
         first = tier order fold (acc tier => first tier s here tier acc) []
-        chosen first sp
+        chosen (tiered or named first here) sp
+
+-- The declarations of the first tier that has the name; with the word of a module in front of it,
+-- the trie sees that module alone, which may be out of the tiers of the section (FR-COMP-012 point
+-- 3): its declarations are those of the module.
+fn :: tiered or named [Placed] [Placed] => [Placed]
+      tiered or named [] here =  here
+      tiered or named first _ =  first
 
 fn :: wanted kind [SymKind] SymKind => Bool
       wanted kind ks k =  list len (ks filter (x => x == k)) > 0

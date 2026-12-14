@@ -308,15 +308,15 @@ fn :: writes mut [String] => Bool
 -- ── The built-ins ─────────────────────────────────────────────
 
 -- Row 0 is the module of the built-ins (no words: no file names it); then the primitive types, the
--- declared and the undeclared built-in types with their constructors, the constructors of `Bool`, and
--- the built-in functions, each a row of the registry (common/builtins).
+-- declared and the undeclared built-in types with their constructors, the type of lists, the
+-- constructors of `Bool`, and the built-in functions, each a row of the registry (common/builtins).
 fn :: builtin rows => Rows
       builtin rows =
         e = empty rows
         r0 = add decl e (Decl IsModule [] (Sym 0) OwnerNone BodySource (no attrs) nowhere WrittenModule (rows_section e))
         r1 = (prim type names) fold (q n => builtin type row q n) r0
         r2 = (builtin typedefs) fold (q d => builtin typedef q d) r1
-        r3 = (undeclared runtime types) fold (q n => builtin type row q n) r2
+        r3 = builtin type row ((undeclared runtime types) fold (q n => builtin type row q n) r2) list type word
         r4 = (prim ctor rows) fold (q c => builtin prim ctor q c) r3
         registry fns (builtin fn rows) 0 r4
 

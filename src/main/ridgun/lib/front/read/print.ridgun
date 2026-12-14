@@ -184,7 +184,7 @@ fn :: p dims [SDim] [Piece] => [Piece]
 
 fn :: p type SType [Piece] => [Piece]
       p type (SType at k) acc =  k ->
-        | SNamed n => mark n acc
+        | SNamed n => mark (str join n ".") acc
         | SListOf tys => mark "]" (p types tys "" (mark "[" acc))
         | SGroupOf tys => mark ")" (p types tys "" (mark "(" acc))
         | STupleOf parts => mark ")" (p type groups parts "" (mark "(" acc))
