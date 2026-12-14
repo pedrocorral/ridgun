@@ -30,6 +30,7 @@ What the walk knows of a node is `Visit = Open Int | Done`: a node not in the ma
 | Function | Line | What it does | Notes |
 |---|---|---|---|
 | `closure from` | 115 | The values of the nodes reached from the roots, in the order first reached. | Each node made once, each edge followed once; the keys seen are a level tree: (nodes + edges) × log nodes. |
-| `reach from` | 118 | The walk: a node whose key is seen is passed over; else its value is made with the next number and the nodes it leads to go first. | |
+| `closure beyond` | 119 | The same walk past nodes made before: their keys are seen, and the numbers go on (the graph of files, once the packages answer what the project does not have). | 1.1.68.62 |
+| `reach from` | 122 | The walk: a node whose key is seen is passed over; else its value is made with the next number and the nodes it leads to go first. | |
 
 Tests: src/test/ridgun/test files.ridgun (through `files`), tests/runtime/run-files.sh (a chain of n files, linear).

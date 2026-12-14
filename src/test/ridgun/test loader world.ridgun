@@ -25,11 +25,11 @@ fn :: files of [(String, String)] (KeyMap String String) => KeyMap String String
       files of [] acc =  acc
       files of ((p, t):rest) acc =  files of rest (key map put acc p t)
 
-fn :: world of [(String, String)] [(String, [String])] String => RgWorld
+fn :: world of [(String, String)] [(String, [String])] (Maybe String) => RgWorld
       world of fs ds build =
         fm = files of fs MapEmpty
         dm = folders of ds MapEmpty
-        rg world (p => key map get fm p "") (d => key map get dm d []) "/w" "/h" build
+        rg world (p => key map find fm p) (d => key map get dm d []) "/w" "/h" build
 
 fn :: folders of [(String, [String])] (KeyMap String [String]) => KeyMap String [String]
       folders of [] acc =  acc
@@ -72,26 +72,26 @@ fn :: chain [(String, String)] Int Int => [(String, String)]
 
 fn :: main => ()
       main =  (cli args) ->
-        | (_:n:_) => echo (int to str (list len (load program (world of ([("/w/main.ridgun", "import m1\nfn :: main => ()\n      main =  echo (f1 1)\n")] :: (chain [] 1 (str to int n))) [] "") "/w/main.ridgun")))
+        | (_:n:_) => echo (int to str (list len (load program (world of ([("/w/main.ridgun", "import m1\nfn :: main => ()\n      main =  echo (f1 1)\n")] :: (chain [] 1 (str to int n))) [] Nothing) "/w/main.ridgun")))
         | otherwise => unit checks
 
 fn :: unit checks => ()
       unit checks =
-        w1 = world of [("/w/main.ridgun", main source), ("/w/util.ridgun", util source)] [] ""
+        w1 = world of [("/w/main.ridgun", main source), ("/w/util.ridgun", util source)] [] Nothing
         p1 = paths (load program w1 "/w/main.ridgun")
         e1 = assert true ((str join p1 ",") == "<module prelude>,/w/util.ridgun,/w/main.ridgun") "the prelude, the module, then the entry: {str join p1 ", "}"
         e2 = assert true ((list len (load program w1 "/w/none.ridgun")) == 0) "an entry the world does not have is no program"
-        lost = load program (world of [("/w/main.ridgun", "import nowhere\nfn :: main => ()\n      main =  ()\n")] [] "") "/w/main.ridgun"
+        lost = load program (world of [("/w/main.ridgun", "import nowhere\nfn :: main => ()\n      main =  ()\n")] [] Nothing) "/w/main.ridgun"
         e3 = assert true ((str join (targets lost) ",") == "" and (list len (targets lost)) == 1 and (list len lost) == 2) "an import found nowhere names no file"
-        hid = load program (world of [("/w/main.ridgun", "import pk.tool\nfn :: main => ()\n      main =  ()\n"), (".stable/deps/pk/src/main/ridgun/lib/tool.ridgun", "module :: tool\n")] [(".stable/deps", ["pk"])] "fn :: dependencies => [String]\n      dependencies =  []\n") "/w/main.ridgun"
+        hid = load program (world of [("/w/main.ridgun", "import pk.tool\nfn :: main => ()\n      main =  ()\n"), (".stable/deps/pk/src/main/ridgun/lib/tool.ridgun", "module :: tool\n")] [(".stable/deps", ["pk"])] (Some "fn :: dependencies => [String]\n      dependencies =  []\n")) "/w/main.ridgun"
         e4 = assert true (any has (messages hid) "the package 'pk', which build.ridgun does not list") "in a project, a module of a package not listed is named with its package: {str join (messages hid) " | "}"
-        two = world of [("/w/main.ridgun", "import a\nimport b\nfn :: main => ()\n      main =  ()\n"), ("/w/a.ridgun", "module :: a\nimport util\n"), ("/w/b.ridgun", "module :: b\nimport util\n"), ("/w/util.ridgun", util source)] [] ""
+        two = world of [("/w/main.ridgun", "import a\nimport b\nfn :: main => ()\n      main =  ()\n"), ("/w/a.ridgun", "module :: a\nimport util\n"), ("/w/b.ridgun", "module :: b\nimport util\n"), ("/w/util.ridgun", util source)] [] Nothing
         p2 = paths (load program two "/w/main.ridgun")
         e5 = assert true ((list len (p2 filter (p => p == "/w/util.ridgun"))) == 1 and (list len p2) == 5) "a file imported by two files is read once: {str join p2 ", "}"
-        rel = world of [("main.ridgun", "import util\nimport \"/w/util.ridgun\"\nfn :: main => ()\n      main =  ()\n"), ("./util.ridgun", util source), ("util.ridgun", util source), ("/w/util.ridgun", util source)] [] ""
+        rel = world of [("main.ridgun", "import util\nimport \"/w/util.ridgun\"\nfn :: main => ()\n      main =  ()\n"), ("./util.ridgun", util source), ("util.ridgun", util source), ("/w/util.ridgun", util source)] [] Nothing
         p3 = paths (load program rel "main.ridgun")
         e6 = assert true ((list len p3) == 3) "a relative and an absolute path to one file are one file, keyed from the working folder: {str join p3 ", "}"
-        home = load program (world of [("/w/main.ridgun", "import hlib\nfn :: main => ()\n      main =  ()\n"), ("/h/.omni/lib/hlib.ridgun", "module :: hlib\n")] [] "") "/w/main.ridgun"
+        home = load program (world of [("/w/main.ridgun", "import hlib\nfn :: main => ()\n      main =  ()\n"), ("/h/.omni/lib/hlib.ridgun", "module :: hlib\n")] [] Nothing) "/w/main.ridgun"
         e7 = assert true (list contains (paths home) "/h/.omni/lib/hlib.ridgun") "outside a project a package is found in the home folder of the world: {str join (paths home) ", "}"
         report (e1 + e2 + e3 + e4 + e5 + e6 + e7)
 

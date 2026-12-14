@@ -113,7 +113,11 @@ fn :: closed [Int] (KeyMap Int Visit) => KeyMap Int Visit
 -- file writes) is made once. Each node is made once and each edge followed once; the set of the
 -- keys seen is a level tree, so the cost is the nodes and the edges times the logarithm of the nodes.
 fn :: closure from [N] (N => K) (Int N => V) (V => [N]) => [V]
-      closure from roots key make next =  list reverse (reach from roots key make next MapEmpty 0 [])
+      closure from roots key make next =  closure beyond roots key make next MapEmpty 0
+
+-- The same walk past nodes made before: their keys are seen, and the numbers go on from `count`.
+fn :: closure beyond [N] (N => K) (Int N => V) (V => [N]) (KeyMap K Bool) Int => [V]
+      closure beyond roots key make next seen count =  list reverse (reach from roots key make next seen count [])
 
 fn :: reach from [N] (N => K) (Int N => V) (V => [N]) (KeyMap K Bool) Int [V] => [V]
       reach from [] _ _ _ _ _ acc =  acc

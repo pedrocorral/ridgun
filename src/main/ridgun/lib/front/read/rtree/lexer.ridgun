@@ -12,6 +12,7 @@
 -- @implements FR-COMP-039
 -- ============================================================
 import common.ast
+import common.names
 module :: rlexer
 
 -- An open level: options of `|` or of `||` with the column of their line, True when their first `|`
@@ -586,11 +587,6 @@ fn :: line start at String Int => Int
         | (str char at src (pos - 1)) == 10 => pos
         | otherwise => line start at src (pos - 1)
 
-fn :: line end at String Int Int => Int
-      line end at src pos len =
-        | pos >= len => len
-        | (str char at src pos) == 10 => pos
-        | otherwise => line end at src (pos + 1) len
 
 -- ── What a line of a file starts (the reader of imports) ── A declaration starts at column 0 (docs/lang/spec.md: "starts at column 0"), and
 -- only in the shape of its declaration, because a clause may start with any word of a name, at column 0 too

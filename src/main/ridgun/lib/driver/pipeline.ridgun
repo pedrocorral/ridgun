@@ -30,7 +30,18 @@ import back.out.elf64
 -- the reading, the stage does no I/O). The two folders and the build file are read once a load; up to
 -- 1.1.68.29 the loader read them itself.
 fn :: disk world => RgWorld
-      disk world =  rg world (p => read file p) (d => list dir d) (sys getcwd) home folder (read file "build.ridgun")
+      disk world =  rg world (p => disk text p) (d => list dir d) (sys getcwd) home folder (disk text "build.ridgun")
+
+-- The text of a file of the disk, or none when no entry of that path is there or it is a folder; an
+-- empty file is a file.
+fn :: disk text String => Maybe String
+      disk text p =  disk entry p (file lstat p)
+
+-- What `file lstat` says of a path (FR-VM-002): whether an entry is there, and its kind.
+fn :: disk entry String (Bool, String, Int, Int, Int, String, String, Int, String) => Maybe String
+      disk entry _ (False, _, _, _, _, _, _, _, _) =  Nothing
+      disk entry _ (_, "dir", _, _, _, _, _, _, _) =  Nothing
+      disk entry p _ =  Some (read file p)
 
 -- The home folder: `HOME`, else `USERPROFILE` (Windows).
 fn :: home folder => String

@@ -7,9 +7,17 @@
 --               in the order they are first reached, through a cycle and through two imports of one
 --               file; the file each import names, at its place;
 --   neighbours: `import prelude` adds no edge; an import found nowhere is no error at this stage;
---               a path written with `/`;
---   errors:     an import two packages have, at the import; a bundle, which the graph does not
---               open; a file that does not read gives the diagnostics of S;
+--               a path written with `/`; a bundle of form 2 leads to every file it holds, the own
+--               file first, and an import of one of them by another is no new edge; a bundle of
+--               form 1 (the imports written beside the text, at the start of the file); a bundle
+--               with no header is one file; an import of a file of the project that the project
+--               does not have: a module a file of the project declares (a module line, or the stem
+--               of a file with none) is no file, even one two packages have; else the packages
+--               answer it once the files of the project are read, and their files come after; an
+--               empty file is a file: it is read, and the search does not go on to a later
+--               candidate of that name; an empty build.ridgun makes a project;
+--   errors:     an import two packages have, at the import, also when the file of one is empty; a bundle that holds no file; a file
+--               that does not read gives the diagnostics of S;
 --   targets:    tests/runtime/run-files.sh builds these checks for LLVM and for the x86-64 encoder.
 -- Mode `<n>`: a chain of n files, each importing the next; prints the number of files read
 -- (tests/runtime/run-files.sh measures its growth).
@@ -47,13 +55,18 @@ fn :: dirs of [(String, [String])] (KeyMap String [String]) => KeyMap String [St
       dirs of [] acc =  acc
       dirs of ((d, es):ds) acc =  dirs of ds (key map put acc d es)
 
--- A world outside a project (no build.ridgun) whose files are the pairs and whose folders list the
--- entries given; the entry is `main.ridgun`.
+-- A world whose files are the pairs (an empty text an empty file) and whose folders list the entries
+-- given, outside a project (no build.ridgun); a path is read as written once (`normal path`: `./a`
+-- is `a`), as on a disk; the entry is `main.ridgun`.
 fn :: run in [(String, String)] [(String, [String])] => Out [Loaded]
-      run in pairs dirs =
+      run in pairs dirs =  run built pairs dirs Nothing
+
+-- The same in a project whose `build.ridgun` is the text given.
+fn :: run built [(String, String)] [(String, [String])] (Maybe String) => Out [Loaded]
+      run built pairs dirs build =
         m = map of pairs MapEmpty
         d = dirs of dirs MapEmpty
-        files (rg world (p => text at m p) (x => list at d x) "/p" "/home/u" "") "-- the prelude\n" "main.ridgun" (text at m "main.ridgun")
+        files (rg world (p => key map find m (normal path p)) (x => list at d (normal path x)) "/p" "/home/u" build) "-- the prelude\n" "main.ridgun" (text at m "main.ridgun")
 
 fn :: run [(String, String)] => Out [Loaded]
       run pairs =  run in pairs []
@@ -61,6 +74,17 @@ fn :: run [(String, String)] => Out [Loaded]
 -- Each file as `<number> <path>`.
 fn :: read of (Out [Loaded]) => [String]
       read of o =  (value o) map (l => "{file number (loaded_file l)} {loaded_path l}")
+
+-- What is said of the package that hides the first import of the entry, or `none`.
+fn :: hidden of (Out [Loaded]) => [String]
+      hidden of o =  flat imports ((value o) filter (l => (file number (loaded_file l)) == 1)) (i => hidden text (imported_hidden i))
+
+fn :: flat imports [Loaded] (Imported => String) => [String]
+      flat imports ls f =  ls fold (acc l => acc :: ((loaded_imports l) map (i => f i))) []
+
+fn :: hidden text (Maybe String) => String
+      hidden text (Some t) =  t
+      hidden text Nothing =  "none"
 
 fn :: said (Out [Loaded]) => [String]
       said o =  (diags o) map (d => "{file number (span_file (diag_span d))}:{span_from (diag_span d)} {diag_text d}")
@@ -76,15 +100,25 @@ fn :: file imports Loaded Int => [String]
 
 fn :: import said Imported => String
       import said i =  (imported_to i) ->
-        | Some f => "{span_from (imported_at i)} {imported_spec i} -> {found_path f}"
+        | Some p => "{span_from (imported_at i)} {imported_spec i} -> {p}"
         | Nothing => "{span_from (imported_at i)} {imported_spec i} -> none"
 
--- A chain of n files: `main.ridgun` imports `f1`, each `fk` imports `f(k+1)`, the last none.
-fn :: chain Int Int [(String, String)] => [(String, String)]
-      chain k n acc =
-        | k > n => acc
-        | k == n => chain (k + 1) n ([("f{k}.ridgun", "fn :: v{k} => Int\n      v{k} =  {k}\n")] :: acc)
-        | otherwise => chain (k + 1) n ([("f{k}.ridgun", "import f{k + 1}\n")] :: acc)
+-- A chain of n files: `main.ridgun` imports `f1`, each `fk` imports `f(k+1)`, the last none. Its world
+-- gives the text of each file from its name, so what is measured is the stage, not a map of the
+-- texts.
+fn :: chain text Int String => Maybe String
+      chain text n p =
+        | p == "main.ridgun" => Some "import f1\n"
+        | (str starts with p "f") and (str len p) > 8 => Some (chain file text n (str to int (str slice p 1 ((str len p) - 7))))
+        | otherwise => Nothing
+
+fn :: chain file text Int Int => String
+      chain file text n k =
+        | k < n => "import f{k + 1}\n"
+        | otherwise => "fn :: v{k} => Int\n      v{k} =  {k}\n"
+
+fn :: chain files Int => Int
+      chain files n =  list len (value (files (rg world (p => chain text n p) (_ => []) "/p" "/home/u" Nothing) "-- the prelude\n" "main.ridgun" "import f1\n"))
 
 fn :: unit checks => ()
       unit checks =
@@ -102,14 +136,38 @@ fn :: unit checks => ()
         amb = run in [("main.ridgun", "import util\n"), (".stable/deps/pk1/src/main/ridgun/lib/util.ridgun", "fn :: u => Int\n      u =  1\n"), (".stable/deps/pk2/src/main/ridgun/lib/util.ridgun", "fn :: u => Int\n      u =  2\n")] [(".stable/deps", ["pk1", "pk2"])]
         h = same (said amb) ["1:0 import 'util' is ambiguous: the packages 'pk1' and 'pk2' both have it; write the package first, as in 'import pk1.util'"] "an import two packages have, at the import"
         bun = run [("main.ridgun", "import kit\n"), ("kit.ridgunlib", "-- RIDGUNLIB2\n")]
-        i = same (said bun) ["1:0 the graph of files opens no bundle: 'kit.ridgunlib', which 'import kit' names"] "a bundle is not opened"
+        i = same (said bun) ["1:0 the bundle 'kit.ridgunlib', which 'import kit' names, holds no file"] "a bundle that holds no file"
         bad = run [("main.ridgun", "import a\n"), ("a.ridgun", "fn :: f => Int\n      f =  (1\n")]
         j = check ((list len (said bad)) > 0 and (list len ((said bad) filter (s => not (str starts with s "2:")))) == 0) "a file that does not read gives the diagnostics of S, in that file: {str join (said bad) " | "}"
-        n = a + b + c + d + e + f + g + h + i + j
+        v2 = "-- RIDGUNLIB2\n-- FILE src/kit.ridgun\n-- IMPORT part\n-- AT src/part.ridgun\n-- TEXT 23\nimport part\nimport util\n\n-- FILE src/part.ridgun\n-- TEXT 12\nimport kit2\n\n"
+        two = run [("main.ridgun", "import kit\nimport part\n"), ("kit.ridgunlib", v2), ("kit/src/util.ridgun", "fn :: u => Int\n      u =  1\n"), ("part.ridgun", "fn :: q => Int\n      q =  1\n")]
+        k = same ((read of two) :: (said two)) ["0 <prelude>", "1 main.ridgun", "2 kit/src/kit.ridgun", "3 kit/src/util.ridgun", "4 kit/src/part.ridgun", "5 part.ridgun"] "a bundle of form 2 leads to every file it holds, the own file first"
+        l = same ((imports at two 1) :: (imports at two 2) :: (imports at two 4)) ["0 kit -> kit/src/kit.ridgun", "11 part -> part.ridgun", "0 part -> kit/src/part.ridgun", "12 util -> kit/src/util.ridgun", "0 kit2 -> none"] "an import of a file of the bundle by another is no new edge; the others are searched from the folder of the file"
+        v1 = "-- RIDGUNLIB1\n@__rg_file__ \"src/old.ridgun\"\nmodule :: old\n\n@__rg_mod_enter__ part \"src/old/part.ridgun\"\nmodule :: old\n@__rg_mod_exit__\n@__rg_mod_import__ part \"src/old/part.ridgun\"\n-- import old/part\n@__rg_at__ 3\nfn :: g => Int\n      g =  1\n"
+        old = run [("main.ridgun", "import old\n"), ("old.ridgunlib", v1)]
+        m = same ((read of old) :: (said old) :: (imports at old 2)) ["0 <prelude>", "1 main.ridgun", "2 old/src/old.ridgun", "3 old/src/old/part.ridgun", "0 part -> old/src/old/part.ridgun"] "a bundle of form 1: the imports written beside the text, at the start of the file"
+        flat = run [("main.ridgun", "import joined\n"), ("joined.ridgunlib", "-- joined\nfn :: j => Int\n      j =  1\n")]
+        o = same ((read of flat) :: (said flat) :: (imports at flat 1)) ["0 <prelude>", "1 main.ridgun", "2 joined.ridgunlib", "0 joined -> joined.ridgunlib"] "a bundle with no header is one file"
+        pk = [(".stable/deps/pk1/src/main/ridgun/lib/util.ridgun", "fn :: u => Int\n      u =  1\n"), (".stable/deps/pk2/src/main/ridgun/lib/util.ridgun", "fn :: u => Int\n      u =  2\n"), (".stable/deps/pk1/src/main/ridgun/lib/tool.ridgun", "fn :: t => Int\n      t =  1\n")]
+        deps = [(".stable/deps", ["pk1", "pk2"])]
+        sec = run in ([("main.ridgun", "module :: util\nfn :: u => Int\n      u =  3\nmodule :: main\nimport util\n")] :: pk) deps
+        q = same ((read of sec) :: (said sec) :: (imports at sec 1)) ["0 <prelude>", "1 main.ridgun", "58 util -> none"] "a module a section declares is no file, even one two packages have"
+        stem = run in ([("main.ridgun", "import x/util\nimport b\n"), ("x/util.ridgun", "fn :: u => Int\n      u =  3\n"), ("b.ridgun", "import util\n")] :: pk) deps
+        r = same ((read of stem) :: (said stem) :: (imports at stem 3)) ["0 <prelude>", "1 main.ridgun", "2 x/util.ridgun", "3 b.ridgun", "0 util -> none"] "the module of a file with no module line is its stem"
+        late = run in ([("main.ridgun", "import tool\nimport b\n"), ("b.ridgun", "fn :: v => Int\n      v =  1\n")] :: pk) deps
+        t = same ((read of late) :: (said late) :: (imports at late 1)) ["0 <prelude>", "1 main.ridgun", "2 b.ridgun", "3 .stable/deps/pk1/src/main/ridgun/lib/tool.ridgun", "0 tool -> .stable/deps/pk1/src/main/ridgun/lib/tool.ridgun", "12 b -> b.ridgun"] "the packages answer what the project does not have, after the files of the project"
+        empty = run in ([("main.ridgun", "import tool\n"), ("tool.ridgun", "")] :: pk) deps
+        u = same ((read of empty) :: (said empty) :: (imports at empty 1)) ["0 <prelude>", "1 main.ridgun", "2 tool.ridgun", "0 tool -> tool.ridgun"] "an empty file is a file: the search does not go on to the package that has a file of that name"
+        none = run in [("main.ridgun", "import tool\n")] []
+        hid = run built [("main.ridgun", "import tool\n"), (".stable/deps/pk1/src/main/ridgun/lib/tool.ridgun", "fn :: t => Int\n      t =  1\n")] [(".stable/deps", ["pk1"])] (Some "")
+        v = same ((hidden of none) :: (hidden of hid)) ["none", "module 'tool' is in the package 'pk1', which build.ridgun does not list in its dependencies; add it with 'stable add pk1'"] "an empty build.ridgun makes a project: a package it does not list is said"
+        half = run in [("main.ridgun", "import util\n"), (".stable/deps/pk1/src/main/ridgun/lib/util.ridgun", ""), (".stable/deps/pk2/src/main/ridgun/lib/util.ridgun", "fn :: u => Int\n      u =  2\n")] deps
+        x = same (said half) ["1:0 import 'util' is ambiguous: the packages 'pk1' and 'pk2' both have it; write the package first, as in 'import pk1.util'"] "an import two packages have, when the file of one is empty"
+        n = a + b + c + d + e + f + g + h + i + j + k + l + m + o + q + r + t + u + v + x
         | n == 0 => echo "[PASS] test files"
         | otherwise => echo "[FAIL] test files: {n} check(s)"
 
 fn :: main => ()
       main =  (cli args) ->
-        | (_:n:_) => echo (int to str (list len (value (run ([("main.ridgun", "import f1\n")] :: (chain 1 (str to int n) []))))))
+        | (_:n:_) => echo (int to str (chain files (str to int n)))
         | otherwise => unit checks

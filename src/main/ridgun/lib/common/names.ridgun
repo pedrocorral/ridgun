@@ -251,3 +251,31 @@ fn :: join str pairs [String] [String] => [String]
       join str pairs [] acc = list reverse acc
       join str pairs (a:[]) acc = list reverse ([a] :: acc)
       join str pairs (a:b:rest) acc = join str pairs rest ([a + b] :: acc)
+
+-- The end of the line that holds byte `pos`: the byte of its newline, else the end of the text.
+fn :: line end at String Int Int => Int
+      line end at s pos len =
+        | pos >= len => len
+        | (str char at s pos) == 10 => pos
+        | otherwise => line end at s (pos + 1) len
+
+-- A text without the spaces, tabs and carriage returns at its ends.
+fn :: blank trimmed String => String
+      blank trimmed s =
+        s1 = blank trimmed lead s 0 (str len s)
+        blank trimmed trail s1 (str len s1)
+
+fn :: blank trimmed lead String Int Int => String
+      blank trimmed lead s pos len =
+        | pos >= len => ""
+        | is blank byte (str char at s pos) => blank trimmed lead s (pos + 1) len
+        | otherwise => str slice s pos len
+
+fn :: blank trimmed trail String Int => String
+      blank trimmed trail s end =
+        | end <= 0 => ""
+        | is blank byte (str char at s (end - 1)) => blank trimmed trail s (end - 1)
+        | otherwise => str slice s 0 end
+
+fn :: is blank byte Int => Bool
+      is blank byte c =  c == 32 or c == 9 or c == 13

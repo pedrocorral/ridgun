@@ -63,5 +63,10 @@ Every phase reads the parts of a name (`module.base`) and writes the key of a mo
 | `chars replaced` | 231 | A text with each character of one code written as another text (`.` as `/` in a spec, `/` as a space in a shown submodule). |  |
 | `chars replaced loop` | 234 | The loop of `chars replaced`; one `acc + character` for each character. |  |
 | `default if empty` | 241 | Gives the second string when the first is `""`. | |  |
+| `line end at` | 256 | The end of the line that holds a byte: the byte of its newline, else the end of the text. | Moved here from front/read/rtree/lexer in 1.1.68.62: the reader of a bundle and the old reader use one copy. |
+| `blank trimmed` | 263 | A text without the spaces, tabs and carriage returns at its ends. | Was `rglib trim` of front/read/rtree/parser up to 1.1.68.61; one copy for the reader of a bundle and the old reader. |
+| `blank trimmed lead` | 268 | The blanks at the start taken away. | |
+| `blank trimmed trail` | 274 | The blanks at the end taken away. | |
+| `is blank byte` | 280 | A space, a tab or a carriage return. | |
 
 Functions documented: 49

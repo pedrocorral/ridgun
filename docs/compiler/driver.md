@@ -33,7 +33,9 @@ What this step leaves for others:
 ## pipeline
 | Function | What it does | Notes |
 |---|---|---|
-| `disk world` | What the loader of the program reads, from the disk: `read file`, `list dir`, the working folder (`sys getcwd`), the home folder (`home folder`) and the `build.ridgun` of the working folder (`rg world`, front/meaning/modules). | 04 stage 3: the driver gives the reading, the stage does no I/O. Up to 1.1.68.29 the loader read them itself; that was the last I/O of a stage (the I/O ratchet is 0 outside `driver/`). |
+| `disk world` | What the loader of the program reads, from the disk: `disk text`, `list dir`, the working folder (`sys getcwd`), the home folder (`home folder`) and the `build.ridgun` of the working folder (`rg world`, front/meaning/modules). | 04 stage 3: the driver gives the reading, the stage does no I/O. Up to 1.1.68.29 the loader read them itself; that was the last I/O of a stage (the I/O ratchet is 0 outside `driver/`). |
+| `disk text` | The text of a file of the disk, or none when no entry of that path is there or it is a folder; an empty file is a file (FINDINGS E90). | |
+| `disk entry` | What `file lstat` says of a path (FR-VM-002): no entry, or a folder, is no file; else the text `read file` reads. | An entry that is a link is read through `read file` (ASSUMPTIONS A46). |
 | `home folder` | `HOME`, else `USERPROFILE` (Windows). | Moved from the loader (`resolve parser home dir`). |
 | `load from disk` | The program of a file on the disk: `load program` in `disk world`. | Every command that loads a program (`build`, `--so`, `--lib`, `check`, `run`, `struct`) calls it. |
 | `build native executable` | `build native target executable` for `x86_64-linux`. | `ridgunc run` and `ridgunc build` call it. The twin `build native fast executable` is gone (law 7). |

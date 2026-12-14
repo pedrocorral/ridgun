@@ -705,9 +705,6 @@ A build is in a project when the current folder has a `build.ridgun`. In a proje
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `rglib trim lead` | 7965 | Drops spaces, tabs and carriage returns at the start. | |
-| `rglib trim trail` | 7971 | Drops spaces, tabs and carriage returns at the end. | |
-| `rglib trim` | 7977 | Drops them at both ends. | |
 | `strip inline comment loop` | 7982 | Cuts the string at its first `--`. | Does not look at quotes: `--` inside a quoted spec also cuts. |
 | `find import as kw` | 7988 | Index of the first ` as ` (with its spaces), or -1. | One `str slice` for each position. |
 | `split import as idx` | 8002 | Gives (spec, alias), each trimmed and without quotes; the alias is "" when the index is `< 0`. | |
@@ -722,12 +719,6 @@ The 11 declarations at lines 5595-5642 are text inside the string literal of `pr
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
 | `import place key` | 9268 | The key of the place of an import, its folder and its spec: the same place names the same file, so it is looked for once. |  |
-| `bundle folder` | 9367 | The folder whose files a bundle holds (ADR-0030 point 6): the project above the build folder the bundle is in, else `<dir>/<P>`, where `stable deps` puts a package (FR-COMP-029 point 2). Up to 1.1.41 always `<dir>/<P>` (FINDINGS A134). | |
-| `bundle folder in` | 9370 | `bundle folder` with the folder of the path: the build folder it ends with is cut off (`.` when nothing is left), or the path loses its extension. | |
-| `path dir of` | 9376 | The folder of a path as written, `""` for a file of the working folder. | |
-| `build folders` | 9381 | `target/bundles`, `target`, `build`, `dist`: the folders of a project where the search of a bundle looks. | |
-| `build folder of` | 9385 | The build folder a folder ends with, as it ends (`target` or `/target`), else `""`. | First match in the order of `build folders`. |
-| `held file path` | 9393 | A file of a bundle: its path in the folder of the bundle, through `normal path`. The six places that read a path of a bundle use it. | |
 | `prelude source` | 8534 | Gives the source text of the prelude as one string literal (lines 5593-5645). | |
 | `list reverse` | 8538 | Prelude text. The list in reverse order. | Not a function of the parser module (inside the string of `prelude source`). |
 | `prelude reverse onto` | 8541 | Prelude text. Puts each item of the first list in front of the accumulator. | Inside the string. Tail call. Prepends to an accumulator: `[x] :: acc`. |
@@ -1274,6 +1265,7 @@ The loader reads the file of the program and each file an import names, once, kn
 | `order visit all` | 9234 | The walk of `graph order` from each file. |  |
 | `order visit` | 9240 | One file of the walk: its imports first, then itself; a file seen is not walked again. |  |
 | `order visit edges` | 9247 | The files the edges of a file name, walked. |  |
+| `edge message` | 9253 | The message an edge to no file carries, as the loader of the build keeps it ("" for none): the search says none by its type (1.1.68.62). | |
 | `load found` | 9255 | Reads the found file unless its path was read already; an edge either way. | A file reached twice is read once (RG-132). |
 | `load if new` | 9262 | Reads a file whose path was not read yet. |  |
 | `import specs` | 9310 | The import lines of the tokens of a file. |  |
@@ -1283,7 +1275,8 @@ The loader reads the file of the program and each file an import names, once, kn
 | `add import line` | 9336 | One import line read into a spec. |  |
 | `specs of lines` | 9340 | The specs of the import lines. |  |
 | `spec of import line` | 9347 | The spec and the alias of one import line (`parse import spec line`). |  |
-| `load bundle` | 9396 | Reads a bundle: `-- RIDGUNLIB2`, `-- RIDGUNLIB1`, else one plain file. |  |
+| `load bundle` | 9396 | Reads a bundle: the files `bundle of` (front/meaning/files, 1.1.68.62) finds in it, else the bundle as one plain file. |  |
+| `rg held of` | 9402 | A file of a bundle (`Held`) as the loader of the build holds it: each import written beside the text an edge with no tokens. | 1.1.68.62 |
 | `load held files` | 9405 | Reads the files a bundle holds; the first is the bundle. |  |
 | `mark held` | 9412 | Records each held file's path as read before any of them is parsed. |  |
 | `load held each` | 9418 | Reads each held file. |  |
@@ -1292,32 +1285,6 @@ The loader reads the file of the program and each file an import names, once, kn
 | `load held after` | 9433 | Adds a held file after its imports. |  |
 | `load held imports` | 9437 | The imports of a held file: those that name a file of the bundle go to it, the others are searched. | One search of the map of the files of the bundle by spec (`str map get`). |
 | `load held next` | 9445 | Goes on with the next import of a held file. |  |
-| `quoted text` | 9449 | The text between the first two double quotes ("" if none). |  |
-| `quoted text from` | 9452 | The same from a position. |  |
-| `first word` | 9459 | The first word of a text. |  |
-| `after first word` | 9462 | The text after its first word. |  |
-| `first space at` | 9465 | The position of the first space, the length if none. |  |
-| `min int` | 9471 | The smaller of two integers. |  |
-| `bundle v1 files` | 9481 | The files of a bundle of form 1: each pasted text between its markers becomes the file of its path; `@__rg_at__ n` gives the file back its line numbers. | The only reader of the old markers. |
-| `v1 lines` | 9484 | Reads the lines of a bundle of form 1. |  |
-| `v1 line` | 9489 | One line of a bundle of form 1: a marker changes the open files, any other line is a line of the open file. |  |
-| `v1 root` | 9499 | Opens the first file of a bundle of form 1. |  |
-| `v1 entered path` | 9503 | The path of an entered file. |  |
-| `v1 held path` | 9508 | The path of a held file under the bundle's folder. |  |
-| `v1 alias edge` | 9512 | An edge for an alias marker. |  |
-| `v1 edge` | 9515 | Adds an edge to the open file. |  |
-| `v1 add line` | 9519 | Adds a line to the open file. |  |
-| `v1 at` | 9525 | Truncates or pads the lines of the open file to `n - 1`. |  |
-| `lines to count` | 9529 | The lines, cut or padded with empty lines to a count. |  |
-| `drop first` | 9535 | The list without its first n items. |  |
-| `v1 exit` | 9539 | Closes the open file. |  |
-| `v1 held` | 9543 | A held file from an open one. |  |
-| `v1 finish` | 9546 | The files of the bundle, the first one first. |  |
-| `bundle v2 files` | 9555 | The files of a bundle of form 2: `-- FILE <path>`, `-- IMPORT <spec>` with `-- AT <path>`, `-- TEXT <n>` and n bytes. | The length ends a text, so no line of a text is read as a line of the bundle. |
-| `v2 files` | 9558 | Reads the sections of a bundle of form 2. |  |
-| `v2 file line` | 9563 | One header line of a section. |  |
-| `v2 import` | 9570 | The `-- AT` line after an `-- IMPORT` line: puts the spec and its file into the map of the section (`str map put`: a spec written twice keeps its first file, as the walk of the list did up to 1.1.50). |  |
-| `v2 text` | 9575 | The n bytes of a text. |  |
 | `bundle v2 text` | 9903 | Writes a bundle of form 2: the header, then each file with its path, its imports of files of the bundle and its text, the library's own file (the file built) first (`own file first`; up to 1.1.67 in the order of the graph, so last, FINDINGS A180). | Used by `emit rglib payload`. |
 | `own file first` | 1558 | The file loaded at `root` first (`load program` keeps the path it was given, and a file is read once), then the others in their order. | Two passes over the files. Up to 1.1.68.29 it compared the keys of the paths, which asked the process for its working folder. |
 | `bundle paths` | 9584 | The paths of the files of a bundle, relative to its folder. |  |
@@ -1345,7 +1312,6 @@ The loader reads the file of the program and each file an import names, once, kn
 | `file modules` | 9636 | The module of each file, by path. |  |
 | `file imports` | 9722 | Records the imports of a file under its path: `__imp__:<path>` and, when the bound word is not the module, `<path>.<word>`. |  |
 | `edge module` | 9740 | The module an import brings: the module of its file, else the module its spec names when a section declares it (`spec module`). |  |
-| `spec module` | 9737 | The name of a module an import writes: its path of words (`store`, `pub/internals`). |  |
 | `bind name` | 9751 | The name a file knows an imported module by, beside its own (ADR-0030 point 2): the name after `as`; else the base name of a file that declares no module; else none. |  |
 | `add spec import` | 9729 | Keeps the module an import of a spec brings in a scope (`__spec__:<scope>:<spec>`), for `export`. |  |
 | `import errors` | 9757 | The errors of the imports of a file found nowhere, at their lines, unless a module of that name is declared. |  |

@@ -3652,23 +3652,6 @@ fn :: drop layout marks [RToken] [RToken] => [RToken]
 fn :: declaration tokens [RToken] => [RToken]
       declaration tokens toks =  expand cpu ops (drop layout marks toks []) [] True
 
-fn :: rglib trim lead String Int Int => String
-      rglib trim lead s pos len =
-        | pos >= len => ""
-        | (str char at s pos) == 32 or (str char at s pos) == 9 or (str char at s pos) == 13 => rglib trim lead s (pos + 1) len
-        | otherwise => str slice s pos len
-
-fn :: rglib trim trail String Int     => String
-      rglib trim trail s      end_pos =
-        | end_pos <= 0 => ""
-        | (str char at s (end_pos - 1)) == 32 or (str char at s (end_pos - 1)) == 9 or (str char at s (end_pos - 1)) == 13 => rglib trim trail s (end_pos - 1)
-        | otherwise => str slice s 0 end_pos
-
-fn :: rglib trim String => String
-      rglib trim s      =
-        s1 = rglib trim lead s 0 (str len s)
-        rglib trim trail s1 (str len s1)
-
 fn :: strip inline comment loop String Int Int => String
       strip inline comment loop s pos len =
         | pos >= len => s
@@ -3691,15 +3674,15 @@ fn :: strip quotes String => String
 
 fn :: split import as idx String Int => String String
       split import as idx trimmed idx =
-        | idx < 0 => (strip quotes (rglib trim trimmed), "")
+        | idx < 0 => (strip quotes (blank trimmed trimmed), "")
         | otherwise =>
-          spec_part = strip quotes (rglib trim (str slice trimmed 0 idx))
-          alias_part = strip quotes (rglib trim (str slice trimmed (idx + 4) (str len trimmed)))
+          spec_part = strip quotes (blank trimmed (str slice trimmed 0 idx))
+          alias_part = strip quotes (blank trimmed (str slice trimmed (idx + 4) (str len trimmed)))
           (spec_part, alias_part)
 
 fn :: parse import spec line String => String String
       parse import spec line raw_spec =
-        no_comment = rglib trim (strip inline comment loop raw_spec 0 (str len raw_spec))
+        no_comment = blank trimmed (strip inline comment loop raw_spec 0 (str len raw_spec))
         idx = find import as kw no_comment 0 (str len no_comment)
         split import as idx no_comment idx
 
