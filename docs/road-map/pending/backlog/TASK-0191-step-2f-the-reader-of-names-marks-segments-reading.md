@@ -32,6 +32,7 @@ Stage 4, reading one row (04, 10): cut at the marks, classify the items, the rea
 - 2026-12-15 (1.1.68.72): the leaves `cut at marks`, `pipe pieces` and `join operators` (front/meaning/reader), with test reader and run-reader.sh (TS-COMP-066); the levels are used after the runs are read (A79).
 - 2026-12-15 (1.1.68.73): front/meaning/locals (each word by the place that binds it); the leaves `classify`, `best reading` (ties that read otherwise are said, A80) and `operator callee`; `Piece` renamed `RowPiece` (sigs has `Piece`), the head is `Lead` (sigs has `Head`).
 - 2026-12-15 (1.1.68.74): the leaves `pipe form` (FR-COMP-014 point 3, by `takes subject`: the modules below each node of the trie), `statement form` (`EndsInPipe`, A81) and `apply`; run-sigs measures its peak from n = 2 000 (E103).
+- 2026-12-15 (1.1.68.75): the combiners of stage 4 (front/meaning/compose: rows, pipes, runs, segments read left to right, operators joined), tested by src/test/ridgun/test reader compose.ridgun; a name written whole fills a hole only after the first item (A82); `readings from` takes the first item apart, so a chain of n names costs n, not n² (300 MB at 4 000 names before, 59 MB at 8 000 after). The module word (ADR-0028 rules 4 to 7, A83); the constructor of a record (3b, A84); the trie of the names apart from the types (3d, A85); a minus written against a number is its sign (A86). A context check reads every clause of front/meaning, front/read and common: no internal error; the diagnostics left are at names of the old compiler (FINDINGS E105). E104: a call of a function value of two arguments compares names one by one (design 06 replaces it).
 ## Files changed (keep current)
 - src/main/ridgun/lib/common/builtins.ridgun (`operators`), src/main/ridgun/lib/front/read/rtree/parser.ridgun (`mark level`, `mark prefix` read it), src/test/ridgun/test common.ridgun (e38-e41)
 - src/main/ridgun/lib/front/meaning/declare.ridgun (`registry operators`, `operator slots`, `is operator template`), template.ridgun (`names root`, `operators root`, `operator ends`), src/test/ridgun/test scope.ridgun (e19-e22), tests/runtime/run-scope.sh
@@ -43,6 +44,7 @@ Stage 4, reading one row (04, 10): cut at the marks, classify the items, the rea
 - 1.1.68.72: fixed point; run-reader, lint, ratchets, dump ok.
 - 1.1.68.73: fixed point; run-reader, lint, ratchets ok.
 - 1.1.68.74: fixed point; run-reader, scope, sigs, declare, dump, lint, ratchets ok.
+- 1.1.68.75: fixed point; run-reader (with the combiners), scope, sigs, declare, dump, lint, ratchets: see the commit.
 ## Exact next actions
 1. Read the context files; then the first item of the plan.
 ## Decisions / open questions

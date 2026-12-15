@@ -264,7 +264,13 @@ fn :: path end Templates Int [Slot] => Maybe Int
 -- Every reading from the first item, in the order the walk finds them: along a word before along
 -- a hole.
 fn :: readings Trie [Item] => [Reading]
-      readings t items =  list reverse (walk t names root items 0 0 [] [])
+      readings _ [] =  []
+      readings t (it:rest) =  readings from t it rest
+
+-- Every reading from a first item given apart from the items after it: a value read before a name
+-- is put in front of the rest with no copy of the rest. Nothing ends at the root.
+fn :: readings from Trie Item [Item] => [Reading]
+      readings from t it rest =  list reverse (along hole t names root it rest 0 0 [] (along word t names root it rest 0 0 [] []))
 
 -- From node n at item i, having used `words` words and made `fills` (the last first): the readings
 -- that end here, then those along the word edge of the item and along the hole edge.
@@ -291,8 +297,11 @@ fn :: along word Trie Int Item [Item] Int Int [Fill] [Reading] => [Reading]
         | Nothing => acc
       along word _ _ Value _ _ _ _ acc =  acc
 
--- An operand goes along the hole edge: a value or a local is one item; a bare word starts the
--- names written whole from it, each one fill.
+-- An operand goes along the hole edge: a value or a local is one item; a bare word after the first
+-- item starts the names written whole from it, each one fill. A name written whole at the first
+-- item is the head of its segment, and a name after it takes its value by the reading of the rest
+-- (FR-COMP-014 point 1, names read left to right): as the subject of a later word it would read the
+-- same call again.
 fn :: along hole Trie Int Item [Item] Int Int [Fill] [Reading] => [Reading]
       along hole t n it rest i words fills acc =  (node_hole (node of (trie_templates t) n)) ->
         | Some h => along operand t h it rest i words fills acc
@@ -304,7 +313,8 @@ fn :: along operand Trie Int Item [Item] Int Int [Fill] [Reading] => [Reading]
         one = (local) ->
           | True => walk t h rest (i + 1) words ([FillItem i] :: fills) acc
           | False => acc
-        (spelled names t names root ([Bare w local] :: rest) i i []) fold (rs sp => along spelled t h sp words fills rs) one
+        | i == 0 => one
+        | otherwise => (spelled names t names root ([Bare w local] :: rest) i i []) fold (rs sp => along spelled t h sp words fills rs) one
 
 -- A name written whole: from item i, word edges only, ending on a symbol the scope sees by its
 -- template; each end with the items after it.

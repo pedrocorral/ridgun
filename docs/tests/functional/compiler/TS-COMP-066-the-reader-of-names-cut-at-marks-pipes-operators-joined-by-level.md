@@ -6,6 +6,7 @@ covers: [FR-COMP-014, FR-COMP-047]
 status: automated
 automated_in:
   - src/test/ridgun/test reader.ridgun
+  - src/test/ridgun/test reader compose.ridgun
   - tests/runtime/run-reader.sh
 ---
 # TS-COMP-066 — The reader of names: a row cut at its marks and pipes, its operators joined by their levels
@@ -48,13 +49,38 @@ Step 2f of `docs/compiler/design/08-migration.md` (TASK-0191), 10 §6: the leave
   pipe of its line only), or gives its value; a line that starts with `->` gives (e14).
 - AC-13 (result): a named head is a call with the operands of its holes, and the operands after a
   head are applied to its value; a value alone is itself (e15).
-- AC-6 (targets): the unit checks on LLVM and on the x86-64 encoder.
+- AC-14 (result): names read left to right (FR-COMP-014 point 1): `w low up`, `low w up`,
+  `w low up low`, `f x g y`, `(low w) up` (test reader compose e1); a value is applied to what follows it when
+  no name after it takes it, and a name of no operand is a value (`k x low`, `on the answer`,
+  `greeting low up`, `f x y`) (e2); the longer name, the subject form, a field after its record, a
+  name of no operand first (e3, ASSUMPTIONS A82).
+- AC-15 (result, neighbours): operators of marks and of words joined by their levels inside a row
+  read by names; a word operator a name holds (`mask xor 6 3`) (e4); a pipe into a call, into an
+  operator whose mark follows, a drop, two pipes (e5).
+- AC-16 (errors): a word no name reads from; a call after a pipe that lacks words of its template
+  (`3 -> scaled`) (e6).
+- AC-17 (speed, memory): a value and n names read left to right give n calls; the instructions at
+  n = 2 000, 4 000, 6 000 and the peak at n = 10 000, 20 000, 30 000 grow as n or n log n.
+- AC-18 (result, errors): a module word: the name of the module after it, its operator after the
+  first operand, a submodule (ADR-0028 rules 4, 5, 7; test reader compose e7); no name of the module
+  after its word, a name of another module without its word, a module word after an operand (rule 6,
+  e8; ASSUMPTIONS A83).
+- AC-19 (result, neighbours, errors): a minus written against a number is its sign at the front of
+  a row, after an operator and after an operand it does not touch; it is the operator otherwise
+  (test reader e16, test reader compose e9; A86); the smallest Int, and 9223372036854775808 alone
+  said out of range; a minus before what is no number said.
+- AC-20 (result): a record built by the word of its type reads as one name, its constructor, not the
+  type (e3; A84, A85).
+- AC-21 (context): every clause of the files of front/meaning, front/read and common, read in the
+  scope of its section with the words at the holes of its template as its locals, gives no internal
+  error but the forms left to the builders of 04 (run-reader.sh, `sources`); the diagnostics it gives
+  are at names of the old compiler (FINDINGS E105).
+- AC-6 (targets): the unit checks and the checks of the combiners on LLVM and on the x86-64 encoder.
 - AC-7 (speed, memory): n operands joined by `+` and `*` in turn give a tree of n operands; the
   instructions at n = 20 000, 40 000, 60 000 and the peak at n = 100 000, 200 000, 300 000 grow as n
   or n log n (growth.sh).
 
-Not covered here: the reading of a run into segments and the word operators no reading takes;
-the reader of a block (a line that starts with `->` joined to the line before); the build of N
-from the tree; the diagnostic that names a
-template whose words are all in the segment in other places (10 §6, `best reading`); a word of a
-module in front of a name (ADR-0028).
+Not covered here: the reader of a block (a line that starts with `->` joined to the line before) and
+the forms the builders of 04 make (08 step 2g); the diagnostic that names a template whose words are
+all in the segment in other places (10 §6, `best reading`); a word of a module in front of a name
+(ADR-0028); the golden tests of ADR-0031 and FR-COMP-014 as a whole.

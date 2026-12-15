@@ -51,14 +51,15 @@ The trie of templates of stage 3c (04, the trie of templates; 10 §3; 1.1.68.67,
 | `operator ends` | 253 | The symbols the scope sees for an operator, at the end of its template below the root of the operators, of every tier (stage 5 chooses among them by the types, FR-COMP-030); none when no module declares it. | 1.1.68.71 |
 | `path end` | 258 | The node at the end of a template from a node, by its edges; none when an edge is missing. | 1.1.68.71 |
 | `readings` | 266 | Every reading from the first item, in the order the walk finds them: along a word before along a hole. |  |
-| `walk` | 271 | From node n at item i, having used `words` words and made `fills` (the last first): the readings that end here, then those along the word edge of the item and along the hole edge. |  |
-| `ended` | 279 | The readings that end at node n, one for each form the scope sees there. |  |
-| `end of form` | 282 | A reading when the scope sees a symbol of that form at the node (`sees end`). |  |
-| `along word` | 288 | A bare word goes along the edge of its word. |  |
-| `along hole` | 296 | An operand goes along the hole edge: a value or a local is one item; a bare word starts the names written whole from it, each one fill. |  |
-| `along operand` | 301 | An operand along the hole edge: a value, a local, or each name written whole from a bare word. |  |
-| `Spelled` | 311 | A name written whole: from item i, word edges only, ending on a symbol the scope sees by its template; each end with the items after it. |  |
-| `along spelled` | 313 | The walk after a name written whole. |  |
-| `spelled names` | 316 | The names written whole from an item, word edges only. |  |
-| `spelled on` | 323 | The walk of a name written whole, one edge on. |  |
-| `spelled here` | 328 | The end at node n, when the name has a word and the scope sees a symbol of its plain form there. |  |
+| `readings from` | 272 | Every reading from a first item given apart from the items after it, so a value read before a name goes in front of the rest with no copy of the rest; nothing ends at the root. | 1.1.68.75 |
+| `walk` | 277 | From node n at item i, having used `words` words and made `fills` (the last first): the readings that end here, then those along the word edge of the item and along the hole edge. |  |
+| `ended` | 285 | The readings that end at node n, one for each form the scope sees there. |  |
+| `end of form` | 288 | A reading when the scope sees a symbol of that form at the node (`sees end`). |  |
+| `along word` | 294 | A bare word goes along the edge of its word. |  |
+| `along hole` | 305 | An operand goes along the hole edge: a value or a local is one item; a bare word after the first item starts the names written whole from it, each one fill. A name written whole at the first item is the head of its segment (FR-COMP-014 point 1, ASSUMPTIONS A82). |  |
+| `along operand` | 310 | An operand along the hole edge: a value, a local, or each name written whole from a bare word after the first item; a name written whole at the first item is the head of its segment, and a name after it takes its value by the reading of the rest (FR-COMP-014 point 1). | 1.1.68.75: no whole name at the first item (ASSUMPTIONS A82). |
+| `Spelled` | 321 | A name written whole: from item i, word edges only, ending on a symbol the scope sees by its template; each end with the items after it. |  |
+| `along spelled` | 323 | The walk after a name written whole. |  |
+| `spelled names` | 326 | The names written whole from an item, word edges only. |  |
+| `spelled on` | 333 | The walk of a name written whole, one edge on. |  |
+| `spelled here` | 338 | The end at node n, when the name has a word and the scope sees a symbol of its plain form there. |  |

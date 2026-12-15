@@ -26,7 +26,8 @@ rows yet (08 step 2i).
   diagnostic (e1, e2, e3).
 - AC-2 (result): a function, an operator of words and of a mark, a number of a name (e4); `idem`,
   `arch` with the processor of a clause (e5); a type, its variants and its fields with their owner,
-  `mut`, `opaque` (e6); the module of the prelude, of the entry (`main`), of a `module ::` line, and
+  `mut`, `opaque`, and the constructor of a record after its fields, the type its owner (e6, e18;
+  ASSUMPTIONS A84); the module of the prelude, of the entry (`main`), of a `module ::` line, and
   of a file with none (its stem, e15).
 - AC-3 (errors): a type declared twice in one module is one diagnostic at the second, with a note at
   the first, and the second makes no row (ADR-0031 rule 6; FINDINGS E84; e7, e8).

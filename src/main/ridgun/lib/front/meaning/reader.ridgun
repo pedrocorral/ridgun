@@ -23,6 +23,7 @@ import common.ast
 import common.compose
 import common.builtins
 import front.read.surface
+import front.read.lexer
 import front.meaning.declare
 import front.meaning.template
 import front.meaning.core
@@ -88,6 +89,55 @@ fn :: mark number SExpr => Maybe Int
 fn :: run piece [SExpr] [RowPiece] => [RowPiece]
       run piece [] acc =  acc
       run piece run acc =  [Run (list reverse run)] :: acc
+
+-- ── Signed numbers ────────────────────────────────────────────
+
+-- A mark of `sign marks` written against the number after it is the sign of that number (`-1`), as
+-- the language writes a negative number: at the front of a row or after an operator (`x + -2`), and
+-- after an operand it does not touch (`low -3`, `f x -1`), where the number joins the run before it.
+-- Else it is the operator (`x - 1`, `x-1`). `LMinInt`, 9223372036854775808, is a number only so.
+fn :: signed numbers [RowPiece] => [RowPiece]
+      signed numbers ps =  list reverse (signed from ps [])
+
+fn :: signed from [RowPiece] [RowPiece] => [RowPiece]
+      signed from [] acc =  acc
+      signed from ((Marked o sp):ps) acc =  signed mark o sp ps acc
+      signed from ((Run xs):ps) acc =  signed from ps ([Run xs] :: acc)
+
+-- A mark before a run: the sign of its number, or the mark.
+fn :: signed mark Operator Span [RowPiece] [RowPiece] => [RowPiece]
+      signed mark o sp ((Run xs):ps) acc =  (negative first o sp xs, signs here sp acc) ->
+        | (Some run, True) => signed from ps (joined run run acc)
+        | otherwise => signed from ps ([Run xs, Marked o sp] :: acc)
+      signed mark o sp ps acc =  signed from ps ([Marked o sp] :: acc)
+
+-- Whether a mark at `sp` may be a sign: at the front, after an operator, or after an operand it does
+-- not touch. `acc`: the pieces before it, the last first.
+fn :: signs here Span [RowPiece] => Bool
+      signs here sp ((Run (x:rest)):_) =  (span_to (sx_at (list last or rest x))) != (span_from sp)
+      signs here _ _ =  True
+
+-- The run of the number, joined to the run before it when an operand stands there.
+fn :: joined run [SExpr] [RowPiece] => [RowPiece]
+      joined run run ((Run xs):acc) =  [Run (xs :: run)] :: acc
+      joined run run acc =  [Run run] :: acc
+
+-- The run with its first item the number negative, from the place of the mark, when the mark signs
+-- and touches it.
+fn :: negative first Operator Span [SExpr] => Maybe [SExpr]
+      negative first o sp ((SExpr at (SLit l)):rest) =  (is sign o and (span_to sp) == (span_from at), negated l) ->
+        | (True, Some n) => Some ([SExpr (Span (span_file sp) (span_from sp) (span_to at)) (SLit n)] :: rest)
+        | otherwise => Nothing
+      negative first _ _ _ =  Nothing
+
+fn :: is sign Operator => Bool
+      is sign o =  list len ((sign marks) filter (w => w == (op_spelling o))) > 0
+
+fn :: negated SLiteral => Maybe SLiteral
+      negated (LInt v) =  Some (LInt (0 - v))
+      negated LMinInt =  Some (LInt (int min))
+      negated (LReal r) =  Some (LReal ("-" + r))
+      negated (LRaw _) =  Nothing
 
 -- ── Pipe pieces ───────────────────────────────────────────────
 
@@ -246,11 +296,11 @@ fn :: mark item Int (KeyMap Int String) Span => Out Item
 -- The head of a segment from the readings from its first item: the one with the most words. Two
 -- with the most words that read the items otherwise are said with both templates, and none is the
 -- head; with no reading, a first part that is a value or a local is the head, and a bare word is
--- said. No tier, order of declaration or kind of name prefers one. `at`: the place of the first
--- part; `named`: the template a reading ends on, as the diagnostic writes it.
-fn :: best reading [Reading] [Item] Span (TrieEnd => String) => Out Lead
-      best reading rs items at named =  (with words rs (most words rs 0)) ->
-        | [] => no reading items at
+-- said. No tier, order of declaration or kind of name prefers one. `first`: the item of the first
+-- part; `at`: its place; `named`: the template a reading ends on, as the diagnostic writes it.
+fn :: best reading [Reading] Item Span (TrieEnd => String) => Out Lead
+      best reading rs first at named =  (with words rs (most words rs 0)) ->
+        | [] => no reading first at
         | (r:rest) => one reading r (rest filter (x => not (same reading x r))) at named
 
 fn :: most words [Reading] Int => Int
@@ -269,11 +319,10 @@ fn :: one reading Reading [Reading] Span (TrieEnd => String) => Out Lead
       one reading r [] _ _ =  plain (ByName r)
       one reading r (x:_) at named =  faults [error at ErrVisibility at "" "two names read these words with as many words: '{named (end r)}' and '{named (end x)}'; write the one meant with parentheses or with the word of its module"] NoLead
 
-fn :: no reading [Item] Span => Out Lead
-      no reading [] at =  faults [ice "reader" at "a segment with no part"] NoLead
-      no reading (Value:_) _ =  plain ByFirst
-      no reading ((Bare _ True):_) _ =  plain ByFirst
-      no reading ((Bare w False):_) at =  faults [error at ErrVisibility at "" "no name of the scope reads from '{w}' here"] NoLead
+fn :: no reading Item Span => Out Lead
+      no reading Value _ =  plain ByFirst
+      no reading (Bare _ True) _ =  plain ByFirst
+      no reading (Bare w False) at =  faults [error at ErrVisibility at "" "no name of the scope reads from '{w}' here"] NoLead
 
 -- ── Operator callee ───────────────────────────────────────────
 

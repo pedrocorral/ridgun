@@ -1,0 +1,52 @@
+# src/main/ridgun/lib/front/meaning/compose.ridgun: function reference
+
+The combiners of stage 4, the reader of names (10 §4, §5; 1.1.68.75, 08 step 2f, TASK-0191): they join the leaves of front/meaning/reader and decide nothing. The tests are TS-COMP-066 (src/test/ridgun/test reader compose.ridgun); the decisions are ASSUMPTIONS A77 to A86.
+
+Why the run is read as a list of operands and word operators, and the operators joined after (and not a tree of marks read by `read marks`, 10 §5): a word operator is an operator only where no reading of its run takes it (A77, A79). Why a value is applied only at the head of a run, and each operand after it is a segment that applies nothing: FR-COMP-014 point 1, `f x y` with `f` a local gives `f` the two operands, and `k x low` gives `k` the value of `low x`; an operand that applied would read `x y` as a call. Why the first part and its item are handed apart from those after them (`head segment`, `readings from`): the value of a head is the first part of the rest, read again; put in front of the rest it would copy the rest at every name of a chain, and a row of n names would cost n² (measured: 300 MB at 4 000 names, 59 MB at 8 000 after). Why a module word is read by the same search in the trie of its module (`module segment`), not by a case: design 10 §1 names it an argument of the search, and ADR-0028 rules 4 and 5 are the readings from the part after it, by the most words (A83). Why the forms of 04 (a text, a lambda, a block, options, `||`, `with`, a mask, an index) are an internal error here: 08 gives their builders to step 2g (TASK-0192), and `read expr` names every kind of S, so none is read by chance.
+
+| Function or type | Line | What it does | Notes |
+|---|---|---|---|
+| `Env` | 35 | What every function of the stage reads: the rows, the trie and the scope of the section, the locals, the table of marks. | 1.1.68.75 |
+| `Segment` | 38 | A segment read: its value, and the parts and their items after it. | 1.1.68.75 |
+| `read expr` | 44 | One expression of S, by its kind. The forms the builders of 04 make into nodes (a text, a lambda, a block, options, `||` lines, `with`, a mask, an index) are read by those builders (08 step 2g). | 1.1.68.75 |
+| `built later` | 65 | A form the builders of 04 make into nodes, said as an internal error until they are written (08 step 2g). | 1.1.68.75 |
+| `read row` | 70 | A row: cut at its marks, told apart at its pipes, read. | 1.1.68.75 |
+| `read piped` | 74 | What is before the first pipe, then each pipe on the value so far. | 1.1.68.75 |
+| `read after pipe` | 77 | One pipe on the value so far, by `pipe form`: a call the value enters, a word bound (said here: only the last pipe of a line of a block binds, and the reader of a block reads it), a drop, options. | 1.1.68.75 |
+| `read flat` | 86 | The pieces of a row between two pipes: the runs read, the operators joined. `lead`: the value of the pipe before, the first part of the first run. | 1.1.68.75 |
+| `read pieces` | 89 | The runs read and the operators between them, in order. | 1.1.68.75 |
+| `lead operand` | 95 | The value of the pipe before, standing before an operator. | 1.1.68.75 |
+| `joint value` | 101 | The tree of operators as nodes of N: an operator with its operands is a call of the symbols declared for it; with none, the operator as a value. | 1.1.68.75 |
+| `read parts` | 110 | The parts of a run, each classified once. | 1.1.68.75 |
+| `read run` | 115 | A run: a word operator no reading takes, or a segment with the operands given to its value. The items are those of the parts, one for one. | 1.1.68.75 |
+| `given operands` | 122 | The value of a head applied to the operands after it, then the rest of the run. | 1.1.68.75 |
+| `applied run` | 125 | The value of a head applied to its operands, an operand of the operators, then the rest of the run. | 1.1.68.75 |
+| `Operands` | 132 | The operands after a head: each a segment of its own, up to the end of the run or a word operator no reading takes. | 1.1.68.75 |
+| `operands from` | 134 | The operands after a head, each a segment. | 1.1.68.75 |
+| `word operator first` | 141 | A word operator at the front of a run when no reading from it takes its word (ASSUMPTIONS A77). | 1.1.68.75 |
+| `word operator unread` | 147 | Whether a word operator stands as an operator: no reading takes it, and it is written as a word. | 1.1.68.75 |
+| `head segment` | 158 | The head of a segment and its value, then the names written after it that take that value, left to right. `p`, `i`: the first part and its item; `ps`, `is`: those after it. | 1.1.68.75 |
+| `scope segment` | 163 | The head of a segment read in the trie of the scope: the best reading from its first item, then its value.|1.1.68.75 |  |
+| `module named by` | 169 | The module the words at the front of a segment name: the longest run of bare words, none a local, that names one, a word after a module word its submodule (ADR-0028 rules 1, 3, 7), with those words.|1.1.68.75: A83 |  |
+| `longest module` | 173 | The words that name a module, while one more word still names one.|1.1.68.75 |  |
+| `longer module` | 178 | One more bare word, not a local, after the words of a module.|1.1.68.75 |  |
+| `module segment` | 186 | After the words of a module, the reading from the part that follows them in the trie of that module: a name of the module (rule 4) or its operator after the first operand (rule 5), by the most words; nothing there is said (rule 6).|1.1.68.75: A83 |  |
+| `module lead` | 193 | The head read in the trie of the module, or the diagnostic of rule 6 at the part when no reading starts there.|1.1.68.75 |  |
+| `module unread` | 197 | The diagnostic of ADR-0028 rule 6: the module, and that no name of it reads from what follows.|1.1.68.75 |  |
+| `read lead` | 203 | The value of the head, and the parts and items after it. | 1.1.68.75 |
+| `chained` | 209 | The value of a segment as the first part of the rest, read again while a name takes it. | 1.1.68.75 |
+| `taken by name` | 214 | The value taken by the name after it, and read again; a diagnostic said, the value stands. | 1.1.68.75 |
+| `read call` | 219 | A named head: a call of the declarations its reading ends on, by the tiers, with its fills read. | 1.1.68.75 |
+| `read fill` | 225 | A hole filled by one part, a value or a local; or by a name of no operand written whole. | 1.1.68.75 |
+| `named value` | 229 | A name of no operand written whole, given as a value: its call. | 1.1.68.75 |
+| `first value` | 233 | The value of a part that no name reads from: a local, a value of S read by its kind, a value of N. | 1.1.68.75 |
+| `local word` | 239 | The local a bare word stands for. | 1.1.68.75 |
+| `part span` | 245 | The place of a part. | 1.1.68.75 |
+| `part at` | 251 | The part at a place of a segment; one the reading gives is always there, so its absence is an internal error at the segment. | 1.1.68.75 |
+| `parts span` | 257 | The place of the first n parts: from the start of the first to the end of the last. | 1.1.68.75 |
+| `first parts` | 260 | The first n parts. | 1.1.68.75 |
+| `place from` | 266 | From the start of one place to the end of another.|1.1.68.75: named so, not after the module `span` (ADR-0028 rule 2) |  |
+| `spans of` | 269 | The place of values, from the first to the last. | 1.1.68.75 |
+| `end named` | 274 | A template as the diagnostics write it. | 1.1.68.75 |
+| `sym template` | 277 | The template of a row as the diagnostics write it. | 1.1.68.75 |
+| `literal` | 284 | A literal of S as a literal of N. | 1.1.68.75 |

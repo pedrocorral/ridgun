@@ -98,6 +98,11 @@ fn :: symbol marks => [String]
 
 -- The marks the grammar reads, with which no operator is written: `|.` and `||.` are rows so that
 -- the layout can say they are not part of the language (FR-COMP-041).
+-- The marks that, written before a number where an operand stands, make it negative (`-1`): the
+-- language has negative numbers, and no operator of one operand spelled with these marks.
+fn :: sign marks => [String]
+      sign marks =  ["-"]
+
 fn :: grammar marks => [String]
       grammar marks =  ["=>", "||.", "||", "|.", "|", "...", "=", "^", ","]
 

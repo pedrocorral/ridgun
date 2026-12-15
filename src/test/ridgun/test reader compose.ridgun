@@ -1,0 +1,296 @@
+-- @tests TS-COMP-066
+-- aspect: result, neighbours, errors, context
+-- The combiners of stage 4 (front/meaning/compose): rows of a clause read in the section of `main`
+-- of a program, with locals given, printed as calls by their templates:
+--   result:     names read left to right (FR-COMP-014 point 1): a value before a name that takes it
+--               is its first operand, and the value of a call too; a value is applied to what follows
+--               it when no name after it takes it; the subject form; the longer name; operators of
+--               marks and of words joined by their levels; a pipe into a call; a drop;
+--   neighbours: a name of no operand is a value; a call in parentheses; a word operator that a name
+--               holds; a local function applied to a call; a field after its record;
+--               a name of a module after the module's word, its operator after the first operand, a
+--               submodule (ADR-0028 rules 4, 5, 7);
+--   errors:     a word no name reads from; a call that lacks words of its template after a pipe; a
+--               module word with no name of the module after it (rule 6); a name of another module
+--               without its word.
+-- Mode `sources <path>...`, the context: every clause of every function of each file on the disk,
+-- read in the scope of its section with the words of its left side as its locals; prints, for each
+-- file, the clauses read and the diagnostics, internal errors apart, and each internal error that is
+-- not a form left to the builders of 04 (tests/runtime/run-reader.sh runs it over files of the
+-- compiler; the context asks none).
+-- Mode `<n>`: `w low up low ...` with n names; prints the number of calls read, n
+-- (run-reader.sh measures the growth).
+import common.id
+import common.span
+import common.map
+import common.diag
+import common.compose
+import common.builtins
+import front.read.surface
+import front.read.compose
+import front.meaning.files
+import front.meaning.symbols
+import front.meaning.core
+import front.meaning.declare
+import front.meaning.template
+import front.meaning.scope
+import front.meaning.sigs
+import front.meaning.locals
+import front.meaning.reader
+import front.meaning.compose
+import front.meaning.modules
+import driver.pipeline
+
+fn :: check Bool String => Int
+      check True _ =  0
+      check False what =
+        echo "[FAIL] {what}"
+        1
+
+fn :: same text String String String => Int
+      same text got want what =  check (got == want) "{what}: got '{got}', want '{want}'"
+
+-- ── the program ─────────────────────────────────────────────
+
+fn :: decls => String
+      decls =  "fn :: add Int to Int => Int\n      add a to b =  a + b\nfn :: add Int => Int\n      add a =  a\nfn :: low Int => Int\n      low a =  a\nfn :: up Int => Int\n      up a =  a\nfn :: f Int => Int\n      f a =  a\nfn :: g Int Int => Int\n      g a b =  a\nfn :: the answer => Int\n      the answer =  42\nfn :: greeting => Int\n      greeting =  1\nfn :: tagval Int => Int\n      tagval a =  a\nop :: Int scaled by Int => Int\n      a scaled by b =  a * b\nfn :: mask xor Int Int => Int\n      mask xor a b =  a\ntype Doc = title: Int\n"
+
+-- A module of the program after `main`, and a submodule of it, whose names `main` writes with
+-- their words in front (ADR-0028).
+fn :: geo => String
+      geo =  "module :: geo\nfn :: area Int Int => Int\n      area a b =  a * b\nop :: Int clamp to Int => Int\n      a clamp to b =  a\nmodule :: geo inner\nfn :: deep Int => Int\n      deep a =  a\n"
+
+fn :: lead => String
+      lead =  "fn :: main => ()\n      main =  "
+
+type Program = prog_rows: Rows, prog_scopes: KeyMap Int Scope, prog_templates: Templates, prog_text: String
+
+fn :: program of String => Program
+      program of row =
+        text = decls + lead + row + "\n" + geo
+        m = key map put MapEmpty "main.ridgun" text
+        loaded = files (rg world (p => key map find m (normal path p)) (x => []) "/p" "/home/u" Nothing) "-- the prelude\n" "main.ridgun" text
+        r = declare files (value loaded)
+        sc = scopes of (value loaded) r
+        Program r (value sc) (signed_templates (value (signatures of r (value sc) (type templates r)))) text
+
+fn :: main decl Rows Int => Maybe Decl
+      main decl r k =
+        | k >= (rows_next r) => Nothing
+        | otherwise => (decl at r (Sym k)) ->
+          | Some d and (decl_kind d) == IsFn and (decl_words d) == [Word "main"] and (decl_module d) != (Sym 0) => Some d
+          | otherwise => main decl r (k + 1)
+
+-- The locals of the checks, each at a place of its own.
+fn :: local words => [String]
+      local words =  ["x", "y", "w", "k", "on", "d", "a", "b"]
+
+fn :: with locals [String] Int Locals => Locals
+      with locals [] _ ls =  ls
+      with locals (w:ws) k ls =  with locals ws (k + 1) (bind local ls w k)
+
+fn :: env of Program => Maybe Env
+      env of pg =  (main decl (prog_rows pg) 0) ->
+        | Some d => env in pg (key map find (prog_scopes pg) (decl_section d))
+        | Nothing => Nothing
+
+fn :: env in Program (Maybe Scope) => Maybe Env
+      env in pg (Some sc) =  Some (Env (prog_rows pg) (trie for (prog_templates pg) sc Nothing) sc (with locals local words 1 no locals) (rows_marks (prog_rows pg)))
+      env in _ Nothing =  Nothing
+
+-- The body of `main`.
+fn :: body of [SItem] => Maybe SExpr
+      body of [] =  Nothing
+      body of ((SItem _ (SSignature _ sl _ nested)):rest) =  (body of nested) ->
+        | Some e => Some e
+        | Nothing => body of rest
+      body of ((SItem _ (SClause (SExpr _ (SRow ((SExpr _ (SWord "main")):[]))) e)):_) =  Some e
+      body of ((SItem _ (SClause (SExpr _ (SWord "main")) e)):_) =  Some e
+      body of (_:rest) =  body of rest
+
+-- ── the print of N ──────────────────────────────────────────
+
+fn :: n text Rows NExpr => String
+      n text r (NExpr _ _ (NLit (LitInt v))) =  "{v}"
+      n text r (NExpr _ _ (NVar (Local k))) =  list nth or local words (k - 1) "?"
+      n text r (NExpr _ _ (NCall c ops)) =  "(" + (filled (callee template r c) (ops map (o => n text r o)) []) + ")"
+      n text r (NExpr _ _ (NApply v ops)) =  "[" + (n text r v) + " " + (str join (ops map (o => n text r o)) " ") + "]"
+      n text r (NExpr _ _ (NRef c)) =  "&" + (callee template r c)
+      n text r (NExpr _ _ (NDiscard v)) =  "drop " + (n text r v)
+      n text r (NExpr _ _ NError) =  "?"
+      n text _ _ =  "other"
+
+fn :: callee template Rows Callee => String
+      callee template r (CallOne s) =  sym template r s
+      callee template r (CallAmong ss) =  "among " + (str join (ss map (s => sym template r s)) " / ")
+
+-- A template with each `_` given its operand, in order.
+fn :: filled String [String] [String] => String
+      filled t ops acc =  str join (fill words (words of t 0 0 []) ops []) " "
+
+-- The operands left when the template has no more holes (a field's row writes none) follow it.
+fn :: fill words [String] [String] [String] => [String]
+      fill words [] os acc =  (list reverse acc) :: os
+      fill words ("_":ws) (o:os) acc =  fill words ws os ([o] :: acc)
+      fill words (w:ws) os acc =  fill words ws os ([w] :: acc)
+
+fn :: words of String Int Int [String] => [String]
+      words of s i from acc =
+        | i >= (str len s) => list reverse (word at s from i acc)
+        | (str char at s i) == 32 => words of s (i + 1) (i + 1) (word at s from i acc)
+        | otherwise => words of s (i + 1) from acc
+
+fn :: word at String Int Int [String] => [String]
+      word at s from to acc =
+        | to > from => [str slice s from to] :: acc
+        | otherwise => acc
+
+-- A row of `main` read, as N, with what was said.
+fn :: read text String => String
+      read text row =
+        pg = program of row
+        (env of pg, body of (sfile_items (value (surface of (prog_text pg) (File 1) (mark spellings))))) ->
+          | (Some env, Some e) => out text (prog_rows pg) (read expr e env)
+          | otherwise => "no main"
+
+fn :: out text Rows Out NExpr => String
+      out text r out =  (n text r (value out)) + (said text (diags out))
+
+fn :: said text [Diag] => String
+      said text [] =  ""
+      said text ds =  " said: " + (str join (ds map (d => diag_text d)) "; ")
+
+fn :: reads [(String, String)] String => Int
+      reads pairs what =  pairs fold (acc p => acc + (one read p what)) 0
+
+fn :: one read (String, String) String => Int
+      one read (row, want) what =  same text (read text row) want "{what}: {row}"
+
+-- ── the checks ──────────────────────────────────────────────
+
+fn :: e1 => Int
+      e1 =  reads [("w low up", "(up (low w))"), ("low w up", "(up (low w))"), ("w low up low", "(low (up (low w)))"), ("f x g y", "(g (f x) y)"), ("(low w) up", "(up (low w))")] "e1 names read left to right: the value before a name that takes it is its first operand, the value of a call too"
+
+fn :: e2 => Int
+      e2 =  reads [("k x low", "[k (low x)]"), ("on the answer", "[on (the answer)]"), ("greeting low up", "(up (low (greeting)))"), ("f x y", "[(f x) y]")] "e2 a value is applied to what follows it when no name after it takes it; a name of no operand is a value"
+
+fn :: e3 =>  Int
+      e3 =  reads [("add 3 to 5", "(add 3 to 5)"), ("3 add to 5", "(add 3 to 5)"), ("add 3", "(add 3)"), ("d title", "(title d)"), ("greeting add to 5", "(add (greeting) to 5)"), ("low greeting", "(low (greeting))"), ("Doc 5", "(Doc 5)"), ("Doc 5 title", "(title (Doc 5))")] "e3 the longer name, the subject form, a field after its record; a name of no operand first is the head, and the name after it takes its value; a record built by the word of its type, one name, not the type"
+
+fn :: e4 => Int
+      e4 =  reads [("x + 2 * y", "(x + (2 * y))"), ("x == 1 and y == 2", "((x == 1) and (y == 2))"), ("mask xor 6 3", "(mask xor 6 3)"), ("a xor b", "(a xor b)"), ("not a == b", "(not (a == b))"), ("low x + up y", "((low x) + (up y))")] "e4 operators of marks and of words joined by their levels; a word operator that a name holds"
+
+fn :: e5 => Int
+      e5 =  reads [("x + 2 -> tagval", "(tagval (x + 2))"), ("x -> add to 5", "(add x to 5)"), ("x -> ()", "drop x"), ("x -> low -> up", "(up (low x))"), ("x -> * 2", "(x * 2)")] "e5 a pipe gives its value to the call after it, the first operand of an operator whose mark follows; a drop"
+
+fn :: e6 => Int
+      e6 =  reads [("zork 1", "[? 1] said: no name of the scope reads from 'zork' here"), ("3 -> scaled", "[3 ?] said: no name of the scope reads from 'scaled' here")] "e6 a word no name reads from; a call after a pipe that lacks words of its template does not read"
+
+-- ── the growth ──────────────────────────────────────────────
+
+-- `w low up low up ...`: a value and n names, each taking the value of the call before it.
+fn :: chain row Int => String
+      chain row n =  str join (["w"] :: (chain words 0 n [])) " "
+
+fn :: chain words Int Int [String] => [String]
+      chain words k n acc =
+        | k >= n => acc
+        | (k % 2) == 0 => chain words (k + 1) n (["low"] :: acc)
+        | otherwise => chain words (k + 1) n (["up"] :: acc)
+
+fn :: calls in NExpr => Int
+      calls in (NExpr _ _ (NCall _ ops)) =  ops fold (acc o => acc + (calls in o)) 1
+      calls in _ =  0
+
+fn :: chain calls Int => String
+      chain calls n =
+        pg = program of (chain row n)
+        (env of pg, body of (sfile_items (value (surface of (prog_text pg) (File 1) (mark spellings))))) ->
+          | (Some env, Some e) => "{calls in (value (read expr e env))}"
+          | otherwise => "no main"
+
+fn :: e9 => Int
+      e9 =  reads [("-1", "-1"), ("x + -2", "(x + -2)"), ("low -3", "(low -3)"), ("x - 1", "(x - 1)"), ("-9223372036854775808", "-9223372036854775808"), ("9223372036854775808", "? said: integer literal '9223372036854775808' is out of range for Int (-9223372036854775808 .. 9223372036854775807): it is a number only after a minus"), ("- x", "(? - x) said: an operand is missing before '-'"), ("f x -1", "[(f x) -1]"), ("x-1", "(x - 1)")] "e9 a negative number; the minus between operands; the smallest Int and the number that is one only after a minus; a minus before what is no number"
+
+fn :: e7 => Int
+      e7 =  reads [("geo area 3 4", "(area 3 4)"), ("geo area 3 4 low", "(low (area 3 4))"), ("geo x clamp to 5", "(x clamp to 5)"), ("geo (x) clamp to 5", "(x clamp to 5)"), ("geo inner deep 3", "(deep 3)"), ("low (geo area x y)", "(low (area x y))")] "e7 a module word: the name of the module after it, its operator after the first operand, a submodule"
+
+fn :: e8 => Int
+      e8 =  reads [("geo zork 1", "[? 1] said: 'geo' is a module, and no name of 'geo' reads from what follows it: a name of the module after its word, or an operator of the module after its first operand (ADR-0028 rules 4 to 6)"), ("geo", "? said: 'geo' is a module, and no name of 'geo' reads from what follows it: a name of the module after its word, or an operator of the module after its first operand (ADR-0028 rules 4 to 6)"), ("area 3 4", "[? 3 4] said: no name of the scope reads from 'area' here"), ("x geo clamp to 5", "[x ? ? 5] said: 'geo' is a module, and no name of 'geo' reads from what follows it: a name of the module after its word, or an operator of the module after its first operand (ADR-0028 rules 4 to 6); no name of the scope reads from 'to' here"), ("geo low 3", "[? 3] said: 'geo' is a module, and no name of 'geo' reads from what follows it: a name of the module after its word, or an operator of the module after its first operand (ADR-0028 rules 4 to 6)")] "e8 a module word with no name of the module after it; a name of a module written without its word; a name of the scope after a module word"
+
+-- ── the context: files on the disk ──────────────────────────
+
+fn :: read sources String => ()
+      read sources path =  (world read (disk world) path) ->
+        | Some text => read source path text
+        | Nothing => echo "missing {path}"
+
+fn :: read source String String => ()
+      read source path text =
+        loaded = value (files (disk world) (prelude source) path text)
+        r = declare files loaded
+        sc = value (scopes of loaded r)
+        tpl = signed_templates (value (signatures of r sc (type templates r)))
+        ds = (clauses of r 0 []) fold (acc c => acc :: (clause diags r sc tpl c)) []
+        ices = ds filter (d => is internal d)
+        echo "read {path} {list len ds} said, {list len (ices filter (d => not (built later text d)))} internal"
+        (ds filter (d => not (is internal d))) map (d => echo "said {path} at {file number (span_file (diag_span d))}:{span_from (diag_span d)}: '{str slice text (span_from (diag_span d)) (span_to (diag_span d))}': {diag_text d}") -> ()
+        (ices filter (d => not (built later text d))) map (d => echo "ice {path} at {file number (span_file (diag_span d))}:{span_from (diag_span d)}: '{str slice text (span_from (diag_span d)) (span_to (diag_span d))}': {diag_text d}") -> ()
+
+-- Each clause of the entry file, with the declaration it belongs to.
+fn :: clauses of Rows Int [(Decl, SExpr, SExpr)] => [(Decl, SExpr, SExpr)]
+      clauses of r k acc =
+        | k >= (rows_next r) => list reverse acc
+        | otherwise => clauses of r (k + 1) (clauses at (decl at r (Sym k)) acc)
+
+fn :: clauses at (Maybe Decl) [(Decl, SExpr, SExpr)] => [(Decl, SExpr, SExpr)]
+      clauses at (Some d) acc =  (decl_written d, span_file (decl_span d)) ->
+        | (WrittenFn items, File 1) => items fold (a it => item clauses d it a) acc
+        | otherwise => acc
+      clauses at Nothing acc =  acc
+
+fn :: item clauses Decl SItem [(Decl, SExpr, SExpr)] => [(Decl, SExpr, SExpr)]
+      item clauses d (SItem _ (SSignature _ _ _ nested)) acc =  nested fold (a it => item clauses d it a) acc
+      item clauses d (SItem _ (SClause l e)) acc =  [(d, l, e)] :: acc
+      item clauses _ _ acc =  acc
+
+fn :: clause diags Rows (KeyMap Int Scope) Templates (Decl, SExpr, SExpr) => [Diag]
+      clause diags r scopes tpl (d, l, e) =  (key map find scopes (decl_section d)) ->
+        | Some sc => diags (read expr e (Env r (trie for tpl sc Nothing) sc (side locals (decl_words d) l) (rows_marks r)))
+        | Nothing => [ice "test" (decl_span d) "a declaration of no section"]
+
+-- The locals of a clause: the words of the patterns at the holes of its template (a word of the
+-- name may be the word of a parameter too: `cut at marks items marks`).
+fn :: side locals [Slot] SExpr => Locals
+      side locals words (SExpr _ (SRow es)) =  with locals (hole words words es []) 1 no locals
+      side locals _ l =  with locals (side words l []) 1 no locals
+
+fn :: hole words [Slot] [SExpr] [String] => [String]
+      hole words (Hole:ws) (e:es) acc =  hole words ws es (side words e acc)
+      hole words ((Word _):ws) (_:es) acc =  hole words ws es acc
+      hole words _ _ acc =  acc
+
+fn :: side words SExpr [String] => [String]
+      side words (SExpr _ (SWord w)) acc =  [w] :: acc
+      side words (SExpr _ (SRow es)) acc =  es fold (a x => side words x a) acc
+      side words (SExpr _ (SParen x)) acc =  side words x acc
+      side words (SExpr _ (STuple es)) acc =  es fold (a x => side words x a) acc
+      side words (SExpr _ (SList es)) acc =  es fold (a x => side words x a) acc
+      side words _ acc =  acc
+
+fn :: is internal Diag => Bool
+      is internal d =  (diag_severity d) ->
+        | Internal _ => True
+        | otherwise => False
+
+fn :: built later text Diag => Bool
+      built later text d =  str starts with (diag_text d) "this form is made into nodes of N"
+
+fn :: main => ()
+      main =  (cli args) ->
+        | (_:"sources":paths) => paths map (p => read sources p) -> ()
+        | (_:n:_) => echo (chain calls (str to int n))
+        | otherwise =>
+          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9
+          | fails == 0 => echo "[PASS] test reader compose"
+          | otherwise => echo "[FAIL] test reader compose: {fails}"

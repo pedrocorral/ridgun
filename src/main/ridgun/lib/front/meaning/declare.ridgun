@@ -256,7 +256,20 @@ fn :: new type Rows Span [String] String [String] [SPart] => Rows
           | Nothing =>
             t = Sym (rows_next r)
             typed = add decl (keep key r key) (Decl IsType [Word name] (rows_module r) OwnerNone BodySource ((no attrs) with attr_opaque = is opaque words) sp (WrittenType params) (rows_section r))
-            declare parts typed (OwnerSym t) (part kind of parts) parts
+            record ctor (declare parts typed (OwnerSym t) (part kind of parts) parts) (OwnerSym t) sp name (part kind of parts) parts
+
+-- A record is built by the name of its type with a value for each field, in order: that is its
+-- constructor, a row of kind constructor with the word of the type, a part for each field, the type
+-- its owner (04 §3b: each constructor of a type makes a symbol; 06: a constructor is `Make`). A type
+-- of variants has a constructor for each variant already.
+fn :: record ctor Rows Owner Span String PartKind [SPart] => Rows
+      record ctor r owner sp name PartsOfFields parts =  part row r IsCtor name owner (no attrs) sp (list reverse (parts fold (acc p => field type p acc) []))
+      record ctor r _ _ _ PartsOfVariants _ =  r
+
+-- The type of a field as one part of the constructor: its words in one group.
+fn :: field type SPart [SType] => [SType]
+      field type (SField sp _ _ _ tys) acc =  [SType sp (SGroupOf tys)] :: acc
+      field type (SVariant _ _ _) acc =  acc
 
 -- ADR-0031 rule 6: a second declaration of one type in one module, said at it, naming the first.
 fn :: second type Rows Span String Sym => Diag

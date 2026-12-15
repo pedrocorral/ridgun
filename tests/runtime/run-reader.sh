@@ -1,14 +1,20 @@
 #!/bin/sh
 # @tests TS-COMP-066
-# aspect: result, neighbours, errors, targets, speed, memory
+# aspect: result, neighbours, errors, targets, speed, memory, context
 # The leaves of stage 4, the reader of names (front/meaning/reader), through their unit checks
-# (src/test/ridgun/test reader.ridgun):
+# (src/test/ridgun/test reader.ridgun), and its combiners (front/meaning/compose, src/test/ridgun/test
+# reader compose.ridgun):
 #   result, neighbours, errors: the unit checks (see the head of the unit);
 #   targets:       the same checks built for LLVM and for the x86-64 encoder;
+#   context:       every clause of the files of front/meaning, front/read and common, read in the
+#                  scope of its section, gives no internal error but the forms left to the builders
+#                  of 04 (08 step 2g);
 #   speed, memory: n operands joined by `+` and `*` in turn give a tree of n operands; the
 #                  instructions (n = 20 000, 40 000 and 60 000) and the peak (n = 100 000, 200 000
 #                  and 300 000) grow as n or n log n (tests/runtime/growth.sh, FR-COMP-047 points
-#                  10 to 13).
+#                  10 to 13); a value and n names read left to right (src/test/ridgun/test
+#                  reader compose.ridgun) give n calls, the instructions (n = 2 000, 4 000, 6 000) and the
+#                  peak (n = 10 000, 20 000, 30 000) grow as n or n log n.
 # Run from the repository root:  sh tests/runtime/run-reader.sh     RIDGUNC=/path/to/ridgunc
 set -u
 ulimit -v 6000000
@@ -28,6 +34,9 @@ for target in x86_64-linux x86_64-elf; do
   RIDGUN_NO_CACHE=1 timeout 600 "$ridgunc" build "src/test/ridgun/test reader.ridgun" -o "$tmp/t-$target" --quiet --target "$target" > "$tmp/$target.log" 2>&1
   out=$(timeout 60 "$tmp/t-$target" 2>&1)
   if [ "$out" = "[PASS] test reader" ]; then ok "the unit checks pass ($target)"; else bad "the unit checks ($target): $(head -c 300 "$tmp/$target.log") $out"; fi
+  RIDGUN_NO_CACHE=1 timeout 600 "$ridgunc" build "src/test/ridgun/test reader compose.ridgun" -o "$tmp/n-$target" --quiet --target "$target" > "$tmp/n-$target.log" 2>&1
+  out=$(timeout 60 "$tmp/n-$target" 2>&1)
+  if [ "$out" = "[PASS] test reader compose" ]; then ok "the checks of the combiners pass ($target)"; else bad "the checks of the combiners ($target): $(head -c 300 "$tmp/n-$target.log") $out"; fi
 done
 
 t=$tmp/t-x86_64-linux
@@ -39,6 +48,22 @@ if [ -x "$t" ]; then
   if grows "peak_kb each" 100000 4096; then ok "peak in KB: $grown"; else bad "memory, in KB: $grown"; fi
 else
   bad "no build to measure"
+fi
+
+t=$tmp/n-x86_64-linux
+if [ -x "$t" ]; then
+  files=$(ls src/main/ridgun/lib/front/meaning/*.ridgun src/main/ridgun/lib/common/*.ridgun src/main/ridgun/lib/front/read/*.ridgun)
+  nf=$(echo "$files" | wc -l)
+  timeout 900 "$t" sources $files > "$tmp/sources.txt" 2>&1
+  nr=$(grep -c '^read ' "$tmp/sources.txt"); ni=$(grep -c '^ice ' "$tmp/sources.txt")
+  if [ "$nr" -eq "$nf" ] && [ "$ni" -eq 0 ]; then ok "every clause of the $nf files of front and common reads with no internal error but the forms left to the builders"; else bad "the clauses of front and common: $nr of $nf files read, $ni internal errors: $(grep -m 3 '^ice \|^missing ' "$tmp/sources.txt")"; fi
+  a=$(timeout 120 "$t" 100 2>&1); b=$(timeout 120 "$t" 200 2>&1)
+  if [ "$a $b" = "100 200" ]; then ok "a value and n names read left to right give n calls: $a and $b"; else bad "100 and 200 names gave '$a' and '$b' calls, not 100 and 200"; fi
+  each() { exec $under "$t" "$1"; }
+  if grows "instructions each" 2000 50000000; then ok "instructions, n names read left to right: $grown"; else bad "speed, in instructions, n names read left to right: $grown"; fi
+  if grows "peak_kb each" 10000 4096; then ok "peak in KB, n names read left to right: $grown"; else bad "memory, in KB, n names read left to right: $grown"; fi
+else
+  bad "no build of the combiners to measure"
 fi
 
 [ "$failed" -eq 0 ] && echo "ok    the leaves of the reader of names"

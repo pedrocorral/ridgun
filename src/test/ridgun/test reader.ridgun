@@ -205,7 +205,9 @@ fn :: node name TrieEnd => String
       node name e =  "#{end_node e}"
 
 fn :: best of [Reading] [Item] => String
-      best of rs items =  lead text (best reading rs items at (e => node name e))
+      best of rs items =  (items) ->
+        | (first:_) => lead text (best reading rs first at (e => node name e))
+        | [] => "no first item"
 
 fn :: e9 => Int
       e9 =
@@ -215,7 +217,7 @@ fn :: e9 => Int
         a = same text (best of [short, long] [Bare "add" False, Value, Bare "to" False, Value]) "name #3 w2 next 4" "e9 the reading with the most words is the head"
         b = same text (best of [long, other] [Value, Bare "add" False, Value]) "none said: two names read these words with as many words: '#3' and '#7'; write the one meant with parentheses or with the word of its module" "e9 two readings with as many words that read otherwise are said, and none is the head"
         c = same text (best of [long, long] [Bare "add" False]) "name #3 w2 next 4" "e9 one reading found twice is one"
-        d = same text (str join [best of [] [Value], best of [] [Bare "x" True, Value], best of [] [Bare "zork" False], best of [] []] "; ") "first; first; none said: no name of the scope reads from 'zork' here; none said: a segment with no part" "e9 with no reading, a value or a local is the head, a bare word is said"
+        d = same text (str join [best of [] [Value], best of [] [Bare "x" True, Value], best of [] [Bare "zork" False]] "; ") "first; first; none said: no name of the scope reads from 'zork' here" "e9 with no reading, a value or a local is the head, a bare word is said"
         a + b + c + d
 
 -- ── a program read to its trie ──────────────────────────────
@@ -263,7 +265,7 @@ fn :: e10 => Int
         (main trie pg) ->
           | Some t =>
             items = [Bare "add" False, Value, Bare "to" False, Value]
-            got = best reading (readings t items) items at (e => template named pg t e)
+            got = best reading (readings t items) (Bare "add" False) at (e => template named pg t e)
             (same text (lead word (value got)) "name #{lead node (value got)} w2 next 4" "e10 the head from the trie of a program: `add _ to _` over `add _`") + (same text (lead template pg t (value got)) "add _ to _" "e10 the head is the template with the most words")
           | Nothing => check False "e10 the program has a section for main"
 
@@ -400,10 +402,28 @@ fn :: operands of (Joint String) => Int
       operands of (Applied _ _ xs) =  xs fold (acc x => acc + (operands of x)) 0
       operands of (Missing _) =  0
 
+-- ── signed numbers ──────────────────────────────────────────
+
+fn :: signed text String => String
+      signed text text =
+        out = cut at marks (row of text) marks give (ps => signed numbers ps)
+        (pieces text (lead + text + "\n") (value out)) + " =" + (str join ((value out) map (p => number in p)) "")
+
+fn :: number in RowPiece => String
+      number in (Run ((SExpr _ (SLit (LInt v))):_)) =  " {v}"
+      number in (Run ((SExpr _ (SLit (LReal r))):_)) =  " {r}"
+      number in _ =  ""
+
+fn :: e16 => Int
+      e16 =
+        a = same text (str join [signed text "-1", signed text "x + -2", signed text "-9223372036854775808", signed text "-1.5 * x"] "; ") "[-1] = -1; [x] + [-2] = -2; [-9223372036854775808] = -9223372036854775808; [-1.5] * [x] = -1.5" "e16 a minus where an operand stands, before a number, makes it negative; the smallest Int; a real"
+        b = same text (str join [signed text "x - 1", signed text "x-1", signed text "f x -1 y", signed text "- x", signed text "x - - 1", signed text "- 1"] "; ") "[x] - [1] = 1; [x] - [1] = 1; [f x -1 y] =; - [x] =; [x] - - [1] = 1; - [1] = 1" "e16 a minus that touches the operand before it, or not the number after it, is the operator; after an operand it does not touch, the number joins the run before it"
+        a + b
+
 fn :: main => ()
       main =  (cli args) ->
         | (_:n:_) => echo "{operands of (value (join operators (many joined 0 (str to int n) []) (Span (File 1) 0 0)))}"
         | otherwise =>
-          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15
+          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16
           | fails == 0 => echo "[PASS] test reader"
           | otherwise => echo "[FAIL] test reader: {fails}"

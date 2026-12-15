@@ -40,7 +40,7 @@ type Signature = sign_words: [Slot], sign_sig: Sig
 
 -- Stage 3d: the signature of each row that writes one, by the number of the row; the owner of each
 -- constructor and field; the constructors that are members of a union (FR-COMP-005 point 4); the
--- templates of the program, every row but the modules in them.
+-- templates of the names of the program, every row but the types and the modules.
 type Signed = signed_rows: KeyMap Int Signature, signed_owners: KeyMap Int Int, signed_members: KeyMap Int Bool, signed_templates: Templates
 
 -- What a written type is read with: the rows, the templates of the types, the scope of its section,
@@ -69,12 +69,14 @@ type SigPart = PartWord String SSlot | PartTypes [SType] (Maybe Int)
 -- types; then the templates of the program, the types first.
 fn :: signatures of Rows (KeyMap Int Scope) Templates => Out Signed
       signatures of r scopes tt =
-        mdx = sign rows from r scopes (registry types of (builtin fn types) MapEmpty) 0 (Out (Signed MapEmpty MapEmpty MapEmpty tt) [])
-        mdx give (sd => sd with signed_templates = signed templates r (signed_rows sd) 0 (signed_templates sd))
+        mdx = sign rows from r scopes tt (registry types of (builtin fn types) MapEmpty) 0 (Out (Signed MapEmpty MapEmpty MapEmpty no templates) [])
+        mdx give (sd => sd with signed_templates = signed templates r (signed_rows sd) 0 no templates)
 
--- The templates of every row but the types, which are in them already, and the modules: the
--- template of its signature, or of its row when it has none (a built-in the registry writes no
--- type for, whose row has a hole for each operand).
+-- The templates of the names, every row but the types and the modules: the template of its
+-- signature, or of its row when it has none (a built-in the registry writes no type for, whose row
+-- has a hole for each operand). The types are in a trie of their own (`type templates`), read where a
+-- type is written: a reading of a row ends on a name, never on a type (04, the trie of templates),
+-- and a type and a constructor of one spelling are not one name read twice.
 fn :: signed templates Rows (KeyMap Int Signature) Int Templates => Templates
       signed templates r sgs k t =
         | k >= (rows_next r) => t
@@ -97,15 +99,15 @@ fn :: registry types of [RTypeBind] (KeyMap String [RType]) => KeyMap String [RT
         | Some ts => registry types of bs (key map put acc n (ts :: [t]))
         | Nothing => registry types of bs (key map put acc n [t])
 
-fn :: sign rows from Rows (KeyMap Int Scope) (KeyMap String [RType]) Int (Out Signed) => Out Signed
-      sign rows from r scopes reg k acc =
+fn :: sign rows from Rows (KeyMap Int Scope) Templates (KeyMap String [RType]) Int (Out Signed) => Out Signed
+      sign rows from r scopes tt reg k acc =
         | k >= (rows_next r) => acc
-        | otherwise => sign rows from r scopes reg (k + 1) (sign row r scopes reg k acc)
+        | otherwise => sign rows from r scopes tt reg (k + 1) (sign row r scopes tt reg k acc)
 
-fn :: sign row Rows (KeyMap Int Scope) (KeyMap String [RType]) Int (Out Signed) => Out Signed
-      sign row r scopes reg k acc =  (decl at r (Sym k)) ->
+fn :: sign row Rows (KeyMap Int Scope) Templates (KeyMap String [RType]) Int (Out Signed) => Out Signed
+      sign row r scopes tt reg k acc =  (decl at r (Sym k)) ->
         | Some d => (key map find scopes (decl_section d)) ->
-          | Some sc => acc then (sd => sign decl (Sight r (signed_templates sd) sc (list type of r) reg) k d sd)
+          | Some sc => acc then (sd => sign decl (Sight r tt sc (list type of r) reg) k d sd)
           | Nothing => acc then (sd => faults [ice "sigs" (decl_span d) "a row names a section with no scope"] sd)
         | Nothing => acc
 
