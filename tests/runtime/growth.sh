@@ -18,8 +18,14 @@
 #                        (cachegrind, no cache simulated); "no-valgrind" when it is not installed,
 #                        which the check refuses as a run with no measure.
 #   peak_kb RUN n        the peak resident memory of `RUN n` and of what it starts, in KB, as the
-#                        kernel gives it when the run ends (`busybox time -v`, from wait4);
-#                        "no-busybox" when busybox is not installed. Not VmHWM read from /proc
+#                        kernel gives it when the run ends (`busybox time -v`, from wait4), with
+#                        transparent huge pages off for the run (tests/runtime/nothp.py);
+#                        "no-busybox" or "no-python3" when one is not installed. Why huge pages
+#                        off: where they are `always`, khugepaged merges a region of 2 MB with as
+#                        few as one page present (max_ptes_none 511) when its scan, every 10 s,
+#                        passes, so the peak counts pages the program never touched, by the
+#                        timing of the scan (FINDINGS E112: 274 of 346 MB of one run were huge
+#                        pages; one run of 469 MB among more than 20 of 346). Not VmHWM read from /proc
 #                        while it runs: a run can end between two reads (the layout of 60 000
 #                        lines read 255 524 KB in one run and 283 176 KB in another; the kernel
 #                        gives 255 456 and 255 160). Memory is measured at sizes whose runs take
@@ -72,7 +78,10 @@ self_kb() {
   (under="sh $repo/tests/runtime/timed.sh"; "$1" "$2") 2> /dev/null | sed -n 's/^\[ridgunc timings\] peak resident memory: \([0-9]*\) KB$/\1/p' | tail -1
 }
 
+growth_tools=${repo:-$PWD}/tests/runtime
+
 peak_kb() {
   command -v busybox > /dev/null 2>&1 || { echo "no-busybox"; return; }
-  (under="busybox time -v"; "$1" "$2") 2>&1 > /dev/null | sed -n 's/.*Maximum resident set size (kbytes): *\([0-9]*\).*/\1/p' | tail -1
+  command -v python3 > /dev/null 2>&1 || { echo "no-python3"; return; }
+  (under="python3 -I $growth_tools/nothp.py busybox time -v"; "$1" "$2") 2>&1 > /dev/null | sed -n 's/.*Maximum resident set size (kbytes): *\([0-9]*\).*/\1/p' | tail -1
 }

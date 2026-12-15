@@ -277,6 +277,10 @@ fn :: e15 => Int
 fn :: e16 => Int
       e16 =  reads [("echo x", "(echo x)"), ("echo x y", "(echo x y)"), ("echo x low", "(echo (low x))"), ("x -> echo", "(echo x)"), ("total 1 2 3", "(total 1 2 3)"), ("x total 2", "(total x 2)"), ("low (total x y)", "(low (total x y))"), ("total x + 1", "((total x) + 1)"), ("echo", "(echo)")] "e16 a parameter that takes the rest: of the registry and of the program, one operand or several, a segment, after a pipe, before its name, in parentheses, before an operator; none (counted by stage 5)"
 
+-- A built-in written with an operand between its words: a message to an agent (FR-COMP-014 point 2).
+fn :: e17 => Int
+      e17 =  reads [("send x to y", "(send x to y)"), ("ask x to y", "(ask x to y)"), ("x -> send to y", "(send x to y)"), ("ask (low x) to y", "(ask (low x) to y)"), ("ask y x", "(ask y x)"), ("ask y x w", "(ask y x w)"), ("ask y (low x)", "(ask y (low x))")] "e17 a message to an agent: its words around its operands, after a pipe, a call as the message; the agent first and the messages after it"
+
 fn :: e7 => Int
       e7 =  reads [("geo area 3 4", "(area 3 4)"), ("geo area 3 4 low", "(low (area 3 4))"), ("geo x clamp to 5", "(x clamp to 5)"), ("geo (x) clamp to 5", "(x clamp to 5)"), ("geo inner deep 3", "(deep 3)"), ("low (geo area x y)", "(low (area x y))")] "e7 a module word: the name of the module after it, its operator after the first operand, a submodule"
 
@@ -379,6 +383,6 @@ fn :: main => ()
         | (_:"sources":paths) => read entries paths MapEmpty
         | (_:n:_) => echo (chain calls (str to int n))
         | otherwise =>
-          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16
+          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17
           | fails == 0 => echo "[PASS] test reader compose"
           | otherwise => echo "[FAIL] test reader compose: {fails}"

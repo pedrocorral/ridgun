@@ -42,9 +42,10 @@ fn :: target fn rows => [RBuiltinFn]
       target fn rows =  [BuiltinFn "sys_os" 0, BuiltinFn "sys_arch" 0]
 
 -- The functions of the registry whose last parameter takes the rest (`T...`, one or more operands):
--- their words, then a hole for each operand before it (docs/lang/spec.md, `fn :: echo String... => ()`).
+-- their words, then a hole for each operand before it (docs/lang/spec.md: `fn :: echo String... => ()`;
+-- `ask <ag> <msg...>`, the agent first, FR-COMP-009 point 2).
 fn :: rest fn rows => [RBuiltinFn]
-      rest fn rows =  [BuiltinFn "echo" 0]
+      rest fn rows =  [BuiltinFn "echo" 0, BuiltinFn "ask" 1]
 
 -- The statements of the grammar that act on the world: `echo` writes a line.
 fn :: world statements => [String]
@@ -56,7 +57,7 @@ fn :: net fn rows => [RBuiltinFn]
 
 -- Agents and channels.
 fn :: agent fn rows => [RBuiltinFn]
-      agent fn rows =  [BuiltinFn "send_to" 2, BuiltinFn "ask_to" 2, BuiltinOp "send_through" [False, True, False, True], BuiltinFn "receive_from" 1, BuiltinFn "try_receive_from" 1, BuiltinFn "receive_from_timeout" 2, BuiltinFn "stop" 1, BuiltinFn "agent_alive" 1, BuiltinFn "agent_dropped" 1, BuiltinFn "agent_flush" 1, BuiltinFn "agent_state" 1, BuiltinFn "new_mailbox" 0, BuiltinFn "new_channel" 0, BuiltinFn "new_bounded_channel" 1, BuiltinFn "chan_send" 2, BuiltinFn "chan_recv" 1, BuiltinFn "chan_try_recv" 1]
+      agent fn rows =  [BuiltinOp "send_to" [False, True, False, True], BuiltinOp "ask_to" [False, True, False, True], BuiltinOp "send_through" [False, True, False, True], BuiltinFn "receive_from" 1, BuiltinFn "try_receive_from" 1, BuiltinFn "receive_from_timeout" 2, BuiltinFn "stop" 1, BuiltinFn "agent_alive" 1, BuiltinFn "agent_dropped" 1, BuiltinFn "agent_flush" 1, BuiltinFn "agent_state" 1, BuiltinFn "new_mailbox" 0, BuiltinFn "new_channel" 0, BuiltinFn "new_bounded_channel" 1, BuiltinFn "chan_send" 2, BuiltinFn "chan_recv" 1, BuiltinFn "chan_try_recv" 1]
 
 -- Functions of lists: `map`, `filter`, `fold` and their parallel forms. They are operators with the collection first, `op :: [A]
 -- map (A => B) => [B]`, `op :: [A] fold (B A => B) B => B`, so `xs map f` and `xs -> map f` are one call (FR-COMP-014: what comes

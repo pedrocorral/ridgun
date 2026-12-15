@@ -101,6 +101,9 @@ Step 2f of `docs/compiler/design/08-migration.md` (TASK-0191), 10 §6: the leave
 - AC-28 (result): a parameter that takes the rest, of the registry (`echo`) and of the program
   (`T...`): one operand or several, a segment, after a pipe, before its name, in parentheses, before
   an operator, none (counted by stage 5) (test reader compose e16; ASSUMPTIONS A58, A93).
+- AC-29 (result): a built-in written with an operand between its words, a message to an agent:
+  `send x to y`, `ask x to y`, after a pipe, a call as the message; the agent first, `ask y x`, with
+  one message or several (test reader compose e17; ASSUMPTIONS A94).
 - AC-6 (targets): the unit checks and the checks of the combiners on LLVM and on the x86-64 encoder.
 - AC-7 (speed, memory): n operands joined by `+` and `*` in turn give a tree of n operands; the
   instructions at n = 20 000, 40 000, 60 000 and the peak at n = 100 000, 200 000, 300 000 grow as n

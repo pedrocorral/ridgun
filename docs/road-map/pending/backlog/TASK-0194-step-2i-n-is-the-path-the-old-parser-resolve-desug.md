@@ -22,6 +22,7 @@ N is the path of the build; in the same change the old parser, `resolve.ridgun`,
 ## Plan
 - [ ] The driver builds through stages 1–4 and A2; no flag keeps the old reader
 - [ ] Deleted, each by grep: the old parser, `resolve.ridgun`, the loading and the prelude string of `modules.ridgun`, `expand cpu ops`, `desugar.ridgun` and `finish lift lambda fn`, `finish lift lambda`, `finish lift alternatives fn`, `finish lift alternative`, `lift alternative step`, `lift fndef step`, `collapse poly param step`, `shadow builtins`, the lists of keyword words (one table, FINDINGS E41)
+- [ ] The instructions of a variant (`cpu aesenc a b`) read by stage 4 from rows of the registry made from the one table of the instructions, before `expand cpu ops` goes (FINDINGS E111)
 - [ ] The errors of the meaning are `Diag` at the span of their cause, said by the driver through `diag lines` (moved from TASK-0169); each case whose text changes says so
 - [ ] The calls of `key map get` in the files written again go: each place says what a missing key means; the ratchet is lowered
 - [ ] ASSUMPTIONS A39 and A40 closed: struct and strict read N's calls and keys

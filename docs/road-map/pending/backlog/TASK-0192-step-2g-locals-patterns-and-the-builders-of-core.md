@@ -23,6 +23,7 @@ Stage 4, locals and patterns, and the builders of core (04): one scope of locals
 - [ ] `locals`: `bind`, `find`, `has`; `head items`; `word pattern`, `literal pattern`; `number locals` (10 §6)
 - [ ] A name bound twice in one pattern is a `Diag`; each binding form pushes its locals for the part it covers
 - [ ] The builders for each row of the table of 04: clauses, guards, alternatives, pipes, lets, `-> ()`, texts, `with`, tensors, `||` lines, `with timeout` and `with region`, lambdas
+- [ ] The width `e as T` (FINDINGS E110), once the design gives its node of N; the tensor index `t_(i)`, `a_ij` (E108)
 - [ ] The verifier of N passes on every function read
 - [ ] `ridgunc dump --stage 4`: the dump of N (front/meaning/dump) of a file, in the dump family of step 1f (moved from TASK-0186)
 - [ ] Tests of each leaf and builder with hand-made inputs, on both targets
