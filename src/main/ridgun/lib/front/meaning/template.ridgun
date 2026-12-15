@@ -191,6 +191,65 @@ fn :: sym number of Sym => Int
 fn :: seen ends Trie TrieEnd => [Placed]
       seen ends t e =  met ends (form ends t e) t
 
+-- The ends the scope sees whose templates have all their words among the words of the items, each
+-- as many times as it is there, `w` one of them, and a word not at its place: a name whose words
+-- are written in another order (design 10 §6). From both roots, along the word edges of those words
+-- and every hole edge; the places count from the first item.
+fn :: ends of words Trie String [Item] => [TrieEnd]
+      ends of words t w items =
+        o = Order (item words items) (items map (i => item place i)) False False
+        list reverse (ends by words t operators root w o (ends by words t names root w o []))
+
+-- A walk of `ends of words`: the words not yet used; the words of the items from the depth of the
+-- walk on, "" for a value; whether it used `w`; whether a word of it is not at its place.
+type Order = order_left: [String], order_places: [String], order_used: Bool, order_moved: Bool
+
+fn :: ends by words Trie Int String Order [TrieEnd] => [TrieEnd]
+      ends by words t n w o acc =
+        node = node of (trie_templates t) n
+        here = word end t n o acc
+        holed = (node_hole node) ->
+          | Some m => ends by words t m w (o with order_places = list drop (order_places o) 1) here
+          | Nothing => here
+        (distinct words (order_left o) []) fold (sofar x => word edge ends t node x w o sofar) holed
+
+fn :: word edge ends Trie TrieNode String String Order [TrieEnd] => [TrieEnd]
+      word edge ends t node x w o acc =  (key map find (node_words node) x) ->
+        | Some m => ends by words t m w (Order (one less (order_left o) x) (list drop (order_places o) 1) ((order_used o) or (x == w)) ((order_moved o) or (x != (first place (order_places o))))) acc
+        | Nothing => acc
+
+-- The plain end at node n, when the walk used `w`, moved a word, and the scope sees a symbol there.
+fn :: word end Trie Int Order [TrieEnd] => [TrieEnd]
+      word end t n o acc =
+        | (order_used o) and (order_moved o) and (sees end t (TrieEnd n False)) => [TrieEnd n False] :: acc
+        | otherwise => acc
+
+fn :: first place [String] => String
+      first place (p:_) =  p
+      first place [] =  ""
+
+fn :: distinct words [String] [String] => [String]
+      distinct words [] seen =  seen
+      distinct words (x:xs) seen =
+        | list len (seen filter (s => s == x)) > 0 => distinct words xs seen
+        | otherwise => distinct words xs ([x] :: seen)
+
+fn :: one less [String] String => [String]
+      one less [] _ =  []
+      one less (x:xs) y =
+        | x == y => xs
+        | otherwise => [x] :: (one less xs y)
+
+-- The words of the items, in their order.
+fn :: item words [Item] => [String]
+      item words [] =  []
+      item words ((Bare w _):rest) =  [w] :: (item words rest)
+      item words (Value:rest) =  item words rest
+
+fn :: item place Item => String
+      item place (Bare w _) =  w
+      item place Value =  ""
+
 -- Whether the scope sees a symbol at a node, of one form: it stops at the first.
 fn :: sees end Trie TrieEnd => Bool
       sees end t e =

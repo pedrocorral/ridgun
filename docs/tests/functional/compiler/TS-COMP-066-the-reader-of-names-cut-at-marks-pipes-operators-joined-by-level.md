@@ -79,11 +79,15 @@ Step 2f of `docs/compiler/design/08-migration.md` (TASK-0191), 10 §6: the leave
   word that fits only as an operand, a word in parentheses, the longer name, `not`, a name given as a
   value; test reader compose e10) and of FR-COMP-014 (points 1 to 3; e11), read as design 10 derives
   them; the five written otherwise in those texts are ASSUMPTIONS A88.
+- AC-23 (errors): with no reading from a bare word, the names whose words are all in the segment, one
+  not at its place, are said after the fault: a function (`add to 3 5`, `to 3 add 5`), an operator
+  (`map w low`), after a module word (`x geo clamp 5 to`); none when the word of the fault is in no
+  template (`zap 3 add to 5`), nor a template whose words are in place (`add _` in `add to 3 5`)
+  (test reader e10, test reader compose e8, e11, e12; ASSUMPTIONS A89).
 - AC-6 (targets): the unit checks and the checks of the combiners on LLVM and on the x86-64 encoder.
 - AC-7 (speed, memory): n operands joined by `+` and `*` in turn give a tree of n operands; the
   instructions at n = 20 000, 40 000, 60 000 and the peak at n = 100 000, 200 000, 300 000 grow as n
   or n log n (growth.sh).
 
 Not covered here: the reader of a block (a line that starts with `->` joined to the line before) and
-the forms the builders of 04 make (08 step 2g); the diagnostic that names a template whose words are
-all in the segment in other places (10 §6, `best reading`).
+the forms the builders of 04 make (08 step 2g).

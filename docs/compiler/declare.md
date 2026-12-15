@@ -46,8 +46,8 @@ Stage 3b of 04, the symbols (08 step 2c, TASK-0188, 1.1.68.65): one walk over th
 | `processor at end` | 238 | `on` and a word at the end of a row, read from the last item. |  |
 | `declare type` | 246 | A type: one row, and one for each part with the type as its owner; `expand type` adds parts to the type it names, found at 3d. |  |
 | `new type` | 251 | A type that is not `expand`: a diagnostic when its module has one of its name (ADR-0031 rule 6), else its row and those of its parts. |  |
-| `record ctor` | 265 | A type of fields declares its constructor: a row of kind constructor with the word of the type, the type its owner, a part for each field in order (04 §3b; 06 `Make`).|1.1.68.75: A84 |  |
-| `field type` | 270 | The type of a field as one part of the constructor: its words in one group.|1.1.68.75 |  |
+| `record ctor` | 265 | A type of fields declares its constructor: a row of kind constructor with the word of the type, the type its owner, a part for each field in order (04 §3b; 06 `Make`). | 1.1.68.75: A84 |
+| `field type` | 270 | The type of a field as one part of the constructor: its words in one group. | 1.1.68.75 |
 | `second type` | 275 | ADR-0031 rule 6: a second declaration of one type in one module, said at it, naming the first. |  |
 | `is expand` | 280 | Whether the words before `type` hold `expand`. |  |
 | `is opaque` | 285 | Whether the words before `type` hold `opaque`. |  |

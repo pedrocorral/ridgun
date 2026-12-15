@@ -161,7 +161,7 @@ fn :: head segment Part Item [Part] [Item] Env => Out Segment
         | Nothing => scope segment p i ps is env -> then (s => chained s env)
 
 fn :: scope segment Part Item [Part] [Item] Env => Out Segment
-      scope segment p i ps is env =  best reading (readings from (env_trie env) i is) i (part span p) (e => end named e (env_trie env) env) -> then (l => read lead l (env_trie env) p ps is env)
+      scope segment p i ps is env =  best reading (readings from (env_trie env) i is) i is (env_trie env) (part span p) (e => end named e (env_trie env) env) -> then (l => read lead l (env_trie env) p ps is env)
 
 -- The module the words at the front of a segment name: the longest run of bare words, none a local,
 -- that names one, a module word after a module word being its submodule (ADR-0028 rules 1, 3, 7);
@@ -188,16 +188,16 @@ fn :: module segment Sym [String] Part [Part] [Item] Env => Out Segment
         t = trie for (trie_templates (env_trie env)) (env_scope env) (Some m)
         (list drop ps ((list len ws) - 1), list drop is ((list len ws) - 1)) ->
           | ((q:qs), (j:js)) => module lead (readings from t j js) t ws q qs j js env
-          | otherwise => faults [module unread ws (part span p)] (Segment (NExpr (part span p) 0 NError) [] [])
+          | otherwise => faults [module unread ws (part span p) ""] (Segment (NExpr (part span p) 0 NError) [] [])
 
 fn :: module lead [Reading] Trie [String] Part [Part] Item [Item] Env => Out Segment
-      module lead [] _ ws q qs _ js _ =  faults [module unread ws (part span q)] (Segment (NExpr (part span q) 0 NError) qs js)
-      module lead rs t _ q qs j js env =  best reading rs j (part span q) (e => end named e t env) -> then (l => read lead l t q qs js env)
+      module lead [] t ws q qs j js env =  faults [module unread ws (part span q) (other order j js t (e => end named e t env))] (Segment (NExpr (part span q) 0 NError) qs js)
+      module lead rs t _ q qs j js env =  best reading rs j js t (part span q) (e => end named e t env) -> then (l => read lead l t q qs js env)
 
-fn :: module unread [String] Span => Diag
-      module unread ws at =
+fn :: module unread [String] Span String => Diag
+      module unread ws at hint =
         m = str join ws " "
-        error at ErrVisibility at "" "'{m}' is a module, and no name of '{m}' reads from what follows it: a name of the module after its word, or an operator of the module after its first operand (ADR-0028 rules 4 to 6)"
+        error at ErrVisibility at "" "'{m}' is a module, and no name of '{m}' reads from what follows it: a name of the module after its word, or an operator of the module after its first operand (ADR-0028 rules 4 to 6){hint}"
 
 -- The value of the head, and the parts and items after it.
 fn :: read lead Lead Trie Part [Part] [Item] Env => Out Segment
@@ -209,7 +209,7 @@ fn :: read lead Lead Trie Part [Part] [Item] Env => Out Segment
 fn :: chained Segment Env => Out Segment
       chained (Segment v parts items) env =  (readings from (env_trie env) Value items) ->
         | [] => plain (Segment v parts items)
-        | rs => best reading rs Value (nx_at v) (e => end named e (env_trie env) env) -> then (l => taken by name l v parts items env)
+        | rs => best reading rs Value items (env_trie env) (nx_at v) (e => end named e (env_trie env) env) -> then (l => taken by name l v parts items env)
 
 fn :: taken by name Lead NExpr [Part] [Item] Env => Out Segment
       taken by name (ByName r) v parts items env =  read lead (ByName r) (env_trie env) (InN v) parts items env -> then (s => chained s env)

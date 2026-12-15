@@ -39,29 +39,39 @@ The trie of templates of stage 3c (04, the trie of templates; 10 §3; 1.1.68.67,
 | `below with` | 180 | The modules below a node with one more. | 1.1.68.74 |
 | `sym number of` | 185 | The number of a symbol. | 1.1.68.69 |
 | `seen ends` | 191 | The symbols the scope sees at a node, of one form: by their modules in the order of their numbers. | 1.1.68.69: was a filter over every symbol of the node (E101). |
-| `sees end` | 195 | Whether the scope sees a symbol at a node, of one form: the smaller map walked from its root, stopping at the first key the other has. | 1.1.68.69 |
-| `sees below` | 202 | Whether the scope sees a symbol whose template goes through a node or ends there. | 1.1.68.74 |
-| `takes subject` | 211 | Whether the scope sees a name whose template begins with a hole and then the word, by its plain or its subject form: a function, an operator or a field that takes the value written before the word as its first operand (FR-COMP-014 point 3, `pipe form`). | 1.1.68.74 |
-| `form ends` | 216 | The ends of one form at a node. | 1.1.68.69 |
-| `met ends` | 221 | The ends of the modules the scope sees: the smaller of the two maps walked in the order of its keys, the other searched (min(a, b) · log). | 1.1.68.69 |
-| `put before` | 227 | The symbols put in front of the list, the last first, so that one reverse at the end keeps their order. | 1.1.68.69 |
-| `seen of` | 231 | The ends of a module put before the list when the scope sees the module. | 1.1.68.69 |
-| `ends of` | 237 | The ends of a module the scope sees put before the list when the node has some. | 1.1.68.69 |
-| `any key in` | 243 | Whether a key of the first map is in the second, the first walked from its root. | 1.1.68.69 |
-| `operator ends` | 253 | The symbols the scope sees for an operator, at the end of its template below the root of the operators, of every tier (stage 5 chooses among them by the types, FR-COMP-030); none when no module declares it. | 1.1.68.71 |
-| `path end` | 258 | The node at the end of a template from a node, by its edges; none when an edge is missing. | 1.1.68.71 |
-| `readings` | 266 | Every reading from the first item, in the order the walk finds them: along a word before along a hole. |  |
-| `readings from` | 272 | Every reading from a first item given apart from the items after it, so a value read before a name goes in front of the rest with no copy of the rest; nothing ends at the root. | 1.1.68.75 |
-| `walk` | 277 | From node n at item i, having used `words` words and made `fills` (the last first): the readings that end here, then those along the word edge of the item and along the hole edge. |  |
-| `ended` | 285 | The readings that end at node n, one for each form the scope sees there. |  |
-| `end of form` | 288 | A reading when the scope sees a symbol of that form at the node (`sees end`). |  |
-| `along word` | 294 | A bare word goes along the edge of its word. |  |
-| `along hole` | 305 | An operand goes along the hole edge: a value or a local is one item; a bare word after the first item starts the names written whole from it, each one fill. A name written whole at the first item is the head of its segment (FR-COMP-014 point 1, ASSUMPTIONS A82). |  |
-| `along operand` | 310 | An operand along the hole edge: a value, a local, or each name written whole from a bare word after the first item; a name written whole at the first item is the head of its segment, and a name after it takes its value by the reading of the rest (FR-COMP-014 point 1). | 1.1.68.75: no whole name at the first item (ASSUMPTIONS A82). |
-| `Spelled` | 321 | A name written whole: from item i, word edges only, ending on a symbol the scope sees by its template; each end with the items after it. |  |
-| `along spelled` | 323 | The walk after a name written whole. |  |
-| `spelled names` | 326 | The names written whole from an item, word edges only. |  |
-| `spelled on` | 333 | The walk of a name written whole, one edge on. |  |
-| `spelled here` | 340 | The ends of a name written whole at node n, when it has a word: a symbol of its plain form there (no operand), or after hole edges only (operands open). | 1.1.68.76: A87 |
-| `open ends` | 346 | The ends from a node along hole edges only, counting the holes left open.|1.1.68.76 |  |
-| `open end` | 353 | A name written whole that the scope sees at a node of its plain form, with its operands open.|1.1.68.76 |  |
+| `sees end` | 254 | Whether the scope sees a symbol at a node, of one form: the smaller map walked from its root, stopping at the first key the other has. | 1.1.68.69 |
+| `ends of words` | 198 | The ends the scope sees whose templates have all their words among the words of the items, the word of the fault one of them, and a word not at its place; from both roots (design 10 §6, A89). | 1.1.68.77 |
+| `Order` | 205 | A walk of `ends of words`: the words left, the words of the items from its depth, whether it used the word of the fault, whether a word is not at its place. | 1.1.68.77 |
+| `ends by words` | 207 | The walk from a node: its end, its hole edge, and an edge for each distinct word left. | 1.1.68.77 |
+| `word edge ends` | 216 | The walk along the edge of one word, when the node has it. | 1.1.68.77 |
+| `word end` | 222 | The plain end at a node when the walk used the word of the fault and moved a word, and the scope sees a symbol there. | 1.1.68.77 |
+| `first place` | 227 | The word of the item at the depth of the walk; nothing past the items. | 1.1.68.77 |
+| `distinct words` | 231 | Each word of a list once. | 1.1.68.77 |
+| `one less` | 237 | A list of words without the first occurrence of one. | 1.1.68.77 |
+| `item words` | 244 | The words of the items, in their order. | 1.1.68.77 |
+| `item place` | 249 | The word of an item; nothing for a value. | 1.1.68.77 |
+| `sees below` | 261 | Whether the scope sees a symbol whose template goes through a node or ends there. | 1.1.68.74 |
+| `takes subject` | 270 | Whether the scope sees a name whose template begins with a hole and then the word, by its plain or its subject form: a function, an operator or a field that takes the value written before the word as its first operand (FR-COMP-014 point 3, `pipe form`). | 1.1.68.74 |
+| `form ends` | 275 | The ends of one form at a node. | 1.1.68.69 |
+| `met ends` | 280 | The ends of the modules the scope sees: the smaller of the two maps walked in the order of its keys, the other searched (min(a, b) · log). | 1.1.68.69 |
+| `put before` | 286 | The symbols put in front of the list, the last first, so that one reverse at the end keeps their order. | 1.1.68.69 |
+| `seen of` | 290 | The ends of a module put before the list when the scope sees the module. | 1.1.68.69 |
+| `ends of` | 296 | The ends of a module the scope sees put before the list when the node has some. | 1.1.68.69 |
+| `any key in` | 302 | Whether a key of the first map is in the second, the first walked from its root. | 1.1.68.69 |
+| `operator ends` | 312 | The symbols the scope sees for an operator, at the end of its template below the root of the operators, of every tier (stage 5 chooses among them by the types, FR-COMP-030); none when no module declares it. | 1.1.68.71 |
+| `path end` | 317 | The node at the end of a template from a node, by its edges; none when an edge is missing. | 1.1.68.71 |
+| `readings` | 325 | Every reading from the first item, in the order the walk finds them: along a word before along a hole. |  |
+| `readings from` | 331 | Every reading from a first item given apart from the items after it, so a value read before a name goes in front of the rest with no copy of the rest; nothing ends at the root. | 1.1.68.75 |
+| `walk` | 336 | From node n at item i, having used `words` words and made `fills` (the last first): the readings that end here, then those along the word edge of the item and along the hole edge. |  |
+| `ended` | 344 | The readings that end at node n, one for each form the scope sees there. |  |
+| `end of form` | 347 | A reading when the scope sees a symbol of that form at the node (`sees end`). |  |
+| `along word` | 353 | A bare word goes along the edge of its word. |  |
+| `along hole` | 364 | An operand goes along the hole edge: a value or a local is one item; a bare word after the first item starts the names written whole from it, each one fill. A name written whole at the first item is the head of its segment (FR-COMP-014 point 1, ASSUMPTIONS A82). |  |
+| `along operand` | 369 | An operand along the hole edge: a value, a local, or each name written whole from a bare word after the first item; a name written whole at the first item is the head of its segment, and a name after it takes its value by the reading of the rest (FR-COMP-014 point 1). | 1.1.68.75: no whole name at the first item (ASSUMPTIONS A82). |
+| `Spelled` | 380 | A name written whole: from item i, word edges only, ending on a symbol the scope sees by its template; each end with the items after it. |  |
+| `along spelled` | 382 | The walk after a name written whole. |  |
+| `spelled names` | 385 | The names written whole from an item, word edges only. |  |
+| `spelled on` | 392 | The walk of a name written whole, one edge on. |  |
+| `spelled here` | 399 | The ends of a name written whole at node n, when it has a word: a symbol of its plain form there (no operand), or after hole edges only (operands open). | 1.1.68.76: A87 |
+| `open ends` | 405 | The ends from a node along hole edges only, counting the holes left open. | 1.1.68.76 |
+| `open end` | 412 | A name written whole that the scope sees at a node of its plain form, with its operands open. | 1.1.68.76 |

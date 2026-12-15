@@ -298,9 +298,9 @@ fn :: mark item Int (KeyMap Int String) Span => Out Item
 -- head; with no reading, a first part that is a value or a local is the head, and a bare word is
 -- said. No tier, order of declaration or kind of name prefers one. `first`: the item of the first
 -- part; `at`: its place; `named`: the template a reading ends on, as the diagnostic writes it.
-fn :: best reading [Reading] Item Span (TrieEnd => String) => Out Lead
-      best reading rs first at named =  (with words rs (most words rs 0)) ->
-        | [] => no reading first at
+fn :: best reading [Reading] Item [Item] Trie Span (TrieEnd => String) => Out Lead
+      best reading rs first later t at named =  (with words rs (most words rs 0)) ->
+        | [] => no reading first later t at named
         | (r:rest) => one reading r (rest filter (x => not (same reading x r))) at named
 
 fn :: most words [Reading] Int => Int
@@ -319,10 +319,23 @@ fn :: one reading Reading [Reading] Span (TrieEnd => String) => Out Lead
       one reading r [] _ _ =  plain (ByName r)
       one reading r (x:_) at named =  faults [error at ErrVisibility at "" "two names read these words with as many words: '{named (end r)}' and '{named (end x)}'; write the one meant with parentheses or with the word of its module"] NoLead
 
-fn :: no reading Item Span => Out Lead
-      no reading Value _ =  plain ByFirst
-      no reading (Bare _ True) _ =  plain ByFirst
-      no reading (Bare w False) at =  faults [error at ErrVisibility at "" "no name of the scope reads from '{w}' here"] NoLead
+fn :: no reading Item [Item] Trie Span (TrieEnd => String) => Out Lead
+      no reading Value _ _ _ _ =  plain ByFirst
+      no reading (Bare _ True) _ _ _ _ =  plain ByFirst
+      no reading (Bare w False) later t at named =
+        hint = other order (Bare w False) later t named
+        faults [error at ErrVisibility at "" "no name of the scope reads from '{w}' here{hint}"] NoLead
+
+-- The names whose words are all in the segment from a word, in another order (design 10 §6).
+fn :: other order Item [Item] Trie (TrieEnd => String) => String
+      other order (Bare w l) later t named =  order names ((ends of words t w ([Bare w l] :: later)) map (e => named e))
+      other order Value _ _ _ =  ""
+
+fn :: order names [String] => String
+      order names [] =  ""
+      order names ns =
+        names = str join ns "', of '"
+        "; the words of '{names}' are all here, in another order"
 
 -- ── Operator callee ───────────────────────────────────────────
 

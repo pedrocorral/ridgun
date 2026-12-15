@@ -205,9 +205,9 @@ fn :: node name TrieEnd => String
       node name e =  "#{end_node e}"
 
 fn :: best of [Reading] [Item] => String
-      best of rs items =  (items) ->
-        | (first:_) => lead text (best reading rs first at (e => node name e))
-        | [] => "no first item"
+      best of rs items =  (items, main trie (program of main text)) ->
+        | ((first:later), Some t) => lead text (best reading rs first later t at (e => node name e))
+        | otherwise => "no first item"
 
 fn :: e9 => Int
       e9 =
@@ -265,9 +265,19 @@ fn :: e10 => Int
         (main trie pg) ->
           | Some t =>
             items = [Bare "add" False, Value, Bare "to" False, Value]
-            got = best reading (readings t items) (Bare "add" False) at (e => template named pg t e)
-            (same text (lead word (value got)) "name #{lead node (value got)} w2 next 4" "e10 the head from the trie of a program: `add _ to _` over `add _`") + (same text (lead template pg t (value got)) "add _ to _" "e10 the head is the template with the most words")
+            got = best reading (readings t items) (Bare "add" False) (list drop items 1) t at (e => template named pg t e)
+            (same text (lead word (value got)) "name #{lead node (value got)} w2 next 4" "e10 the head from the trie of a program: `add _ to _` over `add _`") + (same text (lead template pg t (value got)) "add _ to _" "e10 the head is the template with the most words") + (other order of pg t)
           | Nothing => check False "e10 the program has a section for main"
+
+-- With no reading, the names whose words are all in the segment, a word not at its place, are said.
+fn :: other order of Program Trie => Int
+      other order of pg t =
+        got = [moved of pg t [Bare "add" False, Bare "to" False, Value, Value], moved of pg t [Bare "to" False, Value, Bare "add" False, Value], moved of pg t [Bare "zap" False, Value, Bare "add" False, Value, Bare "to" False, Value]]
+        same text (str join got " | ") " said: no name of the scope reads from 'add' here; the words of 'add _ to _' are all here, in another order |  said: no name of the scope reads from 'to' here; the words of 'add _ to _' are all here, in another order |  said: no name of the scope reads from 'zap' here" "e10 with no reading, a name whose words are all in the segment, one not at its place, is said: a word moved, the word of the fault among them; one with its words in place is not"
+
+fn :: moved of Program Trie [Item] => String
+      moved of pg t (first:later) =  said text (diags (best reading (readings t (first:later)) first later t at (e => template named pg t e)))
+      moved of _ _ [] =  ""
 
 fn :: lead node Lead => Int
       lead node (ByName r) =  end_node (end r)
