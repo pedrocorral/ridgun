@@ -2,6 +2,8 @@
 -- aspect: result, neighbours, errors, targets
 -- Stage 3c, the trie of templates and the scopes (front/meaning/template, front/meaning/scope), over
 -- the files of a world made of a map of paths to texts, through stage 3b (test declare.ridgun):
+--   (the outlook of `export`: a cycle of exports, a module two imports offer, a module imported
+--   and offered, which keeps the nearer tier: e23, e24, e25)
 --   result:     `readings` from the first item: the words of a name and its operands in their
 --               places, the subject form (`x add to y`), a name written whole as an operand, every
 --               reading of a row (the longer and the shorter); the tiers of a section: its own
@@ -21,7 +23,11 @@
 -- (FINDINGS E57). Mode `<n> tags`: n modules that each declare `tag` and read it, and an entry that
 -- imports them all; prints the readings of `tag _` in the scope of every section (FINDINGS
 -- E66); each module has two sections, its head and that of its `module ::` line, so 2 n + 1.
--- run-scope.sh measures the growth of both.
+-- Mode `<n> chain`: n modules each importing and offering the next, the last declaring `last`, and
+-- n modules that import the first; prints the number of modules one of these sees, n + 3, and the
+-- readings of `last _` in the scope of every section, 2 n + 1: the n that import the first, the n
+-- of the chain, and the head of the file of the last, of its module (the outlook of each module is
+-- made once and shared, FR-COMP-047 point 11). run-scope.sh measures the growth of the three.
 import common.id
 import common.span
 import common.diag
@@ -264,6 +270,46 @@ fn :: seen count Read => Int
         | Some s => key map size (scope_seen s) 0
         | Nothing => 0
 
+fn :: chain source Int => [(String, String)]
+      chain source n =  [("main.ridgun", "fn :: main => ()\n      main =  ()\n" + (imports of each "e" 1 n ""))] :: (chain modules 1 n []) :: (chain entries 1 n [])
+
+fn :: imports of each String Int Int String => String
+      imports of each w k n acc =
+        | k > n => acc
+        | otherwise => imports of each w (k + 1) n (acc + "import {w}{k}\n")
+
+fn :: chain modules Int Int [(String, String)] => [(String, String)]
+      chain modules k n acc =
+        | k > n => acc
+        | k == n => chain modules (k + 1) n ([("c{k}.ridgun", "module :: c{k}\nfn :: last Int => Int\n      last x =  x\n")] :: acc)
+        | otherwise => chain modules (k + 1) n ([("c{k}.ridgun", "module :: c{k}\nimport c{k + 1}\nexport c{k + 1}\n")] :: acc)
+
+fn :: chain entries Int Int [(String, String)] => [(String, String)]
+      chain entries k n acc =
+        | k > n => acc
+        | otherwise => chain entries (k + 1) n ([("e{k}.ridgun", "module :: e{k}\nimport c1\nfn :: use{k} => Int\n      use{k} =  last 1\n")] :: acc)
+
+-- The readings of `last _` in the scope of every section.
+fn :: last readings Read => Int
+      last readings rd =  (key map pairs (read_scopes rd)) fold (acc ks => acc + (readings of last in rd ks)) 0
+
+fn :: readings of last in Read (Int, Scope) => Int
+      readings of last in rd (_, s) =  list len ((readings (trie for (read_templates rd) s Nothing) [Bare "last" False, Value]) filter (x => (next x) == 2))
+
+fn :: chain seen Read => Int
+      chain seen rd =  (scope of fn rd [Word "use1"]) ->
+        | Some s => scope_count s
+        | Nothing => 0
+
+fn :: e23 => Int
+      e23 =  same (declared in (read in [("main.ridgun", "import a\nfn :: main => ()\n      main =  ()\n"), ("a.ridgun", "module :: a\nimport b\nexport b\nfn :: f Int => Int\n      f x =  x\n"), ("b.ridgun", "module :: b\nimport a\nexport a\nfn :: h Int => Int\n      h x =  x\n")]) [Word "main"] [spoken "h", Value]) ["h _ of b"] "e23 two modules that offer each other: one outlook for both"
+
+fn :: e24 => Int
+      e24 =  same (declared in (read in [("main.ridgun", "import a\nimport c\nfn :: main => ()\n      main =  ()\n"), ("a.ridgun", "module :: a\nimport b\nexport b\n"), ("c.ridgun", "module :: c\nimport b\nexport b\n"), ("b.ridgun", "module :: b\nfn :: h Int => Int\n      h x =  x\n")]) [Word "main"] [spoken "h", Value]) ["h _ of b"] "e24 a module two imports offer is seen once"
+
+fn :: e25 => Int
+      e25 =  same (declared in (read in [("main.ridgun", "import a\nimport b\nfn :: main => ()\n      main =  ()\n"), ("a.ridgun", "module :: a\nimport b\nimport d\nexport b\nexport d\n"), ("b.ridgun", "module :: b\nfn :: g Int => Int\n      g x =  x\n"), ("d.ridgun", "module :: d\nfn :: g Int => Int\n      g x =  x\n")]) [Word "main"] [spoken "g", Value]) ["g _ of b"] "e25 a module imported and offered keeps the nearer tier: an import over an export"
+
 fn :: e15 => Int
       e15 =  same (diag texts (read_diags (read in [("main.ridgun", "import prelude\nfn :: main => ()\n      main =  ()\n")]))) [] "e15 `import prelude` names the prelude, in the last tier: nothing is said"
 
@@ -273,10 +319,13 @@ fn :: e16 => Int
 fn :: main => ()
       main =  (cli args) ->
         | (_:n:"tags":_) => echo "{tag readings (read in (tags source (str to int n)))}"
+        | (_:n:"chain":_) =>
+          rd = read in (chain source (str to int n))
+          echo "{chain seen rd} {last readings rd}"
         | (_:n:_) =>
           rd = read in (many source (str to int n))
           echo "{seen count rd} {entry readings rd}"
         | otherwise =>
-          failed = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22
+          failed = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25
           | failed == 0 => echo "[PASS] test scope"
           | otherwise => echo "[FAIL] test scope ({failed} error(s))"

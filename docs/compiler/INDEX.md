@@ -33,7 +33,7 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `declare.md` | `src/main/ridgun/lib/front/meaning/declare.ridgun` | 77 | Stage 3b, the symbols: one row for each declaration, constructor, field and module, the built-ins first; a second type of one name in one module said, a second `fn ::` of one template joined (08 step 2c). |
 | `rowsdump.md` | `src/main/ridgun/lib/front/meaning/rowsdump.ridgun` | 12 | The printer of stage 3b: the rows in a short form, one a line, for `ridgunc dump --stage 3b`. |
 | `template.md` | `src/main/ridgun/lib/front/meaning/template.ridgun` | 94 | The trie of templates of stage 3c: one for the program, each template also by its subject form; `readings`, every path from the first item a scope sees. |
-| `scope.md` | `src/main/ridgun/lib/front/meaning/scope.ridgun` | 55 | Stage 3c, the scopes: the tiers of each section, the words of its modules, `declarations of`. |
+| `scope.md` | `src/main/ridgun/lib/front/meaning/scope.ridgun` | 72 | Stage 3c, the scopes: the outlook of `export` of each module, the tiers of each section, the words of its modules, `declarations of`. |
 | `scopedump.md` | `src/main/ridgun/lib/front/meaning/scopedump.ridgun` | 6 | The printer of stage 3c, for `ridgunc dump --stage 3c`. |
 | `sigs.md` | `src/main/ridgun/lib/front/meaning/sigs.ridgun` | 118 | Stage 3d, the signatures: each written type read once in the scope of its section into a `Type`, the `Sig` of every row, and the trie with every template as cut. |
 | `reader-compose.md` | `src/main/ridgun/lib/front/meaning/compose.ridgun` | 129 | Stage 4, the combiners of the reader of names: rows, pipes, runs, segments read left to right, operators joined. |

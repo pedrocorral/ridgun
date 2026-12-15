@@ -3,8 +3,8 @@
 -- Stage 3c of 04: the scope of each section of a file (a file is cut into sections at its
 -- `module ::` lines, each read with its module and its imports, ADR-0036 point 3). A scope is the
 -- tier of each module it sees, in the order of ADR-0031 rule 1: its module's own names; the modules
--- its imports name; those they offer with `export`, followed to their end (FR-COMP-032, the closure
--- by `closure from`); the prelude and the built-ins. A module is a number; a word in front of a name
+-- its imports name; those they offer with `export`, followed to their end (FR-COMP-032: one outlook
+-- for each module, shared by the sections that import it); the prelude and the built-ins. A module is a number; a word in front of a name
 -- names the module of the section, a module it imports, or an alias (ADR-0028), and chooses the trie
 -- of that module (`trie for`). `declarations of` is the one function that takes a name to its
 -- declaration by the tiers: the first tier that has it gives it.
@@ -39,18 +39,28 @@ type Scope = scope_tiers: KeyMap Int Tier, scope_seen: KeyMap Int Bool, scope_wo
 -- What 3c knows of the program while it makes the scopes: the imports by their place, the number
 -- of each file by its path, the module of each file, the imports of each module, the modules each
 -- module offers with `export`.
-type Known = known_imports: KeyMap String Imported, known_files: KeyMap String Int, known_modules: KeyMap Int (Sym, Bool), known_brought: KeyMap Int [Brought], known_offers: KeyMap Int [Sym]
+type Known = known_imports: KeyMap String Imported, known_files: KeyMap String Int, known_modules: KeyMap Int (Sym, Bool), known_brought: KeyMap Int [Brought], known_offers: KeyMap Int [Sym], known_outlooks: KeyMap Int Outlook
+
+-- The modules a section or a module sees: the tier of each, the set of them, and how many. A module
+-- keeps the nearest tier it is put with (`outlook put`).
+type Outlook = outlook_tiers: KeyMap Int Tier, outlook_seen: KeyMap Int Bool, outlook_count: Int
+
+-- The modules of the graph of exports by a number from 0 (`components`): the node of each module,
+-- the module of each node, and how many.
+type Numbered = numbered_node: KeyMap Int Int, numbered_module: KeyMap Int Int, numbered_count: Int
 
 -- ── The line of the stage ─────────────────────────────────────
 
 -- The scope of every section, by its number, and what was said of the imports and the exports.
 fn :: scopes of [Loaded] Rows => Out (KeyMap Int Scope)
       scopes of files r =
-        k0 = Known (imports by place files) (files by path files) (file modules r) (brought by module r) MapEmpty
+        k0 = Known (imports by place files) (files by path files) (file modules r) (brought by module r) MapEmpty MapEmpty
         offers = offers of r k0
-        k = k0 with known_offers = value offers
+        k1 = k0 with known_offers = value offers
+        outlooks = outlooks of k1
+        k = k1 with known_outlooks = value outlooks
         made = (sections in order r) map (sec => section scope r k sec)
-        faults ((diags offers) :: (made fold (acc o => acc :: (diags o)) [])) (made fold (acc o => scope put acc (value o)) MapEmpty)
+        faults ((diags offers) :: (diags outlooks) :: (made fold (acc o => acc :: (diags o)) [])) (made fold (acc o => scope put acc (value o)) MapEmpty)
 
 fn :: scope put (KeyMap Int Scope) (Int, Scope) => KeyMap Int Scope
       scope put acc (n, s) =  key map put acc n s
@@ -140,6 +150,92 @@ fn :: offer put (KeyMap Int [Sym]) Sym Sym => KeyMap Int [Sym]
 fn :: no offer Offered => Diag
       no offer x =  error at ErrVisibility (offered_at x) "" "'export {str join (offered_words x) "."}' names no module this module imports: an export offers a module its module imports, written as in the import (FR-COMP-032 point 2)"
 
+-- What each module that offers one sees through `export`, itself among them, followed to the end
+-- (FR-COMP-032 point 1): made once for each module, from the outlooks of the modules it offers, the
+-- largest kept and the others put in it (`outlook union`); the modules of one cycle of exports
+-- share one. The components of the graph come with those they reach first (common/graph), so the
+-- outlook of every module a component offers outside it is made before it.
+fn :: outlooks of Known => Out (KeyMap Int Outlook)
+      outlooks of k =
+        nb = (key map pairs (known_offers k)) fold (acc p => number offers acc p) (Numbered MapEmpty MapEmpty 0)
+        (components (numbered_count nb) (i => node edges k nb i)) ->
+          | Some parts => faults [] (parts fold (acc part => outlook component k nb acc part) MapEmpty)
+          | Nothing => faults [ice "scope" (Span (File 0) 0 0) "the walk of the graph of exports broke its own rule (common/graph)"] MapEmpty
+
+fn :: number offers Numbered (Int, [Sym]) => Numbered
+      number offers acc (m, to) =  to fold (a s => number module a (sym number s)) (number module acc m)
+
+fn :: number module Numbered Int => Numbered
+      number module (Numbered nodes mods n) m =
+        | key map has nodes m => Numbered nodes mods n
+        | otherwise => Numbered (key map put nodes m n) (key map put mods n m) (n + 1)
+
+-- The nodes the module of a node offers.
+fn :: node edges Known Numbered Int => [Int]
+      node edges k nb i =  (node modules nb [] i) fold (acc m => (offers by k (Sym m)) fold (a s => node put nb a s) acc) []
+
+fn :: node put Numbered [Int] Sym => [Int]
+      node put nb acc (Sym m) =  (key map find (numbered_node nb) m) ->
+        | Some j => [j] :: acc
+        | Nothing => acc
+
+-- The module of a node, put in a list: every node `components` gives was numbered.
+fn :: node modules Numbered [Int] Int => [Int]
+      node modules nb acc i =  (key map find (numbered_module nb) i) ->
+        | Some m => [m] :: acc
+        | Nothing => acc
+
+-- The outlook of the modules of a component: theirs, and those of the modules they offer outside it,
+-- made before it; a module of the component has none yet.
+fn :: outlook component Known Numbered (KeyMap Int Outlook) [Int] => KeyMap Int Outlook
+      outlook component k nb made part =
+        members = part fold (acc i => node modules nb acc i) []
+        offered = members fold (acc m => offered outlooks k made acc m) []
+        whole = members fold (acc m => outlook put acc (m, TierExported)) (outlook union offered)
+        members fold (acc m => key map put acc m whole) made
+
+fn :: offered outlooks Known (KeyMap Int Outlook) [Outlook] Int => [Outlook]
+      offered outlooks k made acc m =  (offers by k (Sym m)) fold (a s => outlook found made a s) acc
+
+fn :: outlook found (KeyMap Int Outlook) [Outlook] Sym => [Outlook]
+      outlook found made acc (Sym m) =  (key map find made m) ->
+        | Some o => [o] :: acc
+        | Nothing => acc
+
+-- What a section that imports a module sees through it: its outlook, or the module alone when it
+-- offers none.
+fn :: outlook of Known Sym => Outlook
+      outlook of k (Sym m) =  (key map find (known_outlooks k) m) ->
+        | Some o => o
+        | Nothing => Outlook (key map put MapEmpty m TierExported) (key map put MapEmpty m True) 1
+
+-- Outlooks as one: two at a time, the smaller put in the larger, so a module is put again only into
+-- an outlook at least twice the size of the one it leaves (FR-COMP-047 point 11).
+fn :: outlook union [Outlook] => Outlook
+      outlook union os =  os fold (acc o => outlook join acc o) (Outlook MapEmpty MapEmpty 0)
+
+fn :: outlook join Outlook Outlook => Outlook
+      outlook join a b =
+        | (outlook_count a) < (outlook_count b) => outlook into b a
+        | otherwise => outlook into a b
+
+-- The modules of the second outlook put in the first.
+fn :: outlook into Outlook Outlook => Outlook
+      outlook into big small =  (key map pairs (outlook_tiers small)) fold (acc p => outlook put acc p) big
+
+-- A module put in an outlook with a tier: it keeps the nearer of the tier it has and this one.
+fn :: outlook put Outlook (Int, Tier) => Outlook
+      outlook put (Outlook tiers seen n) (m, tier) =  (key map find tiers m) ->
+        | Some held and (tier rank held) <= (tier rank tier) => Outlook tiers seen n
+        | Some _ => Outlook (key map put tiers m tier) seen n
+        | Nothing => Outlook (key map put tiers m tier) (key map put seen m True) (n + 1)
+
+fn :: tier rank Tier => Int
+      tier rank TierOwn =  0
+      tier rank TierDirect =  1
+      tier rank TierExported =  2
+      tier rank TierBuiltin =  3
+
 -- The module an export names: the first import of its module with the same words.
 fn :: offered module Rows Known Sym Offered => Named
       offered module r k (Sym m) x =  (key map find (known_brought k) m) ->
@@ -184,14 +280,11 @@ fn :: section scope Rows Known (Int, Section) => Out (Int, Scope)
       section scope r k (n, sec) =
         named = (section brought r sec) map (b => brought module r k b)
         direct = named fold (acc nb => direct of acc nb) []
-        offered = closure from direct (m => sym number m) (_ m => m) (m => offers by k m)
-        built = (builtin modules r) fold (acc m => tier put acc m TierBuiltin) MapEmpty
-        beyond = offered fold (acc m => tier put acc m TierExported) built
-        tiers = tier put (direct fold (acc m => tier put acc m TierDirect) beyond) (section_module sec) TierOwn
-        seen = ([section_module sec] :: direct :: offered :: (builtin modules r)) fold (acc m => seen put acc m) MapEmpty
+        offered = outlook union (direct map (m => outlook of k m))
+        put = ([(sym number (section_module sec), TierOwn)] :: (direct map (m => (sym number m, TierDirect))) :: ((builtin modules r) map (m => (sym number m, TierBuiltin)))) fold (acc p => outlook put acc p) offered
         words = named fold (acc nb => word put r acc nb) (module word put r MapEmpty (section_module sec) "")
         said = (list take named (list len (section_brought sec))) fold (acc nb => brought said acc nb) []
-        faults said (n, Scope tiers seen words (key map size seen 0))
+        faults said (n, Scope (outlook_tiers put) (outlook_seen put) words (outlook_count put))
 
 -- An import of a section with the module it names.
 type BroughtModule = bm_import: Brought, bm_named: Named
@@ -218,12 +311,6 @@ fn :: offers by Known Sym => [Sym]
       offers by k (Sym m) =  (key map find (known_offers k) m) ->
         | Some ms => ms
         | Nothing => []
-
-fn :: seen put (KeyMap Int Bool) Sym => KeyMap Int Bool
-      seen put acc (Sym m) =  key map put acc m True
-
-fn :: tier put (KeyMap Int Tier) Sym Tier => KeyMap Int Tier
-      tier put acc (Sym m) tier =  key map put acc m tier
 
 -- The module of the built-ins (row 0) and the module of the prelude.
 fn :: builtin modules Rows => [Sym]

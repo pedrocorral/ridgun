@@ -19,7 +19,12 @@
 #                  FR-COMP-047 points 10 to 13; FINDINGS E57, E109); n modules that each declare and
 #                  read one name: the instructions (n = 200, 400, 600) and the peak (n = 1 500,
 #                  3 000, 4 500: at 1 000, 2 000 and 3 000 one block that grows by doubling gave
-#                  steps of 43 and 87 MB, at 1 500 of 98 and 91; FINDINGS E66, E101, E103).
+#                  steps of 43 and 87 MB, at 1 500 of 98 and 91; FINDINGS E66, E101, E103);
+#                  n modules each offering the next and n modules that import the first, each
+#                  seeing n + 3 modules: the outlook of `export` is made once for each module and
+#                  shared by the sections that import it, so the instructions (n = 200, 400, 600)
+#                  and the peak (n = 2 000, 4 000, 6 000) grow as n log n, not as the n × n modules
+#                  the scopes see in all (FR-COMP-047 point 11; FINDINGS E120).
 # Run from the repository root:  sh tests/runtime/run-scope.sh     RIDGUNC=/path/to/ridgunc
 set -u
 ulimit -v 6000000
@@ -69,6 +74,11 @@ if [ -x "$t" ]; then
   each() { exec $under "$t" "$1" tags; }
   if grows "instructions each" 200 500000000; then ok "instructions, n modules of one name (FINDINGS E66): $grown"; else bad "speed, in instructions, n modules of one name: $grown"; fi
   if grows "peak_kb each" 1500 4096; then ok "peak in KB, n modules of one name: $grown"; else bad "memory, in KB, n modules of one name: $grown"; fi
+  a=$(timeout 120 "$t" 100 chain 2>&1); b=$(timeout 120 "$t" 200 chain 2>&1); c=$(timeout 120 "$t" 300 chain 2>&1)
+  if [ "$a|$b|$c" = "103 201|203 401|303 601" ]; then ok "n modules that import the first of a chain of n offers each see n + 3 and read its last name, as the modules of the chain do: $a, $b and $c"; else bad "chains of 100, 200 and 300 gave '$a', '$b' and '$c', not '103 201', '203 401' and '303 601'"; fi
+  each() { exec $under "$t" "$1" chain; }
+  if grows "instructions each" 200 500000000; then ok "instructions, n sections that see a chain of n offers (FINDINGS E120): $grown"; else bad "speed, in instructions, n sections that see a chain of n offers: $grown"; fi
+  if grows "peak_kb each" 2000 4096; then ok "peak in KB, n sections that see a chain of n offers: $grown"; else bad "memory, in KB, n sections that see a chain of n offers: $grown"; fi
 else
   bad "no build to measure"
 fi
