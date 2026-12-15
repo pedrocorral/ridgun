@@ -286,6 +286,29 @@ fn :: tiered or named [Placed] [Placed] => [Placed]
       tiered or named [] here =  here
       tiered or named first _ =  first
 
+-- The constructors a reading ends on whose type is named `w`, of every tier: a constructor written
+-- with its type is that one, wherever a nearer tier has a name of the same words (FR-COMP-045
+-- point 7); none is said at its place.
+fn :: constructors of type Trie Rows String TrieEnd Span => Out Callee
+      constructors of type t r w e sp =  ((seen ends t e) filter (p => (placed_kind p) == IsCtor and owned by type r w (placed_sym p))) ->
+        | [] => faults [no constructor of type w sp] (CallAmong [])
+        | ps => chosen ps sp
+
+fn :: no constructor of type String Span => Diag
+      no constructor of type w at =  error at ErrVisibility at "" "no constructor of a type '{w}' reads from these words: a name written with dots is a name of a module after the words of the module (`geo.area`), or a constructor after its type (`Result.Ok`)"
+
+-- Whether the row `s` is a constructor of a type named `w`.
+fn :: owned by type Rows String Sym => Bool
+      owned by type r w s =  (decl at r s) ->
+        | Some d => type of owner r w (decl_owner d)
+        | Nothing => False
+
+fn :: type of owner Rows String Owner => Bool
+      type of owner r w (OwnerSym t) =  (decl at r t) ->
+        | Some d => (decl_words d) == [Word w]
+        | Nothing => False
+      type of owner _ _ _ =  False
+
 fn :: wanted kind [SymKind] SymKind => Bool
       wanted kind ks k =  list len (ks filter (x => x == k)) > 0
 

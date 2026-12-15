@@ -111,6 +111,11 @@ Step 2f of `docs/compiler/design/08-migration.md` (TASK-0191), 10 §6: the leave
   a word bound twice, a constructor unknown, a part after a part that is no constructor, a word
   not in its place, a missing parameter, each said; seq binding `(s)` an internal error left to the
   builders (test reader compose e18; ASSUMPTIONS A95, A96; FINDINGS E113, E114).
+- AC-32 (result, errors): a name written with dots: a name of a module after its words, a
+  submodule, in a hole, before an operator; a constructor after its type, built-in or of the
+  program, in an expression and in a pattern; a constructor its type does not have, a name its
+  module does not have, more pieces than a type and a constructor after the module, each said
+  (test reader compose e19; ASSUMPTIONS A97; FINDINGS E115).
 - AC-31 (speed, memory): a clause of n parameters, each a word, gives n patterns and no
   diagnostic; the instructions at n = 2 000, 4 000, 6 000 and the peak at n = 4 000, 8 000, 12 000
   grow as n or n log n (growth.sh).
@@ -120,5 +125,5 @@ Step 2f of `docs/compiler/design/08-migration.md` (TASK-0191), 10 §6: the leave
   or n log n (growth.sh).
 
 Not covered here: the reader of a block (a line that starts with `->` joined to the line before), the
-locals a block or a lambda binds (the context knows those of the patterns of a clause only), a name written with dots (FINDINGS E115), and the forms the
+locals a block or a lambda binds (the context knows those of the patterns of a clause only), and the forms the
 builders of 04 make (08 step 2g); a placeholder inside parentheses.

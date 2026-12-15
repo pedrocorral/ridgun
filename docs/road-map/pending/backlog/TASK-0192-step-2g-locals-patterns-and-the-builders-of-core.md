@@ -22,7 +22,8 @@ Stage 4, locals and patterns, and the builders of core (04): one scope of locals
 ## Plan
 - [x] Locals of a clause (`Binding`, `env with locals`); `head items`; `word pattern`, `literal pattern`, the patterns of S by kind (`read pattern`): text, list, tuple, cons, constructor by the readings of the scope (1.1.68.81); `number locals` (10 §6) is owed
 - [x] A name bound twice in one pattern is a `Diag` (1.1.68.81); each binding form of the builders pushes its locals for the part it covers (owed with the builders)
-- [ ] A name written with dots (FINDINGS E115), then seq binding `(s)` and its mask (E114) with the builders
+- [x] A name written with dots (FINDINGS E115, ASSUMPTIONS A97; 1.1.68.82)
+- [ ] Seq binding `(s)` and its mask (E114), with the builders
 - [ ] The builders for each row of the table of 04: clauses, guards, alternatives, pipes, lets, `-> ()`, texts, `with`, tensors, `||` lines, `with timeout` and `with region`, lambdas
 - [ ] The width `e as T` (FINDINGS E110), once the design gives its node of N; the tensor index `t_(i)`, `a_ij` (E108)
 - [ ] The verifier of N passes on every function read
@@ -31,8 +32,9 @@ Stage 4, locals and patterns, and the builders of core (04): one scope of locals
 ## Progress log (append-only, newest last)
 - 2026-12-14: created by splitting TASK-0172 (08 step 2) into tasks of a day.
 - 2026-12-15 (1.1.68.81): `read clause` (compose.ridgun): the items of a clause's row that the template of its symbol reads (`template items`, without the head of a variant of `arch`, A96), in the holes of that template as stage 3d signs it (`head items`), read as patterns that bind their words (`read patterns`), then the body with those locals. A name of one capital letter alone binds (A95). The parser no longer takes an index after a mark (E113). The context check over the suites and the compiler: 999 files, 0 internal errors, 2 931 said (3 587 when the clauses were read with the template of 3b): 1 357 tensor indexes (E108), the locals of lets and lambdas and the forms of the builders, 619 module words (E105), 13 dotted names (E115), 8 seq bindings (E114).
+- 2026-12-15 (1.1.68.82): a word with dots is a path (`path of`): module words, then a name, or a type and its constructor (`constructors of type`, of every tier); expressions and patterns read it by one rule. The context check: 2 879 said, 0 internal; one dotted name left, the case written to fail.
 ## Files changed (keep current)
-- src/main/ridgun/lib/front/meaning/reader.ridgun, compose.ridgun, declare.ridgun; common/builtins.ridgun; front/read/parser.ridgun; src/test/ridgun/test reader compose.ridgun (e18)
+- src/main/ridgun/lib/front/meaning/reader.ridgun, compose.ridgun, declare.ridgun, scope.ridgun; common/builtins.ridgun; front/read/parser.ridgun; src/test/ridgun/test reader compose.ridgun (e18)
 ## Verification performed (command → result, newest last)
 -
 ## Exact next actions

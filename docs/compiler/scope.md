@@ -51,9 +51,13 @@ Stage 3c of 04, the scopes (1.1.68.67, 08 step 2d, TASK-0189): the tiers of ADR-
 | `program module` | 266 | A module of the program by its words, by the key of its row: from another module its names are written with its word in front where no import of the section brings it (FR-COMP-012 point 3). | 1.1.68.68 |
 | `declarations of` | 276 | The declarations of a name: of the kinds the reader takes, in the first tier that has one. Several there are one name shared when the language lets their kind share it (constructors of several types, fields of several records), else two declarations of one name in one tier: said at the name (ADR-0031 rule 4). |  |
 | `tiered or named` | 285 | The declarations of the first tier that has the name; with the word of a module in front of it, those of that module, which may be out of the tiers of the section (A73). | 1.1.68.68 |
-| `wanted kind` | 289 | Whether a kind is one the reader takes. |  |
-| `tier order` | 292 | The tiers, the first first. |  |
-| `first tier` | 295 | The declarations of the first tier that has one. |  |
-| `tier of` | 299 | The tier of a module in a scope. |  |
-| `chosen` | 302 | One declaration; several of kinds that share a name (`Among`); else the diagnostic of ADR-0031 rule 4. |  |
-| `shared kind` | 310 | Constructors and fields may share a name; functions and types may not. |  |
+| `constructors of type` | 292 | The constructors a reading ends on whose type is named as written, of every tier: a constructor written with its type is that one, wherever a nearer tier has a name of the same words (FR-COMP-045 point 7); none said. | 1.1.68.82 |
+| `no constructor of type` | 297 | The diagnostic of a type written with a dot before no constructor of it; one home for the expressions and the patterns of stage 4. | 1.1.68.82 |
+| `owned by type` | 301 | Whether a row is a constructor of a type of that name. | 1.1.68.82 |
+| `type of owner` | 306 | Whether an owner is a type of that name. | 1.1.68.82 |
+| `wanted kind` | 312 | Whether a kind is one the reader takes. |  |
+| `tier order` | 315 | The tiers, the first first. |  |
+| `first tier` | 318 | The declarations of the first tier that has one. |  |
+| `tier of` | 322 | The tier of a module in a scope. |  |
+| `chosen` | 325 | One declaration; several of kinds that share a name (`Among`); else the diagnostic of ADR-0031 rule 4. |  |
+| `shared kind` | 333 | Constructors and fields may share a name; functions and types may not. |  |

@@ -51,67 +51,73 @@ Why `pipe form` asks the modules below a node of the trie (template, `takes subj
 | `left over` | 257 | An operator left after the whole expression: one written before its operand, after an operand; the pipe, which `pipe pieces` cuts before the operators are joined. | 1.1.68.72 |
 | `end of row` | 265 | The empty place at the end of a row. | 1.1.68.72 |
 | `classify` | 273 | Whether a part may be a word of a name: a bare word, with whether it is a local, a constructor's word, and a mark the table of operators has not, by its spelling; every other part is a value. Nothing is opened and the scope is not asked. | 1.1.68.73 |
-| `word item` | 282 | A bare word, with whether it is a local; one kind of node of S asked (01 F7). | 1.1.68.73 |
-| `name item` | 286 | A constructor's word. | 1.1.68.73 |
-| `mark item` | 290 | A mark the table of operators has not, by its spelling; a number not in the table is an internal error. | 1.1.68.73 |
-| `best reading` | 302 | The head of a segment from the readings from its first item: the one with the most words, then the one whose holes hold the longest names written whole. Two such that read the items otherwise are said with both templates, and none is the head; with no reading, a first part that is a value or a local is the head, and a bare word is said, with the names whose words are all in the segment in another order. | 1.1.68.73; 1.1.68.77: takes the items after the first and the trie, for the names in another order; 1.1.68.78: the longest names in the holes (A91) |
-| `with filled` | 319 | Of the readings with the most words, those whose holes hold the longest names written whole (ADR-0031 rule 3, A91). | 1.1.68.78 |
-| `most filled` | 324 | The most words of the names written whole in the holes of a reading. | 1.1.68.78 |
-| `filled words` | 330 | The words of the names written whole in the holes of a reading. | 1.1.68.78 |
-| `fill words` | 333 | The words of one fill: none for an item or the rest, its items for a name written whole. | 1.1.68.78; 1.1.68.79: the rest |
-| `most words` | 307 | The most words of the readings. | 1.1.68.73 |
-| `with words` | 313 | The readings with that many words. | 1.1.68.73 |
-| `same reading` | 338 | Whether two readings read the items alike: the same end, fills and next item. | 1.1.68.73 |
-| `one reading` | 341 | The head, when every other reading with as many words reads alike; else the two said. | 1.1.68.73 |
-| `no reading` | 345 | The head with no reading: a value or a local first; a bare word said, with the names whose words are all in the segment in another order. | 1.1.68.73; 1.1.68.77: the names in another order (A89) |
-| `other order` | 353 | The names whose words are all in the segment from a word, in another order: the hint said after a fault of no reading (design 10 §6). | 1.1.68.77 |
-| `order names` | 357 | The hint as text: nothing for no name. | 1.1.68.77 |
-| `operator callee` | 367 | The symbols declared for an operator that the scope sees, of every tier: the built-in one and every overload. Stage 5 chooses among them by the types (FR-COMP-030); this leaf chooses none. | 1.1.68.73 |
-| `callee of placed` | 372 | The symbols as a callee: one, or the symbols among which stage 5 chooses. | 1.1.68.73 |
-| `pipe form` | 384 | What follows a pipe, the one home of FR-COMP-014 point 3: a list of options is matched against the value; `()` drops it; a bare word alone (on the line or below) is bound to the value when it is a local or when no name of the scope takes a value written before it (a template that begins with a hole and that word, by `takes subject`: a function, an operator, a field); anything else is a call the value enters. Whether the call would be whole, and whether the word is written again, do not count. | 1.1.68.74 |
-| `one after pipe` | 388 | One item after a pipe: options, `()`, a bare word, or a call. | 1.1.68.74 |
-| `word after pipe` | 395 | A bare word after a pipe: bound when it is a local or when no name of the scope takes a value before it. | 1.1.68.74 |
-| `unwrapped` | 403 | An item that wraps one item, a block of one line or a row of one item, is that item: the options of `x ->` written on the lines below are a block of one row. | 1.1.68.74 |
-| `block one` | 409 | The one line of a block of one line. | 1.1.68.74 |
-| `row one` | 413 | The one item of a row of one item. | 1.1.68.74 |
-| `arms written` | 417 | The options of a list of options. | 1.1.68.74 |
-| `unit written` | 421 | Whether an item is `()`. | 1.1.68.74 |
-| `statement form` | 430 | One statement of a block: `p = e` binds; a row whose last pipe is followed by one item ends in a pipe, and `pipe form` says whether that item is bound (FR-COMP-014 point 3: only the last pipe of a line may bind); any other statement gives its value. The value is not read. | 1.1.68.74 |
-| `bind parts` | 436 | The pattern and the value of `p = e`. | 1.1.68.74 |
-| `row items` | 440 | The items of a row. | 1.1.68.74 |
-| `last pipe at` | 445 | The place of the last pipe among the items of a row. | 1.1.68.74 |
-| `is pipe mark` | 451 | Whether an item is a mark of the operator that joins as the pipe. | 1.1.68.74 |
-| `spelled pipe` | 456 | Whether a spelling is the pipe's. | 1.1.68.74 |
-| `piped statement` | 463 | A row whose last pipe is followed by one item: the items before that pipe as a row of their own. | 1.1.68.74 |
-| `first items` | 469 | The first k items of a list. | 1.1.68.74 |
-| `row of items` | 477 | Items as one row, from the start of the first to the end of the last; at the place of the statement when there is none. | 1.1.68.74 |
-| `apply` | 485 | The head of a segment with the operands written after it: its value alone, or that value applied to them. Whether the value can be applied is for stage 5 to judge. | 1.1.68.74 |
-| `called value` | 489 | The value of a head alone. | 1.1.68.74 |
-| `Binding` | 497 | The words a group of patterns binds (of a clause, an alternative, a lambda), and the locals the group sees: those around it and its own. | 1.1.68.81 |
-| `Bound` | 500 | A pattern read, and the words bound once it is read. | 1.1.68.81 |
-| `Bounds` | 503 | The patterns of a group read so far, the last first, and the words bound by them. | 1.1.68.81 |
-| `bounds with` | 506 | The patterns read so far with one more. | 1.1.68.81 |
-| `bounds pats` | 510 | The patterns of a group, in the order written. | 1.1.68.81 |
-| `head items` | 518 | The items of a clause's row in the holes of the template of its own symbol (10 §6): a word as that word, a mark by its spelling, a number by its digits; a word not in its place, an item more or one missing said with the template; no other name looked up. | 1.1.68.81 |
-| `head from` | 521 | The items from one slot on, kept in a list the last first. | 1.1.68.81 |
-| `binds the sequence` | 536 | Whether an item is a word alone in parentheses where the parameters stand: it binds them all as one sequence (spec, seq binding). | 1.1.68.81 |
-| `lone word` | 540 | Whether an item is one word, alone or as the one item of a row. | 1.1.68.81 |
-| `made by builders` | 548 | The internal error of a form the builders of 04 make into nodes of N (08 step 2g), seq binding among them (FINDINGS E114); one home of its text. | 1.1.68.81 |
-| `hole taken` | 553 | The item of a hole: a sign against the number after it is that number negative, as in an expression (A86); any other item as written. | 1.1.68.81 |
-| `signed item` | 560 | The number after a mark, negative, when the mark is a sign written against it. | 1.1.68.81 |
-| `sign of spelling` | 565 | The same, from the spelling of the mark. | 1.1.68.81 |
-| `word of item` | 572 | The word an item writes as a template writes it: a word, the spelling of a mark, the digits of a number; none for any other item. | 1.1.68.81 |
-| `pattern item` | 580 | The item of a part of a pattern: a name may be the word of a constructor; a word binds, so it is no word of a name (the kind of S decides). | 1.1.68.81 |
-| `binds as word` | 589 | A name of one capital letter binds alone, as a word does (the `A` of `A_ij`); longer, or with parts after it, a constructor (ASSUMPTIONS A95). | 1.1.68.81 |
-| `word pattern` | 594 | A word where a pattern stands: `_` matches anything; any other word binds a new local at its place; one this group already bound is said. | 1.1.68.81 |
-| `bound word` | 599 | The local of a word, or the diagnostic of a word bound twice by one group. | 1.1.68.81 |
-| `literal pattern` | 605 | A literal where a pattern stands: the pattern of that value. | 1.1.68.81 |
-| `unsigned least` | 612 | The diagnostic of 9223372036854775808 with no minus before it; one home for expressions and patterns. | 1.1.68.81 |
-| `text pattern` | 617 | A text where a pattern stands: the pattern of that text; one with code in it is said. | 1.1.68.81 |
-| `text pieces` | 622 | The text of a text with no code in it. | 1.1.68.81 |
-| `not a pattern` | 629 | A form that cannot start a pattern, said with what it is (spec: never read as `_`). | 1.1.68.81 |
-| `list pattern` | 633 | The patterns of a list written whole: each a head, the empty list last. | 1.1.68.81 |
-| `joint pattern` | 639 | A pattern joined by operators: `:` gives the pattern of a list that is not empty; any other operator joins no pattern. | 1.1.68.81 |
-| `operator pattern` | 644 | One operator of a joined pattern, by its row (`cons mark`). | 1.1.68.81 |
-| `no operator pattern` | 650 | The diagnostic of an operator that joins no pattern. | 1.1.68.81 |
-| `place of` | 654 | The place from one pattern to another. | 1.1.68.81 |
+| `word item` | 282 | A bare word, with whether it is a local; one kind of node of S asked (01 F7). | 1.1.68.73; 1.1.68.82: a word with dots is none (`bare of`) |
+| `name item` | 286 | A constructor's word. | 1.1.68.73; 1.1.68.82: a name with dots is none (`bare of`) |
+| `bare of` | 292 | A word as a word of a name; a word with dots is none: a name written whole with its path, a value of its own (A97). | 1.1.68.82 |
+| `has dot` | 297 | Whether a word is written with dots (`word parts`, the rule of the lexer). | 1.1.68.82 |
+| `dotted pieces` | 302 | The pieces of a word written with dots, in order (`g.area`, `Result.Ok`, `g.Shape.Square`); none for a word without (ADR-0028 rule 9; FR-COMP-045 point 7). | 1.1.68.82 |
+| `word spelled` | 308 | The spelling of a word of S. | 1.1.68.82 |
+| `name spelled` | 312 | The spelling of a name of S. | 1.1.68.82 |
+| `pieces of path` | 316 | Two pieces or more, or none. | 1.1.68.82 |
+| `mark item` | 320 | A mark the table of operators has not, by its spelling; a number not in the table is an internal error. | 1.1.68.73 |
+| `best reading` | 332 | The head of a segment from the readings from its first item: the one with the most words, then the one whose holes hold the longest names written whole. Two such that read the items otherwise are said with both templates, and none is the head; with no reading, a first part that is a value or a local is the head, and a bare word is said, with the names whose words are all in the segment in another order. | 1.1.68.73; 1.1.68.77: takes the items after the first and the trie, for the names in another order; 1.1.68.78: the longest names in the holes (A91) |
+| `with filled` | 349 | Of the readings with the most words, those whose holes hold the longest names written whole (ADR-0031 rule 3, A91). | 1.1.68.78 |
+| `most filled` | 354 | The most words of the names written whole in the holes of a reading. | 1.1.68.78 |
+| `filled words` | 360 | The words of the names written whole in the holes of a reading. | 1.1.68.78 |
+| `fill words` | 363 | The words of one fill: none for an item or the rest, its items for a name written whole. | 1.1.68.78; 1.1.68.79: the rest |
+| `most words` | 337 | The most words of the readings. | 1.1.68.73 |
+| `with words` | 343 | The readings with that many words. | 1.1.68.73 |
+| `same reading` | 368 | Whether two readings read the items alike: the same end, fills and next item. | 1.1.68.73 |
+| `one reading` | 371 | The head, when every other reading with as many words reads alike; else the two said. | 1.1.68.73 |
+| `no reading` | 375 | The head with no reading: a value or a local first; a bare word said, with the names whose words are all in the segment in another order. | 1.1.68.73; 1.1.68.77: the names in another order (A89) |
+| `other order` | 383 | The names whose words are all in the segment from a word, in another order: the hint said after a fault of no reading (design 10 §6). | 1.1.68.77 |
+| `order names` | 387 | The hint as text: nothing for no name. | 1.1.68.77 |
+| `operator callee` | 397 | The symbols declared for an operator that the scope sees, of every tier: the built-in one and every overload. Stage 5 chooses among them by the types (FR-COMP-030); this leaf chooses none. | 1.1.68.73 |
+| `callee of placed` | 402 | The symbols as a callee: one, or the symbols among which stage 5 chooses. | 1.1.68.73 |
+| `pipe form` | 414 | What follows a pipe, the one home of FR-COMP-014 point 3: a list of options is matched against the value; `()` drops it; a bare word alone (on the line or below) is bound to the value when it is a local or when no name of the scope takes a value written before it (a template that begins with a hole and that word, by `takes subject`: a function, an operator, a field); anything else is a call the value enters. Whether the call would be whole, and whether the word is written again, do not count. | 1.1.68.74 |
+| `one after pipe` | 418 | One item after a pipe: options, `()`, a bare word, or a call. | 1.1.68.74 |
+| `word after pipe` | 425 | A bare word after a pipe: bound when it is a local or when no name of the scope takes a value before it. | 1.1.68.74 |
+| `unwrapped` | 433 | An item that wraps one item, a block of one line or a row of one item, is that item: the options of `x ->` written on the lines below are a block of one row. | 1.1.68.74 |
+| `block one` | 439 | The one line of a block of one line. | 1.1.68.74 |
+| `row one` | 443 | The one item of a row of one item. | 1.1.68.74 |
+| `arms written` | 447 | The options of a list of options. | 1.1.68.74 |
+| `unit written` | 451 | Whether an item is `()`. | 1.1.68.74 |
+| `statement form` | 460 | One statement of a block: `p = e` binds; a row whose last pipe is followed by one item ends in a pipe, and `pipe form` says whether that item is bound (FR-COMP-014 point 3: only the last pipe of a line may bind); any other statement gives its value. The value is not read. | 1.1.68.74 |
+| `bind parts` | 466 | The pattern and the value of `p = e`. | 1.1.68.74 |
+| `row items` | 470 | The items of a row. | 1.1.68.74 |
+| `last pipe at` | 475 | The place of the last pipe among the items of a row. | 1.1.68.74 |
+| `is pipe mark` | 481 | Whether an item is a mark of the operator that joins as the pipe. | 1.1.68.74 |
+| `spelled pipe` | 486 | Whether a spelling is the pipe's. | 1.1.68.74 |
+| `piped statement` | 493 | A row whose last pipe is followed by one item: the items before that pipe as a row of their own. | 1.1.68.74 |
+| `first items` | 499 | The first k items of a list. | 1.1.68.74 |
+| `row of items` | 507 | Items as one row, from the start of the first to the end of the last; at the place of the statement when there is none. | 1.1.68.74 |
+| `apply` | 515 | The head of a segment with the operands written after it: its value alone, or that value applied to them. Whether the value can be applied is for stage 5 to judge. | 1.1.68.74 |
+| `called value` | 519 | The value of a head alone. | 1.1.68.74 |
+| `Binding` | 527 | The words a group of patterns binds (of a clause, an alternative, a lambda), and the locals the group sees: those around it and its own. | 1.1.68.81 |
+| `Bound` | 530 | A pattern read, and the words bound once it is read. | 1.1.68.81 |
+| `Bounds` | 533 | The patterns of a group read so far, the last first, and the words bound by them. | 1.1.68.81 |
+| `bounds with` | 536 | The patterns read so far with one more. | 1.1.68.81 |
+| `bounds pats` | 540 | The patterns of a group, in the order written. | 1.1.68.81 |
+| `head items` | 548 | The items of a clause's row in the holes of the template of its own symbol (10 §6): a word as that word, a mark by its spelling, a number by its digits; a word not in its place, an item more or one missing said with the template; no other name looked up. | 1.1.68.81 |
+| `head from` | 551 | The items from one slot on, kept in a list the last first. | 1.1.68.81 |
+| `binds the sequence` | 566 | Whether an item is a word alone in parentheses where the parameters stand: it binds them all as one sequence (spec, seq binding). | 1.1.68.81 |
+| `lone word` | 570 | Whether an item is one word, alone or as the one item of a row. | 1.1.68.81 |
+| `made by builders` | 578 | The internal error of a form the builders of 04 make into nodes of N (08 step 2g), seq binding among them (FINDINGS E114); one home of its text. | 1.1.68.81 |
+| `hole taken` | 583 | The item of a hole: a sign against the number after it is that number negative, as in an expression (A86); any other item as written. | 1.1.68.81 |
+| `signed item` | 590 | The number after a mark, negative, when the mark is a sign written against it. | 1.1.68.81 |
+| `sign of spelling` | 595 | The same, from the spelling of the mark. | 1.1.68.81 |
+| `word of item` | 602 | The word an item writes as a template writes it: a word, the spelling of a mark, the digits of a number; none for any other item. | 1.1.68.81 |
+| `pattern item` | 610 | The item of a part of a pattern: a name may be the word of a constructor; a word binds, so it is no word of a name (the kind of S decides). | 1.1.68.81 |
+| `binds as word` | 619 | A name of one capital letter binds alone, as a word does (the `A` of `A_ij`); longer, or with parts after it, a constructor (ASSUMPTIONS A95). | 1.1.68.81 |
+| `word pattern` | 624 | A word where a pattern stands: `_` matches anything; any other word binds a new local at its place; one this group already bound is said. | 1.1.68.81 |
+| `bound word` | 629 | The local of a word, or the diagnostic of a word bound twice by one group. | 1.1.68.81 |
+| `literal pattern` | 635 | A literal where a pattern stands: the pattern of that value. | 1.1.68.81 |
+| `unsigned least` | 642 | The diagnostic of 9223372036854775808 with no minus before it; one home for expressions and patterns. | 1.1.68.81 |
+| `text pattern` | 647 | A text where a pattern stands: the pattern of that text; one with code in it is said. | 1.1.68.81 |
+| `text pieces` | 652 | The text of a text with no code in it. | 1.1.68.81 |
+| `not a pattern` | 659 | A form that cannot start a pattern, said with what it is (spec: never read as `_`). | 1.1.68.81 |
+| `list pattern` | 663 | The patterns of a list written whole: each a head, the empty list last. | 1.1.68.81 |
+| `joint pattern` | 669 | A pattern joined by operators: `:` gives the pattern of a list that is not empty; any other operator joins no pattern. | 1.1.68.81 |
+| `operator pattern` | 674 | One operator of a joined pattern, by its row (`cons mark`). | 1.1.68.81 |
+| `no operator pattern` | 680 | The diagnostic of an operator that joins no pattern. | 1.1.68.81 |
+| `place of` | 684 | The place from one pattern to another. | 1.1.68.81 |

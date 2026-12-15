@@ -202,7 +202,7 @@ fn :: pattern list [SExpr] Bounds Env => Out Bounds
 
 -- One pattern of S, by its kind; a form that cannot start a pattern is said with what it is.
 fn :: read pattern SExpr Binding Env => Out Bound
-      read pattern (SExpr at (SWord w)) b _ =  word pattern b w at
+      read pattern (SExpr at (SWord w)) b env =  word or path w at b env
       read pattern (SExpr at (SLit l)) b _ =  literal pattern at l give (p => Bound p b)
       read pattern (SExpr at (SName w)) b env =  name pattern w at b env
       read pattern (SExpr at (SRow es)) b env =  pattern of row es at b env
@@ -225,8 +225,15 @@ fn :: read pattern SExpr Binding Env => Out Bound
 -- A name where a pattern stands: a local when it binds as a word, else a constructor.
 fn :: name pattern String Span Binding Env => Out Bound
       name pattern w at b env =
+        | has dot w => pattern run [SExpr at (SName w)] at b env
         | binds as word w => word pattern b w at
         | otherwise => pattern run [SExpr at (SName w)] at b env
+
+-- A word where a pattern stands: a local it binds, or a constructor written with dots.
+fn :: word or path String Span Binding Env => Out Bound
+      word or path w at b env =
+        | has dot w => pattern run [SExpr at (SWord w)] at b env
+        | otherwise => word pattern b w at
 
 -- A row where a pattern stands: cut at its marks, its runs read as patterns from left to right,
 -- the marks joined by their levels; a pipe joins no pattern.
@@ -255,10 +262,28 @@ fn :: place of run [SExpr] => Span
 -- scope as the head of an expression is (10 §3: one rule finds the head of a row); else one part
 -- alone.
 fn :: pattern run [SExpr] Span Binding Env => Out Bound
-      pattern run (e:es) at b env =  (readings from (env_trie env) (pattern item e) (es each (x => pattern item x))) ->
-        | [] => pattern alone e es b env
-        | rs => best reading rs (pattern item e) (es each (x => pattern item x)) (env_trie env) (sx_at e) (k => end named k (env_trie env) env) then (l => pattern lead l e es at b env)
+      pattern run (e:es) at b env =  (dotted pieces e) ->
+        | Some pcs => dotted pattern pcs e es at b env
+        | Nothing => scope pattern e es at b env
       pattern run [] at b _ =  faults [ice "reader" at "a run of a pattern with no part"] (Bound (NPat at PError) b)
+
+fn :: scope pattern SExpr [SExpr] Span Binding Env => Out Bound
+      scope pattern e es at b env =  (readings from (env_trie env) (pattern item e) (es each (x => pattern item x))) ->
+        | [] => pattern alone e es b env
+        | rs => pattern reading (Lookup (env_trie env) AnyOwner) rs (pattern item e) e es at b env
+
+-- A constructor written with dots and its parts: its last piece read where its path says; a path
+-- of no module and no type is said.
+fn :: dotted pattern [String] SExpr [SExpr] Span Binding Env => Out Bound
+      dotted pattern pcs e es at b env =  (path of pcs env) ->
+        | Some h => (readings from (lookup_trie (path_in h)) (Bare (path_last h) False) (es each (x => pattern item x))) ->
+          | [] => faults [dotted unread h (sx_at e)] (Bound (NPat (sx_at e) PError) b)
+          | rs => pattern reading (path_in h) rs (Bare (path_last h) False) e es at b env
+        | Nothing => faults [no dotted path pcs (sx_at e)] (Bound (NPat (sx_at e) PError) b)
+
+-- The best of the readings from the first part of a run, read as a constructor and its parts.
+fn :: pattern reading Lookup [Reading] Item SExpr [SExpr] Span Binding Env => Out Bound
+      pattern reading lk rs j e es at b env =  best reading rs j (es each (x => pattern item x)) (lookup_trie lk) (sx_at e) (k => end named k (lookup_trie lk) env) then (l => pattern lead lk l e es at b env)
 
 -- A part no reading starts from: a pattern by its kind when it stands alone; a name of S no
 -- constructor of the scope is named, or a part with others after it, is said.
@@ -271,12 +296,12 @@ fn :: pattern alone SExpr [SExpr] Binding Env => Out Bound
 
 -- A constructor and its parts: the declarations the reading ends on that are constructors, each
 -- hole read as a pattern; an item after them is said.
-fn :: pattern lead Lead SExpr [SExpr] Span Binding Env => Out Bound
-      pattern lead (ByName r) e es at b env =
+fn :: pattern lead Lookup Lead SExpr [SExpr] Span Binding Env => Out Bound
+      pattern lead lk (ByName r) e es at b env =
         them = [e] :: es
-        declarations of (env_trie env) (env_scope env) (end r) [IsCtor] at then (c => pattern fills (fills r) them (Bounds [] b) at env then (s => ctor pattern c s (list drop es ((next r) - 1)) them))
-      pattern lead ByFirst e es _ b env =  pattern alone e es b env
-      pattern lead NoLead _ _ at b _ =  plain (Bound (NPat at PError) b)
+        lookup callee lk env (end r) [IsCtor] at then (c => pattern fills (fills r) them (Bounds [] b) at env then (s => ctor pattern c s (list drop es ((next r) - 1)) them))
+      pattern lead _ ByFirst e es _ b env =  pattern alone e es b env
+      pattern lead _ NoLead _ _ at b _ =  plain (Bound (NPat at PError) b)
 
 fn :: ctor pattern Callee Bounds [SExpr] [SExpr] => Out Bound
       ctor pattern c s [] them =  plain (Bound (NPat (place of run them) (PCtor c (bounds pats s))) (bounds_by s))
@@ -298,9 +323,65 @@ fn :: run item at [SExpr] Int Span => Out SExpr
         | [] => faults [ice "reader" at "a reading gives a place past its run"] (SExpr at (SError (ice "reader" at "a reading gives a place past its run")))
 
 fn :: head segment Part Item [Part] [Item] Env => Out Segment
-      head segment p i ps is env =  (module named by InScope i is env) ->
+      head segment p i ps is env =  (part pieces p) ->
+        | Some pcs => dotted segment pcs p ps is env -> then (s => chained s env)
+        | Nothing => named segment p i ps is env
+
+fn :: named segment Part Item [Part] [Item] Env => Out Segment
+      named segment p i ps is env =  (module named by InScope i is env) ->
         | Some (m, ws) => module segment m ws p ps is env -> then (s => chained s env)
         | Nothing => scope segment p i ps is env -> then (s => chained s env)
+
+fn :: part pieces Part => Maybe [String]
+      part pieces (InS e) =  dotted pieces e
+      part pieces (InN _) =  Nothing
+
+-- A name written with dots, the head of a segment: its last piece read where its path says, from
+-- the parts after it; a path of no module and no type is said.
+fn :: dotted segment [String] Part [Part] [Item] Env => Out Segment
+      dotted segment pcs p ps is env =  (path of pcs env) ->
+        | Some h => dotted lead h p ps is env
+        | Nothing => faults [no dotted path pcs (part span p)] (Segment (NExpr (part span p) 0 NError) ps is)
+
+fn :: dotted lead Path Part [Part] [Item] Env => Out Segment
+      dotted lead h p ps is env =
+        t = lookup_trie (path_in h)
+        j = Bare (path_last h) False
+        (readings from t j is) ->
+          | [] => faults [dotted unread h (part span p)] (Segment (NExpr (part span p) 0 NError) ps is)
+          | rs => best reading rs j is t (part span p) (e => end named e t env) -> then (l => read lead l (path_in h) p ps is env)
+
+-- A name written with dots from whose last piece no reading starts: no such constructor of its
+-- type, or no such name of its module.
+fn :: dotted unread Path Span => Diag
+      dotted unread (Path (Lookup _ (OwnedBy w)) _ _) at =  no constructor of type w at
+      dotted unread (Path _ _ ws) at =  module unread ws at ""
+
+-- Where a name written with dots is read: the longest run of its first pieces that names a module
+-- (ADR-0028 rules 7 and 9; any module of the program, as ASSUMPTIONS A73), in the trie of that
+-- module, else of the scope; then its last piece alone, or a type and a constructor of that type
+-- (FR-COMP-045 point 7; ASSUMPTIONS A97).
+fn :: path of [String] Env => Maybe Path
+      path of (a:bs) env =  (module named by InProgram (Bare a False) (bs map (x => Bare x False)) env) ->
+        | Some (m, ws) => path left (list drop ([a] :: bs) (list len ws)) (trie for (trie_templates (env_trie env)) (env_scope env) (Some m)) ws
+        | Nothing => path left ([a] :: bs) (env_trie env) []
+      path of [] _ =  Nothing
+
+fn :: path left [String] Trie [String] => Maybe Path
+      path left (q:[]) t ws =  Some (Path (Lookup t AnyOwner) q ws)
+      path left (y:(q:[])) t ws =  Some (Path (Lookup t (OwnedBy y)) q ws)
+      path left _ _ _ =  Nothing
+
+fn :: no dotted path [String] Span => Diag
+      no dotted path pcs at =
+        w = str join pcs "."
+        error at ErrVisibility at "" "'{w}': a name written with dots is a name of a module after the words of the module (`geo.area`), or a constructor after its type (`Result.Ok`); the pieces before its last two name no module"
+
+-- The declarations a reading ends on, of the kinds asked: by the tiers of the scope; or, after a
+-- type written with a dot, the constructors of that type (`constructors of type`).
+fn :: lookup callee Lookup Env TrieEnd [SymKind] Span => Out Callee
+      lookup callee (Lookup t AnyOwner) env e kinds at =  declarations of t (env_scope env) e kinds at
+      lookup callee (Lookup t (OwnedBy w)) env e _ at =  constructors of type t (env_rows env) w e at
 
 fn :: scope segment Part Item [Part] [Item] Env => Out Segment
       scope segment p i ps is env =  (readings from (env_trie env) i is) ->
@@ -308,7 +389,7 @@ fn :: scope segment Part Item [Part] [Item] Env => Out Segment
         | rs => scope lead rs p i ps is env
 
 fn :: scope lead [Reading] Part Item [Part] [Item] Env => Out Segment
-      scope lead rs p i ps is env =  best reading rs i is (env_trie env) (part span p) (e => end named e (env_trie env) env) -> then (l => read lead l (env_trie env) p ps is env)
+      scope lead rs p i ps is env =  best reading rs i is (env_trie env) (part span p) (e => end named e (env_trie env) env) -> then (l => read lead l (Lookup (env_trie env) AnyOwner) p ps is env)
 
 -- Where no name of the scope reads, words that name a module of the program the section does not
 -- see: its names written with its word (FR-COMP-012 point 3). Only there: a module the section does
@@ -321,6 +402,15 @@ fn :: unseen segment Part Item [Part] [Item] Env => Out Segment
 -- Which modules a word in front of a name may name: those the section sees, or every module of
 -- the program.
 type Reach = InScope | InProgram
+
+-- Where the head of a segment is read: a trie, and the type written before a constructor with a
+-- dot (`Result.Ok`), when one is.
+type Owned = AnyOwner | OwnedBy String
+type Lookup = lookup_trie: Trie, lookup_owner: Owned
+
+-- A name written with dots: where it is read, its last piece, and the words of the module its first
+-- pieces name (none when they name none).
+type Path = path_in: Lookup, path_last: String, path_words: [String]
 
 -- The module the words at the front of a segment name: the longest run of bare words, none a local,
 -- that names one, a module word after a module word being its submodule (ADR-0028 rules 1, 3, 7);
@@ -360,7 +450,7 @@ fn :: module segment Sym [String] Part [Part] [Item] Env => Out Segment
 
 fn :: module lead [Reading] Trie [String] Part [Part] Item [Item] Env => Out Segment
       module lead [] t ws q qs j js env =  faults [module unread ws (part span q) (other order j js t (e => end named e t env))] (Segment (NExpr (part span q) 0 NError) qs js)
-      module lead rs t _ q qs j js env =  best reading rs j js t (part span q) (e => end named e t env) -> then (l => read lead l t q qs js env)
+      module lead rs t _ q qs j js env =  best reading rs j js t (part span q) (e => end named e t env) -> then (l => read lead l (Lookup t AnyOwner) q qs js env)
 
 fn :: module unread [String] Span String => Diag
       module unread ws at hint =
@@ -368,10 +458,10 @@ fn :: module unread [String] Span String => Diag
         error at ErrVisibility at "" "'{m}' is a module, and no name of '{m}' reads from what follows it: a name of the module after its word, or an operator of the module after its first operand (ADR-0028 rules 4 to 6){hint}"
 
 -- The value of the head, and the parts and items after it.
-fn :: read lead Lead Trie Part [Part] [Item] Env => Out Segment
-      read lead (ByName r) t p ps is env =  (rest fill (fills r)) ->
-        | Some i => read rest call r i t p ps is env
-        | Nothing => read call r t p ps env give (v => Segment v (list drop ps ((next r) - 1)) (list drop is ((next r) - 1)))
+fn :: read lead Lead Lookup Part [Part] [Item] Env => Out Segment
+      read lead (ByName r) lk p ps is env =  (rest fill (fills r)) ->
+        | Some i => read rest call r i lk p ps is env
+        | Nothing => read call r lk p ps env give (v => Segment v (list drop ps ((next r) - 1)) (list drop is ((next r) - 1)))
       read lead ByFirst _ p ps is env =  first value p env give (v => Segment v ps is)
       read lead NoLead _ p ps is _ =  plain (Segment (NExpr (part span p) 0 NError) ps is)
 
@@ -382,14 +472,14 @@ fn :: chained Segment Env => Out Segment
         | rs => best reading rs Value items (env_trie env) (nx_at v) (e => end named e (env_trie env) env) -> then (l => taken by name l v parts items env)
 
 fn :: taken by name Lead NExpr [Part] [Item] Env => Out Segment
-      taken by name (ByName r) v parts items env =  read lead (ByName r) (env_trie env) (InN v) parts items env -> then (s => chained s env)
+      taken by name (ByName r) v parts items env =  read lead (ByName r) (Lookup (env_trie env) AnyOwner) (InN v) parts items env -> then (s => chained s env)
       taken by name _ v parts items _ =  plain (Segment v parts items)
 
 -- A named head: a call of the declarations its reading ends on, by the tiers, with its fills read.
-fn :: read call Reading Trie Part [Part] Env => Out NExpr
-      read call r t p ps env =
+fn :: read call Reading Lookup Part [Part] Env => Out NExpr
+      read call r lk p ps env =
         at = parts span p ps (next r)
-        declarations of t (env_scope env) (end r) [IsFn, IsCtor, IsField] at -> then (c => (fills r) each (f => read fill f t ([p] :: ps) at env) -> gather -> give (ops => apply at (Calls c ops) []))
+        lookup callee lk env (end r) [IsFn, IsCtor, IsField] at -> then (c => (fills r) each (f => read fill f (lookup_trie lk) ([p] :: ps) at env) -> gather -> give (ops => apply at (Calls c ops) []))
 
 -- The place where the hole that takes the rest starts, if the reading has one.
 fn :: rest fill [Fill] => Maybe Int
@@ -400,10 +490,10 @@ fn :: rest fill [Fill] => Maybe Int
 -- A named head whose last hole takes the rest: the fills before it, then the operands from its
 -- place, each a segment, up to the end of the run or a word operator no reading takes. How many
 -- the signature asks (one or more) is a fact of its types, checked by stage 5 (ASSUMPTIONS A93).
-fn :: read rest call Reading Int Trie Part [Part] [Item] Env => Out Segment
-      read rest call r i t p ps is env =
+fn :: read rest call Reading Int Lookup Part [Part] [Item] Env => Out Segment
+      read rest call r i lk p ps is env =
         at = parts span p ps (next r)
-        declarations of t (env_scope env) (end r) [IsFn, IsCtor, IsField] at -> then (c => ((fills r) filter (f => not (is rest f))) each (f => read fill f t ([p] :: ps) at env) -> gather -> then (fixed => operands from (list drop ps (i - 1)) (list drop is (i - 1)) [] env give (o => rest operands at c fixed o)))
+        lookup callee lk env (end r) [IsFn, IsCtor, IsField] at -> then (c => ((fills r) filter (f => not (is rest f))) each (f => read fill f (lookup_trie lk) ([p] :: ps) at env) -> gather -> then (fixed => operands from (list drop ps (i - 1)) (list drop is (i - 1)) [] env give (o => rest operands at c fixed o)))
 
 fn :: rest operands Span Callee [NExpr] Operands => Segment
       rest operands at c fixed (Operands ops parts items) =  Segment (apply (spans of (fixed :: ops) at) (Calls c (fixed :: ops)) []) parts items

@@ -280,12 +280,42 @@ fn :: classify Part Locals (KeyMap Int String) => Out Item
 
 -- Each question asks one kind of node of S.
 fn :: word item SExpr Locals => Maybe Item
-      word item (SExpr _ (SWord w)) ls =  Some (Bare w (has local ls w))
+      word item (SExpr _ (SWord w)) ls =  bare of w (has local ls w)
       word item _ _ =  Nothing
 
 fn :: name item SExpr => Maybe Item
-      name item (SExpr _ (SName w)) =  Some (Bare w False)
+      name item (SExpr _ (SName w)) =  bare of w False
       name item _ =  Nothing
+
+-- A word as a word of a name. A word with dots is no word of a template: it is a name written
+-- whole with the path of its module or of its type (`dotted pieces`), a value of its own.
+fn :: bare of String Bool => Maybe Item
+      bare of w l =
+        | has dot w => Nothing
+        | otherwise => Some (Bare w l)
+
+fn :: has dot String => Bool
+      has dot w =  (list len (word parts w)) > 1
+
+-- The pieces of a word written with dots, in order (`g.area`, `Result.Ok`, `g.Shape.Square`); none
+-- for a word without (ADR-0028 rule 9; FR-COMP-045 point 7; ASSUMPTIONS A97).
+fn :: dotted pieces SExpr => Maybe [String]
+      dotted pieces e =  (word spelled e, name spelled e) ->
+        | (Some w, _) => pieces of path (word parts w)
+        | (_, Some w) => pieces of path (word parts w)
+        | otherwise => Nothing
+
+fn :: word spelled SExpr => Maybe String
+      word spelled (SExpr _ (SWord w)) =  Some w
+      word spelled _ =  Nothing
+
+fn :: name spelled SExpr => Maybe String
+      name spelled (SExpr _ (SName w)) =  Some w
+      name spelled _ =  Nothing
+
+fn :: pieces of path [String] => Maybe [String]
+      pieces of path (a:(b:cs)) =  Some ([a, b] :: cs)
+      pieces of path _ =  Nothing
 
 fn :: mark item Int (KeyMap Int String) Span => Out Item
       mark item k marks at =  (key map find marks k) ->

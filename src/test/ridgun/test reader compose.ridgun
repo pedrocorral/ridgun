@@ -372,6 +372,14 @@ fn :: e17 => Int
 -- The patterns of a clause: each binds its words for the body; a constructor and its parts by the
 -- readings of the scope; the forms of a list, a tuple, a literal; a word bound twice, a form that
 -- is no pattern, an operator other than `:`, a constructor not declared, a template not followed.
+-- A name written with dots: a name of a module after the words of the module, a constructor after
+-- its type, in an expression and in a pattern (ADR-0028 rule 9; FR-COMP-045 point 7).
+fn :: e19 => Int
+      e19 =
+        a = reads [("geo.area 3 4", "(area 3 4)"), ("geo.inner.deep 3", "(deep 3)"), ("low (geo.area 3 4)", "(low (area 3 4))"), ("geo.area 3 4 low", "(low (area 3 4))"), ("Result.Ok 3", "(Ok 3)"), ("Maybe.Some x", "(Some x)"), ("Maybe.Nothing", "(Nothing)"), ("low Maybe.Nothing", "(low (Nothing))"), ("Maybe.Ok 3", "(among 3) said: no constructor of a type 'Maybe' reads from these words: a name written with dots is a name of a module after the words of the module (`geo.area`), or a constructor after its type (`Result.Ok`)"), ("geo.x.y.z", "? said: 'geo.x.y.z': a name written with dots is a name of a module after the words of the module (`geo.area`), or a constructor after its type (`Result.Ok`); the pieces before its last two name no module"), ("geo.size 3", "[? 3] said: 'geo' is a module, and no name of 'geo' reads from what follows it: a name of the module after its word, or an operator of the module after its first operand (ADR-0028 rules 4 to 6)"), ("Result.Nope 3", "[? 3] said: no constructor of a type 'Result' reads from these words: a name written with dots is a name of a module after the words of the module (`geo.area`), or a constructor after its type (`Result.Ok`)")] "e19 a name written with dots, in an expression"
+        b = clause reads [("fn :: probe Maybe Int => Int", "probe (Maybe.Some y) =  y", "(Some y) => y"), ("fn :: probe Maybe Int => Int", "probe Maybe.Nothing =  0", "(Nothing) => 0"), ("fn :: probe Result Int Int => Int", "probe (Result.Ok v) =  v", "(Ok v) => v"), ("fn :: probe Opt => Int", "probe (Opt.Has v) =  v", "(Has v) => v"), ("fn :: probe Opt => Int", "probe (Opt.Some v) =  v", "(among v) => v said: no constructor of a type 'Opt' reads from these words: a name written with dots is a name of a module after the words of the module (`geo.area`), or a constructor after its type (`Result.Ok`)"), ("fn :: probe Opt => Int", "probe (Opt.Nada v) =  v", "? => ? said: no constructor of a type 'Opt' reads from these words: a name written with dots is a name of a module after the words of the module (`geo.area`), or a constructor after its type (`Result.Ok`); no name of the scope reads from 'v' here")] "e19 a constructor written with its type, in a pattern"
+        a + b
+
 fn :: e18 => Int
       e18 =
         f = "fn :: probe Opt Int => Int"
@@ -465,6 +473,6 @@ fn :: main => ()
         | (_:"patterns":n:_) => echo (clause of params (str to int n))
         | (_:n:_) => echo (chain calls (str to int n))
         | otherwise =>
-          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18
+          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19
           | fails == 0 => echo "[PASS] test reader compose"
           | otherwise => echo "[FAIL] test reader compose: {fails}"
