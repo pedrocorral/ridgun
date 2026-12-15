@@ -14,6 +14,7 @@ module :: core
 
 import common.id
 import common.span
+import common.map
 
 -- A function: its symbol, its parameters, its body, and the number of its locals.
 type NFn = nfn_sym: Sym, nfn_params: [Local], nfn_body: NExpr, nfn_locals: Int
@@ -156,3 +157,183 @@ fn :: n map binds [NBind] (NExpr => NExpr) [NBind] => [NBind]
 fn :: n map fields [NField] (NExpr => NExpr) [NField] => [NField]
       n map fields [] _ acc =  list reverse acc
       n map fields ((NField fr v):fs) f acc =  n map fields fs f ([NField fr (f v)] :: acc)
+
+-- ── A function from its clauses ───────────────────────────────
+
+-- A function (04 stage 4; 10 §4, `core.function of clauses`): its parameters, and the arms of its
+-- clauses matched against them; its locals still known by their places, which `number locals`
+-- numbers.
+fn :: function of clauses Sym [Local] [NArm] Span => NFn
+      function of clauses s ps arms at =  NFn s ps (NExpr at 0 (NMatch (ps map (p => NExpr at 0 (NVar p))) arms)) 0
+
+-- ── Dense numbers ─────────────────────────────────────────────
+
+-- The locals met so far, by their places, with the number each was given; the next number of a
+-- local and of a node.
+type Numbering = num_of: KeyMap Int Int, num_locals: Int, num_nodes: Int
+
+-- The locals of a function given dense numbers, 0 to n - 1 in the order the walk meets them (the
+-- parameters first), n its count, and its nodes numbered 0 to m - 1 in the order of the walk (10 §6,
+-- `number locals`). Nothing else changes.
+fn :: number locals NFn => NFn
+      number locals (NFn s ps body _) =
+        nps, st = number all locals ps (Numbering MapEmpty 0 0) []
+        nb, fin = number node body st
+        NFn s nps nb (num_locals fin)
+
+fn :: number local Local Numbering => Local Numbering
+      number local (Local k) st =  (key map find (num_of st) k) ->
+        | Some n => (Local n, st)
+        | Nothing => (Local (num_locals st), st with num_of = key map put (num_of st) k (num_locals st), num_locals = (num_locals st) + 1)
+
+fn :: number all locals [Local] Numbering [Local] => [Local] Numbering
+      number all locals [] st acc =  (list reverse acc, st)
+      number all locals (l:ls) st acc =
+        n, af = number local l st
+        number all locals ls af ([n] :: acc)
+
+-- A node: its number first, then its parts in the order they are evaluated.
+fn :: number node NExpr Numbering => NExpr Numbering
+      number node (NExpr at _ k) st =
+        id = num_nodes st
+        nk, fin = number kind k (st with num_nodes = id + 1)
+        (NExpr at id nk, fin)
+
+fn :: number kind NKind Numbering => NKind Numbering
+      number kind (NLit l) st =  (NLit l, st)
+      number kind (NVar l) st =
+        n, af = number local l st
+        (NVar n, af)
+      number kind (NRef c) st =  (NRef c, st)
+      number kind (NCall c es) st =
+        nes, af = number nodes es st []
+        (NCall c nes, af)
+      number kind (NApply f es) st =
+        nf, a1 = number node f st
+        nes, af = number nodes es a1 []
+        (NApply nf nes, af)
+      number kind (NLambda ps b) st =
+        nps, a1 = number pats ps st []
+        nb, af = number node b a1
+        (NLambda nps nb, af)
+      number kind (NLet p v rest) st =
+        nv, a1 = number node v st
+        np, a2 = number pat p a1
+        nr, af = number node rest a2
+        (NLet np nv nr, af)
+      number kind (NLetMut l v rest) st =
+        nv, a1 = number node v st
+        nl, a2 = number local l a1
+        nr, af = number node rest a2
+        (NLetMut nl nv nr, af)
+      number kind (NSet l v) st =
+        nv, a1 = number node v st
+        nl, af = number local l a1
+        (NSet nl nv, af)
+      number kind (NThen a b) st =
+        na, a1 = number node a st
+        nb, af = number node b a1
+        (NThen na nb, af)
+      number kind (NMatch es arms) st =
+        nes, a1 = number nodes es st []
+        narms, af = number arms arms a1 []
+        (NMatch nes narms, af)
+      number kind (NPar bs r) st =
+        nbs, a1 = number binds bs st []
+        nr, af = number node r a1
+        (NPar nbs nr, af)
+      number kind (NTuple es) st =
+        nes, af = number nodes es st []
+        (NTuple nes, af)
+      number kind (NList es) st =
+        nes, af = number nodes es st []
+        (NList nes, af)
+      number kind (NRecord s fs) st =
+        nfs, af = number fields fs st []
+        (NRecord s nfs, af)
+      number kind (NUpdate r fs) st =
+        nr, a1 = number node r st
+        nfs, af = number fields fs a1 []
+        (NUpdate nr nfs, af)
+      number kind (NFieldOf r f) st =
+        nr, af = number node r st
+        (NFieldOf nr f, af)
+      number kind (NFieldSet r f v) st =
+        nr, a1 = number node r st
+        nv, af = number node v a1
+        (NFieldSet nr f nv, af)
+      number kind (NTensor form es) st =
+        nes, af = number nodes es st []
+        (NTensor form nes, af)
+      number kind (NDiscard e) st =
+        ne, af = number node e st
+        (NDiscard ne, af)
+      number kind (NScope sk a b) st =
+        na, a1 = number node a st
+        nb, af = number node b a1
+        (NScope sk na nb, af)
+      number kind NError st =  (NError, st)
+
+fn :: number nodes [NExpr] Numbering [NExpr] => [NExpr] Numbering
+      number nodes [] st acc =  (list reverse acc, st)
+      number nodes (e:es) st acc =
+        n, af = number node e st
+        number nodes es af ([n] :: acc)
+
+-- An arm: its patterns, then its condition, then its result.
+fn :: number arms [NArm] Numbering [NArm] => [NArm] Numbering
+      number arms [] st acc =  (list reverse acc, st)
+      number arms ((NArm ps c r):as) st acc =
+        nps, a1 = number pats ps st []
+        nc, a2 = number cond c a1
+        nr, af = number node r a2
+        number arms as af ([NArm nps nc nr] :: acc)
+
+fn :: number cond (Maybe NExpr) Numbering => (Maybe NExpr) Numbering
+      number cond (Some c) st =
+        nc, af = number node c st
+        (Some nc, af)
+      number cond Nothing st =  (Nothing, st)
+
+-- A line of `||`: its value, then the pattern that binds it.
+fn :: number binds [NBind] Numbering [NBind] => [NBind] Numbering
+      number binds [] st acc =  (list reverse acc, st)
+      number binds ((NBind p v):bs) st acc =
+        nv, a1 = number node v st
+        np, af = number pat p a1
+        number binds bs af ([NBind np nv] :: acc)
+
+fn :: number fields [NField] Numbering [NField] => [NField] Numbering
+      number fields [] st acc =  (list reverse acc, st)
+      number fields ((NField f v):fs) st acc =
+        nv, af = number node v st
+        number fields fs af ([NField f nv] :: acc)
+
+fn :: number pats [NPat] Numbering [NPat] => [NPat] Numbering
+      number pats [] st acc =  (list reverse acc, st)
+      number pats (p:ps) st acc =
+        np, af = number pat p st
+        number pats ps af ([np] :: acc)
+
+fn :: number pat NPat Numbering => NPat Numbering
+      number pat (NPat at PWild) st =  (NPat at PWild, st)
+      number pat (NPat at (PBind l)) st =
+        nl, af = number local l st
+        (NPat at (PBind nl), af)
+      number pat (NPat at (PLit l)) st =  (NPat at (PLit l), st)
+      number pat (NPat at (PCtor c ps)) st =
+        nps, af = number pats ps st []
+        (NPat at (PCtor c nps), af)
+      number pat (NPat at (PTuple ps)) st =
+        nps, af = number pats ps st []
+        (NPat at (PTuple nps), af)
+      number pat (NPat at (PCons a z)) st =
+        na, a1 = number pat a st
+        nz, af = number pat z a1
+        (NPat at (PCons na nz), af)
+      number pat (NPat at PEmpty) st =  (NPat at PEmpty, st)
+      number pat (NPat at (PAs l p)) st =
+        nl, a1 = number local l st
+        np, af = number pat p a1
+        (NPat at (PAs nl np), af)
+      number pat (NPat at PError) st =  (NPat at PError, st)

@@ -44,8 +44,8 @@ fn :: seen fault Seen Span String => Seen
       seen fault st at msg =  st with seen_bad = [ice "verify N" at msg] :: (seen_bad st)
 
 -- One more local bound, where the walk stands and in the function.
-fn :: bind local VEnv Span Seen Local => Seen
-      bind local env at st (Local l) =
+fn :: seen binding VEnv Span Seen Local => Seen
+      seen binding env at st (Local l) =
         s = bound once at l (placed local env at l st)
         s with seen_bound = key map put (seen_bound s) l True
 
@@ -61,7 +61,7 @@ fn :: bound once Span Int Seen => Seen
 
 fn :: bind params [Local] VEnv Span Seen => Seen
       bind params [] _ _ st =  st
-      bind params (l:ls) env at st =  bind params ls env at (bind local env at st l)
+      bind params (l:ls) env at st =  bind params ls env at (seen binding env at st l)
 
 fn :: use local Span Seen Local => Seen
       use local at st (Local l) =
@@ -118,7 +118,7 @@ fn :: check kind VEnv Seen Span NKind => Seen
       check kind env st at (NApply f args) =  check nodes env (check node env st f) args
       check kind env st at (NLambda ps b) =  leave st (check node env (bind pats env st ps) b)
       check kind env st at (NLet p v rest) =  leave st (check node env (bind pat env (check node env st v) p) rest)
-      check kind env st at (NLetMut l v rest) =  leave st (check node env (bind local env at (check node env st v) l) rest)
+      check kind env st at (NLetMut l v rest) =  leave st (check node env (seen binding env at (check node env st v) l) rest)
       check kind env st at (NSet l v) =  check node env (use local at st l) v
       check kind env st at (NThen a b) =  check node env (check node env st a) b
       check kind env st at (NMatch es arms) =  check arms env (check nodes env st es) arms
@@ -167,11 +167,11 @@ fn :: bind pats VEnv Seen [NPat] => Seen
 
 fn :: bind pat VEnv Seen NPat => Seen
       bind pat env st (NPat at PWild) =  st
-      bind pat env st (NPat at (PBind l)) =  bind local env at st l
+      bind pat env st (NPat at (PBind l)) =  seen binding env at st l
       bind pat env st (NPat at (PLit _)) =  st
       bind pat env st (NPat at (PCtor c ps)) =  bind pats env (use callee env at st c) ps
       bind pat env st (NPat at (PTuple ps)) =  bind pats env st ps
       bind pat env st (NPat at (PCons h t)) =  bind pat env (bind pat env st h) t
       bind pat env st (NPat at PEmpty) =  st
-      bind pat env st (NPat at (PAs l p)) =  bind pat env (bind local env at st l) p
+      bind pat env st (NPat at (PAs l p)) =  bind pat env (seen binding env at st l) p
       bind pat env st (NPat at PError) =  st

@@ -36,7 +36,7 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `scope.md` | `src/main/ridgun/lib/front/meaning/scope.ridgun` | 78 | Stage 3c, the scopes: the outlook of `export` of each module, the tiers of each section, the words of its modules, `declarations of`. |
 | `scopedump.md` | `src/main/ridgun/lib/front/meaning/scopedump.ridgun` | 6 | The printer of stage 3c, for `ridgunc dump --stage 3c`. |
 | `sigs.md` | `src/main/ridgun/lib/front/meaning/sigs.ridgun` | 118 | Stage 3d, the signatures: each written type read once in the scope of its section into a `Type`, the `Sig` of every row, and the trie with every template as cut. |
-| `reader-compose.md` | `src/main/ridgun/lib/front/meaning/compose.ridgun` | 144 | Stage 4, the combiners of the reader of names: rows, pipes, runs, segments read left to right, operators joined. |
+| `reader-compose.md` | `src/main/ridgun/lib/front/meaning/compose.ridgun` | 153 | Stage 4, the combiners of the reader of names: rows, pipes, runs, segments read left to right, operators joined. |
 | `locals.md` | `src/main/ridgun/lib/front/meaning/locals.ridgun` | 9 | Stage 4, the locals: each word bound known by the place of the word that binds it. |
 | `reader.md` | `src/main/ridgun/lib/front/meaning/reader.ridgun` | 140 | Stage 4, the leaves of the reader of names: a row cut at the marks of its operators and at its pipes, the operators joined by the levels of one table. |
 | `sigsdump.md` | `src/main/ridgun/lib/front/meaning/sigsdump.ridgun` | 5 | The printer of stage 3d, for `ridgunc dump --stage 3d`. |
@@ -47,7 +47,7 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `strict.md` | `src/main/ridgun/lib/front/check/strict.ridgun` | 5 | `--strict` over S: the signatures |
 | `meaning-types.md` | `src/main/ridgun/lib/front/meaning/types.ridgun` | 8 | `Type` and `Sig` (03 §3) and their text |
 | `meaning-symbols.md` | `src/main/ridgun/lib/front/meaning/symbols.ridgun` | 3 | the kinds, templates, bodies and facts of a declaration, held by the rows of 3b |
-| `meaning-core.md` | `src/main/ridgun/lib/front/meaning/core.ridgun` | 12 | N, the core tree (03 §5), and its walk |
+| `meaning-core.md` | `src/main/ridgun/lib/front/meaning/core.ridgun` | 25 | N, the core tree (03 §5), and its walk |
 | `meaning-verify.md` | `src/main/ridgun/lib/front/meaning/verify.ridgun` | 26 | the verifier of N |
 | `meaning-dump.md` | `src/main/ridgun/lib/front/meaning/dump.ridgun` | 17 | the dump of N (stage 4) |
 | `infer.md` | `src/main/ridgun/lib/front/check/infer/mod.ridgun` | 40 | Types found by unification (ADR-0029): unknowns, unify, restrict, instantiate, the one default |

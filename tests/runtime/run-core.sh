@@ -7,11 +7,12 @@
 # (src/test/ridgun/test core.ridgun):
 #   result, neighbours, errors: the unit checks (see the head of the unit);
 #   targets:       the same checks built for LLVM and for the x86-64 encoder;
-#   speed, memory: a function of n lets in a chain, verified and dumped, n = 20 000, 40 000 and
+#   speed, memory: a function of n lets in a chain, its locals at scattered places, numbered by
+#                  `number locals`, verified and dumped, n = 20 000, 40 000 and
 #                  60 000: no fault, the dump grows by one step; the instructions and the peak grow
 #                  as n or n log n (tests/runtime/growth.sh, FR-COMP-047 points 10 to 13).
-# Not covered here: N made from a source (08 step 2f, 2g) and the context of the compiler, which
-# reads no N yet.
+# Not covered here: N made from a source (tests/runtime/run-reader.sh, test reader compose e23)
+# and the context of the compiler, which reads no N yet.
 # Run from the repository root:  sh tests/runtime/run-core.sh     RIDGUNC=/path/to/ridgunc
 set -u
 ulimit -v 6000000

@@ -26,6 +26,7 @@ import front.meaning.symbols
 import front.meaning.declare
 import front.meaning.template
 import front.meaning.scope
+import front.meaning.sigs
 import front.meaning.core
 import front.meaning.locals
 import front.meaning.reader
@@ -36,6 +37,82 @@ type Env = env_rows: Rows, env_trie: Trie, env_scope: Scope, env_locals: Locals,
 
 -- A segment read: its value, and the parts and their items after it.
 type Segment = seg_value: NExpr, seg_parts: [Part], seg_items: [Item]
+
+-- ── The line of the stage ────────────────────────────────────
+
+-- Stage 4 (04; 10 §4, `read program`): the function of every row whose declaration writes the
+-- clauses written a function, in the order of the rows.
+fn :: read program Rows (KeyMap Int Scope) Signed => Out [NFn]
+      read program r scopes sd =  (function rows r 0 []) each (f => read function r scopes sd f) -> gather
+
+-- A row of a function: its number, its declaration, the items it writes.
+type FnRow = fnrow_sym: Int, fnrow_decl: Decl, fnrow_items: [SItem]
+
+fn :: function rows Rows Int [FnRow] => [FnRow]
+      function rows r k acc =
+        | k >= (rows_next r) => list reverse acc
+        | otherwise => function rows r (k + 1) (row of function (decl at r (Sym k)) k acc)
+
+fn :: row of function (Maybe Decl) Int [FnRow] => [FnRow]
+      row of function (Some d) k acc =  (written fn items (decl_written d)) ->
+        | Some items => [FnRow k d items] :: acc
+        | Nothing => acc
+      row of function Nothing _ acc =  acc
+
+fn :: written fn items Written => Maybe [SItem]
+      written fn items (WrittenFn items) =  Some items
+      written fn items (WrittenType _ _) =  Nothing
+      written fn items (WrittenParts _) =  Nothing
+      written fn items (WrittenRecord _) =  Nothing
+      written fn items (WrittenRow _) =  Nothing
+      written fn items WrittenModule =  Nothing
+
+-- One function: its clauses read in the scope of its section against its template, its parameters
+-- at the places of their types in its signature, then its locals and nodes numbered.
+fn :: read function Rows (KeyMap Int Scope) Signed FnRow => Out NFn
+      read function r scopes sd (FnRow k d items) =  (key map find scopes (decl_section d)) ->
+        | Some sc =>
+          env = Env r (trie for (signed_templates sd) sc Nothing) sc no locals (rows_marks r)
+          tp = template of row d (key map find (signed_rows sd) k)
+          (clauses written items []) each (c => read clause d tp (clause_row c) (clause_body c) env) -> gather -> give (arms => number locals (function of clauses (Sym k) (param places items) arms (decl_span d)))
+        | Nothing => faults [ice "compose" (decl_span d) "a row of a function names a section with no scope"] (NFn (Sym k) [] (NExpr (decl_span d) 0 NError) 0)
+
+-- A clause as written: the row left of `=`, and the body.
+type WrittenClause = clause_row: SExpr, clause_body: SExpr
+
+-- The clauses written the items of a function, in their order: those its signature holds, and those
+-- written after it at the level of the file.
+fn :: clauses written [SItem] [WrittenClause] => [WrittenClause]
+      clauses written [] acc =  list reverse acc
+      clauses written ((SItem _ k):its) acc =  (item kind clauses k) ->
+        | Nested nested => clauses written (nested :: its) acc
+        | OneClause c => clauses written its ([c] :: acc)
+        | NoClause => clauses written its acc
+
+type ItemClauses = Nested [SItem] | OneClause WrittenClause | NoClause
+
+fn :: item kind clauses SItemKind => ItemClauses
+      item kind clauses (SSignature _ _ _ nested) =  Nested nested
+      item kind clauses (SClause l e) =  OneClause (WrittenClause l e)
+      item kind clauses (STypeDecl _ _ _ _) =  NoClause
+      item kind clauses (SImport _ _) =  NoClause
+      item kind clauses (SExport _) =  NoClause
+      item kind clauses (SModule _) =  NoClause
+      item kind clauses (SItemError _) =  NoClause
+
+-- The parameters of a function: a local at the place of each type of its signature before `=>`,
+-- where nothing binds.
+fn :: param places [SItem] => [Local]
+      param places ((SItem _ (SSignature _ slots _ _)):_) =  slot places slots []
+      param places (_:its) =  param places its
+      param places [] =  []
+
+fn :: slot places [SSlot] [Local] => [Local]
+      slot places [] acc =  list reverse acc
+      slot places ((SlotType st):ss) acc =  slot places ss ([Local (span_from (st_at st))] :: acc)
+      slot places ((SlotWord _ _):ss) acc =  slot places ss acc
+      slot places ((SlotNumber _ _):ss) acc =  slot places ss acc
+      slot places ((SlotMark _ _):ss) acc =  slot places ss acc
 
 -- ── Expressions ───────────────────────────────────────────────
 
