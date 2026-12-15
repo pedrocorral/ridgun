@@ -1396,7 +1396,7 @@ Every reader of a group asks for its closer where the group can end. This covers
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `closer of` | 543 | The closer of an opener: `)` for `(`, `]` for `[`. |  |
+| `closer of` | 686 | The closer of an opener: `)` for `(`, `]` for `[`. |  |
 | `opener of` | 690 | The opener of a group, from its tokens. |  |
 | `in group` | 696 | Whether there is a group: an empty `opened` is a tuple without parentheses, which ends where its expression does. |  |
 | `closes group` | 700 | Whether the next token is the closer of the group. |  |

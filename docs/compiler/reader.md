@@ -125,23 +125,25 @@ Why `pipe form` asks the modules below a node of the trie (template, `takes subj
 | `bounds pats` | 692 | The patterns of a group, in the order written. | 1.1.68.81 |
 | `head items` | 700 | The items of a clause's row in the holes of the template of its own symbol (10 §6): a word as that word, a mark by its spelling, a number by its digits; a word not in its place, an item more or one missing said with the template; no other name looked up. | 1.1.68.81 |
 | `head from` | 703 | The items from one slot on, kept in a list the last first. | 1.1.68.81 |
-| `binds the sequence` | 718 | Whether an item is a word alone in parentheses where the parameters stand: it binds them all as one sequence (spec, seq binding). | 1.1.68.81 |
-| `lone word` | 722 | Whether an item is one word, alone or as the one item of a row. | 1.1.68.81 |
-| `made by builders` | 730 | The internal error of a form the builders of 04 make into nodes of N (08 step 2g), seq binding among them (FINDINGS E114); one home of its text. | 1.1.68.81 |
-| `hole taken` | 735 | The item of a hole: a sign against the number after it is that number negative, as in an expression (A86); any other item as written. | 1.1.68.81 |
-| `signed item` | 742 | The number after a mark, negative, when the mark is a sign written against it. | 1.1.68.81 |
-| `sign of spelling` | 747 | The same, from the spelling of the mark. | 1.1.68.81 |
-| `word of item` | 754 | The word an item writes as a template writes it: a word, the spelling of a mark, the digits of a number; none for any other item. | 1.1.68.81; 1.1.68.83: one question for each kind of S (lint F7) |
-| `digits written` | 761 | The value of a whole number written. | 1.1.68.83 |
-| `pattern item` | 767 | The item of a part of a pattern: a name may be the word of a constructor; a word binds, so it is no word of a name (the kind of S decides). | 1.1.68.81 |
-| `word pattern` | 774 | A word where a pattern stands: `_` matches anything; any other word binds a new local at its place; one this group already bound is said. | 1.1.68.81; 1.1.68.83: `otherwise` matches any value too |
-| `bound word` | 779 | The local of a word, or the diagnostic of a word bound twice by one group. | 1.1.68.81 |
-| `literal pattern` | 785 | A literal where a pattern stands: the pattern of that value. | 1.1.68.81 |
-| `unsigned least` | 792 | The diagnostic of 9223372036854775808 with no minus before it; one home for expressions and patterns. | 1.1.68.81 |
-| `text pattern` | 797 | A text where a pattern stands: the pattern of that text; one with code in it is said. | 1.1.68.81 |
-| `text pieces` | 802 | The text of a text with no code in it. | 1.1.68.81 |
-| `not a pattern` | 809 | A form that cannot start a pattern, said with what it is (spec: never read as `_`). | 1.1.68.81 |
-| `list pattern` | 813 | The patterns of a list written whole: each a head, the empty list last. | 1.1.68.81 |
-| `joint pattern` | 819 | A pattern joined by operators: `:` gives the pattern of a list that is not empty; any other operator joins no pattern. | 1.1.68.81 |
-| `operator pattern` | 824 | One operator of a joined pattern, by its row (`cons mark`). | 1.1.68.81 |
-| `no operator pattern` | 830 | The diagnostic of an operator that joins no pattern. | 1.1.68.81 |
+| `holes only` | 719 | Whether only holes are left of a template: where `(s)` binds every parameter as one sequence. |   |
+| `slot is hole` | 722 | A hole or a last hole that takes the rest; not a word of the template. |   |
+| `binds the sequence` | 727 | Whether an item is a word alone in parentheses where the parameters stand: it binds them all as one sequence (spec, seq binding). | 1.1.68.81 |
+| `lone word` | 731 | Whether an item is one word, alone or as the one item of a row. | 1.1.68.81 |
+| `made by builders` | 739 | The internal error of a form the builders of 04 make into nodes of N (08 step 2g), seq binding among them (FINDINGS E114); one home of its text. | 1.1.68.81 |
+| `hole taken` | 744 | The item of a hole: a sign against the number after it is that number negative, as in an expression (A86); any other item as written. | 1.1.68.81 |
+| `signed item` | 751 | The number after a mark, negative, when the mark is a sign written against it. | 1.1.68.81 |
+| `sign of spelling` | 756 | The same, from the spelling of the mark. | 1.1.68.81 |
+| `word of item` | 763 | The word an item writes as a template writes it: a word, the spelling of a mark, the digits of a number; none for any other item. | 1.1.68.81; 1.1.68.83: one question for each kind of S (lint F7) |
+| `digits written` | 770 | The value of a whole number written. | 1.1.68.83 |
+| `pattern item` | 776 | The item of a part of a pattern: a name may be the word of a constructor; a word binds, so it is no word of a name (the kind of S decides). | 1.1.68.81 |
+| `word pattern` | 783 | A word where a pattern stands: `_` matches anything; any other word binds a new local at its place; one this group already bound is said. | 1.1.68.81; 1.1.68.83: `otherwise` matches any value too |
+| `bound word` | 788 | The local of a word, or the diagnostic of a word bound twice by one group. | 1.1.68.81 |
+| `literal pattern` | 794 | A literal where a pattern stands: the pattern of that value. | 1.1.68.81 |
+| `unsigned least` | 801 | The diagnostic of 9223372036854775808 with no minus before it; one home for expressions and patterns. | 1.1.68.81 |
+| `text pattern` | 806 | A text where a pattern stands: the pattern of that text; one with code in it is said. | 1.1.68.81 |
+| `text pieces` | 811 | The text of a text with no code in it. | 1.1.68.81 |
+| `not a pattern` | 818 | A form that cannot start a pattern, said with what it is (spec: never read as `_`). | 1.1.68.81 |
+| `list pattern` | 822 | The patterns of a list written whole: each a head, the empty list last. | 1.1.68.81 |
+| `joint pattern` | 828 | A pattern joined by operators: `:` gives the pattern of a list that is not empty; any other operator joins no pattern. | 1.1.68.81 |
+| `operator pattern` | 833 | One operator of a joined pattern, by its row (`cons mark`). | 1.1.68.81 |
+| `no operator pattern` | 839 | The diagnostic of an operator that joins no pattern. | 1.1.68.81 |

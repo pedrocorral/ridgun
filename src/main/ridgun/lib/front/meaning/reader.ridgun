@@ -705,7 +705,7 @@ fn :: head from [Slot] [SExpr] (KeyMap Int String) String Span [SExpr] => Out [S
       head from [] (e:_) _ t _ acc =  faults [error at ErrSyntax (sx_at e) "" "the template '{t}' ends before this: a clause writes the words and the parameters of its template, no more"] (list reverse acc)
       head from (_:_) [] _ t at acc =  faults [error at ErrSyntax at "" "a parameter of the template '{t}' is missing: a clause writes the words and the parameters of its template"] (list reverse acc)
       head from (Hole:(Hole:ss)) (e:[]) marks t at acc =
-        | binds the sequence e => faults [made by builders (sx_at e)] (list reverse acc)
+        | binds the sequence e and holes only ss => plain (list reverse ([e] :: acc))
         | otherwise => hole taken (Hole:ss) [e] marks t at acc
       head from (Hole:ss) (e:es) marks t at acc =  hole taken ss (e:es) marks t at acc
       head from (Rest:ss) (e:es) marks t at acc =  hole taken ss (e:es) marks t at acc
@@ -713,8 +713,17 @@ fn :: head from [Slot] [SExpr] (KeyMap Int String) String Span [SExpr] => Out [S
         | Some x and x == w => head from ss es marks t at acc
         | otherwise => faults [error at ErrSyntax (sx_at e) "" "the template '{t}' has the word '{w}' here: a clause writes the words of its template in their places"] (list reverse acc)
 
--- A word alone in parentheses where the parameters of a clause stand: it binds them all as one
--- sequence (docs/lang/spec.md, seq binding `(name)`).
+-- A word alone in parentheses where the parameters of a clause stand, and no word of the template
+-- after them: its one pattern binds them all as one sequence (docs/lang/spec.md, seq binding
+-- `(name)`; FR-COMP-008: the inputs are a sequence).
+fn :: holes only [Slot] => Bool
+      holes only ss =  list len (ss filter (s => not (slot is hole s))) == 0
+
+fn :: slot is hole Slot => Bool
+      slot is hole Hole =  True
+      slot is hole Rest =  True
+      slot is hole (Word _) =  False
+
 fn :: binds the sequence SExpr => Bool
       binds the sequence (SExpr _ (SParen e)) =  lone word e
       binds the sequence _ =  False
@@ -724,9 +733,8 @@ fn :: lone word SExpr => Bool
       lone word (SExpr _ (SRow (x:[]))) =  lone word x
       lone word _ =  False
 
--- A form of S that the builders of 04 make into nodes of N (08 step 2g), where it is read: a text, a
--- lambda, a block, options, `||` lines, `with`, a mask, an index, a parameter in parentheses that
--- binds all the parameters (`first of seq (s)`, docs/lang/spec.md, seq binding).
+-- A form of S whose node of N is still to be built (08 step 2g), where it is read: a text, an
+-- index.
 fn :: made by builders Span => Diag
       made by builders at =  ice "reader" at "this form is made into nodes of N by the builders of 04 (08 step 2g)"
 

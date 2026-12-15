@@ -23,8 +23,8 @@ Stage 4, locals and patterns, and the builders of core (04): one scope of locals
 - [x] Locals of a clause (`Binding`, `env with locals`); `head items`; `word pattern`, `literal pattern`, the patterns of S by kind (`read pattern`): text, list, tuple, cons, constructor by the readings of the scope (1.1.68.81); `number locals` (10 §6) is owed
 - [x] A name bound twice in one pattern is a `Diag` (1.1.68.81); each binding form of the builders pushes its locals for the part it covers (owed with the builders)
 - [x] A name written with dots (FINDINGS E115, ASSUMPTIONS A97; 1.1.68.82)
-- [ ] Seq binding `(s)` and its mask (E114), with the builders
-- [ ] The builders for each row of the table of 04: clauses, guards, alternatives, pipes, lets, `-> ()`, `||` lines and lambdas (1.1.68.83); `with`, `with timeout` and `with region` (1.1.68.93); texts and tensors owed
+- [x] Seq binding `(s)` and its mask (E114), with the builders (1.1.68.94)
+- [ ] The builders for each row of the table of 04: clauses, guards, alternatives, pipes, lets, `-> ()`, `||` lines and lambdas (1.1.68.83); `with`, `with timeout` and `with region` (1.1.68.93); masks (1.1.68.94); texts (FINDINGS E130, asked of the owner) and tensors owed
 - [ ] The width `e as T` (FINDINGS E110), once the design gives its node of N; the tensor index `t_(i)`, `a_ij` (E108)
 - [ ] The verifier of N passes on every function read
 - [ ] `ridgunc dump --stage 4`: the dump of N (front/meaning/dump) of a file, in the dump family of step 1f (moved from TASK-0186)
@@ -36,6 +36,7 @@ Stage 4, locals and patterns, and the builders of core (04): one scope of locals
 - 2026-12-15 (1.1.68.83): the builders of core in compose.ridgun: blocks (`Let`, `LetMut`, `Set`, `FieldSet`, `Then`), guards and alternatives (`Match`), `||` lines (`Par`, a tuple when no line names its value), lambdas and options as a function (`Lambda`); a value piped into a function value is its first operand (A98); a name bound twice in one block said (A99, `Locals` keeps the places of the block and those bound with `mut`). Lint F7 on `word of item` fixed (E116). Context: 999 sources read, no internal error; what is said is owed to tensor forms (E108), `with`, `as` and module words (E105).
 - 2026-12-15 (1.1.68.84): the owner's review of ASSUMPTIONS: A88 undone (FINDINGS E118). The golden examples of FR-COMP-014 point 1 and ADR-0031 rules 3 and 4 read as their text says, by data of the trie: the form of a template with its words first, a name in a hole with its operands, the chain of names left to right where the call of a hole is not whole, a call whose last operands are not written, a name in parentheses.
 - 2026-12-15 (1.1.68.93): the builders of `r with f = v` (`NUpdate`, fields by the readings of the scope) and of a quota (`NScope` for each setting, the first written the outermost; the kinds by one list of words in core). The surface read `with region 64_KB, timeout 500_ms do` as a tuple: its settings are now rows told apart by `,` (FINDINGS E129).
+- 2026-12-15 (1.1.68.94): a mask takes the value of the part before it, in a run and after a pipe: a match of a tuple with a local for each place kept; `(s)` where only holes are left of the template binds every parameter as one sequence (FINDINGS E114 closed). The builder of a text waits for the owner: the registry has no text built-ins and their names are a rule of the language (FINDINGS E130).
 ## Files changed (keep current)
 - src/main/ridgun/lib/front/meaning/reader.ridgun, compose.ridgun, declare.ridgun, scope.ridgun; common/builtins.ridgun; front/read/parser.ridgun; src/test/ridgun/test reader compose.ridgun (e18)
 ## Verification performed (command → result, newest last)

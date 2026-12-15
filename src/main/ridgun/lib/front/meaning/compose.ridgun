@@ -39,8 +39,8 @@ type Segment = seg_value: NExpr, seg_parts: [Part], seg_items: [Item]
 
 -- ── Expressions ───────────────────────────────────────────────
 
--- One expression of S, by its kind. The forms the builders of 04 make into nodes (a text, a lambda,
--- a block, options, `||` lines, `with`, a mask, an index) are read by those builders (08 step 2g).
+-- One expression of S, by its kind. The forms the builders of 04 make into nodes are read by those
+-- builders; a text and an index wait for theirs (08 step 2g).
 fn :: read expr SExpr Env => Out NExpr
       read expr (SExpr at (SLit l)) _ =  literal at l
       read expr (SExpr at (SWord w)) env =  read row [SExpr at (SWord w)] at env
@@ -58,7 +58,7 @@ fn :: read expr SExpr Env => Out NExpr
       read expr (SExpr at (SError d)) _ =  faults [d] (NExpr at 0 NError)
       read expr (SExpr at (SText _)) _ =  built later at
       read expr (SExpr at (SLambda ps b)) env =  read lambda ps b at env
-      read expr (SExpr at (SMask _)) _ =  built later at
+      read expr (SExpr at (SMask _)) _ =  faults [mask alone at] (NExpr at 0 NError)
       read expr (SExpr at (SIndex _ _)) _ =  built later at
       read expr (SExpr at (SBlock ss)) env =  read block ss at (env with locals env (block start (env_locals env)))
       read expr (SExpr at (SArms arms)) env =  read guards arms at env
@@ -360,7 +360,57 @@ fn :: joint value (Joint NExpr) Env => Out NExpr
 
 -- The parts of a run, each classified once.
 fn :: read parts [Part] Env => Out [Joined NExpr]
-      read parts parts env =  parts each (p => classify p (env_locals env) (env_marks env)) -> gather -> then (items => read run parts items env)
+      read parts parts env =  masks taken parts env then (ms => ms each (p => classify p (env_locals env) (env_marks env)) -> gather -> then (items => read run ms items env))
+
+-- A mask after a part takes the value of that part: `s(+ _)`, and `-> (+ _ +) ->` after a pipe, whose
+-- value is the part before it (docs/lang/spec.md, sequence masks and the mask selector).
+fn :: masks taken [Part] Env => Out [Part]
+      masks taken [] _ =  plain []
+      masks taken (p:ps) env =  (mask of p) ->
+        | Some (_, at) => faults [mask alone at] [InN (NExpr at 0 NError)] then (e => masks taken ps env give (later => e :: later))
+        | Nothing => masked parts p ps env
+
+fn :: masked parts Part [Part] Env => Out [Part]
+      masked parts p [] _ =  plain [p]
+      masked parts p (q:qs) env =  (mask of q) ->
+        | Some (bs, at) => part value p env then (v => masked parts (InN (masked v bs at)) qs env)
+        | Nothing => masks taken (q:qs) env give (later => [p] :: later)
+
+fn :: mask of Part => Maybe ([Bool], Span)
+      mask of (InS (SExpr at (SMask bs))) =  Some (bs, at)
+      mask of (InS _) =  Nothing
+      mask of (InN _) =  Nothing
+
+fn :: part value Part Env => Out NExpr
+      part value (InN v) _ =  plain v
+      part value (InS e) env =  read expr e env
+
+-- A value matched against a tuple of the places of the mask: a local for each place kept, `_` for
+-- each dropped; the value is the one kept, or the tuple of those kept. The local of place k is
+-- numbered by the place k + 1 after the start of the mask, inside it, where nothing else binds.
+fn :: masked NExpr [Bool] Span => NExpr
+      masked v bs at =
+        places = mask places bs (span_from at + 1) []
+        kept = (places filter (p => place_keeps p)) map (p => NExpr at 0 (NVar (place_local p)))
+        pats = places map (p => mask pat p at)
+        NExpr at 0 (NMatch [v] [NArm [NPat at (PTuple pats)] Nothing (kept value kept at)])
+
+type MaskPlace = place_keeps: Bool, place_local: Local
+
+fn :: mask places [Bool] Int [MaskPlace] => [MaskPlace]
+      mask places [] _ acc =  list reverse acc
+      mask places (b:bs) k acc =  mask places bs (k + 1) ([MaskPlace b (Local k)] :: acc)
+
+fn :: mask pat MaskPlace Span => NPat
+      mask pat (MaskPlace True l) at =  NPat at (PBind l)
+      mask pat (MaskPlace False _) at =  NPat at PWild
+
+fn :: kept value [NExpr] Span => NExpr
+      kept value (v:[]) _ =  v
+      kept value vs at =  NExpr at 0 (NTuple vs)
+
+fn :: mask alone Span => Diag
+      mask alone at =  error at ErrSyntax at "" "a mask takes the value written just before it: `s(+ _)`, or `-> (+ _) ->` after a pipe (docs/lang/spec.md, sequence masks)"
 
 -- A run: a word operator no reading takes, or a segment with the operands given to its value.
 -- The items are those of the parts, one for one.
