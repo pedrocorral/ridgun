@@ -93,6 +93,7 @@ fn :: subject mark Bool => String
 
 fn :: fill text Rows Trie Fill => String
       fill text _ _ (FillItem i) =  "at {i}"
+      fill text r t (FillRest i) =  "rest {i}"
       fill text r t (FillName i j e _) =  "whole {i}-{j} " + (str join ((seen ends t e) map (p => end text r p)) " / ")
 
 -- The readings of items in the scope of the section of a function.

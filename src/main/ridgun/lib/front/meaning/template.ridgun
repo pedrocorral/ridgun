@@ -28,7 +28,7 @@ type Placed = placed_sym: Sym, placed_kind: SymKind, placed_module: Sym, placed_
 
 -- A node: its edges by word, its edge for a hole, the symbols that end there by their plain form and
 -- by their subject form, and the modules with a template through it.
-type TrieNode = node_words: KeyMap String Int, node_hole: Maybe Int, node_plain: Ends, node_subject: Ends, node_below: Below
+type TrieNode = node_words: KeyMap String Int, node_hole: Maybe Int, node_rest: Maybe Int, node_plain: Ends, node_subject: Ends, node_below: Below
 
 -- The modules with a template that goes through a node or ends there, and how many they are: whether
 -- the scope sees a name that begins with a path is the smaller of the two maps walked (`sees below`).
@@ -55,7 +55,7 @@ type TrieEnd = end_node: Int, end_subject: Bool
 type Item = Bare String Bool | Value
 
 -- What fills a hole: item i; the name written in the items i to j, before item j, that ends at a node.
-type Fill = FillItem Int | FillName Int Int TrieEnd Int
+type Fill = FillItem Int | FillName Int Int TrieEnd Int | FillRest Int
 
 -- A path from the first item to a node where the scope sees a symbol: where it ends, the number of
 -- words of the name it used, the fills of its holes in the order of the path, the item after it.
@@ -76,7 +76,7 @@ fn :: operators root => Int
       operators root =  1
 
 fn :: empty node => TrieNode
-      empty node =  TrieNode MapEmpty Nothing (Ends MapEmpty 0) (Ends MapEmpty 0) (Below MapEmpty 0)
+      empty node =  TrieNode MapEmpty Nothing Nothing (Ends MapEmpty 0) (Ends MapEmpty 0) (Below MapEmpty 0)
 
 -- The templates of the types, in the order of the rows: the template of a type is its name, whole
 -- at 3b, and stage 3d reads the names of types by them. Every other row but the modules (a module is
@@ -110,9 +110,11 @@ fn :: enter forms Templates Sym SymKind Sym [Slot] => Templates
           | Some moved => add template plain (Placed s kind m True) moved
           | Nothing => plain
 
--- The first hole moved to the front; none when the template starts with a hole or has none.
+-- The first hole moved to the front; none when the template starts with a hole or has none. A hole
+-- that takes the rest gives its first operand, and takes what is after it.
 fn :: subject form [Slot] => Maybe [Slot]
       subject form (Hole:_) =  Nothing
+      subject form (Rest:_) =  Nothing
       subject form slots =  (without first hole slots []) ->
         | Some rest => Some ([Hole] :: rest)
         | Nothing => Nothing
@@ -120,6 +122,7 @@ fn :: subject form [Slot] => Maybe [Slot]
 fn :: without first hole [Slot] [Slot] => Maybe [Slot]
       without first hole [] _ =  Nothing
       without first hole (Hole:ss) seen =  Some ((list reverse seen) :: ss)
+      without first hole (Rest:ss) seen =  Some ((list reverse seen) :: [Rest] :: ss)
       without first hole (s:ss) seen =  without first hole ss ([s] :: seen)
 
 -- One template from the root: each slot an edge, made when the node has none; the symbol at the end.
@@ -143,6 +146,7 @@ fn :: node of Templates Int => TrieNode
 fn :: edge of Templates Int Slot => Maybe Int
       edge of t n (Word w) =  key map find (node_words (node of t n)) w
       edge of t n Hole =  node_hole (node of t n)
+      edge of t n Rest =  node_rest (node of t n)
 
 -- A new node, number `tpl_next`, at the end of an edge of node n.
 fn :: new edge Templates Int Slot => Templates
@@ -154,6 +158,7 @@ fn :: new edge Templates Int Slot => Templates
 fn :: joined edge TrieNode Slot Int => TrieNode
       joined edge node (Word w) k =  node with node_words = key map put (node_words node) w k
       joined edge node Hole k =  node with node_hole = Some k
+      joined edge node Rest k =  node with node_rest = Some k
 
 fn :: node with end Templates Int Placed => Templates
       node with end t n p =
@@ -215,7 +220,7 @@ fn :: ends by words Trie Int String Order [TrieEnd] => [TrieEnd]
 
 fn :: word edge ends Trie TrieNode String String Order [TrieEnd] => [TrieEnd]
       word edge ends t node x w o acc =  (key map find (node_words node) x) ->
-        | Some m => ends by words t m w (Order (one less (order_left o) x) (list drop (order_places o) 1) ((order_used o) or (x == w)) ((order_moved o) or (x != (first place (order_places o))))) acc
+        | Some m => ends by words t m w (Order (less one (order_left o) x) (list drop (order_places o) 1) ((order_used o) or (x == w)) ((order_moved o) or (x != (first place (order_places o))))) acc
         | Nothing => acc
 
 -- The plain end at node n, when the walk used `w`, moved a word, and the scope sees a symbol there.
@@ -234,11 +239,11 @@ fn :: distinct words [String] [String] => [String]
         | list len (seen filter (s => s == x)) > 0 => distinct words xs seen
         | otherwise => distinct words xs ([x] :: seen)
 
-fn :: one less [String] String => [String]
-      one less [] _ =  []
-      one less (x:xs) y =
+fn :: less one [String] String => [String]
+      less one [] _ =  []
+      less one (x:xs) y =
         | x == y => xs
-        | otherwise => [x] :: (one less xs y)
+        | otherwise => [x] :: (less one xs y)
 
 -- The words of the items, in their order.
 fn :: item words [Item] => [String]
@@ -348,6 +353,7 @@ fn :: covered [Fill] Int => Bool
 fn :: fill covers Fill Int => Bool
       fill covers (FillItem i) p =  i == p
       fill covers (FillName i j _ _) p =  p >= i and p < j
+      fill covers (FillRest i) p =  p >= i
 
 fn :: item at Item [Item] Int => Item
       item at it _ 0 =  it
@@ -361,10 +367,17 @@ fn :: named item Item => Bool
 -- that end here, then those along the word edge of the item and along the hole edge.
 fn :: walk Trie Int [Item] Int Int [Fill] [Reading] => [Reading]
       walk t n items i words fills acc =
-        here = ended t n i words fills acc
+        here = along rest t n items i words fills (ended t n i words fills acc)
         (items) ->
           | [] => here
           | (it:rest) => along hole t n it rest i words fills (along word t n it rest i words fills here)
+
+-- A hole that takes the rest: the items from i to the end; it is the last of its template. With
+-- none, the reader says so where it reads the call (`read rest call`).
+fn :: along rest Trie Int [Item] Int Int [Fill] [Reading] => [Reading]
+      along rest t n items i words fills acc =  (node_rest (node of (trie_templates t) n)) ->
+        | Some r => ended t r (i + (list len items)) words ([FillRest i] :: fills) acc
+        | Nothing => acc
 
 -- The readings that end at node n, one for each form the scope sees there.
 fn :: ended Trie Int Int Int [Fill] [Reading] => [Reading]

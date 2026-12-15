@@ -24,7 +24,7 @@ build does not read them yet (08 step 2i).
 - AC-1 (result): the words of a name and its types (e1); a type takes the types after it as its
   arguments, and a row of types is cut by the parameters of its names (e2); several results are a
   tuple, a list, a tuple, a function type (e3); variables by their letter, a last parameter that
-  takes the rest (e4); a tensor and its dimensions, the integer words are `Int`, `Unit` is `()` (e5).
+  takes the rest, a hole of kind `Rest` in the template (e4); a tensor and its dimensions, the integer words are `Int`, `Unit` is `()` (e5).
 - AC-2 (result): a constructor, a constructor with no field, a field, a member of a union (e6); a
   built-in function and a built-in constructor by the registry (e7); the trie reads a template with
   a hole for each parameter as cut (e8).

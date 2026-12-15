@@ -347,7 +347,7 @@ fn :: final type Sight Vars (Maybe SType) => (Maybe Type) Vars
 
 fn :: final hole (Maybe SType) => [Slot]
       final hole Nothing =  []
-      final hole (Some _) =  [Hole]
+      final hole (Some _) =  [Rest]
 
 fn :: types span [SType] => Span
       types span [] =  Span (File 0) 0 0

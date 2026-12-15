@@ -13,7 +13,7 @@ The one table of everything that has a declaration (03 §2), the built-ins inclu
 | `symbol of` | 60 | The row of a symbol, `Nothing` past the table. | A symbol with no row is a fault of the stage that holds it, said by the caller (01 rule 5). |
 | `symbol count` | 63 | How many rows. |  |
 | `template as text` | 67 | A template as written in a signature, a hole as `_`: `add _ to _`. |  |
-| `slot texts` | 70 | The slots as texts, in order. |  |
+| `slot texts` | 70 | The slots as texts, in order: a word, `_` for a hole, `_...` for a hole that takes the rest. | 1.1.68.79: `Rest` |
 | `symbol text` | 77 | A symbol as the dumps print it: its template and its number (`add _ to _#12`); `#12` for a symbol with no row. | Two symbols of one spelling print apart. |
 
 Tests: src/test/ridgun/test core.ridgun (symbols checks), tests/runtime/run-core.sh.

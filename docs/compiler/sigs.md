@@ -54,7 +54,7 @@ Stage 3d of 04, the signatures (1.1.68.68, 08 step 2e, TASK-0190): each written 
 | `types before final` | 333 | A run of types without its last one, `T...`, and the patterns of the run without its own. |  |
 | `one less` | 338 | The patterns of a run without the one of its last parameter `T...`. |  |
 | `final type` | 342 | The type of the last parameter `T...`, if any. |  |
-| `final hole` | 348 | The hole of the last parameter `T...`, if any. |  |
+| `final hole` | 348 | The hole of kind `Rest` of the last parameter `T...`, if any. | 1.1.68.79: `Rest` |
 | `types span` | 352 | The span from the first type of a run to its last. |  |
 | `registry fn` | 358 | A built-in function: the one type its row of the registry writes; its template stays the template of its row, which has a hole for each parameter. |  |
 | `every sayable` | 372 | Whether a `Type` says each of these types of the registry. |  |

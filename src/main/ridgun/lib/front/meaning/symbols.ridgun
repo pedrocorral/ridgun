@@ -19,7 +19,7 @@ type SymKind = IsFn | IsCtor | IsType | IsField | IsModule
 
 -- A place of a template: a word of the name, or a hole for an operand. `add _ to _` is
 -- [Word "add", Hole, Word "to", Hole]; an operator is a template too (`_ + _`).
-type Slot = Word String | Hole
+type Slot = Word String | Hole | Rest
 
 -- Where the code of a symbol comes from: the clauses of the source, or row k of the registry,
 -- called in the runtime or written inline, or a row whose lowering the registry does not say (the
@@ -72,6 +72,7 @@ fn :: slot texts [Slot] [String] => [String]
       slot texts [] acc =  list reverse acc
       slot texts ((Word w):ss) acc =  slot texts ss ([w] :: acc)
       slot texts (Hole:ss) acc =  slot texts ss (["_"] :: acc)
+      slot texts (Rest:ss) acc =  slot texts ss (["_..."] :: acc)
 
 -- A symbol as the dumps print it: its template and its number (`add _ to _#12`), so two symbols of
 -- one spelling print apart; the number alone (`#12`) for a symbol with no row.

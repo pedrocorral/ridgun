@@ -332,6 +332,7 @@ fn :: filled words Reading => Int
 fn :: fill words Fill => Int
       fill words (FillItem _) =  0
       fill words (FillName i j _ _) =  j - i
+      fill words (FillRest _) =  0
 
 fn :: same reading Reading Reading => Bool
       same reading a b =  (end a) == (end b) and (fills a) == (fills b) and (next a) == (next b)

@@ -41,6 +41,11 @@ fn :: system fn rows => [RBuiltinFn]
 fn :: target fn rows => [RBuiltinFn]
       target fn rows =  [BuiltinFn "sys_os" 0, BuiltinFn "sys_arch" 0]
 
+-- The functions of the registry whose last parameter takes the rest (`T...`, one or more operands):
+-- their words, then a hole for each operand before it (docs/lang/spec.md, `fn :: echo String... => ()`).
+fn :: rest fn rows => [RBuiltinFn]
+      rest fn rows =  [BuiltinFn "echo" 0]
+
 -- The statements of the grammar that act on the world: `echo` writes a line.
 fn :: world statements => [String]
       world statements =  ["echo"]

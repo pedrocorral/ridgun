@@ -53,7 +53,7 @@ fn :: same text String String String => Int
 -- ── the program ─────────────────────────────────────────────
 
 fn :: decls => String
-      decls =  "fn :: add Int to Int => Int\n      add a to b =  a + b\nfn :: add Int => Int\n      add a =  a\nfn :: low Int => Int\n      low a =  a\nfn :: up Int => Int\n      up a =  a\nfn :: f Int => Int\n      f a =  a\nfn :: g Int Int => Int\n      g a b =  a\nfn :: stage Int => Int\n      stage a =  a\nfn :: stage kind Int => Int\n      stage kind a =  a\nfn :: printer of Int Int => Int\n      printer of a b =  a\nfn :: stage dumps => Int\n      stage dumps =  1\nfn :: geo size Int => Int\n      geo size a =  a\nfn :: the answer => Int\n      the answer =  42\nfn :: greeting => Int\n      greeting =  1\nfn :: tagval Int => Int\n      tagval a =  a\nop :: Int scaled by Int => Int\n      a scaled by b =  a * b\nfn :: mask xor Int Int => Int\n      mask xor a b =  a\ntype Doc = title: Int\nfn :: net local port Int => Int\n      net local port a =  a\nfn :: digits Int Int Int => Int\n      digits a b c =  a\nfn :: digits end Int Int => Int\n      digits end a b =  a\nfn :: empty Int => Bool\n      empty a =  True\nfn :: not empty Int => Bool\n      not empty a =  False\nfn :: to upper Int => Int\n      to upper a =  a\n"
+      decls =  "fn :: add Int to Int => Int\n      add a to b =  a + b\nfn :: add Int => Int\n      add a =  a\nfn :: low Int => Int\n      low a =  a\nfn :: up Int => Int\n      up a =  a\nfn :: f Int => Int\n      f a =  a\nfn :: g Int Int => Int\n      g a b =  a\nfn :: stage Int => Int\n      stage a =  a\nfn :: stage kind Int => Int\n      stage kind a =  a\nfn :: printer of Int Int => Int\n      printer of a b =  a\nfn :: stage dumps => Int\n      stage dumps =  1\nfn :: total Int... => Int\n      total xs =  0\nfn :: geo size Int => Int\n      geo size a =  a\nfn :: the answer => Int\n      the answer =  42\nfn :: greeting => Int\n      greeting =  1\nfn :: tagval Int => Int\n      tagval a =  a\nop :: Int scaled by Int => Int\n      a scaled by b =  a * b\nfn :: mask xor Int Int => Int\n      mask xor a b =  a\ntype Doc = title: Int\nfn :: net local port Int => Int\n      net local port a =  a\nfn :: digits Int Int Int => Int\n      digits a b c =  a\nfn :: digits end Int Int => Int\n      digits end a b =  a\nfn :: empty Int => Bool\n      empty a =  True\nfn :: not empty Int => Bool\n      not empty a =  False\nfn :: to upper Int => Int\n      to upper a =  a\n"
 
 -- A module of the program after `main`, and a submodule of it, whose names `main` writes with
 -- their words in front (ADR-0028).
@@ -138,6 +138,7 @@ fn :: filled String [String] [String] => String
 fn :: fill words [String] [String] [String] => [String]
       fill words [] os acc =  (list reverse acc) :: os
       fill words ("_":ws) (o:os) acc =  fill words ws os ([o] :: acc)
+      fill words ("_...":ws) os acc =  fill words ws [] ((list reverse os) :: acc)
       fill words (w:ws) os acc =  fill words ws os ([w] :: acc)
 
 fn :: words of String Int Int [String] => [String]
@@ -272,6 +273,10 @@ fn :: e14 => Int
 fn :: e15 => Int
       e15 =  reads [("x -> g y _", "(g y x)"), ("x -> g _ y", "(g x y)"), ("x -> f _", "(f x)"), ("x -> g y _ + 1", "((g y x) + 1)"), ("x -> g y", "(g x y)"), ("x -> g _ _", "? said: the value of a pipe goes to one place: write `_` once after `->`")] "e15 the value of a pipe at its placeholder: last, first, alone, before an operator; with none, the first operand; two placeholders"
 
+-- A last parameter written `T...` takes the operands after it, one or more (design 10, A58).
+fn :: e16 => Int
+      e16 =  reads [("echo x", "(echo x)"), ("echo x y", "(echo x y)"), ("echo x low", "(echo (low x))"), ("x -> echo", "(echo x)"), ("total 1 2 3", "(total 1 2 3)"), ("x total 2", "(total x 2)"), ("low (total x y)", "(low (total x y))"), ("total x + 1", "((total x) + 1)"), ("echo", "(echo)")] "e16 a parameter that takes the rest: of the registry and of the program, one operand or several, a segment, after a pipe, before its name, in parentheses, before an operator; none (counted by stage 5)"
+
 fn :: e7 => Int
       e7 =  reads [("geo area 3 4", "(area 3 4)"), ("geo area 3 4 low", "(low (area 3 4))"), ("geo x clamp to 5", "(x clamp to 5)"), ("geo (x) clamp to 5", "(x clamp to 5)"), ("geo inner deep 3", "(deep 3)"), ("low (geo area x y)", "(low (area x y))")] "e7 a module word: the name of the module after it, its operator after the first operand, a submodule"
 
@@ -350,6 +355,7 @@ fn :: side locals [Slot] SExpr => Locals
 fn :: hole words [Slot] [SExpr] [String] => [String]
       hole words (Hole:ws) (e:es) acc =  hole words ws es (side words e acc)
       hole words ((Word _):ws) (_:es) acc =  hole words ws es acc
+      hole words (Rest:ws) (e:es) acc =  hole words ws es (side words e acc)
       hole words _ _ acc =  acc
 
 fn :: side words SExpr [String] => [String]
@@ -373,6 +379,6 @@ fn :: main => ()
         | (_:"sources":paths) => read entries paths MapEmpty
         | (_:n:_) => echo (chain calls (str to int n))
         | otherwise =>
-          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15
+          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16
           | fails == 0 => echo "[PASS] test reader compose"
           | otherwise => echo "[FAIL] test reader compose: {fails}"

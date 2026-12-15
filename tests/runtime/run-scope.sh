@@ -12,8 +12,11 @@
 #                  build (`expect-build-error`) and the sources of tests/runtime/declare-decided.txt;
 #   speed, memory: an entry that imports n modules, each offering one module with `export`: its
 #                  scope sees n + 4 modules; the instructions (n = 200, 400 and 600) and the peak
-#                  (n = 1 000, 2 000 and 3 000) grow as n or n log n (tests/runtime/growth.sh,
-#                  FR-COMP-047 points 10 to 13; FINDINGS E57); n modules that each declare and
+#                  (n = 2 000, 4 000 and 6 000: at 1 000, 2 000 and 3 000 one block that grows by
+#                  doubling gave steps of 70 and 68 MB with the compiler of 1.1.68.78 and of 50 and
+#                  90 MB with that of 1.1.68.79, the peak of 3 000 the same, 206 and 208 MB; at
+#                  2 000 steps of 121 and 105 MB in one run, 127 and 99 in another) grow as n or n log n (tests/runtime/growth.sh,
+#                  FR-COMP-047 points 10 to 13; FINDINGS E57, E109); n modules that each declare and
 #                  read one name: the instructions (n = 200, 400, 600) and the peak (n = 1 500,
 #                  3 000, 4 500: at 1 000, 2 000 and 3 000 one block that grows by doubling gave
 #                  steps of 43 and 87 MB, at 1 500 of 98 and 91; FINDINGS E66, E101, E103).
@@ -60,7 +63,7 @@ if [ -x "$t" ]; then
   if [ "$a|$b|$c" = "104 1|204 1|304 1" ]; then ok "an entry that imports n modules sees n + 4 and reads one name of them once: $a, $b and $c"; else bad "100, 200 and 300 modules gave '$a', '$b' and '$c', not '104 1', '204 1' and '304 1'"; fi
   each() { exec $under "$t" "$1"; }
   if grows "instructions each" 200 500000000; then ok "instructions, an entry that sees n modules (FINDINGS E57): $grown"; else bad "speed, in instructions, an entry that sees n modules: $grown"; fi
-  if grows "peak_kb each" 1000 4096; then ok "peak in KB, an entry that sees n modules: $grown"; else bad "memory, in KB, an entry that sees n modules: $grown"; fi
+  if grows "peak_kb each" 2000 4096; then ok "peak in KB, an entry that sees n modules: $grown"; else bad "memory, in KB, an entry that sees n modules: $grown"; fi
   a=$(timeout 120 "$t" 100 tags 2>&1); b=$(timeout 120 "$t" 200 tags 2>&1); c=$(timeout 120 "$t" 300 tags 2>&1)
   if [ "$a $b $c" = "201 401 601" ]; then ok "n modules that each declare and read one name read it once in each of their two sections and in the entry: $a, $b and $c"; else bad "100, 200 and 300 modules of one name gave '$a', '$b' and '$c' readings, not 201, 401 and 601"; fi
   each() { exec $under "$t" "$1" tags; }

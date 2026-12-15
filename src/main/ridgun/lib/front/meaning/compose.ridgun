@@ -251,7 +251,9 @@ fn :: module unread [String] Span String => Diag
 
 -- The value of the head, and the parts and items after it.
 fn :: read lead Lead Trie Part [Part] [Item] Env => Out Segment
-      read lead (ByName r) t p ps is env =  read call r t p ps env give (v => Segment v (list drop ps ((next r) - 1)) (list drop is ((next r) - 1)))
+      read lead (ByName r) t p ps is env =  (rest fill (fills r)) ->
+        | Some i => read rest call r i t p ps is env
+        | Nothing => read call r t p ps env give (v => Segment v (list drop ps ((next r) - 1)) (list drop is ((next r) - 1)))
       read lead ByFirst _ p ps is env =  first value p env give (v => Segment v ps is)
       read lead NoLead _ p ps is _ =  plain (Segment (NExpr (part span p) 0 NError) ps is)
 
@@ -271,10 +273,32 @@ fn :: read call Reading Trie Part [Part] Env => Out NExpr
         at = parts span p ps (next r)
         declarations of t (env_scope env) (end r) [IsFn, IsCtor, IsField] at -> then (c => (fills r) each (f => read fill f t ([p] :: ps) at env) -> gather -> give (ops => apply at (Calls c ops) []))
 
+-- The place where the hole that takes the rest starts, if the reading has one.
+fn :: rest fill [Fill] => Maybe Int
+      rest fill [] =  Nothing
+      rest fill ((FillRest i):_) =  Some i
+      rest fill (_:fs) =  rest fill fs
+
+-- A named head whose last hole takes the rest: the fills before it, then the operands from its
+-- place, each a segment, up to the end of the run or a word operator no reading takes. How many
+-- the signature asks (one or more) is a fact of its types, checked by stage 5 (ASSUMPTIONS A93).
+fn :: read rest call Reading Int Trie Part [Part] [Item] Env => Out Segment
+      read rest call r i t p ps is env =
+        at = parts span p ps (next r)
+        declarations of t (env_scope env) (end r) [IsFn, IsCtor, IsField] at -> then (c => ((fills r) filter (f => not (is rest f))) each (f => read fill f t ([p] :: ps) at env) -> gather -> then (fixed => operands from (list drop ps (i - 1)) (list drop is (i - 1)) [] env give (o => rest operands at c fixed o)))
+
+fn :: rest operands Span Callee [NExpr] Operands => Segment
+      rest operands at c fixed (Operands ops parts items) =  Segment (apply (spans of (fixed :: ops) at) (Calls c (fixed :: ops)) []) parts items
+
+fn :: is rest Fill => Bool
+      is rest (FillRest _) =  True
+      is rest _ =  False
+
 -- A hole filled by one part, a value or a local; or by a name of no operand written whole.
 fn :: read fill Fill Trie [Part] Span Env => Out NExpr
       read fill (FillItem i) _ parts at env =  part at parts i at -> then (q => first value q env)
       read fill (FillName i j e k) t parts at env =  part at parts i at -> then (q => part at parts (j - 1) at -> then (z => named value e k t (place from (part span q) to (part span z)) env))
+      read fill (FillRest _) _ _ at _ =  faults [ice "reader" at "a hole that takes the rest is read with the operands after it (`read rest call`)"] (NExpr at 0 NError)
 
 -- A name written whole: with no operand, the value of its call; with operands open, the function
 -- as a value (ASSUMPTIONS A87).

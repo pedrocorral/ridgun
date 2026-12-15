@@ -207,7 +207,8 @@ fn :: written with Written SItem => Written
       written with w _ =  w
 
 -- The template of a signature: its words, a number of the name as a word, a mark by its spelling, a
--- hole for each type; nothing when a mark is not in the table the parser read it from.
+-- hole for each type, of kind `Rest` for a type written `T...`; nothing when a mark is not in the
+-- table the parser read it from.
 fn :: slots template (KeyMap Int String) [SSlot] [Slot] => Maybe [Slot]
       slots template _ [] acc =  Some (list reverse acc)
       slots template marks ((SlotWord _ w):ss) acc =  slots template marks ss ([Word w] :: acc)
@@ -215,6 +216,7 @@ fn :: slots template (KeyMap Int String) [SSlot] [Slot] => Maybe [Slot]
       slots template marks ((SlotMark _ k):ss) acc =  (key map find marks k) ->
         | Some m => slots template marks ss ([Word m] :: acc)
         | Nothing => Nothing
+      slots template marks ((SlotType (SType _ (SRest _))):ss) acc =  slots template marks ss ([Rest] :: acc)
       slots template marks ((SlotType _):ss) acc =  slots template marks ss ([Hole] :: acc)
 
 -- The facts of a signature by its kind: `idem`; `arch` with the processors its clauses name.
@@ -332,7 +334,8 @@ fn :: builtin rows => Rows
         r2 = (builtin typedefs) fold (q d => builtin typedef q d) r1
         r3 = builtin type row ((undeclared runtime types) fold (q n => builtin type row q n) r2) list type word
         r4 = (prim ctor rows) fold (q c => builtin prim ctor q c) r3
-        registry operators operators (list len (builtin fn rows)) (registry fns (builtin fn rows) 0 r4)
+        r5 = registry operators operators (list len (builtin fn rows)) (registry fns (builtin fn rows) 0 r4)
+        registry rests (rest fn rows) ((list len (builtin fn rows)) + (list len operators)) r5
 
 -- The place of a row of the registry: no file holds it.
 fn :: nowhere => Span
@@ -367,6 +370,13 @@ fn :: builtin fn decl Rows Int RBuiltinFn => Rows
       builtin fn decl r k (BuiltinFn name arity) =  registry fn row r k name ((slots of words (list reverse (ident words list name)) []) :: (operand holes arity []))
       builtin fn decl r k (BuiltinOp name places) =  registry fn row r k name (op template places (list reverse (ident words list name)) [])
 
+-- The functions whose last parameter takes the rest, numbered after the operators: their words, a
+-- hole for each operand before it, then the hole of kind `Rest`.
+fn :: registry rests [RBuiltinFn] Int Rows => Rows
+      registry rests [] _ r =  r
+      registry rests ((BuiltinFn name arity):fs) k r =  registry rests fs (k + 1) (registry fn row r k name ((slots of words (list reverse (ident words list name)) []) :: (operand holes arity []) :: [Rest]))
+      registry rests ((BuiltinOp name _):fs) k r =  registry rests fs (k + 1) (rows said r (ice "declare" nowhere "the registry gives '{name}', an operator, a parameter that takes the rest"))
+
 -- The operators of the table, each a row by its template, numbered after the functions; the pipe
 -- has none.
 fn :: registry operators [Operator] Int Rows => Rows
@@ -400,6 +410,7 @@ fn :: slot words [Slot] [String] => [String]
       slot words [] acc =  list reverse acc
       slot words ((Word w):ss) acc =  slot words ss ([w] :: acc)
       slot words (Hole:ss) acc =  slot words ss acc
+      slot words (Rest:ss) acc =  slot words ss acc
 
 fn :: operand holes Int [Slot] => [Slot]
       operand holes 0 acc =  acc

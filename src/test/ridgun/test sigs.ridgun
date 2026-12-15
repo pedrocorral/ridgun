@@ -158,7 +158,7 @@ fn :: e4 => Int
       e4 =
         rd = main source "fn :: swap A B => B A\n      swap a b =  (b, a)\nfn :: sum all Int... => Int\n      sum all xs =  0\n"
         a = same text (sig line rd "swap _ _") "swap _ _: v0 v1 => (v1, v0)" "variables by their letter"
-        b = same text (sig line rd "sum all _") "sum all _: Int... => Int" "a last parameter that takes the rest"
+        b = same text (sig line rd "sum all _...") "sum all _...: Int... => Int" "a last parameter that takes the rest, a hole of kind Rest in the template"
         a + b + (says none rd "variables and the rest")
 
 fn :: e5 => Int

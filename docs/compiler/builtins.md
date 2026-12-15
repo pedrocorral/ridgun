@@ -19,6 +19,7 @@ Type declared here: `RBuiltinFn = BuiltinFn String Int` (line 15): the spelling 
 | `system fn rows` | 36 | Files, processes, the clock and the command line (51): what acts on the world, which only driver/ calls (01 S2, read by `ridgunc lint`). | |
 | `target fn rows` | 41 | What the program is built for: `sys os` and `sys arch` (2). They read nothing of the world when the program runs, so S2 does not count them; up to 1.1.68.43 they were rows of `system fn rows` and the I/O ratchet named them to leave them out. | |
 | `world statements` | 45 | The statements of the grammar that act on the world: `echo`. | Read by `ridgunc lint` (S2). |
+| `rest fn rows` | 45 | The functions of the registry whose last parameter takes the rest (`T...`): their words and the holes before it (`fn :: echo String... => ()`, docs/lang/spec.md). | 1.1.68.79 |
 | `net fn rows` | 49 | The network (11). | |
 | `agent fn rows` | 53 | Agents and channels (17). | |
 | `list fn rows` | 61 | `map`, `filter`, `fold` and their parallel forms (9), and since 1.1.54 `list len`, `list nth or`, `list last or` and `list drop`, which read what the run time keeps of a list (built-ins 171 to 174, FR-COMP-024 point 4). | |
@@ -30,7 +31,7 @@ Type declared here: `RBuiltinFn = BuiltinFn String Int` (line 15): the spelling 
 | `operator spelled` | 85 | The operator of a spelling; none for a word or mark of no operator. | 1.1.68.70 |
 | `mark spellings` | 93 | The spellings of the lexer written with marks: those of the grammar, those of the operators, and the built-in operators spelled with a mark (the parallel `map` and `filter`). |  |
 | `symbol marks` | 96 | The marks of the grammar, then those of the operators written with a mark. |  |
-| `sign marks` | 103 | The marks that, written against a number where it may be signed, make it negative (`-1`): the language has negative numbers, and no operator of one operand spelled with them.|1.1.68.75: ASSUMPTIONS A86 |  |
+| `sign marks` | 103 | The marks that, written against a number where it may be signed, make it negative (`-1`): the language has negative numbers, and no operator of one operand spelled with them. | 1.1.68.75: ASSUMPTIONS A86 |
 | `placeholder word` | 108 | The word that, written after a pipe, stands where the value of the pipe goes (FR-COMP-014 point 2). | 1.1.68.78 |
 | `grammar marks` | 111 | The marks the grammar reads, with which no operator is written; the two spellings of the removed options are rows so that the layout can say they are not part of the language (FR-COMP-041). | 1.1.68.70 |
 | `check fn rows` | 130 | The counters of the memory manager (4). Up to 1.1.53 `assert_equals` and `assert_true` were rows too, with no type: the asserts are functions of the module `test` that stable writes (FINDINGS A158). | |
