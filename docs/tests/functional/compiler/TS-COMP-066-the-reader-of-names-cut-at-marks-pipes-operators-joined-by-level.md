@@ -79,8 +79,11 @@ Step 2f of `docs/compiler/design/08-migration.md` (TASK-0191), 10 §6: the leave
   of the suites at forms owed elsewhere (E108, A58) or at locals bound in a block (2g).
 - AC-22 (result, errors): the golden examples of ADR-0031 (rules 2 to 4: a local as a later word, a
   word that fits only as an operand, a word in parentheses, the longer name, `not`, a name given as a
-  value; test reader compose e10) and of FR-COMP-014 (points 1 to 3; e11), read as design 10 derives
-  them; the five written otherwise in those texts are ASSUMPTIONS A88.
+  value; test reader compose e10) and of FR-COMP-014 (points 1 to 3; e11), at the values those
+  texts give: `map xs k` is `xs map k`, `plus double 3 4` is `plus (double 3) 4`, `map double xs`
+  is `map (double xs)`, `(digits end) 5 3` is the name `digits end`, `(not) empty xs` is the
+  negation, `map xs inc` is `map (inc xs)`; with a template declared `_ holds _`, `(not) holds xs`
+  is said as two readings (FINDINGS E118).
 - AC-23 (errors): with no reading from a bare word, the names whose words are all in the segment, one
   not at its place, are said after the fault: a function (`add to 3 5`, `to 3 add 5`), an operator
   (`map w low`), after a module word (`x geo clamp 5 to`); none when the word of the fault is in no

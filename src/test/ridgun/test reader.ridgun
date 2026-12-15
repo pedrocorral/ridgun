@@ -179,6 +179,7 @@ fn :: item text Out Item => String
 fn :: item word Item => String
       item word (Bare w True) =  "local " + w
       item word (Bare w False) =  "word " + w
+      item word (Closed ws) =  "closed " + (str join ws " ")
       item word Value =  "value"
 
 fn :: mark index String [String] Int => Int

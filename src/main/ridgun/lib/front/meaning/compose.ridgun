@@ -338,7 +338,7 @@ fn :: read parts [Part] Env => Out [Joined NExpr]
 -- The items are those of the parts, one for one.
 fn :: read run [Part] [Item] Env => Out [Joined NExpr]
       read run (p:ps) (i:is) env =  (word operator first i is env) ->
-        | Some o => read run ps is env give (js => [Oper o (part span p)] :: js)
+        | Some o => faults (closed tie o i is (part span p) env) 0 then (_ => read run ps is env give (js => [Oper o (part span p)] :: js))
         | Nothing => head segment p i ps is env -> then (s => given operands s env)
       read run _ _ _ =  plain []
 
@@ -361,12 +361,25 @@ fn :: operands from [Part] [Item] [NExpr] Env => Out Operands
         | Nothing => head segment p i ps is env -> then (s => operands from (seg_parts s) (seg_items s) ([seg_value s] :: acc) env)
       operands from parts items acc _ =  plain (Operands (list reverse acc) parts items)
 
--- A word operator at the front of a run when no reading from it takes its word (ASSUMPTIONS A77).
+-- A word operator at the front of a run when no reading from it takes its word (ASSUMPTIONS A77);
+-- one written before its operand, alone in parentheses (ADR-0031 rule 4: `(not)` is a word of no name).
 fn :: word operator first Item [Item] Env => Maybe Operator
       word operator first (Bare w False) rest env =  (operator spelled w) ->
         | Some o => word operator unread o (readings from (env_trie env) (Bare w False) rest)
         | Nothing => Nothing
+      word operator first (Closed (w:[])) _ _ =  (operator spelled w) ->
+        | Some o and (op_join o) == JoinPrefix => Some o
+        | otherwise => Nothing
       word operator first _ _ _ =  Nothing
+
+-- An operator written before its operand, in parentheses at the front of a run, where a template
+-- declared with a hole first takes it as its first operand too: two readings of one length, said
+-- (ADR-0031 rule 4: `(not) empty xs` with `op :: T empty [A]`; a subject form, `empty _` read as
+-- `_ empty`, is no such template).
+fn :: closed tie Operator Item [Item] Span Env => [Diag]
+      closed tie o it rest at env =  ((readings from (env_trie env) it rest) filter (r => not (end_subject (end r)))) ->
+        | [] => []
+        | (r:_) => [error at ErrVisibility at "" "two readings of one length: the operator '{op_spelling o}' before its operand, and '{end named (end r) (env_trie env) env}' with it as its first operand; write `{op_spelling o} (…)` (ADR-0031 rule 4)"]
 
 fn :: word operator unread Operator [Reading] => Maybe Operator
       word operator unread o [] =  (op_written o) ->
@@ -491,8 +504,8 @@ fn :: pattern alone SExpr [SExpr] Binding Env => Out Bound
       pattern alone e es b env =  (pattern item e, es) ->
         | (Bare w _, []) and binds as word w => word pattern b w (sx_at e)
         | (Bare w _, _) => faults [error at ErrSyntax (sx_at e) "" "no constructor of the scope reads from '{w}' with these parts: a name with a capital letter in a pattern is a constructor"] (Bound (NPat (sx_at e) PError) b)
-        | (Value, []) => read pattern e b env
-        | (Value, (x:_)) => faults [error at ErrSyntax (sx_at x) "" "a pattern applies only a constructor to its parts: this follows a part that is no constructor"] (Bound (NPat (sx_at e) PError) b)
+        | (_, []) => read pattern e b env
+        | (_, (x:_)) => faults [error at ErrSyntax (sx_at x) "" "a pattern applies only a constructor to its parts: this follows a part that is no constructor"] (Bound (NPat (sx_at e) PError) b)
 
 -- A constructor and its parts: the declarations the reading ends on that are constructors, each
 -- hole read as a pattern; an item after them is said.
@@ -515,6 +528,7 @@ fn :: fill pattern Fill [SExpr] Bounds Span Env => Out Bounds
       fill pattern (FillItem i) them s at env =  run item at them i at then (x => read pattern x (bounds_by s) env give (y => bounds with s y))
       fill pattern (FillName i j e _) them s at env =  run item at them i at then (q => run item at them (j - 1) at then (z => declarations of (env_trie env) (env_scope env) e [IsCtor] (place from (sx_at q) to (sx_at z)) give (c => bounds with s (Bound (NPat (place from (sx_at q) to (sx_at z)) (PCtor c [])) (bounds_by s)))))
       fill pattern (FillRest _) _ s at _ =  faults [ice "reader" at "a constructor has no hole that takes the rest"] s
+      fill pattern (FillCall i _ _ _) them s at _ =  run item at them i at then (q => faults [error at ErrSyntax (sx_at q) "" "a constructor with its parts is one part of another in parentheses: `(C a b)`"] s)
 
 -- The item at a place of a run; one a reading gives is always there.
 fn :: run item at [SExpr] Int Span => Out SExpr
@@ -702,11 +716,13 @@ fn :: is rest Fill => Bool
       is rest (FillRest _) =  True
       is rest _ =  False
 
--- A hole filled by one part, a value or a local; or by a name of no operand written whole.
+-- A hole filled by one part, a value or a local; by a name written whole, of no operand or as a
+-- function; or by a call, a name with its operands or a value taken by the name after it.
 fn :: read fill Fill Trie [Part] Span Env => Out NExpr
       read fill (FillItem i) _ parts at env =  part at parts i at -> then (q => first value q env)
       read fill (FillName i j e k) t parts at env =  part at parts i at -> then (q => part at parts (j - 1) at -> then (z => named value e k t (place from (part span q) to (part span z)) env))
       read fill (FillRest _) _ _ at _ =  faults [ice "reader" at "a hole that takes the rest is read with the operands after it (`read rest call`)"] (NExpr at 0 NError)
+      read fill (FillCall i j e fs) t parts at env =  part at parts i at -> then (q => part at parts (j - 1) at -> then (z => fs each (f => read fill f t parts at env) -> gather -> then (ops => declarations of t (env_scope env) e [IsFn, IsCtor, IsField] at give (c => apply (place from (part span q) to (part span z)) (Calls c ops) []))))
 
 -- A name written whole: with no operand, the value of its call; with operands open, the function
 -- as a value (ASSUMPTIONS A87).

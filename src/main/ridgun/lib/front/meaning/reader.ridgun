@@ -271,10 +271,11 @@ fn :: end of row Span => Span
 -- word, and a mark the table of operators has not, by its spelling; every other part is a value.
 -- Nothing is opened and the scope is not asked.
 fn :: classify Part Locals (KeyMap Int String) => Out Item
-      classify (InS e) ls marks =  (word item e ls, name item e, mark number e) ->
-        | (Some it, _, _) => plain it
-        | (_, Some it, _) => plain it
-        | (_, _, Some k) => mark item k marks (sx_at e)
+      classify (InS e) ls marks =  (word item e ls, name item e, closed item e ls, mark number e) ->
+        | (Some it, _, _, _) => plain it
+        | (_, Some it, _, _) => plain it
+        | (_, _, Some it, _) => plain it
+        | (_, _, _, Some k) => mark item k marks (sx_at e)
         | otherwise => plain Value
       classify (InN _) _ _ =  plain Value
 
@@ -286,6 +287,21 @@ fn :: word item SExpr Locals => Maybe Item
 fn :: name item SExpr => Maybe Item
       name item (SExpr _ (SName w)) =  bare of w False
       name item _ =  Nothing
+
+-- Words in parentheses, one at least not a local: a name written whole, which no word outside
+-- joins (ADR-0031 rules 3 and 4: `(digits end) 5 3` with a local `end`, `(not) empty xs`).
+fn :: closed item SExpr Locals => Maybe Item
+      closed item (SExpr _ (SParen e)) ls =  (row items e) ->
+        | Some es => closed of es ls [] False
+        | Nothing => closed of [e] ls [] False
+      closed item _ _ =  Nothing
+
+fn :: closed of [SExpr] Locals [String] Bool => Maybe Item
+      closed of [] _ ws True =  Some (Closed (list reverse ws))
+      closed of [] _ _ False =  Nothing
+      closed of (x:xs) ls ws own =  (word item x ls) ->
+        | Some (Bare w local) => closed of xs ls ([w] :: ws) (own or (not local))
+        | otherwise => Nothing
 
 -- A word as a word of a name. A word with dots is no word of a template: it is a name written
 -- whole with the path of its module or of its type (`dotted pieces`), a value of its own.
@@ -364,6 +380,14 @@ fn :: fill words Fill => Int
       fill words (FillItem _) =  0
       fill words (FillName i j _ _) =  j - i
       fill words (FillRest _) =  0
+      fill words (FillCall i j _ fs) =  unfilled words fs i j 0
+
+-- The words of the name of a call in a hole: the items it spans that none of its fills covers.
+fn :: unfilled words [Fill] Int Int Int => Int
+      unfilled words fs p j n =
+        | p >= j => n
+        | covered fs p => unfilled words fs (p + 1) j n
+        | otherwise => unfilled words fs (p + 1) j (n + 1)
 
 fn :: same reading Reading Reading => Bool
       same reading a b =  (end a) == (end b) and (fills a) == (fills b) and (next a) == (next b)
@@ -374,20 +398,29 @@ fn :: one reading Reading [Reading] Span (TrieEnd => String) => Out Lead
 
 fn :: no reading Item [Item] Trie Span (TrieEnd => String) => Out Lead
       no reading Value _ _ _ _ =  plain ByFirst
+      no reading (Closed _) _ _ _ _ =  plain ByFirst
       no reading (Bare _ True) _ _ _ _ =  plain ByFirst
       no reading (Bare w False) later t at named =
         hint = other order (Bare w False) later t named
         faults [error at ErrVisibility at "" "no name of the scope reads from '{w}' here{hint}"] NoLead
 
+-- Each text once, in its first place: a symbol has two forms in the trie.
+fn :: first of each [String] [String] => [String]
+      first of each [] seen =  list reverse seen
+      first of each (x:xs) seen =
+        | list len (seen filter (s => s == x)) > 0 => first of each xs seen
+        | otherwise => first of each xs ([x] :: seen)
+
 -- The names whose words are all in the segment from a word, in another order (design 10 §6).
 fn :: other order Item [Item] Trie (TrieEnd => String) => String
       other order (Bare w l) later t named =  order names ((ends of words t w ([Bare w l] :: later)) map (e => named e))
+      other order (Closed _) _ _ _ =  ""
       other order Value _ _ _ =  ""
 
 fn :: order names [String] => String
       order names [] =  ""
       order names ns =
-        names = str join ns "', of '"
+        names = str join (first of each ns []) "', of '"
         "; the words of '{names}' are all here, in another order"
 
 -- ── Operator callee ───────────────────────────────────────────
