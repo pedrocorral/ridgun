@@ -224,10 +224,16 @@ fn :: read call Reading Trie Part [Part] Env => Out NExpr
 -- A hole filled by one part, a value or a local; or by a name of no operand written whole.
 fn :: read fill Fill Trie [Part] Span Env => Out NExpr
       read fill (FillItem i) _ parts at env =  part at parts i at -> then (q => first value q env)
-      read fill (FillName i j e) t parts at env =  part at parts i at -> then (q => part at parts (j - 1) at -> then (z => named value e t (place from (part span q) to (part span z)) env))
+      read fill (FillName i j e k) t parts at env =  part at parts i at -> then (q => part at parts (j - 1) at -> then (z => named value e k t (place from (part span q) to (part span z)) env))
 
-fn :: named value TrieEnd Trie Span Env => Out NExpr
-      named value e t at env =  declarations of t (env_scope env) e [IsFn, IsCtor] at give (c => NExpr at 0 (NCall c []))
+-- A name written whole: with no operand, the value of its call; with operands open, the function
+-- as a value (ASSUMPTIONS A87).
+fn :: named value TrieEnd Int Trie Span Env => Out NExpr
+      named value e k t at env =  declarations of t (env_scope env) e [IsFn, IsCtor, IsField] at give (c => whole name at c k)
+
+fn :: whole name Span Callee Int => NExpr
+      whole name at c 0 =  NExpr at 0 (NCall c [])
+      whole name at c _ =  NExpr at 0 (NRef c)
 
 -- The value of a part that no name reads from: a local, a value of S read by its kind, a value of N.
 fn :: first value Part Env => Out NExpr

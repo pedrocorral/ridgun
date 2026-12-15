@@ -12,7 +12,7 @@ The trie of templates of stage 3c (04, the trie of templates; 10 §3; 1.1.68.67,
 | `Trie` | 47 | The templates as a walk sees them: the symbols of the modules in `trie_seen` and no other, and how many modules that is. | 1.1.68.69: the count. |
 | `TrieEnd` | 51 | Where a reading ends: the node, and whether the symbols it reads there were entered by their subject form (then the first fill is the first operand of the template). |  |
 | `Item` | 55 | An item of a row, as a walk reads it: a word that may be a word of a name (and whether a local has its spelling), or anything else. |  |
-| `Fill` | 58 | What fills a hole: item i; the name written in the items i to j, before item j, that ends at a node. |  |
+| `Fill` | 58 | What fills a hole: item i; the name written in the items i to j, before item j, that ends at a node, with the number of its operands left open. | 1.1.68.76: the operands open (A87) |
 | `Reading` | 62 | A path from the first item to a node where the scope sees a symbol: where it ends, the number of words of the name it used, the fills of its holes in the order of the path, the item after it. |  |
 | `no templates` | 66 | The templates with their two roots alone. | 1.1.68.71: the root of the operators. |
 | `names root` | 72 | The root of the templates of names: every reading starts here. | 1.1.68.71 |
@@ -62,4 +62,6 @@ The trie of templates of stage 3c (04, the trie of templates; 10 §3; 1.1.68.67,
 | `along spelled` | 323 | The walk after a name written whole. |  |
 | `spelled names` | 326 | The names written whole from an item, word edges only. |  |
 | `spelled on` | 333 | The walk of a name written whole, one edge on. |  |
-| `spelled here` | 338 | The end at node n, when the name has a word and the scope sees a symbol of its plain form there. |  |
+| `spelled here` | 340 | The ends of a name written whole at node n, when it has a word: a symbol of its plain form there (no operand), or after hole edges only (operands open). | 1.1.68.76: A87 |
+| `open ends` | 346 | The ends from a node along hole edges only, counting the holes left open.|1.1.68.76 |  |
+| `open end` | 353 | A name written whole that the scope sees at a node of its plain form, with its operands open.|1.1.68.76 |  |

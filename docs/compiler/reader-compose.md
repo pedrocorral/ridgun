@@ -37,16 +37,17 @@ Why the run is read as a list of operands and word operators, and the operators 
 | `chained` | 209 | The value of a segment as the first part of the rest, read again while a name takes it. | 1.1.68.75 |
 | `taken by name` | 214 | The value taken by the name after it, and read again; a diagnostic said, the value stands. | 1.1.68.75 |
 | `read call` | 219 | A named head: a call of the declarations its reading ends on, by the tiers, with its fills read. | 1.1.68.75 |
-| `read fill` | 225 | A hole filled by one part, a value or a local; or by a name of no operand written whole. | 1.1.68.75 |
-| `named value` | 229 | A name of no operand written whole, given as a value: its call. | 1.1.68.75 |
-| `first value` | 233 | The value of a part that no name reads from: a local, a value of S read by its kind, a value of N. | 1.1.68.75 |
-| `local word` | 239 | The local a bare word stands for. | 1.1.68.75 |
-| `part span` | 245 | The place of a part. | 1.1.68.75 |
-| `part at` | 251 | The part at a place of a segment; one the reading gives is always there, so its absence is an internal error at the segment. | 1.1.68.75 |
-| `parts span` | 257 | The place of the first n parts: from the start of the first to the end of the last. | 1.1.68.75 |
-| `first parts` | 260 | The first n parts. | 1.1.68.75 |
-| `place from` | 266 | From the start of one place to the end of another.|1.1.68.75: named so, not after the module `span` (ADR-0028 rule 2) |  |
-| `spans of` | 269 | The place of values, from the first to the last. | 1.1.68.75 |
-| `end named` | 274 | A template as the diagnostics write it. | 1.1.68.75 |
-| `sym template` | 277 | The template of a row as the diagnostics write it. | 1.1.68.75 |
-| `literal` | 284 | A literal of S as a literal of N. | 1.1.68.75 |
+| `read fill` | 225 | A hole filled by one part, a value or a local; or by a name written whole. | 1.1.68.75 |
+| `named value` | 231 | A name written whole: with no operand, the value of its call; with operands open, the function as a value (a function, a constructor, a field). | 1.1.68.76: operands open (ASSUMPTIONS A87) |
+| `whole name` | 234 | The value of a name written whole: its call with no operand, the function itself with operands open.|1.1.68.76 |  |
+| `first value` | 239 | The value of a part that no name reads from: a local, a value of S read by its kind, a value of N. | 1.1.68.75 |
+| `local word` | 245 | The local a bare word stands for. | 1.1.68.75 |
+| `part span` | 251 | The place of a part. | 1.1.68.75 |
+| `part at` | 257 | The part at a place of a segment; one the reading gives is always there, so its absence is an internal error at the segment. | 1.1.68.75 |
+| `parts span` | 263 | The place of the first n parts: from the start of the first to the end of the last. | 1.1.68.75 |
+| `first parts` | 266 | The first n parts. | 1.1.68.75 |
+| `place from` | 272 | From the start of one place to the end of another.|1.1.68.75: named so, not after the module `span` (ADR-0028 rule 2) |  |
+| `spans of` | 275 | The place of values, from the first to the last. | 1.1.68.75 |
+| `end named` | 280 | A template as the diagnostics write it. | 1.1.68.75 |
+| `sym template` | 283 | The template of a row as the diagnostics write it. | 1.1.68.75 |
+| `literal` | 290 | A literal of S as a literal of N. | 1.1.68.75 |

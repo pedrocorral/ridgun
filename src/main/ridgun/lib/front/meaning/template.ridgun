@@ -55,7 +55,7 @@ type TrieEnd = end_node: Int, end_subject: Bool
 type Item = Bare String Bool | Value
 
 -- What fills a hole: item i; the name written in the items i to j, before item j, that ends at a node.
-type Fill = FillItem Int | FillName Int Int TrieEnd
+type Fill = FillItem Int | FillName Int Int TrieEnd Int
 
 -- A path from the first item to a node where the scope sees a symbol: where it ends, the number of
 -- words of the name it used, the fills of its holes in the order of the path, the item after it.
@@ -334,8 +334,23 @@ fn :: spelled on Trie (Maybe Int) [Item] Int Int [Spelled] => [Spelled]
       spelled on t (Some child) items from j acc =  spelled names t child items from j acc
       spelled on _ Nothing _ _ _ acc =  acc
 
--- The end at node n, when the name has a word and the scope sees a symbol of its plain form there.
+-- The ends of a name written whole at node n, when it has a word: a symbol of its plain form that
+-- ends there, a name of no operand, and one that ends after holes only, a function given as a value
+-- with those operands open (design 10 §1, `xs map to upper`; ASSUMPTIONS A87).
 fn :: spelled here Trie Int [Item] Int Int [Spelled] => [Spelled]
       spelled here t n items from j acc =
-        | j > from and sees end t (TrieEnd n False) => [Spelled (FillName from j (TrieEnd n False)) items j] :: acc
+        | j > from => open ends t n 0 items from j acc
+        | otherwise => acc
+
+-- The ends from node n along hole edges only, `k` holes open so far.
+fn :: open ends Trie Int Int [Item] Int Int [Spelled] => [Spelled]
+      open ends t n k items from j acc =
+        here = open end t n k items from j acc
+        (node_hole (node of (trie_templates t) n)) ->
+          | Some m => open ends t m (k + 1) items from j here
+          | Nothing => here
+
+fn :: open end Trie Int Int [Item] Int Int [Spelled] => [Spelled]
+      open end t n k items from j acc =
+        | sees end t (TrieEnd n False) => [Spelled (FillName from j (TrieEnd n False) k) items j] :: acc
         | otherwise => acc

@@ -53,7 +53,7 @@ fn :: same text String String String => Int
 -- ── the program ─────────────────────────────────────────────
 
 fn :: decls => String
-      decls =  "fn :: add Int to Int => Int\n      add a to b =  a + b\nfn :: add Int => Int\n      add a =  a\nfn :: low Int => Int\n      low a =  a\nfn :: up Int => Int\n      up a =  a\nfn :: f Int => Int\n      f a =  a\nfn :: g Int Int => Int\n      g a b =  a\nfn :: the answer => Int\n      the answer =  42\nfn :: greeting => Int\n      greeting =  1\nfn :: tagval Int => Int\n      tagval a =  a\nop :: Int scaled by Int => Int\n      a scaled by b =  a * b\nfn :: mask xor Int Int => Int\n      mask xor a b =  a\ntype Doc = title: Int\n"
+      decls =  "fn :: add Int to Int => Int\n      add a to b =  a + b\nfn :: add Int => Int\n      add a =  a\nfn :: low Int => Int\n      low a =  a\nfn :: up Int => Int\n      up a =  a\nfn :: f Int => Int\n      f a =  a\nfn :: g Int Int => Int\n      g a b =  a\nfn :: the answer => Int\n      the answer =  42\nfn :: greeting => Int\n      greeting =  1\nfn :: tagval Int => Int\n      tagval a =  a\nop :: Int scaled by Int => Int\n      a scaled by b =  a * b\nfn :: mask xor Int Int => Int\n      mask xor a b =  a\ntype Doc = title: Int\nfn :: net local port Int => Int\n      net local port a =  a\nfn :: digits Int Int Int => Int\n      digits a b c =  a\nfn :: digits end Int Int => Int\n      digits end a b =  a\nfn :: empty Int => Bool\n      empty a =  True\nfn :: not empty Int => Bool\n      not empty a =  False\nfn :: to upper Int => Int\n      to upper a =  a\n"
 
 -- A module of the program after `main`, and a submodule of it, whose names `main` writes with
 -- their words in front (ADR-0028).
@@ -83,7 +83,7 @@ fn :: main decl Rows Int => Maybe Decl
 
 -- The locals of the checks, each at a place of its own.
 fn :: local words => [String]
-      local words =  ["x", "y", "w", "k", "on", "d", "a", "b"]
+      local words =  ["x", "y", "w", "k", "on", "d", "a", "b", "port", "end", "s", "i", "xs"]
 
 fn :: with locals [String] Int Locals => Locals
       with locals [] _ ls =  ls
@@ -212,6 +212,35 @@ fn :: chain calls Int => String
 fn :: e9 => Int
       e9 =  reads [("-1", "-1"), ("x + -2", "(x + -2)"), ("low -3", "(low -3)"), ("x - 1", "(x - 1)"), ("-9223372036854775808", "-9223372036854775808"), ("9223372036854775808", "? said: integer literal '9223372036854775808' is out of range for Int (-9223372036854775808 .. 9223372036854775807): it is a number only after a minus"), ("- x", "(? - x) said: an operand is missing before '-'"), ("f x -1", "[(f x) -1]"), ("x-1", "(x - 1)")] "e9 a negative number; the minus between operands; the smallest Int and the number that is one only after a minus; a minus before what is no number"
 
+-- ── the golden examples of ADR-0031 and FR-COMP-014 ─────────
+
+-- A row as calls by their templates, each with its operands: tells apart two names that print alike.
+fn :: shape text Rows NExpr => String
+      shape text r (NExpr _ _ (NCall c ops)) =  "<" + (callee template r c) + ">(" + (str join (ops map (o => shape text r o)) ", ") + ")"
+      shape text r (NExpr _ _ (NApply v ops)) =  "apply(" + (shape text r v) + "; " + (str join (ops map (o => shape text r o)) ", ") + ")"
+      shape text r e =  n text r e
+
+fn :: shape of String => String
+      shape of row =
+        pg = program of row
+        (env of pg, body of (sfile_items (value (surface of (prog_text pg) (File 1) (mark spellings))))) ->
+          | (Some env, Some e) => (shape text (prog_rows pg) (value (read expr e env))) + (said text (diags (read expr e env)))
+          | otherwise => "no main"
+
+fn :: shapes [(String, String)] String => Int
+      shapes pairs what =  pairs fold (acc p => acc + (one shape p what)) 0
+
+fn :: one shape (String, String) String => Int
+      one shape (row, want) what =  same text (shape of row) want "{what}: {row}"
+
+-- ADR-0031 rules 2 to 4.
+fn :: e10 => Int
+      e10 =  shapes [("net local port 3", "<net local port _>(3)"), ("digits s (i + 1) end", "<digits _ _ _>(s, <_ + _>(i, 1), end)"), ("digits (end) 5 3", "<digits _ _ _>(end, 5, 3)"), ("digits end 5 3", "<digits end _ _>(5, 3)"), ("not empty xs", "<not empty _>(xs)"), ("not (empty xs)", "<not _>(<empty _>(xs))"), ("w map to upper", "<_ map _>(w, &to upper _)"), ("w map low", "<_ map _>(w, &low _)")] "e10 the golden examples of ADR-0031: a local as a later word, a word that fits only as an operand, a word in parentheses, the longer name, `not`, a name given as a value"
+
+-- FR-COMP-014 points 1 to 3, as design 10 reads them; where its text differs, ASSUMPTIONS A88.
+fn :: e11 => Int
+      e11 =  shapes [("w low up", "<up _>(<low _>(w))"), ("f x g y", "<g _ _>(<f _>(x), y)"), ("on the answer", "apply(on; <the answer>())"), ("greeting low up", "<up _>(<low _>(<greeting>()))"), ("(low w) up", "<up _>(<low _>(w))"), ("k (low w)", "apply(k; <low _>(w))"), ("d title", "<title>(d)"), ("d -> title", "<title>(d)"), ("x + 2 -> tagval", "<tagval _>(<_ + _>(x, 2))"), ("3 -> scaled", "apply(3; ?) said: no name of the scope reads from 'scaled' here"), ("(not) empty xs", "apply(<empty _>(&not _); xs)"), ("w map low filter up", "<_ filter _>(<_ map _>(w, &low _), &up _)"), ("map w low", "apply(?; <low _>(w)) said: no name of the scope reads from 'map' here")] "e11 the golden examples of FR-COMP-014: left to right, a value applied, parentheses, a field, a pipe, an operator in parentheses, the collection operators"
+
 fn :: e7 => Int
       e7 =  reads [("geo area 3 4", "(area 3 4)"), ("geo area 3 4 low", "(low (area 3 4))"), ("geo x clamp to 5", "(x clamp to 5)"), ("geo (x) clamp to 5", "(x clamp to 5)"), ("geo inner deep 3", "(deep 3)"), ("low (geo area x y)", "(low (area x y))")] "e7 a module word: the name of the module after it, its operator after the first operand, a submodule"
 
@@ -291,6 +320,6 @@ fn :: main => ()
         | (_:"sources":paths) => paths map (p => read sources p) -> ()
         | (_:n:_) => echo (chain calls (str to int n))
         | otherwise =>
-          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9
+          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11
           | fails == 0 => echo "[PASS] test reader compose"
           | otherwise => echo "[FAIL] test reader compose: {fails}"

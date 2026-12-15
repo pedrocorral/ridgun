@@ -75,6 +75,10 @@ Step 2f of `docs/compiler/design/08-migration.md` (TASK-0191), 10 §6: the leave
   scope of its section with the words at the holes of its template as its locals, gives no internal
   error but the forms left to the builders of 04 (run-reader.sh, `sources`); the diagnostics it gives
   are at names of the old compiler (FINDINGS E105).
+- AC-22 (result, errors): the golden examples of ADR-0031 (rules 2 to 4: a local as a later word, a
+  word that fits only as an operand, a word in parentheses, the longer name, `not`, a name given as a
+  value; test reader compose e10) and of FR-COMP-014 (points 1 to 3; e11), read as design 10 derives
+  them; the five written otherwise in those texts are ASSUMPTIONS A88.
 - AC-6 (targets): the unit checks and the checks of the combiners on LLVM and on the x86-64 encoder.
 - AC-7 (speed, memory): n operands joined by `+` and `*` in turn give a tree of n operands; the
   instructions at n = 20 000, 40 000, 60 000 and the peak at n = 100 000, 200 000, 300 000 grow as n
@@ -82,5 +86,4 @@ Step 2f of `docs/compiler/design/08-migration.md` (TASK-0191), 10 §6: the leave
 
 Not covered here: the reader of a block (a line that starts with `->` joined to the line before) and
 the forms the builders of 04 make (08 step 2g); the diagnostic that names a template whose words are
-all in the segment in other places (10 §6, `best reading`); a word of a module in front of a name
-(ADR-0028); the golden tests of ADR-0031 and FR-COMP-014 as a whole.
+all in the segment in other places (10 §6, `best reading`).

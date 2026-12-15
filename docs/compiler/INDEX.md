@@ -32,11 +32,11 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `files.md` | `src/main/ridgun/lib/front/meaning/files.ridgun` | 132 | Where the file an import names is: the one ordered search of FR-COMP-028 and FR-COMP-029 over the world the driver gives; 04 stage 3a, the graph of files |
 | `declare.md` | `src/main/ridgun/lib/front/meaning/declare.ridgun` | 71 | Stage 3b, the symbols: one row for each declaration, constructor, field and module, the built-ins first; a second type of one name in one module said, a second `fn ::` of one template joined (08 step 2c). |
 | `rowsdump.md` | `src/main/ridgun/lib/front/meaning/rowsdump.ridgun` | 12 | The printer of stage 3b: the rows in a short form, one a line, for `ridgunc dump --stage 3b`. |
-| `template.md` | `src/main/ridgun/lib/front/meaning/template.ridgun` | 59 | The trie of templates of stage 3c: one for the program, each template also by its subject form; `readings`, every path from the first item a scope sees. |
+| `template.md` | `src/main/ridgun/lib/front/meaning/template.ridgun` | 61 | The trie of templates of stage 3c: one for the program, each template also by its subject form; `readings`, every path from the first item a scope sees. |
 | `scope.md` | `src/main/ridgun/lib/front/meaning/scope.ridgun` | 51 | Stage 3c, the scopes: the tiers of each section, the words of its modules, `declarations of`. |
 | `scopedump.md` | `src/main/ridgun/lib/front/meaning/scopedump.ridgun` | 6 | The printer of stage 3c, for `ridgunc dump --stage 3c`. |
 | `sigs.md` | `src/main/ridgun/lib/front/meaning/sigs.ridgun` | 118 | Stage 3d, the signatures: each written type read once in the scope of its section into a `Type`, the `Sig` of every row, and the trie with every template as cut. |
-| `reader-compose.md` | `src/main/ridgun/lib/front/meaning/compose.ridgun` | 44 | Stage 4, the combiners of the reader of names: rows, pipes, runs, segments read left to right, operators joined. |
+| `reader-compose.md` | `src/main/ridgun/lib/front/meaning/compose.ridgun` | 45 | Stage 4, the combiners of the reader of names: rows, pipes, runs, segments read left to right, operators joined. |
 | `locals.md` | `src/main/ridgun/lib/front/meaning/locals.ridgun` | 5 | Stage 4, the locals: each word bound known by the place of the word that binds it. |
 | `reader.md` | `src/main/ridgun/lib/front/meaning/reader.ridgun` | 73 | Stage 4, the leaves of the reader of names: a row cut at the marks of its operators and at its pipes, the operators joined by the levels of one table. |
 | `sigsdump.md` | `src/main/ridgun/lib/front/meaning/sigsdump.ridgun` | 5 | The printer of stage 3d, for `ridgunc dump --stage 3d`. |
