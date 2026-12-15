@@ -121,7 +121,7 @@ fn :: list type of Rows => Sym
 fn :: sign decl Sight Int Decl Signed => Out Signed
       sign decl sg k d sd =  (decl_kind d) ->
         | IsModule => plain sd
-        | IsType => plain (signature put sd k (type signature sg k d))
+        | IsType => type signed k d sd
         | IsFn => fn signed sg k d sd
         | IsCtor => ctor signed sg k d sd
         | IsField => field signed sg k d sd
@@ -134,56 +134,49 @@ fn :: owner put Signed Int Sym => Signed
 
 -- ── Types ─────────────────────────────────────────────────────
 
--- A type: no parameter of a function, and the type itself applied to its variables.
-fn :: type signature Sight Int Decl => Signature
-      type signature sg k d =
-        n = type arity (sight_rows sg) (Sym k)
-        Signature (decl_words d) (Sig [] Nothing (TCon (Sym k) (vars list 0 n [])) n)
+-- A type: no parameter of a function, and the type itself applied to its variables, those its row
+-- writes.
+fn :: type signed Int Decl Signed => Out Signed
+      type signed k d sd =  (typed of (decl_written d)) ->
+        | Some ty =>
+          n = list len (typed_params ty)
+          plain (signature put sd k (Signature (decl_words d) (Sig [] Nothing (TCon (Sym k) (vars list 0 n [])) n)))
+        | Nothing => faults [ice "sigs" (decl_span d) "a row of a type writes no parameters"] sd
 
 fn :: vars list Int Int [Type] => [Type]
       vars list k n acc =
         | k >= n => list reverse acc
         | otherwise => vars list (k + 1) n ([TVar k] :: acc)
 
--- The number of parameters of a type: those its declaration writes; those the registry gives a
--- built-in type (`generic runtime types`), none when it gives it none.
-fn :: type arity Rows Sym => Int
-      type arity r t =  (decl at r t) ->
-        | Some d => written arity (decl_written d)
-        | Nothing => 0
+-- A type as its row writes it (3b): its parameters, by their spelling, and for a built-in type the
+-- spelling of its row in the registry. Nothing for a row that is no type: each reader says that as
+-- an internal error at its place.
+type Typed = typed_params: [String], typed_spelling: Maybe String
 
-fn :: written arity Written => Int
-      written arity (WrittenType ps) =  list len ps
-      written arity (WrittenRow w) =  registry arity (generic runtime types) w
-      written arity _ =  0
+fn :: type of row Rows Sym => Maybe Typed
+      type of row r t =  (decl at r t) ->
+        | Some d => typed of (decl_written d)
+        | Nothing => Nothing
+
+fn :: typed of Written => Maybe Typed
+      typed of (WrittenType ps s) =  Some (Typed ps s)
+      typed of (WrittenFn _) =  Nothing
+      typed of (WrittenParts _) =  Nothing
+      typed of (WrittenRecord _) =  Nothing
+      typed of (WrittenRow _) =  Nothing
+      typed of WrittenModule =  Nothing
 
 -- The most arguments a type takes: its parameters, and those of a built-in type that a written type
--- may leave out (`types left out`, builtins).
-fn :: type most Rows Sym => Int
-      type most r t =  (type arity r t) + (left out of (owner word r t))
+-- may leave out (`types left out`, builtins); a type of a source leaves none out.
+fn :: type most Typed => Int
+      type most ty =  (list len (typed_params ty)) + (spelled left out (typed_spelling ty))
 
-fn :: registry arity [(String, Int)] String => Int
-      registry arity [] _ =  0
-      registry arity ((w, n):tl) name =
-        | w == name => n
-        | otherwise => registry arity tl name
+fn :: spelled left out (Maybe String) => Int
+      spelled left out (Some w) =  left out of w
+      spelled left out Nothing =  0
 
--- The parameters of a type as the variables of its parts, by their spelling.
-fn :: type params Rows Sym => [String]
-      type params r t =  (decl at r t) ->
-        | Some d => written params (decl_written d)
-        | Nothing => []
-
-fn :: written params Written => [String]
-      written params (WrittenType ps) =  ps
-      written params (WrittenRow w) =  typedef params (builtin typedefs) w
-      written params _ =  []
-
-fn :: typedef params [RTypeDef] String => [String]
-      typedef params [] _ =  []
-      typedef params ((TypeDef n ps _ _):ds) w =
-        | n == w => ps
-        | otherwise => typedef params ds w
+-- The type a constructor or a field belongs to, with what its row writes.
+type Belongs = belongs_to: Sym, belongs_type: Typed
 
 -- ── Functions ─────────────────────────────────────────────────
 
@@ -401,30 +394,36 @@ fn :: registry params Sight Vars [RType] [Type] => [Type] (Maybe Type) Vars
 -- is a member of the union: a constructor of one parameter, that type (FR-COMP-005 point 4). A
 -- constructor of the registry: the fields its declaration in the registry writes.
 fn :: ctor signed Sight Int Decl Signed => Out Signed
-      ctor signed sg k d sd =  (owner of sg d) then (t => ctor typed sg k d t (owner put sd k t))
+      ctor signed sg k d sd =  (owner of sg d) then (o => owned ctor sg k d o sd)
 
-fn :: ctor typed Sight Int Decl Sym Signed => Out Signed
-      ctor typed sg k d t sd =  (decl_written d) ->
-        | WrittenParts [] => member or ctor sg k d t (member type sg t (decl_words d)) sd
-        | WrittenParts tz => ctor fields sg k d t tz sd
-        | WrittenRecord fs => record typed sg k d t fs sd
-        | WrittenRow c => plain (registry ctor sg k d t c sd)
+-- A part whose owner is named by no type (said where the name is read) gets no signature.
+fn :: owned ctor Sight Int Decl (Maybe Belongs) Signed => Out Signed
+      owned ctor sg k d (Some b) sd =  ctor typed sg k d b (owner put sd k (belongs_to b))
+      owned ctor _ _ _ Nothing sd =  plain sd
+
+fn :: ctor typed Sight Int Decl Belongs Signed => Out Signed
+      ctor typed sg k d b sd =  (decl_written d) ->
+        | WrittenParts [] => member or ctor sg k d b (member type sg (belongs_to b) (decl_words d)) sd
+        | WrittenParts tz => ctor fields sg k d b tz sd
+        | WrittenRecord fs => record typed k d b fs sd
+        | WrittenRow c => registry ctor sg k d b c sd
         | otherwise => faults [ice "sigs" (decl_span d) "a constructor writes no parts"] sd
 
-fn :: ctor fields Sight Int Decl Sym [SType] Signed => Out Signed
-      ctor fields sg k d t tz sd =
-        cutx, vs = pieces sg (type vars (sight_rows sg) t) tz Nothing []
-        n = list len (type params (sight_rows sg) t)
+fn :: ctor fields Sight Int Decl Belongs [SType] Signed => Out Signed
+      ctor fields sg k d b tz sd =
+        t = belongs_to b
+        cutx, vs = pieces sg (named vars (typed_params (belongs_type b))) tz Nothing []
+        n = list len (typed_params (belongs_type b))
         mdx = Signature ((decl_words d) :: (cutx map (_ => Hole))) (Sig (cutx map (p => piece_type p)) Nothing (TCon t (vars list 0 n [])) (vars_next vs))
         faults (list reverse (vars_said vs)) (signature put sd k mdx)
 
 -- The constructor of a record: an operand for each field, of the type its field has, from the
 -- signatures of the fields, made before it: each type written is read once, at its field.
-fn :: record typed Sight Int Decl Sym [Sym] Signed => Out Signed
-      record typed sg k d t fs sd =  (fs fold (acc f => field result sd acc f) (Some [])) ->
+fn :: record typed Int Decl Belongs [Sym] Signed => Out Signed
+      record typed k d b fs sd =  (fs fold (acc f => field result sd acc f) (Some [])) ->
         | Some tys =>
-          n = list len (type params (sight_rows sg) t)
-          plain (signature put sd k (Signature ((decl_words d) :: (tys map (_ => Hole))) (Sig (list reverse tys) Nothing (TCon t (vars list 0 n [])) n)))
+          n = list len (typed_params (belongs_type b))
+          plain (signature put sd k (Signature ((decl_words d) :: (tys map (_ => Hole))) (Sig (list reverse tys) Nothing (TCon (belongs_to b) (vars list 0 n [])) n)))
         | Nothing => faults [ice "sigs" (decl_span d) "a field of a record has no signature"] sd
 
 fn :: field result Signed (Maybe [Type]) Sym => Maybe [Type]
@@ -434,42 +433,36 @@ fn :: field result Signed (Maybe [Type]) Sym => Maybe [Type]
       field result _ Nothing _ =  Nothing
 
 -- The type a variant with no parts names, when it names a type in scope other than its own.
-fn :: member type Sight Sym [Slot] => Maybe Sym
+fn :: member type Sight Sym [Slot] => Maybe (Sym, Int)
       member type sg t ((Word w):[]) =  (value (type named sg (Span (File 0) 0 0) [w])) ->
-        | HeadType m _ _ and m != t => Some m
+        | HeadType m n _ and m != t => Some (m, n)
         | otherwise => Nothing
       member type _ _ _ =  Nothing
 
-fn :: member or ctor Sight Int Decl Sym (Maybe Sym) Signed => Out Signed
-      member or ctor sg k d t (Some m) sd =
-        n = list len (type params (sight_rows sg) t)
-        hl, vs = member held sg m
-        mdx = Signature ((decl_words d) :: [Hole]) (Sig [hl] Nothing (TCon t (vars list 0 n [])) n)
+fn :: member or ctor Sight Int Decl Belongs (Maybe (Sym, Int)) Signed => Out Signed
+      member or ctor sg k d b (Some (m, arity)) sd =
+        n = list len (typed_params (belongs_type b))
+        hl, vs = member held sg m arity
+        mdx = Signature ((decl_words d) :: [Hole]) (Sig [hl] Nothing (TCon (belongs_to b) (vars list 0 n [])) n)
         plain ((signature put sd k mdx) with signed_members = key map put (signed_members sd) k True)
-      member or ctor sg k d t Nothing sd =  ctor fields sg k d t [] sd
+      member or ctor sg k d b Nothing sd =  ctor fields sg k d b [] sd
 
 -- The type a member holds: the type its name means (`applied`), the type with its variables when it
 -- has parameters.
-fn :: member held Sight Sym => Type Vars
-      member held sg m =
-        n = type arity (sight_rows sg) m
+fn :: member held Sight Sym Int => Type Vars
+      member held sg m n =
         | n == 0 => applied sg (open vars) m []
         | otherwise => (TCon m (vars list 0 n []), open vars)
 
 -- A constructor of a built-in type: its fields as the registry writes them.
-fn :: registry ctor Sight Int Decl Sym String Signed => Signed
-      registry ctor sg k d t c sd =
-        pms = type params (sight_rows sg) t
-        fieldtys = variant fields (builtin typedefs) (owner word (sight_rows sg) t) c
-        hl, vs = registry list sg (named vars pms) fieldtys []
-        signature put sd k (Signature ((decl_words d) :: (fieldtys map (_ => Hole))) (Sig hl Nothing (TCon t (vars list 0 (list len pms) [])) (vars_next vs)))
-
-fn :: owner word Rows Sym => String
-      owner word r t =  (decl at r t) ->
-        | Some d => (decl_written d) ->
-          | WrittenRow w => w
-          | otherwise => ""
-        | Nothing => ""
+fn :: registry ctor Sight Int Decl Belongs String Signed => Out Signed
+      registry ctor sg k d b c sd =  (typed_spelling (belongs_type b)) ->
+        | Some w =>
+          pms = typed_params (belongs_type b)
+          fieldtys = variant fields (builtin typedefs) w c
+          hl, vs = registry list sg (named vars pms) fieldtys []
+          plain (signature put sd k (Signature ((decl_words d) :: (fieldtys map (_ => Hole))) (Sig hl Nothing (TCon (belongs_to b) (vars list 0 (list len pms) [])) (vars_next vs))))
+        | Nothing => faults [ice "sigs" (decl_span d) "a constructor of the registry belongs to a type no row of the registry spells"] sd
 
 -- The fields of variant c of the built-in type named w; none for a variant the registry declares
 -- with none, or for `True` and `False`, the variants of the primitive type `Bool` (`prim ctor rows`).
@@ -494,35 +487,43 @@ fn :: registry list Sight Vars [RType] [Type] => [Type] Vars
 
 -- A field: one parameter, its record; its type is the types written after it, as one type.
 fn :: field signed Sight Int Decl Signed => Out Signed
-      field signed sg k d sd =  (owner of sg d) then (t => field typed sg k d t (owner put sd k t))
+      field signed sg k d sd =  (owner of sg d) then (o => owned field sg k d o sd)
 
-fn :: field typed Sight Int Decl Sym Signed => Out Signed
-      field typed sg k d t sd =  (decl_written d) ->
+fn :: owned field Sight Int Decl (Maybe Belongs) Signed => Out Signed
+      owned field sg k d (Some b) sd =  field typed sg k d b (owner put sd k (belongs_to b))
+      owned field _ _ _ Nothing sd =  plain sd
+
+fn :: field typed Sight Int Decl Belongs Signed => Out Signed
+      field typed sg k d b sd =  (decl_written d) ->
         | WrittenParts tz =>
-          tyx, vs = run type sg (type vars (sight_rows sg) t) (types span tz) tz
-          n = list len (type params (sight_rows sg) t)
-          mdx = Signature ((decl_words d) :: [Hole]) (Sig [TCon t (vars list 0 n [])] Nothing tyx (vars_next vs))
+          tyx, vs = run type sg (named vars (typed_params (belongs_type b))) (types span tz) tz
+          n = list len (typed_params (belongs_type b))
+          mdx = Signature ((decl_words d) :: [Hole]) (Sig [TCon (belongs_to b) (vars list 0 n [])] Nothing tyx (vars_next vs))
           faults (list reverse (vars_said vs)) (signature put sd k mdx)
         | otherwise => faults [ice "sigs" (decl_span d) "a field writes no type"] sd
 
 -- The type a constructor or a field belongs to: the type of its declaration, or the type
 -- `expand type` names, found in the scope of its section.
-fn :: owner of Sight Decl => Out Sym
+-- None when the name `expand type` writes names no type: `type named` said it there.
+fn :: owner of Sight Decl => Out (Maybe Belongs)
       owner of sg d =  (decl_owner d) ->
-        | OwnerSym t => plain t
-        | OwnerNamed sp w => (type named sg sp [w]) give (h => headed owner h)
-        | OwnerNone => faults [ice "sigs" (decl_span d) "a part has no owner"] (Sym 0)
+        | OwnerSym t => belongs at sg d t
+        | OwnerNamed sp w => (type named sg sp [w]) then (h => headed owner sg d h)
+        | OwnerNone => faults [ice "sigs" (decl_span d) "a part has no owner"] Nothing
 
-fn :: headed owner Head => Sym
-      headed owner (HeadType t _ _) =  t
-      headed owner _ =  Sym 0
+fn :: headed owner Sight Decl Head => Out (Maybe Belongs)
+      headed owner sg d (HeadType t _ _) =  belongs at sg d t
+      headed owner _ _ HeadNone =  plain Nothing
+      headed owner _ d (HeadVar _) =  faults [ice "sigs" (decl_span d) "the owner of a part is read as a variable"] Nothing
 
--- The variables of the parts of type t: its parameters, by their spelling, and no other: a letter of
+fn :: belongs at Sight Decl Sym => Out (Maybe Belongs)
+      belongs at sg d t =  (type of row (sight_rows sg) t) ->
+        | Some ty => plain (Some (Belongs t ty))
+        | Nothing => faults [ice "sigs" (decl_span d) "the owner of a part is a row that is no type"] Nothing
+
+-- The variables of the parts of a type: its parameters, by their spelling, and no other: a letter of
 -- a part that the type does not declare is said (`word head`), so no field gives a type its value
 -- does not hold.
-fn :: type vars Rows Sym => Vars
-      type vars r t =  named vars (type params r t)
-
 fn :: named vars [String] => Vars
       named vars ps =  Vars (numbered names ps 0 MapEmpty) (list len ps) True []
 
@@ -710,21 +711,25 @@ fn :: type named Sight Span [String] => Out Head
 fn :: type in trie Sight Span String Trie => Out Head
       type in trie sg sp w t =  (edge of (sight_types sg) 0 (Word w)) ->
         | Some n and list len ((seen ends t (TrieEnd n False)) filter (p => (placed_kind p) == IsType)) > 0 =>
-          (declarations of t (sight_scope sg) (TrieEnd n False) [IsType] sp) give (c => callee head (sight_rows sg) c)
+          (declarations of t (sight_scope sg) (TrieEnd n False) [IsType] sp) then (c => callee head (sight_rows sg) sp c)
         | otherwise => faults [error at ErrType sp "type '{w}'" "no type '{w}' in the scope of this file: declare it, or import the module that declares it (a name of more than one letter is a type, never a variable)"] HeadNone
 
-fn :: callee head Rows Callee => Head
-      callee head r (CallOne t) =  HeadType t (type arity r t) (type most r t)
-      callee head _ (CallAmong _) =  HeadNone
+-- A reading among types ends on a type row: its parameters and the most arguments it takes.
+fn :: callee head Rows Span Callee => Out Head
+      callee head r sp (CallOne t) =  (type of row r t) ->
+        | Some ty => plain (HeadType t (list len (typed_params ty)) (type most ty))
+        | Nothing => faults [ice "sigs" sp "a reading of a type ends on a row that is no type"] HeadNone
+      callee head _ _ (CallAmong _) =  plain HeadNone
 
 -- A type symbol with its arguments, as a source writes it. A built-in type whose word means another
 -- type in the registry (`decl type word`: `Byte` and the other integer words are `Int`, `Float` is
 -- `Real`, `Unit` is `()`, `Actor` an agent) is that type; `Tensor` alone is a tensor of any element.
 -- A word that means itself is its row.
 fn :: applied Sight Vars Sym [Type] => Type Vars
-      applied sg vs t given =  (owner word (sight_rows sg) t) ->
-        | "" => (TCon t given, vs)
-        | w => meaning of sg vs t given w (decl type word w)
+      applied sg vs t given =  (type of row (sight_rows sg) t) ->
+        | Some (Typed _ (Some w)) => meaning of sg vs t given w (decl type word w)
+        | Some (Typed _ Nothing) => (TCon t given, vs)
+        | Nothing => (TError, said vs (ice "sigs" (Span (File 0) 0 0) "a type applied to its arguments is a row that is no type"))
 
 fn :: meaning of Sight Vars Sym [Type] String RType => Type Vars
       meaning of sg vs t given w (TyTensor _ _) =
@@ -836,7 +841,9 @@ fn :: registry word Sight Vars String [Type] => Type Vars
       registry word sg vs w given =
         | type letter w => registry var vs w
         | otherwise => (registry named sg w) ->
-          | Some t => registry applied sg vs t given (type arity (sight_rows sg) t)
+          | Some t => (type of row (sight_rows sg) t) ->
+            | Some ty => registry applied sg vs t given (list len (typed_params ty))
+            | Nothing => (TError, said vs (ice "sigs" (Span (File 0) 0 0) "the registry names the type '{w}' by a row that is no type"))
           | Nothing => (TError, said vs (ice "sigs" (Span (File 0) 0 0) "the registry writes the type '{w}', which it does not declare"))
 
 fn :: registry var Vars String => Type Vars

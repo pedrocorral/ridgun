@@ -14,6 +14,8 @@
 #                  the peak (n = 2 000, 4 000 and 6 000: at 1 000, 2 000 and 3 000 a block that
 #                  grows by doubling gave steps of 63 and 120 MB, FINDINGS E103) grow as n or
 #                  n log n (tests/runtime/growth.sh, FR-COMP-047 points 10 to 13).
+#                  Each constructor reads the row of its type once (`Belongs`, 1.1.68.91, FINDINGS
+#                  E127): steps of 0.94e9 and 0.95e9 instructions, 100 and 110 MB of peak.
 # Run from the repository root:  sh tests/runtime/run-sigs.sh     RIDGUNC=/path/to/ridgunc
 set -u
 ulimit -v 6000000

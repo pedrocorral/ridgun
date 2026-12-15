@@ -2,7 +2,9 @@
 -- aspect: result, neighbours, errors, targets
 -- Stage 3d, the signatures (front/meaning/sigs), over the files of a world made of a map of paths
 -- to texts, through stages 3a to 3c (test scope.ridgun):
---   result:     a name of a type and its arguments, cut from the types side by side by the
+--   result:     the parameters of a type of the registry as 3b writes them in its row, with and
+--               without parameters (e21);
+--               a name of a type and its arguments, cut from the types side by side by the
 --               parameters of each name (`tree of Maybe Int` has one parameter); several results
 --               a tuple; a list, a tuple, a function, a tensor and its dimensions; variables by
 --               their letter; a last parameter that takes the rest; the integer words are `Int`,
@@ -14,7 +16,9 @@
 --               grouped by the patterns of the first clause, and a pattern that binds several; an
 --               agent with and without its state, and its state left out where the patterns want
 --               the types after it;
---   errors:     a name that is no type of the scope; a word in front of it that names no module; a
+--   errors:     a reading of a type that ends on a row of no type, or on no row, is an internal
+--               error, never a type of no parameter (e22);
+--               a name that is no type of the scope; a word in front of it that names no module; a
 --               type with fewer arguments after it than it takes, beside another type without
 --               parentheses; a second signature of one function with other types; `T...` not
 --               last; a letter in a constructor or a field that the type does not declare;
@@ -33,6 +37,7 @@ import front.meaning.types
 import front.meaning.declare
 import front.meaning.template
 import front.meaning.scope
+import front.meaning.core
 import front.meaning.sigs
 
 fn :: check Bool String => Int
@@ -269,6 +274,38 @@ fn :: e20 => Int
         rd = main source "module :: shapes\ntype Shape = Circle Int\nmodule :: main\nfn :: area shapes.Shape => Int\n      area s =  1\n"
         (same text (sig line rd "area _") "area _: Shape => Int" "a type of a module of the file the section does not import") + (says none rd "a module of the program by its word")
 
+fn :: e21 => Int
+      e21 =
+        rd = main source "fn :: both (Result Int String) => Int\n      both r =  1\nfn :: os SysOs => Int\n      os s =  1\n"
+        r = read_rows rd
+        a = same text (sig line rd "both _") "both _: (Result Int String) => Int" "a type of the registry takes the parameters its row writes"
+        b = same text (sig line rd "os _") "os _: SysOs => Int" "a type of the registry with no parameter"
+        c = same text (typed text (type of row r (registry type row r "Result"))) "T E of Result" "3b writes the parameters of a type of the registry in its row"
+        d = same text (typed text (type of row r (registry type row r "SysOs"))) " of SysOs" "3b writes no parameter for a type of the registry that has none"
+        a + b + c + d + (says none rd "types of the registry with and without parameters")
+
+fn :: registry type row Rows String => Sym
+      registry type row r w =  (decl keyed r (declared key "t" (Sym 0) [Word w])) ->
+        | Some t => t
+        | Nothing => Sym (-1)
+
+fn :: typed text (Maybe Typed) => String
+      typed text (Some (Typed ps (Some w))) =  (str join ps " ") + " of " + w
+      typed text (Some (Typed ps Nothing)) =  (str join ps " ") + " of a source"
+      typed text Nothing =  "no type"
+
+fn :: e22 => Int
+      e22 =
+        rd = main source "fn :: one Int => Int\n      one x =  x\n"
+        r = read_rows rd
+        at = Span (File 0) 0 0
+        o = callee head r at (CallOne (Sym 0))
+        far = callee head r at (CallOne (Sym ((rows_next r) + 5)))
+        a = check (list len ((diags o) filter (x => str contains (diag_text x) "is no type")) == 1) "a reading of a type that ends on a row of no type is an internal error, never a type of no parameter"
+        b = check (list len ((diags far) filter (x => str contains (diag_text x) "is no type")) == 1) "a reading of a type that ends on no row is an internal error"
+        c = same text (typed text (type of row r (Sym 0))) "no type" "the row of a module is no type"
+        a + b + c
+
 -- ── the growth ──────────────────────────────────────────────
 
 fn :: many source Int Int String => String
@@ -283,6 +320,6 @@ fn :: main => ()
           mine = (key map pairs (signed_rows (read_signed rd))) filter (p => module of row (read_rows rd) (pair row p) != (Sym 0))
           echo "{list len mine}"
         | otherwise =>
-          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20
+          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22
           | fails == 0 => echo "[PASS] test sigs"
           | otherwise => echo "[FAIL] test sigs: {fails}"

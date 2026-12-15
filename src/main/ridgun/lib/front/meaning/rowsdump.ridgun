@@ -73,12 +73,16 @@ fn :: printed body Body => String
 
 fn :: printed written Written => String
       printed written (WrittenFn items) =  " items {list len items}"
-      printed written (WrittenType []) =  ""
-      printed written (WrittenType params) =  " params " + (str join params " ")
+      printed written (WrittenType params Nothing) =  printed params params
+      printed written (WrittenType params (Some name)) =  " spelled " + name + (printed params params)
       printed written (WrittenParts parts) =  " parts {list len parts}"
       printed written (WrittenRecord fs) =  " fields {list len fs}"
       printed written (WrittenRow name) =  " spelled " + name
       printed written WrittenModule =  ""
+
+fn :: printed params [String] => String
+      printed params [] =  ""
+      printed params ps =  " params " + (str join ps " ")
 
 fn :: printed place Span => String
       printed place (Span (File f) from to) =  " @{f}:{from}-{to}"

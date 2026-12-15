@@ -19,11 +19,13 @@ import front.meaning.symbols
 import front.meaning.files
 
 -- What is written of a declaration, for stage 3d and stage 4 to read: the signature items of a
--- function with their clauses, the last written first; the parameters of a type; the types written
+-- function with their clauses, the last written first; the parameters of a type, and for a
+-- built-in type the spelling of its row in the registry, whose parameters 3b reads there once; the
+-- types written
 -- in a constructor or a field (whether `Out A` is one type or two is told at 3d, A16); the fields of
 -- a record, for its constructor, whose operands are their types, each read once at its field; the
 -- spelling of a row of the registry, by which 3d reads its signature; nothing for a module.
-type Written = WrittenFn [SItem] | WrittenType [String] | WrittenParts [SType] | WrittenRecord [Sym] | WrittenRow String | WrittenModule
+type Written = WrittenFn [SItem] | WrittenType [String] (Maybe String) | WrittenParts [SType] | WrittenRecord [Sym] | WrittenRow String | WrittenModule
 
 -- The owner of a constructor or a field: a type of the table; the type `expand type` names, found
 -- by 3d in the scope of its file (it may be of another module, FR-COMP-005 point 2); none.
@@ -299,7 +301,7 @@ fn :: new type Rows Span [String] String [String] [SPart] => Rows
           | Some first => rows said r (second type r sp name first)
           | Nothing =>
             t = Sym (rows_next r)
-            typed = add decl (keep key r key) (Decl IsType [Word name] (rows_module r) OwnerNone BodySource ((no attrs) with attr_opaque = is opaque words) sp (WrittenType params) (rows_section r))
+            typed = add decl (keep key r key) (Decl IsType [Word name] (rows_module r) OwnerNone BodySource ((no attrs) with attr_opaque = is opaque words) sp (WrittenType params Nothing) (rows_section r))
             fielded = declare parts typed (OwnerSym t) (part kind of parts) parts
             record ctor fielded (OwnerSym t) sp name (part kind of parts) (syms from (rows_next typed) (rows_next fielded) [])
 
@@ -377,9 +379,9 @@ fn :: builtin rows => Rows
       builtin rows =
         e = empty rows
         r0 = add decl e (Decl IsModule [] (Sym 0) OwnerNone BodySource (no attrs) nowhere WrittenModule (rows_section e))
-        r1 = (prim type names) fold (q n => builtin type row q n) r0
+        r1 = (prim type names) fold (q n => builtin type row q n []) r0
         r2 = (builtin typedefs) fold (q d => builtin typedef q d) r1
-        r3 = builtin type row ((undeclared runtime types) fold (q n => builtin type row q n) r2) list type word
+        r3 = builtin type row ((undeclared runtime types) fold (q n => builtin type row q n []) r2) list type word []
         r4 = (prim ctor rows) fold (q c => builtin prim ctor q c) r3
         r5 = registry operators operators (list len (builtin fn rows)) (registry fns (builtin fn rows) 0 r4)
         registry rests (rest fn rows) ((list len (builtin fn rows)) + (list len operators)) r5
@@ -388,13 +390,14 @@ fn :: builtin rows => Rows
 fn :: nowhere => Span
       nowhere =  Span (File 0) 0 0
 
-fn :: builtin type row Rows String => Rows
-      builtin type row r name =  add decl (keep key r (declared key "t" (Sym 0) [Word name])) (Decl IsType [Word name] (Sym 0) OwnerNone BodySource (no attrs) nowhere (WrittenRow name) (rows_section r))
+-- A type of the registry: its parameters as the registry writes them, and the spelling of its row.
+fn :: builtin type row Rows String [String] => Rows
+      builtin type row r name params =  add decl (keep key r (declared key "t" (Sym 0) [Word name])) (Decl IsType [Word name] (Sym 0) OwnerNone BodySource (no attrs) nowhere (WrittenType params (Some name)) (rows_section r))
 
 fn :: builtin typedef Rows RTypeDef => Rows
-      builtin typedef r (TypeDef name _ variants _) =
+      builtin typedef r (TypeDef name params variants _) =
         t = Sym (rows_next r)
-        variants fold (q v => builtin variant q t v) (builtin type row r name)
+        variants fold (q v => builtin variant q t v) (builtin type row r name params)
 
 fn :: builtin variant Rows Sym RVariant => Rows
       builtin variant r t (TypeVariant c _) =  add decl r (Decl IsCtor [Word c] (Sym 0) (OwnerSym t) BodySource (no attrs) nowhere (WrittenRow c) (rows_section r))
