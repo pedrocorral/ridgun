@@ -293,13 +293,13 @@ fn :: mark item Int (KeyMap Int String) Span => Out Item
 
 -- ── Best reading ──────────────────────────────────────────────
 
--- The head of a segment from the readings from its first item: the one with the most words. Two
--- with the most words that read the items otherwise are said with both templates, and none is the
--- head; with no reading, a first part that is a value or a local is the head, and a bare word is
+-- The head of a segment from the readings from its first item: the one with the most words, then
+-- with the longest names written whole in its holes. Two such that read the items otherwise are
+-- said with both templates, and none is the head; with no reading, a first part that is a value or a local is the head, and a bare word is
 -- said. No tier, order of declaration or kind of name prefers one. `first`: the item of the first
 -- part; `at`: its place; `named`: the template a reading ends on, as the diagnostic writes it.
 fn :: best reading [Reading] Item [Item] Trie Span (TrieEnd => String) => Out Lead
-      best reading rs first later t at named =  (with words rs (most words rs 0)) ->
+      best reading rs first later t at named =  (with filled (with words rs (most words rs 0))) ->
         | [] => no reading first later t at named
         | (r:rest) => one reading r (rest filter (x => not (same reading x r))) at named
 
@@ -311,6 +311,27 @@ fn :: most words [Reading] Int => Int
 
 fn :: with words [Reading] Int => [Reading]
       with words rs m =  rs filter (r => (words r) == m)
+
+-- Of the readings with the most words, those whose holes hold the longest names written whole: the
+-- longer name comes first in a hole too, a local that makes it longer a word of it (ADR-0031 rule 3;
+-- ASSUMPTIONS A91).
+fn :: with filled [Reading] => [Reading]
+      with filled rs =
+        most = most filled rs 0
+        rs filter (r => (filled words r) == most)
+
+fn :: most filled [Reading] Int => Int
+      most filled [] m =  m
+      most filled (r:rs) m =
+        | (filled words r) > m => most filled rs (filled words r)
+        | otherwise => most filled rs m
+
+fn :: filled words Reading => Int
+      filled words r =  (fills r) fold (n f => n + (fill words f)) 0
+
+fn :: fill words Fill => Int
+      fill words (FillItem _) =  0
+      fill words (FillName i j _ _) =  j - i
 
 fn :: same reading Reading Reading => Bool
       same reading a b =  (end a) == (end b) and (fills a) == (fills b) and (next a) == (next b)

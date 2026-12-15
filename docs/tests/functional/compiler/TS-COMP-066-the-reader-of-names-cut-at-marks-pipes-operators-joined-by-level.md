@@ -71,10 +71,12 @@ Step 2f of `docs/compiler/design/08-migration.md` (TASK-0191), 10 §6: the leave
   said out of range; a minus before what is no number said.
 - AC-20 (result): a record built by the word of its type reads as one name, its constructor, not the
   type (e3; A84, A85).
-- AC-21 (context): every clause of the files of front/meaning, front/read and common, read in the
-  scope of its section with the words at the holes of its template as its locals, gives no internal
-  error but the forms left to the builders of 04 (run-reader.sh, `sources`); the diagnostics it gives
-  are at names of the old compiler (FINDINGS E105).
+- AC-21 (context): the compiler read as the one program it is (its entry), then each program of
+  src/test/ridgun and tests/cases: every clause of every file of the project of each, read once, in
+  the scope of its section with the words at the holes of its template as its locals, gives no
+  internal error but the forms left to the builders of 04, and every entry is read (run-reader.sh,
+  `sources`). The diagnostics of the compiler are at names of the old compiler (FINDINGS E105); those
+  of the suites at forms owed elsewhere (E108, A58) or at locals bound in a block (2g).
 - AC-22 (result, errors): the golden examples of ADR-0031 (rules 2 to 4: a local as a later word, a
   word that fits only as an operand, a word in parentheses, the longer name, `not`, a name given as a
   value; test reader compose e10) and of FR-COMP-014 (points 1 to 3; e11), read as design 10 derives
@@ -84,10 +86,23 @@ Step 2f of `docs/compiler/design/08-migration.md` (TASK-0191), 10 §6: the leave
   (`map w low`), after a module word (`x geo clamp 5 to`); none when the word of the fault is in no
   template (`zap 3 add to 5`), nor a template whose words are in place (`add _` in `add to 3 5`)
   (test reader e10, test reader compose e8, e11, e12; ASSUMPTIONS A89).
+- AC-24 (result, neighbours): the word of a module the section does not see is a module word only
+  where no name of the scope reads from it: a name of the scope that starts with it is that name; the
+  word of a module the section imports is a module word before any name (test reader compose e13;
+  ASSUMPTIONS A90).
+- AC-25 (result, neighbours): a local named like a function of one word is the local, applied at the
+  head, an operand, the subject of a name; a longer name takes it as its first word, at the head and
+  in a hole (test reader compose e14; FINDINGS E107).
+- AC-26 (result): of two readings with as many words, the one whose holes hold the longer names
+  written whole (test reader e9, test reader compose e14; A91).
+- AC-27 (result, errors): the value of a pipe in the place of its placeholder, last, first, alone,
+  before an operator; with none, the first operand; two placeholders said (test reader compose e15;
+  A92).
 - AC-6 (targets): the unit checks and the checks of the combiners on LLVM and on the x86-64 encoder.
 - AC-7 (speed, memory): n operands joined by `+` and `*` in turn give a tree of n operands; the
   instructions at n = 20 000, 40 000, 60 000 and the peak at n = 100 000, 200 000, 300 000 grow as n
   or n log n (growth.sh).
 
-Not covered here: the reader of a block (a line that starts with `->` joined to the line before) and
-the forms the builders of 04 make (08 step 2g).
+Not covered here: the reader of a block (a line that starts with `->` joined to the line before), the
+locals a block or a lambda binds (the context knows those of the left side only), and the forms the
+builders of 04 make (08 step 2g); a placeholder inside parentheses.

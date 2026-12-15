@@ -12,42 +12,50 @@ Why the run is read as a list of operands and word operators, and the operators 
 | `built later` | 65 | A form the builders of 04 make into nodes, said as an internal error until they are written (08 step 2g). | 1.1.68.75 |
 | `read row` | 70 | A row: cut at its marks, told apart at its pipes, read. | 1.1.68.75 |
 | `read piped` | 74 | What is before the first pipe, then each pipe on the value so far. | 1.1.68.75 |
-| `read after pipe` | 77 | One pipe on the value so far, by `pipe form`: a call the value enters, a word bound (said here: only the last pipe of a line of a block binds, and the reader of a block reads it), a drop, options. | 1.1.68.75 |
-| `read flat` | 86 | The pieces of a row between two pipes: the runs read, the operators joined. `lead`: the value of the pipe before, the first part of the first run. | 1.1.68.75 |
-| `read pieces` | 89 | The runs read and the operators between them, in order. | 1.1.68.75 |
-| `lead operand` | 95 | The value of the pipe before, standing before an operator. | 1.1.68.75 |
-| `joint value` | 101 | The tree of operators as nodes of N: an operator with its operands is a call of the symbols declared for it; with none, the operator as a value. | 1.1.68.75 |
-| `read parts` | 110 | The parts of a run, each classified once. | 1.1.68.75 |
-| `read run` | 115 | A run: a word operator no reading takes, or a segment with the operands given to its value. The items are those of the parts, one for one. | 1.1.68.75 |
-| `given operands` | 122 | The value of a head applied to the operands after it, then the rest of the run. | 1.1.68.75 |
-| `applied run` | 125 | The value of a head applied to its operands, an operand of the operators, then the rest of the run. | 1.1.68.75 |
-| `Operands` | 132 | The operands after a head: each a segment of its own, up to the end of the run or a word operator no reading takes. | 1.1.68.75 |
-| `operands from` | 134 | The operands after a head, each a segment. | 1.1.68.75 |
-| `word operator first` | 141 | A word operator at the front of a run when no reading from it takes its word (ASSUMPTIONS A77). | 1.1.68.75 |
-| `word operator unread` | 147 | Whether a word operator stands as an operator: no reading takes it, and it is written as a word. | 1.1.68.75 |
-| `head segment` | 158 | The head of a segment and its value, then the names written after it that take that value, left to right. `p`, `i`: the first part and its item; `ps`, `is`: those after it. | 1.1.68.75 |
-| `scope segment` | 163 | The head of a segment read in the trie of the scope: the best reading from its first item, then its value. | 1.1.68.75 |
-| `module named by` | 169 | The module the words at the front of a segment name: the longest run of bare words, none a local, that names one, a word after a module word its submodule (ADR-0028 rules 1, 3, 7), with those words. | 1.1.68.75: A83 |
-| `longest module` | 173 | The words that name a module, while one more word still names one. | 1.1.68.75 |
-| `longer module` | 178 | One more bare word, not a local, after the words of a module. | 1.1.68.75 |
-| `module segment` | 186 | After the words of a module, the reading from the part that follows them in the trie of that module: a name of the module (rule 4) or its operator after the first operand (rule 5), by the most words; nothing there is said (rule 6). | 1.1.68.75: A83 |
-| `module lead` | 193 | The head read in the trie of the module; with no reading there, the diagnostic of rule 6 at the part, with the names of the module whose words are all there in another order. | 1.1.68.75; 1.1.68.77: the names in another order (ASSUMPTIONS A89) |
-| `module unread` | 197 | The diagnostic of ADR-0028 rule 6: the module, that no name of it reads from what follows, and the hint given. | 1.1.68.75 |
-| `read lead` | 203 | The value of the head, and the parts and items after it. | 1.1.68.75 |
-| `chained` | 209 | The value of a segment as the first part of the rest, read again while a name takes it. | 1.1.68.75 |
-| `taken by name` | 214 | The value taken by the name after it, and read again; a diagnostic said, the value stands. | 1.1.68.75 |
-| `read call` | 219 | A named head: a call of the declarations its reading ends on, by the tiers, with its fills read. | 1.1.68.75 |
-| `read fill` | 225 | A hole filled by one part, a value or a local; or by a name written whole. | 1.1.68.75 |
-| `named value` | 231 | A name written whole: with no operand, the value of its call; with operands open, the function as a value (a function, a constructor, a field). | 1.1.68.76: operands open (ASSUMPTIONS A87) |
-| `whole name` | 234 | The value of a name written whole: its call with no operand, the function itself with operands open. | 1.1.68.76 |
-| `first value` | 239 | The value of a part that no name reads from: a local, a value of S read by its kind, a value of N. | 1.1.68.75 |
-| `local word` | 245 | The local a bare word stands for. | 1.1.68.75 |
-| `part span` | 251 | The place of a part. | 1.1.68.75 |
-| `part at` | 257 | The part at a place of a segment; one the reading gives is always there, so its absence is an internal error at the segment. | 1.1.68.75 |
-| `parts span` | 263 | The place of the first n parts: from the start of the first to the end of the last. | 1.1.68.75 |
-| `first parts` | 266 | The first n parts. | 1.1.68.75 |
-| `place from` | 272 | From the start of one place to the end of another. | 1.1.68.75: named so, not after the module `span` (ADR-0028 rule 2) |
-| `spans of` | 275 | The place of values, from the first to the last. | 1.1.68.75 |
-| `end named` | 280 | A template as the diagnostics write it. | 1.1.68.75 |
-| `sym template` | 283 | The template of a row as the diagnostics write it. | 1.1.68.75 |
-| `literal` | 290 | A literal of S as a literal of N. | 1.1.68.75 |
+| `read after pipe` | 77 | One pipe on the value so far, by `pipe form`: what follows takes the value (`read into`), a word bound where the value is no operand is said, a drop discards it, alternatives are left to the builders of 04. | 1.1.68.75 |
+| `read into` | 86 | What follows a pipe, given its value: in the place of the placeholder written there, or with none as the first part; two placeholders are said (FR-COMP-014 point 2, A92). | 1.1.68.78 |
+| `placeholders` | 92 | The placeholders written at the top of the pieces of a row. | 1.1.68.78 |
+| `is placeholder` | 97 | Whether an element is the placeholder word of the registry. | 1.1.68.78 |
+| `read flat` | 104 | The pieces of a row between two pipes: the runs read, the operators joined; the value of the pipe before as the first part, or in the place of the placeholder. | 1.1.68.75; 1.1.68.78: the placeholder |
+| `read pieces` | 107 | The runs read and the operators between them, in order; the placeholder given the value of the pipe. | 1.1.68.75; 1.1.68.78: the placeholder |
+| `held part` | 112 | An element of a run as a part: the value of the pipe for the placeholder. | 1.1.68.78 |
+| `lead operand` | 119 | The value of the pipe before, standing before an operator. | 1.1.68.75 |
+| `joint value` | 125 | The tree of operators as nodes of N: an operator with its operands is a call of the symbols declared for it; with none, the operator as a value. | 1.1.68.75 |
+| `read parts` | 134 | The parts of a run, each classified once. | 1.1.68.75 |
+| `read run` | 139 | A run: a word operator no reading takes, or a segment with the operands given to its value. The items are those of the parts, one for one. | 1.1.68.75 |
+| `given operands` | 146 | The value of a head applied to the operands after it, then the rest of the run. | 1.1.68.75 |
+| `applied run` | 149 | The value of a head applied to its operands, an operand of the operators, then the rest of the run. | 1.1.68.75 |
+| `Operands` | 156 | The operands after a head: each a segment of its own, up to the end of the run or a word operator no reading takes. | 1.1.68.75 |
+| `operands from` | 158 | The operands after a head, each a segment. | 1.1.68.75 |
+| `word operator first` | 165 | A word operator at the front of a run when no reading from it takes its word (ASSUMPTIONS A77). | 1.1.68.75 |
+| `word operator unread` | 171 | Whether a word operator stands as an operator: no reading takes it, and it is written as a word. | 1.1.68.75 |
+| `head segment` | 182 | The head of a segment and its value, then the names written after it that take that value, left to right. `p`, `i`: the first part and its item; `ps`, `is`: those after it. | 1.1.68.75 |
+| `scope segment` | 187 | The head of a segment read in the trie of the scope; with no reading, the words of a module of the program the section does not see (`unseen segment`). | 1.1.68.75; 1.1.68.78: a module not seen (A90) |
+| `scope lead` | 192 | The best reading of the scope as the head, read with its operands. | 1.1.68.78 |
+| `unseen segment` | 198 | Where no name of the scope reads, words that name a module of the program the section does not see: its names written with its word (FR-COMP-012 point 3); only there (ADR-0031 rule 1, A90). | 1.1.68.78 |
+| `Reach` | 205 | Which modules a word in front of a name may name: those the section sees, or every module of the program. | 1.1.68.78 |
+| `module named by` | 210 | The module the words at the front of a segment name, in a reach: the longest run of bare words, none a local, that names one, a module word after a module word its submodule (ADR-0028 rules 1, 3, 7), with those words. | 1.1.68.75: A83; 1.1.68.78: the reach (A90) |
+| `longest module` | 214 | The words that name a module, while one more word still names one. | 1.1.68.75 |
+| `longer module` | 219 | One more bare word, not a local, after the words of a module. | 1.1.68.75 |
+| `module by words` | 225 | A module by its words: one the section sees (its own, an import, an alias: ADR-0028 rule 2), a submodule of the module the words before named (rule 7), or in the reach of the program any module of it. | 1.1.68.78 |
+| `module segment` | 236 | After the words of a module, the reading from the part that follows them in the trie of that module: a name of the module (rule 4) or its operator after the first operand (rule 5), by the most words; nothing there is said (rule 6). | 1.1.68.75: A83 |
+| `module lead` | 243 | The head read in the trie of the module; with no reading there, the diagnostic of rule 6 at the part, with the names of the module whose words are all there in another order. | 1.1.68.75; 1.1.68.77: the names in another order (ASSUMPTIONS A89) |
+| `module unread` | 247 | The diagnostic of ADR-0028 rule 6: the module, that no name of it reads from what follows, and the hint given. | 1.1.68.75 |
+| `read lead` | 253 | The value of the head, and the parts and items after it. | 1.1.68.75 |
+| `chained` | 259 | The value of a segment as the first part of the rest, read again while a name takes it. | 1.1.68.75 |
+| `taken by name` | 264 | The value taken by the name after it, and read again; a diagnostic said, the value stands. | 1.1.68.75 |
+| `read call` | 269 | A named head: a call of the declarations its reading ends on, by the tiers, with its fills read. | 1.1.68.75 |
+| `read fill` | 275 | A hole filled by one part, a value or a local; or by a name written whole. | 1.1.68.75 |
+| `named value` | 281 | A name written whole: with no operand, the value of its call; with operands open, the function as a value (a function, a constructor, a field). | 1.1.68.76: operands open (ASSUMPTIONS A87) |
+| `whole name` | 284 | The value of a name written whole: its call with no operand, the function itself with operands open. | 1.1.68.76 |
+| `first value` | 289 | The value of a part that no name reads from: a local, a value of S read by its kind, a value of N. | 1.1.68.75 |
+| `local word` | 295 | The local a bare word stands for. | 1.1.68.75 |
+| `part span` | 301 | The place of a part. | 1.1.68.75 |
+| `part at` | 307 | The part at a place of a segment; one the reading gives is always there, so its absence is an internal error at the segment. | 1.1.68.75 |
+| `parts span` | 313 | The place of the first n parts: from the start of the first to the end of the last. | 1.1.68.75 |
+| `first parts` | 316 | The first n parts. | 1.1.68.75 |
+| `place from` | 322 | From the start of one place to the end of another. | 1.1.68.75: named so, not after the module `span` (ADR-0028 rule 2) |
+| `spans of` | 325 | The place of values, from the first to the last. | 1.1.68.75 |
+| `end named` | 330 | A template as the diagnostics write it. | 1.1.68.75 |
+| `sym template` | 333 | The template of a row as the diagnostics write it. | 1.1.68.75 |
+| `literal` | 340 | A literal of S as a literal of N. | 1.1.68.75 |

@@ -103,6 +103,11 @@ fn :: symbol marks => [String]
 fn :: sign marks => [String]
       sign marks =  ["-"]
 
+-- The word that, written after a pipe, stands where the value of the pipe goes (`-> f a _ c`,
+-- FR-COMP-014 point 2).
+fn :: placeholder word => String
+      placeholder word =  "_"
+
 fn :: grammar marks => [String]
       grammar marks =  ["=>", "||.", "||", "|.", "|", "...", "=", "^", ","]
 

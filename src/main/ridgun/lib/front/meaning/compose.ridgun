@@ -72,24 +72,48 @@ fn :: read row [SExpr] Span Env => Out NExpr
 
 -- What is before the first pipe, then each pipe on the value so far.
 fn :: read piped Piped Span Env => Out NExpr
-      read piped p at env =  (piped_after p) fold (acc a => acc then (left => read after pipe a left env)) (read flat (piped_first p) [] at env)
+      read piped p at env =  (piped_after p) fold (acc a => acc then (left => read after pipe a left env)) (read flat (piped_first p) [] Nothing at env)
 
 fn :: read after pipe (Span, [RowPiece]) NExpr Env => Out NExpr
       read after pipe (sp, ps) left env =  (pipe form ps (env_locals env) (env_trie env)) ->
-        | Into => read flat ps [InN left] sp env
+        | Into => read into ps left sp env
         | Bind e => faults [error at ErrVisibility (sx_at e) "" "no name of the scope takes a value written before this word, and a value is bound by `->` only at the end of a line of a block (FR-COMP-014 point 3)"] (NExpr (sx_at e) 0 NError)
         | Drop => plain (NExpr sp 0 (NDiscard left))
         | Alternatives _ => built later sp
 
--- The pieces of a row between two pipes: the runs read, the operators joined. `lead`: the value of
--- the pipe before, the first part of the first run.
-fn :: read flat [RowPiece] [Part] Span Env => Out NExpr
-      read flat ps lead at env =  read pieces ps lead env then (js => join operators js at) then (j => joint value j env)
+-- What follows a pipe, given its value: in the place of the placeholder written there, or with none
+-- as the first part (FR-COMP-014 point 2). The value has one place.
+fn :: read into [RowPiece] NExpr Span Env => Out NExpr
+      read into ps left at env =  (placeholders ps 0) ->
+        | 0 => read flat ps [InN left] Nothing at env
+        | 1 => read flat ps [] (Some left) at env
+        | otherwise => faults [error at ErrVisibility at "" "the value of a pipe goes to one place: write `{placeholder word}` once after `->`"] (NExpr at 0 NError)
 
-fn :: read pieces [RowPiece] [Part] Env => Out [Joined NExpr]
-      read pieces [] lead _ =  plain (lead each (p => lead operand p))
-      read pieces ((Run xs):ps) lead env =  read parts (lead :: (xs each (x => InS x))) env -> then (js => read pieces ps [] env give (later => js :: later))
-      read pieces ((Marked o sp):ps) lead env =  read pieces ps [] env give (later => (lead each (p => lead operand p)) :: ([Oper o sp] :: later))
+fn :: placeholders [RowPiece] Int => Int
+      placeholders [] n =  n
+      placeholders ((Run xs):ps) n =  placeholders ps (n + (list len (xs filter (x => is placeholder x))))
+      placeholders ((Marked _ _):ps) n =  placeholders ps n
+
+fn :: is placeholder SExpr => Bool
+      is placeholder (SExpr _ (SWord w)) =  w == placeholder word
+      is placeholder _ =  False
+
+-- The pieces of a row between two pipes: the runs read, the operators joined. `lead`: the value of
+-- the pipe before, the first part of the first run; `held`: the value of the pipe before, in the
+-- place of the placeholder.
+fn :: read flat [RowPiece] [Part] (Maybe NExpr) Span Env => Out NExpr
+      read flat ps lead held at env =  read pieces ps lead held env then (js => join operators js at) then (j => joint value j env)
+
+fn :: read pieces [RowPiece] [Part] (Maybe NExpr) Env => Out [Joined NExpr]
+      read pieces [] lead _ _ =  plain (lead each (p => lead operand p))
+      read pieces ((Run xs):ps) lead held env =  read parts (lead :: (xs each (x => held part x held))) env -> then (js => read pieces ps [] held env give (later => js :: later))
+      read pieces ((Marked o sp):ps) lead held env =  read pieces ps [] held env give (later => (lead each (p => lead operand p)) :: ([Oper o sp] :: later))
+
+fn :: held part SExpr (Maybe NExpr) => Part
+      held part x (Some v) =
+        | is placeholder x => InN v
+        | otherwise => InS x
+      held part x Nothing =  InS x
 
 -- The value of the pipe before, standing before an operator.
 fn :: lead operand Part => Joined NExpr
@@ -154,30 +178,56 @@ fn :: word operator unread Operator [Reading] => Maybe Operator
 
 -- The head of a segment and its value, then the names written after it that take that value, left
 -- to right. `p`, `i`: the first part and its item; `ps`, `is`: those after it. Words that name a
--- module in front: the head is read in the trie of that module (ADR-0028).
+-- module the section sees, in front: the head is read in the trie of that module (ADR-0028).
 fn :: head segment Part Item [Part] [Item] Env => Out Segment
-      head segment p i ps is env =  (module named by i is env) ->
+      head segment p i ps is env =  (module named by InScope i is env) ->
         | Some (m, ws) => module segment m ws p ps is env -> then (s => chained s env)
         | Nothing => scope segment p i ps is env -> then (s => chained s env)
 
 fn :: scope segment Part Item [Part] [Item] Env => Out Segment
-      scope segment p i ps is env =  best reading (readings from (env_trie env) i is) i is (env_trie env) (part span p) (e => end named e (env_trie env) env) -> then (l => read lead l (env_trie env) p ps is env)
+      scope segment p i ps is env =  (readings from (env_trie env) i is) ->
+        | [] => unseen segment p i ps is env
+        | rs => scope lead rs p i ps is env
+
+fn :: scope lead [Reading] Part Item [Part] [Item] Env => Out Segment
+      scope lead rs p i ps is env =  best reading rs i is (env_trie env) (part span p) (e => end named e (env_trie env) env) -> then (l => read lead l (env_trie env) p ps is env)
+
+-- Where no name of the scope reads, words that name a module of the program the section does not
+-- see: its names written with its word (FR-COMP-012 point 3). Only there: a module the section does
+-- not see changes no reading of the scope (ADR-0031 rule 1; ASSUMPTIONS A90).
+fn :: unseen segment Part Item [Part] [Item] Env => Out Segment
+      unseen segment p i ps is env =  (module named by InProgram i is env) ->
+        | Some (m, ws) => module segment m ws p ps is env
+        | Nothing => scope lead [] p i ps is env
+
+-- Which modules a word in front of a name may name: those the section sees, or every module of
+-- the program.
+type Reach = InScope | InProgram
 
 -- The module the words at the front of a segment name: the longest run of bare words, none a local,
 -- that names one, a module word after a module word being its submodule (ADR-0028 rules 1, 3, 7);
 -- with those words.
-fn :: module named by Item [Item] Env => Maybe (Sym, [String])
-      module named by (Bare w False) rest env =  longest module [w] rest Nothing env
-      module named by _ _ _ =  Nothing
+fn :: module named by Reach Item [Item] Env => Maybe (Sym, [String])
+      module named by reach (Bare w False) rest env =  longest module reach [w] rest Nothing env
+      module named by _ _ _ _ =  Nothing
 
-fn :: longest module [String] [Item] (Maybe (Sym, [String])) Env => Maybe (Sym, [String])
-      longest module ws rest found env =  (module of word (env_rows env) (env_scope env) ws) ->
-        | Some m => longer module ws rest (Some (m, ws)) env
+fn :: longest module Reach [String] [Item] (Maybe (Sym, [String])) Env => Maybe (Sym, [String])
+      longest module reach ws rest found env =  (module by words reach ws found env) ->
+        | Some m => longer module reach ws rest (Some (m, ws)) env
         | Nothing => found
 
-fn :: longer module [String] [Item] (Maybe (Sym, [String])) Env => Maybe (Sym, [String])
-      longer module ws ((Bare w False):more) found env =  longest module (ws :: [w]) more found env
-      longer module _ _ found _ =  found
+fn :: longer module Reach [String] [Item] (Maybe (Sym, [String])) Env => Maybe (Sym, [String])
+      longer module reach ws ((Bare w False):more) found env =  longest module reach (ws :: [w]) more found env
+      longer module _ _ _ found _ =  found
+
+-- A module by its words: one the section sees (its own, an import, an alias: ADR-0028 rule 2), a
+-- submodule of the module the words before named (rule 7), or any module of the program.
+fn :: module by words Reach [String] (Maybe (Sym, [String])) Env => Maybe Sym
+      module by words reach ws found env =  (key map find (scope_words (env_scope env)) (str join ws " "), found, reach) ->
+        | (Some m, _, _) => Some (Sym m)
+        | (Nothing, Some _, _) => program module (env_rows env) ws
+        | (Nothing, Nothing, InProgram) => program module (env_rows env) ws
+        | otherwise => Nothing
 
 -- After the words of a module, the reading from the part that follows them, in the trie of that
 -- module: a name of the module from its first word (rule 4), or the operator of the module after

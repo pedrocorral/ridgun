@@ -6,9 +6,10 @@
 # reader compose.ridgun):
 #   result, neighbours, errors: the unit checks (see the head of the unit);
 #   targets:       the same checks built for LLVM and for the x86-64 encoder;
-#   context:       every clause of the files of front/meaning, front/read and common, read in the
-#                  scope of its section, gives no internal error but the forms left to the builders
-#                  of 04 (08 step 2g);
+#   context:       the compiler read as the one program it is, then each program of src/test/ridgun
+#                  and tests/cases: every clause of every file, read in the scope of its section,
+#                  gives no internal error but the forms left to the builders of 04 (08 step 2g),
+#                  and every entry is read;
 #   speed, memory: n operands joined by `+` and `*` in turn give a tree of n operands; the
 #                  instructions (n = 20 000, 40 000 and 60 000) and the peak (n = 100 000, 200 000
 #                  and 300 000) grow as n or n log n (tests/runtime/growth.sh, FR-COMP-047 points
@@ -52,11 +53,14 @@ fi
 
 t=$tmp/n-x86_64-linux
 if [ -x "$t" ]; then
-  files=$(ls src/main/ridgun/lib/front/meaning/*.ridgun src/main/ridgun/lib/common/*.ridgun src/main/ridgun/lib/front/read/*.ridgun)
-  nf=$(echo "$files" | wc -l)
-  timeout 900 "$t" sources $files > "$tmp/sources.txt" 2>&1
-  nr=$(grep -c '^read ' "$tmp/sources.txt"); ni=$(grep -c '^ice ' "$tmp/sources.txt")
-  if [ "$nr" -eq "$nf" ] && [ "$ni" -eq 0 ]; then ok "every clause of the $nf files of front and common reads with no internal error but the forms left to the builders"; else bad "the clauses of front and common: $nr of $nf files read, $ni internal errors: $(grep -m 3 '^ice \|^missing ' "$tmp/sources.txt")"; fi
+  # The context: the compiler as the one program it is, then each program of the suites; every
+  # clause of every file of each, read once (paths may hold spaces).
+  { echo src/main/ridgun/ridgunc/main.ridgun; find src/test/ridgun tests/cases -name '*.ridgun' | sort; } > "$tmp/entries.txt"
+  tr '\n' '\0' < "$tmp/entries.txt" | xargs -0 timeout 1800 "$t" sources > "$tmp/sources.txt" 2>&1
+  sed -n 's/^read \(.*\) [0-9]* said, [0-9]* internal$/\1/p' "$tmp/sources.txt" | sort -u > "$tmp/read.txt"
+  ne=$(wc -l < "$tmp/entries.txt"); nr=$(wc -l < "$tmp/read.txt"); ni=$(grep -c '^ice ' "$tmp/sources.txt")
+  nu=$(sort "$tmp/entries.txt" | comm -23 - "$tmp/read.txt" | wc -l); ns=$(grep -c '^said ' "$tmp/sources.txt")
+  if [ "$nu" -eq 0 ] && [ "$ni" -eq 0 ]; then ok "every clause of the compiler and of the $ne programs of the suites reads with no internal error but the forms left to the builders: $nr files, $ns diagnostics at their cause"; else bad "the context: $nu of $ne entries not read, $ni internal errors: $(grep -m 3 '^ice \|^missing ' "$tmp/sources.txt")"; fi
   a=$(timeout 120 "$t" 100 2>&1); b=$(timeout 120 "$t" 200 2>&1)
   if [ "$a $b" = "100 200" ]; then ok "a value and n names read left to right give n calls: $a and $b"; else bad "100 and 200 names gave '$a' and '$b' calls, not 100 and 200"; fi
   each() { exec $under "$t" "$1"; }
