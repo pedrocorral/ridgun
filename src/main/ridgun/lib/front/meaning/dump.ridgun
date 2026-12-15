@@ -49,7 +49,7 @@ fn :: dk Symbols NKind [String] => [String]
       dk t (NFieldSet r f v) acc =  dn t v ([" "] :: ([field text t f] :: ([" "] :: (dn t r (["set field "] :: acc)))))
       dk t (NTensor form parts) acc =  dns t parts ([tensor form text form] :: (["tensor "] :: acc))
       dk t (NDiscard e) acc =  dn t e (["discard "] :: acc)
-      dk t (NScope sk a b) acc =  dn t b ([" "] :: (dn t a ([scope kind text sk] :: acc)))
+      dk t (NScope sk a b) acc =  dn t b ([" "] :: (dn t a ([(scope kind word sk) + " "] :: acc)))
       dk t NError acc =  ["error"] :: acc
 
 -- Each node after a space.
@@ -114,6 +114,3 @@ fn :: tensor form text TensorForm => String
       tensor form text TensorElement =  "element"
       tensor form text TensorWrite =  "write"
 
-fn :: scope kind text ScopeKind => String
-      scope kind text ScopeTimeout =  "timeout "
-      scope kind text ScopeRegion =  "region "

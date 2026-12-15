@@ -52,6 +52,14 @@ type TensorForm = TensorLiteral | TensorZeros | TensorSlice | TensorElement | Te
 
 type ScopeKind = ScopeTimeout | ScopeRegion
 
+-- Every kind of scope, and the word that names it in a quota (FR-COMP-007).
+fn :: scope kinds => [ScopeKind]
+      scope kinds =  [ScopeTimeout, ScopeRegion]
+
+fn :: scope kind word ScopeKind => String
+      scope kind word ScopeTimeout =  "timeout"
+      scope kind word ScopeRegion =  "region"
+
 type NPat = np_at: Span, np_is: PKind
 
 -- `PBind`: a new local. `PCtor`: a constructor and the patterns of its parts. `PCons`: the head

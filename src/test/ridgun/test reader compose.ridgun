@@ -10,9 +10,11 @@
 --               holds; a local function applied to a call; a field after its record;
 --               a name of a module after the module's word, its operator after the first operand, a
 --               submodule (ADR-0028 rules 4, 5, 7);
---   errors:     a word no name reads from; a call that lacks words of its template after a pipe; a
+--   errors:     a setting of a quota that names no kind (e21); a word no name reads from; a call that lacks words of its template after a pipe; a
 --               module word with no name of the module after it (rule 6); a name of another module
 --               without its word.
+--   builders:   `r with f = v` as the record with its fields changed; a quota as a scope for each
+--               setting, the first written the outermost (e21).
 -- Mode `sources <entry>...`, the context: each entry loaded as its program, and every clause of
 -- every function of each file of its project that no entry before it read, in the scope of its
 -- section with the words of its left side as its locals; prints, for each file, the diagnostics,
@@ -136,7 +138,13 @@ fn :: n text Rows (Int => String) NExpr => String
       n text r nm (NExpr _ _ (NLetMut (Local k) v b)) =  "mut " + (nm k) + " = " + (n text r nm v) + "; " + (n text r nm b)
       n text r nm (NExpr _ _ (NSet (Local k) v)) =  "set " + (nm k) + " = " + (n text r nm v)
       n text r nm (NExpr _ _ (NFieldSet x (FieldOne f) v)) =  "set " + (n text r nm x) + "." + (sym template r f) + " = " + (n text r nm v)
+      n text r nm (NExpr _ _ (NUpdate x fs)) =  (n text r nm x) + " with " + (str join (fs map (f => field text r nm f)) ", ")
+      n text r nm (NExpr _ _ (NScope k a b)) =  "scope " + (scope kind word k) + " " + (n text r nm a) + " {" + (n text r nm b) + "}"
       n text _ _ _ =  "other"
+
+fn :: field text Rows (Int => String) NField => String
+      field text r nm (NField (FieldOne f) v) =  (sym template r f) + " = " + (n text r nm v)
+      field text r nm (NField (FieldAmong fs) v) =  "among " + (str join (fs map (f => sym template r f)) " ") + " = " + (n text r nm v)
 
 fn :: arms text Rows (Int => String) [NArm] => String
       arms text r nm arms =  str join (arms map (a => arm text r nm a)) " "
@@ -185,7 +193,7 @@ fn :: is word char Int => Bool
 -- signature `sig` and the clause `row`: its patterns, then its body, then what was said.
 fn :: clause read String String => String
       clause read sig row =
-        text = decls + "type Opt = Nope | Has Int\n" + sig + "\n      " + row + "\n"
+        text = decls + "type Opt = Nope | Has Int\ntype Pt = px: Int, py: Int\n" + sig + "\n      " + row + "\n"
         pg = program from text
         (probe decl (prog_rows pg) 0) ->
           | Some (k, d) => clause print pg text d (clauses at k (Some d) (prog_sigs pg) (span_file (decl_span d)) [])
@@ -442,6 +450,14 @@ fn :: e18 => Int
         g = "fn :: probe [Int] => Int"
         clause reads [(f, "probe x _ =  x", "x _ => x"), (f, "probe (Has x) y =  low x", "(Has x) y => (low x)"), (f, "probe Nope 3 =  0", "(Nope) 3 => 0"), (f, "probe Nope -1 =  0", "(Nope) -1 => 0"), (g, "probe (x:xs) =  x", "(x : xs) => x"), (g, "probe [] =  0", "[] => 0"), (g, "probe (s:[]) =  s", "(s : []) => s"), ("fn :: probe Maybe Int Int => Int", "probe m y =  y", "m y => y"), ("arch :: probe Int => Int\n      probe a =  a\n      probe a on x64 =  a", "probe a on x64 =  low a", "a => (low a)"), (g, "probe [a, b] =  b", "(a : (b : [])) => b"), (g, "probe (x:y:rest) =  y", "(x : (y : rest)) => y"), ("fn :: probe (Opt, [Int]) => Int", "probe (Has x, y:ys) =  y", "((Has x), (y : ys)) => y"), ("fn :: probe String => Int", "probe \"hi\" =  1", "'hi' => 1"), (f, "probe (Has x) x =  0", "(Has x) ? => 0 said: 'x' is bound twice by these patterns: each word of a pattern names a part of its own"), (f, "probe (Zed x) y =  0", "? y => 0 said: no constructor of the scope reads from 'Zed' with these parts: a name with a capital letter in a pattern is a constructor"), (g, "probe (a + b) =  0", "? => 0 said: '+' joins no pattern: a pattern joins only a head to the rest of a list, `head : rest`"), (g, "probe (x => x) =  0", "? => 0 said: a lambda stands where a pattern stands: a pattern is a word, `_`, a literal, a constructor and its parts, a tuple, a list, or `head : rest`"), ("fn :: probe of Int => Int", "probe at 1 =  0", " => 0 said: the template 'probe of _' has the word 'of' here: a clause writes the words of its template in their places"), ("fn :: probe of Int => Int", "probe of =  0", " => 0 said: a parameter of the template 'probe of _' is missing: a clause writes the words and the parameters of its template"), ("fn :: probe of Int => Int", "probe of x y =  0", "x => 0 said: the template 'probe of _' ends before this: a clause writes the words and the parameters of its template, no more"), ("op :: Int probe at Int => Int", "a probe at b =  b", "a b => b"), ("fn :: probe [Int] [Int] => Int", "probe (A) B =  0", "A B => 0"), ("type Rec = Rec Int Int\nfn :: probe Rec => Int", "probe (Rec a b) =  b", "(Rec a b) => b"), ("fn :: probe Int Int => Int", "probe (s) =  0", " => 0 said: this form is made into nodes of N by the builders of 04 (08 step 2g)")] "e18 the patterns of a clause"
 
+-- `r with f = v`, a quota of one setting and of two, the first the outermost (04, the builders of
+-- core; FR-COMP-007); a setting no kind names.
+fn :: e21 => Int
+      e21 =
+        f = "fn :: probe Pt => Pt"
+        g = "fn :: probe Int => Int"
+        clause reads [(f, "probe p =  p with px = 1", "p => p with px = 1"), (f, "probe p =  p with px = 1, py = low 2", "p => p with px = 1, py = (low 2)"), (g, "probe x =\n        with timeout 5 do\n          low x", "x => scope timeout 5 {{(low x)}"), (g, "probe x =\n        with region 64, timeout x + 1 do\n          x", "x => scope region 64 {{scope timeout (x + 1) {{x}}}}"), (g, "probe x =\n        with slowly 5 do\n          x", "x => ? said: a setting of `with … do` is `timeout <value>` or `region <value>` (FR-COMP-007)")] "e21 the builders of `with` and of a quota"
+
 fn :: e7 => Int
       e7 =  reads [("geo area 3 4", "(area 3 4)"), ("geo area 3 4 low", "(low (area 3 4))"), ("geo x clamp to 5", "(x clamp to 5)"), ("geo (x) clamp to 5", "(x clamp to 5)"), ("geo inner deep 3", "(deep 3)"), ("low (geo area x y)", "(low (area x y))")] "e7 a module word: the name of the module after it, its operator after the first operand, a submodule"
 
@@ -530,6 +546,6 @@ fn :: main => ()
         | (_:"block":n:_) => echo (block of statements (str to int n))
         | (_:n:_) => echo (chain calls (str to int n))
         | otherwise =>
-          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20
+          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21
           | fails == 0 => echo "[PASS] test reader compose"
           | otherwise => echo "[FAIL] test reader compose: {fails}"

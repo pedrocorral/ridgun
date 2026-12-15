@@ -10,7 +10,7 @@
 --               keeps one space (e31); the print of the columns printed again is the same (e33,
 --               e34);
 --               spaces made one; a block, options, `||` lines, a bind,
---               a quota; options on the line of their mark (`=`, `->`), after `->` on the lines after
+--               a quota, of one setting or of two (e35); options on the line of their mark (`=`, `->`), after `->` on the lines after
 --               it, and after the atoms of a row (guards); a type on one line and on the lines after it; a lambda whose body is a
 --               block inside a group, its parameters as one row or rows told apart by `,`; a row
 --               the source broke over lines is one line; texts, raw
@@ -163,6 +163,7 @@ fn :: unit checks => ()
         e11 = same (printed ("fn :: t [Int] => String\n      t xs =  f xs[0] -x (+ _ +) 'raw' " + q + "a {{x}" + q + " [1, 2] (3, 4) (r with n = 1)\n")) ("fn :: t [Int] => String\n      t xs    =  f xs[0] -x (+ _ +) 'raw' " + q + "a {{x}" + q + " [1, 2] (3, 4) (r with n = 1)\n") "touching atoms touch; texts, raw texts, masks, indexes, lists, tuples, updates as written"
         e12 = same (printed "fn :: w Int => Int\n      w x =\n        || f x -> a\n        || g x -> b\n") "fn :: w Int => Int\n      w x   =\n        || f x -> a\n        || g x -> b\n" "`||` lines"
         e13 = same (printed "fn :: v Int => Int\n      v x =\n        with timeout 5 do\n          x\n") "fn :: v Int => Int\n      v x   =\n        with timeout 5 do\n          x\n" "a quota and its block"
+        e35 = same (printed "fn :: v Int => Int\n      v x =\n        with region 64_KB, timeout x + 1 do\n          x\n") "fn :: v Int => Int\n      v x   =\n        with region 64_KB, timeout x + 1 do\n          x\n" "a quota of two settings, told apart by `,` (FR-COMP-007)"
         e14 = same (printed "fn :: main => ()\n      main =\n        ag = agent (make point)\n        send 3 to ag\n") "fn :: main => ()\n      main =\n        ag = agent (make point)\n        send 3 to ag\n" "a program with agents"
         e15 = same (printed "fn :: a Int => Int\n      a x =  -- why\n        x\n") "fn :: a Int => Int\n      a x   = -- why\n        x\n" "a comment after `=` that ends its line"
         e16 = same (round trip "fn ::  f   Int  =>  Int\n   f  x   =   x+1 -- c\n\n\n\n-- d\nfn :: g => Int\n      g =  1\n") "" "the round trip of a source with odd spaces and comments"
@@ -184,7 +185,7 @@ fn :: unit checks => ()
         e32 = same (printed "op :: Vec + Vec => Vec\n      (Vec a) + (Vec b) =  Vec (a + b)\n") "op :: Vec     + Vec     => Vec\n      (Vec a) + (Vec b) =  Vec (a + b)\n" "an operator: its mark in its column, written in the clause as in the signature"
         e33 = same (printed (printed "fn :: pick Int Int => Int\n      pick first y =  y\n      pick (Some v) z =  z\n")) (printed "fn :: pick Int Int => Int\n      pick first y =  y\n      pick (Some v) z =  z\n") "the print of the columns printed again is the same"
         e34 = same (printed (printed "fn :: pick Int Int => Int\n      pick (Some (Pair aa bbb)) y =  y\n      pick x y =  y\n")) (printed "fn :: pick Int Int => Int\n      pick (Some (Pair aa bbb)) y =  y\n      pick x y =  y\n") "the print of an outlier printed again is the same"
-        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34)
+        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35)
 
 fn :: report Int => ()
       report 0 =  echo "[PASS] test print"

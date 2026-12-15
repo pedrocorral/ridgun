@@ -22,6 +22,5 @@ N in a short form: the dump of stage 4 (01 §7, T1), complete. A node is `(<form
 | `field text` | 102 | A field the same way. |  |
 | `sym texts` | 106 | The symbols as texts, in order. |  |
 | `tensor form text` | 110 | The form of a tensor as a word. |  |
-| `scope kind text` | 117 | `timeout` or `region`. |  |
 
 Tests: src/test/ridgun/test core.ridgun (dump checks), tests/runtime/run-core.sh (the dump of a chain of n lets: linear).

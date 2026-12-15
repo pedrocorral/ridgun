@@ -165,7 +165,7 @@ fn :: d kind [String] (Span => String) SKind [String] => [String]
         | SPar es => put "]" (d exprs marks at es " ; " "" (put "P[" acc))
         | SBind a b => d expr marks at b (put " := " (d expr marks at a acc))
         | SWith base fields => put "}" (d fields marks at fields "" (put " with{{" (d expr marks at base acc)))
-        | SQuota ws b => d expr marks at b (put "] " (d exprs marks at ws " " "" (put "Q[" acc)))
+        | SQuota ws b => d expr marks at b (put "] " (d exprs marks at ws ", " "" (put "Q[" acc)))
         | SError _ => put "!" acc
 
 fn :: d arms [String] (Span => String) [SArm] String [String] => [String]

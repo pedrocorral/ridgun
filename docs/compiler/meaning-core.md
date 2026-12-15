@@ -6,15 +6,17 @@ N, the core tree (03 §5): `NFn`, `NExpr`, `NKind`, the patterns, and the walk o
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `n kids` | 68 | The direct children of a node in the order they are evaluated: a match its values, then each condition and result; the `||` lines, then the result; patterns are not children. |  |
-| `n arm kids` | 94 | The condition of each arm when it has one, then its result. |  |
-| `n bind values` | 99 | The values of the `||` lines. |  |
-| `n field kids` | 103 | The values of the fields. |  |
-| `n map kids` | 107 | The node with each child replaced by what the function gives of it; the number and the place kept. |  |
-| `n map kind` | 110 | The same, on the kind. |  |
-| `n map all` | 135 | The function on each node of a list. |  |
-| `n map arms` | 139 | The function on the condition and the result of each arm. |  |
-| `n map binds` | 144 | The function on the value of each `||` line. |  |
-| `n map fields` | 148 | The function on the value of each field. |  |
+| `scope kinds` | 56 | Every kind of scope, the list a quota reads its settings by. |  |
+| `scope kind word` | 59 | The word that names a kind of scope in a quota (FR-COMP-007): its one spelling, read by the builders and by the dump. | One home for the words of the kinds (law 3). |
+| `n kids` | 76 | The direct children of a node in the order they are evaluated: a match its values, then each condition and result; the `||` lines, then the result; patterns are not children. |  |
+| `n arm kids` | 102 | The condition of each arm when it has one, then its result. |  |
+| `n bind values` | 107 | The values of the `||` lines. |  |
+| `n field kids` | 111 | The values of the fields. |  |
+| `n map kids` | 115 | The node with each child replaced by what the function gives of it; the number and the place kept. |  |
+| `n map kind` | 118 | The same, on the kind. |  |
+| `n map all` | 143 | The function on each node of a list. |  |
+| `n map arms` | 147 | The function on the condition and the result of each arm. |  |
+| `n map binds` | 152 | The function on the value of each `||` line. |  |
+| `n map fields` | 156 | The function on the value of each field. |  |
 
 Tests: src/test/ridgun/test core.ridgun (kids checks), tests/runtime/run-core.sh.

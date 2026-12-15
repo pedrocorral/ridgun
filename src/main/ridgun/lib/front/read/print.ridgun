@@ -533,7 +533,7 @@ fn :: p atom String SExpr Int String String [Piece] => [Piece]
         | SPar ls => p par options src ls col acc
         | SBind lhs v => p mark body src " =" v col (p expression src lhs col acc)
         | SWith base fields => p field sets src fields col "" (mark " with " (p expression src base col acc))
-        | SQuota ws b => p mark body src " do" b col (p atoms src ws col (mark "with " acc))
+        | SQuota ws b => p mark body src " do" b col (p exprs src ws col "" (mark "with " acc))
 
 -- True for a mark that asks for a body, by the table of the layout.
 fn :: mark opens String Span => Bool

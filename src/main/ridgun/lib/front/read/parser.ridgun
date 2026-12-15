@@ -852,7 +852,8 @@ fn :: statement Cursor => Parsed SExpr
           Parsed (SExpr (span since (rest value) from) (SBind (got lhs) (got value))) (rest value)
         | otherwise => lhs
 
--- A row that starts with `with` and has the word `do` before it ends is a quota (FR-COMP-007).
+-- A row that starts with `with` and has the word `do` before it ends is a quota (FR-COMP-007); the
+-- settings of a quota are told apart by `,`, so a `,` does not end it.
 fn :: quota start Cursor => Bool
       quota start p =  at word p "with" and do ahead (cur_toks p) p 0
 
@@ -868,15 +869,22 @@ fn :: do ahead [Token] Cursor Int => Bool
         | NextPart and depth == 0 => False
         | NextPart => do ahead ts p depth
         | Flat and depth == 0 and token is word p t "do" => True
+        | Flat and depth == 0 and (role or operator (token role p t)) == MComma => do ahead ts p depth
         | Flat and depth == 0 and ends a row (role or operator (token role p t)) => False
         | Flat => do ahead ts p depth
 
--- `with timeout 100 do`: the words up to `do`, then its body: the block on the lines after it, or
--- the rest of the row.
+-- `with timeout 100 do`, `with region 64_KB, timeout 500_ms do`: its settings up to `do`, each a
+-- row, told apart by `,`; then its body: the block on the lines after it, or the rest of the row.
 fn :: quota Cursor => Parsed SExpr
       quota p =
         from = hand span p
-        words = many (take p) (q => can start atom q and not (at word q "do")) atom
-        after = take (rest words)
-        b = body after
-        Parsed (SExpr (span since (rest b) from) (SQuota (got words) (got b))) (rest b)
+        settings = separated (take p) (q => at mark q MComma) quota setting
+        b = body (take (rest settings))
+        Parsed (SExpr (span since (rest b) from) (SQuota (got settings) (got b))) (rest b)
+
+-- The words of one setting of a quota, up to `,` or `do`.
+fn :: quota setting Cursor => Parsed SExpr
+      quota setting p =
+        from = hand span p
+        words = many p (q => can start atom q and not (at word q "do")) atom
+        Parsed (SExpr (span since (rest words) from) (SRow (got words))) (rest words)
