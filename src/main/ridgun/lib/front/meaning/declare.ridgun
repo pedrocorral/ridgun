@@ -234,12 +234,42 @@ fn :: arch variants [SItem] [Variant] => [Variant]
       arch variants (_:items) acc =  arch variants items acc
 
 fn :: processor of SExpr => Maybe String
-      processor of (SExpr _ (SRow xs)) =  processor at end (list reverse xs)
-      processor of _ =  Nothing
+      processor of head =  (variant split (row parts head)) ->
+        | (_, p) => p
 
-fn :: processor at end [SExpr] => Maybe String
-      processor at end ((SExpr _ (SWord p)):(SExpr _ (SWord "on")):_) =  Some p
-      processor at end _ =  Nothing
+-- The items of a clause's row, side by side.
+fn :: row parts SExpr => [SExpr]
+      row parts (SExpr _ (SRow es)) =  es
+      row parts e =  [e]
+
+-- The items of a clause's row that the template of its symbol reads: all of them, but the head of
+-- the variant at the end of a clause of `arch`.
+fn :: template items Decl SExpr => [SExpr]
+      template items d row =
+        | attr_arch (decl_attrs d) => without variant (row parts row)
+        | otherwise => row parts row
+
+fn :: without variant [SExpr] => [SExpr]
+      without variant xs =  (variant split xs) ->
+        | (ys, _) => ys
+
+-- The items of a row without the head of a variant at its end (`on x64`, `on x64 by 2`), and the
+-- processor it names; the row as it is when it ends in none.
+fn :: variant split [SExpr] => [SExpr] (Maybe String)
+      variant split xs =  variant at end (list reverse xs) xs
+
+fn :: variant at end [SExpr] [SExpr] => [SExpr] (Maybe String)
+      variant at end ((SExpr _ (SLit (LInt _))):((SExpr _ (SWord b)):rest)) xs =
+        | b == groups word => processor named rest xs
+        | otherwise => (xs, Nothing)
+      variant at end rest xs =  processor named rest xs
+
+-- The processor and the word before it, at the end of a row read from its end.
+fn :: processor named [SExpr] [SExpr] => [SExpr] (Maybe String)
+      processor named ((SExpr _ (SWord p)):((SExpr _ (SWord o)):rest)) xs =
+        | o == processor word => (list reverse rest, Some p)
+        | otherwise => (xs, Nothing)
+      processor named _ xs =  (xs, Nothing)
 
 -- ── Types ─────────────────────────────────────────────────────
 

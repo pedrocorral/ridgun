@@ -42,37 +42,42 @@ Stage 3b of 04, the symbols (08 step 2c, TASK-0188, 1.1.68.65): one walk over th
 | `slots template` | 212 | The template of a signature: its words, a number of the name as a word, a mark by its spelling, a hole for each type, of kind `Rest` for a type written `T...`; nothing when a mark is not in the table. | 1.1.68.79: `Rest` (the key and the template of 3d agree) |
 | `kind attrs` | 223 | The facts of a signature by its kind: `idem`; `arch` with the processors its clauses name. |  |
 | `arch variants` | 229 | The clauses written for one processor: `twice a on x64 = …` is the variant `x64`. |  |
-| `processor of` | 236 | The processor a clause names after `on`, at the end of its row. |  |
-| `processor at end` | 240 | `on` and a word at the end of a row, read from the last item. |  |
-| `declare type` | 248 | A type: one row, and one for each part with the type as its owner; `expand type` adds parts to the type it names, found at 3d. |  |
-| `new type` | 253 | A type that is not `expand`: a diagnostic when its module has one of its name (ADR-0031 rule 6), else its row and those of its parts. |  |
-| `record ctor` | 267 | A type of fields declares its constructor: a row of kind constructor with the word of the type, the type its owner, a part for each field in order (04 §3b; 06 `Make`). | 1.1.68.75: A84 |
-| `field type` | 272 | The type of a field as one part of the constructor: its words in one group. | 1.1.68.75 |
-| `second type` | 277 | ADR-0031 rule 6: a second declaration of one type in one module, said at it, naming the first. |  |
-| `is expand` | 282 | Whether the words before `type` hold `expand`. |  |
-| `is opaque` | 287 | Whether the words before `type` hold `opaque`. |  |
-| `PartKind` | 293 | One declaration writes variants or fields; its first part says which. |  |
-| `part kind of` | 295 | Variants or fields, as the first part says. |  |
-| `declare parts` | 301 | The parts of a type: a constructor or a field each, with the owner; a part of the other kind than the first is said, and makes no row. |  |
-| `declare part` | 304 | One part: a constructor or a field with its owner; a part of the other kind is said and makes no row. |  |
-| `mixed parts` | 310 | The diagnostic of a part of the other kind than the first. |  |
-| `part row` | 314 | A variant that could not be read has no name: the parser said it. |  |
-| `writes mut` | 318 | Whether the words before a field hold `mut`. |  |
-| `builtin rows` | 329 | Row 0 is the module of the built-ins (no words: no file names it); then the primitive types, the declared and the undeclared built-in types with their constructors, the type of lists (`list type word`, 1.1.68.68, A67), the constructors of `Bool`, and the built-in functions, each a row of the registry (common/builtins). | 1.1.68.79: the functions whose last parameter takes the rest, after the operators |
-| `registry rests` | 375 | The functions of the registry whose last parameter takes the rest, numbered after the operators: their words, a hole for each operand before it, a hole of kind `Rest`. | 1.1.68.79 |
-| `nowhere` | 341 | The place of a row of the registry: no file holds it. |  |
-| `builtin type row` | 344 | A built-in type: a row of the module of the built-ins, with its key. |  |
-| `builtin typedef` | 347 | A declared built-in type (`builtin typedefs`): its row, then one for each constructor, owned by it. |  |
-| `builtin variant` | 352 | A constructor of a declared built-in type; a member of a union makes no row. |  |
-| `builtin prim ctor` | 357 | `True` and `False`: constructors of the primitive type `Bool`. |  |
-| `registry fns` | 365 | A built-in function: its words, then a hole for each operand (`BuiltinFn`); or its template, a hole for each True (`BuiltinOp`). The functions of the registry, each with its row number. |  |
-| `registry operators` | 382 | The operators of the table (common/builtins, `operators`), each a row of the registry by its template, numbered after the functions; the pipe has none. | 1.1.68.71 |
-| `operator slots` | 390 | The template of an operator: its word between two holes, or before its one hole when it stands before its operand (`not _`); none for the pipe, a form of the language. | 1.1.68.71 |
-| `is operator template` | 400 | Whether a template is an operator's: one word, the spelling of an operator, placed as that operator's template places it (the built-in `_ + _`, an overload `op :: Vec + Vec`); `mask xor _ _` is a name. | 1.1.68.71 |
-| `operator placed` | 405 | Whether a template is the one of an operator found by its word. | 1.1.68.71 |
-| `slot words` | 409 | The words of a template, in order. | 1.1.68.71 |
-| `builtin fn decl` | 369 | A function of the registry: its template from its spelling (`BuiltinFn`: the words, then a hole for each operand; `BuiltinOp`: a hole for each True). |  |
-| `operand holes` | 415 | n holes. |  |
-| `op template` | 419 | The template of a `BuiltinOp`: a hole for True, the next word of the spelling for False. |  |
-| `registry fn row` | 427 | A built-in function is row k of the registry. A template the registry gives twice is a fault of the registry. |  |
-| `builtin body` | 435 | Called in the runtime or written inline, as the owner of its call says; a row with no call is lowered by its name (E96). |  |
+| `processor of` | 236 | The processor a variant of `arch` names, read by `variant split`. | 1.1.68.81: `by n` too, one rule with stage 4 |
+| `row parts` | 241 | The items of a clause's row, side by side. | 1.1.68.81 |
+| `template items` | 247 | The items of a clause's row that the template of its symbol reads: all of them, but the head of the variant at the end of a clause of `arch`. | 1.1.68.81 |
+| `without variant` | 252 | The items of a row without the head of a variant at its end. | 1.1.68.81 |
+| `variant split` | 258 | The items of a row without the head of a variant at its end (`on x64`, `on x64 by 2`), and the processor it names (ASSUMPTIONS A96). | 1.1.68.81 |
+| `variant at end` | 261 | The head of a variant read from the end of the row: the number of groups, then the processor. | 1.1.68.81 |
+| `processor named` | 268 | The processor and the word before it, at the end of a row read from its end. | 1.1.68.81 |
+| `declare type` | 278 | A type: one row, and one for each part with the type as its owner; `expand type` adds parts to the type it names, found at 3d. |  |
+| `new type` | 283 | A type that is not `expand`: a diagnostic when its module has one of its name (ADR-0031 rule 6), else its row and those of its parts. |  |
+| `record ctor` | 297 | A type of fields declares its constructor: a row of kind constructor with the word of the type, the type its owner, a part for each field in order (04 §3b; 06 `Make`). | 1.1.68.75: A84 |
+| `field type` | 302 | The type of a field as one part of the constructor: its words in one group. | 1.1.68.75 |
+| `second type` | 307 | ADR-0031 rule 6: a second declaration of one type in one module, said at it, naming the first. |  |
+| `is expand` | 312 | Whether the words before `type` hold `expand`. |  |
+| `is opaque` | 317 | Whether the words before `type` hold `opaque`. |  |
+| `PartKind` | 323 | One declaration writes variants or fields; its first part says which. |  |
+| `part kind of` | 325 | Variants or fields, as the first part says. |  |
+| `declare parts` | 331 | The parts of a type: a constructor or a field each, with the owner; a part of the other kind than the first is said, and makes no row. |  |
+| `declare part` | 334 | One part: a constructor or a field with its owner; a part of the other kind is said and makes no row. |  |
+| `mixed parts` | 340 | The diagnostic of a part of the other kind than the first. |  |
+| `part row` | 344 | A variant that could not be read has no name: the parser said it. |  |
+| `writes mut` | 348 | Whether the words before a field hold `mut`. |  |
+| `builtin rows` | 359 | Row 0 is the module of the built-ins (no words: no file names it); then the primitive types, the declared and the undeclared built-in types with their constructors, the type of lists (`list type word`, 1.1.68.68, A67), the constructors of `Bool`, and the built-in functions, each a row of the registry (common/builtins). | 1.1.68.79: the functions whose last parameter takes the rest, after the operators |
+| `registry rests` | 405 | The functions of the registry whose last parameter takes the rest, numbered after the operators: their words, a hole for each operand before it, a hole of kind `Rest`. | 1.1.68.79 |
+| `nowhere` | 371 | The place of a row of the registry: no file holds it. |  |
+| `builtin type row` | 374 | A built-in type: a row of the module of the built-ins, with its key. |  |
+| `builtin typedef` | 377 | A declared built-in type (`builtin typedefs`): its row, then one for each constructor, owned by it. |  |
+| `builtin variant` | 382 | A constructor of a declared built-in type; a member of a union makes no row. |  |
+| `builtin prim ctor` | 387 | `True` and `False`: constructors of the primitive type `Bool`. |  |
+| `registry fns` | 395 | A built-in function: its words, then a hole for each operand (`BuiltinFn`); or its template, a hole for each True (`BuiltinOp`). The functions of the registry, each with its row number. |  |
+| `registry operators` | 412 | The operators of the table (common/builtins, `operators`), each a row of the registry by its template, numbered after the functions; the pipe has none. | 1.1.68.71 |
+| `operator slots` | 420 | The template of an operator: its word between two holes, or before its one hole when it stands before its operand (`not _`); none for the pipe, a form of the language. | 1.1.68.71 |
+| `is operator template` | 430 | Whether a template is an operator's: one word, the spelling of an operator, placed as that operator's template places it (the built-in `_ + _`, an overload `op :: Vec + Vec`); `mask xor _ _` is a name. | 1.1.68.71 |
+| `operator placed` | 435 | Whether a template is the one of an operator found by its word. | 1.1.68.71 |
+| `slot words` | 439 | The words of a template, in order. | 1.1.68.71 |
+| `builtin fn decl` | 399 | A function of the registry: its template from its spelling (`BuiltinFn`: the words, then a hole for each operand; `BuiltinOp`: a hole for each True). |  |
+| `operand holes` | 445 | n holes. |  |
+| `op template` | 449 | The template of a `BuiltinOp`: a hole for True, the next word of the spelling for False. |  |
+| `registry fn row` | 457 | A built-in function is row k of the registry. A template the registry gives twice is a fault of the registry. |  |
+| `builtin body` | 465 | Called in the runtime or written inline, as the owner of its call says; a row with no call is lowered by its name (E96). |  |

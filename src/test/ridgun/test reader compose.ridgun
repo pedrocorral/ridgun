@@ -63,7 +63,7 @@ fn :: geo => String
 fn :: lead => String
       lead =  "fn :: main => ()\n      main =  "
 
-type Program = prog_rows: Rows, prog_scopes: KeyMap Int Scope, prog_templates: Templates, prog_text: String
+type Program = prog_rows: Rows, prog_scopes: KeyMap Int Scope, prog_templates: Templates, prog_sigs: KeyMap Int Signature, prog_text: String
 
 fn :: program of String => Program
       program of row =  program from (decls + lead + row + "\n" + geo)
@@ -78,7 +78,8 @@ fn :: program from String => Program
         loaded = files (rg world (p => key map find m (normal path p)) (x => []) "/p" "/home/u" Nothing) "-- the prelude\n" "main.ridgun" text
         r = declare files (value loaded)
         sc = scopes of (value loaded) r
-        Program r (value sc) (signed_templates (value (signatures of r (value sc) (type templates r)))) text
+        sd = value (signatures of r (value sc) (type templates r))
+        Program r (value sc) (signed_templates sd) (signed_rows sd) text
 
 fn :: main decl Rows Int => Maybe Decl
       main decl r k =
@@ -116,15 +117,102 @@ fn :: body of [SItem] => Maybe SExpr
 
 -- ── the print of N ──────────────────────────────────────────
 
-fn :: n text Rows NExpr => String
-      n text r (NExpr _ _ (NLit (LitInt v))) =  "{v}"
-      n text r (NExpr _ _ (NVar (Local k))) =  list nth or local words (k - 1) "?"
-      n text r (NExpr _ _ (NCall c ops)) =  "(" + (filled (callee template r c) (ops map (o => n text r o)) []) + ")"
-      n text r (NExpr _ _ (NApply v ops)) =  "[" + (n text r v) + " " + (str join (ops map (o => n text r o)) " ") + "]"
-      n text r (NExpr _ _ (NRef c)) =  "&" + (callee template r c)
-      n text r (NExpr _ _ (NDiscard v)) =  "drop " + (n text r v)
-      n text r (NExpr _ _ NError) =  "?"
-      n text _ _ =  "other"
+-- `nm`: the word of a local, by its place.
+fn :: n text Rows (Int => String) NExpr => String
+      n text r nm (NExpr _ _ (NLit (LitInt v))) =  "{v}"
+      n text r nm (NExpr _ _ (NVar (Local k))) =  nm k
+      n text r nm (NExpr _ _ (NCall c ops)) =  "(" + (filled (callee template r c) (ops map (o => n text r nm o)) []) + ")"
+      n text r nm (NExpr _ _ (NApply v ops)) =  "[" + (n text r nm v) + " " + (str join (ops map (o => n text r nm o)) " ") + "]"
+      n text r nm (NExpr _ _ (NRef c)) =  "&" + (callee template r c)
+      n text r nm (NExpr _ _ (NDiscard v)) =  "drop " + (n text r nm v)
+      n text r nm (NExpr _ _ NError) =  "?"
+      n text _ _ _ =  "other"
+
+-- The word of a local of the checks, by its place in `local words`.
+fn :: unit word Int => String
+      unit word k =  list nth or local words (k - 1) "?"
+
+-- The print of a pattern: a constructor with its parts as its template writes them.
+fn :: pat text Rows (Int => String) NPat => String
+      pat text r nm (NPat _ PWild) =  "_"
+      pat text r nm (NPat _ (PBind (Local k))) =  nm k
+      pat text r nm (NPat _ (PLit (LitInt v))) =  "{v}"
+      pat text r nm (NPat _ (PLit (LitText t))) =  "'" + t + "'"
+      pat text r nm (NPat _ (PCtor c ps)) =  "(" + (filled (callee template r c) (ps map (p => pat text r nm p)) []) + ")"
+      pat text r nm (NPat _ (PTuple ps)) =  "(" + (str join (ps map (p => pat text r nm p)) ", ") + ")"
+      pat text r nm (NPat _ (PCons a z)) =  "(" + (pat text r nm a) + " : " + (pat text r nm z) + ")"
+      pat text r nm (NPat _ PEmpty) =  "[]"
+      pat text r nm (NPat _ PError) =  "?"
+      pat text _ _ _ =  "other"
+
+-- The word written at a place of a text: its letters, digits and `_`.
+fn :: word at place String Int => String
+      word at place text k =  str slice text k (word end text k)
+
+fn :: word end String Int => Int
+      word end text k =
+        | k >= (str len text) => k
+        | is word char (str char at text k) => word end text (k + 1)
+        | otherwise => k
+
+fn :: is word char Int => Bool
+      is word char c =  (c >= 97 and c <= 122) or (c >= 65 and c <= 90) or (c >= 48 and c <= 57) or c == 95
+
+-- The one clause of `probe` in a program made of the checks' declarations, the type `Opt`, the
+-- signature `sig` and the clause `row`: its patterns, then its body, then what was said.
+fn :: clause read String String => String
+      clause read sig row =
+        text = decls + "type Opt = Nope | Has Int\n" + sig + "\n      " + row + "\n"
+        pg = program from text
+        (probe decl (prog_rows pg) 0) ->
+          | Some (k, d) => clause print pg text d (clauses at k (Some d) (prog_sigs pg) (span_file (decl_span d)) [])
+          | Nothing => "no probe"
+
+fn :: clause print Program String Decl [Clause] => String
+      clause print pg text d ((Clause _ tp l e):_) =  (key map find (prog_scopes pg) (decl_section d)) ->
+        | Some sc => arm print (prog_rows pg) (k => word at place text k) (read clause d tp l e (Env (prog_rows pg) (trie for (prog_templates pg) sc Nothing) sc no locals (rows_marks (prog_rows pg))))
+        | Nothing => "no section"
+      clause print _ _ _ [] =  "no clause"
+
+-- A clause of n parameters, each a word of its own, read: the number of its patterns, each a
+-- local it binds (the measure of speed and memory of `read clause`).
+fn :: clause of params Int => String
+      clause of params n =
+        ws = param words 0 n []
+        text = "fn :: probe " + (str join (ws map (_ => "Int")) " ") + " => Int\n      probe " + (str join ws " ") + " =  0\n"
+        pg = program from text
+        (probe decl (prog_rows pg) 0) ->
+          | Some (k, d) => pats counted pg d (clauses at k (Some d) (prog_sigs pg) (span_file (decl_span d)) [])
+          | Nothing => "no probe"
+
+fn :: param words Int Int [String] => [String]
+      param words k n acc =
+        | k >= n => list reverse acc
+        | otherwise => param words (k + 1) n (["p{k}"] :: acc)
+
+fn :: pats counted Program Decl [Clause] => String
+      pats counted pg d ((Clause _ tp l e):_) =  (key map find (prog_scopes pg) (decl_section d)) ->
+        | Some sc => (read clause d tp l e (Env (prog_rows pg) (trie for (prog_templates pg) sc Nothing) sc no locals (rows_marks (prog_rows pg)))) ->
+          | out => "{list len (narm_pats (value out))} {list len (diags out)}"
+        | Nothing => "no scope"
+      pats counted _ _ [] =  "no clause"
+
+fn :: arm print Rows (Int => String) (Out NArm) => String
+      arm print r nm out =  (str join ((narm_pats (value out)) map (p => pat text r nm p)) " ") + " => " + (n text r nm (narm_result (value out))) + (said text (diags out))
+
+fn :: probe decl Rows Int => Maybe (Int, Decl)
+      probe decl r k =
+        | k >= (rows_next r) => Nothing
+        | otherwise => (decl at r (Sym k)) ->
+          | Some d and (decl_kind d) == IsFn and (list len ((decl_words d) filter (w => w == Word "probe"))) > 0 and (decl_module d) != (Sym 0) => Some (k, d)
+          | otherwise => probe decl r (k + 1)
+
+-- Each check: a signature, a clause, the print wanted.
+fn :: clause reads [(String, String, String)] String => Int
+      clause reads cases what =  cases fold (acc c => acc + (one clause c what)) 0
+
+fn :: one clause (String, String, String) String => Int
+      one clause (sig, row, want) what =  same text (clause read sig row) want "{what}: {row}"
 
 fn :: callee template Rows Callee => String
       callee template r (CallOne s) =  sym template r s
@@ -166,7 +254,7 @@ fn :: read in Program => String
           | otherwise => "no main"
 
 fn :: out text Rows Out NExpr => String
-      out text r out =  (n text r (value out)) + (said text (diags out))
+      out text r out =  (n text r (k => unit word k) (value out)) + (said text (diags out))
 
 fn :: said text [Diag] => String
       said text [] =  ""
@@ -230,7 +318,7 @@ fn :: e9 => Int
 fn :: shape text Rows NExpr => String
       shape text r (NExpr _ _ (NCall c ops)) =  "<" + (callee template r c) + ">(" + (str join (ops map (o => shape text r o)) ", ") + ")"
       shape text r (NExpr _ _ (NApply v ops)) =  "apply(" + (shape text r v) + "; " + (str join (ops map (o => shape text r o)) ", ") + ")"
-      shape text r e =  n text r e
+      shape text r e =  n text r (k => unit word k) e
 
 fn :: shape of String => String
       shape of row =
@@ -281,6 +369,15 @@ fn :: e16 => Int
 fn :: e17 => Int
       e17 =  reads [("send x to y", "(send x to y)"), ("ask x to y", "(ask x to y)"), ("x -> send to y", "(send x to y)"), ("ask (low x) to y", "(ask (low x) to y)"), ("ask y x", "(ask y x)"), ("ask y x w", "(ask y x w)"), ("ask y (low x)", "(ask y (low x))")] "e17 a message to an agent: its words around its operands, after a pipe, a call as the message; the agent first and the messages after it"
 
+-- The patterns of a clause: each binds its words for the body; a constructor and its parts by the
+-- readings of the scope; the forms of a list, a tuple, a literal; a word bound twice, a form that
+-- is no pattern, an operator other than `:`, a constructor not declared, a template not followed.
+fn :: e18 => Int
+      e18 =
+        f = "fn :: probe Opt Int => Int"
+        g = "fn :: probe [Int] => Int"
+        clause reads [(f, "probe x _ =  x", "x _ => x"), (f, "probe (Has x) y =  low x", "(Has x) y => (low x)"), (f, "probe Nope 3 =  0", "(Nope) 3 => 0"), (f, "probe Nope -1 =  0", "(Nope) -1 => 0"), (g, "probe (x:xs) =  x", "(x : xs) => x"), (g, "probe [] =  0", "[] => 0"), (g, "probe (s:[]) =  s", "(s : []) => s"), ("fn :: probe Maybe Int Int => Int", "probe m y =  y", "m y => y"), ("arch :: probe Int => Int\n      probe a =  a\n      probe a on x64 =  a", "probe a on x64 =  low a", "a => (low a)"), (g, "probe [a, b] =  b", "(a : (b : [])) => b"), (g, "probe (x:y:rest) =  y", "(x : (y : rest)) => y"), ("fn :: probe (Opt, [Int]) => Int", "probe (Has x, y:ys) =  y", "((Has x), (y : ys)) => y"), ("fn :: probe String => Int", "probe \"hi\" =  1", "'hi' => 1"), (f, "probe (Has x) x =  0", "(Has x) ? => 0 said: 'x' is bound twice by these patterns: each word of a pattern names a part of its own"), (f, "probe (Zed x) y =  0", "? y => 0 said: no constructor of the scope reads from 'Zed' with these parts: a name with a capital letter in a pattern is a constructor"), (g, "probe (a + b) =  0", "? => 0 said: '+' joins no pattern: a pattern joins only a head to the rest of a list, `head : rest`"), (g, "probe (x => x) =  0", "? => 0 said: a lambda stands where a pattern stands: a pattern is a word, `_`, a literal, a constructor and its parts, a tuple, a list, or `head : rest`"), ("fn :: probe of Int => Int", "probe at 1 =  0", " => 0 said: the template 'probe of _' has the word 'of' here: a clause writes the words of its template in their places"), ("fn :: probe of Int => Int", "probe of =  0", " => 0 said: a parameter of the template 'probe of _' is missing: a clause writes the words and the parameters of its template"), ("fn :: probe of Int => Int", "probe of x y =  0", "x => 0 said: the template 'probe of _' ends before this: a clause writes the words and the parameters of its template, no more"), ("op :: Int probe at Int => Int", "a probe at b =  b", "a b => b"), ("fn :: probe [Int] [Int] => Int", "probe (A) B =  0", "A B => 0"), ("type R = R Int Int\nfn :: probe R => Int", "probe (R a b) =  b", "(R a b) => b"), ("fn :: probe Int Int => Int", "probe (s) =  0", " => 0 said: this form is made into nodes of N by the builders of 04 (08 step 2g)")] "e18 the patterns of a clause"
+
 fn :: e7 => Int
       e7 =  reads [("geo area 3 4", "(area 3 4)"), ("geo area 3 4 low", "(low (area 3 4))"), ("geo x clamp to 5", "(x clamp to 5)"), ("geo (x) clamp to 5", "(x clamp to 5)"), ("geo inner deep 3", "(deep 3)"), ("low (geo area x y)", "(low (area x y))")] "e7 a module word: the name of the module after it, its operator after the first operand, a submodule"
 
@@ -310,14 +407,14 @@ fn :: read program String String (KeyMap String Bool) => KeyMap String Bool
         loaded = value (files (disk world) (prelude source) path text)
         r = declare files loaded
         sc = value (scopes of loaded r)
-        tpl = signed_templates (value (signatures of r sc (type templates r)))
+        sd = value (signatures of r sc (type templates r))
         fresh = loaded filter (l => not (loaded_lib l) and not (key map has done (loaded_path l)))
-        fresh map (l => read loaded r sc tpl l) -> ()
+        fresh map (l => read loaded r sc sd l) -> ()
         fresh fold (acc l => key map put acc (loaded_path l) True) done
 
-fn :: read loaded Rows (KeyMap Int Scope) Templates Loaded => ()
-      read loaded r sc tpl l =
-        ds = (clauses of r (loaded_file l) 0 []) fold (acc c => acc :: (clause diags r sc tpl c)) []
+fn :: read loaded Rows (KeyMap Int Scope) Signed Loaded => ()
+      read loaded r sc sd l =
+        ds = (clauses of r (signed_rows sd) (loaded_file l) 0 []) fold (acc c => acc :: (clause diags r sc (signed_templates sd) c)) []
         ices = (ds filter (d => is internal d)) filter (d => not (built later text d))
         echo "read {loaded_path l} {list len ds} said, {list len ices} internal"
         (ds filter (d => not (is internal d))) map (d => echo (diag line "said" l d)) -> ()
@@ -329,46 +426,30 @@ fn :: diag line String Loaded Diag => String
         "{what} {loaded_path l} at {span_from at}: '{str slice (loaded_text l) (span_from at) (span_to at)}': {diag_text d}"
 
 -- Each clause of one file, with the declaration it belongs to.
-fn :: clauses of Rows File Int [(Decl, SExpr, SExpr)] => [(Decl, SExpr, SExpr)]
-      clauses of r f k acc =
+-- A clause: its declaration, the template of its symbol as stage 3d reads it from the signature
+-- (`template of row`), its row and its body.
+type Clause = cl_decl: Decl, cl_template: [Slot], cl_row: SExpr, cl_body: SExpr
+
+fn :: clauses of Rows (KeyMap Int Signature) File Int [Clause] => [Clause]
+      clauses of r sgs f k acc =
         | k >= (rows_next r) => list reverse acc
-        | otherwise => clauses of r f (k + 1) (clauses at (decl at r (Sym k)) f acc)
+        | otherwise => clauses of r sgs f (k + 1) (clauses at k (decl at r (Sym k)) sgs f acc)
 
-fn :: clauses at (Maybe Decl) File [(Decl, SExpr, SExpr)] => [(Decl, SExpr, SExpr)]
-      clauses at (Some d) f acc =  (decl_written d) ->
-        | WrittenFn items and (span_file (decl_span d)) == f => items fold (a it => item clauses d it a) acc
+fn :: clauses at Int (Maybe Decl) (KeyMap Int Signature) File [Clause] => [Clause]
+      clauses at k (Some d) sgs f acc =  (decl_written d) ->
+        | WrittenFn items and (span_file (decl_span d)) == f => items fold (a it => item clauses d (template of row d (key map find sgs k)) it a) acc
         | otherwise => acc
-      clauses at Nothing _ acc =  acc
+      clauses at _ Nothing _ _ acc =  acc
 
-fn :: item clauses Decl SItem [(Decl, SExpr, SExpr)] => [(Decl, SExpr, SExpr)]
-      item clauses d (SItem _ (SSignature _ _ _ nested)) acc =  nested fold (a it => item clauses d it a) acc
-      item clauses d (SItem _ (SClause l e)) acc =  [(d, l, e)] :: acc
-      item clauses _ _ acc =  acc
+fn :: item clauses Decl [Slot] SItem [Clause] => [Clause]
+      item clauses d tp (SItem _ (SSignature _ _ _ nested)) acc =  nested fold (a it => item clauses d tp it a) acc
+      item clauses d tp (SItem _ (SClause l e)) acc =  [Clause d tp l e] :: acc
+      item clauses _ _ _ acc =  acc
 
-fn :: clause diags Rows (KeyMap Int Scope) Templates (Decl, SExpr, SExpr) => [Diag]
-      clause diags r scopes tpl (d, l, e) =  (key map find scopes (decl_section d)) ->
-        | Some sc => diags (read expr e (Env r (trie for tpl sc Nothing) sc (side locals (decl_words d) l) (rows_marks r)))
+fn :: clause diags Rows (KeyMap Int Scope) Templates Clause => [Diag]
+      clause diags r scopes tpl (Clause d tp l e) =  (key map find scopes (decl_section d)) ->
+        | Some sc => diags (read clause d tp l e (Env r (trie for tpl sc Nothing) sc no locals (rows_marks r)))
         | Nothing => [ice "test" (decl_span d) "a declaration of no section"]
-
--- The locals of a clause: the words of the patterns at the holes of its template (a word of the
--- name may be the word of a parameter too: `cut at marks items marks`).
-fn :: side locals [Slot] SExpr => Locals
-      side locals words (SExpr _ (SRow es)) =  with locals (hole words words es []) 1 no locals
-      side locals _ l =  with locals (side words l []) 1 no locals
-
-fn :: hole words [Slot] [SExpr] [String] => [String]
-      hole words (Hole:ws) (e:es) acc =  hole words ws es (side words e acc)
-      hole words ((Word _):ws) (_:es) acc =  hole words ws es acc
-      hole words (Rest:ws) (e:es) acc =  hole words ws es (side words e acc)
-      hole words _ _ acc =  acc
-
-fn :: side words SExpr [String] => [String]
-      side words (SExpr _ (SWord w)) acc =  [w] :: acc
-      side words (SExpr _ (SRow es)) acc =  es fold (a x => side words x a) acc
-      side words (SExpr _ (SParen x)) acc =  side words x acc
-      side words (SExpr _ (STuple es)) acc =  es fold (a x => side words x a) acc
-      side words (SExpr _ (SList es)) acc =  es fold (a x => side words x a) acc
-      side words _ acc =  acc
 
 fn :: is internal Diag => Bool
       is internal d =  (diag_severity d) ->
@@ -381,8 +462,9 @@ fn :: built later text Diag => Bool
 fn :: main => ()
       main =  (cli args) ->
         | (_:"sources":paths) => read entries paths MapEmpty
+        | (_:"patterns":n:_) => echo (clause of params (str to int n))
         | (_:n:_) => echo (chain calls (str to int n))
         | otherwise =>
-          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17
+          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18
           | fails == 0 => echo "[PASS] test reader compose"
           | otherwise => echo "[FAIL] test reader compose: {fails}"

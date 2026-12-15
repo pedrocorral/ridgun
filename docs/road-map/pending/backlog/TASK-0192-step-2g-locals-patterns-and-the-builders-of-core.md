@@ -20,8 +20,9 @@ policy:                     # a cycle for this task only (hotfix, release, ...);
 ## Goal (one sentence)
 Stage 4, locals and patterns, and the builders of core (04): one scope of locals for the clause, the patterns of the row left of `=` against the template of the symbol, and every sugar of the table of 04 made into nodes of N; the lambda is not lifted.
 ## Plan
-- [ ] `locals`: `bind`, `find`, `has`; `head items`; `word pattern`, `literal pattern`; `number locals` (10 §6)
-- [ ] A name bound twice in one pattern is a `Diag`; each binding form pushes its locals for the part it covers
+- [x] Locals of a clause (`Binding`, `env with locals`); `head items`; `word pattern`, `literal pattern`, the patterns of S by kind (`read pattern`): text, list, tuple, cons, constructor by the readings of the scope (1.1.68.81); `number locals` (10 §6) is owed
+- [x] A name bound twice in one pattern is a `Diag` (1.1.68.81); each binding form of the builders pushes its locals for the part it covers (owed with the builders)
+- [ ] A name written with dots (FINDINGS E115), then seq binding `(s)` and its mask (E114) with the builders
 - [ ] The builders for each row of the table of 04: clauses, guards, alternatives, pipes, lets, `-> ()`, texts, `with`, tensors, `||` lines, `with timeout` and `with region`, lambdas
 - [ ] The width `e as T` (FINDINGS E110), once the design gives its node of N; the tensor index `t_(i)`, `a_ij` (E108)
 - [ ] The verifier of N passes on every function read
@@ -29,8 +30,9 @@ Stage 4, locals and patterns, and the builders of core (04): one scope of locals
 - [ ] Tests of each leaf and builder with hand-made inputs, on both targets
 ## Progress log (append-only, newest last)
 - 2026-12-14: created by splitting TASK-0172 (08 step 2) into tasks of a day.
+- 2026-12-15 (1.1.68.81): `read clause` (compose.ridgun): the items of a clause's row that the template of its symbol reads (`template items`, without the head of a variant of `arch`, A96), in the holes of that template as stage 3d signs it (`head items`), read as patterns that bind their words (`read patterns`), then the body with those locals. A name of one capital letter alone binds (A95). The parser no longer takes an index after a mark (E113). The context check over the suites and the compiler: 999 files, 0 internal errors, 2 931 said (3 587 when the clauses were read with the template of 3b): 1 357 tensor indexes (E108), the locals of lets and lambdas and the forms of the builders, 619 module words (E105), 13 dotted names (E115), 8 seq bindings (E114).
 ## Files changed (keep current)
--
+- src/main/ridgun/lib/front/meaning/reader.ridgun, compose.ridgun, declare.ridgun; common/builtins.ridgun; front/read/parser.ridgun; src/test/ridgun/test reader compose.ridgun (e18)
 ## Verification performed (command → result, newest last)
 -
 ## Exact next actions

@@ -114,6 +114,25 @@ fn :: sign marks => [String]
 fn :: placeholder word => String
       placeholder word =  "_"
 
+-- The word that, written where a pattern stands, matches any value and binds nothing (`f _ = 0`,
+-- docs/lang/spec.md, cons patterns).
+fn :: wildcard word => String
+      wildcard word =  "_"
+
+-- The words that write the head of a variant of `arch` after the parameters of its template: the
+-- processor after the first (`twice a on x64`), the number of groups after the second (`mix a b
+-- on x64 by 2`; FR-COMP-034, ADR-0017).
+fn :: processor word => String
+      processor word =  "on"
+
+fn :: groups word => String
+      groups word =  "by"
+
+-- The mark of the operator that joins the head of a list to its rest: in a pattern, the pattern of
+-- a list that is not empty (`(x:xs)`, 03 §5 `Cons`).
+fn :: cons mark => String
+      cons mark =  ":"
+
 fn :: grammar marks => [String]
       grammar marks =  ["=>", "||.", "||", "|.", "|", "...", "=", "^", ","]
 

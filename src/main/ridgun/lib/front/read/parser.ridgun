@@ -670,11 +670,16 @@ fn :: role or operator (Maybe MarkRole) => MarkRole
 fn :: can start atom Cursor => Bool
       can start atom p =  (atom start p) != ANone
 
--- One atom, then the indexes that touch it: `m[i, j]`.
+-- One atom, then the indexes that touch it: `m[i, j]`. A mark is no value an index reads: a
+-- bracket against it opens a list (`x:[]`, `a ++[b]`).
 fn :: atom Cursor => Parsed SExpr
       atom p =
         one = atom core p
-        indexed (rest one) (got one)
+        index of atom (got one) (rest one)
+
+fn :: index of atom SExpr Cursor => Parsed SExpr
+      index of atom (SExpr at (SMark k)) p =  Parsed (SExpr at (SMark k)) p
+      index of atom e p =  indexed p e
 
 fn :: indexed Cursor SExpr => Parsed SExpr
       indexed p e =

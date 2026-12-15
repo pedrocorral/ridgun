@@ -15,7 +15,10 @@
 #                  and 300 000) grow as n or n log n (tests/runtime/growth.sh, FR-COMP-047 points
 #                  10 to 13); a value and n names read left to right (src/test/ridgun/test
 #                  reader compose.ridgun) give n calls, the instructions (n = 2 000, 4 000, 6 000) and the
-#                  peak (n = 10 000, 20 000, 30 000) grow as n or n log n.
+#                  peak (n = 10 000, 20 000, 30 000) grow as n or n log n; a clause of n
+#                  parameters, each a word, gives n patterns and no diagnostic, the instructions
+#                  (n = 2 000, 4 000, 6 000) and the peak (n = 4 000, 8 000, 12 000) grow as n
+#                  or n log n.
 # Run from the repository root:  sh tests/runtime/run-reader.sh     RIDGUNC=/path/to/ridgunc
 set -u
 ulimit -v 6000000
@@ -66,6 +69,11 @@ if [ -x "$t" ]; then
   each() { exec $under "$t" "$1"; }
   if grows "instructions each" 2000 50000000; then ok "instructions, n names read left to right: $grown"; else bad "speed, in instructions, n names read left to right: $grown"; fi
   if grows "peak_kb each" 10000 4096; then ok "peak in KB, n names read left to right: $grown"; else bad "memory, in KB, n names read left to right: $grown"; fi
+  a=$(timeout 120 "$t" patterns 100 2>&1); b=$(timeout 120 "$t" patterns 200 2>&1)
+  if [ "$a / $b" = "100 0 / 200 0" ]; then ok "a clause of n parameters gives n patterns and no diagnostic: $a and $b"; else bad "clauses of 100 and 200 parameters gave '$a' and '$b' (patterns, diagnostics), not '100 0' and '200 0'"; fi
+  each() { exec $under "$t" patterns "$1"; }
+  if grows "instructions each" 2000 50000000; then ok "instructions, a clause of n parameters: $grown"; else bad "speed, in instructions, a clause of n parameters: $grown"; fi
+  if grows "peak_kb each" 4000 4096; then ok "peak in KB, a clause of n parameters: $grown"; else bad "memory, in KB, a clause of n parameters: $grown"; fi
 else
   bad "no build of the combiners to measure"
 fi

@@ -24,6 +24,7 @@ import common.compose
 import common.builtins
 import front.read.surface
 import front.read.lexer
+import front.meaning.symbols
 import front.meaning.declare
 import front.meaning.template
 import front.meaning.core
@@ -488,3 +489,167 @@ fn :: apply Span Called [NExpr] => NExpr
 fn :: called value Span Called => NExpr
       called value at (Calls c ops) =  NExpr at 0 (NCall c ops)
       called value _ (Valued v) =  v
+
+-- ── Clauses and patterns ──────────────────────────────────────
+
+-- The words a group of patterns binds (those of a clause, of an alternative, of a lambda), and the
+-- locals the group sees: those around it and its own.
+type Binding = binding_locals: Locals, binding_here: KeyMap String Bool
+
+-- A pattern read, and the words bound once it is read.
+type Bound = bound_pat: NPat, bound_by: Binding
+
+-- The patterns of a group read so far, the last first, and the words bound by them.
+type Bounds = bounds_pats: [NPat], bounds_by: Binding
+
+-- The patterns read so far with one more.
+fn :: bounds with Bounds Bound => Bounds
+      bounds with s x =  Bounds ([bound_pat x] :: (bounds_pats s)) (bound_by x)
+
+-- The patterns of a group, in the order written.
+fn :: bounds pats Bounds => [NPat]
+      bounds pats s =  list reverse (bounds_pats s)
+
+
+-- The items of a clause's row that stand in the holes of the template of its own symbol, in order
+-- (10 §6): a word of the template stands as that word, a mark by its spelling, a number of the
+-- name by its digits; a hole, and the hole that takes the rest, take one item each. A word not in
+-- its place, an item more or one missing is said with the template. No other name is looked up.
+fn :: head items [Slot] [SExpr] (KeyMap Int String) Span => Out [SExpr]
+      head items slots es marks at =  head from slots es marks (template as text slots) at []
+
+fn :: head from [Slot] [SExpr] (KeyMap Int String) String Span [SExpr] => Out [SExpr]
+      head from [] [] _ _ _ acc =  plain (list reverse acc)
+      head from [] (e:_) _ t _ acc =  faults [error at ErrSyntax (sx_at e) "" "the template '{t}' ends before this: a clause writes the words and the parameters of its template, no more"] (list reverse acc)
+      head from (_:_) [] _ t at acc =  faults [error at ErrSyntax at "" "a parameter of the template '{t}' is missing: a clause writes the words and the parameters of its template"] (list reverse acc)
+      head from (Hole:(Hole:ss)) (e:[]) marks t at acc =
+        | binds the sequence e => faults [made by builders (sx_at e)] (list reverse acc)
+        | otherwise => hole taken (Hole:ss) [e] marks t at acc
+      head from (Hole:ss) (e:es) marks t at acc =  hole taken ss (e:es) marks t at acc
+      head from (Rest:ss) (e:es) marks t at acc =  hole taken ss (e:es) marks t at acc
+      head from ((Word w):ss) (e:es) marks t at acc =  (word of item e marks) ->
+        | Some x and x == w => head from ss es marks t at acc
+        | otherwise => faults [error at ErrSyntax (sx_at e) "" "the template '{t}' has the word '{w}' here: a clause writes the words of its template in their places"] (list reverse acc)
+
+-- A word alone in parentheses where the parameters of a clause stand: it binds them all as one
+-- sequence (docs/lang/spec.md, seq binding `(name)`).
+fn :: binds the sequence SExpr => Bool
+      binds the sequence (SExpr _ (SParen e)) =  lone word e
+      binds the sequence _ =  False
+
+fn :: lone word SExpr => Bool
+      lone word (SExpr _ (SWord _)) =  True
+      lone word (SExpr _ (SRow (x:[]))) =  lone word x
+      lone word _ =  False
+
+-- A form of S that the builders of 04 make into nodes of N (08 step 2g), where it is read: a text, a
+-- lambda, a block, options, `||` lines, `with`, a mask, an index, a parameter in parentheses that
+-- binds all the parameters (`first of seq (s)`, docs/lang/spec.md, seq binding).
+fn :: made by builders Span => Diag
+      made by builders at =  ice "reader" at "this form is made into nodes of N by the builders of 04 (08 step 2g)"
+
+-- The item of a hole: a mark of `sign marks` against the number after it is that number negative
+-- (`f -1 = 0`, as in an expression: `signed numbers`); any other item stands as written.
+fn :: hole taken [Slot] [SExpr] (KeyMap Int String) String Span [SExpr] => Out [SExpr]
+      hole taken ss ((SExpr sp (SMark k)):es) marks t at acc =  (signed item k sp es marks) ->
+        | Some (n:rest) => head from ss rest marks t at ([n] :: acc)
+        | otherwise => head from ss es marks t at ([SExpr sp (SMark k)] :: acc)
+      hole taken ss (e:es) marks t at acc =  head from ss es marks t at ([e] :: acc)
+      hole taken ss [] marks t at acc =  head from ([Hole] :: ss) [] marks t at acc
+
+fn :: signed item Int Span [SExpr] (KeyMap Int String) => Maybe [SExpr]
+      signed item k sp es marks =  (key map find marks k) ->
+        | Some w => sign of spelling w sp es
+        | Nothing => Nothing
+
+fn :: sign of spelling String Span [SExpr] => Maybe [SExpr]
+      sign of spelling w sp es =  (operator spelled w) ->
+        | Some o => negative first o sp es
+        | Nothing => Nothing
+
+-- The word an item writes, as a template writes it: a word, the spelling of a mark, the digits of
+-- a number; none for any other item.
+fn :: word of item SExpr (KeyMap Int String) => Maybe String
+      word of item (SExpr _ (SWord w)) _ =  Some w
+      word of item (SExpr _ (SMark k)) marks =  key map find marks k
+      word of item (SExpr _ (SLit (LInt v))) _ =  Some (int to str v)
+      word of item _ _ =  Nothing
+
+-- The item of a part of a pattern: a name of S may be the word of a constructor; a word of a
+-- pattern binds, so it is no word of a name (10 §6, `classify`: the kind of S decides).
+fn :: pattern item SExpr => Item
+      pattern item e =  (name item e) ->
+        | Some it => it
+        | Nothing => Value
+
+-- A name of one capital letter alone where a pattern stands binds a local, as a word does: the
+-- tensor `A` of `A_ij * B_jk` (docs/lang/spec.md, the operations of tensors), as one capital
+-- letter in a signature is a variable of types. With parts after it, or longer, it is a
+-- constructor (`(R a b)`; ASSUMPTIONS A95).
+fn :: binds as word String => Bool
+      binds as word w =  (str len w) == 1
+
+-- A word of item where a pattern stands: `_` matches anything; any other word binds a new local at
+-- its place, seen from there on. A word this group already bound is said at the second place.
+fn :: word pattern Binding String Span => Out Bound
+      word pattern b w at =
+        | w == wildcard word => plain (Bound (NPat at PWild) b)
+        | otherwise => bound word b w at
+
+fn :: bound word Binding String Span => Out Bound
+      bound word b w at =
+        | key map has (binding_here b) w => faults [error at ErrSyntax at "" "'{w}' is bound twice by these patterns: each word of a pattern names a part of its own"] (Bound (NPat at PError) b)
+        | otherwise => plain (Bound (NPat at (PBind (Local (span_from at)))) (Binding (bind local (binding_locals b) w (span_from at)) (key map put (binding_here b) w True)))
+
+-- A literal of S where a pattern stands: the pattern of that value.
+fn :: literal pattern Span SLiteral => Out NPat
+      literal pattern at (LInt v) =  plain (NPat at (PLit (LitInt v)))
+      literal pattern at LMinInt =  faults [unsigned least at] (NPat at PError)
+      literal pattern at (LReal s) =  plain (NPat at (PLit (LitReal s)))
+      literal pattern at (LRaw s) =  plain (NPat at (PLit (LitRaw s)))
+
+-- 9223372036854775808 with no minus before it.
+fn :: unsigned least Span => Diag
+      unsigned least at =  error at ErrSyntax at "" "integer literal '9223372036854775808' is out of range for Int (-9223372036854775808 .. 9223372036854775807): it is a number only after a minus"
+
+-- A text where a pattern stands: the pattern of that text; a text with code in it matches no one
+-- value.
+fn :: text pattern Span [STextPart] => Out NPat
+      text pattern at parts =  (text pieces parts "") ->
+        | Some t => plain (NPat at (PLit (LitText t)))
+        | Nothing => faults [error at ErrSyntax at "" "a text with code in it stands where a pattern stands: a pattern matches one text, written with no code"] (NPat at PError)
+
+fn :: text pieces [STextPart] String => Maybe String
+      text pieces [] acc =  Some acc
+      text pieces ((SPiece s):ps) acc =  text pieces ps (acc + s)
+      text pieces ((SCode _):_) _ =  Nothing
+
+-- A form of S that cannot start a pattern, where a pattern stands: said with what it is
+-- (docs/lang/spec.md: never read as `_`).
+fn :: not a pattern Span String Binding => Out Bound
+      not a pattern at what b =  faults [error at ErrSyntax at "" "{what} stands where a pattern stands: a pattern is a word, `_`, a literal, a constructor and its parts, a tuple, a list, or `head : rest`"] (Bound (NPat at PError) b)
+
+-- The patterns of a list written whole (`[a, b]`): each a head, the empty list last.
+fn :: list pattern Span [NPat] => NPat
+      list pattern at [] =  NPat at PEmpty
+      list pattern at (p:ps) =  NPat at (PCons p (list pattern at ps))
+
+-- A pattern joined by operators: the operator that joins the head of a list to its rest gives the
+-- pattern of a list that is not empty; any other operator joins no pattern.
+fn :: joint pattern (Joint NPat) => Out NPat
+      joint pattern (One p) =  plain p
+      joint pattern (Missing at) =  plain (NPat at PError)
+      joint pattern (Applied o sp parts) =  operator pattern o sp parts
+
+fn :: operator pattern Operator Span [Joint NPat] => Out NPat
+      operator pattern o sp (l:(r:[])) =
+        | (op_spelling o) == cons mark => joint pattern l then (a => joint pattern r give (z => NPat (place of a z) (PCons a z)))
+        | otherwise => faults [no operator pattern o sp] (NPat sp PError)
+      operator pattern o sp _ =  faults [no operator pattern o sp] (NPat sp PError)
+
+fn :: no operator pattern Operator Span => Diag
+      no operator pattern o sp =  error at ErrSyntax sp "" "'{op_spelling o}' joins no pattern: a pattern joins only a head to the rest of a list, `head {cons mark} rest`"
+
+-- The place from one pattern to another.
+fn :: place of NPat NPat => Span
+      place of a z =  Span (span_file (np_at a)) (span_from (np_at a)) (span_to (np_at z))
