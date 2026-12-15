@@ -8,21 +8,21 @@
 -- max-ms: 3000
 -- max-rss-mb: 200
 
-type R = r_items: [Int], r_tags: [Int], r_n: Int
+type Rec = r_items: [Int], r_tags: [Int], r_n: Int
 
-fn :: grow R Int => R
-      grow (R items tags n) k =  R ([k] :: items) tags n
+fn :: grow Rec Int => Rec
+      grow (Rec items tags n) k =  Rec ([k] :: items) tags n
 
-fn :: set tags R [Int] => R
-      set tags (R items _ n) tags =  R items tags n
+fn :: set tags Rec [Int] => Rec
+      set tags (Rec items _ n) tags =  Rec items tags n
 
-fn :: step R Int => R
+fn :: step Rec Int => Rec
       step r k =  (r_tags r) ->
         | (t:rest) and t > 0 => step (grow (set tags r rest) k) k
         | (_:rest) => grow (set tags r rest) (0 - k)
         | otherwise => r
 
-fn :: rounds Int R => R
+fn :: rounds Int Rec => Rec
       rounds 0 r =  r
       rounds k r =  rounds (k - 1) (step (set tags r [1, 0]) k)
 
@@ -36,8 +36,8 @@ fn :: first [Int] => Int
 
 fn :: main => ()
       main =
-        done = rounds 100000 (R [] [] 0)
+        done = rounds 100000 (Rec [] [] 0)
         items = r_items done
         echo (list len items) (total items 0) (first items)
-        last = step (R [] [] 0) 5
+        last = step (Rec [] [] 0) 5
         echo (list len (r_items last)) (r_n last)

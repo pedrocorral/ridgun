@@ -5,9 +5,9 @@
 -- expect-output:
 --   1 2 3 10 20 0 two some none 9
 
-type K = KA | KB | KC
+type Kind = KA | KB | KC
 
-fn :: kind K => Int
+fn :: kind Kind => Int
       kind KA =  1
       kind KB =  2
       kind k =  3

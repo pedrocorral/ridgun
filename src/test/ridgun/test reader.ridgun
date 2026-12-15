@@ -253,7 +253,7 @@ fn :: main decl Rows Int => Maybe Decl
           | otherwise => main decl r (k + 1)
 
 fn :: main text => String
-      main text =  "fn :: add Int to Int => Int\n      add a to b =  a + b\nfn :: add Int => Int\n      add a =  a\ntype V = V Int\nop :: V + V => V\n      (V a) + (V b) =  V (a + b)\nfn :: main => ()\n      main =  ()\n"
+      main text =  "fn :: add Int to Int => Int\n      add a to b =  a + b\nfn :: add Int => Int\n      add a =  a\ntype Vec = Vec Int\nop :: Vec + Vec => Vec\n      (Vec a) + (Vec b) =  Vec (a + b)\nfn :: main => ()\n      main =  ()\n"
 
 fn :: template named Program Trie TrieEnd => String
       template named pg t e =  str join ((seen ends t e) map (p => decl template (decl at (prog_rows pg) (placed_sym p)))) " / "

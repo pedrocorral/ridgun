@@ -72,7 +72,7 @@ Why the run is read as a list of operands and word operators, and the operators 
 | `read patterns` | 410 | The patterns of a group, in order: each binds its words for those after it and for the body. | 1.1.68.81 |
 | `pattern list` | 413 | The patterns of a list of items, from a group read so far. | 1.1.68.81 |
 | `read pattern` | 417 | One pattern of S, by its kind, one clause for each kind; a form that cannot start a pattern is said with what it is. | 1.1.68.81; 1.1.68.82: a word with dots by `word or path` |
-| `name pattern` | 439 | A name where a pattern stands: a local when it binds as a word, else a constructor. | 1.1.68.81; 1.1.68.82: a name with dots is a constructor with its path |
+| `name pattern` | 439 | A name where a pattern stands: one capital letter (`type letter`, never a type nor a constructor, which 3b refuses) is a local, as a lower word; else a constructor. | 1.1.68.81; 1.1.68.82: a name with dots is a constructor with its path |
 | `word or path` | 446 | A word where a pattern stands: a local it binds, or a constructor written with dots. | 1.1.68.82 |
 | `pattern of row` | 453 | A row where a pattern stands: cut at its marks, its runs read left to right, the marks joined by their levels. | 1.1.68.81 |
 | `pattern piped` | 456 | The pieces of a pattern row joined; a pipe joins no pattern. | 1.1.68.81 |

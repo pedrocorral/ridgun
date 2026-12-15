@@ -11,26 +11,26 @@
 -- max-ms: 3000
 -- max-rss-mb: 200
 
-type R = r_items: [Int], r_n: Int
+type Rec = r_items: [Int], r_n: Int
 
-fn :: grow R Int => R
-      grow (R items n) k =  R ([k] :: items) n
+fn :: grow Rec Int => Rec
+      grow (Rec items n) k =  Rec ([k] :: items) n
 
-fn :: renumber R Int => R
-      renumber (R items _) n =  R items n
+fn :: renumber Rec Int => Rec
+      renumber (Rec items _) n =  Rec items n
 
-fn :: relabel R Int => R
+fn :: relabel Rec Int => Rec
       relabel r n =  r with r_n = n
 
-fn :: by parts Int R => R
+fn :: by parts Int Rec => Rec
       by parts 0 r =  r
       by parts k r =  by parts (k - 1) (grow (renumber r k) k)
 
-fn :: by helper Int R => R
+fn :: by helper Int Rec => Rec
       by helper 0 r =  r
       by helper k r =  by helper (k - 1) (grow (relabel r k) k)
 
-fn :: in the loop Int R => R
+fn :: in the loop Int Rec => Rec
       in the loop 0 r =  r
       in the loop k r =  in the loop (k - 1) (grow (r with r_n = k) k)
 
@@ -44,23 +44,23 @@ fn :: by tuple Int ([Int], Int) => [Int] Int
       by tuple 0 p =  p
       by tuple k p =  by tuple (k - 1) (grow pair (retag p k) k)
 
-fn :: take items R => [Int]
-      take items (R items _) =  items
+fn :: take items Rec => [Int]
+      take items (Rec items _) =  items
 
 fn :: by return Int [Int] => [Int]
       by return 0 xs =  xs
-      by return k xs =  by return (k - 1) ([k] :: (take items (R xs k)))
+      by return k xs =  by return (k - 1) ([k] :: (take items (Rec xs k)))
 
-fn :: show R => ()
-      show (R items n) =  echo (list len items) (n + 199999)
+fn :: show Rec => ()
+      show (Rec items n) =  echo (list len items) (n + 199999)
 
 fn :: show pair ([Int], Int) => ()
       show pair (items, n) =  echo (list len items) (n + 199999)
 
 fn :: main => ()
       main =
-        show (by parts 200000 (R [] 0))
+        show (by parts 200000 (Rec [] 0))
         show pair (by tuple 200000 ([], 0))
-        show (by helper 200000 (R [] 0))
-        show (in the loop 200000 (R [] 0))
+        show (by helper 200000 (Rec [] 0))
+        show (in the loop 200000 (Rec [] 0))
         echo (list len (by return 200000 []))

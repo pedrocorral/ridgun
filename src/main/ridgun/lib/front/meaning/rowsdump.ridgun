@@ -76,6 +76,7 @@ fn :: printed written Written => String
       printed written (WrittenType []) =  ""
       printed written (WrittenType params) =  " params " + (str join params " ")
       printed written (WrittenParts parts) =  " parts {list len parts}"
+      printed written (WrittenRecord fs) =  " fields {list len fs}"
       printed written (WrittenRow name) =  " spelled " + name
       printed written WrittenModule =  ""
 

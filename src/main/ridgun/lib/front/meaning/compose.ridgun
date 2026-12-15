@@ -439,7 +439,7 @@ fn :: read pattern SExpr Binding Env => Out Bound
 fn :: name pattern String Span Binding Env => Out Bound
       name pattern w at b env =
         | has dot w => pattern run [SExpr at (SName w)] at b env
-        | binds as word w => word pattern b w at
+        | type letter w => word pattern b w at
         | otherwise => pattern run [SExpr at (SName w)] at b env
 
 -- A word where a pattern stands: a local it binds, or a constructor written with dots.
@@ -502,7 +502,7 @@ fn :: pattern reading Lookup [Reading] Item SExpr [SExpr] Span Binding Env => Ou
 -- constructor of the scope is named, or a part with others after it, is said.
 fn :: pattern alone SExpr [SExpr] Binding Env => Out Bound
       pattern alone e es b env =  (pattern item e, es) ->
-        | (Bare w _, []) and binds as word w => word pattern b w (sx_at e)
+        | (Bare w _, []) and type letter w => word pattern b w (sx_at e)
         | (Bare w _, _) => faults [error at ErrSyntax (sx_at e) "" "no constructor of the scope reads from '{w}' with these parts: a name with a capital letter in a pattern is a constructor"] (Bound (NPat (sx_at e) PError) b)
         | (_, []) => read pattern e b env
         | (_, (x:_)) => faults [error at ErrSyntax (sx_at x) "" "a pattern applies only a constructor to its parts: this follows a part that is no constructor"] (Bound (NPat (sx_at e) PError) b)

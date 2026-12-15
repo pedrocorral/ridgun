@@ -50,7 +50,7 @@ type Sight = sight_rows: Rows, sight_types: Templates, sight_scope: Scope, sight
 -- The variables of the signature being read, by their spelling, and the number the next one gets;
 -- whether a word of one capital letter makes a new one (a function, a built-in) or only the
 -- parameters of the type are variables (its constructors and fields); what was said.
-type Vars = vars_named: KeyMap String Int, vars_next: Int, vars_said: [Diag]
+type Vars = vars_named: KeyMap String Int, vars_next: Int, vars_closed: Bool, vars_said: [Diag]
 
 -- What a name of a type is: variable k; a type symbol with the number of its parameters; nothing
 -- (said where it was read).
@@ -226,7 +226,7 @@ fn :: item signature Sight SItem => Out Signature
         | otherwise => faults [ice "sigs" (item_at it) "a signature item is no signature"] (Signature [] (Sig [] Nothing TError 0))
 
 fn :: open vars => Vars
-      open vars =  Vars MapEmpty 0 []
+      open vars =  Vars MapEmpty 0 False []
 
 -- The items left of `=` in the first clause of a signature; none when it has no clause.
 fn :: first clause [SItem] => [SExpr]
@@ -407,6 +407,7 @@ fn :: ctor typed Sight Int Decl Sym Signed => Out Signed
       ctor typed sg k d t sd =  (decl_written d) ->
         | WrittenParts [] => member or ctor sg k d t (member type sg t (decl_words d)) sd
         | WrittenParts tz => ctor fields sg k d t tz sd
+        | WrittenRecord fs => record typed sg k d t fs sd
         | WrittenRow c => plain (registry ctor sg k d t c sd)
         | otherwise => faults [ice "sigs" (decl_span d) "a constructor writes no parts"] sd
 
@@ -416,6 +417,21 @@ fn :: ctor fields Sight Int Decl Sym [SType] Signed => Out Signed
         n = list len (type params (sight_rows sg) t)
         mdx = Signature ((decl_words d) :: (cutx map (_ => Hole))) (Sig (cutx map (p => piece_type p)) Nothing (TCon t (vars list 0 n [])) (vars_next vs))
         faults (list reverse (vars_said vs)) (signature put sd k mdx)
+
+-- The constructor of a record: an operand for each field, of the type its field has, from the
+-- signatures of the fields, made before it: each type written is read once, at its field.
+fn :: record typed Sight Int Decl Sym [Sym] Signed => Out Signed
+      record typed sg k d t fs sd =  (fs fold (acc f => field result sd acc f) (Some [])) ->
+        | Some tys =>
+          n = list len (type params (sight_rows sg) t)
+          plain (signature put sd k (Signature ((decl_words d) :: (tys map (_ => Hole))) (Sig (list reverse tys) Nothing (TCon t (vars list 0 n [])) n)))
+        | Nothing => faults [ice "sigs" (decl_span d) "a field of a record has no signature"] sd
+
+fn :: field result Signed (Maybe [Type]) Sym => Maybe [Type]
+      field result sd (Some acc) (Sym f) =  (key map find (signed_rows sd) f) ->
+        | Some sgn => Some ([sig_result (sign_sig sgn)] :: acc)
+        | Nothing => Nothing
+      field result _ Nothing _ =  Nothing
 
 -- The type a variant with no parts names, when it names a type in scope other than its own.
 fn :: member type Sight Sym [Slot] => Maybe Sym
@@ -501,14 +517,14 @@ fn :: headed owner Head => Sym
       headed owner (HeadType t _ _) =  t
       headed owner _ =  Sym 0
 
--- The variables of the parts of type t: its parameters first, by their spelling; a letter of a part
--- that is no parameter is a variable of that part's signature (04 3d: a type variable is what the
--- language says one is, FR-COMP-008 point 1).
+-- The variables of the parts of type t: its parameters, by their spelling, and no other: a letter of
+-- a part that the type does not declare is said (`word head`), so no field gives a type its value
+-- does not hold.
 fn :: type vars Rows Sym => Vars
       type vars r t =  named vars (type params r t)
 
 fn :: named vars [String] => Vars
-      named vars ps =  Vars (numbered names ps 0 MapEmpty) (list len ps) []
+      named vars ps =  Vars (numbered names ps 0 MapEmpty) (list len ps) True []
 
 fn :: numbered names [String] Int (KeyMap String Int) => KeyMap String Int
       numbered names [] _ acc =  acc
@@ -657,8 +673,12 @@ fn :: named head Sight Vars Span [String] => Head Vars
 
 fn :: word head Sight Vars Span String => Head Vars
       word head sg vs sp w =
-        | (str len w) == 1 => new var vs w
+        | type letter w and vars_closed vs => (HeadNone, said vs (no parameter sp w))
+        | type letter w => new var vs w
         | otherwise => found head sg vs sp [w]
+
+fn :: no parameter Span String => Diag
+      no parameter sp w =  error at ErrType sp "type '{w}'" "'{w}' is no parameter of this type: a letter in a constructor or a field is a parameter the type declares, `type … {w} = …`"
 
 fn :: found head Sight Vars Span [String] => Head Vars
       found head sg vs sp ws =
@@ -814,7 +834,7 @@ fn :: fresh var Vars => Type Vars
 -- A word of a type of the registry, with its arguments.
 fn :: registry word Sight Vars String [Type] => Type Vars
       registry word sg vs w given =
-        | (str len w) == 1 => registry var vs w
+        | type letter w => registry var vs w
         | otherwise => (registry named sg w) ->
           | Some t => registry applied sg vs t given (type arity (sight_rows sg) t)
           | Nothing => (TError, said vs (ice "sigs" (Span (File 0) 0 0) "the registry writes the type '{w}', which it does not declare"))

@@ -6,10 +6,10 @@
 --   5 0 5
 --   7
 
-type R = count: Int
+type Rec = count: Int
 
-fn :: base => R
-      base =  R 0
+fn :: base => Rec
+      base =  Rec 0
 
 fn :: base with Int => Int
       base with k =  k + 1

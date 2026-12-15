@@ -5,17 +5,17 @@
 --   30000000 30000000 49999995000000
 -- max-ms: 400
 
-type R = ra: Int, rb: String, rc: [Int]
+type Rec = ra: Int, rb: String, rc: [Int]
 
-fn :: by field R Int Int Int => Int
+fn :: by field Rec Int Int Int => Int
       by field r j total acc =
         | j >= total => acc
         | otherwise => by field r (j + 1) total (acc + ra r)
 
-fn :: get a R => Int
-      get a (R a _ _) = a
+fn :: get a Rec => Int
+      get a (Rec a _ _) = a
 
-fn :: by pattern R Int Int Int => Int
+fn :: by pattern Rec Int Int Int => Int
       by pattern r j total acc =
         | j >= total => acc
         | otherwise => by pattern r (j + 1) total (acc + get a r)
@@ -27,6 +27,6 @@ fn :: empty Int Int Int => Int
 
 fn :: main => ()
       main =
-        r = R 3 "x" [1, 2]
+        r = Rec 3 "x" [1, 2]
         n = 10000000
         echo "{by field r 0 n 0} {by pattern r 0 n 0} {empty 0 n 0}"

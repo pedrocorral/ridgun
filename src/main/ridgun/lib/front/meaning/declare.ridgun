@@ -20,9 +20,10 @@ import front.meaning.files
 
 -- What is written of a declaration, for stage 3d and stage 4 to read: the signature items of a
 -- function with their clauses, the last written first; the parameters of a type; the types written
--- in a constructor or a field (whether `Out A` is one type or two is told at 3d, A16); the spelling
--- of a row of the registry, by which 3d reads its signature; nothing for a module.
-type Written = WrittenFn [SItem] | WrittenType [String] | WrittenParts [SType] | WrittenRow String | WrittenModule
+-- in a constructor or a field (whether `Out A` is one type or two is told at 3d, A16); the fields of
+-- a record, for its constructor, whose operands are their types, each read once at its field; the
+-- spelling of a row of the registry, by which 3d reads its signature; nothing for a module.
+type Written = WrittenFn [SItem] | WrittenType [String] | WrittenParts [SType] | WrittenRecord [Sym] | WrittenRow String | WrittenModule
 
 -- The owner of a constructor or a field: a type of the table; the type `expand type` names, found
 -- by 3d in the scope of its file (it may be of another module, FR-COMP-005 point 2); none.
@@ -278,7 +279,18 @@ fn :: processor named [SExpr] [SExpr] => [SExpr] (Maybe String)
 fn :: declare type Rows Span [String] String [String] [SPart] => Rows
       declare type r sp words name params parts =
         | is expand words => declare parts r (OwnerNamed sp name) (part kind of parts) parts
+        | type letter name => rows said r (letter named sp name)
         | otherwise => new type r sp words name params parts
+
+-- A word of one capital letter is a variable of types (FR-COMP-008 point 1), never the name of a
+-- type or of a constructor: a declaration of one is refused, so the letter means one thing. The
+-- grammar gives a capital word wherever this is asked (a type, a constructor, a word of a pattern
+-- that is no local yet), so its length says it.
+fn :: type letter String => Bool
+      type letter w =  (str len w) == 1
+
+fn :: letter named Span String => Diag
+      letter named sp w =  error at ErrType sp "'{w}'" "'{w}' is one capital letter, a variable of types: a type or a constructor has a name of more letters (FR-COMP-008 point 1)"
 
 fn :: new type Rows Span [String] String [String] [SPart] => Rows
       new type r sp words name params parts =
@@ -288,20 +300,23 @@ fn :: new type Rows Span [String] String [String] [SPart] => Rows
           | Nothing =>
             t = Sym (rows_next r)
             typed = add decl (keep key r key) (Decl IsType [Word name] (rows_module r) OwnerNone BodySource ((no attrs) with attr_opaque = is opaque words) sp (WrittenType params) (rows_section r))
-            record ctor (declare parts typed (OwnerSym t) (part kind of parts) parts) (OwnerSym t) sp name (part kind of parts) parts
+            fielded = declare parts typed (OwnerSym t) (part kind of parts) parts
+            record ctor fielded (OwnerSym t) sp name (part kind of parts) (syms from (rows_next typed) (rows_next fielded) [])
 
 -- A record is built by the name of its type with a value for each field, in order: that is its
 -- constructor, a row of kind constructor with the word of the type, a part for each field, the type
--- its owner (04 §3b: each constructor of a type makes a symbol; 06: a constructor is `Make`). A type
--- of variants has a constructor for each variant already.
-fn :: record ctor Rows Owner Span String PartKind [SPart] => Rows
-      record ctor r owner sp name PartsOfFields parts =  part row r IsCtor name owner (no attrs) sp (list reverse (parts fold (acc p => field type p acc) []))
+-- its owner (04 §3b: each constructor of a type makes a symbol; 06: a constructor is `Make`). It
+-- writes the rows of the fields, which the declaration of the type made just before it. A type of
+-- variants has a constructor for each variant already.
+fn :: record ctor Rows Owner Span String PartKind [Sym] => Rows
+      record ctor r owner sp name PartsOfFields fs =  add decl r (Decl IsCtor [Word name] (rows_module r) owner BodySource (no attrs) sp (WrittenRecord fs) (rows_section r))
       record ctor r _ _ _ PartsOfVariants _ =  r
 
--- The type of a field as one part of the constructor: its words in one group.
-fn :: field type SPart [SType] => [SType]
-      field type (SField sp _ _ _ tys) acc =  [SType sp (SGroupOf tys)] :: acc
-      field type (SVariant _ _ _) acc =  acc
+-- The rows from k to n - 1.
+fn :: syms from Int Int [Sym] => [Sym]
+      syms from k n acc =
+        | k >= n => list reverse acc
+        | otherwise => syms from (k + 1) n ([Sym k] :: acc)
 
 -- ADR-0031 rule 6: a second declaration of one type in one module, said at it, naming the first.
 fn :: second type Rows Span String Sym => Diag
@@ -332,7 +347,9 @@ fn :: declare parts Rows Owner PartKind [SPart] => Rows
       declare parts r owner kind parts =  parts fold (q p => declare part q owner kind p) r
 
 fn :: declare part Rows Owner PartKind SPart => Rows
-      declare part r owner PartsOfVariants (SVariant sp c tys) =  part row r IsCtor c owner (no attrs) sp tys
+      declare part r owner PartsOfVariants (SVariant sp c tys) =
+        | type letter c => rows said r (letter named sp c)
+        | otherwise => part row r IsCtor c owner (no attrs) sp tys
       declare part r owner PartsOfFields (SField sp words n _ tys) =  part row r IsField n owner ((no attrs) with attr_mut = writes mut words) sp tys
       declare part r _ PartsOfVariants (SField sp _ _ _ _) =  rows said r (mixed parts sp)
       declare part r _ PartsOfFields (SVariant sp _ _) =  rows said r (mixed parts sp)

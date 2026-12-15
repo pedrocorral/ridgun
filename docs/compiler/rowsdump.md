@@ -15,8 +15,8 @@ The printer of stage 3b (01 §7, T1; 1.1.68.66, TASK-0188): the rows of `declare
 | `printed flag` | 64 | The word when the fact holds. |  |
 | `printed body` | 68 | The row of the registry of a built-in function and how it is lowered; nothing for the clauses of a source. |  |
 | `printed written` | 74 | What is written: the number of signatures of a function, the parameters of a type, the number of types of a part, the spelling of a row of the registry. |  |
-| `printed place` | 82 | The file and the bytes of the row. The rows of the built-ins (module #0) have no written place: their span is byte 0 of file 0 (A54), and their module tells them. |  |
-| `printed sections` | 85 | The sections, one a line, after the rows. | 1.1.68.67 |
-| `printed section` | 90 | One section: its number, file and module, ` lined` when a `module ::` line opened it, its imports and exports in the order written. | 1.1.68.67 |
-| `printed brought` | 93 | An import: its words, its alias, the byte of its item. | 1.1.68.67 |
-| `printed offered` | 97 | An export: its words and the byte of its item. | 1.1.68.67 |
+| `printed place` | 83 | The file and the bytes of the row. The rows of the built-ins (module #0) have no written place: their span is byte 0 of file 0 (A54), and their module tells them. |  |
+| `printed sections` | 86 | The sections, one a line, after the rows. | 1.1.68.67 |
+| `printed section` | 91 | One section: its number, file and module, ` lined` when a `module ::` line opened it, its imports and exports in the order written. | 1.1.68.67 |
+| `printed brought` | 94 | An import: its words, its alias, the byte of its item. | 1.1.68.67 |
+| `printed offered` | 98 | An export: its words and the byte of its item. | 1.1.68.67 |

@@ -134,15 +134,14 @@ Why `pipe form` asks the modules below a node of the trie (template, `takes subj
 | `word of item` | 754 | The word an item writes as a template writes it: a word, the spelling of a mark, the digits of a number; none for any other item. | 1.1.68.81; 1.1.68.83: one question for each kind of S (lint F7) |
 | `digits written` | 761 | The value of a whole number written. | 1.1.68.83 |
 | `pattern item` | 767 | The item of a part of a pattern: a name may be the word of a constructor; a word binds, so it is no word of a name (the kind of S decides). | 1.1.68.81 |
-| `binds as word` | 776 | A name of one capital letter binds alone, as a word does (the `A` of `A_ij`); longer, or with parts after it, a constructor (ASSUMPTIONS A95). | 1.1.68.81 |
-| `word pattern` | 781 | A word where a pattern stands: `_` matches anything; any other word binds a new local at its place; one this group already bound is said. | 1.1.68.81; 1.1.68.83: `otherwise` matches any value too |
-| `bound word` | 786 | The local of a word, or the diagnostic of a word bound twice by one group. | 1.1.68.81 |
-| `literal pattern` | 792 | A literal where a pattern stands: the pattern of that value. | 1.1.68.81 |
-| `unsigned least` | 799 | The diagnostic of 9223372036854775808 with no minus before it; one home for expressions and patterns. | 1.1.68.81 |
-| `text pattern` | 804 | A text where a pattern stands: the pattern of that text; one with code in it is said. | 1.1.68.81 |
-| `text pieces` | 809 | The text of a text with no code in it. | 1.1.68.81 |
-| `not a pattern` | 816 | A form that cannot start a pattern, said with what it is (spec: never read as `_`). | 1.1.68.81 |
-| `list pattern` | 820 | The patterns of a list written whole: each a head, the empty list last. | 1.1.68.81 |
-| `joint pattern` | 826 | A pattern joined by operators: `:` gives the pattern of a list that is not empty; any other operator joins no pattern. | 1.1.68.81 |
-| `operator pattern` | 831 | One operator of a joined pattern, by its row (`cons mark`). | 1.1.68.81 |
-| `no operator pattern` | 837 | The diagnostic of an operator that joins no pattern. | 1.1.68.81 |
+| `word pattern` | 774 | A word where a pattern stands: `_` matches anything; any other word binds a new local at its place; one this group already bound is said. | 1.1.68.81; 1.1.68.83: `otherwise` matches any value too |
+| `bound word` | 779 | The local of a word, or the diagnostic of a word bound twice by one group. | 1.1.68.81 |
+| `literal pattern` | 785 | A literal where a pattern stands: the pattern of that value. | 1.1.68.81 |
+| `unsigned least` | 792 | The diagnostic of 9223372036854775808 with no minus before it; one home for expressions and patterns. | 1.1.68.81 |
+| `text pattern` | 797 | A text where a pattern stands: the pattern of that text; one with code in it is said. | 1.1.68.81 |
+| `text pieces` | 802 | The text of a text with no code in it. | 1.1.68.81 |
+| `not a pattern` | 809 | A form that cannot start a pattern, said with what it is (spec: never read as `_`). | 1.1.68.81 |
+| `list pattern` | 813 | The patterns of a list written whole: each a head, the empty list last. | 1.1.68.81 |
+| `joint pattern` | 819 | A pattern joined by operators: `:` gives the pattern of a list that is not empty; any other operator joins no pattern. | 1.1.68.81 |
+| `operator pattern` | 824 | One operator of a joined pattern, by its row (`cons mark`). | 1.1.68.81 |
+| `no operator pattern` | 830 | The diagnostic of an operator that joins no pattern. | 1.1.68.81 |

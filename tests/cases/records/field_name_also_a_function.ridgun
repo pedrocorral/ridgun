@@ -6,14 +6,14 @@
 --   40
 --   x
 
-type P = size: Int, name: String
+type Pair = size: Int, name: String
 
-fn :: size P => Int
-      size (P n _) = n * 10
+fn :: size Pair => Int
+      size (Pair n _) = n * 10
 
 fn :: main => ()
       main =
-        p = P 3 "x"
+        p = Pair 3 "x"
         echo (size p)
-        echo (size (P 4 "y"))
+        echo (size (Pair 4 "y"))
         echo (name p)

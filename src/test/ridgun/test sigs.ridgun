@@ -10,15 +10,14 @@
 --               a built-in constructor by the registry; the template of a row in the trie as cut;
 --   neighbours: a type of the module over a built-in type of its name; a type written with the
 --               word of its module, also of a module of the file the section does not import; a
---               variable of the type in its parts, and a letter that is no parameter, a variable
---               of the part; a type with parameters written alone, any value of it; the inputs
+--               variable of the type in its parts, a letter in a function a new variable; a type with parameters written alone, any value of it; the inputs
 --               grouped by the patterns of the first clause, and a pattern that binds several; an
 --               agent with and without its state, and its state left out where the patterns want
 --               the types after it;
 --   errors:     a name that is no type of the scope; a word in front of it that names no module; a
 --               type with fewer arguments after it than it takes, beside another type without
 --               parentheses; a second signature of one function with other types; `T...` not
---               last;
+--               last; a letter in a constructor or a field that the type does not declare;
 --   targets:    tests/runtime/run-sigs.sh builds these checks for LLVM and for the x86-64 encoder.
 -- Mode `<n>`: an entry with n types, each with a constructor and a function that takes it; prints
 -- the number of signatures of the rows of the sources, 3 n + 2 with `main` and the prelude's
@@ -233,8 +232,11 @@ fn :: e14 => Int
 
 fn :: e15 => Int
       e15 =
-        rd = main source "type Box A = Box B\n"
-        (same text (sig line rd "Box _") "Box _: v1 => Box v0 of Box" "a letter that is no parameter, a variable of the part") + (says none rd "a letter of a part")
+        a = says (main source "type Box A = Box B\n") "'B' is no parameter of this type" "a letter of a constructor that is no parameter of the type"
+        b = says (main source "type Cell = cell_v: A\n") "'A' is no parameter of this type" "a letter of a field that is no parameter of the type"
+        rd = main source "type Box A = Box A\nfn :: unbox (Box B) => B\n      unbox (Box x) =  x\n"
+        c = (same text (sig line rd "Box _") "Box _: v0 => Box v0 of Box" "a parameter of the type in its constructor") + (same text (sig line rd "unbox _") "unbox _: (Box v0) => v0" "a letter in a signature of a function is a new variable") + (says none rd "the letters of a type and of a function")
+        a + b + c
 
 fn :: e16 => Int
       e16 =  says (main source "fn :: f Int => Int\n      f 0 =  1\nfn :: f Bool => Int\n      f True =  2\n") "writes other types than the first" "a second signature of one function"

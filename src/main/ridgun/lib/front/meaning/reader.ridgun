@@ -769,13 +769,6 @@ fn :: pattern item SExpr => Item
         | Some it => it
         | Nothing => Value
 
--- A name of one capital letter alone where a pattern stands binds a local, as a word does: the
--- tensor `A` of `A_ij * B_jk` (docs/lang/spec.md, the operations of tensors), as one capital
--- letter in a signature is a variable of types. With parts after it, or longer, it is a
--- constructor (`(R a b)`; ASSUMPTIONS A95).
-fn :: binds as word String => Bool
-      binds as word w =  (str len w) == 1
-
 -- A word where a pattern stands: `_` matches anything; any other word binds a new local at
 -- its place, seen from there on. A word this group already bound is said at the second place.
 fn :: word pattern Binding String Span => Out Bound

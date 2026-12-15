@@ -1,6 +1,11 @@
 # The sources of tests/runtime/run-declare.sh whose diagnostics of stage 3b are decided, not faults:
 # a path, a tab, then why. Each is a source that does not build with the old reader either, for the
-# same lines; a row whose diagnostics are gone is deleted with the change that removed them.
+# same lines, or that breaks a rule of the language the meaning stages hold and the compiler in use
+# does not yet (until step 3 of docs/compiler/design/08-migration.md); a row whose diagnostics are
+# gone is deleted with the change that removed them.
 src/test/ridgun/strings.ridgun	does not build: 12 bindings at the level of the file with no signature (`name = "Ridgun"`), refused by the old reader at the same lines ("unknown or invalid top-level declaration")
 src/test/ridgun/tensors.ridgun	does not build: 16 bindings and clauses at the level of the file with no signature, refused by the old reader there (19 such errors), with its type errors
 src/main/ridgun/lib/front/check/infer/walk.ridgun	does not build alone: a file of module `infer` whose types (`IType`, `ISolve`) are declared in front/check/infer/mod.ridgun, the other file of its module, which imports it and is not reached from it; the old reader stops there too ("the type 'ISolve' is declared nowhere")
+tests/cases/records/record_type_named_with_one_letter.ridgun	declares the type `R`, one capital letter, a variable of types (FR-COMP-008 point 1), refused at stage 3b; the compiler in use refuses only a letter named inside a type declaration
+tests/cases/files/write_then_read_bytes.ridgun	imports crypto of the libs, whose type CT16 writes 16 fields of type `A`, a letter it does not declare as a parameter, said at stage 3d
+tests/cases/strings/stdlib_imports_outside_project.ridgun	imports crypto of the libs, whose type CT16 writes 16 fields of type `A`, a letter it does not declare as a parameter, said at stage 3d

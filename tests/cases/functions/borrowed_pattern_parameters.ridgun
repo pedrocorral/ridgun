@@ -18,26 +18,26 @@
 --   4
 --   42
 --   [hola, m2]
---   (R 7 hola [1, 2])
+--   (Rec 7 hola [1, 2])
 --   True
 
-type R = ra: Int, rb: String, rc: [Int]
+type Rec = ra: Int, rb: String, rc: [Int]
 
 type Shape = Circle Int | Rect Int Int | Empty
 
-fn :: get b R => String
-      get b (R _ b _) = b
+fn :: get b Rec => String
+      get b (Rec _ b _) = b
 
 fn :: area Shape => Int
       area (Circle r) = 3 * r * r
       area (Rect w h) = w * h
       area Empty = 0
 
-fn :: both R R => Int
-      both (R a _ _) (R b _ _) = a + b
+fn :: both Rec Rec => Int
+      both (Rec a _ _) (Rec b _ _) = a + b
 
-fn :: mixed R Int R => Int
-      mixed (R a _ _) k r2 = a + k + (ra r2)
+fn :: mixed Rec Int Rec => Int
+      mixed (Rec a _ _) k r2 = a + k + (ra r2)
 
 fn :: word String => Int
       word "uno" = 1
@@ -50,18 +50,18 @@ fn :: first [Int] => Int
       first [] = 0
       first (x:_) = x
 
-fn :: mk Int => R
-      mk n = R n "m{n}" [n, n]
+fn :: mk Int => Rec
+      mk n = Rec n "m{n}" [n, n]
 
-fn :: lens R => Int
+fn :: lens Rec => Int
       lens r = str len (rb r)
 
-fn :: loop R Int Int => Int
+fn :: loop Rec Int Int => Int
       loop r j acc =
         | j >= 3 => acc
         | otherwise => loop r (j + 1) (acc + (ra r) + (area (Rect j (ra r))))
 
-fn :: stress Int R Shape => ()
+fn :: stress Int Rec Shape => ()
       stress 0 _ _ = ()
       stress n r s =
         a = get b r
@@ -78,7 +78,7 @@ fn :: stress Int R Shape => ()
 
 fn :: main => ()
       main =
-        r = R 7 "hola" [1, 2]
+        r = Rec 7 "hola" [1, 2]
         echo (get b r)
         echo (get b (mk 3))
         echo (area (Circle 2))

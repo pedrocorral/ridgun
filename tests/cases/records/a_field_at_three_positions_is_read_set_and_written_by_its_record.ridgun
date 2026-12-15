@@ -11,9 +11,9 @@
 --   7
 --   8
 
-type P = w: Int, a: String
-type Q = a: String, w: Int
-type R = a: String, b: String, mut w: Int
+type Pa = w: Int, a: String
+type Qa = a: String, w: Int
+type Ra = a: String, b: String, mut w: Int
 type Bag = items: [Int], tag: String
 
 fn :: count of Bag => Int
@@ -30,9 +30,9 @@ fn :: twice shout Int => ()
 
 fn :: main => ()
       main =
-        p = P 1 "p"
-        q = Q "q" 2
-        mut r = R "r" "s" 3
+        p = Pa 1 "p"
+        q = Qa "q" 2
+        mut r = Ra "r" "s" 3
         echo (w p) (w q) (w r)
         q2 = q with w = 20
         echo (w q2) (a q2)

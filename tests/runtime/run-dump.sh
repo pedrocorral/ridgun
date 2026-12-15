@@ -84,9 +84,9 @@ if [ "$rc" -eq 0 ] && [ "$mine" = "$want" ]; then ok "stage 3d prints the signat
 # neighbours
 first=$(printf '%s\n' "$got" | sed -n 1p); prel=$(printf '%s\n' "$got" | grep -m1 ' @0:' | grep -v ' in #0 ')
 if [ "$first" = "#0 module  in #0 section 0 @0:0-0" ] && [ -z "$prel" ]; then ok "stage 3b prints the rows of the built-ins first, row 0 their module"; else bad "stage 3b: the first row is '$first', a row of the prelude stands before the built-ins: '$prel'"; fi
-printf 'type T = A\ntype U = B\ntype T = C\n' > "$tmp/twice.ridgun"
+printf 'type Tw = Aa\ntype Un = Bb\ntype Tw = Cc\n' > "$tmp/twice.ridgun"
 got=$(cd "$tmp" && timeout 20 "$ridgunc" dump --stage 3b twice.ridgun 2>&1); rc=$?
-case $got in *"twice.ridgun:3:1"*"the type 'T' is declared twice in this module"*"note at twice.ridgun:1:1"*) said=1 ;; *) said=0 ;; esac
+case $got in *"twice.ridgun:3:1"*"the type 'Tw' is declared twice in this module"*"note at twice.ridgun:1:1"*) said=1 ;; *) said=0 ;; esac
 if [ "$rc" -eq 1 ] && [ "$said" -eq 1 ] && [ "$(printf '%s\n' "$got" | grep -c ' @1:')" -eq 5 ]; then ok "stage 3b says a type declared twice at the second, with a note at the first, and makes no row of it; status 1"; else bad "a type declared twice at stage 3b: status $rc, got '$(printf '%s\n' "$got" | grep -v ' @0:')'"; fi
 got=$(cd "$tmp" && timeout 20 "$ridgunc" dump --stage 3b none.ridgun 2>&1); rc=$?
 if [ "$rc" -eq 2 ] && [ "$got" = "[ridgunc dump] Error: the file is not there" ]; then ok "a file that is not there is refused, status 2"; else bad "a file that is not there: status $rc, got '$got'"; fi

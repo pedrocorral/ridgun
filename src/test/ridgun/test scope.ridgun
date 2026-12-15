@@ -178,7 +178,7 @@ fn :: e10 => Int
       e10 =  same (declared in (read in [("main.ridgun", "import a\nimport b\nfn :: main => ()\n      main =  ()\n"), ("a.ridgun", "module :: a\nfn :: f Int => Int\n      f x =  x\n"), ("b.ridgun", "module :: b\nfn :: f Int => Int\n      f x =  x\n")]) [Word "main"] [spoken "f", Value]) ["among f _ of a, f _ of b said: this name is declared twice in one tier of the scope: write the module in front of it (ADR-0031 rule 4)"] "e10 one name in two modules of one tier"
 
 fn :: e11 => Int
-      e11 =  same (declared in (read in [("main.ridgun", "import a\nimport b\nfn :: main => ()\n      main =  ()\n"), ("a.ridgun", "module :: a\ntype T = Leaf\n"), ("b.ridgun", "module :: b\ntype U = Leaf\n")]) [Word "main"] [spoken "Leaf"]) ["among Leaf of a, Leaf of b"] "e11 the constructors of two types share a name"
+      e11 =  same (declared in (read in [("main.ridgun", "import a\nimport b\nfn :: main => ()\n      main =  ()\n"), ("a.ridgun", "module :: a\ntype Tree = Leaf\n"), ("b.ridgun", "module :: b\ntype Bush = Leaf\n")]) [Word "main"] [spoken "Leaf"]) ["among Leaf of a, Leaf of b"] "e11 the constructors of two types share a name"
 
 -- ── errors ──────────────────────────────────────────────────
 
@@ -230,7 +230,7 @@ fn :: e21 => Int
       e21 =  same ((operators in (read in plain main) [Word "main"] [Hole, Word "+", Hole]) :: (operators in (read in plain main) [Word "main"] [Word "not", Hole]) :: (operators in (read in plain main) [Word "main"] [Hole, Word "->", Hole])) ["_ + _ of ", "not _ of "] "e21 each operator of the table is a row of the registry by its template; the pipe has none"
 
 fn :: e22 => Int
-      e22 =  same (operators in (read in [("main.ridgun", "type V = V Int\nop :: V + V => V\n      (V a) + (V b) =  V (a + b)\nfn :: main => ()\n      main =  ()\n")]) [Word "main"] [Hole, Word "+", Hole]) ["_ + _ of ", "_ + _ of main"] "e22 an overload of an operator is below the root of the operators too, beside the built-in one: both are seen, of every tier"
+      e22 =  same (operators in (read in [("main.ridgun", "type Vec = Vec Int\nop :: Vec + Vec => Vec\n      (Vec a) + (Vec b) =  Vec (a + b)\nfn :: main => ()\n      main =  ()\n")]) [Word "main"] [Hole, Word "+", Hole]) ["_ + _ of ", "_ + _ of main"] "e22 an overload of an operator is below the root of the operators too, beside the built-in one: both are seen, of every tier"
 
 fn :: many source Int => [(String, String)]
       many source n =  [("main.ridgun", (many imports 1 n "") + "fn :: main => ()\n      main =  ()\n"), ("base.ridgun", "module :: base\nfn :: b Int => Int\n      b x =  x\n")] :: (many files 1 n [])

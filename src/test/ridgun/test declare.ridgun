@@ -17,6 +17,8 @@
 --   errors:     a type declared twice in one module, at the second, with a note at the first
 --               (ADR-0031 rule 6, E84); a clause before any signature; a type that mixes variants
 --               and fields; the clauses of a signature that could not be read say nothing more;
+--               a type or a constructor named with one capital letter, a variable of types,
+--               refused with no row (a name of two characters, a parameter of one letter, kept);
 --   targets:    tests/runtime/run-declare.sh builds these checks for LLVM and for the x86-64 encoder.
 -- Mode `<n>`: a file of n declarations; prints the number of rows it adds (run-declare.sh measures
 -- its growth).
@@ -161,13 +163,16 @@ fn :: unit checks => ()
         e10 = same (added (rows of "swap A with B => (B, A)\nswap x with y =  (y, x)\nfn :: g => Int\n")) ["module prelude in prelude", "module main in main", "fn swap _ with _ in main (2)", "fn g in main (1)"] "a clause at the level of the file joins the signature before it"
         e11 = same (diag texts (rows of "f x =  x\nfn :: g => Int\n")) ["a clause stands before any signature: write `fn :: …` above it (04 stage 3b point 3) @0"] "a clause before any signature"
         e12 = same (added (rows of "type Shape = Dot\nexpand type Shape = Tri Int\ntype Other = Dot | Line\n")) ["module prelude in prelude", "module main in main", "type Shape in main", "ctor Dot in main of Shape", "ctor Tri in main of named Shape", "type Other in main", "ctor Dot in main of Other", "ctor Line in main of Other"] "expand type names its type; two types of one module share a constructor"
-        e18 = same (added (rows of "type P = x: Int, y: Int\ntype Q = x: Int\n")) ["module prelude in prelude", "module main in main", "type P in main", "field x in main of P", "field y in main of P", "ctor P in main of P", "type Q in main", "field x in main of Q", "ctor Q in main of Q"] "a field of two records: two rows, no diagnostic; a record is built by its constructor, the word of its type"
-        e13 = same (diag texts (rows of "type Mixed = A Int | b: Int\n")) ["a type declares variants or fields, not both: this part is of the other kind than the first @21"] "a type that mixes variants and fields"
+        e18 = same (added (rows of "type Pt = x: Int, y: Int\ntype Qt = x: Int\n")) ["module prelude in prelude", "module main in main", "type Pt in main", "field x in main of Pt", "field y in main of Pt", "ctor Pt in main of Pt", "type Qt in main", "field x in main of Qt", "ctor Qt in main of Qt"] "a field of two records: two rows, no diagnostic; a record is built by its constructor, the word of its type"
+        e13 = same (diag texts (rows of "type Mixed = An Int | b: Int\n")) ["a type declares variants or fields, not both: this part is of the other kind than the first @22"] "a type that mixes variants and fields"
         e14 = same (added (rows of "module :: store\nfn :: get => Int\ntype Box = Box Int\nmodule :: main\nfn :: get => Int\ntype Box = Box Int\n")) ["module prelude in prelude", "module main in main", "module store in store", "fn get in store (1)", "type Box in store", "ctor Box in store of Box", "fn get in main (1)", "type Box in main", "ctor Box in main of Box"] "module sections: one name in two modules is two rows, a module line met again is its row"
         e15 = same (added (rows in [("main.ridgun", "import lib/b\nfn :: main => ()\n"), ("lib/b.ridgun", "fn :: b one => Int\n")])) ["module prelude in prelude", "module main in main", "fn main in main (1)", "module b in b", "fn b one in b (1)"] "a file with no module line is the module of its stem (A45), after the entry"
         e16 = same (diag texts (rows of "swap A , => B\nswap x =  x\nfn :: g => Int\n")) [] "the clause after a signature that could not be read says nothing more: the parser said its fault"
         e17 = check ((list len (diag texts (rows of (many source 30 []))))  == 0 and ((rows_next (rows of (many source 30 []))) - (rows_next b)) == 92) "30 types with a constructor and 30 functions: 92 rows with the two modules, no diagnostic"
-        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18)
+        e19 = same (diag texts (rows of "type A = Box Int\ntype Tw = B | Cd Int\n")) ["'A' is one capital letter, a variable of types: a type or a constructor has a name of more letters (FR-COMP-008 point 1) @0", "'B' is one capital letter, a variable of types: a type or a constructor has a name of more letters (FR-COMP-008 point 1) @27"] "a type and a constructor of one capital letter are refused"
+        e20 = same (added (rows of "type A = Box Int\ntype Tw = B | Cd Int\n")) ["module prelude in prelude", "module main in main", "type Tw in main", "ctor Cd in main of Tw"] "a refused type and a refused constructor make no row"
+        e21 = same (added (rows of "type Ab A = Ab A\ntype Bc = X1 | Cd Int\n")) ["module prelude in prelude", "module main in main", "type Ab in main", "ctor Ab in main of Ab", "type Bc in main", "ctor X1 in main of Bc", "ctor Cd in main of Bc"] "names of two characters and a parameter of one letter are not refused"
+        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21)
 
 fn :: report Int => ()
       report 0 =  echo "[PASS] test declare"
