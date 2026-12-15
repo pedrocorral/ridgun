@@ -3,6 +3,12 @@
 -- The printer of 04 stage 2 (front/read/print): S back to text, changing spaces and line breaks and
 -- nothing else. Each check gives a source and the text printed from its S.
 --   result:     a signature and its clauses (`fn ::` at 6, `arch ::` at 8, no kind word at 0);
+--               the columns of FR-TOOL-001 §2 and §3: a slot at the column of the widest of it and
+--               the cells of the clauses, `=` under `=>`, an operator's mark in its column (e27,
+--               e32); a cell past 18 widens nothing, one space after it (e28); one space
+--               everywhere past four holes or column 80 (e29, e30); a head that does not match
+--               keeps one space (e31); the print of the columns printed again is the same (e33,
+--               e34);
 --               spaces made one; a block, options, `||` lines, a bind,
 --               a quota; options on the line of their mark (`=`, `->`), after `->` on the lines after
 --               it, and after the atoms of a row (guards); a type on one line and on the lines after it; a lambda whose body is a
@@ -144,33 +150,41 @@ fn :: main => ()
 fn :: unit checks => ()
       unit checks =
         q = "\""
-        e1 = same (printed "fn :: f Int => Int\n      f x =  x\n      f y =  y\n") "fn :: f Int => Int\n      f x =  x\n      f y =  y\n" "a signature and its clauses"
-        e2 = same (printed "fn ::  f   Int  =>  Int\n   f  x   =   x+1\n") "fn :: f Int => Int\n      f x =  x+1\n" "spaces made one; the clauses under the name; `x+1` touches"
-        e3 = same (printed "fn :: g Int => Int\n      g x =\n          a = x\n          a\n") "fn :: g Int => Int\n      g x =\n        a = x\n        a\n" "a block two columns right of its line"
-        e4 = same (printed "fn :: s Int => Int\n      s n =\n        | n < 0 => 0\n        | otherwise =>\n            n\n") "fn :: s Int => Int\n      s n =\n        | n < 0 => 0\n        | otherwise =>\n          n\n" "options, one a line; a body on the lines after `=>`"
-        e5 = same (printed "-- head\n\nfn :: h Int => Int  -- tail\n      h x =\n        -- own\n        y = x\n\n\n\n        y\n") "-- head\n\nfn :: h Int => Int -- tail\n      h x =\n        -- own\n        y = x\n\n\n        y\n" "a header, a comment after code, a comment line in a block; three blank lines made two"
+        e1 = same (printed "fn :: f Int => Int\n      f x =  x\n      f y =  y\n") "fn :: f Int => Int\n      f x   =  x\n      f y   =  y\n" "a signature and its clauses"
+        e2 = same (printed "fn ::  f   Int  =>  Int\n   f  x   =   x+1\n") "fn :: f Int => Int\n      f x   =  x+1\n" "spaces made one; the clauses under the name; `x+1` touches"
+        e3 = same (printed "fn :: g Int => Int\n      g x =\n          a = x\n          a\n") "fn :: g Int => Int\n      g x   =\n        a = x\n        a\n" "a block two columns right of its line"
+        e4 = same (printed "fn :: s Int => Int\n      s n =\n        | n < 0 => 0\n        | otherwise =>\n            n\n") "fn :: s Int => Int\n      s n   =\n        | n < 0 => 0\n        | otherwise =>\n          n\n" "options, one a line; a body on the lines after `=>`"
+        e5 = same (printed "-- head\n\nfn :: h Int => Int  -- tail\n      h x =\n        -- own\n        y = x\n\n\n\n        y\n") "-- head\n\nfn :: h Int => Int -- tail\n      h x   =\n        -- own\n        y = x\n\n\n        y\n" "a header, a comment after code, a comment line in a block; three blank lines made two"
         e6 = same (printed "type Shape = Circle Int | Square Int Int\ntype Cfg =\n  host: String\n  port: Int\n") "type Shape = Circle Int | Square Int Int\ntype Cfg =\n  host: String\n  port: Int\n" "a type on one line, and its fields on the lines after it"
         e7 = same (printed "type T = A\n       | B Int\n") "type T = A\n       | B Int\n" "variants a line, the `|` under the `=`"
-        e8 = same (printed "fn :: m [Int] => [Int]\n      m xs =  xs map (x =>\n           y = x * 2\n           y + 1)\n") "fn :: m [Int] => [Int]\n      m xs =  xs map (x =>\n        y = x * 2\n        y + 1)\n" "the body of a lambda on the lines after `=>`, inside its group"
-        e9 = same (printed "fn :: k Int => Int\n      k x =  x +\n         1\n") "fn :: k Int => Int\n      k x =  x + 1\n" "a row the source broke over lines is one line"
-        e10 = same (printed "fn :: k Int => Int\n      k x =  x + -- one\n         1\n") "fn :: k Int => Int\n      k x =  x + -- one\n          1\n" "a comment inside a row the source broke: the row goes on four columns right"
-        e11 = same (printed ("fn :: t [Int] => String\n      t xs =  f xs[0] -x (+ _ +) 'raw' " + q + "a {{x}" + q + " [1, 2] (3, 4) (r with n = 1)\n")) ("fn :: t [Int] => String\n      t xs =  f xs[0] -x (+ _ +) 'raw' " + q + "a {{x}" + q + " [1, 2] (3, 4) (r with n = 1)\n") "touching atoms touch; texts, raw texts, masks, indexes, lists, tuples, updates as written"
-        e12 = same (printed "fn :: w Int => Int\n      w x =\n        || f x -> a\n        || g x -> b\n") "fn :: w Int => Int\n      w x =\n        || f x -> a\n        || g x -> b\n" "`||` lines"
-        e13 = same (printed "fn :: v Int => Int\n      v x =\n        with timeout 5 do\n          x\n") "fn :: v Int => Int\n      v x =\n        with timeout 5 do\n          x\n" "a quota and its block"
+        e8 = same (printed "fn :: m [Int] => [Int]\n      m xs =  xs map (x =>\n           y = x * 2\n           y + 1)\n") "fn :: m [Int] => [Int]\n      m xs    =  xs map (x =>\n        y = x * 2\n        y + 1)\n" "the body of a lambda on the lines after `=>`, inside its group"
+        e9 = same (printed "fn :: k Int => Int\n      k x =  x +\n         1\n") "fn :: k Int => Int\n      k x   =  x + 1\n" "a row the source broke over lines is one line"
+        e10 = same (printed "fn :: k Int => Int\n      k x =  x + -- one\n         1\n") "fn :: k Int => Int\n      k x   =  x + -- one\n          1\n" "a comment inside a row the source broke: the row goes on four columns right"
+        e11 = same (printed ("fn :: t [Int] => String\n      t xs =  f xs[0] -x (+ _ +) 'raw' " + q + "a {{x}" + q + " [1, 2] (3, 4) (r with n = 1)\n")) ("fn :: t [Int] => String\n      t xs    =  f xs[0] -x (+ _ +) 'raw' " + q + "a {{x}" + q + " [1, 2] (3, 4) (r with n = 1)\n") "touching atoms touch; texts, raw texts, masks, indexes, lists, tuples, updates as written"
+        e12 = same (printed "fn :: w Int => Int\n      w x =\n        || f x -> a\n        || g x -> b\n") "fn :: w Int => Int\n      w x   =\n        || f x -> a\n        || g x -> b\n" "`||` lines"
+        e13 = same (printed "fn :: v Int => Int\n      v x =\n        with timeout 5 do\n          x\n") "fn :: v Int => Int\n      v x   =\n        with timeout 5 do\n          x\n" "a quota and its block"
         e14 = same (printed "fn :: main => ()\n      main =\n        ag = agent (make point)\n        send 3 to ag\n") "fn :: main => ()\n      main =\n        ag = agent (make point)\n        send 3 to ag\n" "a program with agents"
-        e15 = same (printed "fn :: a Int => Int\n      a x =  -- why\n        x\n") "fn :: a Int => Int\n      a x = -- why\n        x\n" "a comment after `=` that ends its line"
+        e15 = same (printed "fn :: a Int => Int\n      a x =  -- why\n        x\n") "fn :: a Int => Int\n      a x   = -- why\n        x\n" "a comment after `=` that ends its line"
         e16 = same (round trip "fn ::  f   Int  =>  Int\n   f  x   =   x+1 -- c\n\n\n\n-- d\nfn :: g => Int\n      g =  1\n") "" "the round trip of a source with odd spaces and comments"
         e17 = same (round trip "fn :: f Int => Int\n      f x =  x\n") "" "the round trip of a right source"
         e18 = same (printed "") "\n" "an empty file prints one line break"
-        e19 = same (printed "fn :: c Int => Int\n      c j =\n        t = | j > 9 => 9 | otherwise =>  j\n        t\n") "fn :: c Int => Int\n      c j =\n        t = | j > 9 => 9 | otherwise => j\n        t\n" "options on the line of their mark stay on it"
+        e19 = same (printed "fn :: c Int => Int\n      c j =\n        t = | j > 9 => 9 | otherwise =>  j\n        t\n") "fn :: c Int => Int\n      c j   =\n        t = | j > 9 => 9 | otherwise => j\n        t\n" "options on the line of their mark stay on it"
         e20 = same (round trip "fn :: c Int => Int\n      c j =  | j > 9 => 9 | otherwise => j\n") "" "the round trip of options on the line of `=`"
         e21 = same (printed "fn :: d => Int\n      d =  a + b\n        || f 1 -> a\n        || g 2 -> b\n") "fn :: d => Int\n      d =  a + b\n        || f 1 -> a\n        || g 2 -> b\n" "`||` lines after the atoms of a row: on the lines after it"
-        e22 = same (printed "fn :: z Int => String\n      z n =\n        limit = 10\n            | n < limit => 1\n            | otherwise => 2\n") "fn :: z Int => String\n      z n =\n        limit = 10\n          | n < limit => 1\n          | otherwise => 2\n" "guards after the atoms of a bind: two columns right of its line"
-        e23 = same (printed "swap A with B  =>  (B, A)\nswap x with y =  (y, x)\narch :: v Int => Int\n        v x =  x\n") "swap A with B => (B, A)\nswap x with y =  (y, x)\narch :: v Int => Int\n        v x =  x\n" "a signature with no kind word and its clause at column 0; the clauses of `arch ::` at 8"
-        e24 = same (printed "fn :: y Int => [Int]\n      y v =  g (v => (v < 9) -> | True => [v]   | False => [0])\n") "fn :: y Int => [Int]\n      y v =  g (v => (v < 9) -> | True => [v] | False => [0])\n" "options after `->` on its line stay on it"
+        e22 = same (printed "fn :: z Int => String\n      z n =\n        limit = 10\n            | n < limit => 1\n            | otherwise => 2\n") "fn :: z Int => String\n      z n   =\n        limit = 10\n          | n < limit => 1\n          | otherwise => 2\n" "guards after the atoms of a bind: two columns right of its line"
+        e23 = same (printed "swap A with B  =>  (B, A)\nswap x with y =  (y, x)\narch :: v Int => Int\n        v x =  x\n") "swap A with B => (B, A)\nswap x with y =  (y, x)\narch :: v Int => Int\n        v x   =  x\n" "a signature with no kind word and its clause at column 0; the clauses of `arch ::` at 8"
+        e24 = same (printed "fn :: y Int => [Int]\n      y v =  g (v => (v < 9) -> | True => [v]   | False => [0])\n") "fn :: y Int => [Int]\n      y v   =  g (v => (v < 9) -> | True => [v] | False => [0])\n" "options after `->` on its line stay on it"
         e25 = same (round trip "fn :: y Int => Int\n      y v =  v ->\n        | 0 => 1\n        | n => n\n") "" "the round trip of options on the lines after `->`"
         e26 = same (printed "fn :: t => Int\n      t =  g (acc  x => x) (a,b => a)\n") "fn :: t => Int\n      t =  g (acc x => x) (a, b => a)\n" "the parameters of a lambda: one row, or rows told apart by `,`"
-        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26)
+        e27 = same (printed "fn :: pick Int Int => Int\n      pick first y =  y\n      pick (Some v) z =  z\n") "fn :: pick Int      Int => Int\n      pick first    y   =  y\n      pick (Some v) z   =  z\n" "columns (FR-TOOL-001): each slot at the column of the widest of it and the cells of the clauses, `=` under `=>`"
+        e28 = same (printed "fn :: pick Int Int => Int\n      pick (Some (Pair aa bbb)) y =  y\n      pick x y =  y\n") "fn :: pick Int Int => Int\n      pick (Some (Pair aa bbb)) y =  y\n      pick x   y   =  y\n" "a cell wider than 18 widens no column and is followed by one space; the other clauses keep the columns"
+        e29 = same (printed "fn :: sum5 Int Int Int Int Int => Int\n      sum5 a b c d e =  a\n") "fn :: sum5 Int Int Int Int Int => Int\n      sum5 a b c d e =  a\n" "more than four holes: one space everywhere"
+        e30 = same (printed "fn :: f Int => (Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int)\n      f x =  x\n") "fn :: f Int => (Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int)\n      f x =  x\n" "a signature that would end past column 80: one space everywhere"
+        e31 = same (printed "arch :: twice Int => Int\n        twice a =  a + a\n        twice a on x64 =  a shl 1\n") "arch :: twice Int => Int\n        twice a   =  a + a\n        twice a on x64 =  a shl 1\n" "a clause whose head does not match the signature (a variant `on x64`) keeps one space; the one that matches is in the columns"
+        e32 = same (printed "op :: Vec + Vec => Vec\n      (Vec a) + (Vec b) =  Vec (a + b)\n") "op :: Vec     + Vec     => Vec\n      (Vec a) + (Vec b) =  Vec (a + b)\n" "an operator: its mark in its column, written in the clause as in the signature"
+        e33 = same (printed (printed "fn :: pick Int Int => Int\n      pick first y =  y\n      pick (Some v) z =  z\n")) (printed "fn :: pick Int Int => Int\n      pick first y =  y\n      pick (Some v) z =  z\n") "the print of the columns printed again is the same"
+        e34 = same (printed (printed "fn :: pick Int Int => Int\n      pick (Some (Pair aa bbb)) y =  y\n      pick x y =  y\n")) (printed "fn :: pick Int Int => Int\n      pick (Some (Pair aa bbb)) y =  y\n      pick x y =  y\n") "the print of an outlier printed again is the same"
+        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34)
 
 fn :: report Int => ()
       report 0 =  echo "[PASS] test print"

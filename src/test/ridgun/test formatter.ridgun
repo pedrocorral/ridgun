@@ -2,7 +2,8 @@
 -- aspect: result, neighbours, errors, targets
 -- `stable format` (tools/formatter): the print of S (04, what the tools read). Each check gives a
 -- source and what `format ridgun source` gives for it.
---   result:     spaces made one inside a line, a clause at 6, `=` and two spaces before its result;
+--   result:     spaces made one inside a line, a clause at 6, its `=` under the `=>` of its
+--               signature (FR-TOOL-001 §3) and two spaces before its result;
 --               formatted again the text is the same;
 --   neighbours: a header comment and a comment after code stay where they are, three blank lines
 --               are two; a text already in the layout of the print comes back as it is;
@@ -72,9 +73,9 @@ fn :: main => ()
 fn :: unit checks => ()
       unit checks =
         loose = "fn :: f  Int   => Int\n      f   x =   x  +  1\n"
-        tight = "fn :: f Int => Int\n      f x =  x + 1\n"
+        tight = "fn :: f Int => Int\n      f x   =  x + 1\n"
         noted = "-- head\nfn :: g Int => Int   -- the sum\n      g x =\n        x + 2\n\n\n\nfn :: h => Int\n      h =  3\n"
-        noted_out = "-- head\nfn :: g Int => Int -- the sum\n      g x =\n        x + 2\n\n\nfn :: h => Int\n      h =  3\n"
+        noted_out = "-- head\nfn :: g Int => Int -- the sum\n      g x   =\n        x + 2\n\n\nfn :: h => Int\n      h =  3\n"
         open = format ridgun source "fn :: k Int => Int\n      k x =  (x + 1\n"
         e1 = same (formatted loose) tight "spaces made one"
         e2 = same (formatted (formatted loose)) tight "formatted again"

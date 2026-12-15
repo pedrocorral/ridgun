@@ -5,7 +5,9 @@
 -- literal and text is written with the bytes of its span; the structure of S places the lines (an
 -- item at column 0, the clauses of `fn ::` at 6, a block two columns right of its line, one option
 -- or statement a line); inside a line two atoms that touch in the source touch, any other two have
--- one space. A row the source broke over lines is one line. The comments are put back by span:
+-- one space, but in the columns of a signature and its clauses (FR-TOOL-001 §2 and §3): each slot
+-- of the signature and each atom of a clause head under it at the column of its slot, `=>` and the
+-- `=` of each clause at one column. A row the source broke over lines is one line. The comments are put back by span:
 -- after the code of their line, or on a line of their own before what follows them. A blank line
 -- of the source between two lines of the print stays.
 -- Two passes, each linear: the walk of S gives the pieces in their order; the writer places the
@@ -25,6 +27,11 @@ import front.read.layout
 -- at. A piece of bytes or of text is True when it opens: a mark that asks for a body, `(` or `[`,
 -- after which the layout reads `|` and `||` as a list inside the line.
 type Piece = Bytes Span Bool | Mark String Bool | Gap | Line Int Int
+
+-- The columns of a signature and its clauses (FR-TOOL-001 §2 and §3): the slots of the signature,
+-- each with the pieces it prints and their width; the column of each slot; the column of `=>` and
+-- of the `=` of each clause whose head matches the signature.
+type Columns = cols_slots: [([Piece], Int)], cols_starts: [Int], cols_arrow: Int
 
 -- What the last piece written is, the spaces between atoms passed over.
 type Before = OnNewLine | AfterOpener | AfterCode
@@ -86,14 +93,236 @@ fn :: p item String SItem Int [Piece] => [Piece]
         k ->
           | SSignature kind slots result nested =>
             under = col + (str len (kind prefix kind))
-            typed = p types result "" (mark " => " (p slots slots "" (mark (kind prefix kind) lined)))
-            p items src nested under typed
+            headed = mark (kind prefix kind) lined
+            (group columns src under slots result nested) ->
+              | Some cs => p clauses src nested under cs slots (p types result "" (mark "=> " (p celled (cols_slots cs) (later starts (cols_starts cs)) (cols_arrow cs) under headed)))
+              | Nothing => p items src nested under (p types result "" (mark " => " (p slots slots "" headed)))
           | SClause head b => p expression src b col (opener " =  " (p expression src head col lined))
           | STypeDecl words name params parts => p type decl src at (str join (words :: ["type", name] :: params) " ") parts col lined
           | SImport _ _ => put (Bytes at False) lined
           | SExport _ => put (Bytes at False) lined
           | SModule _ => put (Bytes at False) lined
           | SItemError _ => put (Bytes at False) lined
+
+-- ── The columns of a signature and its clauses (FR-TOOL-001 §2 and §3) ──
+-- A cell is what the print writes between two gaps: a slot of the signature, the atoms of a clause
+-- head that touch in the source. Its width is that of its pieces, read from the same walk that
+-- writes them. The column of slot i is the first column plus the widths before it, one space after
+-- each; a width is the widest of the slot and of the cells of the clauses that match it, but a cell
+-- wider than `outlier width` widens nothing and is followed by one space. `=>` and the `=` of each
+-- clause that matches stand one column after the last slot; nothing is lined up (one space
+-- everywhere) for more than `most holes` holes, or a signature that would end past `widest line`.
+
+fn :: outlier width => Int
+      outlier width =  18
+
+fn :: most holes => Int
+      most holes =  4
+
+fn :: widest line => Int
+      widest line =  80
+
+fn :: group columns String Int [SSlot] [SType] [SItem] => Maybe Columns
+      group columns src under slots result nested =  (paired slots src slots []) ->
+        | Some own =>
+          ws = clause widths src slots nested under (widths of own [])
+          arrow = column end ws under
+          (pieces width src (p types result "" []) 0) ->
+            | Some rw => fitted (Columns own (column starts ws under []) arrow) ((holes of slots 0) <= (most holes) and (arrow + 3 + rw) <= (widest line))
+            | Nothing => Nothing
+        | Nothing => Nothing
+
+fn :: fitted Columns Bool => Maybe Columns
+      fitted cs True =  Some cs
+      fitted _ False =  Nothing
+
+-- The slots with the pieces each prints and their width; nothing when one breaks a line.
+fn :: paired slots String [SSlot] [([Piece], Int)] => Maybe [([Piece], Int)]
+      paired slots _ [] acc =  Some (list reverse acc)
+      paired slots src (s:ss) acc =
+        ps = p slot s []
+        (pieces width src ps 0) ->
+          | Some w => paired slots src ss ([(ps, w)] :: acc)
+          | Nothing => Nothing
+
+fn :: widths of [([Piece], Int)] [Int] => [Int]
+      widths of [] acc =  list reverse acc
+      widths of ((_, w):cs) acc =  widths of cs ([w] :: acc)
+
+-- The columns the pieces take on one line; nothing for a line break.
+fn :: pieces width String [Piece] Int => Maybe Int
+      pieces width _ [] n =  Some n
+      pieces width src ((Bytes at _):ps) n =
+        | (breaks between src (span_from at) (span_to at)) > 0 => Nothing
+        | otherwise => pieces width src ps (n + (span_to at) - (span_from at))
+      pieces width src ((Mark m _):ps) n =  pieces width src ps (n + (str len m))
+      pieces width src (Gap:ps) n =  pieces width src ps (n + 1)
+      pieces width _ ((Line _ _):_) _ =  Nothing
+
+fn :: holes of [SSlot] Int => Int
+      holes of [] n =  n
+      holes of ((SlotType _):ss) n =  holes of ss (n + 1)
+      holes of ((SlotWord _ _):ss) n =  holes of ss n
+      holes of ((SlotNumber _ _):ss) n =  holes of ss n
+      holes of ((SlotMark _ _):ss) n =  holes of ss n
+
+-- The widths of the slots widened by the clause heads that match them.
+fn :: clause widths String [SSlot] [SItem] Int [Int] => [Int]
+      clause widths _ _ [] _ ws =  ws
+      clause widths src slots (i:is) col ws =  clause widths src slots is col (item widths src slots i col ws)
+
+fn :: item widths String [SSlot] SItem Int [Int] => [Int]
+      item widths src slots (SItem _ k) col ws =  k ->
+        | SClause head _ => (aligned cells src slots head col) ->
+          | Some cells => widest ws (widths of cells []) []
+          | Nothing => ws
+        | SSignature _ _ _ _ => ws
+        | STypeDecl _ _ _ _ => ws
+        | SImport _ _ => ws
+        | SExport _ => ws
+        | SModule _ => ws
+        | SItemError _ => ws
+
+fn :: widest [Int] [Int] [Int] => [Int]
+      widest [] _ acc =  list reverse acc
+      widest (w:ws) [] acc =  widest ws [] ([w] :: acc)
+      widest (w:ws) (c:cs) acc =
+        | c > outlier width => widest ws cs ([w] :: acc)
+        | c > w => widest ws cs ([c] :: acc)
+        | otherwise => widest ws cs ([w] :: acc)
+
+fn :: column starts [Int] Int [Int] => [Int]
+      column starts [] _ acc =  list reverse acc
+      column starts (w:ws) c acc =  column starts ws (c + w + 1) ([c] :: acc)
+
+fn :: column end [Int] Int => Int
+      column end [] c =  c
+      column end (w:ws) c =  column end ws (c + w + 1)
+
+fn :: later starts [Int] => [Int]
+      later starts [] =  []
+      later starts (_:cs) =  cs
+
+-- The cells of a clause head with their widths, when the head matches the signature: as many cells
+-- as slots, each word, number and mark of the name written in its cell.
+fn :: aligned cells String [SSlot] SExpr Int => Maybe [([Piece], Int)]
+      aligned cells src slots head col =
+        atoms = touching cells (head atoms head) [] []
+        | head matches src slots atoms => paired cells src atoms col []
+        | otherwise => Nothing
+
+fn :: paired cells String [[SExpr]] Int [([Piece], Int)] => Maybe [([Piece], Int)]
+      paired cells _ [] _ acc =  Some (list reverse acc)
+      paired cells src (c:cs) col acc =
+        ps = cell pieces src c col []
+        (pieces width src ps 0) ->
+          | Some w => paired cells src cs col ([(ps, w)] :: acc)
+          | Nothing => Nothing
+
+fn :: cell pieces String [SExpr] Int [Piece] => [Piece]
+      cell pieces _ [] _ acc =  acc
+      cell pieces src (x:xs) col acc =  cell pieces src xs col (p atom src x col "(" ")" acc)
+
+-- The atoms of a head: those of its row, or the head alone.
+fn :: head atoms SExpr => [SExpr]
+      head atoms x =  (sx_is x) ->
+        | SRow items => items
+        | SLit _ => [x]
+        | SText _ => [x]
+        | SWord _ => [x]
+        | SName _ => [x]
+        | SMark _ => [x]
+        | SMask _ => [x]
+        | SError _ => [x]
+        | SParen _ => [x]
+        | STuple _ => [x]
+        | SList _ => [x]
+        | SLambda _ _ => [x]
+        | SIndex _ _ => [x]
+        | SBlock _ => [x]
+        | SArms _ => [x]
+        | SPar _ => [x]
+        | SBind _ _ => [x]
+        | SWith _ _ => [x]
+        | SQuota _ _ => [x]
+
+-- The atoms in cells: those that touch in the source in one. The cell in hand is kept last atom
+-- first.
+fn :: touching cells [SExpr] [SExpr] [[SExpr]] => [[SExpr]]
+      touching cells [] cell acc =  list reverse (cell closed cell acc)
+      touching cells (x:xs) [] acc =  touching cells xs [x] acc
+      touching cells (x:xs) (y:ys) acc =
+        | (span_to (sx_at y)) == (span_from (sx_at x)) => touching cells xs ([x] :: [y] :: ys) acc
+        | otherwise => touching cells xs [x] (cell closed (y:ys) acc)
+
+fn :: cell closed [SExpr] [[SExpr]] => [[SExpr]]
+      cell closed [] acc =  acc
+      cell closed c acc =  [list reverse c] :: acc
+
+fn :: head matches String [SSlot] [[SExpr]] => Bool
+      head matches _ [] [] =  True
+      head matches _ [] (_:_) =  False
+      head matches _ (_:_) [] =  False
+      head matches src (s:ss) (c:cs) =  (slot fits src s c) and (head matches src ss cs)
+
+-- A word, a number or a mark of the name is written in its cell as in the signature; a type
+-- takes any cell.
+fn :: slot fits String SSlot [SExpr] => Bool
+      slot fits src s c =  s ->
+        | SlotWord at _ => (cell source src c) == (source between src (span_from at) (span_to at))
+        | SlotNumber at _ => (cell source src c) == (source between src (span_from at) (span_to at))
+        | SlotMark at _ => (cell source src c) == (source between src (span_from at) (span_to at))
+        | SlotType _ => True
+
+fn :: cell source String [SExpr] => String
+      cell source _ [] =  ""
+      cell source src (x:xs) =  source between src (span_from (sx_at x)) (span_to (sx_at (last atom x xs)))
+
+fn :: last atom SExpr [SExpr] => SExpr
+      last atom x [] =  x
+      last atom _ (y:ys) =  last atom y ys
+
+-- Cells at their columns: the first where the line has it, each other at its column or one space
+-- after the cell before when that one is wider (a cell past the columns too); then the column of
+-- `=>` or `=`, the same way.
+fn :: p celled [([Piece], Int)] [Int] Int Int [Piece] => [Piece]
+      p celled [] _ arrow at acc =  pad to arrow at acc
+      p celled ((ps, w):cs) starts arrow at acc =  p padded cells cs starts arrow (at + w) (ps :: acc)
+
+fn :: p padded cells [([Piece], Int)] [Int] Int Int [Piece] => [Piece]
+      p padded cells [] _ arrow at acc =  pad to arrow at acc
+      p padded cells ((ps, w):cs) [] arrow at acc =  p padded cells cs [] arrow (at + 1 + w) (ps :: (pad to (at + 1) at acc))
+      p padded cells ((ps, w):cs) (s:ss) arrow at acc =
+        placed = column at s at
+        p padded cells cs ss arrow (placed + w) (ps :: (pad to placed at acc))
+
+fn :: column at Int Int => Int
+      column at s at =
+        | s > at => s
+        | otherwise => at + 1
+
+fn :: pad to Int Int [Piece] => [Piece]
+      pad to target at acc =
+        | target > at => mark (indent (target - at)) acc
+        | otherwise => mark " " acc
+
+-- The clauses of a signature with its columns: a clause whose head matches at them, any other item
+-- as it is.
+fn :: p clauses String [SItem] Int Columns [SSlot] [Piece] => [Piece]
+      p clauses _ [] _ _ _ acc =  acc
+      p clauses src (i:is) col cs slots acc =  p clauses src is col cs slots (p clause at src i col cs slots acc)
+
+fn :: p clause at String SItem Int Columns [SSlot] [Piece] => [Piece]
+      p clause at src (SItem at k) col cs slots acc =  k ->
+        | SClause head b => (aligned cells src slots head col) ->
+          | Some cells => p expression src b col (opener "=  " (p celled cells (later starts (cols_starts cs)) (cols_arrow cs) col (put (Line col (span_from at)) acc)))
+          | Nothing => p item src (SItem at k) col acc
+        | SSignature _ _ _ _ => p item src (SItem at k) col acc
+        | STypeDecl _ _ _ _ => p item src (SItem at k) col acc
+        | SImport _ _ => p item src (SItem at k) col acc
+        | SExport _ => p item src (SItem at k) col acc
+        | SModule _ => p item src (SItem at k) col acc
+        | SItemError _ => p item src (SItem at k) col acc
 
 fn :: kind prefix SigKind => String
       kind prefix kind =  (sig kind word kind) ->

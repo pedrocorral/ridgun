@@ -16,9 +16,10 @@
 #     `dependencies` (it added a second one); without a declaration it writes one, with real
 #     line ends (it wrote the two characters `\n`);
 #   - the help lists every command and flag; `--target` with nothing after it says so;
-#   - `stable format` writes the print of S and a second run changes nothing; it keeps a body line
+#   - `stable format` writes the print of S, in the columns of FR-TOOL-001 §2 and §3 (1.1.68.90,
+#     FINDINGS E126), and a second run changes nothing; it keeps a body line
 #     that starts like a clause head in the body (FINDINGS E26); a file that does not read is left
-#     as it is, its diagnostics said, and the run ends with status 1 (1.1.68.58, ASSUMPTIONS A38);
+#     as it is, its diagnostics said, and the run ends with status 1 (1.1.68.58);
 #   - `stable add` of a package already there keeps one, and a task of two words takes the words typed
 #     after its name;
 #   - every value comes from `ridgunc values` (FR-TOOL-007, TS-TOOL-007): values on the next line, a
@@ -293,8 +294,9 @@ if [ "$top" -gt 0 ] && [ "$top" -le 524288 ]; then ok "ridgunc values on parser.
 
 # result: `stable format` is the print of S (04, what the tools read): one space between two atoms
 # that do not touch, a clause at 6 (8 under `arch ::` and `idem ::`), a block two columns right of
-# its line; the columns the formatter of 1.1.68.57 lined up are gone (ASSUMPTIONS A38). A second
-# run changes nothing.
+# its line, and the columns of FR-TOOL-001 §2 and §3: each slot of a signature and each cell of a
+# clause head that matches it at one column, `=` under `=>`; a clause that does not match (the
+# variant `on x64`) keeps one space. A second run changes nothing.
 cat > fmt.ridgun <<'EOF'
 arch :: twice Tensor[U32 * 4] => Tensor[U32 * 4]
         twice a        =  a_i + a_i
@@ -312,17 +314,17 @@ fn :: total [Int] => Int
 EOF
 cat > fmt.want <<'EOF'
 arch :: twice Tensor[U32 * 4] => Tensor[U32 * 4]
-        twice a =  a_i + a_i
+        twice a               =  a_i + a_i
         twice a on x64 =  a_i shl 1
 
 idem :: binomial Int Int => Int
-        binomial n k =
+        binomial n   k   =
           | k == 0 => 1
           | k == n => 1
           | otherwise => (binomial (n - 1) (k - 1)) + (binomial (n - 1) k)
 
 fn :: total [Int] => Int
-      total xs =
+      total xs    =
         xs -> map (x => x * 2) -> sum
 EOF
 timeout 120 stable format fmt.ridgun > fmt1.txt 2>&1; rc1=$?
