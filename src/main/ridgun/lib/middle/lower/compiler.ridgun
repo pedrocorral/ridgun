@@ -1700,34 +1700,44 @@ fn :: prim type tag id String       => Int
       prim type tag id _            =  0
 
 -- ── OPT-023: a name gives its value at its last mention ──
--- `MoveAt cands locals after`: the names the clause binds once and owns (`cands`), the names it binds
--- (`locals`), and how many times each name is mentioned after the mention in hand, in the order the
--- code runs (`after`). A candidate gives its value away at a mention that takes a value when no
+-- `MoveAt cands locals after own weight`: the names the clause binds once and owns (`cands`), the
+-- names it binds (`locals`), and how many times each name is mentioned after the mention in hand, in
+-- the order the code runs (`after`); of those, the mentions put since the start of the innermost
+-- branch of a guard (`own`), and how many changes were made to `own` (`weight`, at least the size of
+-- `own`). A candidate gives its value away at a mention that takes a value when no
 -- mention follows it: nothing reads the name again, so its clone and its drop are one move.
 -- The order is the one the lowering follows: the statements of a block one after the other, a
 -- condition before its branch (the conditions after it do not run when the branch does), the
 -- computed arguments of a call left to right with its plain locals in their place or after them
 -- (`move computed back`, `move plain`), then the callee and the locals a borrowing callee reads in place
 -- (`NPeekSlot`) while it runs, the left operand of `::` before the right one.
-type RMoveAt = MoveAt (KeyMap String Bool) (KeyMap String Bool) (KeyMap String Int)
+type RMoveAt = MoveAt (KeyMap String Bool) (KeyMap String Bool) (KeyMap String Int) (KeyMap String Int) Int
 
+-- The mentions of the expressions put in the count.
 fn :: move after RMoveAt [RExpr] => RMoveAt
-      move after (MoveAt c l after) es =  MoveAt c l (move count uses es after)
+      move after at es =  (move mentions es []) fold (acc u => move count shift acc u 1) at
+
+-- One name more (`d` 1) or less (`d` -1) in the count and in the mentions of the branch.
+fn :: move count shift RMoveAt String Int => RMoveAt
+      move count shift (MoveAt c l after own n) u d =  MoveAt c l (move shift after u d) (move shift own u d) (n + 1)
+
+fn :: move shift (KeyMap String Int) String Int => KeyMap String Int
+      move shift m u d =  str int map insert m u ((non neg int (str int map lookup m u)) + d)
 
 fn :: move locals RMoveAt => KeyMap String Bool
-      move locals (MoveAt _ l _) =  l
+      move locals (MoveAt _ l _ _ _) =  l
 
 -- True when the name gives its value away at the mention in hand.
 fn :: move gives String RMoveAt => Bool
-      move gives u (MoveAt c _ after) =  (name set has c u) and (str int map lookup after u) < 1
+      move gives u (MoveAt c _ after _ _) =  (name set has c u) and (str int map lookup after u) < 1
 
 -- A fused expression reads its leaves together: a leaf gives its value when its name is no other
 -- leaf and nothing after reads it (the count holds the leaves and what follows).
 fn :: move fuse leaves [RExpr] RMoveAt [RExpr] => [RExpr]
       move fuse leaves [] _ acc =  acc
-      move fuse leaves (leaf:ls) (MoveAt c l seen) acc =  leaf ->
-        | EVar u and (name set has c u) and (str int map lookup seen u) == 1 => move fuse leaves ls (MoveAt c l seen) (acc :: [EForm FMove [EVar u]])
-        | otherwise => move fuse leaves ls (MoveAt c l seen) (acc :: [leaf])
+      move fuse leaves (leaf:ls) at acc =  leaf ->
+        | EVar u and move alone gives u at => move fuse leaves ls at (acc :: [EForm FMove [EVar u]])
+        | otherwise => move fuse leaves ls at (acc :: [leaf])
 
 -- The borrow mask of a call that keeps its arguments, -1 for one that does not: a function of the
 -- program called with all its arguments (its mask) or with fewer (the closure keeps them all: 0), a
@@ -1755,11 +1765,11 @@ fn :: move own RExpr RMoveAt RFnFacts => RExpr RMoveAt
         | otherwise => move expr e at fam
 
 fn :: move note RMoveAt String => RMoveAt
-      move note (MoveAt c l after) u =  MoveAt c l (move bump after u)
+      move note at u =  move count shift at u 1
 
 fn :: move unnote RMoveAt [RExpr] => RMoveAt
       move unnote at [] =  at
-      move unnote (MoveAt c l after) ((EVar u):es) =  move unnote (MoveAt c l (str int map insert after u ((str int map lookup after u) - 1))) es
+      move unnote at ((EVar u):es) =  move unnote (move count shift at u (-1)) es
       move unnote at (_:es) =  move unnote at es
 
 -- The computed arguments of a call or items of a tuple, the last first: each sees the plain locals
@@ -1803,7 +1813,7 @@ fn :: move plain [RExpr] Int Int RMoveAt RMoveAt => [RExpr]
 
 -- True when the name is a candidate mentioned once in what the count holds: the mention in hand.
 fn :: move alone gives String RMoveAt => Bool
-      move alone gives u (MoveAt c _ seen) =  (name set has c u) and (str int map lookup seen u) == 1
+      move alone gives u (MoveAt c _ seen _ _) =  (name set has c u) and (str int map lookup seen u) == 1
 
 fn :: move plain args [RExpr] => [RExpr]
       move plain args args =  args filter (| EVar _ => True | otherwise => False)
@@ -1862,17 +1872,17 @@ fn :: move expr RExpr RMoveAt RFnFacts => RExpr RMoveAt
       move expr e at _ =  (e, move after at [e])
 
 fn :: move bump (KeyMap String Int) String => KeyMap String Int
-      move bump m n =  str int map insert m n (1 + (non neg int (str int map lookup m n)))
+      move bump m n =  move shift m n 1
 
-fn :: move count use RExpr (KeyMap String Int) => KeyMap String Int
-      move count use (EVar n) m =  move bump m n
-      move count use (ECall f args) m =  move count uses args (move bump m f)
-      move count use e m =  move count uses (expr kids e) m
+-- The names each expression mentions (as a variable, or called), each mention once.
+fn :: move mentions [RExpr] [String] => [String]
+      move mentions [] acc =  acc
+      move mentions (e:es) acc =  move mentions es (move named in e acc)
 
--- How many times each name is mentioned (as a variable, or called) in the expressions.
-fn :: move count uses [RExpr] (KeyMap String Int) => KeyMap String Int
-      move count uses [] m =  m
-      move count uses (e:es) m =  move count uses es (move count use e m)
+fn :: move named in RExpr [String] => [String]
+      move named in (EVar n) acc =  [n] :: acc
+      move named in (ECall f args) acc =  move mentions args ([f] :: acc)
+      move named in e acc =  move mentions (expr kids e) acc
 
 fn :: move count binder stmts [RStmt] (KeyMap String Int) => KeyMap String Int
       move count binder stmts [] m =  m
@@ -1977,23 +1987,69 @@ fn :: move stmts back [RStmt] RMoveAt RFnFacts => [RStmt] RMoveAt
         ([moved] :: rest, at_st)
 
 -- A body: the statements of a block in order, the branch of each guard after its condition, the
--- body after its `|| e -> name` lines before the values of those lines are read. The branches of a guard are taken one at a time,
--- each with what follows the guard. The count a guard gives is that of its whole text, taken at the
--- guard, so a mention is counted once for each guard around it.
+-- body after its `|| e -> name` lines before the values of those lines are read. The branches of a
+-- guard are taken one at a time, each with what follows the guard. The count a guard gives is the
+-- sum of its branches (`move joined`) and its conditions, each mention counted once
+-- (FR-COMP-047 point 11).
 fn :: move body RExpr RMoveAt RFnFacts => RExpr RMoveAt
       move body (EBlock stmts) at fam =
         moved, at_stmts = move stmts back stmts at fam
         (EBlock moved, at_stmts)
-      move body (EGuard gs) at fam =  (EGuard (gs map (| GuardBranch c b => GuardBranch c (move branch b at fam))), move after at [EGuard gs])
+      move body (EGuard gs) at fam =
+        moved, counts = move guard branches gs at fam
+        (EGuard moved, move after (move joined at counts) (guard conditions gs []))
       move body (EWhere b binds) at fam =
         moved, at_b = move body b (move after at (binds map (| WhereBind e _ _ => e))) fam
         (EWhere moved binds, at_b)
       move body e at fam =  move expr e at fam
 
--- The body of one branch, with what follows the guard.
-fn :: move branch RExpr RMoveAt RFnFacts => RExpr
-      move branch b at fam =
-        moved, _ = move body b at fam
+-- The body of one branch, with what follows the guard: its moves, and the count after the guard
+-- with its mentions, which it holds apart too.
+fn :: move branch RExpr RMoveAt RFnFacts => RExpr RMoveAt
+      move branch b (MoveAt c l after _ _) fam =  move body b (MoveAt c l after MapEmpty 0) fam
+
+-- The branches of a guard, each with what follows the guard.
+fn :: move guard branches [RGuard] RMoveAt RFnFacts => [RGuard] [RMoveAt]
+      move guard branches [] _ _ =  ([], [])
+      move guard branches ((GuardBranch c b):gs) at fam =
+        rest, counts = move guard branches gs at fam
+        moved, count = move branch b at fam
+        ([GuardBranch c moved] :: rest, [count] :: counts)
+
+-- The conditions of a guard.
+fn :: guard conditions [RGuard] [RExpr] => [RExpr]
+      guard conditions [] acc =  acc
+      guard conditions ((GuardBranch c _):gs) acc =  guard conditions gs ([c] :: acc)
+
+-- The count after a guard from the counts of its branches: each holds what follows the guard and its
+-- own mentions, so two are one by putting the mentions of the lighter into the heavier. A mention is
+-- put again only into a count at least twice as heavy as the one it leaves, a logarithm of times in
+-- all (FR-COMP-047 point 11). The mentions of the guard are then joined to those of the branch
+-- around it, the lighter into the heavier.
+fn :: move joined RMoveAt [RMoveAt] => RMoveAt
+      move joined at [] =  at
+      move joined (MoveAt _ _ _ own n) (m:ms) =  move around (ms fold (acc x => move two branches acc x) m) own n
+
+fn :: move two branches RMoveAt RMoveAt => RMoveAt
+      move two branches (MoveAt c l a1 o1 n1) (MoveAt _ _ a2 o2 n2) =
+        | n1 < n2 => MoveAt c l (move put counts o1 a2) (move put counts o1 o2) (n1 + n2)
+        | otherwise => MoveAt c l (move put counts o2 a1) (move put counts o2 o1) (n1 + n2)
+
+fn :: move around RMoveAt (KeyMap String Int) Int => RMoveAt
+      move around (MoveAt c l a o n) outer m =
+        | n < m => MoveAt c l a (move put counts o outer) (n + m)
+        | otherwise => MoveAt c l a (move put counts outer o) (n + m)
+
+-- The counts of the first map added to those of the second.
+fn :: move put counts (KeyMap String Int) (KeyMap String Int) => KeyMap String Int
+      move put counts small big =  (key map pairs small) fold (acc p => move add pair acc p) big
+
+fn :: move add pair (KeyMap String Int) (String, Int) => KeyMap String Int
+      move add pair m (u, d) =  move shift m u d
+
+fn :: move clause branch RExpr RMoveAt RFnFacts => RExpr
+      move clause branch b at fam =
+        moved, _ = move branch b at fam
         moved
 
 fn :: move last case RFnCase String RFnFacts => RFnCase
@@ -2004,8 +2060,8 @@ fn :: move last case RFnCase String RFnFacts => RFnCase
         lets = move let names everything []
         cands = (lets :: (move owned params pats 0 mask [])) :: (move part names pats [])
         locals = name set of (lets :: (collect pat list vars pats [])) MapEmpty
-        at = MoveAt (move bound once cands binders MapEmpty) locals MapEmpty
-        FnCase pats (guards map (| GuardBranch c b => GuardBranch c (move branch b at fam))) (move branch body at fam)
+        at = MoveAt (move bound once cands binders MapEmpty) locals MapEmpty MapEmpty 0
+        FnCase pats (guards map (| GuardBranch c b => GuardBranch c (move clause branch b at fam))) (move clause branch body at fam)
 
 -- ── Tensor element access by element kind (FR-COMP-020) ──────
 -- The type checker reports the element kind of each tensor variable

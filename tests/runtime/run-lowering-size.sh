@@ -1,13 +1,19 @@
 #!/bin/sh
 # @tests TS-COMP-013
-# aspect: speed, result, memory
+# aspect: speed, result, memory, neighbours
 # The time to lower a program grows with its size, not with its square, for three shapes that
 # tests/runtime/run-build-time.sh does not have:
 #   - one function with a long block: N and 2N statements, each binds a name from the one before;
 #   - many record fields: N and 2N fields, four to a record, every name different;
 #   - one function with a block of 800 and 1600 calls, each binding a name, all added at the end.
 #   - one `::` chain of N and 2N parts, and one call nested N and 2N deep, each giving its list to
-#     the next: the moves of OPT-023 walk each once.
+#     the next: the moves of OPT-023 walk each once;
+#   - guards nested N and 2N deep, each with a branch that adds 200 mentions (LLVM spends minutes
+#     on one function of 60 000 operations): the count of a guard is the
+#     sum of its branches, each mention counted once (FR-COMP-047 point 11).
+# Beside them, a value a guard gives to a name in a block, with a list each branch gives to `::`
+# and the block reads after the guard: no branch takes the list, and the program prints the sum
+# for each of its three branches.
 # For each shape the build of n, 2n and 3n grows as n or n log n (tests/runtime/growth.sh: the
 # second step under 1.2 times the first), in the instructions of the compiler from one n and in its
 # peak resident memory from another, larger; the program of 2n prints the right value, and the
@@ -99,6 +105,23 @@ gen_nest() {
   }' > "$2"
 }
 
+# gen_guards <n> <file>: g is n guards nested, the guard of depth i with the branch `x > i` and
+# an `otherwise` that adds i and 200 mentions of x; main prints g 1
+gen_guards() {
+  awk -v n="$1" 'BEGIN {
+    items = "x"
+    for (j = 1; j < 200; j++) items = items " + x"
+    print "fn :: g Int => Int"
+    print "      g x ="
+    for (i = 0; i < n; i++) printf "%" (8 + 2 * i) "s| x > %d =>\n", "", i
+    printf "%" (8 + 2 * n) "sx\n", ""
+    for (i = n - 1; i >= 0; i--) printf "%" (8 + 2 * i) "s| otherwise => %d + %s\n", "", i, items
+    print ""
+    print "fn :: main => ()"
+    print "      main =  echo (g 1)"
+  }' > "$2"
+}
+
 # gen_calls <n> <file>: total is one block of n statements s<i> = g <i>, then their sum
 gen_calls() {
   awk -v n="$1" 'BEGIN {
@@ -162,7 +185,34 @@ fi
 # 1.1.68.31), which a bound of 3 times plus 300 ms let pass at 1000 and 2000 (FINDINGS B38).
 shape "a chain of ::" gen_chain 2000 2000 4001
 shape "a call nested deep" gen_nest 2000 2000 4001
+# Up to 1.1.68.84 the count of a guard was its whole text, taken again at every guard around it:
+# a body of guards nested d deep cost d times its size (FINDINGS E119).
+shape "guards nested deep" gen_guards 20 30 201
+
+cat > "$tmp/branches.ridgun" <<'SHEND'
+fn :: g [Int] Int => Int
+      g xs x =
+        n =
+          | x > 0 => list len (xs :: [x])
+          | otherwise =>
+            | x > 0 - 5 => list len (xs :: [x, x])
+            | otherwise => list len (xs :: [x, x, x])
+        n + (list len xs)
+
+fn :: main => ()
+      main =
+        echo (g [1, 2] 3)
+        echo (g [1, 2] 0)
+        echo (g [1, 2] (0 - 9))
+SHEND
+out=$(cd "$tmp" && RIDGUN_NO_CACHE=1 timeout 120 "$ridgunc" build branches.ridgun -o branches.x --quiet 2>&1 && timeout 30 ./branches.x 2>&1)
+if [ "$out" = "$(printf '5\n6\n7')" ]; then
+  echo "ok    lowering size, a list read in every branch of a guard and after it: 5, 6 and 7"
+else
+  echo "FAIL  lowering size, a list read in every branch of a guard and after it: '$(printf %s "$out" | head -c 300)', not 5, 6 and 7"
+  failed=1
+fi
 
 cd /
-[ "$failed" -eq 0 ] && echo "the lowering time grows with the size of the block, with the number of fields, with the calls of a block and with the depth of a chain"
+[ "$failed" -eq 0 ] && echo "the lowering time grows with the size of the block, with the number of fields, with the calls of a block, with the depth of a chain and with the depth of guards"
 exit "$failed"
