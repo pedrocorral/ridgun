@@ -38,7 +38,7 @@ RIDGUN_NO_CACHE=1 timeout 600 "$ridgunc" build "src/test/ridgun/test declare sou
 if [ -x "$tmp/sources" ]; then
   find tests/cases src/test/ridgun src/main/ridgun -name '*.ridgun' | sort | tr '\n' '\0' | timeout 1800 xargs -0 -n 50 "$tmp/sources" > "$tmp/sources.txt" 2>&1
   n=$(grep -c '^rows ' "$tmp/sources.txt")
-  grep '^said ' "$tmp/sources.txt" | awk '{print $2}' | sort -u > "$tmp/said.txt"
+  grep '^said ' "$tmp/sources.txt" | sed -E 's/^said ([^:]*) file [0-9]+ at [0-9]+:.*/\1/' | sort -u > "$tmp/said.txt"
   : > "$tmp/faults.txt"
   while IFS= read -r p; do
     if grep -q 'expect-build-error' "$p"; then continue; fi

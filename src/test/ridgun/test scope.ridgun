@@ -4,6 +4,9 @@
 -- the files of a world made of a map of paths to texts, through stage 3b (test declare.ridgun):
 --   (the outlook of `export`: a cycle of exports, a module two imports offer, a module imported
 --   and offered, which keeps the nearer tier: e23, e24, e25)
+--   (ADR-0028 rule 2, a name led by the word of a module the section sees: an import, its own
+--   module, an alias, after the first operand of an operator, said; none for a module not seen,
+--   a module word after the first, or the module word alone: e26 to e31)
 --   result:     `readings` from the first item: the words of a name and its operands in their
 --               places, the subject form (`x add to y`), a name written whole as an operand, every
 --               reading of a row (the longer and the shorter); the tiers of a section: its own
@@ -310,6 +313,24 @@ fn :: e24 => Int
 fn :: e25 => Int
       e25 =  same (declared in (read in [("main.ridgun", "import a\nimport b\nfn :: main => ()\n      main =  ()\n"), ("a.ridgun", "module :: a\nimport b\nimport d\nexport b\nexport d\n"), ("b.ridgun", "module :: b\nfn :: g Int => Int\n      g x =  x\n"), ("d.ridgun", "module :: d\nfn :: g Int => Int\n      g x =  x\n")]) [Word "main"] [spoken "g", Value]) ["g _ of b"] "e25 a module imported and offered keeps the nearer tier: an import over an export"
 
+fn :: e26 => Int
+      e26 =  same (diag texts (read_diags (read in [("main.ridgun", "import geo\nfn :: geo twice Int => Int\n      geo twice x =  x + x\nfn :: main => ()\n      main =  ()\n"), ("geo.ridgun", "module :: geo\nfn :: area Int => Int\n      area x =  x\n")]))) ["'geo twice _' starts with the name of the module 'geo', seen where it is declared: inside 'geo' call it 'twice _', and from outside 'geo …' (ADR-0028 rule 2)"] "e26 a function whose name starts with a module it imports is said"
+
+fn :: e27 => Int
+      e27 =  same (diag texts (read_diags (read in [("main.ridgun", "import geo\nfn :: main => ()\n      main =  ()\n"), ("geo.ridgun", "module :: geo\nfn :: geo area Int => Int\n      geo area x =  x\n")]))) ["'geo area _' starts with the name of the module 'geo', seen where it is declared: inside 'geo' call it 'area _', and from outside 'geo …' (ADR-0028 rule 2)"] "e27 a function whose name starts with its own module is said"
+
+fn :: e28 => Int
+      e28 =  same (diag texts (read_diags (read in [("main.ridgun", "import geo as shapes\nfn :: shapes area Int => Int\n      shapes area x =  x\nfn :: geo area Int => Int\n      geo area x =  x\nfn :: main => ()\n      main =  ()\n"), ("geo.ridgun", "module :: geo\nfn :: area Int => Int\n      area x =  x\n")]))) ["'shapes area _' starts with the name of the module 'shapes', seen where it is declared: inside 'shapes' call it 'area _', and from outside 'shapes …' (ADR-0028 rule 2)"] "e28 the alias is the word the section sees: a name led by the alias is said, one led by the module it renames is not"
+
+fn :: e29 => Int
+      e29 =  same (diag texts (read_diags (read in [("main.ridgun", "import geo\nop :: Int geo plus Int => Int\n      a geo plus b =  a + b\nfn :: main => ()\n      main =  ()\n"), ("geo.ridgun", "module :: geo\nfn :: area Int => Int\n      area x =  x\n")]))) ["'_ geo plus _' starts with the name of the module 'geo', seen where it is declared: inside 'geo' call it '_ plus _', and from outside 'geo …' (ADR-0028 rule 2)"] "e29 an operator whose name starts with a module after its first operand is said"
+
+fn :: e30 => Int
+      e30 =  same (diag texts (read_diags (read in [("main.ridgun", "fn :: geo area Int => Int\n      geo area x =  x\nfn :: area geo Int => Int\n      area geo x =  x\nfn :: main => ()\n      main =  ()\n"), ("geo.ridgun", "module :: geo\nfn :: area Int => Int\n      area x =  x\n")]))) [] "e30 a module the section does not import leads no name of it, and a module word after the first leads none"
+
+fn :: e31 => Int
+      e31 =  same (diag texts (read_diags (read in [("main.ridgun", "import geo\nfn :: geo Int => Int\n      geo x =  x\nfn :: main => ()\n      main =  ()\n"), ("geo.ridgun", "module :: geo\nfn :: area Int => Int\n      area x =  x\n")]))) [] "e31 a name that is the module word alone, with holes, is no name led by it: nothing is said"
+
 fn :: e15 => Int
       e15 =  same (diag texts (read_diags (read in [("main.ridgun", "import prelude\nfn :: main => ()\n      main =  ()\n")]))) [] "e15 `import prelude` names the prelude, in the last tier: nothing is said"
 
@@ -326,6 +347,6 @@ fn :: main => ()
           rd = read in (many source (str to int n))
           echo "{seen count rd} {entry readings rd}"
         | otherwise =>
-          failed = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25
+          failed = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31
           | failed == 0 => echo "[PASS] test scope"
           | otherwise => echo "[FAIL] test scope ({failed} error(s))"

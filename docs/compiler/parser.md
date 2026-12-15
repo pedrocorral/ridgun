@@ -719,7 +719,7 @@ The 11 declarations at lines 5595-5642 are text inside the string literal of `pr
 | `import place key` | 9268 | The key of the place of an import, its folder and its spec: the same place names the same file, so it is looked for once. |  |
 | `prelude source` | 8534 | Gives the source text of the prelude as one string literal (lines 5593-5645). | |
 | `list reverse` | 8538 | Prelude text. The list in reverse order. | Not a function of the parser module (inside the string of `prelude source`). |
-| `prelude reverse onto` | 8541 | Prelude text. Puts each item of the first list in front of the accumulator. | Inside the string. Tail call. Prepends to an accumulator: `[x] :: acc`. |
+| `reverse onto` | 8541 | Prelude text. Puts each item of the first list in front of the accumulator. | Inside the string. Tail call. Prepends to an accumulator: `[x] :: acc`. |
 | `list len` | 8545 | Prelude text. The number of items. | Inside the string. Walk. |
 | `prelude count onto` | 8548 | Prelude text. Counts the items onto `n`. | Inside the string. Tail call. |
 | `list take` | 8552 | Prelude text. The first `n` items. | Inside the string. Waits: `[x] :: (list take xs (n - 1))`. Depth = `n`. |
@@ -728,7 +728,7 @@ The 11 declarations at lines 5595-5642 are text inside the string literal of `pr
 | `list last or` | 8571 | Prelude text. The last item, or the default for an empty list. | Inside the string. Walk. |
 | `list contains` | 8576 | Prelude text. True when an item of the list equals `y`. | Inside the string. Walk. |
 | `str join` | 8582 | Prelude text. The strings joined with a separator; [] gives "". | Inside the string. |
-| `prelude join onto` | 8586 | Prelude text. Adds separator and string to the accumulator for each item. | Inside the string. Tail call. One `acc + sep + s` for each item. |
+| `join onto` | 8586 | Prelude text. Adds separator and string to the accumulator for each item. | Inside the string. Tail call. One `acc + sep + s` for each item. |
 
 ## Real and text, exact (prelude text, FR-COMP-024) (lines 5656-6014)
 Still inside the prelude string. The comment (asked by Vonkeep, 2026-11-17): `real to str x` is the shortest decimal that reads back to the same Real; `str to real s` is the Real nearest to the decimal of the text (a tie goes to the even one). Both work on big numbers, so no digit is lost: a big number is a list of limbs in base 1 000 000 000, the lowest first, with no zero limb at its high end (`[]` is zero). `prb` are the functions of big numbers, `prr` the reading of a text, `prt` the writing of one.

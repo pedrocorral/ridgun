@@ -76,11 +76,11 @@ fn :: prelude source => String
       prelude source =  '-- prelude: generic helpers every Ridgun program calls without `import` (FR-COMP-024).
 
 fn :: list reverse [A] => [A]
-      list reverse xs =  prelude reverse onto xs []
+      list reverse xs =  reverse onto xs []
 
-fn :: prelude reverse onto [A] [A] => [A]
-      prelude reverse onto []     acc =  acc
-      prelude reverse onto (x:xs) acc =  prelude reverse onto xs ([x] :: acc)
+fn :: reverse onto [A] [A] => [A]
+      reverse onto []     acc =  acc
+      reverse onto (x:xs) acc =  reverse onto xs ([x] :: acc)
 
 fn :: list take [A] Int => [A]
       list take []     _ =  []
@@ -96,11 +96,11 @@ fn :: list contains [A] A => Bool
 
 fn :: str join [String] String => String
       str join []     _   =  ""
-      str join (s:ss) sep =  prelude join onto ss sep s
+      str join (s:ss) sep =  join onto ss sep s
 
-fn :: prelude join onto [String] String String => String
-      prelude join onto []     _   acc =  acc
-      prelude join onto (s:ss) sep acc =  prelude join onto ss sep (acc + sep + s)
+fn :: join onto [String] String String => String
+      join onto []     _   acc =  acc
+      join onto (s:ss) sep acc =  join onto ss sep (acc + sep + s)
 
 -- ── Real and text, exact (FR-COMP-024; asked by Vonkeep, 2026-11-17) ──
 -- `real to str x` is the shortest decimal that reads back to the same Real; `str to real s`

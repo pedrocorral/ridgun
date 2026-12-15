@@ -10,8 +10,8 @@ module :: label
 fn :: tag => String
       tag =  "label"
 
-fn :: label tag => String
-      label tag =  tag
+fn :: own tag => String
+      own tag =  tag
 
 module :: main
 
@@ -21,4 +21,4 @@ fn :: tag => String
       tag =  "main"
 
 fn :: main => ()
-      main =  echo tag (label tag)
+      main =  echo tag (own tag)
