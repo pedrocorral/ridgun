@@ -4,6 +4,7 @@
 -- to texts, through stages 3a to 3c (test scope.ridgun):
 --   result:     the parameters of a type of the registry as 3b writes them in its row, with and
 --               without parameters (e21);
+--               a type of no parameter beside another in parentheses is a tuple (e24);
 --               a name of a type and its arguments, cut from the types side by side by the
 --               parameters of each name (`tree of Maybe Int` has one parameter); several results
 --               a tuple; a list, a tuple, a function, a tensor and its dimensions; variables by
@@ -18,6 +19,9 @@
 --               the types after it;
 --   errors:     a reading of a type that ends on a row of no type, or on no row, is an internal
 --               error, never a type of no parameter (e22);
+--               built-ins with no row of the type of lists are an internal error (e23);
+--               a type of the registry with fewer types than it takes, or with one more beside it
+--               (e24);
 --               a name that is no type of the scope; a word in front of it that names no module; a
 --               type with fewer arguments after it than it takes, beside another type without
 --               parentheses; a second signature of one function with other types; `T...` not
@@ -306,6 +310,25 @@ fn :: e22 => Int
         c = same text (typed text (type of row r (Sym 0))) "no type" "the row of a module is no type"
         a + b + c
 
+fn :: e23 => Int
+      e23 =
+        rd = read in [("main.ridgun", "fn :: main => ()\n      main =  ()\n")]
+        r = read_rows rd
+        none = signed with list r (read_scopes rd) (type templates r) Nothing
+        a = check (list len ((diags none) filter (x => str contains (diag_text x) "no row of the type of lists")) == 1) "built-ins with no row of the type of lists are an internal error, never a list of the module of the built-ins"
+        b = check (list type of r != Nothing) "the built-ins have the row of the type of lists"
+        a + b
+
+fn :: e24 => Int
+      e24 =
+        rd = main source "type Leaf = Leaf\nfn :: wide (Leaf Int) => Int\n      wide s =  1\n"
+        a = same text (sig line rd "wide _") "wide _: (Leaf, Int) => Int" "a type of no parameter beside a type in parentheses is a tuple (FR-COMP-008 point 3)"
+        few = main source "fn :: few (Result Int) => Int\n      few s =  1\n"
+        many = main source "fn :: many (Result Int String Int) => Int\n      many s =  1\n"
+        b = says few "takes 2 argument(s), and 1 type(s) follow it" "a type of the registry with fewer types than it takes"
+        c = says many "stands beside another type" "a type of the registry with its arguments beside one more type (FR-COMP-008 point 1)"
+        a + b + c + (says none rd "a tuple in parentheses")
+
 -- ── the growth ──────────────────────────────────────────────
 
 fn :: many source Int Int String => String
@@ -320,6 +343,6 @@ fn :: main => ()
           mine = (key map pairs (signed_rows (read_signed rd))) filter (p => module of row (read_rows rd) (pair row p) != (Sym 0))
           echo "{list len mine}"
         | otherwise =>
-          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22
+          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24
           | fails == 0 => echo "[PASS] test sigs"
           | otherwise => echo "[FAIL] test sigs: {fails}"

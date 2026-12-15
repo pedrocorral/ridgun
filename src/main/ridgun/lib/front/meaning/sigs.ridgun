@@ -68,9 +68,13 @@ type SigPart = PartWord String SSlot | PartTypes [SType] (Maybe Int)
 -- The signatures of every row, from the rows, the scope of each section and the templates of the
 -- types; then the templates of the program, the types first.
 fn :: signatures of Rows (KeyMap Int Scope) Templates => Out Signed
-      signatures of r scopes tt =
-        mdx = sign rows from r scopes tt (registry types of (builtin fn types) MapEmpty) 0 (Out (Signed MapEmpty MapEmpty MapEmpty no templates) [])
-        mdx give (sd => sd with signed_templates = signed templates r (signed_rows sd) 0 no templates)
+      signatures of r scopes tt =  (signed with list r scopes tt (list type of r)) give (sd => sd with signed_templates = signed templates r (signed_rows sd) 0 no templates)
+
+-- The rows signed with the type of lists, a row of the built-ins found once; an internal error when
+-- the built-ins have none.
+fn :: signed with list Rows (KeyMap Int Scope) Templates (Maybe Sym) => Out Signed
+      signed with list r scopes tt (Some l) =  sign rows from r scopes tt l (registry types of (builtin fn types) MapEmpty) 0 (Out (Signed MapEmpty MapEmpty MapEmpty no templates) [])
+      signed with list _ _ _ Nothing =  faults [ice "sigs" (Span (File 0) 0 0) "the built-ins have no row of the type of lists"] (Signed MapEmpty MapEmpty MapEmpty no templates)
 
 -- The templates of the names, every row but the types and the modules: the template of its
 -- signature, or of its row when it has none (a built-in the registry writes no type for, whose row
@@ -99,23 +103,21 @@ fn :: registry types of [RTypeBind] (KeyMap String [RType]) => KeyMap String [RT
         | Some ts => registry types of bs (key map put acc n (ts :: [t]))
         | Nothing => registry types of bs (key map put acc n [t])
 
-fn :: sign rows from Rows (KeyMap Int Scope) Templates (KeyMap String [RType]) Int (Out Signed) => Out Signed
-      sign rows from r scopes tt reg k acc =
+fn :: sign rows from Rows (KeyMap Int Scope) Templates Sym (KeyMap String [RType]) Int (Out Signed) => Out Signed
+      sign rows from r scopes tt l reg k acc =
         | k >= (rows_next r) => acc
-        | otherwise => sign rows from r scopes tt reg (k + 1) (sign row r scopes tt reg k acc)
+        | otherwise => sign rows from r scopes tt l reg (k + 1) (sign row r scopes tt l reg k acc)
 
-fn :: sign row Rows (KeyMap Int Scope) Templates (KeyMap String [RType]) Int (Out Signed) => Out Signed
-      sign row r scopes tt reg k acc =  (decl at r (Sym k)) ->
+fn :: sign row Rows (KeyMap Int Scope) Templates Sym (KeyMap String [RType]) Int (Out Signed) => Out Signed
+      sign row r scopes tt l reg k acc =  (decl at r (Sym k)) ->
         | Some d => (key map find scopes (decl_section d)) ->
-          | Some sc => acc then (sd => sign decl (Sight r tt sc (list type of r) reg) k d sd)
+          | Some sc => acc then (sd => sign decl (Sight r tt sc l reg) k d sd)
           | Nothing => acc then (sd => faults [ice "sigs" (decl_span d) "a row names a section with no scope"] sd)
         | Nothing => acc
 
 -- The type of lists: a row of the built-ins.
-fn :: list type of Rows => Sym
-      list type of r =  (decl keyed r (declared key "t" (Sym 0) [Word list type word])) ->
-        | Some s => s
-        | Nothing => Sym 0
+fn :: list type of Rows => Maybe Sym
+      list type of r =  decl keyed r (declared key "t" (Sym 0) [Word list type word])
 
 -- One row, by its kind and what is written of it.
 fn :: sign decl Sight Int Decl Signed => Out Signed
