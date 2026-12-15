@@ -1,7 +1,7 @@
 -- @tests TS-COMP-061
 -- aspect: result, neighbours, errors, targets
 -- The data of stages 3 and 4 (03 §2, §3, §5): `Type` and `Sig` as text (front/meaning/types), the
--- table of symbols (front/meaning/symbols), the walk of N (front/meaning/core), the verifier of N
+-- rows of stage 3b (front/meaning/declare), the walk of N (front/meaning/core), the verifier of N
 -- (front/meaning/verify) and the dump of N (front/meaning/dump), each given values made by hand.
 --   result:     each type and signature as text; the numbers of the table; the children of each
 --               form in their order; a function that is right gives no fault; the dump of a
@@ -19,6 +19,7 @@ import common.span
 import common.diag
 import front.meaning.types
 import front.meaning.symbols
+import front.meaning.declare
 import front.meaning.core
 import front.meaning.verify
 import front.meaning.dump
@@ -52,12 +53,12 @@ fn :: nx Int NKind => NExpr
 fn :: pat PKind => NPat
       pat k =  NPat (Span (File 1) 0 1) k
 
-fn :: row SymKind [Slot] => SymInfo
-      row kind words =  SymInfo kind words (Sym 0) Nothing (Sig [] Nothing TError 0) BodySource no attrs (Span (File 1) 0 1)
+fn :: row SymKind [Slot] => Decl
+      row k words =  Decl k words (Sym 0) OwnerNone BodySource no attrs (Span (File 1) 0 1) WrittenModule 0
 
 -- `add _ to _` is symbol 0, `Some _` symbol 1.
-fn :: table => Symbols
-      table =  add symbol (add symbol no symbols (row IsFn [Word "add", Hole, Word "to", Hole])) (row IsCtor [Word "Some", Hole])
+fn :: table => Rows
+      table =  add decl (add decl empty rows (row IsFn [Word "add", Hole, Word "to", Hole])) (row IsCtor [Word "Some", Hole])
 
 fn :: ids [NExpr] => [Int]
       ids es =  es map (e => nx_id e)
@@ -88,13 +89,13 @@ fn :: types checks => Int
 fn :: symbols checks => Int
       symbols checks =
         t = table
-        a = check ((sym number (next sym no symbols)) == 0 and (sym number (next sym t)) == 2 and (symbol count t) == 2) "the rows are numbered from 0"
-        b = same texts [symbol text t (Sym 0), symbol text t (Sym 1), symbol text t (Sym 5)] ["add _ to _#0", "Some _#1", "#5"] "a symbol as the dumps print it"
-        c = check (found row (symbol of t (Sym 1)) == "Some _" and found row (symbol of t (Sym 2)) == "none") "the row of a symbol, none past the table"
+        a = check ((rows_next empty rows) == 0 and (rows_next t) == 2) "the rows are numbered from 0"
+        b = same texts [row text t (Sym 0), row text t (Sym 1), row text t (Sym 5)] ["add _ to _#0", "Some _#1", "#5"] "a symbol as the dumps print it"
+        c = check (found row (decl at t (Sym 1)) == "Some _" and found row (decl at t (Sym 2)) == "none") "the row of a symbol, none past the table"
         a + b + c
 
-fn :: found row (Maybe SymInfo) => String
-      found row (Some info) =  template as text (sym_words info)
+fn :: found row (Maybe Decl) => String
+      found row (Some d) =  template as text (decl_words d)
       found row Nothing =  "none"
 
 fn :: kids checks => Int

@@ -16,17 +16,18 @@ import common.span
 import common.diag
 import common.map
 import front.meaning.symbols
+import front.meaning.declare
 import front.meaning.core
 
 -- What does not change in one function: the table, and the number of its locals.
-type VEnv = venv_table: Symbols, venv_locals: Int
+type VEnv = venv_table: Rows, venv_locals: Int
 
 -- What the walk has seen: the locals bound where it stands, every local bound so far in the
 -- function, the numbers of the nodes, how many nodes, the greatest number, the faults.
 type Seen = seen_bound: KeyMap Int Bool, seen_binders: KeyMap Int Bool, seen_ids: KeyMap Int Bool, seen_nodes: Int, seen_top: Int, seen_bad: [Diag]
 
 -- The faults of a function, in the order the walk meets them; none for a function stage 4 may give.
-fn :: verify n Symbols NFn => [Diag]
+fn :: verify n Rows NFn => [Diag]
       verify n table (NFn _ params body count) =
         env = VEnv table count
         st = check node env (bind params params env (nx_at body) (Seen MapEmpty MapEmpty MapEmpty 0 0 [])) body
@@ -68,7 +69,7 @@ fn :: use local Span Seen Local => Seen
         | otherwise => seen fault st at "local {l} is used where no binding of it reaches"
 
 fn :: use sym VEnv Span Seen Sym => Seen
-      use sym env at st (Sym n) =  (symbol of (venv_table env) (Sym n)) ->
+      use sym env at st (Sym n) =  (decl at (venv_table env) (Sym n)) ->
         | Some _ => st
         | Nothing => seen fault st at "symbol {n} is not a row of the table"
 

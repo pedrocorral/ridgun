@@ -1,9 +1,10 @@
 -- ============================================================
 -- src/main/ridgun/lib/front/meaning/symbols.ridgun
--- The one table of everything that has a declaration (03 §2), the built-ins included: the rows of
--- the registry are its first rows (ADR-0033). A symbol is the number of its row. A fact about a
--- declaration is a field of its row, so no stage writes a marker function or reads a fact from
--- the spelling of a name; a built-in is a row whose body is a row of the registry.
+-- What a row of the table says of a declaration (03 §2): its kind, its template, its body, its
+-- facts. The table is the rows of stage 3b (`Rows`, front/meaning/declare), the built-ins its first
+-- rows (ADR-0033); a symbol is the number of its row. A fact about a declaration is a field of its
+-- row, so no stage writes a marker function or reads a fact from the spelling of a name; a
+-- built-in is a row whose body is a row of the registry.
 -- @implements FR-COMP-047
 -- ============================================================
 
@@ -33,36 +34,9 @@ type Variant = variant_on: String, variant_at: Span
 -- `idem`, `arch` with its variants, `mut` (a field that may be set).
 type Attrs = attr_exported: Bool, attr_opaque: Bool, attr_idem: Bool, attr_arch: Bool, attr_mut: Bool, attr_variants: [Variant]
 
--- A row: the kind, the template, the module it is declared in, its owner (the type of a
--- constructor or a field, nothing for the rest), the signature, the body, the facts, the span of
--- the declaration.
-type SymInfo = sym_kind: SymKind, sym_words: [Slot], sym_module: Sym, sym_owner: Maybe Sym, sym_sig: Sig, sym_body: Body, sym_attrs: Attrs, sym_span: Span
-
--- The rows by their number, and the number the next row gets.
-type Symbols = sym_rows: KeyMap Int SymInfo, sym_next: Int
-
 -- The facts of a declaration that says none.
 fn :: no attrs => Attrs
       no attrs =  Attrs False False False False False []
-
-fn :: no symbols => Symbols
-      no symbols =  Symbols MapEmpty 0
-
--- The number the next row added gets.
-fn :: next sym Symbols => Sym
-      next sym t =  Sym (sym_next t)
-
--- The table with one more row, at the number `next sym` gave.
-fn :: add symbol Symbols SymInfo => Symbols
-      add symbol (Symbols rows n) info =  Symbols (key map put rows n info) (n + 1)
-
--- The row of a symbol. A symbol is made by `add symbol`, so a symbol with no row is a fault of the
--- stage that holds it: the caller says it, at its place.
-fn :: symbol of Symbols Sym => Maybe SymInfo
-      symbol of t (Sym n) =  key map find (sym_rows t) n
-
-fn :: symbol count Symbols => Int
-      symbol count t =  sym_next t
 
 -- A template as written in a signature, a hole as `_`: `add _ to _`, `_ + _`.
 fn :: template as text [Slot] => String
@@ -74,9 +48,3 @@ fn :: slot texts [Slot] [String] => [String]
       slot texts (Hole:ss) acc =  slot texts ss (["_"] :: acc)
       slot texts (Rest:ss) acc =  slot texts ss (["_..."] :: acc)
 
--- A symbol as the dumps print it: its template and its number (`add _ to _#12`), so two symbols of
--- one spelling print apart; the number alone (`#12`) for a symbol with no row.
-fn :: symbol text Symbols Sym => String
-      symbol text t (Sym n) =  (symbol of t (Sym n)) ->
-        | Some info => (template as text (sym_words info)) + "#{n}"
-        | Nothing => "#{n}"

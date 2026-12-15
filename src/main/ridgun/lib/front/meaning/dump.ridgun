@@ -15,20 +15,21 @@ module :: ndump
 import common.id
 import common.span
 import front.meaning.symbols
+import front.meaning.declare
 import front.meaning.core
 
-fn :: dump n Symbols NFn => String
-      dump n t (NFn s params body count) =  str join (list reverse (dn t body [" = ", ") locals {count}", str join (local texts params []) " ", "fn " + (symbol text t s) + " ("])) ""
+fn :: dump n Rows NFn => String
+      dump n t (NFn s params body count) =  str join (list reverse (dn t body [" = ", ") locals {count}", str join (local texts params []) " ", "fn " + (row text t s) + " ("])) ""
 
 fn :: local texts [Local] [String] => [String]
       local texts [] acc =  list reverse acc
       local texts ((Local l):ls) acc =  local texts ls (["l{l}"] :: acc)
 
 -- A node: its form and parts, then its number and its place.
-fn :: dn Symbols NExpr [String] => [String]
+fn :: dn Rows NExpr [String] => [String]
       dn t (NExpr at id k) acc =  [")^{id}@{span_from at}-{span_to at}"] :: (dk t k (["("] :: acc))
 
-fn :: dk Symbols NKind [String] => [String]
+fn :: dk Rows NKind [String] => [String]
       dk t (NLit l) acc =  [literal text l] :: (["lit "] :: acc)
       dk t (NVar (Local l)) acc =  ["var l{l}"] :: acc
       dk t (NRef c) acc =  [callee text t c] :: (["ref "] :: acc)
@@ -43,7 +44,7 @@ fn :: dk Symbols NKind [String] => [String]
       dk t (NPar binds r) acc =  dn t r (["] "] :: (dbinds t binds (["par ["] :: acc)))
       dk t (NTuple es) acc =  dns t es (["tuple"] :: acc)
       dk t (NList es) acc =  dns t es (["list"] :: acc)
-      dk t (NRecord s fields) acc =  dfields t fields ([symbol text t s] :: (["record "] :: acc))
+      dk t (NRecord s fields) acc =  dfields t fields ([row text t s] :: (["record "] :: acc))
       dk t (NUpdate r fields) acc =  dfields t fields (dn t r (["update "] :: acc))
       dk t (NFieldOf r f) acc =  [field text t f] :: ([" "] :: (dn t r (["field "] :: acc)))
       dk t (NFieldSet r f v) acc =  dn t v ([" "] :: ([field text t f] :: ([" "] :: (dn t r (["set field "] :: acc)))))
@@ -53,32 +54,32 @@ fn :: dk Symbols NKind [String] => [String]
       dk t NError acc =  ["error"] :: acc
 
 -- Each node after a space.
-fn :: dns Symbols [NExpr] [String] => [String]
+fn :: dns Rows [NExpr] [String] => [String]
       dns _ [] acc =  acc
       dns t (e:es) acc =  dns t es (dn t e ([" "] :: acc))
 
-fn :: darms Symbols [NArm] [String] => [String]
+fn :: darms Rows [NArm] [String] => [String]
       darms _ [] acc =  acc
       darms t ((NArm ps c r):arms) acc =  darms t arms ([")"] :: (dn t r ([" => "] :: (dcond t c (dps t ps ([" (arm"] :: acc))))))
 
-fn :: dcond Symbols (Maybe NExpr) [String] => [String]
+fn :: dcond Rows (Maybe NExpr) [String] => [String]
       dcond _ Nothing acc =  acc
       dcond t (Some c) acc =  dn t c ([" if "] :: acc)
 
-fn :: dbinds Symbols [NBind] [String] => [String]
+fn :: dbinds Rows [NBind] [String] => [String]
       dbinds _ [] acc =  acc
       dbinds t ((NBind p v):bs) acc =  dbinds t bs (["; "] :: (dn t v ([" = "] :: (dp t p acc))))
 
-fn :: dfields Symbols [NField] [String] => [String]
+fn :: dfields Rows [NField] [String] => [String]
       dfields _ [] acc =  acc
       dfields t ((NField f v):fs) acc =  dfields t fs (dn t v ([" = "] :: ([field text t f] :: ([" "] :: acc))))
 
 -- Each pattern after a space.
-fn :: dps Symbols [NPat] [String] => [String]
+fn :: dps Rows [NPat] [String] => [String]
       dps _ [] acc =  acc
       dps t (p:ps) acc =  dps t ps (dp t p ([" "] :: acc))
 
-fn :: dp Symbols NPat [String] => [String]
+fn :: dp Rows NPat [String] => [String]
       dp t (NPat _ PWild) acc =  ["_"] :: acc
       dp t (NPat _ (PBind (Local l))) acc =  ["l{l}"] :: acc
       dp t (NPat _ (PLit l)) acc =  [literal text l] :: acc
@@ -95,17 +96,25 @@ fn :: literal text Literal => String
       literal text (LitRaw r) =  "'" + r + "'"
       literal text (LitText s) =  "\"" + s + "\""
 
-fn :: callee text Symbols Callee => String
-      callee text t (CallOne s) =  symbol text t s
+fn :: callee text Rows Callee => String
+      callee text t (CallOne s) =  row text t s
       callee text t (CallAmong ss) =  "<" + (str join (sym texts t ss []) " | ") + ">"
 
-fn :: field text Symbols FieldRef => String
-      field text t (FieldOne s) =  symbol text t s
+fn :: field text Rows FieldRef => String
+      field text t (FieldOne s) =  row text t s
       field text t (FieldAmong ss) =  "<" + (str join (sym texts t ss []) " | ") + ">"
 
-fn :: sym texts Symbols [Sym] [String] => [String]
+fn :: sym texts Rows [Sym] [String] => [String]
       sym texts _ [] acc =  list reverse acc
-      sym texts t (s:ss) acc =  sym texts t ss ([symbol text t s] :: acc)
+      sym texts t (s:ss) acc =  sym texts t ss ([row text t s] :: acc)
+
+-- A symbol as the dumps print it: the template of its row and its number (`add _ to _#12`), so two
+-- symbols of one spelling print apart; the number alone (`#12`) for a symbol with no row, which the
+-- verifier says.
+fn :: row text Rows Sym => String
+      row text r (Sym n) =  (decl at r (Sym n)) ->
+        | Some d => (template as text (decl_words d)) + "#{n}"
+        | Nothing => "#{n}"
 
 fn :: tensor form text TensorForm => String
       tensor form text TensorLiteral =  "literal"

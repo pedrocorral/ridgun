@@ -46,10 +46,10 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `typecheck.md` | `src/main/ridgun/lib/front/check/typecheck.ridgun` | 457 | Types, the strict mode, tensor facts |
 | `strict.md` | `src/main/ridgun/lib/front/check/strict.ridgun` | 5 | `--strict` over S: the signatures |
 | `meaning-types.md` | `src/main/ridgun/lib/front/meaning/types.ridgun` | 8 | `Type` and `Sig` (03 §3) and their text |
-| `meaning-symbols.md` | `src/main/ridgun/lib/front/meaning/symbols.ridgun` | 9 | the table of symbols (03 §2) |
+| `meaning-symbols.md` | `src/main/ridgun/lib/front/meaning/symbols.ridgun` | 3 | the kinds, templates, bodies and facts of a declaration, held by the rows of 3b |
 | `meaning-core.md` | `src/main/ridgun/lib/front/meaning/core.ridgun` | 12 | N, the core tree (03 §5), and its walk |
 | `meaning-verify.md` | `src/main/ridgun/lib/front/meaning/verify.ridgun` | 26 | the verifier of N |
-| `meaning-dump.md` | `src/main/ridgun/lib/front/meaning/dump.ridgun` | 16 | the dump of N (stage 4) |
+| `meaning-dump.md` | `src/main/ridgun/lib/front/meaning/dump.ridgun` | 17 | the dump of N (stage 4) |
 | `infer.md` | `src/main/ridgun/lib/front/check/infer/mod.ridgun` | 40 | Types found by unification (ADR-0029): unknowns, unify, restrict, instantiate, the one default |
 | `type-inference-inventory.md` | `src/main/ridgun/lib/front/check/typecheck.ridgun` | – | The special cases of the type checker that ADR-0029 replaces with inference, one row each (2026-12-08, 1.1.23) |
 | `names-inventory.md` | `src/main/ridgun/lib/front/read/rtree/parser.ridgun` | – | The special cases of how the words of a body are read as names, one row each, and the three rules that replace them (2026-12-08, 1.1.25; FINDINGS A61, A62) |
