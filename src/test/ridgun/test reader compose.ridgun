@@ -20,11 +20,12 @@
 --               value before it said (e22);
 --               the functions of a program: their parameters, their clauses as the arms of one
 --               match, their locals and nodes numbered, and no fault the verifier of N finds (e23).
--- Mode `sources <entry>...`, the context: each entry loaded as its program, and every clause of
--- every function of each file of its project that no entry before it read, in the scope of its
--- section with the words of its left side as its locals; prints, for each file, the diagnostics,
--- internal errors apart, and each internal error that is not a form left to the builders of 04
--- (tests/runtime/run-reader.sh runs it over the compiler and the suites; the context asks none).
+-- Mode `sources <entry>...`, the context: each entry loaded as its program and read to stage 4
+-- (`read program`), every function of it numbered and given to the verifier of N; prints, for each
+-- file of its project that no entry before it read, the diagnostics of its functions, internal
+-- errors apart, each internal error that is not a form left to the builders of 04, and each fault
+-- the verifier finds (tests/runtime/run-reader.sh runs it over the compiler and the suites; the
+-- context asks no internal error and no fault).
 -- Mode `<n>`: `w low up low ...` with n names; prints the number of calls read, n
 -- (run-reader.sh measures the growth).
 import common.id
@@ -543,31 +544,30 @@ fn :: read project String String (KeyMap String Bool) => KeyMap String Bool
         sc = value (scopes of loaded r)
         sd = value (signatures of r sc (type templates r))
         fresh = loaded filter (l => not (loaded_lib l) and not (key map has done (loaded_path l)))
-        fresh map (l => read loaded r sc sd l) -> ()
+        fs = read program r sc sd
+        fresh map (l => read loaded r fs l) -> ()
         fresh fold (acc l => key map put acc (loaded_path l) True) done
 
-fn :: read loaded Rows (KeyMap Int Scope) Signed Loaded => ()
-      read loaded r sc sd l =
-        ds = (clauses of r (signed_rows sd) (loaded_file l) 0 []) fold (acc c => acc :: (clause diags r sc (signed_templates sd) c)) []
+fn :: read loaded Rows (Out [NFn]) Loaded => ()
+      read loaded r fs l =
+        ds = (diags fs) filter (d => (span_file (diag_span d)) == (loaded_file l))
+        mine = (value fs) filter (f => (span_file (nx_at (nfn_body f))) == (loaded_file l))
+        vs = mine fold (acc f => acc :: (verify n r f)) []
         ices = (ds filter (d => is internal d)) filter (d => not (built later text d))
-        echo "read {loaded_path l} {list len ds} said, {list len ices} internal"
+        echo "read {loaded_path l} {list len ds} said, {list len ices} internal, {list len mine} functions, {list len vs} faults"
         (ds filter (d => not (is internal d))) map (d => echo (diag line "said" l d)) -> ()
         ices map (d => echo (diag line "ice" l d)) -> ()
+        vs map (d => echo (diag line "ice" l d)) -> ()
 
 fn :: diag line String Loaded Diag => String
       diag line what l d =
         at = diag_span d
         "{what} {loaded_path l} at {span_from at}: '{str slice (loaded_text l) (span_from at) (span_to at)}': {diag_text d}"
 
--- Each clause of one file, with the declaration it belongs to.
+-- The clauses of one function, with the declaration they belong to.
 -- A clause: its declaration, the template of its symbol as stage 3d reads it from the signature
 -- (`template of row`), its row and its body.
 type Clause = cl_decl: Decl, cl_template: [Slot], cl_row: SExpr, cl_body: SExpr
-
-fn :: clauses of Rows (KeyMap Int Signature) File Int [Clause] => [Clause]
-      clauses of r sgs f k acc =
-        | k >= (rows_next r) => list reverse acc
-        | otherwise => clauses of r sgs f (k + 1) (clauses at k (decl at r (Sym k)) sgs f acc)
 
 fn :: clauses at Int (Maybe Decl) (KeyMap Int Signature) File [Clause] => [Clause]
       clauses at k (Some d) sgs f acc =  (decl_written d) ->
@@ -579,11 +579,6 @@ fn :: item clauses Decl [Slot] SItem [Clause] => [Clause]
       item clauses d tp (SItem _ (SSignature _ _ _ nested)) acc =  nested fold (a it => item clauses d tp it a) acc
       item clauses d tp (SItem _ (SClause l e)) acc =  [Clause d tp l e] :: acc
       item clauses _ _ _ acc =  acc
-
-fn :: clause diags Rows (KeyMap Int Scope) Templates Clause => [Diag]
-      clause diags r scopes tpl (Clause d tp l e) =  (key map find scopes (decl_section d)) ->
-        | Some sc => diags (read clause d tp l e (Env r (trie for tpl sc Nothing) sc no locals (rows_marks r)))
-        | Nothing => [ice "test" (decl_span d) "a declaration of no section"]
 
 fn :: is internal Diag => Bool
       is internal d =  (diag_severity d) ->

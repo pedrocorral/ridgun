@@ -9,14 +9,19 @@
 #              place, then the sections with their imports and exports; stage 3c prints the scope
 #              of each section, its tiers and the words of its modules; stage 3d prints the
 #              signature of each row of the files, its template, its types, the type of a part;
+#              stage 4 prints N, the function of each row of a function: its parameters, its
+#              clauses as the arms of one match, its locals and nodes numbered, and the verifier of
+#              N finds no fault in any function of the files, the prelude's included;
 #   errors:    a file with a fault prints its tree and the diagnostic at its line and column, with
 #              status 1; a stage that has no dump is refused with the stages that have one, and a
-#              line without its stage or file is refused, each with status 2;
+#              line without its stage or file is refused, each with status 2; at stage 4 a name
+#              no scope reads is said at its place, the function printed with an error node there,
+#              status 1;
 #   neighbours: a file with no comment prints the line of the comments empty; at stage 3b the rows
 #              of the built-ins come first, row 0 their module, then those of the prelude (file 0);
 #              a type declared twice at stage 3b is said with a note at the first, status 1, and a
 #              file that is not there is refused with status 2;
-#   speed:     n lines of items are dumped (stage 2, stage 3b) in time that grows as n, from n = 4 000
+#   speed:     n lines of items are dumped (stage 2, 3b, 4) in time that grows as n, from n = 4 000
 #              (tests/runtime/growth.sh: the instructions at n, 2n and 3n, the second step under 1.2
 #              times the first); 10 000 lines more give as many items more;
 #   memory:    the peak resident memory, by the same rule, from n = 20 000 (runs of seconds, where a
@@ -81,6 +86,16 @@ want="#$t Pair: => Pair
 #$((m + 8)) area _: Shape => Real"
 if [ "$rc" -eq 0 ] && [ "$mine" = "$want" ]; then ok "stage 3d prints the signature of each row of the files: its template with a hole for each parameter, its types, the type of each part"; else bad "stage 3d of two files: status $rc, got '$mine'"; fi
 
+printf 'type Opt = Nope | Has Int\n\nfn :: probe Opt Int => Int\n      probe Nope n =  n\n      probe (Has x) n =  x + n\n\nfn :: twice Int => Int\n      twice n =\n        a = n + 1\n        (x => x + a) n\n' > "$tmp/f4.ridgun"
+n4=$(cd "$tmp" && timeout 60 "$ridgunc" dump --stage 4 f4.ridgun 2>&1)
+mine=$(printf '%s\n' "$n4" | grep '^fn \(probe\|twice\) ' | sed 's/[#@][0-9-]*//g')
+want='fn probe _ _ (l0 l1) locals 5 = (match [ (var l0)^1 (var l1)^2] (arm (Nope) l2 => (var l2)^3) (arm (Has l3) l4 => (call _ + _ (var l3)^5 (var l4)^6)^4))^0
+fn twice _ (l0) locals 4 = (match [ (var l0)^1] (arm l1 => (let l2 (call _ + _ (var l1)^4 (lit 1)^5)^3 (apply (lambda l3 (call _ + _ (var l3)^9 (var l2)^10)^8)^7 (var l1)^11)^6)^2))^0'
+if [ "$mine" = "$want" ]; then ok "stage 4 prints the function of each row of a function: its parameters, its clauses as the arms of one match, its locals and nodes numbered in the order of the walk"; else bad "stage 4 of two functions: got '$mine'"; fi
+nfn=$(printf '%s\n' "$n4" | grep -c '^fn ')
+nv=$(printf '%s\n' "$n4" | grep -c 'is used where no binding\|is bound twice in the function\|is not one of the [0-9]* locals\|is not a row of the table\|node number [0-9]* is given twice\|the node numbers are not 0 to n - 1')
+if [ "$nfn" -gt 2 ] && [ "$nv" -eq 0 ]; then ok "stage 4: the verifier of N finds no fault in the $nfn functions of the file and of the prelude"; else bad "stage 4: $nv faults of the verifier in $nfn functions"; fi
+
 # neighbours
 first=$(printf '%s\n' "$got" | sed -n 1p); prel=$(printf '%s\n' "$got" | grep -m1 ' @0:' | grep -v ' in #0 ')
 if [ "$first" = "#0 module  in #0 section 0 @0:0-0" ] && [ -z "$prel" ]; then ok "stage 3b prints the rows of the built-ins first, row 0 their module"; else bad "stage 3b: the first row is '$first', a row of the prelude stands before the built-ins: '$prel'"; fi
@@ -100,8 +115,13 @@ printf 't =  (a\n' > "$tmp/b.ridgun"
 got=$(cd "$tmp" && timeout 20 "$ridgunc" dump --stage 2 b.ridgun 2>&1); rc=$?
 case $got in *'syntax error at b.ridgun:1:8: `)` is missing'*) said=1 ;; *) said=0 ;; esac
 if [ "$rc" -eq 1 ] && [ "$said" -eq 1 ]; then ok "a file with a fault prints the diagnostic at its line and column, with status 1"; else bad "a group never closed: status $rc, got '$got'"; fi
+printf 'fn :: lost Int => Int\n      lost n =  nothere n\n' > "$tmp/e4.ridgun"
+got=$(cd "$tmp" && timeout 60 "$ridgunc" dump --stage 4 e4.ridgun 2>&1); rc=$?
+mine=$(printf '%s\n' "$got" | grep '^fn lost' | sed 's/[#@][0-9-]*//g')
+case $got in *"visibility error at e4.ridgun:2:17: no name of the scope reads from 'nothere' here"*) said=1 ;; *) said=0 ;; esac
+if [ "$rc" -eq 1 ] && [ "$said" -eq 1 ] && [ "$mine" = 'fn lost _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (apply (error)^3 (var l1)^4)^2))^0' ]; then ok "stage 4 says a name no scope reads at its place and prints the function with an error node there, status 1"; else bad "a name no scope reads at stage 4: status $rc, got '$mine' $(printf '%s\n' "$got" | grep -v '^fn ' | grep -v 'builders of 04' | head -c 300)"; fi
 got=$(cd "$tmp" && timeout 20 "$ridgunc" dump --stage 9 a.ridgun 2>&1); rc=$?
-case $got in *'stage 9 has no dump; the stages that have one: 2, 3b, 3c, 3d'*) said=1 ;; *) said=0 ;; esac
+case $got in *'stage 9 has no dump; the stages that have one: 2, 3b, 3c, 3d, 4'*) said=1 ;; *) said=0 ;; esac
 if [ "$rc" -eq 2 ] && [ "$said" -eq 1 ]; then ok "a stage with no dump is refused with the stages that have one, status 2"; else bad "stage 9: status $rc, got '$got'"; fi
 got=$(cd "$tmp" && timeout 20 "$ridgunc" dump a.ridgun 2>&1); rc=$?
 case $got in *'ridgunc dump --stage <n> <file.ridgun>'*) said=1 ;; *) said=0 ;; esac
@@ -143,6 +163,9 @@ if grows "peak_kb each" 20000 4096; then ok "lines, peak in KB: $grown"; else ba
 each() { exec $under "$ridgunc" dump --stage 3b "$tmp/l$1.ridgun"; }
 if grows "instructions each" 4000 500000000; then ok "stage 3b, instructions: $grown"; else bad "speed of stage 3b, in instructions: $grown"; fi
 if grows "peak_kb each" 20000 4096; then ok "stage 3b, peak in KB: $grown"; else bad "memory of stage 3b, in KB: $grown"; fi
+each() { exec $under "$ridgunc" dump --stage 4 "$tmp/l$1.ridgun"; }
+if grows "instructions each" 4000 500000000; then ok "stage 4, instructions: $grown"; else bad "speed of stage 4, in instructions: $grown"; fi
+if grows "peak_kb each" 20000 4096; then ok "stage 4, peak in KB: $grown"; else bad "memory of stage 4, in KB: $grown"; fi
 
 [ "$failed" -eq 0 ] && echo "ok    ridgunc dump prints a file read to a stage by the printer of its type"
 exit $failed

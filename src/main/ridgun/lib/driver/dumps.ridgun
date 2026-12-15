@@ -24,6 +24,10 @@ import front.meaning.scope
 import front.meaning.scopedump
 import front.meaning.sigs
 import front.meaning.sigsdump
+import front.meaning.compose
+import front.meaning.core
+import front.meaning.verify
+import front.meaning.dump
 
 -- What a dump gives: the files it read, by number from `dumped_from` (each its path and its text,
 -- for the places of the diagnostics), and the text printed with the diagnostics.
@@ -31,7 +35,7 @@ type Dumped = dumped_from: Int, dumped_files: [(String, String)], dumped_out: Ou
 
 -- The stages that have a dump: its number, and the reading and printing of one file.
 fn :: stage dumps => [(String, (RgWorld String String => Dumped))]
-      stage dumps =  [("2", (w path src => surface dump path src)), ("3b", (w path src => rows dump w path src)), ("3c", (w path src => scopes dump w path src)), ("3d", (w path src => signatures dump w path src))]
+      stage dumps =  [("2", (w path src => surface dump path src)), ("3b", (w path src => rows dump w path src)), ("3c", (w path src => scopes dump w path src)), ("3d", (w path src => signatures dump w path src)), ("4", (w path src => functions dump w path src))]
 
 -- Stage 2: S of the entry, file 1, each node with its place, then the places of the comments.
 fn :: surface dump String String => Dumped
@@ -77,3 +81,16 @@ fn :: signatures dump RgWorld String String => Dumped
         s = scopes of (value got) r
         sd = signatures of r (value s) (type templates r)
         Dumped 0 ((value got) map (l => (loaded_path l, loaded_text l))) (faults ((diags got) :: (list reverse (rows_diags r)) :: (diags s) :: (diags sd)) (printed signatures r (value sd)))
+
+-- Stage 4: N, the function of every row of a function of the files the graph of the entry reaches,
+-- in the order of the rows, with the diagnostics of 3a to 4 and the faults the verifier of N finds
+-- in each function (02: each stage has its verifier).
+fn :: functions dump RgWorld String String => Dumped
+      functions dump w path src =
+        got = files w (prelude source) path src
+        r = declare files (value got)
+        s = scopes of (value got) r
+        sd = signatures of r (value s) (type templates r)
+        fs = read program r (value s) (value sd)
+        checked = (value fs) fold (acc f => acc :: (verify n r f)) []
+        Dumped 0 ((value got) map (l => (loaded_path l, loaded_text l))) (faults ((diags got) :: (list reverse (rows_diags r)) :: (diags s) :: (diags sd) :: (diags fs) :: checked) (str join ((value fs) map (f => dump n r f)) (char from code 10)))
