@@ -11,7 +11,9 @@
 #            the instructions of the compiler at n, 2n and 3n, the second step under 1.2 times the
 #            first; LLVM, which the compiler starts, is not counted);
 #   memory:  the peak resident memory of the compiler alone in the same build (the one it gives
-#            with --timings), by the same rule, from n = 1500 (ASSUMPTIONS A36);
+#            with --timings), by the same rule, from n = 1500 (ASSUMPTIONS A36); both for each back
+#            end of growth.sh (`back_ends`), the pure x86-64 encoder failing until step 5a, each line
+#            with its name (FINDINGS E121);
 #   targets: the program of 3000 functions built for the pure x86-64 encoder gives the same number,
 #            and the build for wasm32 is a module;
 #   result:  the program gives 4 + (n + 3): the first and the last function on one element each.
@@ -46,18 +48,22 @@ gen_sigs() {
 . "$repo/tests/runtime/growth.sh"
 
 # The build of n functions, under the counter that `under` names (growth.sh).
-each() { [ -d "$tmp/s$1" ] || gen_sigs "$1" "$tmp/s$1"; cd "$tmp/s$1" && RIDGUN_NO_CACHE=1 exec $under "$ridgunc" build main.ridgun -o each --quiet; }
+each() { [ -d "$tmp/s$1" ] || gen_sigs "$1" "$tmp/s$1"; cd "$tmp/s$1" && RIDGUN_NO_CACHE=1 exec $under "$ridgunc" build main.ridgun -o "each-$target" --quiet --target "$target"; }
 
 failed=0
 gen_sigs 3000 s3000
 
-if grows "instructions each" 500 500000000; then echo "ok    type values, speed, instructions: $grown"; else echo "FAIL  type values, speed, instructions: $grown"; failed=1; fi
+for target in $back_ends; do
+  if grows "instructions each" 500 500000000; then echo "ok    type values, speed, $target, instructions: $grown"; else echo "FAIL  type values, speed, $target, instructions: $grown"; failed=1; fi
+done
 (cd s3000 && RIDGUN_NO_CACHE=1 timeout 600 "$ridgunc" build main.ridgun -o prog --quiet > prog.log 2>&1) || { echo "FAIL  type values: the build of 3000 functions"; tail -5 s3000/prog.log; failed=1; }
 
 out=$(timeout 60 s3000/prog 2>&1)
 if [ "$out" = "3007" ]; then echo "ok    type values, result: the program of 3000 functions prints 3007"; else echo "FAIL  type values, result: the program printed '$out', not 3007"; failed=1; fi
 
-if grows "self_kb each" 1500 4096; then echo "ok    type values, memory, peak in KB: $grown"; else echo "FAIL  type values, memory, peak in KB: $grown"; failed=1; fi
+for target in $back_ends; do
+  if grows "self_kb each" 1500 4096; then echo "ok    type values, memory, $target, peak in KB: $grown"; else echo "FAIL  type values, memory, $target, peak in KB: $grown"; failed=1; fi
+done
 
 (cd s3000 && timeout 600 "$ridgunc" build main.ridgun -o prog_x --quiet --target x86_64-elf > bx.log 2>&1)
 rx=$(timeout 60 s3000/prog_x 2>&1)

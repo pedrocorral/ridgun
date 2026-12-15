@@ -8,10 +8,11 @@
 # compiler alone (valgrind does not follow LLVM, which the compiler starts; the peak is the one the
 # compiler gives with --timings) grow by two steps, the second under 1.2 times the first
 # (tests/runtime/growth.sh, ASSUMPTIONS A35, A36). The program of 3000 prints the right numbers.
-# Not the build for the pure x86-64 encoder: its tables of labels are lists and its code a list of
-# Int until step 5a (ASSUMPTIONS A9); its build of 1500, 3000 and 4500 functions gave steps of 1.17
-# in instructions, `lookup label offset` alone growing 3.95 times from 1500 to 3000, and its peak
-# climbs by the stairs of that list (growth.sh).
+# The same for each back end of growth.sh (`back_ends`): the build for the pure x86-64 encoder
+# fails until step 5a, each line with its name (FINDINGS E121): its tables of labels are lists and
+# its code a list of Int (ASSUMPTIONS A9); its build of 1500, 3000 and 4500 functions gave steps of
+# 1.17 in instructions, `lookup label offset` alone growing 3.95 times from 1500 to 3000, and its
+# peak climbs by the stairs of that list (growth.sh).
 # Why: from 1.0.47 to 1.0.66 the compiler looked for the marker of each function in the whole
 # list of functions, three times a build (`idem names`, `cpu operation names`): the square of
 # the number of functions. A test program of Vonkeep spent 11 s in this phase, 2.5 s without.
@@ -56,12 +57,14 @@ gen() {
 . "$repo/tests/runtime/growth.sh"
 
 # The build of the program of $1 functions, under the counter `under` names (growth.sh).
-each() { [ -f "$tmp/g$1.ridgun" ] || gen "$1" "$tmp/g$1.ridgun"; cd "$tmp" && RIDGUN_NO_CACHE=1 exec $under "$ridgunc" build "g$1.ridgun" -o "g$1" --quiet; }
+each() { [ -f "$tmp/g$1.ridgun" ] || gen "$1" "$tmp/g$1.ridgun"; cd "$tmp" && RIDGUN_NO_CACHE=1 exec $under "$ridgunc" build "g$1.ridgun" -o "g$1-$target" --quiet --target "$target"; }
 
 failed=0
-if grows "instructions each" 1500 500000000; then echo "ok    build time, instructions: $grown"; else echo "FAIL  build time, instructions: $grown"; failed=1; fi
-if grows "self_kb each" 1500 4096; then echo "ok    build time, peak in KB: $grown"; else echo "FAIL  build time, peak in KB: $grown"; failed=1; fi
-out=$(timeout 30 ./g3000 2>&1)
+for target in $back_ends; do
+  if grows "instructions each" 1500 500000000; then echo "ok    build time, $target, instructions: $grown"; else echo "FAIL  build time, $target, instructions: $grown"; failed=1; fi
+  if grows "self_kb each" 1500 4096; then echo "ok    build time, $target, peak in KB: $grown"; else echo "FAIL  build time, $target, peak in KB: $grown"; failed=1; fi
+done
+out=$(timeout 30 ./g3000-x86_64-linux 2>&1)
 want="3000 3 3
 Tensor(shape=[4], data=[42, 42, 42, 42])"
 if [ "$out" = "$want" ]; then

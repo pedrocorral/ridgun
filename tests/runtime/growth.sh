@@ -41,6 +41,12 @@
 #                        ends), not the programs it starts. For a build: the instructions and the
 #                        peak are then both those of the compiler (ASSUMPTIONS A36). Needs `repo`,
 #                        the root of the repository (tests/runtime/timed.sh).
+#   back_ends            the targets a measure of a build runs for, each with its own lines
+#                        (FR-COMP-047 p12: every back end, in the gate): LLVM (`x86_64-linux`) and
+#                        the pure x86-64 encoder (`x86_64-elf`). The encoder keeps its tables of
+#                        labels as lists and its code as a list of Int until step 5a (ASSUMPTIONS
+#                        A9): a square in time and stairs in memory, so its lines fail, each with
+#                        its name, until then, as the cases of ASSUMPTIONS A37 do (FINDINGS E121).
 # Why instructions and not the time on the clock or on the CPU (ASSUMPTIONS A35): with other work
 # on the machine, the time of one lint of 40 000 lines, the least of three, was 4 924 ms in one run
 # and 5 319 ms in the next, and the CPU time of 60 000 lines 7 919 ms and 9 003 ms; a program
@@ -50,6 +56,8 @@
 # RUN is a shell function whose last command is `exec $under PROGRAM ...`: `under` is the counter
 # of instructions or of memory, which runs the program and says what it measured. The output of the
 # program is not read here: each script checks what its program prints by runs of its own.
+
+back_ends="x86_64-linux x86_64-elf"
 
 grows() {
   g1=$($1 "$2"); g2=$($1 $(($2 * 2))); g3=$($1 $(($2 * 3)))

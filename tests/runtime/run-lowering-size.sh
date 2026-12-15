@@ -1,6 +1,6 @@
 #!/bin/sh
 # @tests TS-COMP-013
-# aspect: speed, result, memory, neighbours
+# aspect: speed, result, memory, neighbours, targets
 # The time to lower a program grows with its size, not with its square, for three shapes that
 # tests/runtime/run-build-time.sh does not have:
 #   - one function with a long block: N and 2N statements, each binds a name from the one before;
@@ -27,9 +27,8 @@
 # What is counted is the compiler alone (ASSUMPTIONS A36), in the build with LLVM, the one a program
 # gets by default, where the phase "lower to native code" writes its IR: its instructions (valgrind
 # does not follow the programs the compiler starts) and its peak (the one it gives with --timings).
-# Not the build for the pure x86-64 encoder: its tables of labels are lists and its code a list of
-# Int until step 5a (ASSUMPTIONS A9), a square in time and stairs in memory, known and planned,
-# which every shape would measure instead of its own lowering.
+# Every shape is measured for each back end of growth.sh (`back_ends`): the build for the pure
+# x86-64 encoder fails until step 5a (ASSUMPTIONS A9), each line with its name (FINDINGS E121).
 # The rule of growth found two more (1.1.68.51): a call nested n deep spent n × n instructions in
 # the phase "parse", where each `(` walked its group to its end for a `=>` (FINDINGS E79, 1.1.68.52);
 # and the peak of the compiler for a chain of n `::` grew as n × n, the lowering of a tail position
@@ -144,16 +143,18 @@ gen_calls() {
 
 # The build of the shape `$gen` at a size, under the counter that `under`
 # names (growth.sh).
-each() { [ -f "$tmp/$gen$1.ridgun" ] || "$gen" "$1" "$tmp/$gen$1.ridgun"; cd "$tmp" && RIDGUN_NO_CACHE=1 exec $under "$ridgunc" build "$gen$1.ridgun" -o "$gen$1.x" --quiet; }
+each() { [ -f "$tmp/$gen$1.ridgun" ] || "$gen" "$1" "$tmp/$gen$1.ridgun"; cd "$tmp" && RIDGUN_NO_CACHE=1 exec $under "$ridgunc" build "$gen$1.ridgun" -o "$gen$1-$target.x" --quiet --target "$target"; }
 
 failed=0
 
 # shape <name> <generator> <n> <what the program of 2n prints>
 shape() {
   name=$1; gen=$2; n=$3; m=$4; want=$5
-  if grows "instructions each" "$n" 500000000; then echo "ok    lowering size, $name, instructions: $grown"; else echo "FAIL  lowering size, $name, instructions: $grown"; failed=1; fi
-  if grows "self_kb each" "$m" 4096; then echo "ok    lowering size, $name, peak in KB: $grown"; else echo "FAIL  lowering size, $name, peak in KB: $grown"; failed=1; fi
-  out=$(cd "$tmp" && timeout 30 "./$gen$((n * 2)).x" 2>&1)
+  for target in $back_ends; do
+    if grows "instructions each" "$n" 500000000; then echo "ok    lowering size, $name, $target, instructions: $grown"; else echo "FAIL  lowering size, $name, $target, instructions: $grown"; failed=1; fi
+    if grows "self_kb each" "$m" 4096; then echo "ok    lowering size, $name, $target, peak in KB: $grown"; else echo "FAIL  lowering size, $name, $target, peak in KB: $grown"; failed=1; fi
+  done
+  out=$(cd "$tmp" && timeout 30 "./$gen$((n * 2))-x86_64-linux.x" 2>&1)
   if [ "$out" = "$want" ]; then
     echo "ok    lowering size, $name: the program of $((n * 2)) prints the right value"
   else
