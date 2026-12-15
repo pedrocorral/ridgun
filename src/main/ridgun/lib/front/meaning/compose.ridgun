@@ -46,21 +46,201 @@ fn :: read expr SExpr Env => Out NExpr
       read expr (SExpr at (SWord w)) env =  read row [SExpr at (SWord w)] at env
       read expr (SExpr at (SName w)) env =  read row [SExpr at (SName w)] at env
       read expr (SExpr at (SMark k)) env =  read row [SExpr at (SMark k)] at env
-      read expr (SExpr at (SRow es)) env =  read row es at env
-      read expr (SExpr _ (SParen e)) env =  read expr e env
+      read expr (SExpr at (SRow es)) env =  (split par es) ->
+        | (_, []) => read row es at env
+        | ([], ls) => read par ls [] at env
+        | (front, ls) => read par ls [items row front at] at env
+      read expr (SExpr at (SParen e)) env =  (arms written (unwrapped e)) ->
+        | Some arms => read options value arms at env
+        | Nothing => read expr e env
       read expr (SExpr at (STuple es)) env =  es each (e => read expr e env) -> gather -> give (vs => NExpr at 0 (NTuple vs))
       read expr (SExpr at (SList es)) env =  es each (e => read expr e env) -> gather -> give (vs => NExpr at 0 (NList vs))
       read expr (SExpr at (SError d)) _ =  faults [d] (NExpr at 0 NError)
       read expr (SExpr at (SText _)) _ =  built later at
-      read expr (SExpr at (SLambda _ _)) _ =  built later at
+      read expr (SExpr at (SLambda ps b)) env =  read lambda ps b at env
       read expr (SExpr at (SMask _)) _ =  built later at
       read expr (SExpr at (SIndex _ _)) _ =  built later at
-      read expr (SExpr at (SBlock _)) _ =  built later at
-      read expr (SExpr at (SArms _)) _ =  built later at
-      read expr (SExpr at (SPar _)) _ =  built later at
-      read expr (SExpr at (SBind _ _)) _ =  built later at
+      read expr (SExpr at (SBlock ss)) env =  read block ss at (env with locals env (block start (env_locals env)))
+      read expr (SExpr at (SArms arms)) env =  read guards arms at env
+      read expr (SExpr at (SPar ls)) env =  read par ls [] at env
+      read expr (SExpr at (SBind p v)) env =  read block [SExpr at (SBind p v)] at (env with locals env (block start (env_locals env)))
       read expr (SExpr at (SWith _ _)) _ =  built later at
       read expr (SExpr at (SQuota _ _)) _ =  built later at
+
+-- ── Blocks ────────────────────────────────────────────────────
+
+-- A block: its statements in order, each binding its locals for those after it (10 §4: a fold, the
+-- locals grow); its value is the value of the last.
+fn :: read block [SExpr] Span Env => Out NExpr
+      read block (s:[]) _ env =  read last s (statement form s (env_marks env)) env
+      read block (s:ss) at env =  read statement s (statement form s (env_marks env)) ss at env
+      read block [] at _ =  faults [ice "reader" at "a block with no statement"] (NExpr at 0 NError)
+
+-- The last statement gives the value of the block; one that binds a name gives none.
+fn :: read last SExpr Statement Env => Out NExpr
+      read last s (Binds p v) env =  (assign form p (env_locals env)) ->
+        | Reassign _ => read assign p v [] (sx_at s) env
+        | FieldWrite _ _ _ => read assign p v [] (sx_at s) env
+        | otherwise => faults [unread binding (sx_at s)] (NExpr (sx_at s) 0 NError)
+      read last _ (Gives e) env =  read expr e env
+      read last _ (EndsInPipe _ _ whole) env =  read expr whole env
+
+fn :: unread binding Span => Diag
+      unread binding at =  error at ErrSyntax at "" "the last line of a block gives its value: this line binds a name that no line after it reads"
+
+-- One statement before others: `p = e` and `e -> v` bind for the rest (`Let`), `||` lines bind for
+-- the rest (`Par`), any other statement is done before the rest (`Then`).
+fn :: read statement SExpr Statement [SExpr] Span Env => Out NExpr
+      read statement _ (Binds p v) ss at env =  read assign p v ss at env
+      read statement s (Gives e) ss at env =  (par written e) ->
+        | Some ls => read par ls ss at env
+        | Nothing => read expr e env then (x => read block ss at env give (r => NExpr (sx_at s) 0 (NThen x r)))
+      read statement s (EndsInPipe before ps whole) ss at env =  (pipe form ps (env_locals env) (env_trie env)) ->
+        | Bind w => read assign w before ss at env
+        | otherwise => read statement s (Gives whole) ss at env
+
+-- A value given its place (`assign form`): new locals (`Let`), a new local that may change
+-- (`LetMut`), the new value of one (`Set`), a field of a record (`FieldSet`); a local bound without
+-- `mut` given a new value is said, and read as a new local.
+fn :: read assign SExpr SExpr [SExpr] Span Env => Out NExpr
+      read assign p v ss at env =  (assign form p (env_locals env)) ->
+        | Fresh => read expr v env then (x => read let p x ss at env)
+        | NewMutable w wat => read expr v env then (x => read block ss at (env with locals env (bind mutable (env_locals env) w (span_from wat))) give (r => NExpr (sx_at p) 0 (NLetMut (Local (span_from wat)) x r)))
+        | Reassign l => read expr v env then (x => after write ss at env give (r => NExpr (sx_at p) 0 (NThen (NExpr (sx_at p) 0 (NSet l x)) r)))
+        | Rebound w => faults [rebound w (sx_at p)] 0 then (_ => read expr v env then (x => read let p x ss at env))
+        | FieldWrite l f fat => read expr v env then (x => field named f fat env then (fr => after write ss at env give (r => NExpr (sx_at p) 0 (NThen (NExpr (sx_at p) 0 (NFieldSet (NExpr fat 0 (NVar l)) fr x)) r))))
+
+fn :: rebound String Span => Diag
+      rebound w at =  error at ErrSyntax at "" "'{w}' is bound already: a name takes a new value only after `mut {w} = …` (docs/lang/spec.md, immutable by default)"
+
+-- The statements after a write; none gives `()`.
+fn :: after write [SExpr] Span Env => Out NExpr
+      after write [] at _ =  plain (NExpr at 0 (NTuple []))
+      after write ss at env =  read block ss at env
+
+-- The field of that name, by the readings of the scope from its word with one operand, its record;
+-- among several, stage 5 chooses by the type of the record.
+fn :: field named String Span Env => Out FieldRef
+      field named f at env =  (readings from (env_trie env) (Bare f False) [Value]) ->
+        | [] => faults [error at ErrVisibility at "" "no field '{f}' reads here: `x.f = e` writes the field `f` of the record in the local `x`"] (FieldAmong [])
+        | rs => best reading rs (Bare f False) [Value] (env_trie env) at (e => end named e (env_trie env) env) then (l => field of lead l at env)
+
+fn :: field of lead Lead Span Env => Out FieldRef
+      field of lead (ByName r) at env =  declarations of (env_trie env) (env_scope env) (end r) [IsField] at give (c => field of callee c)
+      field of lead _ _ _ =  plain (FieldAmong [])
+
+fn :: field of callee Callee => FieldRef
+      field of callee (CallOne s) =  FieldOne s
+      field of callee (CallAmong ss) =  FieldAmong ss
+
+-- A value bound to a pattern: its words are locals of the statements after it.
+fn :: read let SExpr NExpr [SExpr] Span Env => Out NExpr
+      read let p x ss at env =  read pattern p (Binding (env_locals env) MapEmpty) env then (b => read block ss at (env with locals env (binding_locals (bound_by b))) give (r => NExpr (sx_at p) 0 (NLet (bound_pat b) x r)))
+
+-- ── `||` lines ────────────────────────────────────────────────
+
+-- A line of `||`: the value it computes and the name it binds, if one.
+type ParLine = par_value: SExpr, par_name: Maybe SExpr
+
+-- `||` lines and the statements after them: each line `e -> name` binds its name; the locals of every
+-- line reach the value of each line and the statements after (04: `Par binds result`, the binds in
+-- written order; their graph is found from the locals they use).
+fn :: read par [SExpr] [SExpr] Span Env => Out NExpr
+      read par ls ss at env =  ls each (l => par line parts l env) -> gather -> then (pls => par of lines pls ss at env)
+
+-- Lines with no name and nothing after them give the tuple of their values, in written order
+-- (docs/lang/spec.md, direct parallel pipe block); else each line names its value.
+fn :: par of lines [ParLine] [SExpr] Span Env => Out NExpr
+      par of lines pls ss at env =
+        | (list len ss) == 0 and (list len (pls filter (q => is named q))) == 0 => par tuple pls at env
+        | otherwise => pls each (q => line name q) -> gather -> then (ns => pattern list ns (Bounds [] (Binding (env_locals env) MapEmpty)) env then (bs => par from binds pls bs ss at (env with locals env (binding_locals (bounds_by bs)))))
+
+fn :: is named ParLine => Bool
+      is named (ParLine _ (Some _)) =  True
+      is named (ParLine _ Nothing) =  False
+
+fn :: line name ParLine => Out SExpr
+      line name (ParLine _ (Some w)) =  plain w
+      line name (ParLine v Nothing) =  faults [no par name (sx_at v)] (SExpr (sx_at v) (SWord wildcard word))
+
+-- The tuple of the lines, each value bound to a local at the place of its line.
+fn :: par tuple [ParLine] Span Env => Out NExpr
+      par tuple pls at env =  pls each (q => read expr (par_value q) env) -> gather -> give (vs => NExpr at 0 (NPar (par binds (pls map (q => line pat q)) vs []) (NExpr at 0 (NTuple (pls map (q => line var q))))))
+
+fn :: line pat ParLine => NPat
+      line pat q =  NPat (sx_at (par_value q)) (PBind (Local (span_from (sx_at (par_value q)))))
+
+fn :: line var ParLine => NExpr
+      line var q =  NExpr (sx_at (par_value q)) 0 (NVar (Local (span_from (sx_at (par_value q)))))
+
+fn :: par from binds [ParLine] Bounds [SExpr] Span Env => Out NExpr
+      par from binds pls bs ss at env =  pls each (q => read expr (par_value q) env) -> gather -> then (vs => par result ss at env give (r => NExpr at 0 (NPar (par binds (bounds pats bs) vs []) r)))
+
+fn :: par result [SExpr] Span Env => Out NExpr
+      par result [] at _ =  faults [error at ErrSyntax at "" "the lines of `||` give the value of the line after them: write it below them"] (NExpr at 0 NError)
+      par result ss at env =  read block ss at env
+
+fn :: par binds [NPat] [NExpr] [NBind] => [NBind]
+      par binds (p:ps) (v:vs) acc =  par binds ps vs ([NBind p v] :: acc)
+      par binds _ _ acc =  list reverse acc
+
+fn :: par line parts SExpr Env => Out ParLine
+      par line parts l env =  (statement form l (env_marks env)) ->
+        | EndsInPipe before ps _ => plain (par named before (pipe form ps (env_locals env) (env_trie env)) l)
+        | otherwise => plain (ParLine l Nothing)
+
+fn :: par named SExpr PipeForm SExpr => ParLine
+      par named before (Bind w) _ =  ParLine before (Some w)
+      par named _ _ l =  ParLine l Nothing
+
+fn :: no par name Span => Diag
+      no par name at =  error at ErrSyntax at "" "a line of `||` is a value and the name it binds: `e -> name`"
+
+-- ── Options ───────────────────────────────────────────────────
+
+-- Guards: each option a condition, or none when written `otherwise`, and its result (04: `Match []
+-- arms` with conditions).
+fn :: read guards [SArm] Span Env => Out NExpr
+      read guards arms at env =  arms each (a => guard arm a env) -> gather -> give (xs => NExpr at 0 (NMatch [] xs))
+
+fn :: guard arm SArm Env => Out NArm
+      guard arm (SArm _ h r) env =
+        | is otherwise h => read expr r env give (x => NArm [] Nothing x)
+        | otherwise => read expr h env then (c => read expr r env give (x => NArm [] (Some c) x))
+
+-- Alternatives on a value: each option a pattern that binds its words for its condition and its
+-- result, the condition after the first `and` (04: `Match [e] arms`; FR-COMP-038 point 3).
+fn :: read alternatives [SArm] NExpr Span Env => Out NExpr
+      read alternatives arms v at env =  arms each (a => alternative arm a env) -> gather -> give (xs => NExpr at 0 (NMatch [v] xs))
+
+fn :: alternative arm SArm Env => Out NArm
+      alternative arm (SArm _ h r) env =  (pattern and condition h) ->
+        | (p, c) => read pattern p (Binding (env_locals env) MapEmpty) env then (b => arm guarded (bound_pat b) c r (env with locals env (binding_locals (bound_by b))))
+
+fn :: arm guarded NPat (Maybe SExpr) SExpr Env => Out NArm
+      arm guarded p Nothing r env =  read expr r env give (x => NArm [p] Nothing x)
+      arm guarded p (Some c) r env =  read expr c env then (cx => read expr r env give (x => NArm [p] (Some cx) x))
+
+-- ── Lambdas ───────────────────────────────────────────────────
+
+-- A lambda: its parameters, patterns that bind their words for its body (04: `Lambda pats e`, not
+-- lifted).
+fn :: read lambda [SExpr] SExpr Span Env => Out NExpr
+      read lambda ps body at env =  read patterns ((ps fold (acc p => acc :: (row parts p)) []) map (p => lambda part p)) env then (b => read expr body (env with locals env (binding_locals (bounds_by b))) give (x => NExpr at 0 (NLambda (bounds pats b) x)))
+
+-- A parameter of a lambda: a group of several items with no constructor first is one tuple,
+-- `((a b) => e)` as `((a, b) => e)` (FR-COMP-013, several parameters or one tuple).
+fn :: lambda part SExpr => SExpr
+      lambda part p =  (paren items p) ->
+        | Some (x:(y:zs)) and (pattern item x) == Value => SExpr (sx_at p) (STuple ([x, y] :: zs))
+        | otherwise => p
+
+-- Options in parentheses as a value: a function of one parameter, matched by the alternatives
+-- (FR-COMP-038, alternatives as a function); its local is at the place of the parentheses.
+fn :: read options value [SArm] Span Env => Out NExpr
+      read options value arms at env =
+        v = Local (span_from at)
+        read alternatives arms (NExpr at 0 (NVar v)) at env give (m => NExpr at 0 (NLambda [NPat at (PBind v)] m))
 
 fn :: built later Span => Out NExpr
       built later at =  faults [made by builders at] (NExpr at 0 NError)
@@ -77,17 +257,37 @@ fn :: read piped Piped Span Env => Out NExpr
 fn :: read after pipe (Span, [RowPiece]) NExpr Env => Out NExpr
       read after pipe (sp, ps) left env =  (pipe form ps (env_locals env) (env_trie env)) ->
         | Into => read into ps left sp env
-        | Bind e => faults [error at ErrVisibility (sx_at e) "" "no name of the scope takes a value written before this word, and a value is bound by `->` only at the end of a line of a block (FR-COMP-014 point 3)"] (NExpr (sx_at e) 0 NError)
+        | Bind e => bind in expression e ps left sp env
         | Drop => plain (NExpr sp 0 (NDiscard left))
-        | Alternatives _ => built later sp
+        | Alternatives arms => read alternatives arms left sp env
+
+-- A word after the last pipe where no statement follows: nothing would read a name bound there, so a
+-- local is the value applied, as the first operand (FR-COMP-001 §1, ASSUMPTIONS A98); any other
+-- word is said.
+fn :: bind in expression SExpr [RowPiece] NExpr Span Env => Out NExpr
+      bind in expression e ps left at env =  (word item e (env_locals env)) ->
+        | Some (Bare _ True) => read into ps left at env
+        | otherwise => faults [error at ErrVisibility (sx_at e) "" "no name of the scope takes a value written before this word, and a value is bound by `->` only at the end of a line of a block (FR-COMP-014 point 3)"] (NExpr (sx_at e) 0 NError)
 
 -- What follows a pipe, given its value: in the place of the placeholder written there, or with none
 -- as the first part (FR-COMP-014 point 2). The value has one place.
 fn :: read into [RowPiece] NExpr Span Env => Out NExpr
       read into ps left at env =  (placeholders ps 0) ->
+        | 0 and function first ps (env_locals env) => read flat (placeholder after first ps) [] (Some left) at env
         | 0 => read flat ps [InN left] Nothing at env
         | 1 => read flat ps [] (Some left) at env
         | otherwise => faults [error at ErrVisibility at "" "the value of a pipe goes to one place: write `{placeholder word}` once after `->`"] (NExpr at 0 NError)
+
+-- Whether what follows a pipe starts with a function value, a local, a lambda or options in
+-- parentheses: the value is its first operand (FR-COMP-001 §1, ADR-0043), so it goes after it, as
+-- at a `_` written there.
+fn :: function first [RowPiece] Locals => Bool
+      function first ((Run (e:_)):_) ls =  function written e ls
+      function first _ _ =  False
+
+fn :: placeholder after first [RowPiece] => [RowPiece]
+      placeholder after first ((Run (e:xs)):ps) =  [Run ([e, SExpr (sx_at e) (SWord placeholder word)] :: xs)] :: ps
+      placeholder after first ps =  ps
 
 fn :: placeholders [RowPiece] Int => Int
       placeholders [] n =  n
@@ -550,9 +750,6 @@ fn :: first parts [Part] Int [Part] => [Part]
       first parts (p:ps) n acc =
         | n <= 0 => list reverse acc
         | otherwise => first parts ps (n - 1) ([p] :: acc)
-
-fn :: place from Span to Span => Span
-      place from (Span f start _) to (Span _ _ till) =  Span f start till
 
 fn :: spans of [NExpr] Span => Span
       spans of [] at =  at

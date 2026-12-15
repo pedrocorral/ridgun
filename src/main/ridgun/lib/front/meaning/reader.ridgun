@@ -452,6 +452,125 @@ fn :: unit written SExpr => Bool
       unit written (SExpr _ (STuple [])) =  True
       unit written _ =  False
 
+-- ── Options and `||` lines ────────────────────────────────────
+
+-- The head of an option written `otherwise`: the option no condition guards.
+fn :: is otherwise SExpr => Bool
+      is otherwise e =  (word spelled (unwrapped e)) ->
+        | Some w => w == otherwise word
+        | Nothing => False
+
+-- The head of an alternative: its pattern, and the condition after the first `and` at its level,
+-- with items on both sides (FR-COMP-038 point 3).
+fn :: pattern and condition SExpr => SExpr (Maybe SExpr)
+      pattern and condition h =  (row items h) ->
+        | Some es => split at condition es [] h
+        | Nothing => (h, Nothing)
+
+fn :: split at condition [SExpr] [SExpr] SExpr => SExpr (Maybe SExpr)
+      split at condition [] _ h =  (h, Nothing)
+      split at condition (e:es) seen h =
+        | is condition word e and (list len seen) > 0 and (list len es) > 0 => (items row (list reverse seen) (sx_at h), Some (items row es (sx_at h)))
+        | otherwise => split at condition es ([e] :: seen) h
+
+-- The word `and`, an operator written as a word (the table of operators); no constructor has it.
+fn :: is condition word SExpr => Bool
+      is condition word e =  (word spelled e) ->
+        | Some w => w == condition word
+        | Nothing => False
+
+-- Items side by side as one row of S, from the first to the last; the place given for none.
+fn :: items row [SExpr] Span => SExpr
+      items row (x:xs) _ =  SExpr (place from (sx_at x) to (sx_at (last item x xs))) (SRow ([x] :: xs))
+      items row [] at =  SExpr at (SRow [])
+
+fn :: last item SExpr [SExpr] => SExpr
+      last item x [] =  x
+      last item _ (y:ys) =  last item y ys
+
+-- A function value written as such: a local, a lambda, options in parentheses.
+fn :: function written SExpr Locals => Bool
+      function written e ls =  (word item e ls, lambda written e, options in paren e) ->
+        | (Some (Bare _ True), _, _) => True
+        | (_, True, _) => True
+        | (_, _, True) => True
+        | otherwise => False
+
+fn :: lambda written SExpr => Bool
+      lambda written (SExpr _ (SLambda _ _)) =  True
+      lambda written _ =  False
+
+fn :: options in paren SExpr => Bool
+      options in paren (SExpr _ (SParen e)) =  (arms written (unwrapped e)) ->
+        | Some _ => True
+        | Nothing => False
+      options in paren _ =  False
+
+-- The items of a row in parentheses.
+fn :: paren items SExpr => Maybe [SExpr]
+      paren items (SExpr _ (SParen e)) =  row items e
+      paren items _ =  Nothing
+
+-- The lines of `||` a statement is, alone or as the one item of a row.
+fn :: par written SExpr => Maybe [SExpr]
+      par written e =  par lines of (unwrapped e)
+
+fn :: par lines of SExpr => Maybe [SExpr]
+      par lines of (SExpr _ (SPar ls)) =  Some ls
+      par lines of _ =  Nothing
+
+-- The statements before the `||` lines a row ends with, and those lines; the row and none when it
+-- ends with none (docs/lang/spec.md, `|| expr -> var` after the value that reads them).
+fn :: split par [SExpr] => [SExpr] [SExpr]
+      split par es =  (list reverse es) ->
+        | (l:rest) => par last l rest es
+        | [] => (es, [])
+
+fn :: par last SExpr [SExpr] [SExpr] => [SExpr] [SExpr]
+      par last l rest es =  (par lines of l) ->
+        | Some ls => (list reverse rest, ls)
+        | Nothing => (es, [])
+
+-- How the left side of `=`, or the word after the last pipe of a line, gives a value its place: a
+-- pattern of new locals; `mut x`, a new local whose value may change; a local bound with `mut`, its
+-- new value; a local bound without it in the same block, said (one of an outer scope is hidden by a
+-- new local); `x.f`, the field `f` of the record in the local `x`
+-- (docs/lang/spec.md, immutable by default; FR-COMP-031, mutable fields).
+type Assign = Fresh | NewMutable String Span | Reassign Local | Rebound String | FieldWrite Local String Span
+
+fn :: assign form SExpr Locals => Assign
+      assign form p ls =  (mutable named p, lone spelled p, dotted pieces (unwrapped p)) ->
+        | (Some (w, at), _, _) => NewMutable w at
+        | (_, Some w, _) => assign of word w ls
+        | (_, _, Some (a:(f:[]))) => field write of (find local ls a) f (sx_at p)
+        | otherwise => Fresh
+
+fn :: assign of word String Locals => Assign
+      assign of word w ls =  (find local ls w) ->
+        | Some l and is mutable ls l => Reassign l
+        | Some l and bound here ls l => Rebound w
+        | otherwise => Fresh
+
+fn :: field write of (Maybe Local) String Span => Assign
+      field write of (Some l) f at =  FieldWrite l f at
+      field write of Nothing _ _ =  Fresh
+
+fn :: mutable named SExpr => Maybe (String, Span)
+      mutable named p =  (row items p) ->
+        | Some (m:(x:[])) => mutable pair m x
+        | otherwise => Nothing
+
+fn :: mutable pair SExpr SExpr => Maybe (String, Span)
+      mutable pair m x =  (word spelled m, word spelled x) ->
+        | (Some k, Some w) and k == mutable word => Some (w, sx_at x)
+        | otherwise => Nothing
+
+-- A word alone, with no dot, as written or as the one item of a row.
+fn :: lone spelled SExpr => Maybe String
+      lone spelled p =  (word spelled (unwrapped p)) ->
+        | Some w and not (has dot w) => Some w
+        | otherwise => Nothing
+
 -- ── Statement form ────────────────────────────────────────────
 
 -- One statement of a block: `p = e` binds; a row whose last pipe is followed by one item ends in a
@@ -600,10 +719,15 @@ fn :: sign of spelling String Span [SExpr] => Maybe [SExpr]
 -- The word an item writes, as a template writes it: a word, the spelling of a mark, the digits of
 -- a number; none for any other item.
 fn :: word of item SExpr (KeyMap Int String) => Maybe String
-      word of item (SExpr _ (SWord w)) _ =  Some w
-      word of item (SExpr _ (SMark k)) marks =  key map find marks k
-      word of item (SExpr _ (SLit (LInt v))) _ =  Some (int to str v)
-      word of item _ _ =  Nothing
+      word of item e marks =  (word spelled e, mark number e, digits written e) ->
+        | (Some w, _, _) => Some w
+        | (_, Some k, _) => key map find marks k
+        | (_, _, Some v) => Some (int to str v)
+        | otherwise => Nothing
+
+fn :: digits written SExpr => Maybe Int
+      digits written (SExpr _ (SLit (LInt v))) =  Some v
+      digits written _ =  Nothing
 
 -- The item of a part of a pattern: a name of S may be the word of a constructor; a word of a
 -- pattern binds, so it is no word of a name (10 §6, `classify`: the kind of S decides).
@@ -619,11 +743,11 @@ fn :: pattern item SExpr => Item
 fn :: binds as word String => Bool
       binds as word w =  (str len w) == 1
 
--- A word of item where a pattern stands: `_` matches anything; any other word binds a new local at
+-- A word where a pattern stands: `_` matches anything; any other word binds a new local at
 -- its place, seen from there on. A word this group already bound is said at the second place.
 fn :: word pattern Binding String Span => Out Bound
       word pattern b w at =
-        | w == wildcard word => plain (Bound (NPat at PWild) b)
+        | w == wildcard word or w == otherwise word => plain (Bound (NPat at PWild) b)
         | otherwise => bound word b w at
 
 fn :: bound word Binding String Span => Out Bound
@@ -673,13 +797,10 @@ fn :: joint pattern (Joint NPat) => Out NPat
 
 fn :: operator pattern Operator Span [Joint NPat] => Out NPat
       operator pattern o sp (l:(r:[])) =
-        | (op_spelling o) == cons mark => joint pattern l then (a => joint pattern r give (z => NPat (place of a z) (PCons a z)))
+        | (op_spelling o) == cons mark => joint pattern l then (a => joint pattern r give (z => NPat (place from (np_at a) to (np_at z)) (PCons a z)))
         | otherwise => faults [no operator pattern o sp] (NPat sp PError)
       operator pattern o sp _ =  faults [no operator pattern o sp] (NPat sp PError)
 
 fn :: no operator pattern Operator Span => Diag
       no operator pattern o sp =  error at ErrSyntax sp "" "'{op_spelling o}' joins no pattern: a pattern joins only a head to the rest of a list, `head {cons mark} rest`"
 
--- The place from one pattern to another.
-fn :: place of NPat NPat => Span
-      place of a z =  Span (span_file (np_at a)) (span_from (np_at a)) (span_to (np_at z))

@@ -12,15 +12,32 @@ module :: locals
 import common.id
 import common.map
 
--- The locals a row sees, by their word: the local of the place that bound the word last.
-type Locals = locals_by: KeyMap String Local
+-- The locals a row sees, by their word: the local of the place that bound the word last; the
+-- places of those bound with `mut`, which a statement may give a new value; and the places bound
+-- since the block being read began, its scope (docs/lang/spec.md, immutable by default: a name
+-- bound again in the same scope without `mut`).
+type Locals = locals_by: KeyMap String Local, locals_mut: KeyMap Int Bool, locals_here: KeyMap Int Bool
 
 fn :: no locals => Locals
-      no locals =  Locals MapEmpty
+      no locals =  Locals MapEmpty MapEmpty MapEmpty
 
 -- The locals with a word bound at a place (the start of the word that binds it).
 fn :: bind local Locals String Int => Locals
-      bind local ls w place =  Locals (key map put (locals_by ls) w (Local place))
+      bind local ls w place =  Locals (key map put (locals_by ls) w (Local place)) (locals_mut ls) (key map put (locals_here ls) place True)
+
+-- The same, for a local bound with `mut`.
+fn :: bind mutable Locals String Int => Locals
+      bind mutable ls w place =  Locals (key map put (locals_by ls) w (Local place)) (key map put (locals_mut ls) place True) (key map put (locals_here ls) place True)
+
+-- The locals as a block begins: all still seen, none bound in its scope yet.
+fn :: block start Locals => Locals
+      block start ls =  Locals (locals_by ls) (locals_mut ls) MapEmpty
+
+fn :: bound here Locals Local => Bool
+      bound here ls (Local place) =  key map has (locals_here ls) place
+
+fn :: is mutable Locals Local => Bool
+      is mutable ls (Local place) =  key map has (locals_mut ls) place
 
 fn :: find local Locals String => Maybe Local
       find local ls w =  key map find (locals_by ls) w

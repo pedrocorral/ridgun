@@ -116,6 +116,13 @@ Step 2f of `docs/compiler/design/08-migration.md` (TASK-0191), 10 §6: the leave
   program, in an expression and in a pattern; a constructor its type does not have, a name its
   module does not have, more pieces than a type and a constructor after the module, each said
   (test reader compose e19; ASSUMPTIONS A97; FINDINGS E115).
+- AC-33 (result, errors): the builders of core: a block of `=`, `->` and statements done before the
+  rest; guards with `otherwise`; alternatives on a value with a condition after the first `and`;
+  `||` lines that name their values, before or after the value that reads them, and without names
+  as a tuple; a lambda of several parameters, of none, of one tuple (`((a b) => e)`); options in
+  parentheses as a function; a value piped into a local, a lambda or options; `mut x = e`, its new
+  value, `x.f = e`; a name bound twice in one block, said; one of the patterns of a clause bound
+  again in its body, a new local (test reader compose e20; ASSUMPTIONS A98, A99).
 - AC-31 (speed, memory): a clause of n parameters, each a word, gives n patterns and no
   diagnostic; the instructions at n = 2 000, 4 000, 6 000 and the peak at n = 4 000, 8 000, 12 000
   grow as n or n log n (growth.sh).

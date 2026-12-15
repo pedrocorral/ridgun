@@ -126,7 +126,30 @@ fn :: n text Rows (Int => String) NExpr => String
       n text r nm (NExpr _ _ (NRef c)) =  "&" + (callee template r c)
       n text r nm (NExpr _ _ (NDiscard v)) =  "drop " + (n text r nm v)
       n text r nm (NExpr _ _ NError) =  "?"
+      n text r nm (NExpr _ _ (NLet p v b)) =  "let " + (pat text r nm p) + " = " + (n text r nm v) + "; " + (n text r nm b)
+      n text r nm (NExpr _ _ (NThen a b)) =  (n text r nm a) + "; " + (n text r nm b)
+      n text r nm (NExpr _ _ (NMatch [] arms)) =  "match(" + (arms text r nm arms) + ")"
+      n text r nm (NExpr _ _ (NMatch vs arms)) =  (str join (vs map (v => n text r nm v)) ", ") + " -> match(" + (arms text r nm arms) + ")"
+      n text r nm (NExpr _ _ (NLambda ps b)) =  "(\\" + (str join (ps map (p => pat text r nm p)) " ") + " => " + (n text r nm b) + ")"
+      n text r nm (NExpr _ _ (NPar bs b)) =  "par [" + (str join (bs map (x => binds text r nm x)) ", ") + "] " + (n text r nm b)
+      n text r nm (NExpr _ _ (NTuple vs)) =  "<" + (str join (vs map (v => n text r nm v)) ", ") + ">"
+      n text r nm (NExpr _ _ (NLetMut (Local k) v b)) =  "mut " + (nm k) + " = " + (n text r nm v) + "; " + (n text r nm b)
+      n text r nm (NExpr _ _ (NSet (Local k) v)) =  "set " + (nm k) + " = " + (n text r nm v)
+      n text r nm (NExpr _ _ (NFieldSet x (FieldOne f) v)) =  "set " + (n text r nm x) + "." + (sym template r f) + " = " + (n text r nm v)
       n text _ _ _ =  "other"
+
+fn :: arms text Rows (Int => String) [NArm] => String
+      arms text r nm arms =  str join (arms map (a => arm text r nm a)) " "
+
+fn :: arm text Rows (Int => String) NArm => String
+      arm text r nm (NArm ps c v) =  "|" + (str join (ps map (p => " " + (pat text r nm p))) "") + (cond text r nm c) + " => " + (n text r nm v)
+
+fn :: cond text Rows (Int => String) (Maybe NExpr) => String
+      cond text r nm (Some c) =  " if " + (n text r nm c)
+      cond text _ _ Nothing =  ""
+
+fn :: binds text Rows (Int => String) NBind => String
+      binds text r nm (NBind p v) =  (pat text r nm p) + " = " + (n text r nm v)
 
 -- The word of a local of the checks, by its place in `local words`.
 fn :: unit word Int => String
@@ -184,6 +207,33 @@ fn :: clause of params Int => String
         (probe decl (prog_rows pg) 0) ->
           | Some (k, d) => pats counted pg d (clauses at k (Some d) (prog_sigs pg) (span_file (decl_span d)) [])
           | Nothing => "no probe"
+
+-- A clause whose body is a block of n statements, each binding a word from the one before: the
+-- number of `Let` nested in its body and of what was said (the measure of speed and memory of
+-- `read block`).
+fn :: block of statements Int => String
+      block of statements n =
+        text = "fn :: probe Int => Int\n      probe p0 =" + (str join (block lines 1 n []) "") + "\n        p{n - 1}\n"
+        pg = program from text
+        (probe decl (prog_rows pg) 0) ->
+          | Some (k, d) => lets counted pg d (clauses at k (Some d) (prog_sigs pg) (span_file (decl_span d)) [])
+          | Nothing => "no probe"
+
+fn :: block lines Int Int [String] => [String]
+      block lines k n acc =
+        | k >= n => list reverse acc
+        | otherwise => block lines (k + 1) n (["\n        p{k} = p{k - 1} + 1"] :: acc)
+
+fn :: lets counted Program Decl [Clause] => String
+      lets counted pg d ((Clause _ tp l e):_) =  (key map find (prog_scopes pg) (decl_section d)) ->
+        | Some sc => (read clause d tp l e (Env (prog_rows pg) (trie for (prog_templates pg) sc Nothing) sc no locals (rows_marks (prog_rows pg)))) ->
+          | out => "{lets in (narm_result (value out)) 0} {list len (diags out)}"
+        | Nothing => "no scope"
+      lets counted _ _ [] =  "no clause"
+
+fn :: lets in NExpr Int => Int
+      lets in (NExpr _ _ (NLet _ _ r)) k =  lets in r (k + 1)
+      lets in _ k =  k
 
 fn :: param words Int Int [String] => [String]
       param words k n acc =
@@ -380,6 +430,12 @@ fn :: e19 => Int
         b = clause reads [("fn :: probe Maybe Int => Int", "probe (Maybe.Some y) =  y", "(Some y) => y"), ("fn :: probe Maybe Int => Int", "probe Maybe.Nothing =  0", "(Nothing) => 0"), ("fn :: probe Result Int Int => Int", "probe (Result.Ok v) =  v", "(Ok v) => v"), ("fn :: probe Opt => Int", "probe (Opt.Has v) =  v", "(Has v) => v"), ("fn :: probe Opt => Int", "probe (Opt.Some v) =  v", "(among v) => v said: no constructor of a type 'Opt' reads from these words: a name written with dots is a name of a module after the words of the module (`geo.area`), or a constructor after its type (`Result.Ok`)"), ("fn :: probe Opt => Int", "probe (Opt.Nada v) =  v", "? => ? said: no constructor of a type 'Opt' reads from these words: a name written with dots is a name of a module after the words of the module (`geo.area`), or a constructor after its type (`Result.Ok`); no name of the scope reads from 'v' here")] "e19 a constructor written with its type, in a pattern"
         a + b
 
+-- The builders of blocks, `||` lines, guards, alternatives and lambdas (04, the builders of core).
+fn :: e20 => Int
+      e20 =
+        f = "fn :: probe Int => Int"
+        clause reads [(f, "probe x =\n        a = x + 1\n        a", "x => let a = (x + 1); a"), (f, "probe x =\n        low x\n        x", "x => (low x); x"), (f, "probe x =\n        x + 1 -> a\n        a", "x => let a = (x + 1); a"), (f, "probe x =\n        | x > 0 => x\n        | otherwise => 0", "x => match(| if (x > 0) => x | => 0)"), (f, "probe x =  x ->\n        | 0 => 1\n        | k and k > 2 => k\n        | otherwise => 0", "x => x -> match(| 0 => 1 | k if (k > 2) => k | _ => 0)"), ("fn :: probe Int => (Int => Int)", "probe x =  (y => y + x)", "x => (\\y => (y + x))"), (f, "probe x =\n        || x + 1 -> a\n        || x + 2 -> b\n        a + b", "x => par [a = (x + 1), b = (x + 2)] (a + b)"), (f, "probe x =\n        a = x + 1\n        | a > 3 => a\n        | otherwise => 0", "x => let a = (x + 1); match(| if (a > 3) => a | => 0)"), (f, "probe x =\n        a = x + 1", "x => ? said: the last line of a block gives its value: this line binds a name that no line after it reads"), (f, "probe x =\n        || x + 1 -> a", "x => par [a = (x + 1)] ? said: the lines of `||` give the value of the line after them: write it below them"), ("fn :: probe Maybe Int => Int", "probe m =  m ->\n        | Some y and y > 2 => y\n        | Some y => low y\n        | Nothing => 0", "m => m -> match(| (Some y) if (y > 2) => y | (Some y) => (low y) | (Nothing) => 0)"), (f, "probe x =\n        | x > 0 and x < 9 => x\n        | otherwise => 0", "x => match(| if ((x > 0) and (x < 9)) => x | => 0)"), (f, "probe x =\n        a = x\n        a = a + 1\n        a", "x => let a = x; let a = (a + 1); a said: 'a' is bound already: a name takes a new value only after `mut a = …` (docs/lang/spec.md, immutable by default)"), (f, "probe x =\n        mut a = x\n        a = a + 1\n        a", "x => mut a = x; set a = (a + 1); a"), ("type Cnt = hits: Int\nfn :: probe Cnt => Int", "probe c =\n        c.hits = 3\n        0", "c => set c.hits = 3; 0"), (f, "probe x =  a + b\n        || x + 1 -> a\n        || x + 2 -> b", "x => par [a = (x + 1), b = (x + 2)] (a + b)"), ("fn :: probe Int => Int Int", "probe x =\n        || low x\n        || up x", "x => par [low = (low x), up = (up x)] <low, up>"), (f, "probe x =\n        x = x + 1\n        x", "x => let x = (x + 1); x"), ("fn :: probe Int => Int", "probe x =  (x % 2) ->\n        | 0 => x\n        | otherwise =>\n          k = x\n          k = k * 2\n          k", "x => (x % 2) -> match(| 0 => x | _ => let k = x; let k = (k * 2); k) said: 'k' is bound already: a name takes a new value only after `mut k = …` (docs/lang/spec.md, immutable by default)"), (f, "probe x =  (=> x)", "x => (\\ => x)"), (f, "probe x =  (a b => a + b)", "x => (\\a b => (a + b))"), (f, "probe x =  ((a b) => a + b)", "x => (\\(a, b) => (a + b))"), ("fn :: probe Maybe Int => Int", "probe m =  m -> (| Some y => y | Nothing => 0)", "m => [(\\ =>  -> match(| (Some y) => y | (Nothing) => 0)) m]"), ("fn :: probe Int => Int", "probe x =  x -> (y => y + 1)", "x => [(\\y => (y + 1)) x]"), ("fn :: probe (Int => Int) Int => Int", "probe g n =  n -> g", "g n => [g n]"), ("type Cnt = hits: Int\nfn :: probe Cnt => ()", "probe c =\n        c.hits = 3", "c => set c.hits = 3; <>"), (f, "probe x =\n        || low x\n        x", "x => par [_ = (low x)] x said: a line of `||` is a value and the name it binds: `e -> name`")] "e20 the builders of a body"
+
 fn :: e18 => Int
       e18 =
         f = "fn :: probe Opt Int => Int"
@@ -471,8 +527,9 @@ fn :: main => ()
       main =  (cli args) ->
         | (_:"sources":paths) => read entries paths MapEmpty
         | (_:"patterns":n:_) => echo (clause of params (str to int n))
+        | (_:"block":n:_) => echo (block of statements (str to int n))
         | (_:n:_) => echo (chain calls (str to int n))
         | otherwise =>
-          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19
+          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20
           | fails == 0 => echo "[PASS] test reader compose"
           | otherwise => echo "[FAIL] test reader compose: {fails}"

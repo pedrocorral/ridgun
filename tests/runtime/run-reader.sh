@@ -18,7 +18,8 @@
 #                  peak (n = 10 000, 20 000, 30 000) grow as n or n log n; a clause of n
 #                  parameters, each a word, gives n patterns and no diagnostic, the instructions
 #                  (n = 2 000, 4 000, 6 000) and the peak (n = 4 000, 8 000, 12 000) grow as n
-#                  or n log n.
+#                  or n log n; a block of n statements, each binding a word from the one
+#                  before, gives n - 1 nested Let and no diagnostic, with the same n and bound.
 # Run from the repository root:  sh tests/runtime/run-reader.sh     RIDGUNC=/path/to/ridgunc
 set -u
 ulimit -v 6000000
@@ -74,6 +75,11 @@ if [ -x "$t" ]; then
   each() { exec $under "$t" patterns "$1"; }
   if grows "instructions each" 2000 50000000; then ok "instructions, a clause of n parameters: $grown"; else bad "speed, in instructions, a clause of n parameters: $grown"; fi
   if grows "peak_kb each" 4000 4096; then ok "peak in KB, a clause of n parameters: $grown"; else bad "memory, in KB, a clause of n parameters: $grown"; fi
+  a=$(timeout 120 "$t" block 100 2>&1); b=$(timeout 120 "$t" block 200 2>&1)
+  if [ "$a / $b" = "99 0 / 199 0" ]; then ok "a block of n statements gives n - 1 nested Let and no diagnostic: $a and $b"; else bad "blocks of 100 and 200 statements gave '$a' and '$b' (Let, diagnostics), not '99 0' and '199 0'"; fi
+  each() { exec $under "$t" block "$1"; }
+  if grows "instructions each" 2000 50000000; then ok "instructions, a block of n statements: $grown"; else bad "speed, in instructions, a block of n statements: $grown"; fi
+  if grows "peak_kb each" 4000 4096; then ok "peak in KB, a block of n statements: $grown"; else bad "memory, in KB, a block of n statements: $grown"; fi
 else
   bad "no build of the combiners to measure"
 fi

@@ -119,6 +119,21 @@ fn :: placeholder word => String
 fn :: wildcard word => String
       wildcard word =  "_"
 
+-- The word that takes every value: in guards the option no condition guards, in alternatives a
+-- pattern that matches any value (docs/lang/spec.md, guards; FR-COMP-046).
+fn :: otherwise word => String
+      otherwise word =  "otherwise"
+
+-- The word before a local whose value a later statement may change: `mut x = e` (docs/lang/spec.md,
+-- immutable by default).
+fn :: mutable word => String
+      mutable word =  "mut"
+
+-- The operator whose first use at the level of an alternative starts its condition: `| p and c =>`
+-- (FR-COMP-038 point 3: a pattern has no `and`).
+fn :: condition word => String
+      condition word =  "and"
+
 -- The words that write the head of a variant of `arch` after the parameters of its template: the
 -- processor after the first (`twice a on x64`), the number of groups after the second (`mix a b
 -- on x64 by 2`; FR-COMP-034, ADR-0017).
