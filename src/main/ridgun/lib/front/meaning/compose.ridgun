@@ -503,12 +503,17 @@ fn :: read along SExpr [SExpr] Env => Out Axed
 fn :: place axis SExpr Env => Out NAxis
       place axis (SExpr _ (SRow [])) _ =  plain (AxisKept Nothing Nothing)
       place axis (SExpr at (SBind l r)) env =  bound letter l then (k => ranged r at env give (g => AxisKept k (Some g)))
-      place axis (SExpr _ (SRange a _ b)) env =  read range a b env give (g => AxisKept Nothing (Some g))
       place axis q env =  letter or value q (free letter q env) env
 
 fn :: letter or value SExpr (Maybe Int) Env => Out NAxis
       letter or value _ (Some k) _ =  plain (AxisKept (Some k) Nothing)
-      letter or value q Nothing env =  read expr q env give (e => AxisAt e)
+      letter or value q Nothing env =  kept or at q env
+
+-- A place that is no letter: a range keeps the axis between its ends; any other is the value the
+-- axis is taken at.
+fn :: kept or at SExpr Env => Out NAxis
+      kept or at (SExpr _ (SRange a _ b)) env =  read range a b env give (g => AxisKept Nothing (Some g))
+      kept or at q env =  read expr q env give (e => AxisAt e)
 
 -- The two ends of a range, each a row the parser cut at `..`, read as expressions.
 fn :: read range SExpr SExpr Env => Out NRange

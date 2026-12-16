@@ -21,7 +21,10 @@
 # call of its symbol (`(call digits_end 5 3)`): one meaning, and a local applied stays an application
 # in both trees; `||` lines whose rest is the tuple of their names in order, which the old reader
 # writes `(par v1 v2)` without names and `(where (tuple a b) (-> a  v1) (-> b  v2))` with them, where
-# N has one node (`NPar` with that tuple) and A2 gives `par`: one meaning, compared as `par`; and the
+# N has one node (`NPar` with that tuple) and A2 gives `par`: one meaning, compared as `par`; a
+# constructor of a built-in type written with its type (`Result.Err`, `Timeout.Timeout`), which the
+# old reader keeps as written and A2 writes so only beside a constructor of that word the program
+# declares (`ctor shared`): where no type of the program has it, compared by its word; and the
 # name the old reading gives a tensor of a shape pattern that has none, spelled from
 # the word written for its elements (`_tp_Byte`), where N keeps one symbol for `Byte` and `U8`: a
 # name no source writes, so both trees take it as one name. Prints one line per class with its count,
@@ -124,6 +127,26 @@ def lines_tupled(line):
     return line[:k] + made + lines_tupled(line[e + 1:])
 
 
+TYPED_CTOR = re.compile(r'\b([A-Z][A-Za-z0-9_]*)\.([A-Z][A-Za-z0-9_]*)\b')
+VARIANTS = re.compile(r' variants \(([^)]*)\)')
+
+
+def program_ctors(lines):
+    """The words of the constructors the types of a tree declare."""
+    out = set()
+    for line in lines:
+        if line.startswith('type '):
+            for m in VARIANTS.finditer(line):
+                out.update(v.split()[0] for v in m.group(1).split(' | ') if v.split())
+    return out
+
+
+def ctor_worded(line, ctors):
+    """A line with each constructor written with its type given by its word where no type of the
+    program has that word."""
+    return TYPED_CTOR.sub(lambda m: m.group(0) if m.group(2) in ctors else m.group(2), line)
+
+
 def functions(lines):
     """The functions of a tree, by name, each with its lines, in order."""
     out, name, body = [], None, []
@@ -177,8 +200,9 @@ def main():
             continue
         kept = unreached_dropped(old, new)
         fns = {name for name, _ in functions(kept) if name}
-        a = [lines_tupled(HIDDEN_TENSOR.sub('__U__tp__', lambda_called(GROUPED_OPTION.sub('(Maybe ', line), fns))) for line in kept]
-        b = [lines_tupled(HIDDEN_TENSOR.sub('__U__tp__', line)) for line in new]
+        ctors = program_ctors(kept) | program_ctors(new)
+        a = [ctor_worded(lines_tupled(HIDDEN_TENSOR.sub('__U__tp__', lambda_called(GROUPED_OPTION.sub('(Maybe ', line), fns))), ctors) for line in kept]
+        b = [ctor_worded(lines_tupled(HIDDEN_TENSOR.sub('__U__tp__', line)), ctors) for line in new]
         if a == b:
             counts['same'] += 1
         else:

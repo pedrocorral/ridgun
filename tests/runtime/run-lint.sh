@@ -64,8 +64,8 @@ held() {  # held <name> <highest allowed> <pattern>
 }
 held "cycles of modules (S1, FINDINGS E69)" 3 'import each other \(S1: a cycle\)$'
 held "names that say no thing (F5)" 182 '^breaks rule F5 '
-held "values no clause reads (F6)" 26 '^breaks rule F6 '
-held "lists made longer at their end (A3)" 272 '^breaks rule A3 '
+held "values no clause reads (F6)" 25 '^breaks rule F6 '
+held "lists made longer at their end (A3)" 268 '^breaks rule A3 '
 held "texts of a program outside a table (D8)" 53 '^breaks rule D8 '
 held "parts of level 1 that import the language (F3, FINDINGS E76)" 1 '^breaks rule F3 '
 

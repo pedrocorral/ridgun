@@ -72,7 +72,7 @@ type SigPart = PartWord String SSlot | PartTypes [SType] (Maybe Int)
 -- types; the constructors of the records `expand type` adds fields to; then the templates of the
 -- program, the types first.
 fn :: signatures of Rows (KeyMap Int Scope) Templates => Out Signed
-      signatures of r scopes tt =  (signed with list r scopes tt (list type of r)) then (sd => records expanded r sd) give (sd => sd with signed_templates = signed templates r (signed_rows sd) 0 no templates)
+      signatures of r scopes tt =  (signed with list r scopes tt (list type of r)) then (sd => records expanded r sd) give (sd => sd with signed_templates = signed templates r sd (ctor keys r sd 0 MapEmpty) 0 no templates)
 
 -- `expand type` adds fields to a record (FR-COMP-005 point 2): its constructor takes a value for each
 -- field of the record, those of its declaration, then those each expansion adds, in the order of the
@@ -127,11 +127,36 @@ fn :: signed with list Rows (KeyMap Int Scope) Templates (Maybe Sym) => Out Sign
 -- signature, or of its row when it has none (a built-in the registry writes no type for, whose row
 -- has a hole for each operand). The types are in a trie of their own (`type templates`), read where a
 -- type is written: a reading of a row ends on a name, never on a type (04, the trie of templates),
--- and a type and a constructor of one spelling are not one name read twice.
-fn :: signed templates Rows (KeyMap Int Signature) Int Templates => Templates
-      signed templates r sgs k t =
+-- and a type and a constructor of one spelling are not one name read twice. A member of a union is
+-- written as a constructor of one part, a value of its type (`Int n`, FR-COMP-005 point 4), unless
+-- its type has a constructor of its words: then that constructor reads them (`Cfg h p` of a record,
+-- `Timeout` of the registry, `NotFound p`), its value is a value of the member, and stage 5 gives it
+-- to the union by its symbol; read as both, the words would have two readings.
+fn :: signed templates Rows Signed (KeyMap String Bool) Int Templates => Templates
+      signed templates r sd keys k t =
         | k >= (rows_next r) => t
-        | otherwise => signed templates r sgs (k + 1) (signed row template t (Sym k) (decl at r (Sym k)) (key map find sgs k))
+        | key map has (signed_members sd) k and member owned sd keys k (decl at r (Sym k)) => signed templates r sd keys (k + 1) t
+        | otherwise => signed templates r sd keys (k + 1) (signed row template t (Sym k) (decl at r (Sym k)) (key map find (signed_rows sd) k))
+
+-- Every constructor by its type and its words (`ctor keyed`).
+fn :: ctor keys Rows Signed Int (KeyMap String Bool) => KeyMap String Bool
+      ctor keys r sd k acc =
+        | k >= (rows_next r) => acc
+        | otherwise => (decl at r (Sym k), key map find (signed_owners sd) k) ->
+          | (Some d, Some t) and (decl_kind d) == IsCtor => ctor keys r sd (k + 1) (key map put acc (ctor keyed t (decl_words d)) True)
+          | otherwise => ctor keys r sd (k + 1) acc
+
+fn :: ctor keyed Int [Slot] => String
+      ctor keyed t slots =  (int to str t) + " " + (str join (slot words slots []) " ")
+
+-- Whether the type a member holds has a constructor of the member's words.
+fn :: member owned Signed (KeyMap String Bool) Int (Maybe Decl) => Bool
+      member owned sd keys k (Some d) =  (key map find (signed_rows sd) k) ->
+        | Some sgn => (sig_params (sign_sig sgn)) ->
+          | (TCon (Sym m) _):[] => key map has keys (ctor keyed m (decl_words d))
+          | otherwise => False
+        | Nothing => False
+      member owned _ _ _ Nothing =  False
 
 fn :: signed row template Templates Sym (Maybe Decl) (Maybe Signature) => Templates
       signed row template t s (Some d) sgn =  (decl_kind d) ->

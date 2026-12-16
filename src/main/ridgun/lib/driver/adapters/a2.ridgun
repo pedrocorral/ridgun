@@ -32,8 +32,8 @@ import front.meaning.alternatives
 -- file by its number, the files of the libraries, the rows a text with code is built of.
 type Old = old_rows: Rows, old_sigs: KeyMap Int Signature, old_owners: KeyMap Int Int, old_members: KeyMap Int Bool, old_texts: KeyMap Int String, old_libs: KeyMap Int Bool, old_text_rows: Maybe TextSyms, old_names: KeyMap Int String
 
--- The function in hand: the name of each of its locals by number.
-type Here = here_names: KeyMap Int String
+-- The function in hand: the name of each of its locals by number, and the place it is bound at.
+type Here = here_names: KeyMap Int String, here_places: KeyMap Int Int
 
 -- The functions made of lambdas and of matches of a value, the last first, and the number of the
 -- next.
@@ -148,7 +148,7 @@ fn :: old fns Old [NFn] [RFnDef] Lifted => [RFnDef] Lifted
 -- parameters.
 fn :: old fn Old NFn Lifted => RFnDef Lifted
       old fn o (NFn s _ body _ places) lf =
-        h = Here (local names o (span_file (nx_at body)) places)
+        h = Here (local names o (span_file (nx_at body)) places) places
         ts, res = old signature o s
         cases, lf1 = old body cases o h body lf
         (FnDef (old fn name o s) ts res cases, lf1)
@@ -308,12 +308,14 @@ fn :: module key of Old (Maybe Sym) Sym => String
           | Some d => str join (slot words (decl_words d) []) " "
           | Nothing => ""
 
+-- A constructor that is a member of a union (FR-COMP-005 point 4) names that member's type and
+-- declares no word of its own: it is not counted.
 fn :: name owner Old (Maybe Sym) (KeyMap String Owners) Int => KeyMap String Owners
       name owner o root acc k =  (decl at (old_rows o) (Sym k)) ->
-        | Some d => (name class o root d) ->
+        | Some d and not (key map has (old_members o) k) => (name class o root d) ->
           | Some (c, m) => owned by acc (c + " " + (old decl name d)) m
           | Nothing => acc
-        | Nothing => acc
+        | otherwise => acc
 
 fn :: owned by (KeyMap String Owners) String String => KeyMap String Owners
       owned by acc key m =  (key map find acc key) ->
@@ -334,17 +336,26 @@ fn :: plain name Old (Maybe Sym) (KeyMap String Owners) (KeyMap Int String) Int 
             | otherwise => key map put acc k w
         | Nothing => acc
 
--- A constructor two modules declare: the name of its type before it; the constructor of a record:
--- the name of its type.
+-- A constructor two declare, two modules or the registry and a module: the name of its type before
+-- it, for the one of the registry only that one (FR-COMP-045 point 7: `Result.Ok` beside a module's
+-- own `Ok`); the constructor of a record: the name of its type.
 fn :: ctor name Old (KeyMap String Owners) (KeyMap Int String) (KeyMap Int String) Int => KeyMap Int String
       ctor name o owners plain acc k =  (decl at (old_rows o) (Sym k), key map find (old_owners o) k) ->
         | (Some d, Some t) and (decl_kind d) == IsCtor and is record ctor d => (key map find plain t) ->
           | Some tw => key map put acc k tw
           | Nothing => acc
-        | (Some d, Some t) and (decl_kind d) == IsCtor and (key map find owners ("c " + (old decl name d))) == Some ManyModules => (key map find plain t) ->
+        | (Some d, Some t) and (decl_kind d) == IsCtor and ctor shared owners d => (key map find plain t) ->
           | Some tw => key map put acc k (tw + "." + (old decl name d))
           | Nothing => acc
         | otherwise => acc
+
+-- Whether another declares the word of a constructor: a second module, or a module when the
+-- constructor is the registry's.
+fn :: ctor shared (KeyMap String Owners) Decl => Bool
+      ctor shared owners d =  (key map find owners ("c " + (old decl name d)), decl_module d) ->
+        | (Some ManyModules, _) => True
+        | (Some _, Sym 0) => True
+        | otherwise => False
 
 fn :: old decl name Decl => String
       old decl name d =  (decl_written d) ->
@@ -391,6 +402,9 @@ fn :: old type Old (KeyMap Int String) Type => RType
       old type _ _ (TMeta _) =  TyUnknown
       old type _ _ TError =  TyUnknown
 
+-- A type applied to its types: a type of the registry by its word, as the old reader reads a written
+-- type; a type of the program by its name (the old reader reads every name a program declares as
+-- its own, `Bool` of a program too: ADR-0033 rule 2, the built-ins are the last tier).
 fn :: old applied Old Sym [RType] => RType
       old applied o s ts =  (decl at (old_rows o) s) ->
         | Some d => (decl_written d, ts) ->
@@ -398,7 +412,7 @@ fn :: old applied Old Sym [RType] => RType
           | (WrittenType _ (Some w) _, (t:[])) and w == option type word and (decl_module d) == Sym 0 => make option type t
           | (WrittenType _ (Some w) _, []) => decl type word w
           | (WrittenType _ (Some w) _, _) => TyTuple ([decl type word w] :: ts)
-          | (_, []) => decl type word (old fn name o s)
+          | (_, []) => TyVar (old fn name o s)
           | otherwise => TyTuple ([TyVar (old fn name o s)] :: ts)
         | Nothing => TyUnknown
 
@@ -884,6 +898,11 @@ fn :: old block Old Here NExpr [RStmt] Lifted => RExpr Lifted
         | NLet (NPat _ PWild) v rest =>
           x, lf1 = old expr o h v lf
           old block o h rest ([StmtLet "_" x] :: acc) lf1
+        | NLet (NPat _ (PTuple ps)) v rest and (list len ps) > 1 and places only h ps rest =>
+          x, lf1 = old expr o h v lf
+          t = ":idx-tup-" + (first tensor h rest) + ":"
+          ss, after, lf2 = old places o h t ps rest 0 [] lf1
+          old block o h after (ss :: [StmtMut t (EForm (FTupleTaken (list len ps)) [x])] :: acc) lf2
         | NLet (NPat _ (PTuple ps)) v rest =>
           x, lf1 = old expr o h v lf
           t = ":tup-" + (tuple name h ps)
@@ -929,6 +948,31 @@ fn :: tuple items Here String [NPat] Int [RStmt] => [RStmt]
       tuple items _ _ [] _ acc =  acc
       tuple items h t ((NPat _ PWild):ps) k acc =  tuple items h t ps (k + 1) acc
       tuple items h t (p:ps) k acc =  tuple items h t ps (k + 1) ([StmtMut (bind name h p) (EForm (FTupleItem k) [EVar t])] :: acc)
+
+-- Whether every name of a tuple is a place of a tensor (`t_(2), u_(0) = two 4`): stage 4 binds a
+-- local at the place and writes it there after the binding, the items in order. A name the source
+-- writes is bound at its own place, never at the place of a write.
+fn :: places only Here [NPat] NExpr => Bool
+      places only _ [] _ =  True
+      places only h ((NPat _ (PBind (Local k))):ps) (NExpr _ _ (NThen (NExpr at _ (NWrite (NExpr _ _ (NVar _)) axes (NExpr _ _ (NVar w)))) rest)) =
+        | w == (Local k) and (key map find (here_places h) k) == Some (span_from at) and (axis values axes []) != Nothing => places only h ps rest
+        | otherwise => False
+      places only _ _ _ =  False
+
+-- The tensor of the first write after a binding: the old reader names the value held by it.
+fn :: first tensor Here NExpr => String
+      first tensor h (NExpr _ _ (NThen (NExpr _ _ (NWrite (NExpr _ _ (NVar l)) _ _)) _)) =  local name h l
+      first tensor _ _ =  "_"
+
+-- The writes of the places of a tuple, the last first: each place takes its item of the value held
+-- by `t`; then what follows them.
+fn :: old places Old Here String [NPat] NExpr Int [RStmt] Lifted => [RStmt] NExpr Lifted
+      old places o h t (_:ps) (NExpr _ _ (NThen (NExpr _ _ (NWrite (NExpr _ _ (NVar l)) axes _)) rest)) k acc lf =  (axis values axes []) ->
+        | Some is =>
+          ys, lf1 = old exprs o h is [] lf
+          old places o h t ps rest (k + 1) ([StmtIndexAssign (local name h l) ys (EForm (FTupleItem k) [EVar t])] :: acc) lf1
+        | Nothing => old places o h t ps rest (k + 1) acc lf
+      old places _ _ _ _ rest _ acc lf =  (acc, rest, lf)
 
 fn :: write stmt RExpr => RStmt
       write stmt (EIndexAssign w is v) =  StmtIndexAssign w is v
