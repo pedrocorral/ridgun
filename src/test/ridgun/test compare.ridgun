@@ -31,6 +31,9 @@ fn :: main => ()
         | (_:"old":p:_) => echo (tree text (graph program placed (load program (disk world) p)))
         | (_:"new":p:_) => echo (new tree (disk world) p)
         | (_:"grow":n:_) => echo (fns given (one file (grown source (str to int n) [])))
+        | (_:"files":n:_) => echo (fns given (chain world (str to int n)))
+        | (_:"stage":k:p:_) => echo (stage counts (disk world) (str to int k) p)
+        | (_:"oldcount":p:_) => (graph program placed (load program (disk world) p)) -> | (Program defs _ _ _) => echo "{list len defs} functions of the old reader"
         | otherwise =>
           fails = golden
           | fails == 0 => echo "[PASS] test compare"
@@ -68,6 +71,38 @@ fn :: fns given RgWorld => Int
           | ((diags got) :: (rows_diags r) :: (diags s) :: (diags sd) :: (diags fs)) == [] => (old program of r (value sd) (value fs) (value got)) -> | (Program defs _ _ _) => list len defs
           | otherwise => 0
         | Nothing => 0
+
+-- A world of n modules, each importing the one before and calling its function, and
+-- `main.ridgun`, which imports the last.
+fn :: chain world Int => RgWorld
+      chain world n =
+        m = chained files n (key map put MapEmpty "main.ridgun" "import m{n}\n\nfn :: main => ()\n      main =  echo \"{{step{n} 1}\"\n")
+        rg world (p => key map find m (normal path p)) (x => []) "/p" "/home/u" Nothing
+
+fn :: chained files Int (KeyMap String String) => KeyMap String String
+      chained files 0 acc =  acc
+      chained files 1 acc =  chained files 0 (key map put acc "m1.ridgun" "module :: m1\n\nfn :: step1 Int => Int\n      step1 x =  x + 1\n")
+      chained files k acc =  chained files (k - 1) (key map put acc "m{k}.ridgun" "module :: m{k}\n\nimport m{k - 1}\n\nfn :: step{k} Int => Int\n      step{k} x =  (step{k - 1} x) + 1\n")
+
+-- The work up to a stage, for the file at `p`, as counts: 1 the files read, 2 the rows declared,
+-- 3 the scopes, 4 the functions of stage 4, 5 the functions A2 gives; each with the diagnostics.
+fn :: stage counts RgWorld Int String => String
+      stage counts w k p =  (world read w p) ->
+        | Some src =>
+          got = files w (prelude source) p src
+          | k == 1 => "{list len (value got)} files, {list len (diags got)} said"
+          | otherwise =>
+            r = declare files (value got)
+            | k == 2 => "{rows_next r} rows, {list len (rows_diags r)} said"
+            | otherwise =>
+              s = scopes of (value got) r
+              sd = signatures of r (value s) (type templates r)
+              | k == 3 => "{list len (diags s)} and {list len (diags sd)} said"
+              | otherwise =>
+                fs = read program r (value s) (value sd)
+                | k == 4 => "{list len (value fs)} functions, {list len (diags fs)} said"
+                | otherwise => (old program of r (value sd) (value fs) (value got)) -> | (Program defs _ _ _) => "{list len defs} functions of A2"
+        | Nothing => "no file " + p
 
 -- A world of one file, `main.ridgun`.
 fn :: one file String => RgWorld

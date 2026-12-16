@@ -41,7 +41,7 @@ type Lifted = lifted_fns: [RFnDef], lifted_next: Int
 -- ── The program ───────────────────────────────────────────────
 
 -- The functions of the program's own files and the functions of the libraries they reach, the files
--- in the order the old reader put them (`files in order`), the functions of a file in the order of
+-- in the order the old reader put them (`ordered files`), the functions of a file in the order of
 -- the rows; then those made of their lambdas in the order they were made; the types of its own
 -- files.
 fn :: old program of Rows Signed [NFn] [Loaded] => RProgram
@@ -52,7 +52,7 @@ fn :: old program of Rows Signed [NFn] [Loaded] => RProgram
         roots = (fs filter (f => own fn o f)) map (f => sym number (nfn_sym f))
         reached = reached fns table roots MapEmpty
         kept = fs filter (f => key map has reached (sym number (nfn_sym f)))
-        (files in order ls) ->
+        (ordered files ls) ->
           | Some order =>
             groups = kept fold (acc f => key map put acc (fn file f) ([f] :: (fns of file acc (fn file f)))) MapEmpty
             defs, lf = old fns o (fns by file (list reverse order) groups []) [] (Lifted [] 0)
@@ -62,8 +62,8 @@ fn :: old program of Rows Signed [NFn] [Loaded] => RProgram
 -- The files, each after the files it imports, the imports of a file in the order written, from the
 -- prelude and the file of the program (as the old reader ordered them: its lambdas are numbered in
 -- that order). The components of the graph of imports, closed in order (common/graph).
-fn :: files in order [Loaded] => Maybe [Int]
-      files in order ls =
+fn :: ordered files [Loaded] => Maybe [Int]
+      ordered files ls =
         paths = ls fold (acc l => key map put acc (loaded_path l) (file number (loaded_file l))) MapEmpty
         edges = ls fold (acc l => key map put acc (file number (loaded_file l)) (import targets paths (loaded_imports l) [])) MapEmpty
         (components (list len ls) (k => imports of file edges k)) ->
@@ -175,11 +175,11 @@ fn :: seq bound Int RFnCase => RFnCase
 -- written (a place of a mask) takes a name no source can write.
 fn :: local names Old File (KeyMap Int Int) => KeyMap Int String
       local names o f places =  (key map find (old_texts o) (file number f)) ->
-        | Some text => (key map pairs places) fold (acc pr => names of places text acc pr) MapEmpty
+        | Some text => (key map pairs places) fold (acc pr => local named text acc pr) MapEmpty
         | Nothing => MapEmpty
 
-fn :: names of places String (KeyMap Int String) (Int, Int) => KeyMap Int String
-      names of places text acc (k, at) =
+fn :: local named String (KeyMap Int String) (Int, Int) => KeyMap Int String
+      local named text acc (k, at) =
         w = str slice text at (word end text at)
         | has letter w 0 => key map put acc k (key of written w)
         | otherwise => acc

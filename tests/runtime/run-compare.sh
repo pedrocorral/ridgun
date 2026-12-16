@@ -11,14 +11,16 @@
 #            sources whose trees differ, and the sources stages 3 and 4 refuse (their gaps are
 #            FINDINGS rows; 08 step 2 brings both to 0 before the old reader goes);
 #   speed, memory: a file of n units (a function bound as one sequence and read by a mask, a
-#            function with a lambda) read by stages 1 to 4 and A2 gives 3n + 1 functions; its
-#            instructions and its peak grow as n or n log n (tests/runtime/growth.sh).
+#            function with a lambda) read by stages 1 to 4 and A2 gives 3n + 1 functions; a chain of
+#            n modules, each importing the one before, gives n + 1 functions in the order of the
+#            graph of imports; the instructions and the peak of both grow as n or n log n
+#            (tests/runtime/growth.sh).
 # Not covered: the trees given to the checker are checked and built (TASK-0194, N the path).
 # Run from the repository root:  sh tests/runtime/run-compare.sh     RIDGUNC=/path/to/ridgunc
 set -u
 ulimit -v 6000000
-max_differ=1000
-max_refused=1000
+max_differ=222
+max_refused=337
 repo=$PWD
 ridgunc=${RIDGUNC:-$PWD/bin/ridgunc}
 case $ridgunc in /*) ;; *) ridgunc=$PWD/$ridgunc ;; esac
@@ -63,6 +65,11 @@ if [ -x "$tmp/t" ]; then
   each() { exec $under "$tmp/t" grow "$1"; }
   if grows "instructions each" 200 500000000; then ok "instructions: $grown"; else bad "speed, in instructions: $grown"; fi
   if grows "peak_kb each" 2000 4096 4; then ok "peak in KB: $grown"; else bad "memory, in KB: $grown"; fi
+  a=$(timeout 120 "$tmp/t" files 1000 2>&1); b=$(timeout 120 "$tmp/t" files 2000 2>&1); c=$(timeout 120 "$tmp/t" files 3000 2>&1)
+  if [ "$a $b $c" = "1001 2001 3001" ]; then ok "a chain of n modules gives n + 1 functions: $a, $b and $c"; else bad "chains of 1 000, 2 000 and 3 000 modules gave '$a', '$b' and '$c' functions, not 1001, 2001 and 3001"; fi
+  each() { exec $under "$tmp/t" files "$1"; }
+  if grows "instructions each" 500 500000000; then ok "a chain of modules, instructions: $grown"; else bad "speed of a chain of modules, in instructions: $grown"; fi
+  if grows "peak_kb each" 2000 4096 4; then ok "a chain of modules, peak in KB: $grown"; else bad "memory of a chain of modules, in KB: $grown"; fi
 else
   bad "no build of the comparison"
 fi
