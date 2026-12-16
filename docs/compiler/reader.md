@@ -102,48 +102,51 @@ Why `pipe form` asks the modules below a node of the trie (template, `takes subj
 | `par last` | 562 | The same, from the last item of the row. | 1.1.68.83 |
 | `Assign` | 572 | How a value is given its place: new locals, `mut x`, the new value of a local bound with `mut`, a local bound without it (said), the field of a record in a local. | 1.1.68.83 |
 | `assign form` | 574 | The place the left side of `=`, or the word after the last pipe of a line, gives (spec: immutable by default; FR-COMP-031, mutable fields). | 1.1.68.83 |
-| `assign of word` | 581 | A word alone: the new value of a local bound with `mut`; a local bound without it; else a new local. | 1.1.68.83 |
-| `field write of` | 587 | `x.f` where `x` is a local: its field `f`; else new locals. | 1.1.68.83 |
-| `mutable named` | 591 | `mut x`: the word and its place. | 1.1.68.83 |
-| `mutable pair` | 596 | The same, from its two items. | 1.1.68.83 |
-| `lone spelled` | 602 | A word alone, with no dot, as written or as the one item of a row. | 1.1.68.83 |
-| `statement form` | 612 | One statement of a block: `p = e` binds; a row whose last pipe is followed by one item ends in a pipe, and `pipe form` says whether that item is bound (FR-COMP-014 point 3: only the last pipe of a line may bind); any other statement gives its value. The value is not read. | 1.1.68.74 |
-| `bind parts` | 618 | The pattern and the value of `p = e`. | 1.1.68.74 |
-| `row items` | 622 | The items of a row. | 1.1.68.74 |
-| `last pipe at` | 627 | The place of the last pipe among the items of a row. | 1.1.68.74 |
-| `is pipe mark` | 633 | Whether an item is a mark of the operator that joins as the pipe. | 1.1.68.74 |
-| `spelled pipe` | 638 | Whether a spelling is the pipe's. | 1.1.68.74 |
-| `piped statement` | 645 | A row whose last pipe is followed by one item: the items before that pipe as a row of their own. | 1.1.68.74 |
-| `first items` | 651 | The first k items of a list. | 1.1.68.74 |
-| `row of items` | 659 | Items as one row, from the start of the first to the end of the last; at the place of the statement when there is none. | 1.1.68.74 |
-| `apply` | 667 | The head of a segment with the operands written after it: its value alone, or that value applied to them. Whether the value can be applied is for stage 5 to judge. | 1.1.68.74 |
-| `called value` | 671 | The value of a head alone. | 1.1.68.74 |
-| `Binding` | 679 | The words a group of patterns binds (of a clause, an alternative, a lambda), and the locals the group sees: those around it and its own. | 1.1.68.81 |
-| `Bound` | 682 | A pattern read, and the words bound once it is read. | 1.1.68.81 |
-| `Bounds` | 685 | The patterns of a group read so far, the last first, and the words bound by them. | 1.1.68.81 |
-| `bounds with` | 688 | The patterns read so far with one more. | 1.1.68.81 |
-| `bounds pats` | 692 | The patterns of a group, in the order written. | 1.1.68.81 |
-| `head items` | 700 | The items of a clause's row in the holes of the template of its own symbol (10 §6): a word as that word, a mark by its spelling, a number by its digits; a word not in its place, an item more or one missing said with the template; no other name looked up. | 1.1.68.81 |
-| `head from` | 703 | The items from one slot on, kept in a list the last first. | 1.1.68.81 |
-| `holes only` | 719 | Whether only holes are left of a template: where `(s)` binds every parameter as one sequence. |   |
-| `slot is hole` | 722 | A hole or a last hole that takes the rest; not a word of the template. |   |
-| `binds the sequence` | 727 | Whether an item is a word alone in parentheses where the parameters stand: it binds them all as one sequence (spec, seq binding). | 1.1.68.81 |
-| `lone word` | 731 | Whether an item is one word, alone or as the one item of a row. | 1.1.68.81 |
-| `made by builders` | 739 | The internal error of a form the builders of 04 make into nodes of N (08 step 2g), seq binding among them (FINDINGS E114); one home of its text. | 1.1.68.81 |
-| `hole taken` | 744 | The item of a hole: a sign against the number after it is that number negative, as in an expression (A86); any other item as written. | 1.1.68.81 |
-| `signed item` | 751 | The number after a mark, negative, when the mark is a sign written against it. | 1.1.68.81 |
-| `sign of spelling` | 756 | The same, from the spelling of the mark. | 1.1.68.81 |
-| `word of item` | 763 | The word an item writes as a template writes it: a word, the spelling of a mark, the digits of a number; none for any other item. | 1.1.68.81; 1.1.68.83: one question for each kind of S (lint F7) |
-| `digits written` | 770 | The value of a whole number written. | 1.1.68.83 |
-| `pattern item` | 776 | The item of a part of a pattern: a name may be the word of a constructor; a word binds, so it is no word of a name (the kind of S decides). | 1.1.68.81 |
-| `word pattern` | 783 | A word where a pattern stands: `_` matches anything; any other word binds a new local at its place; one this group already bound is said. | 1.1.68.81; 1.1.68.83: `otherwise` matches any value too |
-| `bound word` | 788 | The local of a word, or the diagnostic of a word bound twice by one group. | 1.1.68.81 |
-| `literal pattern` | 794 | A literal where a pattern stands: the pattern of that value. | 1.1.68.81 |
-| `unsigned least` | 801 | The diagnostic of 9223372036854775808 with no minus before it; one home for expressions and patterns. | 1.1.68.81 |
-| `text pattern` | 806 | A text where a pattern stands: the pattern of that text; one with code in it is said. | 1.1.68.81 |
-| `text pieces` | 811 | The text of a text with no code in it. | 1.1.68.81 |
-| `not a pattern` | 818 | A form that cannot start a pattern, said with what it is (spec: never read as `_`). | 1.1.68.81 |
-| `list pattern` | 822 | The patterns of a list written whole: each a head, the empty list last. | 1.1.68.81 |
-| `joint pattern` | 828 | A pattern joined by operators: `:` gives the pattern of a list that is not empty; any other operator joins no pattern. | 1.1.68.81 |
-| `operator pattern` | 833 | One operator of a joined pattern, by its row (`cons mark`). | 1.1.68.81 |
-| `no operator pattern` | 839 | The diagnostic of an operator that joins no pattern. | 1.1.68.81 |
+| `mutable sub` | 585 | `mut a_i` where `a_i` is a subscript: the subscript, which `assign form` says (`MutableSubscript`). | 1.1.68.98, FR-COMP-031 point 16 |
+| `is mutable word` | 590 | Whether a node is the word `mut`. |   |
+| `index written` | 597 | A left side that writes a tensor along its axes: an index or a subscript (`ElementWrite`). A subscript of letters reaches it only when the scope read it as one (`left named`, compose). | 1.1.68.98, ASSUMPTIONS A100 |
+| `assign of word` | 602 | A word alone: the new value of a local bound with `mut`; a local bound without it; else a new local. | 1.1.68.83 |
+| `field write of` | 608 | `x.f` where `x` is a local: its field `f`; else new locals. | 1.1.68.83 |
+| `mutable named` | 612 | `mut x`: the word and its place. | 1.1.68.83 |
+| `mutable pair` | 617 | The same, from its two items. | 1.1.68.83 |
+| `lone spelled` | 623 | A word alone, with no dot, as written or as the one item of a row. | 1.1.68.83 |
+| `statement form` | 633 | One statement of a block: `p = e` binds; a row whose last pipe is followed by one item ends in a pipe, and `pipe form` says whether that item is bound (FR-COMP-014 point 3: only the last pipe of a line may bind); any other statement gives its value. The value is not read. | 1.1.68.74 |
+| `bind parts` | 639 | The pattern and the value of `p = e`. | 1.1.68.74 |
+| `row items` | 643 | The items of a row. | 1.1.68.74 |
+| `last pipe at` | 648 | The place of the last pipe among the items of a row. | 1.1.68.74 |
+| `is pipe mark` | 654 | Whether an item is a mark of the operator that joins as the pipe. | 1.1.68.74 |
+| `spelled pipe` | 659 | Whether a spelling is the pipe's. | 1.1.68.74 |
+| `piped statement` | 666 | A row whose last pipe is followed by one item: the items before that pipe as a row of their own. | 1.1.68.74 |
+| `first items` | 672 | The first k items of a list. | 1.1.68.74 |
+| `row of items` | 680 | Items as one row, from the start of the first to the end of the last; at the place of the statement when there is none. | 1.1.68.74 |
+| `apply` | 688 | The head of a segment with the operands written after it: its value alone, or that value applied to them. Whether the value can be applied is for stage 5 to judge. | 1.1.68.74 |
+| `called value` | 692 | The value of a head alone. | 1.1.68.74 |
+| `Binding` | 700 | The words a group of patterns binds (of a clause, an alternative, a lambda), and the locals the group sees: those around it and its own. | 1.1.68.81 |
+| `Bound` | 703 | A pattern read, and the words bound once it is read. | 1.1.68.81 |
+| `Bounds` | 706 | The patterns of a group read so far, the last first, and the words bound by them. | 1.1.68.81 |
+| `bounds with` | 709 | The patterns read so far with one more. | 1.1.68.81 |
+| `bounds pats` | 713 | The patterns of a group, in the order written. | 1.1.68.81 |
+| `head items` | 721 | The items of a clause's row in the holes of the template of its own symbol (10 §6): a word as that word, a mark by its spelling, a number by its digits; a word not in its place, an item more or one missing said with the template; no other name looked up. | 1.1.68.81 |
+| `head from` | 724 | The items from one slot on, kept in a list the last first. | 1.1.68.81 |
+| `holes only` | 740 | Whether only holes are left of a template: where `(s)` binds every parameter as one sequence. |   |
+| `slot is hole` | 743 | A hole or a last hole that takes the rest; not a word of the template. |   |
+| `binds the sequence` | 748 | Whether an item is a word alone in parentheses where the parameters stand: it binds them all as one sequence (spec, seq binding). | 1.1.68.81 |
+| `lone word` | 752 | Whether an item is one word, alone or as the one item of a row. | 1.1.68.81 |
+| `made by builders` | 759 | The internal error of a form the builders of 04 make into nodes of N (08 step 2g), seq binding among them (FINDINGS E114); one home of its text. | 1.1.68.81 |
+| `hole taken` | 764 | The item of a hole: a sign against the number after it is that number negative, as in an expression (A86); any other item as written. | 1.1.68.81 |
+| `signed item` | 771 | The number after a mark, negative, when the mark is a sign written against it. | 1.1.68.81 |
+| `sign of spelling` | 776 | The same, from the spelling of the mark. | 1.1.68.81 |
+| `word of item` | 783 | The word an item writes as a template writes it: a word, the spelling of a mark, the digits of a number; none for any other item. | 1.1.68.81; 1.1.68.83: one question for each kind of S (lint F7) |
+| `digits written` | 790 | The value of a whole number written. | 1.1.68.83 |
+| `pattern item` | 796 | The item of a part of a pattern: a name may be the word of a constructor; a word binds, so it is no word of a name (the kind of S decides). | 1.1.68.81 |
+| `word pattern` | 803 | A word where a pattern stands: `_` matches anything; any other word binds a new local at its place; one this group already bound is said. | 1.1.68.81; 1.1.68.83: `otherwise` matches any value too |
+| `bound word` | 808 | The local of a word, or the diagnostic of a word bound twice by one group. | 1.1.68.81 |
+| `literal pattern` | 814 | A literal where a pattern stands: the pattern of that value. | 1.1.68.81 |
+| `unsigned least` | 821 | The diagnostic of 9223372036854775808 with no minus before it; one home for expressions and patterns. | 1.1.68.81 |
+| `text pattern` | 826 | A text where a pattern stands: the pattern of that text; one with code in it is said. | 1.1.68.81 |
+| `text pieces` | 831 | The text of a text with no code in it. | 1.1.68.81 |
+| `not a pattern` | 838 | A form that cannot start a pattern, said with what it is (spec: never read as `_`). | 1.1.68.81 |
+| `list pattern` | 842 | The patterns of a list written whole: each a head, the empty list last. | 1.1.68.81 |
+| `joint pattern` | 848 | A pattern joined by operators: `:` gives the pattern of a list that is not empty; any other operator joins no pattern. | 1.1.68.81 |
+| `operator pattern` | 853 | One operator of a joined pattern, by its row (`cons mark`). | 1.1.68.81 |
+| `no operator pattern` | 859 | The diagnostic of an operator that joins no pattern. | 1.1.68.81 |

@@ -120,6 +120,36 @@ fn :: word end Lex Int => Int
 fn :: word parts String => [String]
       word parts w =  pieces between w 46
 
+-- A word written as a subscript (FR-COMP-010 point 2): the word before its last `_` and each letter
+-- after it, when that word is not empty and does not begin with `_`, and every byte after the `_`
+-- is a letter of `axis letters` (`a_ij`, `M_ij`; `t_` and `m_` have none). Any other word is none.
+fn :: subscript parts String => Maybe (String, [String])
+      subscript parts w =  subscript at w (last byte place w 95 ((str len w) - 1))
+
+fn :: subscript at String (Maybe Int) => Maybe (String, [String])
+      subscript at w (Some u) =
+        | u > 0 and (str char at w 0) != 95 => head with (str slice w 0 u) (letters from w (u + 1) [])
+        | otherwise => Nothing
+      subscript at _ Nothing =  Nothing
+
+fn :: head with String (Maybe [String]) => Maybe (String, [String])
+      head with h (Some ls) =  Some (h, ls)
+      head with _ Nothing =  Nothing
+
+-- The place of the last byte b of a text at or before k.
+fn :: last byte place String Int Int => Maybe Int
+      last byte place w b k =
+        | k < 0 => Nothing
+        | (str char at w k) == b => Some k
+        | otherwise => last byte place w b (k - 1)
+
+-- Each byte of a text from k on, when every one is a letter of `axis letters`.
+fn :: letters from String Int [String] => Maybe [String]
+      letters from w k acc =
+        | k >= (str len w) => Some (list reverse acc)
+        | (list len ((axis letters) filter (l => l == (str slice w k (k + 1))))) > 0 => letters from w (k + 1) ([str slice w k (k + 1)] :: acc)
+        | otherwise => Nothing
+
 -- The pieces of a text between the bytes b, in order: n bytes b give n + 1 pieces, empty ones kept.
 fn :: pieces between String Int => [String]
       pieces between s b =  pieces from s b 0 0 (str len s) []

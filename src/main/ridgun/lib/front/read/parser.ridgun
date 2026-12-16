@@ -20,6 +20,7 @@ import common.id
 import common.span
 import common.diag
 import common.compose
+import common.builtins
 import front.read.token
 import front.read.lexer
 import front.read.surface
@@ -670,16 +671,44 @@ fn :: role or operator (Maybe MarkRole) => MarkRole
 fn :: can start atom Cursor => Bool
       can start atom p =  (atom start p) != ANone
 
--- One atom, then the indexes that touch it: `m[i, j]`. A mark is no value an index reads: a
--- bracket against it opens a list (`x:[]`, `a ++[b]`).
+-- One atom, then the indexes that touch it: `m[i, j]`, and `t_(i, j)` after a word that ends in
+-- `_`. A mark is no value an index reads: a bracket against it opens a list (`x:[]`, `a ++[b]`).
 fn :: atom Cursor => Parsed SExpr
       atom p =
         one = atom core p
         index of atom (got one) (rest one)
 
 fn :: index of atom SExpr Cursor => Parsed SExpr
-      index of atom (SExpr at (SMark k)) p =  Parsed (SExpr at (SMark k)) p
-      index of atom e p =  indexed p e
+      index of atom e p =  (subscript written e) ->
+        | Some (base, letters) => subscript of base letters (sx_at e) p
+        | Nothing => mark or indexed e p
+
+-- A word, or a name with a capital (`M_ij`), spelled as a subscript (`subscript parts`): the word of
+-- its tensor, at its bytes, and its letters.
+fn :: subscript written SExpr => Maybe (SExpr, [String])
+      subscript written (SExpr at (SWord w)) =  subscript base at (subscript parts w) (k => SWord k)
+      subscript written (SExpr at (SName w)) =  subscript base at (subscript parts w) (k => SName k)
+      subscript written _ =  Nothing
+
+fn :: subscript base Span (Maybe (String, [String])) (String => SKind) => Maybe (SExpr, [String])
+      subscript base at (Some (h, ls)) kind =  Some (SExpr (Span (span_file at) (span_from at) ((span_from at) + (str len h))) (kind h), ls)
+      subscript base _ Nothing _ =  Nothing
+
+-- An index touches any atom but a mark.
+fn :: mark or indexed SExpr Cursor => Parsed SExpr
+      mark or indexed (SExpr at (SMark k)) p =  Parsed (SExpr at (SMark k)) p
+      mark or indexed e p =  indexed p e
+
+-- A subscript: its letters, or, with no letters and a `(` against the `_`, the group of its places,
+-- each a row, a place left empty an empty row (`t_(i, j)`, `m_(r,)`, `m_(,c)`).
+fn :: subscript of SExpr [String] Span Cursor => Parsed SExpr
+      subscript of base letters at p =
+        | (list len letters) == 0 and hand is p (k => k == TOpenParen) and (span_from (hand span p)) == (cur_last p) =>
+          before = said count p
+          parts = separated (take p) (q => at mark q MComma) row
+          closed = closer of (rest parts) TCloseParen "`)`" before
+          Parsed (SExpr (span since closed (sx_at base)) (SSub base (SubPlaces (got parts)))) closed
+        | otherwise => Parsed (SExpr at (SSub base (SubLetters letters))) p
 
 fn :: indexed Cursor SExpr => Parsed SExpr
       indexed p e =

@@ -239,6 +239,7 @@ fn :: head atoms SExpr => [SExpr]
         | SList _ => [x]
         | SLambda _ _ => [x]
         | SIndex _ _ => [x]
+        | SSub _ _ => [x]
         | SBlock _ => [x]
         | SArms _ => [x]
         | SPar _ => [x]
@@ -484,6 +485,25 @@ fn :: p exprs String [SExpr] Int String [Piece] => [Piece]
       p exprs _ [] _ _ acc =  acc
       p exprs src (x:xs) col before acc =  p exprs src xs col ", " (p expression src x col (mark before acc))
 
+-- The places of a subscript: `, ` between two written places, `,` beside an empty one, which
+-- prints nothing (`m_(r,)`, `m_(,c)`, `t_(i, j)`). `state`: 0 for the first, 1 after a written
+-- place, 2 after an empty one.
+fn :: p places String [SExpr] Int Int [Piece] => [Piece]
+      p places _ [] _ _ acc =  acc
+      p places src (x:xs) col state acc =
+        | place left x => p places src xs col 2 (mark (place mark state True) acc)
+        | otherwise => p places src xs col 1 (p expression src x col (mark (place mark state False) acc))
+
+fn :: place mark Int Bool => String
+      place mark 0 _ =  ""
+      place mark 2 _ =  ","
+      place mark _ True =  ","
+      place mark _ False =  ", "
+
+fn :: place left SExpr => Bool
+      place left (SExpr _ (SRow [])) =  True
+      place left _ =  False
+
 fn :: p field sets String [SFieldSet] Int String [Piece] => [Piece]
       p field sets _ [] _ _ acc =  acc
       p field sets src ((SFieldSet _ n v):fs) col before acc =  p field sets src fs col ", " (p expression src v col (mark (n + " = ") (mark before acc)))
@@ -528,6 +548,8 @@ fn :: p atom String SExpr Int String String [Piece] => [Piece]
         | SList parts => mark "]" (p exprs src parts col "" (opener "[" acc))
         | SLambda ps b => mark ")" (p mark body src " =>" b col (p exprs src ps col "" (opener "(" acc)))
         | SIndex y is => mark "]" (p exprs src is col "" (opener "[" (p atom src y col "(" ")" acc)))
+        | SSub _ (SubLetters _) => put (Bytes at False) acc
+        | SSub y (SubPlaces ps) => mark ")" (p places src ps col 0 (opener "_(" (p atom src y col "(" ")" acc)))
         | SBlock stmts => p block src stmts (col + 2) acc
         | SArms arms => p options src arms col acc
         | SPar ls => p par options src ls col acc

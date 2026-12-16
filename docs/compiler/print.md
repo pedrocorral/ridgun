@@ -49,7 +49,7 @@ S back to text (04 stage 2, `print`): the base of the formatter. The walk of S g
 | `holes of` | print.ridgun | 162 | The holes of a signature, its types. |  |
 | `clause widths` | print.ridgun | 170 | The widths of the slots widened by each clause head that matches. |  |
 | `item widths` | print.ridgun | 174 | One item: a clause that matches widens; any other item leaves the widths. |  |
-| `widest` | print.ridgun | 186 | Slot by slot the wider of the two; a cell past `outlier width` widens nothing. |  |
+| `widest` | print.ridgun | 122 | Slot by slot the wider of the two; a cell past `outlier width` widens nothing. |  |
 | `column starts` | print.ridgun | 194 | The column of each slot: the first, then the widths before it, one space after each. |  |
 | `column end` | print.ridgun | 198 | The column after the last slot and its space: that of `=>` and `=`. |  |
 | `later starts` | print.ridgun | 202 | The columns after the first: the first cell is where the line has it. |  |
@@ -57,68 +57,71 @@ S back to text (04 stage 2, `print`): the base of the formatter. The walk of S g
 | `paired cells` | print.ridgun | 214 | Each cell with its pieces and their width. |  |
 | `cell pieces` | print.ridgun | 222 | The pieces of the atoms of a cell, which touch. |  |
 | `head atoms` | print.ridgun | 227 | The atoms of a clause head: those of its row, or the head alone; each kind of S named (03 §9). |  |
-| `touching cells` | print.ridgun | 251 | The atoms in cells: those that touch in the source in one, as the print keeps them touching. |  |
-| `cell closed` | print.ridgun | 258 | A cell put in the list, in its order. |  |
-| `head matches` | print.ridgun | 262 | As many cells as slots, each fitting its slot. |  |
-| `slot fits` | print.ridgun | 270 | A word, a number or a mark of the name is written in its cell as in the signature; a type takes any cell. |  |
-| `cell source` | print.ridgun | 277 | The source of a cell, from its first atom to its last. |  |
-| `last atom` | print.ridgun | 281 | The last atom of a cell. |  |
-| `p celled` | print.ridgun | 288 | Cells at their columns: the first where the line has it, each other at its column or one space after the cell before when that one is wider; then `=>` or `=` at its column, the same way. |  |
-| `p padded cells` | print.ridgun | 292 | The cells after the first, each padded to its column; a cell past the columns after one space. |  |
-| `column at` | print.ridgun | 299 | The column a cell is written at: its own, or one past the end of the one before. |  |
-| `pad to` | print.ridgun | 304 | The spaces up to a column, one at least. |  |
-| `p clauses` | print.ridgun | 311 | The clauses of a signature with its columns. |  |
-| `p clause at` | print.ridgun | 315 | A clause whose head matches, at the columns, `=` under `=>`; any other item as `p item` writes it. |  |
-| `kind prefix` | print.ridgun | 327 | What is written before the name of a signature: the word of its kind (`sig kind word`) and ` :: `, or nothing for `KindNone`. |  |
-| `p slots` | print.ridgun | 332 | The slots of a signature, told apart by a space. |  |
-| `p slot` | print.ridgun | 336 | A word or a mark of the name as written; a type by its form. |  |
-| `p type decl` | print.ridgun | 346 | `type Name params = parts`: on one line when the source writes its last part on the line of the item; else a variant a line, its `\|` under the `=`, or a field a line, two columns in. A type with no part is its head alone. |  |
-| `p parts` | print.ridgun | 357 | The parts of a type on the line of the item, told apart by `part sep`. |  |
-| `p variant lines` | print.ridgun | 362 | The first variant after `= `, each other on a line of its own at `bar`, after `\| `. |  |
-| `p barred variants` | print.ridgun | 366 | Each variant after the first on a line of its own at `bar`, after `\| `. |  |
-| `p field lines` | print.ridgun | 372 | Each field on a line of its own, two columns in. |  |
-| `on one line` | print.ridgun | 378 | True when the source writes the last part of a type on the line of the item. |  |
-| `last part at` | print.ridgun | 382 | The span of the last part; `at` for none. |  |
-| `part at` | print.ridgun | 387 | The span of a part of a type. |  |
-| `p part` | print.ridgun | 392 | A variant, its name and types; a field, its words, its name, `:` when written, its types. |  |
-| `colon text` | print.ridgun | 397 | `:` when the field writes it. |  |
-| `p types` | print.ridgun | 402 | Types told apart by a space; `before`, the text before the first. |  |
-| `p type groups` | print.ridgun | 406 | The parts of a tuple type, told apart by `, `. |  |
-| `p dims` | print.ridgun | 410 | The dimensions of a shape, each after ` * `. |  |
-| `p type` | print.ridgun | 414 | A type by its form: a name, `[ ]`, `( )`, a tuple, `(=> R)`, `(A => R)`, a shape, a rest; an error as written. |  |
-| `dim text` | print.ridgun | 426 | A dimension as written. |  |
-| `p mark body` | print.ridgun | 433 | A body after a mark that asks for one (`=`, `=>`, `do`): a block goes on the lines after it, and the space after the mark is then never written; anything else after the space. |  |
-| `p block` | print.ridgun | 437 | The statements of a block, each on a line of its own at `col`. |  |
-| `p options` | print.ridgun | 447 | Options and `\|\|` lines where the layout reads them (front/read/layout, `option mark` and `options at line`): on the line after a piece that opens; one a line at the column of the line when they start it (a statement that is only options); after other code, the guards of the row (FR-COMP-048), one a line two columns right of its line. |  |
-| `p par options` | print.ridgun | 453 | `\|\|` lines by the rule of `p options`. |  |
-| `p arm lines` | print.ridgun | 459 | Each option on a line of its own at the column given. |  |
-| `p par lines` | print.ridgun | 465 | Each `\|\|` line on a line of its own at the column given. |  |
-| `p arms` | print.ridgun | 471 | Options on the line of their mark. |  |
-| `p pars` | print.ridgun | 475 | `\|\|` lines on the line of their mark. |  |
-| `p arm` | print.ridgun | 479 | `\| head => body`. |  |
-| `p exprs` | print.ridgun | 483 | Expressions told apart by `, `. |  |
-| `p field sets` | print.ridgun | 487 | The fields of an update, `name = value`, told apart by `, `. |  |
-| `p expression` | print.ridgun | 492 | An expression where the parser reads one: a tuple there is written without its `( )`. |  |
-| `p atoms` | print.ridgun | 496 | The atoms of a row: one space between two atoms that do not touch in the source. |  |
-| `p spaced atoms` | print.ridgun | 502 | The atoms of a row after the first, each after its space when it does not touch the one before. |  |
-| `gap` | print.ridgun | 508 | One space between two atoms that do not touch in the source. |  |
-| `p atom` | print.ridgun | 516 | One node by its form; `open` and `close` stand around a tuple (`( )` inside a row, nothing where an expression is read). A word, a name, a literal, a text, a mask and an error are their bytes; a mark is its bytes, and opens when the table of the layout says it asks for a body. |  |
-| `mark opens` | print.ridgun | 539 | True for a mark that asks for a body, by the table of the layout. |  |
-| `write all` | print.ridgun | 547 | Each piece in its order. The writer takes the Pen apart in its patterns, and reads a field before the last use of the Pen, so that every list in it has one holder and each new piece is put in place (OPT-022): a record used again after it is given to a call is copied whole. |  |
-| `write` | print.ridgun | 552 | One piece: the comments before it placed, then the piece. |  |
-| `text` | print.ridgun | 567 | A text on the line in hand: its indent first when nothing is written on it; a line that goes on (four columns right) when a comment ended the line before the code of it that is left; else the spaces held before it. The spaces that end it are held. |  |
-| `spaces at end` | print.ridgun | 579 | The place in `s` where the spaces that end it start. |  |
-| `new line` | print.ridgun | 587 | A new line at `c`, after the blank lines the source has before `at`. A line with nothing written on it is moved to `c`, not ended. |  |
-| `line breaks` | print.ridgun | 593 | One line break, and one more for each blank line of the source between two places, two at most. |  |
-| `inside dropped` | print.ridgun | 601 | The comments inside bytes written as they are (the code of a text) are written with them. |  |
-| `notes from` | print.ridgun | 604 | The comments that start at or after a place. |  |
-| `notes before` | print.ridgun | 613 | The comments that start before `at`, each after the code of its line when it shares a line with the last thing written, else on a line of its own at column 0 when the source has it there, or at `c`. |  |
-| `due note` | print.ridgun | 620 | The first comment when it starts before `at`. The list is read, not taken apart: a list taken apart in a guard that fails and then used whole is copied. |  |
-| `after first` | print.ridgun | 626 | The comments after the first. |  |
-| `note` | print.ridgun | 630 | One comment: after the code of its line, or on a line of its own (at column 0 when the source has it there), after the blank lines the source has before it. |  |
-| `note column` | print.ridgun | 637 | 0 for a comment that starts its line in the source; else the column given. |  |
-| `nothing written` | print.ridgun | 642 | True when the writer has written nothing yet. |  |
-| `indent` | print.ridgun | 646 | `n` spaces. |  |
+| `touching cells` | print.ridgun | 252 | The atoms in cells: those that touch in the source in one, as the print keeps them touching. |  |
+| `cell closed` | print.ridgun | 259 | A cell put in the list, in its order. |  |
+| `head matches` | print.ridgun | 263 | As many cells as slots, each fitting its slot. |  |
+| `slot fits` | print.ridgun | 271 | A word, a number or a mark of the name is written in its cell as in the signature; a type takes any cell. |  |
+| `cell source` | print.ridgun | 278 | The source of a cell, from its first atom to its last. |  |
+| `last atom` | print.ridgun | 282 | The last atom of a cell. |  |
+| `p celled` | print.ridgun | 289 | Cells at their columns: the first where the line has it, each other at its column or one space after the cell before when that one is wider; then `=>` or `=` at its column, the same way. |  |
+| `p padded cells` | print.ridgun | 293 | The cells after the first, each padded to its column; a cell past the columns after one space. |  |
+| `column at` | print.ridgun | 300 | The column a cell is written at: its own, or one past the end of the one before. |  |
+| `pad to` | print.ridgun | 305 | The spaces up to a column, one at least. |  |
+| `p clauses` | print.ridgun | 312 | The clauses of a signature with its columns. |  |
+| `p clause at` | print.ridgun | 316 | A clause whose head matches, at the columns, `=` under `=>`; any other item as `p item` writes it. |  |
+| `kind prefix` | print.ridgun | 328 | What is written before the name of a signature: the word of its kind (`sig kind word`) and ` :: `, or nothing for `KindNone`. |  |
+| `p slots` | print.ridgun | 333 | The slots of a signature, told apart by a space. |  |
+| `p slot` | print.ridgun | 337 | A word or a mark of the name as written; a type by its form. |  |
+| `p type decl` | print.ridgun | 347 | `type Name params = parts`: on one line when the source writes its last part on the line of the item; else a variant a line, its `\|` under the `=`, or a field a line, two columns in. A type with no part is its head alone. |  |
+| `p parts` | print.ridgun | 358 | The parts of a type on the line of the item, told apart by `part sep`. |  |
+| `p variant lines` | print.ridgun | 363 | The first variant after `= `, each other on a line of its own at `bar`, after `\| `. |  |
+| `p barred variants` | print.ridgun | 367 | Each variant after the first on a line of its own at `bar`, after `\| `. |  |
+| `p field lines` | print.ridgun | 373 | Each field on a line of its own, two columns in. |  |
+| `on one line` | print.ridgun | 379 | True when the source writes the last part of a type on the line of the item. |  |
+| `last part at` | print.ridgun | 383 | The span of the last part; `at` for none. |  |
+| `part at` | print.ridgun | 388 | The span of a part of a type. |  |
+| `p part` | print.ridgun | 393 | A variant, its name and types; a field, its words, its name, `:` when written, its types. |  |
+| `colon text` | print.ridgun | 398 | `:` when the field writes it. |  |
+| `p types` | print.ridgun | 403 | Types told apart by a space; `before`, the text before the first. |  |
+| `p type groups` | print.ridgun | 407 | The parts of a tuple type, told apart by `, `. |  |
+| `p dims` | print.ridgun | 411 | The dimensions of a shape, each after ` * `. |  |
+| `p type` | print.ridgun | 347 | A type by its form: a name, `[ ]`, `( )`, a tuple, `(=> R)`, `(A => R)`, a shape, a rest; an error as written. |  |
+| `dim text` | print.ridgun | 427 | A dimension as written. |  |
+| `p mark body` | print.ridgun | 434 | A body after a mark that asks for one (`=`, `=>`, `do`): a block goes on the lines after it, and the space after the mark is then never written; anything else after the space. |  |
+| `p block` | print.ridgun | 438 | The statements of a block, each on a line of its own at `col`. |  |
+| `p options` | print.ridgun | 448 | Options and `\|\|` lines where the layout reads them (front/read/layout, `option mark` and `options at line`): on the line after a piece that opens; one a line at the column of the line when they start it (a statement that is only options); after other code, the guards of the row (FR-COMP-048), one a line two columns right of its line. |  |
+| `p par options` | print.ridgun | 454 | `\|\|` lines by the rule of `p options`. |  |
+| `p arm lines` | print.ridgun | 460 | Each option on a line of its own at the column given. |  |
+| `p par lines` | print.ridgun | 466 | Each `\|\|` line on a line of its own at the column given. |  |
+| `p arms` | print.ridgun | 472 | Options on the line of their mark. |  |
+| `p pars` | print.ridgun | 476 | `\|\|` lines on the line of their mark. |  |
+| `p arm` | print.ridgun | 460 | `\| head => body`. |  |
+| `p exprs` | print.ridgun | 484 | Expressions told apart by `, `. |  |
+| `p field sets` | print.ridgun | 507 | The fields of an update, `name = value`, told apart by `, `. |  |
+| `p expression` | print.ridgun | 512 | An expression where the parser reads one: a tuple there is written without its `( )`. |  |
+| `p atoms` | print.ridgun | 516 | The atoms of a row: one space between two atoms that do not touch in the source. |  |
+| `p spaced atoms` | print.ridgun | 522 | The atoms of a row after the first, each after its space when it does not touch the one before. |  |
+| `gap` | print.ridgun | 528 | One space between two atoms that do not touch in the source. |  |
+| `p atom` | print.ridgun | 536 | One node by its form; `open` and `close` stand around a tuple (`( )` inside a row, nothing where an expression is read). A word, a name, a literal, a text, a mask and an error are their bytes; a mark is its bytes, and opens when the table of the layout says it asks for a body. |  |
+| `p places` | print.ridgun | 491 | The places of a subscript: `, ` between two written places, `,` beside an empty one, which prints nothing (`m_(r,)`, `m_(,c)`, `t_(i, j)`). | 1.1.68.98, ASSUMPTIONS A100 |
+| `place mark` | print.ridgun | 497 | The mark before a place, by what stood before it. |  |
+| `place left` | print.ridgun | 503 | Whether a place of a subscript is empty. |  |
+| `mark opens` | print.ridgun | 561 | True for a mark that asks for a body, by the table of the layout. |  |
+| `write all` | print.ridgun | 569 | Each piece in its order. The writer takes the Pen apart in its patterns, and reads a field before the last use of the Pen, so that every list in it has one holder and each new piece is put in place (OPT-022): a record used again after it is given to a call is copied whole. |  |
+| `write` | print.ridgun | 569 | One piece: the comments before it placed, then the piece. |  |
+| `text` | print.ridgun | 589 | A text on the line in hand: its indent first when nothing is written on it; a line that goes on (four columns right) when a comment ended the line before the code of it that is left; else the spaces held before it. The spaces that end it are held. |  |
+| `spaces at end` | print.ridgun | 601 | The place in `s` where the spaces that end it start. |  |
+| `new line` | print.ridgun | 609 | A new line at `c`, after the blank lines the source has before `at`. A line with nothing written on it is moved to `c`, not ended. |  |
+| `line breaks` | print.ridgun | 615 | One line break, and one more for each blank line of the source between two places, two at most. |  |
+| `inside dropped` | print.ridgun | 623 | The comments inside bytes written as they are (the code of a text) are written with them. |  |
+| `notes from` | print.ridgun | 626 | The comments that start at or after a place. |  |
+| `notes before` | print.ridgun | 635 | The comments that start before `at`, each after the code of its line when it shares a line with the last thing written, else on a line of its own at column 0 when the source has it there, or at `c`. |  |
+| `due note` | print.ridgun | 642 | The first comment when it starts before `at`. The list is read, not taken apart: a list taken apart in a guard that fails and then used whole is copied. |  |
+| `after first` | print.ridgun | 648 | The comments after the first. |  |
+| `note` | print.ridgun | 652 | One comment: after the code of its line, or on a line of its own (at column 0 when the source has it there), after the blank lines the source has before it. |  |
+| `note column` | print.ridgun | 659 | 0 for a comment that starts its line in the source; else the column given. |  |
+| `nothing written` | print.ridgun | 664 | True when the writer has written nothing yet. |  |
+| `indent` | print.ridgun | 668 | `n` spaces. |  |
 
 ## dump.ridgun (192 lines)
 S in a short form without its spans (T1 of 01 §7 for stage 2): the form in which two trees are compared places apart. The round trip of the printer compares the dump of a source with the dump of its print; the parser's checks read S through it.

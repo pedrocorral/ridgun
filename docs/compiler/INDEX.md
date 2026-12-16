@@ -11,14 +11,14 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `design/` | — | — | The design of the compiler (ADR-0047, accepted): the audit of the sources, the rules for every change, the data of each stage, the algorithm of each phase, the order of work (see `design/INDEX.md`). Read `design/01-rules.md` before any change to the compiler |
 | `closing/` | — | — | The reports of the six passes that closed the findings on 2026-11-23: the evidence for the state of an item (see `closing/INDEX.md`) |
 | `lexer.md` | `src/main/ridgun/lib/front/read/rtree/lexer.ridgun` | 51 | Text to tokens, for the reader in use (in `front/read/rtree/` from 1.1.68.33; step 2 of 08 deletes the folder) |
-| `lex.md` | `src/main/ridgun/lib/front/read/token.ridgun`, `lexer.ridgun` | 79 | Stage 1a of 04 (08 step 1a): the bytes of one file to its tokens with their spans, in one pass; the token holds no text |
+| `lex.md` | `src/main/ridgun/lib/front/read/token.ridgun`, `lexer.ridgun` | 84 | Stage 1a of 04 (08 step 1a): the bytes of one file to its tokens with their spans, in one pass; the token holds no text |
 | `layout.md` | `src/main/ridgun/lib/front/read/layout.ridgun` | 72 | Stage 1b of 04 (08 step 1b): the tokens of one file with `TOpen`, `TNext` and `TClose`, placed by one off-side rule in one pass; no later stage reads a column |
-| `parse.md` | `src/main/ridgun/lib/front/read/surface.ridgun`, `cursor.ridgun`, `parser.ridgun`, `compose.ridgun` | 182 | Stage 2 of 04 (08 steps 1c and 1d): the laid-out tokens of one file to S, by recursive descent on the made tokens; one diagnostic for each fault; `surface of`, the bytes of a file to S |
-| `print.md` | `src/main/ridgun/lib/front/read/print.ridgun`, `dump.ridgun` | 122 | The printer of stage 2 of 04 (08 step 1e): S back to text, changing spaces and line breaks only, comments back by span; the dump, S without its spans, the form of the comparison run |
+| `parse.md` | `src/main/ridgun/lib/front/read/surface.ridgun`, `cursor.ridgun`, `parser.ridgun`, `compose.ridgun` | 200 | Stage 2 of 04 (08 steps 1c and 1d): the laid-out tokens of one file to S, by recursive descent on the made tokens; one diagnostic for each fault; `surface of`, the bytes of a file to S |
+| `print.md` | `src/main/ridgun/lib/front/read/print.ridgun`, `dump.ridgun` | 126 | The printer of stage 2 of 04 (08 step 1e): S back to text, changing spaces and line breaks only, comments back by span; the dump, S without its spans, the form of the comparison run |
 | `compose.md` | `src/main/ridgun/lib/common/compose.ridgun` | 8 | The shapes of joining of 09 §5: `Out`, `plain`, `faults`, `then`, `give`, `gather`, `each`, `flat`, `until stable` |
 | `ast.md` | `src/main/ridgun/lib/common/ast.ridgun` | 12, and every type but `RFuseTok` | The types of the program tree, tokens, native instructions |
 | `alternatives.md` | `src/main/ridgun/lib/front/meaning/alternatives.ridgun` | 25 | Alternatives on the parameters of a function are its clauses: the one rule for the lowering, `--strict` and `stable format` (FR-COMP-038 Alternatives 12) |
-| `builtins.md` | `src/main/ridgun/lib/common/builtins.ridgun` | 96 | The one registry of the built-ins (ADR-0033): the functions with their arity, the types, the constructors, the internal forms and the words of the grammar |
+| `builtins.md` | `src/main/ridgun/lib/common/builtins.ridgun` | 97 | The one registry of the built-ins (ADR-0033): the functions with their arity, the types, the constructors, the internal forms and the words of the grammar |
 | `target.md` | `src/main/ridgun/lib/common/target.ridgun` | 9 | The one description of each target (ADR-0032 rule 4): its system and processor (`sys os`, `sys arch`), the file the build writes, the LLVM triple and layout. |
 | `repr.md` | `src/main/ridgun/lib/common/repr.ridgun` | 26 | How a value is laid out in a word and on the heap, and the codes the runtime routines read (ADR-0032): what the lowering and every back end share |
 | `rtentries.md` | `src/main/ridgun/lib/back/runtime/rtentries.ridgun` | 17 | The numbers of the entries of the runtime that the back ends call: the slots of the jump table of x86-64 and ARM64, the exports of WebAssembly (FINDINGS E12) |
@@ -32,13 +32,13 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `files.md` | `src/main/ridgun/lib/front/meaning/files.ridgun` | 132 | Where the file an import names is: the one ordered search of FR-COMP-028 and FR-COMP-029 over the world the driver gives; 04 stage 3a, the graph of files |
 | `declare.md` | `src/main/ridgun/lib/front/meaning/declare.ridgun` | 77 | Stage 3b, the symbols: one row for each declaration, constructor, field and module, the built-ins first; a second type of one name in one module said, a second `fn ::` of one template joined (08 step 2c). |
 | `rowsdump.md` | `src/main/ridgun/lib/front/meaning/rowsdump.ridgun` | 13 | The printer of stage 3b: the rows in a short form, one a line, for `ridgunc dump --stage 3b`. |
-| `template.md` | `src/main/ridgun/lib/front/meaning/template.ridgun` | 94 | The trie of templates of stage 3c: one for the program, each template also by its subject form; `readings`, every path from the first item a scope sees. |
+| `template.md` | `src/main/ridgun/lib/front/meaning/template.ridgun` | 95 | The trie of templates of stage 3c: one for the program, each template also by its subject form; `readings`, every path from the first item a scope sees. |
 | `scope.md` | `src/main/ridgun/lib/front/meaning/scope.ridgun` | 78 | Stage 3c, the scopes: the outlook of `export` of each module, the tiers of each section, the words of its modules, `declarations of`. |
 | `scopedump.md` | `src/main/ridgun/lib/front/meaning/scopedump.ridgun` | 6 | The printer of stage 3c, for `ridgunc dump --stage 3c`. |
 | `sigs.md` | `src/main/ridgun/lib/front/meaning/sigs.ridgun` | 118 | Stage 3d, the signatures: each written type read once in the scope of its section into a `Type`, the `Sig` of every row, and the trie with every template as cut. |
-| `reader-compose.md` | `src/main/ridgun/lib/front/meaning/compose.ridgun` | 153 | Stage 4, the combiners of the reader of names: rows, pipes, runs, segments read left to right, operators joined. |
+| `reader-compose.md` | `src/main/ridgun/lib/front/meaning/compose.ridgun` | 178 | Stage 4, the combiners of the reader of names: rows, pipes, runs, segments read left to right, operators joined. |
 | `locals.md` | `src/main/ridgun/lib/front/meaning/locals.ridgun` | 9 | Stage 4, the locals: each word bound known by the place of the word that binds it. |
-| `reader.md` | `src/main/ridgun/lib/front/meaning/reader.ridgun` | 140 | Stage 4, the leaves of the reader of names: a row cut at the marks of its operators and at its pipes, the operators joined by the levels of one table. |
+| `reader.md` | `src/main/ridgun/lib/front/meaning/reader.ridgun` | 142 | Stage 4, the leaves of the reader of names: a row cut at the marks of its operators and at its pipes, the operators joined by the levels of one table. |
 | `sigsdump.md` | `src/main/ridgun/lib/front/meaning/sigsdump.ridgun` | 5 | The printer of stage 3d, for `ridgunc dump --stage 3d`. |
 | `tokencheck.md` | `src/main/ridgun/lib/front/read/tokencheck.ridgun` | 26 | The errors the tokens of one file show before it is parsed: integers out of range, unknown characters, the column rule, tensor element types, one-letter type parameters, `Option` |
 | `tree.md` | `src/main/ridgun/lib/front/meaning/tree.ridgun` | 33 | What the tree of the parser says of its names: the operands of each function, constructor and field, the generic parameters of types, the names a pattern binds and an expression uses free (2026-12-13, out of the parser) |
@@ -47,9 +47,9 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `strict.md` | `src/main/ridgun/lib/front/check/strict.ridgun` | 5 | `--strict` over S: the signatures |
 | `meaning-types.md` | `src/main/ridgun/lib/front/meaning/types.ridgun` | 8 | `Type` and `Sig` (03 §3) and their text |
 | `meaning-symbols.md` | `src/main/ridgun/lib/front/meaning/symbols.ridgun` | 3 | the kinds, templates, bodies and facts of a declaration, held by the rows of 3b |
-| `meaning-core.md` | `src/main/ridgun/lib/front/meaning/core.ridgun` | 25 | N, the core tree (03 §5), and its walk |
+| `meaning-core.md` | `src/main/ridgun/lib/front/meaning/core.ridgun` | 28 | N, the core tree (03 §5), and its walk |
 | `meaning-verify.md` | `src/main/ridgun/lib/front/meaning/verify.ridgun` | 26 | the verifier of N |
-| `meaning-dump.md` | `src/main/ridgun/lib/front/meaning/dump.ridgun` | 17 | the dump of N (stage 4) |
+| `meaning-dump.md` | `src/main/ridgun/lib/front/meaning/dump.ridgun` | 20 | the dump of N (stage 4) |
 | `infer.md` | `src/main/ridgun/lib/front/check/infer/mod.ridgun` | 40 | Types found by unification (ADR-0029): unknowns, unify, restrict, instantiate, the one default |
 | `type-inference-inventory.md` | `src/main/ridgun/lib/front/check/typecheck.ridgun` | – | The special cases of the type checker that ADR-0029 replaces with inference, one row each (2026-12-08, 1.1.23) |
 | `names-inventory.md` | `src/main/ridgun/lib/front/read/rtree/parser.ridgun` | – | The special cases of how the words of a body are read as names, one row each, and the three rules that replace them (2026-12-08, 1.1.25; FINDINGS A61, A62) |

@@ -49,9 +49,26 @@ fn :: dk Rows NKind [String] => [String]
       dk t (NFieldOf r f) acc =  [field text t f] :: ([" "] :: (dn t r (["field "] :: acc)))
       dk t (NFieldSet r f v) acc =  dn t v ([" "] :: ([field text t f] :: ([" "] :: (dn t r (["set field "] :: acc)))))
       dk t (NTensor form parts) acc =  dns t parts ([tensor form text form] :: (["tensor "] :: acc))
+      dk t (NRead x axes) acc =  daxes t axes (dn t x (["read "] :: acc))
+      dk t (NWrite x axes v) acc =  dn t v ([" "] :: (daxes t axes (dn t x (["write "] :: acc))))
       dk t (NDiscard e) acc =  dn t e (["discard "] :: acc)
       dk t (NScope sk a b) acc =  dn t b ([" "] :: (dn t a ([(scope kind word sk) + " "] :: acc)))
       dk t NError acc =  ["error"] :: acc
+
+-- Each axis after a space: the value it is taken at, or `(kept` with its letter (`along k`) and its
+-- range (`range a b`), each when it has one, and `)`.
+fn :: daxes Rows [NAxis] [String] => [String]
+      daxes _ [] acc =  acc
+      daxes t ((AxisAt e):xs) acc =  daxes t xs (dn t e ([" "] :: acc))
+      daxes t ((AxisKept l r):xs) acc =  daxes t xs ([")"] :: (drange t r (dletter l (["(kept"] :: ([" "] :: acc)))))
+
+fn :: dletter (Maybe Int) [String] => [String]
+      dletter (Some k) acc =  [" along {k}"] :: acc
+      dletter Nothing acc =  acc
+
+fn :: drange Rows (Maybe NRange) [String] => [String]
+      drange t (Some r) acc =  dn t (range_to r) ([" "] :: (dn t (range_from r) ([" range "] :: acc)))
+      drange _ Nothing acc =  acc
 
 -- Each node after a space.
 fn :: dns Rows [NExpr] [String] => [String]
@@ -119,7 +136,4 @@ fn :: row text Rows Sym => String
 fn :: tensor form text TensorForm => String
       tensor form text TensorLiteral =  "literal"
       tensor form text TensorZeros =  "zeros"
-      tensor form text TensorSlice =  "slice"
-      tensor form text TensorElement =  "element"
-      tensor form text TensorWrite =  "write"
 

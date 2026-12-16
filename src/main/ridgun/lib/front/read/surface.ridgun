@@ -86,11 +86,14 @@ type SExpr = sx_at: Span, sx_is: SKind
 -- spine of every expression. `SParen`, `STuple`, `SList`: `( )`, `( , )`, `[ ]`. `SLambda`: the
 -- parameters as written, the rows told apart by `,`, and the body: `(x y => e)` is one row of two
 -- parameters, `(a, b => e)` two rows, one tuple parameter for stage 4. `SMask`: `(+ _ +)`, True
--- for `+`. `SIndex`: `e[i, j]`. `SBlock`: the statements of a block. `SArms`: a list of `|` options, guards or alternatives: stage
+-- for `+`. `SIndex`: `e[i, j]`. `SSub`: a subscript, the word of the tensor and what is written after its last `_`: letters (`a_ij`, none for `t_`), or the group of its places (`t_(i, j)`), a place left empty an empty row (`m_(r,)`); whether `a_i` is a subscript or a name of its own is read by the scope at stage 4. `SBlock`: the statements of a block. `SArms`: a list of `|` options, guards or alternatives: stage
 -- 4 tells them by what stands before the list (04 stage 4 point 6; ASSUMPTIONS A15). `SPar`: the
 -- lines of a `||` list. `SBind`: `p = e`. `SWith`: `r with f = v, g = w`. `SQuota`: the settings
 -- of `with region 64_KB, timeout 100 do`, each a row of its words, and its block. `SError`: what could not be read, said in its `Diag`.
-type SKind = SLit SLiteral | SText [STextPart] | SWord String | SName String | SMark Int | SRow [SExpr] | SParen SExpr | STuple [SExpr] | SList [SExpr] | SLambda [SExpr] SExpr | SMask [Bool] | SIndex SExpr [SExpr] | SBlock [SExpr] | SArms [SArm] | SPar [SExpr] | SBind SExpr SExpr | SWith SExpr [SFieldSet] | SQuota [SExpr] SExpr | SError Diag
+-- What is written after the last `_` of a subscript: its letters, or the group of its places.
+type SubWritten = SubLetters [String] | SubPlaces [SExpr]
+
+type SKind = SLit SLiteral | SText [STextPart] | SWord String | SName String | SMark Int | SRow [SExpr] | SParen SExpr | STuple [SExpr] | SList [SExpr] | SLambda [SExpr] SExpr | SMask [Bool] | SIndex SExpr [SExpr] | SSub SExpr SubWritten | SBlock [SExpr] | SArms [SArm] | SPar [SExpr] | SBind SExpr SExpr | SWith SExpr [SFieldSet] | SQuota [SExpr] SExpr | SError Diag
 
 -- `LInt`: a whole number and its value; `LMinInt`: 9223372036854775808, a number only after a
 -- minus; `LReal`, `LRaw`: as written.
@@ -148,6 +151,7 @@ fn :: kids SExpr => [SExpr]
         | SLambda ps b => ps :: [b]
         | SMask _ => []
         | SIndex y is => [y] :: is
+        | SSub y w => [y] :: (sub places w)
         | SBlock stmts => stmts
         | SArms arms => arm kids arms []
         | SPar ls => ls
@@ -170,6 +174,14 @@ fn :: field values [SFieldSet] [SExpr] => [SExpr]
       field values [] acc =  list reverse acc
       field values ((SFieldSet _ _ v):fs) acc =  field values fs ([v] :: acc)
 
+-- The places of a subscript; letters have none.
+fn :: sub places SubWritten => [SExpr]
+      sub places (SubLetters _) =  []
+      sub places (SubPlaces ps) =  ps
+
+fn :: sub map SubWritten (SExpr => SExpr) => SubWritten
+      sub map (SubLetters ls) _ =  SubLetters ls
+      sub map (SubPlaces ps) f =  SubPlaces (ps map f)
 fn :: map kids SExpr (SExpr => SExpr) => SExpr
       map kids (SExpr at k) f =  SExpr at (map kind k f)
 
@@ -187,6 +199,7 @@ fn :: map kind SKind (SExpr => SExpr) => SKind
         | SLambda ps b => SLambda (map all ps f []) (f b)
         | SMask places => SMask places
         | SIndex y is => SIndex (f y) (map all is f [])
+        | SSub y w => SSub (f y) (sub map w f)
         | SBlock stmts => SBlock (map all stmts f [])
         | SArms arms => SArms (map arms arms f [])
         | SPar ls => SPar (map all ls f [])

@@ -5,7 +5,8 @@
 -- (front/meaning/verify) and the dump of N (front/meaning/dump), each given values made by hand.
 --   result:     each type and signature as text; the numbers of the table; the children of each
 --               form in their order; a function that is right gives no fault; the dump of a
---               function, every node with its number and its place; the locals of a function
+--               function, every node with its number and its place; a tensor read and written
+--               along its axes (taken at a value, kept whole, a range, with a letter); the locals of a function
 --               numbered 0 to n - 1 in the order of the walk, the parameters first, and its nodes
 --               0 to m - 1 (`number locals`), which the verifier then finds right;
 --   neighbours: a type with no argument, a signature with no parameter, a symbol with no row, a
@@ -160,6 +161,20 @@ fn :: numbering checks => Int
         i = same texts (faults of u) ["local 0 is used where no binding of it reaches"] "a local of no binding is numbered and still said"
         a + b + d + e + h + i
 
+-- A tensor read and written along its axes: a value, the axis left out, a range, a letter.
+fn :: tensor checks => Int
+      tensor checks =
+        w = nx 0 (NWrite (one 1) [AxisAt (one 2), AxisKept Nothing Nothing, AxisKept Nothing (Some (NRange (one 3) (one 4))), AxisKept (Some 1) (Some (NRange (one 6) (one 7)))] (one 5))
+        f = fn of [Local 0] 1 (nx 0 (NWrite (var 1 0) [AxisAt (one 2), AxisKept Nothing Nothing, AxisKept (Some 1) Nothing] (nx 3 (NRead (var 4 0) [AxisKept Nothing (Some (NRange (one 5) (one 6)))]))))
+        g = number locals (fn of [Local 70] 0 (nz 0 (NRead (nz 1 (NVar (Local 70))) [AxisAt (nz 2 (NVar (Local 70))), AxisKept (Some 0) (Some (NRange (nz 3 (NVar (Local 70))) (nz 4 (NLit (LitInt 9)))))])))
+        a = check ((ids (n kids w)) == [1, 2, 3, 4, 6, 7, 5]) "a write: the tensor, the values of each axis in order (an index, the two ends of a range), then the value"
+        b = check (((n kids (n map kids w (x => nx (nx_id x) NError))) map (x => nx_is x)) == [NError, NError, NError, NError, NError, NError, NError]) "map kids replaces the tensor, the values of the axes and the value"
+        c = same text (dump n table f) "fn add _ to _#0 (l0) locals 1 = (write (var l0)^1@1-2 (lit 1)^2@2-3 (kept) (kept along 1) (read (var l0)^4@4-5 (kept range (lit 1)^5@5-6 (lit 1)^6@6-7))^3@3-4)^0@0-1" "the dump of a write and a read: each axis the value it is taken at, or `(kept` with its letter and its range"
+        d = same texts (faults of f) [] "a right read and write"
+        e = same texts (faults of (fn of [] 1 (nx 0 (NRead (one 1) [AxisAt (var 2 0)])))) ["local 0 is used where no binding of it reaches"] "a local of no binding in an axis is said"
+        h = same text (dump n table g) "fn add _ to _#0 (l0) locals 1 = (read (var l0)^1@1-2 (var l0)^2@2-3 (kept along 0 range (var l0)^3@3-4 (lit 9)^4@4-5))^0@0-1" "the locals of an axis numbered in the walk, its letter kept, its range numbered"
+        a + b + c + d + e + h
+
 -- A function of n lets in a chain: `l(k+1) = l(k) + 1`, the last local its result; its locals at
 -- the places 5k + 3 and its nodes all numbered 0, so `number locals` gives every number.
 fn :: chain Int => NFn
@@ -179,6 +194,6 @@ fn :: sized NFn => ()
 
 fn :: unit checks => ()
       unit checks =
-        n = types checks + symbols checks + kids checks + verify checks + dump checks + numbering checks
+        n = types checks + symbols checks + kids checks + verify checks + dump checks + numbering checks + tensor checks
         | n == 0 => echo "[PASS] test core"
         | otherwise => echo "[FAIL] test core: {n} check(s)"

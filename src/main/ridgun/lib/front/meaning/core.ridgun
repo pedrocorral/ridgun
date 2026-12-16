@@ -26,10 +26,12 @@ type NExpr = nx_at: Span, nx_id: Int, nx_is: NKind
 -- of it. `NThen`: a value whose result is not used, then the rest. `NPar`: the `||` lines, joined
 -- by the locals they use, and the result. `NRecord`: a record built by its fields; `NUpdate`: a
 -- record with fields changed (`r with f = e`). `NFieldOf`, `NFieldSet`: a field read, a field set.
--- `NTensor`: a form of tensor with its parts. `NDiscard`: a written `-> ()`. `NScope`: `with
+-- `NTensor`: a tensor made, with its parts. `NRead`: a tensor read along its axes: an element, a
+-- row, a column, a block, or every element (`t_(i)`, `m_(r,)`, `a_ij`, `t_`). `NWrite`: a tensor
+-- written along its axes with a value. `NDiscard`: a written `-> ()`. `NScope`: `with
 -- timeout`, `with region`, with its argument and its body. `NError`: what could not be read, said
 -- in a diagnostic where it was found.
-type NKind = NLit Literal | NVar Local | NRef Callee | NCall Callee [NExpr] | NApply NExpr [NExpr] | NLambda [NPat] NExpr | NLet NPat NExpr NExpr | NLetMut Local NExpr NExpr | NSet Local NExpr | NThen NExpr NExpr | NMatch [NExpr] [NArm] | NPar [NBind] NExpr | NTuple [NExpr] | NList [NExpr] | NRecord Sym [NField] | NUpdate NExpr [NField] | NFieldOf NExpr FieldRef | NFieldSet NExpr FieldRef NExpr | NTensor TensorForm [NExpr] | NDiscard NExpr | NScope ScopeKind NExpr NExpr | NError
+type NKind = NLit Literal | NVar Local | NRef Callee | NCall Callee [NExpr] | NApply NExpr [NExpr] | NLambda [NPat] NExpr | NLet NPat NExpr NExpr | NLetMut Local NExpr NExpr | NSet Local NExpr | NThen NExpr NExpr | NMatch [NExpr] [NArm] | NPar [NBind] NExpr | NTuple [NExpr] | NList [NExpr] | NRecord Sym [NField] | NUpdate NExpr [NField] | NFieldOf NExpr FieldRef | NFieldSet NExpr FieldRef NExpr | NRead NExpr [NAxis] | NWrite NExpr [NAxis] NExpr | NTensor TensorForm [NExpr] | NDiscard NExpr | NScope ScopeKind NExpr NExpr | NError
 
 -- A value written in the source. A text with no code in it is one literal.
 type Literal = LitInt Int | LitReal String | LitRaw String | LitText String
@@ -48,8 +50,19 @@ type NBind = nbind_pat: NPat, nbind_value: NExpr
 -- A field given its value.
 type NField = nfield_ref: FieldRef, nfield_value: NExpr
 
--- The forms of a tensor: a literal, zeros, a slice, the element `a_ij`, the writing of an element.
-type TensorForm = TensorLiteral | TensorZeros | TensorSlice | TensorElement | TensorWrite
+-- The forms of a tensor made: a literal, zeros.
+type TensorForm = TensorLiteral | TensorZeros
+
+-- An axis of a tensor read or written is taken at one index (`t_(i)`, `m[i, j]`, `t_(x_i)`), or
+-- kept. A kept axis may have a letter, its place in the letters of the language (FR-COMP-031 point
+-- 2, `axis letters`), and may be a range of the axis (FR-COMP-010 point 2): `m_(r,)` keeps its
+-- second axis whole, `a_ij` keeps two axes with letters, `m_(i=a..b,)` keeps rows a to b with the
+-- letter i. Every combination means something. `t_` writes no axis: every axis is kept. The
+-- result has one dimension for each kept axis (stage 5).
+type NAxis = AxisAt NExpr | AxisKept (Maybe Int) (Maybe NRange)
+
+-- The two ends of a range, as written (`a..b`).
+type NRange = range_from: NExpr, range_to: NExpr
 
 type ScopeKind = ScopeTimeout | ScopeRegion
 
@@ -95,6 +108,8 @@ fn :: n kids NExpr => [NExpr]
         | NFieldOf r _ => [r]
         | NFieldSet r _ v => [r, v]
         | NTensor _ parts => parts
+        | NRead t axes => [t] :: (n axis kids axes [])
+        | NWrite t axes v => [t] :: (n axis kids axes []) :: [v]
         | NDiscard e => [e]
         | NScope _ a b => [a, b]
         | NError => []
@@ -104,6 +119,13 @@ fn :: n arm kids [NArm] [NExpr] => [NExpr]
       n arm kids [] acc =  list reverse acc
       n arm kids ((NArm _ (Some c) r):arms) acc =  n arm kids arms ([r, c] :: acc)
       n arm kids ((NArm _ Nothing r):arms) acc =  n arm kids arms ([r] :: acc)
+
+-- The values of the axes, in order.
+fn :: n axis kids [NAxis] [NExpr] => [NExpr]
+      n axis kids [] acc =  list reverse acc
+      n axis kids ((AxisAt e):axes) acc =  n axis kids axes ([e] :: acc)
+      n axis kids ((AxisKept _ (Some r)):axes) acc =  n axis kids axes ([range_to r, range_from r] :: acc)
+      n axis kids ((AxisKept _ Nothing):axes) acc =  n axis kids axes acc
 
 fn :: n bind values [NBind] [NExpr] => [NExpr]
       n bind values [] acc =  list reverse acc
@@ -137,9 +159,16 @@ fn :: n map kind NKind (NExpr => NExpr) => NKind
         | NFieldOf r fr => NFieldOf (f r) fr
         | NFieldSet r fr v => NFieldSet (f r) fr (f v)
         | NTensor form parts => NTensor form (n map all parts f [])
+        | NRead t axes => NRead (f t) (axes map (x => n map axis x f))
+        | NWrite t axes v => NWrite (f t) (axes map (x => n map axis x f)) (f v)
         | NDiscard e => NDiscard (f e)
         | NScope sk a b => NScope sk (f a) (f b)
         | NError => NError
+
+fn :: n map axis NAxis (NExpr => NExpr) => NAxis
+      n map axis (AxisAt e) f =  AxisAt (f e)
+      n map axis (AxisKept l (Some r)) f =  AxisKept l (Some (NRange (f (range_from r)) (f (range_to r))))
+      n map axis (AxisKept l Nothing) _ =  AxisKept l Nothing
 
 fn :: n map all [NExpr] (NExpr => NExpr) [NExpr] => [NExpr]
       n map all [] _ acc =  list reverse acc
@@ -265,6 +294,15 @@ fn :: number kind NKind Numbering => NKind Numbering
       number kind (NTensor form es) st =
         nes, af = number nodes es st []
         (NTensor form nes, af)
+      number kind (NRead t axes) st =
+        nt, a1 = number node t st
+        naxes, af = number axes axes a1 []
+        (NRead nt naxes, af)
+      number kind (NWrite t axes v) st =
+        nt, a1 = number node t st
+        naxes, a2 = number axes axes a1 []
+        nv, af = number node v a2
+        (NWrite nt naxes nv, af)
       number kind (NDiscard e) st =
         ne, af = number node e st
         (NDiscard ne, af)
@@ -279,6 +317,17 @@ fn :: number nodes [NExpr] Numbering [NExpr] => [NExpr] Numbering
       number nodes (e:es) st acc =
         n, af = number node e st
         number nodes es af ([n] :: acc)
+
+fn :: number axes [NAxis] Numbering [NAxis] => [NAxis] Numbering
+      number axes [] st acc =  (list reverse acc, st)
+      number axes ((AxisAt e):xs) st acc =
+        ne, af = number node e st
+        number axes xs af ([AxisAt ne] :: acc)
+      number axes ((AxisKept l (Some r)):xs) st acc =
+        na, a1 = number node (range_from r) st
+        nb, af = number node (range_to r) a1
+        number axes xs af ([AxisKept l (Some (NRange na nb))] :: acc)
+      number axes ((AxisKept l Nothing):xs) st acc =  number axes xs st ([AxisKept l Nothing] :: acc)
 
 -- An arm: its patterns, then its condition, then its result.
 fn :: number arms [NArm] Numbering [NArm] => [NArm] Numbering

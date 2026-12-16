@@ -279,6 +279,11 @@ fn :: generic of typedefs [RTypeDef] [(String, Int)] => [(String, Int)]
 fn :: types left out => [(String, Int)]
       types left out =  [("Agent", 1)]
 
+-- The letters of a subscript of an element-wise expression, in their order (FR-COMP-031 point 2):
+-- a letter is its place here, the axis it names (`a_ij`: axes 0 and 1).
+fn :: axis letters => [String]
+      axis letters =  ["i", "j", "k", "l"]
+
 fn :: left out of String => Int
       left out of w =  (types left out) fold (n tl => left out kept n tl w) 0
 

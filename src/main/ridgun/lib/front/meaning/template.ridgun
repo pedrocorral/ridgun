@@ -290,6 +290,12 @@ fn :: sees below Trie Int => Bool
         | (below_count below) <= (trie_count t) => any key in (below_by below) (trie_seen t)
         | otherwise => any key in (trie_seen t) (below_by below)
 
+-- Whether the scope sees a name that begins with the word, or that takes a value before it.
+fn :: names a word Trie String => Bool
+      names a word t w =  (path end (trie_templates t) names root [Word w]) ->
+        | Some n => sees below t n
+        | Nothing => takes subject t w
+
 -- Whether the scope sees a name whose template begins with a hole and then the word, by its plain
 -- or its subject form: a function, an operator or a field that takes the value written before the
 -- word as its first operand (FR-COMP-014 point 3, `pipe form`).

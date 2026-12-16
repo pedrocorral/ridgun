@@ -136,7 +136,8 @@ fn :: read expr SExpr Env => Out NExpr
       read expr (SExpr at (SText _)) _ =  built later at
       read expr (SExpr at (SLambda ps b)) env =  read lambda ps b at env
       read expr (SExpr at (SMask _)) _ =  faults [mask alone at] (NExpr at 0 NError)
-      read expr (SExpr at (SIndex _ _)) _ =  built later at
+      read expr (SExpr at (SIndex t is)) env =  read along t is env give (ax => NExpr at 0 (NRead (axed_tensor ax) (axed_axes ax)))
+      read expr (SExpr at (SSub t w)) env =  read sub t w at env
       read expr (SExpr at (SBlock ss)) env =  read block ss at (env with locals env (block start (env_locals env)))
       read expr (SExpr at (SArms arms)) env =  read guards arms at env
       read expr (SExpr at (SPar ls)) env =  read par ls [] at env
@@ -155,9 +156,11 @@ fn :: read block [SExpr] Span Env => Out NExpr
 
 -- The last statement gives the value of the block; one that binds a name gives none.
 fn :: read last SExpr Statement Env => Out NExpr
-      read last s (Binds p v) env =  (assign form p (env_locals env)) ->
+      read last s (Binds p v) env =  (assign form (left named p env) (env_locals env)) ->
         | Reassign _ => read assign p v [] (sx_at s) env
         | FieldWrite _ _ _ => read assign p v [] (sx_at s) env
+        | ElementWrite _ => read assign p v [] (sx_at s) env
+        | MutableSubscript _ => read assign p v [] (sx_at s) env
         | otherwise => faults [unread binding (sx_at s)] (NExpr (sx_at s) 0 NError)
       read last _ (Gives e) env =  read expr e env
       read last _ (EndsInPipe _ _ whole) env =  read expr whole env
@@ -180,12 +183,149 @@ fn :: read statement SExpr Statement [SExpr] Span Env => Out NExpr
 -- (`LetMut`), the new value of one (`Set`), a field of a record (`FieldSet`); a local bound without
 -- `mut` given a new value is said, and read as a new local.
 fn :: read assign SExpr SExpr [SExpr] Span Env => Out NExpr
-      read assign p v ss at env =  (assign form p (env_locals env)) ->
+      read assign written v ss at env =  assign named (left named written env) v ss at env
+
+fn :: assign named SExpr SExpr [SExpr] Span Env => Out NExpr
+      assign named p v ss at env =  (assign form p (env_locals env)) ->
         | Fresh => read expr v env then (x => read let p x ss at env)
         | NewMutable w wat => read expr v env then (x => read block ss at (env with locals env (bind mutable (env_locals env) w (span_from wat))) give (r => NExpr (sx_at p) 0 (NLetMut (Local (span_from wat)) x r)))
         | Reassign l => read expr v env then (x => after write ss at env give (r => NExpr (sx_at p) 0 (NThen (NExpr (sx_at p) 0 (NSet l x)) r)))
         | Rebound w => faults [rebound w (sx_at p)] 0 then (_ => read expr v env then (x => read let p x ss at env))
         | FieldWrite l f fat => read expr v env then (x => field named f fat env then (fr => after write ss at env give (r => NExpr (sx_at p) 0 (NThen (NExpr (sx_at p) 0 (NFieldSet (NExpr fat 0 (NVar l)) fr x)) r))))
+        | MutableSubscript e => faults [mutable written e] 0 then (_ => read expr v env then (x => after write ss at env give (r => NExpr (sx_at p) 0 (NThen x r))))
+        | ElementWrite e => written axes e env then (ax => read expr v env then (x => after write ss at env give (r => NExpr (sx_at p) 0 (NThen (NExpr (sx_at p) 0 (NWrite (axed_tensor ax) (axed_axes ax) x)) r))))
+
+-- ── Tensors read and written ─────────────────────────────────
+
+fn :: mutable written SExpr => Diag
+      mutable written e =  error at ErrSyntax (sx_at e) "" "'{sub spelling e}' writes the elements of the tensor '{sub tensor word e}': `mut` binds a name, and a left side with an index writes the content of a tensor (FR-COMP-031 point 16)"
+
+-- A subscript as written, and the word of its tensor.
+fn :: sub spelling SExpr => String
+      sub spelling (SExpr _ (SSub t (SubLetters ls))) =  (sub tensor word (SExpr (sx_at t) (SSub t (SubLetters ls)))) + "_" + (str join ls "")
+      sub spelling e =  (sub tensor word e) + "_( )"
+
+fn :: sub tensor word SExpr => String
+      sub tensor word (SExpr _ (SSub t _)) =  (sub head t) ->
+        | Some h => h
+        | Nothing => "?"
+      sub tensor word (SExpr _ (SIndex t _)) =  (sub head t) ->
+        | Some h => h
+        | Nothing => "?"
+      sub tensor word _ =  "?"
+
+-- The word of a tensor before its subscript: a word, or a name with a capital (`M_ij`).
+fn :: sub head SExpr => Maybe String
+      sub head (SExpr _ (SWord h)) =  Some h
+      sub head (SExpr _ (SName h)) =  Some h
+      sub head _ =  Nothing
+
+-- A tensor and its axes (04: the tensor and its index list; the answer of the design of 2026-12-16,
+-- ASSUMPTIONS A100).
+type Axed = axed_tensor: NExpr, axed_axes: [NAxis]
+
+-- A subscript where it is read: the name of its whole spelling when the scope reads it as one (a
+-- local or a name of that spelling, or no tensor of the word before the `_`: FR-COMP-031 point 16);
+-- else the tensor read along its axes.
+fn :: read sub SExpr SubWritten Span Env => Out NExpr
+      read sub t w at env =  (sub as name t w env) ->
+        | Some full => read row [SExpr at (SWord full)] at env
+        | Nothing => sub axes t w env give (ax => NExpr at 0 (NRead (axed_tensor ax) (axed_axes ax)))
+
+-- The spelling of a subscript of letters that the scope reads as a name; a group of places is
+-- always a subscript.
+fn :: sub as name SExpr SubWritten Env => Maybe String
+      sub as name t (SubLetters ls) env =  (sub head t) ->
+        | Some h => named subscript (h + "_" + (str join ls "")) h env
+        | Nothing => Nothing
+      sub as name _ (SubPlaces _) _ =  Nothing
+
+fn :: named subscript String String Env => Maybe String
+      named subscript full h env =
+        | (in scope full env) or not (in scope h env) => Some full
+        | otherwise => Nothing
+
+fn :: in scope String Env => Bool
+      in scope w env =  (has local (env_locals env) w) or (names a word (env_trie env) w)
+
+-- A left side as the scope reads it: a subscript of letters that is a name is that word.
+fn :: left named SExpr Env => SExpr
+      left named p env =  (row items (unwrapped p)) ->
+        | Some (m:(x:[])) and is mutable word m => SExpr (sx_at p) (SRow [m, sub named (unwrapped x) x env])
+        | otherwise => sub named (unwrapped p) p env
+
+fn :: sub named SExpr SExpr Env => SExpr
+      sub named (SExpr at (SSub t w)) p env =  (sub as name t w env) ->
+        | Some full => SExpr at (SWord full)
+        | Nothing => p
+      sub named _ p _ =  p
+
+-- The axes of a subscript: a letter keeps the axis of its place, with that letter; a place is the
+-- value the axis is taken at (`AxisAt`), or, empty, keeps the axis whole. `t_` writes no axis.
+fn :: sub axes SExpr SubWritten Env => Out Axed
+      sub axes t (SubLetters ls) env =  read expr t env then (x => ls each (l => letter axis l (sx_at t)) -> gather -> give (axes => Axed x axes))
+      sub axes t (SubPlaces ps) env =  read along t ps env
+
+fn :: read along SExpr [SExpr] Env => Out Axed
+      read along t ps env =  read expr t env then (x => ps each (q => place axis q env) -> gather -> give (axes => Axed x axes))
+
+fn :: place axis SExpr Env => Out NAxis
+      place axis (SExpr _ (SRow [])) _ =  plain (AxisKept Nothing Nothing)
+      place axis q env =  read expr q env give (e => AxisAt e)
+
+fn :: letter axis String Span => Out NAxis
+      letter axis l at =  (letter place l (axis letters) 0) ->
+        | Some k => plain (AxisKept (Some k) Nothing)
+        | Nothing => faults [ice "reader" at "a letter of a subscript that is no letter of an axis"] (AxisKept Nothing Nothing)
+
+fn :: letter place String [String] Int => Maybe Int
+      letter place _ [] _ =  Nothing
+      letter place l (x:xs) k =
+        | l == x => Some k
+        | otherwise => letter place l xs (k + 1)
+
+-- The tensor and the axes of a left side that writes one.
+fn :: written axes SExpr Env => Out Axed
+      written axes (SExpr _ (SIndex t ps)) env =  read along t ps env
+      written axes (SExpr _ (SSub t w)) env =  sub axes t w env
+      written axes (SExpr at _) _ =  faults [ice "reader" at "a write of a tensor with no axis"] (Axed (NExpr at 0 NError) [])
+
+-- The places of tensors a tuple writes (`t_(0), u_(1) = two 4`): each takes the value of its item
+-- through a local at its place, written after the binding and before the statements after it.
+type PlaceWrite = pw_at: Span, pw_axed: Axed
+
+fn :: place written SExpr Env => Bool
+      place written q env =  (index written (unwrapped (left named q env))) ->
+        | Some _ => True
+        | Nothing => False
+
+fn :: tuple written SExpr => Maybe [SExpr]
+      tuple written (SExpr _ (STuple es)) =  Some es
+      tuple written _ =  Nothing
+
+fn :: let items SExpr Env => Out Bound
+      let items p env =  (tuple written (unwrapped p)) ->
+        | Some es => es fold (acc q => acc then (s => let item q (bounds_by s) env give (y => bounds with s y))) (plain (Bounds [] (Binding (env_locals env) MapEmpty))) -> give (s => Bound (NPat (sx_at (unwrapped p)) (PTuple (bounds pats s))) (bounds_by s))
+        | Nothing => read pattern p (Binding (env_locals env) MapEmpty) env
+
+fn :: let item SExpr Binding Env => Out Bound
+      let item q b env =
+        | place written q env => plain (Bound (NPat (sx_at q) (PBind (Local (span_from (sx_at q))))) b)
+        | otherwise => read pattern q b env
+
+fn :: written places SExpr Env => Out [PlaceWrite]
+      written places p env =  (tuple written (unwrapped p)) ->
+        | Some es => (es filter (q => place written q env)) each (q => place write q env) -> gather
+        | Nothing => plain []
+
+fn :: place write SExpr Env => Out PlaceWrite
+      place write q env =  (index written (unwrapped (left named q env))) ->
+        | Some e => written axes e env give (ax => PlaceWrite (sx_at q) ax)
+        | Nothing => faults [ice "reader" (sx_at q) "a place of a tensor that writes none"] (PlaceWrite (sx_at q) (Axed (NExpr (sx_at q) 0 NError) []))
+
+fn :: writes before [PlaceWrite] NExpr => NExpr
+      writes before [] r =  r
+      writes before ((PlaceWrite at ax):ws) r =  NExpr at 0 (NThen (NExpr at 0 (NWrite (axed_tensor ax) (axed_axes ax) (NExpr at 0 (NVar (Local (span_from at)))))) (writes before ws r))
 
 fn :: rebound String Span => Diag
       rebound w at =  error at ErrSyntax at "" "'{w}' is bound already: a name takes a new value only after `mut {w} = …` (docs/lang/spec.md, immutable by default)"
@@ -212,7 +352,7 @@ fn :: field of callee Callee => FieldRef
 
 -- A value bound to a pattern: its words are locals of the statements after it.
 fn :: read let SExpr NExpr [SExpr] Span Env => Out NExpr
-      read let p x ss at env =  read pattern p (Binding (env_locals env) MapEmpty) env then (b => read block ss at (env with locals env (binding_locals (bound_by b))) give (r => NExpr (sx_at p) 0 (NLet (bound_pat b) x r)))
+      read let p x ss at env =  let items p env then (b => written places p env then (ws => read block ss at (env with locals env (binding_locals (bound_by b))) give (r => NExpr (sx_at p) 0 (NLet (bound_pat b) x (writes before ws r)))))
 
 -- ── `||` lines ────────────────────────────────────────────────
 
@@ -353,7 +493,9 @@ fn :: no quota kind Span => Diag
 -- ── Rows ──────────────────────────────────────────────────────
 
 fn :: read row [SExpr] Span Env => Out NExpr
-      read row es at env =  cut at marks es (env_marks env) then (ps => pipe pieces (signed numbers ps)) then (p => read piped p at env)
+      read row written at env =
+        es = written map (e => sub named e e env)
+        cut at marks es (env_marks env) then (ps => pipe pieces (signed numbers ps)) then (p => read piped p at env)
 
 -- What is before the first pipe, then each pipe on the value so far.
 fn :: read piped Piped Span Env => Out NExpr
@@ -568,6 +710,14 @@ fn :: read patterns [SExpr] Env => Out Bounds
 fn :: pattern list [SExpr] Bounds Env => Out Bounds
       pattern list ps seed env =  ps fold (acc p => acc then (s => read pattern p (bounds_by s) env give (x => bounds with s x))) (plain seed)
 
+-- A subscript where a pattern stands: letters bind the name of the whole spelling (`msg_i`); a group
+-- of places is written only by `=`.
+fn :: sub pattern SExpr SubWritten Span Binding Env => Out Bound
+      sub pattern t (SubLetters ls) at b env =  (sub head t) ->
+        | Some h => word or path (h + "_" + (str join ls "")) at b env
+        | Nothing => not a pattern at "a place of a tensor, written only by `=`" b
+      sub pattern _ (SubPlaces _) at b _ =  not a pattern at "a place of a tensor, written only by `=`" b
+
 -- One pattern of S, by its kind; a form that cannot start a pattern is said with what it is.
 fn :: read pattern SExpr Binding Env => Out Bound
       read pattern (SExpr at (SWord w)) b env =  word or path w at b env
@@ -580,6 +730,7 @@ fn :: read pattern SExpr Binding Env => Out Bound
       read pattern (SExpr at (SText ps)) b _ =  text pattern at ps give (p => Bound p b)
       read pattern (SExpr at (SError d)) b _ =  faults [d] (Bound (NPat at PError) b)
       read pattern (SExpr at (SIndex _ _)) b _ =  built later at give (_ => Bound (NPat at PError) b)
+      read pattern (SExpr at (SSub t w)) b env =  sub pattern t w at b env
       read pattern (SExpr at (SMark _)) b _ =  not a pattern at "an operator alone" b
       read pattern (SExpr at (SLambda _ _)) b _ =  not a pattern at "a lambda" b
       read pattern (SExpr at (SMask _)) b _ =  not a pattern at "a mask" b

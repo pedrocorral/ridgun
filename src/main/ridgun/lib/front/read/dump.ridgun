@@ -160,6 +160,8 @@ fn :: d kind [String] (Span => String) SKind [String] => [String]
         | SLambda ps b => d expr marks at b (put " -> " (d exprs marks at ps ", " "" (put "\\" acc)))
         | SMask bs => put "]" (put (mask text bs) (put "M[" acc))
         | SIndex e is => put "]" (d exprs marks at is ", " "" (put "@[" (d expr marks at e acc)))
+        | SSub e (SubLetters ls) => put (str join ls "") (put "@_" (d expr marks at e acc))
+        | SSub e (SubPlaces ps) => put ")" (d exprs marks at ps ", " "" (put "@_(" (d expr marks at e acc)))
         | SBlock es => put "]" (d exprs marks at es " ; " "" (put "B[" acc))
         | SArms arms => put "]" (d arms marks at arms "" (put "A[" acc))
         | SPar es => put "]" (d exprs marks at es " ; " "" (put "P[" acc))

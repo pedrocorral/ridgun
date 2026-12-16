@@ -339,6 +339,7 @@ fn :: shape of SExpr => Shape
         | SLambda _ _ => IsOther
         | SMask _ => IsOther
         | SIndex _ _ => IsOther
+        | SSub _ _ => IsOther
         | SBlock _ => IsOther
         | SPar _ => IsOther
         | SBind _ _ => IsOther

@@ -569,14 +569,35 @@ fn :: par last SExpr [SExpr] [SExpr] => [SExpr] [SExpr]
 -- new value; a local bound without it in the same block, said (one of an outer scope is hidden by a
 -- new local); `x.f`, the field `f` of the record in the local `x`
 -- (docs/lang/spec.md, immutable by default; FR-COMP-031, mutable fields).
-type Assign = Fresh | NewMutable String Span | Reassign Local | Rebound String | FieldWrite Local String Span
+type Assign = Fresh | NewMutable String Span | Reassign Local | Rebound String | FieldWrite Local String Span | ElementWrite SExpr | MutableSubscript SExpr
 
 fn :: assign form SExpr Locals => Assign
-      assign form p ls =  (mutable named p, lone spelled p, dotted pieces (unwrapped p)) ->
-        | (Some (w, at), _, _) => NewMutable w at
-        | (_, Some w, _) => assign of word w ls
-        | (_, _, Some (a:(f:[]))) => field write of (find local ls a) f (sx_at p)
+      assign form p ls =  (mutable named p, mutable sub p, lone spelled p, dotted pieces (unwrapped p), index written (unwrapped p)) ->
+        | (Some (w, at), _, _, _, _) => NewMutable w at
+        | (_, Some e, _, _, _) => MutableSubscript e
+        | (_, _, Some w, _, _) => assign of word w ls
+        | (_, _, _, Some (a:(f:[])), _) => field write of (find local ls a) f (sx_at p)
+        | (_, _, _, _, Some e) => ElementWrite e
         | otherwise => Fresh
+
+-- `mut a_i`, where `a_i` is a subscript: `mut` binds a name, and a left side with an index writes the
+-- content of a tensor (FR-COMP-031 point 16).
+fn :: mutable sub SExpr => Maybe SExpr
+      mutable sub p =  (row items p) ->
+        | Some (m:(x:[])) and is mutable word m => index written (unwrapped x)
+        | otherwise => Nothing
+
+fn :: is mutable word SExpr => Bool
+      is mutable word m =  (word spelled m) ->
+        | Some k => k == mutable word
+        | Nothing => False
+
+-- A left side that writes a tensor along its axes (`t_(i) = v`, `m[i, j] = v`, `m_(r,) = v`, and
+-- `a_i = e` when the scope reads `a_i` as a subscript, `left named`).
+fn :: index written SExpr => Maybe SExpr
+      index written (SExpr at (SIndex t is)) =  Some (SExpr at (SIndex t is))
+      index written (SExpr at (SSub t w)) =  Some (SExpr at (SSub t w))
+      index written _ =  Nothing
 
 fn :: assign of word String Locals => Assign
       assign of word w ls =  (find local ls w) ->
