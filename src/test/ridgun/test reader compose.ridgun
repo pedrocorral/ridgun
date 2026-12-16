@@ -630,6 +630,16 @@ fn :: e31 => Int
         d = same text (probe functions (on + "fn :: probe Int => Int\n      probe n =  [n] map double -> list len\n")) "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call list len _ (call _ map _ (list (var l1)^5)^4 (ref double _)^6)^3)^2))^0" "e31 a name in a hole with nothing after it is the name as a value"
         a + b + c + d
 
+-- A guard block covers every case: its last option is `otherwise` (FR-COMP-038 "Guards" 5 and
+-- "Alternatives" 5), said at the block, in a clause and under an option; with it, nothing is said.
+fn :: e32 => Int
+      e32 =
+        msg = "a guard block covers every case: end it with `| otherwise => result`; to go on to another case when a condition fails, write alternatives: `v ->` then `| pattern and condition => result` (FR-COMP-038)"
+        a = same text (probe diags "fn :: probe Int => Int\n      probe n =\n        | n < 10 => 1\n      probe n =  2\n") msg "e32 a guard block of a clause without otherwise is said"
+        b = same text (probe diags "fn :: probe Int => Int\n      probe n =  n ->\n        | k and k > 0 =>\n          | k < 10 => 1\n        | otherwise => 0\n") msg "e32 a guard block under an option without otherwise is said"
+        c = same text (probe diags "fn :: probe Int => Int\n      probe n =  n ->\n        | k and k > 0 =>\n          | k < 10 => 1\n          | otherwise => 2\n        | otherwise => 0\n") "" "e32 guard blocks that end with otherwise say nothing"
+        a + b + c
+
 fn :: e30 => Int
       e30 =
         a = same text (probe functions "fn :: probe Bool Bool => Int\n      probe a b =  (a, b) ->\n        | (True, _) => 1\n        | (_, True) => 2\n        | _ => 3\n") "fn probe _ _ (l0 l1) locals 4 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (match [ (var l2)^4 (var l3)^5] (arm (True) _ => (lit 1)^6) (arm _ (True) => (lit 2)^7) (arm _ _ => (lit 3)^8))^3))^0" "e30 a tuple patterns of its width and `_`: a match of the elements, no tuple"
@@ -743,6 +753,6 @@ fn :: main => ()
         | (_:"text":n:_) => echo (text of codes (str to int n))
         | (_:n:_) => echo (chain calls (str to int n))
         | otherwise =>
-          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31
+          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32
           | fails == 0 => echo "[PASS] test reader compose"
           | otherwise => echo "[FAIL] test reader compose: {fails}"

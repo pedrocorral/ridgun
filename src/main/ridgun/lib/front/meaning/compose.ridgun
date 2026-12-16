@@ -637,9 +637,17 @@ fn :: no par name Span => Diag
 -- ── Options ───────────────────────────────────────────────────
 
 -- Guards: each option a condition, or none when written `otherwise`, and its result (04: `Match []
--- arms` with conditions).
+-- arms` with conditions). A guard block covers every case, so its last option is `otherwise`
+-- (FR-COMP-038 "Guards" 5, "Alternatives" 5): nothing falls to the next clause.
 fn :: read guards [SArm] Span Env => Out NExpr
-      read guards arms at env =  arms each (a => guard arm a env) -> gather -> give (xs => NExpr at 0 (NMatch [] xs))
+      read guards arms at env =  arms each (a => guard arm a env) -> gather -> then (xs => ended guards (list reverse xs) (NExpr at 0 (NMatch [] xs)))
+
+fn :: ended guards [NArm] NExpr => Out NExpr
+      ended guards ((NArm _ Nothing _):_) e =  plain e
+      ended guards _ e =  faults [guards unended (nx_at e)] e
+
+fn :: guards unended Span => Diag
+      guards unended at =  error at ErrSyntax at "" "a guard block covers every case: end it with `| otherwise => result`; to go on to another case when a condition fails, write alternatives: `v ->` then `| pattern and condition => result` (FR-COMP-038)"
 
 fn :: guard arm SArm Env => Out NArm
       guard arm (SArm _ h r) env =

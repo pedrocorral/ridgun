@@ -522,16 +522,14 @@ fn :: old cases Old Here [String] [NArm] [RFnCase] Lifted => [RFnCase] Lifted
 fn :: old case Old Here [String] NArm Lifted => RFnCase Lifted
       old case o h caps (NArm ps cond r) lf =
         pats = (caps map (w => PatVar w)) :: (ps map (p => old pat o h p))
-        (cond, nx_is r) ->
-          | (Some c, _) =>
-            g, lf1 = old guard o h (NArm [] (Some c) r) lf
-            (FnCase pats [g] EUnit, lf1)
-          | (Nothing, NMatch [] garms) =>
-            gs, lf1 = old guards o h garms [] lf
-            (FnCase pats gs EUnit, lf1)
-          | otherwise =>
-            x, lf1 = old expr o h r lf
-            (FnCase pats [] x, lf1)
+        c, lf1 = old cond o h cond lf
+        x, lf2 = old expr o h r lf1
+        (alternative case pats c x, lf2)
+
+-- The condition of an option, `true` when it has none.
+fn :: old cond Old Here (Maybe NExpr) Lifted => RExpr Lifted
+      old cond o h (Some c) lf =  old expr o h c lf
+      old cond _ _ Nothing lf =  (EBool True, lf)
 
 fn :: old guards Old Here [NArm] [RGuard] Lifted => [RGuard] Lifted
       old guards _ _ [] acc lf =  (list reverse acc, lf)

@@ -108,7 +108,9 @@ Why the run is read as a list of operands and word operators, and the operators 
 | `par line parts` | 625 | A line of `||`: `e -> name`, by `pipe form`; else a value with no name. | 1.1.68.83 |
 | `par named` | 630 | The name of a line when its last pipe binds. | 1.1.68.83 |
 | `no par name` | 634 | The diagnostic of a line of `||` with no name where one is needed. | 1.1.68.83 |
-| `read guards` | 641 | Guards: each option a condition, or none when written `otherwise`, and its result (04: `Match []` with conditions). | 1.1.68.83 |
+| `read guards` | 641 | Guards: each option a condition, or none when written `otherwise`, and its result (04: `Match []` with conditions). A guard block covers every case, so its last option is `otherwise` (FR-COMP-038 "Guards" 5, "Alternatives" 5): nothing falls to the next clause; else `ended guards` says it. Up to 1.1.68.114 stage 4 read such a block without a word, where the old reader refused it. | 1.1.68.83; 1.1.68.115: `ended guards` |
+| `ended guards` | 645 | A guard block whose last option is `otherwise`, else the same block with a diagnostic at it (FR-COMP-038 "Guards" 5, "Alternatives" 5). | 1.1.68.115 |
+| `guards unended` | 649 | The diagnostic of a guard block that does not end with `otherwise`. | 1.1.68.115 |
 | `guard arm` | 644 | One guard. | 1.1.68.83 |
 | `read alternatives` | 651 | Alternatives on a value: each option a pattern that binds its words for its condition and its result (04: `Match [e] arms`; FR-COMP-038 point 3). | 1.1.68.83 |
 | `spread match` | 656 | Alternatives on a tuple written in place, whose every option is a tuple pattern of that width or `_`, are a match of the elements, no tuple made (FR-COMP-038 point 9); any other alternatives a match of the one value. | 1.1.68.109 |
