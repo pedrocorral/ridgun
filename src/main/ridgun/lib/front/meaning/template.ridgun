@@ -101,8 +101,11 @@ fn :: templates row Templates Int (Maybe Decl) => Templates
         | otherwise => t
       templates row t _ Nothing =  t
 
+-- A symbol into the trie by its template. A module is named by a word in front of a name (ADR-0028),
+-- and a template of no words names nothing: neither enters.
 fn :: enter kind Templates Sym SymKind Sym [Slot] => Templates
       enter kind t _ IsModule _ _ =  t
+      enter kind t _ _ _ [] =  t
       enter kind t s kind m slots =
         | is operator template slots => add from t operators root (Placed s kind m False) slots
         | otherwise => enter forms t s kind m slots

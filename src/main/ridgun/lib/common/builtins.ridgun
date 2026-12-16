@@ -440,6 +440,25 @@ fn :: is int type name String => Bool
       is int type name s      =
         s == "Int" or s == "Byte" or s == "U8" or s == "U16" or s == "U32" or s == "U64" or s == "I8" or s == "I16" or s == "I32" or s == "I64" or s == "Usize"
 
+-- ── The rows a text with code is built of ──
+-- A text with code (`"…{e}…"`, FR-COMP-025) is the join of its parts in one pass, its block measured
+-- once (ADR-0022), each code the text of its value, of any type. These two rows of the registry are
+-- called by their rows, found once; no name reaches them, so they take no name from a program:
+-- `show` or `text of` of a program stays its own (ASSUMPTIONS A108).
+type TextRow = TextOfValue | TextJoin
+
+fn :: text rows => [TextRow]
+      text rows =  [TextOfValue, TextJoin]
+
+-- The spelling of a row: its key in the rows and its name in the dumps; no source reads it.
+fn :: text row name TextRow => String
+      text row name TextOfValue =  "text_of_value"
+      text row name TextJoin =  "text_join"
+
+-- The types of the two rows: the text of a value of any type; the join of any number of texts.
+fn :: text row types => [RTypeBind]
+      text row types =  [TypeBind (text row name TextOfValue) (TyFun [TyUnknown] TyString), TypeBind (text row name TextJoin) (TyFun [TyVariadic TyString] TyString)]
+
 -- ── The kinds of a quota ──
 -- Every kind of scope a quota sets, and the word that names it (FR-COMP-007): one table, read by the
 -- parser at the first word of a setting and written by the printers; S and N hold the kind, stage 4

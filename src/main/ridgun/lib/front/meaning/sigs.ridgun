@@ -101,7 +101,7 @@ fn :: template of row Decl (Maybe Signature) => [Slot]
 
 -- The types of the registry by the name of their row, as every written type is read with them.
 idem :: type registry => KeyMap String [RType]
-        type registry =  registry types of (builtin fn types) MapEmpty
+        type registry =  registry types of (builtin fn types :: text row types) MapEmpty
 
 -- The types of the registry by the name of their row, each name with every type written for it.
 fn :: registry types of [RTypeBind] (KeyMap String [RType]) => KeyMap String [RType]

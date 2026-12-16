@@ -35,8 +35,11 @@ import front.meaning.reader
 
 -- What every function of the stage reads: the rows, the trie and the scope of the section, the
 -- locals, the table of marks, what 3d reads a written type with (its sight of the section, the
--- variables of the signature of the function).
-type Env = env_rows: Rows, env_trie: Trie, env_scope: Scope, env_locals: Locals, env_marks: KeyMap Int String, env_sight: Sight, env_vars: Vars
+-- variables of the signature of the function), the rows a text with code is built of.
+type Env = env_rows: Rows, env_trie: Trie, env_scope: Scope, env_locals: Locals, env_marks: KeyMap Int String, env_sight: Sight, env_vars: Vars, env_texts: TextSyms
+
+-- The rows a text with code is built of (common/builtins, `TextRow`): the text of a value, the join.
+type TextSyms = text_value: Sym, text_join: Sym
 
 -- A segment read: its value, and the parts and their items after it.
 type Segment = seg_value: NExpr, seg_parts: [Part], seg_items: [Item]
@@ -46,11 +49,18 @@ type Segment = seg_value: NExpr, seg_parts: [Part], seg_items: [Item]
 -- Stage 4 (04; 10 §4, `read program`): the function of every row whose declaration writes the
 -- clauses written a function, in the order of the rows.
 fn :: read program Rows (KeyMap Int Scope) Signed => Out [NFn]
-      read program r scopes sd =  (list type of r) ->
-        | Some l =>
+      read program r scopes sd =  (list type of r, text syms r) ->
+        | (Some l, Some ts) =>
           tt = type templates r
-          (function rows r 0 []) each (f => read function r scopes sd tt l f) -> gather
-        | Nothing => faults [ice "compose" (Span (File 0) 0 0) "the built-ins have no row of the type of lists"] []
+          (function rows r 0 []) each (f => read function r scopes sd tt l ts f) -> gather
+        | (Nothing, _) => faults [ice "compose" (Span (File 0) 0 0) "the built-ins have no row of the type of lists"] []
+        | (_, Nothing) => faults [ice "compose" (Span (File 0) 0 0) "the built-ins have no row a text with code is built of"] []
+
+-- The rows a text with code is built of, found once by their keys; nothing when one is missing.
+fn :: text syms Rows => Maybe TextSyms
+      text syms r =  (decl keyed r (text row key TextOfValue), decl keyed r (text row key TextJoin)) ->
+        | (Some v, Some j) => Some (TextSyms v j)
+        | otherwise => Nothing
 
 -- A row of a function: its number, its declaration, the items it writes.
 type FnRow = fnrow_sym: Int, fnrow_decl: Decl, fnrow_items: [SItem]
@@ -76,10 +86,10 @@ fn :: written fn items Written => Maybe [SItem]
 
 -- One function: its clauses read in the scope of its section against its template, its parameters
 -- at the places of their types in its signature, then its locals and nodes numbered.
-fn :: read function Rows (KeyMap Int Scope) Signed Templates Sym FnRow => Out NFn
-      read function r scopes sd tt l (FnRow k d items) =  (key map find scopes (decl_section d)) ->
+fn :: read function Rows (KeyMap Int Scope) Signed Templates Sym TextSyms FnRow => Out NFn
+      read function r scopes sd tt l ts (FnRow k d items) =  (key map find scopes (decl_section d)) ->
         | Some sc =>
-          env = Env r (trie for (signed_templates sd) sc Nothing) sc no locals (rows_marks r) (Sight r tt sc l type registry) (clause vars (key map find (signed_rows sd) k))
+          env = Env r (trie for (signed_templates sd) sc Nothing) sc no locals (rows_marks r) (Sight r tt sc l type registry) (clause vars (key map find (signed_rows sd) k)) ts
           tp = template of row d (key map find (signed_rows sd) k)
           (clauses written items []) each (c => read clause d tp (clause_row c) (clause_body c) env) -> gather -> give (arms => number locals (function of clauses (Sym k) (param places items) arms (decl_span d)))
         | Nothing => faults [ice "compose" (decl_span d) "a row of a function names a section with no scope"] (NFn (Sym k) [] (NExpr (decl_span d) 0 NError) 0)
@@ -146,7 +156,7 @@ fn :: read expr SExpr Env => Out NExpr
       read expr (SExpr at (STuple es)) env =  es each (e => read expr e env) -> gather -> give (vs => NExpr at 0 (NTuple vs))
       read expr (SExpr at (SList es)) env =  es each (e => read expr e env) -> gather -> give (vs => NExpr at 0 (NList vs))
       read expr (SExpr at (SError d)) _ =  faults [d] (NExpr at 0 NError)
-      read expr (SExpr at (SText _)) _ =  built later at
+      read expr (SExpr at (SText parts)) env =  text built parts at env
       read expr (SExpr at (SLambda ps b)) env =  read lambda ps b at env
       read expr (SExpr at (SMask _)) _ =  faults [mask alone at] (NExpr at 0 NError)
       read expr (SExpr at (SIndex t is)) env =  read along t is env give (ax => NExpr at 0 (NRead (axed_tensor ax) (axed_axes ax)))
@@ -639,8 +649,22 @@ fn :: read options value [SArm] Span Env => Out NExpr
         v = Local (span_from at)
         read alternatives arms (NExpr at 0 (NVar v)) at env give (m => NExpr at 0 (NLambda [NPat at (PBind v)] m))
 
-fn :: built later Span => Out NExpr
-      built later at =  faults [made by builders at] (NExpr at 0 NError)
+-- A text with code (FR-COMP-025): the join of its parts in one pass (ADR-0022), a piece its text, a
+-- code the text of its value; a text with no code is the one text its pieces write.
+fn :: text built [STextPart] Span Env => Out NExpr
+      text built parts at env =  (pieces only parts []) ->
+        | Some s => plain (NExpr at 0 (NLit (LitText s)))
+        | Nothing => parts each (p => text of part p at env) -> gather -> give (xs => NExpr at 0 (NCall (CallOne (text_join (env_texts env))) xs))
+
+fn :: text of part STextPart Span Env => Out NExpr
+      text of part (SPiece s) at _ =  plain (NExpr at 0 (NLit (LitText s)))
+      text of part (SCode e) _ env =  read expr e env give (x => NExpr (nx_at x) 0 (NCall (CallOne (text_value (env_texts env))) [x]))
+
+-- The text the pieces write, when no part is code.
+fn :: pieces only [STextPart] [String] => Maybe String
+      pieces only [] acc =  Some (str join (list reverse acc) "")
+      pieces only ((SPiece s):ps) acc =  pieces only ps ([s] :: acc)
+      pieces only ((SCode _):_) _ =  Nothing
 
 -- ── `with` ───────────────────────────────────────────────────
 
@@ -870,7 +894,7 @@ fn :: read arm Bounds SExpr Env => Out NArm
       read arm b rhs env =  read expr rhs (env with locals env (binding_locals (bounds_by b))) give (v => NArm (bounds pats b) Nothing v)
 
 fn :: env with locals Env Locals => Env
-      env with locals env ls =  Env (env_rows env) (env_trie env) (env_scope env) ls (env_marks env) (env_sight env) (env_vars env)
+      env with locals env ls =  Env (env_rows env) (env_trie env) (env_scope env) ls (env_marks env) (env_sight env) (env_vars env) (env_texts env)
 
 -- The patterns of a group, in order: each binds its words for those after it and for the body.
 fn :: read patterns [SExpr] Env => Out Bounds

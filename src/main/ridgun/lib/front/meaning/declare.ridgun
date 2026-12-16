@@ -381,7 +381,19 @@ fn :: builtin rows => Rows
         r3 = builtin type row ((undeclared runtime types) fold (q n => builtin type row q n []) r2) list type word []
         r4 = (prim ctor rows) fold (q c => builtin prim ctor q c) ((undeclared ctors) fold (q d => undeclared ctor q d) r3)
         r5 = registry operators operators (list len (builtin fn rows)) (registry fns (builtin fn rows) 0 r4)
-        registry rests (rest fn rows) ((list len (builtin fn rows)) + (list len operators)) r5
+        rests = (list len (builtin fn rows)) + (list len operators)
+        r6 = registry rests (rest fn rows) rests r5
+        texts of rows (text rows) (rests + (list len (rest fn rows))) r6
+
+-- The rows a text with code is built of, numbered after the functions that take the rest: no words,
+-- so no template enters the trie and no name reaches them; stage 4 finds each by its key, once.
+fn :: texts of rows [TextRow] Int Rows => Rows
+      texts of rows [] _ r =  r
+      texts of rows (t:ts) k r =  texts of rows ts (k + 1) (add decl (keep key r (text row key t)) (Decl IsFn [] (Sym 0) OwnerNone (BodyRow k) (no attrs) nowhere (WrittenRow (text row name t)) (rows_section r)))
+
+-- The key of a row a text with code is built of: of a kind no declaration of a source has.
+fn :: text row key TextRow => String
+      text row key t =  declared key "r" (Sym 0) [Word (text row name t)]
 
 -- Whether a type is written with a shape (`Tensor[U8 * 4]`, FR-COMP-010): a fact of its row, read
 -- by 3d for a shape form and by stage 4 for the literal of its constructor, never from its name.

@@ -755,11 +755,6 @@ fn :: lone word SExpr => Bool
       lone word (SExpr _ (SRow (x:[]))) =  lone word x
       lone word _ =  False
 
--- A form of S whose node of N is still to be built (08 step 2g), where it is read: a text, an
--- index.
-fn :: made by builders Span => Diag
-      made by builders at =  ice "reader" at "this form is made into nodes of N by the builders of 04 (08 step 2g)"
-
 -- The item of a hole: a mark of `sign marks` against the number after it is that number negative
 -- (`f -1 = 0`, as in an expression: `signed numbers`); any other item stands as written.
 fn :: hole taken [Slot] [SExpr] (KeyMap Int String) String Span [SExpr] => Out [SExpr]

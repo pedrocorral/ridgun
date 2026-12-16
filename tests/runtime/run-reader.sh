@@ -8,18 +8,17 @@
 #   targets:       the same checks built for LLVM and for the x86-64 encoder;
 #   context:       the compiler read as the one program it is, then each program of src/test/ridgun
 #                  and tests/cases, to stage 4 (`read program`): every function of every file gives
-#                  no internal error but the forms left to the builders of 04 (08 step 2g), the
-#                  verifier of N finds no fault in any, and every entry is read;
-#   speed, memory: n operands joined by `+` and `*` in turn give a tree of n operands; the
-#                  instructions (n = 20 000, 40 000 and 80 000) and the peak (n = 100 000, 200 000
-#                  and 400 000) grow as n or n log n (tests/runtime/growth.sh, FR-COMP-047 points
-#                  10 to 13); a value and n names read left to right (src/test/ridgun/test
-#                  reader compose.ridgun) give n calls, the instructions (n = 2 000, 4 000, 6 000) and the
-#                  peak (n = 10 000, 20 000, 30 000) grow as n or n log n; a clause of n
-#                  parameters, each a word, gives n patterns and no diagnostic, the instructions
-#                  (n = 2 000, 4 000, 6 000) and the peak (n = 4 000, 8 000, 12 000) grow as n
-#                  or n log n; a block of n statements, each binding a word from the one
-#                  before, gives n - 1 nested Let and no diagnostic, with the same n and bound.
+#                  no internal error, the verifier of N finds no fault in any, and every entry is
+#                  read;
+#   speed, memory: each measure at its sizes grows as n (tests/runtime/growth.sh, ASSUMPTIONS A105
+#                  and A107, FR-COMP-047 points 10 to 13): the instructions at n, 2n and 4n, the
+#                  peak at nine sizes from n to 4n. n operands joined by `+` and `*` in turn give a
+#                  tree of n operands (instructions from 20 000, peak from 100 000). From
+#                  src/test/ridgun/test reader compose.ridgun: a value and n names read left to right
+#                  give n calls (2 000; 10 000); a clause of n parameters, each a word, gives n
+#                  patterns and no diagnostic (2 000; 4 000); a block of n statements, each binding a
+#                  word from the one before, gives n - 1 nested Let and no diagnostic (2 000; 4 000);
+#                  a text of n codes is one join of its 2n parts and no diagnostic (2 000; 16 000).
 # Run from the repository root:  sh tests/runtime/run-reader.sh     RIDGUNC=/path/to/ridgunc
 set -u
 ulimit -v 6000000
@@ -65,7 +64,7 @@ if [ -x "$t" ]; then
   nf=$(sed -n 's/^read .* \([0-9]*\) functions, [0-9]* faults$/\1/p' "$tmp/sources.txt" | awk '{ n += $1 } END { print n + 0 }')
   ne=$(wc -l < "$tmp/entries.txt"); nr=$(wc -l < "$tmp/read.txt"); ni=$(grep -c '^ice ' "$tmp/sources.txt")
   nu=$(sort "$tmp/entries.txt" | comm -23 - "$tmp/read.txt" | wc -l); ns=$(grep -c '^said ' "$tmp/sources.txt")
-  if [ "$nu" -eq 0 ] && [ "$ni" -eq 0 ]; then ok "every function of the compiler and of the $ne programs of the suites reads to stage 4 with no internal error but the forms left to the builders, and the verifier of N finds no fault: $nr files, $nf functions, $ns diagnostics at their cause"; else bad "the context: $nu of $ne entries not read, $ni internal errors: $(grep -m 3 '^ice \|^missing ' "$tmp/sources.txt")"; fi
+  if [ "$nu" -eq 0 ] && [ "$ni" -eq 0 ]; then ok "every function of the compiler and of the $ne programs of the suites reads to stage 4 with no internal error, and the verifier of N finds no fault: $nr files, $nf functions, $ns diagnostics at their cause"; else bad "the context: $nu of $ne entries not read, $ni internal errors: $(grep -m 3 '^ice \|^missing ' "$tmp/sources.txt")"; fi
   a=$(timeout 120 "$t" 100 2>&1); b=$(timeout 120 "$t" 200 2>&1)
   if [ "$a $b" = "100 200" ]; then ok "a value and n names read left to right give n calls: $a and $b"; else bad "100 and 200 names gave '$a' and '$b' calls, not 100 and 200"; fi
   each() { exec $under "$t" "$1"; }
@@ -81,6 +80,11 @@ if [ -x "$t" ]; then
   each() { exec $under "$t" block "$1"; }
   if grows "instructions each" 2000 50000000; then ok "instructions, a block of n statements: $grown"; else bad "speed, in instructions, a block of n statements: $grown"; fi
   if grows "peak_kb each" 4000 4096 4; then ok "peak in KB, a block of n statements: $grown"; else bad "memory, in KB, a block of n statements: $grown"; fi
+  a=$(timeout 120 "$t" text 100 2>&1); b=$(timeout 120 "$t" text 200 2>&1)
+  if [ "$a / $b" = "200 0 / 400 0" ]; then ok "a text of n codes is one join of its 2n parts and no diagnostic: $a and $b"; else bad "texts of 100 and 200 codes gave '$a' and '$b' (parts of the join, diagnostics), not '200 0' and '400 0'"; fi
+  each() { exec $under "$t" text "$1"; }
+  if grows "instructions each" 2000 50000000; then ok "instructions, a text of n codes: $grown"; else bad "speed, in instructions, a text of n codes: $grown"; fi
+  if grows "peak_kb each" 16000 4096 4; then ok "peak in KB, a text of n codes: $grown"; else bad "memory, in KB, a text of n codes: $grown"; fi
 else
   bad "no build of the combiners to measure"
 fi

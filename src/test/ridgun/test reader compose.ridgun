@@ -27,15 +27,19 @@
 --               is said of each written wrong (e25); a local of one capital letter bound by a
 --               parameter or by `H = e` and read by its uses, a capital word of more letters never
 --               a local (e26); a shape form in a body (the tensor of zeros) and in a pattern (a local
---               for each size, the tensor by its name), and what is said of each written wrong (e27).
+--               for each size, the tensor by its name), and what is said of each written wrong (e27);
+--               a text with code, one join of its parts, a code the text of its value, the rows no
+--               name of a program reaches (e28).
 -- Mode `sources <entry>...`, the context: each entry loaded as its program and read to stage 4
 -- (`read program`), every function of it numbered and given to the verifier of N; prints, for each
 -- file of its project that no entry before it read, the diagnostics of its functions, internal
--- errors apart, each internal error that is not a form left to the builders of 04, and each fault
+-- errors apart, each internal error, and each fault
 -- the verifier finds (tests/runtime/run-reader.sh runs it over the compiler and the suites; the
 -- context asks no internal error and no fault).
 -- Mode `<n>`: `w low up low ...` with n names; prints the number of calls read, n
--- (run-reader.sh measures the growth).
+-- (run-reader.sh measures the growth). Modes `patterns <n>`, `block <n>` and `text <n>`: a clause of
+-- n parameters, a block of n statements, a text of n codes (the parts of its join), each with its
+-- diagnostics.
 import common.id
 import common.span
 import common.map
@@ -122,7 +126,14 @@ fn :: env of Program => Maybe Env
 -- The Env of stage 4 for a clause of the probe: its locals, the sight of 3d for the section, no
 -- variable of a signature.
 fn :: env at Program Scope Locals => Env
-      env at pg sc ls =  Env (prog_rows pg) (trie for (prog_templates pg) sc Nothing) sc ls (rows_marks (prog_rows pg)) (test sight pg sc) (Vars MapEmpty 0 True [])
+      env at pg sc ls =  Env (prog_rows pg) (trie for (prog_templates pg) sc Nothing) sc ls (rows_marks (prog_rows pg)) (test sight pg sc) (Vars MapEmpty 0 True []) (test texts pg)
+
+-- The rows a text with code is built of, as stage 4 finds them; row 0 for one missing, which the
+-- verifier says.
+fn :: test texts Program => TextSyms
+      test texts pg =  (text syms (prog_rows pg)) ->
+        | Some ts => ts
+        | Nothing => TextSyms (Sym 0) (Sym 0)
 
 fn :: test sight Program Scope => Sight
       test sight pg sc =  (list type of (prog_rows pg)) ->
@@ -262,6 +273,31 @@ fn :: block lines Int Int [String] => [String]
       block lines k n acc =
         | k >= n => list reverse acc
         | otherwise => block lines (k + 1) n (["\n        p{k} = p{k - 1} + 1"] :: acc)
+
+-- A text of n codes `"{p0},{p0},…"` read to N: the parts of its one join, and its diagnostics.
+fn :: text of codes Int => String
+      text of codes n =
+        text = "fn :: probe Int => String\n      probe p0 =  \"" + (str join (code pieces 0 n []) "") + "\"\n"
+        pg = program from text
+        (probe decl (prog_rows pg) 0) ->
+          | Some (k, d) => parts counted pg d (clauses at k (Some d) (prog_sigs pg) (span_file (decl_span d)) [])
+          | Nothing => "no probe"
+
+fn :: code pieces Int Int [String] => [String]
+      code pieces k n acc =
+        | k >= n => acc
+        | otherwise => code pieces (k + 1) n (["{{p0},"] :: acc)
+
+fn :: parts counted Program Decl [Clause] => String
+      parts counted pg d ((Clause _ tp l e):_) =  (key map find (prog_scopes pg) (decl_section d)) ->
+        | Some sc => (read clause d tp l e (env at pg sc no locals)) ->
+          | out => "{join parts (narm_result (value out))} {list len (diags out)}"
+        | Nothing => "no scope"
+      parts counted _ _ [] =  "no clause"
+
+fn :: join parts NExpr => Int
+      join parts (NExpr _ _ (NCall _ ops)) =  list len ops
+      join parts _ =  0
 
 fn :: lets counted Program Decl [Clause] => String
       lets counted pg d ((Clause _ tp l e):_) =  (key map find (prog_scopes pg) (decl_section d)) ->
@@ -555,6 +591,18 @@ fn :: e27 => Int
         l = same text (probe functions "fn :: probe Int => Tensor_GPU[Int]\n      probe n =  Tensor [n]\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (tensor literal Tensor[1] (var l1)^3)^2))^0" "e27 the literal of the registry still a literal beside a shaped Tensor_GPU"
         a + b + c + d + e + f + g + h + i + j + k + l
 
+-- A text with code: the join of its parts, a piece its text, a code the text of its value; the two
+-- rows are no names, so a program's own `show` and `text join` stay its own.
+fn :: e28 => Int
+      e28 =
+        a = same text (probe functions "fn :: probe Int => String\n      probe n =  \"abc\"\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (lit \"abc\")^2))^0" "e28 a text with no code is the one text it writes"
+        b = same text (probe functions "fn :: probe Int => String\n      probe n =  \"n={{n}\"\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call text_join (lit \"n=\")^3 (call text_of_value (var l1)^5)^4)^2))^0" "e28 a text with one code: the join of its piece and the text of the value"
+        c = same text (probe functions "fn :: probe Int => String\n      probe n =  \"{{n} and {{n + 1}, {{n}\"\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call text_join (call text_of_value (var l1)^4)^3 (lit \" and \")^5 (call text_of_value (call _ + _ (var l1)^8 (lit 1)^9)^7)^6 (lit \", \")^10 (call text_of_value (var l1)^12)^11)^2))^0" "e28 a text with n codes: one join of all its parts, in order"
+        d = same text (probe functions "fn :: probe Int => String\n      probe n =  \"<{{Has n}>\"\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call text_join (lit \"<\")^3 (call text_of_value (call Has (var l1)^6)^5)^4 (lit \">\")^7)^2))^0" "e28 a code that makes a value of a constructor: the text of that value"
+        e = same text (probe functions "fn :: show Int => String\n      show x =  \"s\"\nfn :: text join Int => Int\n      text join x =  x\nfn :: probe Int => String\n      probe n =  show (text join \"{{n}\")\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call show _ (call text join _ (call text_join (call text_of_value (var l1)^6)^5)^4)^3)^2))^0" "e28 a program's own `show` and `text join` are its own; the text is built of the rows of the registry"
+        f = same text (probe functions "fn :: probe Int => String\n      probe n =  \"\"\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (lit \"\")^2))^0" "e28 an empty text is the empty text"
+        a + b + c + d + e + f
+
 fn :: e26 => Int
       e26 =
         a = same text (probe functions "fn :: probe Tensor[Int * 4 * 4] Tensor[Int * 4] => Int\n      probe M V =  M_ij * V_j\n") "fn probe _ _ (l0 l1) locals 4 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (call _ * _ (read (var l2)^5 (kept along 0) (kept along 1))^4 (read (var l3)^7 (kept along 1))^6)^3))^0" "e26 a parameter of one capital letter is a local its uses read, also as the word of a subscript"
@@ -620,7 +668,7 @@ fn :: read loaded Rows (Out [NFn]) Loaded => ()
         ds = (diags fs) filter (d => (span_file (diag_span d)) == (loaded_file l))
         mine = (value fs) filter (f => (span_file (nx_at (nfn_body f))) == (loaded_file l))
         vs = mine fold (acc f => acc :: (verify n r f)) []
-        ices = (ds filter (d => is internal d)) filter (d => not (built later text d))
+        ices = ds filter (d => is internal d)
         echo "read {loaded_path l} {list len ds} said, {list len ices} internal, {list len mine} functions, {list len vs} faults"
         (ds filter (d => not (is internal d))) map (d => echo (diag line "said" l d)) -> ()
         ices map (d => echo (diag line "ice" l d)) -> ()
@@ -652,16 +700,15 @@ fn :: is internal Diag => Bool
         | Internal _ => True
         | otherwise => False
 
-fn :: built later text Diag => Bool
-      built later text d =  str starts with (diag_text d) "this form is made into nodes of N"
 
 fn :: main => ()
       main =  (cli args) ->
         | (_:"sources":paths) => read entries paths MapEmpty
         | (_:"patterns":n:_) => echo (clause of params (str to int n))
         | (_:"block":n:_) => echo (block of statements (str to int n))
+        | (_:"text":n:_) => echo (text of codes (str to int n))
         | (_:n:_) => echo (chain calls (str to int n))
         | otherwise =>
-          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27
+          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28
           | fails == 0 => echo "[PASS] test reader compose"
           | otherwise => echo "[FAIL] test reader compose: {fails}"

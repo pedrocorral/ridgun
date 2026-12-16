@@ -128,13 +128,19 @@ fn :: sym texts Rows [Sym] [String] => [String]
       sym texts _ [] acc =  list reverse acc
       sym texts t (s:ss) acc =  sym texts t ss ([row text t s] :: acc)
 
--- A symbol as the dumps print it: the template of its row and its number (`add _ to _#12`), so two
+-- A symbol as the dumps print it: the spelling of its row and its number (`add _ to _#12`), so two
 -- symbols of one spelling print apart; the number alone (`#12`) for a symbol with no row, which the
 -- verifier says.
 fn :: row text Rows Sym => String
       row text r (Sym n) =  (decl at r (Sym n)) ->
-        | Some d => (template as text (decl_words d)) + "#{n}"
+        | Some d => (row spelling (decl_words d) (decl_written d)) + "#{n}"
         | Nothing => "#{n}"
+
+-- The spelling of a row: its template; a row no name reaches has none, and prints the spelling the
+-- registry writes for it (`text_join`).
+fn :: row spelling [Slot] Written => String
+      row spelling [] (WrittenRow w) =  w
+      row spelling words _ =  template as text words
 
 -- The form of a tensor made; zeros with the tensor and its element as written, its sizes after it.
 fn :: tensor form text Rows TensorForm => String

@@ -16,7 +16,7 @@ Stage 3d of 04, the signatures (1.1.68.68, 08 step 2e, TASK-0190): each written 
 | `signed templates` | 87 | The templates of the names, every row but the types and the modules: the template of its signature, or of its row when it has none (a built-in the registry writes no type for, whose row has a hole for each operand). A reading of a row ends on a name, never on a type. | 1.1.68.75: starts from no template (A85). |
 | `signed row template` | 92 | The template of one row put in the trie, under its own module and subject form. |  |
 | `template of row` | 98 | The template of a row: that of its signature, else the words of its declaration. |  |
-| `type registry` | 103 | The types of the registry by the name of their row, made once: 3d and stage 4 read every written type with them. | 1.1.68.101, ASSUMPTIONS A103 |
+| `type registry` | 103 | The types of the registry by the name of their row, made once, with the types of the rows a text with code is built of (`text row types`): 3d and stage 4 read every written type with them. | 1.1.68.101, ASSUMPTIONS A103; 1.1.68.105 |
 | `registry types of` | 107 | The types of the registry by the name of their row, each name with every type written for it. |  |
 | `sign rows from` | 113 | The signatures of the rows from k to the last, the types read from the trie of the types, with the row of the type of lists found once. | 1.1.68.75: the trie of the types given apart (A85). |
 | `sign row` | 118 | The signature of one row in the scope of its section, by its kind. |  |

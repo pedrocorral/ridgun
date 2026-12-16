@@ -47,6 +47,7 @@ Stage 4, locals and patterns, and the builders of core (04): one scope of locals
 - 2026-12-16 (1.1.68.102): the tensor literal through the trie (FINDINGS E139 closed, ASSUMPTIONS A106): the constructor `Tensor _` in the registry, `made call` for every call of stage 4, `TensorLiteral Sym [Int]`; the growth rule at n, 2n and 4n under 2.4 (FINDINGS E140 closed, ASSUMPTIONS A105, tests/runtime/growth.sh). Under that rule the reader's probes showed two copies of a run per item, O(n²) (FINDINGS E141 closed): a run grown is its own accumulator; the rest of a run is walked, never copied. The form of a type is a field of its row (`TypeForm`), never its spelling (FINDINGS E142 closed).
 - 2026-12-16 (1.1.68.103): the kind of a setting of a quota is data of S, read by the parser from the table of the kinds of a scope (FINDINGS E144 closed).
 - 2026-12-16 (1.1.68.104): a range of an axis is a node of S read by the parser (`SRange`, the role `MRange`); stage 4 only translates it (FINDINGS E145 closed).
+- 2026-12-16 (1.1.68.105): a text with code is built by stage 4 from two rows of the registry that no name reaches (FINDINGS E130 closed, ASSUMPTIONS A108).
 ## Files changed (keep current)
 - src/main/ridgun/lib/front/meaning/reader.ridgun, compose.ridgun, declare.ridgun, scope.ridgun; common/builtins.ridgun; front/read/parser.ridgun; src/test/ridgun/test reader compose.ridgun (e18)
 ## Verification performed (command → result, newest last)
