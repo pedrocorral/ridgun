@@ -78,7 +78,7 @@ Stage 3b of 04, the symbols (08 step 2c, TASK-0188, 1.1.68.65): one walk over th
 | `builtin prim ctor` | 434 | `True` and `False`: constructors of the primitive type `Bool`. |  |
 | `registry fns` | 442 | A built-in function: its words, then a hole for each operand (`BuiltinFn`); or its template, a hole for each True (`BuiltinOp`). The functions of the registry, each with its row number. |  |
 | `registry operators` | 459 | The operators of the table (common/builtins, `operators`), each a row of the registry by its template, numbered after the functions; the pipe has none. | 1.1.68.71 |
-| `operator slots` | 467 | The template of an operator: its word between two holes, or before its one hole when it stands before its operand (`not _`); none for the pipe, a form of the language. | 1.1.68.71 |
+| `operator slots` | 469 | The template of an operator: its word between two holes, or before its one hole when it stands before its operand (`not _`); none for the pipe, a form of the language. The pipe and `as` are forms and have none (1.1.68.128). | 1.1.68.71 |
 | `is operator template` | 477 | Whether a template is an operator's: one word, the spelling of an operator, placed as that operator's template places it (the built-in `_ + _`, an overload `op :: Vec + Vec`); `mask xor _ _` is a name. | 1.1.68.71 |
 | `operator placed` | 482 | Whether a template is the one of an operator found by its word. | 1.1.68.71 |
 | `slot words` | 486 | The words of a template, in order. | 1.1.68.71 |

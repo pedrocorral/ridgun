@@ -12,42 +12,42 @@ Small helpers on the token list, the tests that say where a top-level declaratio
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `tok head` | 1424 | Gives the first token of the list, or `TokEof` for an empty list. | |
-| `tok tail` | 7563 | Gives the list without its first token, or `[]`. | |
-| `skip newlines` | 645 | Drops the `TokNewline` tokens at the front and gives the rest. | Tail call. Walks only the newlines. |
-| `skip to newline` | 1021 | Drops tokens up to and with the next `TokNewline` and gives what follows. At `TokEof` it gives a new list `[TokEof]`. | Tail call. Walks one line. The `TokEof` clause drops whatever follows the `TokEof`. |
-| `is top keyword` | 2285 | True for `TokFn`, `TokOp`, `TokType`, `TokImport`, `TokHardware`, `TokAt`, `TokEof`. | |
-| `has type params then eq` | 2279 | True when the tokens are zero or more upper-case identifiers and then `TokEquals`. | Walks the type parameters only. |
-| `is top decl start` | 2295 | Says if the tokens start a top-level declaration: `fn ::`, `op ::`, `hardware ::`, `module ::`, `agent ::`, `type Name Params =` (also after `expand` or `opaque`). `fn`, `op`, `hardware`, `type` without that shape give False. Any other list: `is top keyword` of its first token. | Looks at a few tokens. |
-| `decode literal underscores loop` | 7535 | Copies the string into `acc`; each `__U__` becomes `_`. | Tail call. One string join for each character. |
-| `decode literal underscores` | 7541 | Gives the string unchanged when it has no `__U__` and no `__S__`; otherwise the decoded string (both are a written `_`). | |
+| `tok head` | 1547 | Gives the first token of the list, or `TokEof` for an empty list. | |
+| `tok tail` | 3097 | Gives the list without its first token, or `[]`. | |
+| `skip newlines` | 774 | Drops the `TokNewline` tokens at the front and gives the rest. | Tail call. Walks only the newlines. |
+| `skip to newline` | 1128 | Drops tokens up to and with the next `TokNewline` and gives what follows. At `TokEof` it gives a new list `[TokEof]`. | Tail call. Walks one line. The `TokEof` clause drops whatever follows the `TokEof`. |
+| `is top keyword` | 2318 | True for `TokFn`, `TokOp`, `TokType`, `TokImport`, `TokHardware`, `TokAt`, `TokEof`. | |
+| `has type params then eq` | 2312 | True when the tokens are zero or more upper-case identifiers and then `TokEquals`. | Walks the type parameters only. |
+| `is top decl start` | 2328 | Says if the tokens start a top-level declaration: `fn ::`, `op ::`, `hardware ::`, `module ::`, `agent ::`, `type Name Params =` (also after `expand` or `opaque`). `fn`, `op`, `hardware`, `type` without that shape give False. Any other list: `is top keyword` of its first token. | Looks at a few tokens. |
+| `decode literal underscores loop` | 3069 | Copies the string into `acc`; each `__U__` becomes `_`. | Tail call. One string join for each character. |
+| `decode literal underscores` | 3075 | Gives the string unchanged when it has no `__U__` and no `__S__`; otherwise the decoded string (both are a written `_`). | |
 
 ## Subscript Extraction (A_ij -> ("A", "ij")) (lines 158-202)
 Tests and splits names that carry tensor subscripts after one underscore.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `all lower ascii` | 486 | True when every character from `pos` is `a` to `z`. | |
-| `is trailing underscore ident` | 1278 | True when the string is longer than one character and ends with `_`. | |
-| `is subscript ident` | 500 | False for a name with a dot; otherwise finds the first underscore and asks `check subscript parts`. | |
-| `check subscript parts` | 492 | False when the underscore is first, missing or last, or when there is a second underscore. For an upper-case name: True when the part after the underscore is all lower-case letters. For another name: True when that part has 2 to 4 characters made of `i j k l`. The spelling alone: whether the name is a read is decided by the reader with the scope (`rd name not read`, 1.1.36, FINDINGS E23; up to 1.1.35 `kill` was left out here by name). | Calls `find underscore` again and `is upper ident`. |
+| `all lower ascii` | 584 | True when every character from `pos` is `a` to `z`. | |
+| `is trailing underscore ident` | 1400 | True when the string is longer than one character and ends with `_`. | |
+| `is subscript ident` | 598 | False for a name with a dot; otherwise finds the first underscore and asks `check subscript parts`. | |
+| `check subscript parts` | 590 | False when the underscore is first, missing or last, or when there is a second underscore. For an upper-case name: True when the part after the underscore is all lower-case letters. For another name: True when that part has 2 to 4 characters made of `i j k l`. The spelling alone: whether the name is a read is decided by the reader with the scope (`rd name not read`, 1.1.36, FINDINGS E23; up to 1.1.35 `kill` was left out here by name). | Calls `find underscore` again and `is upper ident`. |
 | `rd name not read` | 5994 | A unit of the reader `x_ij`: a read of the elements of `x` only when `x` is in scope and `x_ij` is not (a local, a built-in, a name of the program: `rd is name in scope`); a name is held as an operand in parentheses (`__group__`), so the operators do not fuse it (1.1.36, FINDINGS E23). | |
-| `name of token` | 233 | The name a token gives where a name is read: a word, and `with` (the lexer cannot place it: `f with x = e` is a clause, `r with x = e` an update); "" for any other token. Every reader of a name takes it from here: patterns, lambda parameters, atoms, fields, updates, clauses, bare declarations, statements (1.1.37, FINDINGS E22). | |
-| `parse pattern` | 670 | A token that names nothing and cannot start a pattern is a syntax error that names it (`binder word message`), held as `PatError` (ADR-0042) and said by `check pat ctors`; up to 1.1.36 it was `_` (1.1.37, FINDINGS E22), up to 1.1.57 a constructor `__syntax_error__`. A `[` that starts no pattern takes its group with it (`past refused group`, FINDINGS A148). | |
-| `parse block safe dispatch` | 2328 | The left of `=` (and of `mut ... =`) is a name (`name of token`) or a syntax error that names the token at its place; one clause for every word, `with` included (1.1.37, FINDINGS E22). | |
-| `is paren lambda` | 253 | A parameter is a name, or a keyword everywhere, so that `(not => e)` is read as a lambda and its parameter named as no name by `parse lambda expr` (1.1.37, FINDINGS E22). | |
-| `to closing paren` | 1013 | The tokens from the `)` that closes the group being read, which is kept; used to go past a lambda whose parameter is a keyword (1.1.37). | |
+| `name of token` | 278 | The name a token gives where a name is read: a word, and `with` (the lexer cannot place it: `f with x = e` is a clause, `r with x = e` an update); "" for any other token. Every reader of a name takes it from here: patterns, lambda parameters, atoms, fields, updates, clauses, bare declarations, statements (1.1.37, FINDINGS E22). | |
+| `parse pattern` | 725 | A token that names nothing and cannot start a pattern is a syntax error that names it (`binder word message`), held as `PatError` (ADR-0042) and said by `check pat ctors`; up to 1.1.36 it was `_` (1.1.37, FINDINGS E22), up to 1.1.57 a constructor `__syntax_error__`. A `[` that starts no pattern takes its group with it (`past refused group`, FINDINGS A148). | |
+| `parse block safe dispatch` | 2361 | The left of `=` (and of `mut ... =`) is a name (`name of token`) or a syntax error that names the token at its place; one clause for every word, `with` included (1.1.37, FINDINGS E22). | |
+| `is paren lambda` | 298 | A parameter is a name, or a keyword everywhere, so that `(not => e)` is read as a lambda and its parameter named as no name by `parse lambda expr` (1.1.37, FINDINGS E22). | |
+| `to closing paren` | 1120 | The tokens from the `)` that closes the group being read, which is kept; used to go past a lambda whose parameter is a keyword (1.1.37). | |
 | `syntax error of fields` | 7493 | The message of the first field that is a syntax error (`parse record fields`), so that the declaration of the type says it (1.1.37, FINDINGS E22). | |
 | `classify placed word` | 454 | lexer: a keyword is the keyword only where its form starts: `fn`, `op`, `hardware`, `import`, `type` by `starts its declaration`, `do` by `ends a quota header`; anywhere else the word is a name (1.1.37, FINDINGS E22). | |
 | `starts its declaration` | 482 | lexer: the first word of a line that declares with it: `import` on an import line (`LineImport`), `type` before a capital, at column 0 or after `expand` or `opaque` and any blanks (`type may start after`), `fn`, `op`, `hardware` before `::`. The words of a line are split at any number of spaces and tabs (`line second word`, `line blanks end`); `line decl kind` gives an `RLineKind` (`LineBody`, `LineFn`, `LineDecl`, `LineModule`, `LineSig`, `LineImport`). Up to 1.1.68 the kind was a number (0, 2 to 6) and the words were cut at one space | |
 | `is keyword everywhere` | 462 | lexer: `not`, `and`, `or`, `xor`, `otherwise`, `mut`: the keywords that never name anything (1.1.37, docs/lang/spec.md). | |
 | `binder word message` | 472 | lexer: what is said of a token where a name is bound that is no name, one text for patterns, the left of `=`, lambda parameters and fields (1.1.37). | |
-| `keyword word` | 7143 | A keyword in lower-case letters, which may be a word of a declared name: the lexer gives this token for its text (`classify word`). `op header word` and `token word` read it; up to 1.1.36 `token word` had a list of its own (1.1.37, FINDINGS E21, E22). | |
-| `written at` | 1831 | An operand that the reading gives as one item, with the tokens where it is written: a spine of that item; a spine stays as it is. For a stage of a pipe and the value of `a, b, c = e` (1.1.37, FINDINGS A100). | |
-| `pipe into name form` | 1837 | A statement `e -> v` whose last stage is one name: the name itself, as the readers of statements bind or call it (`pipe target may bind`). Used by `finish expr stmt` and `parse pipe where target` (1.1.37). | |
-| `finish tup destructure` | 2272 | `a, b, c = e`: the value given to the number of names (`EForm (FTupleTaken 3) [e]`), then a read of each item (`FTupleItem`); the type checker says a result of another size (1.1.37, FINDINGS A117; up to 1.1.63 the number was in the name of the tuple, `:tup-a:3:`). | |
+| `keyword word` | 2600 | A keyword in lower-case letters, which may be a word of a declared name: the lexer gives this token for its text (`classify word`). `op header word` and `token word` read it; up to 1.1.36 `token word` had a list of its own (1.1.37, FINDINGS E21, E22). | |
+| `written at` | 1900 | An operand that the reading gives as one item, with the tokens where it is written: a spine of that item; a spine stays as it is. For a stage of a pipe and the value of `a, b, c = e` (1.1.37, FINDINGS A100). | |
+| `pipe into name form` | 1906 | A statement `e -> v` whose last stage is one name: the name itself, as the readers of statements bind or call it (`pipe target may bind`). Used by `finish expr stmt` and `parse pipe where target` (1.1.37). | |
+| `finish tup destructure` | 2178 | `a, b, c = e`: the value given to the number of names (`EForm (FTupleTaken 3) [e]`), then a read of each item (`FTupleItem`); the type checker says a result of another size (1.1.37, FINDINGS A117; up to 1.1.63 the number was in the name of the tuple, `:tup-a:3:`). | |
 | `type decl places` | 10070 | The place of each type declaration, by `type ` and its name after the module pass: an error about a type falls back to it (ADR-0035 rule 3). A `ScopedType` keeps the tokens of its declaration, as a `ScopedFn` does (1.1.37, FINDINGS A107). | |
-| `is fuse read` | 1538 | A read of elements for the fusion, seen through the place where it is written (`bare`) (1.1.37, FINDINGS E30). `fuse base name`, here from 1.1.37 to 1.1.39, is in lib/fuse/parse.ridgun since 1.1.40. | |
+| `is fuse read` | 1694 | A read of elements for the fusion, seen through the place where it is written (`bare`) (1.1.37, FINDINGS E30). `fuse base name`, here from 1.1.37 to 1.1.39, is in lib/fuse/parse.ridgun since 1.1.40. | |
 | `fuse operand` (fuse/parse) | 45 | An operand of a fused expression through its place; a number keeps its place in its leaf. | |
 | `fuse reduction id` (fuse/parse) | 1511 | The reductions a fused loop runs and their ids in fuse.ll: one table (1.1.37, FINDINGS E29). | |
 | `rd flat one` | 5575 | An application the tokens gave, not in parentheses, becomes items side by side, its head a word (a name written with its module included, `rd is module word`) or a constructor (1.1.36, FINDINGS A113). | |
@@ -55,7 +55,7 @@ Tests and splits names that carry tensor subscripts after one underscore.
 | `rd callee by form` | 5890 | True for a head that takes operands: a constructor, or a name of the table, not a local, whose template has an operand (`rd name takes operands`). A value (a local, a literal, a value in parentheses, a name without operands) before a name that takes it is its operand (FINDINGS A138, A139). | |
 | `rd name takes operands` | 5898 | True for a name of the table whose template has an operand: `map`, `plus`, a function of one operand or more; False for a name without operands (FINDINGS A139). | |
 | `rd word` | 5546 | The word of an item: a lower-case name (not a subscript read, not dotted, not internal), a name written with its module (`rd is module word`, 1.1.38), or an operator mark. | |
-| `rd is module word` | 5558 | A name written with its module, `m.scale`, `geo.clamp` (docs/lang/spec.md, qualified access): a word of the reader, the first word of the names of that module. Up to 1.1.37 it was no word, and a pass of its own joined the words after it, locals included, with no template (`try consume mod words`, FINDINGS E18), and an operator of several parts was not found (A57). | |
+| `rd is module word` | 628 | A name written with its module, `m.scale`, `geo.clamp` (docs/lang/spec.md, qualified access): a word of the reader, the first word of the names of that module. Up to 1.1.37 it was no word, and a pass of its own joined the words after it, locals included, with no template (`try consume mod words`, FINDINGS E18), and an operator of several parts was not found (A57). | |
 | `rd name words`, `rd words with module` | 5299 | The words of a name in their order (a `_` joins two words; `__U__` stays in a word). A name written with its module keeps the module with its first word: `geo.clamp_between_and` is `geo.clamp`, `between`, `and`. | Tail call. |
 | `rd read form` | 6132 | A form of one word of the grammar (`is form head`): `agent ...` as its parts; `send` and `ask` split at `to`: with `to`, the operation of the form (`form operation`: `send_to`, `ask_to`) with the message and the agent; without `to`, `rd form without to`. The reader decides form or name once (`rd form is name` takes a declared name that fits first, ADR-0031 rule 3), and no pass after it reads the word (1.1.39, RG-133, FINDINGS A118). |  |
 | `rd form message` | 6142 | The message of a form written with `to`: none for a stage of a pipe (`v -> send to ag`, whose value is the message and comes first, `norm pipe step`), one value, or a tuple of several (`pack send to msg`). |  |
@@ -66,131 +66,131 @@ Tests and splits names that carry tensor subscripts after one underscore.
 | `rd words of one` | 6270 | `rd words of` for one item: nothing for a group, the head and the arguments of an application, every word of any other expression. | |
 | `rd qualified entries`, `rd module entries`, `rd entry of module`, `rd entry with module` | 6019 | For each name written with its module among the items: the names of the program whose first word follows the module and that the module has, each as the module as written, a dot and the name (`m.scale_by`). So `m.scale x by 2` reads by the template `scale _ by _` of `m`, and `geo.clamp 42 between 0 and 10` by `clamp _ between _ and _` (ADR-0031 rules 2 and 3, FR-COMP-012, FINDINGS A57). | One `lookup mod fn or field ctx` for each name whose words are written. |
 | `rd dotted words` | 6297 | The names written with their module among the items as the reader takes them (`rd flatten`: the head of an application is an item). | Tail call. |
-| `split subscript` | 512 | Gives the pair (text before the first underscore, text after it). | Does not check that an underscore exists. |
+| `split subscript` | 639 | Gives the pair (text before the first underscore, text after it). | Does not check that an underscore exists. |
 
 ## Type String Parsing (lines 203-460)
 Reads a type from the tokens and gives it as one string (for example `[Int]`, `(A, B)`, `(A => B)`, `Tensor:U8@n,m`) with the tokens that follow. Comments (lines 252-259, 300-302): `Tensor[E * d1 * d2]` keeps its element type as `Tensor:E@d1,d2` and `Tensor[E]` as `Tensor:E` (FR-COMP-020 §2); a bare `Tensor` has no element type; the element type may be any type (FR-COMP-020 §1). The comment at line 252 writes the form as `Tensor:E(d1,d2)`; the code at line 320 builds `Tensor:E@dims`.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `check variadic suffix` | 253 | When the tokens after a type start with `TokEllipsis`, makes the type `TyVariadic` and drops the token. |  |
-| `parse tensor dims` | 530 | Reads the sizes of `Tensor(...)` up to `)` and gives `TyTensor TyUnknown dims` (`no tensor dims` at the `)`). Identifiers and integers are sizes, kept as written; commas are skipped. Any other token is a group not closed (`open type group`). | Waits: `join tensor dim` runs after the call. Depth: the number of sizes. |
-| `parse tensor bracket tail` | 546 | Same for `Tensor[...]`: reads up to `]`; `^ Int ]` ends the list; `*` and `,` are skipped. | Waits (`join tensor dim` after the call). Depth: the number of sizes. |
-| `parse tensor bracket dims` | 559 | Drops a leading identifier (an element type): `Ident ]` gives no sizes; otherwise calls `parse tensor bracket tail`. |  |
-| `join tensor dim` | 523 | Puts one size in front of the sizes of the tensor type read after it; an error stays. |  |
-| `no tensor dims` | 527 | A tensor type with no element type and no sizes: the end of the sizes. |  |
-| `tensor elem prefix` | 508 | Reads the element type at the start of a tensor bracket. An upper-case identifier is the element type (`TyVar`). A `[`, an index bracket or a `(` is read as a type with `parse type tok` and checked by `tensor elem check`. Gives `TyUnknown` and the tokens unchanged when there is no element type. |  |
-| `tensor elem check` | 493 | Accepts the element type read only when the next token is `*`, `]`, `,` or `)`; otherwise gives `TyUnknown` and the original tokens. | Put-back (same token). |
-| `tensor elem accept` | 479 | Accepts the element type when every name in it starts with a capital (`type names upper`) and it holds no error; otherwise gives `TyUnknown` and the original tokens. |  |
-| `type names upper` | 484 | True when every name in a type, its sizes included, starts with a capital letter (`type words upper`). |  |
-| `type words upper` | 371 | True when every word of the type string starts with an upper-case letter (comment: so `[x]` or `(a)` in a tensor literal is not taken for an element type). | The recursive call of the letter clause is the right side of `and`. Walks the string. |
-| `is ascii letter` | 360 | True for `A`-`Z` and `a`-`z`. | |
-| `is ascii upper` | 363 | True for `A`-`Z`. | |
-| `is ascii digit or us` | 366 | True for `0`-`9` and `_`. | |
-| `typed tensor type tok` | 566 | Reads the inside of `Tensor[...]`: element type first (`tensor elem prefix`), then the sizes. Without an element type, the old form through `parse tensor bracket dims`; with one, `finish typed tensor type` puts it in the type the sizes give. |  |
-| `typed paren tensor type tok` | 541 | Same as `typed tensor type tok` for `Tensor(...)`: the element type and the sizes of `parse tensor dims` go to `finish typed tensor type`. |  |
-| `finish typed tensor type` | 519 | Puts the element type in the `TyTensor` the sizes give; an error of the sizes stays. Up to 1.1.68 it built the text `Tensor:E@dims`. |  |
-| `parse type tok` | 571 | Reads one type and gives it as a value (`RType`, FINDINGS E38) with the tokens after it. `[` starts a list type, `(` a group or a function type, `Tensor`/`Tensor_GPU` followed by `(` or a bracket a tensor type, an identifier a name (`TyVar`, whose meaning the module pass gives). Any other token is a syntax error at it (`type syntax error`); the end of the tokens gives `TyUnit`. | Put-back (same token) at line 330 (`[TokLParen] :: rest` after a name that is not a tensor). Recursion depth: the nesting of the type. |
-| `parse type list rest` | 269 | Continues a list type after its first element: a comma, an upper-case identifier, `[` or `(` adds one more element; `]` ends it with `TyList` of the group of the elements (`type group`); a lower-case identifier or any other token is a group not closed. | Put-back (same token) at lines 345, 346, 348, 351. Mutual recursion with `merge type list`, as tail calls. |
-| `merge type list` | 257 | Adds the next element to the elements and continues. |  |
-| `type group` | 262 | A group of several types: the tuple of them; one type is itself; none is `TyUnit`. |  |
-| `parse type paren` | 441 | Reads what follows `(` in a type: `)` gives `TyUnit`; `=> T` a function type of `TyUnit`; `() => T` a function type whose parameter is the error "zero-parameter function type in signature uses '(=> Type)'..." (`type syntax fault`); else `parse type paren words`. Up to 1.1.68 the errors were marker texts (`__err_unit_fn_type__`). |  |
-| `skip to rparen` | 264 | Skips tokens to the `)` that closes the current depth and gives the tokens after it. Stops at `TokEof`, and at a newline at depth 0, and gives the list with that token first. | Put-back (same token) at lines 379 and 380. Tail call. |
-| `parse type tuple rest` | 416 | Continues a type in parentheses. An upper-case identifier, `[` or `(` adds a type to the item being read; a comma closes the item and starts another; `=>` or `->` makes a function type of all the types (`flat`), whose result is read by `parse type returns`; `)` gives `type items of`. | Up to 1.1.25 words and commas made one list: `(Maybe String, Maybe Int)` was `(Maybe, String, Maybe, Int)`, read by the checker as one `Maybe` of three arguments (FINDINGS A64). |
-| `type items of` | 437 | A type in parentheses: without a comma, all its types (`(Box Int)` is the tuple of `Box` and `Int`, which the checker makes an application); with one, its items, an item of several types the tuple of them. |  |
-| `merge type fn` | 285 | Builds `TyFun params ret` and takes the following `)`; without it, a group not closed. |  |
-| `parse return types` | 404 | Reads the result types of a signature: one type gives itself, several the tuple of them (`type group`). |  |
-| `parse return types more` | 389 | Continues after the first result type: a comma, an upper-case identifier, `[` or `(` adds one; anything else ends. | Put-back (same token) at lines 425, 426, 428, 431. |
-| `merge return types` | 384 | Adds the next type to the types read and continues. |  |
-| `parse param types` | 314 | Reads the parameter types of a signature up to `=>`, `->`, a newline or `TokEof` (not taken), and gives the list of types. | Put-back (same token) at lines 444 to 447; `rest` is all the tokens that are left. Waits through `parse param types cont`. Depth: the number of parameter types. |
-| `parse param types cont` | 314 | Reads the remaining parameter types, then puts this one in front. | Waits: `prepend param type` runs after the call to `parse param types` returns. |
-| `prepend param type` | 311 | Puts a type in front of the list of a (types, tokens) pair. | Prepend: `[t] :: xs`. |
+| `check variadic suffix` | 238 | When the tokens after a type start with `TokEllipsis`, makes the type `TyVariadic` and drops the token. |  |
+| `parse tensor dims` | 521 | Reads the sizes of `Tensor(...)` up to `)` and gives `TyTensor TyUnknown dims` (`no tensor dims` at the `)`). Identifiers and integers are sizes, kept as written; commas are skipped. Any other token is a group not closed (`open type group`). | Waits: `join tensor dim` runs after the call. Depth: the number of sizes. |
+| `parse tensor bracket tail` | 537 | Same for `Tensor[...]`: reads up to `]`; `^ Int ]` ends the list; `*` and `,` are skipped. | Waits (`join tensor dim` after the call). Depth: the number of sizes. |
+| `parse tensor bracket dims` | 550 | Drops a leading identifier (an element type): `Ident ]` gives no sizes; otherwise calls `parse tensor bracket tail`. |  |
+| `join tensor dim` | 514 | Puts one size in front of the sizes of the tensor type read after it; an error stays. |  |
+| `no tensor dims` | 518 | A tensor type with no element type and no sizes: the end of the sizes. |  |
+| `tensor elem prefix` | 499 | Reads the element type at the start of a tensor bracket. An upper-case identifier is the element type (`TyVar`). A `[`, an index bracket or a `(` is read as a type with `parse type tok` and checked by `tensor elem check`. Gives `TyUnknown` and the tokens unchanged when there is no element type. |  |
+| `tensor elem check` | 484 | Accepts the element type read only when the next token is `*`, `]`, `,` or `)`; otherwise gives `TyUnknown` and the original tokens. | Put-back (same token). |
+| `tensor elem accept` | 470 | Accepts the element type when every name in it starts with a capital (`type names upper`) and it holds no error; otherwise gives `TyUnknown` and the original tokens. |  |
+| `type names upper` | 475 | True when every name in a type, its sizes included, starts with a capital letter (`type words upper`). |  |
+| `type words upper` | 461 | True when every word of the type string starts with an upper-case letter (comment: so `[x]` or `(a)` in a tensor literal is not taken for an element type). | The recursive call of the letter clause is the right side of `and`. Walks the string. |
+| `is ascii letter` | 450 | True for `A`-`Z` and `a`-`z`. | |
+| `is ascii upper` | 453 | True for `A`-`Z`. | |
+| `is ascii digit or us` | 456 | True for `0`-`9` and `_`. | |
+| `typed tensor type tok` | 557 | Reads the inside of `Tensor[...]`: element type first (`tensor elem prefix`), then the sizes. Without an element type, the old form through `parse tensor bracket dims`; with one, `finish typed tensor type` puts it in the type the sizes give. |  |
+| `typed paren tensor type tok` | 532 | Same as `typed tensor type tok` for `Tensor(...)`: the element type and the sizes of `parse tensor dims` go to `finish typed tensor type`. |  |
+| `finish typed tensor type` | 510 | Puts the element type in the `TyTensor` the sizes give; an error of the sizes stays. Up to 1.1.68 it built the text `Tensor:E@dims`. |  |
+| `parse type tok` | 562 | Reads one type and gives it as a value (`RType`, FINDINGS E38) with the tokens after it. `[` starts a list type, `(` a group or a function type, `Tensor`/`Tensor_GPU` followed by `(` or a bracket a tensor type, an identifier a name (`TyVar`, whose meaning the module pass gives). Any other token is a syntax error at it (`type syntax error`); the end of the tokens gives `TyUnit`. | Put-back (same token) at line 330 (`[TokLParen] :: rest` after a name that is not a tensor). Recursion depth: the nesting of the type. |
+| `parse type list rest` | 254 | Continues a list type after its first element: a comma, an upper-case identifier, `[` or `(` adds one more element; `]` ends it with `TyList` of the group of the elements (`type group`); a lower-case identifier or any other token is a group not closed. | Put-back (same token) at lines 345, 346, 348, 351. Mutual recursion with `merge type list`, as tail calls. |
+| `merge type list` | 242 | Adds the next element to the elements and continues. |  |
+| `type group` | 247 | A group of several types: the tuple of them; one type is itself; none is `TyUnit`. |  |
+| `parse type paren` | 432 | Reads what follows `(` in a type: `)` gives `TyUnit`; `=> T` a function type of `TyUnit`; `() => T` a function type whose parameter is the error "zero-parameter function type in signature uses '(=> Type)'..." (`type syntax fault`); else `parse type paren words`. Up to 1.1.68 the errors were marker texts (`__err_unit_fn_type__`). |  |
+| `skip to rparen` | 368 | Skips tokens to the `)` that closes the current depth and gives the tokens after it. Stops at `TokEof`, and at a newline at depth 0, and gives the list with that token first. | Put-back (same token) at lines 379 and 380. Tail call. |
+| `parse type tuple rest` | 407 | Continues a type in parentheses. An upper-case identifier, `[` or `(` adds a type to the item being read; a comma closes the item and starts another; `=>` or `->` makes a function type of all the types (`flat`), whose result is read by `parse type returns`; `)` gives `type items of`. | Up to 1.1.25 words and commas made one list: `(Maybe String, Maybe Int)` was `(Maybe, String, Maybe, Int)`, read by the checker as one `Maybe` of three arguments (FINDINGS A64). |
+| `type items of` | 428 | A type in parentheses: without a comma, all its types (`(Box Int)` is the tuple of `Box` and `Int`, which the checker makes an application); with one, its items, an item of several types the tuple of them. |  |
+| `merge type fn` | 270 | Builds `TyFun params ret` and takes the following `)`; without it, a group not closed. |  |
+| `parse return types` | 397 | Reads the result types of a signature: one type gives itself, several the tuple of them (`type group`). |  |
+| `parse return types more` | 382 | Continues after the first result type: a comma, an upper-case identifier, `[` or `(` adds one; anything else ends. | Put-back (same token) at lines 425, 426, 428, 431. |
+| `merge return types` | 377 | Adds the next type to the types read and continues. |  |
+| `parse param types` | 2720 | Reads the parameter types of a signature up to `=>`, `->`, a newline or `TokEof` (not taken), and gives the list of types. | Put-back (same token) at lines 444 to 447; `rest` is all the tokens that are left. Waits through `parse param types cont`. Depth: the number of parameter types. |
+| `parse param types cont` | 2715 | Reads the remaining parameter types, then puts this one in front. | Waits: `prepend param type` runs after the call to `parse param types` returns. |
+| `prepend param type` | 2712 | Puts a type in front of the list of a (types, tokens) pair. | Prepend: `[t] :: xs`. |
 
 ## Pattern Parsing (lines 461-671)
 Reads the patterns of a clause: literals, variables, constructors, tuples, cons patterns, tensor patterns.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `extract fst str` | 509 | Gives the first string of a pair. | |
-| `pat list count` | 144 | Counts the patterns of a list. | Waits: `1 + (pat list count ps)`. Depth: the length of the list. |
-| `parse tensor pat dims` | 154 | Reads the dimensions of a tensor pattern (`* Int`, `* name`, `* _`) up to `]`, a newline or `TokEof`; gives a list of patterns. Other tokens are skipped. | Waits (`prepend pat` after the call). Depth: the number of dimensions. |
-| `finish tensor pat with inner` | 134 | Builds `PatTensor` with the name pattern, the rank pattern and the dimension patterns; drops a closing `)`. | Each part in its own field (FINDINGS E40). |
-| `finish tensor pat target` | 138 | After the bracket of a parenthesised tensor pattern: `)` gives the pattern with no name; otherwise reads one pattern for the name. | Prepend: `[PatWild, rank_pat] :: dim_pats` (line 493). |
-| `finish tensor pat dims` | 148 | Makes the rank pattern from the number of dimensions; with parentheses it goes on to the name, without it gives the pattern. | Prepend at line 501. `pat list count` walks the dimensions. |
-| `parse tensor pat after elem` | 217 | Reads what follows the element type in a tensor pattern: `]` (no rank, no sizes), `^ Int ]` or `^ name ]` (a rank), or `*` and the sizes. The element type is a value. | Put-back (same token) at line 519 (`[TokStar] :: after_star`). |
-| `parse tensor pat` | 481 | Reads a tensor pattern from the tokens after `Tensor[`: the element type with `parse type tok`, then the rest. | |
-| `parse tensor pat typed` | 237 | Calls `parse tensor pat after elem` and gives the result to `name tensor pat binder`. |  |
-| `name tensor pat binder` | 178 | A tensor pattern without a name gets the hidden name `_tp_` followed by the text of its element type (`rtype to str`), so the type checker records the element kind and the compiler reads the shape the right way. |  |
-| `parse pattern` | 596 | Reads one pattern: an integer (also negative, also the lowest integer), a real, a string, `True`/`False`, `[]` (`PatEmpty`), `()` (`PatWild`), the keywords `type` and `with` as variable names, a tensor pattern, an identifier (`_` is `PatWild`; a subscript name gives a variable of its base; an upper-case name longer than one character gives `PatCtor` without arguments; else `PatVar`), or `(` and a pattern in parentheses. `TokIntMin` alone and `TokBadInt` give `PatInt 0`. Any other token gives `PatWild`. | Recursion depth: the nesting of the pattern. |
-| `parse paren pattern` | 581 | After the first pattern inside `(`: `:` makes a cons pattern, `,` a tuple, `)` the pattern itself (a name in parentheses is a sequence binding here, made that name again unless it is the whole list of a clause: `clause patterns`, FINDINGS A169); a constructor or a variable followed by more patterns becomes a constructor with arguments. | |
-| `after ctor pattern` | 570 | After a constructor with arguments: `,` opens a tuple, `:` a cons pattern, `)` ends (comment: `(End _, n)`, `(Ask n : rest)`, RG-114). | |
-| `parse cons tail` | 526 | Reads the next pattern of a cons pattern and continues. | Waits through `parse cons tail cont`. |
-| `parse cons tail cont` | 520 | `:` reads more and builds `PatCons`; `)` ends and is taken. | Waits: `finish cons pat` runs after the call to `parse cons tail`. Depth: the number of items in the cons pattern. |
-| `finish cons pat` | 517 | Builds `PatCons head tail`. | |
-| `parse tuple pats` | 562 | Reads the remaining elements of a tuple pattern. | Waits through `parse tuple pats cont`. |
+| `extract fst str` | 636 | Gives the first string of a pair. | |
+| `pat list count` | 182 | Counts the patterns of a list. | Waits: `1 + (pat list count ps)`. Depth: the length of the list. |
+| `parse tensor pat dims` | 192 | Reads the dimensions of a tensor pattern (`* Int`, `* name`, `* _`) up to `]`, a newline or `TokEof`; gives a list of patterns. Other tokens are skipped. | Waits (`prepend pat` after the call). Depth: the number of dimensions. |
+| `finish tensor pat with inner` | 172 | Builds `PatTensor` with the name pattern, the rank pattern and the dimension patterns; drops a closing `)`. | Each part in its own field (FINDINGS E40). |
+| `finish tensor pat target` | 176 | After the bracket of a parenthesised tensor pattern: `)` gives the pattern with no name; otherwise reads one pattern for the name. | Prepend: `[PatWild, rank_pat] :: dim_pats` (line 493). |
+| `finish tensor pat dims` | 186 | Makes the rank pattern from the number of dimensions; with parentheses it goes on to the name, without it gives the pattern. | Prepend at line 501. `pat list count` walks the dimensions. |
+| `parse tensor pat after elem` | 202 | Reads what follows the element type in a tensor pattern: `]` (no rank, no sizes), `^ Int ]` or `^ name ]` (a rank), or `*` and the sizes. The element type is a value. | Put-back (same token) at line 519 (`[TokStar] :: after_star`). |
+| `parse tensor pat` | 579 | Reads a tensor pattern from the tokens after `Tensor[`: the element type with `parse type tok`, then the rest. | |
+| `parse tensor pat typed` | 222 | Calls `parse tensor pat after elem` and gives the result to `name tensor pat binder`. |  |
+| `name tensor pat binder` | 166 | A tensor pattern without a name gets the hidden name `_tp_` followed by the text of its element type (`rtype to str`), so the type checker records the element kind and the compiler reads the shape the right way. |  |
+| `parse pattern` | 725 | Reads one pattern: an integer (also negative, also the lowest integer), a real, a string, `True`/`False`, `[]` (`PatEmpty`), `()` (`PatWild`), the keywords `type` and `with` as variable names, a tensor pattern, an identifier (`_` is `PatWild`; a subscript name gives a variable of its base; an upper-case name longer than one character gives `PatCtor` without arguments; else `PatVar`), or `(` and a pattern in parentheses. `TokIntMin` alone and `TokBadInt` give `PatInt 0`. Any other token gives `PatWild`. | Recursion depth: the nesting of the pattern. |
+| `parse paren pattern` | 708 | After the first pattern inside `(`: `:` makes a cons pattern, `,` a tuple, `)` the pattern itself (a name in parentheses is a sequence binding here, made that name again unless it is the whole list of a clause: `clause patterns`, FINDINGS A169); a constructor or a variable followed by more patterns becomes a constructor with arguments. | |
+| `after ctor pattern` | 697 | After a constructor with arguments: `,` opens a tuple, `:` a cons pattern, `)` ends (comment: `(End _, n)`, `(Ask n : rest)`, RG-114). | |
+| `parse cons tail` | 653 | Reads the next pattern of a cons pattern and continues. | Waits through `parse cons tail cont`. |
+| `parse cons tail cont` | 647 | `:` reads more and builds `PatCons`; `)` ends and is taken. | Waits: `finish cons pat` runs after the call to `parse cons tail`. Depth: the number of items in the cons pattern. |
+| `finish cons pat` | 644 | Builds `PatCons head tail`. | |
+| `parse tuple pats` | 689 | Reads the remaining elements of a tuple pattern. | Waits through `parse tuple pats cont`. |
 | `parse tuple elem` | 556 | Reads one tuple element (comment: it may be a constructor applied to sub-patterns, `(x, Ask n)`). | |
-| `tuple elem args` | 545 | A constructor without arguments takes the sub-patterns that follow; other patterns are given back. | |
-| `parse tuple pats cont` | 556 | `,` reads more elements; `)` ends and is taken. | Waits: `prepend pat` after the call. Depth: the number of tuple elements. |
-| `finish tuple pat` | 565 | Builds `PatTuple` with the first pattern in front. | Prepend: `[p1] :: ps`. |
-| `parse ctor subpats` | 539 | Reads the sub-patterns of a constructor up to `)`, `,` or `:` (not taken), or a newline or `TokEof` (taken). | Put-back (same token) at lines 637 to 639. Waits through `parse ctor subpats tail`. |
-| `parse ctor subpats tail` | 534 | Reads the remaining sub-patterns, then puts this one in front. | Waits: `prepend pat` after the call. Depth: the number of sub-patterns. |
-| `finish ctor pat` | 531 | Builds `PatCtor name args`. | |
-| `prepend pat` | 102 | Puts a pattern in front of the list of a (list, tokens) pair. | Prepend: `[p] :: ps`. |
-| `parse case patterns` | 636 | Reads the patterns of a clause up to `=`, a newline or `TokEof` (not taken). | Put-back (same token) at lines 659 to 661; `rest` is all the tokens that are left. Waits through `parse case patterns cont`. Runs once for each clause of the program. |
-| `parse case patterns cont` | 631 | Reads the remaining patterns, then puts this one in front. | Waits: `prepend pat` after the call. Depth: the number of patterns of the clause. |
+| `tuple elem args` | 672 | A constructor without arguments takes the sub-patterns that follow; other patterns are given back. | |
+| `parse tuple pats cont` | 683 | `,` reads more elements; `)` ends and is taken. | Waits: `prepend pat` after the call. Depth: the number of tuple elements. |
+| `finish tuple pat` | 692 | Builds `PatTuple` with the first pattern in front. | Prepend: `[p1] :: ps`. |
+| `parse ctor subpats` | 666 | Reads the sub-patterns of a constructor up to `)`, `,` or `:` (not taken), or a newline or `TokEof` (taken). | Put-back (same token) at lines 637 to 639. Waits through `parse ctor subpats tail`. |
+| `parse ctor subpats tail` | 661 | Reads the remaining sub-patterns, then puts this one in front. | Waits: `prepend pat` after the call. Depth: the number of sub-patterns. |
+| `finish ctor pat` | 658 | Builds `PatCtor name args`. | |
+| `prepend pat` | 159 | Puts a pattern in front of the list of a (list, tokens) pair. | Prepend: `[p] :: ps`. |
+| `parse case patterns` | 765 | Reads the patterns of a clause up to `=`, a newline or `TokEof` (not taken). | Put-back (same token) at lines 659 to 661; `rest` is all the tokens that are left. Waits through `parse case patterns cont`. Runs once for each clause of the program. |
+| `parse case patterns cont` | 760 | Reads the remaining patterns, then puts this one in front. | Waits: `prepend pat` after the call. Depth: the number of patterns of the clause. |
 
 ## String Interpolation & Escaped Braces Parsing (lines 672-726)
 Turns the text of a string literal into `EStr`, or into `EStrInterp` when it holds `{expr}` parts. `{{` and `}}` are literal braces.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `find matching rbrace` | 897 | Gives the `}` that closes the code opened before `pos`, with the rule of the lexer (`code brace end`, FR-COMP-039): past the texts of the code; -1 when the `{` is a character. | One call. |
-| `flush lit part` | 900 | Adds `EStr lit` at the end of the parts when `lit` is not empty. | Append: `parts :: [EStr lit]`. |
-| `parse interp code` | 907 | Tokenizes the text between braces (`tokenize src`, from the lexer) and parses it as one expression; the tokens that are left are dropped. | A full tokenize and parse for each `{...}`. |
-| `extract expr fst` | 904 | Gives the expression of an (expression, tokens) pair. | |
-| `split interp loop` | 917 | Walks the string: literal text goes into `cur_lit`, doubled braces become one brace, a single `{` goes to `split interp at brace`. Gives the list of parts. | Tail call. One string join for each literal character. |
-| `split interp at brace` | 912 | With no closing brace, or an empty `{}`, the `{` is literal text. Otherwise the literal so far is flushed and the parsed expression is added. | Append: `(flush lit part ...) :: [expr]`. |
-| `build str expr` | 925 | Gives `EStr s` for a string without braces, `EStrInterp parts` for one with an interpolation, else `EStr` with the doubled braces unescaped. | Up to three walks of the string. |
+| `find matching rbrace` | 1037 | Gives the `}` that closes the code opened before `pos`, with the rule of the lexer (`code brace end`, FR-COMP-039): past the texts of the code; -1 when the `{` is a character. | One call. |
+| `flush lit part` | 1040 | Adds `EStr lit` at the end of the parts when `lit` is not empty. | Append: `parts :: [EStr lit]`. |
+| `parse interp code` | 1047 | Tokenizes the text between braces (`tokenize src`, from the lexer) and parses it as one expression; the tokens that are left are dropped. | A full tokenize and parse for each `{...}`. |
+| `extract expr fst` | 1044 | Gives the expression of an (expression, tokens) pair. | |
+| `split interp loop` | 1057 | Walks the string: literal text goes into `cur_lit`, doubled braces become one brace, a single `{` goes to `split interp at brace`. Gives the list of parts. | Tail call. One string join for each literal character. |
+| `split interp at brace` | 1052 | With no closing brace, or an empty `{}`, the `{` is literal text. Otherwise the literal so far is flushed and the parsed expression is added. | Append: `(flush lit part ...) :: [expr]`. |
+| `build str expr` | 1065 | Gives `EStr s` for a string without braces, `EStrInterp parts` for one with an interpolation, else `EStr` with the doubled braces unescaped. | Up to three walks of the string. |
 
 ## Expression Parsing (Precedence Climbing) (lines 727-914)
 The top of the expression grammar: `with` blocks, the `->` pipe chain, `and`/`or`/`xor`, `not`, and comparisons. Each level calls the next one down.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `starts an argument` | 1432 | True when the tokens start one more argument of a call. `as U8` (and the other widths) after a value is not one: it is the conversion; `as` alone stays a plain name (comment). | |
-| `is atom tok` | 1405 | True for the tokens that can start an atom: literals, identifiers except `shl shr rotr rotl mulhi clmul clmulhi`, the keywords `fn op import hardware otherwise mut type with not`, `(` and `[`. | |
-| `is with block start` | 871 | True for the whole shapes of the `with` forms that `parse with expr` reads: `with region N`, `with region limit N`, `with timeout ...`, `with agent x =`. Any other `with` is a word (`with agent step fact f ...` is a call, `with region of 3` too). | Up to 1.1.27 the second word alone decided, and the softening turned the `with` of declared names into identifiers first. |
-| `is arrow tok` | 1845 | True when the first token is `TokArrow`. | |
-| `parse expr` | 1865 | Parses one expression: a `with` block, or a logic expression followed by its pipe chain. | Entry point of the expression grammar. |
-| `parse pipe chain` | 1849 | Continues after an expression. `-> name[` stops and gives the tokens back. `-> ()` and `-> expr` build `ECall "__pipe__" [left, right]` (`EUnit` for `()`). `-> (mask)` builds a sequence selection. A newline followed by `->` continues on the next line. | Put-back (same token) at line 775 (three tokens) and line 779 (in the guard). Line 784-785 calls `skip newlines rest` twice. Tail calls through `parse pipe stage`. |
-| `parse pipe stage` | 1841 | Builds the `__pipe__` call for one stage and continues the chain. | |
-| `skip opt dtok` | 1781 | Drops a leading `TokDo`. | |
-| `parse with region after` | 1799 | After `with region N`: with `, timeout expr` it builds a region around a timeout context; otherwise it reads the body (after an optional `do` and newlines) with `parse case body`. | |
-| `parse with timeout after` | 1807 | After `with timeout expr`: with `, region limit N` or `, region N` it builds a timeout context around a region; otherwise a timeout context with a body. | |
-| `parse with expr` | 1928 | Parses `with region limit N`, `with region N`, `with timeout expr`. `with agent name =` is a syntax error at `with` (`EError`, ADR-0042; up to 1.1.57 a call of `__with_agent_removed__`) and the line is skipped. Any other shape is parsed as a logic expression with its first token. | |
-| `wrap with region` | 1776 | Drops an optional `TokPipeDot` after the body and builds the region node. | |
-| `finish with region` | 1773 | Builds `EWithRegion quota body`. | |
+| `starts an argument` | 1555 | True when the tokens start one more argument of a call. `as U8` (and the other widths) after a value is not one: it is the conversion; `as` alone stays a plain name (comment). | |
+| `is atom tok` | 1527 | True for the tokens that can start an atom: literals, identifiers except `shl shr rotr rotl mulhi clmul clmulhi`, the keywords `fn op import hardware otherwise mut type with not`, `(` and `[`. | |
+| `is with block start` | 1011 | True for the whole shapes of the `with` forms that `parse with expr` reads: `with region N`, `with region limit N`, `with timeout ...`, `with agent x =`. Any other `with` is a word (`with agent step fact f ...` is a call, `with region of 3` too). | Up to 1.1.27 the second word alone decided, and the softening turned the `with` of declared names into identifiers first. |
+| `is arrow tok` | 1914 | True when the first token is `TokArrow`. | |
+| `parse expr` | 1934 | Parses one expression: a `with` block, or a logic expression followed by its pipe chain. | Entry point of the expression grammar. |
+| `parse pipe chain` | 1918 | Continues after an expression. `-> name[` stops and gives the tokens back. `-> ()` and `-> expr` build `ECall "__pipe__" [left, right]` (`EUnit` for `()`). `-> (mask)` builds a sequence selection. A newline followed by `->` continues on the next line. | Put-back (same token) at line 775 (three tokens) and line 779 (in the guard). Line 784-785 calls `skip newlines rest` twice. Tail calls through `parse pipe stage`. |
+| `parse pipe stage` | 1910 | Builds the `__pipe__` call for one stage and continues the chain. | |
+| `skip opt dtok` | 1849 | Drops a leading `TokDo`. | |
+| `parse with region after` | 1868 | After `with region N`: with `, timeout expr` it builds a region around a timeout context; otherwise it reads the body (after an optional `do` and newlines) with `parse case body`. | |
+| `parse with timeout after` | 1876 | After `with timeout expr`: with `, region limit N` or `, region N` it builds a timeout context around a region; otherwise a timeout context with a body. | |
+| `parse with expr` | 1887 | Parses `with region limit N`, `with region N`, `with timeout expr`. `with agent name =` is a syntax error at `with` (`EError`, ADR-0042; up to 1.1.57 a call of `__with_agent_removed__`) and the line is skipped. Any other shape is parsed as a logic expression with its first token. | |
+| `wrap with region` | 1844 | Drops an optional `TokPipeDot` after the body and builds the region node. | |
+| `finish with region` | 1841 | Builds `EWithRegion quota body`. | |
 | `parse with ctx body` | 1793 | Reads the body of a context block (after an optional `do` and newlines) and wraps it. | |
 | `wrap with ctx` | 1788 | Drops an optional `TokPipeDot` after the body and builds the context node. | |
 | `finish with ctx` | 1785 | Builds `EWithCtx name value body`. | |
-| `parse logic expr` | 1624 | Parses a `not` expression and then the `and`/`or`/`xor` loop. | |
+| `parse logic expr` | 1715 | Parses a `not` expression and then the `and`/`or`/`xor` loop. | |
 | `parse logic loop` | 1545 | Reads `and`, `or`, `xor` and the next `not` expression, left to right, all at one precedence. | Tail calls through `parse logic combine`. |
 | `parse logic combine` | 1541 | Joins left and right with `make add or hadamard` and continues the loop. | |
 | `wrap not` | 688 | Builds `ENot e`. | |
 | `parse cmp expr` | 1526 | Parses an additive expression and an optional comparison. | |
 | `parse cmp tail` | 1517 | Reads one of `==`, `!=`, `>`, `<`, `>=`, `<=` and the right side. | Reads one comparison only; it does not loop. |
 | `combine bin` | 1514 | Builds `EBin op left right`. | |
-| `is hadamard bop` | 1497 | True for the operators that work element by element: add, sub, mul, div, and, or, xor, mod, shl, shr, rotl, rotr, mulhi, clmul, clmulhi. | |
+| `is hadamard bop` | 1656 | True for the operators that work element by element: add, sub, mul, div, and, or, xor, mod, shl, shr, rotl, rotr, mulhi, clmul, clmulhi. | |
 
 ## Fused element-wise expressions (FR-COMP-031, ast.ridgun) (lines 915-1063)
 Builds `EForm (FFuse code) leaves` nodes: a small program in a string (tokens separated by spaces) and the list of its leaves. Comment: an operand of an element-wise operator is a tensor read (`a_ij`, or `a_k`, which reaches here as `a__U__k` when the name is not a local and ends in one subscript letter), a fused node, an integer, or any other expression, which is then a number. `fuse toks`, `fuse out subs`, `fuse all fit`, `binop id`, `expr map kids` are not in this range.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `one letter sub` | 1527 | Gives the length of the base of a name of the form `base__U__k`, or -1. | |
-| `one letter sub at` | 1515 | Gives `n - 6` when the name has 7 characters or more, no dot, ends with `__S__` and one letter `i` to `l` (a read of a tensor marked by `one letter read at`), and has no `_` before; else -1. | Several `str slice` and `str contains` on the name. |
-| `is fuse read` | 1538 | True for a subscript name, a one-letter-subscript name, a `FFuse` node that gives elements, or an index `v_(idx)` whose single index is itself a fuse read. A `FFuse` node that gives one number (`fuse gives a number`) is not a read (1.0.88). | Comment: a loop that gives one number (`tensor sum e`) is a number; what is done with the number is done after the loop. Up to 1.0.87 it was taken as a read: `(tensor sum a) + k` became one program with the `+ k` after the total, which the LLVM back end left out and the runtime refused (FR-COMP-031 AC-35). Reads the tokens of the code (`fuse toks`) for each `FFuse` node. |
-| `can fuse` | 1552 | True when the operator is element-wise, one side at least is a fuse read, and the joined node fits. | Builds the joined node only to test it; the caller builds it again. |
+| `one letter sub` | 1686 | Gives the length of the base of a name of the form `base__U__k`, or -1. | |
+| `one letter sub at` | 1674 | Gives `n - 6` when the name has 7 characters or more, no dot, ends with `__S__` and one letter `i` to `l` (a read of a tensor marked by `one letter read at`), and has no `_` before; else -1. | Several `str slice` and `str contains` on the name. |
+| `is fuse read` | 1694 | True for a subscript name, a one-letter-subscript name, a `FFuse` node that gives elements, or an index `v_(idx)` whose single index is itself a fuse read. A `FFuse` node that gives one number (`fuse gives a number`) is not a read (1.0.88). | Comment: a loop that gives one number (`tensor sum e`) is a number; what is done with the number is done after the loop. Up to 1.0.87 it was taken as a read: `(tensor sum a) + k` became one program with the `+ k` after the total, which the LLVM back end left out and the runtime refused (FR-COMP-031 AC-35). Reads the tokens of the code (`fuse toks`) for each `FFuse` node. |
+| `can fuse` | 1707 | True when the operator is element-wise, one side at least is a fuse read, and the joined node fits. | Builds the joined node only to test it; the caller builds it again. |
 
 ## Several statements in one loop (FR-COMP-031) (lines 1064-1373)
 
@@ -231,156 +231,156 @@ Recognises a sequence mask in parentheses and reads it into a string.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `is seq mask tokens` | 1332 | True when the tokens are `(` then `+`; or `_`, `__` or `___` then `+`, an identifier or `)`; or two integers. | |
-| `scan seq mask` | 1344 | Reads the mask up to `)` into a string: `+`, the ellipsis (written ` +`), identifiers, integers (separated by a space). Any other token ends the mask and is dropped. | Tail call. One string join for each token. |
-| `finish seq select` | 1341 | Builds `ESeqSelect base mask`. | |
+| `is seq mask tokens` | 1454 | True when the tokens are `(` then `+`; or `_`, `__` or `___` then `+`, an identifier or `)`; or two integers. | |
+| `scan seq mask` | 1466 | Reads the mask up to `)` into a string: `+`, the ellipsis (written ` +`), identifiers, integers (separated by a space). Any other token ends the mask and is dropped. | Tail call. One string join for each token. |
+| `finish seq select` | 1463 | Builds `ESeqSelect base mask`. | |
 
 ## Application & Postfix (`out`, `s(+ _)`, calls) (lines 1758-1876)
 A function call by juxtaposition, the record update `r with f = v`, `echo`, `x out`, and the options of `agent sink`.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `is record update start` | 1357 | True for `with name =`, `with type =`, `with with =`. | |
-| `extract field name` | 1361 | Reads `name =` (also `type =`, `with =`) and gives the field name and the tokens after `=`; `""` and the tokens unchanged otherwise. | |
-| `has next record field` | 1365 | True for `, name =` (also `type`, `with`). | |
-| `parse record update pairs` | 1382 | Reads one `field = value` and continues; the pairs go into `acc` as `EStr field, value`. | Tail calls through the two functions below. |
-| `parse record update val` | 1376 | Without a field name it ends; otherwise it reads the value with `parse logic expr`. | |
-| `parse record update more` | 1369 | After a value: a comma followed by another field continues; any other comma is left in place; otherwise it ends. | Put-back (same token) at lines 1791 (in the guard) and 1792. Append: `acc :: [EStr fname, val_e]`. |
-| `parse record update` | 1396 | After `with`: reads the pairs and builds the update; without `with` gives the base back. | |
-| `finish record update` | 1392 | Builds `ECall "__record_update__"` with the base in front of the pairs, then checks for another update. | Prepend: `[base] :: pairs`. |
-| `check record update tail` | 1387 | When another `with field =` follows, parses it on the result. | |
-| `parse app expr` | 1492 | Parses an atom and then its arguments or postfix forms. | |
-| `parse agent sink` | 1603 | `agent sink` and its operands (atoms, read later by the reader of names), then `finish agent sink`: the options after the commas (`sink options next`, `parse sink options`: `, mailbox N drop` gives N, `, mailbox N block` gives -N, `, drain D` gives D; 0 and 5000 when not written) go into the head of the call, `ECall "agent" (EForm (FSinkOptions cap drain) [] :: operands)`. A comma not followed by `mailbox` or `drain` is given back to what holds the call. A wrong option is `EError` at its first word, with its atoms passed over (`sink option fault`). Up to 1.1.68 the options were atoms, read back in resolve by their words. | One walk of the options. |
-| `is tok sink` | 1448 | True when the first token is the identifier `sink`. | |
-| `parse app tail` | 1478 | After an atom. A name followed by a sequence mask gives a selection. A record update is parsed. `echo` takes its arguments as `EEcho`. `agent sink` takes its arguments and its options. A name or an expression followed by arguments becomes a call (`ECall name` or `ECall "__chain__"`). Otherwise the atom is given back. | Put-back (same token) at line 1838, in the guard. |
-| `finish fn or out call` | 1452 | When the only argument is the name `out`, gives `EOut` of the first expression; otherwise `ECall name args`. | |
-| `finish chain or out` | 1473 | Same test for `out`; otherwise `ECall "__chain__"` with the first expression in front of the arguments. | Prepend: `[first_e] :: args`. |
-| `parse atom list` | 1442 | Reads atoms while the tokens start an argument and do not start a record update. | Waits through `parse atom list cont`. |
-| `parse atom list cont` | 1437 | Reads the remaining arguments, then puts this one in front. | Waits: `prepend expr` after the call. Depth: the number of arguments. |
-| `prepend expr` | 865 | Puts an expression in front of the list of a (list, tokens) pair. | Prepend: `[e] :: es`. |
-| `finish echo call` | 1402 | Builds `EEcho args`. | |
+| `is record update start` | 1479 | True for `with name =`, `with type =`, `with with =`. | |
+| `extract field name` | 1483 | Reads `name =` (also `type =`, `with =`) and gives the field name and the tokens after `=`; `""` and the tokens unchanged otherwise. | |
+| `has next record field` | 1487 | True for `, name =` (also `type`, `with`). | |
+| `parse record update pairs` | 1504 | Reads one `field = value` and continues; the pairs go into `acc` as `EStr field, value`. | Tail calls through the two functions below. |
+| `parse record update val` | 1498 | Without a field name it ends; otherwise it reads the value with `parse logic expr`. | |
+| `parse record update more` | 1491 | After a value: a comma followed by another field continues; any other comma is left in place; otherwise it ends. | Put-back (same token) at lines 1791 (in the guard) and 1792. Append: `acc :: [EStr fname, val_e]`. |
+| `parse record update` | 1518 | After `with`: reads the pairs and builds the update; without `with` gives the base back. | |
+| `finish record update` | 1514 | Builds `ECall "__record_update__"` with the base in front of the pairs, then checks for another update. | Prepend: `[base] :: pairs`. |
+| `check record update tail` | 1509 | When another `with field =` follows, parses it on the result. | |
+| `parse app expr` | 1651 | Parses an atom and then its arguments or postfix forms. | |
+| `parse agent sink` | 1583 | `agent sink` and its operands (atoms, read later by the reader of names), then `finish agent sink`: the options after the commas (`sink options next`, `parse sink options`: `, mailbox N drop` gives N, `, mailbox N block` gives -N, `, drain D` gives D; 0 and 5000 when not written) go into the head of the call, `ECall "agent" (EForm (FSinkOptions cap drain) [] :: operands)`. A comma not followed by `mailbox` or `drain` is given back to what holds the call. A wrong option is `EError` at its first word, with its atoms passed over (`sink option fault`). Up to 1.1.68 the options were atoms, read back in resolve by their words. | One walk of the options. |
+| `is tok sink` | 1574 | True when the first token is the identifier `sink`. | |
+| `parse app tail` | 1634 | After an atom. A name followed by a sequence mask gives a selection. A record update is parsed. `echo` takes its arguments as `EEcho`. `agent sink` takes its arguments and its options. A name or an expression followed by arguments becomes a call (`ECall name` or `ECall "__chain__"`). Otherwise the atom is given back. | Put-back (same token) at line 1838, in the guard. |
+| `finish fn or out call` | 1624 | When the only argument is the name `out`, gives `EOut` of the first expression; otherwise `ECall name args`. | |
+| `finish chain or out` | 1629 | Same test for `out`; otherwise `ECall "__chain__"` with the first expression in front of the arguments. | Prepend: `[first_e] :: args`. |
+| `parse atom list` | 1568 | Reads atoms while the tokens start an argument and do not start a record update. | Waits through `parse atom list cont`. |
+| `parse atom list cont` | 1560 | Reads the remaining arguments, then puts this one in front. | Waits: `prepend expr` after the call. Depth: the number of arguments. |
+| `prepend expr` | 1005 | Puts an expression in front of the list of a (list, tokens) pair. | Prepend: `[e] :: es`. |
+| `finish echo call` | 1524 | Builds `EEcho args`. | |
 
 ## Atom & Postfix Indexing (`m[0, 1]`, `m[0][1]`) (lines 1877-2148)
 The atoms (literals, names, parentheses, lists, lambdas, tensor allocations and literals) and what can follow one: `[i, j]`, `name_(i)`, chained `_(...)`.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `parse atom` | 1325 | Parses a base atom and then its postfix indexes. | |
-| `parse atom base` | 1221 | Reads one atom: a literal; a keyword used as a name (`fn`, `op`, `import`, `hardware`, `otherwise`, `mut`, `type`, `with`, `not`, `and`, `or`, `xor`); `Tensor[...]` as an allocation or a literal; a name; a negative number; `()`; a lambda `(x => e)` or `(=> e)`; a parenthesised expression or tuple (both by `paren or lambda`); a list. `(() => e)` and `(Type => Type)` give an `EError` with a message and skip ahead (ADR-0042); the clause for `() =>` comes before the one for `()`, which took it and left it never reached (FINDINGS A174, found by FR-COMP-046 point 5 in 1.1.63; the message did not change, because `g = () => 5`, `f () => 5` and `(() => 5)` are said by readers before it). `TokIntMin` alone gives a syntax error node; `TokBadInt` gives `EInt 0`. Any other token is a syntax error at its place that names it, and the rest of its line is not read again (FR-COMP-041 point 11; up to 1.1.48 it gave `EUnit`, FINDINGS A147). | For a tensor allocation `tensor elem prefix rest` runs twice (in `is tensor alloc` and in the body). |
-| `is lambda param ident` | 238 | True for `_`, and for a lower-case name without a dot. | |
-| `scan lambda tuple params` | 246 | Reads `a, b)` into a list of names; gives (True when there are two or more, the names, the tokens after `)`). Another token gives (False, `[]`, the tokens). | Append onto `acc`. |
-| `is paren lambda` | 253 | True when the tokens after `(` are parameter names (also `type`, `with`, or a tuple of names in parentheses) and then `=>`. After `(`, alternatives on `scan lambda tuple params` go on after the tuple of names, or give False (1.1.12 joins `is paren lambda tuple`). | Lookahead over the parameters only. |
-| `is lambda head` | 307 | ADR-0040 point 1: True when what comes before a `=>` at the level of the group (`d` counts the groups inside) is a run of parameters (`is lambda param token`) and groups, at least one. A `,`, an operator, a `|`, the end of the line or the `)` of the group gives False. | Walks the head of its group once; `closes lambda head` leaves a group inside it. Asked by `paren or lambda` and by `parse let rhs` (a lambda written without parentheses). |
-| `paren or lambda` | 332 | A group after its `(`, with its first item read as an expression (`parse group item`): an item that ends at the `)` or at a `,` of the group makes it a parenthesised expression or a tuple (`parse paren expr`) with no more reading; another end asks `is lambda head`, which makes it a lambda (`parse lambda expr`) or the same expression and its fault. | Why: the token that ends a row says what the row is (04-front, stage 2), and an item that ends at the `)` or a `,` has no `=>` at its level before them. Up to 1.1.68.51 every `(` asked `is lambda head`, which walks the group to its `)`: a call nested n deep walked n groups n times, 363 ms of the phase "parse" for 2 000 and 1 192 ms for 4 000 (FINDINGS E79); now 90 and 183 ms. Why not a mark on the token of a lambda's `(`, made by one walk of the tokens before the parse: a new token that every reader of tokens must know (78 places in this file), for what the reading already says. |
-| `item ends group` | 338 | True for a `)` or a `,`. | |
+| `parse atom` | 1447 | Parses a base atom and then its postfix indexes. | |
+| `parse atom base` | 1334 | Reads one atom: a literal; a keyword used as a name (`fn`, `op`, `import`, `hardware`, `otherwise`, `mut`, `type`, `with`, `not`, `and`, `or`, `xor`); `Tensor[...]` as an allocation or a literal; a name; a negative number; `()`; a lambda `(x => e)` or `(=> e)`; a parenthesised expression or tuple (both by `paren or lambda`); a list. `(() => e)` and `(Type => Type)` give an `EError` with a message and skip ahead (ADR-0042); the clause for `() =>` comes before the one for `()`, which took it and left it never reached (FINDINGS A174, found by FR-COMP-046 point 5 in 1.1.63; the message did not change, because `g = () => 5`, `f () => 5` and `(() => 5)` are said by readers before it). `TokIntMin` alone gives a syntax error node; `TokBadInt` gives `EInt 0`. Any other token is a syntax error at its place that names it, and the rest of its line is not read again (FR-COMP-041 point 11; up to 1.1.48 it gave `EUnit`, FINDINGS A147). | For a tensor allocation `tensor elem prefix rest` runs twice (in `is tensor alloc` and in the body). |
+| `is lambda param ident` | 283 | True for `_`, and for a lower-case name without a dot. | |
+| `scan lambda tuple params` | 291 | Reads `a, b)` into a list of names; gives (True when there are two or more, the names, the tokens after `)`). Another token gives (False, `[]`, the tokens). | Append onto `acc`. |
+| `is paren lambda` | 298 | True when the tokens after `(` are parameter names (also `type`, `with`, or a tuple of names in parentheses) and then `=>`. After `(`, alternatives on `scan lambda tuple params` go on after the tuple of names, or give False (1.1.12 joins `is paren lambda tuple`). | Lookahead over the parameters only. |
+| `is lambda head` | 315 | ADR-0040 point 1: True when what comes before a `=>` at the level of the group (`d` counts the groups inside) is a run of parameters (`is lambda param token`) and groups, at least one. A `,`, an operator, a `|`, the end of the line or the `)` of the group gives False. | Walks the head of its group once; `closes lambda head` leaves a group inside it. Asked by `paren or lambda` and by `parse let rhs` (a lambda written without parentheses). |
+| `paren or lambda` | 340 | A group after its `(`, with its first item read as an expression (`parse group item`): an item that ends at the `)` or at a `,` of the group makes it a parenthesised expression or a tuple (`parse paren expr`) with no more reading; another end asks `is lambda head`, which makes it a lambda (`parse lambda expr`) or the same expression and its fault. | Why: the token that ends a row says what the row is (04-front, stage 2), and an item that ends at the `)` or a `,` has no `=>` at its level before them. Up to 1.1.68.51 every `(` asked `is lambda head`, which walks the group to its `)`: a call nested n deep walked n groups n times, 363 ms of the phase "parse" for 2 000 and 1 192 ms for 4 000 (FINDINGS E79); now 90 and 183 ms. Why not a mark on the token of a lambda's `(`, made by one walk of the tokens before the parse: a new token that every reader of tokens must know (78 places in this file), for what the reading already says. |
+| `item ends group` | 346 | True for a `)` or a `,`. | |
 | `is paren type arrow` | 1211 | True when the tokens after `(` are upper-case names (and commas) and then `=>`. | |
-| `parse lambda expr` | 1201 | Reads the parameters of a lambda into `params` as `EStr name`; a tuple of names becomes `EStr "(a,b)"`; then the body. | Append onto `params`. |
-| `parse lambda tup step` | 1195 | Adds a tuple parameter and continues; a failed tuple goes to the body. | |
-| `parse lambda body` | 1056 | The body of a lambda: after a newline a block or guards (`parse case body`); otherwise an expression. | Put-back (same token) at line 1994. |
-| `parse lambda paren` | 1047 | After the lambda: looks for the closing `)` past newlines: with `)` gives the lambda; otherwise gives it to `parse paren expr` on the original tokens (1.1.12 joins `finish lambda paren`). | Holds the tokens twice (as they are, and after `skip newlines`). |
-| `finish lambda expr` | 1052 | Builds `ECall "__lambda__"` with the parameters and the body last. | Append: `params :: [body_e]`. |
-| `parse tensor alloc dims` | 985 | Reads the dimensions of `Tensor[E * d1 * d2]` as atoms up to `]`, a newline or `TokEof`. | Waits through `parse tensor alloc dims cont`. |
-| `parse tensor alloc dims cont` | 980 | Reads the remaining dimensions, then puts this one in front. | Waits: `prepend expr` after the call. Depth: the number of dimensions. |
-| `is tensor alloc` | 1058 | True when the bracket starts with an element type followed by `*`: the element type of `tensor elem prefix` is not `TyUnknown`. |  |
-| `tensor alloc of` | 1131 | Reads the sizes and builds the allocation with the element type read. |  |
-| `finish tensor alloc` | 1107 | Builds the tensor of a written element type by `typed tensor made` (common/ast, ast.md), the one rule of the old tree that adapter A2 calls too; with `with v`, every element `v`. | 1.1.68.118: the rule moved to common/ast |
-| `finish tensor alloc with` | 1086 | Same with a given value: `typed tensor filled` (common/ast), `FTensorWith` or `FGtNew`. | Prepend: `[v] :: dims`. |
-| `finish tensor lit` | 1000 | Builds `ETensor elems`. | |
-| `parse postfix index` | 1313 | A name followed by an index bracket collects the indexes into `EIndex` (alternatives: no index gives the name alone; 1.1.12 joins `finish index expr`). A name that ends with `_` followed by `(` is a subscript on the name without the underscore. Then `check chained subscript`. | Put-back (same token) at line 2071. |
-| `check chained subscript` | 1308 | While `_ (` follows, parses one more subscript on the result. | |
-| `parse subscript paren` | 1300 | Inside `name_(`: a leading comma is a column slice; otherwise the first index and what follows. | |
-| `finish col slice expr` | 1283 | Builds `ECall ":tensor-col-slice:" [base, col]` and drops a `)`. | |
-| `parse subscript after first` | 1290 | After the first index: `, )` is a row slice (`:tensor-row-slice:`); `,` and more indexes an `EIndex` of several; `)` one index through `fuse index node`; anything else `EIndex base [idx1]`. | |
-| `finish multi subscript expr` | 1286 | Builds `EIndex` with the first index in front of the others. | Prepend: `[idx1] :: more_idxs`. |
-| `collect bracket indices` | 1272 | Reads each `[...]` group that follows and joins all their indexes into one list. | Tail calls through `collect bracket more`. |
-| `collect bracket more` | 1268 | Adds the indexes of one bracket and continues. | Joins two lists: `acc :: idxs`. |
-| `parse paren expr` | 1030 | After the first expression inside `(`: a comma makes a tuple; `)` is taken. A lowercase name alone in parentheses, `(end)`, is `ECall "__group__" [EVar end]`: an operand that is never a word of a name (ADR-0031 rule 3); the module pass keeps it and `norm expr` gives the name back. | |
-| `parse comma exprs` | 888 | Reads the expressions of a list, tuple or tensor literal up to its closing `)` or `]` (comment: built in order with an accumulator; a literal of n elements costs n steps). Each item is read by `parse item expr` (FR-COMP-041 point 11). | |
-| `parse comma exprs cont` | 879 | A comma reads the next expression; `)` or `]` ends and is taken; anything else ends. Each item is read by `parse item expr` (FR-COMP-041 point 11). | Tail call. Append: `acc :: [e]`. |
-| `finish list lit` | 1218 | Builds `EList elems`. | |
-| `finish tuple lit` | 1027 | Builds `ETuple` with the first expression in front. | Prepend: `[e1] :: es`. |
+| `parse lambda expr` | 1319 | Reads the parameters of a lambda into `params` as `EStr name`; a tuple of names becomes `EStr "(a,b)"`; then the body. | Append onto `params`. |
+| `parse lambda tup step` | 1306 | Adds a tuple parameter and continues; a failed tuple goes to the body. | |
+| `parse lambda body` | 1168 | The body of a lambda: after a newline a block or guards (`parse case body`); otherwise an expression. | Put-back (same token) at line 1994. |
+| `parse lambda paren` | 1154 | After the lambda: looks for the closing `)` past newlines: with `)` gives the lambda; otherwise gives it to `parse paren expr` on the original tokens (1.1.12 joins `finish lambda paren`). | Holds the tokens twice (as they are, and after `skip newlines`). |
+| `finish lambda expr` | 1159 | Builds `ECall "__lambda__"` with the parameters and the body last. | Append: `params :: [body_e]`. |
+| `parse tensor alloc dims` | 1092 | Reads the dimensions of `Tensor[E * d1 * d2]` as atoms up to `]`, a newline or `TokEof`. | Waits through `parse tensor alloc dims cont`. |
+| `parse tensor alloc dims cont` | 1087 | Reads the remaining dimensions, then puts this one in front. | Waits: `prepend expr` after the call. Depth: the number of dimensions. |
+| `is tensor alloc` | 1071 | True when the bracket starts with an element type followed by `*`: the element type of `tensor elem prefix` is not `TyUnknown`. |  |
+| `tensor alloc of` | 1104 | Reads the sizes and builds the allocation with the element type read. |  |
+| `finish tensor alloc` | 1082 | Builds the tensor of a written element type by `typed tensor made` (common/ast, ast.md), the one rule of the old tree that adapter A2 calls too; with `with v`, every element `v`. | 1.1.68.118: the rule moved to common/ast |
+| `finish tensor alloc with` | 1077 | Same with a given value: `typed tensor filled` (common/ast), `FTensorWith` or `FGtNew`. | Prepend: `[v] :: dims`. |
+| `finish tensor lit` | 1107 | Builds `ETensor elems`. | |
+| `parse postfix index` | 1435 | A name followed by an index bracket collects the indexes into `EIndex` (alternatives: no index gives the name alone; 1.1.12 joins `finish index expr`). A name that ends with `_` followed by `(` is a subscript on the name without the underscore. Then `check chained subscript`. | Put-back (same token) at line 2071. |
+| `check chained subscript` | 1430 | While `_ (` follows, parses one more subscript on the result. | |
+| `parse subscript paren` | 1422 | Inside `name_(`: a leading comma is a column slice; otherwise the first index and what follows. | |
+| `finish col slice expr` | 1405 | Builds `ECall ":tensor-col-slice:" [base, col]` and drops a `)`. | |
+| `parse subscript after first` | 1412 | After the first index: `, )` is a row slice (`:tensor-row-slice:`); `,` and more indexes an `EIndex` of several; `)` one index through `fuse index node`; anything else `EIndex base [idx1]`. | |
+| `finish multi subscript expr` | 1408 | Builds `EIndex` with the first index in front of the others. | Prepend: `[idx1] :: more_idxs`. |
+| `collect bracket indices` | 1394 | Reads each `[...]` group that follows and joins all their indexes into one list. | Tail calls through `collect bracket more`. |
+| `collect bracket more` | 1390 | Adds the indexes of one bracket and continues. | Joins two lists: `acc :: idxs`. |
+| `parse paren expr` | 1137 | After the first expression inside `(`: a comma makes a tuple; `)` is taken. A lowercase name alone in parentheses, `(end)`, is `ECall "__group__" [EVar end]`: an operand that is never a word of a name (ADR-0031 rule 3); the module pass keeps it and `norm expr` gives the name back. | |
+| `parse comma exprs` | 1028 | Reads the expressions of a list, tuple or tensor literal up to its closing `)` or `]` (comment: built in order with an accumulator; a literal of n elements costs n steps). Each item is read by `parse item expr` (FR-COMP-041 point 11). | |
+| `parse comma exprs cont` | 1019 | A comma reads the next expression; `)` or `]` ends and is taken; anything else ends. Each item is read by `parse item expr` (FR-COMP-041 point 11). | Tail call. Append: `acc :: [e]`. |
+| `finish list lit` | 1331 | Builds `EList elems`. | |
+| `finish tuple lit` | 1134 | Builds `ETuple` with the first expression in front. | Prepend: `[e1] :: es`. |
 
 ## Guards, ParPipes, Blocks & Where Clauses (lines 2149-2716)
 The body of a clause: guards (`TokPipe`), parallel branches (`TokDoublePipe`), `where` bindings (`TokDoublePipe ... -> name`), and blocks of statements (let, mut, tuple destructuring, index and subscript assignment, expression statements).
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `strip optional pipe dot` | 1090 | Drops a `TokPipeDot`, also one that follows newlines; gives True when it found one. Without one, gives the tokens after the first newline (alternatives on the tokens after `skip newlines`; 1.1.12 joins `strip pipe dot after nl`). | Holds the tokens twice (as they are, and after `skip newlines`). |
-| `finish otherwise guard` | 2404 | The guard block ends at its otherwise branch: drops an optional `TokPipeDot` after its body and reads no more guards (FR-COMP-038 Alternatives 11). | |
-| `finish otherwise after dot` | 2400 | Gives the list with one guard: `GuardBranch (EBool True) body`. | |
-| `split guard cond` | 1140 | Copies the tokens of a guard condition into `acc` up to `=`, a newline or `TokEof` at depth 0; gives (the condition tokens, the tokens from the stop token on). Depth counts `(` and `[`. | Put-back (same token) at lines 2171 to 2173; `rest` is all the tokens that are left. Append `acc :: [t]` for each token of the condition. Tail call. Runs once for each guard. |
-| `parse guard cond split` | 1135 | Parses the condition tokens as one expression. | Tokens of the condition that the expression does not use are dropped. |
-| `finish guard cond split` | 1132 | Gives the condition with the tokens after it. | |
-| `parse guards` | 2451 | Reads the guards of a clause: `TokPipe otherwise =` and its body ends the list; `TokPipe` reads a condition and a body; anything else ends. | Waits through `parse guards after dot`. |
-| `parse guard after cond` | 2440 | Takes the `=` when it is there and reads the body with `parse case body`. | |
-| `parse guards cont` | 2435 | Drops an optional `TokPipeDot` after the body. | |
-| `parse guards after dot` | 2427 | With a `TokPipeDot` the list ends with this guard; otherwise it reads the next guards and puts this one in front. | Waits: `prepend guard` after the call to `parse guards`. Depth: the number of guards. |
-| `prepend guard` | 2424 | Puts a guard in front of the list of a (list, tokens) pair. | Prepend: `[g] :: gs`. |
-| `finish guard expr` | 666 | Builds `EGuard guards`. | |
-| `line has equals` | 2130 | True when the line has `=` outside parentheses and brackets. | Walks the line. |
-| `line has equals depth` | 2111 | The walk of `line has equals`: counts `(`, `[` and index brackets; a `with` that starts a record update gives False. | Put-back (same token) at line 2248, in the guard. Tail call. |
+| `strip optional pipe dot` | 1202 | Drops a `TokPipeDot`, also one that follows newlines; gives True when it found one. Without one, gives the tokens after the first newline (alternatives on the tokens after `skip newlines`; 1.1.12 joins `strip pipe dot after nl`). | Holds the tokens twice (as they are, and after `skip newlines`). |
+| `finish otherwise guard` | 2436 | The guard block ends at its otherwise branch: drops an optional `TokPipeDot` after its body and reads no more guards (FR-COMP-038 Alternatives 11). | |
+| `finish otherwise after dot` | 2432 | Gives the list with one guard: `GuardBranch (EBool True) body`. | |
+| `split guard cond` | 1250 | Copies the tokens of a guard condition into `acc` up to `=`, a newline or `TokEof` at depth 0; gives (the condition tokens, the tokens from the stop token on). Depth counts `(` and `[`. | Put-back (same token) at lines 2171 to 2173; `rest` is all the tokens that are left. Append `acc :: [t]` for each token of the condition. Tail call. Runs once for each guard. |
+| `parse guard cond split` | 1245 | Parses the condition tokens as one expression. | Tokens of the condition that the expression does not use are dropped. |
+| `finish guard cond split` | 1242 | Gives the condition with the tokens after it. | |
+| `parse guards` | 2483 | Reads the guards of a clause: `TokPipe otherwise =` and its body ends the list; `TokPipe` reads a condition and a body; anything else ends. | Waits through `parse guards after dot`. |
+| `parse guard after cond` | 2472 | Takes the `=` when it is there and reads the body with `parse case body`. | |
+| `parse guards cont` | 2467 | Drops an optional `TokPipeDot` after the body. | |
+| `parse guards after dot` | 2459 | With a `TokPipeDot` the list ends with this guard; otherwise it reads the next guards and puts this one in front. | Waits: `prepend guard` after the call to `parse guards`. Depth: the number of guards. |
+| `prepend guard` | 2456 | Puts a guard in front of the list of a (list, tokens) pair. | Prepend: `[g] :: gs`. |
+| `finish guard expr` | 795 | Builds `EGuard guards`. | |
+| `line has equals` | 2163 | True when the line has `=` outside parentheses and brackets. | Walks the line. |
+| `line has equals depth` | 2144 | The walk of `line has equals`: counts `(`, `[` and index brackets; a `with` that starts a record update gives False. | Put-back (same token) at line 2248, in the guard. Tail call. |
 | `is echo expr` | 1726 | True for an expression that is done for its effect: `EEcho`, a pipe into a name, and calls of `send`, `send_to`, `send_through`, `stop`, `agent_flush`, `write_file`, `write_bytes`, `shell_exec`, `sys_mkdir`, `remove_file`, `remove_dir`, `rename_path`, `net_shutdown`, `net_option`, `sys_close`, `log`, `print`, `verify`, `ensure`, `report`. | |
 | `line followed by pipe` | 1751 | True when the line ends with a newline and the next token is `TokPipe` not followed by `otherwise`. False when the line has `=`, `->` or `=>`. | Walks the line. |
 | `next line has guard` | 1768 | Skips newlines and asks the function below. | |
 | `next line has guard clean` | 1762 | True when the next line starts with an identifier that does not begin a statement (`begins statement`, the registry), has no `_`, and the line is followed by a guard. | |
-| `line has arrow` | 855 | True when the line has `->`. | Walks the line. |
-| `line has fat arrow` | 2097 | True when the line has `=>` outside parentheses and brackets. | Walks the line. |
-| `line has fat arrow depth` | 2081 | The walk of `line has fat arrow`. | Tail call. |
-| `parse int indices` | 1919 | Reads integers and commas up to `]`; another token ends the list. | Waits (`prepend int` after the call). Depth: the number of integers. |
-| `prepend int` | 1900 | Puts an integer in front of the list of a (list, tokens) pair. | Prepend: `[n] :: ns`. |
-| `strip optional dpipe dot` | 1870 | Same as `strip optional pipe dot` for `TokDoublePipeDot` (1.1.12 joins `strip dpipe dot after nl`). | Holds the tokens twice. |
-| `parse pipe where binds` | 1968 | Skips newlines and reads one `where` binding when one follows. | Holds the tokens twice. Waits through `parse pipe where after dot`. |
-| `parse pipe where step` | 1963 | `TokDoublePipe` with `->` on the line: parses the expression. Otherwise gives no binding and the original tokens. | |
-| `parse pipe where target` | 1942 | Reads the target of a binding: `-> name[ints]`, `-> name`, or an expression that is already a pipe into a name or into `()` (bound to `_`). Gives a `WhereBind`. Otherwise no binding. | |
-| `parse pipe where indexed` | 1937 | Builds the binding with its integer indexes. | |
-| `parse pipe where after dot` | 1931 | With a `TokDoublePipeDot` the list ends; otherwise it reads the next bindings and puts this one in front. | Waits: `prepend where` after the call. Depth: the number of bindings. |
-| `prepend where` | 1928 | Puts a binding in front of the list of a (list, tokens) pair. | Prepend: `[wb] :: wbs`. |
-| `check trailing comma and where` | 1999 | A comma after the expression makes a tuple; then `check trailing where`. | |
-| `check trailing where` | 1994 | Looks past newlines for `where` bindings. | Holds the tokens twice. |
-| `check trailing where tok` | 1989 | `TokDoublePipe` with `->` on the line: reads the bindings and builds `EWhere`. Otherwise gives the body and the original tokens. | Put-back (same token) at line 2407. |
-| `finish where expr` | 1986 | Builds `EWhere body binds`. | |
-| `parse par pipe branches` | 1894 | Reads the branches that each start with `TokDoublePipe`. | Waits through `parse par pipe check`. |
-| `parse par pipe more` | 1889 | Drops an optional `TokDoublePipeDot` after a branch. | |
-| `parse par pipe after dot` | 1883 | With the dot the list ends; otherwise it looks past newlines for another branch. | Holds the tokens twice. |
-| `parse par pipe check` | 1877 | Another `TokDoublePipe` reads more branches and puts this one in front; otherwise the list ends with the original tokens. | Put-back (same token) at line 2432. Waits: `prepend expr` after the call. Depth: the number of branches. |
-| `finish par pipe` | 862 | Builds `EParPipe branches`. | |
-| `parse case body dpipe` | 2370 | A body that starts with `TokDoublePipe`: with `->` on the line, `where` bindings followed by a block; otherwise parallel branches. | Put-back (same token) at lines 2441 and 2442. |
-| `finish dpipe where block` | 2365 | Reads the block of statements that follows the bindings. | |
-| `wrap dpipe where stmts` | 2361 | Builds `EWhere (EBlock stmts) binds`. | |
+| `line has arrow` | 995 | True when the line has `->`. | Walks the line. |
+| `line has fat arrow` | 2130 | True when the line has `=>` outside parentheses and brackets. | Walks the line. |
+| `line has fat arrow depth` | 2114 | The walk of `line has fat arrow`. | Tail call. |
+| `parse int indices` | 1988 | Reads integers and commas up to `]`; another token ends the list. | Waits (`prepend int` after the call). Depth: the number of integers. |
+| `prepend int` | 1969 | Puts an integer in front of the list of a (list, tokens) pair. | Prepend: `[n] :: ns`. |
+| `strip optional dpipe dot` | 1939 | Same as `strip optional pipe dot` for `TokDoublePipeDot` (1.1.12 joins `strip dpipe dot after nl`). | Holds the tokens twice. |
+| `parse pipe where binds` | 2037 | Skips newlines and reads one `where` binding when one follows. | Holds the tokens twice. Waits through `parse pipe where after dot`. |
+| `parse pipe where step` | 2032 | `TokDoublePipe` with `->` on the line: parses the expression. Otherwise gives no binding and the original tokens. | |
+| `parse pipe where target` | 2011 | Reads the target of a binding: `-> name[ints]`, `-> name`, or an expression that is already a pipe into a name or into `()` (bound to `_`). Gives a `WhereBind`. Otherwise no binding. | |
+| `parse pipe where indexed` | 2006 | Builds the binding with its integer indexes. | |
+| `parse pipe where after dot` | 2000 | With a `TokDoublePipeDot` the list ends; otherwise it reads the next bindings and puts this one in front. | Waits: `prepend where` after the call. Depth: the number of bindings. |
+| `prepend where` | 1997 | Puts a binding in front of the list of a (list, tokens) pair. | Prepend: `[wb] :: wbs`. |
+| `check trailing comma and where` | 2064 | A comma after the expression makes a tuple; then `check trailing where`. | |
+| `check trailing where` | 2059 | Looks past newlines for `where` bindings. | Holds the tokens twice. |
+| `check trailing where tok` | 2054 | `TokDoublePipe` with `->` on the line: reads the bindings and builds `EWhere`. Otherwise gives the body and the original tokens. | Put-back (same token) at line 2407. |
+| `finish where expr` | 2051 | Builds `EWhere body binds`. | |
+| `parse par pipe branches` | 1963 | Reads the branches that each start with `TokDoublePipe`. | Waits through `parse par pipe check`. |
+| `parse par pipe more` | 1958 | Drops an optional `TokDoublePipeDot` after a branch. | |
+| `parse par pipe after dot` | 1952 | With the dot the list ends; otherwise it looks past newlines for another branch. | Holds the tokens twice. |
+| `parse par pipe check` | 1946 | Another `TokDoublePipe` reads more branches and puts this one in front; otherwise the list ends with the original tokens. | Put-back (same token) at line 2432. Waits: `prepend expr` after the call. Depth: the number of branches. |
+| `finish par pipe` | 1002 | Builds `EParPipe branches`. | |
+| `parse case body dpipe` | 2402 | A body that starts with `TokDoublePipe`: with `->` on the line, `where` bindings followed by a block; otherwise parallel branches. | Put-back (same token) at lines 2441 and 2442. |
+| `finish dpipe where block` | 2397 | Reads the block of statements that follows the bindings. | |
+| `wrap dpipe where stmts` | 2393 | Builds `EWhere (EBlock stmts) binds`. | |
 | `has unparenthesized fat arrow` | 2013 | True when the line is parameter names and then `=>`, with no `(` before. | |
-| `parse let rhs` | 2123 | Reads the right side of `name =`: after a newline, guards, parallel branches or an expression; `TokPipe` guards; `TokDoublePipe` parallel branches; a lambda without parentheses gives an `EError` and skips the line; otherwise an expression with an optional trailing tuple and `where`. | |
-| `parse let rhs newline` | 2005 | The newline case of `parse let rhs`. | Put-back (same token) at lines 2480 and 2482. |
-| `wrap subscript let rhs` | 2101 | A right side that is one subscript name becomes `ECall ":tensor-clone:"` of its base. | |
-| `collect ident lhs list` | 2159 | Reads `b, c =` into the list of names; gives (True, names, tokens after `=`), or False. | Append onto `acc`. Tail call. |
-| `build tup unpack stmts` | 2133 | Gives one `StmtMut v (tmp_(idx))` for each name, in front of the statements that follow. `_` binds nothing (comment: binding it as a variable named `_` stored it outside its own slot and released a value other variables still held). | Waits: `[StmtMut ...] :: (recursive call)`. Depth: the number of names. |
-| `finish tup destructure` | 2272 | Names the temporary `:tup-<first name>`, gives it the value with the number of names (`FTupleTaken`), and reads the rest of the block. | Waits for `parse block stmts safe`. |
-| `finish tup destructure more` | 2141 | Gives `StmtMut tmp rhs`, the unpack statements, then the rest of the block. | Prepend: `[StmtMut ...] :: (...)`. |
-| `parse tuple destructure stmt` | 2153 | With a list of names: a tuple destructuring. Without: the line is parsed again as an expression statement. | Put-back (other) at line 2521: `[TokIdent first_v, TokComma] :: orig_rest`; both tokens were taken by callers. |
-| `collect multi subscript lhs` | 2192 | Reads more targets `t_(idxs)` of a multiple subscript assignment. | |
-| `collect multi subscript one` | 2184 | Adds one target as `EIndexAssign t idxs EUnit`; a comma continues, `=` ends with True, anything else gives False. | Append onto `acc`. |
-| `build multi idx assign stmts` | 2200 | Gives one `StmtIndexAssign t idxs (tmp_(idx))` for each target, in front of the statements that follow. | Waits: `[Stmt...] :: (recursive call)`. Depth: the number of targets. |
-| `finish multi idx assign` | 2340 | `t_(i), u_(j) = e`: names the temporary `:idx-tup-<name>:`, gives it the value with the number of places (`FTupleTaken`, so a result of another size is said as for names, FINDINGS A177), and reads the rest of the block. | Waits for `parse block stmts safe`. |
-| `finish multi idx assign more` | 2207 | Gives `StmtMut tmp rhs`, the assignments, then the rest of the block. | Prepend: `[StmtMut ...] :: (...)`. |
-| `parse subscript col assign` | 2177 | `t_(, col) = value` gives a statement that calls `:tensor-set-col:`. Otherwise the line is parsed again as an expression statement. | Put-back (other) at line 2561: `[TokIdent raw_name, TokLParen] :: orig_rest`. |
-| `finish slice set stmt` | 2300 | Builds `StmtExpr (ESpine ts [EForm k [t, idx, value]])`, `k` the write of a row or of a column (ADR-0043), and reads the rest of the block; `ts` are the tokens of the statement from its name, so an error in it is said at its line (FINDINGS A172; up to 1.1.62 at the line of the declaration). | Waits: `prepend stmt` after `parse block stmts safe`. |
-| `finish field write stmt` | 2204 | Builds `StmtExpr (ESpine ts [EForm FFieldPut [s, field, value]])` for `s.f = e`, `ts` the tokens of the statement from its name, and reads the rest of the block; an error of the write is said at its line (FINDINGS A172). | Waits: `prepend stmt` after `parse block stmts safe`. |
-| `parse subscript assign after first` | 2233 | After the first index of `t_(`: `, ) =` sets a row (`:tensor-set-row:`); `,` and more indexes go on; `) =` is an index assignment; `) ,` starts several targets; anything else is parsed again as an expression statement. | Put-back (other) at line 2582. |
-| `parse subscript assign after idxs` | 2223 | After several indexes: `=` is an index assignment; a comma starts several targets; anything else is parsed again as an expression statement. | Put-back (other) at line 2592. Prepend: `[idx1] :: more_idxs`. |
-| `finish multi subscript lhs` | 2217 | With all the targets read: the multiple assignment. Otherwise the line is parsed again as an expression statement. | Put-back (other) at line 2598. |
-| `parse subscript assign stmt` | 2249 | Starts a subscript assignment: a leading comma is a column assignment; otherwise parses the first index. | Put-back (same token) at line 2602. The first index is parsed here and parsed again when a fallback reads the line as an expression. |
-| `parse block line ident` | 2262 | A line of a block that starts with a name. `name =` is a `StmtLet` (a `StmtMut` of the base for a subscript name). `name, ... =` is a tuple destructuring. `name_( ... =` is a subscript assignment. `name[ ... =` is an index assignment. A line with `=` or `=>` that fits none of these ends the block. Otherwise an expression statement. | Put-back (other) at lines 2622 and 2623: `[TokIdent name] :: rest`; `name` is a parameter and the token was taken by `parse block safe dispatch`. Line 2623 runs for each expression statement that starts with a name; `rest` is all the tokens that are left. Put-back (same token) at line 2620, twice. `line has equals rest` can run up to four times on one line. |
-| `parse block idx assign` | 2255 | `name[idxs] = value` gives an index assignment (the value is read with `parse expr`). Otherwise the line is parsed again as an expression statement. | Put-back (other) at line 2630: `[TokIdent name] :: orig_rest`. |
-| `finish idx assign stmt` | 2167 | Builds `StmtIndexAssign` (through `fuse scatter stmt`) and reads the rest of the block. | Waits: `prepend stmt` after `parse block stmts safe`. |
-| `finish let stmt` | 2106 | Builds `StmtLet v e` and reads the rest of the block. | Waits: `prepend stmt` after `parse block stmts safe`. Depth: the number of statements left in the block. |
-| `finish mut stmt` | 2037 | Builds `StmtMut v e` and reads the rest of the block. | Waits, as `finish let stmt`. |
-| `finish dpipe stmt` | 2309 | Gives the list with one `StmtExpr e`; the block ends there. | |
-| `finish expr stmt` | 1983 | When the expression is not an effect (`is echo expr`) and the next line has a guard, the block ends with this statement. Otherwise it reads the rest of the block. | Waits: `prepend stmt` after `parse block stmts safe`. `next line has guard` walks the next line. |
-| `parse block stmts safe` | 2356 | Skips newlines and reads the statements of a block. | Each statement is read by a call that waits for the rest of the block: the depth is the number of statements of the block. |
-| `parse block safe dispatch` | 2328 | Chooses by the first token. `TokPipeInBlock` (a `\|` that starts guards after lines of a block, from 1.1.11: FR-COMP-041 point 8) is read as guards that are one statement. The block ends at the end of the tokens, at `)`, `TokPipe`, `TokPipeDot`, `TokDoublePipeDot`, at the start of a top-level declaration, and at a line with `=>`. `TokDoublePipe` with `->` on the line is one statement. `mut name =` is a `StmtMut`. A name goes to `parse block line ident`; `fn`, `op`, `type`, `with` that do not start a declaration or a `with` block are treated as names. Anything else is an expression statement. | Put-back (same token) at lines 2662 to 2665, 2667, 2672 (twice), 2675, 2678, 2681, 2684 (twice); `rest` is all the tokens that are left. Lines 2676, 2679, 2682, 2685 give a keyword as a name to `parse block line ident`, which then puts `TokIdent "fn"` (or `op`, `type`, `with`) in front: not the token that was taken. |
-| `prepend stmt` | 1973 | Puts a statement in front of the list of a (list, tokens) pair. | Prepend: `[s] :: ss`. |
-| `parse case body` | 2388 | Reads the body of a clause: after a newline, guards, a `TokDoublePipe` body or a block; `TokPipe` guards; `TokDoublePipe` a parallel or `where` body; otherwise an expression with an optional trailing tuple and `where`. | Put-back (same token) at lines 2698 and 2700. Holds the tokens twice at lines 2695-2696. |
-| `parse case body newline` | 2379 | The newline case of `parse case body`; a block gives `EBlock`. | Put-back (same token) at lines 2707 and 2709. |
-| `finish block body` | 2376 | Builds `EBlock stmts`. | |
+| `parse let rhs` | 2078 | Reads the right side of `name =`: after a newline, guards, parallel branches or an expression; `TokPipe` guards; `TokDoublePipe` parallel branches; a lambda without parentheses gives an `EError` and skips the line; otherwise an expression with an optional trailing tuple and `where`. | |
+| `parse let rhs newline` | 2070 | The newline case of `parse let rhs`. | Put-back (same token) at lines 2480 and 2482. |
+| `wrap subscript let rhs` | 2134 | A right side that is one subscript name becomes `ECall ":tensor-clone:"` of its base. | |
+| `collect ident lhs list` | 2192 | Reads `b, c =` into the list of names; gives (True, names, tokens after `=`), or False. | Append onto `acc`. Tail call. |
+| `build tup unpack stmts` | 2166 | Gives one `StmtMut v (tmp_(idx))` for each name, in front of the statements that follow. `_` binds nothing (comment: binding it as a variable named `_` stored it outside its own slot and released a value other variables still held). | Waits: `[StmtMut ...] :: (recursive call)`. Depth: the number of names. |
+| `finish tup destructure` | 2178 | Names the temporary `:tup-<first name>`, gives it the value with the number of names (`FTupleTaken`), and reads the rest of the block. | Waits for `parse block stmts safe`. |
+| `finish tup destructure more` | 2174 | Gives `StmtMut tmp rhs`, the unpack statements, then the rest of the block. | Prepend: `[StmtMut ...] :: (...)`. |
+| `parse tuple destructure stmt` | 2186 | With a list of names: a tuple destructuring. Without: the line is parsed again as an expression statement. | Put-back (other) at line 2521: `[TokIdent first_v, TokComma] :: orig_rest`; both tokens were taken by callers. |
+| `collect multi subscript lhs` | 2225 | Reads more targets `t_(idxs)` of a multiple subscript assignment. | |
+| `collect multi subscript one` | 2217 | Adds one target as `EIndexAssign t idxs EUnit`; a comma continues, `=` ends with True, anything else gives False. | Append onto `acc`. |
+| `build multi idx assign stmts` | 2233 | Gives one `StmtIndexAssign t idxs (tmp_(idx))` for each target, in front of the statements that follow. | Waits: `[Stmt...] :: (recursive call)`. Depth: the number of targets. |
+| `finish multi idx assign` | 2244 | `t_(i), u_(j) = e`: names the temporary `:idx-tup-<name>:`, gives it the value with the number of places (`FTupleTaken`, so a result of another size is said as for names, FINDINGS A177), and reads the rest of the block. | Waits for `parse block stmts safe`. |
+| `finish multi idx assign more` | 2240 | Gives `StmtMut tmp rhs`, the assignments, then the rest of the block. | Prepend: `[StmtMut ...] :: (...)`. |
+| `parse subscript col assign` | 2210 | `t_(, col) = value` gives a statement that calls `:tensor-set-col:`. Otherwise the line is parsed again as an expression statement. | Put-back (other) at line 2561: `[TokIdent raw_name, TokLParen] :: orig_rest`. |
+| `finish slice set stmt` | 2205 | Builds `StmtExpr (ESpine ts [EForm k [t, idx, value]])`, `k` the write of a row or of a column (ADR-0043), and reads the rest of the block; `ts` are the tokens of the statement from its name, so an error in it is said at its line (FINDINGS A172; up to 1.1.62 at the line of the declaration). | Waits: `prepend stmt` after `parse block stmts safe`. |
+| `finish field write stmt` | 2109 | Builds `StmtExpr (ESpine ts [EForm FFieldPut [s, field, value]])` for `s.f = e`, `ts` the tokens of the statement from its name, and reads the rest of the block; an error of the write is said at its line (FINDINGS A172). | Waits: `prepend stmt` after `parse block stmts safe`. |
+| `parse subscript assign after first` | 2266 | After the first index of `t_(`: `, ) =` sets a row (`:tensor-set-row:`); `,` and more indexes go on; `) =` is an index assignment; `) ,` starts several targets; anything else is parsed again as an expression statement. | Put-back (other) at line 2582. |
+| `parse subscript assign after idxs` | 2256 | After several indexes: `=` is an index assignment; a comma starts several targets; anything else is parsed again as an expression statement. | Put-back (other) at line 2592. Prepend: `[idx1] :: more_idxs`. |
+| `finish multi subscript lhs` | 2250 | With all the targets read: the multiple assignment. Otherwise the line is parsed again as an expression statement. | Put-back (other) at line 2598. |
+| `parse subscript assign stmt` | 2282 | Starts a subscript assignment: a leading comma is a column assignment; otherwise parses the first index. | Put-back (same token) at line 2602. The first index is parsed here and parsed again when a fallback reads the line as an expression. |
+| `parse block line ident` | 2295 | A line of a block that starts with a name. `name =` is a `StmtLet` (a `StmtMut` of the base for a subscript name). `name, ... =` is a tuple destructuring. `name_( ... =` is a subscript assignment. `name[ ... =` is an index assignment. A line with `=` or `=>` that fits none of these ends the block. Otherwise an expression statement. | Put-back (other) at lines 2622 and 2623: `[TokIdent name] :: rest`; `name` is a parameter and the token was taken by `parse block safe dispatch`. Line 2623 runs for each expression statement that starts with a name; `rest` is all the tokens that are left. Put-back (same token) at line 2620, twice. `line has equals rest` can run up to four times on one line. |
+| `parse block idx assign` | 2288 | `name[idxs] = value` gives an index assignment (the value is read with `parse expr`). Otherwise the line is parsed again as an expression statement. | Put-back (other) at line 2630: `[TokIdent name] :: orig_rest`. |
+| `finish idx assign stmt` | 2200 | Builds `StmtIndexAssign` (through `fuse scatter stmt`) and reads the rest of the block. | Waits: `prepend stmt` after `parse block stmts safe`. |
+| `finish let stmt` | 2139 | Builds `StmtLet v e` and reads the rest of the block. | Waits: `prepend stmt` after `parse block stmts safe`. Depth: the number of statements left in the block. |
+| `finish mut stmt` | 2094 | Builds `StmtMut v e` and reads the rest of the block. | Waits, as `finish let stmt`. |
+| `finish dpipe stmt` | 2342 | Gives the list with one `StmtExpr e`; the block ends there. | |
+| `finish expr stmt` | 2048 | When the expression is not an effect (`is echo expr`) and the next line has a guard, the block ends with this statement. Otherwise it reads the rest of the block. | Waits: `prepend stmt` after `parse block stmts safe`. `next line has guard` walks the next line. |
+| `parse block stmts safe` | 2388 | Skips newlines and reads the statements of a block. | Each statement is read by a call that waits for the rest of the block: the depth is the number of statements of the block. |
+| `parse block safe dispatch` | 2361 | Chooses by the first token. `TokPipeInBlock` (a `\|` that starts guards after lines of a block, from 1.1.11: FR-COMP-041 point 8) is read as guards that are one statement. The block ends at the end of the tokens, at `)`, `TokPipe`, `TokPipeDot`, `TokDoublePipeDot`, at the start of a top-level declaration, and at a line with `=>`. `TokDoublePipe` with `->` on the line is one statement. `mut name =` is a `StmtMut`. A name goes to `parse block line ident`; `fn`, `op`, `type`, `with` that do not start a declaration or a `with` block are treated as names. Anything else is an expression statement. | Put-back (same token) at lines 2662 to 2665, 2667, 2672 (twice), 2675, 2678, 2681, 2684 (twice); `rest` is all the tokens that are left. Lines 2676, 2679, 2682, 2685 give a keyword as a name to `parse block line ident`, which then puts `TokIdent "fn"` (or `op`, `type`, `with`) in front: not the token that was taken. |
+| `prepend stmt` | 2042 | Puts a statement in front of the list of a (list, tokens) pair. | Prepend: `[s] :: ss`. |
+| `parse case body` | 2420 | Reads the body of a clause: after a newline, guards, a `TokDoublePipe` body or a block; `TokPipe` guards; `TokDoublePipe` a parallel or `where` body; otherwise an expression with an optional trailing tuple and `where`. | Put-back (same token) at lines 2698 and 2700. Holds the tokens twice at lines 2695-2696. |
+| `parse case body newline` | 2411 | The newline case of `parse case body`; a block gives `EBlock`. | Put-back (same token) at lines 2707 and 2709. |
+| `finish block body` | 2408 | Builds `EBlock stmts`. | |
 
 ## Guards with `=>` and pattern alternatives (FR-COMP-038, ADR-0025)
 A guard is `| condition => result`. `split guard cond` stops the condition at the first `=` or `=>` outside parentheses; a lambda inside a condition is always in parentheses, so its `=>` is never taken. A guard written with `=` is read the same way (`old guard body`), and its result becomes an `EError` with the message of FR-COMP-038, so the parser goes on after it. `old guards allowed` is the switch of the first step of 1.1.0: it was `True` only in the compiler that read the sources still written with `=`.
@@ -413,52 +413,52 @@ The clauses of a function and the `fn ::` declaration. `parse bare decl` is not 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
 | `parse fn case for` | 2311 | Drops the first token (the name of the clause) and parses the clause. The name parameter is not used. | |
-| `parse fn case from` | 2499 | Parses a clause whose name token has been read: its patterns, then guards or `=` and the body (comment: callers that have just matched the name token call this with the tokens after it; no token is put back). | |
+| `parse fn case from` | 2553 | Parses a clause whose name token has been read: its patterns, then guards or `=` and the body (comment: callers that have just matched the name token call this with the tokens after it; no token is put back). | |
 | `parse fn case after pats`, `clause patterns`, `grouped name`, `grouped pattern`, `parse fn case after clause` | 2613 | The patterns of a clause, from the reader by the name (`parse fn case from`) and from the reader by the template (`parse op cases step`): one name in parentheses that is the whole list, `(s)`, is a sequence binding (`PatSeqBind`); anywhere else, inside any pattern, it is that name (`grouped name`); an alternative takes one value, so a name in parentheses in its pattern is that name (`grouped pattern`, `parse alternative list`). Up to 1.1.61 every name in parentheses was a sequence (FINDINGS A169). | |
-| `parse fn case after pats` | 2486 | After the patterns: a newline and `TokPipe` is a syntax error (the guards must come after `=`, FR-COMP-003; the guards are read and dropped); `=` reads guards or a body; anything else gives a clause with no guard and `EUnit`. | Put-back (same token) at line 2732 (`[TokPipe] :: rest` after `TokNewline:TokPipe`). Holds the tokens twice at line 2735. |
-| `parse fn case after eq` | 2478 | After `=`: `TokPipe` past the newlines reads guards; otherwise the body with `parse case body`. | Put-back (same token) at line 2740. |
-| `finish guards without equals case` | 2468 | Reads the guards that came after a clause head with no `=` and gives a clause whose body is a syntax error: `a guard must come after '=': write `name patterns =` and then the guards on the lines below (FR-COMP-003)`. The guards are read so the parser goes on after them. | Since 1.0.99 (before, the guards were accepted). |
-| `guard without equals message` | 2463 | Gives the text of the error for a guard that does not come after `=`. | Since 1.0.99. |
-| `name guard error` | 7060 | Adds `(in the function 'NAME')` to that error in the clause that has it, so that it can be found. | Since 1.0.99. |
-| `finish guarded case` | 2472 | Builds `FnCase pats guards EUnit`. | |
-| `finish body case` | 2475 | Builds `FnCase pats [] body`. | |
-| `parse fn cases` | 7074 | Reads the clauses of one function, in order (comment: built with an accumulator; n clauses cost n steps). | |
-| `parse fn cases check` | 7068 | A clause starts when the next token is an identifier whose encoded text equals the function name (or the keyword token for the names `fn`, `op`, `type`, `with`). Otherwise the clauses end. | Put-back (same token) at lines 2759, 2761 and 2764 (the last two in guards); `rest` is all the tokens that are left. `encode literal underscores` runs for each clause. |
-| `parse fn cases cont` | 7065 | Adds the clause to `acc`, skips newlines and continues. | Tail call. Append: `acc :: [c]`. |
-| `parse fn decl` | 7216 | `fn ::` goes to `parse bare decl`. Any other start gives `FnDef "unknown" [] "()" []` and drops one token. | |
-| `parse fn decl ret` | 301 | After the parameter types: `=>` or `->` reads the result types; without one the result is `TyUnit`. |  |
-| `parse fn decl cases` | 296 | Reads the clauses of the function. |  |
-| `finish fn def` | 274 | Builds `FnDef name params ret cases`, its types values (`RType`, FINDINGS E38). |  |
+| `parse fn case after pats` | 2522 | After the patterns: a newline and `TokPipe` is a syntax error (the guards must come after `=`, FR-COMP-003; the guards are read and dropped); `=` reads guards or a body; anything else gives a clause with no guard and `EUnit`. | Put-back (same token) at line 2732 (`[TokPipe] :: rest` after `TokNewline:TokPipe`). Holds the tokens twice at line 2735. |
+| `parse fn case after eq` | 2510 | After `=`: `TokPipe` past the newlines reads guards; otherwise the body with `parse case body`. | Put-back (same token) at line 2740. |
+| `finish guards without equals case` | 2500 | Reads the guards that came after a clause head with no `=` and gives a clause whose body is a syntax error: `a guard must come after '=': write `name patterns =` and then the guards on the lines below (FR-COMP-003)`. The guards are read so the parser goes on after them. | Since 1.0.99 (before, the guards were accepted). |
+| `guard without equals message` | 2495 | Gives the text of the error for a guard that does not come after `=`. | Since 1.0.99. |
+| `name guard error` | 2731 | Adds `(in the function 'NAME')` to that error in the clause that has it, so that it can be found. | Since 1.0.99. |
+| `finish guarded case` | 2504 | Builds `FnCase pats guards EUnit`. | |
+| `finish body case` | 2507 | Builds `FnCase pats [] body`. | |
+| `parse fn cases` | 2745 | Reads the clauses of one function, in order (comment: built with an accumulator; n clauses cost n steps). | |
+| `parse fn cases check` | 2739 | A clause starts when the next token is an identifier whose encoded text equals the function name (or the keyword token for the names `fn`, `op`, `type`, `with`). Otherwise the clauses end. | Put-back (same token) at lines 2759, 2761 and 2764 (the last two in guards); `rest` is all the tokens that are left. `encode literal underscores` runs for each clause. |
+| `parse fn cases cont` | 2736 | Adds the clause to `acc`, skips newlines and continues. | Tail call. Append: `acc :: [c]`. |
+| `parse fn decl` | 2767 | `fn ::` goes to `parse bare decl`. Any other start gives `FnDef "unknown" [] "()" []` and drops one token. | |
+| `parse fn decl ret` | 2757 | After the parameter types: `=>` or `->` reads the result types; without one the result is `TyUnit`. |  |
+| `parse fn decl cases` | 2752 | Reads the clauses of the function. |  |
+| `finish fn def` | 2748 | Builds `FnDef name params ret cases`, its types values (`RType`, FINDINGS E38). |  |
 
 ## Custom Operators (`op :: ...`) (lines 2800-2900)
 The header of an operator declaration (words and type slots) and the match of its clauses against that template. The section goes on after line 2900. `skip true slots` and `try parse op pat` are not in this range.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `join words underscore` | 7112 | Joins the words with `_`; gives `op` for no word. | Waits: `w + "_" + (recursive call)`. Depth: the number of words. |
-| `scan op header` | 7028 | Reads the header of an operator up to the end of the line, `=>` or `->`: a lower-case name, or a token whose `op header word` is not empty, is a word (a False slot); an upper-case name, `(` or `[` starts a type. Up to 1.1.35 it had one alternative for each keyword and sign. | Put-back (same token) at lines 2818, 2857, 2859, to parse a type; `rest` is all the tokens that are left. Append onto `words` and `tmpl`. Tail calls through `scan op type slot`. |
-| `scan op type slot` | 243 | Adds a parameter type (a value) and a True slot and continues the scan. | Append onto `params` and `tmpl`. |
-| `match op keyword` | 7127 | True when the token is the given word: an identifier by its encoded text, any other token by `op header word`, the rule the header is read with (1.1.36, FINDINGS E21). | |
-| `op header word` | 7134 | The word of an `op ::` template a token is when it is not a name: its text (`token text`) when that is a keyword of lower-case letters or a sign a program may overload (`is overloadable operator`), else "". | |
-| `try parse op template` | 7165 | Matches the tokens of a clause against the slots and the words of an operator: a True slot reads a pattern, a word must match its token (not followed by `::`). Gives (True, patterns, tokens) when the template is used up, or at `=` or at a newline and `TokPipe` with no word left. Gives False when a pattern slot meets the start of a top-level declaration. | The body goes on after line 2900; only the clauses up to line 2900 are described. Put-back (same token) at lines 2891 and 2892. `pat list count pats` walks the patterns at line 2894. |
+| `join words underscore` | 2570 | Joins the words with `_`; gives `op` for no word. | Waits: `w + "_" + (recursive call)`. Depth: the number of words. |
+| `scan op header` | 2687 | Reads the header of an operator up to the end of the line, `=>` or `->`: a lower-case name, or a token whose `op header word` is not empty, is a word (a False slot); an upper-case name, `(` or `[` starts a type. Up to 1.1.35 it had one alternative for each keyword and sign. | Put-back (same token) at lines 2818, 2857, 2859, to parse a type; `rest` is all the tokens that are left. Append onto `words` and `tmpl`. Tail calls through `scan op type slot`. |
+| `scan op type slot` | 2683 | Adds a parameter type (a value) and a True slot and continues the scan. | Append onto `params` and `tmpl`. |
+| `match op keyword` | 2585 | True when the token is the given word: an identifier by its encoded text, any other token by `op header word`, the rule the header is read with (1.1.36, FINDINGS E21). | |
+| `op header word` | 2591 | The word of an `op ::` template a token is when it is not a name: its text (`token text`) when that is a keyword of lower-case letters or a sign a program may overload (`is overloadable operator`), else "". | |
+| `try parse op template` | 2622 | Matches the tokens of a clause against the slots and the words of an operator: a True slot reads a pattern, a word must match its token (not followed by `::`). Gives (True, patterns, tokens) when the template is used up, or at `=` or at a newline and `TokPipe` with no word left. Gives False when a pattern slot meets the start of a top-level declaration. | The body goes on after line 2900; only the clauses up to line 2900 are described. Put-back (same token) at lines 2891 and 2892. `pat list count pats` walks the patterns at line 2894. |
 
 ## Custom Operators (`op :: ...`) (lines 2800-2976; this part starts at line 2904)
 Reads an `op ::` declaration, and a declaration without a keyword: the header (words and type slots), then the clauses. The template is a `[Bool]` list: `True` is a pattern slot, `False` is a word of the name.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `skip true slots` | 7155 | Takes a template list. Drops the `True` items at its front and gives the rest. | |
-| `try parse op pat` | 7159 | Takes the pattern that `parse pattern` gave and the tokens after it. Adds the pattern to `pats` and goes on with `try parse op template`. After a `PatSeqBind` it first drops the next `True` slots. | Appends to an accumulator (`pats :: [pat]`). Tail call, mutual with `try parse op template` (line 2889). |
-| `parse op cases` | 7186 | Reads the clauses of one operator, in order. Skips newlines and starts `parse op cases next` with an empty accumulator (as `parse fn cases` does). | |
-| `parse op cases next` | 7181 | Tries the template on the tokens with `try parse op template` and gives the result to `parse op cases step`. | The token list `clean` goes to the template and is also kept for the step: it has two holders while the template is tried. |
-| `parse op cases step` | 7120 | Template failed: gives the clauses read so far and the tokens as they were before the try. Template matched: reads the rest of the clause with `parse fn case after pats`. | |
-| `parse op cases cont` | 7117 | Adds the clause to the accumulator, skips newlines, and loops to `parse op cases next`. | Appends to an accumulator (`acc :: [c]`). Tail call: the loop `next` → `step` → `cont` does not wait. |
-| `parse op decl` | 7254 | Parses an `op ::` declaration. Drops `op ::` when present, reads the header with `scan op header`, and ends with `finish op header`. | |
-| `is prefix fn tmpl` | 7051 | True when the template starts with a word (`False`) and the header has exactly one word, which is a lower identifier. | |
-| `parse bare decl` | 7211 | Parses a declaration that has no keyword. Scans the header and gives the tokens and the header to `dispatch bare decl`. | `ts` goes to `scan op header` and to `dispatch bare decl`: two holders while the header is scanned (`scan op header` puts tokens back, see the lists document, section 4). |
-| `dispatch bare decl` | 7205 | When the header has the form of a function with one word (an identifier, or `fn`, `op`, `type`, `with` used as a name), parses it as a function: `parse fn decl ret name (parse param types rest)`. An identifier name goes through `encode literal underscores`. In every other case: `finish op header`. | The header is read twice in the function case: once by `scan op header`, once by `parse param types`. |
-| `finish op header` | 7359 | Header without words: gives a `FnDef` without a name and skips to the newline; `parse chunk fn` does not reach it, because a declaration without a name is read by `parse items unnamed` (`decl named`). Header with words: joins the words (`join words underscore`), reads the return types, and calls `finish op decl`. | |
-| `finish op decl` | 3580 | Reads the clauses with `parse op cases` and builds the `FnDef` with `finish fn def`. |  |
+| `skip true slots` | 2612 | Takes a template list. Drops the `True` items at its front and gives the rest. | |
+| `try parse op pat` | 2616 | Takes the pattern that `parse pattern` gave and the tokens after it. Adds the pattern to `pats` and goes on with `try parse op template`. After a `PatSeqBind` it first drops the next `True` slots. | Appends to an accumulator (`pats :: [pat]`). Tail call, mutual with `try parse op template` (line 2889). |
+| `parse op cases` | 2643 | Reads the clauses of one operator, in order. Skips newlines and starts `parse op cases next` with an empty accumulator (as `parse fn cases` does). | |
+| `parse op cases next` | 2638 | Tries the template on the tokens with `try parse op template` and gives the result to `parse op cases step`. | The token list `clean` goes to the template and is also kept for the step: it has two holders while the template is tried. |
+| `parse op cases step` | 2578 | Template failed: gives the clauses read so far and the tokens as they were before the try. Template matched: reads the rest of the clause with `parse fn case after pats`. | |
+| `parse op cases cont` | 2575 | Adds the clause to the accumulator, skips newlines, and loops to `parse op cases next`. | Appends to an accumulator (`acc :: [c]`). Tail call: the loop `next` → `step` → `cont` does not wait. |
+| `parse op decl` | 2829 | Parses an `op ::` declaration. Drops `op ::` when present, reads the header with `scan op header`, and ends with `finish op header`. | |
+| `is prefix fn tmpl` | 2708 | True when the template starts with a word (`False`) and the header has exactly one word, which is a lower identifier. | |
+| `parse bare decl` | 2667 | Parses a declaration that has no keyword. Scans the header and gives the tokens and the header to `dispatch bare decl`. | `ts` goes to `scan op header` and to `dispatch bare decl`: two holders while the header is scanned (`scan op header` puts tokens back, see the lists document, section 4). |
+| `dispatch bare decl` | 2661 | When the header has the form of a function with one word (an identifier, or `fn`, `op`, `type`, `with` used as a name), parses it as a function: `parse fn decl ret name (parse param types rest)`. An identifier name goes through `encode literal underscores`. In every other case: `finish op header`. | The header is read twice in the function case: once by `scan op header`, once by `parse param types`. |
+| `finish op header` | 2654 | Header without words: gives a `FnDef` without a name and skips to the newline; `parse chunk fn` does not reach it, because a declaration without a name is read by `parse items unnamed` (`decl named`). Header with words: joins the words (`join words underscore`), reads the return types, and calls `finish op decl`. | |
+| `finish op decl` | 2646 | Reads the clauses with `parse op cases` and builds the `FnDef` with `finish fn def`. |  |
 
 ## Hardware MMIO Blocks (`hardware :: Name @ 0x...`) (lines 2977-2987)
 `hardware ::` was removed in 1.0.52: it only gave names to numbers, which functions that give a number do. The word stays known so that the build says so.
@@ -466,33 +466,33 @@ Reads an `op ::` declaration, and a declaration without a keyword: the header (w
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
 | `prepend fndef` | 2317 | Takes a `FnDef` and a pair (list of `FnDef`, tokens). Puts the `FnDef` in front of the list. | Put-back: `[f] :: fs` (a list of declarations from a parameter). |
-| `skip hardware fields` | 7276 | Skips newlines and the lines that start with a name and `:`; gives the tokens from the first other line. | Tail call. |
+| `skip hardware fields` | 2842 | Skips newlines and the lines that start with a name and `:`; gives the tokens from the first other line. | Tail call. |
 
 ## Type Declarations (Sum Variants & Product Record Fields) (lines 2988-3165)
 Reads `type Name Params = ...`: a sum type (variants separated by `|`) or a record (fields with types). Long names of type parameters are replaced by letters.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `parse variants` | 7561 | Reads the variants of a sum type and gives `VariantsRead` with them, or `VariantsUnread` with the error that stopped it (ADR-0042 point 4). A newline followed by `\|` goes on with the variants, as a newline followed by a field goes on with a record (`parse record fields`); any other newline ends the list (it is taken). Up to 1.1.68.21 every newline ended it (FINDINGS E51). `TokEof` ends it and stays. `\|` is skipped. An identifier is a constructor: its arguments are read, then `parse variants cont`. Any other token is the error, at its place; the rest of the line is not read (FR-COMP-041 point 11; up to 1.1.48 the rest of the line was dropped without a word, FINDINGS A147; up to 1.1.57 the error was a variant `__syntax_error__`). | Put-back: `[TokEof] :: rest`, same item (the rest is the token list of the program). Waits through `parse variants cont`: depth = number of variants. |
-| `parse variant args` | 7360 | Reads the argument types of one variant. Stops at `\|`, newline or `TokEof` (each stays) or at the end. Else reads one type with `parse type tok` and goes on in `parse variant args cont`. | Put-back, three clauses: `[TokPipe] :: rest`, `[TokNewline] :: rest`, `[TokEof] :: rest`, same item each (the rest is the token list of the program). |
-| `parse variant args cont` | 3755 | Reads the other arguments and puts the type just read in front (`prepend type`). | Waits: the join runs after `parse variant args` returns. Depth = number of arguments. |
-| `prepend type` | 3760 | Puts a type in front of the list of a (types, tokens) pair. | Prepend: `[t] :: xs`. |
-| `norm variant args` | 3776 | A variant without arguments whose constructor has the name of a primitive type gets that name (`TyVar`) as its one argument. Other variants are not changed. |  |
-| `parse variants cont` | 7378 | Reads the other variants and puts `TypeVariant ctor args` in front (`prepend variant`). | Waits: the join runs after `parse variants` returns. Depth = number of variants. |
-| `prepend variant` | 7369 | Puts a variant in front of the list of a pair (variants, tokens). | Put-back: `[v] :: vs` (short list). |
-| `strip optional colon` | 7432 | Drops a `TokColon` at the front of the tokens. | |
-| `parse field type more` | 3809 | Goes on with a field type that has more parts. When the next token is an upper identifier not followed by `:`, or `[`, or `(`, it reads one more type (`parse type tok`) and adds it in `parse field type step`. Else it ends: one type is itself, several the tuple of them (`type group`). | Put-back, four places: `[TokIdent s] :: rest` (twice), `[TokLBracket] :: rest`, `[TokLParen] :: rest`. Same item each, but the list pattern is inside a tuple pattern; unclear whether FR-COMP-024 covers that form. The rest is the token list of the program. |
-| `parse field type step` | 3803 | Adds the type read to the types of the field and goes back to `parse field type more`. |  |
-| `parse field type tok` | 3823 | Reads the first type of a field and gives it to `parse field type more`. |  |
-| `parse record fields` | 7436 | Reads the fields of a record: `name : type` after a newline, or `name type` with an optional colon. `type` and `with` can be field names. Commas are skipped. A newline that no field follows ends the list. `TokEof` ends it and stays. Any other token ends it and skips to the newline. | Put-back: `[TokEof] :: rest`, same item (token list of the program). Waits through `parse record fields cont`: depth = number of fields. |
-| `parse record fields cont` | 7429 | Reads the other fields and puts `TypeField fname fty` in front (`prepend field`). | Waits: the join runs after `parse record fields` returns. |
-| `prepend field` | 7420 | Puts a field in front of the list of a pair (fields, tokens). | Put-back: `[f] :: fs` (short list). |
-| `collect type decl params` | 7462 | Collects the upper identifiers after the type name, up to `=`. Gives the parameters and the tokens from `=` on. | Put-back: `[TokEquals] :: rest`, same item (token list of the program). Appends to an accumulator (`acc :: [p]`). |
-| `apply tparams to tdef` | 7347 | No parameters: gives the pair (type, tokens) as it is. Else the declaration with the parameters written, lettered by `params lettered` (common/ast, ast.md), the rule adapter A2 reads too. | 1.1.68.119: the rule moved to common/ast |
-| `parse type decl after params` | 7451 | Reads the part after the name and the parameters. `=` then a newline: skips the newlines and tries again. `=` then an upper identifier: a sum type. `=` then a lower identifier, `type` or `with`: a record. Anything else: `TypeDef "Unknown" [] []` and skip to the newline. | Put-back, new list: `[TokEquals] :: (skip newlines rest)` is not the matched list (the newlines are gone), so `::` runs on the rest of the token list of the program. Put-back, same item: `[TokIdent first_w] :: rest` (twice), `[TokType] :: rest`, `[TokWith] :: rest`; the list pattern is inside a tuple pattern. |
-| `parse type decl` | 7468 | `type Name ...`: collects the parameters and calls `parse type decl after params`. Any other start: `TypeDef "Unknown" [] []` and skip to the newline. No tokens: `Unknown` and `[]`. | |
-| `finish sum type` | 7352 | Builds `TypeDef name variants []` from a pair (variants, tokens). | |
-| `finish record type` | 7395 | Builds `TypeDef name [] fields` from a pair (fields, tokens). | |
+| `parse variants` | 2919 | Reads the variants of a sum type and gives `VariantsRead` with them, or `VariantsUnread` with the error that stopped it (ADR-0042 point 4). A newline followed by `\|` goes on with the variants, as a newline followed by a field goes on with a record (`parse record fields`); any other newline ends the list (it is taken). Up to 1.1.68.21 every newline ended it (FINDINGS E51). `TokEof` ends it and stays. `\|` is skipped. An identifier is a constructor: its arguments are read, then `parse variants cont`. Any other token is the error, at its place; the rest of the line is not read (FR-COMP-041 point 11; up to 1.1.48 the rest of the line was dropped without a word, FINDINGS A147; up to 1.1.57 the error was a variant `__syntax_error__`). | Put-back: `[TokEof] :: rest`, same item (the rest is the token list of the program). Waits through `parse variants cont`: depth = number of variants. |
+| `parse variant args` | 2890 | Reads the argument types of one variant. Stops at `\|`, newline or `TokEof` (each stays) or at the end. Else reads one type with `parse type tok` and goes on in `parse variant args cont`. | Put-back, three clauses: `[TokPipe] :: rest`, `[TokNewline] :: rest`, `[TokEof] :: rest`, same item each (the rest is the token list of the program). |
+| `parse variant args cont` | 2882 | Reads the other arguments and puts the type just read in front (`prepend type`). | Waits: the join runs after `parse variant args` returns. Depth = number of arguments. |
+| `prepend type` | 2887 | Puts a type in front of the list of a (types, tokens) pair. | Prepend: `[t] :: xs`. |
+| `norm variant args` | 2903 | A variant without arguments whose constructor has the name of a primitive type gets that name (`TyVar`) as its one argument. Other variants are not changed. |  |
+| `parse variants cont` | 2909 | Reads the other variants and puts `TypeVariant ctor args` in front (`prepend variant`). | Waits: the join runs after `parse variants` returns. Depth = number of variants. |
+| `prepend variant` | 2899 | Puts a variant in front of the list of a pair (variants, tokens). | Put-back: `[v] :: vs` (short list). |
+| `strip optional colon` | 2973 | Drops a `TokColon` at the front of the tokens. | |
+| `parse field type more` | 2941 | Goes on with a field type that has more parts. When the next token is an upper identifier not followed by `:`, or `[`, or `(`, it reads one more type (`parse type tok`) and adds it in `parse field type step`. Else it ends: one type is itself, several the tuple of them (`type group`). | Put-back, four places: `[TokIdent s] :: rest` (twice), `[TokLBracket] :: rest`, `[TokLParen] :: rest`. Same item each, but the list pattern is inside a tuple pattern; unclear whether FR-COMP-024 covers that form. The rest is the token list of the program. |
+| `parse field type step` | 2935 | Adds the type read to the types of the field and goes back to `parse field type more`. |  |
+| `parse field type tok` | 2955 | Reads the first type of a field and gives it to `parse field type more`. |  |
+| `parse record fields` | 2977 | Reads the fields of a record: `name : type` after a newline, or `name type` with an optional colon. `type` and `with` can be field names. Commas are skipped. A newline that no field follows ends the list. `TokEof` ends it and stays. Any other token ends it and skips to the newline. | Put-back: `[TokEof] :: rest`, same item (token list of the program). Waits through `parse record fields cont`: depth = number of fields. |
+| `parse record fields cont` | 2970 | Reads the other fields and puts `TypeField fname fty` in front (`prepend field`). | Waits: the join runs after `parse record fields` returns. |
+| `prepend field` | 2960 | Puts a field in front of the list of a pair (fields, tokens). | Put-back: `[f] :: fs` (short list). |
+| `collect type decl params` | 3008 | Collects the upper identifiers after the type name, up to `=`. Gives the parameters and the tokens from `=` on. | Put-back: `[TokEquals] :: rest`, same item (token list of the program). Appends to an accumulator (`acc :: [p]`). |
+| `apply tparams to tdef` | 2873 | No parameters: gives the pair (type, tokens) as it is. Else the declaration with the parameters written, lettered by `params lettered` (common/ast, ast.md), the rule adapter A2 reads too. | 1.1.68.119: the rule moved to common/ast |
+| `parse type decl after params` | 2997 | Reads the part after the name and the parameters. `=` then a newline: skips the newlines and tries again. `=` then an upper identifier: a sum type. `=` then a lower identifier, `type` or `with`: a record. Anything else: `TypeDef "Unknown" [] []` and skip to the newline. | Put-back, new list: `[TokEquals] :: (skip newlines rest)` is not the matched list (the newlines are gone), so `::` runs on the rest of the token list of the program. Put-back, same item: `[TokIdent first_w] :: rest` (twice), `[TokType] :: rest`, `[TokWith] :: rest`; the list pattern is inside a tuple pattern. |
+| `parse type decl` | 3024 | `type Name ...`: collects the parameters and calls `parse type decl after params`. Any other start: `TypeDef "Unknown" [] []` and skip to the newline. No tokens: `Unknown` and `[]`. | |
+| `finish sum type` | 2878 | Builds `TypeDef name variants []` from a pair (variants, tokens). | |
+| `finish record type` | 2931 | Builds `TypeDef name [] fields` from a pair (fields, tokens). | |
 
 ## Post-Parse Normalization (echo folding, mixfix, postfix ops) (lines 3166-4856)
 Rewrites the parsed program. It joins words into function names with the list of known arities (mixfix calls), folds the arguments of `echo`, reads `->` pipes and the infix words `map`, `filter`, `fold`, `send`, `ask`, lifts lambdas to top-level functions, and joins the type-parameter lists of functions. The entry is `normalize program`. Since 1.0.94 the section also holds the report of `ridgunc steps` (`steps report`). An arity entry is `ArityEntry name n`: `n >= 0` is the number of parameters, 999 is a variadic function, `-2` is a local name, and a name that starts with `.` is the marker of a record field. Since 1.1.51 the table a body is read with is a map by name, `KeyMap String [RArityEntry]`: each name with its entries in the order of the list they came from (`arity map of`), a local in front of the entries of its name (`arity map local`). Up to 1.1.50 it was the list, and every name of a body walked it (FINDINGS A144, ADR-0018 note of 1.1.51). The words of a set of names (`name set has`, `name set add`, `name set of`) are in names.ridgun since 1.1.51: see `names.md`. Up to 1.1.50 the parser had them as `str set has`, `str set add`, `str list to set` and `str list to word set`, and other files wrote copies of them (ADR-0018 note of 1.1.51).
@@ -509,11 +509,11 @@ Rewrites the parsed program. It joins words into function names with the list of
 | `fn base name set` | 3117 | Adds the base name of every function to a string set. | Tail call with an accumulator. Walk of all the functions. |
 | `filter arity prefix loop` | 3375 | Keeps the entry (`pref`, `-2`) and the entries with arity `>= 0` whose name is `pref` or `pref` followed by `_`. These are the candidates for a call that starts with the word `pref`. | Walk of the arity list. Waits: `[entry] :: (rec)` for every entry kept. Called for each call expression and each word tried as the start of a name. |
 | `arity matches` | 3371 | 999 matches every count of 1 or more. Any other arity must be `>= 0` and equal to the count. | |
-| `builtin arity entries` | 3057 | The built-in functions of the registry (`builtin fn rows`, src/main/ridgun/lib/common/builtins.ridgun, ADR-0033) as entries of the arity table, made once (`idem`): its last tier. Up to 1.1.28 three lists of the parser said what a built-in is, and they differed (names-inventory 4.1). | |
-| `builtin arity entry` | 3251 | One row of the registry as an entry, with no template. | |
+| `builtin arity entries` | 2561 | The built-in functions of the registry (`builtin fn rows`, src/main/ridgun/lib/common/builtins.ridgun, ADR-0033) as entries of the arity table, made once (`idem`): its last tier. Up to 1.1.28 three lists of the parser said what a built-in is, and they differed (names-inventory 4.1). | |
+| `builtin arity entry` | 2564 | One row of the registry as an entry, with no template. | |
 | `ctor variant counts` | 3804 | Puts the number of fields of each constructor of a type under each of its spellings (`ctor spellings`). Up to 1.1.41 the name alone (FINDINGS A135). | |
 | `put counts` | 3809 | Puts one number under each name of a list. | |
-| `str list count` | 242 | Number of strings. | Waits: `1 + (rec)`. |
+| `str list count` | 287 | Number of strings. | Waits: `1 + (rec)`. |
 | `fold echo args` | 3552 | Walks the arguments of `echo`. A variable that names a function goes to `fold echo var`; every other argument is normalised. | Waits: `[x] :: (rec)`. Depth = number of arguments. |
 | `fold echo var` | 3546 | Arity > 0 and enough arguments follow: makes `ECall name` with the next arguments. Arity 0: `ECall name []`. Else the variable stays. Then goes on with the rest. | Waits: `[x] :: (fold echo args ...)`. Counts the rest (`expr list count`) and cuts it (`list take`, `list drop`) at each function name. |
 | `join op word` | 3382 | Joins a name and a word with `_`; an empty name gives the word. | |
@@ -653,8 +653,8 @@ Finds the file of an import: file extensions, candidate paths for a local module
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `strip quotes len` | 7994 | When the string has 2 characters or more and starts with `"` or `'`: drops its first and last character. | The last character is not checked. |
-| `strip quotes` | 7999 | Calls `strip quotes len` with the length. | |
+| `strip quotes len` | 3521 | When the string has 2 characters or more and starts with `"` or `'`: drops its first and last character. | The last character is not checked. |
+| `strip quotes` | 3526 | Calls `strip quotes len` with the length. | |
 
 ## The values of a build file (FR-TOOL-007, ADR-0038, 1.1.45)
 A build file (`build.ridgun`, a plugin file, `omni.lock`) is read once, by this parser, as any Ridgun file: each declaration without operands is a value, its body a literal, with the bytes of the file it takes. `ridgunc values` gives them, `stable` takes every value from there, and `declared entries in` reads `dependencies` by them. Type `RFileValue`: `FileValue name literal start end`, `FileCode name start end place` (a body that is code), `FileValueError message` (the file does not parse).
@@ -684,10 +684,10 @@ A build is in a project when the current folder has a `build.ridgun`. In a proje
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `strip inline comment loop` | 7982 | Cuts the string at its first `--`. | Does not look at quotes: `--` inside a quoted spec also cuts. |
-| `find import as kw` | 7988 | Index of the first ` as ` (with its spaces), or -1. | One `str slice` for each position. |
-| `split import as idx` | 8002 | Gives (spec, alias), each trimmed and without quotes; the alias is "" when the index is `< 0`. | |
-| `parse import spec line` | 8010 | Takes the text after `import `. Drops the comment, trims, and gives (spec, alias). | |
+| `strip inline comment loop` | 3509 | Cuts the string at its first `--`. | Does not look at quotes: `--` inside a quoted spec also cuts. |
+| `find import as kw` | 3515 | Index of the first ` as ` (with its spaces), or -1. | One `str slice` for each position. |
+| `split import as idx` | 3529 | Gives (spec, alias), each trimmed and without quotes; the alias is "" when the index is `< 0`. | |
+| `parse import spec line` | 3537 | Takes the text after `import `. Drops the comment, trims, and gives (spec, alias). | |
 | `resolve rglib for spec` | 7903 | Parses the spec of an import line and gives `resolve rglib clean` for it. | |
 
 ## An import found in two packages (FR-COMP-028) (lines 5347-5646)
@@ -800,7 +800,7 @@ Keeps the module of each declaration while the joined source text is read. An en
 | `items exports added` | 1606 (modules) | Adds the export of each `ItemExport` of the items to the table, in the order the items are read. | One pass over the items, after all files are read: an export reads only the imports of its own section, each section has its own key, and nothing reads the exports while the files are read, so the table is the one the parser built line by line up to 1.1.68.19. |
 | `add file import` | 6881 | The import of a file whose module is known is of that module (the base name alone may be the name of files of other packages too). Without a known module: `add mod import`. | |
 | `export target` | 6899 | `export m` names a module as its import writes it (FR-COMP-032 point 2): the module the import of that spec brings in the file (`__spec__:`), else the module the file knows by the last word, else the module of that name. |  |
-| `export spec of` | 6905 | The spec of an `export` line written with directories, "" when no name ends it. |  |
+| `export spec of` | 3117 | The spec of an `export` line written with directories, "" when no name ends it. |  |
 
 
 
@@ -1108,27 +1108,27 @@ The loop reads the tokens of one file one top-level item at a time (ADR-0036: ea
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `line has colon colon` | 7501 | True when `::` comes before the end of the line. | One line. |
+| `line has colon colon` | 3038 | True when `::` comes before the end of the line. | One line. |
 | `add scoped fndefs` | 7266 | Adds each function definition, with the module and the library flag, in front of the accumulator. | `[ScopedFn ...] :: acc` in front of the accumulator. |
-| `is top chunk boundary` | 7230 | True at the end of the tokens, at `TokEof`, at `@`, or where `is top decl start` is True. | |
-| `split top decl chunk` | 7243 | Takes the tokens and a reversed accumulator. Gives the tokens of one declaration, ended with `TokEof`, and the tokens after it. At a newline it skips the following newlines and calls the `nl` step. | Carries the result (`[t] :: rev_acc`); `list reverse` once. Reads one declaration. `[TokNewline] :: rev_acc` and `[TokEof] :: rev_acc` go on the accumulator, not on the rest. |
-| `split top decl chunk nl` | 7236 | After a newline: ends the chunk when the next tokens are a top chunk boundary, else goes on. | |
-| `has non eof tok` | 6995 | True when the first token that is not a newline exists and is not `TokEof`. | |
-| `continue after rem` | 7001 | Calls `parse items loop` on the tokens after the chunk with the two lists of the result. | |
-| `drain rem chunk` | 7005 | When the declaration parser left tokens of the chunk, parses them as items first; then goes on after the chunk. | The call on the left tokens is not a tail call. |
-| `parse items after fn mod` | 7222 | Adds the parsed function, with the current module, and goes on with `drain rem chunk`. | `[ScopedFn ...] :: s_fns` in front of a parameter list (the reversed list of functions). |
+| `is top chunk boundary` | 2805 | True at the end of the tokens, at `TokEof`, at `@`, or where `is top decl start` is True. | |
+| `split top decl chunk` | 2818 | Takes the tokens and a reversed accumulator. Gives the tokens of one declaration, ended with `TokEof`, and the tokens after it. At a newline it skips the following newlines and calls the `nl` step. | Carries the result (`[t] :: rev_acc`); `list reverse` once. Reads one declaration. `[TokNewline] :: rev_acc` and `[TokEof] :: rev_acc` go on the accumulator, not on the rest. |
+| `split top decl chunk nl` | 2811 | After a newline: ends the chunk when the next tokens are a top chunk boundary, else goes on. | |
+| `has non eof tok` | 3138 | True when the first token that is not a newline exists and is not `TokEof`. | |
+| `continue after rem` | 3144 | Calls `parse items loop` on the tokens after the chunk with the two lists of the result. | |
+| `drain rem chunk` | 3148 | When the declaration parser left tokens of the chunk, parses them as items first; then goes on after the chunk. | The call on the left tokens is not a tail call. |
+| `parse items after fn mod` | 2772 | Adds the parsed function, with the current module, and goes on with `drain rem chunk`. | `[ScopedFn ...] :: s_fns` in front of a parameter list (the reversed list of functions). |
 | `parse items after fndefs mod` | 7271 | Adds a list of parsed functions and goes on. | |
-| `parse items after type mod` | 7305 | Adds the parsed type, with the current module and the `expand` flag, and goes on. | `[ScopedType ...] :: s_tys` in front of a parameter list. |
-| `parse chunk fn` | 7226 | Parses a chunk with `parse fn decl`. | |
-| `parse chunk op` | 7262 | Parses a chunk with `parse op decl`. | |
-| `parse chunk cpu op` | 7295 | Gives a syntax error function: `'cpu op ::'` is `'arch ::'` from 1.0.52, and from 1.0.53 a variant is written `on x64` and an instruction `cpu aesenc`, without quotes. Comment: `cpu op ::` was the declaration of 1.0.47 to 1.0.51. | The chunk is not parsed. |
-| `parse chunk hw` | 7290 | Parses a chunk with `parse hardware decl` (a list of functions). | |
-| `parse chunk type` | 7474 | Parses a chunk with `parse type decl`; the Bool is the `expand` flag. A field or a variant that is a syntax error makes the chunk a syntax error at its place. | |
-| `parse chunk bare` | 7508 | Parses a chunk with `parse bare decl`. | |
-| `parse chunk agent` | 7301 | Gives a syntax error function: `'agent ::'` was removed in 1.0.54; write the agent as the body of a function without arguments declared with `idem ::`. Comment: an `idem ::` function without arguments gives the same agent every time it is called (FR-COMP-035). | The chunk is not parsed. |
+| `parse items after type mod` | 2868 | Adds the parsed type, with the current module and the `expand` flag, and goes on. | `[ScopedType ...] :: s_tys` in front of a parameter list. |
+| `parse chunk fn` | 2800 | Parses a chunk with `parse fn decl`. | |
+| `parse chunk op` | 2837 | Parses a chunk with `parse op decl`. | |
+| `parse chunk cpu op` | 2858 | Gives a syntax error function: `'cpu op ::'` is `'arch ::'` from 1.0.52, and from 1.0.53 a variant is written `on x64` and an instruction `cpu aesenc`, without quotes. Comment: `cpu op ::` was the declaration of 1.0.47 to 1.0.51. | The chunk is not parsed. |
+| `parse chunk hw` | 2853 | Parses a chunk with `parse hardware decl` (a list of functions). | |
+| `parse chunk type` | 3030 | Parses a chunk with `parse type decl`; the Bool is the `expand` flag. A field or a variant that is a syntax error makes the chunk a syntax error at its place. | |
+| `parse chunk bare` | 3045 | Parses a chunk with `parse bare decl`. | |
+| `parse chunk agent` | 2864 | Gives a syntax error function: `'agent ::'` was removed in 1.0.54; write the agent as the body of a function without arguments declared with `idem ::`. Comment: an `idem ::` function without arguments gives the same agent every time it is called (FR-COMP-035). | The chunk is not parsed. |
 | `tok to err str` | 7105 | Gives the text of a token for an error message; `"?"` for a token it does not list. | |
-| `syntax err tok preview` | 7518 | Gives the text of at most `n` tokens of the line, joined with a space (1.1.12 joins `join syntax err tok`). | Waits for the call. Called with 4. |
-| `last scoped fn in mod` | 7694 | Gives the name of the first function of the items that is in the module (an error of the file, `ItemFault`, and an opaque declaration, `ItemOpaque`, are passed over; the list is reversed, so the last one parsed) | Walks the items. |
+| `syntax err tok preview` | 3057 | Gives the text of at most `n` tokens of the line, joined with a space (1.1.12 joins `join syntax err tok`). | Waits for the call. Called with 4. |
+| `last scoped fn in mod` | 3050 | Gives the name of the first function of the items that is in the module (an error of the file, `ItemFault`, and an opaque declaration, `ItemOpaque`, are passed over; the list is reversed, so the last one parsed) | Walks the items. |
 | `is word boundary char` | 7141 | True for the character codes 0, 10, 13, 32, 9, `=`, `:`, `(`, `[`. | |
 | `line matches fn decl` | 7145 | True when a source line starts (after spaces) with `fn :: <name>` or with `<name>`, followed by a word boundary. | |
 | `find fn start in src` | 7157 | Gives the position and the line number of the first line that declares or starts the function; `(0, 1)` when there is none or the name is empty. | Walks the source text line by line. |
@@ -1147,9 +1147,9 @@ The loop reads the tokens of one file one top-level item at a time (ADR-0036: ea
 | `locate syntax err src` | 7247 | Empty source: `file:1:1`. Else finds the start of the last function and calls `locate syntax err with start`. | |
 | `format syntax err loc`, `format syntax err plain` | 9746 | When the tokens start with `| ` (a guard or an alternative after `otherwise`, which belongs to no block, FR-COMP-038 Alternatives 11), says so; else (`format syntax err plain`) gives the message `at <place>: unknown or invalid top-level declaration near '<tokens>'`, with `in module` and `after '<function>'` when they are known. | |
 | `finish parse items mod` | 6816 | Reverses the lists of functions and of types (into the order they are read); the aliases stay. | `list reverse` on each list. `graph decls` then adds the exports (`items exports added`). |
-| `skip export dirs` | 6991 | Skips the pairs `name /` at the start of the tokens (the directories of `export dir/sub/name`). | Tail call. No put-back. |
-| `parse export after dirs` | 6979 | After the directories of an `export` line: a text is the spec exported, as written (`ItemExport`; up to 1.1.68.19 it was first cut to its last word here), and `parse items loop` goes on at the next line. A name never reaches it: `export spec of` reads `dir/sub/name` whole. Anything else: the line is read by `parse items loop` as `export` and what follows. | The put-back of `export` (not the token that sat there, so a copy of the tokens left) is now only in that last case, a line that is an error. Up to 1.0.67 it ran for each directory of each `export` line. |
-| `parse items loop` | 7750 | Reads the top-level items of the tokens of one file, with its scope (`Scope module file from_a_library`, ADR-0036), and gives them as `RScopedItem`: a function (`ItemFn`) or an error of the file (`ItemFault`, ADR-0042 point 3). `module :: name` is checked to be words (else an error at its place); `import` lines are skipped, because the loader read them as the edges of the file; `export` gives an item `ItemExport scope m`, which the module pass adds to the exports of the module (`items exports added`); the parser holds no table of aliases. `fn`, `op`, `type`, `expand type`, `opaque type` (adds a marker): the declaration is cut out with `split top decl chunk` and parsed; one without a name is an error (`parse items unnamed`). `hardware ::`, `cpu op ::` and `agent ::` give an error at the chunk (`parse items after fault`). A line that starts with `@` is an error. A line without `::` and with `=>` is a bare declaration. Anything else: an error at its place, and the line is skipped. Gives the reversed lists of items and types. Up to 1.1.57 every error was a function `__syntax_error__` among the others. | Runs over the tokens of each file once. An `export` with folders in front of the name (`a/b/name`) skips them (`skip export dirs`). |
+| `skip export dirs` | 3123 | Skips the pairs `name /` at the start of the tokens (the directories of `export dir/sub/name`). | Tail call. No put-back. |
+| `parse export after dirs` | 3131 | After the directories of an `export` line: a text is the spec exported, as written (`ItemExport`; up to 1.1.68.19 it was first cut to its last word here), and `parse items loop` goes on at the next line. A name never reaches it: `export spec of` reads `dir/sub/name` whole. Anything else: the line is read by `parse items loop` as `export` and what follows. | The put-back of `export` (not the token that sat there, so a copy of the tokens left) is now only in that last case, a line that is an error. Up to 1.0.67 it ran for each directory of each `export` line. |
+| `parse items loop` | 3156 | Reads the top-level items of the tokens of one file, with its scope (`Scope module file from_a_library`, ADR-0036), and gives them as `RScopedItem`: a function (`ItemFn`) or an error of the file (`ItemFault`, ADR-0042 point 3). `module :: name` is checked to be words (else an error at its place); `import` lines are skipped, because the loader read them as the edges of the file; `export` gives an item `ItemExport scope m`, which the module pass adds to the exports of the module (`items exports added`); the parser holds no table of aliases. `fn`, `op`, `type`, `expand type`, `opaque type` (adds a marker): the declaration is cut out with `split top decl chunk` and parsed; one without a name is an error (`parse items unnamed`). `hardware ::`, `cpu op ::` and `agent ::` give an error at the chunk (`parse items after fault`). A line that starts with `@` is an error. A line without `::` and with `=>` is a bare declaration. Anything else: an error at its place, and the line is skipped. Gives the reversed lists of items and types. Up to 1.1.57 every error was a function `__syntax_error__` among the others. | Runs over the tokens of each file once. An `export` with folders in front of the name (`a/b/name`) skips them (`skip export dirs`). |
 | `filter non lib scoped fns` | 9846 | Gives the function definitions of the scoped functions that are not from a library. | Waits for the call: `[fdef] :: (...)`. Depth: the number of functions of the program. |
 | `keep non lib scoped fns` | 9841 | Gives the scoped functions that are not from a library. | Waits for the call and puts the matched item back: `[sf] :: (keep non lib scoped fns fs)`. Depth: the number of functions of the program. |
 | `finish strict user fns` | 9851 | Encodes the underscores of the program's functions only and gives their definitions. Comment: the names come from every module, the bodies of the libraries are not read again; up to 1.0.60 all of them were, before the unreached ones were dropped: 1.2 GB more for a program on five libraries. Also gives the base names of the functions of every module, for the strict check of calls (`strict ident call err`). | |
@@ -1194,10 +1194,10 @@ The loader reads the file of the program and each file an import names, once, kn
 |---|---|---|---|
 | `ctx expand alias` | 4603 | The module an alias of the file stands for, from the prefixes of the context of the file. |  |
 | `scoped fn scope` | 5214 | The scope of a function read by the module pass. |  |
-| `scope mod` | 6821 | The module of a scope. |  |
-| `scope file` | 6824 | The path of the file of a scope (the key of its imports and of its context). |  |
-| `module line words` | 6843 | The words of a `module ::` line, up to its newline. |  |
-| `module line is words` | 6852 | True when each token of a `module ::` line after `::` is a lower-case word (`pub` is allowed before them). |  |
+| `scope mod` | 52 | The module of a scope. |  |
+| `scope file` | 55 | The path of the file of a scope (the key of its imports and of its context). |  |
+| `module line words` | 3104 | The words of a `module ::` line, up to its newline. |  |
+| `module line is words` | 3113 | True when each token of a `module ::` line after `::` is a lower-case word (`pub` is allowed before them). |  |
 | `joined words` | 6855 | The words joined with a separator (`/` for the path of a submodule). |  |
 | `module line name` | 6867 | The module a `module ::` line declares: one word, or for several words the submodule they name, keyed by its path (`pub/internals`, ADR-0028 rule 7); `main` and `root` are the program (""); `__none__` when the line is not words. |  |
 | `rg file path` | 9034 | The path of a file of the graph. |  |
@@ -1270,7 +1270,7 @@ The loader reads the file of the program and each file an import names, once, kn
 | `known names its module` | 9633 | True when a `module ::` line of the file names its module. |  |
 | `declared modules` | 9640 | The modules some section of a file declares. |  |
 | `file sections` | 9647 | The sections of a file: the tokens before its first `module ::` line (the module of the file), then from each `module ::` line to the next (`split sections` on `declaration tokens`), each with its module, its scope (`path`, `path#1`, ...) and its first line (`name sections`). |  |
-| `declaration tokens` | 9656 | The tokens the declarations of a file are read from: without the marks of the layout pass (`drop layout marks`), with each `arch ::` and `idem ::` declaration written as its functions (`expand cpu ops`). | A program and a build file alike (`file values`): up to 1.1.44 `ridgunc values` read `idem ::` as a syntax error. |
+| `declaration tokens` | 3506 | The tokens the declarations of a file are read from: without the marks of the layout pass (`drop layout marks`), with each `arch ::` and `idem ::` declaration written as its functions (`expand cpu ops`). | A program and a build file alike (`file values`): up to 1.1.44 `ridgunc values` read `idem ::` as a syntax error. |
 | `split sections` | 9659 | Cuts the tokens before each `module ::` that starts a line. |  |
 | `name sections` | 9668 | Each part with its module (`section module`), its scope and its first line (`section line`). |  |
 | `section module` | 9675 | The module a `module ::` line names; the module before when the name is not words. |  |
@@ -1308,31 +1308,31 @@ The loader reads the file of the program and each file an import names, once, kn
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `is cpu op start` | 7873 | True when the tokens start with `arch ::` or `idem ::`. | |
-| `expand cpu ops` | 7912 | Walks the tokens with a reversed accumulator and a flag "at the start of a line". At the start of a line, `arch ::` and `idem ::` are expanded; every other token is copied. | Runs over the whole token list. Carries the result (`[t] :: acc`, `[TokNewline] :: acc`); `list reverse` once. |
-| `expand idem decl` | 7908 | Comment: `idem :: name Types => Type` (FR-COMP-035) is the function `name`, as written, and `name idemmark v0 => Int`, which marks it; its body runs once for each different arguments (compiler.ridgun, "Idem functions"). Takes the name tokens from the chunk and calls `expand idem marked`. | |
-| `expand idem marked` | 7893 | Puts on the accumulator: `fn ::` and the chunk, the newline that ends the declaration's last line (with its places; a made one when there is none), then the marker (`idem marker toks`). Goes on with `expand cpu ops`. | One declaration. Up to 1.1.44 a newline made without places ended the declaration, and its last line had no place (FINDINGS A141). |
-| `idem marker toks` | 7900 | The tokens of `fn :: name idemmark v0 => Int` and `name idemmark v0 = 0`; each line ends with a newline with the places of `idem ::` and of the name (`marker newline`, 1.1.48, FINDINGS A142). |  |
-| `cpu op chunk ends` | 7878 | True at a top chunk boundary, at `arch ::` or `idem ::`, or at a line without `::` that has `=>`. | |
-| `cpu op chunk` | 7882 | Takes the tokens after `arch ::` or `idem ::` and a reversed accumulator. Gives the tokens of the declaration and the tokens after it. | Put-back on the rest of the whole token list: `[TokEof] :: rest` (line 8310) and `[TokNewline] :: rest` (line 8312). In both the item put back is the one the pattern took. The chunk itself is carried (`[t] :: acc`). Runs once for each `arch ::` or `idem ::` declaration. |
-| `expand cpu op decl` | 7785 | Splits the chunk into the header line and the body, and calls `expand cpu op lines`. The newline after the declaration is kept as the end of its last line, as `expand idem marked` does (A141, A142). |  |
-| `expand cpu op lines` | 7760 | Reads the name words and the types of the header, splits the body into clauses, and puts on the accumulator the portable function, the variants and the marker, each line with a newline that has places. Goes on with `expand cpu ops`. | One declaration. |
-| `has any tok` | 7756 | True when the token list is not empty. | |
-| `split cpu clauses` | 7673 | Comment: a clause starts at a line that begins with the words of the name. Gives the list of clauses; each keeps the newline that ends its last line (1.1.48). | Calls `tokens spell words (skip newlines rest)` in the guard and `skip newlines rest` again in the body. `[t] :: cur` and `[TokNewline] :: cur` go on the accumulator. |
-| `add cpu clause` | 7667 | Adds the current clause (reversed back) to the end of the list; an empty clause adds nothing. | `done :: [list reverse cur]`. |
-| `cpu clause on at` | 7681 | Comment: where `on` is in the head of a clause (before its `=`), or -1; a clause with it is a variant. | |
-| `cpu portable clauses` | 7695 | Joins the clauses without `on`, each with the newline it keeps, with `cpu <instruction>` changed to `__cpu_in_portable__ "<instruction>"`. Up to 1.1.47 each was followed by a newline made without places. | `acc :: (clause)` at each clause. |
-| `cpu variant count` | 7750 | Counts the clauses that have `on`. | |
-| `emit cpu portable` | 7701 | No portable clause: the accumulator as it came. Else puts `fn :: name types`, the newline of the `arch ::` line (same tokens, same places) and the portable clauses on the accumulator. | Joins five lists, then `rev onto`. |
-| `emit cpu marker` | 7736 | Puts `fn :: name cpuvariant v0 => Int` and `name cpuvariant v0 = n` on the accumulator, each with a newline that has the places of `arch ::` and of the name (`marker newline`). Without a portable definition the body is `__cpu_no_portable__ n`. | Joins five lists, then `rev onto`. |
-| `emit cpu variants` | 7719 | For the k-th clause with `on`: puts `fn :: name cpuvariant v<k> types` (`fn ::`, the name and the tag at the clause, the types at the `arch ::` line: `newline from two`), the clause head `name cpuvariant v<k> patterns =` (the places of the clause head, the tag at its `on`) and the variant body on the accumulator. | Calls `cpu clause on at c 0` twice for a variant. Joins ten lists, then `rev onto`. |
-| `cpu variant target` | 7714 | Comment: after `on`: the architecture (one word: `x64`, `arm64`), `by n`, `=` and the body; the features are not written, they come from the instructions the body names (compiler.ridgun). Gives `(architecture, "", n, body)`; `n` is 1 without `by`. Any other form: `(proc, "", 0, tokens)`. | |
-| `emit cpu variant body` | 7706 | `n` is 0: puts the statement `__cpu_bad_variant__ 0` (the place of `on`) and the body. Else puts the form `FCpuVariant <architecture> <features> n` (a `TokForm`) (the place of the architecture) and the body, with `cpu variant calls`. |  |
-| `cpu body calls` | 7690 | Comment: `cpu <instruction>` in a portable definition is the call `bad "<instruction>"`, two tokens for two, so the tokens keep their places. A variant uses `cpu variant calls`. | Waits for the call and puts every other token back: `[t] :: (cpu body calls rest bad)`. Depth: the number of tokens of one clause. |
-| `decl name words` | 7660 | Comment: the words of a declared name: every word token up to the first type (an upper-case identifier, `[` or `(`). | `acc :: [word]`. Calls `token word t` up to three times for a token. |
-| `token word` | 7643 | Gives the word of a token: an identifier's text, or `not`, `with`, `and`, `or`, `xor`, `type` for those keyword tokens; `""` for any other token. | |
-| `rev onto` | 7648 | Puts each token of the second list in front of the first: the second list reversed onto the accumulator. | `[t] :: acc` in front of a parameter list. |
-| `tokens spell` | 7652 | True when the tokens start with the given words, in order. | |
+| `is cpu op start` | 3444 | True when the tokens start with `arch ::` or `idem ::`. | |
+| `expand cpu ops` | 3483 | Walks the tokens with a reversed accumulator and a flag "at the start of a line". At the start of a line, `arch ::` and `idem ::` are expanded; every other token is copied. | Runs over the whole token list. Carries the result (`[t] :: acc`, `[TokNewline] :: acc`); `list reverse` once. |
+| `expand idem decl` | 3479 | Comment: `idem :: name Types => Type` (FR-COMP-035) is the function `name`, as written, and `name idemmark v0 => Int`, which marks it; its body runs once for each different arguments (compiler.ridgun, "Idem functions"). Takes the name tokens from the chunk and calls `expand idem marked`. | |
+| `expand idem marked` | 3464 | Puts on the accumulator: `fn ::` and the chunk, the newline that ends the declaration's last line (with its places; a made one when there is none), then the marker (`idem marker toks`). Goes on with `expand cpu ops`. | One declaration. Up to 1.1.44 a newline made without places ended the declaration, and its last line had no place (FINDINGS A141). |
+| `idem marker toks` | 3471 | The tokens of `fn :: name idemmark v0 => Int` and `name idemmark v0 = 0`; each line ends with a newline with the places of `idem ::` and of the name (`marker newline`, 1.1.48, FINDINGS A142). |  |
+| `cpu op chunk ends` | 3449 | True at a top chunk boundary, at `arch ::` or `idem ::`, or at a line without `::` that has `=>`. | |
+| `cpu op chunk` | 3453 | Takes the tokens after `arch ::` or `idem ::` and a reversed accumulator. Gives the tokens of the declaration and the tokens after it. | Put-back on the rest of the whole token list: `[TokEof] :: rest` (line 8310) and `[TokNewline] :: rest` (line 8312). In both the item put back is the one the pattern took. The chunk itself is carried (`[t] :: acc`). Runs once for each `arch ::` or `idem ::` declaration. |
+| `expand cpu op decl` | 3352 | Splits the chunk into the header line and the body, and calls `expand cpu op lines`. The newline after the declaration is kept as the end of its last line, as `expand idem marked` does (A141, A142). |  |
+| `expand cpu op lines` | 3333 | Reads the name words and the types of the header, splits the body into clauses, and puts on the accumulator the portable function, the variants and the marker, each line with a newline that has places. Goes on with `expand cpu ops`. | One declaration. |
+| `has any tok` | 3329 | True when the token list is not empty. | |
+| `split cpu clauses` | 3246 | Comment: a clause starts at a line that begins with the words of the name. Gives the list of clauses; each keeps the newline that ends its last line (1.1.48). | Calls `tokens spell words (skip newlines rest)` in the guard and `skip newlines rest` again in the body. `[t] :: cur` and `[TokNewline] :: cur` go on the accumulator. |
+| `add cpu clause` | 3240 | Adds the current clause (reversed back) to the end of the list; an empty clause adds nothing. | `done :: [list reverse cur]`. |
+| `cpu clause on at` | 3254 | Comment: where `on` is in the head of a clause (before its `=`), or -1; a clause with it is a variant. | |
+| `cpu portable clauses` | 3268 | Joins the clauses without `on`, each with the newline it keeps, with `cpu <instruction>` changed to `__cpu_in_portable__ "<instruction>"`. Up to 1.1.47 each was followed by a newline made without places. | `acc :: (clause)` at each clause. |
+| `cpu variant count` | 3323 | Counts the clauses that have `on`. | |
+| `emit cpu portable` | 3274 | No portable clause: the accumulator as it came. Else puts `fn :: name types`, the newline of the `arch ::` line (same tokens, same places) and the portable clauses on the accumulator. | Joins five lists, then `rev onto`. |
+| `emit cpu marker` | 3309 | Puts `fn :: name cpuvariant v0 => Int` and `name cpuvariant v0 = n` on the accumulator, each with a newline that has the places of `arch ::` and of the name (`marker newline`). Without a portable definition the body is `__cpu_no_portable__ n`. | Joins five lists, then `rev onto`. |
+| `emit cpu variants` | 3292 | For the k-th clause with `on`: puts `fn :: name cpuvariant v<k> types` (`fn ::`, the name and the tag at the clause, the types at the `arch ::` line: `newline from two`), the clause head `name cpuvariant v<k> patterns =` (the places of the clause head, the tag at its `on`) and the variant body on the accumulator. | Calls `cpu clause on at c 0` twice for a variant. Joins ten lists, then `rev onto`. |
+| `cpu variant target` | 3287 | Comment: after `on`: the architecture (one word: `x64`, `arm64`), `by n`, `=` and the body; the features are not written, they come from the instructions the body names (compiler.ridgun). Gives `(architecture, "", n, body)`; `n` is 1 without `by`. Any other form: `(proc, "", 0, tokens)`. | |
+| `emit cpu variant body` | 3279 | `n` is 0: puts the statement `__cpu_bad_variant__ 0` (the place of `on`) and the body. Else puts the form `FCpuVariant <architecture> <features> n` (a `TokForm`) (the place of the architecture) and the body, with `cpu variant calls`. |  |
+| `cpu body calls` | 3263 | Comment: `cpu <instruction>` in a portable definition is the call `bad "<instruction>"`, two tokens for two, so the tokens keep their places. A variant uses `cpu variant calls`. | Waits for the call and puts every other token back: `[t] :: (cpu body calls rest bad)`. Depth: the number of tokens of one clause. |
+| `decl name words` | 3233 | Comment: the words of a declared name: every word token up to the first type (an upper-case identifier, `[` or `(`). | `acc :: [word]`. Calls `token word t` up to three times for a token. |
+| `token word` | 3216 | Gives the word of a token: an identifier's text, or `not`, `with`, `and`, `or`, `xor`, `type` for those keyword tokens; `""` for any other token. | |
+| `rev onto` | 3221 | Puts each token of the second list in front of the first: the second list reversed onto the accumulator. | `[t] :: acc` in front of a parameter list. |
+| `tokens spell` | 3225 | True when the tokens start with the given words, in order. | |
 
 ## Out-of-range integer literals (RG-113) (lines 8500-8605)
 
@@ -1340,7 +1340,7 @@ The lexer marks a decimal literal above the Int maximum as `TokBadInt` and the l
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `int lit range msg` | 1009 | Gives the message `integer literal '<text>' is out of range for Int (-9223372036854775808 .. 9223372036854775807)`. | |
+| `int lit range msg` | 1116 | Gives the message `integer literal '<text>' is out of range for Int (-9223372036854775808 .. 9223372036854775807)`. | |
 | `add int lit errors` | 9865 | No error: the program as it came. Else puts the error functions in front of the program's functions. | `errs :: fns` joins the two lists. |
 | `count fndef list` | 10046 | Counts the function definitions of a list. | Waits for the call: `1 + (count fndef list xs)`. Depth: the number of functions. |
 | `count fn defs` | 10050 | Gives the number of functions of a program. | |
@@ -1351,7 +1351,7 @@ The lexer marks a decimal literal above the Int maximum as `TokBadInt` and the l
 ## Layout errors (FR-COMP-041, 1.1.11)
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `drop layout marks` | 7924 | Removes the `TokBadInt "layout ..."` marks of the lexer before the items are read, so the grammar never sees them. | One pass over the tokens. |
+| `drop layout marks` | 3495 | Removes the `TokBadInt "layout ..."` marks of the lexer before the items are read, so the grammar never sees them. | One pass over the tokens. |
 | `layout error fndef`, `layout message` | 10492 | The error of a mark, read by `int lit errors`: a result that does not start further right than its `=`, `=>` or `->` line, or a written `\|.` or `\|\|.` (the message says to delete it and that `stable format` does). | |
 
 ## Members of unions (ADR-0039, FR-COMP-045, 1.1.46)
@@ -1369,49 +1369,49 @@ Every reader of a group asks for its closer where the group can end. This covers
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `closer of` | 686 | The closer of an opener: `)` for `(`, `]` for `[`. |  |
-| `opener of` | 690 | The opener of a group, from its tokens. |  |
-| `in group` | 696 | Whether there is a group: an empty `opened` is a tuple without parentheses, which ends where its expression does. |  |
-| `closes group` | 700 | Whether the next token is the closer of the group. |  |
-| `line ends` | 705 | The end of a line or of the file. |  |
-| `line end hint` | 722 | After "the line ends": a group goes on to the next line only where its expression does, and a comma does not. |  |
-| `group came` | 711 | What came where the closer should be: the end of the line or of the file, or a token. |  |
-| `open group message` | 717 | "the '(' is not closed: ']' comes before its ')'". |  |
-| `open group error` | 726 | The syntax error at the place of the opener. | `place of tokens` on the tokens from the opener: found only for an error. |
-| `line end of` | 732 | The tokens from the end of the line (kept): after an error of a group in an expression or a type, the rest of its line is not read again. |  |
-| `close expr group` | 739 | An expression in a group, then its closer. | `parse paren expr`, `finish col slice expr`. |
-| `close items` | 746 | The items of a group, then its closer; an error is one more item. | `parse comma exprs`: lists, tuples, tensor literals, indexes, subscripts. |
-| `parse group item` | 754 | The first item of a group (`parse item expr`): the end of the line right after the opener leaves it open. |  |
-| `open pattern error` | 868 | The error of a pattern group, as `PatError`. |  |
-| `close pattern group` | 776 | A pattern in a group, then its closer; the rest is kept (the clause goes on with `=`). | `parse paren pattern`, `after ctor pattern`, `parse cons tail cont`, tensor patterns. |
-| `close pattern items` | 783 | The patterns of a group, then its closer. | `parse tuple pats cont`, `parse tensor pat dims`. |
-| `parse group pattern` | 790 | An item of a group of patterns (after `,` or `:`). |  |
-| `starts pattern` | 800 | Whether a token starts a pattern (the first tokens `parse pattern` reads): a constructor in parentheses takes patterns while one starts. | Up to 1.1.46 `parse ctor subpats` stopped at a list of tokens and took the end of the line away. |
-| `open type group` | 955 | A type group not closed: `type syntax error` at its opener. | The readers of types give values; the error is the node `TyFault`. |
+| `closer of` | 814 | The closer of an opener: `)` for `(`, `]` for `[`. |  |
+| `opener of` | 818 | The opener of a group, from its tokens. |  |
+| `in group` | 824 | Whether there is a group: an empty `opened` is a tuple without parentheses, which ends where its expression does. |  |
+| `closes group` | 828 | Whether the next token is the closer of the group. |  |
+| `line ends` | 833 | The end of a line or of the file. |  |
+| `line end hint` | 850 | After "the line ends": a group goes on to the next line only where its expression does, and a comma does not. |  |
+| `group came` | 839 | What came where the closer should be: the end of the line or of the file, or a token. |  |
+| `open group message` | 845 | "the '(' is not closed: ']' comes before its ')'". |  |
+| `open group error` | 854 | The syntax error at the place of the opener. | `place of tokens` on the tokens from the opener: found only for an error. |
+| `line end of` | 860 | The tokens from the end of the line (kept): after an error of a group in an expression or a type, the rest of its line is not read again. |  |
+| `close expr group` | 870 | An expression in a group, then its closer. | `parse paren expr`, `finish col slice expr`. |
+| `close items` | 893 | The items of a group, then its closer; an error is one more item. | `parse comma exprs`: lists, tuples, tensor literals, indexes, subscripts. |
+| `parse group item` | 901 | The first item of a group (`parse item expr`): the end of the line right after the opener leaves it open. |  |
+| `open pattern error` | 920 | The error of a pattern group, as `PatError`. |  |
+| `close pattern group` | 923 | A pattern in a group, then its closer; the rest is kept (the clause goes on with `=`). | `parse paren pattern`, `after ctor pattern`, `parse cons tail cont`, tensor patterns. |
+| `close pattern items` | 930 | The patterns of a group, then its closer. | `parse tuple pats cont`, `parse tensor pat dims`. |
+| `parse group pattern` | 937 | An item of a group of patterns (after `,` or `:`). |  |
+| `starts pattern` | 946 | Whether a token starts a pattern (the first tokens `parse pattern` reads): a constructor in parentheses takes patterns while one starts. | Up to 1.1.46 `parse ctor subpats` stopped at a list of tokens and took the end of the line away. |
+| `open type group` | 969 | A type group not closed: `type syntax error` at its opener. | The readers of types give values; the error is the node `TyFault`. |
 | `type fault of` | 340 | The first error a type holds (`Some`), or `Nothing`: a group not closed (point 10), a token that starts no type (point 11), a type only a module not imported has, two modules that give a type (ADR-0042 point 6). In ast.ridgun since 1.1.68.19: the error is the node `TyFault` where it was found, so it is looked for in the value; up to 1.1.68 it was written in the text between markers. |  |
 | `type syntax cut` | 829 | The message between its marks, `__type_syntax__` and `__end_type_syntax__`. |  |
-| `parse type item` | 971 | An item of a group of types. |  |
-| `parse type returns` | 977 | The result of a function type in parentheses, after its `=>`. |  |
-| `parse type paren words` | 451 | A type in parentheses after its first token: a lambda written as a type (an error `TyFault`, and the tokens after the `)`), or its items. | Split from `parse type paren`. |
-| `parse paren pattern first` | 576 | The first pattern in parentheses. |  |
+| `parse type item` | 984 | An item of a group of types. |  |
+| `parse type returns` | 990 | The result of a function type in parentheses, after its `=>`. |  |
+| `parse type paren words` | 442 | A type in parentheses after its first token: a lambda written as a type (an error `TyFault`, and the tokens after the `)`), or its items. | Split from `parse type paren`. |
+| `parse paren pattern first` | 703 | The first pattern in parentheses. |  |
 
 ## The places of the lines of `arch ::` (FINDINGS A142, ADR-0034, 1.1.48)
 The expansion of `arch ::` (`expand cpu op lines`) writes the portable function, the variants and the marker. A line it copies keeps its newline: the header (`arch ::` → `fn ::`, as many tokens), each clause (`split cpu clauses` keeps the newline that ends it), the last line (`expand cpu op decl` takes the newline after the declaration). A line it writes from parts of lines gets a newline with the places of the tokens it stands for. Up to 1.1.47 they all ended with `made newline`, and an error in the declaration had no place.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `header line` | 7779 | The header of an `arch ::` declaration, the newline that ends it (kept: `fn ::` takes the places of `arch ::`), and the rest. | Replaces `toks to newline` here; that one stays for `strict hdr loop`. |
-| `newline from` | 7798 | A newline for a line the expansion writes: the places of the tokens it stands for, by their indexes in the line a newline ends, then the place of that newline. |  |
-| `newline from two` | 7805 | A newline from two lines of one file: indexes in the first, then in the second, then the place of the second. The signature of a variant: `fn ::`, the name and the tag at its clause, so the variant is declared there (its errors without an expression are said there); its types at the `arch ::` line. | |
-| `places at` | 7810 | The places at a list of indexes. |  |
-| `index range` | 7816 | The indexes from a to b, b excluded. |  |
-| `repeat index` | 7821 | One index n times. |  |
-| `first newline of` | 7826 | The newline that ends the first line of a clause. |  |
-| `equals at` | 7832 | Where the `=` of a clause is in its first line, or -1. |  |
-| `body start` | 7839 | The index in its line of the first token of a body. |  |
-| `cpu variant calls` | 7846 | `cpu <instruction>` in a variant as one token, `TokForm (FCpuInstr <instruction>)`; the newline of its line loses the place of the instruction, so every token keeps its own. | One walk of the body; `\|.` and `\|\|.` have no place and are not counted. |
-| `places without` | 7856 | The places of a line without the indexes given (in order). | One walk. |
-| `marker newline` | 7747 | The newline of a line of the marker of an `arch ::` function: the places of `arch ::` and of the name. |  |
+| `header line` | 3346 | The header of an `arch ::` declaration, the newline that ends it (kept: `fn ::` takes the places of `arch ::`), and the rest. | Replaces `toks to newline` here; that one stays for `strict hdr loop`. |
+| `newline from` | 3368 | A newline for a line the expansion writes: the places of the tokens it stands for, by their indexes in the line a newline ends, then the place of that newline. |  |
+| `newline from two` | 3375 | A newline from two lines of one file: indexes in the first, then in the second, then the place of the second. The signature of a variant: `fn ::`, the name and the tag at its clause, so the variant is declared there (its errors without an expression are said there); its types at the `arch ::` line. | |
+| `places at` | 3380 | The places at a list of indexes. |  |
+| `index range` | 3386 | The indexes from a to b, b excluded. |  |
+| `repeat index` | 3391 | One index n times. |  |
+| `first newline of` | 3396 | The newline that ends the first line of a clause. |  |
+| `equals at` | 3402 | Where the `=` of a clause is in its first line, or -1. |  |
+| `body start` | 3409 | The index in its line of the first token of a body. |  |
+| `cpu variant calls` | 3417 | `cpu <instruction>` in a variant as one token, `TokForm (FCpuInstr <instruction>)`; the newline of its line loses the place of the instruction, so every token keeps its own. | One walk of the body; `\|.` and `\|\|.` have no place and are not counted. |
+| `places without` | 3427 | The places of a line without the indexes given (in order). | One walk. |
+| `marker newline` | 3320 | The newline of a line of the marker of an `arch ::` function: the places of `arch ::` and of the name. |  |
 
 Functions documented: 1540
 
@@ -1420,13 +1420,13 @@ A reader takes a token only when it starts what it reads. Any other token is a s
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `type syntax error` | 949 | A syntax error in a type: the error as a type (`type syntax fault`, the place of the tokens given) and the rest of the line, which is not read again. |  |
-| `type syntax fault` | 952 | The error of a type as a type: `TyFault` of a syntax error at the place of the tokens given. |  |
-| `starts nothing message` | 837 | The message of a token where an expression, a type or a variant starts and that starts none: "'X' cannot start a type", or "a type is missing: the line ends" (or the file). |  |
-| `parse item expr` | 762 | An item of a group or of a tuple: a comma or a closer where it starts is a syntax error at that token, which is left to the group, so the group goes on and closes (`[1, , 2]` is one error). |  |
-| `ends an item` | 767 | True for `,`, `)` and `]`. |  |
+| `type syntax error` | 963 | A syntax error in a type: the error as a type (`type syntax fault`, the place of the tokens given) and the rest of the line, which is not read again. |  |
+| `type syntax fault` | 966 | The error of a type as a type: `TyFault` of a syntax error at the place of the tokens given. |  |
+| `starts nothing message` | 977 | The message of a token where an expression, a type or a variant starts and that starts none: "'X' cannot start a type", or "a type is missing: the line ends" (or the file). |  |
+| `parse item expr` | 909 | An item of a group or of a tuple: a comma or a closer where it starts is a syntax error at that token, which is left to the group, so the group goes on and closes (`[1, , 2]` is one error). |  |
+| `ends an item` | 914 | True for `,`, `)` and `]`. |  |
 | `syntax error of variants` | 7488 | The message of the first variant that is a syntax error, or "". | One walk of the variants. |
-| `past refused group` | 1909 | After a token that cannot be a pattern: a `[` takes its group with it, up to its `]` on the line (FINDINGS A148); any other token is taken alone. |  |
+| `past refused group` | 1978 | After a token that cannot be a pattern: a `[` takes its group with it, up to its `]` on the line (FINDINGS A148); any other token is taken alone. |  |
 
 Functions documented: 1551
 

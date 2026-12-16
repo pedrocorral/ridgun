@@ -134,6 +134,7 @@ fn :: check kind VEnv Seen Span NKind => Seen
       check kind env st at (NWrite t axes v) =  check nodes env st ([t] :: (n axis kids axes []) :: [v])
       check kind env st at (NDiscard e) =  check node env st e
       check kind env st at (NScope _ a b) =  check node env (check node env st a) b
+      check kind env st at (NWidth e _) =  check node env st e
       check kind env st at NError =  st
 
 fn :: check nodes VEnv Seen [NExpr] => Seen

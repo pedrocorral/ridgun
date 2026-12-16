@@ -30,6 +30,7 @@ import front.meaning.alternatives
 import front.meaning.fusing
 import front.meaning.resolve
 import front.meaning.tree
+import front.read.rtree.parser
 
 -- What A2 reads: the rows, the signatures of 3d and the type each part belongs to, the text of each
 -- file by its number, the files of the libraries, the rows a text with code is built of.
@@ -707,6 +708,7 @@ fn :: old expr Old Here NExpr Lifted => RExpr Lifted
           y, lf1 = old expr o h x lf
           (EBlock [StmtExpr y, StmtExpr EUnit], lf1)
         | NScope k a b => old scope o h k a b lf
+        | NWidth x t => old width o h x t lf
         | NError => (EError (Fault ErrSyntax "" "what could not be read"), lf)
 
 fn :: old literal Literal => RExpr
@@ -910,6 +912,28 @@ fn :: update parts Old Here [NField] [RExpr] Lifted => [RExpr] Lifted
       update parts o h ((NField f v):fs) acc lf =
         x, lf1 = old expr o h v lf
         update parts o h fs ([x, EStr (field name o f)] :: acc) lf1
+
+-- A value at a width, as the old reader joins `as` and the word after it at the level of the
+-- products (`fuse as node`). It reads `as` so only before a word `fuse width digit` knows: any
+-- other type is not given to the old tree.
+fn :: old width Old Here NExpr Type Lifted => RExpr Lifted
+      old width o h x t lf =
+        y, lf1 = old expr o h x lf
+        (widened y (width word o t), lf1)
+
+-- The word of a type of the registry that the old reader takes after `as`.
+fn :: width word Old Type => Maybe String
+      width word o (TCon s []) =  (decl at (old_rows o) s) ->
+        | Some d => (decl_written d) ->
+          | WrittenType _ (Some w) _ and (fuse width digit w) > 0 => Some w
+          | otherwise => Nothing
+        | Nothing => Nothing
+      width word _ _ =  Nothing
+
+-- The old form of a value at a width, or what is not given to the old tree.
+fn :: widened RExpr (Maybe String) => RExpr
+      widened y (Some w) =  fuse as node y w
+      widened _ Nothing =  EError (Fault ErrSyntax "" "a value at a type the old reader takes no width of is not given to the old tree")
 
 fn :: old scope Old Here ScopeKind NExpr NExpr Lifted => RExpr Lifted
       old scope o h ScopeTimeout a b lf =

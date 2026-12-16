@@ -73,16 +73,18 @@ fn :: list fn rows => [RBuiltinFn]
 -- below every other. A word operator is an operator only where no name takes it as one of its
 -- words (docs/lang/spec.md, natural-language names): `a xor b`, and `mask xor 6 3` with
 -- `fn :: mask xor Int Int`. Two operators of one level that join neither way do not stand side by
--- side (`a == b == c`). A new operator is a row here; the lexer, the reader of names and the
--- reader in use read it from this one list.
+-- side (`a == b == c`). `as` stands after its operand and a type after it, at the level of the
+-- products, joined from the left (`a * b as U8` is `(a * b) as U8`): the value at that width
+-- (FR-COMP-031 point 13); it is a form, with no symbol. A new operator is a row here; the lexer,
+-- the reader of names and the reader in use read it from this one list.
 type OpWritten = ByMark | ByWord
 
-type OpJoin = JoinLeft | JoinRight | JoinNone | JoinPrefix | JoinPipe
+type OpJoin = JoinLeft | JoinRight | JoinNone | JoinPrefix | JoinPipe | JoinTyped
 
 type Operator = op_spelling: String, op_written: OpWritten, op_level: Int, op_join: OpJoin
 
 fn :: operators => [Operator]
-      operators =  [Operator "->" ByMark 0 JoinPipe, Operator "and" ByWord 1 JoinLeft, Operator "or" ByWord 1 JoinLeft, Operator "xor" ByWord 1 JoinLeft, Operator "not" ByWord 2 JoinPrefix, Operator "==" ByMark 3 JoinNone, Operator "!=" ByMark 3 JoinNone, Operator ">" ByMark 3 JoinNone, Operator "<" ByMark 3 JoinNone, Operator ">=" ByMark 3 JoinNone, Operator "<=" ByMark 3 JoinNone, Operator "+" ByMark 4 JoinLeft, Operator "-" ByMark 4 JoinLeft, Operator "::" ByMark 4 JoinLeft, Operator ":" ByMark 4 JoinRight, Operator "*" ByMark 5 JoinLeft, Operator "/" ByMark 5 JoinLeft, Operator "%" ByMark 5 JoinLeft, Operator "@" ByMark 5 JoinLeft, Operator "shl" ByWord 5 JoinLeft, Operator "shr" ByWord 5 JoinLeft, Operator "rotl" ByWord 5 JoinLeft, Operator "rotr" ByWord 5 JoinLeft, Operator "mulhi" ByWord 5 JoinLeft, Operator "clmul" ByWord 5 JoinLeft, Operator "clmulhi" ByWord 5 JoinLeft]
+      operators =  [Operator "->" ByMark 0 JoinPipe, Operator "and" ByWord 1 JoinLeft, Operator "or" ByWord 1 JoinLeft, Operator "xor" ByWord 1 JoinLeft, Operator "not" ByWord 2 JoinPrefix, Operator "==" ByMark 3 JoinNone, Operator "!=" ByMark 3 JoinNone, Operator ">" ByMark 3 JoinNone, Operator "<" ByMark 3 JoinNone, Operator ">=" ByMark 3 JoinNone, Operator "<=" ByMark 3 JoinNone, Operator "+" ByMark 4 JoinLeft, Operator "-" ByMark 4 JoinLeft, Operator "::" ByMark 4 JoinLeft, Operator ":" ByMark 4 JoinRight, Operator "*" ByMark 5 JoinLeft, Operator "/" ByMark 5 JoinLeft, Operator "%" ByMark 5 JoinLeft, Operator "@" ByMark 5 JoinLeft, Operator "shl" ByWord 5 JoinLeft, Operator "shr" ByWord 5 JoinLeft, Operator "rotl" ByWord 5 JoinLeft, Operator "rotr" ByWord 5 JoinLeft, Operator "mulhi" ByWord 5 JoinLeft, Operator "clmul" ByWord 5 JoinLeft, Operator "clmulhi" ByWord 5 JoinLeft, Operator "as" ByWord 5 JoinTyped]
 
 -- The operators by their spelling.
 idem :: operators by spelling => KeyMap String Operator
@@ -137,11 +139,12 @@ fn :: mutable word => String
 -- The words the grammar reads wherever they stand: the operators written with a word, the option
 -- no condition guards and the word before a local that changes. Such a word names nothing: no
 -- pattern, parameter, local or field is spelled with it (docs/lang/spec.md, what binds is a name).
+-- `as` is not one: it is the keyword only where its form starts, before a type (keywords and names).
 fn :: unbindable String => Bool
       unbindable w =  w == otherwise word or w == mutable word or (spelled by word (operator spelled w))
 
 fn :: spelled by word (Maybe Operator) => Bool
-      spelled by word (Some o) =  (op_written o) == ByWord
+      spelled by word (Some o) =  (op_written o) == ByWord and (op_join o) != JoinTyped
       spelled by word Nothing =  False
 
 -- What is said where a word that names nothing is bound, with what it was written for.

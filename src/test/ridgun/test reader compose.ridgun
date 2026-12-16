@@ -717,6 +717,18 @@ fn :: e40 => Int
         b = same text (probe diags "fn :: probe Tensor[Int * 3] => Int\n      probe (Tensor[Int * 3] with 1) =  0\n") "`with` stands where a pattern stands: a pattern is a word, `_`, a literal, a constructor and its parts, a tuple, a list, or `head : rest`" "e40 a tensor made with a value is no pattern"
         a + b
 
+-- `e as U8`: the value at that width, joined at the level of the products from the left
+-- (FR-COMP-031 point 13); a value after the type is said; with no type after it `as` is a word of
+-- a name, and a local may be named `as` (docs/lang/spec.md, keywords and names).
+fn :: e41 => Int
+      e41 =
+        a = same text (probe functions "fn :: probe Int => Int\n      probe a =  (a as U8) + 1\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call _ + _ (width U8 (var l1)^4)^3 (lit 1)^5)^2))^0" "e41 a"
+        b = same text (probe functions "fn :: probe Int Int => Int\n      probe a b =  a * b as U16 + a\n") "fn probe _ _ (l0 l1) locals 4 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (call _ + _ (width U16 (call _ * _ (var l2)^6 (var l3)^7)^5)^4 (var l2)^8)^3))^0" "e41 b"
+        c = same text (probe diags "fn :: probe Int => Int\n      probe a =  a as U8 a\n") "a value stands after 'as' and its type: join the two with an operator, or write parentheses" "e41 c"
+        d = same text (probe diags "fn :: probe Int => Int\n      probe a =  a as 3\n") "no name of the scope reads from 'as' here" "e41 d"
+        e = same text (probe functions "fn :: probe [Int] => [Int]\n      probe (x:as) =  as\n") "fn probe _ (l0) locals 3 = (match [ (var l0)^1] (arm (l1 : l2) => (var l2)^2))^0" "e41 e"
+        a + b + c + d + e
+
 fn :: e30 => Int
       e30 =
         a = same text (probe functions "fn :: probe Bool Bool => Int\n      probe a b =  (a, b) ->\n        | (True, _) => 1\n        | (_, True) => 2\n        | _ => 3\n") "fn probe _ _ (l0 l1) locals 4 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (match [ (var l2)^4 (var l3)^5] (arm (True) _ => (lit 1)^6) (arm _ (True) => (lit 2)^7) (arm _ _ => (lit 3)^8))^3))^0" "e30 a tuple patterns of its width and `_`: a match of the elements, no tuple"
@@ -830,6 +842,6 @@ fn :: main => ()
         | (_:"text":n:_) => echo (text of codes (str to int n))
         | (_:n:_) => echo (chain calls (str to int n))
         | otherwise =>
-          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40
+          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41
           | fails == 0 => echo "[PASS] test reader compose"
           | otherwise => echo "[FAIL] test reader compose: {fails}"

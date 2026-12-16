@@ -918,6 +918,7 @@ fn :: lead operand Part => Joined NExpr
 fn :: joint value (Joint NExpr) Env => Out NExpr
       joint value (One v) _ =  plain v
       joint value (Missing sp) _ =  plain (NExpr sp 0 NError)
+      joint value (Suffixed f j) env =  joint value j env give f
       joint value (Applied o sp []) env =  operator callee o (env_trie env) sp give (c => NExpr sp 0 (NRef c))
       joint value (Applied o sp xs) env =  xs each (x => joint value x env) -> gather -> then (vs => operator callee o (env_trie env) sp give (c => NExpr (spans of vs sp) 0 (NCall c vs)))
 
@@ -980,10 +981,41 @@ fn :: mask alone Span => Diag
 -- A run: a word operator no reading takes, or a segment with the operands given to its value.
 -- The items are those of the parts, one for one.
 fn :: read run [Part] [Item] Env => Out [Joined NExpr]
-      read run (p:ps) (i:is) env =  (word operator first i is env) ->
+      read run (p:ps) (i:is) env =  (form starts (word operator first i is env) ps) ->
+        | Some o and (op_join o) == JoinTyped => typed suffix o (part span p) ps is env
         | Some o => faults (closed tie o i is (part span p) env) 0 then (_ => read run ps is env give (js => [Oper o (part span p)] :: js))
         | Nothing => head segment p i ps is env -> then (s => given operands s env)
       read run _ _ _ =  plain []
+
+-- An operator written after its operand with a type after it (`as U8`), then the rest of the run:
+-- the value at that width (FR-COMP-031 point 13).
+fn :: typed suffix Operator Span [Part] [Item] Env => Out [Joined NExpr]
+      typed suffix o at ((InS (SExpr sp (SName w))):ps) (_:is) env =  width of w sp env then (t => read run ps is env then (js => suffix ended o js) give (js => [Suffix o at (v => NExpr (place from (nx_at v) to sp) 0 (NWidth v t))] :: js))
+      typed suffix o at _ _ _ =  faults [ice "reader" at "'{op_spelling o}' is read as a suffix only before a type (`form starts`)"] []
+
+-- What follows a suffix and its type: an operator, or the end of the expression.
+fn :: suffix ended Operator [Joined NExpr] => Out [Joined NExpr]
+      suffix ended o ((Operand sp _):rest) =  faults [error at ErrSyntax sp "" "a value stands after '{op_spelling o}' and its type: join the two with an operator, or write parentheses"] rest
+      suffix ended _ js =  plain js
+
+-- The type after `as`, read as a written type is.
+fn :: width of String Span Env => Out Type
+      width of w sp env =
+        t, vs = element type (env_sight env) (env_vars env) sp [SType sp (SNamed [w])]
+        faults (list reverse (vars_said vs)) t
+
+-- A word operator where its form starts: one written after its operand with a type after it
+-- (`as`) is the keyword only before a capital word; anywhere else its word is a name
+-- (docs/lang/spec.md, keywords and names).
+fn :: form starts (Maybe Operator) [Part] => Maybe Operator
+      form starts (Some o) ps =
+        | (op_join o) == JoinTyped and not (type first ps) => Nothing
+        | otherwise => Some o
+      form starts Nothing _ =  Nothing
+
+fn :: type first [Part] => Bool
+      type first ((InS (SExpr _ (SName _))):_) =  True
+      type first _ =  False
 
 -- The value of a head applied to the operands after it, then the rest of the run.
 fn :: given operands Segment Env => Out [Joined NExpr]
@@ -999,7 +1031,7 @@ fn :: applied run NExpr Operands Env => Out [Joined NExpr]
 type Operands = given_ops: [NExpr], given_parts: [Part], given_items: [Item]
 
 fn :: operands from [Part] [Item] [NExpr] Env => Out Operands
-      operands from (p:ps) (i:is) acc env =  (word operator first i is env) ->
+      operands from (p:ps) (i:is) acc env =  (form starts (word operator first i is env) ps) ->
         | Some _ => plain (Operands (list reverse acc) ([p] :: ps) ([i] :: is))
         | Nothing => head segment p i ps is env -> then (s => operands from (seg_parts s) (seg_items s) ([seg_value s] :: acc) env)
       operands from parts items acc _ =  plain (Operands (list reverse acc) parts items)

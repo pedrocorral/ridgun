@@ -55,6 +55,7 @@ fn :: dk Rows NKind [String] => [String]
       dk t (NWrite x axes v) acc =  dn t v ([" "] :: (daxes t axes (dn t x (["write "] :: acc))))
       dk t (NDiscard e) acc =  dn t e (["discard "] :: acc)
       dk t (NScope sk a b) acc =  dn t b ([" "] :: (dn t a ([(scope kind word sk) + " "] :: acc)))
+      dk t (NWidth e w) acc =  dn t e ([(type as text (x => row text t x) w) + " "] :: (["width "] :: acc))
       dk t NError acc =  ["error"] :: acc
 
 -- Each axis after a space: the value it is taken at, or `(kept` with its letter (`along k`) and its

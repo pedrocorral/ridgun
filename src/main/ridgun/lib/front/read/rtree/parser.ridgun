@@ -1795,7 +1795,8 @@ fn :: spine op RToken => String
 
 -- The level of an operator and whether it stands before its operand are read from the table of
 -- operators (`operators`, common/builtins); `mark unary` and `mark binop` give the node of the old
--- tree each makes. A word of no operator has level 0.
+-- tree each makes. A word of no operator has level 0, and so has `as`: its type is read with it as
+-- one mark (`spine cast ty`), and `as` alone is a plain name of this reading.
 fn :: mark prefix String => Bool
       mark prefix w =  (operator spelled w) ->
         | Some o => (op_join o) == JoinPrefix
@@ -1807,8 +1808,8 @@ fn :: mark unary String RExpr => RExpr
 
 fn :: mark level String => Int
       mark level w =  (operator spelled w) ->
-        | Some o => op_level o
-        | Nothing => 0
+        | Some o and (op_join o) != JoinTyped => op_level o
+        | otherwise => 0
 
 fn :: mark binop String => RBinOp
       mark binop "and" =  OpAnd

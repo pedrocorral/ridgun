@@ -39,11 +39,14 @@ type RowPiece = Run [SExpr] | Marked Operator Span
 type Piped = piped_first: [RowPiece], piped_after: [(Span, [RowPiece])]
 
 -- An operand already read, or an operator, in the order of the row: what `join operators` joins.
-type Joined A = Operand Span A | Oper Operator Span
+-- `Suffix`: an operator written after its operand with the type after it, read (`as U8`), as what it
+-- makes of its operand.
+type Joined A = Operand Span A | Oper Operator Span | Suffix Operator Span (A => A)
 
 -- The operators of a row joined: an operand; an operator with its operands (none: the operator
--- as a value); the place of an operand that is missing, said in a diagnostic.
-type Joint A = One A | Applied Operator Span [Joint A] | Missing Span
+-- as a value); an operand and what a suffix makes of it; the place of an operand that is missing,
+-- said in a diagnostic.
+type Joint A = One A | Applied Operator Span [Joint A] | Suffixed (A => A) (Joint A) | Missing Span
 
 -- A part of a run: an item as written, in S, or a value already read, in N (the left side of a
 -- pipe, the head read before the rest of its segment).
@@ -199,6 +202,7 @@ fn :: operand of [Joined A] Span => Out (Joint A, [Joined A])
       operand of ((Oper o sp):rest) row =
         | (op_join o) == JoinPrefix => prefix operand o sp rest row
         | otherwise => faults [error at ErrSyntax sp "" "an operand is missing before '{op_spelling o}'"] (Missing sp, [Oper o sp] :: rest)
+      operand of ((Suffix o sp f):rest) _ =  faults [error at ErrSyntax sp "" "an operand is missing before '{op_spelling o}'"] (Missing sp, [Suffix o sp f] :: rest)
 
 fn :: prefix operand Operator Span [Joined A] Span => Out (Joint A, [Joined A])
       prefix operand o sp rest row =
@@ -210,6 +214,7 @@ fn :: starts operand [Joined A] => Bool
       starts operand [] =  False
       starts operand ((Operand _ _):_) =  True
       starts operand ((Oper o _):_) =  (op_join o) == JoinPrefix
+      starts operand ((Suffix _ _ _):_) =  False
 
 -- The operators after an operand that join at the level `least` or above, each with the operand
 -- after it.
@@ -217,6 +222,9 @@ fn :: joined from (Joint A, [Joined A]) Int Span => Out (Joint A, [Joined A])
       joined from (l, ((Oper o sp):rest)) least row =
         | takes left o least => climb rest (right level o) row give (p => applied two o sp l p) then (p => no chain o p) then (p => joined from p least row)
         | otherwise => plain (l, [Oper o sp] :: rest)
+      joined from (l, ((Suffix o sp f):rest)) least row =
+        | takes left o least => joined from (Suffixed f l, rest) least row
+        | otherwise => plain (l, [Suffix o sp f] :: rest)
       joined from p _ _ =  plain p
 
 -- Whether an operator after an operand takes it as its left operand at the level `least`.
@@ -224,6 +232,7 @@ fn :: takes left Operator Int => Bool
       takes left (Operator _ _ l JoinLeft) least =  l >= least
       takes left (Operator _ _ l JoinRight) least =  l >= least
       takes left (Operator _ _ l JoinNone) least =  l >= least
+      takes left (Operator _ _ l JoinTyped) least =  l >= least
       takes left (Operator _ _ _ JoinPrefix) _ =  False
       takes left (Operator _ _ _ JoinPipe) _ =  False
 
@@ -250,6 +259,7 @@ fn :: applied two Operator Span (Joint A) (Joint A, [Joined A]) => (Joint A, [Jo
 fn :: whole joined (Joint A, [Joined A]) => Out (Joint A)
       whole joined (v, []) =  plain v
       whole joined (v, ((Oper o sp):_)) =  faults [left over o sp] v
+      whole joined (v, ((Suffix o sp _):_)) =  faults [left over o sp] v
       whole joined (v, ((Operand sp _):_)) =  faults [ice "reader" sp "two operands side by side: a run is read into segments that end only at an operator"] v
 
 -- An operator left after the whole expression: one written before its operand, after an operand;
@@ -260,6 +270,7 @@ fn :: left over Operator Span => Diag
       left over (Operator w _ _ JoinLeft) sp =  ice "reader" sp "'{w}' was left by a level under the least"
       left over (Operator w _ _ JoinRight) sp =  ice "reader" sp "'{w}' was left by a level under the least"
       left over (Operator w _ _ JoinNone) sp =  ice "reader" sp "'{w}' was left by a level under the least"
+      left over (Operator w _ _ JoinTyped) sp =  ice "reader" sp "'{w}' was left by a level under the least"
 
 -- The empty place at the end of a row.
 fn :: end of row Span => Span
@@ -871,6 +882,7 @@ fn :: joint pattern (Joint NPat) => Out NPat
       joint pattern (One p) =  plain p
       joint pattern (Missing at) =  plain (NPat at PError)
       joint pattern (Applied o sp parts) =  operator pattern o sp parts
+      joint pattern (Suffixed _ j) =  joint pattern j then (p => faults [ice "reader" (np_at p) "a suffix is read in the runs of an expression, never of a pattern"] p)
 
 fn :: operator pattern Operator Span [Joint NPat] => Out NPat
       operator pattern o sp (l:(r:[])) =
