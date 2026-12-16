@@ -92,7 +92,7 @@ fn :: read function Rows (KeyMap Int Scope) Signed Templates Sym TextSyms FnRow 
         | Some sc =>
           env = Env r (trie for (signed_templates sd) sc Nothing) sc no locals (rows_marks r) (Sight r tt sc l type registry) (clause vars (key map find (signed_rows sd) k)) ts
           tp = template of row d (key map find (signed_rows sd) k)
-          (clauses written items 0 []) each (c => (read clause d tp (clause_row c) (clause_body c) env) give (a => (clause_decl c, a))) -> gather -> give (arms => number locals (function of clauses (Sym k) (param places (key map find (signed_places sd) k)) (arms merged arms) (decl_span d)))
+          (clauses written items 0 (decl_span d) []) each (c => (read clause d tp (clause_row c) (clause_body c) env) give (a => DeclaredArm (clause_decl c) (clause_sig c) a)) -> gather -> then (arms => duplicates said (str join (slot words (decl_words d) []) " ") arms) -> give (arms => number locals (function of clauses (Sym k) (param places (key map find (signed_places sd) k)) (arms merged arms) (decl_span d)))
         | Nothing => faults [ice "compose" (decl_span d) "a row of a function names a section with no scope"] (NFn (Sym k) [] (NExpr (decl_span d) 0 NError) 0 MapEmpty)
 
 -- The variables of the signature of a function, closed: a type written in a clause names those of
@@ -101,43 +101,84 @@ fn :: clause vars (Maybe Signature) => Vars
       clause vars (Some sg) =  Vars (sign_vars sg) (sig_vars (sign_sig sg)) True []
       clause vars Nothing =  Vars MapEmpty 0 True []
 
--- A clause as written: the row left of `=`, the body, and the number of the declaration of the
--- function it is written under (0 for the first signature, 1 for the one written again, …).
-type WrittenClause = clause_row: SExpr, clause_body: SExpr, clause_decl: Int
+-- A clause as written: the row left of `=`, the body, the number of the declaration of the function
+-- it is written under (0 for the first signature, 1 for the one written again, …) and the place of
+-- that signature.
+type WrittenClause = clause_row: SExpr, clause_body: SExpr, clause_decl: Int, clause_sig: Span
 
 -- The clauses written the items of a function, in their order: those its signature holds, and those
--- written after it at the level of the file; `n` the number of the signatures met.
-fn :: clauses written [SItem] Int [WrittenClause] => [WrittenClause]
-      clauses written [] _ acc =  list reverse acc
-      clauses written ((SItem _ k):its) n acc =  (item kind clauses k (n - 1)) ->
-        | Nested nested => clauses written (nested :: its) (n + 1) acc
-        | OneClause c => clauses written its n ([c] :: acc)
-        | NoClause => clauses written its n acc
+-- written after it at the level of the file; `n` the number of the signatures met, `at` the place of
+-- the last.
+fn :: clauses written [SItem] Int Span [WrittenClause] => [WrittenClause]
+      clauses written [] _ _ acc =  list reverse acc
+      clauses written ((SItem sp k):its) n at acc =  (item kind clauses k (n - 1) at) ->
+        | Nested nested => clauses written (nested :: its) (n + 1) sp acc
+        | OneClause c => clauses written its n at ([c] :: acc)
+        | NoClause => clauses written its n at acc
 
 type ItemClauses = Nested [SItem] | OneClause WrittenClause | NoClause
 
-fn :: item kind clauses SItemKind Int => ItemClauses
-      item kind clauses (SSignature _ _ _ nested) _ =  Nested nested
-      item kind clauses (SClause l e) n =  OneClause (WrittenClause l e n)
-      item kind clauses (STypeDecl _ _ _ _) _ =  NoClause
-      item kind clauses (SImport _ _) _ =  NoClause
-      item kind clauses (SExport _) _ =  NoClause
-      item kind clauses (SModule _) _ =  NoClause
-      item kind clauses (SItemError _) _ =  NoClause
+fn :: item kind clauses SItemKind Int Span => ItemClauses
+      item kind clauses (SSignature _ _ _ nested) _ _ =  Nested nested
+      item kind clauses (SClause l e) n at =  OneClause (WrittenClause l e n at)
+      item kind clauses (STypeDecl _ _ _ _) _ _ =  NoClause
+      item kind clauses (SImport _ _) _ _ =  NoClause
+      item kind clauses (SExport _) _ _ =  NoClause
+      item kind clauses (SModule _) _ _ =  NoClause
+      item kind clauses (SItemError _) _ _ =  NoClause
+
+-- An arm of a function with the number of the declaration it is written under and the place of
+-- that declaration's signature.
+type DeclaredArm = arm_decl: Int, arm_sig: Span, arm_read: NArm
+
+-- FR-COMP-005 point 3: a declaration written again joins the earlier ones when each of its clauses
+-- takes a constructor none of them names (the first constructor of its patterns); any other stops
+-- the build, said at its signature (ADR-0035 rule 4). The constructors named grow by declaration.
+fn :: duplicates said String [DeclaredArm] => Out [DeclaredArm]
+      duplicates said name arms =  faults (declarations joined name arms 0 [] [] []) arms
+
+fn :: declarations joined String [DeclaredArm] Int [Callee] [Callee] [Diag] => [Diag]
+      declarations joined _ [] _ _ _ acc =  list reverse acc
+      declarations joined name ((DeclaredArm e at a):rest) d named group acc =
+        | e != d => declarations joined name ([DeclaredArm e at a] :: rest) e (group :: named) [] acc
+        | otherwise => (arm ctor a, e) ->
+          | (_, 0) => declarations joined name rest d named (arm ctors a group) acc
+          | (Some c, _) and not (callee among named c) => declarations joined name rest d named ([c] :: group) acc
+          | otherwise => declarations joined name (rest filter (x => (arm_decl x) != e)) d named group ([duplicate fn name at] :: acc)
+
+fn :: duplicate fn String Span => Diag
+      duplicate fn name at =  error at ErrType at "function '{name}'" "duplicate function definition '{name}': a declaration written again joins the first when each of its clauses takes a constructor the earlier ones do not name (FR-COMP-005 point 3)"
+
+-- The first constructor the patterns of an arm take, if any.
+fn :: arm ctor NArm => Maybe Callee
+      arm ctor (NArm ps _ _) =  first ctor ps
+
+fn :: first ctor [NPat] => Maybe Callee
+      first ctor [] =  Nothing
+      first ctor ((NPat _ (PCtor c _)):_) =  Some c
+      first ctor (_:ps) =  first ctor ps
+
+fn :: arm ctors NArm [Callee] => [Callee]
+      arm ctors a group =  (arm ctor a) ->
+        | Some c => [c] :: group
+        | Nothing => group
+
+fn :: callee among [Callee] Callee => Bool
+      callee among cs c =  list len (cs filter (x => x == c)) > 0
 
 -- The arms of a function written by several declarations, each arm with the number of its own
 -- (FR-COMP-005 point 3): the arms of a later declaration come before the arms of the earlier ones
 -- that take every value, so that its constructors are matched before the default. The arms of one
 -- declaration stay as written: an arm that follows one taking every value is never reached, and is
 -- said so (FR-COMP-046 point 5).
-fn :: arms merged [(Int, NArm)] => [NArm]
+fn :: arms merged [DeclaredArm] => [NArm]
       arms merged [] =  []
-      arms merged ((d, a):rest) =  merge groups rest d [a] []
+      arms merged ((DeclaredArm d _ a):rest) =  merge groups rest d [a] []
 
 -- The arms of declaration `d` so far, the last first, and the arms merged before it.
-fn :: merge groups [(Int, NArm)] Int [NArm] [NArm] => [NArm]
+fn :: merge groups [DeclaredArm] Int [NArm] [NArm] => [NArm]
       merge groups [] _ group done =  merged with done (list reverse group)
-      merge groups ((e, a):rest) d group done =
+      merge groups ((DeclaredArm e _ a):rest) d group done =
         | e == d => merge groups rest d ([a] :: group) done
         | otherwise => merge groups rest e [a] (merged with done (list reverse group))
 

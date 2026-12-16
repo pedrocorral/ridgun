@@ -674,6 +674,18 @@ fn :: e35 => Int
         c = same text (probe diags (op + "fn :: probe (Int => Int) => Int\n      probe f =  f (put 3 into)\n")) "" "e35 a reading of the name in parentheses is a value the value before it is applied to"
         a + b + c
 
+-- A declaration written again joins the first when each of its clauses takes a constructor the
+-- earlier ones do not name (FR-COMP-005 point 3); a new local, a literal or a constructor taken
+-- before stops the build, said once, at the signature written again.
+fn :: e36 => Int
+      e36 =
+        t = "type Shade = Dark | Light | Grey\nfn :: tone Shade => Int\n      tone Dark =  1\n      tone _ =  0\n"
+        a = same text (probe diags (t + "fn :: tone Shade => Int\n      tone Light =  2\n      tone Grey =  3\n")) "" "e36 clauses of constructors not named before join"
+        b = same text (probe diags (t + "fn :: tone Shade => Int\n      tone s =  5\n")) "duplicate function definition 'tone': a declaration written again joins the first when each of its clauses takes a constructor the earlier ones do not name (FR-COMP-005 point 3)" "e36 a new local in a declaration written again is a duplicate"
+        c = same text (probe diags (t + "fn :: tone Shade => Int\n      tone Light =  2\n      tone Dark =  4\n")) "duplicate function definition 'tone': a declaration written again joins the first when each of its clauses takes a constructor the earlier ones do not name (FR-COMP-005 point 3)" "e36 a constructor taken before is a duplicate, said once"
+        d = same text (probe diags "fn :: twice Int => Int\n      twice 0 =  0\nfn :: twice Int => Int\n      twice 1 =  2\n") "duplicate function definition 'twice': a declaration written again joins the first when each of its clauses takes a constructor the earlier ones do not name (FR-COMP-005 point 3)" "e36 a literal in a declaration written again is a duplicate"
+        a + b + c + d
+
 fn :: e30 => Int
       e30 =
         a = same text (probe functions "fn :: probe Bool Bool => Int\n      probe a b =  (a, b) ->\n        | (True, _) => 1\n        | (_, True) => 2\n        | _ => 3\n") "fn probe _ _ (l0 l1) locals 4 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (match [ (var l2)^4 (var l3)^5] (arm (True) _ => (lit 1)^6) (arm _ (True) => (lit 2)^7) (arm _ _ => (lit 3)^8))^3))^0" "e30 a tuple patterns of its width and `_`: a match of the elements, no tuple"
@@ -787,6 +799,6 @@ fn :: main => ()
         | (_:"text":n:_) => echo (text of codes (str to int n))
         | (_:n:_) => echo (chain calls (str to int n))
         | otherwise =>
-          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35
+          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36
           | fails == 0 => echo "[PASS] test reader compose"
           | otherwise => echo "[FAIL] test reader compose: {fails}"

@@ -305,7 +305,7 @@ fn :: module key of Old (Maybe Sym) Sym => String
       module key of o root m =
         | root == Some m => ""
         | otherwise => (decl at (old_rows o) m) ->
-          | Some d => str join (template words (decl_words d) []) " "
+          | Some d => str join (slot words (decl_words d) []) " "
           | Nothing => ""
 
 fn :: name owner Old (Maybe Sym) (KeyMap String Owners) Int => KeyMap String Owners
@@ -349,13 +349,7 @@ fn :: ctor name Old (KeyMap String Owners) (KeyMap Int String) (KeyMap Int Strin
 fn :: old decl name Decl => String
       old decl name d =  (decl_written d) ->
         | WrittenRow w => w
-        | otherwise => key of written (str join (template words (decl_words d) []) " ")
-
-fn :: template words [Slot] [String] => [String]
-      template words [] acc =  list reverse acc
-      template words ((Word w):ss) acc =  template words ss ([w] :: acc)
-      template words (Hole:ss) acc =  template words ss acc
-      template words (Rest:ss) acc =  template words ss acc
+        | otherwise => key of written (str join (slot words (decl_words d) []) " ")
 
 fn :: sym number Sym => Int
       sym number (Sym n) =  n
