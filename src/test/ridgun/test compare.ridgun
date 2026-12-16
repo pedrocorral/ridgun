@@ -7,7 +7,8 @@
 -- record built, read and updated; a local set; a tuple taken apart; `||` lines; a tensor made,
 -- written and read; a text with code; the functions of the prelude a program reaches, and no other;
 -- names two modules declare; `expand type` and the clauses it merges; `True`, `False` and `-> ()`; a seq binding and its masks; the option type, a constructor given
--- no value, a type written without its parameters, a packed element of a tensor.
+-- no value, a type written without its parameters, a packed element of a tensor; alternatives on the parameters
+-- as clauses (FR-COMP-038 Alternatives 12).
 -- Mode `old <path>` and mode `new <path>`: the two trees of a source on the disk, one each, the
 -- second followed by what stages 3 and 4 said of it
 -- (tests/runtime/run-compare.sh compares them over the sources of the suites).
@@ -33,6 +34,7 @@ fn :: main => ()
         | (_:"new":p:_) => echo (new tree (disk world) p)
         | (_:"grow":n:_) => echo (fns given (one file (grown source (str to int n) [])))
         | (_:"files":n:_) => echo (fns given (chain world (str to int n)))
+        | (_:"paramalts":n:_) => echo (fns given (one file (param alts source (str to int n) [])))
         | (_:"refused":n:_) => echo (diag total (one file (refused source (str to int n) False [])))
         | (_:"worded":n:_) => echo (diag total (module word world (str to int n)))
         | (_:"longrow":n:_) => echo (diag total (one file (long row (str to int n) True)))
@@ -78,6 +80,12 @@ fn :: fns given RgWorld => Int
           | ((diags got) :: (rows_diags r) :: (diags s) :: (diags sd) :: (diags fs)) == [] => (old program of r (value sd) (value fs) (value got)) -> | (Program defs _ _ _) => list len defs
           | otherwise => 0
         | Nothing => 0
+
+-- A file of n pairs of functions whose bodies are alternatives on their parameters: one the rule
+-- makes clauses of (FR-COMP-038 Alternatives 12), one it keeps, whose option binds the whole tuple.
+fn :: param alts source Int [String] => String
+      param alts source 0 acc =  str join (acc :: ["fn :: main => ()\n      main =  echo \"{{taken1 0 1}\"\n"]) ""
+      param alts source k acc =  param alts source (k - 1) (["fn :: taken{k} Int Int => Int\n      taken{k} a b =  (a, b) ->\n        | (0, _) => {k}\n        | (x, y) => x + y\nfn :: kept{k} Int Int => Int\n      kept{k} a b =  (a, b) ->\n        | (0, _) => 1\n        | t => {k}\n"] :: acc)
 
 -- A world of n modules, each importing the one before and calling its function, and
 -- `main.ridgun`, which imports the last.
@@ -206,4 +214,6 @@ fn :: golden => Int
         m = both ways "fn :: first of seq Int Int => Int\n      first of seq (s) =  s(+ _)\nfn :: last of three Int Int Int => Int\n      last of three (s) =  s(_ _ +)\nfn :: main => ()\n      main =  echo \"{{(first of seq 1 2) + (last of three 1 2 3)}\"\n" "a seq binding and the masks that read it"
         n = both ways "type Box T = Box T\nfn :: count Box => Int\n      count (Box _) =  1\nfn :: pick Int => Maybe Int\n      pick 0 =  Nothing\n      pick k =  Some k\nfn :: main => ()\n      main =  echo \"{{count (Box 2)}\"\n" "the option type; a constructor given no value; a type written without its parameters"
         o = both ways "fn :: size of Tensor[U8 * 16] => Int\n      size of t =  16\nfn :: main => ()\n      main =  echo \"x\"\n" "a packed element keeps its word in a tensor type"
-        a + b + c + d + e + f + g + h + i + j + k + l + m + n + o
+        q = both ways "fn :: walk Int Int Int => Int\n      walk n acc k =  (n, acc, k) ->\n        | (0, a, _) => a\n        | (m, a, j) and j > 3 => walk (m - 1) (a + 2) 0\n        | (m, a, j) => walk (m - 1) (a + 1) (j + 1)\nfn :: main => ()\n      main =  echo \"{{walk 10 0 0}\"\n" "alternatives on the parameters are the clauses of the function"
+        r = both ways "fn :: pick Int Int => Int\n      pick a b =  (a, b) ->\n        | (0, _) => 1\n        | t => 2\nfn :: main => ()\n      main =  echo \"{{pick 1 2}\"\n" "alternatives that bind the whole tuple stay a function of their own"
+        a + b + c + d + e + f + g + h + i + j + k + l + m + n + o + q + r

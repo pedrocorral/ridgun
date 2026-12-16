@@ -13,8 +13,9 @@
 #   speed, memory: a file of n units (a function bound as one sequence and read by a mask, a
 #            function with a lambda) read by stages 1 to 4 and A2 gives 3n + 1 functions; a chain of
 #            n modules, each importing the one before, gives n + 1 functions in the order of the
-#            graph of imports; the instructions and the peak of both grow as n or n log n
-#            (tests/runtime/growth.sh);
+#            graph of imports; n pairs of functions whose alternatives on their parameters the rule
+#            of FR-COMP-038 Alternatives 12 makes clauses of or keeps give 3n + 1 functions; the
+#            instructions and the peak of all three grow as n or n log n (tests/runtime/growth.sh);
 #   errors:  what stage 4 refuses costs no more as it grows: a file of n calls of words no scope
 #            declares says n diagnostics, a module of n names that start with its word (ADR-0028
 #            rule 2) 2n + 2; the instructions and the peak of both grow as n or n log n
@@ -74,6 +75,11 @@ if [ -x "$tmp/t" ]; then
   each() { exec $under "$tmp/t" files "$1"; }
   if grows "instructions each" 500 500000000; then ok "a chain of modules, instructions: $grown"; else bad "speed of a chain of modules, in instructions: $grown"; fi
   if grows "peak_kb each" 2000 4096 4; then ok "a chain of modules, peak in KB: $grown"; else bad "memory of a chain of modules, in KB: $grown"; fi
+  a=$(timeout 120 "$tmp/t" paramalts 1000 2>&1); b=$(timeout 120 "$tmp/t" paramalts 2000 2>&1); c=$(timeout 120 "$tmp/t" paramalts 3000 2>&1)
+  if [ "$a $b $c" = "3001 6001 9001" ]; then ok "n pairs of alternatives on the parameters, one made clauses and one kept, give 3n + 1 functions: $a, $b and $c"; else bad "alternatives on the parameters: '$a', '$b' and '$c' functions, not 3001, 6001 and 9001"; fi
+  each() { exec $under "$tmp/t" paramalts "$1"; }
+  if grows "instructions each" 500 500000000; then ok "alternatives on the parameters, instructions: $grown"; else bad "speed of alternatives on the parameters, in instructions: $grown"; fi
+  if grows "peak_kb each" 2000 4096 4; then ok "alternatives on the parameters, peak in KB: $grown"; else bad "memory of alternatives on the parameters, in KB: $grown"; fi
   for g in "refused calls of undeclared words:refused:1000 2000 3000" "names that start with the word of their module:worded:2002 4002 6002"; do
     what=${g%%:*}; rest=${g#*:}; mode=${rest%%:*}; want=${rest#*:}
     a=$(timeout 120 "$tmp/t" "$mode" 1000 2>&1); b=$(timeout 120 "$tmp/t" "$mode" 2000 2>&1); c=$(timeout 120 "$tmp/t" "$mode" 3000 2>&1)

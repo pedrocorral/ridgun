@@ -1,0 +1,29 @@
+-- @tests TS-COMP-038
+-- aspect: neighbours, targets, result
+-- case: alternatives on the parameters taken as the clauses of the function next to the forms around them: a text pattern, a condition with `and`, a lambda inside an option, a value made of a list; a function beside it whose option binds the whole tuple stays alternatives; each back end gives the same values
+-- source: FR-COMP-038 Alternatives 12 and "Pattern alternatives" 9; the rule read once by desugar and adapter A2 (`param clauses`, 1.1.68.110)
+-- expect-output:
+--   0
+--   123
+--   6
+--   1
+--   2
+
+fn :: score String Int => Int
+      score word n =  (word, n) ->
+        | ("zero", _) => 0
+        | (w, k) and k > 10 => (str len w) + (([1, 2, 3] map (x => x * k)) fold (a x => a + x) 0)
+        | (w, k) => (str len w) + k
+
+fn :: pick Int Int => Int
+      pick a b =  (a, b) ->
+        | (0, _) => 1
+        | t => 2
+
+fn :: main => ()
+      main =
+        echo (score "zero" 5)
+        echo (score "abc" 20)
+        echo (score "abcd" 2)
+        echo (pick 0 9)
+        echo (pick 1 9)

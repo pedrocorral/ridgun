@@ -26,68 +26,6 @@ import front.meaning.alternatives
 import front.meaning.tree
 module :: desugar
 
-fn :: pats width [RPattern] Int => Int
-      pats width [] k =  k
-      pats width (_:rest) k =  pats width rest (k + 1)
-
-fn :: alternative spreads Int RPattern => Bool
-      alternative spreads n (PatTuple ps) =  (pats width ps 0) == n
-      alternative spreads _ PatWild =  True
-      alternative spreads _ _ =  False
-
--- FR-COMP-038: alternatives that take a tuple written in place, `(a, b) -> | (p, q) => r`, are a function
--- of the elements, not of the tuple: no tuple is made, and the call costs what a call of a function
--- with clauses costs. It holds when every alternative is a tuple pattern of that width or `otherwise`.
-fn :: alternatives spread Int [RAlt] => Bool
-      alternatives spread n ((Alt p _ _):rest) =  (alternative spreads n p) and (alternatives spread n rest)
-      alternatives spread _ [] =  True
-
-fn :: exprs width [RExpr] Int => Int
-      exprs width [] k =  k
-      exprs width (_:rest) k =  exprs width rest (k + 1)
-
--- The slot of a pattern of the tuple, and the patterns met with it. A pattern is numbered without its
--- places: two alternatives that write the same pattern write equal values.
-fn :: pattern slot [RPattern] RPattern => AlternativeSlot [RPattern]
-      pattern slot seen (PatVar v) =  (SlotName v, seen)
-      pattern slot seen PatWild =  (SlotWild, seen)
-      pattern slot seen p =
-        n, seen_after = slot number seen (pat without places p)
-        (SlotOther n (collect pat bound vars p []), seen_after)
-
-fn :: pattern slot list [RPattern] [RPattern] [AlternativeSlot] => [AlternativeSlot] [RPattern]
-      pattern slot list [] seen acc =  (acc, seen)
-      pattern slot list (p:ps) seen acc =
-        s, seen_after = pattern slot seen p
-        pattern slot list ps seen_after (acc :: [s])
-
-fn :: wild slots Int [AlternativeSlot] => [AlternativeSlot]
-      wild slots 0 acc =  acc
-      wild slots n acc =  wild slots (n - 1) ([SlotWild] :: acc)
-
-fn :: pattern slots [RPattern] Int RPattern => [AlternativeSlot] [RPattern]
-      pattern slots seen _ (PatTuple ps) =  pattern slot list ps seen []
-      pattern slots seen n _ =  (wild slots n [], seen)
-
-fn :: alternative has cond RExpr => Bool
-      alternative has cond (EBool True) =  False
-      alternative has cond _ =  True
-
-fn :: alternative shape (KeyMap String Bool) [RPattern] Int RAlt => AlternativeShape [RPattern]
-      alternative shape names seen n (Alt p cond body) =
-        _, free = collect expr free locals (EList [cond, body]) names MapEmpty (MapEmpty, [])
-        slots, seen_after = pattern slots seen n p
-        (AlternativeShape slots (alternative has cond cond) free, seen_after)
-
-fn :: alternative shape list (KeyMap String Bool) Int [RAlt] [RPattern] [AlternativeShape] => [AlternativeShape]
-      alternative shape list _ _ [] _ acc =  acc
-      alternative shape list names n (a:rest) seen acc =
-        shape, seen_after = alternative shape names seen n a
-        alternative shape list names n rest seen_after (acc :: [shape])
-
-fn :: alternative shapes [String] Int [RAlt] => [AlternativeShape]
-      alternative shapes names n alternatives =  alternative shape list (name set of names MapEmpty) n alternatives [] []
-
 fn :: param name RPattern => String
       param name (PatVar v) =  v
       param name PatWild =  "_"
@@ -139,20 +77,6 @@ fn :: collapse fndef poly params [RFnDef] (KeyMap String [RArityEntry]) [RFnDef]
 fn :: lift fndef step String [RType] RType ([RFnCase], Int, [RFnDef]) [RFnDef] [RFnDef] => [RFnDef]
       lift fndef step name params ret_ty (cs1, c1, l1) fs rev_acc =
         lift fndef list lambdas fs c1 l1 ([FnDef name params ret_ty cs1] :: rev_acc)
-
-fn :: alternative cond and RExpr RExpr => RExpr
-      alternative cond and (EBool True) g =  g
-      alternative cond and c (EBool True) =  c
-      alternative cond and c g =  EBin OpAnd c g
-
--- An alternative is one clause. Its condition and the guards of its result are the guards of the clause:
--- when none holds, the next alternative is tried, as with the clauses of a function. With a condition,
--- each guard holds only when the condition holds too.
-fn :: alternative case [RPattern] RExpr RExpr => RFnCase
-      alternative case ps c (EGuard gs) =  FnCase ps (gs map (| GuardBranch g e => GuardBranch (alternative cond and c g) e)) EUnit
-      alternative case ps c (EBlock ((StmtExpr (EGuard gs)):[])) =  alternative case ps c (EGuard gs)
-      alternative case ps (EBool True) body =  FnCase ps [] body
-      alternative case ps c body =  FnCase ps [GuardBranch c body] EUnit
 
 -- The parameters a lifted function takes first: the locals its body captures.
 fn :: capture pats [String] => [RPattern]
@@ -513,53 +437,10 @@ fn :: lift case list lambdas [RFnCase] Int [RFnDef] => [RFnCase] Int [RFnDef]
         locals = name set of (collect pat list bound vars pats []) MapEmpty
         lift case step pats (lift guard list lambdas gs locals cnt lifted) body locals cs
 
-fn :: tuple pat at RPattern Int => RPattern
-      tuple pat at (PatTuple (p:_)) 0 =  p
-      tuple pat at (PatTuple (_:ps)) j =  tuple pat at (PatTuple ps) (j - 1)
-      tuple pat at _ _ =  PatWild
-
-fn :: picks as pats [ClausePick] [RPattern] RPattern => [RPattern]
-      picks as pats (PickParam:ks) (p:ps) alternative =  [p] :: (picks as pats ks ps alternative)
-      picks as pats ((PickAlternative j):ks) (_:ps) alternative =  [tuple pat at alternative j] :: (picks as pats ks ps alternative)
-      picks as pats _ _ _ =  []
-
--- The alternatives of one clause are its guards: each condition, and `| otherwise =>` for the last alternative,
--- which has none (its condition is True).
-fn :: alternatives as guards [RAlt] => [RGuard]
-      alternatives as guards [] =  []
-      alternatives as guards ((Alt _ cond body):rest) =  [GuardBranch cond body] :: (alternatives as guards rest)
-
-fn :: group case [RPattern] [ClausePick] [RAlt] => RFnCase
-      group case pats picks ((Alt p cond body):[]) =  alternative case (picks as pats picks pats p) cond body
-      group case pats picks ((Alt p cond body):more) =  FnCase (picks as pats picks pats p) (alternatives as guards ([Alt p cond body] :: more)) EUnit
-      group case pats _ _ =  FnCase pats [] EUnit
-
-fn :: cases of groups [RPattern] [RAlt] [ClauseGroup] => [RFnCase]
-      cases of groups _ _ [] =  []
-      cases of groups pats alternatives ((ClauseGroup picks first count):rest) =
-        [group case pats picks (list take (list drop alternatives first) count)] :: (cases of groups pats alternatives rest)
-
--- Each alternative is a clause of the function: where a parameter was, the alternative's pattern at that place of
--- the tuple, or the parameter as it was written.
-fn :: cases of alternative picks [RPattern] [RAlt] [[ClausePick]] => [RFnCase]
-      cases of alternative picks pats ((Alt p cond body):alternatives) (picks:rest) =
-        [alternative case (picks as pats picks pats p) cond body] :: (cases of alternative picks pats alternatives rest)
-      cases of alternative picks _ _ _ =  []
-
--- Alternatives that can be written as clauses are lowered as those clauses: the same code as the clauses
--- written by hand. Other alternatives that are clauses are one clause each, the next tried when the
--- condition does not hold, as the alternatives are when they are a function of their own.
-fn :: lowered param alternatives RFnCase [RAlt] Maybe [ClauseGroup] Maybe [[ClausePick]] => [RFnCase]
-      lowered param alternatives (FnCase pats _ _) alternatives (Some groups) _ =  cases of groups pats alternatives groups
-      lowered param alternatives (FnCase pats _ _) alternatives Nothing (Some picks) =  cases of alternative picks pats alternatives picks
-      lowered param alternatives c _ _ _ =  [c]
-
 fn :: case from tuple alternatives RFnCase [String] ([RExpr], [RAlt]) => [RFnCase]
-      case from tuple alternatives (FnCase pats gs body) names (elems, alternatives) =
-        | (list contains names "") or not (alternatives spread (exprs width elems 0) alternatives) => [FnCase pats gs body]
-        | otherwise =>
-          shapes = alternative shapes names (exprs width elems 0) alternatives
-          lowered param alternatives (FnCase pats gs body) alternatives (alternative clause groups names (elems map elem name) shapes) (alternative clause picks names (elems map elem name) shapes)
+      case from tuple alternatives (FnCase pats gs body) names (elems, alternatives) =  (param clauses pats names elems alternatives) ->
+        | Some cs => cs
+        | Nothing => [FnCase pats gs body]
 
 fn :: case from param alternatives RFnCase => [RFnCase]
       case from param alternatives (FnCase pats [] body) =  case from tuple alternatives (FnCase pats [] body) (pats map param name) (alternatives on tuple body)

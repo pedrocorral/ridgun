@@ -26,6 +26,7 @@ import front.meaning.types
 import front.meaning.sigs
 import front.meaning.core
 import front.meaning.compose
+import front.meaning.alternatives
 
 -- What A2 reads: the rows, the signatures of 3d and the type each part belongs to, the text of each
 -- file by its number, the files of the libraries, the rows a text with code is built of.
@@ -154,11 +155,57 @@ fn :: old fn Old NFn Lifted => RFnDef Lifted
 
 fn :: old body cases Old Here NExpr Lifted => [RFnCase] Lifted
       old body cases o h (NExpr _ _ (NMatch vs arms)) lf =
-        cases, lf1 = old cases o h [] arms [] lf
+        cases, lf1 = param arm cases o h arms [] lf
         (cases map (c => seq bound (list len vs) c), lf1)
       old body cases o h e lf =
         x, lf1 = old expr o h e lf
         ([FnCase [] [] x], lf1)
+
+-- The clauses of a function: a clause whose whole body is alternatives on its own parameters is the
+-- clauses those alternatives are (FR-COMP-038 Alternatives 12, read by `param clauses`, the rule
+-- desugar reads); any other, one clause.
+fn :: param arm cases Old Here [NArm] [RFnCase] Lifted => [RFnCase] Lifted
+      param arm cases _ _ [] acc lf =  (list reverse acc, lf)
+      param arm cases o h (a:arms) acc lf =  (param alternatives of o h a lf) ->
+        | Some (cs, lf1) => param arm cases o h arms ((list reverse cs) :: acc) lf1
+        | Nothing =>
+          c, lf1 = old case o h [] a lf
+          param arm cases o h arms ([c] :: acc) lf1
+
+-- The alternatives of the clause, made in their order, given to the rule; nothing when the clause
+-- is not of that shape (alternatives on a tuple: two values or more, as stage 4 spreads them) or
+-- the rule keeps the alternatives (the work made is then left: it is pure).
+fn :: param alternatives of Old Here NArm Lifted => Maybe ([RFnCase], Lifted)
+      param alternatives of o h (NArm ps Nothing (NExpr _ _ (NMatch es inner))) lf =
+        | (list len es) < 2 => Nothing
+        | otherwise =>
+          alts, lf1 = old alts o h inner [] lf
+          (param clauses (ps map (p => old pat o h p)) (ps map (p => param word h p)) (es map (e => elem of h e)) alts) ->
+            | Some cs => Some (cs, lf1)
+            | Nothing => Nothing
+      param alternatives of _ _ _ _ =  Nothing
+
+-- A parameter as the rule reads it: its name, `_`, or "" for any other pattern.
+fn :: param word Here NPat => String
+      param word h (NPat _ (PBind l)) =  local name h l
+      param word _ (NPat _ PWild) =  "_"
+      param word _ _ =  ""
+
+-- An element of the tuple as the rule reads it: a local by its name; any other, no name.
+fn :: elem of Here NExpr => RExpr
+      elem of h (NExpr _ _ (NVar l)) =  EVar (local name h l)
+      elem of _ _ =  EUnit
+
+-- The alternatives as the old tree holds them: a tuple pattern each, the condition (`True` when none),
+-- the result.
+fn :: old alts Old Here [NArm] [RAlt] Lifted => [RAlt] Lifted
+      old alts _ _ [] acc lf =  (list reverse acc, lf)
+      old alts o h ((NArm ps cond r):arms) acc lf =
+        c, lf1 = (cond) ->
+          | Some x => old expr o h x lf
+          | Nothing => (EBool True, lf)
+        x, lf2 = old expr o h r lf1
+        old alts o h arms ([Alt (PatTuple (ps map (p => old pat o h p))) c x] :: acc) lf2
 
 -- One pattern where the function takes several values binds them all as one sequence (docs/lang/spec.md,
 -- seq binding): the old tree's `seq`.
@@ -927,11 +974,11 @@ fn :: letter of Int => String
 fn :: free names Here NExpr => [String]
       free names h e =
         bound = bound in e MapEmpty
-        used = used in e [] MapEmpty
+        used = used in e MapEmpty
         (used filter (l => not (key map has bound l))) map (l => local name h (Local l))
 
-fn :: used in NExpr [Int] (KeyMap Int Bool) => [Int]
-      used in e acc seen =  list reverse (used walk [e] [] seen)
+fn :: used in NExpr (KeyMap Int Bool) => [Int]
+      used in e seen =  list reverse (used walk [e] [] seen)
 
 fn :: used walk [NExpr] [Int] (KeyMap Int Bool) => [Int]
       used walk [] acc _ =  acc

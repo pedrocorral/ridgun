@@ -15,17 +15,6 @@ The rows come from `parser.md`, where they were written; a function of the alter
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `pats width` | 28 | The number of patterns of a list, added to `k`. | Tail call. The same count as `list len` of the prelude (a twin, kept by this move; FINDINGS E39). |
-| `alternative spreads` | 32 | One of the functions of the row `alternatives spread` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
-| `alternatives spread` | 40 | One of the functions of the row `alternatives spread` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
-| `exprs width` | 44 | The number of expressions of a list, added to `k`. | Tail call. The same count as `list len` of the prelude (a twin, kept by this move; FINDINGS E39). |
-| `pattern slot` | 48 | A name, `_`, or another pattern: its number in the order the patterns of the alternatives are met (`slot number`, `==` on the pattern without places), the names it binds, and the patterns met with it. Up to 1.1.68.20 a text written from the pattern (`pattern key`), compared as text (FINDINGS E43); up to the review of 1.1.68.21 a place in a list of the different patterns, with -1 for a pattern not in it, which cannot happen (law V). | |
-| `pattern slot list`, `alternative shape list` | 56 | The slots of the patterns of a tuple, and the shapes of the alternatives, each with the patterns met before it. | Tail calls. |
-| `wild slots` | 74 | One of the functions of the row `alternatives on tuple` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
-| `pattern slots` | 78 | One of the functions of the row `alternatives on tuple` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
-| `alternative has cond` | 82 | One of the functions of the row `alternatives on tuple` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
-| `alternative shape` | 86 | One of the functions of the row `alternatives on tuple` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
-| `alternative shapes` | 91 | One of the functions of the row `alternatives on tuple` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
 | `param name` | 96 | One of the functions of the row `alternatives on tuple` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
 | `alternatives on tuple` | 101 | One of the functions of the row `alternatives on tuple` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
 | `param alternatives groups of` | 106 | One of the functions of the row `param alternatives groups` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
@@ -35,8 +24,6 @@ The rows come from `parser.md`, where they were written; a function of the alter
 | `collapse poly param list` | 127 | When a function has more parameter types than its first clause has patterns: joins a polymorphic type name with its arguments into one tuple type `(T a b)`, until the count fits (`poly arity of`). | Put-back: `[p] :: ps`, same items (the matched list). `str list count ps` at each step. |
 | `collapse fndef poly params` | 135 | Applies `collapse poly param list` to the parameters of every function, with the number of patterns of its first clause (0 without clauses; 1.1.12 joins `first case pat arity`). | Tail call. Prepends to an accumulator (`[FnDef] :: rev_acc`), then `list reverse`. |
 | `lift fndef step` | 144 | Rebuilds the function with its lifted clauses and goes on with the other functions. | Prepends to an accumulator: `[FnDef] :: rev_acc`. |
-| `alternative cond and` | 148 | One of the functions of the row `alternative case` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
-| `alternative case` | 156 | One of the functions of the row `alternative case` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
 | `vars to expr list` | 172 | `EVar` of each name. | Waits: `[EVar v] :: (rec)`. |
 | `capture pats` | 154 | The captured locals as the first parameters of a lifted function: a `PatVar` each. | |
 | `lifted call` | 172 | The call of a lifted function on the values of a pipe or of a tuple taken apart by alternatives. No captures: `ECall lname values`. With captures: a block that binds each value to a name of its own (`:val:<lname>:<i>`, in their order), then calls `lname` with the captures and those names. The value is made first, as the pipe is written, and a capture the value also reads is at its last mention (OPT-023 in compiler.md): up to 1.1.68.31 the captures came first, the capture was cloned, and a state that keeps a list was copied at each step of a pipe that is no tail call. | The names are unique in a clause: one lifted function for each place. |
@@ -106,13 +93,6 @@ The rows come from `parser.md`, where they were written; a function of the alter
 | `lift case step2` | 499 | Builds the clause and lifts the other clauses. | Waits: `finish lift case` runs after the recursive call. |
 | `lift case step` | 503 | Takes the lifted guards and lifts the body. | |  |
 | `lift case list lambdas` | 507 | For each clause: the locals are the variables its patterns bind, as a set (`collect pat list bound vars`, `name set of`); lifts its guards, then its body. | Waits (through `lift case step2` and `finish lift case`): depth = number of clauses. |
-| `tuple pat at` | 513 | One of the functions of the row `cases of alternative picks` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
-| `picks as pats` | 518 | One of the functions of the row `cases of alternative picks` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
-| `alternatives as guards` | 525 | The alternatives of one clause group as its guards: each condition with its result. |  |
-| `group case` | 529 | The clause of one group of alternatives: the patterns the rule picks (`picks as pats`); one alternative keeps its own guards (`alternative case`), several become the guards of the clause. | The clause of an empty group has no guards and the body `EUnit`: the rule never gives an empty group, and this is a default where an internal error belongs (law V of the stone); kept by this move. |
-| `cases of groups` | 534 | One clause for each group the rule gives (`alternative clause picks`): the alternatives from its first, as many as it counts. |  |
-| `cases of alternative picks` | 541 | One of the functions of the row `cases of alternative picks` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
-| `lowered param alternatives` | 549 | One of the functions of the row `clauses from param alternatives` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
 | `case from tuple alternatives` | 554 | One of the functions of the row `clauses from param alternatives` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
 | `case from param alternatives` | 561 | One of the functions of the row `clauses from param alternatives` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
 | `clauses from param alternatives` | 568 | One of the functions of the row `clauses from param alternatives` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
