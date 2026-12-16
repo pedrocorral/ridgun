@@ -21,7 +21,7 @@ import front.meaning.core
 import front.meaning.types
 
 fn :: dump n Rows NFn => String
-      dump n t (NFn s params body count) =  str join (list reverse (dn t body [" = ", ") locals {count}", str join (local texts params []) " ", "fn " + (row text t s) + " ("])) ""
+      dump n t (NFn s params body count _) =  str join (list reverse (dn t body [" = ", ") locals {count}", str join (local texts params []) " ", "fn " + (row text t s) + " ("])) ""
 
 fn :: local texts [Local] [String] => [String]
       local texts [] acc =  list reverse acc

@@ -18,8 +18,10 @@ import common.map
 import common.builtins
 import front.meaning.types
 
--- A function: its symbol, its parameters, its body, and the number of its locals.
-type NFn = nfn_sym: Sym, nfn_params: [Local], nfn_body: NExpr, nfn_locals: Int
+-- A function: its symbol, its parameters, its body, the number of its locals, and the place in its
+-- file where each local is bound, by its number (a word written, or the place stage 4 made it at), so
+-- that what speaks of a local can name it from the source.
+type NFn = nfn_sym: Sym, nfn_params: [Local], nfn_body: NExpr, nfn_locals: Int, nfn_places: KeyMap Int Int
 
 type NExpr = nx_at: Span, nx_id: Int, nx_is: NKind
 
@@ -188,27 +190,27 @@ fn :: n map fields [NField] (NExpr => NExpr) [NField] => [NField]
 -- clauses matched against them; its locals still known by their places, which `number locals`
 -- numbers.
 fn :: function of clauses Sym [Local] [NArm] Span => NFn
-      function of clauses s ps arms at =  NFn s ps (NExpr at 0 (NMatch (ps map (p => NExpr at 0 (NVar p))) arms)) 0
+      function of clauses s ps arms at =  NFn s ps (NExpr at 0 (NMatch (ps map (p => NExpr at 0 (NVar p))) arms)) 0 MapEmpty
 
 -- ── Dense numbers ─────────────────────────────────────────────
 
--- The locals met so far, by their places, with the number each was given; the next number of a
--- local and of a node.
-type Numbering = num_of: KeyMap Int Int, num_locals: Int, num_nodes: Int
+-- The locals met so far, by their places, with the number each was given; the place of each number;
+-- the next number of a local and of a node.
+type Numbering = num_of: KeyMap Int Int, num_places: KeyMap Int Int, num_locals: Int, num_nodes: Int
 
 -- The locals of a function given dense numbers, 0 to n - 1 in the order the walk meets them (the
 -- parameters first), n its count, and its nodes numbered 0 to m - 1 in the order of the walk (10 §6,
--- `number locals`). Nothing else changes.
+-- `number locals`), the place of each number kept. Nothing else changes.
 fn :: number locals NFn => NFn
-      number locals (NFn s ps body _) =
-        nps, st = number all locals ps (Numbering MapEmpty 0 0) []
+      number locals (NFn s ps body _ _) =
+        nps, st = number all locals ps (Numbering MapEmpty MapEmpty 0 0) []
         nb, fin = number node body st
-        NFn s nps nb (num_locals fin)
+        NFn s nps nb (num_locals fin) (num_places fin)
 
 fn :: number local Local Numbering => Local Numbering
       number local (Local k) st =  (key map find (num_of st) k) ->
         | Some n => (Local n, st)
-        | Nothing => (Local (num_locals st), st with num_of = key map put (num_of st) k (num_locals st), num_locals = (num_locals st) + 1)
+        | Nothing => (Local (num_locals st), st with num_of = key map put (num_of st) k (num_locals st), num_places = key map put (num_places st) (num_locals st) k, num_locals = (num_locals st) + 1)
 
 fn :: number all locals [Local] Numbering [Local] => [Local] Numbering
       number all locals [] st acc =  (list reverse acc, st)

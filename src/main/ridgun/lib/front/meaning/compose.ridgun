@@ -62,7 +62,8 @@ fn :: text syms Rows => Maybe TextSyms
         | (Some v, Some j) => Some (TextSyms v j)
         | otherwise => Nothing
 
--- A row of a function: its number, its declaration, the items it writes.
+-- A row of a function: its number, its declaration, the items it writes, in the order written (3b
+-- holds them the last written first: the order of the clauses is the order they are tried).
 type FnRow = fnrow_sym: Int, fnrow_decl: Decl, fnrow_items: [SItem]
 
 fn :: function rows Rows Int [FnRow] => [FnRow]
@@ -72,7 +73,7 @@ fn :: function rows Rows Int [FnRow] => [FnRow]
 
 fn :: row of function (Maybe Decl) Int [FnRow] => [FnRow]
       row of function (Some d) k acc =  (written fn items (decl_written d)) ->
-        | Some items => [FnRow k d items] :: acc
+        | Some items => [FnRow k d (list reverse items)] :: acc
         | Nothing => acc
       row of function Nothing _ acc =  acc
 
@@ -92,7 +93,7 @@ fn :: read function Rows (KeyMap Int Scope) Signed Templates Sym TextSyms FnRow 
           env = Env r (trie for (signed_templates sd) sc Nothing) sc no locals (rows_marks r) (Sight r tt sc l type registry) (clause vars (key map find (signed_rows sd) k)) ts
           tp = template of row d (key map find (signed_rows sd) k)
           (clauses written items []) each (c => read clause d tp (clause_row c) (clause_body c) env) -> gather -> give (arms => number locals (function of clauses (Sym k) (param places items) arms (decl_span d)))
-        | Nothing => faults [ice "compose" (decl_span d) "a row of a function names a section with no scope"] (NFn (Sym k) [] (NExpr (decl_span d) 0 NError) 0)
+        | Nothing => faults [ice "compose" (decl_span d) "a row of a function names a section with no scope"] (NFn (Sym k) [] (NExpr (decl_span d) 0 NError) 0 MapEmpty)
 
 -- The variables of the signature of a function, closed: a type written in a clause names those of
 -- its signature (ASSUMPTIONS A103); a function with no signature has none.

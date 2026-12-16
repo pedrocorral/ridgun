@@ -1,0 +1,74 @@
+-- @tests TS-COMP-066
+-- aspect: result, context
+-- Adapter A2 (driver/adapters/a2) and the comparison run of 08. With no argument, the golden checks:
+-- each source read by the old reader (`graph program placed`, the tree the checker takes) and by
+-- stage 4 given to A2 prints the same old tree (driver/adapters/oldtree): the cases of a function
+-- and their guards; a lambda and a match of a value made functions, with the locals they take; a
+-- record built, read and updated; a local set; a tuple taken apart; `||` lines; a tensor made,
+-- written and read; a text with code; the functions of the prelude a program reaches, and no other.
+-- Mode `old <path>` and mode `new <path>`: the two trees of a source on the disk, one each
+-- (tests/runtime/run-compare.sh compares them over the sources of the suites).
+import common.ast
+import common.map
+import common.compose
+import front.meaning.files
+import front.meaning.modules
+import front.meaning.declare
+import front.meaning.template
+import front.meaning.scope
+import front.meaning.sigs
+import front.meaning.compose
+import driver.pipeline
+import driver.adapters.oldtree
+import driver.adapters.a2
+
+fn :: main => ()
+      main =  (cli args) ->
+        | (_:"old":p:_) => echo (tree text (graph program placed (load program (disk world) p)))
+        | (_:"new":p:_) => echo (new tree (disk world) p)
+        | otherwise =>
+          fails = golden
+          | fails == 0 => echo "[PASS] test compare"
+          | otherwise => echo "[FAIL] test compare: {fails}"
+
+-- The tree of stage 4 through adapter A2, for the file at `p` of the world `w`.
+fn :: new tree RgWorld String => String
+      new tree w p =  (world read w p) ->
+        | Some src =>
+          got = files w (prelude source) p src
+          r = declare files (value got)
+          s = scopes of (value got) r
+          sd = signatures of r (value s) (type templates r)
+          fs = read program r (value s) (value sd)
+          tree text (old program of r (value sd) (value fs) (value got))
+        | Nothing => "no file " + p
+
+-- A world of one file, `main.ridgun`.
+fn :: one file String => RgWorld
+      one file text =
+        m = key map put MapEmpty "main.ridgun" text
+        rg world (p => key map find m (normal path p)) (x => []) "/p" "/home/u" Nothing
+
+-- The source read both ways gives one tree, and that tree is not empty.
+fn :: both ways String String => Int
+      both ways src what =
+        w = one file src
+        old = tree text (graph program placed (load program w "main.ridgun"))
+        new = new tree w "main.ridgun"
+        | old == new and (str len old) > 0 => 0
+        | otherwise =>
+          echo "[FAIL] {what}: the old reader gives '{old}', stage 4 and A2 give '{new}'"
+          1
+
+fn :: golden => Int
+      golden =
+        a = both ways "type Opt = Nope | Has Int\nfn :: probe Opt Int => Int\n      probe Nope n =  n\n      probe (Has x) n =  x + n\nfn :: main => ()\n      main =  echo \"{{probe (Has 2) 3}\"\n" "a case for each clause, a constructor in a pattern and in a call, a text with code"
+        b = both ways "fn :: clamp Int => Int\n      clamp j =\n        | j > 9 => 9\n        | otherwise => j\nfn :: main => ()\n      main =  echo \"{{clamp 12}\"\n" "guards: the guards of the case, `otherwise` a guard of `true`"
+        c = both ways "fn :: twice Int => Int\n      twice n =\n        a = n + 1\n        (x => x + a) n\nfn :: main => ()\n      main =  [1, 2] map (v => v * 2) -> list len -> echo\n" "a lambda made a function, the local it takes first; a lambda that takes none named alone"
+        d = both ways "fn :: pick Int => String\n      pick k =  k ->\n        | 0 => \"zero\"\n        | m and m > 5 => \"big\"\n        | otherwise => \"small\"\nfn :: main => ()\n      main =  echo (pick 7)\n" "a match of a value made a function, an arm with a condition its guard"
+        e = both ways "type Point = px: Int, py: Int\nfn :: moved Point => Point\n      moved p =  p with px = (px p) + 1\nfn :: main => ()\n      main =  echo \"{{py (moved (Point 1 2))}\"\n" "a record: its fields, a field read, an update"
+        f = both ways "fn :: count [Int] => Int\n      count xs =\n        mut c = 0\n        c = c + (list len xs)\n        c\nfn :: main => ()\n      main =  echo \"{{count [1]}\"\n" "a local set: `mut`, then each setting a let"
+        g = both ways "fn :: pair Int => (Int, Int)\n      pair n =  (n, n + 1)\nfn :: split Int => Int\n      split n =\n        a, b = pair n\n        a + b\nfn :: main => ()\n      main =  echo \"{{split 1}\"\n" "a tuple taken apart: the value held, each name its item"
+        h = both ways "fn :: both Int => Int\n      both n =\n        || n + 1 -> x\n        || n * 2 -> y\n        x + y\nfn :: main => ()\n      main =  echo \"{{both 2}\"\n" "`||` lines: the rest a block, each line its name"
+        i = both ways "fn :: grid Int => Int\n      grid n =\n        t = Tensor[Int * 4]\n        t_(1) = n\n        t_(1) + (list len (list reverse [n]))\nfn :: main => ()\n      main =  echo \"{{grid 3}\"\n" "a tensor made, written and read; the functions of the prelude reached, in the order of the rows"
+        a + b + c + d + e + f + g + h + i

@@ -603,6 +603,14 @@ fn :: e28 => Int
         f = same text (probe functions "fn :: probe Int => String\n      probe n =  \"\"\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (lit \"\")^2))^0" "e28 an empty text is the empty text"
         a + b + c + d + e + f
 
+-- The clauses of a function are tried in the order written: at the level of the file after a
+-- signature with no kind word, and after a signature written again.
+fn :: e29 => Int
+      e29 =
+        a = same text (probe functions "probe [Int] => Int\nprobe [] =  0\nprobe (_:xs) =  1\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm [] => (lit 0)^2) (arm (_ : l1) => (lit 1)^3))^0" "e29 clauses at the level of the file, in the order written"
+        b = same text (probe functions "fn :: probe Int => Int\n      probe 0 =  1\nfn :: probe Int => Int\n      probe 1 =  2\n      probe n =  n\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm 0 => (lit 1)^2) (arm 1 => (lit 2)^3) (arm l1 => (var l1)^4))^0" "e29 a signature written again: its clauses after those of the first"
+        a + b
+
 fn :: e26 => Int
       e26 =
         a = same text (probe functions "fn :: probe Tensor[Int * 4 * 4] Tensor[Int * 4] => Int\n      probe M V =  M_ij * V_j\n") "fn probe _ _ (l0 l1) locals 4 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (call _ * _ (read (var l2)^5 (kept along 0) (kept along 1))^4 (read (var l3)^7 (kept along 1))^6)^3))^0" "e26 a parameter of one capital letter is a local its uses read, also as the word of a subscript"
@@ -709,6 +717,6 @@ fn :: main => ()
         | (_:"text":n:_) => echo (text of codes (str to int n))
         | (_:n:_) => echo (chain calls (str to int n))
         | otherwise =>
-          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28
+          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29
           | fails == 0 => echo "[PASS] test reader compose"
           | otherwise => echo "[FAIL] test reader compose: {fails}"

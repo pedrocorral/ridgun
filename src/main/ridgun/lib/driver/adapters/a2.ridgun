@@ -1,0 +1,699 @@
+-- ============================================================
+-- src/main/ridgun/lib/driver/adapters/a2.ridgun
+-- Adapter A2 (08 step 2): N to the old tree (`RProgram`), the tree the old checker and lowering take.
+-- The one function that still knows the spellings they read: a function by its words joined with
+-- `_`, a local by the word that binds it, a registry row by its spelling, a type by the word of the
+-- old reading (`decl type word`). What the old reader made of a form, A2 makes of its node: guards
+-- the guards of a case, a lambda or a match of a value a function of its own (`__rg_lambda_N`, the
+-- locals it takes from around it first), a block the statements of `EBlock`, a text with code
+-- `EStrInterp`. Deleted at 08 step 3, with the old checker.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: a2
+
+import common.id
+import common.span
+import common.map
+import common.ast
+import common.names
+import common.builtins
+import front.meaning.symbols
+import front.meaning.declare
+import front.meaning.files
+import front.meaning.types
+import front.meaning.sigs
+import front.meaning.core
+import front.meaning.compose
+
+-- What A2 reads: the rows, the signatures of 3d, the text of each file by its number, the files of
+-- the libraries, the rows a text with code is built of.
+type Old = old_rows: Rows, old_sigs: KeyMap Int Signature, old_texts: KeyMap Int String, old_libs: KeyMap Int Bool, old_text_rows: Maybe TextSyms
+
+-- The function in hand: the name of each of its locals by number.
+type Here = here_names: KeyMap Int String
+
+-- The functions made of lambdas and of matches of a value, the last first, and the number of the
+-- next.
+type Lifted = lifted_fns: [RFnDef], lifted_next: Int
+
+-- ── The program ───────────────────────────────────────────────
+
+-- The functions of the program's own files and the functions of the libraries they reach, in the
+-- order of the rows, then those made of their lambdas in the order they were made; the types of its
+-- own files.
+fn :: old program of Rows Signed [NFn] [Loaded] => RProgram
+      old program of r sd fs ls =
+        o = Old r (signed_rows sd) (file texts ls MapEmpty) (lib files ls MapEmpty) (text syms r)
+        table = fs fold (acc f => key map put acc (sym number (nfn_sym f)) f) MapEmpty
+        roots = (fs filter (f => own fn o f)) map (f => sym number (nfn_sym f))
+        reached = reached fns table roots MapEmpty
+        kept = fs filter (f => key map has reached (sym number (nfn_sym f)))
+        defs, lf = old fns o kept [] (Lifted [] 0)
+        Program (defs :: (list reverse (lifted_fns lf))) (old types o (rows_next r)) [] []
+
+fn :: file texts [Loaded] (KeyMap Int String) => KeyMap Int String
+      file texts [] acc =  acc
+      file texts (l:ls) acc =  file texts ls (key map put acc (file number (loaded_file l)) (loaded_text l))
+
+fn :: lib files [Loaded] (KeyMap Int Bool) => KeyMap Int Bool
+      lib files [] acc =  acc
+      lib files (l:ls) acc =  lib files ls (key map put acc (file number (loaded_file l)) (loaded_lib l))
+
+fn :: file number File => Int
+      file number (File n) =  n
+
+-- A function of a file of the program, not of a library.
+fn :: own fn Old NFn => Bool
+      own fn o f =  (key map find (old_libs o) (file number (span_file (nx_at (nfn_body f))))) == Some False
+
+-- The functions reached from `todo` by the symbols their bodies call or name, each once.
+fn :: reached fns (KeyMap Int NFn) [Int] (KeyMap Int Bool) => KeyMap Int Bool
+      reached fns _ [] seen =  seen
+      reached fns table (k:ks) seen =
+        | key map has seen k => reached fns table ks seen
+        | otherwise => (key map find table k) ->
+          | Some f => reached fns table (callee syms [nfn_body f] ks) (key map put seen k True)
+          | Nothing => reached fns table ks seen
+
+-- The symbols the nodes call or name, onto `acc`.
+fn :: callee syms [NExpr] [Int] => [Int]
+      callee syms [] acc =  acc
+      callee syms (e:es) acc =  (nx_is e) ->
+        | NCall c _ => callee syms ((n kids e) :: es) (callee nums c acc)
+        | NRef c => callee syms es (callee nums c acc)
+        | otherwise => callee syms ((n kids e) :: es) acc
+
+fn :: callee nums Callee [Int] => [Int]
+      callee nums (CallOne (Sym k)) acc =  [k] :: acc
+      callee nums (CallAmong ss) acc =  (ss map (s => sym number s)) :: acc
+
+fn :: old fns Old [NFn] [RFnDef] Lifted => [RFnDef] Lifted
+      old fns _ [] acc lf =  (list reverse acc, lf)
+      old fns o (f:fs) acc lf =
+        d, lf1 = old fn o f lf
+        old fns o fs ([d] :: acc) lf1
+
+-- A function: its name, the types of its signature, a case for each arm of the match of its
+-- parameters.
+fn :: old fn Old NFn Lifted => RFnDef Lifted
+      old fn o (NFn s _ body _ places) lf =
+        h = Here (local names o (span_file (nx_at body)) places)
+        ts, res = old signature o s
+        cases, lf1 = old body cases o h body lf
+        (FnDef (old fn name o s) ts res cases, lf1)
+
+fn :: old body cases Old Here NExpr Lifted => [RFnCase] Lifted
+      old body cases o h (NExpr _ _ (NMatch _ arms)) lf =  old cases o h [] arms [] lf
+      old body cases o h e lf =
+        x, lf1 = old expr o h e lf
+        ([FnCase [] [] x], lf1)
+
+-- ── Names ─────────────────────────────────────────────────────
+
+-- The name of each local: the word written at the place it is bound, spelled as every name of the
+-- old tree (`key of written`: a `_` of a word is `__U__`); a local stage 4 made where no word is
+-- written takes a name no source can write.
+fn :: local names Old File (KeyMap Int Int) => KeyMap Int String
+      local names o f places =  (key map find (old_texts o) (file number f)) ->
+        | Some text => (key map pairs places) fold (acc pr => names of places text acc pr) MapEmpty
+        | Nothing => MapEmpty
+
+fn :: names of places String (KeyMap Int String) (Int, Int) => KeyMap Int String
+      names of places text acc (k, at) =  key map put acc k (local word text at k)
+
+fn :: local word String Int Int => String
+      local word text at k =
+        w = str slice text at (word end text at)
+        | (str len w) > 0 => key of written w
+        | otherwise => "__rg_local_{k}"
+
+fn :: word end String Int => Int
+      word end text i =
+        | i >= (str len text) => i
+        | is word char (str char at text i) => word end text (i + 1)
+        | otherwise => i
+
+fn :: is word char Int => Bool
+      is word char c =  (c >= 97 and c <= 122) or (c >= 65 and c <= 90) or (c >= 48 and c <= 57) or c == 95
+
+fn :: local name Here Local => String
+      local name h (Local k) =  (key map find (here_names h) k) ->
+        | Some w => w
+        | Nothing => "__rg_local_{k}"
+
+-- A function of a source by the words of its template joined with `_`, a `_` of a word written
+-- `__U__` (`key of written`); a row of the registry by its spelling; a constructor or a field by
+-- its word.
+fn :: old fn name Old Sym => String
+      old fn name o s =  (decl at (old_rows o) s) ->
+        | Some d => old decl name d
+        | Nothing => "__rg_row_{sym number s}"
+
+fn :: old decl name Decl => String
+      old decl name d =  (decl_written d) ->
+        | WrittenRow w => w
+        | otherwise => key of written (str join (template words (decl_words d) []) " ")
+
+fn :: template words [Slot] [String] => [String]
+      template words [] acc =  list reverse acc
+      template words ((Word w):ss) acc =  template words ss ([w] :: acc)
+      template words (Hole:ss) acc =  template words ss acc
+      template words (Rest:ss) acc =  template words ss acc
+
+fn :: sym number Sym => Int
+      sym number (Sym n) =  n
+
+-- ── Types ─────────────────────────────────────────────────────
+
+-- The types of a signature, the rest a variadic last; none when 3d gave the row none.
+fn :: old signature Old Sym => [RType] RType
+      old signature o (Sym k) =  (key map find (old_sigs o) k) ->
+        | Some sg =>
+          vn = var names (sign_vars sg)
+          sig = sign_sig sg
+          ps = (sig_params sig) map (t => old type o vn t)
+          (ps :: (rest types o vn (sig_rest sig)), old type o vn (sig_result sig))
+        | Nothing => ([], TyUnknown)
+
+fn :: rest types Old (KeyMap Int String) (Maybe Type) => [RType]
+      rest types o vn (Some t) =  [TyVariadic (old type o vn t)]
+      rest types _ _ Nothing =  []
+
+fn :: var names (KeyMap String Int) => KeyMap Int String
+      var names named =  (key map pairs named) fold (acc pr => vars by number acc pr) MapEmpty
+
+fn :: vars by number (KeyMap Int String) (String, Int) => KeyMap Int String
+      vars by number acc (w, k) =  key map put acc k w
+
+-- A type as the old reading gives it: a word of a type by `decl type word` (a built-in its meaning,
+-- any other a word), applied to its parameters; a variable by the name the signature gives it.
+fn :: old type Old (KeyMap Int String) Type => RType
+      old type o vn (TCon s ts) =  old applied o (decl at (old_rows o) s) (ts map (t => old type o vn t))
+      old type o vn (TFun ps r) =  TyFun (ps map (p => old type o vn p)) (old type o vn r)
+      old type _ _ (TTuple []) =  TyUnit
+      old type o vn (TTuple ts) =  TyTuple (ts map (t => old type o vn t))
+      old type o vn (TTensor _ e ds) =  TyTensor (old type o vn e) (ds map (d => old dim vn d))
+      old type _ vn (TVar k) =  TyVar (var name vn k)
+      old type _ _ (TMeta _) =  TyUnknown
+      old type _ _ TError =  TyUnknown
+
+fn :: old applied Old (Maybe Decl) [RType] => RType
+      old applied o (Some d) ts =  (decl_written d, ts) ->
+        | (WrittenType _ (Some w) _, (t:[])) and w == list type word => TyList t
+        | (WrittenType _ (Some w) _, []) => decl type word w
+        | (WrittenType _ (Some w) _, _) => TyCon w ts
+        | (_, []) => decl type word (old decl name d)
+        | otherwise => TyCon (old decl name d) ts
+      old applied _ Nothing _ =  TyUnknown
+
+fn :: old dim (KeyMap Int String) Dim => String
+      old dim _ (DimSize n) =  int to str n
+      old dim vn (DimVar k) =  var name vn k
+
+fn :: var name (KeyMap Int String) Int => String
+      var name vn k =  (key map find vn k) ->
+        | Some w => w
+        | Nothing => "__rg_var_{k}"
+
+-- ── Types declared ────────────────────────────────────────────
+
+-- The types of the program's own files, in the order of their rows: the constructors of each, a
+-- record its fields.
+fn :: old types Old Int => [RTypeDef]
+      old types o n =
+        parts = owned parts o 0 n MapEmpty
+        own types o parts 0 n []
+
+-- The constructors of each type, by the number of the type, in the order of the rows.
+fn :: owned parts Old Int Int (KeyMap Int [Sym]) => KeyMap Int [Sym]
+      owned parts o k n acc =
+        | k >= n => acc
+        | otherwise => owned parts o (k + 1) n (owned part acc (Sym k) (decl at (old_rows o) (Sym k)))
+
+fn :: owned part (KeyMap Int [Sym]) Sym (Maybe Decl) => KeyMap Int [Sym]
+      owned part acc c (Some d) =  (decl_kind d, decl_owner d) ->
+        | (IsCtor, OwnerSym (Sym t)) => key map put acc t ((key map get acc t []) :: [c])
+        | otherwise => acc
+      owned part acc _ Nothing =  acc
+
+fn :: own types Old (KeyMap Int [Sym]) Int Int [RTypeDef] => [RTypeDef]
+      own types o parts k n acc =
+        | k >= n => list reverse acc
+        | otherwise => (decl at (old_rows o) (Sym k)) ->
+          | Some d and (decl_kind d) == IsType and own decl o d => own types o parts (k + 1) n ([old typedef o d (key map get parts k [])] :: acc)
+          | otherwise => own types o parts (k + 1) n acc
+
+fn :: own decl Old Decl => Bool
+      own decl o d =  (key map find (old_libs o) (file number (span_file (decl_span d)))) == Some False
+
+fn :: old typedef Old Decl [Sym] => RTypeDef
+      old typedef o d ctors =  TypeDef (old decl name d) (type params d) (old variants o ctors []) (old fields o ctors)
+
+fn :: type params Decl => [String]
+      type params d =  (decl_written d) ->
+        | WrittenType ps _ _ => ps
+        | otherwise => []
+
+fn :: old variants Old [Sym] [RVariant] => [RVariant]
+      old variants _ [] acc =  list reverse acc
+      old variants o (c:cs) acc =  (decl at (old_rows o) c) ->
+        | Some d and not (is record ctor d) =>
+          ts, _ = old signature o c
+          old variants o cs ([TypeVariant (old decl name d) ts] :: acc)
+        | otherwise => old variants o cs acc
+
+fn :: old fields Old [Sym] => [RField]
+      old fields _ [] =  []
+      old fields o (c:cs) =  (decl at (old_rows o) c) ->
+        | Some (Decl _ _ _ _ _ _ _ (WrittenRecord fs) _) =>
+          ts, _ = old signature o c
+          record fields o fs ts []
+        | otherwise => old fields o cs
+
+fn :: is record ctor Decl => Bool
+      is record ctor d =  (decl_written d) ->
+        | WrittenRecord _ => True
+        | otherwise => False
+
+fn :: record fields Old [Sym] [RType] [RField] => [RField]
+      record fields o (f:fs) (t:ts) acc =  record fields o fs ts ([old field o f t] :: acc)
+      record fields _ _ _ acc =  list reverse acc
+
+fn :: old field Old Sym RType => RField
+      old field o f t =  (decl at (old_rows o) f) ->
+        | Some d => TypeField (old decl name d) t (attr_mut (decl_attrs d))
+        | Nothing => TypeField "__rg_field_{sym number f}" t False
+
+-- ── Cases ─────────────────────────────────────────────────────
+
+-- A case for each arm, the locals taken from around first (`caps`): a condition is the one guard of
+-- the case, an arm whose result is guards (a match of nothing) gives them as the guards of the case.
+fn :: old cases Old Here [String] [NArm] [RFnCase] Lifted => [RFnCase] Lifted
+      old cases _ _ _ [] acc lf =  (list reverse acc, lf)
+      old cases o h caps (a:arms) acc lf =
+        c, lf1 = old case o h caps a lf
+        old cases o h caps arms ([c] :: acc) lf1
+
+fn :: old case Old Here [String] NArm Lifted => RFnCase Lifted
+      old case o h caps (NArm ps cond r) lf =
+        pats = (caps map (w => PatVar w)) :: (ps map (p => old pat o h p))
+        (cond, nx_is r) ->
+          | (Some c, _) =>
+            g, lf1 = old guard o h (NArm [] (Some c) r) lf
+            (FnCase pats [g] EUnit, lf1)
+          | (Nothing, NMatch [] garms) =>
+            gs, lf1 = old guards o h garms [] lf
+            (FnCase pats gs EUnit, lf1)
+          | otherwise =>
+            x, lf1 = old expr o h r lf
+            (FnCase pats [] x, lf1)
+
+fn :: old guards Old Here [NArm] [RGuard] Lifted => [RGuard] Lifted
+      old guards _ _ [] acc lf =  (list reverse acc, lf)
+      old guards o h (a:arms) acc lf =
+        g, lf1 = old guard o h a lf
+        old guards o h arms ([g] :: acc) lf1
+
+-- A guard: its condition, `true` for an arm with none, and its result.
+fn :: old guard Old Here NArm Lifted => RGuard Lifted
+      old guard o h (NArm _ (Some c) r) lf =
+        x, lf1 = old expr o h c lf
+        y, lf2 = old expr o h r lf1
+        (GuardBranch x y, lf2)
+      old guard o h (NArm _ Nothing r) lf =
+        y, lf1 = old expr o h r lf
+        (GuardBranch (EBool True) y, lf1)
+
+-- ── Patterns ──────────────────────────────────────────────────
+
+fn :: old pat Old Here NPat => RPattern
+      old pat o h (NPat _ k) =  k ->
+        | PWild => PatWild
+        | PBind l => PatVar (local name h l)
+        | PLit (LitInt n) => PatInt n
+        | PLit (LitReal r) => PatReal r
+        | PLit (LitText t) => PatStr t
+        | PLit (LitRaw t) => PatStr t
+        | PCtor c ps => PatCtor (callee name o c) (ps map (p => old pat o h p)) []
+        | PTuple ps => PatTuple (ps map (p => old pat o h p))
+        | PCons a b => PatCons (old pat o h a) (old pat o h b)
+        | PEmpty => PatEmpty
+        | PAs l p => PatAs (local name h l) (old pat o h p)
+        | PTensor _ _ ds => PatTensor PatWild PatWild (ds map (p => old pat o h p))
+        | PError => PatError (Fault ErrSyntax "" "a pattern that could not be read")
+
+fn :: callee name Old Callee => String
+      callee name o (CallOne s) =  old fn name o s
+      callee name o (CallAmong (s:_)) =  old fn name o s
+      callee name _ (CallAmong []) =  "__rg_among"
+
+-- ── Expressions ───────────────────────────────────────────────
+
+fn :: old expr Old Here NExpr Lifted => RExpr Lifted
+      old expr o h e lf =  (nx_is e) ->
+        | NLit l => (old literal l, lf)
+        | NVar l => (EVar (local name h l), lf)
+        | NRef c => (EVar (callee name o c), lf)
+        | NCall c args => old call o h c args lf
+        | NApply f args => form made (old exprs o h ([f] :: args) [] lf) FChain
+        | NLambda ps b => old lambda o h ps b lf
+        | NLet _ _ _ => old block o h e [] lf
+        | NLetMut _ _ _ => old block o h e [] lf
+        | NSet _ _ => old block o h e [] lf
+        | NThen _ _ => old block o h e [] lf
+        | NMatch [] arms =>
+          gs, lf1 = old guards o h arms [] lf
+          (EGuard gs, lf1)
+        | NMatch vs arms => old match o h e vs arms lf
+        | NPar bs r => old par o h bs r lf
+        | NTuple es => items made (old exprs o h es [] lf) ETuple
+        | NList es => items made (old exprs o h es [] lf) EList
+        | NRecord s fs => old record o h s fs lf
+        | NUpdate r fs => old update o h r fs lf
+        | NFieldOf r f =>
+          x, lf1 = old expr o h r lf
+          (ECall (field name o f) [x], lf1)
+        | NFieldSet r f v =>
+          x, lf1 = old expr o h r lf
+          y, lf2 = old expr o h v lf1
+          (EForm FFieldPut [x, EStr (field name o f), y], lf2)
+        | NTensor form es => old tensor o h form es lf
+        | NRead t axes => old read o h t axes lf
+        | NWrite t axes v => old write o h t axes v lf
+        | NDiscard x => old expr o h x lf
+        | NScope k a b => old scope o h k a b lf
+        | NError => (EError (Fault ErrSyntax "" "what could not be read"), lf)
+
+fn :: old literal Literal => RExpr
+      old literal (LitInt n) =  EInt n
+      old literal (LitReal r) =  EReal r
+      old literal (LitText s) =  EStr s
+      old literal (LitRaw s) =  EStr s
+
+fn :: old exprs Old Here [NExpr] [RExpr] Lifted => [RExpr] Lifted
+      old exprs _ _ [] acc lf =  (list reverse acc, lf)
+      old exprs o h (e:es) acc lf =
+        x, lf1 = old expr o h e lf
+        old exprs o h es ([x] :: acc) lf1
+
+-- What `old exprs` gives, its list made a node.
+fn :: items made ([RExpr], Lifted) ([RExpr] => RExpr) => RExpr Lifted
+      items made (xs, lf) mk =  (mk xs, lf)
+
+fn :: form made ([RExpr], Lifted) RForm => RExpr Lifted
+      form made (xs, lf) f =  (EForm f xs, lf)
+
+fn :: field name Old FieldRef => String
+      field name o (FieldOne s) =  old fn name o s
+      field name o (FieldAmong (s:_)) =  old fn name o s
+      field name _ (FieldAmong []) =  "__rg_among"
+
+-- A call by the row it calls: an operator of the registry its node of the old tree, the text of a
+-- value its value, the join of a text `EStrInterp`, `echo` `EEcho`; any other a call by its name.
+fn :: old call Old Here Callee [NExpr] Lifted => RExpr Lifted
+      old call o h c args lf =  (row form o c) ->
+        | AsJoin => items made (old exprs o h (args map (a => text value o a)) [] lf) EStrInterp
+        | AsEcho => items made (old exprs o h args [] lf) EEcho
+        | AsNot =>
+          xs, lf1 = old exprs o h args [] lf
+          (old not xs, lf1)
+        | AsBinop op =>
+          xs, lf1 = old exprs o h args [] lf
+          (old binop op xs, lf1)
+        | AsCall w => items made (old exprs o h args [] lf) (xs => ECall w xs)
+
+fn :: old not [RExpr] => RExpr
+      old not (x:[]) =  ENot x
+      old not xs =  ECall "not" xs
+
+fn :: old binop RBinOp [RExpr] => RExpr
+      old binop op (a:b:[]) =  EBin op a b
+      old binop _ xs =  EError (Fault ErrSyntax "" "an operator of two operands given {list len xs}")
+
+-- A part of a text: the text of a value is that value, as `EStrInterp` takes it.
+fn :: text value Old NExpr => NExpr
+      text value o e =  (nx_is e, old_text_rows o) ->
+        | (NCall (CallOne s) (x:[]), Some ts) and s == (text_value ts) => x
+        | otherwise => e
+
+-- What a call is in the old tree.
+type RowForm = AsJoin | AsEcho | AsNot | AsBinop RBinOp | AsCall String
+
+fn :: row form Old Callee => RowForm
+      row form o (CallOne s) =  (old_text_rows o, decl at (old_rows o) s) ->
+        | (Some ts, _) and s == (text_join ts) => AsJoin
+        | (_, Some d) => decl form d
+        | otherwise => AsCall (old fn name o s)
+      row form o c =  AsCall (callee name o c)
+
+-- A row of the registry by its spelling (the spellings of the old reader, `mark binop`); a row of a
+-- source by its name.
+fn :: decl form Decl => RowForm
+      decl form d =  (decl_written d) ->
+        | WrittenRow w => spelled form w
+        | otherwise => AsCall (old decl name d)
+
+fn :: spelled form String => RowForm
+      spelled form w =  (old binop of w) ->
+        | Some op => AsBinop op
+        | Nothing => spelled call w
+
+fn :: spelled call String => RowForm
+      spelled call "echo" =  AsEcho
+      spelled call "not" =  AsNot
+      spelled call w =  AsCall w
+
+fn :: old binop of String => Maybe RBinOp
+      old binop of "and" =  Some OpAnd
+      old binop of "or" =  Some OpOr
+      old binop of "xor" =  Some OpXor
+      old binop of "==" =  Some OpEq
+      old binop of "!=" =  Some OpNeq
+      old binop of ">" =  Some OpGt
+      old binop of "<" =  Some OpLt
+      old binop of ">=" =  Some OpGtEq
+      old binop of "<=" =  Some OpLtEq
+      old binop of "+" =  Some OpAdd
+      old binop of "-" =  Some OpSub
+      old binop of "::" =  Some OpConcat
+      old binop of "*" =  Some OpMul
+      old binop of "/" =  Some OpDiv
+      old binop of "%" =  Some OpMod
+      old binop of "shl" =  Some OpShl
+      old binop of "shr" =  Some OpShr
+      old binop of "rotl" =  Some OpRotl
+      old binop of "rotr" =  Some OpRotr
+      old binop of "mulhi" =  Some OpMulHi
+      old binop of "clmul" =  Some OpClmul
+      old binop of "clmulhi" =  Some OpClmulHi
+      old binop of _ =  Nothing
+
+-- A record built by its fields: a call of its constructor with the values in the order of its
+-- fields as written.
+fn :: old record Old Here Sym [NField] Lifted => RExpr Lifted
+      old record o h s fs lf =  items made (old exprs o h (fs map (f => nfield_value f)) [] lf) (xs => ECall (old fn name o s) xs)
+
+-- `r with f = v`: the record, then each field as a text and its value.
+fn :: old update Old Here NExpr [NField] Lifted => RExpr Lifted
+      old update o h r fs lf =
+        x, lf1 = old expr o h r lf
+        parts, lf2 = update parts o h fs [x] lf1
+        (EForm FRecordUpdate parts, lf2)
+
+fn :: update parts Old Here [NField] [RExpr] Lifted => [RExpr] Lifted
+      update parts _ _ [] acc lf =  (list reverse acc, lf)
+      update parts o h ((NField f v):fs) acc lf =
+        x, lf1 = old expr o h v lf
+        update parts o h fs ([x, EStr (field name o f)] :: acc) lf1
+
+fn :: old scope Old Here ScopeKind NExpr NExpr Lifted => RExpr Lifted
+      old scope o h ScopeTimeout a b lf =
+        x, lf1 = old expr o h a lf
+        y, lf2 = old expr o h b lf1
+        (EWithTimeout x y, lf2)
+      old scope o h ScopeRegion (NExpr _ _ (NLit (LitInt n))) b lf =
+        y, lf1 = old expr o h b lf
+        (EWithRegion n y, lf1)
+      old scope _ _ ScopeRegion _ _ lf =  (EError (Fault ErrSyntax "" "the size of a region is a number written"), lf)
+
+-- `||` lines: the rest, a block, with the value of each line given to its name.
+fn :: old par Old Here [NBind] NExpr Lifted => RExpr Lifted
+      old par o h bs r lf =
+        body, lf1 = old block o h r [] lf
+        binds, lf2 = old binds o h bs [] lf1
+        (EWhere body binds, lf2)
+
+fn :: old binds Old Here [NBind] [RWhereBind] Lifted => [RWhereBind] Lifted
+      old binds _ _ [] acc lf =  (list reverse acc, lf)
+      old binds o h ((NBind p v):bs) acc lf =
+        x, lf1 = old expr o h v lf
+        old binds o h bs ([WhereBind x (bind name h p) []] :: acc) lf1
+
+fn :: bind name Here NPat => String
+      bind name h (NPat _ (PBind l)) =  local name h l
+      bind name _ _ =  "_"
+
+-- A tensor made: zeros of a written type, the type of its elements and its sizes; a literal, its
+-- parts.
+fn :: old tensor Old Here TensorForm [NExpr] Lifted => RExpr Lifted
+      old tensor o h (TensorZeros _ e) es lf =
+        xs, lf1 = old exprs o h es [] lf
+        (EForm (FTypedTensor (old type o MapEmpty e)) [EForm FTensorZeros ([EInt 0] :: xs)], lf1)
+      old tensor o h (TensorLiteral _ _) es lf =  items made (old exprs o h es [] lf) ETensor
+
+-- A tensor read at an index on each axis.
+fn :: old read Old Here NExpr [NAxis] Lifted => RExpr Lifted
+      old read o h t axes lf =
+        x, lf1 = old expr o h t lf
+        (axis values axes []) ->
+          | Some is =>
+            ys, lf2 = old exprs o h is [] lf1
+            (EIndex x ys, lf2)
+          | Nothing => (EError (Fault ErrSyntax "" "a tensor read along a kept axis is not yet given to the old tree"), lf1)
+
+-- A tensor written at an index on each axis, a local by its name.
+fn :: old write Old Here NExpr [NAxis] NExpr Lifted => RExpr Lifted
+      old write o h (NExpr _ _ (NVar l)) axes v lf =  (axis values axes []) ->
+        | Some is =>
+          ys, lf1 = old exprs o h is [] lf
+          y, lf2 = old expr o h v lf1
+          (EIndexAssign (local name h l) ys y, lf2)
+        | Nothing => (EError (Fault ErrSyntax "" "a tensor written along a kept axis is not yet given to the old tree"), lf)
+      old write _ _ _ _ _ lf =  (EError (Fault ErrSyntax "" "a tensor written that is no local is not yet given to the old tree"), lf)
+
+-- The index of each axis, when every axis is taken at one.
+fn :: axis values [NAxis] [NExpr] => Maybe [NExpr]
+      axis values [] acc =  Some (list reverse acc)
+      axis values ((AxisAt e):axes) acc =  axis values axes ([e] :: acc)
+      axis values ((AxisKept _ _):_) _ =  Nothing
+
+-- ── Blocks ────────────────────────────────────────────────────
+
+-- Lets, settings and values not used, one statement each, then the last value.
+fn :: old block Old Here NExpr [RStmt] Lifted => RExpr Lifted
+      old block o h e acc lf =  (nx_is e) ->
+        | NLet (NPat _ (PBind l)) v rest =>
+          x, lf1 = old expr o h v lf
+          old block o h rest ([StmtLet (local name h l) x] :: acc) lf1
+        | NLet (NPat _ (PTuple ps)) v rest =>
+          x, lf1 = old expr o h v lf
+          t = ":tup-" + (tuple name h ps)
+          old block o h rest ((tuple items h t ps 0 []) :: [StmtMut t (EForm (FTupleTaken (list len ps)) [x])] :: acc) lf1
+        | NLet _ v rest =>
+          x, lf1 = old expr o h v lf
+          old block o h rest ([StmtExpr (EError (Fault ErrSyntax "" "a let of a pattern is not yet given to the old tree")), StmtExpr x] :: acc) lf1
+        | NThen (NExpr _ _ (NWrite (NExpr _ _ (NVar l)) axes v)) rest and (axis values axes []) != Nothing =>
+          w, lf1 = old write o h (NExpr (nx_at e) 0 (NVar l)) axes v lf
+          old block o h rest ([write stmt w] :: acc) lf1
+        | NLetMut l v rest =>
+          x, lf1 = old expr o h v lf
+          old block o h rest ([StmtMut (local name h l) x] :: acc) lf1
+        | NThen (NExpr _ _ (NSet l v)) rest =>
+          x, lf1 = old expr o h v lf
+          old block o h rest ([StmtLet (local name h l) x] :: acc) lf1
+        | NThen a rest =>
+          x, lf1 = old expr o h a lf
+          old block o h rest ([StmtExpr x] :: acc) lf1
+        | NSet l v =>
+          x, lf1 = old expr o h v lf
+          (EBlock (list reverse ([StmtLet (local name h l) x] :: acc)), lf1)
+        | otherwise =>
+          x, lf1 = old expr o h e lf
+          (EBlock (list reverse ([StmtExpr x] :: acc)), lf1)
+
+-- The value given to the names of a tuple is held by `:tup-` and the first name; each name its item,
+-- the last first.
+fn :: tuple name Here [NPat] => String
+      tuple name h (p:_) =  bind name h p
+      tuple name _ [] =  "_"
+
+fn :: tuple items Here String [NPat] Int [RStmt] => [RStmt]
+      tuple items _ _ [] _ acc =  acc
+      tuple items h t (p:ps) k acc =  tuple items h t ps (k + 1) ([StmtMut (bind name h p) (EForm (FTupleItem k) [EVar t])] :: acc)
+
+fn :: write stmt RExpr => RStmt
+      write stmt (EIndexAssign w is v) =  StmtIndexAssign w is v
+      write stmt x =  StmtExpr x
+
+-- ── Lifting ───────────────────────────────────────────────────
+
+-- A lambda made a function of its own: the locals it takes from around it, then its parameters; the
+-- value is the function given those locals, or its name when it takes none.
+fn :: old lambda Old Here [NPat] NExpr Lifted => RExpr Lifted
+      old lambda o h ps b lf =
+        caps = free names h (NExpr (nx_at b) 0 (NLambda ps b))
+        name = "__rg_lambda_{lifted_next lf}"
+        x, lf1 = old expr o h b (lf with lifted_next = (lifted_next lf) + 1)
+        pats = (caps map (w => PatVar w)) :: (ps map (p => old pat o h p))
+        d = FnDef name (var letters (list len pats) 0 []) (TyVar (letter of (list len pats))) [FnCase pats [] x]
+        (taken name caps, lf1 with lifted_fns = [d] :: (lifted_fns lf1))
+
+-- A match of values made a function of its own, called with the locals it takes and the values.
+fn :: old match Old Here NExpr [NExpr] [NArm] Lifted => RExpr Lifted
+      old match o h e vs arms lf =
+        caps = free names h (NExpr (nx_at e) 0 (NMatch [] arms))
+        name = "__rg_lambda_{lifted_next lf}"
+        xs, lf1 = old exprs o h vs [] (lf with lifted_next = (lifted_next lf) + 1)
+        cases, lf2 = old cases o h caps arms [] lf1
+        n = (list len caps) + (list len vs)
+        d = FnDef name (var letters n 0 []) (TyVar (letter of n)) cases
+        (ECall name ((caps map (w => EVar w)) :: xs), lf2 with lifted_fns = [d] :: (lifted_fns lf2))
+
+fn :: taken String [String] => RExpr
+      taken name [] =  EVar name
+      taken name caps =  ECall name (caps map (w => EVar w))
+
+fn :: var letters Int Int [RType] => [RType]
+      var letters n k acc =
+        | k >= n => list reverse acc
+        | otherwise => var letters n (k + 1) ([TyVar (letter of k)] :: acc)
+
+fn :: letter of Int => String
+      letter of k =
+        | k < 26 => str slice "ABCDEFGHIJKLMNOPQRSTUVWXYZ" k (k + 1)
+        | otherwise => "T{k}"
+
+-- The locals a node uses that it does not bind, by name, in the order of their first use.
+fn :: free names Here NExpr => [String]
+      free names h e =
+        bound = bound in e MapEmpty
+        used = used in e [] MapEmpty
+        (used filter (l => not (key map has bound l))) map (l => local name h (Local l))
+
+fn :: used in NExpr [Int] (KeyMap Int Bool) => [Int]
+      used in e acc seen =  list reverse (used walk [e] [] seen)
+
+fn :: used walk [NExpr] [Int] (KeyMap Int Bool) => [Int]
+      used walk [] acc _ =  acc
+      used walk (e:es) acc seen =  (nx_is e) ->
+        | NVar (Local k) and not (key map has seen k) => used walk es ([k] :: acc) (key map put seen k True)
+        | NSet (Local k) v and not (key map has seen k) => used walk ([v] :: es) ([k] :: acc) (key map put seen k True)
+        | otherwise => used walk ((n kids e) :: es) acc seen
+
+-- The locals bound inside a node: by its patterns and by `mut`.
+fn :: bound in NExpr (KeyMap Int Bool) => KeyMap Int Bool
+      bound in e acc =  (nx_is e) ->
+        | NLambda ps b => bound in b (ps fold (a p => pat binds p a) acc)
+        | NLet p v rest => bound in rest (bound in v (pat binds p acc))
+        | NLetMut (Local k) v rest => bound in rest (bound in v (key map put acc k True))
+        | NMatch es arms => arms fold (a x => arm binds x a) (es fold (a x => bound in x a) acc)
+        | NPar bs r => bound in r (bs fold (a b => bound in (nbind_value b) (pat binds (nbind_pat b) a)) acc)
+        | otherwise => (n kids e) fold (a x => bound in x a) acc
+
+fn :: arm binds NArm (KeyMap Int Bool) => KeyMap Int Bool
+      arm binds (NArm ps (Some c) r) acc =  bound in r (bound in c (ps fold (a p => pat binds p a) acc))
+      arm binds (NArm ps Nothing r) acc =  bound in r (ps fold (a p => pat binds p a) acc)
+
+fn :: pat binds NPat (KeyMap Int Bool) => KeyMap Int Bool
+      pat binds (NPat _ k) acc =  k ->
+        | PBind (Local n) => key map put acc n True
+        | PAs (Local n) p => pat binds p (key map put acc n True)
+        | PCtor _ ps => ps fold (a p => pat binds p a) acc
+        | PTuple ps => ps fold (a p => pat binds p a) acc
+        | PCons a b => pat binds b (pat binds a acc)
+        | PTensor _ _ ds => ds fold (a p => pat binds p a) acc
+        | PWild => acc
+        | PLit _ => acc
+        | PEmpty => acc
+        | PError => acc

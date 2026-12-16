@@ -25,6 +25,7 @@
 import common.id
 import common.span
 import common.diag
+import common.map
 import front.meaning.types
 import front.meaning.symbols
 import front.meaning.declare
@@ -79,7 +80,7 @@ fn :: faults of NFn => [String]
       faults of f =  (verify n table f) map (d => diag_text d)
 
 fn :: fn of [Local] Int NExpr => NFn
-      fn of params count body =  NFn (Sym 0) params body count
+      fn of params count body =  NFn (Sym 0) params body count MapEmpty
 
 fn :: var Int Int => NExpr
       var id l =  nx id (NVar (Local l))

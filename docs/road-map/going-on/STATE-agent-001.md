@@ -1,6 +1,6 @@
 ---
-updated: 2026-12-14T02:43
-active_task: TASK-0182
+updated: 2026-12-16T13:04
+active_task: TASK-0193
 agent_runtime: unknown
 ---
 # Session state — read this first when resuming

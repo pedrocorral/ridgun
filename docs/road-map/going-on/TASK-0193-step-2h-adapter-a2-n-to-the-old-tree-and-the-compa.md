@@ -1,7 +1,7 @@
 ---
 id: TASK-0193
 title: Step 2h: adapter A2 (N to the old tree) and the comparison run
-status: pending             # pending | going-on | blocked | completed
+status: going-on
 created: 2026-12-14
 completed:
 requirements: [FR-COMP-047]
@@ -10,9 +10,9 @@ security: []                # VUL-* to address
 context_files: [docs/compiler/design/STONE.md, docs/compiler/design/03-data.md, docs/compiler/design/04-front.md, docs/compiler/design/08-migration.md]
 scope: [src/main/ridgun/lib/driver/adapters/, tests/runtime/]
 parent: TASK-0172
-owner:                      # the seat that holds it (agent-001 ...), signed by aix task start
-claimed:
-claimed_by:                 # tool user@host behind the seat at that moment (stays after the seat is released)
+owner: agent-001
+claimed: 2026-12-16T12:04:37Z
+claimed_by: claude claude@solarfall
 policy:                     # a cycle for this task only (hotfix, release, ...); empty = the project's (aix policy)
 ---
 # TASK-0193 — Step 2h: adapter A2 (N to the old tree) and the comparison run
@@ -25,8 +25,9 @@ Adapter A2 (08 step 2): `N → RProgram`, the one function that still knows the 
 - [ ] A script of tests/runtime for the comparison, in the gate
 ## Progress log (append-only, newest last)
 - 2026-12-14: created by splitting TASK-0172 (08 step 2) into tasks of a day.
+- 2026-12-16 (1.1.68.106): adapter A2, first part (driver/adapters/a2): functions, cases and guards, locals named from their binders (N keeps the place of each local, `nfn_places`), calls by their rows, text, blocks, records, lambdas and matches of a value lifted, tuples taken apart, `||` lines, tensors made, read and written at indices, the library functions reached by symbol; the print of the old tree (driver/adapters/oldtree); golden checks (test compare). The comparison run over the sources is next.
 ## Files changed (keep current)
--
+- src/main/ridgun/lib/driver/adapters/a2.ridgun, oldtree.ridgun; src/test/ridgun/test compare.ridgun; front/meaning/core.ridgun (`nfn_places`); docs/compiler/adapters.md
 ## Verification performed (command → result, newest last)
 -
 ## Exact next actions

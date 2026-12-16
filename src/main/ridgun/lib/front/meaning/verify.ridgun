@@ -28,7 +28,7 @@ type Seen = seen_bound: KeyMap Int Bool, seen_binders: KeyMap Int Bool, seen_ids
 
 -- The faults of a function, in the order the walk meets them; none for a function stage 4 may give.
 fn :: verify n Rows NFn => [Diag]
-      verify n table (NFn _ params body count) =
+      verify n table (NFn _ params body count _) =
         env = VEnv table count
         st = check node env (bind params params env (nx_at body) (Seen MapEmpty MapEmpty MapEmpty 0 0 [])) body
         list reverse (dense ids body st)
