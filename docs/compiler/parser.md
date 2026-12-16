@@ -202,10 +202,6 @@ A left side with an index writes the content of a tensor. `a_i = e`, with a vari
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
 | `into mark name` | 4041 | Gives the mark `:into:<subs>:<base>`. | |
-| `into split at` | 4026 | Gives the place of the last `_` of a name as it is written, when one to four subscript letters (`i j k l`) follow it and something stands before it; -1 otherwise (`into split checked`). | |
-| `last underscore` | 4018 | Gives the place of the last `_` (code 95) at `pos` or before it; -1 when there is none. | Tail call. |
-| `into split checked` | 4012 | -1 when the `_` is at place 0 or absent, when fewer than 1 or more than 4 characters follow it, or when the name has a `.`. Else the place of the `_` when every character after it is a subscript letter; -1 otherwise. | |
-| `all subscript letters` | 4006 | True when every character from `pos` has a code from 105 to 108 (`i j k l`). | Tail call. |
 | `into statement name` | 4048 | Step 1, while names are resolved. For `<a>_<subs> = e`: gives the mark when `<a>` is in the locals, `<a>_<subs>` is not, and `e` reads a tensor element by element (`expr reads elements`). Else gives the name as it is. | `into split at` runs up to four times. Two searches of the set of locals. |
 | `expr reads elements` | 4030 | True for an expression with a tensor read by subscripts somewhere outside a call: a subscript name or a name with a one-letter subscript; either side of a binary operator; the index of `v_(idx)`; the argument of `:as:`; a `FFuse` node; an `EHadamard`. False for every other expression. | |
 
@@ -1034,9 +1030,9 @@ Type declared here: `RRewriteEnv = RewriteEnv base_ctx collided_fns aliases ctor
 | `should encode base underscores` | 3909 | Whether the underscores of a base name are encoded at a use. False when: no underscore; starts with `__` or `:`; a subscript name (`a_ij`) on a capital name or a tensor base (`is tensor base`); since 1.1.29 a built-in is no exception (ADR-0033 rule 5). True for a local (spelled as its binder) and for every other name, a field too (up to 1.1.27 locals and the fields of any type kept their `_`: FINDINGS A71, A72). | |
 | `should encode ident underscores` | 3917 | False for `_`, `__`, `___`, a capital name, a name that starts with `__` or `:`. Else the rule of the base name. | |
 | `encode ident underscores` | 3969 | A local spelled as written (`bind spelling`) stays so. Gives the identifier with its literal underscores encoded (`encode literal underscores`) when the rule says so; a read of a tensor with one subscript after a local (`one letter read at`) is `a__S__k`. A dotted name keeps its module prefix. | |
-| `one letter read at` | 3953 | Comment: `a_k`, one subscript letter after a tensor base `a` with no `_` (`is tensor base`), that is not itself a local, is a read of the elements of `a`. Gives the place of the `_`, or -1. | |
+| `one letter read at` | 3953 | Comment: `a_k`, one subscript letter after a tensor base `a` with no `_` (`sub base`, fusing.ridgun; `is tensor base`), that is not itself a local, is a read of the elements of `a`. Gives the place of the `_`, or -1. | |
 | `is tensor base` | 3947 | What a subscript reads the elements of: a local, or a function of the program (`seed_i`, a function with no parameters). | |
-| `bind spelling` | 3964 | Comment: the name `v = e` or `mut v = e` binds. `a_i` after a tensor base keeps its spelling, so the type checker can say that it writes the elements of `a` (`with tensor name errs`) and its uses find it; any other name is `encode binder`. | |
+| `bind spelling` | 3964 | Comment: the name `v = e` or `mut v = e` binds. `a_i` after a tensor base (`sub base`) keeps its spelling, so the type checker can say that it writes the elements of `a` (`with tensor name errs`) and its uses find it; any other name is `encode binder`. | |
 | `encode binder` | 3930 | Comment: a name bound by a pattern, a parameter, `=`, `mut`, `where` or `-> v`, and a field: its written `_` is spelled `__U__`, as in a function name, so a joined name (`the size`, `the_size`) never meets it. `_` alone, a capital name and the internal names keep their spelling; `(a,b)` is encoded part by part. | |
 | `encode pat` | 3937 | Encodes the names a pattern binds (`encode binder`). | |
 | `encode pat expr` | 4403 | The same for the pattern of an alternative, written as an expression. | |

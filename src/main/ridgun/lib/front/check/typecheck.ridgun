@@ -41,6 +41,7 @@ import front.check.infer
 import front.check.cover
 
 import front.meaning.resolve
+import front.meaning.fusing
 
 import front.meaning.modules
 import front.meaning.tree

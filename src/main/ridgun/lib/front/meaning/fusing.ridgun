@@ -5,6 +5,7 @@
 
 import common.map
 import common.ast
+import front.read.rtree.lexer
 import front.read.rtree.parser
 import common.names
 
@@ -1514,6 +1515,36 @@ fn :: fuse late fns [RFnDef] => [RFnDef]
 -- fusion tells it from a plain name (`one letter sub`): `a__S__k`.
 fn :: one letter spelled String String => String
       one letter spelled base letter =  base + "__S__" + letter
+
+-- The word before the subscript of a name written `<a>_<subs>` (`a_ij`), when `<a>` has no `_`;
+-- none for any other name.
+fn :: sub base String => Maybe String
+      sub base v =
+        | (into split at v) > 0 and not (str contains (str slice v 0 (into split at v)) "_") => Some (str slice v 0 (into split at v))
+        | otherwise => Nothing
+
+fn :: all subscript letters String Int Int => Bool
+      all subscript letters v pos len =
+        | pos >= len => True
+        | not (is index letter (str char at v pos)) => False
+        | otherwise => all subscript letters v (pos + 1) len
+
+fn :: into split checked String Int Int => Int
+      into split checked v u len =
+        | u <= 0 or (len - (u + 1)) < 1 or (len - (u + 1)) > 4 or (str contains v ".") => 0 - 1
+        | all subscript letters v (u + 1) len => u
+        | otherwise => 0 - 1
+
+fn :: last underscore String Int => Int
+      last underscore v pos =
+        | pos < 0 => 0 - 1
+        | (str char at v pos) == 95 => pos
+        | otherwise => last underscore v (pos - 1)
+
+-- The place of the last `_` of a name as it is written, when one to four subscript letters
+-- (`i j k l`) follow it and something stands before it; -1 otherwise.
+fn :: into split at String => Int
+      into split at v =  into split checked v (last underscore v ((str len v) - 1)) (str len v)
 
 -- ── Operators between reads of elements (the reading of names, `rd combine` of resolve) ──
 -- `+`, `*` and the other element-wise operators between reads of elements are one fused node, or

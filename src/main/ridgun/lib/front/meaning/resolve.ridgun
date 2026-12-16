@@ -577,19 +577,16 @@ fn :: is tensor base String (KeyMap String Bool) (KeyMap String Bool) => Bool
 -- of the elements of `a`, spelled `a__S__k`. A local, a field and a function written `a_k` are
 -- `a__U__k`, and a joined name `a k` is `a_k`: the three never meet. The place of the `_`, or -1.
 fn :: one letter read at String (KeyMap String Bool) (KeyMap String Bool) => Int
-      one letter read at v locals fn_names =
-        | (into split at v) != ((str len v) - 2) => 0 - 1
-        | str contains (str slice v 0 (into split at v)) "_" => 0 - 1
-        | not (is tensor base (str slice v 0 (into split at v)) locals fn_names) => 0 - 1
-        | (name set has locals v) or (name set has locals (encode binder v)) => 0 - 1
-        | otherwise => into split at v
+      one letter read at v locals fn_names =  (sub base v) ->
+        | Some b and (into split at v) == ((str len v) - 2) and (is tensor base b locals fn_names) and not ((name set has locals v) or (name set has locals (encode binder v))) => into split at v
+        | otherwise => 0 - 1
 
 -- The name a statement `v = e` or `mut v = e` binds: `a_i` after a tensor base `a` keeps its spelling,
 -- so the type checker can say that it writes the elements of `a` (FR-COMP-031 point 16, `with tensor
 -- name errs`), and its later uses find it (`encode ident underscores`). Any other name: `encode binder`.
 fn :: bind spelling String (KeyMap String Bool) (KeyMap String Bool) => String
-      bind spelling v locals fn_names =
-        | (into split at v) > 0 and (not (str contains (str slice v 0 (into split at v)) "_")) and (is tensor base (str slice v 0 (into split at v)) locals fn_names) => v
+      bind spelling v locals fn_names =  (sub base v) ->
+        | Some b and is tensor base b locals fn_names => v
         | otherwise => encode binder v
 
 fn :: encode ident underscores String (KeyMap String Bool) (KeyMap String Bool) => String
@@ -619,29 +616,6 @@ fn :: encode let underscores String RExpr [RStmt] (KeyMap String Bool) (KeyMap S
       encode let underscores v e1 ss locals field_names fn_names =
         | is into statement v e1 locals => [into statement v e1] :: (encode stmt list underscores ss locals field_names fn_names)
         | otherwise => [StmtLet (bind spelling v locals fn_names) e1] :: (encode stmt list underscores ss (name set add locals (bind spelling v locals fn_names)) field_names fn_names)
-
-fn :: all subscript letters String Int Int => Bool
-      all subscript letters v pos len =
-        | pos >= len => True
-        | not (is index letter (str char at v pos)) => False
-        | otherwise => all subscript letters v (pos + 1) len
-
-fn :: into split checked String Int Int => Int
-      into split checked v u len =
-        | u <= 0 or (len - (u + 1)) < 1 or (len - (u + 1)) > 4 or (str contains v ".") => 0 - 1
-        | all subscript letters v (u + 1) len => u
-        | otherwise => 0 - 1
-
-fn :: last underscore String Int => Int
-      last underscore v pos =
-        | pos < 0 => 0 - 1
-        | (str char at v pos) == 95 => pos
-        | otherwise => last underscore v (pos - 1)
-
--- The place of the last `_` of a name as it is written, when one to four subscript letters
--- (`i j k l`) follow it and something stands before it; -1 otherwise.
-fn :: into split at String => Int
-      into split at v =  into split checked v (last underscore v ((str len v) - 1)) (str len v)
 
 -- An expression with a tensor read by subscripts somewhere outside a call.
 fn :: expr reads elements RExpr => Bool

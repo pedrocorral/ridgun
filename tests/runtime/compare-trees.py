@@ -27,7 +27,9 @@
 # declares (`ctor shared`): where no type of the program has it, compared by its word; and the
 # name the old reading gives a tensor of a shape pattern that has none, spelled from
 # the word written for its elements (`_tp_Byte`), where N keeps one symbol for `Byte` and `U8`: a
-# name no source writes, so both trees take it as one name. Prints one line per class with its count,
+# name no source writes, so both trees take it as one name; and the blank lines that end a tree, which
+# belong to no function (the last function of the old tree may be one taken out). Prints one line per
+# class with its count,
 # then each source that differs with its first differing line.
 import os
 import re
@@ -184,6 +186,15 @@ def unreached_dropped(old, new):
     return [line for name, body in parts if name is None or name in reached for line in body]
 
 
+def blank_ended(lines):
+    """The lines without the blank lines at their end, which belong to no function: the last
+    function of a tree may be one the old tree keeps and the comparison takes out."""
+    out = list(lines)
+    while out and out[-1] == '':
+        out.pop()
+    return out
+
+
 def main():
     d = sys.argv[1]
     names = dict(line.rstrip('\n').split('\t', 1) for line in open(os.path.join(d, 'names.txt')))
@@ -203,7 +214,7 @@ def main():
         ctors = program_ctors(kept) | program_ctors(new)
         a = [ctor_worded(lines_tupled(HIDDEN_TENSOR.sub('__U__tp__', lambda_called(GROUPED_OPTION.sub('(Maybe ', line), fns))), ctors) for line in kept]
         b = [ctor_worded(lines_tupled(HIDDEN_TENSOR.sub('__U__tp__', line)), ctors) for line in new]
-        if a == b:
+        if blank_ended(a) == blank_ended(b):
             counts['same'] += 1
         else:
             counts['differ'] += 1

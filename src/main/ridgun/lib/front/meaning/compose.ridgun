@@ -253,7 +253,7 @@ fn :: read block [SExpr] Span Env => Out NExpr
 
 -- The last statement gives the value of the block; one that binds a name gives none.
 fn :: read last SExpr Statement Env => Out NExpr
-      read last s (Binds p v) env =  (assign form (left named p env) (env_locals env)) ->
+      read last s (Binds p v) env =  (assign form (left given p v env) (env_locals env)) ->
         | Reassign _ => read assign p v [] (sx_at s) env
         | FieldWrite _ _ _ => read assign p v [] (sx_at s) env
         | ElementWrite _ => read assign p v [] (sx_at s) env
@@ -280,7 +280,7 @@ fn :: read statement SExpr Statement [SExpr] Span Env => Out NExpr
 -- (`LetMut`), the new value of one (`Set`), a field of a record (`FieldSet`); a local bound without
 -- `mut` given a new value is said, and read as a new local.
 fn :: read assign SExpr SExpr [SExpr] Span Env => Out NExpr
-      read assign written v ss at env =  assign named (left named written env) v ss at env
+      read assign written v ss at env =  assign named (left given written v env) v ss at env
 
 fn :: assign named SExpr SExpr [SExpr] Span Env => Out NExpr
       assign named p v ss at env =  (assign form p (env_locals env)) ->
@@ -462,10 +462,16 @@ fn :: read sub SExpr SubWritten Span Env => Out NExpr
 -- The spelling of a subscript of letters that the scope reads as a name; a group of places is
 -- always a subscript.
 fn :: sub as name SExpr SubWritten Env => Maybe String
-      sub as name t (SubLetters ls) env =  (sub head t) ->
-        | Some h => named subscript (h + "_" + (str join ls "")) h env
+      sub as name t w env =  (sub full t w, sub head t) ->
+        | (Some full, Some h) => named subscript full h env
+        | otherwise => Nothing
+
+-- The whole spelling of a subscript of letters (`a_ij`); none for a group of places.
+fn :: sub full SExpr SubWritten => Maybe String
+      sub full t (SubLetters ls) =  (sub head t) ->
+        | Some h => Some (h + "_" + (str join ls ""))
         | Nothing => Nothing
-      sub as name _ (SubPlaces _) _ =  Nothing
+      sub full _ (SubPlaces _) =  Nothing
 
 fn :: named subscript String String Env => Maybe String
       named subscript full h env =
@@ -477,15 +483,30 @@ fn :: in scope String Env => Bool
 
 -- A left side as the scope reads it: a subscript of letters that is a name is that word.
 fn :: left named SExpr Env => SExpr
-      left named p env =  (row items (unwrapped p)) ->
-        | Some (m:(x:[])) and is mutable word m => SExpr (sx_at p) (SRow [m, sub named (unwrapped x) x env])
-        | otherwise => sub named (unwrapped p) p env
+      left named p env =  left as read p True env
 
-fn :: sub named SExpr SExpr Env => SExpr
-      sub named (SExpr at (SSub t w)) p env =  (sub as name t w env) ->
-        | Some full => SExpr at (SWord full)
-        | Nothing => p
-      sub named _ p _ =  p
+-- A left side given its value: a subscript of letters writes every element only when the value
+-- reads elements (FR-COMP-031 point 16: `a_i = a_i + b_i`); given any other value it is the name of
+-- its whole spelling (`a_i = 5`).
+fn :: left given SExpr SExpr Env => SExpr
+      left given p v env =  left as read p (fold tree v False (seen q => seen or (reads elements q env))) env
+
+fn :: left as read SExpr Bool Env => SExpr
+      left as read p elements env =  (row items (unwrapped p)) ->
+        | Some (m:(x:[])) and is mutable word m => SExpr (sx_at p) (SRow [m, sub named (unwrapped x) x elements env])
+        | otherwise => sub named (unwrapped p) p elements env
+
+fn :: sub named SExpr SExpr Bool Env => SExpr
+      sub named (SExpr at (SSub t w)) p elements env =  (sub as name t w env, sub full t w) ->
+        | (Some full, _) => SExpr at (SWord full)
+        | (Nothing, Some full) and not elements => SExpr at (SWord full)
+        | otherwise => p
+      sub named _ p _ _ =  p
+
+-- Whether a node reads elements: a subscript of letters the scope does not read as a name.
+fn :: reads elements SExpr Env => Bool
+      reads elements (SExpr _ (SSub t (SubLetters ls))) env =  (sub as name t (SubLetters ls) env) == Nothing
+      reads elements _ _ =  False
 
 -- The axes of a subscript: a letter keeps the axis of its place, with that letter; a place is the
 -- value the axis is taken at (`AxisAt`), or, empty, keeps the axis whole. `t_` writes no axis.
@@ -814,7 +835,7 @@ fn :: read quota [SSetting] SExpr Span Env => Out NExpr
 
 fn :: read row [SExpr] Span Env => Out NExpr
       read row written at env =
-        es = written map (e => sub named e e env)
+        es = written map (e => sub named e e True env)
         cut at marks es (env_marks env) then (ps => pipe pieces (signed numbers ps)) then (p => read piped p at env)
 
 -- What is before the first pipe, then each pipe on the value so far.
