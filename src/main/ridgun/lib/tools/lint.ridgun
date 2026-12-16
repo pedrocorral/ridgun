@@ -345,6 +345,7 @@ fn :: shape of SExpr => Shape
         | SBind _ _ => IsOther
         | SWith _ _ => IsOther
         | SQuota _ _ => IsOther
+        | SRange _ _ _ => IsOther
         | SWrittenType _ => IsOther
         | SError _ => IsOther
 

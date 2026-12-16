@@ -247,6 +247,7 @@ fn :: head atoms SExpr => [SExpr]
         | SBind _ _ => [x]
         | SWith _ _ => [x]
         | SQuota _ _ => [x]
+        | SRange _ _ _ => [x]
         | SWrittenType _ => [x]
 
 -- The atoms in cells: those that touch in the source in one. The cell in hand is kept last atom
@@ -555,6 +556,7 @@ fn :: p atom String SExpr Int String String [Piece] => [Piece]
         | SMask _ => put (Bytes at False) acc
         | SError _ => put (Bytes at False) acc
         | SRow items => p atoms src items col acc
+        | SRange a mk b => p expression src b col (gap mk (sx_at b) (put (Bytes mk False) (gap (sx_at a) mk (p expression src a col acc))))
         | SParen y => mark ")" (p expression src y col (opener "(" acc))
         | STuple parts => mark close (p exprs src parts col "" (opener open acc))
         | SList parts => mark "]" (p exprs src parts col "" (opener "[" acc))

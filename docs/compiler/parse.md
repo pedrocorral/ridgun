@@ -40,31 +40,31 @@ S, the surface tree (03, 04 stage 2): declarations, and bodies as rows of atoms.
 | `size exprs` | surface.ridgun | 104 | The sizes of a shape form as expressions, for the walks of S (`kids`). | 1.1.68.101 |
 | `map sizes` | surface.ridgun | 108 | `map kids` on the sizes of a shape form. | 1.1.68.101 |
 | `SExpr` | surface.ridgun | 112 | An expression: its span and what it is. |  |
-| `SKind` | surface.ridgun | 131 | `SLit`: a number or a text in single quotes. `SText`: a text in double quotes, its pieces and its code. `SWord`: a word that starts with a small letter (`map`, `m.name`, `a_ij`); `SName`: one that starts with a capital. `SMark k`: row k of the table of marks. `SRow`: items side by side, the spine of every expression. `SParen`, `STuple`, `SList`: `( )`, `( , )`, `[ ]`. `SLambda`: the parameters as written, the rows told apart by `,`, and the body: `(x y => e)` is one row of two parameters, `(a, b => e)` two rows, one tuple parameter for stage 4. `SMask`: `(+ _ +)`, True for `+`. `SIndex`: `e[i, j]`. `SSub`: a subscript, the word of the tensor and what is written after its last `_` (`SubWritten`), 1.1.68.98. `SWrittenType`: a shape form written where an expression or a pattern goes (`SShape`), its sizes its children, 1.1.68.101. `SBlock`: the statements of a block. `SArms`: a list of `\|` options, guards or alternatives: stage 4 tells them by what stands before the list (04 stage 4 point 6; ASSUMPTIONS A15). `SPar`: the lines of a `\|\|` list. `SBind`: `p = e`. `SWith`: `r with f = v, g = w`. `SQuota`: the settings of `with region 64_KB, timeout 100 do`, each a row of its words, and its block. `SError`: what could not be read, said in its `Diag`. |  |
-| `SubWritten` | surface.ridgun | 129 | What is written after the last `_` of a subscript: its letters (`a_ij`, none for `t_`), or the group of its places, a place left empty an empty row (`m_(r,)`). | 1.1.68.98, ASSUMPTIONS A100 |
-| `SLiteral` | surface.ridgun | 135 | `LInt`: a whole number and its value; `LMinInt`: 9223372036854775808, a number only after a minus; `LReal`, `LRaw`: as written. |  |
-| `STextPart` | surface.ridgun | 138 | A piece of a text with its escapes read, or the code of `{ }` as a row. |  |
-| `SArm` | surface.ridgun | 141 | An option: `\| head => body`. |  |
-| `SFieldSet` | surface.ridgun | 144 | `f = v` of `r with f = v`. |  |
-| `NameWord` | surface.ridgun | 151 | A part of the name of a signature: a word, or a whole number; its marks and its holes are no part of it. | Moved from tools/lint in 1.1.68.59: lint, `--strict` (front/check/strict) and `ridgunc struct` read the name of a signature, one home. |
-| `name of` | surface.ridgun | 154 | The words and numbers of the name of a signature, in order. | |
+| `SKind` | surface.ridgun | 132 | `SLit`: a number or a text in single quotes. `SText`: a text in double quotes, its pieces and its code. `SWord`: a word that starts with a small letter (`map`, `m.name`, `a_ij`); `SName`: one that starts with a capital. `SMark k`: row k of the table of marks. `SRow`: items side by side, the spine of every expression. `SParen`, `STuple`, `SList`: `( )`, `( , )`, `[ ]`. `SLambda`: the parameters as written, the rows told apart by `,`, and the body: `(x y => e)` is one row of two parameters, `(a, b => e)` two rows, one tuple parameter for stage 4. `SMask`: `(+ _ +)`, True for `+`. `SIndex`: `e[i, j]`. `SSub`: a subscript, the word of the tensor and what is written after its last `_` (`SubWritten`), 1.1.68.98. `SWrittenType`: a shape form written where an expression or a pattern goes (`SShape`), its sizes its children, 1.1.68.101. `SBlock`: the statements of a block. `SArms`: a list of `\|` options, guards or alternatives: stage 4 tells them by what stands before the list (04 stage 4 point 6; ASSUMPTIONS A15). `SPar`: the lines of a `\|\|` list. `SBind`: `p = e`. `SWith`: `r with f = v, g = w`. `SQuota`: the settings of `with region 64_KB, timeout 100 do`, each a row of its words, and its block. `SRange`: a range of an axis in a place of a subscript, `a..b`: its two ends, each a row, and the place of `..` (1.1.68.104). `SError`: what could not be read, said in its `Diag`. |  |
+| `SubWritten` | surface.ridgun | 130 | What is written after the last `_` of a subscript: its letters (`a_ij`, none for `t_`), or the group of its places, a place left empty an empty row (`m_(r,)`). | 1.1.68.98, ASSUMPTIONS A100 |
+| `SLiteral` | surface.ridgun | 136 | `LInt`: a whole number and its value; `LMinInt`: 9223372036854775808, a number only after a minus; `LReal`, `LRaw`: as written. |  |
+| `STextPart` | surface.ridgun | 139 | A piece of a text with its escapes read, or the code of `{ }` as a row. |  |
+| `SArm` | surface.ridgun | 142 | An option: `\| head => body`. |  |
+| `SFieldSet` | surface.ridgun | 145 | `f = v` of `r with f = v`. |  |
+| `NameWord` | surface.ridgun | 152 | A part of the name of a signature: a word, or a whole number; its marks and its holes are no part of it. | Moved from tools/lint in 1.1.68.59: lint, `--strict` (front/check/strict) and `ridgunc struct` read the name of a signature, one home. |
+| `name of` | surface.ridgun | 155 | The words and numbers of the name of a signature, in order. | |
 | `name text`, `word text` | surface.ridgun | 96 | The name as the program writes it: its words and numbers, one space between two. | |
-| `kids` | surface.ridgun | 177 | The direct children of a node, in the order they are evaluated: the code of a text, the parts of a group, the parameters of a lambda then its body, the head of each option then its body, the base of an update then each value (03 §9). The sizes of a shape form are its children (1.1.68.101). |  |
-| `sub places` | surface.ridgun | 216 | The places of a subscript; letters have none. | 1.1.68.98, ASSUMPTIONS A100 |
-| `sub map` | surface.ridgun | 220 | The places of a subscript, each given to a function; letters as they are. | 1.1.68.98, ASSUMPTIONS A100 |
-| `text codes` | surface.ridgun | 201 | The code of each piece of a text, in order. |  |
-| `arm kids` | surface.ridgun | 207 | The head of each option, then its body. |  |
-| `field values` | surface.ridgun | 211 | The value of each field set of an update, in order. |  |
-| `map kids` | surface.ridgun | 223 | The node with each child replaced by what the function gives of it; its span and kind kept. |  |
-| `map kind` | surface.ridgun | 226 | `map kids` on the kind of a node: names every kind (03 §9). |  |
-| `map all` | surface.ridgun | 250 | The function given each node of a list, in order. |  |
-| `map text` | surface.ridgun | 254 | The function given the code of each piece of a text. |  |
-| `map arms` | surface.ridgun | 259 | The function given the head and the body of each option. |  |
-| `map fields` | surface.ridgun | 273 | The function given the value of each field set. |  |
-| `setting values` | surface.ridgun | 263 | The value of each setting of a quota that was read, in order. | 1.1.68.103 |
-| `map settings` | surface.ridgun | 268 | The function given the value of each setting; a setting that could not be read as it is. | 1.1.68.103 |
-| `fold tree` | surface.ridgun | 277 | The function given the value so far and each node of the tree, a node before its children, in the order of `kids`. One recursion over the depth of the tree. |  |
-| `fold all` | surface.ridgun | 282 | `fold tree` over each node of a list, in order. |  |
+| `kids` | surface.ridgun | 178 | The direct children of a node, in the order they are evaluated: the code of a text, the parts of a group, the parameters of a lambda then its body, the head of each option then its body, the base of an update then each value (03 §9). The sizes of a shape form are its children (1.1.68.101). |  |
+| `sub places` | surface.ridgun | 218 | The places of a subscript; letters have none. | 1.1.68.98, ASSUMPTIONS A100 |
+| `sub map` | surface.ridgun | 222 | The places of a subscript, each given to a function; letters as they are. | 1.1.68.98, ASSUMPTIONS A100 |
+| `text codes` | surface.ridgun | 203 | The code of each piece of a text, in order. |  |
+| `arm kids` | surface.ridgun | 209 | The head of each option, then its body. |  |
+| `field values` | surface.ridgun | 213 | The value of each field set of an update, in order. |  |
+| `map kids` | surface.ridgun | 225 | The node with each child replaced by what the function gives of it; its span and kind kept. |  |
+| `map kind` | surface.ridgun | 228 | `map kids` on the kind of a node: names every kind (03 §9). |  |
+| `map all` | surface.ridgun | 253 | The function given each node of a list, in order. |  |
+| `map text` | surface.ridgun | 257 | The function given the code of each piece of a text. |  |
+| `map arms` | surface.ridgun | 262 | The function given the head and the body of each option. |  |
+| `map fields` | surface.ridgun | 276 | The function given the value of each field set. |  |
+| `setting values` | surface.ridgun | 266 | The value of each setting of a quota that was read, in order. | 1.1.68.103 |
+| `map settings` | surface.ridgun | 271 | The function given the value of each setting; a setting that could not be read as it is. | 1.1.68.103 |
+| `fold tree` | surface.ridgun | 280 | The function given the value so far and each node of the tree, a node before its children, in the order of `kids`. One recursion over the depth of the tree. |  |
+| `fold all` | surface.ridgun | 285 | `fold tree` over each node of a list, in order. |  |
 
 ## cursor.ridgun (316 lines)
 The state of the parser (04 stage 2): the tokens left, the end of the last token taken, the depth of groups open, the diagnostics, the source, the roles of the marks, the file. The questions read the token in hand; the operations take it, note a fault, or skip to the end of the part in hand.
@@ -81,49 +81,50 @@ The state of the parser (04 stage 2): the tokens left, the end of the last token
 | `in hand` | cursor.ridgun | 58 | The token in hand; `Nothing` after the last. |  |
 | `hand is` | cursor.ridgun | 64 | The kind of the token in hand: True when there is one and `pick` says yes of its kind. |  |
 | `hand role` | cursor.ridgun | 70 | The role of the token in hand when it is a mark. |  |
-| `token role` | cursor.ridgun | 75 | The role of a mark token; `Nothing` for any other token. |  |
-| `at mark` | cursor.ridgun | 80 | True when the token in hand is a mark of the role given. |  |
-| `at word` | cursor.ridgun | 87 | True when the token in hand is the word `w` (a keyword is a word the grammar asks for where it may stand, 15 §1). |  |
-| `next at mark` | cursor.ridgun | 93 | The same question of the token after the one in hand. |  |
-| `next at word` | cursor.ridgun | 98 | True when the token after the one in hand is the word given. |  |
-| `next is` | cursor.ridgun | 103 | True when the kind of the token after the one in hand passes the test given. |  |
-| `ahead is` | cursor.ridgun | 109 | The same question of the token `n` places after the one in hand. |  |
-| `kind ahead` | cursor.ridgun | 112 | The scan of `ahead is`. |  |
-| `next touches` | cursor.ridgun | 120 | True when the token after the one in hand starts where the one in hand ends: `e[i]` is an index, `e [i]` a list beside `e`. |  |
-| `spelling` | cursor.ridgun | 126 | The bytes of a token (the lexer reads them, 01 §9). |  |
-| `token is word` | cursor.ridgun | 130 | True when the token is the word `w`: the grammar asks for a keyword where it may stand. |  |
-| `token names a type` | cursor.ridgun | 134 | True when the token is a name, or a word that is a name written with its module (`d.Config`). |  |
-| `hand text` | cursor.ridgun | 138 | The bytes of the token in hand; "" after the last. |  |
-| `hand span` | cursor.ridgun | 144 | Where the token in hand starts, as a span of no bytes; after the last, where the last one ends. |  |
-| `span since` | cursor.ridgun | 150 | The span from `from` to the end of the last token taken. |  |
-| `at end` | cursor.ridgun | 155 | True at the end of a part the layout made, of a group that is open, or of the tokens: no rule goes on here. A closer of no open group ends nothing: it is a token that starts nothing. |  |
-| `ends here` | cursor.ridgun | 160 | True when a token of this kind ends the part in hand: a closer of a group only inside a group. |  |
-| `is end kind` | cursor.ridgun | 166 | The questions of nesting, each read from the nest of the kind (front/read/token, `nest of`). |  |
-| `is group closer` | cursor.ridgun | 175 | `)`, `]` and the end of the code of a text. |  |
-| `is group opener` | cursor.ridgun | 178 | `(`, `[` and the start of the code of a text. |  |
-| `take` | cursor.ridgun | 185 | The cursor after the token in hand. Each change takes the cursor apart once and makes it once (OPT-023, as the state of the lexer and of the layout). |  |
-| `groups with token` | cursor.ridgun | 191 | The groups open after a token: one more after an opener, one less after the closer of one. |  |
-| `noted` | cursor.ridgun | 197 | The cursor with one more diagnostic. |  |
-| `said count` | cursor.ridgun | 202 | How many diagnostics were said: a rule that finds its end missing after one was said inside it says nothing more (one fault, one diagnostic). |  |
-| `starts nothing` | cursor.ridgun | 207 | The diagnostic of a token that cannot start `what` where it stands, or of the end of the line or of the file there (FR-COMP-041 point 11). |  |
-| `after the end` | cursor.ridgun | 211 | The diagnostic of a token after the end of `what`: `what` ended before it. |  |
-| `closer missing` | cursor.ridgun | 215 | The diagnostic of a closer that is missing before the token in hand. |  |
-| `said at` | cursor.ridgun | 218 | A syntax diagnostic at the token in hand, with the rule it applies (FR-COMP-041 point 11). |  |
-| `lines end text` | cursor.ridgun | 222 | `what is missing` at the end of the line or of the file; else the token in hand and `tail`. |  |
-| `only closes` | cursor.ridgun | 230 | True when the tokens left are only `TClose`: the file ends. |  |
-| `recover` | cursor.ridgun | 237 | One diagnostic at the token in hand, then on to the next place the layout made at the level in hand (`TNext` or `TClose`) or to the closer of the group in hand (04 stage 2): the diagnostic and the cursor there. The tokens of the parts and groups opened on the way are skipped whole. |  |
-| `closer fault` | cursor.ridgun | 243 | The fault of a missing closer. The lexer keeps the end of a text and of its code, and at the end of the file it says each one still open (`not closed`): there the parser notes no second diagnostic for the same fault, and the node holds the diagnostic. Any other is noted (`recover`). |  |
-| `lexer keeps` | cursor.ridgun | 249 | The closers the lexer keeps by its modes (FR-COMP-039): the end of a text and of its code. |  |
-| `recover with` | cursor.ridgun | 252 | A diagnostic noted, and the cursor moved past the rest of the part in hand (`skip level`). |  |
-| `skip level` | cursor.ridgun | 256 | Skip to the end of the level in hand: `depth` counts the parts and groups opened since. |  |
-| `skip by kind` | cursor.ridgun | 261 | One token of `skip level`: an opener goes one deeper, a closer one up, a stray closer is taken, an end at depth 0 stops. |  |
-| `is open kind` | cursor.ridgun | 270 | `TOpen` and the openers of groups. |  |
-| `expect` | cursor.ridgun | 283 | The token in hand is taken when `pick` says yes of it; else the diagnostic that `what` is missing, and on to the end of the level. True when it was taken. `before`: the diagnostics said when the rule that asks began; when one was said since, the token missing is its consequence and is not said again (one fault, one diagnostic). |  |
-| `many` | cursor.ridgun | 292 | Repetition (15 §3): `rule` while the token in hand can start it, the results in order. |  |
-| `many from` | cursor.ridgun | 295 | The loop of `many`. |  |
-| `separated` | cursor.ridgun | 303 | `rule` once, then again after each `sep` the token in hand is: `a, b, c`. |  |
-| `separated from` | cursor.ridgun | 306 | The loop of `separated`. |  |
-| `cursor diags` | cursor.ridgun | 314 | The diagnostics, in the order they were found. |  |
+| `role of mark` | cursor.ridgun | 76 | The role of row k of the table of marks, for a mark already read (`SMark k`). | 1.1.68.104 |
+| `token role` | cursor.ridgun | 79 | The role of a mark token; `Nothing` for any other token. |  |
+| `at mark` | cursor.ridgun | 84 | True when the token in hand is a mark of the role given. |  |
+| `at word` | cursor.ridgun | 91 | True when the token in hand is the word `w` (a keyword is a word the grammar asks for where it may stand, 15 §1). |  |
+| `next at mark` | cursor.ridgun | 97 | The same question of the token after the one in hand. |  |
+| `next at word` | cursor.ridgun | 102 | True when the token after the one in hand is the word given. |  |
+| `next is` | cursor.ridgun | 107 | True when the kind of the token after the one in hand passes the test given. |  |
+| `ahead is` | cursor.ridgun | 113 | The same question of the token `n` places after the one in hand. |  |
+| `kind ahead` | cursor.ridgun | 116 | The scan of `ahead is`. |  |
+| `next touches` | cursor.ridgun | 124 | True when the token after the one in hand starts where the one in hand ends: `e[i]` is an index, `e [i]` a list beside `e`. |  |
+| `spelling` | cursor.ridgun | 130 | The bytes of a token (the lexer reads them, 01 §9). |  |
+| `token is word` | cursor.ridgun | 134 | True when the token is the word `w`: the grammar asks for a keyword where it may stand. |  |
+| `token names a type` | cursor.ridgun | 138 | True when the token is a name, or a word that is a name written with its module (`d.Config`). |  |
+| `hand text` | cursor.ridgun | 142 | The bytes of the token in hand; "" after the last. |  |
+| `hand span` | cursor.ridgun | 148 | Where the token in hand starts, as a span of no bytes; after the last, where the last one ends. |  |
+| `span since` | cursor.ridgun | 154 | The span from `from` to the end of the last token taken. |  |
+| `at end` | cursor.ridgun | 159 | True at the end of a part the layout made, of a group that is open, or of the tokens: no rule goes on here. A closer of no open group ends nothing: it is a token that starts nothing. |  |
+| `ends here` | cursor.ridgun | 164 | True when a token of this kind ends the part in hand: a closer of a group only inside a group. |  |
+| `is end kind` | cursor.ridgun | 170 | The questions of nesting, each read from the nest of the kind (front/read/token, `nest of`). |  |
+| `is group closer` | cursor.ridgun | 179 | `)`, `]` and the end of the code of a text. |  |
+| `is group opener` | cursor.ridgun | 182 | `(`, `[` and the start of the code of a text. |  |
+| `take` | cursor.ridgun | 189 | The cursor after the token in hand. Each change takes the cursor apart once and makes it once (OPT-023, as the state of the lexer and of the layout). |  |
+| `groups with token` | cursor.ridgun | 195 | The groups open after a token: one more after an opener, one less after the closer of one. |  |
+| `noted` | cursor.ridgun | 201 | The cursor with one more diagnostic. |  |
+| `said count` | cursor.ridgun | 206 | How many diagnostics were said: a rule that finds its end missing after one was said inside it says nothing more (one fault, one diagnostic). |  |
+| `starts nothing` | cursor.ridgun | 211 | The diagnostic of a token that cannot start `what` where it stands, or of the end of the line or of the file there (FR-COMP-041 point 11). |  |
+| `after the end` | cursor.ridgun | 215 | The diagnostic of a token after the end of `what`: `what` ended before it. |  |
+| `closer missing` | cursor.ridgun | 219 | The diagnostic of a closer that is missing before the token in hand. |  |
+| `said at` | cursor.ridgun | 222 | A syntax diagnostic at the token in hand, with the rule it applies (FR-COMP-041 point 11). |  |
+| `lines end text` | cursor.ridgun | 226 | `what is missing` at the end of the line or of the file; else the token in hand and `tail`. |  |
+| `only closes` | cursor.ridgun | 234 | True when the tokens left are only `TClose`: the file ends. |  |
+| `recover` | cursor.ridgun | 241 | One diagnostic at the token in hand, then on to the next place the layout made at the level in hand (`TNext` or `TClose`) or to the closer of the group in hand (04 stage 2): the diagnostic and the cursor there. The tokens of the parts and groups opened on the way are skipped whole. |  |
+| `closer fault` | cursor.ridgun | 247 | The fault of a missing closer. The lexer keeps the end of a text and of its code, and at the end of the file it says each one still open (`not closed`): there the parser notes no second diagnostic for the same fault, and the node holds the diagnostic. Any other is noted (`recover`). |  |
+| `lexer keeps` | cursor.ridgun | 253 | The closers the lexer keeps by its modes (FR-COMP-039): the end of a text and of its code. |  |
+| `recover with` | cursor.ridgun | 256 | A diagnostic noted, and the cursor moved past the rest of the part in hand (`skip level`). |  |
+| `skip level` | cursor.ridgun | 260 | Skip to the end of the level in hand: `depth` counts the parts and groups opened since. |  |
+| `skip by kind` | cursor.ridgun | 265 | One token of `skip level`: an opener goes one deeper, a closer one up, a stray closer is taken, an end at depth 0 stops. |  |
+| `is open kind` | cursor.ridgun | 274 | `TOpen` and the openers of groups. |  |
+| `expect` | cursor.ridgun | 287 | The token in hand is taken when `pick` says yes of it; else the diagnostic that `what` is missing, and on to the end of the level. True when it was taken. `before`: the diagnostics said when the rule that asks began; when one was said since, the token missing is its consequence and is not said again (one fault, one diagnostic). |  |
+| `many` | cursor.ridgun | 296 | Repetition (15 §3): `rule` while the token in hand can start it, the results in order. |  |
+| `many from` | cursor.ridgun | 299 | The loop of `many`. |  |
+| `separated` | cursor.ridgun | 307 | `rule` once, then again after each `sep` the token in hand is: `a, b, c`. |  |
+| `separated from` | cursor.ridgun | 310 | The loop of `separated`. |  |
+| `cursor diags` | cursor.ridgun | 318 | The diagnostics, in the order they were found. |  |
 
 ## parser.ridgun (859 lines)
 The rules of 04 stage 2: one function for each form of the grammar, chosen by the token in hand; the layout has made every nested part a `TOpen` … `TClose`, so no rule reads a column.
@@ -207,45 +208,52 @@ The rules of 04 stage 2: one function for each form of the grammar, chosen by th
 | `expression` | parser.ridgun | 630 | A row, or the rows of `a, b`: a tuple. |  |
 | `one or tuple` | parser.ridgun | 636 | One expression as it is, more as a tuple. |  |
 | `ends a row` | parser.ridgun | 642 | The marks that end a row: `=`, `=>`, `,`, `\|`, `\|\|`. Every other mark is an operator of the row. |  |
-| `atom start` | parser.ridgun | 657 | What the token in hand starts as an atom (`atom start of`), or nothing at the end. |  |
-| `atom start of` | parser.ridgun | 662 | The start a token kind gives: a literal, a text, a word, a name, a mark that is no ender of a row, a group, a list, a bad token. |  |
-| `role or operator` | parser.ridgun | 688 | The role of a mark, `MOperator` for one the table does not name. |  |
-| `can start atom` | parser.ridgun | 693 | True when the token in hand starts an atom. |  |
-| `atom` | parser.ridgun | 698 | One atom, then the indexes that touch it: `m[i, j]`; after a word that ends in `_` and letters or a `(`, a subscript (`index of atom`). | 1.1.68.81: through `index of atom` |
-| `index of atom` | parser.ridgun | 703 | The indexes after an atom: a word or a name spelled as a subscript is one (`subscript written`); an index touches any other atom but a mark, which indexes nothing (`:[]` is the mark `:` and an empty list; FINDINGS E113). | 1.1.68.81 |
-| `subscript written` | parser.ridgun | 710 | A word, or a name with a capital (`M_ij`), spelled as a subscript (`subscript parts` of the lexer): the word of its tensor at its bytes, and its letters. Whether `a_i` is a subscript or a name of its own is read by the scope at stage 4. | 1.1.68.98, ASSUMPTIONS A100 |
-| `subscript base` | parser.ridgun | 715 | The word of the tensor at the bytes before its `_`, of the kind of the atom. |  |
-| `mark or indexed` | parser.ridgun | 720 | An index touches any atom but a mark. |  |
-| `name atom` | parser.ridgun | 749 | A name; a type word (`word class`) that `[` touches starts a shape form (`SWrittenType`): `Tensor[U8 * 300]`, `Tensor[U8 * n] t`. A variable letter with `[` is a value and its index (`M[i, j]`); with a space a call with a list. | 1.1.68.101, ASSUMPTIONS A103 |
-| `subscript of` | parser.ridgun | 726 | A subscript: its letters, or, with none and a `(` against the `_`, the group of its places, each a row, a place left empty an empty row. |  |
-| `subscript place` | parser.ridgun | 737 | A place of a subscript: a row, or a row bound to a row by `=` (`SBind`: `i=a..b`, a letter and a range of its axis, FR-COMP-010 point 3). A range `a..b` is a row with the mark `..` in it. | 1.1.68.99, ASSUMPTIONS A101 |
-| `indexed` | parser.ridgun | 756 | An atom followed by `[` that touches it is an index (`a[i]`); `a [i]` is a list beside it. |  |
-| `atom core` | parser.ridgun | 765 | An atom by the rule its start names. |  |
-| `raw inside` | parser.ridgun | 783 | The bytes of a text in single quotes, between them. |  |
-| `bad atom` | parser.ridgun | 787 | A token the lexer could not read: it said why at the same place. |  |
-| `text atom` | parser.ridgun | 791 | The pieces of a text and its code, to its end. |  |
-| `paren atom` | parser.ridgun | 809 | `( )`: nothing, a mask, a lambda, one row, or a tuple. |  |
-| `paren rest` | parser.ridgun | 818 | `before`: the diagnostics said when the group opened. |  |
-| `paren of` | parser.ridgun | 828 | One part in `( )` is a group, more a tuple. |  |
-| `mask ahead` | parser.ridgun | 834 | A mask is `+` and `_`, at least one, up to `)`: `(+ _ _ +)`. |  |
-| `mask atom` | parser.ridgun | 841 | `(+ _ _ +)`: one Bool for each place, True where a `+` stands. |  |
-| `list atom` | parser.ridgun | 847 | `[ ]`: the rows of a list. |  |
-| `group items` | parser.ridgun | 854 | The rows of `[ ]` separated by `,`; none for `[]`. |  |
-| `body` | parser.ridgun | 863 | The body after `=` or `=>`: the part the layout opened on the lines after it, or the rest of the line. |  |
-| `braced` | parser.ridgun | 872 | A part the layout made: a list of `\|` options, the lines of `\|\|`, or a block of statements. |  |
-| `can start arm` | parser.ridgun | 891 | An option starts with `\|`, on its line (after `TNext`) or inside one. |  |
-| `arm` | parser.ridgun | 894 | One option: its head, `=>`, its body. |  |
-| `after next` | parser.ridgun | 906 | The cursor past a `TNext` in hand. |  |
-| `can start par line` | parser.ridgun | 911 | True at a `\|\|` line, at its first or after a `TNext`. |  |
-| `par line` | parser.ridgun | 914 | One `\|\|` line: its expression. |  |
-| `statement` | parser.ridgun | 918 | A statement of a block: `p = e`, or an expression. |  |
-| `quota start` | parser.ridgun | 929 | A row that starts with `with` and has the word `do` before it ends is a quota (FR-COMP-007); the settings of a quota are told apart by `,`, so a `,` does not end it. | 1.1.68.93: a `,` ended the scan, so `with region 64_KB, timeout 500_ms do` was read as a tuple (FINDINGS E129). |
-| `do ahead` | parser.ridgun | 932 | The scan of `quota start`: `do` at depth 0 before the row ends; a `,` at depth 0 goes on, the next line of a block ends it. |  |
-| `quota` | parser.ridgun | 950 | `with timeout 100 do`, `with region 64_KB, timeout 500_ms do`: its settings up to `do`, each a row, told apart by `,`; then its body: the block on the lines after it, or the rest of the row. | 1.1.68.93: settings as rows (E129). |
-| `quota setting` | parser.ridgun | 960 | One setting of a quota, up to `,` or `do`: its kind and its value (`setting read`), noted when it could not be read (`setting noted`). |  |
-| `setting noted` | parser.ridgun | 968 | A setting that could not be read noted with the diagnostics of the file. | 1.1.68.103 |
-| `setting read` | parser.ridgun | 972 | The kind of a setting, from the table of the kinds of a scope by its first word (`scope kind of`, common/builtins), and its value, the words after it as a row; another first word said at that word, no words or no value said at the setting (FR-COMP-007). No stage after this one reads the text of a setting. | 1.1.68.103 |
-| `no quota kind` | parser.ridgun | 979 | The diagnostic of a setting that names no kind: the kinds of the table, each with its value. | 1.1.68.103 |
+| `atom start` | parser.ridgun | 658 | What the token in hand starts as an atom (`atom start of`), or nothing at the end. |  |
+| `atom start of` | parser.ridgun | 663 | The start a token kind gives: a literal, a text, a word, a name, a mark that is no ender of a row, a group, a list, a bad token. |  |
+| `role or operator` | parser.ridgun | 689 | The role of a mark, `MOperator` for one the table does not name. |  |
+| `can start atom` | parser.ridgun | 694 | True when the token in hand starts an atom. |  |
+| `atom` | parser.ridgun | 699 | One atom, then the indexes that touch it: `m[i, j]`; after a word that ends in `_` and letters or a `(`, a subscript (`index of atom`). | 1.1.68.81: through `index of atom` |
+| `index of atom` | parser.ridgun | 704 | The indexes after an atom: a word or a name spelled as a subscript is one (`subscript written`); an index touches any other atom but a mark, which indexes nothing (`:[]` is the mark `:` and an empty list; FINDINGS E113). | 1.1.68.81 |
+| `subscript written` | parser.ridgun | 711 | A word, or a name with a capital (`M_ij`), spelled as a subscript (`subscript parts` of the lexer): the word of its tensor at its bytes, and its letters. Whether `a_i` is a subscript or a name of its own is read by the scope at stage 4. | 1.1.68.98, ASSUMPTIONS A100 |
+| `subscript base` | parser.ridgun | 716 | The word of the tensor at the bytes before its `_`, of the kind of the atom. |  |
+| `mark or indexed` | parser.ridgun | 721 | An index touches any atom but a mark. |  |
+| `name atom` | parser.ridgun | 790 | A name; a type word (`word class`) that `[` touches starts a shape form (`SWrittenType`): `Tensor[U8 * 300]`, `Tensor[U8 * n] t`. A variable letter with `[` is a value and its index (`M[i, j]`); with a space a call with a list. | 1.1.68.101, ASSUMPTIONS A103 |
+| `subscript of` | parser.ridgun | 727 | A subscript: its letters, or, with none and a `(` against the `_`, the group of its places, each a row, a place left empty an empty row. |  |
+| `subscript place` | parser.ridgun | 738 | A place of a subscript: a row or a range (`place row`), or one bound to another by `=` (`SBind`: `i=a..b`). Stage 4 reads no mark of a place. | 1.1.68.99, ASSUMPTIONS A101 |
+| `place row` | parser.ridgun | 750 | A row of a place of a subscript, or one side of its `=`: a range when the row has `..`. | 1.1.68.104 |
+| `ranged row` | parser.ridgun | 755 | The row as it is, or the range it writes, cut at its first `..` (FR-COMP-010 point 2). | 1.1.68.104 |
+| `range split` | parser.ridgun | 762 | The items before and after the first `..` of a row, and the place of the mark. | 1.1.68.104 |
+| `range mark at` | parser.ridgun | 769 | The place of an item that is the mark `..`, by the role the grammar gives the mark (`MRange`); no spelling compared. | 1.1.68.104 |
+| `range written` | parser.ridgun | 775 | `SRange` of the two ends, each a row, and the place of `..`; an end not written said at the place and noted. | 1.1.68.104 |
+| `row run` | parser.ridgun | 781 | Items side by side as one row, from the start of the first to the end of the last. | 1.1.68.104 |
+| `range end` | parser.ridgun | 784 | The diagnostic of a range with an end not written: `a..b`. | 1.1.68.104 |
+| `indexed` | parser.ridgun | 797 | An atom followed by `[` that touches it is an index (`a[i]`); `a [i]` is a list beside it. |  |
+| `atom core` | parser.ridgun | 806 | An atom by the rule its start names. |  |
+| `raw inside` | parser.ridgun | 824 | The bytes of a text in single quotes, between them. |  |
+| `bad atom` | parser.ridgun | 828 | A token the lexer could not read: it said why at the same place. |  |
+| `text atom` | parser.ridgun | 832 | The pieces of a text and its code, to its end. |  |
+| `paren atom` | parser.ridgun | 850 | `( )`: nothing, a mask, a lambda, one row, or a tuple. |  |
+| `paren rest` | parser.ridgun | 859 | `before`: the diagnostics said when the group opened. |  |
+| `paren of` | parser.ridgun | 869 | One part in `( )` is a group, more a tuple. |  |
+| `mask ahead` | parser.ridgun | 875 | A mask is `+` and `_`, at least one, up to `)`: `(+ _ _ +)`. |  |
+| `mask atom` | parser.ridgun | 882 | `(+ _ _ +)`: one Bool for each place, True where a `+` stands. |  |
+| `list atom` | parser.ridgun | 888 | `[ ]`: the rows of a list. |  |
+| `group items` | parser.ridgun | 895 | The rows of `[ ]` separated by `,`; none for `[]`. |  |
+| `body` | parser.ridgun | 904 | The body after `=` or `=>`: the part the layout opened on the lines after it, or the rest of the line. |  |
+| `braced` | parser.ridgun | 913 | A part the layout made: a list of `\|` options, the lines of `\|\|`, or a block of statements. |  |
+| `can start arm` | parser.ridgun | 932 | An option starts with `\|`, on its line (after `TNext`) or inside one. |  |
+| `arm` | parser.ridgun | 935 | One option: its head, `=>`, its body. |  |
+| `after next` | parser.ridgun | 947 | The cursor past a `TNext` in hand. |  |
+| `can start par line` | parser.ridgun | 952 | True at a `\|\|` line, at its first or after a `TNext`. |  |
+| `par line` | parser.ridgun | 955 | One `\|\|` line: its expression. |  |
+| `statement` | parser.ridgun | 959 | A statement of a block: `p = e`, or an expression. |  |
+| `quota start` | parser.ridgun | 970 | A row that starts with `with` and has the word `do` before it ends is a quota (FR-COMP-007); the settings of a quota are told apart by `,`, so a `,` does not end it. | 1.1.68.93: a `,` ended the scan, so `with region 64_KB, timeout 500_ms do` was read as a tuple (FINDINGS E129). |
+| `do ahead` | parser.ridgun | 973 | The scan of `quota start`: `do` at depth 0 before the row ends; a `,` at depth 0 goes on, the next line of a block ends it. |  |
+| `quota` | parser.ridgun | 991 | `with timeout 100 do`, `with region 64_KB, timeout 500_ms do`: its settings up to `do`, each a row, told apart by `,`; then its body: the block on the lines after it, or the rest of the row. | 1.1.68.93: settings as rows (E129). |
+| `quota setting` | parser.ridgun | 1001 | One setting of a quota, up to `,` or `do`: its kind and its value (`setting read`), noted when it could not be read (`setting noted`). |  |
+| `setting noted` | parser.ridgun | 1009 | A setting that could not be read noted with the diagnostics of the file. | 1.1.68.103 |
+| `setting read` | parser.ridgun | 1013 | The kind of a setting, from the table of the kinds of a scope by its first word (`scope kind of`, common/builtins), and its value, the words after it as a row; another first word said at that word, no words or no value said at the setting (FR-COMP-007). No stage after this one reads the text of a setting. | 1.1.68.103 |
+| `no quota kind` | parser.ridgun | 1020 | The diagnostic of a setting that names no kind: the kinds of the table, each with its value. | 1.1.68.103 |
 
 ## compose.ridgun (20 lines)
 The wiring of 15 §5 for stages 1 and 2: the bytes of a file through the lexer, the layout and the parser, the diagnostics in the order of the stages. No rule here (law 6).

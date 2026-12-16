@@ -649,6 +649,7 @@ fn :: ends a row MarkRole => Bool
         | MColons => False
         | MColon => False
         | MDots => False
+        | MRange => False
         | MStar => False
         | MRank => False
         | MPlus => False
@@ -737,11 +738,51 @@ fn :: subscript of SExpr [String] Span Cursor => Parsed SExpr
 fn :: subscript place Cursor => Parsed SExpr
       subscript place p =
         from = hand span p
-        lhs = row p
+        lhs = place row p
         | at mark (rest lhs) MEquals =>
-          value = row (take (rest lhs))
+          value = place row (take (rest lhs))
           Parsed (SExpr (span since (rest value) from) (SBind (got lhs) (got value))) (rest value)
         | otherwise => lhs
+
+-- A row of a place of a subscript, or one side of its `=`: a range when the row has `..` (the role
+-- of the mark, `MRange`), its two ends the items before and after it, each a row; an end not
+-- written is said at the place (FR-COMP-010 point 2). Stage 4 reads no mark of a place.
+fn :: place row Cursor => Parsed SExpr
+      place row p =
+        r = row p
+        ranged row (rest r) (got r)
+
+fn :: ranged row Cursor SExpr => Parsed SExpr
+      ranged row p (SExpr at (SRow items)) =  (range split p items []) ->
+        | Some (a, mk, b) => range written p at a mk b
+        | Nothing => Parsed (SExpr at (SRow items)) p
+      ranged row p e =  Parsed e p
+
+-- The items of a row before and after its first `..`, and the place of the mark.
+fn :: range split Cursor [SExpr] [SExpr] => Maybe ([SExpr], Span, [SExpr])
+      range split _ [] _ =  Nothing
+      range split p (e:es) acc =  (range mark at p e) ->
+        | Some mk => Some (list reverse acc, mk, es)
+        | Nothing => range split p es ([e] :: acc)
+
+-- The place of an item that is the mark `..`, by the role the grammar gives the mark.
+fn :: range mark at Cursor SExpr => Maybe Span
+      range mark at p (SExpr mk (SMark k)) =
+        | (role of mark p k) == Some MRange => Some mk
+        | otherwise => Nothing
+      range mark at _ _ =  Nothing
+
+fn :: range written Cursor Span [SExpr] Span [SExpr] => Parsed SExpr
+      range written p at [] _ _ =  Parsed (SExpr at (SError (range end at))) (noted p (range end at))
+      range written p at _ _ [] =  Parsed (SExpr at (SError (range end at))) (noted p (range end at))
+      range written p at (a:as) mk (b:bs) =  Parsed (SExpr at (SRange (row run a as) mk (row run b bs))) p
+
+-- Items side by side as one row, from the start of the first to the end of the last.
+fn :: row run SExpr [SExpr] => SExpr
+      row run e es =  SExpr (Span (span_file (sx_at e)) (span_from (sx_at e)) (span_to (sx_at (list last or es e)))) (SRow ([e] :: es))
+
+fn :: range end Span => Diag
+      range end at =  error at ErrSyntax at "" "a range of an axis is written with its two ends: `a..b` (FR-COMP-010 point 2)"
 
 -- A name; a type word that `[` touches starts a shape form, read as in a type (`shape form`):
 -- `Tensor[U8 * 300]`, `Tensor[U8 * n] t` (ASSUMPTIONS A103). A variable

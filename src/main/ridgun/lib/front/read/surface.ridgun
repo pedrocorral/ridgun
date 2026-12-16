@@ -122,13 +122,14 @@ type SExpr = sx_at: Span, sx_is: SKind
 -- lines of a `||` list. `SBind`: `p = e`. `SWith`: `r with f = v, g = w`. `SQuota`: the settings
 -- of `with region 64_KB, timeout 100 do` and its block; a setting is its kind, read by the parser
 -- from the table of the kinds of a scope, and its value, the words after the kind as a row
--- (`SSetting`), or what could not be read as one, said (`SSettingError`). `SWrittenType`: a
+-- (`SSetting`), or what could not be read as one, said (`SSettingError`). `SRange`: a range of an axis
+-- in a place of a subscript, `a..b`: its two ends, each a row, and the place of `..`. `SWrittenType`: a
 -- shape form written where an expression or a pattern goes, a type word that `[` touches
 -- (`Tensor[U8 * 300]`, `Tensor[U8 * n] t`). `SError`: what could not be read, said in its `Diag`.
 -- What is written after the last `_` of a subscript: its letters, or the group of its places.
 type SubWritten = SubLetters [String] | SubPlaces [SExpr]
 
-type SKind = SLit SLiteral | SText [STextPart] | SWord String | SName String | SMark Int | SRow [SExpr] | SParen SExpr | STuple [SExpr] | SList [SExpr] | SLambda [SExpr] SExpr | SMask [Bool] | SIndex SExpr [SExpr] | SSub SExpr SubWritten | SBlock [SExpr] | SArms [SArm] | SPar [SExpr] | SBind SExpr SExpr | SWith SExpr [SFieldSet] | SQuota [SSetting] SExpr | SWrittenType SShape | SError Diag
+type SKind = SLit SLiteral | SText [STextPart] | SWord String | SName String | SMark Int | SRow [SExpr] | SParen SExpr | STuple [SExpr] | SList [SExpr] | SLambda [SExpr] SExpr | SMask [Bool] | SIndex SExpr [SExpr] | SSub SExpr SubWritten | SBlock [SExpr] | SArms [SArm] | SPar [SExpr] | SBind SExpr SExpr | SWith SExpr [SFieldSet] | SQuota [SSetting] SExpr | SRange SExpr Span SExpr | SWrittenType SShape | SError Diag
 
 -- `LInt`: a whole number and its value; `LMinInt`: 9223372036854775808, a number only after a
 -- minus; `LReal`, `LRaw`: as written.
@@ -195,6 +196,7 @@ fn :: kids SExpr => [SExpr]
         | SBind lhs v => [lhs, v]
         | SWith base fields => [base] :: (field values fields [])
         | SQuota ss b => (setting values ss []) :: [b]
+        | SRange a _ b => [a, b]
         | SWrittenType sh => size exprs (shape_sizes sh)
         | SError _ => []
 
@@ -244,6 +246,7 @@ fn :: map kind SKind (SExpr => SExpr) => SKind
         | SBind lhs v => SBind (f lhs) (f v)
         | SWith base fields => SWith (f base) (map fields fields f [])
         | SQuota ss b => SQuota (map settings ss f []) (f b)
+        | SRange a mk b => SRange (f a) mk (f b)
         | SWrittenType sh => SWrittenType (sh with shape_sizes = map sizes (shape_sizes sh) f)
         | SError d => SError d
 
