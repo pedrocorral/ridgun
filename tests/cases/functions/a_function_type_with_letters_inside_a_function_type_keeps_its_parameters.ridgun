@@ -22,5 +22,5 @@ fn :: sum all [Int] => Int
 
 fn :: main => ()
       main =
-        echo (in order [1, 2, 3] tens (xs => xs))
-        echo (in order [1, 2, 3] tens sum sum all)
+        echo (in order [1, 2, 3] (tens) (xs => xs))
+        echo (in order [1, 2, 3] (tens sum) (sum all))

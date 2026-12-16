@@ -640,7 +640,7 @@ fn :: e32 => Int
         c = same text (probe diags "fn :: probe Int => Int\n      probe n =  n ->\n        | k and k > 0 =>\n          | k < 10 => 1\n          | otherwise => 2\n        | otherwise => 0\n") "" "e32 guard blocks that end with otherwise say nothing"
         a + b + c
 
--- A word the grammar reads wherever it stands names nothing (`names nothing`): bound by a pattern,
+-- A word the grammar reads wherever it stands names nothing (`unbindable`): bound by a pattern,
 -- a parameter, the left of `=` or `mut`, it is said with its place; `otherwise` alone is the option
 -- every value takes, and a word that only starts with one is a name.
 fn :: e33 => Int
@@ -653,6 +653,15 @@ fn :: e33 => Int
         e = same text (probe diags "fn :: probe Opt => Int\n      probe o =  o ->\n        | Has not => 1\n        | otherwise => 0\n") ("'not" + kw + "a pattern") "e33 a word inside the pattern of an option is said, `otherwise` alone takes every value"
         f = same text (probe diags "fn :: probe Int => Int\n      probe notable =\n        mut order = notable\n        order\n") "" "e33 words that start with a keyword are names"
         a + b + c + d + e + f
+
+-- The option every other value takes is `otherwise`, never `_` alone (FR-COMP-038 "Alternatives" 3):
+-- said at the option; `_` inside a pattern, or with a condition, matches as anywhere.
+fn :: e34 => Int
+      e34 =
+        a = same text (probe diags "fn :: probe Opt => Int\n      probe o =  o ->\n        | Has _ => 1\n        | _ => 0\n") "the alternative that takes every other value is written `| otherwise => result`, not `| _ => result` (FR-COMP-038)" "e34 an option of `_` alone is said"
+        b = same text (probe diags "fn :: probe Int => Int\n      probe n =  n ->\n        | _ and n > 0 => 1\n        | otherwise => 0\n") "" "e34 `_` with a condition is a pattern"
+        c = same text (probe diags "fn :: probe Opt => Int\n      probe o =  o ->\n        | Has _ => 1\n        | otherwise => 0\n") "" "e34 `_` inside a pattern says nothing"
+        a + b + c
 
 fn :: e30 => Int
       e30 =
@@ -767,6 +776,6 @@ fn :: main => ()
         | (_:"text":n:_) => echo (text of codes (str to int n))
         | (_:n:_) => echo (chain calls (str to int n))
         | otherwise =>
-          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33
+          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34
           | fails == 0 => echo "[PASS] test reader compose"
           | otherwise => echo "[FAIL] test reader compose: {fails}"

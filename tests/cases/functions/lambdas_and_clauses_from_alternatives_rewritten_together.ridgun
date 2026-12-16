@@ -13,12 +13,12 @@ fn :: plus Int Int => Int
 fn :: scaled [Int] Int Int => Int
       scaled xs k n =  (n, k) ->
         | (0, j) => j
-        | otherwise => (xs map (x => x * k + n)) -> fold plus 0
+        | otherwise => (xs map (x => x * k + n)) -> fold (plus) 0
 
 fn :: shifted [Int] Int => Int
       shifted xs k =
         d = k * 2
-        (xs map (x => x + d + k)) -> fold plus 0
+        (xs map (x => x + d + k)) -> fold (plus) 0
 
 fn :: main => ()
       main =

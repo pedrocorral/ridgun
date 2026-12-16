@@ -44,9 +44,9 @@ The rows come from `parser.md`, where they were written; a function of the alter
 | `lift expr list built` | 174 | The loop of `lift expr list lambdas`: lifts the next expression, or gives (done, counter, lifted) at the end. | Tail call, mutual with `lift expr list built next`. |
 | `lift expr list lambdas` | 181 | Lifts each expression of a list in turn; the counter and the lifted functions go from one to the next. Built in order with an accumulator: n expressions cost n steps. | |  |
 | `wilds` | 184 | `n` patterns `_`, in front of `acc`. | Tail call. A twin of `cover wilds` (cover.ridgun); kept by this move. |
-| `spread case` | 188 | One of the functions of the row `alternatives spread` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
-| `finish spread alternatives` | 193 | One of the functions of the row `alternatives spread` of `parser.md` (Guards with `=>` and pattern alternatives); its call is `lifted call`. |  |
-| `lift spread alternatives` | 198 | One of the functions of the row `alternatives spread` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
+| `spread case` | 188 | One of the functions of the row `spread on tuple` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
+| `finish spread alternatives` | 193 | One of the functions of the row `spread on tuple` of `parser.md` (Guards with `=>` and pattern alternatives); its call is `lifted call`. |  |
+| `lift spread alternatives` | 198 | One of the functions of the row `spread on tuple` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
 | `wrap lift form` | 207 | Puts the lifted arguments back into their form (`EForm k`). |  |
 | `wrap lift call` | 210 | Builds `ECall fn_name` from the lifted arguments. | |  |
 | `wrap lift not` | 213 | Wraps the lifted expression of a triple in `ENot`. | |  |

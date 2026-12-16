@@ -37,7 +37,7 @@ Type declared here: `RBuiltinFn = BuiltinFn String Int` (line 15): the spelling 
 | `otherwise word` | 124 | The word that takes every value: in guards the option no condition guards, in alternatives a pattern that matches any value. | 1.1.68.83 |
 | `range mark` | 129 | The mark between the two ends of a range of an axis in a place of a subscript (`m_(a..b, c)`, FR-COMP-010 point 2): a row of the table of marks and no operator, so anywhere else it is a mark no operator reads. | 1.1.68.99, ASSUMPTIONS A101 |
 | `mutable word` | 134 | The word before a local whose value a later statement may change: `mut x = e`. | 1.1.68.83 |
-| `names nothing` | 140 | The words the grammar reads wherever they stand: the operators written with a word, `otherwise` and `mut`. Such a word names nothing: no pattern, parameter, local or field is spelled with it. | 1.1.68.116 |
+| `unbindable` | 140 | The words the grammar reads wherever they stand: the operators written with a word, `otherwise` and `mut`. Such a word names nothing: no pattern, parameter, local or field is spelled with it. | 1.1.68.116 |
 | `spelled by word` | 143 | True for an operator written with a word (`and`, `not`), false for one of marks or for none. | 1.1.68.116 |
 | `nothing named` | 148 | What is said where a word that names nothing is bound, with what it was written for: the one wording of the 3a and stage 4 diagnostics. | 1.1.68.116 |
 | `condition word` | 153 | The operator whose first use at the level of an alternative starts its condition (FR-COMP-038 point 3). | 1.1.68.83 |

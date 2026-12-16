@@ -684,15 +684,26 @@ fn :: wilds of Span Int [NPat] => [NPat]
         | otherwise => wilds of at (n - 1) ([NPat at PWild] :: acc)
 
 -- The pattern of an option: `otherwise`, the option every value takes (FR-COMP-046), or a pattern
--- that binds its words for the condition and the result.
-fn :: option pattern SExpr Env => Out Bound
-      option pattern p env =
+-- that binds its words for the condition and the result. The option every other value takes is
+-- written `otherwise`, never `_` alone (FR-COMP-038 "Alternatives" 3); `_` inside a pattern, or
+-- with a condition, matches as anywhere.
+fn :: option pattern SExpr (Maybe SExpr) Env => Out Bound
+      option pattern p Nothing env =
+        | is placeholder (unwrapped p) => faults [wild option (sx_at p)] (Bound (NPat (sx_at p) PWild) (binding at (env_locals env) ForPattern))
+        | otherwise => option read p env
+      option pattern p (Some _) env =  option read p env
+
+fn :: option read SExpr Env => Out Bound
+      option read p env =
         | is otherwise p => plain (Bound (NPat (sx_at p) PWild) (binding at (env_locals env) ForPattern))
         | otherwise => read pattern p (binding at (env_locals env) ForPattern) env
 
+fn :: wild option Span => Diag
+      wild option at =  error at ErrSyntax at "" "the alternative that takes every other value is written `| otherwise => result`, not `| _ => result` (FR-COMP-038)"
+
 fn :: alternative arm SArm Env => Out NArm
       alternative arm (SArm _ h r) env =  (pattern and condition h) ->
-        | (p, c) => option pattern p env then (b => arm guarded (bound_pat b) c r (env with locals env (binding_locals (bound_by b))))
+        | (p, c) => option pattern p c env then (b => arm guarded (bound_pat b) c r (env with locals env (binding_locals (bound_by b))))
 
 fn :: arm guarded NPat (Maybe SExpr) SExpr Env => Out NArm
       arm guarded p Nothing r env =  read expr r env give (x => NArm [p] Nothing x)

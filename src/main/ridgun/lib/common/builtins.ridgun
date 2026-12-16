@@ -137,8 +137,8 @@ fn :: mutable word => String
 -- The words the grammar reads wherever they stand: the operators written with a word, the option
 -- no condition guards and the word before a local that changes. Such a word names nothing: no
 -- pattern, parameter, local or field is spelled with it (docs/lang/spec.md, what binds is a name).
-fn :: names nothing String => Bool
-      names nothing w =  w == otherwise word or w == mutable word or (spelled by word (operator spelled w))
+fn :: unbindable String => Bool
+      unbindable w =  w == otherwise word or w == mutable word or (spelled by word (operator spelled w))
 
 fn :: spelled by word (Maybe Operator) => Bool
       spelled by word (Some o) =  (op_written o) == ByWord

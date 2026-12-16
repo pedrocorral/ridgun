@@ -38,7 +38,7 @@ fn :: alternatives on tuple RExpr => [RExpr] [RAlt]
 
 fn :: param alternatives groups of [String] ([RExpr], [RAlt]) => Maybe [ClauseGroup]
       param alternatives groups of names (elems, alternatives) =
-        | (list contains names "") or not (alternatives spread (exprs width elems 0) alternatives) => Nothing
+        | (list contains names "") or not (spread on tuple (exprs width elems 0) alternatives) => Nothing
         | otherwise => alternative clause groups names (elems map elem name) (alternative shapes names (exprs width elems 0) alternatives)
 
 -- The plan of the clauses as they are written by hand (`--strict`, FR-COMP-038 Alternatives 12).
@@ -356,7 +356,7 @@ fn :: lift expr lambdas RExpr (KeyMap String Bool) Int [RFnDef] => RExpr Int [RF
       lift expr lambdas (EAlts alternatives) locals cnt lifted =
         finish lift alternatives locals cnt (lift alternative list alternatives locals (cnt + 1) lifted)
       lift expr lambdas (EForm FPipe ((ETuple es):(EAlts alternatives):[])) locals cnt lifted =
-        | alternatives spread (exprs width es 0) alternatives => lift spread alternatives locals cnt (lift alternative list alternatives locals (cnt + 1) lifted) es
+        | spread on tuple (exprs width es 0) alternatives => lift spread alternatives locals cnt (lift alternative list alternatives locals (cnt + 1) lifted) es
         | otherwise => wrap lift form FPipe (lift expr list lambdas [ETuple es, EAlts alternatives] locals cnt lifted)
       lift expr lambdas (EForm k args) locals cnt lifted =
         wrap lift form k (lift expr list lambdas args locals cnt lifted)

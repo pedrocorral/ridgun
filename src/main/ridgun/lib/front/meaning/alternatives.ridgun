@@ -230,9 +230,9 @@ fn :: alternative spreads Int RPattern => Bool
 -- FR-COMP-038: alternatives that take a tuple written in place, `(a, b) -> | (p, q) => r`, are a function
 -- of the elements, not of the tuple: no tuple is made, and the call costs what a call of a function
 -- with clauses costs. It holds when every alternative is a tuple pattern of that width or `otherwise`.
-fn :: alternatives spread Int [RAlt] => Bool
-      alternatives spread n ((Alt p _ _):rest) =  (alternative spreads n p) and (alternatives spread n rest)
-      alternatives spread _ [] =  True
+fn :: spread on tuple Int [RAlt] => Bool
+      spread on tuple n ((Alt p _ _):rest) =  (alternative spreads n p) and (spread on tuple n rest)
+      spread on tuple _ [] =  True
 
 fn :: exprs width [RExpr] Int => Int
       exprs width [] k =  k
@@ -306,13 +306,13 @@ fn :: picks as pats [ClausePick] [RPattern] RPattern => [RPattern]
 
 -- The alternatives of one clause are its guards: each condition, and `| otherwise =>` for the last alternative,
 -- which has none (its condition is True).
-fn :: alternatives as guards [RAlt] => [RGuard]
-      alternatives as guards [] =  []
-      alternatives as guards ((Alt _ cond body):rest) =  [GuardBranch cond body] :: (alternatives as guards rest)
+fn :: guards of alts [RAlt] => [RGuard]
+      guards of alts [] =  []
+      guards of alts ((Alt _ cond body):rest) =  [GuardBranch cond body] :: (guards of alts rest)
 
 fn :: group case [RPattern] [ClausePick] [RAlt] => RFnCase
       group case pats picks ((Alt p cond body):[]) =  alternative case (picks as pats picks pats p) cond body
-      group case pats picks ((Alt p cond body):more) =  FnCase (picks as pats picks pats p) (alternatives as guards ([Alt p cond body] :: more)) EUnit
+      group case pats picks ((Alt p cond body):more) =  FnCase (picks as pats picks pats p) (guards of alts ([Alt p cond body] :: more)) EUnit
       group case pats _ _ =  FnCase pats [] EUnit
 
 fn :: cases of groups [RPattern] [RAlt] [ClauseGroup] => [RFnCase]
@@ -340,7 +340,7 @@ fn :: lowered param alternatives RFnCase [RAlt] Maybe [ClauseGroup] Maybe [[Clau
 -- when the alternatives are not those clauses.
 fn :: param clauses [RPattern] [String] [RExpr] [RAlt] => Maybe [RFnCase]
       param clauses pats names elems alternatives =
-        | (list contains names "") or not (alternatives spread (exprs width elems 0) alternatives) => Nothing
+        | (list contains names "") or not (spread on tuple (exprs width elems 0) alternatives) => Nothing
         | otherwise =>
           shapes = alternative shapes names (exprs width elems 0) alternatives
           written = elems map elem name

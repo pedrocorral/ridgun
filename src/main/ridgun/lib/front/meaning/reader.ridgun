@@ -711,14 +711,14 @@ fn :: place words BindPlace => String
       place words ForLeft =  "the left of '='"
       place words ForLine =  "the name of a line"
 
--- What is said of a word that names nothing (`names nothing`), bound at a place.
+-- What is said of a word that names nothing (`unbindable`), bound at a place.
 fn :: keyword bound String Span BindPlace => Diag
       keyword bound w at place =  error at ErrSyntax at "" (nothing named w (place words place))
 
 -- The word `mut` binds: said when it names nothing; true when it names a local.
 fn :: mutable checked String Span => Out Bool
       mutable checked w at =
-        | names nothing w => faults [keyword bound w at ForLeft] False
+        | unbindable w => faults [keyword bound w at ForLeft] False
         | otherwise => plain True
 
 -- The words bound nowhere yet, for a group at a place.
@@ -824,7 +824,7 @@ fn :: pattern item SExpr => Item
 fn :: word pattern Binding String Span => Out Bound
       word pattern b w at =
         | w == wildcard word => plain (Bound (NPat at PWild) b)
-        | names nothing w => faults [keyword bound w at (binding_place b)] (Bound (NPat at PError) b)
+        | unbindable w => faults [keyword bound w at (binding_place b)] (Bound (NPat at PError) b)
         | otherwise => bound word b w at
 
 fn :: bound word Binding String Span => Out Bound

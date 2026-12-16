@@ -49,7 +49,7 @@ fn :: main => ()
         save 3
         helper 4
         save 6 -> ()
-        echo (call it shout 7)
+        echo (call it (shout) 7)
         c = Counter 0 "c"
         bump c 5
         echo "total {total c}"

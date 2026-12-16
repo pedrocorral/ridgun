@@ -27,8 +27,8 @@ fn :: spread [Int] Int => Int
       spread xs k =
         m = k + 1
         (k % 2) ->
-          | 0 => (xs map (x => x + m)) -> fold plus 0
-          | r => (xs map (x => x * m + r)) -> fold plus 0
+          | 0 => (xs map (x => x + m)) -> fold (plus) 0
+          | r => (xs map (x => x * m + r)) -> fold (plus) 0
 
 fn :: main => ()
       main =

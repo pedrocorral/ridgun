@@ -18,4 +18,4 @@ fn :: touch Counter => Counter
       touch c =  c
 
 fn :: main => ()
-      main =  echo (list len ([Counter 0 "a"] ||map (c => twice touch c)))
+      main =  echo (list len ([Counter 0 "a"] ||map (c => twice (touch) c)))

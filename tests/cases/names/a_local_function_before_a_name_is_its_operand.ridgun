@@ -11,4 +11,4 @@ fn :: twice (String => String) String => String
       twice k s =  k low s
 
 fn :: main => ()
-      main =  echo (twice low "a")
+      main =  echo (twice (low) "a")
