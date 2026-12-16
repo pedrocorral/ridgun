@@ -22,7 +22,9 @@
 --               match, their locals and nodes numbered, and no fault the verifier of N finds (e23);
 --               a tensor read and written along its axes (a value, the axis left out, a letter,
 --               none written for every element), a write by a tuple, a name with the letters of a
---               subscript and no tensor of its word, `mut` before a subscript said (e24).
+--               subscript and no tensor of its word, `mut` before a subscript said (e24); a range of
+--               an axis, a letter bound to a range, a lone letter read after the locals, and what
+--               is said of each written wrong (e25).
 -- Mode `sources <entry>...`, the context: each entry loaded as its program and read to stage 4
 -- (`read program`), every function of it numbered and given to the verifier of N; prints, for each
 -- file of its project that no entry before it read, the diagnostics of its functions, internal
@@ -524,6 +526,14 @@ fn :: e23 => Int
         c = same text (probe functions "fn :: probe Int Int => Int\n      probe (s) =  s(_ +)\n") "fn probe _ _ (l0 l1) locals 4 = (match [ (var l0)^1 (var l1)^2] (arm l2 => (match [ (var l2)^4] (arm (tuple _ l3) => (var l3)^5))^3))^0" "e23 a seq binding and a mask"
         a + b + c
 
+fn :: e25 => Int
+      e25 =
+        a = same text (probe functions "fn :: probe Tensor[Int * 4 * 4] Int => Int\n      probe m c =\n        r = m_(0..2, c)\n        w = m_(i=1..c,)\n        m_(i, j)\n") "fn probe _ _ (l0 l1) locals 6 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (let l4 (read (var l2)^5 (kept range (lit 0)^6 (lit 2)^7) (var l3)^8)^4 (let l5 (read (var l2)^11 (kept along 0 range (lit 1)^12 (var l3)^13) (kept))^10 (read (var l2)^15 (kept along 0) (kept along 1))^14)^9)^3))^0" "e25 a range, a letter bound to a range, lone letters: each a kept axis"
+        b = same text (probe functions "fn :: probe Tensor[Int * 4 * 4] Int => Int\n      probe m i =\n        r = m_(i,)\n        m_(j)\n") "fn probe _ _ (l0 l1) locals 5 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (let l4 (read (var l2)^5 (var l3)^6 (kept))^4 (read (var l2)^8 (kept along 1))^7)^3))^0" "e25 a lone word of a place is a local first; a letter only when no local reads it"
+        c = same text (probe diags "fn :: probe Tensor[Int * 4 * 4] Int => Int\n      probe m c =\n        r = m_(x=0..2,)\n        w = m_(i=3,)\n        m_(..2,)\n") "the left side of `=` in a place of a subscript is one letter of an axis (i, j, k, l): `m_(i=a..b,)` (FR-COMP-010 point 3) / the right side of `=` in a place of a subscript is a range of the axis: `m_(i=a..b,)` (FR-COMP-010 point 3) / a range of an axis is written with its two ends: `a..b` (FR-COMP-010 point 2)" "e25 a left side of `=` that is no letter, a right side that is no range, a range without an end: each said"
+        d = same text (probe diags "fn :: probe Int => Int\n      probe n =\n        0..n\n") "no name of the scope reads from '..' here" "e25 `..` outside a place of a subscript is a mark no operator reads"
+        a + b + c + d
+
 fn :: e24 => Int
       e24 =
         a = same text (probe functions "fn :: probe Tensor[Int * 4 * 4] Int => Int\n      probe m i =\n        r = m_(i,)\n        c = m_(,i)\n        w = m_\n        m_(i, 2)\n") "fn probe _ _ (l0 l1) locals 7 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (let l4 (read (var l2)^5 (var l3)^6 (kept))^4 (let l5 (read (var l2)^9 (kept) (var l3)^10)^8 (let l6 (read (var l2)^13)^12 (read (var l2)^15 (var l3)^16 (lit 2)^17)^14)^11)^7)^3))^0" "e24 a row, a column, every element, an element: the axes of a read"
@@ -615,6 +625,6 @@ fn :: main => ()
         | (_:"block":n:_) => echo (block of statements (str to int n))
         | (_:n:_) => echo (chain calls (str to int n))
         | otherwise =>
-          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24
+          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25
           | fails == 0 => echo "[PASS] test reader compose"
           | otherwise => echo "[FAIL] test reader compose: {fails}"

@@ -124,6 +124,11 @@ fn :: wildcard word => String
 fn :: otherwise word => String
       otherwise word =  "otherwise"
 
+-- The mark between the two ends of a range of an axis, in a place of a subscript (`m_(a..b, c)`,
+-- FR-COMP-010 point 2): no operator, so anywhere else it is a mark no operator reads.
+fn :: range mark => String
+      range mark =  ".."
+
 -- The word before a local whose value a later statement may change: `mut x = e` (docs/lang/spec.md,
 -- immutable by default).
 fn :: mutable word => String
@@ -149,7 +154,7 @@ fn :: cons mark => String
       cons mark =  ":"
 
 fn :: grammar marks => [String]
-      grammar marks =  ["=>", "||.", "||", "|.", "|", "...", "=", "^", ","]
+      grammar marks =  ["=>", "||.", "||", "|.", "|", "...", "..", "=", "^", ","]
 
 fn :: spelled with marks [RBuiltinFn] => [String]
       spelled with marks [] =  []

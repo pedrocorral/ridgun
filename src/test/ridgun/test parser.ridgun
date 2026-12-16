@@ -254,7 +254,8 @@ fn :: unit checks => ()
         e50 = same (str join ((diags (parsed "export shapes/\n")) map (d => diag_text d)) " | ") "'/' stands after the end of the export (FR-COMP-041 point 11)" "an export whose path ends with no name is said at its end"
         e52 = same (placed "t =  a_ij + m_(r,) + M_i + t_ + decl_span + t_(i, 2)\n") "{{(t@0-1)@0-1 = (a@5-6@_ij@5-9 +@10-11 m@12-13@_((r@15-16)@15-16, ()@17-17)@12-18 +@19-20 ^M@21-22@_i@21-24 +@25-26 t@27-28@_@27-29 +@30-31 decl_span@32-41 +@42-43 t@44-45@_((i@47-48)@47-48, (#2@50-51)@50-51)@44-52)@5-52}@0-52\n-- comments" "a subscript: the word of its tensor and its letters, or the group of its places, an empty place an empty row; `M_i` after a name; `t_` with no letter; `decl_span` is a word, its last part no letters"
         e53 = same (leaves "t =  m_(r, k) a_ij _i\n") "m r k a _i " "the walk of S reaches the tensor of a subscript and each of its places; `_i` is a word"
-        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53)
+        e54 = same (placed "t =  m_(i=a..b, 0..3)\n") "{{(t@0-1)@0-1 = (m@5-6@_((i@8-9)@8-9 := (a@10-11 ..@11-13 b@13-14)@10-14@8-14, (#0@16-17 ..@17-19 #3@19-20)@16-20)@5-21)@5-21}}@0-21\n-- comments" "a place `i=a..b` is a bind of two rows, and `..` is a mark of a row: `0..3` is 0, the mark, 3"
+        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54)
 
 fn :: report Int => ()
       report 0 =  echo "[PASS] test parser"

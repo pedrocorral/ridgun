@@ -705,10 +705,21 @@ fn :: subscript of SExpr [String] Span Cursor => Parsed SExpr
       subscript of base letters at p =
         | (list len letters) == 0 and hand is p (k => k == TOpenParen) and (span_from (hand span p)) == (cur_last p) =>
           before = said count p
-          parts = separated (take p) (q => at mark q MComma) row
+          parts = separated (take p) (q => at mark q MComma) subscript place
           closed = closer of (rest parts) TCloseParen "`)`" before
           Parsed (SExpr (span since closed (sx_at base)) (SSub base (SubPlaces (got parts)))) closed
         | otherwise => Parsed (SExpr at (SSub base (SubLetters letters))) p
+
+-- A place of a subscript: a row, or a row bound to a row by `=` (`i=a..b`, a letter and a range of
+-- its axis, FR-COMP-010 point 3).
+fn :: subscript place Cursor => Parsed SExpr
+      subscript place p =
+        from = hand span p
+        lhs = row p
+        | at mark (rest lhs) MEquals =>
+          value = row (take (rest lhs))
+          Parsed (SExpr (span since (rest value) from) (SBind (got lhs) (got value))) (rest value)
+        | otherwise => lhs
 
 fn :: indexed Cursor SExpr => Parsed SExpr
       indexed p e =

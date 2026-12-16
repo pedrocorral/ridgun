@@ -206,30 +206,31 @@ The rules of 04 stage 2: one function for each form of the grammar, chosen by th
 | `subscript base` | parser.ridgun | 693 | The word of the tensor at the bytes before its `_`, of the kind of the atom. |  |
 | `mark or indexed` | parser.ridgun | 698 | An index touches any atom but a mark. |  |
 | `subscript of` | parser.ridgun | 704 | A subscript: its letters, or, with none and a `(` against the `_`, the group of its places, each a row, a place left empty an empty row. |  |
-| `indexed` | parser.ridgun | 713 | An atom followed by `[` that touches it is an index (`a[i]`); `a [i]` is a list beside it. |  |
-| `atom core` | parser.ridgun | 722 | An atom by the rule its start names. |  |
-| `raw inside` | parser.ridgun | 740 | The bytes of a text in single quotes, between them. |  |
-| `bad atom` | parser.ridgun | 744 | A token the lexer could not read: it said why at the same place. |  |
-| `text atom` | parser.ridgun | 748 | The pieces of a text and its code, to its end. |  |
-| `paren atom` | parser.ridgun | 766 | `( )`: nothing, a mask, a lambda, one row, or a tuple. |  |
-| `paren rest` | parser.ridgun | 775 | `before`: the diagnostics said when the group opened. |  |
-| `paren of` | parser.ridgun | 785 | One part in `( )` is a group, more a tuple. |  |
-| `mask ahead` | parser.ridgun | 791 | A mask is `+` and `_`, at least one, up to `)`: `(+ _ _ +)`. |  |
-| `mask atom` | parser.ridgun | 798 | `(+ _ _ +)`: one Bool for each place, True where a `+` stands. |  |
-| `list atom` | parser.ridgun | 804 | `[ ]`: the rows of a list. |  |
-| `group items` | parser.ridgun | 811 | The rows of `[ ]` separated by `,`; none for `[]`. |  |
-| `body` | parser.ridgun | 820 | The body after `=` or `=>`: the part the layout opened on the lines after it, or the rest of the line. |  |
-| `braced` | parser.ridgun | 829 | A part the layout made: a list of `\|` options, the lines of `\|\|`, or a block of statements. |  |
-| `can start arm` | parser.ridgun | 848 | An option starts with `\|`, on its line (after `TNext`) or inside one. |  |
-| `arm` | parser.ridgun | 851 | One option: its head, `=>`, its body. |  |
-| `after next` | parser.ridgun | 863 | The cursor past a `TNext` in hand. |  |
-| `can start par line` | parser.ridgun | 868 | True at a `\|\|` line, at its first or after a `TNext`. |  |
-| `par line` | parser.ridgun | 871 | One `\|\|` line: its expression. |  |
-| `statement` | parser.ridgun | 875 | A statement of a block: `p = e`, or an expression. |  |
-| `quota start` | parser.ridgun | 886 | A row that starts with `with` and has the word `do` before it ends is a quota (FR-COMP-007); the settings of a quota are told apart by `,`, so a `,` does not end it. | 1.1.68.93: a `,` ended the scan, so `with region 64_KB, timeout 500_ms do` was read as a tuple (FINDINGS E129). |
-| `do ahead` | parser.ridgun | 889 | The scan of `quota start`: `do` at depth 0 before the row ends; a `,` at depth 0 goes on, the next line of a block ends it. |  |
-| `quota` | parser.ridgun | 886 | `with timeout 100 do`, `with region 64_KB, timeout 500_ms do`: its settings up to `do`, each a row, told apart by `,`; then its body: the block on the lines after it, or the rest of the row. | 1.1.68.93: settings as rows (E129). |
-| `quota setting` | parser.ridgun | 915 | The words of one setting of a quota, up to `,` or `do`, as a row. |  |
+| `subscript place` | parser.ridgun | 715 | A place of a subscript: a row, or a row bound to a row by `=` (`SBind`: `i=a..b`, a letter and a range of its axis, FR-COMP-010 point 3). A range `a..b` is a row with the mark `..` in it. | 1.1.68.99, ASSUMPTIONS A101 |
+| `indexed` | parser.ridgun | 724 | An atom followed by `[` that touches it is an index (`a[i]`); `a [i]` is a list beside it. |  |
+| `atom core` | parser.ridgun | 733 | An atom by the rule its start names. |  |
+| `raw inside` | parser.ridgun | 751 | The bytes of a text in single quotes, between them. |  |
+| `bad atom` | parser.ridgun | 755 | A token the lexer could not read: it said why at the same place. |  |
+| `text atom` | parser.ridgun | 759 | The pieces of a text and its code, to its end. |  |
+| `paren atom` | parser.ridgun | 777 | `( )`: nothing, a mask, a lambda, one row, or a tuple. |  |
+| `paren rest` | parser.ridgun | 786 | `before`: the diagnostics said when the group opened. |  |
+| `paren of` | parser.ridgun | 796 | One part in `( )` is a group, more a tuple. |  |
+| `mask ahead` | parser.ridgun | 802 | A mask is `+` and `_`, at least one, up to `)`: `(+ _ _ +)`. |  |
+| `mask atom` | parser.ridgun | 809 | `(+ _ _ +)`: one Bool for each place, True where a `+` stands. |  |
+| `list atom` | parser.ridgun | 815 | `[ ]`: the rows of a list. |  |
+| `group items` | parser.ridgun | 822 | The rows of `[ ]` separated by `,`; none for `[]`. |  |
+| `body` | parser.ridgun | 831 | The body after `=` or `=>`: the part the layout opened on the lines after it, or the rest of the line. |  |
+| `braced` | parser.ridgun | 840 | A part the layout made: a list of `\|` options, the lines of `\|\|`, or a block of statements. |  |
+| `can start arm` | parser.ridgun | 859 | An option starts with `\|`, on its line (after `TNext`) or inside one. |  |
+| `arm` | parser.ridgun | 862 | One option: its head, `=>`, its body. |  |
+| `after next` | parser.ridgun | 874 | The cursor past a `TNext` in hand. |  |
+| `can start par line` | parser.ridgun | 879 | True at a `\|\|` line, at its first or after a `TNext`. |  |
+| `par line` | parser.ridgun | 882 | One `\|\|` line: its expression. |  |
+| `statement` | parser.ridgun | 886 | A statement of a block: `p = e`, or an expression. |  |
+| `quota start` | parser.ridgun | 897 | A row that starts with `with` and has the word `do` before it ends is a quota (FR-COMP-007); the settings of a quota are told apart by `,`, so a `,` does not end it. | 1.1.68.93: a `,` ended the scan, so `with region 64_KB, timeout 500_ms do` was read as a tuple (FINDINGS E129). |
+| `do ahead` | parser.ridgun | 900 | The scan of `quota start`: `do` at depth 0 before the row ends; a `,` at depth 0 goes on, the next line of a block ends it. |  |
+| `quota` | parser.ridgun | 897 | `with timeout 100 do`, `with region 64_KB, timeout 500_ms do`: its settings up to `do`, each a row, told apart by `,`; then its body: the block on the lines after it, or the rest of the row. | 1.1.68.93: settings as rows (E129). |
+| `quota setting` | parser.ridgun | 926 | The words of one setting of a quota, up to `,` or `do`, as a row. |  |
 
 ## compose.ridgun (20 lines)
 The wiring of 15 §5 for stages 1 and 2: the bytes of a file through the lexer, the layout and the parser, the diagnostics in the order of the stages. No rule here (law 6).

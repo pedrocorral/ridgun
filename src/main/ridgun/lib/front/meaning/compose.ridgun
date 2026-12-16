@@ -269,9 +269,68 @@ fn :: sub axes SExpr SubWritten Env => Out Axed
 fn :: read along SExpr [SExpr] Env => Out Axed
       read along t ps env =  read expr t env then (x => ps each (q => place axis q env) -> gather -> give (axes => Axed x axes))
 
+-- One place of a subscript (ASSUMPTIONS A101): empty, the axis kept whole; `i=a..b`, kept with the
+-- letter and the range; a row cut by `..`, kept, a range; a lone word that no local or name reads
+-- and that is a letter of an axis (the last tier of the scope, ADR-0031 rule 1), kept with that
+-- letter; any other place is the value the axis is taken at.
 fn :: place axis SExpr Env => Out NAxis
       place axis (SExpr _ (SRow [])) _ =  plain (AxisKept Nothing Nothing)
-      place axis q env =  read expr q env give (e => AxisAt e)
+      place axis (SExpr at (SBind l r)) env =  bound letter l then (k => ranged r at env give (g => AxisKept k (Some g)))
+      place axis q env =  (range cut (place items q) env []) ->
+        | Some (a, b) => read range a b (sx_at q) env give (g => AxisKept Nothing (Some g))
+        | Nothing => letter or value q (free letter q env) env
+
+fn :: letter or value SExpr (Maybe Int) Env => Out NAxis
+      letter or value _ (Some k) _ =  plain (AxisKept (Some k) Nothing)
+      letter or value q Nothing env =  read expr q env give (e => AxisAt e)
+
+fn :: place items SExpr => [SExpr]
+      place items q =  (row items q) ->
+        | Some es => es
+        | Nothing => [q]
+
+-- The items of a row before and after its first `..`, if it has one.
+fn :: range cut [SExpr] Env [SExpr] => Maybe ([SExpr], [SExpr])
+      range cut [] _ _ =  Nothing
+      range cut (e:es) env acc =
+        | is range mark e env => Some (list reverse acc, es)
+        | otherwise => range cut es env ([e] :: acc)
+
+fn :: is range mark SExpr Env => Bool
+      is range mark e env =  (mark number e) ->
+        | Some k => (key map find (env_marks env) k) == (Some range mark)
+        | Nothing => False
+
+-- The two ends of a range, each a row read as an expression; an end not written is said.
+fn :: read range [SExpr] [SExpr] Span Env => Out NRange
+      read range [] _ at _ =  faults [range end at] (NRange (NExpr at 0 NError) (NExpr at 0 NError))
+      read range _ [] at _ =  faults [range end at] (NRange (NExpr at 0 NError) (NExpr at 0 NError))
+      read range a b at env =  read row a at env then (x => read row b at env give (y => NRange x y))
+
+fn :: range end Span => Diag
+      range end at =  error at ErrSyntax at "" "a range of an axis is written with its two ends: `a..b` (FR-COMP-010 point 2)"
+
+-- A lone word of a place that no local or name of the scope reads, and that is a letter of an axis.
+fn :: free letter SExpr Env => Maybe Int
+      free letter q env =  (lone spelled q) ->
+        | Some w and not (in scope w env) => letter place w (axis letters) 0
+        | otherwise => Nothing
+
+-- The left side of `i=a..b`: one letter of an axis alone; any other is said at it.
+fn :: bound letter SExpr => Out (Maybe Int)
+      bound letter l =  (letter of word (lone spelled l)) ->
+        | Some k => plain (Some k)
+        | Nothing => faults [error at ErrSyntax (sx_at l) "" "the left side of `=` in a place of a subscript is one letter of an axis ({str join axis letters ", "}): `m_(i=a..b,)` (FR-COMP-010 point 3)"] Nothing
+
+fn :: letter of word (Maybe String) => Maybe Int
+      letter of word (Some w) =  letter place w (axis letters) 0
+      letter of word Nothing =  Nothing
+
+-- The right side of `i=a..b`: a range; any other is said at it.
+fn :: ranged SExpr Span Env => Out NRange
+      ranged r at env =  (range cut (place items r) env []) ->
+        | Some (a, b) => read range a b (sx_at r) env
+        | Nothing => faults [error at ErrSyntax (sx_at r) "" "the right side of `=` in a place of a subscript is a range of the axis: `m_(i=a..b,)` (FR-COMP-010 point 3)"] (NRange (NExpr at 0 NError) (NExpr at 0 NError))
 
 fn :: letter axis String Span => Out NAxis
       letter axis l at =  (letter place l (axis letters) 0) ->
