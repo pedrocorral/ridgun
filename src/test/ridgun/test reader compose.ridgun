@@ -85,7 +85,7 @@ fn :: geo => String
 fn :: lead => String
       lead =  "fn :: main => ()\n      main =  "
 
-type Program = prog_rows: Rows, prog_scopes: KeyMap Int Scope, prog_templates: Templates, prog_sigs: KeyMap Int Signature, prog_text: String
+type Program = prog_rows: Rows, prog_scopes: KeyMap Int Scope, prog_templates: Templates, prog_sigs: KeyMap Int Signature, prog_places: KeyMap Int [Int], prog_text: String
 
 fn :: program of String => Program
       program of row =  program from (decls + lead + row + "\n" + geo)
@@ -101,7 +101,7 @@ fn :: program from String => Program
         r = declare files (value loaded)
         sc = scopes of (value loaded) r
         sd = value (signatures of r (value sc) (type templates r))
-        Program r (value sc) (signed_templates sd) (signed_rows sd) text
+        Program r (value sc) (signed_templates sd) (signed_rows sd) (signed_places sd) text
 
 fn :: main decl Rows Int => Maybe Decl
       main decl r k =
@@ -542,7 +542,7 @@ fn :: probe functions String => String
       probe functions text =
         pg = program from (decls + "type Opt = Nope | Has Int\n" + text)
         r = prog_rows pg
-        got = read program r (prog_scopes pg) (Signed (prog_sigs pg) MapEmpty MapEmpty (prog_templates pg))
+        got = read program r (prog_scopes pg) (Signed (prog_sigs pg) MapEmpty MapEmpty (prog_templates pg) (prog_places pg))
         mine = (value got) filter (f => str starts with (sym template r (nfn_sym f)) "probe")
         str join (mine map (f => (unplaced (dump n r f) 0 "") + (str join ((verify n r f) map (d => " fault: " + (diag_text d))) ""))) " / "
 
@@ -551,7 +551,7 @@ fn :: probe diags String => String
       probe diags text =
         pg = program from (decls + "type Opt = Nope | Has Int\n" + text)
         r = prog_rows pg
-        got = read program r (prog_scopes pg) (Signed (prog_sigs pg) MapEmpty MapEmpty (prog_templates pg))
+        got = read program r (prog_scopes pg) (Signed (prog_sigs pg) MapEmpty MapEmpty (prog_templates pg) (prog_places pg))
         str join (((diags got) filter (d => (span_file (diag_span d)) == (File 1))) map (d => diag_text d)) " / "
 
 -- The dump without the numbers of rows (`#12`) and the places (`@3-9`), which change with the
@@ -573,7 +573,9 @@ fn :: e23 => Int
         a = same text (probe functions "fn :: probe Opt Int => Int\n      probe Nope n =  n\n      probe (Has x) n =  low x\n") "fn probe _ _ (l0 l1) locals 5 = (match [ (var l0)^1 (var l1)^2] (arm (Nope) l2 => (var l2)^3) (arm (Has l3) l4 => (call low _ (var l3)^5)^4))^0" "e23 two clauses as the arms of one match of the parameters"
         b = same text (probe functions "fn :: probe Int => Int\n      probe n =\n        a = n + 1\n        (x => x + a) n\n") "fn probe _ (l0) locals 4 = (match [ (var l0)^1] (arm l1 => (let l2 (call _ + _ (var l1)^4 (lit 1)^5)^3 (apply (lambda l3 (call _ + _ (var l3)^9 (var l2)^10)^8)^7 (var l1)^11)^6)^2))^0" "e23 a let and a lambda, their locals numbered in the order of the walk"
         c = same text (probe functions "fn :: probe Int Int => Int\n      probe (s) =  s(_ +)\n") "fn probe _ _ (l0 l1) locals 4 = (match [ (var l0)^1 (var l1)^2] (arm l2 => (match [ (var l2)^4] (arm (tuple _ l3) => (var l3)^5))^3))^0" "e23 a seq binding and a mask"
-        a + b + c
+        d = same text (probe functions "type Box A = val: A\nfn :: probe Box Int => Int\n      probe b =  val b\n") "fn probe _ _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call val (var l1)^3)^2))^0" "e23 a type with parameters takes the type after it when the clause writes fewer patterns: one parameter (FR-COMP-013 point 1)"
+        e = same text (probe functions "type Box A = val: A\nfn :: probe Box Int Int => Int\n      probe b n =  n\n") "fn probe _ _ _ (l0 l1) locals 4 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (var l3)^3))^0" "e23 a type that takes the type after it and one more piece: two parameters"
+        a + b + c + d + e
 
 fn :: e27 => Int
       e27 =

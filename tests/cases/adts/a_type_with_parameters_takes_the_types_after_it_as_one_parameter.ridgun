@@ -1,0 +1,37 @@
+-- @tests TS-COMP-013
+-- aspect: result, targets, neighbours
+-- case: a type with parameters followed by more types than the clause writes patterns takes its arguments from them, so `count Box Int` with `count b` has one parameter, a `Box Int`; beside it a piece after the type, two types that each take one, a sequence binding of two plain types, a text argument, and the function called in a lambda; each back end gives the same values
+-- source: FR-COMP-013 point 1; the parameters of a function are those 3d cuts (1.1.68.111)
+-- expect-output:
+--   42
+--   70
+--   3
+--   7
+--   hi!
+--   [2, 4]
+
+type Box A = val: A, tag: Int
+
+fn :: count Box Int => Int
+      count b =  (val b) + (tag b)
+
+fn :: scaled Box Int Int => Int
+      scaled b k =  ((val b) + (tag b)) * k
+
+fn :: both Box Int Box Int => Int
+      both a b =  (val a) + (val b)
+
+fn :: first of seq Int Int => Int
+      first of seq (s) =  s(+ _)
+
+fn :: label Box String => String
+      label b =  (val b) + "!"
+
+fn :: main => ()
+      main =
+        echo (count (Box 40 2))
+        echo (scaled (Box 3 4) 10)
+        echo (both (Box 1 0) (Box 2 0))
+        echo (first of seq 7 8)
+        echo (label (Box "hi" 0))
+        echo ([Box 1 1, Box 2 2] map (b => count b))

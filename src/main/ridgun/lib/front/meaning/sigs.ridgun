@@ -44,7 +44,7 @@ type Signature = sign_words: [Slot], sign_sig: Sig, sign_vars: KeyMap String Int
 -- Stage 3d: the signature of each row that writes one, by the number of the row; the owner of each
 -- constructor and field; the constructors that are members of a union (FR-COMP-005 point 4); the
 -- templates of the names of the program, every row but the types and the modules.
-type Signed = signed_rows: KeyMap Int Signature, signed_owners: KeyMap Int Int, signed_members: KeyMap Int Bool, signed_templates: Templates
+type Signed = signed_rows: KeyMap Int Signature, signed_owners: KeyMap Int Int, signed_members: KeyMap Int Bool, signed_templates: Templates, signed_places: KeyMap Int [Int]
 
 -- What a written type is read with: the rows, the templates of the types, the scope of its section,
 -- the type of lists, the types of the registry by the name of their row.
@@ -60,7 +60,7 @@ type Vars = vars_named: KeyMap String Int, vars_next: Int, vars_closed: Bool, va
 type Head = HeadVar Int | HeadType Sym Int Int | HeadNone
 
 -- A type of a row as cut, and whether it was written as a name with its arguments.
-type Piece = piece_type: Type, piece_applied: Bool
+type Piece = piece_type: Type, piece_applied: Bool, piece_at: Int
 
 -- A part of the row of a signature before `=>`: a word of the name, or the types side by side
 -- between two words.
@@ -76,8 +76,8 @@ fn :: signatures of Rows (KeyMap Int Scope) Templates => Out Signed
 -- The rows signed with the type of lists, a row of the built-ins found once; an internal error when
 -- the built-ins have none.
 fn :: signed with list Rows (KeyMap Int Scope) Templates (Maybe Sym) => Out Signed
-      signed with list r scopes tt (Some l) =  sign rows from r scopes tt l type registry 0 (Out (Signed MapEmpty MapEmpty MapEmpty no templates) [])
-      signed with list _ _ _ Nothing =  faults [ice "sigs" (Span (File 0) 0 0) "the built-ins have no row of the type of lists"] (Signed MapEmpty MapEmpty MapEmpty no templates)
+      signed with list r scopes tt (Some l) =  sign rows from r scopes tt l type registry 0 (Out (Signed MapEmpty MapEmpty MapEmpty no templates MapEmpty) [])
+      signed with list _ _ _ Nothing =  faults [ice "sigs" (Span (File 0) 0 0) "the built-ins have no row of the type of lists"] (Signed MapEmpty MapEmpty MapEmpty no templates MapEmpty)
 
 -- The templates of the names, every row but the types and the modules: the template of its
 -- signature, or of its row when it has none (a built-in the registry writes no type for, whose row
@@ -210,22 +210,26 @@ fn :: written fn Sight Int Decl [SItem] Signed => Out Signed
       written fn sg k d [] sd =  faults [ice "sigs" (decl_span d) "a function writes no signature"] sd
       written fn sg k d (ld:lt) sd =
         mdx = item signature sg ld
-        again = lt fold (acc it => acc :: (other signature sg (value mdx) ld it)) []
-        faults ((diags mdx) :: again) (signature put sd k (value mdx))
+        again = lt fold (acc it => acc :: (other signature sg (cut_sig (value mdx)) ld it)) []
+        faults ((diags mdx) :: again) ((signature put sd k (cut_sig (value mdx))) with signed_places = key map put (signed_places sd) k (cut_places (value mdx)))
 
 -- A signature written again for one row: what reading it says, and whether its template or types
 -- are others than the first's (the names of its variables may be others: `T` and `U` are one).
 fn :: other signature Sight Signature SItem SItem => [Diag]
       other signature sg mdx ld it =
         tw = item signature sg it
-        | (sign_words (value tw)) == (sign_words mdx) and (sign_sig (value tw)) == (sign_sig mdx) => diags tw
+        | (sign_words (cut_sig (value tw))) == (sign_words mdx) and (sign_sig (cut_sig (value tw))) == (sign_sig mdx) => diags tw
         | otherwise => (diags tw) :: [(error at ErrType (item_at it) "" "this signature writes other types than the first of '{template as text (sign_words mdx)}': the clauses of one function are joined under one signature (FR-COMP-005 point 3)") with diag_notes = [Note (item_at ld) "the first signature is here"]]
 
+-- A signature read from its row, and the place in the text of each of its parameters: that of the
+-- first type of its piece (FR-COMP-013 point 1), where stage 4 binds the parameter.
+type Cut = cut_sig: Signature, cut_places: [Int]
+
 -- The signature of a `fn ::`, `op ::`, `idem ::` or `arch ::` item.
-fn :: item signature Sight SItem => Out Signature
+fn :: item signature Sight SItem => Out Cut
       item signature sg it =  (item_is it) ->
         | SSignature _ sl res nested => (sig parts (rows_marks (sight_rows sg)) sl [] []) then (pts => slots signature sg (open vars) (patterns put pts (first clause nested) []) res)
-        | otherwise => faults [ice "sigs" (item_at it) "a signature item is no signature"] (Signature [] (Sig [] Nothing TError 0) MapEmpty)
+        | otherwise => faults [ice "sigs" (item_at it) "a signature item is no signature"] (Cut (Signature [] (Sig [] Nothing TError 0) MapEmpty) [])
 
 fn :: open vars => Vars
       open vars =  Vars MapEmpty 0 False []
@@ -304,23 +308,23 @@ fn :: run closed [SType] [SigPart] => [SigPart]
 
 -- The template and the `Sig`: each run of types cut into parameters, a hole for each; a last
 -- parameter written `T...` takes the rest (a hole too, read at stage 4); the types after `=>`.
-fn :: slots signature Sight Vars [SigPart] [SType] => Out Signature
+fn :: slots signature Sight Vars [SigPart] [SType] => Out Cut
       slots signature sg vs pts res =
         lastrest = final rest pts
-        sh = (cut final pts lastrest) fold (acc p => part signed sg acc p) (Shaped [] [] vs)
+        sh = (cut final pts lastrest) fold (acc p => part signed sg acc p) (Shaped [] [] [] vs)
         resty, afterrest = final type sg (shaped_vars sh) lastrest
         resx, fin = run type sg afterrest (types span res) res
-        faults (list reverse (vars_said fin)) (Signature ((shaped_words sh) :: (final hole lastrest)) (Sig (shaped_params sh) resty resx (vars_next fin)) (vars_named fin))
+        faults (list reverse (vars_said fin)) (Cut (Signature ((shaped_words sh) :: (final hole lastrest)) (Sig (shaped_params sh) resty resx (vars_next fin)) (vars_named fin)) ((shaped_places sh) :: (rest place lastrest)))
 
--- What the walk over the parts of a signature has made: the template, the parameters, the
--- variables.
-type Shaped = shaped_words: [Slot], shaped_params: [Type], shaped_vars: Vars
+-- What the walk over the parts of a signature has made: the template, the parameters, the place of
+-- each, the variables.
+type Shaped = shaped_words: [Slot], shaped_params: [Type], shaped_places: [Int], shaped_vars: Vars
 
 fn :: part signed Sight Shaped SigPart => Shaped
       part signed sg sh (PartWord w _) =  sh with shaped_words = (shaped_words sh) :: [Word w]
       part signed sg sh (PartTypes side pn) =
         cutx, vs = run pieces sg (shaped_vars sh) side pn
-        Shaped ((shaped_words sh) :: (cutx map (_ => Hole))) ((shaped_params sh) :: (cutx map (p => piece_type p))) vs
+        Shaped ((shaped_words sh) :: (cutx map (_ => Hole))) ((shaped_params sh) :: (cutx map (p => piece_type p))) ((shaped_places sh) :: (cutx map (p => piece_at p))) vs
 
 -- The type written `T...` at the end of the row, if any.
 fn :: final rest [SigPart] => Maybe SType
@@ -354,6 +358,10 @@ fn :: final type Sight Vars (Maybe SType) => (Maybe Type) Vars
 fn :: final hole (Maybe SType) => [Slot]
       final hole Nothing =  []
       final hole (Some _) =  [Rest]
+
+fn :: rest place (Maybe SType) => [Int]
+      rest place Nothing =  []
+      rest place (Some t) =  [span_from (st_at t)]
 
 fn :: types span [SType] => Span
       types span [] =  Span (File 0) 0 0
@@ -596,9 +604,7 @@ fn :: beside said Vars Span [Piece] => Vars
 -- (FR-COMP-008: the inputs are a sequence), so more types than patterns is no fault here.
 fn :: run pieces Sight Vars [SType] (Maybe Int) => [Piece] Vars
       run pieces sg vs side (Some pn) =
-        | pn >= (list len side) =>
-          ts, af = alone types sg vs side []
-          (ts map (t => Piece t False), af)
+        | pn >= (list len side) => alone pieces sg vs side []
         | otherwise => pieces sg vs side (Some pn) []
       run pieces sg vs side Nothing =  pieces sg vs side Nothing []
 
@@ -612,21 +618,21 @@ fn :: pieces Sight Vars [SType] (Maybe Int) [Piece] => [Piece] Vars
           headed pieces sg af st ws hd tl wanted acc
         | otherwise =>
           t, af = one type sg vs st
-          pieces sg af tl (one less wanted) ([Piece t False] :: acc)
+          pieces sg af tl (one less wanted) ([Piece t False (span_from (st_at st))] :: acc)
 
 fn :: headed pieces Sight Vars SType [String] Head [SType] (Maybe Int) [Piece] => [Piece] Vars
       headed pieces sg vs st ws (HeadType t least most) tl wanted acc =
         | most == 0 or (list len tl) == 0 =>
           tyx, af = alone applied sg vs t least
-          pieces sg af tl (one less wanted) ([Piece tyx False] :: acc)
-        | least > (list len tl) => (list reverse ([Piece TError True] :: acc), said vs (too few args (st_at st) ws least (list len tl)))
+          pieces sg af tl (one less wanted) ([Piece tyx False (span_from (st_at st))] :: acc)
+        | least > (list len tl) => (list reverse ([Piece TError True (span_from (st_at st))] :: acc), said vs (too few args (st_at st) ws least (list len tl)))
         | otherwise =>
           tk = args taken least most (list len tl) wanted
           given, af = alone types sg vs (list take tl tk) []
           tyx, fin = applied sg af t given
-          pieces sg fin (list drop tl tk) (one less wanted) ([Piece tyx True] :: acc)
-      headed pieces sg vs _ _ (HeadVar k) tl wanted acc =  pieces sg vs tl (one less wanted) ([Piece (TVar k) False] :: acc)
-      headed pieces sg vs _ _ HeadNone tl wanted acc =  pieces sg vs tl (one less wanted) ([Piece TError False] :: acc)
+          pieces sg fin (list drop tl tk) (one less wanted) ([Piece tyx True (span_from (st_at st))] :: acc)
+      headed pieces sg vs st _ (HeadVar k) tl wanted acc =  pieces sg vs tl (one less wanted) ([Piece (TVar k) False (span_from (st_at st))] :: acc)
+      headed pieces sg vs st _ HeadNone tl wanted acc =  pieces sg vs tl (one less wanted) ([Piece TError False (span_from (st_at st))] :: acc)
 
 -- How many of the r types after a name it takes: its parameters, and those it may leave out
 -- (FR-COMP-009 point 5) as long as a type is left for each piece the patterns want after it.
@@ -643,6 +649,12 @@ fn :: at most Int Int => Int
       at most a b =
         | b > a => a
         | otherwise => b
+
+fn :: alone pieces Sight Vars [SType] [Piece] => [Piece] Vars
+      alone pieces _ vs [] acc =  (list reverse acc, vs)
+      alone pieces sg vs (st:tl) acc =
+        t, af = one type sg vs st
+        alone pieces sg af tl ([Piece t False (span_from (st_at st))] :: acc)
 
 fn :: alone types Sight Vars [SType] [Type] => [Type] Vars
       alone types _ vs [] acc =  (list reverse acc, vs)

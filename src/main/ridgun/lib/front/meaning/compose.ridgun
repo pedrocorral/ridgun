@@ -86,13 +86,13 @@ fn :: written fn items Written => Maybe [SItem]
       written fn items WrittenModule =  Nothing
 
 -- One function: its clauses read in the scope of its section against its template, its parameters
--- at the places of their types in its signature, then its locals and nodes numbered.
+-- at the places of their pieces in its signature, then its locals and nodes numbered.
 fn :: read function Rows (KeyMap Int Scope) Signed Templates Sym TextSyms FnRow => Out NFn
       read function r scopes sd tt l ts (FnRow k d items) =  (key map find scopes (decl_section d)) ->
         | Some sc =>
           env = Env r (trie for (signed_templates sd) sc Nothing) sc no locals (rows_marks r) (Sight r tt sc l type registry) (clause vars (key map find (signed_rows sd) k)) ts
           tp = template of row d (key map find (signed_rows sd) k)
-          (clauses written items 0 []) each (c => (read clause d tp (clause_row c) (clause_body c) env) give (a => (clause_decl c, a))) -> gather -> give (arms => number locals (function of clauses (Sym k) (param places items) (arms merged arms) (decl_span d)))
+          (clauses written items 0 []) each (c => (read clause d tp (clause_row c) (clause_body c) env) give (a => (clause_decl c, a))) -> gather -> give (arms => number locals (function of clauses (Sym k) (param places (key map find (signed_places sd) k)) (arms merged arms) (decl_span d)))
         | Nothing => faults [ice "compose" (decl_span d) "a row of a function names a section with no scope"] (NFn (Sym k) [] (NExpr (decl_span d) 0 NError) 0 MapEmpty)
 
 -- The variables of the signature of a function, closed: a type written in a clause names those of
@@ -162,19 +162,11 @@ fn :: pat takes all NPat => Bool
       pat takes all (NPat _ (PBind _)) =  True
       pat takes all _ =  False
 
--- The parameters of a function: a local at the place of each type of its signature before `=>`,
--- where nothing binds.
-fn :: param places [SItem] => [Local]
-      param places ((SItem _ (SSignature _ slots _ _)):_) =  slot places slots []
-      param places (_:its) =  param places its
-      param places [] =  []
-
-fn :: slot places [SSlot] [Local] => [Local]
-      slot places [] acc =  list reverse acc
-      slot places ((SlotType st):ss) acc =  slot places ss ([Local (span_from (st_at st))] :: acc)
-      slot places ((SlotWord _ _):ss) acc =  slot places ss acc
-      slot places ((SlotNumber _ _):ss) acc =  slot places ss acc
-      slot places ((SlotMark _ _):ss) acc =  slot places ss acc
+-- The parameters of a function: a local at the place 3d gives each parameter of its signature (the
+-- first type of its piece, FR-COMP-013 point 1), where nothing binds.
+fn :: param places (Maybe [Int]) => [Local]
+      param places (Some ps) =  ps map (p => Local p)
+      param places Nothing =  []
 
 -- ── Expressions ───────────────────────────────────────────────
 

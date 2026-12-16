@@ -1,0 +1,13 @@
+-- @tests TS-COMP-013
+-- aspect: errors
+-- case: a function whose type with parameters took the type after it has one parameter, so a call with two arguments stops the build at the call
+-- source: FR-COMP-013 point 1; the parameters of a function are those 3d cuts (1.1.68.111)
+-- expect-build-error: function 'count' called with 2 argument(s), expected 1
+
+type Box A = val: A, tag: Int
+
+fn :: count Box Int => Int
+      count b =  (val b) + (tag b)
+
+fn :: main => ()
+      main =  echo (count (Box 40 2) 5)
