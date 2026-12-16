@@ -15,6 +15,7 @@ import common.ast
 import common.names
 import common.builtins
 import front.read.surface
+import front.read.lexer
 import front.meaning.symbols
 import front.meaning.files
 
@@ -281,16 +282,11 @@ fn :: processor named [SExpr] [SExpr] => [SExpr] (Maybe String)
 fn :: declare type Rows Span [String] String [String] [SPart] => Rows
       declare type r sp words name params parts =
         | is expand words => declare parts r (OwnerNamed sp name) (part kind of parts) parts
-        | type letter name => rows said r (letter named sp name)
+        | (word class name) == VariableLetter => rows said r (letter named sp name)
         | otherwise => new type r sp words name params parts
 
--- A word of one capital letter is a variable of types (FR-COMP-008 point 1), never the name of a
--- type or of a constructor: a declaration of one is refused, so the letter means one thing. The
--- grammar gives a capital word wherever this is asked (a type, a constructor, a word of a pattern
--- that is no local yet), so its length says it.
-fn :: type letter String => Bool
-      type letter w =  (str len w) == 1
-
+-- A word of one capital letter is a variable (`word class`, FR-COMP-008 point 1), never the name of
+-- a type or of a constructor: a declaration of one is refused, so the letter means one thing.
 fn :: letter named Span String => Diag
       letter named sp w =  error at ErrType sp "'{w}'" "'{w}' is one capital letter, a variable of types: a type or a constructor has a name of more letters (FR-COMP-008 point 1)"
 
@@ -350,7 +346,7 @@ fn :: declare parts Rows Owner PartKind [SPart] => Rows
 
 fn :: declare part Rows Owner PartKind SPart => Rows
       declare part r owner PartsOfVariants (SVariant sp c tys) =
-        | type letter c => rows said r (letter named sp c)
+        | (word class c) == VariableLetter => rows said r (letter named sp c)
         | otherwise => part row r IsCtor c owner (no attrs) sp tys
       declare part r owner PartsOfFields (SField sp words n _ tys) =  part row r IsField n owner ((no attrs) with attr_mut = writes mut words) sp tys
       declare part r _ PartsOfVariants (SField sp _ _ _ _) =  rows said r (mixed parts sp)

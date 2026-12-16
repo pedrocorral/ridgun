@@ -28,6 +28,7 @@ import common.ast
 import common.builtins
 import common.compose
 import front.read.surface
+import front.read.lexer
 import front.meaning.symbols
 import front.meaning.types
 import front.meaning.core
@@ -676,8 +677,8 @@ fn :: named head Sight Vars Span [String] => Head Vars
 
 fn :: word head Sight Vars Span String => Head Vars
       word head sg vs sp w =
-        | type letter w and vars_closed vs => (HeadNone, said vs (no parameter sp w))
-        | type letter w => new var vs w
+        | (word class w) == VariableLetter and vars_closed vs => (HeadNone, said vs (no parameter sp w))
+        | (word class w) == VariableLetter => new var vs w
         | otherwise => found head sg vs sp [w]
 
 fn :: no parameter Span String => Diag
@@ -841,7 +842,7 @@ fn :: fresh var Vars => Type Vars
 -- A word of a type of the registry, with its arguments.
 fn :: registry word Sight Vars String [Type] => Type Vars
       registry word sg vs w given =
-        | type letter w => registry var vs w
+        | (word class w) == VariableLetter => registry var vs w
         | otherwise => (registry named sg w) ->
           | Some t => (type of row (sight_rows sg) t) ->
             | Some ty => registry applied sg vs t given (list len (typed_params ty))

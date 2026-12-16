@@ -271,7 +271,7 @@ fn :: end of row Span => Span
 -- word, and a mark the table of operators has not, by its spelling; every other part is a value.
 -- Nothing is opened and the scope is not asked.
 fn :: classify Part Locals (KeyMap Int String) => Out Item
-      classify (InS e) ls marks =  (word item e ls, name item e, closed item e ls, mark number e) ->
+      classify (InS e) ls marks =  (word item e ls, name item e ls, closed item e ls, mark number e) ->
         | (Some it, _, _, _) => plain it
         | (_, Some it, _, _) => plain it
         | (_, _, Some it, _) => plain it
@@ -284,9 +284,10 @@ fn :: word item SExpr Locals => Maybe Item
       word item (SExpr _ (SWord w)) ls =  bare of w (has local ls w)
       word item _ _ =  Nothing
 
-fn :: name item SExpr => Maybe Item
-      name item (SExpr _ (SName w)) =  bare of w False
-      name item _ =  Nothing
+-- A capital word is a local when a pattern bound it: only a variable letter is ever bound (A102).
+fn :: name item SExpr Locals => Maybe Item
+      name item (SExpr _ (SName w)) ls =  bare of w (has local ls w)
+      name item _ _ =  Nothing
 
 -- Words in parentheses, one at least not a local: a name written whole, which no word outside
 -- joins (ADR-0031 rules 3 and 4: `(digits end) 5 3` with a local `end`, `(not) empty xs`).
@@ -794,7 +795,7 @@ fn :: digits written SExpr => Maybe Int
 -- The item of a part of a pattern: a name of S may be the word of a constructor; a word of a
 -- pattern binds, so it is no word of a name (10 §6, `classify`: the kind of S decides).
 fn :: pattern item SExpr => Item
-      pattern item e =  (name item e) ->
+      pattern item e =  (name item e no locals) ->
         | Some it => it
         | Nothing => Value
 

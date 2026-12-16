@@ -120,6 +120,19 @@ fn :: word end Lex Int => Int
 fn :: word parts String => [String]
       word parts w =  pieces between w 46
 
+-- The class of a word by its spelling, its one home (ASSUMPTIONS A102, A103): a small word begins
+-- with a small letter or `_`; a capital word of one letter is a variable, of types where a type
+-- stands and of values in a body (FR-COMP-008 point 1); a capital word of two letters or more is a
+-- type word, the name of a type or of a constructor, never a local.
+type WordClass = SmallWord | VariableLetter | TypeWord
+
+fn :: word class String => WordClass
+      word class w =
+        | (str len w) == 0 => SmallWord
+        | not (is capital (str char at w 0)) => SmallWord
+        | (str len w) == 1 => VariableLetter
+        | otherwise => TypeWord
+
 -- A word written as a subscript (FR-COMP-010 point 2): the word before its last `_` and each letter
 -- after it, when that word is not empty and does not begin with `_`, and every byte after the `_`
 -- is a letter of `axis letters` (`a_ij`, `M_ij`; `t_` and `m_` have none). Any other word is none.

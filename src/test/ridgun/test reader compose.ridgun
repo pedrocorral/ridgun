@@ -24,7 +24,9 @@
 --               none written for every element), a write by a tuple, a name with the letters of a
 --               subscript and no tensor of its word, `mut` before a subscript said (e24); a range of
 --               an axis, a letter bound to a range, a lone letter read after the locals, and what
---               is said of each written wrong (e25).
+--               is said of each written wrong (e25); a local of one capital letter bound by a
+--               parameter or by `H = e` and read by its uses, a capital word of more letters never
+--               a local (e26).
 -- Mode `sources <entry>...`, the context: each entry loaded as its program and read to stage 4
 -- (`read program`), every function of it numbered and given to the verifier of N; prints, for each
 -- file of its project that no entry before it read, the diagnostics of its functions, internal
@@ -526,6 +528,14 @@ fn :: e23 => Int
         c = same text (probe functions "fn :: probe Int Int => Int\n      probe (s) =  s(_ +)\n") "fn probe _ _ (l0 l1) locals 4 = (match [ (var l0)^1 (var l1)^2] (arm l2 => (match [ (var l2)^4] (arm (tuple _ l3) => (var l3)^5))^3))^0" "e23 a seq binding and a mask"
         a + b + c
 
+fn :: e26 => Int
+      e26 =
+        a = same text (probe functions "fn :: probe Tensor[Int * 4 * 4] Tensor[Int * 4] => Int\n      probe M V =  M_ij * V_j\n") "fn probe _ _ (l0 l1) locals 4 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (call _ * _ (read (var l2)^5 (kept along 0) (kept along 1))^4 (read (var l3)^7 (kept along 1))^6)^3))^0" "e26 a parameter of one capital letter is a local its uses read, also as the word of a subscript"
+        b = same text (probe functions "fn :: probe Int => Int\n      probe n =\n        H = n + 1\n        H * 2\n") "fn probe _ (l0) locals 3 = (match [ (var l0)^1] (arm l1 => (let l2 (call _ + _ (var l1)^4 (lit 1)^5)^3 (call _ * _ (var l2)^7 (lit 2)^8)^6)^2))^0" "e26 `H = e` binds a local of one capital letter, read after it"
+        c = same text (probe diags "fn :: probe Int => Int\n      probe n =\n        Hx = n + 1\n        0\n") "no constructor of the scope reads from 'Hx' with these parts: a name with a capital letter in a pattern is a constructor" "e26 a capital word of two letters or more is never a local"
+        d = same text (probe diags "fn :: probe Int => Int\n      probe n =  N + 1\n") "no name of the scope reads from 'N' here" "e26 a capital letter that no pattern bound is read by the scope, and said there"
+        a + b + c + d
+
 fn :: e25 => Int
       e25 =
         a = same text (probe functions "fn :: probe Tensor[Int * 4 * 4] Int => Int\n      probe m c =\n        r = m_(0..2, c)\n        w = m_(i=1..c,)\n        m_(i, j)\n") "fn probe _ _ (l0 l1) locals 6 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (let l4 (read (var l2)^5 (kept range (lit 0)^6 (lit 2)^7) (var l3)^8)^4 (let l5 (read (var l2)^11 (kept along 0 range (lit 1)^12 (var l3)^13) (kept))^10 (read (var l2)^15 (kept along 0) (kept along 1))^14)^9)^3))^0" "e25 a range, a letter bound to a range, lone letters: each a kept axis"
@@ -625,6 +635,6 @@ fn :: main => ()
         | (_:"block":n:_) => echo (block of statements (str to int n))
         | (_:n:_) => echo (chain calls (str to int n))
         | otherwise =>
-          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25
+          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26
           | fails == 0 => echo "[PASS] test reader compose"
           | otherwise => echo "[FAIL] test reader compose: {fails}"
