@@ -7,9 +7,10 @@
 #   targets: the golden checks built for LLVM and for the x86-64 encoder;
 #   context: each source of src/test/ridgun and tests/cases read both ways and compared by
 #            tests/runtime/compare-trees.py, which names the decided differences it takes out.
-#            The sources the old reader refuses are not compared. Two counts may only fall: the
-#            sources whose trees differ, and the sources stages 3 and 4 refuse (their gaps are
-#            FINDINGS rows; 08 step 2 brings both to 0 before the old reader goes);
+#            The sources the old reader refuses are not compared, nor those both refuse (the old
+#            tree holds an error said in it). Two counts may only fall: the sources whose trees
+#            differ, and the sources stages 3 and 4 refuse where the old tree holds no error (their
+#            gaps are FINDINGS rows; 08 step 2 brings both to 0 before the old reader goes);
 #   speed, memory: a file of n units (a function bound as one sequence and read by a mask, a
 #            function with a lambda) read by stages 1 to 4 and A2 gives 3n + 1 functions; a chain of
 #            n modules, each importing the one before, gives n + 1 functions in the order of the
@@ -61,7 +62,8 @@ if [ -x "$tmp/t" ]; then
   if [ -z "$same" ]; then
     bad "the comparison gave no counts: $(head -c 500 "$tmp/result.txt")"
   else
-    ok "$same sources give one tree; $rold the old reader refuses, not compared"
+    rboth=$(sed -n 's/^refused-both //p' "$tmp/result.txt")
+    ok "$same sources give one tree; $rold the old reader refuses, not compared; $rboth both refuse"
     if [ "$differ" -le "$max_differ" ]; then ok "$differ sources whose trees differ (at most $max_differ)"; else bad "$differ sources whose trees differ, more than $max_differ: $(grep -A2 '^differ [^0-9]' "$tmp/result.txt" | head -c 1500)"; fi
     if [ "$rnew" -le "$max_refused" ]; then ok "$rnew sources stages 3 and 4 refuse (at most $max_refused)"; else bad "$rnew sources stages 3 and 4 refuse, more than $max_refused"; fi
   fi
@@ -69,7 +71,11 @@ if [ -x "$tmp/t" ]; then
   if [ "$a $b $c" = "3001 6001 9001" ]; then ok "a file of n units gives 3n + 1 functions: $a, $b and $c"; else bad "1 000, 2 000 and 3 000 units gave '$a', '$b' and '$c' functions, not 3001, 6001 and 9001"; fi
   each() { exec $under "$tmp/t" grow "$1"; }
   if grows "instructions each" 200 500000000; then ok "instructions: $grown"; else bad "speed, in instructions: $grown"; fi
-  if grows "peak_kb each" 2000 4096 4; then ok "peak in KB: $grown"; else bad "memory, in KB: $grown"; fi
+  # The peak of a file of units is measured from 4 000 (tests/runtime/growth.sh: the sizes are raised,
+  # not the bound): from 2 000 the first step lies under the stair the heap holds whatever the size
+  # (279 692, 430 860 and 798 988 KB at 2 000, 4 000 and 8 000 with 1.1.68.129, steps of 2.44), and
+  # from 4 000 the cost of a unit is a line, about 100 KB (1 593 996 KB at 16 000, steps of 2.16).
+  if grows "peak_kb each" 4000 4096 4; then ok "peak in KB: $grown"; else bad "memory, in KB: $grown"; fi
   a=$(timeout 120 "$tmp/t" files 1000 2>&1); b=$(timeout 120 "$tmp/t" files 2000 2>&1); c=$(timeout 120 "$tmp/t" files 3000 2>&1)
   if [ "$a $b $c" = "1001 2001 3001" ]; then ok "a chain of n modules gives n + 1 functions: $a, $b and $c"; else bad "chains of 1 000, 2 000 and 3 000 modules gave '$a', '$b' and '$c' functions, not 1001, 2001 and 3001"; fi
   each() { exec $under "$tmp/t" files "$1"; }

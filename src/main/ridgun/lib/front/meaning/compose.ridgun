@@ -597,14 +597,46 @@ fn :: tuple written SExpr => Maybe [SExpr]
       tuple written _ =  Nothing
 
 fn :: let items SExpr Env => Out Bound
-      let items p env =  (tuple written (unwrapped p)) ->
+      let items p env =  faults (parenthesized left (unwrapped p)) 0 then (_ => let parts p env)
+
+-- The names of a result of several values are bound without parentheses (ADR-0025): `a, b = e`.
+fn :: parenthesized left SExpr => [Diag]
+      parenthesized left (SExpr at (STuple (x:_))) =
+        | in parentheses at (sx_at x) => [error at ErrSyntax at "" "the names of a result of several values are bound without parentheses: write `a, b = e`, not `(a, b) = e` (ADR-0025)"]
+        | otherwise => []
+      parenthesized left _ =  []
+
+-- A tuple written in parentheses starts before its first part; `a, b` starts with it.
+fn :: in parentheses Span Span => Bool
+      in parentheses whole first =  (span_from whole) < (span_from first)
+
+fn :: let parts SExpr Env => Out Bound
+      let parts p env =  (tuple written (unwrapped p)) ->
         | Some es => es fold (acc q => acc then (s => let item q (bounds_by s) env give (y => bounds with s y))) (plain (Bounds [] (binding at (env_locals env) ForLeft))) -> give (s => Bound (NPat (sx_at (unwrapped p)) (PTuple (bounds pats s))) (bounds_by s))
-        | Nothing => read pattern p (binding at (env_locals env) ForLeft) env
+        | Nothing => left pattern p (binding at (env_locals env) ForLeft) env
 
 fn :: let item SExpr Binding Env => Out Bound
       let item q b env =
         | place written q env => plain (Bound (NPat (sx_at q) (PBind (Local (span_from (sx_at q))))) b)
+        | otherwise => left pattern q b env
+
+-- A part of the left of `=`: a name or a pattern that takes every value of its type (docs/lang/spec.md,
+-- what binds; ADR-0040); a literal takes one, and is said.
+fn :: left pattern SExpr Binding Env => Out Bound
+      left pattern q b env =  (unwrapped q) ->
+        | SExpr at (SLit l) => faults [error at ErrSyntax at "" "'{literal written l}' cannot be the left of '='"] (Bound (NPat at PError) b)
         | otherwise => read pattern q b env
+
+-- A literal as written.
+fn :: literal written SLiteral => String
+      literal written (LInt v) =  int to str v
+      literal written LMinInt =  "9223372036854775808"
+      literal written (LReal t) =  t
+      literal written (LRaw t) =  t
+
+-- The place of the first byte of a node: the opener of a group.
+fn :: opening Span => Span
+      opening sp =  Span (span_file sp) (span_from sp) ((span_from sp) + 1)
 
 fn :: written places SExpr Env => Out [PlaceWrite]
       written places p env =  (tuple written (unwrapped p)) ->
@@ -786,7 +818,40 @@ fn :: arm guarded NPat (Maybe SExpr) SExpr Env => Out NArm
 -- A lambda: its parameters, patterns that bind their words for its body (04: `Lambda pats e`, not
 -- lifted).
 fn :: read lambda [SExpr] SExpr Span Env => Out NExpr
-      read lambda ps body at env =  read patterns ((ps fold (acc p => acc :: (row parts p)) []) map (p => lambda part p)) ForParameter env then (b => read expr body (env with locals env (binding_locals (bounds_by b))) give (x => NExpr at 0 (NLambda (bounds pats b) x)))
+      read lambda ps body at env =  parameter list ((ps fold (acc p => acc :: (row parts p)) []) map (p => lambda part p)) env then (b => read expr body (env with locals env (binding_locals (bounds_by b))) give (x => NExpr at 0 (NLambda (bounds pats b) x)))
+
+-- The parameters of a lambda, each read as a pattern of a parameter.
+fn :: parameter list [SExpr] Env => Out Bounds
+      parameter list ps env =  ps fold (acc p => acc then (s => read parameter p (bounds_by s) env give (x => bounds with s x))) (plain (Bounds [] (binding at (env_locals env) ForParameter)))
+
+-- A parameter of a lambda is a name, `_` or a tuple of them (docs/lang/spec.md, lambdas; ADR-0040
+-- point 1), read as a pattern with what that reading says.
+fn :: read parameter SExpr Binding Env => Out Bound
+      read parameter p b env =  parameter checked p (read pattern p b env)
+
+-- A parameter read: one kept stays with what its reading says; any other is the one fault said at
+-- it, its names bound as written so that the body says nothing more about them.
+fn :: parameter checked SExpr (Out Bound) => Out Bound
+      parameter checked p r =
+        | kept parameter p (bound_pat (value r)) => r
+        | otherwise => faults [error at ErrSyntax (sx_at p) "" (parameter fault (bound_pat (value r)))] (value r)
+
+-- Names, `_` and tuples of them are kept, and a word whose reading refused it (a keyword): what the
+-- reading said is the fault.
+fn :: kept parameter SExpr NPat => Bool
+      kept parameter p (NPat _ PError) =  lone word p
+      kept parameter _ q =  names only q
+
+fn :: names only NPat => Bool
+      names only (NPat _ (PBind _)) =  True
+      names only (NPat _ PWild) =  True
+      names only (NPat _ (PTuple (q:qs))) =  ([q] :: qs) fold (acc x => acc and (names only x)) True
+      names only _ =  False
+
+-- What a lambda does not take: `()` is no parameter, a lambda of none is written `(=> e)`.
+fn :: parameter fault NPat => String
+      parameter fault (NPat _ (PTuple [])) =  "zero-parameter lambda uses '(=> expr)', not '(() => expr)'"
+      parameter fault _ =  lambda parameter text
 
 -- A parameter of a lambda: a group of several items with no constructor first is one tuple,
 -- `((a b) => e)` as `((a, b) => e)` (FR-COMP-013, several parameters or one tuple).
@@ -1104,7 +1169,8 @@ fn :: read pattern SExpr Binding Env => Out Bound
       read pattern (SExpr at (SRow es)) b env =  pattern of row es at b env
       read pattern (SExpr _ (SParen e)) b env =  read pattern e b env
       read pattern (SExpr at (STuple es)) b env =  pattern list es (Bounds [] b) env give (s => Bound (NPat at (PTuple (bounds pats s))) (bounds_by s))
-      read pattern (SExpr at (SList es)) b env =  pattern list es (Bounds [] b) env give (s => Bound (list pattern at (bounds pats s)) (bounds_by s))
+      read pattern (SExpr at (SList [])) b _ =  plain (Bound (NPat at PEmpty) b)
+      read pattern (SExpr at (SList es)) b env =  faults [error at ErrSyntax (opening at) "" "'[' cannot be a pattern"] 0 then (_ => pattern list es (Bounds [] b) env give (s => Bound (list pattern at (bounds pats s)) (bounds_by s)))
       read pattern (SExpr at (SText ps)) b _ =  text pattern at ps give (p => Bound p b)
       read pattern (SExpr at (SError d)) b _ =  faults [d] (Bound (NPat at PError) b)
       read pattern (SExpr at (SIndex _ _)) b _ =  not a pattern at "an index" b

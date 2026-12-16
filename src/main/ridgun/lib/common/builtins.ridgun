@@ -136,6 +136,11 @@ fn :: range mark => String
 fn :: mutable word => String
       mutable word =  "mut"
 
+-- What both readers say of a parameter of a lambda that is no name, `_` or tuple of them (ADR-0040
+-- point 1): the grammar of a lambda, said in one place.
+fn :: lambda parameter text => String
+      lambda parameter text =  "a lambda takes names and tuples of names as its parameters, not a pattern (ADR-0040 point 1): to choose on a value, write alternatives '(| pattern => ... | _ => ...)'; a function type '(A => B)' is written in a signature"
+
 -- The words the grammar reads wherever they stand: the operators written with a word, the option
 -- no condition guards and the word before a local that changes. Such a word names nothing: no
 -- pattern, parameter, local or field is spelled with it (docs/lang/spec.md, what binds is a name).

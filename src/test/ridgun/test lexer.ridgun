@@ -60,6 +60,7 @@ fn :: kind of tok TokKind => String
       kind of tok TBad =  "bad"
       kind of tok TOpen =  "{{"
       kind of tok TNext =  ";"
+      kind of tok TCut =  "%"
       kind of tok TClose =  "}"
 
 fn :: errs String => [String]

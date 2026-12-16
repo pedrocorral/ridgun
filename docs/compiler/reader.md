@@ -150,7 +150,7 @@ Why `pipe form` asks the modules below a node of the trie (template, `takes subj
 | `text pattern` | 859 | A text where a pattern stands: the pattern of that text; one with code in it is said. | 1.1.68.81 |
 | `text pieces` | 864 | The text of a text with no code in it. | 1.1.68.81 |
 | `not a pattern` | 871 | A form that cannot start a pattern, said with what it is (spec: never read as `_`). | 1.1.68.81 |
-| `list pattern` | 875 | The patterns of a list written whole: each a head, the empty list last. | 1.1.68.81 |
+| `list pattern` | 875 | The patterns of a list written whole, which is no pattern and is said where it is read (`read pattern`, 1.1.68.129): each a head, the empty list last, so that its names are bound as written and nothing after it is said. | 1.1.68.81 |
 | `joint pattern` | 881 | A pattern joined by operators: `:` gives the pattern of a list that is not empty; any other operator joins no pattern. A suffix is never read in a pattern: an internal error. | 1.1.68.81 |
 | `operator pattern` | 887 | One operator of a joined pattern, by its row (`cons mark`). | 1.1.68.81 |
 | `no operator pattern` | 893 | The diagnostic of an operator that joins no pattern. | 1.1.68.81 |

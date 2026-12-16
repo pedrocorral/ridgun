@@ -4,7 +4,10 @@
 # driver/adapters/oldtree. Usage: compare-trees.py DIR, where DIR holds KEY.old and KEY.new for
 # each source and names.txt maps KEY to its path (a tab between). Each source is one of:
 #   refused-old  the old reader writes faults: not a program to compare;
-#   refused-new  stages 3 and 4 said something: a gap of stage 3 or 4 (FINDINGS), counted;
+#   refused-both stages 3 and 4 said something, and the old tree holds an error the old reader
+#                said in it (`(error syntax PLACE text)`): both refuse it, not a gap;
+#   refused-new  stages 3 and 4 said something where the old tree holds none: a gap of stage 3 or 4
+#                (FINDINGS), counted;
 #   same         one tree;
 #   differ       the trees differ: an error of A2, of the old reader or a decided difference.
 # Before the trees are compared, two decided differences are taken out: the functions the old tree
@@ -16,10 +19,12 @@
 # written, which the old reader keeps as an application (`(form chain L a)`, `(form chain (call L c)
 # a)`) and, written after `->`, makes the call of its lifted function (`(call L a)`, the values named
 # first when it has captures, `lifted call`): one meaning, one node of N (`NApply`), and A2 gives the
-# call; a function of the program written in parentheses and applied (`(digits end) 5 3`), which the
-# old reader keeps as the application of its value (`(form chain digits_end 5 3)`) where A2 gives the
-# call of its symbol (`(call digits_end 5 3)`): one meaning, and a local applied stays an application
-# in both trees; `||` lines whose rest is the tuple of their names in order, which the old reader
+# call; a name applied, which the old reader calls when the word is a function of the program, a
+# local named so among them (`(call twice x)`), and keeps as an application when it is not, its value
+# written in parentheses among them (`(form chain digits_end 5 3)`), where A2 calls a symbol and
+# applies a local (ADR-0031 rule 1): the old resolution reads the local first (a parameter `twice`
+# applied runs the parameter), so the meaning is one, and both trees compare a name applied as its
+# call; `||` lines whose rest is the tuple of their names in order, which the old reader
 # writes `(par v1 v2)` without names and `(where (tuple a b) (-> a  v1) (-> b  v2))` with them, where
 # N has one node (`NPar` with that tuple) and A2 gives `par`: one meaning, compared as `par`; a
 # constructor of a built-in type written with its type (`Result.Err`, `Timeout.Timeout`), which the
@@ -39,6 +44,8 @@ FN = re.compile(r'^fn (\S+) ')
 GROUPED_OPTION = re.compile(r"\(tuple 'Maybe ")
 LAMBDA = re.compile(r'__rg_lambda_\d+$')
 CHAIN = '(form chain '
+NAME_APPLIED = re.compile(r'\(form chain ([^\s()"\']+)(?=[ )])')
+OLD_ERROR = re.compile(r'\(error [a-z]+ \S+:\d+:\d+ ')
 HIDDEN_TENSOR = re.compile(r'__U__tp__U__[A-Za-z0-9]+')
 
 
@@ -86,17 +93,16 @@ def items(s):
     return out
 
 
-def lambda_called(line, fns):
-    """A line with each lambda applied where it is written given as the call `->` makes of it, and
-    each function of the program applied as a value (`fns`, its names) given as its call."""
+def lambda_called(line):
+    """A line with each lambda applied where it is written given as the call `->` makes of it."""
     k = line.find(CHAIN)
     if k < 0:
         return line
     e = closing(line, k)
-    parts = [lambda_called(x, fns) for x in items(line[k + len(CHAIN):e])]
+    parts = [lambda_called(x) for x in items(line[k + len(CHAIN):e])]
     head, values = parts[0], parts[1:]
     inner = items(head[1:-1]) if head.startswith('(call ') else []
-    if LAMBDA.match(head) or head in fns:
+    if LAMBDA.match(head):
         made = '(call ' + ' '.join([head] + values) + ')'
     elif inner and LAMBDA.match(inner[1]):
         name = inner[1]
@@ -105,7 +111,12 @@ def lambda_called(line, fns):
         made = '(block ' + ' '.join(lets + ['(call ' + ' '.join(inner[1:] + named) + ')']) + ')'
     else:
         made = CHAIN + ' '.join([head] + values) + ')'
-    return line[:k] + made + lambda_called(line[e + 1:], fns)
+    return line[:k] + made + lambda_called(line[e + 1:])
+
+
+def name_called(line):
+    """A line with each name applied given as its call."""
+    return NAME_APPLIED.sub(r'(call \1', line)
 
 
 WHERE = '(where '
@@ -198,7 +209,7 @@ def blank_ended(lines):
 def main():
     d = sys.argv[1]
     names = dict(line.rstrip('\n').split('\t', 1) for line in open(os.path.join(d, 'names.txt')))
-    counts = {'refused-old': 0, 'refused-new': 0, 'same': 0, 'differ': 0}
+    counts = {'refused-old': 0, 'refused-both': 0, 'refused-new': 0, 'same': 0, 'differ': 0}
     differ = []
     for key in sorted(names):
         old = open(os.path.join(d, key + '.old'), errors='replace').read().split('\n')
@@ -207,20 +218,19 @@ def main():
             counts['refused-old'] += 1
             continue
         if any(line.startswith('stage 3 or 4 said:') for line in new) or 'rc=124' in new:
-            counts['refused-new'] += 1
+            counts['refused-both' if any(OLD_ERROR.search(line) for line in old) else 'refused-new'] += 1
             continue
         kept = unreached_dropped(old, new)
-        fns = {name for name, _ in functions(kept) if name}
         ctors = program_ctors(kept) | program_ctors(new)
-        a = [ctor_worded(lines_tupled(HIDDEN_TENSOR.sub('__U__tp__', lambda_called(GROUPED_OPTION.sub('(Maybe ', line), fns))), ctors) for line in kept]
-        b = [ctor_worded(lines_tupled(HIDDEN_TENSOR.sub('__U__tp__', line)), ctors) for line in new]
+        a = [ctor_worded(lines_tupled(HIDDEN_TENSOR.sub('__U__tp__', name_called(lambda_called(GROUPED_OPTION.sub('(Maybe ', line))))), ctors) for line in kept]
+        b = [ctor_worded(lines_tupled(HIDDEN_TENSOR.sub('__U__tp__', name_called(line))), ctors) for line in new]
         if blank_ended(a) == blank_ended(b):
             counts['same'] += 1
         else:
             counts['differ'] += 1
             first = next((i for i in range(min(len(a), len(b))) if a[i] != b[i]), min(len(a), len(b)))
             differ.append((names[key], a[first] if first < len(a) else '', b[first] if first < len(b) else ''))
-    for k in ('same', 'differ', 'refused-old', 'refused-new'):
+    for k in ('same', 'differ', 'refused-old', 'refused-both', 'refused-new'):
         print(k, counts[k])
     for path, x, y in differ:
         print('differ', path)

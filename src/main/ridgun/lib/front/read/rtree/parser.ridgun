@@ -362,9 +362,6 @@ fn :: is lambda param token RToken => Bool
       is lambda param token TokMinus =  True
       is lambda param token t =  (name of token t) != "" or (is keyword everywhere t)
 
-fn :: lambda param message => String
-      lambda param message =  "a lambda takes names and tuples of names as its parameters, not a pattern (ADR-0040 point 1): to choose on a value, write alternatives '(| pattern => ... | _ => ...)'; a function type '(A => B)' is written in a signature"
-
 fn :: skip to rparen [RToken] Int => [RToken]
       skip to rparen [] _ = []
       skip to rparen (TokEof:rest) _ = [TokEof] :: rest
@@ -1310,7 +1307,7 @@ fn :: parse lambda tup step [RPattern] [RToken] (Bool, [String], [RToken]) => RE
 
 -- A parameter the lambda does not take: the error at it, and the reading goes on at the `)` of the lambda.
 fn :: bad lambda param [RToken] [RToken] => RExpr [RToken]
-      bad lambda param at after =  (syntax error at at lambda param message, to closing paren after 0)
+      bad lambda param at after =  (syntax error at at lambda parameter text, to closing paren after 0)
 
 fn :: drop one [RToken] => [RToken]
       drop one (_:rest) =  rest

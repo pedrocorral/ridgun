@@ -167,11 +167,19 @@ fn :: signature item Cursor SigKind => Parsed SItem
         slots = many (after kind word p) can start slot slot
         arrow = expect (rest slots) (q => at mark q MArrow) "`=>` and the type of the result" before
         | got arrow =>
-          result = many (rest arrow) can start type type atom
+          result = result types (rest arrow)
           nested = nested items (rest result)
           ended = item end (rest nested) "the declaration"
           Parsed (SItem (span since ended from) (SSignature kind (got slots) (got result) (got nested))) ended
         | otherwise => Parsed (SItem (span since (rest arrow) from) (SItemError (starts nothing (rest slots) "`=>` and the type of the result"))) (rest arrow)
+
+-- The types of the result after `=>`: one at least; none is said where the first would start (the
+-- end of the line, or a token that starts no type), and the signature goes on with its part.
+fn :: result types Cursor => Parsed [SType]
+      result types p =
+        ts = many p can start type type atom
+        | (got ts) == [] => Parsed [] (rest (recover with (rest ts) (starts nothing (rest ts) "a type")))
+        | otherwise => ts
 
 -- A word before `::` that writes no kind of signature (`fnn ::`): one diagnostic at the word, and the
 -- item with the lines of its part is skipped.
@@ -369,10 +377,18 @@ fn :: type parts at Cursor Int [SPart] Token => Parsed [SPart]
         | (tok_kind t) == TClose and depth > 0 => type parts (take p) (depth - 1) acc
         | (tok_kind t) == TNext and depth > 0 => type parts (take p) depth acc
         | at end p => Parsed (list reverse acc) p
-        | at mark p MBar or at mark p MComma => type parts (take p) depth acc
+        | (at mark p MBar or at mark p MComma) and separator fits acc p => type parts (take p) depth acc
+        | at mark p MBar or at mark p MComma => type parts (take (noted p (starts nothing p "a type"))) depth acc
         | otherwise =>
           one = type part p
           type parts (rest one) depth ([got one] :: acc)
+
+-- The mark after a part separates parts of its kind: `|` variants, `,` fields. The other mark stands
+-- where the types of the part go on, and starts none (`Red | Green, Blue`).
+fn :: separator fits [SPart] Cursor => Bool
+      separator fits ((SVariant _ _ _):_) p =  at mark p MBar
+      separator fits ((SField _ _ _ _ _):_) p =  at mark p MComma
+      separator fits [] _ =  True
 
 -- A field (`mut name: Type`, the `:` and `mut` when written) or a variant (`Name Types`, `m.Name`).
 fn :: type part Cursor => Parsed SPart
@@ -550,10 +566,21 @@ fn :: paren type Cursor Span => Parsed SType
         | at mark (rest parts) MArrow =>
           result = many (take (rest parts)) can start type type atom
           closed = closer of (rest result) TCloseParen "`)`" before
-          Parsed (SType (span since closed from) (SFunOf (flat (got parts)) (got result))) closed
+          Parsed (SType (span since closed from) (SFunOf (empty parameters (flat (got parts))) (got result))) (no parameters said (flat (got parts)) closed)
         | otherwise =>
           closed = closer of (rest parts) TCloseParen "`)`" before
           Parsed (SType (span since closed from) (paren kind (got parts))) closed
+
+-- The parameters of a function type: none when they are the empty group, `(() => T)`, which is
+-- said (`no parameters said`): a function of no parameters is written `(=> T)` (docs/lang/spec.md,
+-- zero-parameter lambdas).
+fn :: empty parameters [SType] => [SType]
+      empty parameters ((SType _ (SGroupOf [])):[]) =  []
+      empty parameters ts =  ts
+
+fn :: no parameters said [SType] Cursor => Cursor
+      no parameters said ((SType sp (SGroupOf [])):[]) p =  noted p (error at ErrSyntax sp "" "zero-parameter function type in signature uses '(=> Type)', not '(() => Type)'")
+      no parameters said _ p =  p
 
 fn :: paren kind [[SType]] => STypeKind
       paren kind parts =  parts ->
@@ -566,7 +593,7 @@ fn :: closer of Cursor TokKind String Int => Cursor
       closer of p k what before =
         | hand is p (h => h == k) => take p
         | (said count p) > before => p
-        | otherwise => rest (closer fault p k (closer missing p what))
+        | otherwise => rest (closer fault p k (closer missing p k what))
 
 -- ── Expressions: the first knot ──
 
@@ -684,6 +711,7 @@ fn :: atom start of Cursor Token => AtomStart
         | TBad => ABad
         | TOpen => ABraced
         | TNext => ANone
+        | TCut => ANone
         | TClose => ANone
 
 fn :: role or operator (Maybe MarkRole) => MarkRole

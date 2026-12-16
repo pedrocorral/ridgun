@@ -23,8 +23,10 @@ import common.span
 -- marks the lexer was given (`+`, `->`, `||map`). `TComment`: from `--` to the end of the line.
 -- `TBad`: bytes that are no token; the lexer said why in a diagnostic at the same span.
 -- `TOpen`, `TNext`, `TClose`: made by the layout (04 stage 1b), of no bytes: where a nested part
--- starts, where its next element starts, where it ends.
-type TokKind = TWord | TName | TNum Int | TNumMin | TReal | TRaw | TTextOpen | TTextPart String | TCodeOpen | TCodeClose | TTextClose | TMark Int | TOpenParen | TCloseParen | TOpenBracket | TCloseBracket | TNewLine | TComment | TBad | TOpen | TNext | TClose
+-- starts, where its next element starts, where it ends. `TCut`: made by the layout where a line
+-- cuts a group: the line before ends where the group could end, and its closer does not come
+-- (FR-COMP-041 point 10); it ends what is read there, as the next element of a part does.
+type TokKind = TWord | TName | TNum Int | TNumMin | TReal | TRaw | TTextOpen | TTextPart String | TCodeOpen | TCodeClose | TTextClose | TMark Int | TOpenParen | TCloseParen | TOpenBracket | TCloseBracket | TNewLine | TComment | TBad | TOpen | TNext | TCut | TClose
 
 type Token = tok_kind: TokKind, tok_span: Span
 
@@ -44,6 +46,13 @@ type InText = PieceOfText String | CodeOfText | EndOfText | NotOfText
 -- layout, the cursor and the parser ask them and keep no list of kinds of their own, so a new kind
 -- is placed once in each. Each answers by its match alone and makes nothing: the parser asks them
 -- of a token many times.
+-- The closer of each group: `(` `)`, `[` `]`, the code of a text and its end.
+fn :: closes kind TokKind TokKind => Bool
+      closes kind TOpenParen TCloseParen =  True
+      closes kind TOpenBracket TCloseBracket =  True
+      closes kind TCodeOpen TCodeClose =  True
+      closes kind _ _ =  False
+
 fn :: nest of TokKind => Nest
       nest of k =  k ->
         | TWord => Flat
@@ -67,6 +76,7 @@ fn :: nest of TokKind => Nest
         | TBad => Flat
         | TOpen => OpensPart
         | TNext => NextPart
+        | TCut => NextPart
         | TClose => ClosesPart
 
 fn :: line part of TokKind => LinePart
@@ -92,6 +102,7 @@ fn :: line part of TokKind => LinePart
         | TBad => Code
         | TOpen => Code
         | TNext => Code
+        | TCut => Code
         | TClose => Code
 
 fn :: mark row of TokKind => Maybe Int
@@ -117,6 +128,7 @@ fn :: mark row of TokKind => Maybe Int
         | TBad => Nothing
         | TOpen => Nothing
         | TNext => Nothing
+        | TCut => Nothing
         | TClose => Nothing
 
 fn :: text part of TokKind => InText
@@ -142,4 +154,5 @@ fn :: text part of TokKind => InText
         | TBad => NotOfText
         | TOpen => NotOfText
         | TNext => NotOfText
+        | TCut => NotOfText
         | TClose => NotOfText

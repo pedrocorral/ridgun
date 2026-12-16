@@ -871,7 +871,8 @@ fn :: text pieces [STextPart] String => Maybe String
 fn :: not a pattern Span String Binding => Out Bound
       not a pattern at what b =  faults [error at ErrSyntax at "" "{what} stands where a pattern stands: a pattern is a word, `_`, a literal, a constructor and its parts, a tuple, a list, or `head : rest`"] (Bound (NPat at PError) b)
 
--- The patterns of a list written whole (`[a, b]`): each a head, the empty list last.
+-- The patterns of a list written whole (`[a, b]`), which is no pattern and is said where it is read: each
+-- a head, the empty list last, so that its names are bound as written and nothing after it is said.
 fn :: list pattern Span [NPat] => NPat
       list pattern at [] =  NPat at PEmpty
       list pattern at (p:ps) =  NPat at (PCons p (list pattern at ps))

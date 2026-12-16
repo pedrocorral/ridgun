@@ -111,6 +111,9 @@ fn :: word at String Int Int [String] => [String]
 
 fn :: flat words [String] Int [Joined String] => [Joined String]
       flat words [] _ acc =  list reverse acc
+      flat words (w:(t:ws)) k acc =  (operator spelled w) ->
+        | Some o and (op_join o) == JoinTyped => flat words ws (k + 2) ([Suffix o (Span (File 1) k k) (v => "(" + v + " " + w + " " + t + ")")] :: acc)
+        | otherwise => flat words ([t] :: ws) (k + 1) ([flat word w (Span (File 1) k k)] :: acc)
       flat words (w:ws) k acc =  flat words ws (k + 1) ([flat word w (Span (File 1) k k)] :: acc)
 
 fn :: flat word String Span => Joined String
@@ -123,6 +126,7 @@ fn :: joint text (Joint String) => String
       joint text (Applied o _ []) =  "(" + (op_spelling o) + ")"
       joint text (Applied o _ (x:[])) =  "(" + (op_spelling o) + " " + (joint text x) + ")"
       joint text (Applied o _ (x:y:_)) =  "(" + (joint text x) + " " + (op_spelling o) + " " + (joint text y) + ")"
+      joint text (Suffixed f x) =  f (joint text x)
       joint text (Missing _) =  "?"
 
 fn :: joined text String => String
@@ -140,6 +144,10 @@ fn :: one join (String, String) String => Int
 
 fn :: e1 => Int
       e1 =  joins [("a + b * c", "(a + (b * c))"), ("a * b + c", "((a * b) + c)"), ("a == b + c", "(a == (b + c))"), ("a == 1 and b == 2", "((a == 1) and (b == 2))"), ("a + b shl c", "(a + (b shl c))")] "e1 a higher level joins first, marks and words of one table"
+
+-- `as` and its type after an operand: a suffix at the level of the products, joined from the left.
+fn :: e17 => Int
+      e17 =  joins [("a * b as U8 + c", "(((a * b) as U8) + c)"), ("a + b as U8", "(a + (b as U8))"), ("a as U8 as U16", "((a as U8) as U16)"), ("a as U8 * b", "((a as U8) * b)")] "e17 a suffix takes the operand of its level"
 
 fn :: e2 => Int
       e2 =  joins [("a - b - c", "((a - b) - c)"), ("a : b : c", "(a : (b : c))"), ("a + b : c + d", "((a + b) : (c + d))"), ("a or b or c", "((a or b) or c)")] "e2 left-joining operators join from the left, right-joining from the right, beside a left one of their level"
@@ -413,6 +421,7 @@ fn :: spelling at Int => String
 fn :: operands of (Joint String) => Int
       operands of (One _) =  1
       operands of (Applied _ _ xs) =  xs fold (acc x => acc + (operands of x)) 0
+      operands of (Suffixed _ x) =  operands of x
       operands of (Missing _) =  0
 
 -- ── signed numbers ──────────────────────────────────────────
@@ -437,6 +446,6 @@ fn :: main => ()
       main =  (cli args) ->
         | (_:n:_) => echo "{operands of (value (join operators (many joined 0 (str to int n) []) (Span (File 1) 0 0)))}"
         | otherwise =>
-          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16
+          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17
           | fails == 0 => echo "[PASS] test reader"
           | otherwise => echo "[FAIL] test reader: {fails}"

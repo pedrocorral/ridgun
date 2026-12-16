@@ -45,6 +45,7 @@ fn :: shown token String Token => String
       shown token src t =  (tok_kind t) ->
         | TOpen => "{{"
         | TNext => ";"
+        | TCut => "%"
         | TClose => "}"
         | TNewLine => "/"
         | TComment => "#"
@@ -115,7 +116,7 @@ fn :: unit checks => ()
         e7 = same (shown "fn :: gs Int => Int\n      gs n =\n        m = n\n        | m > 0 => 1\n        | otherwise => 0\n") "{{ fn :: gs Int => Int / {{ gs n = / {{ m = n / ; {{ | m > 0 => 1 / ; | otherwise => 0 } } } } /" "guards after the lines of a block (FR-COMP-041 point 8)"
         e8 = same (shown "fn :: z => Int\n      z =\n        1\n\n-- c\nfn :: zz => Int\n") "{{ fn :: z => Int / {{ z = / {{ 1 } } / / # / ; fn :: zz => Int } /" "the breaks and comments before a line come after its closes"
         e9 = same (shown "fn :: t => Int\n\tt =  1\n        t =  2\n") "{{ fn :: t => Int / {{ t = 1 / ; t = 2 } } /" "a tab and eight spaces are one column"
-        e10 = same (shown "fn :: ls => [Int]\n      ls =  [1,\n  2]\n") "{{ fn :: ls => [ Int ] / {{ ls = [ 1 , / 2 ] } } /" "inside a group the columns open nothing"
+        e10 = same (shown "fn :: ls => [Int]\n      ls =  [1,\n  2]\n") "{{ fn :: ls => [ Int ] / {{ ls = [ 1 , / % 2 ] } } /" "inside a group the columns open nothing; a line after a plain line is its next line, where the grammar says the group not closed (FR-COMP-041 point 10)"
         e11 = same (shown "fn :: m [Int] => [Int]\n      m xs =  xs map (x =>\n        | x > 0 => 1\n        | otherwise => 0)\n") "{{ fn :: m [ Int ] => [ Int ] / {{ m xs = xs map ( x => / {{ {{ | x > 0 => 1 / ; | otherwise => 0 } } ) } } /" "a list of `|` inside a lambda inside a group"
         e12 = no errs "fn :: s Int => Int\n      s n =\n        | n < 0 => 0\n        | otherwise => 1\n" "a right layout says nothing"
         e13 = err is "fn :: r Int => Int\n      r n =  | n > 0 => 1 |.\n" "`|.` is not part of the language: delete it (the column of the line after a list of options ends it)" "`|.` written"
@@ -130,7 +131,13 @@ fn :: unit checks => ()
         e23 = err is "fn :: o [Int] => [Int]\n      o xs =  xs map (x =>\n      x)\n" "the line after one that ends with `=`, `=>`, `->` or `do` is its body: it starts further right than that line, which is at column 6: this one is at column 6" "inside a group, a body line not further right"
         e24 = same (shown "fn :: main => ()\n      main =\n        ag = agent (make point)\n        send 3 to ag\n        | ready => echo (describe (try receive from ag))\n        | otherwise => ()\n") "{{ fn :: main => ( ) / {{ main = / {{ ag = agent ( make point ) / ; send 3 to ag / ; {{ | ready => echo ( describe ( try receive from ag ) ) / ; | otherwise => ( ) } } } } /" "a program with agents"
         e21 = same (shown "fn :: d => Int\n      d =\n        with timeout 100 do\n          1\n        2\n") "{{ fn :: d => Int / {{ d = / {{ with timeout 100 do / {{ 1 } / ; 2 } } } /" "`do` at the end of a line asks for a body (FR-COMP-007)"
-        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24)
+        e25 = same (shown "fn :: l => [String]\n      l =  [\"a\",\n        \"b\"]\n") "{{ fn :: l => [ String ] / {{ l = [ \" a \" , / % \" b \" ] } } /" "a list cut after a comma: the next line of the level, which the grammar says"
+        e26 = no errs "fn :: s Int => Int\n      s n =  (n +\n        1)\n" "a group goes on after an operator that waits for its right operand"
+        e27 = no errs "fn :: p Int => Int\n      p n =  (n\n        -> low)\n" "a group goes on before a line that starts with the pipe"
+        e28 = same (shown "fn :: q Int => Int\n      q n =  (n\n        )\n") "{{ fn :: q Int => Int / {{ q n = ( n / % ) } } /" "a closer alone on the next line after a plain line"
+        e29 = same (shown "fn :: m => [Int]\n      m =  [(1]\nfn :: g => Int\n      g =  1\n") "{{ fn :: m => [ Int ] / {{ m = [ ( 1 ] } / ; fn :: g => Int / {{ g = 1 } } /" "a closer ends the group of its kind and the group left open inside it: the next item is placed as written"
+        e30 = same (shown "fn :: m => Int\n      m =  (1]\nfn :: g => Int\n      g =  1\n") "{{ fn :: m => Int / {{ m = ( 1 ] / % fn :: g => Int / % g = 1 } } /" "a closer of no open group of its kind closes none"
+        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30)
 
 fn :: report Int => ()
       report 0 =  echo "[PASS] test layout"
