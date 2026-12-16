@@ -1510,3 +1510,60 @@ fn :: fuse blocks placed RFnDef => RFnDef
 fn :: fuse late fns [RFnDef] => [RFnDef]
       fuse late fns fns =  fns map (f => fuse late fn f)
 
+-- A read of every element along one axis, `a_k`, as the reading of names spells it, so that the
+-- fusion tells it from a plain name (`one letter sub`): `a__S__k`.
+fn :: one letter spelled String String => String
+      one letter spelled base letter =  base + "__S__" + letter
+
+-- ── Operators between reads of elements (the reading of names, `rd combine` of resolve) ──
+-- `+`, `*` and the other element-wise operators between reads of elements are one fused node, or
+-- `EHadamard` where the subscripts do not fit one loop; `@` between two reads with subscripts is
+-- `EEinsum`. The reading of names and adapter A2 build them; 08 deletes them with A2 at step 3.
+fn :: build hadamard node RBinOp (String, String) (String, String) => RExpr
+      build hadamard node bop (b1, s1) (b2, s2) =
+        EHadamard bop (EVar b1) s1 (EVar b2) s2
+
+fn :: build hadamard chain r RBinOp RExpr String (String, String) => RExpr
+      build hadamard chain r bop left s1 (b2, s2) =
+        EHadamard bop left s1 (EVar b2) s2
+
+fn :: build hadamard chain l RBinOp (String, String) RExpr String => RExpr
+      build hadamard chain l bop (b1, s1) right s2 =
+        EHadamard bop (EVar b1) s1 right s2
+
+fn :: make add or hadamard RBinOp RExpr RExpr => RExpr
+      make add or hadamard bop left right =
+        | can fuse bop left right => fuse join bop (fuse operand left) (fuse operand right)
+        | otherwise => (left, right) ->
+          | ((EVar v1), (EVar v2)) and (is hadamard bop bop) and (is subscript ident v1) and (is subscript ident v2) => build hadamard node bop (split subscript v1) (split subscript v2)
+          | ((EHadamard b1 l1 s1 r1 s2), (EVar v2)) and (is hadamard bop bop) and (is subscript ident v2) => build hadamard chain r bop (EHadamard b1 l1 s1 r1 s2) s1 (split subscript v2)
+          | ((EVar v1), (EHadamard b2 l2 s2 r2 s3)) and (is hadamard bop bop) and (is subscript ident v1) => build hadamard chain l bop (split subscript v1) (EHadamard b2 l2 s2 r2 s3) s2
+          | otherwise => EBin bop left right
+
+
+fn :: append einsum term [RExpr] [String] (String, String) => RExpr
+      append einsum term es subs (b2, s2) =
+        EEinsum (es :: [EVar b2]) (subs :: [s2])
+
+fn :: build einsum pair (String, String) (String, String) => RExpr
+      build einsum pair (b1, s1)         (b2, s2)         =
+        EEinsum [EVar b1, EVar b2] [s1, s2]
+
+fn :: make matmul or einsum RExpr RExpr => RExpr
+      make matmul or einsum left right =  (left, einsum operand left, einsum operand right) ->
+        | ((EEinsum es subs), _, (b2, s2)) and b2 != "" => append einsum term es subs (b2, s2)
+        | (_, (b1, s1), (b2, s2)) and b1 != "" and b2 != "" => build einsum pair (b1, s1) (b2, s2)
+        | otherwise => EBin OpMatMul left right
+
+-- An operand of `@` written with a subscript gives its indices (docs/lang/spec.md, tensor contraction:
+-- the subscript indices on each operand define the contraction), in either spelling the names have by
+-- then: `a_ij`, `A_pq` (`is subscript ident`), and `a_k`, one index letter after a tensor in scope,
+-- which the reading of names spelled `a__S__k` (`one letter read at`). `M_ij @ V_j`, a product of a
+-- matrix and a vector, read `V_j` as each element of `V` and was refused. ("", "") for any other
+-- operand.
+fn :: einsum operand RExpr => String String
+      einsum operand (EVar v) =
+        | is subscript ident v => split subscript v
+        | (one letter sub v) > 0 => (str slice v 0 (one letter sub v), str slice v ((str len v) - 1) (str len v))
+        | otherwise => ("", "")
+      einsum operand _ =  ("", "")

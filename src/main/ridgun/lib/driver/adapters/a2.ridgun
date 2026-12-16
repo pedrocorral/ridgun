@@ -27,6 +27,7 @@ import front.meaning.sigs
 import front.meaning.core
 import front.meaning.compose
 import front.meaning.alternatives
+import front.meaning.fusing
 
 -- What A2 reads: the rows, the signatures of 3d and the type each part belongs to, the text of each
 -- file by its number, the files of the libraries, the rows a text with code is built of.
@@ -44,7 +45,8 @@ type Lifted = lifted_fns: [RFnDef], lifted_next: Int
 -- The functions of the program's own files and the functions of the libraries they reach, the files
 -- in the order the old reader put them (`ordered files`), the functions of a file in the order of
 -- the rows; then those made of their lambdas in the order they were made; the types of its own
--- files.
+-- files. The loops of the element-wise expressions are made last by the fusion of the old reader
+-- (`fuse late fns`, run on its tree after names were read; 08 deletes it with A2 at step 3).
 fn :: old program of Rows Signed [NFn] [Loaded] => RProgram
       old program of r sd fs ls =
         o0 = Old r (signed_rows sd) (signed_owners sd) (signed_members sd) (file texts ls MapEmpty) (lib files ls MapEmpty) (text syms r) MapEmpty
@@ -57,7 +59,7 @@ fn :: old program of Rows Signed [NFn] [Loaded] => RProgram
           | Some order =>
             groups = kept fold (acc f => key map put acc (fn file f) ([f] :: (fns of file acc (fn file f)))) MapEmpty
             defs, lf = old fns o (fns by file (list reverse order) groups []) [] (Lifted [] 0)
-            Program (defs :: (list reverse (lifted_fns lf))) (old types o (rows_next r)) [] []
+            Program (fuse late fns (defs :: (list reverse (lifted_fns lf)))) (old types o (rows_next r)) [] []
           | Nothing => Program [] [] [] [Fault ErrSyntax "" "internal error of adapter A2: the walk of the graph of files broke its rule"]
 
 -- The files, each after the files it imports, the imports of a file in the order written, from the
@@ -711,8 +713,11 @@ fn :: old not [RExpr] => RExpr
       old not (x:[]) =  ENot x
       old not xs =  ECall "not" xs
 
+-- An operator between two values as the old reading of names joined them (`rd combine`): `@` by
+-- `make matmul or einsum`, any other by `make add or hadamard` (reads of elements fused).
 fn :: old binop RBinOp [RExpr] => RExpr
-      old binop op (a:b:[]) =  EBin op a b
+      old binop OpMatMul (a:b:[]) =  make matmul or einsum a b
+      old binop op (a:b:[]) =  make add or hadamard op a b
       old binop _ xs =  EError (Fault ErrSyntax "" "an operator of two operands given {list len xs}")
 
 -- `a : xs`, a list of the head `a` and the rest `xs`, as the old reading writes it (`head joined`).
@@ -738,13 +743,15 @@ fn :: row form Old Callee => RowForm
       row form o c =  AsCall (callee name o c)
 
 -- A row by its spelling, as the old reader reads a call (`mark binop`): a row of the registry by the
--- spelling of the registry, a row of a source by its name, so that an operator a program declares
--- (`op :: Complex + Complex`) is that operator. The rows a name reads among (`CallAmong`) share its
--- spelling: the first gives the form.
+-- spelling of the registry; a row of a source by its name, an operator only where its template is
+-- one (`op :: Complex + Complex`), so that a function a program names like an operator
+-- (`fn :: shr Int Int`) is called. The rows a name reads among (`CallAmong`) share its spelling: the
+-- first gives the form.
 fn :: decl form Old Sym Decl => RowForm
       decl form o s d =  (decl_written d) ->
         | WrittenRow w => ctor form d (spelled form w)
-        | otherwise => ctor form d (spelled form (old fn name o s))
+        | _ and is operator template (decl_words d) => ctor form d (spelled form (old fn name o s))
+        | otherwise => ctor form d (spelled call (old fn name o s))
 
 -- A constructor is called as a constructor (`old ctor value`).
 fn :: ctor form Decl RowForm => RowForm
@@ -859,27 +866,99 @@ fn :: bind name Here NPat => String
 -- makes it (`typed tensor made`); a literal, its parts.
 fn :: old tensor Old Here TensorForm [NExpr] Lifted => RExpr Lifted
       old tensor o h (TensorZeros _ e) es lf =  items made (old exprs o h es [] lf) (xs => typed tensor made (old elem o MapEmpty e) xs)
-      old tensor o h (TensorLiteral _ _) es lf =  items made (old exprs o h es [] lf) ETensor
+      old tensor o h (TensorLiteral _ ds) es lf =  items made (old exprs o h es [] lf) (xs => ETensor (rows nested xs (list drop ds 1)))
 
--- A tensor read at an index on each axis.
+-- The values of a literal as the old reader kept them, as written: for a literal of several axes a
+-- list for each item of the first axis, nested as the axes after it (`[[1, 2], [3, 4]]`); stage 4
+-- gives them in one row with the size of each axis.
+fn :: rows nested [RExpr] [Int] => [RExpr]
+      rows nested xs [] =  xs
+      rows nested xs (d:ds) =  chunked (rows nested xs ds) d
+
+-- The items in lists of `d`, in their order.
+fn :: chunked [RExpr] Int => [RExpr]
+      chunked [] _ =  []
+      chunked xs d =  [EList (list take xs d)] :: (chunked (list drop xs d) d)
+
+-- A tensor read along its axes as the old reader wrote it, before its loops were made (`fuse late
+-- fns` makes them, `old program of`): an index on each axis, `EIndex`; a letter on each axis, the
+-- name the old reader gave the read (`subscript name`); a row or a column at an index, its form.
 fn :: old read Old Here NExpr [NAxis] Lifted => RExpr Lifted
       old read o h t axes lf =
         x, lf1 = old expr o h t lf
-        (axis values axes []) ->
-          | Some is =>
-            ys, lf2 = old exprs o h is [] lf1
-            (EIndex x ys, lf2)
-          | Nothing => (EError (Fault ErrSyntax "" "a tensor read along a kept axis is not yet given to the old tree"), lf1)
+        read shaped o h x (axis values axes []) (axes lettered axes "") (line at axes) lf1
 
--- A tensor written at an index on each axis, a local by its name.
+-- A read by the way its axes are taken: indices, letters, or a row or a column.
+fn :: read shaped Old Here RExpr (Maybe [NExpr]) (Maybe String) (Maybe TensorLine) Lifted => RExpr Lifted
+      read shaped o h x (Some is) _ _ lf =  items made (old exprs o h is [] lf) (ys => EIndex x ys)
+      read shaped _ _ (EVar w) Nothing (Some ls) _ lf =  (EVar (subscript name w ls), lf)
+      read shaped o h x Nothing _ (Some n) lf =  items made (old exprs o h [line index n] [] lf) (ys => EForm (line read n) ([x] :: ys))
+      read shaped _ _ _ _ _ _ lf =  (EError (Fault ErrSyntax "" "a tensor read along a kept axis that is neither a letter on each axis nor a row or a column is not yet given to the old tree"), lf)
+
+-- A tensor written along its axes, a local by its name: at an index on each axis, `EIndexAssign`;
+-- with a letter on each axis, the write of every element (`FInto`); a row or a column, its form.
 fn :: old write Old Here NExpr [NAxis] NExpr Lifted => RExpr Lifted
-      old write o h (NExpr _ _ (NVar l)) axes v lf =  (axis values axes []) ->
-        | Some is =>
-          ys, lf1 = old exprs o h is [] lf
-          y, lf2 = old expr o h v lf1
-          (EIndexAssign (local name h l) ys y, lf2)
-        | Nothing => (EError (Fault ErrSyntax "" "a tensor written along a kept axis is not yet given to the old tree"), lf)
+      old write o h (NExpr _ _ (NVar l)) axes v lf =
+        y, lf1 = old expr o h v lf
+        write shaped o h (local name h l) y (axis values axes []) (axes lettered axes "") (line at axes) lf1
       old write _ _ _ _ _ lf =  (EError (Fault ErrSyntax "" "a tensor written that is no local is not yet given to the old tree"), lf)
+
+-- A write by the way its axes are taken: indices, letters, or a row or a column.
+fn :: write shaped Old Here String RExpr (Maybe [NExpr]) (Maybe String) (Maybe TensorLine) Lifted => RExpr Lifted
+      write shaped o h w y (Some is) _ _ lf =  items made (old exprs o h is [] lf) (ys => EIndexAssign w ys y)
+      write shaped _ _ w y Nothing (Some ls) _ lf =  (EForm (FInto ls) [EVar w, y], lf)
+      write shaped o h w y Nothing _ (Some n) lf =  items made (old exprs o h [line index n] [] lf) (ys => EForm (line write n) ([EVar w] :: ys :: [y]))
+      write shaped _ _ _ _ _ _ _ lf =  (EError (Fault ErrSyntax "" "a tensor written along a kept axis that is neither a letter on each axis nor a row or a column is not yet given to the old tree"), lf)
+
+-- The letters of a read or a write with a letter on each axis (`a_ij`), in their order; nothing
+-- when an axis is taken another way.
+fn :: axes lettered [NAxis] String => Maybe String
+      axes lettered [] ls =
+        | ls == "" => Nothing
+        | otherwise => Some ls
+      axes lettered ((AxisKept (Some k) Nothing):axes) ls =  (nth letter (axis letters) k) ->
+        | Some l => axes lettered axes (ls + l)
+        | Nothing => Nothing
+      axes lettered _ _ =  Nothing
+
+-- The letter of axis `k`.
+fn :: nth letter [String] Int => Maybe String
+      nth letter [] _ =  Nothing
+      nth letter (l:ls) k =
+        | k == 0 => Some l
+        | otherwise => nth letter ls (k - 1)
+
+-- The name the old reader gave a read of elements: for one letter the spelling of the reading of
+-- names (`one letter spelled`), for more the name written (`a_ij`), as the old fusion reads them
+-- (`one letter sub`, `is subscript ident`).
+fn :: subscript name String String => String
+      subscript name w ls =
+        | (str len ls) == 1 => one letter spelled w ls
+        | otherwise => w + "_" + ls
+
+-- A row or a column of a matrix at an index (`m_(r,)`, `m_(,c)`).
+type TensorLine = RowAt NExpr | ColumnAt NExpr
+
+-- The row or the column a read or a write takes, when it takes one.
+fn :: line at [NAxis] => Maybe TensorLine
+      line at ((AxisAt e):(AxisKept Nothing Nothing):[]) =  Some (RowAt e)
+      line at ((AxisKept Nothing Nothing):(AxisAt e):[]) =  Some (ColumnAt e)
+      line at _ =  Nothing
+
+-- The index of the row or of the column.
+fn :: line index TensorLine => NExpr
+      line index (RowAt e) =  e
+      line index (ColumnAt e) =  e
+
+-- The form that reads a row or a column.
+fn :: line read TensorLine => RForm
+      line read (RowAt _) =  FRowSlice
+      line read (ColumnAt _) =  FColSlice
+
+-- The form that writes a row or a column.
+fn :: line write TensorLine => RForm
+      line write (RowAt _) =  FSetRow
+      line write (ColumnAt _) =  FSetCol
 
 -- The index of each axis, when every axis is taken at one.
 fn :: axis values [NAxis] [NExpr] => Maybe [NExpr]
@@ -910,7 +989,7 @@ fn :: old block Old Here NExpr [RStmt] Lifted => RExpr Lifted
         | NLet _ v rest =>
           x, lf1 = old expr o h v lf
           old block o h rest ([StmtExpr (EError (Fault ErrSyntax "" "a let of a pattern is not yet given to the old tree")), StmtExpr x] :: acc) lf1
-        | NThen (NExpr _ _ (NWrite (NExpr _ _ (NVar l)) axes v)) rest and (axis values axes []) != Nothing =>
+        | NThen (NExpr _ _ (NWrite (NExpr _ _ (NVar l)) axes v)) rest =>
           w, lf1 = old write o h (NExpr (nx_at e) 0 (NVar l)) axes v lf
           old block o h rest ([write stmt w] :: acc) lf1
         | NLetMut l v rest =>

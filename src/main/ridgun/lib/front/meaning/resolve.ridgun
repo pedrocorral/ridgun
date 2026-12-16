@@ -595,7 +595,7 @@ fn :: bind spelling String (KeyMap String Bool) (KeyMap String Bool) => String
 fn :: encode ident underscores String (KeyMap String Bool) (KeyMap String Bool) => String
       encode ident underscores v locals fn_names =
         | name set has locals v => v
-        | (one letter read at v locals fn_names) > 0 => (str slice v 0 (one letter read at v locals fn_names)) + "__S__" + (str slice v ((str len v) - 1) (str len v))
+        | (one letter read at v locals fn_names) > 0 => one letter spelled (str slice v 0 (one letter read at v locals fn_names)) (str slice v ((str len v) - 1) (str len v))
         | not (should encode ident underscores v locals fn_names) => v
         | str contains v "." =>
           (ident mod prefix v) + "." + (encode literal underscores (ident base name v))

@@ -1,0 +1,50 @@
+-- @tests TS-COMP-031
+-- aspect: result, targets, neighbours
+-- case: reads of elements joined by operators, a sum of them, a write of every element, a row and a column read and written, a read and a write at element-wise indices, a product of reads with subscripts and a literal of two axes give the values they gave when the old reader read them; each back end gives the same values
+-- source: FR-COMP-031; FR-COMP-010; the forms adapter A2 writes as the old reading (1.1.68.125)
+-- expect-output:
+--   Tensor(shape=[3], data=[7, 11, 15])
+--   33
+--   Tensor(shape=[3], data=[2, 4, 6])
+--   Tensor(shape=[2], data=[2, 5])
+--   Tensor(shape=[2, 3], data=[1, 2, 3, 1, 2, 3])
+--   Tensor(shape=[3], data=[3, 1, 2])
+--   Tensor(shape=[2], data=[3, 7])
+
+fn :: mixed Tensor[Int * 3] Tensor[Int * 3] Tensor[Int * 3] Int => Tensor[Int * 3]
+      mixed a b c k =  (a_i + b_i) * c_i + k
+
+fn :: doubled Tensor[Int * 3] Tensor[Int * 3] => Tensor[Int * 3]
+      doubled a out =
+        out_i = a_i * 2
+        out
+
+fn :: column Tensor[Int * 2 * 3] => Tensor[Int * 2]
+      column m =  m_(,1)
+
+fn :: rows Tensor[Int * 2 * 3] Tensor[Int * 3] => Tensor[Int * 2 * 3]
+      rows m v =
+        m_(0,) = v
+        m_(1,) = m_(0,)
+        m
+
+fn :: picked Tensor[Int * 3] Tensor[Int * 3] => Tensor[Int * 3]
+      picked t k =  t_(k_i)
+
+fn :: product Tensor[Int * 2 * 2] Tensor[Int * 2] => Tensor[Int * 2]
+      product m v =  m_ij @ v_j
+
+fn :: main => ()
+      main =
+        a = Tensor [1, 2, 3]
+        b = Tensor [2, 3, 4]
+        c = Tensor [2, 2, 2]
+        echo (mixed a b c 1)
+        s = mixed a b c 1
+        echo (tensor sum s_i)
+        echo (doubled a Tensor[Int * 3])
+        m = Tensor [[1, 2, 3], [4, 5, 6]]
+        echo (column m)
+        echo (rows Tensor[Int * 2 * 3] a)
+        echo (picked a (Tensor [2, 0, 1]))
+        echo (product (Tensor [[1, 2], [3, 4]]) (Tensor [1, 1]))

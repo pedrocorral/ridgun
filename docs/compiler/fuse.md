@@ -330,6 +330,20 @@ The source has no new heading after `fuse rep final arg`: the rows that follow (
 | `fuse late fns` | 1576 | Applies `fuse late fn` to each function. | Walks every function of the list. |
 | `fuse late fn` | 1564 | Applies the late fusion to the clauses, then `fuse blocks fn`. | |
 
+### Operators between reads of elements (the reading of names)
+
+| Function | Line | What it does | Cost |
+|---|---|---|---|
+| `one letter spelled` | 1515 | A read of every element along one axis as the reading of names spells it (`a__S__k`), for `resolve` and adapter A2: one home for the spelling the fusion reads (`one letter sub`). | 1.1.68.125 |
+| `build hadamard node` | 1522 | Builds `EHadamard` from two (base, subscripts) pairs. | |
+| `build hadamard chain r` | 1526 | Builds `EHadamard` with a node on the left and a subscript name on the right. | |
+| `build hadamard chain l` | 1530 | Builds `EHadamard` with a subscript name on the left and a node on the right. | |
+| `make add or hadamard` | 1534 | Builds the node of a binary operator: a fused node when `can fuse`; an `EHadamard` when both sides are subscript names, or one side is an `EHadamard` and the other a subscript name, and the operator is element-wise; else `EBin`. | `can fuse` then `fuse join`: the join is built twice. |
+| `append einsum term` | 1544 | Adds one tensor and its subscripts to an `EEinsum`. | Append onto both lists. |
+| `build einsum pair` | 1548 | Builds `EEinsum` of two tensors. | |
+| `make matmul or einsum` | 1552 | `@` between two subscript names builds `EEinsum`; an `EEinsum` followed by a subscript name gets one more term; else `EBin OpMatMul`. | |
+| `einsum operand` | 1564 | The base and the indices of an operand of `@`: `a_ij`, `A_pq` (`is subscript ident`) or `a__S__k`, the spelling of a one-letter read (`one letter sub`); ("", "") for any other. `make matmul or einsum` takes both; up to 1.1.36 only the first, and `m_ij @ v_j` was refused (1.1.37, FINDINGS A114). | |
+
 
 ## check.ridgun
 

@@ -42,7 +42,6 @@ Tests and splits names that carry tensor subscripts after one underscore.
 | `starts its declaration` | 482 | lexer: the first word of a line that declares with it: `import` on an import line (`LineImport`), `type` before a capital, at column 0 or after `expand` or `opaque` and any blanks (`type may start after`), `fn`, `op`, `hardware` before `::`. The words of a line are split at any number of spaces and tabs (`line second word`, `line blanks end`); `line decl kind` gives an `RLineKind` (`LineBody`, `LineFn`, `LineDecl`, `LineModule`, `LineSig`, `LineImport`). Up to 1.1.68 the kind was a number (0, 2 to 6) and the words were cut at one space | |
 | `is keyword everywhere` | 462 | lexer: `not`, `and`, `or`, `xor`, `otherwise`, `mut`: the keywords that never name anything (1.1.37, docs/lang/spec.md). | |
 | `binder word message` | 472 | lexer: what is said of a token where a name is bound that is no name, one text for patterns, the left of `=`, lambda parameters and fields (1.1.37). | |
-| `einsum operand` | 1598 | The base and the indices of an operand of `@`: `a_ij`, `A_pq` (`is subscript ident`) or `a__S__k`, the spelling of a one-letter read (`one letter sub`); ("", "") for any other. `make matmul or einsum` takes both; up to 1.1.36 only the first, and `m_ij @ v_j` was refused (1.1.37, FINDINGS A114). | |
 | `keyword word` | 7143 | A keyword in lower-case letters, which may be a word of a declared name: the lexer gives this token for its text (`classify word`). `op header word` and `token word` read it; up to 1.1.36 `token word` had a list of its own (1.1.37, FINDINGS E21, E22). | |
 | `written at` | 1831 | An operand that the reading gives as one item, with the tokens where it is written: a spine of that item; a spine stays as it is. For a stage of a pipe and the value of `a, b, c = e` (1.1.37, FINDINGS A100). | |
 | `pipe into name form` | 1837 | A statement `e -> v` whose last stage is one name: the name itself, as the readers of statements bind or call it (`pipe target may bind`). Used by `finish expr stmt` and `parse pipe where target` (1.1.37). | |
@@ -222,13 +221,6 @@ The source has no new heading after `fuse rep final arg`: the rows that follow (
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `make add or hadamard` | 1568 | Builds the node of a binary operator: a fused node when `can fuse`; an `EHadamard` when both sides are subscript names, or one side is an `EHadamard` and the other a subscript name, and the operator is element-wise; else `EBin`. | `can fuse` then `fuse join`: the join is built twice. |
-| `build hadamard node` | 1556 | Builds `EHadamard` from two (base, subscripts) pairs. | |
-| `build hadamard chain r` | 1560 | Builds `EHadamard` with a node on the left and a subscript name on the right. | |
-| `build hadamard chain l` | 1564 | Builds `EHadamard` with a subscript name on the left and a node on the right. | |
-| `make matmul or einsum` | 1586 | `@` between two subscript names builds `EEinsum`; an `EEinsum` followed by a subscript name gets one more term; else `EBin OpMatMul`. | |
-| `append einsum term` | 1578 | Adds one tensor and its subscripts to an `EEinsum`. | Append onto both lists. |
-| `build einsum pair` | 1582 | Builds `EEinsum` of two tensors. | |
 | `parse add expr` | 1509 | Parses a multiplicative expression and then the additive loop. | |
 | `parse add loop` | 1494 | Reads `+`, `-`, `::` (`OpConcat`) and the next multiplicative expression, left to right; newlines after the operator are skipped. `:` reads the whole additive expression on its right and gives it to `parse colon combine`. | Tail calls through `parse add combine`, except the `:` clause, which waits. |
 | `parse colon combine` | 1486 | `x : [a, b]` gives the list with `x` in front; `x : ([a] :: t)` puts `x` in front of the list part; anything else gives `[x] :: right` as an `OpConcat` node. | Prepend: `[left] :: elems`. Runs after the recursive `parse add expr` returns. Depth: the number of `:` in a row. |
