@@ -1254,12 +1254,21 @@ fn :: taken by name Lead NExpr [Part] [Item] Env => Out Segment
       taken by name (ByName r) v parts items env =  read lead (ByName r) (Lookup (env_trie env) AnyOwner) (InN v) parts items env -> then (s => chained s env)
       taken by name _ v parts items _ =  plain (Segment v parts items)
 
--- A named head: a call of the declarations its reading ends on, by the tiers, with its fills read.
+-- A named head: a call of the declarations its reading ends on, by the tiers, with its fills read;
+-- with no fill and holes left open, the name given as a value.
 fn :: read call Reading Lookup Part [Part] Env => Out NExpr
       read call r lk p ps env =
         at = parts span p ps (next r)
         placed = parts placed p ps (next r)
-        lookup callee lk env (end r) [IsFn, IsCtor, IsField] at -> then (c => (fills r) each (f => read fill f (lookup_trie lk) placed at env) -> gather -> then (ops => made call at c ops env))
+        lookup callee lk env (end r) [IsFn, IsCtor, IsField] at -> then (c => (fills r) each (f => read fill f (lookup_trie lk) placed at env) -> gather -> then (ops => made or whole at c ops (unwritten r) env))
+
+-- The call of a name with the operands written; with none and `k` holes open, the name as a value,
+-- as a name written whole in a hole is (`whole of`, design 10 §1).
+fn :: made or whole Span Callee [NExpr] Int Env => Out NExpr
+      made or whole at c [] k env =
+        | k > 0 => whole of at c k env
+        | otherwise => made call at c [] env
+      made or whole at c ops _ env =  made call at c ops env
 
 -- The place where the hole that takes the rest starts, if the reading has one.
 fn :: rest fill [Fill] => Maybe Int

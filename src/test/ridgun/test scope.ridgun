@@ -89,7 +89,7 @@ fn :: first fn Rows [Slot] Int => Maybe Decl
 
 -- A reading as a line: the templates it ends on, its words, its fills, the item after it.
 fn :: reading line Trie Rows Reading => String
-      reading line t r (Reading e words fills next) =  (str join ((seen ends t e) map (p => end text r p)) " / ") + " w{words} [" + (str join (fills map (f => fill text r t f)) ", ") + "] next {next}"
+      reading line t r (Reading e words fills next _) =  (str join ((seen ends t e) map (p => end text r p)) " / ") + " w{words} [" + (str join (fills map (f => fill text r t f)) ", ") + "] next {next}"
 
 fn :: end text Rows Placed => String
       end text r p =  (decl at r (placed_sym p)) ->

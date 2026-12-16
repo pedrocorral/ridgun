@@ -1,0 +1,31 @@
+-- @tests TS-COMP-014
+-- aspect: result, targets, neighbours
+-- case: a declared function is a value when it stands alone (`k = double`), in parentheses (`(double)`, alone or in the hole of a call, as ADR-0031 rule 3 makes words in parentheses a whole name) and in a hole with nothing after it (`[1, 2] map double`); the values are called directly and through other functions; each back end gives the same values
+-- source: design 10 §1 (a name given as a value); FR-COMP-014 point 1 (a name at the head of its call takes the item after it, so a function given before an operand is written in parentheses); 1.1.68.112
+-- expect-output:
+--   2
+--   4
+--   [2, 4]
+--   12
+--   12
+--   14
+
+fn :: double Int => Int
+      double x =  x * 2
+
+fn :: apply (Int => Int) Int => Int
+      apply f x =  f x
+
+fn :: twice (Int => Int) Int => Int
+      twice f x =  f (f x)
+
+fn :: main => ()
+      main =
+        k = double
+        m = (double)
+        echo (k 1)
+        echo (m 2)
+        echo ([1, 2] map double)
+        echo (apply (double) 6)
+        echo (twice (double) 3)
+        echo (apply k 7)

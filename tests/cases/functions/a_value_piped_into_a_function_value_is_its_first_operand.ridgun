@@ -20,5 +20,5 @@ fn :: minus Int Int => Int
 
 fn :: main => ()
       main =
-        echo (apply minus 3) (apply at minus 20) (apply one (x => x * 5) 4) (9 -> (x => x + 1))
+        echo (apply (minus) 3) (apply at (minus) 20) (apply one (x => x * 5) 4) (9 -> (x => x + 1))
         echo (3 -> minus 10) (minus 3 10)

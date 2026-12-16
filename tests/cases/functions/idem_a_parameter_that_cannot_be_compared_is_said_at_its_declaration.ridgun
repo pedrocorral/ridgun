@@ -11,4 +11,4 @@ idem :: apply (Int => Int) Int => Int
         apply f n =  f n
 
 fn :: main => ()
-      main =  echo (apply inc 2)
+      main =  echo (apply (inc) 2)

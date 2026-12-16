@@ -23,6 +23,6 @@ fn :: compose (Int => Int) (Int => Int) Int => Int
 
 fn :: main => ()
       main =
-        echo (int to str (apply double 6))
-        echo ("apply twice: " + (int to str (twice inc 5)))
-        echo ("composed: " + (int to str (compose inc double 7)))
+        echo (int to str (apply (double) 6))
+        echo ("apply twice: " + (int to str (twice (inc) 5)))
+        echo ("composed: " + (int to str (compose (inc) (double) 7)))

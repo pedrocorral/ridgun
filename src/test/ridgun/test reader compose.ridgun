@@ -618,6 +618,18 @@ fn :: e29 => Int
         a + b + c + d + e
 
 -- Alternatives on a tuple written in place (FR-COMP-038 point 9).
+-- A name with its holes all open is the name given as a value, alone at the head of a row as in a
+-- hole (design 10 §1); in parentheses it is whole (ADR-0031 rule 3); without them a name at the
+-- head of its call takes the item after it (FR-COMP-014 point 1).
+fn :: e31 => Int
+      e31 =
+        on = "fn :: on (Int => Int) Int => Int\n      on f x =  f x\n"
+        a = same text (probe functions (on + "fn :: probe Int => Int\n      probe n =\n        k = double\n        k n\n")) "fn probe _ (l0) locals 3 = (match [ (var l0)^1] (arm l1 => (let l2 (ref double _)^3 (apply (var l2)^5 (var l1)^6)^4)^2))^0" "e31 a name alone at the head of a row is the name as a value"
+        b = same text (probe functions (on + "fn :: probe Int => Int\n      probe n =  on (double) n\n")) "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call on _ _ (ref double _)^3 (var l1)^4)^2))^0" "e31 a name in parentheses in a hole is the name as a value"
+        c = same text (probe functions (on + "fn :: probe Int => Int\n      probe n =  on double n\n")) "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call on _ _ (call double _ (var l1)^4)^3)^2))^0" "e31 a name at the head of its call takes the item after it"
+        d = same text (probe functions (on + "fn :: probe Int => Int\n      probe n =  [n] map double -> list len\n")) "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call list len _ (call _ map _ (list (var l1)^5)^4 (ref double _)^6)^3)^2))^0" "e31 a name in a hole with nothing after it is the name as a value"
+        a + b + c + d
+
 fn :: e30 => Int
       e30 =
         a = same text (probe functions "fn :: probe Bool Bool => Int\n      probe a b =  (a, b) ->\n        | (True, _) => 1\n        | (_, True) => 2\n        | _ => 3\n") "fn probe _ _ (l0 l1) locals 4 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (match [ (var l2)^4 (var l3)^5] (arm (True) _ => (lit 1)^6) (arm _ (True) => (lit 2)^7) (arm _ _ => (lit 3)^8))^3))^0" "e30 a tuple patterns of its width and `_`: a match of the elements, no tuple"
@@ -731,6 +743,6 @@ fn :: main => ()
         | (_:"text":n:_) => echo (text of codes (str to int n))
         | (_:n:_) => echo (chain calls (str to int n))
         | otherwise =>
-          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30
+          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31
           | fails == 0 => echo "[PASS] test reader compose"
           | otherwise => echo "[FAIL] test reader compose: {fails}"

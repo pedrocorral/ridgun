@@ -63,8 +63,10 @@ type Item = Bare String Bool | Closed [String] | Value
 type Fill = FillItem Int | FillName Int Int TrieEnd Int | FillRest Int | FillCall Int Int TrieEnd [Fill]
 
 -- A path from the first item to a node where the scope sees a symbol: where it ends, the number of
--- words of the name it used, the fills of its holes in the order of the path, the item after it.
-type Reading = end: TrieEnd, words: Int, fills: [Fill], next: Int
+-- words of the name it used, the fills of its holes in the order of the path, the item after it, and
+-- the holes at its end that no item fills (a call whose last operands are not written; with no fill,
+-- the name given as a value, design 10 §1).
+type Reading = end: TrieEnd, words: Int, fills: [Fill], next: Int, unwritten: Int
 
 -- ── Making ────────────────────────────────────────────────────
 
@@ -401,7 +403,7 @@ fn :: named item Item => Bool
 -- left and no symbol ending here, a call with holes left at its end (`open tail`).
 fn :: walk Trie Int [Item] Int Int [Fill] [Reading] => [Reading]
       walk t n items i words fills acc =
-        here = along rest t n items i words fills (ended t n i words fills acc)
+        here = along rest t n items i words fills (ended t n 0 i words fills acc)
         (items) ->
           | [] => open tail t n i words fills here
           | (it:rest) => along hole t n it rest i words fills (along word t n it rest i words fills here)
@@ -410,26 +412,26 @@ fn :: walk Trie Int [Item] Int Int [Fill] [Reading] => [Reading]
 -- word after them joins them.
 fn :: walk holes Trie Int [Item] Int Int [Fill] [Reading] => [Reading]
       walk holes t n items i words fills acc =
-        here = along rest t n items i words fills (ended t n i words fills acc)
+        here = along rest t n items i words fills (ended t n 0 i words fills acc)
         (items) ->
           | [] => open tail t n i words fills here
           | (it:rest) => along hole t n it rest i words fills here
 
--- The items have ended at node n, where no symbol the scope sees ends, after at least one fill: the
--- ends along hole edges only, each a call whose last operands are not written. `map double [1, 2]`
--- is `map (double [1, 2])` (FR-COMP-014 point 1): how many operands a call needs is a fact of its
--- type, said by stage 5.
+-- The items have ended at node n, where no symbol the scope sees ends: the ends along hole edges
+-- only, with the number of holes left open. After a fill each is a call whose last operands are not
+-- written: `map double [1, 2]` is `map (double [1, 2])` (FR-COMP-014 point 1), and how many operands
+-- a call needs is a fact of its type, said by stage 5. With no fill it is the name given as a value
+-- (design 10 §1), as it is in a hole (`open ends`): `k = double`, `(double)`.
 fn :: open tail Trie Int Int Int [Fill] [Reading] => [Reading]
       open tail t n i words fills acc =
-        | (list len fills) == 0 => acc
         | any end t n => acc
-        | otherwise => open tails t (node_hole (node of (trie_templates t) n)) i words fills acc
+        | otherwise => open tails t (node_hole (node of (trie_templates t) n)) 1 i words fills acc
 
-fn :: open tails Trie (Maybe Int) Int Int [Fill] [Reading] => [Reading]
-      open tails t (Some m) i words fills acc =
-        | any end t m => ended t m i words fills acc
-        | otherwise => open tails t (node_hole (node of (trie_templates t) m)) i words fills acc
-      open tails _ Nothing _ _ _ acc =  acc
+fn :: open tails Trie (Maybe Int) Int Int Int [Fill] [Reading] => [Reading]
+      open tails t (Some m) k i words fills acc =
+        | any end t m => ended t m k i words fills acc
+        | otherwise => open tails t (node_hole (node of (trie_templates t) m)) (k + 1) i words fills acc
+      open tails _ Nothing _ _ _ _ acc =  acc
 
 -- Whether the scope sees a symbol of either form at node n: a call there is whole.
 fn :: any end Trie Int => Bool
@@ -439,16 +441,16 @@ fn :: any end Trie Int => Bool
 -- none, the reader says so where it reads the call (`read rest call`).
 fn :: along rest Trie Int [Item] Int Int [Fill] [Reading] => [Reading]
       along rest t n items i words fills acc =  (node_rest (node of (trie_templates t) n)) ->
-        | Some r => ended t r (i + (list len items)) words ([FillRest i] :: fills) acc
+        | Some r => ended t r 0 (i + (list len items)) words ([FillRest i] :: fills) acc
         | Nothing => acc
 
 -- The readings that end at node n, one for each form the scope sees there.
-fn :: ended Trie Int Int Int [Fill] [Reading] => [Reading]
-      ended t n i words fills acc =  [False, True] fold (rs subject => end of form t (TrieEnd n subject) i words fills rs) acc
+fn :: ended Trie Int Int Int Int [Fill] [Reading] => [Reading]
+      ended t n k i words fills acc =  [False, True] fold (rs subject => end of form t (TrieEnd n subject) k i words fills rs) acc
 
-fn :: end of form Trie TrieEnd Int Int [Fill] [Reading] => [Reading]
-      end of form t e i words fills acc =
-        | sees end t e => [Reading e words (list reverse fills) i] :: acc
+fn :: end of form Trie TrieEnd Int Int Int [Fill] [Reading] => [Reading]
+      end of form t e k i words fills acc =
+        | sees end t e => [Reading e words (list reverse fills) i k] :: acc
         | otherwise => acc
 
 -- A bare word goes along the edge of its word; the words of a name in parentheses along theirs,
