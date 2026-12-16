@@ -11,4 +11,4 @@ fn :: apply text (Int => String) Int => String
       apply text f n =  f n
 
 fn :: main => ()
-      main =  echo (apply text same 3)
+      main =  echo (apply text (same) 3)

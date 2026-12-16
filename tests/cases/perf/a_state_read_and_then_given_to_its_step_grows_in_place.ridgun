@@ -22,4 +22,4 @@ fn :: settle St (St => St) (St => Int) => St
         | otherwise => settle y step size
 
 fn :: main => ()
-      main =  echo (list len (st_made (settle (St 0 200000 []) tick st_at)))
+      main =  echo (list len (st_made (settle (St 0 200000 []) (tick) (st_at))))

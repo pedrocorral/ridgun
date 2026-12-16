@@ -1,6 +1,6 @@
 -- @tests TS-COMP-001
 -- aspect: result, neighbours, context, targets
--- case: a function whose name has 5, 6 or 7 words is given as a value to `map`, `filter` and `fold` without parentheses and gives what the same call through a lambda gives; a shorter function whose name starts a longer one is still chosen when the words stop there; a 4-word name works as before. Up to 1.1.3 a name of 5 words or more was not joined in that place and the call did not build. The suite also builds the case in strict mode and with all but `main` in a library in .stable/deps
+-- case: a function whose name has 5, 6 or 7 words is given as a value to `map` and `filter` without parentheses, and to `fold` in parentheses, since a value written after a name is its operand (FR-COMP-014 point 1), and gives what the same call through a lambda gives; a shorter function whose name starts a longer one is still chosen when the words stop there; a 4-word name works as before. Up to 1.1.3 a name of 5 words or more was not joined in that place and the call did not build. The suite also builds the case in strict mode and with all but `main` in a library in .stable/deps
 -- source: FR-COMP-001 1, AC4 (the owner, 2026-12-06)
 -- expect-output:
 --   [2, 3, 6]
@@ -36,5 +36,5 @@ fn :: main => ()
         echo ([1, 2, 5] map add one)
         echo ([1, 2, 5, 9] filter is the number big enough)
         echo ([1, 2, 5] map plus six more right now please)
-        echo ([4, 5, 9] fold add the next value to the total 0)
+        echo ([4, 5, 9] fold (add the next value to the total) 0)
         echo ([1, 2, 5] map plus four more now)

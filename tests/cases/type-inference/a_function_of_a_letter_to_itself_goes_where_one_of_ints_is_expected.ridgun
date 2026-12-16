@@ -22,4 +22,4 @@ fn :: apply num (Int => Int) Int => Int
 fn :: main => ()
       main =
         _ = echo (int to str (count lights [Red, Green, Red]))
-        echo (int to str (apply num same 3))
+        echo (int to str (apply num (same) 3))

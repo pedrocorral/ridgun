@@ -454,14 +454,17 @@ fn :: end of form Trie TrieEnd Int Int Int [Fill] [Reading] => [Reading]
         | otherwise => acc
 
 -- A bare word goes along the edge of its word; the words of a name in parentheses along theirs,
--- all of them.
+-- all of them, and only before any word of the template: a word in parentheses is never a word of
+-- a longer name (ADR-0031 rule 3: `not (empty) xs` is `not` of `(empty) xs`, not `not empty`).
 fn :: along word Trie Int Item [Item] Int Int [Fill] [Reading] => [Reading]
       along word t n (Bare w _) rest i words fills acc =  (key map find (node_words (node of (trie_templates t) n)) w) ->
         | Some child => walk t child rest (i + 1) (words + 1) fills acc
         | Nothing => acc
-      along word t n (Closed ws) rest i words fills acc =  (path end (trie_templates t) n (ws map (w => Word w))) ->
-        | Some child => walk holes t child rest (i + 1) (words + (list len ws)) fills acc
-        | Nothing => acc
+      along word t n (Closed ws) rest i words fills acc =
+        | words > 0 => acc
+        | otherwise => (path end (trie_templates t) n (ws map (w => Word w))) ->
+          | Some child => walk holes t child rest (i + 1) (words + (list len ws)) fills acc
+          | Nothing => acc
       along word _ _ Value _ _ _ _ acc =  acc
 
 -- An operand goes along the hole edge: a value, a local or a name in parentheses is one item; a bare

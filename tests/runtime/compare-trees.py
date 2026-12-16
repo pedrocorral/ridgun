@@ -16,7 +16,10 @@
 # written, which the old reader keeps as an application (`(form chain L a)`, `(form chain (call L c)
 # a)`) and, written after `->`, makes the call of its lifted function (`(call L a)`, the values named
 # first when it has captures, `lifted call`): one meaning, one node of N (`NApply`), and A2 gives the
-# call; and the name the old reading gives a tensor of a shape pattern that has none, spelled from
+# call; a function of the program written in parentheses and applied (`(digits end) 5 3`), which the
+# old reader keeps as the application of its value (`(form chain digits_end 5 3)`) where A2 gives the
+# call of its symbol (`(call digits_end 5 3)`): one meaning, and a local applied stays an application
+# in both trees; and the name the old reading gives a tensor of a shape pattern that has none, spelled from
 # the word written for its elements (`_tp_Byte`), where N keeps one symbol for `Byte` and `U8`: a
 # name no source writes, so both trees take it as one name. Prints one line per class with its count,
 # then each source that differs with its first differing line.
@@ -75,16 +78,17 @@ def items(s):
     return out
 
 
-def lambda_called(line):
-    """A line with each lambda applied where it is written given as the call `->` makes of it."""
+def lambda_called(line, fns):
+    """A line with each lambda applied where it is written given as the call `->` makes of it, and
+    each function of the program applied as a value (`fns`, its names) given as its call."""
     k = line.find(CHAIN)
     if k < 0:
         return line
     e = closing(line, k)
-    parts = [lambda_called(x) for x in items(line[k + len(CHAIN):e])]
+    parts = [lambda_called(x, fns) for x in items(line[k + len(CHAIN):e])]
     head, values = parts[0], parts[1:]
     inner = items(head[1:-1]) if head.startswith('(call ') else []
-    if LAMBDA.match(head):
+    if LAMBDA.match(head) or head in fns:
         made = '(call ' + ' '.join([head] + values) + ')'
     elif inner and LAMBDA.match(inner[1]):
         name = inner[1]
@@ -93,7 +97,7 @@ def lambda_called(line):
         made = '(block ' + ' '.join(lets + ['(call ' + ' '.join(inner[1:] + named) + ')']) + ')'
     else:
         made = CHAIN + ' '.join([head] + values) + ')'
-    return line[:k] + made + lambda_called(line[e + 1:])
+    return line[:k] + made + lambda_called(line[e + 1:], fns)
 
 
 def functions(lines):
@@ -147,7 +151,9 @@ def main():
         if any(line.startswith('stage 3 or 4 said:') for line in new) or 'rc=124' in new:
             counts['refused-new'] += 1
             continue
-        a = [HIDDEN_TENSOR.sub('__U__tp__', lambda_called(GROUPED_OPTION.sub('(Maybe ', line))) for line in unreached_dropped(old, new)]
+        kept = unreached_dropped(old, new)
+        fns = {name for name, _ in functions(kept) if name}
+        a = [HIDDEN_TENSOR.sub('__U__tp__', lambda_called(GROUPED_OPTION.sub('(Maybe ', line), fns)) for line in kept]
         b = [HIDDEN_TENSOR.sub('__U__tp__', line) for line in new]
         if a == b:
             counts['same'] += 1

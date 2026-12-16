@@ -686,6 +686,12 @@ fn :: e36 => Int
         d = same text (probe diags "fn :: twice Int => Int\n      twice 0 =  0\nfn :: twice Int => Int\n      twice 1 =  2\n") "duplicate function definition 'twice': a declaration written again joins the first when each of its clauses takes a constructor the earlier ones do not name (FR-COMP-005 point 3)" "e36 a literal in a declaration written again is a duplicate"
         a + b + c + d
 
+-- A word in parentheses is never a word of a longer name (ADR-0031 rule 3): written after a word of
+-- a template it is a name of its own, applied to what follows; written first, with the rest of the
+-- name inside the same parentheses or outside none, it is the name.
+fn :: e37 => Int
+      e37 =  shapes [("not (empty) 3", "<not _>(<empty _>(3))"), ("not empty 3", "<not empty _>(3)"), ("(not empty) 3", "<not empty _>(3)"), ("digits (end) 5 3", "<digits _ _ _>(end, 5, 3)"), ("stage (kind) 3", "apply(stage; ?, 3) said: no name of the scope reads from 'kind' here")] "e37 a word in parentheses after a word of a template is no word of that name"
+
 fn :: e30 => Int
       e30 =
         a = same text (probe functions "fn :: probe Bool Bool => Int\n      probe a b =  (a, b) ->\n        | (True, _) => 1\n        | (_, True) => 2\n        | _ => 3\n") "fn probe _ _ (l0 l1) locals 4 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (match [ (var l2)^4 (var l3)^5] (arm (True) _ => (lit 1)^6) (arm _ (True) => (lit 2)^7) (arm _ _ => (lit 3)^8))^3))^0" "e30 a tuple patterns of its width and `_`: a match of the elements, no tuple"
@@ -799,6 +805,6 @@ fn :: main => ()
         | (_:"text":n:_) => echo (text of codes (str to int n))
         | (_:n:_) => echo (chain calls (str to int n))
         | otherwise =>
-          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36
+          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37
           | fails == 0 => echo "[PASS] test reader compose"
           | otherwise => echo "[FAIL] test reader compose: {fails}"
