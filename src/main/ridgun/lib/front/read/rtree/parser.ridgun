@@ -2921,42 +2921,9 @@ fn :: parse items after type mod Bool [RToken] (RTypeDef, [RToken]) [RToken] [RS
         cur_mod = scope mod scope
         drain rem chunk rem_chunk after_chunk s_fns ([ScopedType scope is_exp tdef chunk] :: s_tys) scope
 
--- The parameters of a type declaration, in their order, as `subst tparams in str` writes
--- them in its variants and fields: a one-letter name stays, a longer one is the letter of
--- its place (`type Page Item` is `Page A`). The type checker reads them (`TypeDef`).
-fn :: tparam names [String] Int => [String]
-      tparam names [] _ =  []
-      tparam names (tp:tps) idx =
-        | (str len tp) == 1 => [tp] :: (tparam names tps (idx + 1))
-        | otherwise => [char from code (65 + idx)] :: (tparam names tps (idx + 1))
-
--- The type with each parameter of the declaration of a longer name as the letter of its place, where
--- it stands in the type (`Page [Item]`, `(Maybe Item)`).
-fn :: subst tparams in type RType [String] Int => RType
-      subst tparams in type t [] _ = t
-      subst tparams in type t (tp:tps) idx =
-        | (str len tp) == 1 => subst tparams in type t tps (idx + 1)
-        | otherwise => subst tparams in type (subst type var t tp (TyVar (char from code (65 + idx)))) tps (idx + 1)
-
-fn :: subst tparams in types [RType] [String] => [RType]
-      subst tparams in types ts tps =  ts map (t => subst tparams in type t tps 0)
-
-fn :: subst tparams in variants [RVariant] [String] => [RVariant]
-      subst tparams in variants [] _ = []
-      subst tparams in variants ((TypeVariant c args):vs) tps =
-        [TypeVariant c (subst tparams in types args tps)] :: (subst tparams in variants vs tps)
-      subst tparams in variants ((TypeMember m):vs) tps =
-        [TypeMember m] :: (subst tparams in variants vs tps)
-
-fn :: subst tparams in fields [RField] [String] => [RField]
-      subst tparams in fields [] _ = []
-      subst tparams in fields ((TypeField fnm fty fm):fs) tps =
-        [TypeField fnm (subst tparams in type fty tps 0) fm] :: (subst tparams in fields fs tps)
-
 fn :: apply tparams to tdef [String] (RTypeRead, [RToken]) => RTypeRead [RToken]
       apply tparams to tdef [] res = res
-      apply tparams to tdef tps ((TypeRead (TypeDef nm tdps vs fs)), rest) =
-        (TypeRead (TypeDef nm (tparam names tps 0) (subst tparams in variants vs tps) (subst tparams in fields fs tps)), rest)
+      apply tparams to tdef tps ((TypeRead (TypeDef nm _ vs fs)), rest) =  (TypeRead (params lettered (TypeDef nm tps vs fs)), rest)
       apply tparams to tdef _ res = res
 
 fn :: finish sum type String (RVariantsRead, [RToken]) => RTypeRead [RToken]

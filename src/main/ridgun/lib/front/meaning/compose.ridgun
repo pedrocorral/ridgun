@@ -1273,8 +1273,19 @@ fn :: read lead Lead Lookup Part [Part] [Item] Env => Out Segment
 -- The value of a segment as the first part of the rest, read again while a name takes it.
 fn :: chained Segment Env => Out Segment
       chained (Segment v parts items) env =  (readings from (env_trie env) Value items) ->
-        | [] => plain (Segment v parts items)
+        | [] => subject unread (Segment v parts items) env
         | rs => best reading rs Value items (env_trie env) (nx_at v) (e => end named e (env_trie env) env) -> then (l => taken by name l v parts items env)
+
+-- A value no reading takes as the first operand of the name after it. When a name of the scope takes
+-- a value written before the word that follows, that value is its operand whatever follows the name
+-- (ADR-0031 rule 2): a reading of that name from its word, of its own, is not given the value, and
+-- its words stand out of their places, which is said (`no reading`, design 10 §6). A word that reads
+-- nothing as a head is said where it is read. Before anything else the value stands alone.
+fn :: subject unread Segment Env => Out Segment
+      subject unread (Segment v (p:ps) ((Bare w False):later)) env =
+        | takes subject (env_trie env) w and (list len (readings from (env_trie env) (Bare w False) later)) > 0 => no reading (Bare w False) later (env_trie env) (part span p) (e => end named e (env_trie env) env) give (_ => Segment v ([p] :: ps) ([Bare w False] :: later))
+        | otherwise => plain (Segment v ([p] :: ps) ([Bare w False] :: later))
+      subject unread s _ =  plain s
 
 fn :: taken by name Lead NExpr [Part] [Item] Env => Out Segment
       taken by name (ByName r) v parts items env =  read lead (ByName r) (Lookup (env_trie env) AnyOwner) (InN v) parts items env -> then (s => chained s env)

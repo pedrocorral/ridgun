@@ -468,8 +468,10 @@ fn :: own types Old (KeyMap Int [Sym]) Int Int [RTypeDef] => [RTypeDef]
 fn :: own decl Old Decl => Bool
       own decl o d =  (key map find (old_libs o) (file number (span_file (decl_span d)))) == Some False
 
+-- A type of the program as the old tree declares it, its parameters as the old reading letters them
+-- (`params lettered`).
 fn :: old typedef Old Sym Decl [Sym] => RTypeDef
-      old typedef o s d ctors =  TypeDef (old fn name o s) (type params d) (old variants o ctors []) (old fields o ctors)
+      old typedef o s d ctors =  params lettered (TypeDef (old fn name o s) (type params d) (old variants o ctors []) (old fields o ctors))
 
 fn :: type params Decl => [String]
       type params d =  (decl_written d) ->
