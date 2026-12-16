@@ -19,7 +19,10 @@
 # call; a function of the program written in parentheses and applied (`(digits end) 5 3`), which the
 # old reader keeps as the application of its value (`(form chain digits_end 5 3)`) where A2 gives the
 # call of its symbol (`(call digits_end 5 3)`): one meaning, and a local applied stays an application
-# in both trees; and the name the old reading gives a tensor of a shape pattern that has none, spelled from
+# in both trees; `||` lines whose rest is the tuple of their names in order, which the old reader
+# writes `(par v1 v2)` without names and `(where (tuple a b) (-> a  v1) (-> b  v2))` with them, where
+# N has one node (`NPar` with that tuple) and A2 gives `par`: one meaning, compared as `par`; and the
+# name the old reading gives a tensor of a shape pattern that has none, spelled from
 # the word written for its elements (`_tp_Byte`), where N keeps one symbol for `Byte` and `U8`: a
 # name no source writes, so both trees take it as one name. Prints one line per class with its count,
 # then each source that differs with its first differing line.
@@ -100,6 +103,27 @@ def lambda_called(line, fns):
     return line[:k] + made + lambda_called(line[e + 1:], fns)
 
 
+WHERE = '(where '
+
+
+def lines_tupled(line):
+    """A line with each `where` of `||` lines whose rest is the tuple of their names, in order,
+    given as the tuple of their values (`par`)."""
+    k = line.find(WHERE)
+    if k < 0:
+        return line
+    e = closing(line, k)
+    parts = [lines_tupled(x) for x in items(line[k + len(WHERE):e])]
+    rest, binds = parts[0], parts[1:]
+    names = items(rest[len('(tuple '):-1]) if rest.startswith('(tuple ') else []
+    pairs = [items(b[len('(-> '):-1]) if b.startswith('(-> ') else [] for b in binds]
+    if names and len(names) == len(pairs) and all(len(q) == 2 and q[0] == n for q, n in zip(pairs, names)):
+        made = '(par ' + ' '.join(q[1] for q in pairs) + ')'
+    else:
+        made = WHERE + ' '.join(parts) + ')'
+    return line[:k] + made + lines_tupled(line[e + 1:])
+
+
 def functions(lines):
     """The functions of a tree, by name, each with its lines, in order."""
     out, name, body = [], None, []
@@ -153,8 +177,8 @@ def main():
             continue
         kept = unreached_dropped(old, new)
         fns = {name for name, _ in functions(kept) if name}
-        a = [HIDDEN_TENSOR.sub('__U__tp__', lambda_called(GROUPED_OPTION.sub('(Maybe ', line), fns)) for line in kept]
-        b = [HIDDEN_TENSOR.sub('__U__tp__', line) for line in new]
+        a = [lines_tupled(HIDDEN_TENSOR.sub('__U__tp__', lambda_called(GROUPED_OPTION.sub('(Maybe ', line), fns))) for line in kept]
+        b = [lines_tupled(HIDDEN_TENSOR.sub('__U__tp__', line)) for line in new]
         if a == b:
             counts['same'] += 1
         else:

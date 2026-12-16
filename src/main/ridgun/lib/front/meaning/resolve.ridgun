@@ -3234,35 +3234,6 @@ fn :: rewrite expr RExpr String (KeyMap String Bool) RModCtx RAliasTable [RModAl
       rewrite expr e cur_mod locals special_ff aliases ctor_map fn_map field_map =
         expr map kids e (x => rewrite expr x cur_mod locals special_ff aliases ctor_map fn_map field_map)
 
--- The `||` lines of a body are one graph by their data (docs/lang/spec.md, "Named Parallel DAG
--- Bindings"): a line that uses the name another line gives comes after it, whatever the order they
--- are written in. The order is decided here, once, when the names are read, and every later pass
--- (the type checker, the inference, the analysis of the waves, the lowering) takes the lines in it.
--- Lines that need one another (a cycle) keep their order, and the analysis says the cycle.
-fn :: wheres by dependencies [RWhereBind] => [RWhereBind]
-      wheres by dependencies binds =
-        -- `|| e` without a name is an item of the tuple of the lines, in the order written
-        | (list len (binds filter (| WhereBind _ v _ => v == ""))) > 0 => binds
-        | otherwise => wheres in order binds []
-
-fn :: wheres in order [RWhereBind] [RWhereBind] => [RWhereBind]
-      wheres in order [] done =  done
-      wheres in order left done =  (wheres first ready left left 0) ->
-        | k and k >= 0 => wheres in order ((list take left k) :: (list drop left (k + 1))) (done :: (list drop (list take left (k + 1)) k))
-        | otherwise => done :: left
-
--- The place of the first line that uses no name another line still left gives, or -1.
-fn :: wheres first ready [RWhereBind] [RWhereBind] Int => Int
-      wheres first ready [] _ _ =  0 - 1
-      wheres first ready (b:bs) left k =
-        | where needs none b left => k
-        | otherwise => wheres first ready bs left (k + 1)
-
-fn :: where needs none RWhereBind [RWhereBind] => Bool
-      where needs none (WhereBind e own _) left =
-        used = name set of (expr refs e []) MapEmpty
-        (list len (left filter (| WhereBind _ v _ => v != own and (name set has used ("e:" + v))))) == 0
-
 fn :: rewrite fn cases [RFnCase] String RModCtx RAliasTable [RModAlias] [RModAlias] [RModAlias] => [RFnCase]
       rewrite fn cases [] _ _ _ _ _ _ = []
       rewrite fn cases ((FnCase pats guards body):cs) cur_mod special_ff aliases ctor_map fn_map field_map =
@@ -3296,40 +3267,6 @@ fn :: first opaque hit [ROpaqueName] (KeyMap String Bool) String => [(String, St
         | kind == "field" and (name set has refs ("e:" + rn)) and (not (name set has refs ("b:" + rn))) =>
           [("e:" + rn, "field '" + shown + "' of opaque type '" + tname + "' is private to module '" + (shown mod owner) + "' (used in function '" + fname + "')")]
         | otherwise => first opaque hit os refs fname
-
-fn :: update refs [RExpr] [String] => [String]
-      update refs [] acc = acc
-      update refs ((EStr f):v:rest) acc = update refs rest (expr refs v (["u:" + f] :: acc))
-      update refs (e:rest) acc = update refs rest (expr refs e acc)
-
-fn :: expr refs list [RExpr] [String] => [String]
-      expr refs list [] acc = acc
-      expr refs list (e:es) acc = expr refs list es (expr refs e acc)
-
-fn :: lambda binder refs [String] [String] => [String]
-      lambda binder refs [] acc = acc
-      lambda binder refs (p:ps) acc = lambda binder refs ps (["b:" + p] :: acc)
-
-fn :: stmt refs list [RStmt] [String] => [String]
-      stmt refs list [] acc = acc
-      stmt refs list ((StmtLet n e):ss) acc = stmt refs list ss (expr refs e (["b:" + n] :: acc))
-      stmt refs list ((StmtMut n e):ss) acc = stmt refs list ss (expr refs e (["b:" + n] :: acc))
-      stmt refs list ((StmtExpr e):ss) acc = stmt refs list ss (expr refs e acc)
-      stmt refs list ((StmtIndexAssign _ es e):ss) acc = stmt refs list ss (expr refs e (expr refs list es acc))
-
-fn :: where refs list [RWhereBind] [String] => [String]
-      where refs list [] acc = acc
-      where refs list ((WhereBind e n _):ws) acc = where refs list ws (expr refs e (["b:" + n] :: acc))
-
-fn :: expr refs RExpr [String] => [String]
-      expr refs (EVar n) acc = ["e:" + n] :: acc
-      expr refs (EForm FRecordUpdate (base:rest)) acc = update refs rest (expr refs base acc)
-      expr refs (EForm FFieldPut (base:(EStr f):v:_)) acc = expr refs v (expr refs base (["w:" + f] :: acc))
-      expr refs (ELambda ps body) acc = expr refs body (lambda binder refs (names bound by all ps []) acc)
-      expr refs (ECall n args) acc = expr refs list args (["e:" + n] :: acc)
-      expr refs (EBlock ss) acc = stmt refs list ss acc
-      expr refs (EWhere e ws) acc = where refs list ws (expr refs e acc)
-      expr refs e acc = expr refs list (expr kids e) acc
 
 -- The names each function of the program names in a call or as a value, in the order of its body:
 -- the references of the one walk (`expr refs`, `guard refs list`, `pat refs list`: every node, its

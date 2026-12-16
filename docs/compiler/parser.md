@@ -1091,12 +1091,6 @@ Type declared here: `RRewriteEnv = RewriteEnv base_ctx collided_fns aliases ctor
 | `pat refs` | 6613 | Adds `p:<ctor>` for a constructor pattern and `b:<name>` for a bound variable. | `[...] :: acc` in front of the accumulator. |
 | `pat refs list` | 6621 | Does that for a list of patterns. | |
 | `guard refs list` | 6609 | Adds the references of the condition and the body of each guard. | |
-| `stmt refs list` | 6588 | Adds the references of each statement; a `let` or `mut` adds `b:<name>`. | `["b:" + n] :: acc`. |
-| `where refs list` | 6595 | Adds `b:<name>` and the references of the expression of each `where` binding. | `["b:" + n] :: acc`. |
-| `update refs` | 6575 | Adds `u:<field>` and the references of the value for each field of a record update. | `["u:" + f] :: acc`. |
-| `lambda binder refs` | 6584 | Adds `b:<name>` for each lambda parameter. | `["b:" + p] :: acc`. |
-| `expr refs list` | 6580 | Adds the references of each expression of a list. | |
-| `expr refs` | 6599 | Adds `e:<name>` for a variable and for a call head, and the references inside record updates, lambdas, blocks, `where` and the other nodes (`expr kids`). | `["e:" + n] :: acc`. Recursion on the expression tree. |
 | `program calls` | 3357 | For each function of the program, the names it names in a call or as a value, in the order of its body (`calls of def`, `calls of cases`: the references of `case refs of`, the `e:` ones of `refs of kind` less the names of `bound refs set`). `ridgunc struct` orders a file by it, and `struct --part` measures by it. | Moved from tools/structure in 1.1.68.59 (`struct refs map`, `struct cases refs`, `struct case refs list`, `struct bound set`, `struct ref names`): 02 lets a tool import common and front/read only, so the driver gives the tool the calls. A name declared twice keeps the last. |
 | `calls of def`, `calls of cases`, `case refs of` | 3360 | One function into the map; the names of its clauses; the references of the patterns, guards and body of one clause. | |
 | `bound refs set`, `refs of kind` | 3373 | The names the references bind (`b:`), as a set; the names of the references of one kind, in their order. | |

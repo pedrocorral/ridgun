@@ -1,0 +1,28 @@
+-- @tests TS-COMP-003
+-- aspect: result, targets, neighbours
+-- case: `||` lines without names give the tuple of their values in the order written, two of them calling one function; named lines are taken in the order of their data, a line written above the line whose name it uses, three deep; each back end gives the same values
+-- source: docs/lang/spec.md (Named Parallel DAG Bindings); FINDINGS E4; the forms adapter A2 writes as the old reading (1.1.68.123)
+-- expect-output:
+--   12 14 4
+--   21
+
+fn :: twice Int => Int
+      twice n =  n * 2
+
+fn :: both Int => Int Int Int
+      both n =
+        || twice n
+        || twice (n + 1)
+        || n - 2
+
+fn :: chain Int => Int
+      chain n =  c
+        || b + 1 -> c
+        || a * 2 -> b
+        || n + 4 -> a
+
+fn :: main => ()
+      main =
+        x, y, z = both 6
+        echo x y z
+        echo (chain 6)

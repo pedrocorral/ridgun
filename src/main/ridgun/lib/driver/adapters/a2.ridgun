@@ -807,12 +807,29 @@ fn :: old scope Old Here ScopeKind NExpr NExpr Lifted => RExpr Lifted
         (EWithRegion n y, lf1)
       old scope _ _ ScopeRegion _ _ lf =  (EError (Fault ErrSyntax "" "the size of a region is a number written"), lf)
 
--- `||` lines: the rest, a block, with the value of each line given to its name.
+-- `||` lines: the tuple of their values when the rest is that tuple, the lines in their order (the
+-- old tree's `||` lines without names); else the rest, a block, with the value of each line given
+-- to its name, the lines in the order of their data (`wheres by dependencies`).
 fn :: old par Old Here [NBind] NExpr Lifted => RExpr Lifted
       old par o h bs r lf =
-        body, lf1 = old block o h r [] lf
-        binds, lf2 = old binds o h bs [] lf1
-        (EWhere body binds, lf2)
+        | lines given bs r =>
+          xs, lf1 = old exprs o h (bs map (b => nbind_value b)) [] lf
+          (EParPipe xs, lf1)
+        | otherwise =>
+          body, lf1 = old block o h r [] lf
+          binds, lf2 = old binds o h bs [] lf1
+          (EWhere body (wheres by dependencies binds), lf2)
+
+-- Whether a value is the tuple of the locals the lines bind, in their order.
+fn :: lines given [NBind] NExpr => Bool
+      lines given bs (NExpr _ _ (NTuple xs)) =  (list len xs) == (list len bs) and (bound in order bs xs)
+      lines given _ _ =  False
+
+-- Whether each value is the local its line binds, line by line.
+fn :: bound in order [NBind] [NExpr] => Bool
+      bound in order ((NBind (NPat _ (PBind l)) _):bs) ((NExpr _ _ (NVar m)):xs) =  l == m and (bound in order bs xs)
+      bound in order [] [] =  True
+      bound in order _ _ =  False
 
 fn :: old binds Old Here [NBind] [RWhereBind] Lifted => [RWhereBind] Lifted
       old binds _ _ [] acc lf =  (list reverse acc, lf)

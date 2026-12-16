@@ -6,6 +6,9 @@
 
 module :: ast
 
+import common.map
+import common.names
+
 
 -- 1. Lexical Tokens produced by lexer.ridgun
 -- TokBadInt holds the source text of an integer literal outside the Int range.
@@ -852,3 +855,70 @@ fn :: subst tparams in fields [RField] [String] => [RField]
       subst tparams in fields [] _ = []
       subst tparams in fields ((TypeField fnm fty fm):fs) tps =
         [TypeField fnm (subst tparams in type fty tps 0) fm] :: (subst tparams in fields fs tps)
+
+-- The references of an expression, the old tree's: "e:<name>" for a name used, "u:<field>" for a
+-- field set by `with`, "w:<field>" for a field written in place, "b:<name>" for a name it binds.
+-- Read by the old reader and by adapter A2 (`wheres by dependencies`).
+fn :: update refs [RExpr] [String] => [String]
+      update refs [] acc = acc
+      update refs ((EStr f):v:rest) acc = update refs rest (expr refs v (["u:" + f] :: acc))
+      update refs (e:rest) acc = update refs rest (expr refs e acc)
+
+fn :: expr refs list [RExpr] [String] => [String]
+      expr refs list [] acc = acc
+      expr refs list (e:es) acc = expr refs list es (expr refs e acc)
+
+fn :: lambda binder refs [String] [String] => [String]
+      lambda binder refs [] acc = acc
+      lambda binder refs (p:ps) acc = lambda binder refs ps (["b:" + p] :: acc)
+
+fn :: stmt refs list [RStmt] [String] => [String]
+      stmt refs list [] acc = acc
+      stmt refs list ((StmtLet n e):ss) acc = stmt refs list ss (expr refs e (["b:" + n] :: acc))
+      stmt refs list ((StmtMut n e):ss) acc = stmt refs list ss (expr refs e (["b:" + n] :: acc))
+      stmt refs list ((StmtExpr e):ss) acc = stmt refs list ss (expr refs e acc)
+      stmt refs list ((StmtIndexAssign _ es e):ss) acc = stmt refs list ss (expr refs e (expr refs list es acc))
+
+fn :: where refs list [RWhereBind] [String] => [String]
+      where refs list [] acc = acc
+      where refs list ((WhereBind e n _):ws) acc = where refs list ws (expr refs e (["b:" + n] :: acc))
+
+fn :: expr refs RExpr [String] => [String]
+      expr refs (EVar n) acc = ["e:" + n] :: acc
+      expr refs (EForm FRecordUpdate (base:rest)) acc = update refs rest (expr refs base acc)
+      expr refs (EForm FFieldPut (base:(EStr f):v:_)) acc = expr refs v (expr refs base (["w:" + f] :: acc))
+      expr refs (ELambda ps body) acc = expr refs body (lambda binder refs (names bound by all ps []) acc)
+      expr refs (ECall n args) acc = expr refs list args (["e:" + n] :: acc)
+      expr refs (EBlock ss) acc = stmt refs list ss acc
+      expr refs (EWhere e ws) acc = where refs list ws (expr refs e acc)
+      expr refs e acc = expr refs list (expr kids e) acc
+
+-- The `||` lines of a body are one graph by their data (docs/lang/spec.md, "Named Parallel DAG
+-- Bindings"): a line that uses the name another line gives comes after it, whatever the order they
+-- are written in. The order is decided here, once, where the old tree is made (the old reader, adapter
+-- A2), and every later pass (the type checker, the inference, the analysis of the waves, the lowering)
+-- takes the lines in it.
+-- Lines that need one another (a cycle) keep their order, and the analysis says the cycle.
+fn :: wheres by dependencies [RWhereBind] => [RWhereBind]
+      wheres by dependencies binds =
+        -- `|| e` without a name is an item of the tuple of the lines, in the order written
+        | (list len (binds filter (| WhereBind _ v _ => v == ""))) > 0 => binds
+        | otherwise => wheres in order binds []
+
+fn :: wheres in order [RWhereBind] [RWhereBind] => [RWhereBind]
+      wheres in order [] done =  done
+      wheres in order left done =  (wheres first ready left left 0) ->
+        | k and k >= 0 => wheres in order ((list take left k) :: (list drop left (k + 1))) (done :: (list drop (list take left (k + 1)) k))
+        | otherwise => done :: left
+
+-- The place of the first line that uses no name another line still left gives, or -1.
+fn :: wheres first ready [RWhereBind] [RWhereBind] Int => Int
+      wheres first ready [] _ _ =  0 - 1
+      wheres first ready (b:bs) left k =
+        | where needs none b left => k
+        | otherwise => wheres first ready bs left (k + 1)
+
+fn :: where needs none RWhereBind [RWhereBind] => Bool
+      where needs none (WhereBind e own _) left =
+        used = name set of (expr refs e []) MapEmpty
+        (list len (left filter (| WhereBind _ v _ => v != own and (name set has used ("e:" + v))))) == 0

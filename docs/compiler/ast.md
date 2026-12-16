@@ -103,3 +103,13 @@ The old tree's call of a lambda made a function on the values given to it: one r
 | `subst tparams in types` | 841 | Applies `subst tparams in type` to each type of a list. Moved from the old parser in 1.1.68.119. | 1.1.68.119 |
 | `subst tparams in variants` | 844 | Applies the replacement to the arguments of each variant (`subst tparams in types`). Moved from the old parser in 1.1.68.119. | 1.1.68.119 |
 | `subst tparams in fields` | 851 | Applies the replacement to the type of each field. Moved from the old parser in 1.1.68.119. | 1.1.68.119 |
+| `update refs` | 862 | Adds `u:<field>` and the references of the value for each field of a record update. Moved from the old reader in 1.1.68.123. | 1.1.68.123 |
+| `expr refs list` | 867 | Adds the references of each expression of a list. Moved from the old reader in 1.1.68.123. | 1.1.68.123 |
+| `lambda binder refs` | 871 | Adds `b:<name>` for each lambda parameter. Moved from the old reader in 1.1.68.123. | 1.1.68.123 |
+| `stmt refs list` | 875 | Adds the references of each statement; a `let` or `mut` adds `b:<name>`. Moved from the old reader in 1.1.68.123. | 1.1.68.123 |
+| `where refs list` | 882 | Adds `b:<name>` and the references of the expression of each `where` binding. Moved from the old reader in 1.1.68.123. | 1.1.68.123 |
+| `expr refs` | 886 | Adds `e:<name>` for a variable and for a call head, and the references inside record updates, lambdas, blocks, `where` and the other nodes (`expr kids`). Moved from the old reader in 1.1.68.123. | 1.1.68.123 |
+| `wheres by dependencies` | 902 | The `||` lines of a body in the order of their data (docs/lang/spec.md, Named Parallel DAG Bindings): a line that uses the name another gives comes after it; lines without names, or in a cycle, keep their order. Read by the old reader and by adapter A2 (`old par`). Moved from the old reader in 1.1.68.123. | 1.1.68.123 |
+| `wheres in order` | 908 | The lines left placed one at a time, the first ready each time (`wheres first ready`); with none ready, the rest in their order. Moved from the old reader in 1.1.68.123. | 1.1.68.123 |
+| `wheres first ready` | 915 | The place of the first line that uses no name another line still left gives, or -1. Moved from the old reader in 1.1.68.123. | 1.1.68.123 |
+| `where needs none` | 921 | Whether a line uses no name that another line left gives (`expr refs`). Moved from the old reader in 1.1.68.123. | 1.1.68.123 |
