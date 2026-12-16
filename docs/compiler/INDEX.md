@@ -19,7 +19,7 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `compose.md` | `src/main/ridgun/lib/common/compose.ridgun` | 8 | The shapes of joining of 09 §5: `Out`, `plain`, `faults`, `then`, `give`, `gather`, `each`, `flat`, `until stable` |
 | `ast.md` | `src/main/ridgun/lib/common/ast.ridgun` | 12, and every type but `RFuseTok` | The types of the program tree, tokens, native instructions |
 | `alternatives.md` | `src/main/ridgun/lib/front/meaning/alternatives.ridgun` | 30 | Alternatives on the parameters of a function are its clauses: the one rule for the lowering, `--strict` and `stable format` (FR-COMP-038 Alternatives 12) |
-| `builtins.md` | `src/main/ridgun/lib/common/builtins.ridgun` | 109 | The one registry of the built-ins (ADR-0033): the functions with their arity, the types, the constructors, the internal forms and the words of the grammar |
+| `builtins.md` | `src/main/ridgun/lib/common/builtins.ridgun` | 112 | The one registry of the built-ins (ADR-0033): the functions with their arity, the types, the constructors, the internal forms and the words of the grammar |
 | `target.md` | `src/main/ridgun/lib/common/target.ridgun` | 9 | The one description of each target (ADR-0032 rule 4): its system and processor (`sys os`, `sys arch`), the file the build writes, the LLVM triple and layout. |
 | `repr.md` | `src/main/ridgun/lib/common/repr.ridgun` | 26 | How a value is laid out in a word and on the heap, and the codes the runtime routines read (ADR-0032): what the lowering and every back end share |
 | `rtentries.md` | `src/main/ridgun/lib/back/runtime/rtentries.ridgun` | 17 | The numbers of the entries of the runtime that the back ends call: the slots of the jump table of x86-64 and ARM64, the exports of WebAssembly (FINDINGS E12) |
@@ -37,9 +37,9 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `scope.md` | `src/main/ridgun/lib/front/meaning/scope.ridgun` | 78 | Stage 3c, the scopes: the outlook of `export` of each module, the tiers of each section, the words of its modules, `declarations of`. |
 | `scopedump.md` | `src/main/ridgun/lib/front/meaning/scopedump.ridgun` | 6 | The printer of stage 3c, for `ridgunc dump --stage 3c`. |
 | `sigs.md` | `src/main/ridgun/lib/front/meaning/sigs.ridgun` | 146 | Stage 3d, the signatures: each written type read once in the scope of its section into a `Type`, the `Sig` of every row, and the trie with every template as cut. |
-| `reader-compose.md` | `src/main/ridgun/lib/front/meaning/compose.ridgun` | 230 | Stage 4, the combiners of the reader of names: rows, pipes, runs, segments read left to right, operators joined. |
+| `reader-compose.md` | `src/main/ridgun/lib/front/meaning/compose.ridgun` | 231 | Stage 4, the combiners of the reader of names: rows, pipes, runs, segments read left to right, operators joined. |
 | `locals.md` | `src/main/ridgun/lib/front/meaning/locals.ridgun` | 9 | Stage 4, the locals: each word bound known by the place of the word that binds it. |
-| `reader.md` | `src/main/ridgun/lib/front/meaning/reader.ridgun` | 141 | Stage 4, the leaves of the reader of names: a row cut at the marks of its operators and at its pipes, the operators joined by the levels of one table. |
+| `reader.md` | `src/main/ridgun/lib/front/meaning/reader.ridgun` | 146 | Stage 4, the leaves of the reader of names: a row cut at the marks of its operators and at its pipes, the operators joined by the levels of one table. |
 | `sigsdump.md` | `src/main/ridgun/lib/front/meaning/sigsdump.ridgun` | 5 | The printer of stage 3d, for `ridgunc dump --stage 3d`. |
 | `tokencheck.md` | `src/main/ridgun/lib/front/read/tokencheck.ridgun` | 26 | The errors the tokens of one file show before it is parsed: integers out of range, unknown characters, the column rule, tensor element types, one-letter type parameters, `Option` |
 | `tree.md` | `src/main/ridgun/lib/front/meaning/tree.ridgun` | 33 | What the tree of the parser says of its names: the operands of each function, constructor and field, the generic parameters of types, the names a pattern binds and an expression uses free (2026-12-13, out of the parser) |

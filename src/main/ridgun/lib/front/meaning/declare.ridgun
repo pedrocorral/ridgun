@@ -349,7 +349,9 @@ fn :: declare part Rows Owner PartKind SPart => Rows
       declare part r owner PartsOfVariants (SVariant sp c tys) =
         | (word class c) == VariableLetter => rows said r (letter named sp c)
         | otherwise => part row r IsCtor c owner (no attrs) sp tys
-      declare part r owner PartsOfFields (SField sp words n _ tys) =  part row r IsField n owner ((no attrs) with attr_mut = writes mut words) sp tys
+      declare part r owner PartsOfFields (SField sp words n _ tys) =
+        | names nothing n => rows said r (error at ErrSyntax sp "" (nothing named n "a field"))
+        | otherwise => part row r IsField n owner ((no attrs) with attr_mut = writes mut words) sp tys
       declare part r _ PartsOfVariants (SField sp _ _ _ _) =  rows said r (mixed parts sp)
       declare part r _ PartsOfFields (SVariant sp _ _) =  rows said r (mixed parts sp)
 

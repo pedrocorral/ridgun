@@ -60,7 +60,7 @@ Stage 3b of 04, the symbols (08 step 2c, TASK-0188, 1.1.68.65): one walk over th
 | `PartKind` | 337 | One declaration writes variants or fields; its first part says which. |  |
 | `part kind of` | 339 | Variants or fields, as the first part says. |  |
 | `declare parts` | 345 | The parts of a type: a constructor or a field each, with the owner; a part of the other kind than the first is said, and makes no row. |  |
-| `declare part` | 348 | One part: a variant is a constructor, refused when its name is one capital letter (`word class` of the lexer: a variable letter); a field a field; a part of the other kind than the first is said. |  |
+| `declare part` | 348 | A part of a type: a variant, a constructor row; a field, a field row with `mut` when written; a field spelled with a word that names nothing is said (`names nothing`); a part of the other kind than the first is said and makes no row. | 1.1.68.116: keyword fields said |
 | `mixed parts` | 356 | The diagnostic of a part of the other kind than the first. |  |
 | `part row` | 360 | A variant that could not be read has no name: the parser said it. |  |
 | `writes mut` | 364 | Whether the words before a field hold `mut`. |  |

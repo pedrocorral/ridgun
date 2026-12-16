@@ -244,7 +244,7 @@ fn :: read assign SExpr SExpr [SExpr] Span Env => Out NExpr
 fn :: assign named SExpr SExpr [SExpr] Span Env => Out NExpr
       assign named p v ss at env =  (assign form p (env_locals env)) ->
         | Fresh => read expr v env then (x => read let p x ss at env)
-        | NewMutable w wat => read expr v env then (x => read block ss at (env with locals env (bind mutable (env_locals env) w (span_from wat))) give (r => NExpr (sx_at p) 0 (NLetMut (Local (span_from wat)) x r)))
+        | NewMutable w wat => mutable checked w wat then (_ => read expr v env) then (x => read block ss at (env with locals env (bind mutable (env_locals env) w (span_from wat))) give (r => NExpr (sx_at p) 0 (NLetMut (Local (span_from wat)) x r)))
         | Reassign l => read expr v env then (x => after write ss at env give (r => NExpr (sx_at p) 0 (NThen (NExpr (sx_at p) 0 (NSet l x)) r)))
         | Rebound w => faults [rebound w (sx_at p)] 0 then (_ => read expr v env then (x => read let p x ss at env))
         | FieldWrite l f fat => read expr v env then (x => field named f fat env then (fr => after write ss at env give (r => NExpr (sx_at p) 0 (NThen (NExpr (sx_at p) 0 (NFieldSet (NExpr fat 0 (NVar l)) fr x)) r))))
@@ -526,8 +526,8 @@ fn :: tuple written SExpr => Maybe [SExpr]
 
 fn :: let items SExpr Env => Out Bound
       let items p env =  (tuple written (unwrapped p)) ->
-        | Some es => es fold (acc q => acc then (s => let item q (bounds_by s) env give (y => bounds with s y))) (plain (Bounds [] (Binding (env_locals env) MapEmpty))) -> give (s => Bound (NPat (sx_at (unwrapped p)) (PTuple (bounds pats s))) (bounds_by s))
-        | Nothing => read pattern p (Binding (env_locals env) MapEmpty) env
+        | Some es => es fold (acc q => acc then (s => let item q (bounds_by s) env give (y => bounds with s y))) (plain (Bounds [] (binding at (env_locals env) ForLeft))) -> give (s => Bound (NPat (sx_at (unwrapped p)) (PTuple (bounds pats s))) (bounds_by s))
+        | Nothing => read pattern p (binding at (env_locals env) ForLeft) env
 
 fn :: let item SExpr Binding Env => Out Bound
       let item q b env =
@@ -591,7 +591,7 @@ fn :: read par [SExpr] [SExpr] Span Env => Out NExpr
 fn :: par of lines [ParLine] [SExpr] Span Env => Out NExpr
       par of lines pls ss at env =
         | (list len ss) == 0 and (list len (pls filter (q => is named q))) == 0 => par tuple pls at env
-        | otherwise => pls each (q => line name q) -> gather -> then (ns => pattern list ns (Bounds [] (Binding (env_locals env) MapEmpty)) env then (bs => par from binds pls bs ss at (env with locals env (binding_locals (bounds_by bs)))))
+        | otherwise => pls each (q => line name q) -> gather -> then (ns => pattern list ns (Bounds [] (binding at (env_locals env) ForLine)) env then (bs => par from binds pls bs ss at (env with locals env (binding_locals (bounds_by bs)))))
 
 fn :: is named ParLine => Bool
       is named (ParLine _ (Some _)) =  True
@@ -683,9 +683,16 @@ fn :: wilds of Span Int [NPat] => [NPat]
         | n <= 0 => acc
         | otherwise => wilds of at (n - 1) ([NPat at PWild] :: acc)
 
+-- The pattern of an option: `otherwise`, the option every value takes (FR-COMP-046), or a pattern
+-- that binds its words for the condition and the result.
+fn :: option pattern SExpr Env => Out Bound
+      option pattern p env =
+        | is otherwise p => plain (Bound (NPat (sx_at p) PWild) (binding at (env_locals env) ForPattern))
+        | otherwise => read pattern p (binding at (env_locals env) ForPattern) env
+
 fn :: alternative arm SArm Env => Out NArm
       alternative arm (SArm _ h r) env =  (pattern and condition h) ->
-        | (p, c) => read pattern p (Binding (env_locals env) MapEmpty) env then (b => arm guarded (bound_pat b) c r (env with locals env (binding_locals (bound_by b))))
+        | (p, c) => option pattern p env then (b => arm guarded (bound_pat b) c r (env with locals env (binding_locals (bound_by b))))
 
 fn :: arm guarded NPat (Maybe SExpr) SExpr Env => Out NArm
       arm guarded p Nothing r env =  read expr r env give (x => NArm [p] Nothing x)
@@ -696,7 +703,7 @@ fn :: arm guarded NPat (Maybe SExpr) SExpr Env => Out NArm
 -- A lambda: its parameters, patterns that bind their words for its body (04: `Lambda pats e`, not
 -- lifted).
 fn :: read lambda [SExpr] SExpr Span Env => Out NExpr
-      read lambda ps body at env =  read patterns ((ps fold (acc p => acc :: (row parts p)) []) map (p => lambda part p)) env then (b => read expr body (env with locals env (binding_locals (bounds_by b))) give (x => NExpr at 0 (NLambda (bounds pats b) x)))
+      read lambda ps body at env =  read patterns ((ps fold (acc p => acc :: (row parts p)) []) map (p => lambda part p)) ForParameter env then (b => read expr body (env with locals env (binding_locals (bounds_by b))) give (x => NExpr at 0 (NLambda (bounds pats b) x)))
 
 -- A parameter of a lambda: a group of several items with no constructor first is one tuple,
 -- `((a b) => e)` as `((a, b) => e)` (FR-COMP-013, several parameters or one tuple).
@@ -951,7 +958,7 @@ fn :: word operator unread Operator [Reading] => Maybe Operator
 -- (`template items`), in the holes of that template (`head items`), read as patterns that bind
 -- their words, then its body with those locals (10 §4).
 fn :: read clause Decl [Slot] SExpr SExpr Env => Out NArm
-      read clause d tpl lhs rhs env =  head items tpl (template items d lhs) (env_marks env) (sx_at lhs) then (hs => read patterns hs env) then (b => read arm b rhs env)
+      read clause d tpl lhs rhs env =  head items tpl (template items d lhs) (env_marks env) (sx_at lhs) then (hs => read patterns hs ForPattern env) then (b => read arm b rhs env)
 
 fn :: read arm Bounds SExpr Env => Out NArm
       read arm b rhs env =  read expr rhs (env with locals env (binding_locals (bounds_by b))) give (v => NArm (bounds pats b) Nothing v)
@@ -960,8 +967,8 @@ fn :: env with locals Env Locals => Env
       env with locals env ls =  Env (env_rows env) (env_trie env) (env_scope env) ls (env_marks env) (env_sight env) (env_vars env) (env_texts env)
 
 -- The patterns of a group, in order: each binds its words for those after it and for the body.
-fn :: read patterns [SExpr] Env => Out Bounds
-      read patterns ps env =  pattern list ps (Bounds [] (Binding (env_locals env) MapEmpty)) env
+fn :: read patterns [SExpr] BindPlace Env => Out Bounds
+      read patterns ps place env =  pattern list ps (Bounds [] (binding at (env_locals env) place)) env
 
 fn :: pattern list [SExpr] Bounds Env => Out Bounds
       pattern list ps seed env =  ps fold (acc p => acc then (s => read pattern p (bounds_by s) env give (x => bounds with s x))) (plain seed)

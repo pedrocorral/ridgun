@@ -347,7 +347,9 @@ fn :: e28 => Int
         a = same text (sig line rd "Cfg _ _ _ _") "Cfg _ _ _ _: String Int Bool Int => Cfg of Cfg" "the constructor of a record takes the fields of each expansion after its own"
         b = same text (sig line rd "conns _") "conns _: Cfg => Int of Cfg" "a field an expansion adds reads the record"
         c = same text (sig line rd "Box _") "Box _: Int => Shape of Shape" "an expansion of a sum leaves the constructors it had"
-        a + b + c + (says none rd "two expansions of a record")
+        kw = main source "type Bits = low: Int, xor: Int\n"
+        d = same text (str join (said texts kw) " / ") "'xor' is a keyword and names nothing: write another word for a field" "a field spelled with an operator is said, once"
+        a + b + c + d + (says none rd "two expansions of a record")
 
 -- The runs of types of a row: each in the order written, cut by the words between them; a long run
 -- keeps its order.

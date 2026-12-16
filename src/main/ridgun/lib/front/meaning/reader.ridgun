@@ -696,9 +696,34 @@ fn :: called value Span Called => NExpr
 
 -- ── Clauses and patterns ──────────────────────────────────────
 
--- The words a group of patterns binds (those of a clause, of an alternative, of a lambda), and the
--- locals the group sees: those around it and its own.
-type Binding = binding_locals: Locals, binding_here: KeyMap String Bool
+-- The words a group of patterns binds (those of a clause, of an alternative, of a lambda), the
+-- locals the group sees, those around it and its own, and the place the group stands.
+type Binding = binding_locals: Locals, binding_here: KeyMap String Bool, binding_place: BindPlace
+
+-- Where a group of patterns stands: the patterns of a clause or of an alternative, the parameters
+-- of a lambda, the left of `=`, the names of the lines of `||`.
+type BindPlace = ForPattern | ForParameter | ForLeft | ForLine
+
+-- The place of a group as what is said of a word bound there says it.
+fn :: place words BindPlace => String
+      place words ForPattern =  "a pattern"
+      place words ForParameter =  "a parameter"
+      place words ForLeft =  "the left of '='"
+      place words ForLine =  "the name of a line"
+
+-- What is said of a word that names nothing (`names nothing`), bound at a place.
+fn :: keyword bound String Span BindPlace => Diag
+      keyword bound w at place =  error at ErrSyntax at "" (nothing named w (place words place))
+
+-- The word `mut` binds: said when it names nothing; true when it names a local.
+fn :: mutable checked String Span => Out Bool
+      mutable checked w at =
+        | names nothing w => faults [keyword bound w at ForLeft] False
+        | otherwise => plain True
+
+-- The words bound nowhere yet, for a group at a place.
+fn :: binding at Locals BindPlace => Binding
+      binding at ls place =  Binding ls MapEmpty place
 
 -- A pattern read, and the words bound once it is read.
 type Bound = bound_pat: NPat, bound_by: Binding
@@ -798,13 +823,14 @@ fn :: pattern item SExpr => Item
 -- its place, seen from there on. A word this group already bound is said at the second place.
 fn :: word pattern Binding String Span => Out Bound
       word pattern b w at =
-        | w == wildcard word or w == otherwise word => plain (Bound (NPat at PWild) b)
+        | w == wildcard word => plain (Bound (NPat at PWild) b)
+        | names nothing w => faults [keyword bound w at (binding_place b)] (Bound (NPat at PError) b)
         | otherwise => bound word b w at
 
 fn :: bound word Binding String Span => Out Bound
       bound word b w at =
         | key map has (binding_here b) w => faults [error at ErrSyntax at "" "'{w}' is bound twice by these patterns: each word of a pattern names a part of its own"] (Bound (NPat at PError) b)
-        | otherwise => plain (Bound (NPat at (PBind (Local (span_from at)))) (Binding (bind local (binding_locals b) w (span_from at)) (key map put (binding_here b) w True)))
+        | otherwise => plain (Bound (NPat at (PBind (Local (span_from at)))) (Binding (bind local (binding_locals b) w (span_from at)) (key map put (binding_here b) w True) (binding_place b)))
 
 -- A literal of S where a pattern stands: the pattern of that value.
 fn :: literal pattern Span SLiteral => Out NPat

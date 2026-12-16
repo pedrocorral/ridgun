@@ -134,6 +134,20 @@ fn :: range mark => String
 fn :: mutable word => String
       mutable word =  "mut"
 
+-- The words the grammar reads wherever they stand: the operators written with a word, the option
+-- no condition guards and the word before a local that changes. Such a word names nothing: no
+-- pattern, parameter, local or field is spelled with it (docs/lang/spec.md, what binds is a name).
+fn :: names nothing String => Bool
+      names nothing w =  w == otherwise word or w == mutable word or (spelled by word (operator spelled w))
+
+fn :: spelled by word (Maybe Operator) => Bool
+      spelled by word (Some o) =  (op_written o) == ByWord
+      spelled by word Nothing =  False
+
+-- What is said where a word that names nothing is bound, with what it was written for.
+fn :: nothing named String String => String
+      nothing named w what =  "'{w}' is a keyword and names nothing: write another word for {what}"
+
 -- The operator whose first use at the level of an alternative starts its condition: `| p and c =>`
 -- (FR-COMP-038 point 3: a pattern has no `and`).
 fn :: condition word => String
