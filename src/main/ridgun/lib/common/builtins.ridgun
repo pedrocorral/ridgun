@@ -440,6 +440,25 @@ fn :: is int type name String => Bool
       is int type name s      =
         s == "Int" or s == "Byte" or s == "U8" or s == "U16" or s == "U32" or s == "U64" or s == "I8" or s == "I16" or s == "I32" or s == "I64" or s == "Usize"
 
+-- ── The kinds of a quota ──
+-- Every kind of scope a quota sets, and the word that names it (FR-COMP-007): one table, read by the
+-- parser at the first word of a setting and written by the printers; S and N hold the kind, stage 4
+-- carries it, and no stage compares the text of a setting.
+type ScopeKind = ScopeTimeout | ScopeRegion
+
+fn :: scope kinds => [ScopeKind]
+      scope kinds =  [ScopeTimeout, ScopeRegion]
+
+fn :: scope kind word ScopeKind => String
+      scope kind word ScopeTimeout =  "timeout"
+      scope kind word ScopeRegion =  "region"
+
+-- The kind a word names, nothing for a word that names none.
+fn :: scope kind of String => Maybe ScopeKind
+      scope kind of w =  ((scope kinds) filter (k => (scope kind word k) == w)) ->
+        | (k:_) => Some k
+        | [] => Nothing
+
 -- ── The meaning of the built-in words of a type ──
 -- The parser gives a type with every word a name (`TyVar`). The module pass reads each name in the
 -- scope of its module; a word that no module in that scope declares is a built-in word, and it gets

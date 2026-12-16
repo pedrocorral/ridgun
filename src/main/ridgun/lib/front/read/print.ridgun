@@ -18,6 +18,7 @@
 module :: print
 
 import common.span
+import common.builtins
 import front.read.surface
 import front.read.lexer
 import front.read.layout
@@ -482,6 +483,16 @@ fn :: p arm String SArm Int [Piece] => [Piece]
       p arm src (SArm _ head b) col acc =  p mark body src " =>" b col (p expression src head col (mark "| " acc))
 
 -- Expressions told apart by `, `.
+-- The settings of a quota, told apart by `, `: each the word of its kind and its value; one that
+-- could not be read, its bytes.
+fn :: p settings String [SSetting] Int String [Piece] => [Piece]
+      p settings _ [] _ _ acc =  acc
+      p settings src (s:ss) col before acc =  p settings src ss col ", " (p setting src s col (mark before acc))
+
+fn :: p setting String SSetting Int [Piece] => [Piece]
+      p setting src (SSetting _ k v) col acc =  p expression src v col (mark ((scope kind word k) + " ") acc)
+      p setting _ (SSettingError at _) _ acc =  put (Bytes at False) acc
+
 fn :: p exprs String [SExpr] Int String [Piece] => [Piece]
       p exprs _ [] _ _ acc =  acc
       p exprs src (x:xs) col before acc =  p exprs src xs col ", " (p expression src x col (mark before acc))
@@ -556,7 +567,7 @@ fn :: p atom String SExpr Int String String [Piece] => [Piece]
         | SPar ls => p par options src ls col acc
         | SBind lhs v => p mark body src " =" v col (p expression src lhs col acc)
         | SWith base fields => p field sets src fields col "" (mark " with " (p expression src base col acc))
-        | SQuota ws b => p mark body src " do" b col (p exprs src ws col "" (mark "with " acc))
+        | SQuota ss b => p mark body src " do" b col (p settings src ss col "" (mark "with " acc))
         | SWrittenType sh => p shape src sh acc
 
 -- True for a mark that asks for a body, by the table of the layout.

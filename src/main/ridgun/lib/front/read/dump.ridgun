@@ -19,6 +19,7 @@
 module :: dump
 
 import common.span
+import common.builtins
 import front.read.surface
 
 -- The items of a file, separated by a space, places apart; `marks` are the spellings of the table
@@ -144,6 +145,16 @@ fn :: d exprs [String] (Span => String) [SExpr] String String [String] => [Strin
       d exprs _ _ [] _ _ acc =  acc
       d exprs marks at (e:es) sep before acc =  d exprs marks at es sep sep (d expr marks at e (put before acc))
 
+-- The settings of a quota: each the word of its kind, its value and its place; `!` for one that
+-- could not be read.
+fn :: d settings [String] (Span => String) [SSetting] String [String] => [String]
+      d settings _ _ [] _ acc =  acc
+      d settings marks at (s:ss) before acc =  d settings marks at ss ", " (d setting marks at s (put before acc))
+
+fn :: d setting [String] (Span => String) SSetting [String] => [String]
+      d setting marks at (SSetting sp k v) acc =  put (at sp) (d expr marks at v (put ((scope kind word k) + " ") acc))
+      d setting _ _ (SSettingError _ _) acc =  put "!" acc
+
 fn :: d expr [String] (Span => String) SExpr [String] => [String]
       d expr marks at (SExpr sp k) acc =  put (at sp) (d kind marks at k acc)
 
@@ -168,7 +179,7 @@ fn :: d kind [String] (Span => String) SKind [String] => [String]
         | SPar es => put "]" (d exprs marks at es " ; " "" (put "P[" acc))
         | SBind a b => d expr marks at b (put " := " (d expr marks at a acc))
         | SWith base fields => put "}" (d fields marks at fields "" (put " with{{" (d expr marks at base acc)))
-        | SQuota ws b => d expr marks at b (put "] " (d exprs marks at ws ", " "" (put "Q[" acc)))
+        | SQuota ss b => d expr marks at b (put "] " (d settings marks at ss "" (put "Q[" acc)))
         | SWrittenType sh => put ")" (d shape marks at sh (put "W(" acc))
         | SError _ => put "!" acc
 

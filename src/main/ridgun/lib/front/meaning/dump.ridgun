@@ -14,6 +14,7 @@ module :: ndump
 
 import common.id
 import common.span
+import common.builtins
 import front.meaning.symbols
 import front.meaning.declare
 import front.meaning.core

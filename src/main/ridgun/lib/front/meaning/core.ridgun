@@ -15,6 +15,7 @@ module :: core
 import common.id
 import common.span
 import common.map
+import common.builtins
 import front.meaning.types
 
 -- A function: its symbol, its parameters, its body, and the number of its locals.
@@ -65,16 +66,6 @@ type NAxis = AxisAt NExpr | AxisKept (Maybe Int) (Maybe NRange)
 
 -- The two ends of a range, as written (`a..b`).
 type NRange = range_from: NExpr, range_to: NExpr
-
-type ScopeKind = ScopeTimeout | ScopeRegion
-
--- Every kind of scope, and the word that names it in a quota (FR-COMP-007).
-fn :: scope kinds => [ScopeKind]
-      scope kinds =  [ScopeTimeout, ScopeRegion]
-
-fn :: scope kind word ScopeKind => String
-      scope kind word ScopeTimeout =  "timeout"
-      scope kind word ScopeRegion =  "region"
 
 type NPat = np_at: Span, np_is: PKind
 

@@ -675,23 +675,12 @@ fn :: read with SExpr [SFieldSet] Span Env => Out NExpr
 fn :: field given SFieldSet Env => Out NField
       field given (SFieldSet fat f v) env =  field named f fat env then (fr => read expr v env give (x => NField fr x))
 
--- A quota: a scope for each setting, the first written the outermost, around the block
--- (FR-COMP-007). A setting is the word of its kind and the value after it.
-fn :: read quota [SExpr] SExpr Span Env => Out NExpr
+-- A quota: a scope for each setting, the first written the outermost, around the block. The kind of
+-- each is the parser's (`SSetting`); a setting it could not read is said where it said it.
+fn :: read quota [SSetting] SExpr Span Env => Out NExpr
       read quota [] b _ env =  read expr b env
-      read quota (st:sts) b at env =  (setting of quota st) ->
-        | Some (k, v) => read expr v env then (a => read quota sts b at env give (inner => NExpr (sx_at st) 0 (NScope k a inner)))
-        | Nothing => faults [no quota kind (sx_at st)] (NExpr at 0 NError)
-
--- The kind a setting names by its first word, and its value: the words after it.
-fn :: setting of quota SExpr => Maybe (ScopeKind, SExpr)
-      setting of quota (SExpr at (SRow ((SExpr _ (SWord w)):(v:vs)))) =  ((scope kinds) filter (k => (scope kind word k) == w)) ->
-        | (k:_) => Some (k, SExpr (place of run ([v] :: vs)) (SRow ([v] :: vs)))
-        | [] => Nothing
-      setting of quota _ =  Nothing
-
-fn :: no quota kind Span => Diag
-      no quota kind at =  error at ErrSyntax at "" "a setting of `with … do` is {str join ((scope kinds) map (k => "`" + (scope kind word k) + " <value>`")) " or "} (FR-COMP-007)"
+      read quota ((SSetting sat k v):sts) b at env =  read expr v env then (a => read quota sts b at env give (inner => NExpr sat 0 (NScope k a inner)))
+      read quota ((SSettingError _ d):_) _ at _ =  faults [d] (NExpr at 0 NError)
 
 -- ── Rows ──────────────────────────────────────────────────────
 

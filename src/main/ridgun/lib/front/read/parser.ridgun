@@ -954,9 +954,27 @@ fn :: quota Cursor => Parsed SExpr
         b = body (take (rest settings))
         Parsed (SExpr (span since (rest b) from) (SQuota (got settings) (got b))) (rest b)
 
--- The words of one setting of a quota, up to `,` or `do`.
-fn :: quota setting Cursor => Parsed SExpr
+-- One setting of a quota, up to `,` or `do`: the word of its kind, from the table of the kinds of a
+-- scope (`scope kind of`), then its value, the words after it as a row. Another first word is said
+-- at that word; a setting of no words, or a kind with no value, at the setting (FR-COMP-007).
+fn :: quota setting Cursor => Parsed SSetting
       quota setting p =
         from = hand span p
         words = many p (q => can start atom q and not (at word q "do")) atom
-        Parsed (SExpr (span since (rest words) from) (SRow (got words))) (rest words)
+        st = setting read (span since (rest words) from) (got words)
+        Parsed st (setting noted (rest words) st)
+
+-- A setting that could not be read is noted with the diagnostics of the file.
+fn :: setting noted Cursor SSetting => Cursor
+      setting noted p (SSettingError _ d) =  noted p d
+      setting noted p (SSetting _ _ _) =  p
+
+fn :: setting read Span [SExpr] => SSetting
+      setting read at ((SExpr wat (SWord w)):(v:vs)) =  (scope kind of w) ->
+        | Some k => SSetting at k (SExpr (Span (span_file at) (span_from (sx_at v)) (span_to at)) (SRow ([v] :: vs)))
+        | Nothing => SSettingError at (no quota kind wat)
+      setting read at ((SExpr wat _):_) =  SSettingError at (no quota kind wat)
+      setting read at [] =  SSettingError at (no quota kind at)
+
+fn :: no quota kind Span => Diag
+      no quota kind at =  error at ErrSyntax at "" "a setting of `with … do` is {str join ((scope kinds) map (k => "`" + (scope kind word k) + " <value>`")) " or "} (FR-COMP-007)"
