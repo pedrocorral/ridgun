@@ -920,7 +920,7 @@ fn :: types in order [String] (KeyMap String RTypeDef) [RTypeDef] => [RTypeDef]
 
 -- `main`, the entry of a program.
 fn :: is special top fn String => Bool
-      is special top fn name =  name == "main"
+      is special top fn name =  name == entry fn name
 
 fn :: has any user fn [RScopedFn] => Bool
       has any user fn [] = False

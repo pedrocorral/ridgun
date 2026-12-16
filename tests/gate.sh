@@ -34,6 +34,9 @@
 #      built-ins of the registry are in both scanners, and the two scanners read every source of
 #      the compiler alike. It read a list and a folder the compiler had moved, and a built-in was
 #      missing from both scanners, with no gate to see it (FINDINGS B37).
+#  11. the reader of names of stage 4 (run-reader.sh) and the comparison run of 08 step 2
+#      (run-compare.sh), each reading every source of the suites, so each with an hour: the first
+#      was in no line of this gate up to 1.1.68.107 (FINDINGS E148).
 # It writes one line for each in <work folder>/gate.txt and ends with GATE-PASS or GATE-FAIL.
 # Exit status 0 only with GATE-PASS. The gate installs nothing: after GATE-PASS, copy k2 and stable of
 # that folder to bin/ridgunc and bin/stable and commit them (`git add -f`: bin/ is in .gitignore, the
@@ -103,6 +106,10 @@ RIDGUNC=$V/k2 STABLE=$V/stable timeout 1500 sh tests/runtime/run-stable.sh > "$V
 rc=$?; echo "build tool rc $rc : $(tail -1 "$V/stabletool.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 for g in struct infer fuse-module fuse-levels hasenv check-aspects threads driver common lint native back-tables target-refusals loader-world lexer layout parser print dump formatter strict core files declare scope sigs; do
   RIDGUNC=$V/k2 timeout 900 sh "tests/runtime/run-$g.sh" > "$V/$g.txt" 2>&1
+  rc=$?; echo "$g rc $rc : $(tail -1 "$V/$g.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
+done
+for g in reader compare; do
+  RIDGUNC=$V/k2 timeout 3600 sh "tests/runtime/run-$g.sh" > "$V/$g.txt" 2>&1
   rc=$?; echo "$g rc $rc : $(tail -1 "$V/$g.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 done
 RIDGUNC=$V/k2 STABLE=$V/stable timeout 900 sh tests/runtime/run-stable-history.sh > "$V/stablehistory.txt" 2>&1

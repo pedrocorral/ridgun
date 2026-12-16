@@ -1,0 +1,71 @@
+#!/bin/sh
+# @tests TS-COMP-066
+# aspect: result, context, targets, speed, memory
+# Adapter A2 (driver/adapters/a2) and the comparison run of 08 step 2 (TASK-0193):
+#   result:  the golden checks of src/test/ridgun/test compare.ridgun: each form read by the old
+#            reader and by stage 4 through A2 prints one tree (driver/adapters/oldtree);
+#   targets: the golden checks built for LLVM and for the x86-64 encoder;
+#   context: each source of src/test/ridgun and tests/cases read both ways and compared by
+#            tests/runtime/compare-trees.py, which names the decided differences it takes out.
+#            The sources the old reader refuses are not compared. Two counts may only fall: the
+#            sources whose trees differ, and the sources stages 3 and 4 refuse (their gaps are
+#            FINDINGS rows; 08 step 2 brings both to 0 before the old reader goes);
+#   speed, memory: a file of n units (a function bound as one sequence and read by a mask, a
+#            function with a lambda) read by stages 1 to 4 and A2 gives 3n + 1 functions; its
+#            instructions and its peak grow as n or n log n (tests/runtime/growth.sh).
+# Not covered: the trees given to the checker are checked and built (TASK-0194, N the path).
+# Run from the repository root:  sh tests/runtime/run-compare.sh     RIDGUNC=/path/to/ridgunc
+set -u
+ulimit -v 6000000
+max_differ=1000
+max_refused=1000
+repo=$PWD
+ridgunc=${RIDGUNC:-$PWD/bin/ridgunc}
+case $ridgunc in /*) ;; *) ridgunc=$PWD/$ridgunc ;; esac
+base=${XDG_CACHE_HOME:-$HOME/.cache}/ridgun-tests
+mkdir -p "$base" || exit 1
+tmp=$(mktemp -d "$base/compare.XXXXXX") || exit 1
+trap 'rm -rf "$tmp"' EXIT
+failed=0
+ok() { echo "ok    compare: $1"; }
+bad() { echo "FAIL  compare: $1"; failed=1; }
+
+. "$repo/tests/runtime/growth.sh"
+
+for target in x86_64-linux x86_64-elf; do
+  RIDGUN_NO_CACHE=1 timeout 900 "$ridgunc" build "src/test/ridgun/test compare.ridgun" -o "$tmp/t-$target" --quiet --target "$target" > "$tmp/$target.log" 2>&1
+  out=$(timeout 120 "$tmp/t-$target" 2>&1)
+  if [ "$out" = "[PASS] test compare" ]; then ok "the golden checks pass ($target)"; else bad "the golden checks ($target): $(head -c 300 "$tmp/$target.log") $out"; fi
+done
+[ -x "$tmp/t-x86_64-linux" ] && cp "$tmp/t-x86_64-linux" "$tmp/t"
+
+if [ -x "$tmp/t" ]; then
+  mkdir "$tmp/trees"
+  find src/test/ridgun tests/cases -name '*.ridgun' | sort > "$tmp/sources.txt"
+  while IFS= read -r f; do printf '%s\t%s\n' "$(echo "$f" | tr '/ ' '__')" "$f"; done < "$tmp/sources.txt" > "$tmp/trees/names.txt"
+  export tmp
+  tr '\n' '\0' < "$tmp/sources.txt" | xargs -0 -P 2 -I{} sh -c '
+    k=$(echo "$1" | tr "/ " "__")
+    timeout 120 "$tmp/t" old "$1" > "$tmp/trees/$k.old" 2>&1; echo "rc=$?" >> "$tmp/trees/$k.old"
+    timeout 120 "$tmp/t" new "$1" > "$tmp/trees/$k.new" 2>&1; echo "rc=$?" >> "$tmp/trees/$k.new"' _ {}
+  python3 "$repo/tests/runtime/compare-trees.py" "$tmp/trees" > "$tmp/result.txt" 2>&1
+  same=$(sed -n 's/^same //p' "$tmp/result.txt"); differ=$(sed -n 's/^differ \([0-9]*\)$/\1/p' "$tmp/result.txt")
+  rold=$(sed -n 's/^refused-old //p' "$tmp/result.txt"); rnew=$(sed -n 's/^refused-new //p' "$tmp/result.txt")
+  if [ -z "$same" ]; then
+    bad "the comparison gave no counts: $(head -c 500 "$tmp/result.txt")"
+  else
+    ok "$same sources give one tree; $rold the old reader refuses, not compared"
+    if [ "$differ" -le "$max_differ" ]; then ok "$differ sources whose trees differ (at most $max_differ)"; else bad "$differ sources whose trees differ, more than $max_differ: $(grep -A2 '^differ [^0-9]' "$tmp/result.txt" | head -c 1500)"; fi
+    if [ "$rnew" -le "$max_refused" ]; then ok "$rnew sources stages 3 and 4 refuse (at most $max_refused)"; else bad "$rnew sources stages 3 and 4 refuse, more than $max_refused"; fi
+  fi
+  a=$(timeout 120 "$tmp/t" grow 1000 2>&1); b=$(timeout 120 "$tmp/t" grow 2000 2>&1); c=$(timeout 120 "$tmp/t" grow 3000 2>&1)
+  if [ "$a $b $c" = "3001 6001 9001" ]; then ok "a file of n units gives 3n + 1 functions: $a, $b and $c"; else bad "1 000, 2 000 and 3 000 units gave '$a', '$b' and '$c' functions, not 3001, 6001 and 9001"; fi
+  each() { exec $under "$tmp/t" grow "$1"; }
+  if grows "instructions each" 200 500000000; then ok "instructions: $grown"; else bad "speed, in instructions: $grown"; fi
+  if grows "peak_kb each" 2000 4096 4; then ok "peak in KB: $grown"; else bad "memory, in KB: $grown"; fi
+else
+  bad "no build of the comparison"
+fi
+
+[ "$failed" -eq 0 ] && echo "ok    the adapter A2 and the comparison run"
+exit $failed

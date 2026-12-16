@@ -92,7 +92,7 @@ fn :: read function Rows (KeyMap Int Scope) Signed Templates Sym TextSyms FnRow 
         | Some sc =>
           env = Env r (trie for (signed_templates sd) sc Nothing) sc no locals (rows_marks r) (Sight r tt sc l type registry) (clause vars (key map find (signed_rows sd) k)) ts
           tp = template of row d (key map find (signed_rows sd) k)
-          (clauses written items []) each (c => read clause d tp (clause_row c) (clause_body c) env) -> gather -> give (arms => number locals (function of clauses (Sym k) (param places items) arms (decl_span d)))
+          (clauses written items 0 []) each (c => (read clause d tp (clause_row c) (clause_body c) env) give (a => (clause_decl c, a))) -> gather -> give (arms => number locals (function of clauses (Sym k) (param places items) (arms merged arms) (decl_span d)))
         | Nothing => faults [ice "compose" (decl_span d) "a row of a function names a section with no scope"] (NFn (Sym k) [] (NExpr (decl_span d) 0 NError) 0 MapEmpty)
 
 -- The variables of the signature of a function, closed: a type written in a clause names those of
@@ -101,28 +101,66 @@ fn :: clause vars (Maybe Signature) => Vars
       clause vars (Some sg) =  Vars (sign_vars sg) (sig_vars (sign_sig sg)) True []
       clause vars Nothing =  Vars MapEmpty 0 True []
 
--- A clause as written: the row left of `=`, and the body.
-type WrittenClause = clause_row: SExpr, clause_body: SExpr
+-- A clause as written: the row left of `=`, the body, and the number of the declaration of the
+-- function it is written under (0 for the first signature, 1 for the one written again, …).
+type WrittenClause = clause_row: SExpr, clause_body: SExpr, clause_decl: Int
 
 -- The clauses written the items of a function, in their order: those its signature holds, and those
--- written after it at the level of the file.
-fn :: clauses written [SItem] [WrittenClause] => [WrittenClause]
-      clauses written [] acc =  list reverse acc
-      clauses written ((SItem _ k):its) acc =  (item kind clauses k) ->
-        | Nested nested => clauses written (nested :: its) acc
-        | OneClause c => clauses written its ([c] :: acc)
-        | NoClause => clauses written its acc
+-- written after it at the level of the file; `n` the number of the signatures met.
+fn :: clauses written [SItem] Int [WrittenClause] => [WrittenClause]
+      clauses written [] _ acc =  list reverse acc
+      clauses written ((SItem _ k):its) n acc =  (item kind clauses k (n - 1)) ->
+        | Nested nested => clauses written (nested :: its) (n + 1) acc
+        | OneClause c => clauses written its n ([c] :: acc)
+        | NoClause => clauses written its n acc
 
 type ItemClauses = Nested [SItem] | OneClause WrittenClause | NoClause
 
-fn :: item kind clauses SItemKind => ItemClauses
-      item kind clauses (SSignature _ _ _ nested) =  Nested nested
-      item kind clauses (SClause l e) =  OneClause (WrittenClause l e)
-      item kind clauses (STypeDecl _ _ _ _) =  NoClause
-      item kind clauses (SImport _ _) =  NoClause
-      item kind clauses (SExport _) =  NoClause
-      item kind clauses (SModule _) =  NoClause
-      item kind clauses (SItemError _) =  NoClause
+fn :: item kind clauses SItemKind Int => ItemClauses
+      item kind clauses (SSignature _ _ _ nested) _ =  Nested nested
+      item kind clauses (SClause l e) n =  OneClause (WrittenClause l e n)
+      item kind clauses (STypeDecl _ _ _ _) _ =  NoClause
+      item kind clauses (SImport _ _) _ =  NoClause
+      item kind clauses (SExport _) _ =  NoClause
+      item kind clauses (SModule _) _ =  NoClause
+      item kind clauses (SItemError _) _ =  NoClause
+
+-- The arms of a function written by several declarations, each arm with the number of its own
+-- (FR-COMP-005 point 3): the arms of a later declaration come before the arms of the earlier ones
+-- that take every value, so that its constructors are matched before the default. The arms of one
+-- declaration stay as written: an arm that follows one taking every value is never reached, and is
+-- said so (FR-COMP-046 point 5).
+fn :: arms merged [(Int, NArm)] => [NArm]
+      arms merged [] =  []
+      arms merged ((d, a):rest) =  merge groups rest d [a] []
+
+-- The arms of declaration `d` so far, the last first, and the arms merged before it.
+fn :: merge groups [(Int, NArm)] Int [NArm] [NArm] => [NArm]
+      merge groups [] _ group done =  merged with done (list reverse group)
+      merge groups ((e, a):rest) d group done =
+        | e == d => merge groups rest d ([a] :: group) done
+        | otherwise => merge groups rest e [a] (merged with done (list reverse group))
+
+-- The arms merged so far joined by those of the next declaration: the given shapes of the first,
+-- those of the next, then the next's arms that take every value, then the first's.
+fn :: merged with [NArm] [NArm] => [NArm]
+      merged with [] next =  next
+      merged with done next =  (done filter (a => not (arm takes all a))) :: (next filter (a => not (arm takes all a))) :: (next filter (a => arm takes all a)) :: (done filter (a => arm takes all a))
+
+-- An arm with no condition and no guards whose every pattern is a new local or `_`.
+fn :: arm takes all NArm => Bool
+      arm takes all (NArm ps Nothing r) =  (ps filter (p => not (pat takes all p))) == [] and not (has guards r)
+      arm takes all (NArm _ (Some _) _) =  False
+
+-- A result that is guards: a match of no value.
+fn :: has guards NExpr => Bool
+      has guards (NExpr _ _ (NMatch [] _)) =  True
+      has guards _ =  False
+
+fn :: pat takes all NPat => Bool
+      pat takes all (NPat _ PWild) =  True
+      pat takes all (NPat _ (PBind _)) =  True
+      pat takes all _ =  False
 
 -- The parameters of a function: a local at the place of each type of its signature before `=>`,
 -- where nothing binds.

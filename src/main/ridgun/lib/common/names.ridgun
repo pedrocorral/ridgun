@@ -169,6 +169,25 @@ fn :: ident mod prefix String => String
         d = last dot idx s 0 (str len s) (0 - 1)
         ident mod prefix slice s d
 
+-- The name of the function a program starts at.
+fn :: entry fn name => String
+      entry fn name =  "main"
+
+-- A name no source can write, for what the tree of the old reader names and no source spells: the
+-- reserved head, the kind of the thing, its number.
+fn :: unnamed String Int => String
+      unnamed what k =  (unnamed head what) + (int to str k)
+
+fn :: unnamed head String => String
+      unnamed head what =  "__rg_" + what + "_"
+
+-- The name of the function made of the k-th lambda, or match of values, of a program.
+fn :: lifted fn name Int => String
+      lifted fn name k =  unnamed "lambda" k
+
+fn :: is lifted fn name String => Bool
+      is lifted fn name n =  str starts with n (unnamed head "lambda")
+
 fn :: mod key of String => String
       mod key of "" = "__app__"
       mod key of m  = m

@@ -217,7 +217,7 @@ fn :: finish lift lambda [RPattern] (KeyMap String Bool) Int (RExpr, Int, [RFnDe
           | [] => [PatWild]
           | otherwise => lparams
         all_params = (capture pats caps) :: eff_params
-        lname = "__rg_lambda_" + (int to str my_id)
+        lname = lifted fn name my_id
         finish lift lambda fn lname caps all_params body1 cnt1 lifted1 (make lambda param ty vars all_params 0)
 
 fn :: lift lambda node [RPattern] RExpr (KeyMap String Bool) Int [RFnDef] => RExpr Int [RFnDef]
@@ -243,7 +243,7 @@ fn :: finish lift alternatives fn String [String] [RFnCase] Int [RFnDef] ([RType
 fn :: finish lift alternatives (KeyMap String Bool) Int ([RFnCase], Int, [RFnDef]) => RExpr Int [RFnDef]
       finish lift alternatives locals my_id (cases, cnt1, lifted1) =
         _, caps = alternatives captures cases locals (MapEmpty, [])
-        lname = "__rg_lambda_" + (int to str my_id)
+        lname = lifted fn name my_id
         finish lift alternatives fn lname caps (cases map (c => with capture pats caps c)) cnt1 lifted1 (make lambda param ty vars ((capture pats caps) :: [PatWild]) 0)
 
 fn :: finish lift alternative RFnCase ([RFnCase], Int, [RFnDef]) => [RFnCase] Int [RFnDef]
@@ -294,7 +294,7 @@ fn :: lift spread alternatives (KeyMap String Bool) Int ([RFnCase], Int, [RFnDef
       lift spread alternatives locals my_id (cases, cnt1, lifted1) es =
         n = exprs width es 0
         _, caps = alternatives captures cases locals (MapEmpty, [])
-        lname = "__rg_lambda_" + (int to str my_id)
+        lname = lifted fn name my_id
         spread = cases map (c => with capture pats caps (spread case n c))
         lift expr list lambdas es locals cnt1 lifted1 -> (| (es1, cnt2, lifted2) =>
           finish spread alternatives lname caps spread es1 cnt2 lifted2 (make lambda param ty vars ((capture pats caps) :: (wilds n [])) 0))

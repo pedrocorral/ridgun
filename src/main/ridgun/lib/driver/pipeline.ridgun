@@ -9,6 +9,7 @@
 module :: pipeline
 
 import common.ast
+import common.names
 import common.target
 import driver.timing
 import front.read.rtree.parser
@@ -131,7 +132,7 @@ fn :: internal errors said [String] => Int
 
 fn :: has main fn [RFnDef] => Bool
       has main fn [] =  False
-      has main fn ((FnDef name _ _ _):fs) =  name == "main" or (has main fn fs)
+      has main fn ((FnDef name _ _ _):fs) =  name == entry fn name or (has main fn fs)
 
 -- The code of the processor operations (cpuop.ridgun) goes to the LLVM back end as text; an
 -- error in it stops the build for every target, so a program does not build on one only.

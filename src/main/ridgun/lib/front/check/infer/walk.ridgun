@@ -18,6 +18,7 @@
 
 import common.map
 import common.ast
+import common.names
 import front.read.rtree.lexer
 module :: infer
 
@@ -426,9 +427,9 @@ fn :: any mentions lifted [RExpr] => Bool
         | otherwise => any mentions lifted es
 
 fn :: mentions lifted RExpr => Bool
-      mentions lifted (EVar v) =  str starts with v "__rg_lambda_"
+      mentions lifted (EVar v) =  is lifted fn name v
       mentions lifted (ECall f args) =
-        | str starts with f "__rg_lambda_" => True
+        | is lifted fn name f => True
         | otherwise => any mentions lifted args
       mentions lifted e =  any mentions lifted (expr kids e)
 

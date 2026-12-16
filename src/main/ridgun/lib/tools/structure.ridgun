@@ -269,7 +269,7 @@ fn :: struct own set [String] (KeyMap String Bool) => KeyMap String Bool
       struct own set (n:ns) acc =  struct own set ns (key map put acc n True)
 
 fn :: struct is lambda String => Bool
-      struct is lambda n =  str starts with n "__rg_lambda_"
+      struct is lambda n =  is lifted fn name n
 
 -- The functions of the file a function uses, each once, in the order of its body. The body of a
 -- `(x => …)` counts as the body of the function that holds it. `seen` starts with the function

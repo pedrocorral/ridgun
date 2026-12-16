@@ -5,10 +5,14 @@
 -- stage 4 given to A2 prints the same old tree (driver/adapters/oldtree): the cases of a function
 -- and their guards; a lambda and a match of a value made functions, with the locals they take; a
 -- record built, read and updated; a local set; a tuple taken apart; `||` lines; a tensor made,
--- written and read; a text with code; the functions of the prelude a program reaches, and no other.
--- Mode `old <path>` and mode `new <path>`: the two trees of a source on the disk, one each
+-- written and read; a text with code; the functions of the prelude a program reaches, and no other;
+-- names two modules declare; `expand type` and the clauses it merges; `True`, `False` and `-> ()`; a seq binding and its masks.
+-- Mode `old <path>` and mode `new <path>`: the two trees of a source on the disk, one each, the
+-- second followed by what stages 3 and 4 said of it
 -- (tests/runtime/run-compare.sh compares them over the sources of the suites).
 import common.ast
+import common.diag
+import common.span
 import common.map
 import common.compose
 import front.meaning.files
@@ -26,6 +30,7 @@ fn :: main => ()
       main =  (cli args) ->
         | (_:"old":p:_) => echo (tree text (graph program placed (load program (disk world) p)))
         | (_:"new":p:_) => echo (new tree (disk world) p)
+        | (_:"grow":n:_) => echo (fns given (one file (grown source (str to int n) [])))
         | otherwise =>
           fails = golden
           | fails == 0 => echo "[PASS] test compare"
@@ -40,8 +45,29 @@ fn :: new tree RgWorld String => String
           s = scopes of (value got) r
           sd = signatures of r (value s) (type templates r)
           fs = read program r (value s) (value sd)
-          tree text (old program of r (value sd) (value fs) (value got))
+          said = (diags got) :: (rows_diags r) :: (diags s) :: (diags sd) :: (diags fs)
+          (tree text (old program of r (value sd) (value fs) (value got))) + (said fold (acc d => acc + "\nstage 3 or 4 said: " + (diag_code d) + " at " + (int to str (span_from (diag_span d))) + ": " + (diag_text d)) "")
         | Nothing => "no file " + p
+
+-- A file of n units, each a function whose values are bound as one sequence and read by a mask,
+-- and a function with a lambda; then `main`.
+fn :: grown source Int [String] => String
+      grown source 0 acc =  str join (acc :: ["fn :: main => ()\n      main =  echo \"{{first1 1 2}\"\n"]) ""
+      grown source n acc =  grown source (n - 1) (["fn :: first{n} Int Int => Int\n      first{n} (s) =  s(+ _)\nfn :: add{n} [Int] => [Int]\n      add{n} xs =  xs map (x => x + {n})\n"] :: acc)
+
+-- The number of functions A2 gives for `main.ridgun` of the world `w`; 0 when a stage said
+-- something.
+fn :: fns given RgWorld => Int
+      fns given w =  (world read w "main.ridgun") ->
+        | Some src =>
+          got = files w (prelude source) "main.ridgun" src
+          r = declare files (value got)
+          s = scopes of (value got) r
+          sd = signatures of r (value s) (type templates r)
+          fs = read program r (value s) (value sd)
+          | ((diags got) :: (rows_diags r) :: (diags s) :: (diags sd) :: (diags fs)) == [] => (old program of r (value sd) (value fs) (value got)) -> | (Program defs _ _ _) => list len defs
+          | otherwise => 0
+        | Nothing => 0
 
 -- A world of one file, `main.ridgun`.
 fn :: one file String => RgWorld
@@ -71,4 +97,8 @@ fn :: golden => Int
         g = both ways "fn :: pair Int => (Int, Int)\n      pair n =  (n, n + 1)\nfn :: split Int => Int\n      split n =\n        a, b = pair n\n        a + b\nfn :: main => ()\n      main =  echo \"{{split 1}\"\n" "a tuple taken apart: the value held, each name its item"
         h = both ways "fn :: both Int => Int\n      both n =\n        || n + 1 -> x\n        || n * 2 -> y\n        x + y\nfn :: main => ()\n      main =  echo \"{{both 2}\"\n" "`||` lines: the rest a block, each line its name"
         i = both ways "fn :: grid Int => Int\n      grid n =\n        t = Tensor[Int * 4]\n        t_(1) = n\n        t_(1) + (list len (list reverse [n]))\nfn :: main => ()\n      main =  echo \"{{grid 3}\"\n" "a tensor made, written and read; the functions of the prelude reached, in the order of the rows"
-        a + b + c + d + e + f + g + h + i
+        j = both ways "fn :: twice Int => Int\n      twice n =  n * 2\n\nmodule :: alpha\n\ntype Cell = width: Int\nfn :: grow Cell => Int\n      grow c =  (width c) + 1\n\nmodule :: beta\n\ntype Cell = width: Int, depth: Int\nfn :: grow Cell => Int\n      grow c =  (width c) + (depth c)\n\nmodule :: main\n\nfn :: main => ()\n      main =  echo \"{{twice 2}\"\n" "names two modules declare: the module before them, a field only where shared"
+        k = both ways "type Fault = Lost String | Late Int\nfn :: say Fault => String\n      say (Lost w) =  w\n      say _ =  \"other\"\nexpand type Fault = Gone Int\nfn :: say Fault => String\n      say (Gone n) =  \"gone\"\nfn :: main => ()\n      main =  echo (say (Gone 1))\n" "expand type: its constructor in the type; the clauses merged before the catch-all"
+        l = both ways "fn :: flip Bool => Bool\n      flip True =  False\n      flip False =  True\nfn :: shout Int => ()\n      shout n =\n        echo \"{{n}\"\n        n + 1 -> ()\nfn :: main => ()\n      main =\n        shout 1\n        echo (flip True)\n" "True and False as values and patterns; a value dropped with `-> ()`"
+        m = both ways "fn :: first of seq Int Int => Int\n      first of seq (s) =  s(+ _)\nfn :: last of three Int Int Int => Int\n      last of three (s) =  s(_ _ +)\nfn :: main => ()\n      main =  echo \"{{(first of seq 1 2) + (last of three 1 2 3)}\"\n" "a seq binding and the masks that read it"
+        a + b + c + d + e + f + g + h + i + j + k + l + m
