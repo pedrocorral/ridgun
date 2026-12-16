@@ -6,7 +6,7 @@ domain: compiler
 status: approved
 priority: must
 created: 2026-11-07
-updated: 2026-12-13
+updated: 2026-12-16
 depends_on:
   - FR-COMP-018
 related: [FR-COMP-019, ADR-0041]
@@ -50,7 +50,11 @@ its form in memory and its speed.
      "Indexing"). The row has the type of a tensor of the remaining dimensions. This holds on every
      target.
    - A literal has the dimensions its rows give when they are literal Lists of one shape:
-     `Tensor [[1.5, 2.5], [3.5, 4.5]]` is 2 by 2.
+     `Tensor [[1.5, 2.5], [3.5, 4.5]]` is 2 by 2. The List is written after a space, as an
+     argument is. `Tensor[` with the bracket touching starts the type with its sizes
+     (FR-COMP-010 point 1), so `Tensor[1, 2, 3]` does not build, and the message says how the
+     literal is written. **Deviation of the installed compiler** (checked on 1.1.68):
+     `Tensor[1, 2, 3]` builds as the literal.
 4. **Passing by reference.** A tensor given to a function, or returned by one, is not copied, as
    with numeric tensors.
 5. **Memory (RMM).** Writing an element adds one reference to the new value and drops one from the
@@ -203,3 +207,5 @@ its form in memory and its speed.
 - 2026-12-13: point 7 said a tensor holds its elements as 64-bit words and nothing of their
   type; point 10 keeps the kind of the numbers, and FR-COMP-022 and FR-COMP-031 pack `U8`, `U16`
   and `U32`. Point 7 now agrees with them.
+- 2026-12-16: point 3 says how the literal is told from the type with its sizes: by the space.
+  A rule on what the first value is cannot hold: `Tensor[True, False]` begins as a type does.

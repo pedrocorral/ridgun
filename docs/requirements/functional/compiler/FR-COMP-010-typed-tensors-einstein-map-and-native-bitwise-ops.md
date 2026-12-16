@@ -4,7 +4,7 @@ title: Typed tensors (`Tensor[...]`), subscripts, rows and columns, maps in plac
 status: implemented
 priority: must
 created: 2026-10-23
-updated: 2026-12-13
+updated: 2026-12-16
 depends_on:
   - FR-COMP-001
   - FR-COMP-002
@@ -27,6 +27,9 @@ checked on the installed compiler (1.1.68) and agrees with FR-COMP-011.
    - `Tensor[T * d1 * … * dk]`: each size a number above 0, or free (`0` or `_`), or, in the
      parameter of a clause, a name that takes the size: `(Tensor[U64 * 16] v)`,
      `(Tensor[Byte * f * c] m)`.
+   - Written as an expression, `Tensor[T * d1 * … * dk]` makes a tensor. There each size is a
+     value: a number, or a name that is read. `0` is the size zero, a tensor of no elements, as
+     a name whose value is 0 gives. `_` is not a size there and does not build.
    - An integer element keeps every bit of its type; none passes through a `Real`.
 2. **Subscripts.**
    - `m_(i)` and `m_(i, j)` read an element. `m_ij`, with letters, stands for every element:
@@ -80,3 +83,8 @@ checked on the installed compiler (1.1.68) and agrees with FR-COMP-011.
    element (`t_(i) = e`) and of every element with one index (`a_i = a_i + 1`). With two
    indexes (`w_ij = w_ij + 5` on a `Tensor[U32 * 2 * 2]`) the name written reads 15, and another
    name of the same tensor, and the caller of the function that wrote, still read 10.
+
+## History
+- 2026-12-16: point 1 said `0` is a free size and did not speak of a tensor that is made, where
+  `Tensor[U64 * 0]` is the tensor of no elements FR-COMP-031 point 11 needs. The line is added.
+  The installed compiler (1.1.68) does this.
