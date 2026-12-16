@@ -6,7 +6,8 @@
 -- and their guards; a lambda and a match of a value made functions, with the locals they take; a
 -- record built, read and updated; a local set; a tuple taken apart; `||` lines; a tensor made,
 -- written and read; a text with code; the functions of the prelude a program reaches, and no other;
--- names two modules declare; `expand type` and the clauses it merges; `True`, `False` and `-> ()`; a seq binding and its masks.
+-- names two modules declare; `expand type` and the clauses it merges; `True`, `False` and `-> ()`; a seq binding and its masks; the option type, a constructor given
+-- no value, a type written without its parameters, a packed element of a tensor.
 -- Mode `old <path>` and mode `new <path>`: the two trees of a source on the disk, one each, the
 -- second followed by what stages 3 and 4 said of it
 -- (tests/runtime/run-compare.sh compares them over the sources of the suites).
@@ -32,6 +33,12 @@ fn :: main => ()
         | (_:"new":p:_) => echo (new tree (disk world) p)
         | (_:"grow":n:_) => echo (fns given (one file (grown source (str to int n) [])))
         | (_:"files":n:_) => echo (fns given (chain world (str to int n)))
+        | (_:"refused":n:_) => echo (diag total (one file (refused source (str to int n) False [])))
+        | (_:"worded":n:_) => echo (diag total (module word world (str to int n)))
+        | (_:"longrow":n:_) => echo (diag total (one file (long row (str to int n) True)))
+        | (_:"longok":n:_) => echo (diag total (one file (long row (str to int n) False)))
+        | (_:"wide":m:_) => echo (diag total (wide world (str to int m)))
+        | (_:"accepted":n:_) => echo (diag total (one file (refused source (str to int n) True [])))
         | (_:"stage":k:p:_) => echo (stage counts (disk world) (str to int k) p)
         | (_:"oldcount":p:_) => (graph program placed (load program (disk world) p)) -> | (Program defs _ _ _) => echo "{list len defs} functions of the old reader"
         | otherwise =>
@@ -104,6 +111,67 @@ fn :: stage counts RgWorld Int String => String
                 | otherwise => (old program of r (value sd) (value fs) (value got)) -> | (Program defs _ _ _) => "{list len defs} functions of A2"
         | Nothing => "no file " + p
 
+-- A file of n functions, each calling a function of its own number: declared (`known`), or a
+-- word no scope declares, which stage 4 refuses.
+fn :: refused source Int Bool [String] => String
+      refused source 0 _ acc =  str join (acc :: ["fn :: main => ()\n      main =  echo \"{{use1 1}\"\n"]) ""
+      refused source n known acc =  refused source (n - 1) known ([(aim decl known n) + "fn :: use{n} Int => Int\n      use{n} x =  (aim{n} x) + 1\n"] :: acc)
+
+fn :: aim decl Bool Int => String
+      aim decl True n =  "fn :: aim{n} Int => Int\n      aim{n} x =  x\n"
+      aim decl False _ =  ""
+
+-- A module `alpha` of n functions whose names start with the word of the module (`alpha step1`),
+-- which ADR-0028 rule 2 refuses, each calling the one before; `main.ridgun` calls the last.
+fn :: module word world Int => RgWorld
+      module word world n =
+        m = key map put (key map put MapEmpty "alpha.ridgun" (worded files n [])) "main.ridgun" "import alpha\n\nfn :: main => ()\n      main =  echo \"{{alpha.step{n} 1}\"\n"
+        rg world (p => key map find m (normal path p)) (x => []) "/p" "/home/u" Nothing
+
+fn :: worded files Int [String] => String
+      worded files 0 acc =  str join (["module :: alpha\n\nfn :: alpha step0 Int => Int\n      alpha step0 x =  x\n"] :: acc) ""
+      worded files k acc =  worded files (k - 1) (["fn :: alpha step{k} Int => Int\n      alpha step{k} x =  (alpha step{k - 1} x) + 1\n"] :: acc)
+
+-- A function whose body is one row of n sums, `x + x + … + x`, with a word no scope declares at its
+-- end (`refused`) or not.
+fn :: long row Int Bool => String
+      long row n refused =  "fn :: big Int => Int\n      big x =  " + (row parts text n []) + (row end refused) + "\nfn :: main => ()\n      main =  echo \"{{big 1}\"\n"
+
+fn :: row parts text Int [String] => String
+      row parts text 0 acc =  str join acc " + "
+      row parts text k acc =  row parts text (k - 1) (["x"] :: acc)
+
+fn :: row end Bool => String
+      row end True =  " + zork"
+      row end False =  ""
+
+-- A module `beta` of m functions and `main.ridgun` of 500 functions that import it and each call
+-- its first: the work of stage 4 for the same functions in a scope of m more names.
+fn :: wide world Int => RgWorld
+      wide world m =
+        files = key map put (key map put MapEmpty "beta.ridgun" (wide names m [])) "main.ridgun" (wide users 500 [])
+        rg world (p => key map find files (normal path p)) (x => []) "/p" "/home/u" Nothing
+
+fn :: wide names Int [String] => String
+      wide names 0 acc =  str join (["module :: beta\n\n"] :: acc) ""
+      wide names k acc =  wide names (k - 1) (["fn :: wide{k} Int => Int\n      wide{k} x =  x + {k}\n"] :: acc)
+
+fn :: wide users Int [String] => String
+      wide users 0 acc =  str join (["import beta\n\n"] :: acc :: ["fn :: main => ()\n      main =  echo \"{{user1 1}\"\n"]) ""
+      wide users k acc =  wide users (k - 1) (["fn :: user{k} Int => Int\n      user{k} x =  (wide1 x) + {k}\n"] :: acc)
+
+-- What stages 1 to 4 say for `main.ridgun` of the world `w`: the number of diagnostics.
+fn :: diag total RgWorld => Int
+      diag total w =  (world read w "main.ridgun") ->
+        | Some src =>
+          got = files w (prelude source) "main.ridgun" src
+          r = declare files (value got)
+          s = scopes of (value got) r
+          sd = signatures of r (value s) (type templates r)
+          fs = read program r (value s) (value sd)
+          list len ((diags got) :: (rows_diags r) :: (diags s) :: (diags sd) :: (diags fs))
+        | Nothing => 0 - 1
+
 -- A world of one file, `main.ridgun`.
 fn :: one file String => RgWorld
       one file text =
@@ -136,4 +204,6 @@ fn :: golden => Int
         k = both ways "type Fault = Lost String | Late Int\nfn :: say Fault => String\n      say (Lost w) =  w\n      say _ =  \"other\"\nexpand type Fault = Gone Int\nfn :: say Fault => String\n      say (Gone n) =  \"gone\"\nfn :: main => ()\n      main =  echo (say (Gone 1))\n" "expand type: its constructor in the type; the clauses merged before the catch-all"
         l = both ways "fn :: flip Bool => Bool\n      flip True =  False\n      flip False =  True\nfn :: shout Int => ()\n      shout n =\n        echo \"{{n}\"\n        n + 1 -> ()\nfn :: main => ()\n      main =\n        shout 1\n        echo (flip True)\n" "True and False as values and patterns; a value dropped with `-> ()`"
         m = both ways "fn :: first of seq Int Int => Int\n      first of seq (s) =  s(+ _)\nfn :: last of three Int Int Int => Int\n      last of three (s) =  s(_ _ +)\nfn :: main => ()\n      main =  echo \"{{(first of seq 1 2) + (last of three 1 2 3)}\"\n" "a seq binding and the masks that read it"
-        a + b + c + d + e + f + g + h + i + j + k + l + m
+        n = both ways "type Box T = Box T\nfn :: count Box => Int\n      count (Box _) =  1\nfn :: pick Int => Maybe Int\n      pick 0 =  Nothing\n      pick k =  Some k\nfn :: main => ()\n      main =  echo \"{{count (Box 2)}\"\n" "the option type; a constructor given no value; a type written without its parameters"
+        o = both ways "fn :: size of Tensor[U8 * 16] => Int\n      size of t =  16\nfn :: main => ()\n      main =  echo \"x\"\n" "a packed element keeps its word in a tensor type"
+        a + b + c + d + e + f + g + h + i + j + k + l + m + n + o

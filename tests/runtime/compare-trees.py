@@ -7,16 +7,19 @@
 #   refused-new  stages 3 and 4 said something: a gap of stage 3 or 4 (FINDINGS), counted;
 #   same         one tree;
 #   differ       the trees differ: an error of A2, of the old reader or a decided difference.
-# Before the trees are compared, one decided difference is taken out: the functions the old tree
+# Before the trees are compared, two decided differences are taken out: the functions the old tree
 # keeps that A2 does not give and that no function both trees give reaches by its calls (the old
 # reader reached library functions by a word of the program, A2 by symbol; the lowering drops them
-# by name either way). Prints one line per class with its count, then each source that differs
+# by name either way); and `Maybe T` written without parentheses, a group of the old tree
+# (`(tuple 'Maybe T)`) where A2 gives the option type (`(Maybe T)`), one type to the checker
+# (`qualify declared adt`), and the parentheses are not a fact of N. Prints one line per class with its count, then each source that differs
 # with its first differing line.
 import os
 import re
 import sys
 
 FN = re.compile(r'^fn (\S+) ')
+GROUPED_OPTION = re.compile(r"\(tuple 'Maybe ")
 
 
 def functions(lines):
@@ -70,7 +73,7 @@ def main():
         if any(line.startswith('stage 3 or 4 said:') for line in new) or 'rc=124' in new:
             counts['refused-new'] += 1
             continue
-        a = unreached_dropped(old, new)
+        a = [GROUPED_OPTION.sub('(Maybe ', line) for line in unreached_dropped(old, new)]
         b = new
         if a == b:
             counts['same'] += 1

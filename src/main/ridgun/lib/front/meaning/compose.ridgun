@@ -657,7 +657,31 @@ fn :: guard arm SArm Env => Out NArm
 -- Alternatives on a value: each option a pattern that binds its words for its condition and its
 -- result, the condition after the first `and` (04: `Match [e] arms`; FR-COMP-038 point 3).
 fn :: read alternatives [SArm] NExpr Span Env => Out NExpr
-      read alternatives arms v at env =  arms each (a => alternative arm a env) -> gather -> give (xs => NExpr at 0 (NMatch [v] xs))
+      read alternatives arms v at env =  arms each (a => alternative arm a env) -> gather -> give (xs => spread match v xs at)
+
+-- Alternatives on a tuple written in place, whose every option is a tuple pattern of that width or
+-- `_`, make no tuple: they are a match of the elements (FR-COMP-038 point 9).
+fn :: spread match NExpr [NArm] Span => NExpr
+      spread match v arms at =  (nx_is v, arms) ->
+        | (NTuple es, (_:_)) => (spread arms (list len es) arms []) ->
+          | Some xs => NExpr at 0 (NMatch es xs)
+          | Nothing => NExpr at 0 (NMatch [v] arms)
+        | otherwise => NExpr at 0 (NMatch [v] arms)
+
+-- Each option given as the patterns of the elements: a tuple pattern of the width, its parts; `_`,
+-- one `_` for each; any other, no spread.
+fn :: spread arms Int [NArm] [NArm] => Maybe [NArm]
+      spread arms _ [] acc =  Some (list reverse acc)
+      spread arms n ((NArm ((NPat pat (PTuple ps)):[]) c r):rest) acc =
+        | (list len ps) == n => spread arms n rest ([NArm ps c r] :: acc)
+        | otherwise => Nothing
+      spread arms n ((NArm ((NPat pat PWild):[]) c r):rest) acc =  spread arms n rest ([NArm (wilds of pat n []) c r] :: acc)
+      spread arms _ _ _ =  Nothing
+
+fn :: wilds of Span Int [NPat] => [NPat]
+      wilds of at n acc =
+        | n <= 0 => acc
+        | otherwise => wilds of at (n - 1) ([NPat at PWild] :: acc)
 
 fn :: alternative arm SArm Env => Out NArm
       alternative arm (SArm _ h r) env =  (pattern and condition h) ->

@@ -87,6 +87,7 @@ Moved from typecheck.ridgun and compiler.ridgun in 1.1.30 (TASK-0118): one table
 | `u8 elem ty` | 429 | Gives `TyVar "U8"`. | |
 | `u8 tensor ty` | 432 | Gives the type `Tensor[U8]` without dimensions. | |
 | `make option type` | 435 | Gives `TyCon "Maybe" [t]` (since 1.1.26; it was the text `"Maybe T"`). | |
+| `option type word` | 439 | The word of the option type of the prelude, `Maybe`: `make option type` and adapter A2 ask it. | 1.1.68.109 |
 | `agent ty` | 527 | `Agent M R`: the type of an agent taking messages M and giving R. | |
 | `sink agent ty` | 530 | `SinkAgent M S`: the type of a sink agent taking messages M and keeping a state S. | |
 | `any agent ty` | 533 | `Agent A B`, with the variables of a built-in signature. | |

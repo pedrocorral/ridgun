@@ -29,7 +29,7 @@ import front.meaning.compose
 
 -- What A2 reads: the rows, the signatures of 3d and the type each part belongs to, the text of each
 -- file by its number, the files of the libraries, the rows a text with code is built of.
-type Old = old_rows: Rows, old_sigs: KeyMap Int Signature, old_owners: KeyMap Int Int, old_texts: KeyMap Int String, old_libs: KeyMap Int Bool, old_text_rows: Maybe TextSyms, old_names: KeyMap Int String
+type Old = old_rows: Rows, old_sigs: KeyMap Int Signature, old_owners: KeyMap Int Int, old_members: KeyMap Int Bool, old_texts: KeyMap Int String, old_libs: KeyMap Int Bool, old_text_rows: Maybe TextSyms, old_names: KeyMap Int String
 
 -- The function in hand: the name of each of its locals by number.
 type Here = here_names: KeyMap Int String
@@ -46,7 +46,7 @@ type Lifted = lifted_fns: [RFnDef], lifted_next: Int
 -- files.
 fn :: old program of Rows Signed [NFn] [Loaded] => RProgram
       old program of r sd fs ls =
-        o0 = Old r (signed_rows sd) (signed_owners sd) (file texts ls MapEmpty) (lib files ls MapEmpty) (text syms r) MapEmpty
+        o0 = Old r (signed_rows sd) (signed_owners sd) (signed_members sd) (file texts ls MapEmpty) (lib files ls MapEmpty) (text syms r) MapEmpty
         o = o0 with old_names = old names o0
         table = fs fold (acc f => key map put acc (sym number (nfn_sym f)) f) MapEmpty
         roots = (fs filter (f => own fn o f)) map (f => sym number (nfn_sym f))
@@ -338,12 +338,14 @@ fn :: vars by number (KeyMap Int String) (String, Int) => KeyMap Int String
 -- A type as the old reading gives it: a word of a type by `decl type word` (a built-in its meaning,
 -- any other a word), applied to its parameters; a variable by the name the signature gives it.
 fn :: old type Old (KeyMap Int String) Type => RType
-      old type o vn (TCon s ts) =  old applied o s (ts map (t => old type o vn t))
+      old type o vn (TCon s ts) =
+        | ts != [] and (ts filter (t => not (invented var vn t))) == [] => old applied o s []
+        | otherwise => old applied o s (ts map (t => old type o vn t))
       old type o vn (TFun [] r) =  TyFun [TyUnit] (old type o vn r)
       old type o vn (TFun ps r) =  TyFun (ps map (p => old type o vn p)) (old type o vn r)
       old type _ _ (TTuple []) =  TyUnit
       old type o vn (TTuple ts) =  TyTuple (ts map (t => old type o vn t))
-      old type o vn (TTensor _ e ds) =  TyTensor (old type o vn e) (ds map (d => old dim vn d))
+      old type o vn (TTensor _ e ds) =  TyTensor (old elem o vn e) (ds map (d => old dim vn d))
       old type _ vn (TVar k) =  TyVar (var name vn k)
       old type _ _ (TMeta _) =  TyUnknown
       old type _ _ TError =  TyUnknown
@@ -352,6 +354,7 @@ fn :: old applied Old Sym [RType] => RType
       old applied o s ts =  (decl at (old_rows o) s) ->
         | Some d => (decl_written d, ts) ->
           | (WrittenType _ (Some w) _, (t:[])) and w == list type word => TyList t
+          | (WrittenType _ (Some w) _, (t:[])) and w == option type word and (decl_module d) == Sym 0 => make option type t
           | (WrittenType _ (Some w) _, []) => decl type word w
           | (WrittenType _ (Some w) _, _) => TyTuple ([decl type word w] :: ts)
           | (_, []) => decl type word (old fn name o s)
@@ -361,6 +364,22 @@ fn :: old applied Old Sym [RType] => RType
 fn :: old dim (KeyMap Int String) Dim => String
       old dim _ (DimSize n) =  int to str n
       old dim vn (DimVar k) =  var name vn k
+
+-- A variable the signature does not write: sigs gives one for each parameter of a type written
+-- without them, which the old reading leaves as the word of the type alone.
+fn :: invented var (KeyMap Int String) Type => Bool
+      invented var vn (TVar k) =  not (key map has vn k)
+      invented var _ _ =  False
+
+-- The element of a tensor: a packed word (`U8`, `Byte`, `U16`, `U32`) keeps its own word there
+-- (`decl elem word`), as the old reading gives it; any other type as everywhere.
+fn :: old elem Old (KeyMap Int String) Type => RType
+      old elem o vn (TCon s []) =  (decl at (old_rows o) s) ->
+        | Some d => (decl_written d) ->
+          | WrittenType _ (Some w) _ and is packed elem word w => decl elem word w
+          | otherwise => old type o vn (TCon s [])
+        | Nothing => old type o vn (TCon s [])
+      old elem o vn e =  old type o vn e
 
 fn :: var name (KeyMap Int String) Int => String
       var name vn k =  (key map find vn k) ->
@@ -417,8 +436,15 @@ fn :: old variants Old [Sym] [RVariant] => [RVariant]
       old variants o (c:cs) acc =  (decl at (old_rows o) c) ->
         | Some d and (decl_kind d) == IsCtor and not (is record ctor d) =>
           ts, _ = old signature o c
-          old variants o cs ([TypeVariant (old decl name d) ts] :: acc)
+          old variants o cs ([old variant o c (old decl name d) ts] :: acc)
         | otherwise => old variants o cs acc
+
+-- A constructor that is a member of the union (FR-COMP-005 point 4) is that member's type; any
+-- other, its name and the types it holds.
+fn :: old variant Old Sym String [RType] => RVariant
+      old variant o (Sym k) w ts =  (key map has (old_members o) k, ts) ->
+        | (True, (t:[])) => TypeMember t
+        | otherwise => TypeVariant w ts
 
 -- The fields of a type: each field part, of the type its signature gives.
 fn :: old fields Old [Sym] => [RField]
@@ -585,7 +611,13 @@ fn :: old call Old Here Callee [NExpr] Lifted => RExpr Lifted
           xs, lf1 = old exprs o h args [] lf
           (old binop op xs, lf1)
         | AsValue x => (x, lf)
+        | AsCtor w => items made (old exprs o h args [] lf) (xs => old ctor value w xs)
         | AsCall w => items made (old exprs o h args [] lf) (xs => ECall w xs)
+
+-- A constructor given no value is its name, as the old reading writes it; given values, a call.
+fn :: old ctor value String [RExpr] => RExpr
+      old ctor value w [] =  EVar w
+      old ctor value w xs =  ECall w xs
 
 fn :: old not [RExpr] => RExpr
       old not (x:[]) =  ENot x
@@ -602,7 +634,7 @@ fn :: text value Old NExpr => NExpr
         | otherwise => e
 
 -- What a call is in the old tree: `true` and `false` are values there.
-type RowForm = AsJoin | AsEcho | AsNot | AsBinop RBinOp | AsValue RExpr | AsCall String
+type RowForm = AsJoin | AsEcho | AsNot | AsBinop RBinOp | AsValue RExpr | AsCtor String | AsCall String
 
 fn :: row form Old Callee => RowForm
       row form o (CallOne s) =  (old_text_rows o, decl at (old_rows o) s) ->
@@ -615,8 +647,15 @@ fn :: row form Old Callee => RowForm
 -- source by its name.
 fn :: decl form Old Sym Decl => RowForm
       decl form o s d =  (decl_written d) ->
-        | WrittenRow w => spelled form w
-        | otherwise => AsCall (old fn name o s)
+        | WrittenRow w => ctor form d (spelled form w)
+        | otherwise => ctor form d (AsCall (old fn name o s))
+
+-- A constructor is called as a constructor (`old ctor value`).
+fn :: ctor form Decl RowForm => RowForm
+      ctor form d (AsCall w) =
+        | (decl_kind d) == IsCtor => AsCtor w
+        | otherwise => AsCall w
+      ctor form _ f =  f
 
 fn :: spelled form String => RowForm
       spelled form w =  (old binop of w) ->

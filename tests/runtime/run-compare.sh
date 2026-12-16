@@ -1,6 +1,6 @@
 #!/bin/sh
 # @tests TS-COMP-066
-# aspect: result, context, targets, speed, memory
+# aspect: result, context, targets, speed, memory, errors
 # Adapter A2 (driver/adapters/a2) and the comparison run of 08 step 2 (TASK-0193):
 #   result:  the golden checks of src/test/ridgun/test compare.ridgun: each form read by the old
 #            reader and by stage 4 through A2 prints one tree (driver/adapters/oldtree);
@@ -14,7 +14,11 @@
 #            function with a lambda) read by stages 1 to 4 and A2 gives 3n + 1 functions; a chain of
 #            n modules, each importing the one before, gives n + 1 functions in the order of the
 #            graph of imports; the instructions and the peak of both grow as n or n log n
-#            (tests/runtime/growth.sh).
+#            (tests/runtime/growth.sh);
+#   errors:  what stage 4 refuses costs no more as it grows: a file of n calls of words no scope
+#            declares says n diagnostics, a module of n names that start with its word (ADR-0028
+#            rule 2) 2n + 2; the instructions and the peak of both grow as n or n log n
+#            (FR-COMP-047 points 11 and 12: a refused reading is read once).
 # Not covered: the trees given to the checker are checked and built (TASK-0194, N the path).
 # Run from the repository root:  sh tests/runtime/run-compare.sh     RIDGUNC=/path/to/ridgunc
 set -u
@@ -70,6 +74,14 @@ if [ -x "$tmp/t" ]; then
   each() { exec $under "$tmp/t" files "$1"; }
   if grows "instructions each" 500 500000000; then ok "a chain of modules, instructions: $grown"; else bad "speed of a chain of modules, in instructions: $grown"; fi
   if grows "peak_kb each" 2000 4096 4; then ok "a chain of modules, peak in KB: $grown"; else bad "memory of a chain of modules, in KB: $grown"; fi
+  for g in "refused calls of undeclared words:refused:1000 2000 3000" "names that start with the word of their module:worded:2002 4002 6002"; do
+    what=${g%%:*}; rest=${g#*:}; mode=${rest%%:*}; want=${rest#*:}
+    a=$(timeout 120 "$tmp/t" "$mode" 1000 2>&1); b=$(timeout 120 "$tmp/t" "$mode" 2000 2>&1); c=$(timeout 120 "$tmp/t" "$mode" 3000 2>&1)
+    if [ "$a $b $c" = "$want" ]; then ok "$what: $a, $b and $c diagnostics at 1 000, 2 000 and 3 000"; else bad "$what: '$a', '$b' and '$c' diagnostics, not $want"; fi
+    each() { exec $under "$tmp/t" "$mode" "$1"; }
+    if grows "instructions each" 500 500000000; then ok "$what, instructions: $grown"; else bad "speed of $what, in instructions: $grown"; fi
+    if grows "peak_kb each" 2000 4096 4; then ok "$what, peak in KB: $grown"; else bad "memory of $what, in KB: $grown"; fi
+  done
 else
   bad "no build of the comparison"
 fi

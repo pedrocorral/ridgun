@@ -433,7 +433,11 @@ fn :: u8 tensor ty => RType
       u8 tensor ty =  TyTensor u8 elem ty []
 
 fn :: make option type RType     => RType
-      make option type t =  TyCon "Maybe" [t]
+      make option type t =  TyCon option type word [t]
+
+-- The word of the option type of the prelude (`Maybe T`).
+fn :: option type word => String
+      option type word =  "Maybe"
 
 -- The words of the integer types: each one is an `Int` where a type is written.
 fn :: is int type name String => Bool

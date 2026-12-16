@@ -107,6 +107,9 @@ Why the run is read as a list of operands and word operators, and the operators 
 | `read guards` | 649 | Guards: each option a condition, or none when written `otherwise`, and its result (04: `Match []` with conditions). | 1.1.68.83 |
 | `guard arm` | 652 | One guard. | 1.1.68.83 |
 | `read alternatives` | 659 | Alternatives on a value: each option a pattern that binds its words for its condition and its result (04: `Match [e] arms`; FR-COMP-038 point 3). | 1.1.68.83 |
+| `spread match` | 664 | Alternatives on a tuple written in place, whose every option is a tuple pattern of that width or `_`, are a match of the elements, no tuple made (FR-COMP-038 point 9); any other alternatives a match of the one value. | 1.1.68.109 |
+| `spread arms` | 673 | Each option as the patterns of the elements: a tuple pattern of the width gives its parts, `_` one `_` for each; any other option, no spread. | 1.1.68.109 |
+| `wilds of` | 681 | n patterns `_` at one place. | 1.1.68.109 |
 | `alternative arm` | 662 | One alternative: its pattern, then its condition and result with its locals. | 1.1.68.83 |
 | `arm guarded` | 666 | The condition, if one, and the result of an alternative. | 1.1.68.83 |
 | `read lambda` | 674 | A lambda: its parameters, the items of its rows, patterns that bind their words for its body (04: `Lambda pats e`, not lifted). | 1.1.68.83 |
