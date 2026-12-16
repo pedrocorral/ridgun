@@ -585,7 +585,7 @@ fn :: old expr Old Here NExpr Lifted => RExpr Lifted
         | NVar l => (EVar (local name h l), lf)
         | NRef c => (EVar (callee name o c), lf)
         | NCall c args => old call o h c args lf
-        | NApply f args => form made (old exprs o h ([f] :: args) [] lf) FChain
+        | NApply f args => old apply o h f args lf
         | NLambda ps b => old lambda o h ps b lf
         | NLet _ _ _ => old block o h e [] lf
         | NLetMut _ _ _ => old block o h e [] lf
@@ -636,6 +636,22 @@ fn :: old exprs Old Here [NExpr] [RExpr] Lifted => [RExpr] Lifted
 -- What `old exprs` gives, its list made a node.
 fn :: items made ([RExpr], Lifted) ([RExpr] => RExpr) => RExpr Lifted
       items made (xs, lf) mk =  (mk xs, lf)
+
+-- A value applied to operands, as the old reading gives it (`norm pipe step`): a function, declared
+-- or a lambda made a function, is called, a lambda with captures by `lifted call`; a local, and any
+-- other value, is applied (`FChain`, ADR-0031 rule 1).
+fn :: old apply Old Here NExpr [NExpr] Lifted => RExpr Lifted
+      old apply o h f args lf =
+        x, lf1 = old expr o h f lf
+        xs, lf2 = old exprs o h args [] lf1
+        (applied value (nx_is f) x xs, lf2)
+
+-- The old form of an application, by the kind of the node applied and its old form.
+fn :: applied value NKind RExpr [RExpr] => RExpr
+      applied value (NRef _) (EVar w) xs =  ECall w xs
+      applied value (NLambda _ _) (EVar w) xs =  ECall w xs
+      applied value (NLambda _ _) (ECall w caps) xs =  lifted call w caps xs
+      applied value _ x xs =  EForm FChain ([x] :: xs)
 
 fn :: form made ([RExpr], Lifted) RForm => RExpr Lifted
       form made (xs, lf) f =  (EForm f xs, lf)

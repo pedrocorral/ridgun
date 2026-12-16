@@ -1,0 +1,32 @@
+-- @tests TS-COMP-014
+-- aspect: result, targets, neighbours
+-- case: a value applied to operands in each of its shapes beside the others: a lambda without captures and one with, each applied where it is written and given the value of a pipe; a local that holds a lambda, applied and piped into; the function a call gives, applied; a lambda passed to a function; each back end gives the same values
+-- source: ADR-0031 rule 1 (a local applied); FR-COMP-014 point 2 (a pipeline); the call of a lifted function (`lifted call`, common/ast, 1.1.68.113)
+-- expect-output:
+--   10
+--   10
+--   14
+--   14
+--   12
+--   12
+--   11
+--   15
+
+fn :: adder Int => (Int => Int)
+      adder n =  (x => x + n)
+
+fn :: on (Int => Int) Int => Int
+      on f x =  f x
+
+fn :: main => ()
+      main =
+        a = 5
+        k = (x => x * 3)
+        echo ((x => x + 1) 9)
+        echo (9 -> (x => x + 1))
+        echo ((x => x + a) 9)
+        echo (9 -> (x => x + a))
+        echo (k 4)
+        echo (4 -> k)
+        echo ((adder 10) 1)
+        echo (on (x => x - a) 20)

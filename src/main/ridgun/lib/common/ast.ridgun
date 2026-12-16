@@ -736,3 +736,22 @@ fn :: is overloadable operator String => Bool
       is overloadable operator "/" =  True
       is overloadable operator "%" =  True
       is overloadable operator _ =  False
+
+-- The call of a lifted function on the values of a pipe or of a tuple taken apart by alternatives:
+-- the values are made first, in their order, then the captures are read, as the code is written
+-- (`e -> | ...`: the value, then the stage). The lifted function takes the captures first (a lambda
+-- value is the partial call of its captures), so with captures the values go through names of their
+-- own. Why: with the captures read first, a capture the value also reads (`class at s -> | Quote =>
+-- open s ...`) was not at its last mention, `s` was cloned into the call, and a state that keeps a
+-- list copied it at every step (OPT-023).
+fn :: lifted call String [RExpr] [RExpr] => RExpr
+      lifted call lname [] values =  ECall lname values
+      lifted call lname caps values =
+        stmts, refs = lifted value stmts lname values 0 [] []
+        EBlock (stmts :: [StmtExpr (ECall lname (caps :: refs))])
+
+fn :: lifted value stmts String [RExpr] Int [RStmt] [RExpr] => [RStmt] [RExpr]
+      lifted value stmts _ [] _ stmts refs =  (list reverse stmts, list reverse refs)
+      lifted value stmts lname (v:vs) i stmts refs =
+        n = ":val:" + lname + ":" + (int to str i)
+        lifted value stmts lname vs (i + 1) ([StmtLet n v] :: stmts) ([EVar n] :: refs)

@@ -82,3 +82,12 @@ The functions every phase uses on a type: its text, its errors, its names. Up to
 | `type names in list` | 384 | The names of a list of types. |  |
 | `type has fun` | 389 | True when a type holds a function type anywhere. |  |
 | `is tensor type` | 399 | True for a tensor type. |  |
+
+## The call of a lifted function (1.1.68.113)
+
+The old tree's call of a lambda made a function on the values given to it: one rule for desugar, resolve (`norm pipe step`) and adapter A2 (`old apply`).
+
+| Function | Line | What it does | Notes |
+|---|---|---|---|
+| `lifted call` | 747 | The call of a lifted function on the values of a pipe or of a tuple taken apart by alternatives. No captures: `ECall lname values`. With captures: a block that binds each value to a name of its own (`:val:<lname>:<i>`, in their order), then calls `lname` with the captures and those names. The value is made first, as the pipe is written, and a capture the value also reads is at its last mention (OPT-023 in compiler.md): up to 1.1.68.31 the captures came first, the capture was cloned, and a state that keeps a list was copied at each step of a pipe that is no tail call. | The names are unique in a clause: one lifted function for each place.; moved from desugar.ridgun in 1.1.68.113: desugar, resolve and adapter A2 call it |
+| `lifted value stmts` | 753 | The `let` of each value and the name that reads it, in their order. | moved from desugar.ridgun in 1.1.68.113; put in front and reversed once (it grew at its end) |

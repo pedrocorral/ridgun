@@ -12,14 +12,85 @@
 # reader reached library functions by a word of the program, A2 by symbol; the lowering drops them
 # by name either way); and `Maybe T` written without parentheses, a group of the old tree
 # (`(tuple 'Maybe T)`) where A2 gives the option type (`(Maybe T)`), one type to the checker
-# (`qualify declared adt`), and the parentheses are not a fact of N. Prints one line per class with its count, then each source that differs
-# with its first differing line.
+# (`qualify declared adt`), and the parentheses are not a fact of N; and a lambda applied where it is
+# written, which the old reader keeps as an application (`(form chain L a)`, `(form chain (call L c)
+# a)`) and, written after `->`, makes the call of its lifted function (`(call L a)`, the values named
+# first when it has captures, `lifted call`): one meaning, one node of N (`NApply`), and A2 gives the
+# call. Prints one line per class with its count, then each source that differs with its first
+# differing line.
 import os
 import re
 import sys
 
 FN = re.compile(r'^fn (\S+) ')
 GROUPED_OPTION = re.compile(r"\(tuple 'Maybe ")
+LAMBDA = re.compile(r'__rg_lambda_\d+$')
+CHAIN = '(form chain '
+
+
+def closing(s, i):
+    """The place of the `)` that closes the `(` at i, past texts in quotes."""
+    depth, k = 0, i
+    while k < len(s):
+        c = s[k]
+        if c == '"':
+            k += 1
+            while k < len(s) and s[k] != '"':
+                k += 2 if s[k] == '\\' else 1
+        elif c == '(':
+            depth += 1
+        elif c == ')':
+            depth -= 1
+            if depth == 0:
+                return k
+        k += 1
+    return len(s) - 1
+
+
+def items(s):
+    """The items of a row of the tree, each as written."""
+    out, k = [], 0
+    while k < len(s):
+        if s[k] == ' ':
+            k += 1
+        elif s[k] == '(':
+            e = closing(s, k)
+            out.append(s[k:e + 1])
+            k = e + 1
+        elif s[k] == '"':
+            e = k + 1
+            while e < len(s) and s[e] != '"':
+                e += 2 if s[e] == '\\' else 1
+            out.append(s[k:e + 1])
+            k = e + 1
+        else:
+            e = k
+            while e < len(s) and s[e] not in ' ()':
+                e += 1
+            out.append(s[k:e])
+            k = e
+    return out
+
+
+def lambda_called(line):
+    """A line with each lambda applied where it is written given as the call `->` makes of it."""
+    k = line.find(CHAIN)
+    if k < 0:
+        return line
+    e = closing(line, k)
+    parts = [lambda_called(x) for x in items(line[k + len(CHAIN):e])]
+    head, values = parts[0], parts[1:]
+    inner = items(head[1:-1]) if head.startswith('(call ') else []
+    if LAMBDA.match(head):
+        made = '(call ' + ' '.join([head] + values) + ')'
+    elif inner and LAMBDA.match(inner[1]):
+        name = inner[1]
+        named = [':val:%s:%d' % (name, i) for i in range(len(values))]
+        lets = ['(let %s %s)' % (n, v) for n, v in zip(named, values)]
+        made = '(block ' + ' '.join(lets + ['(call ' + ' '.join(inner[1:] + named) + ')']) + ')'
+    else:
+        made = CHAIN + ' '.join([head] + values) + ')'
+    return line[:k] + made + lambda_called(line[e + 1:])
 
 
 def functions(lines):
@@ -73,7 +144,7 @@ def main():
         if any(line.startswith('stage 3 or 4 said:') for line in new) or 'rc=124' in new:
             counts['refused-new'] += 1
             continue
-        a = [GROUPED_OPTION.sub('(Maybe ', line) for line in unreached_dropped(old, new)]
+        a = [lambda_called(GROUPED_OPTION.sub('(Maybe ', line)) for line in unreached_dropped(old, new)]
         b = new
         if a == b:
             counts['same'] += 1

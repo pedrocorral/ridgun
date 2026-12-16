@@ -97,54 +97,56 @@ Tests: `src/test/ridgun/test compare.ridgun` (golden checks: each form read both
 | `old literal` | a2.ridgun | 624 | A literal. | 1.1.68.106 |
 | `old exprs` | a2.ridgun | 630 | Several nodes, in order. | 1.1.68.106 |
 | `items made` | a2.ridgun | 637 | What `old exprs` gives, its list made a node. | 1.1.68.106 |
-| `form made` | a2.ridgun | 640 | What `old exprs` gives, made a form of the old tree. | 1.1.68.106 |
-| `field name` | a2.ridgun | 643 | The name of a field. | 1.1.68.106 |
-| `old call` | a2.ridgun | 650 | A call by the row it calls: an operator of the registry its node of the old tree, the text of a value its value, the join of a text `EStrInterp`, `echo` `EEcho`; any other a call by its name. | 1.1.68.106 |
-| `old ctor value` | a2.ridgun | 665 | A constructor given no value is its name, as the old reading writes it; given values, a call. | 1.1.68.107 |
-| `old not` | a2.ridgun | 669 | `not` of one operand. | 1.1.68.106 |
-| `old binop` | a2.ridgun | 673 | An operator of two operands; another count is an error node. | 1.1.68.106 |
-| `text value` | a2.ridgun | 678 | A part of a text: the text of a value is that value, as `EStrInterp` takes it. | 1.1.68.106 |
-| `RowForm` | a2.ridgun | 684 | What a call is in the old tree: `true` and `false` are values there. | 1.1.68.106; 1.1.68.107 |
-| `row form` | a2.ridgun | 686 | What a call is in the old tree, by the row it calls: the join of a text by its row (`TextSyms`), any other by its declaration. | 1.1.68.106 |
-| `decl form` | a2.ridgun | 695 | A row of the registry by its spelling (the spellings of the old reader, `mark binop`); a row of a source by its name. | 1.1.68.106 |
-| `ctor form` | a2.ridgun | 701 | A constructor is called as a constructor (`old ctor value`). | 1.1.68.107 |
-| `spelled form` | a2.ridgun | 707 | A row of the registry by its spelling: an operator of the old reader its operator. | 1.1.68.106 |
-| `spelled call` | a2.ridgun | 712 | `echo` and `not` by their spelling; any other a call by it. | 1.1.68.106 |
-| `old binop of` | a2.ridgun | 719 | The operators of the old reader by spelling (as `mark binop` of the old parser, which step 2 deletes). | 1.1.68.106 |
-| `old record` | a2.ridgun | 746 | A record built by its fields: a call of its constructor with the values in the order of its fields as written. | 1.1.68.106 |
-| `old update` | a2.ridgun | 750 | `r with f = v`: the record, then each field as a text and its value. | 1.1.68.106 |
-| `update parts` | a2.ridgun | 756 | The fields of an update, each its name as a text and its value. | 1.1.68.106 |
-| `old scope` | a2.ridgun | 762 | `with timeout` and `with region`; the size of a region is a number written, else an error node. | 1.1.68.106 |
-| `old par` | a2.ridgun | 773 | `//` lines: the rest, a block, with the value of each line given to its name. | 1.1.68.106 |
-| `old binds` | a2.ridgun | 779 | The lines of `//`, each its value and the name it binds. | 1.1.68.106 |
-| `bind name` | a2.ridgun | 785 | The name a pattern of a line binds. | 1.1.68.106 |
-| `old tensor` | a2.ridgun | 791 | A tensor made: zeros of a written type, the type of its elements and its sizes; a literal, its parts. | 1.1.68.106 |
-| `old read` | a2.ridgun | 798 | A tensor read at an index on each axis. | 1.1.68.106 |
-| `old write` | a2.ridgun | 808 | A tensor written at an index on each axis, a local by its name. | 1.1.68.106 |
-| `axis values` | a2.ridgun | 818 | The index of each axis, when every axis is taken at one. | 1.1.68.106 |
-| `old block` | a2.ridgun | 826 | Lets, settings and values not used, one statement each, then the last value. | 1.1.68.106 |
-| `tuple name` | a2.ridgun | 859 | The value given to the names of a tuple is held by `:tup-` and the first name; each name its item, the last first. | 1.1.68.106 |
-| `tuple items` | a2.ridgun | 863 | A statement `mut` for each name of a tuple taken apart: its item. | 1.1.68.106 |
-| `write stmt` | a2.ridgun | 867 | A tensor written as a statement of a block. | 1.1.68.106 |
-| `old lambda` | a2.ridgun | 876 | A lambda made a function of its own: the locals it takes from around it, then its parameters (a lambda of none takes one value it does not read); the value is the function given those locals, or its name when it takes none. | 1.1.68.106; 1.1.68.107 |
-| `param letters` | a2.ridgun | 891 | The type of each parameter of a lifted lambda: a variable, a tuple of one for each element for a tuple pattern; and the number of the next variable. | 1.1.68.107 |
-| `old mask` | a2.ridgun | 899 | A mask (`s(+ _)`, `-> (+ _ _ +)`): stage 4 makes it a match of the one value, whose one arm takes a tuple of `_` and of locals no source writes and gives those locals in order; the old tree's `select`, a `+` for each place kept and a `_` for each left. | 1.1.68.107 |
-| `made locals` | a2.ridgun | 909 | The locals of a tuple pattern in order, when each part is `_` or a local stage 4 made where no word is written. | 1.1.68.107 |
-| `given locals` | a2.ridgun | 918 | The locals a result gives: one local, or a tuple of locals. | 1.1.68.107 |
-| `local of var` | a2.ridgun | 926 | One more local onto those a tuple gives so far; a part that is not a local ends them. | 1.1.68.107 |
-| `mask mark` | a2.ridgun | 931 | The mark of a place of a mask: `_` left, `+` kept. | 1.1.68.107 |
-| `old match` | a2.ridgun | 936 | A match of values made a function of its own, called with the locals it takes and the values. | 1.1.68.106 |
-| `values named` | a2.ridgun | 948 | The call of a match made a function: the values are made first, in their order, then the locals taken are read; with locals taken, the values go through names of their own. | 1.1.68.107 |
-| `value lets` | a2.ridgun | 955 | A let of each value to `:val:` the function and its position, and a reference to each. | 1.1.68.107 |
-| `taken` | a2.ridgun | 961 | A lifted function as a value: its name, or given the locals it takes. | 1.1.68.106 |
-| `var letters` | a2.ridgun | 965 | The type variables `A`, `B`, … of a lifted function. | 1.1.68.106 |
-| `letter of` | a2.ridgun | 970 | The letter of a type variable, by its number. | 1.1.68.106 |
-| `free names` | a2.ridgun | 974 | The locals a node uses that it does not bind, by name, in the order of their first use. | 1.1.68.106 |
-| `used in` | a2.ridgun | 980 | The locals a node uses, in the order of first use. | 1.1.68.106 |
-| `used walk` | a2.ridgun | 983 | The walk of `used in`. | 1.1.68.106 |
-| `bound in` | a2.ridgun | 991 | The locals bound inside a node: by its patterns and by `mut`. | 1.1.68.106 |
-| `arm binds` | a2.ridgun | 1000 | The locals an arm binds. | 1.1.68.106 |
-| `pat binds` | a2.ridgun | 1004 | The locals a pattern binds. | 1.1.68.106 |
+| `old apply` | a2.ridgun | 643 | A value applied to operands, as the old reading gives it (`norm pipe step`): a function, declared or a lambda made a function, is called, a lambda with captures by `lifted call`; a local, and any other value, is applied (`FChain`, ADR-0031 rule 1). | 1.1.68.107 |
+| `applied value` | a2.ridgun | 650 | The old form of an application, by the kind of the node applied and its old form. | 1.1.68.107 |
+| `form made` | a2.ridgun | 656 | What `old exprs` gives, made a form of the old tree. | 1.1.68.106 |
+| `field name` | a2.ridgun | 659 | The name of a field. | 1.1.68.106 |
+| `old call` | a2.ridgun | 666 | A call by the row it calls: an operator of the registry its node of the old tree, the text of a value its value, the join of a text `EStrInterp`, `echo` `EEcho`; any other a call by its name. | 1.1.68.106 |
+| `old ctor value` | a2.ridgun | 681 | A constructor given no value is its name, as the old reading writes it; given values, a call. | 1.1.68.107 |
+| `old not` | a2.ridgun | 685 | `not` of one operand. | 1.1.68.106 |
+| `old binop` | a2.ridgun | 689 | An operator of two operands; another count is an error node. | 1.1.68.106 |
+| `text value` | a2.ridgun | 694 | A part of a text: the text of a value is that value, as `EStrInterp` takes it. | 1.1.68.106 |
+| `RowForm` | a2.ridgun | 700 | What a call is in the old tree: `true` and `false` are values there. | 1.1.68.106; 1.1.68.107 |
+| `row form` | a2.ridgun | 702 | What a call is in the old tree, by the row it calls: the join of a text by its row (`TextSyms`), any other by its declaration. | 1.1.68.106 |
+| `decl form` | a2.ridgun | 711 | A row of the registry by its spelling (the spellings of the old reader, `mark binop`); a row of a source by its name. | 1.1.68.106 |
+| `ctor form` | a2.ridgun | 717 | A constructor is called as a constructor (`old ctor value`). | 1.1.68.107 |
+| `spelled form` | a2.ridgun | 723 | A row of the registry by its spelling: an operator of the old reader its operator. | 1.1.68.106 |
+| `spelled call` | a2.ridgun | 728 | `echo` and `not` by their spelling; any other a call by it. | 1.1.68.106 |
+| `old binop of` | a2.ridgun | 735 | The operators of the old reader by spelling (as `mark binop` of the old parser, which step 2 deletes). | 1.1.68.106 |
+| `old record` | a2.ridgun | 762 | A record built by its fields: a call of its constructor with the values in the order of its fields as written. | 1.1.68.106 |
+| `old update` | a2.ridgun | 766 | `r with f = v`: the record, then each field as a text and its value. | 1.1.68.106 |
+| `update parts` | a2.ridgun | 772 | The fields of an update, each its name as a text and its value. | 1.1.68.106 |
+| `old scope` | a2.ridgun | 778 | `with timeout` and `with region`; the size of a region is a number written, else an error node. | 1.1.68.106 |
+| `old par` | a2.ridgun | 789 | `//` lines: the rest, a block, with the value of each line given to its name. | 1.1.68.106 |
+| `old binds` | a2.ridgun | 795 | The lines of `//`, each its value and the name it binds. | 1.1.68.106 |
+| `bind name` | a2.ridgun | 801 | The name a pattern of a line binds. | 1.1.68.106 |
+| `old tensor` | a2.ridgun | 807 | A tensor made: zeros of a written type, the type of its elements and its sizes; a literal, its parts. | 1.1.68.106 |
+| `old read` | a2.ridgun | 814 | A tensor read at an index on each axis. | 1.1.68.106 |
+| `old write` | a2.ridgun | 824 | A tensor written at an index on each axis, a local by its name. | 1.1.68.106 |
+| `axis values` | a2.ridgun | 834 | The index of each axis, when every axis is taken at one. | 1.1.68.106 |
+| `old block` | a2.ridgun | 842 | Lets, settings and values not used, one statement each, then the last value. | 1.1.68.106 |
+| `tuple name` | a2.ridgun | 875 | The value given to the names of a tuple is held by `:tup-` and the first name; each name its item, the last first. | 1.1.68.106 |
+| `tuple items` | a2.ridgun | 879 | A statement `mut` for each name of a tuple taken apart: its item. | 1.1.68.106 |
+| `write stmt` | a2.ridgun | 883 | A tensor written as a statement of a block. | 1.1.68.106 |
+| `old lambda` | a2.ridgun | 892 | A lambda made a function of its own: the locals it takes from around it, then its parameters (a lambda of none takes one value it does not read); the value is the function given those locals, or its name when it takes none. | 1.1.68.106; 1.1.68.107 |
+| `param letters` | a2.ridgun | 907 | The type of each parameter of a lifted lambda: a variable, a tuple of one for each element for a tuple pattern; and the number of the next variable. | 1.1.68.107 |
+| `old mask` | a2.ridgun | 915 | A mask (`s(+ _)`, `-> (+ _ _ +)`): stage 4 makes it a match of the one value, whose one arm takes a tuple of `_` and of locals no source writes and gives those locals in order; the old tree's `select`, a `+` for each place kept and a `_` for each left. | 1.1.68.107 |
+| `made locals` | a2.ridgun | 925 | The locals of a tuple pattern in order, when each part is `_` or a local stage 4 made where no word is written. | 1.1.68.107 |
+| `given locals` | a2.ridgun | 934 | The locals a result gives: one local, or a tuple of locals. | 1.1.68.107 |
+| `local of var` | a2.ridgun | 942 | One more local onto those a tuple gives so far; a part that is not a local ends them. | 1.1.68.107 |
+| `mask mark` | a2.ridgun | 947 | The mark of a place of a mask: `_` left, `+` kept. | 1.1.68.107 |
+| `old match` | a2.ridgun | 952 | A match of values made a function of its own, called with the locals it takes and the values. | 1.1.68.106 |
+| `values named` | a2.ridgun | 964 | The call of a match made a function: the values are made first, in their order, then the locals taken are read; with locals taken, the values go through names of their own. | 1.1.68.107 |
+| `value lets` | a2.ridgun | 971 | A let of each value to `:val:` the function and its position, and a reference to each. | 1.1.68.107 |
+| `taken` | a2.ridgun | 977 | A lifted function as a value: its name, or given the locals it takes. | 1.1.68.106 |
+| `var letters` | a2.ridgun | 981 | The type variables `A`, `B`, … of a lifted function. | 1.1.68.106 |
+| `letter of` | a2.ridgun | 986 | The letter of a type variable, by its number. | 1.1.68.106 |
+| `free names` | a2.ridgun | 990 | The locals a node uses that it does not bind, by name, in the order of their first use. | 1.1.68.106 |
+| `used in` | a2.ridgun | 996 | The locals a node uses, in the order of first use. | 1.1.68.106 |
+| `used walk` | a2.ridgun | 999 | The walk of `used in`. | 1.1.68.106 |
+| `bound in` | a2.ridgun | 1007 | The locals bound inside a node: by its patterns and by `mut`. | 1.1.68.106 |
+| `arm binds` | a2.ridgun | 1016 | The locals an arm binds. | 1.1.68.106 |
+| `pat binds` | a2.ridgun | 1020 | The locals a pattern binds. | 1.1.68.106 |
 | `tree text` | oldtree.ridgun | 16 | The text of a program: its functions in their order, its types, then its faults; one line each. The pieces are put in front of a list and joined once, so the print is linear in the tree. | 1.1.68.106 |
 | `tree fn` | oldtree.ridgun | 23 | A function: its name, the types of its parameters and result, then its cases. | 1.1.68.106 |
 | `tree case` | oldtree.ridgun | 28 | A case: its patterns, its guards, its body. | 1.1.68.106 |
