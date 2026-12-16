@@ -17,6 +17,7 @@ import common.span
 import front.meaning.symbols
 import front.meaning.declare
 import front.meaning.core
+import front.meaning.types
 
 fn :: dump n Rows NFn => String
       dump n t (NFn s params body count) =  str join (list reverse (dn t body [" = ", ") locals {count}", str join (local texts params []) " ", "fn " + (row text t s) + " ("])) ""
@@ -48,7 +49,7 @@ fn :: dk Rows NKind [String] => [String]
       dk t (NUpdate r fields) acc =  dfields t fields (dn t r (["update "] :: acc))
       dk t (NFieldOf r f) acc =  [field text t f] :: ([" "] :: (dn t r (["field "] :: acc)))
       dk t (NFieldSet r f v) acc =  dn t v ([" "] :: ([field text t f] :: ([" "] :: (dn t r (["set field "] :: acc)))))
-      dk t (NTensor form parts) acc =  dns t parts ([tensor form text form] :: (["tensor "] :: acc))
+      dk t (NTensor form parts) acc =  dns t parts ([tensor form text t form] :: (["tensor "] :: acc))
       dk t (NRead x axes) acc =  daxes t axes (dn t x (["read "] :: acc))
       dk t (NWrite x axes v) acc =  dn t v ([" "] :: (daxes t axes (dn t x (["write "] :: acc))))
       dk t (NDiscard e) acc =  dn t e (["discard "] :: acc)
@@ -104,6 +105,7 @@ fn :: dp Rows NPat [String] => [String]
       dp t (NPat _ (PTuple ps)) acc =  [")"] :: (dps t ps (["(tuple"] :: acc))
       dp t (NPat _ (PCons h r)) acc =  [")"] :: (dp t r ([" : "] :: (dp t h (["("] :: acc))))
       dp t (NPat _ PEmpty) acc =  ["[]"] :: acc
+      dp t (NPat _ (PTensor s e ps)) acc =  [")"] :: (dps t ps ([type as text (x => row text t x) (TTensor s e [])] :: (["(shape "] :: acc)))
       dp t (NPat _ (PAs (Local l) p)) acc =  dp t p (["l{l}@"] :: acc)
       dp t (NPat _ PError) acc =  ["!"] :: acc
 
@@ -133,7 +135,8 @@ fn :: row text Rows Sym => String
         | Some d => (template as text (decl_words d)) + "#{n}"
         | Nothing => "#{n}"
 
-fn :: tensor form text TensorForm => String
-      tensor form text TensorLiteral =  "literal"
-      tensor form text TensorZeros =  "zeros"
+-- The form of a tensor made; zeros with the tensor and its element as written, its sizes after it.
+fn :: tensor form text Rows TensorForm => String
+      tensor form text _ TensorLiteral =  "literal"
+      tensor form text t (TensorZeros s e) =  "zeros " + (type as text (x => row text t x) (TTensor s e []))
 

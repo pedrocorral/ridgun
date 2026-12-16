@@ -52,6 +52,6 @@ fn :: main => ()
         ls = [[1, 2], [3]]
         echo ls (list len ls)
         echo (sum pair (3, 4)) (head plus ([1, 9], Some 1)) (head plus ([], Nothing))
-        t = Tensor[1, 2, 3]
+        t = Tensor [1, 2, 3]
         echo (count t) (size of t)
         echo (apply (v => v + 4) 6)

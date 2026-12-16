@@ -15,6 +15,7 @@ module :: core
 import common.id
 import common.span
 import common.map
+import front.meaning.types
 
 -- A function: its symbol, its parameters, its body, and the number of its locals.
 type NFn = nfn_sym: Sym, nfn_params: [Local], nfn_body: NExpr, nfn_locals: Int
@@ -50,8 +51,9 @@ type NBind = nbind_pat: NPat, nbind_value: NExpr
 -- A field given its value.
 type NField = nfield_ref: FieldRef, nfield_value: NExpr
 
--- The forms of a tensor made: a literal, zeros.
-type TensorForm = TensorLiteral | TensorZeros
+-- The forms of a tensor made: a literal; zeros of a written tensor type, which tensor (the `Sym` of
+-- its `TTensor`) and the type of its elements, its sizes the parts (ASSUMPTIONS A103).
+type TensorForm = TensorLiteral | TensorZeros Sym Type
 
 -- An axis of a tensor read or written is taken at one index (`t_(i)`, `m[i, j]`, `t_(x_i)`), or
 -- kept. A kept axis may have a letter, its place in the letters of the language (FR-COMP-031 point
@@ -78,7 +80,9 @@ type NPat = np_at: Span, np_is: PKind
 
 -- `PBind`: a new local. `PCtor`: a constructor and the patterns of its parts. `PCons`: the head
 -- and the rest of a list; `PEmpty`: the empty list. `PAs`: a local for the whole value matched.
-type PKind = PWild | PBind Local | PLit Literal | PCtor Callee [NPat] | PTuple [NPat] | PCons NPat NPat | PEmpty | PAs Local NPat | PError
+-- `PTensor`: a shape pattern (FR-COMP-020): which tensor, the type of its elements as written, a
+-- pattern for each dimension written (ASSUMPTIONS A102, A103).
+type PKind = PWild | PBind Local | PLit Literal | PCtor Callee [NPat] | PTuple [NPat] | PCons NPat NPat | PEmpty | PAs Local NPat | PTensor Sym Type [NPat] | PError
 
 -- ── The walk of N (03 §9) ──
 -- `n kids`: the direct children of a node, in the order they are evaluated; `n map kids`: the node
@@ -381,6 +385,9 @@ fn :: number pat NPat Numbering => NPat Numbering
         nz, af = number pat z a1
         (NPat at (PCons na nz), af)
       number pat (NPat at PEmpty) st =  (NPat at PEmpty, st)
+      number pat (NPat at (PTensor s e ps)) st =
+        nps, af = number pats ps st []
+        (NPat at (PTensor s e nps), af)
       number pat (NPat at (PAs l p)) st =
         nl, a1 = number local l st
         np, af = number pat p a1

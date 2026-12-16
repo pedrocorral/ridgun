@@ -241,8 +241,8 @@ fn :: e14 => Int
 
 fn :: e15 => Int
       e15 =
-        a = says (main source "type Box A = Box B\n") "'B' is no parameter of this type" "a letter of a constructor that is no parameter of the type"
-        b = says (main source "type Cell = cell_v: A\n") "'A' is no parameter of this type" "a letter of a field that is no parameter of the type"
+        a = says (main source "type Box A = Box B\n") "'B' is no parameter here" "a letter of a constructor that is no parameter of the type"
+        b = says (main source "type Cell = cell_v: A\n") "'A' is no parameter here" "a letter of a field that is no parameter of the type"
         rd = main source "type Box A = Box A\nfn :: unbox (Box B) => B\n      unbox (Box x) =  x\n"
         c = (same text (sig line rd "Box _") "Box _: v0 => Box v0 of Box" "a parameter of the type in its constructor") + (same text (sig line rd "unbox _") "unbox _: (Box v0) => v0" "a letter in a signature of a function is a new variable") + (says none rd "the letters of a type and of a function")
         a + b + c
@@ -329,6 +329,14 @@ fn :: e24 => Int
         c = says many "stands beside another type" "a type of the registry with its arguments beside one more type (FR-COMP-008 point 1)"
         a + b + c + (says none rd "a tuple in parentheses")
 
+fn :: e25 => Int
+      e25 =
+        rd = main source "fn :: ranked Tensor[U8^2] Tensor[U8 * 0 * _ * n * n * 4] => Int\n      ranked a b =  1\n"
+        a = same text (sig line rd "ranked _ _") "ranked _ _: Tensor[U8 * v0 * v1] Tensor[U8 * v2 * v3 * v4 * v4 * 4] => Int" "a rank is as many free sizes; `0` and `_` each a free size of its own; a name one variable wherever it is written; a number its size"
+        bad = main source "fn :: bad Tensor[U8 * (k + 1)] Tensor[U8^0] Tensor[U8^n] => Int\n      bad a b c =  1\n"
+        b = same text (str join (said texts bad) " / ") "a size of a type is a number, `_` or a name (FR-COMP-010 point 1) / a rank is a number above 0: `Tensor[Byte^4]` (FR-COMP-010 point 1) / a rank is a number above 0: `Tensor[Byte^4]` (FR-COMP-010 point 1)" "a size that is no number nor name, and a rank that is no number above 0, each said at it"
+        a + b + (says none rd "sizes and a rank in a signature")
+
 -- ── the growth ──────────────────────────────────────────────
 
 fn :: many source Int Int String => String
@@ -343,6 +351,6 @@ fn :: main => ()
           mine = (key map pairs (signed_rows (read_signed rd))) filter (p => module of row (read_rows rd) (pair row p) != (Sym 0))
           echo "{list len mine}"
         | otherwise =>
-          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24
+          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25
           | fails == 0 => echo "[PASS] test sigs"
           | otherwise => echo "[FAIL] test sigs: {fails}"

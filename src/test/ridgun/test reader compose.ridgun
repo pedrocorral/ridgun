@@ -26,7 +26,8 @@
 --               an axis, a letter bound to a range, a lone letter read after the locals, and what
 --               is said of each written wrong (e25); a local of one capital letter bound by a
 --               parameter or by `H = e` and read by its uses, a capital word of more letters never
---               a local (e26).
+--               a local (e26); a shape form in a body (the tensor of zeros) and in a pattern (a local
+--               for each size, the tensor by its name), and what is said of each written wrong (e27).
 -- Mode `sources <entry>...`, the context: each entry loaded as its program and read to stage 4
 -- (`read program`), every function of it numbered and given to the verifier of N; prints, for each
 -- file of its project that no entry before it read, the diagnostics of its functions, internal
@@ -118,8 +119,18 @@ fn :: env of Program => Maybe Env
         | Some d => env in pg (key map find (prog_scopes pg) (decl_section d))
         | Nothing => Nothing
 
+-- The Env of stage 4 for a clause of the probe: its locals, the sight of 3d for the section, no
+-- variable of a signature.
+fn :: env at Program Scope Locals => Env
+      env at pg sc ls =  Env (prog_rows pg) (trie for (prog_templates pg) sc Nothing) sc ls (rows_marks (prog_rows pg)) (test sight pg sc) (Vars MapEmpty 0 True [])
+
+fn :: test sight Program Scope => Sight
+      test sight pg sc =  (list type of (prog_rows pg)) ->
+        | Some l => Sight (prog_rows pg) (type templates (prog_rows pg)) sc l type registry
+        | Nothing => Sight (prog_rows pg) (type templates (prog_rows pg)) sc (Sym 0) type registry
+
 fn :: env in Program (Maybe Scope) => Maybe Env
-      env in pg (Some sc) =  Some (Env (prog_rows pg) (trie for (prog_templates pg) sc Nothing) sc (with locals local words 1 no locals) (rows_marks (prog_rows pg)))
+      env in pg (Some sc) =  Some (env at pg sc (with locals local words 1 no locals))
       env in _ Nothing =  Nothing
 
 -- The body of `main`.
@@ -221,7 +232,7 @@ fn :: clause read String String => String
 
 fn :: clause print Program String Decl [Clause] => String
       clause print pg text d ((Clause _ tp l e):_) =  (key map find (prog_scopes pg) (decl_section d)) ->
-        | Some sc => arm print (prog_rows pg) (k => word at place text (span_from (decl_span d)) k) (read clause d tp l e (Env (prog_rows pg) (trie for (prog_templates pg) sc Nothing) sc no locals (rows_marks (prog_rows pg))))
+        | Some sc => arm print (prog_rows pg) (k => word at place text (span_from (decl_span d)) k) (read clause d tp l e (env at pg sc no locals))
         | Nothing => "no section"
       clause print _ _ _ [] =  "no clause"
 
@@ -254,7 +265,7 @@ fn :: block lines Int Int [String] => [String]
 
 fn :: lets counted Program Decl [Clause] => String
       lets counted pg d ((Clause _ tp l e):_) =  (key map find (prog_scopes pg) (decl_section d)) ->
-        | Some sc => (read clause d tp l e (Env (prog_rows pg) (trie for (prog_templates pg) sc Nothing) sc no locals (rows_marks (prog_rows pg)))) ->
+        | Some sc => (read clause d tp l e (env at pg sc no locals)) ->
           | out => "{lets in (narm_result (value out)) 0} {list len (diags out)}"
         | Nothing => "no scope"
       lets counted _ _ [] =  "no clause"
@@ -270,7 +281,7 @@ fn :: param words Int Int [String] => [String]
 
 fn :: pats counted Program Decl [Clause] => String
       pats counted pg d ((Clause _ tp l e):_) =  (key map find (prog_scopes pg) (decl_section d)) ->
-        | Some sc => (read clause d tp l e (Env (prog_rows pg) (trie for (prog_templates pg) sc Nothing) sc no locals (rows_marks (prog_rows pg)))) ->
+        | Some sc => (read clause d tp l e (env at pg sc no locals)) ->
           | out => "{list len (narm_pats (value out))} {list len (diags out)}"
         | Nothing => "no scope"
       pats counted _ _ [] =  "no clause"
@@ -528,6 +539,17 @@ fn :: e23 => Int
         c = same text (probe functions "fn :: probe Int Int => Int\n      probe (s) =  s(_ +)\n") "fn probe _ _ (l0 l1) locals 4 = (match [ (var l0)^1 (var l1)^2] (arm l2 => (match [ (var l2)^4] (arm (tuple _ l3) => (var l3)^5))^3))^0" "e23 a seq binding and a mask"
         a + b + c
 
+fn :: e27 => Int
+      e27 =
+        a = same text (probe functions "fn :: probe Int => Tensor[U8]\n      probe n =  Tensor[U8 * 2 * n]\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (tensor zeros Tensor[U8] (lit 2)^3 (var l1)^4)^2))^0" "e27 a shape form in a body is the tensor of zeros it makes: its tensor and element, its sizes read as values"
+        b = same text (probe functions "fn :: probe Tensor[U8] => Int\n      probe (Tensor[U8 * r * c] g) =  r + c\n      probe (Tensor[U8 * 4] _) =  0\n      probe (Tensor[U8 * 0]) =  1\n") "fn probe _ (l0) locals 4 = (match [ (var l0)^1] (arm l1(shape Tensor[U8] l2 l3) => (call _ + _ (var l2)^3 (var l3)^4)^2) (arm (shape Tensor[U8] 4) => (lit 0)^5) (arm (shape Tensor[U8] _) => (lit 1)^6))^0" "e27 a shape pattern: a local for each size at its word, a number its literal, `0` any size, the tensor by its name or none"
+        c = same text (probe diags "fn :: probe Int => Tensor[U8]\n      probe n =  Tensor[U8 * _ * m]\n") "no name of the scope reads from '_' here / no name of the scope reads from 'm' here" "e27 `_` in a tensor made is said as a `_` that stands for nothing, and a size no name reads, each at it"
+        d = same text (probe diags "fn :: probe Tensor[U8] => Int\n      probe (Box[U8 * n] t) =  n\n      probe (Tensor[U8 * n * n] t) =  n\n      probe (Tensor[U8 * n] t u) =  n\n") "'Box' takes no shape: a tensor is written with `[`, `Tensor[U8 * 4]` / 'n' is bound twice by these patterns: each word of a pattern names a part of its own / a shape pattern is followed by the name of its tensor or `_`, and nothing after it" "e27 a name with no shape form, a size written twice, a word too many after a shape pattern: each said"
+        e = same text (probe functions "fn :: probe Int => Tensor[U8]\n      probe n =  Tensor[U8 * 0 * (n + 1)]\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (tensor zeros Tensor[U8] (lit 0)^3 (call _ + _ (var l1)^5 (lit 1)^6)^4)^2))^0" "e27 a size of a tensor made is an expression: `0` the size zero, a group in parentheses its value"
+        f = same text (probe functions "fn :: probe Tensor[U8] => Int\n      probe (Tensor[U8^2] t) =  1\n      probe _ =  0\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1(shape Tensor[U8] _ _) => (lit 1)^2) (arm _ => (lit 0)^3))^0" "e27 a rank in a pattern is as many patterns of any size"
+        g = same text (probe diags "fn :: probe Tensor[U8] => Tensor[U8]\n      probe (Tensor[U8 * (n + 1)] t) =  t\n      probe _ =  Tensor[U8^2]\n") "a size of a pattern is a number, `_` or a name (FR-COMP-010 point 1) / a tensor made is written with each of its sizes, `Tensor[U8 * 4 * 4]`, not its rank" "e27 a size of a pattern that is no number nor name, and a rank in a tensor made, each said at it"
+        a + b + c + d + e + f + g
+
 fn :: e26 => Int
       e26 =
         a = same text (probe functions "fn :: probe Tensor[Int * 4 * 4] Tensor[Int * 4] => Int\n      probe M V =  M_ij * V_j\n") "fn probe _ _ (l0 l1) locals 4 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (call _ * _ (read (var l2)^5 (kept along 0) (kept along 1))^4 (read (var l3)^7 (kept along 1))^6)^3))^0" "e26 a parameter of one capital letter is a local its uses read, also as the word of a subscript"
@@ -635,6 +657,6 @@ fn :: main => ()
         | (_:"block":n:_) => echo (block of statements (str to int n))
         | (_:n:_) => echo (chain calls (str to int n))
         | otherwise =>
-          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26
+          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27
           | fails == 0 => echo "[PASS] test reader compose"
           | otherwise => echo "[FAIL] test reader compose: {fails}"

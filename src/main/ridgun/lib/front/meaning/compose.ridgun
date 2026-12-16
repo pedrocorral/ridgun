@@ -28,13 +28,15 @@ import front.meaning.declare
 import front.meaning.template
 import front.meaning.scope
 import front.meaning.sigs
+import front.meaning.types
 import front.meaning.core
 import front.meaning.locals
 import front.meaning.reader
 
 -- What every function of the stage reads: the rows, the trie and the scope of the section, the
--- locals, the table of marks.
-type Env = env_rows: Rows, env_trie: Trie, env_scope: Scope, env_locals: Locals, env_marks: KeyMap Int String
+-- locals, the table of marks, what 3d reads a written type with (its sight of the section, the
+-- variables of the signature of the function).
+type Env = env_rows: Rows, env_trie: Trie, env_scope: Scope, env_locals: Locals, env_marks: KeyMap Int String, env_sight: Sight, env_vars: Vars
 
 -- A segment read: its value, and the parts and their items after it.
 type Segment = seg_value: NExpr, seg_parts: [Part], seg_items: [Item]
@@ -44,7 +46,11 @@ type Segment = seg_value: NExpr, seg_parts: [Part], seg_items: [Item]
 -- Stage 4 (04; 10 §4, `read program`): the function of every row whose declaration writes the
 -- clauses written a function, in the order of the rows.
 fn :: read program Rows (KeyMap Int Scope) Signed => Out [NFn]
-      read program r scopes sd =  (function rows r 0 []) each (f => read function r scopes sd f) -> gather
+      read program r scopes sd =  (list type of r) ->
+        | Some l =>
+          tt = type templates r
+          (function rows r 0 []) each (f => read function r scopes sd tt l f) -> gather
+        | Nothing => faults [ice "compose" (Span (File 0) 0 0) "the built-ins have no row of the type of lists"] []
 
 -- A row of a function: its number, its declaration, the items it writes.
 type FnRow = fnrow_sym: Int, fnrow_decl: Decl, fnrow_items: [SItem]
@@ -70,13 +76,19 @@ fn :: written fn items Written => Maybe [SItem]
 
 -- One function: its clauses read in the scope of its section against its template, its parameters
 -- at the places of their types in its signature, then its locals and nodes numbered.
-fn :: read function Rows (KeyMap Int Scope) Signed FnRow => Out NFn
-      read function r scopes sd (FnRow k d items) =  (key map find scopes (decl_section d)) ->
+fn :: read function Rows (KeyMap Int Scope) Signed Templates Sym FnRow => Out NFn
+      read function r scopes sd tt l (FnRow k d items) =  (key map find scopes (decl_section d)) ->
         | Some sc =>
-          env = Env r (trie for (signed_templates sd) sc Nothing) sc no locals (rows_marks r)
+          env = Env r (trie for (signed_templates sd) sc Nothing) sc no locals (rows_marks r) (Sight r tt sc l type registry) (clause vars (key map find (signed_rows sd) k))
           tp = template of row d (key map find (signed_rows sd) k)
           (clauses written items []) each (c => read clause d tp (clause_row c) (clause_body c) env) -> gather -> give (arms => number locals (function of clauses (Sym k) (param places items) arms (decl_span d)))
         | Nothing => faults [ice "compose" (decl_span d) "a row of a function names a section with no scope"] (NFn (Sym k) [] (NExpr (decl_span d) 0 NError) 0)
+
+-- The variables of the signature of a function, closed: a type written in a clause names those of
+-- its signature (ASSUMPTIONS A103); a function with no signature has none.
+fn :: clause vars (Maybe Signature) => Vars
+      clause vars (Some sg) =  Vars (sign_vars sg) (sig_vars (sign_sig sg)) True []
+      clause vars Nothing =  Vars MapEmpty 0 True []
 
 -- A clause as written: the row left of `=`, and the body.
 type WrittenClause = clause_row: SExpr, clause_body: SExpr
@@ -145,6 +157,7 @@ fn :: read expr SExpr Env => Out NExpr
       read expr (SExpr at (SBind p v)) env =  read block [SExpr at (SBind p v)] at (env with locals env (block start (env_locals env)))
       read expr (SExpr at (SWith base fs)) env =  read with base fs at env
       read expr (SExpr at (SQuota sts b)) env =  read quota sts b at env
+      read expr (SExpr at (SWrittenType sh)) env =  made tensor sh at env
 
 -- ── Blocks ────────────────────────────────────────────────────
 
@@ -197,6 +210,68 @@ fn :: assign named SExpr SExpr [SExpr] Span Env => Out NExpr
         | ElementWrite e => written axes e env then (ax => read expr v env then (x => after write ss at env give (r => NExpr (sx_at p) 0 (NThen (NExpr (sx_at p) 0 (NWrite (axed_tensor ax) (axed_axes ax) x)) r))))
 
 -- ── Tensors read and written ─────────────────────────────────
+
+-- The head of a shape form written in a body, read by the one reader of written types of 3d with
+-- the variables of the signature (ASSUMPTIONS A103): the tensor and the type of its element.
+fn :: shape head SShape Span Env => Out (Maybe (Sym, Type))
+      shape head sh at env =
+        h, vs = tensor head (env_sight env) (env_vars env) at sh
+        faults (list reverse (vars_said vs)) h
+
+-- A shape form where an expression stands: the tensor of zeros it makes, each size an expression
+-- read as any other (ASSUMPTIONS A104: `0` the size zero, `_` said as a `_` that stands for nothing);
+-- a rank writes no size and is said.
+fn :: made tensor SShape Span Env => Out NExpr
+      made tensor sh at env =  shape head sh at env then (h => made sizes (shape_sizes sh) env give (es => made of h es at))
+
+fn :: made sizes SSizes Env => Out [NExpr]
+      made sizes (SizesEach es) env =  es each (e => read expr e env) -> gather
+      made sizes (SizesRank k) _ =  faults [error at ErrType (sx_at k) "" "a tensor made is written with each of its sizes, `Tensor[U8 * 4 * 4]`, not its rank"] []
+
+fn :: made of (Maybe (Sym, Type)) [NExpr] Span => NExpr
+      made of (Some (s, e)) es at =  NExpr at 0 (NTensor (TensorZeros s e) es)
+      made of Nothing _ at =  NExpr at 0 NError
+
+-- A shape form where a pattern stands (FR-COMP-020): the tensor and its element, a pattern for each
+-- size; the word after it is the tensor itself (`As`), `_` or none matching it without a name.
+fn :: tensor pattern SShape Span [SExpr] Binding Env => Out Bound
+      tensor pattern sh at es b env =  shape head sh at env then (h => size patterns (shape_sizes sh) b then (s => tensor itself (NPat at (shaped of h (bounds pats s))) es (bounds_by s) env))
+
+fn :: shaped of (Maybe (Sym, Type)) [NPat] => PKind
+      shaped of (Some (s, e)) ps =  PTensor s e ps
+      shaped of Nothing _ =  PError
+
+-- The patterns of the sizes, in order; a rank `k` is k patterns of any size at it.
+fn :: size patterns SSizes Binding => Out Bounds
+      size patterns (SizesEach es) b =  es fold (acc e => acc then (s => size pattern e (bounds_by s) give (x => bounds with s x))) (plain (Bounds [] b))
+      size patterns (SizesRank k) b =  (rank written k) ->
+        | Some n => plain (Bounds (wild patterns (sx_at k) n []) b)
+        | Nothing => faults [rank wanted k] (Bounds [] b)
+
+-- A size where a pattern stands (FR-COMP-010 point 1): a number the literal, `0` any size, a word
+-- binds a local at its own place (`_` any size); any other atom is said at it.
+fn :: size pattern SExpr Binding => Out Bound
+      size pattern e b =  (size written e) ->
+        | SizeNumber n and n == 0 => plain (Bound (NPat (sx_at e) PWild) b)
+        | SizeNumber n => plain (Bound (NPat (sx_at e) (PLit (LitInt n))) b)
+        | SizeWord w => word pattern b w (sx_at e)
+        | SizeOther => faults [error at ErrType (sx_at e) "" "a size of a pattern is a number, `_` or a name (FR-COMP-010 point 1)"] (Bound (NPat (sx_at e) PError) b)
+
+fn :: wild patterns Span Int [NPat] => [NPat]
+      wild patterns at n acc =
+        | n == 0 => acc
+        | otherwise => wild patterns at (n - 1) ([NPat at PWild] :: acc)
+
+-- The pattern of the tensor itself: none, or one word after the shape form.
+fn :: tensor itself NPat [SExpr] Binding Env => Out Bound
+      tensor itself p [] b _ =  plain (Bound p b)
+      tensor itself p (x:[]) b env =  read pattern x b env then (n => named tensor p n)
+      tensor itself p (_:(y:_)) b _ =  faults [error at ErrSyntax (sx_at y) "" "a shape pattern is followed by the name of its tensor or `_`, and nothing after it"] (Bound p b)
+
+fn :: named tensor NPat Bound => Out Bound
+      named tensor p (Bound (NPat _ (PBind l)) b) =  plain (Bound (NPat (np_at p) (PAs l p)) b)
+      named tensor p (Bound (NPat _ PWild) b) =  plain (Bound p b)
+      named tensor p (Bound q b) =  faults [error at ErrSyntax (np_at q) "" "a shape pattern is followed by the name of its tensor or `_`"] (Bound p b)
 
 fn :: mutable written SExpr => Diag
       mutable written e =  error at ErrSyntax (sx_at e) "" "'{sub spelling e}' writes the elements of the tensor '{sub tensor word e}': `mut` binds a name, and a left side with an index writes the content of a tensor (FR-COMP-031 point 16)"
@@ -761,7 +836,7 @@ fn :: read arm Bounds SExpr Env => Out NArm
       read arm b rhs env =  read expr rhs (env with locals env (binding_locals (bounds_by b))) give (v => NArm (bounds pats b) Nothing v)
 
 fn :: env with locals Env Locals => Env
-      env with locals env ls =  Env (env_rows env) (env_trie env) (env_scope env) ls (env_marks env)
+      env with locals env ls =  Env (env_rows env) (env_trie env) (env_scope env) ls (env_marks env) (env_sight env) (env_vars env)
 
 -- The patterns of a group, in order: each binds its words for those after it and for the body.
 fn :: read patterns [SExpr] Env => Out Bounds
@@ -789,7 +864,8 @@ fn :: read pattern SExpr Binding Env => Out Bound
       read pattern (SExpr at (SList es)) b env =  pattern list es (Bounds [] b) env give (s => Bound (list pattern at (bounds pats s)) (bounds_by s))
       read pattern (SExpr at (SText ps)) b _ =  text pattern at ps give (p => Bound p b)
       read pattern (SExpr at (SError d)) b _ =  faults [d] (Bound (NPat at PError) b)
-      read pattern (SExpr at (SIndex _ _)) b _ =  built later at give (_ => Bound (NPat at PError) b)
+      read pattern (SExpr at (SIndex _ _)) b _ =  not a pattern at "an index" b
+      read pattern (SExpr at (SWrittenType sh)) b env =  tensor pattern sh at [] b env
       read pattern (SExpr at (SSub t w)) b env =  sub pattern t w at b env
       read pattern (SExpr at (SMark _)) b _ =  not a pattern at "an operator alone" b
       read pattern (SExpr at (SLambda _ _)) b _ =  not a pattern at "a lambda" b
@@ -867,7 +943,16 @@ fn :: pattern reading Lookup [Reading] Item SExpr [SExpr] Span Binding Env => Ou
 -- A part no reading starts from: a pattern by its kind when it stands alone; a name of S no
 -- constructor of the scope is named, or a part with others after it, is said.
 fn :: pattern alone SExpr [SExpr] Binding Env => Out Bound
-      pattern alone e es b env =  (pattern item e, es) ->
+      pattern alone e es b env =  (written shape e) ->
+        | Some sh => tensor pattern sh (sx_at e) es b env
+        | Nothing => part alone e es b env
+
+fn :: written shape SExpr => Maybe SShape
+      written shape (SExpr _ (SWrittenType sh)) =  Some sh
+      written shape _ =  Nothing
+
+fn :: part alone SExpr [SExpr] Binding Env => Out Bound
+      part alone e es b env =  (pattern item e, es) ->
         | (Bare w _, []) and (word class w) == VariableLetter => word pattern b w (sx_at e)
         | (Bare w _, _) => faults [error at ErrSyntax (sx_at e) "" "no constructor of the scope reads from '{w}' with these parts: a name with a capital letter in a pattern is a constructor"] (Bound (NPat (sx_at e) PError) b)
         | (_, []) => read pattern e b env

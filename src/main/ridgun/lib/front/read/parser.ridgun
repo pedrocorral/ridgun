@@ -475,29 +475,50 @@ fn :: type core Cursor => Parsed SType
             r = recover p "a type"
             Parsed (SType from (STypeError (got r))) (rest r)
 
--- A name; with a shape when `[` touches it: `Tensor[U32 * 4]`, the element then each dimension
--- after `*`.
+-- A name; with a shape when `[` touches it: `Tensor[U32 * 4]` (`shape form`).
 fn :: named type Cursor Span => Parsed SType
       named type p from =
         name = hand text p
-        before = said count p
         | next is p (k => k == TOpenBracket) and next touches p =>
-          elem = many (take (take p)) can start type type atom
-          dims = many (rest elem) (q => at mark q MStar) dim
-          closed = closer of (rest dims) TCloseBracket "`]`" before
-          Parsed (SType (span since closed from) (STensorOf name (got elem) (got dims))) closed
+          sh = shape form p
+          Parsed (SType (span since (rest sh) from) (STensorOf (got sh))) (rest sh)
         | otherwise => Parsed (SType (span since (take p) from) (SNamed (word parts name))) (take p)
 
-fn :: dim Cursor => Parsed SDim
-      dim p =
-        after = take p
-        a = atom start after
-        (whole value a) ->
-          | Some v => Parsed (SDimNum v) (take after)
-          | Nothing and a == AWord => Parsed (SDimWord (hand text after)) (take after)
-          | Nothing =>
-            r = recover after "a dimension"
-            Parsed (SDimWord "") (rest r)
+-- A shape form, its name in hand and `[` touching it: the element, then its sizes. The touch decides
+-- for every type word (ASSUMPTIONS A104): a first part that is no type is said at it, and a list
+-- given to a name is written after a space (`Tensor [1, 2]`, `Some [1, 2]`).
+fn :: shape form Cursor => Parsed SShape
+      shape form p =
+        before = said count p
+        inside = take (take p)
+        | can start type inside =>
+          elem = many inside can start type type atom
+          sizes = shape sizes (rest elem)
+          closed = closer of (rest sizes) TCloseBracket "`]`" before
+          Parsed (SShape (hand text p) (got elem) (got sizes)) closed
+        | otherwise =>
+          r = recover with inside (no element p inside)
+          closed = closer of (rest r) TCloseBracket "`]`" before
+          Parsed (SShape (hand text p) [SType (hand span inside) (STypeError (got r))] (SizesEach [])) closed
+
+fn :: no element Cursor Cursor => Diag
+      no element p inside =
+        n = hand text p
+        error at ErrSyntax (hand span inside) "" "'{n}[' starts a type and its sizes, `{n}[U8 * 4]`: a list given to '{n}' is written after a space, `{n} [1, 2]`"
+
+-- The sizes of a shape form: `^` and its rank, or each size after `*`; a size is one atom of an
+-- expression (`n`, `4`, `(k + 1)`), so `*` stays the mark of the shape form.
+fn :: shape sizes Cursor => Parsed SSizes
+      shape sizes p =
+        | at mark p MRank =>
+          k = atom core (take p)
+          Parsed (SizesRank (got k)) (rest k)
+        | otherwise =>
+          ds = many p (q => at mark q MStar) size atom
+          Parsed (SizesEach (got ds)) (rest ds)
+
+fn :: size atom Cursor => Parsed SExpr
+      size atom p =  atom core (take p)
 
 -- The types of a group, each part a sequence of at least one type; the parts are told by `,`.
 fn :: type group parts Cursor => Parsed [[SType]]
@@ -629,6 +650,7 @@ fn :: ends a row MarkRole => Bool
         | MColon => False
         | MDots => False
         | MStar => False
+        | MRank => False
         | MPlus => False
         | MOperator => False
 
@@ -721,6 +743,16 @@ fn :: subscript place Cursor => Parsed SExpr
           Parsed (SExpr (span since (rest value) from) (SBind (got lhs) (got value))) (rest value)
         | otherwise => lhs
 
+-- A name; a type word that `[` touches starts a shape form, read as in a type (`shape form`):
+-- `Tensor[U8 * 300]`, `Tensor[U8 * n] t` (ASSUMPTIONS A103). A variable
+-- letter with `[` is a value and its index (`M[i, j]`); with a space it is a call with a list.
+fn :: name atom Cursor Span => Parsed SExpr
+      name atom p from =
+        | (word class (hand text p)) == TypeWord and next is p (k => k == TOpenBracket) and next touches p =>
+          sh = shape form p
+          Parsed (SExpr (span since (rest sh) from) (SWrittenType (got sh))) (rest sh)
+        | otherwise => Parsed (SExpr (span since (take p) from) (SName (hand text p))) (take p)
+
 fn :: indexed Cursor SExpr => Parsed SExpr
       indexed p e =
         before = said count p
@@ -737,7 +769,7 @@ fn :: atom core Cursor => Parsed SExpr
           | ALit lit => Parsed (SExpr (span since (take p) from) (SLit lit)) (take p)
           | AText => text atom (take p) from []
           | AWord => Parsed (SExpr (span since (take p) from) (SWord (hand text p))) (take p)
-          | AName => Parsed (SExpr (span since (take p) from) (SName (hand text p))) (take p)
+          | AName => name atom p from
           | AMark k => Parsed (SExpr (span since (take p) from) (SMark k)) (take p)
           | AParen => paren atom (take p) from
           | ABracket => list atom (take p) from

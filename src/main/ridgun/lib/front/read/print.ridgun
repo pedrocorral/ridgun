@@ -95,8 +95,8 @@ fn :: p item String SItem Int [Piece] => [Piece]
             under = col + (str len (kind prefix kind))
             headed = mark (kind prefix kind) lined
             (group columns src under slots result nested) ->
-              | Some cs => p clauses src nested under cs slots (p types result "" (mark "=> " (p celled (cols_slots cs) (later starts (cols_starts cs)) (cols_arrow cs) under headed)))
-              | Nothing => p items src nested under (p types result "" (mark " => " (p slots slots "" headed)))
+              | Some cs => p clauses src nested under cs slots (p types src result "" (mark "=> " (p celled (cols_slots cs) (later starts (cols_starts cs)) (cols_arrow cs) under headed)))
+              | Nothing => p items src nested under (p types src result "" (mark " => " (p slots src slots "" headed)))
           | SClause head b => p expression src b col (opener " =  " (p expression src head col lined))
           | STypeDecl words name params parts => p type decl src at (str join (words :: ["type", name] :: params) " ") parts col lined
           | SImport _ _ => put (Bytes at False) lined
@@ -127,7 +127,7 @@ fn :: group columns String Int [SSlot] [SType] [SItem] => Maybe Columns
         | Some own =>
           ws = clause widths src slots nested under (widths of own [])
           arrow = column end ws under
-          (pieces width src (p types result "" []) 0) ->
+          (pieces width src (p types src result "" []) 0) ->
             | Some rw => fitted (Columns own (column starts ws under []) arrow) ((holes of slots 0) <= (most holes) and (arrow + 3 + rw) <= (widest line))
             | Nothing => Nothing
         | Nothing => Nothing
@@ -140,7 +140,7 @@ fn :: fitted Columns Bool => Maybe Columns
 fn :: paired slots String [SSlot] [([Piece], Int)] => Maybe [([Piece], Int)]
       paired slots _ [] acc =  Some (list reverse acc)
       paired slots src (s:ss) acc =
-        ps = p slot s []
+        ps = p slot src s []
         (pieces width src ps 0) ->
           | Some w => paired slots src ss ([(ps, w)] :: acc)
           | Nothing => Nothing
@@ -246,6 +246,7 @@ fn :: head atoms SExpr => [SExpr]
         | SBind _ _ => [x]
         | SWith _ _ => [x]
         | SQuota _ _ => [x]
+        | SWrittenType _ => [x]
 
 -- The atoms in cells: those that touch in the source in one. The cell in hand is kept last atom
 -- first.
@@ -330,16 +331,16 @@ fn :: kind prefix SigKind => String
         | Some w => w + " :: "
         | Nothing => ""
 
-fn :: p slots [SSlot] String [Piece] => [Piece]
-      p slots [] _ acc =  acc
-      p slots (s:ss) sep acc =  p slots ss " " (p slot s (mark sep acc))
+fn :: p slots String [SSlot] String [Piece] => [Piece]
+      p slots _ [] _ acc =  acc
+      p slots src (s:ss) sep acc =  p slots src ss " " (p slot src s (mark sep acc))
 
-fn :: p slot SSlot [Piece] => [Piece]
-      p slot s acc =  s ->
+fn :: p slot String SSlot [Piece] => [Piece]
+      p slot src s acc =  s ->
         | SlotWord at _ => put (Bytes at False) acc
         | SlotNumber at _ => put (Bytes at False) acc
         | SlotMark at _ => put (Bytes at False) acc
-        | SlotType t => p type t acc
+        | SlotType t => p type src t acc
 
 -- `type Name params = parts`: on one line when the source writes its last part on the line of the
 -- item; else a variant a line, its `|` under the `=`, or a field a line, two columns in. A type
@@ -350,31 +351,31 @@ fn :: p type decl String Span String [SPart] Int [Piece] => [Piece]
         one = on one line src at parts
         parts ->
           | [] => named
-          | ((SVariant _ _ _):_) and one => p parts parts " | " "" (mark " = " named)
-          | ((SVariant _ _ _):_) => p variant lines parts (col + (str len head) + 1) (mark " = " named)
-          | ((SField _ _ _ _ _):_) and one => p parts parts ", " "" (mark " = " named)
-          | ((SField _ _ _ _ _):_) => p field lines parts (col + 2) (mark " =" named)
+          | ((SVariant _ _ _):_) and one => p parts src parts " | " "" (mark " = " named)
+          | ((SVariant _ _ _):_) => p variant lines src parts (col + (str len head) + 1) (mark " = " named)
+          | ((SField _ _ _ _ _):_) and one => p parts src parts ", " "" (mark " = " named)
+          | ((SField _ _ _ _ _):_) => p field lines src parts (col + 2) (mark " =" named)
 
-fn :: p parts [SPart] String String [Piece] => [Piece]
-      p parts [] _ _ acc =  acc
-      p parts (q:qs) sep before acc =  p parts qs sep sep (p part q (mark before acc))
+fn :: p parts String [SPart] String String [Piece] => [Piece]
+      p parts _ [] _ _ acc =  acc
+      p parts src (q:qs) sep before acc =  p parts src qs sep sep (p part src q (mark before acc))
 
 -- The first variant after `= `, each other on a line of its own at `bar`, after `| `.
-fn :: p variant lines [SPart] Int [Piece] => [Piece]
-      p variant lines [] _ acc =  acc
-      p variant lines (q:qs) bar acc =  p barred variants qs bar (p part q acc)
+fn :: p variant lines String [SPart] Int [Piece] => [Piece]
+      p variant lines _ [] _ acc =  acc
+      p variant lines src (q:qs) bar acc =  p barred variants src qs bar (p part src q acc)
 
-fn :: p barred variants [SPart] Int [Piece] => [Piece]
-      p barred variants [] _ acc =  acc
-      p barred variants (q:qs) bar acc =
+fn :: p barred variants String [SPart] Int [Piece] => [Piece]
+      p barred variants _ [] _ acc =  acc
+      p barred variants src (q:qs) bar acc =
         from = span_from (part at q)
-        p barred variants qs bar (p part q (mark "| " (put (Line bar from) acc)))
+        p barred variants src qs bar (p part src q (mark "| " (put (Line bar from) acc)))
 
-fn :: p field lines [SPart] Int [Piece] => [Piece]
-      p field lines [] _ acc =  acc
-      p field lines (q:qs) col acc =
+fn :: p field lines String [SPart] Int [Piece] => [Piece]
+      p field lines _ [] _ acc =  acc
+      p field lines src (q:qs) col acc =
         from = span_from (part at q)
-        p field lines qs col (p part q (put (Line col from) acc))
+        p field lines src qs col (p part src q (put (Line col from) acc))
 
 fn :: on one line String Span [SPart] => Bool
       on one line src at parts =  (breaks between src (span_from at) (span_from (last part at parts at))) == 0
@@ -390,44 +391,44 @@ fn :: part at SPart => Span
         | SVariant at _ _ => at
         | SField at _ _ _ _ => at
 
-fn :: p part SPart [Piece] => [Piece]
-      p part q acc =  q ->
-        | SVariant _ n tys => p types tys " " (mark n acc)
-        | SField _ words n colon tys => p types tys " " (mark ((str join (words :: [n]) " ") + (colon text colon)) acc)
+fn :: p part String SPart [Piece] => [Piece]
+      p part src q acc =  q ->
+        | SVariant _ n tys => p types src tys " " (mark n acc)
+        | SField _ words n colon tys => p types src tys " " (mark ((str join (words :: [n]) " ") + (colon text colon)) acc)
 
 fn :: colon text Bool => String
       colon text True =  ":"
       colon text False =  ""
 
 -- Types told apart by a space; `before`, the text before the first.
-fn :: p types [SType] String [Piece] => [Piece]
-      p types [] _ acc =  acc
-      p types (t:ts) before acc =  p types ts " " (p type t (mark before acc))
+fn :: p types String [SType] String [Piece] => [Piece]
+      p types _ [] _ acc =  acc
+      p types src (t:ts) before acc =  p types src ts " " (p type src t (mark before acc))
 
-fn :: p type groups [[SType]] String [Piece] => [Piece]
-      p type groups [] _ acc =  acc
-      p type groups (g:gs) before acc =  p type groups gs ", " (p types g "" (mark before acc))
+fn :: p type groups String [[SType]] String [Piece] => [Piece]
+      p type groups _ [] _ acc =  acc
+      p type groups src (g:gs) before acc =  p type groups src gs ", " (p types src g "" (mark before acc))
 
-fn :: p dims [SDim] [Piece] => [Piece]
-      p dims [] acc =  acc
-      p dims (d:ds) acc =  p dims ds (mark (dim text d) (mark " * " acc))
-
-fn :: p type SType [Piece] => [Piece]
-      p type (SType at k) acc =  k ->
+fn :: p type String SType [Piece] => [Piece]
+      p type src (SType at k) acc =  k ->
         | SNamed n => mark (str join n ".") acc
-        | SListOf tys => mark "]" (p types tys "" (mark "[" acc))
-        | SGroupOf tys => mark ")" (p types tys "" (mark "(" acc))
-        | STupleOf parts => mark ")" (p type groups parts "" (mark "(" acc))
-        | SFunOf [] b => mark ")" (p types b "" (mark "(=> " acc))
-        | SFunOf a b => mark ")" (p types b "" (mark " => " (p types a "" (mark "(" acc))))
-        | STensorOf n elem dims => mark "]" (p dims dims (p types elem "" (mark (n + "[") acc)))
-        | SRest t => mark "..." (p type t acc)
+        | SListOf tys => mark "]" (p types src tys "" (mark "[" acc))
+        | SGroupOf tys => mark ")" (p types src tys "" (mark "(" acc))
+        | STupleOf parts => mark ")" (p type groups src parts "" (mark "(" acc))
+        | SFunOf [] b => mark ")" (p types src b "" (mark "(=> " acc))
+        | SFunOf a b => mark ")" (p types src b "" (mark " => " (p types src a "" (mark "(" acc))))
+        | STensorOf sh => p shape src sh acc
+        | SRest t => mark "..." (p type src t acc)
         | STypeError _ => put (Bytes at False) acc
 
-fn :: dim text SDim => String
-      dim text d =  d ->
-        | SDimNum v => int to str v
-        | SDimWord w => w
+-- A shape form: its name, `[`, its element, its sizes, `]`.
+fn :: p shape String SShape [Piece] => [Piece]
+      p shape src (SShape n elem sizes) acc =  mark "]" (p sizes src sizes (p types src elem "" (mark (n + "[") acc)))
+
+-- The sizes of a shape form by the printer of expressions: each after ` * `, a rank after `^`.
+fn :: p sizes String SSizes [Piece] => [Piece]
+      p sizes src (SizesEach es) acc =  es fold (pc x => p expression src x 0 (mark " * " pc)) acc
+      p sizes src (SizesRank k) acc =  p expression src k 0 (mark "^" acc)
 
 -- A body after a mark that asks for one (`=`, `=>`, `do`): a block goes on the lines after it, and
 -- the space after the mark is then never written; anything else after the space.
@@ -556,6 +557,7 @@ fn :: p atom String SExpr Int String String [Piece] => [Piece]
         | SBind lhs v => p mark body src " =" v col (p expression src lhs col acc)
         | SWith base fields => p field sets src fields col "" (mark " with " (p expression src base col acc))
         | SQuota ws b => p mark body src " do" b col (p exprs src ws col "" (mark "with " acc))
+        | SWrittenType sh => p shape src sh acc
 
 -- True for a mark that asks for a body, by the table of the layout.
 fn :: mark opens String Span => Bool

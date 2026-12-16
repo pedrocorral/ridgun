@@ -69,14 +69,44 @@ type SPart = SVariant Span String [SType] | SField Span [String] String Bool [ST
 -- argument or two types depends on the parameters of `Out`, which stage 3 knows (ADR-0031, FR-COMP-013;
 -- docs/compiler/ASSUMPTIONS.md A16). `SNamed`: the words of a name, the word of its module first when written (`d.Config` is `d`, `Config`).
 -- `SListOf`, `SGroupOf`: the types inside `[ ]` and `( )`. `STupleOf`: the parts of `( , )` or `[ , ]`.
--- `SFunOf`: `(A B => C)`. `STensorOf`: a name with a shape, `Tensor[U32 * 4]`: the name as written, the
--- element and the dimensions.
+-- `SFunOf`: `(A B => C)`. `STensorOf`: a name with a shape, `Tensor[U32 * 4]` (`SShape`).
 -- `SRest`: `Int...`. `STypeError`: a token that cannot start a type, said in its `Diag`.
 type SType = st_at: Span, st_is: STypeKind
 
-type STypeKind = SNamed [String] | SListOf [SType] | SGroupOf [SType] | STupleOf [[SType]] | SFunOf [SType] [SType] | STensorOf String [SType] [SDim] | SRest SType | STypeError Diag
+type STypeKind = SNamed [String] | SListOf [SType] | SGroupOf [SType] | STupleOf [[SType]] | SFunOf [SType] [SType] | STensorOf SShape | SRest SType | STypeError Diag
 
-type SDim = SDimNum Int | SDimWord String
+-- A shape form, its one home (ASSUMPTIONS A103, A104): the name as written, the types of its
+-- element, its sizes. A size is one atom of an expression, at its place: a number, a word or a group
+-- in parentheses (`Tensor[U8 * n]`, `Tensor[U8 * (k + 1)]`); `^` writes a rank and no size
+-- (`Tensor[Byte^4]`). Its readers give it its meaning: a variable of the type in a signature, a
+-- pattern in a pattern, a value in a body.
+type SShape = shape_name: String, shape_elem: [SType], shape_sizes: SSizes
+
+type SSizes = SizesEach [SExpr] | SizesRank SExpr
+
+-- A size as the readers that take a number or a name tell it (a type, a pattern): a number, a word,
+-- or any other atom.
+type SizeWritten = SizeNumber Int | SizeWord String | SizeOther
+
+fn :: size written SExpr => SizeWritten
+      size written (SExpr _ (SLit (LInt n))) =  SizeNumber n
+      size written (SExpr _ (SWord w)) =  SizeWord w
+      size written _ =  SizeOther
+
+-- The rank written after `^`: a number above 0 (`Tensor[]` with no size is a tensor of any rank).
+fn :: rank written SExpr => Maybe Int
+      rank written e =  (size written e) ->
+        | SizeNumber k and k > 0 => Some k
+        | otherwise => Nothing
+
+-- The sizes as expressions, for the walks of S.
+fn :: size exprs SSizes => [SExpr]
+      size exprs (SizesEach es) =  es
+      size exprs (SizesRank k) =  [k]
+
+fn :: map sizes SSizes (SExpr => SExpr) => SSizes
+      map sizes (SizesEach es) f =  SizesEach (es map f)
+      map sizes (SizesRank k) f =  SizesRank (f k)
 
 type SExpr = sx_at: Span, sx_is: SKind
 
@@ -89,11 +119,13 @@ type SExpr = sx_at: Span, sx_is: SKind
 -- for `+`. `SIndex`: `e[i, j]`. `SSub`: a subscript, the word of the tensor and what is written after its last `_`: letters (`a_ij`, none for `t_`), or the group of its places (`t_(i, j)`), a place left empty an empty row (`m_(r,)`); whether `a_i` is a subscript or a name of its own is read by the scope at stage 4. `SBlock`: the statements of a block. `SArms`: a list of `|` options, guards or alternatives: stage
 -- 4 tells them by what stands before the list (04 stage 4 point 6; ASSUMPTIONS A15). `SPar`: the
 -- lines of a `||` list. `SBind`: `p = e`. `SWith`: `r with f = v, g = w`. `SQuota`: the settings
--- of `with region 64_KB, timeout 100 do`, each a row of its words, and its block. `SError`: what could not be read, said in its `Diag`.
+-- of `with region 64_KB, timeout 100 do`, each a row of its words, and its block. `SWrittenType`: a
+-- shape form written where an expression or a pattern goes, a type word that `[` touches
+-- (`Tensor[U8 * 300]`, `Tensor[U8 * n] t`). `SError`: what could not be read, said in its `Diag`.
 -- What is written after the last `_` of a subscript: its letters, or the group of its places.
 type SubWritten = SubLetters [String] | SubPlaces [SExpr]
 
-type SKind = SLit SLiteral | SText [STextPart] | SWord String | SName String | SMark Int | SRow [SExpr] | SParen SExpr | STuple [SExpr] | SList [SExpr] | SLambda [SExpr] SExpr | SMask [Bool] | SIndex SExpr [SExpr] | SSub SExpr SubWritten | SBlock [SExpr] | SArms [SArm] | SPar [SExpr] | SBind SExpr SExpr | SWith SExpr [SFieldSet] | SQuota [SExpr] SExpr | SError Diag
+type SKind = SLit SLiteral | SText [STextPart] | SWord String | SName String | SMark Int | SRow [SExpr] | SParen SExpr | STuple [SExpr] | SList [SExpr] | SLambda [SExpr] SExpr | SMask [Bool] | SIndex SExpr [SExpr] | SSub SExpr SubWritten | SBlock [SExpr] | SArms [SArm] | SPar [SExpr] | SBind SExpr SExpr | SWith SExpr [SFieldSet] | SQuota [SExpr] SExpr | SWrittenType SShape | SError Diag
 
 -- `LInt`: a whole number and its value; `LMinInt`: 9223372036854775808, a number only after a
 -- minus; `LReal`, `LRaw`: as written.
@@ -158,6 +190,7 @@ fn :: kids SExpr => [SExpr]
         | SBind lhs v => [lhs, v]
         | SWith base fields => [base] :: (field values fields [])
         | SQuota ws b => ws :: [b]
+        | SWrittenType sh => size exprs (shape_sizes sh)
         | SError _ => []
 
 fn :: text codes [STextPart] [SExpr] => [SExpr]
@@ -206,6 +239,7 @@ fn :: map kind SKind (SExpr => SExpr) => SKind
         | SBind lhs v => SBind (f lhs) (f v)
         | SWith base fields => SWith (f base) (map fields fields f [])
         | SQuota ws b => SQuota (map all ws f []) (f b)
+        | SWrittenType sh => SWrittenType (sh with shape_sizes = map sizes (shape_sizes sh) f)
         | SError d => SError d
 
 fn :: map all [SExpr] (SExpr => SExpr) [SExpr] => [SExpr]

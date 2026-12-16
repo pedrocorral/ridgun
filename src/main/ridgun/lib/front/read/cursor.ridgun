@@ -21,7 +21,7 @@ import front.read.lexer
 
 -- The role of a mark in the grammar: the marks it reads by their place. Every other mark is an
 -- operator, which stage 4 applies.
-type MarkRole = MEquals | MArrow | MComma | MBar | MBars | MColons | MColon | MDots | MStar | MPlus | MOperator
+type MarkRole = MEquals | MArrow | MComma | MBar | MBars | MColons | MColon | MDots | MStar | MRank | MPlus | MOperator
 
 -- `cur_toks`: the tokens from the one in hand on (no line breaks, no comments); `cur_at`: how many
 -- were taken; `cur_last`: where the last one taken ends; `cur_groups`: how many groups (`(`, `[`,
@@ -36,7 +36,7 @@ type Parsed A = got: A, rest: Cursor
 -- The roles of the marks, by their spelling: the one table the grammar reads (15 §1, a new operator
 -- is a mark row of the table of marks and nothing here).
 fn :: grammar marks => [(String, MarkRole)]
-      grammar marks =  [("=", MEquals), ("=>", MArrow), (",", MComma), ("|", MBar), ("||", MBars), ("::", MColons), (":", MColon), ("...", MDots), ("*", MStar), ("+", MPlus)]
+      grammar marks =  [("=", MEquals), ("=>", MArrow), (",", MComma), ("|", MBar), ("||", MBars), ("::", MColons), (":", MColon), ("...", MDots), ("*", MStar), ("^", MRank), ("+", MPlus)]
 
 -- A cursor at the first of the tokens `ts` of the source `src`, lexed with the marks `marks`.
 fn :: cursor at [Token] String [String] File => Cursor

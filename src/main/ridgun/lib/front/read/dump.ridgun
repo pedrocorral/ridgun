@@ -73,12 +73,12 @@ fn :: d item kind [String] (Span => String) SItemKind [String] => [String]
       d item kind marks at k acc =  k ->
         | SSignature kind slots result nested =>
           head = d slots marks at slots "" (put ((kind text kind) + ":: ") (put "{{" acc))
-          typed = d types at result "" (put " => " head)
+          typed = d types marks at result "" (put " => " head)
           put "}" (d items marks at nested " " typed)
         | SClause head b => put "}" (d expr marks at b (put " = " (d expr marks at head (put "{{" acc))))
         | STypeDecl words name params parts =>
           named = put (str join (words :: ["type", name] :: params) " ") (put "{{" acc)
-          put "}" (d parts at parts "" (put " = " named))
+          put "}" (d parts marks at parts "" (put " = " named))
         | SImport path alias => put ("{{import " + (str join path ".") + " as " + alias + "}") acc
         | SExport path => put ("{{export " + (str join path ".") + "}") acc
         | SModule ws => put ("{{module " + (str join ws " ") + "}") acc
@@ -93,50 +93,51 @@ fn :: d slot [String] (Span => String) SSlot [String] => [String]
         | SlotWord sp w => put (at sp) (put w acc)
         | SlotNumber sp v => put (at sp) (put (int to str v) acc)
         | SlotMark sp k => put (at sp) (put (list nth or marks k "?") acc)
-        | SlotType t => d type at t acc
+        | SlotType t => d type marks at t acc
 
-fn :: d parts (Span => String) [SPart] String [String] => [String]
-      d parts _ [] _ acc =  acc
-      d parts at (q:qs) before acc =  d parts at qs " | " (d part at q (put before acc))
+fn :: d parts [String] (Span => String) [SPart] String [String] => [String]
+      d parts _ _ [] _ acc =  acc
+      d parts marks at (q:qs) before acc =  d parts marks at qs " | " (d part marks at q (put before acc))
 
-fn :: d part (Span => String) SPart [String] => [String]
-      d part at q acc =  q ->
-        | SVariant sp n tys => put (at sp) (d types at tys " " (put n acc))
-        | SField sp words n colon tys => put (at sp) (d types at tys " " (put (colon mark colon) (put (str join (words :: [n]) " ") acc)))
+fn :: d part [String] (Span => String) SPart [String] => [String]
+      d part marks at q acc =  q ->
+        | SVariant sp n tys => put (at sp) (d types marks at tys " " (put n acc))
+        | SField sp words n colon tys => put (at sp) (d types marks at tys " " (put (colon mark colon) (put (str join (words :: [n]) " ") acc)))
 
 fn :: colon mark Bool => String
       colon mark True =  ":"
       colon mark False =  ""
 
-fn :: d types (Span => String) [SType] String [String] => [String]
-      d types _ [] _ acc =  acc
-      d types at (t:ts) before acc =  d types at ts " " (d type at t (put before acc))
+fn :: d types [String] (Span => String) [SType] String [String] => [String]
+      d types _ _ [] _ acc =  acc
+      d types marks at (t:ts) before acc =  d types marks at ts " " (d type marks at t (put before acc))
 
-fn :: d type groups (Span => String) [[SType]] String [String] => [String]
-      d type groups _ [] _ acc =  acc
-      d type groups at (g:gs) before acc =  d type groups at gs ", " (d types at g "" (put before acc))
+fn :: d type groups [String] (Span => String) [[SType]] String [String] => [String]
+      d type groups _ _ [] _ acc =  acc
+      d type groups marks at (g:gs) before acc =  d type groups marks at gs ", " (d types marks at g "" (put before acc))
 
-fn :: d dims [SDim] [String] => [String]
-      d dims [] acc =  acc
-      d dims (x:xs) acc =  d dims xs (put (dim text x) (put " * " acc))
+-- A shape form: `<` its name, `[`, its element, its sizes, `]>`.
+fn :: d shape [String] (Span => String) SShape [String] => [String]
+      d shape marks at (SShape n elem sizes) acc =  put "]>" (d sizes marks at sizes (d types marks at elem "" (put "[" (put n (put "<" acc)))))
 
-fn :: dim text SDim => String
-      dim text x =  x ->
-        | SDimNum v => int to str v
-        | SDimWord w => w
+-- The sizes of a shape form by the dump of expressions, each at its place: after ` * `, a rank
+-- after `^`.
+fn :: d sizes [String] (Span => String) SSizes [String] => [String]
+      d sizes marks at (SizesEach es) acc =  es fold (pc x => d expr marks at x (put " * " pc)) acc
+      d sizes marks at (SizesRank k) acc =  d expr marks at k (put "^" acc)
 
-fn :: d type (Span => String) SType [String] => [String]
-      d type at (SType sp k) acc =  put (at sp) (d type kind at k acc)
+fn :: d type [String] (Span => String) SType [String] => [String]
+      d type marks at (SType sp k) acc =  put (at sp) (d type kind marks at k acc)
 
-fn :: d type kind (Span => String) STypeKind [String] => [String]
-      d type kind at k acc =  k ->
+fn :: d type kind [String] (Span => String) STypeKind [String] => [String]
+      d type kind marks at k acc =  k ->
         | SNamed n => put ">" (put (str join n ".") (put "<" acc))
-        | SListOf tys => put "]>" (d types at tys "" (put "<[" acc))
-        | SGroupOf tys => put ")>" (d types at tys "" (put "<(" acc))
-        | STupleOf parts => put ">" (d type groups at parts "" (put "<T" acc))
-        | SFunOf a b => put ">" (d types at b "" (put " -> " (d types at a "" (put "<" acc))))
-        | STensorOf n elem dims => put "]>" (d dims dims (d types at elem "" (put "[" (put n (put "<" acc)))))
-        | SRest t => put "..." (d type at t acc)
+        | SListOf tys => put "]>" (d types marks at tys "" (put "<[" acc))
+        | SGroupOf tys => put ")>" (d types marks at tys "" (put "<(" acc))
+        | STupleOf parts => put ">" (d type groups marks at parts "" (put "<T" acc))
+        | SFunOf a b => put ">" (d types marks at b "" (put " -> " (d types marks at a "" (put "<" acc))))
+        | STensorOf sh => d shape marks at sh acc
+        | SRest t => put "..." (d type marks at t acc)
         | STypeError _ => put "<!>" acc
 
 fn :: d exprs [String] (Span => String) [SExpr] String String [String] => [String]
@@ -168,6 +169,7 @@ fn :: d kind [String] (Span => String) SKind [String] => [String]
         | SBind a b => d expr marks at b (put " := " (d expr marks at a acc))
         | SWith base fields => put "}" (d fields marks at fields "" (put " with{{" (d expr marks at base acc)))
         | SQuota ws b => d expr marks at b (put "] " (d exprs marks at ws ", " "" (put "Q[" acc)))
+        | SWrittenType sh => put ")" (d shape marks at sh (put "W(" acc))
         | SError _ => put "!" acc
 
 fn :: d arms [String] (Span => String) [SArm] String [String] => [String]

@@ -6,7 +6,8 @@
 --   result:     each type and signature as text; the numbers of the table; the children of each
 --               form in their order; a function that is right gives no fault; the dump of a
 --               function, every node with its number and its place; a tensor read and written
---               along its axes (taken at a value, kept whole, a range, with a letter); the locals of a function
+--               along its axes (taken at a value, kept whole, a range, with a letter), a shape
+--               pattern and a tensor made of zeros; the locals of a function
 --               numbered 0 to n - 1 in the order of the walk, the parameters first, and its nodes
 --               0 to m - 1 (`number locals`), which the verifier then finds right;
 --   neighbours: a type with no argument, a signature with no parameter, a symbol with no row, a
@@ -173,7 +174,10 @@ fn :: tensor checks => Int
         d = same texts (faults of f) [] "a right read and write"
         e = same texts (faults of (fn of [] 1 (nx 0 (NRead (one 1) [AxisAt (var 2 0)])))) ["local 0 is used where no binding of it reaches"] "a local of no binding in an axis is said"
         h = same text (dump n table g) "fn add _ to _#0 (l0) locals 1 = (read (var l0)^1@1-2 (var l0)^2@2-3 (kept along 0 range (var l0)^3@3-4 (lit 9)^4@4-5))^0@0-1" "the locals of an axis numbered in the walk, its letter kept, its range numbered"
-        a + b + c + d + e + h
+        z = fn of [Local 0] 1 (nx 0 (NMatch [var 1 0] [NArm [NPat (Span (File 1) 2 3) (PAs (Local 5) (NPat (Span (File 1) 3 4) (PTensor (Sym 0) (TCon (Sym 0) []) [NPat (Span (File 1) 4 5) (PBind (Local 7)), NPat (Span (File 1) 5 6) PWild, NPat (Span (File 1) 6 7) (PLit (LitInt 4))])))] Nothing (nx 2 (NTensor (TensorZeros (Sym 0) (TCon (Sym 0) [])) [var 3 7, one 4]))]))
+        m = same text (dump n table (number locals z)) "fn add _ to _#0 (l0) locals 3 = (match [ (var l0)^1@1-2] (arm l1@(shape add _ to _#0[add _ to _#0] l2 _ 4) => (tensor zeros add _ to _#0[add _ to _#0] (var l2)^3@3-4 (lit 1)^4@4-5)^2@2-3))^0@0-1" "a shape pattern and a tensor made: the tensor and its element, a pattern or a value for each size; the locals of the sizes numbered in the walk"
+        q = same texts (faults of (number locals z)) [] "the locals a shape pattern binds reach its arm"
+        a + b + c + d + e + h + m + q
 
 -- A function of n lets in a chain: `l(k+1) = l(k) + 1`, the last local its result; its locals at
 -- the places 5k + 3 and its nodes all numbered 0, so `number locals` gives every number.

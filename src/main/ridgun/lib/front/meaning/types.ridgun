@@ -34,7 +34,7 @@ fn :: type as text (Sym => String) Type => String
       type as text name (TCon s []) =  name s
       type as text name (TCon s args) =  (name s) + " " + (str join (arg texts name args []) " ")
       type as text name (TFun ps r) =  "(" + (str join (arg texts name ps []) " ") + " => " + (type as text name r) + ")"
-      type as text name (TTuple ts) =  "(" + (str join (types as texts name ts []) ", ") + ")"
+      type as text name (TTuple ts) =  "(" + (str join (as texts name ts []) ", ") + ")"
       type as text name (TTensor s e ds) =  (name s) + "[" + (type as text name e) + (dim texts ds "") + "]"
       type as text _ (TVar k) =  "v{k}"
       type as text _ (TMeta m) =  meta text m
@@ -55,9 +55,9 @@ fn :: arg texts (Sym => String) [Type] [String] => [String]
       arg texts _ [] acc =  list reverse acc
       arg texts name (t:ts) acc =  arg texts name ts ([arg text name t] :: acc)
 
-fn :: types as texts (Sym => String) [Type] [String] => [String]
-      types as texts _ [] acc =  list reverse acc
-      types as texts name (t:ts) acc =  types as texts name ts ([type as text name t] :: acc)
+fn :: as texts (Sym => String) [Type] [String] => [String]
+      as texts _ [] acc =  list reverse acc
+      as texts name (t:ts) acc =  as texts name ts ([type as text name t] :: acc)
 
 fn :: dim texts [Dim] String => String
       dim texts [] acc =  acc
