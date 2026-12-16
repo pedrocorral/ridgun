@@ -563,9 +563,23 @@ fn :: old pat Old Here NPat => RPattern
         | PTuple ps => PatTuple (ps map (p => old pat o h p))
         | PCons a b => PatCons (old pat o h a) (old pat o h b)
         | PEmpty => PatEmpty
+        | PAs l (NPat _ (PTensor _ _ ds)) => shape pat o h (PatVar (local name h l)) ds
         | PAs l p => PatAs (local name h l) (old pat o h p)
-        | PTensor _ _ ds => PatTensor PatWild PatWild (ds map (p => old pat o h p))
+        | PTensor _ e ds => shape pat o h (PatVar (key of written ("_tp_" + (elem spelling o e)))) ds
         | PError => PatError (Fault ErrSyntax "" "a pattern that could not be read")
+
+-- A shape pattern as the old reading gives it: the tensor always named, by the name written for it
+-- or by a name of its element type no source can write (`name tensor pat binder`), its rank the
+-- number of dimensions written, then a pattern for each.
+fn :: shape pat Old Here RPattern [NPat] => RPattern
+      shape pat o h binder ds =  PatTensor binder (PatInt (list len ds)) (ds map (p => old pat o h p))
+
+-- The word of the row of the type of the elements of a shape pattern.
+fn :: elem spelling Old Type => String
+      elem spelling o (TCon s _) =  (decl at (old_rows o) s) ->
+        | Some d => template as text (decl_words d)
+        | Nothing => ""
+      elem spelling _ _ =  ""
 
 -- A constructor in a pattern: one of `Bool` a value, as the old tree writes it.
 fn :: old ctor pat RowForm String [RPattern] => RPattern
@@ -807,7 +821,7 @@ fn :: bind name Here NPat => String
 fn :: old tensor Old Here TensorForm [NExpr] Lifted => RExpr Lifted
       old tensor o h (TensorZeros _ e) es lf =
         xs, lf1 = old exprs o h es [] lf
-        (EForm (FTypedTensor (old type o MapEmpty e)) [EForm FTensorZeros ([EInt 0] :: xs)], lf1)
+        (EForm (FTypedTensor (old elem o MapEmpty e)) [EForm FTensorZeros ([EInt 0] :: xs)], lf1)
       old tensor o h (TensorLiteral _ _) es lf =  items made (old exprs o h es [] lf) ETensor
 
 -- A tensor read at an index on each axis.
@@ -844,6 +858,9 @@ fn :: old block Old Here NExpr [RStmt] Lifted => RExpr Lifted
         | NLet (NPat _ (PBind l)) v rest =>
           x, lf1 = old expr o h v lf
           old block o h rest ([StmtLet (local name h l) x] :: acc) lf1
+        | NLet (NPat _ PWild) v rest =>
+          x, lf1 = old expr o h v lf
+          old block o h rest ([StmtLet "_" x] :: acc) lf1
         | NLet (NPat _ (PTuple ps)) v rest =>
           x, lf1 = old expr o h v lf
           t = ":tup-" + (tuple name h ps)

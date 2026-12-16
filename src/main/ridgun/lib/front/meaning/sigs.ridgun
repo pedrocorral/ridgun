@@ -69,9 +69,53 @@ type SigPart = PartWord String SSlot | PartTypes [SType] (Maybe Int)
 -- ── The line of the stage ─────────────────────────────────────
 
 -- The signatures of every row, from the rows, the scope of each section and the templates of the
--- types; then the templates of the program, the types first.
+-- types; the constructors of the records `expand type` adds fields to; then the templates of the
+-- program, the types first.
 fn :: signatures of Rows (KeyMap Int Scope) Templates => Out Signed
-      signatures of r scopes tt =  (signed with list r scopes tt (list type of r)) give (sd => sd with signed_templates = signed templates r (signed_rows sd) 0 no templates)
+      signatures of r scopes tt =  (signed with list r scopes tt (list type of r)) then (sd => records expanded r sd) give (sd => sd with signed_templates = signed templates r (signed_rows sd) 0 no templates)
+
+-- `expand type` adds fields to a record (FR-COMP-005 point 2): its constructor takes a value for each
+-- field of the record, those of its declaration, then those each expansion adds, in the order of the
+-- rows. The owner of an added field is found by its name at 3d, after the constructor was signed.
+fn :: records expanded Rows Signed => Out Signed
+      records expanded r sd =  (key map pairs (added fields r sd 0 MapEmpty)) fold (acc pr => acc then (x => record expanded r pr x)) (plain sd)
+
+-- The fields `expand type` declared, by the number of the type that owns them, the last first.
+fn :: added fields Rows Signed Int (KeyMap Int [Sym]) => KeyMap Int [Sym]
+      added fields r sd k acc =
+        | k >= (rows_next r) => acc
+        | otherwise => added fields r sd (k + 1) (added field (decl at r (Sym k)) (key map find (signed_owners sd) k) k acc)
+
+fn :: added field (Maybe Decl) (Maybe Int) Int (KeyMap Int [Sym]) => KeyMap Int [Sym]
+      added field (Some d) (Some t) k acc =
+        | (decl_kind d) == IsField and is named owner (decl_owner d) => key map put acc t ([Sym k] :: (syms or none (key map find acc t)))
+        | otherwise => acc
+      added field _ _ _ acc =  acc
+
+fn :: syms or none (Maybe [Sym]) => [Sym]
+      syms or none (Some xs) =  xs
+      syms or none Nothing =  []
+
+fn :: is named owner Owner => Bool
+      is named owner (OwnerNamed _ _) =  True
+      is named owner _ =  False
+
+-- The constructor of record t signed again with the fields added to it after its own; a type of
+-- variants has no constructor of a record, and its added fields change none.
+fn :: record expanded Rows (Int, [Sym]) Signed => Out Signed
+      record expanded r (t, added) sd =  (record ctor of r (Sym t) (t + 1), type of row r (Sym t)) ->
+        | (Some (k, d, fs), Some ty) => record typed k d (Belongs (Sym t) ty) (fs :: (list reverse added)) sd
+        | otherwise => plain sd
+
+-- The row of the constructor of record t, after the rows of its fields, with the fields it writes.
+fn :: record ctor of Rows Sym Int => Maybe (Int, Decl, [Sym])
+      record ctor of r t k =
+        | k >= (rows_next r) => Nothing
+        | otherwise => (decl at r (Sym k)) ->
+          | Some d and (decl_owner d) == (OwnerSym t) => (decl_written d) ->
+            | WrittenRecord fs => Some (k, d, fs)
+            | otherwise => record ctor of r t (k + 1)
+          | otherwise => Nothing
 
 -- The rows signed with the type of lists, a row of the built-ins found once; an internal error when
 -- the built-ins have none.

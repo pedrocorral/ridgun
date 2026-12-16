@@ -1,0 +1,23 @@
+-- @tests TS-COMP-005
+-- aspect: result, targets, neighbours
+-- case: a record that two `expand type` declarations extend is built with a value for each of its fields, its own first, then those of each expansion in the order written; a field an expansion adds is read and updated with `with`, and the constructor is called in a list beside a lambda; each back end gives the same values
+-- source: FR-COMP-005 point 2 and AC-2; the constructor of an expanded record takes every field (1.1.68.114)
+-- expect-output:
+--   a.org:80 5
+--   a.org:80 9
+--   [2, 4]
+
+type Cfg = host: String, port: Int
+expand type Cfg = tls: Bool
+expand type Cfg = conns: Int
+
+fn :: show Cfg => String
+      show c =  (host c) + ":" + (int to str (port c)) + " " + (int to str (conns c))
+
+fn :: main => ()
+      main =
+        c = Cfg "a.org" 80 True 5
+        echo (show c)
+        d = c with conns = 9
+        echo (show d)
+        echo ([Cfg "b" 1 False 2, Cfg "c" 3 True 4] map (x => conns x))

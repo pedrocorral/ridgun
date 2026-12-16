@@ -11,7 +11,14 @@ Stage 3d of 04, the signatures (1.1.68.68, 08 step 2e, TASK-0190): each written 
 | `Head` | 60 | What a name of a type is: variable k; a type symbol with the number of its parameters; nothing (said where it was read). |  |
 | `Piece` | 63 | A type of a row as cut, whether it was written as a name with its arguments, and the place of its first type (`piece_at`). |  1.1.68.111: `piece_at` |
 | `SigPart` | 67 | A part of the row of a signature before `=>`: a word of the name, or the types side by side between two words. |  |
-| `signatures of` | 73 | The signatures of every row, from the rows, the scope of each section and the templates of the types; then the templates of the names of the program, apart from the types. | 1.1.68.75: the names in a trie of their own (ASSUMPTIONS A85). |
+| `signatures of` | 73 | The signatures of every row, from the rows, the scope of each section and the templates of the types; the constructors of the records `expand type` adds fields to (`records expanded`); then the templates of the program, the types first. | 1.1.68.75: the names in a trie of their own (ASSUMPTIONS A85).; 1.1.68.114: `records expanded` |
+| `records expanded` | 80 | `expand type` adds fields to a record (FR-COMP-005 point 2): its constructor takes a value for each field of the record, those of its declaration, then those each expansion adds, in the order of the rows; signed after the walk, as the owner of an added field is found by its name at 3d. | 1.1.68.114 |
+| `added fields` | 84 | The fields `expand type` declared, by the number of the type that owns them, the last first. | 1.1.68.114 |
+| `added field` | 89 | One row into those: a field whose owner is named, under the type 3d found. | 1.1.68.114 |
+| `syms or none` | 95 | The rows a map holds for a key, none when it holds none. | 1.1.68.114 |
+| `is named owner` | 99 | True for an owner written by name (`expand type`). | 1.1.68.114 |
+| `record expanded` | 105 | The constructor of a record signed again with the fields added to it after its own; a type of variants has no constructor of a record, and its added fields change none. | 1.1.68.114 |
+| `record ctor of` | 111 | The row of the constructor of a record, after the rows of its fields, with the fields it writes. | 1.1.68.114 |
 | `signed with list` | 78 | The rows signed with the row of the type of lists, found once where every `Sight` is made; an internal error when the built-ins have none, so a `Sight` holds a row of the type of lists and never `Sym 0`. | One lookup for the whole stage, not one for each row (law 3). |
 | `signed templates` | 87 | The templates of the names, every row but the types and the modules: the template of its signature, or of its row when it has none (a built-in the registry writes no type for, whose row has a hole for each operand). A reading of a row ends on a name, never on a type. | 1.1.68.75: starts from no template (A85). |
 | `signed row template` | 92 | The template of one row put in the trie, under its own module and subject form. |  |

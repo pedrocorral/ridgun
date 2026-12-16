@@ -16,8 +16,10 @@
 # written, which the old reader keeps as an application (`(form chain L a)`, `(form chain (call L c)
 # a)`) and, written after `->`, makes the call of its lifted function (`(call L a)`, the values named
 # first when it has captures, `lifted call`): one meaning, one node of N (`NApply`), and A2 gives the
-# call. Prints one line per class with its count, then each source that differs with its first
-# differing line.
+# call; and the name the old reading gives a tensor of a shape pattern that has none, spelled from
+# the word written for its elements (`_tp_Byte`), where N keeps one symbol for `Byte` and `U8`: a
+# name no source writes, so both trees take it as one name. Prints one line per class with its count,
+# then each source that differs with its first differing line.
 import os
 import re
 import sys
@@ -26,6 +28,7 @@ FN = re.compile(r'^fn (\S+) ')
 GROUPED_OPTION = re.compile(r"\(tuple 'Maybe ")
 LAMBDA = re.compile(r'__rg_lambda_\d+$')
 CHAIN = '(form chain '
+HIDDEN_TENSOR = re.compile(r'__U__tp__U__[A-Za-z0-9]+')
 
 
 def closing(s, i):
@@ -144,8 +147,8 @@ def main():
         if any(line.startswith('stage 3 or 4 said:') for line in new) or 'rc=124' in new:
             counts['refused-new'] += 1
             continue
-        a = [lambda_called(GROUPED_OPTION.sub('(Maybe ', line)) for line in unreached_dropped(old, new)]
-        b = new
+        a = [HIDDEN_TENSOR.sub('__U__tp__', lambda_called(GROUPED_OPTION.sub('(Maybe ', line))) for line in unreached_dropped(old, new)]
+        b = [HIDDEN_TENSOR.sub('__U__tp__', line) for line in new]
         if a == b:
             counts['same'] += 1
         else:

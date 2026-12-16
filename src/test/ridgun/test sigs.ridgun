@@ -339,6 +339,16 @@ fn :: e27 => Int
         b = same text (str join (said texts own) " / ") "'Grid' takes no shape: a tensor is written with `[`, `Tensor[U8 * 4]`" "a type of the program takes no shape"
         a + b + (says none rd "Tensor_GPU with a shape")
 
+-- `expand type` adds fields to a record (FR-COMP-005 point 2): its constructor takes the fields of
+-- its declaration, then those of each expansion in the order written; a sum keeps its constructors.
+fn :: e28 => Int
+      e28 =
+        rd = main source "type Cfg = host: String, port: Int\nexpand type Cfg = tls: Bool\nexpand type Cfg = conns: Int\ntype Shape = Dot | Box Int\nexpand type Shape = Ring Int Int\n"
+        a = same text (sig line rd "Cfg _ _ _ _") "Cfg _ _ _ _: String Int Bool Int => Cfg of Cfg" "the constructor of a record takes the fields of each expansion after its own"
+        b = same text (sig line rd "conns _") "conns _: Cfg => Int of Cfg" "a field an expansion adds reads the record"
+        c = same text (sig line rd "Box _") "Box _: Int => Shape of Shape" "an expansion of a sum leaves the constructors it had"
+        a + b + c + (says none rd "two expansions of a record")
+
 -- The runs of types of a row: each in the order written, cut by the words between them; a long run
 -- keeps its order.
 fn :: e26 => Int
@@ -385,6 +395,6 @@ fn :: main => ()
           mine = (key map pairs (signed_rows (read_signed rd))) filter (p => module of row (read_rows rd) (pair row p) != (Sym 0))
           echo "{list len mine}"
         | otherwise =>
-          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27
+          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28
           | fails == 0 => echo "[PASS] test sigs"
           | otherwise => echo "[FAIL] test sigs: {fails}"
