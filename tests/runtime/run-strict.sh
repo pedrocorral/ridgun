@@ -7,7 +7,7 @@
 #   targets:       the same checks built for LLVM and for the x86-64 encoder;
 #   context:       the compiler itself passes `ridgunc check --strict`, every check of the mode;
 #   speed, memory: n lines of signatures with comments read and checked, n = 10 000, 20 000 and
-#                  30 000: the diagnostics grow by one step; the instructions and the peak grow as
+#                  40 000: the diagnostics grow by one step; the instructions and the peak grow as
 #                  n or n log n (tests/runtime/growth.sh, FR-COMP-047 points 10 to 13).
 # Not covered here: the checks of `--strict` over the old tree (the calls, the bodies, the values a
 # line drops), which tests/cases/strict holds, and `--strict` through a build (the same cases).
@@ -41,7 +41,7 @@ if [ -x "$t" ]; then
   if [ "$a" -gt 0 ] 2> /dev/null && [ "$b" -gt "$a" ] && [ $((c - b)) -eq $((b - a)) ]; then ok "diagnostics: $a, $b and $c at 10 000, 20 000 and 30 000"; else bad "diagnostics: 10 000 gave '$a', 20 000 gave '$b', 30 000 gave '$c' (growing by one step)"; fi
   each() { exec $under "$t" "$1"; }
   if grows "instructions each" 5000 500000000; then ok "instructions: $grown"; else bad "speed, in instructions: $grown"; fi
-  if grows "peak_kb each" 20000 4096; then ok "peak in KB: $grown"; else bad "memory, in KB: $grown"; fi
+  if grows "peak_kb each" 20000 4096 4; then ok "peak in KB: $grown"; else bad "memory, in KB: $grown"; fi
 else
   bad "no build to measure"
 fi

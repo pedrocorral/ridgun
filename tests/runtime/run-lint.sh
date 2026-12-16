@@ -17,8 +17,8 @@
 #   errors:    a tree with an import to the right is refused with the file, line and column, status 1;
 #              a line without `--root` is refused with the form of the command, status 2;
 #   speed:     n lines of items, each with a call that acts, are linted in time that grows as n,
-#              from n = 2 000 (tests/runtime/growth.sh: the instructions at n, 2n and 3n, the second
-#              step under 1.2 times the first); 10 000 lines more give as many findings more (the
+#              from n = 2 000 (tests/runtime/growth.sh: the instructions at n, 2n and 4n, the second
+#              step under 2.4 times the first); 10 000 lines more give as many findings more (the
 #              lines of k findings in a file of n lines grew as k times n up to 1.1.68.47, FINDINGS
 #              B42);
 #   memory:    the peak resident memory, by the same rule, from n = 20 000 (runs of seconds, where a
@@ -94,10 +94,11 @@ lint_of() { (cd "$tmp/s$1" && timeout 120 "$ridgunc" lint --root lib lib/common/
 for k in 10000 20000 30000; do lines $k; done
 a=$(lint_of 10000); b=$(lint_of 20000); c=$(lint_of 30000)
 if [ "$a" -gt 0 ] && [ "$b" -gt "$a" ] && [ $((c - b)) -eq $((b - a)) ]; then ok "lines: $a, $b and $c findings at 10 000, 20 000 and 30 000"; else bad "result: 10 000 gave $a findings, 20 000 gave $b, 30 000 gave $c (growing by one step)"; fi
-each() { cd "$tmp/s$1" && exec $under "$ridgunc" lint --root lib lib/common/big.ridgun; }
-for k in 2000 4000 6000 40000 60000; do lines $k; done
+# The input of a size is made where that size is measured, before the run: `grows` asks for sizes
+# between the doublings (four a doubling for memory; ASSUMPTIONS A107).
+each() { [ -f "$tmp/s$1/lib/common/big.ridgun" ] || lines "$1"; cd "$tmp/s$1" && exec $under "$ridgunc" lint --root lib lib/common/big.ridgun; }
 if grows "instructions each" 2000 500000000; then ok "lines, instructions: $grown"; else bad "speed of lines, in instructions: $grown"; fi
-if grows "peak_kb each" 20000 4096; then ok "lines, peak in KB: $grown"; else bad "memory of lines, in KB: $grown"; fi
+if grows "peak_kb each" 20000 4096 4; then ok "lines, peak in KB: $grown"; else bad "memory of lines, in KB: $grown"; fi
 
 [ "$failed" -eq 0 ] && echo "ok    ridgunc lint reads the rules of 01 §9 over S"
 exit $failed

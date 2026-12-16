@@ -7,8 +7,8 @@
 # each module) in the gate of 1.1.26: family 4 000 took 73.7 s, long names 4 000 took 301 s.
 # The reading of a program grows with its size, not with its square. Each case below is a program
 # made at a size n; `ridgunc check` of it (the loader with the lexer, the module pass and the
-# rewrites, the checker) runs at n, 2n and 3n, and its instructions and its peak resident memory
-# grow by two steps, the second under 1.2 times the first (tests/runtime/growth.sh, ASSUMPTIONS
+# rewrites, the checker) runs at n, 2n and 4n, and its instructions and its peak resident memory
+# grow by two steps, the second under 2.4 times the first (tests/runtime/growth.sh, ASSUMPTIONS
 # A35). `measure` at the end gives each case its n for the instructions, its n for the memory (larger:
 # a structure that grows by doubling makes uneven steps at small sizes), and a size whose program
 # prints the right number. A case names the phase it was written for; the check holds the phases
@@ -679,7 +679,7 @@ failed=0
 measure() {
   case=$2
   if grows "instructions each" "$3" 500000000; then echo "ok    parse time, $1, instructions: $grown"; else echo "FAIL  parse time, $1, instructions: $grown"; failed=1; fi
-  if grows "peak_kb each" "$4" 4096; then echo "ok    parse time, $1, peak in KB: $grown"; else echo "FAIL  parse time, $1, peak in KB: $grown"; failed=1; fi
+  if grows "peak_kb each" "$4" 4096 4; then echo "ok    parse time, $1, peak in KB: $grown"; else echo "FAIL  parse time, $1, peak in KB: $grown"; failed=1; fi
   made "$2" "$5"
   d=$tmp/$2/$5
   (cd "$d" && RIDGUN_NO_CACHE=1 timeout 600 "$ridgunc" build main.ridgun -o prog --quiet > build.log 2>&1)

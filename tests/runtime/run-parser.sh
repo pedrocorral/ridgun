@@ -12,8 +12,8 @@
 #   context: the libraries of .stable/deps, the path other projects get them by, are part of the
 #            comparison run; the unit checks hold a program with agents;
 #   speed:   n lines of items, rows, texts and options are read (lexer, layout, parser) in time that
-#            grows as n, from n = 5 000 (tests/runtime/growth.sh: the instructions at n, 2n and 3n,
-#            the second step under 1.2 times the first); 10 000 lines more give as many items more;
+#            grows as n, from n = 5 000 (tests/runtime/growth.sh: the instructions at n, 2n and 4n,
+#            the second step under 2.4 times the first); 10 000 lines more give as many items more;
 #            a call nested n deep and a chain of n `::` (`deep`), measured the same way, give back
 #            the depth n;
 #   memory:  the peak resident memory, by the same rule, from n = 20 000 (runs of seconds, where a

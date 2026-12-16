@@ -53,7 +53,7 @@ type NField = nfield_ref: FieldRef, nfield_value: NExpr
 
 -- The forms of a tensor made: a literal; zeros of a written tensor type, which tensor (the `Sym` of
 -- its `TTensor`) and the type of its elements, its sizes the parts (ASSUMPTIONS A103).
-type TensorForm = TensorLiteral | TensorZeros Sym Type
+type TensorForm = TensorLiteral Sym [Int] | TensorZeros Sym Type
 
 -- An axis of a tensor read or written is taken at one index (`t_(i)`, `m[i, j]`, `t_(x_i)`), or
 -- kept. A kept axis may have a letter, its place in the letters of the language (FR-COMP-031 point

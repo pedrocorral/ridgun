@@ -20,9 +20,10 @@
 #   neighbours: a file with no comment prints the line of the comments empty; at stage 3b the rows
 #              of the built-ins come first, row 0 their module, then those of the prelude (file 0);
 #              a type declared twice at stage 3b is said with a note at the first, status 1, and a
-#              file that is not there is refused with status 2;
+#              file that is not there is refused with status 2; a row of a type holds its form,
+#              `Tensor` and `Tensor_GPU` of the registry shaped, a `type Tensor` of the program plain;
 #   speed:     n lines of items are dumped (stage 2, 3b, 4) in time that grows as n, from n = 4 000
-#              (tests/runtime/growth.sh: the instructions at n, 2n and 3n, the second step under 1.2
+#              (tests/runtime/growth.sh: the instructions at n, 2n and 4n, the second step under 2.4
 #              times the first); 10 000 lines more give as many items more;
 #   memory:    the peak resident memory, by the same rule, from n = 20 000 (runs of seconds, where a
 #              structure that grows by doubling leaves even steps), read when the run ends;
@@ -103,6 +104,10 @@ printf 'type Tw = Aa\ntype Un = Bb\ntype Tw = Cc\n' > "$tmp/twice.ridgun"
 got=$(cd "$tmp" && timeout 20 "$ridgunc" dump --stage 3b twice.ridgun 2>&1); rc=$?
 case $got in *"twice.ridgun:3:1"*"the type 'Tw' is declared twice in this module"*"note at twice.ridgun:1:1"*) said=1 ;; *) said=0 ;; esac
 if [ "$rc" -eq 1 ] && [ "$said" -eq 1 ] && [ "$(printf '%s\n' "$got" | grep -c ' @1:')" -eq 5 ]; then ok "stage 3b says a type declared twice at the second, with a note at the first, and makes no row of it; status 1"; else bad "a type declared twice at stage 3b: status $rc, got '$(printf '%s\n' "$got" | grep -v ' @0:')'"; fi
+printf 'type Tensor = Tensor [Real]\nfn :: main => ()\n      main =  ()\n' > "$tmp/own.ridgun"
+got=$(cd "$tmp" && timeout 20 "$ridgunc" dump --stage 3b own.ridgun 2>&1); rc=$?
+shaped=$(printf '%s\n' "$got" | grep -c ' in #0 spelled Tensor\(_GPU\)\? shaped '); mine=$(printf '%s\n' "$got" | grep ' type Tensor in main#' | grep -c shaped)
+if [ "$rc" -eq 0 ] && [ "$shaped" -eq 2 ] && [ "$mine" -eq 0 ]; then ok "stage 3b writes the form in the row: Tensor and Tensor_GPU of the registry shaped, a type Tensor of the program plain"; else bad "the form of the rows at stage 3b: $shaped shaped rows of the registry, $mine of the program, status $rc"; fi
 got=$(cd "$tmp" && timeout 20 "$ridgunc" dump --stage 3b none.ridgun 2>&1); rc=$?
 if [ "$rc" -eq 2 ] && [ "$got" = "[ridgunc dump] Error: the file is not there" ]; then ok "a file that is not there is refused, status 2"; else bad "a file that is not there: status $rc, got '$got'"; fi
 printf 't =  1\n' > "$tmp/n.ridgun"
@@ -156,16 +161,19 @@ a=$(timeout 120 "$ridgunc" dump --stage 2 "$tmp/l10000.ridgun" | items)
 b=$(timeout 120 "$ridgunc" dump --stage 2 "$tmp/l20000.ridgun" | items)
 c=$(timeout 120 "$ridgunc" dump --stage 2 "$tmp/l30000.ridgun" | items)
 if [ "$a" -gt 0 ] && [ $((c - b)) -eq $((b - a)) ] && [ "$b" -gt "$a" ]; then ok "lines: $a, $b and $c items at 10 000, 20 000 and 30 000"; else bad "result: 10 000 gave $a items, 20 000 gave $b, 30 000 gave $c (growing by one step)"; fi
-each() { exec $under "$ridgunc" dump --stage 2 "$tmp/l$1.ridgun"; }
-for k in 4000 8000 12000 40000 60000; do lines $k; done
+# The input of a size is made where that size is measured, before the run: `grows` asks for sizes
+# between the doublings (four a doubling for memory), and a run of a file not there would be the
+# measure of a refusal (ASSUMPTIONS A107).
+made() { [ -f "$tmp/l$1.ridgun" ] || lines "$1"; }
+each() { made "$1"; exec $under "$ridgunc" dump --stage 2 "$tmp/l$1.ridgun"; }
 if grows "instructions each" 4000 500000000; then ok "lines, instructions: $grown"; else bad "speed of lines, in instructions: $grown"; fi
-if grows "peak_kb each" 20000 4096; then ok "lines, peak in KB: $grown"; else bad "memory of lines, in KB: $grown"; fi
-each() { exec $under "$ridgunc" dump --stage 3b "$tmp/l$1.ridgun"; }
+if grows "peak_kb each" 20000 4096 4; then ok "lines, peak in KB: $grown"; else bad "memory of lines, in KB: $grown"; fi
+each() { made "$1"; exec $under "$ridgunc" dump --stage 3b "$tmp/l$1.ridgun"; }
 if grows "instructions each" 4000 500000000; then ok "stage 3b, instructions: $grown"; else bad "speed of stage 3b, in instructions: $grown"; fi
-if grows "peak_kb each" 20000 4096; then ok "stage 3b, peak in KB: $grown"; else bad "memory of stage 3b, in KB: $grown"; fi
-each() { exec $under "$ridgunc" dump --stage 4 "$tmp/l$1.ridgun"; }
+if grows "peak_kb each" 20000 4096 4; then ok "stage 3b, peak in KB: $grown"; else bad "memory of stage 3b, in KB: $grown"; fi
+each() { made "$1"; exec $under "$ridgunc" dump --stage 4 "$tmp/l$1.ridgun"; }
 if grows "instructions each" 4000 500000000; then ok "stage 4, instructions: $grown"; else bad "speed of stage 4, in instructions: $grown"; fi
-if grows "peak_kb each" 20000 4096; then ok "stage 4, peak in KB: $grown"; else bad "memory of stage 4, in KB: $grown"; fi
+if grows "peak_kb each" 20000 4096 4; then ok "stage 4, peak in KB: $grown"; else bad "memory of stage 4, in KB: $grown"; fi
 
 [ "$failed" -eq 0 ] && echo "ok    ridgunc dump prints a file read to a stage by the printer of its type"
 exit $failed

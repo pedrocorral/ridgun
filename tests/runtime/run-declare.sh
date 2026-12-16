@@ -10,8 +10,8 @@
 #                  sources.ridgun), with no diagnostic but in the cases that must not build
 #                  (`expect-build-error`) and the sources of tests/runtime/declare-decided.txt;
 #   speed, memory: a file of n declarations (a type with a constructor and a function, in turn):
-#                  3n rows; the instructions (n = 2 000, 4 000 and 6 000) and the peak (n = 20 000,
-#                  40 000 and 60 000) grow as n or n log n (tests/runtime/growth.sh, FR-COMP-047
+#                  3n rows; the instructions (n = 2 000, 4 000 and 8 000) and the peak (n = 20 000,
+#                  40 000 and 80 000) grow as n or n log n (tests/runtime/growth.sh, FR-COMP-047
 #                  points 10 to 13).
 # Run from the repository root:  sh tests/runtime/run-declare.sh     RIDGUNC=/path/to/ridgunc
 set -u
@@ -56,7 +56,7 @@ if [ -x "$t" ]; then
   if [ "$a $b $c" = "3002 6002 9002" ]; then ok "a file of n declarations gives 3n rows and two modules: $a, $b and $c"; else bad "1 000, 2 000 and 3 000 declarations gave '$a', '$b' and '$c' rows, not 3002, 6002 and 9002"; fi
   each() { exec $under "$t" "$1"; }
   if grows "instructions each" 2000 500000000; then ok "instructions: $grown"; else bad "speed, in instructions: $grown"; fi
-  if grows "peak_kb each" 20000 4096; then ok "peak in KB: $grown"; else bad "memory, in KB: $grown"; fi
+  if grows "peak_kb each" 20000 4096 4; then ok "peak in KB: $grown"; else bad "memory, in KB: $grown"; fi
 else
   bad "no build to measure"
 fi

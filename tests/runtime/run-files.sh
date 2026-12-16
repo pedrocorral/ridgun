@@ -7,7 +7,7 @@
 #   targets:       the same checks built for LLVM and for the x86-64 encoder;
 #   speed, memory: a chain of n files, each importing the next, in a world that gives the text of
 #                  each file from its name (no map of the texts to measure): every file read once
-#                  (n = 1 000, 2 000 and 3 000); the instructions (the same n) and the peak (n =
+#                  (n = 1 000, 2 000 and 4 000); the instructions (the same n) and the peak (n =
 #                  60 000, 120 000 and 180 000) grow as n or n log n. The peak moves in blocks of
 #                  tens of MB (32 MB between 42 000 and 44 000 files, nothing between 40 000 and
 #                  42 000): steps of 60 000 files, some 240 MB, are what the measure resolves
@@ -53,7 +53,7 @@ if [ -x "$t" ]; then
   if [ "$a $b $c" = "1002 2002 3002" ]; then ok "every file of a chain read once: $a, $b and $c files"; else bad "the chains of 1 000, 2 000 and 3 000 files gave '$a', '$b' and '$c' files, not 1002, 2002 and 3002"; fi
   each() { exec $under "$t" "$1"; }
   if grows "instructions each" 1000 500000000; then ok "instructions: $grown"; else bad "speed, in instructions: $grown"; fi
-  if grows "peak_kb each" 60000 4096; then ok "peak in KB: $grown"; else bad "memory, in KB: $grown"; fi
+  if grows "peak_kb each" 60000 4096 4; then ok "peak in KB: $grown"; else bad "memory, in KB: $grown"; fi
 else
   bad "no build to measure"
 fi

@@ -11,8 +11,8 @@
 #   - targets: a program whose alternatives and lambdas take their types from the walk prints the same
 #     on LLVM and on the pure x86-64 encoder;
 #   - speed: `ridgunc check` of a program with n functions, each with alternatives inside a lambda,
-#     grows as n or n log n from n = 400 (tests/runtime/growth.sh: the instructions at n, 2n and 3n,
-#     the second step under 1.2 times the first): the walk is once per function and once per lifted
+#     grows as n or n log n from n = 400 (tests/runtime/growth.sh: the instructions at n, 2n and 4n,
+#     the second step under 2.4 times the first): the walk is once per function and once per lifted
 #     function (1.1.23 ordered the lifted functions by a walk of the square: 393 and 1 435 ms for 800
 #     and 1600, 128 and 245 ms with 1.1.24);
 #   - memory: the peak resident memory of the same check, by the same rule from n = 800; the compiler
@@ -87,7 +87,7 @@ walk_each() { [ -d "$tmp/n$1" ] || { mkdir -p "$tmp/n$1" && gen "$1" > "$tmp/n$1
 # The build of the 1600, under the counter of memory.
 walk_build() { cd "$tmp/n1600" && RIDGUN_NO_CACHE=1 exec $under "$ridgunc" build main.ridgun -o p2 --quiet; }
 if grows "instructions walk_each" 400 500000000; then ok "the check of functions with lifted alternatives, instructions: $grown"; else bad "the check of functions with lifted alternatives, instructions: $grown"; fi
-if grows "peak_kb walk_each" 800 4096; then ok "the check of functions with lifted alternatives, peak in KB: $grown"; else bad "the check of functions with lifted alternatives, peak in KB: $grown"; fi
+if grows "peak_kb walk_each" 800 4096 4; then ok "the check of functions with lifted alternatives, peak in KB: $grown"; else bad "the check of functions with lifted alternatives, peak in KB: $grown"; fi
 top=$(self_kb walk_build 1600)
 case $top in ''|*[!0-9]*) top=0 ;; esac
 if [ "$top" -gt 0 ] && [ "$top" -le 1048576 ]; then ok "the build of 1600 functions with lifted alternatives: peak $top KB (at most 1048576)"; else bad "the build of 1600: peak $top KB (at most 1048576)"; fi
@@ -113,7 +113,7 @@ gen_types() {
 types_each() { [ -d "$tmp/types$1" ] || { mkdir -p "$tmp/types$1" && gen_types "$1" > "$tmp/types$1/main.ridgun"; }; cd "$tmp/types$1" && RIDGUN_NO_CACHE=1 exec $under "$ridgunc" check main.ridgun; }
 types_build() { cd "$tmp/types1600" && RIDGUN_NO_CACHE=1 exec $under "$ridgunc" build main.ridgun -o p --quiet; }
 if grows "instructions types_each" 400 500000000; then ok "the check of declared types named by one function, instructions: $grown"; else bad "the check of declared types named by one function, instructions: $grown"; fi
-if grows "peak_kb types_each" 800 4096; then ok "the check of declared types named by one function, peak in KB: $grown"; else bad "the check of declared types named by one function, peak in KB: $grown"; fi
+if grows "peak_kb types_each" 800 4096 4; then ok "the check of declared types named by one function, peak in KB: $grown"; else bad "the check of declared types named by one function, peak in KB: $grown"; fi
 top=$(self_kb types_build 1600)
 case $top in ''|*[!0-9]*) top=0 ;; esac
 if [ "$top" -gt 0 ] && [ "$top" -le 1048576 ]; then ok "the build of 1600 declared types: peak $top KB (at most 1048576)"; else bad "the build of 1600 declared types: peak $top KB (at most 1048576)"; fi

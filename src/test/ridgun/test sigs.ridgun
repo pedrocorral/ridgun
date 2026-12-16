@@ -294,8 +294,8 @@ fn :: registry type row Rows String => Sym
         | Nothing => Sym (-1)
 
 fn :: typed text (Maybe Typed) => String
-      typed text (Some (Typed ps (Some w))) =  (str join ps " ") + " of " + w
-      typed text (Some (Typed ps Nothing)) =  (str join ps " ") + " of a source"
+      typed text (Some (Typed ps (Some w) _)) =  (str join ps " ") + " of " + w
+      typed text (Some (Typed ps Nothing _)) =  (str join ps " ") + " of a source"
       typed text Nothing =  "no type"
 
 fn :: e22 => Int
@@ -329,6 +329,40 @@ fn :: e24 => Int
         c = says many "stands beside another type" "a type of the registry with its arguments beside one more type (FR-COMP-008 point 1)"
         a + b + c + (says none rd "a tuple in parentheses")
 
+-- A shape form is the fact of the row of its type: `Tensor_GPU` is shaped as `Tensor` is; a type of
+-- the program is plain, whatever its name.
+fn :: e27 => Int
+      e27 =
+        rd = main source "fn :: g Tensor_GPU[Real * 4] => Int\n      g t =  1\n"
+        a = same text (sig line rd "g _") "g _: Tensor_GPU[Real * 4] => Int" "Tensor_GPU takes a shape by its row"
+        own = main source "type Grid = Grid [Int]\nfn :: h Grid[Int * 4] => Int\n      h t =  1\n"
+        b = same text (str join (said texts own) " / ") "'Grid' takes no shape: a tensor is written with `[`, `Tensor[U8 * 4]`" "a type of the program takes no shape"
+        a + b + (says none rd "Tensor_GPU with a shape")
+
+-- The runs of types of a row: each in the order written, cut by the words between them; a long run
+-- keeps its order.
+fn :: e26 => Int
+      e26 =
+        rd = main source "fn :: mix Int Bool by Real String Char => Int\n      mix a b by c d e =  0\n"
+        a = same text (sig line rd "mix _ _ by _ _ _") "mix _ _ by _ _ _: Int Bool Real String Char => Int" "two runs, each in its order"
+        ts = wide types 0 300 []
+        ws = wide words 0 300 []
+        wide = main source "fn :: wide {str join ts " "} => Int\n      wide {str join ws " "} =  0\n"
+        b = same text (sig line wide "wide {str join (ts map (_ => "_")) " "}") "wide {str join (ts map (_ => "_")) " "}: {str join ts " "} => Int" "a run of 300 types in its order"
+        a + b + (says none rd "two runs") + (says none wide "a long run")
+
+fn :: wide types Int Int [String] => [String]
+      wide types k n acc =
+        | k >= n => list reverse acc
+        | (k % 3) == 0 => wide types (k + 1) n (["Int"] :: acc)
+        | (k % 3) == 1 => wide types (k + 1) n (["Bool"] :: acc)
+        | otherwise => wide types (k + 1) n (["Char"] :: acc)
+
+fn :: wide words Int Int [String] => [String]
+      wide words k n acc =
+        | k >= n => list reverse acc
+        | otherwise => wide words (k + 1) n (["p{k}"] :: acc)
+
 fn :: e25 => Int
       e25 =
         rd = main source "fn :: ranked Tensor[U8^2] Tensor[U8 * 0 * _ * n * n * 4] => Int\n      ranked a b =  1\n"
@@ -351,6 +385,6 @@ fn :: main => ()
           mine = (key map pairs (signed_rows (read_signed rd))) filter (p => module of row (read_rows rd) (pair row p) != (Sym 0))
           echo "{list len mine}"
         | otherwise =>
-          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25
+          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27
           | fails == 0 => echo "[PASS] test sigs"
           | otherwise => echo "[FAIL] test sigs: {fails}"

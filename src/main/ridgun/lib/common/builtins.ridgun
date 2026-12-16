@@ -255,6 +255,16 @@ fn :: tensor type word => String
       tensor type word =  "Tensor"
 
 -- The built-in types the runtime gives with no declaration: known by their name only.
+-- The constructors of the undeclared built-in types, as the variants of their types; read by stage
+-- 4 alone: `Tensor _`, the literal of a tensor, the list of its values (FR-COMP-020 point 3). A tensor
+-- type of another name gets one when a text of the language gives it a literal.
+fn :: undeclared ctors => [RTypeDef]
+      undeclared ctors =  [TypeDef tensor type word [] [TypeVariant tensor type word [TyUnknown]] []]
+
+-- The types with constructors of the registry: those declared and the constructors of the undeclared.
+idem :: registry typedefs => [RTypeDef]
+        registry typedefs =  (builtin typedefs) :: undeclared ctors
+
 fn :: undeclared runtime types => [String]
       undeclared runtime types =  ["Unit", "Actor", "Tensor", "Tensor_GPU", "Byte", "Ptr", "Fd", "Socket", "Pid", "Any"]
 

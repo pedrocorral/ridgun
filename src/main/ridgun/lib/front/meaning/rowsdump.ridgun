@@ -71,10 +71,14 @@ fn :: printed body Body => String
       printed body (BodyInline k) =  " inline {k}"
       printed body (BodyRow k) =  " row {k}"
 
+fn :: form text TypeForm => String
+      form text FormShaped =  " shaped"
+      form text FormPlain =  ""
+
 fn :: printed written Written => String
       printed written (WrittenFn items) =  " items {list len items}"
-      printed written (WrittenType params Nothing) =  printed params params
-      printed written (WrittenType params (Some name)) =  " spelled " + name + (printed params params)
+      printed written (WrittenType params Nothing f) =  (form text f) + (printed params params)
+      printed written (WrittenType params (Some name) f) =  " spelled " + name + (form text f) + (printed params params)
       printed written (WrittenParts parts) =  " parts {list len parts}"
       printed written (WrittenRecord fs) =  " fields {list len fs}"
       printed written (WrittenRow name) =  " spelled " + name

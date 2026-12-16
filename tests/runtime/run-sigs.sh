@@ -10,9 +10,12 @@
 #                  sources.ridgun, stage 3d), with no diagnostic but in the cases that must not
 #                  build (`expect-build-error`) and the sources of tests/runtime/declare-decided.txt;
 #   speed, memory: an entry with n types, each with a constructor and a function that takes it, has
-#                  3 n + 2 signatures of its sources; the instructions (n = 200, 400 and 600) and
-#                  the peak (n = 2 000, 4 000 and 6 000: at 1 000, 2 000 and 3 000 a block that
-#                  grows by doubling gave steps of 63 and 120 MB, FINDINGS E103) grow as n or
+#                  3 n + 2 signatures of its sources; the instructions (n = 200, 400 and 800) and
+#                  the peak (n = 4 000 to 16 000, four sizes a doubling: from 2 000 the fitted
+#                  steps were 2.40, the first half the cost of starting, 132 MB at 2 000; from
+#                  4 000 1.61, from 8 000 2.13, about 49 KB a type at every doubling; ASSUMPTIONS
+#                  A107; at 1 000, 2 000 and 3 000 a block that grows by doubling gave steps of 63
+#                  and 120 MB, FINDINGS E103) grow as n or
 #                  n log n (tests/runtime/growth.sh, FR-COMP-047 points 10 to 13).
 #                  Each constructor reads the row of its type once (`Belongs`, 1.1.68.91, FINDINGS
 #                  E127): steps of 0.94e9 and 0.95e9 instructions, 100 and 110 MB of peak.
@@ -59,7 +62,7 @@ if [ -x "$t" ]; then
   if [ "$a $b $c" = "302 602 902" ]; then ok "an entry with n types has 3 n + 2 signatures: $a, $b and $c"; else bad "100, 200 and 300 types gave '$a', '$b' and '$c' signatures, not 302, 602 and 902"; fi
   each() { exec $under "$t" "$1"; }
   if grows "instructions each" 200 500000000; then ok "instructions: $grown"; else bad "speed, in instructions: $grown"; fi
-  if grows "peak_kb each" 2000 4096; then ok "peak in KB: $grown"; else bad "memory, in KB: $grown"; fi
+  if grows "peak_kb each" 4000 4096 4; then ok "peak in KB: $grown"; else bad "memory, in KB: $grown"; fi
 else
   bad "no build to measure"
 fi

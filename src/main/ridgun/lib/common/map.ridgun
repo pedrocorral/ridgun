@@ -132,6 +132,14 @@ fn :: key map put first (KeyMap K V) K V => KeyMap K V
         | key map has t k => t
         | otherwise => key map put t k v
 
+-- The items of a list by their place from 0: a run read by its places reads each in log n.
+fn :: key map of places [V] => KeyMap Int V
+      key map of places xs =  places put xs 0 MapEmpty
+
+fn :: places put [V] Int (KeyMap Int V) => KeyMap Int V
+      places put [] _ m =  m
+      places put (x:xs) k m =  places put xs (k + 1) (key map put m k x)
+
 -- The pairs of a map, by their keys in order: the walk of the map, each node once.
 fn :: key map pairs (KeyMap K V) => [(K, V)]
       key map pairs m =  key map pairs onto m []

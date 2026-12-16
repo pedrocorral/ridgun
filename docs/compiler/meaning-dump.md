@@ -25,6 +25,6 @@ N in a short form: the dump of stage 4 (01 §7, T1), complete. A node is `(<form
 | `field text` | 122 | A field the same way. |  |
 | `sym texts` | 126 | The symbols as texts, in order. |  |
 | `row text` | 133 | A symbol as the dumps print it: the template of its row and its number (`add _ to _#12`); `#12` for a symbol with no row, which the verifier says. | Two symbols of one spelling print apart; the rows of 3b, the one table (1.1.68.95). |
-| `tensor form text` | 139 | The form of a tensor made; zeros with the tensor and its element as written, its sizes after it. | 1.1.68.101 |
+| `tensor form text` | 139 | The form of a tensor: a literal with its tensor and dimensions (`literal Tensor[2 * 2]`), its values after it; zeros with the tensor and its element as written, its sizes after it. | 1.1.68.102 |
 
 Tests: src/test/ridgun/test core.ridgun (dump checks), tests/runtime/run-core.sh (the dump of a chain of n lets: linear).

@@ -6,8 +6,8 @@
 #   result:  the unit checks pass;
 #   targets: on LLVM (x86_64-linux) and on the pure x86-64 encoder (x86_64-elf);
 #   speed:   a map of n keys and the components of a cycle of n nodes grow as n log n, from
-#            n = 10 000 (tests/runtime/growth.sh: the instructions at n, 2n and 3n, the second step
-#            under 1.2 times the first); with a list as the stack of the walk they grew as the
+#            n = 10 000 (tests/runtime/growth.sh: the instructions at n, 2n and 4n, the second step
+#            under 2.4 times the first); with a list as the stack of the walk they grew as the
 #            square and 20 000 ran out of memory;
 #   memory:  the peak resident memory grows as n log n, by the same rule, from n = 40 000 (runs of
 #            seconds, where a structure that grows by doubling leaves even steps), read when the run
@@ -40,7 +40,7 @@ if [ -x "$t" ]; then
   if [ "$a" = "40000 1 40000" ] && [ "$b" = "80000 1 80000" ]; then ok "40000 gives '$a', 80000 gives '$b'"; else bad "result: 40000 gave '$a', 80000 gave '$b'"; fi
   each() { exec $under "$t" "$1"; }
   if grows "instructions each" 10000 500000000; then ok "keys and nodes, instructions: $grown"; else bad "speed of keys and nodes, in instructions: $grown"; fi
-  if grows "peak_kb each" 40000 4096; then ok "keys and nodes, peak in KB: $grown"; else bad "memory of keys and nodes, in KB: $grown"; fi
+  if grows "peak_kb each" 40000 4096 4; then ok "keys and nodes, peak in KB: $grown"; else bad "memory of keys and nodes, in KB: $grown"; fi
 else
   bad "no build to measure"
 fi

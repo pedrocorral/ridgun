@@ -9,7 +9,7 @@
 # prelude functions another module shadows (`RCollidedFns`): one walk of the names each.
 #   speed:   `ridgunc check` of n modules (the loader, the module pass and the normalization in the
 #            phase "parse", the checker) grows as n or n log n, from n = 200 (tests/runtime/growth.sh:
-#            the instructions at n, 2n and 3n, the second step under 1.2 times the first); with a
+#            the instructions at n, 2n and 4n, the second step under 2.4 times the first); with a
 #            table of names for each body it grew as the square (FINDINGS E66);
 #   memory:  the peak resident memory of the same check, by the same rule;
 #   targets: the program of 400 modules built for the pure x86-64 encoder gives the same number, and
@@ -75,7 +75,7 @@ if grows "instructions each" 200 500000000; then echo "ok    module names, speed
 out=$(timeout 60 m400/prog 2>&1)
 if [ "$out" = "407" ]; then echo "ok    module names, result: the program of 400 modules prints 407"; else echo "FAIL  module names, result: the program printed '$out', not 407"; failed=1; fi
 
-if grows "peak_kb each" 200 4096; then echo "ok    module names, memory, peak in KB: $grown"; else echo "FAIL  module names, memory, peak in KB: $grown"; failed=1; fi
+if grows "peak_kb each" 200 4096 4; then echo "ok    module names, memory, peak in KB: $grown"; else echo "FAIL  module names, memory, peak in KB: $grown"; failed=1; fi
 
 (cd m400 && timeout 600 "$ridgunc" build main.ridgun -o prog_x --quiet --target x86_64-elf > bx.log 2>&1)
 rx=$(timeout 60 m400/prog_x 2>&1)

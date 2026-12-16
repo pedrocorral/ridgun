@@ -14,8 +14,8 @@
 # Beside them, a value a guard gives to a name in a block, with a list each branch gives to `::`
 # and the block reads after the guard: no branch takes the list, and the program prints the sum
 # for each of its three branches.
-# For each shape the build of n, 2n and 3n grows as n or n log n (tests/runtime/growth.sh: the
-# second step under 1.2 times the first), in the instructions of the compiler from one n and in its
+# For each shape the build of n, 2n and 4n grows as n or n log n (tests/runtime/growth.sh: the
+# second step under 2.4 times the first), in the instructions of the compiler from one n and in its
 # peak resident memory from another, larger; the program of 2n prints the right value, and the
 # compiler stays under 1 GB of peak resident memory in the build of 1600 calls.
 # Why: at every statement of a block the compiler walked all the statements that were left to
@@ -152,7 +152,7 @@ shape() {
   name=$1; gen=$2; n=$3; m=$4; want=$5
   for target in $back_ends; do
     if grows "instructions each" "$n" 500000000; then echo "ok    lowering size, $name, $target, instructions: $grown"; else echo "FAIL  lowering size, $name, $target, instructions: $grown"; failed=1; fi
-    if grows "self_kb each" "$m" 4096; then echo "ok    lowering size, $name, $target, peak in KB: $grown"; else echo "FAIL  lowering size, $name, $target, peak in KB: $grown"; failed=1; fi
+    if grows "self_kb each" "$m" 4096 4; then echo "ok    lowering size, $name, $target, peak in KB: $grown"; else echo "FAIL  lowering size, $name, $target, peak in KB: $grown"; failed=1; fi
   done
   out=$(cd "$tmp" && timeout 30 "./$gen$((n * 2))-x86_64-linux.x" 2>&1)
   if [ "$out" = "$want" ]; then

@@ -5,8 +5,8 @@
 # (`target refusals`, back/out/emit), beside its unit checks (src/test/ridgun/test target refusals.ridgun):
 #   result, errors, neighbours, targets: the unit checks pass (see the test);
 #   speed:   the refusals of a program of n functions for arm64-linux grow as n log n, from
-#            n = 40 000 (tests/runtime/growth.sh: the instructions at n, 2n and 3n, the second step
-#            under 1.2 times the first);
+#            n = 40 000 (tests/runtime/growth.sh: the instructions at n, 2n and 4n, the second step
+#            under 2.4 times the first);
 #   memory:  the peak resident memory, by the same rule, from n = 200 000 (runs of seconds, where a
 #            structure that grows by doubling leaves even steps), read when the run ends.
 # Run from the repository root:  sh tests/runtime/run-target-refusals.sh     RIDGUNC=/path/to/ridgunc
@@ -37,7 +37,7 @@ if [ -x "$t" ]; then
   if [ "$a" = "0" ] && [ "$b" = "0" ]; then ok "200000 gives '$a', 400000 gives '$b'"; else bad "result: 200000 gave '$a', 400000 gave '$b'"; fi
   each() { exec $under "$t" "$1"; }
   if grows "instructions each" 40000 500000000; then ok "functions, instructions: $grown"; else bad "speed of functions, in instructions: $grown"; fi
-  if grows "peak_kb each" 200000 4096; then ok "functions, peak in KB: $grown"; else bad "memory of functions, in KB: $grown"; fi
+  if grows "peak_kb each" 200000 4096 4; then ok "functions, peak in KB: $grown"; else bad "memory of functions, in KB: $grown"; fi
 else
   bad "no build to measure"
 fi

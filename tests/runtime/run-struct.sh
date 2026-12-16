@@ -28,7 +28,7 @@
 #   - the blocks read from S (since 1.1.68.59): the unit checks of src/test/ridgun/test
 #     structure.ridgun (the head, the tail, the comments above and below an item, a clause at the
 #     first column, the key of a name, the faults of `module ::`), built for LLVM and for the
-#     x86-64 encoder; n lines of functions cut into blocks, n = 10 000, 20 000 and 30 000: the
+#     x86-64 encoder; n lines of functions cut into blocks, n = 10 000, 20 000 and 40 000: the
 #     blocks grow by one step, the instructions and the peak as n (tests/runtime/growth.sh);
 #   - errors: a file that does not read is not ordered: its diagnostics and status 1.
 # Not covered here: the order of a file of another module than its program's (each file is
@@ -61,7 +61,7 @@ if [ -x "$u" ]; then
   if [ "$a" -gt 0 ] 2> /dev/null && [ "$b" -gt "$a" ] && [ $((c - b)) -eq $((b - a)) ]; then ok "blocks: $a, $b and $c at 10 000, 20 000 and 30 000 lines"; else bad "blocks: 10 000 gave '$a', 20 000 '$b', 30 000 '$c'"; fi
   each() { exec $under "$u" "$1"; }
   if grows "instructions each" 10000 500000000; then ok "blocks, instructions: $grown"; else bad "blocks, speed in instructions: $grown"; fi
-  if grows "peak_kb each" 20000 4096; then ok "blocks, peak in KB: $grown"; else bad "blocks, memory in KB: $grown"; fi
+  if grows "peak_kb each" 20000 4096 4; then ok "blocks, peak in KB: $grown"; else bad "blocks, memory in KB: $grown"; fi
 fi
 
 # ── errors: a file that does not read ──

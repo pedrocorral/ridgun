@@ -10,7 +10,7 @@
 # 2026-12-13 (`desugar.ridgun`, `tree.ridgun`; ADR-0045 step 2).
 #   speed:   `ridgunc check` of n functions (the loader, the module pass and the rewrites in the
 #            phase "parse", the checker) grows as n or n log n, from n = 200 (tests/runtime/growth.sh:
-#            the instructions at n, 2n and 3n, the second step under 1.2 times the first);
+#            the instructions at n, 2n and 4n, the second step under 2.4 times the first);
 #   memory:  the peak resident memory of the same check, by the same rule;
 #   targets: the program of 400 functions built for the pure x86-64 encoder gives the same number,
 #            and the build for wasm32 is a module;
@@ -77,7 +77,7 @@ else
   echo "FAIL  rewrites, result and context: the program printed '$out', not 161200"; failed=1
 fi
 
-if grows "peak_kb each" 200 4096; then echo "ok    rewrites, memory, peak in KB: $grown"; else echo "FAIL  rewrites, memory, peak in KB: $grown"; failed=1; fi
+if grows "peak_kb each" 200 4096 4; then echo "ok    rewrites, memory, peak in KB: $grown"; else echo "FAIL  rewrites, memory, peak in KB: $grown"; failed=1; fi
 
 (cd l400 && timeout 600 "$ridgunc" build main.ridgun -o prog_x --quiet --target x86_64-elf > bx.log 2>&1)
 rx=$(timeout 60 l400/prog_x 2>&1)

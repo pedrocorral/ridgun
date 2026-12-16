@@ -25,8 +25,9 @@ import front.meaning.files
 -- types written
 -- in a constructor or a field (whether `Out A` is one type or two is told at 3d, A16); the fields of
 -- a record, for its constructor, whose operands are their types, each read once at its field; the
--- spelling of a row of the registry, by which 3d reads its signature; nothing for a module.
-type Written = WrittenFn [SItem] | WrittenType [String] (Maybe String) | WrittenParts [SType] | WrittenRecord [Sym] | WrittenRow String | WrittenModule
+-- spelling of a row of the registry, by which 3d reads its signature; nothing for a module. A type
+-- holds its form too, the one home of whether it is written with a shape.
+type Written = WrittenFn [SItem] | WrittenType [String] (Maybe String) TypeForm | WrittenParts [SType] | WrittenRecord [Sym] | WrittenRow String | WrittenModule
 
 -- The owner of a constructor or a field: a type of the table; the type `expand type` names, found
 -- by 3d in the scope of its file (it may be of another module, FR-COMP-005 point 2); none.
@@ -297,7 +298,7 @@ fn :: new type Rows Span [String] String [String] [SPart] => Rows
           | Some first => rows said r (second type r sp name first)
           | Nothing =>
             t = Sym (rows_next r)
-            typed = add decl (keep key r key) (Decl IsType [Word name] (rows_module r) OwnerNone BodySource ((no attrs) with attr_opaque = is opaque words) sp (WrittenType params Nothing) (rows_section r))
+            typed = add decl (keep key r key) (Decl IsType [Word name] (rows_module r) OwnerNone BodySource ((no attrs) with attr_opaque = is opaque words) sp (WrittenType params Nothing FormPlain) (rows_section r))
             fielded = declare parts typed (OwnerSym t) (part kind of parts) parts
             record ctor fielded (OwnerSym t) sp name (part kind of parts) (syms from (rows_next typed) (rows_next fielded) [])
 
@@ -378,9 +379,21 @@ fn :: builtin rows => Rows
         r1 = (prim type names) fold (q n => builtin type row q n []) r0
         r2 = (builtin typedefs) fold (q d => builtin typedef q d) r1
         r3 = builtin type row ((undeclared runtime types) fold (q n => builtin type row q n []) r2) list type word []
-        r4 = (prim ctor rows) fold (q c => builtin prim ctor q c) r3
+        r4 = (prim ctor rows) fold (q c => builtin prim ctor q c) ((undeclared ctors) fold (q d => undeclared ctor q d) r3)
         r5 = registry operators operators (list len (builtin fn rows)) (registry fns (builtin fn rows) 0 r4)
         registry rests (rest fn rows) ((list len (builtin fn rows)) + (list len operators)) r5
+
+-- Whether a type is written with a shape (`Tensor[U8 * 4]`, FR-COMP-010): a fact of its row, read
+-- by 3d for a shape form and by stage 4 for the literal of its constructor, never from its name.
+type TypeForm = FormPlain | FormShaped
+
+-- The form of a type of the registry, read once where its row is made, from the meaning the registry
+-- gives its word: a tensor is shaped, any other type plain. A type of a source is plain whatever its
+-- name, so a program's own `type Tensor` makes calls of its constructor.
+fn :: registry form String => TypeForm
+      registry form w =  (decl type word w) ->
+        | TyTensor _ _ => FormShaped
+        | otherwise => FormPlain
 
 -- The place of a row of the registry: no file holds it.
 fn :: nowhere => Span
@@ -388,7 +401,7 @@ fn :: nowhere => Span
 
 -- A type of the registry: its parameters as the registry writes them, and the spelling of its row.
 fn :: builtin type row Rows String [String] => Rows
-      builtin type row r name params =  add decl (keep key r (declared key "t" (Sym 0) [Word name])) (Decl IsType [Word name] (Sym 0) OwnerNone BodySource (no attrs) nowhere (WrittenType params (Some name)) (rows_section r))
+      builtin type row r name params =  add decl (keep key r (declared key "t" (Sym 0) [Word name])) (Decl IsType [Word name] (Sym 0) OwnerNone BodySource (no attrs) nowhere (WrittenType params (Some name) (registry form name)) (rows_section r))
 
 fn :: builtin typedef Rows RTypeDef => Rows
       builtin typedef r (TypeDef name params variants _) =
@@ -398,6 +411,12 @@ fn :: builtin typedef Rows RTypeDef => Rows
 fn :: builtin variant Rows Sym RVariant => Rows
       builtin variant r t (TypeVariant c _) =  add decl r (Decl IsCtor [Word c] (Sym 0) (OwnerSym t) BodySource (no attrs) nowhere (WrittenRow c) (rows_section r))
       builtin variant r _ (TypeMember _) =  r
+
+-- The constructors of an undeclared built-in type, owned by its row (`undeclared ctors`).
+fn :: undeclared ctor Rows RTypeDef => Rows
+      undeclared ctor r (TypeDef name _ variants _) =  (decl keyed r (declared key "t" (Sym 0) [Word name])) ->
+        | Some t => variants fold (q v => builtin variant q t v) r
+        | Nothing => rows said r (ice "declare" nowhere "the registry has no row of the type '{name}'")
 
 -- `True` and `False`: constructors of the primitive type `Bool`.
 fn :: builtin prim ctor Rows (String, Int) => Rows

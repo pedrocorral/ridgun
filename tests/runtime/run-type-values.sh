@@ -8,7 +8,7 @@
 # the type again. A program of n functions, each with a list of options, a function type and a list
 # of lists in its signature:
 #   speed:   the build of n functions grows as n or n log n, from n = 500 (tests/runtime/growth.sh:
-#            the instructions of the compiler at n, 2n and 3n, the second step under 1.2 times the
+#            the instructions of the compiler at n, 2n and 4n, the second step under 2.4 times the
 #            first; LLVM, which the compiler starts, is not counted);
 #   memory:  the peak resident memory of the compiler alone in the same build (the one it gives
 #            with --timings), by the same rule, from n = 1500 (ASSUMPTIONS A36); both for each back
@@ -62,7 +62,7 @@ out=$(timeout 60 s3000/prog 2>&1)
 if [ "$out" = "3007" ]; then echo "ok    type values, result: the program of 3000 functions prints 3007"; else echo "FAIL  type values, result: the program printed '$out', not 3007"; failed=1; fi
 
 for target in $back_ends; do
-  if grows "self_kb each" 1500 4096; then echo "ok    type values, memory, $target, peak in KB: $grown"; else echo "FAIL  type values, memory, $target, peak in KB: $grown"; failed=1; fi
+  if grows "self_kb each" 1500 4096 4; then echo "ok    type values, memory, $target, peak in KB: $grown"; else echo "FAIL  type values, memory, $target, peak in KB: $grown"; failed=1; fi
 done
 
 (cd s3000 && timeout 600 "$ridgunc" build main.ridgun -o prog_x --quiet --target x86_64-elf > bx.log 2>&1)

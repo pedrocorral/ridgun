@@ -4,9 +4,9 @@
 # @tests TS-COMP-045
 # The cost of a build grows with the size of the program, not with its square.
 # A program of N small functions, with one `idem ::` and one `arch ::` function among them, is
-# built with LLVM at N = 1500, 3000 and 4500: the instructions and the peak resident memory of the
+# built with LLVM at N = 1500, 3000 and 6000: the instructions and the peak resident memory of the
 # compiler alone (valgrind does not follow LLVM, which the compiler starts; the peak is the one the
-# compiler gives with --timings) grow by two steps, the second under 1.2 times the first
+# compiler gives with --timings) grow by two steps, the second under 2.4 times the first
 # (tests/runtime/growth.sh, ASSUMPTIONS A35, A36). The program of 3000 prints the right numbers.
 # The same for each back end of growth.sh (`back_ends`): the build for the pure x86-64 encoder
 # fails until step 5a, each line with its name (FINDINGS E121): its tables of labels are lists and
@@ -62,7 +62,7 @@ each() { [ -f "$tmp/g$1.ridgun" ] || gen "$1" "$tmp/g$1.ridgun"; cd "$tmp" && RI
 failed=0
 for target in $back_ends; do
   if grows "instructions each" 1500 500000000; then echo "ok    build time, $target, instructions: $grown"; else echo "FAIL  build time, $target, instructions: $grown"; failed=1; fi
-  if grows "self_kb each" 1500 4096; then echo "ok    build time, $target, peak in KB: $grown"; else echo "FAIL  build time, $target, peak in KB: $grown"; failed=1; fi
+  if grows "self_kb each" 1500 4096 4; then echo "ok    build time, $target, peak in KB: $grown"; else echo "FAIL  build time, $target, peak in KB: $grown"; failed=1; fi
 done
 out=$(timeout 30 ./g3000-x86_64-linux 2>&1)
 want="3000 3 3
@@ -178,7 +178,7 @@ gen_unions() {
 unions_each() { [ -f "$tmp/u$1.ridgun" ] || gen_unions "$1" "$tmp/u$1.ridgun"; cd "$tmp" && RIDGUN_NO_CACHE=1 exec $under "$ridgunc" check "u$1.ridgun"; }
 sums_each() { [ -f "$tmp/s$1.ridgun" ] || gen_unions "$1" "$tmp/s$1.ridgun" plain; cd "$tmp" && RIDGUN_NO_CACHE=1 exec $under "$ridgunc" check "s$1.ridgun"; }
 if grows "instructions unions_each" 400 500000000; then echo "ok    unions, instructions: $grown"; else echo "FAIL  unions, instructions: $grown"; failed=1; fi
-if grows "peak_kb unions_each" 800 4096; then echo "ok    unions, peak in KB: $grown"; else echo "FAIL  unions, peak in KB: $grown"; failed=1; fi
+if grows "peak_kb unions_each" 800 4096 4; then echo "ok    unions, peak in KB: $grown"; else echo "FAIL  unions, peak in KB: $grown"; failed=1; fi
 iu=$(instructions unions_each 800); is=$(instructions sums_each 800)
 case "$iu$is" in
   ''|*[!0-9]*) echo "FAIL  unions: a check gave no count ($iu and $is)"; failed=1 ;;

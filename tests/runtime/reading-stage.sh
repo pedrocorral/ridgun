@@ -70,7 +70,7 @@ if [ -x "$t" ]; then
     if [ "$a" -gt 0 ] && [ "$b" -gt "$a" ] && [ $((c - b)) -eq $((b - a)) ]; then ok "$2: $a, $b and $c at 10 000, 20 000 and 30 000"; else bad "result of $2: 10 000 gave '$a', 20 000 gave '$b', 30 000 gave '$c' (growing by one step)"; fi
     mode=$1
     if grows "instructions each" 5000 500000000; then ok "$2, instructions: $grown"; else bad "speed of $2, in instructions: $grown"; fi
-    if grows "peak_kb each" 20000 4096; then ok "$2, peak in KB: $grown"; else bad "memory of $2, in KB: $grown"; fi
+    if grows "peak_kb each" 20000 4096 4; then ok "$2, peak in KB: $grown"; else bad "memory of $2, in KB: $grown"; fi
   }
   measure "" "lines ($unit)"
   while [ $# -ge 2 ]; do measure "$1" "$2"; shift 2; done

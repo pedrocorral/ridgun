@@ -1,19 +1,47 @@
 #!/bin/sh
 # How a cost grows with the size n of what a program is given: one rule for every check of speed
 # and memory of tests/runtime (FR-COMP-047 p10 to p13), read by the scripts that measure (`.` it).
-# A cost is measured at n, 2n and 3n. The cost of starting the program, and any other part that
-# does not depend on n, is the same in all three and leaves the two steps, from n to 2n and from 2n
-# to 3n. The second step must be less than 1.2 times the first: a cost that grows as n gives 1,
-# n log n 1.05 (at 20 000), n^1.25 1.14, n^1.5 1.30, the square 5/3; FR-COMP-047 p11 allows n log n
-# at most, so 1.2 leaves room for it and refuses n^1.5. The first step must be at least the floor
-# given, so that the work of n stands well above what any run does whatever its size; under it the
-# check fails saying so, and the sizes are raised, not the bound.
+# A cost is measured at n, 2n and 4n (ASSUMPTIONS A105). The cost of starting the program, and any
+# other part that does not depend on n, is the same in all three and leaves the two steps, from n to
+# 2n and from 2n to 4n. The second step must be less than 2.4 times the first: a cost that grows as
+# n gives 2, n log n 2.12 (at 20 000), n^1.5 2.83, the square 4; FR-COMP-047 p11 allows n log n at
+# most, so 2.4 leaves room for it and refuses n^1.5. Why sizes that double: memory moves by the law
+# "times two" (the heap gives a block above 4 KiB at a power of two and keeps it, and a structure
+# that grows doubles), so its peak climbs by stairs; at n, 2n and 3n the two larger sizes fall on
+# one stair or on two by chance of n (the scope of 1.1.68.101: 115 116, 210 476 and 335 276 KB at
+# 2 000, 4 000 and 6 000, steps of 1.31; 210 344 KB at 4 000 and 210 984 at 4 500), and at sizes
+# that double a structure that doubles is at the same point of its stair at all three, so its
+# stairs grow as the sizes do (the same probe: 115 116, 210 476 and 387 112 KB at 2 000, 4 000 and
+# 8 000, steps of 1.85). Time has no stairs; the rule is one for both. The first step must be at
+# least the floor given, so that the work of n stands well above what any run does whatever its
+# size; under it the check fails saying so, and the sizes are raised, not the bound.
 # Why not two sizes against a bound such as `2n < 3 times n + 300 ms`: with a cost of starting and
 # a slack, a cost that grows as the square passes (146 ms for 10 000 lines allows 738 ms, and the
 # square gives 584). Why not the cost at 0 taken from n and 2n: a program given nothing runs in a
 # few ms, and the steps of the sizes take the cost of starting away with no measure of it.
-#   grows COST N FLOOR   COST is a command that prints the cost of a size (the words of COST, then
-#                        the size); sets `grown` to what was measured; status 0 when it holds.
+#   grows COST N FLOOR [PER]
+#                        COST is a command that prints the cost of a size (the words of COST, then
+#                        the size); sets `grown` to what was measured; status 0 when it holds. PER
+#                        is the number of sizes measured in each doubling, 1 when not given: the
+#                        sizes are n 2^(i/PER) for i from 0 to 2 PER, and each step, from n to 2n and
+#                        from 2n to 4n, is the rise of the line fitted by least squares to the sizes
+#                        of its half (with PER 1 the two sizes of the half: the difference, the rule
+#                        above as it reads). The instructions are measured with PER 1, the same in
+#                        every run and smooth in n; memory with PER 4. Why 4 for memory: the peak of
+#                        the heap climbs by stairs that are not where the doubling puts them; a
+#                        slot keeps the free blocks of a run until more than half of its blocks
+#                        are free, so the peak lies anywhere between the live bytes and twice them,
+#                        not monotone in n (the scope, an entry that sees n modules, 1.1.68.102:
+#                        174 388 KB at 2 500 and 128 436 at 2 750, 318 388 at 4 500 and 278 580 at
+#                        5 000), and three sizes pass or fail by the stairs they hit (142 516 KB at
+#                        2 000 against 115 112 in the build before, the same code for the modules:
+#                        steps of 2.64). The line through five sizes of a half reads the growth
+#                        over the stairs; at large n the same probe is a line, 36.7 KB a module
+#                        from 8 000 to 16 000 and 32.8 from 16 000 to 32 000. Why not the largest
+#                        over a doubling: the stairs are not periodic in the doubling, and it gave
+#                        3.4. Why not the live bytes counted by the runtime: a counter on every
+#                        allocation and free of every program; this rule is undone in this file
+#                        alone (ASSUMPTIONS A107).
 #   instructions RUN n   the instructions the program runs for `RUN n`, counted by valgrind
 #                        (cachegrind, no cache simulated); "no-valgrind" when it is not installed,
 #                        which the check refuses as a run with no measure.
@@ -60,18 +88,30 @@
 back_ends="x86_64-linux x86_64-elf"
 
 grows() {
-  g1=$($1 "$2"); g2=$($1 $(($2 * 2))); g3=$($1 $(($2 * 3)))
-  grown="$g1 at $2, $g2 at $(($2 * 2)), $g3 at $(($2 * 3))"
-  for g in "$g1" "$g2" "$g3"; do
-    case $g in ''|*[!0-9]*) grown="$grown: a run gave no measure"; return 1 ;; esac
+  per=${4:-1}
+  sizes=$(awk -v n="$2" -v p="$per" 'BEGIN { for (i = 0; i <= 2 * p; i++) printf "%d ", int(n * 2 ^ (i / p) + 0.5) }')
+  vals=""; grown=""
+  for m in $sizes; do
+    g=$($1 "$m")
+    case $g in ''|*[!0-9]*) grown="${grown}$g at $m: a run gave no measure"; return 1 ;; esac
+    vals="$vals $g"; grown="${grown}$g at $m, "
   done
-  d1=$((g2 - g1)); d2=$((g3 - g2))
+  grown=${grown%, }
+  steps=$(echo "$sizes|$vals" | awk -F'|' -v p="$per" -v n="$2" '
+    function rise(a, b,   k, sx, sy, sxx, sxy, c) {
+      c = 0; sx = 0; sy = 0; sxx = 0; sxy = 0
+      for (k = a; k <= b; k++) { sx += x[k]; sy += y[k]; sxx += x[k] * x[k]; sxy += x[k] * y[k]; c++ }
+      return (c * sxy - sx * sy) / (c * sxx - sx * sx) * (x[b] - x[a])
+    }
+    { split($1, xs, " "); split($2, ys, " "); for (k = 1; k <= 2 * p + 1; k++) { x[k - 1] = xs[k]; y[k - 1] = ys[k] }
+      printf "%d %d", rise(0, p), rise(p, 2 * p) }')
+  d1=${steps% *}; d2=${steps#* }
   grown="$grown (steps $d1 and $d2)"
   if [ "$d1" -lt "$3" ]; then
     grown="$grown: the first step is under $3, too small to stand above what any run does"
     return 1
   fi
-  [ $((10 * d2)) -lt $((12 * d1)) ] || { grown="$grown: the second step is not under 1.2 times the first"; return 1; }
+  [ $((10 * d2)) -lt $((24 * d1)) ] || { grown="$grown: the second step is not under 2.4 times the first"; return 1; }
 }
 
 instructions() {

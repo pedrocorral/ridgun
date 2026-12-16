@@ -11,8 +11,8 @@
 #                  no internal error but the forms left to the builders of 04 (08 step 2g), the
 #                  verifier of N finds no fault in any, and every entry is read;
 #   speed, memory: n operands joined by `+` and `*` in turn give a tree of n operands; the
-#                  instructions (n = 20 000, 40 000 and 60 000) and the peak (n = 100 000, 200 000
-#                  and 300 000) grow as n or n log n (tests/runtime/growth.sh, FR-COMP-047 points
+#                  instructions (n = 20 000, 40 000 and 80 000) and the peak (n = 100 000, 200 000
+#                  and 400 000) grow as n or n log n (tests/runtime/growth.sh, FR-COMP-047 points
 #                  10 to 13); a value and n names read left to right (src/test/ridgun/test
 #                  reader compose.ridgun) give n calls, the instructions (n = 2 000, 4 000, 6 000) and the
 #                  peak (n = 10 000, 20 000, 30 000) grow as n or n log n; a clause of n
@@ -50,7 +50,7 @@ if [ -x "$t" ]; then
   if [ "$a $b" = "1000 2000" ]; then ok "n operands joined give a tree of n operands: $a and $b"; else bad "1000 and 2000 operands gave '$a' and '$b' operands, not 1000 and 2000"; fi
   each() { exec $under "$t" "$1"; }
   if grows "instructions each" 20000 50000000; then ok "instructions: $grown"; else bad "speed, in instructions: $grown"; fi
-  if grows "peak_kb each" 100000 4096; then ok "peak in KB: $grown"; else bad "memory, in KB: $grown"; fi
+  if grows "peak_kb each" 100000 4096 4; then ok "peak in KB: $grown"; else bad "memory, in KB: $grown"; fi
 else
   bad "no build to measure"
 fi
@@ -70,17 +70,17 @@ if [ -x "$t" ]; then
   if [ "$a $b" = "100 200" ]; then ok "a value and n names read left to right give n calls: $a and $b"; else bad "100 and 200 names gave '$a' and '$b' calls, not 100 and 200"; fi
   each() { exec $under "$t" "$1"; }
   if grows "instructions each" 2000 50000000; then ok "instructions, n names read left to right: $grown"; else bad "speed, in instructions, n names read left to right: $grown"; fi
-  if grows "peak_kb each" 10000 4096; then ok "peak in KB, n names read left to right: $grown"; else bad "memory, in KB, n names read left to right: $grown"; fi
+  if grows "peak_kb each" 10000 4096 4; then ok "peak in KB, n names read left to right: $grown"; else bad "memory, in KB, n names read left to right: $grown"; fi
   a=$(timeout 120 "$t" patterns 100 2>&1); b=$(timeout 120 "$t" patterns 200 2>&1)
   if [ "$a / $b" = "100 0 / 200 0" ]; then ok "a clause of n parameters gives n patterns and no diagnostic: $a and $b"; else bad "clauses of 100 and 200 parameters gave '$a' and '$b' (patterns, diagnostics), not '100 0' and '200 0'"; fi
   each() { exec $under "$t" patterns "$1"; }
   if grows "instructions each" 2000 50000000; then ok "instructions, a clause of n parameters: $grown"; else bad "speed, in instructions, a clause of n parameters: $grown"; fi
-  if grows "peak_kb each" 4000 4096; then ok "peak in KB, a clause of n parameters: $grown"; else bad "memory, in KB, a clause of n parameters: $grown"; fi
+  if grows "peak_kb each" 4000 4096 4; then ok "peak in KB, a clause of n parameters: $grown"; else bad "memory, in KB, a clause of n parameters: $grown"; fi
   a=$(timeout 120 "$t" block 100 2>&1); b=$(timeout 120 "$t" block 200 2>&1)
   if [ "$a / $b" = "99 0 / 199 0" ]; then ok "a block of n statements gives n - 1 nested Let and no diagnostic: $a and $b"; else bad "blocks of 100 and 200 statements gave '$a' and '$b' (Let, diagnostics), not '99 0' and '199 0'"; fi
   each() { exec $under "$t" block "$1"; }
   if grows "instructions each" 2000 50000000; then ok "instructions, a block of n statements: $grown"; else bad "speed, in instructions, a block of n statements: $grown"; fi
-  if grows "peak_kb each" 4000 4096; then ok "peak in KB, a block of n statements: $grown"; else bad "memory, in KB, a block of n statements: $grown"; fi
+  if grows "peak_kb each" 4000 4096 4; then ok "peak in KB, a block of n statements: $grown"; else bad "memory, in KB, a block of n statements: $grown"; fi
 else
   bad "no build of the combiners to measure"
 fi

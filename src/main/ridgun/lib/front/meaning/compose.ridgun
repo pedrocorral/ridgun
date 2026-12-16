@@ -68,7 +68,7 @@ fn :: row of function (Maybe Decl) Int [FnRow] => [FnRow]
 
 fn :: written fn items Written => Maybe [SItem]
       written fn items (WrittenFn items) =  Some items
-      written fn items (WrittenType _ _) =  Nothing
+      written fn items (WrittenType _ _ _) =  Nothing
       written fn items (WrittenParts _) =  Nothing
       written fn items (WrittenRecord _) =  Nothing
       written fn items (WrittenRow _) =  Nothing
@@ -210,6 +210,74 @@ fn :: assign named SExpr SExpr [SExpr] Span Env => Out NExpr
         | ElementWrite e => written axes e env then (ax => read expr v env then (x => after write ss at env give (r => NExpr (sx_at p) 0 (NThen (NExpr (sx_at p) 0 (NWrite (axed_tensor ax) (axed_axes ax) x)) r))))
 
 -- ── Tensors read and written ─────────────────────────────────
+
+-- A call: a constructor of a type with a shape form makes the literal of that tensor (ASSUMPTIONS
+-- A106), any other is a call. No spelling is compared here: the type of the constructor is asked.
+fn :: made call Span Callee [NExpr] Env => Out NExpr
+      made call at c ops env =  (shaped ctor c (env_rows env)) ->
+        | Some t => made literal t ops at
+        | Nothing => plain (apply at (Calls c ops) [])
+
+-- The tensor type a constructor makes, when the row of its type is shaped (`shaped row` of 3d).
+fn :: shaped ctor Callee Rows => Maybe Sym
+      shaped ctor (CallOne s) r =  (decl at r s) ->
+        | Some d => shaped owner (decl_kind d) (decl_owner d) r
+        | Nothing => Nothing
+      shaped ctor (CallAmong _) _ =  Nothing
+
+fn :: shaped owner SymKind Owner Rows => Maybe Sym
+      shaped owner IsCtor (OwnerSym t) r =
+        | shaped row r t => Some t
+        | otherwise => Nothing
+      shaped owner _ _ _ =  Nothing
+
+-- The literal of a tensor (FR-COMP-020 point 3): its dimensions and its values, from the list written
+-- after its name (`written shape`); the values in row order are its parts. Any other operand is said.
+fn :: made literal Sym [NExpr] Span => Out NExpr
+      made literal t (o:[]) at =  (written shape o) ->
+        | Some (ds, vs) => plain (NExpr at 0 (NTensor (TensorLiteral t ds) vs))
+        | Nothing => faults [literal wanted (nx_at o)] (NExpr at 0 NError)
+      made literal _ _ at =  faults [ice "compose" at "a constructor of a tensor takes one operand, the list of its values"] (NExpr at 0 NError)
+
+fn :: literal wanted Span => Diag
+      literal wanted at =  error at ErrType at "" "a tensor literal is the list of its values written after its name, `Tensor [1, 2, 3]`; a list value becomes a tensor by `tensor from list` (FR-COMP-020 point 3)"
+
+-- The dimensions and the values of a list written: a level is a dimension while every item of it is
+-- a list written and all have one length; where that stops, the items are the values (`Tensor [[1,
+-- 2], [3]]` is one dimension of two lists).
+fn :: written shape NExpr => Maybe ([Int], [NExpr])
+      written shape o =  (list items o) ->
+        | Some _ => Some (shape levels [o] [])
+        | Nothing => Nothing
+
+fn :: list items NExpr => Maybe [NExpr]
+      list items (NExpr _ _ (NList vs)) =  Some vs
+      list items _ =  Nothing
+
+fn :: shape levels [NExpr] [Int] => ([Int], [NExpr])
+      shape levels cells dims =  (same lists cells) ->
+        | Some (k, items) => shape levels items ([k] :: dims)
+        | Nothing => (list reverse dims, cells)
+
+-- Every cell a list written, all of one length: that length, and their items in order.
+fn :: same lists [NExpr] => Maybe (Int, [NExpr])
+      same lists cells =  list level (cells map (c => list items c)) Nothing []
+
+fn :: list level [Maybe [NExpr]] (Maybe Int) [[NExpr]] => Maybe (Int, [NExpr])
+      list level [] (Some k) acc =  Some (k, flat (list reverse acc))
+      list level [] Nothing _ =  Nothing
+      list level (Nothing:_) _ _ =  Nothing
+      list level ((Some xs):rest) Nothing acc =  list level rest (Some (list len xs)) [xs]
+      list level ((Some xs):rest) (Some k) acc =
+        | (list len xs) == k => list level rest (Some k) ([xs] :: acc)
+        | otherwise => Nothing
+
+-- A constructor in a pattern: one of a type with a shape form is said, a tensor is matched by its
+-- shape.
+fn :: pattern callee Callee Span Env => Out Callee
+      pattern callee c at env =  (shaped ctor c (env_rows env)) ->
+        | Some _ => faults [error at ErrSyntax at "" "a tensor is matched by its shape, `(Tensor[T * n] t)`: its literal is no pattern (FR-COMP-020)"] c
+        | Nothing => plain c
 
 -- The head of a shape form written in a body, read by the one reader of written types of 3d with
 -- the variables of the signature (ASSUMPTIONS A103): the tensor and the type of its element.
@@ -780,7 +848,7 @@ fn :: given operands Segment Env => Out [Joined NExpr]
 
 fn :: applied run NExpr Operands Env => Out [Joined NExpr]
       applied run v (Operands ops parts items) env =
-        applied = apply (spans of ([v] :: ops) (nx_at v)) (Valued v) ops
+        applied = apply (place from (nx_at v) to (nx_at (list last or ops v))) (Valued v) ops
         read run parts items env give (js => [Operand (nx_at applied) applied] :: js)
 
 -- The operands after a head: each a segment of its own, up to the end of the run or a word
@@ -943,13 +1011,13 @@ fn :: pattern reading Lookup [Reading] Item SExpr [SExpr] Span Binding Env => Ou
 -- A part no reading starts from: a pattern by its kind when it stands alone; a name of S no
 -- constructor of the scope is named, or a part with others after it, is said.
 fn :: pattern alone SExpr [SExpr] Binding Env => Out Bound
-      pattern alone e es b env =  (written shape e) ->
+      pattern alone e es b env =  (shape written e) ->
         | Some sh => tensor pattern sh (sx_at e) es b env
         | Nothing => part alone e es b env
 
-fn :: written shape SExpr => Maybe SShape
-      written shape (SExpr _ (SWrittenType sh)) =  Some sh
-      written shape _ =  Nothing
+fn :: shape written SExpr => Maybe SShape
+      shape written (SExpr _ (SWrittenType sh)) =  Some sh
+      shape written _ =  Nothing
 
 fn :: part alone SExpr [SExpr] Binding Env => Out Bound
       part alone e es b env =  (pattern item e, es) ->
@@ -963,7 +1031,7 @@ fn :: part alone SExpr [SExpr] Binding Env => Out Bound
 fn :: pattern lead Lookup Lead SExpr [SExpr] Span Binding Env => Out Bound
       pattern lead lk (ByName r) e es at b env =
         them = [e] :: es
-        lookup callee lk env (end r) [IsCtor] at then (c => pattern fills (fills r) them (Bounds [] b) at env then (s => ctor pattern c s (list drop es ((next r) - 1)) them))
+        lookup callee lk env (end r) [IsCtor] at then (c0 => pattern callee c0 at env then (c => pattern fills (fills r) (key map of places (list take them (next r))) (Bounds [] b) at env then (s => ctor pattern c s (list drop es ((next r) - 1)) them)))
       pattern lead _ ByFirst e es _ b env =  pattern alone e es b env
       pattern lead _ NoLead _ _ at b _ =  plain (Bound (NPat at PError) b)
 
@@ -971,21 +1039,21 @@ fn :: ctor pattern Callee Bounds [SExpr] [SExpr] => Out Bound
       ctor pattern c s [] them =  plain (Bound (NPat (place of run them) (PCtor c (bounds pats s))) (bounds_by s))
       ctor pattern c s (x:_) them =  faults [error at ErrSyntax (sx_at x) "" "a constructor and its parts end before this: a pattern names each part of a constructor once"] (Bound (NPat (place of run them) (PCtor c (bounds pats s))) (bounds_by s))
 
-fn :: pattern fills [Fill] [SExpr] Bounds Span Env => Out Bounds
+fn :: pattern fills [Fill] (KeyMap Int SExpr) Bounds Span Env => Out Bounds
       pattern fills fs them seed at env =  fs fold (acc f => acc then (s => fill pattern f them s at env)) (plain seed)
 
 -- A hole of a constructor: the pattern of its item; a constructor of no part written whole.
-fn :: fill pattern Fill [SExpr] Bounds Span Env => Out Bounds
+fn :: fill pattern Fill (KeyMap Int SExpr) Bounds Span Env => Out Bounds
       fill pattern (FillItem i) them s at env =  run item at them i at then (x => read pattern x (bounds_by s) env give (y => bounds with s y))
-      fill pattern (FillName i j e _) them s at env =  run item at them i at then (q => run item at them (j - 1) at then (z => declarations of (env_trie env) (env_scope env) e [IsCtor] (place from (sx_at q) to (sx_at z)) give (c => bounds with s (Bound (NPat (place from (sx_at q) to (sx_at z)) (PCtor c [])) (bounds_by s)))))
+      fill pattern (FillName i j e _) them s at env =  run item at them i at then (q => run item at them (j - 1) at then (z => declarations of (env_trie env) (env_scope env) e [IsCtor] (place from (sx_at q) to (sx_at z)) then (c0 => pattern callee c0 (place from (sx_at q) to (sx_at z)) env give (c => bounds with s (Bound (NPat (place from (sx_at q) to (sx_at z)) (PCtor c [])) (bounds_by s))))))
       fill pattern (FillRest _) _ s at _ =  faults [ice "reader" at "a constructor has no hole that takes the rest"] s
       fill pattern (FillCall i _ _ _) them s at _ =  run item at them i at then (q => faults [error at ErrSyntax (sx_at q) "" "a constructor with its parts is one part of another in parentheses: `(C a b)`"] s)
 
 -- The item at a place of a run; one a reading gives is always there.
-fn :: run item at [SExpr] Int Span => Out SExpr
-      run item at es i at =  (list drop es i) ->
-        | (x:_) => plain x
-        | [] => faults [ice "reader" at "a reading gives a place past its run"] (SExpr at (SError (ice "reader" at "a reading gives a place past its run")))
+fn :: run item at (KeyMap Int SExpr) Int Span => Out SExpr
+      run item at es i at =  (key map find es i) ->
+        | Some x => plain x
+        | Nothing => faults [ice "reader" at "a reading gives a place past its run"] (SExpr at (SError (ice "reader" at "a reading gives a place past its run")))
 
 fn :: head segment Part Item [Part] [Item] Env => Out Segment
       head segment p i ps is env =  (part pieces p) ->
@@ -1144,7 +1212,8 @@ fn :: taken by name Lead NExpr [Part] [Item] Env => Out Segment
 fn :: read call Reading Lookup Part [Part] Env => Out NExpr
       read call r lk p ps env =
         at = parts span p ps (next r)
-        lookup callee lk env (end r) [IsFn, IsCtor, IsField] at -> then (c => (fills r) each (f => read fill f (lookup_trie lk) ([p] :: ps) at env) -> gather -> give (ops => apply at (Calls c ops) []))
+        placed = parts placed p ps (next r)
+        lookup callee lk env (end r) [IsFn, IsCtor, IsField] at -> then (c => (fills r) each (f => read fill f (lookup_trie lk) placed at env) -> gather -> then (ops => made call at c ops env))
 
 -- The place where the hole that takes the rest starts, if the reading has one.
 fn :: rest fill [Fill] => Maybe Int
@@ -1158,10 +1227,11 @@ fn :: rest fill [Fill] => Maybe Int
 fn :: read rest call Reading Int Lookup Part [Part] [Item] Env => Out Segment
       read rest call r i lk p ps is env =
         at = parts span p ps (next r)
-        lookup callee lk env (end r) [IsFn, IsCtor, IsField] at -> then (c => ((fills r) filter (f => not (is rest f))) each (f => read fill f (lookup_trie lk) ([p] :: ps) at env) -> gather -> then (fixed => operands from (list drop ps (i - 1)) (list drop is (i - 1)) [] env give (o => rest operands at c fixed o)))
+        placed = parts placed p ps i
+        lookup callee lk env (end r) [IsFn, IsCtor, IsField] at -> then (c => ((fills r) filter (f => not (is rest f))) each (f => read fill f (lookup_trie lk) placed at env) -> gather -> then (fixed => operands from (list drop ps (i - 1)) (list drop is (i - 1)) [] env then (o => rest operands at c fixed o env)))
 
-fn :: rest operands Span Callee [NExpr] Operands => Segment
-      rest operands at c fixed (Operands ops parts items) =  Segment (apply (spans of (fixed :: ops) at) (Calls c (fixed :: ops)) []) parts items
+fn :: rest operands Span Callee [NExpr] Operands Env => Out Segment
+      rest operands at c fixed (Operands ops parts items) env =  made call (spans of (fixed :: ops) at) c (fixed :: ops) env give (v => Segment v parts items)
 
 fn :: is rest Fill => Bool
       is rest (FillRest _) =  True
@@ -1169,16 +1239,22 @@ fn :: is rest Fill => Bool
 
 -- A hole filled by one part, a value or a local; by a name written whole, of no operand or as a
 -- function; or by a call, a name with its operands or a value taken by the name after it.
-fn :: read fill Fill Trie [Part] Span Env => Out NExpr
+fn :: read fill Fill Trie (KeyMap Int Part) Span Env => Out NExpr
       read fill (FillItem i) _ parts at env =  part at parts i at -> then (q => first value q env)
       read fill (FillName i j e k) t parts at env =  part at parts i at -> then (q => part at parts (j - 1) at -> then (z => named value e k t (place from (part span q) to (part span z)) env))
       read fill (FillRest _) _ _ at _ =  faults [ice "reader" at "a hole that takes the rest is read with the operands after it (`read rest call`)"] (NExpr at 0 NError)
-      read fill (FillCall i j e fs) t parts at env =  part at parts i at -> then (q => part at parts (j - 1) at -> then (z => fs each (f => read fill f t parts at env) -> gather -> then (ops => declarations of t (env_scope env) e [IsFn, IsCtor, IsField] at give (c => apply (place from (part span q) to (part span z)) (Calls c ops) []))))
+      read fill (FillCall i j e fs) t parts at env =  part at parts i at -> then (q => part at parts (j - 1) at -> then (z => fs each (f => read fill f t parts at env) -> gather -> then (ops => declarations of t (env_scope env) e [IsFn, IsCtor, IsField] at then (c => made call (place from (part span q) to (part span z)) c ops env))))
 
 -- A name written whole: with no operand, the value of its call; with operands open, the function
 -- as a value (ASSUMPTIONS A87).
 fn :: named value TrieEnd Int Trie Span Env => Out NExpr
-      named value e k t at env =  declarations of t (env_scope env) e [IsFn, IsCtor, IsField] at give (c => whole name at c k)
+      named value e k t at env =  declarations of t (env_scope env) e [IsFn, IsCtor, IsField] at then (c => whole of at c k env)
+
+-- A name written whole; the constructor of a tensor so written has no list of values, and is said.
+fn :: whole of Span Callee Int Env => Out NExpr
+      whole of at c k env =  (shaped ctor c (env_rows env)) ->
+        | Some _ => faults [literal wanted at] (NExpr at 0 NError)
+        | Nothing => plain (whole name at c k)
 
 fn :: whole name Span Callee Int => NExpr
       whole name at c 0 =  NExpr at 0 (NCall c [])
@@ -1205,14 +1281,26 @@ fn :: part span Part => Span
 
 -- The part at a place of a segment; one the reading gives is always there, so its absence is an
 -- internal error at the segment.
-fn :: part at [Part] Int Span => Out Part
-      part at ps i at =  (list drop ps i) ->
-        | (q:_) => plain q
-        | [] => faults [ice "reader" at "a fill names a part the segment does not have"] (InN (NExpr at 0 NError))
+fn :: part at (KeyMap Int Part) Int Span => Out Part
+      part at ps i at =  (key map find ps i) ->
+        | Some q => plain q
+        | Nothing => faults [ice "reader" at "a fill names a part the segment does not have"] (InN (NExpr at 0 NError))
 
 -- The place of the first n parts: from the start of the first to the end of the last.
 fn :: parts span Part [Part] Int => Span
-      parts span p ps n =  place from (part span p) to (part span (list last or (first parts ([p] :: ps) n []) p))
+      parts span p ps n =  place from (part span p) to (part span (nth part p ps (n - 1)))
+
+-- The first n parts of a run whose first part is read apart, by their places from 0: the rest of
+-- the run is walked, never copied with the first in front of it.
+fn :: parts placed Part [Part] Int => KeyMap Int Part
+      parts placed p ps n =  places put (first parts ps (n - 1) []) 1 (key map put MapEmpty 0 p)
+
+-- The part k places from the first, or the last when the run is shorter.
+fn :: nth part Part [Part] Int => Part
+      nth part p [] _ =  p
+      nth part p (q:qs) k =
+        | k <= 0 => p
+        | otherwise => nth part q qs (k - 1)
 
 fn :: first parts [Part] Int [Part] => [Part]
       first parts [] _ acc =  list reverse acc

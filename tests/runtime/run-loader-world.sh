@@ -5,8 +5,8 @@
 # front/meaning/modules; 04 stage 3), beside its unit checks (src/test/ridgun/test loader world.ridgun):
 #   result, errors, neighbours, targets: the unit checks pass, on a world of texts in memory;
 #   speed:   a chain of n modules, each importing the next, loads in time that grows as n log n,
-#            from n = 2 000 (tests/runtime/growth.sh: the instructions at n, 2n and 3n, the second
-#            step under 1.2 times the first);
+#            from n = 2 000 (tests/runtime/growth.sh: the instructions at n, 2n and 4n, the second
+#            step under 2.4 times the first);
 #   memory:  the peak resident memory, by the same rule, from n = 10 000 (runs of seconds, where a
 #            structure that grows by doubling leaves even steps), read when the run ends.
 # Run from the repository root:  sh tests/runtime/run-loader-world.sh     RIDGUNC=/path/to/ridgunc
@@ -37,7 +37,7 @@ if [ -x "$t" ]; then
   if [ "$a" = "10002" ] && [ "$b" = "20002" ]; then ok "10000 gives '$a', 20000 gives '$b'"; else bad "result: 10000 gave '$a', 20000 gave '$b'"; fi
   each() { exec $under "$t" "$1"; }
   if grows "instructions each" 2000 500000000; then ok "modules, instructions: $grown"; else bad "speed of modules, in instructions: $grown"; fi
-  if grows "peak_kb each" 10000 4096; then ok "modules, peak in KB: $grown"; else bad "memory of modules, in KB: $grown"; fi
+  if grows "peak_kb each" 10000 4096 4; then ok "modules, peak in KB: $grown"; else bad "memory of modules, in KB: $grown"; fi
 else
   bad "no build to measure"
 fi

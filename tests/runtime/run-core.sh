@@ -9,7 +9,7 @@
 #   targets:       the same checks built for LLVM and for the x86-64 encoder;
 #   speed, memory: a function of n lets in a chain, its locals at scattered places, numbered by
 #                  `number locals`, verified and dumped, n = 20 000, 40 000 and
-#                  60 000: no fault, the dump grows by one step; the instructions and the peak grow
+#                  80 000: no fault, the dump grows by one step; the instructions and the peak grow
 #                  as n or n log n (tests/runtime/growth.sh, FR-COMP-047 points 10 to 13).
 # Not covered here: N made from a source (tests/runtime/run-reader.sh, test reader compose e23)
 # and the context of the compiler, which reads no N yet.
@@ -45,7 +45,7 @@ if [ -x "$t" ]; then
   fi
   each() { exec $under "$t" "$1"; }
   if grows "instructions each" 20000 500000000; then ok "instructions: $grown"; else bad "speed, in instructions: $grown"; fi
-  if grows "peak_kb each" 20000 4096; then ok "peak in KB: $grown"; else bad "memory, in KB: $grown"; fi
+  if grows "peak_kb each" 20000 4096 4; then ok "peak in KB: $grown"; else bad "memory, in KB: $grown"; fi
 else
   bad "no build to measure"
 fi

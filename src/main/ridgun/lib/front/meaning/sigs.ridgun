@@ -160,7 +160,7 @@ fn :: vars list Int Int [Type] => [Type]
 -- A type as its row writes it (3b): its parameters, by their spelling, and for a built-in type the
 -- spelling of its row in the registry. Nothing for a row that is no type: each reader says that as
 -- an internal error at its place.
-type Typed = typed_params: [String], typed_spelling: Maybe String
+type Typed = typed_params: [String], typed_spelling: Maybe String, typed_form: TypeForm
 
 fn :: type of row Rows Sym => Maybe Typed
       type of row r t =  (decl at r t) ->
@@ -168,7 +168,7 @@ fn :: type of row Rows Sym => Maybe Typed
         | Nothing => Nothing
 
 fn :: typed of Written => Maybe Typed
-      typed of (WrittenType ps s) =  Some (Typed ps s)
+      typed of (WrittenType ps s f) =  Some (Typed ps s f)
       typed of (WrittenFn _) =  Nothing
       typed of (WrittenParts _) =  Nothing
       typed of (WrittenRecord _) =  Nothing
@@ -224,7 +224,7 @@ fn :: other signature Sight Signature SItem SItem => [Diag]
 -- The signature of a `fn ::`, `op ::`, `idem ::` or `arch ::` item.
 fn :: item signature Sight SItem => Out Signature
       item signature sg it =  (item_is it) ->
-        | SSignature _ sl res nested => (sig parts (rows_marks (sight_rows sg)) sl []) then (pts => slots signature sg (open vars) (patterns put pts (first clause nested) []) res)
+        | SSignature _ sl res nested => (sig parts (rows_marks (sight_rows sg)) sl [] []) then (pts => slots signature sg (open vars) (patterns put pts (first clause nested) []) res)
         | otherwise => faults [ice "sigs" (item_at it) "a signature item is no signature"] (Signature [] (Sig [] Nothing TError 0) MapEmpty)
 
 fn :: open vars => Vars
@@ -286,17 +286,21 @@ fn :: mark written Int SExpr => Bool
       mark written _ _ =  False
 
 -- The row before `=>` as words of the name, each with its slot, and the types between them; a mark
--- by its spelling in the table of marks.
-fn :: sig parts (KeyMap Int String) [SSlot] [SigPart] => Out [SigPart]
-      sig parts _ [] acc =  plain (list reverse acc)
-      sig parts mk ((SlotWord sp w):ss) acc =  sig parts mk ss ([PartWord w (SlotWord sp w)] :: acc)
-      sig parts mk ((SlotNumber sp n):ss) acc =  sig parts mk ss ([PartWord (int to str n) (SlotNumber sp n)] :: acc)
-      sig parts mk ((SlotMark sp m):ss) acc =  (key map find mk m) ->
-        | Some w => sig parts mk ss ([PartWord w (SlotMark sp m)] :: acc)
+-- by its spelling in the table of marks. The run of types being read is its own list, held only
+-- here, so each type is put in front of it in place; a word or the end closes it, in its order, into
+-- the parts.
+fn :: sig parts (KeyMap Int String) [SSlot] [SType] [SigPart] => Out [SigPart]
+      sig parts _ [] run acc =  plain (list reverse (run closed run acc))
+      sig parts mk ((SlotWord sp w):ss) run acc =  sig parts mk ss [] ([PartWord w (SlotWord sp w)] :: (run closed run acc))
+      sig parts mk ((SlotNumber sp n):ss) run acc =  sig parts mk ss [] ([PartWord (int to str n) (SlotNumber sp n)] :: (run closed run acc))
+      sig parts mk ((SlotMark sp m):ss) run acc =  (key map find mk m) ->
+        | Some w => sig parts mk ss [] ([PartWord w (SlotMark sp m)] :: (run closed run acc))
         | Nothing => faults [ice "sigs" sp "a mark of a signature is not in the table of marks"] []
-      sig parts mk ((SlotType st):ss) acc =  acc ->
-        | ((PartTypes side _):tl) => sig parts mk ss ([PartTypes (side :: [st]) Nothing] :: tl)
-        | otherwise => sig parts mk ss ([PartTypes [st] Nothing] :: acc)
+      sig parts mk ((SlotType st):ss) run acc =  sig parts mk ss ([st] :: run) acc
+
+fn :: run closed [SType] [SigPart] => [SigPart]
+      run closed [] acc =  acc
+      run closed side acc =  [PartTypes (list reverse side) Nothing] :: acc
 
 -- The template and the `Sig`: each run of types cut into parameters, a hole for each; a last
 -- parameter written `T...` takes the rest (a hole too, read at stage 4); the types after `=>`.
@@ -468,7 +472,7 @@ fn :: registry ctor Sight Int Decl Belongs String Signed => Out Signed
       registry ctor sg k d b c sd =  (typed_spelling (belongs_type b)) ->
         | Some w =>
           pms = typed_params (belongs_type b)
-          fieldtys = variant fields (builtin typedefs) w c
+          fieldtys = variant fields registry typedefs w c
           hl, vs = registry list sg (named vars pms) fieldtys []
           plain (signature put sd k (Signature ((decl_words d) :: (fieldtys map (_ => Hole))) (Sig hl Nothing (TCon (belongs_to b) (vars list 0 (list len pms) [])) (vars_next vs)) (vars_named vs)))
         | Nothing => faults [ice "sigs" (decl_span d) "a constructor of the registry belongs to a type no row of the registry spells"] sd
@@ -732,18 +736,22 @@ fn :: callee head Rows Span Callee => Out Head
 
 -- A type symbol with its arguments, as a source writes it. A built-in type whose word means another
 -- type in the registry (`decl type word`: `Byte` and the other integer words are `Int`, `Float` is
--- `Real`, `Unit` is `()`, `Actor` an agent) is that type; `Tensor` alone is a tensor of any element.
--- A word that means itself is its row.
+-- `Real`, `Unit` is `()`, `Actor` an agent) is that type; a shaped type alone (the form of its row) is
+-- a tensor of any element. A word that means itself is its row.
 fn :: applied Sight Vars Sym [Type] => Type Vars
       applied sg vs t given =  (type of row (sight_rows sg) t) ->
-        | Some (Typed _ (Some w)) => meaning of sg vs t given w (decl type word w)
-        | Some (Typed _ Nothing) => (TCon t given, vs)
+        | Some (Typed _ _ FormShaped) => any element vs t
+        | Some (Typed _ (Some w) FormPlain) => meaning of sg vs t given w (decl type word w)
+        | Some (Typed _ Nothing FormPlain) => (TCon t given, vs)
         | Nothing => (TError, said vs (ice "sigs" (Span (File 0) 0 0) "a type applied to its arguments is a row that is no type"))
 
-fn :: meaning of Sight Vars Sym [Type] String RType => Type Vars
-      meaning of sg vs t given w (TyTensor _ _) =
+-- A shaped type written alone: a tensor of any element and any shape.
+fn :: any element Vars Sym => Type Vars
+      any element vs t =
         v, af = fresh var vs
         (TTensor t v [], af)
+
+fn :: meaning of Sight Vars Sym [Type] String RType => Type Vars
       meaning of sg vs t given w meant =
         | means itself meant w => (TCon t given, vs)
         | otherwise => registry type sg vs meant
@@ -790,13 +798,18 @@ fn :: rank wanted SExpr => Diag
 -- The head of a shape form: its name must have one, and the type of its element is read. Stage 4
 -- reads the head of a shape form written in a body with it, the one reader of written types.
 fn :: tensor head Sight Vars Span SShape => (Maybe (Sym, Type)) Vars
-      tensor head sg vs sp sh =  (decl type word (shape_name sh)) ->
-        | TyTensor _ _ => (registry named sg (shape_name sh)) ->
-          | Some t =>
-            e, af = element type sg vs sp (shape_elem sh)
-            (Some (t, e), af)
-          | Nothing => (Nothing, said vs (ice "sigs" sp "the registry has no row of the tensor '{shape_name sh}'"))
+      tensor head sg vs sp sh =  (registry named sg (shape_name sh)) ->
+        | Some t and shaped row (sight_rows sg) t =>
+          e, af = element type sg vs sp (shape_elem sh)
+          (Some (t, e), af)
         | otherwise => (Nothing, said vs (error at ErrType sp "" "'{shape_name sh}' takes no shape: a tensor is written with `[`, `Tensor[U8 * 4]`"))
+
+-- Whether a type row is written with a shape: the form its row holds (`registry form` of 3b). `tensor
+-- head` asks it, and so does stage 4 of the type of a constructor (ASSUMPTIONS A106).
+fn :: shaped row Rows Sym => Bool
+      shaped row r t =  (type of row r t) ->
+        | Some (Typed _ _ FormShaped) => True
+        | otherwise => False
 
 fn :: tensor of (Maybe (Sym, Type)) [Dim] => Type
       tensor of (Some (t, e)) ds =  TTensor t e ds
