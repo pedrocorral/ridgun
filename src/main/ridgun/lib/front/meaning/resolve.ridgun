@@ -2788,12 +2788,7 @@ fn :: rd add loop (RExpr, [RExpr]) => RExpr [RExpr]
       rd add loop res =  res
 
 fn :: rd colon RExpr (RExpr, [RExpr]) => RExpr [RExpr]
-      rd colon l (r, rest) =  (rd colon join l r, rest)
-
-fn :: rd colon join RExpr RExpr => RExpr
-      rd colon join left (EList elems) =  EList ([left] :: elems)
-      rd colon join left (EBin OpConcat (EList elems) tail_e) =  EBin OpConcat (EList ([left] :: elems)) tail_e
-      rd colon join left right =  EBin OpConcat (EList [left]) right
+      rd colon l (r, rest) =  (head joined l r, rest)
 
 fn :: rd mul [RExpr] => RExpr [RExpr]
       rd mul us =  rd mul loop (rd unit us)

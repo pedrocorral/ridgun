@@ -687,6 +687,7 @@ fn :: old call Old Here Callee [NExpr] Lifted => RExpr Lifted
         | AsBinop op =>
           xs, lf1 = old exprs o h args [] lf
           (old binop op xs, lf1)
+        | AsCons => items made (old exprs o h args [] lf) old cons
         | AsValue x => (x, lf)
         | AsCtor w => items made (old exprs o h args [] lf) (xs => old ctor value w xs)
         | AsCall w => items made (old exprs o h args [] lf) (xs => ECall w xs)
@@ -704,28 +705,36 @@ fn :: old binop RBinOp [RExpr] => RExpr
       old binop op (a:b:[]) =  EBin op a b
       old binop _ xs =  EError (Fault ErrSyntax "" "an operator of two operands given {list len xs}")
 
+-- `a : xs`, a list of the head `a` and the rest `xs`, as the old reading writes it (`head joined`).
+fn :: old cons [RExpr] => RExpr
+      old cons (a:b:[]) =  head joined a b
+      old cons xs =  old binop OpConcat xs
+
 -- A part of a text: the text of a value is that value, as `EStrInterp` takes it.
 fn :: text value Old NExpr => NExpr
       text value o e =  (nx_is e, old_text_rows o) ->
         | (NCall (CallOne s) (x:[]), Some ts) and s == (text_value ts) => x
         | otherwise => e
 
--- What a call is in the old tree: `true` and `false` are values there.
-type RowForm = AsJoin | AsEcho | AsNot | AsBinop RBinOp | AsValue RExpr | AsCtor String | AsCall String
+-- What a call is in the old tree: `true` and `false` are values there; `a : xs` a join of lists.
+type RowForm = AsJoin | AsEcho | AsNot | AsBinop RBinOp | AsCons | AsValue RExpr | AsCtor String | AsCall String
 
 fn :: row form Old Callee => RowForm
       row form o (CallOne s) =  (old_text_rows o, decl at (old_rows o) s) ->
         | (Some ts, _) and s == (text_join ts) => AsJoin
         | (_, Some d) => decl form o s d
         | otherwise => AsCall (old fn name o s)
+      row form o (CallAmong (s:_)) =  row form o (CallOne s)
       row form o c =  AsCall (callee name o c)
 
--- A row of the registry by its spelling (the spellings of the old reader, `mark binop`); a row of a
--- source by its name.
+-- A row by its spelling, as the old reader reads a call (`mark binop`): a row of the registry by the
+-- spelling of the registry, a row of a source by its name, so that an operator a program declares
+-- (`op :: Complex + Complex`) is that operator. The rows a name reads among (`CallAmong`) share its
+-- spelling: the first gives the form.
 fn :: decl form Old Sym Decl => RowForm
       decl form o s d =  (decl_written d) ->
         | WrittenRow w => ctor form d (spelled form w)
-        | otherwise => ctor form d (AsCall (old fn name o s))
+        | otherwise => ctor form d (spelled form (old fn name o s))
 
 -- A constructor is called as a constructor (`old ctor value`).
 fn :: ctor form Decl RowForm => RowForm
@@ -744,7 +753,9 @@ fn :: spelled call String => RowForm
       spelled call "not" =  AsNot
       spelled call "True" =  AsValue (EBool True)
       spelled call "False" =  AsValue (EBool False)
-      spelled call w =  AsCall w
+      spelled call w =
+        | w == cons mark => AsCons
+        | otherwise => AsCall w
 
 fn :: old binop of String => Maybe RBinOp
       old binop of "and" =  Some OpAnd
@@ -759,6 +770,7 @@ fn :: old binop of String => Maybe RBinOp
       old binop of "+" =  Some OpAdd
       old binop of "-" =  Some OpSub
       old binop of "::" =  Some OpConcat
+      old binop of "@" =  Some OpMatMul
       old binop of "*" =  Some OpMul
       old binop of "/" =  Some OpDiv
       old binop of "%" =  Some OpMod
@@ -816,12 +828,10 @@ fn :: bind name Here NPat => String
       bind name h (NPat _ (PBind l)) =  local name h l
       bind name _ _ =  "_"
 
--- A tensor made: zeros of a written type, the type of its elements and its sizes; a literal, its
--- parts.
+-- A tensor made: of a written type, the type of its elements and its sizes, as the old reading
+-- makes it (`typed tensor made`); a literal, its parts.
 fn :: old tensor Old Here TensorForm [NExpr] Lifted => RExpr Lifted
-      old tensor o h (TensorZeros _ e) es lf =
-        xs, lf1 = old exprs o h es [] lf
-        (EForm (FTypedTensor (old elem o MapEmpty e)) [EForm FTensorZeros ([EInt 0] :: xs)], lf1)
+      old tensor o h (TensorZeros _ e) es lf =  items made (old exprs o h es [] lf) (xs => typed tensor made (old elem o MapEmpty e) xs)
       old tensor o h (TensorLiteral _ _) es lf =  items made (old exprs o h es [] lf) ETensor
 
 -- A tensor read at an index on each axis.
@@ -877,6 +887,9 @@ fn :: old block Old Here NExpr [RStmt] Lifted => RExpr Lifted
         | NThen (NExpr _ _ (NSet l v)) rest =>
           x, lf1 = old expr o h v lf
           old block o h rest ([StmtLet (local name h l) x] :: acc) lf1
+        | NThen a rest and field write last a rest =>
+          x, lf1 = old expr o h a lf
+          (EBlock (list reverse ([StmtExpr x] :: acc)), lf1)
         | NThen a rest =>
           x, lf1 = old expr o h a lf
           old block o h rest ([StmtExpr x] :: acc) lf1
@@ -887,14 +900,21 @@ fn :: old block Old Here NExpr [RStmt] Lifted => RExpr Lifted
           x, lf1 = old expr o h e lf
           (EBlock (list reverse ([StmtExpr x] :: acc)), lf1)
 
+-- A write of a field that ends its block: stage 4 gives `()` after it, the old tree holds the write
+-- as the last value of the block, a value of type `()`.
+fn :: field write last NExpr NExpr => Bool
+      field write last (NExpr _ _ (NFieldSet _ _ _)) (NExpr _ _ (NTuple xs)) =  (list len xs) == 0
+      field write last _ _ =  False
+
 -- The value given to the names of a tuple is held by `:tup-` and the first name; each name its item,
--- the last first.
+-- the last first; `_` takes none.
 fn :: tuple name Here [NPat] => String
       tuple name h (p:_) =  bind name h p
       tuple name _ [] =  "_"
 
 fn :: tuple items Here String [NPat] Int [RStmt] => [RStmt]
       tuple items _ _ [] _ acc =  acc
+      tuple items h t ((NPat _ PWild):ps) k acc =  tuple items h t ps (k + 1) acc
       tuple items h t (p:ps) k acc =  tuple items h t ps (k + 1) ([StmtMut (bind name h p) (EForm (FTupleItem k) [EVar t])] :: acc)
 
 fn :: write stmt RExpr => RStmt

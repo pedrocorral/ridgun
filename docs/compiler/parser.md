@@ -291,14 +291,12 @@ The atoms (literals, names, parentheses, lists, lambdas, tensor allocations and 
 | `parse lambda body` | 1056 | The body of a lambda: after a newline a block or guards (`parse case body`); otherwise an expression. | Put-back (same token) at line 1994. |
 | `parse lambda paren` | 1047 | After the lambda: looks for the closing `)` past newlines: with `)` gives the lambda; otherwise gives it to `parse paren expr` on the original tokens (1.1.12 joins `finish lambda paren`). | Holds the tokens twice (as they are, and after `skip newlines`). |
 | `finish lambda expr` | 1052 | Builds `ECall "__lambda__"` with the parameters and the body last. | Append: `params :: [body_e]`. |
-| `tensor zero fill` | 1092 | Gives `EReal "0.0"` for a tensor of `Real`, so it keeps the kind R (FINDINGS A52); `EInt 0` for any other element type. |  |
 | `parse tensor alloc dims` | 985 | Reads the dimensions of `Tensor[E * d1 * d2]` as atoms up to `]`, a newline or `TokEof`. | Waits through `parse tensor alloc dims cont`. |
 | `parse tensor alloc dims cont` | 980 | Reads the remaining dimensions, then puts this one in front. | Waits: `prepend expr` after the call. Depth: the number of dimensions. |
 | `is tensor alloc` | 1058 | True when the bracket starts with an element type followed by `*`: the element type of `tensor elem prefix` is not `TyUnknown`. |  |
 | `tensor alloc of` | 1131 | Reads the sizes and builds the allocation with the element type read. |  |
-| `finish tensor alloc` | 1107 | Builds `EForm (FTypedTensor elem)`: zeros (`FTensorZeros`) for a numeric element type (`tensor elem type ok`), a GenTensor (`FGtNew`) with the default value of the type otherwise (FR-COMP-020 §6). The element type is a value. |  |
+| `finish tensor alloc` | 1107 | Builds the tensor of a written element type by `typed tensor made` (common/ast, ast.md), the one rule of the old tree that adapter A2 calls too; with `with v`, every element `v`. | 1.1.68.118: the rule moved to common/ast |
 | `finish tensor alloc with` | 1086 | Same with a given value: `FTensorWith` or `FGtNew`. | Prepend: `[v] :: dims`. |
-| `gen tensor default` | 1096 | Gives the default value of an element type: `""` for `String`, `False` for `Bool`, `FCharZero` for `Char`, `[]` for a list type, else `FGtNoDefault` of the type. |  |
 | `finish tensor lit` | 1000 | Builds `ETensor elems`. | |
 | `parse postfix index` | 1313 | A name followed by an index bracket collects the indexes into `EIndex` (alternatives: no index gives the name alone; 1.1.12 joins `finish index expr`). A name that ends with `_` followed by `(` is a subscript on the name without the underscore. Then `check chained subscript`. | Put-back (same token) at line 2071. |
 | `check chained subscript` | 1308 | While `_ (` follows, parses one more subscript on the result. | |
@@ -1366,8 +1364,6 @@ The lexer marks a decimal literal above the Int maximum as `TokBadInt` and the l
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
 | `int lit range msg` | 1009 | Gives the message `integer literal '<text>' is out of range for Int (-9223372036854775808 .. 9223372036854775807)`. | |
-| `tensor elem type ok` | 1066 | True for a name (`TyVar`) that `tensor elem word ok` takes: Real, Float, Int, Byte, Usize, U8, U16, U32, U64, I8, I16, I32, I64. |  |
-| `tensor elem word ok` | 1070 | The names of the numeric element types. |  |
 | `add int lit errors` | 9865 | No error: the program as it came. Else puts the error functions in front of the program's functions. | `errs :: fns` joins the two lists. |
 | `count fndef list` | 10046 | Counts the function definitions of a list. | Waits for the call: `1 + (count fndef list xs)`. Depth: the number of functions. |
 | `count fn defs` | 10050 | Gives the number of functions of a program. | |

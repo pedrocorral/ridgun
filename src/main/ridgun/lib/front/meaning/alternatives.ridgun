@@ -195,9 +195,9 @@ fn :: alternative picks [String] [String] AlternativeShape => Maybe [ClausePick]
 -- ── Conditions 3 and 4 ──────────────────────────────────────────────
 
 fn :: all alternative picks [String] [String] [AlternativeShape] [[ClausePick]] => Maybe [[ClausePick]]
-      all alternative picks _ _ [] acc =  Some acc
+      all alternative picks _ _ [] acc =  Some (list reverse acc)
       all alternative picks params elems (a:rest) acc =  (alternative picks params elems a) ->
-        | Some picks => all alternative picks params elems rest (acc :: [picks])
+        | Some picks => all alternative picks params elems rest ([picks] :: acc)
         | Nothing => Nothing
 
 -- ── The rule ────────────────────────────────────────────────────────
@@ -248,10 +248,10 @@ fn :: pattern slot [RPattern] RPattern => AlternativeSlot [RPattern]
         (SlotOther n (collect pat bound vars p []), seen_after)
 
 fn :: pattern slot list [RPattern] [RPattern] [AlternativeSlot] => [AlternativeSlot] [RPattern]
-      pattern slot list [] seen acc =  (acc, seen)
+      pattern slot list [] seen acc =  (list reverse acc, seen)
       pattern slot list (p:ps) seen acc =
         s, seen_after = pattern slot seen p
-        pattern slot list ps seen_after (acc :: [s])
+        pattern slot list ps seen_after ([s] :: acc)
 
 fn :: wild slots Int [AlternativeSlot] => [AlternativeSlot]
       wild slots 0 acc =  acc
@@ -272,10 +272,10 @@ fn :: alternative shape (KeyMap String Bool) [RPattern] Int RAlt => AlternativeS
         (AlternativeShape slots (alternative has cond cond) free, seen_after)
 
 fn :: alternative shape list (KeyMap String Bool) Int [RAlt] [RPattern] [AlternativeShape] => [AlternativeShape]
-      alternative shape list _ _ [] _ acc =  acc
+      alternative shape list _ _ [] _ acc =  list reverse acc
       alternative shape list names n (a:rest) seen acc =
         shape, seen_after = alternative shape names seen n a
-        alternative shape list names n rest seen_after (acc :: [shape])
+        alternative shape list names n rest seen_after ([shape] :: acc)
 
 fn :: alternative shapes [String] Int [RAlt] => [AlternativeShape]
       alternative shapes names n alternatives =  alternative shape list (name set of names MapEmpty) n alternatives [] []

@@ -1074,55 +1074,17 @@ fn :: is tensor alloc [RToken] => Bool
         | (_, (TokStar:_)) => True
         | otherwise => False
 
--- An element type of numbers, by its word as written (the meaning of the words is given later, by
--- the module pass; a tensor of numbers is filled with zeros or with a value, FR-COMP-020).
-fn :: tensor elem type ok RType => Bool
-      tensor elem type ok (TyVar w) =  tensor elem word ok w
-      tensor elem type ok _ =  False
-
-fn :: tensor elem word ok String => Bool
-      tensor elem word ok "Real"  =  True
-      tensor elem word ok "Float" =  True
-      tensor elem word ok "Int"   =  True
-      tensor elem word ok "Byte"  =  True
-      tensor elem word ok "Usize" =  True
-      tensor elem word ok "U8"    =  True
-      tensor elem word ok "U16"   =  True
-      tensor elem word ok "U32"   =  True
-      tensor elem word ok "U64"   =  True
-      tensor elem word ok "I8"    =  True
-      tensor elem word ok "I16"   =  True
-      tensor elem word ok "I32"   =  True
-      tensor elem word ok "I64"   =  True
-      tensor elem word ok _       =  False
-
 fn :: finish tensor alloc with RType [RExpr] (RExpr, [RToken]) => RExpr [RToken]
       finish tensor alloc with elem_ty dims (v, rest) =
         | tensor elem type ok elem_ty => (EForm (FTypedTensor elem_ty) [EForm FTensorWith ([v] :: dims)], rest)
         | otherwise => (EForm (FTypedTensor elem_ty) [EForm FGtNew ([v] :: dims)], rest)
 
--- The zero of the element type: a tensor of Reals is made of `0.0`, so it keeps the kind R.
-fn :: tensor zero fill RType  => RExpr
-      tensor zero fill (TyVar "Real")  =  EReal "0.0"
-      tensor zero fill _       =  EInt 0
-
-fn :: gen tensor default RType => RExpr
-      gen tensor default (TyVar "String") =  EStr ""
-      gen tensor default (TyVar "Bool") =  EBool False
-      gen tensor default (TyVar "Char") =  EForm FCharZero []
-      gen tensor default (TyList _) =  EList []
-      gen tensor default e =  EForm (FGtNoDefault e) []
-
--- A numeric tensor is filled with zeros. A tensor of any other element
--- type is a GenTensor (FR-COMP-020 §6): it starts with the default value
--- of its element type, and a type without one is a type error.
--- `Tensor[T * dims] with v` gives every element the value `v`.
+-- A tensor of a written element type: made by `typed tensor made` (common/ast); `Tensor[T * dims]
+-- with v` gives every element the value `v`.
 fn :: finish tensor alloc RType  ([RExpr], [RToken]) => RExpr [RToken]
       finish tensor alloc elem_ty (dims, (TokWith:rest)) =
         finish tensor alloc with elem_ty dims (parse expr rest)
-      finish tensor alloc elem_ty (dims, rest) =
-        | tensor elem type ok elem_ty => (EForm (FTypedTensor elem_ty) [EForm FTensorZeros ([tensor zero fill elem_ty] :: dims)], rest)
-        | otherwise => (EForm (FTypedTensor elem_ty) [EForm FGtNew ([gen tensor default elem_ty] :: dims)], rest)
+      finish tensor alloc elem_ty (dims, rest) =  (typed tensor made elem_ty dims, rest)
 
 fn :: parse tensor alloc dims cont (RExpr, [RToken]) => [RExpr] [RToken]
       parse tensor alloc dims cont (d_e, rest) =

@@ -755,3 +755,62 @@ fn :: lifted value stmts String [RExpr] Int [RStmt] [RExpr] => [RStmt] [RExpr]
       lifted value stmts lname (v:vs) i stmts refs =
         n = ":val:" + lname + ":" + (int to str i)
         lifted value stmts lname vs (i + 1) ([StmtLet n v] :: stmts) ([EVar n] :: refs)
+
+-- `a : xs` on the old tree: the head joined to a list written out is that list, to a list joined to
+-- a rest that list and the rest, to anything else a list of one joined to it (`[a] :: xs`).
+fn :: head joined RExpr RExpr => RExpr
+      head joined a (EList xs) =  EList ([a] :: xs)
+      head joined a (EBin OpConcat (EList xs) rest) =  EBin OpConcat (EList ([a] :: xs)) rest
+      head joined a rest =  EBin OpConcat (EList [a]) rest
+
+-- A tensor of a written element type made without a value for its elements, on the old tree: a
+-- tensor of numbers is zeros (of `0.0` for `Real`, so it keeps the kind R); a tensor of any other
+-- type is a GenTensor and starts with the default value of its type (FR-COMP-020 §6), and a type
+-- without one is a type error.
+fn :: typed tensor made RType [RExpr] => RExpr
+      typed tensor made t dims =
+        | tensor elem type ok t => EForm (FTypedTensor t) [EForm FTensorZeros ([tensor zero fill t] :: dims)]
+        | otherwise => EForm (FTypedTensor t) [EForm FGtNew ([gen tensor default t] :: dims)]
+
+-- An element type of numbers, read (`Int`, `Real`) or by its word as written, as the old reader
+-- holds it before the module pass gives the words their meaning; a tensor of numbers is filled with
+-- zeros or with a value (FR-COMP-020).
+fn :: tensor elem type ok RType => Bool
+      tensor elem type ok TyInt =  True
+      tensor elem type ok TyReal =  True
+      tensor elem type ok (TyVar w) =  tensor elem word ok w
+      tensor elem type ok _ =  False
+
+fn :: tensor elem word ok String => Bool
+      tensor elem word ok "Real"  =  True
+      tensor elem word ok "Float" =  True
+      tensor elem word ok "Int"   =  True
+      tensor elem word ok "Byte"  =  True
+      tensor elem word ok "Usize" =  True
+      tensor elem word ok "U8"    =  True
+      tensor elem word ok "U16"   =  True
+      tensor elem word ok "U32"   =  True
+      tensor elem word ok "U64"   =  True
+      tensor elem word ok "I8"    =  True
+      tensor elem word ok "I16"   =  True
+      tensor elem word ok "I32"   =  True
+      tensor elem word ok "I64"   =  True
+      tensor elem word ok _       =  False
+
+-- The zero of the element type: a tensor of Reals is made of `0.0`, so it keeps the kind R.
+fn :: tensor zero fill RType  => RExpr
+      tensor zero fill TyReal =  EReal "0.0"
+      tensor zero fill (TyVar "Real")  =  EReal "0.0"
+      tensor zero fill _       =  EInt 0
+
+-- The value a tensor of an element type that is no number starts with, the type read or as written;
+-- a type without one is said by the checker (`FGtNoDefault`).
+fn :: gen tensor default RType => RExpr
+      gen tensor default TyString =  EStr ""
+      gen tensor default TyBool =  EBool False
+      gen tensor default TyChar =  EForm FCharZero []
+      gen tensor default (TyVar "String") =  EStr ""
+      gen tensor default (TyVar "Bool") =  EBool False
+      gen tensor default (TyVar "Char") =  EForm FCharZero []
+      gen tensor default (TyList _) =  EList []
+      gen tensor default e =  EForm (FGtNoDefault e) []

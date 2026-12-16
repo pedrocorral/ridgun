@@ -1,0 +1,35 @@
+-- @tests TS-COMP-001
+-- aspect: result, targets, neighbours
+-- case: `a : b : xs` joins the heads to a list, an operator the program declares adds two records, `_` in a tuple left of `=` leaves its value out, a write of a field ends a body of type `()`, and tensors of a written type start with the value of their type (`""`, `0.0`, `False`); each back end gives the same values
+-- source: FR-COMP-001; FR-COMP-020 point 6; FR-COMP-031; the forms adapter A2 writes as the old reading (1.1.68.118)
+-- expect-output:
+--   [1, 2, 3] [0, 1, 2, 3] 4 12 1
+--   [, ] Tensor(shape=[2], data=[0.0, 0.0]) [False, False]
+
+type Complex = re: Int, im: Int
+
+op :: Complex + Complex => Complex
+      a + b =  Complex ((re a) + (re b)) ((im a) + (im b))
+
+type Counter = mut total: Int
+
+fn :: bump Counter => ()
+      bump c =
+        c.total = (total c) + 1
+
+fn :: three Int => Int Int Int
+      three n =  (n, n + 1, n + 2)
+
+fn :: main => ()
+      main =
+        xs = 1 : 2 : [3]
+        ys = 0 : xs
+        z = (Complex 1 2) + (Complex 3 4)
+        a, _, c = three 5
+        names = Tensor[String * 2]
+        rs = Tensor[Real * 2]
+        bs = Tensor[Bool * 2]
+        k = Counter 0
+        bump k
+        echo xs ys (re z) (a + c) (total k)
+        echo names rs bs
