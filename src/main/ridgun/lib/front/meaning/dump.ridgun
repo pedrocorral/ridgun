@@ -146,4 +146,5 @@ fn :: row spelling [Slot] Written => String
 fn :: tensor form text Rows TensorForm => String
       tensor form text t (TensorLiteral s ds) =  "literal " + (row text t s) + "[" + (str join (ds map (d => int to str d)) " * ") + "]"
       tensor form text t (TensorZeros s e) =  "zeros " + (type as text (x => row text t x) (TTensor s e []))
+      tensor form text t (TensorFilled s e) =  "filled " + (type as text (x => row text t x) (TTensor s e []))
 

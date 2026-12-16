@@ -284,7 +284,7 @@ The atoms (literals, names, parentheses, lists, lambdas, tensor allocations and 
 | `is tensor alloc` | 1058 | True when the bracket starts with an element type followed by `*`: the element type of `tensor elem prefix` is not `TyUnknown`. |  |
 | `tensor alloc of` | 1131 | Reads the sizes and builds the allocation with the element type read. |  |
 | `finish tensor alloc` | 1107 | Builds the tensor of a written element type by `typed tensor made` (common/ast, ast.md), the one rule of the old tree that adapter A2 calls too; with `with v`, every element `v`. | 1.1.68.118: the rule moved to common/ast |
-| `finish tensor alloc with` | 1086 | Same with a given value: `FTensorWith` or `FGtNew`. | Prepend: `[v] :: dims`. |
+| `finish tensor alloc with` | 1086 | Same with a given value: `typed tensor filled` (common/ast), `FTensorWith` or `FGtNew`. | Prepend: `[v] :: dims`. |
 | `finish tensor lit` | 1000 | Builds `ETensor elems`. | |
 | `parse postfix index` | 1313 | A name followed by an index bracket collects the indexes into `EIndex` (alternatives: no index gives the name alone; 1.1.12 joins `finish index expr`). A name that ends with `_` followed by `(` is a subscript on the name without the underscore. Then `check chained subscript`. | Put-back (same token) at line 2071. |
 | `check chained subscript` | 1308 | While `_ (` follows, parses one more subscript on the result. | |

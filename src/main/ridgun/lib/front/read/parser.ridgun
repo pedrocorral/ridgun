@@ -791,8 +791,17 @@ fn :: name atom Cursor Span => Parsed SExpr
       name atom p from =
         | (word class (hand text p)) == TypeWord and next is p (k => k == TOpenBracket) and next touches p =>
           sh = shape form p
-          Parsed (SExpr (span since (rest sh) from) (SWrittenType (got sh))) (rest sh)
+          shape or filled (rest sh) from (got sh)
         | otherwise => Parsed (SExpr (span since (take p) from) (SName (hand text p))) (take p)
+
+-- A shape form, or, with `with` after it, the shape form with the value of every element: the rest
+-- of the row (`Tensor[Char * 8 * 8] with '.'`, FR-COMP-020 point 6).
+fn :: shape or filled Cursor Span SShape => Parsed SExpr
+      shape or filled p from sh =
+        | at word p "with" =>
+          value = row (take p)
+          Parsed (SExpr (span since (rest value) from) (SFilled sh (got value))) (rest value)
+        | otherwise => Parsed (SExpr (span since p from) (SWrittenType sh)) p
 
 fn :: indexed Cursor SExpr => Parsed SExpr
       indexed p e =

@@ -28,13 +28,16 @@ import front.meaning.core
 import front.meaning.compose
 import front.meaning.alternatives
 import front.meaning.fusing
+import front.meaning.resolve
+import front.meaning.tree
 
 -- What A2 reads: the rows, the signatures of 3d and the type each part belongs to, the text of each
 -- file by its number, the files of the libraries, the rows a text with code is built of.
 type Old = old_rows: Rows, old_sigs: KeyMap Int Signature, old_owners: KeyMap Int Int, old_members: KeyMap Int Bool, old_texts: KeyMap Int String, old_libs: KeyMap Int Bool, old_text_rows: Maybe TextSyms, old_names: KeyMap Int String, old_fn_words: KeyMap String Bool
 
--- The function in hand: the name of each of its locals by number, and the place it is bound at.
-type Here = here_names: KeyMap Int String, here_places: KeyMap Int Int
+-- The function in hand: the name of each of its locals by number, the place it is bound at, and the
+-- name of each variable of its signature by number (a type written in its body reads them).
+type Here = here_names: KeyMap Int String, here_places: KeyMap Int Int, here_vars: KeyMap Int String
 
 -- The functions made of lambdas and of matches of a value, the last first, and the number of the
 -- next.
@@ -45,8 +48,11 @@ type Lifted = lifted_fns: [RFnDef], lifted_next: Int
 -- The functions of the program's own files and the functions of the libraries they reach, the files
 -- in the order the old reader put them (`ordered files`), the functions of a file in the order of
 -- the rows; then those made of their lambdas in the order they were made; the types of its own
--- files. The loops of the element-wise expressions are made last by the fusion of the old reader
--- (`fuse late fns`, run on its tree after names were read; 08 deletes it with A2 at step 3).
+-- files. After A2, the two passes the old reader runs after its reading of names: the reading by
+-- arities (`norm fndef list`: a function of no parameters given as a value is its call) and the
+-- fusion that makes the loops of the element-wise expressions (`fuse late fns`; 08 deletes it with
+-- A2 at step 3). A2 lifts the lambdas itself, so the lifting of the old normalization is not run;
+-- the templates of the names are not given, since they only say a spine A2 never writes.
 fn :: old program of Rows Signed [NFn] [Loaded] => RProgram
       old program of r sd fs ls =
         o0 = Old r (signed_rows sd) (signed_owners sd) (signed_members sd) (file texts ls MapEmpty) (lib files ls MapEmpty) (text syms r) MapEmpty (fn words r)
@@ -59,7 +65,10 @@ fn :: old program of Rows Signed [NFn] [Loaded] => RProgram
           | Some order =>
             groups = kept fold (acc f => key map put acc (fn file f) ([f] :: (fns of file acc (fn file f)))) MapEmpty
             defs, lf = old fns o (fns by file (list reverse order) groups []) [] (Lifted [] 0)
-            Program (fuse late fns (defs :: (list reverse (lifted_fns lf)))) (old types o (rows_next r)) [] []
+            all = defs :: (list reverse (lifted_fns lf))
+            tys = old types o (rows_next r)
+            arities = (collect fn arities all MapEmpty) :: (collect type arities tys)
+            Program (fuse late fns (norm fndef list all (arity map of arities MapEmpty))) tys [] []
           | Nothing => Program [] [] [] [Fault ErrSyntax "" "internal error of adapter A2: the walk of the graph of files broke its rule"]
 
 -- The files, each after the files it imports, the imports of a file in the order written, from the
@@ -150,7 +159,7 @@ fn :: old fns Old [NFn] [RFnDef] Lifted => [RFnDef] Lifted
 -- parameters.
 fn :: old fn Old NFn Lifted => RFnDef Lifted
       old fn o (NFn s _ body _ places) lf =
-        h = Here (local names o (span_file (nx_at body)) places (let bound body MapEmpty)) places
+        h = Here (local names o (span_file (nx_at body)) places (let bound body MapEmpty)) places (signature vars o s)
         ts, res = old signature o s
         cases, lf1 = old body cases o h body lf
         (FnDef (old fn name o s) ts res cases, lf1)
@@ -417,11 +426,17 @@ fn :: sym number Sym => Int
 fn :: old signature Old Sym => [RType] RType
       old signature o (Sym k) =  (key map find (old_sigs o) k) ->
         | Some sg =>
-          vn = var names (sign_vars sg)
+          vn = signature vars o (Sym k)
           sig = sign_sig sg
           ps = (sig_params sig) map (t => old type o vn t)
           (ps :: (rest types o vn (sig_rest sig)), old type o vn (sig_result sig))
         | Nothing => ([], TyUnknown)
+
+-- The names of the variables of a signature by number; none for a row 3d gave no signature.
+fn :: signature vars Old Sym => KeyMap Int String
+      signature vars o (Sym k) =  (key map find (old_sigs o) k) ->
+        | Some sg => var names (sign_vars sg)
+        | Nothing => MapEmpty
 
 fn :: rest types Old (KeyMap Int String) (Maybe Type) => [RType]
       rest types o vn (Some t) =  [TyVariadic (old type o vn t)]
@@ -443,7 +458,9 @@ fn :: old type Old (KeyMap Int String) Type => RType
       old type o vn (TFun ps r) =  TyFun (ps map (p => old type o vn p)) (old type o vn r)
       old type _ _ (TTuple []) =  TyUnit
       old type o vn (TTuple ts) =  TyTuple (ts map (t => old type o vn t))
-      old type o vn (TTensor _ e ds) =  TyTensor (old elem o vn e) (ds map (d => old dim vn d))
+      old type o vn (TTensor _ e ds) =
+        | invented var vn e => TyTensor TyUnknown (ds map (d => old dim vn d))
+        | otherwise => TyTensor (old elem o vn e) (ds map (d => old dim vn d))
       old type _ vn (TVar k) =  TyVar (var name vn k)
       old type _ _ (TMeta _) =  TyUnknown
       old type _ _ TError =  TyUnknown
@@ -467,7 +484,8 @@ fn :: old dim (KeyMap Int String) Dim => String
       old dim vn (DimVar k) =  var name vn k
 
 -- A variable the signature does not write: sigs gives one for each parameter of a type written
--- without them, which the old reading leaves as the word of the type alone.
+-- without them, which the old reading leaves as the word of the type alone, and for the element of
+-- `Tensor` written alone, an element the old reading does not know (`?`).
 fn :: invented var (KeyMap Int String) Type => Bool
       invented var vn (TVar k) =  not (key map has vn k)
       invented var _ _ =  False
@@ -651,7 +669,7 @@ fn :: old expr Old Here NExpr Lifted => RExpr Lifted
       old expr o h e lf =  (nx_is e) ->
         | NLit l => (old literal l, lf)
         | NVar l => (EVar (local name h l), lf)
-        | NRef c => (EVar (callee name o c), lf)
+        | NRef c => ctor given o c lf
         | NCall c args => old call o h c args lf
         | NApply f args => old apply o h f args lf
         | NLambda ps b => (alternatives taken h ps b) ->
@@ -712,9 +730,40 @@ fn :: items made ([RExpr], Lifted) ([RExpr] => RExpr) => RExpr Lifted
 -- other value, is applied (`FChain`, ADR-0031 rule 1).
 fn :: old apply Old Here NExpr [NExpr] Lifted => RExpr Lifted
       old apply o h f args lf =
-        x, lf1 = old expr o h f lf
+        x, lf1 = applied head o h f lf
         xs, lf2 = old exprs o h args [] lf1
         (applied value (nx_is f) x xs, lf2)
+
+-- The node applied: a symbol by its name, which `applied value` calls; any other node as a value.
+fn :: applied head Old Here NExpr Lifted => RExpr Lifted
+      applied head o h f lf =  (nx_is f) ->
+        | NRef c => (EVar (callee name o c), lf)
+        | otherwise => old expr o h f lf
+
+-- A symbol given as a value: a constructor with fields is the function of its fields, a lambda the
+-- old reading makes (`ctor lambda`) and lifts as any other, numbered in its turn; any other symbol
+-- by its name.
+fn :: ctor given Old Callee Lifted => RExpr Lifted
+      ctor given o c lf =  (ctor field total o c) ->
+        | Some n and n > 0 => ctor lifted (callee name o c) n lf
+        | otherwise => (EVar (callee name o c), lf)
+
+-- The number of fields of a constructor, by its signature; none for any other symbol.
+fn :: ctor field total Old Callee => Maybe Int
+      ctor field total o (CallOne s) =  (decl at (old_rows o) s, key map find (old_sigs o) (sym number s)) ->
+        | (Some d, Some sg) and (decl_kind d) == IsCtor => Some (list len (sig_params (sign_sig sg)))
+        | otherwise => Nothing
+      ctor field total _ (CallAmong _) =  Nothing
+
+-- The lambda of a constructor of `n` fields, lifted: its fields as parameters, its call as value.
+fn :: ctor lifted String Int Lifted => RExpr Lifted
+      ctor lifted w n lf =
+        names = ctor lambda names 0 n
+        pats = names map (v => PatVar v)
+        types, next = param letters pats 0 []
+        name = lifted fn name (lifted_next lf)
+        d = FnDef name types (TyVar (letter of next)) [FnCase pats [] (ECall w (names map (v => EVar v)))]
+        (EVar name, lf with lifted_next = (lifted_next lf) + 1, lifted_fns = [d] :: (lifted_fns lf))
 
 -- The old form of an application, by the kind of the node applied and its old form.
 fn :: applied value NKind RExpr [RExpr] => RExpr
@@ -909,7 +958,8 @@ fn :: bind name Here NPat => String
 -- A tensor made: of a written type, the type of its elements and its sizes, as the old reading
 -- makes it (`typed tensor made`); a literal, its parts.
 fn :: old tensor Old Here TensorForm [NExpr] Lifted => RExpr Lifted
-      old tensor o h (TensorZeros _ e) es lf =  items made (old exprs o h es [] lf) (xs => typed tensor made (old elem o MapEmpty e) xs)
+      old tensor o h (TensorZeros _ e) es lf =  items made (old exprs o h es [] lf) (xs => typed tensor made (old elem o (here_vars h) e) xs)
+      old tensor o h (TensorFilled _ e) es lf =  items made (old exprs o h es [] lf) (xs => typed tensor filled (old elem o (here_vars h) e) xs)
       old tensor o h (TensorLiteral _ ds) es lf =  items made (old exprs o h es [] lf) (xs => ETensor (rows nested xs (list drop ds 1)))
 
 -- The values of a literal as the old reader kept them, as written: for a literal of several axes a
@@ -932,10 +982,13 @@ fn :: old read Old Here NExpr [NAxis] Lifted => RExpr Lifted
         x, lf1 = old expr o h t lf
         read shaped o h x (axis values axes []) (axes lettered axes "") (line at axes) lf1
 
--- A read by the way its axes are taken: indices, letters, or a row or a column.
+-- A read by the way its axes are taken: indices, letters, or a row or a column. With letters, a
+-- local or a function of no parameters (`seed_i`) is spelled by its name, as the old reading spells
+-- both (`one letter read at`).
 fn :: read shaped Old Here RExpr (Maybe [NExpr]) (Maybe String) (Maybe TensorLine) Lifted => RExpr Lifted
       read shaped o h x (Some is) _ _ lf =  items made (old exprs o h is [] lf) (ys => EIndex x ys)
       read shaped _ _ (EVar w) Nothing (Some ls) _ lf =  (EVar (subscript name w ls), lf)
+      read shaped _ _ (ECall w []) Nothing (Some ls) _ lf =  (EVar (subscript name w ls), lf)
       read shaped o h x Nothing _ (Some n) lf =  items made (old exprs o h [line index n] [] lf) (ys => EForm (line read n) ([x] :: ys))
       read shaped _ _ _ _ _ _ lf =  (EError (Fault ErrSyntax "" "a tensor read along a kept axis that is neither a letter on each axis nor a row or a column is not yet given to the old tree"), lf)
 

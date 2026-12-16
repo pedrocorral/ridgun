@@ -1,6 +1,6 @@
 -- @tests TS-COMP-005
 -- aspect: result, neighbours, context
--- case: a constructor with fields given as a value is the function of its fields: `map Some`, `map Box`, `g = Box`, and a record constructor given to a function of two arguments (up to 1.1.34 it was a constructor without fields: `[1, 2] map Some` printed `[(), ()]` and `unbox (g 9)` stopped at run time)
+-- case: a constructor with fields given as a value is the function of its fields: `map Some`, `map Box`, `g = Box`, and a record constructor given to a function of two arguments, in parentheses, since the words after a constructor are its operands (ADR-0031, 1.1.32) (up to 1.1.34 it was a constructor without fields: `[1, 2] map Some` printed `[(), ()]` and `unbox (g 9)` stopped at run time)
 -- source: FINDINGS A109
 -- expect-output:
 --   [10, 12]
@@ -26,5 +26,5 @@ fn :: main => ()
         echo ([1, 2] map Box -> map unbox)
         g = Box
         echo (unbox (g 9))
-        p = mk Pt 3 4
+        p = mk (Pt) 3 4
         echo (px p) (py p)

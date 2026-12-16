@@ -125,11 +125,13 @@ type SExpr = sx_at: Span, sx_is: SKind
 -- (`SSetting`), or what could not be read as one, said (`SSettingError`). `SRange`: a range of an axis
 -- in a place of a subscript, `a..b`: its two ends, each a row, and the place of `..`. `SWrittenType`: a
 -- shape form written where an expression or a pattern goes, a type word that `[` touches
--- (`Tensor[U8 * 300]`, `Tensor[U8 * n] t`). `SError`: what could not be read, said in its `Diag`.
+-- (`Tensor[U8 * 300]`, `Tensor[U8 * n] t`). `SFilled`: a shape form with the value of every element,
+-- `Tensor[T * dims] with v` (FR-COMP-020 point 6), the value the rest of its row. `SError`: what could
+-- not be read, said in its `Diag`.
 -- What is written after the last `_` of a subscript: its letters, or the group of its places.
 type SubWritten = SubLetters [String] | SubPlaces [SExpr]
 
-type SKind = SLit SLiteral | SText [STextPart] | SWord String | SName String | SMark Int | SRow [SExpr] | SParen SExpr | STuple [SExpr] | SList [SExpr] | SLambda [SExpr] SExpr | SMask [Bool] | SIndex SExpr [SExpr] | SSub SExpr SubWritten | SBlock [SExpr] | SArms [SArm] | SPar [SExpr] | SBind SExpr SExpr | SWith SExpr [SFieldSet] | SQuota [SSetting] SExpr | SRange SExpr Span SExpr | SWrittenType SShape | SError Diag
+type SKind = SLit SLiteral | SText [STextPart] | SWord String | SName String | SMark Int | SRow [SExpr] | SParen SExpr | STuple [SExpr] | SList [SExpr] | SLambda [SExpr] SExpr | SMask [Bool] | SIndex SExpr [SExpr] | SSub SExpr SubWritten | SBlock [SExpr] | SArms [SArm] | SPar [SExpr] | SBind SExpr SExpr | SWith SExpr [SFieldSet] | SQuota [SSetting] SExpr | SRange SExpr Span SExpr | SWrittenType SShape | SFilled SShape SExpr | SError Diag
 
 -- `LInt`: a whole number and its value; `LMinInt`: 9223372036854775808, a number only after a
 -- minus; `LReal`, `LRaw`: as written.
@@ -198,6 +200,7 @@ fn :: kids SExpr => [SExpr]
         | SQuota ss b => (setting values ss []) :: [b]
         | SRange a _ b => [a, b]
         | SWrittenType sh => size exprs (shape_sizes sh)
+        | SFilled sh v => (size exprs (shape_sizes sh)) :: [v]
         | SError _ => []
 
 fn :: text codes [STextPart] [SExpr] => [SExpr]
@@ -248,6 +251,7 @@ fn :: map kind SKind (SExpr => SExpr) => SKind
         | SQuota ss b => SQuota (map settings ss f []) (f b)
         | SRange a mk b => SRange (f a) mk (f b)
         | SWrittenType sh => SWrittenType (sh with shape_sizes = map sizes (shape_sizes sh) f)
+        | SFilled sh v => SFilled (sh with shape_sizes = map sizes (shape_sizes sh) f) (f v)
         | SError d => SError d
 
 fn :: map all [SExpr] (SExpr => SExpr) [SExpr] => [SExpr]

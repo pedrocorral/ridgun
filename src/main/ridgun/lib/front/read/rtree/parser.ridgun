@@ -1075,9 +1075,7 @@ fn :: is tensor alloc [RToken] => Bool
         | otherwise => False
 
 fn :: finish tensor alloc with RType [RExpr] (RExpr, [RToken]) => RExpr [RToken]
-      finish tensor alloc with elem_ty dims (v, rest) =
-        | tensor elem type ok elem_ty => (EForm (FTypedTensor elem_ty) [EForm FTensorWith ([v] :: dims)], rest)
-        | otherwise => (EForm (FTypedTensor elem_ty) [EForm FGtNew ([v] :: dims)], rest)
+      finish tensor alloc with elem_ty dims (v, rest) =  (typed tensor filled elem_ty ([v] :: dims), rest)
 
 -- A tensor of a written element type: made by `typed tensor made` (common/ast); `Tensor[T * dims]
 -- with v` gives every element the value `v`.

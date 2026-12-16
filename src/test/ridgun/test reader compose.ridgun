@@ -709,6 +709,14 @@ fn :: e39 => Int
         b = same text (probe functions "fn :: probe Tensor[Int * 3] => Tensor[Int * 3]\n      probe a =\n        a_i = a_i + 1\n        a\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (then (write (var l1)^4 (kept along 0) (call _ + _ (read (var l1)^7 (kept along 0))^6 (lit 1)^8)^5)^3 (var l1)^9)^2))^0" "e39 a subscript given elements writes them"
         a + b
 
+-- `Tensor[T * dims] with v`: the tensor and the type of its elements, the value and then the sizes
+-- (FR-COMP-020 point 6); no pattern.
+fn :: e40 => Int
+      e40 =
+        a = same text (probe functions "fn :: probe Int => Tensor[Int * 3]\n      probe n =  Tensor[Int * 3] with n + 1\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (tensor filled Tensor[Int] (call _ + _ (var l1)^4 (lit 1)^5)^3 (lit 3)^6)^2))^0" "e40 a tensor made with the value of every element"
+        b = same text (probe diags "fn :: probe Tensor[Int * 3] => Int\n      probe (Tensor[Int * 3] with 1) =  0\n") "`with` stands where a pattern stands: a pattern is a word, `_`, a literal, a constructor and its parts, a tuple, a list, or `head : rest`" "e40 a tensor made with a value is no pattern"
+        a + b
+
 fn :: e30 => Int
       e30 =
         a = same text (probe functions "fn :: probe Bool Bool => Int\n      probe a b =  (a, b) ->\n        | (True, _) => 1\n        | (_, True) => 2\n        | _ => 3\n") "fn probe _ _ (l0 l1) locals 4 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (match [ (var l2)^4 (var l3)^5] (arm (True) _ => (lit 1)^6) (arm _ (True) => (lit 2)^7) (arm _ _ => (lit 3)^8))^3))^0" "e30 a tuple patterns of its width and `_`: a match of the elements, no tuple"
@@ -822,6 +830,6 @@ fn :: main => ()
         | (_:"text":n:_) => echo (text of codes (str to int n))
         | (_:n:_) => echo (chain calls (str to int n))
         | otherwise =>
-          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39
+          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40
           | fails == 0 => echo "[PASS] test reader compose"
           | otherwise => echo "[FAIL] test reader compose: {fails}"

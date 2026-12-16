@@ -249,6 +249,7 @@ fn :: head atoms SExpr => [SExpr]
         | SQuota _ _ => [x]
         | SRange _ _ _ => [x]
         | SWrittenType _ => [x]
+        | SFilled _ _ => [x]
 
 -- The atoms in cells: those that touch in the source in one. The cell in hand is kept last atom
 -- first.
@@ -571,6 +572,7 @@ fn :: p atom String SExpr Int String String [Piece] => [Piece]
         | SWith base fields => p field sets src fields col "" (mark " with " (p expression src base col acc))
         | SQuota ss b => p mark body src " do" b col (p settings src ss col "" (mark "with " acc))
         | SWrittenType sh => p shape src sh acc
+        | SFilled sh v => p expression src v col (mark " with " (p shape src sh acc))
 
 -- True for a mark that asks for a body, by the table of the layout.
 fn :: mark opens String Span => Bool

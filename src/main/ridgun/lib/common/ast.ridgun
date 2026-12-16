@@ -7,7 +7,6 @@
 module :: ast
 
 import common.map
-import common.names
 
 
 -- 1. Lexical Tokens produced by lexer.ridgun
@@ -775,6 +774,14 @@ fn :: typed tensor made RType [RExpr] => RExpr
         | tensor elem type ok t => EForm (FTypedTensor t) [EForm FTensorZeros ([tensor zero fill t] :: dims)]
         | otherwise => EForm (FTypedTensor t) [EForm FGtNew ([gen tensor default t] :: dims)]
 
+-- A tensor of a written element type with the value of every element, on the old tree: a tensor of
+-- numbers is filled with it (`FTensorWith`); a tensor of any other type is a GenTensor that starts
+-- with it (FR-COMP-020 point 6).
+fn :: typed tensor filled RType [RExpr] => RExpr
+      typed tensor filled t parts =
+        | tensor elem type ok t => EForm (FTypedTensor t) [EForm FTensorWith parts]
+        | otherwise => EForm (FTypedTensor t) [EForm FGtNew parts]
+
 -- An element type of numbers, read (`Int`, `Real`) or by its word as written, as the old reader
 -- holds it before the module pass gives the words their meaning; a tensor of numbers is filled with
 -- zeros or with a value (FR-COMP-020).
@@ -920,5 +927,5 @@ fn :: wheres first ready [RWhereBind] [RWhereBind] Int => Int
 
 fn :: where needs none RWhereBind [RWhereBind] => Bool
       where needs none (WhereBind e own _) left =
-        used = name set of (expr refs e []) MapEmpty
-        (list len (left filter (| WhereBind _ v _ => v != own and (name set has used ("e:" + v))))) == 0
+        used = (expr refs e []) fold (acc w => key map put acc w True) MapEmpty
+        (list len (left filter (| WhereBind _ v _ => v != own and (key map has used ("e:" + v))))) == 0

@@ -241,6 +241,7 @@ fn :: read expr SExpr Env => Out NExpr
       read expr (SExpr at (SQuota sts b)) env =  read quota sts b at env
       read expr (SExpr at (SRange _ _ _)) _ =  faults [ice "reader" at "a range outside a place of a subscript: the parser makes one only there"] (NExpr at 0 NError)
       read expr (SExpr at (SWrittenType sh)) env =  made tensor sh at env
+      read expr (SExpr at (SFilled sh v)) env =  filled tensor sh v at env
 
 -- ── Blocks ────────────────────────────────────────────────────
 
@@ -373,15 +374,19 @@ fn :: shape head SShape Span Env => Out (Maybe (Sym, Type))
 -- read as any other (ASSUMPTIONS A104: `0` the size zero, `_` said as a `_` that stands for nothing);
 -- a rank writes no size and is said.
 fn :: made tensor SShape Span Env => Out NExpr
-      made tensor sh at env =  shape head sh at env then (h => made sizes (shape_sizes sh) env give (es => made of h es at))
+      made tensor sh at env =  shape head sh at env then (h => made sizes (shape_sizes sh) env give (es => made of (s e => TensorZeros s e) h es at))
+
+-- A shape form with the value of every element: the value read as any expression, the first part.
+fn :: filled tensor SShape SExpr Span Env => Out NExpr
+      filled tensor sh v at env =  shape head sh at env then (h => made sizes (shape_sizes sh) env then (es => read expr v env give (x => made of (s e => TensorFilled s e) h ([x] :: es) at)))
 
 fn :: made sizes SSizes Env => Out [NExpr]
       made sizes (SizesEach es) env =  es each (e => read expr e env) -> gather
       made sizes (SizesRank k) _ =  faults [error at ErrType (sx_at k) "" "a tensor made is written with each of its sizes, `Tensor[U8 * 4 * 4]`, not its rank"] []
 
-fn :: made of (Maybe (Sym, Type)) [NExpr] Span => NExpr
-      made of (Some (s, e)) es at =  NExpr at 0 (NTensor (TensorZeros s e) es)
-      made of Nothing _ at =  NExpr at 0 NError
+fn :: made of (Sym Type => TensorForm) (Maybe (Sym, Type)) [NExpr] Span => NExpr
+      made of form (Some (s, e)) es at =  NExpr at 0 (NTensor (form s e) es)
+      made of _ Nothing _ at =  NExpr at 0 NError
 
 -- A shape form where a pattern stands (FR-COMP-020): the tensor and its element, a pattern for each
 -- size; the word after it is the tensor itself (`As`), `_` or none matching it without a name.
@@ -1081,6 +1086,7 @@ fn :: read pattern SExpr Binding Env => Out Bound
       read pattern (SExpr at (SPar _)) b _ =  not a pattern at "a line of `||`" b
       read pattern (SExpr at (SBind _ _)) b _ =  not a pattern at "a binding" b
       read pattern (SExpr at (SWith _ _)) b _ =  not a pattern at "`with`" b
+      read pattern (SExpr at (SFilled _ _)) b _ =  not a pattern at "`with`" b
       read pattern (SExpr at (SQuota _ _)) b _ =  not a pattern at "a quota" b
       read pattern (SExpr at (SRange _ _ _)) b _ =  not a pattern at "a range" b
 
