@@ -477,7 +477,7 @@ fn :: ctor typed Sight Int Decl Belongs Signed => Out Signed
 fn :: ctor fields Sight Int Decl Belongs [SType] Signed => Out Signed
       ctor fields sg k d b tz sd =
         t = belongs_to b
-        cutx, vs = pieces sg (named vars (typed_params (belongs_type b))) tz Nothing []
+        cutx, vs = pieces sg (named vars (typed_params (belongs_type b))) tz False []
         n = list len (typed_params (belongs_type b))
         mdx = Signature ((decl_words d) :: (cutx map (_ => Hole))) (Sig (cutx map (p => piece_type p)) Nothing (TCon t (vars list 0 n [])) (vars_next vs)) (vars_named vs)
         faults (list reverse (vars_said vs)) (signature put sd k mdx)
@@ -623,7 +623,7 @@ fn :: tupled Sight Vars [[SType]] [Type] => Type Vars
 
 fn :: function type Sight Vars [SType] [SType] => Type Vars
       function type sg vs pms res =
-        cutx, af = pieces sg vs pms Nothing []
+        cutx, af = pieces sg vs pms False []
         r, fin = run type sg af (types span res) res
         (TFun (cutx map (p => piece_type p)) r, fin)
 
@@ -631,7 +631,7 @@ fn :: function type Sight Vars [SType] [SType] => Type Vars
 -- with its arguments beside another is in parentheses (FR-COMP-008 point 1).
 fn :: run type Sight Vars Span [SType] => Type Vars
       run type sg vs sp side =
-        cutx, af = pieces sg vs side Nothing []
+        cutx, af = pieces sg vs side True []
         cutx ->
           | [] => (TTuple [], af)
           | (sol:[]) => (piece_type sol, af)
@@ -649,50 +649,42 @@ fn :: beside said Vars Span [Piece] => Vars
 fn :: run pieces Sight Vars [SType] (Maybe Int) => [Piece] Vars
       run pieces sg vs side (Some pn) =
         | pn >= (list len side) => alone pieces sg vs side []
-        | otherwise => pieces sg vs side (Some pn) []
-      run pieces sg vs side Nothing =  pieces sg vs side Nothing []
+        | otherwise => pieces sg vs side False []
+      run pieces sg vs side Nothing =  pieces sg vs side False []
 
--- A row of types cut by the parameters of their names (FR-COMP-008, FR-COMP-013), with the number
--- of pieces the patterns still want, if any.
-fn :: pieces Sight Vars [SType] (Maybe Int) [Piece] => [Piece] Vars
+-- A row of types cut by the parameters of their names (FR-COMP-008, FR-COMP-013); `entire` when the
+-- row is all of one type, the inside of its parentheses or brackets or a result.
+fn :: pieces Sight Vars [SType] Bool [Piece] => [Piece] Vars
       pieces _ vs [] _ acc =  (list reverse acc, vs)
-      pieces sg vs (st:tl) wanted acc =  (st_is st) ->
+      pieces sg vs (st:tl) entire acc =  (st_is st) ->
         | SNamed ws =>
           hd, af = named head sg vs (st_at st) ws
-          headed pieces sg af st ws hd tl wanted acc
+          headed pieces sg af st ws hd tl entire acc
         | otherwise =>
           t, af = one type sg vs st
-          pieces sg af tl (one less wanted) ([Piece t False (span_from (st_at st))] :: acc)
+          pieces sg af tl entire ([Piece t False (span_from (st_at st))] :: acc)
 
-fn :: headed pieces Sight Vars SType [String] Head [SType] (Maybe Int) [Piece] => [Piece] Vars
-      headed pieces sg vs st ws (HeadType t least most) tl wanted acc =
+fn :: headed pieces Sight Vars SType [String] Head [SType] Bool [Piece] => [Piece] Vars
+      headed pieces sg vs st ws (HeadType t least most) tl entire acc =
         | most == 0 or (list len tl) == 0 =>
           tyx, af = alone applied sg vs t least
-          pieces sg af tl (one less wanted) ([Piece tyx False (span_from (st_at st))] :: acc)
+          pieces sg af tl entire ([Piece tyx False (span_from (st_at st))] :: acc)
         | least > (list len tl) => (list reverse ([Piece TError True (span_from (st_at st))] :: acc), said vs (too few args (st_at st) ws least (list len tl)))
         | otherwise =>
-          tk = args taken least most (list len tl) wanted
+          tk = args taken least most (list len tl) (entire and (list len acc) == 0)
           given, af = alone types sg vs (list take tl tk) []
           tyx, fin = applied sg af t given
-          pieces sg fin (list drop tl tk) (one less wanted) ([Piece tyx True (span_from (st_at st))] :: acc)
-      headed pieces sg vs st _ (HeadVar k) tl wanted acc =  pieces sg vs tl (one less wanted) ([Piece (TVar k) False (span_from (st_at st))] :: acc)
-      headed pieces sg vs st _ HeadNone tl wanted acc =  pieces sg vs tl (one less wanted) ([Piece TError False (span_from (st_at st))] :: acc)
+          pieces sg fin (list drop tl tk) entire ([Piece tyx True (span_from (st_at st))] :: acc)
+      headed pieces sg vs st _ (HeadVar k) tl entire acc =  pieces sg vs tl entire ([Piece (TVar k) False (span_from (st_at st))] :: acc)
+      headed pieces sg vs st _ HeadNone tl entire acc =  pieces sg vs tl entire ([Piece TError False (span_from (st_at st))] :: acc)
 
--- How many of the r types after a name it takes: its parameters, and those it may leave out
--- (FR-COMP-009 point 5) as long as a type is left for each piece the patterns want after it.
-fn :: args taken Int Int Int (Maybe Int) => Int
-      args taken least most r (Some q) =  at least least (at most most (r - (q - 1)))
-      args taken _ most r Nothing =  at most most r
-
-fn :: at least Int Int => Int
-      at least a b =
-        | b < a => a
-        | otherwise => b
-
-fn :: at most Int Int => Int
-      at most a b =
-        | b > a => a
-        | otherwise => b
+-- How many of the r types after a name it takes: its parameters; the ones it may leave out too
+-- (FR-COMP-009 point 5: `(Agent In Out S)`) only when the name and its types are all of one type,
+-- `single`, and they are written.
+fn :: args taken Int Int Int Bool => Int
+      args taken least most r single =
+        | single and r <= most => r
+        | otherwise => least
 
 fn :: alone pieces Sight Vars [SType] [Piece] => [Piece] Vars
       alone pieces _ vs [] acc =  (list reverse acc, vs)

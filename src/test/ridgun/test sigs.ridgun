@@ -271,7 +271,10 @@ fn :: e19 => Int
         b = same text (sig line rd "plain _") "plain _: (Agent Int Int) => Int" "an agent that says nothing of its state"
         c = same text (sig line rd "started _") "started _: Int => Agent Int Int String" "an agent with its state after `=>`"
         d = same text (sig line rd "asks _ _ _") "asks _ _ _: (Agent Int Int) Int Int => Int" "the state left out where the patterns want the types after it"
-        a + b + c + d + (says none rd "the state of an agent")
+        one = main source "fn :: one Agent Int Int Int => Int\n      one a =  1\nfn :: kept [Agent Int Int Int] => Int\n      kept a =  1\n"
+        e = same text (sig line one "one _ _") "one _ _: (Agent Int Int) Int => Int" "the state is written only where the agent is all of its type: beside other types it takes what it takes and what it gives"
+        f = same text (sig line one "kept _") "kept _: ([] (Agent Int Int Int)) => Int" "the state written in brackets"
+        a + b + c + d + e + f + (says none rd "the state of an agent")
 
 fn :: e20 => Int
       e20 =

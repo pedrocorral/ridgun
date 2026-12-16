@@ -36,7 +36,7 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `template.md` | `src/main/ridgun/lib/front/meaning/template.ridgun` | 95 | The trie of templates of stage 3c: one for the program, each template also by its subject form; `readings`, every path from the first item a scope sees. |
 | `scope.md` | `src/main/ridgun/lib/front/meaning/scope.ridgun` | 78 | Stage 3c, the scopes: the outlook of `export` of each module, the tiers of each section, the words of its modules, `declarations of`. |
 | `scopedump.md` | `src/main/ridgun/lib/front/meaning/scopedump.ridgun` | 6 | The printer of stage 3c, for `ridgunc dump --stage 3c`. |
-| `sigs.md` | `src/main/ridgun/lib/front/meaning/sigs.ridgun` | 146 | Stage 3d, the signatures: each written type read once in the scope of its section into a `Type`, the `Sig` of every row, and the trie with every template as cut. |
+| `sigs.md` | `src/main/ridgun/lib/front/meaning/sigs.ridgun` | 144 | Stage 3d, the signatures: each written type read once in the scope of its section into a `Type`, the `Sig` of every row, and the trie with every template as cut. |
 | `reader-compose.md` | `src/main/ridgun/lib/front/meaning/compose.ridgun` | 242 | Stage 4, the combiners of the reader of names: rows, pipes, runs, segments read left to right, operators joined. |
 | `locals.md` | `src/main/ridgun/lib/front/meaning/locals.ridgun` | 9 | Stage 4, the locals: each word bound known by the place of the word that binds it. |
 | `reader.md` | `src/main/ridgun/lib/front/meaning/reader.ridgun` | 146 | Stage 4, the leaves of the reader of names: a row cut at the marks of its operators and at its pipes, the operators joined by the levels of one table. |
