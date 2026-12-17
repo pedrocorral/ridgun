@@ -29,9 +29,11 @@ import front.read.surface
 import front.read.compose
 
 -- The program as the tool reads it, given by the driver from N: each function by the place of its
--- signature (`place key`), in the order of the program; its words; and the places of the functions
--- it names, in the order of its body.
-type StructCalls = calls_order: [Int], calls_names: KeyMap Int String, calls_named: KeyMap Int [Int]
+-- first signature (`place key`), in the order of the program; its words; the places of the
+-- functions it names, in the order of its body; and the function each signature declares, by the
+-- place of the signature: a function declared twice (FR-COMP-005 point 3) is one, and its blocks
+-- move as one.
+type StructCalls = calls_order: [Int], calls_names: KeyMap Int String, calls_named: KeyMap Int [Int], calls_at: KeyMap Int Int
 
 -- A block of the file: the block of a function moves, with the place of its signature; any other
 -- block stays where the blocks that do not move stand.
@@ -421,10 +423,18 @@ fn :: struct fn blocks [StructBlock] (KeyMap Int [[String]]) => KeyMap Int [[Str
       struct fn blocks ((Moves n lines):rest) acc =  struct fn blocks rest (key map grouped acc n lines)
       struct fn blocks ((Stays _):rest) acc =  struct fn blocks rest acc
 
+-- A block of a function, by the place of its function: the place of its first signature.
+fn :: struct block at StructCalls StructBlock => StructBlock
+      struct block at calls (Moves n lines) =  (key map find (calls_at calls) n) ->
+        | Some f => Moves f lines
+        | Nothing => Moves n lines
+      struct block at _ (Stays lines) =  Stays lines
+
 -- The lines of the output: the head, the blocks that do not move, the functions in the order of
 -- definition, the tail; one blank line between two blocks.
 fn :: struct proposal StructFile StructCalls => [String]
-      struct proposal (StructFile head blocks tail) calls =
+      struct proposal (StructFile head written tail) calls =
+        blocks = written map (b => struct block at calls b)
         own_names = struct fn names blocks MapEmpty []
         own = struct own set own_names MapEmpty
         edges = struct edges own_names calls own MapEmpty
@@ -504,9 +514,9 @@ fn :: struct count at (KeyMap Int Int) Int => Int
         | Some c => c
         | Nothing => 0
 
-fn :: struct file counts [StructFile] (KeyMap Int Int) => KeyMap Int Int
-      struct file counts [] acc =  acc
-      struct file counts ((StructFile _ blocks _):rest) acc =  struct file counts rest (struct line counts blocks acc)
+fn :: struct file counts [StructFile] StructCalls (KeyMap Int Int) => KeyMap Int Int
+      struct file counts [] _ acc =  acc
+      struct file counts ((StructFile _ blocks _):rest) calls acc =  struct file counts rest calls (struct line counts (blocks map (b => struct block at calls b)) acc)
 
 -- The places of `ns` that are not in the part.
 fn :: struct outside [Int] (KeyMap Int Bool) => [Int]
@@ -551,7 +561,7 @@ fn :: struct part lines String StructCalls [StructFile] => [String]
         seeds = struct seed names calls prefix MapEmpty
         members = struct grow names callers seeds
         inside = struct pick names members True
-        counts = struct file counts files MapEmpty
+        counts = struct file counts files calls MapEmpty
         iface = struct with outside inside callers members
         used = struct pick names (struct mark outside inside edges members MapEmpty) True
         joined = struct pick inside seeds False

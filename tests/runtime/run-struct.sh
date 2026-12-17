@@ -241,7 +241,8 @@ cp ctx.out ctx/app2.ridgun
 RIDGUN_NO_CACHE=1 timeout 300 "$ridgunc" build ctx/app2.ridgun -o ctx/app2 --strict --quiet > ctx.log 2>&1
 if [ "$(timeout 30 ./ctx/app2)" = "20" ]; then ok "the output builds in strict mode and runs"; else bad "strict build of the output: $(head -c 300 ctx.log)"; fi
 
-# ── neighbours: texts over lines, a function declared twice, op ──
+# ── neighbours: texts over lines, a function declared twice (each declaration on constructors of
+# its own, FR-COMP-005 point 3), op ──
 cat > near.ridgun <<'RIDGUN_NEAR'
 fn :: main => ()
       main =  echo (banner + (int to str (2 plus 3)))
@@ -252,13 +253,13 @@ fn :: fake => Int
 last '
 
 op :: Int plus Int => Int
-      a plus b =  (add one (a + b)) - 1
+      a plus b =  (a + b) + (bit of True) - (bit of False) - 1
 
-fn :: add one Int => Int
-      add one 0 =  1
+fn :: bit of Bool => Int
+      bit of True =  1
 
-fn :: add one Int => Int
-      add one n =  n + 1
+fn :: bit of Bool => Int
+      bit of False =  0
 RIDGUN_NEAR
 cat > near.expected <<'RIDGUN_NEAR_EXPECTED'
 fn :: banner => String
@@ -266,14 +267,14 @@ fn :: banner => String
 fn :: fake => Int
 last '
 
-fn :: add one Int => Int
-      add one 0 =  1
+fn :: bit of Bool => Int
+      bit of True =  1
 
-fn :: add one Int => Int
-      add one n =  n + 1
+fn :: bit of Bool => Int
+      bit of False =  0
 
 op :: Int plus Int => Int
-      a plus b =  (add one (a + b)) - 1
+      a plus b =  (a + b) + (bit of True) - (bit of False) - 1
 
 fn :: main => ()
       main =  echo (banner + (int to str (2 plus 3)))

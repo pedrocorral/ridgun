@@ -1,6 +1,6 @@
 # src/main/ridgun/stable/lineedit.ridgun: function reference
 
-The line editor of the `stable>` prompt (FR-TOOL-006), written on 2026-12-04. One row for each group of functions, in source order. It imports `borrowed` (ASSUMPTIONS A120). Types: `LineRead` (`LineOk line | LineEnd | LineBreak`) and `LineEd` (`LineEd left right history place draft prompt`: the text left and right of the cursor, the history newest first, the place in the history, 0 for the line being written, the line being written when Up was first pressed, the prompt).
+The line editor of the `stable>` prompt (FR-TOOL-006), written on 2026-12-04. One row for each group of functions, in source order. It imports `str`. Types: `LineRead` (`LineOk line | LineEnd | LineBreak`) and `LineEd` (`LineEd left right history place draft prompt`: the text left and right of the cursor, the history newest first, the place in the history, 0 for the line being written, the line being written when Up was first pressed, the prompt).
 
 | Function | What it does | Notes |
 |---|---|---|

@@ -17,7 +17,13 @@ import common.compose
 import common.diag
 import driver.report
 import front.read.rtree.lexer
-import borrowed
+import str
+
+import io
+
+import list
+
+import cli
 
 import lineedit
 

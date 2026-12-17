@@ -31,6 +31,7 @@ import driver.pipeline
 import common.span
 import front.meaning.declare
 import front.meaning.core
+import front.read.surface
 import driver.dumps
 import driver.report
 import driver.timing
@@ -240,8 +241,30 @@ fn :: print lines [String] => ()
 fn :: struct calls of ReadN => StructCalls
       struct calls of n =
         placed = (readn_fns n) fold (m f => placed fn m (rows_decls (readn_rows n)) (nfn_sym f)) MapEmpty
-        c = (readn_fns n) fold (acc f => calls of fn acc placed f) (StructCalls [] MapEmpty MapEmpty)
-        c with calls_order = list reverse (calls_order c)
+        c = (readn_fns n) fold (acc f => calls of fn acc placed f) (StructCalls [] MapEmpty MapEmpty MapEmpty)
+        c with calls_order = list reverse (calls_order c), calls_at = (readn_fns n) fold (m f => signatures at m (rows_decls (readn_rows n)) (nfn_sym f)) MapEmpty
+
+-- Each signature of a function by its place, to the place of the function: its first signature.
+fn :: signatures at (KeyMap Int Int) (KeyMap Int Decl) Sym => KeyMap Int Int
+      signatures at m decls s =  (key map find decls (sym number s)) ->
+        | Some d => (decl_written d) ->
+          | WrittenFn items => (items filter (it => signature item it)) fold (acc it => key map put acc (place key (item_at it)) (place key (decl_span d))) m
+          | WrittenType _ _ _ => m
+          | WrittenParts _ => m
+          | WrittenRecord _ => m
+          | WrittenRow _ => m
+          | WrittenModule => m
+        | Nothing => m
+
+fn :: signature item SItem => Bool
+      signature item it =  (item_is it) ->
+        | SSignature _ _ _ _ => True
+        | SClause _ _ => False
+        | STypeDecl _ _ _ _ => False
+        | SImport _ _ => False
+        | SExport _ => False
+        | SModule _ => False
+        | SItemError _ => False
 
 -- The place of the declaration of each function of N and its words, by the number of its symbol.
 fn :: placed fn (KeyMap Int (Int, String)) (KeyMap Int Decl) Sym => KeyMap Int (Int, String)
@@ -253,7 +276,7 @@ fn :: placed fn (KeyMap Int (Int, String)) (KeyMap Int Decl) Sym => KeyMap Int (
 -- those of another function of the same symbol, a variant).
 fn :: calls of fn StructCalls (KeyMap Int (Int, String)) NFn => StructCalls
       calls of fn c placed f =  (key map find placed (sym number (nfn_sym f))) ->
-        | Some (p, w) => StructCalls ([p] :: (calls_order c)) (key map put (calls_names c) p w) (key map put (calls_named c) p ((struct named of c p) :: (places named (n named [nfn_body f] []) placed [])))
+        | Some (p, w) => StructCalls ([p] :: (calls_order c)) (key map put (calls_names c) p w) (key map put (calls_named c) p ((struct named of c p) :: (places named (n named [nfn_body f] []) placed []))) (calls_at c)
         | Nothing => c
 
 -- The places of the symbols that are functions of N, in their order; a built-in has none.
