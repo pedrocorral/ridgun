@@ -1,6 +1,7 @@
 -- @tests TS-COMP-030
 -- @tests TS-COMP-010
--- case: element-wise shl, shr, rotl, rotr, / and % on integer tensors and + - * / on Real tensors give the value of the scalar operator on each element
+-- aspect: result, neighbours
+-- case: element-wise shl, shr, rotl, rotr, / and % on integer tensors and + - * / on Real tensors give the value of the scalar operator on each element; one subscript letter for each dimension of the tensor (design 05)
 -- source: FR-COMP-030 AC-4, AC-5
 -- expect-output:
 --   shl  48 -9223372036854775808 1 255 -2
@@ -12,34 +13,34 @@
 --   real 9.5 2.0 | 5.5 1.0 | 15.0 0.75 | 3.75 3.0
 
 fn :: shl t Tensor[U64 * 5] Tensor[U64 * 5] => Tensor[U64 * 5]
-      shl t a b =  a_ij shl b_ij
+      shl t a b =  a_i shl b_i
 
 fn :: shr t Tensor[U64 * 5] Tensor[U64 * 5] => Tensor[U64 * 5]
-      shr t a b =  a_ij shr b_ij
+      shr t a b =  a_i shr b_i
 
 fn :: rotl t Tensor[U64 * 5] Tensor[U64 * 5] => Tensor[U64 * 5]
-      rotl t a b =  a_ij rotl b_ij
+      rotl t a b =  a_i rotl b_i
 
 fn :: rotr t Tensor[U64 * 5] Tensor[U64 * 5] => Tensor[U64 * 5]
-      rotr t a b =  a_ij rotr b_ij
+      rotr t a b =  a_i rotr b_i
 
 fn :: div t Tensor[U64 * 5] Tensor[U64 * 5] => Tensor[U64 * 5]
-      div t a b =  a_ij / b_ij
+      div t a b =  a_i / b_i
 
 fn :: rem t Tensor[U64 * 5] Tensor[U64 * 5] => Tensor[U64 * 5]
-      rem t a b =  a_ij % b_ij
+      rem t a b =  a_i % b_i
 
 fn :: radd Tensor[Real * 2] Tensor[Real * 2] => Tensor[Real * 2]
-      radd a b =  a_ij + b_ij
+      radd a b =  a_i + b_i
 
 fn :: rsub Tensor[Real * 2] Tensor[Real * 2] => Tensor[Real * 2]
-      rsub a b =  a_ij - b_ij
+      rsub a b =  a_i - b_i
 
 fn :: rmul Tensor[Real * 2] Tensor[Real * 2] => Tensor[Real * 2]
-      rmul a b =  a_ij * b_ij
+      rmul a b =  a_i * b_i
 
 fn :: rdiv Tensor[Real * 2] Tensor[Real * 2] => Tensor[Real * 2]
-      rdiv a b =  a_ij / b_ij
+      rdiv a b =  a_i / b_i
 
 fn :: show Tensor[U64 * 5] => String
       show t =  "{t_(0)} {t_(1)} {t_(2)} {t_(3)} {t_(4)}"

@@ -55,7 +55,7 @@ fn :: dk Rows NKind [String] => [String]
       dk t (NWrite x axes v) acc =  dn t v ([" "] :: (daxes t axes (dn t x (["write "] :: acc))))
       dk t (NDiscard e) acc =  dn t e (["discard "] :: acc)
       dk t (NScope sk a b) acc =  dn t b ([" "] :: (dn t a ([(scope kind word sk) + " "] :: acc)))
-      dk t (NWidth e w) acc =  dn t e ([(type as text (x => row text t x) w) + " "] :: (["width "] :: acc))
+      dk t (NWidth e w) acc =  dn t e ([(type as text (numbered (x => row text t x)) w) + " "] :: (["width "] :: acc))
       dk t NError acc =  ["error"] :: acc
 
 -- Each axis after a space: the value it is taken at, or `(kept` with its letter (`along i`) and its
@@ -107,7 +107,7 @@ fn :: dp Rows NPat [String] => [String]
       dp t (NPat _ (PTuple ps)) acc =  [")"] :: (dps t ps (["(tuple"] :: acc))
       dp t (NPat _ (PCons h r)) acc =  [")"] :: (dp t r ([" : "] :: (dp t h (["("] :: acc))))
       dp t (NPat _ PEmpty) acc =  ["[]"] :: acc
-      dp t (NPat _ (PTensor s e ps)) acc =  [")"] :: (dps t ps ([type as text (x => row text t x) (TTensor s e [])] :: (["(shape "] :: acc)))
+      dp t (NPat _ (PTensor s e ps)) acc =  [")"] :: (dps t ps ([type as text (numbered (x => row text t x)) (TTensor s e [])] :: (["(shape "] :: acc)))
       dp t (NPat _ (PAs (Local l) p)) acc =  dp t p (["l{l}@"] :: acc)
       dp t (NPat _ PError) acc =  ["!"] :: acc
 
@@ -146,6 +146,6 @@ fn :: row spelling [Slot] Written => String
 -- The form of a tensor made; zeros with the tensor and its element as written, its sizes after it.
 fn :: tensor form text Rows TensorForm => String
       tensor form text t (TensorLiteral s ds) =  "literal " + (row text t s) + "[" + (str join (ds map (d => int to str d)) " * ") + "]"
-      tensor form text t (TensorZeros s e) =  "zeros " + (type as text (x => row text t x) (TTensor s e []))
-      tensor form text t (TensorFilled s e) =  "filled " + (type as text (x => row text t x) (TTensor s e []))
+      tensor form text t (TensorZeros s e) =  "zeros " + (type as text (numbered (x => row text t x)) (TTensor s e []))
+      tensor form text t (TensorFilled s e) =  "filled " + (type as text (numbered (x => row text t x)) (TTensor s e []))
 

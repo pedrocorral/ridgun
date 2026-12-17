@@ -1,0 +1,234 @@
+-- ============================================================
+-- src/main/ridgun/lib/front/check/compose.ridgun
+-- Stage 5 joined (11 §4 and §5): each function of N is stated, solved and written as T, alone; the
+-- order of the functions and of the code changes no type. The joining only; the work is in the
+-- leaves of `infer` (stating), `solve` (solving) and `typed` (writing T).
+-- @implements FR-COMP-042
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: compose
+
+import common.id
+import common.span
+import common.map
+import common.diag
+import common.compose
+import common.ast
+import common.builtins
+import front.meaning.symbols
+import front.meaning.types
+import front.meaning.declare
+import front.meaning.sigs
+import front.meaning.core
+import front.check.unify
+import front.check.equations
+import front.check.solve
+import front.check.typed
+
+-- The typed core of every function, with what each said.
+fn :: type program Rows Signed [NFn] => Out [TFn]
+      type program r sd fs =  (known of r sd) then (kn => fs each (f => type function kn (row name r) f) -> gather)
+
+fn :: type function Known (Sym => String) NFn => Out TFn
+      type function kn name f =
+        nodes = n hand down (nfn_body f) (sig result kn f) (n w => kid wants kn n w)
+        cs = (signature equations kn f) :: (nodes fold (acc nw => acc :: (node equations kn nw)) [])
+        s = solved kn cs (fresh solve (fn spans kn f nodes) (Namer name (letter of (letters kn f)) (_ => "_")))
+        t written s f
+
+-- The letters written for the variables of the function's signature, by number, for what is said.
+fn :: letters Known NFn => KeyMap Int String
+      letters kn f =  (key map find (signed_rows (kn_signed kn)) (sym number (nfn_sym f))) ->
+        | Some sgn => (key map pairs (sign_vars sgn)) fold (acc kv => letter put acc kv) MapEmpty
+        | Nothing => MapEmpty
+
+fn :: letter put (KeyMap Int String) (String, Int) => KeyMap Int String
+      letter put m (w, k) =  key map put m k w
+
+-- A variable by its letter; one no letter names (a type written alone) by its number.
+fn :: letter of (KeyMap Int String) Int => String
+      letter of m k =  (key map find m k) ->
+        | Some w => w
+        | Nothing => numbered var k
+
+fn :: node equations Known (NExpr, Want) => [Constraint]
+      node equations kn (n, w) =
+        || value equations n w -> flows
+        || kind equations kn n -> rules
+        || node pat equations kn n -> shapes
+        flows :: rules :: shapes
+
+-- The places of every node and pattern, of every local, and of every variable of a type written
+-- alone in the signature, with their spans.
+fn :: fn spans Known NFn [(NExpr, Want)] => MetaMap Span
+      fn spans kn f nodes =
+        nodal = nodes fold (acc nw => node spans (node of nw) acc) no metas
+        locals = (int range 0 (nfn_locals f) []) fold (acc l => meta put acc (OfLocal (Local l)) (nx_at (nfn_body f))) nodal
+        (body alone kn f) fold (acc k => meta put acc (OfAlone k) (nx_at (nfn_body f))) locals
+
+fn :: node of (NExpr, Want) => NExpr
+      node of (n, _) =  n
+
+-- ── Solving (11 §5) ──
+fn :: solved Known [Constraint] Solve => Solve
+      solved kn cs s0 =  cs fold (s c => step kn s c) s0 -> settle kn -> leftover kn
+
+fn :: settle Solve Known => Solve
+      settle s kn =  s until stable (x => x -> defaulted kn -> release held) by progress
+
+fn :: defaulted Solve Known => Solve
+      defaulted s kn =  s until stable (x => x -> flow kn -> default) by progress
+
+fn :: flow Solve Known => Solve
+      flow s kn =  s until stable (x => x -> run kn -> release open) by progress
+
+fn :: run Solve Known => Solve
+      run s kn =  s until stable (x => x -> round kn) by progress
+
+-- The constraints woken since the last round and the held ones, run again.
+fn :: round Solve Known => Solve
+      round s kn =
+        cs, s1 = take woken s
+        (cs :: (sv_held s1)) fold (acc c => step kn acc c) (s1 with sv_held = [])
+
+-- ── What the stage reads of the symbols ──
+fn :: known of Rows Signed => Out Known
+      known of r sd =  (list type of r, row of type r tensor type word, prim of r "Bool", prim of r "String", prim of r "Int", prim of r "Real", prim of r "Char") ->
+        | (Some l, Some t, Some b, Some st, Some i, Some re, Some ch) => plain (Known sd l t b st i (TTuple []) [i] [re] [st, ch] ((element types) map (en => read pair r en)) (makers of r) (members by union sd) (held types sd) (follows by type sd) (scope ctors r sd) (rows written r (elements listed)))
+        | otherwise => faults [ice "check" (Span (File 0) 0 0) "the built-ins lack a type stage 5 reads"] (Known sd (Sym 0) (Sym 0) TError TError TError TError [] [] [] [] [] MapEmpty MapEmpty MapEmpty [] [])
+
+-- The agent forms of the registry, each with its row and the type of what it makes.
+fn :: makers of Rows => [Maker]
+      makers of r =  (form rows) fold (acc f => acc :: (maker row r f)) []
+
+fn :: maker row Rows FormRow => [Maker]
+      maker row r (AgentRow k) =  (decl keyed r (form row key (AgentRow k)), made type r k) ->
+        | (Some f, Some t) => [Maker k f t]
+        | otherwise => []
+      maker row _ TextOfValue =  []
+      maker row _ TextJoin =  []
+
+-- The type symbol of what an agent form makes, by the type the registry writes for it.
+fn :: made type Rows AgentKind => Maybe Sym
+      made type r k =  (made rtype k) ->
+        | TyCon w _ => row of type r w
+        | otherwise => Nothing
+
+fn :: made rtype AgentKind => RType
+      made rtype AgentOfStep =  any agent ty
+      made rtype AgentOfSink =  any sink agent ty
+
+fn :: read pair Rows (RType, RType) => Type Type
+      read pair r (e, n) =  (prim named r e, prim named r n)
+
+fn :: row of type Rows String => Maybe Sym
+      row of type r w =  decl keyed r (declared key "t" (Sym 0) [Word w])
+
+fn :: prim of Rows String => Maybe Type
+      prim of r w =  (row of type r w) ->
+        | Some t => Some (TCon t [])
+        | Nothing => Nothing
+
+-- A type of the registry with no parameters by the type it writes: a primitive, or a type named.
+fn :: prim named Rows RType => Type
+      prim named r (TyCon w []) =  prim or error (prim of r w)
+      prim named r t =  (prim word t) ->
+        | Some w => prim or error (prim of r w)
+        | Nothing => TError
+
+fn :: prim or error (Maybe Type) => Type
+      prim or error (Some t) =  t
+      prim or error Nothing =  TError
+
+fn :: members by union Signed => KeyMap Int [Int]
+      members by union sd =  (key map pairs (signed_members sd)) fold (acc kb => member of union sd acc kb) MapEmpty
+
+fn :: member of union Signed (KeyMap Int [Int]) (Int, Bool) => KeyMap Int [Int]
+      member of union sd acc (k, _) =  (key map find (signed_owners sd) k) ->
+        | Some u => key map grouped acc u k
+        | Nothing => acc
+
+fn :: held types Signed => KeyMap Int Bool
+      held types sd =  (key map pairs (signed_members sd)) fold (acc kb => held type sd acc kb) MapEmpty
+
+fn :: held type Signed (KeyMap Int Bool) (Int, Bool) => KeyMap Int Bool
+      held type sd acc (k, _) =  (key map find (signed_rows sd) k) ->
+        | Some sgn => (sig_params (sign_sig sgn)) ->
+          | ((TCon (Sym t) _):[]) => key map put acc t True
+          | otherwise => acc
+        | Nothing => acc
+
+-- For each type some constructor makes, whether each of its parameters follows a member: a
+-- parameter that stands only in the fields of the constructors, and inside no function type, does
+-- (ADR-0039 rule 4: `Result T ChanErr` holds where `Result T AppErr` is expected). A type no
+-- constructor makes (`Agent`) has none.
+fn :: follows by type Signed => KeyMap Int [Bool]
+      follows by type sd =  (key map pairs (signed_owners sd)) fold (acc kt => ctor follows sd acc kt) MapEmpty
+
+fn :: ctor follows Signed (KeyMap Int [Bool]) (Int, Int) => KeyMap Int [Bool]
+      ctor follows sd acc (k, t) =  (key map find (signed_rows sd) k) ->
+        | Some sgn =>
+          g = sign_sig sgn
+          n = params of made (sig_result g)
+          before = key map get acc t ((int list 0 n []) map (_ => True))
+          key map put acc t ((int list 0 n []) map (j => (list nth or before j True) and not (list any (sig_params g) (x => in function j x False))))
+        | Nothing => acc
+
+fn :: params of made Type => Int
+      params of made (TCon _ ts) =  list len ts
+      params of made (TFun _ _) =  0
+      params of made (TTuple _) =  0
+      params of made (TTensor _ _ _) =  0
+      params of made (TVar _) =  0
+      params of made (TMeta _) =  0
+      params of made TError =  0
+
+fn :: int list Int Int [Int] => [Int]
+      int list a b acc =
+        | a >= b => list reverse acc
+        | otherwise => int list (a + 1) b ([a] :: acc)
+
+-- Whether variable j stands inside a function type of a field.
+fn :: in function Int Type Bool => Bool
+      in function j t inside =  t ->
+        | TVar v => inside and v == j
+        | TCon _ ts => list any ts (x => in function j x inside)
+        | TFun ps r => (list any ps (x => in function j x True)) or (in function j r True)
+        | TTuple ts => list any ts (x => in function j x inside)
+        | TTensor _ e _ => in function j e inside
+        | TMeta _ => False
+        | TError => False
+
+-- For each kind of quota whose value is made of two constructors, the constructors of those names
+-- (ASSUMPTIONS A127).
+fn :: scope ctors Rows Signed => [(ScopeKind, Callee, Callee)]
+      scope ctors r sd =  (scope kinds) fold (acc k => acc :: (scope ctor pair r sd k)) []
+
+fn :: scope ctor pair Rows Signed ScopeKind => [(ScopeKind, Callee, Callee)]
+      scope ctor pair r sd k =  (scope wraps k) ->
+        | Some (held, over) => [(k, CallAmong (ctors named r sd held), CallAmong (ctors named r sd over))]
+        | Nothing => []
+
+fn :: ctors named Rows Signed String => [Sym]
+      ctors named r sd w =  (key map pairs (signed_owners sd)) fold (acc (c, _) => ctor if named r w acc c) []
+
+fn :: ctor if named Rows String [Sym] Int => [Sym]
+      ctor if named r w acc c =
+        | (row name r (Sym c)) == w => acc :: [Sym c]
+        | otherwise => acc
+
+-- The rows of the registry written for a built-in of that name.
+fn :: rows written Rows String => [Sym]
+      rows written r w =  (key map pairs (rows_decls r)) fold (acc kd => row if written w acc kd) []
+
+fn :: row if written String [Sym] (Int, Decl) => [Sym]
+      row if written w acc (k, d) =  (decl_written d) ->
+        | WrittenRow n and n == w => acc :: [Sym k]
+        | otherwise => acc
+
+-- A symbol by the words of its row, for the diagnostics and the dump.
+fn :: row name Rows Sym => String
+      row name r s =  (decl at r s) ->
+        | Some d => slots as text (decl_words d)
+        | Nothing => "?"

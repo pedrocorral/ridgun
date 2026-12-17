@@ -1,0 +1,474 @@
+-- ============================================================
+-- src/main/ridgun/lib/front/check/typed.ridgun
+-- T, the typed core (03 §6): the shape of N with a type on every node and pattern. A call names
+-- the one symbol stage 5 chose, with the types its variables took; a name several declarations
+-- share does not exist here. The conversions the types asked for are nodes: a member made a value
+-- of its union, a tuple given where its parts are the parameters, a value dropped where `()` is
+-- wanted. No unknown is left in any type; the type of what could not be read stands only where a
+-- diagnostic was said. With the walk of T, its printer (`ridgunc dump --stage 5`) and its verifier.
+-- @implements FR-COMP-042
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: typed
+
+import common.id
+import common.span
+import common.map
+import common.diag
+import common.ast
+import common.builtins
+import common.compose
+import front.meaning.types
+import front.meaning.core
+import front.check.unify
+import front.check.equations
+
+type TFn = tfn_sym: Sym, tfn_params: [Local], tfn_body: TExpr, tfn_locals: Int, tfn_local_types: KeyMap Int Type
+
+type TExpr = tx_at: Span, tx_id: Int, tx_ty: Type, tx_is: TKind
+
+-- The kinds of N, typed; `TECall` and `TERef` name the chosen symbol and the types of its
+-- variables; `TEInject`, `TESpread`, `TEDrop`: the conversions (03 §6).
+type TKind = TELit Literal | TELocal Local | TERef Sym [Inst] | TECall Sym [Inst] [TExpr] | TEApply TExpr [TExpr] | TELambda [TPat] TExpr | TELet TPat TExpr TExpr | TELetMut Local TExpr TExpr | TESet Local TExpr | TEThen TExpr TExpr | TEMatch [TExpr] [TArm] | TEPar [TBind] TExpr | TETuple [TExpr] | TEList [TExpr] | TERecord Sym [TField] | TEUpdate TExpr [TField] | TEFieldOf TExpr Sym | TEFieldSet TExpr Sym TExpr | TERead TExpr [TAxis] | TEWrite TExpr [TAxis] TExpr | TETensor TensorForm [TExpr] | TEDiscard TExpr | TEScope ScopeKind TExpr TExpr | TEWidth TExpr | TEInject Sym TExpr | TESpread TExpr | TEDrop TExpr | TEError
+
+type TArm = tarm_pats: [TPat], tarm_cond: Maybe TExpr, tarm_result: TExpr
+
+type TBind = tbind_pat: TPat, tbind_value: TExpr
+
+type TField = tfield_sym: Sym, tfield_value: TExpr
+
+type TAxis = TAxisAt TExpr | TAxisKept (Maybe Int) (Maybe TRange)
+
+type TRange = trange_from: TExpr, trange_to: TExpr
+
+type TPat = tp_at: Span, tp_ty: Type, tp_is: TPKind
+
+type TPKind = TPWild | TPBind Local | TPLit Literal | TPCtor Sym [Inst] [TPat] | TPTuple [TPat] | TPCons TPat TPat | TPEmpty | TPAs Local TPat | TPTensor Sym [TPat] | TPError
+
+-- ── T written from the answer (11 §6, `written node`) ──
+-- The function of T with what solving said and what the verifier finds: each node of N with its type,
+-- the symbol chosen with its instantiation, and around it the conversions the answer has for it.
+fn :: t written Solve NFn => Out TFn
+      t written s f =
+        body = written node s (nfn_body f)
+        lts = (int range 0 (nfn_locals f) []) fold (acc l => key map put acc l (resolved s (local type (Local l)))) MapEmpty
+        tf = TFn (nfn_sym f) (nfn_params f) body (nfn_locals f) lts
+        faults ((sv_said s) :: (verify t tf ((sv_said s) map (d => diag_span d)))) tf
+
+fn :: written node Solve NExpr => TExpr
+      written node s n =
+        p = At (nx_id n) 0
+        kind = written kind s n
+        converted s p (TExpr (nx_at n) (nx_id n) (resolved s (node type n)) kind)
+
+fn :: written kind Solve NExpr => TKind
+      written kind s n =
+        p = At (nx_id n) 0
+        tops = top pats n
+        (nx_is n) ->
+          | NLit l => TELit l
+          | NVar l => TELocal l
+          | NRef _ => (meta find (sv_chosen s) p) ->
+            | Some c => TERef (cand_sym c) ((cand_inst c) map (i => resolved inst s i))
+            | Nothing => TEError
+          | NCall _ args => (meta find (sv_chosen s) p) ->
+            | Some c => TECall (cand_sym c) ((cand_inst c) map (i => resolved inst s i)) (args map (a => written node s a))
+            | Nothing => TEError
+          | NApply f args => TEApply (written node s f) (args map (a => written node s a))
+          | NLambda _ b => TELambda (tops map (kp => written pat s (nx_id n) kp)) (written node s b)
+          | NLet _ v rest => (tops map (kp => written pat s (nx_id n) kp)) ->
+            | (tp:[]) => TELet tp (written node s v) (written node s rest)
+            | otherwise => TEError
+          | NLetMut l v rest => TELetMut l (written node s v) (written node s rest)
+          | NSet l v => TESet l (written node s v)
+          | NThen a b => TEThen (written node s a) (written node s b)
+          | NMatch es arms => TEMatch (es map (e => written node s e)) (written arms s (nx_id n) (list len es) arms tops [])
+          | NPar binds r => TEPar (written binds s (nx_id n) binds tops []) (written node s r)
+          | NTuple es => TETuple (es map (e => written node s e))
+          | NList es => TEList (es map (e => written node s e))
+          | NRecord c fields => TERecord c (fields map (f => TField (field named (nfield_ref f)) (written node s (nfield_value f))))
+          | NUpdate r fields => TEUpdate (written node s r) (written updates s (nx_id n) fields 1 [])
+          | NFieldOf r fr => TEFieldOf (written node s r) (field chosen s p fr)
+          | NFieldSet r fr v => TEFieldSet (written node s r) (field chosen s p fr) (written node s v)
+          | NRead t axes => TERead (written node s t) (axes map (a => written axis s a))
+          | NWrite t axes v => TEWrite (written node s t) (axes map (a => written axis s a)) (written node s v)
+          | NTensor form parts => TETensor form (parts map (e => written node s e))
+          | NDiscard e => TEDiscard (written node s e)
+          | NScope sk a b => TEScope sk (written node s a) (written node s b)
+          | NWidth e _ => TEWidth (written node s e)
+          | NError => TEError
+
+fn :: resolved inst Solve Inst => Inst
+      resolved inst s (InstType t) =  InstType (resolved s t)
+      resolved inst s (InstSize d) =  InstSize (resolved dim s d)
+
+-- A node with the conversions the answer has for its place around it.
+fn :: converted Solve Meta TExpr => TExpr
+      converted s p e =  (meta find (sv_converts s) p) ->
+        | Some (Inject path) => path fold (acc st => injected acc st) e
+        | Some Drop => TExpr (tx_at e) (tx_id e) (TTuple []) (TEDrop e)
+        | Some Spread => TExpr (tx_at e) (tx_id e) (tx_ty e) (TESpread e)
+        | Nothing => e
+
+fn :: injected TExpr (Sym, Type) => TExpr
+      injected e (m, union) =  TExpr (tx_at e) (tx_id e) union (TEInject m e)
+
+-- The field a name given in a record built names: one, or the first of those it may be, chosen
+-- again by `field of` where it is read.
+fn :: field named FieldRef => Sym
+      field named (FieldOne f) =  f
+      field named (FieldAmong (f:_)) =  f
+      field named (FieldAmong []) =  Sym 0
+
+fn :: field chosen Solve Meta FieldRef => Sym
+      field chosen s p fr =  (meta find (sv_chosen s) p) ->
+        | Some c => cand_sym c
+        | Nothing => field named fr
+
+fn :: written updates Solve Int [NField] Int [TField] => [TField]
+      written updates _ _ [] _ acc =  list reverse acc
+      written updates s n (f:fs) j acc =  written updates s n fs (j + 1) ([TField (field chosen s (Within n j 0) (nfield_ref f)) (written node s (nfield_value f))] :: acc)
+
+fn :: written axis Solve NAxis => TAxis
+      written axis s (AxisAt e) =  TAxisAt (written node s e)
+      written axis s (AxisKept l (Some r)) =  TAxisKept l (Some (TRange (written node s (range_from r)) (written node s (range_to r))))
+      written axis _ (AxisKept l Nothing) =  TAxisKept l Nothing
+
+-- The arms of a match, their patterns side by side in the numbering of the node.
+fn :: written arms Solve Int Int [NArm] [(Int, NPat)] [TArm] => [TArm]
+      written arms _ _ _ [] _ acc =  list reverse acc
+      written arms s n k (a:arms) tops acc =
+        mine = list take tops (list len (narm_pats a))
+        cond = maybe written s (narm_cond a)
+        written arms s n k arms (list drop tops (list len (narm_pats a))) ([TArm (mine map (kp => written pat s n kp)) cond (written node s (narm_result a))] :: acc)
+
+fn :: maybe written Solve (Maybe NExpr) => Maybe TExpr
+      maybe written s (Some e) =  Some (written node s e)
+      maybe written _ Nothing =  Nothing
+
+fn :: written binds Solve Int [NBind] [(Int, NPat)] [TBind] => [TBind]
+      written binds s n (b:bs) (t:ts) acc =  written binds s n bs ts ([TBind (written pat s n t) (written node s (nbind_value b))] :: acc)
+      written binds _ _ _ _ acc =  list reverse acc
+
+-- A pattern numbered k of node n, its parts numbered after it.
+fn :: written pat Solve Int (Int, NPat) => TPat
+      written pat s n (k, np) =
+        p = At n k
+        parts = (with numbers (pat parts np) (k + 1) []) map (kp => written pat s n kp)
+        TPat (np_at np) (resolved s (TMeta p)) (written pat kind s p (np_is np) parts)
+
+fn :: written pat kind Solve Meta PKind [TPat] => TPKind
+      written pat kind s p kind parts =  kind ->
+        | PWild => TPWild
+        | PBind l => TPBind l
+        | PLit l => TPLit l
+        | PCtor _ _ => (meta find (sv_chosen s) p) ->
+          | Some c => TPCtor (cand_sym c) ((cand_inst c) map (i => resolved inst s i)) parts
+          | Nothing => TPError
+        | PTuple _ => TPTuple parts
+        | PCons _ _ => (parts) ->
+          | (h:(t:[])) => TPCons h t
+          | otherwise => TPError
+        | PEmpty => TPEmpty
+        | PAs l _ => (parts) ->
+          | (x:[]) => TPAs l x
+          | otherwise => TPError
+        | PTensor t _ _ => TPTensor t parts
+        | PError => TPError
+
+-- ── The walk of T (03 §9) ──
+fn :: t kids TExpr => [TExpr]
+      t kids (TExpr _ _ _ k) =  k ->
+        | TELit _ => []
+        | TELocal _ => []
+        | TERef _ _ => []
+        | TECall _ _ args => args
+        | TEApply f args => [f] :: args
+        | TELambda _ b => [b]
+        | TELet _ v rest => [v, rest]
+        | TELetMut _ v rest => [v, rest]
+        | TESet _ v => [v]
+        | TEThen a b => [a, b]
+        | TEMatch es arms => es :: (flat arms arms [])
+        | TEPar binds r => (binds map (b => tbind_value b)) :: [r]
+        | TETuple es => es
+        | TEList es => es
+        | TERecord _ fields => fields map (f => tfield_value f)
+        | TEUpdate r fields => [r] :: (fields map (f => tfield_value f))
+        | TEFieldOf r _ => [r]
+        | TEFieldSet r _ v => [r, v]
+        | TERead x axes => [x] :: (flat axes axes [])
+        | TEWrite x axes v => [x] :: (flat axes axes []) :: [v]
+        | TETensor _ parts => parts
+        | TEDiscard e => [e]
+        | TEScope _ a b => [a, b]
+        | TEWidth e => [e]
+        | TEInject _ e => [e]
+        | TESpread e => [e]
+        | TEDrop e => [e]
+        | TEError => []
+
+fn :: flat arms [TArm] [TExpr] => [TExpr]
+      flat arms [] acc =  list reverse acc
+      flat arms ((TArm _ (Some c) r):arms) acc =  flat arms arms ([r, c] :: acc)
+      flat arms ((TArm _ Nothing r):arms) acc =  flat arms arms ([r] :: acc)
+
+fn :: flat axes [TAxis] [TExpr] => [TExpr]
+      flat axes [] acc =  list reverse acc
+      flat axes ((TAxisAt e):axes) acc =  flat axes axes ([e] :: acc)
+      flat axes ((TAxisKept _ (Some r)):axes) acc =  flat axes axes ([trange_to r, trange_from r] :: acc)
+      flat axes ((TAxisKept _ Nothing):axes) acc =  flat axes axes acc
+
+-- The patterns a node binds, in order.
+fn :: t pats TExpr => [TPat]
+      t pats (TExpr _ _ _ k) =  k ->
+        | TELambda ps _ => ps
+        | TELet p _ _ => [p]
+        | TEMatch _ arms => arms fold (acc a => acc :: (tarm_pats a)) []
+        | TEPar binds _ => binds map (b => tbind_pat b)
+        | otherwise => []
+
+fn :: p kids TPat => [TPat]
+      p kids (TPat _ _ k) =  k ->
+        | TPCtor _ _ ps => ps
+        | TPTuple ps => ps
+        | TPCons h t => [h, t]
+        | TPAs _ p => [p]
+        | TPTensor _ ps => ps
+        | otherwise => []
+
+-- ── The printer (`ridgunc dump --stage 5`) ──
+-- One function on one line: its symbol, its parameters with their types, and its body, each node
+-- as N prints it with `: type` after it.
+fn :: printed t (Sym => String) TFn => String
+      printed t name f =
+        ps = str join ((tfn_params f) map (l => local text name f l)) " "
+        "fn {name (tfn_sym f)} ({ps}) = {node text name (tfn_body f)}"
+
+fn :: local text (Sym => String) TFn Local => String
+      local text name f (Local l) =  "l{l}: {type as text (numbered name) (key map get (tfn_local_types f) l TError)}"
+
+fn :: node text (Sym => String) TExpr => String
+      node text name (TExpr _ id ty k) =  "({kind text name k})^{id}: {type as text (numbered name) ty}"
+
+fn :: nodes text (Sym => String) [TExpr] => String
+      nodes text name es =  str join (es map (e => node text name e)) " "
+
+fn :: kind text (Sym => String) TKind => String
+      kind text name k =  k ->
+        | TELit l => "lit {literal text l}"
+        | TELocal (Local l) => "var l{l}"
+        | TERef s ts => "ref {name s}{inst text name ts}"
+        | TECall s ts args => "call {name s}{inst text name ts} {nodes text name args}"
+        | TEApply f args => "apply {node text name f} {nodes text name args}"
+        | TELambda ps b => "lambda [{pats text name ps}] {node text name b}"
+        | TELet p v rest => "let {pat text name p} {node text name v} {node text name rest}"
+        | TELetMut (Local l) v rest => "let mut l{l} {node text name v} {node text name rest}"
+        | TESet (Local l) v => "set l{l} {node text name v}"
+        | TEThen a b => "then {node text name a} {node text name b}"
+        | TEMatch es arms => "match [{nodes text name es}] {str join (arms map (a => arm text name a)) " "}"
+        | TEPar binds r => "par {str join (binds map (b => "(" + (pat text name (tbind_pat b)) + " " + (node text name (tbind_value b)) + ")")) " "} {node text name r}"
+        | TETuple es => "tuple {nodes text name es}"
+        | TEList es => "list {nodes text name es}"
+        | TERecord s fields => "record {name s} {fields text name fields}"
+        | TEUpdate r fields => "update {node text name r} {fields text name fields}"
+        | TEFieldOf r s => "field {name s} {node text name r}"
+        | TEFieldSet r s v => "field set {name s} {node text name r} {node text name v}"
+        | TERead x axes => "read {node text name x} {nodes text name (flat axes axes [])}"
+        | TEWrite x axes v => "write {node text name x} {nodes text name (flat axes axes [])} {node text name v}"
+        | TETensor _ parts => "tensor {nodes text name parts}"
+        | TEDiscard e => "discard {node text name e}"
+        | TEScope _ a b => "scope {node text name a} {node text name b}"
+        | TEWidth e => "width {node text name e}"
+        | TEInject s e => "inject {name s} {node text name e}"
+        | TESpread e => "spread {node text name e}"
+        | TEDrop e => "drop {node text name e}"
+        | TEError => "error"
+
+fn :: inst text (Sym => String) [Inst] => String
+      inst text _ [] =  ""
+      inst text name ts =  "[" + (str join (ts map (i => one inst text name i)) ", ") + "]"
+
+fn :: one inst text (Sym => String) Inst => String
+      one inst text name (InstType t) =  type as text (numbered name) t
+      one inst text name (InstSize d) =  "size" + (dim texts (numbered name) [d] "")
+
+fn :: arm text (Sym => String) TArm => String
+      arm text name (TArm ps (Some c) r) =  "(arm {pats text name ps} | {node text name c} => {node text name r})"
+      arm text name (TArm ps Nothing r) =  "(arm {pats text name ps} => {node text name r})"
+
+fn :: fields text (Sym => String) [TField] => String
+      fields text name fs =  str join (fs map (f => "(" + (name (tfield_sym f)) + " " + (node text name (tfield_value f)) + ")")) " "
+
+fn :: pats text (Sym => String) [TPat] => String
+      pats text name ps =  str join (ps map (p => pat text name p)) " "
+
+fn :: pat text (Sym => String) TPat => String
+      pat text name (TPat _ ty k) =  "{pat kind text name k}: {type as text (numbered name) ty}"
+
+fn :: pat kind text (Sym => String) TPKind => String
+      pat kind text name k =  k ->
+        | TPWild => "_"
+        | TPBind (Local l) => "l{l}"
+        | TPLit l => literal text l
+        | TPCtor s _ ps => "({name s} {pats text name ps})"
+        | TPTuple ps => "(tuple {pats text name ps})"
+        | TPCons h t => "({pat text name h} : {pat text name t})"
+        | TPEmpty => "[]"
+        | TPAs (Local l) p => "(l{l} as {pat text name p})"
+        | TPTensor s ps => "({name s} {pats text name ps})"
+        | TPError => "error"
+
+fn :: literal text Literal => String
+      literal text (LitInt n) =  int to str n
+      literal text (LitReal r) =  r
+      literal text (LitRaw r) =  "'" + r + "'"
+      literal text (LitText t) =  "\"" + t + "\""
+
+-- ── The verifier of T ──
+-- No unknown in any type of a node or a pattern; the type of what could not be read only in a
+-- function that said a diagnostic, from where it spread by its uses (05, step 5).
+fn :: verify t TFn [Span] => [Diag]
+      verify t f places =  verify nodes [tfn_body f] places []
+
+fn :: verify nodes [TExpr] [Span] [Diag] => [Diag]
+      verify nodes [] _ acc =  acc
+      verify nodes (e:es) places acc =  verify nodes ((t kids e) :: es) places (acc :: ((([tx_ty e] :: (inst of e)) fold (ds t => ds :: (type faults (tx_at e) t places)) [])) :: (size faults (tx_at e) (insts of e)) :: (verify pats (t pats e) places []))
+
+-- The types the variables of the symbol a node names took; a size is read by `size faults`.
+fn :: inst types [Inst] => [Type]
+      inst types is =  is fold (acc i => acc :: (inst type i)) []
+
+fn :: inst type Inst => [Type]
+      inst type (InstType t) =  [t]
+      inst type (InstSize _) =  []
+
+-- No unknown size in what the variables took.
+fn :: size faults Span [Inst] => [Diag]
+      size faults at is =  is fold (acc i => acc :: (size fault at i)) []
+
+fn :: size fault Span Inst => [Diag]
+      size fault at (InstSize d) =
+        | any dim meta [d] => [ice "typed" at "an unknown size is left in T"]
+        | otherwise => []
+      size fault _ (InstType _) =  []
+
+fn :: insts of TExpr => [Inst]
+      insts of e =  (tx_is e) ->
+        | TECall _ is _ => is
+        | TERef _ is => is
+        | TELit _ => []
+        | TELocal _ => []
+        | TEApply _ _ => []
+        | TELambda _ _ => []
+        | TELet _ _ _ => []
+        | TELetMut _ _ _ => []
+        | TESet _ _ => []
+        | TEThen _ _ => []
+        | TEMatch _ _ => []
+        | TEPar _ _ => []
+        | TETuple _ => []
+        | TEList _ => []
+        | TERecord _ _ => []
+        | TEUpdate _ _ => []
+        | TEFieldOf _ _ => []
+        | TEFieldSet _ _ _ => []
+        | TERead _ _ => []
+        | TEWrite _ _ _ => []
+        | TETensor _ _ => []
+        | TEDiscard _ => []
+        | TEScope _ _ _ => []
+        | TEWidth _ => []
+        | TEInject _ _ => []
+        | TESpread _ => []
+        | TEDrop _ => []
+        | TEError => []
+
+-- The types the variables of the symbol a node names took.
+fn :: inst of TExpr => [Type]
+      inst of e =  (tx_is e) ->
+        | TECall _ ts _ => inst types ts
+        | TERef _ ts => inst types ts
+        | TELit _ => []
+        | TELocal _ => []
+        | TEApply _ _ => []
+        | TELambda _ _ => []
+        | TELet _ _ _ => []
+        | TELetMut _ _ _ => []
+        | TESet _ _ => []
+        | TEThen _ _ => []
+        | TEMatch _ _ => []
+        | TEPar _ _ => []
+        | TETuple _ => []
+        | TEList _ => []
+        | TERecord _ _ => []
+        | TEUpdate _ _ => []
+        | TEFieldOf _ _ => []
+        | TEFieldSet _ _ _ => []
+        | TERead _ _ => []
+        | TEWrite _ _ _ => []
+        | TETensor _ _ => []
+        | TEDiscard _ => []
+        | TEScope _ _ _ => []
+        | TEWidth _ => []
+        | TEInject _ _ => []
+        | TESpread _ => []
+        | TEDrop _ => []
+        | TEError => []
+
+fn :: verify pats [TPat] [Span] [Diag] => [Diag]
+      verify pats [] _ acc =  acc
+      verify pats (p:ps) places acc =  verify pats ((p kids p) :: ps) places (acc :: ((([tp_ty p] :: (pat inst p)) fold (ds t => ds :: (type faults (tp_at p) t places)) [])))
+
+fn :: pat inst TPat => [Type]
+      pat inst p =  (tp_is p) ->
+        | TPCtor _ ts _ => inst types ts
+        | TPWild => []
+        | TPBind _ => []
+        | TPLit _ => []
+        | TPTuple _ => []
+        | TPCons _ _ => []
+        | TPEmpty => []
+        | TPAs _ _ => []
+        | TPTensor _ _ => []
+        | TPError => []
+
+fn :: type faults Span Type [Span] => [Diag]
+      type faults at t places =
+        | has meta t => [ice "typed" at "an unknown type is left in T"]
+        | has error t and places == [] => [ice "typed" at "the type of an error stands in a function that said nothing"]
+        | otherwise => []
+
+fn :: has meta Type => Bool
+      has meta t =  t ->
+        | TMeta _ => True
+        | TCon _ ts => any type ts (x => has meta x)
+        | TFun ps r => (any type ps (x => has meta x)) or (has meta r)
+        | TTuple ts => any type ts (x => has meta x)
+        | TTensor _ e ds => (has meta e) or (any dim meta ds)
+        | TVar _ => False
+        | TError => False
+
+fn :: any dim meta [Dim] => Bool
+      any dim meta [] =  False
+      any dim meta ((DimMeta _):_) =  True
+      any dim meta ((DimSize _):ds) =  any dim meta ds
+      any dim meta ((DimVar _):ds) =  any dim meta ds
+      any dim meta (DimRun:ds) =  any dim meta ds
+
+fn :: has error Type => Bool
+      has error t =  t ->
+        | TError => True
+        | TCon _ ts => any type ts (x => has error x)
+        | TFun ps r => (any type ps (x => has error x)) or (has error r)
+        | TTuple ts => any type ts (x => has error x)
+        | TTensor _ e _ => has error e
+        | TVar _ => False
+        | TMeta _ => False
+
+fn :: any type [Type] (Type => Bool) => Bool
+      any type [] _ =  False
+      any type (x:xs) f =
+        | f x => True
+        | otherwise => any type xs f

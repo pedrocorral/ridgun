@@ -15,7 +15,8 @@
 --               of a file with none) is no file, even one two packages have; else the packages
 --               answer it once the world files of the project are read, and their files come after; an
 --               empty file is a file: it is read, and the search does not go on to a later
---               candidate of that name; an empty build.ridgun makes a project;
+--               candidate of that name; an empty build.ridgun makes a project; outside a project
+--               a package is found in the home folder of the world (`.omni/lib`);
 --   errors:     an import two packages have, at the import, also when the file of one is empty; a bundle that holds no file; a file
 --               that does not read gives the diagnostics of S;
 --   targets:    tests/runtime/run-files.sh builds these checks for LLVM and for the x86-64 encoder.
@@ -163,7 +164,9 @@ fn :: unit checks => ()
         v = same ((hidden of none) :: (hidden of hid)) ["none", "module 'tool' is in the package 'pk1', which build.ridgun does not list in its dependencies; add it with 'stable add pk1'"] "an empty build.ridgun makes a project: a package it does not list is said"
         half = run in [("main.ridgun", "import util\n"), (".stable/deps/pk1/src/main/ridgun/lib/util.ridgun", ""), (".stable/deps/pk2/src/main/ridgun/lib/util.ridgun", "fn :: u => Int\n      u =  2\n")] deps
         x = same (said half) ["1:0 import 'util' is ambiguous: the packages 'pk1' and 'pk2' both have it; write the package first, as in 'import pk1.util'"] "an import two packages have, when the file of one is empty"
-        n = a + b + c + d + e + f + g + h + i + j + k + l + m + o + q + r + t + u + v + x
+        home = run in [("main.ridgun", "import hlib\n"), ("/home/u/.omni/lib/hlib.ridgun", "fn :: h => Int\n      h =  1\n")] []
+        y = same ((read of home) :: (said home)) ["0 <prelude>", "1 main.ridgun", "2 /home/u/.omni/lib/hlib.ridgun"] "outside a project a package is found in the home folder of the world"
+        n = a + b + c + d + e + f + g + h + i + j + k + l + m + o + q + r + t + u + v + x + y
         | n == 0 => echo "[PASS] test files"
         | otherwise => echo "[FAIL] test files: {n} check(s)"
 

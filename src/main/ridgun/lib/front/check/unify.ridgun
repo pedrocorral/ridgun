@@ -1,0 +1,408 @@
+-- ============================================================
+-- src/main/ridgun/lib/front/check/unify.ridgun
+-- The solution of stage 5 (05, 11 §3): the unknowns bound so far, the sets of types an unknown may
+-- still be, the constraints that wait on an unknown, and what was said. All tables are by the
+-- place of an unknown (`Meta`: unknown k of node n, or the type of a local), none by text.
+-- `unify` is equality: six cases, no union and no name of a built-in. A try is the solution kept
+-- before it: every table is a persistent map, so the state before a try is the value in hand and
+-- taking a try back is giving that value again; no trail is needed.
+-- @implements FR-COMP-042
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: unify
+
+import common.id
+import common.builtins
+import common.span
+import common.map
+import common.diag
+import common.ast
+import front.meaning.types
+
+-- A table by the place of an unknown: by node, then by the number of the unknown in its node; and
+-- by local.
+type MetaMap T = mm_nodes: KeyMap Int (KeyMap Int T), mm_within: KeyMap Int (KeyMap Int (KeyMap Int T)), mm_locals: KeyMap Int T, mm_alone: KeyMap Int T
+
+fn :: no metas => MetaMap T
+      no metas =  MetaMap MapEmpty MapEmpty MapEmpty MapEmpty
+
+fn :: meta find (MetaMap T) Meta => Maybe T
+      meta find mm (At n k) =  (key map find (mm_nodes mm) n) ->
+        | Some byk => key map find byk k
+        | Nothing => Nothing
+      meta find mm (Within n k j) =  (key map find (mm_within mm) n) ->
+        | Some byk => (key map find byk k) ->
+          | Some byj => key map find byj j
+          | Nothing => Nothing
+        | Nothing => Nothing
+      meta find mm (OfLocal (Local l)) =  key map find (mm_locals mm) l
+      meta find mm (OfAlone k) =  key map find (mm_alone mm) k
+
+fn :: meta put (MetaMap T) Meta T => MetaMap T
+      meta put mm (At n k) v =  mm with mm_nodes = key map put (mm_nodes mm) n (key map put (key map get (mm_nodes mm) n MapEmpty) k v)
+      meta put mm (Within n k j) v =
+        byk = key map get (mm_within mm) n MapEmpty
+        mm with mm_within = key map put (mm_within mm) n (key map put byk k (key map put (key map get byk k MapEmpty) j v))
+      meta put mm (OfLocal (Local l)) v =  mm with mm_locals = key map put (mm_locals mm) l v
+      meta put mm (OfAlone k) v =  mm with mm_alone = key map put (mm_alone mm) k v
+
+-- Every place of a table with its value, by node, then by local, then by variable written alone.
+fn :: meta pairs (MetaMap T) => [(Meta, T)]
+      meta pairs mm =  ((key map pairs (mm_nodes mm)) fold (acc nk => acc :: (node pairs nk)) []) :: ((key map pairs (mm_within mm)) fold (acc nk => acc :: (within pairs nk)) []) :: ((key map pairs (mm_locals mm)) map (lv => local pair lv)) :: ((key map pairs (mm_alone mm)) map (kv => alone pair kv))
+
+fn :: node pairs (Int, KeyMap Int T) => [(Meta, T)]
+      node pairs (n, byk) =  (key map pairs byk) map (kv => at pair n kv)
+
+fn :: at pair Int (Int, T) => Meta T
+      at pair n (k, v) =  (At n k, v)
+
+fn :: within pairs (Int, KeyMap Int (KeyMap Int T)) => [(Meta, T)]
+      within pairs (n, byk) =  (key map pairs byk) fold (acc kj => acc :: (within k pairs n kj)) []
+
+fn :: within k pairs Int (Int, KeyMap Int T) => [(Meta, T)]
+      within k pairs n (k, byj) =  (key map pairs byj) map (jv => within pair n k jv)
+
+fn :: within pair Int Int (Int, T) => Meta T
+      within pair n k (j, v) =  (Within n k j, v)
+
+fn :: alone pair (Int, T) => Meta T
+      alone pair (k, v) =  (OfAlone k, v)
+
+fn :: local pair (Int, T) => Meta T
+      local pair (l, v) =  (OfLocal (Local l), v)
+
+-- Whether a type, as bound so far, is still an unknown.
+fn :: is meta Solve Type => Bool
+      is meta s t =  (find s t) ->
+        | TMeta _ => True
+        | TCon _ _ => False
+        | TFun _ _ => False
+        | TTuple _ => False
+        | TTensor _ _ _ => False
+        | TVar _ => False
+        | TError => False
+
+-- Why two types must be one: which rule of 05 stated it, for the words of a diagnostic.
+type Why = AsArgument Int | AsResult | AsArm | AsElement | AsCondition | AsField | AsBound | AsPattern | AsApplied | AsWritten | AsSize | AsIndex
+
+-- A declaration a call may be, its signature made unknowns of the place that asks: the symbol, the
+-- types of its parameters, the type of a last parameter that takes all that follows, its result,
+-- what its variables became, and the set of the unknowns the registry gives one (`Sig`).
+-- The type of each operand the rest takes is in `cand_rests` when its variable is used nowhere
+-- else (each operand of `echo` has a type of its own), else the rest's type for each.
+type Candidate = cand_sym: Sym, cand_params: [Type], cand_rest: Maybe Type, cand_rests: [Type], cand_result: Type, cand_inst: [Inst], cand_sets: [(Type, [Type])]
+
+-- What a variable of a signature stands for at a place: a type, or a size (a variable written only
+-- among the dimensions of a tensor).
+type Inst = InstType Type | InstSize Dim
+
+-- How the operands of a call are related to the parameters of the candidate chosen, and its result
+-- to the node's: already wanted as them (one candidate: what each operand is handed down states
+-- it); a value of each where the parameter is wanted (several candidates); a pattern, whose parts
+-- are of the types of the fields and whose constructor is one of the type matched or of a member of
+-- it (ADR-0039 rule 5: a constructor of a member is a constructor of the union).
+type Fit = FitWanted | FitMember | FitPattern
+
+-- Which place wants a value: the result of a function, or an operand. `Result` is a type of the
+-- language, so its constructor here is `AtResult`.
+type Place = AtResult | AtOperand
+
+-- What must hold between types (11 §2). `Eq`: two types are one, at node n. `In`: a type is one of
+-- a set. `Choose`: node n is a call of one of the candidates, with the nodes of its arguments, their
+-- types and its result; `ChooseRef` the same for a name given as a value, its type a function. `HasField`:
+-- node n reads one of the fields of a record, of the record's type, giving the field's type.
+-- `Member`: a value of the type had, at node n, stands where the type wanted is asked (ADR-0039).
+-- `Widen`: node n gives a value of the type given at the width given, the result (FR-COMP-031
+-- point 13).
+-- `Apply`: node n applies a function value, of the type given, to the arguments at the places given,
+-- of the types given, giving the result (FR-COMP-014: fewer arguments give a function of the rest,
+-- more apply the result to the rest).
+-- `MakeAgent`: node n makes an agent from the operands, the step first, with the unknown of what it
+-- answers, giving the agent (FR-COMP-009 point 1). `Answers`: the agent of node n, whose step gives
+-- the type given and keeps the state given, answers the unknown given.
+-- `Read`: node n reads a tensor of the type symbol and element given along its axes, giving the value
+-- (FR-COMP-010, FR-COMP-031 point 4).
+type Constraint = Eq Meta Type Type Why | In Meta Type [Type] | Elements Meta Type Type | Choose Meta [Candidate] [Meta] [Type] Type Fit | ChooseRef Meta [Candidate] Type | HasField Meta [Sym] Type Type | Member Meta Type Type Place | Read Meta Access Sym Type Type [Index] Type | MakeAgent Meta Maker [Meta] [Type] Type Type | Answers Meta Type Type Type | Apply Meta Type [Meta] [Type] Type | Widen Meta Type Type Type
+
+-- An agent form: the kind of agent, the symbol of the form and the type symbol of what it makes.
+type Maker = mk_kind: AgentKind, mk_sym: Sym, mk_type: Sym
+
+-- A tensor read, or written: a write of several elements takes their tensor, or one number for all
+-- of them (FR-COMP-031 point 14).
+type Access = AccessRead | AccessWrite
+
+-- An axis of a tensor read or written: taken at an index, of a type still to be known (a number, or
+-- a tensor of numbers that gathers), or kept with its size.
+type Index = IndexAt Type | IndexKept Dim
+
+-- What a node became beside its type: the value of a member made a value of its union, a value
+-- dropped where `()` is wanted, a tuple given where its parts are the parameters. A member of a
+-- member is made a value of the outer union through each, the inner first, each member with the
+-- union it makes.
+type Conversion = Inject [(Sym, Type)] | Drop | Spread
+
+-- The solution: the unknowns bound; the dimensions bound; the set of types each unbound unknown may still be; the
+-- constraints waiting on each unknown; those woken by a binding, to be run again; those set aside
+-- for the end of the function (`release`); the candidate chosen for each place; the conversion of
+-- each place; the span of each place, for the diagnostics; what was said; how many unknowns are
+-- bound and how many choices and conversions were written: the measure of every loop of 11. The
+-- unknowns bound to unknowns are a union-find (05, step 4): each root keeps the size of its set, and
+-- a smaller set joins a larger, so a chain from any unknown to its root has at most log n links.
+type Solve = sv_binds: MetaMap Type, sv_sizes: MetaMap Int, sv_dims: MetaMap Dim, sv_sets: MetaMap [Type], sv_waiting: MetaMap [Constraint], sv_woken: [Constraint], sv_held: [Constraint], sv_chosen: MetaMap Candidate, sv_converts: MetaMap Conversion, sv_spans: MetaMap Span, sv_namer: Namer, sv_said: [Diag], sv_bound: Int, sv_picked: Int
+
+fn :: fresh solve (MetaMap Span) Namer => Solve
+      fresh solve sp nm =  Solve no metas no metas no metas no metas no metas [] [] no metas no metas sp nm [] 0 0
+
+-- How much is settled: the unknowns bound, the choices made and the constraints set aside or
+-- said. It grows with each step that does work, so a loop on it ends.
+fn :: progress Solve => Int
+      progress s =  (sv_bound s) + (sv_picked s) + (list len (sv_said s))
+
+-- The type an unknown is bound to, followed to its end; a type that is not an unknown, as it is.
+fn :: find Solve Type => Type
+      find s (TMeta m) =  (meta find (sv_binds s) m) ->
+        | Some t => find s t
+        | Nothing => TMeta m
+      find _ (TCon c ts) =  TCon c ts
+      find _ (TFun ps r) =  TFun ps r
+      find _ (TTuple ts) =  TTuple ts
+      find _ (TTensor c e ds) =  TTensor c e ds
+      find _ (TVar k) =  TVar k
+      find _ TError =  TError
+
+-- A type with every bound unknown in it replaced by its type, all the way down.
+fn :: resolved Solve Type => Type
+      resolved s t =  (find s t) ->
+        | TCon c ts => TCon c (ts map (x => resolved s x))
+        | TFun ps r => TFun (ps map (x => resolved s x)) (resolved s r)
+        | TTuple ts => TTuple (ts map (x => resolved s x))
+        | TTensor c e ds => TTensor c (resolved s e) (ds map (d => resolved dim s d))
+        | other => other
+
+fn :: resolved dim Solve Dim => Dim
+      resolved dim s (DimMeta m) =  (meta find (sv_dims s) m) ->
+        | Some d => resolved dim s d
+        | Nothing => DimMeta m
+      resolved dim _ (DimSize n) =  DimSize n
+      resolved dim _ (DimVar k) =  DimVar k
+      resolved dim _ DimRun =  DimRun
+
+-- Whether an unknown stands inside a type (the occurs check): binding it there would make a type
+-- that contains itself.
+fn :: occurs Solve Meta Type => Bool
+      occurs s m t =  (find s t) ->
+        | TMeta n => n == m
+        | TCon _ ts => list any ts (x => occurs s m x)
+        | TFun ps r => (list any ps (x => occurs s m x)) or (occurs s m r)
+        | TTuple ts => list any ts (x => occurs s m x)
+        | TTensor _ e _ => occurs s m e
+        | TVar _ => False
+        | TError => False
+
+fn :: list any [A] (A => Bool) => Bool
+      list any [] _ =  False
+      list any (x:xs) f =
+        | f x => True
+        | otherwise => list any xs f
+
+-- Two types made one, or nothing when they cannot be: the six cases of 05, after `find` on both.
+-- Nothing is said here; `unify` says it.
+fn :: joined Solve Type Type => Maybe Solve
+      joined s a b =  (find s a, find s b) ->
+        | (TError, _) => Some s
+        | (_, TError) => Some s
+        | (TMeta m, TMeta n) and m == n => Some s
+        | (TMeta m, t) => bind s m t
+        | (t, TMeta m) => bind s m t
+        | (TCon c xs, TCon d ys) and c == d => joined written s xs ys
+        | (TFun ps r, TFun qs q) and (list len ps) == (list len qs) => joined all s ([r] :: ps) ([q] :: qs)
+        | (TTuple xs, TTuple ys) and (list len xs) == (list len ys) => joined all s xs ys
+        | (TTensor c e ds, TTensor d f es) and c == d and ((list len ds) == (list len es) or ds == [] or es == []) => (joined s e f) then dims (ds, es)
+        | (TVar k, TVar j) and k == j => Some s
+        | otherwise => Nothing
+
+op :: (Maybe Solve) then dims ([Dim], [Dim]) => Maybe Solve
+      Nothing then dims _ =  Nothing
+      (Some s) then dims (ds, es) =  joined dims s ds es
+
+fn :: joined all Solve [Type] [Type] => Maybe Solve
+      joined all s [] [] =  Some s
+      joined all s (x:xs) (y:ys) =  (joined s x y) ->
+        | Some s2 => joined all s2 xs ys
+        | Nothing => Nothing
+      joined all _ _ _ =  Nothing
+
+-- Two applications of one type join on the arguments both write: a built-in type written with its
+-- last parameters left out (`Agent In Out`, `types left out`) says nothing of them (FR-COMP-009
+-- point 5), as a tensor type that writes no sizes says nothing of its shape.
+fn :: joined written Solve [Type] [Type] => Maybe Solve
+      joined written s (x:xs) (y:ys) =  (joined s x y) ->
+        | Some s2 => joined written s2 xs ys
+        | Nothing => Nothing
+      joined written s _ _ =  Some s
+
+-- Dimensions unify like types: two sizes are one when equal, two variables when the same, an
+-- unknown size is bound to the other. A tensor type that writes no sizes says nothing of its shape
+-- (`Tensor[U8]`, the tensors of the registry): its dimensions join any.
+fn :: joined dims Solve [Dim] [Dim] => Maybe Solve
+      joined dims s [] _ =  Some s
+      joined dims s _ [] =  Some s
+      joined dims s (d:ds) (e:es) =  (joined dim s d e) ->
+        | Some s2 => joined dims s2 ds es
+        | Nothing => Nothing
+
+fn :: joined dim Solve Dim Dim => Maybe Solve
+      joined dim s d e =  (resolved dim s d, resolved dim s e) ->
+        | (DimMeta m, DimMeta n) and m == n => Some s
+        | (DimMeta m, other) => Some (dim bound s m other)
+        | (other, DimMeta m) => Some (dim bound s m other)
+        | (DimSize a, DimSize b) and a == b => Some s
+        | (DimVar a, DimVar b) and a == b => Some s
+        | (DimRun, _) => Some s
+        | (_, DimRun) => Some s
+        | otherwise => Nothing
+
+fn :: dim bound Solve Meta Dim => Solve
+      dim bound s m d =  s with sv_dims = meta put (sv_dims s) m d, sv_bound = (sv_bound s) + 1
+
+-- An unknown bound to a type: not inside it; one of its set when it has one (an unknown bound to
+-- another unknown gives it the common part of the two sets); the constraints that waited on it
+-- woken.
+fn :: bind Solve Meta Type => Maybe Solve
+      bind s m t =  (find s t) ->
+        | TMeta n => roots joined s m n
+        | other =>
+          | occurs s m other => Nothing
+          | otherwise => (meta find (sv_sets s) m) ->
+            | Nothing => Some (bound to s m other)
+            | Some set =>
+              | list any set (x => same head s x other) => Some (bound to s m other)
+              | otherwise => Nothing
+
+-- Two roots joined: the root of the smaller set points to the larger, which keeps the common part
+-- of their sets of types and the sum of their sizes; what waited on the one bound is woken.
+fn :: roots joined Solve Meta Meta => Maybe Solve
+      roots joined s m n =
+        | m == n => Some s
+        | (common sets or none (meta find (sv_sets s) m) (meta find (sv_sets s) n)) == Some [] => Nothing
+        | (size of s m) < (size of s n) => Some (root kept s m n)
+        | otherwise => Some (root kept s n m)
+
+fn :: root kept Solve Meta Meta => Solve
+      root kept s low high =
+        sets = common sets or none (meta find (sv_sets s) low) (meta find (sv_sets s) high)
+        s1 = (bound to s low (TMeta high)) with sv_sizes = meta put (sv_sizes s) high ((size of s low) + (size of s high))
+        (sets) ->
+          | Some both => s1 with sv_sets = meta put (sv_sets s1) high both
+          | Nothing => s1
+
+fn :: size of Solve Meta => Int
+      size of s m =  (meta find (sv_sizes s) m) ->
+        | Some k => k
+        | Nothing => 1
+
+-- The common part of two sets, when either unknown has one.
+fn :: common sets or none (Maybe [Type]) (Maybe [Type]) => Maybe [Type]
+      common sets or none Nothing Nothing =  Nothing
+      common sets or none (Some a) b =  Some (common sets a b)
+      common sets or none Nothing (Some b) =  Some b
+
+fn :: bound to Solve Meta Type => Solve
+      bound to s m t =
+        woke = key or empty (meta find (sv_waiting s) m)
+        s with sv_binds = meta put (sv_binds s) m t, sv_waiting = meta put (sv_waiting s) m [], sv_woken = (sv_woken s) :: woke, sv_bound = (sv_bound s) + 1
+
+fn :: key or empty (Maybe [A]) => [A]
+      key or empty (Some xs) =  xs
+      key or empty Nothing =  []
+
+-- The common part of two sets of types; with no set on the other unknown, the first set.
+fn :: common sets [Type] (Maybe [Type]) => [Type]
+      common sets a Nothing =  a
+      common sets a (Some b) =  a filter (x => list any b (y => x == y))
+
+-- Whether a type of a set and a type had have the same head: the same type symbol, the same
+-- constructor of a type; a set holds the types a literal or an operand may be.
+fn :: same head Solve Type Type => Bool
+      same head s x t =  (find s x, find s t) ->
+        | (TCon c _, TCon d _) => c == d
+        | (TTensor c _ _, TTensor d _ _) => c == d
+        | (TTuple _, TTuple _) => True
+        | (TFun _ _, TFun _ _) => True
+        | (TVar k, TVar j) => k == j
+        | otherwise => False
+
+-- The set of types an unknown may still be: joined with the sets it has by their common part; a
+-- type that is no unknown is one of the set or is said.
+fn :: in set Solve Meta Type [Type] => Solve
+      in set s n t set =  (find s t) ->
+        | TMeta m => (common sets set (meta find (sv_sets s) m)) ->
+          | [] => said at s n "no type is one of both sets the uses of this value ask for: {texts of types s set}"
+          | (one:[]) => equate s n (TMeta m) one AsWritten
+          | both => s with sv_sets = meta put (sv_sets s) m both
+        | TError => s
+        | other =>
+          | list any set (x => one of set s x other) => s
+          | otherwise => said at s n "a value of type {type text s other} where one of these types is asked: {texts of types s set}"
+
+-- Whether a type that is no unknown is a type of a set: of its head, and one with it (a tensor of the
+-- set's element, of any shape).
+fn :: one of set Solve Type Type => Bool
+      one of set s x t =  (same head s x t) and (joined s x t) != Nothing
+
+-- Two types made one at node n, or a diagnostic there that prints both and why.
+fn :: equate Solve Meta Type Type Why => Solve
+      equate s n a b why =  (joined s a b) ->
+        | Some s2 => s2
+        | Nothing => said at s n "{why words why}: two types that must be one: {type text s a} and {type text s b}"
+
+-- A constraint waits on an unknown until it is bound.
+fn :: wait on Solve Meta Constraint => Solve
+      wait on s m c =  s with sv_waiting = meta put (sv_waiting s) m ((key or empty (meta find (sv_waiting s) m)) :: [c])
+
+-- The constraints woken since the last round, and the solution without them.
+fn :: take woken Solve => [Constraint] Solve
+      take woken s =  (sv_woken s, s with sv_woken = [])
+
+-- A diagnostic at the span of a place.
+-- A diagnostic at a place, said once: a constraint woken again says nothing new.
+fn :: said at Solve Meta String => Solve
+      said at s n text =
+        d = error at ErrType (place span s n) "" text
+        | list contains (sv_said s) d => s
+        | otherwise => s with sv_said = (sv_said s) :: [d]
+
+-- The span of a place: written for a node and a pattern; a place a node asks for has its node's.
+fn :: place span Solve Meta => Span
+      place span s m =  (meta find (sv_spans s) m, m) ->
+        | (Some sp, _) => sp
+        | (Nothing, Within n _ _) => place span s (At n 0)
+        | (Nothing, At _ _) => no span
+        | (Nothing, OfLocal _) => no span
+        | (Nothing, OfAlone _) => no span
+
+fn :: no span => Span
+      no span =  Span (File 0) 0 0
+
+fn :: why words Why => String
+      why words (AsArgument k) =  "argument {k + 1}"
+      why words AsResult =  "the result"
+      why words AsArm =  "the arms of a choice"
+      why words AsElement =  "the elements of a list"
+      why words AsCondition =  "a condition"
+      why words AsField =  "a field"
+      why words AsBound =  "a value bound to a pattern"
+      why words AsPattern =  "a pattern"
+      why words AsApplied =  "a value applied"
+      why words AsWritten =  "a written type"
+      why words AsSize =  "a size"
+      why words AsIndex =  "an index"
+
+-- A type as the words of a diagnostic, each symbol by the name of its row.
+fn :: type text Solve Type => String
+      type text s t =  type as text (sv_namer s) (resolved s t)
+
+fn :: texts of types Solve [Type] => String
+      texts of types s ts =  str join (ts map (t => type text s t)) ", "
+

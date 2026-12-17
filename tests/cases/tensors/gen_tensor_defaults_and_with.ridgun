@@ -1,10 +1,11 @@
 -- @tests TS-COMP-020
 -- case: an allocation without an initial value uses the element default (False, [], "", the code-0 Char), and 'Tensor[T * dims] with v' gives any initial value: String, ADT, tuple, Char, Real and Int
--- source: spec.md "Tensors" (initial values); FR-COMP-020 §1, §6
+-- aspect: result, neighbours
+-- source: spec.md "Tensors" (initial values); FR-COMP-020 §1, §6; the code-0 Char is seen as equal to another default and unlike '.' (a Char is not a String: `str len` does not take it)
 -- expect-output:
 --   [False, True]
 --   [[1, 2, 3], []]
---   1
+--   True False
 --   [-, -, -, end]
 --   [(Visit ana 1), (Visit eva 2)]
 --   (1, uno)
@@ -24,7 +25,7 @@ fn :: main => ()
         lists_(0) = [1, 2, 3]
         echo lists
         chars = Tensor[Char * 2]
-        echo (str len chars_(0))
+        echo (chars_(0) == chars_(1)) (chars_(0) == '.')
         dashes = Tensor[String * 4] with "-"
         dashes_(3) = "end"
         echo dashes

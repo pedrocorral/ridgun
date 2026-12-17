@@ -1,0 +1,676 @@
+-- ============================================================
+-- src/main/ridgun/lib/front/check/equations.ridgun
+-- What must hold between types, stated from N (11 §4 to §6, the leaves of `equations`). Every
+-- unknown is known by its place: the type of node n is `At n 0`, of pattern k of node n `At n k`
+-- (the patterns of a node numbered from 1 in the order `all pats` walks them), unknown j a place
+-- asked for `Within n k j`, the type of a local `OfLocal`. Stating makes no unknown and solves
+-- nothing, so the order of the code cannot change a type (FR-COMP-042 point 2). What a place wants
+-- is handed down (`kid wants`); the rule of each kind of node is one clause (`kind equations`).
+-- @implements FR-COMP-042
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: equations
+
+import common.id
+import common.span
+import common.map
+import common.diag
+import common.builtins
+import front.meaning.types
+import front.meaning.declare
+import front.meaning.sigs
+import front.meaning.core
+import front.check.unify
+
+-- What stage 5 reads of the symbols: the signatures; the type symbols of lists and tensors; the
+-- types `Bool`, `String`, `Int` and `()`; the types a literal with digits may be, and with a point;
+-- each element type of a tensor that is read as another, with it (a whole number is read as `Int`);
+-- the agent forms; for each type with constructors, which of its parameters follow a member
+-- (ADR-0039 rule 4); for each kind of quota whose value is made of two constructors, the
+-- constructors of those names (`scope wraps`); the rows of the built-in that lists the elements of
+-- a tensor (`elements listed`);
+-- the members of each union, by the union; the types some member holds.
+type Known = kn_signed: Signed, kn_list: Sym, kn_tensor: Sym, kn_bool: Type, kn_string: Type, kn_int: Type, kn_unit: Type, kn_wholes: [Type], kn_reals: [Type], kn_chars: [Type], kn_reads: [(Type, Type)], kn_makers: [Maker], kn_members: KeyMap Int [Int], kn_held: KeyMap Int Bool, kn_follows: KeyMap Int [Bool], kn_wraps: [(ScopeKind, Callee, Callee)], kn_listed: [Sym]
+
+-- What the place of a node asks (11 §2): the result of a function, a declared place, nothing.
+type Want = Returned Type | Wanted Type | Free
+
+-- ── The places ──
+fn :: node type NExpr => Type
+      node type n =  TMeta (At (nx_id n) 0)
+
+fn :: local type Local => Type
+      local type l =  TMeta (OfLocal l)
+
+-- The patterns of a node, numbered from 1 in the order of the walk, each before its parts: every
+-- pattern (`all pats`), and the patterns the node binds with their numbers (`top pats`).
+fn :: all pats NExpr => [(Int, NPat)]
+      all pats n =  numbered pats (bound pats n) 1 []
+
+fn :: top pats NExpr => [(Int, NPat)]
+      top pats n =  with numbers (bound pats n) 1 []
+
+fn :: bound pats NExpr => [NPat]
+      bound pats (NExpr _ _ k) =  k ->
+        | NLambda ps _ => ps
+        | NLet p _ _ => [p]
+        | NMatch _ arms => arms fold (acc a => acc :: (narm_pats a)) []
+        | NPar binds _ => binds map (b => nbind_pat b)
+        | NLit _ => []
+        | NVar _ => []
+        | NRef _ => []
+        | NCall _ _ => []
+        | NApply _ _ => []
+        | NLetMut _ _ _ => []
+        | NSet _ _ => []
+        | NThen _ _ => []
+        | NTuple _ => []
+        | NList _ => []
+        | NRecord _ _ => []
+        | NUpdate _ _ => []
+        | NFieldOf _ _ => []
+        | NFieldSet _ _ _ => []
+        | NRead _ _ => []
+        | NWrite _ _ _ => []
+        | NTensor _ _ => []
+        | NDiscard _ => []
+        | NScope _ _ _ => []
+        | NWidth _ _ => []
+        | NError => []
+
+fn :: numbered pats [NPat] Int [(Int, NPat)] => [(Int, NPat)]
+      numbered pats [] _ acc =  list reverse acc
+      numbered pats (p:ps) k acc =  numbered pats ((pat parts p) :: ps) (k + 1) ([(k, p)] :: acc)
+
+-- Patterns side by side, the first numbered k, each after all the parts of the one before.
+fn :: with numbers [NPat] Int [(Int, NPat)] => [(Int, NPat)]
+      with numbers [] _ acc =  list reverse acc
+      with numbers (p:ps) k acc =  with numbers ps (k + (pat size p)) ([(k, p)] :: acc)
+
+fn :: pat size NPat => Int
+      pat size p =  (pat parts p) fold (acc x => acc + (pat size x)) 1
+
+fn :: pat parts NPat => [NPat]
+      pat parts (NPat _ k) =  k ->
+        | PCtor _ ps => ps
+        | PTuple ps => ps
+        | PCons h t => [h, t]
+        | PAs _ p => [p]
+        | PTensor _ _ ps => ps
+        | PWild => []
+        | PBind _ => []
+        | PLit _ => []
+        | PEmpty => []
+        | PError => []
+
+fn :: numbered type Int (Int, NPat) => Type
+      numbered type n (k, _) =  TMeta (At n k)
+
+fn :: numbered place Int (Int, NPat) => Meta
+      numbered place n (k, _) =  At n k
+
+-- ── Candidates ──
+-- The signatures of a symbol: of its row, or each type the registry writes for it.
+fn :: row sigs Signed Sym => [Sig]
+      row sigs sd (Sym k) =  (key map find (signed_rows sd) k) ->
+        | Some sgn => [sign_sig sgn]
+        | Nothing => key map get (signed_choices sd) k []
+
+fn :: callee syms of Callee => [Sym]
+      callee syms of (CallOne s) =  [s]
+      callee syms of (CallAmong ss) =  ss
+
+-- The candidates of a callee at place (n, k) with `argc` operands: each signature of each symbol,
+-- its variables made unknowns of the place, numbered one after another so no two candidates share
+-- one.
+fn :: candidates Known Int Int Int Callee => [Candidate]
+      candidates kn n k argc c =  (callee syms of c) fold (acc s => acc :: (sym sigs kn s)) [] -> made candidates n k argc 0 []
+
+fn :: sym sigs Known Sym => [(Sym, Sig)]
+      sym sigs kn s =  (row sigs (kn_signed kn) s) map (g => (s, g))
+
+fn :: made candidates [(Sym, Sig)] Int Int Int Int [Candidate] => [Candidate]
+      made candidates [] _ _ _ _ acc =  list reverse acc
+      made candidates ((s, g):rest) n k argc base acc =  made candidates rest n k argc (base + (sig_vars g) + argc) ((list reverse (forms at n k argc base s g)) :: acc)
+
+-- The ways a declaration takes argc operands: all its parameters; fewer, a function of the rest
+-- (FR-COMP-014); one operand for several parameters, their tuple or the first of them.
+fn :: forms at Int Int Int Int Sym Sig => [Candidate]
+      forms at n k argc base s g =
+        c = candidate at n k argc base s g
+        m = list len (cand_params c)
+        | (cand_rest c) == Nothing and argc > 0 and argc < m and argc == 1 => [c, partial of c argc]
+        | (cand_rest c) == Nothing and argc > 0 and argc < m => [partial of c argc]
+        | otherwise => [c]
+
+fn :: partial of Candidate Int => Candidate
+      partial of c argc =  c with cand_params = list take (cand_params c) argc, cand_result = TFun (list drop (cand_params c) argc) (cand_result c)
+
+fn :: candidate at Int Int Int Int Sym Sig => Candidate
+      candidate at n k argc base s g =
+        inst = (int range 0 (sig_vars g) []) map (j => inst at g n k base j)
+        ps = (sig_params g) map (t => put vars n k base t)
+        rest = maybe put (sig_rest g) n k base
+        rests = rest types g rest n k (base + (sig_vars g)) (argc - (list len ps))
+        sets = (key map pairs (sig_sets g)) map (pr => set at n k base pr)
+        (sig_rest g) ->
+          | Some (TVar j) =>
+            m = Within n k (base + j)
+            pk = packed rest rests
+            Candidate s (ps map (t => meta replaced t m pk)) rest rests (meta replaced (put vars n k base (sig_result g)) m pk) (inst map (i => inst replaced i m pk)) sets
+          | otherwise => Candidate s ps rest rests (put vars n k base (sig_result g)) inst sets
+
+-- A variable a rest is written as stands for the operands it takes, packed as a message is: of one,
+-- its type; of several, their tuple; of none, `()` (FR-COMP-009 point 2: `ask r 7`, `echo a b`).
+fn :: packed rest [Type] => Type
+      packed rest (t:[]) =  t
+      packed rest ts =  TTuple ts
+
+fn :: inst replaced Inst Meta Type => Inst
+      inst replaced (InstType t) m by =  InstType (meta replaced t m by)
+      inst replaced (InstSize d) _ _ =  InstSize d
+
+-- A type with an unknown of it replaced by a type.
+fn :: meta replaced Type Meta Type => Type
+      meta replaced t m by =  t ->
+        | TMeta x and x == m => by
+        | TMeta _ => t
+        | TCon c ts => TCon c (ts map (x => meta replaced x m by))
+        | TFun ps r => TFun (ps map (x => meta replaced x m by)) (meta replaced r m by)
+        | TTuple ts => TTuple (ts map (x => meta replaced x m by))
+        | TTensor c e ds => TTensor c (meta replaced e m by) ds
+        | TVar _ => t
+        | TError => t
+
+-- Variable j as the unknown it became: a size when the signature writes it only among dimensions.
+fn :: inst at Sig Int Int Int Int => Inst
+      inst at g n k base j =
+        | list any ([sig_result g] :: (sig_params g) :: (maybe list (sig_rest g))) (t => var as type j t) => InstType (TMeta (Within n k (base + j)))
+        | otherwise => InstSize (DimMeta (Within n k (base + j)))
+
+fn :: maybe list (Maybe Type) => [Type]
+      maybe list (Some t) =  [t]
+      maybe list Nothing =  []
+
+fn :: set at Int Int Int (Int, [Type]) => Type [Type]
+      set at n k base (j, ts) =  (TMeta (Within n k (base + j)), ts map (t => put vars n k base t))
+
+fn :: int range Int Int [Int] => [Int]
+      int range a b acc =
+        | a >= b => list reverse acc
+        | otherwise => int range (a + 1) b ([a] :: acc)
+
+fn :: maybe put (Maybe Type) Int Int Int => Maybe Type
+      maybe put (Some t) n k base =  Some (put vars n k base t)
+      maybe put Nothing _ _ _ =  Nothing
+
+-- The type of each operand the rest takes: an unknown of its own when the rest's type is a variable;
+-- else the rest's type, one for each.
+fn :: rest types Sig (Maybe Type) Int Int Int Int => [Type]
+      rest types g (Some t) n k base count =  (sig_rest g) ->
+        | Some (TVar _) => (int range 0 count []) map (i => TMeta (Within n k (base + i)))
+        | otherwise => (int range 0 count []) map (_ => t)
+      rest types _ Nothing _ _ _ _ =  []
+
+-- Whether variable j is written as a type, not only as a size.
+fn :: var as type Int Type => Bool
+      var as type j t =  t ->
+        | TVar k => k == j
+        | TCon _ ts => list any ts (x => var as type j x)
+        | TFun ps r => (list any ps (x => var as type j x)) or (var as type j r)
+        | TTuple ts => list any ts (x => var as type j x)
+        | TTensor _ e _ => var as type j e
+        | TMeta _ => False
+        | TError => False
+
+-- A type of a signature with its variables made the unknowns of the candidate.
+fn :: put vars Int Int Int Type => Type
+      put vars n k base t =  t ->
+        | TVar j => TMeta (Within n k (base + j))
+        | TCon c ts => TCon c (ts map (x => put vars n k base x))
+        | TFun ps r => TFun (ps map (x => put vars n k base x)) (put vars n k base r)
+        | TTuple ts => TTuple (ts map (x => put vars n k base x))
+        | TTensor c e ds => TTensor c (put vars n k base e) (ds map (d => put dim n k base d))
+        | TMeta m => TMeta m
+        | TError => TError
+
+fn :: put dim Int Int Int Dim => Dim
+      put dim n k base (DimVar j) =  DimMeta (Within n k (base + j))
+      put dim _ _ _ (DimSize s) =  DimSize s
+      put dim _ _ _ (DimMeta m) =  DimMeta m
+      put dim _ _ _ DimRun =  DimRun
+
+-- The type each operand is wanted as by a candidate: its parameters, then the rest; one tuple of the
+-- parameters when one operand stands for several (`Spread`). Nothing when the count does not fit.
+fn :: operand types Candidate Int => Maybe [Type]
+      operand types c argc =
+        m = list len (cand_params c)
+        | argc == m => Some (cand_params c)
+        | (cand_rest c) != Nothing and argc > m => Some ((cand_params c) :: (cand_rests c))
+        | (cand_rest c) != Nothing and argc == m => Some (cand_params c)
+        | argc == 1 and m > 1 => Some [TTuple (cand_params c)]
+        | otherwise => Nothing
+
+-- ── Signature equations ──
+-- Each parameter's local is its parameter type; a last parameter that takes the rest is a list of it.
+fn :: signature equations Known NFn => [Constraint]
+      signature equations kn f =  (body sig kn f) ->
+        | Some g => param equations kn g (nfn_params f) (sig_params g) []
+        | Nothing => []
+
+-- The signature as the body sees it: each variable a type written alone made is an unknown of the
+-- body (`OfAlone`), for that type stands for any value of it (FR-COMP-013 point 1, ASSUMPTIONS A128);
+-- every variable the signature writes is a `TVar`, fixed (05).
+fn :: body sig Known NFn => Maybe Sig
+      body sig kn f =  (fn sig kn f, key map find (signed_rows (kn_signed kn)) (sym number (nfn_sym f))) ->
+        | (Some g, Some sgn) => Some (alone opened g (alone vars g sgn))
+        | otherwise => Nothing
+
+-- The variables of types written alone in the function's signature.
+fn :: body alone Known NFn => [Int]
+      body alone kn f =  (fn sig kn f, key map find (signed_rows (kn_signed kn)) (sym number (nfn_sym f))) ->
+        | (Some g, Some sgn) => (key map pairs (alone vars g sgn)) map (kv => alone key kv)
+        | otherwise => []
+
+fn :: alone key (Int, Bool) => Int
+      alone key (k, _) =  k
+
+fn :: alone vars Sig Signature => KeyMap Int Bool
+      alone vars g sgn =
+        named = (key map pairs (sign_vars sgn)) fold (acc (_, v) => key map put acc v True) MapEmpty
+        (int range 0 (sig_vars g) []) fold (acc v => alone if unnamed named acc v) MapEmpty
+
+fn :: alone if unnamed (KeyMap Int Bool) (KeyMap Int Bool) Int => KeyMap Int Bool
+      alone if unnamed named acc v =
+        | key map has named v => acc
+        | otherwise => key map put acc v True
+
+fn :: alone opened Sig (KeyMap Int Bool) => Sig
+      alone opened g alone =  g with sig_params = (sig_params g) map (t => alone put alone t), sig_rest = alone rest alone (sig_rest g), sig_result = alone put alone (sig_result g)
+
+fn :: alone rest (KeyMap Int Bool) (Maybe Type) => Maybe Type
+      alone rest alone (Some t) =  Some (alone put alone t)
+      alone rest _ Nothing =  Nothing
+
+fn :: alone put (KeyMap Int Bool) Type => Type
+      alone put alone t =  t ->
+        | TVar j and key map has alone j => TMeta (OfAlone j)
+        | TVar _ => t
+        | TCon c ts => TCon c (ts map (x => alone put alone x))
+        | TFun ps r => TFun (ps map (x => alone put alone x)) (alone put alone r)
+        | TTuple ts => TTuple (ts map (x => alone put alone x))
+        | TTensor c e ds => TTensor c (alone put alone e) (ds map (d => alone dim alone d))
+        | TMeta _ => t
+        | TError => t
+
+fn :: alone dim (KeyMap Int Bool) Dim => Dim
+      alone dim alone (DimVar j) =
+        | key map has alone j => DimMeta (OfAlone j)
+        | otherwise => DimVar j
+      alone dim _ (DimSize s) =  DimSize s
+      alone dim _ (DimMeta m) =  DimMeta m
+      alone dim _ DimRun =  DimRun
+
+fn :: fn sig Known NFn => Maybe Sig
+      fn sig kn f =  (row sigs (kn_signed kn) (nfn_sym f)) ->
+        | (g:[]) => Some g
+        | otherwise => Nothing
+
+fn :: param equations Known Sig [Local] [Type] [Constraint] => [Constraint]
+      param equations kn g (l:ls) (t:ts) acc =  param equations kn g ls ts ([Eq (OfLocal l) (local type l) t AsWritten] :: acc)
+      param equations kn g (l:[]) [] acc =  (sig_rest g) ->
+        | Some t => list reverse ([Eq (OfLocal l) (local type l) (TCon (kn_list kn) [t]) AsWritten] :: acc)
+        | Nothing => list reverse acc
+      param equations _ _ _ _ acc =  list reverse acc
+
+-- What the body of a function is wanted as: its result.
+fn :: sig result Known NFn => Want
+      sig result kn f =  (body sig kn f) ->
+        | Some g => Returned (sig_result g)
+        | Nothing => Free
+
+-- ── What is wanted of each part (`kid wants`) ──
+-- In the order of `n kids`: the value parts get the node's own want; an operand of a call with one
+-- candidate gets that parameter; the body of a lambda wanted as a function gets `Returned` its
+-- result; a condition `Bool`; an index, a size and the setting of a scope `Int`; the value of a field
+-- of a record built the field's type; every other part is `Free`.
+fn :: kid wants Known NExpr Want => [Want]
+      kid wants kn n w =  (nx_is n) ->
+        | NCall c args => call wants kn n c args
+        | NLambda _ _ => [lambda want w]
+        | NLet _ _ _ => [Free, w]
+        | NLetMut _ _ _ => [Free, w]
+        | NSet _ _ => [Free]
+        | NThen _ _ => [Free, w]
+        | NMatch es arms => (es map (_ => Free)) :: (arms fold (acc a => acc :: (arm wants kn a w)) [])
+        | NPar binds _ => (binds map (_ => Free)) :: [w]
+        | NTuple es => es map (_ => Free)
+        | NList es => es map (_ => Free)
+        | NRecord s fields => record wants kn n s fields
+        | NUpdate _ fields => [Free] :: (fields map (_ => Free))
+        | NFieldOf _ _ => [Free]
+        | NFieldSet _ _ _ => [Free, Free]
+        | NRead _ axes => [Free] :: (axis wants axes)
+        | NWrite _ axes _ => [Free] :: (axis wants axes) :: [Free]
+        | NTensor form parts => tensor wants kn form parts
+        | NDiscard _ => [Free]
+        | NScope sk _ _ => [Wanted (kn_int kn), scope body want sk w]
+        | NWidth _ _ => [Free]
+        | NApply _ args => [Free] :: (args map (_ => Free))
+        | NLit _ => []
+        | NVar _ => []
+        | NRef _ => []
+        | NError => []
+
+fn :: call wants Known NExpr Callee [NExpr] => [Want]
+      call wants kn n c args =  (callee cands kn n c args) ->
+        | (one:[]) => (operand types one (list len args)) ->
+          | Some ts and (list len ts) == (list len args) => ts map (t => Wanted t)
+          | otherwise => args map (_ => Free)
+        | otherwise => args map (_ => Free)
+
+-- The candidates of a call; an agent form has none: its rule reads its operands.
+fn :: callee cands Known NExpr Callee [NExpr] => [Candidate]
+      callee cands kn n c args =  (maker of kn c) ->
+        | Some _ => []
+        | Nothing => candidates kn (nx_id n) 0 (list len args) c
+
+fn :: lambda want Want => Want
+      lambda want (Returned (TFun _ r)) =  Returned r
+      lambda want (Wanted (TFun _ r)) =  Returned r
+      lambda want _ =  Free
+
+fn :: arm wants Known NArm Want => [Want]
+      arm wants kn (NArm _ (Some _) _) w =  [Wanted (kn_bool kn), w]
+      arm wants _ (NArm _ Nothing _) w =  [w]
+
+fn :: axis wants [NAxis] => [Want]
+      axis wants axes =  axes fold (acc a => acc :: (axis want a)) []
+
+fn :: axis want NAxis => [Want]
+      axis want (AxisAt _) =  [Free]
+      axis want (AxisKept _ (Some _)) =  [Free, Free]
+      axis want (AxisKept _ Nothing) =  []
+
+fn :: record wants Known NExpr Sym [NField] => [Want]
+      record wants kn n s fields =  fields map (f => field want kn n s f)
+
+fn :: field want Known NExpr Sym NField => Want
+      field want kn n s f =  (record field type kn n s (nfield_ref f)) ->
+        | Some t => Wanted t
+        | Nothing => Free
+
+fn :: tensor wants Known TensorForm [NExpr] => [Want]
+      tensor wants _ (TensorLiteral _ _) parts =  parts map (_ => Free)
+      tensor wants kn (TensorZeros _ _) parts =  parts map (_ => Wanted (kn_int kn))
+      tensor wants kn (TensorFilled _ ty) (_:sizes) =  [Wanted (stored as kn ty)] :: (sizes map (_ => Wanted (kn_int kn)))
+      tensor wants _ (TensorFilled _ _) [] =  []
+
+-- The number a value stored in a tensor of an element type is given as: `Int` for a whole number
+-- of any width (FR-COMP-031 point 4), else the element type itself.
+fn :: stored as Known Type => Type
+      stored as kn ty =  (kn_reads kn) fold (acc en => stored one ty acc en) ty
+
+fn :: stored one Type Type (Type, Type) => Type
+      stored one ty acc (e, n) =
+        | ty == e => n
+        | otherwise => acc
+
+-- The type of a field of the record a node builds, its variables those of the record's type at the
+-- node (unknown j of the node is variable j of the type).
+fn :: record field type Known NExpr Sym FieldRef => Maybe Type
+      record field type kn n s fr =  (owner sym kn s, field of record kn s fr) ->
+        | (Some _, Some f) => (row sigs (kn_signed kn) f) ->
+          | (g:[]) => Some (put vars (nx_id n) 0 0 (sig_result g))
+          | otherwise => Nothing
+        | otherwise => Nothing
+
+fn :: owner sym Known Sym => Maybe Int
+      owner sym kn (Sym k) =  key map find (signed_owners (kn_signed kn)) k
+
+-- The field a record built names: the one of the fields the name may be whose owner is the type the
+-- constructor belongs to.
+fn :: field of record Known Sym FieldRef => Maybe Sym
+      field of record _ _ (FieldOne f) =  Some f
+      field of record kn s (FieldAmong fs) =  (fs filter (f => (owner sym kn f) == (owner sym kn s))) ->
+        | (f:[]) => Some f
+        | otherwise => Nothing
+
+-- ── Value equations ──
+-- A node with value parts: equal to what is wanted, or, when nothing is, to each value part. A node
+-- with none and wanted: a value of its type where the type wanted is asked.
+fn :: value equations NExpr Want => [Constraint]
+      value equations n w =  (value parts n, w) ->
+        | ([], Free) => []
+        | ([], Wanted t) => [Member (At (nx_id n) 0) (node type n) t AtOperand]
+        | ([], Returned t) => [Member (At (nx_id n) 0) (node type n) t AtResult]
+        | (parts, Free) => parts map (x => Eq (At (nx_id n) 0) (node type n) (node type x) AsArm)
+        | (_, Wanted t) => [Eq (At (nx_id n) 0) (node type n) t AsResult]
+        | (_, Returned t) => [Eq (At (nx_id n) 0) (node type n) t AsResult]
+
+-- ── Kind equations (the table of 05) ──
+fn :: kind equations Known NExpr => [Constraint]
+      kind equations kn n =
+        p = At (nx_id n) 0
+        me = node type n
+        tops = top pats n
+        (nx_is n) ->
+          | NLit l => literal equations kn p me l
+          | NVar l => [Eq p me (local type l) AsBound]
+          | NRef c => [ChooseRef p (candidates kn (nx_id n) 0 0 c) me]
+          | NCall c args => call equations kn n c args
+          | NApply f args => [Apply p (node type f) (args map (a => At (nx_id a) 0)) (args map (a => node type a)) me]
+          | NLambda _ b => [Eq p me (TFun (tops map (x => numbered type (nx_id n) x)) (node type b)) AsApplied]
+          | NLet _ v _ => (tops map (x => Eq p (numbered type (nx_id n) x) (node type v) AsBound))
+          | NLetMut l v _ => [Eq p (local type l) (node type v) AsBound]
+          | NSet l v => [Eq p (local type l) (node type v) AsBound, Eq p me (kn_unit kn) AsResult]
+          | NThen _ _ => []
+          | NMatch es arms => arm equations (nx_id n) es arms tops []
+          | NPar binds _ => pair binds (nx_id n) binds tops []
+          | NTuple es => [Eq p me (TTuple (es map (e => node type e))) AsResult]
+          | NList es => list equations kn n es
+          | NRecord s _ => record equations kn n s
+          | NUpdate r fields => [Eq p me (node type r) AsResult] :: (update equations (nx_id n) (node type r) fields 1 [])
+          | NFieldOf r fr => [HasField p (field syms fr) (node type r) me]
+          | NFieldSet r fr v => [HasField p (field syms fr) (node type r) (node type v), Eq p me (kn_unit kn) AsResult]
+          | NRead t axes => read equations kn n t axes me
+          | NWrite t axes v => (write equations kn n t axes (node type v)) :: [Eq p me (kn_unit kn) AsResult]
+          | NTensor form parts => tensor equations n form parts
+          | NDiscard _ => [Eq p me (kn_unit kn) AsResult]
+          | NScope sk _ b => scope equations kn n sk b
+          | NWidth e ty => [Widen p (node type e) ty me]
+          | NError => [Eq p me TError AsResult]
+
+-- A quota whose value is made of two constructors: the one that holds the body's value, and the one
+-- with nothing (ASSUMPTIONS A127).
+fn :: scope equations Known NExpr ScopeKind NExpr => [Constraint]
+      scope equations kn n sk b =  ((kn_wraps kn) filter (kw => wraps kind kw == sk)) ->
+        | ((_, held, over):_) =>
+          kept = candidates kn (nx_id n) 1 1 held
+          lost = candidates kn (nx_id n) 2 0 over
+          [Choose (Within (nx_id n) 1 0) kept [At (nx_id b) 0] [node type b] (node type n) (one or many kept), Choose (Within (nx_id n) 2 0) lost [] [] (node type n) (one or many lost)]
+        | [] => []
+
+fn :: wraps kind (ScopeKind, Callee, Callee) => ScopeKind
+      wraps kind (k, _, _) =  k
+
+fn :: scope body want ScopeKind Want => Want
+      scope body want sk w =  (scope wraps sk) ->
+        | Nothing => w
+        | Some _ => Free
+
+fn :: literal equations Known Meta Type Literal => [Constraint]
+      literal equations kn p me (LitInt _) =  [In p me (kn_wholes kn)]
+      literal equations kn p me (LitReal _) =  [In p me (kn_reals kn)]
+      literal equations kn p me (LitRaw r) =
+        | one character r => [In p me (kn_chars kn)]
+        | otherwise => [Eq p me (kn_string kn) AsWritten]
+      literal equations kn p me (LitText _) =  [Eq p me (kn_string kn) AsWritten]
+
+-- A text in single quotes of one character is a `Char` or a `String` (FR-COMP-020 point 6 writes
+-- `Tensor[Char * 8 * 8] with '.'`; spec: a `String` is a sequence of `Char`): its bytes are one
+-- character of UTF-8, a lead byte and the bytes that continue it (128 to 191).
+fn :: one character String => Bool
+      one character r =  (characters r 0 0) == 1
+
+fn :: characters String Int Int => Int
+      characters r i n =
+        | i >= (str len r) => n
+        | (str char at r i) >= 128 and (str char at r i) < 192 => characters r (i + 1) n
+        | otherwise => characters r (i + 1) (n + 1)
+
+fn :: call equations Known NExpr Callee [NExpr] => [Constraint]
+      call equations kn n c args =  (maker of kn c) ->
+        | Some mk => [MakeAgent (At (nx_id n) 0) mk (args map (a => At (nx_id a) 0)) (args map (a => node type a)) (TMeta (Within (nx_id n) 0 0)) (node type n)]
+        | Nothing =>
+          cands = candidates kn (nx_id n) 0 (list len args) c
+          [Choose (At (nx_id n) 0) cands (args map (a => At (nx_id a) 0)) (args map (a => node type a)) (node type n) (one or many cands)]
+
+-- The agent form a callee is, if it is one.
+fn :: maker of Known Callee => Maybe Maker
+      maker of kn (CallOne f) =  (kn_makers kn) fold (acc mk => maker is f acc mk) Nothing
+      maker of _ (CallAmong _) =  Nothing
+
+fn :: maker is Sym (Maybe Maker) Maker => Maybe Maker
+      maker is f acc mk =
+        | (mk_sym mk) == f => Some mk
+        | otherwise => acc
+
+fn :: one or many [Candidate] => Fit
+      one or many (_:[]) =  FitWanted
+      one or many _ =  FitMember
+
+fn :: field syms FieldRef => [Sym]
+      field syms (FieldOne f) =  [f]
+      field syms (FieldAmong fs) =  fs
+
+-- The patterns of each arm, side by side, each of the type of its scrutinee, the scrutinees taken
+-- again for each arm; one pattern over several scrutinees is of the tuple of them (the binding of a
+-- sequence, `(s)`); a condition is wanted as `Bool` above.
+fn :: arm equations Int [NExpr] [NArm] [(Int, NPat)] [Constraint] => [Constraint]
+      arm equations _ _ [] _ acc =  list reverse acc
+      arm equations n es (a:arms) tops acc =
+        k = list len (narm_pats a)
+        arm equations n es arms (list drop tops k) (pair arm n (arm scrutinees es k) (list take tops k) acc)
+
+fn :: arm scrutinees [NExpr] Int => [Type]
+      arm scrutinees es k =
+        | k == 1 and (list len es) > 1 => [TTuple (es map (e => node type e))]
+        | otherwise => es map (e => node type e)
+
+fn :: pair arm Int [Type] [(Int, NPat)] [Constraint] => [Constraint]
+      pair arm n (e:es) (t:ts) acc =  pair arm n es ts ([Eq (numbered place n t) (numbered type n t) e AsPattern] :: acc)
+      pair arm _ _ _ acc =  acc
+
+-- The pattern of each `||` line is of the type of its value.
+fn :: pair binds Int [NBind] [(Int, NPat)] [Constraint] => [Constraint]
+      pair binds n (b:bs) (t:ts) acc =  pair binds n bs ts ([Eq (numbered place n t) (numbered type n t) (node type (nbind_value b)) AsBound] :: acc)
+      pair binds _ _ _ acc =  list reverse acc
+
+-- Each field changed is one of the fields its name may be, of the record's type; the choice is at
+-- place j of the node, unknown 0, for field j counted from 1.
+fn :: update equations Int Type [NField] Int [Constraint] => [Constraint]
+      update equations _ _ [] _ acc =  list reverse acc
+      update equations n r (f:fs) j acc =  update equations n r fs (j + 1) ([HasField (Within n j 0) (field syms (nfield_ref f)) r (node type (nfield_value f))] :: acc)
+
+-- The elements of a list are of one type, unknown 0 of the node.
+fn :: list equations Known NExpr [NExpr] => [Constraint]
+      list equations kn n es =
+        el = TMeta (Within (nx_id n) 0 0)
+        [Eq (At (nx_id n) 0) (node type n) (TCon (kn_list kn) [el]) AsResult] :: (es map (e => Eq (At (nx_id e) 0) (node type e) el AsElement))
+
+-- A record built is of the type its constructor gives, the type's variables the node's unknowns.
+fn :: record equations Known NExpr Sym => [Constraint]
+      record equations kn n s =  (row sigs (kn_signed kn) s) ->
+        | (g:[]) => [Eq (At (nx_id n) 0) (node type n) (put vars (nx_id n) 0 0 (sig_result g)) AsResult]
+        | otherwise => [Eq (At (nx_id n) 0) (node type n) TError AsResult]
+
+-- A tensor read along its axes: the tensor has a dimension for each axis written (`axis dims`: one
+-- unknown size for each of a list, unknown j of the node for the j-th, from 1) and elements of
+-- unknown type, unknown 0; what the read gives is decided by the types of its indices (`Read`).
+-- `t_` keeps every axis: the value is the tensor. A write is a read whose value is the one written.
+fn :: read equations Known NExpr NExpr [NAxis] Type => [Constraint]
+      read equations kn n t axes me =  access equations kn n t axes me AccessRead
+
+fn :: write equations Known NExpr NExpr [NAxis] Type => [Constraint]
+      write equations kn n t axes v =  access equations kn n t axes v AccessWrite
+
+fn :: access equations Known NExpr NExpr [NAxis] Type Access => [Constraint]
+      access equations _ n t [] me _ =  [Eq (At (nx_id n) 0) me (node type t) AsIndex]
+      access equations kn n t axes me acc =
+        el = TMeta (Within (nx_id n) 0 0)
+        whole = TTensor (kn_tensor kn) el (axis dims (nx_id n) axes 1 [])
+        [Read (At (nx_id n) 0) acc (kn_tensor kn) (node type t) whole (indices of (nx_id n) axes 1 []) me] :: (range equations kn axes)
+
+fn :: axis dims Int [A] Int [Dim] => [Dim]
+      axis dims _ [] _ acc =  list reverse acc
+      axis dims n (_:axes) j acc =  axis dims n axes (j + 1) ([DimMeta (Within n 0 j)] :: acc)
+
+fn :: indices of Int [NAxis] Int [Index] => [Index]
+      indices of _ [] _ acc =  list reverse acc
+      indices of n ((AxisAt e):axes) j acc =  indices of n axes (j + 1) ([IndexAt (node type e)] :: acc)
+      indices of n ((AxisKept _ _):axes) j acc =  indices of n axes (j + 1) ([IndexKept (DimMeta (Within n 0 j))] :: acc)
+
+-- The ends of a range are numbers.
+fn :: range equations Known [NAxis] => [Constraint]
+      range equations kn axes =  axes fold (acc a => acc :: (range equation kn a)) []
+
+fn :: range equation Known NAxis => [Constraint]
+      range equation kn (AxisKept _ (Some r)) =  [Eq (At (nx_id (range_from r)) 0) (node type (range_from r)) (kn_int kn) AsIndex, Eq (At (nx_id (range_to r)) 0) (node type (range_to r)) (kn_int kn) AsIndex]
+      range equation _ (AxisKept _ Nothing) =  []
+      range equation _ (AxisAt _) =  []
+
+-- A tensor made: a literal of the sizes written, its parts its elements of one type; zeros or a
+-- value filling a tensor of the element type written, one unknown size for each size given.
+fn :: tensor equations NExpr TensorForm [NExpr] => [Constraint]
+      tensor equations n (TensorLiteral s sizes) parts =
+        el = TMeta (Within (nx_id n) 0 0)
+        [Eq (At (nx_id n) 0) (node type n) (TTensor s el (sizes map (z => DimSize z))) AsResult] :: (parts map (e => Eq (At (nx_id e) 0) (node type e) el AsElement))
+      tensor equations n (TensorZeros s ty) parts =  [Eq (At (nx_id n) 0) (node type n) (TTensor s ty (axis dims (nx_id n) parts 1 [])) AsResult]
+      tensor equations n (TensorFilled s ty) (_:sizes) =  [Eq (At (nx_id n) 0) (node type n) (TTensor s ty (axis dims (nx_id n) sizes 1 [])) AsResult]
+      tensor equations n (TensorFilled s ty) [] =  [Eq (At (nx_id n) 0) (node type n) (TTensor s ty []) AsResult]
+
+-- ── Pattern equations ──
+-- For each pattern of a node, the rule of its kind; a constructor pattern chooses its constructor as
+-- a call does, its parts equal to the parameters. A constructor or a literal may be of a member of
+-- the type matched (ADR-0039 rule 5); a literal's own type is unknown 0 of its place. A shape
+-- pattern takes a tensor of its elements of any number of dimensions, for it chooses by them when
+-- the program runs (FR-COMP-020: clauses by rank); its sizes are numbers.
+fn :: node pat equations Known NExpr => [Constraint]
+      node pat equations kn n =  (all pats n) fold (acc kp => acc :: (pat equations kn (nx_id n) kp)) []
+
+fn :: pat equations Known Int (Int, NPat) => [Constraint]
+      pat equations kn n (k, np) =
+        p = At n k
+        me = TMeta p
+        parts = with numbers (pat parts np) (k + 1) []
+        lit = TMeta (Within n k 0)
+        (np_is np) ->
+          | PWild => []
+          | PBind l => [Eq p me (local type l) AsPattern]
+          | PLit (LitInt _) => [In (Within n k 0) lit (kn_wholes kn), Member p lit me AtOperand]
+          | PLit (LitReal _) => [In (Within n k 0) lit (kn_reals kn), Member p lit me AtOperand]
+          | PLit (LitRaw r) and one character r => [In (Within n k 0) lit (kn_chars kn), Member p lit me AtOperand]
+          | PLit (LitRaw _) => [Member p (kn_string kn) me AtOperand]
+          | PLit (LitText _) => [Member p (kn_string kn) me AtOperand]
+          | PCtor c ps => [Choose p (candidates kn n k (list len ps) c) (parts map (x => numbered place n x)) (parts map (x => numbered type n x)) me FitPattern]
+          | PTuple _ => [Eq p me (TTuple (parts map (x => numbered type n x))) AsPattern]
+          | PCons _ _ => cons equations kn p me (parts map (x => numbered type n x))
+          | PEmpty => [Eq p me (TCon (kn_list kn) [TMeta (Within n k 0)]) AsPattern]
+          | PAs l _ => [Eq p me (local type l) AsPattern] :: (parts map (x => Eq p me (numbered type n x) AsPattern))
+          | PTensor s ty _ => [Eq p me (TTensor s ty []) AsPattern] :: (parts map (x => Eq p (numbered type n x) (kn_int kn) AsSize))
+          | PError => [Eq p me TError AsPattern]
+
+fn :: cons equations Known Meta Type [Type] => [Constraint]
+      cons equations kn p me (h:(t:[])) =  [Eq p me (TCon (kn_list kn) [h]) AsPattern, Eq p t me AsPattern]
+      cons equations _ p me _ =  [Eq p me TError AsPattern]
+
+-- ── The spans of the places ──
+-- Each place of a node and of its patterns with the span written there, for the diagnostics. A
+-- place a node asks for has the span of the node (`said at`).
+fn :: node spans NExpr (MetaMap Span) => MetaMap Span
+      node spans n mm =  (all pats n) fold (acc kp => pat span (nx_id n) acc kp) (meta put mm (At (nx_id n) 0) (nx_at n))
+
+fn :: pat span Int (MetaMap Span) (Int, NPat) => MetaMap Span
+      pat span n mm (k, p) =  meta put mm (At n k) (np_at p)

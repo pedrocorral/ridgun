@@ -1,0 +1,38 @@
+---
+id: TS-COMP-067
+title: Stage 5, the types — every function typed, or what is wrong said once at its place, in time and memory near linear
+level: functional
+covers: [FR-COMP-020, FR-COMP-034, FR-COMP-042, FR-COMP-047]
+status: automated
+automated_in:
+  - tests/runtime/run-types.sh
+---
+# TS-COMP-067 — The types of stage 5
+
+Step 3 of `docs/compiler/design/08-migration.md`, written on os2/warp (ASSUMPTIONS A123, A124): the
+equations of every function, solved (`front/check`), give T. The script reads T through
+`ridgunc dump --stage 5`.
+
+## Preconditions / fixtures
+- A compiler built from the line; run `RIDGUNC=<it> sh tests/runtime/run-types.sh` from the
+  repository root (the gate runs it as the group `types`).
+
+## Acceptance criteria
+- AC-1 (result): the T of each small program equals its golden line, function by function: a list
+  bound to a name; a quota of bytes whose value is of a type of `Ok` and `QuotaExceeded` (A127);
+  types written alone in a signature (A128); a row of a table read with one index, and clauses
+  chosen by rank; an `Int` given where a type that embeds it is asked, with its `inject`; a lambda
+  of no parameter called by `()`; the elements of a tensor of texts and of bytes listed, the bytes
+  as `Int` (A129).
+- AC-2 (errors): each said once, with status 1: an operator with no declaration for its operands;
+  more indices than dimensions; a variable of the signature where no declaration takes it, named by
+  its letter, the sum around it silent (FINDINGS E276); a text of two characters where a `Char` is
+  wanted, while one of one character fills it (A130).
+- AC-3 (neighbours): every case of `tests/cases` that builds gives no diagnostic at stage 5, but
+  those `tests/runtime/declare-decided.txt` holds.
+- AC-4 (speed, memory): a list literal of n numbers, and a function of n clauses each matching a
+  number, n from 4 000 to 16 000: the instructions and the peak grow as n or n log n
+  (FINDINGS E272; FR-COMP-047 points 11 to 13).
+
+Not covered here: context and targets. Stage 5 reads no target; the stages after it and the build
+are covered by their own suites.

@@ -202,6 +202,52 @@ fn :: n map fields [NField] (NExpr => NExpr) [NField] => [NField]
       n map fields [] _ acc =  list reverse acc
       n map fields ((NField fr v):fs) f acc =  n map fields fs f ([NField fr (f v)] :: acc)
 
+-- The parts of a node that give its value (11 §3): the rest of a binding, the second of two, the
+-- results of the arms of a match, the result of the `||` lines, the body of a scope that gives it
+-- (`scope wraps`). Lowering reads the same for the last place of a body.
+fn :: value parts NExpr => [NExpr]
+      value parts (NExpr _ _ k) =  k ->
+        | NLet _ _ rest => [rest]
+        | NLetMut _ _ rest => [rest]
+        | NThen _ b => [b]
+        | NMatch _ arms => arms map (a => narm_result a)
+        | NPar _ r => [r]
+        | NScope sk _ body => (scope wraps sk) ->
+          | Nothing => [body]
+          | Some _ => []
+        | NLit _ => []
+        | NVar _ => []
+        | NRef _ => []
+        | NCall _ _ => []
+        | NApply _ _ => []
+        | NLambda _ _ => []
+        | NSet _ _ => []
+        | NTuple _ => []
+        | NList _ => []
+        | NRecord _ _ => []
+        | NUpdate _ _ => []
+        | NFieldOf _ _ => []
+        | NFieldSet _ _ _ => []
+        | NTensor _ _ => []
+        | NRead _ _ => []
+        | NWrite _ _ _ => []
+        | NDiscard _ => []
+        | NWidth _ _ => []
+        | NError => []
+
+-- Every node with what was handed down to it from above (11 §3, the walk family): the node and its
+-- value, then each child with what `f` hands it, in the order of `n kids`.
+fn :: n hand down NExpr W (NExpr W => [W]) => [(NExpr, W)]
+      n hand down n w f =  n hand all [(n, w)] f []
+
+fn :: n hand all [(NExpr, W)] (NExpr W => [W]) [(NExpr, W)] => [(NExpr, W)]
+      n hand all [] _ acc =  list reverse acc
+      n hand all ((n, w):rest) f acc =  n hand all ((n paired (n kids n) (f n w)) :: rest) f ([(n, w)] :: acc)
+
+fn :: n paired [NExpr] [W] => [(NExpr, W)]
+      n paired (k:ks) (w:ws) =  [(k, w)] :: (n paired ks ws)
+      n paired _ _ =  []
+
 -- ── A function from its clauses ───────────────────────────────
 
 -- A function (04 stage 4; 10 §4, `core.function of clauses`): its parameters, and the arms of its

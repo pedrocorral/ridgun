@@ -1,0 +1,11 @@
+-- @tests TS-COMP-042
+-- aspect: errors, neighbours
+-- case: inside its body a function's type variable is fixed, equal only to itself: no declaration of `+` takes `A`, so `x + x` with `x : A` does not build, and the build names the letter written; up to step 2 of the rewrite a variable was an unknown in its own body and `dbl "ab"` built and printed `abab`
+-- source: docs/compiler/design/05-check.md (the variables of a function inside its body); ADR-0029; FINDINGS E276
+-- expect-build-error: no declaration of this name takes A, A and gives A
+
+fn :: dbl A => A
+      dbl x =  x + x
+
+fn :: main => ()
+      main =  echo (dbl 4)

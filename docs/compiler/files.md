@@ -138,4 +138,4 @@ Where the file an import names is (04 stage 3a; FR-COMP-028, FR-COMP-029, ADR-00
 | `bundle import` | 888 | An import that finds a bundle names the library's own file, the first it holds, and leads to every file it holds; a bundle that holds no file is an error at the import; a bundle with no header is one file. |  |
 | `link reach` | 895 | An import a bundle of form 1 wrote beside the text: it names a file of the bundle; the bundle wrote no place for it, so its place is the start of the file (ASSUMPTIONS A44). |  |
 
-Tests: src/test/ridgun/test files.ridgun and tests/runtime/run-files.sh (the graph, in a world made of a map; the graph against the loader of the build on every source of the suites and of the compiler, `test files compare.ridgun`); tests/runtime/run-loader-world.sh (src/test/ridgun/test loader world.ridgun), tests/cases/modules and tests/cases/packages (the search, through the build).
+Tests: src/test/ridgun/test files.ridgun and tests/runtime/run-files.sh (the graph, in a world made of a map); tests/cases/modules and tests/cases/packages (the search, through the build). The old loader and its tests are gone: the graph is the only one.

@@ -3,8 +3,9 @@
 -- The signatures of stage 3d in a short form: the dump of stage 3d (01 §7, T1), complete. One line a
 -- row that has a signature, in the order of the rows: `#<n> <template>: <sig>`, each type by the
 -- template of its row (`[] Int` for a list of `Int`, `v0` for variable 0); then ` of <m>#<n>` for a
--- constructor or a field, the type it belongs to, and ` member` for a member of a union. A row with
--- no line has no signature: a module, or a built-in the registry writes no type for.
+-- constructor or a field, the type it belongs to, and ` member` for a member of a union. Then a line
+-- for each row of the registry that writes several types: `#<n> <template>: <sig> | <sig>`. A row
+-- with no line has no signature: a module, or a built-in the registry writes no type for.
 -- @implements FR-COMP-047
 -- ============================================================
 
@@ -19,10 +20,18 @@ import front.meaning.rowsdump
 import front.meaning.sigs
 
 fn :: printed signatures Rows Signed => String
-      printed signatures r sd =  str join ((key map pairs (signed_rows sd)) map (p => printed signature r sd p)) (char from code 10)
+      printed signatures r sd =  str join (((key map pairs (signed_rows sd)) map (p => printed signature r sd p)) :: ((key map pairs (signed_choices sd)) map (p => printed choices r p))) (char from code 10)
+
+fn :: printed choices Rows (Int, [Sig]) => String
+      printed choices r (k, sigs) =  "#{k} {row words r k}: {str join (sigs map (g => sig text (numbered (t => type word r t)) g)) " | "}"
+
+fn :: row words Rows Int => String
+      row words r k =  (decl at r (Sym k)) ->
+        | Some d => slots as text (decl_words d)
+        | Nothing => "?"
 
 fn :: printed signature Rows Signed (Int, Signature) => String
-      printed signature r sd (k, sgn) =  "#{k} {slots as text (sign_words sgn)}: {sig text (t => type word r t) (sign_sig sgn)}" + (owner said r sd k) + (member said sd k)
+      printed signature r sd (k, sgn) =  "#{k} {slots as text (sign_words sgn)}: {sig text (numbered (t => type word r t)) (sign_sig sgn)}" + (owner said r sd k) + (member said sd k)
 
 -- A type symbol by its template: `Maybe`; `[]`, the type of lists.
 fn :: type word Rows Sym => String

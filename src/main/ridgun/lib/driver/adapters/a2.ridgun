@@ -533,6 +533,8 @@ fn :: old applied Old Sym [RType] => RType
 fn :: old dim (KeyMap Int String) Dim => String
       old dim _ (DimSize n) =  int to str n
       old dim vn (DimVar k) =  var name vn k
+      old dim _ (DimMeta m) =  meta text m
+      old dim _ DimRun =  "_"
 
 -- A variable the signature does not write: sigs gives one for each parameter of a type written
 -- without them, which the old reading leaves as the word of the type alone, and for the element of

@@ -12,6 +12,7 @@
 module :: types
 
 import common.id
+import common.map
 
 -- `TCon`: a type symbol and its arguments (`Int`, `[A]` by the symbol of lists, `Maybe Int`, a
 -- record, a union). `TFun`: the parameters and the result. `TTensor`: the tensor type (`Tensor`,
@@ -19,30 +20,45 @@ import common.id
 -- solved at stage 5. `TError`: the type of what could not be read, said once where it was made.
 type Type = TCon Sym [Type] | TFun [Type] Type | TTuple [Type] | TTensor Sym Type [Dim] | TVar Int | TMeta Meta | TError
 
--- A dimension of a tensor: a size, or variable k of the signature (`Tensor[U32 * n]`).
-type Dim = DimSize Int | DimVar Int
+-- A dimension of a tensor: a size, variable k of the signature (`Tensor[U32 * n]`), an unknown
+-- size, solved at stage 5 as a type is (05, Shapes), or a size the program knows only when it runs
+-- (what stage 5 leaves of an unknown size nothing fixes).
+type Dim = DimSize Int | DimVar Int | DimMeta Meta | DimRun
 
 -- A signature: the types of the parameters, the type of a last parameter that takes all that
--- follows (`T...`), the result (several results are one tuple), and the number of its variables.
-type Sig = sig_params: [Type], sig_rest: Maybe Type, sig_result: Type, sig_vars: Int
+-- follows (`T...`), the result (several results are one tuple), the number of its variables, and
+-- the types a variable may be when the registry writes that its place is one of several types (a
+-- variable with no set may be any type).
+type Sig = sig_params: [Type], sig_rest: Maybe Type, sig_result: Type, sig_vars: Int, sig_sets: KeyMap Int [Type]
 
--- A type as text, each symbol by the name `name` gives it: `Maybe (Pair Int Bool)`, `(Int, Bool)`,
+-- How the names in a type are written: a symbol by its row; a variable of a signature by the letter
+-- written for it in a diagnostic, by its number in a dump (`numbered var`); an unknown as `_` in a
+-- diagnostic, by its place in a dump (`meta text`).
+type Namer = namer_sym: (Sym => String), namer_var: (Int => String), namer_meta: (Meta => String)
+
+fn :: numbered (Sym => String) => Namer
+      numbered name =  Namer name (k => numbered var k) (m => meta text m)
+
+fn :: numbered var Int => String
+      numbered var k =  "v{k}"
+
+-- A type as text, each symbol and variable as `name` writes it: `Maybe (Pair Int Bool)`, `(Int, Bool)`,
 -- `(Int Int => Bool)`, `Tensor[U32 * 4 * v0]`, `v0` for variable 0, `?3.1` for unknown 1 of node
 -- 3, `?l2` for the type of local 2, `!` for the error. An argument with arguments of its own is in
 -- parentheses.
-fn :: type as text (Sym => String) Type => String
-      type as text name (TCon s []) =  name s
-      type as text name (TCon s args) =  (name s) + " " + (str join (arg texts name args []) " ")
+fn :: type as text Namer Type => String
+      type as text name (TCon s []) =  (namer_sym name) s
+      type as text name (TCon s args) =  ((namer_sym name) s) + " " + (str join (arg texts name args []) " ")
       type as text name (TFun ps r) =  "(" + (str join (arg texts name ps []) " ") + " => " + (type as text name r) + ")"
       type as text name (TTuple ts) =  "(" + (str join (as texts name ts []) ", ") + ")"
-      type as text name (TTensor s e ds) =  (name s) + "[" + (type as text name e) + (dim texts ds "") + "]"
-      type as text _ (TVar k) =  "v{k}"
-      type as text _ (TMeta m) =  meta text m
+      type as text name (TTensor s e ds) =  ((namer_sym name) s) + "[" + (type as text name e) + (dim texts name ds "") + "]"
+      type as text name (TVar k) =  (namer_var name) k
+      type as text name (TMeta m) =  (namer_meta name) m
       type as text _ TError =  "!"
 
 -- A type standing as an argument: in parentheses when it has arguments of its own.
-fn :: arg text (Sym => String) Type => String
-      arg text name (TCon s []) =  name s
+fn :: arg text Namer Type => String
+      arg text name (TCon s []) =  (namer_sym name) s
       arg text name (TCon s (a:as)) =  "(" + (type as text name (TCon s (a:as))) + ")"
       arg text name (TFun ps r) =  type as text name (TFun ps r)
       arg text name (TTuple ts) =  type as text name (TTuple ts)
@@ -51,28 +67,36 @@ fn :: arg text (Sym => String) Type => String
       arg text name (TMeta m) =  type as text name (TMeta m)
       arg text name TError =  type as text name TError
 
-fn :: arg texts (Sym => String) [Type] [String] => [String]
+fn :: arg texts Namer [Type] [String] => [String]
       arg texts _ [] acc =  list reverse acc
       arg texts name (t:ts) acc =  arg texts name ts ([arg text name t] :: acc)
 
-fn :: as texts (Sym => String) [Type] [String] => [String]
+fn :: as texts Namer [Type] [String] => [String]
       as texts _ [] acc =  list reverse acc
       as texts name (t:ts) acc =  as texts name ts ([type as text name t] :: acc)
 
-fn :: dim texts [Dim] String => String
-      dim texts [] acc =  acc
-      dim texts ((DimSize n):ds) acc =  dim texts ds (acc + " * {n}")
-      dim texts ((DimVar k):ds) acc =  dim texts ds (acc + " * v{k}")
+fn :: dim texts Namer [Dim] String => String
+      dim texts _ [] acc =  acc
+      dim texts name ((DimSize n):ds) acc =  dim texts name ds (acc + " * {n}")
+      dim texts name ((DimVar k):ds) acc =  dim texts name ds (acc + " * " + ((namer_var name) k))
+      dim texts name ((DimMeta m):ds) acc =  dim texts name ds (acc + " * " + ((namer_meta name) m))
+      dim texts name (DimRun:ds) acc =  dim texts name ds (acc + " * _")
 
 fn :: meta text Meta => String
       meta text (At n k) =  "?{n}.{k}"
+      meta text (Within n k j) =  "?{n}.{k}.{j}"
       meta text (OfLocal (Local l)) =  "?l{l}"
+      meta text (OfAlone k) =  "?a{k}"
 
 -- A signature as text: its parameters side by side, the last that takes the rest followed by
 -- `...`, then `=>` and the result.
-fn :: sig text (Sym => String) Sig => String
-      sig text name (Sig ps rest r _) =  str join ((arg texts name ps []) :: (rest texts name rest) :: ["=>", type as text name r]) " "
+fn :: sig text Namer Sig => String
+      sig text name (Sig ps rest r _ sets) =  str join ((arg texts name ps []) :: (rest texts name rest) :: ["=>", type as text name r] :: ((key map pairs sets) map (p => set text name p))) " "
 
-fn :: rest texts (Sym => String) (Maybe Type) => [String]
+-- The set of a variable: `(v0: Int U8)`.
+fn :: set text Namer (Int, [Type]) => String
+      set text name (k, ts) =  "(" + ((namer_var name) k) + ": " + (str join (ts map (t => type as text name t)) " ") + ")"
+
+fn :: rest texts Namer (Maybe Type) => [String]
       rest texts _ Nothing =  []
       rest texts name (Some t) =  [(arg text name t) + "..."]

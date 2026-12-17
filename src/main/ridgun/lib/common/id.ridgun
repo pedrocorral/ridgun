@@ -16,8 +16,11 @@ type Sym = Sym Int
 -- A name bound in a function, numbered from 0 in that function.
 type Local = Local Int
 
--- An unknown type, known by its place: unknown k of node n (`At n k`), or the type of a local.
-type Meta = At Int Int | OfLocal Local
+-- An unknown type, known by its place: the type of node n (`At n 0`) or of pattern k of node n
+-- (`At n k`); unknown j of such a place, one it asked for (`Within n k j`: a variable of a
+-- signature it instantiated, the element of a list); the type of a local; or what a variable of the
+-- function's own signature stands for when a type written alone made it (`OfAlone`, ASSUMPTIONS A128).
+type Meta = At Int Int | Within Int Int Int | OfLocal Local | OfAlone Int
 
 fn :: file number File => Int
       file number (File n) =  n

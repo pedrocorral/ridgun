@@ -440,9 +440,11 @@ fn :: builtin typedef Rows RTypeDef => Rows
         t = Sym (rows_next r)
         variants fold (q v => builtin variant q t v) (builtin type row r name params)
 
+-- A variant of a built-in type: a constructor its row of the registry writes, or a member, a
+-- variant that writes only the name of another type, as a source writes one (FR-COMP-005 point 4).
 fn :: builtin variant Rows Sym RVariant => Rows
       builtin variant r t (TypeVariant c _) =  add decl r (Decl IsCtor [Word c] (Sym 0) (OwnerSym t) BodySource (no attrs) nowhere (WrittenRow c) (rows_section r))
-      builtin variant r _ (TypeMember _) =  r
+      builtin variant r t (TypeMember m) =  add decl r (Decl IsCtor [Word (rtype to str m)] (Sym 0) (OwnerSym t) BodySource (no attrs) nowhere (WrittenParts []) (rows_section r))
 
 -- The constructors of an undeclared built-in type, owned by its row (`undeclared ctors`).
 fn :: undeclared ctor Rows RTypeDef => Rows
