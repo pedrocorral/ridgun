@@ -700,7 +700,8 @@ fn :: e43 => Int
         b = same text (probe functions (t + "fn :: probe Int => Int\n      probe n =\n        a = agent big step (n, 1)\n        stop a\n        0\n")) "fn probe _ (l0) locals 3 = (match [ (var l0)^1] (arm l1 => (let l2 (call agent (ref big step _ _)^4 (tuple (var l1)^6 (lit 1)^7)^5)^3 (then (call stop _ (var l2)^10)^9 (lit 0)^11)^8)^2))^0" "e43 the step is the longest name written whole"
         c = same text (probe functions (t + "fn :: probe Int => Int\n      probe n =\n        a = agent sink step n, mailbox 4 block, drain 10\n        stop a\n        0\n")) "fn probe _ (l0) locals 3 = (match [ (var l0)^1] (arm l1 => (let l2 (call agent_sink (ref step _ _)^4 (var l1)^5 (lit -4)^6 (lit 10)^7)^3 (then (call stop _ (var l2)^10)^9 (lit 0)^11)^8)^2))^0" "e43 a sink with its mailbox and its drain"
         d = same text (probe functions (t + "fn :: probe Int => Int\n      probe n =  agent twice n\n")) "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call agent twice _ (var l1)^3)^2))^0" "e43 a name that begins with `agent` is the name"
-        a + b + c + d
+        e = same text (probe functions (t + "fn :: big or agent like Int => Int\n      big or agent like x =  x\nfn :: probe Int => Int\n      probe n =  big or agent like n\n")) "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call big or agent like _ (var l1)^3)^2))^0" "e43 a name with `agent` inside reads the words around it"
+        a + b + c + d + e
 
 -- A name before a word that begins no name is a value: the word is one of a template around them
 -- (design 04, reading one row, point 2); a word that begins a name is still its operand.

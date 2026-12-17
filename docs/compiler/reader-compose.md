@@ -159,128 +159,132 @@ Why the run is read as a list of operands and word operators, and the operators 
 | `read with` | 916 | `r with f = v, g = w` (04, the builders of core): the record with those fields changed, `NUpdate`. |   |
 | `field given` | 919 | One field of `with` and its value, the field by the readings of the scope (`field named`). |   |
 | `read quota` | 924 | A quota: a scope for each setting, the first written the outermost, around the block (FR-COMP-007); the kind of each is the parser's (`SSetting`), carried to `NScope`; a setting the parser could not read is said where it said it. No text of a setting is compared here. | The order of the old reader, which wrapped the first setting around the rest. |
-| `agent named` | 934 | Whether a name the scope sees begins with the words of the agent form and the first word after them (ADR-0031 rule 3): then the form is that name. | 1.1.68.142 |
-| `unformed` | 940 | The items of a row with each agent form that a name takes made its words again, before the row is read. | 1.1.68.142 |
-| `agent words` | 947 | The words of a kind as items of S. | 1.1.68.142 |
-| `agent read` | 954 | `agent f s`, `agent sink f s, …` (FR-COMP-009 points 1 and 7): the call of the row of its kind with the step as a value (the longest name written whole at the head, else the first item), the first state one row if written, and for a sink its mailbox and its drain. | 1.1.68.142 |
-| `leading words` | 961 | The words at the head of the items. | 1.1.68.142 |
-| `agent fn count` | 966 | The number of words at the head that make the longest name written whole (`names whole`); 1 when none does. | 1.1.68.142 |
-| `agent state of` | 973 | The first state, one row, if written. | 1.1.68.142 |
-| `agent options read` | 979 | The mailbox and the drain of a sink; an agent of a step has none. | 1.1.68.142 |
-| `sink settings` | 983 | The options of a sink in order, from the defaults of the registry; an option not read was said by the parser. | 1.1.68.142 |
-| `agent row sym` | 989 | The row of a kind. | 1.1.68.142 |
-| `read row` | 995 | A row: cut at its marks, told apart at its pipes, read. | 1.1.68.75 |
-| `read piped` | 1001 | What is before the first pipe, then each pipe on the value so far. | 1.1.68.75 |
-| `read after pipe` | 1004 | One pipe on the value so far, by `pipe form`: what follows takes the value (`read into`), a word bound where the value is no operand is said, a drop discards it, alternatives are left to the builders of 04. | 1.1.68.75; 1.1.68.83: alternatives by `read alternatives`; a word bound where nothing follows by `bind in expression` |
-| `bind in expression` | 1014 | A word after the last pipe where no statement follows: a local is the value applied (ASSUMPTIONS A98); any other word said. | 1.1.68.83 |
-| `read into` | 1021 | What follows a pipe, given its value: in the place of the placeholder written there, or with none as the first part; two placeholders are said (FR-COMP-014 point 2, A92). | 1.1.68.78; 1.1.68.83: after a function value, the value as its first operand (`function first`) |
-| `function first` | 1031 | Whether what follows a pipe starts with a function value: the value is its first operand (FR-COMP-001 §1, ADR-0043). | 1.1.68.83 |
-| `placeholder after first` | 1035 | The pieces with a `_` after their first item, where the value goes. | 1.1.68.83 |
-| `placeholders` | 1039 | The placeholders written at the top of the pieces of a row. | 1.1.68.78 |
-| `is placeholder` | 1044 | Whether an element is the placeholder word of the registry. | 1.1.68.78 |
-| `read flat` | 1051 | The pieces of a row between two pipes: the runs read, the operators joined; the value of the pipe before as the first part, or in the place of the placeholder. | 1.1.68.75; 1.1.68.78: the placeholder |
-| `read pieces` | 1054 | The runs read and the operators between them, in order; the placeholder given the value of the pipe. | 1.1.68.75; 1.1.68.78: the placeholder |
-| `held part` | 1059 | An element of a run as a part: the value of the pipe for the placeholder. | 1.1.68.78 |
-| `lead operand` | 1066 | The value of the pipe before, standing before an operator. | 1.1.68.75 |
-| `joint value` | 1072 | The tree of operators as nodes of N: an operator with its operands is a call of the symbols declared for it; with none, the operator as a value. An operand and a suffix: what the suffix makes of the value of the operand (1.1.68.128). | 1.1.68.75 |
-| `read parts` | 1082 | The parts of a run, each classified once. | 1.1.68.75 |
-| `masks taken` | 1087 | A mask after a part takes the value of that part, in a run and after a pipe (docs/lang/spec.md, sequence masks, the mask selector); a mask first in its run is said, an error left in its place. | One rule for `s(+ _)` and `-> (+ _ +) ->`: the value of a pipe is the part before the mask. |
-| `masked parts` | 1093 | The parts after one: a mask there takes its value. |   |
-| `mask of` | 1099 | The places of a mask and its span, when the part is one. |   |
-| `part value` | 1104 | The value of a part: read when it is still of S. |   |
+| `agent named` | 936 | Whether a name the scope sees reads the words of the agent form with more: some of the words right before them in the row, the word right after them (ADR-0031 rule 2, ADR-0033 point 2: a name of the program comes before a word of the grammar); then the form is its words again. | 1.1.68.142; 1.1.68.146 |
+| `names through` | 941 | Whether a name begins with the words and the word that follows them, or with the words alone when they are more than one. | 1.1.68.146 |
+| `named run` | 945 | Whether a name begins with these words, when they are more than one. | 1.1.68.146 |
+| `tails of` | 949 | Each run of words that ends where the words end, the whole first and none last. | 1.1.68.146 |
+| `words before` | 956 | The bare words that stand right before an item of a row, in their order. | 1.1.68.146 |
+| `unformed` | 961 | The items of a row with each agent form that a name takes made its words again, before the row is read. | 1.1.68.142 |
+| `agent words` | 968 | The words of a kind as items of S. | 1.1.68.142 |
+| `agent read` | 975 | `agent f s`, `agent sink f s, …` (FR-COMP-009 points 1 and 7): the call of the row of its kind with the step as a value (the longest name written whole at the head, else the first item), the first state one row if written, and for a sink its mailbox and its drain. | 1.1.68.142 |
+| `leading words` | 982 | The words at the head of the items. | 1.1.68.142 |
+| `agent fn count` | 987 | The number of words at the head that make the longest name written whole (`names whole`); 1 when none does. | 1.1.68.142 |
+| `agent state of` | 994 | The first state, one row, if written. | 1.1.68.142 |
+| `agent options read` | 1000 | The mailbox and the drain of a sink; an agent of a step has none. | 1.1.68.142 |
+| `sink settings` | 1004 | The options of a sink in order, from the defaults of the registry; an option not read was said by the parser. | 1.1.68.142 |
+| `agent row sym` | 1010 | The row of a kind. | 1.1.68.142 |
+| `read row` | 1016 | A row: cut at its marks, told apart at its pipes, read. | 1.1.68.75 |
+| `read piped` | 1022 | What is before the first pipe, then each pipe on the value so far. | 1.1.68.75 |
+| `read after pipe` | 1025 | One pipe on the value so far, by `pipe form`: what follows takes the value (`read into`), a word bound where the value is no operand is said, a drop discards it, alternatives are left to the builders of 04. | 1.1.68.75; 1.1.68.83: alternatives by `read alternatives`; a word bound where nothing follows by `bind in expression` |
+| `bind in expression` | 1035 | A word after the last pipe where no statement follows: a local is the value applied (ASSUMPTIONS A98); any other word said. | 1.1.68.83 |
+| `read into` | 1042 | What follows a pipe, given its value: in the place of the placeholder written there, or with none as the first part; two placeholders are said (FR-COMP-014 point 2, A92). | 1.1.68.78; 1.1.68.83: after a function value, the value as its first operand (`function first`) |
+| `function first` | 1052 | Whether what follows a pipe starts with a function value: the value is its first operand (FR-COMP-001 §1, ADR-0043). | 1.1.68.83 |
+| `placeholder after first` | 1056 | The pieces with a `_` after their first item, where the value goes. | 1.1.68.83 |
+| `placeholders` | 1060 | The placeholders written at the top of the pieces of a row. | 1.1.68.78 |
+| `is placeholder` | 1065 | Whether an element is the placeholder word of the registry. | 1.1.68.78 |
+| `read flat` | 1072 | The pieces of a row between two pipes: the runs read, the operators joined; the value of the pipe before as the first part, or in the place of the placeholder. | 1.1.68.75; 1.1.68.78: the placeholder |
+| `read pieces` | 1075 | The runs read and the operators between them, in order; the placeholder given the value of the pipe. | 1.1.68.75; 1.1.68.78: the placeholder |
+| `held part` | 1080 | An element of a run as a part: the value of the pipe for the placeholder. | 1.1.68.78 |
+| `lead operand` | 1087 | The value of the pipe before, standing before an operator. | 1.1.68.75 |
+| `joint value` | 1093 | The tree of operators as nodes of N: an operator with its operands is a call of the symbols declared for it; with none, the operator as a value. An operand and a suffix: what the suffix makes of the value of the operand (1.1.68.128). | 1.1.68.75 |
+| `read parts` | 1103 | The parts of a run, each classified once. | 1.1.68.75 |
+| `masks taken` | 1108 | A mask after a part takes the value of that part, in a run and after a pipe (docs/lang/spec.md, sequence masks, the mask selector); a mask first in its run is said, an error left in its place. | One rule for `s(+ _)` and `-> (+ _ +) ->`: the value of a pipe is the part before the mask. |
+| `masked parts` | 1114 | The parts after one: a mask there takes its value. |   |
+| `mask of` | 1120 | The places of a mask and its span, when the part is one. |   |
+| `part value` | 1125 | The value of a part: read when it is still of S. |   |
 | `masked` | 1022 | A value matched against a tuple of the places of a mask: a local for each place kept, `_` for each dropped; the value kept, or the tuple of those kept. | The local of place k is numbered by the place k + 1 after the start of the mask, inside it, where nothing else binds: S writes a mask as its places (`Mask [Bool]`, 03 §4), without a place for each. |
 | `MaskPlace` | 1029 | A place of a mask: kept or not, and its local. |   |
-| `mask places` | 1120 | The places of a mask with their locals. |   |
-| `mask pat` | 1124 | The pattern of a place: its local when kept, `_` when dropped. |   |
-| `kept value` | 1128 | The one value kept, or the tuple of those kept. |   |
-| `mask alone` | 1132 | A mask with no value before it. |   |
-| `read run` | 1137 | A run: a word operator no reading takes, or a segment with the operands given to its value. The items are those of the parts, one for one. `as` reads the type after it (`typed suffix`). A word operator is one only where its form starts (`form starts`). | 1.1.68.75; 1.1.68.84: says a tie of such an operator (`closed tie`) |
-| `typed suffix` | 1146 | An operator written after its operand with a type after it (`as U8`), then the rest of the run: the type read (`width of`), and a `Suffix` that makes `NWidth` of the operand, from the operand to the type (FR-COMP-031 point 13; ASSUMPTIONS A111). Called only where `form starts` saw the type. | 1.1.68.128 |
-| `suffix ended` | 1151 | What follows a suffix and its type: an operator or the end of the expression; a value there is said (`a as U8 a`), not left to `whole joined`. | 1.1.68.128 |
-| `width of` | 1156 | The type after `as`, read as a written type is (`element type` of 3b, so `U8` is the row of its width). | 1.1.68.128 |
-| `form starts` | 1164 | A word operator where its form starts: `as`, written after its operand with a type after it, is the keyword only before a capital word; anywhere else its word is a name (docs/lang/spec.md, keywords and names; ASSUMPTIONS A111). | 1.1.68.128 |
-| `type first` | 1170 | Whether the first part is a capital word, the type `form starts` asks for. | 1.1.68.128 |
-| `given operands` | 1175 | The value of a head applied to the operands after it, then the rest of the run. | 1.1.68.75 |
-| `applied run` | 1178 | The value of a head applied to its operands, an operand of the operators, then the rest of the run. | 1.1.68.75 |
+| `mask places` | 1141 | The places of a mask with their locals. |   |
+| `mask pat` | 1145 | The pattern of a place: its local when kept, `_` when dropped. |   |
+| `kept value` | 1149 | The one value kept, or the tuple of those kept. |   |
+| `mask alone` | 1153 | A mask with no value before it. |   |
+| `read run` | 1158 | A run: a word operator no reading takes, or a segment with the operands given to its value. The items are those of the parts, one for one. `as` reads the type after it (`typed suffix`). A word operator is one only where its form starts (`form starts`). | 1.1.68.75; 1.1.68.84: says a tie of such an operator (`closed tie`) |
+| `typed suffix` | 1167 | An operator written after its operand with a type after it (`as U8`), then the rest of the run: the type read (`width of`), and a `Suffix` that makes `NWidth` of the operand, from the operand to the type (FR-COMP-031 point 13; ASSUMPTIONS A111). Called only where `form starts` saw the type. | 1.1.68.128 |
+| `suffix ended` | 1172 | What follows a suffix and its type: an operator or the end of the expression; a value there is said (`a as U8 a`), not left to `whole joined`. | 1.1.68.128 |
+| `width of` | 1177 | The type after `as`, read as a written type is (`element type` of 3b, so `U8` is the row of its width). | 1.1.68.128 |
+| `form starts` | 1185 | A word operator where its form starts: `as`, written after its operand with a type after it, is the keyword only before a capital word; anywhere else its word is a name (docs/lang/spec.md, keywords and names; ASSUMPTIONS A111). | 1.1.68.128 |
+| `type first` | 1191 | Whether the first part is a capital word, the type `form starts` asks for. | 1.1.68.128 |
+| `given operands` | 1196 | The value of a head applied to the operands after it, then the rest of the run. | 1.1.68.75 |
+| `applied run` | 1199 | The value of a head applied to its operands, an operand of the operators, then the rest of the run. | 1.1.68.75 |
 | `Operands` | 1096 | The operands after a head: each a segment of its own, up to the end of the run or a word operator no reading takes. | 1.1.68.75 |
-| `operands from` | 1187 | The operands after a head, each a segment. A word operator ends them only where its form starts (`form starts`, 1.1.68.128). | 1.1.68.75 |
-| `word operator first` | 1195 | A word operator at the front of a run when no reading from it takes its word (ASSUMPTIONS A77). | 1.1.68.75; 1.1.68.84: an operator written before its operand, alone in parentheses |
-| `closed tie` | 1208 | An operator written before its operand, in parentheses at the front of a run, where a template declared with a hole first takes it as its first operand too: two readings of one length, said (ADR-0031 rule 4). | 1.1.68.84 |
-| `word operator unread` | 1213 | Whether a word operator stands as an operator: no reading takes it, and it is written as a word. | 1.1.68.75 |
-| `read clause` | 1229 | One clause: the items its template reads (`items of decl`), in the holes of that template (`head items`), read as patterns that bind their words, then its body with those locals (10 §4). | 1.1.68.81 |
-| `read arm` | 1232 | The arm of a clause: its patterns, no condition, its body read with their locals. | 1.1.68.81 |
-| `env with locals` | 1235 | The environment with other locals. | 1.1.68.81 |
-| `read patterns` | 1239 | The patterns of a group, in order: each binds its words for those after it and for the body. | 1.1.68.81 |
-| `pattern list` | 1242 | The patterns of a list of items, from a group read so far. | 1.1.68.81 |
-| `sub pattern` | 1247 | A subscript where a pattern stands: letters bind the name of the whole spelling; a group of places is said (written only by `=`). |   |
-| `read pattern` | 1254 | One pattern of S, by its kind, one clause for each kind; a form that cannot start a pattern is said with what it is. A list is matched by `[]` and `(x:xs)`: a list written with elements is said at its `[`, "'[' cannot be a pattern", its pattern kept (`list pattern`) so that its names are bound and nothing after it is said again (docs/lang/spec.md; FINDINGS A120; 1.1.68.129). | 1.1.68.81; 1.1.68.82: a word with dots by `word or path` |
-| `name pattern` | 1282 | A name where a pattern stands: one capital letter (`type letter`, never a type nor a constructor, which 3b refuses) is a local, as a lower word; else a constructor. | 1.1.68.81; 1.1.68.82: a name with dots is a constructor with its path |
-| `word or path` | 1289 | A word where a pattern stands: a local it binds, or a constructor written with dots. | 1.1.68.82 |
-| `pattern of row` | 1296 | A row where a pattern stands: cut at its marks, its runs read left to right, the marks joined by their levels. | 1.1.68.81 |
-| `pattern piped` | 1299 | The pieces of a pattern row joined; a pipe joins no pattern. | 1.1.68.81 |
+| `operands from` | 1208 | The operands after a head, each a segment. A word operator ends them only where its form starts (`form starts`, 1.1.68.128). | 1.1.68.75 |
+| `word operator first` | 1216 | A word operator at the front of a run when no reading from it takes its word (ASSUMPTIONS A77). | 1.1.68.75; 1.1.68.84: an operator written before its operand, alone in parentheses |
+| `closed tie` | 1229 | An operator written before its operand, in parentheses at the front of a run, where a template declared with a hole first takes it as its first operand too: two readings of one length, said (ADR-0031 rule 4). | 1.1.68.84 |
+| `word operator unread` | 1234 | Whether a word operator stands as an operator: no reading takes it, and it is written as a word. | 1.1.68.75 |
+| `read clause` | 1250 | One clause: the items its template reads (`items of decl`), in the holes of that template (`head items`), read as patterns that bind their words, then its body with those locals (10 §4). | 1.1.68.81 |
+| `read arm` | 1253 | The arm of a clause: its patterns, no condition, its body read with their locals. | 1.1.68.81 |
+| `env with locals` | 1256 | The environment with other locals. | 1.1.68.81 |
+| `read patterns` | 1260 | The patterns of a group, in order: each binds its words for those after it and for the body. | 1.1.68.81 |
+| `pattern list` | 1263 | The patterns of a list of items, from a group read so far. | 1.1.68.81 |
+| `sub pattern` | 1268 | A subscript where a pattern stands: letters bind the name of the whole spelling; a group of places is said (written only by `=`). |   |
+| `read pattern` | 1275 | One pattern of S, by its kind, one clause for each kind; a form that cannot start a pattern is said with what it is. A list is matched by `[]` and `(x:xs)`: a list written with elements is said at its `[`, "'[' cannot be a pattern", its pattern kept (`list pattern`) so that its names are bound and nothing after it is said again (docs/lang/spec.md; FINDINGS A120; 1.1.68.129). | 1.1.68.81; 1.1.68.82: a word with dots by `word or path` |
+| `name pattern` | 1303 | A name where a pattern stands: one capital letter (`type letter`, never a type nor a constructor, which 3b refuses) is a local, as a lower word; else a constructor. | 1.1.68.81; 1.1.68.82: a name with dots is a constructor with its path |
+| `word or path` | 1310 | A word where a pattern stands: a local it binds, or a constructor written with dots. | 1.1.68.82 |
+| `pattern of row` | 1317 | A row where a pattern stands: cut at its marks, its runs read left to right, the marks joined by their levels. | 1.1.68.81 |
+| `pattern piped` | 1320 | The pieces of a pattern row joined; a pipe joins no pattern. | 1.1.68.81 |
 | `Joins` | 1214 | The pieces of a pattern row read so far, the last first, and the words bound by them. | 1.1.68.81 |
-| `pattern pieces` | 1306 | The pieces of a pattern row, read left to right. | 1.1.68.81 |
-| `pattern piece` | 1309 | One piece: a run read as a pattern, or a mark kept for the joining. | 1.1.68.81 |
-| `place of run` | 1313 | The place of a run, from its first item to its last. | 1.1.68.81 |
-| `pattern run` | 1320 | A run of a pattern: a constructor and the patterns in its holes, found by the readings of the scope as the head of an expression is (10 §3); else one part alone. | 1.1.68.81; 1.1.68.82: a constructor with dots (`dotted pattern`), else `pattern in scope` |
-| `pattern in scope` | 1326 | A run of a pattern read by the readings of the scope; a part no reading starts from, alone. | 1.1.68.82 |
-| `dotted pattern` | 1333 | A constructor written with dots and its parts: its last piece read where its path says; no reading said with its type or its module, a path of no module and no type said. | 1.1.68.82 |
-| `pattern reading` | 1341 | The best of the readings from the first part of a run, read as a constructor and its parts where the lookup says. | 1.1.68.82 |
-| `pattern alone` | 1346 | A part no reading starts from: a shape form is a shape pattern (`tensor pattern`), any other part is read by `part alone`. | 1.1.68.81; 1.1.68.84: any item that is no word |
-| `shape written` | 1351 | The shape form of a node of S, when it is one. | 1.1.68.102 |
-| `part alone` | 1355 | A part no reading starts from that is no shape form: a pattern by its kind, a variable letter a local; a name with parts no constructor reads, or a part with others after it, is said. |   |
-| `pattern lead` | 1364 | A constructor and its parts: the declarations the reading ends on that are constructors, each hole a pattern. | 1.1.68.81; 1.1.68.82: its declarations by `lookup callee` |
-| `ctor pattern` | 1371 | The pattern of a constructor, and an item after its parts said. | 1.1.68.81 |
-| `pattern fills` | 1375 | The holes of a constructor, read left to right. | 1.1.68.81 |
-| `fill pattern` | 1379 | A hole of a constructor: the pattern of its item; a constructor of no part written whole. | 1.1.68.81; 1.1.68.84: a constructor with its parts as a part, said |
-| `run item at` | 1386 | The item at a place of a run; one a reading gives is always there. | 1.1.68.81 |
-| `head segment` | 1391 | The head of a segment and its value, then the names written after it that take that value, left to right. `p`, `i`: the first part and its item; `ps`, `is`: those after it. | 1.1.68.75; 1.1.68.82: a word with dots first (`dotted segment`), else `named segment` |
-| `named segment` | 1396 | The head of a segment of a word without dots: the module its words name, else the readings of the scope. | 1.1.68.82 |
-| `part pieces` | 1401 | The pieces of a part written with dots; none for a value of N. | 1.1.68.82 |
-| `dotted segment` | 1407 | A name written with dots, the head of a segment: its last piece read where its path says, from the parts after it; a path of no module and no type said. | 1.1.68.82 |
-| `dotted lead` | 1412 | The readings from the last piece of a path, in the trie of its module or of the scope; none said by `dotted unread`. | 1.1.68.82 |
-| `dotted unread` | 1422 | A name written with dots from whose last piece no reading starts: no such constructor of its type, or no such name of its module. | 1.1.68.82 |
-| `path of` | 1430 | Where a name written with dots is read: the longest run of its first pieces that names a module (ADR-0028 rules 7 and 9; A73), the trie of that module, else of the scope; then its last piece alone, or a type and a constructor of it (FR-COMP-045 point 7; A97). | 1.1.68.82 |
-| `path left` | 1436 | The pieces after the module: one, a name; two, a type and its constructor; any other number, none. | 1.1.68.82 |
-| `no dotted path` | 1441 | The diagnostic of a name written with dots whose pieces before its last two name no module. | 1.1.68.82 |
-| `lookup callee` | 1448 | The declarations a reading ends on, of the kinds asked: by the tiers of the scope; after a type written with a dot, the constructors of that type. | 1.1.68.82 |
-| `segment in scope` | 1452 | The head of a segment read in the trie of the scope; with no reading, the words of a module of the program the section does not see (`unseen segment`). | 1.1.68.75; 1.1.68.78: a module not seen (A90) |
-| `lead in scope` | 1457 | The best reading of the scope as the head, read with its operands. | 1.1.68.78; 1.1.68.82: the lookup of the scope |
-| `unseen segment` | 1463 | Where no name of the scope reads, words that name a module of the program the section does not see: its names written with its word (FR-COMP-012 point 3); only there (ADR-0031 rule 1, A90). | 1.1.68.78 |
+| `pattern pieces` | 1327 | The pieces of a pattern row, read left to right. | 1.1.68.81 |
+| `pattern piece` | 1330 | One piece: a run read as a pattern, or a mark kept for the joining. | 1.1.68.81 |
+| `place of run` | 1334 | The place of a run, from its first item to its last. | 1.1.68.81 |
+| `pattern run` | 1341 | A run of a pattern: a constructor and the patterns in its holes, found by the readings of the scope as the head of an expression is (10 §3); else one part alone. | 1.1.68.81; 1.1.68.82: a constructor with dots (`dotted pattern`), else `pattern in scope` |
+| `pattern in scope` | 1347 | A run of a pattern read by the readings of the scope; a part no reading starts from, alone. | 1.1.68.82 |
+| `dotted pattern` | 1354 | A constructor written with dots and its parts: its last piece read where its path says; no reading said with its type or its module, a path of no module and no type said. | 1.1.68.82 |
+| `pattern reading` | 1362 | The best of the readings from the first part of a run, read as a constructor and its parts where the lookup says. | 1.1.68.82 |
+| `pattern alone` | 1367 | A part no reading starts from: a shape form is a shape pattern (`tensor pattern`), any other part is read by `part alone`. | 1.1.68.81; 1.1.68.84: any item that is no word |
+| `shape written` | 1372 | The shape form of a node of S, when it is one. | 1.1.68.102 |
+| `part alone` | 1376 | A part no reading starts from that is no shape form: a pattern by its kind, a variable letter a local; a name with parts no constructor reads, or a part with others after it, is said. |   |
+| `pattern lead` | 1385 | A constructor and its parts: the declarations the reading ends on that are constructors, each hole a pattern. | 1.1.68.81; 1.1.68.82: its declarations by `lookup callee` |
+| `ctor pattern` | 1392 | The pattern of a constructor, and an item after its parts said. | 1.1.68.81 |
+| `pattern fills` | 1396 | The holes of a constructor, read left to right. | 1.1.68.81 |
+| `fill pattern` | 1400 | A hole of a constructor: the pattern of its item; a constructor of no part written whole. | 1.1.68.81; 1.1.68.84: a constructor with its parts as a part, said |
+| `run item at` | 1407 | The item at a place of a run; one a reading gives is always there. | 1.1.68.81 |
+| `head segment` | 1412 | The head of a segment and its value, then the names written after it that take that value, left to right. `p`, `i`: the first part and its item; `ps`, `is`: those after it. | 1.1.68.75; 1.1.68.82: a word with dots first (`dotted segment`), else `named segment` |
+| `named segment` | 1417 | The head of a segment of a word without dots: the module its words name, else the readings of the scope. | 1.1.68.82 |
+| `part pieces` | 1422 | The pieces of a part written with dots; none for a value of N. | 1.1.68.82 |
+| `dotted segment` | 1428 | A name written with dots, the head of a segment: its last piece read where its path says, from the parts after it; a path of no module and no type said. | 1.1.68.82 |
+| `dotted lead` | 1433 | The readings from the last piece of a path, in the trie of its module or of the scope; none said by `dotted unread`. | 1.1.68.82 |
+| `dotted unread` | 1443 | A name written with dots from whose last piece no reading starts: no such constructor of its type, or no such name of its module. | 1.1.68.82 |
+| `path of` | 1451 | Where a name written with dots is read: the longest run of its first pieces that names a module (ADR-0028 rules 7 and 9; A73), the trie of that module, else of the scope; then its last piece alone, or a type and a constructor of it (FR-COMP-045 point 7; A97). | 1.1.68.82 |
+| `path left` | 1457 | The pieces after the module: one, a name; two, a type and its constructor; any other number, none. | 1.1.68.82 |
+| `no dotted path` | 1462 | The diagnostic of a name written with dots whose pieces before its last two name no module. | 1.1.68.82 |
+| `lookup callee` | 1469 | The declarations a reading ends on, of the kinds asked: by the tiers of the scope; after a type written with a dot, the constructors of that type. | 1.1.68.82 |
+| `segment in scope` | 1473 | The head of a segment read in the trie of the scope; with no reading, the words of a module of the program the section does not see (`unseen segment`). | 1.1.68.75; 1.1.68.78: a module not seen (A90) |
+| `lead in scope` | 1478 | The best reading of the scope as the head, read with its operands. | 1.1.68.78; 1.1.68.82: the lookup of the scope |
+| `unseen segment` | 1484 | Where no name of the scope reads, words that name a module of the program the section does not see: its names written with its word (FR-COMP-012 point 3); only there (ADR-0031 rule 1, A90). | 1.1.68.78 |
 | `Reach` | 1380 | Which modules a word in front of a name may name: those the section sees, or every module of the program. | 1.1.68.78 |
 | `Owned` | 1384 | The type written before a constructor with a dot, or none. | 1.1.68.82 |
 | `Lookup` | 1385 | Where the head of a segment is read: a trie, and the type written before a constructor with a dot, when one is. | 1.1.68.82 |
 | `Path` | 1389 | A name written with dots: where it is read, its last piece, and the words of the module its first pieces name. | 1.1.68.82 |
-| `module named by` | 1484 | The module the words at the front of a segment name, in a reach: the longest run of bare words, none a local, that names one, a module word after a module word its submodule (ADR-0028 rules 1, 3, 7), with those words. | 1.1.68.75: A83; 1.1.68.78: the reach (A90) |
-| `longest module` | 1488 | The words that name a module, while one more word still names one. | 1.1.68.75 |
-| `longer module` | 1493 | One more bare word, not a local, after the words of a module. | 1.1.68.75 |
-| `module by words` | 1499 | A module by its words: one the section sees (its own, an import, an alias: ADR-0028 rule 2), a submodule of the module the words before named (rule 7), or in the reach of the program any module of it. | 1.1.68.78 |
-| `module segment` | 1510 | After the words of a module, the reading from the part that follows them in the trie of that module: a name of the module (rule 4) or its operator after the first operand (rule 5), by the most words; nothing there is said (rule 6). | 1.1.68.75: A83 |
-| `module lead` | 1517 | The head read in the trie of the module; with no reading there, the diagnostic of rule 6 at the part, with the names of the module whose words are all there in another order. | 1.1.68.75; 1.1.68.77: the names in another order (ASSUMPTIONS A89); 1.1.68.82: the lookup of the module |
-| `module unread` | 1521 | The diagnostic of ADR-0028 rule 6: the module, that no name of it reads from what follows, and the hint given. | 1.1.68.75 |
-| `read lead` | 1527 | The value of the head, and the parts and items after it. | 1.1.68.75; 1.1.68.79: a reading whose last hole takes the rest; 1.1.68.82: takes a `Lookup`, not a trie |
-| `rest fill` | 1572 | The place where the hole that takes the rest starts, if the reading has one. | 1.1.68.79 |
-| `read rest call` | 1580 | A named head whose last hole takes the rest: the fills before it, then the operands from its place, each a segment, up to the end of the run or a word operator no reading takes (A93). | 1.1.68.79; 1.1.68.82: its declarations by `lookup callee` |
-| `rest operands` | 1586 | The call with its fixed operands and those of the rest, made by `made call`, and the parts and items after them. | 1.1.68.79 |
-| `is rest` | 1589 | Whether a fill is the hole that takes the rest. | 1.1.68.79 |
-| `chained` | 1535 | The value of a segment as the first part of the rest, read again while a name takes it; when none does, `subject unread`. | 1.1.68.75; 1.1.68.119: `subject unread` |
-| `subject unread` | 1545 | A value no reading takes as the first operand of the name after it: when a name of the scope takes a value before the word that follows and that word reads as a head, the value is its operand whatever follows (ADR-0031 rule 2), so the words stand out of their places and that is said (`no reading`, design 10 §6), never the value applied to that reading; a word that reads nothing is said where it is read; else the value stands alone. | 1.1.68.119 |
-| `taken by name` | 1551 | The value taken by the name after it, and read again; a diagnostic said, the value stands. | 1.1.68.75; 1.1.68.82: the lookup of the scope |
-| `read call` | 1557 | A named head: a call of the declarations its reading ends on, by the tiers, with its fills read; with no fill and holes left open, the name given as a value (`made or whole`). | 1.1.68.75; 1.1.68.82: its declarations by `lookup callee`; 1.1.68.112: `made or whole` |
-| `made or whole` | 1565 | The call of a name with the operands written; with none and holes open, the name as a value, as a name written whole in a hole is (`whole of`, design 10 §1). | 1.1.68.112 |
-| `read fill` | 1595 | A hole filled by one part, a value or a local; or by a name written whole. | 1.1.68.75; 1.1.68.79: the rest is read by `read rest call`, an internal error here; 1.1.68.84: a call |
-| `named value` | 1603 | A name written whole: with no operand, the value of its call; with operands open, the function as a value (a function, a constructor, a field). | 1.1.68.76: operands open (ASSUMPTIONS A87) |
-| `whole of` | 1607 | A name written whole; the constructor of a tensor so written has no list of values, and is said. | 1.1.68.102, ASSUMPTIONS A106 |
-| `whole name` | 1612 | The value of a name written whole: its call with no operand, the function itself with operands open. | 1.1.68.76 |
-| `first value` | 1617 | The value of a part that no name reads from: a local, a value of S read by its kind, a value of N. | 1.1.68.75 |
-| `local word` | 1624 | The local a bare word, or a variable letter a pattern bound, stands for. | 1.1.68.75; 1.1.68.100: a variable letter (A102) |
-| `part span` | 1631 | The place of a part. | 1.1.68.75 |
-| `part at` | 1637 | The part at a place of a segment; one the reading gives is always there, so its absence is an internal error at the segment. | 1.1.68.75 |
-| `parts span` | 1643 | The place of the first n parts: from the start of the first to the end of the last (`nth part`). | 1.1.68.75 |
-| `parts placed` | 1648 | The first n parts of a run whose first part is read apart, by their places from 0: what the fills of a reading read in log n. The rest of the run is walked, never copied with the first part in front of it, so a row of n names read left to right costs n log n. | 1.1.68.102 |
-| `nth part` | 1652 | The part k places from the first, or the last when the run is shorter: the end of `parts span`, walked. | 1.1.68.102 |
-| `first parts` | 1658 | The first n parts. | 1.1.68.75 |
-| `spans of` | 1664 | The place of values, from the first to the last. | 1.1.68.75 |
-| `end named` | 1669 | A template as the diagnostics write it. | 1.1.68.75 |
-| `sym template` | 1672 | The template of a row as the diagnostics write it. | 1.1.68.75 |
+| `module named by` | 1505 | The module the words at the front of a segment name, in a reach: the longest run of bare words, none a local, that names one, a module word after a module word its submodule (ADR-0028 rules 1, 3, 7), with those words. | 1.1.68.75: A83; 1.1.68.78: the reach (A90) |
+| `longest module` | 1509 | The words that name a module, while one more word still names one. | 1.1.68.75 |
+| `longer module` | 1514 | One more bare word, not a local, after the words of a module. | 1.1.68.75 |
+| `module by words` | 1520 | A module by its words: one the section sees (its own, an import, an alias: ADR-0028 rule 2), a submodule of the module the words before named (rule 7), or in the reach of the program any module of it. | 1.1.68.78 |
+| `module segment` | 1531 | After the words of a module, the reading from the part that follows them in the trie of that module: a name of the module (rule 4) or its operator after the first operand (rule 5), by the most words; nothing there is said (rule 6). | 1.1.68.75: A83 |
+| `module lead` | 1538 | The head read in the trie of the module; with no reading there, the diagnostic of rule 6 at the part, with the names of the module whose words are all there in another order. | 1.1.68.75; 1.1.68.77: the names in another order (ASSUMPTIONS A89); 1.1.68.82: the lookup of the module |
+| `module unread` | 1542 | The diagnostic of ADR-0028 rule 6: the module, that no name of it reads from what follows, and the hint given. | 1.1.68.75 |
+| `read lead` | 1548 | The value of the head, and the parts and items after it. | 1.1.68.75; 1.1.68.79: a reading whose last hole takes the rest; 1.1.68.82: takes a `Lookup`, not a trie |
+| `rest fill` | 1593 | The place where the hole that takes the rest starts, if the reading has one. | 1.1.68.79 |
+| `read rest call` | 1601 | A named head whose last hole takes the rest: the fills before it, then the operands from its place, each a segment, up to the end of the run or a word operator no reading takes (A93). | 1.1.68.79; 1.1.68.82: its declarations by `lookup callee` |
+| `rest operands` | 1607 | The call with its fixed operands and those of the rest, made by `made call`, and the parts and items after them. | 1.1.68.79 |
+| `is rest` | 1610 | Whether a fill is the hole that takes the rest. | 1.1.68.79 |
+| `chained` | 1556 | The value of a segment as the first part of the rest, read again while a name takes it; when none does, `subject unread`. | 1.1.68.75; 1.1.68.119: `subject unread` |
+| `subject unread` | 1566 | A value no reading takes as the first operand of the name after it: when a name of the scope takes a value before the word that follows and that word reads as a head, the value is its operand whatever follows (ADR-0031 rule 2), so the words stand out of their places and that is said (`no reading`, design 10 §6), never the value applied to that reading; a word that reads nothing is said where it is read; else the value stands alone. | 1.1.68.119 |
+| `taken by name` | 1572 | The value taken by the name after it, and read again; a diagnostic said, the value stands. | 1.1.68.75; 1.1.68.82: the lookup of the scope |
+| `read call` | 1578 | A named head: a call of the declarations its reading ends on, by the tiers, with its fills read; with no fill and holes left open, the name given as a value (`made or whole`). | 1.1.68.75; 1.1.68.82: its declarations by `lookup callee`; 1.1.68.112: `made or whole` |
+| `made or whole` | 1586 | The call of a name with the operands written; with none and holes open, the name as a value, as a name written whole in a hole is (`whole of`, design 10 §1). | 1.1.68.112 |
+| `read fill` | 1616 | A hole filled by one part, a value or a local; or by a name written whole. | 1.1.68.75; 1.1.68.79: the rest is read by `read rest call`, an internal error here; 1.1.68.84: a call |
+| `named value` | 1624 | A name written whole: with no operand, the value of its call; with operands open, the function as a value (a function, a constructor, a field). | 1.1.68.76: operands open (ASSUMPTIONS A87) |
+| `whole of` | 1628 | A name written whole; the constructor of a tensor so written has no list of values, and is said. | 1.1.68.102, ASSUMPTIONS A106 |
+| `whole name` | 1633 | The value of a name written whole: its call with no operand, the function itself with operands open. | 1.1.68.76 |
+| `first value` | 1638 | The value of a part that no name reads from: a local, a value of S read by its kind, a value of N. | 1.1.68.75 |
+| `local word` | 1645 | The local a bare word, or a variable letter a pattern bound, stands for. | 1.1.68.75; 1.1.68.100: a variable letter (A102) |
+| `part span` | 1652 | The place of a part. | 1.1.68.75 |
+| `part at` | 1658 | The part at a place of a segment; one the reading gives is always there, so its absence is an internal error at the segment. | 1.1.68.75 |
+| `parts span` | 1664 | The place of the first n parts: from the start of the first to the end of the last (`nth part`). | 1.1.68.75 |
+| `parts placed` | 1669 | The first n parts of a run whose first part is read apart, by their places from 0: what the fills of a reading read in log n. The rest of the run is walked, never copied with the first part in front of it, so a row of n names read left to right costs n log n. | 1.1.68.102 |
+| `nth part` | 1673 | The part k places from the first, or the last when the run is shorter: the end of `parts span`, walked. | 1.1.68.102 |
+| `first parts` | 1679 | The first n parts. | 1.1.68.75 |
+| `spans of` | 1685 | The place of values, from the first to the last. | 1.1.68.75 |
+| `end named` | 1690 | A template as the diagnostics write it. | 1.1.68.75 |
+| `sym template` | 1693 | The template of a row as the diagnostics write it. | 1.1.68.75 |
 | `literal` | 1589 | A literal of S as a literal of N. | 1.1.68.75; 1.1.68.81: its diagnostic from `unsigned least` |

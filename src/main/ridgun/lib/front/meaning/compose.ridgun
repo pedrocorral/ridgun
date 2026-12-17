@@ -265,7 +265,7 @@ fn :: read expr SExpr Env => Out NExpr
       read expr (SExpr at (SWrittenType sh)) env =  made tensor sh at env
       read expr (SExpr at (SFilled sh v)) env =  filled tensor sh v at env
       read expr (SExpr at (SAgent k items opts)) env =
-        | agent named k items env => read row (unformed [SExpr at (SAgent k items opts)] env []) at env
+        | agent named k items [] env => read row (unformed [SExpr at (SAgent k items opts)] env []) at env
         | otherwise => agent read k items opts at env
 
 -- ── Blocks ────────────────────────────────────────────────────
@@ -928,19 +928,40 @@ fn :: read quota [SSetting] SExpr Span Env => Out NExpr
 
 -- ── The agent form ────────────────────────────────────────────
 
--- The parser reads `agent` and the words of its kind as a form (ADR-0033 rule 4); a name the scope
--- sees that begins with those words and the first word after them is the longer, so it is the name
--- (ADR-0031 rule 3: `agent alive a`, `agent state ag`). Such a form is its words again, in the row.
-fn :: agent named AgentKind [SExpr] Env => Bool
-      agent named k ((SExpr _ (SWord w)):_) env =  names words (env_trie env) ((agent kind words k) :: [w])
-      agent named AgentOfSink _ env =  names words (env_trie env) (agent kind words AgentOfSink)
-      agent named AgentOfStep _ _ =  False
+-- The parser reads `agent` and the words of its kind as a form (ADR-0033 rule 4). A name the scope
+-- sees that reads those words with more (some of the words right before them in the row, the word
+-- right after them) uses more words than the form, so it is the name (ADR-0031 rule 2; ADR-0033
+-- point 2: a name of the program comes before a word of the grammar): `agent alive a`, `agent state
+-- ag`, `is big or agent like x`. Such a form is its words again, in the row.
+fn :: agent named AgentKind [SExpr] [String] Env => Bool
+      agent named k items before env =  (tails of before []) fold (hit ws => hit or (names through (env_trie env) (ws :: (agent kind words k)) items)) False
+
+-- Whether a name begins with the words and the word that follows them, or with the words alone when
+-- they are more than one.
+fn :: names through Trie [String] [SExpr] => Bool
+      names through t ws ((SExpr _ (SWord w)):_) =  (names words t (ws :: [w])) or (named run t ws)
+      names through t ws _ =  named run t ws
+
+fn :: named run Trie [String] => Bool
+      named run t ws =  (list len ws) > 1 and (names words t ws)
+
+-- Each run of words that ends where the words end, the whole first and none last.
+fn :: tails of [String] [[String]] => [[String]]
+      tails of ws acc =  (ws) ->
+        | [] => list reverse ([[]] :: acc)
+        | (_:rest) => tails of rest ([ws] :: acc)
+
+-- The bare words that stand right before an item, in their order; the items before it come nearest
+-- first.
+fn :: words before [SExpr] [String] => [String]
+      words before ((SExpr _ (SWord w)):es) out =  words before es ([w] :: out)
+      words before _ out =  out
 
 -- The items of a row with each agent form that a name takes made its words again.
 fn :: unformed [SExpr] Env [SExpr] => [SExpr]
       unformed [] _ acc =  list reverse acc
       unformed ((SExpr at (SAgent k items opts)):es) env acc =
-        | agent named k items env => unformed es env (list reverse ((agent words at k) :: items) :: acc)
+        | agent named k items (words before acc []) env => unformed es env (list reverse ((agent words at k) :: items) :: acc)
         | otherwise => unformed es env ([SExpr at (SAgent k items opts)] :: acc)
       unformed (e:es) env acc =  unformed es env ([e] :: acc)
 
