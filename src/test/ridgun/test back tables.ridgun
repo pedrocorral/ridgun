@@ -1,5 +1,5 @@
 -- @tests TS-COMP-052
--- aspect: result, errors, neighbours, targets
+-- aspect: result, errors, neighbours, targets, speed, memory
 -- The fixed tables of the back ends hold (08 step 0.2b): what does not change from one program to
 -- another is proved here once, and no build checks it again.
 --   result:     the jump table of the x86-64 image of the IR runtime ends where the runtime was
@@ -12,7 +12,11 @@
 --               x86-64 read of the length of word 1 subtracts the start of a List, as the runtime does;
 --   targets:    every entry of the runtime the WebAssembly encoder names is exported by the runtime
 --               module (`exports` mode: tests/runtime/run-back-tables.sh reads the names from the
---               source of the encoder).
+--               source of the encoder);
+--   speed, memory: a section of the WebAssembly module built from n items (`section` mode: the
+--               bytes of n numbers, their vector and the section around it) costs instructions and
+--               peak memory that grow as n (tests/runtime/run-back-tables.sh measures them at n, 2n
+--               and 4n by tests/runtime/growth.sh).
 import common.ast
 import middle.lower.native
 import back.gen.asm
@@ -57,7 +61,7 @@ fn :: globals end [Int] Int Int => Int
       globals end _ pos 0 =  pos
       globals end c pos n =
         | pos < 0 => pos
-        | otherwise => globals end c (wasm expr end c (pos + 2)) (n - 1)
+        | otherwise => globals end c (expr end c (pos + 2)) (n - 1)
 
 fn :: differing [Int] [Int] Int => Int
       differing (a:as) (b:bs) n =
@@ -69,20 +73,26 @@ fn :: differing [Int] [Int] Int => Int
 fn :: main => ()
       main =  (cli args) ->
         | (_:"exports":names) => not exported names
+        | (_:"section":n:_) => echo (list len (section bytes 11 (numbered items (str to int n) [])))
         | otherwise => unit checks
+
+-- The bytes of the numbers n down to 1, one item each, the first first.
+fn :: numbered items Int [[Int]] => [[Int]]
+      numbered items 0 acc =  acc
+      numbered items n acc =  numbered items (n - 1) ([uleb bytes n] :: acc)
 
 fn :: not exported [String] => ()
       not exported names =
-        es = wasm read exports (wasm parse module (wasm hex bytes (wasm rt module hex)))
-        (names filter (n => (wasm export index es ("__rg_rt_" + n)) < 0)) map (n => echo n) -> ()
+        es = read exports (parse module (hex bytes (rt module hex)))
+        (names filter (n => (export index es ("__rg_rt_" + n)) < 0)) map (n => echo n) -> ()
 
 fn :: unit checks => ()
       unit checks =
         e1 = assert true (((rt table vaddr) + (list len (x86 ir jump table 0 []))) == x86 flat base) "the jump table of the IR runtime ends where the runtime was linked"
-        secs = wasm parse module (wasm hex bytes (wasm rt module hex))
-        c6 = wasm section of 6 secs
-        e2 = assert true ((wasm count of c6) > 0 and (globals end c6 (wasm uleb len c6 0) (wasm count of c6)) > 0) "every global of the WebAssembly runtime is set by a constant expression"
-        heap = wasm global init secs (wasm export index (wasm read exports secs) "__heap_base")
+        secs = parse module (hex bytes (rt module hex))
+        c6 = section of 6 secs
+        e2 = assert true ((item count c6) > 0 and (globals end c6 (uleb len c6 0) (item count c6)) > 0) "every global of the WebAssembly runtime is set by a constant expression"
+        heap = global init secs (export index (read exports secs) "__heap_base")
         e3 = assert true (heap > 0) "the heap base of the WebAssembly runtime is a constant"
         rt = (build x8664 rt base) :: win rt ext
         e4 = assert true ((list len (win rt sites)) == 76 and (list len ((win rt sites) filter (s => not (holds syscall rt s)))) == 0 and ascending (win rt sites)) "the 76 syscall sites of the Windows runtime hold 15, 5, in order"

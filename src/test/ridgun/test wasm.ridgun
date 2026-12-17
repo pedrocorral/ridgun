@@ -10,19 +10,19 @@ import back.gen.wasm32
 -- AC1: LEB128 of known values.
 fn :: test leb128 => ()
       test leb128 =
-        assert equals (wasm uleb 0) [0]
-        assert equals (wasm uleb 127) [127]
-        assert equals (wasm uleb 128) [128, 1]
-        assert equals (wasm uleb 624485) [229, 142, 38]
-        assert equals (wasm sleb 0) [0]
-        assert equals (wasm sleb 42) [42]
-        assert equals (wasm sleb 63) [63]
-        assert equals (wasm sleb 64) [192, 0]
-        assert equals (wasm sleb (0 - 1)) [127]
-        assert equals (wasm sleb (0 - 64)) [64]
-        assert equals (wasm sleb (0 - 65)) [191, 127]
-        assert equals (wasm sleb (0 - 123456)) [192, 187, 120]
-        assert equals (wasm sleb 1024) [128, 8]
+        assert equals (uleb bytes 0) [0]
+        assert equals (uleb bytes 127) [127]
+        assert equals (uleb bytes 128) [128, 1]
+        assert equals (uleb bytes 624485) [229, 142, 38]
+        assert equals (sleb bytes 0) [0]
+        assert equals (sleb bytes 42) [42]
+        assert equals (sleb bytes 63) [63]
+        assert equals (sleb bytes 64) [192, 0]
+        assert equals (sleb bytes (0 - 1)) [127]
+        assert equals (sleb bytes (0 - 64)) [64]
+        assert equals (sleb bytes (0 - 65)) [191, 127]
+        assert equals (sleb bytes (0 - 123456)) [192, 187, 120]
+        assert equals (sleb bytes 1024) [128, 8]
 
 -- AC1, AC2: the items the writer puts in the sections of a module (`binary of wasm`): a function type,
 -- a function index, an export, a function body with runs of locals, a data segment. Up to 1.1.68.21
@@ -30,21 +30,21 @@ fn :: test leb128 => ()
 -- the bytes below are the items of those modules.
 fn :: test items => ()
       test items =
-        assert equals (wasm type item (WasmType [] [wasm i64])) [96, 0, 1, 126]
-        assert equals (wasm type item (WasmType [wasm i32, wasm i64] [])) [96, 2, 127, 126, 0]
-        assert equals (wasm func index item (WasmFunc 1 [] [])) [1]
-        assert equals (wasm export item (WasmExport "answer" (wasm export func) 0)) [6, 97, 110, 115, 119, 101, 114, 0, 0]
-        assert equals (wasm export item (WasmExport "memory" (wasm export memory) 0)) [6, 109, 101, 109, 111, 114, 121, 2, 0]
-        assert equals (wasm code item (WasmFunc 0 [] [66, 42])) [4, 0, 66, 42, 11]
-        assert equals (wasm code item (WasmFunc 1 [wasm i64, wasm i64, wasm i32] [66, 42])) [8, 2, 2, 126, 1, 127, 66, 42, 11]
-        assert equals (wasm data item (WasmData 1024 [104, 105])) [0, 65, 128, 8, 11, 2, 104, 105]
-        assert equals (wasm header) [0, 97, 115, 109, 1, 0, 0, 0]
+        assert equals (func type bytes (WasmType [] [i64 type])) [96, 0, 1, 126]
+        assert equals (func type bytes (WasmType [i32 type, i64 type] [])) [96, 2, 127, 126, 0]
+        assert equals (func index bytes (WasmFunc 1 [] [])) [1]
+        assert equals (export bytes (WasmExport "answer" (export kind func) 0)) [6, 97, 110, 115, 119, 101, 114, 0, 0]
+        assert equals (export bytes (WasmExport "memory" (export kind memory) 0)) [6, 109, 101, 109, 111, 114, 121, 2, 0]
+        assert equals (func body bytes (WasmFunc 0 [] [66, 42])) [4, 0, 66, 42, 11]
+        assert equals (func body bytes (WasmFunc 1 [i64 type, i64 type, i32 type] [66, 42])) [8, 2, 2, 126, 1, 127, 66, 42, 11]
+        assert equals (data bytes (WasmData 1024 [104, 105])) [0, 65, 128, 8, 11, 2, 104, 105]
+        assert equals (module header) [0, 97, 115, 109, 1, 0, 0, 0]
 
 -- The memory limits with a maximum.
 fn :: test limits => ()
       test limits =
-        assert equals (wasm limits 1 0) [0, 1]
-        assert equals (wasm limits 2 300) [1, 2, 172, 2]
+        assert equals (limits bytes 1 0) [0, 1]
+        assert equals (limits bytes 2 300) [1, 2, 172, 2]
 
 fn :: main => ()
       main =

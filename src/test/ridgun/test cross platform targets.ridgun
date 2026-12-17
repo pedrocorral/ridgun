@@ -255,11 +255,11 @@ fn :: test label lookup and leb readers => ()
       test label lookup and leb readers =
         echo "--- 10. Testing label lookup, signed LEB128 reader, LLVM tool list ---"
         assert equals (lookup label offset [LabelEntry 3 30, LabelEntry 7 40] 7) 40
-        assert equals (wasm sleb at [127] 0) (0 - 1)
-        assert equals (wasm sleb at [128, 127] 0) (0 - 128)
-        assert equals (wasm sleb at [192, 0] 0) 64
-        assert equals (wasm sleb at [0, 144, 136, 4] 1) 66576
-        assert equals (wasm uleb at [192, 0] 0) 64
+        assert equals (sleb at [127] 0) (0 - 1)
+        assert equals (sleb at [128, 127] 0) (0 - 128)
+        assert equals (sleb at [192, 0] 0) 64
+        assert equals (sleb at [0, 144, 136, 4] 1) 66576
+        assert equals (uleb at [192, 0] 0) 64
         assert equals (list len (host llvm tools)) 5
 
 fn :: main => ()

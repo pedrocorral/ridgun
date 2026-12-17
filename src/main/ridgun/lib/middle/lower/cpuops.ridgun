@@ -1873,15 +1873,15 @@ fn :: net calls in fns [RNativeFn] [RTypeError] => [RTypeError]
       net calls in fns []                               acc =  acc
       net calls in fns ((NativeFn _ name _ _ code):rest) acc =  net calls in fns rest (acc :: ((net calls in code code []) map (m => tc error name m)))
 
-fn :: wasm builtin errors RNativeProg => [RTypeError]
-      wasm builtin errors (NativeProg _ _ _ _ fns _) =  net calls in fns fns []
+fn :: builtin errors of wasm RNativeProg => [RTypeError]
+      builtin errors of wasm (NativeProg _ _ _ _ fns _) =  net calls in fns fns []
 
 -- The builtins a target does not have, found in the lowered program before it is written.
 -- WebAssembly (FR-COMP-026 point 7, AC5): WASI preview 1 has no sockets, so a call of `net …`
 -- stops the build and names the builtin, the function and the target.
 fn :: builtin errors for RNativeProg String => [RTypeError]
       builtin errors for nprog t =
-        | t == "wasm32" or t == "wasm" => wasm builtin errors nprog
+        | t == "wasm32" or t == "wasm" => builtin errors of wasm nprog
         | otherwise => []
 
 fn :: cpu units text CpuGen => String

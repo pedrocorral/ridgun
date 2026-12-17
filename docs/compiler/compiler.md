@@ -1301,7 +1301,7 @@ The checks of `arch ::` and `idem ::`, the errors of writing the code of the pro
 | `net on wasm message` | 1858 | The text of a `net` call on wasm32: the built-in and the target. The function is the holder of the error (up to 1.1.47 the text named it, `(in the function '__rg_lambda_0')` for a lambda). |  |
 | `net calls in code` | 1861 | The texts of the `net` calls of one lowered function, each once (`add new error`). | One walk of the code. |
 | `net calls in fns` | 1868 | The errors of the `net` calls of every lowered function, each held by the function (a lambda by the function that holds it, `build errors text`). |  |
-| `wasm builtin errors` | 1872 | The errors of the built-ins wasm32 does not have: the `net` calls. |  |
+| `builtin errors of wasm` | 1872 | The errors of the built-ins wasm32 does not have: the `net` calls. |  |
 | `builtin errors for` | 1878 | The errors of the built-ins a target does not have: those of wasm32, none for the others. |  |
 
 Functions documented: 952

@@ -25,8 +25,8 @@ size=$(wc -c < "$tmp/rt.wasm")
   echo "-- The Ridgun runtime as a linked wasm32 module ($size bytes), in hex."
   echo "-- ============================================================"
   echo ""
-  echo "fn :: wasm rt module hex => [String]"
-  printf '      wasm rt module hex =  ['
+  echo "fn :: rt module hex => [String]"
+  printf '      rt module hex =  ['
   printf '%s]\n' "$(od -An -tx1 -v "$tmp/rt.wasm" | tr -d ' \n' | fold -w 4096 | sed 's/.*/"&"/' | paste -sd, - | sed 's/,/, /g')"
 } > "$out"
 echo "wrote $out ($size bytes of wasm)"

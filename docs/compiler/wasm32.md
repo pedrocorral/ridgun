@@ -9,52 +9,52 @@ Constants of the binary format and the types of the items of a module: `WasmType
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `wasm i32` | 46 | Gives 127, the byte of the value type i32. | |
-| `wasm i64` | 49 | Gives 126, the byte of the value type i64. | |
-| `wasm export func` | 53 | Gives 0, the export kind of a function. | |
-| `wasm export memory` | 56 | Gives 2, the export kind of a memory. | |
+| `i32 type` | 46 | Gives 127, the byte of the value type i32. | |
+| `i64 type` | 49 | Gives 126, the byte of the value type i64. | |
+| `export kind func` | 53 | Gives 0, the export kind of a function. | |
+| `export kind memory` | 56 | Gives 2, the export kind of a memory. | |
 
 ## LEB128 (lines 51-71)
 The variable-length numbers of the binary format.
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `wasm uleb` | 62 | Takes v >= 0. Gives its unsigned LEB128 bytes. | No check that v is not negative. |
-| `wasm sleb` | 84 | Takes any Int. Gives its signed LEB128 bytes. | The comment says `low` is v mod 128 in 0..127 for either sign, so v - low divides exactly. |
-| `wasm sleb step` | 77 | Step of `wasm sleb`: ends when the rest is 0 and the low part is under 64, or the rest is -1 and the low part is 64 or more; else writes a byte with the continue bit and goes on. | |
+| `uleb bytes` | 62 | Takes v >= 0. Gives its unsigned LEB128 bytes. | No check that v is not negative. |
+| `sleb bytes` | 84 | Takes any Int. Gives its signed LEB128 bytes. | The comment says `low` is v mod 128 in 0..127 for either sign, so v - low divides exactly. |
+| `sleb rest` | 77 | Step of `sleb bytes`: ends when the rest is 0 and the low part is under 64, or the rest is -1 and the low part is 64 or more; else writes a byte with the continue bit and goes on. | |
 
 ## Encoding helpers (lines 72-94)
 Vectors, names and sections.
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `wasm vec` | 74 | Takes a list of items (each a byte list). Gives the vector: the number of items, then the bytes of the items. | |
-| `wasm concat` | 67 | Joins a list of byte lists into one. | One `::` for each item. |
-| `wasm name` | 103 | Takes a text. Gives its byte length, then its UTF-8 bytes (`str to bytes`). | |
-| `wasm section` | 91 | Takes a section id and its items. Gives the section: id, size, vector of items. An empty list of items gives no bytes at all. | |
+| `vector bytes` | 74 | Takes a list of items (each a byte list). Gives the vector: the number of items, then the bytes of the items. | |
+| `bytes joined` | 67 | Joins a list of byte lists into one. | One `::` for each item. |
+| `name bytes` | 103 | Takes a text. Gives its byte length, then its UTF-8 bytes (`str to bytes`). | |
+| `section bytes` | 91 | Takes a section id and its items. Gives the section: id, size, vector of items. An empty list of items gives no bytes at all. | |
 
 ## Section items (lines 95-146)
 The bytes of one item of each section.
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `wasm type item` | 99 | Gives a function type: byte 96 (0x60), the vector of parameter types, the vector of result types. | |
-| `wasm func index item` | 111 | Gives the type index of a function, for the function section. | |
-| `wasm limits` | 114 | Gives memory limits: flag 0 and the minimum when the maximum is 0; else flag 1, minimum and maximum. | A maximum of 0 means "none". |
-| `wasm memory items` | 118 | Gives no item when the minimum is 0, else one item with the limits. | |
-| `wasm export item` | 129 | Gives an export: name, kind, index. | |
-| `wasm code item` | 147 | Gives a function body: its size, then the locals as runs of one type, the code and `end`. | |
-| `wasm local run` | 132 | Takes a pair (count, type). Gives the count and the type byte. | |
-| `wasm runs` | 142 | Takes a list of types. Gives the consecutive equal types as (count, type) pairs. | |
-| `wasm runs from` | 135 | Loop of `wasm runs`: counts the current type until another type comes. | |
-| `wasm data item` | 152 | Gives an active data segment of memory 0: byte 0, `i32.const <offset>`, `end`, the length and the bytes. | |
+| `func type bytes` | 99 | Gives a function type: byte 96 (0x60), the vector of parameter types, the vector of result types. | |
+| `func index bytes` | 111 | Gives the type index of a function, for the function section. | |
+| `limits bytes` | 114 | Gives memory limits: flag 0 and the minimum when the maximum is 0; else flag 1, minimum and maximum. | A maximum of 0 means "none". |
+| `memory items` | 118 | Gives no item when the minimum is 0, else one item with the limits. | |
+| `export bytes` | 129 | Gives an export: name, kind, index. | |
+| `func body bytes` | 147 | Gives a function body: its size, then the locals as runs of one type, the code and `end`. | |
+| `local run bytes` | 132 | Takes a pair (count, type). Gives the count and the type byte. | |
+| `type runs` | 142 | Takes a list of types. Gives the consecutive equal types as (count, type) pairs. | |
+| `runs from` | 135 | Loop of `type runs`: counts the current type until another type comes. | |
+| `data bytes` | 152 | Gives an active data segment of memory 0: byte 0, `i32.const <offset>`, `end`, the length and the bytes. | |
 
 ## Module (lines 147-164)
 The whole binary module.
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `wasm header` | 157 | Gives the 8 bytes of the header: `\0asm` and version 1. | |
+| `module header` | 157 | Gives the 8 bytes of the header: `\0asm` and version 1. | |
 
 ## Instructions (lines 165-314)
 Each function gives the bytes of one instruction. Block types are empty (0x40). "Not used" below means: no call found under `src/main/ridgun`.
@@ -96,31 +96,31 @@ The runtime is a linked wasm32 module built by LLVM. A program is linked to it b
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `wasm hex value` | 266 | Takes the code of one hex digit. Gives its value: code - 48 up to `9`, else code - 87. | Digits `0-9` and lower-case `a-f` only. |
-| `wasm hex chunk` | 271 | Reads the hex pairs of a text from `pos` to `end` and appends one byte for each pair. | Appends one byte at a time. |
-| `wasm hex range` | 276 | Gives the bytes of the hex text between two positions. A range of more than 64 characters is cut in two halves (on a pair boundary) and the results are joined. | |
-| `wasm hex bytes` | 284 | Takes a list of hex strings. Gives all their bytes. | |
-| `wasm uleb at` | 294 | Gives the value of the unsigned LEB128 at `pos` of a byte list. | The comment above it also names "the number of bytes it takes"; that is `wasm uleb len`. Indexes the list with `bs_(pos)`. |
-| `wasm uleb step` | 287 | Loop of `wasm uleb at`: adds each 7-bit group times its weight until a byte under 128. | |
-| `wasm uleb len` | 298 | Gives the number of bytes of the unsigned LEB128 at `pos`. | |
-| `wasm sleb at` | 374 | Gives the value of the signed LEB128 at `pos` (`wasm sleb read`). | Comment: bit 6 of the last byte is the sign; the unsigned reader gives the same value only when it is not negative. |
-| `wasm sleb read` | 366 | Reads one byte at a time: a byte of 128 or more adds its low 7 bits and goes on; a last byte of 64 or more adds `(b - 128) * mul` (a negative value); any other last byte adds `b * mul`. | Tail call. |
-| `wasm sections` | 304 | Walks a module from `pos` and gives its sections, each with its id and its content. | Uses `list drop` then `list take` on the whole byte list for each section. |
-| `wasm parse module` | 313 | Gives the sections of a module, from byte 8 (after the header). | The header is not checked. |
-| `wasm section of` | 328 | Gives the content of the section with the given id; `[]` when the module has none. | |
-| `wasm count of` | 346 | Gives the number of items of a vector section: the LEB128 at its start; 0 for an empty content. | |
-| `wasm body of` | 316 | Gives the items of a vector section as raw bytes: the content after the count; `[]` for an empty content. | |
-| `wasm raw section` | 321 | Takes an id, a count and raw items. Gives the section: id, size, count, items. Gives no bytes when the count is 0. | |
-| `wasm read exports` | 351 | Gives the exports of a module, read from section 7. | |
-| `wasm export items` | 334 | Loop of `wasm read exports`: for each export reads the name length, the name bytes, the kind byte and the index. | |
-| `wasm export index` | 363 | Gives the index of the export with the given name; -1 when there is none. | The kind is not compared. |
-| `wasm export find` | 356 | Loop of `wasm export index`: compares the name bytes. | |
-| `wasm global init` | 438 | Gives the value of the constant that initialises global `g`: its index counts the imported globals first (`wasm imported globals`), then `wasm global at` walks section 6. | Since 1.1.31 the module is decoded as the format defines it (ADR-0032 rule 6, backend-inventory row 28); up to 1.1.30 a global was read 3 bytes after its start, a table's minimum at byte 3, and the index was taken as a place in section 6. |
-| `wasm global at` | 432 | Global `g` of section 6 from `pos`: its type (2 bytes), then its expression (`wasm expr end`); the value by `wasm const value`. | |
-| `wasm expr end` | 382 | The end of a constant expression: `i32.const`, `i64.const` and `global.get` with their LEB128, up to `end` (0x0B); -1 for any other operation. | The module is the compiler's own (src/main/runtime): TS-COMP-052 proves that every global of it is set by a constant expression. Up to 1.1.68.28 any other operation ended the process (`wasm bad op`). |
-| `wasm const value` | 392 | The value of `i32.const` or `i64.const`; -1 for a global set by anything else. | The heap base the writer reads is a constant (TS-COMP-052). |
-| `wasm imported globals` | 394 | Counts the imported globals among the imports of section 2: each import is two names, a kind and its description (function: a type index; table: a type and limits; memory: limits; global: a type and its mutability). | |
-| `wasm name len`, `wasm limits len` | 383 | The bytes of a name (length and bytes) and of limits (flag, minimum, maximum when the flag is 1). | |
-| `wasm table min` | 447 | The minimum size of the module's first table: after the count, the reference type, the limits flag, then the minimum; 0 when there is no table. | |
+| `hex digit value` | 266 | Takes the code of one hex digit. Gives its value: code - 48 up to `9`, else code - 87. | Digits `0-9` and lower-case `a-f` only. |
+| `hex chunk` | 271 | Reads the hex pairs of a text from `pos` to `end` and appends one byte for each pair. | Appends one byte at a time. |
+| `hex range` | 276 | Gives the bytes of the hex text between two positions. A range of more than 64 characters is cut in two halves (on a pair boundary) and the results are joined. | |
+| `hex bytes` | 284 | Takes a list of hex strings. Gives all their bytes. | |
+| `uleb at` | 294 | Gives the value of the unsigned LEB128 at `pos` of a byte list. | The comment above it also names "the number of bytes it takes"; that is `uleb len`. Indexes the list with `bs_(pos)`. |
+| `uleb read` | 287 | Loop of `uleb at`: adds each 7-bit group times its weight until a byte under 128. | |
+| `uleb len` | 298 | Gives the number of bytes of the unsigned LEB128 at `pos`. | |
+| `sleb at` | 374 | Gives the value of the signed LEB128 at `pos` (`sleb read`). | Comment: bit 6 of the last byte is the sign; the unsigned reader gives the same value only when it is not negative. |
+| `sleb read` | 366 | Reads one byte at a time: a byte of 128 or more adds its low 7 bits and goes on; a last byte of 64 or more adds `(b - 128) * mul` (a negative value); any other last byte adds `b * mul`. | Tail call. |
+| `module sections` | 304 | Walks a module from `pos` and gives its sections, each with its id and its content. | Uses `list drop` then `list take` on the whole byte list for each section. |
+| `parse module` | 313 | Gives the sections of a module, from byte 8 (after the header). | The header is not checked. |
+| `section of` | 328 | Gives the content of the section with the given id; `[]` when the module has none. | |
+| `item count` | 346 | Gives the number of items of a vector section: the LEB128 at its start; 0 for an empty content. | |
+| `module body` | 316 | Gives the items of a vector section as raw bytes: the content after the count; `[]` for an empty content. | |
+| `raw section` | 321 | Takes an id, a count and raw items. Gives the section: id, size, count, items. Gives no bytes when the count is 0. | |
+| `read exports` | 351 | Gives the exports of a module, read from section 7. | |
+| `export items` | 334 | Loop of `read exports`: for each export reads the name length, the name bytes, the kind byte and the index. | |
+| `export index` | 363 | Gives the index of the export with the given name; -1 when there is none. | The kind is not compared. |
+| `export find` | 356 | Loop of `export index`: compares the name bytes. | |
+| `global init` | 438 | Gives the value of the constant that initialises global `g`: its index counts the imported globals first (`imported globals`), then `global at` walks section 6. | Since 1.1.31 the module is decoded as the format defines it (ADR-0032 rule 6, backend-inventory row 28); up to 1.1.30 a global was read 3 bytes after its start, a table's minimum at byte 3, and the index was taken as a place in section 6. |
+| `global at` | 432 | Global `g` of section 6 from `pos`: its type (2 bytes), then its expression (`expr end`); the value by `const value`. | |
+| `expr end` | 382 | The end of a constant expression: `i32.const`, `i64.const` and `global.get` with their LEB128, up to `end` (0x0B); -1 for any other operation. | The module is the compiler's own (src/main/runtime): TS-COMP-052 proves that every global of it is set by a constant expression. Up to 1.1.68.28 any other operation ended the process (`wasm bad op`). |
+| `const value` | 392 | The value of `i32.const` or `i64.const`; -1 for a global set by anything else. | The heap base the writer reads is a constant (TS-COMP-052). |
+| `imported globals` | 394 | Counts the imported globals among the imports of section 2: each import is two names, a kind and its description (function: a type index; table: a type and limits; memory: limits; global: a type and its mutability). | |
+| `name len`, `limits len` | 383 | The bytes of a name (length and bytes) and of limits (flag, minimum, maximum when the flag is 1). | |
+| `table min` | 447 | The minimum size of the module's first table: after the count, the reference type, the limits flag, then the minimum; 0 when there is no table. | |
 
 Functions documented: 76
