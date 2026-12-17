@@ -113,27 +113,43 @@ fn :: dispatch fault text => String
 -- test the name once more and go on to the next alternative when it is not this one.
 type DispatchArm = DispatchArm String [RNativeInstr]
 
--- An alternative by its name and the label it starts at.
-type DispatchDoor = DispatchDoor String Int
+-- The alternatives whose names have one code, by that code and the label of the first of them.
+type DispatchDoor = DispatchDoor Int Int
 
--- The body of a dispatcher (ASSUMPTIONS A122): the name in slot 0 is looked for by halves among the
--- names of the alternatives, sorted as `<` orders texts, so a call compares about log2 of their
--- number of names instead of each one; then the alternatives, each at its label (`free` and up); then
--- `ending`, which a name of none of them reaches. Slot 3 is free in every dispatcher when it starts.
-fn :: dispatch body [DispatchArm] (KeyMap String Int) Int [RNativeInstr] => [RNativeInstr]
-      dispatch body arms str_map free ending =
-        doors = dispatch doors arms free []
-        sorted = sort by texts doors (doors map (d => door name d))
-        n = list len arms
-        search, _, _ = dispatch search n sorted str_map (free + n) 0
-        search :: (rev native instrs (rev native instrs ending (dispatch arm code arms free [])) [])
+-- The code of a name: its CRC-32, which the dispatcher computes from the name at run time with
+-- the same builtin.
+fn :: name code String => Int
+      name code name =  crc32 range name 0 (str len name) 0
 
-fn :: door name DispatchDoor => String
-      door name (DispatchDoor name _) =  name
+fn :: arm code DispatchArm => Int
+      arm code (DispatchArm name _) =  name code name
 
-fn :: dispatch doors [DispatchArm] Int [DispatchDoor] => [DispatchDoor]
-      dispatch doors [] _ acc =  list reverse acc
-      dispatch doors ((DispatchArm name _):rest) lbl acc =  dispatch doors rest (lbl + 1) ([DispatchDoor name lbl] :: acc)
+-- The body of a dispatcher (ASSUMPTIONS A122): the code of the name in slot 0 (`name code`, once
+-- for the call), looked for by halves among the codes of the alternatives with comparisons of
+-- integers; then the alternatives, each at its label (`free` and up), in the order of their codes,
+-- so that names of one code follow one another and the test of the name of each goes on to the
+-- next; then `ending`, which a name of none of them reaches. Slots `k` to `k + 3` are free in the
+-- dispatcher when it starts.
+fn :: dispatch body [DispatchArm] Int Int [RNativeInstr] => [RNativeInstr]
+      dispatch body [] _ _ ending =  ending
+      dispatch body arms free k ending =
+        keyed = sort by ints arms (arms map (a => arm code a))
+        doors = dispatch doors keyed free (0 - 1) []
+        search, _, _ = dispatch search (list len doors) doors (free + (list len arms)) 0 k
+        (name code instrs k) :: search :: (rev native instrs (rev native instrs ending (dispatch arm code keyed free [])) [])
+
+-- The code of the name in slot 0, into slot `k`: its length, then its CRC-32 from 0 to the length.
+fn :: name code instrs Int => [RNativeInstr]
+      name code instrs k =
+        [NCloneSlot 0, NStoreSlot k, NCallBuiltin (call id of "str_len") k 1, NStoreSlot (k + 2), NCloneSlot 0, NStoreSlot k, NLoadImmInt 0, NStoreSlot (k + 1), NLoadImmInt 0, NStoreSlot (k + 3), NCallBuiltin (call id of "crc32_range") k 4, NStoreSlot k]
+
+-- One door for each code, at the label of the first alternative of that code.
+fn :: dispatch doors [DispatchArm] Int Int [DispatchDoor] => [DispatchDoor]
+      dispatch doors [] _ _ acc =  list reverse acc
+      dispatch doors (a:rest) lbl last acc =
+        code = arm code a
+        | code == last => dispatch doors rest (lbl + 1) last acc
+        | otherwise => dispatch doors rest (lbl + 1) code ([DispatchDoor code lbl] :: acc)
 
 -- The alternatives, each after its label, in reverse.
 fn :: dispatch arm code [DispatchArm] Int [RNativeInstr] => [RNativeInstr]
@@ -141,20 +157,20 @@ fn :: dispatch arm code [DispatchArm] Int [RNativeInstr] => [RNativeInstr]
       dispatch arm code ((DispatchArm _ instrs):rest) lbl rev_acc =
         dispatch arm code rest (lbl + 1) (rev native instrs instrs ([NLabel lbl] :: rev_acc))
 
--- The search over the first `n` doors, sorted by name; the first of them is at place `at` of the
--- sorted list. One door: the jump to it. More: the name in slot 0 against the first name of the
+-- The search over the first `n` doors, sorted by code; the first of them is at place `at` of the
+-- sorted list. One door: the jump to it. More: the code in slot `k` against the first code of the
 -- upper half; below it goes to the lower half, the others to the label `inner` + the place of
--- that name. It gives its instructions, the first name it covers and the doors it did not use.
-fn :: dispatch search Int [DispatchDoor] (KeyMap String Int) Int Int => [RNativeInstr] String [DispatchDoor]
-      dispatch search _ [] _ _ _ =  ([], "", [])
-      dispatch search n ((DispatchDoor name lbl):rest) str_map inner at =
-        | n <= 1 => ([NJump lbl], name, rest)
+-- that code. It gives its instructions, the first code it covers and the doors it did not use.
+fn :: dispatch search Int [DispatchDoor] Int Int Int => [RNativeInstr] Int [DispatchDoor]
+      dispatch search _ [] _ _ _ =  ([], 0, [])
+      dispatch search n ((DispatchDoor code lbl):rest) inner at k =
+        | n <= 1 => ([NJump lbl], code, rest)
         | otherwise =>
           half = n / 2
-          lower, first, upper_doors = dispatch search half ((DispatchDoor name lbl):rest) str_map inner at
-          upper, pivot, left = dispatch search (n - half) upper_doors str_map inner (at + half)
+          lower, first, upper_doors = dispatch search half ((DispatchDoor code lbl):rest) inner at k
+          upper, pivot, left = dispatch search (n - half) upper_doors inner (at + half) k
           upper_lbl = inner + at + half
-          test = [NCloneSlot 0, NStoreSlot 3, NLoadStrLit (lookup str off str_map pivot) (str len pivot), NBinOp (binop id OpLt) 3, NStoreSlot 3, NMatchBool 3 1, NJumpIfZero upper_lbl]
+          test = [NCloneSlot k, NStoreSlot (k + 1), NLoadImmInt pivot, NBinOp (binop id OpLt) (k + 1), NStoreSlot (k + 1), NMatchBool (k + 1) 1, NJumpIfZero upper_lbl]
           (test :: lower :: [NLabel upper_lbl] :: upper, first, left)
 
 -- The alternatives of `__rg_dispatch_spawn`, from label `lbl` on, and the first label they leave free.
@@ -192,7 +208,7 @@ fn :: build spawn dispatch entry [RFnEntry] (KeyMap String Int) (KeyMap String B
         par_hdr = [NMatchStr 0 par_off 15, NJumpIfZero 1, NTupleGet 1 0, NStoreSlot 2, NTupleGet 1 1, NStoreSlot 1, NMoveSlot 2, NStoreSlot 0, NLabel 1]
         clos_hdr = [NMatchTuple 0 2, NJumpIfZero 2, NTupleGet 0 0, NStoreSlot 2, NTupleGet 0 1, NStoreSlot 3, NMoveSlot 1, NStoreSlot 4, NMakeList 4 1, NBinOp 14 3, NStoreSlot 3, NListHead 3, NStoreSlot 4, NListTail 3, NStoreSlot 5, NMoveSlot 4, NStoreSlot 3, NMoveSlot 5, NStoreSlot 4, NMakeAdt (rest tag off) 11 4 1, NStoreSlot 4, NCallIndirect2 2 3, NReturn, NLabel 2]
         arms, free = spawn arms fn_tbl str_map disp_set 3 []
-        par_hdr :: clos_hdr :: (dispatch body arms str_map free (dispatch fault instrs str_map))
+        par_hdr :: clos_hdr :: (dispatch body arms free 2 (dispatch fault instrs str_map))
 
 -- The constructor around the arguments after the first one, as a list, when a function value
 -- that is not a closure is called with three arguments or more.
@@ -233,7 +249,7 @@ fn :: build call2 unpack list Int Int => [RNativeInstr]
 fn :: call2 dispatch instrs [RFnEntry] (KeyMap String Int) (KeyMap String Bool) (KeyMap String Bool) => [RNativeInstr]
       call2 dispatch instrs fn_tbl str_map disp_set chain_set =
         arms, free = call2 arms fn_tbl str_map disp_set chain_set 1 []
-        dispatch body arms str_map free (dispatch fault instrs str_map)
+        dispatch body arms free 3 (dispatch fault instrs str_map)
 
 -- The alternatives of `__rg_dispatch_call2`, from label `lbl` on, and the first label they leave free.
 fn :: call2 arms [RFnEntry] (KeyMap String Int) (KeyMap String Bool) (KeyMap String Bool) Int [DispatchArm] => [DispatchArm] Int
@@ -296,7 +312,7 @@ fn :: fields giving functions [RTypeDef] (KeyMap String Bool) => KeyMap String B
 fn :: binop dispatch instrs [RFnEntry] (KeyMap String Int) => [RNativeInstr]
       binop dispatch instrs fn_tbl str_map =
         arms, free = binop arms fn_tbl str_map 1 []
-        dispatch body arms str_map free [NLoadImmRaw (unit word), NReturn]
+        dispatch body arms free 3 [NLoadImmRaw (unit word), NReturn]
 
 fn :: binop arms [RFnEntry] (KeyMap String Int) Int [DispatchArm] => [DispatchArm] Int
       binop arms [] _ lbl acc =  (list reverse acc, lbl)

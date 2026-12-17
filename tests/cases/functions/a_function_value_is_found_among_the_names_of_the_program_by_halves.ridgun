@@ -1,18 +1,19 @@
 -- @tests TS-COMP-001
 -- aspect: result, context, speed, memory, neighbours
--- case: a function value is found among the names of the program by halves (ASSUMPTIONS A122): 256 functions named as values, names that begin other names (`va`, `vaa`, `vaab`) and a name of two words (`va b`), each called through a value gives its own result; values of two, three and four parameters, a value given part of its arguments, and an agent of a function among them; a million calls of the last of 256 values take the time of a few comparisons each, not of 256
+-- case: a function value is found among the names of the program by halves of the codes of the names (ASSUMPTIONS A122): 256 functions named as values, names that begin other names (`va`, `vaa`, `vaab`), a name of two words (`va b`) and two names of one CRC-32 (`plumless`, `buckeroo`), each called through a value gives its own result; values of two, three and four parameters, a value given part of its arguments, and an agent of a function among them; a million calls of the last of 256 values take the time of a few comparisons each, not of 256
 -- source: FR-COMP-001 point 1 (functions as values); FR-COMP-047 point 11; ASSUMPTIONS A122; FINDINGS E263
 -- what each aspect checks:
---   result: each of the 256 values gives its own number; the names that begin other names and the name of two words are told apart
+--   result: each of the 256 values gives its own number; the names that begin other names, the name of two words and the two names of one code are told apart
 --   context: values of one, two, three and four parameters, a value given part of its arguments, an agent
---   speed: a million calls through the value of the last function of 256 (with the chain of 1.1.68.156, 256 comparisons of a text each)
+--   speed: a million calls through the value of the last function of 256 (with the chain of 1.1.68.156, 256 comparisons of a text each: 431 ms; with the halves of the texts of 1.1.68.157: 204 ms; with the halves of the codes: 102 ms)
 --   memory: the same million calls keep the memory of the program
 --   neighbours: the cases of functions as values of this folder and of agents run as before
 -- max-rss-mb: 20
--- max-ms: 350
+-- max-ms: 180
 -- expect-output:
 --   True
 --   1000 4000 2000
+--   11 22
 --   7 9 10
 --   6
 --   10
@@ -795,6 +796,12 @@ fn :: vaab Int => Int
 fn :: va b Int => Int
       va b n =  n * 2000
 
+fn :: plumless Int => Int
+      plumless n =  n * 11
+
+fn :: buckeroo Int => Int
+      buckeroo n =  n * 22
+
 fn :: vtwo Int Int => Int
       vtwo a b =  a + b
 
@@ -822,6 +829,9 @@ fn :: main => ()
         q = vaab
         r = va b
         echo "{p 1} {q 1} {r 1}"
+        pl = plumless
+        bu = buckeroo
+        echo "{pl 1} {bu 1}"
         two = vtwo
         three = vthree
         four = vfour
