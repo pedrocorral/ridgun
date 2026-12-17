@@ -80,12 +80,13 @@ checked on the installed compiler (1.1.68) and agrees with FR-COMP-011.
    `Tensor[U64 * 8 * 16]`.
 4. **AC-4 (who sees a write)**: after `b = a`, a write through `b` is read through `a`; a write in a
    function is read by its caller; a write to `r = m_(0,)` is not read through `m`.
-   **Deviation of the installed compiler** (checked on 1.1.68): this holds for a write of one
-   element (`t_(i) = e`) and of every element with one index (`a_i = a_i + 1`). With two
-   indexes (`w_ij = w_ij + 5` on a `Tensor[U32 * 2 * 2]`) the name written reads 15, and another
-   name of the same tensor, and the caller of the function that wrote, still read 10.
+   With two indexes too (`w_ij = w_ij + 5` on a `Tensor[U32 * 2 * 2]`): from 1.1.68.138 every
+   name of the tensor and the caller read 15 (FINDINGS E211; up to 1.1.68.137 another name and
+   the caller still read 10).
 
 ## History
 - 2026-12-16: point 1 said `0` is a free size and did not speak of a tensor that is made, where
   `Tensor[U64 * 0]` is the tensor of no elements FR-COMP-031 point 11 needs. The line is added.
   The installed compiler (1.1.68) does this, and takes an expression in parentheses as a size.
+- 2026-12-17: AC-4 no longer records a deviation for two indexes: 1.1.68.138 writes them in place
+  (FINDINGS E211).

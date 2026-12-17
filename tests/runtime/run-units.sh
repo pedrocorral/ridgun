@@ -14,11 +14,21 @@
 #             WebAssembly module, from its bytes), test wasm backend (programs built for wasm32,
 #             validated and run through wasm2c, and the builtins the target refuses), test list
 #             rebuild (a clause that puts back the list it took apart gives the matched list, and
-#             one that builds another list, or binds a name of the pattern again, keeps `::`);
+#             one that builds another list, or binds a name of the pattern again, keeps `::`),
+#             test lib and plugins (library bundles built and imported, and the commands of
+#             `stable`: new projects, dependencies, format, check, test, tasks and plugins), test
+#             parallel and tensors (parallel maps, agents and channels, tensors of rows and
+#             columns, regions; two agents that wait on pipes overlap), test core language
+#             (types, operators of several words, variadic parameters, agents and sinks, the drops
+#             of lists a branch chooses, and the compiler under test checking the file itself),
+#             test cross platform targets (Mach-O and PE headers, the triples of LLVM, immediates
+#             and sizes of ARM64, the slots of its runtime, a build for arm64-windows and one for
+#             x86_64-windows);
 #   targets:  each built for LLVM (x86_64-linux) and for the x86-64 encoder (x86_64-elf).
 # Each runs from the root of the repository (test wasm backend runs tests/wasm/run-wasm.sh and
 # writes under target/, which git ignores) with RIDGUNC naming the compiler under test, which test
-# operator matrix builds its rows with.
+# operator matrix builds its rows with; test lib and plugins also runs the `stable` STABLE names
+# (bin/stable when it is not set), and writes under target/test_lib_work.
 # A failed check of the test library stops the program with a status that is not 0: the status
 # and the last line together say that every check ran and held.
 # Run from the repository root:  sh tests/runtime/run-units.sh     RIDGUNC=/path/to/ridgunc
@@ -41,6 +51,10 @@ test names	[PASS] test names
 test operator matrix	=== operator matrix: 373 rows hold on both backends ===
 test strings	=== All string tests passed ===
 test list rebuild	[PASS] test list rebuild
+test lib and plugins	=== All library compilation, stable plugin & PAL timeout tests passed ===
+test parallel and tensors	=== All parallel & tensor tests passed ===
+test core language	=== All core language tests passed ===
+test cross platform targets	=== All Cross-Platform Target Codegen Tests Passed! ===
 test wasm	test wasm: done
 test wasm backend	test wasm backend: done
 TABLE

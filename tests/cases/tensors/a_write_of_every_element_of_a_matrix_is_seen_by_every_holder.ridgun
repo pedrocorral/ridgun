@@ -1,12 +1,12 @@
 -- @tests TS-COMP-031
 -- aspect: result, neighbours, context, targets
--- case: `m_ij = e` and `c_ijk = e`, with two or three subscripts, write the elements of the tensor in scope, as `a_i = e` does (one rule, FR-COMP-031 point 16): a second name of the tensor and the caller that gave it to a function see the new elements; a left side whose tensor is not in scope gives a name (`z_ij`), and a later write of the tensor it was made from does not change it
+-- case: `m_ij = e` and `c_ijk = e`, with two or three subscripts, write the elements of the tensor in scope, as `a_i = e` does (one rule, FR-COMP-031 point 16): a second name of the tensor and the caller that gave it to a function see the new elements; a left side whose tensor is not in scope binds that tensor, read as `z_ij_(…)` and as `z_(…)` (ASSUMPTIONS A112), and a later write of the tensor it was made from does not change it
 -- source: FR-COMP-031 point 16 (`m_ij = m_ij * 2`: "every holder of it sees the new elements"); the old reader took two or more subscripts as a new binding of the base
 -- expect-output:
 --   8 8
 --   16 16
 --   3 3
---   7 0
+--   7 7 0
 
 fn :: double Tensor[U32 * 2 * 3] => ()
       double t =
@@ -28,4 +28,4 @@ fn :: main => ()
         r = Tensor[U32 * 2 * 2] with 6
         z_ij = r_ij + 1
         r_ij = r_ij * 0
-        echo z_ij_(1, 1) r_(1, 1)
+        echo z_ij_(1, 1) z_(0, 1) r_(1, 1)

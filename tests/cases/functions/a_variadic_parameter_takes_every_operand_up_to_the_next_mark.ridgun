@@ -1,0 +1,30 @@
+-- @tests TS-COMP-005
+-- aspect: result, context, neighbours
+-- case: a function whose last parameter is variadic (`Int...`, docs/lang/spec.md "Variadic parameters") takes as one list every operand that follows, up to the next mark: one word or two, with a fixed parameter before it, before an operator, after a pipe, and in a lambda
+-- source: docs/lang/spec.md (`Type...`: one or more operands of the type); FR-COMP-005 (`fn :: sum variadic Int... => Int`); src/test/ridgun/test core language (`sum variadic 10 20 30 40`), which no longer built
+-- expect-output:
+--   6
+--   100
+--   a-b-c
+--   7
+--   8
+--   [3, 7]
+
+fn :: total Int... => Int
+      total items =  items fold (a b => a + b) 0
+
+fn :: sum all Int... => Int
+      sum all items =  items fold (a b => a + b) 0
+
+fn :: joined String String... => String
+      joined sep parts =  parts fold (acc p => (acc == "") -> | True => p | False => acc + sep + p) ""
+
+fn :: main => ()
+      main =
+        echo (total 1 2 3)
+        echo (sum all 10 20 30 40)
+        echo (joined "-" "a" "b" "c")
+        echo (total 1 2 + 4)
+        n = 5 -> total 1 2
+        echo n
+        echo ([[1, 2], [3, 4]] map (xs => total (xs fold (a b => a + b) 0) 0) -> map (v => v + (total 0)))

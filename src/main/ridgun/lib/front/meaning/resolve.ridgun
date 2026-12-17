@@ -610,12 +610,25 @@ fn :: encode expr list underscores [RExpr] (KeyMap String Bool) (KeyMap String B
       encode expr list underscores es locals field_names fn_names =
         es map (e => encode expr underscores e locals field_names fn_names)
 
--- A statement `v = e`. When it is a write of the elements of a tensor (`into statement
--- name` gave a mark), `v` is not a new name: what follows reads the tensor.
+-- A statement `v = e`. When it is a write of the elements of a tensor in scope (`is into
+-- statement`, FR-COMP-031 point 16), `v` is not a new name: what follows reads the tensor. A left
+-- side of two to four subscripts whose tensor is not in scope (`z_ij = r_ij`, ADR-0020: "the
+-- statement is what it was") binds the tensor of its base, `z`, which `z_ij` and `z_(i,)` read
+-- (ASSUMPTIONS A112); a right side that is one read of a whole tensor is a copy of it.
 fn :: encode let underscores String RExpr [RStmt] (KeyMap String Bool) (KeyMap String Bool) (KeyMap String Bool) => [RStmt]
       encode let underscores v e1 ss locals field_names fn_names =
         | is into statement v e1 locals => [into statement v e1] :: (encode stmt list underscores ss locals field_names fn_names)
+        | is subscript ident v =>
+          b = bind spelling (extract fst str (split subscript v)) locals fn_names
+          [StmtMut b (whole read e1)] :: (encode stmt list underscores ss (name set add locals b) field_names fn_names)
         | otherwise => [StmtLet (bind spelling v locals fn_names) e1] :: (encode stmt list underscores ss (name set add locals (bind spelling v locals fn_names)) field_names fn_names)
+
+-- A right side that reads a whole tensor by its subscripts (`r_ij`) is a copy of that tensor.
+fn :: whole read RExpr => RExpr
+      whole read (EVar w) =
+        | is subscript ident w => EForm FTensorClone [EVar (extract fst str (split subscript w))]
+        | otherwise => EVar w
+      whole read e =  e
 
 -- An expression with a tensor read by subscripts somewhere outside a call.
 fn :: expr reads elements RExpr => Bool
@@ -2200,8 +2213,29 @@ type RRdOut = RdCall String [RExpr] | RdItem RExpr | RdMark String | RdChain RRd
 -- The elements of a template: a word, or "" for an operand. A built-in keeps no template: its
 -- words come before its operands.
 fn :: rd elems String Int [Bool] => [String]
-      rd elems k v [] =  (rd name words k) :: (rd slots v)
+      rd elems k v [] =  (rd name words k) :: (rd slots (rd fixed slots v))
       rd elems k _ t =  rd elems walk (rd name words k) t
+
+-- The slots a template is written with: a variadic function has one, which `rd spread` widens.
+fn :: rd fixed slots Int => Int
+      rd fixed slots v =
+        | v == variadic arity => 1
+        | otherwise => v
+
+-- The template of a variadic function against the n items of a row up to the first mark (with the
+-- value a pipe gives, one more): its last slot takes every item, so it has a slot for each (the
+-- slots the items do not reach stay empty, as for a call given fewer operands).
+fn :: rd spread Int [String] Int => [String]
+      rd spread v es n =
+        | v == variadic arity => es :: (rd slots (n - (list len es)))
+        | otherwise => es
+
+-- The items before the first mark.
+fn :: rd run count [RExpr] Int => Int
+      rd run count [] n =  n
+      rd run count (it:more) n =
+        | rd is mark it => n
+        | otherwise => rd run count more (n + 1)
 
 fn :: rd slots Int => [String]
       rd slots n =
@@ -2364,7 +2398,7 @@ fn :: rd decl hits [RArityEntry] [RExpr] (KeyMap String Bool) [RArityEntry] [RRd
       rd decl hits [] _ _ _ acc =  acc
       rd decl hits ((ArityEntry k v t):rest) items locals tab acc =
         | v == (0 - 2) => rd decl hits rest items locals tab acc
-        | otherwise => rd decl hits rest items locals tab (rd hit declared k (rd elems k v t) items locals tab acc)
+        | otherwise => rd decl hits rest items locals tab (rd hit declared k (rd spread v (rd elems k v t) (rd run count items 0)) items locals tab acc)
 
 -- The first element of a template: a word, or "" for an operand.
 fn :: rd es head [String] => String
@@ -2385,7 +2419,7 @@ fn :: rd before hits [RArityEntry] [RExpr] [RArityEntry] [RRdHit] => [RRdHit]
       rd before hits [] _ _ acc =  acc
       rd before hits ((ArityEntry k v t):rest) items tab acc =
         | v == (0 - 2) => rd before hits rest items tab acc
-        | otherwise => rd before hits rest items tab (rd hit before k (rd elems k v t) items tab acc)
+        | otherwise => rd before hits rest items tab (rd hit before k (rd spread v (rd elems k v t) (rd run count items 0)) items tab acc)
 
 fn :: rd hit before String [String] [RExpr] [RArityEntry] [RRdHit] => [RRdHit]
       rd hit before k es (first:(it:more)) tab acc =
@@ -2933,7 +2967,7 @@ fn :: rd piped hits [RArityEntry] [RExpr] (KeyMap String Bool) [RArityEntry] [RR
       rd piped hits [] _ _ _ acc =  acc
       rd piped hits ((ArityEntry k v t):rest) items locals tab acc =
         | v == (0 - 2) => rd piped hits rest items locals tab acc
-        | otherwise => rd piped hits rest items locals tab (rd piped hit of k (rd elems k v t) items locals tab acc)
+        | otherwise => rd piped hits rest items locals tab (rd piped hit of k (rd spread v (rd elems k v t) ((rd run count items 0) + 1)) items locals tab acc)
 
 fn :: rd piped hit of String [String] [RExpr] (KeyMap String Bool) [RArityEntry] [RRdHit] => [RRdHit]
       rd piped hit of k es (it:more) locals tab acc =

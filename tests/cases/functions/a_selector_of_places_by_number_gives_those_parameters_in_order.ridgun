@@ -1,0 +1,29 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: a parameter written `(s)` binds the parameters as a sequence, and `s(0 3)` gives the ones at those places in order (a tuple for two), next to a mask that keeps one (`s(+ _ _ _)`); a recursive function and a list function of the same file are untouched
+-- source: src/test/ridgun/basics.ridgun (`extreme points (s) = s(0 3)`), which this case replaces; FINDINGS E155 (the selector in stage 4)
+-- expect-output:
+--   (1, 4)
+--   (40, 10)
+--   1
+--   120 3
+
+fn :: extreme points Int Int Int Int => Int Int
+      extreme points (s) =  s(0 3)
+
+fn :: turned ends Int Int Int Int => Int Int
+      turned ends (s) =  s(3 0)
+
+fn :: endpoints Int Int Int Int => Int
+      endpoints (s) =  s(+ _ _ _)
+
+fn :: factorial Int => Int
+      factorial 0 =  1
+      factorial n =  n * (factorial (n - 1))
+
+fn :: main => ()
+      main =
+        echo (extreme points 1 2 3 4)
+        echo (turned ends 10 20 30 40)
+        echo (endpoints 1 2 3 4)
+        echo (factorial 5) (list len [7, 8, 9])

@@ -165,8 +165,13 @@ fn :: has variadic param [RType] => Bool
 
 fn :: fn def arity [RType] => Int
       fn def arity params =
-        | has variadic param params => 999
+        | has variadic param params => variadic arity
         | otherwise => list len params
+
+-- The arity of a function whose last parameter is variadic: it takes the operands that follow, as
+-- many as there are (`rd spread` of resolve gives its last slot one for each).
+fn :: variadic arity => Int
+      variadic arity =  999
 
 fn :: collect fn arities [RFnDef] (KeyMap String [Bool]) => [RArityEntry]
       collect fn arities [] _ = builtin arity entries
