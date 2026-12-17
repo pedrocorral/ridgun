@@ -27,8 +27,8 @@
 # Run from the repository root:  sh tests/runtime/run-compare.sh     RIDGUNC=/path/to/ridgunc
 set -u
 ulimit -v 6000000
-max_differ=222
-max_refused=337
+max_differ=16
+max_refused=133
 repo=$PWD
 ridgunc=${RIDGUNC:-$PWD/bin/ridgunc}
 case $ridgunc in /*) ;; *) ridgunc=$PWD/$ridgunc ;; esac
