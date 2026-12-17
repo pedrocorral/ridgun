@@ -98,6 +98,6 @@ The trie of templates of stage 3c (04, the trie of templates; 10 §3; 1.1.68.67,
 | `spelled path fills` | 577 | The fills of one run: the calls of its name when the next item can be an operand and the name takes operands, else the name as a value (`open ends`). | 1.1.68.84 |
 | `takes operands` | 583 | Whether a template goes on from a node with a hole. | 1.1.68.84 |
 | `call fill` | 588 | A reading of a name with its operands as a fill, with the items after it. | 1.1.68.84 |
-| `operand next` | 595 | Whether the item after the words of a name can be its operand: a value, a local, a name in parentheses, or a word no name takes as the value before it. | 1.1.68.84 |
-| `open ends` | 603 | The ends from a node along hole edges only, counting the holes left open. | 1.1.68.76 |
-| `open end` | 610 | A name written whole that the scope sees at a node of its plain form, with its operands open. | 1.1.68.76 |
+| `operand next` | 597 | Whether the item after the words of a name can be its operand (design 04, reading one row, point 2): a value, a local, a name in parentheses, or a word that begins a name the scope sees and that no name takes as the value before it; a word that begins no name is a word of a template around them (`x again inc by inc`, `map double in m_ij`), so the name before it is a value. | 1.1.68.84; 1.1.68.144 |
+| `open ends` | 605 | The ends from a node along hole edges only, counting the holes left open. | 1.1.68.76 |
+| `open end` | 612 | A name written whole that the scope sees at a node of its plain form, with its operands open. | 1.1.68.76 |

@@ -590,14 +590,16 @@ fn :: call fill Reading [Item] Int Int [Spelled] => [Spelled]
         | (list len (fills r)) == 0 => acc
         | otherwise => [Spelled (FillCall from (next r) (end r) (fills r)) (list drop items ((next r) - j)) (next r)] :: acc
 
--- Whether the item after the words of a name can be an operand of it: a value, a local, a name in
--- parentheses, or a word no name takes as the value before it.
+-- Whether the item after the words of a name can be an operand of it (design 04, reading one row,
+-- point 2): a value, a local, a name in parentheses, or a word that begins a name the scope sees and
+-- that no name takes as the value before it. A word that begins no name is none: a word of a
+-- template around them (`x again inc by inc`), so the name before it is a value.
 fn :: operand next Trie [Item] => Bool
       operand next _ [] =  False
       operand next _ (Value:_) =  True
       operand next _ ((Closed _):_) =  True
       operand next _ ((Bare _ True):_) =  True
-      operand next t ((Bare w False):_) =  not (takes subject t w)
+      operand next t ((Bare w False):_) =  (names words t [w]) and not (takes subject t w)
 
 -- The ends from node n along hole edges only, `k` holes open so far.
 fn :: open ends Trie Int Int [Item] Int Int [Spelled] => [Spelled]
