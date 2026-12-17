@@ -69,7 +69,7 @@ fn :: rt fingerprint [Int] Int => Int
 fn :: ir runtime object path => String
       ir runtime object path =  "/tmp/__rg_llvm_rtobj_" + (int to str (x86 rt object id)) + ".o"
 
--- A large module (3 MB of function IR or more) is written by ridgunc itself as parts (`llvm ir of`,
+-- A large module (3 MB of function IR or more) is written by ridgunc itself as parts (`ir of`,
 -- written by `write llvm ir`: 8 to 128 parts by the number of functions, a function always in the same part, so a
 -- change in one function changes one part). The script only runs them: the parts go through `opt`
 -- and `llc`, RIDGUN_JOBS at a time (the number of cores by default); each object is kept in a
@@ -190,7 +190,7 @@ fn :: build llvm ir runtime executable BuildOptions RNativeProg String String =>
         ensure ir runtime object rt_obj
         ensure ir build script file script
         t0 = timing.now
-        write llvm ir (llvm ir of nprog cpu_ir (ir in one file opts)) ll_path (tmp_base + ".d") (keep_ir_at opts)
+        write llvm ir (llvm.ir of nprog cpu_ir (ir in one file opts)) ll_path (tmp_base + ".d") (keep_ir_at opts)
         ir runtime linker script -> write file lds_path _
         phase time "write the LLVM IR" t0 timing.now
         t1 = timing.now

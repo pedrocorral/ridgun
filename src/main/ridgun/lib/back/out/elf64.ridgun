@@ -45,11 +45,11 @@ fn :: build elf64 image kind Int Int Int Int Int Int [Int] Int [Int] Int String 
 
 -- An executable for Linux written by the x86-64 encoder. `ir`: with the IR runtime (False is the
 -- old runtime blob, which the driver asks for with RIDGUN_RUNTIME=old).
-fn :: emit x8664 elf Bool RNativeProg => [Int]
-      emit x8664 elf ir nprog =  emit x8664 elf with runtime ir 2 nprog
+fn :: elf of x8664 Bool RNativeProg => [Int]
+      elf of x8664 ir nprog =  elf of x8664 with runtime ir 2 nprog
 
-fn :: emit x8664 elf with runtime Bool Int RNativeProg => [Int]
-      emit x8664 elf with runtime ir e_type (NativeProg main_fid spawn_fid call2_fid binop_fid fns0 rodata_str) =
+fn :: elf of x8664 with runtime Bool Int RNativeProg => [Int]
+      elf of x8664 with runtime ir e_type (NativeProg main_fid spawn_fid call2_fid binop_fid fns0 rodata_str) =
         fns =
           | ir => x86 mark ir fns fns0 []
           | otherwise => x86 old layout fns fns0 []
@@ -72,8 +72,8 @@ fn :: emit x8664 elf with runtime Bool Int RNativeProg => [Int]
         binop_vaddr = lookup label offset fn_table binop_fid
         build elf64 image kind e_type 62 main_vaddr spawn_vaddr call2_vaddr binop_vaddr rt_bytes rt_len code_bytes code_len rodata_str
 
-fn :: emit arm64 elf kind Int RNativeProg => [Int]
-      emit arm64 elf kind e_type (NativeProg main_fid spawn_fid call2_fid binop_fid fns rodata_str) =
+fn :: elf of arm64 kind Int RNativeProg => [Int]
+      elf of arm64 kind e_type (NativeProg main_fid spawn_fid call2_fid binop_fid fns rodata_str) =
         rt_bytes = build arm64 rt kernel
         rt_len = list len rt_bytes
         region2_vaddr = (image text vaddr) + rt_len
@@ -88,5 +88,5 @@ fn :: emit arm64 elf kind Int RNativeProg => [Int]
         binop_vaddr = lookup label offset fn_table binop_fid
         build elf64 image kind e_type 183 main_vaddr spawn_vaddr call2_vaddr binop_vaddr rt_bytes rt_len code_bytes code_len rodata_str
 
-fn :: emit arm64 elf RNativeProg => [Int]
-      emit arm64 elf nprog       =  emit arm64 elf kind 2 nprog
+fn :: elf of arm64 RNativeProg => [Int]
+      elf of arm64 nprog       =  elf of arm64 kind 2 nprog

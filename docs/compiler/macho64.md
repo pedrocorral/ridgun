@@ -54,13 +54,13 @@ The entry points: one group for x86-64 and one for ARM64.
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `emit x8664 macho64 spec` | 152 | Builds the x86-64 image of a program that is already specialized: the old runtime (`build x8664 rt kernel`), the functions scanned and encoded with the x86-64 encoder from `4198400 + runtime length`, 16 lock bytes, the rodata; calls `build macho64 image kind` with CPU type 16777223 and subtype 3. | Keeps the old runtime (the blob), which makes Linux system calls. |
-| `emit x8664 macho64 kind` | 170 | Specializes the program for macOS and calls `emit x8664 macho64 spec` with the file type. | |
-| `emit x8664 macho64` | 174 | Gives the bytes of an x86-64 executable (file type 2). | |
-| `emit x8664 dylib macho64` | 177 | Gives the bytes of an x86-64 dynamic library (file type 6). | Only the file type changes. |
-| `emit arm64 macho64 spec` | 180 | Builds the ARM64 image: the ARM64 runtime (`build arm64 rt kernel`), the functions scanned and encoded with the ARM64 encoder, the rodata right after the code; calls `build macho64 image kind` with CPU type 16777228 and subtype 0. | |
-| `emit arm64 macho64 kind` | 197 | Specializes the program for macOS and calls `emit arm64 macho64 spec` with the file type. | |
-| `emit arm64 macho64` | 201 | Gives the bytes of an ARM64 executable (file type 2). | |
-| `emit arm64 dylib macho64` | 204 | Gives the bytes of an ARM64 dynamic library (file type 6). | |
+| `macho of x8664 spec` | 152 | Builds the x86-64 image of a program that is already specialized: the old runtime (`build x8664 rt kernel`), the functions scanned and encoded with the x86-64 encoder from `4198400 + runtime length`, 16 lock bytes, the rodata; calls `build macho64 image kind` with CPU type 16777223 and subtype 3. | Keeps the old runtime (the blob), which makes Linux system calls. |
+| `macho of x8664 kind` | 170 | Specializes the program for macOS and calls `macho of x8664 spec` with the file type. | |
+| `macho of x8664` | 174 | Gives the bytes of an x86-64 executable (file type 2). | |
+| `macho dylib of x8664` | 177 | Gives the bytes of an x86-64 dynamic library (file type 6). | Only the file type changes. |
+| `macho of arm64 spec` | 180 | Builds the ARM64 image: the ARM64 runtime (`build arm64 rt kernel`), the functions scanned and encoded with the ARM64 encoder, the rodata right after the code; calls `build macho64 image kind` with CPU type 16777228 and subtype 0. | |
+| `macho of arm64 kind` | 197 | Specializes the program for macOS and calls `macho of arm64 spec` with the file type. | |
+| `macho of arm64` | 201 | Gives the bytes of an ARM64 executable (file type 2). | |
+| `macho dylib of arm64` | 204 | Gives the bytes of an ARM64 dynamic library (file type 6). | |
 
 Functions documented: 30

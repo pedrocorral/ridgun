@@ -1683,8 +1683,8 @@ fn :: llvm ir sized [RLlFn] (KeyMap String Int) [String] String String String [I
           inl_part = llvm ir part "inl.ll" extern_head (join str tree (llvm inl wrapper decls inl [])) [] inl fn_decls False
           LlvmParts ([data_part, first_part] :: (llvm part files recs 1 parts extern_head fn_decls []) :: [inl_part])
 
-fn :: llvm ir of RNativeProg String Bool => RLlvmIr
-      llvm ir of (NativeProg main_fid spawn_fid call2_fid binop_fid fns rodata_str) cpu_ir one_file =
+fn :: ir of RNativeProg String Bool => RLlvmIr
+      ir of (NativeProg main_fid spawn_fid call2_fid binop_fid fns rodata_str) cpu_ir one_file =
         rlen = llvm rodata len rodata_str
         resc = llvm escape rodata rodata_str
         targets = llvm tail targets fns []

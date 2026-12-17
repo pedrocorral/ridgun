@@ -194,8 +194,8 @@ fn :: run cli check loaded Bool String [RgFile] => ()
         checked_prog = graph program placed rgfs
         prog = program without places checked_prog
         errs =
-          | strict_mode => (typecheck program checked_prog) :: (check strict files rgfs)
-          | otherwise => typecheck program checked_prog
+          | strict_mode => (typecheck.program checked_prog) :: (check strict files rgfs)
+          | otherwise => typecheck.program checked_prog
         say check result input_path prog errs
 
 fn :: run cli check Bool        String     => ()
@@ -368,11 +368,11 @@ fn :: run cli build lib Bool String String String => ()
           build native target so library input_path output_out target_arch -> say so status input_path output_out _
         | is library spec output_out =>
           verify strict if enabled strict_mode input_path
-          emit rglib file input_path output_out -> say rglib status input_path output_out _
+          write rglib file input_path output_out -> say rglib status input_path output_out _
         | otherwise =>
           verify strict if enabled strict_mode input_path
           rglib_out = output_out + ".ridgunlib"
-          emit rglib file input_path rglib_out -> say rglib status input_path rglib_out _
+          write rglib file input_path rglib_out -> say rglib status input_path rglib_out _
 
 fn :: strip rg ext String => String
       strip rg ext path =  strip module ext path

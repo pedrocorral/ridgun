@@ -118,7 +118,8 @@ if [ "$rc" -eq 0 ] && [ "$got" = '{(t@0-1)@0-1 = (#1@5-6)@5-6}@0-6
 # errors
 printf 't =  (a\n' > "$tmp/b.ridgun"
 got=$(cd "$tmp" && timeout 20 "$ridgunc" dump --stage 2 b.ridgun 2>&1); rc=$?
-case $got in *'syntax error at b.ridgun:1:8: `)` is missing'*) said=1 ;; *) said=0 ;; esac
+# FR-COMP-041 point 10: a group the line leaves open is said at its opener, with what came.
+case $got in *"syntax error at b.ridgun:1:6: the '(' is not closed: the line ends before its ')'"*) said=1 ;; *) said=0 ;; esac
 if [ "$rc" -eq 1 ] && [ "$said" -eq 1 ]; then ok "a file with a fault prints the diagnostic at its line and column, with status 1"; else bad "a group never closed: status $rc, got '$got'"; fi
 printf 'fn :: lost Int => Int\n      lost n =  nothere n\n' > "$tmp/e4.ridgun"
 got=$(cd "$tmp" && timeout 60 "$ridgunc" dump --stage 4 e4.ridgun 2>&1); rc=$?

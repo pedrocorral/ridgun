@@ -90,7 +90,7 @@ fn :: build native target loaded BuildOptions String String String [RgFile] => I
         checked_prog = graph program placed rgfs
         prog = program without places checked_prog
         t2 = timing.now
-        errs, facts = typecheck program all checked_prog
+        errs, facts = typecheck.program all checked_prog
         t3 = timing.now
         phase time "parse" t1 t2
         phase time "typecheck and analysis" t2 t3
@@ -206,7 +206,7 @@ fn :: build llvm x8664 executable BuildOptions RNativeProg String String => Int
 fn :: build x8664 without llvm BuildOptions [String] RNativeProg String String => Int
       build x8664 without llvm opts missing nprog "" output_bin =
         echo ("[ridgunc llvm] Note: not found: " + (str join missing ", ") + ". The program is built with the x86-64 encoder of the compiler, without LLVM.")
-        emit x8664 elf (ir runtime on opts) nprog -> write elf64 executable output_bin _
+        elf of x8664 (ir runtime on opts) nprog -> write elf64 executable output_bin _
       build x8664 without llvm _ missing _ _ _ =
         echo ("[ridgunc llvm] Error: not found: " + (str join missing ", ") + ". The program has processor operations (`arch ::`), which need LLVM.")
         1
@@ -230,7 +230,7 @@ fn :: build native so loaded String String String [RgFile] => Int
       build native so loaded _ output_so target_arch rgfs =
         checked_prog = graph program placed rgfs
         prog = program without places checked_prog
-        errs, facts = typecheck program all checked_prog
+        errs, facts = typecheck.program all checked_prog
         build native so after check prog output_so target_arch errs facts
 
 fn :: build native so after check RProgram String String [RTypeError] [RFactOf] => Int
@@ -285,26 +285,26 @@ fn :: write so bytes [Int] String String => Int
 
 -- ── A library bundle ──────────────────────────────────────────
 
-fn :: emit rglib file String String => Int
-      emit rglib file input_path output_path =  emit rglib file loaded input_path output_path (load from disk input_path)
+fn :: write rglib file String String => Int
+      write rglib file input_path output_path =  write rglib file loaded input_path output_path (load from disk input_path)
 
-fn :: emit rglib file loaded String String [RgFile] => Int
-      emit rglib file loaded input_path _ [] =
+fn :: write rglib file loaded String String [RgFile] => Int
+      write rglib file loaded input_path _ [] =
         echo "[ridgunc build --lib] Error: empty or missing source file: {input_path}"
         1
-      emit rglib file loaded input_path output_path rgfs =
-        rgfs -> graph program placed -> typecheck program -> errs
+      write rglib file loaded input_path output_path rgfs =
+        rgfs -> graph program placed -> typecheck.program -> errs
         own = program files rgfs
-        emit rglib after check (graph program own) input_path own output_path errs
+        write rglib after check (graph program own) input_path own output_path errs
 
-fn :: emit rglib after check RProgram String [RgFile] String [RTypeError] => Int
-      emit rglib after check prog root own output_path [] =
+fn :: write rglib after check RProgram String [RgFile] String [RTypeError] => Int
+      write rglib after check prog root own output_path [] =
         | ((count fn defs prog) == 0) and ((count type defs prog) == 0) =>
           echo "[ridgunc build --lib] Error: no functions or types found in source"
           1
         | otherwise =>
-          prog -> emit rglib payload root own -> write file output_path _
+          prog -> emit.rglib payload root own -> write file output_path _
           0
-      emit rglib after check _ _ _ _ errs =
+      write rglib after check _ _ _ _ errs =
         echo (format type errors errs)
         1

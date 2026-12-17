@@ -13,7 +13,7 @@ LLVM tools in `llvm.ridgun`, the writing of a bundle in `emit.ridgun` and of an 
 `RIDGUN_ONE_FILE` where they wrote code. A stage that reads the environment gives two programs for one
 source (01 S3). Now the environment is read once (`build options`) and reaches the back end as
 values: the LLVM back end gives its IR as a value (`RLlvmIr`, `llvm.md`) and the x86-64 encoder takes
-the choice of runtime as a parameter (`emit x8664 elf`).
+the choice of runtime as a parameter (`elf of x8664`).
 
 Decided against: a global option the back end asks (it is the environment again under another name);
 keeping the tool runs in `llvm.ridgun` until step 5 (the I/O ratchet would count them as a stage's,
@@ -63,7 +63,7 @@ What this step leaves for others:
 | `write elf64 executable` | Writes the bytes and makes the file executable (mode 0755). | |
 | `build native target so library` … `build native so checked` | The same line for a shared library: load, check, lower every function as a root (`lower library to native`), `emit so elf for target`. | |
 | `write so bytes` | No bytes (Linux, ADR-0016): an error; else writes the file. | |
-| `emit rglib file`, `emit rglib file loaded`, `emit rglib after check` | The line of a library bundle: load, check, `emit rglib payload` (`emit.ridgun`), write. | |
+| `write rglib file`, `write rglib file loaded`, `write rglib after check` | The line of a library bundle: load, check, `rglib payload` (`emit.ridgun`), write. | |
 
 ## cache
 The rule of the cache of executables is the comment at the head of the file: the name of a kept file

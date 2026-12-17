@@ -28,8 +28,8 @@ fn :: join summaries [String] => String
 
 -- A bundle holds each file of the library once, as written (`-- RIDGUNLIB2`, ADR-0036 point 2,
 -- `bundle v2 text`): the files no library brought, the file built first.
-fn :: emit rglib payload RProgram String [RgFile]  => String
-      emit rglib payload prog root own =
+fn :: rglib payload RProgram String [RgFile]  => String
+      rglib payload prog root own =
         prog -> count fn defs -> fn_count
         prog -> count type defs -> ty_count
         prog -> analyze rprogram -> join summaries -> summaries
@@ -38,20 +38,20 @@ fn :: emit rglib payload RProgram String [RgFile]  => String
 -- The file of a program for a format and an architecture. `ir`: the Linux ELF of the x86-64
 -- encoder links the IR runtime (False: the old blob).
 fn :: file for format Bool String String RNativeProg => [Int]
-      file for format ir "elf" "X86_64" nprog   =  emit x8664 elf ir nprog
-      file for format _ "elf" "Arm64" nprog     =  emit arm64 elf nprog
-      file for format _ "macho" "X86_64" nprog  =  emit x8664 macho64 nprog
-      file for format _ "macho" "Arm64" nprog   =  emit arm64 macho64 nprog
-      file for format _ "pe" "X86_64" nprog     =  emit x8664 pe64 nprog
-      file for format _ "pe" "Arm64" nprog      =  emit arm64 pe64 nprog
-      file for format _ "wasm" _ nprog          =  emit wasm module nprog
+      file for format ir "elf" "X86_64" nprog   =  elf of x8664 ir nprog
+      file for format _ "elf" "Arm64" nprog     =  elf of arm64 nprog
+      file for format _ "macho" "X86_64" nprog  =  macho of x8664 nprog
+      file for format _ "macho" "Arm64" nprog   =  macho of arm64 nprog
+      file for format _ "pe" "X86_64" nprog     =  pe of x8664 nprog
+      file for format _ "pe" "Arm64" nprog      =  pe of arm64 nprog
+      file for format _ "wasm" _ nprog          =  binary of wasm nprog
       file for format _ _ _ _                   =  []
 
 fn :: so for format String String RNativeProg => [Int]
-      so for format "macho" "X86_64" nprog =  emit x8664 dylib macho64 nprog
-      so for format "macho" "Arm64" nprog  =  emit arm64 dylib macho64 nprog
-      so for format "pe" "X86_64" nprog    =  emit x8664 dll pe64 nprog
-      so for format "pe" "Arm64" nprog     =  emit arm64 dll pe64 nprog
+      so for format "macho" "X86_64" nprog =  macho dylib of x8664 nprog
+      so for format "macho" "Arm64" nprog  =  macho dylib of arm64 nprog
+      so for format "pe" "X86_64" nprog    =  pe dll of x8664 nprog
+      so for format "pe" "Arm64" nprog     =  pe dll of arm64 nprog
       so for format _ _ _                  =  []
 
 -- What the program asks of the target that its back end cannot give, one text each; none when the

@@ -38,9 +38,9 @@ fn :: test macho64 x8664 and arm64 headers => ()
         src = "fn :: current os => SysOs\n      current os =  sys os\n\nfn :: main => ()\n      main =  echo (current os)\n"
         -- `sys os` becomes the constructor of the target before any back end, as in the build.
         nprog = lower sample prog src
-        m_x86 = emit x8664 macho64 (on target (target.named "x86_64-macos") nprog)
-        m_arm = emit arm64 macho64 (on target (target.named "arm64-macos") nprog)
-        m_dylib = emit x8664 dylib macho64 (on target (target.named "x86_64-macos") nprog)
+        m_x86 = macho of x8664 (on target (target.named "x86_64-macos") nprog)
+        m_arm = macho of arm64 (on target (target.named "arm64-macos") nprog)
+        m_dylib = macho dylib of x8664 (on target (target.named "x86_64-macos") nprog)
         -- MH_MAGIC_64 = 0xFEEDFACF -> [207, 250, 237, 254]
         assert equals (byte at idx m_x86 0) 207
         assert equals (byte at idx m_x86 1) 250
@@ -65,9 +65,9 @@ fn :: test pe64 x8664 and arm64 headers => ()
         src = "fn :: current os => SysOs\n      current os =  sys os\n\nfn :: main => ()\n      main =  echo (current os)\n"
         -- `sys os` becomes the constructor of the target before any back end, as in the build.
         nprog = lower sample prog src
-        pe_x86 = emit x8664 pe64 (on target (target.named "x86_64-windows") nprog)
-        pe_arm = emit arm64 pe64 (on target (target.named "arm64-windows") nprog)
-        pe_dll = emit x8664 dll pe64 (on target (target.named "x86_64-windows") nprog)
+        pe_x86 = pe of x8664 (on target (target.named "x86_64-windows") nprog)
+        pe_arm = pe of arm64 (on target (target.named "arm64-windows") nprog)
+        pe_dll = pe dll of x8664 (on target (target.named "x86_64-windows") nprog)
         -- DOS 'MZ' magic [77, 90] at 0..2; e_lfanew = 1024 ([0, 4, 0, 0]) on x86_64 (ADR-0007), 256 on arm64
         assert equals (byte at idx pe_x86 0) 77
         assert equals (byte at idx pe_x86 1) 90

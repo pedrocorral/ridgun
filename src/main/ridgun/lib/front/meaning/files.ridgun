@@ -678,7 +678,7 @@ fn :: v1 finish [HeldOpen] [Held] => [Held]
       v1 finish [] done =  list reverse done
       v1 finish ((HeldOpen p lines _ edges):_) done =  [v1 held p lines edges] :: (list reverse done)
 
--- A bundle of `-- RIDGUNLIB2` (`emit rglib file`, since 1.1.40): its header lines, then each file of
+-- A bundle of `-- RIDGUNLIB2` (`write rglib file`, since 1.1.40): its header lines, then each file of
 -- the library once, the library's own file first: a line `-- FILE <path>`; for each import of the file
 -- that names a file of the bundle, a line `-- IMPORT <spec>` and a line `-- AT <path>`; a line
 -- `-- TEXT <n>`; the n bytes of the file as written, and a newline. Not chosen: lines that open and

@@ -1258,7 +1258,7 @@ The loader reads the file of the program and each file an import names, once, kn
 | `load held after` | 9433 | Adds a held file after its imports. |  |
 | `load held imports` | 9437 | The imports of a held file: those that name a file of the bundle go to it, the others are searched. | One search of the map of the files of the bundle by spec (`str map get`). |
 | `load held next` | 9445 | Goes on with the next import of a held file. |  |
-| `bundle v2 text` | 9903 | Writes a bundle of form 2: the header, then each file with its path, its imports of files of the bundle and its text, the library's own file (the file built) first (`own file first`; up to 1.1.67 in the order of the graph, so last, FINDINGS A180). | Used by `emit rglib payload`. |
+| `bundle v2 text` | 9903 | Writes a bundle of form 2: the header, then each file with its path, its imports of files of the bundle and its text, the library's own file (the file built) first (`own file first`; up to 1.1.67 in the order of the graph, so last, FINDINGS A180). | Used by `rglib payload`. |
 | `own file first` | 1558 | The file loaded at `root` first (`load program` keeps the path it was given, and a file is read once), then the others in their order. | Two passes over the files. Up to 1.1.68.29 it compared the keys of the paths, which asked the process for its working folder. |
 | `bundle paths` | 9584 | The paths of the files of a bundle, relative to its folder. |  |
 | `v2 section` | 9588 | The section of one file. |  |

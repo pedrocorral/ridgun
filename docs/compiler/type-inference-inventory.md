@@ -41,7 +41,7 @@ functions that use it, and what ADR-0029 puts in its place. The counts are occur
 
 | Mechanism | Where | Instead |
 |---|---|---|
-| `TypeError ":tensor-elem:" …` (6) and `TypeError ":lamargs:" …` (3) carry facts for later passes inside the list of errors, and are filtered out before the errors are shown. | `str add fact`, `tensor elem info`, `drop tensor infos`, `lamarg facts`, `drop lamarg facts` | The facts are a result of their own; the list of errors holds errors. The `:lamargs:` facts are **gone in 1.1.24** (step 2); the `:tensor-elem:` facts stay until step 5. Since 1.1.27 (step 5 part 5) a fact is `TypeFact`, a constructor of its own, and `typecheck program all` gives errors and facts apart (the `:lamargs:` entries went in step 2). Gone. |
+| `TypeError ":tensor-elem:" …` (6) and `TypeError ":lamargs:" …` (3) carry facts for later passes inside the list of errors, and are filtered out before the errors are shown. | `str add fact`, `tensor elem info`, `drop tensor infos`, `lamarg facts`, `drop lamarg facts` | The facts are a result of their own; the list of errors holds errors. The `:lamargs:` facts are **gone in 1.1.24** (step 2); the `:tensor-elem:` facts stay until step 5. Since 1.1.27 (step 5 part 5) a fact is `TypeFact`, a constructor of its own, and `program all` gives errors and facts apart (the `:lamargs:` entries went in step 2). Gone. |
 
 ## 6. Types of built-in functions
 

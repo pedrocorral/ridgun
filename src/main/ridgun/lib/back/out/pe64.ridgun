@@ -212,8 +212,8 @@ fn :: build win64 image Int Int Int Int Int [Int] Int [Int] Int String => [Int]
         page0 = build win64 page0 chars text_aligned layer_len main_vaddr spawn_vaddr call2_vaddr binop_vaddr
         page0 :: rt_bytes :: code_bytes :: rodata_bytes :: (zero bytes (text_aligned - payload_len)) :: (win idata section idata_rva (idata_rva + 4096 + 16)) :: layer :: (zero bytes ((align up layer_len 4096) - layer_len))
 
-fn :: emit x8664 pe64 spec Int RNativeProg => [Int]
-      emit x8664 pe64 spec chars (NativeProg main_fid spawn_fid call2_fid binop_fid fns0 rodata_str) =
+fn :: pe of x8664 spec Int RNativeProg => [Int]
+      pe of x8664 spec chars (NativeProg main_fid spawn_fid call2_fid binop_fid fns0 rodata_str) =
         fns = x86 old layout fns fns0 []
         rt_bytes = patch ud2 ((build x8664 rt base) :: win rt ext) (win rt sites)
         rt_len = list len rt_bytes
@@ -229,15 +229,15 @@ fn :: emit x8664 pe64 spec Int RNativeProg => [Int]
         binop_vaddr = lookup label offset fn_table binop_fid
         build win64 image chars main_vaddr spawn_vaddr call2_vaddr binop_vaddr rt_bytes rt_len code_bytes code_len rodata_str
 
-fn :: emit x8664 pe64 kind Int RNativeProg => [Int]
-      emit x8664 pe64 kind chars nprog =
-        emit x8664 pe64 spec chars nprog
+fn :: pe of x8664 kind Int RNativeProg => [Int]
+      pe of x8664 kind chars nprog =
+        pe of x8664 spec chars nprog
 
-fn :: emit x8664 pe64 RNativeProg => [Int]
-      emit x8664 pe64 nprog       =  emit x8664 pe64 kind 35 nprog
+fn :: pe of x8664 RNativeProg => [Int]
+      pe of x8664 nprog       =  pe of x8664 kind 35 nprog
 
-fn :: emit x8664 dll pe64 RNativeProg => [Int]
-      emit x8664 dll pe64 nprog       =  emit x8664 pe64 kind 8226 nprog
+fn :: pe dll of x8664 RNativeProg => [Int]
+      pe dll of x8664 nprog       =  pe of x8664 kind 8226 nprog
 
 -- ── DOS Header (64B) + Stub (64B) + Page0 Dispatch (32B) ─────
 
@@ -333,8 +333,8 @@ fn :: build pe64 image kind Int Int Int Int Int Int [Int] Int [Int] Int String =
         idata = build pe64 idata section idata_rva
         page0 :: rt_bytes :: code_bytes :: rodata_bytes :: pad_text :: idata
 
-fn :: emit arm64 pe64 spec Int RNativeProg => [Int]
-      emit arm64 pe64 spec chars (NativeProg main_fid spawn_fid call2_fid binop_fid fns rodata_str) =
+fn :: pe of arm64 spec Int RNativeProg => [Int]
+      pe of arm64 spec chars (NativeProg main_fid spawn_fid call2_fid binop_fid fns rodata_str) =
         rt_bytes = build arm64 rt kernel
         rt_len = list len rt_bytes
         region2_vaddr = (image text vaddr) + rt_len
@@ -350,12 +350,12 @@ fn :: emit arm64 pe64 spec Int RNativeProg => [Int]
         -- IMAGE_FILE_MACHINE_ARM64 = 43620 (0xAA64)
         build pe64 image kind 43620 chars main_vaddr spawn_vaddr call2_vaddr binop_vaddr rt_bytes rt_len code_bytes code_len rodata_str
 
-fn :: emit arm64 pe64 kind Int RNativeProg => [Int]
-      emit arm64 pe64 kind chars nprog =
-        emit arm64 pe64 spec chars nprog
+fn :: pe of arm64 kind Int RNativeProg => [Int]
+      pe of arm64 kind chars nprog =
+        pe of arm64 spec chars nprog
 
-fn :: emit arm64 pe64 RNativeProg => [Int]
-      emit arm64 pe64 nprog       =  emit arm64 pe64 kind 34 nprog
+fn :: pe of arm64 RNativeProg => [Int]
+      pe of arm64 nprog       =  pe of arm64 kind 34 nprog
 
-fn :: emit arm64 dll pe64 RNativeProg => [Int]
-      emit arm64 dll pe64 nprog       =  emit arm64 pe64 kind 8226 nprog
+fn :: pe dll of arm64 RNativeProg => [Int]
+      pe dll of arm64 nprog       =  pe of arm64 kind 8226 nprog

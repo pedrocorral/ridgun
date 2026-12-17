@@ -270,8 +270,8 @@ fn :: wasm types => [WasmType]
 -- `ridgun_main` (runs main, gives its value) and `_start` (runs main).
 -- Both first call the runtime's `start` with the heap start and the function
 -- values of main and of the spawn, call2 and binop dispatchers.
-fn :: emit wasm module RNativeProg => [Int]
-      emit wasm module (NativeProg main_fid spawn_fid call2_fid binop_fid fns rodata_str) =
+fn :: binary of wasm RNativeProg => [Int]
+      binary of wasm (NativeProg main_fid spawn_fid call2_fid binop_fid fns rodata_str) =
         secs = wasm parse module (wasm hex bytes (wasm rt module hex))
         es = wasm read exports secs
         n_types = wasm count of (wasm section of 1 secs)

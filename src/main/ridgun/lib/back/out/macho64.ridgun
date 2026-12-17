@@ -150,8 +150,8 @@ fn :: build macho64 image kind Int Int Int Int Int Int Int [Int] Int [Int] Int S
 
 -- ── Public macOS x86_64 & ARM64 Mach-O 64 Image Builders ─────
 
-fn :: emit x8664 macho64 spec Int RNativeProg => [Int]
-      emit x8664 macho64 spec filetype (NativeProg main_fid spawn_fid call2_fid binop_fid fns0 rodata_str) =
+fn :: macho of x8664 spec Int RNativeProg => [Int]
+      macho of x8664 spec filetype (NativeProg main_fid spawn_fid call2_fid binop_fid fns0 rodata_str) =
         fns = x86 old layout fns fns0 []
         rt_bytes = build x8664 rt kernel
         rt_len = list len rt_bytes
@@ -168,18 +168,18 @@ fn :: emit x8664 macho64 spec Int RNativeProg => [Int]
         -- CPU_TYPE_X86_64 = 16777223 (0x01000007), CPU_SUBTYPE_X86_64_ALL = 3
         build macho64 image kind filetype 16777223 3 main_vaddr spawn_vaddr call2_vaddr binop_vaddr rt_bytes rt_len code_bytes code_len rodata_str
 
-fn :: emit x8664 macho64 kind Int RNativeProg => [Int]
-      emit x8664 macho64 kind filetype nprog =
-        emit x8664 macho64 spec filetype nprog
+fn :: macho of x8664 kind Int RNativeProg => [Int]
+      macho of x8664 kind filetype nprog =
+        macho of x8664 spec filetype nprog
 
-fn :: emit x8664 macho64 RNativeProg => [Int]
-      emit x8664 macho64 nprog       =  emit x8664 macho64 kind 2 nprog
+fn :: macho of x8664 RNativeProg => [Int]
+      macho of x8664 nprog       =  macho of x8664 kind 2 nprog
 
-fn :: emit x8664 dylib macho64 RNativeProg => [Int]
-      emit x8664 dylib macho64 nprog       =  emit x8664 macho64 kind 6 nprog
+fn :: macho dylib of x8664 RNativeProg => [Int]
+      macho dylib of x8664 nprog       =  macho of x8664 kind 6 nprog
 
-fn :: emit arm64 macho64 spec Int RNativeProg => [Int]
-      emit arm64 macho64 spec filetype (NativeProg main_fid spawn_fid call2_fid binop_fid fns rodata_str) =
+fn :: macho of arm64 spec Int RNativeProg => [Int]
+      macho of arm64 spec filetype (NativeProg main_fid spawn_fid call2_fid binop_fid fns rodata_str) =
         rt_bytes = build arm64 rt kernel
         rt_len = list len rt_bytes
         region2_vaddr = (image text vaddr) + rt_len
@@ -195,12 +195,12 @@ fn :: emit arm64 macho64 spec Int RNativeProg => [Int]
         -- CPU_TYPE_ARM64 = 16777228 (0x0100000C), CPU_SUBTYPE_ARM64_ALL = 0
         build macho64 image kind filetype 16777228 0 main_vaddr spawn_vaddr call2_vaddr binop_vaddr rt_bytes rt_len code_bytes code_len rodata_str
 
-fn :: emit arm64 macho64 kind Int RNativeProg => [Int]
-      emit arm64 macho64 kind filetype nprog =
-        emit arm64 macho64 spec filetype nprog
+fn :: macho of arm64 kind Int RNativeProg => [Int]
+      macho of arm64 kind filetype nprog =
+        macho of arm64 spec filetype nprog
 
-fn :: emit arm64 macho64 RNativeProg => [Int]
-      emit arm64 macho64 nprog       =  emit arm64 macho64 kind 2 nprog
+fn :: macho of arm64 RNativeProg => [Int]
+      macho of arm64 nprog       =  macho of arm64 kind 2 nprog
 
-fn :: emit arm64 dylib macho64 RNativeProg => [Int]
-      emit arm64 dylib macho64 nprog       =  emit arm64 macho64 kind 6 nprog
+fn :: macho dylib of arm64 RNativeProg => [Int]
+      macho dylib of arm64 nprog       =  macho of arm64 kind 6 nprog

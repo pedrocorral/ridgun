@@ -1741,7 +1741,7 @@ fn :: bind case patterns [RPattern] [RType] Bool Int (KeyMap String [RTypeBind])
 -- every tensor variable it binds, as a `TypeFact` `FactTensorKind var K`
 -- (`RElemKind`: a list and any other type are stored as a GenTensor, a type
 -- variable is not known); of the tensor a call gives, `FactResultKind`.
--- `typecheck program all` gives them apart from the errors; `typecheck
+-- `program all` gives them apart from the errors; `typecheck
 -- program` drops them; `tensor infos of` takes them out of a list.
 
 fn :: tensor elem kind RType => RElemKind
@@ -4294,7 +4294,7 @@ fn :: list unique strs [String] => [String]
 -- A program that defines a function named like a built-in (`sys rename` in a library, `stop` in a test, an operator
 -- `send _ to _`) gets its own function: the definition and every call of that name that is no local are renamed
 -- (`__user__` before the name), so no path of a built-in sees them. The type checker, with the analyzer, reads the
--- program so (`typecheck program found`), as the lowering does (compiler.ridgun calls `shadow builtins` before it
+-- program so (`program found`), as the lowering does (compiler.ridgun calls `shadow builtins` before it
 -- lowers): up to 1.1.38 only the lowering did, and the type checker checked a declared `send _ to _` as the
 -- operation of `send`. A name renamed so is said as the program writes it (`shown names`). Programs without such a
 -- name are left as they are.
@@ -4399,8 +4399,8 @@ fn :: shown names from String Int Int Int String => String
         | (str slice s i (i + 8)) == "__user__" => shown names from s (i + 8) n (i + 8) (acc + (str slice s chunk i))
         | otherwise => shown names from s (i + 1) n chunk acc
 
-fn :: typecheck program found RProgram => [RTypeError]
-      typecheck program found (Program fdefs0 tdefs dp faults) =
+fn :: program found RProgram => [RTypeError]
+      program found (Program fdefs0 tdefs dp faults) =
         fdefs = shadow builtins fdefs0
         all_tdefs = (builtin typedefs) :: tdefs
         tnames = typedef name map (collect typedef names all_tdefs) MapEmpty
@@ -4458,13 +4458,13 @@ fn :: decl place of RDeclPlaces RHolder => String
       decl place of _ HeldByNone =  ""
 
 -- The errors of a program and, apart, the facts for lowering (ADR-0029 point 8).
-fn :: typecheck program all RProgram => [RTypeError] [RFactOf]
-      typecheck program all prog =
-        found = typecheck program found prog
+fn :: program all RProgram => [RTypeError] [RFactOf]
+      program all prog =
+        found = program found prog
         (drop tensor infos found [], tensor infos of found [])
 
-fn :: typecheck program RProgram => [RTypeError]
-      typecheck program prog =  drop tensor infos (typecheck program found prog) []
+fn :: program RProgram => [RTypeError]
+      program prog =  drop tensor infos (program found prog) []
 
 
 fn :: type err count [RTypeError] => Int
