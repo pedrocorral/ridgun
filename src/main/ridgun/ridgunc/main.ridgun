@@ -39,7 +39,7 @@ fn :: is ridgunc script String => Bool
       is ridgunc script p =  (path ends with file p "ridgunc.ridgun") or (path ends with file p "ridgunc/main.ridgun") or (path ends with file p "ridgunc.rg") or (path ends with file p "ridgunc/main.rg")
 
 fn :: path ends with file String String => Bool
-      path ends with file p f =  p == f or (str ends with suffix p ("/" + f))
+      path ends with file p f =  p == f or (ends with suffix p ("/" + f))
 
 fn :: strip script prefix [String]     => [String]
       strip script prefix []           =  []
@@ -344,15 +344,15 @@ fn :: say so status String String Int => ()
         echo "[ridgunc build --so] Failed to build {output_so} (exit code {code})"
         sys exit 1
 
-fn :: str ends with suffix String String => Bool
-      str ends with suffix s suf =
+fn :: ends with suffix String String => Bool
+      ends with suffix s suf =
         slen = str len s
         suflen = str len suf
         slen >= suflen and (str slice s (slen - suflen) slen) == suf
 
 fn :: is shared lib suffix String => Bool
       is shared lib suffix path   =
-        (str ends with suffix path ".so") or (str ends with suffix path ".dylib") or (str ends with suffix path ".dll")
+        (ends with suffix path ".so") or (ends with suffix path ".dylib") or (ends with suffix path ".dll")
 
 fn :: say rglib status String String Int => ()
       say rglib status input_path output_lib 0 =

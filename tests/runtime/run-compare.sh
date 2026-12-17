@@ -5,7 +5,9 @@
 #   result:  the golden checks of src/test/ridgun/test compare.ridgun: each form read by the old
 #            reader and by stage 4 through A2 prints one tree (driver/adapters/oldtree);
 #   targets: the golden checks built for LLVM and for the x86-64 encoder;
-#   context: each source of src/test/ridgun and tests/cases read both ways and compared by
+#   context: each source of src/test/ridgun and tests/cases, and the compiler's own (ridgunc/main.ridgun,
+#            which imports every module of the compiler, and stable/main.ridgun), read both ways
+#            (1200 seconds a side: the compiler's tree takes some 9 minutes) and compared by
 #            tests/runtime/compare-trees.py, which names the decided differences it takes out.
 #            The sources the old reader refuses are not compared, nor those both refuse (the old
 #            tree holds an error said in it), nor the cases that say their build fails
@@ -53,13 +55,13 @@ done
 
 if [ -x "$tmp/t" ]; then
   mkdir "$tmp/trees"
-  find src/test/ridgun tests/cases -name '*.ridgun' | sort > "$tmp/sources.txt"
+  { find src/test/ridgun tests/cases -name '*.ridgun'; echo src/main/ridgun/ridgunc/main.ridgun; echo src/main/ridgun/stable/main.ridgun; } | sort > "$tmp/sources.txt"
   while IFS= read -r f; do printf '%s\t%s\n' "$(echo "$f" | tr '/ ' '__')" "$f"; done < "$tmp/sources.txt" > "$tmp/trees/names.txt"
   export tmp
   tr '\n' '\0' < "$tmp/sources.txt" | xargs -0 -P 2 -I{} sh -c '
     k=$(echo "$1" | tr "/ " "__")
-    timeout 120 "$tmp/t" old "$1" > "$tmp/trees/$k.old" 2>&1; echo "rc=$?" >> "$tmp/trees/$k.old"
-    timeout 120 "$tmp/t" new "$1" > "$tmp/trees/$k.new" 2>&1; echo "rc=$?" >> "$tmp/trees/$k.new"' _ {}
+    timeout 1200 "$tmp/t" old "$1" > "$tmp/trees/$k.old" 2>&1; echo "rc=$?" >> "$tmp/trees/$k.old"
+    timeout 1200 "$tmp/t" new "$1" > "$tmp/trees/$k.new" 2>&1; echo "rc=$?" >> "$tmp/trees/$k.new"' _ {}
   python3 "$repo/tests/runtime/compare-trees.py" "$tmp/trees" > "$tmp/result.txt" 2>&1
   same=$(sed -n 's/^same //p' "$tmp/result.txt"); differ=$(sed -n 's/^differ \([0-9]*\)$/\1/p' "$tmp/result.txt")
   rold=$(sed -n 's/^refused-old //p' "$tmp/result.txt"); rnew=$(sed -n 's/^refused-new //p' "$tmp/result.txt")

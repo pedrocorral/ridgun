@@ -606,7 +606,7 @@ fn :: scope kind of String => Maybe ScopeKind
 -- The parser gives a type with every word a name (`TyVar`). The module pass reads each name in the
 -- scope of its module; a word that no module in that scope declares is a built-in word, and it gets
 -- its meaning here: the integer words are `Int`, `Real` and `Float` the reals, `Actor` the agent,
--- `Tensor` alone a tensor of no element type (`(Maybe T)` the option: `resolve type group ctx`). A
+-- `Tensor` alone a tensor of no element type (`(Maybe T)` the option: `resolve.type group ctx`). A
 -- type a module declares is chosen before the built-in one of the same name (ADR-0033 rule 2: the
 -- built-ins are the last tier), so a program's own `type Real` stays its own. In the element place
 -- of a tensor `U8` and `Byte` are the packed byte, `U16` and `U32` their own widths (FR-COMP-022).

@@ -62,14 +62,14 @@ Text splitting and the three file searches of the tool: source files, executable
 | `append flat rg if match _ to _` | 305 | Puts a path before a list when it is a file with a source extension. | |
 | `collect sub rg in _ entries _` | 324 | For the entry names of a folder, gives the source files directly inside each entry that is a folder. | |
 | `append sub rg if dir _ to _` | 316 | If the path is a folder, puts its direct source files before the list. | Entries of the sub-folder are not sorted here. |
-| `list rg files in _` | 330 | Gives the source files of a folder: the ones directly in it, then the ones directly in each of its sub-folders. Gives `[]` if the folder does not exist. | Reads two levels only; deeper folders are not read. Entries sorted by name. |
+| `rg files in _` | 330 | Gives the source files of a folder: the ones directly in it, then the ones directly in each of its sub-folders. Gives `[]` if the folder does not exist. | Reads two levels only; deeper folders are not read. Entries sorted by name. |
 | `collect exec entries in _ entries _` | 529 | For each entry name `e`, keeps `<dir>/<e>/main.ridgun` (or `.rg`) when that file exists. | |
 | `append if file exists _ to _` | 524 | Puts a path before a list when it is a file. | |
-| `list exec entries in _` | 535 | Gives the entry points of the executables of a source folder: every `<dir>/<name>/main.ridgun`, in name order. | |
+| `exec entries in _` | 535 | Gives the entry points of the executables of a source folder: every `<dir>/<name>/main.ridgun`, in name order. | |
 | `is test filename _` | 554 | True when a file name is a source file and starts with `test_` or `test `. | |
 | `collect test files in _ entries _` | 563 | Keeps the entries of a folder that are files and test file names. | |
 | `append test file if match _ _ to _` | 558 | Puts the full path before a list when it is a file and its name is a test file name. | |
-| `list test files in _` | 569 | Gives the test suites of a folder, in name order; `[]` if the folder does not exist. | Direct files only, no sub-folders. |
+| `test files in _` | 569 | Gives the test suites of a folder, in name order; `[]` if the folder does not exist. | Direct files only, no sub-folders. |
 
 ## Structured Console Logging Functions (lines 152-224)
 Coloured messages on the terminal and reading one line from the keyboard.
@@ -143,8 +143,8 @@ Path helpers, the search for the `ridgunc` program, the three ways `ridgunc buil
 | `stop on kind` | 185 | Says the value of a name is not of the kind it needs and ends stable with status 1. | |
 | `text value _ in _ default _` | 190 | Gives the text of a value (`text of found`), or the default when there is none. | |
 | `text of found` | 193 | A literal that is a text: its text. Another literal: `stop on kind`. Code: `stop on code`. | |
-| `list value _ in _` | 205 | Gives a list of texts (`list of found`), or `[]`. | |
-| `list of found` | 208 | A list: its texts. A text: its words (`plugins = "web openapi"`). Another literal: `stop on kind`. Code: `stop on code`. | |
+| `values of key _ in _` | 205 | Gives a list of texts (`found strings`), or `[]`. | |
+| `found strings` | 208 | A list: its texts. A text: its words (`plugins = "web openapi"`). Another literal: `stop on kind`. Code: `stop on code`. | |
 | `bool value _ in _ default _` | 220 | Gives a truth value (`bool of found`), or the default. | |
 | `bool of found` | 223 | `True`, `False`, `"true"`, `"false"`; another literal: `stop on kind`; code: `stop on code`. | |
 | `project name of _` | 604 | Gives the name field of a configuration. | |
@@ -157,10 +157,10 @@ Path helpers, the search for the `ridgunc` program, the three ways `ridgunc buil
 | Function | Line | What it does | Notes |
 |---|---|---|---|
 | `check single module` | 713 | Starts `ridgunc check --quiet [--strict] <path>` and gives (1, 0) when it passes, (0, 1) when it fails. | One `ridgunc` process for each file. |
-| `report check module _ status _` | 703 | Prints `[ok] <path>` for status 0, else `[err] <path>: error(s)`, and gives the pair of counts. | |
+| `show check module _ status _` | 703 | Prints `[ok] <path>` for status 0, else `[err] <path>: error(s)`, and gives the pair of counts. | |
 | `sum check results _ ok _ err _` | 626 | Adds a list of (ok, error) pairs to two starting counts. | Also used for the test results. |
 | `check modules _ ok _ err _` | 719 | Checks every file of a list and gives (number passed, number failed). | |
-| `run task check on _` | 723 | Command `stable check`. The user types `stable check`; every file given by `list rg files in <source dir>` is checked. Gives 0 when no file fails. | Without a project: `no project loaded error`. Only two folder levels are read (see `list rg files in`). |
+| `run task check on _` | 723 | Command `stable check`. The user types `stable check`; every file given by `rg files in <source dir>` is checked. Gives 0 when no file fails. | Without a project: `no project loaded error`. Only two folder levels are read (see `rg files in`). |
 | `finish task check with _` | 692 | Prints "Checked N module(s) — 0 errors." and gives 0, or "Checked N module(s) — M error(s) found." and gives 1. | N is the number of files that passed. |
 | `sum ints _ acc _` | 1279 | Adds a list of numbers to a starting number. | |
 
@@ -172,7 +172,7 @@ Path helpers, the search for the `ridgunc` program, the three ways `ridgunc buil
 | `load project kind from _` | 521 | Gives the value of `project kind`; `bin` when the declaration or the file is missing. |  |
 | `resolve lib entry for _ in _ default _` | 1203 | Finds the source file of a library called `tname`. In order: `tname` itself as a path; `<sdir>/lib/<tname>`; `<sdir>/<tname>/lib`; `<sdir>/<tname>/main`; `<sdir>/<tname>` (each with `.ridgun`, else `.rg`); else the main entry. | |
 | `build library artifacts from _ into _ named _ version _` | 1226 | Makes the output folder and builds `<out dir>/<name>.ridgunlib` with `ridgunc build --lib`. | Prints "Building Ridgun library '...'". |
-| `report library build of _ status _` | 1218 | Prints "Built Ridgun library bundle: ..." and gives 0, or "Library build failed for ... (status N)" and gives 1. | |
+| `show library build of _ status _` | 1218 | Prints "Built Ridgun library bundle: ..." and gives 0, or "Library build failed for ... (status N)" and gives 1. | |
 | `run task build lib on _ args _` | 1234 | Command `stable build lib [name]` (also `build --lib`, `built lib`). Without a name the library is named after the project; with a name, after that name. | Without a project: `no project loaded error`. |
 | `build target from _ into _ version _` | 1377 | Builds one executable for this system and records the source stamp after it (`record source stamp _ _` on the status). Gives 1 with "Entry point not found: ..." when the entry file is missing. | |
 | `pair entries _ with dir _ version _` | 1396 | Makes a triple (output folder, version, entry path) for each entry path. | |
@@ -188,7 +188,7 @@ Path helpers, the search for the `ridgunc` program, the three ways `ridgunc buil
 | `run task build on _ args _` | 1411 | Command `stable build`. Forms: `build lib ...` and `build --lib ...` (library); `build all-targets` (targets `x86_64-linux`, `arm64-linux`, `x86_64-macos`, `arm64-macos`, `x86_64-windows`, `arm64-windows`, each into `<target dir>/dist/<target>/`); `build --target <arch>` (all executables for the target); `build --target <arch> <name>` or `build <name> --target <arch>` (one executable); `build` (the library when `project kind` is `lib`, else all executables for this system); `build <name>` (the executable `<source dir>/<name>/main`). | Without a project: `no project loaded error`. `build --target` with nothing after it, alone or after a name: `missing build target error`. The executables for this system get their source stamp written (`build target from _ into _ version _`). |
 | `missing build target error` | 1315 | Prints "The target is missing after --target. Usage: stable build --target <arch> [name], for example: stable build --target arm64-linux" and gives 1. | |
 | `build discovered entries _ name _ version _ entry _ into _` | 1405 | For this system: with no entry found, builds the main entry as `<out dir>/<project name>`; else builds every entry found. | |
-| `report build of _ status _` | 1261 | Prints "Built native executable: ..." and gives 0, or "Build failed for ... (exit code N)" and gives N. | |
+| `show build of _ status _` | 1261 | Prints "Built native executable: ..." and gives 0, or "Build failed for ... (exit code N)" and gives N. | |
 
 ## Task 4: `run` (Build if Needed & Run Native Binary) (lines 696-784)
 `stable run [target] [args...]`: builds the binary when the source stamp says the sources changed, then starts it. The comment at lines 726-729 explains the stamp; see the overview above.
@@ -240,7 +240,7 @@ Heading only. The functions of `stable test` are in the next section.
 | `declared names of lines` | 1646 | Adds the name of each line that starts with `fn ::`, `arch ::` or `idem ::`: the words up to the first type (`cpu op decl name`). A line that starts with `op ::` adds each run of words of its header (`op decl runs`). | `acc :: [name]`. Comment: a call of an `op` has each run whole (`seal p with aes round`); up to 1.0.82 an `op ::` gave no name (FINDINGS A42). |
 | `op decl runs` | 1637 | Gives the runs of words of the header of an `op ::`, up to `=>`: a word starts with a small letter; a type, a placeholder `_` or a bracket ends the run. Empty words are skipped. | Tail call. |
 | `op decl run end` | 1631 | Adds a run to the list; an empty run adds nothing. | `acc :: [run]`. |
-| `report untested cpu ops` | 1734 | Prints one error for each name and gives 1. | Message: "processor operation '<name>' has a variant and no test calls it (a name in a comment or in a text does not count): a test must call it, so that the variant and the portable definition are compared". |
+| `show untested cpu ops` | 1734 | Prints one error for each name and gives 1. | Message: "processor operation '<name>' has a variant and no test calls it (a name in a comment or in a text does not count): a test must call it, so that the variant and the portable definition are compared". |
 | `run single test suite` | 1717 | Builds one suite into `<out_dir>/.stable_test_<file name>_bin` and runs it. Gives (1, 0) for a pass, (0, 1) for a failure. | `out_dir` is the `target dir` of the build file. The file name keeps its extension. Strict mode applies as for every build. |
 | `run built test binary _ suite _ binary _ _` | 1705 | If the build gave 0: runs the binary with no arguments, runs it again when asked and the first run gave 0, removes the binary, and records the result. If the build failed: prints `[FAIL] <suite> (compilation/typecheck failed)` and gives (0, 1). | |
 | `run portable again` | 1687 | The second run. When the first status is 0 and the project has processor operations, runs the binary again with `RIDGUN_CPU=2` added to its environment (`sys exec` with the variable as third argument). Else gives 0. | No shell: the comment says Windows has no `sh`. |
@@ -261,9 +261,9 @@ Heading only. The functions of `stable test` are in the next section.
 | `FormatDone` | 1494 | What `format` did to one file: `Unchanged`, `Written`, `Unread`. | |
 | `finish task format with _` | 1498 | Prints "Formatted W/T file(s)." and gives 0; when files do not read, says how many and gives 1. | Right, or refuse (STONE law 5): a run that left a file unformatted does not end with status 0. |
 | `read raw file at _` | 1508 | Gives the text of a file. | |
-| `report unchanged file` | 1511 | Prints `[ok] <path> (already formatted)`; `Unchanged`. | |
+| `show unchanged file` | 1511 | Prints `[ok] <path> (already formatted)`; `Unchanged`. | |
 | `save formatted file` | 1516 | Writes the formatted text to the file, prints `[fmt] <path> (formatted)`; `Written`. | Overwrites the file in place. |
-| `report unread file` | 1523 | Prints `[err] <path> (not formatted: it does not read)` and the diagnostics of its reading with their lines (`lines`, driver/report); `Unread`. | The file is not written. |
+| `show unread file` | 1523 | Prints `[err] <path> (not formatted: it does not read)` and the diagnostics of its reading with their lines (`lines`, driver/report); `Unread`. | The file is not written. |
 | `format done` | 1529 | Chooses by the result of the formatter: diagnostics, then a text equal to the file, then a new text. | |
 | `format file at _` | 1535 | Reads a file and formats it (`format done`). | |
 | `done counts` | 1540 | Counts the files written, the files that do not read, of all. | One walk. |
@@ -287,7 +287,7 @@ Making a project, dependencies (ADR-0003, lines 1129-1131), developer links (ADR
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `load dependencies from _` | 827 | Gives the items of `dependencies` of the build file (`list value _ in _`); `[]` when the declaration or the file is missing. |  |
+| `load dependencies from _` | 827 | Gives the items of `dependencies` of the build file (`values of key _ in _`); `[]` when the declaration or the file is missing. |  |
 | `gitattributes content` | 752 | Gives the text of `.gitattributes` for a new project: a comment and `* linguist-detectable=false`. | The comment says GitHub does not know Ridgun and labels a repository with another language (Rouge for `.rg`, Emacs Lisp); remove this when GitHub knows Ridgun. |
 | `write repo files in` | 756 | Writes `.gitignore` (`/target/` and `/.stable/`) and `.gitattributes` in a folder. | A file the folder already has is kept. |
 | `write file if missing` | 745 | Writes a file only when no file is at that path. | |
@@ -301,10 +301,10 @@ Making a project, dependencies (ADR-0003, lines 1129-1131), developer links (ADR
 | `dep name of _` | 836 | Gives the part of `name@version` before `@`, or the whole text. | |
 | `dep version of _` | 974 | Gives the part after `@`, or the empty text. | |
 | `find locked _ in _` | 979 | Finds the lock entry whose first field equals the name. Gives its fields (split at `\|`), or `[]`. | |
-| `omni lock entries` | 985 | Gives the items of `locked packages` in `omni.lock` (`list value _ in _`); `[]` when the file is missing. | Reads `omni.lock` in the current folder. Format of an entry: `name\|product\|library\|version\|digest\|artifact`. |
+| `omni lock entries` | 985 | Gives the items of `locked packages` in `omni.lock` (`values of key _ in _`); `[]` when the file is missing. | Reads `omni.lock` in the current folder. Format of an entry: `name\|product\|library\|version\|digest\|artifact`. |
 | `not installed _` | 841 | Prints an error and gives 1. | Message: "Dependency '<dep>' is not installed: run `omni install <dep>`." |
-| `sync locked dependency _ _ _ _` | 964 | Takes the dependency text, its name, the version asked and the lock entry. No entry: `not installed`. Version field `local`: error. Version asked and different from the locked one: `version mismatch`. Artifact is a library file: `sync locked library`. Else: `sync locked package`. | Message for `local`: "Dependency '<name>' is a local path in omni.lock; install it from ridgun.com: `omni install <dep>`." |
-| `version mismatch _ _ _` | 952 | Prints an error and gives 1. | Message: "build.ridgun asks for <dep>, omni.lock has <name> <version>: run `omni install <dep>`." |
+| `sync locked dependency _ _ _ _` | 964 | Takes the dependency text, its name, the version asked and the lock entry. No entry: `not installed`. Version field `local`: error. Version asked and different from the locked one: `mismatched version`. Artifact is a library file: `sync locked library`. Else: `sync locked package`. | Message for `local`: "Dependency '<name>' is a local path in omni.lock; install it from ridgun.com: `omni install <dep>`." |
+| `mismatched version _ _ _` | 952 | Prints an error and gives 1. | Message: "build.ridgun asks for <dep>, omni.lock has <name> <version>: run `omni install <dep>`." |
 | `sync locked library _ _ _` | 957 | If the bundle file of the lock entry exists, prints `[dep] <name> -> <artifact>` and gives 0. Else `not installed`. | Nothing is copied. |
 | `sync locked package _ _ _` | 942 | If the folder exists: removes `.stable/deps/<name>`, copies the folder there without entries named `.stable` or `target`, and finishes. Else `not installed`. | Writes under `.stable/deps/`. Also used for a developer link. |
 | `copied status of _` | 937 | Gives 0 when the destination is a folder, else 1. | |
@@ -330,7 +330,7 @@ Making a project, dependencies (ADR-0003, lines 1129-1131), developer links (ADR
 | `run task dev args _` | 1189 | Commands `stable dev link <package> <folder>`, `stable dev unlink <package>`, `stable dev links`. | Any other form: "Usage: stable dev link <package> <folder> \| stable dev unlink <package> \| stable dev links", gives 1. |
 | `make dev link _ _ _` | 1149 | With no problem: replaces any link of that name, writes the file, prints a warning and gives 0. With a problem: prints "Cannot link '<name>': <problem>." and gives 1. | Warning: "Developer link: every project that depends on '<name>' now builds it from <dir>, not from the package omni installed. ..." |
 | `remove dev link _ _` | 1165 | If there is no link of that name: "There is no developer link for '<name>'.", gives 1. Else writes the file without it and gives 0. | Success message: "Removed the developer link for '<name>'; `stable deps` uses the package omni installed again." |
-| `list dev links _` | 1180 | Prints "No developer links." or, as a warning, "Developer links in <file>:" and the list. Gives 0. | |
+| `show dev links _` | 1180 | Prints "No developer links." or, as a warning, "Developer links in <file>:" and the list. Gives 0. | |
 | `print dev links _` | 1174 | Prints `  <name> -> <folder>` for each link. | |
 | `sync single dependency _` | 1055 | Synchronizes one dependency. A path or URL is refused with an error and 1. Else looks for a developer link of its name and goes on. | Message: "Dependency '<dep>' is a path or URL: build.ridgun lists package names, installed with omni ... use `stable dev link <name> <folder>`." Reads the links file for each dependency. |
 | `sync named dependency _ _` | 1020 | Without a link: uses the entry of `omni.lock`. With a link: checks the link again and uses the linked folder. | Reads `omni.lock` for each dependency. |
@@ -359,7 +359,7 @@ A custom task is a clause `task <name words> = "<shell command>"` in `build.ridg
 |---|---|---|---|
 | `load tasks from file _ origin _` | 280 | Gives the tasks of a file (`tasks of values _ _`); `[]` when the file is missing. |  |
 | `tasks of values _ _` | 284 | Takes the values of a file and its name. A value named `task <words>` whose literal is a text gives a task: key the words joined by `_`, display name the words, command the text (`written texts`). A task of another kind or of code stops stable (`stop on kind`, `stop on code`). | |
-| `load declared plugins from _` | 339 | Gives the items of `plugins` of the build file (`list value _ in _`): a list of texts, or the words of a text. |  |
+| `load declared plugins from _` | 339 | Gives the items of `plugins` of the build file (`values of key _ in _`): a list of texts, or the words of a text. |  |
 | `resolve plugin path for _` | 342 | Finds the file of a plugin name. In order: the name as a path; `plugins/<name>`; `.stable/plugins/<name>`; `.stable/deps/<name>/plugin` (each with `.ridgun`, else `.rg`); else the empty text. | |
 | `resolve plugin list _` | 366 | Gives the files of a list of plugin names, without the ones not found and without repeats: the list of `resolve plugin walk _` (`resolved plugin paths _`). | |
 | `resolve plugin walk _` | 357 | Finds the file of each name of the list (`resolve plugin path for _`) and puts it before the files of the names after it (`append resolved plugin _ to _`). Gives the pair (set of the files, list of the files); a file found twice keeps the place of its last name. | Not a tail call: the rest of the list is resolved first. |
@@ -375,11 +375,11 @@ A custom task is a clause `task <name words> = "<shell command>"` in `build.ridg
 | `find matching custom task in _ for _` | 417 | Tries every task and gives the best match. | |
 | `print custom tasks _` | 1872 | Prints `  <display name>  ->  <command>  [<origin>]` for each task. | |
 | `run task tasks` | 1886 | Command `stable tasks`. Prints the built-in commands, then the custom tasks. Gives 0. | The printed list is fixed text. |
-| `report custom task list _` | 1878 | Prints the tasks, or "(none declared — add `fn :: task <name> => String` in build.ridgun or plugins/*.ridgun)". Gives 0. | |
+| `show custom task list _` | 1878 | Prints the tasks, or "(none declared — add `fn :: task <name> => String` in build.ridgun or plugins/*.ridgun)". Gives 0. | |
 | `print plugin files _` | 1900 | Prints `[plugin] <path> (N custom task(s))` for each plugin file. | Reads each file. |
 | `count custom tasks _` | 1896 | Gives the length of a task list. | |
 | `run task plugins` | 1916 | Command `stable plugins`. Prints the plugin files found. Gives 0. | |
-| `report plugin file list _` | 1908 | Prints the plugin files, or "(no plugins loaded — add `fn :: plugins => [String]` in build.ridgun or create plugins/<name>.ridgun)". Gives 0. | |
+| `show plugin file list _` | 1908 | Prints the plugin files, or "(no plugins loaded — add `fn :: plugins => [String]` in build.ridgun or create plugins/<name>.ridgun)". Gives 0. | |
 | `run custom shell task _ command _ extra _` | 1922 | Prints `[task:<name>] <command>` and runs the command through the shell, with the extra words added after a space. Gives its status. | Uses `shell exec`. The extra words are not quoted. |
 | `run executable plugin _ into _ args _` | 1942 | Builds a plugin file into `<out_dir>/.stable_plugin_<file name>_bin` and runs it with the arguments. | `out_dir` is the `target dir` of the build file (given by `dispatch command _ on _`). |
 | `exec plugin binary _ path _ args _` | 1934 | If the build gave 0: starts the binary without a shell, removes it and gives its status. Else gives the build status. | |
@@ -401,7 +401,7 @@ Turns the typed words into a `StableCommand`, runs it, and holds the interactive
 | `repl step for _ history _ input _` | 2010 | At the end of the input (`LineEnd`) prints an empty line and stops. On Ctrl-C (`LineBreak`) ends with status 130. Else splits the line into words, runs the command and puts the line in the history (`remember _ in _`). | |
 | `repl continue with _ history _` | 2004 | After `exit` prints "Exiting stable." and stops. Else starts the next turn with the configuration the command gave. | The status of the command is not kept. |
 | `reload project config from _` | 615 | Reads the build file again and reports. | |
-| `report reload config _ name _` | 607 | With an empty project name: "No build.ridgun found in current directory.", status 1. Else "Reloaded build.ridgun — current project is '<name>'", status 0. | |
+| `show reload config _ name _` | 607 | With an empty project name: "No build.ridgun found in current directory.", status 1. Else "Reloaded build.ridgun — current project is '<name>'", status 0. | |
 | `start interactive shell for _` | 2028 | Prints the welcome lines ("Welcome to stable 1.0.96 ...") and starts the loop. The lines differ when no project is loaded. | |
 | `strip stable argv _` | 251 | Drops the first command-line argument (the program) and hands the rest to `strip stable script`. | |
 | `strip stable script _` | 242 | Drops a leading `run <stable script>` or a leading `<stable script>` from the arguments, so that `stable` started as a script through `ridgunc run` sees only its own arguments. | Uses `is stable script`. |

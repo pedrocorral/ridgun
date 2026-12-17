@@ -201,20 +201,20 @@ fn :: text of found String [StableValue] String => String
       text of found _ _ d =  d
 
 -- A list of texts; a text is the list of its words (`plugins = "web openapi"`), as before.
-op :: list value String in [StableValue] => [String]
-      list value name in vals =  list of found name (find value name in vals)
+op :: values of key String in [StableValue] => [String]
+      values of key name in vals =  found strings name (find value name in vals)
 
-fn :: list of found String [StableValue] => [String]
-      list of found name ((StableValue _ lit _ _):_) =
+fn :: found strings String [StableValue] => [String]
+      found strings name ((StableValue _ lit _ _):_) =
         | str starts with lit "[" => written texts lit
         | str starts with lit "\"" => split words of (first string or default (written texts lit) default "")
         | otherwise =>
           stop on kind name "a list of texts"
           []
-      list of found name ((StableCode _ p):_) =
+      found strings name ((StableCode _ p):_) =
         stop on code name p
         []
-      list of found _ _ =  []
+      found strings _ _ =  []
 
 op :: bool value String in [StableValue] default Bool => Bool
       bool value name in vals default d =  bool of found name (find value name in vals) d
@@ -326,8 +326,8 @@ op :: collect sub rg in String entries [String] => [String]
         sub = dir + "/" + e
         append sub rg if dir sub to (collect sub rg in dir entries es)
 
-op :: list rg files in String => [String]
-      list rg files in dir =
+op :: rg files in String => [String]
+      rg files in dir =
         | not (is dir dir) => []
         | otherwise =>
           ents = list sort texts (list dir dir)
@@ -336,7 +336,7 @@ op :: list rg files in String => [String]
 -- ── Task 8: `new`, `init`, `deps`, `add`, and `install` (`FR-TOOL-002`) ──
 
 op :: load declared plugins from String     => [String]
-      load declared plugins from build_path =  list value "plugins" in (values of file build_path)
+      load declared plugins from build_path =  values of key "plugins" in (values of file build_path)
 
 op :: resolve plugin path for String => String
       resolve plugin path for p =
@@ -367,8 +367,8 @@ op :: resolve plugin list [String] => [String]
 
 op :: discover plugin files => [String]
       discover plugin files =
-        auto_p1 = list rg files in "plugins"
-        auto_p2 = list rg files in ".stable/plugins"
+        auto_p1 = rg files in "plugins"
+        auto_p2 = rg files in ".stable/plugins"
         auto_files = auto_p1 :: auto_p2
         decl_names = load declared plugins from (build file)
         decl_files = resolve plugin list decl_names
@@ -531,8 +531,8 @@ op :: collect exec entries in String entries [String] => [String]
         cand = source path of (dir + "/" + e + "/main")
         append if file exists cand to (collect exec entries in dir entries es)
 
-op :: list exec entries in String => [String]
-      list exec entries in dir =
+op :: exec entries in String => [String]
+      exec entries in dir =
         | not (is dir dir) => []
         | otherwise => collect exec entries in dir entries (list sort texts (list dir dir))
 
@@ -565,8 +565,8 @@ op :: collect test files in String entries [String] => [String]
         full = dir + "/" + e
         append test file if match e full to (collect test files in dir entries es)
 
-op :: list test files in String => [String]
-      list test files in dir =
+op :: test files in String => [String]
+      test files in dir =
         | not (is dir dir) => []
         | otherwise => collect test files in dir entries (list sort texts (list dir dir))
 
@@ -582,10 +582,10 @@ op :: run task info on StableConfig => Int
         no project loaded error
       run task info on (ProjectConfig name_str ver main_ep sdir tdir out_dir) =
         pkind = load project kind from (build file)
-        src_files = list rg files in sdir
-        exec_entries = list exec entries in sdir
+        src_files = rg files in sdir
+        exec_entries = exec entries in sdir
         exec_names = join words (collect target names of exec_entries) with spaces
-        tst_files = list test files in tdir
+        tst_files = test files in tdir
         src_c = list len src_files
         tst_c = list len tst_files
         log section "Project Info (build.ridgun)"
@@ -603,11 +603,11 @@ op :: run task info on StableConfig => Int
 op :: project name of StableConfig => String
       project name of (ProjectConfig name_str _ _ _ _ _) = name_str
 
-op :: report reload config StableConfig name String => Bool StableConfig Int
-      report reload config new_cfg      name ""     =
+op :: show reload config StableConfig name String => Bool StableConfig Int
+      show reload config new_cfg      name ""     =
         log error "No build.ridgun found in current directory."
         (True, new_cfg, 1)
-      report reload config new_cfg      name pname  =
+      show reload config new_cfg      name pname  =
         log info "Reloaded build.ridgun — current project is '{pname}'"
         (True, new_cfg, 0)
 
@@ -615,7 +615,7 @@ op :: reload project config from String     => Bool StableConfig Int
       reload project config from build_path =
         new_cfg = load build config from build_path
         pname = project name of new_cfg
-        report reload config new_cfg name pname
+        show reload config new_cfg name pname
 
 fn :: log success String => ()
       log success msg    =
@@ -699,11 +699,11 @@ op :: finish task check with (Int, Int)    => Int
 fn :: log err String => ()
       log err msg    =  log step "err" msg
 
-op :: report check module String status Int => Int Int
-      report check module path   status 0   =
+op :: show check module String status Int => Int Int
+      show check module path   status 0   =
         log ok "{path}"
         (1, 0)
-      report check module path   status _   =
+      show check module path   status _   =
         log err "{path}: error(s)"
         (0, 1)
 
@@ -713,7 +713,7 @@ fn :: check single module String => Int Int
       check single module path   =
         rg_bin = resolve ridgunc binary
         st = sys exec rg_bin (["check", "--quiet"] :: (strict args from (build file)) :: [path]) []
-        report check module path status st
+        show check module path status st
 
 op :: check modules [String] ok Int  err Int   => Int Int
       check modules files    ok ok_c err err_c =
@@ -723,7 +723,7 @@ op :: run task check on StableConfig => Int
       run task check on (ProjectConfig "" _ _ _ _ _) =
         no project loaded error
       run task check on (ProjectConfig name_str ver _ sdir _ _) =
-        files = list rg files in sdir
+        files = rg files in sdir
         log info "Checking project '{name_str}' v{ver} in {sdir}/ ..."
         finish task check with (check modules files ok 0 err 0)
 
@@ -824,7 +824,7 @@ op :: run task init args [String]   => Int
           init current dir named pname lib (cli has flag extra_args "--lib" "-l")
 
 op :: load dependencies from String     => [String]
-      load dependencies from build_path =  list value "dependencies" in (values of file build_path)
+      load dependencies from build_path =  values of key "dependencies" in (values of file build_path)
 
 -- Dependencies (ADR-0003): build.ridgun lists package names (`json`, `solstice@0.1.0`); omni installs them and
 -- records each one in the project's omni.lock as name|product|library|version|digest|artifact. stable never
@@ -948,8 +948,8 @@ op :: sync locked package String String String => Int
           copy tree dir to dest skipping [".stable", "target"]
           finish sync single dependency dir name dest (copied status of dest)
 
-op :: version mismatch String String String => Int
-      version mismatch dep name locked =
+op :: mismatched version String String String => Int
+      mismatched version dep name locked =
         log error "build.ridgun asks for {dep}, omni.lock has {name} {locked}: run `omni install {dep}`."
         1
 
@@ -966,7 +966,7 @@ op :: sync locked dependency String String String [String] => Int
         | (list nth or entry 3 "") == "local" =>
           log error "Dependency '{name}' is a local path in omni.lock; install it from ridgun.com: `omni install {dep}`."
           1
-        | (want != "") and (want != (list nth or entry 3 "")) => version mismatch dep name (list nth or entry 3 "")
+        | (want != "") and (want != (list nth or entry 3 "")) => mismatched version dep name (list nth or entry 3 "")
         | is library file (list nth or entry 5 "") => sync locked library dep name (list nth or entry 5 "")
         | otherwise => sync locked package dep name (list nth or entry 5 "")
 
@@ -984,7 +984,7 @@ op :: find locked String in [String] => [String]
 op :: omni lock entries => [String]
       omni lock entries =
         | not (file exists "omni.lock") => []
-        | otherwise => list value "locked packages" in (values of file "omni.lock")
+        | otherwise => values of key "locked packages" in (values of file "omni.lock")
 
 fn :: log warn String => ()
       log warn msg    =
@@ -1175,11 +1175,11 @@ op :: print dev links [String] => ()
         echo ("  " + (dev link name of e) + " -> " + (dev link dir of e))
         print dev links es
 
-op :: list dev links [String] => Int
-      list dev links [] =
+op :: show dev links [String] => Int
+      show dev links [] =
         log info "No developer links."
         0
-      list dev links es =
+      show dev links es =
         log warn ("Developer links in " + (dev links file) + ":")
         print dev links es
         0
@@ -1187,7 +1187,7 @@ op :: list dev links [String] => Int
 op :: run task dev args [String] => Int
       run task dev args ("link":name:dir:[]) =  make dev link name (absolute dir dir) (dev link problem name (absolute dir dir))
       run task dev args ("unlink":name:[])   =  remove dev link name (find dev link name in (dev link entries))
-      run task dev args ("links":[])         =  list dev links (dev link entries)
+      run task dev args ("links":[])         =  show dev links (dev link entries)
       run task dev args _                    =
         log error "Usage: stable dev link <package> <folder> | stable dev unlink <package> | stable dev links"
         1
@@ -1213,11 +1213,11 @@ op :: invoke ridgunc rglib String     into String    => Int
         discard file out_rglib
         sys exec rg_bin (["build", "--quiet", "--lib"] :: (strict args from (build file)) :: [entry_path, "-o", out_rglib]) [] -> verify artifact built at out_rglib
 
-op :: report library build of String status Int => Int
-      report library build of out_rglib status 0 =
+op :: show library build of String status Int => Int
+      show library build of out_rglib status 0 =
         log success "Built Ridgun library bundle: {out_rglib}"
         0
-      report library build of out_rglib status st =
+      show library build of out_rglib status st =
         log error "Library build failed for {out_rglib} (status {st})"
         1
 
@@ -1227,7 +1227,7 @@ op :: build library artifacts from String into String named String version Strin
         out_rglib = out_dir + "/" + lib_name + ".ridgunlib"
         log info "Building Ridgun library '{lib_name}' from {entry_path} (v{ver}) ..."
         st1 = invoke ridgunc rglib entry_path into out_rglib
-        report library build of out_rglib status st1
+        show library build of out_rglib status st1
 
 op :: run task build lib on StableConfig args [String]  => Int
       run task build lib on (ProjectConfig "" _ _ _ _ _) args _ =
@@ -1256,11 +1256,11 @@ op :: invoke ridgunc build target String     into String  for String      => Int
         discard file out_bin
         sys exec rg_bin (["build", "--quiet", "--target", target_arch] :: (strict args from (build file)) :: [entry_path, "-o", out_bin]) [] -> verify artifact built at out_bin
 
-op :: report build of String  status Int  => Int
-      report build of out_bin status 0    =
+op :: show build of String  status Int  => Int
+      show build of out_bin status 0    =
         log success "Built native executable: {out_bin}"
         0
-      report build of out_bin status code =
+      show build of out_bin status code =
         log error "Build failed for {out_bin} (exit code {code})"
         code
 
@@ -1272,7 +1272,7 @@ op :: build target from String     into String  for String      version String =
         | otherwise =>
           log info "Building native executable '{out_bin}' ({target_arch}) from {entry_path} (v{ver}) ..."
           st_code = invoke ridgunc build target entry_path into out_bin for target_arch
-          report build of out_bin status st_code
+          show build of out_bin status st_code
 
 op :: sum ints [Int]     acc Int   => Int
       sum ints []        acc total =  total
@@ -1306,7 +1306,7 @@ op :: build for target list [String] on StableConfig errors Int => Int
       build for target list (t_arch:rem_archs) on (ProjectConfig name_str ver main_ep sdir tdir out_dir) errors err_acc =
         sub_out = out_dir + "/dist/" + t_arch
         ensure folder sub_out
-        entries = list exec entries in sdir
+        entries = exec entries in sdir
         st = build discovered entries entries name name_str version ver entry main_ep into sub_out for t_arch
         build for target list rem_archs on (ProjectConfig name_str ver main_ep sdir tdir out_dir) errors (err_acc + st)
 
@@ -1383,7 +1383,7 @@ op :: build target from String     into String  version String => Int
           -- the stamp is written by every build for this machine, so `stable run` after
           -- `stable build` runs what was built (up to 1.0.64 only `stable run` wrote it, and the
           -- first run after a build built again)
-          record source stamp (report build of out_bin status st_code) out_bin
+          record source stamp (show build of out_bin status st_code) out_bin
 
 fn :: build single entry (String, String, String) => Int
       build single entry (out_dir, ver, epath)    =
@@ -1421,7 +1421,7 @@ op :: run task build on StableConfig args [String]       => Int
       run task build on _            args (_:"--target":[]) =  missing build target error
       run task build on (ProjectConfig name_str ver main_ep sdir _ out_dir) args ("--target":target_arch:[]) =
         ensure folder out_dir
-        entries = list exec entries in sdir
+        entries = exec entries in sdir
         build discovered entries entries name name_str version ver entry main_ep into out_dir for target_arch
       run task build on (ProjectConfig _ ver _ sdir _ out_dir) args ("--target":target_arch:tname:_) =
         ensure folder out_dir
@@ -1440,7 +1440,7 @@ op :: run task build on StableConfig args [String]       => Int
           run task build lib on (ProjectConfig name_str ver main_ep sdir tdir out_dir) args []
         | otherwise =>
           ensure folder out_dir
-          entries = list exec entries in sdir
+          entries = exec entries in sdir
           build discovered entries entries name name_str version ver entry main_ep into out_dir
       run task build on (ProjectConfig _ ver _ sdir _ out_dir) args (tname:_) =
         ensure folder out_dir
@@ -1508,8 +1508,8 @@ op :: finish task format with (Int, Int, Int)     => Int
 op :: read raw file at String => String
       read raw file at path   =  read file path
 
-fn :: report unchanged file String => FormatDone
-      report unchanged file path   =
+fn :: show unchanged file String => FormatDone
+      show unchanged file path   =
         log ok "{path} (already formatted)"
         Unchanged
 
@@ -1520,16 +1520,16 @@ fn :: save formatted file String String => FormatDone
         Written
 
 -- A file that does not read is not written; its diagnostics are said with their lines.
-fn :: report unread file String String [Diag] => FormatDone
-      report unread file path raw ds =
+fn :: show unread file String String [Diag] => FormatDone
+      show unread file path raw ds =
         log err "{path} (not formatted: it does not read)"
         echo (str join (report.lines (source table [(path, raw)] 0 MapEmpty) ds) (char from code 10))
         Unread
 
 fn :: format done String String (Out String) => FormatDone
       format done path raw out =
-        | (list len (diags out)) > 0 => report unread file path raw (diags out)
-        | (value out) == raw => report unchanged file path
+        | (list len (diags out)) > 0 => show unread file path raw (diags out)
+        | (value out) == raw => show unchanged file path
         | otherwise => save formatted file path (value out)
 
 op :: format file at String => FormatDone
@@ -1551,8 +1551,8 @@ op :: run task format on StableConfig args [String]     => Int
         no project loaded error
       run task format on (ProjectConfig name_str _ _ sdir tdir _) args [] =
         b_files = include build file if present
-        s_files = list rg files in sdir
-        t_files = list rg files in tdir
+        s_files = rg files in sdir
+        t_files = rg files in tdir
         all_files = b_files :: s_files :: t_files
         log info "Formatting project '{name_str}' source files ..."
         finish task format with (format file list all_files)
@@ -1745,18 +1745,18 @@ fn :: has cpu ops [String] => Bool
       has cpu ops [] =  False
       has cpu ops _ =  True
 
-fn :: report untested cpu ops [String] => Int
-      report untested cpu ops [] =  1
-      report untested cpu ops (n:ns) =
+fn :: show untested cpu ops [String] => Int
+      show untested cpu ops [] =  1
+      show untested cpu ops (n:ns) =
         log error "processor operation '{n}' has a variant and no test calls it (a name in a comment or in a text does not count): a test must call it, so that the variant and the portable definition are compared"
-        report untested cpu ops ns
+        show untested cpu ops ns
 
 fn :: run checked tests String String String [String] [String] [String] => Int
       run checked tests name_str tdir out_dir suites cpu_ops [] =
         log info "Running test suites for '{name_str}' in {tdir}/ ..."
         announce portable run cpu_ops
         finish task test with (execute test suites suites in out_dir twice (has cpu ops cpu_ops) passed 0 failed 0)
-      run checked tests _ _ _ _ _ untested =  report untested cpu ops untested
+      run checked tests _ _ _ _ _ untested =  show untested cpu ops untested
 
 fn :: is name char Int => Bool
       is name char c =  (c >= 97 and c <= 122) or (c >= 65 and c <= 90) or (c >= 48 and c <= 57) or c == 95
@@ -1854,7 +1854,7 @@ op :: run task test on StableConfig => Int
       run task test on (ProjectConfig "" _ _ _ _ _) =
         no project loaded error
       run task test on (ProjectConfig name_str _ _ sdir tdir out_dir) =
-        suites = list test files in tdir
+        suites = test files in tdir
         cpu_ops = cpu ops found (cpu ops of files (stamp files in sdir top False) (MapEmpty, []))
         names = declared names of files ((stamp files in sdir top False) :: suites) []
         run checked tests name_str tdir out_dir suites cpu_ops (cpu ops without a test cpu_ops (read all files suites "") names [])
@@ -1887,11 +1887,11 @@ op :: print custom tasks [StableTask] => ()
         echo "  {disp}  ->  {cmd}  [{orig}]"
         print custom tasks rem_ts
 
-op :: report custom task list [StableTask] => Int
-      report custom task list []           =
+op :: show custom task list [StableTask] => Int
+      show custom task list []           =
         echo "  (none declared — add `fn :: task <name> => String` in build.ridgun or plugins/*.ridgun)"
         0
-      report custom task list custom_ts    =
+      show custom task list custom_ts    =
         print custom tasks custom_ts
         0
 
@@ -1903,7 +1903,7 @@ op :: run task tasks => Int
         echo "  build | built [lib | target], run [target], test, check, format, clean"
         echo "  info | status, tasks, plugins, reload, help, exit"
         log section "Custom Project & Plugin Tasks"
-        report custom task list custom_ts
+        show custom task list custom_ts
 
 op :: count custom tasks [StableTask] => Int
       count custom tasks []           =  0
@@ -1917,11 +1917,11 @@ op :: print plugin files [String]     => ()
         log step "plugin" "{pp} ({t_count} custom task(s))"
         print plugin files rem_pps
 
-op :: report plugin file list [String] => Int
-      report plugin file list []       =
+op :: show plugin file list [String] => Int
+      show plugin file list []       =
         echo "  (no plugins loaded — add `fn :: plugins => [String]` in build.ridgun or create plugins/<name>.ridgun)"
         0
-      report plugin file list pfiles   =
+      show plugin file list pfiles   =
         print plugin files pfiles
         0
 
@@ -1929,7 +1929,7 @@ op :: run task plugins => Int
       run task plugins =
         pfiles = discover plugin files
         log section "Loaded `stable` Plugins"
-        report plugin file list pfiles
+        show plugin file list pfiles
 
 op :: run custom shell task String command String extra [String]   => Int
       run custom shell task disp   command cmd    extra []         =

@@ -119,7 +119,7 @@ fn :: enter kind Templates Sym SymKind Sym [Slot] => Templates
 fn :: named in Templates Placed [Slot] => Templates
       named in t p slots =
         key = (name kind (placed_kind p)) + " " + (str join (slot words slots []) " ")
-        t with tpl_names = key map put (tpl_names t) key ([p] :: (key map get (tpl_names t) key []))
+        t with tpl_names = key map grouped (tpl_names t) key p
 
 fn :: name kind SymKind => String
       name kind IsType =  "type"

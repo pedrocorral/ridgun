@@ -9,8 +9,8 @@
 -- function `__rg_rt_<name>` of the runtime of IR (src/main/runtime/core); the eight slots of
 -- `context ::` and `shared ::` (43 to 46, 49 to 52) are routines of the old blob alone, which
 -- no back end calls. Each back end keeps its code or address of an entry under the entry's name
--- (`x86 blob entry`, `x86 flat entry`, `arm64 rt entry`, the exports of the WebAssembly
--- runtime) and calls it by the name (`x86 call rt`, `arm64 bl rt`, `rt call`); the number is
+-- (`x86 blob entry`, `x86 flat entry`, `arm64.rt entry`, the exports of the WebAssembly
+-- runtime) and calls it by the name (`x86 call rt`, `arm64.bl rt`, `rt call`); the number is
 -- written here alone.
 
 import common.map

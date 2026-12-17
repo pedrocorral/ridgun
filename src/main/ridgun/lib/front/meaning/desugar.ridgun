@@ -31,10 +31,10 @@ fn :: param name RPattern => String
       param name PatWild =  "_"
       param name _ =  ""
 
-fn :: alternatives on tuple RExpr => [RExpr] [RAlt]
-      alternatives on tuple (EForm FPipe ((ETuple es):(EAlts alternatives):[])) =  (es, alternatives)
-      alternatives on tuple (EBlock ((StmtExpr e):[])) =  alternatives on tuple e
-      alternatives on tuple _ =  ([], [])
+fn :: tuple alternatives RExpr => [RExpr] [RAlt]
+      tuple alternatives (EForm FPipe ((ETuple es):(EAlts alternatives):[])) =  (es, alternatives)
+      tuple alternatives (EBlock ((StmtExpr e):[])) =  tuple alternatives e
+      tuple alternatives _ =  ([], [])
 
 fn :: param alternatives groups of [String] ([RExpr], [RAlt]) => Maybe [ClauseGroup]
       param alternatives groups of names (elems, alternatives) =
@@ -43,7 +43,7 @@ fn :: param alternatives groups of [String] ([RExpr], [RAlt]) => Maybe [ClauseGr
 
 -- The plan of the clauses as they are written by hand (`--strict`, FR-COMP-038 Alternatives 12).
 fn :: param alternatives groups [RPattern] RExpr => Maybe [ClauseGroup]
-      param alternatives groups pats body =  param alternatives groups of (pats map param name) (alternatives on tuple body)
+      param alternatives groups pats body =  param alternatives groups of (pats map param name) (tuple alternatives body)
 
 fn :: collapse poly param step RType [RType] Int Int (KeyMap String [RArityEntry]) => [RType]
       collapse poly param step p ps k target_arity poly_arities =
@@ -130,12 +130,12 @@ fn :: lift lambda node [RPattern] RExpr (KeyMap String Bool) Int [RFnDef] => REx
         lifted_body = lift expr lambdas lbody (name set of (bound by all lparams []) locals) (cnt + 1) lifted
         finish lift lambda lparams locals cnt lifted_body
 
-fn :: alternatives captures [RFnCase] (KeyMap String Bool) ((KeyMap String Bool), [String]) => (KeyMap String Bool) [String]
-      alternatives captures [] _ acc =  acc
-      alternatives captures ((FnCase ps gs b):cs) locals acc =
+fn :: captures of alternatives [RFnCase] (KeyMap String Bool) ((KeyMap String Bool), [String]) => (KeyMap String Bool) [String]
+      captures of alternatives [] _ acc =  acc
+      captures of alternatives ((FnCase ps gs b):cs) locals acc =
         bound = collect pat list bound vars ps []
         in_guards = gs map (| GuardBranch g e => EList [g, e])
-        alternatives captures cs locals (collect expr free locals (EList ([b] :: in_guards)) locals (name set of bound MapEmpty) acc)
+        captures of alternatives cs locals (collect expr free locals (EList ([b] :: in_guards)) locals (name set of bound MapEmpty) acc)
 
 fn :: with capture pats [String] RFnCase => RFnCase
       with capture pats caps (FnCase ps gs b) =  FnCase ((capture pats caps) :: ps) gs b
@@ -147,7 +147,7 @@ fn :: finish lift alternatives fn String [String] [RFnCase] Int [RFnDef] ([RType
 
 fn :: finish lift alternatives (KeyMap String Bool) Int ([RFnCase], Int, [RFnDef]) => RExpr Int [RFnDef]
       finish lift alternatives locals my_id (cases, cnt1, lifted1) =
-        _, caps = alternatives captures cases locals (MapEmpty, [])
+        _, caps = captures of alternatives cases locals (MapEmpty, [])
         lname = lifted fn name my_id
         finish lift alternatives fn lname caps (cases map (c => with capture pats caps c)) cnt1 lifted1 (make lambda param ty vars ((capture pats caps) :: [PatWild]) 0)
 
@@ -198,7 +198,7 @@ fn :: finish spread alternatives String [String] [RFnCase] [RExpr] Int [RFnDef] 
 fn :: lift spread alternatives (KeyMap String Bool) Int ([RFnCase], Int, [RFnDef]) [RExpr] => RExpr Int [RFnDef]
       lift spread alternatives locals my_id (cases, cnt1, lifted1) es =
         n = exprs width es 0
-        _, caps = alternatives captures cases locals (MapEmpty, [])
+        _, caps = captures of alternatives cases locals (MapEmpty, [])
         lname = lifted fn name my_id
         spread = cases map (c => with capture pats caps (spread case n c))
         lift expr list lambdas es locals cnt1 lifted1 -> (| (es1, cnt2, lifted2) =>
@@ -424,7 +424,7 @@ fn :: case from tuple alternatives RFnCase [String] ([RExpr], [RAlt]) => [RFnCas
         | Nothing => [FnCase pats gs body]
 
 fn :: case from param alternatives RFnCase => [RFnCase]
-      case from param alternatives (FnCase pats [] body) =  case from tuple alternatives (FnCase pats [] body) (pats map param name) (alternatives on tuple body)
+      case from param alternatives (FnCase pats [] body) =  case from tuple alternatives (FnCase pats [] body) (pats map param name) (tuple alternatives body)
       case from param alternatives c =  [c]
 
 -- FR-COMP-038 Alternatives 12: a clause whose whole body is alternatives on a tuple of its own parameters is

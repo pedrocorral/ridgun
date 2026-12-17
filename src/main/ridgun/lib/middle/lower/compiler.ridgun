@@ -1511,7 +1511,7 @@ fn :: expr has self tail call String RExpr => Bool
       expr has self tail call _ _ = False
 
 -- A function that gives no value: its result is `()` (written `()` or `Unit`, the same type once the
--- built-in words have their meaning, `resolve type name ctx`).
+-- built-in words have their meaning, `resolve.type name ctx`).
 fn :: is unit ret RType => Bool
       is unit ret TyUnit =  True
       is unit ret _ =  False

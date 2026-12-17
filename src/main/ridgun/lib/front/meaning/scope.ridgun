@@ -145,9 +145,7 @@ fn :: offer one Rows Known Section (Out (KeyMap Int [Sym])) Offered => Out (KeyM
         | NamedNone => faults ([no offer x] :: (diags acc)) (value acc)
 
 fn :: offer put (KeyMap Int [Sym]) Sym Sym => KeyMap Int [Sym]
-      offer put acc (Sym m) to =  (key map find acc m) ->
-        | Some ms => key map put acc m ([to] :: ms)
-        | Nothing => key map put acc m [to]
+      offer put acc (Sym m) to =  key map grouped acc m to
 
 fn :: no offer Offered => Diag
       no offer x =  error at ErrVisibility (offered_at x) "" "'export {str join (offered_words x) "."}' names no module this module imports: an export offers a module its module imports, written as in the import (FR-COMP-032 point 2)"
@@ -270,9 +268,7 @@ fn :: section imports put Rows (KeyMap Int [Brought]) (Int, Section) => KeyMap I
       section imports put r acc (_, sec) =  (section brought r sec) fold (m b => brought put m (section_module sec) b) acc
 
 fn :: brought put (KeyMap Int [Brought]) Sym Brought => KeyMap Int [Brought]
-      brought put acc (Sym m) b =  (key map find acc m) ->
-        | Some bs => key map put acc m ([b] :: bs)
-        | Nothing => key map put acc m [b]
+      brought put acc (Sym m) b =  key map grouped acc m b
 
 -- ── One section ───────────────────────────────────────────────
 

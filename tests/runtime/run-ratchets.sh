@@ -39,7 +39,7 @@ check() {  # check <name> <highest allowed> <count>
   fi
 }
 check "reserved names in texts" 105 "$(count '"__[a-zA-Z]')"
-check "text surgery" 443 "$(count_but '/lib/front/read/lexer\.ridgun$|/lib/front/read/print\.ridgun$|/lib/driver/' 'str starts with|str contains|str slice|str ends with|str char at')"
+check "text surgery" 440 "$(count_but '/lib/front/read/lexer\.ridgun$|/lib/front/read/print\.ridgun$|/lib/driver/' 'str starts with|str contains|str slice|str ends with|str char at')"
 check "literal tests of a text" 144 "$(count_but '/lib/front/read/lexer\.ridgun$|/lib/driver/cli\.ridgun$' '[=!]= "[A-Za-z_|:]')"
 check "types as text" 117 "$(count 'parse type str|rtype to str')"
 check "built-in by name at a call site" 103 "$(count 'call number "')"

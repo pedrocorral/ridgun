@@ -132,6 +132,13 @@ fn :: key map put first (KeyMap K V) K V => KeyMap K V
         | key map has t k => t
         | otherwise => key map put t k v
 
+-- `grouped` puts a value first in the group of its key; a key with no group starts one. A missing
+-- key is no made-up value (01 §9): the group is found or begun.
+fn :: key map grouped (KeyMap K [V]) K V => KeyMap K [V]
+      key map grouped t k v =  (key map find t k) ->
+        | Some vs => key map put t k ([v] :: vs)
+        | Nothing => key map put t k [v]
+
 -- The items of a list by their place from 0: a run read by its places reads each in log n.
 fn :: key map of places [V] => KeyMap Int V
       key map of places xs =  places put xs 0 MapEmpty

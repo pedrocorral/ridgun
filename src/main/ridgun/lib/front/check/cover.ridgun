@@ -525,7 +525,7 @@ fn :: unreached alternative message [RPattern] => String
       unreached alternative message (p:[]) =  "the alternative '" + (pattern text p) + "' is never reached: the alternatives before it take every value it takes; remove it, or write it before the alternative that takes those values"
       unreached alternative message ps =  unreached alternative message [PatTuple ps]
 
--- The names a lifted function of alternatives captures stand first, the same name in every clause
+-- The names a lifted function of `desugar.captures of alternatives` stand first, the same name in every clause
 -- (`with capture pats`): they are not part of the value the alternatives take.
 fn :: captured count [RFnCase] Int => Int
       captured count [] _ =  0

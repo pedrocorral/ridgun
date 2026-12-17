@@ -184,7 +184,7 @@ Tests: `src/test/ridgun/test compare.ridgun` (golden checks: each form read both
 | `made locals` | a2.ridgun | 1318 | The locals of a tuple pattern in order, when each part is `_` or a local stage 4 made where no word is written. | 1.1.68.107 |
 | `given locals` | a2.ridgun | 1327 | The locals a result gives: one local, or a tuple of locals. | 1.1.68.107 |
 | `values given` | a2.ridgun | 1333 | The locals values are, in order; a value that is not a local ends them. | 1.1.68.107 |
-| `alternatives taken` | a2.ridgun | 1341 | Alternatives in parentheses (`(/ p => r ...)`): stage 4 makes them a lambda of locals no source writes whose body is the match of those locals in order; the old tree holds them as one function, the alternatives its clauses. A lambda whose parameters are written is a lambda. | 1.1.68.107 |
+| `arms taken` | a2.ridgun | 1341 | Alternatives in parentheses (`(/ p => r ...)`): stage 4 makes them a lambda of locals no source writes whose body is the match of those locals in order; the old tree holds them as one function, the alternatives its clauses. A lambda whose parameters are written is a lambda. | 1.1.68.107 |
 | `local of var` | a2.ridgun | 1348 | One more local onto those a tuple gives so far; a part that is not a local ends them. | 1.1.68.107 |
 | `mask mark` | a2.ridgun | 1353 | The mark of a place of a mask: `_` left, `+` kept. | 1.1.68.107 |
 | `old match` | a2.ridgun | 1360 | A match of values made a function of its own, called with the locals it takes and the values. | 1.1.68.106; 1.1.68.148: the values first, so their lambdas are numbered before the function of the match |

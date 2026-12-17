@@ -138,14 +138,14 @@ fn :: test llvm triples and disk target builds => ()
 fn :: test arm64 immediates => ()
       test arm64 immediates =
         echo "--- 4. Testing ARM64 64-bit immediate loads (MOVZ/MOVK) ---"
-        assert equals (arm64 mov imm64 5 0) [5, 0, 128, 210, 5, 0, 160, 242, 5, 0, 192, 242, 5, 0, 224, 242]
-        assert equals (arm64 mov imm64 5 1) [37, 0, 128, 210, 5, 0, 160, 242, 5, 0, 192, 242, 5, 0, 224, 242]
-        assert equals (arm64 mov imm64 5 (0 - 1)) [229, 255, 159, 210, 229, 255, 191, 242, 229, 255, 223, 242, 229, 255, 255, 242]
-        assert equals (arm64 mov imm64 5 (0 - 65537)) [229, 255, 159, 210, 197, 255, 191, 242, 229, 255, 223, 242, 229, 255, 255, 242]
-        assert equals (arm64 mov imm64 5 (0 - 4294967297)) [229, 255, 159, 210, 229, 255, 191, 242, 197, 255, 223, 242, 229, 255, 255, 242]
-        assert equals (arm64 mov imm64 5 4294967296) [5, 0, 128, 210, 5, 0, 160, 242, 37, 0, 192, 242, 5, 0, 224, 242]
-        assert equals (arm64 mov imm64 5 9223372036854775807) [229, 255, 159, 210, 229, 255, 191, 242, 229, 255, 223, 242, 229, 255, 239, 242]
-        assert equals (arm64 mov imm64 5 ((0 - 9223372036854775807) - 1)) [5, 0, 128, 210, 5, 0, 160, 242, 5, 0, 192, 242, 5, 0, 240, 242]
+        assert equals (arm64.mov imm64 5 0) [5, 0, 128, 210, 5, 0, 160, 242, 5, 0, 192, 242, 5, 0, 224, 242]
+        assert equals (arm64.mov imm64 5 1) [37, 0, 128, 210, 5, 0, 160, 242, 5, 0, 192, 242, 5, 0, 224, 242]
+        assert equals (arm64.mov imm64 5 (0 - 1)) [229, 255, 159, 210, 229, 255, 191, 242, 229, 255, 223, 242, 229, 255, 255, 242]
+        assert equals (arm64.mov imm64 5 (0 - 65537)) [229, 255, 159, 210, 197, 255, 191, 242, 229, 255, 223, 242, 229, 255, 255, 242]
+        assert equals (arm64.mov imm64 5 (0 - 4294967297)) [229, 255, 159, 210, 229, 255, 191, 242, 197, 255, 223, 242, 229, 255, 255, 242]
+        assert equals (arm64.mov imm64 5 4294967296) [5, 0, 128, 210, 5, 0, 160, 242, 37, 0, 192, 242, 5, 0, 224, 242]
+        assert equals (arm64.mov imm64 5 9223372036854775807) [229, 255, 159, 210, 229, 255, 191, 242, 229, 255, 223, 242, 229, 255, 239, 242]
+        assert equals (arm64.mov imm64 5 ((0 - 9223372036854775807) - 1)) [5, 0, 128, 210, 5, 0, 160, 242, 5, 0, 192, 242, 5, 0, 240, 242]
 
 -- Number of 15, 5 byte pairs (`syscall`).
 fn :: count syscall pairs [Int] Int => Int
@@ -217,27 +217,27 @@ fn :: arm64 sample instrs => [RNativeInstr]
 fn :: check arm64 sizes [RNativeInstr] => ()
       check arm64 sizes []         =  ()
       check arm64 sizes (ins:rest) =
-        bytes = arm64 encode instr ins 4300000 4299000 16 4400000 [LabelEntry 1 4300100] [LabelEntry 2 4299500]
-        assert equals (list len bytes) (arm64 instr size ins)
+        bytes = arm64.encode instr ins 4300000 4299000 16 4400000 [LabelEntry 1 4300100] [LabelEntry 2 4299500]
+        assert equals (list len bytes) (arm64.instr size ins)
         check arm64 sizes rest
 
 fn :: test arm64 sizes and runtime branches => ()
       test arm64 sizes and runtime branches =
         echo "--- 8. Testing ARM64: instruction sizes, jump table slots 53 and 54, heap tag 5 ---"
         check arm64 sizes (arm64 sample instrs)
-        assert equals (arm64 instr size NReturn) 56
-        assert equals (arm64 instr size (NTailCallFn 2 1 1 0)) 64
-        assert equals (arm64 instr size (NIsPrim 1 PrimTensor)) 32
+        assert equals (arm64.instr size NReturn) 56
+        assert equals (arm64.instr size (NTailCallFn 2 1 1 0)) 64
+        assert equals (arm64.instr size (NIsPrim 1 PrimTensor)) 32
         -- CMP X1, #5 = 0xF100143F is the seventh word of the heap tag 5 test
-        assert equals (byte at idx (arm64 encode instr (NIsPrim 1 PrimTensor) 0 0 16 0 [] []) 25) 20
+        assert equals (byte at idx (arm64.encode instr (NIsPrim 1 PrimTensor) 0 0 16 0 [] []) 25) 20
         -- the two routines are the last of the kernel; each slot branches to the first word of its own
         k_len = list len (build arm64 rt kernel)
-        r54 = 4198400 + k_len - (list len (arm64 rt call indirect2))
-        r53 = r54 - (list len (arm64 rt call indirect1))
+        r54 = 4198400 + k_len - (list len (arm64.rt call indirect2))
+        r53 = r54 - (list len (arm64.rt call indirect1))
         assert equals r53 4199192
         assert equals r54 4199216
-        assert equals (arm64 rt entry "call_indirect1") ((arm64 b r53 (rt slot vaddr "call_indirect1")) :: arm64 nop)
-        assert equals (arm64 rt entry "call_indirect2") ((arm64 b r54 (rt slot vaddr "call_indirect2")) :: arm64 nop)
+        assert equals (arm64.rt entry "call_indirect1") ((arm64.branch r53 (rt slot vaddr "call_indirect1")) :: arm64.nop)
+        assert equals (arm64.rt entry "call_indirect2") ((arm64.branch r54 (rt slot vaddr "call_indirect2")) :: arm64.nop)
 
 -- A CodeDirectory of version 0x20400 has a header of 88 bytes; it follows the
 -- SuperBlob header and its one index entry (20 bytes). Fields are big-endian.

@@ -229,7 +229,7 @@ fn :: parse tensor pat typed [RToken] [RToken] (RType, [RToken]) => RPattern [RT
 -- `[...]` a list, a group in parentheses a tuple of its items, a function type `TyFun`, a tensor
 -- `TyTensor` with its element type (`TyUnknown` when none) and its sizes, `T...` a variadic. The
 -- meaning of the built-in words (`Int`, `Maybe`, `U8` ...) is given by the module pass, to a word no
--- module in scope declares (`resolve type name ctx`), because a type a module declares is chosen before
+-- module in scope declares (`resolve.type name ctx`), because a type a module declares is chosen before
 -- the built-in one of the same name (ADR-0033 rule 2). An error is the node `TyFault` where it was
 -- found. The shapes are those the texts had (`(Box Int)` is the tuple of `Box` and `Int`, which the
 -- checker makes an application, `qualify declared adt`); up to 1.1.68 they were texts read again by the
@@ -1720,7 +1720,7 @@ fn :: spine finish [RToken] ([RExpr], [RToken]) => RExpr [RToken]
         | otherwise => (e, rest)
       spine finish ts (items, rest) =  (ESpine ts items, rest)
 
--- The items the module pass reads with the names in scope (`rewrite expr`, ADR-0031): an application
+-- The items the module pass reads with `resolve.seen entries` (`rewrite expr`, ADR-0031): an application
 -- (one name and its operands, constructors and names of modules included, or words still to be joined,
 -- an application of a value, `EForm FChain`), a constructor alone, `echo`, `out`, and an operator alone. These are what an error of the
 -- reading, of the types or of visibility is about, so these keep the place where they are written

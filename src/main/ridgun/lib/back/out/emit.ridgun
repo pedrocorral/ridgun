@@ -68,6 +68,6 @@ fn :: page hash refusals String RTarget => [String]
         | otherwise => []
 
 fn :: arch refusals String RNativeProg => [String]
-      arch refusals "Arm64" nprog =  arm64 refusals nprog
+      arch refusals "Arm64" nprog =  arm64.refusals nprog
       arch refusals _ _ =  []
 

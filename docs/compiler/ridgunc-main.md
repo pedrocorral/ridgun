@@ -91,7 +91,7 @@ The source has no section heading. All functions are here.
 | `say check result` | 181 | With no type error: asks for what would stop the build (`program build errors`, compiler.ridgun) and goes on with `say check built`. With errors: prints them and a count line, and ends with status 1. | Message: "[ridgunc check] <path>: N error(s) found." |
 | `say check built` | 166 | With no build error: if the program has 0 functions and 0 types, prints an error and ends with status 1; else counts them, runs `analyze rprogram` and prints the pass lines (`say check passed`). With build errors (those of `arch ::` and of `idem ::` functions): prints them and a count line, and ends with status 1. | Messages: "[ridgunc check] <path>: Error: 0 function(s), 0 type(s) found." and "[ridgunc check] <path>: N error(s) found." Comment: what would stop the build stops the check too. |
 | `say check passed` | 157 | In quiet mode prints nothing. Else prints the number of functions and types, "Type checking & static analysis passed — 0 error(s).", and the static strategies. | The analysis runs even in quiet mode; only the printing is skipped. |
-| `str ends with suffix` | 347 | True when a text ends with a suffix. | |
+| `ends with suffix` | 347 | True when a text ends with a suffix. | |
 | `strip rg ext` | 377 | Gives a path without its source extension (`strip module ext` of the parser). | |
 | `is shared lib suffix` | 353 | True when a path ends with `.so`, `.dylib` or `.dll`. | |
 | `run cli build lib` | 364 | Command `ridgunc build --lib`. If the output ends with a shared-library suffix, builds a native shared library for the target. If the output is a library spec (`is library spec`), writes the bundle there. Else writes the bundle to `<output>.ridgunlib`. | Strict check first. The target is used only for the shared library. |
@@ -122,10 +122,10 @@ The report reads the program as the module pass does (`graph decls`, `parse item
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `steps report numbered` | 550 | Gives one line `<name> (step <i>): <note>` for each note, `i` from 1. | Append onto `acc`. `i` counts the notes, not the clauses of the function. |
-| `steps report lines` | 556 | One note: one line `<name>: <note>`. No note, or several: `steps report numbered`. The name goes through `written name of` (common/names; up to 1.1.68.58 `steps spaced` of this file, a twin of what `struct --part` printed). | Comment: the name as it is written in the source: the parts of a name are kept with `_` between them. With more than one step clause, each line has its number. `steps spaced` runs for a function with no note too. |
-| `steps report fns` | 560 | For each function: its clauses through `fuse late cases` and `fuse blocks case` (what `fuse late fn` and `fuse blocks fn` do before the rule), then the notes of the rule (`fuse rep notes`), then their lines (`steps report lines`). | Append `acc :: (...)` for each function. The rule runs here apart from the build: `ridgunc steps` builds nothing. |
+| `steps report numbered` | 561 | Gives one line `<name> (step <i>): <note>` for each note, `i` from 1. | Append onto `acc`. `i` counts the notes, not the clauses of the function. |
+| `steps report lines` | 567 | One note: one line `<name>: <note>`. No note, or several: `steps report numbered`. The name goes through `written name of` (common/names; up to 1.1.68.58 `steps spaced` of this file, a twin of what `struct --part` printed). | Comment: the name as it is written in the source: the parts of a name are kept with `_` between them. With more than one step clause, each line has its number. `steps spaced` runs for a function with no note too. |
+| `steps report fns` | 571 | For each function: its clauses through `fuse late cases` and `fuse blocks case` (what `fuse late fn` and `fuse blocks fn` do before the rule), then the notes of the rule (`fuse rep notes`), then their lines (`steps report lines`). | Append `acc :: (...)` for each function. The rule runs here apart from the build: `ridgunc steps` builds nothing. |
 | `steps report` | 569 | Gives the lines of `ridgunc steps` for a parsed program: the functions of `normalize fns`, then `steps report fns`. |  |
-| `steps of graph` | 572 | The report of `ridgunc steps`: the steps of each function of the files of the program. |  |
+| `steps of graph` | 583 | The report of `ridgunc steps`: the steps of each function of the files of the program. |  |
 
 Functions documented: 53

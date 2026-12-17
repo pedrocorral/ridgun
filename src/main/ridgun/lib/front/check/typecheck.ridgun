@@ -3040,27 +3040,27 @@ fn :: map form type Bool [RTypeError] => RType [RTypeError]
         | in_place => (TyUnknown, errs)
         | otherwise => (TyTensor (tensor elem any) [], errs)
 
-fn :: finish call check RTcEnv String [RExpr] ([RType], [RTypeError]) String (KeyMap String [RTypeBind]) RTcEnv => RType [RTypeError]
-      finish call check env "agent" _ (arg_tys, arg_errs) fn_name _ _ = check agent create env arg_tys arg_errs fn_name
-      finish call check env "agent_sink" _ (arg_tys, arg_errs) fn_name _ _ = check agent sink create env arg_tys arg_errs fn_name
-      finish call check env "send_to" _ (arg_tys, arg_errs) fn_name _ _ = check agent send env arg_tys arg_errs fn_name
-      finish call check env "ask_to" _ (arg_tys, arg_errs) fn_name _ _ = check agent ask env arg_tys arg_errs fn_name
-      finish call check env "receive_from" _ (arg_tys, arg_errs) fn_name locals env =
+fn :: finish call check RTcEnv String [RExpr] ([RType], [RTypeError]) String (KeyMap String [RTypeBind]) => RType [RTypeError]
+      finish call check env "agent" _ (arg_tys, arg_errs) fn_name _ = check agent create env arg_tys arg_errs fn_name
+      finish call check env "agent_sink" _ (arg_tys, arg_errs) fn_name _ = check agent sink create env arg_tys arg_errs fn_name
+      finish call check env "send_to" _ (arg_tys, arg_errs) fn_name _ = check agent send env arg_tys arg_errs fn_name
+      finish call check env "ask_to" _ (arg_tys, arg_errs) fn_name _ = check agent ask env arg_tys arg_errs fn_name
+      finish call check env "receive_from" _ (arg_tys, arg_errs) fn_name locals =
         | is sink agent arg arg_tys =>
           (TyUnit, arg_errs :: [tc error fn_name "cannot 'receive from' a sink agent; sink agents have no output queue (use 'agent state' to inspect state in tests)"])
         | otherwise =>
           check call target env "receive_from" arg_tys arg_errs (callee resolved for args "receive_from" arg_tys locals env) fn_name
-      finish call check env "agent_state" _ (arg_tys, arg_errs) fn_name locals env =
+      finish call check env "agent_state" _ (arg_tys, arg_errs) fn_name locals =
         | keeps unsaid arg_tys =>
           (TyUnknown, arg_errs :: [tc error fn_name ("'agent state' gives what the agent keeps, and its type " + (rtype list to str arg_tys) + " does not say it; write the type with it, as `(Agent In Out S)`")])
         | otherwise =>
           check call target env "agent_state" arg_tys arg_errs (callee resolved for args "agent_state" arg_tys locals env) fn_name
-      finish call check env "try_receive_from" _ (arg_tys, arg_errs) fn_name locals env =
+      finish call check env "try_receive_from" _ (arg_tys, arg_errs) fn_name locals =
         | is sink agent arg arg_tys =>
           (TyUnit, arg_errs :: [tc error fn_name "cannot 'try receive from' a sink agent; sink agents have no output queue (use 'agent state' to inspect state in tests)"])
         | otherwise =>
           check call target env "try_receive_from" arg_tys arg_errs (callee resolved for args "try_receive_from" arg_tys locals env) fn_name
-      finish call check env callee args (arg_tys, arg_errs) fn_name locals env =
+      finish call check env callee args (arg_tys, arg_errs) fn_name locals =
         check call target env callee arg_tys arg_errs (callee resolved for args callee arg_tys locals env) fn_name
 
 -- The name an application of a value is said by: the local it calls (`twice (twice + "!")` with a
@@ -3743,14 +3743,14 @@ fn :: check expr RExpr String (KeyMap String [RTypeBind]) RTcEnv => RType [RType
         (TyUnknown, [tc error fn_name "internal: a lambda reached the type checker without being made a function (FR-COMP-013)"])
       check expr (ECall "agent" (f:i:[])) fn_name locals env =
         args_res = check expr list [f, i] fn_name locals env
-        with thread errs "agent" [f, i] args_res fn_name locals env (with agent step fact fn_name f env args_res (with msg copy facts "agent" [f, i] args_res fn_name env (finish call check env "agent" [f, i] args_res fn_name locals env)))
+        with thread errs "agent" [f, i] args_res fn_name locals env (with agent step fact fn_name f env args_res (with msg copy facts "agent" [f, i] args_res fn_name env (finish call check env "agent" [f, i] args_res fn_name locals)))
       -- the names the first two alternatives test are none of the names of the clauses above
       check expr (ECall callee args) fn_name locals env =  args ->
         | a:b:c:d:[] and (word builtin bits callee) > 0 => with u8 call fact fn_name callee (word builtin result callee (word builtin bits callee) (check expr list [a, b, c, d] fn_name locals env) fn_name)
         | l:[] and (group literal elem callee) != "" => group literal result (group literal elem callee) l (check expr l fn_name locals env) fn_name
         | otherwise =>
           args_res = check expr list args fn_name locals env
-          with thread errs callee args args_res fn_name locals env (with u8 call fact fn_name callee (with msg copy facts callee args args_res fn_name env (finish call check env callee args args_res fn_name locals env)))
+          with thread errs callee args args_res fn_name locals env (with u8 call fact fn_name callee (with msg copy facts callee args args_res fn_name env (finish call check env callee args args_res fn_name locals)))
       -- an application of a value (ADR-0031 rule 1, ADR-0043): the value takes the operands
       -- the first statement of a variant says where it runs and gives nothing; an instruction gives a group
       -- of the shape of its first operand (ADR-0017)
@@ -4265,7 +4265,7 @@ fn :: undeclared type message String => String
 
 -- The names of types in types: the names whose last part starts with a capital (`[Item]`, `Result Int String`,
 -- `Tensor[Point * r]`, `shapes.Box` give `Item`, `Result`, `Point`, `shapes.Box`; the built-in words have their
--- meaning already, `resolve type name ctx`); the last part, so that a name written with its module is a name of
+-- meaning already, `resolve.type name ctx`); the last part, so that a name written with its module is a name of
 -- a type too. The sizes of a tensor are no types.
 fn :: type name words of list [RType] [String] => [String]
       type name words of list [] acc =  acc

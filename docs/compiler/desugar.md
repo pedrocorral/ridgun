@@ -15,8 +15,8 @@ The rows come from `parser.md`, where they were written; a function of the alter
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `param name` | 29 | One of the functions of the row `alternatives on tuple` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
-| `alternatives on tuple` | 34 | One of the functions of the row `alternatives on tuple` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
+| `param name` | 29 | One of the functions of the row `tuple alternatives` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
+| `tuple alternatives` | 34 | One of the functions of the row `tuple alternatives` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
 | `param alternatives groups of` | 39 | One of the functions of the row `param alternatives groups` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
 | `param alternatives groups` | 45 | One of the functions of the row `param alternatives groups` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
 | `collapse poly param step` | 48 | The type has `k > 0` type variables and `k` types follow: makes the tuple of them (`list take`, `list drop`). Else keeps the type. Then goes on with the rest. | Waits: `[text] :: (collapse poly param list ...)`. Depth = number of parameters. |
@@ -33,7 +33,7 @@ The rows come from `parser.md`, where they were written; a function of the alter
 | `finish lift lambda fn` | 111 | Builds the `FnDef` of the lambda (type variables for the parameters, the next letter for the result). Gives (the expression that replaces the lambda, the counter, the lifted functions with this one added). | Appends to an accumulator (`lifted1 :: [lfn]`). |
 | `finish lift lambda` | 118 | Finds the captured names of the lifted body. The parameters of the new function are the captured names, then the parameters of the lambda (`["_"]` when it has none; 1.1.12 joins `ensure non empty lambda params`). Its name is `__rg_lambda_` + the number. | `expand lambda param names` runs a second time on the same parameters. |
 | `lift lambda node` | 128 | Lifts the lambdas inside the body first (the parameters become locals; the counter goes up by 1, this lambda keeps the number `cnt`), then calls `finish lift lambda`. | Puts the parameters into the set of locals (`name set of`). |
-| `alternatives captures` | 133 | The names the results and the guards of the clauses use that their patterns do not bind and that are locals of the function around: what the lifted alternatives take first. | One walk of each clause (`collect expr free locals`). |
+| `captures of alternatives` | 133 | The names the results and the guards of the clauses use that their patterns do not bind and that are locals of the function around: what the lifted alternatives take first. | One walk of each clause (`collect expr free locals`). |
 | `with capture pats` | 140 | Puts the captured names in front of the patterns of a clause, as patterns that bind them. |  |
 | `finish lift alternatives fn` | 143 | The lifted function of the alternatives (`__rg_lambda_N`, its clauses, a new type variable for its result) and the call of it with the captures. |  |
 | `finish lift alternatives` | 148 | One of the functions of the row `lift alternative list` of `parser.md` (Guards with `=>` and pattern alternatives). |  |

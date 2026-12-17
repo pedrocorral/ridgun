@@ -16,54 +16,54 @@ Encoders for single instructions. The ones that give `Int` give the instruction 
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `arm64 movz` | 34 | Gives the word of `MOVZ Xrd, #imm16, LSL #(16 * shift_idx)`. | Gives an `Int`, not bytes. |
-| `arm64 movk` | 52 | Gives the word of `MOVK Xrd, #imm16, LSL #(16 * shift_idx)`. | Gives an `Int`, not bytes. |
-| `arm64 mov imm64` | 56 | Gives 16 bytes that load a 64-bit value into `Xrd`: one `MOVZ` and three `MOVK`. | Always 4 instructions, also for small values. |
-| `arm64 imm16 at` | 47 | Gives halfword k (0..3) of the two's complement of v, in 0..65535, for any Int. | A negative v is -(m + 1): each halfword is 65535 minus the same halfword of m. |
-| `arm64 imm16 scale` | 38 | Gives 2^(16k) for k = 0, 1, 2; any other k gives 2^48. | |
-| `arm64 mov reg` | 29 | Gives the bytes of `MOV Xrd, Xrm`. | |
-| `arm64 mov sp to reg` | 64 | Gives the bytes of `MOV Xrd, SP` (`ADD Xrd, SP, #0`). | |
-| `arm64 ldr slot` | 359 | Gives the bytes of `LDR Xrd, [SP, #slot*8]`. | The slot number is taken modulo 4096. |
-| `arm64 lea slot` | 362 | Gives the bytes of `ADD Xrd, SP, #slot*8`. | The offset `slot * 8` is taken modulo 4096; no function reaches slot 512, since the driver refuses one first (`arm64 refusals`). |
-| `arm64 imm26 span`, `arm64 imm19 span` | 14 | The words a branch field holds: 2^26 (`B`, `BL`) and 2^19 (`CBZ`, `CBNZ`, `B.cond`). | |
-| `arm64 call reach`, `arm64 cond reach` | 21 | How far a branch reaches either way, in bytes: 128 MB and 1 MB. | |
-| `arm64 norm imm26` | 27 | Brings a word offset into 0 .. `arm64 imm26 span` - 1 (two's complement for a negative offset). | An offset out of range wraps: the driver refuses a build before one is written (`arm64 reach refusals`, FINDINGS E31). |
-| `arm64 norm imm19` | 407 | Brings a word offset into 0 .. `arm64 imm19 span` - 1. | As `arm64 norm imm26`. |
-| `arm64 b` | 16 | Gives the bytes of `B` from `cur_vaddr` to `target_vaddr`. | |
-| `arm64 bl` | 331 | Gives the bytes of `BL` from `cur_vaddr` to `target_vaddr`. | Unlike `x86 call rel`, the second argument is the address of the instruction itself. |
-| `arm64 logic imm`, `arm64 and op`, `arm64 eor op`, `arm64 ands op` | 344 | The word of `AND`, `EOR` or `ANDS` with a 64-bit immediate: a run of `ones` ones rotated right by `rot`. | |
-| `arm64 bit imm`, `arm64 clear bit imm`, `arm64 low bits imm` | 357 | The same with the mask of bit b alone, of every bit but b, of the k low bits. | |
-| `arm64 cmp imm`, `arm64 ubfx bit`, `arm64 tbz`, `arm64 cbz`, `arm64 bne` | 367 | The words of `CMP Xn, #imm`, `UBFX Xd, Xn, #lsb, #1`, `TBZ`, `CBZ` and `B.NE`. | FINDINGS E13: the words that test the values come from elf64.ridgun; each was checked with `llvm-mc --disassemble`. |
-| `arm64 bl rt` | 340 | Gives the bytes of `BL` to the slot of an entry of the runtime, by its name (`rt slot vaddr`). | Up to 1.1.36 by number, written at 47 calls. |
-| `arm64 cbz x0` | 398 | Gives the bytes of `CBZ X0, target` (`arm64 cbz`). | |
-| `arm64 cbnz x0` | 354 | Gives the bytes of `CBNZ X0, target`. | |
+| `movz` | 53 | Gives the word of `MOVZ Xrd, #imm16, LSL #(16 * shift_idx)`. | Gives an `Int`, not bytes. |
+| `movk` | 71 | Gives the word of `MOVK Xrd, #imm16, LSL #(16 * shift_idx)`. | Gives an `Int`, not bytes. |
+| `mov imm64` | 75 | Gives 16 bytes that load a 64-bit value into `Xrd`: one `MOVZ` and three `MOVK`. | Always 4 instructions, also for small values. |
+| `imm16 at` | 66 | Gives halfword k (0..3) of the two's complement of v, in 0..65535, for any Int. | A negative v is -(m + 1): each halfword is 65535 minus the same halfword of m. |
+| `imm16 scale` | 57 | Gives 2^(16k) for k = 0, 1, 2; any other k gives 2^48. | |
+| `mov reg` | 48 | Gives the bytes of `MOV Xrd, Xrm`. | |
+| `mov sp to reg` | 83 | Gives the bytes of `MOV Xrd, SP` (`ADD Xrd, SP, #0`). | |
+| `ldr slot` | 421 | Gives the bytes of `LDR Xrd, [SP, #slot*8]`. | The slot number is taken modulo 4096. |
+| `lea slot` | 424 | Gives the bytes of `ADD Xrd, SP, #slot*8`. | The offset `slot * 8` is taken modulo 4096; no function reaches slot 512, since the driver refuses one first (`refusals`). |
+| `imm26 span`, `imm19 span` | 14 | The words a branch field holds: 2^26 (`B`, `BL`) and 2^19 (`CBZ`, `CBNZ`, `B.cond`). | |
+| `call reach`, `cond reach` | 21 | How far a branch reaches either way, in bytes: 128 MB and 1 MB. | |
+| `norm imm26` | 30 | Brings a word offset into 0 .. `imm26 span` - 1 (two's complement for a negative offset). | An offset out of range wraps: the driver refuses a build before one is written (`reach refusals`, FINDINGS E31). |
+| `norm imm19` | 408 | Brings a word offset into 0 .. `imm19 span` - 1. | As `norm imm26`. |
+| `branch` | 35 | Gives the bytes of `B` from `cur_vaddr` to `target_vaddr`. | |
+| `bl` | 331 | Gives the bytes of `BL` from `cur_vaddr` to `target_vaddr`. | Unlike `x86 call rel`, the second argument is the address of the instruction itself. |
+| `logic imm`, `and op`, `eor op`, `ands op` | 344 | The word of `AND`, `EOR` or `ANDS` with a 64-bit immediate: a run of `ones` ones rotated right by `rot`. | |
+| `bit imm`, `clear bit imm`, `low bits imm` | 357 | The same with the mask of bit b alone, of every bit but b, of the k low bits. | |
+| `cmp imm`, `ubfx bit`, `tbz`, `cbz`, `bne` | 367 | The words of `CMP Xn, #imm`, `UBFX Xd, Xn, #lsb, #1`, `TBZ`, `CBZ` and `B.NE`. | FINDINGS E13: the words that test the values come from elf64.ridgun; each was checked with `llvm-mc --disassemble`. |
+| `bl rt` | 400 | Gives the bytes of `BL` to the slot of an entry of the runtime, by its name (`rt slot vaddr`). | Up to 1.1.36 by number, written at 47 calls. |
+| `cbz x0` | 413 | Gives the bytes of `CBZ X0, target` (`cbz`). | |
+| `cbnz x0` | 416 | Gives the bytes of `CBNZ X0, target`. | |
 
 ## The size of an instruction (pass 1)
 The size in bytes of the code of each instruction, and the first pass that gives each label and each function its address.
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `arm64 instr size` | 308 | The length of the bytes of `arm64 encode instr` for the instruction, encoded at address 0 with every label and function at 0 (`AnyLabelAt 0`). | ADR-0032 rule 6, backend-inventory row 26: up to 1.1.30 a table kept apart from the encoder. The images of `stable` built for ARM64 Linux, macOS and Windows are the same bytes as with the table. |
-| `arm64 scan instrs` | 311 | Walks the instructions of a function from an address; records each label with its address; gives the end address and the labels. | |
-| `arm64 scan fns` | 319 | Walks the functions from an address; records each fid with the address of its function; gives the end address and the table. | Each function starts with a 72-byte prologue (must agree with `arm64 prologue`). |
+| `instr size` | 328 | The length of the bytes of `encode instr` for the instruction, encoded at address 0 with every label and function at 0 (`AnyLabelAt 0`). | ADR-0032 rule 6, backend-inventory row 26: up to 1.1.30 a table kept apart from the encoder. The images of `stable` built for ARM64 Linux, macOS and Windows are the same bytes as with the table. |
+| `scan instrs` | 331 | Walks the instructions of a function from an address; records each label with its address; gives the end address and the labels. | |
+| `scan fns` | 339 | Walks the functions from an address; records each fid with the address of its function; gives the end address and the table. | Each function starts with a 72-byte prologue (must agree with `prologue`). |
 
 ## ARM64 Function Prologue & Instruction Encoder (Pass 2) (lines 176-354)
 Writes the bytes of each function: the prologue, then each instruction.
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `arm64 frame size` | 328 | Gives the frame size in bytes: the number of slots rounded up to an even number, times 8. | |
-| `arm64 prologue` | 339 | Gives the 72 bytes that open a function: two fixed words (save `x29`, `x30` and set the frame pointer), `x9` = frame size, one fixed word (`sp` minus `x9`), `x1` = `x0` (the caller's argument pointer), `x0` = `sp`, `x2` = arity, `x3` = number of slots, `BL` rt 1 (init frame). | 72 is used by `arm64 scan fns`, `arm64 encode fns` and `NTailCall`. The meaning of the fixed words is read from their place, not from a comment. |
-| `arm64 encode instr` | 377 | Encodes one native instruction as ARM64 words. Takes the instruction, its address, the address of its function, the number of slots, the rodata address, the label table and the function table. See the table below. | 72 clauses. |
-| `arm64 encode instrs` | 533 | Encodes a list of instructions; the address grows by `arm64 instr size` of each one. | The address grows by the length of the encoding (`arm64 instr size`). |
-| `arm64 encode fns` | 610 | Encodes each function: looks up its address, scans its labels again, writes the prologue and the instructions. | Every function it gets fits: the driver refuses before any writer runs what does not (`arm64 refusals`). Up to 1.1.68.28 the encoder measured each function (`arm64 reached`, `arm64 too many slots`) and ended the process on one that did not fit (08 step 0.2b: no stage does I/O). |
-| `arm64 max slots` | 543 | 512: the 12-bit offset of ADD over 8 bytes a slot (ADR-0032 rule 7). | |
-| `arm64 refusals` | 626 | What a program asks of ARM64 that the back end cannot give, one text each: the operations the ARM64 runtime does not have yet (`arm64 missing ops`), a function of more than `arm64 max slots` values, a function whose branch does not reach. The layout is the writers': the runtime kernel (`build arm64 rt kernel`), then each function after its 72-byte prologue. | One walk of the functions in their order (`arm64 fn refusals`), so linear in the program (TS-COMP-053: 400 000 functions in less than 3 times 200 000). Not chosen: the function table of `arm64 scan fns` and a search of it for each function, which is quadratic. Called by `refused by target` (back/out/emit). |
-| `arm64 fn refusals`, `arm64 slot refusals` | 635 | The refusals of each function, laid out from the address after the previous one; a function over the slots is named with its number of values and the limit (FINDINGS A76). | The function after a refused one is still laid out, so each refusal is said, not only the first. |
-| `arm64 reach refusals` | 653 | A function whose branch does not reach: in a function longer than `arm64 cond reach` each conditional jump is measured (`arm64 far jump`); a function that ends farther than `arm64 call reach` from the start of the text (the runtime) could hold a `B` or `BL` that falls short. Gives the text that names it, or none. | FINDINGS E31: up to 1.1.36 the offset wrapped (`cbz x0, #-753132` for a jump of 1.3 MB forward). Not chosen: a long form of the branch (the inverted condition over a `B`), which changes the size of the instruction after the sizes are counted. Up to 1.1.68.28 `arm64 reached`, which ended the process. |
-| `arm64 far jump`, `arm64 jump falls short`, `arm64 beyond cond reach` | 632 | True when a conditional jump (`NJumpIfZero`, `NJumpIfNonZero`) does not reach its label. | Runs only for a function longer than 1 MB; one encoding of each instruction for its size. |
+| `frame size` | 348 | Gives the frame size in bytes: the number of slots rounded up to an even number, times 8. | |
+| `prologue` | 403 | Gives the 72 bytes that open a function: two fixed words (save `x29`, `x30` and set the frame pointer), `x9` = frame size, one fixed word (`sp` minus `x9`), `x1` = `x0` (the caller's argument pointer), `x0` = `sp`, `x2` = arity, `x3` = number of slots, `BL` rt 1 (init frame). | 72 is used by `scan fns`, `encode fns` and `NTailCall`. The meaning of the fixed words is read from their place, not from a comment. |
+| `encode instr` | 439 | Encodes one native instruction as ARM64 words. Takes the instruction, its address, the address of its function, the number of slots, the rodata address, the label table and the function table. See the table below. | 72 clauses. |
+| `encode instrs` | 597 | Encodes a list of instructions; the address grows by `instr size` of each one. | The address grows by the length of the encoding (`instr size`). |
+| `encode fns` | 610 | Encodes each function: looks up its address, scans its labels again, writes the prologue and the instructions. | Every function it gets fits: the driver refuses before any writer runs what does not (`refusals`). Up to 1.1.68.28 the encoder measured each function (`arm64 reached`, `arm64 too many slots`) and ended the process on one that did not fit (08 step 0.2b: no stage does I/O). |
+| `max slots` | 607 | 512: the 12-bit offset of ADD over 8 bytes a slot (ADR-0032 rule 7). | |
+| `refusals` | 626 | What a program asks of ARM64 that the back end cannot give, one text each: the operations the ARM64 runtime does not have yet (`missing ops`), a function of more than `max slots` values, a function whose branch does not reach. The layout is the writers': the runtime kernel (`build arm64 rt kernel`), then each function after its 72-byte prologue. | One walk of the functions in their order (`fn refusals`), so linear in the program (TS-COMP-053: 400 000 functions in less than 3 times 200 000). Not chosen: the function table of `scan fns` and a search of it for each function, which is quadratic. Called by `refused by target` (back/out/emit). |
+| `fn refusals`, `slot refusals` | 635 | The refusals of each function, laid out from the address after the previous one; a function over the slots is named with its number of values and the limit (FINDINGS A76). | The function after a refused one is still laid out, so each refusal is said, not only the first. |
+| `reach refusals` | 653 | A function whose branch does not reach: in a function longer than `cond reach` each conditional jump is measured (`far jump`); a function that ends farther than `call reach` from the start of the text (the runtime) could hold a `B` or `BL` that falls short. Gives the text that names it, or none. | FINDINGS E31: up to 1.1.36 the offset wrapped (`cbz x0, #-753132` for a jump of 1.3 MB forward). Not chosen: a long form of the branch (the inverted condition over a `B`), which changes the size of the instruction after the sizes are counted. Up to 1.1.68.28 `arm64 reached`, which ended the process. |
+| `far jump`, `jump falls short`, `beyond cond reach` | 632 | True when a conditional jump (`NJumpIfZero`, `NJumpIfNonZero`) does not reach its label. | Runs only for a function longer than 1 MB; one encoding of each instruction for its size. |
 
-### `arm64 encode instr`: what each instruction becomes
+### `encode instr`: what each instruction becomes
 
 | Instruction | Bytes | Code that is written |
 |---|---|---|
@@ -120,37 +120,37 @@ The ARM64 runtime: a jump table of 56 slots at 0x401000 (two instructions each) 
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `arm64 nop` | 26 | Gives the bytes of `NOP`. | |
-| `arm64 ret` | 67 | Gives the bytes of `RET`. | |
-| `arm64 svc0` | 200 | Gives the bytes of `SVC #0` (system call). | |
-| `arm64 blr` | 203 | Gives the bytes of `BLR Xrn`. | |
-| `arm64 ldr base` | 70 | Gives the bytes of `LDR Xrt, [Xrn]`. | |
-| `arm64 str base` | 73 | Gives the bytes of `STR Xrt, [Xrn]`. | |
-| `arm64 asr1` | 226 | Gives the bytes of `ASR Xrd, Xrn, #1`. | |
-| `arm64 lsl1` | 245 | Gives the bytes of `LSL Xrd, Xrn, #1`. | |
-| `arm64 orr1` | 248 | Gives the bytes of `ORR Xrd, Xrn, #1`. | |
-| `arm64 cmp reg` | 229 | Gives the bytes of `CMP Xrn, Xrm`. | |
-| `arm64 cset eq` | 232 | Gives the bytes of `CSET Xrd, EQ`. | |
-| `arm64 cset ne` | 272 | Gives the bytes of `CSET Xrd, NE`. | |
-| `arm64 rt entry` | 79 | Gives the 8 bytes of the slot of an entry of the jump table, by the entry's name (any other name: `RET ; NOP`). The slots of `start`, `init_frame`, `tco_copy`, the matches (21-26, 31), `bin_op`, `index`, `index_set`, `call_indirect1`, `call_indirect2` and `builtin` branch to a routine from 0x4011C0; the others run in the slot. See the table below. | The branch targets are fixed addresses and must agree with the order and sizes of the routines in `build arm64 rt kernel`; the address of the slot itself comes from `rt slot vaddr`. Up to 1.1.36 `arm64 rt slot`, by number. |
-| `arm64 rt stub table` | 196 | Gives the 448 bytes of the jump table: slots 0 to `rt slot count` - 1, each from `arm64 rt entry` of the name of the slot. | |
-| `arm64 rt start code` | 210 | Gives the 40 bytes of `_start` at 0x4011C0: load the address of main from 0x400080, `x0` = `sp`, `BLR x10`, then `exit_group(0)` (`x8` = 94, `SVC #0`). | Fixed address 0x400080 (page 0 table, `elf64.ridgun`). |
-| `arm64 rt init frame` | 216 | Gives the 28 bytes of `rg_init_frame` at 0x4011E8: copies `x2` arguments from `[x1]` into `[x0]`. | 7 words; the comment describes the copy only. |
-| `arm64 rt tco copy` | 222 | Gives the 28 bytes of `rg_tco_copy` at 0x401204: copies `x2` arguments from `[x0 + x1*8]` into `[x0]`. | |
-| `arm64 rt match int` | 236 | Gives the 16 bytes of `rg_match_int` at 0x401220: `ASR X0, X0, #1 ; CMP X0, X1 ; CSET X0, EQ ; RET`. | |
-| `arm64 rt match bool` | 241 | Gives the 16 bytes of `rg_match_bool` at 0x401230: `UBFX X0, X0, #1, #1 ; CMP X0, X1 ; CSET X0, EQ ; RET`. | |
-| `arm64 rt binop` | 253 | Gives the 48 bytes of `rg_bin_op` at 0x401240: untag both operands (`[x1]` and `x2`), dispatch to ADD, SUB or MUL, tag the result. | Three integer operations only (comment). |
-| `arm64 rt pal dispatch` | 258 | Gives the 92 bytes of `rg_call_builtin` / PAL dispatch at 0x401270: three tests on `x0`, each followed by a short path (two of them make a system call, `x8` = 172 and `x8` = 57, and tag the result; one loads `[x1]` and stores zero there); any other id gives 0. | unclear: the comment does not say which builtin ids the three tests match; the compare words are fixed numbers. |
-| `arm64 rt match ptr eq` | 263 | Gives the 12 bytes at 0x4012CC used by slots 22, 23 and 31: `CMP X0, X1 ; CSET X0, EQ ; RET`. | `rg_match_real`, `rg_match_str` and `rg_match_adt` compare two addresses only. |
-| `arm64 rt match empty` | 268 | Gives the 12 bytes of `rg_match_empty` at 0x4012D8: `CMP X0, XZR ; CSET X0, EQ ; RET`. | |
-| `arm64 rt match nonempty` | 276 | Gives the 12 bytes of `rg_match_nonempty` at 0x4012E4: `CMP X0, XZR ; CSET X0, NE ; RET`. | |
-| `arm64 rt index get` | 281 | Gives the 20 bytes of `rg_index_get` at 0x4012F0: `LDR X9, [X0] ; LDR X10, [X1] ; ASR X10, X10, #1 ; LDR X0, [X9, X10, LSL #3] ; RET`. | One index, no bounds check. |
-| `arm64 rt index set` | 286 | Gives the 20 bytes of `rg_index_set` at 0x401304: the same with `STR X3, [X9, X10, LSL #3]`. | |
-| `arm64 rt call indirect1` | 291 | Gives the code of `rg_call_indirect1` at 0x401318: `x9` = 0x400088, `LDR X10, [X9]`, `BR X10` (jumps to the spawn function of the page 0 table). | The comment says 5 words = 20 bytes; the code is 6 words = 24 bytes (`arm64 mov imm64` is 4 words). |
-| `arm64 rt call indirect2` | 296 | Gives the code of `rg_call_indirect2`: `x9` = 0x400090, `LDR X10, [X9]`, `BR X10` (jumps to the call2 function of the page 0 table). | The comment says it is at 0x40132C; see `arm64 rt slot`. |
-| `build arm64 rt kernel` | 300 | Gives the runtime bytes: the jump table, then the routines in this order: start, slot 1, slot 3, slot 21, slot 24, slot 37, slot 55, slots 22/23/31, slot 25, slot 26, slot 38, slot 39, slot 53, slot 54. | The order fixes the addresses that `arm64 rt slot` branches to. |
+| `nop` | 45 | Gives the bytes of `NOP`. | |
+| `ret` | 86 | Gives the bytes of `RET`. | |
+| `svc0` | 220 | Gives the bytes of `SVC #0` (system call). | |
+| `blr` | 223 | Gives the bytes of `BLR Xrn`. | |
+| `ldr base` | 89 | Gives the bytes of `LDR Xrt, [Xrn]`. | |
+| `str base` | 92 | Gives the bytes of `STR Xrt, [Xrn]`. | |
+| `asr1` | 246 | Gives the bytes of `ASR Xrd, Xrn, #1`. | |
+| `lsl1` | 265 | Gives the bytes of `LSL Xrd, Xrn, #1`. | |
+| `orr1` | 268 | Gives the bytes of `ORR Xrd, Xrn, #1`. | |
+| `cmp reg` | 249 | Gives the bytes of `CMP Xrn, Xrm`. | |
+| `cset eq` | 252 | Gives the bytes of `CSET Xrd, EQ`. | |
+| `cset ne` | 292 | Gives the bytes of `CSET Xrd, NE`. | |
+| `rt entry` | 96 | Gives the 8 bytes of the slot of an entry of the jump table, by the entry's name (any other name: `RET ; NOP`). The slots of `start`, `init_frame`, `tco_copy`, the matches (21-26, 31), `bin_op`, `index`, `index_set`, `call_indirect1`, `call_indirect2` and `builtin` branch to a routine from 0x4011C0; the others run in the slot. See the table below. | The branch targets are fixed addresses and must agree with the order and sizes of the routines in `build arm64 rt kernel`; the address of the slot itself comes from `rt slot vaddr`. Up to 1.1.36 `arm64 rt slot`, by number. |
+| `rt stub table` | 213 | Gives the 448 bytes of the jump table: slots 0 to `rt slot count` - 1, each from `rt entry` of the name of the slot. | |
+| `rt start code` | 230 | Gives the 40 bytes of `_start` at 0x4011C0: load the address of main from 0x400080, `x0` = `sp`, `BLR x10`, then `exit_group(0)` (`x8` = 94, `SVC #0`). | Fixed address 0x400080 (page 0 table, `elf64.ridgun`). |
+| `rt init frame` | 236 | Gives the 28 bytes of `rg_init_frame` at 0x4011E8: copies `x2` arguments from `[x1]` into `[x0]`. | 7 words; the comment describes the copy only. |
+| `rt tco copy` | 242 | Gives the 28 bytes of `rg_tco_copy` at 0x401204: copies `x2` arguments from `[x0 + x1*8]` into `[x0]`. | |
+| `rt match int` | 256 | Gives the 16 bytes of `rg_match_int` at 0x401220: `ASR X0, X0, #1 ; CMP X0, X1 ; CSET X0, EQ ; RET`. | |
+| `rt match bool` | 261 | Gives the 16 bytes of `rg_match_bool` at 0x401230: `UBFX X0, X0, #1, #1 ; CMP X0, X1 ; CSET X0, EQ ; RET`. | |
+| `rt binop` | 273 | Gives the 48 bytes of `rg_bin_op` at 0x401240: untag both operands (`[x1]` and `x2`), dispatch to ADD, SUB or MUL, tag the result. | Three integer operations only (comment). |
+| `rt pal dispatch` | 278 | Gives the 92 bytes of `rg_call_builtin` / PAL dispatch at 0x401270: three tests on `x0`, each followed by a short path (two of them make a system call, `x8` = 172 and `x8` = 57, and tag the result; one loads `[x1]` and stores zero there); any other id gives 0. | unclear: the comment does not say which builtin ids the three tests match; the compare words are fixed numbers. |
+| `rt match ptr eq` | 283 | Gives the 12 bytes at 0x4012CC used by slots 22, 23 and 31: `CMP X0, X1 ; CSET X0, EQ ; RET`. | `rg_match_real`, `rg_match_str` and `rg_match_adt` compare two addresses only. |
+| `rt match empty` | 288 | Gives the 12 bytes of `rg_match_empty` at 0x4012D8: `CMP X0, XZR ; CSET X0, EQ ; RET`. | |
+| `rt match nonempty` | 296 | Gives the 12 bytes of `rg_match_nonempty` at 0x4012E4: `CMP X0, XZR ; CSET X0, NE ; RET`. | |
+| `rt index get` | 301 | Gives the 20 bytes of `rg_index_get` at 0x4012F0: `LDR X9, [X0] ; LDR X10, [X1] ; ASR X10, X10, #1 ; LDR X0, [X9, X10, LSL #3] ; RET`. | One index, no bounds check. |
+| `rt index set` | 306 | Gives the 20 bytes of `rg_index_set` at 0x401304: the same with `STR X3, [X9, X10, LSL #3]`. | |
+| `rt call indirect1` | 311 | Gives the code of `rg_call_indirect1` at 0x401318: `x9` = 0x400088, `LDR X10, [X9]`, `BR X10` (jumps to the spawn function of the page 0 table). | The comment says 5 words = 20 bytes; the code is 6 words = 24 bytes (`mov imm64` is 4 words). |
+| `rt call indirect2` | 316 | Gives the code of `rg_call_indirect2`: `x9` = 0x400090, `LDR X10, [X9]`, `BR X10` (jumps to the call2 function of the page 0 table). | The comment says it is at 0x40132C; see `arm64 rt slot`. |
+| `build arm64 rt kernel` | 320 | Gives the runtime bytes: the jump table, then the routines in this order: start, slot 1, slot 3, slot 21, slot 24, slot 37, slot 55, slots 22/23/31, slot 25, slot 26, slot 38, slot 39, slot 53, slot 54. | The order fixes the addresses that `arm64 rt slot` branches to. |
 
-### `arm64 rt entry`: the 56 slots
+### `rt entry`: the 56 slots
 
 | Slot | Name in the comment | Code |
 |---|---|---|

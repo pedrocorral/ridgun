@@ -736,7 +736,7 @@ fn :: old expr Old Here NExpr Lifted => RExpr Lifted
         | NRef c => ctor given o c lf
         | NCall c args => old call o h c args lf
         | NApply f args => old apply o h f args lf
-        | NLambda ps b => (alternatives taken h ps b) ->
+        | NLambda ps b => (arms taken h ps b) ->
           | Some arms => old alternatives o h b (list len ps) arms lf
           | Nothing => old lambda o h ps b lf
         | NLet _ _ _ => old block o h e [] lf
@@ -1338,11 +1338,11 @@ fn :: values given [NExpr] => Maybe [Int]
 -- Alternatives in parentheses (`(| p => r ...)`): stage 4 makes them a lambda of locals no source
 -- writes whose body is the match of those locals in order; the old tree holds them as one function,
 -- the alternatives its clauses. A lambda whose parameters are written is a lambda.
-fn :: alternatives taken Here [NPat] NExpr => Maybe [NArm]
-      alternatives taken h ps (NExpr _ _ (NMatch vs arms)) =  (made locals h ps [], values given vs) ->
+fn :: arms taken Here [NPat] NExpr => Maybe [NArm]
+      arms taken h ps (NExpr _ _ (NMatch vs arms)) =  (made locals h ps [], values given vs) ->
         | (Some ks, Some gs) and ks == gs and (list len ks) == (list len ps) => Some arms
         | otherwise => Nothing
-      alternatives taken _ _ _ =  Nothing
+      arms taken _ _ _ =  Nothing
 
 -- One more local onto those a tuple gives so far; a part that is not a local ends them.
 fn :: local of var (Maybe [Int]) NExpr => Maybe [Int]
