@@ -333,6 +333,28 @@ fn :: dotted pieces SExpr => Maybe [String]
         | (_, Some w) => pieces of path (word parts w)
         | otherwise => Nothing
 
+-- The word of the tensor of a subscript.
+fn :: sub head SExpr => Maybe String
+      sub head (SExpr _ (SWord h)) =  Some h
+      sub head (SExpr _ (SName h)) =  Some h
+      sub head _ =  Nothing
+
+-- The whole spelling of a subscript of letters (`a_ij`); none for a group of places.
+fn :: sub full SExpr SubWritten => Maybe String
+      sub full t (SubLetters ls) =  (sub head t) ->
+        | Some h => Some (h + "_" + (str join ls ""))
+        | Nothing => Nothing
+      sub full _ (SubPlaces _) =  Nothing
+
+-- A subscript of letters where a name stands, the name a `->` binds or a word of the row of a
+-- clause, is the word of its whole spelling (`-> sum_sq`, `page_default_size =`): a place that
+-- names reads no element (FR-COMP-031 point 16: a left side without an index gives a name).
+fn :: named whole SExpr => SExpr
+      named whole (SExpr at (SSub t w)) =  (sub full t w) ->
+        | Some full => SExpr at (SWord full)
+        | Nothing => SExpr at (SSub t w)
+      named whole e =  e
+
 fn :: word spelled SExpr => Maybe String
       word spelled (SExpr _ (SWord w)) =  Some w
       word spelled _ =  Nothing
@@ -493,10 +515,10 @@ fn :: pipe form [RowPiece] Locals Trie => PipeForm
       pipe form _ _ _ =  Into
 
 fn :: one after pipe SExpr Locals Trie => PipeForm
-      one after pipe e ls t =  (arms written e, unit written e, word item e ls) ->
+      one after pipe e ls t =  (arms written e, unit written e, word item (named whole e) ls) ->
         | (Some arms, _, _) => Alternatives arms
         | (_, True, _) => Drop
-        | (_, _, Some (Bare w local)) => word after pipe e w local t
+        | (_, _, Some (Bare w local)) => word after pipe (named whole e) w local t
         | otherwise => Into
 
 fn :: word after pipe SExpr String Bool Trie => PipeForm
@@ -800,7 +822,7 @@ fn :: head from [Slot] [SExpr] (KeyMap Int String) String Span [SExpr] => Out [S
         | otherwise => hole taken (Hole:ss) [e] marks t at acc
       head from (Hole:ss) (e:es) marks t at acc =  hole taken ss (e:es) marks t at acc
       head from (Rest:ss) (e:es) marks t at acc =  hole taken ss (e:es) marks t at acc
-      head from ((Word w):ss) (e:es) marks t at acc =  (word of item e marks) ->
+      head from ((Word w):ss) (e:es) marks t at acc =  (word of item (named whole e) marks) ->
         | Some x and x == w => head from ss es marks t at acc
         | otherwise => faults [error at ErrSyntax (sx_at e) "" "the template '{t}' has the word '{w}' here: a clause writes the words of its template in their places"] (list reverse acc)
 

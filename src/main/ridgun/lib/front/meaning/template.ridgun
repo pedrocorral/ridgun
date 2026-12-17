@@ -344,6 +344,12 @@ fn :: names whole Trie [String] => Bool
         | Some n => ends after holes t n
         | Nothing => False
 
+-- Whether the scope sees a name that is these words alone, with no hole.
+fn :: names alone Trie [String] => Bool
+      names alone t ws =  (path end (trie_templates t) names root (ws map (w => Word w))) ->
+        | Some n => sees end t (TrieEnd n False)
+        | Nothing => False
+
 fn :: ends after holes Trie Int => Bool
       ends after holes t n =
         node = node of (trie_templates t) n

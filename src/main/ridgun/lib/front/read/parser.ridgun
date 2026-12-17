@@ -164,7 +164,7 @@ fn :: signature item Cursor SigKind => Parsed SItem
       signature item p kind =
         from = hand span p
         before = said count p
-        slots = many (after kind word p) can start slot slot
+        slots = many (after kind word p) (can start slot) (slot)
         arrow = expect (rest slots) (q => at mark q MArrow) "`=>` and the type of the result" before
         | got arrow =>
           result = result types (rest arrow)
@@ -177,7 +177,7 @@ fn :: signature item Cursor SigKind => Parsed SItem
 -- end of the line, or a token that starts no type), and the signature goes on with its part.
 fn :: result types Cursor => Parsed [SType]
       result types p =
-        ts = many p can start type type atom
+        ts = many p (can start type) (type atom)
         | (got ts) == [] => Parsed [] (rest (recover with (rest ts) (starts nothing (rest ts) "a type")))
         | otherwise => ts
 
@@ -395,7 +395,7 @@ fn :: type part Cursor => Parsed SPart
       type part p =  (in hand p) ->
         | Some t and field begins p => field part p (tok_span t)
         | Some t and (type start p) == TNamed =>
-          tys = many (take p) can start type type atom
+          tys = many (take p) (can start type) (type atom)
           Parsed (SVariant (taken since (rest tys) (tok_span t)) (spelling p t) (got tys)) (rest tys)
         | otherwise =>
           r = recover p "a variant of a type"
@@ -416,7 +416,7 @@ fn :: field part Cursor Span => Parsed SPart
         named = take (rest words)
         colon = at mark named MColon
         typed = after colon named colon
-        tys = many typed can start type type atom
+        tys = many typed (can start type) (type atom)
         Parsed (SField (taken since (rest tys) from) (got words) name colon (got tys)) (rest tys)
 
 fn :: after colon Cursor Bool => Cursor
@@ -483,7 +483,7 @@ fn :: type core Cursor => Parsed SType
             Parsed (SType (taken since closed from) (list type of (got parts))) closed
           | TParen and next is p (k => k == TCloseParen) => Parsed (SType (taken since (take (take p)) from) (SGroupOf [])) (take (take p))
           | TParen and next at mark p MArrow =>
-            result = many (take (take p)) can start type type atom
+            result = many (take (take p)) (can start type) (type atom)
             closed = closer of (rest result) TCloseParen "`)`" before
             Parsed (SType (taken since closed from) (SFunOf [] (got result))) closed
           | TParen => paren type (take p) from
@@ -508,7 +508,7 @@ fn :: shape form Cursor => Parsed SShape
         before = said count p
         inside = take (take p)
         | can start type inside =>
-          elem = many inside can start type type atom
+          elem = many inside (can start type) (type atom)
           sizes = shape sizes (rest elem)
           closed = closer of (rest sizes) TCloseBracket "`]`" before
           Parsed (SShape (hand text p) (got elem) (got sizes)) closed
@@ -542,7 +542,7 @@ fn :: type group parts Cursor => Parsed [[SType]]
 
 fn :: type seq Cursor => Parsed [SType]
       type seq p =
-        | can start type p => many p can start type type atom
+        | can start type p => many p (can start type) (type atom)
         | otherwise =>
           from = hand span p
           r = recover p "a type"
@@ -564,7 +564,7 @@ fn :: paren type Cursor Span => Parsed SType
         before = said count p
         parts = type group parts p
         | at mark (rest parts) MArrow =>
-          result = many (take (rest parts)) can start type type atom
+          result = many (take (rest parts)) (can start type) (type atom)
           closed = closer of (rest result) TCloseParen "`)`" before
           Parsed (SType (taken since closed from) (SFunOf (empty parameters (flat (got parts))) (got result))) (no parameters said (flat (got parts)) closed)
         | otherwise =>
@@ -645,7 +645,7 @@ fn :: agent form Cursor => Parsed SExpr
       agent form p =
         from = hand span p
         k = agent kind at (take p)
-        xs = many (after kind words k (take p)) operand start atom
+        xs = many (after kind words k (take p)) (operand start) (atom)
         opts = agent options k (rest xs)
         Parsed (SExpr (taken since (rest opts) from) (SAgent k (got xs) (got opts))) (rest opts)
 
@@ -673,7 +673,7 @@ fn :: agent option ahead Cursor => Bool
 fn :: agent option Cursor => Parsed SSinkOption
       agent option p =
         from = hand span p
-        words = many p operand start atom
+        words = many p (operand start) (atom)
         o = agent option of (taken since (rest words) from) (got words)
         Parsed o (agent option noted (rest words) o)
 
@@ -1031,11 +1031,11 @@ fn :: braced Cursor => Parsed SExpr
         before = said count p
         inside = take p
         | at mark inside MBar =>
-          arms = many inside can start arm arm
+          arms = many inside (can start arm) (arm)
           closed = closer of (rest arms) TClose "the end of the options" before
           Parsed (SExpr (taken since closed from) (SArms (got arms))) closed
         | at mark inside MBars =>
-          lines = many inside can start par line par line
+          lines = many inside (can start par line) (par line)
           closed = closer of (rest lines) TClose "the end of the lines of `||`" before
           Parsed (SExpr (taken since closed from) (SPar (got lines))) closed
         | otherwise =>

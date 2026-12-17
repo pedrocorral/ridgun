@@ -708,6 +708,17 @@ fn :: e43 => Int
 -- that both take every item stay an ambiguity.
 -- An instruction of the processor is a name of the registry: `cpu`, its name and a hole for each of
 -- its operands (FR-COMP-034 point 11); a name the table has not is no name of the scope.
+-- A word spelled as a subscript where a name stands is the name of its whole spelling: the name a
+-- `->` binds, in a block and in a line of `||`, and the word of the row of a clause (FR-COMP-031
+-- point 16: a left side without an index gives a name).
+fn :: e51 => Int
+      e51 =
+        a = same text (probe diags "fn :: calc Int Int => Int\n      calc x y =\n        || x * x -> a\n        || a + y -> sum_sq\n        sum_sq\n") "" "e51 the name a line of `||` binds"
+        b = same text (probe diags "fn :: total Int Bool => Int\n      total a b =  a\nfn :: probe Int => Int\n      probe x =\n        total x True -> final_total\n        final_total + x\n") "" "e51 the name a `->` binds at the end of a line"
+        c = same text (probe diags "fn :: page_default_size => Int\n      page_default_size =  25\nfn :: probe => Int\n      probe =  page_default_size + 1\n") "" "e51 the word of the row of a clause"
+        d = same text (probe diags "fn :: first word String => String\n      first word s =  s\nfn :: two Int => Int Int\n      two x =  (x, x)\nfn :: probe Int => [Int]\n      probe x =\n        first_ty, rest2 = two x\n        [first_ty, rest2]\n") "" "e51 a name of a tuple whose first word begins a name of more words"
+        a + b + c + d
+
 fn :: e50 => Int
       e50 =
         a = same text (probe diags "arch :: mix Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]\n        mix a b =  a xor b\n        mix a b on x64 =  group as u8 (cpu aesenc (group as u64 a) (group as u64 b))\n") "" "e50 an instruction of two operands"
@@ -949,6 +960,6 @@ fn :: main => ()
         | (_:"text":n:_) => echo (text of codes (str to int n))
         | (_:n:_) => echo (chain calls (str to int n))
         | otherwise =>
-          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50
+          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51
           | fails == 0 => echo "[PASS] test reader compose"
           | otherwise => echo "[FAIL] test reader compose: {fails}"

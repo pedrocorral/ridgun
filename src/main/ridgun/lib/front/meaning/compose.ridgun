@@ -486,11 +486,6 @@ fn :: sub tensor word SExpr => String
       sub tensor word _ =  "?"
 
 -- The word of a tensor before its subscript: a word, or a name with a capital (`M_ij`).
-fn :: sub head SExpr => Maybe String
-      sub head (SExpr _ (SWord h)) =  Some h
-      sub head (SExpr _ (SName h)) =  Some h
-      sub head _ =  Nothing
-
 -- A tensor and its axes (04: the tensor and its index list; the answer of the design of 2026-12-16,
 -- ASSUMPTIONS A100).
 type Axed = axed_tensor: NExpr, axed_axes: [NAxis]
@@ -510,17 +505,15 @@ fn :: sub as name SExpr SubWritten Env => Maybe String
         | (Some full, Some h) => named subscript full h env
         | otherwise => Nothing
 
--- The whole spelling of a subscript of letters (`a_ij`); none for a group of places.
-fn :: sub full SExpr SubWritten => Maybe String
-      sub full t (SubLetters ls) =  (sub head t) ->
-        | Some h => Some (h + "_" + (str join ls ""))
-        | Nothing => Nothing
-      sub full _ (SubPlaces _) =  Nothing
-
 fn :: named subscript String String Env => Maybe String
       named subscript full h env =
-        | (in scope full env) or not (in scope h env) => Some full
+        | (in scope full env) or not (tensor in scope h env) => Some full
         | otherwise => Nothing
+
+-- A tensor of the scope by its word (FR-COMP-031 point 16, "a tensor in scope"): a local, or a name
+-- that is that word alone; a name of more words that begins with it (`first word _`) is none.
+fn :: tensor in scope String Env => Bool
+      tensor in scope w env =  (has local (env_locals env) w) or (names alone (env_trie env) [w])
 
 fn :: in scope String Env => Bool
       in scope w env =  (has local (env_locals env) w) or (names a word (env_trie env) w)

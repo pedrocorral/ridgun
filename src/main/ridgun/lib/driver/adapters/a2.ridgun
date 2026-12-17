@@ -1126,13 +1126,14 @@ fn :: axes lettered [NAxis] String => Maybe String
       axes lettered ((AxisKept (Some k) Nothing):axes) ls =  axes lettered axes (ls + (char from code k))
       axes lettered _ _ =  Nothing
 
--- The name the old reader gave a read of elements: for one letter the spelling of the reading of
--- names (`one letter spelled`), for more the name written (`a_ij`), as the old fusion reads them
--- (`one letter sub`, `is subscript ident`).
+-- The name the old reader gave a read of elements: the name written when the old reader keeps it
+-- (`a_ij`, `V_p`: `is subscript ident`), else for one letter the spelling of the reading of names
+-- (`one letter spelled`), as the old fusion reads them (`one letter sub`).
 fn :: subscript name String String => String
       subscript name w ls =
-        | (str len ls) == 1 => one letter spelled w ls
-        | otherwise => w + "_" + ls
+        written = w + "_" + ls
+        | (is subscript ident written) or (str len ls) != 1 => written
+        | otherwise => one letter spelled w ls
 
 -- A row or a column of a matrix at an index (`m_(r,)`, `m_(,c)`).
 type TensorLine = RowAt NExpr | ColumnAt NExpr
