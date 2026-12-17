@@ -49,7 +49,7 @@ fn :: main => ()
         n = 7
         c = (x y z => x + y + z + n)
         echo (c 1 2 3)
-        show pair (twice adder adder3)
+        show pair (twice (adder) (adder3))
         h = Holder "x" (adder)
         g = handler
         echo (g h 1 2)

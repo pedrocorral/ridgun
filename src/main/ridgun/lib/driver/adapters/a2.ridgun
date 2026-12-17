@@ -561,10 +561,13 @@ fn :: old variants Old [Sym] [RVariant] => [RVariant]
           old variants o cs ([old variant o c (old decl name d) ts] :: acc)
         | otherwise => old variants o cs acc
 
--- A constructor that is a member of the union (FR-COMP-005 point 4) is that member's type; any
+-- A constructor that is a member of the union (FR-COMP-005 point 4) is that member's type, but a
+-- member that is a primitive type (`type Prim = Int | Bool`), which the old tree holds as the
+-- constructor of that name with one value of the type (the old parser's `norm variant args`); any
 -- other, its name and the types it holds.
 fn :: old variant Old Sym String [RType] => RVariant
       old variant o (Sym k) w ts =  (key map has (old_members o) k, ts) ->
+        | (True, (t:[])) and is prim type w => TypeVariant w [t]
         | (True, (t:[])) => TypeMember t
         | otherwise => TypeVariant w ts
 

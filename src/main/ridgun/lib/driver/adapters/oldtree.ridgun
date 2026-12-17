@@ -10,6 +10,7 @@
 module :: oldtree
 
 import common.ast
+import common.names
 
 -- The text of a program: its functions in their order, its types, then its faults; one line each.
 -- The pieces are put in front of a list and joined once, so the print is linear in the tree.
@@ -106,7 +107,7 @@ fn :: tree pats [RPattern] => String
 fn :: tree expr [String] RExpr => [String]
       tree expr acc (EInt n) =  ["{n}"] :: acc
       tree expr acc (EReal r) =  [r] :: acc
-      tree expr acc (EStr s) =  ["\"" + s + "\""] :: acc
+      tree expr acc (EStr s) =  ["\"" + (text as written s) + "\""] :: acc
       tree expr acc (EStrInterp es) =  tree node acc "interp" es
       tree expr acc (EBool True) =  ["True"] :: acc
       tree expr acc (EBool False) =  ["False"] :: acc
@@ -228,3 +229,24 @@ fn :: tree form RForm => String
 fn :: tree flag Bool => String
       tree flag True =  "in place"
       tree flag False =  "new"
+
+-- A text as its literal writes it: a line break, a carriage return, a tab, a double quote and a
+-- backslash each a backslash and a letter, so that a row of the tree stays one line; every other
+-- byte as it is. The runs between them are copied whole and joined by halves.
+fn :: text as written String => String
+      text as written s =  join str tree (written pieces s 0 0 (str len s) [])
+
+fn :: written pieces String Int Int Int [String] => [String]
+      written pieces s from i n acc =
+        | i >= n => list reverse ([str slice s from n] :: acc)
+        | otherwise => (written escape (str char at s i)) ->
+          | Some e => written pieces s (i + 1) (i + 1) n ([e] :: ([str slice s from i] :: acc))
+          | Nothing => written pieces s from (i + 1) n acc
+
+fn :: written escape Int => Maybe String
+      written escape 10 =  Some "\\n"
+      written escape 13 =  Some "\\r"
+      written escape 9 =  Some "\\t"
+      written escape 34 =  Some "\\\""
+      written escape 92 =  Some "\\\\"
+      written escape _ =  Nothing

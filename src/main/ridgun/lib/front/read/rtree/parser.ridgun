@@ -2128,11 +2128,6 @@ fn :: line has fat arrow [RToken] => Bool
       line has fat arrow (TokPipe:_) = False
       line has fat arrow ts = line has fat arrow depth ts 0
 
-fn :: wrap subscript let rhs (RExpr, [RToken]) => RExpr [RToken]
-      wrap subscript let rhs res               =  res ->
-        | ((EVar rhs_v), rest) and is subscript ident rhs_v => (EForm FTensorClone [EVar (extract fst str (split subscript rhs_v))], rest)
-        | otherwise => res
-
 fn :: finish let stmt String (RExpr, [RToken]) => [RStmt] [RToken]
       finish let stmt v      (e, rest)         =
         more = parse block stmts safe rest
@@ -2290,13 +2285,7 @@ fn :: parse block idx assign String [RToken] ([RExpr], [RToken]) => [RStmt] [RTo
         finish expr stmt (parse expr ([TokIdent name] :: orig_rest))
 
 fn :: parse block line ident String [RToken] => [RStmt] [RToken]
-      parse block line ident name (TokEquals:rest) =
-        | is subscript ident name =>
-          e_res = wrap subscript let rhs (parse let rhs rest)
-          finish mut stmt (extract fst str (split subscript name)) e_res
-        | otherwise =>
-          e_res = parse let rhs rest
-          finish let stmt name e_res
+      parse block line ident name (TokEquals:rest) =  finish let stmt name (parse let rhs rest)
       parse block line ident name rest =  rest ->
         | TokComma:rest4 and line has equals rest4 => parse tuple destructure stmt name (collect ident lhs list rest4 [name]) rest4
         | TokLParen:rest3 and (is trailing underscore ident name) and (line has equals rest3) =>

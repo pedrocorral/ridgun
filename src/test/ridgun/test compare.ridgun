@@ -187,6 +187,13 @@ fn :: one file String => RgWorld
         rg world (p => key map find m (normal path p)) (x => []) "/p" "/home/u" Nothing
 
 -- The source read both ways gives one tree, and that tree is not empty.
+fn :: same text String String String => Int
+      same text got want what =
+        | got == want => 0
+        | otherwise =>
+          echo "[FAIL] {what}: got '{got}', want '{want}'"
+          1
+
 fn :: both ways String String => Int
       both ways src what =
         w = one file src
@@ -231,4 +238,7 @@ fn :: golden => Int
         fe = both ways "type Seat = Seat String Int\nfn :: main => ()\n      main =\n        a = Tensor[Int * 3] with 7\n        m = Tensor[Real * 2 * 2] with 1.5\n        s = Tensor[Seat * 2] with Seat \"ana\" 1\n        echo (tensor to list a)\n" "a tensor made with the value of every element, of numbers and of a type of the program"
         ff = both ways "type Box = Box Int\nfn :: seed => Tensor[Int * 3]\n      seed =  Tensor[Int * 3] with 2\nfn :: grow Int V => Tensor[V]\n      grow n v =  Tensor[V * n] with v\nfn :: size Tensor => Int\n      size t =  3\nfn :: main => ()\n      main =\n        a = Tensor[Int * 3] with 1\n        b = a_i + seed_i\n        echo ([1, 2] map Box)\n" "a function of no parameters read along a letter is called; a variable of the signature in the body keeps its name; a tensor with no element type; a constructor with fields given as a value is a function"
         fg = both ways "fn :: widen Tensor[U32 * 3] Tensor[U8 * 3] => ()\n      widen g h =\n        g_i = g_i + (h_i as U32)\n        ()\nfn :: low Int Int => Int\n      low a b =  a * b as U16 + (a as U8)\nfn :: main => ()\n      main =  echo (low 3 4)\n" "fg: a value at a width, element-wise and on an Int, joined at the level of the products"
-        a + b + c + d + e + f + g + h + i + j + k + l + m + n + o + q + r + s + t + u + v + w + x + y + z + fa + fb + fc + fd + fe + ff + fg
+        fh = both ways "type Prim = Int | Bool | String | Other Int\ntype Pair = left: Int, right: Int\ntype Held = Prim | Pair\nfn :: kind Prim => String\n      kind (Int n) =  \"int {n}\"\n      kind (Bool b) =  \"bool {b}\"\n      kind (String s) =  s\n      kind (Other n) =  \"other {n}\"\nfn :: main => ()\n      main =  echo (kind (Int 7)) (kind (Other 4))\n" "members of a union: a primitive type is the constructor of its name with one value of it, a type of the program is a member"
+        fi = both ways "fn :: main => ()\n      main =\n        echo \"two\\nlines\\t\\\"quoted\\\" \\\\ end\"\n" "a text with a line break, a tab, quotes and a backslash: both trees write it as its literal, on one line"
+        fj = same text (tree text (graph program placed (load program (one file "fn :: main => ()\n      main =  echo \"a\\nb\"\n") "main.ridgun"))) "fn main () => ()\n  case () = (echo \"a\\nb\")\n" "the line break of a text is written as a backslash and n"
+        a + b + c + d + e + f + g + h + i + j + k + l + m + n + o + q + r + s + t + u + v + w + x + y + z + fa + fb + fc + fd + fe + ff + fg + fh + fi + fj

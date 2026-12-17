@@ -25,7 +25,7 @@ fn :: main => ()
       main =
         echo (weight (1, 2))
         echo (scale 3 4)
-        echo (use double (4, 6))
+        echo (use (double) (4, 6))
         f = weight
         echo (f (1, 2))
-        echo (use weight (3, 4))
+        echo (use (weight) (3, 4))

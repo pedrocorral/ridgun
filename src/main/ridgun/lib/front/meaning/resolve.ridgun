@@ -3121,12 +3121,6 @@ fn :: rd pipe binds String (KeyMap String Bool) RModCtx => Bool
           | [] => True
           | otherwise => False
 
--- The statement a binding pipe is: `v = e`; `c_i` writes the elements of `c` (`wrap subscript let rhs`).
-fn :: pipe binding String RExpr => RStmt
-      pipe binding v e =
-        | is subscript ident v => StmtMut (extract fst str (split subscript v)) (extract fst expr (wrap subscript let rhs (e, [])))
-        | otherwise => StmtLet v e
-
 fn :: rewrite stmt list [RStmt] String (KeyMap String Bool) RModCtx RAliasTable [RModAlias] [RModAlias] [RModAlias] => [RStmt]
       rewrite stmt list [] _ _ _ _ _ _ _ = []
       rewrite stmt list ((StmtLet v e):ss) cur_mod locals special_ff aliases ctor_map fn_map field_map =
@@ -3138,7 +3132,7 @@ fn :: rewrite stmt list [RStmt] String (KeyMap String Bool) RModCtx RAliasTable 
       rewrite stmt list ((StmtExpr e):ss) cur_mod locals special_ff aliases ctor_map fn_map field_map =  e ->
         | EForm FPipe (left_e:((EVar v):[])) and rd pipe binds v locals special_ff =>
           l1 = rewrite expr left_e cur_mod locals special_ff aliases ctor_map fn_map field_map
-          [pipe binding v l1] :: (rewrite stmt list ss cur_mod (name set add locals v) special_ff aliases ctor_map fn_map field_map)
+          [StmtLet v l1] :: (rewrite stmt list ss cur_mod (name set add locals v) special_ff aliases ctor_map fn_map field_map)
         | otherwise =>
           [StmtExpr (rewrite expr e cur_mod locals special_ff aliases ctor_map fn_map field_map)] :: (rewrite stmt list ss cur_mod locals special_ff aliases ctor_map fn_map field_map)
       rewrite stmt list ((StmtIndexAssign t idxs e):ss) cur_mod locals special_ff aliases ctor_map fn_map field_map =

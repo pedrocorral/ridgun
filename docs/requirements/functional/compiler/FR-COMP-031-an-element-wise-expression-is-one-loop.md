@@ -297,3 +297,6 @@ columns, images, hashes and counting.
   numbers of 64 bits: no build the LLVM way, wrong elements the others); AC-37 in 1.0.95 (1.0.85 to
   1.0.94: `8 10 20 21` for `8 10 12 14` the LLVM way, another result the others).
 - 2026-12-13: restated as behaviour (ADR-0048); versions and faults moved here.
+- 1.1.68.138: a left side with two to four subscripts (`m_ij = e`) takes the rule of point 16 as one
+  subscript does: before, the old reader bound the base again, so a second name kept the old
+  elements (FINDINGS E211; `tests/cases/tensors/a_write_of_every_element_of_a_matrix_is_seen_by_every_holder.ridgun`).

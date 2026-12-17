@@ -161,11 +161,13 @@ def ctor_worded(line, ctors):
 
 
 def functions(lines):
-    """The functions of a tree, by name, each with its lines, in order."""
+    """The functions of a tree, by name, each with its lines, in order. A type, a fault and the
+    status of the run (`rc=`, which tests/runtime/run-compare.sh writes after the tree) belong to
+    no function."""
     out, name, body = [], None, []
     for line in lines:
         m = FN.match(line)
-        if m or line.startswith('type ') or line.startswith('(fault '):
+        if m or line.startswith('type ') or line.startswith('(fault ') or line.startswith('rc='):
             if name is not None:
                 out.append((name, body))
             name, body = (m.group(1), [line]) if m else (None, [])
@@ -198,12 +200,9 @@ def unreached_dropped(old, new):
 
 
 def blank_ended(lines):
-    """The lines without the blank lines at their end, which belong to no function: the last
-    function of a tree may be one the old tree keeps and the comparison takes out."""
-    out = list(lines)
-    while out and out[-1] == '':
-        out.pop()
-    return out
+    """The lines without the blank ones, which are no fact of a tree: a function the old tree keeps
+    and the comparison takes out takes the blank line after it, wherever it stands."""
+    return [line for line in lines if line != '']
 
 
 def main():
