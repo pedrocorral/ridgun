@@ -1,0 +1,37 @@
+-- @tests TS-COMP-011
+-- aspect: memory, result, targets
+-- case: a persistent tree of 2^19 - 1 nodes, each added by copying its path (19 nodes at the last level, more blocks freed at once than the ring of their class holds), peaks at about 172 MB, twice the tree of 2^18 - 1; up to 1.1.68.144 the blocks of each old path beyond the ring were counted by the run they were cut from and waited for its last block, so it took 295 MB, 111 at 2^18 - 1
+-- source: FR-COMP-047 points 12 and 13; FINDINGS E215; src/main/runtime/core/heap.ll (rg_free)
+-- expect-output:
+--   524287
+-- max-rss-mb: 210
+
+type Tree = Tip | Node Int Int Tree Tree
+
+fn :: add Tree Int => Tree
+      add Tip k =  Node k k Tip Tip
+      add (Node x v l r) k =
+        | k < x => Node x v (add l k) r
+        | otherwise => Node x v l (add r k)
+
+fn :: level Tree Int Int Int => Tree
+      level t j count shift =
+        | j >= count => t
+        | otherwise => level (add t (((2 * j) + 1) * (pow2 shift))) (j + 1) count shift
+
+fn :: levels Tree Int Int => Tree
+      levels t lv d =
+        | lv >= d => t
+        | otherwise => levels (level t 0 (pow2 lv) (d - lv)) (lv + 1) d
+
+fn :: pow2 Int => Int
+      pow2 n =
+        | n <= 0 => 1
+        | otherwise => 2 * (pow2 (n - 1))
+
+fn :: count Tree Int => Int
+      count Tip acc =  acc
+      count (Node _ _ l r) acc =  count r (count l (acc + 1))
+
+fn :: main => ()
+      main =  echo (count (levels Tip 0 19) 0)

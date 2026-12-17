@@ -1,6 +1,6 @@
 -- @tests TS-COMP-011
--- aspect: speed, memory, result, targets
--- case: making, turning over, copying twice and adding up a list of small records takes about the same time for a record when the list has 20 000 records, round after round, as when it has 1 000 (it is allowed 3 times that time plus 60 ms; it took 7 times up to 1.0.73: a block freed was given again in the order it was freed, and after a few rounds a new list was spread over all the memory the program had used)
+-- aspect: speed, memory, result, targets, neighbours
+-- case: making, turning over, copying twice and adding up a list of small records takes about the same time for a record when the list has 20 000 records, round after round, as when it has 1 000 (it is allowed 3 times that time plus 60 ms; it took 7 times up to 1.0.73: a block freed was given again in the order it was freed, and after a few rounds a new list was spread over all the memory the program had used; it guards the runs of the allocator beside the rule of 1.1.68.145 for a block of the run being cut: with every block that leaves the ring sent to the lists, or the run a thread leaves swept when it holds a free block, it took four times)
 -- source: Vonkeep, /tmp/ridgunc-requests.md item 15 (2026-11-24)
 -- expect-output:
 --   270384000 4830384000

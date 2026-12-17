@@ -129,7 +129,8 @@ define internal i64 @rg_block_size(i64 %c) alwaysinline {
 ;   5 next of all    the runs of the slot
 ;   6 next empty     the empty runs of the slot
 ;   7 cut end        where the cutting stopped when the slot left it
-; A run that keeps a few live blocks holds its memory back. When a slot has
+; A run that keeps a few live blocks holds its memory back. A block of the run
+; being cut that leaves the ring goes to the list of its class (rg_free). When a slot has
 ; reserved more than 16 MiB and more than half of the blocks cut from its runs
 ; are free, the free blocks of such runs go to the lists of their classes (the run is then "kept by the
 ; lists" for good, the way every block was before) and are given from there.
@@ -702,11 +703,27 @@ define internal void @rg_free_first(i64 %p, i64 %s) noinline {
 
 ; free (address from alloc). A large block goes to the list of its class, or
 ; to the remote list of its owner when another thread made it. A small block
-; goes into the ring of its class; the block that leaves the ring (the oldest,
-; when the ring is full) goes to the list of its class if its run is kept by
-; the lists (the remote list of the run's owner when that is another thread),
-; and else gets its mark and is counted by its run; the run is new again when
-; its last block is counted.
+; goes into the ring of its class. The block that leaves the ring (the oldest,
+; when the ring is full) gets its mark and is counted by its run when the run
+; cuts in order and is not the run this slot cuts from now; the run is new
+; again when its last block is counted. Else it goes to the list of its class
+; (the remote list of the run's owner when that is another thread): a block of
+; a run kept by the lists, and a block of the run being cut, which lived for a
+; moment and is given again before new memory is cut, at an address of that
+; same run.
+; Why (FINDINGS E215, 1.1.68.145): a block of the run being cut that left the
+; ring was counted by its run and waited for the last block of the run, which
+; a structure that grows keeps live. Each put of a persistent map frees the old
+; path, which the put before made in the run being cut: about 71 blocks of 48
+; bytes at 40 000 keys, more than the ring holds, and the excess was cut anew
+; at each put. A map of n keys took 330 bytes a key at 40 000 and 620 at
+; 320 000; it takes 330 at both now. A run whose blocks went to the list is
+; never whole again while one of them is in it (its count does not reach its
+; cut), so the bump of a run never gives a block a list holds. A run left with
+; none in a list is still new again when a structure made in it is freed whole
+; (the records of tests/cases/perf/many_small_records_cost_the_same_in_each_round:
+; when every block that left the ring went to the lists, the rounds of 20 000
+; records took four times those of 1 000).
 define void @rg_free(i64 %p) {
 entry:
   %blk0 = sub i64 %p, 8
@@ -754,7 +771,11 @@ evict:
   %modep = getelementptr inbounds i64, ptr %rp, i64 3
   %mode = load i64, ptr %modep, align 8
   %inorder = icmp eq i64 %mode, 0
-  br i1 %inorder, label %mark, label %listold
+  %ecurp = getelementptr inbounds [72 x i64], ptr @rg_cur_run, i64 0, i64 %sl
+  %ecur = load i64, ptr %ecurp, align 8
+  %eold = icmp ne i64 %ecur, %run
+  %counted = and i1 %inorder, %eold
+  br i1 %counted, label %mark, label %listold
 mark:
   %marked = or i64 %c, 256
   store i64 %marked, ptr %bp, align 8
