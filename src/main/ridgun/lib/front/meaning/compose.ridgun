@@ -1633,11 +1633,40 @@ fn :: read lead Lead Lookup Part [Part] [Item] Env => Out Segment
       read lead ByFirst _ p ps is env =  first value p env give (v => Segment v ps is)
       read lead NoLead _ p ps is _ =  plain (Segment (NExpr (part span p) 0 NError) ps is)
 
--- The value of a segment as the first part of the rest, read again while a name takes it.
+-- The value of a segment as the first part of the rest, read again while a name takes it: a name of
+-- the scope, or a name written with the words of its module after it (`p -> m.pay load "x" "y"`),
+-- read in the trie of that module from its last piece, as at the head of a segment (ADR-0028
+-- rule 4; FR-COMP-014 point 2: the value is the first operand of the name).
 fn :: chained Segment Env => Out Segment
-      chained (Segment v parts items) env =  (readings from (env_trie env) Value items) ->
+      chained (Segment v parts items) env =  (module path after parts env, items) ->
+        | (Some h, (_:later)) => subject in module h (readings from (lookup_trie (path_in h)) Value ([Bare (path_last h) False] :: later)) (Segment v parts items) env
+        | otherwise => subject in scope (Segment v parts items) env
+
+fn :: subject in scope Segment Env => Out Segment
+      subject in scope (Segment v parts items) env =  (readings from (env_trie env) Value items) ->
         | [] => subject unread (Segment v parts items) env
-        | rs => best reading rs Value items (env_trie env) (nx_at v) (e => end named e (env_trie env) env) -> then (l => taken by name l v parts items env)
+        | rs => best reading rs Value items (env_trie env) (nx_at v) (e => end named e (env_trie env) env) -> then (l => taken by name l (Lookup (env_trie env) AnyOwner) v parts items env)
+
+-- The readings of a module after the value; none: the value is read with the scope.
+fn :: subject in module Path [Reading] Segment Env => Out Segment
+      subject in module _ [] s env =  subject in scope s env
+      subject in module h rs (Segment v parts (_:later)) env =
+        t = lookup_trie (path_in h)
+        kept = [Bare (path_last h) False] :: later
+        best reading rs Value kept t (nx_at v) (e => end named e t env) -> then (l => taken by name l (path_in h) v parts kept env)
+      subject in module _ _ s env =  subject in scope s env
+
+-- The path of a name written with the words of its module, at the first of the parts; none for a
+-- part with no dot and for a constructor after its type.
+fn :: module path after [Part] Env => Maybe Path
+      module path after (p:_) env =  (part pieces p) ->
+        | Some pcs => module path (path of pcs env)
+        | Nothing => Nothing
+      module path after [] _ =  Nothing
+
+fn :: module path (Maybe Path) => Maybe Path
+      module path (Some (Path (Lookup t AnyOwner) q (w:ws))) =  Some (Path (Lookup t AnyOwner) q (w:ws))
+      module path _ =  Nothing
 
 -- A value no reading takes as the first operand of the name after it. When a name of the scope takes
 -- a value written before the word that follows, that value is its operand whatever follows the name
@@ -1650,9 +1679,9 @@ fn :: subject unread Segment Env => Out Segment
         | otherwise => plain (Segment v ([p] :: ps) ([Bare w False] :: later))
       subject unread s _ =  plain s
 
-fn :: taken by name Lead NExpr [Part] [Item] Env => Out Segment
-      taken by name (ByName r) v parts items env =  read lead (ByName r) (Lookup (env_trie env) AnyOwner) (InN v) parts items env -> then (s => chained s env)
-      taken by name _ v parts items _ =  plain (Segment v parts items)
+fn :: taken by name Lead Lookup NExpr [Part] [Item] Env => Out Segment
+      taken by name (ByName r) lk v parts items env =  read lead (ByName r) lk (InN v) parts items env -> then (s => chained s env)
+      taken by name _ _ v parts items _ =  plain (Segment v parts items)
 
 -- A named head: a call of the declarations its reading ends on, by the tiers, with its fills read;
 -- with no fill and holes left open, the name given as a value.

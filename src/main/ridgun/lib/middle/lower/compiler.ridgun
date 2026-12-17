@@ -1779,20 +1779,20 @@ fn :: move unnote RMoveAt [RExpr] => RMoveAt
 fn :: move computed back [RExpr] RMoveAt RFnFacts => [RExpr] RMoveAt
       move computed back [] at _ =  ([], at)
       move computed back (a:as) at fam =
-        rest, at_rest = move computed back as at fam
+        rest, atrest = move computed back as at fam
         a ->
-          | EVar _ => ([a] :: rest, at_rest)
+          | EVar _ => ([a] :: rest, atrest)
           | otherwise =>
-            moved, at_a = move own a at_rest fam
-            ([moved] :: rest, at_a)
+            moved, ata = move own a atrest fam
+            ([moved] :: rest, ata)
 
 -- The expressions of a list, the last first, each a mention that takes its value (`move own`).
 fn :: move owns back [RExpr] RMoveAt RFnFacts => [RExpr] RMoveAt
       move owns back [] at _ =  ([], at)
       move owns back (e:es) at fam =
-        rest, at_rest = move owns back es at fam
-        moved, at_e = move own e at_rest fam
-        ([moved] :: rest, at_e)
+        rest, atrest = move owns back es at fam
+        moved, ate = move own e atrest fam
+        ([moved] :: rest, ate)
 
 -- A plain local moves when it is a candidate the whole call names once (`all`: what follows the
 -- call, the callee, the locals a borrowing callee reads, every argument): no other argument names
@@ -1837,38 +1837,38 @@ fn :: move expr RExpr RMoveAt RFnFacts => RExpr RMoveAt
         seen = move after at leaves
         (EForm (FFuse code) (move fuse leaves leaves seen []), seen)
       move expr (EForm (FTupleTaken n) (e:[])) at fam =
-        moved, at_e = move expr e at fam
-        (EForm (FTupleTaken n) [moved], at_e)
+        moved, ate = move expr e at fam
+        (EForm (FTupleTaken n) [moved], ate)
       -- a block or a guard that gives a value runs whole before what follows it
       move expr (EBlock stmts) at fam =  move body (EBlock stmts) at fam
       move expr (EGuard gs) at fam =  move body (EGuard gs) at fam
       -- an application of a value (`lower chain`): the value, then the arguments, all kept by the call
       move expr (EForm FChain items) at fam =
-        moved, at_items = move items items 0 [] at fam
-        (EForm FChain moved, at_items)
+        moved, atitems = move items items 0 [] at fam
+        (EForm FChain moved, atitems)
       move expr (ECall f args) at fam =
         mask = move callee mask f (list len args) at fam
         | mask < 0 => (ECall f args, move after at [ECall f args])
         | otherwise =>
-          moved, at_args = move call args f args mask at fam
-          (ECall f moved, at_args)
+          moved, atargs = move call args f args mask at fam
+          (ECall f moved, atargs)
       -- `::` makes its left operand before its right one
       move expr (EBin OpConcat l r) at fam =
-        moved_r, at_r = move own r at fam
-        moved_l, at_l = move own l at_r fam
-        (EBin OpConcat moved_l moved_r, at_l)
+        moved_r, atr = move own r at fam
+        moved_l, atl = move own l atr fam
+        (EBin OpConcat moved_l moved_r, atl)
       move expr (ETuple elems) at fam =
-        moved, at_elems = move items elems 0 [] at fam
-        (ETuple moved, at_elems)
+        moved, atelems = move items elems 0 [] at fam
+        (ETuple moved, atelems)
       -- `r with f = v`: the record, then each value (`lower record updates`). A record that is a name
       -- read nowhere after is given to the update, which then writes its fields in place
       -- (`__rg_rt_adt_set` with one holder); a copy would keep the old record and its fields to the end
       -- of the clause, and a list among them would be copied at its next growth. Each value is stored
       -- in the record: a mention that takes it.
       move expr (EForm FRecordUpdate (base:pairs)) at fam =
-        moved_pairs, at_pairs = move owns back pairs at fam
-        moved_base, at_base = move own base at_pairs fam
-        (EForm FRecordUpdate ([moved_base] :: moved_pairs), at_base)
+        moved_pairs, atpairs = move owns back pairs at fam
+        moved_base, atbase = move own base atpairs fam
+        (EForm FRecordUpdate ([moved_base] :: moved_pairs), atbase)
       move expr e at _ =  (e, move after at [e])
 
 fn :: move bump (KeyMap String Int) String => KeyMap String Int
@@ -1968,23 +1968,23 @@ fn :: move bound once [String] (KeyMap String Int) (KeyMap String Bool) => KeyMa
 -- list had two holders, and `ys :: [k]` copied it every step: the square of the length.
 fn :: move stmt RStmt RMoveAt RFnFacts => RStmt RMoveAt
       move stmt (StmtMut v e) at fam =
-        moved, at_e = move own e at fam
-        (StmtMut v moved, at_e)
+        moved, ate = move own e at fam
+        (StmtMut v moved, ate)
       move stmt (StmtLet v e) at fam =
-        moved, at_e = move own e at fam
-        (StmtLet v moved, at_e)
+        moved, ate = move own e at fam
+        (StmtLet v moved, ate)
       move stmt s at _ =  (s, move after at (stmt kids [s] []))
 
 -- The statements of a block, the last first: each sees the mentions of the statements after it.
 fn :: move stmts back [RStmt] RMoveAt RFnFacts => [RStmt] RMoveAt
       move stmts back [] at _ =  ([], at)
       move stmts back ((StmtExpr e):[]) at fam =
-        moved, at_e = move body e at fam
-        ([StmtExpr moved], at_e)
+        moved, ate = move body e at fam
+        ([StmtExpr moved], ate)
       move stmts back (st:ss) at fam =
-        rest, at_rest = move stmts back ss at fam
-        moved, at_st = move stmt st at_rest fam
-        ([moved] :: rest, at_st)
+        rest, atrest = move stmts back ss at fam
+        moved, atst = move stmt st atrest fam
+        ([moved] :: rest, atst)
 
 -- A body: the statements of a block in order, the branch of each guard after its condition, the
 -- body after its `|| e -> name` lines before the values of those lines are read. The branches of a
@@ -1993,14 +1993,14 @@ fn :: move stmts back [RStmt] RMoveAt RFnFacts => [RStmt] RMoveAt
 -- (FR-COMP-047 point 11).
 fn :: move body RExpr RMoveAt RFnFacts => RExpr RMoveAt
       move body (EBlock stmts) at fam =
-        moved, at_stmts = move stmts back stmts at fam
-        (EBlock moved, at_stmts)
+        moved, atstmts = move stmts back stmts at fam
+        (EBlock moved, atstmts)
       move body (EGuard gs) at fam =
         moved, counts = move guard branches gs at fam
         (EGuard moved, move after (move joined at counts) (guard conditions gs []))
       move body (EWhere b binds) at fam =
-        moved, at_b = move body b (move after at (binds map (| WhereBind e _ _ => e))) fam
-        (EWhere moved binds, at_b)
+        moved, atb = move body b (move after at (binds map (| WhereBind e _ _ => e))) fam
+        (EWhere moved binds, atb)
       move body e at fam =  move expr e at fam
 
 -- The body of one branch, with what follows the guard: its moves, and the count after the guard

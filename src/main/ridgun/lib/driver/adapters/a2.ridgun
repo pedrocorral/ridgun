@@ -56,8 +56,7 @@ type Lifted = lifted_fns: [RFnDef], lifted_next: Int
 -- the templates of the names are not given, since they only say a spine A2 never writes.
 fn :: old program of Rows Signed [NFn] [Loaded] => RProgram
       old program of r sd fs ls =
-        o0 = Old r (signed_rows sd) (signed_owners sd) (signed_members sd) (file texts ls MapEmpty) (lib files ls MapEmpty) (form syms r) MapEmpty (fn words r)
-        o = o0 with old_names = old names o0
+        o = old of r sd ls
         table = fs fold (acc f => key map put acc (sym number (nfn_sym f)) f) MapEmpty
         roots = (fs filter (f => own fn o f)) map (f => sym number (nfn_sym f))
         reached = reached fns table roots MapEmpty
@@ -71,6 +70,18 @@ fn :: old program of Rows Signed [NFn] [Loaded] => RProgram
             arities = (collect fn arities all MapEmpty) :: (collect type arities tys)
             Program (fuse late fns (norm fndef list all (arity map of arities MapEmpty))) tys [] []
           | Nothing => Program [] [] [] [Fault ErrSyntax "" "internal error of adapter A2: the walk of the graph of files broke its rule"]
+
+-- What A2 reads of the program: its rows, signatures and files, and the old name of each row.
+fn :: old of Rows Signed [Loaded] => Old
+      old of r sd ls =
+        o0 = Old r (signed_rows sd) (signed_owners sd) (signed_members sd) (file texts ls MapEmpty) (lib files ls MapEmpty) (form syms r) MapEmpty (fn words r)
+        o0 with old_names = old names o0
+
+-- The old names of the functions of the files no library brought: what `--strict` checks.
+fn :: old own names Rows Signed [NFn] [Loaded] => KeyMap String Bool
+      old own names r sd fs ls =
+        o = old of r sd ls
+        (fs filter (f => own fn o f)) fold (m f => name set add m (old fn name o (nfn_sym f))) MapEmpty
 
 -- The files, each after the files it imports, the imports of a file in the order written, from the
 -- prelude and the file of the program (as the old reader ordered them: its lambdas are numbered in
@@ -741,8 +752,8 @@ fn :: old expr Old Here NExpr Lifted => RExpr Lifted
           | Nothing => old match o h e vs arms lf
         | NPar bs r => old par o h bs r lf
         | NTuple [] => (EUnit, lf)
-        | NTuple es => items made (old exprs o h es [] lf) ETuple
-        | NList es => items made (old exprs o h es [] lf) EList
+        | NTuple es => items made (old exprs o h es [] lf) (ETuple)
+        | NList es => items made (old exprs o h es [] lf) (EList)
         | NRecord s fs => old record o h s fs lf
         | NUpdate r fs => old update o h r fs lf
         | NFieldOf r f =>
@@ -837,16 +848,16 @@ fn :: field name Old FieldRef => String
 -- value its value, the join of a text `EStrInterp`, `echo` `EEcho`, `out` `EOut`; any other a call by its name.
 fn :: old call Old Here Callee [NExpr] Lifted => RExpr Lifted
       old call o h c args lf =  (row form o c) ->
-        | AsJoin => items made (old exprs o h (args map (a => text value o a)) [] lf) EStrInterp
-        | AsEcho => items made (old exprs o h args [] lf) EEcho
-        | AsOut => items made (old exprs o h args [] lf) old out
+        | AsJoin => items made (old exprs o h (args map (a => text value o a)) [] lf) (EStrInterp)
+        | AsEcho => items made (old exprs o h args [] lf) (EEcho)
+        | AsOut => items made (old exprs o h args [] lf) (xs => old out xs)
         | AsNot =>
           xs, lf1 = old exprs o h args [] lf
           (old not xs, lf1)
         | AsBinop op =>
           xs, lf1 = old exprs o h args [] lf
           (old binop op xs, lf1)
-        | AsCons => items made (old exprs o h args [] lf) old cons
+        | AsCons => items made (old exprs o h args [] lf) (xs => old cons xs)
         | AsValue x => (x, lf)
         | AsCtor w => items made (old exprs o h args [] lf) (xs => old ctor value w xs)
         | AsCall w => items made (old exprs o h args [] lf) (xs => ECall w xs)

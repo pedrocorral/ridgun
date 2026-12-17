@@ -3433,8 +3433,8 @@ fn :: rewrite and merge fns cached [RScopedFn] (Maybe String) RModCtx (KeyMap St
 -- they were read (the declarations, the imports, the private names used where they are not seen).
 fn :: scoped state finish ([RTypeDef], (KeyMap String RModCtx)) [RScopedFn] RModCtx RCollidedFns (KeyMap String Bool) RAliasTable [RModAlias] [RModAlias] [RModAlias] [RModAlias] [ROpaqueName] [RError] [RDeclPlace] [RError] => RProgram
       scoped state finish (tys_out, cache1) s_fns init_ctx collided_fns collided_fields aliases type_map ctor_map fn_map field_map opq exp_errs type_places faults =
-        fns_out, opq_errs = rewrite and merge fns cached s_fns Nothing init_ctx cache1 (RewriteEnv init_ctx collided_fns aliases ctor_map fn_map field_map opq) [] MapEmpty MapEmpty []
-        Program fns_out tys_out (decl places s_fns collided_fns type_places) (faults :: exp_errs :: opq_errs)
+        fns_out, opqerrs = rewrite and merge fns cached s_fns Nothing init_ctx cache1 (RewriteEnv init_ctx collided_fns aliases ctor_map fn_map field_map opq) [] MapEmpty MapEmpty []
+        Program fns_out tys_out (decl places s_fns collided_fns type_places) (faults :: exp_errs :: opqerrs)
 
 fn :: scoped state encoded [RScopedFn] [RScopedType] [ROpaqueDecl] RAliasTable [RError] => RProgram
       scoped state encoded s_fns c_tys opq_decls aliases faults =

@@ -890,34 +890,6 @@ fn :: load held imports RgLoad String [RgSpec] (KeyMap String String) [RgEdge] =
 fn :: load held next (RgLoad, RgEdge) String [RgSpec] (KeyMap String String) [RgEdge] => RgLoad [RgEdge]
       load held next (st, edge) pdir rest hmap acc =  load held imports st pdir rest hmap ([edge] :: acc)
 
--- The text of a bundle of `-- RIDGUNLIB2` for the files no library brought (`program files`), each with
--- the imports that name another of them, the library's own file (`root`, the file built) first, as the
--- reader takes it (`load held files`: the bundle is known as its first file). The graph gives the files
--- a file imports before it, so up to 1.1.67 the own file came last, and an app that imported the bundle
--- saw the module of the file stored first. Not chosen: a line naming the own file, which would change
--- the format other bundles are read in.
-fn :: bundle v2 text String String [RgFile] => String
-      bundle v2 text header root rgfs =  header + (str join ((own file first root rgfs) map (f => v2 section f (bundle paths rgfs MapEmpty))) "")
-
--- The file of the program is the file loaded at `root` (`load program`, which keeps the path it was
--- given): one file of the graph has that path, since a file is read once, at the first path it was
--- found at (`seen path`).
-fn :: own file first String [RgFile] => [RgFile]
-      own file first root fs =  (fs filter (f => (rg file path f) == root)) :: (fs filter (f => (rg file path f) != root))
-
-fn :: bundle paths [RgFile] (KeyMap String Bool) => KeyMap String Bool
-      bundle paths [] acc =  acc
-      bundle paths ((RgFile p _ _ _ _ _ _):fs) acc =  bundle paths fs (name set add acc p)
-
-fn :: v2 section RgFile (KeyMap String Bool) => String
-      v2 section (RgFile p _ _ _ text _ edges) own =
-        "-- FILE " + p + "\n" + (str join (edges map (e => v2 import lines e own)) "") + "-- TEXT " + (int to str (str len text)) + "\n" + text + "\n"
-
-fn :: v2 import lines RgEdge (KeyMap String Bool) => String
-      v2 import lines (RgEdge spec _ target _ _) own =
-        | target != "" and (name set has own target) => "-- IMPORT " + spec + "\n-- AT " + target + "\n"
-        | otherwise => ""
-
 -- ── The files parsed one by one (ADR-0036 point 3) ──────────
 -- Each file is read alone by the module pass, in its scope: its module, its path, whether a library
 -- brought it. Before it, its imports are kept as the aliases of its path (`file imports`), and an

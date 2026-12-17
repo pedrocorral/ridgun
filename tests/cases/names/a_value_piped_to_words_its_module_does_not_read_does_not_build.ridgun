@@ -1,0 +1,18 @@
+-- @tests TS-COMP-005
+-- aspect: errors, targets
+-- case: a value piped to a name written with the words of its module, where the module declares no name that reads from those words (`geo.pay lode`), does not build: the diagnostic names the module and the rule; refused for every target
+-- source: FR-COMP-014 point 2; ADR-0028 rules 4 to 6
+-- expect-build-error: 'geo' is a module, and no name of 'geo' reads from what follows it
+
+module :: geo
+
+fn :: pay load Int String => String
+      pay load n a =  a + (int to str n)
+
+module :: main
+
+import geo
+
+fn :: main => ()
+      main =
+        3 -> geo.pay lode "x" -> echo _

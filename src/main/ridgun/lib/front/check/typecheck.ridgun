@@ -4543,25 +4543,10 @@ fn :: role words RFnRole => String
 fn :: written builtin message String => String
       written builtin message name =  "undefined function '" + name + "': a '_' written is part of the name; the built-in is written with spaces: '" + (shown fn name name) + "'"
 
--- The names the strict check of calls reads: the functions of the program, and the names that are no
--- call in the function being checked: what it binds and the fields of the program (`strictness bound names`).
-type RStrictNames = StrictNames (KeyMap String Bool) (KeyMap String Bool)
-
--- A call of a function written with `_`: not a name the function binds or a field, and the name as
--- written is a function of the program, or with spaces it is one (`report_build_status` for
--- `say build status`). A built-in written with `_` is refused in every mode since 1.1.29, with
--- the name written with spaces (`written builtin message`, ADR-0033 rule 5). Since 1.1.28 a local and a field written with `_` are
--- spelled `__U__` like a function; they are told apart by what they are, not by the spelling.
-fn :: strictness ident call err String RStrictNames String => [RTypeError]
-      strictness ident call err fn_name (StrictNames fns nots) ident =
-        | (str contains ident "__U__") and (not (key map has nots (ident base name ident))) and ((key map has fns (ident base name ident)) or (key map has fns (decode literal underscores (ident base name ident)))) =>
-          [tc error fn_name ("strict mode: '_' is forbidden in function call '" + (decode literal underscores ident) + "'; use spaces instead")]
-        | otherwise => []
-
-fn :: strictness expr list errors [RExpr] String RStrictNames [RTypeError] => [RTypeError]
-      strictness expr list errors [] _ _ acc = acc
-      strictness expr list errors (e:es) fn_name fns acc =
-        strictness expr list errors es fn_name fns (strictness expr errors e fn_name fns acc)
+fn :: strictness expr list errors [RExpr] String [RTypeError] => [RTypeError]
+      strictness expr list errors [] _ acc = acc
+      strictness expr list errors (e:es) fn_name acc =
+        strictness expr list errors es fn_name (strictness expr errors e fn_name acc)
 
 fn :: strictness lone alternative err String [RAlt] => [RTypeError]
       strictness lone alternative err fn_name alternatives =  alternatives ->
@@ -4579,24 +4564,14 @@ fn :: strictness lone otherwise err String [RGuard] => [RTypeError]
 -- every function of the program: joined after each call came back, the errors of one function
 -- were copied once for each function before it, and every call waited for the next one.
 -- The order of the errors is the order of the source.
-fn :: strictness expr errors RExpr String RStrictNames [RTypeError] => [RTypeError]
-      strictness expr errors (EVar v) fn_name fns acc =
-        -- `a_i`: a tensor read with one subscript (FR-COMP-031); a name that is not one is undefined
-        | (one letter sub v) > 0 => acc
-        | otherwise => acc :: (strictness ident call err fn_name fns v)
-      strictness expr errors (EForm FRecordUpdate (base_e:rest)) fn_name fns acc =
-        strictness expr list errors rest fn_name fns (strictness expr errors base_e fn_name fns acc)
-      strictness expr errors (EForm FFieldPut (base_e:rest)) fn_name fns acc =
-        strictness expr list errors rest fn_name fns (strictness expr errors base_e fn_name fns acc)
-      strictness expr errors (EAlts alternatives) fn_name fns acc =
-        strictness expr list errors (alts kids alternatives []) fn_name fns (acc :: (strictness lone alternative err fn_name alternatives))
-      strictness expr errors (ECall callee args) fn_name fns acc =
-        strictness expr list errors args fn_name fns (acc :: (strictness ident call err fn_name fns callee))
-      strictness expr errors (EGuard gs) fn_name fns acc =
-        strictness expr list errors (guard kids gs []) fn_name fns (acc :: (strictness lone otherwise err fn_name gs))
-      strictness expr errors (EAt ts e) fn_name fns acc =  acc :: (placed type errors ts (strictness expr errors e fn_name fns []))
-      strictness expr errors (ESpine ts items) fn_name fns acc =  acc :: (placed type errors ts (strictness expr list errors items fn_name fns []))
-      strictness expr errors e fn_name fns acc =  strictness expr list errors (expr kids e) fn_name fns acc
+fn :: strictness expr errors RExpr String [RTypeError] => [RTypeError]
+      strictness expr errors (EAlts alternatives) fn_name acc =
+        strictness expr list errors (alts kids alternatives []) fn_name (acc :: (strictness lone alternative err fn_name alternatives))
+      strictness expr errors (EGuard gs) fn_name acc =
+        strictness expr list errors (guard kids gs []) fn_name (acc :: (strictness lone otherwise err fn_name gs))
+      strictness expr errors (EAt ts e) fn_name acc =  acc :: (placed type errors ts (strictness expr errors e fn_name []))
+      strictness expr errors (ESpine ts items) fn_name acc =  acc :: (placed type errors ts (strictness expr list errors items fn_name []))
+      strictness expr errors e fn_name acc =  strictness expr list errors (expr kids e) fn_name acc
 
 -- Alternatives on a tuple of the parameters that can be written as clauses are written so: the clauses say
 -- the same with less, and `stable format` writes them (FR-COMP-038 Alternatives 12, the owner, 2026-12-06).
@@ -4606,50 +4581,15 @@ fn :: strictness param alternatives err String [RPattern] [RGuard] RExpr => [RTy
         | Nothing => []
       strictness param alternatives err _ _ _ _ =  []
 
-fn :: strictness case list errors [RFnCase] String RStrictNames [RTypeError] => [RTypeError]
-      strictness case list errors [] _ _ acc = acc
-      strictness case list errors ((FnCase pats gs body):cs) fn_name fns acc =
-        strictness case list errors cs fn_name fns (strictness expr errors body fn_name fns (strictness expr list errors (guard kids gs []) fn_name fns (acc :: (strictness lone otherwise err fn_name gs) :: (strictness param alternatives err fn_name pats gs body))))
+fn :: strictness case list errors [RFnCase] String [RTypeError] => [RTypeError]
+      strictness case list errors [] _ acc = acc
+      strictness case list errors ((FnCase pats gs body):cs) fn_name acc =
+        strictness case list errors cs fn_name (strictness expr errors body fn_name (strictness expr list errors (guard kids gs []) fn_name (acc :: (strictness lone otherwise err fn_name gs) :: (strictness param alternatives err fn_name pats gs body))))
 
--- The names a function binds, added to `acc`: its patterns, `=`, `mut`, `where`, the parameters of its
--- lambdas, the patterns of its alternatives and the names after `->` (all of them, in any block: the
--- strict check asks only whether a name is one).
-fn :: strictness bound names [RFnCase] (KeyMap String Bool) => KeyMap String Bool
-      strictness bound names [] acc =  acc
-      strictness bound names ((FnCase pats gs body):cs) acc =
-        strictness bound names cs (strictness bound list ([body] :: (guard kids gs [])) (name set of (collect pat list bound vars pats []) acc))
-
-fn :: strictness bound list [RExpr] (KeyMap String Bool) => KeyMap String Bool
-      strictness bound list [] acc =  acc
-      strictness bound list (e:es) acc =  strictness bound list es (strictness bound expr e acc)
-
-fn :: strictness bound expr RExpr (KeyMap String Bool) => KeyMap String Bool
-      strictness bound expr (EBlock stmts) acc =  strictness bound stmts stmts acc
-      strictness bound expr (EWhere body binds) acc =  strictness bound list ([body] :: (where bound exprs binds)) (name set of (collect where bound vars binds []) acc)
-      strictness bound expr (ELambda ps body) acc =  strictness bound expr body (name set of (bound by all ps []) acc)
-      strictness bound expr (EAlts alts) acc =  strictness bound alts alts acc
-      strictness bound expr e acc =  strictness bound list (expr kids e) acc
-
-fn :: strictness bound alts [RAlt] (KeyMap String Bool) => KeyMap String Bool
-      strictness bound alts [] acc =  acc
-      strictness bound alts ((Alt p c e):as) acc =  strictness bound alts as (strictness bound list [c, e] (name set of (collect pat bound vars p []) acc))
-
-fn :: strictness bound stmts [RStmt] (KeyMap String Bool) => KeyMap String Bool
-      strictness bound stmts [] acc =  acc
-      strictness bound stmts ((StmtLet v e):ss) acc =  strictness bound stmts ss (strictness bound expr e (name set add acc v))
-      strictness bound stmts ((StmtMut v e):ss) acc =  strictness bound stmts ss (strictness bound expr e (name set add acc v))
-      strictness bound stmts ((StmtExpr (EForm FPipe (l:((EVar v):[])))):ss) acc =  strictness bound stmts ss (strictness bound expr l (name set add acc v))
-      strictness bound stmts ((StmtExpr e):ss) acc =  strictness bound stmts ss (strictness bound expr e acc)
-      strictness bound stmts ((StmtIndexAssign _ idxs e):ss) acc =  strictness bound stmts ss (strictness bound list ([e] :: idxs) acc)
-
-fn :: where bound exprs [RWhereBind] => [RExpr]
-      where bound exprs [] =  []
-      where bound exprs ((WhereBind e _ _):wbs) =  [e] :: (where bound exprs wbs)
-
-fn :: strictness fndef list errors [RFnDef] RStrictNames [RTypeError] => [RTypeError]
-      strictness fndef list errors [] _ acc = acc
-      strictness fndef list errors ((FnDef fname _ _ cases):fs) (StrictNames fns fields) acc =
-        strictness fndef list errors fs (StrictNames fns fields) (strictness case list errors cases fname (StrictNames fns (strictness bound names cases fields)) acc)
+fn :: strictness fndef list errors [RFnDef] [RTypeError] => [RTypeError]
+      strictness fndef list errors [] acc = acc
+      strictness fndef list errors ((FnDef fname _ _ cases):fs) acc =
+        strictness fndef list errors fs (strictness case list errors cases fname acc)
 
 fn :: strictness dropped stmts [RStmt] String (KeyMap String String) [RTypeError] => [RTypeError]
       strictness dropped stmts [] _ _ acc =  acc
@@ -4689,23 +4629,20 @@ fn :: strictness dropped errs [RFnDef] => [RTypeError]
         acting = acting set fdefs users pure builtin set
         strictness dropped fndefs fdefs (strictness acting rets fdefs acting MapEmpty) []
 
--- The errors of `--strict`: over S, the files no library brought (ADR-0036 point 6); over the old
--- tree, the calls and the bodies of their functions, and the values their lines drop.
-fn :: check strict files [RgFile] => [RTypeError]
-      check strict files rgfs =
-        decls = graph decls rgfs
-        user_fns, fns, fields = finish strict user fns decls
-        (strictness surface errors (program files rgfs) 0) :: (strictness fndef list errors user_fns (StrictNames fns fields) []) :: (strictness dropped errs (strictness own fns decls))
+-- The errors of `--strict` (ASSUMPTIONS A39): the checks of the signatures of S (front/check/strict)
+-- over the files no library brought (ADR-0036 point 6), each at its place in its file; and, over
+-- the functions of those files in the program N gives through A2, the bodies and the values their
+-- lines drop. A function or a built-in written with `_` names nothing: stage 4 says so in every mode.
+fn :: check strict program [(Int, [SItem])] (KeyMap Int SourceText) RProgram (KeyMap String Bool) => [RTypeError]
+      check strict program trees files (Program fns _ _ _) own =
+        own_fns = fns filter (| FnDef name _ _ _ => name set has own name)
+        (strictness surface errors trees files) :: (strictness fndef list errors own_fns []) :: (strictness dropped errs own_fns)
 
--- File after file, S read from its text and the checks of its signatures (front/check/strict), each
--- at its place in the file. What the reading of S says is not said here: until step 2 of 08 the
--- reader of the build says whether a file reads, so a fault has one message whatever the flags
--- (ASSUMPTIONS A39).
-fn :: strictness surface errors [RgFile] Int => [RTypeError]
-      strictness surface errors [] _ =  []
-      strictness surface errors ((RgFile path _ _ _ text _ _):fs) k =
-        here = key map put MapEmpty k (SourceText path (span.line starts text))
-        ((item signature diags (sfile_items (value (read surface text (File k) (mark spellings))))) map (d => old error of diag here d)) :: (strictness surface errors fs (k + 1))
+fn :: strictness surface errors [(Int, [SItem])] (KeyMap Int SourceText) => [RTypeError]
+      strictness surface errors trees files =  trees fold (acc t => acc :: ((item signature diags (items in t)) map (d => old error of diag files d))) []
+
+fn :: items in (Int, [SItem]) => [SItem]
+      items in (_, items) =  items
 
 -- A `Diag` as the old checker gives an error, for the printer of the old errors (`format type
 -- errors`): its kind, its place and its holder as the diagnostic says them. The checks of S give

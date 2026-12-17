@@ -1,0 +1,25 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: a parameter of a lambda named as a function of a module that the file reaches only through another import (`things` of `other`, imported by `middle`) is the local: a local wins over every name of another module, seen or not
+-- source: ADR-0031 rule 1; FINDINGS E87
+-- expect-output:
+--   [2, 3]
+
+module :: other
+
+fn :: things => Int
+      things =  9
+
+module :: middle
+
+import other
+
+fn :: through => Int
+      through =  things
+
+module :: main
+
+import middle
+
+fn :: main => ()
+      main =  echo ([1, 2] map (things => things + 1))

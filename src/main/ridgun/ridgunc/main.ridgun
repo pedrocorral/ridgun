@@ -110,24 +110,23 @@ fn :: run cli version => ()
       run cli version =
         echo "ridgunc {toolchain version} (self-hosted Ridgun compiler, {host triple (host os)})"
 
-fn :: print error lines [String]    => ()
-      print error lines []          =  ()
-      print error lines (line:rest) =
-        echo line
-        print error lines rest
-
 fn :: verify strict source String     [RTypeError] => ()
       verify strict source _          []           =  ()
       verify strict source input_path s_errs       =
         s_errs -> type err count -> err_c
-        s_errs -> format type errors -> print error lines
+        s_errs -> format type errors -> say each
         echo "[ridgunc --strict] {input_path}: {err_c} strict mode error(s) found."
         sys exit 1
 
 fn :: verify strict if enabled Bool String => ()
       verify strict if enabled False _ = ()
-      verify strict if enabled True input_path =
-        input_path -> load from disk -> check strict files -> verify strict source input_path _
+      verify strict if enabled True input_path =  verify strict read input_path (read by stages (disk world) input_path (read file input_path))
+
+-- What the reading says stops the run before the build; the build says it again otherwise, once.
+fn :: verify strict read String (Out ReadN) => ()
+      verify strict read input_path rn =
+        | any stops (diags rn) => ()
+        | otherwise => verify strict source input_path (strict errors (value rn) (adapted (value rn)))
 
 -- The program of `ridgunc run`, built for the system ridgunc runs on.
 fn :: run binary path SysOs => String
@@ -178,7 +177,7 @@ fn :: say check built String RProgram [String] => ()
           prog -> analyze rprogram -> summaries
           say check passed (quiet mode) input_path fn_c ty_c summaries
       say check built input_path _ errs =
-        print error lines errs
+        say each errs
         echo ("[ridgunc check] " + input_path + ": " + (int to str (list len errs)) + " error(s) found.")
         sys exit 1
 
@@ -186,25 +185,30 @@ fn :: say check result String RProgram [RTypeError] => ()
       say check result input_path prog [] =  say check built input_path prog (program build errors prog)
       say check result input_path _ errs =
         errs -> type err count -> err_c
-        errs -> format type errors -> print error lines
+        errs -> format type errors -> say each
         echo "[ridgunc check] {input_path}: {err_c} error(s) found."
         sys exit 1
 
-fn :: run cli check loaded Bool String [RgFile] => ()
-      run cli check loaded _ input_path [] =
+fn :: run cli check text Bool String String => ()
+      run cli check text _ input_path "" =
         echo "[ridgunc check] Error: empty or missing source file: {input_path}"
         sys exit 1
-      run cli check loaded strict_mode input_path rgfs =
-        checked_prog = graph program placed rgfs
-        prog = program without places checked_prog
-        errs =
-          | strict_mode => (typecheck.program checked_prog) :: (check strict files rgfs)
-          | otherwise => typecheck.program checked_prog
-        say check result input_path prog errs
+      run cli check text strict_mode input_path text =
+        rn = read by stages (disk world) input_path text
+        run cli check said strict_mode input_path rn (reading said rn)
 
-fn :: run cli check Bool        String     => ()
-      run cli check strict_mode input_path =
-        input_path -> load from disk -> run cli check loaded strict_mode input_path _
+-- A program its reading stops is not checked further: status 1.
+fn :: run cli check said Bool String (Out ReadN) Int => ()
+      run cli check said strict_mode input_path rn 0 =
+        checked_prog = adapted (value rn)
+        errs =
+          | strict_mode => (typecheck.program checked_prog) :: (strict errors (value rn) checked_prog)
+          | otherwise => typecheck.program checked_prog
+        say check result input_path (program without places checked_prog) errs
+      run cli check said _ _ _ status =  sys exit status
+
+fn :: run cli check Bool String => ()
+      run cli check strict_mode input_path =  run cli check text strict_mode input_path (read file input_path)
 
 fn :: steps path text String => String
       steps path text "" =  "(no file given: ridgunc steps <file.ridgun>)"
@@ -214,26 +218,25 @@ fn :: print steps lines String [String] => ()
       print steps lines input_path [] =
         echo "[ridgunc steps] {input_path}: no function is a step on tensors"
       print steps lines _ lines =
-        lines -> print error lines
+        lines -> say each
 
-fn :: run cli steps loaded String [RgFile] => ()
-      run cli steps loaded input_path [] =
+fn :: run cli steps text String String => ()
+      run cli steps text input_path "" =
         echo ("[ridgunc steps] Error: empty or missing source file: " + (steps path text input_path))
         sys exit 1
-      run cli steps loaded input_path rgfs =
-        print steps lines input_path (steps of graph rgfs)
+      run cli steps text input_path text =
+        rn = read by stages (disk world) input_path text
+        run cli steps said input_path rn (reading said rn)
+
+fn :: run cli steps said String (Out ReadN) Int => ()
+      run cli steps said input_path rn 0 =  print steps lines input_path (steps of program (adapted (value rn)))
+      run cli steps said _ _ status =  sys exit status
 
 -- `ridgunc steps <file>`: the functions that do one loop on tensors and call themselves, each
 -- with "taken" (it runs as that loop done n times) or "not taken" and the first reason
 -- (FR-COMP-036 point 8). Exit status 0; it builds nothing.
 fn :: run cli steps String => ()
-      run cli steps input_path =  run cli steps loaded input_path (load from disk input_path)
-
-fn :: print lines [String] => ()
-      print lines [] =  ()
-      print lines (l:ls) =
-        echo l
-        print lines ls
+      run cli steps input_path =  run cli steps text input_path (read file input_path)
 
 -- The program as `struct` reads it (ASSUMPTIONS A40): each function of N by the place of its
 -- signature (`place key`), with its words and the places of the functions it names, in the order
@@ -286,10 +289,6 @@ fn :: places named [Int] (KeyMap Int (Int, String)) [Int] => [Int]
         | Some (p, _) => places named ks placed ([p] :: acc)
         | Nothing => places named ks placed acc
 
--- The paths and texts of the files read, the prelude first (file 0).
-fn :: loaded sources [Loaded] => [(String, String)]
-      loaded sources files =  files map (l => (loaded_path l, loaded_text l))
-
 fn :: run cli struct part of String StructCalls [Loaded] => ()
       run cli struct part of prefix calls files =
         | (list len (struct part seeds calls prefix)) == 0 =>
@@ -302,9 +301,9 @@ fn :: run cli struct part of String StructCalls [Loaded] => ()
 fn :: struct said Int [(String, String)] (Out [String]) => ()
       struct said first sources o =
         | any stops (diags o) =>
-          show lines (report.lines (source table sources first MapEmpty) (diags o))
+          say each (report.lines (source table sources first MapEmpty) (diags o))
           sys exit 1
-        | otherwise => print lines (value o)
+        | otherwise => say each (value o)
 
 fn :: run cli struct part loaded String String String => ()
       run cli struct part loaded input_path _ "" =
@@ -340,7 +339,7 @@ fn :: run cli struct read String String (Out StructFile) => ()
 fn :: struct by n StructFile (Out ReadN) => ()
       struct by n sf rn =
         | any stops (diags rn) => struct said 0 (loaded sources (readn_files (value rn))) (rn give (_ => []))
-        | otherwise => print lines (struct proposal sf (struct calls of (value rn)))
+        | otherwise => say each (struct proposal sf (struct calls of (value rn)))
 
 -- `ridgunc struct <file>`: the text of the file with its functions in an order of definition
 -- (FR-TOOL-005). It reads the program as `check` does and writes no file. Exit status 0.
@@ -528,7 +527,7 @@ fn :: dispatch cli Bool        [String]        => ()
       dispatch cli strict_mode ("run":input_path:run_args) = run cli run strict_mode input_path run_args
       dispatch cli strict_mode ("check":input_path:_) = run cli check strict_mode input_path
       dispatch cli _ ("steps":input_path:_) = run cli steps input_path
-      dispatch cli _ ("steps":[]) = run cli steps loaded "" []
+      dispatch cli _ ("steps":[]) = run cli steps text "" ""
       dispatch cli _ ("struct":input_path:"--part":prefix:_) = run cli struct part input_path prefix
       dispatch cli _ ("struct":input_path:"--part":[]) = run cli struct part input_path ""
       dispatch cli _ ("struct":input_path:_) = run cli struct input_path
@@ -586,7 +585,7 @@ fn :: show dump (Maybe Dumped) => ()
       show dump (Some d) =
         o = dumped_out d
         echo (value o)
-        show lines (report.lines (source table (dumped_files d) (dumped_from d) MapEmpty) (diags o))
+        say each (report.lines (source table (dumped_files d) (dumped_from d) MapEmpty) (diags o))
         | any stops (diags o) => sys exit 1
         | otherwise => ()
       show dump Nothing =
@@ -602,7 +601,7 @@ fn :: run cli lint String [String] => ()
         sources = read sources paths []
         got = read for lint root sources 1 [] []
         found = (diags got) :: (rule faults (value got))
-        show lines (report.lines (source table sources 1 MapEmpty) found)
+        say each (report.lines (source table sources 1 MapEmpty) found)
         | any stops found => sys exit 1
         | otherwise => ()
 
@@ -614,12 +613,6 @@ fn :: run cli lint usage => ()
 fn :: read sources [String] [(String, String)] => [(String, String)]
       read sources [] acc =  list reverse acc
       read sources (p:ps) acc =  read sources ps ([(p, read file p)] :: acc)
-
-fn :: show lines [String] => ()
-      show lines [] =  ()
-      show lines (l:ls) =
-        echo l
-        show lines ls
 
 -- ── `ridgunc steps` (FR-COMP-036 point 8) ─────────────────────
 
@@ -640,10 +633,7 @@ fn :: steps report fns [RFnDef] [String] => [String]
 
 -- `ridgunc steps`: for each function with a clause that is a step on tensors, whether it is
 -- taken as one loop done n times, and the first reason when it is not (FR-COMP-036 point 8).
--- The functions are read as `normalize program` reads them, up to the point where the rule
--- is asked; the notes come from the rule itself (`fuse rep notes`).
-fn :: steps report (RProgram, (KeyMap String [Bool])) => [String]
-      steps report ((Program fns tys dp faults), tmap) =  steps report fns (normalize fns (Program fns tys dp faults) tmap) []
-
-fn :: steps of graph [RgFile] => [String]
-      steps of graph rgfs =  steps report (parse items templated (graph decls rgfs))
+-- The functions are those A2 gives, normalized as the checker takes them; the notes come from the
+-- rule itself (`fuse rep notes`).
+fn :: steps of program RProgram => [String]
+      steps of program (Program fns _ _ _) =  steps report fns fns []

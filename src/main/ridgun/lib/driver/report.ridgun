@@ -35,3 +35,10 @@ fn :: lines of (KeyMap Int SourceText) [Diag] [String] => [String]
 fn :: any stops [Diag] => Bool
       any stops [] =  False
       any stops (d:ds) =  stops build d or any stops ds
+
+-- Each line, echoed: the one printer of lines of the driver.
+fn :: say each [String] => ()
+      say each [] =  ()
+      say each (l:ls) =
+        echo l
+        say each ls

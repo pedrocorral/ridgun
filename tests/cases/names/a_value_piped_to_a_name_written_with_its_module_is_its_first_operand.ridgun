@@ -1,0 +1,42 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours, context, speed, memory
+-- case: a value before a name written with the words of its module (`p -> geo.pay load "x" "y"`, and `p geo.pay load "x" "y"` with no pipe) is the first operand of that name, read in the trie of that module; the same name with no module word and a call of the module with its operands after it (`geo.both 4 6`) keep their readings (neighbours); a value piped to a name of the module a million times in a loop (speed, memory)
+-- source: FR-COMP-014 point 2; ADR-0028 rule 4; design 04 (reading one row, points 6 and 7)
+-- expect-output:
+--   xy3
+--   xy3
+--   xy3
+--   ab7
+--   10
+--   1000000
+-- max-ms: 2000
+-- max-rss-mb: 64
+
+module :: geo
+
+fn :: pay load Int String String => String
+      pay load n a b =  a + b + (int to str n)
+
+fn :: both Int Int => Int
+      both a b =  a + b
+
+fn :: bump Int => Int
+      bump n =  n + 1
+
+module :: main
+
+import geo
+
+fn :: count up Int Int => Int
+      count up 0 acc =  acc
+      count up k acc =  count up (k - 1) (acc -> geo.bump)
+
+fn :: main => ()
+      main =
+        p = 3
+        p -> geo.pay load "x" "y" -> echo _
+        echo (p geo.pay load "x" "y")
+        p -> pay load "x" "y" -> echo _
+        7 -> geo.pay load "a" "b" -> echo _
+        echo (geo.both 4 6)
+        echo (count up 1000000 0)

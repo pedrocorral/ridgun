@@ -683,6 +683,25 @@ fn :: v1 finish [HeldOpen] [Held] => [Held]
 -- that names a file of the bundle, a line `-- IMPORT <spec>` and a line `-- AT <path>`; a line
 -- `-- TEXT <n>`; the n bytes of the file as written, and a newline. Not chosen: lines that open and
 -- close a file, which a line of a text of several lines could look like.
+-- The text of a bundle of `-- RIDGUNLIB2` for the files of a program no library brought, after the
+-- header, the file read first (`root`) first; the inverse of `bundle v2 files`.
+fn :: bundle v2 text String String [Loaded] => String
+      bundle v2 text header root files =
+        own = files filter (l => not (loaded_lib l))
+        paths = own fold (m l => name set add m (loaded_path l)) MapEmpty
+        firsts = (own filter (l => (loaded_path l) == root)) :: (own filter (l => (loaded_path l) != root))
+        header + (str join (firsts map (l => v2 section l paths)) "")
+
+fn :: v2 section Loaded (KeyMap String Bool) => String
+      v2 section l own =  "-- FILE " + (loaded_path l) + "\n" + (str join ((loaded_imports l) map (i => v2 import lines i (imported_to i) own)) "") + "-- TEXT " + (int to str (str len (loaded_text l))) + "\n" + (loaded_text l) + "\n"
+
+-- The lines of an import that names a file of the bundle; none for another.
+fn :: v2 import lines Imported (Maybe String) (KeyMap String Bool) => String
+      v2 import lines i (Some target) own =
+        | name set has own target => "-- IMPORT " + (imported_spec i) + "\n-- AT " + target + "\n"
+        | otherwise => ""
+      v2 import lines _ Nothing _ =  ""
+
 fn :: bundle v2 files String String => [Held]
       bundle v2 files folder text =  v2 files folder text 0 (str len text) "" MapEmpty []
 

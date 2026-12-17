@@ -60,27 +60,26 @@ The source has no section heading. All functions are here.
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `strip runner args` | 53 | Drops the first command-line argument (the program) and hands the rest to `strip script prefix`. | |
-| `strip script prefix` | 44 | Drops a leading `run <ridgunc script>` or a leading `<ridgunc script>` from the arguments, so that ridgunc started as a script sees only its own arguments. | |
-| `is ridgunc script` | 38 | True when a path contains `ridgunc.ridgun`, `ridgunc/main.ridgun`, `ridgunc.rg` or `ridgunc/main.rg`. | |
-| `print error lines` | 109 | Prints each line of a list. | |
-| `has strict flag` | 57 | True when the arguments hold `--strict`. | |
-| `strip strict flag` | 62 | Gives the arguments without every `--strict`. | |
-| `verify strict source` | 115 | Takes a path and a list of strict-mode errors. Does nothing for an empty list. Else prints the errors and a count line, and ends the program with status 1. | Message: "[ridgunc --strict] <path>: N strict mode error(s) found." |
-| `verify strict if enabled` | 123 | For False does nothing. For True loads the file with its libraries (`load rg with libs`), tokenizes it, runs `check strict tokens` and verifies the result. | Loads and tokenizes the source one more time, before the build does. |
-| `run cli check` | 201 | Command `ridgunc check <file>`. Loads the file with its libraries and checks it. | |
-| `run cli steps` | 225 | Command `ridgunc steps <file>` (1.0.94). When the file alone has no text (`load rg own source` gives `""`): goes on with an empty source. Else loads the file with its libraries (`load rg with libs`) and goes on with `run cli steps loaded`. | Comment: the functions that do one loop on tensors and call themselves, each with "taken" (it runs as that loop done n times) or "not taken" and the first reason (FR-COMP-036 point 8); exit status 0; it builds nothing. The source alone is asked first because with its libraries a file that is not there is still the prelude. The file is read twice. |
-| `run cli steps loaded` | 215 | For an empty source prints an error and ends with status 1. Else tokenizes the source, asks the parser for the lines (`steps of tokens`, parser.md) and prints them (`print steps lines`). | Message: "[ridgunc steps] Error: empty or missing source file: <path>". No type check: a program with errors gets its lines too. |
-| `steps path text` | 205 | The path for the message of a missing file; with no file given, the text that says what the command takes (`ridgunc steps <file.ridgun>`). | |
-| `print steps lines` | 209 | No line: prints "[ridgunc steps] <path>: no function is a step on tensors". Else prints each line (`print error lines`). | |
+| `strip runner args` | 57 | Drops the first command-line argument (the program) and hands the rest to `strip script prefix`. | |
+| `strip script prefix` | 48 | Drops a leading `run <ridgunc script>` or a leading `<ridgunc script>` from the arguments, so that ridgunc started as a script sees only its own arguments. | |
+| `is ridgunc script` | 42 | True when a path contains `ridgunc.ridgun`, `ridgunc/main.ridgun`, `ridgunc.rg` or `ridgunc/main.rg`. | |
+| `say each` | — | Prints each line of a list: the one printer of lines (driver/report). | 1.1.68.156: `print error lines`, `show lines` and `print lines` were three copies (law 7). |
+| `has strict flag` | 61 | True when the arguments hold `--strict`. | |
+| `strip strict flag` | 66 | Gives the arguments without every `--strict`. | |
+| `verify strict source` | 113 | Takes a path and a list of strict-mode errors. Does nothing for an empty list. Else prints the errors and a count line, and ends the program with status 1. | Message: "[ridgunc --strict] <path>: N strict mode error(s) found." |
+| `verify strict if enabled`, `verify strict read` | — | For False does nothing. For True reads the program by stages (`read by stages`) and verifies the errors of `strict errors` (driver/pipeline); when the reading stops, it says nothing: the build says it, once. | 1.1.68.156 (ASSUMPTIONS A39) |
+| `run cli check` | — | Command `ridgunc check <file>`: reads the text of the file and goes on with `run cli check text`. | |
+| `run cli steps` | — | Command `ridgunc steps <file>` (1.0.94): reads the text of the file and goes on with `run cli steps text`. | |
+| `run cli steps text`, `run cli steps said` | — | An empty or missing file: an error and status 1. Else reads the program by stages; what the reading says is printed (`reading said`) and a program it stops ends with status 1; else the lines of `steps of program` (`print steps lines`). | 1.1.68.156 |
+| `steps path text` | 213 | The path for the message of a missing file; with no file given, the text that says what the command takes (`ridgunc steps <file.ridgun>`). | |
+| `print steps lines` | — | No line: prints "[ridgunc steps] <path>: no function is a step on tensors". Else prints each line (`say each`). | |
 | `run cli struct` | — | Command `ridgunc struct <file>` (1.0.100, FR-TOOL-005). No file: a message and status 1. Else reads the file and goes on with `run cli struct text`. | Message: "[ridgunc struct] Error: no file given: ridgunc struct <file.ridgun>". |
 | `run cli struct text` | — | An empty or missing file: a message and status 1. Else reads the file to its blocks (`struct file blocks`) and goes on with `run cli struct read`. | Up to 1.1.68.58 the `module ::` lines were found by a scanner of lines (`struct bad module`) before the program was loaded. |
 | `run cli struct read` | — | When a diagnostic of the reading or of the `module ::` lines stops it (a file that does not read; a `module ::` after a function, or a second one): the diagnostics at their places and status 1 (`struct said`). Else loads the file with its libraries as `check` does, and prints the lines of `struct proposal` with the calls of the program (`program calls`). | No type check: a program with errors of meaning is ordered too. |
 | `run cli struct part` | — | Command `ridgunc struct <file> --part <prefix>` (1.1.16, FR-TOOL-005 rule 6). No prefix: a message and status 1. Else reads the file and goes on with `run cli struct part loaded`. | Message: "[ridgunc struct] Error: --part needs a prefix: ridgunc struct <file.ridgun> --part <prefix>". |
-| `run cli struct part loaded` | — | An empty or missing file: a message and status 1. Else loads the file with its libraries, parses it and goes on with `run cli struct part of` with the path and the text of each file. | Up to 1.1.68.58 it gave the texts joined (`graph texts`), cut into lines as one text. |
-| `run cli struct part of` | — | A prefix that names no function of the program (`struct part seeds` of `program fn order`): a message and status 1. Else the measures of `struct part report` with the calls of the program (`program calls`), said by `struct said`. | |
+| `run cli struct part loaded`, `run cli struct part read` | — | An empty or missing file: a message and status 1. Else reads the program by stages 1 to 4; when what they say stops it, the diagnostics and status 1; else `run cli struct part of` with the calls of N (`struct calls of`). | 1.1.68.155 |
 | `struct calls of`, `placed fn`, `calls of fn`, `places named`, `signatures at`, `signature item` | — | The program `struct` reads, from N (ASSUMPTIONS A40): each function by the place of its first signature, its words, the places its body names (`n named`), and the function of each of its signatures (`calls_at`: a function declared twice is one, FINDINGS E261). | 1.1.68.155, 1.1.68.156 |
-| `source text of` | — | The text of a (path, text) pair. | |
+| `run cli struct part of` | — | A prefix that names no function of the program (`struct part seeds` of `program fn order`): a message and status 1. Else the measures of `struct part report` with the calls of the program (`program calls`), said by `struct said`. | |
 | `struct said` | — | What `struct` prints, or, when a diagnostic stops it, the diagnostics sorted at their places (`lines`, the files numbered from 1 in the order given) and status 1. | |
 | `run cli values` | — | Command `ridgunc values <file> [-o <out>]` (1.1.45, FR-TOOL-007). No file: a message and status 1. Else asks `file lstat` whether the file is there and goes on with `values of file`. | |
 | `values of file` | — | A file that is not there: a message and status 1. Else reads it and gives its values (`file values` of the parser) to `values report`. | |
@@ -88,45 +87,44 @@ The source has no section heading. All functions are here.
 | `values written` | — | The lines to standard output, or to `<out>` (the only file the command writes). | `stable` reads them from `<out>`: `sys exec` gives it the status, not the output. |
 | `is file value error`, `file value error text` | — | Whether a value is an error, and its message. | |
 | `file value line` | — | `<start>-<end> <name> = <literal>` (`literal text` of the parser), or `<start>-<end> <name> is code at <place>`. | |
-| `run cli check loaded` | 189 | For an empty source prints an error and ends with status 1. Else tokenizes, parses, runs `program`, adds the errors of `check strict tokens` when `--strict` is given (a guard on the flag), and reports. | Message: "[ridgunc check] Error: empty or missing source file: <path>". |
-| `say check result` | 181 | With no type error: asks for what would stop the build (`program build errors`, compiler.ridgun) and goes on with `say check built`. With errors: prints them and a count line, and ends with status 1. | Message: "[ridgunc check] <path>: N error(s) found." |
-| `say check built` | 166 | With no build error: if the program has 0 functions and 0 types, prints an error and ends with status 1; else counts them, runs `analyze rprogram` and prints the pass lines (`say check passed`). With build errors (those of `arch ::` and of `idem ::` functions): prints them and a count line, and ends with status 1. | Messages: "[ridgunc check] <path>: Error: 0 function(s), 0 type(s) found." and "[ridgunc check] <path>: N error(s) found." Comment: what would stop the build stops the check too. |
-| `say check passed` | 157 | In quiet mode prints nothing. Else prints the number of functions and types, "Type checking & static analysis passed — 0 error(s).", and the static strategies. | The analysis runs even in quiet mode; only the printing is skipped. |
-| `ends with suffix` | 347 | True when a text ends with a suffix. | |
-| `strip rg ext` | 377 | Gives a path without its source extension (`strip module ext` of the parser). | |
-| `is shared lib suffix` | 353 | True when a path ends with `.so`, `.dylib` or `.dll`. | |
-| `run cli build lib` | 364 | Command `ridgunc build --lib`. If the output ends with a shared-library suffix, builds a native shared library for the target. If the output is a library spec (`is library spec`), writes the bundle there. Else writes the bundle to `<output>.ridgunlib`. | Strict check first. The target is used only for the shared library. |
-| `run cli build so` | 380 | Command `ridgunc build --so`. Builds a native shared library for the target (`build native target so library`) and reports. | Strict check first. |
-| `say rglib status` | 357 | For 0 says "[ridgunc build --lib] Ridgun library bundle created: <in> -> <out>" unless quiet. Else prints "[ridgunc build --lib] Failed to build <out> (exit code N)" and ends with status 1. | |
-| `say so status` | 340 | For 0 says "[ridgunc build --so] Native shared library created: <in> -> <out>" unless quiet. Else prints "[ridgunc build --so] Failed to build <out> (exit code N)" and ends with status 1. | |
-| `run cli build` | 407 | Command `ridgunc build <file>` without `--target`: builds for the system ridgunc runs on. | |
-| `run cli build on` | 399 | On Windows builds with the target `x86_64-windows`. On any other system runs the strict check, `build native executable`, and reports. | |
-| `quiet mode` | 154 | True when the command-line arguments hold `--quiet`, anywhere. | Reads `cli args` at each call. |
-| `say unless quiet` | 335 | Prints a message unless quiet mode is on. | |
-| `run cli build target` | 393 | Command `ridgunc build --target <arch>`. Runs the strict check, `build native target executable`, and reports. | |
-| `say build status` | 386 | For 0 says "[ridgunc build] Native executable created: <in> -> <out>" unless quiet. Else prints "[ridgunc build] Failed to build <out> (exit code N)" and ends with status 1. | |
-| `run cli run` | 145 | Command `ridgunc run <file> [args...]`. Runs the strict check, makes the folder `target`, builds the program and runs it. | Makes `target/` in the current folder (mode 493). |
-| `host os` | 91 | Gives the system ridgunc runs on (`sys os`). | |
-| `run binary path` | 129 | Gives the path of the program of `ridgunc run`: `target/.ridgunc_run_bin.exe` on Windows, else `target/.ridgunc_run_bin`. | One fixed name: two `ridgunc run` in the same folder use the same file. |
-| `build run binary` | 133 | On Windows builds with the target `x86_64-windows`. Else builds with `build native executable` (`driver.md`). | |
-| `exec built run` | 138 | If the build gave 0: starts the program without a shell with the arguments, removes it when it ends, and ends with its exit code. Else ends with status 1. | The comment says the arguments reach the program unchanged. |
-| `run cli version` | 105 | Prints `ridgunc 1.0.96 (self-hosted Ridgun compiler, <host triple>)`. | The version is written in the text. |
-| `host triple` | 100 | Gives `<cpu>-pc-windows` for Windows, `<cpu>-apple-darwin` for MacOS, `<cpu>-unknown-linux-gnu` for any other system, with the processor from `host cpu (sys arch)`. | |
-| `host cpu` | 96 | Gives `aarch64` for `Arm64` and `x86_64` for any other processor: the processor ridgunc runs on, as a triple names it. | Comment: it was always `x86_64`, also in a ridgunc built for ARM64. |
-| `run cli help` | 67 | Prints the usage text: `run`, `check`, `build` with `-o`, `--target`, `--quiet`, `build --lib`, `build --so`, `steps` (1.0.94), `prelude`, `version`, `help`, and the flags `--strict` and `--timings`. | |
-| `dispatch cli` | 454 | Takes the strict flag and the cleaned arguments and starts the command. See the table "Command line accepted" above. | Words in another order than the forms fall to a shorter form. `steps` with no file is no form: it falls to the last clause, which calls it an unknown command. A first word that is no command: prints "ridgunc: unknown command '<word>'", the help, and ends with status 2. |
-| `main` | 486 | Strips the runner arguments, reads the strict flag, removes `--strict`, `--quiet` and `--timings`, and dispatches. | |
+| `run cli check text`, `run cli check said` | — | An empty or missing file: an error and status 1. Else reads the program by stages; what the reading says is printed and a program it stops ends with status 1; else A2 gives the program to the checker, with the errors of `strict errors` under `--strict`, and goes on with `say check result`. | 1.1.68.156 |
+| `say check result` | 184 | With no type error: asks for what would stop the build (`program build errors`, compiler.ridgun) and goes on with `say check built`. With errors: prints them and a count line, and ends with status 1. | Message: "[ridgunc check] <path>: N error(s) found." |
+| `say check built` | 169 | With no build error: if the program has 0 functions and 0 types, prints an error and ends with status 1; else counts them, runs `analyze rprogram` and prints the pass lines (`say check passed`). With build errors (those of `arch ::` and of `idem ::` functions): prints them and a count line, and ends with status 1. | Messages: "[ridgunc check] <path>: Error: 0 function(s), 0 type(s) found." and "[ridgunc check] <path>: N error(s) found." Comment: what would stop the build stops the check too. |
+| `say check passed` | 160 | In quiet mode prints nothing. Else prints the number of functions and types, "Type checking & static analysis passed — 0 error(s).", and the static strategies. | The analysis runs even in quiet mode; only the printing is skipped. |
+| `ends with suffix` | 411 | True when a text ends with a suffix. | |
+| `strip rg ext` | 441 | Gives a path without its source extension (`strip module ext` of the parser). | |
+| `is shared lib suffix` | 417 | True when a path ends with `.so`, `.dylib` or `.dll`. | |
+| `run cli build lib` | 428 | Command `ridgunc build --lib`. If the output ends with a shared-library suffix, builds a native shared library for the target. If the output is a library spec (`is library spec`), writes the bundle there. Else writes the bundle to `<output>.ridgunlib`. | Strict check first. The target is used only for the shared library. |
+| `run cli build so` | 444 | Command `ridgunc build --so`. Builds a native shared library for the target (`build native target so library`) and reports. | Strict check first. |
+| `say rglib status` | 421 | For 0 says "[ridgunc build --lib] Ridgun library bundle created: <in> -> <out>" unless quiet. Else prints "[ridgunc build --lib] Failed to build <out> (exit code N)" and ends with status 1. | |
+| `say so status` | 404 | For 0 says "[ridgunc build --so] Native shared library created: <in> -> <out>" unless quiet. Else prints "[ridgunc build --so] Failed to build <out> (exit code N)" and ends with status 1. | |
+| `run cli build` | 471 | Command `ridgunc build <file>` without `--target`: builds for the system ridgunc runs on. | |
+| `run cli build on` | 463 | On Windows builds with the target `x86_64-windows`. On any other system runs the strict check, `build native executable`, and reports. | |
+| `quiet mode` | 157 | True when the command-line arguments hold `--quiet`, anywhere. | Reads `cli args` at each call. |
+| `say unless quiet` | 399 | Prints a message unless quiet mode is on. | |
+| `run cli build target` | 457 | Command `ridgunc build --target <arch>`. Runs the strict check, `build native target executable`, and reports. | |
+| `say build status` | 450 | For 0 says "[ridgunc build] Native executable created: <in> -> <out>" unless quiet. Else prints "[ridgunc build] Failed to build <out> (exit code N)" and ends with status 1. | |
+| `run cli run` | 148 | Command `ridgunc run <file> [args...]`. Runs the strict check, makes the folder `target`, builds the program and runs it. | Makes `target/` in the current folder (mode 493). |
+| `host os` | 95 | Gives the system ridgunc runs on (`sys os`). | |
+| `run binary path` | 132 | Gives the path of the program of `ridgunc run`: `target/.ridgunc_run_bin.exe` on Windows, else `target/.ridgunc_run_bin`. | One fixed name: two `ridgunc run` in the same folder use the same file. |
+| `build run binary` | 136 | On Windows builds with the target `x86_64-windows`. Else builds with `build native executable` (`driver.md`). | |
+| `exec built run` | 141 | If the build gave 0: starts the program without a shell with the arguments, removes it when it ends, and ends with its exit code. Else ends with status 1. | The comment says the arguments reach the program unchanged. |
+| `run cli version` | 109 | Prints `ridgunc 1.0.96 (self-hosted Ridgun compiler, <host triple>)`. | The version is written in the text. |
+| `host triple` | 104 | Gives `<cpu>-pc-windows` for Windows, `<cpu>-apple-darwin` for MacOS, `<cpu>-unknown-linux-gnu` for any other system, with the processor from `host cpu (sys arch)`. | |
+| `host cpu` | 100 | Gives `aarch64` for `Arm64` and `x86_64` for any other processor: the processor ridgunc runs on, as a triple names it. | Comment: it was always `x86_64`, also in a ridgunc built for ARM64. |
+| `run cli help` | 71 | Prints the usage text: `run`, `check`, `build` with `-o`, `--target`, `--quiet`, `build --lib`, `build --so`, `steps` (1.0.94), `prelude`, `version`, `help`, and the flags `--strict` and `--timings`. | |
+| `dispatch cli` | 518 | Takes the strict flag and the cleaned arguments and starts the command. See the table "Command line accepted" above. | Words in another order than the forms fall to a shorter form. `steps` with no file is no form: it falls to the last clause, which calls it an unknown command. A first word that is no command: prints "ridgunc: unknown command '<word>'", the help, and ends with status 2. |
+| `main` | 550 | Strips the runner arguments, reads the strict flag, removes `--strict`, `--quiet` and `--timings`, and dispatches. | |
 
 ## `ridgunc steps` (FR-COMP-036 point 8), moved from the parser (2026-12-13)
 
-The report reads the program as the module pass does (`graph decls`, `parse items templated`, `normalize fns`) and asks the rule of the fused loops (`fuse rep notes`). It joins four phases and reads no tokens, so it is wiring of the driver, not reading: up to 1.1.68.19 it was in `parser.ridgun`, which imported `resolve`, `modules` and `fuse` for it, and the first two import the parser (one cycle; ADR-0047, ADR-0045 step 2). The rows come from `parser.md`; the line numbers are those of `main.ridgun`.
+The report reads the program as A2 gives it from N, normalized (1.1.68.156; up to 1.1.68.155 by the old module pass: `graph decls`, `parse items templated`, `normalize fns`), and asks the rule of the fused loops (`fuse rep notes`). It joins four phases and reads no tokens, so it is wiring of the driver, not reading: up to 1.1.68.19 it was in `parser.ridgun`, which imported `resolve`, `modules` and `fuse` for it, and the first two import the parser (one cycle; ADR-0047, ADR-0045 step 2). The rows come from `parser.md`; the line numbers are those of `main.ridgun`.
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `steps report numbered` | 561 | Gives one line `<name> (step <i>): <note>` for each note, `i` from 1. | Append onto `acc`. `i` counts the notes, not the clauses of the function. |
-| `steps report lines` | 567 | One note: one line `<name>: <note>`. No note, or several: `steps report numbered`. The name goes through `written name of` (common/names; up to 1.1.68.58 `steps spaced` of this file, a twin of what `struct --part` printed). | Comment: the name as it is written in the source: the parts of a name are kept with `_` between them. With more than one step clause, each line has its number. `steps spaced` runs for a function with no note too. |
-| `steps report fns` | 571 | For each function: its clauses through `fuse late cases` and `fuse blocks case` (what `fuse late fn` and `fuse blocks fn` do before the rule), then the notes of the rule (`fuse rep notes`), then their lines (`steps report lines`). | Append `acc :: (...)` for each function. The rule runs here apart from the build: `ridgunc steps` builds nothing. |
-| `steps report` | 569 | Gives the lines of `ridgunc steps` for a parsed program: the functions of `normalize fns`, then `steps report fns`. |  |
-| `steps of graph` | 583 | The report of `ridgunc steps`: the steps of each function of the files of the program. |  |
+| `steps report numbered` | 619 | Gives one line `<name> (step <i>): <note>` for each note, `i` from 1. | Append onto `acc`. `i` counts the notes, not the clauses of the function. |
+| `steps report lines` | 625 | One note: one line `<name>: <note>`. No note, or several: `steps report numbered`. The name goes through `written name of` (common/names; up to 1.1.68.58 `steps spaced` of this file, a twin of what `struct --part` printed). | Comment: the name as it is written in the source: the parts of a name are kept with `_` between them. With more than one step clause, each line has its number. `steps spaced` runs for a function with no note too. |
+| `steps report fns` | 629 | For each function: its clauses through `fuse late cases` and `fuse blocks case` (what `fuse late fn` and `fuse blocks fn` do before the rule), then the notes of the rule (`fuse rep notes`), then their lines (`steps report lines`). | Append `acc :: (...)` for each function. The rule runs here apart from the build: `ridgunc steps` builds nothing. |
+| `steps of program` | — | The report of `ridgunc steps`: the steps of each function of the program A2 gives, normalized as the checker takes it. | 1.1.68.156: up to 1.1.68.155 it read the program by the old module pass (`graph decls`, `parse items templated`, `normalize fns`). |
 
 Functions documented: 53

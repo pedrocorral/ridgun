@@ -11,6 +11,7 @@ import front.check.analyzer
 import middle.lower.cpuops
 
 import front.meaning.modules
+import front.meaning.files
 import back.out.elf64
 import back.gen.arm64
 import middle.lower.native
@@ -27,8 +28,9 @@ fn :: join summaries [String] => String
       join summaries (s:ss)   =  "-- SUMMARY: {s}\n" + (join summaries ss)
 
 -- A bundle holds each file of the library once, as written (`-- RIDGUNLIB2`, ADR-0036 point 2,
--- `bundle v2 text`): the files no library brought, the file built first.
-fn :: rglib payload RProgram String [RgFile]  => String
+-- `bundle v2 text`, front/meaning/files): the files no library brought, the file built first. The
+-- counts and the summaries are those of the program as N gives it (ASSUMPTIONS A121).
+fn :: rglib payload RProgram String [Loaded]  => String
       rglib payload prog root own =
         prog -> count fn defs -> fn_count
         prog -> count type defs -> ty_count

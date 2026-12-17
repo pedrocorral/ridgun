@@ -37,12 +37,19 @@ What this step leaves for others:
 | `disk text` | The text of a file of the disk, or none when no entry of that path is there or it is a folder; an empty file is a file (FINDINGS E90). | |
 | `disk entry` | What `file lstat` says of a path (FR-VM-002): no entry, or a folder, is no file; else the text `read file` reads. | An entry that is a link is read through `read file` (ASSUMPTIONS A46). |
 | `home folder` | `HOME`, else `USERPROFILE` (Windows). | Moved from the loader (`resolve parser home dir`). |
-| `load from disk` | The program of a file on the disk: `load program` in `disk world`. | Every command that loads a program (`build`, `--so`, `--lib`, `check`, `run`, `struct`) calls it. |
+| `read by stages` | The program whose entry is a path, with its text, read by stages 1 to 4 (`stages of` after `load sources`): its files, rows, signatures and the functions of N, with what each stage said. | 1.1.68.155. Every command that reads a program (`build`, `--so`, `--lib`, `check`, `run`, `steps`, `struct`) calls it, or `stages of` after the files are loaded; up to 1.1.68.155 they called `load from disk` and the old reader (TASK-0194). |
+| `stages of` | The files of a program, read by stages 3 and 4. | 1.1.68.156: the build keys its cache on the files before it reads them. |
+| `adapted` | The program N gives, written as the old tree by adapter A2: what the checker and the lowering take until they read N (08). | 1.1.68.155 |
+| `strict errors` | The errors of `--strict` of a program read by stages (`check strict program`, front/check/typecheck), over the files no library brought and the functions A2 gives of them (ASSUMPTIONS A39). | 1.1.68.156 |
+| `loaded sources` | The paths and texts of the files read, the prelude first (file 0): the table the diagnostics are said with. | 1.1.68.156 (it was in ridgunc/main) |
+| `reading said` | Prints what reading the program said (`report.lines`, the place of each diagnostic in its file) and gives the status of the run: 1 when one stops it. | 1.1.68.156: one place for every command. |
+| `stop status` | 1 when a diagnostic stops the run, else 0. | |
+| `loaded key`, `lib mark` | The key of the cache of executables: the path and the text of each file read, a library marked. | 1.1.68.156, in place of `graph source` of the old loader. |
 | `build native executable` | `build native target executable` for `x86_64-linux`. | `ridgunc run` and `ridgunc build` call it. The twin `build native fast executable` is gone (law 7). |
-| `build native target executable` | Reads the options once (`build options`), loads the program, and builds it through the cache (`build native target keyed`). | The entry of `build --target`. |
+| `build native target executable`, `build native target text` | Reads the options once (`build options`) and the text of the file; an empty or missing file is an error; else loads the files (stages 1 and 3a) and builds them through the cache (`build native target keyed`). | The entry of `build --target`. |
 | `exe cache path` | The file of the cache for this build, or "" when the options keep none. Reads the bytes of the compiler (`/proc/self/exe`) only when there is a folder. | |
 | `build native target keyed` | A copy from the cache, when it has the file; else the build, kept when it gives 0. | |
-| `build native target loaded` | No files: an error. Else reads and checks the files, with the time of each phase. | |
+| `build native target read`, `build native target said`, `build native target placed` | Reads the files by stages 3 and 4 (phase "parse"); what the reading says is printed, and a program it stops is not built; else A2 gives the program to the checker (phase "typecheck and analysis"). | 1.1.68.156 |
 | `build native target after check` | No functions, or no `main`: an error. Else lowers the program. With type errors: prints them. | |
 | `build native target lowered` | The faults of the compiler that the lowering recorded stop the build (`internal errors said`, status 70); else writes the code of the processor operations once. The verifier runs later, on the program on its target (`build targeted`). | |
 | `internal errors said` | Prints each fault of the compiler as `[ridgunc] internal error: … Please report it with the source that gave it.` and gives 70: the one place that says an internal error of the lowering (02, the driver). | |
@@ -61,9 +68,9 @@ What this step leaves for others:
 | `build llvm x8664 executable` | With every LLVM tool: the LLVM build (`jobs`); else the pure encoder. | |
 | `build x8664 without llvm` | The x86-64 encoder writes the program and a note names the missing tools; a program with processor operations stops (FR-COMP-043, FR-COMP-034). | |
 | `write elf64 executable` | Writes the bytes and makes the file executable (mode 0755). | |
-| `build native target so library` … `build native so checked` | The same line for a shared library: load, check, lower every function as a root (`lower library to native`), `emit so elf for target`. | |
+| `build native target so library` … `build native so checked` | The same line for a shared library: read by stages (`build native so text`, `build native so said`), check, lower every function as a root (`lower library to native`), `emit so elf for target`. | |
 | `write so bytes` | No bytes (Linux, ADR-0016): an error; else writes the file. | |
-| `write rglib file`, `write rglib file loaded`, `write rglib after check` | The line of a library bundle: load, check, `rglib payload` (`emit.ridgun`), write. | |
+| `write rglib file`, `write rglib file text`, `write rglib said`, `write rglib after check` | The line of a library bundle: read by stages, check, `rglib payload` (`emit.ridgun`) with the files read, write. | 1.1.68.156: the bundle is written from the files of stage 3a (`bundle v2 text`, front/meaning/files) |
 
 ## cache
 The rule of the cache of executables is the comment at the head of the file: the name of a kept file

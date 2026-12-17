@@ -840,4 +840,4 @@ fn :: main => ()
         echo (part 2 3)
         a = agent vaj
         echo (ask 0 to a)
-        echo (spin vpp 0 1000000 0)
+        echo (spin (vpp) 0 1000000 0)
