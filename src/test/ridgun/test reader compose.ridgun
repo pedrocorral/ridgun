@@ -703,6 +703,15 @@ fn :: e43 => Int
         e = same text (probe functions (t + "fn :: big or agent like Int => Int\n      big or agent like x =  x\nfn :: probe Int => Int\n      probe n =  big or agent like n\n")) "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call big or agent like _ (var l1)^3)^2))^0" "e43 a name with `agent` inside reads the words around it"
         a + b + c + d + e
 
+-- `out` is the operator `_ out` of the registry (docs/lang/spec.md): after a value it is that call; a
+-- declared name that ends with `out` is the longer (ADR-0031 rule 2).
+fn :: e45 => Int
+      e45 =
+        t = "fn :: total out => Int\n      total out =  42\n"
+        a = same text (probe functions (t + "fn :: probe String => String\n      probe s =  s out\n")) "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call _ out (var l1)^3)^2))^0" "e45 a value and `out` is the call of `_ out`"
+        b = same text (probe functions (t + "fn :: probe Int => Int\n      probe n =  total out\n")) "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call total out)^2))^0" "e45 a declared name that ends with `out` is the name"
+        a + b
+
 -- A name before a word that begins no name is a value: the word is one of a template around them
 -- (design 04, reading one row, point 2); a word that begins a name is still its operand.
 fn :: e44 => Int
@@ -887,6 +896,6 @@ fn :: main => ()
         | (_:"text":n:_) => echo (text of codes (str to int n))
         | (_:n:_) => echo (chain calls (str to int n))
         | otherwise =>
-          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44
+          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45
           | fails == 0 => echo "[PASS] test reader compose"
           | otherwise => echo "[FAIL] test reader compose: {fails}"

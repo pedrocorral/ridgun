@@ -385,7 +385,9 @@ fn :: builtin rows => Rows
         r5 = registry operators operators (list len (builtin fn rows)) (registry fns (builtin fn rows) 0 r4)
         rests = (list len (builtin fn rows)) + (list len operators)
         r6 = registry rests (rest fn rows) rests r5
-        forms of rows (form rows) (rests + (list len (rest fn rows))) r6
+        worlds = rests + (list len (rest fn rows))
+        r7 = registry fns (world op rows) worlds r6
+        forms of rows (form rows) (worlds + (list len (world op rows))) r7
 
 -- The rows a text with code is built of, numbered after the functions that take the rest: no words,
 -- so no template enters the trie and no name reaches them; stage 4 finds each by its key, once.

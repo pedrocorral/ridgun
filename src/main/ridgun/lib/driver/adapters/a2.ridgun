@@ -783,11 +783,12 @@ fn :: field name Old FieldRef => String
       field name _ (FieldAmong []) =  unnamed "among" 0
 
 -- A call by the row it calls: an operator of the registry its node of the old tree, the text of a
--- value its value, the join of a text `EStrInterp`, `echo` `EEcho`; any other a call by its name.
+-- value its value, the join of a text `EStrInterp`, `echo` `EEcho`, `out` `EOut`; any other a call by its name.
 fn :: old call Old Here Callee [NExpr] Lifted => RExpr Lifted
       old call o h c args lf =  (row form o c) ->
         | AsJoin => items made (old exprs o h (args map (a => text value o a)) [] lf) EStrInterp
         | AsEcho => items made (old exprs o h args [] lf) EEcho
+        | AsOut => items made (old exprs o h args [] lf) old out
         | AsNot =>
           xs, lf1 = old exprs o h args [] lf
           (old not xs, lf1)
@@ -804,6 +805,11 @@ fn :: old call Old Here Callee [NExpr] Lifted => RExpr Lifted
 fn :: old ctor value String [RExpr] => RExpr
       old ctor value w [] =  EVar w
       old ctor value w xs =  ECall w xs
+
+-- `"text" out` writes the text and gives it: the old tree's `EOut`.
+fn :: old out [RExpr] => RExpr
+      old out (x:[]) =  EOut x
+      old out xs =  ECall "out" xs
 
 fn :: old not [RExpr] => RExpr
       old not (x:[]) =  ENot x
@@ -829,7 +835,7 @@ fn :: text value Old NExpr => NExpr
 
 -- What a call is in the old tree: `true` and `false` are values there; `a : xs` a join of lists; a
 -- form written with the agent first (`ask ag m`) the operation of its word, the message first.
-type RowForm = AsJoin | AsEcho | AsNot | AsBinop RBinOp | AsCons | AsValue RExpr | AsCtor String | AsCall String | AsPrefix String String
+type RowForm = AsJoin | AsEcho | AsOut | AsNot | AsBinop RBinOp | AsCons | AsValue RExpr | AsCtor String | AsCall String | AsPrefix String String
 
 fn :: row form Old Callee => RowForm
       row form o (CallOne s) =  (old_form_rows o, decl at (old_rows o) s) ->
@@ -864,6 +870,7 @@ fn :: spelled form String => RowForm
 
 fn :: spelled call String => RowForm
       spelled call "echo" =  AsEcho
+      spelled call "out" =  AsOut
       spelled call "not" =  AsNot
       spelled call "True" =  AsValue (EBool True)
       spelled call "False" =  AsValue (EBool False)

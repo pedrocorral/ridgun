@@ -47,6 +47,12 @@ fn :: target fn rows => [RBuiltinFn]
 fn :: rest fn rows => [RBuiltinFn]
       rest fn rows =  [BuiltinFn "echo" 0, BuiltinFn "ask" 1]
 
+-- The operators of the grammar that act on the world, read by stage 3 alone (the old reader has a rule
+-- of its own for them): `out` writes its text and gives it (docs/lang/spec.md: `op :: String out =>
+-- String`), the template `_ out`, so a declared name that ends with `out` is the longer.
+fn :: world op rows => [RBuiltinFn]
+      world op rows =  [BuiltinOp "out" [True, False]]
+
 -- The statements of the grammar that act on the world: `echo` writes a line.
 fn :: world statements => [String]
       world statements =  ["echo"]
