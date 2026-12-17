@@ -1,0 +1,833 @@
+-- @tests TS-COMP-001
+-- aspect: result, context, speed, memory, neighbours
+-- case: a function value is found among the names of the program by halves (ASSUMPTIONS A122): 256 functions named as values, names that begin other names (`va`, `vaa`, `vaab`) and a name of two words (`va b`), each called through a value gives its own result; values of two, three and four parameters, a value given part of its arguments, and an agent of a function among them; a million calls of the last of 256 values take the time of a few comparisons each, not of 256
+-- source: FR-COMP-001 point 1 (functions as values); FR-COMP-047 point 11; ASSUMPTIONS A122; FINDINGS E263
+-- what each aspect checks:
+--   result: each of the 256 values gives its own number; the names that begin other names and the name of two words are told apart
+--   context: values of one, two, three and four parameters, a value given part of its arguments, an agent
+--   speed: a million calls through the value of the last function of 256 (with the chain of 1.1.68.156, 256 comparisons of a text each)
+--   memory: the same million calls keep the memory of the program
+--   neighbours: the cases of functions as values of this folder and of agents run as before
+-- max-rss-mb: 20
+-- max-ms: 350
+-- expect-output:
+--   True
+--   1000 4000 2000
+--   7 9 10
+--   6
+--   10
+--   500255500000
+
+fn :: vaa Int => Int
+      vaa n =  n + 1
+
+fn :: vab Int => Int
+      vab n =  n + 2
+
+fn :: vac Int => Int
+      vac n =  n + 3
+
+fn :: vad Int => Int
+      vad n =  n + 4
+
+fn :: vae Int => Int
+      vae n =  n + 5
+
+fn :: vaf Int => Int
+      vaf n =  n + 6
+
+fn :: vag Int => Int
+      vag n =  n + 7
+
+fn :: vah Int => Int
+      vah n =  n + 8
+
+fn :: vai Int => Int
+      vai n =  n + 9
+
+fn :: vaj Int => Int
+      vaj n =  n + 10
+
+fn :: vak Int => Int
+      vak n =  n + 11
+
+fn :: val Int => Int
+      val n =  n + 12
+
+fn :: vam Int => Int
+      vam n =  n + 13
+
+fn :: van Int => Int
+      van n =  n + 14
+
+fn :: vao Int => Int
+      vao n =  n + 15
+
+fn :: vap Int => Int
+      vap n =  n + 16
+
+fn :: vba Int => Int
+      vba n =  n + 17
+
+fn :: vbb Int => Int
+      vbb n =  n + 18
+
+fn :: vbc Int => Int
+      vbc n =  n + 19
+
+fn :: vbd Int => Int
+      vbd n =  n + 20
+
+fn :: vbe Int => Int
+      vbe n =  n + 21
+
+fn :: vbf Int => Int
+      vbf n =  n + 22
+
+fn :: vbg Int => Int
+      vbg n =  n + 23
+
+fn :: vbh Int => Int
+      vbh n =  n + 24
+
+fn :: vbi Int => Int
+      vbi n =  n + 25
+
+fn :: vbj Int => Int
+      vbj n =  n + 26
+
+fn :: vbk Int => Int
+      vbk n =  n + 27
+
+fn :: vbl Int => Int
+      vbl n =  n + 28
+
+fn :: vbm Int => Int
+      vbm n =  n + 29
+
+fn :: vbn Int => Int
+      vbn n =  n + 30
+
+fn :: vbo Int => Int
+      vbo n =  n + 31
+
+fn :: vbp Int => Int
+      vbp n =  n + 32
+
+fn :: vca Int => Int
+      vca n =  n + 33
+
+fn :: vcb Int => Int
+      vcb n =  n + 34
+
+fn :: vcc Int => Int
+      vcc n =  n + 35
+
+fn :: vcd Int => Int
+      vcd n =  n + 36
+
+fn :: vce Int => Int
+      vce n =  n + 37
+
+fn :: vcf Int => Int
+      vcf n =  n + 38
+
+fn :: vcg Int => Int
+      vcg n =  n + 39
+
+fn :: vch Int => Int
+      vch n =  n + 40
+
+fn :: vci Int => Int
+      vci n =  n + 41
+
+fn :: vcj Int => Int
+      vcj n =  n + 42
+
+fn :: vck Int => Int
+      vck n =  n + 43
+
+fn :: vcl Int => Int
+      vcl n =  n + 44
+
+fn :: vcm Int => Int
+      vcm n =  n + 45
+
+fn :: vcn Int => Int
+      vcn n =  n + 46
+
+fn :: vco Int => Int
+      vco n =  n + 47
+
+fn :: vcp Int => Int
+      vcp n =  n + 48
+
+fn :: vda Int => Int
+      vda n =  n + 49
+
+fn :: vdb Int => Int
+      vdb n =  n + 50
+
+fn :: vdc Int => Int
+      vdc n =  n + 51
+
+fn :: vdd Int => Int
+      vdd n =  n + 52
+
+fn :: vde Int => Int
+      vde n =  n + 53
+
+fn :: vdf Int => Int
+      vdf n =  n + 54
+
+fn :: vdg Int => Int
+      vdg n =  n + 55
+
+fn :: vdh Int => Int
+      vdh n =  n + 56
+
+fn :: vdi Int => Int
+      vdi n =  n + 57
+
+fn :: vdj Int => Int
+      vdj n =  n + 58
+
+fn :: vdk Int => Int
+      vdk n =  n + 59
+
+fn :: vdl Int => Int
+      vdl n =  n + 60
+
+fn :: vdm Int => Int
+      vdm n =  n + 61
+
+fn :: vdn Int => Int
+      vdn n =  n + 62
+
+fn :: vdo Int => Int
+      vdo n =  n + 63
+
+fn :: vdp Int => Int
+      vdp n =  n + 64
+
+fn :: vea Int => Int
+      vea n =  n + 65
+
+fn :: veb Int => Int
+      veb n =  n + 66
+
+fn :: vec Int => Int
+      vec n =  n + 67
+
+fn :: ved Int => Int
+      ved n =  n + 68
+
+fn :: vee Int => Int
+      vee n =  n + 69
+
+fn :: vef Int => Int
+      vef n =  n + 70
+
+fn :: veg Int => Int
+      veg n =  n + 71
+
+fn :: veh Int => Int
+      veh n =  n + 72
+
+fn :: vei Int => Int
+      vei n =  n + 73
+
+fn :: vej Int => Int
+      vej n =  n + 74
+
+fn :: vek Int => Int
+      vek n =  n + 75
+
+fn :: vel Int => Int
+      vel n =  n + 76
+
+fn :: vem Int => Int
+      vem n =  n + 77
+
+fn :: ven Int => Int
+      ven n =  n + 78
+
+fn :: veo Int => Int
+      veo n =  n + 79
+
+fn :: vep Int => Int
+      vep n =  n + 80
+
+fn :: vfa Int => Int
+      vfa n =  n + 81
+
+fn :: vfb Int => Int
+      vfb n =  n + 82
+
+fn :: vfc Int => Int
+      vfc n =  n + 83
+
+fn :: vfd Int => Int
+      vfd n =  n + 84
+
+fn :: vfe Int => Int
+      vfe n =  n + 85
+
+fn :: vff Int => Int
+      vff n =  n + 86
+
+fn :: vfg Int => Int
+      vfg n =  n + 87
+
+fn :: vfh Int => Int
+      vfh n =  n + 88
+
+fn :: vfi Int => Int
+      vfi n =  n + 89
+
+fn :: vfj Int => Int
+      vfj n =  n + 90
+
+fn :: vfk Int => Int
+      vfk n =  n + 91
+
+fn :: vfl Int => Int
+      vfl n =  n + 92
+
+fn :: vfm Int => Int
+      vfm n =  n + 93
+
+fn :: vfn Int => Int
+      vfn n =  n + 94
+
+fn :: vfo Int => Int
+      vfo n =  n + 95
+
+fn :: vfp Int => Int
+      vfp n =  n + 96
+
+fn :: vga Int => Int
+      vga n =  n + 97
+
+fn :: vgb Int => Int
+      vgb n =  n + 98
+
+fn :: vgc Int => Int
+      vgc n =  n + 99
+
+fn :: vgd Int => Int
+      vgd n =  n + 100
+
+fn :: vge Int => Int
+      vge n =  n + 101
+
+fn :: vgf Int => Int
+      vgf n =  n + 102
+
+fn :: vgg Int => Int
+      vgg n =  n + 103
+
+fn :: vgh Int => Int
+      vgh n =  n + 104
+
+fn :: vgi Int => Int
+      vgi n =  n + 105
+
+fn :: vgj Int => Int
+      vgj n =  n + 106
+
+fn :: vgk Int => Int
+      vgk n =  n + 107
+
+fn :: vgl Int => Int
+      vgl n =  n + 108
+
+fn :: vgm Int => Int
+      vgm n =  n + 109
+
+fn :: vgn Int => Int
+      vgn n =  n + 110
+
+fn :: vgo Int => Int
+      vgo n =  n + 111
+
+fn :: vgp Int => Int
+      vgp n =  n + 112
+
+fn :: vha Int => Int
+      vha n =  n + 113
+
+fn :: vhb Int => Int
+      vhb n =  n + 114
+
+fn :: vhc Int => Int
+      vhc n =  n + 115
+
+fn :: vhd Int => Int
+      vhd n =  n + 116
+
+fn :: vhe Int => Int
+      vhe n =  n + 117
+
+fn :: vhf Int => Int
+      vhf n =  n + 118
+
+fn :: vhg Int => Int
+      vhg n =  n + 119
+
+fn :: vhh Int => Int
+      vhh n =  n + 120
+
+fn :: vhi Int => Int
+      vhi n =  n + 121
+
+fn :: vhj Int => Int
+      vhj n =  n + 122
+
+fn :: vhk Int => Int
+      vhk n =  n + 123
+
+fn :: vhl Int => Int
+      vhl n =  n + 124
+
+fn :: vhm Int => Int
+      vhm n =  n + 125
+
+fn :: vhn Int => Int
+      vhn n =  n + 126
+
+fn :: vho Int => Int
+      vho n =  n + 127
+
+fn :: vhp Int => Int
+      vhp n =  n + 128
+
+fn :: via Int => Int
+      via n =  n + 129
+
+fn :: vib Int => Int
+      vib n =  n + 130
+
+fn :: vic Int => Int
+      vic n =  n + 131
+
+fn :: vid Int => Int
+      vid n =  n + 132
+
+fn :: vie Int => Int
+      vie n =  n + 133
+
+fn :: vif Int => Int
+      vif n =  n + 134
+
+fn :: vig Int => Int
+      vig n =  n + 135
+
+fn :: vih Int => Int
+      vih n =  n + 136
+
+fn :: vii Int => Int
+      vii n =  n + 137
+
+fn :: vij Int => Int
+      vij n =  n + 138
+
+fn :: vik Int => Int
+      vik n =  n + 139
+
+fn :: vil Int => Int
+      vil n =  n + 140
+
+fn :: vim Int => Int
+      vim n =  n + 141
+
+fn :: vin Int => Int
+      vin n =  n + 142
+
+fn :: vio Int => Int
+      vio n =  n + 143
+
+fn :: vip Int => Int
+      vip n =  n + 144
+
+fn :: vja Int => Int
+      vja n =  n + 145
+
+fn :: vjb Int => Int
+      vjb n =  n + 146
+
+fn :: vjc Int => Int
+      vjc n =  n + 147
+
+fn :: vjd Int => Int
+      vjd n =  n + 148
+
+fn :: vje Int => Int
+      vje n =  n + 149
+
+fn :: vjf Int => Int
+      vjf n =  n + 150
+
+fn :: vjg Int => Int
+      vjg n =  n + 151
+
+fn :: vjh Int => Int
+      vjh n =  n + 152
+
+fn :: vji Int => Int
+      vji n =  n + 153
+
+fn :: vjj Int => Int
+      vjj n =  n + 154
+
+fn :: vjk Int => Int
+      vjk n =  n + 155
+
+fn :: vjl Int => Int
+      vjl n =  n + 156
+
+fn :: vjm Int => Int
+      vjm n =  n + 157
+
+fn :: vjn Int => Int
+      vjn n =  n + 158
+
+fn :: vjo Int => Int
+      vjo n =  n + 159
+
+fn :: vjp Int => Int
+      vjp n =  n + 160
+
+fn :: vka Int => Int
+      vka n =  n + 161
+
+fn :: vkb Int => Int
+      vkb n =  n + 162
+
+fn :: vkc Int => Int
+      vkc n =  n + 163
+
+fn :: vkd Int => Int
+      vkd n =  n + 164
+
+fn :: vke Int => Int
+      vke n =  n + 165
+
+fn :: vkf Int => Int
+      vkf n =  n + 166
+
+fn :: vkg Int => Int
+      vkg n =  n + 167
+
+fn :: vkh Int => Int
+      vkh n =  n + 168
+
+fn :: vki Int => Int
+      vki n =  n + 169
+
+fn :: vkj Int => Int
+      vkj n =  n + 170
+
+fn :: vkk Int => Int
+      vkk n =  n + 171
+
+fn :: vkl Int => Int
+      vkl n =  n + 172
+
+fn :: vkm Int => Int
+      vkm n =  n + 173
+
+fn :: vkn Int => Int
+      vkn n =  n + 174
+
+fn :: vko Int => Int
+      vko n =  n + 175
+
+fn :: vkp Int => Int
+      vkp n =  n + 176
+
+fn :: vla Int => Int
+      vla n =  n + 177
+
+fn :: vlb Int => Int
+      vlb n =  n + 178
+
+fn :: vlc Int => Int
+      vlc n =  n + 179
+
+fn :: vld Int => Int
+      vld n =  n + 180
+
+fn :: vle Int => Int
+      vle n =  n + 181
+
+fn :: vlf Int => Int
+      vlf n =  n + 182
+
+fn :: vlg Int => Int
+      vlg n =  n + 183
+
+fn :: vlh Int => Int
+      vlh n =  n + 184
+
+fn :: vli Int => Int
+      vli n =  n + 185
+
+fn :: vlj Int => Int
+      vlj n =  n + 186
+
+fn :: vlk Int => Int
+      vlk n =  n + 187
+
+fn :: vll Int => Int
+      vll n =  n + 188
+
+fn :: vlm Int => Int
+      vlm n =  n + 189
+
+fn :: vln Int => Int
+      vln n =  n + 190
+
+fn :: vlo Int => Int
+      vlo n =  n + 191
+
+fn :: vlp Int => Int
+      vlp n =  n + 192
+
+fn :: vma Int => Int
+      vma n =  n + 193
+
+fn :: vmb Int => Int
+      vmb n =  n + 194
+
+fn :: vmc Int => Int
+      vmc n =  n + 195
+
+fn :: vmd Int => Int
+      vmd n =  n + 196
+
+fn :: vme Int => Int
+      vme n =  n + 197
+
+fn :: vmf Int => Int
+      vmf n =  n + 198
+
+fn :: vmg Int => Int
+      vmg n =  n + 199
+
+fn :: vmh Int => Int
+      vmh n =  n + 200
+
+fn :: vmi Int => Int
+      vmi n =  n + 201
+
+fn :: vmj Int => Int
+      vmj n =  n + 202
+
+fn :: vmk Int => Int
+      vmk n =  n + 203
+
+fn :: vml Int => Int
+      vml n =  n + 204
+
+fn :: vmm Int => Int
+      vmm n =  n + 205
+
+fn :: vmn Int => Int
+      vmn n =  n + 206
+
+fn :: vmo Int => Int
+      vmo n =  n + 207
+
+fn :: vmp Int => Int
+      vmp n =  n + 208
+
+fn :: vna Int => Int
+      vna n =  n + 209
+
+fn :: vnb Int => Int
+      vnb n =  n + 210
+
+fn :: vnc Int => Int
+      vnc n =  n + 211
+
+fn :: vnd Int => Int
+      vnd n =  n + 212
+
+fn :: vne Int => Int
+      vne n =  n + 213
+
+fn :: vnf Int => Int
+      vnf n =  n + 214
+
+fn :: vng Int => Int
+      vng n =  n + 215
+
+fn :: vnh Int => Int
+      vnh n =  n + 216
+
+fn :: vni Int => Int
+      vni n =  n + 217
+
+fn :: vnj Int => Int
+      vnj n =  n + 218
+
+fn :: vnk Int => Int
+      vnk n =  n + 219
+
+fn :: vnl Int => Int
+      vnl n =  n + 220
+
+fn :: vnm Int => Int
+      vnm n =  n + 221
+
+fn :: vnn Int => Int
+      vnn n =  n + 222
+
+fn :: vno Int => Int
+      vno n =  n + 223
+
+fn :: vnp Int => Int
+      vnp n =  n + 224
+
+fn :: voa Int => Int
+      voa n =  n + 225
+
+fn :: vob Int => Int
+      vob n =  n + 226
+
+fn :: voc Int => Int
+      voc n =  n + 227
+
+fn :: vod Int => Int
+      vod n =  n + 228
+
+fn :: voe Int => Int
+      voe n =  n + 229
+
+fn :: vof Int => Int
+      vof n =  n + 230
+
+fn :: vog Int => Int
+      vog n =  n + 231
+
+fn :: voh Int => Int
+      voh n =  n + 232
+
+fn :: voi Int => Int
+      voi n =  n + 233
+
+fn :: voj Int => Int
+      voj n =  n + 234
+
+fn :: vok Int => Int
+      vok n =  n + 235
+
+fn :: vol Int => Int
+      vol n =  n + 236
+
+fn :: vom Int => Int
+      vom n =  n + 237
+
+fn :: von Int => Int
+      von n =  n + 238
+
+fn :: voo Int => Int
+      voo n =  n + 239
+
+fn :: vop Int => Int
+      vop n =  n + 240
+
+fn :: vpa Int => Int
+      vpa n =  n + 241
+
+fn :: vpb Int => Int
+      vpb n =  n + 242
+
+fn :: vpc Int => Int
+      vpc n =  n + 243
+
+fn :: vpd Int => Int
+      vpd n =  n + 244
+
+fn :: vpe Int => Int
+      vpe n =  n + 245
+
+fn :: vpf Int => Int
+      vpf n =  n + 246
+
+fn :: vpg Int => Int
+      vpg n =  n + 247
+
+fn :: vph Int => Int
+      vph n =  n + 248
+
+fn :: vpi Int => Int
+      vpi n =  n + 249
+
+fn :: vpj Int => Int
+      vpj n =  n + 250
+
+fn :: vpk Int => Int
+      vpk n =  n + 251
+
+fn :: vpl Int => Int
+      vpl n =  n + 252
+
+fn :: vpm Int => Int
+      vpm n =  n + 253
+
+fn :: vpn Int => Int
+      vpn n =  n + 254
+
+fn :: vpo Int => Int
+      vpo n =  n + 255
+
+fn :: vpp Int => Int
+      vpp n =  n + 256
+
+fn :: va Int => Int
+      va n =  n * 1000
+
+fn :: vaab Int => Int
+      vaab n =  n * 4000
+
+fn :: va b Int => Int
+      va b n =  n * 2000
+
+fn :: vtwo Int Int => Int
+      vtwo a b =  a + b
+
+fn :: vthree Int Int Int => Int
+      vthree a b c =  a + b + c
+
+fn :: vfour Int Int Int Int => Int
+      vfour a b c d =  a + b + c + d
+
+fn :: count up Int Int => [Int]
+      count up i last =
+        | i > last => []
+        | otherwise => [i] :: (count up (i + 1) last)
+
+fn :: spin (Int => Int) Int Int Int => Int
+      spin g i stop acc =
+        | i >= stop => acc
+        | otherwise => spin g (i + 1) stop (acc + (g i))
+
+fn :: main => ()
+      main =
+        fs = [vaa, vab, vac, vad, vae, vaf, vag, vah, vai, vaj, vak, val, vam, van, vao, vap, vba, vbb, vbc, vbd, vbe, vbf, vbg, vbh, vbi, vbj, vbk, vbl, vbm, vbn, vbo, vbp, vca, vcb, vcc, vcd, vce, vcf, vcg, vch, vci, vcj, vck, vcl, vcm, vcn, vco, vcp, vda, vdb, vdc, vdd, vde, vdf, vdg, vdh, vdi, vdj, vdk, vdl, vdm, vdn, vdo, vdp, vea, veb, vec, ved, vee, vef, veg, veh, vei, vej, vek, vel, vem, ven, veo, vep, vfa, vfb, vfc, vfd, vfe, vff, vfg, vfh, vfi, vfj, vfk, vfl, vfm, vfn, vfo, vfp, vga, vgb, vgc, vgd, vge, vgf, vgg, vgh, vgi, vgj, vgk, vgl, vgm, vgn, vgo, vgp, vha, vhb, vhc, vhd, vhe, vhf, vhg, vhh, vhi, vhj, vhk, vhl, vhm, vhn, vho, vhp, via, vib, vic, vid, vie, vif, vig, vih, vii, vij, vik, vil, vim, vin, vio, vip, vja, vjb, vjc, vjd, vje, vjf, vjg, vjh, vji, vjj, vjk, vjl, vjm, vjn, vjo, vjp, vka, vkb, vkc, vkd, vke, vkf, vkg, vkh, vki, vkj, vkk, vkl, vkm, vkn, vko, vkp, vla, vlb, vlc, vld, vle, vlf, vlg, vlh, vli, vlj, vlk, vll, vlm, vln, vlo, vlp, vma, vmb, vmc, vmd, vme, vmf, vmg, vmh, vmi, vmj, vmk, vml, vmm, vmn, vmo, vmp, vna, vnb, vnc, vnd, vne, vnf, vng, vnh, vni, vnj, vnk, vnl, vnm, vnn, vno, vnp, voa, vob, voc, vod, voe, vof, vog, voh, voi, voj, vok, vol, vom, von, voo, vop, vpa, vpb, vpc, vpd, vpe, vpf, vpg, vph, vpi, vpj, vpk, vpl, vpm, vpn, vpo, vpp]
+        echo ((fs map (f => f 0)) == (count up 1 256))
+        p = va
+        q = vaab
+        r = va b
+        echo "{p 1} {q 1} {r 1}"
+        two = vtwo
+        three = vthree
+        four = vfour
+        echo "{two 3 4} {three 2 3 4} {four 1 2 3 4}"
+        part = vthree 1
+        echo (part 2 3)
+        a = agent vaj
+        echo (ask 0 to a)
+        echo (spin vpp 0 1000000 0)

@@ -109,46 +109,90 @@ fn :: dispatch fault instrs (KeyMap String Int) => [RNativeInstr]
 fn :: dispatch fault text => String
       dispatch fault text =  "[ridgun] internal error: a function value names no function of the program. Please report it with the source that gave it. The value:"
 
-fn :: build spawn dispatch instrs [RFnEntry] (KeyMap String Int) (KeyMap String Bool) Int [RNativeInstr] => [RNativeInstr]
-      build spawn dispatch instrs [] str_map _ _ rev_acc =
-        rev native instrs (rev native instrs (dispatch fault instrs str_map) rev_acc) []
-      build spawn dispatch instrs ((FnEntry name fid arity):rest) str_map disp_set lbl rev_acc =
+-- An alternative of a dispatcher: the name of the function it calls, and its instructions, which
+-- test the name once more and go on to the next alternative when it is not this one.
+type DispatchArm = DispatchArm String [RNativeInstr]
+
+-- An alternative by its name and the label it starts at.
+type DispatchDoor = DispatchDoor String Int
+
+-- The body of a dispatcher (ASSUMPTIONS A122): the name in slot 0 is looked for by halves among the
+-- names of the alternatives, sorted as `<` orders texts, so a call compares about log2 of their
+-- number of names instead of each one; then the alternatives, each at its label (`free` and up); then
+-- `ending`, which a name of none of them reaches. Slot 3 is free in every dispatcher when it starts.
+fn :: dispatch body [DispatchArm] (KeyMap String Int) Int [RNativeInstr] => [RNativeInstr]
+      dispatch body arms str_map free ending =
+        doors = dispatch doors arms free []
+        sorted = sort by texts doors (doors map (d => door name d))
+        n = list len arms
+        search, _, _ = dispatch search n sorted str_map (free + n) 0
+        search :: (rev native instrs (rev native instrs ending (dispatch arm code arms free [])) [])
+
+fn :: door name DispatchDoor => String
+      door name (DispatchDoor name _) =  name
+
+fn :: dispatch doors [DispatchArm] Int [DispatchDoor] => [DispatchDoor]
+      dispatch doors [] _ acc =  list reverse acc
+      dispatch doors ((DispatchArm name _):rest) lbl acc =  dispatch doors rest (lbl + 1) ([DispatchDoor name lbl] :: acc)
+
+-- The alternatives, each after its label, in reverse.
+fn :: dispatch arm code [DispatchArm] Int [RNativeInstr] => [RNativeInstr]
+      dispatch arm code [] _ rev_acc =  rev_acc
+      dispatch arm code ((DispatchArm _ instrs):rest) lbl rev_acc =
+        dispatch arm code rest (lbl + 1) (rev native instrs instrs ([NLabel lbl] :: rev_acc))
+
+-- The search over the first `n` doors, sorted by name; the first of them is at place `at` of the
+-- sorted list. One door: the jump to it. More: the name in slot 0 against the first name of the
+-- upper half; below it goes to the lower half, the others to the label `inner` + the place of
+-- that name. It gives its instructions, the first name it covers and the doors it did not use.
+fn :: dispatch search Int [DispatchDoor] (KeyMap String Int) Int Int => [RNativeInstr] String [DispatchDoor]
+      dispatch search _ [] _ _ _ =  ([], "", [])
+      dispatch search n ((DispatchDoor name lbl):rest) str_map inner at =
+        | n <= 1 => ([NJump lbl], name, rest)
+        | otherwise =>
+          half = n / 2
+          lower, first, upper_doors = dispatch search half ((DispatchDoor name lbl):rest) str_map inner at
+          upper, pivot, left = dispatch search (n - half) upper_doors str_map inner (at + half)
+          upper_lbl = inner + at + half
+          test = [NCloneSlot 0, NStoreSlot 3, NLoadStrLit (lookup str off str_map pivot) (str len pivot), NBinOp (binop id OpLt) 3, NStoreSlot 3, NMatchBool 3 1, NJumpIfZero upper_lbl]
+          (test :: lower :: [NLabel upper_lbl] :: upper, first, left)
+
+-- The alternatives of `__rg_dispatch_spawn`, from label `lbl` on, and the first label they leave free.
+fn :: spawn arms [RFnEntry] (KeyMap String Int) (KeyMap String Bool) Int [DispatchArm] => [DispatchArm] Int
+      spawn arms [] _ _ lbl acc =  (list reverse acc, lbl)
+      spawn arms ((FnEntry name fid arity):rest) str_map disp_set lbl acc =
         | not (name set has disp_set name) =>
-          build spawn dispatch instrs rest str_map disp_set lbl rev_acc
+          spawn arms rest str_map disp_set lbl acc
         | arity == 0 =>
           off = lookup str off str_map name
-          alternative = [NMatchStr 0 off (str len name), NJumpIfZero lbl, NCallFn fid 2 0, NReturn, NLabel lbl]
-          build spawn dispatch instrs rest str_map disp_set (lbl + 1) (rev native instrs alternative rev_acc)
+          spawn arms rest str_map disp_set (lbl + 1) ([DispatchArm name [NMatchStr 0 off (str len name), NJumpIfZero lbl, NCallFn fid 2 0, NReturn, NLabel lbl]] :: acc)
         | arity == 1 =>
           off = lookup str off str_map name
-          alternative = [NMatchStr 0 off (str len name), NJumpIfZero lbl, NMoveSlot 1, NStoreSlot 2, NCallFn fid 2 1, NReturn, NLabel lbl]
-          build spawn dispatch instrs rest str_map disp_set (lbl + 1) (rev native instrs alternative rev_acc)
+          spawn arms rest str_map disp_set (lbl + 1) ([DispatchArm name [NMatchStr 0 off (str len name), NJumpIfZero lbl, NMoveSlot 1, NStoreSlot 2, NCallFn fid 2 1, NReturn, NLabel lbl]] :: acc)
         | arity == 2 =>
           off = lookup str off str_map name
-          alternative = [NMatchStr 0 off (str len name), NJumpIfZero lbl] :: (unpack tuple ins 1 2 2) :: [NCallFn fid 2 2, NReturn, NLabel lbl]
-          build spawn dispatch instrs rest str_map disp_set (lbl + 1) (rev native instrs alternative rev_acc)
+          spawn arms rest str_map disp_set (lbl + 1) ([DispatchArm name ([NMatchStr 0 off (str len name), NJumpIfZero lbl] :: (unpack tuple ins 1 2 2) :: [NCallFn fid 2 2, NReturn, NLabel lbl])] :: acc)
         | arity == 3 =>
           off = lookup str off str_map name
           lbl2 = lbl + 1
           alternative = [NMatchStr 0 off (str len name), NJumpIfZero lbl2, NMatchTuple 1 2, NJumpIfZero lbl, NTupleGet 1 0, NStoreSlot 2, NTupleGet 1 1, NStoreSlot 5, NClearLocals 1 2] :: (unpack tuple ins 5 3 2) :: [NCallFn fid 2 3, NReturn, NLabel lbl] :: (unpack tuple ins 1 2 3) :: [NCallFn fid 2 3, NReturn, NLabel lbl2]
-          build spawn dispatch instrs rest str_map disp_set (lbl + 2) (rev native instrs alternative rev_acc)
+          spawn arms rest str_map disp_set (lbl + 2) ([DispatchArm name alternative] :: acc)
         | arity >= 4 =>
           -- The argument is a tuple with one item for each parameter (the message of an agent of
-          -- this function). There was no alternative above three parameters: the call gave ()
-          -- without a word. The frame has `spawn dispatch slots`.
+          -- this function). The frame has `spawn dispatch slots`.
           off = lookup str off str_map name
           alternative = [NMatchStr 0 off (str len name), NJumpIfZero lbl, NMatchTuple 1 arity, NJumpIfZero lbl] :: (unpack tuple ins 1 2 arity) :: [NCallFn fid 2 arity, NReturn, NLabel lbl]
-          build spawn dispatch instrs rest str_map disp_set (lbl + 1) (rev native instrs alternative rev_acc)
+          spawn arms rest str_map disp_set (lbl + 1) ([DispatchArm name alternative] :: acc)
         | otherwise =>
-          build spawn dispatch instrs rest str_map disp_set lbl rev_acc
+          spawn arms rest str_map disp_set lbl acc
 
 fn :: build spawn dispatch entry [RFnEntry] (KeyMap String Int) (KeyMap String Bool) => [RNativeInstr]
       build spawn dispatch entry fn_tbl str_map disp_set =
         par_off = lookup str off str_map "__rg_par_eval__"
         par_hdr = [NMatchStr 0 par_off 15, NJumpIfZero 1, NTupleGet 1 0, NStoreSlot 2, NTupleGet 1 1, NStoreSlot 1, NMoveSlot 2, NStoreSlot 0, NLabel 1]
         clos_hdr = [NMatchTuple 0 2, NJumpIfZero 2, NTupleGet 0 0, NStoreSlot 2, NTupleGet 0 1, NStoreSlot 3, NMoveSlot 1, NStoreSlot 4, NMakeList 4 1, NBinOp 14 3, NStoreSlot 3, NListHead 3, NStoreSlot 4, NListTail 3, NStoreSlot 5, NMoveSlot 4, NStoreSlot 3, NMoveSlot 5, NStoreSlot 4, NMakeAdt (rest tag off) 11 4 1, NStoreSlot 4, NCallIndirect2 2 3, NReturn, NLabel 2]
-        init_rev = rev native instrs (par_hdr :: clos_hdr) []
-        build spawn dispatch instrs fn_tbl str_map disp_set 3 init_rev
+        arms, free = spawn arms fn_tbl str_map disp_set 3 []
+        par_hdr :: clos_hdr :: (dispatch body arms str_map free (dispatch fault instrs str_map))
 
 -- The constructor around the arguments after the first one, as a list, when a function value
 -- that is not a closure is called with three arguments or more.
@@ -186,25 +230,30 @@ fn :: build call2 unpack list Int Int => [RNativeInstr]
 -- checker reads it. The alternative of a function of one parameter is long, and only a function that
 -- can give a function needs it (`chain_set`): a program of 24 000 record fields had 24 000 such
 -- alternatives for its accessors and the compiler ran out of memory writing them.
-fn :: build call2 dispatch instrs [RFnEntry] (KeyMap String Int) (KeyMap String Bool) (KeyMap String Bool) Int [RNativeInstr] => [RNativeInstr]
-      build call2 dispatch instrs [] str_map _ _ _ rev_acc =
-        rev native instrs (rev native instrs (dispatch fault instrs str_map) rev_acc) []
-      build call2 dispatch instrs ((FnEntry name fid arity):rest) str_map disp_set chain_set lbl rev_acc =
+fn :: call2 dispatch instrs [RFnEntry] (KeyMap String Int) (KeyMap String Bool) (KeyMap String Bool) => [RNativeInstr]
+      call2 dispatch instrs fn_tbl str_map disp_set chain_set =
+        arms, free = call2 arms fn_tbl str_map disp_set chain_set 1 []
+        dispatch body arms str_map free (dispatch fault instrs str_map)
+
+-- The alternatives of `__rg_dispatch_call2`, from label `lbl` on, and the first label they leave free.
+fn :: call2 arms [RFnEntry] (KeyMap String Int) (KeyMap String Bool) (KeyMap String Bool) Int [DispatchArm] => [DispatchArm] Int
+      call2 arms [] _ _ _ lbl acc =  (list reverse acc, lbl)
+      call2 arms ((FnEntry name fid arity):rest) str_map disp_set chain_set lbl acc =
         | not (name set has disp_set name) =>
-          build call2 dispatch instrs rest str_map disp_set chain_set lbl rev_acc
+          call2 arms rest str_map disp_set chain_set lbl acc
         | arity == 1 and (name set has chain_set name) =>
           off = lookup str off str_map name
           lbl_list = lbl
           lbl_one = lbl + 1
           lbl_next = lbl + 2
           alternative = [NMatchStr 0 off (str len name), NJumpIfZero lbl_next, NMoveSlot 1, NStoreSlot 3, NCallFn fid 3 1, NStoreSlot 3, NMatchAdt 2 (rest tag off) 11 1, NJumpIfNonZero lbl_list, NMatchAdt 2 (more tag off) 11 1, NJumpIfZero lbl_one, NLabel lbl_list, NAdtField 2 0, NStoreSlot 2] :: (call2 apply rest (lbl + 3)) :: [NLabel lbl_one, NMoveSlot 2, NStoreSlot 4] :: (emit indirect1 call 3 4 5 (lbl + 7)) :: [NReturn, NLabel lbl_next]
-          build call2 dispatch instrs rest str_map disp_set chain_set (lbl + 9) (rev native instrs alternative rev_acc)
+          call2 arms rest str_map disp_set chain_set (lbl + 9) ([DispatchArm name alternative] :: acc)
         | arity == 2 =>
           off = lookup str off str_map name
           lbl_plain = lbl + 1
           lbl_next = lbl + 2
           alternative = [NMatchStr 0 off (str len name), NJumpIfZero lbl_next, NMoveSlot 1, NStoreSlot 3, NMatchAdt 2 (rest tag off) 11 1, NJumpIfZero lbl_plain, NAdtField 2 0, NStoreSlot 2, NListHead 2, NStoreSlot 4, NJump lbl, NLabel lbl_plain, NMoveSlot 2, NStoreSlot 4, NLabel lbl, NCallFn fid 3 2, NReturn, NLabel lbl_next]
-          build call2 dispatch instrs rest str_map disp_set chain_set (lbl + 3) (rev native instrs alternative rev_acc)
+          call2 arms rest str_map disp_set chain_set (lbl + 3) ([DispatchArm name alternative] :: acc)
         | arity >= 3 =>
           off = lookup str off str_map name
           lbl_tuple = lbl + 1
@@ -213,9 +262,9 @@ fn :: build call2 dispatch instrs [RFnEntry] (KeyMap String Int) (KeyMap String 
           unpack_list = build call2 unpack list 0 (arity - 1)
           unpack_tup = unpack tuple ins 2 4 (arity - 1)
           alternative = [NMatchStr 0 off (str len name), NJumpIfZero lbl_next, NMoveSlot 1, NStoreSlot 3, NMatchAdt 2 (rest tag off) 11 1, NJumpIfNonZero lbl_list, NMatchAdt 2 (more tag off) 11 1, NJumpIfZero lbl_tuple, NLabel lbl_list, NAdtField 2 0, NStoreSlot 2] :: unpack_list :: [NJump lbl, NLabel lbl_tuple] :: unpack_tup :: [NLabel lbl, NCallFn fid 3 arity, NReturn, NLabel lbl_next]
-          build call2 dispatch instrs rest str_map disp_set chain_set (lbl + 4) (rev native instrs alternative rev_acc)
+          call2 arms rest str_map disp_set chain_set (lbl + 4) ([DispatchArm name alternative] :: acc)
         | otherwise =>
-          build call2 dispatch instrs rest str_map disp_set chain_set lbl rev_acc
+          call2 arms rest str_map disp_set chain_set lbl acc
 
 -- A type a function may be: a variable of one letter (or of none, written by the compiler), or one
 -- that holds a function type (up to 1.1.68 read from the text of the type).
@@ -242,16 +291,21 @@ fn :: fields giving functions [RTypeDef] (KeyMap String Bool) => KeyMap String B
       fields giving functions [] acc =  acc
       fields giving functions ((TypeDef _ _ _ fields):ts) acc =  fields giving functions ts (field list giving functions fields acc)
 
-fn :: build binop dispatch instrs [RFnEntry] (KeyMap String Int) Int [RNativeInstr] => [RNativeInstr]
-      build binop dispatch instrs [] _ _ rev_acc =
-        rev native instrs (rev native instrs [NLoadImmRaw (unit word), NReturn] rev_acc) []
-      build binop dispatch instrs ((FnEntry name fid arity):rest) str_map lbl rev_acc =
+-- `__rg_dispatch_binop`: an operator a program declares, called through its name; a name of none
+-- of them gives ().
+fn :: binop dispatch instrs [RFnEntry] (KeyMap String Int) => [RNativeInstr]
+      binop dispatch instrs fn_tbl str_map =
+        arms, free = binop arms fn_tbl str_map 1 []
+        dispatch body arms str_map free [NLoadImmRaw (unit word), NReturn]
+
+fn :: binop arms [RFnEntry] (KeyMap String Int) Int [DispatchArm] => [DispatchArm] Int
+      binop arms [] _ lbl acc =  (list reverse acc, lbl)
+      binop arms ((FnEntry name fid arity):rest) str_map lbl acc =
         | arity == 2 and (is overloadable operator name) =>
           off = lookup str off str_map name
-          alternative = [NMatchStr 0 off (str len name), NJumpIfZero lbl, NMoveSlot 1, NStoreSlot 3, NMoveSlot 2, NStoreSlot 4, NCallFn fid 3 2, NReturn, NLabel lbl]
-          build binop dispatch instrs rest str_map (lbl + 1) (rev native instrs alternative rev_acc)
+          binop arms rest str_map (lbl + 1) ([DispatchArm name [NMatchStr 0 off (str len name), NJumpIfZero lbl, NMoveSlot 1, NStoreSlot 3, NMoveSlot 2, NStoreSlot 4, NCallFn fid 3 2, NReturn, NLabel lbl]] :: acc)
         | otherwise =>
-          build binop dispatch instrs rest str_map lbl rev_acc
+          binop arms rest str_map lbl acc
 
 -- The names an expression mentions, each once, in the order the walk meets them: the list gives
 -- the order of the drops, the set answers whether a name is there.
