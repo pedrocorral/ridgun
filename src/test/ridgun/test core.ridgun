@@ -108,7 +108,7 @@ fn :: symbols checks => Int
         a + b + c
 
 fn :: found row (Maybe Decl) => String
-      found row (Some d) =  template as text (decl_words d)
+      found row (Some d) =  slots as text (decl_words d)
       found row Nothing =  "none"
 
 fn :: kids checks => Int

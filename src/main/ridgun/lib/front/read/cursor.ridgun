@@ -39,8 +39,8 @@ fn :: grammar marks => [(String, MarkRole)]
       grammar marks =  [("=", MEquals), ("=>", MArrow), (",", MComma), ("|", MBar), ("||", MBars), ("::", MColons), (":", MColon), ("...", MDots), ("..", MRange), ("*", MStar), ("^", MRank), ("+", MPlus)]
 
 -- A cursor at the first of the tokens `ts` of the source `src`, lexed with the marks `marks`.
-fn :: cursor at [Token] String [String] File => Cursor
-      cursor at ts src marks f =  Cursor ts 0 0 [] [] src (roles of marks 0 MapEmpty) f
+fn :: first cursor [Token] String [String] File => Cursor
+      first cursor ts src marks f =  Cursor ts 0 0 [] [] src (roles of marks 0 MapEmpty) f
 
 fn :: roles of [String] Int (KeyMap Int MarkRole) => KeyMap Int MarkRole
       roles of [] _ m =  m
@@ -69,15 +69,15 @@ fn :: hand is Cursor (TokKind => Bool) => Bool
 -- The role of the token in hand when it is a mark.
 fn :: hand role Cursor => Maybe MarkRole
       hand role p =  (cur_toks p) ->
-        | (t:_) => token role p t
+        | (t:_) => role of token p t
         | [] => Nothing
 
 -- The role of row k of the table of marks, the mark of an `SMark k` already read.
 fn :: role of mark Cursor Int => Maybe MarkRole
       role of mark p k =  key map find (cur_roles p) k
 
-fn :: token role Cursor Token => Maybe MarkRole
-      token role p t =  (mark row of (tok_kind t)) ->
+fn :: role of token Cursor Token => Maybe MarkRole
+      role of token p t =  (mark row of (tok_kind t)) ->
         | Some k => key map find (cur_roles p) k
         | Nothing => Nothing
 
@@ -96,7 +96,7 @@ fn :: at word Cursor String => Bool
 -- The same question of the token after the one in hand.
 fn :: next at mark Cursor MarkRole => Bool
       next at mark p r =  (cur_toks p) ->
-        | (_:t:_) => (token role p t) == (Some r)
+        | (_:t:_) => (role of token p t) == (Some r)
         | otherwise => False
 
 fn :: next at word Cursor String => Bool
@@ -128,15 +128,15 @@ fn :: next touches Cursor => Bool
 
 -- The bytes of a token (the lexer reads them, 01 §9).
 fn :: spelling Cursor Token => String
-      spelling p t =  token bytes (cur_src p) t
+      spelling p t =  bytes of (cur_src p) t
 
 -- True when the token is the word `w`: the grammar asks for a keyword where it may stand.
-fn :: token is word Cursor Token String => Bool
-      token is word p t w =  (tok_kind t) == TWord and (spelling p t) == w
+fn :: is the word Cursor Token String => Bool
+      is the word p t w =  (tok_kind t) == TWord and (spelling p t) == w
 
 -- True when the token is a name, or a word that is a name written with its module (`d.Config`).
-fn :: token names a type Cursor Token => Bool
-      token names a type p t =  (tok_kind t) == TName or ((tok_kind t) == TWord and names a type (cur_src p) t)
+fn :: stands for a type Cursor Token => Bool
+      stands for a type p t =  (tok_kind t) == TName or ((tok_kind t) == TWord and names a type (cur_src p) t)
 
 -- The bytes of the token in hand; "" after the last.
 fn :: hand text Cursor => String
@@ -151,8 +151,8 @@ fn :: hand span Cursor => Span
         | [] => Span (cur_file p) (cur_last p) (cur_last p)
 
 -- The span from `from` to the end of the last token taken.
-fn :: span since Cursor Span => Span
-      span since p from =  Span (cur_file p) (span_from from) (cur_last p)
+fn :: taken since Cursor Span => Span
+      taken since p from =  Span (cur_file p) (span_from from) (cur_last p)
 
 -- True at the end of a part the layout made, of a group that is open, or of the tokens: no rule
 -- goes on here. A closer of no open group ends nothing: it is a token that starts nothing.
@@ -286,7 +286,7 @@ fn :: recover Cursor String => Parsed Diag
 -- diagnostic for the same fault, and the node holds the diagnostic. Any other is noted (`recover`).
 fn :: closer fault Cursor TokKind Diag => Parsed Diag
       closer fault p k d =
-        | lexer keeps k and only closes (cur_toks p) => Parsed d (skip level p 0)
+        | kept by modes k and only closes (cur_toks p) => Parsed d (skip level p 0)
         | (list len (cur_groups p)) == 0 or not (is group closer k) => recover with p d
         | otherwise => Parsed d (skip group (noted p d) (list len (cur_groups p)) 0)
 
@@ -304,8 +304,8 @@ fn :: skip group Cursor Int Int => Cursor
         | Some _ => skip group (take p) n depth
 
 -- The closers the lexer keeps by its modes (FR-COMP-039): the end of a text and of its code.
-fn :: lexer keeps TokKind => Bool
-      lexer keeps k =  k == TTextClose or k == TCodeClose
+fn :: kept by modes TokKind => Bool
+      kept by modes k =  k == TTextClose or k == TCodeClose
 
 fn :: recover with Cursor Diag => Parsed Diag
       recover with p d =  Parsed d (skip level (noted p d) 0)
@@ -370,5 +370,5 @@ fn :: separated from (Parsed A) (Cursor => Bool) (Cursor => Parsed A) [A] => Par
         | otherwise => Parsed (list reverse ([got_one] :: acc)) after
 
 -- The diagnostics, in the order they were found.
-fn :: cursor diags Cursor => [Diag]
-      cursor diags p =  list reverse (cur_diags p)
+fn :: diagnostics of Cursor => [Diag]
+      diagnostics of p =  list reverse (cur_diags p)

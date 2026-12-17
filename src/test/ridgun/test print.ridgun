@@ -46,10 +46,10 @@ fn :: assert true Bool String => Int
         1
 
 fn :: parsed String => Out SFile
-      parsed src =  surface of src (File 3) (mark spellings)
+      parsed src =  read surface src (File 3) (mark spellings)
 
 fn :: printed String => String
-      printed src =  print file src (value (parsed src))
+      printed src =  print.file src (value (parsed src))
 
 fn :: same String String String => Int
       same got want what =  assert true (got == want) "{what}: got '{got}', want '{want}'"
@@ -58,17 +58,17 @@ fn :: same String String String => Int
 fn :: round trip String => String
       round trip src =
         first = parsed src
-        text = print file src (value first)
+        text = print.file src (value first)
         second = parsed text
         | (list len (diags first)) > 0 => ""
         | (list len (diags second)) > 0 => "the print does not parse: " + (fault text text (diags second))
         | (tree of first) != (tree of second) => "the print reads another tree: " + (first difference (tree of first) (tree of second))
         | (notes of src (value first)) != (notes of text (value second)) => "the comments differ"
-        | (print file text (value second)) != text => "printed again it differs: " + (first difference text (print file text (value second)))
+        | (print.file text (value second)) != text => "printed again it differs: " + (first difference text (print.file text (value second)))
         | otherwise => ""
 
 fn :: tree of Out SFile => String
-      tree of o =  dump file (value o) (mark spellings)
+      tree of o =  dump.file (value o) (mark spellings)
 
 fn :: notes of String SFile => [String]
       notes of src f =  (sfile_comments f) map (n => source between src (span_from n) (span_to n))

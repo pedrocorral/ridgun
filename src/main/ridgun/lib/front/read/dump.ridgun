@@ -24,23 +24,23 @@ import front.read.surface
 
 -- The items of a file, separated by a space, places apart; `marks` are the spellings of the table
 -- of marks.
-fn :: dump file SFile [String] => String
-      dump file (SFile _ items _) marks =  str join (list reverse (d items marks (_ => "") items "" [])) ""
+fn :: file SFile [String] => String
+      file (SFile _ items _) marks =  str join (list reverse (d items marks (_ => "") items "" [])) ""
 
 -- The items of a file with the place of each node, then the places of its comments: the dump of
 -- `ridgunc dump --stage 2`, complete (01 §7, T1).
-fn :: dump file placed SFile [String] => String
-      dump file placed (SFile _ items notes) marks =
+fn :: file placed SFile [String] => String
+      file placed (SFile _ items notes) marks =
         tree = d items marks (sp => place text sp) items "" []
         str join (list reverse (d notes notes (put "\n-- comments" tree))) ""
 
 -- One item alone, places apart.
-fn :: dump item SItem [String] => String
-      dump item i marks =  str join (list reverse (d item marks (_ => "") i [])) ""
+fn :: item SItem [String] => String
+      item i marks =  str join (list reverse (d item marks (_ => "") i [])) ""
 
 -- One expression alone, places apart.
-fn :: dump expr SExpr [String] => String
-      dump expr e marks =  str join (list reverse (d expr marks (_ => "") e [])) ""
+fn :: expr SExpr [String] => String
+      expr e marks =  str join (list reverse (d expr marks (_ => "") e [])) ""
 
 fn :: place text Span => String
       place text sp =  "@" + (int to str (span_from sp)) + "-" + (int to str (span_to sp))

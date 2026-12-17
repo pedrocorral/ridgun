@@ -46,7 +46,7 @@ fn :: same String String String => Int
 -- The files with their places and sources, read and numbered from 1.
 fn :: read files [(Maybe [String], String)] Int [(Maybe [String], SFile)] => [(Maybe [String], SFile)]
       read files [] _ acc =  list reverse acc
-      read files ((place, src):rest) n acc =  read files rest (n + 1) ([(place, value (surface of src (File n) (mark spellings)))] :: acc)
+      read files ((place, src):rest) n acc =  read files rest (n + 1) ([(place, value (read surface src (File n) (mark spellings)))] :: acc)
 
 -- What the lint finds, one finding a part: the rule, `@` the byte, the words.
 fn :: found [(Maybe [String], String)] => String

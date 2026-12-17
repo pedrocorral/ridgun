@@ -141,7 +141,7 @@ fn :: row text Rows Sym => String
 -- registry writes for it (`text_join`).
 fn :: row spelling [Slot] Written => String
       row spelling [] (WrittenRow w) =  w
-      row spelling words _ =  template as text words
+      row spelling words _ =  slots as text words
 
 -- The form of a tensor made; zeros with the tensor and its element as written, its sizes after it.
 fn :: tensor form text Rows TensorForm => String

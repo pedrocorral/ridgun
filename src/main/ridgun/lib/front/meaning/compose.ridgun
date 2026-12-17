@@ -91,7 +91,7 @@ fn :: read function Rows (KeyMap Int Scope) Signed Templates Sym TextSyms FnRow 
       read function r scopes sd tt l ts (FnRow k d items) =  (key map find scopes (decl_section d)) ->
         | Some sc =>
           env = Env r (trie for (signed_templates sd) sc Nothing) sc no locals (rows_marks r) (Sight r tt sc l type registry) (clause vars (key map find (signed_rows sd) k)) ts
-          tp = template of row d (key map find (signed_rows sd) k)
+          tp = slots of row d (key map find (signed_rows sd) k)
           (clauses written items 0 (decl_span d) []) each (c => (read clause d tp (clause_row c) (clause_body c) env) give (a => DeclaredArm (clause_decl c) (clause_sig c) a)) -> gather -> then (arms => duplicates said (str join (slot words (decl_words d) []) " ") arms) -> give (arms => number locals (function of clauses (Sym k) (param places (key map find (signed_places sd) k)) (arms merged arms) (decl_span d)))
         | Nothing => faults [ice "compose" (decl_span d) "a row of a function names a section with no scope"] (NFn (Sym k) [] (NExpr (decl_span d) 0 NError) 0 MapEmpty)
 
@@ -1135,10 +1135,10 @@ fn :: word operator unread Operator [Reading] => Maybe Operator
 -- ── Clauses and patterns ──────────────────────────────────────
 
 -- One clause of a function: the items of its row that the template of its symbol reads
--- (`template items`), in the holes of that template (`head items`), read as patterns that bind
+-- (`items of decl`), in the holes of that template (`head items`), read as patterns that bind
 -- their words, then its body with those locals (10 §4).
 fn :: read clause Decl [Slot] SExpr SExpr Env => Out NArm
-      read clause d tpl lhs rhs env =  head items tpl (template items d lhs) (env_marks env) (sx_at lhs) then (hs => read patterns hs ForPattern env) then (b => read arm b rhs env)
+      read clause d tpl lhs rhs env =  head items tpl (items of decl d lhs) (env_marks env) (sx_at lhs) then (hs => read patterns hs ForPattern env) then (b => read arm b rhs env)
 
 fn :: read arm Bounds SExpr Env => Out NArm
       read arm b rhs env =  read expr rhs (env with locals env (binding_locals (bounds_by b))) give (v => NArm (bounds pats b) Nothing v)
@@ -1230,11 +1230,11 @@ fn :: place of run [SExpr] => Span
 fn :: pattern run [SExpr] Span Binding Env => Out Bound
       pattern run (e:es) at b env =  (dotted pieces e) ->
         | Some pcs => dotted pattern pcs e es at b env
-        | Nothing => scope pattern e es at b env
+        | Nothing => pattern in scope e es at b env
       pattern run [] at b _ =  faults [ice "reader" at "a run of a pattern with no part"] (Bound (NPat at PError) b)
 
-fn :: scope pattern SExpr [SExpr] Span Binding Env => Out Bound
-      scope pattern e es at b env =  (readings from (env_trie env) (pattern item e) (es each (x => pattern item x))) ->
+fn :: pattern in scope SExpr [SExpr] Span Binding Env => Out Bound
+      pattern in scope e es at b env =  (readings from (env_trie env) (pattern item e) (es each (x => pattern item x))) ->
         | [] => pattern alone e es b env
         | rs => pattern reading (Lookup (env_trie env) AnyOwner) rs (pattern item e) e es at b env
 
@@ -1306,7 +1306,7 @@ fn :: head segment Part Item [Part] [Item] Env => Out Segment
 fn :: named segment Part Item [Part] [Item] Env => Out Segment
       named segment p i ps is env =  (module named by InScope i is env) ->
         | Some (m, ws) => module segment m ws p ps is env -> then (s => chained s env)
-        | Nothing => scope segment p i ps is env -> then (s => chained s env)
+        | Nothing => segment in scope p i ps is env -> then (s => chained s env)
 
 fn :: part pieces Part => Maybe [String]
       part pieces (InS e) =  dotted pieces e
@@ -1359,13 +1359,13 @@ fn :: lookup callee Lookup Env TrieEnd [SymKind] Span => Out Callee
       lookup callee (Lookup t AnyOwner) env e kinds at =  declarations of t (env_scope env) e kinds at
       lookup callee (Lookup t (OwnedBy w)) env e _ at =  constructors of type t (env_rows env) w e at
 
-fn :: scope segment Part Item [Part] [Item] Env => Out Segment
-      scope segment p i ps is env =  (readings from (env_trie env) i is) ->
+fn :: segment in scope Part Item [Part] [Item] Env => Out Segment
+      segment in scope p i ps is env =  (readings from (env_trie env) i is) ->
         | [] => unseen segment p i ps is env
-        | rs => scope lead rs p i ps is env
+        | rs => lead in scope rs p i ps is env
 
-fn :: scope lead [Reading] Part Item [Part] [Item] Env => Out Segment
-      scope lead rs p i ps is env =  best reading rs i is (env_trie env) (part span p) (e => end named e (env_trie env) env) -> then (l => read lead l (Lookup (env_trie env) AnyOwner) p ps is env)
+fn :: lead in scope [Reading] Part Item [Part] [Item] Env => Out Segment
+      lead in scope rs p i ps is env =  best reading rs i is (env_trie env) (part span p) (e => end named e (env_trie env) env) -> then (l => read lead l (Lookup (env_trie env) AnyOwner) p ps is env)
 
 -- Where no name of the scope reads, words that name a module of the program the section does not
 -- see: its names written with its word (FR-COMP-012 point 3). Only there: a module the section does
@@ -1373,7 +1373,7 @@ fn :: scope lead [Reading] Part Item [Part] [Item] Env => Out Segment
 fn :: unseen segment Part Item [Part] [Item] Env => Out Segment
       unseen segment p i ps is env =  (module named by InProgram i is env) ->
         | Some (m, ws) => module segment m ws p ps is env
-        | Nothing => scope lead [] p i ps is env
+        | Nothing => lead in scope [] p i ps is env
 
 -- Which modules a word in front of a name may name: those the section sees, or every module of
 -- the program.
@@ -1581,7 +1581,7 @@ fn :: end named TrieEnd Trie Env => String
 
 fn :: sym template Rows Sym => String
       sym template r s =  (decl at r s) ->
-        | Some d => template as text (decl_words d)
+        | Some d => slots as text (decl_words d)
         | Nothing => "?"
 
 -- A literal of S as a literal of N. 9223372036854775808 with no minus before it is no Int: the minus

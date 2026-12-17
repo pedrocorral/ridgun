@@ -45,8 +45,8 @@ type Before = OnNewLine | AfterOpener | AfterCode
 type Pen = pen_out: [String], pen_notes: [Span], pen_last: Int, pen_col: Int, pen_fresh: Bool, pen_owed: Bool, pen_pad: String
 
 -- The text of a file from its S and its source.
-fn :: print file String SFile => String
-      print file src (SFile _ items notes) =
+fn :: file String SFile => String
+      file src (SFile _ items notes) =
         pieces = list reverse (p items src items 0 [])
         pen = write all src pieces (Pen [] notes 0 0 True False "")
         ended = notes before src pen ((str len src) + 1) 0

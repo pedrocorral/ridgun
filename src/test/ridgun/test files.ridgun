@@ -1,6 +1,6 @@
 -- @tests TS-COMP-062
 -- aspect: result, neighbours, errors, targets
--- The graph of files of stage 3a (front/meaning/files, `files`), in a world made of a map of paths
+-- The graph of files of stage 3a (front/meaning/files, `load sources`), in a world made of a map of paths
 -- to texts (no file system): each check gives the files and says the paths read, in order, with
 -- their numbers, the imports of a file, or the diagnostics.
 --   result:     the prelude is file 0 and the entry file 1; the files an entry reaches, each once,
@@ -66,7 +66,7 @@ fn :: run built [(String, String)] [(String, [String])] (Maybe String) => Out [L
       run built pairs dirs build =
         m = map of pairs MapEmpty
         d = dirs of dirs MapEmpty
-        files (rg world (p => key map find m (normal path p)) (x => list at d (normal path x)) "/p" "/home/u" build) "-- the prelude\n" "main.ridgun" (text at m "main.ridgun")
+        load sources (rg world (p => key map find m (normal path p)) (x => list at d (normal path x)) "/p" "/home/u" build) "-- the prelude\n" "main.ridgun" (text at m "main.ridgun")
 
 fn :: run [(String, String)] => Out [Loaded]
       run pairs =  run in pairs []
@@ -118,7 +118,7 @@ fn :: chain file text Int Int => String
         | otherwise => "fn :: v{k} => Int\n      v{k} =  {k}\n"
 
 fn :: chain files Int => Int
-      chain files n =  list len (value (files (rg world (p => chain text n p) (_ => []) "/p" "/home/u" Nothing) "-- the prelude\n" "main.ridgun" "import f1\n"))
+      chain files n =  list len (value (load sources (rg world (p => chain text n p) (_ => []) "/p" "/home/u" Nothing) "-- the prelude\n" "main.ridgun" "import f1\n"))
 
 fn :: unit checks => ()
       unit checks =

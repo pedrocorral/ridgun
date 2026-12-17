@@ -1,6 +1,6 @@
 -- @tests TS-COMP-062
 -- aspect: result, context
--- The graph of files of stage 3a (`files`, front/meaning/files) against the loader of the build
+-- The graph of files of stage 3a (`load sources`, front/meaning/files) against the loader of the build
 -- (`load program`, front/meaning/modules), on the disk, for each file the command line names: the
 -- set of files each reads. Prints, per file, `same <path> <n>` with the number of files, or
 -- `differ <path>` with the files only one of them reads; then the diagnostics of stage 3a, each as
@@ -34,7 +34,7 @@ fn :: compare one RgWorld String => ()
 fn :: compare text RgWorld String String => ()
       compare text w path text =
         old = ((load program w path) filter (f => (rg file path f) != "<module prelude>")) map (f => path key w (rg file path f))
-        out = files w (prelude source) path text
+        out = load sources w (prelude source) path text
         new = ((value out) filter (l => (loaded_path l) != "<prelude>")) map (l => path key w (loaded_path l))
         olds = only in old (key set new MapEmpty)
         news = only in new (key set old MapEmpty)

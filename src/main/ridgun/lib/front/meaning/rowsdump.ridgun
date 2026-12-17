@@ -38,7 +38,7 @@ fn :: printed number Rows Int => String
         | Nothing => "#{k} none"
 
 fn :: printed decl Rows Int Decl => String
-      printed decl r k d =  "#{k} " + (str join [printed kind (decl_kind d), " ", template as text (decl_words d), " in ", printed sym r (decl_module d), printed owner r (decl_owner d), printed facts (decl_attrs d), printed body (decl_body d), printed written (decl_written d), " section {decl_section d}", printed place (decl_span d)] "")
+      printed decl r k d =  "#{k} " + (str join [printed kind (decl_kind d), " ", slots as text (decl_words d), " in ", printed sym r (decl_module d), printed owner r (decl_owner d), printed facts (decl_attrs d), printed body (decl_body d), printed written (decl_written d), " section {decl_section d}", printed place (decl_span d)] "")
 
 fn :: printed kind SymKind => String
       printed kind IsFn =  "fn"
@@ -50,7 +50,7 @@ fn :: printed kind SymKind => String
 -- A symbol by the template of its row and its number.
 fn :: printed sym Rows Sym => String
       printed sym r (Sym n) =  (key map find (rows_decls r) n) ->
-        | Some d => (template as text (decl_words d)) + "#{n}"
+        | Some d => (slots as text (decl_words d)) + "#{n}"
         | Nothing => "#{n}"
 
 fn :: printed owner Rows Owner => String

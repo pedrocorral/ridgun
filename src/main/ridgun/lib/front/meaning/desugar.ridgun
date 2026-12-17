@@ -117,7 +117,7 @@ fn :: finish lift lambda fn String [String] [RPattern] RExpr Int [RFnDef] ([RTyp
 -- A lambda of no parameter takes one value it does not read.
 fn :: finish lift lambda [RPattern] (KeyMap String Bool) Int (RExpr, Int, [RFnDef]) => RExpr Int [RFnDef]
       finish lift lambda lparams locals my_id (body1, cnt1, lifted1) =
-        _, caps = collect expr free locals body1 locals (name set of (names bound by all lparams []) MapEmpty) (MapEmpty, [])
+        _, caps = collect expr free locals body1 locals (name set of (bound by all lparams []) MapEmpty) (MapEmpty, [])
         eff_params =  lparams ->
           | [] => [PatWild]
           | otherwise => lparams
@@ -127,7 +127,7 @@ fn :: finish lift lambda [RPattern] (KeyMap String Bool) Int (RExpr, Int, [RFnDe
 
 fn :: lift lambda node [RPattern] RExpr (KeyMap String Bool) Int [RFnDef] => RExpr Int [RFnDef]
       lift lambda node lparams lbody locals cnt lifted =
-        lifted_body = lift expr lambdas lbody (name set of (names bound by all lparams []) locals) (cnt + 1) lifted
+        lifted_body = lift expr lambdas lbody (name set of (bound by all lparams []) locals) (cnt + 1) lifted
         finish lift lambda lparams locals cnt lifted_body
 
 fn :: alternatives captures [RFnCase] (KeyMap String Bool) ((KeyMap String Bool), [String]) => (KeyMap String Bool) [String]

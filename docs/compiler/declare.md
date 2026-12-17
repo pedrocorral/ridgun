@@ -14,9 +14,9 @@ Stage 3b of 04, the symbols (08 step 2c, TASK-0188, 1.1.68.65): one walk over th
 | `open section` | 92 | A new section of a file, in the module in hand: at the start of each file, its head, and at each `module ::` line. | 1.1.68.67 |
 | `section with` | 99 | The rows with the section in hand changed: an import or an export joined to it. | 1.1.68.67 |
 | `Rows` | 61 | The table being made: the rows by number, the number of the next; each declaration by its key (its kind, its module and its template, `declared key`); the module in hand and the signature in hand; the diagnostics; the spellings of the marks, by which an operator is a template; the sections by number, the section in hand and the head of the file in hand. |  |
-| `declare files` | 66 | The rows of the built-ins, then the declarations of every file, in the order of the graph. |  |
-| `declare file` | 69 | The items of one file into the rows, from the module the file starts in (`start file`). |  |
-| `declare item` | 73 | An item into the rows: its symbols, or the clause it is, joined to the signature before it. |  |
+| `rows of files` | 66 | The rows of the built-ins, then the declarations of every file, in the order of the graph. |  |
+| `file` | 69 | The items of one file into the rows, from the module the file starts in (`start file`). |  |
+| `item` | 73 | An item into the rows: its symbols, or the clause it is, joined to the signature before it. |  |
 | `empty rows` | 85 | The table with no row, the module of the built-ins in hand, and the spellings of the marks by number. |  |
 | `marks by number` | 104 | The spellings of the marks by their number in the table of marks (`mark spellings`). |  |
 | `add decl` | 109 | The rows with one more row; the number it got is `rows_next` before. |  |
@@ -34,7 +34,7 @@ Stage 3b of 04, the symbols (08 step 2c, TASK-0188, 1.1.68.65): one walk over th
 | `module key` | 164 | The key of a module, by its name (the root has the empty name). |  |
 | `module words` | 171 | The words of a module: those written on its line, else its name (the stem of its file, A45); the root is `main`. |  |
 | `slots of words` | 177 | Each word a `Word` slot. |  |
-| `declare signature` | 185 | A signature: a new row, or the row of its template in this module, which it joins (FR-COMP-005 point 3; whether the clauses may be joined is told where their patterns are read, stage 4). |  |
+| `signature` | 185 | A signature: a new row, or the row of its template in this module, which it joins (FR-COMP-005 point 3; whether the clauses may be joined is told where their patterns are read, stage 4). |  |
 | `signature row` | 191 | A new row for a signature, or the row of its template in the module, which it joins. |  |
 | `join signature` | 196 | A second signature of one template in one module: its item joins the row, and its processors the variants. |  |
 | `join clause` | 202 | A clause at the level of the file joins the signature before it. |  |
@@ -44,12 +44,12 @@ Stage 3b of 04, the symbols (08 step 2c, TASK-0188, 1.1.68.65): one walk over th
 | `arch variants` | 234 | The clauses written for one processor: `twice a on x64 = …` is the variant `x64`. |  |
 | `processor of` | 241 | The processor a variant of `arch` names, read by `variant split`. | 1.1.68.81: `by n` too, one rule with stage 4 |
 | `row parts` | 246 | The items of a clause's row, side by side. | 1.1.68.81 |
-| `template items` | 252 | The items of a clause's row that the template of its symbol reads: all of them, but the head of the variant at the end of a clause of `arch`. | 1.1.68.81 |
+| `items of decl` | 252 | The items of a clause's row that the template of its symbol reads: all of them, but the head of the variant at the end of a clause of `arch`. | 1.1.68.81 |
 | `without variant` | 257 | The items of a row without the head of a variant at its end. | 1.1.68.81 |
 | `variant split` | 263 | The items of a row without the head of a variant at its end (`on x64`, `on x64 by 2`), and the processor it names (ASSUMPTIONS A96). | 1.1.68.81 |
 | `variant at end` | 266 | The head of a variant read from the end of the row: the number of groups, then the processor. | 1.1.68.81 |
 | `processor named` | 273 | The processor and the word before it, at the end of a row read from its end. | 1.1.68.81 |
-| `declare type` | 283 | A type: `expand type` declares its parts for the type it names; a name of one capital letter is said (`word class` of the lexer: a variable letter) and makes no row; else `new type`. |  |
+| `type declared` | 283 | A type: `expand type` declares its parts for the type it names; a name of one capital letter is said (`word class` of the lexer: a variable letter) and makes no row; else `new type`. |  |
 | `letter named` | 291 | The diagnostic of a type or constructor named with one capital letter. |   |
 | `new type` | 294 | A type that is not `expand`: a diagnostic when its module has one of its name (ADR-0031 rule 6), else its row and those of its parts. |  |
 | `record ctor` | 310 | The constructor of a record: one row of kind constructor with the word of its type, writing the rows of its fields (`WrittenRecord`), which the declaration made just before it; none for a type of variants. |  |
@@ -59,8 +59,8 @@ Stage 3b of 04, the symbols (08 step 2c, TASK-0188, 1.1.68.65): one walk over th
 | `is opaque` | 331 | Whether the words before `type` hold `opaque`. |  |
 | `PartKind` | 337 | One declaration writes variants or fields; its first part says which. |  |
 | `part kind of` | 339 | Variants or fields, as the first part says. |  |
-| `declare parts` | 345 | The parts of a type: a constructor or a field each, with the owner; a part of the other kind than the first is said, and makes no row. |  |
-| `declare part` | 348 | A part of a type: a variant, a constructor row; a field, a field row with `mut` when written; a field spelled with a word that names nothing is said (`unbindable`); a part of the other kind than the first is said and makes no row. | 1.1.68.116: keyword fields said |
+| `parts of owner` | 345 | The parts of a type: a constructor or a field each, with the owner; a part of the other kind than the first is said, and makes no row. |  |
+| `part of owner` | 348 | A part of a type: a variant, a constructor row; a field, a field row with `mut` when written; a field spelled with a word that names nothing is said (`unbindable`); a part of the other kind than the first is said and makes no row. | 1.1.68.116: keyword fields said |
 | `mixed parts` | 356 | The diagnostic of a part of the other kind than the first. |  |
 | `part row` | 360 | A variant that could not be read has no name: the parser said it. |  |
 | `writes mut` | 364 | Whether the words before a field hold `mut`. |  |

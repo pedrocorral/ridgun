@@ -1,6 +1,6 @@
 # src/main/ridgun/lib/front/meaning/rowsdump.ridgun: function reference
 
-The printer of stage 3b (01 §7, T1; 1.1.68.66, TASK-0188): the rows of `declare files` in a short form, complete, the rows of the built-ins included, for `ridgunc dump --stage 3b` (driver/dumps, `rows dump`). The form of a line is in the head of the file; `tests/runtime/run-dump.sh` checks it (TS-COMP-059 AC-10 to AC-14).
+The printer of stage 3b (01 §7, T1; 1.1.68.66, TASK-0188): the rows of `rows of files` in a short form, complete, the rows of the built-ins included, for `ridgunc dump --stage 3b` (driver/dumps, `rows dump`). The form of a line is in the head of the file; `tests/runtime/run-dump.sh` checks it (TS-COMP-059 AC-10 to AC-14).
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|

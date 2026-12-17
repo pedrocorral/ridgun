@@ -25,7 +25,7 @@ Stage 3d of 04, the signatures (1.1.68.68, 08 step 2e, TASK-0190): each written 
 | `ctor keyed` | 149 | The key of a constructor: the number of its type and its words. | 1.1.68.124 |
 | `member owned` | 153 | Whether the type a member of a union holds has a constructor of the member's words: then the member is no name of the trie. | 1.1.68.124 |
 | `signed row template` | 161 | The template of one row put in the trie, under its own module and subject form. |  |
-| `template of row` | 167 | The template of a row: that of its signature, else the words of its declaration. |  |
+| `slots of row` | 167 | The template of a row: that of its signature, else the words of its declaration. |  |
 | `type registry` | 172 | The types of the registry by the name of their row, made once, with the types of the rows a text with code is built of (`text row types`): 3d and stage 4 read every written type with them. | 1.1.68.101, ASSUMPTIONS A103; 1.1.68.105 |
 | `registry types of` | 176 | The types of the registry by the name of their row, each name with every type written for it. |  |
 | `sign rows from` | 182 | The signatures of the rows from k to the last, the types read from the trie of the types, with the row of the type of lists found once. | 1.1.68.75: the trie of the types given apart (A85). |
@@ -64,12 +64,12 @@ Stage 3d of 04, the signatures (1.1.68.68, 08 step 2e, TASK-0190): each written 
 | `part signed` | 392 | One part of a signature: a word of the template, or a run of types cut into parameters, a hole for each. |  |
 | `final rest` | 399 | The type written `T...` at the end of the row, if any. |  |
 | `cut final` | 406 | The parts without the last type when it is `T...`. |  |
-| `types before final` | 412 | A run of types without its last one, `T...`, and the patterns of the run without its own. |  |
+| `before final` | 412 | A run of types without its last one, `T...`, and the patterns of the run without its own. |  |
 | `one less` | 417 | The patterns of a run without the one of its last parameter `T...`. |  |
 | `final type` | 421 | The type of the last parameter `T...`, if any. |  |
 | `final hole` | 427 | The hole of kind `Rest` of the last parameter `T...`, if any. | 1.1.68.79: `Rest` |
 | `rest place` | 431 | The place of the last parameter written `T...`, if any. | 1.1.68.111 |
-| `types span` | 435 | The span from the first type of a run to its last. |  |
+| `place of types` | 435 | The span from the first type of a run to its last. |  |
 | `registry fn` | 441 | A built-in function: the one type its row of the registry writes; its template stays the template of its row, which has a hole for each parameter. |  |
 | `every sayable` | 455 | Whether a `Type` says each of these types of the registry. |  |
 | `sayable` | 460 | A type of the registry a `Type` says: one of several types (`TyOneOf`) is a constraint the checker keeps (05), not a type. |  |

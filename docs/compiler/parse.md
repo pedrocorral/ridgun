@@ -1,6 +1,6 @@
 # src/main/ridgun/lib/front/read/surface.ridgun, cursor.ridgun, parser.ridgun and compose.ridgun: function reference
 
-Source: `front/read/surface.ridgun` (S), `front/read/cursor.ridgun` (the cursor), `front/read/parser.ridgun` (the rules), `front/read/compose.ridgun` (the wiring: `surface of`, bytes to S), 1.1.68.38, 08 step 1 (TASK-0180, TASK-0181). Stage 2 of 04: the tokens of one file, laid out by stage 1b, to S. The reader in use is the one of `parser.md` (in `front/read/rtree/`); step 2 (TASK-0172) makes the driver read with these and deletes that folder.
+Source: `front/read/surface.ridgun` (S), `front/read/cursor.ridgun` (the cursor), `front/read/parser.ridgun` (the rules), `front/read/compose.ridgun` (the wiring: `read surface`, bytes to S), 1.1.68.38, 08 step 1 (TASK-0180, TASK-0181). Stage 2 of 04: the tokens of one file, laid out by stage 1b, to S. The reader in use is the one of `parser.md` (in `front/read/rtree/`); step 2 (TASK-0172) makes the driver read with these and deletes that folder.
 
 ## Why
 04 stage 2: recursive descent on the made tokens. The layout has written every nested part as `TOpen` … `TClose` and every next element as `TNext`, so the parser reads no column and needs no lookahead past a part. The role of a mark (`=`, `=>`, `,`, `|`, `||`, `::`, `:`, `...`, `*`, `+`, and every operator) is a row of `grammar marks`, read once per file; a new operator is a row of the table of marks, not a rule.
@@ -75,14 +75,14 @@ The state of the parser (04 stage 2): the tokens left, the end of the last token
 | `Cursor` | cursor.ridgun | 31 | `cur_toks`: the tokens from the one in hand on (no line breaks, no comments); `cur_at`: how many were taken; `cur_last`: where the last one taken ends; `cur_groups`: the openers of the groups (`(`, `[`, the code of a text) the tokens taken left open, the innermost first (1.1.68.129: a count, which could not say the opener of point 10); `cur_diags`: the diagnostics, the last first; `cur_src`: the source (the spelling of a word is its bytes); `cur_roles`: the role of each mark row of the table of marks; `cur_file`: the file. |  |
 | `Parsed` | cursor.ridgun | 34 | A node, and the place after it. |  |
 | `grammar marks` | cursor.ridgun | 38 | The roles of the marks, by their spelling: the one table the grammar reads (15 §1, a new operator is a mark row of the table of marks and nothing here). `^` writes the rank of a shape form (1.1.68.101). |  |
-| `cursor at` | cursor.ridgun | 42 | A cursor at the first of the tokens `ts` of the source `src`, lexed with the marks `marks`. |  |
+| `first cursor` | cursor.ridgun | 42 | A cursor at the first of the tokens `ts` of the source `src`, lexed with the marks `marks`. |  |
 | `roles of` | cursor.ridgun | 45 | The role of each row of the table of marks given, from `grammar marks`. |  |
 | `role of spelling` | cursor.ridgun | 49 | The role of a spelling in the grammar table, `MOperator` for one the table does not name. |  |
 | `in hand` | cursor.ridgun | 58 | The token in hand; `Nothing` after the last. |  |
 | `hand is` | cursor.ridgun | 64 | The kind of the token in hand: True when there is one and `pick` says yes of its kind. |  |
 | `hand role` | cursor.ridgun | 70 | The role of the token in hand when it is a mark. |  |
 | `role of mark` | cursor.ridgun | 76 | The role of row k of the table of marks, for a mark already read (`SMark k`). | 1.1.68.104 |
-| `token role` | cursor.ridgun | 79 | The role of a mark token; `Nothing` for any other token. |  |
+| `role of token` | cursor.ridgun | 79 | The role of a mark token; `Nothing` for any other token. |  |
 | `at mark` | cursor.ridgun | 84 | True when the token in hand is a mark of the role given. |  |
 | `at word` | cursor.ridgun | 91 | True when the token in hand is the word `w` (a keyword is a word the grammar asks for where it may stand, 15 §1). |  |
 | `next at mark` | cursor.ridgun | 97 | The same question of the token after the one in hand. |  |
@@ -92,11 +92,11 @@ The state of the parser (04 stage 2): the tokens left, the end of the last token
 | `kind ahead` | cursor.ridgun | 116 | The scan of `ahead is`. |  |
 | `next touches` | cursor.ridgun | 124 | True when the token after the one in hand starts where the one in hand ends: `e[i]` is an index, `e [i]` a list beside `e`. |  |
 | `spelling` | cursor.ridgun | 130 | The bytes of a token (the lexer reads them, 01 §9). |  |
-| `token is word` | cursor.ridgun | 134 | True when the token is the word `w`: the grammar asks for a keyword where it may stand. |  |
-| `token names a type` | cursor.ridgun | 138 | True when the token is a name, or a word that is a name written with its module (`d.Config`). |  |
+| `is the word` | cursor.ridgun | 134 | True when the token is the word `w`: the grammar asks for a keyword where it may stand. |  |
+| `stands for a type` | cursor.ridgun | 138 | True when the token is a name, or a word that is a name written with its module (`d.Config`). |  |
 | `hand text` | cursor.ridgun | 142 | The bytes of the token in hand; "" after the last. |  |
 | `hand span` | cursor.ridgun | 148 | Where the token in hand starts, as a span of no bytes; after the last, where the last one ends. |  |
-| `span since` | cursor.ridgun | 154 | The span from `from` to the end of the last token taken. |  |
+| `taken since` | cursor.ridgun | 154 | The span from `from` to the end of the last token taken. |  |
 | `at end` | cursor.ridgun | 159 | True at the end of a part the layout made, of a group that is open, or of the tokens: no rule goes on here. A closer of no open group ends nothing: it is a token that starts nothing. |  |
 | `ends here` | cursor.ridgun | 164 | True when a token of this kind ends the part in hand: a closer of a group only inside a group. |  |
 | `is end kind` | cursor.ridgun | 170 | The questions of nesting, each read from the nest of the kind (front/read/token, `nest of`). |  |
@@ -121,7 +121,7 @@ The state of the parser (04 stage 2): the tokens left, the end of the last token
 | `recover` | cursor.ridgun | 281 | One diagnostic at the token in hand, then on to the next place the layout made at the level in hand (`TNext` or `TClose`) or to the closer of the group in hand (04 stage 2): the diagnostic and the cursor there. The tokens of the parts and groups opened on the way are skipped whole. |  |
 | `closer fault` | cursor.ridgun | 287 | The fault of a missing closer. The lexer keeps the end of a text and of its code, and at the end of the file it says each one still open (`not closed`): there the parser notes no second diagnostic for the same fault, and the node holds the diagnostic. Any other is noted (`recover`). The closer of a group said, the reading goes on past the group's own closer (`skip group`, FR-COMP-041 point 10, 1.1.68.129). |  |
 | `skip group` | cursor.ridgun | 297 | Past the closer of the group in hand, so that the groups around it close as written and say nothing more; counting the parts the layout opened since, and, when the closer does not come, up to the close of a part opened around the group (only the end of the file closes one). | 1.1.68.129 |
-| `lexer keeps` | cursor.ridgun | 307 | The closers the lexer keeps by its modes (FR-COMP-039): the end of a text and of its code. |  |
+| `kept by modes` | cursor.ridgun | 307 | The closers the lexer keeps by its modes (FR-COMP-039): the end of a text and of its code. |  |
 | `recover with` | cursor.ridgun | 310 | A diagnostic noted, and the cursor moved past the rest of the part in hand (`skip level`). |  |
 | `skip level` | cursor.ridgun | 314 | Skip to the end of the level in hand: `depth` counts the parts and groups opened since. |  |
 | `skip by kind` | cursor.ridgun | 319 | One token of `skip level`: an opener goes one deeper, a closer one up, a stray closer is taken, an end at depth 0 stops. |  |
@@ -131,7 +131,7 @@ The state of the parser (04 stage 2): the tokens left, the end of the last token
 | `many from` | cursor.ridgun | 353 | The loop of `many`. |  |
 | `separated` | cursor.ridgun | 361 | `rule` once, then again after each `sep` the token in hand is: `a, b, c`. |  |
 | `separated from` | cursor.ridgun | 364 | The loop of `separated`. A separator before a `TCut` ends the list there: a comma does not take the next line, and the closer of the group says it (1.1.68.129). |  |
-| `cursor diags` | cursor.ridgun | 373 | The diagnostics, in the order they were found. |  |
+| `diagnostics of` | cursor.ridgun | 373 | The diagnostics, in the order they were found. |  |
 
 ## parser.ridgun (859 lines)
 The rules of 04 stage 2: one function for each form of the grammar, chosen by the token in hand; the layout has made every nested part a `TOpen` … `TClose`, so no rule reads a column.
@@ -188,7 +188,7 @@ The rules of 04 stage 2: one function for each form of the grammar, chosen by th
 | `after colon` | parser.ridgun | 422 | The cursor after `:` when it is written. |  |
 | `clause item` | parser.ridgun | 428 | A clause: its row as written, `=`, its body. |  |
 | `type start` | parser.ridgun | 444 | What the token in hand starts inside a type: a name, or a word written with its module (`d.Config`); `[ ]`; `( )`; or nothing. |  |
-| `hand names a type` | parser.ridgun | 458 | True when the token in hand names a type (`token names a type`); False after the last. |  |
+| `hand names a type` | parser.ridgun | 458 | True when the token in hand names a type (`stands for a type`); False after the last. |  |
 | `can start type` | parser.ridgun | 463 | True when the token in hand starts a type. |  |
 | `type atom` | parser.ridgun | 467 | One type: a name (with a shape when `[` touches it), `[ ]`, `( )`; then `...` for the rest. |  |
 | `type core` | parser.ridgun | 474 | A type by the rule its start names; the end of the line or a token that starts no type is said. |  |
@@ -272,4 +272,4 @@ The wiring of 15 §5 for stages 1 and 2: the bytes of a file through the lexer, 
 
 | Function | File | Line | What it does | Cost and notes |
 |---|---|---|---|---|
-| `surface of` | compose.ridgun | 18 | The S of a file: its bytes, its file and the spellings of the table of marks. 02 names the export of `front/read` `read file`, the name of the built-in that reads a file: this is `surface of`. |  |
+| `read surface` | compose.ridgun | 18 | The S of a file: its bytes, its file and the spellings of the table of marks. 02 names the export of `front/read` `read file`, the name of the built-in that reads a file: this is `read surface`. |  |

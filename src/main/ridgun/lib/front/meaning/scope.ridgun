@@ -54,17 +54,17 @@ type Numbered = numbered_node: KeyMap Int Int, numbered_module: KeyMap Int Int, 
 -- The scope of every section, by its number, and what was said of the imports and the exports.
 fn :: scopes of [Loaded] Rows => Out (KeyMap Int Scope)
       scopes of files r =
-        k0 = Known (imports by place files) (files by path files) (file modules r) (brought by module r) MapEmpty MapEmpty
+        k0 = Known (imports by place files) (numbers by path files) (file modules r) (brought by module r) MapEmpty MapEmpty
         offers = offers of r k0
         k1 = k0 with known_offers = value offers
         outlooks = outlooks of k1
         k = k1 with known_outlooks = value outlooks
         made = (sections in order r) map (sec => section scope r k sec)
-        scopes = made fold (acc o => scope put acc (value o)) MapEmpty
+        scopes = made fold (acc o => put acc (value o)) MapEmpty
         faults ((diags offers) :: (diags outlooks) :: (made fold (acc o => acc :: (diags o)) []) :: (names led by modules r scopes 0 [])) scopes
 
-fn :: scope put (KeyMap Int Scope) (Int, Scope) => KeyMap Int Scope
-      scope put acc (n, s) =  key map put acc n s
+fn :: put (KeyMap Int Scope) (Int, Scope) => KeyMap Int Scope
+      put acc (n, s) =  key map put acc n s
 
 -- The sections, each with its number, in the order they were made.
 fn :: sections in order Rows => [(Int, Section)]
@@ -84,8 +84,8 @@ fn :: place word Span => String
 fn :: imports by place [Loaded] => KeyMap String Imported
       imports by place files =  files fold (acc l => (loaded_imports l) fold (m i => key map put m (place word (imported_at i)) i) acc) MapEmpty
 
-fn :: files by path [Loaded] => KeyMap String Int
-      files by path files =  files fold (acc l => key map put acc (loaded_path l) (file number (loaded_file l))) MapEmpty
+fn :: numbers by path [Loaded] => KeyMap String Int
+      numbers by path files =  files fold (acc l => key map put acc (loaded_path l) (file number (loaded_file l))) MapEmpty
 
 -- The module of each file: that of its first `module ::` line, else the module it starts in
 -- (ADR-0036 point 3).
@@ -333,7 +333,7 @@ fn :: module word put Rows (KeyMap String Int) Sym String => KeyMap String Int
 -- The words of a module name it; the module of the built-ins has none.
 fn :: named word (KeyMap String Int) [Slot] Int => KeyMap String Int
       named word acc [] _ =  acc
-      named word acc words m =  key map put acc (template as text words) m
+      named word acc words m =  key map put acc (slots as text words) m
 
 -- ── Names led by a module ─────────────────────────────────────
 
@@ -383,8 +383,8 @@ fn :: lead dropped [Slot] [Slot] => [Slot]
 
 fn :: led said Decl String => Diag
       led said d w =
-        name = template as text (decl_words d)
-        error at ErrVisibility (decl_span d) "'{name}'" "'{name}' starts with the name of the module '{w}', seen where it is declared: inside '{w}' call it '{template as text (lead dropped [] (decl_words d))}', and from outside '{w} …' (ADR-0028 rule 2)"
+        name = slots as text (decl_words d)
+        error at ErrVisibility (decl_span d) "'{name}'" "'{name}' starts with the name of the module '{w}', seen where it is declared: inside '{w}' call it '{slots as text (lead dropped [] (decl_words d))}', and from outside '{w} …' (ADR-0028 rule 2)"
 
 -- ── Asking a scope ────────────────────────────────────────────
 

@@ -1,7 +1,7 @@
 -- @tests TS-COMP-063
 -- aspect: context
--- The rows of stage 3b for sources on the disk: for each path, the graph of its files (`files`, in
--- the world of the disk, `disk world`), then `declare files`, with a first word `3c` the scopes of
+-- The rows of stage 3b for sources on the disk: for each path, the graph of its files (`load sources`, in
+-- the world of the disk, `disk world`), then `rows of files`, with a first word `3c` the scopes of
 -- stage 3c, with `3d` the scopes and the signatures of stage 3d; prints the number of rows the files add after those of the built-ins, the number of
 -- diagnostics, and each diagnostic of 3b (and of 3c and 3d), one a line (tests/runtime/run-declare.sh
 -- runs it over every source of tests/cases, src/test/ridgun and src/main/ridgun).
@@ -26,8 +26,8 @@ fn :: declare one RgWorld String String => ()
 -- those of the stages after it.
 fn :: declare text RgWorld String String String => ()
       declare text w stage path text =
-        loaded = value (files w (prelude source) path text)
-        r = declare files loaded
+        loaded = value (load sources w (prelude source) path text)
+        r = rows of files loaded
         ds = (list reverse (rows_diags r)) :: (meaning diags stage loaded r)
         echo "rows {path} {(rows_next r) - (rows_next (builtin rows))} {list len ds}"
         ds map (d => said line path d) -> ()

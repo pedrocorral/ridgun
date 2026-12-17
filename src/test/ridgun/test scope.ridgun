@@ -68,8 +68,8 @@ type Read = read_rows: Rows, read_scopes: KeyMap Int Scope, read_templates: Temp
 fn :: read in [(String, String)] => Read
       read in pairs =
         m = map of pairs MapEmpty
-        loaded = files (rg world (p => key map find m (normal path p)) (x => []) "/p" "/home/u" Nothing) "-- the prelude\nfn :: twice Int => Int\n      twice x =  x + x\n" "main.ridgun" (text at m "main.ridgun")
-        r = declare files (value loaded)
+        loaded = load sources (rg world (p => key map find m (normal path p)) (x => []) "/p" "/home/u" Nothing) "-- the prelude\nfn :: twice Int => Int\n      twice x =  x + x\n" "main.ridgun" (text at m "main.ridgun")
+        r = rows of files (value loaded)
         s = scopes of (value loaded) r
         sd = signatures of r (value s) (type templates r)
         Read r (value s) (signed_templates (value sd)) ((diags loaded) :: (rows_diags r) :: (diags s))
@@ -93,7 +93,7 @@ fn :: reading line Trie Rows Reading => String
 
 fn :: end text Rows Placed => String
       end text r p =  (decl at r (placed_sym p)) ->
-        | Some d => (subject mark (placed_subject p)) + (template as text (decl_words d))
+        | Some d => (subject mark (placed_subject p)) + (slots as text (decl_words d))
         | Nothing => "?"
 
 fn :: subject mark Bool => String
@@ -129,12 +129,12 @@ fn :: callee text Rows Callee => String
 
 fn :: sym text Rows Sym => String
       sym text r s =  (decl at r s) ->
-        | Some d => (template as text (decl_words d)) + " of " + (module text r (decl_module d))
+        | Some d => (slots as text (decl_words d)) + " of " + (module text r (decl_module d))
         | Nothing => "?"
 
 fn :: module text Rows Sym => String
       module text r m =  (decl at r m) ->
-        | Some d => template as text (decl_words d)
+        | Some d => slots as text (decl_words d)
         | Nothing => "?"
 
 fn :: diag texts [Diag] => [String]

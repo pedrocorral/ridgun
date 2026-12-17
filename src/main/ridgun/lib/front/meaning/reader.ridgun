@@ -756,7 +756,7 @@ fn :: bounds pats Bounds => [NPat]
 -- name by its digits; a hole, and the hole that takes the rest, take one item each. A word not in
 -- its place, an item more or one missing is said with the template. No other name is looked up.
 fn :: head items [Slot] [SExpr] (KeyMap Int String) Span => Out [SExpr]
-      head items slots es marks at =  head from slots es marks (template as text slots) at []
+      head items slots es marks at =  head from slots es marks (slots as text slots) at []
 
 fn :: head from [Slot] [SExpr] (KeyMap Int String) String Span [SExpr] => Out [SExpr]
       head from [] [] _ _ _ acc =  plain (list reverse acc)

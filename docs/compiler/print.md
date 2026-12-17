@@ -31,7 +31,7 @@ S back to text (04 stage 2, `print`): the base of the formatter. The walk of S g
 | `Columns` | print.ridgun | 35 | The columns of a signature and its clauses (FR-TOOL-001 §2 and §3): the slots with the pieces each prints and their width, the column of each slot, the column of `=>` and of the `=` of the clauses that match. |  |
 | `Before` | print.ridgun | 38 | What the last piece written is, the spaces between atoms passed over. |  |
 | `Pen` | print.ridgun | 45 | The writer: the text written, the last piece first; the comments not yet placed, in their order; the source byte after the last thing written; the column of the line in hand; True while nothing is written on it; True when a comment ended the line in hand and its code goes on; the spaces that end the last text, written only when more code follows on the line (a comment after code takes one space, a line break none). |  |
-| `print file` | print.ridgun | 48 | The text of a file from its S and its source. |  |
+| `file` | print.ridgun | 48 | The text of a file from its S and its source. |  |
 | `put` | print.ridgun | 62 | One piece more. |  |
 | `mark` | print.ridgun | 66 | A text of the print that does not open, and one that opens. An empty text is no piece. |  |
 | `opener` | print.ridgun | 70 | A text of the print that opens (`=`, `=>`, `do`, `(`, `[`). |  |
@@ -130,10 +130,10 @@ S in a short form without its spans (T1 of 01 §7 for stage 2): the form in whic
 
 | Function | File | Line | What it does | Cost and notes |
 |---|---|---|---|---|
-| `dump file` | dump.ridgun | 27 | The items of a file, separated by a space, places apart; `marks` are the spellings of the table of marks. |  |
-| `dump file placed` | dump.ridgun | 32 | The items of a file with the place of each node, then the places of its comments: the dump of `ridgunc dump --stage 2`, complete (01 §7, T1). |  |
-| `dump item` | dump.ridgun | 38 | One item alone, places apart. |  |
-| `dump expr` | dump.ridgun | 42 | One expression alone, places apart. |  |
+| `file` | dump.ridgun | 27 | The items of a file, separated by a space, places apart; `marks` are the spellings of the table of marks. |  |
+| `file placed` | dump.ridgun | 32 | The items of a file with the place of each node, then the places of its comments: the dump of `ridgunc dump --stage 2`, complete (01 §7, T1). |  |
+| `item` | dump.ridgun | 38 | One item alone, places apart. |  |
+| `expr` | dump.ridgun | 42 | One expression alone, places apart. |  |
 | `place text` | dump.ridgun | 45 | The place of a node in the dump of stage 2: `@from-to`, the bytes of its span. |  |
 | `d notes` | dump.ridgun | 48 | The places of the comments, in order. |  |
 | `put` | dump.ridgun | 56 | An empty text is no piece. |  |

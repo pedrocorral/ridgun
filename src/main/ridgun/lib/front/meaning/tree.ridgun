@@ -55,7 +55,7 @@ fn :: collect where list free locals [RWhereBind] (KeyMap String Bool) (KeyMap S
 fn :: collect expr free locals RExpr (KeyMap String Bool) (KeyMap String Bool) ((KeyMap String Bool), [String]) => (KeyMap String Bool) [String]
       collect expr free locals (EVar v) outer_locals shadowed acc =  collect free names (read names of v) outer_locals shadowed acc
       collect expr free locals (ELambda ps body) outer_locals shadowed acc =
-        collect expr free locals body outer_locals (name set of (names bound by all ps []) shadowed) acc
+        collect expr free locals body outer_locals (name set of (bound by all ps []) shadowed) acc
       collect expr free locals (ECall fn_name args) outer_locals shadowed acc =
         acc1 = collect expr free locals (EVar fn_name) outer_locals shadowed acc
         collect expr list free locals args outer_locals shadowed acc1
@@ -93,12 +93,12 @@ fn :: elem name RExpr => String
       elem name (EVar v) =  v
       elem name _ =  ""
 
--- The names the patterns bind, the last first, before acc (`names bound by`, in the other order).
+-- The names the patterns bind, the last first, before acc (`bound by`, in the other order).
 fn :: collect pat list bound vars [RPattern] [String] => [String]
-      collect pat list bound vars ps acc =  (list reverse (names bound by all ps [])) :: acc
+      collect pat list bound vars ps acc =  (list reverse (bound by all ps [])) :: acc
 
 fn :: collect pat bound vars RPattern [String] => [String]
-      collect pat bound vars p acc =  (list reverse (names bound by p [])) :: acc
+      collect pat bound vars p acc =  (list reverse (bound by p [])) :: acc
 
 fn :: collect poly var base String [String] => [String]
       collect poly var base b acc =

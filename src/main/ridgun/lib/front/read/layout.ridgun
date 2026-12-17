@@ -71,8 +71,8 @@ type Levels = lv_stack: [Level], lv_out: [Token], lv_bad: [Diag], lv_end: LineEn
 -- ── The combiner (15 §5) ──
 
 -- The tokens `ts` of the source `src`, lexed with the marks `marks`, with their made tokens.
-fn :: layout String [String] [Token] => Out [Token]
-      layout src marks ts =
+fn :: lay out String [String] [Token] => Out [Token]
+      lay out src marks ts =
         ls = lines of src ts
         close all (lines_after ls) (lay lines (lines_all ls) (no levels src marks))
 
@@ -81,7 +81,7 @@ fn :: layout String [String] [Token] => Out [Token]
 fn :: line laid Levels Line => Levels
       line laid st line =
         placed = place line (set column st (line_column line)) line
-        stepped = lay tokens (line_rest line) (token laid placed (line_first line))
+        stepped = lay tokens (line_rest line) (lay token placed (line_first line))
         ending = how it ends stepped line
         set end stepped ending
 
@@ -92,7 +92,7 @@ fn :: lay lines [Line] Levels => Levels
 
 fn :: lay tokens [Token] Levels => Levels
       lay tokens [] st =  st
-      lay tokens (t:rest) st =  lay tokens rest (token laid st t)
+      lay tokens (t:rest) st =  lay tokens rest (lay token st t)
 
 -- ── The leaves (15 §6) ──
 
@@ -257,8 +257,8 @@ fn :: options at line Levels Line => Levels
 
 -- One token: a group opened or closed; a list of options opened inside a line; a mark that is no
 -- part of the language said; any other token written as it is.
-fn :: token laid Levels Token => Levels
-      token laid st t =  (nest of (tok_kind t)) ->
+fn :: lay token Levels Token => Levels
+      lay token st t =  (nest of (tok_kind t)) ->
         | OpensGroup => push (write st t) (LGroup (tok_kind t))
         | ClosesGroup => write (close group st t) t
         | OpensPart => write st t
@@ -418,7 +418,7 @@ fn :: fault Levels Token String => Levels
 fn :: mark role Levels Token => Maybe Role
       mark role st t =  (mark row of (tok_kind t)) ->
         | Some k => key map find (lv_roles st) k
-        | Nothing and (tok_kind t) == TWord => word role (token bytes (lv_src st) t) body words
+        | Nothing and (tok_kind t) == TWord => word role (bytes of (lv_src st) t) body words
         | Nothing => Nothing
 
 fn :: word role String [(String, Role)] => Maybe Role

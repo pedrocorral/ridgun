@@ -161,12 +161,12 @@ fn :: member owned Signed (KeyMap String Bool) Int (Maybe Decl) => Bool
 fn :: signed row template Templates Sym (Maybe Decl) (Maybe Signature) => Templates
       signed row template t s (Some d) sgn =  (decl_kind d) ->
         | IsType => t
-        | otherwise => enter kind t s (decl_kind d) (decl_module d) (template of row d sgn)
+        | otherwise => enter kind t s (decl_kind d) (decl_module d) (slots of row d sgn)
       signed row template t _ Nothing _ =  t
 
-fn :: template of row Decl (Maybe Signature) => [Slot]
-      template of row _ (Some sgn) =  sign_words sgn
-      template of row d Nothing =  decl_words d
+fn :: slots of row Decl (Maybe Signature) => [Slot]
+      slots of row _ (Some sgn) =  sign_words sgn
+      slots of row d Nothing =  decl_words d
 
 -- The types of the registry by the name of their row, as every written type is read with them.
 idem :: type registry => KeyMap String [RType]
@@ -288,7 +288,7 @@ fn :: other signature Sight Signature SItem SItem => [Diag]
       other signature sg mdx ld it =
         tw = item signature sg it
         | (sign_words (cut_sig (value tw))) == (sign_words mdx) and (sign_sig (cut_sig (value tw))) == (sign_sig mdx) => diags tw
-        | otherwise => (diags tw) :: [(error at ErrType (item_at it) "" "this signature writes other types than the first of '{template as text (sign_words mdx)}': the clauses of one function are joined under one signature (FR-COMP-005 point 3)") with diag_notes = [Note (item_at ld) "the first signature is here"]]
+        | otherwise => (diags tw) :: [(error at ErrType (item_at it) "" "this signature writes other types than the first of '{slots as text (sign_words mdx)}': the clauses of one function are joined under one signature (FR-COMP-005 point 3)") with diag_notes = [Note (item_at ld) "the first signature is here"]]
 
 -- A signature read from its row, and the place in the text of each of its parameters: that of the
 -- first type of its piece (FR-COMP-013 point 1), where stage 4 binds the parameter.
@@ -382,7 +382,7 @@ fn :: slots signature Sight Vars [SigPart] [SType] => Out Cut
         lastrest = final rest pts
         sh = (cut final pts lastrest) fold (acc p => part signed sg acc p) (Shaped [] [] [] vs)
         resty, afterrest = final type sg (shaped_vars sh) lastrest
-        resx, fin = run type sg afterrest (types span res) res
+        resx, fin = run type sg afterrest (place of types res) res
         faults (list reverse (vars_said fin)) (Cut (Signature ((shaped_words sh) :: (final hole lastrest)) (Sig (shaped_params sh) resty resx (vars_next fin)) (vars_named fin)) ((shaped_places sh) :: (rest place lastrest)))
 
 -- What the walk over the parts of a signature has made: the template, the parameters, the place of
@@ -406,12 +406,12 @@ fn :: final rest [SigPart] => Maybe SType
 fn :: cut final [SigPart] (Maybe SType) => [SigPart]
       cut final pts Nothing =  pts
       cut final pts (Some _) =  (list reverse pts) ->
-        | ((PartTypes side pn):before) => list reverse (types before final (list take side ((list len side) - 1)) (one less pn) before)
+        | ((PartTypes side pn):before) => list reverse (before final (list take side ((list len side) - 1)) (one less pn) before)
         | otherwise => pts
 
-fn :: types before final [SType] (Maybe Int) [SigPart] => [SigPart]
-      types before final [] _ before =  before
-      types before final side pn before =  [PartTypes side pn] :: before
+fn :: before final [SType] (Maybe Int) [SigPart] => [SigPart]
+      before final [] _ before =  before
+      before final side pn before =  [PartTypes side pn] :: before
 
 -- The patterns of a run without the one of its last parameter `T...`.
 fn :: one less (Maybe Int) => Maybe Int
@@ -432,9 +432,9 @@ fn :: rest place (Maybe SType) => [Int]
       rest place Nothing =  []
       rest place (Some t) =  [span_from (st_at t)]
 
-fn :: types span [SType] => Span
-      types span [] =  Span (File 0) 0 0
-      types span (t:tl) =  Span (span_file (st_at t)) (span_from (st_at t)) (span_to (st_at (list last or tl t)))
+fn :: place of types [SType] => Span
+      place of types [] =  Span (File 0) 0 0
+      place of types (t:tl) =  Span (span_file (st_at t)) (span_from (st_at t)) (span_to (st_at (list last or tl t)))
 
 -- A built-in function: the one type its row of the registry writes; its template stays the
 -- template of its row, which has a hole for each parameter.
@@ -586,7 +586,7 @@ fn :: owned field Sight Int Decl (Maybe Belongs) Signed => Out Signed
 fn :: field typed Sight Int Decl Belongs Signed => Out Signed
       field typed sg k d b sd =  (decl_written d) ->
         | WrittenParts tz =>
-          tyx, vs = run type sg (named vars (typed_params (belongs_type b))) (types span tz) tz
+          tyx, vs = run type sg (named vars (typed_params (belongs_type b))) (place of types tz) tz
           n = list len (typed_params (belongs_type b))
           mdx = Signature ((decl_words d) :: [Hole]) (Sig [TCon (belongs_to b) (vars list 0 n [])] Nothing tyx (vars_next vs)) (vars_named vs)
           faults (list reverse (vars_said vs)) (signature put sd k mdx)
@@ -643,13 +643,13 @@ fn :: listed Sight Vars Span [SType] => Type Vars
 fn :: tupled Sight Vars [[SType]] [Type] => Type Vars
       tupled _ vs [] acc =  (TTuple (list reverse acc), vs)
       tupled sg vs (pt:pts) acc =
-        t, af = run type sg vs (types span pt) pt
+        t, af = run type sg vs (place of types pt) pt
         tupled sg af pts ([t] :: acc)
 
 fn :: function type Sight Vars [SType] [SType] => Type Vars
       function type sg vs pms res =
         cutx, af = pieces sg vs pms False []
-        r, fin = run type sg af (types span res) res
+        r, fin = run type sg af (place of types res) res
         (TFun (cutx map (p => piece_type p)) r, fin)
 
 -- The types side by side that make one type: one, or the tuple of several (FR-COMP-008); a type

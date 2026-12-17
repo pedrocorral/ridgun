@@ -10,12 +10,12 @@ Stage 3c of 04, the scopes (1.1.68.67, 08 step 2d, TASK-0189): the tiers of ADR-
 | `Outlook` | 46 | The modules a section or a module sees: the tier of each, the set of them, and how many. | A persistent map: a section shares the outlook of an import. |
 | `Numbered` | 50 | The modules of the graph of exports numbered from 0, both ways, and how many. |   |
 | `scopes of` | 55 | The scope of every section, by its number, and what was said of the imports and the exports. |  |
-| `scope put` | 66 | One scope into the map by its section. |  |
+| `put` | 66 | One scope into the map by its section. |  |
 | `sections in order` | 70 | The sections, each with its number, in the order they were made. |  |
 | `sections from` | 73 | The sections from n on. |  |
 | `place word` | 81 | An import by the place of its item: its file and its first byte. |  |
 | `imports by place` | 84 | The imports of every file as 3a found them, by the place of their item. |  |
-| `files by path` | 87 | The number of each file by its path. |  |
+| `numbers by path` | 87 | The number of each file by its path. |  |
 | `file modules` | 92 | The module of each file: that of its first `module ::` line, else the module it starts in (ADR-0036 point 3). |  |
 | `file module put` | 96 | The module a file has so far, and whether a `module ::` line gave it. |  |
 | `Named` | 106 | The module an import names: the module of the file it was found in, else the module of that name the project declares; none for the prelude, which is in the last tier of every scope. |  |

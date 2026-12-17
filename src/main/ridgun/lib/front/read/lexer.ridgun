@@ -412,12 +412,12 @@ fn :: not closed Lex [Mode] => [Diag]
 -- token through these questions, and no other stage reads a byte of the source.
 
 -- The bytes of the token `t` of the source `src`.
-fn :: token bytes String Token => String
-      token bytes src t =  str slice src (span_from (tok_span t)) (span_to (tok_span t))
+fn :: bytes of String Token => String
+      bytes of src t =  str slice src (span_from (tok_span t)) (span_to (tok_span t))
 
 -- The bytes between the first and the last byte of a token: a text in single quotes, without them.
-fn :: token inside String Token => String
-      token inside src t =  str slice src ((span_from (tok_span t)) + 1) ((span_to (tok_span t)) - 1)
+fn :: inside quotes String Token => String
+      inside quotes src t =  str slice src ((span_from (tok_span t)) + 1) ((span_to (tok_span t)) - 1)
 
 -- The bytes from `from` to `to`.
 fn :: source between String Int Int => String

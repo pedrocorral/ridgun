@@ -118,7 +118,7 @@ Where the file an import names is (04 stage 3a; FR-COMP-028, FR-COMP-029, ADR-00
 | `v2 file line` | 694 | One header line of a section. |  |
 | `v2 import` | 701 | The `-- AT` line after an `-- IMPORT` line: puts the spec and its file into the map of the section (`str map put`: a spec written twice keeps its first file, as the walk of the list did up to 1.1.50). |  |
 | `v2 text` | 706 | The n bytes of a text. |  |
-| `files` | 741 | The files of a program: the prelude (file 0, its text given by the driver), the entry (file 1), then each file in the order it is first reached, each read to S once (`closure from`). A file of the project looks for its imports in the project; once those files are read, what the project does not have names a module a file of the project declares, else the packages answer it, and the walk goes on from what they give (`closure beyond`): the rule of the loader of the build (ADR-0036 point 5). | The files and the imports, times the logarithm of the files. |
+| `load sources` | 741 | The files of a program: the prelude (file 0, its text given by the driver), the entry (file 1), then each file in the order it is first reached, each read to S once (`closure from`). A file of the project looks for its imports in the project; once those files are read, what the project does not have names a module a file of the project declares, else the packages answer it, and the walk goes on from what they give (`closure beyond`): the rule of the loader of the build (ADR-0036 point 5). | The files and the imports, times the logarithm of the files. |
 | `plain found` | 749 | A file to read that no bundle holds, with whether it is a file of a library. |  |
 | `held found` | 752 | A file of a bundle to read, with the files of the bundle its imports name and the imports written beside its text. |  |
 | `declared modules` | 757 | The modules the files of the project declare (ADR-0036 points 3 and 5). |  |
@@ -128,7 +128,7 @@ Where the file an import names is (04 stage 3a; FR-COMP-028, FR-COMP-029, ADR-00
 | `module named` | 796 | A module line names a module, but the root (`module line of`). |  |
 | `answered later` | 806 | A file of the project with the imports the project did not have answered; a file of a library as it is. |  |
 | `later reach` | 815 | One import that waits: a module the project declares stays a name of a module; else the packages answer it (`find package file`). |  |
-| `load found` | 823 | One file: read to S (`surface of`) as the file of its number; each import of its text looked for from the folder of the file, unless the bundle of the file names the file it leads to; then the imports its bundle wrote beside the text. |  |
+| `load found` | 823 | One file: read to S (`read surface`) as the file of its number; each import of its text looked for from the folder of the file, unless the bundle of the file names the file it leads to; then the imports its bundle wrote beside the text. |  |
 | `imports of` | 830 | The imports of the items of a file, in order; every other kind of item gives none. | Names every kind of item. |
 | `import of` | 842 | One import: `import prelude` adds no edge; an import that names a file of the bundle the file is in leads to no file (the bundle led to all of them); else the search (`find import file`). |  |
 | `first search` | 851 | A file of a library looks everywhere at once (`find import file`); a file of the project in the project (`find project file`), and an import the project does not have waits (`imported_later`). |  |

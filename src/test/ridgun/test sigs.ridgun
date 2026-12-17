@@ -68,8 +68,8 @@ type Read = read_rows: Rows, read_scopes: KeyMap Int Scope, read_signed: Signed,
 fn :: read in [(String, String)] => Read
       read in pairs =
         m = map of pairs MapEmpty
-        loaded = files (rg world (p => key map find m (normal path p)) (x => []) "/p" "/home/u" Nothing) "-- the prelude\nfn :: twice Int => Int\n      twice x =  x + x\n" "main.ridgun" (text at m "main.ridgun")
-        r = declare files (value loaded)
+        loaded = load sources (rg world (p => key map find m (normal path p)) (x => []) "/p" "/home/u" Nothing) "-- the prelude\nfn :: twice Int => Int\n      twice x =  x + x\n" "main.ridgun" (text at m "main.ridgun")
+        r = rows of files (value loaded)
         s = scopes of (value loaded) r
         sd = signatures of r (value s) (type templates r)
         Read r (value s) (value sd) ((diags loaded) :: (rows_diags r) :: (diags s) :: (diags sd))
@@ -82,10 +82,10 @@ fn :: main source String => Read
 fn :: sig line Read String => String
       sig line rd words =
         pairs = key map pairs (signed_rows (read_signed rd))
-        hits = pairs filter (p => (template as text (sign_words (pair sign p))) == words)
+        hits = pairs filter (p => (slots as text (sign_words (pair sign p))) == words)
         mine = hits filter (p => module of row (read_rows rd) (pair row p) != (Sym 0))
         (mine :: hits) ->
-          | ((k, sgn):_) => (template as text (sign_words sgn)) + ": " + (sig text (t => type spelled (read_rows rd) t) (sign_sig sgn)) + (part of (read_rows rd) (read_signed rd) k)
+          | ((k, sgn):_) => (slots as text (sign_words sgn)) + ": " + (sig text (t => type spelled (read_rows rd) t) (sign_sig sgn)) + (part of (read_rows rd) (read_signed rd) k)
           | otherwise => "no row '{words}'"
 
 fn :: pair sign (Int, Signature) => Signature
@@ -101,7 +101,7 @@ fn :: module of row Rows Int => Sym
 
 fn :: type spelled Rows Sym => String
       type spelled r t =  (decl at r t) ->
-        | Some d => template as text (decl_words d)
+        | Some d => slots as text (decl_words d)
         | Nothing => "?"
 
 fn :: part of Rows Signed Int => String
@@ -116,7 +116,7 @@ fn :: member text Signed Int => String
 
 -- The module of the type of the first parameter of a row of the sources.
 fn :: param module Read String => Sym
-      param module rd words =  ((key map pairs (signed_rows (read_signed rd))) filter (p => (template as text (sign_words (pair sign p))) == words and module of row (read_rows rd) (pair row p) != (Sym 0))) ->
+      param module rd words =  ((key map pairs (signed_rows (read_signed rd))) filter (p => (slots as text (sign_words (pair sign p))) == words and module of row (read_rows rd) (pair row p) != (Sym 0))) ->
         | ((_, sgn):_) => (sig_params (sign_sig sgn)) ->
           | ((TCon (Sym t) _):_) => module of row (read_rows rd) t
           | otherwise => Sym 0
@@ -124,7 +124,7 @@ fn :: param module Read String => Sym
 
 -- The scope of the section of the first row of the sources whose template is `words`.
 fn :: scope of words Read String => Maybe Scope
-      scope of words rd words =  ((key map pairs (signed_rows (read_signed rd))) filter (p => (template as text (sign_words (pair sign p))) == words and module of row (read_rows rd) (pair row p) != (Sym 0))) ->
+      scope of words rd words =  ((key map pairs (signed_rows (read_signed rd))) filter (p => (slots as text (sign_words (pair sign p))) == words and module of row (read_rows rd) (pair row p) != (Sym 0))) ->
         | ((k, _):_) => (decl at (read_rows rd) (Sym k)) ->
           | Some d => key map find (read_scopes rd) (decl_section d)
           | Nothing => Nothing

@@ -738,12 +738,12 @@ fn :: edge resolved String RgEdge (KeyMap String RgEdge) => RgEdge
 -- files of the project that import them.
 fn :: graph order [RgFile] => [RgFile]
       graph order fs =
-        seen, out = order visit all (list reverse fs) (files by path fs MapEmpty) MapEmpty []
+        seen, out = order visit all (list reverse fs) (grouped by path fs MapEmpty) MapEmpty []
         list reverse out
 
-fn :: files by path [RgFile] (KeyMap String [RgFile]) => KeyMap String [RgFile]
-      files by path [] acc =  acc
-      files by path (f:fs) acc =  files by path fs (key map put acc (rg file path f) [f])
+fn :: grouped by path [RgFile] (KeyMap String [RgFile]) => KeyMap String [RgFile]
+      grouped by path [] acc =  acc
+      grouped by path (f:fs) acc =  grouped by path fs (key map put acc (rg file path f) [f])
 
 fn :: order visit all [RgFile] (KeyMap String [RgFile]) (KeyMap String Bool) [RgFile] => (KeyMap String Bool) [RgFile]
       order visit all [] _ seen out =  (seen, out)

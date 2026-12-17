@@ -650,7 +650,7 @@ fn :: shape pat Old Here RPattern [NPat] => RPattern
 -- The word of the row of the type of the elements of a shape pattern.
 fn :: elem spelling Old Type => String
       elem spelling o (TCon s _) =  (decl at (old_rows o) s) ->
-        | Some d => template as text (decl_words d)
+        | Some d => slots as text (decl_words d)
         | Nothing => ""
       elem spelling _ _ =  ""
 

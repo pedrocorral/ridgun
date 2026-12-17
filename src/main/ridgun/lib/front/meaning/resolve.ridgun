@@ -172,7 +172,7 @@ fn :: arities for wset (KeyMap String Bool) (KeyMap String RPrepWord) => [RArity
         collect arities from wset wset wset (key map size wset 0) trie []
 
 fn :: bind pat list local arities [RPattern] (KeyMap String [RArityEntry]) => KeyMap String [RArityEntry]
-      bind pat list local arities ps arities =  arity map locals (names bound by all ps []) arities
+      bind pat list local arities ps arities =  arity map locals (bound by all ps []) arities
 
 fn :: arity map locals [String] (KeyMap String [RArityEntry]) => KeyMap String [RArityEntry]
       arity map locals [] arities =  arities
@@ -685,7 +685,7 @@ fn :: encode expr underscores RExpr (KeyMap String Bool) (KeyMap String Bool) (K
       -- found inside a lambda and read the elements of `a`.
       encode expr underscores (ELambda ps body) locals field_names fn_names =
         ps1 = ps map (p => encode pat p)
-        ELambda ps1 (encode expr underscores body (name set of (names bound by all ps1 []) locals) field_names fn_names)
+        ELambda ps1 (encode expr underscores body (name set of (bound by all ps1 []) locals) field_names fn_names)
       encode expr underscores (EAlts alts) locals field_names fn_names =
         EAlts (alts map (a => encode alt underscores a locals field_names fn_names))
       encode expr underscores (EForm FRecordUpdate (base_e:rest)) locals field_names fn_names =
@@ -3288,7 +3288,7 @@ fn :: guard refs list [RGuard] [String] => [String]
 
 -- The names the patterns bind (`b:`) and the constructors they name (`p:`).
 fn :: pat refs list [RPattern] [String] => [String]
-      pat refs list ps acc =  pat ctor refs list ps (lambda binder refs (names bound by all ps []) acc)
+      pat refs list ps acc =  pat ctor refs list ps (lambda binder refs (bound by all ps []) acc)
 
 fn :: pat ctor refs RPattern [String] => [String]
       pat ctor refs (PatCtor c ps _) acc =  pat ctor refs list ps (["p:" + c] :: acc)

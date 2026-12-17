@@ -262,7 +262,7 @@ fn :: struct module faults [SItem] Bool Bool => [Diag]
 -- The blocks of a file read as the file of number 1, with the diagnostics of its reading and of
 -- its modules.
 fn :: struct file blocks String => Out StructFile
-      struct file blocks text =  (surface of text (File 1) (mark spellings)) then (s => faults (struct module faults (sfile_items s) False False) (struct cut file text s))
+      struct file blocks text =  (read surface text (File 1) (mark spellings)) then (s => faults (struct module faults (sfile_items s) False False) (struct cut file text s))
 
 fn :: struct own set [String] (KeyMap String Bool) => KeyMap String Bool
       struct own set [] acc =  acc
@@ -464,7 +464,7 @@ fn :: struct pick [String] (KeyMap String Bool) Bool => [String]
 -- The blocks of each text of the program, the texts read as the files of number n, n + 1, …
 fn :: struct texts blocks [String] Int => [Out StructFile]
       struct texts blocks [] _ =  []
-      struct texts blocks (t:ts) n =  [(surface of t (File n) (mark spellings)) give (s => struct cut file t s)] :: (struct texts blocks ts (n + 1))
+      struct texts blocks (t:ts) n =  [(read surface t (File n) (mark spellings)) give (s => struct cut file t s)] :: (struct texts blocks ts (n + 1))
 
 fn :: struct add caller String [String] (KeyMap String [String]) => KeyMap String [String]
       struct add caller _ [] acc =  acc

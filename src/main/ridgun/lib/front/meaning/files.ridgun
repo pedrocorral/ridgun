@@ -738,8 +738,8 @@ type Loaded = loaded_file: File, loaded_path: String, loaded_text: String, loade
 -- project are read (ADR-0036 point 5), and the walk goes on from the files the packages give. A file
 -- of a library looks everywhere at once.
 -- @implements FR-COMP-024
-fn :: files RgWorld String String String => Out [Loaded]
-      files w prelude path text =
+fn :: load sources RgWorld String String String => Out [Loaded]
+      load sources w prelude path text =
         own = closure from [plain found "<prelude>" prelude True, plain found path text False] (f => path key w (found_path f)) (k f => load found w k f) (o => loaded_next (value o))
         mods = declared modules own MapEmpty
         answered = own map (o => answered later w mods o)
@@ -822,7 +822,7 @@ fn :: later reach RgWorld (KeyMap String Bool) String Imported => ImportReach
 -- imports its bundle wrote beside the text.
 fn :: load found RgWorld Int Found => Out Loaded
       load found w k (Found path text lib at links) =
-        tree = surface of text (File k) mark spellings
+        tree = read surface text (File k) mark spellings
         rs = (imports of w lib (file folder path) at (sfile_items (value tree)) []) :: (links map (l => link reach k l))
         said = rs fold (acc r => acc :: (reach_said r)) []
         faults ((diags tree) :: said) (Loaded (File k) path text lib (value tree) (rs map (r => reach_import r)) (rs fold (acc r => acc :: (reach_files r)) []))

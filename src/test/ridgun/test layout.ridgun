@@ -36,7 +36,7 @@ fn :: assert true Bool String => Int
         1
 
 fn :: laid String => Out [Token]
-      laid src =  layout src (mark spellings) (value (lex src (File 3) (mark spellings)))
+      laid src =  lay out src (mark spellings) (value (lex src (File 3) (mark spellings)))
 
 fn :: shown String => String
       shown src =  str join ((value (laid src)) map (t => shown token src t)) " "
@@ -89,7 +89,7 @@ fn :: is there (Bool, String, Int, Int, Int, String, String, Int, String) => Boo
 fn :: one file faults String => Int
       one file faults p =
         src = read file p
-        ds = diags (layout src (mark spellings) (value (lex src (File 1) (mark spellings))))
+        ds = diags (lay out src (mark spellings) (value (lex src (File 1) (mark spellings))))
         starts = line starts src
         ds fold (k d => k + (said at p starts d)) 0
 

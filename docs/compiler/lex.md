@@ -83,8 +83,8 @@ Texts (FR-COMP-039 as decided on 2026-12-13): in a text `{{` and `\{` write a br
 | `close mode` | lexer.ridgun | 397 | A token of one byte that closes a text or its code, and the modes left after it. |  |
 | `bad` | lexer.ridgun | 401 | A `TBad` from the byte in hand to `to`, and its diagnostic. |  |
 | `not closed` | lexer.ridgun | 405 | A diagnostic for each text and code still open at the end, at the byte that opened it. |  |
-| `token bytes` | lexer.ridgun | 415 | The bytes of a token of the source. | The layout and the parser read a word through it: this stage is the home of the bytes (01 §9, text surgery). |
-| `token inside` | lexer.ridgun | 419 | The bytes between the first and the last byte of a token: a text in single quotes without them. |  |
+| `bytes of` | lexer.ridgun | 415 | The bytes of a token of the source. | The layout and the parser read a word through it: this stage is the home of the bytes (01 §9, text surgery). |
+| `inside quotes` | lexer.ridgun | 419 | The bytes between the first and the last byte of a token: a text in single quotes without them. |  |
 | `source between` | lexer.ridgun | 423 | The bytes between two places of the source (what an `export` names, as written). |  |
 | `breaks between` | lexer.ridgun | 427 | The number of line breaks between two places of the source (the printer keeps the blank lines). |  |
 | `breaks from` | lexer.ridgun | 430 | The loop of `breaks between`. |  |

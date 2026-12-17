@@ -1234,7 +1234,7 @@ The loader reads the file of the program and each file an import names, once, kn
 | `file with resolved` | 9214 | One file with the edges the packages answered. |  |
 | `edge resolved` | 9217 | An edge left for later, replaced by what the packages answered for it (a lookup by `resolved key`). |  |
 | `graph order` | 9225 | The files in the order of the graph: each after the files its imports name, by a walk in depth from the files in the order they were read. |  |
-| `files by path` | 9230 | The files by their path. |  |
+| `grouped by path` | 9230 | The files by their path. |  |
 | `order visit all` | 9234 | The walk of `graph order` from each file. |  |
 | `order visit` | 9240 | One file of the walk: its imports first, then itself; a file seen is not walked again. |  |
 | `order visit edges` | 9247 | The files the edges of a file name, walked. |  |

@@ -1052,7 +1052,7 @@ fn :: cg sig map put (KeyMap String RCgSig) String Int Bool => KeyMap String RCg
 
 -- Each name the patterns bind is a value of a type not known here (arity -2).
 fn :: bind pat list cg sigs [RPattern] (KeyMap String RCgSig) => KeyMap String RCgSig
-      bind pat list cg sigs ps sigs =  cg sigs of values (names bound by all ps []) sigs
+      bind pat list cg sigs ps sigs =  cg sigs of values (bound by all ps []) sigs
 
 fn :: cg sigs of values [String] (KeyMap String RCgSig) => KeyMap String RCgSig
       cg sigs of values [] sigs =  sigs
@@ -4839,7 +4839,7 @@ fn :: pat list has vars [RPattern] => Bool
         | otherwise => pat list has vars ps
 
 fn :: pat has vars RPattern         => Bool
-      pat has vars p                =  (list len (names bound by p [])) > 0
+      pat has vars p                =  (list len (bound by p [])) > 0
 
 fn :: lower pat cons bind RNativeEnv RPattern Int Bool Int RNativeCode => RNativeCode
       lower pat cons bind env sub_p slot is_head sp st =

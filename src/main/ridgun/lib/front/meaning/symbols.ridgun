@@ -39,8 +39,8 @@ fn :: no attrs => Attrs
       no attrs =  Attrs False False False False False []
 
 -- A template as written in a signature, a hole as `_`: `add _ to _`, `_ + _`.
-fn :: template as text [Slot] => String
-      template as text slots =  str join (slot texts slots []) " "
+fn :: slots as text [Slot] => String
+      slots as text slots =  str join (slot texts slots []) " "
 
 fn :: slot texts [Slot] [String] => [String]
       slot texts [] acc =  list reverse acc

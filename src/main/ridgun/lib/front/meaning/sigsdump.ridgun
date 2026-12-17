@@ -22,12 +22,12 @@ fn :: printed signatures Rows Signed => String
       printed signatures r sd =  str join ((key map pairs (signed_rows sd)) map (p => printed signature r sd p)) (char from code 10)
 
 fn :: printed signature Rows Signed (Int, Signature) => String
-      printed signature r sd (k, sgn) =  "#{k} {template as text (sign_words sgn)}: {sig text (t => type word r t) (sign_sig sgn)}" + (owner said r sd k) + (member said sd k)
+      printed signature r sd (k, sgn) =  "#{k} {slots as text (sign_words sgn)}: {sig text (t => type word r t) (sign_sig sgn)}" + (owner said r sd k) + (member said sd k)
 
 -- A type symbol by its template: `Maybe`; `[]`, the type of lists.
 fn :: type word Rows Sym => String
       type word r t =  (decl at r t) ->
-        | Some d => template as text (decl_words d)
+        | Some d => slots as text (decl_words d)
         | Nothing => "?"
 
 fn :: owner said Rows Signed Int => String

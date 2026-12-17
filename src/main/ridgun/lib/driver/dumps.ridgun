@@ -40,15 +40,15 @@ fn :: stage dumps => [(String, (RgWorld String String => Dumped))]
 -- Stage 2: S of the entry, file 1, each node with its place, then the places of the comments.
 fn :: surface dump String String => Dumped
       surface dump path src =
-        got = surface of src (File 1) (mark spellings)
-        Dumped 1 [(path, src)] (faults (diags got) (dump file placed (value got) (mark spellings)))
+        got = read surface src (File 1) (mark spellings)
+        Dumped 1 [(path, src)] (faults (diags got) (dump.file placed (value got) (mark spellings)))
 
 -- Stage 3b: the rows of every file the graph of the entry reaches, the built-ins first, with the
 -- diagnostics of 3a and 3b; the files are those of the graph, the prelude first (file 0).
 fn :: rows dump RgWorld String String => Dumped
       rows dump w path src =
-        got = files w (prelude source) path src
-        r = declare files (value got)
+        got = load sources w (prelude source) path src
+        r = rows of files (value got)
         Dumped 0 ((value got) map (l => (loaded_path l, loaded_text l))) (faults ((diags got) :: (list reverse (rows_diags r))) (printed rows r))
 
 -- The printer of a stage by its number; none for a stage with no dump.
@@ -67,8 +67,8 @@ fn :: dumped stages [(String, (RgWorld String String => Dumped))] => [String]
 -- diagnostics of 3a, 3b and 3c.
 fn :: scopes dump RgWorld String String => Dumped
       scopes dump w path src =
-        got = files w (prelude source) path src
-        r = declare files (value got)
+        got = load sources w (prelude source) path src
+        r = rows of files (value got)
         s = scopes of (value got) r
         Dumped 0 ((value got) map (l => (loaded_path l, loaded_text l))) (faults ((diags got) :: (list reverse (rows_diags r)) :: (diags s)) (printed scopes r (value s)))
 
@@ -76,8 +76,8 @@ fn :: scopes dump RgWorld String String => Dumped
 -- diagnostics of 3a to 3d.
 fn :: signatures dump RgWorld String String => Dumped
       signatures dump w path src =
-        got = files w (prelude source) path src
-        r = declare files (value got)
+        got = load sources w (prelude source) path src
+        r = rows of files (value got)
         s = scopes of (value got) r
         sd = signatures of r (value s) (type templates r)
         Dumped 0 ((value got) map (l => (loaded_path l, loaded_text l))) (faults ((diags got) :: (list reverse (rows_diags r)) :: (diags s) :: (diags sd)) (printed signatures r (value sd)))
@@ -87,8 +87,8 @@ fn :: signatures dump RgWorld String String => Dumped
 -- in each function (02: each stage has its verifier).
 fn :: functions dump RgWorld String String => Dumped
       functions dump w path src =
-        got = files w (prelude source) path src
-        r = declare files (value got)
+        got = load sources w (prelude source) path src
+        r = rows of files (value got)
         s = scopes of (value got) r
         sd = signatures of r (value s) (type templates r)
         fs = read program r (value s) (value sd)

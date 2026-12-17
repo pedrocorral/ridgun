@@ -878,7 +878,7 @@ fn :: derive closure [(String, [String])] (KeyMap String Bool) => KeyMap String 
 fn :: params reaching [RPattern] Int String [(String, [String])] (KeyMap String Bool) (KeyMap String Bool) => KeyMap String Bool
       params reaching [] _ _ _ _ acc =  acc
       params reaching (p:ps) i name lets reach acc =
-        | name set meets (derive closure lets (name set of (names bound by p []) MapEmpty)) reach => params reaching ps (i + 1) name lets reach (name set add acc ("P:" + name + ":" + (int to str i)))
+        | name set meets (derive closure lets (name set of (bound by p []) MapEmpty)) reach => params reaching ps (i + 1) name lets reach (name set add acc ("P:" + name + ":" + (int to str i)))
         | otherwise => params reaching ps (i + 1) name lets reach acc
 
 fn :: thread params of [RFnCase] String (KeyMap String Bool) (KeyMap String Bool) => KeyMap String Bool
@@ -4319,7 +4319,7 @@ fn :: shadow case [RPattern] [RGuard] RExpr (KeyMap String Bool) (KeyMap String 
 -- 1.1.50): the shadowing asks the set; the lowering (compiler.ridgun) takes the list through the
 -- four functions of lists below.
 fn :: collect pat seq vars [RPattern] RNameSeq => RNameSeq
-      collect pat seq vars ps acc =  name seq add list acc (names bound by all ps [])
+      collect pat seq vars ps acc =  name seq add list acc (bound by all ps [])
 
 fn :: collect pat list vars [RPattern] [String] => [String]
       collect pat list vars ps acc =  name seq list (collect pat seq vars ps (name seq of acc))
@@ -4626,7 +4626,7 @@ fn :: strict bound list [RExpr] (KeyMap String Bool) => KeyMap String Bool
 fn :: strict bound expr RExpr (KeyMap String Bool) => KeyMap String Bool
       strict bound expr (EBlock stmts) acc =  strict bound stmts stmts acc
       strict bound expr (EWhere body binds) acc =  strict bound list ([body] :: (where bound exprs binds)) (name set of (collect where bound vars binds []) acc)
-      strict bound expr (ELambda ps body) acc =  strict bound expr body (name set of (names bound by all ps []) acc)
+      strict bound expr (ELambda ps body) acc =  strict bound expr body (name set of (bound by all ps []) acc)
       strict bound expr (EAlts alts) acc =  strict bound alts alts acc
       strict bound expr e acc =  strict bound list (expr kids e) acc
 
@@ -4705,7 +4705,7 @@ fn :: strict surface errors [RgFile] Int => [RTypeError]
       strict surface errors [] _ =  []
       strict surface errors ((RgFile path _ _ _ text _ _):fs) k =
         here = key map put MapEmpty k (SourceText path (span.line starts text))
-        ((strict signature diags (sfile_items (value (surface of text (File k) (mark spellings))))) map (d => old error of diag here d)) :: (strict surface errors fs (k + 1))
+        ((strict signature diags (sfile_items (value (read surface text (File k) (mark spellings))))) map (d => old error of diag here d)) :: (strict surface errors fs (k + 1))
 
 -- A `Diag` as the old checker gives an error, for the printer of the old errors (`format type
 -- errors`): its kind, its place and its holder as the diagnostic says them. The checks of S give

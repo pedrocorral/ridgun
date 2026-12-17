@@ -17,4 +17,4 @@ import front.read.print
 
 -- The formatted text of a source, read as the file of number 0, with the diagnostics of its reading.
 fn :: format ridgun source String => Out String
-      format ridgun source src =  (surface of src (File 0) (mark spellings)) give (s => print file src s)
+      format ridgun source src =  (read surface src (File 0) (mark spellings)) give (s => print.file src s)

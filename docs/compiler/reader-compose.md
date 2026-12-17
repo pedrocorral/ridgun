@@ -194,7 +194,7 @@ Why the run is read as a list of operands and word operators, and the operators 
 | `word operator first` | 1106 | A word operator at the front of a run when no reading from it takes its word (ASSUMPTIONS A77). | 1.1.68.75; 1.1.68.84: an operator written before its operand, alone in parentheses |
 | `closed tie` | 1119 | An operator written before its operand, in parentheses at the front of a run, where a template declared with a hole first takes it as its first operand too: two readings of one length, said (ADR-0031 rule 4). | 1.1.68.84 |
 | `word operator unread` | 1124 | Whether a word operator stands as an operator: no reading takes it, and it is written as a word. | 1.1.68.75 |
-| `read clause` | 1140 | One clause: the items its template reads (`template items`), in the holes of that template (`head items`), read as patterns that bind their words, then its body with those locals (10 §4). | 1.1.68.81 |
+| `read clause` | 1140 | One clause: the items its template reads (`items of decl`), in the holes of that template (`head items`), read as patterns that bind their words, then its body with those locals (10 §4). | 1.1.68.81 |
 | `read arm` | 1143 | The arm of a clause: its patterns, no condition, its body read with their locals. | 1.1.68.81 |
 | `env with locals` | 1146 | The environment with other locals. | 1.1.68.81 |
 | `read patterns` | 1150 | The patterns of a group, in order: each binds its words for those after it and for the body. | 1.1.68.81 |
@@ -209,8 +209,8 @@ Why the run is read as a list of operands and word operators, and the operators 
 | `pattern pieces` | 1216 | The pieces of a pattern row, read left to right. | 1.1.68.81 |
 | `pattern piece` | 1219 | One piece: a run read as a pattern, or a mark kept for the joining. | 1.1.68.81 |
 | `place of run` | 1223 | The place of a run, from its first item to its last. | 1.1.68.81 |
-| `pattern run` | 1230 | A run of a pattern: a constructor and the patterns in its holes, found by the readings of the scope as the head of an expression is (10 §3); else one part alone. | 1.1.68.81; 1.1.68.82: a constructor with dots (`dotted pattern`), else `scope pattern` |
-| `scope pattern` | 1236 | A run of a pattern read by the readings of the scope; a part no reading starts from, alone. | 1.1.68.82 |
+| `pattern run` | 1230 | A run of a pattern: a constructor and the patterns in its holes, found by the readings of the scope as the head of an expression is (10 §3); else one part alone. | 1.1.68.81; 1.1.68.82: a constructor with dots (`dotted pattern`), else `pattern in scope` |
+| `pattern in scope` | 1236 | A run of a pattern read by the readings of the scope; a part no reading starts from, alone. | 1.1.68.82 |
 | `dotted pattern` | 1243 | A constructor written with dots and its parts: its last piece read where its path says; no reading said with its type or its module, a path of no module and no type said. | 1.1.68.82 |
 | `pattern reading` | 1251 | The best of the readings from the first part of a run, read as a constructor and its parts where the lookup says. | 1.1.68.82 |
 | `pattern alone` | 1256 | A part no reading starts from: a shape form is a shape pattern (`tensor pattern`), any other part is read by `part alone`. | 1.1.68.81; 1.1.68.84: any item that is no word |
@@ -231,8 +231,8 @@ Why the run is read as a list of operands and word operators, and the operators 
 | `path left` | 1346 | The pieces after the module: one, a name; two, a type and its constructor; any other number, none. | 1.1.68.82 |
 | `no dotted path` | 1351 | The diagnostic of a name written with dots whose pieces before its last two name no module. | 1.1.68.82 |
 | `lookup callee` | 1358 | The declarations a reading ends on, of the kinds asked: by the tiers of the scope; after a type written with a dot, the constructors of that type. | 1.1.68.82 |
-| `scope segment` | 1362 | The head of a segment read in the trie of the scope; with no reading, the words of a module of the program the section does not see (`unseen segment`). | 1.1.68.75; 1.1.68.78: a module not seen (A90) |
-| `scope lead` | 1367 | The best reading of the scope as the head, read with its operands. | 1.1.68.78; 1.1.68.82: the lookup of the scope |
+| `segment in scope` | 1362 | The head of a segment read in the trie of the scope; with no reading, the words of a module of the program the section does not see (`unseen segment`). | 1.1.68.75; 1.1.68.78: a module not seen (A90) |
+| `lead in scope` | 1367 | The best reading of the scope as the head, read with its operands. | 1.1.68.78; 1.1.68.82: the lookup of the scope |
 | `unseen segment` | 1373 | Where no name of the scope reads, words that name a module of the program the section does not see: its names written with its word (FR-COMP-012 point 3); only there (ADR-0031 rule 1, A90). | 1.1.68.78 |
 | `Reach` | 1380 | Which modules a word in front of a name may name: those the section sees, or every module of the program. | 1.1.68.78 |
 | `Owned` | 1384 | The type written before a constructor with a dot, or none. | 1.1.68.82 |

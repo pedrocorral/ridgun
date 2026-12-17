@@ -63,19 +63,19 @@ type Rows = rows_decls: KeyMap Int Decl, rows_next: Int, rows_keys: KeyMap Strin
 -- ── The line ──────────────────────────────────────────────────
 
 -- The rows of the built-ins, then the declarations of every file, in the order of the graph.
-fn :: declare files [Loaded] => Rows
-      declare files ls =  ls fold (r l => declare file r l) (builtin rows)
+fn :: rows of files [Loaded] => Rows
+      rows of files ls =  ls fold (r l => file r l) (builtin rows)
 
-fn :: declare file Rows Loaded => Rows
-      declare file r l =  (sfile_items (loaded_tree l)) fold (q i => declare item q i) (start file r l)
+fn :: file Rows Loaded => Rows
+      file r l =  (sfile_items (loaded_tree l)) fold (q i => item q i) (start file r l)
 
 -- An item into the rows: its symbols, or the clause it is, joined to the signature before it.
-fn :: declare item Rows SItem => Rows
-      declare item r (SItem sp k) =  k ->
+fn :: item Rows SItem => Rows
+      item r (SItem sp k) =  k ->
         | SModule words => enter module r sp words
-        | SSignature kind slots _ nested => declare signature r (SItem sp k) kind slots nested
+        | SSignature kind slots _ nested => signature r (SItem sp k) kind slots nested
         | SClause _ _ => join clause r (SItem sp k)
-        | STypeDecl words name params parts => declare type r sp words name params parts
+        | STypeDecl words name params parts => type declared r sp words name params parts
         | SImport words alias => section with r (sec => sec with section_brought = [Brought sp words alias] :: (section_brought sec))
         | SExport words => section with r (sec => sec with section_offered = [Offered sp words] :: (section_offered sec))
         | SItemError _ => r with rows_last = LastBroken
@@ -121,7 +121,7 @@ fn :: rows said Rows Diag => Rows
 -- The key of a declaration that a second one of its kind, module and template would meet: `f` for a
 -- function, `t` for a type, `m` for a module (by its name, the module has none yet).
 fn :: declared key String Sym [Slot] => String
-      declared key what (Sym m) words =  what + "{m} " + (template as text words)
+      declared key what (Sym m) words =  what + "{m} " + (slots as text words)
 
 fn :: decl keyed Rows String => Maybe Sym
       decl keyed r key =  (key map find (rows_keys r) key) ->
@@ -134,7 +134,7 @@ fn :: keep key Rows String => Rows
 -- ── Modules ───────────────────────────────────────────────────
 
 -- A file starts in the module it is without a module line: the prelude for file 0, the root for the
--- entry, file 1 (the order of `files`), else its stem (A45); its `module ::` lines move the walk to
+-- entry, file 1 (the order of `load sources`), else its stem (A45); its `module ::` lines move the walk to
 -- theirs.
 fn :: start file Rows Loaded => Rows
       start file r l =  open section ((start module r (loaded_tree l) (file module of (file number (loaded_file l)) (loaded_path l)) []) with rows_last = LastNone) (loaded_file l) False
@@ -182,8 +182,8 @@ fn :: slots of words [String] [Slot] => [Slot]
 
 -- A signature: a new row, or the row of its template in this module, which it joins (FR-COMP-005
 -- point 3; whether the clauses may be joined is told where their patterns are read, stage 4).
-fn :: declare signature Rows SItem SigKind [SSlot] [SItem] => Rows
-      declare signature r item kind slots nested =
+fn :: signature Rows SItem SigKind [SSlot] [SItem] => Rows
+      signature r item kind slots nested =
         (slots template (rows_marks r) slots []) ->
           | Some words => signature row r item kind nested words (declared key "f" (rows_module r) words)
           | Nothing => rows said r (ice "declare" (item_at item) "a mark of a signature has no spelling in the table of marks")
@@ -249,8 +249,8 @@ fn :: row parts SExpr => [SExpr]
 
 -- The items of a clause's row that the template of its symbol reads: all of them, but the head of
 -- the variant at the end of a clause of `arch`.
-fn :: template items Decl SExpr => [SExpr]
-      template items d row =
+fn :: items of decl Decl SExpr => [SExpr]
+      items of decl d row =
         | attr_arch (decl_attrs d) => without variant (row parts row)
         | otherwise => row parts row
 
@@ -280,9 +280,9 @@ fn :: processor named [SExpr] [SExpr] => [SExpr] (Maybe String)
 
 -- A type: one row, and one for each part with the type as its owner; `expand type` adds parts to the
 -- type it names, found at 3d.
-fn :: declare type Rows Span [String] String [String] [SPart] => Rows
-      declare type r sp words name params parts =
-        | is expand words => declare parts r (OwnerNamed sp name) (part kind of parts) parts
+fn :: type declared Rows Span [String] String [String] [SPart] => Rows
+      type declared r sp words name params parts =
+        | is expand words => parts of owner r (OwnerNamed sp name) (part kind of parts) parts
         | (word class name) == VariableLetter => rows said r (letter named sp name)
         | otherwise => new type r sp words name params parts
 
@@ -299,7 +299,7 @@ fn :: new type Rows Span [String] String [String] [SPart] => Rows
           | Nothing =>
             t = Sym (rows_next r)
             typed = add decl (keep key r key) (Decl IsType [Word name] (rows_module r) OwnerNone BodySource ((no attrs) with attr_opaque = is opaque words) sp (WrittenType params Nothing FormPlain) (rows_section r))
-            fielded = declare parts typed (OwnerSym t) (part kind of parts) parts
+            fielded = parts of owner typed (OwnerSym t) (part kind of parts) parts
             record ctor fielded (OwnerSym t) sp name (part kind of parts) (syms from (rows_next typed) (rows_next fielded) [])
 
 -- A record is built by the name of its type with a value for each field, in order: that is its
@@ -342,18 +342,18 @@ fn :: part kind of [SPart] => PartKind
 
 -- The parts of a type: a constructor or a field each, with the owner; a part of the other kind than
 -- the first is said, and makes no row.
-fn :: declare parts Rows Owner PartKind [SPart] => Rows
-      declare parts r owner kind parts =  parts fold (q p => declare part q owner kind p) r
+fn :: parts of owner Rows Owner PartKind [SPart] => Rows
+      parts of owner r owner kind parts =  parts fold (q p => part of owner q owner kind p) r
 
-fn :: declare part Rows Owner PartKind SPart => Rows
-      declare part r owner PartsOfVariants (SVariant sp c tys) =
+fn :: part of owner Rows Owner PartKind SPart => Rows
+      part of owner r owner PartsOfVariants (SVariant sp c tys) =
         | (word class c) == VariableLetter => rows said r (letter named sp c)
         | otherwise => part row r IsCtor c owner (no attrs) sp tys
-      declare part r owner PartsOfFields (SField sp words n _ tys) =
+      part of owner r owner PartsOfFields (SField sp words n _ tys) =
         | unbindable n => rows said r (error at ErrSyntax sp "" (nothing named n "a field"))
         | otherwise => part row r IsField n owner ((no attrs) with attr_mut = writes mut words) sp tys
-      declare part r _ PartsOfVariants (SField sp _ _ _ _) =  rows said r (mixed parts sp)
-      declare part r _ PartsOfFields (SVariant sp _ _) =  rows said r (mixed parts sp)
+      part of owner r _ PartsOfVariants (SField sp _ _ _ _) =  rows said r (mixed parts sp)
+      part of owner r _ PartsOfFields (SVariant sp _ _) =  rows said r (mixed parts sp)
 
 fn :: mixed parts Span => Diag
       mixed parts sp =  error at ErrSyntax sp "" "a type declares variants or fields, not both: this part is of the other kind than the first"

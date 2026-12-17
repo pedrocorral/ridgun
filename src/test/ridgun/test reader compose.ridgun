@@ -97,8 +97,8 @@ fn :: imported program String => Program
 fn :: program from String => Program
       program from text =
         m = key map put MapEmpty "main.ridgun" text
-        loaded = files (rg world (p => key map find m (normal path p)) (x => []) "/p" "/home/u" Nothing) "-- the prelude\n" "main.ridgun" text
-        r = declare files (value loaded)
+        loaded = load sources (rg world (p => key map find m (normal path p)) (x => []) "/p" "/home/u" Nothing) "-- the prelude\n" "main.ridgun" text
+        r = rows of files (value loaded)
         sc = scopes of (value loaded) r
         sd = value (signatures of r (value sc) (type templates r))
         Program r (value sc) (signed_templates sd) (signed_rows sd) (signed_places sd) text
@@ -374,7 +374,7 @@ fn :: read imported String => String
 
 fn :: read in Program => String
       read in pg =
-        (env of pg, body of (sfile_items (value (surface of (prog_text pg) (File 1) (mark spellings))))) ->
+        (env of pg, body of (sfile_items (value (read surface (prog_text pg) (File 1) (mark spellings))))) ->
           | (Some env, Some e) => out text (prog_rows pg) (read expr e env)
           | otherwise => "no main"
 
@@ -430,7 +430,7 @@ fn :: calls in NExpr => Int
 fn :: chain calls Int => String
       chain calls n =
         pg = program of (chain row n)
-        (env of pg, body of (sfile_items (value (surface of (prog_text pg) (File 1) (mark spellings))))) ->
+        (env of pg, body of (sfile_items (value (read surface (prog_text pg) (File 1) (mark spellings))))) ->
           | (Some env, Some e) => "{calls in (value (read expr e env))}"
           | otherwise => "no main"
 
@@ -448,7 +448,7 @@ fn :: shape text Rows NExpr => String
 fn :: shape of String => String
       shape of row =
         pg = program of row
-        (env of pg, body of (sfile_items (value (surface of (prog_text pg) (File 1) (mark spellings))))) ->
+        (env of pg, body of (sfile_items (value (read surface (prog_text pg) (File 1) (mark spellings))))) ->
           | (Some env, Some e) => (shape text (prog_rows pg) (value (read expr e env))) + (said text (diags (read expr e env)))
           | otherwise => "no main"
 
@@ -805,8 +805,8 @@ fn :: missing entry String (KeyMap String Bool) => KeyMap String Bool
 
 fn :: read project String String (KeyMap String Bool) => KeyMap String Bool
       read project path text done =
-        loaded = value (files (disk world) (prelude source) path text)
-        r = declare files loaded
+        loaded = value (load sources (disk world) (prelude source) path text)
+        r = rows of files loaded
         sc = value (scopes of loaded r)
         sd = value (signatures of r sc (type templates r))
         fresh = loaded filter (l => not (loaded_lib l) and not (key map has done (loaded_path l)))
@@ -832,12 +832,12 @@ fn :: diag line String Loaded Diag => String
 
 -- The clauses of one function, with the declaration they belong to.
 -- A clause: its declaration, the template of its symbol as stage 3d reads it from the signature
--- (`template of row`), its row and its body.
+-- (`slots of row`), its row and its body.
 type Clause = cl_decl: Decl, cl_template: [Slot], cl_row: SExpr, cl_body: SExpr
 
 fn :: clauses at Int (Maybe Decl) (KeyMap Int Signature) File [Clause] => [Clause]
       clauses at k (Some d) sgs f acc =  (decl_written d) ->
-        | WrittenFn items and (span_file (decl_span d)) == f => items fold (a it => item clauses d (template of row d (key map find sgs k)) it a) acc
+        | WrittenFn items and (span_file (decl_span d)) == f => items fold (a it => item clauses d (slots of row d (key map find sgs k)) it a) acc
         | otherwise => acc
       clauses at _ Nothing _ _ acc =  acc
 

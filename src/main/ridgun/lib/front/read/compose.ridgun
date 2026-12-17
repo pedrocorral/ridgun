@@ -14,6 +14,6 @@ import front.read.surface
 import front.read.parser
 
 -- The S of a file: its bytes, its file and the spellings of the table of marks. 02 names the export
--- of `front/read` `read file`, the name of the built-in that reads a file: this is `surface of`.
-fn :: surface of String File [String] => Out SFile
-      surface of src f marks =  lex src f marks then (ts => layout src marks ts) then (laid => parse file src marks f laid)
+-- of `front/read` `read file`, the name of the built-in that reads a file: this is `read surface`.
+fn :: read surface String File [String] => Out SFile
+      read surface src f marks =  lex src f marks then (ts => lay out src marks ts) then (laid => parse file src marks f laid)

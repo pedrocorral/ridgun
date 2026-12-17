@@ -28,7 +28,7 @@ fn :: check Bool String => Int
         1
 
 fn :: found String => [Diag]
-      found src =  strict signature diags (sfile_items (value (surface of src (File 1) (mark spellings))))
+      found src =  strict signature diags (sfile_items (value (read surface src (File 1) (mark spellings))))
 
 -- Each diagnostic as `<byte> <holder>: <the first 24 bytes of its text>`.
 fn :: said String => [String]

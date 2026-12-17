@@ -54,7 +54,7 @@ fn :: lead => String
 
 -- The items of the body of `main =  <text>`.
 fn :: row of String => [SExpr]
-      row of text =  clause body (sfile_items (value (surface of (lead + text + "\n") (File 1) (mark spellings))))
+      row of text =  clause body (sfile_items (value (read surface (lead + text + "\n") (File 1) (mark spellings))))
 
 fn :: clause body [SItem] => [SExpr]
       clause body [] =  []
@@ -238,8 +238,8 @@ type Program = prog_rows: Rows, prog_scopes: KeyMap Int Scope, prog_templates: T
 fn :: program of String => Program
       program of text =
         m = key map put MapEmpty "main.ridgun" text
-        loaded = files (rg world (p => key map find m (normal path p)) (x => []) "/p" "/home/u" Nothing) "-- the prelude\n" "main.ridgun" text
-        r = declare files (value loaded)
+        loaded = load sources (rg world (p => key map find m (normal path p)) (x => []) "/p" "/home/u" Nothing) "-- the prelude\n" "main.ridgun" text
+        r = rows of files (value loaded)
         sc = scopes of (value loaded) r
         Program r (value sc) (signed_templates (value (signatures of r (value sc) (type templates r))))
 
@@ -267,7 +267,7 @@ fn :: template named Program Trie TrieEnd => String
       template named pg t e =  str join ((seen ends t e) map (p => decl template (decl at (prog_rows pg) (placed_sym p)))) " / "
 
 fn :: decl template (Maybe Decl) => String
-      decl template (Some d) =  template as text (decl_words d)
+      decl template (Some d) =  slots as text (decl_words d)
       decl template Nothing =  "?"
 
 fn :: e10 => Int
@@ -307,12 +307,12 @@ fn :: callee words Program Callee => String
 
 fn :: sym module Program Sym => String
       sym module pg s =  (decl at (prog_rows pg) s) ->
-        | Some d => (template as text (decl_words d)) + " of " + (module word pg (decl_module d))
+        | Some d => (slots as text (decl_words d)) + " of " + (module word pg (decl_module d))
         | Nothing => "?"
 
 fn :: module word Program Sym => String
       module word pg m =  (decl at (prog_rows pg) m) ->
-        | Some d => template as text (decl_words d)
+        | Some d => slots as text (decl_words d)
         | Nothing => "?"
 
 fn :: callee at Program Trie String => String

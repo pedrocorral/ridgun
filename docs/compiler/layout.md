@@ -21,11 +21,11 @@ Three questions the design does not answer were settled by the least work to und
 | `Line` | layout.ridgun | 58 | A line of code: the breaks and comment lines before it, its column, its first token, the tokens after it on the line. |  |
 | `Lines` | layout.ridgun | 61 | The lines of code of a file, and the breaks and comments after the last one. |  |
 | `LineEnd` | layout.ridgun | 64 | How the line of code before the line in hand ends: nothing yet, a mark that asks for a body, an operator, or neither; each with its column. |  |
-| `Levels` | layout.ridgun | 69 | The state: the levels (innermost first), the tokens written and the diagnostics (last first), how the line before ends, the column of the line in hand, the role of each row of the table of marks, the source. | The source is given to the lexer's questions for the indent of a line (tabs, `column of indent`) and the spelling of a word of `body words` (`token bytes`; ASSUMPTIONS A10, A12): the lexer is the home of the bytes (01 §9). |
-| `layout` | layout.ridgun | 74 | The tokens of a file with their made tokens: `lines of`, `lay lines` from `no levels`, `close all`. | The combiner of 15 §5. One pass over the lines, one over the tokens of each. |
-| `line laid` | layout.ridgun | 81 | One line: `set column`, `place line`, `token laid` of its first token and `lay tokens` of the rest, `how it ends`, `set end`. |  |
+| `Levels` | layout.ridgun | 69 | The state: the levels (innermost first), the tokens written and the diagnostics (last first), how the line before ends, the column of the line in hand, the role of each row of the table of marks, the source. | The source is given to the lexer's questions for the indent of a line (tabs, `column of indent`) and the spelling of a word of `body words` (`bytes of`; ASSUMPTIONS A10, A12): the lexer is the home of the bytes (01 §9). |
+| `lay out` | layout.ridgun | 74 | The tokens of a file with their made tokens: `lines of`, `lay lines` from `no levels`, `close all`. | The combiner of 15 §5. One pass over the lines, one over the tokens of each. |
+| `line laid` | layout.ridgun | 81 | One line: `set column`, `place line`, `lay token` of its first token and `lay tokens` of the rest, `how it ends`, `set end`. |  |
 | `lay lines` | layout.ridgun | 89 | Each line in its order (`line laid`). |  |
-| `lay tokens` | layout.ridgun | 93 | Each token of a line in its order (`token laid`). |  |
+| `lay tokens` | layout.ridgun | 93 | Each token of a line in its order (`lay token`). |  |
 | `lines of` | layout.ridgun | 101 | The lines of code of the tokens, each with its column. |  |
 | `lines from` | layout.ridgun | 106 | The lines from a token on: a break starts a new line, a comment is held with the breaks, any other token starts a line of code with the rest of its line (`line rest`). | A line that holds only a comment places nothing. |
 | `line rest` | layout.ridgun | 116 | The tokens up to the end of a line, and the tokens from its break on. |  |
@@ -48,7 +48,7 @@ Three questions the design does not answer were settled by the least work to und
 | `ended plain` | layout.ridgun | 238 | The line before ends with neither an operator nor a mark that asks for a body; a line that asked for a body and has none was said where it was asked (`asked`). | 1.1.68.129 |
 | `goes on` | layout.ridgun | 245 | A line goes on with the one before when that one ends with an operator, or when it starts with `->`. | FR-COMP-041 point 10. |
 | `options at line` | layout.ridgun | 253 | A line that starts with `|` or `||` opens a list of options at its column. |  |
-| `token laid` | layout.ridgun | 260 | One token: `(`, `[` and the code of a text open a group; their closers close it (`close group`); a mark by its role (`mark laid`); any other written as it is. |  |
+| `lay token` | layout.ridgun | 260 | One token: `(`, `[` and the code of a text open a group; their closers close it (`close group`); a mark by its role (`mark laid`); any other written as it is. |  |
 | `mark laid` | layout.ridgun | 274 | A mark by its role: an option mark (`option mark`); a removed mark becomes `TBad` with its diagnostic; any other written. A row with no role is an internal error. | FR-COMP-041 point 9. |
 | `option mark` | layout.ridgun | 286 | A `|` or `||` right after a mark that asks for a body, `(` or `[` opens a list of options at the column of its line (`inline options`); any other is written. | FR-COMP-041 points 1 and 5. |
 | `inline options` | layout.ridgun | 291 | Opens a list of options that starts inside a line, at the column of the line. |  |

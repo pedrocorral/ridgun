@@ -44,8 +44,8 @@ type TypeLead = TNamed | TList | TParen | TNone
 fn :: parse file String [String] File [Token] => Out SFile
       parse file src marks f ts =
         code, comments = code and comments ts [] []
-        items = file items (cursor at code src marks f)
-        faults (cursor diags (rest items)) (SFile f (got items) comments)
+        items = file items (first cursor code src marks f)
+        faults (diagnostics of (rest items)) (SFile f (got items) comments)
 
 -- The tokens of code, and the spans of the comments, in order.
 fn :: code and comments [Token] [Token] [Span] => [Token] [Span]
@@ -147,8 +147,8 @@ fn :: first ender [Token] Cursor Int => Maybe ItemStart
         | ClosesPart => first ender ts p (depth - 1)
         | NextPart and depth == 0 => Nothing
         | NextPart => first ender ts p depth
-        | Flat and depth == 0 and (token role p t) == (Some MEquals) => Some ClauseStart
-        | Flat and depth == 0 and (token role p t) == (Some MArrow) => Some (SigStart KindNone)
+        | Flat and depth == 0 and (role of token p t) == (Some MEquals) => Some ClauseStart
+        | Flat and depth == 0 and (role of token p t) == (Some MArrow) => Some (SigStart KindNone)
         | Flat => first ender ts p depth
 
 -- An item that starts nothing: one diagnostic, and the item as an error.
@@ -156,7 +156,7 @@ fn :: error item Cursor String => Parsed SItem
       error item p what =
         from = hand span p
         r = recover p what
-        Parsed (SItem (span since (rest r) from) (SItemError (got r))) (rest r)
+        Parsed (SItem (taken since (rest r) from) (SItemError (got r))) (rest r)
 
 -- `fn :: f Int => Int` and its clauses, nested by the layout: the kind (read by `item start`), the
 -- slots before `=>`, the types after it, then the items of its part.
@@ -170,8 +170,8 @@ fn :: signature item Cursor SigKind => Parsed SItem
           result = result types (rest arrow)
           nested = nested items (rest result)
           ended = item end (rest nested) "the declaration"
-          Parsed (SItem (span since ended from) (SSignature kind (got slots) (got result) (got nested))) ended
-        | otherwise => Parsed (SItem (span since (rest arrow) from) (SItemError (starts nothing (rest slots) "`=>` and the type of the result"))) (rest arrow)
+          Parsed (SItem (taken since ended from) (SSignature kind (got slots) (got result) (got nested))) ended
+        | otherwise => Parsed (SItem (taken since (rest arrow) from) (SItemError (starts nothing (rest slots) "`=>` and the type of the result"))) (rest arrow)
 
 -- The types of the result after `=>`: one at least; none is said where the first would start (the
 -- end of the line, or a token that starts no type), and the signature goes on with its part.
@@ -187,7 +187,7 @@ fn :: unknown kind item Cursor => Parsed SItem
       unknown kind item p =
         from = hand span p
         r = recover with p (said at p ("'" + (hand text p) + "' is no kind of signature: " + (kind words sig kinds []) + " stands before `::`"))
-        Parsed (SItem (span since (rest r) from) (SItemError (got r))) (rest r)
+        Parsed (SItem (taken since (rest r) from) (SItemError (got r))) (rest r)
 
 -- The words of the kinds, as the diagnostic names them: "`fn`, `op`, `arch` or `idem`".
 fn :: kind words [(SigKind, String)] [String] => String
@@ -230,7 +230,7 @@ fn :: can start slot Cursor => Bool
 
 fn :: slot mark Cursor Token => Bool
       slot mark p t =
-        r = token role p t
+        r = role of token p t
         not (r == (Some MArrow) or r == (Some MEquals) or r == (Some MComma))
 
 fn :: slot Cursor => Parsed SSlot
@@ -250,7 +250,7 @@ fn :: slot of Cursor Token => Parsed SSlot
 fn :: plain slot Cursor Token (Maybe Int) => Parsed SSlot
       plain slot p t (Some v) =  Parsed (SlotNumber (tok_span t) v) (take p)
       plain slot p t Nothing =
-        | (tok_kind t) == TWord and not (token names a type p t) => Parsed (SlotWord (tok_span t) (spelling p t)) (take p)
+        | (tok_kind t) == TWord and not (stands for a type p t) => Parsed (SlotWord (tok_span t) (spelling p t)) (take p)
         | otherwise =>
           ty = type atom p
           Parsed (SlotType (got ty)) (rest ty)
@@ -278,7 +278,7 @@ fn :: module item Cursor => Parsed SItem
         from = hand span p
         words = many (take (take p)) (q => hand is q (k => k == TWord)) word text
         ended = item end (rest words) "the module line"
-        Parsed (SItem (span since ended from) (SModule (got words))) ended
+        Parsed (SItem (taken since ended from) (SModule (got words))) ended
 
 fn :: word text Cursor => Parsed String
       word text p =  Parsed (hand text p) (take p)
@@ -296,7 +296,7 @@ fn :: import item Cursor => Parsed SItem
         path = path text (take p)
         alias = alias of (rest path)
         ended = item end (rest alias) "the import"
-        Parsed (SItem (span since ended from) (SImport (word parts (got path)) (got alias))) ended
+        Parsed (SItem (taken since ended from) (SImport (word parts (got path)) (got alias))) ended
 
 fn :: path text Cursor => Parsed String
       path text p =  (in hand p) ->
@@ -340,7 +340,7 @@ fn :: export item Cursor => Parsed SItem
         from = hand span p
         path = path text (take p)
         ended = item end (rest path) "the export"
-        Parsed (SItem (span since ended from) (SExport (word parts (got path)))) ended
+        Parsed (SItem (taken since ended from) (SExport (word parts (got path)))) ended
 
 -- `type Name Params = parts`, after `opaque` or `expand` when written.
 fn :: type item Cursor => Parsed SItem
@@ -355,8 +355,8 @@ fn :: type item Cursor => Parsed SItem
         | got eq =>
           parts = type parts (rest eq) 0 []
           ended = item end (rest parts) "the type"
-          Parsed (SItem (span since ended from) (STypeDecl (got words) (got name) (got params) (got parts))) ended
-        | otherwise => Parsed (SItem (span since (rest eq) from) (SItemError (starts nothing (rest params) "`=` and the parts of the type"))) (rest eq)
+          Parsed (SItem (taken since ended from) (STypeDecl (got words) (got name) (got params) (got parts))) ended
+        | otherwise => Parsed (SItem (taken since (rest eq) from) (SItemError (starts nothing (rest params) "`=` and the parts of the type"))) (rest eq)
 
 fn :: name text Cursor => Parsed String
       name text p =
@@ -396,7 +396,7 @@ fn :: type part Cursor => Parsed SPart
         | Some t and field begins p => field part p (tok_span t)
         | Some t and (type start p) == TNamed =>
           tys = many (take p) can start type type atom
-          Parsed (SVariant (span since (rest tys) (tok_span t)) (spelling p t) (got tys)) (rest tys)
+          Parsed (SVariant (taken since (rest tys) (tok_span t)) (spelling p t) (got tys)) (rest tys)
         | otherwise =>
           r = recover p "a variant of a type"
           Parsed (SVariant (hand span p) "" [SType (hand span p) (STypeError (got r))]) (rest r)
@@ -406,7 +406,7 @@ fn :: field begins Cursor => Bool
       field begins p =
         | at word p "mut" and next is p (k => k == TWord) => True
         | otherwise => (in hand p) ->
-          | Some t => (tok_kind t) == TWord and not (token names a type p t)
+          | Some t => (tok_kind t) == TWord and not (stands for a type p t)
           | Nothing => False
 
 fn :: field part Cursor Span => Parsed SPart
@@ -417,7 +417,7 @@ fn :: field part Cursor Span => Parsed SPart
         colon = at mark named MColon
         typed = after colon named colon
         tys = many typed can start type type atom
-        Parsed (SField (span since (rest tys) from) (got words) name colon (got tys)) (rest tys)
+        Parsed (SField (taken since (rest tys) from) (got words) name colon (got tys)) (rest tys)
 
 fn :: after colon Cursor Bool => Cursor
       after colon p written =
@@ -434,8 +434,8 @@ fn :: clause item Cursor => Parsed SItem
         | got eq =>
           b = body (rest eq)
           ended = item end (rest b) "the clause"
-          Parsed (SItem (span since ended from) (SClause (got head) (got b))) ended
-        | otherwise => Parsed (SItem (span since (rest eq) from) (SItemError (starts nothing (rest head) "`=` and the body of the clause"))) (rest eq)
+          Parsed (SItem (taken since ended from) (SClause (got head) (got b))) ended
+        | otherwise => Parsed (SItem (taken since (rest eq) from) (SItemError (starts nothing (rest head) "`=` and the body of the clause"))) (rest eq)
 
 -- ── Types: the second knot ──
 
@@ -457,7 +457,7 @@ fn :: type start Cursor => TypeLead
 
 fn :: hand names a type Cursor => Bool
       hand names a type p =  (in hand p) ->
-        | Some t => token names a type p t
+        | Some t => stands for a type p t
         | Nothing => False
 
 fn :: can start type Cursor => Bool
@@ -468,7 +468,7 @@ fn :: type atom Cursor => Parsed SType
       type atom p =
         from = hand span p
         one = type core p
-        | at mark (rest one) MDots => Parsed (SType (span since (take (rest one)) from) (SRest (got one))) (take (rest one))
+        | at mark (rest one) MDots => Parsed (SType (taken since (take (rest one)) from) (SRest (got one))) (take (rest one))
         | otherwise => one
 
 fn :: type core Cursor => Parsed SType
@@ -480,12 +480,12 @@ fn :: type core Cursor => Parsed SType
           | TList =>
             parts = type group parts (take p)
             closed = closer of (rest parts) TCloseBracket "`]`" before
-            Parsed (SType (span since closed from) (list type of (got parts))) closed
-          | TParen and next is p (k => k == TCloseParen) => Parsed (SType (span since (take (take p)) from) (SGroupOf [])) (take (take p))
+            Parsed (SType (taken since closed from) (list type of (got parts))) closed
+          | TParen and next is p (k => k == TCloseParen) => Parsed (SType (taken since (take (take p)) from) (SGroupOf [])) (take (take p))
           | TParen and next at mark p MArrow =>
             result = many (take (take p)) can start type type atom
             closed = closer of (rest result) TCloseParen "`)`" before
-            Parsed (SType (span since closed from) (SFunOf [] (got result))) closed
+            Parsed (SType (taken since closed from) (SFunOf [] (got result))) closed
           | TParen => paren type (take p) from
           | TNone =>
             r = recover p "a type"
@@ -497,8 +497,8 @@ fn :: named type Cursor Span => Parsed SType
         name = hand text p
         | next is p (k => k == TOpenBracket) and next touches p =>
           sh = shape form p
-          Parsed (SType (span since (rest sh) from) (STensorOf (got sh))) (rest sh)
-        | otherwise => Parsed (SType (span since (take p) from) (SNamed (word parts name))) (take p)
+          Parsed (SType (taken since (rest sh) from) (STensorOf (got sh))) (rest sh)
+        | otherwise => Parsed (SType (taken since (take p) from) (SNamed (word parts name))) (take p)
 
 -- A shape form, its name in hand and `[` touching it: the element, then its sizes. The touch decides
 -- for every type word (ASSUMPTIONS A104): a first part that is no type is said at it, and a list
@@ -566,10 +566,10 @@ fn :: paren type Cursor Span => Parsed SType
         | at mark (rest parts) MArrow =>
           result = many (take (rest parts)) can start type type atom
           closed = closer of (rest result) TCloseParen "`)`" before
-          Parsed (SType (span since closed from) (SFunOf (empty parameters (flat (got parts))) (got result))) (no parameters said (flat (got parts)) closed)
+          Parsed (SType (taken since closed from) (SFunOf (empty parameters (flat (got parts))) (got result))) (no parameters said (flat (got parts)) closed)
         | otherwise =>
           closed = closer of (rest parts) TCloseParen "`)`" before
-          Parsed (SType (span since closed from) (paren kind (got parts))) closed
+          Parsed (SType (taken since closed from) (paren kind (got parts))) closed
 
 -- The parameters of a function type: none when they are the empty group, `(() => T)`, which is
 -- said (`no parameters said`): a function of no parameters is written `(=> T)` (docs/lang/spec.md,
@@ -610,7 +610,7 @@ fn :: row of Cursor Bool => Parsed SExpr
       row of p updates =
         from = hand span p
         items = row items p updates []
-        Parsed (SExpr (span since (rest items) from) (SRow (got items))) (rest items)
+        Parsed (SExpr (taken since (rest items) from) (SRow (got items))) (rest items)
 
 fn :: row items Cursor Bool [SExpr] => Parsed [SExpr]
       row items p updates acc =
@@ -637,7 +637,7 @@ fn :: update of Cursor [SExpr] => Parsed [SExpr]
           | (a:_) => sx_at a
           | [] => hand span p
         fields = separated (take p) (q => at mark q MComma and field start (take q)) field set
-        Parsed [SExpr (span since (rest fields) from) (SWith (SExpr (base span base from) (SRow base)) (got fields))] (rest fields)
+        Parsed [SExpr (taken since (rest fields) from) (SWith (SExpr (base span base from) (SRow base)) (got fields))] (rest fields)
 
 fn :: base span [SExpr] Span => Span
       base span [] from =  from
@@ -651,14 +651,14 @@ fn :: field set Cursor => Parsed SFieldSet
         from = hand span p
         name = hand text p
         value = row (take (take p))
-        Parsed (SFieldSet (span since (rest value) from) name (got value)) (rest value)
+        Parsed (SFieldSet (taken since (rest value) from) name (got value)) (rest value)
 
 -- A row, or the rows of `a, b`: a tuple.
 fn :: expression Cursor => Parsed SExpr
       expression p =
         from = hand span p
         parts = separated p (q => at mark q MComma) row
-        Parsed (one or tuple (got parts) (span since (rest parts) from)) (rest parts)
+        Parsed (one or tuple (got parts) (taken since (rest parts) from)) (rest parts)
 
 fn :: one or tuple [SExpr] Span => SExpr
       one or tuple parts at =  parts ->
@@ -700,7 +700,7 @@ fn :: atom start of Cursor Token => AtomStart
         | TCodeOpen => ANone
         | TCodeClose => ANone
         | TTextClose => ANone
-        | TMark _ and ends a row (role or operator (token role p t)) => ANone
+        | TMark _ and ends a row (role or operator (role of token p t)) => ANone
         | TMark k => AMark k
         | TOpenParen => AParen
         | TCloseParen => ANone
@@ -758,7 +758,7 @@ fn :: subscript of SExpr [String] Span Cursor => Parsed SExpr
           before = said count p
           parts = separated (take p) (q => at mark q MComma) subscript place
           closed = closer of (rest parts) TCloseParen "`)`" before
-          Parsed (SExpr (span since closed (sx_at base)) (SSub base (SubPlaces (got parts)))) closed
+          Parsed (SExpr (taken since closed (sx_at base)) (SSub base (SubPlaces (got parts)))) closed
         | otherwise => Parsed (SExpr at (SSub base (SubLetters letters))) p
 
 -- A place of a subscript: a row, or a row bound to a row by `=` (`i=a..b`, a letter and a range of
@@ -769,7 +769,7 @@ fn :: subscript place Cursor => Parsed SExpr
         lhs = place row p
         | at mark (rest lhs) MEquals =>
           value = place row (take (rest lhs))
-          Parsed (SExpr (span since (rest value) from) (SBind (got lhs) (got value))) (rest value)
+          Parsed (SExpr (taken since (rest value) from) (SBind (got lhs) (got value))) (rest value)
         | otherwise => lhs
 
 -- A row of a place of a subscript, or one side of its `=`: a range when the row has `..` (the role
@@ -820,7 +820,7 @@ fn :: name atom Cursor Span => Parsed SExpr
         | (word class (hand text p)) == TypeWord and next is p (k => k == TOpenBracket) and next touches p =>
           sh = shape form p
           shape or filled (rest sh) from (got sh)
-        | otherwise => Parsed (SExpr (span since (take p) from) (SName (hand text p))) (take p)
+        | otherwise => Parsed (SExpr (taken since (take p) from) (SName (hand text p))) (take p)
 
 -- A shape form, or, with `with` after it, the shape form with the value of every element: the rest
 -- of the row (`Tensor[Char * 8 * 8] with '.'`, FR-COMP-020 point 6).
@@ -828,8 +828,8 @@ fn :: shape or filled Cursor Span SShape => Parsed SExpr
       shape or filled p from sh =
         | at word p "with" =>
           value = row (take p)
-          Parsed (SExpr (span since (rest value) from) (SFilled sh (got value))) (rest value)
-        | otherwise => Parsed (SExpr (span since p from) (SWrittenType sh)) p
+          Parsed (SExpr (taken since (rest value) from) (SFilled sh (got value))) (rest value)
+        | otherwise => Parsed (SExpr (taken since p from) (SWrittenType sh)) p
 
 fn :: indexed Cursor SExpr => Parsed SExpr
       indexed p e =
@@ -837,18 +837,18 @@ fn :: indexed Cursor SExpr => Parsed SExpr
         | hand is p (k => k == TOpenBracket) and (span_from (hand span p)) == (cur_last p) =>
           items = group items (take p)
           closed = closer of (rest items) TCloseBracket "`]`" before
-          indexed closed (SExpr (span since closed (sx_at e)) (SIndex e (got items)))
+          indexed closed (SExpr (taken since closed (sx_at e)) (SIndex e (got items)))
         | otherwise => Parsed e p
 
 fn :: atom core Cursor => Parsed SExpr
       atom core p =
         from = hand span p
         (atom start p) ->
-          | ALit lit => Parsed (SExpr (span since (take p) from) (SLit lit)) (take p)
+          | ALit lit => Parsed (SExpr (taken since (take p) from) (SLit lit)) (take p)
           | AText => text atom (take p) from []
-          | AWord => Parsed (SExpr (span since (take p) from) (SWord (hand text p))) (take p)
+          | AWord => Parsed (SExpr (taken since (take p) from) (SWord (hand text p))) (take p)
           | AName => name atom p from
-          | AMark k => Parsed (SExpr (span since (take p) from) (SMark k)) (take p)
+          | AMark k => Parsed (SExpr (taken since (take p) from) (SMark k)) (take p)
           | AParen => paren atom (take p) from
           | ABracket => list atom (take p) from
           | ABraced => braced p
@@ -859,11 +859,11 @@ fn :: atom core Cursor => Parsed SExpr
 
 -- The bytes of a text in single quotes, between them.
 fn :: raw inside Cursor Token => String
-      raw inside p t =  token inside (cur_src p) t
+      raw inside p t =  inside quotes (cur_src p) t
 
 -- A token the lexer could not read: it said why at the same place.
 fn :: bad atom Cursor Span => Parsed SExpr
-      bad atom p from =  Parsed (SExpr (span since (take p) from) (SError (error at ErrSyntax from "" ("'" + (hand text p) + "' is no token")))) (take p)
+      bad atom p from =  Parsed (SExpr (taken since (take p) from) (SError (error at ErrSyntax from "" ("'" + (hand text p) + "' is no token")))) (take p)
 
 -- The pieces of a text and its code, to its end.
 fn :: text atom Cursor Span [STextPart] => Parsed SExpr
@@ -875,10 +875,10 @@ fn :: text atom Cursor Span [STextPart] => Parsed SExpr
             code = expression (take p)
             closed = closer of (rest code) TCodeClose "`}`" before
             text atom closed from ([SCode (got code)] :: acc)
-          | EndOfText => Parsed (SExpr (span since (take p) from) (SText (list reverse acc))) (take p)
+          | EndOfText => Parsed (SExpr (taken since (take p) from) (SText (list reverse acc))) (take p)
           | NotOfText =>
             r = closer fault p TTextClose (starts nothing p "the end of the text")
-            Parsed (SExpr (span since (rest r) from) (SError (got r))) (rest r)
+            Parsed (SExpr (taken since (rest r) from) (SError (got r))) (rest r)
         | Nothing =>
           r = closer fault p TTextClose (starts nothing p "the end of the text")
           Parsed (SExpr from (SError (got r))) (rest r)
@@ -886,7 +886,7 @@ fn :: text atom Cursor Span [STextPart] => Parsed SExpr
 -- `( )`: nothing, a mask, a lambda, one row, or a tuple.
 fn :: paren atom Cursor Span => Parsed SExpr
       paren atom p from =
-        | hand is p (k => k == TCloseParen) => Parsed (SExpr (span since (take p) from) (STuple [])) (take p)
+        | hand is p (k => k == TCloseParen) => Parsed (SExpr (taken since (take p) from) (STuple [])) (take p)
         | mask ahead p (cur_toks p) False => mask atom p from []
         | otherwise =>
           parts = separated p (q => at mark q MComma) row
@@ -898,10 +898,10 @@ fn :: paren rest Cursor Span [SExpr] Int => Parsed SExpr
         | at mark p MArrow =>
           b = body (take p)
           closed = closer of (rest b) TCloseParen "`)`" before
-          Parsed (SExpr (span since closed from) (SLambda parts (got b))) closed
+          Parsed (SExpr (taken since closed from) (SLambda parts (got b))) closed
         | otherwise =>
           closed = closer of p TCloseParen "`)`" before
-          Parsed (SExpr (span since closed from) (paren of parts)) closed
+          Parsed (SExpr (taken since closed from) (paren of parts)) closed
 
 fn :: paren of [SExpr] => SKind
       paren of parts =  parts ->
@@ -912,13 +912,13 @@ fn :: paren of [SExpr] => SKind
 fn :: mask ahead Cursor [Token] Bool => Bool
       mask ahead p ts seen =  ts ->
         | (t:more) and (tok_kind t) == TCloseParen => seen
-        | (t:more) and (token role p t) == (Some MPlus) => mask ahead p more True
-        | (t:more) and token is word p t "_" => mask ahead p more True
+        | (t:more) and (role of token p t) == (Some MPlus) => mask ahead p more True
+        | (t:more) and is the word p t "_" => mask ahead p more True
         | otherwise => False
 
 fn :: mask atom Cursor Span [Bool] => Parsed SExpr
       mask atom p from acc =
-        | hand is p (k => k == TCloseParen) => Parsed (SExpr (span since (take p) from) (SMask (list reverse acc))) (take p)
+        | hand is p (k => k == TCloseParen) => Parsed (SExpr (taken since (take p) from) (SMask (list reverse acc))) (take p)
         | otherwise => mask atom (take p) from ([at mark p MPlus] :: acc)
 
 -- `[ ]`: the rows of a list.
@@ -927,7 +927,7 @@ fn :: list atom Cursor Span => Parsed SExpr
         before = said count p
         items = group items p
         closed = closer of (rest items) TCloseBracket "`]`" before
-        Parsed (SExpr (span since closed from) (SList (got items))) closed
+        Parsed (SExpr (taken since closed from) (SList (got items))) closed
 
 fn :: group items Cursor => Parsed [SExpr]
       group items p =
@@ -955,15 +955,15 @@ fn :: braced Cursor => Parsed SExpr
         | at mark inside MBar =>
           arms = many inside can start arm arm
           closed = closer of (rest arms) TClose "the end of the options" before
-          Parsed (SExpr (span since closed from) (SArms (got arms))) closed
+          Parsed (SExpr (taken since closed from) (SArms (got arms))) closed
         | at mark inside MBars =>
           lines = many inside can start par line par line
           closed = closer of (rest lines) TClose "the end of the lines of `||`" before
-          Parsed (SExpr (span since closed from) (SPar (got lines))) closed
+          Parsed (SExpr (taken since closed from) (SPar (got lines))) closed
         | otherwise =>
           stmts = separated inside (q => hand is q (k => k == TNext)) statement
           closed = closer of (rest stmts) TClose "the end of the block" before
-          Parsed (SExpr (span since closed from) (SBlock (got stmts))) closed
+          Parsed (SExpr (taken since closed from) (SBlock (got stmts))) closed
 
 -- An option starts with `|`, on its line (after `TNext`) or inside one.
 fn :: can start arm Cursor => Bool
@@ -978,8 +978,8 @@ fn :: arm Cursor => Parsed SArm
         arrow = expect (rest head) (q => at mark q MArrow) "`=>` and the value of the option" before
         | got arrow =>
           b = body (rest arrow)
-          Parsed (SArm (span since (rest b) from) (got head) (got b)) (rest b)
-        | otherwise => Parsed (SArm (span since (rest arrow) from) (got head) (SExpr (hand span (rest head)) (SError (starts nothing (rest head) "`=>` and the value of the option")))) (rest arrow)
+          Parsed (SArm (taken since (rest b) from) (got head) (got b)) (rest b)
+        | otherwise => Parsed (SArm (taken since (rest arrow) from) (got head) (SExpr (hand span (rest head)) (SError (starts nothing (rest head) "`=>` and the value of the option")))) (rest arrow)
 
 fn :: after next Cursor => Cursor
       after next p =
@@ -999,7 +999,7 @@ fn :: statement Cursor => Parsed SExpr
         lhs = expression p
         | at mark (rest lhs) MEquals =>
           value = body (take (rest lhs))
-          Parsed (SExpr (span since (rest value) from) (SBind (got lhs) (got value))) (rest value)
+          Parsed (SExpr (taken since (rest value) from) (SBind (got lhs) (got value))) (rest value)
         | otherwise => lhs
 
 -- A row that starts with `with` and has the word `do` before it ends is a quota (FR-COMP-007); the
@@ -1018,9 +1018,9 @@ fn :: do ahead [Token] Cursor Int => Bool
         | ClosesPart => do ahead ts p (depth - 1)
         | NextPart and depth == 0 => False
         | NextPart => do ahead ts p depth
-        | Flat and depth == 0 and token is word p t "do" => True
-        | Flat and depth == 0 and (role or operator (token role p t)) == MComma => do ahead ts p depth
-        | Flat and depth == 0 and ends a row (role or operator (token role p t)) => False
+        | Flat and depth == 0 and is the word p t "do" => True
+        | Flat and depth == 0 and (role or operator (role of token p t)) == MComma => do ahead ts p depth
+        | Flat and depth == 0 and ends a row (role or operator (role of token p t)) => False
         | Flat => do ahead ts p depth
 
 -- `with timeout 100 do`, `with region 64_KB, timeout 500_ms do`: its settings up to `do`, each a
@@ -1030,7 +1030,7 @@ fn :: quota Cursor => Parsed SExpr
         from = hand span p
         settings = separated (take p) (q => at mark q MComma) quota setting
         b = body (take (rest settings))
-        Parsed (SExpr (span since (rest b) from) (SQuota (got settings) (got b))) (rest b)
+        Parsed (SExpr (taken since (rest b) from) (SQuota (got settings) (got b))) (rest b)
 
 -- One setting of a quota, up to `,` or `do`: the word of its kind, from the table of the kinds of a
 -- scope (`scope kind of`), then its value, the words after it as a row. Another first word is said
@@ -1039,7 +1039,7 @@ fn :: quota setting Cursor => Parsed SSetting
       quota setting p =
         from = hand span p
         words = many p (q => can start atom q and not (at word q "do")) atom
-        st = setting read (span since (rest words) from) (got words)
+        st = setting read (taken since (rest words) from) (got words)
         Parsed st (setting noted (rest words) st)
 
 -- A setting that could not be read is noted with the diagnostics of the file.
