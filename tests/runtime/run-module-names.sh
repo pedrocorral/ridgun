@@ -11,7 +11,11 @@
 #            phase "parse", the checker) grows as n or n log n, from n = 200 (tests/runtime/growth.sh:
 #            the instructions at n, 2n and 4n, the second step under 2.4 times the first); with a
 #            table of names for each body it grew as the square (FINDINGS E66);
-#   memory:  the peak resident memory of the same check, by the same rule;
+#   memory:  the peak resident memory of the same check, by the same rule, from n = 1 600: growth.sh
+#            measures memory at sizes whose runs take seconds, and a check of 200 to 800 modules
+#            takes less than one, where the stairs of the heap make the steps uneven (41 to 55 MB
+#            and 55 to 93 MB with 1.1.68.158, steps 13 664 and 38 164 KB; from 1 600, 129 473 and
+#            260 058);
 #   targets: the program of 400 modules built for the pure x86-64 encoder gives the same number, and
 #            the build for wasm32 is a module;
 #   result:  the program gives 1 + n + 0 + 5 + 1 (`c1 tag`, `cn tag`, the root's `tag`, the field of a
@@ -75,7 +79,7 @@ if grows "instructions each" 200 500000000; then echo "ok    module names, speed
 out=$(timeout 60 m400/prog 2>&1)
 if [ "$out" = "407" ]; then echo "ok    module names, result: the program of 400 modules prints 407"; else echo "FAIL  module names, result: the program printed '$out', not 407"; failed=1; fi
 
-if grows "peak_kb each" 200 4096 4; then echo "ok    module names, memory, peak in KB: $grown"; else echo "FAIL  module names, memory, peak in KB: $grown"; failed=1; fi
+if grows "peak_kb each" 1600 4096 4; then echo "ok    module names, memory, peak in KB: $grown"; else echo "FAIL  module names, memory, peak in KB: $grown"; failed=1; fi
 
 (cd m400 && timeout 600 "$ridgunc" build main.ridgun -o prog_x --quiet --target x86_64-elf > bx.log 2>&1)
 rx=$(timeout 60 m400/prog_x 2>&1)

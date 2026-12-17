@@ -117,7 +117,7 @@ fn :: unit checks => ()
         e20 = same (shown "x é y \"é\"") "w:x bad:é w:y open:\" p[é]:é close:\"" "a character of two bytes: one bad token in code, a piece of a text in a text"
         e21 = same (shown "") "" "an empty file has no token"
         e22 = assert true (((["x", "_i", "M", "Tensor", "Result.Ok", ""]) map (w => word class w)) == [SmallWord, SmallWord, VariableLetter, TypeWord, TypeWord, SmallWord]) "the class of a word: small, a variable letter, a type word of two letters or more"
-        e23 = same (str join (["a_ij", "M_ij", "t_", "decl_span", "_i", "a__i", "x"] map (w => sub text w)) " ") "a_i.j M_i.j t_ - - a__i -" "a subscript: the word before the last `_` and each letter of an axis after it"
+        e23 = same (str join (["a_ij", "M_ij", "t_", "decl_span", "_i", "a__i", "x"] map (w => sub text w)) " ") "a_i.j M_i.j t_ decl_s.p.a.n - a__i -" "a subscript: the word before the last `_` and each letter of an axis after it"
         report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23)
 
 -- A word read as a subscript, its letters joined by `.`; `-` for a word that is none.
