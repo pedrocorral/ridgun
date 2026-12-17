@@ -1,0 +1,52 @@
+-- @tests TS-COMP-005
+-- aspect: result, context, speed, memory
+-- case: fifteen clauses on two parameters of a type of eight constructors take every value only all together: the coverage check of strict mode accepts them, reaches each clause, and the function runs a million times in little memory and time
+-- source: FINDINGS E105 (cover and typecheck renamed, 1.1.68.134)
+-- max-rss-mb: 20
+-- max-ms: 4000
+-- expect-output:
+--   0 1 14
+--   4812500
+
+type Dir = North | Northeast | East | Southeast | South | Southwest | West | Northwest
+
+fn :: meet Dir Dir => Int
+      meet North _ =  0
+      meet _ North =  1
+      meet Northeast _ =  2
+      meet _ Northeast =  3
+      meet East _ =  4
+      meet _ East =  5
+      meet Southeast _ =  6
+      meet _ Southeast =  7
+      meet South _ =  8
+      meet _ South =  9
+      meet Southwest _ =  10
+      meet _ Southwest =  11
+      meet West _ =  12
+      meet _ West =  13
+      meet Northwest Northwest =  14
+
+fn :: dir Int => Dir
+      dir 0 =  North
+      dir 1 =  Northeast
+      dir 2 =  East
+      dir 3 =  Southeast
+      dir 4 =  South
+      dir 5 =  Southwest
+      dir 6 =  West
+      dir _ =  Northwest
+
+fn :: grid Int Int Int => Int
+      grid 8 _ acc =  acc
+      grid a 8 acc =  grid (a + 1) 0 acc
+      grid a b acc =  grid a (b + 1) (acc + (meet (dir a) (dir b)))
+
+fn :: rounds Int Int => Int
+      rounds 0 acc =  acc
+      rounds n acc =  rounds (n - 1) (acc + (grid 0 0 0))
+
+fn :: main => ()
+      main =
+        echo (meet North Northwest) (meet Northwest North) (meet Northwest Northwest)
+        echo (rounds 15625 0)

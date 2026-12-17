@@ -1176,8 +1176,8 @@ fn :: finish strict user fns ([RScopedItem], [RScopedType], RAliasTable) => [RFn
 
 -- The program's own functions (not of a library) after the module pass: their names and the words
 -- of their types have their meaning, as the checks read them.
-fn :: strict own fns ([RScopedItem], [RScopedType], RAliasTable) => [RFnDef]
-      strict own fns decls =  own fn defs (finish parse items decls) (program fn names decls)
+fn :: strictness own fns ([RScopedItem], [RScopedType], RAliasTable) => [RFnDef]
+      strictness own fns decls =  own fn defs (finish parse items decls) (program fn names decls)
 
 fn :: own fn defs RProgram (KeyMap String Bool) => [RFnDef]
       own fn defs (Program fns _ _ _) own =  fns filter (| FnDef name _ _ _ => name set has own name)

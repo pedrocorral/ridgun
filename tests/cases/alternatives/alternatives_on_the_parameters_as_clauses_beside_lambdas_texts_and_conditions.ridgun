@@ -2,6 +2,7 @@
 -- aspect: neighbours, targets, result
 -- case: alternatives on the parameters taken as the clauses of the function next to the forms around them: a text pattern, a condition with `and`, a lambda inside an option, a value made of a list; a function beside it whose option binds the whole tuple stays alternatives; each back end gives the same values
 -- source: FR-COMP-038 Alternatives 12 and "Pattern alternatives" 9; the rule read once by desugar and adapter A2 (`param clauses`, 1.1.68.110)
+-- no-strict: the case builds alternatives on the parameters as written, which --strict refuses and asks to write as clauses (FR-COMP-038 Alternatives 12)
 -- expect-output:
 --   0
 --   123

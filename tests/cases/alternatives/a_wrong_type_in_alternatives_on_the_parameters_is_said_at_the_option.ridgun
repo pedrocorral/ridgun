@@ -2,6 +2,7 @@
 -- aspect: errors
 -- case: a wrong type in an option of alternatives on the parameters, taken as a clause of the function, stops the build at the option: the rule that makes the clauses keeps the place of each option
 -- source: FR-COMP-038 Alternatives 12; the rule read once by desugar and adapter A2 (`param clauses`, 1.1.68.110)
+-- no-strict: the case builds alternatives on the parameters as written, which --strict refuses and asks to write as clauses (FR-COMP-038 Alternatives 12)
 -- expect-build-error: arithmetic operator + requires numeric or overloaded operands, got String and Int
 
 fn :: score String Int => Int

@@ -5,7 +5,7 @@
 -- The patterns of the clauses of a function, or of its alternatives, are read as the rows of a
 -- matrix, one column for each parameter; a value no row takes is found by the algorithm of
 -- usefulness of L. Maranget, "Warnings for pattern matching", Journal of Functional Programming
--- 17(3), 2007, and is given back as patterns, one for each column (`cover missing`).
+-- 17(3), 2007, and is given back as patterns, one for each column (`missing rows`).
 --
 -- What a column holds decides how it is split:
 -- - a type with constructors (a declared type, a record, a union, `Bool`, `Maybe`, `Result`), a List
@@ -35,27 +35,27 @@ type RCovKey = KCtor String | KEmpty | KCons | KTuple | KInt Int | KReal String 
 type RCovType = CovType [String] [RCovCtor]
 
 -- The types the check knows, one map for each relation: every declared type by its name (`cover table
--- type`), and the type that declares each constructor (`cover ctor declarer`).
+-- type`), and the type that declares each constructor (`ctor declarer`).
 type RCovTable = CovTable (KeyMap String RCovType) (KeyMap String RCovType)
 
 -- The type of a column: a type (`ColumnOf`), or the type that declares the constructor its patterns
 -- write, with the arguments of the column's own type (`ColumnDeclared`).
 type RCovColumn = ColumnOf RType | ColumnDeclared RCovType [RType]
 
-fn :: cover table type RCovTable String => RCovType
-      cover table type (CovTable types _) n =  cover type named types n
+fn :: table type RCovTable String => RCovType
+      table type (CovTable types _) n =  covered type named types n
 
-fn :: cover ctor declarer RCovTable String => RCovType
-      cover ctor declarer (CovTable _ declarers) c =  key map get declarers c (CovType [] [])
+fn :: ctor declarer RCovTable String => RCovType
+      ctor declarer (CovTable _ declarers) c =  key map get declarers c (CovType [] [])
 
--- The constructors of a column, as `cover ctors` gives those of a type.
-fn :: cover column ctors RCovTable RCovColumn => Maybe [RCovCtor]
-      cover column ctors tab (ColumnOf t) =  cover ctors tab t
-      cover column ctors _ (ColumnDeclared (CovType ps cs) args) =  Some (cover ctors with ps args cs)
+-- The constructors of a column, as `ctors of type` gives those of a type.
+fn :: column ctors RCovTable RCovColumn => Maybe [RCovCtor]
+      column ctors tab (ColumnOf t) =  ctors of type tab t
+      column ctors _ (ColumnDeclared (CovType ps cs) args) =  Some (ctors with ps args cs)
 
 -- The constructors of a type with parameters `ps`, its fields written with `args`.
-fn :: cover ctors with [String] [RType] [RCovCtor] => [RCovCtor]
-      cover ctors with ps args cs =  cs map (| CovCtor c fts => CovCtor c (fts map (t => cover subst ps args t)))
+fn :: ctors with [String] [RType] [RCovCtor] => [RCovCtor]
+      ctors with ps args cs =  cs map (| CovCtor c fts => CovCtor c (fts map (t => substituted ps args t)))
 
 -- The head of a pattern: its key and the patterns of its fields. A literal is a head of its own.
 type RCovHead = CovHead RCovKey [RPattern] | CovAny
@@ -64,138 +64,138 @@ type RCovHead = CovHead RCovKey [RPattern] | CovAny
 -- known by its name without its type or module (`Result.Ok` is `Ok`), as the checker knows it (`ctor fit`). A
 -- tensor pattern that writes its rank (`(Tensor[U8 * r * c] g)`) takes the tensors of that rank, whose dimensions
 -- its own patterns take: it is the head `KRank <rank>` of the tensors (`PatRank k`), with one column of `Int` for
--- each dimension (`cover ctors`); one with a rank not written (`(Tensor[U8] t)`, `(Tensor[U8 ^ k] t)`) takes
+-- each dimension (`ctors of type`); one with a rank not written (`(Tensor[U8] t)`, `(Tensor[U8 ^ k] t)`) takes
 -- every tensor. `grid (Tensor[U8 * r * c] g) = ...` alone built, and a tensor of one dimension stopped at run
 -- time.
-fn :: cover normal RPattern => RPattern
-      cover normal (PatVar _) =  PatWild
-      cover normal (PatSeqBind _) =  PatWild
-      cover normal (PatTensor _ (PatInt k) dims) =  PatRank k (dims map (d => cover normal d))
-      cover normal (PatTensor _ _ _) =  PatWild
-      cover normal (PatAs _ p) =  cover normal p
-      cover normal (PatCons h t) =  PatCons (cover normal h) (cover normal t)
-      cover normal (PatTuple ps) =  PatTuple (ps map (p => cover normal p))
-      cover normal (PatCtor c ps toks) =  PatCtor (ident base name c) (ps map (p => cover normal p)) toks
-      cover normal p =  p
+fn :: normal pattern RPattern => RPattern
+      normal pattern (PatVar _) =  PatWild
+      normal pattern (PatSeqBind _) =  PatWild
+      normal pattern (PatTensor _ (PatInt k) dims) =  PatRank k (dims map (d => normal pattern d))
+      normal pattern (PatTensor _ _ _) =  PatWild
+      normal pattern (PatAs _ p) =  normal pattern p
+      normal pattern (PatCons h t) =  PatCons (normal pattern h) (normal pattern t)
+      normal pattern (PatTuple ps) =  PatTuple (ps map (p => normal pattern p))
+      normal pattern (PatCtor c ps toks) =  PatCtor (ident base name c) (ps map (p => normal pattern p)) toks
+      normal pattern p =  p
 
-fn :: cover head RPattern => RCovHead
-      cover head (PatBool True) =  CovHead (KCtor "True") []
-      cover head (PatBool False) =  CovHead (KCtor "False") []
-      cover head PatEmpty =  CovHead KEmpty []
-      cover head (PatCons h t) =  CovHead KCons [h, t]
-      cover head (PatTuple ps) =  CovHead KTuple ps
-      cover head (PatCtor c ps _) =  CovHead (KCtor c) ps
-      cover head (PatRank k ps) =  CovHead (KRank k) ps
-      cover head (PatInt n) =  CovHead (KInt n) []
-      cover head (PatReal s) =  CovHead (KReal s) []
-      cover head (PatStr s) =  CovHead (KStr s) []
-      cover head _ =  CovAny
+fn :: head of pattern RPattern => RCovHead
+      head of pattern (PatBool True) =  CovHead (KCtor "True") []
+      head of pattern (PatBool False) =  CovHead (KCtor "False") []
+      head of pattern PatEmpty =  CovHead KEmpty []
+      head of pattern (PatCons h t) =  CovHead KCons [h, t]
+      head of pattern (PatTuple ps) =  CovHead KTuple ps
+      head of pattern (PatCtor c ps _) =  CovHead (KCtor c) ps
+      head of pattern (PatRank k ps) =  CovHead (KRank k) ps
+      head of pattern (PatInt n) =  CovHead (KInt n) []
+      head of pattern (PatReal s) =  CovHead (KReal s) []
+      head of pattern (PatStr s) =  CovHead (KStr s) []
+      head of pattern _ =  CovAny
 
 -- The keys of the heads of the first column, each once, in the order they come.
-fn :: cover column heads [[RPattern]] [RCovKey] => [RCovKey]
-      cover column heads [] acc =  list reverse acc
-      cover column heads ((p:_):rows) acc =  (cover head p) ->
-        | CovHead c _ and not (cover in list acc c) => cover column heads rows ([c] :: acc)
-        | otherwise => cover column heads rows acc
-      cover column heads (_:rows) acc =  cover column heads rows acc
+fn :: column heads [[RPattern]] [RCovKey] => [RCovKey]
+      column heads [] acc =  list reverse acc
+      column heads ((p:_):rows) acc =  (head of pattern p) ->
+        | CovHead c _ and not (in list acc c) => column heads rows ([c] :: acc)
+        | otherwise => column heads rows acc
+      column heads (_:rows) acc =  column heads rows acc
 
 -- The name of a key that is a constructor of the program, else "".
-fn :: cover ctor name RCovKey => String
-      cover ctor name (KCtor c) =  c
-      cover ctor name _ =  ""
+fn :: key ctor name RCovKey => String
+      key ctor name (KCtor c) =  c
+      key ctor name _ =  ""
 
 -- A key whose type has values without end: a literal or a tensor.
-fn :: cover open key RCovKey => Bool
-      cover open key (KInt _) =  True
-      cover open key (KReal _) =  True
-      cover open key (KStr _) =  True
-      cover open key (KRank _) =  True
-      cover open key _ =  False
+fn :: open key RCovKey => Bool
+      open key (KInt _) =  True
+      open key (KReal _) =  True
+      open key (KStr _) =  True
+      open key (KRank _) =  True
+      open key _ =  False
 
 -- ── The constructors of a type ──
-fn :: cover subst [String] [RType] RType => RType
-      cover subst ps args (TyVar v) =  cover subst var ps args v
-      cover subst ps args (TyList t) =  TyList (cover subst ps args t)
-      cover subst ps args (TyTuple ts) =  TyTuple (ts map (t => cover subst ps args t))
-      cover subst ps args (TyCon n ts) =  TyCon n (ts map (t => cover subst ps args t))
-      cover subst ps args (TyFun ts r) =  TyFun (ts map (t => cover subst ps args t)) (cover subst ps args r)
-      cover subst _ _ t =  t
+fn :: substituted [String] [RType] RType => RType
+      substituted ps args (TyVar v) =  subst var ps args v
+      substituted ps args (TyList t) =  TyList (substituted ps args t)
+      substituted ps args (TyTuple ts) =  TyTuple (ts map (t => substituted ps args t))
+      substituted ps args (TyCon n ts) =  TyCon n (ts map (t => substituted ps args t))
+      substituted ps args (TyFun ts r) =  TyFun (ts map (t => substituted ps args t)) (substituted ps args r)
+      substituted _ _ t =  t
 
-fn :: cover subst var [String] [RType] String => RType
-      cover subst var (p:ps) (a:args) v =
+fn :: subst var [String] [RType] String => RType
+      subst var (p:ps) (a:args) v =
         | p == v => a
-        | otherwise => cover subst var ps args v
-      cover subst var _ _ v =  TyVar v
+        | otherwise => subst var ps args v
+      subst var _ _ v =  TyVar v
 
-fn :: cover blanks Int => [RType]
-      cover blanks n =
+fn :: blank types Int => [RType]
+      blank types n =
         | n <= 0 => []
-        | otherwise => [TyUnknown] :: (cover blanks (n - 1))
+        | otherwise => [TyUnknown] :: (blank types (n - 1))
 
 -- The constructors of a type, `Nothing` for a type whose values have no end. A type the program does
 -- not declare with constructors (a type parameter, a type with none) has none.
-fn :: cover ctors RCovTable RType => Maybe [RCovCtor]
-      cover ctors _ TyBool =  Some [CovCtor (KCtor "True") [], CovCtor (KCtor "False") []]
-      cover ctors _ (TyList e) =  Some [CovCtor KEmpty [], CovCtor KCons [e, TyList e]]
-      cover ctors _ (TyTuple ts) =  Some [CovCtor KTuple ts]
-      cover ctors _ TyUnit =  Some [CovCtor KTuple []]
+fn :: ctors of type RCovTable RType => Maybe [RCovCtor]
+      ctors of type _ TyBool =  Some [CovCtor (KCtor "True") [], CovCtor (KCtor "False") []]
+      ctors of type _ (TyList e) =  Some [CovCtor KEmpty [], CovCtor KCons [e, TyList e]]
+      ctors of type _ (TyTuple ts) =  Some [CovCtor KTuple ts]
+      ctors of type _ TyUnit =  Some [CovCtor KTuple []]
       -- a tensor of a rank the type writes has one shape, `#t<rank>`; one whose rank the type does not
       -- write has ranks without end
-      cover ctors _ (TyTensor _ []) =  Nothing
-      cover ctors _ (TyTensor _ dims) =  Some [CovCtor (KRank (list len dims)) (dims map (d => TyInt))]
-      cover ctors tab (TyCon n args) =  (cover table type tab n) ->
+      ctors of type _ (TyTensor _ []) =  Nothing
+      ctors of type _ (TyTensor _ dims) =  Some [CovCtor (KRank (list len dims)) (dims map (d => TyInt))]
+      ctors of type tab (TyCon n args) =  (table type tab n) ->
         | CovType _ [] => Nothing
-        | CovType ps cs => Some (cover ctors with ps args cs)
-      cover ctors _ _ =  Nothing
+        | CovType ps cs => Some (ctors with ps args cs)
+      ctors of type _ _ =  Nothing
 
 -- A type by the name it has in the program, or by its name without its module.
-fn :: cover type named (KeyMap String RCovType) String => RCovType
-      cover type named tab n =  (key map get tab n (CovType [] [])) ->
+fn :: covered type named (KeyMap String RCovType) String => RCovType
+      covered type named tab n =  (key map get tab n (CovType [] [])) ->
         | CovType [] [] => key map get tab (ident base name n) (CovType [] [])
         | found => found
 
 -- The type of a column: its declared type when that type has every constructor its patterns write; else
 -- the one its patterns give, when they give one (FR-COMP-046 point 2 reads the patterns by their type).
--- A constructor belongs to the one type that declares it (`cover ctor declarer`, typecheck.ridgun `cover
+-- A constructor belongs to the one type that declares it (`ctor declarer`, typecheck.ridgun `cover
 -- ctor declarers`): a type of the program named like a built-in one (ADR-0033 rule 2: `type Maybe = Box
 -- Int | NoBox` beside `Some 3`) has a name the two share, and its constructors tell them apart. Up to
 -- the first build of the check the name alone was read, and `Some k` and `Nothing` were read as the
 -- values of the program's `Maybe`.
-fn :: cover column type RCovTable (KeyMap String [String]) RType [RCovKey] => RCovColumn
-      cover column type _ _ t [] =  ColumnOf t
-      cover column type tab owners t (h:hs) =
-        | (is cover known t) and (cover type takes tab t ([h] :: hs)) => ColumnOf t
-        | otherwise => cover key type tab owners t h ([h] :: hs)
+fn :: column type RCovTable (KeyMap String [String]) RType [RCovKey] => RCovColumn
+      column type _ _ t [] =  ColumnOf t
+      column type tab owners t (h:hs) =
+        | (is cover known t) and (covered type takes tab t ([h] :: hs)) => ColumnOf t
+        | otherwise => key type tab owners t h ([h] :: hs)
 
 -- The type the key of a head gives a column whose type the walk does not know.
-fn :: cover key type RCovTable (KeyMap String [String]) RType RCovKey [RCovKey] => RCovColumn
-      cover key type _ _ _ (KCtor "True") _ =  ColumnOf TyBool
-      cover key type _ _ _ (KCtor "False") _ =  ColumnOf TyBool
-      cover key type _ _ _ KEmpty _ =  ColumnOf (TyList TyUnknown)
-      cover key type _ _ _ KCons _ =  ColumnOf (TyList TyUnknown)
-      cover key type _ _ _ KTuple _ =  ColumnOf TyUnknown
-      cover key type tab owners t (KCtor c) hs =  cover declaring type tab owners t c hs
-      cover key type _ _ t _ _ =  ColumnOf t
+fn :: key type RCovTable (KeyMap String [String]) RType RCovKey [RCovKey] => RCovColumn
+      key type _ _ _ (KCtor "True") _ =  ColumnOf TyBool
+      key type _ _ _ (KCtor "False") _ =  ColumnOf TyBool
+      key type _ _ _ KEmpty _ =  ColumnOf (TyList TyUnknown)
+      key type _ _ _ KCons _ =  ColumnOf (TyList TyUnknown)
+      key type _ _ _ KTuple _ =  ColumnOf TyUnknown
+      key type tab owners t (KCtor c) hs =  declaring type tab owners t c hs
+      key type _ _ t _ _ =  ColumnOf t
 
 -- A type that writes no constructor of its own takes whatever its patterns write (a type parameter
 -- read as a named type, a type with no constructors): the columns of those are split by nothing.
-fn :: cover type takes RCovTable RType [RCovKey] => Bool
-      cover type takes tab (TyCon n _) hs =  (cover table type tab n) ->
+fn :: covered type takes RCovTable RType [RCovKey] => Bool
+      covered type takes tab (TyCon n _) hs =  (table type tab n) ->
         | CovType _ [] => True
-        | CovType _ cs => cover has all cs (hs filter (h => not (cover open key h)))
-      cover type takes _ _ _ =  True
+        | CovType _ cs => has all cs (hs filter (h => not (open key h)))
+      covered type takes _ _ _ =  True
 
-fn :: cover declaring type RCovTable (KeyMap String [String]) RType String [RCovKey] => RCovColumn
-      cover declaring type tab owners t c hs =  (cover ctor declarer tab c) ->
-        | CovType ps cs and cs != [] and (cover has all cs hs) => ColumnDeclared (CovType ps cs) (cover args for t ps)
-        | otherwise => cover owner type tab (key map get owners c []) hs t
+fn :: declaring type RCovTable (KeyMap String [String]) RType String [RCovKey] => RCovColumn
+      declaring type tab owners t c hs =  (ctor declarer tab c) ->
+        | CovType ps cs and cs != [] and (has all cs hs) => ColumnDeclared (CovType ps cs) (args for t ps)
+        | otherwise => owner type tab (key map get owners c []) hs t
 
 -- The arguments of the declared type when it has as many as the type of the constructors takes.
-fn :: cover args for RType [String] => [RType]
-      cover args for (TyCon _ args) ps =
+fn :: args for RType [String] => [RType]
+      args for (TyCon _ args) ps =
         | (list len args) == (list len ps) => args
-        | otherwise => cover blanks (list len ps)
-      cover args for _ ps =  cover blanks (list len ps)
+        | otherwise => blank types (list len ps)
+      args for _ ps =  blank types (list len ps)
 
 fn :: is cover known RType => Bool
       is cover known (TyVar _) =  False
@@ -203,96 +203,96 @@ fn :: is cover known RType => Bool
       is cover known _ =  True
 
 -- The first type that has every constructor of the column.
-fn :: cover owner type RCovTable [String] [RCovKey] RType => RCovColumn
-      cover owner type _ [] _ t =  ColumnOf t
-      cover owner type tab (o:os) hs t =  (cover table type tab o) ->
-        | CovType ps cs and cover has all cs hs => ColumnOf (TyCon o (cover blanks (list len ps)))
-        | otherwise => cover owner type tab os hs t
+fn :: owner type RCovTable [String] [RCovKey] RType => RCovColumn
+      owner type _ [] _ t =  ColumnOf t
+      owner type tab (o:os) hs t =  (table type tab o) ->
+        | CovType ps cs and has all cs hs => ColumnOf (TyCon o (blank types (list len ps)))
+        | otherwise => owner type tab os hs t
 
-fn :: cover has all [RCovCtor] [RCovKey] => Bool
-      cover has all _ [] =  True
-      cover has all cs (h:hs) =  (cover ctor named cs h) and (cover has all cs hs)
+fn :: has all [RCovCtor] [RCovKey] => Bool
+      has all _ [] =  True
+      has all cs (h:hs) =  (ctor named cs h) and (has all cs hs)
 
-fn :: cover ctor named [RCovCtor] RCovKey => Bool
-      cover ctor named [] _ =  False
-      cover ctor named ((CovCtor c _):cs) h =  c == h or (cover ctor named cs h)
+fn :: ctor named [RCovCtor] RCovKey => Bool
+      ctor named [] _ =  False
+      ctor named ((CovCtor c _):cs) h =  c == h or (ctor named cs h)
 
-fn :: cover tuple width [[RPattern]] => Int
-      cover tuple width [] =  0
-      cover tuple width (((PatTuple ps):_):_) =  list len ps
-      cover tuple width (_:rows) =  cover tuple width rows
+fn :: tuple width [[RPattern]] => Int
+      tuple width [] =  0
+      tuple width (((PatTuple ps):_):_) =  list len ps
+      tuple width (_:rows) =  tuple width rows
 
 -- ── The rows for one constructor, and the rows of any value ──
-fn :: cover wilds Int => [RPattern]
-      cover wilds n =
+fn :: wild row Int => [RPattern]
+      wild row n =
         | n <= 0 => []
-        | otherwise => [PatWild] :: (cover wilds (n - 1))
+        | otherwise => [PatWild] :: (wild row (n - 1))
 
 -- `n` patterns: those given, then `_` for the fields a pattern does not write.
-fn :: cover fit [RPattern] Int => [RPattern]
-      cover fit _ 0 =  []
-      cover fit [] n =  cover wilds n
-      cover fit (p:ps) n =  [p] :: (cover fit ps (n - 1))
+fn :: fitted row [RPattern] Int => [RPattern]
+      fitted row _ 0 =  []
+      fitted row [] n =  wild row n
+      fitted row (p:ps) n =  [p] :: (fitted row ps (n - 1))
 
-fn :: cover specialize RCovKey Int [[RPattern]] => [[RPattern]]
-      cover specialize _ _ [] =  []
-      cover specialize c n ((p:rest):rows) =  (cover head p) ->
-        | CovAny => [(cover wilds n) :: rest] :: (cover specialize c n rows)
-        | CovHead h args and h == c => [(cover fit args n) :: rest] :: (cover specialize c n rows)
-        | otherwise => cover specialize c n rows
-      cover specialize c n (_:rows) =  cover specialize c n rows
+fn :: specialized rows RCovKey Int [[RPattern]] => [[RPattern]]
+      specialized rows _ _ [] =  []
+      specialized rows c n ((p:rest):rows) =  (head of pattern p) ->
+        | CovAny => [(wild row n) :: rest] :: (specialized rows c n rows)
+        | CovHead h args and h == c => [(fitted row args n) :: rest] :: (specialized rows c n rows)
+        | otherwise => specialized rows c n rows
+      specialized rows c n (_:rows) =  specialized rows c n rows
 
-fn :: cover default [[RPattern]] => [[RPattern]]
-      cover default [] =  []
-      cover default ((p:rest):rows) =  (cover head p) ->
-        | CovAny => [rest] :: (cover default rows)
-        | otherwise => cover default rows
-      cover default (_:rows) =  cover default rows
+fn :: rows by default [[RPattern]] => [[RPattern]]
+      rows by default [] =  []
+      rows by default ((p:rest):rows) =  (head of pattern p) ->
+        | CovAny => [rest] :: (rows by default rows)
+        | otherwise => rows by default rows
+      rows by default (_:rows) =  rows by default rows
 
 -- ── A value no row takes ──
 -- The patterns of a value that no row takes, one for each column; `Nothing` when the rows take
 -- every value.
-fn :: cover missing RCovTable (KeyMap String [String]) [RType] [[RPattern]] => Maybe [RPattern]
-      cover missing _ _ [] [] =  Some []
-      cover missing _ _ [] _ =  Nothing
-      cover missing tab owners (t0:ts) rows =
-        heads = cover column heads rows []
-        col = cover tuple ctors (cover column type tab owners t0 heads) rows
-        cover missing split tab owners col ts rows heads
+fn :: missing rows RCovTable (KeyMap String [String]) [RType] [[RPattern]] => Maybe [RPattern]
+      missing rows _ _ [] [] =  Some []
+      missing rows _ _ [] _ =  Nothing
+      missing rows tab owners (t0:ts) rows =
+        heads = column heads rows []
+        col = tuple ctors (column type tab owners t0 heads) rows
+        missing split tab owners col ts rows heads
 
 -- A tuple whose type the walk did not find has the width of its patterns.
-fn :: cover tuple ctors RCovColumn [[RPattern]] => RCovColumn
-      cover tuple ctors (ColumnOf TyUnknown) rows =  (cover tuple width rows) ->
+fn :: tuple ctors RCovColumn [[RPattern]] => RCovColumn
+      tuple ctors (ColumnOf TyUnknown) rows =  (tuple width rows) ->
         | 0 => ColumnOf TyUnknown
-        | n => ColumnOf (TyTuple (cover blanks n))
-      cover tuple ctors col _ =  col
+        | n => ColumnOf (TyTuple (blank types n))
+      tuple ctors col _ =  col
 
-fn :: cover missing split RCovTable (KeyMap String [String]) RCovColumn [RType] [[RPattern]] [RCovKey] => Maybe [RPattern]
-      cover missing split tab owners col ts rows heads =  (cover column ctors tab col) ->
-        | Some cs and (heads != []) and (cover all named cs heads) => cover missing each tab owners cs ts rows
-        | Some cs => cover missing other tab owners ts rows (cover first absent cs heads)
-        | Nothing => cover missing other tab owners ts rows (cover fresh literal heads)
+fn :: missing split RCovTable (KeyMap String [String]) RCovColumn [RType] [[RPattern]] [RCovKey] => Maybe [RPattern]
+      missing split tab owners col ts rows heads =  (column ctors tab col) ->
+        | Some cs and (heads != []) and (all named cs heads) => missing each tab owners cs ts rows
+        | Some cs => missing other tab owners ts rows (first absent cs heads)
+        | Nothing => missing other tab owners ts rows (fresh literal heads)
 
 -- Every constructor of the type stands at the head of some row.
-fn :: cover all named [RCovCtor] [RCovKey] => Bool
-      cover all named [] _ =  True
-      cover all named ((CovCtor c _):cs) heads =  (cover in list heads c) and (cover all named cs heads)
+fn :: all named [RCovCtor] [RCovKey] => Bool
+      all named [] _ =  True
+      all named ((CovCtor c _):cs) heads =  (in list heads c) and (all named cs heads)
 
-fn :: cover in list [RCovKey] RCovKey => Bool
-      cover in list [] _ =  False
-      cover in list (h:hs) c =  h == c or (cover in list hs c)
+fn :: in list [RCovKey] RCovKey => Bool
+      in list [] _ =  False
+      in list (h:hs) c =  h == c or (in list hs c)
 
-fn :: cover missing each RCovTable (KeyMap String [String]) [RCovCtor] [RType] [[RPattern]] => Maybe [RPattern]
-      cover missing each _ _ [] _ _ =  Nothing
-      cover missing each tab owners ((CovCtor c fts):cs) ts rows =
+fn :: missing each RCovTable (KeyMap String [String]) [RCovCtor] [RType] [[RPattern]] => Maybe [RPattern]
+      missing each _ _ [] _ _ =  Nothing
+      missing each tab owners ((CovCtor c fts):cs) ts rows =
         n = list len fts
-        (cover missing tab owners (fts :: ts) (cover specialize c n rows)) ->
-          | Some w => Some ([cover rebuild c (cover take w n)] :: (list drop w n))
-          | Nothing => cover missing each tab owners cs ts rows
+        (missing rows tab owners (fts :: ts) (specialized rows c n rows)) ->
+          | Some w => Some ([rebuilt pattern c (taken pats w n)] :: (list drop w n))
+          | Nothing => missing each tab owners cs ts rows
 
 -- What the rows that take every value in this column leave in the others, with `first` before it.
-fn :: cover missing other RCovTable (KeyMap String [String]) [RType] [[RPattern]] RPattern => Maybe [RPattern]
-      cover missing other tab owners ts rows first =  (cover missing tab owners ts (cover default rows)) ->
+fn :: missing other RCovTable (KeyMap String [String]) [RType] [[RPattern]] RPattern => Maybe [RPattern]
+      missing other tab owners ts rows first =  (missing rows tab owners ts (rows by default rows)) ->
         | Some w => Some ([first] :: w)
         | Nothing => Nothing
 
@@ -301,313 +301,313 @@ fn :: cover missing other RCovTable (KeyMap String [String]) [RType] [[RPattern]
 -- a constructor at the head of `q` keeps the rows that take it, with its fields as new columns; a
 -- pattern that takes every value is useful when, in a column whose rows write every constructor of
 -- its type, it is useful for one of them, else when it is useful among the rows that take every value.
-fn :: cover useful RCovTable (KeyMap String [String]) [RType] [[RPattern]] [RPattern] => Bool
-      cover useful _ _ _ [] _ =  True
-      cover useful _ _ _ _ [] =  False
-      cover useful tab owners [] rows qs =  cover useful tab owners [TyUnknown] rows qs
-      cover useful tab owners (t0:ts) rows (q:qs) =
+fn :: is useful RCovTable (KeyMap String [String]) [RType] [[RPattern]] [RPattern] => Bool
+      is useful _ _ _ [] _ =  True
+      is useful _ _ _ _ [] =  False
+      is useful tab owners [] rows qs =  is useful tab owners [TyUnknown] rows qs
+      is useful tab owners (t0:ts) rows (q:qs) =
         all_rows = rows :: [[q] :: qs]
-        col = cover tuple ctors (cover column type tab owners t0 (cover column heads all_rows [])) all_rows
-        (cover head q) ->
-          | CovHead c args => cover useful ctor tab owners (cover ctor fields tab col c (list len args)) ts rows c args qs
-          | CovAny => cover useful any tab owners col ts rows (cover column heads rows []) qs
+        col = tuple ctors (column type tab owners t0 (column heads all_rows [])) all_rows
+        (head of pattern q) ->
+          | CovHead c args => useful ctor tab owners (key ctor fields tab col c (list len args)) ts rows c args qs
+          | CovAny => useful any tab owners col ts rows (column heads rows []) qs
 
-fn :: cover useful ctor RCovTable (KeyMap String [String]) [RType] [RType] [[RPattern]] RCovKey [RPattern] [RPattern] => Bool
-      cover useful ctor tab owners fts ts rows c args qs =
+fn :: useful ctor RCovTable (KeyMap String [String]) [RType] [RType] [[RPattern]] RCovKey [RPattern] [RPattern] => Bool
+      useful ctor tab owners fts ts rows c args qs =
         n = list len fts
-        cover useful tab owners (fts :: ts) (cover specialize c n rows) ((cover fit args n) :: qs)
+        is useful tab owners (fts :: ts) (specialized rows c n rows) ((fitted row args n) :: qs)
 
-fn :: cover useful any RCovTable (KeyMap String [String]) RCovColumn [RType] [[RPattern]] [RCovKey] [RPattern] => Bool
-      cover useful any tab owners col ts rows heads qs =  (cover column ctors tab col) ->
-        | Some cs and (heads != []) and (cover all named cs heads) => cover useful each tab owners cs ts rows qs
-        | otherwise => cover useful tab owners ts (cover default rows) qs
+fn :: useful any RCovTable (KeyMap String [String]) RCovColumn [RType] [[RPattern]] [RCovKey] [RPattern] => Bool
+      useful any tab owners col ts rows heads qs =  (column ctors tab col) ->
+        | Some cs and (heads != []) and (all named cs heads) => useful each tab owners cs ts rows qs
+        | otherwise => is useful tab owners ts (rows by default rows) qs
 
-fn :: cover useful each RCovTable (KeyMap String [String]) [RCovCtor] [RType] [[RPattern]] [RPattern] => Bool
-      cover useful each _ _ [] _ _ _ =  False
-      cover useful each tab owners ((CovCtor c fts):cs) ts rows qs =
-        | cover useful tab owners (fts :: ts) (cover specialize c (list len fts) rows) ((cover wilds (list len fts)) :: qs) => True
-        | otherwise => cover useful each tab owners cs ts rows qs
+fn :: useful each RCovTable (KeyMap String [String]) [RCovCtor] [RType] [[RPattern]] [RPattern] => Bool
+      useful each _ _ [] _ _ _ =  False
+      useful each tab owners ((CovCtor c fts):cs) ts rows qs =
+        | is useful tab owners (fts :: ts) (specialized rows c (list len fts) rows) ((wild row (list len fts)) :: qs) => True
+        | otherwise => useful each tab owners cs ts rows qs
 
 -- The types of the fields of the constructor `c` of `t`; `k` types not known when the type does not
 -- declare it (a literal, a tuple or a List whose type the walk did not find).
-fn :: cover ctor fields RCovTable RCovColumn RCovKey Int => [RType]
-      cover ctor fields tab col c k =  (cover column ctors tab col) ->
-        | Some cs => cover fields named cs c k
-        | Nothing => cover blanks k
+fn :: key ctor fields RCovTable RCovColumn RCovKey Int => [RType]
+      key ctor fields tab col c k =  (column ctors tab col) ->
+        | Some cs => fields named cs c k
+        | Nothing => blank types k
 
-fn :: cover fields named [RCovCtor] RCovKey Int => [RType]
-      cover fields named [] _ k =  cover blanks k
-      cover fields named ((CovCtor d fts):cs) c k =
+fn :: fields named [RCovCtor] RCovKey Int => [RType]
+      fields named [] _ k =  blank types k
+      fields named ((CovCtor d fts):cs) c k =
         | d == c => fts
-        | otherwise => cover fields named cs c k
+        | otherwise => fields named cs c k
 
-fn :: cover take [RPattern] Int => [RPattern]
-      cover take _ 0 =  []
-      cover take [] _ =  []
-      cover take (p:ps) n =  [p] :: (cover take ps (n - 1))
+fn :: taken pats [RPattern] Int => [RPattern]
+      taken pats _ 0 =  []
+      taken pats [] _ =  []
+      taken pats (p:ps) n =  [p] :: (taken pats ps (n - 1))
 
-fn :: cover rebuild RCovKey [RPattern] => RPattern
-      cover rebuild (KCtor "True") _ =  PatBool True
-      cover rebuild (KCtor "False") _ =  PatBool False
-      cover rebuild KEmpty _ =  PatEmpty
-      cover rebuild KCons (h:t:_) =  PatCons h t
-      cover rebuild KCons _ =  PatCons PatWild PatWild
-      cover rebuild KTuple ps =  PatTuple ps
-      cover rebuild (KRank k) ps =  PatRank k ps
-      cover rebuild (KInt n) _ =  PatInt n
-      cover rebuild (KReal r) _ =  PatReal r
-      cover rebuild (KStr t) _ =  PatStr t
-      cover rebuild (KCtor c) ps =  PatCtor c ps []
+fn :: rebuilt pattern RCovKey [RPattern] => RPattern
+      rebuilt pattern (KCtor "True") _ =  PatBool True
+      rebuilt pattern (KCtor "False") _ =  PatBool False
+      rebuilt pattern KEmpty _ =  PatEmpty
+      rebuilt pattern KCons (h:t:_) =  PatCons h t
+      rebuilt pattern KCons _ =  PatCons PatWild PatWild
+      rebuilt pattern KTuple ps =  PatTuple ps
+      rebuilt pattern (KRank k) ps =  PatRank k ps
+      rebuilt pattern (KInt n) _ =  PatInt n
+      rebuilt pattern (KReal r) _ =  PatReal r
+      rebuilt pattern (KStr t) _ =  PatStr t
+      rebuilt pattern (KCtor c) ps =  PatCtor c ps []
 
 -- A constructor of the type that no row writes at its head; `_` when no row writes one.
-fn :: cover first absent [RCovCtor] [RCovKey] => RPattern
-      cover first absent _ [] =  PatWild
-      cover first absent [] _ =  PatWild
-      cover first absent ((CovCtor c fts):cs) heads =
-        | cover in list heads c => cover first absent cs heads
-        | otherwise => cover rebuild c (cover wilds (list len fts))
+fn :: first absent [RCovCtor] [RCovKey] => RPattern
+      first absent _ [] =  PatWild
+      first absent [] _ =  PatWild
+      first absent ((CovCtor c fts):cs) heads =
+        | in list heads c => first absent cs heads
+        | otherwise => rebuilt pattern c (wild row (list len fts))
 
 -- A literal that no row writes, of the kind of those it writes; `_` when it writes none.
-fn :: cover fresh literal [RCovKey] => RPattern
-      cover fresh literal [] =  PatWild
-      cover fresh literal (h:hs) =  h ->
-        | KInt _ => PatInt (cover fresh int ([h] :: hs) 0)
-        | KReal _ => PatReal (cover fresh real ([h] :: hs) 0)
-        | KStr _ => PatStr (cover fresh text ([h] :: hs) "")
-        | KRank _ => cover fresh rank ([h] :: hs) 1
+fn :: fresh literal [RCovKey] => RPattern
+      fresh literal [] =  PatWild
+      fresh literal (h:hs) =  h ->
+        | KInt _ => PatInt (fresh int ([h] :: hs) 0)
+        | KReal _ => PatReal (fresh real ([h] :: hs) 0)
+        | KStr _ => PatStr (fresh text ([h] :: hs) "")
+        | KRank _ => fresh rank ([h] :: hs) 1
         | KCtor _ => PatWild
         | KEmpty => PatWild
         | KCons => PatWild
         | KTuple => PatWild
 
 -- A tensor of the first rank from 1 that no tensor pattern writes, `(Tensor[_ * _ * _] _)` for 2.
-fn :: cover fresh rank [RCovKey] Int => RPattern
-      cover fresh rank heads k =
-        | cover in list heads (KRank k) => cover fresh rank heads (k + 1)
-        | otherwise => PatRank k (cover wilds k)
+fn :: fresh rank [RCovKey] Int => RPattern
+      fresh rank heads k =
+        | in list heads (KRank k) => fresh rank heads (k + 1)
+        | otherwise => PatRank k (wild row k)
 
-fn :: cover fresh int [RCovKey] Int => Int
-      cover fresh int hs k =
-        | cover in list hs (KInt k) => cover fresh int hs (k + 1)
+fn :: fresh int [RCovKey] Int => Int
+      fresh int hs k =
+        | in list hs (KInt k) => fresh int hs (k + 1)
         | otherwise => k
 
-fn :: cover fresh real [RCovKey] Int => String
-      cover fresh real hs k =
-        | cover in list hs (KReal ((int to str k) + ".5")) => cover fresh real hs (k + 1)
+fn :: fresh real [RCovKey] Int => String
+      fresh real hs k =
+        | in list hs (KReal ((int to str k) + ".5")) => fresh real hs (k + 1)
         | otherwise => (int to str k) + ".5"
 
-fn :: cover fresh text [RCovKey] String => String
-      cover fresh text hs s =
-        | cover in list hs (KStr s) => cover fresh text hs (s + "a")
+fn :: fresh text [RCovKey] String => String
+      fresh text hs s =
+        | in list hs (KStr s) => fresh text hs (s + "a")
         | otherwise => s
 
 -- ── A pattern as the program writes it ──
-fn :: cover text RPattern => String
-      cover text PatWild =  "_"
-      cover text (PatError _) =  "_"
-      cover text (PatVar v) =  v
-      cover text (PatSeqBind v) =  "(" + v + ")"
-      cover text (PatInt n) =  int to str n
-      cover text (PatReal s) =  s
-      cover text (PatStr s) =  "\"" + s + "\""
-      cover text (PatBool True) =  "True"
-      cover text (PatBool False) =  "False"
-      cover text PatEmpty =  "[]"
-      cover text (PatCons h t) =  "(" + (cover text cons h t) + ")"
-      cover text (PatTuple ps) =  "(" + (cover joined (ps map (p => cover text p)) ", ") + ")"
-      cover text (PatAs v p) =  v + "@" + (cover text p)
-      cover text (PatTensor b rank dims) =  "(Tensor[_" + (cover tensor dims text rank dims) + "] " + (cover tensor binder b) + ")"
-      cover text (PatRank _ []) =  "(Tensor[_] _)"
-      cover text (PatRank _ ps) =  "(Tensor[_" + (cover tensor dims text (PatInt (list len ps)) ps) + "] _)"
-      cover text (PatCtor c [] _) =  c
-      cover text (PatCtor c ps _) =  "(" + c + " " + (cover joined (ps map (p => cover text p)) " ") + ")"
+fn :: pattern text RPattern => String
+      pattern text PatWild =  "_"
+      pattern text (PatError _) =  "_"
+      pattern text (PatVar v) =  v
+      pattern text (PatSeqBind v) =  "(" + v + ")"
+      pattern text (PatInt n) =  int to str n
+      pattern text (PatReal s) =  s
+      pattern text (PatStr s) =  "\"" + s + "\""
+      pattern text (PatBool True) =  "True"
+      pattern text (PatBool False) =  "False"
+      pattern text PatEmpty =  "[]"
+      pattern text (PatCons h t) =  "(" + (text cons h t) + ")"
+      pattern text (PatTuple ps) =  "(" + (joined with (ps map (p => pattern text p)) ", ") + ")"
+      pattern text (PatAs v p) =  v + "@" + (pattern text p)
+      pattern text (PatTensor b rank dims) =  "(Tensor[_" + (tensor dims text rank dims) + "] " + (tensor binder b) + ")"
+      pattern text (PatRank _ []) =  "(Tensor[_] _)"
+      pattern text (PatRank _ ps) =  "(Tensor[_" + (tensor dims text (PatInt (list len ps)) ps) + "] _)"
+      pattern text (PatCtor c [] _) =  c
+      pattern text (PatCtor c ps _) =  "(" + c + " " + (joined with (ps map (p => pattern text p)) " ") + ")"
 
 -- The dimensions of a tensor pattern as written: ` * n * 2`, or ` ^ k` for a rank not written.
-fn :: cover tensor dims text RPattern [RPattern] => String
-      cover tensor dims text (PatInt _) dims =  cover joined ([""] :: (dims map (d => cover text d))) " * "
-      cover tensor dims text rank _ =  " ^ " + (cover text rank)
+fn :: tensor dims text RPattern [RPattern] => String
+      tensor dims text (PatInt _) dims =  joined with ([""] :: (dims map (d => pattern text d))) " * "
+      tensor dims text rank _ =  " ^ " + (pattern text rank)
 
 -- The name a tensor pattern gives the tensor; `_` for the name the reader gives one written without it.
-fn :: cover tensor binder RPattern => String
-      cover tensor binder (PatVar v) =
+fn :: tensor binder RPattern => String
+      tensor binder (PatVar v) =
         | str starts with v "_tp_" => "_"
         | otherwise => v
-      cover tensor binder p =  cover text p
+      tensor binder p =  pattern text p
 
 -- `(a:b:rest)`: the tail of a pattern of a List is written in the same parentheses.
-fn :: cover text cons RPattern RPattern => String
-      cover text cons h (PatCons h2 t2) =  (cover text h) + ":" + (cover text cons h2 t2)
-      cover text cons h t =  (cover text h) + ":" + (cover text t)
+fn :: text cons RPattern RPattern => String
+      text cons h (PatCons h2 t2) =  (pattern text h) + ":" + (text cons h2 t2)
+      text cons h t =  (pattern text h) + ":" + (pattern text t)
 
-fn :: cover joined [String] String => String
-      cover joined [] _ =  ""
-      cover joined (s:[]) _ =  s
-      cover joined (s:ss) sep =  s + sep + (cover joined ss sep)
+fn :: joined with [String] String => String
+      joined with [] _ =  ""
+      joined with (s:[]) _ =  s
+      joined with (s:ss) sep =  s + sep + (joined with ss sep)
 
 -- ── The clauses of one function ──
 -- A clause covers what its patterns cover when it has no guards, or when its guards end with
 -- `otherwise` (FR-COMP-038, Guards 5); an alternative with a condition has the condition in each of
 -- its guards (`alternative case`), so it covers nothing.
-fn :: cover clause takes all RFnCase => Bool
-      cover clause takes all (FnCase _ [] _) =  True
-      cover clause takes all (FnCase _ gs _) =  cover guard takes all (list last or gs (GuardBranch (EBool False) EUnit))
+fn :: clause takes all RFnCase => Bool
+      clause takes all (FnCase _ [] _) =  True
+      clause takes all (FnCase _ gs _) =  guard takes all (list last or gs (GuardBranch (EBool False) EUnit))
 
-fn :: cover guard takes all RGuard => Bool
-      cover guard takes all (GuardBranch (EBool True) _) =  True
-      cover guard takes all _ =  False
+fn :: guard takes all RGuard => Bool
+      guard takes all (GuardBranch (EBool True) _) =  True
+      guard takes all _ =  False
 
-fn :: cover width [RFnCase] Int => Int
-      cover width [] w =  w
-      cover width ((FnCase ps _ _):cs) w =
-        | (list len ps) > w => cover width cs (list len ps)
-        | otherwise => cover width cs w
+fn :: case width [RFnCase] Int => Int
+      case width [] w =  w
+      case width ((FnCase ps _ _):cs) w =
+        | (list len ps) > w => case width cs (list len ps)
+        | otherwise => case width cs w
 
-fn :: cover types fit [RType] Int => [RType]
-      cover types fit _ 0 =  []
-      cover types fit [] n =  cover blanks n
-      cover types fit (t:ts) n =  [t] :: (cover types fit ts (n - 1))
+fn :: fitted types [RType] Int => [RType]
+      fitted types _ 0 =  []
+      fitted types [] n =  blank types n
+      fitted types (t:ts) n =  [t] :: (fitted types ts (n - 1))
 
 -- A clause that takes its arguments as one tuple (`f (args) = ...`) takes every value.
-fn :: cover has seq bind [RFnCase] => Bool
-      cover has seq bind [] =  False
-      cover has seq bind ((FnCase ps _ _):cs) =  (cover any seq bind ps) or (cover has seq bind cs)
+fn :: has seq bind [RFnCase] => Bool
+      has seq bind [] =  False
+      has seq bind ((FnCase ps _ _):cs) =  (any seq bind ps) or (has seq bind cs)
 
-fn :: cover any seq bind [RPattern] => Bool
-      cover any seq bind [] =  False
-      cover any seq bind ((PatSeqBind _):_) =  True
-      cover any seq bind (_:ps) =  cover any seq bind ps
+fn :: any seq bind [RPattern] => Bool
+      any seq bind [] =  False
+      any seq bind ((PatSeqBind _):_) =  True
+      any seq bind (_:ps) =  any seq bind ps
 
 -- The patterns of a value that the clauses do not take, one for each parameter; `Nothing` when they
 -- take every value. A function without clauses is said elsewhere.
-fn :: cover clauses missing RCovTable (KeyMap String [String]) [RType] [RFnCase] => Maybe [RPattern]
-      cover clauses missing _ _ _ [] =  Nothing
-      cover clauses missing tab owners tys cases =
-        | cover has seq bind cases => Nothing
+fn :: clauses missing RCovTable (KeyMap String [String]) [RType] [RFnCase] => Maybe [RPattern]
+      clauses missing _ _ _ [] =  Nothing
+      clauses missing tab owners tys cases =
+        | has seq bind cases => Nothing
         | otherwise =>
-          w = cover width cases (list len tys)
-          rows = (cases filter (c => cover clause takes all c)) map (| FnCase ps _ _ => cover fit (ps map (p => cover normal p)) w)
-          cover missing tab owners (cover types fit tys w) rows
+          w = case width cases (list len tys)
+          rows = (cases filter (c => clause takes all c)) map (| FnCase ps _ _ => fitted row (ps map (p => normal pattern p)) w)
+          missing rows tab owners (fitted types tys w) rows
 
 -- The clauses no value reaches (FR-COMP-046 point 5), each with its patterns as written: a clause
 -- none of whose values is left by the clauses before it that take every value they take (`cover
 -- clause takes all`). A clause with guards that do not end with `otherwise` takes nothing for the
 -- clauses after it, and is reached or not as any other. A clause that takes its arguments as one
 -- tuple (`f (args) = ...`) takes every value.
-fn :: cover clauses unreached RCovTable (KeyMap String [String]) [RType] [RFnCase] => [[RPattern]]
-      cover clauses unreached tab owners tys cases =
-        w = cover width cases (list len tys)
-        cover unreached each tab owners (cover types fit tys w) w cases [] []
+fn :: clauses unreached RCovTable (KeyMap String [String]) [RType] [RFnCase] => [[RPattern]]
+      clauses unreached tab owners tys cases =
+        w = case width cases (list len tys)
+        unreached each tab owners (fitted types tys w) w cases [] []
 
-fn :: cover unreached each RCovTable (KeyMap String [String]) [RType] Int [RFnCase] [[RPattern]] [[RPattern]] => [[RPattern]]
-      cover unreached each _ _ _ _ [] _ acc =  acc
-      cover unreached each tab owners tys w ((FnCase ps gs b):cs) rows acc =
-        q = cover row ps w
-        cover unreached each tab owners tys w cs (cover rows after (FnCase ps gs b) rows q) (cover unreached add (cover useful tab owners tys rows q) ps acc)
+fn :: unreached each RCovTable (KeyMap String [String]) [RType] Int [RFnCase] [[RPattern]] [[RPattern]] => [[RPattern]]
+      unreached each _ _ _ _ [] _ acc =  acc
+      unreached each tab owners tys w ((FnCase ps gs b):cs) rows acc =
+        q = row of pats ps w
+        unreached each tab owners tys w cs (rows after (FnCase ps gs b) rows q) (unreached add (is useful tab owners tys rows q) ps acc)
 
-fn :: cover row [RPattern] Int => [RPattern]
-      cover row ((PatSeqBind _):[]) w =  cover wilds w
-      cover row ps w =  cover fit (ps map (p => cover normal p)) w
+fn :: row of pats [RPattern] Int => [RPattern]
+      row of pats ((PatSeqBind _):[]) w =  wild row w
+      row of pats ps w =  fitted row (ps map (p => normal pattern p)) w
 
-fn :: cover rows after RFnCase [[RPattern]] [RPattern] => [[RPattern]]
-      cover rows after c rows q =
-        | cover clause takes all c => rows :: [q]
+fn :: rows after RFnCase [[RPattern]] [RPattern] => [[RPattern]]
+      rows after c rows q =
+        | clause takes all c => rows :: [q]
         | otherwise => rows
 
-fn :: cover unreached add Bool [RPattern] [[RPattern]] => [[RPattern]]
-      cover unreached add True _ acc =  acc
-      cover unreached add False ps acc =  acc :: [ps]
+fn :: unreached add Bool [RPattern] [[RPattern]] => [[RPattern]]
+      unreached add True _ acc =  acc
+      unreached add False ps acc =  acc :: [ps]
 
 -- What the error of a clause or an alternative that no value reaches says (FR-COMP-046 point 5).
-fn :: cover unreached clause message [RPattern] => String
-      cover unreached clause message ps =  "the clause with the patterns '" + (cover joined (ps map (p => cover text p)) " ") + "' is never reached: the clauses before it take every value it takes; remove it, or write it before the clause that takes those values"
+fn :: unreached clause message [RPattern] => String
+      unreached clause message ps =  "the clause with the patterns '" + (joined with (ps map (p => pattern text p)) " ") + "' is never reached: the clauses before it take every value it takes; remove it, or write it before the clause that takes those values"
 
-fn :: cover unreached alternative message [RPattern] => String
-      cover unreached alternative message (p:[]) =  "the alternative '" + (cover text p) + "' is never reached: the alternatives before it take every value it takes; remove it, or write it before the alternative that takes those values"
-      cover unreached alternative message ps =  cover unreached alternative message [PatTuple ps]
+fn :: unreached alternative message [RPattern] => String
+      unreached alternative message (p:[]) =  "the alternative '" + (pattern text p) + "' is never reached: the alternatives before it take every value it takes; remove it, or write it before the alternative that takes those values"
+      unreached alternative message ps =  unreached alternative message [PatTuple ps]
 
 -- The names a lifted function of alternatives captures stand first, the same name in every clause
 -- (`with capture pats`): they are not part of the value the alternatives take.
-fn :: cover captured [RFnCase] Int => Int
-      cover captured [] _ =  0
-      cover captured cases k =
-        | cover same var at cases k => cover captured cases (k + 1)
+fn :: captured count [RFnCase] Int => Int
+      captured count [] _ =  0
+      captured count cases k =
+        | same var at cases k => captured count cases (k + 1)
         | otherwise => k
 
-fn :: cover same var at [RFnCase] Int => Bool
-      cover same var at [] _ =  False
-      cover same var at ((FnCase ps _ _):cs) k =  (list nth or ps k PatWild) ->
-        | PatVar v => cover all var at cs k v
+fn :: same var at [RFnCase] Int => Bool
+      same var at [] _ =  False
+      same var at ((FnCase ps _ _):cs) k =  (list nth or ps k PatWild) ->
+        | PatVar v => all var at cs k v
         | otherwise => False
 
-fn :: cover all var at [RFnCase] Int String => Bool
-      cover all var at [] _ _ =  True
-      cover all var at ((FnCase ps _ _):cs) k v =  (list nth or ps k PatWild) ->
-        | PatVar u and u == v => cover all var at cs k v
+fn :: all var at [RFnCase] Int String => Bool
+      all var at [] _ _ =  True
+      all var at ((FnCase ps _ _):cs) k v =  (list nth or ps k PatWild) ->
+        | PatVar u and u == v => all var at cs k v
         | otherwise => False
 
 -- The place of the first constructor written in the patterns ("" when none has one): the place of
 -- alternatives, which have no declaration of their own.
-fn :: cover place [RFnCase] => String
-      cover place [] =  ""
-      cover place ((FnCase ps _ _):cs) =  (cover pats place ps) ->
-        | "" => cover place cs
+fn :: clause place [RFnCase] => String
+      clause place [] =  ""
+      clause place ((FnCase ps _ _):cs) =  (pats place ps) ->
+        | "" => clause place cs
         | at => at
 
-fn :: cover pats place [RPattern] => String
-      cover pats place [] =  ""
-      cover pats place (p:ps) =  (cover pat place p) ->
-        | "" => cover pats place ps
+fn :: pats place [RPattern] => String
+      pats place [] =  ""
+      pats place (p:ps) =  (pat place p) ->
+        | "" => pats place ps
         | at => at
 
-fn :: cover pat place RPattern => String
-      cover pat place (PatCtor _ ps []) =  cover pats place ps
-      cover pat place (PatCtor _ _ toks) =  place of tokens toks
-      cover pat place (PatCons h t) =  cover pats place [h, t]
-      cover pat place (PatTuple ps) =  cover pats place ps
-      cover pat place p =  cover pats place (pat kids p)
+fn :: pat place RPattern => String
+      pat place (PatCtor _ ps []) =  pats place ps
+      pat place (PatCtor _ _ toks) =  place of tokens toks
+      pat place (PatCons h t) =  pats place [h, t]
+      pat place (PatTuple ps) =  pats place ps
+      pat place p =  pats place (pat kids p)
 
 -- What the error of the clauses or of the alternatives says (FR-COMP-046 point 3): one value they do
 -- not take, written as a pattern, and the two ways to write it.
-fn :: cover clauses message [RPattern] => String
-      cover clauses message (p:[]) =  "the clauses do not take every value: no clause takes the value '" + (cover text p) + "'; write a clause for it, or one that takes every value (a name or '_') (ADR-0040)"
-      cover clauses message ps =  "the clauses do not take every value: no clause takes the arguments '" + (cover joined (ps map (p => cover text p)) " ") + "'; write a clause for it, or one that takes every value (a name or '_') (ADR-0040)"
+fn :: clauses message [RPattern] => String
+      clauses message (p:[]) =  "the clauses do not take every value: no clause takes the value '" + (pattern text p) + "'; write a clause for it, or one that takes every value (a name or '_') (ADR-0040)"
+      clauses message ps =  "the clauses do not take every value: no clause takes the arguments '" + (joined with (ps map (p => pattern text p)) " ") + "'; write a clause for it, or one that takes every value (a name or '_') (ADR-0040)"
 
-fn :: cover alternatives message [RPattern] => String
-      cover alternatives message (p:[]) =  "the alternatives do not take every value: no alternative takes '" + (cover text p) + "'; write an alternative for it, or one that takes every value ('| otherwise =>') (ADR-0040)"
-      cover alternatives message ps =  "the alternatives do not take every value: no alternative takes '" + (cover text (PatTuple ps)) + "'; write an alternative for it, or one that takes every value ('| otherwise =>') (ADR-0040)"
+fn :: message of alternatives [RPattern] => String
+      message of alternatives (p:[]) =  "the alternatives do not take every value: no alternative takes '" + (pattern text p) + "'; write an alternative for it, or one that takes every value ('| otherwise =>') (ADR-0040)"
+      message of alternatives ps =  "the alternatives do not take every value: no alternative takes '" + (pattern text (PatTuple ps)) + "'; write an alternative for it, or one that takes every value ('| otherwise =>') (ADR-0040)"
 
 -- ── A function with another error ──
 -- A function that holds what could not be read is not checked: the reading drops or changes the
 -- clause it is in, and the clauses left are not those written (one fault, one message; ADR-0040). The
--- checker leaves out, the same way, a function its other checks found an error in (`cover kept`,
+-- checker leaves out, the same way, a function its other checks found an error in (`coverage kept`,
 -- typecheck.ridgun). Up to the first build of the check `flip and b` said the keyword and that no
 -- clause took `True`.
-fn :: cover fn unread RFnDef => Bool
-      cover fn unread (FnDef _ _ _ cases) =  cover cases unread cases
+fn :: function unread RFnDef => Bool
+      function unread (FnDef _ _ _ cases) =  cases unread cases
 
-fn :: cover cases unread [RFnCase] => Bool
-      cover cases unread [] =  False
-      cover cases unread ((FnCase ps gs body):cs) =  (cover pats unread ps) or (cover guards unread gs) or (cover expr unread body) or (cover cases unread cs)
+fn :: cases unread [RFnCase] => Bool
+      cases unread [] =  False
+      cases unread ((FnCase ps gs body):cs) =  (pats unread ps) or (guards unread gs) or (expr unread body) or (cases unread cs)
 
-fn :: cover pats unread [RPattern] => Bool
-      cover pats unread [] =  False
-      cover pats unread (p:ps) =  (cover pat unread p) or (cover pats unread ps)
+fn :: pats unread [RPattern] => Bool
+      pats unread [] =  False
+      pats unread (p:ps) =  (pat unread p) or (pats unread ps)
 
-fn :: cover pat unread RPattern => Bool
-      cover pat unread (PatError _) =  True
-      cover pat unread (PatCtor _ ps _) =  cover pats unread ps
-      cover pat unread (PatCons h t) =  (cover pat unread h) or (cover pat unread t)
-      cover pat unread (PatTuple ps) =  cover pats unread ps
-      cover pat unread p =  cover pats unread (pat kids p)
+fn :: pat unread RPattern => Bool
+      pat unread (PatError _) =  True
+      pat unread (PatCtor _ ps _) =  pats unread ps
+      pat unread (PatCons h t) =  (pat unread h) or (pat unread t)
+      pat unread (PatTuple ps) =  pats unread ps
+      pat unread p =  pats unread (pat kids p)
 
-fn :: cover guards unread [RGuard] => Bool
-      cover guards unread [] =  False
-      cover guards unread ((GuardBranch c r):gs) =  (cover expr unread c) or (cover expr unread r) or (cover guards unread gs)
+fn :: guards unread [RGuard] => Bool
+      guards unread [] =  False
+      guards unread ((GuardBranch c r):gs) =  (expr unread c) or (expr unread r) or (guards unread gs)
 
-fn :: cover expr unread RExpr => Bool
-      cover expr unread (EError _) =  True
-      cover expr unread e =  cover exprs unread (expr kids e)
+fn :: expr unread RExpr => Bool
+      expr unread (EError _) =  True
+      expr unread e =  exprs unread (expr kids e)
 
-fn :: cover exprs unread [RExpr] => Bool
-      cover exprs unread [] =  False
-      cover exprs unread (e:es) =  (cover expr unread e) or (cover exprs unread es)
+fn :: exprs unread [RExpr] => Bool
+      exprs unread [] =  False
+      exprs unread (e:es) =  (expr unread e) or (exprs unread es)

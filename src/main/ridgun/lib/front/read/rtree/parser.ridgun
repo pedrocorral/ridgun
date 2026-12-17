@@ -2175,7 +2175,7 @@ fn :: finish tup destructure more String [String] RExpr ([RStmt], [RToken]) => [
 fn :: finish tup destructure String [String] (RExpr, [RToken]) => [RStmt] [RToken]
       finish tup destructure first_v vars (rhs_e, after_rhs) =
         -- the value is given to as many names as are written (`FTupleTaken`): the type checker says a
-        -- value of another size (`names taken errs`).
+        -- value of another size (`taken names errs`).
         tmp_name = ":tup-" + first_v
         more_res = parse block stmts safe after_rhs
         finish tup destructure more tmp_name vars rhs_e more_res

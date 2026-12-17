@@ -7,7 +7,7 @@ The forms of the program written in fewer forms, before the module pass: a lambd
 
 Why a file of its own: up to 1.1.68.19 these rewrites were in `parser.ridgun`, which reached `resolve` and `modules` while both import it: one cycle of three files (ADR-0047; ADR-0045 step 2). `normalize fns`, the pass that calls them in order, stays in `resolve`: it also uses the reading of calls (`build prep trie`, `norm fndef list`), which is the module pass.
 
-Kept as they were by this move, and to be replaced (the stone, laws V, VI and VII): `pats width` and `exprs width` count as `list len` of the prelude does; `wilds` and `cover wilds` (`cover.ridgun`) are one function twice (`spread names`, a third, went with 1.1.68.21); `finish lift alternative`, `finish lift with timeout` and the `wrap lift …` functions only pass a tuple along; `group case` gives a clause with the body `EUnit` for an empty group, which the rule never gives, where an internal error belongs.
+Kept as they were by this move, and to be replaced (the stone, laws V, VI and VII): `pats width` and `exprs width` count as `list len` of the prelude does; `wilds` and `wild row` (`cover.ridgun`) are one function twice (`spread names`, a third, went with 1.1.68.21); `finish lift alternative`, `finish lift with timeout` and the `wrap lift …` functions only pass a tuple along; `group case` gives a clause with the body `EUnit` for an empty group, which the rule never gives, where an internal error belongs.
 
 The rows come from `parser.md`, where they were written; a function of the alternatives that has its description in a row of several functions there points to that row. The line numbers are those of the new file.
 
@@ -43,7 +43,7 @@ The rows come from `parser.md`, where they were written; a function of the alter
 | `lift expr list built next` | 171 | Adds the lifted expression to the done list and goes back to the loop. | Appends to an accumulator (`done :: [e1]`). |
 | `lift expr list built` | 174 | The loop of `lift expr list lambdas`: lifts the next expression, or gives (done, counter, lifted) at the end. | Tail call, mutual with `lift expr list built next`. |
 | `lift expr list lambdas` | 181 | Lifts each expression of a list in turn; the counter and the lifted functions go from one to the next. Built in order with an accumulator: n expressions cost n steps. | |  |
-| `wilds` | 184 | `n` patterns `_`, in front of `acc`. | Tail call. A twin of `cover wilds` (cover.ridgun); kept by this move. |
+| `wilds` | 184 | `n` patterns `_`, in front of `acc`. | Tail call. A twin of `wild row` (cover.ridgun); kept by this move. |
 | `spread case` | 188 | One of the functions of the row `spread on tuple` of `parser.md` (Guards with `=>` and pattern alternatives). |  |
 | `finish spread alternatives` | 193 | One of the functions of the row `spread on tuple` of `parser.md` (Guards with `=>` and pattern alternatives); its call is `lifted call`. |  |
 | `lift spread alternatives` | 198 | One of the functions of the row `spread on tuple` of `parser.md` (Guards with `=>` and pattern alternatives). |  |

@@ -9,7 +9,7 @@ Names used in the rows:
 - "safety pair": `((KeyMap String Bool), [RAnalysisError])` = the set of the names moved by a send so far, the errors. Up to 1.1.50 the names were a list (ADR-0018 note of 1.1.51).
 - `mut_vars`: the set (`KeyMap String Bool`) of the names of the tensors a function may send, plus `"chan:" + name` for each channel or agent. Up to 1.1.50 a list asked with `list contains` (ADR-0018 note of 1.1.51).
 
-Entry points: `analyze program errors` (line 657, called by `typecheck with typedef env` in typecheck.ridgun), `infer all summaries` (271), `analyze rprogram` (676).
+Entry points: `analyze program errors` (line 657, called by `checked with typedef env` in typecheck.ridgun), `infer all summaries` (271), `analyze rprogram` (676).
 
 ## Cost Tier & 4-Tier Strategy Selection (lines 27-49)
 The order of the cost classes and the strategy for each.
