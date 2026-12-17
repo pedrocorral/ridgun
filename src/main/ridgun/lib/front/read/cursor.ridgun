@@ -24,11 +24,28 @@ import front.read.lexer
 type MarkRole = MEquals | MArrow | MComma | MBar | MBars | MColons | MColon | MDots | MRange | MStar | MRank | MPlus | MOperator
 
 -- `cur_toks`: the tokens from the one in hand on (no line breaks, no comments); `cur_at`: how many
--- were taken; `cur_last`: where the last one taken ends; `cur_groups`: the openers of the groups (`(`,
--- `[`, the code of a text) the tokens taken left open, the innermost first; `cur_diags`: the diagnostics, the last first;
+-- were taken; `cur_last`: where the last one taken ends; `cur_groups`: the groups the tokens taken
+-- left open; `cur_diags`: the diagnostics said;
 -- `cur_src`: the source (the spelling of a word is its bytes); `cur_roles`: the role of each mark row of
 -- the table of marks; `cur_file`: the file.
-type Cursor = cur_toks: [Token], cur_at: Int, cur_last: Int, cur_groups: [Token], cur_diags: [Diag], cur_src: String, cur_roles: KeyMap Int MarkRole, cur_file: File
+type Cursor = cur_toks: [Token], cur_at: Int, cur_last: Int, cur_groups: OpenGroups, cur_diags: Said, cur_src: String, cur_roles: KeyMap Int MarkRole, cur_file: File
+
+-- The openers of the groups open, the innermost first, as a chain: the parser reads a cursor it
+-- kept a second time, so what a cursor holds is shared, and a list shared is copied when it grows
+-- (a step for each opener under it); a chain shares its tail and grows in one step.
+type Openers = NoOpener | Opener Token Openers
+
+-- The diagnostics said, the last first, as a chain, shared by the cursors that hold it as the
+-- openers are.
+type SaidChain = NoneSaid | SaidOn Diag SaidChain
+
+-- The diagnostics said and how many: a rule asks how many were said inside it (`said count`).
+type Said = sd_chain: SaidChain, sd_count: Int
+
+-- The groups open (`(`, `[`, the code of a text): their openers and how many they are. Every token
+-- asks how many (`ends here`), so the count is kept with the openers by the one function that
+-- changes them, `groups with token`, and never counted again.
+type OpenGroups = og_openers: Openers, og_count: Int
 
 -- A node, and the place after it.
 type Parsed A = got: A, rest: Cursor
@@ -40,7 +57,7 @@ fn :: grammar marks => [(String, MarkRole)]
 
 -- A cursor at the first of the tokens `ts` of the source `src`, lexed with the marks `marks`.
 fn :: first cursor [Token] String [String] File => Cursor
-      first cursor ts src marks f =  Cursor ts 0 0 [] [] src (roles of marks 0 MapEmpty) f
+      first cursor ts src marks f =  Cursor ts 0 0 (OpenGroups NoOpener 0) (Said NoneSaid 0) src (roles of marks 0 MapEmpty) f
 
 fn :: roles of [String] Int (KeyMap Int MarkRole) => KeyMap Int MarkRole
       roles of [] _ m =  m
@@ -163,7 +180,7 @@ fn :: at end Cursor => Bool
 
 fn :: ends here Cursor TokKind => Bool
       ends here p k =
-        | is group closer k => (list len (cur_groups p)) > 0
+        | is group closer k => (og_count (cur_groups p)) > 0
         | otherwise => is end kind k
 
 -- The questions of nesting, each read from the nest of the kind (front/read/token, `nest of`).
@@ -194,29 +211,31 @@ fn :: take Cursor => Cursor
 -- The groups open after a token: its own after an opener; after a closer, those around the nearest
 -- group of its kind, so the groups left open inside that one close with it, and a closer of no
 -- open group of its kind closes none (FR-COMP-041 point 10, the groups around close as written).
-fn :: groups with token [Token] Token => [Token]
-      groups with token gs t =
-        | is group opener (tok_kind t) => [t] :: gs
-        | is group closer (tok_kind t) and has opener gs (tok_kind t) => past opener gs (tok_kind t)
-        | otherwise => gs
+fn :: groups with token OpenGroups Token => OpenGroups
+      groups with token (OpenGroups os n) t =
+        | is group opener (tok_kind t) => OpenGroups (Opener t os) (n + 1)
+        | is group closer (tok_kind t) and has opener os (tok_kind t) => past opener os (tok_kind t) (n - 1)
+        | otherwise => OpenGroups os n
 
-fn :: has opener [Token] TokKind => Bool
-      has opener [] _ =  False
-      has opener (o:os) k =  closes kind (tok_kind o) k or has opener os k
+fn :: has opener Openers TokKind => Bool
+      has opener NoOpener _ =  False
+      has opener (Opener o os) k =  closes kind (tok_kind o) k or has opener os k
 
-fn :: past opener [Token] TokKind => [Token]
-      past opener [] _ =  []
-      past opener (o:os) k =
-        | closes kind (tok_kind o) k => os
-        | otherwise => past opener os k
+-- The groups around the nearest one the closer `k` ends; `n`: how many are open without the one
+-- in hand.
+fn :: past opener Openers TokKind Int => OpenGroups
+      past opener NoOpener _ n =  OpenGroups NoOpener n
+      past opener (Opener o os) k n =
+        | closes kind (tok_kind o) k => OpenGroups os n
+        | otherwise => past opener os k (n - 1)
 
 fn :: noted Cursor Diag => Cursor
-      noted (Cursor toks at last groups ds src roles f) d =  Cursor toks at last groups ([d] :: ds) src roles f
+      noted (Cursor toks at last groups (Said ds n) src roles f) d =  Cursor toks at last groups (Said (SaidOn d ds) (n + 1)) src roles f
 
 -- How many diagnostics were said: a rule that finds its end missing after one was said inside it
 -- says nothing more (one fault, one diagnostic).
 fn :: said count Cursor => Int
-      said count p =  list len (cur_diags p)
+      said count p =  sd_count (cur_diags p)
 
 -- The diagnostic of a token that cannot start `what` where it stands, or of the end of the line or
 -- of the file there (FR-COMP-041 point 11).
@@ -231,8 +250,8 @@ fn :: after the end Cursor String => Diag
 -- could end, at its opener and naming what came (FR-COMP-041 point 10); of a part the layout made,
 -- or with no group open, the token in hand stands where `what` closes it.
 fn :: closer missing Cursor TokKind String => Diag
-      closer missing p k what =  (cur_groups p) ->
-        | (o:_) and is group closer k =>
+      closer missing p k what =  (og_openers (cur_groups p)) ->
+        | (Opener o _) and is group closer k =>
           came, hint = what came p
           error at ErrSyntax (tok_span o) "" ("the '" + (spelling p o) + "' is not closed: " + came + " before its '" + (closer spelling (tok_kind o)) + "'" + hint + " (FR-COMP-041 point 10)")
         | otherwise => said at p (lines end text p what ("' stands where " + what + " closes the group"))
@@ -287,8 +306,8 @@ fn :: recover Cursor String => Parsed Diag
 fn :: closer fault Cursor TokKind Diag => Parsed Diag
       closer fault p k d =
         | kept by modes k and only closes (cur_toks p) => Parsed d (skip level p 0)
-        | (list len (cur_groups p)) == 0 or not (is group closer k) => recover with p d
-        | otherwise => Parsed d (skip group (noted p d) (list len (cur_groups p)) 0)
+        | (og_count (cur_groups p)) == 0 or not (is group closer k) => recover with p d
+        | otherwise => Parsed d (skip group (noted p d) (og_count (cur_groups p)) 0)
 
 -- Past the closer of the group in hand, `n` the groups open in it, so that the groups around it
 -- close as written and say nothing more (FR-COMP-041 point 10); `depth` counts the parts the layout
@@ -297,7 +316,7 @@ fn :: closer fault Cursor TokKind Diag => Parsed Diag
 fn :: skip group Cursor Int Int => Cursor
       skip group p n depth =  (in hand p) ->
         | Nothing => p
-        | Some _ and (list len (cur_groups p)) < n => p
+        | Some _ and (og_count (cur_groups p)) < n => p
         | Some t and (nest of (tok_kind t)) == OpensPart => skip group (take p) n (depth + 1)
         | Some t and (nest of (tok_kind t)) == ClosesPart and depth == 0 => p
         | Some t and (nest of (tok_kind t)) == ClosesPart => skip group (take p) n (depth - 1)
@@ -319,7 +338,7 @@ fn :: skip level Cursor Int => Cursor
 fn :: skip by kind Cursor Int TokKind => Cursor
       skip by kind p depth k =
         | (is open kind k) => skip level (take p) (depth + 1)
-        | (is group closer k) and depth == 0 and (list len (cur_groups p)) == 0 => skip level (take p) depth
+        | (is group closer k) and depth == 0 and (og_count (cur_groups p)) == 0 => skip level (take p) depth
         | (is end kind k) and depth == 0 => p
         | (is end kind k) and k == TNext => skip level (take p) depth
         | (is end kind k) => skip level (take p) (depth - 1)
@@ -371,4 +390,9 @@ fn :: separated from (Parsed A) (Cursor => Bool) (Cursor => Parsed A) [A] => Par
 
 -- The diagnostics, in the order they were found.
 fn :: diagnostics of Cursor => [Diag]
-      diagnostics of p =  list reverse (cur_diags p)
+      diagnostics of p =  said list (sd_chain (cur_diags p)) []
+
+-- The chain, the last first, as a list, the first first.
+fn :: said list SaidChain [Diag] => [Diag]
+      said list NoneSaid acc =  acc
+      said list (SaidOn d rest) acc =  said list rest ([d] :: acc)

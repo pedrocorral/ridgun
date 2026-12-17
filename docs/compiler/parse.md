@@ -72,66 +72,71 @@ The state of the parser (04 stage 2): the tokens left, the end of the last token
 | Function | File | Line | What it does | Cost and notes |
 |---|---|---|---|---|
 | `MarkRole` | cursor.ridgun | 24 | The role of a mark in the grammar: the marks it reads by their place. Every other mark is an operator, which stage 4 applies. `MRank`: `^`, the rank of a shape form (1.1.68.101). |  |
-| `Cursor` | cursor.ridgun | 31 | `cur_toks`: the tokens from the one in hand on (no line breaks, no comments); `cur_at`: how many were taken; `cur_last`: where the last one taken ends; `cur_groups`: the openers of the groups (`(`, `[`, the code of a text) the tokens taken left open, the innermost first (1.1.68.129: a count, which could not say the opener of point 10); `cur_diags`: the diagnostics, the last first; `cur_src`: the source (the spelling of a word is its bytes); `cur_roles`: the role of each mark row of the table of marks; `cur_file`: the file. |  |
-| `Parsed` | cursor.ridgun | 34 | A node, and the place after it. |  |
-| `grammar marks` | cursor.ridgun | 38 | The roles of the marks, by their spelling: the one table the grammar reads (15 §1, a new operator is a mark row of the table of marks and nothing here). `^` writes the rank of a shape form (1.1.68.101). |  |
-| `first cursor` | cursor.ridgun | 42 | A cursor at the first of the tokens `ts` of the source `src`, lexed with the marks `marks`. |  |
-| `roles of` | cursor.ridgun | 45 | The role of each row of the table of marks given, from `grammar marks`. |  |
-| `role of spelling` | cursor.ridgun | 49 | The role of a spelling in the grammar table, `MOperator` for one the table does not name. |  |
-| `in hand` | cursor.ridgun | 58 | The token in hand; `Nothing` after the last. |  |
-| `hand is` | cursor.ridgun | 64 | The kind of the token in hand: True when there is one and `pick` says yes of its kind. |  |
-| `hand role` | cursor.ridgun | 70 | The role of the token in hand when it is a mark. |  |
-| `role of mark` | cursor.ridgun | 76 | The role of row k of the table of marks, for a mark already read (`SMark k`). | 1.1.68.104 |
-| `role of token` | cursor.ridgun | 79 | The role of a mark token; `Nothing` for any other token. |  |
-| `at mark` | cursor.ridgun | 84 | True when the token in hand is a mark of the role given. |  |
-| `at word` | cursor.ridgun | 91 | True when the token in hand is the word `w` (a keyword is a word the grammar asks for where it may stand, 15 §1). |  |
-| `next at mark` | cursor.ridgun | 97 | The same question of the token after the one in hand. |  |
-| `next at word` | cursor.ridgun | 102 | True when the token after the one in hand is the word given. |  |
-| `next is` | cursor.ridgun | 107 | True when the kind of the token after the one in hand passes the test given. |  |
-| `ahead is` | cursor.ridgun | 113 | The same question of the token `n` places after the one in hand. |  |
-| `kind ahead` | cursor.ridgun | 116 | The scan of `ahead is`. |  |
-| `next touches` | cursor.ridgun | 124 | True when the token after the one in hand starts where the one in hand ends: `e[i]` is an index, `e [i]` a list beside `e`. |  |
-| `spelling` | cursor.ridgun | 130 | The bytes of a token (the lexer reads them, 01 §9). |  |
-| `is the word` | cursor.ridgun | 134 | True when the token is the word `w`: the grammar asks for a keyword where it may stand. |  |
-| `stands for a type` | cursor.ridgun | 138 | True when the token is a name, or a word that is a name written with its module (`d.Config`). |  |
-| `hand text` | cursor.ridgun | 142 | The bytes of the token in hand; "" after the last. |  |
-| `hand span` | cursor.ridgun | 148 | Where the token in hand starts, as a span of no bytes; after the last, where the last one ends. |  |
-| `taken since` | cursor.ridgun | 154 | The span from `from` to the end of the last token taken. |  |
-| `at end` | cursor.ridgun | 159 | True at the end of a part the layout made, of a group that is open, or of the tokens: no rule goes on here. A closer of no open group ends nothing: it is a token that starts nothing. |  |
-| `ends here` | cursor.ridgun | 164 | True when a token of this kind ends the part in hand: a closer of a group only inside a group. |  |
-| `is end kind` | cursor.ridgun | 170 | The questions of nesting, each read from the nest of the kind (front/read/token, `nest of`). |  |
-| `is group closer` | cursor.ridgun | 179 | `)`, `]` and the end of the code of a text. |  |
-| `is group opener` | cursor.ridgun | 182 | `(`, `[` and the start of the code of a text. |  |
-| `take` | cursor.ridgun | 189 | The cursor after the token in hand. Each change takes the cursor apart once and makes it once (OPT-023, as the state of the lexer and of the layout). |  |
-| `groups with token` | cursor.ridgun | 197 | The groups open after a token: its own after an opener; after a closer, those around the nearest group of its kind (`past opener`), so the groups left open inside it close with it; a closer of no open group of its kind closes none. | 1.1.68.129 |
-| `has opener` | cursor.ridgun | 203 | A group of the kind of the closer `k` is open. | 1.1.68.129 |
-| `past opener` | cursor.ridgun | 207 | The groups around the nearest group the closer `k` ends. | 1.1.68.129 |
-| `noted` | cursor.ridgun | 213 | The cursor with one more diagnostic. |  |
-| `said count` | cursor.ridgun | 218 | How many diagnostics were said: a rule that finds its end missing after one was said inside it says nothing more (one fault, one diagnostic). |  |
-| `starts nothing` | cursor.ridgun | 223 | The diagnostic of a token that cannot start `what` where it stands, or of the end of the line or of the file there (FR-COMP-041 point 11). |  |
-| `after the end` | cursor.ridgun | 227 | The diagnostic of a token after the end of `what`: `what` ended before it. |  |
-| `closer missing` | cursor.ridgun | 233 | The diagnostic of the closer `k` missing before the token in hand: of a group, where the group could end, at its opener and naming what came (`what came`), as FR-COMP-041 point 10 writes it, `the '(' is not closed: '=' comes before its ')'`; of a part the layout made, or with no group open, the token in hand stands where `what` closes it. | 1.1.68.129 |
-| `what came` | cursor.ridgun | 242 | What comes where a group could end: the end of the line (a token the layout made, or the end of a file whose source ends with a line break, `source ends a line`), the end of the file, or a token; and, for the end of a line, why it ends the group there: a group goes on to the next line only where its expression does (the text of the old reader). | 1.1.68.129 |
-| `source ends a line` | cursor.ridgun | 249 | The source ends with a line break: its last line ends before the file does. | 1.1.68.129 |
-| `line ended` | cursor.ridgun | 253 | A token the layout made: the next line, the cut of a group, a part it opens or closes. | 1.1.68.129 |
-| `closer spelling` | cursor.ridgun | 257 | The closer of a group, by the kind of its opener. | 1.1.68.129 |
-| `said at` | cursor.ridgun | 262 | A syntax diagnostic at the token in hand, with the rule it applies (FR-COMP-041 point 11). |  |
-| `lines end text` | cursor.ridgun | 267 | `what is missing` at the end of the line or of the file; else the token in hand and `tail`. A token the layout made, the next line or a part it opens or closes, is the end of the line (1.1.68.129: a part opened after `=>` was named `''`). |  |
-| `only closes` | cursor.ridgun | 274 | True when the tokens left are only `TClose`: the file ends. |  |
-| `recover` | cursor.ridgun | 281 | One diagnostic at the token in hand, then on to the next place the layout made at the level in hand (`TNext` or `TClose`) or to the closer of the group in hand (04 stage 2): the diagnostic and the cursor there. The tokens of the parts and groups opened on the way are skipped whole. |  |
-| `closer fault` | cursor.ridgun | 287 | The fault of a missing closer. The lexer keeps the end of a text and of its code, and at the end of the file it says each one still open (`not closed`): there the parser notes no second diagnostic for the same fault, and the node holds the diagnostic. Any other is noted (`recover`). The closer of a group said, the reading goes on past the group's own closer (`skip group`, FR-COMP-041 point 10, 1.1.68.129). |  |
-| `skip group` | cursor.ridgun | 297 | Past the closer of the group in hand, so that the groups around it close as written and say nothing more; counting the parts the layout opened since, and, when the closer does not come, up to the close of a part opened around the group (only the end of the file closes one). | 1.1.68.129 |
-| `kept by modes` | cursor.ridgun | 307 | The closers the lexer keeps by its modes (FR-COMP-039): the end of a text and of its code. |  |
-| `recover with` | cursor.ridgun | 310 | A diagnostic noted, and the cursor moved past the rest of the part in hand (`skip level`). |  |
-| `skip level` | cursor.ridgun | 314 | Skip to the end of the level in hand: `depth` counts the parts and groups opened since. |  |
-| `skip by kind` | cursor.ridgun | 319 | One token of `skip level`: an opener goes one deeper, a closer one up, a stray closer is taken, an end at depth 0 stops. |  |
-| `is open kind` | cursor.ridgun | 328 | `TOpen` and the openers of groups. |  |
-| `expect` | cursor.ridgun | 341 | The token in hand is taken when `pick` says yes of it; else the diagnostic that `what` is missing, and on to the end of the level. True when it was taken. `before`: the diagnostics said when the rule that asks began; when one was said since, the token missing is its consequence and is not said again (one fault, one diagnostic). |  |
-| `many` | cursor.ridgun | 350 | Repetition (15 §3): `rule` while the token in hand can start it, the results in order. |  |
-| `many from` | cursor.ridgun | 353 | The loop of `many`. |  |
-| `separated` | cursor.ridgun | 361 | `rule` once, then again after each `sep` the token in hand is: `a, b, c`. |  |
-| `separated from` | cursor.ridgun | 364 | The loop of `separated`. A separator before a `TCut` ends the list there: a comma does not take the next line, and the closer of the group says it (1.1.68.129). |  |
-| `diagnostics of` | cursor.ridgun | 373 | The diagnostics, in the order they were found. |  |
+| `Cursor` | cursor.ridgun | 31 | `cur_toks`: the tokens from the one in hand on (no line breaks, no comments); `cur_at`: how many were taken; `cur_last`: where the last one taken ends; `cur_groups`: the groups the tokens taken left open (`OpenGroups`: up to 1.1.68.128 a count, which could not say the opener of point 10); `cur_diags`: the diagnostics said (`Said`); `cur_src`: the source (the spelling of a word is its bytes); `cur_roles`: the role of each mark row of the table of marks; `cur_file`: the file. |  |
+| `SaidChain` | cursor.ridgun | 40 | The diagnostics said, the last first, as a chain, shared by the cursors that hold it as the openers are. | 1.1.68.133 |
+| `Said` | cursor.ridgun | 43 | The diagnostics said and how many: a rule asks how many were said inside it (`said count`, 14 rules of the parser). Up to 1.1.68.132 a list, counted at each question and copied at each diagnostic, as the openers (`Openers`). | 1.1.68.133 |
+| `Openers` | cursor.ridgun | 36 | The openers of the groups open, the innermost first, as a chain. The parser reads a cursor it kept a second time, so what a cursor holds is shared, and a list shared is copied when it grows (`rg_list_concat` grows a list in its place only when nothing else holds it): 1.1.68.129 kept the openers as a list, and a call nested n deep cost n² steps. A chain shares its tail and grows in one step. | 1.1.68.133 |
+| `OpenGroups` | cursor.ridgun | 48 | The groups open (`(`, `[`, the code of a text): their openers (`Openers`) and how many they are. Every token asks how many (`ends here`), so the count is kept with the openers by `groups with token` and never counted again. | 1.1.68.133 |
+| `Parsed` | cursor.ridgun | 51 | A node, and the place after it. |  |
+| `grammar marks` | cursor.ridgun | 55 | The roles of the marks, by their spelling: the one table the grammar reads (15 §1, a new operator is a mark row of the table of marks and nothing here). `^` writes the rank of a shape form (1.1.68.101). |  |
+| `first cursor` | cursor.ridgun | 59 | A cursor at the first of the tokens `ts` of the source `src`, lexed with the marks `marks`. |  |
+| `roles of` | cursor.ridgun | 62 | The role of each row of the table of marks given, from `grammar marks`. |  |
+| `role of spelling` | cursor.ridgun | 66 | The role of a spelling in the grammar table, `MOperator` for one the table does not name. |  |
+| `in hand` | cursor.ridgun | 75 | The token in hand; `Nothing` after the last. |  |
+| `hand is` | cursor.ridgun | 81 | The kind of the token in hand: True when there is one and `pick` says yes of its kind. |  |
+| `hand role` | cursor.ridgun | 87 | The role of the token in hand when it is a mark. |  |
+| `role of mark` | cursor.ridgun | 93 | The role of row k of the table of marks, for a mark already read (`SMark k`). | 1.1.68.104 |
+| `role of token` | cursor.ridgun | 96 | The role of a mark token; `Nothing` for any other token. |  |
+| `at mark` | cursor.ridgun | 101 | True when the token in hand is a mark of the role given. |  |
+| `at word` | cursor.ridgun | 108 | True when the token in hand is the word `w` (a keyword is a word the grammar asks for where it may stand, 15 §1). |  |
+| `next at mark` | cursor.ridgun | 114 | The same question of the token after the one in hand. |  |
+| `next at word` | cursor.ridgun | 119 | True when the token after the one in hand is the word given. |  |
+| `next is` | cursor.ridgun | 124 | True when the kind of the token after the one in hand passes the test given. |  |
+| `ahead is` | cursor.ridgun | 130 | The same question of the token `n` places after the one in hand. |  |
+| `kind ahead` | cursor.ridgun | 133 | The scan of `ahead is`. |  |
+| `next touches` | cursor.ridgun | 141 | True when the token after the one in hand starts where the one in hand ends: `e[i]` is an index, `e [i]` a list beside `e`. |  |
+| `spelling` | cursor.ridgun | 147 | The bytes of a token (the lexer reads them, 01 §9). |  |
+| `is the word` | cursor.ridgun | 151 | True when the token is the word `w`: the grammar asks for a keyword where it may stand. |  |
+| `stands for a type` | cursor.ridgun | 155 | True when the token is a name, or a word that is a name written with its module (`d.Config`). |  |
+| `hand text` | cursor.ridgun | 159 | The bytes of the token in hand; "" after the last. |  |
+| `hand span` | cursor.ridgun | 165 | Where the token in hand starts, as a span of no bytes; after the last, where the last one ends. |  |
+| `taken since` | cursor.ridgun | 171 | The span from `from` to the end of the last token taken. |  |
+| `at end` | cursor.ridgun | 176 | True at the end of a part the layout made, of a group that is open, or of the tokens: no rule goes on here. A closer of no open group ends nothing: it is a token that starts nothing. |  |
+| `ends here` | cursor.ridgun | 181 | True when a token of this kind ends the part in hand: a closer of a group only inside a group. |  |
+| `is end kind` | cursor.ridgun | 187 | The questions of nesting, each read from the nest of the kind (front/read/token, `nest of`). |  |
+| `is group closer` | cursor.ridgun | 196 | `)`, `]` and the end of the code of a text. |  |
+| `is group opener` | cursor.ridgun | 199 | `(`, `[` and the start of the code of a text. |  |
+| `take` | cursor.ridgun | 206 | The cursor after the token in hand. Each change takes the cursor apart once and makes it once (OPT-023, as the state of the lexer and of the layout). |  |
+| `groups with token` | cursor.ridgun | 214 | The groups open after a token: its own after an opener; after a closer, those around the nearest group of its kind (`past opener`), so the groups left open inside it close with it; a closer of no open group of its kind closes none. | 1.1.68.133 |
+| `has opener` | cursor.ridgun | 220 | A group of the kind of the closer `k` is open. | 1.1.68.129 |
+| `past opener` | cursor.ridgun | 226 | The groups around the nearest group the closer `k` ends, with how many stay open. | 1.1.68.133 |
+| `noted` | cursor.ridgun | 232 | The cursor with one more diagnostic. | 1.1.68.133 |
+| `said count` | cursor.ridgun | 237 | How many diagnostics were said: a rule that finds its end missing after one was said inside it says nothing more (one fault, one diagnostic). | 1.1.68.133 |
+| `starts nothing` | cursor.ridgun | 242 | The diagnostic of a token that cannot start `what` where it stands, or of the end of the line or of the file there (FR-COMP-041 point 11). |  |
+| `after the end` | cursor.ridgun | 246 | The diagnostic of a token after the end of `what`: `what` ended before it. |  |
+| `closer missing` | cursor.ridgun | 252 | The diagnostic of the closer `k` missing before the token in hand: of a group, where the group could end, at its opener and naming what came (`what came`), as FR-COMP-041 point 10 writes it, `the '(' is not closed: '=' comes before its ')'`; of a part the layout made, or with no group open, the token in hand stands where `what` closes it. | 1.1.68.129 |
+| `what came` | cursor.ridgun | 261 | What comes where a group could end: the end of the line (a token the layout made, or the end of a file whose source ends with a line break, `source ends a line`), the end of the file, or a token; and, for the end of a line, why it ends the group there: a group goes on to the next line only where its expression does (the text of the old reader). | 1.1.68.129 |
+| `source ends a line` | cursor.ridgun | 268 | The source ends with a line break: its last line ends before the file does. | 1.1.68.129 |
+| `line ended` | cursor.ridgun | 272 | A token the layout made: the next line, the cut of a group, a part it opens or closes. | 1.1.68.129 |
+| `closer spelling` | cursor.ridgun | 276 | The closer of a group, by the kind of its opener. | 1.1.68.129 |
+| `said at` | cursor.ridgun | 281 | A syntax diagnostic at the token in hand, with the rule it applies (FR-COMP-041 point 11). |  |
+| `lines end text` | cursor.ridgun | 286 | `what is missing` at the end of the line or of the file; else the token in hand and `tail`. A token the layout made, the next line or a part it opens or closes, is the end of the line (1.1.68.129: a part opened after `=>` was named `''`). |  |
+| `only closes` | cursor.ridgun | 293 | True when the tokens left are only `TClose`: the file ends. |  |
+| `recover` | cursor.ridgun | 300 | One diagnostic at the token in hand, then on to the next place the layout made at the level in hand (`TNext` or `TClose`) or to the closer of the group in hand (04 stage 2): the diagnostic and the cursor there. The tokens of the parts and groups opened on the way are skipped whole. |  |
+| `closer fault` | cursor.ridgun | 306 | The fault of a missing closer. The lexer keeps the end of a text and of its code, and at the end of the file it says each one still open (`not closed`): there the parser notes no second diagnostic for the same fault, and the node holds the diagnostic. Any other is noted (`recover`). The closer of a group said, the reading goes on past the group's own closer (`skip group`, FR-COMP-041 point 10, 1.1.68.129). |  |
+| `skip group` | cursor.ridgun | 316 | Past the closer of the group in hand, so that the groups around it close as written and say nothing more; counting the parts the layout opened since, and, when the closer does not come, up to the close of a part opened around the group (only the end of the file closes one). | 1.1.68.129 |
+| `kept by modes` | cursor.ridgun | 326 | The closers the lexer keeps by its modes (FR-COMP-039): the end of a text and of its code. |  |
+| `recover with` | cursor.ridgun | 329 | A diagnostic noted, and the cursor moved past the rest of the part in hand (`skip level`). |  |
+| `skip level` | cursor.ridgun | 333 | Skip to the end of the level in hand: `depth` counts the parts and groups opened since. |  |
+| `skip by kind` | cursor.ridgun | 338 | One token of `skip level`: an opener goes one deeper, a closer one up, a stray closer is taken, an end at depth 0 stops. |  |
+| `is open kind` | cursor.ridgun | 347 | `TOpen` and the openers of groups. |  |
+| `expect` | cursor.ridgun | 360 | The token in hand is taken when `pick` says yes of it; else the diagnostic that `what` is missing, and on to the end of the level. True when it was taken. `before`: the diagnostics said when the rule that asks began; when one was said since, the token missing is its consequence and is not said again (one fault, one diagnostic). |  |
+| `many` | cursor.ridgun | 369 | Repetition (15 §3): `rule` while the token in hand can start it, the results in order. |  |
+| `many from` | cursor.ridgun | 372 | The loop of `many`. |  |
+| `separated` | cursor.ridgun | 380 | `rule` once, then again after each `sep` the token in hand is: `a, b, c`. |  |
+| `separated from` | cursor.ridgun | 383 | The loop of `separated`. A separator before a `TCut` ends the list there: a comma does not take the next line, and the closer of the group says it (1.1.68.129). |  |
+| `diagnostics of` | cursor.ridgun | 392 | The diagnostics, in the order they were found (`said list`). | 1.1.68.133 |
+| `said list` | cursor.ridgun | 396 | The chain, the last first, as a list, the first first. | 1.1.68.133 |
 
 ## parser.ridgun (859 lines)
 The rules of 04 stage 2: one function for each form of the grammar, chosen by the token in hand; the layout has made every nested part a `TOpen` … `TClose`, so no rule reads a column.

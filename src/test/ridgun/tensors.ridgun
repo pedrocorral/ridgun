@@ -7,8 +7,7 @@
 -- Creation
 v = Tensor [1, 2, 3]                    -- 1D vector, shape: (3)
 m = Tensor [[1, 2], [5, 3]]             -- 2D matrix, shape: (2, 2)
-t = Tensor [[[1, 2], [3, 4]],           -- 3D tensor, shape: (2, 2, 2)
-[[5, 6], [7, 8]]]
+t = Tensor [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]   -- 3D tensor, shape: (2, 2, 2)
 
 -- Indexing (chained or comma-separated)
 val = m[0][1]                            -- 2.0
