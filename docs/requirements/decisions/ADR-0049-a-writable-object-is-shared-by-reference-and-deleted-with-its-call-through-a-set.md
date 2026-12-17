@@ -12,9 +12,9 @@ affects:
 ---
 # ADR-0049 — A writable object is shared by reference and deleted with its call, through a set
 
-**An experimental design. It is NOT ready to be implemented.** It must be checked first, and
-nothing of it is built, in the compiler or anywhere else, until the owner says so. Its status
-stays `proposed` until then. No requirement changes because of this text.
+**An experimental design. It is NOT APPROVED and NOT ready to be implemented.** It must be
+checked first, and nothing of it is built, in the compiler or anywhere else, until the owner says
+so. Its status stays `proposed` until then. No requirement changes because of this text.
 
 It is a direction, not a decision. The rules of "The direction" are the owner's (2026-12-16).
 "What the analysis found" is the check of those rules case by case. The analysis is reasoning:
@@ -142,20 +142,60 @@ values, so waiting for the end of a call costs most with them.
 - **A function held as a value.** It is a holder of what it captured, like any other, and a
   function that leaves its call takes what it captured with it (open point 2).
 
+## The composition: the count and the set (the owner, 2026-12-17; NOT APPROVED)
+The count says when an object is freed. The set frees what a count cannot: the rings.
+1. **The count, as today.** FR-COMP-002 stays: no count is touched where the compiler sees the
+   flow (`RMM1`), and the holders are counted where it does not (`RMM2`). An object whose last
+   holder goes is freed at once. This is exact for every object that is not in a ring, the object
+   taken out of a long-lived one included (open point 4). For these objects it takes the place of
+   rule 2 of the direction.
+2. **Which objects can be in a ring.** Only an object whose type can reach itself through a place
+   that can be written: a `mut` field, or an element of a tensor. The compiler knows these types
+   when it builds the program.
+3. **The set of a call.** Each call keeps the set of the objects of such types that it defined
+   and that are not freed yet. An object that the count frees leaves the set.
+4. **When the call ends**, what is left in its set is held by nothing that lives on, so every
+   member is deleted, each once: these are the rings. A reference from a member to an object that
+   is not in the set takes one holder from that object, so every count stays exact.
+5. **An object of the set that leaves its call** passes to the set of the older call, with the
+   members it nests. How it passes is open point 2, and it is still open.
+
+What it costs, against today: nothing for a type that cannot be in a ring, whose objects are made
+and freed as they are now. For a type that can, one entry in a set when an object is made and one
+taken out when it is freed, and the deletion of the rings when the call ends.
+
+What it does to the open points:
+- 1 is answered: the set of the call says which objects are its own, and rule 4 of the direction
+  holds for the deletion of the rings. The count is in the object, as it is today.
+- 3 and 4 are answered by the count: the object is freed when its last holder goes.
+- 5 is as today: the last use where the flow is seen, the count where it is not.
+- 6 is answered: every value keeps its count, and only the types of point 2 have a set.
+- 2 stays open. The count gives one more way: when the call ends, a member with more holders
+  than the references that reach it from inside the set is held from outside; it stays, with
+  what it nests, and passes to the caller. An object returned through `k` calls is then looked at
+  `k` times, the cost FR-COMP-047 point 11 forbids, unless it is looked at once.
+
 ## What the analysis says
 - For a group of objects that lives and dies in one call the direction is complete, and it frees
   the rings that are lost today.
 - A long-lived call with a state changed in place accumulates nothing.
-- With `RMM1` kept (open point 5) and the bit of open point 4, no count of holders is needed for
-  objects. One case then keeps memory longer than today: an object that had two holders and is
-  taken out of a long-lived object. Only a count frees that one at once.
+- With the count and the set together, no case I examined is left unfreed, and none takes more
+  memory than today. The time is that of today except for the types that can be in a ring.
+- Point 4 of the composition rests on open point 2: if an object that leaves its call did not
+  pass to the older call, the end of the call would delete an object that is still held. This is
+  the first thing to check.
+
+## To check before it is approved
+1. Open point 2 with the count: one rule by which an object that leaves its call passes to the
+   older one, that costs no walk for each call it crosses, and under which point 4 never deletes
+   an object that is still held.
+2. The cost of the set of a call in a program that makes many objects of the types of point 2.
+3. The case of fact 2 (1 000 rings) with no block left, and the same rings stored in an object of
+   an older call, left alone.
 
 ## To decide (the owner)
-1. Open point 4: the bit, and the one case it leaves waits for its call; or a count.
-2. Open point 1: the set of each call, or a word in each object.
-3. Open point 2: where the flow depends on data, give the object to the older call, or join sets.
-4. Whether `Tensor[T * n] with v` stays a copy for each element, as an exception to rule 1.
-5. Open point 6: whether tensors follow this direction or stay as they are.
+1. Approve or not the composition, after the checks above.
+2. Whether `Tensor[T * n] with v` stays a copy for each element, as an exception to rule 1.
 
 ## Consequences, if it is checked and then accepted
 - FR-COMP-002: point 4 (what is counted), point 8 (rings are freed) and the place of `RMM3`.
