@@ -148,9 +148,8 @@ The diagnostics of a run as 02 point 2 asks: sorted by file and place and printe
 | Function | What it does | Notes |
 |---|---|---|
 | `source table` | The table of the files read: the number of each, its path, where its lines start. | Numbers from the one given, in order. |
-| `lines` | The lines of the diagnostics, sorted by file and place. | One sort (`sort by ints`) by `place key`. |
+| `lines` | The lines of the diagnostics, sorted by file and place. | One sort (`sort by ints`) by `place key` (common/span). |
 | `place keys` | The key of each diagnostic, in order. |  |
-| `place key` | The file of a span above every place of a source, then the place: one number. | A file is at most 4 GB. |
 | `lines of` | The lines of each diagnostic, in order. |  |
 | `any stops` | True when one of the diagnostics stops a run (`stops build`). |  |
 

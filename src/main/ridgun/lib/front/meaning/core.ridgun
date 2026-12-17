@@ -136,6 +136,19 @@ fn :: n field kids [NField] [NExpr] => [NExpr]
       n field kids [] acc =  list reverse acc
       n field kids ((NField _ v):fs) acc =  n field kids fs ([v] :: acc)
 
+-- The symbols the nodes name, by a call or as a value, in the order of the walk in depth that
+-- takes the children in the order they are evaluated; a name shared by several declarations names
+-- each. The calls of a function are this of its body (04, what the tools read).
+fn :: n named [NExpr] [Int] => [Int]
+      n named [] acc =  list reverse acc
+      n named ((NExpr _ _ (NCall c args)):es) acc =  n named (args :: es) (callee syms c acc)
+      n named ((NExpr _ _ (NRef c)):es) acc =  n named es (callee syms c acc)
+      n named (e:es) acc =  n named ((n kids e) :: es) acc
+
+fn :: callee syms Callee [Int] => [Int]
+      callee syms (CallOne s) acc =  [sym number s] :: acc
+      callee syms (CallAmong ss) acc =  ss fold (a s => [sym number s] :: a) acc
+
 fn :: n map kids NExpr (NExpr => NExpr) => NExpr
       n map kids (NExpr at id k) f =  NExpr at id (n map kind k f)
 

@@ -135,20 +135,8 @@ fn :: reached fns (KeyMap Int NFn) [Int] (KeyMap Int Bool) => KeyMap Int Bool
       reached fns table (k:ks) seen =
         | key map has seen k => reached fns table ks seen
         | otherwise => (key map find table k) ->
-          | Some f => reached fns table (callee syms [nfn_body f] ks) (key map put seen k True)
+          | Some f => reached fns table ((n named [nfn_body f] []) :: ks) (key map put seen k True)
           | Nothing => reached fns table ks seen
-
--- The symbols the nodes call or name, onto `acc`.
-fn :: callee syms [NExpr] [Int] => [Int]
-      callee syms [] acc =  acc
-      callee syms (e:es) acc =  (nx_is e) ->
-        | NCall c _ => callee syms ((n kids e) :: es) (callee nums c acc)
-        | NRef c => callee syms es (callee nums c acc)
-        | otherwise => callee syms ((n kids e) :: es) acc
-
-fn :: callee nums Callee [Int] => [Int]
-      callee nums (CallOne (Sym k)) acc =  [k] :: acc
-      callee nums (CallAmong ss) acc =  (ss map (s => sym number s)) :: acc
 
 fn :: old fns Old [NFn] [RFnDef] Lifted => [RFnDef] Lifted
       old fns _ [] acc lf =  (list reverse acc, lf)

@@ -27,12 +27,12 @@
 #     named as a function is not a call of it (since 1.1.37, FINDINGS E27);
 #   - the blocks read from S (since 1.1.68.59): the unit checks of src/test/ridgun/test
 #     structure.ridgun (the head, the tail, the comments above and below an item, a clause at the
-#     first column, the key of a name, the faults of `module ::`), built for LLVM and for the
+#     first column, the place of a signature, the faults of `module ::`), built for LLVM and for the
 #     x86-64 encoder; n lines of functions cut into blocks, n = 10 000, 20 000 and 40 000: the
 #     blocks grow by one step, the instructions and the peak as n (tests/runtime/growth.sh);
 #   - errors: a file that does not read is not ordered: its diagnostics and status 1.
 # Not covered here: the order of a file of another module than its program's (each file is
-# ordered with the calls of its program, `program calls`).
+# ordered with the calls of its program, which N gives by the places of the signatures, ASSUMPTIONS A40).
 # Run from the repository root:  sh tests/runtime/run-struct.sh     RIDGUNC=/path/to/ridgunc
 set -u
 ulimit -v 6000000

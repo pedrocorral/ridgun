@@ -13,8 +13,16 @@ import common.names
 import common.target
 import driver.timing
 import front.read.rtree.parser
+import common.compose
 import front.meaning.files
 import front.meaning.modules
+import front.meaning.declare
+import front.meaning.template
+import front.meaning.scope
+import front.meaning.sigs
+import front.meaning.core
+import front.meaning.compose
+import driver.adapters.a2
 import front.check.typecheck
 import middle.lower.compiler
 import middle.lower.native
@@ -53,6 +61,25 @@ fn :: home folder => String
 -- The program of the file at `path` on the disk (`load program`).
 fn :: load from disk String => [RgFile]
       load from disk path =  load program (disk world) path
+
+-- What stages 1 to 4 read of a program (04, 08 step 2): its files, the prelude first, the table of
+-- its symbols, their signatures and the functions of N.
+type ReadN = readn_files: [Loaded], readn_rows: Rows, readn_signed: Signed, readn_fns: [NFn]
+
+-- The program whose entry is `path`, with the text `text`, read by stages 1 to 4, with what each
+-- stage said.
+fn :: read by stages RgWorld String String => Out ReadN
+      read by stages w path text =
+        got = load sources w (prelude source) path text
+        r = rows of files (value got)
+        s = scopes of (value got) r
+        sd = signatures of r (value s) (type templates r)
+        fs = read program r (value s) (value sd)
+        Out (ReadN (value got) r (value sd) (value fs)) ((diags got) :: (rows_diags r) :: (diags s) :: (diags sd) :: (diags fs))
+
+-- The program N gives, written as the old tree by adapter A2 (08 step 2).
+fn :: adapted ReadN => RProgram
+      adapted n =  old program of (readn_rows n) (readn_signed n) (readn_fns n) (readn_files n)
 
 -- ── A program ─────────────────────────────────────────────────
 

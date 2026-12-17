@@ -6,7 +6,7 @@
 -- of the terminal is put back before the line is returned, so a command, and Ctrl-C during a
 -- command, see the terminal as it was. Otherwise the line is read byte by byte, as before.
 
-import str
+import borrowed
 
 -- What reading one line gave: a line, the end of the input (Ctrl-D on an empty line), or Ctrl-C.
 type LineRead = LineOk String | LineEnd | LineBreak

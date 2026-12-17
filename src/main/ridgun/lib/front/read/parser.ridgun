@@ -27,7 +27,7 @@ import front.read.surface
 import front.read.cursor
 
 -- What the token in hand starts at the level of the items.
-type ItemStart = SigStart SigKind | NoKindStart | ModuleStart | TypeStart | ImportStart | ExportStart | ClauseStart | BadStart
+type ItemStart = SigStart SigKind | RefusedKindStart String | ModuleStart | TypeStart | ImportStart | ExportStart | ClauseStart | BadStart
 
 -- What the token in hand starts inside a row: a literal and its value, a text, a word, a name, a
 -- mark of the row and its row in the table, a group, a list, a nested part, bytes that are no
@@ -81,7 +81,7 @@ fn :: left over Cursor => Cursor
 fn :: item Cursor => Parsed SItem
       item p =  (item start p) ->
         | SigStart k => signature item p k
-        | NoKindStart => unknown kind item p
+        | RefusedKindStart said => refused kind item p said
         | ModuleStart => module item p
         | TypeStart => type item p
         | ImportStart => import item p
@@ -89,8 +89,9 @@ fn :: item Cursor => Parsed SItem
         | ClauseStart => clause item p
         | BadStart => error item p "a declaration"
 
--- A word and `::` start a signature of the kind the word writes (`sig kinds`), but `module ::`; a word
--- that writes no kind is said (`unknown kind item`);
+-- The words before `::` start a signature of the kind one word writes (`sig kinds`), but `module ::`;
+-- words of a kind a version removed are said with what is written now (`removed kinds`), and any
+-- other words before `::` are said as no kind (`refused kind item`).
 -- `type` and the name of a type, after `opaque` or `expand` too, a type. Any other item is a clause
 -- when `=` comes before `=>` in its first row, and a signature written without its kind word when
 -- `=>` comes first; so `import line m = …` is a clause. An item with neither is an import after
@@ -99,14 +100,43 @@ fn :: item Cursor => Parsed SItem
 fn :: item start Cursor => ItemStart
       item start p =
         | at word p "module" and next at mark p MColons => ModuleStart
-        | hand is p (k => k == TWord) and next at mark p MColons => (sig kind of (hand text p)) ->
-          | Some k => SigStart k
-          | Nothing => NoKindStart
+        | otherwise => (words before colons p (cur_toks p) []) ->
+          | Some ws => kind start ws
+          | Nothing => row start p
+
+fn :: row start Cursor => ItemStart
+      row start p =
         | at word p "type" and next is p (k => k == TName) => TypeStart
         | (at word p "opaque" or at word p "expand") and next at word p "type" and ahead is p 2 (k => k == TName) => TypeStart
         | otherwise => (first ender (cur_toks p) p 0) ->
           | Some start => start
           | Nothing => unended start p
+
+-- The words a row starts with when `::` follows them (`fn ::`, `cpu op ::`); nothing when a token of
+-- another kind comes first.
+fn :: words before colons Cursor [Token] [String] => Maybe [String]
+      words before colons _ [] _ =  Nothing
+      words before colons p (t:ts) acc =
+        | (tok_kind t) == TWord => words before colons p ts ([spelling p t] :: acc)
+        | acc == [] => Nothing
+        | otherwise => colons after words (role of token p t) (list reverse acc)
+
+fn :: colons after words (Maybe MarkRole) [String] => Maybe [String]
+      colons after words (Some MColons) ws =  Some ws
+      colons after words _ _ =  Nothing
+
+-- What the words before `::` start: the signature of the kind one word writes; else what the reader
+-- says of them, a kind a version removed or no kind.
+fn :: kind start [String] => ItemStart
+      kind start ws =  (written kind ws) ->
+        | Some k => SigStart k
+        | Nothing => (removed said ws removed kinds) ->
+          | Some said => RefusedKindStart said
+          | Nothing => RefusedKindStart ("'" + (str join ws " ") + "' is no kind of signature: " + (kind words sig kinds []) + " stands before `::`")
+
+fn :: written kind [String] => Maybe SigKind
+      written kind (w:[]) =  sig kind of w
+      written kind _ =  Nothing
 
 -- An item whose first row has neither `=` nor `=>`.
 fn :: unended start Cursor => ItemStart
@@ -181,12 +211,12 @@ fn :: result types Cursor => Parsed [SType]
         | (got ts) == [] => Parsed [] (rest (recover with (rest ts) (starts nothing (rest ts) "a type")))
         | otherwise => ts
 
--- A word before `::` that writes no kind of signature (`fnn ::`): one diagnostic at the word, and the
--- item with the lines of its part is skipped.
-fn :: unknown kind item Cursor => Parsed SItem
-      unknown kind item p =
+-- Words before `::` that write no kind of signature (`fnn ::`, `agent ::`): one diagnostic at the
+-- first word, and the item with the lines of its part is skipped.
+fn :: refused kind item Cursor String => Parsed SItem
+      refused kind item p said =
         from = hand span p
-        r = recover with p (said at p ("'" + (hand text p) + "' is no kind of signature: " + (kind words sig kinds []) + " stands before `::`"))
+        r = recover with p (said at p said)
         Parsed (SItem (taken since (rest r) from) (SItemError (got r))) (rest r)
 
 -- The words of the kinds, as the diagnostic names them: "`fn`, `op`, `arch` or `idem`".

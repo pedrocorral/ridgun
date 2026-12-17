@@ -24,7 +24,7 @@ fn :: check Bool String => Int
         1
 
 fn :: block shown StructBlock => String
-      block shown (Moves key lines) =  "M " + key + ": " + (str join lines "/")
+      block shown (Moves place lines) =  "M @" + (int to str (place % 4294967296)) + ": " + (str join lines "/")
       block shown (Stays lines) =  "S: " + (str join lines "/")
 
 -- The head, each block and the tail, in that order, each on one line.
@@ -60,16 +60,16 @@ fn :: main => ()
 
 fn :: unit checks => ()
       unit checks =
-        e1 = same (cut of "-- head\n-- two\n\nfn :: a => Int\n      a =  1\n") ["head -- head/-- two", "M a: fn :: a => Int/      a =  1", "tail "] "a paragraph of comments and a blank line: the head"
-        e2 = same (cut of "-- about a\nfn :: a => Int\n      a =  1\n") ["head ", "M a: -- about a/fn :: a => Int/      a =  1", "tail "] "a comment with no blank line after it goes with the item below"
-        e3 = same (cut of "fn :: a => Int\n      a =  1\n      -- still a\n\n-- about b\nfn :: b => Int\n      b =  2\n") ["head ", "M a: fn :: a => Int/      a =  1/      -- still a", "M b: -- about b/fn :: b => Int/      b =  2", "tail "] "an indented comment is the item's above, a comment at the first column the one's below"
-        e4 = same (cut of "fn :: a => Int\n      a =  1\n\n-- end\n\n-- last\n") ["head ", "M a: fn :: a => Int/      a =  1", "tail -- end//-- last"] "the comments after the last item: the tail"
-        e5 = same (cut of "fn :: count [Int] => Int\ncount [] =  0\ncount (_:xs) =  1 + (count xs)\n") ["head ", "M count: fn :: count [Int] => Int/count [] =  0/count (_:xs) =  1 + (count xs)", "tail "] "clauses at the first column join their signature"
-        e6 = same (cut of "fn :: t => String\n      t =  \"a\nfn :: b => Int\"\n") ["head ", "M t: fn :: t => String/      t =  \"a/fn :: b => Int\"", "tail "] "a text over lines with `fn ::` in it stays whole"
-        e7 = same (cut of "import common.map\n\ntype Box = Box Int\n\nfn :: a => Int\n      a =  1\n") ["head ", "S: import common.map", "S: type Box = Box Int", "M a: fn :: a => Int/      a =  1", "tail "] "an import and a type stay"
-        e8 = same (cut of "op :: Int + Int => Int\n      a + b =  a\n\nfn :: fuse loop Int => Int\n      fuse loop n =  n\n") ["head ", "M +: op :: Int + Int => Int/      a + b =  a", "M fuse_loop: fn :: fuse loop Int => Int/      fuse loop n =  n", "tail "] "the key: the words and the marks of the name joined by `_`"
-        e13 = same (cut of "fn :: with_default and b Int => Int\n      with_default and b n =  n\n") ["head ", "M with__U__default_and_b: fn :: with_default and b Int => Int/      with_default and b n =  n", "tail "] "the key: a `_` written in a word is `__U__`"
-        e9 = same (cut of "fn :: a => Int\n      a =\n\n        1\n\n\n\nfn :: b => Int\n      b =  2\n") ["head ", "M a: fn :: a => Int/      a =//        1", "M b: fn :: b => Int/      b =  2", "tail "] "a blank line inside a block stays, the ones at its edge go"
+        e1 = same (cut of "-- head\n-- two\n\nfn :: a => Int\n      a =  1\n") ["head -- head/-- two", "M @16: fn :: a => Int/      a =  1", "tail "] "a paragraph of comments and a blank line: the head"
+        e2 = same (cut of "-- about a\nfn :: a => Int\n      a =  1\n") ["head ", "M @11: -- about a/fn :: a => Int/      a =  1", "tail "] "a comment with no blank line after it goes with the item below"
+        e3 = same (cut of "fn :: a => Int\n      a =  1\n      -- still a\n\n-- about b\nfn :: b => Int\n      b =  2\n") ["head ", "M @0: fn :: a => Int/      a =  1/      -- still a", "M @57: -- about b/fn :: b => Int/      b =  2", "tail "] "an indented comment is the item's above, a comment at the first column the one's below"
+        e4 = same (cut of "fn :: a => Int\n      a =  1\n\n-- end\n\n-- last\n") ["head ", "M @0: fn :: a => Int/      a =  1", "tail -- end//-- last"] "the comments after the last item: the tail"
+        e5 = same (cut of "fn :: count [Int] => Int\ncount [] =  0\ncount (_:xs) =  1 + (count xs)\n") ["head ", "M @0: fn :: count [Int] => Int/count [] =  0/count (_:xs) =  1 + (count xs)", "tail "] "clauses at the first column join their signature"
+        e6 = same (cut of "fn :: t => String\n      t =  \"a\nfn :: b => Int\"\n") ["head ", "M @0: fn :: t => String/      t =  \"a/fn :: b => Int\"", "tail "] "a text over lines with `fn ::` in it stays whole"
+        e7 = same (cut of "import common.map\n\ntype Box = Box Int\n\nfn :: a => Int\n      a =  1\n") ["head ", "S: import common.map", "S: type Box = Box Int", "M @39: fn :: a => Int/      a =  1", "tail "] "an import and a type stay"
+        e8 = same (cut of "op :: Int + Int => Int\n      a + b =  a\n\nfn :: fuse loop Int => Int\n      fuse loop n =  n\n") ["head ", "M @0: op :: Int + Int => Int/      a + b =  a", "M @41: fn :: fuse loop Int => Int/      fuse loop n =  n", "tail "] "the key: the words and the marks of the name joined by `_`"
+        e13 = same (cut of "fn :: with_default and b Int => Int\n      with_default and b n =  n\n") ["head ", "M @0: fn :: with_default and b Int => Int/      with_default and b n =  n", "tail "] "a function moves by the place of its signature, whatever its words (a `_` in a word, ASSUMPTIONS A40)"
+        e9 = same (cut of "fn :: a => Int\n      a =\n\n        1\n\n\n\nfn :: b => Int\n      b =  2\n") ["head ", "M @0: fn :: a => Int/      a =//        1", "M @39: fn :: b => Int/      b =  2", "tail "] "a blank line inside a block stays, the ones at its edge go"
         e10 = check ((faults of "fn :: a => Int\n      a =  1\n\nmodule :: m\n") == 1) "a module :: after a function is said"
         e11 = check ((faults of "module :: m\n\nmodule :: n\n\nfn :: a => Int\n      a =  1\n") == 1) "a second module :: is said"
         e12 = check ((faults of "-- m\nmodule :: m\n\nfn :: a => Int\n      a =  1\n") == 0) "one module :: above the functions is no fault"

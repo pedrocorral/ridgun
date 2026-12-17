@@ -11,26 +11,28 @@ N, the core tree (03 §5): `NFn`, `NExpr`, `NKind`, the patterns, and the walk o
 | `n axis kids` | 125 | The values of the axes of a tensor read or written, in order: one for `AxisAt`, the two ends of a range for a kept axis that has one, none for any other. | ASSUMPTIONS A100 |
 | `n bind values` | 131 | The values of the `||` lines. |  |
 | `n field kids` | 135 | The values of the fields. |  |
-| `n map kids` | 139 | The node with each child replaced by what the function gives of it; the number and the place kept. |  |
-| `n map kind` | 142 | The same, on the kind. |  |
-| `n map axis` | 170 | An axis with its values given to a function: the index, or the ends of a range; a letter as it is. | ASSUMPTIONS A100 |
-| `n map all` | 175 | The function on each node of a list. |  |
-| `n map arms` | 179 | The function on the condition and the result of each arm. |  |
-| `n map binds` | 184 | The function on the value of each `||` line. |  |
-| `n map fields` | 188 | The function on the value of each field. |  |
-| `function of clauses` | 197 | A function (04 stage 4; 10 §4): its parameters, and the arms of its clauses matched against them, its locals still known by their places. | The builder of 10 §3; it decides nothing. |
-| `number locals` | 209 | The locals of a function given dense numbers in the order the walk meets them, the parameters first, with their count and the place each number was bound at (`nfn_places`); its nodes numbered 0 to m - 1 in the order of the walk (10 §6). Nothing else changes. | The numbers the verifier of N asks for: dense locals inside the count, dense node numbers.; 1.1.68.106: the place of each local kept, so that what speaks of a local names it from the source (adapter A2; the messages of stage 5); before, a local set with `mut` lost the place of its word |
-| `number local` | 215 | The number of a local: the one it was given, or the next, with the place it had. | 1.1.68.106 |
-| `number all locals` | 220 | The numbers of a list of locals, in order. |   |
-| `number node` | 227 | A node: its number first, then its parts. |   |
-| `number kind` | 233 | The parts of a node in the order they are evaluated: a value before the pattern that binds it, a match its values then its arms; each kind named. |   |
-| `number nodes` | 320 | A list of nodes, in order. |   |
-| `number axes` | 326 | The axes of a read or a write, their values numbered in order (an index, the two ends of a range); a letter as it is. | ASSUMPTIONS A100 |
-| `number arms` | 338 | An arm: its patterns, its condition, its result. |   |
-| `number cond` | 346 | The condition of an arm, when it has one. |   |
-| `number binds` | 353 | A line of `||`: its value, then its pattern. |   |
-| `number fields` | 360 | The values of the fields. |   |
-| `number pats` | 366 | A list of patterns, in order. |   |
-| `number pat` | 372 | A pattern: the locals it binds, its parts; each kind named. |   |
+| `n named` | 142 | The symbols the nodes name, by a call or as a value, in the order of the walk in depth that takes the children in the order they are evaluated; a name shared by several declarations names each. It treats its two cases and ends with the walk (`n kids`, 03 §9). | 1.1.68.155: one home for what a body names: `struct` (ASSUMPTIONS A40) and A2 (`reached fns`) read it. |
+| `callee syms` | 148 | The symbols of a callee, onto a list. | 1.1.68.155 |
+| `n map kids` | 152 | The node with each child replaced by what the function gives of it; the number and the place kept. |  |
+| `n map kind` | 155 | The same, on the kind. |  |
+| `n map axis` | 183 | An axis with its values given to a function: the index, or the ends of a range; a letter as it is. | ASSUMPTIONS A100 |
+| `n map all` | 188 | The function on each node of a list. |  |
+| `n map arms` | 192 | The function on the condition and the result of each arm. |  |
+| `n map binds` | 197 | The function on the value of each `||` line. |  |
+| `n map fields` | 201 | The function on the value of each field. |  |
+| `function of clauses` | 210 | A function (04 stage 4; 10 §4): its parameters, and the arms of its clauses matched against them, its locals still known by their places. | The builder of 10 §3; it decides nothing. |
+| `number locals` | 222 | The locals of a function given dense numbers in the order the walk meets them, the parameters first, with their count and the place each number was bound at (`nfn_places`); its nodes numbered 0 to m - 1 in the order of the walk (10 §6). Nothing else changes. | The numbers the verifier of N asks for: dense locals inside the count, dense node numbers.; 1.1.68.106: the place of each local kept, so that what speaks of a local names it from the source (adapter A2; the messages of stage 5); before, a local set with `mut` lost the place of its word |
+| `number local` | 228 | The number of a local: the one it was given, or the next, with the place it had. | 1.1.68.106 |
+| `number all locals` | 233 | The numbers of a list of locals, in order. |   |
+| `number node` | 240 | A node: its number first, then its parts. |   |
+| `number kind` | 246 | The parts of a node in the order they are evaluated: a value before the pattern that binds it, a match its values then its arms; each kind named. |   |
+| `number nodes` | 333 | A list of nodes, in order. |   |
+| `number axes` | 339 | The axes of a read or a write, their values numbered in order (an index, the two ends of a range); a letter as it is. | ASSUMPTIONS A100 |
+| `number arms` | 351 | An arm: its patterns, its condition, its result. |   |
+| `number cond` | 359 | The condition of an arm, when it has one. |   |
+| `number binds` | 366 | A line of `||`: its value, then its pattern. |   |
+| `number fields` | 373 | The values of the fields. |   |
+| `number pats` | 379 | A list of patterns, in order. |   |
+| `number pat` | 385 | A pattern: the locals it binds, its parts; each kind named. |   |
 
 Tests: src/test/ridgun/test core.ridgun (kids checks), tests/runtime/run-core.sh.

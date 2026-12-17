@@ -27,9 +27,6 @@ fn :: place keys [Diag] [Int] => [Int]
       place keys [] acc =  list reverse acc
       place keys (d:ds) acc =  place keys ds ([place key (diag_span d)] :: acc)
 
-fn :: place key Span => Int
-      place key (Span (File n) from _) =  (n * 4294967296) + from
-
 fn :: lines of (KeyMap Int SourceText) [Diag] [String] => [String]
       lines of _ [] acc =  acc
       lines of files (d:ds) acc =  lines of files ds (acc :: (diag.lines files d))

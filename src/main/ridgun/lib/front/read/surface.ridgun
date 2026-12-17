@@ -37,6 +37,18 @@ type SigKind = KindFn | KindOp | KindArch | KindIdem | KindNone
 fn :: sig kinds => [(SigKind, String)]
       sig kinds =  [(KindFn, "fn"), (KindOp, "op"), (KindArch, "arch"), (KindIdem, "idem")]
 
+-- The kinds of item a version took out of the language: the words written before `::`, and what the
+-- reader says after them, with what is written now. The words stay known so that the reader says so.
+fn :: removed kinds => [([String], String)]
+      removed kinds =  [(["agent"], "was removed in 1.0.54: write the agent as the body of a function without arguments declared with 'idem ::', as in 'idem :: audit => SinkAgent Int [Int]' (FR-COMP-035 point 6)"), (["hardware"], "was removed in 1.0.52: write each address as a function that gives a number, as in 'fn :: uart0 => Int'"), (["cpu", "op"], "is 'arch ::' from 1.0.52, and from 1.0.53 a variant is written 'on x64' and an instruction 'cpu aesenc', without quotes (ADR-0017)"), (["global"], "was removed in 0.9.18: a program writes explicit parameters, and an agent for state of its own (FR-COMP-009 point 5)"), (["context"], "is not in the language: a program writes explicit parameters (FR-COMP-009 point 5)"), (["shared"], "is not in the language: a program writes explicit parameters, and an agent for state of its own (FR-COMP-009 point 5)")]
+
+-- What the reader says of the words of a removed kind, nothing for words no version removed.
+fn :: removed said [String] [([String], String)] => Maybe String
+      removed said _ [] =  Nothing
+      removed said ws ((rs, said):rest) =
+        | rs == ws => Some ("'" + (str join ws " ") + " ::' " + said)
+        | otherwise => removed said ws rest
+
 -- The kind a word before `::` writes, nothing for a word that writes none.
 fn :: sig kind of String => Maybe SigKind
       sig kind of w =  kind spelled w sig kinds
