@@ -36,7 +36,10 @@
 # declares (`ctor shared`): where no type of the program has it, compared by its word; and the
 # name the old reading gives a tensor of a shape pattern that has none, spelled from
 # the word written for its elements (`_tp_Byte`), where N keeps one symbol for `Byte` and `U8`: a
-# name no source writes, so both trees take it as one name; and the blank lines that end a tree, which
+# name no source writes, so both trees take it as one name; and the numbers of the lambdas made
+# functions (`__rg_lambda_N`), names no source writes, which the old reader also gave to the lambdas
+# of the library functions it kept by a word of the program: each tree numbers them again in the
+# order they first stand, and no function is reached through one; and the blank lines that end a tree, which
 # belong to no function (the last function of the old tree may be one taken out). Prints one line per
 # class with its count,
 # then each source that differs with its first differing line.
@@ -51,6 +54,7 @@ CHAIN = '(form chain '
 NAME_APPLIED = re.compile(r'\(form chain ([^\s()"\']+)(?=[ )])')
 OLD_ERROR = re.compile(r'\(error [a-z]+ \S+:\d+:\d+ ')
 HIDDEN_TENSOR = re.compile(r'__U__tp__U__[A-Za-z0-9]+')
+LAMBDA_NUMBER = re.compile(r'__rg_lambda_(\d+)(?!\d)')
 EXPECTS_REFUSAL = '-- expect-build-error:'
 
 
@@ -199,7 +203,7 @@ def functions(lines):
 def unreached_dropped(old, new):
     """The old tree without the functions it keeps that the new tree does not give and that no
     function both trees give reaches, by its calls, through any number of functions."""
-    new_names = {name for name, _ in functions(new) if name}
+    new_names = {name for name, _ in functions(new) if name and not LAMBDA.match(name)}
     parts = functions(old)
     bodies = {name: '\n'.join(body) for name, body in parts if name}
     reached = {name for name in bodies if name in new_names}
@@ -211,6 +215,15 @@ def unreached_dropped(old, new):
                 reached.add(name)
                 todo.append(name)
     return [line for name, body in parts if name is None or name in reached for line in body]
+
+
+def lambdas_renumbered(lines):
+    """The lines with the lambdas made functions numbered in the order they first stand."""
+    seen = {}
+
+    def number(m):
+        return '__rg_lambda_' + str(seen.setdefault(m.group(1), len(seen)))
+    return [LAMBDA_NUMBER.sub(number, line) for line in lines]
 
 
 def blank_ended(lines):
@@ -242,6 +255,7 @@ def main():
         ctors = program_ctors(kept) | program_ctors(new)
         a = [ctor_worded(lines_tupled(HIDDEN_TENSOR.sub('__U__tp__', name_called(lambda_called(GROUPED_OPTION.sub('(Maybe ', line))))), ctors) for line in kept]
         b = [ctor_worded(lines_tupled(HIDDEN_TENSOR.sub('__U__tp__', name_called(line))), ctors) for line in new]
+        a, b = lambdas_renumbered(a), lambdas_renumbered(b)
         if blank_ended(a) == blank_ended(b):
             counts['same'] += 1
         else:

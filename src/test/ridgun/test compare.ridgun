@@ -1,5 +1,5 @@
 -- @tests TS-COMP-066
--- aspect: result, context
+-- aspect: result, context, neighbours, errors
 -- Adapter A2 (driver/adapters/a2) and the comparison run of 08. With no argument, the golden checks:
 -- each source read by the old reader (`graph program placed`, the tree the checker takes) and by
 -- stage 4 given to A2 prints the same old tree (driver/adapters/oldtree): the cases of a function
@@ -264,5 +264,9 @@ fn :: golden => Int
         fj = same text (tree text (graph program placed (load program (one file "fn :: main => ()\n      main =  echo \"a\\nb\"\n") "main.ridgun"))) "fn main () => ()\n  case () = (echo \"a\\nb\")\n" "the line break of a text is written as a backslash and n"
         fk = both ways "fn :: add Int Int => Int\n      add s m =  s + m\nfn :: big add Int Int => Int\n      big add s m =  s * m\nfn :: main => ()\n      main =\n        a = agent big add 1\n        b = agent sink add 0, mailbox 4 block, drain 10\n        c = agent (add)\n        stop a\n        stop b\n        stop c\n" "the agent form: the step the longest name written whole, a sink with its options, a step with no state"
         fl = both ways "fn :: keep Int Int => Int Int\n      keep s m =  (s + m, s)\nfn :: main => ()\n      main =\n        a = agent keep 0\n        echo (ask a 5)\n        echo (ask a 1 2)\n        stop a\n" "`ask <agent> <msg...>`: the operation with the message first, one value or the tuple of several"
+        fp = both ways "idem :: score Int => Int\n      score n =  (n, n + 1) ->\n        | (a_b, c) => a_b + ([c] map (x => x * 2) -> list len)\nfn :: main => ()\n      main =\n        top_k, low = (score 2, 3)\n        echo top_k low\n" "an idem function beside a match of a tuple with a lambda among its values and the names of a tuple"
+        fq = both ways "fn :: main => ()\n      main =\n        a_b, c = (1, 2, 3)\n        echo a_b c\n" "names of a tuple of another size: both trees give the checker the same count it says the fault with"
+        fn = both ways "idem :: twice Int => Int\n      twice x =  x + x\nfn :: main => ()\n      main =  echo (twice 2)\n" "an `idem ::` function is followed by its marker, as the old parser writes it"
+        fo = both ways "fn :: main => ()\n      main =\n        next_ty, rest = (1, 2)\n        echo next_ty rest\n" "the value given to the names of a tuple is named by its first name as written"
         fm = both ways "fn :: total out => Int\n      total out =  42\nfn :: main => ()\n      main =\n        s = \"local\"\n        \"text\" out\n        s out\n        echo (total out)\n" "`out` after a value is the old `EOut`; a name that ends with `out` is the name"
-        a + b + c + d + e + f + g + h + i + j + k + l + m + n + o + q + r + s + t + u + v + w + x + y + z + fa + fb + fc + fd + fe + ff + fg + fh + fi + fj + fk + fl + fm
+        a + b + c + d + e + f + g + h + i + j + k + l + m + n + o + q + r + s + t + u + v + w + x + y + z + fa + fb + fc + fd + fe + ff + fg + fh + fi + fj + fk + fl + fm + fn + fo + fp + fq

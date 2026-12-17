@@ -67,7 +67,7 @@ fn :: old program of Rows Signed [NFn] [Loaded] => RProgram
             groups = kept fold (acc f => key map put acc (fn file f) ([f] :: (fns of file acc (fn file f)))) MapEmpty
             defs, lf = old fns o (fns by file (list reverse order) groups []) [] (Lifted [] 0)
             all = defs :: (list reverse (lifted_fns lf))
-            tys = old types o (rows_next r)
+            tys = old types o (rows_next r) order
             arities = (collect fn arities all MapEmpty) :: (collect type arities tys)
             Program (fuse late fns (norm fndef list all (arity map of arities MapEmpty))) tys [] []
           | Nothing => Program [] [] [] [Fault ErrSyntax "" "internal error of adapter A2: the walk of the graph of files broke its rule"]
@@ -154,7 +154,15 @@ fn :: old fns Old [NFn] [RFnDef] Lifted => [RFnDef] Lifted
       old fns _ [] acc lf =  (list reverse acc, lf)
       old fns o (f:fs) acc lf =
         d, lf1 = old fn o f lf
-        old fns o fs ([d] :: acc) lf1
+        old fns o fs ((idem marked o (nfn_sym f) d) :: acc) lf1
+
+-- A function and what the old tree writes after it, the last first: an `idem ::` function is
+-- followed by its marker, `f_idemmark_v0 => Int` of value 0 (FR-COMP-035, the old parser's
+-- `expand idem decl`); any other function stands alone.
+fn :: idem marked Old Sym RFnDef => [RFnDef]
+      idem marked o s d =  (decl at (old_rows o) s) ->
+        | Some held and attr_idem (decl_attrs held) => [FnDef (part name (old fn name o s) PartIdemMarker) [] TyInt [FnCase [] [] (EInt 0)], d]
+        | otherwise => [d]
 
 -- A function: its name, the types of its signature, a case for each arm of the match of its
 -- parameters.
@@ -507,10 +515,19 @@ fn :: var name (KeyMap Int String) Int => String
 
 -- The types of the program's own files, in the order of their rows: the constructors of each, a
 -- record its fields.
-fn :: old types Old Int => [RTypeDef]
-      old types o n =
+-- The types of the program's files, the files in the order of their functions (`ordered files`),
+-- the types of a file in the order of the rows.
+fn :: old types Old Int [Int] => [RTypeDef]
+      old types o n order =
         parts = owned parts o 0 n MapEmpty
-        own types o parts 0 n []
+        filed = own types o parts 0 n []
+        order fold (acc k => acc :: ((filed filter (p => pair file p == k)) map (p => pair def p))) []
+
+fn :: pair file (Int, RTypeDef) => Int
+      pair file (k, _) =  k
+
+fn :: pair def (Int, RTypeDef) => RTypeDef
+      pair def (_, t) =  t
 
 -- The parts of each type, its constructors and fields, by the number of the type, the last first:
 -- each part where 3d found its owner (the type of its declaration, or the type `expand type` names).
@@ -527,12 +544,12 @@ fn :: parts so far (KeyMap Int [Sym]) Int => [Sym]
         | Some ps => ps
         | Nothing => []
 
--- The types of the program's files, each with its parts in the order of the rows.
-fn :: own types Old (KeyMap Int [Sym]) Int Int [RTypeDef] => [RTypeDef]
+-- The types of the program's files, each with its file and its parts in the order of the rows.
+fn :: own types Old (KeyMap Int [Sym]) Int Int [(Int, RTypeDef)] => [(Int, RTypeDef)]
       own types o parts k n acc =
         | k >= n => list reverse acc
         | otherwise => (decl at (old_rows o) (Sym k)) ->
-          | Some d and (decl_kind d) == IsType and own decl o d => own types o parts (k + 1) n ([old typedef o (Sym k) d (list reverse (parts so far parts k))] :: acc)
+          | Some d and (decl_kind d) == IsType and own decl o d => own types o parts (k + 1) n ([(file number (span_file (decl_span d)), old typedef o (Sym k) d (list reverse (parts so far parts k)))] :: acc)
           | otherwise => own types o parts (k + 1) n acc
 
 fn :: own decl Old Decl => Bool
@@ -1125,7 +1142,7 @@ fn :: old block Old Here NExpr [RStmt] Lifted => RExpr Lifted
           old block o h after (ss :: [StmtMut t (EForm (FTupleTaken (list len ps)) [x])] :: acc) lf2
         | NLet (NPat _ (PTuple ps)) v rest =>
           x, lf1 = old expr o h v lf
-          t = ":tup-" + (tuple name h ps)
+          t = ":tup-" + (tuple name o h ps)
           old block o h rest ((tuple items h t ps 0 []) :: [StmtMut t (EForm (FTupleTaken (list len ps)) [x])] :: acc) lf1
         | NLet _ v rest =>
           x, lf1 = old expr o h v lf
@@ -1168,9 +1185,14 @@ fn :: unit node NExpr => Bool
 
 -- The value given to the names of a tuple is held by `:tup-` and the first name; each name its item,
 -- the last first; `_` takes none.
-fn :: tuple name Here [NPat] => String
-      tuple name h (p:_) =  bind name h p
-      tuple name _ [] =  "_"
+-- The first name of a tuple as it is written: the old reader names the value given to the names
+-- before it spells them (`finish tup destructure`: `:tup-next_ty`).
+fn :: tuple name Old Here [NPat] => String
+      tuple name o h ((NPat at (PBind l)):_) =  (key map find (old_texts o) (file number (span_file at))) ->
+        | Some text => str slice text (span_from at) (span_to at)
+        | Nothing => bind name h (NPat at (PBind l))
+      tuple name _ h (p:_) =  bind name h p
+      tuple name _ _ [] =  "_"
 
 fn :: tuple items Here String [NPat] Int [RStmt] => [RStmt]
       tuple items _ _ [] _ acc =  acc
