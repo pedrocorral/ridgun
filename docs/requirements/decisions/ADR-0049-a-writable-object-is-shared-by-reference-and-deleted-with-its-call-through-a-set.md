@@ -97,28 +97,30 @@ and puts it in its parameter `g`). When `fill` ends, `g` still holds `c`, so by 
 what the call still names never reaches `c1`. With the set of the call (open point 1, first way)
 `c1` is deleted when the call ends. In both cases it keeps its memory until then.
 
-### Open point 4: a call that does not end. This is the one that decides
-An agent with a state handles messages for hours; a server keeps a table in `main`. Objects that
-passed to that call (open point 2) are deleted only when it ends. Every object once stored and
-later replaced stays, so the memory grows with the number of messages handled. Today a count
-frees each of them when it is replaced. For these programs the direction, alone and as written,
-takes more memory than the installed compiler, without a bound.
+### Open point 4: an object taken out of a long-lived object
+A state that is changed in place accumulates nothing: `s.total = n` overwrites, and no object is
+made. What a handler makes and does not store dies with the call of the handler. A state that is
+a value with no `mut` field, built again for each message, is not an object: it stays under
+FR-COMP-002 as today (open point 6). A program that stores more data holds more memory because
+it asks for it. So a server with a state does not grow by this direction. (A first text of this
+point, of 2026-12-17, said that it does. That was wrong: it took a state built again for each
+message as if it were made of objects.)
 
-To delete an object before its call ends, something must say that no other holder is left. I know
-three ways and no fourth; this is the limit of what I could find, not a proof that there is none:
-- a proof when the program is built (what `RMM1` does where it sees the flow);
-- a count of the holders;
-- a walk of everything that is still alive, which is a tracing collector.
+One case is left. A field of a long-lived object is given another object, or an object is taken
+out of a table that lives long (a session that ends). The object taken out has lost that holder.
+By rule 5 it is deleted then, if it has no other holder. Three ways to know that:
+- **A proof when the program is built.** The object was made and stored once, and its reference
+  went nowhere else. It is what `RMM1` does, taken from names to fields and elements.
+- **One bit in the object: "it has had a second holder".** It is set the first time the object
+  gets one and is never cleared. An object that never had a second holder is deleted at once when
+  it is taken out, with what it nests under the same rule. One that had waits for the end of its
+  call, where the set deletes it, rings included (an object in a ring always has the bit). It is
+  not a count: nothing is added or taken away as holders come and go. I recall it as a published
+  technique (reference counting with one bit); from memory, not read again.
+- **A count of the holders**, as today. It is exact.
 
-Two ways to put the direction together with what exists:
-1. **The direction and `RMM1`, no count.** An object with one known holder is deleted at its last
-   use; every other object waits for its call. A program with shared objects in a long-lived call
-   grows as said above.
-2. **The direction, `RMM1`, and a count only for the objects that passed to an older call.** An
-   object that never leaves its call has no count and dies by the set, rings included; these are
-   most objects. An object that passed is counted as today, and freed when its last holder goes.
-   A ring among objects that passed stays until that call ends; today it stays until the program
-   ends. This is better than today in every case, and it keeps a count for those objects.
+What the bit leaves: an object that had two holders at some time (a session kept in two tables)
+and is taken out of both in a call that does not end keeps its memory until that call ends.
 
 ### Open point 5: deleting before the call ends
 FR-COMP-002 point 2 frees a value right after its last use, and FR-COMP-047 point 13 requires a
@@ -143,15 +145,13 @@ values, so waiting for the end of a call costs most with them.
 ## What the analysis says
 - For a group of objects that lives and dies in one call the direction is complete, and it frees
   the rings that are lost today.
-- It can be the only way to delete objects only if open point 4 has an answer with no count. I do
-  not have one.
-- With `RMM1` kept (open point 5) and the count kept for the objects that pass to an older call
-  (open point 4, second way), no case I examined is worse than today and the rings inside a call
-  are freed. My recommendation is that one. Its price is that the usual counting does not go
-  away: it shrinks to the objects that leave their call.
+- A long-lived call with a state changed in place accumulates nothing.
+- With `RMM1` kept (open point 5) and the bit of open point 4, no count of holders is needed for
+  objects. One case then keeps memory longer than today: an object that had two holders and is
+  taken out of a long-lived object. Only a count frees that one at once.
 
 ## To decide (the owner)
-1. Open point 4: no count, and long-lived calls grow; or a count for the objects that pass.
+1. Open point 4: the bit, and the one case it leaves waits for its call; or a count.
 2. Open point 1: the set of each call, or a word in each object.
 3. Open point 2: where the flow depends on data, give the object to the older call, or join sets.
 4. Whether `Tensor[T * n] with v` stays a copy for each element, as an exception to rule 1.
