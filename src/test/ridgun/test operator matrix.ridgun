@@ -401,9 +401,7 @@ fn :: matrix row Int => String
 fn :: resolve ridgunc bin => String
       resolve ridgunc bin =
         | (sys getenv "RIDGUNC") != "" => sys getenv "RIDGUNC"
-        | is file "target/ridgunc_candidate" => (sys getcwd) + "/target/ridgunc_candidate"
-        | is file "target/ridgunc"           => (sys getcwd) + "/target/ridgunc"
-        | otherwise                         => (sys getcwd) + "/bin/ridgunc"
+        | otherwise => (sys getcwd) + "/bin/ridgunc"
 
 -- The lines that give a (which 0) or b (which 1) a value of the type.
 fn :: value lines String String Int => String

@@ -258,7 +258,7 @@ fn :: closer missing Cursor TokKind String => Diag
 
 -- What comes where a group could end, and why the end of a line ends it there: a group goes on to
 -- the next line only where its expression does (the layout, rule 5).
-fn :: what came Cursor => (String, String)
+fn :: what came Cursor => String String
       what came p =
         | only closes (cur_toks p) and not (source ends a line p) => ("the file ends", "")
         | only closes (cur_toks p) or hand is p (k => line ended k) => ("the line ends", ": a group goes on to the next line only where its expression does, and a comma does not take the next line")

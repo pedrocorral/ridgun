@@ -12,7 +12,9 @@
 #             map from a name to a value), test operator matrix (each operator on each type, on
 #             both back ends), test strings (the builtins of texts), test wasm (the writer of a
 #             WebAssembly module, from its bytes), test wasm backend (programs built for wasm32,
-#             validated and run through wasm2c, and the builtins the target refuses);
+#             validated and run through wasm2c, and the builtins the target refuses), test list
+#             rebuild (a clause that puts back the list it took apart gives the matched list, and
+#             one that builds another list, or binds a name of the pattern again, keeps `::`);
 #   targets:  each built for LLVM (x86_64-linux) and for the x86-64 encoder (x86_64-elf).
 # Each runs from the root of the repository (test wasm backend runs tests/wasm/run-wasm.sh and
 # writes under target/, which git ignores) with RIDGUNC naming the compiler under test, which test
@@ -38,6 +40,7 @@ test basics	=== All basic tests passed ===
 test names	[PASS] test names
 test operator matrix	=== operator matrix: 373 rows hold on both backends ===
 test strings	=== All string tests passed ===
+test list rebuild	[PASS] test list rebuild
 test wasm	test wasm: done
 test wasm backend	test wasm backend: done
 TABLE

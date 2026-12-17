@@ -338,7 +338,7 @@ fn :: list items NExpr => Maybe [NExpr]
       list items (NExpr _ _ (NList vs)) =  Some vs
       list items _ =  Nothing
 
-fn :: shape levels [NExpr] [Int] => ([Int], [NExpr])
+fn :: shape levels [NExpr] [Int] => [Int] [NExpr]
       shape levels cells dims =  (same lists cells) ->
         | Some (k, items) => shape levels items ([k] :: dims)
         | Nothing => (list reverse dims, cells)

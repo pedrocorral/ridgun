@@ -249,10 +249,10 @@ fn :: no chain Operator (Joint A, [Joined A]) => Out (Joint A, [Joined A])
         | otherwise => plain (v, [Oper o2 sp2] :: rest)
       no chain _ p =  plain p
 
-fn :: applied one Operator Span (Joint A, [Joined A]) => (Joint A, [Joined A])
+fn :: applied one Operator Span (Joint A, [Joined A]) => (Joint A) [Joined A]
       applied one o sp (v, rest) =  (Applied o sp [v], rest)
 
-fn :: applied two Operator Span (Joint A) (Joint A, [Joined A]) => (Joint A, [Joined A])
+fn :: applied two Operator Span (Joint A) (Joint A, [Joined A]) => (Joint A) [Joined A]
       applied two o sp l (r, rest) =  (Applied o sp [l, r], rest)
 
 -- The whole row joined: nothing may be left after the expression.
