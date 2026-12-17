@@ -1204,7 +1204,7 @@ The loader reads the file of the program and each file an import names, once, kn
 | `rg file text` | 9037 | The text of a file of the graph. |  |
 | `rg file edges` | 9040 | The imports of a file. |  |
 | `prelude file` | 9047 | The prelude as a file: path `<module prelude>`, module `prelude`, from a library. |  |
-| `load program` | 9062 | The program of a file, read in the world the driver gives (`RgWorld`): the prelude, then the files of the graph. The project is read first, its imports looked for in the project only (`load file`); the imports it does not have are then the modules the project declares, else files of the packages (`resolve pending`; FR-COMP-028 point 4); the files are put in the order of the graph (`graph order`). |  |
+| `load program` | 9062 | The program of a file, read in the world the driver gives (`RgWorld`): the prelude, then the files of the graph. The project is read first, its imports looked for in the project only (`load file`); the imports it does not have are then the modules the project declares, else files of the packages (`settle pending`; FR-COMP-028 point 4); the files are put in the order of the graph (`graph order`). |  |
 | `empty load` | 1035 | The state of the loader before any file, with the world it reads. |  |
 | `load world` | 1038 | The world of a state of the loader: the functions of the load that look for a file take it from there. | `RgLoad` carries the world, so the functions of the load keep their parameters. |
 | `loaded files` | 9070 | The files read, last first. |  |
@@ -1226,8 +1226,8 @@ The loader reads the file of the program and each file an import names, once, kn
 | `load where` | 9169 | A file of a library looks for its import everywhere (`find import file`); a file of the project in the project only (`find project file`), and an import not there is left for later. |  |
 | `load places` | 9175 | The places of imports already found. |  |
 | `add pending` | 9083 | Keeps an import of the project that no file of the project has. |  |
-| `resolve pending` | 9183 | Each import left for later: the module of that name when the project has one, else a file of the packages; again for what those leave. |  |
-| `resolve each` | 9191 | One round of `resolve pending`; what the packages answered is kept by file, line and spec (`resolved key`). |  |
+| `settle pending` | 9183 | Each import left for later: the module of that name when the project has one, else a file of the packages; again for what those leave. |  |
+| `settle each` | 9191 | One round of `settle pending`; what the packages answered is kept by file, line and spec (`resolved key`). |  |
 | `resolved key` | 9199 | The key of an import of a file: its path, its line and its spec. |  |
 | `project modules` | 9204 | The modules of the files of the project: the module of each and those its `module ::` lines name. |  |
 | `with resolved` | 9211 | The files with the edges the packages answered. |  |

@@ -13,13 +13,13 @@ Why wasm32 answers `Wasi`: the module calls the WASI functions of its host (test
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `target os` | 22 | The system of a target. | |
-| `target arch` | 25 | The processor of a target. | |
-| `target format` | 28 | The file of a target; "" for a name that is no target. | |
-| `target triple` | 32 | The LLVM triple; "" off the LLVM path. | |
-| `target layout` | 36 | The LLVM data layout; "" off the LLVM path. | |
-| `target named` | 39 | The description of a name: 26 names for 8 descriptions (x86-64 Linux by LLVM, x86-64 and ARM64 ELF, x86-64 and ARM64 Mach-O, x86-64 and ARM64 PE, wasm32). | |
-| `target names` | 73 | The names the error of an unknown target lists, one for each description. | |
-| `target needs page hashes` | 84 | True for a target whose image carries a code signature with the SHA-256 of each page (the Mach-O format). The compiler has no SHA-256 (FR-COMP-034 AC-5), so `build for target` and `so for target` stop such a build with a message (ADR-0032 rule 7, backend-inventory row 27; FINDINGS A78). | |
+| `os` | 22 | The system of a target. | |
+| `arch` | 25 | The processor of a target. | |
+| `format` | 28 | The file of a target; "" for a name that is no target. | |
+| `triple` | 32 | The LLVM triple; "" off the LLVM path. | |
+| `data layout` | 36 | The LLVM data layout; "" off the LLVM path. | |
+| `named` | 39 | The description of a name: 26 names for 8 descriptions (x86-64 Linux by LLVM, x86-64 and ARM64 ELF, x86-64 and ARM64 Mach-O, x86-64 and ARM64 PE, wasm32). | |
+| `known names` | 73 | The names the error of an unknown target lists, one for each description. | |
+| `needs page hashes` | 84 | True for a target whose image carries a code signature with the SHA-256 of each page (the Mach-O format). The compiler has no SHA-256 (FR-COMP-034 AC-5), so `build for target` and `so for target` stop such a build with a message (ADR-0032 rule 7, backend-inventory row 27; FINDINGS A78). | |
 | `llvm path target` | 77 | The target of the LLVM path, the only one it builds: x86-64 Linux. | |
 | `image text vaddr` | 87 | 4198400 (0x401000): the address of the first byte of the text of every image the compiler writes (ELF, PE, Mach-O): the jump table of the runtime begins there, and the program's code comes after the runtime. | Up to 1.1.36 the number was written in nine places of five files (FINDINGS E12). |

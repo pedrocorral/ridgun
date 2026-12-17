@@ -1089,7 +1089,7 @@ fn :: rtypes to itypes [RType] String Int => [IType]
 -- ── The lifted lambdas and alternatives, typed by unification (ADR-0029 step 2) ──
 -- A lambda and pattern alternatives are lifted to `__rg_lambda_<k>`, whose parameters (the captured
 -- names, then the value) have type variables. Each function that calls or names one is walked by
--- `infer function` (lib/infer/walk.ridgun) with its signature: the clauses of the lifted function
+-- `function inferred` (lib/infer/walk.ridgun) with its signature: the clauses of the lifted function
 -- are walked at its use, in the same solution, so what the call gives, what the clauses do and what
 -- the result must be all meet in `unify`. The solved types are the signatures of the lifted
 -- functions, which are then checked as ordinary functions; a type still unknown keeps the letter
@@ -1172,7 +1172,7 @@ fn :: scoped binds [RTypeBind] [RTypeBind] => [RTypeBind]
 fn :: infer one function (KeyMap String (KeyMap String Bool)) (KeyMap String [RTypeBind]) (KeyMap String [RTypeBind]) (KeyMap String [RFnCase]) RSigFn => IWalk
       infer one function decls lmap fmap lifted (SigFn (FnDef _ _ _ cases) param_tys ret_ty) =
         look = (name n => infer look lmap fmap name n)
-        infer function decls (rtypes to itypes param_tys "p" 0) (rtype to itype ret_ty "r") cases look lifted
+        function inferred decls (rtypes to itypes param_tys "p" 0) (rtype to itype ret_ty "r") cases look lifted
 
 -- Walks each ordinary function that calls or names a lifted one.
 fn :: infer lifted acc (KeyMap String (KeyMap String Bool)) (KeyMap String String) [RSigFn] (KeyMap String [RTypeBind]) (KeyMap String [RTypeBind]) (KeyMap String [RFnCase]) ([RTypeBind], [RTypeError]) => [RTypeBind] [RTypeError]
@@ -4549,7 +4549,7 @@ type RStrictNames = StrictNames (KeyMap String Bool) (KeyMap String Bool)
 
 -- A call of a function written with `_`: not a name the function binds or a field, and the name as
 -- written is a function of the program, or with spaces it is one (`report_build_status` for
--- `report build status`). A built-in written with `_` is refused in every mode since 1.1.29, with
+-- `say build status`). A built-in written with `_` is refused in every mode since 1.1.29, with
 -- the name written with spaces (`written builtin message`, ADR-0033 rule 5). Since 1.1.28 a local and a field written with `_` are
 -- spelled `__U__` like a function; they are told apart by what they are, not by the spelling.
 fn :: strict ident call err String RStrictNames String => [RTypeError]
@@ -4705,13 +4705,13 @@ fn :: strict surface errors [RgFile] Int => [RTypeError]
       strict surface errors [] _ =  []
       strict surface errors ((RgFile path _ _ _ text _ _):fs) k =
         here = key map put MapEmpty k (SourceText path (span.line starts text))
-        ((strict signature diags (sfile_items (value (read surface text (File k) (mark spellings))))) map (d => old error of diag here d)) :: (strict surface errors fs (k + 1))
+        ((item signature diags (sfile_items (value (read surface text (File k) (mark spellings))))) map (d => old error of diag here d)) :: (strict surface errors fs (k + 1))
 
 -- A `Diag` as the old checker gives an error, for the printer of the old errors (`format type
 -- errors`): its kind, its place and its holder as the diagnostic says them. The checks of S give
 -- errors only; any other severity here is an internal error.
 fn :: old error of diag (KeyMap Int SourceText) Diag => RTypeError
-      old error of diag files d =  TcError (HeldAs (diag_holder d)) (old fault of (diag_severity d) (span place files (diag_span d)) (diag_text d))
+      old error of diag files d =  TcError (HeldAs (diag_holder d)) (old fault of (diag_severity d) (place said files (diag_span d)) (diag_text d))
 
 fn :: old fault of Severity String String => RError
       old fault of (Error kind) at msg =  Fault kind at msg

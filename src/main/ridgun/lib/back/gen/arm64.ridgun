@@ -589,7 +589,7 @@ fn :: arm64 encode instr RNativeInstr Int Int Int Int [RLabelEntry] [RLabelEntry
       arm64 encode instr NReturn cur_vaddr _ num_slots _ _ _ =
         fsz = arm64 frame size num_slots
         (arm64 mov reg 2 0) :: (arm64 mov sp to reg 0) :: (arm64 mov imm64 1 num_slots) :: (arm64 bl rt "epilogue" (cur_vaddr + 24)) :: (arm64 mov imm64 9 fsz) :: (u32 le 2334196735) :: (u32 le 2831155197) :: (u32 le 3596551104)
-      -- Never reached: the driver gives a back end no program with it (`native program faults`, after `on target`).
+      -- Never reached: the driver gives a back end no program with it (`lowered faults`, after `on target`).
       arm64 encode instr NSysOs _ _ _ _ _ _ =  []
       arm64 encode instr NSysArch _ _ _ _ _ _ =  []
       arm64 encode instr (NCallRuntime _ _ _) _ _ _ _ _ _ =  []
@@ -622,7 +622,7 @@ fn :: arm64 encode fns [RNativeFn] Int [RLabelEntry] [Int] => [Int]
 -- a function of more slots than ADD reaches (`arm64 max slots`), a branch that does not
 -- reach the place it jumps to. The layout is the writers' (the runtime kernel, then `arm64 scan
 -- fns`), so what is measured is what would be written. The driver says them and stops the build
--- before any writer runs (`target refusals`, back/out/emit).
+-- before any writer runs (`refused by target`, back/out/emit).
 fn :: arm64 refusals RNativeProg => [String]
       arm64 refusals (NativeProg _ _ _ _ fns _) =
         lacks = (arm64 missing ops fns []) ->

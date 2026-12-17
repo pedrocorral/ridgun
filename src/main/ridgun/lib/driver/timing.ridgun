@@ -8,58 +8,58 @@ module :: timing
 
 
 -- The clock, in ns.
-fn :: timing now => Int
-      timing now =  sys time ns
+fn :: now => Int
+      now =  sys time ns
 
 fn :: timings on => Bool
       timings on =  list contains (cli args) "--timings"
 
 -- Prints "[ridgunc timings] name: N ms" for the phase that ran from t0 to t1,
 -- when --timings is on.
-fn :: timing report String Int Int => ()
-      timing report name t0 t1 =
+fn :: phase time String Int Int => ()
+      phase time name t0 t1 =
         | timings on => echo ("[ridgunc timings] " + name + ": " + (int to str ((t1 - t0) / 1000000)) + " ms")
         | otherwise => ()
 
 -- Prints "[ridgunc timings] peak resident memory: N KB" when --timings is on: the most memory the
 -- process of the compiler has held (VmHWM in /proc/self/status), the compiler alone and not the
 -- programs it starts (LLVM). Nothing where the system does not say it.
-fn :: timing peak => ()
-      timing peak =
-        | timings on => timing peak line (timing hwm kb (read file "/proc/self/status"))
+fn :: peak => ()
+      peak =
+        | timings on => peak line (hwm kb (read file "/proc/self/status"))
         | otherwise => ()
 
-fn :: timing peak line (Maybe Int) => ()
-      timing peak line (Some kb) =  echo ("[ridgunc timings] peak resident memory: " + (int to str kb) + " KB")
-      timing peak line Nothing =  ()
+fn :: peak line (Maybe Int) => ()
+      peak line (Some kb) =  echo ("[ridgunc timings] peak resident memory: " + (int to str kb) + " KB")
+      peak line Nothing =  ()
 
 -- The number of the line "VmHWM:   <n> kB" of a status of /proc; Nothing without that line.
-fn :: timing hwm kb String => Maybe Int
-      timing hwm kb status =  timing hwm from status 0
+fn :: hwm kb String => Maybe Int
+      hwm kb status =  hwm from status 0
 
 -- From the line that begins at `i`: the number of the first line that begins with "VmHWM:". Each
 -- line is cut once, so the walk is one pass over the status.
-fn :: timing hwm from String Int => Maybe Int
-      timing hwm from status i =
+fn :: hwm from String Int => Maybe Int
+      hwm from status i =
         | i >= (str len status) => Nothing
-        | str starts with (str slice status i (timing next line status i)) "VmHWM:" => timing number status (i + 6) 0 False
-        | otherwise => timing hwm from status (timing next line status i)
+        | str starts with (str slice status i (next line status i)) "VmHWM:" => number at status (i + 6) 0 False
+        | otherwise => hwm from status (next line status i)
 
 -- Where the line after the one at `i` begins: after its line break, or the end of the text.
-fn :: timing next line String Int => Int
-      timing next line s i =
+fn :: next line String Int => Int
+      next line s i =
         | i >= (str len s) => i
         | (str char at s i) == 10 => i + 1
-        | otherwise => timing next line s (i + 1)
+        | otherwise => next line s (i + 1)
 
 -- The digits after the blanks at `i`, as a number; Nothing when there is none.
-fn :: timing number String Int Int Bool => Maybe Int
-      timing number s i acc seen =
-        | i >= (str len s) => timing number end acc seen
-        | (not seen) and (((str char at s i) == 32) or ((str char at s i) == 9)) => timing number s (i + 1) acc False
-        | ((str char at s i) >= 48) and ((str char at s i) <= 57) => timing number s (i + 1) ((acc * 10) + ((str char at s i) - 48)) True
-        | otherwise => timing number end acc seen
+fn :: number at String Int Int Bool => Maybe Int
+      number at s i acc seen =
+        | i >= (str len s) => number ended acc seen
+        | (not seen) and (((str char at s i) == 32) or ((str char at s i) == 9)) => number at s (i + 1) acc False
+        | ((str char at s i) >= 48) and ((str char at s i) <= 57) => number at s (i + 1) ((acc * 10) + ((str char at s i) - 48)) True
+        | otherwise => number ended acc seen
 
-fn :: timing number end Int Bool => Maybe Int
-      timing number end acc True =  Some acc
-      timing number end _ False =  Nothing
+fn :: number ended Int Bool => Maybe Int
+      number ended acc True =  Some acc
+      number ended _ False =  Nothing

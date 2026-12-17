@@ -24,7 +24,7 @@ What this step leaves for others:
   target error`, the wasm runtime checks, the internal errors of `elf64` and `pe64`) still print and
   exit; they become `Diag` and `ice`, which need `common/diag` (0.4, TASK-0168). Done in 1.1.68.29:
   no stage ends the process. What the target cannot give a program is refused by the driver before
-  any writer runs (`target refusals`); what the compiler's own tables hold (the wasm runtime, the
+  any writer runs (`refused by target`); what the compiler's own tables hold (the wasm runtime, the
   x86-64 jump table, the Windows syscall sites) is proved once by TS-COMP-052, and the writers are
   total on it.
 - step 5 (TASK-0176): the build script becomes tool records run without a shell, and the parts of
@@ -48,14 +48,14 @@ What this step leaves for others:
 | `internal errors said` | Prints each fault of the compiler as `[ridgunc] internal error: … Please report it with the source that gave it.` and gives 70: the one place that says an internal error of the lowering (02, the driver). | |
 | `build native so lowered` | The faults the lowering recorded stop a shared library too. | |
 | `has main fn` | True when a function is named `main`. | |
-| `build native target with cpu` | With no error in the processor operations: checks the built-ins of the target (`target builtin errors`); else prints the errors. | |
+| `build native target with cpu` | With no error in the processor operations: checks the built-ins of the target (`builtin errors for`); else prints the errors. | |
 | `build native target supported` | With no error: builds for the target named; else prints them. | |
 | `build for target` | "" is an unknown target; any other gets the program on the target (`on target`). | |
-| `build targeted` | The verifier of the native program (`native program faults`) runs once, on the program the back end gets; a fault stops the build with an internal error; then what the target cannot give the program (`target refusals`) stops it with an error (`build allowed`); else `build on back end`. | Up to 1.1.68.27 it ran on the program before `on target`, and each back end stopped itself on an instruction it does not take (`back end fault`) or on a label or function it did not find (`lookup label offset`). |
+| `build targeted` | The verifier of the native program (`lowered faults`) runs once, on the program the back end gets; a fault stops the build with an internal error; then what the target cannot give the program (`refused by target`) stops it with an error (`build allowed`); else `build on back end`. | Up to 1.1.68.27 it ran on the program before `on target`, and each back end stopped itself on an instruction it does not take (`back end fault`) or on a label or function it did not find (`lookup label offset`). |
 | `build allowed`, `build so allowed` | No refusal: the back end writes the file; else `refusals said`. | |
 | `refusals said` | Prints each refusal of the target as `[ridgunc build] Error: …` and gives 1. | Up to 1.1.68.28 the page hashes were refused here and the ARM64 limits in the back ends (`arm64 checked`, `arm64 reached`), which ended the process. |
 | `build on back end` | The format of the target chooses the back end: `llvm` builds with LLVM; any other writes the file of `file for format` with the runtime the options say. | |
-| `verified` | The faults of the native program (`native program faults`), with the time the verifier took (`--timings`: "verify the native program"). | |
+| `verified` | The faults of the native program (`lowered faults`), with the time the verifier took (`--timings`: "verify the native program"). | |
 | `build so for target`, `build so targeted` | The same for a shared library: the program on the target, if the verifier finds no fault in it and the target refuses nothing of it, is written by `so for format`. | Up to 1.1.68.27 `emit so elf for target` and `so for target` (back/out/emit) did it, and a refusal ended the process there. |
 | `unknown target error` | Prints the target and the names of the targets; gives 1. | |
 | `build llvm x8664 executable` | With every LLVM tool: the LLVM build (`jobs`); else the pure encoder. | |
@@ -85,7 +85,7 @@ and whether the LLVM tools are there.
 |---|---|---|
 | `BuildOptions` | A record: `keep_ir_at`, `ir_one_file`, `runtime_name`, `kept_exe_dir`, each read by its name (`keep_ir_at opts`). | 03: a type of more than three parts has named fields. 1.1.68.23 had four positional parts, against that rule (an implementation error, repaired in 1.1.68.24). |
 | `build options` | Reads `RIDGUN_KEEP_IR`, `RIDGUN_ONE_FILE`, `RIDGUN_RUNTIME`, `RIDGUN_NO_CACHE`, `XDG_CACHE_HOME`, `HOME` and `--timings`, once. | The one place a build reads them. |
-| `cache dir asked` | "" with `--timings`, with a kept IR or with `RIDGUN_NO_CACHE`; else the folder. | |
+| `asked cache dir` | "" with `--timings`, with a kept IR or with `RIDGUN_NO_CACHE`; else the folder. | |
 | `ir in one file` | True with `RIDGUN_ONE_FILE` or a kept IR. | |
 | `ir runtime on` | False when `RIDGUN_RUNTIME` is `old`. | |
 
@@ -97,7 +97,7 @@ read by their full path; the build needs them all.
 
 | Function | What it does | Notes |
 |---|---|---|
-| `RLlvmTool`, `llvm tool path`, `host llvm tools` | The five programs the script runs (`opt`, `llc`, `ld`, `llvm-as`, `llvm-link`) by their full path, each written once. | |
+| `RLlvmTool`, `tool path`, `host llvm tools` | The five programs the script runs (`opt`, `llc`, `ld`, `llvm-as`, `llvm-link`) by their full path, each written once. | |
 | `check host llc fd`, `missing host llvm tools`, `has host llvm toolchain` | A tool is there when its file opens; the build with LLVM needs every one. | |
 | `rt fingerprint` | A number from bytes; the name of the script holds it, so another script is never a stale copy. | |
 | `ir runtime object path`, `ensure ir runtime object` | The object of the IR runtime (`x86rt.ridgun`), written once to a file named by its id, through a name of this process and a rename. | |
@@ -136,26 +136,26 @@ Facts from the comment: the cache is in the cache folder of the user, not in `/t
 | `rows dump` | Stage 3b: the rows of every file the graph of the entry reaches (`load sources`, then `rows of files`), printed by `printed rows`, with the diagnostics of 3a and 3b; the files from 0, the prelude first. | 1.1.68.66, TASK-0188. |
 | `scopes dump` | Stage 3c: the scope of every section of every file the graph of the entry reaches, printed by `printed scopes`, with the diagnostics of 3a, 3b and 3c. | 1.1.68.67, TASK-0189. |
 | `signatures dump` | Stage 3d: the signature of every row of the sources the graph of the entry reaches, printed by `printed signatures` (front/meaning/sigsdump), with the diagnostics of 3a to 3d. | 1.1.68.68, TASK-0190. |
-| `functions dump` | Stage 4: N, the function of every row of a function of the files the graph of the entry reaches (`read program`), in the order of the rows, printed by `dump n` (front/meaning/dump), with the diagnostics of 3a to 4 and every fault the verifier of N finds in a function (`verify n`). | 1.1.68.97, TASK-0192. The verifier runs at each dump of the stage (02: each stage has its verifier). |
+| `functions dump` | Stage 4: N, the function of every row of a function of the files the graph of the entry reaches (`read program`), in the order of the rows, printed by `function text` (front/meaning/dump), with the diagnostics of 3a to 4 and every fault the verifier of N finds in a function (`verify n`). | 1.1.68.97, TASK-0192. The verifier runs at each dump of the stage (02: each stage has its verifier). |
 | `printer of` | The printer of a stage by its number; none for a stage with no dump. |  |
 | `dumped stages` | The numbers of the stages that have a dump, for the words of a refusal. |  |
 | `reading of` (ridgunc/main) | The entry read from the world of the disk and given to the printer; nothing when it is not there. | 1.1.68.66: up to then the dump read the file with `read file`, which gives "" for a path that is not there. |
 | `show dump` (ridgunc/main) | Prints the text, then the diagnostics by the table of the files the dump read; status 1 when one stops a build, status 2 when the file is not there. |  |
 
 ## report (1.1.68.43, TASK-0183)
-The diagnostics of a run as 02 point 2 asks: sorted by file and place and printed once, each by `diag lines` (common/diag, ADR-0035). `ridgunc dump` prints with it; the build prints through it from step 2 (TASK-0172), when the stages give `Diag`.
+The diagnostics of a run as 02 point 2 asks: sorted by file and place and printed once, each by `lines` (common/diag, ADR-0035). `ridgunc dump` prints with it; the build prints through it from step 2 (TASK-0172), when the stages give `Diag`.
 
 | Function | What it does | Notes |
 |---|---|---|
 | `source table` | The table of the files read: the number of each, its path, where its lines start. | Numbers from the one given, in order. |
-| `report lines` | The lines of the diagnostics, sorted by file and place. | One sort (`sort by ints`) by `place key`. |
+| `lines` | The lines of the diagnostics, sorted by file and place. | One sort (`sort by ints`) by `place key`. |
 | `place keys` | The key of each diagnostic, in order. |  |
 | `place key` | The file of a span above every place of a source, then the place: one number. | A file is at most 4 GB. |
 | `lines of` | The lines of each diagnostic, in order. |  |
 | `any stops` | True when one of the diagnostics stops a run (`stops build`). |  |
 
 ## lints (1.1.68.44, TASK-0183)
-The files `ridgunc lint --root DIR FILES` is given (01 §9), read for `tools/lint`: each read to S (stage 2) and numbered in order, with its place under the root. The place is a fact of the path, text at the edge (02), so the driver says it and the lint reads words only (ASSUMPTIONS A28). `ridgunc/main.ridgun` reads the files, calls `read for lint` and `lint`, and prints what both give through `report`. driver/ may not import tools/ (S1), so the call of the lint is in `ridgunc/main.ridgun`, which stands above the line.
+The files `ridgunc lint --root DIR FILES` is given (01 §9), read for `tools/lint`: each read to S (stage 2) and numbered in order, with its place under the root. The place is a fact of the path, text at the edge (02), so the driver says it and the lint reads words only (ASSUMPTIONS A28). `ridgunc/main.ridgun` reads the files, calls `read for lint` and `rule faults`, and prints what both give through `report`. driver/ may not import tools/ (S1), so the call of the lint is in `ridgunc/main.ridgun`, which stands above the line.
 
 | Function | What it does | Notes |
 |---|---|---|

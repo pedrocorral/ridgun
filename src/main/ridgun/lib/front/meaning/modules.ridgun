@@ -526,7 +526,7 @@ type RgLine = RgLine Int [RToken]
 -- The files read, the last first; the path each file read was first found at, by its key (`path key`);
 -- the paths of the files known by their key (no `module ::` line), by that key; the path each place of
 -- an import found (`import place key`), so that an import read again is not looked for again; the
--- imports of the project that no file of the project has, left for `resolve pending`; what it reads
+-- imports of the project that no file of the project has, left for `settle pending`; what it reads
 -- (`RgWorld`).
 type RgLoad = RgLoad [RgFile] (KeyMap String String) (KeyMap String String) (KeyMap String String) [RgPending] RgWorld
 
@@ -568,13 +568,13 @@ fn :: prelude file => RgFile
 -- files: of their `module ::` lines (a section of a file may declare one) or of their keys. So the
 -- project is read first (`load file`, which looks for the imports of its files only in the project);
 -- then each import of the project that no file of the project has is the module of that name when the
--- project has one, else it is looked for in the packages (`resolve pending`), whatever the order of the
+-- project has one, else it is looked for in the packages (`settle pending`), whatever the order of the
 -- lines and of the files. `import socket` read `~/.omni/lib/socket.rglib`). The files are then put in
 -- the order of the graph.
 fn :: load program RgWorld String => [RgFile]
       load program w path =  (world read w path) ->
         | Nothing => []
-        | Some text => [prelude file] :: (graph order (loaded files (resolve pending (load file (empty load w) path text (file folder path) False DefaultRoot))))
+        | Some text => [prelude file] :: (graph order (loaded files (settle pending (load file (empty load w) path text (file folder path) False DefaultRoot))))
 
 fn :: empty load RgWorld => RgLoad
       empty load w =  RgLoad [] MapEmpty MapEmpty MapEmpty [] w
@@ -655,7 +655,7 @@ fn :: numbered key String Int => String
 -- and the file it names read unless it was read before.
 -- The imports of a file, each with the file it names. For a file of the project (`lib` False) only the
 -- project is looked into here; an import it does not have is left for later (`add pending`), with an
--- edge to no file, for `resolve pending`. A file of a library looks for its imports everywhere at once.
+-- edge to no file, for `settle pending`. A file of a library looks for its imports everywhere at once.
 fn :: load imports RgLoad String String Bool [RgSpec] [RgEdge] => RgLoad [RgEdge]
       load imports st _ _ _ [] acc =  (st, acc)
       load imports st path pdir lib ((RgSpec spec alias line):rest) acc =
@@ -694,21 +694,21 @@ fn :: load places RgLoad => KeyMap String String
 -- module pass takes that module, `edge module`), else it is looked for in the packages. A file that a
 -- package names in its own folder is read as a file of the project, as before 1.1.41, so what it
 -- leaves for later is resolved in a further round.
-fn :: resolve pending RgLoad => RgLoad
-      resolve pending (RgLoad fs seen keys places [] w) =  RgLoad fs seen keys places [] w
-      resolve pending (RgLoad fs seen keys places later w) =
+fn :: settle pending RgLoad => RgLoad
+      settle pending (RgLoad fs seen keys places [] w) =  RgLoad fs seen keys places [] w
+      settle pending (RgLoad fs seen keys places later w) =
         mods = project modules fs MapEmpty
-        st, found = resolve each (list reverse later) mods (RgLoad fs seen keys places [] w) MapEmpty
-        resolve pending (with resolved st found)
+        st, found = settle each (list reverse later) mods (RgLoad fs seen keys places [] w) MapEmpty
+        settle pending (with resolved st found)
 
 -- What the packages answered, by the file, the line and the spec of each import (`resolved key`).
-fn :: resolve each [RgPending] (KeyMap String Bool) RgLoad (KeyMap String RgEdge) => RgLoad (KeyMap String RgEdge)
-      resolve each [] _ st acc =  (st, acc)
-      resolve each ((RgPending path pdir spec alias line):os) mods st acc =
-        | name set has mods (spec module spec) => resolve each os mods st acc
+fn :: settle each [RgPending] (KeyMap String Bool) RgLoad (KeyMap String RgEdge) => RgLoad (KeyMap String RgEdge)
+      settle each [] _ st acc =  (st, acc)
+      settle each ((RgPending path pdir spec alias line):os) mods st acc =
+        | name set has mods (spec module spec) => settle each os mods st acc
         | otherwise =>
           st1, edge = load found st pdir spec alias line (find package file (load world st) pdir spec)
-          resolve each os mods st1 (key map put acc (resolved key path spec line) edge)
+          settle each os mods st1 (key map put acc (resolved key path spec line) edge)
 
 fn :: resolved key String String [RToken] => String
       resolved key p spec line =  (line place of line) ->
@@ -734,7 +734,7 @@ fn :: edge resolved String RgEdge (KeyMap String RgEdge) => RgEdge
 
 -- ── The order of the graph ──────────────────────────────────
 -- Each file after the files its imports name (a walk in depth; a cycle is walked once), starting from
--- the files in the order they were read, so the packages read by `resolve pending` come before the
+-- the files in the order they were read, so the packages read by `settle pending` come before the
 -- files of the project that import them.
 fn :: graph order [RgFile] => [RgFile]
       graph order fs =

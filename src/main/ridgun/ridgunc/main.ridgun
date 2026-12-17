@@ -154,17 +154,17 @@ fn :: run cli run Bool        String     [String] => ()
 fn :: quiet mode => Bool
       quiet mode = list contains (cli args) "--quiet"
 
-fn :: report check passed Bool String Int Int [String] => ()
-      report check passed True _ _ _ _ = ()
-      report check passed False input_path fn_c ty_c summaries =
+fn :: say check passed Bool String Int Int [String] => ()
+      say check passed True _ _ _ _ = ()
+      say check passed False input_path fn_c ty_c summaries =
         echo "[ridgunc check] {input_path}: {fn_c} function(s), {ty_c} type(s)"
         echo "[ridgunc check] Type checking & static analysis passed — 0 error(s)."
         echo "[ridgunc check] Static strategies:" summaries
 
 -- The program has no type errors: what would stop its build (the errors of `arch ::` and of
 -- `idem ::` functions) stops the check too.
-fn :: report check built String RProgram [String] => ()
-      report check built input_path prog [] =
+fn :: say check built String RProgram [String] => ()
+      say check built input_path prog [] =
         | ((count fn defs prog) == 0) and ((count type defs prog) == 0) =>
           echo "[ridgunc check] {input_path}: Error: 0 function(s), 0 type(s) found."
           sys exit 1
@@ -172,15 +172,15 @@ fn :: report check built String RProgram [String] => ()
           prog -> count fn defs -> fn_c
           prog -> count type defs -> ty_c
           prog -> analyze rprogram -> summaries
-          report check passed (quiet mode) input_path fn_c ty_c summaries
-      report check built input_path _ errs =
+          say check passed (quiet mode) input_path fn_c ty_c summaries
+      say check built input_path _ errs =
         print error lines errs
         echo ("[ridgunc check] " + input_path + ": " + (int to str (list len errs)) + " error(s) found.")
         sys exit 1
 
-fn :: report check result String RProgram [RTypeError] => ()
-      report check result input_path prog [] =  report check built input_path prog (program build errors prog)
-      report check result input_path _ errs =
+fn :: say check result String RProgram [RTypeError] => ()
+      say check result input_path prog [] =  say check built input_path prog (program build errors prog)
+      say check result input_path _ errs =
         errs -> type err count -> err_c
         errs -> format type errors -> print error lines
         echo "[ridgunc check] {input_path}: {err_c} error(s) found."
@@ -196,7 +196,7 @@ fn :: run cli check loaded Bool String [RgFile] => ()
         errs =
           | strict_mode => (typecheck program checked_prog) :: (check strict files rgfs)
           | otherwise => typecheck program checked_prog
-        report check result input_path prog errs
+        say check result input_path prog errs
 
 fn :: run cli check Bool        String     => ()
       run cli check strict_mode input_path =
@@ -245,7 +245,7 @@ fn :: source text of (String, String) => String
 fn :: struct said [(String, String)] (Out [String]) => ()
       struct said sources o =
         | any stops (diags o) =>
-          show lines (report lines (source table sources 1 MapEmpty) (diags o))
+          show lines (report.lines (source table sources 1 MapEmpty) (diags o))
           sys exit 1
         | otherwise => print lines (value o)
 
@@ -337,10 +337,10 @@ fn :: say unless quiet String => ()
         | quiet mode => ()
         | otherwise => echo msg
 
-fn :: report so status String String Int => ()
-      report so status input_path output_so 0 =
+fn :: say so status String String Int => ()
+      say so status input_path output_so 0 =
         say unless quiet "[ridgunc build --so] Native shared library created: {input_path} -> {output_so}"
-      report so status _ output_so code =
+      say so status _ output_so code =
         echo "[ridgunc build --so] Failed to build {output_so} (exit code {code})"
         sys exit 1
 
@@ -354,10 +354,10 @@ fn :: is shared lib suffix String => Bool
       is shared lib suffix path   =
         (str ends with suffix path ".so") or (str ends with suffix path ".dylib") or (str ends with suffix path ".dll")
 
-fn :: report rglib status String String Int => ()
-      report rglib status input_path output_lib 0 =
+fn :: say rglib status String String Int => ()
+      say rglib status input_path output_lib 0 =
         say unless quiet "[ridgunc build --lib] Ridgun library bundle created: {input_path} -> {output_lib}"
-      report rglib status _ output_lib code =
+      say rglib status _ output_lib code =
         echo "[ridgunc build --lib] Failed to build {output_lib} (exit code {code})"
         sys exit 1
 
@@ -365,14 +365,14 @@ fn :: run cli build lib Bool String String String => ()
       run cli build lib strict_mode input_path output_out target_arch =
         | is shared lib suffix output_out =>
           verify strict if enabled strict_mode input_path
-          build native target so library input_path output_out target_arch -> report so status input_path output_out _
+          build native target so library input_path output_out target_arch -> say so status input_path output_out _
         | is library spec output_out =>
           verify strict if enabled strict_mode input_path
-          emit rglib file input_path output_out -> report rglib status input_path output_out _
+          emit rglib file input_path output_out -> say rglib status input_path output_out _
         | otherwise =>
           verify strict if enabled strict_mode input_path
           rglib_out = output_out + ".ridgunlib"
-          emit rglib file input_path rglib_out -> report rglib status input_path rglib_out _
+          emit rglib file input_path rglib_out -> say rglib status input_path rglib_out _
 
 fn :: strip rg ext String => String
       strip rg ext path =  strip module ext path
@@ -381,12 +381,12 @@ fn :: run cli build so Bool String String String => ()
       run cli build so strict_mode input_path output_so target_arch =
         verify strict if enabled strict_mode input_path
         build native target so library input_path output_so target_arch -> status
-        report so status input_path output_so status
+        say so status input_path output_so status
 
-fn :: report build status String String Int => ()
-      report build status input_path output_bin 0 =
+fn :: say build status String String Int => ()
+      say build status input_path output_bin 0 =
         say unless quiet "[ridgunc build] Native executable created: {input_path} -> {output_bin}"
-      report build status _ output_bin code =
+      say build status _ output_bin code =
         echo "[ridgunc build] Failed to build {output_bin} (exit code {code})"
         sys exit 1
 
@@ -394,14 +394,14 @@ fn :: run cli build target Bool String String String => ()
       run cli build target strict_mode input_path output_bin target_arch =
         verify strict if enabled strict_mode input_path
         build native target executable input_path output_bin target_arch -> status
-        report build status input_path output_bin status
+        say build status input_path output_bin status
 
 fn :: run cli build on SysOs Bool String String => ()
       run cli build on Windows strict_mode input_path output_bin = run cli build target strict_mode input_path output_bin "x86_64-windows"
       run cli build on _ strict_mode input_path output_bin =
         verify strict if enabled strict_mode input_path
         build native executable input_path output_bin -> status
-        report build status input_path output_bin status
+        say build status input_path output_bin status
 
 -- Without --target, a program is built for the system ridgunc runs on.
 fn :: run cli build Bool String String => ()
@@ -491,7 +491,7 @@ fn :: main => ()
         -- here they leave the words, so they can stand anywhere on the line
         clean_args = strip strict flag args -> filter (a => a != "--quiet" and a != "--timings")
         dispatch cli strict_mode clean_args
-        timing peak
+        timing.peak
 
 -- ── `ridgunc dump --stage N` (01 §7, T1) ─────────────────────
 
@@ -521,7 +521,7 @@ fn :: show dump (Maybe Dumped) => ()
       show dump (Some d) =
         o = dumped_out d
         echo (value o)
-        show lines (report lines (source table (dumped_files d) (dumped_from d) MapEmpty) (diags o))
+        show lines (report.lines (source table (dumped_files d) (dumped_from d) MapEmpty) (diags o))
         | any stops (diags o) => sys exit 1
         | otherwise => ()
       show dump Nothing =
@@ -536,8 +536,8 @@ fn :: run cli lint String [String] => ()
       run cli lint root paths =
         sources = read sources paths []
         got = read for lint root sources 1 [] []
-        found = (diags got) :: (lint (value got))
-        show lines (report lines (source table sources 1 MapEmpty) found)
+        found = (diags got) :: (rule faults (value got))
+        show lines (report.lines (source table sources 1 MapEmpty) found)
         | any stops found => sys exit 1
         | otherwise => ()
 

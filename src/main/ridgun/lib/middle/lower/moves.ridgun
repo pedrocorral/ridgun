@@ -44,7 +44,7 @@ fn :: non neg int Int => Int
 
 -- The offset of a text in the pool, recorded before the lowering. A text not recorded is a fault of
 -- the compiler (a pass made a name after the tables were built): its offset stays -1, which the
--- verifier of the native program refuses (`native program faults`), and the build stops. (The answer
+-- verifier of the native program refuses (`lowered faults`), and the build stops. (The answer
 -- was 0 once, and the program read the first text of the pool without a word.)
 fn :: lookup str off (KeyMap String Int) String => Int
       lookup str off mp target = str int map lookup mp target

@@ -17,30 +17,30 @@ import common.diag
 import front.read.surface
 
 -- The diagnostics of the signatures among the items of a file.
-fn :: strict signature diags [SItem] => [Diag]
-      strict signature diags [] =  []
-      strict signature diags (it:its) =  (item_is it) ->
-        | SSignature _ slots results _ => (signature diags slots results) :: (strict signature diags its)
-        | SClause _ _ => strict signature diags its
-        | STypeDecl _ _ _ _ => strict signature diags its
-        | SImport _ _ => strict signature diags its
-        | SExport _ => strict signature diags its
-        | SModule _ => strict signature diags its
-        | SItemError _ => strict signature diags its
+fn :: item signature diags [SItem] => [Diag]
+      item signature diags [] =  []
+      item signature diags (it:its) =  (item_is it) ->
+        | SSignature _ slots results _ => (signature diags slots results) :: (item signature diags its)
+        | SClause _ _ => item signature diags its
+        | STypeDecl _ _ _ _ => item signature diags its
+        | SImport _ _ => item signature diags its
+        | SExport _ => item signature diags its
+        | SModule _ => item signature diags its
+        | SItemError _ => item signature diags its
 
 fn :: signature diags [SSlot] [SType] => [Diag]
       signature diags slots results =
         name = name text (name of slots []) []
         (underscore diags slots name) :: (result diags results name)
 
-fn :: strict error Span String String => Diag
-      strict error at name msg =  error at ErrType at ("function '" + name + "'") msg
+fn :: fault at Span String String => Diag
+      fault at at name msg =  error at ErrType at ("function '" + name + "'") msg
 
 -- Each word of the name written with `_`, at the word.
 fn :: underscore diags [SSlot] String => [Diag]
       underscore diags [] _ =  []
       underscore diags ((SlotWord at w):ss) name =
-        | str contains w "_" => [strict error at name ("strict mode: '_' is forbidden in fn/op declaration '" + name + "' (token '" + w + "'); use spaces instead")] :: (underscore diags ss name)
+        | str contains w "_" => [fault at at name ("strict mode: '_' is forbidden in fn/op declaration '" + name + "' (token '" + w + "'); use spaces instead")] :: (underscore diags ss name)
         | otherwise => underscore diags ss name
       underscore diags ((SlotNumber _ _):ss) name =  underscore diags ss name
       underscore diags ((SlotMark _ _):ss) name =  underscore diags ss name
@@ -52,6 +52,6 @@ fn :: underscore diags [SSlot] String => [Diag]
 -- tuple). `=> ()` is the empty group, the type `()`; a tuple after the first type is an argument
 -- or a value of its own, which the types say.
 fn :: result diags [SType] String => [Diag]
-      result diags ((SType at (SGroupOf (_:_))):[]) name =  [strict error at name ("strict mode: the output of '" + name + "' is written in parentheses: write it without them (e.g. '=> Int Int', not '=> (Int Int)'; '=> Page Int', not '=> (Page Int)')")]
-      result diags ((SType at (STupleOf _)):_) name =  [strict error at name ("strict mode: tuple output in '" + name + "' must use space-separated types (e.g. '=> Int Int'), not '(Int, Int)'")]
+      result diags ((SType at (SGroupOf (_:_))):[]) name =  [fault at at name ("strict mode: the output of '" + name + "' is written in parentheses: write it without them (e.g. '=> Int Int', not '=> (Int Int)'; '=> Page Int', not '=> (Page Int)')")]
+      result diags ((SType at (STupleOf _)):_) name =  [fault at at name ("strict mode: tuple output in '" + name + "' must use space-separated types (e.g. '=> Int Int'), not '(Int, Int)'")]
       result diags _ _ =  []

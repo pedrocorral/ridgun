@@ -20,8 +20,8 @@ fn :: pad str bytes String Int       => [Int]
         blen = str len s
         bs :: (zero bytes (total_len - blen))
 
-fn :: macho64 adhoc page digest => [Int]
-      macho64 adhoc page digest =  [179, 71, 202, 211, 198, 79, 44, 113, 220, 37, 204, 226, 123, 14, 48, 163, 108, 184, 213, 178, 142, 217, 176, 15, 96, 104, 200, 252, 5, 93, 233, 97]
+fn :: adhoc page digest => [Int]
+      adhoc page digest =  [179, 71, 202, 211, 198, 79, 44, 113, 220, 37, 204, 226, 123, 14, 48, 163, 108, 184, 213, 178, 142, 217, 176, 15, 96, 104, 200, 252, 5, 93, 233, 97]
 
 -- ── Ad-Hoc LC_CODE_SIGNATURE SuperBlob (SHA-256) ─────────────
 
@@ -52,7 +52,7 @@ fn :: build macho64 adhoc codesig Int             => [Int]
         super_len = 20 + cd_len
         -- The pages are not hashed: every slot holds the same digest, the
         -- SHA-256 of "ridgun-macho64-adhoc-code-directory", written out: the compiler has no SHA-256 (FR-COMP-034 AC-5)
-        page_digest = macho64 adhoc page digest
+        page_digest = adhoc page digest
         hashes = repeat hash slots n_pages page_digest []
         super_hdr = (u32 be 4208856256) :: (u32 be super_len) :: (u32 be 1) :: (u32 be 0) :: (u32 be 20)
         -- version = 0x20400 (132096), flags = 0x20002 (131074 adhoc | linker-signed), hashOffset, identOffset = 88

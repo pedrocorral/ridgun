@@ -93,4 +93,4 @@ fn :: functions dump RgWorld String String => Dumped
         sd = signatures of r (value s) (type templates r)
         fs = read program r (value s) (value sd)
         checked = (value fs) fold (acc f => acc :: (verify n r f)) []
-        Dumped 0 ((value got) map (l => (loaded_path l, loaded_text l))) (faults ((diags got) :: (list reverse (rows_diags r)) :: (diags s) :: (diags sd) :: (diags fs) :: checked) (str join ((value fs) map (f => dump n r f)) (char from code 10)))
+        Dumped 0 ((value got) map (l => (loaded_path l, loaded_text l))) (faults ((diags got) :: (list reverse (rows_diags r)) :: (diags s) :: (diags sd) :: (diags fs) :: checked) (str join ((value fs) map (f => function text r f)) (char from code 10)))

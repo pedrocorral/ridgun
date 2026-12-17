@@ -8,9 +8,9 @@ Up to 1.1.68.58 the same rules were read from the tokens of every file by a scan
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `strict signature diags` | 20 | The diagnostics of the signatures among the items of a file; every other kind of item gives none. | One pass over the items. |
+| `item signature diags` | 20 | The diagnostics of the signatures among the items of a file; every other kind of item gives none. | One pass over the items. |
 | `signature diags` | 31 | The diagnostics of one signature: its name (`name of`, `name text`), the words of its name, its results. | |
-| `strict error` | 36 | An error of kind `ErrType` at a span, held by `function '<name>'`. | |
+| `fault at` | 36 | An error of kind `ErrType` at a span, held by `function '<name>'`. | |
 | `underscore diags` | 40 | Each word of the name written with `_`, at the word: "strict mode: '_' is forbidden in fn/op declaration …" (ADR-0033 rule 5: the words of a name are told apart by spaces). | Every word, not the first alone. |
 | `result diags` | 54 | One group of parentheses with something inside, alone (`=> (Box Int)`): "the output of … is written in parentheses"; a first result that is a tuple with commas (`=> (Int, Int)`, `=> (Int, Int) Int`): "tuple output in …". `=> ()` is the type `()`; a tuple after the first type (`=> Maybe (K, V)`) is an argument or a value of its own, which stage 3 tells. | The results of S are types side by side (ASSUMPTIONS A16). |
 

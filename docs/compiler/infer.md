@@ -173,9 +173,9 @@ The parameters `look` (`String Int => IType`, given by the checker), `lifted` (t
 | `walk patterns` | 378 | Patterns against types, pair by pair. | |
 | `walk clause` | 383 | A clause: its patterns match the parameters (names bound from none), its body or guards are the result. | |
 | `walk clauses` | 386 | Each clause of a function. | |
-| `infer function sig` | 390 | Walks the clauses with the renewed signature, then `settle walk`. | |
+| `function sig` | 390 | Walks the clauses with the renewed signature, then `settle walk`. | |
 | `walk start` | 395 | A state with a solution and nothing walked. | |
-| `infer function` | 401 | The entry: walks the clauses of a function with its signature `ps => r` (its variables as unknowns), the lifted functions it calls with them, in a solution with the table of declared types (`decls`, since 1.1.27: without it an Int where a `Num` is expected inside a lambda was an error, FINDINGS A67). | One walk of the body; each lifted function once. |
+| `function inferred` | 401 | The entry: walks the clauses of a function with its signature `ps => r` (its variables as unknowns), the lifted functions it calls with them, in a solution with the table of declared types (`decls`, since 1.1.27: without it an Int where a `Num` is expected inside a lambda was an error, FINDINGS A67). | One walk of the body; each lifted function once. |
 | `any mentions lifted` | 406 | Whether an expression of a list names a lifted function. | Stops at the first. |
 | `mentions lifted` | 412 | Whether an expression calls or names a lifted function. | Walks the expression until it finds one. |
 | `guards mention lifted` | 419 | Whether a guard names a lifted function. | |

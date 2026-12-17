@@ -404,8 +404,8 @@ fn :: walk clauses [RFnCase] [IType] IType (String Int => IType) (KeyMap String 
       walk clauses [] _ _ _ _ w =  w
       walk clauses (c:cs) ps r look lifted w =  walk clauses cs ps r look lifted (walk clause c ps r look lifted w)
 
-fn :: infer function sig [RFnCase] (String Int => IType) (KeyMap String [RFnCase]) (IType, IWalk) => IWalk
-      infer function sig cases look lifted (sig, w) =  (wsolved sig w) ->
+fn :: function sig [RFnCase] (String Int => IType) (KeyMap String [RFnCase]) (IType, IWalk) => IWalk
+      function sig cases look lifted (sig, w) =  (wsolved sig w) ->
         | IFun ps r => settle walk (walk clauses cases ps r look lifted w)
         | otherwise => w
 
@@ -415,8 +415,8 @@ fn :: walk start ISolve => IWalk
 -- Walks the clauses of a function with its signature `ps => r`, the lifted functions it calls with
 -- them, in a solution that knows the declared types `decls` (what each embeds, `solution with decls`). The variables of the signature are unknowns here: in this step the checker still checks the
 -- body of a generic function with its own rules, so the walk is not stricter than it.
-fn :: infer function (KeyMap String (KeyMap String Bool)) [IType] IType [RFnCase] (String Int => IType) (KeyMap String [RFnCase]) => IWalk
-      infer function decls ps r cases look lifted =  infer function sig cases look lifted (winstantiate (IFun ps r) (walk start (solution with decls decls)))
+fn :: function inferred (KeyMap String (KeyMap String Bool)) [IType] IType [RFnCase] (String Int => IType) (KeyMap String [RFnCase]) => IWalk
+      function inferred decls ps r cases look lifted =  function sig cases look lifted (winstantiate (IFun ps r) (walk start (solution with decls decls)))
 
 -- ── Which functions are walked ──
 

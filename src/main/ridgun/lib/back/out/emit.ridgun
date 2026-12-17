@@ -57,14 +57,14 @@ fn :: so for format String String RNativeProg => [Int]
 -- What the program asks of the target that its back end cannot give, one text each; none when the
 -- file can be written. The driver says them and the build stops with status 1 before any writer runs
 -- (01 S2: a stage does no I/O). `t` is the name the target was asked by.
-fn :: target refusals String RTarget RNativeProg => [String]
-      target refusals t tg nprog =  (page hash refusals t tg) :: (arch refusals (target arch tg) nprog)
+fn :: refused by target String RTarget RNativeProg => [String]
+      refused by target t tg nprog =  (page hash refusals t tg) :: (arch refusals (target.arch tg) nprog)
 
--- A target whose image needs page hashes the compiler cannot write (`target needs page hashes`,
+-- A target whose image needs page hashes the compiler cannot write (`needs page hashes`,
 -- FR-COMP-034 AC-5, ADR-0032 rule 7).
 fn :: page hash refusals String RTarget => [String]
       page hash refusals t tg =
-        | target needs page hashes tg => ["the target '" + t + "' needs a code signature with the SHA-256 of each page of the file, and the compiler has no SHA-256 (FR-COMP-034 AC-5): a signature it wrote would not match the pages. Build for another target"]
+        | target.needs page hashes tg => ["the target '" + t + "' needs a code signature with the SHA-256 of each page of the file, and the compiler has no SHA-256 (FR-COMP-034 AC-5): a signature it wrote would not match the pages. Build for another target"]
         | otherwise => []
 
 fn :: arch refusals String RNativeProg => [String]

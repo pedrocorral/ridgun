@@ -1,7 +1,7 @@
 -- @tests TS-COMP-053
 -- aspect: result, errors, neighbours, targets, speed, memory
 -- What a program asks of a target that its back end cannot give is refused before any writer runs,
--- one text each (`target refusals`, 08 step 0.2b): no back end ends the process.
+-- one text each (`refused by target`, 08 step 0.2b): no back end ends the process.
 --   result:     a program of plain operations is refused nothing on ARM64;
 --   errors:     a function of more than 512 values, an operation the ARM64 runtime does not have, a
 --               conditional jump of more than 1 MB, each named; two functions over the limit, two
@@ -38,7 +38,7 @@ fn :: filler Int [RNativeInstr] => [RNativeInstr]
       filler n acc =  filler (n - 1) ([NStoreSlot 0] :: acc)
 
 fn :: refusals on String RNativeProg => [String]
-      refusals on t p =  target refusals t (target named t) p
+      refusals on t p =  refused by target t (target.named t) p
 
 fn :: names [String] String => Bool
       names rs what =  (list len (rs filter (r => str contains r what))) > 0

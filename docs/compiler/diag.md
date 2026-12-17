@@ -24,9 +24,9 @@ Source: `src/main/ridgun/lib/common/diag.ridgun` (module `diag`, 1.1.68.24, 08 s
 | `breaks at` | A rule of 01 §9 that the source breaks: the rule, the span, the text (`ridgunc lint`). | |
 | `with note` | The diagnostic with one more note at its end. | Copies the list of notes. |
 | `stops build` | True for an error, a broken rule and an internal error; False for a warning. | |
-| `diag lines` | The diagnostic as the build prints it: one line, then one line `  note at …` for each note. | Given the table of the files by number (`KeyMap Int SourceText`). |
+| `lines` | The diagnostic as the build prints it: one line, then one line `  note at …` for each note. | Given the table of the files by number (`KeyMap Int SourceText`). |
 | `note line` | The line of one note. | |
 | `severity words` | `syntax error`, `visibility error`, `type error`, `warning`, `breaks rule`, `internal error of the compiler in <stage>`. | The words of the kinds are the words of `kind word` in `typecheck` (1.1.68); that one goes at step 0.2b, when the errors are `Diag`. |
 | `code words` | ` <code>` after the severity when the spec gives the diagnostic a code (`breaks rule S1 at …`), or nothing. | A code is said by every diagnostic that has one, not by a kind. |
 | `holder words` | ` in <holder>`, or nothing. | |
-| `span place` | `FILE:LINE:COLUMN` of the first byte of a span. A span whose file is not in the table is said as an internal error of `diag` in the place of the place: never a guessed file. | One `key map find` of the table (`Nothing`: the internal error above), one walk of the line starts. |
+| `place said` | `FILE:LINE:COLUMN` of the first byte of a span. A span whose file is not in the table is said as an internal error of `diag` in the place of the place: never a guessed file. | One `key map find` of the table (`Nothing`: the internal error above), one walk of the line starts. |

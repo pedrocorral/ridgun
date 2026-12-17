@@ -2181,7 +2181,7 @@ fn :: env var slot RNativeEnv String => Int
       env var slot (NativeEnv _ arity all_locals _ _ _ _ _ _) name =  local slot arity (key map get all_locals name (0 - 1))
 
 -- The slot of a local from its place among the locals; a local not recorded stays -1, which the
--- verifier of the native program refuses (`native program faults`).
+-- verifier of the native program refuses (`lowered faults`).
 fn :: local slot Int Int => Int
       local slot arity place =
         | place < 0 => place
@@ -2355,7 +2355,7 @@ fn :: lower var expr RNativeEnv String (KeyMap String Bool) Int RNativeCode => R
         | (name set has bound_locals name) =>
           nc emit st (NCloneSlot (env var slot env name)) sp
         | is native zero arg name =>
-          nc emit list st (native zero arg name) sp
+          nc emit list st (zero arg name) sp
         | is upper ident name =>
           c_tag = ident base name name
           off = env str off env c_tag
@@ -2382,13 +2382,13 @@ fn :: unresolved name String RNativeCode => RNativeCode
 -- The built-ins of no operand that are one native instruction: the system and the processor the
 -- program runs on. One table for the name read as a value and for its call without operands; up to
 -- 1.1.37 each of the two places compared the two names.
-fn :: native zero arg String => [RNativeInstr]
-      native zero arg "sys_os" =  [NSysOs]
-      native zero arg "sys_arch" =  [NSysArch]
-      native zero arg _ =  []
+fn :: zero arg String => [RNativeInstr]
+      zero arg "sys_os" =  [NSysOs]
+      zero arg "sys_arch" =  [NSysArch]
+      zero arg _ =  []
 
 fn :: is native zero arg String => Bool
-      is native zero arg name =  (list len (native zero arg name)) > 0
+      is native zero arg name =  (list len (zero arg name)) > 0
 
 -- ── `@` on Real tensors (libs report 2026-11-07, 2026-11-08) ──
 -- The runtime contraction multiplies Int words, so on `Tensor[Real]`
@@ -3513,7 +3513,7 @@ fn :: lower call expr RNativeEnv String [RExpr] (KeyMap String Bool) Int RNative
             lower indirect call slots env (env var slot env fname) args bound_locals sp st
           | otherwise => args ->
             | [] and is native zero arg fname =>
-              nc emit list st (native zero arg fname) sp
+              nc emit list st (zero arg fname) sp
             | a1:[] and (prim type tag id fname) > 0 =>
               lower expr env a1 bound_locals sp st
             | rec_e:call_args and (env has field env fname) and (env fn arity env fname) == 1 and (list len call_args) >= 1 =>

@@ -544,7 +544,7 @@ fn :: probe functions String => String
         r = prog_rows pg
         got = read program r (prog_scopes pg) (Signed (prog_sigs pg) MapEmpty MapEmpty (prog_templates pg) (prog_places pg))
         mine = (value got) filter (f => str starts with (sym template r (nfn_sym f)) "probe")
-        str join (mine map (f => (unplaced (dump n r f) 0 "") + (str join ((verify n r f) map (d => " fault: " + (diag_text d))) ""))) " / "
+        str join (mine map (f => (unplaced (function text r f) 0 "") + (str join ((verify n r f) map (d => " fault: " + (diag_text d))) ""))) " / "
 
 -- The diagnostics of the functions of a program, that of the probe file only (file 1), in order.
 fn :: probe diags String => String

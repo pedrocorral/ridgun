@@ -38,9 +38,9 @@ fn :: test macho64 x8664 and arm64 headers => ()
         src = "fn :: current os => SysOs\n      current os =  sys os\n\nfn :: main => ()\n      main =  echo (current os)\n"
         -- `sys os` becomes the constructor of the target before any back end, as in the build.
         nprog = lower sample prog src
-        m_x86 = emit x8664 macho64 (on target (target named "x86_64-macos") nprog)
-        m_arm = emit arm64 macho64 (on target (target named "arm64-macos") nprog)
-        m_dylib = emit x8664 dylib macho64 (on target (target named "x86_64-macos") nprog)
+        m_x86 = emit x8664 macho64 (on target (target.named "x86_64-macos") nprog)
+        m_arm = emit arm64 macho64 (on target (target.named "arm64-macos") nprog)
+        m_dylib = emit x8664 dylib macho64 (on target (target.named "x86_64-macos") nprog)
         -- MH_MAGIC_64 = 0xFEEDFACF -> [207, 250, 237, 254]
         assert equals (byte at idx m_x86 0) 207
         assert equals (byte at idx m_x86 1) 250
@@ -65,9 +65,9 @@ fn :: test pe64 x8664 and arm64 headers => ()
         src = "fn :: current os => SysOs\n      current os =  sys os\n\nfn :: main => ()\n      main =  echo (current os)\n"
         -- `sys os` becomes the constructor of the target before any back end, as in the build.
         nprog = lower sample prog src
-        pe_x86 = emit x8664 pe64 (on target (target named "x86_64-windows") nprog)
-        pe_arm = emit arm64 pe64 (on target (target named "arm64-windows") nprog)
-        pe_dll = emit x8664 dll pe64 (on target (target named "x86_64-windows") nprog)
+        pe_x86 = emit x8664 pe64 (on target (target.named "x86_64-windows") nprog)
+        pe_arm = emit arm64 pe64 (on target (target.named "arm64-windows") nprog)
+        pe_dll = emit x8664 dll pe64 (on target (target.named "x86_64-windows") nprog)
         -- DOS 'MZ' magic [77, 90] at 0..2; e_lfanew = 1024 ([0, 4, 0, 0]) on x86_64 (ADR-0007), 256 on arm64
         assert equals (byte at idx pe_x86 0) 77
         assert equals (byte at idx pe_x86 1) 90
@@ -103,12 +103,12 @@ fn :: test llvm triples and disk target builds => ()
       test llvm triples and disk target builds =
         echo "--- 3. Testing LLVM Target Triples & Cross-Platform Disk Emission ---"
         -- One description of each target (ADR-0032 rule 4): a triple only on the LLVM path.
-        assert equals (target triple (target named "x86_64-linux")) "x86_64-unknown-linux-gnu"
-        assert equals (target triple (target named "arm64-windows")) ""
-        assert equals (target format (target named "arm64-macos")) "macho"
-        assert equals (target format (target named "win64")) "pe"
-        assert true (target needs page hashes (target named "darwin"))
-        assert true (not (target needs page hashes (target named "arm64-windows")))
+        assert equals (target.triple (target.named "x86_64-linux")) "x86_64-unknown-linux-gnu"
+        assert equals (target.triple (target.named "arm64-windows")) ""
+        assert equals (target.format (target.named "arm64-macos")) "macho"
+        assert equals (target.format (target.named "win64")) "pe"
+        assert true (target.needs page hashes (target.named "darwin"))
+        assert true (not (target.needs page hashes (target.named "arm64-windows")))
         tmp_rg = "/tmp/__rg_test_xplat.ridgun"
         -- arm64-windows, not arm64-macos: since 1.1.31 a macOS build stops (FINDINGS A78), checked in
         -- tests/runtime/run-cli.sh; here the cross build of an ARM64 file is what is checked.
@@ -185,12 +185,12 @@ fn :: adt0 offset RNativeInstr => Int
 fn :: test sys os specialization => ()
       test sys os specialization =
         echo "--- 6. Testing sys os and sys arch: they read the description of the target ---"
-        assert equals (target os (target named "x86_64-windows")) "Windows"
-        assert equals (target os (target named "apple-silicon")) "MacOS"
-        assert equals (target arch (target named "apple-silicon")) "Arm64"
-        assert equals (target os (target named "wasm32")) "Wasi"
-        assert equals (target arch (target named "aarch64-linux")) "Arm64"
-        assert equals (target os (target named "no-such-target")) ""
+        assert equals (target.os (target.named "x86_64-windows")) "Windows"
+        assert equals (target.os (target.named "apple-silicon")) "MacOS"
+        assert equals (target.arch (target.named "apple-silicon")) "Arm64"
+        assert equals (target.os (target.named "wasm32")) "Wasi"
+        assert equals (target.arch (target.named "aarch64-linux")) "Arm64"
+        assert equals (target.os (target.named "no-such-target")) ""
 
 fn :: test x86 channel lock gap => ()
       test x86 channel lock gap =

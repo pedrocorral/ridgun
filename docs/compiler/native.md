@@ -22,12 +22,12 @@ Why one check on the program on its target, and not one after the lowering and o
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `native instr holds` | – | True when a back end takes the instruction and every operand names what the lowering made: a slot, text or field that is not negative, a label of its function (`labels`), a function of the program (`fids`). | One clause for each of the 75 constructors. |
-| `native instr why`, `no back end takes` | – | What is wrong with an instruction `native instr holds` refuses: one no back end takes, or an operand that names nothing. | Computed only for a fault. |
-| `native program faults` | – | The faults of a program: a function the compiler adds that is not there, a number two functions have, a label a function defines twice, an instruction with something wrong; in the order of the functions and of their instructions. | One walk for the numbers, one for each function; the sets are maps (`common/map`): n log n. |
-| `native fn numbers` | – | The numbers of the functions, and those met again. | |
-| `native labels` | – | The labels a function defines, and those defined again. | |
-| `native fns faults` | – | The faults of the functions, before an accumulator, the last first. | One reverse at the end: no frame for each function. |
-| `native instr faults` | – | One fault for each instruction with something wrong, naming the function, the place and what is wrong, before an accumulator. | |
+| `instr holds` | – | True when a back end takes the instruction and every operand names what the lowering made: a slot, text or field that is not negative, a label of its function (`labels`), a function of the program (`fids`). | One clause for each of the 75 constructors. |
+| `instr why`, `no back end takes` | – | What is wrong with an instruction `instr holds` refuses: one no back end takes, or an operand that names nothing. | Computed only for a fault. |
+| `lowered faults` | – | The faults of a program: a function the compiler adds that is not there, a number two functions have, a label a function defines twice, an instruction with something wrong; in the order of the functions and of their instructions. | One walk for the numbers, one for each function; the sets are maps (`common/map`): n log n. |
+| `function numbers` | – | The numbers of the functions, and those met again. | |
+| `labels seen` | – | The labels a function defines, and those defined again. | |
+| `functions faults` | – | The faults of the functions, before an accumulator, the last first. | One reverse at the end: no frame for each function. |
+| `instr faults` | – | One fault for each instruction with something wrong, naming the function, the place and what is wrong, before an accumulator. | |
 
 The driver times it (`verified`, driver/pipeline: "verify the native program" with `--timings`).

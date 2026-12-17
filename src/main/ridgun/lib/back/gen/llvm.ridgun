@@ -472,7 +472,7 @@ fn :: emit llvm instr RNativeInstr Int Int Int => String
       emit llvm instr (NTailCallFn fid start_slot count _) step num_slots rodata_len =  llvm tail call fn fid start_slot count step num_slots rodata_len False
       emit llvm instr NReturn step _ _ =
         "  br label %epilogue_exit\ndead_{step}:\n"
-      -- Never reached: the driver gives a back end no program with it (`native program faults`, after `on target`).
+      -- Never reached: the driver gives a back end no program with it (`lowered faults`, after `on target`).
       emit llvm instr NSysOs _ _ _ =  ""
       emit llvm instr NSysArch _ _ _ =  ""
       emit llvm instr (NCallRuntime _ _ _) _ _ _ =  ""
@@ -1343,7 +1343,7 @@ fn :: llvm module name String => String
 
 -- The head of an LLVM module: the layout and the triple of the target (ADR-0032 rule 4).
 fn :: llvm module head RTarget => String
-      llvm module head tg =  "target datalayout = \"" + (target layout tg) + "\"\ntarget triple = \"" + (target triple tg) + "\"\n\n"
+      llvm module head tg =  "target datalayout = \"" + (data layout tg) + "\"\ntarget triple = \"" + (target.triple tg) + "\"\n\n"
 
 fn :: llvm low bits Int => Int
       llvm low bits h =

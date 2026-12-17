@@ -6,7 +6,7 @@ N in a short form: the dump of stage 4 (01 §7, T1), complete. A node is `(<form
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `dump n` | 23 | A function: `fn <symbol> (<params>) locals <n> = <body>`. | Linear in the size of the tree. |
+| `function text` | 23 | A function: `fn <symbol> (<params>) locals <n> = <body>`. | Linear in the size of the tree. |
 | `local texts` | 26 | The parameters as `l<k>`. |  |
 | `dn` | 31 | A node: its form, its parts, its number and its place. |  |
 | `dk` | 34 | Each kind of N as its form and parts. | Names every kind. |

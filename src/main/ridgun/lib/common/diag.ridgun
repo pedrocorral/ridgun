@@ -61,13 +61,13 @@ fn :: stops build Diag => Bool
 --   `type error at FILE:LINE:COLUMN in function 'f': text`, the code after the severity when the
 -- spec gives one (`breaks rule S1 at FILE:LINE:COLUMN: text`).
 -- A span whose file is not in the table is itself an internal error, and is said as one.
-fn :: diag lines (KeyMap Int SourceText) Diag => [String]
-      diag lines files d =
-        head = (severity words (diag_severity d)) + (code words (diag_code d)) + " at " + (span place files (diag_span d)) + (holder words (diag_holder d)) + ": " + (diag_text d)
+fn :: lines (KeyMap Int SourceText) Diag => [String]
+      lines files d =
+        head = (severity words (diag_severity d)) + (code words (diag_code d)) + " at " + (place said files (diag_span d)) + (holder words (diag_holder d)) + ": " + (diag_text d)
         [head] :: ((diag_notes d) map (n => note line files n))
 
 fn :: note line (KeyMap Int SourceText) Note => String
-      note line files (Note at msg) =  "  note at " + (span place files at) + ": " + msg
+      note line files (Note at msg) =  "  note at " + (place said files at) + ": " + msg
 
 fn :: severity words Severity => String
       severity words (Error ErrSyntax) =  "syntax error"
@@ -86,8 +86,8 @@ fn :: holder words String => String
       holder words h =  " in " + h
 
 -- `FILE:LINE:COLUMN` of the first byte of a span.
-fn :: span place (KeyMap Int SourceText) Span => String
-      span place files at =  (key map find files (file number (span_file at))) ->
+fn :: place said (KeyMap Int SourceText) Span => String
+      place said files at =  (key map find files (file number (span_file at))) ->
         | Some src =>
           line, column = line and column (source_starts src) (span_from at)
           (source_path src) + ":" + (int to str line) + ":" + (int to str column)

@@ -1523,7 +1523,7 @@ fn :: save formatted file String String => FormatDone
 fn :: report unread file String String [Diag] => FormatDone
       report unread file path raw ds =
         log err "{path} (not formatted: it does not read)"
-        echo (str join (report lines (source table [(path, raw)] 0 MapEmpty) ds) (char from code 10))
+        echo (str join (report.lines (source table [(path, raw)] 0 MapEmpty) ds) (char from code 10))
         Unread
 
 fn :: format done String String (Out String) => FormatDone

@@ -50,12 +50,12 @@ type Taken = taken_clauses: [(SExpr, SExpr)], taken_rest: [SItem]
 type Kinds = kinds_tree: KeyMap String String, kinds_count: KeyMap String Int
 
 -- What breaks the rules in the files: rule after rule, each finding with the name of its rule.
-fn :: lint [(Maybe [String], SFile)] => [Diag]
-      lint files =  run rules lint rules files []
+fn :: rule faults [(Maybe [String], SFile)] => [Diag]
+      rule faults files =  run rules rule table files []
 
 -- The rules, by the names 01 gives them.
-fn :: lint rules => [(String, ([(Maybe [String], SFile)] => [Finding]))]
-      lint rules =  [("S1", folders kept), ("S1", no cycle), ("S2", world kept), ("F3", levels kept), ("F5", names said), ("F6", values read), ("F7", trees walked), ("A3", lists forwards), ("D8", no source)]
+fn :: rule table => [(String, ([(Maybe [String], SFile)] => [Finding]))]
+      rule table =  [("S1", folders kept), ("S1", no cycle), ("S2", world kept), ("F3", levels kept), ("F5", names said), ("F6", values read), ("F7", trees walked), ("A3", lists forwards), ("D8", no source)]
 
 fn :: run rules [(String, ([(Maybe [String], SFile)] => [Finding]))] [(Maybe [String], SFile)] [Diag] => [Diag]
       run rules [] _ acc =  list reverse acc

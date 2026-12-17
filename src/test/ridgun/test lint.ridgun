@@ -50,7 +50,7 @@ fn :: read files [(Maybe [String], String)] Int [(Maybe [String], SFile)] => [(M
 
 -- What the lint finds, one finding a part: the rule, `@` the byte, the words.
 fn :: found [(Maybe [String], String)] => String
-      found files =  str join ((lint (read files files 1 [])) map (d => said d)) " | "
+      found files =  str join ((rule faults (read files files 1 [])) map (d => said d)) " | "
 
 fn :: said Diag => String
       said d =  (diag_code d) + "@" + (int to str (span from (diag_span d))) + " " + (diag_text d)

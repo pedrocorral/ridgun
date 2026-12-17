@@ -1,7 +1,7 @@
 -- ============================================================
 -- src/main/ridgun/lib/driver/report.ridgun
 -- The diagnostics of a run as the driver prints them (02, the driver, point 2): sorted by file and
--- place, each with its lines (`diag lines`, ADR-0035), once. The table of the files read gives each
+-- place, each with its lines (`lines`, ADR-0035), once. The table of the files read gives each
 -- span its path, line and column.
 -- @implements FR-COMP-041
 -- ============================================================
@@ -19,8 +19,8 @@ fn :: source table [(String, String)] Int (KeyMap Int SourceText) => KeyMap Int 
       source table ((path, src):rest) n m =  source table rest (n + 1) (key map put m n (SourceText path (line starts src)))
 
 -- The lines of the diagnostics, sorted by file and place.
-fn :: report lines (KeyMap Int SourceText) [Diag] => [String]
-      report lines files ds =  lines of files (sort by ints ds (place keys ds [])) []
+fn :: lines (KeyMap Int SourceText) [Diag] => [String]
+      lines files ds =  lines of files (sort by ints ds (place keys ds [])) []
 
 -- The file of a diagnostic, then its place: one number, the file above every place of a source.
 fn :: place keys [Diag] [Int] => [Int]
@@ -32,7 +32,7 @@ fn :: place key Span => Int
 
 fn :: lines of (KeyMap Int SourceText) [Diag] [String] => [String]
       lines of _ [] acc =  acc
-      lines of files (d:ds) acc =  lines of files ds (acc :: (diag lines files d))
+      lines of files (d:ds) acc =  lines of files ds (acc :: (diag.lines files d))
 
 -- True when one of the diagnostics stops the run: an error or an internal error.
 fn :: any stops [Diag] => Bool

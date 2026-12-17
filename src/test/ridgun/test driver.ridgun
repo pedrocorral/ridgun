@@ -65,7 +65,7 @@ fn :: main => ()
         e2 = assert true (not (ir in one file (BuildOptions "" False "" "/c"))) "without RIDGUN_KEEP_IR or RIDGUN_ONE_FILE the IR may be parts"
         e3 = assert true (ir in one file (BuildOptions "" True "" "")) "RIDGUN_ONE_FILE gives one file"
         e4 = assert true ((not (ir runtime on (BuildOptions "" False "old" ""))) and (ir runtime on (BuildOptions "" False "" "")) and (ir runtime on (BuildOptions "" False "new" ""))) "RIDGUN_RUNTIME=old is the old blob; anything else the IR runtime"
-        e5 = assert true ((cache dir asked True "" "" "/c") == "" and (cache dir asked False "k" "" "/c") == "" and (cache dir asked False "" "1" "/c") == "" and (cache dir asked False "" "" "/c") == "/c") "no cache with --timings, with a kept IR, with RIDGUN_NO_CACHE"
+        e5 = assert true ((asked cache dir True "" "" "/c") == "" and (asked cache dir False "k" "" "/c") == "" and (asked cache dir False "" "1" "/c") == "" and (asked cache dir False "" "" "/c") == "/c") "no cache with --timings, with a kept IR, with RIDGUN_NO_CACHE"
         e6 = assert true ((keep_ir_at (BuildOptions "k" False "r" "d")) == "k" and (runtime_name (BuildOptions "k" False "r" "d")) == "r" and (kept_exe_dir (BuildOptions "k" False "r" "d")) == "d") "each option is read from its own place"
         -- the cache of executables
         e7 = assert true ((exe cache dir "/x" "/h") == "/x/ridgun/execache" and (exe cache dir "" "/h") == "/h/.cache/ridgun/execache" and (exe cache dir "" "") == "") "the folder is under XDG_CACHE_HOME, else under HOME, else none"
@@ -90,10 +90,10 @@ fn :: main => ()
         write llvm ir (LlvmOne "one text\n") (dir + "/one.ll") "" (dir + "/kept.ll")
         e18 = assert true ((read file (dir + "/one.ll")) == "one text\n" and (read file (dir + "/kept.ll")) == "one text\n") "one text is written, and kept where RIDGUN_KEEP_IR says"
         shell exec ("rm -rf \"" + dir + "\"") -> ()
-        e20 = assert true ((timing hwm kb "Name:\tridgunc\nVmPeak:\t  900 kB\nVmHWM:\t  1234 kB\nVmRSS:\t 1000 kB\n") == (Some 1234)) "the peak is the number of the VmHWM line, not of the lines around it"
-        e21 = assert true ((timing hwm kb "VmHWM:  77 kB") == (Some 77)) "a VmHWM line first and without a line break is read"
-        e22 = assert true ((timing hwm kb "Name:\tx\nVmRSS:\t 1000 kB\n") == Nothing) "a status without a VmHWM line gives nothing"
-        e23 = assert true ((timing hwm kb "VmHWM:\t kB\n") == Nothing and (timing hwm kb "") == Nothing) "a VmHWM line without a number, and an empty status, give nothing"
+        e20 = assert true ((timing.hwm kb "Name:\tridgunc\nVmPeak:\t  900 kB\nVmHWM:\t  1234 kB\nVmRSS:\t 1000 kB\n") == (Some 1234)) "the peak is the number of the VmHWM line, not of the lines around it"
+        e21 = assert true ((timing.hwm kb "VmHWM:  77 kB") == (Some 77)) "a VmHWM line first and without a line break is read"
+        e22 = assert true ((timing.hwm kb "Name:\tx\nVmRSS:\t 1000 kB\n") == Nothing) "a status without a VmHWM line gives nothing"
+        e23 = assert true ((timing.hwm kb "VmHWM:\t kB\n") == Nothing and (timing.hwm kb "") == Nothing) "a VmHWM line without a number, and an empty status, give nothing"
         report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23)
 
 fn :: report Int => ()

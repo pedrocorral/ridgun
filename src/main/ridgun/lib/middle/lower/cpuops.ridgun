@@ -1833,8 +1833,8 @@ fn :: on target instrs RTarget [RNativeInstr] [RNativeInstr] => [RNativeInstr]
       on target instrs tg (i:is) acc =  on target instrs tg is ([on target instr tg i] :: acc)
 
 fn :: on target instr RTarget RNativeInstr => RNativeInstr
-      on target instr tg NSysOs   =  base pool ctor (target os tg)
-      on target instr tg NSysArch =  base pool ctor (target arch tg)
+      on target instr tg NSysOs   =  base pool ctor (target.os tg)
+      on target instr tg NSysArch =  base pool ctor (target.arch tg)
       on target instr _ i         =  i
 
 fn :: base pool ctor String => RNativeInstr
@@ -1879,8 +1879,8 @@ fn :: wasm builtin errors RNativeProg => [RTypeError]
 -- The builtins a target does not have, found in the lowered program before it is written.
 -- WebAssembly (FR-COMP-026 point 7, AC5): WASI preview 1 has no sockets, so a call of `net …`
 -- stops the build and names the builtin, the function and the target.
-fn :: target builtin errors RNativeProg String => [RTypeError]
-      target builtin errors nprog t =
+fn :: builtin errors for RNativeProg String => [RTypeError]
+      builtin errors for nprog t =
         | t == "wasm32" or t == "wasm" => wasm builtin errors nprog
         | otherwise => []
 

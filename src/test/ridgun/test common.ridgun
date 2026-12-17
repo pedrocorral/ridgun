@@ -98,9 +98,9 @@ fn :: unit checks => ()
         e11 = assert true ((diag_text d) == "undefined variable 'x'" and (list len (diag_notes d)) == 1 and (stops build d)) "an error holds its text and its notes, and stops the build"
         e12 = assert true ((stops build (ice "lower" place "no slot")) and not (stops build (warning at place "unused"))) "an internal error stops the build, a warning does not"
         files = key map put (key map put MapEmpty 1 (SourceText "a.ridgun" starts)) 2 (SourceText "b.ridgun" (line starts ""))
-        e13 = assert true ((diag lines files d) == ["type error at a.ridgun:2:1 in function 'f': undefined variable 'x'", "  note at b.ridgun:1:1: declared here"]) "an error prints as ADR-0035 says, with its notes"
-        e19 = assert true ((diag lines files (error at ErrSyntax (Span (File 1) 7 8) "" "unexpected end")) == ["syntax error at a.ridgun:4:1: unexpected end"]) "an error held by nothing has no holder"
-        e20 = assert true ((diag lines files (ice "lower" (Span (File 9) 0 0) "no slot")) == ["internal error of the compiler in lower at (internal error of the compiler in diag: no file 9): no slot"]) "an internal error names its stage; a file not in the table is said, not guessed"
+        e13 = assert true ((diag.lines files d) == ["type error at a.ridgun:2:1 in function 'f': undefined variable 'x'", "  note at b.ridgun:1:1: declared here"]) "an error prints as ADR-0035 says, with its notes"
+        e19 = assert true ((diag.lines files (error at ErrSyntax (Span (File 1) 7 8) "" "unexpected end")) == ["syntax error at a.ridgun:4:1: unexpected end"]) "an error held by nothing has no holder"
+        e20 = assert true ((diag.lines files (ice "lower" (Span (File 9) 0 0) "no slot")) == ["internal error of the compiler in lower at (internal error of the compiler in diag: no file 9): no slot"]) "an internal error names its stage; a file not in the table is said, not guessed"
         -- components
         e14 = assert true ((components 0 (v => [])) == (Some [])) "a graph of no node has no component"
         chain = [(0, [1]), (1, [2]), (2, [])]
@@ -141,7 +141,7 @@ fn :: unit checks => ()
         e37 = assert true (every ctor known builtin typedefs) "each constructor of each declared built-in type has its type and its fields, from the one list"
         -- the table of operators (common/builtins)
         e38 = assert true ((operators filter (o => (op_written o) == ByMark and not (list contains mark spellings (op_spelling o)))) == [] and (operators filter (o => (op_written o) == ByWord and list contains mark spellings (op_spelling o))) == []) "every operator written with a mark is a mark of the lexer, and no word operator is"
-        e39 = assert true ((key map size operators by spelling 0) == (list len operators) and (list len symbol marks) == 24 and (list contains symbol marks "->") and (list contains symbol marks "=>") and not (list contains symbol marks "and")) "one row for each spelling; the marks of the grammar and those of the operators are the 24 marks"
+        e39 = assert true ((key map size operators by spelling 0) == (list len operators) and (list len symbol marks) == 25 and (list contains symbol marks "->") and (list contains symbol marks "=>") and not (list contains symbol marks "and")) "one row for each spelling; the marks of the grammar and those of the operators are the 25 marks (`..` of the ranges since 1.1.68.99)"
         e40 = assert true ((level of "->") < (level of "or") and (level of "and") < (level of "not") and (level of "not") < (level of "==") and (level of "==") < (level of "+") and (level of "+") < (level of "*") and (level of "shl") == (level of "*")) "the pipe is the lowest; then the word operators of truth, the negation, the comparisons, the sums, the products"
         e41 = assert true ((join of "->") == (Some JoinPipe) and (join of "not") == (Some JoinPrefix) and (join of "==") == (Some JoinNone) and (join of ":") == (Some JoinRight) and (join of "-") == (Some JoinLeft) and (join of "map") == Nothing) "how each operator joins; a word of no operator has no row"
         report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41)

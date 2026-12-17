@@ -1,7 +1,7 @@
 -- @tests TS-COMP-008
 -- aspect: result, neighbours, errors, targets
 -- The checks of `--strict` over S (front/check/strict): each check gives a source and the
--- diagnostics `strict signature diags` gives for its items, each as its byte, its holder and the
+-- diagnostics `item signature diags` gives for its items, each as its byte, its holder and the
 -- start of its text.
 --   result:     a word with `_` in a name, each one at its word; a result alone in parentheses; a
 --               tuple with commas as the first result; `op ::`, `arch ::` and `idem ::` signatures too;
@@ -28,7 +28,7 @@ fn :: check Bool String => Int
         1
 
 fn :: found String => [Diag]
-      found src =  strict signature diags (sfile_items (value (read surface src (File 1) (mark spellings))))
+      found src =  item signature diags (sfile_items (value (read surface src (File 1) (mark spellings))))
 
 -- Each diagnostic as `<byte> <holder>: <the first 24 bytes of its text>`.
 fn :: said String => [String]

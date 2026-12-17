@@ -34,20 +34,20 @@ fn :: missing host llvm tools [String] [String] => [String]
         | otherwise => missing host llvm tools ts (acc :: [t])
 
 -- The programs of LLVM and binutils that `ir build script text` runs, by their full path: each path is written here once, the script
--- names it through `llvm tool path` and `host llvm tools` is the list of all of them (ADR-0032 rule 6, backend-inventory row 19).
+-- names it through `tool path` and `host llvm tools` is the list of all of them (ADR-0032 rule 6, backend-inventory row 19).
 -- From 1.0.77 to 1.0.82 the list still had `llvm-extract` and `llvm-split`, which the script had stopped running: a system without
 -- one of them lost the LLVM build for a tool the build did not use.
 type RLlvmTool = ToolOpt | ToolLlc | ToolLd | ToolAs | ToolLink
 
-fn :: llvm tool path RLlvmTool => String
-      llvm tool path ToolOpt  =  "/usr/bin/opt"
-      llvm tool path ToolLlc  =  "/usr/bin/llc"
-      llvm tool path ToolLd   =  "/usr/bin/ld"
-      llvm tool path ToolAs   =  "/usr/bin/llvm-as"
-      llvm tool path ToolLink =  "/usr/bin/llvm-link"
+fn :: tool path RLlvmTool => String
+      tool path ToolOpt  =  "/usr/bin/opt"
+      tool path ToolLlc  =  "/usr/bin/llc"
+      tool path ToolLd   =  "/usr/bin/ld"
+      tool path ToolAs   =  "/usr/bin/llvm-as"
+      tool path ToolLink =  "/usr/bin/llvm-link"
 
 fn :: host llvm tools => [String]
-      host llvm tools =  [ToolOpt, ToolLlc, ToolLd, ToolAs, ToolLink] map llvm tool path
+      host llvm tools =  [ToolOpt, ToolLlc, ToolLd, ToolAs, ToolLink] map tool path
 
 -- True when every tool is there. With `llc` alone, as this tested before,
 -- a large program failed in the middle of the script on the first tool that
@@ -89,11 +89,11 @@ fn :: ir runtime object path => String
 -- builds that were killed (/tmp/__rg_llvm_<pid>.*, older than three hours).
 fn :: ir build script text => String
       ir build script text =
-        opt = llvm tool path ToolOpt
-        llc = llvm tool path ToolLlc
-        ld = llvm tool path ToolLd
-        las = llvm tool path ToolAs
-        lnk = llvm tool path ToolLink
+        opt = tool path ToolOpt
+        llc = tool path ToolLlc
+        ld = tool path ToolLd
+        las = tool path ToolAs
+        lnk = tool path ToolLink
         l0 = "# usage: LL OUT LDS RTOBJ BASE  (written by ridgunc, ADR-0015). A small program is the one file LL. A large one is the parts ridgunc wrote in BASE.d (part0, part1, ...) and BASE.d/inl.ll, the small functions any part may inline; each part is linked with them, and its object is kept by the hash of that.\n"
         l1 = "ll=$1; out=$2; lds=$3; rt=$4; base=$5\n"
         l2 = "if [ -z \"$RIDGUN_JOBS\" ]; then jobs=$(nproc); else jobs=$RIDGUN_JOBS; fi\n"
@@ -189,12 +189,12 @@ fn :: build llvm ir runtime executable BuildOptions RNativeProg String String =>
         script = ir build script location
         ensure ir runtime object rt_obj
         ensure ir build script file script
-        t0 = timing now
+        t0 = timing.now
         write llvm ir (llvm ir of nprog cpu_ir (ir in one file opts)) ll_path (tmp_base + ".d") (keep_ir_at opts)
         ir runtime linker script -> write file lds_path _
-        timing report "write the LLVM IR" t0 timing now
-        t1 = timing now
+        phase time "write the LLVM IR" t0 timing.now
+        t1 = timing.now
         cmd = "sh \"" + script + "\" \"" + ll_path + "\" \"" + output_bin + "\" \"" + lds_path + "\" \"" + rt_obj + "\" \"" + tmp_base + "\""
         status = shell exec cmd
-        timing report "LLVM: opt, llc, link" t1 timing now
+        phase time "LLVM: opt, llc, link" t1 timing.now
         finish llvm link status output_bin tmp_base

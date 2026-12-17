@@ -63,9 +63,9 @@ fn :: build native executable String String => Int
 fn :: build native target executable String String String => Int
       build native target executable input_path output_bin target_arch =
         opts = build options
-        t0 = timing now
+        t0 = timing.now
         rgfs = load from disk input_path
-        timing report "load source and imports" t0 timing now
+        phase time "load source and imports" t0 timing.now
         build native target keyed opts input_path output_bin target_arch rgfs (exe cache path opts (graph source rgfs) target_arch)
 
 -- The file of the cache for this build (driver/cache), or "" when the build keeps none.
@@ -86,14 +86,14 @@ fn :: build native target loaded BuildOptions String String String [RgFile] => I
       build native target loaded opts _ output_bin target_arch rgfs =
         -- the files were read and each tokenized by the loader (phase "load source and imports",
         -- ADR-0036)
-        t1 = timing now
+        t1 = timing.now
         checked_prog = graph program placed rgfs
         prog = program without places checked_prog
-        t2 = timing now
+        t2 = timing.now
         errs, facts = typecheck program all checked_prog
-        t3 = timing now
-        timing report "parse" t1 t2
-        timing report "typecheck and analysis" t2 t3
+        t3 = timing.now
+        phase time "parse" t1 t2
+        phase time "typecheck and analysis" t2 t3
         build native target after check opts prog output_bin target_arch errs facts
 
 fn :: build native target after check BuildOptions RProgram String String [RTypeError] [RFactOf] => Int
@@ -105,9 +105,9 @@ fn :: build native target after check BuildOptions RProgram String String [RType
           echo "[ridgunc build] Error: the program has no `main`: write `fn :: main => ()`, where the program starts (docs/lang/spec.md)"
           1
         | otherwise =>
-          t0 = timing now
+          t0 = timing.now
           nprog, seen = lower program to native prog infos
-          timing report "lower to native code" t0 timing now
+          phase time "lower to native code" t0 timing.now
           build native target lowered opts prog nprog seen output_bin target_arch
       build native target after check _ _ _ _ errs _ =
         echo (format type errors errs)
@@ -138,14 +138,14 @@ fn :: has main fn [RFnDef] => Bool
 -- error in it stops the build for every target, so a program does not build on one only.
 fn :: build native target with cpu BuildOptions RProgram RNativeProg [RTypeError] String String String => Int
       build native target with cpu opts prog nprog [] cpu_ir output_bin target_arch =
-        build native target supported opts nprog (build errors text prog (target builtin errors nprog target_arch)) cpu_ir output_bin target_arch
+        build native target supported opts nprog (build errors text prog (builtin errors for nprog target_arch)) cpu_ir output_bin target_arch
       build native target with cpu _ prog _ errs _ _ _ =
         echo (build errors text prog errs)
         1
 
 fn :: build native target supported BuildOptions RNativeProg [String] String String String => Int
       build native target supported opts nprog [] cpu_ir output_bin target_arch =
-        build for target opts (target named target_arch) nprog cpu_ir output_bin target_arch
+        build for target opts (target.named target_arch) nprog cpu_ir output_bin target_arch
       build native target supported _ _ errs _ _ _ =
         echo ("[" + (str join errs ", ") + "]")
         1
@@ -153,15 +153,15 @@ fn :: build native target supported BuildOptions RNativeProg [String] String Str
 -- The target decides the back end, and `sys os` and `sys arch` read it (ADR-0032 rule 4).
 fn :: build for target BuildOptions RTarget RNativeProg String String String => Int
       build for target opts tg nprog cpu_ir output_bin t =
-        | (target format tg) == "" => unknown target error t
+        | (target.format tg) == "" => unknown target error t
         | otherwise => build targeted opts tg (on target tg nprog) cpu_ir output_bin t
 
 -- The verifier of the native program runs on the program the back end gets: a fault stops the build
--- with an internal error (`native program faults`); then what the target cannot give the program
--- stops it with an error (`target refusals`); else the back end of the target writes it.
+-- with an internal error (`lowered faults`); then what the target cannot give the program
+-- stops it with an error (`refused by target`); else the back end of the target writes it.
 fn :: build targeted BuildOptions RTarget RNativeProg String String String => Int
       build targeted opts tg tprog cpu_ir output_bin t =  (verified tprog) ->
-        | [] => build allowed opts tg tprog cpu_ir output_bin (target refusals t tg tprog)
+        | [] => build allowed opts tg tprog cpu_ir output_bin (refused by target t tg tprog)
         | faults => internal errors said faults
 
 fn :: build allowed BuildOptions RTarget RNativeProg String String [String] => Int
@@ -178,19 +178,19 @@ fn :: refusals said [String] => Int
 -- The faults of the native program, with the time the verifier took (`--timings`).
 fn :: verified RNativeProg => [String]
       verified tprog =
-        t0 = timing now
-        faults = native program faults tprog
-        timing report "verify the native program" t0 timing now
+        t0 = timing.now
+        faults = lowered faults tprog
+        phase time "verify the native program" t0 timing.now
         faults
 
 fn :: build on back end BuildOptions RTarget RNativeProg String String => Int
       build on back end opts tg tprog cpu_ir output_bin =
-        | (target format tg) == "llvm" => build llvm x8664 executable opts tprog cpu_ir output_bin
-        | otherwise => file for format (ir runtime on opts) (target format tg) (target arch tg) tprog -> write elf64 executable output_bin _
+        | (target.format tg) == "llvm" => build llvm x8664 executable opts tprog cpu_ir output_bin
+        | otherwise => file for format (ir runtime on opts) (target.format tg) (target.arch tg) tprog -> write elf64 executable output_bin _
 
 fn :: unknown target error String => Int
       unknown target error t =
-        echo ("[ridgunc build] Error: unknown target '" + t + "'. Targets: " + target names)
+        echo ("[ridgunc build] Error: unknown target '" + t + "'. Targets: " + known names)
         1
 
 fn :: build llvm x8664 executable BuildOptions RNativeProg String String => Int
@@ -257,7 +257,7 @@ fn :: build native so checked RProgram String String [RFactOf] [RTypeError] => I
         1
 
 fn :: build native so lowered RNativeProg [String] String String => Int
-      build native so lowered nprog [] output_so target_arch =  build so for target (target named target_arch) nprog output_so target_arch
+      build native so lowered nprog [] output_so target_arch =  build so for target (target.named target_arch) nprog output_so target_arch
       build native so lowered _ faults _ _ =  internal errors said faults
 
 -- The program on the target, if the verifier finds no fault in it and the target refuses nothing of
@@ -267,11 +267,11 @@ fn :: build so for target RTarget RNativeProg String String => Int
 
 fn :: build so targeted RTarget RNativeProg String String => Int
       build so targeted tg tprog output_so t =  (verified tprog) ->
-        | [] => build so allowed tg tprog output_so t (target refusals t tg tprog)
+        | [] => build so allowed tg tprog output_so t (refused by target t tg tprog)
         | faults => internal errors said faults
 
 fn :: build so allowed RTarget RNativeProg String String [String] => Int
-      build so allowed tg tprog output_so t [] =  write so bytes (so for format (target format tg) (target arch tg) tprog) output_so t
+      build so allowed tg tprog output_so t [] =  write so bytes (so for format (target.format tg) (target.arch tg) tprog) output_so t
       build so allowed _ _ _ _ refusals =  refusals said refusals
 
 -- Only the Mach-O and PE targets emit a shared library. A Linux shared object is refused

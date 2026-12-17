@@ -263,7 +263,7 @@ Heading only. The functions of `stable test` are in the next section.
 | `read raw file at _` | 1508 | Gives the text of a file. | |
 | `report unchanged file` | 1511 | Prints `[ok] <path> (already formatted)`; `Unchanged`. | |
 | `save formatted file` | 1516 | Writes the formatted text to the file, prints `[fmt] <path> (formatted)`; `Written`. | Overwrites the file in place. |
-| `report unread file` | 1523 | Prints `[err] <path> (not formatted: it does not read)` and the diagnostics of its reading with their lines (`report lines`, driver/report); `Unread`. | The file is not written. |
+| `report unread file` | 1523 | Prints `[err] <path> (not formatted: it does not read)` and the diagnostics of its reading with their lines (`lines`, driver/report); `Unread`. | The file is not written. |
 | `format done` | 1529 | Chooses by the result of the formatter: diagnostics, then a text equal to the file, then a new text. | |
 | `format file at _` | 1535 | Reads a file and formats it (`format done`). | |
 | `done counts` | 1540 | Counts the files written, the files that do not read, of all. | One walk. |

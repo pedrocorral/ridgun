@@ -226,7 +226,7 @@ fn :: wasm instr RNativeInstr Int Int WasmCtx => [Int]
         copy :: move :: release :: jump
       wasm instr NReturn _ _ ctx =
         wasm fp64 :: (wasm c (wasm ns ctx)) :: wasm acc :: (wasm rt acc "epilogue" ctx) :: (w local get 1) :: (w i32 const ((wasm ns ctx) * 8)) :: w i32 add :: (w global set (wasm sp ctx)) :: wasm acc :: w return
-      -- Never reached: the driver gives a back end no program with it (`native program faults`, after `on target`).
+      -- Never reached: the driver gives a back end no program with it (`lowered faults`, after `on target`).
       wasm instr NSysOs _ _ _ =  []
       wasm instr NSysArch _ _ _ =  []
       wasm instr (NCallRuntime _ _ _) _ _ _ =  []
