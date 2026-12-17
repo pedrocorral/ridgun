@@ -396,11 +396,14 @@ fn :: matrix row Int => String
       matrix row 372 =  "E|U32|clmulhi|U32|ok|0 0"
       matrix row _ =  ""
 
+-- The compiler under test, as an absolute path: the one RIDGUNC names (tests/runtime/run-units.sh
+-- gives an absolute path), else a candidate of target/, else the installed one.
 fn :: resolve ridgunc bin => String
       resolve ridgunc bin =
-        | is file "target/ridgunc_candidate" => "target/ridgunc_candidate"
-        | is file "target/ridgunc"           => "target/ridgunc"
-        | otherwise                         => "bin/ridgunc"
+        | (sys getenv "RIDGUNC") != "" => sys getenv "RIDGUNC"
+        | is file "target/ridgunc_candidate" => (sys getcwd) + "/target/ridgunc_candidate"
+        | is file "target/ridgunc"           => (sys getcwd) + "/target/ridgunc"
+        | otherwise                         => (sys getcwd) + "/bin/ridgunc"
 
 -- The lines that give a (which 0) or b (which 1) a value of the type.
 fn :: value lines String String Int => String
@@ -484,7 +487,7 @@ fn :: one row String [String] => Int
 
 fn :: main => ()
       main =
-        rgc = (sys getcwd) + "/" + (resolve ridgunc bin)
+        rgc = resolve ridgunc bin
         shell exec "rm -rf target/test_matrix && mkdir -p target/test_matrix"
         echo "=== FR-COMP-030: every operator against every pair of types ==="
         bad = all rows rgc 0 matrix rows 0
