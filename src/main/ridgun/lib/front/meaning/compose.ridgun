@@ -133,18 +133,29 @@ type DeclaredArm = arm_decl: Int, arm_sig: Span, arm_read: NArm
 
 -- FR-COMP-005 point 3: a declaration written again joins the earlier ones when each of its clauses
 -- takes a constructor none of them names (the first constructor of its patterns); any other stops
--- the build, said at its signature (ADR-0035 rule 4). The constructors named grow by declaration.
+-- the build, said at its signature (ADR-0035 rule 4). The constructors named grow by declaration:
+-- the earlier ones are a map by the number of their symbol, the current one a list joined to the
+-- map when the next declaration starts, so each clause costs log n. The arms of one declaration
+-- follow each other (`clauses written`), so a declaration refused skips only its own; what it named
+-- is not taken, so that one fault is said once and the declarations after it are judged as written.
 fn :: duplicates said String [DeclaredArm] => Out [DeclaredArm]
-      duplicates said name arms =  faults (declarations joined name arms 0 [] [] []) arms
+      duplicates said name arms =  faults (declarations joined name arms 0 MapEmpty [] []) arms
 
-fn :: declarations joined String [DeclaredArm] Int [Callee] [Callee] [Diag] => [Diag]
+fn :: declarations joined String [DeclaredArm] Int (KeyMap Int Bool) [Callee] [Diag] => [Diag]
       declarations joined _ [] _ _ _ acc =  list reverse acc
-      declarations joined name ((DeclaredArm e at a):rest) d named group acc =
-        | e != d => declarations joined name ([DeclaredArm e at a] :: rest) e (group :: named) [] acc
+      declarations joined name ((DeclaredArm e at a):rest) d prior group acc =
+        | e != d => declarations joined name ([DeclaredArm e at a] :: rest) e (group fold (ctors taken with) prior) [] acc
         | otherwise => (arm ctor a, e) ->
-          | (_, 0) => declarations joined name rest d named (arm ctors a group) acc
-          | (Some c, _) and not (callee among named c) => declarations joined name rest d named ([c] :: group) acc
-          | otherwise => declarations joined name (rest filter (x => (arm_decl x) != e)) d named group ([duplicate fn name at] :: acc)
+          | (_, 0) => declarations joined name rest d prior (arm ctors a group) acc
+          | (Some c, _) and not (ctor taken earlier prior c) => declarations joined name rest d prior ([c] :: group) acc
+          | otherwise => declarations joined name (arms after decl e rest) d prior [] ([duplicate fn name at] :: acc)
+
+-- The arms that follow those of declaration `e`.
+fn :: arms after decl Int [DeclaredArm] => [DeclaredArm]
+      arms after decl _ [] =  []
+      arms after decl e ((DeclaredArm f at a):rest) =
+        | f == e => arms after decl e rest
+        | otherwise => [DeclaredArm f at a] :: rest
 
 fn :: duplicate fn String Span => Diag
       duplicate fn name at =  error at ErrType at "function '{name}'" "duplicate function definition '{name}': a declaration written again joins the first when each of its clauses takes a constructor the earlier ones do not name (FR-COMP-005 point 3)"
@@ -163,8 +174,18 @@ fn :: arm ctors NArm [Callee] => [Callee]
         | Some c => [c] :: group
         | Nothing => group
 
-fn :: callee among [Callee] Callee => Bool
-      callee among cs c =  list len (cs filter (x => x == c)) > 0
+-- The symbols a callee may be: one, or those among which the scope did not choose.
+fn :: callee candidates Callee => [Sym]
+      callee candidates (CallOne s) =  [s]
+      callee candidates (CallAmong ss) =  ss
+
+-- Whether an earlier declaration names a constructor the callee may be: a callee the scope did not
+-- choose among is named when any of its symbols is, for the clause may take that one.
+fn :: ctor taken earlier (KeyMap Int Bool) Callee => Bool
+      ctor taken earlier prior c =  (callee candidates c) fold (hit x => hit or (key map has prior (sym number x))) False
+
+fn :: ctors taken with (KeyMap Int Bool) Callee => KeyMap Int Bool
+      ctors taken with prior c =  (callee candidates c) fold (m x => key map put m (sym number x) True) prior
 
 -- The arms of a function written by several declarations, each arm with the number of its own
 -- (FR-COMP-005 point 3): the arms of a later declaration come before the arms of the earlier ones

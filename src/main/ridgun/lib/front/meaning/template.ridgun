@@ -195,23 +195,20 @@ fn :: node ended TrieNode Placed => TrieNode
         | otherwise => node with node_plain = ends put (node_plain node) p
 
 fn :: ends put Ends Placed => Ends
-      ends put e p =  (key map find (ends_by e) (sym number of (placed_module p))) ->
-        | Some ps => e with ends_by = key map put (ends_by e) (sym number of (placed_module p)) ([p] :: ps)
-        | Nothing => Ends (key map put (ends_by e) (sym number of (placed_module p)) [p]) ((ends_count e) + 1)
+      ends put e p =  (key map find (ends_by e) (sym number (placed_module p))) ->
+        | Some ps => e with ends_by = key map put (ends_by e) (sym number (placed_module p)) ([p] :: ps)
+        | Nothing => Ends (key map put (ends_by e) (sym number (placed_module p)) [p]) ((ends_count e) + 1)
 
 -- A node with the module of a template that goes through it.
 fn :: below put Templates Int Sym => Templates
       below put t n m =
         node = node of t n
-        t with tpl_nodes = key map put (tpl_nodes t) n (node with node_below = below with (node_below node) (sym number of m))
+        t with tpl_nodes = key map put (tpl_nodes t) n (node with node_below = below with (node_below node) (sym number m))
 
 fn :: below with Below Int => Below
       below with b m =
         | key map has (below_by b) m => b
         | otherwise => Below (key map put (below_by b) m True) ((below_count b) + 1)
-
-fn :: sym number of Sym => Int
-      sym number of (Sym m) =  m
 
 -- ── Walking ───────────────────────────────────────────────────
 

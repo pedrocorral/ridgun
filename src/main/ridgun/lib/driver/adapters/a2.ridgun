@@ -418,9 +418,6 @@ fn :: old decl name Decl => String
         | WrittenRow w => w
         | otherwise => key of written (str join (slot words (decl_words d) []) " ")
 
-fn :: sym number Sym => Int
-      sym number (Sym n) =  n
-
 -- ── Types ─────────────────────────────────────────────────────
 
 -- The types of a signature, the rest a variadic last; none when 3d gave the row none.

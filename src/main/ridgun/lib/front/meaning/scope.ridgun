@@ -305,9 +305,6 @@ fn :: brought said [Diag] BroughtModule => [Diag]
       brought said acc (BroughtModule b NamedNone) =  [error at ErrVisibility (brought_at b) "" "'import {str join (brought_words b) "."}' names no module: no file of that path and no module of that name in the project (ADR-0036 point 5)"] :: acc
       brought said acc _ =  acc
 
-fn :: sym number Sym => Int
-      sym number (Sym n) =  n
-
 fn :: offers by Known Sym => [Sym]
       offers by k (Sym m) =  (key map find (known_offers k) m) ->
         | Some ms => ms

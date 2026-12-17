@@ -37,6 +37,8 @@ fn :: main => ()
         | (_:"paramalts":n:_) => echo (fns given (one file (param alts source (str to int n) [])))
         | (_:"refused":n:_) => echo (diag total (one file (refused source (str to int n) False [])))
         | (_:"worded":n:_) => echo (diag total (module word world (str to int n)))
+        | (_:"joined":n:_) => echo (diag total (one file (joined source (str to int n))))
+        | (_:"twice":n:_) => echo (diag total (one file (twice source (str to int n) [])))
         | (_:"longrow":n:_) => echo (diag total (one file (long row (str to int n) True)))
         | (_:"longok":n:_) => echo (diag total (one file (long row (str to int n) False)))
         | (_:"wide":m:_) => echo (diag total (wide world (str to int m)))
@@ -128,6 +130,25 @@ fn :: refused source Int Bool [String] => String
 fn :: aim decl Bool Int => String
       aim decl True n =  "fn :: aim{n} Int => Int\n      aim{n} x =  x\n"
       aim decl False _ =  ""
+
+-- A type of n constructors and a function written once for each (FR-COMP-005 point 3): each
+-- declaration takes a constructor the earlier ones do not name, so all n join and none is said.
+fn :: joined source Int => String
+      joined source n =  "type Shape = " + (str join (ctor words n []) " | ") + "\n" + (joined decls n []) + "fn :: main => ()\n      main =  echo \"{{area (K1 2)}\"\n"
+
+fn :: ctor words Int [String] => [String]
+      ctor words 0 acc =  acc
+      ctor words n acc =  ctor words (n - 1) (["K{n} Int"] :: acc)
+
+fn :: joined decls Int [String] => String
+      joined decls 0 acc =  str join acc ""
+      joined decls n acc =  joined decls (n - 1) (["fn :: area Shape => Int\n      area (K{n} x) =  x + {n}\n"] :: acc)
+
+-- A function written n times, each declaration with a clause that takes every value: the n - 1
+-- written again are said, each at its signature.
+fn :: twice source Int [String] => String
+      twice source 0 acc =  str join (acc :: ["fn :: main => ()\n      main =  echo \"{{twin 1}\"\n"]) ""
+      twice source n acc =  twice source (n - 1) (["fn :: twin Int => Int\n      twin x =  x + {n}\n"] :: acc)
 
 -- A module `alpha` of n functions whose names start with the word of the module (`alpha step1`),
 -- which ADR-0028 rule 2 refuses, each calling the one before; `main.ridgun` calls the last.

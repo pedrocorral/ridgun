@@ -70,7 +70,6 @@ Tests: `src/test/ridgun/test compare.ridgun` (golden checks: each form read both
 | `ctor name` | a2.ridgun | 398 | A constructor two declare, two modules or the registry and a module: the name of its type before it, for the one of the registry only that one (FR-COMP-045 point 7: `Result.Ok` beside a module's own `Ok`); the constructor of a record: the name of its type. | 1.1.68.107 |
 | `ctor shared` | a2.ridgun | 410 | Whether another declares the word of a constructor: a second module, or a module when the constructor is the registry's. | 1.1.68.124 |
 | `old decl name` | a2.ridgun | 416 | A row by its spelling: the registry its own, a source the words of its template joined by `key of written`. | 1.1.68.106 |
-| `sym number` | a2.ridgun | 421 | The number of a symbol. | 1.1.68.106 |
 | `old signature` | a2.ridgun | 427 | The types of a signature, the rest a variadic last; none when 3d gave the row none. | 1.1.68.106 |
 | `signature vars` | a2.ridgun | 437 | The names of the variables of a signature by number; none for a row 3d gave no signature. | 1.1.68.127 |
 | `rest types` | a2.ridgun | 442 | The type of the parameter that takes the rest, as the variadic last parameter of the old tree. | 1.1.68.106 |
