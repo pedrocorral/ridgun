@@ -6,8 +6,12 @@
 #   refused-old  the old reader writes faults: not a program to compare;
 #   refused-both stages 3 and 4 said something, and the old tree holds an error the old reader
 #                said in it (`(error syntax PLACE text)`): both refuse it, not a gap;
-#   refused-new  stages 3 and 4 said something where the old tree holds none: a gap of stage 3 or 4
-#                (FINDINGS), counted;
+#   refused-expected  stages 3 and 4 said something, the old tree holds no error, and the source is
+#                a case that says its build fails (`-- expect-build-error:`): the old path refuses it
+#                too, at a stage after the tree (the type checker), so both refuse it, not a gap;
+#                which message the case expects when stage 4 is the reader is 08 step 3 (E213);
+#   refused-new  stages 3 and 4 said something where the old tree holds none, in a source that should
+#                build: a gap of stage 3 or 4 (FINDINGS), counted;
 #   same         one tree;
 #   differ       the trees differ: an error of A2, of the old reader or a decided difference.
 # Before the trees are compared, two decided differences are taken out: the functions the old tree
@@ -47,6 +51,16 @@ CHAIN = '(form chain '
 NAME_APPLIED = re.compile(r'\(form chain ([^\s()"\']+)(?=[ )])')
 OLD_ERROR = re.compile(r'\(error [a-z]+ \S+:\d+:\d+ ')
 HIDDEN_TENSOR = re.compile(r'__U__tp__U__[A-Za-z0-9]+')
+EXPECTS_REFUSAL = '-- expect-build-error:'
+
+
+def expects_refusal(path):
+    """Whether the source is a case that says its build fails: a line of its header."""
+    try:
+        with open(path, errors='replace') as f:
+            return any(line.startswith(EXPECTS_REFUSAL) for line in f)
+    except OSError:
+        return False
 
 
 def closing(s, i):
@@ -208,7 +222,7 @@ def blank_ended(lines):
 def main():
     d = sys.argv[1]
     names = dict(line.rstrip('\n').split('\t', 1) for line in open(os.path.join(d, 'names.txt')))
-    counts = {'refused-old': 0, 'refused-both': 0, 'refused-new': 0, 'same': 0, 'differ': 0}
+    counts = {'refused-old': 0, 'refused-both': 0, 'refused-expected': 0, 'refused-new': 0, 'same': 0, 'differ': 0}
     differ = []
     for key in sorted(names):
         old = open(os.path.join(d, key + '.old'), errors='replace').read().split('\n')
@@ -217,7 +231,12 @@ def main():
             counts['refused-old'] += 1
             continue
         if any(line.startswith('stage 3 or 4 said:') for line in new) or 'rc=124' in new:
-            counts['refused-both' if any(OLD_ERROR.search(line) for line in old) else 'refused-new'] += 1
+            if any(OLD_ERROR.search(line) for line in old):
+                counts['refused-both'] += 1
+            elif 'rc=124' not in new and expects_refusal(names[key]):
+                counts['refused-expected'] += 1
+            else:
+                counts['refused-new'] += 1
             continue
         kept = unreached_dropped(old, new)
         ctors = program_ctors(kept) | program_ctors(new)
@@ -229,7 +248,7 @@ def main():
             counts['differ'] += 1
             first = next((i for i in range(min(len(a), len(b))) if a[i] != b[i]), min(len(a), len(b)))
             differ.append((names[key], a[first] if first < len(a) else '', b[first] if first < len(b) else ''))
-    for k in ('same', 'differ', 'refused-old', 'refused-both', 'refused-new'):
+    for k in ('same', 'differ', 'refused-old', 'refused-both', 'refused-expected', 'refused-new'):
         print(k, counts[k])
     for path, x, y in differ:
         print('differ', path)

@@ -8,9 +8,11 @@
 #   context: each source of src/test/ridgun and tests/cases read both ways and compared by
 #            tests/runtime/compare-trees.py, which names the decided differences it takes out.
 #            The sources the old reader refuses are not compared, nor those both refuse (the old
-#            tree holds an error said in it). Two counts may only fall: the sources whose trees
-#            differ, and the sources stages 3 and 4 refuse where the old tree holds no error (their
-#            gaps are FINDINGS rows; 08 step 2 brings both to 0 before the old reader goes);
+#            tree holds an error said in it), nor the cases that say their build fails
+#            (`-- expect-build-error:`), which the old path refuses after the tree. Two counts may
+#            only fall: the sources whose trees differ, and the sources stages 3 and 4 refuse where
+#            the old tree holds no error and the source should build (their gaps are FINDINGS rows;
+#            08 step 2 brings both to 0 before the old reader goes);
 #   speed, memory: a file of n units (a function bound as one sequence and read by a mask, a
 #            function with a lambda) read by stages 1 to 4 and A2 gives 3n + 1 functions; a chain of
 #            n modules, each importing the one before, gives n + 1 functions in the order of the
@@ -28,7 +30,7 @@
 set -u
 ulimit -v 6000000
 max_differ=16
-max_refused=133
+max_refused=54
 repo=$PWD
 ridgunc=${RIDGUNC:-$PWD/bin/ridgunc}
 case $ridgunc in /*) ;; *) ridgunc=$PWD/$ridgunc ;; esac
@@ -64,8 +66,8 @@ if [ -x "$tmp/t" ]; then
   if [ -z "$same" ]; then
     bad "the comparison gave no counts: $(head -c 500 "$tmp/result.txt")"
   else
-    rboth=$(sed -n 's/^refused-both //p' "$tmp/result.txt")
-    ok "$same sources give one tree; $rold the old reader refuses, not compared; $rboth both refuse"
+    rboth=$(sed -n 's/^refused-both //p' "$tmp/result.txt"); rexp=$(sed -n 's/^refused-expected //p' "$tmp/result.txt")
+    ok "$same sources give one tree; $rold the old reader refuses, not compared; $rboth both refuse; $rexp cases that say their build fails stage 4 refuses"
     if [ "$differ" -le "$max_differ" ]; then ok "$differ sources whose trees differ (at most $max_differ)"; else bad "$differ sources whose trees differ, more than $max_differ: $(grep -A2 '^differ [^0-9]' "$tmp/result.txt" | head -c 1500)"; fi
     if [ "$rnew" -le "$max_refused" ]; then ok "$rnew sources stages 3 and 4 refuse (at most $max_refused)"; else bad "$rnew sources stages 3 and 4 refuse, more than $max_refused"; fi
   fi
