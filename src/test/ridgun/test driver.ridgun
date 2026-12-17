@@ -1,5 +1,5 @@
 -- @tests TS-COMP-004
--- aspect: result, errors, neighbours
+-- aspect: result, errors, neighbours, speed, memory
 -- Unit tests of driver/ (08 step 0): the options of a build read from the environment, the
 -- names of the cache of executables, the IR of the LLVM back end as a value (one text or the
 -- parts of ADR-0015), and the files the driver writes from it.
@@ -7,9 +7,16 @@
 --   errors:     what must give no cache (no folder, no source, no compiler bytes, a failed build) gives none;
 --   neighbours: an option that changes the build (RIDGUN_RUNTIME) changes the name of the cache;
 --   result, errors: the peak memory read from a status of /proc is the number of its VmHWM line, and
---               nothing when the line is not there or holds no number.
+--               nothing when the line is not there or holds no number;
+--   result:     functions of one name take the number the name gives and the ones after it, in
+--               order; the four the runtime enters by their place keep theirs;
+--   speed, memory: the IR the LLVM back end writes for a program of n functions of one name (`ir`
+--               mode), which tests/runtime/run-driver.sh measures at n, 2n and 4n
+--               (tests/runtime/growth.sh): up to 1.1.68.135 the k-th function of a name tried k
+--               numbers, and n functions of one name cost n times n.
 import common.map
 import common.ast
+import middle.lower.native
 import back.gen.llvm
 import driver.cli
 import driver.cache
@@ -56,10 +63,27 @@ fn :: numbered parts Int Int [String] => [String]
 
 -- The IR of a program with no function, at a size: small, or over the limit of one file.
 fn :: ir at Int Bool => RLlvmIr
-      ir at size one_file =  llvm ir sized [] MapEmpty [] "" "T\n" "P\n" [] 0 "" one_file size
+      ir at size one_file =  llvm.ir sized [] MapEmpty [] "" "T\n" "P\n" [] 0 "" one_file size
 
 fn :: main => ()
-      main =
+      main =  (cli args) ->
+        | (_:"ir":n:_) => echo (ir length (llvm.ir of (NativeProg 1 2 3 4 (numbered fns (str to int n) []) "") "" True))
+        | otherwise => unit checks
+
+-- Functions n down to 1: the first four, which a program names (main, spawn, call2, binop), only
+-- return; each other loads a number and returns it.
+fn :: numbered fns Int [RNativeFn] => [RNativeFn]
+      numbered fns 0 acc =  acc
+      numbered fns n acc =
+        | n <= 4 => numbered fns (n - 1) ([NativeFn n "f" 0 1 [NReturn]] :: acc)
+        | otherwise => numbered fns (n - 1) ([NativeFn n "f" 0 1 [NLoadImmInt 42, NReturn]] :: acc)
+
+fn :: ir length RLlvmIr => Int
+      ir length (LlvmOne text) =  str len text
+      ir length (LlvmParts _) =  0
+
+fn :: unit checks => ()
+      unit checks =
         -- options
         e1 = assert true (ir in one file (BuildOptions "k.ll" False "" "")) "a kept IR is one file"
         e2 = assert true (not (ir in one file (BuildOptions "" False "" "/c"))) "without RIDGUN_KEEP_IR or RIDGUN_ONE_FILE the IR may be parts"
@@ -80,7 +104,7 @@ fn :: main => ()
         e14 = assert true (str starts with (one text (ir at 0 False)) "source_filename = \"program\"\nT\nP\n") "a small program is one text: its name, the head, then the entries"
         e15 = assert true ((part names (ir at 0 True)) == [] and (str starts with (one text (ir at 999999999 True)) "source_filename = \"program\"\nT\nP\n")) "asked as one file, a large program is one text"
         names = part names (ir at 999999999 False)
-        e16 = assert true (names == ["partdata"] :: (numbered parts 0 llvm parts least []) :: ["inl.ll"]) "a large program is partdata, part0 to the last part, and inl.ll"
+        e16 = assert true (names == ["partdata"] :: (numbered parts 0 least parts []) :: ["inl.ll"]) "a large program is partdata, part0 to the last part, and inl.ll"
         e19 = assert true (parts named (parts of (ir at 999999999 False))) "each part names its module as its file is named, so the program does not hold the name of a file of the build"
         -- the files the driver writes
         dir = "/tmp/__rg_test_driver_" + (int to str (sys getpid))
@@ -94,7 +118,10 @@ fn :: main => ()
         e21 = assert true ((timing.hwm kb "VmHWM:  77 kB") == (Some 77)) "a VmHWM line first and without a line break is read"
         e22 = assert true ((timing.hwm kb "Name:\tx\nVmRSS:\t 1000 kB\n") == Nothing) "a status without a VmHWM line gives nothing"
         e23 = assert true ((timing.hwm kb "VmHWM:\t kB\n") == Nothing and (timing.hwm kb "") == Nothing) "a VmHWM line without a number, and an empty status, give nothing"
-        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23)
+        ids = llvm.stable ids [NativeFn 5 "f" 0 1 [NReturn], NativeFn 6 "f" 0 1 [NReturn], NativeFn 7 "g" 0 1 [NReturn], NativeFn 8 "f" 0 1 [NReturn], NativeFn 2 "spawn" 0 1 [NReturn]] MapEmpty MapEmpty MapEmpty
+        e24 = assert true (((llvm.stable id ids 6) - (llvm.stable id ids 5)) == 1 and ((llvm.stable id ids 8) - (llvm.stable id ids 5)) == 2 and (llvm.stable id ids 5) >= 1099511627776) "three functions named f take the number of the name and the two after it, a function named g between them breaks nothing"
+        e25 = assert true ((llvm.stable id ids 2) == 2 and (llvm.stable id ids 9) == 9) "a function the runtime enters by its place keeps its number, and a number the map does not have stays"
+        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25)
 
 fn :: report Int => ()
       report 0 =  echo "[PASS] test driver"

@@ -57,12 +57,12 @@ if [ "$module" = yes ]; then
     echo "-- edit: change the IR and run the script again."
     echo "-- ============================================================"
     echo ""
-    echo "fn :: llvm inline helper lines => [String]"
-    printf '      llvm inline helper lines =  ['
+    echo "fn :: inline helper lines => [String]"
+    printf '      inline helper lines =  ['
     printf '%s]\n' "$(grep -v '^;' "$here/abi/inline.ll" | grep -v '^$' | esc | sed 's/.*/"&\\n"/' | paste -sd, - | sed 's/\\n","/\\n", "/g')"
     echo ""
-    echo "fn :: llvm helper declaration lines => [String]"
-    printf '      llvm helper declaration lines =  ['
+    echo "fn :: helper declaration lines => [String]"
+    printf '      helper declaration lines =  ['
     printf '%s]\n' "$(grep '^define ' "$here/abi/helpers.ll" | sed -e 's/^define /declare /' -e 's/ %[A-Za-z0-9_.]*//g' -e 's/) .*$/)/' | esc | sed 's/.*/"&\\n"/' | paste -sd, - | sed 's/\\n","/\\n", "/g')"
   } > "$inl"
   echo "wrote $inl"
