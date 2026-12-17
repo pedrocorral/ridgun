@@ -153,16 +153,62 @@ fn :: callee nums Callee [Int] => [Int]
 fn :: old fns Old [NFn] [RFnDef] Lifted => [RFnDef] Lifted
       old fns _ [] acc lf =  (list reverse acc, lf)
       old fns o (f:fs) acc lf =
-        d, lf1 = old fn o f lf
-        old fns o fs ((idem marked o (nfn_sym f) d) :: acc) lf1
+        ds, lf1 = old parts o f (decl at (old_rows o) (nfn_sym f)) lf
+        old fns o fs (ds :: acc) lf1
 
--- A function and what the old tree writes after it, the last first: an `idem ::` function is
+-- A function and what the old tree writes beside it, the last first: an `idem ::` function is
 -- followed by its marker, `f_idemmark_v0 => Int` of value 0 (FR-COMP-035, the old parser's
--- `expand idem decl`); any other function stands alone.
-fn :: idem marked Old Sym RFnDef => [RFnDef]
-      idem marked o s d =  (decl at (old_rows o) s) ->
-        | Some held and attr_idem (decl_attrs held) => [FnDef (part name (old fn name o s) PartIdemMarker) [] TyInt [FnCase [] [] (EInt 0)], d]
-        | otherwise => [d]
+-- `expand idem decl`); an `arch ::` function is its parts (`arch parts`); any other function stands
+-- alone.
+fn :: old parts Old NFn (Maybe Decl) Lifted => [RFnDef] Lifted
+      old parts o f (Some held) lf =
+        | attr_arch (decl_attrs held) => arch parts o f (attr_variants (decl_attrs held)) lf
+        | attr_idem (decl_attrs held) => idem parts o f lf
+        | otherwise => one part o f lf
+      old parts o f Nothing lf =  one part o f lf
+
+fn :: idem parts Old NFn Lifted => [RFnDef] Lifted
+      idem parts o f lf =
+        d, lf1 = old fn o f lf
+        ([FnDef (part name (old fn name o (nfn_sym f)) PartIdemMarker) [] TyInt [FnCase [] [] (EInt 0)], d], lf1)
+
+fn :: one part Old NFn Lifted => [RFnDef] Lifted
+      one part o f lf =
+        d, lf1 = old fn o f lf
+        ([d], lf1)
+
+-- An `arch ::` function as the old parser expands it (FR-COMP-034): the portable clauses under its
+-- name; the clauses of the k-th variant under `f_cpuvariant_vk`, each body led by the form of its
+-- processor (`FCpuVariant on "" by`); then `f_cpuvariant_v0 => Int`, the number of variants. A
+-- clause is of the variant whose clause holds its result.
+fn :: arch parts Old NFn [Variant] Lifted => [RFnDef] Lifted
+      arch parts o f vs lf =
+        d, lf1 = old fn o (f with nfn_body = arms kept (nfn_body f) (a => (list len (vs filter (v => clause in (variant_at v) a))) == 0)) lf
+        ds, lf2 = variant parts o f vs 1 [d] lf1
+        ([FnDef (part name (old fn name o (nfn_sym f)) PartCpuMarker) [] TyInt [FnCase [] [] (EInt (list len vs))]] :: ds, lf2)
+
+fn :: variant parts Old NFn [Variant] Int [RFnDef] Lifted => [RFnDef] Lifted
+      variant parts _ _ [] _ acc lf =  (acc, lf)
+      variant parts o f (v:vs) k acc lf =
+        d, lf1 = old fn o (f with nfn_body = arms kept (nfn_body f) (a => clause in (variant_at v) a)) lf
+        variant parts o f vs (k + 1) ([variant def v k d] :: acc) lf1
+
+-- The function of the k-th variant: its name, and each body led by the form of its processor.
+fn :: variant def Variant Int RFnDef => RFnDef
+      variant def v k (FnDef n ts r cs) =  FnDef (part name n (PartVariant k)) ts r (cs map (c => led case (EForm (FCpuVariant (variant_on v) "" (variant_by v)) []) c))
+
+fn :: led case RExpr RFnCase => RFnCase
+      led case x (FnCase ps gs (EBlock ss)) =  FnCase ps gs (EBlock ([StmtExpr x] :: ss))
+      led case x (FnCase ps gs b) =  FnCase ps gs (EBlock [StmtExpr x, StmtExpr b])
+
+-- The match of the parameters with the arms that `sieve` takes.
+fn :: arms kept NExpr (NArm => Bool) => NExpr
+      arms kept (NExpr at k (NMatch vs arms)) sieve =  NExpr at k (NMatch vs (arms filter sieve))
+      arms kept e _ =  e
+
+-- Whether the clause written at `sp` holds the result of the arm.
+fn :: clause in Span NArm => Bool
+      clause in sp (NArm _ _ r) =  (span_from (nx_at r)) >= (span_from sp) and (span_from (nx_at r)) < (span_to sp)
 
 -- A function: its name, the types of its signature, a case for each arm of the match of its
 -- parameters.
@@ -1074,17 +1120,8 @@ fn :: axes lettered [NAxis] String => Maybe String
       axes lettered [] ls =
         | ls == "" => Nothing
         | otherwise => Some ls
-      axes lettered ((AxisKept (Some k) Nothing):axes) ls =  (nth letter (axis letters) k) ->
-        | Some l => axes lettered axes (ls + l)
-        | Nothing => Nothing
+      axes lettered ((AxisKept (Some k) Nothing):axes) ls =  axes lettered axes (ls + (char from code k))
       axes lettered _ _ =  Nothing
-
--- The letter of axis `k`.
-fn :: nth letter [String] Int => Maybe String
-      nth letter [] _ =  Nothing
-      nth letter (l:ls) k =
-        | k == 0 => Some l
-        | otherwise => nth letter ls (k - 1)
 
 -- The name the old reader gave a read of elements: for one letter the spelling of the reading of
 -- names (`one letter spelled`), for more the name written (`a_ij`), as the old fusion reads them
@@ -1139,7 +1176,7 @@ fn :: old block Old Here NExpr [RStmt] Lifted => RExpr Lifted
           x, lf1 = old expr o h v lf
           t = ":idx-tup-" + (first tensor h rest) + ":"
           ss, after, lf2 = old places o h t ps rest 0 [] lf1
-          old block o h after (ss :: [StmtMut t (EForm (FTupleTaken (list len ps)) [x])] :: acc) lf2
+          rest of block o h (nx_at e) after (ss :: [StmtMut t (EForm (FTupleTaken (list len ps)) [x])] :: acc) lf2
         | NLet (NPat _ (PTuple ps)) v rest =>
           x, lf1 = old expr o h v lf
           t = ":tup-" + (tuple name o h ps)
@@ -1253,16 +1290,24 @@ fn :: param letters [RPattern] Int [RType] => [RType] Int
       param letters ((PatTuple ts):ps) k acc =  param letters ps (k + (list len ts)) ([TyTuple (var letters (k + (list len ts)) k [])] :: acc)
       param letters (_:ps) k acc =  param letters ps (k + 1) ([TyVar (letter of k)] :: acc)
 
--- A mask (`s(+ _)`, `-> (+ _ _ +)`): stage 4 makes it a match of the one value, whose one arm takes
--- a tuple of `_` and of locals no source writes and gives those locals in order; the old tree's
--- `select`, a `+` for each place kept and a `_` for each left.
+-- A mask (`s(+ _)`, `-> (+ _ _ +)`) or a selector (`s(3 0)`): stage 4 makes it a match of the one
+-- value, whose one arm takes a tuple of `_` and of locals no source writes and gives locals of it;
+-- the old tree's `select`: a `+` for each place kept and a `_` for each left when they are given in
+-- their order, else the number of the place of each, in the order given.
 fn :: old mask Here [NExpr] [NArm] => Maybe (NExpr, String)
-      old mask h (v:[]) ((NArm ((NPat _ (PTuple ps)):[]) Nothing r):[]) =  (made locals h ps []) ->
-        | Some ks => (given locals r) ->
-          | Some gs and gs == ks => Some (v, ps fold (acc p => acc + (mask mark p)) "")
-          | otherwise => Nothing
-        | Nothing => Nothing
+      old mask h (v:[]) ((NArm ((NPat _ (PTuple ps)):[]) Nothing r):[]) =  (made locals h ps [], given locals r) ->
+        | (Some ks, Some gs) and gs == ks => Some (v, ps fold (acc p => acc + (mask mark p)) "")
+        | (Some _, Some gs) and (list len (gs filter (g => (place of local ps g 0) < 0))) == 0 => Some (v, str join (gs map (g => int to str (place of local ps g 0))) " ")
+        | otherwise => Nothing
       old mask _ _ _ =  Nothing
+
+-- The place of the part of a tuple pattern that binds local k; -1 when none does.
+fn :: place of local [NPat] Int Int => Int
+      place of local [] _ _ =  0 - 1
+      place of local ((NPat _ (PBind (Local j))):ps) k i =
+        | j == k => i
+        | otherwise => place of local ps k (i + 1)
+      place of local (_:ps) k i =  place of local ps k (i + 1)
 
 -- The locals of a tuple pattern in order, when each part is `_` or a local stage 4 made where no
 -- word is written.

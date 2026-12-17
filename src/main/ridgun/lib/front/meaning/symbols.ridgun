@@ -28,7 +28,7 @@ type Slot = Word String | Hole | Rest
 type Body = BodySource | BodyRuntime Int | BodyInline Int | BodyRow Int
 
 -- A variant of an `arch` function: the processor it is for (`on x64`) and the span of its clause.
-type Variant = variant_on: String, variant_at: Span
+type Variant = variant_on: String, variant_by: Int, variant_at: Span
 
 -- The facts of a declaration: exported, opaque (a type whose parts its module alone sees),
 -- `idem`, `arch` with its variants, `mut` (a field that may be set).

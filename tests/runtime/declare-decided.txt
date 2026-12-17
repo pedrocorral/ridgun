@@ -1,4 +1,5 @@
-# The sources of tests/runtime/run-declare.sh whose diagnostics of stage 3b are decided, not faults:
+# The sources whose diagnostics of stages 3 and 4 are decided, not faults (read by run-declare.sh,
+# run-scope.sh, run-sigs.sh and compare-trees.py):
 # a path, a tab, then why. Each is a source that does not build with the old reader either, for the
 # same lines, or that breaks a rule of the language the meaning stages hold and the compiler in use
 # does not yet (until step 3 of docs/compiler/design/08-migration.md); a row whose diagnostics are
@@ -56,3 +57,7 @@ src/test/ridgun/test target refusals.ridgun	names of the modules of the compiler
 src/test/ridgun/test wasm backend.ridgun	names of the modules of the compiler that start with the word of a module seen where they are declared (ADR-0028 rule 2, said at stage 3c), which step 2 of the order of the work of ADR-0028 renames module by module
 src/test/ridgun/test wasm.ridgun	names of the modules of the compiler that start with the word of a module seen where they are declared (ADR-0028 rule 2, said at stage 3c), which step 2 of the order of the work of ADR-0028 renames module by module
 tests/cases/perf/parallel_agents_not_slower.ridgun	names of the modules of the libs it imports that start with the word of their module (ADR-0028 rule 2, said at stage 3c: `posix open`, `str …`), the libs' to rename
+tests/cases/agents/stateless_fifo.ridgun	writes `send 3 4 to a`, a hole of several items before a word of the template, a kind of hole design 04 point 8 does not have (ASSUMPTIONS A118); the compiler in use sends the values
+tests/cases/agents/every_form_of_ask_and_send_reaches_its_agent.ridgun	writes `send` with several values before `to`, a kind of hole design 04 point 8 does not have (ASSUMPTIONS A118); the compiler in use sends the values
+tests/cases/tensors/parallel_writes_at_two_indices_are_two_places.ridgun	writes `|| e -> out[i, j]`, a line of `||` that writes a place of a tensor, a target N does not have (design 03, `Par [NBind]`; ASSUMPTIONS A119); the compiler in use writes it
+src/test/ridgun/io.ridgun	does not build: calls `process _ and report`, declared nowhere; the old path refuses it at the type checker, after its tree

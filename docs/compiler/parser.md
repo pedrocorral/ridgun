@@ -13,13 +13,13 @@ Small helpers on the token list, the tests that say where a top-level declaratio
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
 | `tok head` | 1544 | Gives the first token of the list, or `TokEof` for an empty list. | |
-| `tok tail` | 3083 | Gives the list without its first token, or `[]`. | |
+| `tok tail` | 3093 | Gives the list without its first token, or `[]`. | |
 | `skip newlines` | 771 | Drops the `TokNewline` tokens at the front and gives the rest. | Tail call. Walks only the newlines. |
 | `skip to newline` | 1125 | Drops tokens up to and with the next `TokNewline` and gives what follows. At `TokEof` it gives a new list `[TokEof]`. | Tail call. Walks one line. The `TokEof` clause drops whatever follows the `TokEof`. |
 | `is top keyword` | 2304 | True for `TokFn`, `TokOp`, `TokType`, `TokImport`, `TokHardware`, `TokAt`, `TokEof`. | |
 | `has type params then eq` | 2298 | True when the tokens are zero or more upper-case identifiers and then `TokEquals`. | Walks the type parameters only. |
 | `is top decl start` | 2314 | Says if the tokens start a top-level declaration: `fn ::`, `op ::`, `hardware ::`, `module ::`, `agent ::`, `type Name Params =` (also after `expand` or `opaque`). `fn`, `op`, `hardware`, `type` without that shape give False. Any other list: `is top keyword` of its first token. | Looks at a few tokens. |
-| `decode literal underscores loop` | 3055 | Copies the string into `acc`; each `__U__` becomes `_`. | Tail call. One string join for each character. |
+| `decode literal underscores loop` | 3065 | Copies the string into `acc`; each `__U__` becomes `_`. | Tail call. One string join for each character. |
 | `decode literal underscores` | 3072 | Gives the string unchanged when it has no `__U__` and no `__S__`; otherwise the decoded string (both are a written `_`). | |
 
 ## Subscript Extraction (A_ij -> ("A", "ij")) (lines 158-202)
@@ -103,8 +103,8 @@ Reads a type from the tokens and gives it as one string (for example `[Int]`, `(
 | `parse return types more` | 379 | Continues after the first result type: a comma, an upper-case identifier, `[` or `(` adds one; anything else ends. | Put-back (same token) at lines 425, 426, 428, 431. |
 | `merge return types` | 374 | Adds the next type to the types read and continues. |  |
 | `parse param types` | 2717 | Reads the parameter types of a signature up to `=>`, `->`, a newline or `TokEof` (not taken), and gives the list of types. | Put-back (same token) at lines 444 to 447; `rest` is all the tokens that are left. Waits through `parse param types cont`. Depth: the number of parameter types. |
-| `parse param types cont` | 2701 | Reads the remaining parameter types, then puts this one in front. | Waits: `prepend param type` runs after the call to `parse param types` returns. |
-| `prepend param type` | 2698 | Puts a type in front of the list of a (types, tokens) pair. | Prepend: `[t] :: xs`. |
+| `parse param types cont` | 2711 | Reads the remaining parameter types, then puts this one in front. | Waits: `prepend param type` runs after the call to `parse param types` returns. |
+| `prepend param type` | 2708 | Puts a type in front of the list of a (types, tokens) pair. | Prepend: `[t] :: xs`. |
 
 ## Pattern Parsing (lines 461-671)
 Reads the patterns of a clause: literals, variables, constructors, tuples, cons patterns, tensor patterns.
@@ -418,16 +418,16 @@ The clauses of a function and the `fn ::` declaration. `parse bare decl` is not 
 | `parse fn case after eq` | 2496 | After `=`: `TokPipe` past the newlines reads guards; otherwise the body with `parse case body`. | Put-back (same token) at line 2740. |
 | `finish guards without equals case` | 2486 | Reads the guards that came after a clause head with no `=` and gives a clause whose body is a syntax error: `a guard must come after '=': write `name patterns =` and then the guards on the lines below (FR-COMP-003)`. The guards are read so the parser goes on after them. | Since 1.0.99 (before, the guards were accepted). |
 | `guard without equals message` | 2481 | Gives the text of the error for a guard that does not come after `=`. | Since 1.0.99. |
-| `name guard error` | 2717 | Adds `(in the function 'NAME')` to that error in the clause that has it, so that it can be found. | Since 1.0.99. |
+| `name guard error` | 2727 | Adds `(in the function 'NAME')` to that error in the clause that has it, so that it can be found. | Since 1.0.99. |
 | `finish guarded case` | 2490 | Builds `FnCase pats guards EUnit`. | |
 | `finish body case` | 2493 | Builds `FnCase pats [] body`. | |
 | `parse fn cases` | 2742 | Reads the clauses of one function, in order (comment: built with an accumulator; n clauses cost n steps). | |
-| `parse fn cases check` | 2725 | A clause starts when the next token is an identifier whose encoded text equals the function name (or the keyword token for the names `fn`, `op`, `type`, `with`). Otherwise the clauses end. | Put-back (same token) at lines 2759, 2761 and 2764 (the last two in guards); `rest` is all the tokens that are left. `encode literal underscores` runs for each clause. |
-| `parse fn cases cont` | 2722 | Adds the clause to `acc`, skips newlines and continues. | Tail call. Append: `acc :: [c]`. |
+| `parse fn cases check` | 2735 | A clause starts when the next token is an identifier whose encoded text equals the function name (or the keyword token for the names `fn`, `op`, `type`, `with`). Otherwise the clauses end. | Put-back (same token) at lines 2759, 2761 and 2764 (the last two in guards); `rest` is all the tokens that are left. `encode literal underscores` runs for each clause. |
+| `parse fn cases cont` | 2732 | Adds the clause to `acc`, skips newlines and continues. | Tail call. Append: `acc :: [c]`. |
 | `parse fn decl` | 2764 | `fn ::` goes to `parse bare decl`. Any other start gives `FnDef "unknown" [] "()" []` and drops one token. | |
-| `parse fn decl ret` | 2743 | After the parameter types: `=>` or `->` reads the result types; without one the result is `TyUnit`. |  |
-| `parse fn decl cases` | 2738 | Reads the clauses of the function. |  |
-| `finish fn def` | 2734 | Builds `FnDef name params ret cases`, its types values (`RType`, FINDINGS E38). |  |
+| `parse fn decl ret` | 2753 | After the parameter types: `=>` or `->` reads the result types; without one the result is `TyUnit`. |  |
+| `parse fn decl cases` | 2748 | Reads the clauses of the function. |  |
+| `finish fn def` | 2744 | Builds `FnDef name params ret cases`, its types values (`RType`, FINDINGS E38). |  |
 
 ## Custom Operators (`op :: ...`) (lines 2800-2900)
 The header of an operator declaration (words and type slots) and the match of its clauses against that template. The section goes on after line 2900. `skip true slots` and `try parse op pat` are not in this range.
@@ -435,8 +435,8 @@ The header of an operator declaration (words and type slots) and the match of it
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
 | `join words underscore` | 2556 | Joins the words with `_`; gives `op` for no word. | Waits: `w + "_" + (recursive call)`. Depth: the number of words. |
-| `scan op header` | 2673 | Reads the header of an operator up to the end of the line, `=>` or `->`: a lower-case name, or a token whose `op header word` is not empty, is a word (a False slot); an upper-case name, `(` or `[` starts a type. Up to 1.1.35 it had one alternative for each keyword and sign. | Put-back (same token) at lines 2818, 2857, 2859, to parse a type; `rest` is all the tokens that are left. Append onto `words` and `tmpl`. Tail calls through `scan op type slot`. |
-| `scan op type slot` | 2669 | Adds a parameter type (a value) and a True slot and continues the scan. | Append onto `params` and `tmpl`. |
+| `scan op header` | 2683 | Reads the header of an operator up to the end of the line, `=>` or `->`: a lower-case name, or a token whose `op header word` is not empty, is a word (a False slot); an upper-case name, `(` or `[` starts a type. Up to 1.1.35 it had one alternative for each keyword and sign. | Put-back (same token) at lines 2818, 2857, 2859, to parse a type; `rest` is all the tokens that are left. Append onto `words` and `tmpl`. Tail calls through `scan op type slot`. |
+| `scan op type slot` | 2679 | Adds a parameter type (a value) and a True slot and continues the scan. | Append onto `params` and `tmpl`. |
 | `match op keyword` | 2571 | True when the token is the given word: an identifier by its encoded text, any other token by `op header word`, the rule the header is read with (1.1.36, FINDINGS E21). | |
 | `op header word` | 2577 | The word of an `op ::` template a token is when it is not a name: its text (`token text`) when that is a keyword of lower-case letters or a sign a program may overload (`is overloadable operator`), else "". | |
 | `try parse op template` | 2608 | Matches the tokens of a clause against the slots and the words of an operator: a True slot reads a pattern, a word must match its token (not followed by `::`). Gives (True, patterns, tokens) when the template is used up, or at `=` or at a newline and `TokPipe` with no word left. Gives False when a pattern slot meets the start of a top-level declaration. | The body goes on after line 2900; only the clauses up to line 2900 are described. Put-back (same token) at lines 2891 and 2892. `pat list count pats` walks the patterns at line 2894. |
@@ -452,11 +452,13 @@ Reads an `op ::` declaration, and a declaration without a keyword: the header (w
 | `parse op cases next` | 2624 | Tries the template on the tokens with `try parse op template` and gives the result to `parse op cases step`. | The token list `clean` goes to the template and is also kept for the step: it has two holders while the template is tried. |
 | `parse op cases step` | 2564 | Template failed: gives the clauses read so far and the tokens as they were before the try. Template matched: reads the rest of the clause with `parse fn case after pats`. | |
 | `parse op cases cont` | 2561 | Adds the clause to the accumulator, skips newlines, and loops to `parse op cases next`. | Appends to an accumulator (`acc :: [c]`). Tail call: the loop `next` → `step` → `cont` does not wait. |
-| `parse op decl` | 2815 | Parses an `op ::` declaration. Drops `op ::` when present, reads the header with `scan op header`, and ends with `finish op header`. | |
-| `is prefix fn tmpl` | 2694 | True when the template starts with a word (`False`) and the header has exactly one word, which is a lower identifier. | |
-| `parse bare decl` | 2653 | Parses a declaration that has no keyword. Scans the header and gives the tokens and the header to `dispatch bare decl`. | `ts` goes to `scan op header` and to `dispatch bare decl`: two holders while the header is scanned (`scan op header` puts tokens back, see the lists document, section 4). |
-| `dispatch bare decl` | 2647 | When the header has the form of a function with one word (an identifier, or `fn`, `op`, `type`, `with` used as a name), parses it as a function: `parse fn decl ret name (parse param types rest)`. An identifier name goes through `encode literal underscores`. In every other case: `finish op header`. | The header is read twice in the function case: once by `scan op header`, once by `parse param types`. |
-| `finish op header` | 2640 | Header without words: gives a `FnDef` without a name and skips to the newline; `parse chunk fn` does not reach it, because a declaration without a name is read by `parse items unnamed` (`decl named`). Header with words: joins the words (`join words underscore`), reads the return types, and calls `finish op decl`. | |
+| `parse op decl` | 2825 | Parses an `op ::` declaration. Drops `op ::` when present, reads the header with `scan op header`, and ends with `finish op header`. | |
+| `is prefix fn tmpl` | 2704 | True when the template starts with a word (`False`) and the header has exactly one word, which is a lower identifier. | |
+| `parse bare decl` | 2663 | Parses a declaration that has no keyword. Scans the header and gives the tokens and the header to `dispatch bare decl`. | `ts` goes to `scan op header` and to `dispatch bare decl`: two holders while the header is scanned (`scan op header` puts tokens back, see the lists document, section 4). |
+| `dispatch bare decl` | 2657 | When the header has the form of a function with one word (an identifier, or `fn`, `op`, `type`, `with` used as a name), parses it as a function: `parse fn decl ret name (parse param types rest)`. An identifier name goes through `encode literal underscores`. In every other case: `finish op header`. | The header is read twice in the function case: once by `scan op header`, once by `parse param types`. |
+| `finish op header` | 2640 | Header without words: gives a `FnDef` without a name and skips to the newline; `parse chunk fn` does not reach it, because a declaration without a name is read by `parse items unnamed` (`decl named`). Header with words: joins the words (`join words underscore`), reads the return types, and calls `finish op decl`. |; 1.1.68.150: a template of a sign and words gets `sign refused` |
+| `sign refused` | 2649 | A template that holds a sign of an operator and other words: its clauses say that it declares nothing (ASSUMPTIONS A116). | 1.1.68.150 |
+| `sign fault` | 2654 | A clause whose body is that fault. | 1.1.68.150 |
 | `finish op decl` | 2632 | Reads the clauses with `parse op cases` and builds the `FnDef` with `finish fn def`. |  |
 
 ## Hardware MMIO Blocks (`hardware :: Name @ 0x...`) (lines 2977-2987)
@@ -465,7 +467,7 @@ Reads an `op ::` declaration, and a declaration without a keyword: the header (w
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
 | `prepend fndef` | 2317 | Takes a `FnDef` and a pair (list of `FnDef`, tokens). Puts the `FnDef` in front of the list. | Put-back: `[f] :: fs` (a list of declarations from a parameter). |
-| `skip hardware fields` | 2828 | Skips newlines and the lines that start with a name and `:`; gives the tokens from the first other line. | Tail call. |
+| `skip hardware fields` | 2838 | Skips newlines and the lines that start with a name and `:`; gives the tokens from the first other line. | Tail call. |
 
 ## Type Declarations (Sum Variants & Product Record Fields) (lines 2988-3165)
 Reads `type Name Params = ...`: a sum type (variants separated by `|`) or a record (fields with types). Long names of type parameters are replaced by letters.
@@ -474,24 +476,24 @@ Reads `type Name Params = ...`: a sum type (variants separated by `|`) or a reco
 |---|---|---|---|
 | `parse variants` | 2916 | Reads the variants of a sum type and gives `VariantsRead` with them, or `VariantsUnread` with the error that stopped it (ADR-0042 point 4). A newline followed by `\|` goes on with the variants, as a newline followed by a field goes on with a record (`parse record fields`); any other newline ends the list (it is taken). Up to 1.1.68.21 every newline ended it (FINDINGS E51). `TokEof` ends it and stays. `\|` is skipped. An identifier is a constructor: its arguments are read, then `parse variants cont`. Any other token is the error, at its place; the rest of the line is not read (FR-COMP-041 point 11; up to 1.1.48 the rest of the line was dropped without a word, FINDINGS A147; up to 1.1.57 the error was a variant `__syntax_error__`). | Put-back: `[TokEof] :: rest`, same item (the rest is the token list of the program). Waits through `parse variants cont`: depth = number of variants. |
 | `parse variant args` | 2887 | Reads the argument types of one variant. Stops at `\|`, newline or `TokEof` (each stays) or at the end. Else reads one type with `parse type tok` and goes on in `parse variant args cont`. | Put-back, three clauses: `[TokPipe] :: rest`, `[TokNewline] :: rest`, `[TokEof] :: rest`, same item each (the rest is the token list of the program). |
-| `parse variant args cont` | 2868 | Reads the other arguments and puts the type just read in front (`prepend type`). | Waits: the join runs after `parse variant args` returns. Depth = number of arguments. |
-| `prepend type` | 2873 | Puts a type in front of the list of a (types, tokens) pair. | Prepend: `[t] :: xs`. |
-| `norm variant args` | 2889 | A variant without arguments whose constructor has the name of a primitive type gets that name (`TyVar`) as its one argument. Other variants are not changed. |  |
-| `parse variants cont` | 2895 | Reads the other variants and puts `TypeVariant ctor args` in front (`prepend variant`). | Waits: the join runs after `parse variants` returns. Depth = number of variants. |
-| `prepend variant` | 2885 | Puts a variant in front of the list of a pair (variants, tokens). | Put-back: `[v] :: vs` (short list). |
-| `strip optional colon` | 2959 | Drops a `TokColon` at the front of the tokens. | |
-| `parse field type more` | 2927 | Goes on with a field type that has more parts. When the next token is an upper identifier not followed by `:`, or `[`, or `(`, it reads one more type (`parse type tok`) and adds it in `parse field type step`. Else it ends: one type is itself, several the tuple of them (`type group`). | Put-back, four places: `[TokIdent s] :: rest` (twice), `[TokLBracket] :: rest`, `[TokLParen] :: rest`. Same item each, but the list pattern is inside a tuple pattern; unclear whether FR-COMP-024 covers that form. The rest is the token list of the program. |
-| `parse field type step` | 2921 | Adds the type read to the types of the field and goes back to `parse field type more`. |  |
-| `parse field type tok` | 2941 | Reads the first type of a field and gives it to `parse field type more`. |  |
+| `parse variant args cont` | 2878 | Reads the other arguments and puts the type just read in front (`prepend type`). | Waits: the join runs after `parse variant args` returns. Depth = number of arguments. |
+| `prepend type` | 2883 | Puts a type in front of the list of a (types, tokens) pair. | Prepend: `[t] :: xs`. |
+| `norm variant args` | 2899 | A variant without arguments whose constructor has the name of a primitive type gets that name (`TyVar`) as its one argument. Other variants are not changed. |  |
+| `parse variants cont` | 2905 | Reads the other variants and puts `TypeVariant ctor args` in front (`prepend variant`). | Waits: the join runs after `parse variants` returns. Depth = number of variants. |
+| `prepend variant` | 2895 | Puts a variant in front of the list of a pair (variants, tokens). | Put-back: `[v] :: vs` (short list). |
+| `strip optional colon` | 2969 | Drops a `TokColon` at the front of the tokens. | |
+| `parse field type more` | 2937 | Goes on with a field type that has more parts. When the next token is an upper identifier not followed by `:`, or `[`, or `(`, it reads one more type (`parse type tok`) and adds it in `parse field type step`. Else it ends: one type is itself, several the tuple of them (`type group`). | Put-back, four places: `[TokIdent s] :: rest` (twice), `[TokLBracket] :: rest`, `[TokLParen] :: rest`. Same item each, but the list pattern is inside a tuple pattern; unclear whether FR-COMP-024 covers that form. The rest is the token list of the program. |
+| `parse field type step` | 2931 | Adds the type read to the types of the field and goes back to `parse field type more`. |  |
+| `parse field type tok` | 2951 | Reads the first type of a field and gives it to `parse field type more`. |  |
 | `parse record fields` | 2974 | Reads the fields of a record: `name : type` after a newline, or `name type` with an optional colon. `type` and `with` can be field names. Commas are skipped. A newline that no field follows ends the list. `TokEof` ends it and stays. Any other token ends it and skips to the newline. | Put-back: `[TokEof] :: rest`, same item (token list of the program). Waits through `parse record fields cont`: depth = number of fields. |
 | `parse record fields cont` | 2967 | Reads the other fields and puts `TypeField fname fty` in front (`prepend field`). | Waits: the join runs after `parse record fields` returns. |
-| `prepend field` | 2946 | Puts a field in front of the list of a pair (fields, tokens). | Put-back: `[f] :: fs` (short list). |
-| `collect type decl params` | 2994 | Collects the upper identifiers after the type name, up to `=`. Gives the parameters and the tokens from `=` on. | Put-back: `[TokEquals] :: rest`, same item (token list of the program). Appends to an accumulator (`acc :: [p]`). |
-| `apply tparams to tdef` | 2859 | No parameters: gives the pair (type, tokens) as it is. Else the declaration with the parameters written, lettered by `params lettered` (common/ast, ast.md), the rule adapter A2 reads too. | 1.1.68.119: the rule moved to common/ast |
-| `parse type decl after params` | 2983 | Reads the part after the name and the parameters. `=` then a newline: skips the newlines and tries again. `=` then an upper identifier: a sum type. `=` then a lower identifier, `type` or `with`: a record. Anything else: `TypeDef "Unknown" [] []` and skip to the newline. | Put-back, new list: `[TokEquals] :: (skip newlines rest)` is not the matched list (the newlines are gone), so `::` runs on the rest of the token list of the program. Put-back, same item: `[TokIdent first_w] :: rest` (twice), `[TokType] :: rest`, `[TokWith] :: rest`; the list pattern is inside a tuple pattern. |
+| `prepend field` | 2956 | Puts a field in front of the list of a pair (fields, tokens). | Put-back: `[f] :: fs` (short list). |
+| `collect type decl params` | 3004 | Collects the upper identifiers after the type name, up to `=`. Gives the parameters and the tokens from `=` on. | Put-back: `[TokEquals] :: rest`, same item (token list of the program). Appends to an accumulator (`acc :: [p]`). |
+| `apply tparams to tdef` | 2869 | No parameters: gives the pair (type, tokens) as it is. Else the declaration with the parameters written, lettered by `params lettered` (common/ast, ast.md), the rule adapter A2 reads too. | 1.1.68.119: the rule moved to common/ast |
+| `parse type decl after params` | 2993 | Reads the part after the name and the parameters. `=` then a newline: skips the newlines and tries again. `=` then an upper identifier: a sum type. `=` then a lower identifier, `type` or `with`: a record. Anything else: `TypeDef "Unknown" [] []` and skip to the newline. | Put-back, new list: `[TokEquals] :: (skip newlines rest)` is not the matched list (the newlines are gone), so `::` runs on the rest of the token list of the program. Put-back, same item: `[TokIdent first_w] :: rest` (twice), `[TokType] :: rest`, `[TokWith] :: rest`; the list pattern is inside a tuple pattern. |
 | `parse type decl` | 3021 | `type Name ...`: collects the parameters and calls `parse type decl after params`. Any other start: `TypeDef "Unknown" [] []` and skip to the newline. No tokens: `Unknown` and `[]`. | |
-| `finish sum type` | 2864 | Builds `TypeDef name variants []` from a pair (variants, tokens). | |
-| `finish record type` | 2917 | Builds `TypeDef name [] fields` from a pair (fields, tokens). | |
+| `finish sum type` | 2874 | Builds `TypeDef name variants []` from a pair (variants, tokens). | |
+| `finish record type` | 2927 | Builds `TypeDef name [] fields` from a pair (fields, tokens). | |
 
 ## Post-Parse Normalization (echo folding, mixfix, postfix ops) (lines 3166-4856)
 Rewrites the parsed program. It joins words into function names with the list of known arities (mixfix calls), folds the arguments of `echo`, reads `->` pipes and the infix words `map`, `filter`, `fold`, `send`, `ask`, lifts lambdas to top-level functions, and joins the type-parameter lists of functions. The entry is `normalize program`. Since 1.0.94 the section also holds the report of `ridgunc steps` (`steps report`). An arity entry is `ArityEntry name n`: `n >= 0` is the number of parameters, 999 is a variadic function, `-2` is a local name, and a name that starts with `.` is the marker of a record field. Since 1.1.51 the table a body is read with is a map by name, `KeyMap String [RArityEntry]`: each name with its entries in the order of the list they came from (`arity map of`), a local in front of the entries of its name (`arity map local`). Up to 1.1.50 it was the list, and every name of a body walked it (FINDINGS A144, ADR-0018 note of 1.1.51). The words of a set of names (`name set has`, `name set add`, `name set of`) are in names.ridgun since 1.1.51: see `names.md`. Up to 1.1.50 the parser had them as `str set has`, `str set add`, `str list to set` and `str list to word set`, and other files wrote copies of them (ADR-0018 note of 1.1.51).
@@ -651,7 +653,7 @@ Finds the file of an import: file extensions, candidate paths for a local module
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `strip quotes len` | 3507 | When the string has 2 characters or more and starts with `"` or `'`: drops its first and last character. | The last character is not checked. |
+| `strip quotes len` | 3517 | When the string has 2 characters or more and starts with `"` or `'`: drops its first and last character. | The last character is not checked. |
 | `strip quotes` | 3523 | Calls `strip quotes len` with the length. | |
 
 ## The values of a build file (FR-TOOL-007, ADR-0038, 1.1.45)
@@ -682,10 +684,10 @@ A build is in a project when the current folder has a `build.ridgun`. In a proje
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `strip inline comment loop` | 3495 | Cuts the string at its first `--`. | Does not look at quotes: `--` inside a quoted spec also cuts. |
-| `find import as kw` | 3501 | Index of the first ` as ` (with its spaces), or -1. | One `str slice` for each position. |
-| `split import as idx` | 3515 | Gives (spec, alias), each trimmed and without quotes; the alias is "" when the index is `< 0`. | |
-| `parse import spec line` | 3523 | Takes the text after `import `. Drops the comment, trims, and gives (spec, alias). | |
+| `strip inline comment loop` | 3505 | Cuts the string at its first `--`. | Does not look at quotes: `--` inside a quoted spec also cuts. |
+| `find import as kw` | 3511 | Index of the first ` as ` (with its spaces), or -1. | One `str slice` for each position. |
+| `split import as idx` | 3525 | Gives (spec, alias), each trimmed and without quotes; the alias is "" when the index is `< 0`. | |
+| `parse import spec line` | 3533 | Takes the text after `import `. Drops the comment, trims, and gives (spec, alias). | |
 | `resolve rglib for spec` | 7903 | Parses the spec of an import line and gives `resolve rglib clean` for it. | |
 
 ## An import found in two packages (FR-COMP-028) (lines 5347-5646)
@@ -798,7 +800,7 @@ Keeps the module of each declaration while the joined source text is read. An en
 | `items exports added` | 1606 (modules) | Adds the export of each `ItemExport` of the items to the table, in the order the items are read. | One pass over the items, after all files are read: an export reads only the imports of its own section, each section has its own key, and nothing reads the exports while the files are read, so the table is the one the parser built line by line up to 1.1.68.19. |
 | `add file import` | 6881 | The import of a file whose module is known is of that module (the base name alone may be the name of files of other packages too). Without a known module: `add mod import`. | |
 | `export target` | 6899 | `export m` names a module as its import writes it (FR-COMP-032 point 2): the module the import of that spec brings in the file (`__spec__:`), else the module the file knows by the last word, else the module of that name. |  |
-| `export spec of` | 3103 | The spec of an `export` line written with directories, "" when no name ends it. |  |
+| `export spec of` | 3113 | The spec of an `export` line written with directories, "" when no name ends it. |  |
 
 
 
@@ -1107,27 +1109,27 @@ The loop reads the tokens of one file one top-level item at a time (ADR-0036: ea
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `line has colon colon` | 3024 | True when `::` comes before the end of the line. | One line. |
+| `line has colon colon` | 3034 | True when `::` comes before the end of the line. | One line. |
 | `add scoped fndefs` | 7266 | Adds each function definition, with the module and the library flag, in front of the accumulator. | `[ScopedFn ...] :: acc` in front of the accumulator. |
-| `is top chunk boundary` | 2791 | True at the end of the tokens, at `TokEof`, at `@`, or where `is top decl start` is True. | |
+| `is top chunk boundary` | 2801 | True at the end of the tokens, at `TokEof`, at `@`, or where `is top decl start` is True. | |
 | `split top decl chunk` | 2815 | Takes the tokens and a reversed accumulator. Gives the tokens of one declaration, ended with `TokEof`, and the tokens after it. At a newline it skips the following newlines and calls the `nl` step. | Carries the result (`[t] :: rev_acc`); `list reverse` once. Reads one declaration. `[TokNewline] :: rev_acc` and `[TokEof] :: rev_acc` go on the accumulator, not on the rest. |
-| `split top decl chunk nl` | 2797 | After a newline: ends the chunk when the next tokens are a top chunk boundary, else goes on. | |
-| `has non eof tok` | 3124 | True when the first token that is not a newline exists and is not `TokEof`. | |
-| `continue after rem` | 3130 | Calls `parse items loop` on the tokens after the chunk with the two lists of the result. | |
-| `drain rem chunk` | 3134 | When the declaration parser left tokens of the chunk, parses them as items first; then goes on after the chunk. | The call on the left tokens is not a tail call. |
-| `parse items after fn mod` | 2758 | Adds the parsed function, with the current module, and goes on with `drain rem chunk`. | `[ScopedFn ...] :: s_fns` in front of a parameter list (the reversed list of functions). |
+| `split top decl chunk nl` | 2807 | After a newline: ends the chunk when the next tokens are a top chunk boundary, else goes on. | |
+| `has non eof tok` | 3134 | True when the first token that is not a newline exists and is not `TokEof`. | |
+| `continue after rem` | 3140 | Calls `parse items loop` on the tokens after the chunk with the two lists of the result. | |
+| `drain rem chunk` | 3144 | When the declaration parser left tokens of the chunk, parses them as items first; then goes on after the chunk. | The call on the left tokens is not a tail call. |
+| `parse items after fn mod` | 2768 | Adds the parsed function, with the current module, and goes on with `drain rem chunk`. | `[ScopedFn ...] :: s_fns` in front of a parameter list (the reversed list of functions). |
 | `parse items after fndefs mod` | 7271 | Adds a list of parsed functions and goes on. | |
-| `parse items after type mod` | 2854 | Adds the parsed type, with the current module and the `expand` flag, and goes on. | `[ScopedType ...] :: s_tys` in front of a parameter list. |
-| `parse chunk fn` | 2786 | Parses a chunk with `parse fn decl`. | |
-| `parse chunk op` | 2823 | Parses a chunk with `parse op decl`. | |
-| `parse chunk cpu op` | 2844 | Gives a syntax error function: `'cpu op ::'` is `'arch ::'` from 1.0.52, and from 1.0.53 a variant is written `on x64` and an instruction `cpu aesenc`, without quotes. Comment: `cpu op ::` was the declaration of 1.0.47 to 1.0.51. | The chunk is not parsed. |
-| `parse chunk hw` | 2839 | Parses a chunk with `parse hardware decl` (a list of functions). | |
-| `parse chunk type` | 3016 | Parses a chunk with `parse type decl`; the Bool is the `expand` flag. A field or a variant that is a syntax error makes the chunk a syntax error at its place. | |
-| `parse chunk bare` | 3031 | Parses a chunk with `parse bare decl`. | |
-| `parse chunk agent` | 2850 | Gives a syntax error function: `'agent ::'` was removed in 1.0.54; write the agent as the body of a function without arguments declared with `idem ::`. Comment: an `idem ::` function without arguments gives the same agent every time it is called (FR-COMP-035). | The chunk is not parsed. |
+| `parse items after type mod` | 2864 | Adds the parsed type, with the current module and the `expand` flag, and goes on. | `[ScopedType ...] :: s_tys` in front of a parameter list. |
+| `parse chunk fn` | 2796 | Parses a chunk with `parse fn decl`. | |
+| `parse chunk op` | 2833 | Parses a chunk with `parse op decl`. | |
+| `parse chunk cpu op` | 2854 | Gives a syntax error function: `'cpu op ::'` is `'arch ::'` from 1.0.52, and from 1.0.53 a variant is written `on x64` and an instruction `cpu aesenc`, without quotes. Comment: `cpu op ::` was the declaration of 1.0.47 to 1.0.51. | The chunk is not parsed. |
+| `parse chunk hw` | 2849 | Parses a chunk with `parse hardware decl` (a list of functions). | |
+| `parse chunk type` | 3026 | Parses a chunk with `parse type decl`; the Bool is the `expand` flag. A field or a variant that is a syntax error makes the chunk a syntax error at its place. | |
+| `parse chunk bare` | 3041 | Parses a chunk with `parse bare decl`. | |
+| `parse chunk agent` | 2860 | Gives a syntax error function: `'agent ::'` was removed in 1.0.54; write the agent as the body of a function without arguments declared with `idem ::`. Comment: an `idem ::` function without arguments gives the same agent every time it is called (FR-COMP-035). | The chunk is not parsed. |
 | `tok to err str` | 7105 | Gives the text of a token for an error message; `"?"` for a token it does not list. | |
-| `syntax err tok preview` | 3043 | Gives the text of at most `n` tokens of the line, joined with a space (1.1.12 joins `join syntax err tok`). | Waits for the call. Called with 4. |
-| `last scoped fn in mod` | 3036 | Gives the name of the first function of the items that is in the module (an error of the file, `ItemFault`, and an opaque declaration, `ItemOpaque`, are passed over; the list is reversed, so the last one parsed) | Walks the items. |
+| `syntax err tok preview` | 3053 | Gives the text of at most `n` tokens of the line, joined with a space (1.1.12 joins `join syntax err tok`). | Waits for the call. Called with 4. |
+| `last scoped fn in mod` | 3046 | Gives the name of the first function of the items that is in the module (an error of the file, `ItemFault`, and an opaque declaration, `ItemOpaque`, are passed over; the list is reversed, so the last one parsed) | Walks the items. |
 | `is word boundary char` | 7141 | True for the character codes 0, 10, 13, 32, 9, `=`, `:`, `(`, `[`. | |
 | `line matches fn decl` | 7145 | True when a source line starts (after spaces) with `fn :: <name>` or with `<name>`, followed by a word boundary. | |
 | `find fn start in src` | 7157 | Gives the position and the line number of the first line that declares or starts the function; `(0, 1)` when there is none or the name is empty. | Walks the source text line by line. |
@@ -1146,9 +1148,9 @@ The loop reads the tokens of one file one top-level item at a time (ADR-0036: ea
 | `locate syntax err src` | 7247 | Empty source: `file:1:1`. Else finds the start of the last function and calls `locate syntax err with start`. | |
 | `format syntax err loc`, `format syntax err plain` | 9746 | When the tokens start with `| ` (a guard or an alternative after `otherwise`, which belongs to no block, FR-COMP-038 Alternatives 11), says so; else (`format syntax err plain`) gives the message `at <place>: unknown or invalid top-level declaration near '<tokens>'`, with `in module` and `after '<function>'` when they are known. | |
 | `finish parse items mod` | 6816 | Reverses the lists of functions and of types (into the order they are read); the aliases stay. | `list reverse` on each list. `graph decls` then adds the exports (`items exports added`). |
-| `skip export dirs` | 3109 | Skips the pairs `name /` at the start of the tokens (the directories of `export dir/sub/name`). | Tail call. No put-back. |
-| `parse export after dirs` | 3117 | After the directories of an `export` line: a text is the spec exported, as written (`ItemExport`; up to 1.1.68.19 it was first cut to its last word here), and `parse items loop` goes on at the next line. A name never reaches it: `export spec of` reads `dir/sub/name` whole. Anything else: the line is read by `parse items loop` as `export` and what follows. | The put-back of `export` (not the token that sat there, so a copy of the tokens left) is now only in that last case, a line that is an error. Up to 1.0.67 it ran for each directory of each `export` line. |
-| `parse items loop` | 3142 | Reads the top-level items of the tokens of one file, with its scope (`Scope module file from_a_library`, ADR-0036), and gives them as `RScopedItem`: a function (`ItemFn`) or an error of the file (`ItemFault`, ADR-0042 point 3). `module :: name` is checked to be words (else an error at its place); `import` lines are skipped, because the loader read them as the edges of the file; `export` gives an item `ItemExport scope m`, which the module pass adds to the exports of the module (`items exports added`); the parser holds no table of aliases. `fn`, `op`, `type`, `expand type`, `opaque type` (adds a marker): the declaration is cut out with `split top decl chunk` and parsed; one without a name is an error (`parse items unnamed`). `hardware ::`, `cpu op ::` and `agent ::` give an error at the chunk (`parse items after fault`). A line that starts with `@` is an error. A line without `::` and with `=>` is a bare declaration. Anything else: an error at its place, and the line is skipped. Gives the reversed lists of items and types. Up to 1.1.57 every error was a function `__syntax_error__` among the others. | Runs over the tokens of each file once. An `export` with folders in front of the name (`a/b/name`) skips them (`skip export dirs`). |
+| `skip export dirs` | 3119 | Skips the pairs `name /` at the start of the tokens (the directories of `export dir/sub/name`). | Tail call. No put-back. |
+| `parse export after dirs` | 3127 | After the directories of an `export` line: a text is the spec exported, as written (`ItemExport`; up to 1.1.68.19 it was first cut to its last word here), and `parse items loop` goes on at the next line. A name never reaches it: `export spec of` reads `dir/sub/name` whole. Anything else: the line is read by `parse items loop` as `export` and what follows. | The put-back of `export` (not the token that sat there, so a copy of the tokens left) is now only in that last case, a line that is an error. Up to 1.0.67 it ran for each directory of each `export` line. |
+| `parse items loop` | 3152 | Reads the top-level items of the tokens of one file, with its scope (`Scope module file from_a_library`, ADR-0036), and gives them as `RScopedItem`: a function (`ItemFn`) or an error of the file (`ItemFault`, ADR-0042 point 3). `module :: name` is checked to be words (else an error at its place); `import` lines are skipped, because the loader read them as the edges of the file; `export` gives an item `ItemExport scope m`, which the module pass adds to the exports of the module (`items exports added`); the parser holds no table of aliases. `fn`, `op`, `type`, `expand type`, `opaque type` (adds a marker): the declaration is cut out with `split top decl chunk` and parsed; one without a name is an error (`parse items unnamed`). `hardware ::`, `cpu op ::` and `agent ::` give an error at the chunk (`parse items after fault`). A line that starts with `@` is an error. A line without `::` and with `=>` is a bare declaration. Anything else: an error at its place, and the line is skipped. Gives the reversed lists of items and types. Up to 1.1.57 every error was a function `__syntax_error__` among the others. | Runs over the tokens of each file once. An `export` with folders in front of the name (`a/b/name`) skips them (`skip export dirs`). |
 | `filter non lib scoped fns` | 9846 | Gives the function definitions of the scoped functions that are not from a library. | Waits for the call: `[fdef] :: (...)`. Depth: the number of functions of the program. |
 | `keep non lib scoped fns` | 9841 | Gives the scoped functions that are not from a library. | Waits for the call and puts the matched item back: `[sf] :: (keep non lib scoped fns fs)`. Depth: the number of functions of the program. |
 | `finish strict user fns` | 9851 | Encodes the underscores of the program's functions only and gives their definitions. Comment: the names come from every module, the bodies of the libraries are not read again; up to 1.0.60 all of them were, before the unreached ones were dropped: 1.2 GB more for a program on five libraries. Also gives the base names of the functions of every module, for the strict check of calls (`strictness ident call err`). | |
@@ -1195,8 +1197,8 @@ The loader reads the file of the program and each file an import names, once, kn
 | `scoped fn scope` | 5214 | The scope of a function read by the module pass. |  |
 | `scope mod` | 52 | The module of a scope. |  |
 | `scope file` | 55 | The path of the file of a scope (the key of its imports and of its context). |  |
-| `module line words` | 3090 | The words of a `module ::` line, up to its newline. |  |
-| `module line is words` | 3099 | True when each token of a `module ::` line after `::` is a lower-case word (`pub` is allowed before them). |  |
+| `module line words` | 3100 | The words of a `module ::` line, up to its newline. |  |
+| `module line is words` | 3109 | True when each token of a `module ::` line after `::` is a lower-case word (`pub` is allowed before them). |  |
 | `joined words` | 6855 | The words joined with a separator (`/` for the path of a submodule). |  |
 | `module line name` | 6867 | The module a `module ::` line declares: one word, or for several words the submodule they name, keyed by its path (`pub/internals`, ADR-0028 rule 7); `main` and `root` are the program (""); `__none__` when the line is not words. |  |
 | `rg file path` | 9034 | The path of a file of the graph. |  |
@@ -1269,7 +1271,7 @@ The loader reads the file of the program and each file an import names, once, kn
 | `known names its module` | 9633 | True when a `module ::` line of the file names its module. |  |
 | `declared modules` | 9640 | The modules some section of a file declares. |  |
 | `file sections` | 9647 | The sections of a file: the tokens before its first `module ::` line (the module of the file), then from each `module ::` line to the next (`split sections` on `declaration tokens`), each with its module, its scope (`path`, `path#1`, ...) and its first line (`name sections`). |  |
-| `declaration tokens` | 3492 | The tokens the declarations of a file are read from: without the marks of the layout pass (`drop layout marks`), with each `arch ::` and `idem ::` declaration written as its functions (`expand cpu ops`). | A program and a build file alike (`file values`): up to 1.1.44 `ridgunc values` read `idem ::` as a syntax error. |
+| `declaration tokens` | 3502 | The tokens the declarations of a file are read from: without the marks of the layout pass (`drop layout marks`), with each `arch ::` and `idem ::` declaration written as its functions (`expand cpu ops`). | A program and a build file alike (`file values`): up to 1.1.44 `ridgunc values` read `idem ::` as a syntax error. |
 | `split sections` | 9659 | Cuts the tokens before each `module ::` that starts a line. |  |
 | `name sections` | 9668 | Each part with its module (`section module`), its scope and its first line (`section line`). |  |
 | `section module` | 9675 | The module a `module ::` line names; the module before when the name is not words. |  |
@@ -1307,31 +1309,31 @@ The loader reads the file of the program and each file an import names, once, kn
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `is cpu op start` | 3430 | True when the tokens start with `arch ::` or `idem ::`. | |
-| `expand cpu ops` | 3469 | Walks the tokens with a reversed accumulator and a flag "at the start of a line". At the start of a line, `arch ::` and `idem ::` are expanded; every other token is copied. | Runs over the whole token list. Carries the result (`[t] :: acc`, `[TokNewline] :: acc`); `list reverse` once. |
-| `expand idem decl` | 3465 | Comment: `idem :: name Types => Type` (FR-COMP-035) is the function `name`, as written, and `name idemmark v0 => Int`, which marks it; its body runs once for each different arguments (compiler.ridgun, "Idem functions"). Takes the name tokens from the chunk and calls `expand idem marked`. | |
-| `expand idem marked` | 3450 | Puts on the accumulator: `fn ::` and the chunk, the newline that ends the declaration's last line (with its places; a made one when there is none), then the marker (`idem marker toks`). Goes on with `expand cpu ops`. | One declaration. Up to 1.1.44 a newline made without places ended the declaration, and its last line had no place (FINDINGS A141). |
-| `idem marker toks` | 3457 | The tokens of `fn :: name idemmark v0 => Int` and `name idemmark v0 = 0`; each line ends with a newline with the places of `idem ::` and of the name (`marker newline`, 1.1.48, FINDINGS A142). |  |
-| `cpu op chunk ends` | 3435 | True at a top chunk boundary, at `arch ::` or `idem ::`, or at a line without `::` that has `=>`. | |
+| `is cpu op start` | 3440 | True when the tokens start with `arch ::` or `idem ::`. | |
+| `expand cpu ops` | 3479 | Walks the tokens with a reversed accumulator and a flag "at the start of a line". At the start of a line, `arch ::` and `idem ::` are expanded; every other token is copied. | Runs over the whole token list. Carries the result (`[t] :: acc`, `[TokNewline] :: acc`); `list reverse` once. |
+| `expand idem decl` | 3475 | Comment: `idem :: name Types => Type` (FR-COMP-035) is the function `name`, as written, and `name idemmark v0 => Int`, which marks it; its body runs once for each different arguments (compiler.ridgun, "Idem functions"). Takes the name tokens from the chunk and calls `expand idem marked`. | |
+| `expand idem marked` | 3460 | Puts on the accumulator: `fn ::` and the chunk, the newline that ends the declaration's last line (with its places; a made one when there is none), then the marker (`idem marker toks`). Goes on with `expand cpu ops`. | One declaration. Up to 1.1.44 a newline made without places ended the declaration, and its last line had no place (FINDINGS A141). |
+| `idem marker toks` | 3467 | The tokens of `fn :: name idemmark v0 => Int` and `name idemmark v0 = 0`; each line ends with a newline with the places of `idem ::` and of the name (`marker newline`, 1.1.48, FINDINGS A142). |  |
+| `cpu op chunk ends` | 3445 | True at a top chunk boundary, at `arch ::` or `idem ::`, or at a line without `::` that has `=>`. | |
 | `cpu op chunk` | 3450 | Takes the tokens after `arch ::` or `idem ::` and a reversed accumulator. Gives the tokens of the declaration and the tokens after it. | Put-back on the rest of the whole token list: `[TokEof] :: rest` (line 8310) and `[TokNewline] :: rest` (line 8312). In both the item put back is the one the pattern took. The chunk itself is carried (`[t] :: acc`). Runs once for each `arch ::` or `idem ::` declaration. |
-| `expand cpu op decl` | 3338 | Splits the chunk into the header line and the body, and calls `expand cpu op lines`. The newline after the declaration is kept as the end of its last line, as `expand idem marked` does (A141, A142). |  |
-| `expand cpu op lines` | 3319 | Reads the name words and the types of the header, splits the body into clauses, and puts on the accumulator the portable function, the variants and the marker, each line with a newline that has places. Goes on with `expand cpu ops`. | One declaration. |
-| `has any tok` | 3315 | True when the token list is not empty. | |
-| `split cpu clauses` | 3232 | Comment: a clause starts at a line that begins with the words of the name. Gives the list of clauses; each keeps the newline that ends its last line (1.1.48). | Calls `tokens spell words (skip newlines rest)` in the guard and `skip newlines rest` again in the body. `[t] :: cur` and `[TokNewline] :: cur` go on the accumulator. |
-| `add cpu clause` | 3226 | Adds the current clause (reversed back) to the end of the list; an empty clause adds nothing. | `done :: [list reverse cur]`. |
-| `cpu clause on at` | 3240 | Comment: where `on` is in the head of a clause (before its `=`), or -1; a clause with it is a variant. | |
-| `cpu portable clauses` | 3254 | Joins the clauses without `on`, each with the newline it keeps, with `cpu <instruction>` changed to `__cpu_in_portable__ "<instruction>"`. Up to 1.1.47 each was followed by a newline made without places. | `acc :: (clause)` at each clause. |
-| `cpu variant count` | 3309 | Counts the clauses that have `on`. | |
-| `emit cpu portable` | 3260 | No portable clause: the accumulator as it came. Else puts `fn :: name types`, the newline of the `arch ::` line (same tokens, same places) and the portable clauses on the accumulator. | Joins five lists, then `rev onto`. |
-| `emit cpu marker` | 3295 | Puts `fn :: name cpuvariant v0 => Int` and `name cpuvariant v0 = n` on the accumulator, each with a newline that has the places of `arch ::` and of the name (`marker newline`). Without a portable definition the body is `__cpu_no_portable__ n`. | Joins five lists, then `rev onto`. |
-| `emit cpu variants` | 3278 | For the k-th clause with `on`: puts `fn :: name cpuvariant v<k> types` (`fn ::`, the name and the tag at the clause, the types at the `arch ::` line: `newline from two`), the clause head `name cpuvariant v<k> patterns =` (the places of the clause head, the tag at its `on`) and the variant body on the accumulator. | Calls `cpu clause on at c 0` twice for a variant. Joins ten lists, then `rev onto`. |
-| `cpu variant target` | 3273 | Comment: after `on`: the architecture (one word: `x64`, `arm64`), `by n`, `=` and the body; the features are not written, they come from the instructions the body names (compiler.ridgun). Gives `(architecture, "", n, body)`; `n` is 1 without `by`. Any other form: `(proc, "", 0, tokens)`. | |
-| `emit cpu variant body` | 3265 | `n` is 0: puts the statement `__cpu_bad_variant__ 0` (the place of `on`) and the body. Else puts the form `FCpuVariant <architecture> <features> n` (a `TokForm`) (the place of the architecture) and the body, with `cpu variant calls`. |  |
-| `cpu body calls` | 3249 | Comment: `cpu <instruction>` in a portable definition is the call `bad "<instruction>"`, two tokens for two, so the tokens keep their places. A variant uses `cpu variant calls`. | Waits for the call and puts every other token back: `[t] :: (cpu body calls rest bad)`. Depth: the number of tokens of one clause. |
-| `decl name words` | 3219 | Comment: the words of a declared name: every word token up to the first type (an upper-case identifier, `[` or `(`). | `acc :: [word]`. Calls `token word t` up to three times for a token. |
-| `token word` | 3202 | Gives the word of a token: an identifier's text, or `not`, `with`, `and`, `or`, `xor`, `type` for those keyword tokens; `""` for any other token. | |
-| `rev onto` | 3207 | Puts each token of the second list in front of the first: the second list reversed onto the accumulator. | `[t] :: acc` in front of a parameter list. |
-| `tokens spell` | 3211 | True when the tokens start with the given words, in order. | |
+| `expand cpu op decl` | 3348 | Splits the chunk into the header line and the body, and calls `expand cpu op lines`. The newline after the declaration is kept as the end of its last line, as `expand idem marked` does (A141, A142). |  |
+| `expand cpu op lines` | 3329 | Reads the name words and the types of the header, splits the body into clauses, and puts on the accumulator the portable function, the variants and the marker, each line with a newline that has places. Goes on with `expand cpu ops`. | One declaration. |
+| `has any tok` | 3325 | True when the token list is not empty. | |
+| `split cpu clauses` | 3242 | Comment: a clause starts at a line that begins with the words of the name. Gives the list of clauses; each keeps the newline that ends its last line (1.1.48). | Calls `tokens spell words (skip newlines rest)` in the guard and `skip newlines rest` again in the body. `[t] :: cur` and `[TokNewline] :: cur` go on the accumulator. |
+| `add cpu clause` | 3236 | Adds the current clause (reversed back) to the end of the list; an empty clause adds nothing. | `done :: [list reverse cur]`. |
+| `cpu clause on at` | 3250 | Comment: where `on` is in the head of a clause (before its `=`), or -1; a clause with it is a variant. | |
+| `cpu portable clauses` | 3264 | Joins the clauses without `on`, each with the newline it keeps, with `cpu <instruction>` changed to `__cpu_in_portable__ "<instruction>"`. Up to 1.1.47 each was followed by a newline made without places. | `acc :: (clause)` at each clause. |
+| `cpu variant count` | 3319 | Counts the clauses that have `on`. | |
+| `emit cpu portable` | 3270 | No portable clause: the accumulator as it came. Else puts `fn :: name types`, the newline of the `arch ::` line (same tokens, same places) and the portable clauses on the accumulator. | Joins five lists, then `rev onto`. |
+| `emit cpu marker` | 3305 | Puts `fn :: name cpuvariant v0 => Int` and `name cpuvariant v0 = n` on the accumulator, each with a newline that has the places of `arch ::` and of the name (`marker newline`). Without a portable definition the body is `__cpu_no_portable__ n`. | Joins five lists, then `rev onto`. |
+| `emit cpu variants` | 3288 | For the k-th clause with `on`: puts `fn :: name cpuvariant v<k> types` (`fn ::`, the name and the tag at the clause, the types at the `arch ::` line: `newline from two`), the clause head `name cpuvariant v<k> patterns =` (the places of the clause head, the tag at its `on`) and the variant body on the accumulator. | Calls `cpu clause on at c 0` twice for a variant. Joins ten lists, then `rev onto`. |
+| `cpu variant target` | 3283 | Comment: after `on`: the architecture (one word: `x64`, `arm64`), `by n`, `=` and the body; the features are not written, they come from the instructions the body names (compiler.ridgun). Gives `(architecture, "", n, body)`; `n` is 1 without `by`. Any other form: `(proc, "", 0, tokens)`. | |
+| `emit cpu variant body` | 3275 | `n` is 0: puts the statement `__cpu_bad_variant__ 0` (the place of `on`) and the body. Else puts the form `FCpuVariant <architecture> <features> n` (a `TokForm`) (the place of the architecture) and the body, with `cpu variant calls`. |  |
+| `cpu body calls` | 3259 | Comment: `cpu <instruction>` in a portable definition is the call `bad "<instruction>"`, two tokens for two, so the tokens keep their places. A variant uses `cpu variant calls`. | Waits for the call and puts every other token back: `[t] :: (cpu body calls rest bad)`. Depth: the number of tokens of one clause. |
+| `decl name words` | 3229 | Comment: the words of a declared name: every word token up to the first type (an upper-case identifier, `[` or `(`). | `acc :: [word]`. Calls `token word t` up to three times for a token. |
+| `token word` | 3212 | Gives the word of a token: an identifier's text, or `not`, `with`, `and`, `or`, `xor`, `type` for those keyword tokens; `""` for any other token. | |
+| `rev onto` | 3217 | Puts each token of the second list in front of the first: the second list reversed onto the accumulator. | `[t] :: acc` in front of a parameter list. |
+| `tokens spell` | 3221 | True when the tokens start with the given words, in order. | |
 
 ## Out-of-range integer literals (RG-113) (lines 8500-8605)
 
@@ -1350,7 +1352,7 @@ The lexer marks a decimal literal above the Int maximum as `TokBadInt` and the l
 ## Layout errors (FR-COMP-041, 1.1.11)
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `drop layout marks` | 3481 | Removes the `TokBadInt "layout ..."` marks of the lexer before the items are read, so the grammar never sees them. | One pass over the tokens. |
+| `drop layout marks` | 3491 | Removes the `TokBadInt "layout ..."` marks of the lexer before the items are read, so the grammar never sees them. | One pass over the tokens. |
 | `layout error fndef`, `layout message` | 10492 | The error of a mark, read by `int lit errors`: a result that does not start further right than its `=`, `=>` or `->` line, or a written `\|.` or `\|\|.` (the message says to delete it and that `stable format` does). | |
 
 ## Members of unions (ADR-0039, FR-COMP-045, 1.1.46)
@@ -1399,18 +1401,18 @@ The expansion of `arch ::` (`expand cpu op lines`) writes the portable function,
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `header line` | 3332 | The header of an `arch ::` declaration, the newline that ends it (kept: `fn ::` takes the places of `arch ::`), and the rest. | Replaces `toks to newline` here; that one stays for `strict hdr loop`. |
+| `header line` | 3342 | The header of an `arch ::` declaration, the newline that ends it (kept: `fn ::` takes the places of `arch ::`), and the rest. | Replaces `toks to newline` here; that one stays for `strict hdr loop`. |
 | `newline from` | 3365 | A newline for a line the expansion writes: the places of the tokens it stands for, by their indexes in the line a newline ends, then the place of that newline. |  |
-| `newline from two` | 3361 | A newline from two lines of one file: indexes in the first, then in the second, then the place of the second. The signature of a variant: `fn ::`, the name and the tag at its clause, so the variant is declared there (its errors without an expression are said there); its types at the `arch ::` line. | |
-| `places at` | 3366 | The places at a list of indexes. |  |
-| `index range` | 3372 | The indexes from a to b, b excluded. |  |
-| `repeat index` | 3377 | One index n times. |  |
-| `first newline of` | 3382 | The newline that ends the first line of a clause. |  |
-| `equals at` | 3388 | Where the `=` of a clause is in its first line, or -1. |  |
-| `body start` | 3395 | The index in its line of the first token of a body. |  |
-| `cpu variant calls` | 3403 | `cpu <instruction>` in a variant as one token, `TokForm (FCpuInstr <instruction>)`; the newline of its line loses the place of the instruction, so every token keeps its own. | One walk of the body; `\|.` and `\|\|.` have no place and are not counted. |
-| `places without` | 3413 | The places of a line without the indexes given (in order). | One walk. |
-| `marker newline` | 3306 | The newline of a line of the marker of an `arch ::` function: the places of `arch ::` and of the name. |  |
+| `newline from two` | 3371 | A newline from two lines of one file: indexes in the first, then in the second, then the place of the second. The signature of a variant: `fn ::`, the name and the tag at its clause, so the variant is declared there (its errors without an expression are said there); its types at the `arch ::` line. | |
+| `places at` | 3376 | The places at a list of indexes. |  |
+| `index range` | 3382 | The indexes from a to b, b excluded. |  |
+| `repeat index` | 3387 | One index n times. |  |
+| `first newline of` | 3392 | The newline that ends the first line of a clause. |  |
+| `equals at` | 3398 | Where the `=` of a clause is in its first line, or -1. |  |
+| `body start` | 3405 | The index in its line of the first token of a body. |  |
+| `cpu variant calls` | 3413 | `cpu <instruction>` in a variant as one token, `TokForm (FCpuInstr <instruction>)`; the newline of its line loses the place of the instruction, so every token keeps its own. | One walk of the body; `\|.` and `\|\|.` have no place and are not counted. |
+| `places without` | 3423 | The places of a line without the indexes given (in order). | One walk. |
+| `marker newline` | 3316 | The newline of a line of the marker of an `arch ::` function: the places of `arch ::` and of the name. |  |
 
 Functions documented: 1540
 

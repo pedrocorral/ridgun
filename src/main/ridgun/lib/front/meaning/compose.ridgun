@@ -283,16 +283,24 @@ fn :: read block [SExpr] Span Env => Out NExpr
       read block (s:ss) at env =  read statement s (statement form s (env_marks env)) ss at env
       read block [] at _ =  faults [ice "reader" at "a block with no statement"] (NExpr at 0 NError)
 
--- The last statement gives the value of the block; one that binds a name gives none.
+-- The last statement gives the value of the block; one that binds a name gives none, one that only
+-- writes gives `()`.
 fn :: read last SExpr Statement Env => Out NExpr
       read last s (Binds p v) env =  (assign form (left given p v env) (env_locals env)) ->
         | Reassign _ => read assign p v [] (sx_at s) env
         | FieldWrite _ _ _ => read assign p v [] (sx_at s) env
         | ElementWrite _ => read assign p v [] (sx_at s) env
         | MutableSubscript _ => read assign p v [] (sx_at s) env
+        | Fresh and (all places p env) => read assign p v [] (sx_at s) env
         | otherwise => faults [unread binding (sx_at s)] (NExpr (sx_at s) 0 NError)
       read last _ (Gives e) env =  read expr e env
       read last _ (EndsInPipe _ _ whole) env =  read expr whole env
+
+-- A left side of places alone (`v_(0), v_(5) = …`): it writes them, and binds no name.
+fn :: all places SExpr Env => Bool
+      all places p env =  (tuple written (unwrapped p)) ->
+        | Some es => (list len (es filter (q => not (place written q env)))) == 0
+        | Nothing => False
 
 fn :: unread binding Span => Diag
       unread binding at =  error at ErrSyntax at "" "the last line of a block gives its value: this line binds a name that no line after it reads"
@@ -579,17 +587,17 @@ fn :: read range SExpr SExpr Env => Out NRange
 -- A lone word of a place that no local or name of the scope reads, and that is a letter of an axis.
 fn :: free letter SExpr Env => Maybe Int
       free letter q env =  (lone spelled q) ->
-        | Some w and not (in scope w env) => letter place w (axis letters) 0
+        | Some w and not (in scope w env) => letter number w
         | otherwise => Nothing
 
 -- The left side of `i=a..b`: one letter of an axis alone; any other is said at it.
 fn :: bound letter SExpr => Out (Maybe Int)
       bound letter l =  (letter of word (lone spelled l)) ->
         | Some k => plain (Some k)
-        | Nothing => faults [error at ErrSyntax (sx_at l) "" "the left side of `=` in a place of a subscript is one letter of an axis ({str join axis letters ", "}): `m_(i=a..b,)` (FR-COMP-010 point 3)"] Nothing
+        | Nothing => faults [error at ErrSyntax (sx_at l) "" "the left side of `=` in a place of a subscript is one letter, the letter of its axis: `m_(i=a..b,)` (FR-COMP-010 point 3)"] Nothing
 
 fn :: letter of word (Maybe String) => Maybe Int
-      letter of word (Some w) =  letter place w (axis letters) 0
+      letter of word (Some w) =  letter number w
       letter of word Nothing =  Nothing
 
 -- The right side of `i=a..b`: a range; any other is said at it.
@@ -598,15 +606,16 @@ fn :: ranged SExpr Span Env => Out NRange
       ranged r at env =  faults [error at ErrSyntax (sx_at r) "" "the right side of `=` in a place of a subscript is a range of the axis: `m_(i=a..b,)` (FR-COMP-010 point 3)"] (NRange (NExpr at 0 NError) (NExpr at 0 NError))
 
 fn :: letter axis String Span => Out NAxis
-      letter axis l at =  (letter place l (axis letters) 0) ->
+      letter axis l at =  (letter number l) ->
         | Some k => plain (AxisKept (Some k) Nothing)
         | Nothing => faults [ice "reader" at "a letter of a subscript that is no letter of an axis"] (AxisKept Nothing Nothing)
 
-fn :: letter place String [String] Int => Maybe Int
-      letter place _ [] _ =  Nothing
-      letter place l (x:xs) k =
-        | l == x => Some k
-        | otherwise => letter place l xs (k + 1)
+-- The axis a letter names: any letter, one byte, its code (the owner, 2026-12-17: "Cualquier letra
+-- se puede usar"); two places with one letter are one axis. Any other word names none.
+fn :: letter number String => Maybe Int
+      letter number w =
+        | (str len w) == 1 and is letter (str char at w 0) => Some (str char at w 0)
+        | otherwise => Nothing
 
 -- The tensor and the axes of a left side that writes one.
 fn :: written axes SExpr Env => Out Axed
@@ -708,7 +717,7 @@ fn :: field of callee Callee => FieldRef
 
 -- A value bound to a pattern: its words are locals of the statements after it.
 fn :: read let SExpr NExpr [SExpr] Span Env => Out NExpr
-      read let p x ss at env =  let items p env then (b => written places p env then (ws => read block ss at (env with locals env (binding_locals (bound_by b))) give (r => NExpr (sx_at p) 0 (NLet (bound_pat b) x (writes before ws r)))))
+      read let p x ss at env =  let items p env then (b => written places p env then (ws => after write ss at (env with locals env (binding_locals (bound_by b))) give (r => NExpr (sx_at p) 0 (NLet (bound_pat b) x (writes before ws r)))))
 
 -- ── `||` lines ────────────────────────────────────────────────
 
@@ -1119,9 +1128,62 @@ fn :: masks taken [Part] Env => Out [Part]
 
 fn :: masked parts Part [Part] Env => Out [Part]
       masked parts p [] _ =  plain [p]
-      masked parts p (q:qs) env =  (mask of q) ->
-        | Some (bs, at) => part value p env then (v => masked parts (InN (masked v bs at)) qs env)
-        | Nothing => masks taken (q:qs) env give (later => [p] :: later)
+      masked parts p (q:qs) env =  (mask of q, selector of p q env) ->
+        | (Some (bs, at), _) => part value p env then (v => masked parts (InN (masked v bs at)) qs env)
+        | (Nothing, Some (n, ks, at)) => part value p env then (v => selected v n ks at) then (x => masked parts (InN x) qs env)
+        | otherwise => masks taken (q:qs) env give (later => [p] :: later)
+
+-- A selector (docs/lang/spec.md, the index selector `s(0 3)`): a local that holds a sequence of n
+-- values, followed by a group of two numbers or more, the places taken in the order written.
+fn :: selector of Part Part Env => Maybe (Int, [Int], Span)
+      selector of (InS (SExpr _ (SWord w))) (InS (SExpr at (SParen e))) env =  (find local (env_locals env) w, numbers written e) ->
+        | (Some l, Some ks) and (list len ks) > 1 => (sequence count (env_locals env) l) ->
+          | Some n => Some (n, ks, at)
+          | Nothing => Nothing
+        | otherwise => Nothing
+      selector of _ _ _ =  Nothing
+
+-- The numbers of a row of literals alone.
+fn :: numbers written SExpr => Maybe [Int]
+      numbers written (SExpr _ (SRow es)) =  reversed (es fold (acc e => number onto acc e) (Some []))
+      numbers written _ =  Nothing
+
+fn :: number onto (Maybe [Int]) SExpr => Maybe [Int]
+      number onto (Some ks) (SExpr _ (SLit (LInt k))) =  Some ([k] :: ks)
+      number onto _ _ =  Nothing
+
+fn :: reversed (Maybe [Int]) => Maybe [Int]
+      reversed (Some ks) =  Some (list reverse ks)
+      reversed Nothing =  Nothing
+
+-- The places of a selector as a mask: the value matched against a tuple of its n places, a local
+-- for each place taken, numbered by the place of its first number inside the group; the value is
+-- the one taken, or the tuple of those taken in the order written. A place past the last is said.
+fn :: selected NExpr Int [Int] Span => Out NExpr
+      selected v n ks at =
+        | (list len (ks filter (k => k < 0 or k >= n))) > 0 => faults [error at ErrSyntax at "" "a selector takes places of the sequence by number, from 0 to {n - 1}: this sequence holds {n} values"] (NExpr at 0 NError)
+        | otherwise =>
+          pats = place patterns ks n 0 at []
+          plain (NExpr at 0 (NMatch [v] [NArm [NPat at (PTuple pats)] Nothing (kept value (ks map (k => NExpr at 0 (NVar (first taken ks k 0 at)))) at)]))
+
+-- The patterns of the places from j to n - 1.
+fn :: place patterns [Int] Int Int Span [NPat] => [NPat]
+      place patterns ks n j at acc =
+        | j >= n => list reverse acc
+        | otherwise => place patterns ks n (j + 1) at ([taken place ks j 0 at] :: acc)
+
+-- The pattern of place j: the local of the first number that takes it, or `_`.
+fn :: taken place [Int] Int Int Span => NPat
+      taken place [] _ _ at =  NPat at PWild
+      taken place (k:ks) j i at =
+        | k == j => NPat at (PBind (Local ((span_from at) + 1 + i)))
+        | otherwise => taken place ks j (i + 1) at
+
+fn :: first taken [Int] Int Int Span => Local
+      first taken (k:ks) j i at =
+        | k == j => Local ((span_from at) + 1 + i)
+        | otherwise => first taken ks j (i + 1) at
+      first taken [] _ i at =  Local ((span_from at) + 1 + i)
 
 fn :: mask of Part => Maybe ([Bool], Span)
       mask of (InS (SExpr at (SMask bs))) =  Some (bs, at)
@@ -1254,7 +1316,14 @@ fn :: word operator unread Operator [Reading] => Maybe Operator
 -- (`items of decl`), in the holes of that template (`head items`), read as patterns that bind
 -- their words, then its body with those locals (10 §4).
 fn :: read clause Decl [Slot] SExpr SExpr Env => Out NArm
-      read clause d tpl lhs rhs env =  head items tpl (items of decl d lhs) (env_marks env) (sx_at lhs) then (hs => read patterns hs ForPattern env) then (b => read arm b rhs env)
+      read clause d tpl lhs rhs env =  head items tpl (items of decl d lhs) (env_marks env) (sx_at lhs) then (hs => read patterns hs ForPattern env) then (b => read arm (sequence bound b (list len (tpl filter (s => slot is hole s)))) rhs env)
+
+-- The patterns of a clause: one local where the template has two holes or more binds them all as one
+-- sequence, and holds their number (`sequence held`).
+fn :: sequence bound Bounds Int => Bounds
+      sequence bound b n =  (bounds pats b) ->
+        | ((NPat _ (PBind (Local place))):[]) and n > 1 => b with bounds_by = (bounds_by b) with binding_locals = sequence held (binding_locals (bounds_by b)) place n
+        | otherwise => b
 
 fn :: read arm Bounds SExpr Env => Out NArm
       read arm b rhs env =  read expr rhs (env with locals env (binding_locals (bounds_by b))) give (v => NArm (bounds pats b) Nothing v)

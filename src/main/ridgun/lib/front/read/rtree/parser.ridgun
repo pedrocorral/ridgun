@@ -2642,7 +2642,17 @@ fn :: finish op header ([String], [RType], [Bool], [RToken]) => RFnDef [RToken]
       finish op header (words, params, tmpl, rest)            =
         mangled = join words underscore words
         rt_res = parse return types rest
-        finish op decl mangled words params tmpl rt_res
+        sign refused words (finish op decl mangled words params tmpl rt_res)
+
+-- A template that holds a sign of an operator is that sign alone between its operands: any other
+-- such template declares nothing, and its clauses say why (ASSUMPTIONS A116).
+fn :: sign refused [String] (RFnDef, [RToken]) => RFnDef [RToken]
+      sign refused words (FnDef n ps r cs, rest) =
+        | (list len words) > 1 and (list len (words filter (w => is overloadable operator w))) > 0 => (FnDef n ps r (cs map (c => sign fault c)), rest)
+        | otherwise => (FnDef n ps r cs, rest)
+
+fn :: sign fault RFnCase => RFnCase
+      sign fault (FnCase ps _ _) =  FnCase ps [] (EError (Fault ErrSyntax "" "a template that holds a sign is that sign alone between its operands (`op :: Vec + Vec`): a sign is never a word of a name, so a template of a sign and words declares nothing (ASSUMPTIONS A116)"))
 
 fn :: dispatch bare decl [RToken] ([String], [RType], [Bool], [RToken]) => RFnDef [RToken]
       dispatch bare decl v hdr =  (v, hdr) ->

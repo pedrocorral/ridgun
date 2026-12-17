@@ -1,0 +1,11 @@
+-- @tests TS-COMP-005
+-- aspect: errors, context
+-- case: a template that holds a sign (`%`) and words (`of`, `and`) is neither a name (a sign is never a word of a name) nor an operator (a sign alone between its operands): it is said at the declaration
+-- source: ASSUMPTIONS A116; FINDINGS E226
+-- expect-build-error: a template that holds a sign is that sign alone between its operands
+
+op :: Int % of Int and Int => Int
+      a % of b and c =  (a * b) / c
+
+fn :: main => ()
+      main =  echo 7

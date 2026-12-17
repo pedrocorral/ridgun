@@ -62,8 +62,8 @@ type NField = nfield_ref: FieldRef, nfield_value: NExpr
 type TensorForm = TensorLiteral Sym [Int] | TensorZeros Sym Type | TensorFilled Sym Type
 
 -- An axis of a tensor read or written is taken at one index (`t_(i)`, `m[i, j]`, `t_(x_i)`), or
--- kept. A kept axis may have a letter, its place in the letters of the language (FR-COMP-031 point
--- 2, `axis letters`), and may be a range of the axis (FR-COMP-010 point 2): `m_(r,)` keeps its
+-- kept. A kept axis may have a letter, the code of that letter (any letter: the owner, 2026-12-17),
+-- and may be a range of the axis (FR-COMP-010 point 2): `m_(r,)` keeps its
 -- second axis whole, `a_ij` keeps two axes with letters, `m_(i=a..b,)` keeps rows a to b with the
 -- letter i. Every combination means something. `t_` writes no axis: every axis is kept. The
 -- result has one dimension for each kept axis (stage 5).

@@ -17,7 +17,11 @@ module :: rlexer
 
 -- An open level: options of `|` or of `||` with the column of their line, True when their first `|`
 -- is inside the line; or a parenthesis.
-type LayLevel = LayPipe Int Bool | LayDouble Int Bool | LayParen
+-- A level the layout keeps open: options (`|`, `||`) at their column, a parenthesis, and the block of
+-- a quota (`with timeout d do`, `with region n do`) whose `do` ends a line at its column: the block is
+-- the lines further right, and the first line not further right ends it with `|.`, which the reading
+-- of the quota takes off after its body (docs/lang/spec.md: the deadline is restored upon block exit).
+type LayLevel = LayPipe Int Bool | LayDouble Int Bool | LayParen | LayDo Int
 
 fn :: ends with opener RToken => Bool
       ends with opener TokEquals =  True
@@ -44,11 +48,13 @@ fn :: lay drop paren [LayLevel] => [LayLevel]
       lay drop paren (LayParen:rest) =  rest
       lay drop paren ((LayPipe _ _):rest) =  lay drop paren rest
       lay drop paren ((LayDouble _ _):rest) =  lay drop paren rest
+      lay drop paren ((LayDo _):rest) =  lay drop paren rest
       lay drop paren [] =  []
 
 fn :: lay close paren [LayLevel] [RToken] => [RToken]
       lay close paren ((LayPipe _ _):rest) out =  lay close paren rest ([TokPipeDot] :: out)
       lay close paren ((LayDouble _ _):rest) out =  lay close paren rest ([TokDoublePipeDot] :: out)
+      lay close paren ((LayDo _):rest) out =  lay close paren rest ([TokPipeDot] :: out)
       lay close paren _ out =  out
 
 -- Options start right after `=`, `=>`, `->` or an opening parenthesis; any other `|` is the next option.
@@ -103,6 +109,9 @@ fn :: lay pop [LayLevel] Int Int [RToken] => [LayLevel] [RToken]
       lay pop ((LayDouble k inline):rest) c kind out =
         | c < k or (c == k and (inline or kind != 2)) => lay pop rest c kind ([TokDoublePipeDot] :: out)
         | otherwise => ([LayDouble k inline] :: rest, out)
+      lay pop ((LayDo k):rest) c kind out =
+        | c <= k => lay pop rest c kind ([TokPipeDot] :: out)
+        | otherwise => ([LayDo k] :: rest, out)
       lay pop levels _ _ out =  (levels, out)
 
 fn :: lay check indent Bool Int Int [RToken] => [RToken]
@@ -138,12 +147,18 @@ fn :: lay line RToken [RToken] [LayLevel] Int Int Bool [RToken] [RToken] => [RTo
       lay line t rest levels col c intype held out =
         intype2 = (c == 0 and (t == TokType)) or (c > 0 and intype)
         opener = ends with opener (last code out)
-        lay line kind t rest (lay pop held levels c (pipe kind t) opener col held out) c intype2 opener
+        lay line kind t rest (lay pop held (quota opened (last code out) col levels) c (pipe kind t) opener col held out) c intype2 opener
+
+-- The levels after a line that ends with `do`: the block of a quota is open at the column of that line.
+fn :: quota opened RToken Int [LayLevel] => [LayLevel]
+      quota opened TokDo col levels =  [LayDo col] :: levels
+      quota opened _ _ levels =  levels
 
 fn :: lay close all [LayLevel] [RToken] => [RToken]
       lay close all [] out =  out
       lay close all ((LayPipe _ _):rest) out =  lay close all rest ([TokPipeDot] :: out)
       lay close all ((LayDouble _ _):rest) out =  lay close all rest ([TokDoublePipeDot] :: out)
+      lay close all ((LayDo _):rest) out =  lay close all rest ([TokPipeDot] :: out)
       lay close all (LayParen:rest) out =  lay close all rest out
 
 -- Line breaks: held (each one carries the place of its line, ADR-0034), and written with the first token of

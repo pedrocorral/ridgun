@@ -166,15 +166,15 @@ fn :: numbering checks => Int
 -- A tensor read and written along its axes: a value, the axis left out, a range, a letter.
 fn :: tensor checks => Int
       tensor checks =
-        w = nx 0 (NWrite (one 1) [AxisAt (one 2), AxisKept Nothing Nothing, AxisKept Nothing (Some (NRange (one 3) (one 4))), AxisKept (Some 1) (Some (NRange (one 6) (one 7)))] (one 5))
-        f = fn of [Local 0] 1 (nx 0 (NWrite (var 1 0) [AxisAt (one 2), AxisKept Nothing Nothing, AxisKept (Some 1) Nothing] (nx 3 (NRead (var 4 0) [AxisKept Nothing (Some (NRange (one 5) (one 6)))]))))
-        g = number locals (fn of [Local 70] 0 (nz 0 (NRead (nz 1 (NVar (Local 70))) [AxisAt (nz 2 (NVar (Local 70))), AxisKept (Some 0) (Some (NRange (nz 3 (NVar (Local 70))) (nz 4 (NLit (LitInt 9)))))])))
+        w = nx 0 (NWrite (one 1) [AxisAt (one 2), AxisKept Nothing Nothing, AxisKept Nothing (Some (NRange (one 3) (one 4))), AxisKept (Some 106) (Some (NRange (one 6) (one 7)))] (one 5))
+        f = fn of [Local 0] 1 (nx 0 (NWrite (var 1 0) [AxisAt (one 2), AxisKept Nothing Nothing, AxisKept (Some 106) Nothing] (nx 3 (NRead (var 4 0) [AxisKept Nothing (Some (NRange (one 5) (one 6)))]))))
+        g = number locals (fn of [Local 70] 0 (nz 0 (NRead (nz 1 (NVar (Local 70))) [AxisAt (nz 2 (NVar (Local 70))), AxisKept (Some 105) (Some (NRange (nz 3 (NVar (Local 70))) (nz 4 (NLit (LitInt 9)))))])))
         a = check ((ids (n kids w)) == [1, 2, 3, 4, 6, 7, 5]) "a write: the tensor, the values of each axis in order (an index, the two ends of a range), then the value"
         b = check (((n kids (n map kids w (x => nx (nx_id x) NError))) map (x => nx_is x)) == [NError, NError, NError, NError, NError, NError, NError]) "map kids replaces the tensor, the values of the axes and the value"
-        c = same text (function text table f) "fn add _ to _#0 (l0) locals 1 = (write (var l0)^1@1-2 (lit 1)^2@2-3 (kept) (kept along 1) (read (var l0)^4@4-5 (kept range (lit 1)^5@5-6 (lit 1)^6@6-7))^3@3-4)^0@0-1" "the dump of a write and a read: each axis the value it is taken at, or `(kept` with its letter and its range"
+        c = same text (function text table f) "fn add _ to _#0 (l0) locals 1 = (write (var l0)^1@1-2 (lit 1)^2@2-3 (kept) (kept along j) (read (var l0)^4@4-5 (kept range (lit 1)^5@5-6 (lit 1)^6@6-7))^3@3-4)^0@0-1" "the dump of a write and a read: each axis the value it is taken at, or `(kept` with its letter and its range"
         d = same texts (faults of f) [] "a right read and write"
         e = same texts (faults of (fn of [] 1 (nx 0 (NRead (one 1) [AxisAt (var 2 0)])))) ["local 0 is used where no binding of it reaches"] "a local of no binding in an axis is said"
-        h = same text (function text table g) "fn add _ to _#0 (l0) locals 1 = (read (var l0)^1@1-2 (var l0)^2@2-3 (kept along 0 range (var l0)^3@3-4 (lit 9)^4@4-5))^0@0-1" "the locals of an axis numbered in the walk, its letter kept, its range numbered"
+        h = same text (function text table g) "fn add _ to _#0 (l0) locals 1 = (read (var l0)^1@1-2 (var l0)^2@2-3 (kept along i range (var l0)^3@3-4 (lit 9)^4@4-5))^0@0-1" "the locals of an axis numbered in the walk, its letter kept, its range numbered"
         z = fn of [Local 0] 1 (nx 0 (NMatch [var 1 0] [NArm [NPat (Span (File 1) 2 3) (PAs (Local 5) (NPat (Span (File 1) 3 4) (PTensor (Sym 0) (TCon (Sym 0) []) [NPat (Span (File 1) 4 5) (PBind (Local 7)), NPat (Span (File 1) 5 6) PWild, NPat (Span (File 1) 6 7) (PLit (LitInt 4))])))] Nothing (nx 2 (NTensor (TensorZeros (Sym 0) (TCon (Sym 0) [])) [var 3 7, one 4]))]))
         m = same text (function text table (number locals z)) "fn add _ to _#0 (l0) locals 3 = (match [ (var l0)^1@1-2] (arm l1@(shape add _ to _#0[add _ to _#0] l2 _ 4) => (tensor zeros add _ to _#0[add _ to _#0] (var l2)^3@3-4 (lit 1)^4@4-5)^2@2-3))^0@0-1" "a shape pattern and a tensor made: the tensor and its element, a pattern or a value for each size; the locals of the sizes numbered in the walk"
         q = same texts (faults of (number locals z)) [] "the locals a shape pattern binds reach its arm"

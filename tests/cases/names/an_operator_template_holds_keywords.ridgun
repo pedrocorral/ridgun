@@ -1,22 +1,17 @@
 -- @tests TS-COMP-005
 -- aspect: result, context
--- case: the template of an `op ::` holds keywords (`with`, `not`, `and`) and signs a program may overload (`%`); a call is matched by the one rule the header is read with
+-- case: the template of an `op ::` holds keywords (`with`, `not`, `over`); a call is matched by the one rule the header is read with
 -- source: FINDINGS E21 (`op header word`)
 -- expect-output:
 --   8
 --   2
---   7
 
 op :: keep Int with Int not over Int => Int
       keep a with b not over c =
         | a + b > c => c
         | otherwise => a + b
 
-op :: Int % of Int and Int => Int
-      a % of b and c =  (a * b) / c
-
 fn :: main => ()
       main =
         echo (keep 5 with 3 not over 9)
         echo (keep 1 with 1 not over 4)
-        echo (7 % of 2 and 2)

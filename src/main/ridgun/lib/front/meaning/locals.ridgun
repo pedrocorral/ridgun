@@ -15,23 +15,32 @@ import common.map
 -- The locals a row sees, by their word: the local of the place that bound the word last; the
 -- places of those bound with `mut`, which a statement may give a new value; and the places bound
 -- since the block being read began, its scope (docs/lang/spec.md, immutable by default: a name
--- bound again in the same scope without `mut`).
-type Locals = locals_by: KeyMap String Local, locals_mut: KeyMap Int Bool, locals_here: KeyMap Int Bool
+-- bound again in the same scope without `mut`); and the number of values a local holds that binds
+-- the parameters of a clause as one sequence (`extreme points (s)`, docs/lang/spec.md, seq binding).
+type Locals = locals_by: KeyMap String Local, locals_mut: KeyMap Int Bool, locals_here: KeyMap Int Bool, locals_seq: KeyMap Int Int
 
 fn :: no locals => Locals
-      no locals =  Locals MapEmpty MapEmpty MapEmpty
+      no locals =  Locals MapEmpty MapEmpty MapEmpty MapEmpty
 
 -- The locals with a word bound at a place (the start of the word that binds it).
 fn :: bind local Locals String Int => Locals
-      bind local ls w place =  Locals (key map put (locals_by ls) w (Local place)) (locals_mut ls) (key map put (locals_here ls) place True)
+      bind local ls w place =  Locals (key map put (locals_by ls) w (Local place)) (locals_mut ls) (key map put (locals_here ls) place True) (locals_seq ls)
 
 -- The same, for a local bound with `mut`.
 fn :: bind mutable Locals String Int => Locals
-      bind mutable ls w place =  Locals (key map put (locals_by ls) w (Local place)) (key map put (locals_mut ls) place True) (key map put (locals_here ls) place True)
+      bind mutable ls w place =  Locals (key map put (locals_by ls) w (Local place)) (key map put (locals_mut ls) place True) (key map put (locals_here ls) place True) (locals_seq ls)
 
 -- The locals as a block begins: all still seen, none bound in its scope yet.
 fn :: block start Locals => Locals
-      block start ls =  Locals (locals_by ls) (locals_mut ls) MapEmpty
+      block start ls =  Locals (locals_by ls) (locals_mut ls) MapEmpty (locals_seq ls)
+
+-- The locals with the local bound at a place holding a sequence of n values.
+fn :: sequence held Locals Int Int => Locals
+      sequence held ls place n =  ls with locals_seq = key map put (locals_seq ls) place n
+
+-- The number of values of a sequence a local holds, when it binds one.
+fn :: sequence count Locals Local => Maybe Int
+      sequence count ls (Local place) =  key map find (locals_seq ls) place
 
 fn :: bound here Locals Local => Bool
       bound here ls (Local place) =  key map has (locals_here ls) place

@@ -703,6 +703,34 @@ fn :: e43 => Int
         e = same text (probe functions (t + "fn :: big or agent like Int => Int\n      big or agent like x =  x\nfn :: probe Int => Int\n      probe n =  big or agent like n\n")) "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call big or agent like _ (var l1)^3)^2))^0" "e43 a name with `agent` inside reads the words around it"
         a + b + c + d + e
 
+-- A constructor two types of one tier share with as many words and other numbers of values is the
+-- one whose reading takes every item (FR-COMP-005 point 1), in an expression and in a pattern; two
+-- that both take every item stay an ambiguity.
+fn :: e49 => Int
+      e49 =
+        a = same text (probe diags "type One = Error String\ntype Two = Error Int String\nfn :: probe => Two\n      probe =  Error 7 \"locked\"\n") "" "e49 the constructor of two values in an expression"
+        b = same text (probe diags "type One = Error String\ntype Two = Error Int String\nfn :: probe Two => Int\n      probe (Error c m) =  c\n") "" "e49 the constructor of two values in a pattern"
+        c = same text (probe diags "type One = Error String\ntype Two = Error Int String\nfn :: probe => One\n      probe =  Error \"x\"\n") "" "e49 the constructor of one value"
+        a + b + c
+
+-- A selector takes places of a sequence by number: a place past the last is said at the group; a
+-- group of numbers after a value that holds no sequence is no selector.
+fn :: e48 => Int
+      e48 =
+        a = same text (probe diags "fn :: two Int Int => Int\n      two (s) =  s(0 5)\n") "a selector takes places of the sequence by number, from 0 to 1: this sequence holds 2 values" "e48 a place past the last"
+        b = same text (probe diags "fn :: two Int Int => Int Int\n      two (s) =  s(1 0)\n") "" "e48 two places in another order"
+        a + b
+
+-- Any letter writes a subscript (the owner, 2026-12-17); whether a word with `_` is a name or the
+-- elements of a tensor stays FR-COMP-031 point 16: a name of the scope, or no tensor of the word
+-- before the `_`, makes it a name.
+fn :: e47 => Int
+      e47 =
+        a = same text (probe diags "fn :: probe Tensor[Int * 3] Tensor[Int * 3] => Int\n      probe t v =  t_p @ v_p\n") "" "e47 a contraction along any letter"
+        b = same text (probe diags "fn :: probe Int => Int\n      probe max_len =  max_len + 1\n") "" "e47 a parameter with `_` and letters is a name"
+        c = same text (probe diags "fn :: probe Int => Int\n      probe n =\n        r_ij = n + 1\n        r_ij\n") "" "e47 a binding whose base names no tensor is a name"
+        a + b + c
+
 -- A name of a farther tier whose words a nearer tier declares is not seen, whatever its template
 -- (ADR-0031 rule 1, ADR-0039 rule 7); written with its type it is read; in one tier two templates of
 -- the same words stay an ambiguity (04, reading one row, point 3). A function is the name where a
@@ -714,7 +742,7 @@ fn :: e46 => Int
         own = "type Status = Done | Timeout Int\n"
         a = same text (probe diags (own + "fn :: probe Int => Status\n      probe n =  Timeout n\n")) "" "e46 a constructor of the program hides the built-in of its words"
         b = same text (probe diags (own + "fn :: probe Int => Timeout\n      probe n =  Timeout.Timeout\n")) "" "e46 the built-in written with its type is read"
-        c = same text (probe diags "type Ea = Er Int | Okk\ntype Eb = Er Int Int\nfn :: probe Int => Eb\n      probe n =  Er n 2\n") "two names read these words with as many words: 'Er' and 'Er'; write the one meant with parentheses or with the word of its module" "e46 two templates of one tier stay an ambiguity"
+        c = same text (probe diags "type Ea = Er Int | Okk\ntype Eb = Er Int Int\nfn :: probe Int => Ea\n      probe n =  Er n\n") "" "e46 two templates of one tier: the one that reads every item (FR-COMP-005 point 1)"
         d = same text (probe diags "type Pair = size: Int, name: String\nfn :: size Pair => Int\n      size (Pair n _) =  n * 10\nfn :: probe Pair => Int\n      probe p =  size p\n") "" "e46 a function is the name where a field has its words"
         e = same text (probe diags "op :: Int over Int not Int or glow => Int\n      a over b not c or glow =  a + b + c\nfn :: probe Int => Int\n      probe over =  over over 3 not 4 or glow\n") "" "e46 a local that is a word and an operand gives one reading"
         f = same text (probe diags "fn :: probe Int => String\n      probe n =  n ->\n        | 0 => \"z\"\n        | k =>\n          limit = 10\n            | k < limit => \"small\"\n            | otherwise => \"big\"\n") "" "e46 guards after a statement are inside its block"
@@ -759,7 +787,7 @@ fn :: e38 => Int
 fn :: e39 => Int
       e39 =
         a = same text (probe functions "fn :: probe Int => Int\n      probe a =\n        a_i = 5\n        a_i + a\n") "fn probe _ (l0) locals 3 = (match [ (var l0)^1] (arm l1 => (let l2 (lit 5)^3 (call _ + _ (var l2)^5 (var l1)^6)^4)^2))^0" "e39 a subscript given a plain value is a name"
-        b = same text (probe functions "fn :: probe Tensor[Int * 3] => Tensor[Int * 3]\n      probe a =\n        a_i = a_i + 1\n        a\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (then (write (var l1)^4 (kept along 0) (call _ + _ (read (var l1)^7 (kept along 0))^6 (lit 1)^8)^5)^3 (var l1)^9)^2))^0" "e39 a subscript given elements writes them"
+        b = same text (probe functions "fn :: probe Tensor[Int * 3] => Tensor[Int * 3]\n      probe a =\n        a_i = a_i + 1\n        a\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (then (write (var l1)^4 (kept along i) (call _ + _ (read (var l1)^7 (kept along i))^6 (lit 1)^8)^5)^3 (var l1)^9)^2))^0" "e39 a subscript given elements writes them"
         a + b
 
 -- `Tensor[T * dims] with v`: the tensor and the type of its elements, the value and then the sizes
@@ -809,7 +837,7 @@ fn :: e30 => Int
 
 fn :: e26 => Int
       e26 =
-        a = same text (probe functions "fn :: probe Tensor[Int * 4 * 4] Tensor[Int * 4] => Int\n      probe M V =  M_ij * V_j\n") "fn probe _ _ (l0 l1) locals 4 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (call _ * _ (read (var l2)^5 (kept along 0) (kept along 1))^4 (read (var l3)^7 (kept along 1))^6)^3))^0" "e26 a parameter of one capital letter is a local its uses read, also as the word of a subscript"
+        a = same text (probe functions "fn :: probe Tensor[Int * 4 * 4] Tensor[Int * 4] => Int\n      probe M V =  M_ij * V_j\n") "fn probe _ _ (l0 l1) locals 4 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (call _ * _ (read (var l2)^5 (kept along i) (kept along j))^4 (read (var l3)^7 (kept along j))^6)^3))^0" "e26 a parameter of one capital letter is a local its uses read, also as the word of a subscript"
         b = same text (probe functions "fn :: probe Int => Int\n      probe n =\n        H = n + 1\n        H * 2\n") "fn probe _ (l0) locals 3 = (match [ (var l0)^1] (arm l1 => (let l2 (call _ + _ (var l1)^4 (lit 1)^5)^3 (call _ * _ (var l2)^7 (lit 2)^8)^6)^2))^0" "e26 `H = e` binds a local of one capital letter, read after it"
         c = same text (probe diags "fn :: probe Int => Int\n      probe n =\n        Hx = n + 1\n        0\n") "no constructor of the scope reads from 'Hx' with these parts: a name with a capital letter in a pattern is a constructor" "e26 a capital word of two letters or more is never a local"
         d = same text (probe diags "fn :: probe Int => Int\n      probe n =  N + 1\n") "no name of the scope reads from 'N' here" "e26 a capital letter that no pattern bound is read by the scope, and said there"
@@ -817,16 +845,16 @@ fn :: e26 => Int
 
 fn :: e25 => Int
       e25 =
-        a = same text (probe functions "fn :: probe Tensor[Int * 4 * 4] Int => Int\n      probe m c =\n        r = m_(0..2, c)\n        w = m_(i=1..c,)\n        m_(i, j)\n") "fn probe _ _ (l0 l1) locals 6 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (let l4 (read (var l2)^5 (kept range (lit 0)^6 (lit 2)^7) (var l3)^8)^4 (let l5 (read (var l2)^11 (kept along 0 range (lit 1)^12 (var l3)^13) (kept))^10 (read (var l2)^15 (kept along 0) (kept along 1))^14)^9)^3))^0" "e25 a range, a letter bound to a range, lone letters: each a kept axis"
-        b = same text (probe functions "fn :: probe Tensor[Int * 4 * 4] Int => Int\n      probe m i =\n        r = m_(i,)\n        m_(j)\n") "fn probe _ _ (l0 l1) locals 5 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (let l4 (read (var l2)^5 (var l3)^6 (kept))^4 (read (var l2)^8 (kept along 1))^7)^3))^0" "e25 a lone word of a place is a local first; a letter only when no local reads it"
-        c = same text (probe diags "fn :: probe Tensor[Int * 4 * 4] Int => Int\n      probe m c =\n        r = m_(x=0..2,)\n        w = m_(i=3,)\n        m_(..2,)\n") "the left side of `=` in a place of a subscript is one letter of an axis (i, j, k, l): `m_(i=a..b,)` (FR-COMP-010 point 3) / the right side of `=` in a place of a subscript is a range of the axis: `m_(i=a..b,)` (FR-COMP-010 point 3) / a range of an axis is written with its two ends: `a..b` (FR-COMP-010 point 2)" "e25 a left side of `=` that is no letter, a right side that is no range, a range without an end: each said"
+        a = same text (probe functions "fn :: probe Tensor[Int * 4 * 4] Int => Int\n      probe m c =\n        r = m_(0..2, c)\n        w = m_(i=1..c,)\n        m_(i, j)\n") "fn probe _ _ (l0 l1) locals 6 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (let l4 (read (var l2)^5 (kept range (lit 0)^6 (lit 2)^7) (var l3)^8)^4 (let l5 (read (var l2)^11 (kept along i range (lit 1)^12 (var l3)^13) (kept))^10 (read (var l2)^15 (kept along i) (kept along j))^14)^9)^3))^0" "e25 a range, a letter bound to a range, lone letters: each a kept axis"
+        b = same text (probe functions "fn :: probe Tensor[Int * 4 * 4] Int => Int\n      probe m i =\n        r = m_(i,)\n        m_(j)\n") "fn probe _ _ (l0 l1) locals 5 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (let l4 (read (var l2)^5 (var l3)^6 (kept))^4 (read (var l2)^8 (kept along j))^7)^3))^0" "e25 a lone word of a place is a local first; a letter only when no local reads it"
+        c = same text (probe diags "fn :: probe Tensor[Int * 4 * 4] Int => Int\n      probe m c =\n        r = m_(xy=0..2,)\n        w = m_(i=3,)\n        m_(..2,)\n") "the left side of `=` in a place of a subscript is one letter, the letter of its axis: `m_(i=a..b,)` (FR-COMP-010 point 3) / the right side of `=` in a place of a subscript is a range of the axis: `m_(i=a..b,)` (FR-COMP-010 point 3) / a range of an axis is written with its two ends: `a..b` (FR-COMP-010 point 2)" "e25 a left side of `=` that is no letter, a right side that is no range, a range without an end: each said"
         d = same text (probe diags "fn :: probe Int => Int\n      probe n =\n        0..n\n") "no name of the scope reads from '..' here" "e25 `..` outside a place of a subscript is a mark no operator reads"
         a + b + c + d
 
 fn :: e24 => Int
       e24 =
         a = same text (probe functions "fn :: probe Tensor[Int * 4 * 4] Int => Int\n      probe m i =\n        r = m_(i,)\n        c = m_(,i)\n        w = m_\n        m_(i, 2)\n") "fn probe _ _ (l0 l1) locals 7 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (let l4 (read (var l2)^5 (var l3)^6 (kept))^4 (let l5 (read (var l2)^9 (kept) (var l3)^10)^8 (let l6 (read (var l2)^13)^12 (read (var l2)^15 (var l3)^16 (lit 2)^17)^14)^11)^7)^3))^0" "e24 a row, a column, every element, an element: the axes of a read"
-        b = same text (probe functions "fn :: probe Tensor[Int * 4] Tensor[Int * 4] => Int\n      probe t c =\n        c_i = t_i * 2\n        t_(1) = 7\n        0\n") "fn probe _ _ (l0 l1) locals 4 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (then (write (var l3)^5 (kept along 0) (call _ * _ (read (var l2)^8 (kept along 0))^7 (lit 2)^9)^6)^4 (then (write (var l2)^12 (lit 1)^13 (lit 7)^14)^11 (lit 0)^15)^10)^3))^0" "e24 a write along a letter of a tensor in scope, and a write of one element"
+        b = same text (probe functions "fn :: probe Tensor[Int * 4] Tensor[Int * 4] => Int\n      probe t c =\n        c_i = t_i * 2\n        t_(1) = 7\n        0\n") "fn probe _ _ (l0 l1) locals 4 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (then (write (var l3)^5 (kept along i) (call _ * _ (read (var l2)^8 (kept along i))^7 (lit 2)^9)^6)^4 (then (write (var l2)^12 (lit 1)^13 (lit 7)^14)^11 (lit 0)^15)^10)^3))^0" "e24 a write along a letter of a tensor in scope, and a write of one element"
         c = same text (probe functions "fn :: probe Int => Int\n      probe n =\n        msg_i = n + 1\n        msg_i * 2\n") "fn probe _ (l0) locals 3 = (match [ (var l0)^1] (arm l1 => (let l2 (call _ + _ (var l1)^4 (lit 1)^5)^3 (call _ * _ (var l2)^7 (lit 2)^8)^6)^2))^0" "e24 a name with the letters of a subscript and no tensor of its word is a name of its own"
         d = same text (probe functions "fn :: probe Tensor[Int * 4] Int => Int\n      probe t i =\n        t_(0), t_(i) = (i, 1)\n        t_(0)\n") "fn probe _ _ (l0 l1) locals 6 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (let (tuple l4 l5) (tuple (var l3)^5 (lit 1)^6)^4 (then (write (var l2)^9 (lit 0)^10 (var l4)^11)^8 (then (write (var l2)^14 (var l3)^15 (var l5)^16)^13 (read (var l2)^18 (lit 0)^19)^17)^12)^7)^3))^0" "e24 places written by a tuple: each through a local at its place, after the binding"
         e = same text (probe diags "fn :: probe Tensor[Int * 4] => Int\n      probe a =\n        mut a_i = a_i + 1\n        0\n") "'a_i' writes the elements of the tensor 'a': `mut` binds a name, and a left side with an index writes the content of a tensor (FR-COMP-031 point 16)" "e24 `mut` before a subscript of a tensor in scope is said at the subscript"
@@ -913,6 +941,6 @@ fn :: main => ()
         | (_:"text":n:_) => echo (text of codes (str to int n))
         | (_:n:_) => echo (chain calls (str to int n))
         | otherwise =>
-          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46
+          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49
           | fails == 0 => echo "[PASS] test reader compose"
           | otherwise => echo "[FAIL] test reader compose: {fails}"

@@ -353,14 +353,22 @@ fn :: mark item Int (KeyMap Int String) Span => Out Item
 -- ── Best reading ──────────────────────────────────────────────
 
 -- The head of a segment from the readings from its first item: the one with the most words, then
--- with the longest names written whole in its holes. Two such that read the items otherwise are
+-- with the longest names written whole in its holes, then one that reads every item of the segment
+-- (FR-COMP-005 point 1: `Error 7 "locked"` is the constructor of two values beside one of one, and
+-- leaves no item to be applied). Two such that read the items otherwise are
 -- said with both templates, and none is the head; with no reading, a first part that is a value or a local is the head, and a bare word is
 -- said. No tier, order of declaration or kind of name prefers one. `first`: the item of the first
 -- part; `at`: its place; `named`: the template a reading ends on, as the diagnostic writes it.
 fn :: best reading [Reading] Item [Item] Trie Span (TrieEnd => String) => Out Lead
-      best reading rs first later t at named =  (with filled (with words rs (most words rs 0))) ->
+      best reading rs first later t at named =  (all read (with filled (with words rs (most words rs 0))) ((list len later) + 1)) ->
         | [] => no reading first later t at named
         | (r:rest) => one reading r (rest filter (x => not (same reading ([first] :: later) t x r))) at named
+
+-- Of the readings, those that read all n items, when one does; else all of them.
+fn :: all read [Reading] Int => [Reading]
+      all read rs n =  (rs filter (r => (next r) == n)) ->
+        | [] => rs
+        | xs => xs
 
 fn :: most words [Reading] Int => Int
       most words [] m =  m

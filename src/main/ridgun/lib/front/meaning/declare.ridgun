@@ -185,8 +185,20 @@ fn :: slots of words [String] [Slot] => [Slot]
 fn :: signature Rows SItem SigKind [SSlot] [SItem] => Rows
       signature r item kind slots nested =
         (slots template (rows_marks r) slots []) ->
+          | Some _ and (marks among (written words slots 0 0)) => rows said r (error at ErrSyntax (item_at item) "" "a template that holds a sign is that sign alone between its operands (`op :: Vec + Vec`): a sign is never a word of a name, so a template of a sign and words declares nothing (ASSUMPTIONS A116)")
           | Some words => signature row r item kind nested words (declared key "f" (rows_module r) words)
           | Nothing => rows said r (ice "declare" (item_at item) "a mark of a signature has no spelling in the table of marks")
+
+-- The marks of a template and all its words, marks counted: a mark stands in a template only as its
+-- one word.
+fn :: written words [SSlot] Int Int => Int Int
+      written words [] k tally =  (k, tally)
+      written words ((SlotMark _ _):ss) k tally =  written words ss (k + 1) (tally + 1)
+      written words ((SlotType _):ss) k tally =  written words ss k tally
+      written words (_:ss) k tally =  written words ss k (tally + 1)
+
+fn :: marks among (Int, Int) => Bool
+      marks among (k, tally) =  k > 0 and tally > 1
 
 fn :: signature row Rows SItem SigKind [SItem] [Slot] String => Rows
       signature row r item kind nested words key =  (decl keyed r key) ->
@@ -230,15 +242,16 @@ fn :: kind attrs SigKind [SItem] => Attrs
       kind attrs KindArch nested =  (no attrs) with attr_arch = True, attr_variants = arch variants nested []
       kind attrs _ _ =  no attrs
 
--- The clauses written for one processor: `twice a on x64 = …` is the variant `x64`.
+-- The clauses written for one processor: `twice a on x64 = …` is the variant `x64`, by 1;
+-- `twice a on x64 by 4 = …`, by 4.
 fn :: arch variants [SItem] [Variant] => [Variant]
       arch variants [] acc =  list reverse acc
       arch variants ((SItem sp (SClause head _)):items) acc =  (processor of head) ->
-        | Some p => arch variants items ([Variant p sp] :: acc)
+        | Some (p, n) => arch variants items ([Variant p n sp] :: acc)
         | Nothing => arch variants items acc
       arch variants (_:items) acc =  arch variants items acc
 
-fn :: processor of SExpr => Maybe String
+fn :: processor of SExpr => Maybe (String, Int)
       processor of head =  (variant split (row parts head)) ->
         | (_, p) => p
 
@@ -260,21 +273,22 @@ fn :: without variant [SExpr] => [SExpr]
 
 -- The items of a row without the head of a variant at its end (`on x64`, `on x64 by 2`), and the
 -- processor it names; the row as it is when it ends in none.
-fn :: variant split [SExpr] => [SExpr] (Maybe String)
+fn :: variant split [SExpr] => [SExpr] (Maybe (String, Int))
       variant split xs =  variant at end (list reverse xs) xs
 
-fn :: variant at end [SExpr] [SExpr] => [SExpr] (Maybe String)
-      variant at end ((SExpr _ (SLit (LInt _))):((SExpr _ (SWord b)):rest)) xs =
-        | b == groups word => processor named rest xs
+fn :: variant at end [SExpr] [SExpr] => [SExpr] (Maybe (String, Int))
+      variant at end ((SExpr _ (SLit (LInt n))):((SExpr _ (SWord b)):rest)) xs =
+        | b == groups word => processor named rest n xs
         | otherwise => (xs, Nothing)
-      variant at end rest xs =  processor named rest xs
+      variant at end rest xs =  processor named rest 1 xs
 
--- The processor and the word before it, at the end of a row read from its end.
-fn :: processor named [SExpr] [SExpr] => [SExpr] (Maybe String)
-      processor named ((SExpr _ (SWord p)):((SExpr _ (SWord o)):rest)) xs =
-        | o == processor word => (list reverse rest, Some p)
+-- The processor and the word before it, at the end of a row read from its end, with the number of
+-- elements a step takes (`by n`; 1 when not written).
+fn :: processor named [SExpr] Int [SExpr] => [SExpr] (Maybe (String, Int))
+      processor named ((SExpr _ (SWord p)):((SExpr _ (SWord o)):rest)) n xs =
+        | o == processor word => (list reverse rest, Some (p, n))
         | otherwise => (xs, Nothing)
-      processor named _ xs =  (xs, Nothing)
+      processor named _ _ xs =  (xs, Nothing)
 
 -- ── Types ─────────────────────────────────────────────────────
 

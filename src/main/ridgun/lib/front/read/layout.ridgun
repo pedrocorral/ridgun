@@ -46,7 +46,7 @@ import front.read.lexer
 -- (`->`); it starts an option of the list of `|` (1) or of `||` (2); it is no part of the language
 -- (`|.`, `||.`, FR-COMP-041 point 9); it stands alone (`,`, `...`, `@`: a line does not go on after
 -- it); or it is an operator, which waits for its right operand.
-type Role = AsksBody | Pipes | StartsOption Int | Removed String | Alone | Waits
+type Role = AsksBody | Pipes | StartsOption Int Bool | Removed String | Alone | Waits
 
 -- A level and its column: the items of the file; the clauses of an item or the lines of a block;
 -- a list of options of the mark 1 (`|`) or 2 (`||`), True when its first mark starts its line; a
@@ -130,7 +130,7 @@ fn :: mark roles [String] Int (KeyMap Int Role) => KeyMap Int Role
       mark roles (s:ss) k m =  mark roles ss (k + 1) (key map put m k (role of spelling s structural marks))
 
 fn :: structural marks => [(String, Role)]
-      structural marks =  [("=", AsksBody), ("=>", AsksBody), ("->", Pipes), ("|", StartsOption 1), ("||", StartsOption 2), ("|.", Removed "|."), ("||.", Removed "||."), (",", Alone), ("...", Alone), ("@", Alone)]
+      structural marks =  [("=", AsksBody), ("=>", AsksBody), ("->", Pipes), ("|", StartsOption 1 True), ("||", StartsOption 2 False), ("|.", Removed "|."), ("||.", Removed "||."), (",", Alone), ("...", Alone), ("@", Alone)]
 
 -- The words that ask for a body at the end of a line: `with timeout 100 do` (FR-COMP-007), whose
 -- body is the block on the lines after it (docs/compiler/ASSUMPTIONS.md A12).
@@ -249,15 +249,22 @@ fn :: goes on Levels Token => Bool
         | EndsAsking _ => is pipes st lead
         | EndsPlain _ => is pipes st lead
 
--- A `|` line further right than a line of a block that ended plain starts a list inside that block,
--- after its statements: the next element of the block (FR-COMP-041 point 8, guards after statements).
--- After a line that ends with an operator, or anywhere else, the list starts inside the line.
+-- A line of a mark whose options may follow statements (`|`, guards: FR-COMP-041 point 8), further
+-- right than a line of a block that ended plain, starts a list inside that block after its
+-- statements: the next element of the block, a list whose mark starts its lines. The lines of `||`
+-- bind for the line above them, and any list after a line that ends with an operator starts inside
+-- that line.
 fn :: options after line Levels Line => Levels
       options after line st line =
-        | (top is block st) and (ended plain st) => (option of (mark role st (line_first line))) ->
-          | Some m => open level (next of st line) (line_first line) (LOptions m False (line_column line))
+        | (top is block st) and (ended plain st) and (follows statements (mark role st (line_first line))) => (option of (mark role st (line_first line))) ->
+          | Some m => open level (next of st line) (line_first line) (LOptions m True (line_column line))
           | Nothing => st
         | otherwise => options at line st line
+
+-- Whether the options of a mark may follow the statements of a block (the table of marks).
+fn :: follows statements (Maybe Role) => Bool
+      follows statements (Some (StartsOption _ b)) =  b
+      follows statements _ =  False
 
 fn :: top is block Levels => Bool
       top is block st =  (lv_stack st) ->
@@ -288,7 +295,7 @@ fn :: flat token laid Levels Token => Levels
 
 fn :: mark laid Levels Token Int => Levels
       mark laid st t k =  (key map find (lv_roles st) k) ->
-        | Some (StartsOption m) => option mark st t m
+        | Some (StartsOption m _) => option mark st t m
         | Some (Removed spelled) => fault (write st (Token TBad (tok_span t))) t ("`" + spelled + "` is not part of the language: delete it (the column of the line after a list of options ends it)")
         | Some AsksBody => write st t
         | Some Pipes => write st t
@@ -360,7 +367,7 @@ fn :: line end of Role Int => LineEnd
       line end of r col =  r ->
         | AsksBody => EndsAsking col
         | Pipes => EndsAsking col
-        | StartsOption _ => EndsPlain col
+        | StartsOption _ _ => EndsPlain col
         | Removed _ => EndsPlain col
         | Alone => EndsPlain col
         | Waits => EndsWaiting col
@@ -448,7 +455,7 @@ fn :: starts option Levels Token Int => Bool
 -- The mark of the list of options a role starts: 1 for `|`, 2 for `||`; none for any other.
 fn :: option of (Maybe Role) => Maybe Int
       option of role =  role ->
-        | Some (StartsOption m) => Some m
+        | Some (StartsOption m _) => Some m
         | Some AsksBody => Nothing
         | Some Pipes => Nothing
         | Some (Removed _) => Nothing
@@ -470,7 +477,7 @@ fn :: opens body Role => Bool
       opens body r =  r ->
         | AsksBody => True
         | Pipes => True
-        | StartsOption _ => False
+        | StartsOption _ _ => False
         | Removed _ => False
         | Alone => False
         | Waits => False

@@ -58,8 +58,14 @@ fn :: printed owner Rows Owner => String
       printed owner r (OwnerSym s) =  " of " + (printed sym r s)
       printed owner _ (OwnerNamed _ n) =  " of named " + n
 
+-- A variant: its processor, and the elements a step takes when more than one.
+fn :: variant printed Variant => String
+      variant printed v =
+        | (variant_by v) == 1 => " on " + (variant_on v)
+        | otherwise => " on " + (variant_on v) + " by " + (int to str (variant_by v))
+
 fn :: printed facts Attrs => String
-      printed facts a =  (printed flag (attr_exported a) " exported") + (printed flag (attr_opaque a) " opaque") + (printed flag (attr_idem a) " idem") + (printed flag (attr_arch a) " arch") + (printed flag (attr_mut a) " mut") + (str join ((attr_variants a) map (v => " on " + (variant_on v))) "")
+      printed facts a =  (printed flag (attr_exported a) " exported") + (printed flag (attr_opaque a) " opaque") + (printed flag (attr_idem a) " idem") + (printed flag (attr_arch a) " arch") + (printed flag (attr_mut a) " mut") + (str join ((attr_variants a) map (v => variant printed v)) "")
 
 fn :: printed flag Bool String => String
       printed flag True s =  s

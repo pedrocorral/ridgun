@@ -1,7 +1,7 @@
 -- @tests TS-COMP-011
 -- aspect: speed, memory, result
 -- case: the state of an agent made by a generic function from the step it is given (a named step, and a lambda) goes to the step whole and grows in place: 80 000 asks to each end in time. In 1.1.66 such a step had no form (its type is a variable), and the old state was cloned for the rule that read the result at run time, so every message copied the list (FINDINGS B31)
--- source: docs/compiler/FINDINGS.md B31; FR-COMP-009 point 5
+-- source: docs/compiler/FINDINGS.md B31; FR-COMP-009 point 5; FR-COMP-014 point 1 (a name at the head of its call takes the operands after it: the step is given in parentheses)
 -- expect-output:
 --   3200040000
 --   3200040000
@@ -23,7 +23,7 @@ fn :: asked (Agent Int Int) Int Int => Int
 
 fn :: main => ()
       main =
-        named = started keep []
+        named = started (keep) []
         echo (int to str (asked named 0 0))
         stop named
         by_lambda = started (held i => keep held i) []

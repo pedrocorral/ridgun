@@ -66,10 +66,10 @@ if [ -x "$tmp/t" ]; then
   if [ -z "$same" ]; then
     bad "the comparison gave no counts: $(head -c 500 "$tmp/result.txt")"
   else
-    rboth=$(sed -n 's/^refused-both //p' "$tmp/result.txt"); rexp=$(sed -n 's/^refused-expected //p' "$tmp/result.txt")
-    ok "$same sources give one tree; $rold the old reader refuses, not compared; $rboth both refuse; $rexp cases that say their build fails stage 4 refuses"
+    rboth=$(sed -n 's/^refused-both //p' "$tmp/result.txt"); rexp=$(sed -n 's/^refused-expected //p' "$tmp/result.txt"); rdec=$(sed -n 's/^refused-decided //p' "$tmp/result.txt"); dexp=$(sed -n 's/^differ-expected //p' "$tmp/result.txt")
+    ok "$same sources give one tree; $rold the old reader refuses, not compared; $rboth both refuse; $rexp cases that say their build fails stage 4 refuses; $rdec refusals decided in tests/runtime/declare-decided.txt; $dexp cases that say their build fails whose trees differ"
     if [ "$differ" -le "$max_differ" ]; then ok "$differ sources whose trees differ (at most $max_differ)"; else bad "$differ sources whose trees differ, more than $max_differ: $(grep -A2 '^differ [^0-9]' "$tmp/result.txt" | head -c 1500)"; fi
-    if [ "$rnew" -le "$max_refused" ]; then ok "$rnew sources stages 3 and 4 refuse (at most $max_refused)"; else bad "$rnew sources stages 3 and 4 refuse, more than $max_refused"; fi
+    if [ "$rnew" -le "$max_refused" ]; then ok "$rnew sources stages 3 and 4 refuse (at most $max_refused)"; else bad "$rnew sources stages 3 and 4 refuse, more than $max_refused: $(sed -n 's/^refused //p' "$tmp/result.txt" | head -20 | tr '\n' ' ')"; fi
   fi
   a=$(timeout 120 "$tmp/t" grow 1000 2>&1); b=$(timeout 120 "$tmp/t" grow 2000 2>&1); c=$(timeout 120 "$tmp/t" grow 3000 2>&1)
   if [ "$a $b $c" = "3001 6001 9001" ]; then ok "a file of n units gives 3n + 1 functions: $a, $b and $c"; else bad "1 000, 2 000 and 3 000 units gave '$a', '$b' and '$c' functions, not 3001, 6001 and 9001"; fi

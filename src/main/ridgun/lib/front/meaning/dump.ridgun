@@ -58,7 +58,7 @@ fn :: dk Rows NKind [String] => [String]
       dk t (NWidth e w) acc =  dn t e ([(type as text (x => row text t x) w) + " "] :: (["width "] :: acc))
       dk t NError acc =  ["error"] :: acc
 
--- Each axis after a space: the value it is taken at, or `(kept` with its letter (`along k`) and its
+-- Each axis after a space: the value it is taken at, or `(kept` with its letter (`along i`) and its
 -- range (`range a b`), each when it has one, and `)`.
 fn :: daxes Rows [NAxis] [String] => [String]
       daxes _ [] acc =  acc
@@ -66,7 +66,7 @@ fn :: daxes Rows [NAxis] [String] => [String]
       daxes t ((AxisKept l r):xs) acc =  daxes t xs ([")"] :: (drange t r (dletter l (["(kept"] :: ([" "] :: acc)))))
 
 fn :: dletter (Maybe Int) [String] => [String]
-      dletter (Some k) acc =  [" along {k}"] :: acc
+      dletter (Some k) acc =  [" along " + (char from code k)] :: acc
       dletter Nothing acc =  acc
 
 fn :: drange Rows (Maybe NRange) [String] => [String]

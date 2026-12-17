@@ -10,9 +10,15 @@
 #                a case that says its build fails (`-- expect-build-error:`): the old path refuses it
 #                too, at a stage after the tree (the type checker), so both refuse it, not a gap;
 #                which message the case expects when stage 4 is the reader is 08 step 3 (E213);
+#   refused-decided  stages 3 and 4 said something, the old tree holds none, and the source is in
+#                tests/runtime/declare-decided.txt: a rule of the language the meaning stages hold and
+#                the compiler in use does not yet (until 08 step 3), with its reason there;
 #   refused-new  stages 3 and 4 said something where the old tree holds none, in a source that should
 #                build: a gap of stage 3 or 4 (FINDINGS), counted;
 #   same         one tree;
+#   differ-expected  the trees differ in a case that says its build fails (`-- expect-build-error:`):
+#                the old path refuses it, so no program that builds reads otherwise; which message
+#                the case expects when stage 4 is the reader is 08 step 3 (E213);
 #   differ       the trees differ: an error of A2, of the old reader or a decided difference.
 # Before the trees are compared, two decided differences are taken out: the functions the old tree
 # keeps that A2 does not give and that no function both trees give reaches by its calls (the old
@@ -39,7 +45,10 @@
 # name no source writes, so both trees take it as one name; and the numbers of the lambdas made
 # functions (`__rg_lambda_N`), names no source writes, which the old reader also gave to the lambdas
 # of the library functions it kept by a word of the program: each tree numbers them again in the
-# order they first stand, and no function is reached through one; and the blank lines that end a tree, which
+# order they first stand, and no function is reached through one; and a choice of places of a
+# sequence that keeps them in their order, which the old reader writes as a mask (`(select +__+ s)`)
+# or by number (`(select 0 3 s)`) as the source spelled it, where N has one match: compared by
+# number; and the blank lines that end a tree, which
 # belong to no function (the last function of the old tree may be one taken out). Prints one line per
 # class with its count,
 # then each source that differs with its first differing line.
@@ -54,6 +63,12 @@ CHAIN = '(form chain '
 NAME_APPLIED = re.compile(r'\(form chain ([^\s()"\']+)(?=[ )])')
 OLD_ERROR = re.compile(r'\(error [a-z]+ \S+:\d+:\d+ ')
 HIDDEN_TENSOR = re.compile(r'__U__tp__U__[A-Za-z0-9]+')
+MASK_SELECT = re.compile(r'\(select ([+_]+) ')
+
+
+def places_numbered(line):
+    """A mask of places kept in their order, written by the numbers of the places kept."""
+    return MASK_SELECT.sub(lambda m: '(select ' + ' '.join(str(i) for i, c in enumerate(m.group(1)) if c == '+') + ' ', line)
 LAMBDA_NUMBER = re.compile(r'__rg_lambda_(\d+)(?!\d)')
 EXPECTS_REFUSAL = '-- expect-build-error:'
 
@@ -232,11 +247,19 @@ def blank_ended(lines):
     return [line for line in lines if line != '']
 
 
+def decided_paths():
+    """The paths of tests/runtime/declare-decided.txt: sources whose refusal is decided."""
+    listed = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'declare-decided.txt')
+    return {line.split('\t', 1)[0] for line in open(listed) if '\t' in line and not line.startswith('#')}
+
+
 def main():
     d = sys.argv[1]
     names = dict(line.rstrip('\n').split('\t', 1) for line in open(os.path.join(d, 'names.txt')))
-    counts = {'refused-old': 0, 'refused-both': 0, 'refused-expected': 0, 'refused-new': 0, 'same': 0, 'differ': 0}
+    decided = decided_paths()
+    counts = {'refused-old': 0, 'refused-both': 0, 'refused-expected': 0, 'refused-decided': 0, 'refused-new': 0, 'same': 0, 'differ-expected': 0, 'differ': 0}
     differ = []
+    refused = []
     for key in sorted(names):
         old = open(os.path.join(d, key + '.old'), errors='replace').read().split('\n')
         new = open(os.path.join(d, key + '.new'), errors='replace').read().split('\n')
@@ -248,22 +271,29 @@ def main():
                 counts['refused-both'] += 1
             elif 'rc=124' not in new and expects_refusal(names[key]):
                 counts['refused-expected'] += 1
+            elif 'rc=124' not in new and names[key] in decided:
+                counts['refused-decided'] += 1
             else:
+                refused.append(names[key])
                 counts['refused-new'] += 1
             continue
         kept = unreached_dropped(old, new)
         ctors = program_ctors(kept) | program_ctors(new)
         a = [ctor_worded(lines_tupled(HIDDEN_TENSOR.sub('__U__tp__', name_called(lambda_called(GROUPED_OPTION.sub('(Maybe ', line))))), ctors) for line in kept]
         b = [ctor_worded(lines_tupled(HIDDEN_TENSOR.sub('__U__tp__', name_called(line))), ctors) for line in new]
-        a, b = lambdas_renumbered(a), lambdas_renumbered(b)
+        a, b = lambdas_renumbered([places_numbered(x) for x in a]), lambdas_renumbered([places_numbered(x) for x in b])
         if blank_ended(a) == blank_ended(b):
             counts['same'] += 1
+        elif expects_refusal(names[key]):
+            counts['differ-expected'] += 1
         else:
             counts['differ'] += 1
             first = next((i for i in range(min(len(a), len(b))) if a[i] != b[i]), min(len(a), len(b)))
             differ.append((names[key], a[first] if first < len(a) else '', b[first] if first < len(b) else ''))
-    for k in ('same', 'differ', 'refused-old', 'refused-both', 'refused-expected', 'refused-new'):
+    for k in ('same', 'differ', 'differ-expected', 'refused-old', 'refused-both', 'refused-expected', 'refused-decided', 'refused-new'):
         print(k, counts[k])
+    for path in refused:
+        print('refused', path)
     for path, x, y in differ:
         print('differ', path)
         print('  old:', x[:300])

@@ -60,7 +60,7 @@ fn :: code and comments [Token] [Token] [Span] => [Token] [Span]
 fn :: file items Cursor => Parsed [SItem]
       file items p =
         | hand is p (k => k == TOpen) =>
-          items = separated (take p) (q => hand is q (k => k == TNext)) item
+          items = separated (take p) (q => hand is q (k => k == TNext)) (item)
           Parsed (got items) (closed part (rest items))
         | otherwise => Parsed [] (left over p)
 
@@ -210,7 +210,7 @@ fn :: after kind word Cursor => Cursor
 fn :: nested items Cursor => Parsed [SItem]
       nested items p =
         | hand is p (k => k == TOpen) =>
-          items = separated (take p) (q => hand is q (k => k == TNext)) item
+          items = separated (take p) (q => hand is q (k => k == TNext)) (item)
           Parsed (got items) (closed nested (rest items))
         | otherwise => Parsed [] p
 
@@ -276,7 +276,7 @@ fn :: whole value AtomStart => Maybe Int
 fn :: module item Cursor => Parsed SItem
       module item p =
         from = hand span p
-        words = many (take (take p)) (q => hand is q (k => k == TWord)) word text
+        words = many (take (take p)) (q => hand is q (k => k == TWord)) (word text)
         ended = item end (rest words) "the module line"
         Parsed (SItem (taken since ended from) (SModule (got words))) ended
 
@@ -347,10 +347,10 @@ fn :: type item Cursor => Parsed SItem
       type item p =
         from = hand span p
         before = said count p
-        words = many p (q => at word q "opaque" or at word q "expand") word text
+        words = many p (q => at word q "opaque" or at word q "expand") (word text)
         named = take (rest words)
         name = name text named
-        params = many (rest name) (q => hand is q (k => k == TName)) word text
+        params = many (rest name) (q => hand is q (k => k == TName)) (word text)
         eq = expect (rest params) (q => at mark q MEquals) "`=` and the parts of the type" before
         | got eq =>
           parts = type parts (rest eq) 0 []
@@ -411,7 +411,7 @@ fn :: field begins Cursor => Bool
 
 fn :: field part Cursor Span => Parsed SPart
       field part p from =
-        words = many p (q => at word q "mut" and next is q (k => k == TWord)) word text
+        words = many p (q => at word q "mut" and next is q (k => k == TWord)) (word text)
         name = hand text (rest words)
         named = take (rest words)
         colon = at mark named MColon
@@ -530,7 +530,7 @@ fn :: shape sizes Cursor => Parsed SSizes
           k = atom core (take p)
           Parsed (SizesRank (got k)) (rest k)
         | otherwise =>
-          ds = many p (q => at mark q MStar) size atom
+          ds = many p (q => at mark q MStar) (size atom)
           Parsed (SizesEach (got ds)) (rest ds)
 
 fn :: size atom Cursor => Parsed SExpr
@@ -538,7 +538,7 @@ fn :: size atom Cursor => Parsed SExpr
 
 -- The types of a group, each part a sequence of at least one type; the parts are told by `,`.
 fn :: type group parts Cursor => Parsed [[SType]]
-      type group parts p =  separated p (q => at mark q MComma) type seq
+      type group parts p =  separated p (q => at mark q MComma) (type seq)
 
 fn :: type seq Cursor => Parsed [SType]
       type seq p =
@@ -714,7 +714,7 @@ fn :: update of Cursor [SExpr] => Parsed [SExpr]
         from = (base) ->
           | (a:_) => sx_at a
           | [] => hand span p
-        fields = separated (take p) (q => at mark q MComma and field start (take q)) field set
+        fields = separated (take p) (q => at mark q MComma and field start (take q)) (field set)
         Parsed [SExpr (taken since (rest fields) from) (SWith (SExpr (base span base from) (SRow base)) (got fields))] (rest fields)
 
 fn :: base span [SExpr] Span => Span
@@ -735,7 +735,7 @@ fn :: field set Cursor => Parsed SFieldSet
 fn :: expression Cursor => Parsed SExpr
       expression p =
         from = hand span p
-        parts = separated p (q => at mark q MComma) row
+        parts = separated p (q => at mark q MComma) (row)
         Parsed (one or tuple (got parts) (taken since (rest parts) from)) (rest parts)
 
 fn :: one or tuple [SExpr] Span => SExpr
@@ -834,7 +834,7 @@ fn :: subscript of SExpr [String] Span Cursor => Parsed SExpr
       subscript of base letters at p =
         | (list len letters) == 0 and hand is p (k => k == TOpenParen) and (span_from (hand span p)) == (cur_last p) =>
           before = said count p
-          parts = separated (take p) (q => at mark q MComma) subscript place
+          parts = separated (take p) (q => at mark q MComma) (subscript place)
           closed = closer of (rest parts) TCloseParen "`)`" before
           Parsed (SExpr (taken since closed (sx_at base)) (SSub base (SubPlaces (got parts)))) closed
         | otherwise => Parsed (SExpr at (SSub base (SubLetters letters))) p
@@ -967,7 +967,7 @@ fn :: paren atom Cursor Span => Parsed SExpr
         | hand is p (k => k == TCloseParen) => Parsed (SExpr (taken since (take p) from) (STuple [])) (take p)
         | mask ahead p (cur_toks p) False => mask atom p from []
         | otherwise =>
-          parts = separated p (q => at mark q MComma) row
+          parts = separated p (q => at mark q MComma) (row)
           paren rest (rest parts) from (got parts) (said count p)
 
 -- `before`: the diagnostics said when the group opened.
@@ -1010,7 +1010,7 @@ fn :: list atom Cursor Span => Parsed SExpr
 fn :: group items Cursor => Parsed [SExpr]
       group items p =
         | hand is p (k => k == TCloseBracket) => Parsed [] p
-        | otherwise => separated p (q => at mark q MComma) row
+        | otherwise => separated p (q => at mark q MComma) (row)
 
 -- ── Bodies ──
 
@@ -1039,7 +1039,7 @@ fn :: braced Cursor => Parsed SExpr
           closed = closer of (rest lines) TClose "the end of the lines of `||`" before
           Parsed (SExpr (taken since closed from) (SPar (got lines))) closed
         | otherwise =>
-          stmts = separated inside (q => hand is q (k => k == TNext)) statement
+          stmts = separated inside (q => hand is q (k => k == TNext)) (statement)
           closed = closer of (rest stmts) TClose "the end of the block" before
           Parsed (SExpr (taken since closed from) (SBlock (got stmts))) closed
 
@@ -1106,7 +1106,7 @@ fn :: do ahead [Token] Cursor Int => Bool
 fn :: quota Cursor => Parsed SExpr
       quota p =
         from = hand span p
-        settings = separated (take p) (q => at mark q MComma) quota setting
+        settings = separated (take p) (q => at mark q MComma) (quota setting)
         b = body (take (rest settings))
         Parsed (SExpr (taken since (rest b) from) (SQuota (got settings) (got b))) (rest b)
 
@@ -1116,7 +1116,7 @@ fn :: quota Cursor => Parsed SExpr
 fn :: quota setting Cursor => Parsed SSetting
       quota setting p =
         from = hand span p
-        words = many p (q => can start atom q and not (at word q "do")) atom
+        words = many p (q => can start atom q and not (at word q "do")) (atom)
         st = setting read (taken since (rest words) from) (got words)
         Parsed st (setting noted (rest words) st)
 
