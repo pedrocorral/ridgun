@@ -70,124 +70,125 @@ Tests: `src/test/ridgun/test compare.ridgun` (golden checks: each form read both
 | `ctor name` | a2.ridgun | 398 | A constructor two declare, two modules or the registry and a module: the name of its type before it, for the one of the registry only that one (FR-COMP-045 point 7: `Result.Ok` beside a module's own `Ok`); the constructor of a record: the name of its type. | 1.1.68.107 |
 | `ctor shared` | a2.ridgun | 410 | Whether another declares the word of a constructor: a second module, or a module when the constructor is the registry's. | 1.1.68.124 |
 | `old decl name` | a2.ridgun | 416 | A row by its spelling: the registry its own, a source the words of its template joined by `key of written`. | 1.1.68.106 |
-| `old signature` | a2.ridgun | 427 | The types of a signature, the rest a variadic last; none when 3d gave the row none. | 1.1.68.106 |
-| `signature vars` | a2.ridgun | 437 | The names of the variables of a signature by number; none for a row 3d gave no signature. | 1.1.68.127 |
-| `rest types` | a2.ridgun | 442 | The type of the parameter that takes the rest, as the variadic last parameter of the old tree. | 1.1.68.106 |
-| `var names` | a2.ridgun | 446 | The names of the variables of a signature, by number. | 1.1.68.106 |
-| `vars by number` | a2.ridgun | 449 | One variable into the map by its number. | 1.1.68.106 |
-| `old type` | a2.ridgun | 454 | A type as the old reading gives it: a word of a type by `decl type word` (a built-in its meaning, any other a word), applied to its parameters; a variable by the name the signature gives it. | 1.1.68.106 |
-| `old applied` | a2.ridgun | 472 | A type applied to its types: a type of the registry by its word, as the old reader reads a written type; a type of the program by its name (the old reader reads every name a program declares as its own, `Bool` of a program too: ADR-0033 rule 2, the built-ins are the last tier). | 1.1.68.106; 1.1.68.107 |
-| `old dim` | a2.ridgun | 483 | A size of a tensor type as the old tree writes it: a number or a name. | 1.1.68.106 |
-| `invented var` | a2.ridgun | 490 | A variable the signature does not write: sigs gives one for each parameter of a type written without them, which the old reading leaves as the word of the type alone, and for the element of `Tensor` written alone, an element the old reading does not know (`?`). | 1.1.68.107; 1.1.68.127 |
-| `old elem` | a2.ridgun | 496 | The element of a tensor: a packed word (`U8`, `Byte`, `U16`, `U32`) keeps its own word there (`decl elem word`), as the old reading gives it; any other type as everywhere. | 1.1.68.107 |
-| `var name` | a2.ridgun | 504 | The name of a variable; one the signature does not name gets `__rg_var_k`. | 1.1.68.106 |
-| `old types` | a2.ridgun | 513 | The types of the program's own files, in the order of their rows: the constructors of each, a record its fields. | 1.1.68.106 |
-| `owned parts` | a2.ridgun | 520 | The parts of each type, its constructors and fields, by the number of the type, the last first: each part where 3d found its owner (the type of its declaration, or the type `expand type` names). | 1.1.68.106; 1.1.68.107 |
-| `parts so far` | a2.ridgun | 528 | The parts of a type gathered so far; none for a type that has none. | 1.1.68.107 |
-| `own types` | a2.ridgun | 534 | The types of the program's files, each with its parts in the order of the rows. | 1.1.68.106; 1.1.68.107 |
-| `own decl` | a2.ridgun | 541 | A row of a file of the program, not of a library. | 1.1.68.106 |
-| `old typedef` | a2.ridgun | 546 | A type of the program as the old tree declares it, its parameters as the old reading letters them (`params lettered`). | 1.1.68.106; 1.1.68.107 |
-| `type params` | a2.ridgun | 549 | The parameters a type writes. | 1.1.68.106 |
-| `old variants` | a2.ridgun | 556 | The variants of a type: each constructor that is not the one of a record, with the types of its parts. | 1.1.68.106; 1.1.68.107 |
-| `old variant` | a2.ridgun | 568 | A constructor that is a member of the union (FR-COMP-005 point 4) is that member's type, but a member that is a primitive type is the constructor of that name with one value of the type, the form the old tree holds (`norm variant args` of the old parser); any other, its name and the types it holds. | 1.1.68.107; 1.1.68.138 |
-| `old fields` | a2.ridgun | 575 | The fields of a type: each field part, of the type its signature gives. | 1.1.68.106; 1.1.68.107 |
-| `old field part` | a2.ridgun | 578 | A field of a type, onto the fields gathered: its name and the type its signature gives. | 1.1.68.107 |
-| `is record ctor` | a2.ridgun | 585 | A constructor of a record. | 1.1.68.106 |
-| `old cases` | a2.ridgun | 594 | A case for each arm, the locals taken from around first (`caps`): a condition is the one guard of the case, an arm whose result is guards (a match of nothing) gives them as the guards of the case. | 1.1.68.106 |
-| `old case` | a2.ridgun | 600 | One case: the locals taken from around as names, the patterns of the arm; a condition one guard and the body `()`; an arm whose result is guards those guards and `()`. | 1.1.68.106 |
-| `old cond` | a2.ridgun | 608 | The condition of an option, `true` when it has none. | 1.1.68.107 |
-| `old guards` | a2.ridgun | 612 | The guards of a match of nothing. | 1.1.68.106 |
-| `old guard` | a2.ridgun | 619 | A guard: its condition, `true` for an arm with none, and its result. | 1.1.68.106 |
-| `old pat` | a2.ridgun | 630 | A pattern of N as a pattern of the old tree, a local by its name. | 1.1.68.106 |
-| `shape pat` | a2.ridgun | 650 | A shape pattern as the old reading gives it: the tensor always named, by the name written for it or by a name of its element type no source can write (`name tensor pat binder`), its rank the number of dimensions written, then a pattern for each. | 1.1.68.107 |
-| `elem spelling` | a2.ridgun | 654 | The word of the row of the type of the elements of a shape pattern. | 1.1.68.107 |
-| `old ctor pat` | a2.ridgun | 661 | A constructor in a pattern: one of `Bool` a value, as the old tree writes it. | 1.1.68.107 |
-| `callee name` | a2.ridgun | 665 | The name of a callee; of several, the first (stage 5 chooses, the old reader chose by its own rule: the comparison says where they differ). | 1.1.68.106 |
-| `old expr` | a2.ridgun | 672 | A node of N as an expression of the old tree. | 1.1.68.106 |
-| `old literal` | a2.ridgun | 717 | A literal. | 1.1.68.106 |
-| `old exprs` | a2.ridgun | 723 | Several nodes, in order. | 1.1.68.106 |
-| `items made` | a2.ridgun | 730 | What `old exprs` gives, its list made a node. | 1.1.68.106 |
-| `old apply` | a2.ridgun | 736 | A value applied to operands, as the old reading gives it (`norm pipe step`): a function, declared or a lambda made a function, is called, a lambda with captures by `lifted call`; a local, and any other value, is applied (`FChain`, ADR-0031 rule 1). | 1.1.68.107 |
-| `applied head` | a2.ridgun | 743 | The node applied: a symbol by its name, which `applied value` calls; any other node as a value. | 1.1.68.127 |
-| `ctor given` | a2.ridgun | 751 | A symbol given as a value: a constructor with fields is the function of its fields, a lambda the old reading makes (`ctor lambda`) and lifts as any other, numbered in its turn; any other symbol by its name. | 1.1.68.127 |
-| `ctor field total` | a2.ridgun | 757 | The number of fields of a constructor, by its signature; none for any other symbol. | 1.1.68.127 |
-| `ctor lifted` | a2.ridgun | 764 | The lambda of a constructor of `n` fields, lifted: its fields as parameters, its call as value. | 1.1.68.127 |
-| `applied value` | a2.ridgun | 774 | The old form of an application, by the kind of the node applied and its old form. | 1.1.68.107 |
-| `form made` | a2.ridgun | 780 | What `old exprs` gives, made a form of the old tree. | 1.1.68.106 |
-| `field name` | a2.ridgun | 783 | The name of a field. | 1.1.68.106 |
-| `old call` | a2.ridgun | 790 | A call by the row it calls: an operator of the registry its node of the old tree, the text of a value its value, the join of a text `EStrInterp`, `echo` `EEcho`; any other a call by its name. | 1.1.68.106 |
-| `old ctor value` | a2.ridgun | 806 | A constructor given no value is its name, as the old reading writes it; given values, a call. | 1.1.68.107 |
-| `old not` | a2.ridgun | 810 | `not` of one operand. | 1.1.68.106 |
+| `old signature` | a2.ridgun | 424 | The types of a signature, the rest a variadic last; none when 3d gave the row none. | 1.1.68.106 |
+| `signature vars` | a2.ridgun | 434 | The names of the variables of a signature by number; none for a row 3d gave no signature. | 1.1.68.127 |
+| `rest types` | a2.ridgun | 439 | The type of the parameter that takes the rest, as the variadic last parameter of the old tree. | 1.1.68.106 |
+| `var names` | a2.ridgun | 443 | The names of the variables of a signature, by number. | 1.1.68.106 |
+| `vars by number` | a2.ridgun | 446 | One variable into the map by its number. | 1.1.68.106 |
+| `old type` | a2.ridgun | 451 | A type as the old reading gives it: a word of a type by `decl type word` (a built-in its meaning, any other a word), applied to its parameters; a variable by the name the signature gives it. | 1.1.68.106 |
+| `old applied` | a2.ridgun | 469 | A type applied to its types: a type of the registry by its word, as the old reader reads a written type; a type of the program by its name (the old reader reads every name a program declares as its own, `Bool` of a program too: ADR-0033 rule 2, the built-ins are the last tier). | 1.1.68.106; 1.1.68.107 |
+| `old dim` | a2.ridgun | 480 | A size of a tensor type as the old tree writes it: a number or a name. | 1.1.68.106 |
+| `invented var` | a2.ridgun | 487 | A variable the signature does not write: sigs gives one for each parameter of a type written without them, which the old reading leaves as the word of the type alone, and for the element of `Tensor` written alone, an element the old reading does not know (`?`). | 1.1.68.107; 1.1.68.127 |
+| `old elem` | a2.ridgun | 493 | The element of a tensor: a packed word (`U8`, `Byte`, `U16`, `U32`) keeps its own word there (`decl elem word`), as the old reading gives it; any other type as everywhere. | 1.1.68.107 |
+| `var name` | a2.ridgun | 501 | The name of a variable; one the signature does not name gets `__rg_var_k`. | 1.1.68.106 |
+| `old types` | a2.ridgun | 510 | The types of the program's own files, in the order of their rows: the constructors of each, a record its fields. | 1.1.68.106 |
+| `owned parts` | a2.ridgun | 517 | The parts of each type, its constructors and fields, by the number of the type, the last first: each part where 3d found its owner (the type of its declaration, or the type `expand type` names). | 1.1.68.106; 1.1.68.107 |
+| `parts so far` | a2.ridgun | 525 | The parts of a type gathered so far; none for a type that has none. | 1.1.68.107 |
+| `own types` | a2.ridgun | 531 | The types of the program's files, each with its parts in the order of the rows. | 1.1.68.106; 1.1.68.107 |
+| `own decl` | a2.ridgun | 538 | A row of a file of the program, not of a library. | 1.1.68.106 |
+| `old typedef` | a2.ridgun | 543 | A type of the program as the old tree declares it, its parameters as the old reading letters them (`params lettered`). | 1.1.68.106; 1.1.68.107 |
+| `type params` | a2.ridgun | 546 | The parameters a type writes. | 1.1.68.106 |
+| `old variants` | a2.ridgun | 553 | The variants of a type: each constructor that is not the one of a record, with the types of its parts. | 1.1.68.106; 1.1.68.107 |
+| `old variant` | a2.ridgun | 565 | A constructor that is a member of the union (FR-COMP-005 point 4) is that member's type, but a member that is a primitive type is the constructor of that name with one value of the type, the form the old tree holds (`norm variant args` of the old parser); any other, its name and the types it holds. | 1.1.68.107; 1.1.68.138 |
+| `old fields` | a2.ridgun | 572 | The fields of a type: each field part, of the type its signature gives. | 1.1.68.106; 1.1.68.107 |
+| `old field part` | a2.ridgun | 575 | A field of a type, onto the fields gathered: its name and the type its signature gives. | 1.1.68.107 |
+| `is record ctor` | a2.ridgun | 582 | A constructor of a record. | 1.1.68.106 |
+| `old cases` | a2.ridgun | 591 | A case for each arm, the locals taken from around first (`caps`): a condition is the one guard of the case, an arm whose result is guards (a match of nothing) gives them as the guards of the case. | 1.1.68.106 |
+| `old case` | a2.ridgun | 597 | One case: the locals taken from around as names, the patterns of the arm; a condition one guard and the body `()`; an arm whose result is guards those guards and `()`. | 1.1.68.106 |
+| `old cond` | a2.ridgun | 605 | The condition of an option, `true` when it has none. | 1.1.68.107 |
+| `old guards` | a2.ridgun | 609 | The guards of a match of nothing. | 1.1.68.106 |
+| `old guard` | a2.ridgun | 616 | A guard: its condition, `true` for an arm with none, and its result. | 1.1.68.106 |
+| `old pat` | a2.ridgun | 627 | A pattern of N as a pattern of the old tree, a local by its name. | 1.1.68.106 |
+| `shape pat` | a2.ridgun | 647 | A shape pattern as the old reading gives it: the tensor always named, by the name written for it or by a name of its element type no source can write (`name tensor pat binder`), its rank the number of dimensions written, then a pattern for each. | 1.1.68.107 |
+| `elem spelling` | a2.ridgun | 651 | The word of the row of the type of the elements of a shape pattern. | 1.1.68.107 |
+| `old ctor pat` | a2.ridgun | 658 | A constructor in a pattern: one of `Bool` a value, as the old tree writes it. | 1.1.68.107 |
+| `callee name` | a2.ridgun | 662 | The name of a callee; of several, the first (stage 5 chooses, the old reader chose by its own rule: the comparison says where they differ). | 1.1.68.106 |
+| `old expr` | a2.ridgun | 669 | A node of N as an expression of the old tree. | 1.1.68.106 |
+| `old literal` | a2.ridgun | 714 | A literal. | 1.1.68.106 |
+| `old exprs` | a2.ridgun | 720 | Several nodes, in order. | 1.1.68.106 |
+| `items made` | a2.ridgun | 727 | What `old exprs` gives, its list made a node. | 1.1.68.106 |
+| `old apply` | a2.ridgun | 733 | A value applied to operands, as the old reading gives it (`norm pipe step`): a function, declared or a lambda made a function, is called, a lambda with captures by `lifted call`; a local, and any other value, is applied (`FChain`, ADR-0031 rule 1). | 1.1.68.107 |
+| `applied head` | a2.ridgun | 740 | The node applied: a symbol by its name, which `applied value` calls; any other node as a value. | 1.1.68.127 |
+| `ctor given` | a2.ridgun | 748 | A symbol given as a value: a constructor with fields is the function of its fields, a lambda the old reading makes (`ctor lambda`) and lifts as any other, numbered in its turn; any other symbol by its name. | 1.1.68.127 |
+| `ctor field total` | a2.ridgun | 754 | The number of fields of a constructor, by its signature; none for any other symbol. | 1.1.68.127 |
+| `ctor lifted` | a2.ridgun | 761 | The lambda of a constructor of `n` fields, lifted: its fields as parameters, its call as value. | 1.1.68.127 |
+| `applied value` | a2.ridgun | 771 | The old form of an application, by the kind of the node applied and its old form. | 1.1.68.107 |
+| `form made` | a2.ridgun | 777 | What `old exprs` gives, made a form of the old tree. | 1.1.68.106 |
+| `field name` | a2.ridgun | 780 | The name of a field. | 1.1.68.106 |
+| `old call` | a2.ridgun | 787 | A call by the row it calls: an operator of the registry its node of the old tree, the text of a value its value, the join of a text `EStrInterp`, `echo` `EEcho`; any other a call by its name. | 1.1.68.106 |
+| `old ctor value` | a2.ridgun | 804 | A constructor given no value is its name, as the old reading writes it; given values, a call. | 1.1.68.107 |
+| `old not` | a2.ridgun | 808 | `not` of one operand. | 1.1.68.106 |
 | `old binop` | a2.ridgun | 813 | An operator between two values as the old reading of names joined them (`rd combine`): `@` by `make matmul or einsum`, any other by `make add or hadamard` (reads of elements fused). | 1.1.68.106; 1.1.68.107 |
-| `old cons` | a2.ridgun | 822 | `a : xs`, a list of the head `a` and the rest `xs`, as the old reading writes it (`head joined`). | 1.1.68.107 |
-| `text value` | a2.ridgun | 827 | A part of a text: the text of a value is that value, as `EStrInterp` takes it. | 1.1.68.106 |
-| `RowForm` | a2.ridgun | 830 | What a call is in the old tree: `true` and `false` are values there; `a : xs` a join of lists. | 1.1.68.106; 1.1.68.107 |
-| `row form` | a2.ridgun | 835 | What a call is in the old tree, by the row it calls: the join of a text by its row (`FormSyms`), any other by its declaration. | 1.1.68.106 |
-| `decl form` | a2.ridgun | 848 | A row by its spelling, as the old reader reads a call (`mark binop`): a row of the registry by the spelling of the registry; a row of a source by its name, an operator only where its template is one (`op :: Complex + Complex`), so that a function a program names like an operator (`fn :: shr Int Int`) is called. The rows a name reads among (`CallAmong`) share its spelling: the first gives the form. | 1.1.68.106; 1.1.68.107 |
-| `ctor form` | a2.ridgun | 855 | A constructor is called as a constructor (`old ctor value`). | 1.1.68.107 |
-| `spelled form` | a2.ridgun | 861 | A row of the registry by its spelling: an operator of the old reader its operator. | 1.1.68.106 |
-| `spelled call` | a2.ridgun | 866 | `echo` and `not` by their spelling; any other a call by it. | 1.1.68.106 |
-| `old binop of` | a2.ridgun | 875 | The operators of the old reader by spelling (as `mark binop` of the old parser, which step 2 deletes). | 1.1.68.106 |
-| `old record` | a2.ridgun | 903 | A record built by its fields: a call of its constructor with the values in the order of its fields as written. | 1.1.68.106 |
-| `old update` | a2.ridgun | 907 | `r with f = v`: the record, then each field as a text and its value. | 1.1.68.106 |
-| `update parts` | a2.ridgun | 913 | The fields of an update, each its name as a text and its value. | 1.1.68.106 |
-| `old width` | a2.ridgun | 922 | A value at a width, as the old reader joins `as` and the word after it at the level of the products (`fuse as node`). It reads `as` so only before a word `fuse width digit` knows: any other type is not given to the old tree. | 1.1.68.128 |
-| `width word` | a2.ridgun | 928 | The word of a type of the registry that the old reader takes after `as`. | 1.1.68.128 |
-| `widened` | a2.ridgun | 937 | The old form of a value at a width, or what is not given to the old tree. | 1.1.68.128 |
-| `old scope` | a2.ridgun | 941 | `with timeout` and `with region`; the size of a region is a number written, else an error node. | 1.1.68.106 |
-| `old par` | a2.ridgun | 954 | `//` lines: the tuple of their values when the rest is that tuple, the lines in their order (the old tree's `//` lines without names); else the rest, a block, with the value of each line given to its name, the lines in the order of their data (`wheres by dependencies`). | 1.1.68.106; 1.1.68.107 |
-| `lines given` | a2.ridgun | 965 | Whether a value is the tuple of the locals the lines bind, in their order. | 1.1.68.107 |
-| `bound in order` | a2.ridgun | 970 | Whether each value is the local its line binds, line by line. | 1.1.68.107 |
-| `old binds` | a2.ridgun | 975 | The lines of `//`, each its value and the name it binds. | 1.1.68.106 |
-| `bind name` | a2.ridgun | 981 | The name a pattern of a line binds. | 1.1.68.106 |
-| `old tensor` | a2.ridgun | 987 | A tensor made: of a written type, the type of its elements and its sizes, as the old reading makes it (`typed tensor made`); a literal, its parts. | 1.1.68.106; 1.1.68.107 |
-| `rows nested` | a2.ridgun | 995 | The values of a literal as the old reader kept them, as written: for a literal of several axes a list for each item of the first axis, nested as the axes after it (`[[1, 2], [3, 4]]`); stage 4 gives them in one row with the size of each axis. | 1.1.68.107 |
-| `chunked` | a2.ridgun | 1000 | The items in lists of `d`, in their order. | 1.1.68.107 |
-| `old read` | a2.ridgun | 1007 | A tensor read along its axes as the old reader wrote it, before its loops were made (`fuse late fns` makes them, `old program of`): an index on each axis, `EIndex`; a letter on each axis, the name the old reader gave the read (`subscript name`); a row or a column at an index, its form. | 1.1.68.106; 1.1.68.107 |
-| `read shaped` | a2.ridgun | 1015 | A read by the way its axes are taken: indices, letters, or a row or a column. With letters, a local or a function of no parameters (`seed_i`) is spelled by its name, as the old reading spells both (`one letter read at`). | 1.1.68.125; 1.1.68.127 |
-| `old write` | a2.ridgun | 1024 | A tensor written along its axes, a local by its name: at an index on each axis, `EIndexAssign`; with a letter on each axis, the write of every element (`FInto`); a row or a column, its form. | 1.1.68.106; 1.1.68.107 |
-| `write shaped` | a2.ridgun | 1031 | A write by the way its axes are taken: indices, letters, or a row or a column. | 1.1.68.125 |
-| `axes lettered` | a2.ridgun | 1039 | The letters of a read or a write with a letter on each axis (`a_ij`), in their order; nothing when an axis is taken another way. | 1.1.68.107 |
-| `nth letter` | a2.ridgun | 1049 | The letter of axis `k`. | 1.1.68.125 |
-| `subscript name` | a2.ridgun | 1058 | The name the old reader gave a read of elements: for one letter the spelling of the reading of names (`one letter spelled`), for more the name written (`a_ij`), as the old fusion reads them (`one letter sub`, `is subscript ident`). | 1.1.68.107; 1.1.68.126 |
-| `TensorLine` | a2.ridgun | 1061 | A row or a column of a matrix at an index (`m_(r,)`, `m_(,c)`). | 1.1.68.107 |
-| `line at` | a2.ridgun | 1067 | The row or the column a read or a write takes, when it takes one. | 1.1.68.125 |
-| `line index` | a2.ridgun | 1073 | The index of the row or of the column. | 1.1.68.125 |
-| `line read` | a2.ridgun | 1078 | The form that reads a row or a column. | 1.1.68.125 |
-| `line write` | a2.ridgun | 1083 | The form that writes a row or a column. | 1.1.68.125 |
-| `axis values` | a2.ridgun | 1088 | The index of each axis, when every axis is taken at one. | 1.1.68.106 |
-| `old block` | a2.ridgun | 1096 | Lets, settings and values not used, one statement each, then the last value. | 1.1.68.106 |
-| `rest of block` | a2.ridgun | 1142 | The statements after a write at `wat`: a write that ends its block ends it in the old tree, which holds the write as the last value of the block, a value of type `()`. Stage 4 gives that `()` at the place of the block, which starts before the write ends; a `()` the source writes after the write stands after it, and stays. | 1.1.68.126 |
-| `unit node` | a2.ridgun | 1148 | The value `()`, a tuple of no items. | 1.1.68.126 |
-| `tuple name` | a2.ridgun | 1154 | The value given to the names of a tuple is held by `:tup-` and the first name; each name its item, the last first; `_` takes none. | 1.1.68.106; 1.1.68.107 |
-| `tuple items` | a2.ridgun | 1158 | A statement `mut` for each name of a tuple taken apart: its item. | 1.1.68.106 |
-| `places only` | a2.ridgun | 1166 | Whether every name of a tuple is a place of a tensor (`t_(2), u_(0) = two 4`): stage 4 binds a local at the place and writes it there after the binding, the items in order. A name the source writes is bound at its own place, never at the place of a write. | 1.1.68.124 |
-| `first tensor` | a2.ridgun | 1174 | The tensor of the first write after a binding: the old reader names the value held by it. | 1.1.68.124 |
-| `old places` | a2.ridgun | 1180 | The writes of the places of a tuple, the last first: each place takes its item of the value held by `t`; then what follows them. | 1.1.68.124 |
-| `write stmt` | a2.ridgun | 1188 | A tensor written as a statement of a block. | 1.1.68.106 |
-| `old lambda` | a2.ridgun | 1197 | A lambda made a function of its own: the locals it takes from around it, then its parameters (a lambda of none takes one value it does not read); the value is the function given those locals, or its name when it takes none. | 1.1.68.106; 1.1.68.107 |
-| `param letters` | a2.ridgun | 1212 | The type of each parameter of a lifted lambda: a variable, a tuple of one for each element for a tuple pattern; and the number of the next variable. | 1.1.68.107 |
-| `old mask` | a2.ridgun | 1220 | A mask (`s(+ _)`, `-> (+ _ _ +)`): stage 4 makes it a match of the one value, whose one arm takes a tuple of `_` and of locals no source writes and gives those locals in order; the old tree's `select`, a `+` for each place kept and a `_` for each left. | 1.1.68.107 |
-| `made locals` | a2.ridgun | 1230 | The locals of a tuple pattern in order, when each part is `_` or a local stage 4 made where no word is written. | 1.1.68.107 |
-| `given locals` | a2.ridgun | 1239 | The locals a result gives: one local, or a tuple of locals. | 1.1.68.107 |
-| `values given` | a2.ridgun | 1245 | The locals values are, in order; a value that is not a local ends them. | 1.1.68.107 |
-| `alternatives taken` | a2.ridgun | 1253 | Alternatives in parentheses (`(/ p => r ...)`): stage 4 makes them a lambda of locals no source writes whose body is the match of those locals in order; the old tree holds them as one function, the alternatives its clauses. A lambda whose parameters are written is a lambda. | 1.1.68.107 |
-| `local of var` | a2.ridgun | 1260 | One more local onto those a tuple gives so far; a part that is not a local ends them. | 1.1.68.107 |
-| `mask mark` | a2.ridgun | 1265 | The mark of a place of a mask: `_` left, `+` kept. | 1.1.68.107 |
-| `old match` | a2.ridgun | 1270 | A match of values made a function of its own, called with the locals it takes and the values. | 1.1.68.106 |
-| `old alternatives` | a2.ridgun | 1279 | Alternatives in parentheses made a function of its own: its value is the function given the locals it takes, or its name when it takes none. | 1.1.68.107 |
-| `match lifted` | a2.ridgun | 1286 | The function of the arms of a match: the locals it takes, then k values, a clause for each arm. | 1.1.68.107 |
-| `values named` | a2.ridgun | 1295 | The call of a match made a function: the values are made first, in their order, then the locals taken are read; with locals taken, the values go through names of their own. | 1.1.68.107 |
-| `value lets` | a2.ridgun | 1302 | A let of each value to `:val:` the function and its position, and a reference to each. | 1.1.68.107 |
-| `taken` | a2.ridgun | 1308 | A lifted function as a value: its name, or given the locals it takes. | 1.1.68.106 |
-| `var letters` | a2.ridgun | 1312 | The type variables `A`, `B`, … of a lifted function. | 1.1.68.106 |
-| `letter of` | a2.ridgun | 1317 | The letter of a type variable, by its number. | 1.1.68.106 |
-| `free names` | a2.ridgun | 1321 | The locals a node uses that it does not bind, by name, in the order of their first use. | 1.1.68.106 |
-| `used in` | a2.ridgun | 1327 | The locals a node uses, in the order of first use. | 1.1.68.106 |
-| `used walk` | a2.ridgun | 1330 | The walk of `used in`. | 1.1.68.106 |
+| `old cons` | a2.ridgun | 820 | `a : xs`, a list of the head `a` and the rest `xs`, as the old reading writes it (`head joined`). | 1.1.68.107 |
+| `text value` | a2.ridgun | 825 | A part of a text: the text of a value is that value, as `EStrInterp` takes it. | 1.1.68.106 |
+| `RowForm` | a2.ridgun | 832 | What a call is in the old tree: `true` and `false` are values there; `a : xs` a join of lists; a form written with the agent first (`ask ag m`, `AsPrefix`) the operation of its word, the message first. | 1.1.68.106; 1.1.68.107; 1.1.68.143 |
+| `row form` | a2.ridgun | 834 | What a call is in the old tree, by the row it calls: the join of a text by its row (`FormSyms`), any other by its declaration. | 1.1.68.106 |
+| `decl form` | a2.ridgun | 847 | A row by its spelling, as the old reader reads a call (`mark binop`): a row of the registry by the spelling of the registry; a row of a source by its name, an operator only where its template is one (`op :: Complex + Complex`), so that a function a program names like an operator (`fn :: shr Int Int`) is called. The rows a name reads among (`CallAmong`) share its spelling: the first gives the form. | 1.1.68.106; 1.1.68.107 |
+| `ctor form` | a2.ridgun | 854 | A constructor is called as a constructor (`old ctor value`). | 1.1.68.107 |
+| `spelled form` | a2.ridgun | 860 | A row of the registry by its spelling: an operator of the old reader its operator. | 1.1.68.106 |
+| `spelled call` | a2.ridgun | 865 | `echo` and `not` by their spelling; any other a call by it. | 1.1.68.106 |
+| `old prefix call` | a2.ridgun | 878 | `ask <agent> <msg...>` (FR-COMP-009 point 2) as the old reading gives it: the operation of the word with the message, one value or the tuple of several, then the agent; with no message a call of the word. | 1.1.68.143 |
+| `old binop of` | a2.ridgun | 883 | The operators of the old reader by spelling (as `mark binop` of the old parser, which step 2 deletes). | 1.1.68.106 |
+| `old record` | a2.ridgun | 911 | A record built by its fields: a call of its constructor with the values in the order of its fields as written. | 1.1.68.106 |
+| `old update` | a2.ridgun | 915 | `r with f = v`: the record, then each field as a text and its value. | 1.1.68.106 |
+| `update parts` | a2.ridgun | 921 | The fields of an update, each its name as a text and its value. | 1.1.68.106 |
+| `old width` | a2.ridgun | 930 | A value at a width, as the old reader joins `as` and the word after it at the level of the products (`fuse as node`). It reads `as` so only before a word `fuse width digit` knows: any other type is not given to the old tree. | 1.1.68.128 |
+| `width word` | a2.ridgun | 936 | The word of a type of the registry that the old reader takes after `as`. | 1.1.68.128 |
+| `widened` | a2.ridgun | 945 | The old form of a value at a width, or what is not given to the old tree. | 1.1.68.128 |
+| `old scope` | a2.ridgun | 949 | `with timeout` and `with region`; the size of a region is a number written, else an error node. | 1.1.68.106 |
+| `old par` | a2.ridgun | 962 | `//` lines: the tuple of their values when the rest is that tuple, the lines in their order (the old tree's `//` lines without names); else the rest, a block, with the value of each line given to its name, the lines in the order of their data (`wheres by dependencies`). | 1.1.68.106; 1.1.68.107 |
+| `lines given` | a2.ridgun | 973 | Whether a value is the tuple of the locals the lines bind, in their order. | 1.1.68.107 |
+| `bound in order` | a2.ridgun | 978 | Whether each value is the local its line binds, line by line. | 1.1.68.107 |
+| `old binds` | a2.ridgun | 983 | The lines of `//`, each its value and the name it binds. | 1.1.68.106 |
+| `bind name` | a2.ridgun | 989 | The name a pattern of a line binds. | 1.1.68.106 |
+| `old tensor` | a2.ridgun | 995 | A tensor made: of a written type, the type of its elements and its sizes, as the old reading makes it (`typed tensor made`); a literal, its parts. | 1.1.68.106; 1.1.68.107 |
+| `rows nested` | a2.ridgun | 1003 | The values of a literal as the old reader kept them, as written: for a literal of several axes a list for each item of the first axis, nested as the axes after it (`[[1, 2], [3, 4]]`); stage 4 gives them in one row with the size of each axis. | 1.1.68.107 |
+| `chunked` | a2.ridgun | 1008 | The items in lists of `d`, in their order. | 1.1.68.107 |
+| `old read` | a2.ridgun | 1015 | A tensor read along its axes as the old reader wrote it, before its loops were made (`fuse late fns` makes them, `old program of`): an index on each axis, `EIndex`; a letter on each axis, the name the old reader gave the read (`subscript name`); a row or a column at an index, its form. | 1.1.68.106; 1.1.68.107 |
+| `read shaped` | a2.ridgun | 1023 | A read by the way its axes are taken: indices, letters, or a row or a column. With letters, a local or a function of no parameters (`seed_i`) is spelled by its name, as the old reading spells both (`one letter read at`). | 1.1.68.125; 1.1.68.127 |
+| `old write` | a2.ridgun | 1032 | A tensor written along its axes, a local by its name: at an index on each axis, `EIndexAssign`; with a letter on each axis, the write of every element (`FInto`); a row or a column, its form. | 1.1.68.106; 1.1.68.107 |
+| `write shaped` | a2.ridgun | 1039 | A write by the way its axes are taken: indices, letters, or a row or a column. | 1.1.68.125 |
+| `axes lettered` | a2.ridgun | 1047 | The letters of a read or a write with a letter on each axis (`a_ij`), in their order; nothing when an axis is taken another way. | 1.1.68.107 |
+| `nth letter` | a2.ridgun | 1057 | The letter of axis `k`. | 1.1.68.125 |
+| `subscript name` | a2.ridgun | 1066 | The name the old reader gave a read of elements: for one letter the spelling of the reading of names (`one letter spelled`), for more the name written (`a_ij`), as the old fusion reads them (`one letter sub`, `is subscript ident`). | 1.1.68.107; 1.1.68.126 |
+| `TensorLine` | a2.ridgun | 1072 | A row or a column of a matrix at an index (`m_(r,)`, `m_(,c)`). | 1.1.68.107 |
+| `line at` | a2.ridgun | 1075 | The row or the column a read or a write takes, when it takes one. | 1.1.68.125 |
+| `line index` | a2.ridgun | 1081 | The index of the row or of the column. | 1.1.68.125 |
+| `line read` | a2.ridgun | 1086 | The form that reads a row or a column. | 1.1.68.125 |
+| `line write` | a2.ridgun | 1091 | The form that writes a row or a column. | 1.1.68.125 |
+| `axis values` | a2.ridgun | 1096 | The index of each axis, when every axis is taken at one. | 1.1.68.106 |
+| `old block` | a2.ridgun | 1104 | Lets, settings and values not used, one statement each, then the last value. | 1.1.68.106 |
+| `rest of block` | a2.ridgun | 1150 | The statements after a write at `wat`: a write that ends its block ends it in the old tree, which holds the write as the last value of the block, a value of type `()`. Stage 4 gives that `()` at the place of the block, which starts before the write ends; a `()` the source writes after the write stands after it, and stays. | 1.1.68.126 |
+| `unit node` | a2.ridgun | 1156 | The value `()`, a tuple of no items. | 1.1.68.126 |
+| `tuple name` | a2.ridgun | 1162 | The value given to the names of a tuple is held by `:tup-` and the first name; each name its item, the last first; `_` takes none. | 1.1.68.106; 1.1.68.107 |
+| `tuple items` | a2.ridgun | 1166 | A statement `mut` for each name of a tuple taken apart: its item. | 1.1.68.106 |
+| `places only` | a2.ridgun | 1174 | Whether every name of a tuple is a place of a tensor (`t_(2), u_(0) = two 4`): stage 4 binds a local at the place and writes it there after the binding, the items in order. A name the source writes is bound at its own place, never at the place of a write. | 1.1.68.124 |
+| `first tensor` | a2.ridgun | 1182 | The tensor of the first write after a binding: the old reader names the value held by it. | 1.1.68.124 |
+| `old places` | a2.ridgun | 1188 | The writes of the places of a tuple, the last first: each place takes its item of the value held by `t`; then what follows them. | 1.1.68.124 |
+| `write stmt` | a2.ridgun | 1196 | A tensor written as a statement of a block. | 1.1.68.106 |
+| `old lambda` | a2.ridgun | 1205 | A lambda made a function of its own: the locals it takes from around it, then its parameters (a lambda of none takes one value it does not read); the value is the function given those locals, or its name when it takes none. | 1.1.68.106; 1.1.68.107 |
+| `param letters` | a2.ridgun | 1220 | The type of each parameter of a lifted lambda: a variable, a tuple of one for each element for a tuple pattern; and the number of the next variable. | 1.1.68.107 |
+| `old mask` | a2.ridgun | 1228 | A mask (`s(+ _)`, `-> (+ _ _ +)`): stage 4 makes it a match of the one value, whose one arm takes a tuple of `_` and of locals no source writes and gives those locals in order; the old tree's `select`, a `+` for each place kept and a `_` for each left. | 1.1.68.107 |
+| `made locals` | a2.ridgun | 1238 | The locals of a tuple pattern in order, when each part is `_` or a local stage 4 made where no word is written. | 1.1.68.107 |
+| `given locals` | a2.ridgun | 1247 | The locals a result gives: one local, or a tuple of locals. | 1.1.68.107 |
+| `values given` | a2.ridgun | 1253 | The locals values are, in order; a value that is not a local ends them. | 1.1.68.107 |
+| `alternatives taken` | a2.ridgun | 1261 | Alternatives in parentheses (`(/ p => r ...)`): stage 4 makes them a lambda of locals no source writes whose body is the match of those locals in order; the old tree holds them as one function, the alternatives its clauses. A lambda whose parameters are written is a lambda. | 1.1.68.107 |
+| `local of var` | a2.ridgun | 1268 | One more local onto those a tuple gives so far; a part that is not a local ends them. | 1.1.68.107 |
+| `mask mark` | a2.ridgun | 1273 | The mark of a place of a mask: `_` left, `+` kept. | 1.1.68.107 |
+| `old match` | a2.ridgun | 1278 | A match of values made a function of its own, called with the locals it takes and the values. | 1.1.68.106 |
+| `old alternatives` | a2.ridgun | 1287 | Alternatives in parentheses made a function of its own: its value is the function given the locals it takes, or its name when it takes none. | 1.1.68.107 |
+| `match lifted` | a2.ridgun | 1294 | The function of the arms of a match: the locals it takes, then k values, a clause for each arm. | 1.1.68.107 |
+| `values named` | a2.ridgun | 1303 | The call of a match made a function: the values are made first, in their order, then the locals taken are read; with locals taken, the values go through names of their own. | 1.1.68.107 |
+| `value lets` | a2.ridgun | 1310 | A let of each value to `:val:` the function and its position, and a reference to each. | 1.1.68.107 |
+| `taken` | a2.ridgun | 1316 | A lifted function as a value: its name, or given the locals it takes. | 1.1.68.106 |
+| `var letters` | a2.ridgun | 1320 | The type variables `A`, `B`, … of a lifted function. | 1.1.68.106 |
+| `letter of` | a2.ridgun | 1325 | The letter of a type variable, by its number. | 1.1.68.106 |
+| `free names` | a2.ridgun | 1329 | The locals a node uses that it does not bind, by name, in the order of their first use. | 1.1.68.106 |
+| `used in` | a2.ridgun | 1335 | The locals a node uses, in the order of first use. | 1.1.68.106 |
+| `used walk` | a2.ridgun | 1338 | The walk of `used in`. | 1.1.68.106 |
 | `bound in` | a2.ridgun | 1335 | The locals bound inside a node: by its patterns and by `mut`. | 1.1.68.106 |
-| `arm binds` | a2.ridgun | 1347 | The locals an arm binds. | 1.1.68.106 |
-| `pat binds` | a2.ridgun | 1351 | The locals a pattern binds. | 1.1.68.106 |
+| `arm binds` | a2.ridgun | 1355 | The locals an arm binds. | 1.1.68.106 |
+| `pat binds` | a2.ridgun | 1359 | The locals a pattern binds. | 1.1.68.106 |
 | `tree text` | oldtree.ridgun | 17 | The text of a program: its functions in their order, its types, then its faults; one line each. The pieces are put in front of a list and joined once, so the print is linear in the tree. | 1.1.68.106 |
 | `tree fn` | oldtree.ridgun | 24 | A function: its name, the types of its parameters and result, then its cases. | 1.1.68.106 |
 | `tree case` | oldtree.ridgun | 29 | A case: its patterns, its guards, its body. | 1.1.68.106 |

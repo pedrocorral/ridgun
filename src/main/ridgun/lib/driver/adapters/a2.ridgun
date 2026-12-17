@@ -798,6 +798,7 @@ fn :: old call Old Here Callee [NExpr] Lifted => RExpr Lifted
         | AsValue x => (x, lf)
         | AsCtor w => items made (old exprs o h args [] lf) (xs => old ctor value w xs)
         | AsCall w => items made (old exprs o h args [] lf) (xs => ECall w xs)
+        | AsPrefix w op => items made (old exprs o h args [] lf) (xs => old prefix call w op xs)
 
 -- A constructor given no value is its name, as the old reading writes it; given values, a call.
 fn :: old ctor value String [RExpr] => RExpr
@@ -826,8 +827,9 @@ fn :: text value Old NExpr => NExpr
         | (NCall (CallOne s) (x:[]), Some ts) and s == (text_value ts) => x
         | otherwise => e
 
--- What a call is in the old tree: `true` and `false` are values there; `a : xs` a join of lists.
-type RowForm = AsJoin | AsEcho | AsNot | AsBinop RBinOp | AsCons | AsValue RExpr | AsCtor String | AsCall String
+-- What a call is in the old tree: `true` and `false` are values there; `a : xs` a join of lists; a
+-- form written with the agent first (`ask ag m`) the operation of its word, the message first.
+type RowForm = AsJoin | AsEcho | AsNot | AsBinop RBinOp | AsCons | AsValue RExpr | AsCtor String | AsCall String | AsPrefix String String
 
 fn :: row form Old Callee => RowForm
       row form o (CallOne s) =  (old_form_rows o, decl at (old_rows o) s) ->
@@ -867,7 +869,16 @@ fn :: spelled call String => RowForm
       spelled call "False" =  AsValue (EBool False)
       spelled call w =
         | w == cons mark => AsCons
+        | (form prefix operation w) != "" => AsPrefix w (form prefix operation w)
         | otherwise => AsCall w
+
+-- `ask <agent> <msg...>` (FR-COMP-009 point 2) as the old reading gives it (`rd form without to`): the
+-- operation of the word with the message, one value or the tuple of several, and then the agent; with
+-- no message, a call of the word.
+fn :: old prefix call String String [RExpr] => RExpr
+      old prefix call _ op (ag:(m:[])) =  ECall op [m, ag]
+      old prefix call _ op (ag:(m:ms)) =  ECall op [ETuple ([m] :: ms), ag]
+      old prefix call w _ xs =  ECall w xs
 
 fn :: old binop of String => Maybe RBinOp
       old binop of "and" =  Some OpAnd
