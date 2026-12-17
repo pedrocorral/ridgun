@@ -848,20 +848,22 @@ fn :: row form Old Callee => RowForm
 -- A row by its spelling, as the old reader reads a call (`mark binop`): a row of the registry by the
 -- spelling of the registry; a row of a source by its name, an operator only where its template is
 -- one (`op :: Complex + Complex`), so that a function a program names like an operator
--- (`fn :: shr Int Int`) is called. The rows a name reads among (`CallAmong`) share its spelling: the
--- first gives the form.
+-- (`fn :: shr Int Int`) or like a form of the grammar (`fn :: ask String Int`, ADR-0033 point 2) is
+-- called. The rows a name reads among (`CallAmong`) share its spelling: the first gives the form.
 fn :: decl form Old Sym Decl => RowForm
       decl form o s d =  (decl_written d) ->
-        | WrittenRow w => ctor form d (spelled form w)
-        | _ and is operator template (decl_words d) => ctor form d (spelled form (old fn name o s))
-        | otherwise => ctor form d (spelled call (old fn name o s))
+        | WrittenRow w => ctor form o s d (spelled form w)
+        | _ and is operator template (decl_words d) => ctor form o s d (spelled form (old fn name o s))
+        | otherwise => ctor form o s d (AsCall (old fn name o s))
 
--- A constructor is called as a constructor (`old ctor value`).
-fn :: ctor form Decl RowForm => RowForm
-      ctor form d (AsCall w) =
-        | (decl_kind d) == IsCtor => AsCtor w
+-- A constructor is called as a constructor (`old ctor value`), by the name the old tree gives it: a
+-- constructor of the registry beside one of the program of its word is written with its type
+-- (`Timeout.Timeout`, FR-COMP-045 point 7), whether it is a row of the registry or of a source.
+fn :: ctor form Old Sym Decl RowForm => RowForm
+      ctor form o s d (AsCall w) =
+        | (decl_kind d) == IsCtor => AsCtor (old fn name o s)
         | otherwise => AsCall w
-      ctor form _ f =  f
+      ctor form _ _ _ f =  f
 
 fn :: spelled form String => RowForm
       spelled form w =  (old binop of w) ->
@@ -1281,13 +1283,15 @@ fn :: mask mark NPat => String
       mask mark (NPat _ PWild) =  "_"
       mask mark _ =  "+"
 
--- A match of values made a function of its own, called with the locals it takes and the values.
+-- A match of values made a function of its own, called with the locals it takes and the values. The
+-- values are read first, so a lambda among them is numbered before the function of the match, as the
+-- old reader numbers them (the match is made a function after its value is read).
 fn :: old match Old Here NExpr [NExpr] [NArm] Lifted => RExpr Lifted
       old match o h e vs arms lf =
         caps = free names h (NExpr (nx_at e) 0 (NMatch [] arms))
-        name = lifted fn name (lifted_next lf)
-        xs, lf1 = old exprs o h vs [] (lf with lifted_next = (lifted_next lf) + 1)
-        (values named name caps xs, match lifted o h caps name (list len vs) arms lf1)
+        xs, lf1 = old exprs o h vs [] lf
+        name = lifted fn name (lifted_next lf1)
+        (values named name caps xs, match lifted o h caps name (list len vs) arms (lf1 with lifted_next = (lifted_next lf1) + 1))
 
 -- Alternatives in parentheses made a function of its own: its value is the function given the
 -- locals it takes, or its name when it takes none.

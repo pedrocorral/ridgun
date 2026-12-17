@@ -223,7 +223,7 @@ fn :: right of Levels Line [Level] Int => Levels
         lead = line_first line
         | (list len before) > (list len (lv_stack st)) => next of (fault st lead ("this line stands at column " + (int to str (line_column line)) + ", where no open part stands: it can stand at column " + (columns text before))) line
         | goes on st lead => st
-        | starts any option st lead => options at line st line
+        | starts any option st lead => options after line st line
         | top is item st => open level st lead (LBlock (line_column line))
         | otherwise => next of (fault st lead ("this line goes on with nothing: it stands right of column " + (int to str col) + ", where its part stands, and a line goes on only after an operator or when it starts with `->`")) line
 
@@ -248,6 +248,21 @@ fn :: goes on Levels Token => Bool
         | NoLineYet => is pipes st lead
         | EndsAsking _ => is pipes st lead
         | EndsPlain _ => is pipes st lead
+
+-- A `|` line further right than a line of a block that ended plain starts a list inside that block,
+-- after its statements: the next element of the block (FR-COMP-041 point 8, guards after statements).
+-- After a line that ends with an operator, or anywhere else, the list starts inside the line.
+fn :: options after line Levels Line => Levels
+      options after line st line =
+        | (top is block st) and (ended plain st) => (option of (mark role st (line_first line))) ->
+          | Some m => open level (next of st line) (line_first line) (LOptions m False (line_column line))
+          | Nothing => st
+        | otherwise => options at line st line
+
+fn :: top is block Levels => Bool
+      top is block st =  (lv_stack st) ->
+        | ((LBlock _):_) => True
+        | otherwise => False
 
 -- A line that starts with `|` or `||` and is no next option starts a list at its column.
 fn :: options at line Levels Line => Levels

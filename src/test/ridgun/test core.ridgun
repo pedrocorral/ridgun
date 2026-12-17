@@ -88,8 +88,8 @@ fn :: var Int Int => NExpr
 fn :: one Int => NExpr
       one id =  nx id (NLit (LitInt 1))
 
-fn :: types checks => Int
-      types checks =
+fn :: typing checks => Int
+      typing checks =
         a = same text (type as text nm tint) "Int" "a type with no argument"
         b = same text (type as text nm (TCon (Sym 1) [TCon (Sym 2) [tint, TVar 0]])) "Maybe (Pair Int v0)" "an argument with arguments, in parentheses"
         c = same text (type as text nm (TFun [tint, TCon (Sym 1) [tint]] (TTuple [tint, TError]))) "(Int (Maybe Int) => (Int, !))" "a function, a tuple, the error"
@@ -99,8 +99,8 @@ fn :: types checks => Int
         g = same text (sig text nm (Sig [] Nothing tint 0)) "=> Int" "a signature with no parameter"
         a + b + c + d + e + f + g
 
-fn :: symbols checks => Int
-      symbols checks =
+fn :: symbol checks => Int
+      symbol checks =
         t = table
         a = check ((rows_next empty rows) == 0 and (rows_next t) == 2) "the rows are numbered from 0"
         b = same texts [row text t (Sym 0), row text t (Sym 1), row text t (Sym 5)] ["add _ to _#0", "Some _#1", "#5"] "a symbol as the dumps print it"
@@ -199,6 +199,6 @@ fn :: sized NFn => ()
 
 fn :: unit checks => ()
       unit checks =
-        n = types checks + symbols checks + kids checks + verify checks + dump checks + numbering checks + tensor checks
+        n = typing checks + symbol checks + kids checks + verify checks + dump checks + numbering checks + tensor checks
         | n == 0 => echo "[PASS] test core"
         | otherwise => echo "[FAIL] test core: {n} check(s)"

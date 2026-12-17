@@ -8,8 +8,8 @@ import test
 import back.gen.wasm32
 
 -- AC1: LEB128 of known values.
-fn :: test leb128 => ()
-      test leb128 =
+fn :: leb128 check => ()
+      leb128 check =
         assert equals (uleb bytes 0) [0]
         assert equals (uleb bytes 127) [127]
         assert equals (uleb bytes 128) [128, 1]
@@ -49,7 +49,7 @@ fn :: test limits => ()
 fn :: main => ()
       main =
         echo "test wasm: module writer"
-        test leb128
+        leb128 check
         test items
         test limits
         echo "test wasm: done"

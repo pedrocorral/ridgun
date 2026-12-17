@@ -32,9 +32,10 @@ import front.meaning.template
 type Tier = TierOwn | TierDirect | TierExported | TierBuiltin
 
 -- The scope of a section: the tier of each module it sees, by the number of the module; the module
--- each word in front of a name names, and how many modules it sees. The templates of the program are
--- one value beside the scopes (`trie for`).
-type Scope = scope_tiers: KeyMap Int Tier, scope_seen: KeyMap Int Bool, scope_words: KeyMap String Int, scope_count: Int
+-- each word in front of a name names, and how many modules it sees; what each of those modules
+-- reaches, itself and what it offers with `export` to the end (ADR-0031 rule 6). The templates of
+-- the program are one value beside the scopes (`trie for`).
+type Scope = scope_tiers: KeyMap Int Tier, scope_seen: KeyMap Int Bool, scope_words: KeyMap String Int, scope_count: Int, scope_reach: KeyMap Int Outlook
 
 -- What 3c knows of the program while it makes the scopes: the imports by their place, the number
 -- of each file by its path, the module of each file, the imports of each module, the modules each
@@ -285,7 +286,12 @@ fn :: section scope Rows Known (Int, Section) => Out (Int, Scope)
         put = ([(sym number (section_module sec), TierOwn)] :: (direct map (m => (sym number m, TierDirect))) :: ((builtin modules r) map (m => (sym number m, TierBuiltin)))) fold (acc p => outlook put acc p) offered
         words = named fold (acc nb => word put r acc nb) (module word put r MapEmpty (section_module sec) "")
         said = (list take named (list len (section_brought sec))) fold (acc nb => brought said acc nb) []
-        faults said (n, Scope (outlook_tiers put) (outlook_seen put) words (outlook_count put))
+        reach = (key map pairs words) fold (acc p => reach put k acc p) MapEmpty
+        faults said (n, Scope (outlook_tiers put) (outlook_seen put) words (outlook_count put) reach)
+
+-- What the module a word names reaches: the module, and the modules it offers to the end.
+fn :: reach put Known (KeyMap Int Outlook) (String, Int) => KeyMap Int Outlook
+      reach put k acc (_, m) =  key map put acc m (outlook put (outlook of k (Sym m)) (m, TierOwn))
 
 -- An import of a section with the module it names.
 type BroughtModule = bm_import: Brought, bm_named: Named
@@ -383,13 +389,57 @@ fn :: led said Decl String => Diag
         name = slots as text (decl_words d)
         error at ErrVisibility (decl_span d) "'{name}'" "'{name}' starts with the name of the module '{w}', seen where it is declared: inside '{w}' call it '{slots as text (lead dropped [] (decl_words d))}', and from outside '{w} …' (ADR-0028 rule 2)"
 
+-- ── The names a nearer tier hides ─────────────────────────────
+
+-- The trie of the names a section reads: the templates of the program as its scope sees them, but
+-- the names a nearer tier hides (`hidden in group`), given the names several modules declare
+-- (`shared names`, found once for the program).
+fn :: section trie Templates [[Placed]] Scope => Trie
+      section trie t groups s =  (trie for t s Nothing) with trie_hidden = groups fold (acc g => hidden in group (scope_tiers s) acc g) MapEmpty
+
+-- The symbols of a group a nearer tier of the scope hides: a body sees a name in the first tier that
+-- has it (ADR-0031 rule 1), whatever template each tier gives it. A module that declares its own
+-- `Timeout Int` calls its own `Timeout` and writes the built-in one `Timeout.Timeout` (ADR-0039
+-- rule 7, FR-COMP-045 point 7); a function `ask _ _` of the program is called where the agent form
+-- `ask` of the grammar would be read (ADR-0033 point 2). The templates of one tier stay readings of
+-- one rank (04, reading one row, point 3).
+fn :: hidden in group (KeyMap Int Tier) (KeyMap Int Bool) [Placed] => KeyMap Int Bool
+      hidden in group tiers acc g =
+        ranked = g map (p => (placed_sym p, module rank tiers (placed_module p)))
+        near = ranked fold (m x => nearer m x) Nothing
+        ranked fold (a x => farther put a near x) acc
+
+fn :: module rank (KeyMap Int Tier) Sym => Maybe Int
+      module rank tiers m =  (key map find tiers (sym number m)) ->
+        | Some tier => Some (tier rank tier)
+        | Nothing => Nothing
+
+fn :: nearer (Maybe Int) (Sym, Maybe Int) => Maybe Int
+      nearer (Some a) (_, Some b) =
+        | b < a => Some b
+        | otherwise => Some a
+      nearer Nothing (_, b) =  b
+      nearer a (_, Nothing) =  a
+
+fn :: farther put (KeyMap Int Bool) (Maybe Int) (Sym, Maybe Int) => KeyMap Int Bool
+      farther put a (Some near) (s, Some k) =
+        | k > near => key map put a (sym number s) True
+        | otherwise => a
+      farther put a _ _ =  a
+
 -- ── Asking a scope ────────────────────────────────────────────
 
 -- The trie a walk reads: the templates of the program as the scope sees them, every module it sees,
--- or the module a word in front of a name names.
+-- or what the module a word in front of a name names reaches: the module, and what it offers with
+-- `export` to the end (ADR-0031 rule 6; a module of the program named by its path, FR-COMP-012
+-- point 3, the module alone). Each name of a type has one template, its words, so
+-- the first tier that has it (`declarations of`) is the whole rule there; a section reads the names
+-- of a body through `section trie`.
 fn :: trie for Templates Scope (Maybe Sym) => Trie
-      trie for t s Nothing =  Trie t (scope_seen s) (scope_count s)
-      trie for t _ (Some (Sym m)) =  Trie t (key map put MapEmpty m True) 1
+      trie for t s Nothing =  Trie t (scope_seen s) (scope_count s) MapEmpty
+      trie for t s (Some (Sym m)) =  (key map find (scope_reach s) m) ->
+        | Some o => Trie t (outlook_seen o) (outlook_count o) MapEmpty
+        | Nothing => Trie t (key map put MapEmpty m True) 1 MapEmpty
 
 -- The module a word in front of a name names in the scope, if any.
 fn :: module of word Rows Scope [String] => Maybe Sym
@@ -411,9 +461,16 @@ fn :: program module Rows [String] => Maybe Sym
 -- at the name (ADR-0031 rule 4).
 fn :: declarations of Trie Scope TrieEnd [SymKind] Span => Out Callee
       declarations of t s e kinds sp =
-        here = (seen ends t e) filter (p => wanted kind kinds (placed_kind p))
+        here = own kind first ((seen ends t e) filter (p => wanted kind kinds (placed_kind p)))
         first = tier order fold (acc tier => first tier s here tier acc) []
         chosen (tiered or named first here) sp
+
+-- Fields are names of their own kind (ADR-0031 rule 5): where the kinds asked hold a function or a
+-- constructor of the words, a field of those words is not the name; the field is read by `x.f`.
+fn :: own kind first [Placed] => [Placed]
+      own kind first ps =  (ps filter (p => (placed_kind p) != IsField)) ->
+        | [] => ps
+        | others => others
 
 -- The declarations of the first tier that has the name; with the word of a module in front of it,
 -- the trie sees that module alone, which may be out of the tiers of the section (FR-COMP-012 point

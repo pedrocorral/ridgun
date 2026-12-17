@@ -214,7 +214,7 @@ fn :: node name TrieEnd => String
       node name e =  "#{end_node e}"
 
 fn :: best of [Reading] [Item] => String
-      best of rs items =  (items, main trie (program of main text)) ->
+      best of rs items =  (items, program trie (program of program text)) ->
         | ((first:later), Some t) => lead text (best reading rs first later t at (e => node name e))
         | otherwise => "no first item"
 
@@ -244,8 +244,8 @@ fn :: program of String => Program
         Program r (value sc) (signed_templates (value (signatures of r (value sc) (type templates r))))
 
 -- The trie of the section of `main`.
-fn :: main trie Program => Maybe Trie
-      main trie pg =  (main decl (prog_rows pg) 0) ->
+fn :: program trie Program => Maybe Trie
+      program trie pg =  (program decl (prog_rows pg) 0) ->
         | Some d => trie in pg (key map find (prog_scopes pg) (decl_section d))
         | Nothing => Nothing
 
@@ -253,18 +253,18 @@ fn :: trie in Program (Maybe Scope) => Maybe Trie
       trie in pg (Some sc) =  Some (trie for (prog_templates pg) sc Nothing)
       trie in _ Nothing =  Nothing
 
-fn :: main decl Rows Int => Maybe Decl
-      main decl r k =
+fn :: program decl Rows Int => Maybe Decl
+      program decl r k =
         | k >= (rows_next r) => Nothing
         | otherwise => (decl at r (Sym k)) ->
           | Some d and (decl_kind d) == IsFn and (decl_words d) == [Word "main"] and (decl_module d) != (Sym 0) => Some d
-          | otherwise => main decl r (k + 1)
+          | otherwise => program decl r (k + 1)
 
-fn :: main text => String
-      main text =  "fn :: add Int to Int => Int\n      add a to b =  a + b\nfn :: add Int => Int\n      add a =  a\ntype Vec = Vec Int\nop :: Vec + Vec => Vec\n      (Vec a) + (Vec b) =  Vec (a + b)\nfn :: main => ()\n      main =  ()\n"
+fn :: program text => String
+      program text =  "fn :: add Int to Int => Int\n      add a to b =  a + b\nfn :: add Int => Int\n      add a =  a\ntype Vec = Vec Int\nop :: Vec + Vec => Vec\n      (Vec a) + (Vec b) =  Vec (a + b)\nfn :: main => ()\n      main =  ()\n"
 
-fn :: template named Program Trie TrieEnd => String
-      template named pg t e =  str join ((seen ends t e) map (p => decl template (decl at (prog_rows pg) (placed_sym p)))) " / "
+fn :: named template Program Trie TrieEnd => String
+      named template pg t e =  str join ((seen ends t e) map (p => decl template (decl at (prog_rows pg) (placed_sym p)))) " / "
 
 fn :: decl template (Maybe Decl) => String
       decl template (Some d) =  slots as text (decl_words d)
@@ -272,11 +272,11 @@ fn :: decl template (Maybe Decl) => String
 
 fn :: e10 => Int
       e10 =
-        pg = program of main text
-        (main trie pg) ->
+        pg = program of program text
+        (program trie pg) ->
           | Some t =>
             items = [Bare "add" False, Value, Bare "to" False, Value]
-            got = best reading (readings t items) (Bare "add" False) (list drop items 1) t at (e => template named pg t e)
+            got = best reading (readings t items) (Bare "add" False) (list drop items 1) t at (e => named template pg t e)
             (same text (lead word (value got)) "name #{lead node (value got)} w2 next 4" "e10 the head from the trie of a program: `add _ to _` over `add _`") + (same text (lead template pg t (value got)) "add _ to _" "e10 the head is the template with the most words") + (other order of pg t)
           | Nothing => check False "e10 the program has a section for main"
 
@@ -287,7 +287,7 @@ fn :: other order of Program Trie => Int
         same text (str join got " | ") " said: no name of the scope reads from 'add' here; the words of 'add _ to _' are all here, in another order |  said: no name of the scope reads from 'to' here; the words of 'add _ to _' are all here, in another order |  said: no name of the scope reads from 'zap' here" "e10 with no reading, a name whose words are all in the segment, one not at its place, is said: a word moved, the word of the fault among them; one with its words in place is not"
 
 fn :: moved of Program Trie [Item] => String
-      moved of pg t (first:later) =  said text (diags (best reading (readings t (first:later)) first later t at (e => template named pg t e)))
+      moved of pg t (first:later) =  said text (diags (best reading (readings t (first:later)) first later t at (e => named template pg t e)))
       moved of _ _ [] =  ""
 
 fn :: lead node Lead => Int
@@ -295,7 +295,7 @@ fn :: lead node Lead => Int
       lead node _ =  -1
 
 fn :: lead template Program Trie Lead => String
-      lead template pg t (ByName r) =  template named pg t (end r)
+      lead template pg t (ByName r) =  named template pg t (end r)
       lead template _ _ _ =  "no head"
 
 fn :: callee names Program Out Callee => String
@@ -322,9 +322,9 @@ fn :: callee at Program Trie String => String
 
 fn :: e11 => Int
       e11 =
-        pg = program of main text
+        pg = program of program text
         bare = program of "fn :: main => ()\n      main =  ()\n"
-        (main trie pg, main trie bare) ->
+        (program trie pg, program trie bare) ->
           | (Some t, Some u) => (same text (callee at pg t "+") "among _ + _ of , _ + _ of main" "e11 an operator calls the built-in one and every overload the scope sees") + (same text (callee at bare u "+") "one _ + _ of " "e11 the built-in operator alone") + (same text (callee at bare u "not") "one not _ of " "e11 an operator before its operand") + (same text (callee at bare u "->") "among  said: the pipe is no call: it is cut before the operators are joined" "e11 the pipe is no call")
           | otherwise => check False "e11 the programs have a section for main"
 
@@ -352,7 +352,7 @@ fn :: form after Trie String => String
 fn :: e12 => Int
       e12 =
         pg = program of pipe text
-        (main trie pg) ->
+        (program trie pg) ->
           | Some t =>
             got = ["x -> tagval", "x -> scaled", "x -> zero", "x -> title", "x -> f", "x -> fresh", "x -> hidden", "x -> ()", "x -> map f", "x -> Some"] map (w => form after t w)
             same text (str join got ", ") "into, into, bind zero, into, bind f, bind fresh, bind hidden, drop, into, into" "e12 a word after a pipe is called when a name of the scope takes a value before it (a function, an operator lacking words, a field), and bound when it is a local, a name of no operand, no name, or a name of a module the section does not see; `()` drops; more than one item is a call"
@@ -361,7 +361,7 @@ fn :: e12 => Int
 fn :: e13 => Int
       e13 =
         pg = program of pipe text
-        (main trie pg) ->
+        (program trie pg) ->
           | Some t => (same text (form after t "x ->\n        | 1 => 2\n        | otherwise => 3") "alternatives 2" "e13 options after a pipe, on the lines below, are matched against the value") + (same text (form after t "x ->\n        zero") "bind zero" "e13 a word alone on the line below a pipe is bound") + (same text (form after t "x ->\n        tagval") "into" "e13 a name on the line below a pipe is called")
           | Nothing => check False "e13 the program has a section for main"
 
@@ -374,12 +374,12 @@ fn :: block of String => [SExpr]
         | es => es
 
 fn :: statement word String Statement => String
-      statement word src (Binds p v) =  "binds " + (span text src p) + " to " + (span text src v)
-      statement word src (Gives e) =  "gives " + (span text src e)
-      statement word src (EndsInPipe before ps whole) =  "pipes " + (span text src before) + " into " + (pieces text src ps)
+      statement word src (Binds p v) =  "binds " + (text of span src p) + " to " + (text of span src v)
+      statement word src (Gives e) =  "gives " + (text of span src e)
+      statement word src (EndsInPipe before ps whole) =  "pipes " + (text of span src before) + " into " + (pieces text src ps)
 
-fn :: span text String SExpr => String
-      span text src e =  str slice src (span_from (sx_at e)) (span_to (sx_at e))
+fn :: text of span String SExpr => String
+      text of span src e =  str slice src (span_from (sx_at e)) (span_to (sx_at e))
 
 fn :: e14 => Int
       e14 =

@@ -53,10 +53,10 @@ fn :: found [(Maybe [String], String)] => String
       found files =  str join ((rule faults (read files files 1 [])) map (d => said d)) " | "
 
 fn :: said Diag => String
-      said d =  (diag_code d) + "@" + (int to str (span from (diag_span d))) + " " + (diag_text d)
+      said d =  (diag_code d) + "@" + (int to str (from span (diag_span d))) + " " + (diag_text d)
 
-fn :: span from Span => Int
-      span from (Span _ from _) =  from
+fn :: from span Span => Int
+      from span (Span _ from _) =  from
 
 fn :: placed String String => String
       placed root path =  (place under root path) ->

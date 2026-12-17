@@ -1,6 +1,6 @@
 -- @tests TS-COMP-062
 -- aspect: result, context
--- The graph of files of stage 3a (`load sources`, front/meaning/files) against the loader of the build
+-- The graph of world files of stage 3a (`load sources`, front/meaning/files) against the loader of the build
 -- (`load program`, front/meaning/modules), on the disk, for each file the command line names: the
 -- set of files each reads. Prints, per file, `same <path> <n>` with the number of files, or
 -- `differ <path>` with the files only one of them reads; then the diagnostics of stage 3a, each as

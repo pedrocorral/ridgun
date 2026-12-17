@@ -40,12 +40,13 @@ type Below = below_by: KeyMap Int Bool, below_count: Int
 -- smaller of the two, whatever the number of modules that declare one name (FR-COMP-047).
 type Ends = ends_by: KeyMap Int [Placed], ends_count: Int
 
--- The templates of a program: the nodes by number, node 0 the root, and the number the next node gets.
-type Templates = tpl_nodes: KeyMap Int TrieNode, tpl_next: Int
+-- The templates of a program: the nodes by number, node 0 the root, and the number the next node gets;
+-- the symbols of each name by its kind and its words (`named in`).
+type Templates = tpl_nodes: KeyMap Int TrieNode, tpl_next: Int, tpl_names: KeyMap String [Placed]
 
 -- The templates as a walk sees them: the symbols of the modules in `trie_seen` and no other, and how
--- many modules that is.
-type Trie = trie_templates: Templates, trie_seen: KeyMap Int Bool, trie_count: Int
+-- many modules that is; of those, the symbols a nearer tier hides are not seen (`trie_hidden`).
+type Trie = trie_templates: Templates, trie_seen: KeyMap Int Bool, trie_count: Int, trie_hidden: KeyMap Int Bool
 
 -- Where a reading ends: the node, and whether the symbols it reads there were entered by their
 -- subject form (then the first fill is the first operand of the template).
@@ -71,7 +72,7 @@ type Reading = end: TrieEnd, words: Int, fills: [Fill], next: Int, unwritten: In
 -- ── Making ────────────────────────────────────────────────────
 
 fn :: no templates => Templates
-      no templates =  Templates (key map put (key map put MapEmpty names root empty node) operators root empty node) 2
+      no templates =  Templates (key map put (key map put MapEmpty names root empty node) operators root empty node) 2 MapEmpty
 
 -- The two roots: the templates of names below the first, those of operators below the second
 -- (declare, `is operator template`). No reading of a name starts at the second, so a word operator
@@ -110,7 +111,29 @@ fn :: enter kind Templates Sym SymKind Sym [Slot] => Templates
       enter kind t _ _ _ [] =  t
       enter kind t s kind m slots =
         | is operator template slots => add from t operators root (Placed s kind m False) slots
-        | otherwise => enter forms t s kind m slots
+        | otherwise => named in (enter forms t s kind m slots) (Placed s kind m False) slots
+
+-- A name by its kind and its words, whatever holes its template has (ADR-0031 rule 4): types, fields
+-- and the other names are names of their own kinds (rule 5). The signs of operators are marks, no
+-- words of a name (04, reading one row, point 1).
+fn :: named in Templates Placed [Slot] => Templates
+      named in t p slots =
+        key = (name kind (placed_kind p)) + " " + (str join (slot words slots []) " ")
+        t with tpl_names = key map put (tpl_names t) key ([p] :: (key map get (tpl_names t) key []))
+
+fn :: name kind SymKind => String
+      name kind IsType =  "type"
+      name kind IsField =  "field"
+      name kind _ =  "value"
+
+-- The names more than one module declares, each the group of its symbols.
+fn :: shared names Templates => [[Placed]]
+      shared names t =  (key map pairs (tpl_names t)) fold (acc p => several modules acc p) []
+
+fn :: several modules [[Placed]] (String, [Placed]) => [[Placed]]
+      several modules acc (_, ps) =  (ps map (p => sym number (placed_module p))) ->
+        | (m:ms) and (list len (ms filter (x => x != m))) > 0 => [ps] :: acc
+        | otherwise => acc
 
 -- A template, and its subject form or its form with the words first when it has one. The form with
 -- the words first fills its holes in the order of the template, so it is entered as the plain one.
@@ -176,7 +199,7 @@ fn :: new edge Templates Int Slot => Templates
       new edge t n s =
         k = tpl_next t
         joined = joined edge (node of t n) s k
-        Templates (key map put (key map put (tpl_nodes t) n joined) k empty node) (k + 1)
+        Templates (key map put (key map put (tpl_nodes t) n joined) k empty node) (k + 1) (tpl_names t)
 
 fn :: joined edge TrieNode Slot Int => TrieNode
       joined edge node (Word w) k =  node with node_words = key map put (node_words node) w k
@@ -278,10 +301,20 @@ fn :: item place Item => String
       item place (Closed []) =  ""
       item place Value =  ""
 
--- Whether the scope sees a symbol at a node, of one form: it stops at the first.
+-- Whether the scope sees a symbol at a node, of one form: it stops at the first module seen; where
+-- the scope hides some names, a symbol of those modules that is not hidden.
 fn :: sees end Trie TrieEnd => Bool
       sees end t e =
         ends = form ends t e
+        | not (meets module ends t) => False
+        | otherwise => unhidden met ends t (trie_hidden t)
+
+fn :: unhidden met Ends Trie (KeyMap Int Bool) => Bool
+      unhidden met _ _ MapEmpty =  True
+      unhidden met ends t _ =  (list len (met ends ends t)) > 0
+
+fn :: meets module Ends Trie => Bool
+      meets module ends t =
         | (ends_count ends) <= (trie_count t) => any key in (ends_by ends) (trie_seen t)
         | otherwise => any key in (trie_seen t) (ends_by ends)
 
@@ -332,11 +365,19 @@ fn :: form ends Trie TrieEnd => Ends
       form ends t (TrieEnd n True) =  node_subject (node of (trie_templates t) n)
       form ends t (TrieEnd n False) =  node_plain (node of (trie_templates t) n)
 
--- The ends of the modules the scope sees: the smaller of the two maps walked, the other searched.
+-- The ends of the modules the scope sees but the hidden: the smaller of the two maps walked, the
+-- other searched.
 fn :: met ends Ends Trie => [Placed]
-      met ends ends t =
+      met ends ends t =  unhidden (modules met ends t) (trie_hidden t)
+
+fn :: modules met Ends Trie => [Placed]
+      modules met ends t =
         | (ends_count ends) <= (trie_count t) => list reverse ((key map pairs (ends_by ends)) fold (acc mp => seen of mp (trie_seen t) acc) [])
         | otherwise => list reverse ((key map pairs (trie_seen t)) fold (acc mp => ends of mp (ends_by ends) acc) [])
+
+fn :: unhidden [Placed] (KeyMap Int Bool) => [Placed]
+      unhidden ps MapEmpty =  ps
+      unhidden ps hidden =  ps filter (p => not (key map has hidden (sym number (placed_sym p))))
 
 -- The symbols put in front of the list, the last first, so that one reverse at the end keeps their order.
 fn :: put before [Placed] [Placed] => [Placed]

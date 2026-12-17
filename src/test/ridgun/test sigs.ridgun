@@ -1,6 +1,6 @@
 -- @tests TS-COMP-065
 -- aspect: result, neighbours, errors, targets
--- Stage 3d, the signatures (front/meaning/sigs), over the files of a world made of a map of paths
+-- Stage 3d, the signatures (front/meaning/sigs), over the world files of a world made of a map of paths
 -- to texts, through stages 3a to 3c (test scope.ridgun):
 --   result:     the parameters of a type of the registry as 3b writes them in its row, with and
 --               without parameters (e21);
@@ -74,8 +74,8 @@ fn :: read in [(String, String)] => Read
         sd = signatures of r (value s) (type templates r)
         Read r (value s) (value sd) ((diags loaded) :: (rows_diags r) :: (diags s) :: (diags sd))
 
-fn :: main source String => Read
-      main source text =  read in [("main.ridgun", text + "fn :: main => ()\n      main =  ()\n")]
+fn :: program source String => Read
+      program source text =  read in [("main.ridgun", text + "fn :: main => ()\n      main =  ()\n")]
 
 -- The signature of the first row whose template is `words`, a row of the sources before a row of
 -- the built-ins: `<template>: <sig>`, ` of <type>` for a part, ` member` for a member of a union.
@@ -123,8 +123,8 @@ fn :: param module Read String => Sym
         | otherwise => Sym 0
 
 -- The scope of the section of the first row of the sources whose template is `words`.
-fn :: scope of words Read String => Maybe Scope
-      scope of words rd words =  ((key map pairs (signed_rows (read_signed rd))) filter (p => (slots as text (sign_words (pair sign p))) == words and module of row (read_rows rd) (pair row p) != (Sym 0))) ->
+fn :: words scope of Read String => Maybe Scope
+      words scope of rd words =  ((key map pairs (signed_rows (read_signed rd))) filter (p => (slots as text (sign_words (pair sign p))) == words and module of row (read_rows rd) (pair row p) != (Sym 0))) ->
         | ((k, _):_) => (decl at (read_rows rd) (Sym k)) ->
           | Some d => key map find (read_scopes rd) (decl_section d)
           | Nothing => Nothing
@@ -144,19 +144,19 @@ fn :: says none Read String => Int
 
 fn :: e1 => Int
       e1 =
-        rd = main source "fn :: add Int to Int => Int\n      add a to b =  a + b\n"
+        rd = program source "fn :: add Int to Int => Int\n      add a to b =  a + b\n"
         (same text (sig line rd "add _ to _") "add _ to _: Int Int => Int" "words and types") + (says none rd "a plain signature")
 
 fn :: e2 => Int
       e2 =
-        rd = main source "fn :: tree of Maybe Int => Int\n      tree of m =  1\nfn :: pick Maybe Int Bool => Int\n      pick m b =  1\n"
+        rd = program source "fn :: tree of Maybe Int => Int\n      tree of m =  1\nfn :: pick Maybe Int Bool => Int\n      pick m b =  1\n"
         a = same text (sig line rd "tree of _") "tree of _: (Maybe Int) => Int" "a type takes the types after it as its arguments"
         b = same text (sig line rd "pick _ _") "pick _ _: (Maybe Int) Bool => Int" "types side by side cut by the parameters of their names"
         a + b + (says none rd "a type with its arguments")
 
 fn :: e3 => Int
       e3 =
-        rd = main source "fn :: split Int => Int Bool\n      split x =  (x, True)\nfn :: both [String String] (Int, Bool) => [Int]\n      both a b =  []\nfn :: ap (Int => Bool) Int => Bool\n      ap f x =  f x\n"
+        rd = program source "fn :: split Int => Int Bool\n      split x =  (x, True)\nfn :: both [String String] (Int, Bool) => [Int]\n      both a b =  []\nfn :: ap (Int => Bool) Int => Bool\n      ap f x =  f x\n"
         a = same text (sig line rd "split _") "split _: Int => (Int, Bool)" "several results are a tuple"
         b = same text (sig line rd "both _ _") "both _ _: ([] (String, String)) (Int, Bool) => [] Int" "a list of pairs, a tuple"
         c = same text (sig line rd "ap _ _") "ap _ _: (Int => Bool) Int => Bool" "a function type"
@@ -164,21 +164,21 @@ fn :: e3 => Int
 
 fn :: e4 => Int
       e4 =
-        rd = main source "fn :: swap A B => B A\n      swap a b =  (b, a)\nfn :: sum all Int... => Int\n      sum all xs =  0\n"
+        rd = program source "fn :: swap A B => B A\n      swap a b =  (b, a)\nfn :: sum all Int... => Int\n      sum all xs =  0\n"
         a = same text (sig line rd "swap _ _") "swap _ _: v0 v1 => (v1, v0)" "variables by their letter"
         b = same text (sig line rd "sum all _...") "sum all _...: Int... => Int" "a last parameter that takes the rest, a hole of kind Rest in the template"
         a + b + (says none rd "variables and the rest")
 
 fn :: e5 => Int
       e5 =
-        rd = main source "fn :: width Tensor[U8 * n] Byte => U32\n      width t b =  1\nfn :: note String => Unit\n      note s =  ()\n"
+        rd = program source "fn :: width Tensor[U8 * n] Byte => U32\n      width t b =  1\nfn :: note String => Unit\n      note s =  ()\n"
         a = same text (sig line rd "width _ _") "width _ _: Tensor[U8 * v0] Int => Int" "a tensor of bytes; the integer words are Int"
         b = same text (sig line rd "note _") "note _: String => ()" "Unit is ()"
         a + b + (says none rd "a tensor and the words of the registry")
 
 fn :: e6 => Int
       e6 =
-        rd = main source "type Box A = Box A | Empty\ntype Point = x: Int, y: Int\ntype Thing = String | Int | Pair Int Int\n"
+        rd = program source "type Box A = Box A | Empty\ntype Point = x: Int, y: Int\ntype Thing = String | Int | Pair Int Int\n"
         a = same text (sig line rd "Box _") "Box _: v0 => Box v0 of Box" "a constructor of a type with a parameter"
         b = same text (sig line rd "Empty") "Empty: => Box v0 of Box" "a constructor with no field"
         c = same text (sig line rd "x _") "x _: Point => Int of Point" "a field"
@@ -188,15 +188,15 @@ fn :: e6 => Int
 
 fn :: e7 => Int
       e7 =
-        rd = main source ""
+        rd = program source ""
         a = same text (sig line rd "str len _") "str len _: String => Int" "a built-in function by the registry"
         b = same text (sig line rd "Some _") "Some _: v0 => Maybe v0 of Maybe" "a built-in constructor by the registry"
         a + b + (says none rd "the built-ins")
 
 fn :: e8 => Int
       e8 =
-        rd = main source "fn :: tree of Maybe Int => Int\n      tree of m =  1\n"
-        s = scope of words rd "tree of _"
+        rd = program source "fn :: tree of Maybe Int => Int\n      tree of m =  1\n"
+        s = words scope of rd "tree of _"
         n = s ->
           | Some sc => list len ((readings (trie for (signed_templates (read_signed rd)) sc Nothing) [Bare "tree" False, Bare "of" False, Value]) filter (x => (next x) == 3))
           | Nothing => 0
@@ -206,7 +206,7 @@ fn :: e8 => Int
 
 fn :: e9 => Int
       e9 =
-        rd = main source "type Real = Real Int\nfn :: half Real => Int\n      half r =  1\n"
+        rd = program source "type Real = Real Int\nfn :: half Real => Int\n      half r =  1\n"
         a = same text (sig line rd "half _") "half _: Real => Int" "a type of the module over the built-in one"
         b = same text (sig line rd "Real _") "Real _: Int => Real of Real" "its constructor"
         c = check (param module rd "half _" != Sym 0) "the parameter of `half` is the type of the module, not the built-in"
@@ -219,43 +219,43 @@ fn :: e10 => Int
 
 fn :: e11 => Int
       e11 =
-        rd = main source "type Page A = items: [A], total: Int\n"
+        rd = program source "type Page A = items: [A], total: Int\n"
         (same text (sig line rd "items _") "items _: (Page v0) => [] v0 of Page" "a variable of the type in its field") + (says none rd "a field of a type with a parameter")
 
 -- ── errors ──────────────────────────────────────────────────
 
 fn :: e12 => Int
       e12 =
-        rd = main source "fn :: f Foo => Int\n      f x =  1\n"
+        rd = program source "fn :: f Foo => Int\n      f x =  1\n"
         (says rd "no type 'Foo' in the scope" "a name that is no type") + (same text (sig line rd "f _") "f _: ! => Int" "the type of a name not found is the error")
 
 fn :: e13 => Int
-      e13 =  says (main source "fn :: f nowhere.Shape => Int\n      f x =  1\n") "names no module: an alias of this section, or a module of the program" "a word in front of a type that names no module"
+      e13 =  says (program source "fn :: f nowhere.Shape => Int\n      f x =  1\n") "names no module: an alias of this section, or a module of the program" "a word in front of a type that names no module"
 
 fn :: e14 => Int
       e14 =
-        a = says (main source "type Pair A B = Two A B\nfn :: f Int => Pair Int\n      f x =  1\n") "takes 2 argument(s), and 1 type(s) follow it" "a type with fewer types after it than it takes"
-        b = says (main source "fn :: f (Maybe Maybe Int) => Int\n      f x =  1\n") "beside another type" "a type with parameters as an argument, and a type beside it"
-        c = says (main source "fn :: f Int => Maybe Int Int\n      f x =  (None, x)\n") "beside another type" "a type with its arguments beside another"
+        a = says (program source "type Pair A B = Two A B\nfn :: f Int => Pair Int\n      f x =  1\n") "takes 2 argument(s), and 1 type(s) follow it" "a type with fewer types after it than it takes"
+        b = says (program source "fn :: f (Maybe Maybe Int) => Int\n      f x =  1\n") "beside another type" "a type with parameters as an argument, and a type beside it"
+        c = says (program source "fn :: f Int => Maybe Int Int\n      f x =  (None, x)\n") "beside another type" "a type with its arguments beside another"
         a + b + c
 
 fn :: e15 => Int
       e15 =
-        a = says (main source "type Box A = Box B\n") "'B' is no parameter here" "a letter of a constructor that is no parameter of the type"
-        b = says (main source "type Cell = cell_v: A\n") "'A' is no parameter here" "a letter of a field that is no parameter of the type"
-        rd = main source "type Box A = Box A\nfn :: unbox (Box B) => B\n      unbox (Box x) =  x\n"
+        a = says (program source "type Box A = Box B\n") "'B' is no parameter here" "a letter of a constructor that is no parameter of the type"
+        b = says (program source "type Cell = cell_v: A\n") "'A' is no parameter here" "a letter of a field that is no parameter of the type"
+        rd = program source "type Box A = Box A\nfn :: unbox (Box B) => B\n      unbox (Box x) =  x\n"
         c = (same text (sig line rd "Box _") "Box _: v0 => Box v0 of Box" "a parameter of the type in its constructor") + (same text (sig line rd "unbox _") "unbox _: (Box v0) => v0" "a letter in a signature of a function is a new variable") + (says none rd "the letters of a type and of a function")
         a + b + c
 
 fn :: e16 => Int
-      e16 =  says (main source "fn :: f Int => Int\n      f 0 =  1\nfn :: f Bool => Int\n      f True =  2\n") "writes other types than the first" "a second signature of one function"
+      e16 =  says (program source "fn :: f Int => Int\n      f 0 =  1\nfn :: f Bool => Int\n      f True =  2\n") "writes other types than the first" "a second signature of one function"
 
 fn :: e17 => Int
-      e17 =  says (main source "fn :: f (Int...) => Int\n      f x =  1\n") "is the last parameter of a signature" "`T...` not last"
+      e17 =  says (program source "fn :: f (Int...) => Int\n      f x =  1\n") "is the last parameter of a signature" "`T...` not last"
 
 fn :: e18 => Int
       e18 =
-        rd = main source "type Box A = Box A\nfn :: two Box Int Int => Int\n      two b n =  1\nfn :: count Box => Int\n      count b =  1\nfn :: pair Box Int => Int\n      pair b n =  1\nfn :: give Int => Box\n      give n =  Box n\nfn :: listed [Maybe] => Int\n      listed xs =  1\nfn :: first of seq Int Int => Int\n      first of seq (s) =  1\n"
+        rd = program source "type Box A = Box A\nfn :: two Box Int Int => Int\n      two b n =  1\nfn :: count Box => Int\n      count b =  1\nfn :: pair Box Int => Int\n      pair b n =  1\nfn :: give Int => Box\n      give n =  Box n\nfn :: listed [Maybe] => Int\n      listed xs =  1\nfn :: first of seq Int Int => Int\n      first of seq (s) =  1\n"
         a = same text (sig line rd "two _ _") "two _ _: (Box Int) Int => Int" "more types than patterns: a type takes its arguments"
         b = same text (sig line rd "count _") "count _: (Box v0) => Int" "a type with a parameter alone, any value of it"
         c = same text (sig line rd "pair _ _") "pair _ _: (Box v0) Int => Int" "as many types as patterns: each alone"
@@ -266,24 +266,24 @@ fn :: e18 => Int
 
 fn :: e19 => Int
       e19 =
-        rd = main source "fn :: keep (Agent Int Int String) => Int\n      keep a =  1\nfn :: plain (Agent Int Int) => Int\n      plain a =  1\nfn :: started Int => Agent Int Int String\n      started n =  1\nfn :: asks Agent Int Int Int Int => Int\n      asks a i acc =  1\n"
+        rd = program source "fn :: keep (Agent Int Int String) => Int\n      keep a =  1\nfn :: plain (Agent Int Int) => Int\n      plain a =  1\nfn :: started Int => Agent Int Int String\n      started n =  1\nfn :: asks Agent Int Int Int Int => Int\n      asks a i acc =  1\n"
         a = same text (sig line rd "keep _") "keep _: (Agent Int Int String) => Int" "an agent with its state"
         b = same text (sig line rd "plain _") "plain _: (Agent Int Int) => Int" "an agent that says nothing of its state"
         c = same text (sig line rd "started _") "started _: Int => Agent Int Int String" "an agent with its state after `=>`"
         d = same text (sig line rd "asks _ _ _") "asks _ _ _: (Agent Int Int) Int Int => Int" "the state left out where the patterns want the types after it"
-        one = main source "fn :: one Agent Int Int Int => Int\n      one a =  1\nfn :: kept [Agent Int Int Int] => Int\n      kept a =  1\n"
+        one = program source "fn :: one Agent Int Int Int => Int\n      one a =  1\nfn :: kept [Agent Int Int Int] => Int\n      kept a =  1\n"
         e = same text (sig line one "one _ _") "one _ _: (Agent Int Int) Int => Int" "the state is written only where the agent is all of its type: beside other types it takes what it takes and what it gives"
         f = same text (sig line one "kept _") "kept _: ([] (Agent Int Int Int)) => Int" "the state written in brackets"
         a + b + c + d + e + f + (says none rd "the state of an agent")
 
 fn :: e20 => Int
       e20 =
-        rd = main source "module :: shapes\ntype Shape = Circle Int\nmodule :: main\nfn :: area shapes.Shape => Int\n      area s =  1\n"
+        rd = program source "module :: shapes\ntype Shape = Circle Int\nmodule :: main\nfn :: area shapes.Shape => Int\n      area s =  1\n"
         (same text (sig line rd "area _") "area _: Shape => Int" "a type of a module of the file the section does not import") + (says none rd "a module of the program by its word")
 
 fn :: e21 => Int
       e21 =
-        rd = main source "fn :: both (Result Int String) => Int\n      both r =  1\nfn :: os SysOs => Int\n      os s =  1\n"
+        rd = program source "fn :: both (Result Int String) => Int\n      both r =  1\nfn :: os SysOs => Int\n      os s =  1\n"
         r = read_rows rd
         a = same text (sig line rd "both _") "both _: (Result Int String) => Int" "a type of the registry takes the parameters its row writes"
         b = same text (sig line rd "os _") "os _: SysOs => Int" "a type of the registry with no parameter"
@@ -303,7 +303,7 @@ fn :: typed text (Maybe Typed) => String
 
 fn :: e22 => Int
       e22 =
-        rd = main source "fn :: one Int => Int\n      one x =  x\n"
+        rd = program source "fn :: one Int => Int\n      one x =  x\n"
         r = read_rows rd
         at = Span (File 0) 0 0
         o = callee head r at (CallOne (Sym 0))
@@ -324,10 +324,10 @@ fn :: e23 => Int
 
 fn :: e24 => Int
       e24 =
-        rd = main source "type Leaf = Leaf\nfn :: wide (Leaf Int) => Int\n      wide s =  1\n"
+        rd = program source "type Leaf = Leaf\nfn :: wide (Leaf Int) => Int\n      wide s =  1\n"
         a = same text (sig line rd "wide _") "wide _: (Leaf, Int) => Int" "a type of no parameter beside a type in parentheses is a tuple (FR-COMP-008 point 3)"
-        few = main source "fn :: few (Result Int) => Int\n      few s =  1\n"
-        many = main source "fn :: many (Result Int String Int) => Int\n      many s =  1\n"
+        few = program source "fn :: few (Result Int) => Int\n      few s =  1\n"
+        many = program source "fn :: many (Result Int String Int) => Int\n      many s =  1\n"
         b = says few "takes 2 argument(s), and 1 type(s) follow it" "a type of the registry with fewer types than it takes"
         c = says many "stands beside another type" "a type of the registry with its arguments beside one more type (FR-COMP-008 point 1)"
         a + b + c + (says none rd "a tuple in parentheses")
@@ -336,9 +336,9 @@ fn :: e24 => Int
 -- the program is plain, whatever its name.
 fn :: e27 => Int
       e27 =
-        rd = main source "fn :: g Tensor_GPU[Real * 4] => Int\n      g t =  1\n"
+        rd = program source "fn :: g Tensor_GPU[Real * 4] => Int\n      g t =  1\n"
         a = same text (sig line rd "g _") "g _: Tensor_GPU[Real * 4] => Int" "Tensor_GPU takes a shape by its row"
-        own = main source "type Grid = Grid [Int]\nfn :: h Grid[Int * 4] => Int\n      h t =  1\n"
+        own = program source "type Grid = Grid [Int]\nfn :: h Grid[Int * 4] => Int\n      h t =  1\n"
         b = same text (str join (said texts own) " / ") "'Grid' takes no shape: a tensor is written with `[`, `Tensor[U8 * 4]`" "a type of the program takes no shape"
         a + b + (says none rd "Tensor_GPU with a shape")
 
@@ -346,11 +346,11 @@ fn :: e27 => Int
 -- its declaration, then those of each expansion in the order written; a sum keeps its constructors.
 fn :: e28 => Int
       e28 =
-        rd = main source "type Cfg = host: String, port: Int\nexpand type Cfg = tls: Bool\nexpand type Cfg = conns: Int\ntype Shape = Dot | Box Int\nexpand type Shape = Ring Int Int\n"
+        rd = program source "type Cfg = host: String, port: Int\nexpand type Cfg = tls: Bool\nexpand type Cfg = conns: Int\ntype Shape = Dot | Box Int\nexpand type Shape = Ring Int Int\n"
         a = same text (sig line rd "Cfg _ _ _ _") "Cfg _ _ _ _: String Int Bool Int => Cfg of Cfg" "the constructor of a record takes the fields of each expansion after its own"
         b = same text (sig line rd "conns _") "conns _: Cfg => Int of Cfg" "a field an expansion adds reads the record"
         c = same text (sig line rd "Box _") "Box _: Int => Shape of Shape" "an expansion of a sum leaves the constructors it had"
-        kw = main source "type Bits = low: Int, xor: Int\n"
+        kw = program source "type Bits = low: Int, xor: Int\n"
         d = same text (str join (said texts kw) " / ") "'xor' is a keyword and names nothing: write another word for a field" "a field spelled with an operator is said, once"
         a + b + c + d + (says none rd "two expansions of a record")
 
@@ -358,11 +358,11 @@ fn :: e28 => Int
 -- keeps its order.
 fn :: e26 => Int
       e26 =
-        rd = main source "fn :: mix Int Bool by Real String Char => Int\n      mix a b by c d e =  0\n"
+        rd = program source "fn :: mix Int Bool by Real String Char => Int\n      mix a b by c d e =  0\n"
         a = same text (sig line rd "mix _ _ by _ _ _") "mix _ _ by _ _ _: Int Bool Real String Char => Int" "two runs, each in its order"
         ts = wide types 0 300 []
         ws = wide words 0 300 []
-        wide = main source "fn :: wide {str join ts " "} => Int\n      wide {str join ws " "} =  0\n"
+        wide = program source "fn :: wide {str join ts " "} => Int\n      wide {str join ws " "} =  0\n"
         b = same text (sig line wide "wide {str join (ts map (_ => "_")) " "}") "wide {str join (ts map (_ => "_")) " "}: {str join ts " "} => Int" "a run of 300 types in its order"
         a + b + (says none rd "two runs") + (says none wide "a long run")
 
@@ -380,9 +380,9 @@ fn :: wide words Int Int [String] => [String]
 
 fn :: e25 => Int
       e25 =
-        rd = main source "fn :: ranked Tensor[U8^2] Tensor[U8 * 0 * _ * n * n * 4] => Int\n      ranked a b =  1\n"
+        rd = program source "fn :: ranked Tensor[U8^2] Tensor[U8 * 0 * _ * n * n * 4] => Int\n      ranked a b =  1\n"
         a = same text (sig line rd "ranked _ _") "ranked _ _: Tensor[U8 * v0 * v1] Tensor[U8 * v2 * v3 * v4 * v4 * 4] => Int" "a rank is as many free sizes; `0` and `_` each a free size of its own; a name one variable wherever it is written; a number its size"
-        bad = main source "fn :: bad Tensor[U8 * (k + 1)] Tensor[U8^0] Tensor[U8^n] => Int\n      bad a b c =  1\n"
+        bad = program source "fn :: bad Tensor[U8 * (k + 1)] Tensor[U8^0] Tensor[U8^n] => Int\n      bad a b c =  1\n"
         b = same text (str join (said texts bad) " / ") "a size of a type is a number, `_` or a name (FR-COMP-010 point 1) / a rank is a number above 0: `Tensor[Byte^4]` (FR-COMP-010 point 1) / a rank is a number above 0: `Tensor[Byte^4]` (FR-COMP-010 point 1)" "a size that is no number nor name, and a rank that is no number above 0, each said at it"
         a + b + (says none rd "sizes and a rank in a signature")
 

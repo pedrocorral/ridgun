@@ -360,7 +360,7 @@ fn :: mark item Int (KeyMap Int String) Span => Out Item
 fn :: best reading [Reading] Item [Item] Trie Span (TrieEnd => String) => Out Lead
       best reading rs first later t at named =  (with filled (with words rs (most words rs 0))) ->
         | [] => no reading first later t at named
-        | (r:rest) => one reading r (rest filter (x => not (same reading x r))) at named
+        | (r:rest) => one reading r (rest filter (x => not (same reading ([first] :: later) t x r))) at named
 
 fn :: most words [Reading] Int => Int
       most words [] m =  m
@@ -401,8 +401,32 @@ fn :: unfilled words [Fill] Int Int Int => Int
         | covered fs p => unfilled words fs (p + 1) j n
         | otherwise => unfilled words fs (p + 1) j (n + 1)
 
-fn :: same reading Reading Reading => Bool
-      same reading a b =  (end a) == (end b) and (fills a) == (fills b) and (next a) == (next b)
+-- Two readings are one when they end on the same symbols and give them the same operands as written:
+-- a local that is a word of the name and an operand of it reads the same either way (`over over 3
+-- not x or glow`, a local `over`, the template `_ over _ not _ or glow`). A word or a local in a hole
+-- is compared by its spelling, any other operand by its place.
+fn :: same reading [Item] Trie Reading Reading => Bool
+      same reading items t a b =  (next a) == (next b) and (end syms t a) == (end syms t b) and (fills as written items (fills a)) == (fills as written items (fills b))
+
+fn :: end syms Trie Reading => [Sym]
+      end syms t r =  (seen ends t (end r)) map (p => placed_sym p)
+
+fn :: fills as written [Item] [Fill] => [Fill]
+      fills as written items fs =  fs map (f => fill as written items f)
+
+fn :: fill as written [Item] Fill => Fill
+      fill as written items (FillItem i) =  (list nth or items i Value) ->
+        | Bare w l => FillItem (first bare items w l 0)
+        | otherwise => FillItem i
+      fill as written _ f =  f
+
+-- The place of the first item that is the bare word w.
+fn :: first bare [Item] String Bool Int => Int
+      first bare ((Bare x m):rest) w l k =
+        | x == w and m == l => k
+        | otherwise => first bare rest w l (k + 1)
+      first bare (_:rest) w l k =  first bare rest w l (k + 1)
+      first bare [] _ _ k =  k
 
 fn :: one reading Reading [Reading] Span (TrieEnd => String) => Out Lead
       one reading r [] _ _ =  plain (ByName r)

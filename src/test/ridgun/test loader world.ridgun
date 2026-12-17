@@ -21,13 +21,13 @@ fn :: assert true Bool String => Int
         echo "[FAIL] {msg}"
         1
 
-fn :: files of [(String, String)] (KeyMap String String) => KeyMap String String
-      files of [] acc =  acc
-      files of ((p, t):rest) acc =  files of rest (key map put acc p t)
+fn :: world files of [(String, String)] (KeyMap String String) => KeyMap String String
+      world files of [] acc =  acc
+      world files of ((p, t):rest) acc =  world files of rest (key map put acc p t)
 
 fn :: world of [(String, String)] [(String, [String])] (Maybe String) => RgWorld
       world of fs ds build =
-        fm = files of fs MapEmpty
+        fm = world files of fs MapEmpty
         dm = folders of ds MapEmpty
         rg world (p => key map find fm p) (d => key map get dm d []) "/w" "/h" build
 
@@ -57,8 +57,8 @@ fn :: targets [RgFile] => [String]
 fn :: edge target RgEdge => String
       edge target (RgEdge _ _ t _ _) =  t
 
-fn :: main source => String
-      main source =  "import util\nfn :: main => ()\n      main =  echo (twice 2)\n"
+fn :: program source => String
+      program source =  "import util\nfn :: main => ()\n      main =  echo (twice 2)\n"
 
 fn :: util source => String
       util source =  "module :: util\nfn :: twice Int => Int\n      twice x =  x + x\n"
@@ -77,7 +77,7 @@ fn :: main => ()
 
 fn :: unit checks => ()
       unit checks =
-        w1 = world of [("/w/main.ridgun", main source), ("/w/util.ridgun", util source)] [] Nothing
+        w1 = world of [("/w/main.ridgun", program source), ("/w/util.ridgun", util source)] [] Nothing
         p1 = paths (load program w1 "/w/main.ridgun")
         e1 = assert true ((str join p1 ",") == "<module prelude>,/w/util.ridgun,/w/main.ridgun") "the prelude, the module, then the entry: {str join p1 ", "}"
         e2 = assert true ((list len (load program w1 "/w/none.ridgun")) == 0) "an entry the world does not have is no program"

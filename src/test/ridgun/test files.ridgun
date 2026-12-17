@@ -1,6 +1,6 @@
 -- @tests TS-COMP-062
 -- aspect: result, neighbours, errors, targets
--- The graph of files of stage 3a (front/meaning/files, `load sources`), in a world made of a map of paths
+-- The graph of world files of stage 3a (front/meaning/files, `load sources`), in a world made of a map of paths
 -- to texts (no file system): each check gives the files and says the paths read, in order, with
 -- their numbers, the imports of a file, or the diagnostics.
 --   result:     the prelude is file 0 and the entry file 1; the files an entry reaches, each once,
@@ -13,7 +13,7 @@
 --               with no header is one file; an import of a file of the project that the project
 --               does not have: a module a file of the project declares (a module line, or the stem
 --               of a file with none) is no file, even one two packages have; else the packages
---               answer it once the files of the project are read, and their files come after; an
+--               answer it once the world files of the project are read, and their files come after; an
 --               empty file is a file: it is read, and the search does not go on to a later
 --               candidate of that name; an empty build.ridgun makes a project;
 --   errors:     an import two packages have, at the import, also when the file of one is empty; a bundle that holds no file; a file

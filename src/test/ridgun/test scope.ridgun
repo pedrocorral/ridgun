@@ -1,7 +1,7 @@
 -- @tests TS-COMP-064
 -- aspect: result, neighbours, errors, targets
 -- Stage 3c, the trie of templates and the scopes (front/meaning/template, front/meaning/scope), over
--- the files of a world made of a map of paths to texts, through stage 3b (test declare.ridgun):
+-- the world files of a world made of a map of paths to texts, through stage 3b (test declare.ridgun):
 --   (the outlook of `export`: a cycle of exports, a module two imports offer, a module imported
 --   and offered, which keeps the nearer tier: e23, e24, e25)
 --   (ADR-0028 rule 2, a name led by the word of a module the section sees: an import, its own
@@ -75,8 +75,8 @@ fn :: read in [(String, String)] => Read
         Read r (value s) (signed_templates (value sd)) ((diags loaded) :: (rows_diags r) :: (diags s))
 
 -- The scope of the section a row of a function was declared in.
-fn :: scope of fn Read [Slot] => Maybe Scope
-      scope of fn rd words =  (first fn (read_rows rd) words 0) ->
+fn :: fn scope of Read [Slot] => Maybe Scope
+      fn scope of rd words =  (first fn (read_rows rd) words 0) ->
         | Some d => key map find (read_scopes rd) (decl_section d)
         | Nothing => Nothing
 
@@ -108,13 +108,13 @@ fn :: fill text Rows Trie Fill => String
 
 -- The readings of items in the scope of the section of a function.
 fn :: readings in Read [Slot] [Item] => [String]
-      readings in rd words items =  (scope of fn rd words) ->
+      readings in rd words items =  (fn scope of rd words) ->
         | Some s => (readings (trie for (read_templates rd) s Nothing) items) map (x => reading line (trie for (read_templates rd) s Nothing) (read_rows rd) x)
         | Nothing => ["no scope"]
 
 -- The declaration a reading of a whole row ends on, by the tiers.
 fn :: declared in Read [Slot] [Item] => [String]
-      declared in rd words items =  (scope of fn rd words) ->
+      declared in rd words items =  (fn scope of rd words) ->
         | Some s => (readings (trie for (read_templates rd) s Nothing) items) filter (x => (next x) == (list len items)) map (x => callee line rd s x)
         | Nothing => ["no scope"]
 
@@ -137,8 +137,8 @@ fn :: module text Rows Sym => String
         | Some d => slots as text (decl_words d)
         | Nothing => "?"
 
-fn :: diag texts [Diag] => [String]
-      diag texts ds =  ds map (d => diag_text d)
+fn :: told texts [Diag] => [String]
+      told texts ds =  ds map (d => diag_text d)
 
 fn :: spoken String => Item
       spoken x =  Bare x False
@@ -186,10 +186,10 @@ fn :: e11 => Int
 -- ── errors ──────────────────────────────────────────────────
 
 fn :: e12 => Int
-      e12 =  same (diag texts (read_diags (read in [("main.ridgun", "import nowhere\nfn :: main => ()\n      main =  ()\n")]))) ["'import nowhere' names no module: no file of that path and no module of that name in the project (ADR-0036 point 5)"] "e12 an import that names no module"
+      e12 =  same (told texts (read_diags (read in [("main.ridgun", "import nowhere\nfn :: main => ()\n      main =  ()\n")]))) ["'import nowhere' names no module: no file of that path and no module of that name in the project (ADR-0036 point 5)"] "e12 an import that names no module"
 
 fn :: e13 => Int
-      e13 =  same (diag texts (read_diags (read in [("main.ridgun", "import a\nfn :: main => ()\n      main =  ()\n"), ("a.ridgun", "module :: a\nexport b\nfn :: f Int => Int\n      f x =  x\n")]))) ["'export b' names no module this module imports: an export offers a module its module imports, written as in the import (FR-COMP-032 point 2)"] "e13 an export that names no import of its module"
+      e13 =  same (told texts (read_diags (read in [("main.ridgun", "import a\nfn :: main => ()\n      main =  ()\n"), ("a.ridgun", "module :: a\nexport b\nfn :: f Int => Int\n      f x =  x\n")]))) ["'export b' names no module this module imports: an export offers a module its module imports, written as in the import (FR-COMP-032 point 2)"] "e13 an export that names no import of its module"
 
 -- ── words and sections ──────────────────────────────────────
 
@@ -197,7 +197,7 @@ fn :: alias world => [(String, String)]
       alias world =  [("main.ridgun", "module :: shapes\nfn :: side Int => Int\n      side x =  x\nmodule :: maker\nimport shapes as s\nfn :: make => Int\n      make =  1\nmodule :: other\nimport shapes\nfn :: make two => Int\n      make two =  2\nmodule :: main\nfn :: main => ()\n      main =  ()\n")]
 
 fn :: word in Read [Slot] String => String
-      word in rd words x =  (scope of fn rd words) ->
+      word in rd words x =  (fn scope of rd words) ->
         | Some s => (module of word (read_rows rd) s [x]) -> | Some m => module text (read_rows rd) m | Nothing => "none"
         | Nothing => "no scope"
 
@@ -210,13 +210,13 @@ fn :: e17 => Int
       e17 =  same (declared in (read in [("main.ridgun", "import shapes\nmodule :: app\nfn :: f => Int\n      f =  1\nmodule :: main\nfn :: main => ()\n      main =  ()\n"), ("shapes.ridgun", "module :: shapes\nfn :: area Int => Int\n      area x =  x\n")]) [Word "f"] [spoken "area", Value]) ["area _ of shapes"] "e17 an import before the first module line holds in the section of a module"
 
 fn :: e18 => Int
-      e18 =  same (diag texts (read_diags (read in [("main.ridgun", "import nowhere\nmodule :: a\nfn :: f => Int\n      f =  1\nmodule :: main\nfn :: main => ()\n      main =  ()\n")]))) ["'import nowhere' names no module: no file of that path and no module of that name in the project (ADR-0036 point 5)"] "e18 an import before the first module line that names no module is said once"
+      e18 =  same (told texts (read_diags (read in [("main.ridgun", "import nowhere\nmodule :: a\nfn :: f => Int\n      f =  1\nmodule :: main\nfn :: main => ()\n      main =  ()\n")]))) ["'import nowhere' names no module: no file of that path and no module of that name in the project (ADR-0036 point 5)"] "e18 an import before the first module line that names no module is said once"
 
 -- ── growth ──────────────────────────────────────────────────
 
 -- The symbols the scope of a function sees for an operator, by its template.
 fn :: operators in Read [Slot] [Slot] => [String]
-      operators in rd words slots =  (scope of fn rd words) ->
+      operators in rd words slots =  (fn scope of rd words) ->
         | Some s => (operator ends (trie for (read_templates rd) s Nothing) slots) map (p => sym text (read_rows rd) (placed_sym p))
         | Nothing => ["no scope"]
 
@@ -249,7 +249,7 @@ fn :: many files Int Int [(String, String)] => [(String, String)]
         | otherwise => many files (k + 1) n ([("m{k}.ridgun", "module :: m{k}\nimport base\nexport base\nfn :: f{k} Int => Int\n      f{k} x =  x\n")] :: acc)
 
 fn :: entry readings Read => Int
-      entry readings rd =  (scope of fn rd [Word "main"]) ->
+      entry readings rd =  (fn scope of rd [Word "main"]) ->
         | Some s => list len ((readings (trie for (read_templates rd) s Nothing) [Bare "b" False, Value]) filter (x => (next x) == 2))
         | Nothing => 0
 
@@ -269,7 +269,7 @@ fn :: tag readings in Read (Int, Scope) => Int
       tag readings in rd (_, s) =  list len ((readings (trie for (read_templates rd) s Nothing) [Bare "tag" False, Value]) filter (x => (next x) == 2))
 
 fn :: seen count Read => Int
-      seen count rd =  (scope of fn rd [Word "main"]) ->
+      seen count rd =  (fn scope of rd [Word "main"]) ->
         | Some s => key map size (scope_seen s) 0
         | Nothing => 0
 
@@ -300,7 +300,7 @@ fn :: readings of last in Read (Int, Scope) => Int
       readings of last in rd (_, s) =  list len ((readings (trie for (read_templates rd) s Nothing) [Bare "last" False, Value]) filter (x => (next x) == 2))
 
 fn :: chain seen Read => Int
-      chain seen rd =  (scope of fn rd [Word "use1"]) ->
+      chain seen rd =  (fn scope of rd [Word "use1"]) ->
         | Some s => scope_count s
         | Nothing => 0
 
@@ -314,25 +314,25 @@ fn :: e25 => Int
       e25 =  same (declared in (read in [("main.ridgun", "import a\nimport b\nfn :: main => ()\n      main =  ()\n"), ("a.ridgun", "module :: a\nimport b\nimport d\nexport b\nexport d\n"), ("b.ridgun", "module :: b\nfn :: g Int => Int\n      g x =  x\n"), ("d.ridgun", "module :: d\nfn :: g Int => Int\n      g x =  x\n")]) [Word "main"] [spoken "g", Value]) ["g _ of b"] "e25 a module imported and offered keeps the nearer tier: an import over an export"
 
 fn :: e26 => Int
-      e26 =  same (diag texts (read_diags (read in [("main.ridgun", "import geo\nfn :: geo twice Int => Int\n      geo twice x =  x + x\nfn :: main => ()\n      main =  ()\n"), ("geo.ridgun", "module :: geo\nfn :: area Int => Int\n      area x =  x\n")]))) ["'geo twice _' starts with the name of the module 'geo', seen where it is declared: inside 'geo' call it 'twice _', and from outside 'geo …' (ADR-0028 rule 2)"] "e26 a function whose name starts with a module it imports is said"
+      e26 =  same (told texts (read_diags (read in [("main.ridgun", "import geo\nfn :: geo twice Int => Int\n      geo twice x =  x + x\nfn :: main => ()\n      main =  ()\n"), ("geo.ridgun", "module :: geo\nfn :: area Int => Int\n      area x =  x\n")]))) ["'geo twice _' starts with the name of the module 'geo', seen where it is declared: inside 'geo' call it 'twice _', and from outside 'geo …' (ADR-0028 rule 2)"] "e26 a function whose name starts with a module it imports is said"
 
 fn :: e27 => Int
-      e27 =  same (diag texts (read_diags (read in [("main.ridgun", "import geo\nfn :: main => ()\n      main =  ()\n"), ("geo.ridgun", "module :: geo\nfn :: geo area Int => Int\n      geo area x =  x\n")]))) ["'geo area _' starts with the name of the module 'geo', seen where it is declared: inside 'geo' call it 'area _', and from outside 'geo …' (ADR-0028 rule 2)"] "e27 a function whose name starts with its own module is said"
+      e27 =  same (told texts (read_diags (read in [("main.ridgun", "import geo\nfn :: main => ()\n      main =  ()\n"), ("geo.ridgun", "module :: geo\nfn :: geo area Int => Int\n      geo area x =  x\n")]))) ["'geo area _' starts with the name of the module 'geo', seen where it is declared: inside 'geo' call it 'area _', and from outside 'geo …' (ADR-0028 rule 2)"] "e27 a function whose name starts with its own module is said"
 
 fn :: e28 => Int
-      e28 =  same (diag texts (read_diags (read in [("main.ridgun", "import geo as shapes\nfn :: shapes area Int => Int\n      shapes area x =  x\nfn :: geo area Int => Int\n      geo area x =  x\nfn :: main => ()\n      main =  ()\n"), ("geo.ridgun", "module :: geo\nfn :: area Int => Int\n      area x =  x\n")]))) ["'shapes area _' starts with the name of the module 'shapes', seen where it is declared: inside 'shapes' call it 'area _', and from outside 'shapes …' (ADR-0028 rule 2)"] "e28 the alias is the word the section sees: a name led by the alias is said, one led by the module it renames is not"
+      e28 =  same (told texts (read_diags (read in [("main.ridgun", "import geo as shapes\nfn :: shapes area Int => Int\n      shapes area x =  x\nfn :: geo area Int => Int\n      geo area x =  x\nfn :: main => ()\n      main =  ()\n"), ("geo.ridgun", "module :: geo\nfn :: area Int => Int\n      area x =  x\n")]))) ["'shapes area _' starts with the name of the module 'shapes', seen where it is declared: inside 'shapes' call it 'area _', and from outside 'shapes …' (ADR-0028 rule 2)"] "e28 the alias is the word the section sees: a name led by the alias is said, one led by the module it renames is not"
 
 fn :: e29 => Int
-      e29 =  same (diag texts (read_diags (read in [("main.ridgun", "import geo\nop :: Int geo plus Int => Int\n      a geo plus b =  a + b\nfn :: main => ()\n      main =  ()\n"), ("geo.ridgun", "module :: geo\nfn :: area Int => Int\n      area x =  x\n")]))) ["'_ geo plus _' starts with the name of the module 'geo', seen where it is declared: inside 'geo' call it '_ plus _', and from outside 'geo …' (ADR-0028 rule 2)"] "e29 an operator whose name starts with a module after its first operand is said"
+      e29 =  same (told texts (read_diags (read in [("main.ridgun", "import geo\nop :: Int geo plus Int => Int\n      a geo plus b =  a + b\nfn :: main => ()\n      main =  ()\n"), ("geo.ridgun", "module :: geo\nfn :: area Int => Int\n      area x =  x\n")]))) ["'_ geo plus _' starts with the name of the module 'geo', seen where it is declared: inside 'geo' call it '_ plus _', and from outside 'geo …' (ADR-0028 rule 2)"] "e29 an operator whose name starts with a module after its first operand is said"
 
 fn :: e30 => Int
-      e30 =  same (diag texts (read_diags (read in [("main.ridgun", "fn :: geo area Int => Int\n      geo area x =  x\nfn :: area geo Int => Int\n      area geo x =  x\nfn :: main => ()\n      main =  ()\n"), ("geo.ridgun", "module :: geo\nfn :: area Int => Int\n      area x =  x\n")]))) [] "e30 a module the section does not import leads no name of it, and a module word after the first leads none"
+      e30 =  same (told texts (read_diags (read in [("main.ridgun", "fn :: geo area Int => Int\n      geo area x =  x\nfn :: area geo Int => Int\n      area geo x =  x\nfn :: main => ()\n      main =  ()\n"), ("geo.ridgun", "module :: geo\nfn :: area Int => Int\n      area x =  x\n")]))) [] "e30 a module the section does not import leads no name of it, and a module word after the first leads none"
 
 fn :: e31 => Int
-      e31 =  same (diag texts (read_diags (read in [("main.ridgun", "import geo\nfn :: geo Int => Int\n      geo x =  x\nfn :: main => ()\n      main =  ()\n"), ("geo.ridgun", "module :: geo\nfn :: area Int => Int\n      area x =  x\n")]))) [] "e31 a name that is the module word alone, with holes, is no name led by it: nothing is said"
+      e31 =  same (told texts (read_diags (read in [("main.ridgun", "import geo\nfn :: geo Int => Int\n      geo x =  x\nfn :: main => ()\n      main =  ()\n"), ("geo.ridgun", "module :: geo\nfn :: area Int => Int\n      area x =  x\n")]))) [] "e31 a name that is the module word alone, with holes, is no name led by it: nothing is said"
 
 fn :: e15 => Int
-      e15 =  same (diag texts (read_diags (read in [("main.ridgun", "import prelude\nfn :: main => ()\n      main =  ()\n")]))) [] "e15 `import prelude` names the prelude, in the last tier: nothing is said"
+      e15 =  same (told texts (read_diags (read in [("main.ridgun", "import prelude\nfn :: main => ()\n      main =  ()\n")]))) [] "e15 `import prelude` names the prelude, in the last tier: nothing is said"
 
 fn :: e16 => Int
       e16 =  same (declared in (read in [("main.ridgun", "import a\nfn :: main => ()\n      main =  ()\n"), ("a.ridgun", "module :: a\nimport b\nexport \"b\"\n"), ("b.ridgun", "module :: b\nfn :: h Int => Int\n      h x =  x\n")]) [Word "main"] [spoken "h", Value]) ["h _ of b"] "e16 an export written as a text is read as the path of an import"

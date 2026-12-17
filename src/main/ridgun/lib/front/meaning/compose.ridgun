@@ -53,7 +53,9 @@ fn :: read program Rows (KeyMap Int Scope) Signed => Out [NFn]
       read program r scopes sd =  (list type of r, form syms r) ->
         | (Some l, Some ts) =>
           tt = type templates r
-          (function rows r 0 []) each (f => read function r scopes sd tt l ts f) -> gather
+          groups = shared names (signed_templates sd)
+          tries = (key map pairs scopes) fold (acc p => section trie put acc (signed_templates sd) groups p) MapEmpty
+          (function rows r 0 []) each (f => read function r scopes tries sd tt l ts f) -> gather
         | (Nothing, _) => faults [ice "compose" (Span (File 0) 0 0) "the built-ins have no row of the type of lists"] []
         | (_, Nothing) => faults [ice "compose" (Span (File 0) 0 0) "the built-ins have no row a form of the grammar is built of"] []
 
@@ -86,15 +88,19 @@ fn :: written fn items Written => Maybe [SItem]
       written fn items (WrittenRow _) =  Nothing
       written fn items WrittenModule =  Nothing
 
+-- The trie of the names of each section, made once (`section trie`).
+fn :: section trie put (KeyMap Int Trie) Templates [[Placed]] (Int, Scope) => KeyMap Int Trie
+      section trie put acc t groups (n, s) =  key map put acc n (section trie t groups s)
+
 -- One function: its clauses read in the scope of its section against its template, its parameters
 -- at the places of their pieces in its signature, then its locals and nodes numbered.
-fn :: read function Rows (KeyMap Int Scope) Signed Templates Sym FormSyms FnRow => Out NFn
-      read function r scopes sd tt l ts (FnRow k d items) =  (key map find scopes (decl_section d)) ->
-        | Some sc =>
-          env = Env r (trie for (signed_templates sd) sc Nothing) sc no locals (rows_marks r) (Sight r tt sc l type registry) (clause vars (key map find (signed_rows sd) k)) ts
+fn :: read function Rows (KeyMap Int Scope) (KeyMap Int Trie) Signed Templates Sym FormSyms FnRow => Out NFn
+      read function r scopes tries sd tt l ts (FnRow k d items) =  (key map find scopes (decl_section d), key map find tries (decl_section d)) ->
+        | (Some sc, Some st) =>
+          env = Env r st sc no locals (rows_marks r) (Sight r tt sc l type registry) (clause vars (key map find (signed_rows sd) k)) ts
           tp = slots of row d (key map find (signed_rows sd) k)
           (clauses written items 0 (decl_span d) []) each (c => (read clause d tp (clause_row c) (clause_body c) env) give (a => DeclaredArm (clause_decl c) (clause_sig c) a)) -> gather -> then (arms => duplicates said (str join (slot words (decl_words d) []) " ") arms) -> give (arms => number locals (function of clauses (Sym k) (param places (key map find (signed_places sd) k)) (arms merged arms) (decl_span d)))
-        | Nothing => faults [ice "compose" (decl_span d) "a row of a function names a section with no scope"] (NFn (Sym k) [] (NExpr (decl_span d) 0 NError) 0 MapEmpty)
+        | otherwise => faults [ice "compose" (decl_span d) "a row of a function names a section with no scope"] (NFn (Sym k) [] (NExpr (decl_span d) 0 NError) 0 MapEmpty)
 
 -- The variables of the signature of a function, closed: a type written in a clause names those of
 -- its signature (ASSUMPTIONS A103); a function with no signature has none.
@@ -1447,7 +1453,8 @@ fn :: dotted unread Path Span => Diag
 -- Where a name written with dots is read: the longest run of its first pieces that names a module
 -- (ADR-0028 rules 7 and 9; any module of the program, as ASSUMPTIONS A73), in the trie of that
 -- module, else of the scope; then its last piece alone, or a type and a constructor of that type
--- (FR-COMP-045 point 7; ASSUMPTIONS A97).
+-- (FR-COMP-045 point 7; ASSUMPTIONS A97), read with the names a nearer tier hides: the type says
+-- which (`Timeout.Timeout` beside a `Timeout Int` of the program).
 fn :: path of [String] Env => Maybe Path
       path of (a:bs) env =  (module named by InProgram (Bare a False) (bs map (x => Bare x False)) env) ->
         | Some (m, ws) => path left (list drop ([a] :: bs) (list len ws)) (trie for (trie_templates (env_trie env)) (env_scope env) (Some m)) ws
@@ -1456,7 +1463,7 @@ fn :: path of [String] Env => Maybe Path
 
 fn :: path left [String] Trie [String] => Maybe Path
       path left (q:[]) t ws =  Some (Path (Lookup t AnyOwner) q ws)
-      path left (y:(q:[])) t ws =  Some (Path (Lookup t (OwnedBy y)) q ws)
+      path left (y:(q:[])) t ws =  Some (Path (Lookup (t with trie_hidden = MapEmpty) (OwnedBy y)) q ws)
       path left _ _ _ =  Nothing
 
 fn :: no dotted path [String] Span => Diag

@@ -103,12 +103,12 @@ fn :: program from String => Program
         sd = value (signatures of r (value sc) (type templates r))
         Program r (value sc) (signed_templates sd) (signed_rows sd) (signed_places sd) text
 
-fn :: main decl Rows Int => Maybe Decl
-      main decl r k =
+fn :: program decl Rows Int => Maybe Decl
+      program decl r k =
         | k >= (rows_next r) => Nothing
         | otherwise => (decl at r (Sym k)) ->
           | Some d and (decl_kind d) == IsFn and (decl_words d) == [Word "main"] and (decl_module d) != (Sym 0) => Some d
-          | otherwise => main decl r (k + 1)
+          | otherwise => program decl r (k + 1)
 
 -- The locals of the checks, each at a place of its own.
 fn :: local words => [String]
@@ -119,14 +119,14 @@ fn :: with locals [String] Int Locals => Locals
       with locals (w:ws) k ls =  with locals ws (k + 1) (bind local ls w k)
 
 fn :: env of Program => Maybe Env
-      env of pg =  (main decl (prog_rows pg) 0) ->
+      env of pg =  (program decl (prog_rows pg) 0) ->
         | Some d => env in pg (key map find (prog_scopes pg) (decl_section d))
         | Nothing => Nothing
 
 -- The Env of stage 4 for a clause of the probe: its locals, the sight of 3d for the section, no
 -- variable of a signature.
 fn :: env at Program Scope Locals => Env
-      env at pg sc ls =  Env (prog_rows pg) (trie for (prog_templates pg) sc Nothing) sc ls (rows_marks (prog_rows pg)) (test sight pg sc) (Vars MapEmpty 0 True []) (test texts pg)
+      env at pg sc ls =  Env (prog_rows pg) (section trie (prog_templates pg) (shared names (prog_templates pg)) sc) sc ls (rows_marks (prog_rows pg)) (test sight pg sc) (Vars MapEmpty 0 True []) (test texts pg)
 
 -- The rows a text with code is built of, as stage 4 finds them; row 0 for one missing, which the
 -- verifier says.
@@ -703,6 +703,23 @@ fn :: e43 => Int
         e = same text (probe functions (t + "fn :: big or agent like Int => Int\n      big or agent like x =  x\nfn :: probe Int => Int\n      probe n =  big or agent like n\n")) "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call big or agent like _ (var l1)^3)^2))^0" "e43 a name with `agent` inside reads the words around it"
         a + b + c + d + e
 
+-- A name of a farther tier whose words a nearer tier declares is not seen, whatever its template
+-- (ADR-0031 rule 1, ADR-0039 rule 7); written with its type it is read; in one tier two templates of
+-- the same words stay an ambiguity (04, reading one row, point 3). A function is the name where a
+-- field has its words (ADR-0031 rule 5). Two readings of one symbol with the same operands as
+-- written are one. A `|` line further right than a statement starts guards inside the block
+-- (FR-COMP-041 point 8).
+fn :: e46 => Int
+      e46 =
+        own = "type Status = Done | Timeout Int\n"
+        a = same text (probe diags (own + "fn :: probe Int => Status\n      probe n =  Timeout n\n")) "" "e46 a constructor of the program hides the built-in of its words"
+        b = same text (probe diags (own + "fn :: probe Int => Timeout\n      probe n =  Timeout.Timeout\n")) "" "e46 the built-in written with its type is read"
+        c = same text (probe diags "type Ea = Er Int | Okk\ntype Eb = Er Int Int\nfn :: probe Int => Eb\n      probe n =  Er n 2\n") "two names read these words with as many words: 'Er' and 'Er'; write the one meant with parentheses or with the word of its module" "e46 two templates of one tier stay an ambiguity"
+        d = same text (probe diags "type Pair = size: Int, name: String\nfn :: size Pair => Int\n      size (Pair n _) =  n * 10\nfn :: probe Pair => Int\n      probe p =  size p\n") "" "e46 a function is the name where a field has its words"
+        e = same text (probe diags "op :: Int over Int not Int or glow => Int\n      a over b not c or glow =  a + b + c\nfn :: probe Int => Int\n      probe over =  over over 3 not 4 or glow\n") "" "e46 a local that is a word and an operand gives one reading"
+        f = same text (probe diags "fn :: probe Int => String\n      probe n =  n ->\n        | 0 => \"z\"\n        | k =>\n          limit = 10\n            | k < limit => \"small\"\n            | otherwise => \"big\"\n") "" "e46 guards after a statement are inside its block"
+        a + b + c + d + e + f
+
 -- `out` is the operator `_ out` of the registry (docs/lang/spec.md): after a value it is that call; a
 -- declared name that ends with `out` is the longer (ADR-0031 rule 2).
 fn :: e45 => Int
@@ -896,6 +913,6 @@ fn :: main => ()
         | (_:"text":n:_) => echo (text of codes (str to int n))
         | (_:n:_) => echo (chain calls (str to int n))
         | otherwise =>
-          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45
+          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46
           | fails == 0 => echo "[PASS] test reader compose"
           | otherwise => echo "[FAIL] test reader compose: {fails}"
