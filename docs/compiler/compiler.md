@@ -704,13 +704,13 @@ A processor operation `f` (parser.ridgun) becomes two functions: `f_cpuportable`
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `idem names` | 190 | Gives the functions that have an idem marker, in program order: each function whose `fn role` is `RoleOf f PartIdemMarker` gives `f` (ADR-0046). | One walk. Comment: up to 1.0.66 each function asked the whole list for its marker. |
+| `idem names` | 160 | Gives the functions that have an idem marker, in program order: each function whose `fn role` is `RoleOf f PartIdemMarker` gives `f` (ADR-0046). | One walk. Comment: up to 1.0.66 each function asked the whole list for its marker. |
 | `idem body name` | 2558 | Gives the name of the body function from a variable or a call; "" otherwise. | |
 | `with idem units` | 5737 | Replaces each idem function by `name_idembody` and the `FIdemUnit` function; other functions stay. The idem functions are a map of the number of each by its name (`name places`). | One search of the map for each function, two for an idem function (`key map has`, `cpu op index`). Up to 1.1.50 `cpu index of` walked the names. Not a tail call. |
 | `info copies` | 5745 | When the fact is of a function of `ix`, adds the same fact for the part `part` of that function (`part name`, ADR-0046). Up to 1.1.68 a fact was a text and `info owner end` looked for the end of the name of its function among its bars | Replaces `idem info copies` and `cpu info copies` of 1.1.50, which tested each fact against each name of a list (ADR-0018 note of 1.1.51). |
 | `with idem infos` | 5751 | Copies the facts of the type checker about `f` for `f_idembody` (`info copies` with the part `PartIdemBody`) | Each bar of a fact is one search of the map of the idem functions. The result is in reverse order. |
-| `idem errors` | 177 | Gives the errors of the parameters of the idem functions, each held by its function (`TypeError name msg`). An argument of an idem function is compared by value: an agent or a function is not. | `cpu find fn` for each name: one search of the map of the functions (`cpu fn map`). |
-| `idem param errors` | 170 | Adds an error held by the function for each parameter type that holds a function type (`type has fun`) or names a type of another thread (`is thread type` of each name in it). |  |
+| `idem errors` | 147 | Gives the errors of the parameters of the idem functions, each held by its function (`TypeError name msg`). An argument of an idem function is compared by value: an agent or a function is not. | `cpu find fn` for each name: one search of the map of the functions (`cpu fn map`). |
+| `idem param errors` | 140 | Adds an error held by the function for each parameter type that holds a function type (`type has fun`) or names a type of another thread (`is thread type` of each name in it). |  |
 | `lower program to native` | 1795 | Entry point for a program: `lower kind to native LowerProgram`. Gives the native program and the faults of the compiler the lowering recorded; the driver adds those of `lowered faults` and stops on any. | |
 | `lower kind to native` | 1798 | The one pipeline of a program and of a shared library: finds the processor operations (`cpu operation names`) and goes on with `lower cpu program to native`; the kind goes down to `lower plain program to native`. | FINDINGS E7. |
 | `lower cpu program to native` | 1784 | With no processor operation: `lower idem program to native`. Else finds the units (`cpu unit names`), numbers them in a map (`name places`), replaces them (`with cpu units`), copies their facts (`with cpu infos`), and goes on with `lower idem program to native`. | Takes the kind (`RLowerKind`) and passes it on. |
@@ -762,8 +762,8 @@ The build drivers. They load a source file, tokenize, parse and type-check it, l
 | `program build errors` | 1756 | Gives what stops the build of a program that has no type errors: `fn defs build errors` of its functions, said by `build errors text` (typecheck), each at the place of the function that holds it (FINDINGS A146). | Comment: one place for these errors; the build of an executable, the build of a shared object and `ridgunc check` all ask here, so that `check` does not pass a program a build then refuses (FR-COMP-034 point 9). `say check built` (ridgunc/main.ridgun) calls this function; the two builds call `gen build errors` and `ops build errors`. |
 | `fn defs build errors` | 1748 | Finds the names of the processor operations (`cpu operation names`) and goes on with `ops build errors`. Gives the errors held by their functions. |  |
 | `ops build errors` | 1734 | Writes the code of the processor operations (`cpu program gen`) and gives `gen build errors` on it. | Writes the vector code of every operation to find its errors. Called by `fn defs build errors` and by `build native so after check`. |
-| `gen build errors in` | 201 | The work of `gen build errors`, with the functions by name (`fm`, `cpu fn map`) and the idem functions (`idems`, `idem names`): the errors of the variants (`cpu variant errors`, held by the variant) and those of `gen` (held by the function whose code was written), `[]` when the program has no operation; then the errors of the `idem ::` functions (`idem errors`). | Each question for a function by name is one search of the map. |
-| `gen build errors` | 211 | With the code of the operations already written (`gen`): gives the errors of the processor operations and of the `idem ::` functions, each held by its function (`gen build errors in`). A program with no processor operation and no idem function asks no function by name: it gives `[]` and the map of the functions is not made. | Comment: the build writes that code once and takes its errors from here and its text from `cpu gen ir`. A program with loops but no operation cannot exist (a loop must call an operation), so the early `[]` loses nothing. ADR-0018 note of 1.1.51: up to 1.1.50 each question walked the list of all the functions. |
+| `gen build errors in` | 171 | The work of `gen build errors`, with the functions by name (`fm`, `cpu fn map`) and the idem functions (`idems`, `idem names`): the errors of the variants (`cpu variant errors`, held by the variant) and those of `gen` (held by the function whose code was written), `[]` when the program has no operation; then the errors of the `idem ::` functions (`idem errors`). | Each question for a function by name is one search of the map. |
+| `gen build errors` | 181 | With the code of the operations already written (`gen`): gives the errors of the processor operations and of the `idem ::` functions, each held by its function (`gen build errors in`). A program with no processor operation and no idem function asks no function by name: it gives `[]` and the map of the functions is not made. | Comment: the build writes that code once and takes its errors from here and its text from `cpu gen ir`. A program with loops but no operation cannot exist (a loop must call an operation), so the early `[]` loses nothing. ADR-0018 note of 1.1.51: up to 1.1.50 each question walked the list of all the functions. |
 | `on target` | 1807 | Comment: `NSysOs` and `NSysArch` become the load of the constructor of the target's system and processor, once, before any back end (ADR-0032 rules 3 and 4). Up to 1.1.30 each back end read them at fixed places of the pool (`NLoadAdt0 -2 0`, `-1 0`), and Mach-O and PE rewrote the first with passes of their own; wasm32 answered `Linux` and `X86_64` (FINDINGS A77). | One pass over the instructions. |
 | `on target fns` | – | `on target fn` on each function, in order. | A direct call for each function, one reverse. |
 | `on target fn` | 1815 | `on target` on the instructions of one function; a function with no `sys os` and no `sys arch` (`asks the target`) keeps its instructions, with no copy. | Up to 1.1.68.27 two `map` with a closure (each function, each instruction) and a copy of every instruction: 1.1 s of the self-build (`--timings`, 2026-12-13); with direct calls and no copy where nothing changes it is the time of one walk. |
@@ -924,23 +924,23 @@ Finds the processor operations and their variants among the functions of the pro
 | `cpu fn map` | 1895 | Puts the functions of the program in a map by name: the first function of a name stays (`key map put first`), the one a walk of the list found. | Made once for the program (`cpu program gen`, `gen build errors`). ADR-0018 note of 1.1.51: up to 1.1.50 each question walked the list of all the functions. |
 | `cpu has fn` | 1908 | True when the map of the functions (`cpu fn map`) has this name. | One search. |
 | `cpu operation names` | 1738 | Gives the names of the processor operations, in program order: each function whose `fn role` is `RoleOf f PartCpuMarker` gives `f` (ADR-0046). | One walk of the functions. Appends at the end. |
-| `cpu index of` | 221 | Gives the position of a text in a list, counted from `i`; -1 when it is not there. | Walks the list. Asked only of lists the compiler bounds: the sets of features of a unit (at most 3) and the keys of its profiles (at most 8). |
-| `cpu op index` | 227 | Gives the number of an operation from the map of the numbers of the operations (`name places`); -1 when it is not there. | One search. Up to 1.1.50 `cpu index of` on the list of the operations. |
-| `cpu find fn` | 84 | Gives the function with this name from the map of the functions (`key map get`); an empty `FnDef "" [] "" []` when there is none. | One search. |
-| `cpu fn params` | 121 | Gives the parameter types of a function. |  |
+| `cpu index of` | 191 | Gives the position of a text in a list, counted from `i`; -1 when it is not there. | Walks the list. Asked only of lists the compiler bounds: the sets of features of a unit (at most 3) and the keys of its profiles (at most 8). |
+| `cpu op index` | 197 | Gives the number of an operation from the map of the numbers of the operations (`name places`); -1 when it is not there. | One search. Up to 1.1.50 `cpu index of` on the list of the operations. |
+| `cpu find fn` | 68 | Gives the function with this name from the map of the functions (`key map get`); an empty `FnDef "" [] "" []` when there is none. | One search. |
+| `cpu fn params` | 105 | Gives the parameter types of a function. |  |
 | `cpu fn ret` | 497 | Gives the result type of a function. |  |
 | `cpu variant total` | 1903 | Counts the variants of an operation: the largest k such that `v1` to `vk` exist. | One `cpu has fn` search for each variant. Called as a loop bound at each step of several walks. |
-| `cpu variant head` | 80 | Reads the first statement of a variant, the form `FCpuVariant proc feats by`, and gives the three values; `("", "", 0)` when the function has no such statement. | |
-| `cpu head proc` | 76 | Gives the processor of a head. | |
-| `cpu head by` | 87 | Gives the number of groups of a head. | |
-| `cpu variant by` | 91 | Gives the `by n` of variant k of an operation. | One `cpu find fn` search. The comment above it ("A variant this back end can use in a wrapper: for x86-64, one group at a time") does not describe what the code does. |
-| `cpu variant usable` | 360 | True when variant k is for "x64" and was made for one group or for `w` groups. | Two or three `cpu find fn` searches. |
-| `cpu variant feats` | 378 | Gives the features a variant needs, joined by ",": those of the instructions its body names, at its width. Comment: they are not written in the source. | Walks the whole body of the variant at each call. Called many times for each mask (see Profiles). |
-| `cpu body instrs` | 112 | Collects, each once, the instructions of the `FCpuInstr` forms in an expression. | Walks the whole expression through `expr kids`. |
-| `cpu body instrs list` | 94 | Applies `cpu body instrs` to each expression of a list. | |
-| `cpu body instrs stmts` | 105 | Applies `cpu body instrs` to the expressions of `StmtLet`, `StmtMut` and `StmtExpr` statements; skips other statements. | |
-| `cpu instr feats` | 372 | Collects, each once, the feature words of a list of instructions at a width. | |
-| `cpu feat words` | 365 | Splits "a,b" at the commas and adds each word once to the accumulator. | |
+| `cpu variant head` | 64 | Reads the first statement of a variant, the form `FCpuVariant proc feats by`, and gives the three values; `("", "", 0)` when the function has no such statement. | |
+| `cpu head proc` | 60 | Gives the processor of a head. | |
+| `cpu head by` | 71 | Gives the number of groups of a head. | |
+| `cpu variant by` | 75 | Gives the `by n` of variant k of an operation. | One `cpu find fn` search. The comment above it ("A variant this back end can use in a wrapper: for x86-64, one group at a time") does not describe what the code does. |
+| `cpu variant usable` | 330 | True when variant k is for "x64" and was made for one group or for `w` groups. | Two or three `cpu find fn` searches. |
+| `cpu variant feats` | 348 | Gives the features a variant needs, joined by ",": those of the instructions its body names, at its width. Comment: they are not written in the source. | Walks the whole body of the variant at each call. Called many times for each mask (see Profiles). |
+| `cpu body instrs` | 96 | Collects, each once, the instructions of the `FCpuInstr` forms in an expression. | Walks the whole expression through `expr kids`. |
+| `cpu body instrs list` | 78 | Applies `cpu body instrs` to each expression of a list. | |
+| `cpu body instrs stmts` | 89 | Applies `cpu body instrs` to the expressions of `StmtLet`, `StmtMut` and `StmtExpr` statements; skips other statements. | |
+| `cpu instr feats` | 342 | Collects, each once, the feature words of a list of instructions at a width. | |
+| `cpu feat words` | 335 | Splits "a,b" at the commas and adds each word once to the accumulator. | |
 
 ## The instructions a variant may name (ADR-0017, "As built") (lines 6059-6147)
 
@@ -948,15 +948,13 @@ A library writes the name the maker of the processor gives an instruction (`cpu 
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `cpu x64 base` | 40 | Maps an x64 instruction name to the LLVM name on one group of 128 bits: `aesenc`, `aesenclast`, `aesdec`, `aesdeclast`, `aesimc` (with the prefix `aesni.`), `sha256rnds2`, `sha256msg1`, `sha256msg2`, `pclmulqdq`. "" for a name that is not known. | |
-| `cpu x64 feat` | 53 | Gives the feature of the 128-bit instruction: "pclmul" for `pclmulqdq`, "aes" for names that start with "aes", "sha" for names that start with "sha256", else "". | |
-| `cpu x64 wide feat` | 61 | Gives the feature of the forms on 256 and 512 bits: "" for `aesimc`, "vpclmulqdq" for `pclmulqdq`, "vaes" for the other "aes" names, else "". | The sha256 instructions have no wide form. |
+| `cpu x64 feat` | 37 | Gives the feature of the 128-bit instruction: "pclmul" for `pclmulqdq`, "aes" for names that start with "aes", "sha" for names that start with "sha256", else "". | |
+| `cpu x64 wide feat` | 45 | Gives the feature of the forms on 256 and 512 bits: "" for `aesimc`, "vpclmulqdq" for `pclmulqdq`, "vaes" for the other "aes" names, else "". | The sha256 instructions have no wide form. |
 | `cpu x64 name` | 1034 | Gives the LLVM name for an operand of 128, 256 or 512 bits (the base name, or the base name plus ".256" or ".512"); "" when there is no such form. | |
-| `cpu x64 feats` | 69 | Gives the features a variant made for `by` groups needs for an instruction: by 1 the 128-bit feature; by 2 the wide feature plus ",avx2"; by 4 the wide feature plus ",avx512f"; else "". | `by 8` always gives "". |
-| `cpu arm64 base` | 126 | Maps an arm64 instruction name to its LLVM name (`aese`, `aesd`, `aesmc`, `aesimc`, `sha256h`, `sha256h2`, `sha256su0`, `sha256su1` with the prefix `crypto.`; `pmull` to `neon.pmull64`); "" for a name that is not known. Comment: the names are declared so that a library may write its variants; this back end does not run them yet. | Used only by `cpu variant check`. |
-| `cpu variant errors` | 163 | Gives the errors of the variants of every operation of a list, each held by its variant. |  |
-| `cpu variant errors of` | 154 | Checks each variant of one operation, from k on, with `cpu variant check`; its errors are held by the variant, `name_cpuvariant_v<k>`, which is declared at its clause. | Calls `cpu variant total` at each step and walks the body of each variant. |
-| `cpu variant check` | 138 | First, whatever the body names: a processor that is not "x64" or "arm64" gives the error "a variant is for x64 or arm64, not for '<arch>'"; a `by` that is not 1, 2 or 4 gives "a variant takes 1, 2 or 4 groups at once". Then for "x64": an error for each instruction that is not in the table, and for each one that has no form for `by` groups. For "arm64": an error for each instruction that is not in the table. | Appends at the end. Comment: up to 1.0.65 a variant without instructions passed with any processor name and any `by` (docs/compiler/FINDINGS.md, A6 and A7). |
+| `cpu x64 feats` | 53 | Gives the features a variant made for `by` groups needs for an instruction: by 1 the 128-bit feature; by 2 the wide feature plus ",avx2"; by 4 the wide feature plus ",avx512f"; else "". | `by 8` always gives "". |
+| `cpu variant errors` | 133 | Gives the errors of the variants of every operation of a list, each held by its variant. |  |
+| `cpu variant errors of` | 124 | Checks each variant of one operation, from k on, with `cpu variant check`; its errors are held by the variant, `name_cpuvariant_v<k>`, which is declared at its clause. | Calls `cpu variant total` at each step and walks the body of each variant. |
+| `cpu variant check` | 108 | First, whatever the body names: a processor that is not "x64" or "arm64" gives the error "a variant is for x64 or arm64, not for '<arch>'"; a `by` that is not 1, 2 or 4 gives "a variant takes 1, 2 or 4 groups at once". Then for "x64": an error for each instruction that is not in the table, and for each one that has no form for `by` groups. For "arm64": an error for each instruction that is not in the table. | Appends at the end. Comment: up to 1.0.65 a variant without instructions passed with any processor name and any `by` (docs/compiler/FINDINGS.md, A6 and A7). |
 
 ## Types (lines 6148-6235)
 
@@ -964,21 +962,21 @@ Reads the parameter and result types of an operation into `CpuTy` values and wri
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `cpu elem lg` | 278 | The size of an element as a power of two of bytes: `U8` (and `Byte`, which the module pass makes the packed byte, `decl elem word`) 0, `U16` 1, `U32` 2, `Int` 3 (`U64` and `Int` are one type, `TyInt`, since 1.1.68.19; up to 1.1.68 the text `Int` was not a 64-bit element here); any other -1. |  |
-| `cpu type of` | 287 | Reads a type: `Int` is `CtInt`; a tensor `Tensor[U32 * 4]` a group of 4; `Tensor[U8 * 11 * 16]` a table of rows of 16; `Tensor[U8 * 256]` a table (more than 64 elements in one size); anything else `CtBad`. | Up to 1.1.68 it cut the text `Tensor:E@dims` with `cpu find char`. |
-| `cpu tensor type` | 259 | From the element size and the sizes: `CtBad` for an unknown element; else `cpu tensor dims type`. |  |
-| `cpu tensor dims type` | 264 | The type of a tensor by its sizes: two sizes the table type of the second (`cpu table type`); one size a table when it is more than 64, a group when it is 1 to 64, `CtBad` below 1 or when it is not digits; three sizes or more `CtBad`. Up to 1.1.68 a text of three sizes was read after its first comma. |  |
-| `cpu table type` | 251 | Gives `CtTbl lg cols` when the column text is digits and 1 to 64; else `CtBad`. | |
-| `cpu all digits` | 244 | True when a text is not empty and holds digits only. | |
-| `cpu types of` | 292 | Reads each type of a list. |  |
-| `cpu result types` | 297 | Reads the result types: a tuple gives one for each part, any other type one. |  |
+| `cpu elem lg` | 248 | The size of an element as a power of two of bytes: `U8` (and `Byte`, which the module pass makes the packed byte, `decl elem word`) 0, `U16` 1, `U32` 2, `Int` 3 (`U64` and `Int` are one type, `TyInt`, since 1.1.68.19; up to 1.1.68 the text `Int` was not a 64-bit element here); any other -1. |  |
+| `cpu type of` | 257 | Reads a type: `Int` is `CtInt`; a tensor `Tensor[U32 * 4]` a group of 4; `Tensor[U8 * 11 * 16]` a table of rows of 16; `Tensor[U8 * 256]` a table (more than 64 elements in one size); anything else `CtBad`. | Up to 1.1.68 it cut the text `Tensor:E@dims` with `cpu find char`. |
+| `cpu tensor type` | 229 | From the element size and the sizes: `CtBad` for an unknown element; else `cpu tensor dims type`. |  |
+| `cpu tensor dims type` | 234 | The type of a tensor by its sizes: two sizes the table type of the second (`cpu table type`); one size a table when it is more than 64, a group when it is 1 to 64, `CtBad` below 1 or when it is not digits; three sizes or more `CtBad`. Up to 1.1.68 a text of three sizes was read after its first comma. |  |
+| `cpu table type` | 221 | Gives `CtTbl lg cols` when the column text is digits and 1 to 64; else `CtBad`. | |
+| `cpu all digits` | 214 | True when a text is not empty and holds digits only. | |
+| `cpu types of` | 262 | Reads each type of a list. |  |
+| `cpu result types` | 267 | Reads the result types: a tuple gives one for each part, any other type one. |  |
 | `cpu last is int` | 1683 | True when the last of a list of types is `Int`. |  |
 | `cpu bits` | 508 | Gives the text of `8 shl lg` (8, 16, 32, 64). | |
 | `cpu vec ty` | 511 | Writes the vector type `<n x i<bits>>`. | |
 | `cpu ir ty` | 514 | Writes the IR type of a `CpuTy`: the vector type for a group, `ptr` for a table, `i64` for a number and for `CtBad`. | |
 | `cpu ret ty` | 524 | Writes the return type: the type itself for one result, `{ t1, t2 }` for several. | |
 | `cpu ir tys` | 520 | Writes the IR type of each `CpuTy` of a list. | Not a tail call. |
-| `cpu any bad` | 306 | True when a list of types holds `CtBad`. | |
+| `cpu any bad` | 276 | True when a list of types holds `CtBad`. | |
 | `cpu all groups` | 503 | True when every type of a list is a group (`CtGrp`). | Comment: the result of an operation is a group or several groups (docs/compiler/FINDINGS.md, A8). |
 
 ## The text being written (lines 6236-6264)
@@ -987,11 +985,11 @@ The state of the generator (`CpuGen`): the code text, the counter of the `%c<n>`
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `cpu gen new` | 218 | Gives an empty state: no code, counter 0, no errors, no declarations. | |
-| `cg fresh` | 338 | Gives the state with an empty text and the same counters, errors and declarations: the start of a piece that is written apart. | |
+| `cpu gen new` | 188 | Gives an empty state: no code, counter 0, no errors, no declarations. | |
+| `cg fresh` | 308 | Gives the state with an empty text and the same counters, errors and declarations: the start of a piece that is written apart. | |
 | `cg after` | 1461 | Gives the text of `st` followed by the text of the piece, with the counters, errors and declarations of the piece. | |
 | `cg line` | 453 | Adds one line of text and a newline to the code. | Builds a new text from the whole code so far by `+` at each line. |
-| `cg err` | 406 | Adds an error at the end of the errors, held by nothing yet (`HeldByNone`; up to 1.1.68 the holder `""`): `hold gen errors` (`held by`) gives it the function `cpu operation fn` or `cpu unit ir` wrote | Appends at the end. |
+| `cg err` | 376 | Adds an error at the end of the errors, held by nothing yet (`HeldByNone`; up to 1.1.68 the holder `""`): `hold gen errors` (`held by`) gives it the function `cpu operation fn` or `cpu unit ir` wrote | Appends at the end. |
 | `cg decl` | 613 | Adds a declaration line unless the list already holds it. | Walks the declarations at each call. Appends at the end. |
 | `cg top` | 580 | Gives `%c<n>`: the name the next `cg def` defines. | |
 | `cg def` | 457 | Adds the line `  %c<n> = <rhs>` and adds 1 to the counter. The name is `cg top` of the state before. | Builds a new text from the whole code so far by `+`. |
@@ -1134,8 +1132,8 @@ Writes the body of one operation as an internal LLVM function for one profile.
 |---|---|---|---|
 | `cpu sel of`, `cpu choice variant` | 482 | Gives the variant chosen for the operation of number i (one search of the selection, `key map find`); 0, the portable definition, when the unit chose none for it (`Nothing`). | Up to 1.1.68.56 the search was given a made-up choice `CpuChoice "" 0` to give for a missing key (01 rule 5). |
 | `cpu body fn` | 489 | Gives the function of the program that holds the body for this profile: the portable definition when the selection is 0, else the chosen variant. | Calls `cpu op index` and `cpu sel of` twice. |
-| `cpu pat names` | 301 | Gives the name of each variable pattern; "" for a pattern that is not a variable. | Appends at the end. |
-| `cpu fn body` | 117 | Gives the body of a function of one clause without guards; `EUnit` for any other shape. | |
+| `cpu pat names` | 271 | Gives the name of each variable pattern; "" for a pattern that is not a variable. | Appends at the end. |
+| `cpu fn body` | 101 | Gives the body of a function of one clause without guards; `EUnit` for any other shape. | |
 | `cpu param val` | 1168 | Makes the value of a parameter from its type and its IR name. | |
 | `cpu param binds` | 1176 | Binds each parameter name to its value with the IR name `%a<i>`. `g` is the width the operation is written at: above 1 a number parameter is bound as a number for each row (`CvLanes %a<i> g`). | Comment: so that a loop may give it the row it is at (`ctr + at`). |
 | `cpu param texts` | 536 | Writes each parameter as `<ty> %a<i>`; at a width above 1 a number parameter is `<g x i64> %a<i>`. | Appends at the end. |
@@ -1153,11 +1151,11 @@ Finds every operation an operation reaches through the calls in its bodies.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `cpu add unique` | 100 | Adds a text at the end of a list unless the list holds it. | Walks the list. Appends at the end. Used for the instructions of a body and the feature words: lists the table of the instructions bounds, so they stay lists (ADR-0018 note of 1.1.51). |
-| `cpu calls in` | 238 | Collects the names of the processor operations an expression calls, in the order of the calls, at any depth (`expr kids`: forms, operators, indexes, lists, blocks; FINDINGS A170). A name may come more than once; `cpu reach` takes each once. The operations are a map of their numbers (`name places`): one search for each call. Up to 1.1.50 `cpu index of` walked the names of the operations, and `cpu add unique` the names found. | Up to 1.1.61 it looked only inside calls, tuples and blocks (FINDINGS A170). |
-| `cpu calls in list` | 232 | Applies `cpu calls in` to each expression of a list. | |
-| `cpu calls of` | 346 | Collects the calls of every body of an operation: the portable one (k = 0) and each variant. | Calls `cpu variant total` at each step. |
-| `cpu reach` | 353 | Gives an operation and all it reaches, the operation first. The names seen so far are a list (the order) and a set (`seen_set`). | A worklist with appends at the end of both lists. One search of the set for each name. Up to 1.1.50 `list contains` walked `seen`. |
+| `cpu add unique` | 84 | Adds a text at the end of a list unless the list holds it. | Walks the list. Appends at the end. Used for the instructions of a body and the feature words: lists the table of the instructions bounds, so they stay lists (ADR-0018 note of 1.1.51). |
+| `cpu calls in` | 208 | Collects the names of the processor operations an expression calls, in the order of the calls, at any depth (`expr kids`: forms, operators, indexes, lists, blocks; FINDINGS A170). A name may come more than once; `cpu reach` takes each once. The operations are a map of their numbers (`name places`): one search for each call. Up to 1.1.50 `cpu index of` walked the names of the operations, and `cpu add unique` the names found. | Up to 1.1.61 it looked only inside calls, tuples and blocks (FINDINGS A170). |
+| `cpu calls in list` | 202 | Applies `cpu calls in` to each expression of a list. | |
+| `cpu calls of` | 316 | Collects the calls of every body of an operation: the portable one (k = 0) and each variant. | Calls `cpu variant total` at each step. |
+| `cpu reach` | 323 | Gives an operation and all it reaches, the operation first. The names seen so far are a list (the order) and a set (`seen_set`). | A worklist with appends at the end of both lists. One search of the set for each name. Up to 1.1.50 `list contains` walked `seen`. |
 
 ## Profiles (lines 6822-6876)
 
@@ -1170,9 +1168,9 @@ A profile is a choice of one variant (or the portable definition) for each opera
 | `cpu mask has` | 422 | True when bit i of the mask is set. | With i of -1 (a feature text that is not in the sets) the shift count is negative; the code does not guard it. |
 | `cpu choose` | 428 | Gives the first usable variant of an operation whose feature set the mask has; 0 for none. | Walks the body of each usable variant (`cpu variant feats`) at each call. |
 | `cpu selection`, `cpu chosen` | 436 | Gives the variant of each operation the unit reaches for a mask, by the number of the operation (`opix`); an operation that keeps its portable definition (0) is not put in. Comment: a choice for every operation of the program would make each unit cost the size of the program. | One `cpu choose` and one insertion for each reached operation. |
-| `cpu profile key` | 447 | Gives the key of a profile: the selection for one group at a time, "\|", the selection at width w. | Two `cpu selection` walks at each call. |
-| `cpu sel key` | 419 | Writes a selection as "i:k." for each operation it holds, in the order of their numbers. | |
-| `cpu sel feats` | 475 | Gives the features a selection needs, as LLVM writes them ("+aes"), each once. | Walks the body of each chosen variant. |
+| `cpu profile key` | 417 | Gives the key of a profile: the selection for one group at a time, "\|", the selection at width w. | Two `cpu selection` walks at each call. |
+| `cpu sel key` | 389 | Writes a selection as "i:k." for each operation it holds, in the order of their numbers. | |
+| `cpu sel feats` | 445 | Gives the features a selection needs, as LLVM writes them ("+aes"), each once. | Walks the body of each chosen variant. |
 | `cpu plus words` | 445 | Splits "a,b" at the commas, puts "+" before each word and adds it once; skips a space at the start of a word. | |
 
 ## The unit of an operation: wrappers and the choice (lines 6877-7014)
@@ -1186,7 +1184,7 @@ A unit is an operation, or a loop over rows, that the compiled program can call.
 | `cpu profile keys` | 1573 | Gives the distinct profile keys, in the order of the masks that give them. | One `cpu profile key` for each mask. |
 | `cpu profile of masks` | 1579 | Gives, for each mask, the number of its profile. | One `cpu profile key` for each mask. Appends at the end. |
 | `cpu unit profiles` | 1470 | For each mask whose profile is new: writes the functions of the reached operations at width 1, the same at the wide width when the profile has one, and the wrapper. The tag of the names is `__rg_cpu_u<idx>_p<pid>`. | `cpu profile key` is computed up to twice for each mask, and both selections again. Each profile is written in a text of its own (`cg fresh`) and joined after (`cg after`). |
-| `cpu profile width` | 470 | Gives w when the selection chooses a variant for some operation; 1 when it holds none (every operation runs its portable definition). Comment: such a profile gains nothing from wide turns. | |
+| `cpu profile width` | 440 | Gives w when the selection chooses a variant for some operation; 1 when it holds none (every operation runs its portable definition). Comment: such a profile gains nothing from wide turns. | |
 | `cpu wide operation fns` | 1215 | Writes the functions of the reached operations at the wide width; nothing when the width is 1. | |
 | `cpu unit wrapper` | 1455 | Writes the wrapper of an operation (`cpu wrapper`) or of a loop (`cpu loop wrapper`). | |
 | `cpu operation fns` | 1211 | Writes the function of each operation of a list. | |
@@ -1225,14 +1223,14 @@ A function that repeats itself with a count is one loop when its step is group c
 |---|---|---|---|
 | `cpu loop guard count` | 1678 | For a function of one clause with exactly the two guards `k <= 0` and `True`: gives the name `k`. "" for any other shape. | |
 | `cpu loop base` | 1428 | Gives the expression of the first guard (the result); `EUnit` for another shape. | |
-| `cpu loop step` | 324 | Gives the expression of the second guard (the step); `EUnit` for another shape. | |
-| `cpu loop pats` | 311 | Gives the parameter names of the one clause; `[]` for another shape. | |
-| `cpu loop stmts` | 329 | Gives the statements of the step without the call that repeats. | Appends at the end. A step that is not a block (only the call) gives `[]`. |
-| `cpu loop next` | 316 | Gives the arguments of the call that repeats; `[]` when the step does not end in a call of the function. | |
+| `cpu loop step` | 294 | Gives the expression of the second guard (the step); `EUnit` for another shape. | |
+| `cpu loop pats` | 281 | Gives the parameter names of the one clause; `[]` for another shape. | |
+| `cpu loop stmts` | 299 | Gives the statements of the step without the call that repeats. | Appends at the end. A step that is not a block (only the call) gives `[]`. |
+| `cpu loop next` | 286 | Gives the arguments of the call that repeats; `[]` when the step does not end in a call of the function. | |
 | `cpu last str` | 1689 | Gives the last text of a list; "" for an empty list. | |
 | `cpu last expr` | 1698 | Gives the last expression of a list; `EUnit` for an empty list. | |
 | `cpu counts down` | 1694 | True when an expression is `k - 1` for the name k. | |
-| `cpu loop calls` | 334 | Gives the processor operations the statements of a step and the next values call. | |
+| `cpu loop calls` | 304 | Gives the processor operations the statements of a step and the next values call. | |
 | `cpu is loop` | 1713 | True when a function has the guard shape, is not an operation, is not a variant nor the marker of an operation (`is cpu part`, ADR-0046) and `cpu loop shape` is True. | Computes `cpu loop guard count` twice. |
 | `cpu loop shape` | 1703 | True when: every parameter has a name; the last one is the count and its type is "Int"; no parameter or result type is bad; the call that repeats gives one value for each parameter and the last is `k - 1`; and the step calls at least one processor operation. | Computes `cpu loop step` and `cpu loop next` three times each. |
 | `cpu loop names` | 1717 | Gives the names of the functions that are loops, in program order. | Appends at the end. One `cpu is loop` for each function of the program. |
@@ -1247,8 +1245,8 @@ A loop takes g rows a turn while g or more are left, and then one at a time, whe
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `cpu loop moves` | 401 | Gives how each parameter moves at each turn: 0 stays, 1 one more, -1 the count, 99 anything else. | Appends at the end. |
-| `cpu loop move` | 382 | Gives the move of one parameter from its next value: the same name is 0, `p + 1` is 1, `p - 1` at the last position is -1, the rest 99. | |
+| `cpu loop moves` | 371 | Gives how each parameter moves at each turn: 0 stays, 1 one more, -1 the count, 99 anything else. | Appends at the end. |
+| `cpu loop move` | 352 | Gives the move of one parameter from its next value: the same name is 0, `p + 1` is 1, `p - 1` at the last position is -1, the rest 99. | |
 | `cpu loop can widen` | 1613 | True when `cpu wide moves fit` holds for the parameter types and their moves. | |
 | `cpu wide moves fit` | 1607 | True when every group parameter stays (move 0) and no other parameter has the move 99; False when the two lists have different lengths. | Comment: a group that goes round (the state of a hash) needs the row before it. Up to 1.0.83 a loop with any group parameter went one row at a time. |
 | `cpu largest by` | 1624 | Gives the largest `by n` among the x64 variants of a list of operations, starting from `best`. | |
@@ -1278,7 +1276,7 @@ The entry points: the IR text and the errors of the processor operations of a pr
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
 | `cpu all units` | 1661 | Writes each unit with `cpu unit ir`, each in a text of its own (`cpu all units next`); at the end joins the texts of `parts` once. | Comment: a line added to a text that has two holders copies the text, so one text for the whole program cost the square of its length. |
-| `cpu all units next` | 341 | Keeps the text of the unit just written in `parts` and goes on with `cpu all units` for the next unit, with an empty text (`cg fresh`). | `parts :: [text]`. |
+| `cpu all units next` | 311 | Keeps the text of the unit just written in `parts` and goes on with `cpu all units` for the next unit, with an empty text (`cg fresh`). | `parts :: [text]`. |
 | `cpu program gen` | 1730 | Gives the code of every unit of the program (`cpu program gen units` with the functions by name, `cpu fn map`, the number of each operation, `name places`, and `cpu unit names`); a new empty state when the program has no operation. | Called once for a build of an executable (`build native target after check`); its result gives the errors (`gen build errors`) and the text (`cpu gen ir`). `ops build errors` calls it for the errors only (the path of a shared library, and `ridgunc check`). |
 | `cpu program gen units` | 1666 | Writes all the units from a new state (`cpu all units` from 0, with no part, and the number of operations). | |
 | `cpu gen ir` | 1889 | Gives the LLVM IR of the processor operations of a program from what `cpu program gen` gave (`cpu units text`); "" when the program has no operation. | |
@@ -1295,8 +1293,8 @@ The checks of `arch ::` and `idem ::`, the errors of writing the code of the pro
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `hold gen errors` | 411 | The errors not yet held by a function are held by `h`. | One walk of the errors, which are few. |
-| `held by` | 414 | An error held by no function (`""`) is held by `h`; any other stays. Up to 1.1.62 it had a second clause `held by _ e = e` after the one that took every value, never reached (FINDINGS A174, found by FR-COMP-046 point 5). |  |
+| `hold gen errors` | 381 | The errors not yet held by a function are held by `h`. | One walk of the errors, which are few. |
+| `held by` | 384 | An error held by no function (`""`) is held by `h`; any other stays. Up to 1.1.62 it had a second clause `held by _ e = e` after the one that took every value, never reached (FINDINGS A174, found by FR-COMP-046 point 5). |  |
 | `cpu fn def name` | 1208 | The name of a function definition. |  |
 | `net on wasm message` | 1858 | The text of a `net` call on wasm32: the built-in and the target. The function is the holder of the error (up to 1.1.47 the text named it, `(in the function '__rg_lambda_0')` for a lambda). |  |
 | `net calls in code` | 1861 | The texts of the `net` calls of one lowered function, each once (`add new error`). | One walk of the code. |

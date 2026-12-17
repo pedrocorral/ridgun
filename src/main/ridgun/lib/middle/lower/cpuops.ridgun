@@ -31,24 +31,8 @@ import front.meaning.modules
 module :: cpuops
 
 -- ── The instructions a variant may name (ADR-0017, "As built") ──
--- A library writes the name the maker of the processor gives an instruction (`cpu aesenc`). This
--- table says, for each one, the name the code generator has for it and the feature the processor
--- must have. It holds no algorithm: only that the instruction exists. An instruction that is
--- not here is added here.
---
--- x64, on one group of 128 bits: the name of the code generator ("" for a name that is not known).
-fn :: cpu x64 base String => String
-      cpu x64 base "aesenc" =  "aesni.aesenc"
-      cpu x64 base "aesenclast" =  "aesni.aesenclast"
-      cpu x64 base "aesdec" =  "aesni.aesdec"
-      cpu x64 base "aesdeclast" =  "aesni.aesdeclast"
-      cpu x64 base "aesimc" =  "aesni.aesimc"
-      cpu x64 base "sha256rnds2" =  "sha256rnds2"
-      cpu x64 base "sha256msg1" =  "sha256msg1"
-      cpu x64 base "sha256msg2" =  "sha256msg2"
-      cpu x64 base "pclmulqdq" =  "pclmulqdq"
-      cpu x64 base _ =  ""
-
+-- The table of the instructions is the registry's (`cpu instructions`); here, the feature of the
+-- processor each one needs.
 -- The feature of the 128-bit instruction.
 fn :: cpu x64 feat String => String
       cpu x64 feat "pclmulqdq" =  "pclmul"
@@ -121,20 +105,6 @@ fn :: cpu fn body RFnDef => RExpr
 fn :: cpu fn params RFnDef => [RType]
       cpu fn params (FnDef _ ps _ _) =  ps
 
--- arm64: the names are declared so that a library may write its variants; this back end does
--- not run them yet.
-fn :: cpu arm64 base String => String
-      cpu arm64 base "aese" =  "crypto.aese"
-      cpu arm64 base "aesd" =  "crypto.aesd"
-      cpu arm64 base "aesmc" =  "crypto.aesmc"
-      cpu arm64 base "aesimc" =  "crypto.aesimc"
-      cpu arm64 base "sha256h" =  "crypto.sha256h"
-      cpu arm64 base "sha256h2" =  "crypto.sha256h2"
-      cpu arm64 base "sha256su0" =  "crypto.sha256su0"
-      cpu arm64 base "sha256su1" =  "crypto.sha256su1"
-      cpu arm64 base "pmull" =  "neon.pmull64"
-      cpu arm64 base _ =  ""
-
 fn :: cpu variant check String String Int [String] [String] => [String]
       cpu variant check name arch by v acc =
         -- the processor and the number of groups are checked first, whatever the body names: up to
@@ -143,10 +113,10 @@ fn :: cpu variant check String String Int [String] [String] => [String]
         | by != 1 and by != 2 and by != 4 => acc :: ["processor operation '" + name + "': a variant takes 1, 2 or 4 groups at once, not " + (int to str by) + " ('by " + (int to str by) + "')"]
         | otherwise => (arch, v) ->
           | (_, []) => acc
-          | ("x64", (i:is)) and (cpu x64 base i) == "" => cpu variant check name "x64" by is (acc :: ["processor operation '" + name + "': '" + i + "' is not an instruction the compiler has for x64 (it has: aesenc, aesenclast, aesdec, aesdeclast, aesimc, sha256rnds2, sha256msg1, sha256msg2, pclmulqdq)"])
+          | ("x64", (i:is)) and (cpu instruction code "x64" i) == "" => cpu variant check name "x64" by is (acc :: ["processor operation '" + name + "': '" + i + "' is not an instruction the compiler has for x64 (it has: aesenc, aesenclast, aesdec, aesdeclast, aesimc, sha256rnds2, sha256msg1, sha256msg2, pclmulqdq)"])
           | ("x64", (i:is)) and (cpu x64 feats i by) == "" => cpu variant check name "x64" by is (acc :: ["processor operation '" + name + "': the instruction '" + i + "' has no form for " + (int to str by) + " groups at once (by 1, 2 or 4)"])
           | ("x64", (i:is)) => cpu variant check name "x64" by is acc
-          | ("arm64", (i:is)) and (cpu arm64 base i) == "" => cpu variant check name "arm64" by is (acc :: ["processor operation '" + name + "': '" + i + "' is not an instruction the compiler has for arm64 (it has: aese, aesd, aesmc, aesimc, sha256h, sha256h2, sha256su0, sha256su1, pmull)"])
+          | ("arm64", (i:is)) and (cpu instruction code "arm64" i) == "" => cpu variant check name "arm64" by is (acc :: ["processor operation '" + name + "': '" + i + "' is not an instruction the compiler has for arm64 (it has: aese, aesd, aesmc, aesimc, sha256h, sha256h2, sha256su0, sha256su1, pmull)"])
           | ("arm64", (i:is)) => cpu variant check name "arm64" by is acc
           | otherwise => acc :: ["processor operation '" + name + "': a variant is for x64 or arm64, not for '" + arch + "'"]
 
@@ -1037,10 +1007,10 @@ fn :: cpu arg text CpuVal => String
 
 -- The name of the code generator for an operand of `bits` bits; "" when there is no such form.
 fn :: cpu x64 name String Int => String
-      cpu x64 name name 128 =  cpu x64 base name
+      cpu x64 name name 128 =  cpu instruction code "x64" name
       cpu x64 name name v =  v ->
-        | 256 and (cpu x64 wide feat name) != "" => (cpu x64 base name) + ".256"
-        | 512 and (cpu x64 wide feat name) != "" => (cpu x64 base name) + ".512"
+        | 256 and (cpu x64 wide feat name) != "" => (cpu instruction code "x64" name) + ".256"
+        | 512 and (cpu x64 wide feat name) != "" => (cpu instruction code "x64" name) + ".512"
         | otherwise => ""
 
 fn :: cpu instr tys [CpuVal] => [String]

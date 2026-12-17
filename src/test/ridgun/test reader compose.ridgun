@@ -706,6 +706,14 @@ fn :: e43 => Int
 -- A constructor two types of one tier share with as many words and other numbers of values is the
 -- one whose reading takes every item (FR-COMP-005 point 1), in an expression and in a pattern; two
 -- that both take every item stay an ambiguity.
+-- An instruction of the processor is a name of the registry: `cpu`, its name and a hole for each of
+-- its operands (FR-COMP-034 point 11); a name the table has not is no name of the scope.
+fn :: e50 => Int
+      e50 =
+        a = same text (probe diags "arch :: mix Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]\n        mix a b =  a xor b\n        mix a b on x64 =  group as u8 (cpu aesenc (group as u64 a) (group as u64 b))\n") "" "e50 an instruction of two operands"
+        b = same text (probe diags "arch :: mix Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]\n        mix a b =  a xor b\n        mix a b on x64 =  group as u8 (cpu aesnc (group as u64 a) (group as u64 b))\n") "no name of the scope reads from 'cpu' here / no name of the scope reads from 'aesnc' here" "e50 a name the table of instructions has not"
+        a + b
+
 fn :: e49 => Int
       e49 =
         a = same text (probe diags "type One = Error String\ntype Two = Error Int String\nfn :: probe => Two\n      probe =  Error 7 \"locked\"\n") "" "e49 the constructor of two values in an expression"
@@ -941,6 +949,6 @@ fn :: main => ()
         | (_:"text":n:_) => echo (text of codes (str to int n))
         | (_:n:_) => echo (chain calls (str to int n))
         | otherwise =>
-          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49
+          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50
           | fails == 0 => echo "[PASS] test reader compose"
           | otherwise => echo "[FAIL] test reader compose: {fails}"

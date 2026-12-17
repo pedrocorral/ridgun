@@ -612,16 +612,15 @@ fn :: encode expr list underscores [RExpr] (KeyMap String Bool) (KeyMap String B
 
 -- A statement `v = e`. When it is a write of the elements of a tensor in scope (`is into
 -- statement`, FR-COMP-031 point 16), `v` is not a new name: what follows reads the tensor. A left
--- side of two to four subscripts whose tensor is not in scope (`z_ij = r_ij`, ADR-0020: "the
--- statement is what it was") binds the tensor of its base, `z`, which `z_ij` and `z_(i,)` read
--- (ASSUMPTIONS A112); a right side that is one read of a whole tensor is a copy of it.
+-- side of subscripts whose tensor is not in scope (`z_ij = r_ij`) binds the whole name `z_ij`
+-- (FR-COMP-031 point 16, AC-29; ADR-0020: "a binding of the name"), as stage 4 binds it; a right
+-- side that is one read of a whole tensor is a copy of it.
 fn :: encode let underscores String RExpr [RStmt] (KeyMap String Bool) (KeyMap String Bool) (KeyMap String Bool) => [RStmt]
       encode let underscores v e1 ss locals field_names fn_names =
+        b = bind spelling v locals fn_names
         | is into statement v e1 locals => [into statement v e1] :: (encode stmt list underscores ss locals field_names fn_names)
-        | is subscript ident v =>
-          b = bind spelling (extract fst str (split subscript v)) locals fn_names
-          [StmtMut b (whole read e1)] :: (encode stmt list underscores ss (name set add locals b) field_names fn_names)
-        | otherwise => [StmtLet (bind spelling v locals fn_names) e1] :: (encode stmt list underscores ss (name set add locals (bind spelling v locals fn_names)) field_names fn_names)
+        | is subscript ident v => [StmtLet b (whole read e1)] :: (encode stmt list underscores ss (name set add locals b) field_names fn_names)
+        | otherwise => [StmtLet b e1] :: (encode stmt list underscores ss (name set add locals b) field_names fn_names)
 
 -- A right side that reads a whole tensor by its subscripts (`r_ij`) is a copy of that tensor.
 fn :: whole read RExpr => RExpr

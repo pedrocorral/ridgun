@@ -217,8 +217,8 @@ fn :: blamka p8 Tensor[U64 * 8] => ()
 
 fn :: compress block Tensor[U64 * 8 * 16] Tensor[U64 * 8 * 16] => Tensor[U64 * 8 * 16]
       compress block x y =
-        r_ij = x_ij xor y_ij
-        z_ij = r_ij
+        r = x_ij xor y_ij
+        z = x_ij xor y_ij
         ||map blamka p16 in z_(i,)
         ||map blamka p8 in z_(,j)
         z_ij xor r_ij

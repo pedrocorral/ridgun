@@ -66,26 +66,26 @@ Stage 3b of 04, the symbols (08 step 2c, TASK-0188, 1.1.68.65): one walk over th
 | `mixed parts` | 372 | The diagnostic of a part of the other kind than the first. |  |
 | `part row` | 376 | A variant that could not be read has no name: the parser said it. |  |
 | `writes mut` | 380 | Whether the words before a field hold `mut`. |  |
-| `builtin rows` | 391 | Row 0 is the module of the built-ins (no words: no file names it); then the primitive types, the declared and the undeclared built-in types with their constructors, the type of lists (`list type word`, 1.1.68.68, A67), the constructors of `Bool`, the built-in functions, each a row of the registry (common/builtins), then the operators of the grammar that act on the world (`world op rows`), and last the rows of the forms of the grammar (`forms of rows`). | 1.1.68.79: the functions whose last parameter takes the rest, after the operators; 1.1.68.105: the rows of a text with code, last; 1.1.68.147: `out`, after the rests |
-| `forms of rows` | 408 | The rows a form of the grammar is built of (`form rows`), numbered after the functions that take the rest: `IsFn` rows with no words, so no template enters the trie and no name reaches them; stage 4 finds each by its key, once. | 1.1.68.105; renamed 1.1.68.142 |
-| `form row key` | 413 | The key of such a row: of the kind `r`, which no declaration of a source has, so no program name meets it. | 1.1.68.105; renamed 1.1.68.142 |
+| `builtin rows` | 391 | Row 0 is the module of the built-ins (no words: no file names it); then the primitive types, the declared and the undeclared built-in types with their constructors, the type of lists (`list type word`, 1.1.68.68, A67), the constructors of `Bool`, the built-in functions, each a row of the registry (common/builtins), then the operators of the grammar that act on the world (`world op rows`), and last the rows of the forms of the grammar (`forms of rows`). | 1.1.68.79: the functions whose last parameter takes the rest, after the operators; 1.1.68.105: the rows of a text with code, last; 1.1.68.147: `out`, after the rests; 1.1.68.151: then the instructions of the processors (`cpu instruction rows`) |
+| `forms of rows` | 410 | The rows a form of the grammar is built of (`form rows`), numbered after the functions that take the rest: `IsFn` rows with no words, so no template enters the trie and no name reaches them; stage 4 finds each by its key, once. | 1.1.68.105; renamed 1.1.68.142 |
+| `form row key` | 415 | The key of such a row: of the kind `r`, which no declaration of a source has, so no program name meets it. | 1.1.68.105; renamed 1.1.68.142 |
 | `TypeForm` | 400 | Whether a type is written with a shape (`Tensor[U8 * 4]`, FR-COMP-010): `FormShaped` or `FormPlain`, a fact of the row of the type (`WrittenType`), the one home that 3d and stage 4 read. | 1.1.68.102 |
-| `registry form` | 423 | The form of a type of the registry, read once where its row is made from the meaning the registry gives its word: a tensor is shaped, any other type plain. A type of a source is plain whatever its name (ASSUMPTIONS A106). | 1.1.68.102 |
-| `registry rests` | 470 | The functions of the registry whose last parameter takes the rest, numbered after the operators: their words, a hole for each operand before it, a hole of kind `Rest`. | 1.1.68.79 |
-| `nowhere` | 429 | The place of a row of the registry: no file holds it. |  |
-| `builtin type row` | 433 | A type of the registry: its parameters as the registry writes them (`TypeDef`), read there once, and the spelling of its row and its form (`WrittenType params (Some name) (registry form name)`); a primitive type, a type the registry declares with no definition and the type of lists write none. |  |
-| `builtin typedef` | 436 | A declared built-in type (`builtin typedefs`): its row, then one for each constructor, owned by it. |  |
-| `builtin variant` | 441 | A constructor of a declared built-in type; a member of a union makes no row. |  |
-| `undeclared ctor` | 446 | The constructors of an undeclared built-in type (`undeclared ctors`), owned by its row: `Tensor _` of the type `Tensor`. | 1.1.68.102, ASSUMPTIONS A106 |
-| `builtin prim ctor` | 452 | `True` and `False`: constructors of the primitive type `Bool`. |  |
-| `registry fns` | 460 | A built-in function: its words, then a hole for each operand (`BuiltinFn`); or its template, a hole for each True (`BuiltinOp`). The functions of the registry, each with its row number. |  |
-| `registry operators` | 477 | The operators of the table (common/builtins, `operators`), each a row of the registry by its template, numbered after the functions; the pipe has none. | 1.1.68.71 |
-| `operator slots` | 485 | The template of an operator: its word between two holes, or before its one hole when it stands before its operand (`not _`); none for the pipe, a form of the language. The pipe and `as` are forms and have none (1.1.68.128). | 1.1.68.71 |
-| `is operator template` | 496 | Whether a template is an operator's: one word, the spelling of an operator, placed as that operator's template places it (the built-in `_ + _`, an overload `op :: Vec + Vec`); `mask xor _ _` is a name. | 1.1.68.71 |
-| `operator placed` | 501 | Whether a template is the one of an operator found by its word. | 1.1.68.71 |
-| `slot words` | 505 | The words of a template, in order. | 1.1.68.71 |
-| `builtin fn decl` | 464 | A function of the registry: its template from its spelling (`BuiltinFn`: the words, then a hole for each operand; `BuiltinOp`: a hole for each True). |  |
-| `operand holes` | 511 | n holes. |  |
-| `op template` | 515 | The template of a `BuiltinOp`: a hole for True, the next word of the spelling for False. |  |
-| `registry fn row` | 523 | A built-in function is row k of the registry. A template the registry gives twice is a fault of the registry. |  |
-| `builtin body` | 531 | Called in the runtime or written inline, as the owner of its call says; a row with no call is lowered by its name (E96). |  |
+| `registry form` | 425 | The form of a type of the registry, read once where its row is made from the meaning the registry gives its word: a tensor is shaped, any other type plain. A type of a source is plain whatever its name (ASSUMPTIONS A106). | 1.1.68.102 |
+| `registry rests` | 472 | The functions of the registry whose last parameter takes the rest, numbered after the operators: their words, a hole for each operand before it, a hole of kind `Rest`. | 1.1.68.79 |
+| `nowhere` | 431 | The place of a row of the registry: no file holds it. |  |
+| `builtin type row` | 435 | A type of the registry: its parameters as the registry writes them (`TypeDef`), read there once, and the spelling of its row and its form (`WrittenType params (Some name) (registry form name)`); a primitive type, a type the registry declares with no definition and the type of lists write none. |  |
+| `builtin typedef` | 438 | A declared built-in type (`builtin typedefs`): its row, then one for each constructor, owned by it. |  |
+| `builtin variant` | 443 | A constructor of a declared built-in type; a member of a union makes no row. |  |
+| `undeclared ctor` | 448 | The constructors of an undeclared built-in type (`undeclared ctors`), owned by its row: `Tensor _` of the type `Tensor`. | 1.1.68.102, ASSUMPTIONS A106 |
+| `builtin prim ctor` | 454 | `True` and `False`: constructors of the primitive type `Bool`. |  |
+| `registry fns` | 462 | A built-in function: its words, then a hole for each operand (`BuiltinFn`); or its template, a hole for each True (`BuiltinOp`). The functions of the registry, each with its row number. |  |
+| `registry operators` | 479 | The operators of the table (common/builtins, `operators`), each a row of the registry by its template, numbered after the functions; the pipe has none. | 1.1.68.71 |
+| `operator slots` | 487 | The template of an operator: its word between two holes, or before its one hole when it stands before its operand (`not _`); none for the pipe, a form of the language. The pipe and `as` are forms and have none (1.1.68.128). | 1.1.68.71 |
+| `is operator template` | 498 | Whether a template is an operator's: one word, the spelling of an operator, placed as that operator's template places it (the built-in `_ + _`, an overload `op :: Vec + Vec`); `mask xor _ _` is a name. | 1.1.68.71 |
+| `operator placed` | 503 | Whether a template is the one of an operator found by its word. | 1.1.68.71 |
+| `slot words` | 507 | The words of a template, in order. | 1.1.68.71 |
+| `builtin fn decl` | 466 | A function of the registry: its template from its spelling (`BuiltinFn`: the words, then a hole for each operand; `BuiltinOp`: a hole for each True). |  |
+| `operand holes` | 513 | n holes. |  |
+| `op template` | 517 | The template of a `BuiltinOp`: a hole for True, the next word of the spelling for False. |  |
+| `registry fn row` | 525 | A built-in function is row k of the registry. A template the registry gives twice is a fault of the registry. |  |
+| `builtin body` | 533 | Called in the runtime or written inline, as the owner of its call says; a row with no call is lowered by its name (E96). |  |

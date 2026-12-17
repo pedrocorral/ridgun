@@ -65,6 +65,47 @@ fn :: net fn rows => [RBuiltinFn]
 fn :: agent fn rows => [RBuiltinFn]
       agent fn rows =  [BuiltinOp "send_to" [False, True, False, True], BuiltinOp "ask_to" [False, True, False, True], BuiltinOp "send_through" [False, True, False, True], BuiltinFn "receive_from" 1, BuiltinFn "try_receive_from" 1, BuiltinFn "receive_from_timeout" 2, BuiltinFn "stop" 1, BuiltinFn "agent_alive" 1, BuiltinFn "agent_dropped" 1, BuiltinFn "agent_flush" 1, BuiltinFn "agent_state" 1, BuiltinFn "new_mailbox" 0, BuiltinFn "new_channel" 0, BuiltinFn "new_bounded_channel" 1, BuiltinFn "chan_send" 2, BuiltinFn "chan_recv" 1, BuiltinFn "chan_try_recv" 1]
 
+-- The instructions of the processors a variant may name (`cpu aesenc`, FR-COMP-034 points 2 and 11):
+-- the name its maker gives it, its architecture, how many operands it takes, and the name the code
+-- generator has for it. It holds no algorithm: only that the instruction exists. An instruction that
+-- is not here is added here. The variants for arm64 are declared so that a library may write them;
+-- the back ends do not run them yet.
+type CpuInstruction = instr_name: String, instr_arch: String, instr_operands: Int, instr_code: String
+
+fn :: cpu instructions => [CpuInstruction]
+      cpu instructions =  [CpuInstruction "aesenc" "x64" 2 "aesni.aesenc", CpuInstruction "aesenclast" "x64" 2 "aesni.aesenclast", CpuInstruction "aesdec" "x64" 2 "aesni.aesdec", CpuInstruction "aesdeclast" "x64" 2 "aesni.aesdeclast", CpuInstruction "aesimc" "x64" 1 "aesni.aesimc", CpuInstruction "sha256rnds2" "x64" 3 "sha256rnds2", CpuInstruction "sha256msg1" "x64" 2 "sha256msg1", CpuInstruction "sha256msg2" "x64" 2 "sha256msg2", CpuInstruction "pclmulqdq" "x64" 3 "pclmulqdq", CpuInstruction "aese" "arm64" 2 "crypto.aese", CpuInstruction "aesd" "arm64" 2 "crypto.aesd", CpuInstruction "aesmc" "arm64" 1 "crypto.aesmc", CpuInstruction "aesimc" "arm64" 1 "crypto.aesimc", CpuInstruction "sha256h" "arm64" 3 "crypto.sha256h", CpuInstruction "sha256h2" "arm64" 3 "crypto.sha256h2", CpuInstruction "sha256su0" "arm64" 2 "crypto.sha256su0", CpuInstruction "sha256su1" "arm64" 3 "crypto.sha256su1", CpuInstruction "pmull" "arm64" 2 "neon.pmull64"]
+
+-- The name the code generator has for an instruction of an architecture; "" for a name it has not.
+fn :: cpu instruction code String String => String
+      cpu instruction code arch name =  (cpu instructions filter (c => (instr_arch c) == arch and (instr_name c) == name)) ->
+        | (c:_) => instr_code c
+        | [] => ""
+
+-- The rows of the registry an instruction is called by: `cpu`, its name, then a hole for each
+-- operand. A name two architectures share is one row.
+fn :: cpu instruction rows => [RBuiltinFn]
+      cpu instruction rows =  (cpu instructions) fold (rows c => instruction row rows c) []
+
+fn :: instruction row [RBuiltinFn] CpuInstruction => [RBuiltinFn]
+      instruction row rows c =
+        spelling = cpu spelling (instr_name c)
+        | list contains (rows map (r => builtin spelling r)) spelling => rows
+        | otherwise => rows :: [BuiltinFn spelling (instr_operands c)]
+
+fn :: builtin spelling RBuiltinFn => String
+      builtin spelling (BuiltinFn w _) =  w
+      builtin spelling (BuiltinOp w _) =  w
+
+-- The spelling of the row of an instruction: the word `cpu` and its name.
+fn :: cpu spelling String => String
+      cpu spelling name =  "cpu_" + name
+
+-- The instruction a spelling of the registry calls, when it calls one.
+fn :: instruction spelled String => Maybe String
+      instruction spelled w =  (cpu instructions filter (c => (cpu spelling (instr_name c)) == w)) ->
+        | (c:_) => Some (instr_name c)
+        | [] => Nothing
+
 -- Functions of lists: `map`, `filter`, `fold` and their parallel forms. They are operators with the collection first, `op :: [A]
 -- map (A => B) => [B]`, `op :: [A] fold (B A => B) B => B`, so `xs map f` and `xs -> map f` are one call (FR-COMP-014: what comes
 -- from the left is the first operand); `map f in x` and `||map f in x` write the elements of a tensor in place (`map _ in _`).

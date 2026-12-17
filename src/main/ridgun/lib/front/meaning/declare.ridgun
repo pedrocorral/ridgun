@@ -386,8 +386,8 @@ fn :: writes mut [String] => Bool
 
 -- Row 0 is the module of the built-ins (no words: no file names it); then the primitive types, the
 -- declared and the undeclared built-in types with their constructors, the type of lists, the
--- constructors of `Bool`, the built-in functions and the operators, each a row of the registry
--- (common/builtins).
+-- constructors of `Bool`, the built-in functions, the operators and the instructions of the
+-- processors, each a row of the registry (common/builtins).
 fn :: builtin rows => Rows
       builtin rows =
         e = empty rows
@@ -401,7 +401,9 @@ fn :: builtin rows => Rows
         r6 = registry rests (rest fn rows) rests r5
         worlds = rests + (list len (rest fn rows))
         r7 = registry fns (world op rows) worlds r6
-        forms of rows (form rows) (worlds + (list len (world op rows))) r7
+        instructions = worlds + (list len (world op rows))
+        r8 = registry fns (cpu instruction rows) instructions r7
+        forms of rows (form rows) (instructions + (list len (cpu instruction rows))) r8
 
 -- The rows a text with code is built of, numbered after the functions that take the rest: no words,
 -- so no template enters the trie and no name reaches them; stage 4 finds each by its key, once.
