@@ -92,20 +92,20 @@ Moved from typecheck.ridgun and compiler.ridgun in 1.1.30 (TASK-0118): one table
 | `u8 tensor ty` | 454 | Gives the type `Tensor[U8]` without dimensions. | |
 | `make option type` | 457 | Gives `TyCon "Maybe" [t]` (since 1.1.26; it was the text `"Maybe T"`). | |
 | `option type word` | 461 | The word of the option type of the prelude, `Maybe`: `make option type` and adapter A2 ask it. | 1.1.68.109 |
-| `agent ty` | 553 | `Agent M R`: the type of an agent taking messages M and giving R. | |
-| `sink agent ty` | 556 | `SinkAgent M S`: the type of a sink agent taking messages M and keeping a state S. | |
-| `any agent ty` | 559 | `Agent A B`, with the variables of a built-in signature. | |
-| `any sink agent ty` | 562 | `SinkAgent A B`, with the variables of a built-in signature. | |
-| `builtin fn types` | 565 | Gives the signatures of the builtin functions: the entries on one source line (agents and channels: a built-in that takes either kind of agent has one signature for each, `(Agent A B)` and `(SinkAgent A B)`, and `receive_from`, `try_receive_from`, `agent_state` give `B`; strings, tensors of bytes and words, files, `map`/`filter`/`fold` and their parallel forms, `sys_*`, `net_*`, `cmm_*`, `real_to_bits`, `real_from_bits`). | Builds the list at each call; called once, by `program all`. |
-| `word builtin bits` | 571 | 16, 32 or 64 for `tensor_put_le16/32/64`, `tensor_put_be16/32/64`, `tensor_get_le16/32/64`, `tensor_get_be16/32/64`; 0 for another name. The comment (FR-COMP-031): `tensor put le32 dst off stride src` and `tensor get be64 src off stride n`. | Up to 12 string comparisons for another name. `check expr` calls it for every call with four arguments, twice when it is a word builtin. |
-| `pure builtin names` | 589 | The built-ins that only give a value: a line of a block that calls one and is not the last does nothing, and the type checker refuses it. The internal forms of that kind are the type checker's (`pure form names`). | |
-| `builtin call id` | 592 | Maps the built-in functions to their lowering numbers (moved from compiler.ridgun in 1.1.30; `mailbox`, `channel` and the internal form `__rg_field_put` are no longer in it: `call id of`) between 0 and 157. Gives -1 for any other name. Line 1451: ids 136 to 140 are the Int and Real conversions (FR-COMP-027). | Several names share an id: the six `tensor_put_*` names give 146, the six `tensor_get_*` names give 147; `map`/`seq_map` 53, `par_map` 54, `filter`/`seq_filter` 55, `par_filter` 56; `receive_from`/`chan_recv` 32. Comment at `group_as_u64`: 157 is what makes `group as u64` a builtin for the passes that ask `builtin call id`; `lower expr` lowers its calls to builtin 161, and the runtime keeps 157 for a packed group (docs/compiler/FINDINGS.md, C8). Clauses are tried in order, so a name near the end costs about 128 string comparisons. |
-| `builtin zero arg id` | 731 | Maps the built-ins of no operand (moved from compiler.ridgun in 1.1.30, without `mailbox` and `channel`) that take no argument to builtin ids: 0 to 7, 70, 72, 73, 86, 100 to 102. Gives -1 for any other name. | `mailbox`, `new_mailbox`, `channel`, `new_channel` all give 1. |
-| `is agent builtin` | 821 | The 9 built-ins of the agent model. | |
-| `is agent call name` | 834 | A call of the agent model: the forms `agent` and `agent sink`, or a built-in of agents (`is agent builtin`, the registry). | |
-| `is shadowable builtin name` | 840 | True when the name is a call of the runtime (`builtin call id`), a function of the registry (`is builtin fn`) or a call of the agent model: a definition of the program with that name shadows it (ADR-0008 point 5, `shadow builtins`). Moved from compiler.ridgun in 1.1.39, where it asked `call id of`. |  |
-| `builtin value types` | 844 | Comment: the type of a built-in of no operand used as a value: the result of its type. Up to 1.1.29 a second list (`builtin local types`, typecheck.ridgun), with the aliases `mailbox` and `channel`. | |
-| `value types of` | 847 | The rows of the form `TyFun [] r`, as `r`. | |
+| `agent ty` | 609 | `Agent M R`: the type of an agent taking messages M and giving R. | |
+| `sink agent ty` | 612 | `SinkAgent M S`: the type of a sink agent taking messages M and keeping a state S. | |
+| `any agent ty` | 615 | `Agent A B`, with the variables of a built-in signature. | |
+| `any sink agent ty` | 618 | `SinkAgent A B`, with the variables of a built-in signature. | |
+| `builtin fn types` | 621 | Gives the signatures of the builtin functions: the entries on one source line (agents and channels: a built-in that takes either kind of agent has one signature for each, `(Agent A B)` and `(SinkAgent A B)`, and `receive_from`, `try_receive_from`, `agent_state` give `B`; strings, tensors of bytes and words, files, `map`/`filter`/`fold` and their parallel forms, `sys_*`, `net_*`, `cmm_*`, `real_to_bits`, `real_from_bits`). | Builds the list at each call; called once, by `program all`. |
+| `word builtin bits` | 627 | 16, 32 or 64 for `tensor_put_le16/32/64`, `tensor_put_be16/32/64`, `tensor_get_le16/32/64`, `tensor_get_be16/32/64`; 0 for another name. The comment (FR-COMP-031): `tensor put le32 dst off stride src` and `tensor get be64 src off stride n`. | Up to 12 string comparisons for another name. `check expr` calls it for every call with four arguments, twice when it is a word builtin. |
+| `pure builtin names` | 645 | The built-ins that only give a value: a line of a block that calls one and is not the last does nothing, and the type checker refuses it. The internal forms of that kind are the type checker's (`pure form names`). | |
+| `builtin call id` | 648 | Maps the built-in functions to their lowering numbers (moved from compiler.ridgun in 1.1.30; `mailbox`, `channel` and the internal form `__rg_field_put` are no longer in it: `call id of`) between 0 and 157. Gives -1 for any other name. Line 1451: ids 136 to 140 are the Int and Real conversions (FR-COMP-027). | Several names share an id: the six `tensor_put_*` names give 146, the six `tensor_get_*` names give 147; `map`/`seq_map` 53, `par_map` 54, `filter`/`seq_filter` 55, `par_filter` 56; `receive_from`/`chan_recv` 32. Comment at `group_as_u64`: 157 is what makes `group as u64` a builtin for the passes that ask `builtin call id`; `lower expr` lowers its calls to builtin 161, and the runtime keeps 157 for a packed group (docs/compiler/FINDINGS.md, C8). Clauses are tried in order, so a name near the end costs about 128 string comparisons. |
+| `builtin zero arg id` | 787 | Maps the built-ins of no operand (moved from compiler.ridgun in 1.1.30, without `mailbox` and `channel`) that take no argument to builtin ids: 0 to 7, 70, 72, 73, 86, 100 to 102. Gives -1 for any other name. | `mailbox`, `new_mailbox`, `channel`, `new_channel` all give 1. |
+| `is agent builtin` | 877 | The 9 built-ins of the agent model. | |
+| `is agent call name` | 890 | A call of the agent model: the forms `agent` and `agent sink`, or a built-in of agents (`is agent builtin`, the registry). | |
+| `is shadowable builtin name` | 896 | True when the name is a call of the runtime (`builtin call id`), a function of the registry (`is builtin fn`) or a call of the agent model: a definition of the program with that name shadows it (ADR-0008 point 5, `shadow builtins`). Moved from compiler.ridgun in 1.1.39, where it asked `call id of`. |  |
+| `builtin value types` | 900 | Comment: the type of a built-in of no operand used as a value: the result of its type. Up to 1.1.29 a second list (`builtin local types`, typecheck.ridgun), with the aliases `mailbox` and `channel`. | |
+| `value types of` | 903 | The rows of the form `TyFun [] r`, as `r`. | |
 
 ## How the back ends call each lowering number
 ADR-0032 rule 1 (1.1.31). Types declared here: `RHelperShape = OnFrame | OnFrameCount | OnNothing | OnTextIndex` (the arguments of a helper) and `RBuiltinOwner = BuiltinHelper RHelperShape String | BuiltinRuntime Bool`. The symbols are exports of src/main/runtime/abi/helpers.ll and inline.ll; tests/runtime/run-cli.sh checks each one is defined there. Why a table keyed by the number and not by the spelling: the back ends see numbers, and most of the numbers here are internal operations of the lowering (the agent model, tensor rows and columns), which have no spelling of the language.
@@ -117,9 +117,9 @@ ADR-0032 rule 1 (1.1.31). Types declared here: `RHelperShape = OnFrame | OnFrame
 | `owner map of`, `builtin owner map` | 619 | The owners by number (`call number` of each spelling). | |
 | `runtime call rows` and its four families | 638 | The calls of the runtime that the compiler makes itself, which no name of a program calls: one row each, the spelling of the operation (most are the labels of the switches of src/main/runtime/core/*.ll) and its number. | Up to 1.1.36 each place wrote the number: 110 sites of the lowering, and the x86-64 encoder, the PE writer, the WebAssembly and LLVM back ends chose by it (FINDINGS E11). |
 | `runtime call map of`, `runtime call map`, `runtime call id` | 658 | The number of a call the compiler makes itself, -1 for a spelling that is none; the map is made once. | |
-| `call number` | 940 | The lowering number of a spelling: a built-in function's (`builtin call id`) or a call the compiler makes itself (`runtime call id`). The compiler writes its calls, and the back ends tell them apart, by it. | The spellings of the two tables differ. |
-| `is runtime owned builtin` | 954 | True for a number the runtime runs itself; the x86-64 encoder calls the runtime for it too. | |
-| `owner is runtime` | 957 | True for `BuiltinRuntime True`. | |
+| `call number` | 996 | The lowering number of a spelling: a built-in function's (`builtin call id`) or a call the compiler makes itself (`runtime call id`). The compiler writes its calls, and the back ends tell them apart, by it. | The spellings of the two tables differ. |
+| `is runtime owned builtin` | 1010 | True for a number the runtime runs itself; the x86-64 encoder calls the runtime for it too. | |
+| `owner is runtime` | 1013 | True for `BuiltinRuntime True`. | |
 
 ## Built-in types of errors (ADR-0039 rule 7, 1.1.46)
 `Result T E = Ok T | Err E`, `Timeout = Timeout` and `ChanErr = Timeout` are built-in types, as `Maybe`: rows of `builtin typedefs`, from which `is runtime type`, `generic runtime types` (`Result`, 2) and `runtime ctor fields` (`Ok` 1, `Err` 1, `Timeout` 0) are read. `receive_from_timeout` is `Channel Int => Result A ChanErr`.
@@ -140,8 +140,8 @@ The type checker writes a fact for each value that crosses to another agent, and
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `msg site key` | 797 | The key of an expression: its names and calls, its forms by `form word` (ADR-0043), its tuples and lists, without places (`EAt`) and moves (`FMove`); any other form is `?`. A name is itself: up to 1.1.68 a name with a bar was `?` (`msg site name`), because a fact was the text `function|key|way` (FINDINGS E37). | Two expressions of one key share their facts; facts that differ give the way that copies the most. |
-| `msg site keys` | 807 | The keys of a list of expressions, joined by commas. | |
+| `msg site key` | 853 | The key of an expression: its names and calls, its forms by `form word` (ADR-0043), its tuples and lists, without places (`EAt`) and moves (`FMove`); any other form is `?`. A name is itself: up to 1.1.68 a name with a bar was `?` (`msg site name`), because a fact was the text `function|key|way` (FINDINGS E37). | Two expressions of one key share their facts; facts that differ give the way that copies the most. |
+| `msg site keys` | 863 | The keys of a list of expressions, joined by commas. | |
 
 ## The meaning of the built-in words of a type (FINDINGS E38, 1.1.68.19)
 The parser gives every word of a type as a name; the module pass reads each name in the scope of its module, and a word no module in that scope declares gets its built-in meaning here. Up to 1.1.68 the checker read the meaning from the text (`parse type str`) after the module pass had rewritten the names, so a type of the program named like a built-in one (`type Real`) was the built-in one.
@@ -149,15 +149,28 @@ The parser gives every word of a type as a name; the module pass reads each name
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
 | `is int type name` | 465 | True for `Int`, `Byte`, `U8`, `U16`, `U32`, `U64`, `I8`, `I16`, `I32`, `I64`, `Usize`. Moved from typecheck.ridgun in 1.1.68.19. | Up to 11 string comparisons. |
-| `TextRow` | 474 | The two rows of the registry a text with code is built of (FR-COMP-025): the text of a value of any type, and the join of the texts of all its parts in one pass, its block measured once (ADR-0022). No name reaches them (ASSUMPTIONS A108). | 1.1.68.105 |
-| `text rows` | 476 | Both rows, in the order of their numbers. | 1.1.68.105 |
-| `text row name` | 480 | The spelling of a row: its key in the rows and its name in the dumps; no source reads it. | 1.1.68.105 |
-| `text row types` | 485 | Their types: the text of a value of any type (`a => String`); the join of any number of texts (`String... => String`). Read with the other types of the registry by 3d. | 1.1.68.105 |
+| `FormRow` | 474 | The rows of the registry a form of the grammar is built of, which no name reaches: the text of a value and the join (a text with code, FR-COMP-025), and an agent of each kind (FR-COMP-009 points 1 and 7). | 1.1.68.105; agents 1.1.68.142 (was `TextRow`) |
+| `form rows` | 477 | The rows, in the order of their numbers. | 1.1.68.142 (was `text rows`) |
+| `form row name` | 482 | The spelling of a row: its key in the rows, its name in the dumps and in the tree of the checker (`agent`, `agent_sink`); no source reads it. | 1.1.68.142 (was `text row name`) |
+| `form row types` | 490 | Their types: the text of a value of any type; the join of any number of texts; an agent of a function and what follows it, whose types the checker reads from the function. | 1.1.68.142 (was `text row types`) |
+| `AgentKind` | 492 | The kind of an agent form: of a step (`agent f s`) or a sink (`agent sink f s`); S and N hold it. | 1.1.68.142 |
+| `SinkFull` | 495 | What a sink does with a message that finds its mailbox full: drops it, or waits. | 1.1.68.142 |
+| `agent word` | 503 | `agent`, the first word of the form (ADR-0033 rule 4). | 1.1.68.142 |
+| `agent kind words` | 506 | The words of each kind: `agent`; `agent sink`. | 1.1.68.142 |
+| `sink word` | 510 | `sink`. | 1.1.68.142 |
+| `mailbox word` | 513 | `mailbox`, the word of the option of the mailbox. | 1.1.68.142 |
+| `drain word` | 516 | `drain`, the word of the option of the drain. | 1.1.68.142 |
+| `sink fulls` | 519 | Both ways a full mailbox is met. | 1.1.68.142 |
+| `full word` | 522 | `drop`, `block`. | 1.1.68.142 |
+| `full of word` | 526 | The way a word names, by `full word`. | 1.1.68.142 |
+| `sink mailbox default` | 533 | No bound: the mailbox of a sink no option sets. | 1.1.68.142 |
+| `sink drain default` | 536 | 5 000 ms: the drain of a sink no option sets. | 1.1.68.142 |
+| `mailbox code` | 540 | The code of a mailbox the runtime takes: its size for `drop`, its size below 0 for `block`. | 1.1.68.142 |
 | `ScopeKind` | 492 | Every kind of scope a quota sets (FR-COMP-007): the kind of a setting in S (`SSetting`) and of a scope in N (`NScope`), one type for both, so stage 4 carries it. | 1.1.68.103 |
-| `scope kinds` | 494 | Every kind of scope, the order of the diagnostic that names them. | 1.1.68.103 |
-| `scope kind word` | 497 | The word that names a kind in a quota: its one spelling, read by the parser and written by the printers and the dumps (law 3). | 1.1.68.103 |
-| `scope kind of` | 502 | The kind a word names, nothing for a word that names none: the parser's reading of the first word of a setting. | 1.1.68.103 |
-| `decl type word` | 515 | The meaning of a built-in word of a type: integer words `TyInt`, `Real`/`Float` `TyReal`, `Char`, `String`, `Bool`, `Unit`; `Actor` the agent (`TyVar "Agent"`); `Tensor` alone a tensor of no element type; any other word stays a name. The module pass calls it for a word no module in scope declares (`resolve type name ctx`), so a type a module declares is chosen before the built-in one of the same name (ADR-0033 rule 2). |  |
-| `is packed elem word` | 528 | True for `U8`, `Byte`, `U16`, `U32`: the words that have a meaning of their own as the element type of a tensor. |  |
-| `decl elem word` | 535 | The meaning of such a word as an element type: `U8` and `Byte` the packed byte (`u8 elem ty`), `U16` and `U32` their own widths (FR-COMP-022). |  |
-| `elem value type` | 542 | The type of one element of a tensor as a value: a byte or a narrow integer is an `Int`. |  |
+| `scope kinds` | 550 | Every kind of scope, the order of the diagnostic that names them. | 1.1.68.103 |
+| `scope kind word` | 553 | The word that names a kind in a quota: its one spelling, read by the parser and written by the printers and the dumps (law 3). | 1.1.68.103 |
+| `scope kind of` | 558 | The kind a word names, nothing for a word that names none: the parser's reading of the first word of a setting. | 1.1.68.103 |
+| `decl type word` | 571 | The meaning of a built-in word of a type: integer words `TyInt`, `Real`/`Float` `TyReal`, `Char`, `String`, `Bool`, `Unit`; `Actor` the agent (`TyVar "Agent"`); `Tensor` alone a tensor of no element type; any other word stays a name. The module pass calls it for a word no module in scope declares (`resolve type name ctx`), so a type a module declares is chosen before the built-in one of the same name (ADR-0033 rule 2). |  |
+| `is packed elem word` | 584 | True for `U8`, `Byte`, `U16`, `U32`: the words that have a meaning of their own as the element type of a tensor. |  |
+| `decl elem word` | 591 | The meaning of such a word as an element type: `U8` and `Byte` the packed byte (`u8 elem ty`), `U16` and `U32` their own widths (FR-COMP-022). |  |
+| `elem value type` | 598 | The type of one element of a tensor as a value: a byte or a narrow integer is an `Int`. |  |

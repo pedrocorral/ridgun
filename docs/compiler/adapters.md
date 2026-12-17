@@ -122,7 +122,7 @@ Tests: `src/test/ridgun/test compare.ridgun` (golden checks: each form read both
 | `old cons` | a2.ridgun | 822 | `a : xs`, a list of the head `a` and the rest `xs`, as the old reading writes it (`head joined`). | 1.1.68.107 |
 | `text value` | a2.ridgun | 827 | A part of a text: the text of a value is that value, as `EStrInterp` takes it. | 1.1.68.106 |
 | `RowForm` | a2.ridgun | 830 | What a call is in the old tree: `true` and `false` are values there; `a : xs` a join of lists. | 1.1.68.106; 1.1.68.107 |
-| `row form` | a2.ridgun | 835 | What a call is in the old tree, by the row it calls: the join of a text by its row (`TextSyms`), any other by its declaration. | 1.1.68.106 |
+| `row form` | a2.ridgun | 835 | What a call is in the old tree, by the row it calls: the join of a text by its row (`FormSyms`), any other by its declaration. | 1.1.68.106 |
 | `decl form` | a2.ridgun | 848 | A row by its spelling, as the old reader reads a call (`mark binop`): a row of the registry by the spelling of the registry; a row of a source by its name, an operator only where its template is one (`op :: Complex + Complex`), so that a function a program names like an operator (`fn :: shr Int Int`) is called. The rows a name reads among (`CallAmong`) share its spelling: the first gives the form. | 1.1.68.106; 1.1.68.107 |
 | `ctor form` | a2.ridgun | 855 | A constructor is called as a constructor (`old ctor value`). | 1.1.68.107 |
 | `spelled form` | a2.ridgun | 861 | A row of the registry by its spelling: an operator of the old reader its operator. | 1.1.68.106 |

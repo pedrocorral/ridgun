@@ -36,10 +36,11 @@ import front.meaning.reader
 -- What every function of the stage reads: the rows, the trie and the scope of the section, the
 -- locals, the table of marks, what 3d reads a written type with (its sight of the section, the
 -- variables of the signature of the function), the rows a text with code is built of.
-type Env = env_rows: Rows, env_trie: Trie, env_scope: Scope, env_locals: Locals, env_marks: KeyMap Int String, env_sight: Sight, env_vars: Vars, env_texts: TextSyms
+type Env = env_rows: Rows, env_trie: Trie, env_scope: Scope, env_locals: Locals, env_marks: KeyMap Int String, env_sight: Sight, env_vars: Vars, env_forms: FormSyms
 
--- The rows a text with code is built of (common/builtins, `TextRow`): the text of a value, the join.
-type TextSyms = text_value: Sym, text_join: Sym
+-- The rows a form of the grammar is built of (common/builtins, `FormRow`): the text of a value and
+-- the join, of a text with code; the agent and the sink, of the agent form.
+type FormSyms = text_value: Sym, text_join: Sym, agent_step: Sym, agent_sink: Sym
 
 -- A segment read: its value, and the parts and their items after it.
 type Segment = seg_value: NExpr, seg_parts: [Part], seg_items: [Item]
@@ -49,17 +50,17 @@ type Segment = seg_value: NExpr, seg_parts: [Part], seg_items: [Item]
 -- Stage 4 (04; 10 §4, `read program`): the function of every row whose declaration writes the
 -- clauses written a function, in the order of the rows.
 fn :: read program Rows (KeyMap Int Scope) Signed => Out [NFn]
-      read program r scopes sd =  (list type of r, text syms r) ->
+      read program r scopes sd =  (list type of r, form syms r) ->
         | (Some l, Some ts) =>
           tt = type templates r
           (function rows r 0 []) each (f => read function r scopes sd tt l ts f) -> gather
         | (Nothing, _) => faults [ice "compose" (Span (File 0) 0 0) "the built-ins have no row of the type of lists"] []
-        | (_, Nothing) => faults [ice "compose" (Span (File 0) 0 0) "the built-ins have no row a text with code is built of"] []
+        | (_, Nothing) => faults [ice "compose" (Span (File 0) 0 0) "the built-ins have no row a form of the grammar is built of"] []
 
--- The rows a text with code is built of, found once by their keys; nothing when one is missing.
-fn :: text syms Rows => Maybe TextSyms
-      text syms r =  (decl keyed r (text row key TextOfValue), decl keyed r (text row key TextJoin)) ->
-        | (Some v, Some j) => Some (TextSyms v j)
+-- The rows a form is built of, found once by their keys; nothing when one is missing.
+fn :: form syms Rows => Maybe FormSyms
+      form syms r =  ((form rows) map (f => decl keyed r (form row key f))) ->
+        | (Some v):((Some j):((Some a):((Some k):[]))) => Some (FormSyms v j a k)
         | otherwise => Nothing
 
 -- A row of a function: its number, its declaration, the items it writes, in the order written (3b
@@ -87,7 +88,7 @@ fn :: written fn items Written => Maybe [SItem]
 
 -- One function: its clauses read in the scope of its section against its template, its parameters
 -- at the places of their pieces in its signature, then its locals and nodes numbered.
-fn :: read function Rows (KeyMap Int Scope) Signed Templates Sym TextSyms FnRow => Out NFn
+fn :: read function Rows (KeyMap Int Scope) Signed Templates Sym FormSyms FnRow => Out NFn
       read function r scopes sd tt l ts (FnRow k d items) =  (key map find scopes (decl_section d)) ->
         | Some sc =>
           env = Env r (trie for (signed_templates sd) sc Nothing) sc no locals (rows_marks r) (Sight r tt sc l type registry) (clause vars (key map find (signed_rows sd) k)) ts
@@ -263,6 +264,9 @@ fn :: read expr SExpr Env => Out NExpr
       read expr (SExpr at (SRange _ _ _)) _ =  faults [ice "reader" at "a range outside a place of a subscript: the parser makes one only there"] (NExpr at 0 NError)
       read expr (SExpr at (SWrittenType sh)) env =  made tensor sh at env
       read expr (SExpr at (SFilled sh v)) env =  filled tensor sh v at env
+      read expr (SExpr at (SAgent k items opts)) env =
+        | agent named k items env => read row (unformed [SExpr at (SAgent k items opts)] env []) at env
+        | otherwise => agent read k items opts at env
 
 -- ── Blocks ────────────────────────────────────────────────────
 
@@ -893,11 +897,11 @@ fn :: read options value [SArm] Span Env => Out NExpr
 fn :: text built [STextPart] Span Env => Out NExpr
       text built parts at env =  (pieces only parts []) ->
         | Some s => plain (NExpr at 0 (NLit (LitText s)))
-        | Nothing => parts each (p => text of part p at env) -> gather -> give (xs => NExpr at 0 (NCall (CallOne (text_join (env_texts env))) xs))
+        | Nothing => parts each (p => text of part p at env) -> gather -> give (xs => NExpr at 0 (NCall (CallOne (text_join (env_forms env))) xs))
 
 fn :: text of part STextPart Span Env => Out NExpr
       text of part (SPiece s) at _ =  plain (NExpr at 0 (NLit (LitText s)))
-      text of part (SCode e) _ env =  read expr e env give (x => NExpr (nx_at x) 0 (NCall (CallOne (text_value (env_texts env))) [x]))
+      text of part (SCode e) _ env =  read expr e env give (x => NExpr (nx_at x) 0 (NCall (CallOne (text_value (env_forms env))) [x]))
 
 -- The text the pieces write, when no part is code.
 fn :: pieces only [STextPart] [String] => Maybe String
@@ -922,11 +926,75 @@ fn :: read quota [SSetting] SExpr Span Env => Out NExpr
       read quota ((SSetting sat k v):sts) b at env =  read expr v env then (a => read quota sts b at env give (inner => NExpr sat 0 (NScope k a inner)))
       read quota ((SSettingError _ d):_) _ at _ =  faults [d] (NExpr at 0 NError)
 
+-- ── The agent form ────────────────────────────────────────────
+
+-- The parser reads `agent` and the words of its kind as a form (ADR-0033 rule 4); a name the scope
+-- sees that begins with those words and the first word after them is the longer, so it is the name
+-- (ADR-0031 rule 3: `agent alive a`, `agent state ag`). Such a form is its words again, in the row.
+fn :: agent named AgentKind [SExpr] Env => Bool
+      agent named k ((SExpr _ (SWord w)):_) env =  names words (env_trie env) ((agent kind words k) :: [w])
+      agent named AgentOfSink _ env =  names words (env_trie env) (agent kind words AgentOfSink)
+      agent named AgentOfStep _ _ =  False
+
+-- The items of a row with each agent form that a name takes made its words again.
+fn :: unformed [SExpr] Env [SExpr] => [SExpr]
+      unformed [] _ acc =  list reverse acc
+      unformed ((SExpr at (SAgent k items opts)):es) env acc =
+        | agent named k items env => unformed es env (list reverse ((agent words at k) :: items) :: acc)
+        | otherwise => unformed es env ([SExpr at (SAgent k items opts)] :: acc)
+      unformed (e:es) env acc =  unformed es env ([e] :: acc)
+
+fn :: agent words Span AgentKind => [SExpr]
+      agent words at k =  (agent kind words k) map (w => SExpr at (SWord w))
+
+-- `agent f s`, `agent sink f s, mailbox N drop, drain D` (FR-COMP-009 points 1 and 7): the call of the
+-- row of its kind with the step as a value, the first state if written, and for a sink its mailbox
+-- and its drain. The step is the longest run of words at the head that is a name written whole,
+-- else the first item; what follows is the state, one row.
+fn :: agent read AgentKind [SExpr] [SSinkOption] Span Env => Out NExpr
+      agent read k items opts at env =
+        n = agent fn count (env_trie env) (leading words items []) 1
+        f = SExpr at (SParen (SExpr at (SRow (first items items n []))))
+        read expr f env then (fv => agent state of (list drop items n) at env then (sv => agent options read k opts at give (extra => NExpr at 0 (NCall (CallOne (agent row sym k (env_forms env))) (([fv] :: sv) :: extra)))))
+
+-- The words at the head of the items.
+fn :: leading words [SExpr] [String] => [String]
+      leading words ((SExpr _ (SWord w)):es) acc =  leading words es ([w] :: acc)
+      leading words _ acc =  list reverse acc
+
+-- The number of the words at the head that make the longest name written whole; 1 when none does.
+fn :: agent fn count Trie [String] Int => Int
+      agent fn count t ws best =
+        | (list len ws) <= best => best
+        | names whole t ws => list len ws
+        | otherwise => agent fn count t (first items ws ((list len ws) - 1) []) best
+
+-- The first state of an agent, one row, if written.
+fn :: agent state of [SExpr] Span Env => Out [NExpr]
+      agent state of [] _ _ =  plain []
+      agent state of items at env =  read row items at env give (x => [x])
+
+-- The mailbox and the drain of a sink, its options read in order; an agent of a step has none. An
+-- option not read was said by the parser, at its first word.
+fn :: agent options read AgentKind [SSinkOption] Span => Out [NExpr]
+      agent options read AgentOfStep _ _ =  plain []
+      agent options read AgentOfSink opts at =  sink settings opts (sink mailbox default) (sink drain default) at
+
+fn :: sink settings [SSinkOption] Int Int Span => Out [NExpr]
+      sink settings [] box drain at =  plain [NExpr at 0 (NLit (LitInt box)), NExpr at 0 (NLit (LitInt drain))]
+      sink settings ((SMailbox _ n full):os) _ drain at =  sink settings os (mailbox code n full) drain at
+      sink settings ((SDrain _ d):os) box _ at =  sink settings os box d at
+      sink settings ((SOptionError _ _):_) _ _ at =  plain [NExpr at 0 NError]
+
+fn :: agent row sym AgentKind FormSyms => Sym
+      agent row sym AgentOfStep fs =  agent_step fs
+      agent row sym AgentOfSink fs =  agent_sink fs
+
 -- ── Rows ──────────────────────────────────────────────────────
 
 fn :: read row [SExpr] Span Env => Out NExpr
       read row written at env =
-        es = written map (e => sub named e e True env)
+        es = (unformed written env []) map (e => sub named e e True env)
         cut at marks es (env_marks env) then (ps => pipe pieces (signed numbers ps)) then (p => read piped p at env)
 
 -- What is before the first pipe, then each pipe on the value so far.
@@ -1165,7 +1233,7 @@ fn :: read arm Bounds SExpr Env => Out NArm
       read arm b rhs env =  read expr rhs (env with locals env (binding_locals (bounds_by b))) give (v => NArm (bounds pats b) Nothing v)
 
 fn :: env with locals Env Locals => Env
-      env with locals env ls =  Env (env_rows env) (env_trie env) (env_scope env) ls (env_marks env) (env_sight env) (env_vars env) (env_texts env)
+      env with locals env ls =  Env (env_rows env) (env_trie env) (env_scope env) ls (env_marks env) (env_sight env) (env_vars env) (env_forms env)
 
 -- The patterns of a group, in order: each binds its words for those after it and for the body.
 fn :: read patterns [SExpr] BindPlace Env => Out Bounds
@@ -1207,6 +1275,7 @@ fn :: read pattern SExpr Binding Env => Out Bound
       read pattern (SExpr at (SWith _ _)) b _ =  not a pattern at "`with`" b
       read pattern (SExpr at (SFilled _ _)) b _ =  not a pattern at "`with`" b
       read pattern (SExpr at (SQuota _ _)) b _ =  not a pattern at "a quota" b
+      read pattern (SExpr at (SAgent _ _ _)) b _ =  not a pattern at "an agent" b
       read pattern (SExpr at (SRange _ _ _)) b _ =  not a pattern at "a range" b
 
 -- A name where a pattern stands: a local when it binds as a word, else a constructor.

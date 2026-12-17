@@ -130,10 +130,10 @@ fn :: env at Program Scope Locals => Env
 
 -- The rows a text with code is built of, as stage 4 finds them; row 0 for one missing, which the
 -- verifier says.
-fn :: test texts Program => TextSyms
-      test texts pg =  (text syms (prog_rows pg)) ->
+fn :: test texts Program => FormSyms
+      test texts pg =  (form syms (prog_rows pg)) ->
         | Some ts => ts
-        | Nothing => TextSyms (Sym 0) (Sym 0)
+        | Nothing => FormSyms (Sym 0) (Sym 0) (Sym 0) (Sym 0)
 
 fn :: test sight Program Scope => Sight
       test sight pg sc =  (list type of (prog_rows pg)) ->
@@ -689,6 +689,19 @@ fn :: e36 => Int
         e = same text (probe diags (t + "fn :: tone Shade => Int\n      tone Light =  2\n      tone s =  5\nfn :: tone Shade => Int\n      tone Light =  6\n      tone Grey =  7\n")) "duplicate function definition 'tone': a declaration written again joins the first when each of its clauses takes a constructor the earlier ones do not name (FR-COMP-005 point 3)" "e36 a refused declaration skips its own clauses only"
         a + b + c + d + e
 
+-- The agent form (FR-COMP-009 points 1 and 7): the call of the row of its kind with the step as a
+-- value, the longest name written whole at the head; the first state one row; a sink its mailbox and
+-- drain (a mailbox that blocks below 0, as the runtime takes it). A name the scope sees that begins
+-- with `agent` and the word after it is the name (ADR-0031 rule 3).
+fn :: e43 => Int
+      e43 =
+        t = "fn :: step Int Int => Int\n      step s m =  s + m\nfn :: big step Int Int => Int\n      big step s m =  s * m\nfn :: agent twice Int => Int\n      agent twice n =  n + n\n"
+        a = same text (probe functions (t + "fn :: probe Int => Int\n      probe n =\n        a = agent step n + 1\n        stop a\n        0\n")) "fn probe _ (l0) locals 3 = (match [ (var l0)^1] (arm l1 => (let l2 (call _ + _ (call agent (ref step _ _)^5 (var l1)^6)^4 (lit 1)^7)^3 (then (call stop _ (var l2)^10)^9 (lit 0)^11)^8)^2))^0" "e43 an agent of a step and a state of one row, which ends at the first mark"
+        b = same text (probe functions (t + "fn :: probe Int => Int\n      probe n =\n        a = agent big step (n, 1)\n        stop a\n        0\n")) "fn probe _ (l0) locals 3 = (match [ (var l0)^1] (arm l1 => (let l2 (call agent (ref big step _ _)^4 (tuple (var l1)^6 (lit 1)^7)^5)^3 (then (call stop _ (var l2)^10)^9 (lit 0)^11)^8)^2))^0" "e43 the step is the longest name written whole"
+        c = same text (probe functions (t + "fn :: probe Int => Int\n      probe n =\n        a = agent sink step n, mailbox 4 block, drain 10\n        stop a\n        0\n")) "fn probe _ (l0) locals 3 = (match [ (var l0)^1] (arm l1 => (let l2 (call agent_sink (ref step _ _)^4 (var l1)^5 (lit -4)^6 (lit 10)^7)^3 (then (call stop _ (var l2)^10)^9 (lit 0)^11)^8)^2))^0" "e43 a sink with its mailbox and its drain"
+        d = same text (probe functions (t + "fn :: probe Int => Int\n      probe n =  agent twice n\n")) "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call agent twice _ (var l1)^3)^2))^0" "e43 a name that begins with `agent` is the name"
+        a + b + c + d
+
 -- A word in parentheses is never a word of a longer name (ADR-0031 rule 3): written after a word of
 -- a template it is a name of its own, applied to what follows; written first, with the rest of the
 -- name inside the same parentheses or outside none, it is the name.
@@ -863,6 +876,6 @@ fn :: main => ()
         | (_:"text":n:_) => echo (text of codes (str to int n))
         | (_:n:_) => echo (chain calls (str to int n))
         | otherwise =>
-          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42
+          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43
           | fails == 0 => echo "[PASS] test reader compose"
           | otherwise => echo "[FAIL] test reader compose: {fails}"

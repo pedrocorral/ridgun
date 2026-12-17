@@ -348,6 +348,7 @@ fn :: shape of SExpr => Shape
         | SRange _ _ _ => IsOther
         | SWrittenType _ => IsOther
         | SFilled _ _ => IsOther
+        | SAgent _ _ _ => IsOther
         | SError _ => IsOther
 
 fn :: literal shape SLiteral => Shape

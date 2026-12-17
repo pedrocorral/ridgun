@@ -467,23 +467,79 @@ fn :: is int type name String => Bool
         s == "Int" or s == "Byte" or s == "U8" or s == "U16" or s == "U32" or s == "U64" or s == "I8" or s == "I16" or s == "I32" or s == "I64" or s == "Usize"
 
 -- ── The rows a text with code is built of ──
--- A text with code (`"…{e}…"`, FR-COMP-025) is the join of its parts in one pass, its block measured
--- once (ADR-0022), each code the text of its value, of any type. These two rows of the registry are
--- called by their rows, found once; no name reaches them, so they take no name from a program:
--- `show` or `text of` of a program stays its own (ASSUMPTIONS A108).
-type TextRow = TextOfValue | TextJoin
+-- The rows a form of the grammar is built of, called by their rows, found once; no name reaches
+-- them, so they take no name from a program. A text with code (`"…{e}…"`, FR-COMP-025) is the join
+-- of its parts in one pass, its block measured once (ADR-0022), each code the text of its value, of
+-- any type: `show` or `text of` of a program stays its own (ASSUMPTIONS A108). An agent (`agent f s`,
+-- `agent sink f s`, FR-COMP-009 points 1 and 7) is made by the row of its kind.
+type FormRow = TextOfValue | TextJoin | AgentRow AgentKind
 
-fn :: text rows => [TextRow]
-      text rows =  [TextOfValue, TextJoin]
+fn :: form rows => [FormRow]
+      form rows =  [TextOfValue, TextJoin, AgentRow AgentOfStep, AgentRow AgentOfSink]
 
--- The spelling of a row: its key in the rows and its name in the dumps; no source reads it.
-fn :: text row name TextRow => String
-      text row name TextOfValue =  "text_of_value"
-      text row name TextJoin =  "text_join"
+-- The spelling of a row: its key in the rows and its name in the dumps and in the tree of the
+-- checker; no source reads it.
+fn :: form row name FormRow => String
+      form row name TextOfValue =  "text_of_value"
+      form row name TextJoin =  "text_join"
+      form row name (AgentRow AgentOfStep) =  "agent"
+      form row name (AgentRow AgentOfSink) =  "agent_sink"
 
--- The types of the two rows: the text of a value of any type; the join of any number of texts.
-fn :: text row types => [RTypeBind]
-      text row types =  [TypeBind (text row name TextOfValue) (TyFun [TyUnknown] TyString), TypeBind (text row name TextJoin) (TyFun [TyVariadic TyString] TyString)]
+-- The types of the rows: the text of a value of any type; the join of any number of texts; an agent
+-- of a function and what follows it, whose types the checker reads from the function (FR-COMP-009).
+fn :: form row types => [RTypeBind]
+      form row types =  [TypeBind (form row name TextOfValue) (TyFun [TyUnknown] TyString), TypeBind (form row name TextJoin) (TyFun [TyVariadic TyString] TyString), TypeBind (form row name (AgentRow AgentOfStep)) (TyFun [TyVariadic TyUnknown] TyUnknown), TypeBind (form row name (AgentRow AgentOfSink)) (TyFun [TyVariadic TyUnknown] TyUnknown)]
+
+-- ── The agent form ──
+-- `agent f s` makes an agent of the step `f` and the state `s`; `agent sink f s` a sink, with the
+-- options `, mailbox N drop`, `, mailbox N block` and `, drain D` (FR-COMP-009 points 1 and 7). The
+-- form is read by the parser (ADR-0033 rule 4) from these words; S and N hold the kind.
+type AgentKind = AgentOfStep | AgentOfSink
+
+-- What a sink does with a message that finds its mailbox full: drops it, or waits.
+type SinkFull = FullDrop | FullBlock
+
+-- The words of the form: the first, and the words of each kind.
+fn :: agent word => String
+      agent word =  "agent"
+
+fn :: agent kind words AgentKind => [String]
+      agent kind words AgentOfStep =  [agent word]
+      agent kind words AgentOfSink =  [agent word, sink word]
+
+fn :: sink word => String
+      sink word =  "sink"
+
+fn :: mailbox word => String
+      mailbox word =  "mailbox"
+
+fn :: drain word => String
+      drain word =  "drain"
+
+fn :: sink fulls => [SinkFull]
+      sink fulls =  [FullDrop, FullBlock]
+
+fn :: full word SinkFull => String
+      full word FullDrop =  "drop"
+      full word FullBlock =  "block"
+
+fn :: full of word String => Maybe SinkFull
+      full of word w =  (sink fulls filter (f => (full word f) == w)) ->
+        | (f:_) => Some f
+        | [] => Nothing
+
+-- The mailbox and the drain of a sink none of whose options sets them: no bound, and 5 000 ms for
+-- the messages left when its last holder drops it (FR-COMP-009 point 7, the runtime's `drain`).
+fn :: sink mailbox default => Int
+      sink mailbox default =  0
+
+fn :: sink drain default => Int
+      sink drain default =  5000
+
+-- The code of a mailbox the runtime takes: its size for `drop`, its size below 0 for `block`.
+fn :: mailbox code Int SinkFull => Int
+      mailbox code n FullDrop =  n
+      mailbox code n FullBlock =  0 - n
 
 -- ── The kinds of a quota ──
 -- Every kind of scope a quota sets, and the word that names it (FR-COMP-007): one table, read by the

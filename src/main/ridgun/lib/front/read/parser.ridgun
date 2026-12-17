@@ -618,10 +618,88 @@ fn :: row items Cursor Bool [SExpr] => Parsed [SExpr]
         | (list len acc) == 0 and quota start p =>
           one = quota p
           row items (rest one) updates ([got one] :: acc)
+        | updates and agent start p =>
+          one = agent form p
+          row items (rest one) updates ([got one] :: acc)
         | can start atom p =>
           one = atom p
           row items (rest one) updates ([got one] :: acc)
         | otherwise => Parsed (list reverse acc) p
+
+-- The agent form (FR-COMP-009 points 1 and 7; ADR-0033 rule 4: `agent` is a word of the grammar
+-- whose form the parser reads): the words of its kind, the operands after them up to the first mark,
+-- and for a sink its options, each after a `,` that the word of an option follows. A word `agent`
+-- that no operand follows is a word of the row. Whether the words name a function instead (`agent
+-- alive a`) is read at stage 4, where the names are known (ADR-0031 rule 3).
+fn :: agent start Cursor => Bool
+      agent start p =  at word p agent word and operand start (take p)
+
+-- An item that is no mark starts here.
+fn :: operand start Cursor => Bool
+      operand start p =  (atom start p) ->
+        | ANone => False
+        | AMark _ => False
+        | otherwise => True
+
+fn :: agent form Cursor => Parsed SExpr
+      agent form p =
+        from = hand span p
+        k = agent kind at (take p)
+        xs = many (after kind words k (take p)) operand start atom
+        opts = agent options k (rest xs)
+        Parsed (SExpr (taken since (rest opts) from) (SAgent k (got xs) (got opts))) (rest opts)
+
+-- `sink` after `agent`, with an operand after it, makes a sink.
+fn :: agent kind at Cursor => AgentKind
+      agent kind at p =
+        | at word p sink word and operand start (take p) => AgentOfSink
+        | otherwise => AgentOfStep
+
+-- The cursor after the words of the kind that follow `agent`.
+fn :: after kind words AgentKind Cursor => Cursor
+      after kind words AgentOfStep p =  p
+      after kind words AgentOfSink p =  take p
+
+-- The options of a sink; an agent of a step has none, and a `,` after it is left to what holds it.
+fn :: agent options AgentKind Cursor => Parsed [SSinkOption]
+      agent options AgentOfStep p =  Parsed [] p
+      agent options AgentOfSink p =  many p (q => at mark q MComma and agent option ahead (take q)) (q => agent option (take q))
+
+fn :: agent option ahead Cursor => Bool
+      agent option ahead p =  at word p mailbox word or at word p drain word
+
+-- One option, its words up to the next `,`: `mailbox N drop`, `mailbox N block`, `drain D`; any
+-- other is said at its first word, with what is written (FR-COMP-009 point 7).
+fn :: agent option Cursor => Parsed SSinkOption
+      agent option p =
+        from = hand span p
+        words = many p operand start atom
+        o = agent option of (taken since (rest words) from) (got words)
+        Parsed o (agent option noted (rest words) o)
+
+fn :: agent option noted Cursor SSinkOption => Cursor
+      agent option noted p (SOptionError _ d) =  noted p d
+      agent option noted p _ =  p
+
+fn :: agent option of Span [SExpr] => SSinkOption
+      agent option of at ((SExpr mat (SWord m)):((SExpr _ (SLit (LInt n))):((SExpr _ (SWord f)):[]))) =  (m == mailbox word, full of word f) ->
+        | (True, Some full) => SMailbox at n full
+        | otherwise => SOptionError at (wrong sink option m mat)
+      agent option of at ((SExpr dat (SWord d)):((SExpr _ (SLit (LInt n))):[])) =
+        | d == drain word => SDrain at n
+        | otherwise => SOptionError at (wrong sink option d dat)
+      agent option of at ((SExpr wat (SWord w)):_) =  SOptionError at (wrong sink option w wat)
+      agent option of at _ =  SOptionError at (wrong sink option "" at)
+
+-- A wrong option, said at its first word: how the option of that word is written.
+fn :: wrong sink option String Span => Diag
+      wrong sink option w at =
+        | w == mailbox word => error at ErrSyntax at "" "the mailbox of a sink is written {str join (mailbox shapes) " or "}, with N a number"
+        | otherwise => error at ErrSyntax at "" "the drain of a sink is written ', {drain word} D', with D a number of milliseconds"
+
+-- The mailbox of a sink as the language writes it, N standing for its number.
+fn :: mailbox shapes => [String]
+      mailbox shapes =  (sink fulls) map (f => "', " + mailbox word + " N " + (full word f) + "'")
 
 -- `with` and `f =`: the fields of an update, whose record is the row before it.
 fn :: update start Cursor => Bool

@@ -34,7 +34,7 @@ import front.read.rtree.parser
 
 -- What A2 reads: the rows, the signatures of 3d and the type each part belongs to, the text of each
 -- file by its number, the files of the libraries, the rows a text with code is built of.
-type Old = old_rows: Rows, old_sigs: KeyMap Int Signature, old_owners: KeyMap Int Int, old_members: KeyMap Int Bool, old_texts: KeyMap Int String, old_libs: KeyMap Int Bool, old_text_rows: Maybe TextSyms, old_names: KeyMap Int String, old_fn_words: KeyMap String Bool
+type Old = old_rows: Rows, old_sigs: KeyMap Int Signature, old_owners: KeyMap Int Int, old_members: KeyMap Int Bool, old_texts: KeyMap Int String, old_libs: KeyMap Int Bool, old_form_rows: Maybe FormSyms, old_names: KeyMap Int String, old_fn_words: KeyMap String Bool
 
 -- The function in hand: the name of each of its locals by number, the place it is bound at, and the
 -- name of each variable of its signature by number (a type written in its body reads them).
@@ -56,7 +56,7 @@ type Lifted = lifted_fns: [RFnDef], lifted_next: Int
 -- the templates of the names are not given, since they only say a spine A2 never writes.
 fn :: old program of Rows Signed [NFn] [Loaded] => RProgram
       old program of r sd fs ls =
-        o0 = Old r (signed_rows sd) (signed_owners sd) (signed_members sd) (file texts ls MapEmpty) (lib files ls MapEmpty) (text syms r) MapEmpty (fn words r)
+        o0 = Old r (signed_rows sd) (signed_owners sd) (signed_members sd) (file texts ls MapEmpty) (lib files ls MapEmpty) (form syms r) MapEmpty (fn words r)
         o = o0 with old_names = old names o0
         table = fs fold (acc f => key map put acc (sym number (nfn_sym f)) f) MapEmpty
         roots = (fs filter (f => own fn o f)) map (f => sym number (nfn_sym f))
@@ -822,7 +822,7 @@ fn :: old cons [RExpr] => RExpr
 
 -- A part of a text: the text of a value is that value, as `EStrInterp` takes it.
 fn :: text value Old NExpr => NExpr
-      text value o e =  (nx_is e, old_text_rows o) ->
+      text value o e =  (nx_is e, old_form_rows o) ->
         | (NCall (CallOne s) (x:[]), Some ts) and s == (text_value ts) => x
         | otherwise => e
 
@@ -830,7 +830,7 @@ fn :: text value Old NExpr => NExpr
 type RowForm = AsJoin | AsEcho | AsNot | AsBinop RBinOp | AsCons | AsValue RExpr | AsCtor String | AsCall String
 
 fn :: row form Old Callee => RowForm
-      row form o (CallOne s) =  (old_text_rows o, decl at (old_rows o) s) ->
+      row form o (CallOne s) =  (old_form_rows o, decl at (old_rows o) s) ->
         | (Some ts, _) and s == (text_join ts) => AsJoin
         | (_, Some d) => decl form o s d
         | otherwise => AsCall (old fn name o s)

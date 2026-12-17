@@ -250,6 +250,7 @@ fn :: head atoms SExpr => [SExpr]
         | SRange _ _ _ => [x]
         | SWrittenType _ => [x]
         | SFilled _ _ => [x]
+        | SAgent _ _ _ => [x]
 
 -- The atoms in cells: those that touch in the source in one. The cell in hand is kept last atom
 -- first.
@@ -573,6 +574,13 @@ fn :: p atom String SExpr Int String String [Piece] => [Piece]
         | SQuota ss b => p mark body src " do" b col (p settings src ss col "" (mark "with " acc))
         | SWrittenType sh => p shape src sh acc
         | SFilled sh v => p expression src v col (mark " with " (p shape src sh acc))
+        | SAgent k items opts => p agent options opts (p atoms src items col (mark ((str join (agent kind words k) " ") + " ") acc))
+
+-- The options of a sink, each after `, `: in their canonical words, or the bytes of one not read.
+fn :: p agent options [SSinkOption] [Piece] => [Piece]
+      p agent options [] acc =  acc
+      p agent options ((SOptionError sp _):os) acc =  p agent options os (put (Bytes sp False) (mark ", " acc))
+      p agent options (o:os) acc =  p agent options os (mark (", " + (sink option written o)) acc)
 
 -- True for a mark that asks for a body, by the table of the layout.
 fn :: mark opens String Span => Bool

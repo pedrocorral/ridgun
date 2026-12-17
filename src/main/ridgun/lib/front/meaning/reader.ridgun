@@ -681,7 +681,8 @@ fn :: piped statement SExpr [SExpr] (Maybe Int) => Statement
         | otherwise => Gives e
       piped statement e _ Nothing =  Gives e
 
-fn :: first items [SExpr] Int [SExpr] => [SExpr]
+-- The first k items of a list.
+fn :: first items [A] Int [A] => [A]
       first items [] _ acc =  list reverse acc
       first items (x:xs) k acc =
         | k <= 0 => list reverse acc

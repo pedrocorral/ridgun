@@ -126,16 +126,28 @@ type SExpr = sx_at: Span, sx_is: SKind
 -- in a place of a subscript, `a..b`: its two ends, each a row, and the place of `..`. `SWrittenType`: a
 -- shape form written where an expression or a pattern goes, a type word that `[` touches
 -- (`Tensor[U8 * 300]`, `Tensor[U8 * n] t`). `SFilled`: a shape form with the value of every element,
--- `Tensor[T * dims] with v` (FR-COMP-020 point 6), the value the rest of its row. `SError`: what could
--- not be read, said in its `Diag`.
+-- `Tensor[T * dims] with v` (FR-COMP-020 point 6), the value the rest of its row. `SAgent`: the agent
+-- form (FR-COMP-009 points 1 and 7, ADR-0033 rule 4), its kind (`agent`, `agent sink`), the items after
+-- its words up to the first mark, and the options of a sink. `SError`: what could not be read, said
+-- in its `Diag`.
 -- What is written after the last `_` of a subscript: its letters, or the group of its places.
 type SubWritten = SubLetters [String] | SubPlaces [SExpr]
 
-type SKind = SLit SLiteral | SText [STextPart] | SWord String | SName String | SMark Int | SRow [SExpr] | SParen SExpr | STuple [SExpr] | SList [SExpr] | SLambda [SExpr] SExpr | SMask [Bool] | SIndex SExpr [SExpr] | SSub SExpr SubWritten | SBlock [SExpr] | SArms [SArm] | SPar [SExpr] | SBind SExpr SExpr | SWith SExpr [SFieldSet] | SQuota [SSetting] SExpr | SRange SExpr Span SExpr | SWrittenType SShape | SFilled SShape SExpr | SError Diag
+type SKind = SLit SLiteral | SText [STextPart] | SWord String | SName String | SMark Int | SRow [SExpr] | SParen SExpr | STuple [SExpr] | SList [SExpr] | SLambda [SExpr] SExpr | SMask [Bool] | SIndex SExpr [SExpr] | SSub SExpr SubWritten | SBlock [SExpr] | SArms [SArm] | SPar [SExpr] | SBind SExpr SExpr | SWith SExpr [SFieldSet] | SQuota [SSetting] SExpr | SRange SExpr Span SExpr | SWrittenType SShape | SFilled SShape SExpr | SAgent AgentKind [SExpr] [SSinkOption] | SError Diag
 
 -- `LInt`: a whole number and its value; `LMinInt`: 9223372036854775808, a number only after a
 -- minus; `LReal`, `LRaw`: as written.
 type SLiteral = LInt Int | LMinInt | LReal String | LRaw String
+
+-- An option of a sink: `mailbox N drop` or `mailbox N block`, `drain D` (milliseconds), or what
+-- could not be read as one, said.
+type SSinkOption = SMailbox Span Int SinkFull | SDrain Span Int | SOptionError Span Diag
+
+-- An option of a sink in its canonical words; one not read has none (its bytes are what is written).
+fn :: sink option written SSinkOption => String
+      sink option written (SMailbox _ n f) =  "{mailbox word} {n} {full word f}"
+      sink option written (SDrain _ d) =  "{drain word} {d}"
+      sink option written (SOptionError _ _) =  ""
 
 -- A piece of a text with its escapes read, or the code of `{ }` as a row.
 type STextPart = SPiece String | SCode SExpr
@@ -201,6 +213,7 @@ fn :: kids SExpr => [SExpr]
         | SRange a _ b => [a, b]
         | SWrittenType sh => size exprs (shape_sizes sh)
         | SFilled sh v => (size exprs (shape_sizes sh)) :: [v]
+        | SAgent _ items _ => items
         | SError _ => []
 
 fn :: text codes [STextPart] [SExpr] => [SExpr]
@@ -252,6 +265,7 @@ fn :: map kind SKind (SExpr => SExpr) => SKind
         | SRange a mk b => SRange (f a) mk (f b)
         | SWrittenType sh => SWrittenType (sh with shape_sizes = map sizes (shape_sizes sh) f)
         | SFilled sh v => SFilled (sh with shape_sizes = map sizes (shape_sizes sh) f) (f v)
+        | SAgent k items opts => SAgent k (map all items f []) opts
         | SError d => SError d
 
 fn :: map all [SExpr] (SExpr => SExpr) [SExpr] => [SExpr]

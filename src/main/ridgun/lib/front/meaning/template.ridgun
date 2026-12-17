@@ -298,6 +298,28 @@ fn :: names a word Trie String => Bool
         | Some n => sees below t n
         | Nothing => takes subject t w
 
+-- Whether the scope sees a name that begins with these words.
+fn :: names words Trie [String] => Bool
+      names words t ws =  (path end (trie_templates t) names root (ws map (w => Word w))) ->
+        | Some n => sees below t n
+        | Nothing => False
+
+-- Whether the scope sees a name whose words are these, written whole: the path of its words, then
+-- holes only, to an end the scope sees (a name given as a value, as the step of an agent).
+fn :: names whole Trie [String] => Bool
+      names whole t ws =  (path end (trie_templates t) names root (ws map (w => Word w))) ->
+        | Some n => ends after holes t n
+        | Nothing => False
+
+fn :: ends after holes Trie Int => Bool
+      ends after holes t n =
+        node = node of (trie_templates t) n
+        | sees end t (TrieEnd n False) => True
+        | otherwise => (node_hole node, node_rest node) ->
+          | (Some h, _) => ends after holes t h
+          | (Nothing, Some r) => ends after holes t r
+          | otherwise => False
+
 -- Whether the scope sees a name whose template begins with a hole and then the word, by its plain
 -- or its subject form: a function, an operator or a field that takes the value written before the
 -- word as its first operand (FR-COMP-014 point 3, `pipe form`).

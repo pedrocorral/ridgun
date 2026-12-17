@@ -183,7 +183,13 @@ fn :: d kind [String] (Span => String) SKind [String] => [String]
         | SQuota ss b => d expr marks at b (put "] " (d settings marks at ss "" (put "Q[" acc)))
         | SWrittenType sh => put ")" (d shape marks at sh (put "W(" acc))
         | SFilled sh v => put ")" (d expr marks at v (put " with " (d shape marks at sh (put "W(" acc))))
+        | SAgent k es os => put "]" ((os map (o => agent option text o)) fold (a t => put t a) (d exprs marks at es " " "" (put ((str join (agent kind words k) " ") + ": ") (put "G[" acc))))
         | SError _ => put "!" acc
+
+-- An option of a sink after its `,`; one not read, `!`.
+fn :: agent option text SSinkOption => String
+      agent option text (SOptionError _ _) =  ", !"
+      agent option text o =  ", " + (sink option written o)
 
 fn :: d arms [String] (Span => String) [SArm] String [String] => [String]
       d arms _ _ [] _ acc =  acc
