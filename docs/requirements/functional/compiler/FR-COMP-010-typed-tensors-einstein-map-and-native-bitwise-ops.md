@@ -91,6 +91,12 @@ checked on the installed compiler (1.1.68) and agrees with FR-COMP-011.
    - **Every operator that goes along a collection reads a subscript so**, not `map` alone:
      `filter`, `fold` and the forms on several threads (FR-COMP-014 point 1).
      `m_(, arg) fold f init` goes along the rows, and `f` takes the result so far and a row.
+   - **Open, set aside by the owner on 2026-12-18: what `filter` gives over a subscript.** A map
+     gives one result for each step, so it keeps the shape; a fold gives one value. A filter
+     takes steps away, and what is left may have no shape of rows and columns: of a matrix of
+     3 by 3, `m_(,) filter (x => x > 5)` may leave four elements. With whole rows
+     (`m_(, arg) filter p`) what is left is a matrix of fewer rows. Until the owner decides,
+     `filter` over a subscript is not built.
    - Without `in place` the result is a **new tensor** of the results, and `m` does not change.
    - `in place` after the function writes the results into `m` itself: `m_(,) map f in place`,
      `m_(, arg) map f in place`, `m_ij map f in place`. Its value is `m`, the whole tensor, so
