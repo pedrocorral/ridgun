@@ -70,8 +70,11 @@ checked on the installed compiler (1.1.68) and agrees with FR-COMP-011.
      `f` is a function of a tensor of one dimension. `m_(,*) map f` does the same along the
      columns, and `m_(a..b,) map f` along the rows from `a` to `b`. The result is a new tensor
      that holds the result of `f` for each row or column. `m` does not change.
+   - A subscript with no `*` and no range goes along nothing: `m_(3,) map f` gives row 3, a
+     tensor of one dimension, to `f`.
    - `in place` after the function writes the results into `m` itself, in each of these forms:
-     `m_ij map f in place`, `m_(*,) map f in place`, `m_(,*) map f in place`.
+     `m_ij map f in place`, `m_(*,) map f in place`, `m_(,*) map f in place`. Its value is `m`,
+     the whole tensor, so that operations can be written one after the other.
    - The map that gives a new tensor is the `map` of a list (FR-COMP-014 point 1): the collection
      comes first. `m_ij map f`, `m_ij -> map f` and `map m_ij f` are one call.
    - `||map` in each of these forms does the same on several threads (FR-COMP-001).
@@ -125,3 +128,5 @@ checked on the installed compiler (1.1.68) and agrees with FR-COMP-011.
   that runs in a map (`m_(i,)`), and nothing written told them apart. `letter=value` is gone. The
   map that writes into the tensor itself takes the collection first, as every other:
   `m_ij map f in place` (it was `map f in m_ij`).
+- 2026-12-18 (the owner's decisions): a subscript with no `*` and no range in a map gives its
+  whole value to the function; a map in place gives the whole tensor it wrote.
