@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: `with agent x = y do`, removed in 1.0.54, is a syntax error at the place of `with`, said with the function that writes it; up to 1.1.57 it was a call of a function `__with_agent_removed__` that the checker knew by its name, said as a type error at the declaration
 -- source: FINDINGS E35; FR-COMP-035 point 6
--- expect-build-error: syntax error at main.ridgun:12:9: 'with agent x = y do' was removed in 1.0.54 with 'agent ::': give the agent to the function that sends to it (in the function 'main')
+-- expect-build-error: main.ridgun:12:9: 'with agent' was removed in 1.0.54 with 'agent ::': give the agent to the function that sends to it, as an argument (FR-COMP-035 point 6) (FR-COMP-041
 
 fn :: step [Int] Int => [Int]
       step acc m =  acc :: [m]

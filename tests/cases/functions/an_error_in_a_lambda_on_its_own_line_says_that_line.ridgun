@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: an error found when the clauses of a lambda meet the call that uses it is said at the line of the lambda, not of the function that holds it
 -- source: ADR-0035 rule 2
--- expect-build-error: .ridgun:14:11 in function 'main': the clauses of a lambda or of alternatives: two types that must be one: Int and String
+-- expect-build-error: main.ridgun:14:17: a written type: two types that must be one: Int and String
 
 fn :: twice Int => Int
       twice n =  n * 2

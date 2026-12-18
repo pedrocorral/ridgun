@@ -25,6 +25,17 @@ import front.check.unify
 import front.check.equations
 import front.check.solve
 import front.check.typed
+import front.check.matrix
+import front.check.cover
+import front.check.marks
+import front.check.declarations
+import front.check.texts
+import front.check.safety
+import front.check.tensors
+import front.check.processors
+import front.check.strict
+import front.meaning.files
+import front.read.lexer
 
 -- The typed core of every function, with what each said.
 fn :: type program Rows Signed [NFn] => Out [TFn]
@@ -35,7 +46,96 @@ fn :: type function Known (Sym => String) NFn => Out TFn
         nodes = n hand down (nfn_body f) (sig result kn f) (n w => kid wants kn n w)
         cs = (signature equations kn f) :: (nodes fold (acc nw => acc :: (node equations kn nw)) [])
         s = solved kn cs (fresh solve (fn spans kn f nodes) (Namer name (letter of (letters kn f)) (_ => "_")))
-        t written s f
+        t written s f (signature in error (kn_signed kn) (nfn_sym f))
+
+-- ── Stage 6, the checks (12) ──
+-- What the checks say of the program, and what each function does: the marks first, then each check
+-- asks T and the marks, and changes nothing. The texts of the files name a local by the word
+-- written where it is bound. A function whose signature was read in error is not checked: its
+-- error is said where the signature is, and what a check would say of it rests on that reading.
+fn :: check program Rows Signed (KeyMap Int String) [TFn] => Out Facts
+      check program r sd texts all =
+        fs = all filter (f => not (signature in error sd (tfn_sym f)))
+        cat = catalog of r sd
+        facts = program facts r all
+        name = (x => name words r x)
+        said = (t => type as text (Namer (row name r) (k => "v{k}") (_ => "_")) t)
+        holder = (f => naming_fn (naming of r texts f))
+        local = (f l => local written texts f l)
+        faults ((diags facts) :: (declaration rules r sd name) :: (opaque rules r sd name fs) :: (clauseless rules r name fs) :: (tensor faults r said holder local fs) :: (arch faults r sd name fs) :: (text faults r sd said holder fs) :: (thread faults r sd (value facts) name said local fs) :: (fs fold (acc f => acc :: (function faults r cat (value facts) (naming of r texts f) f)) [])) (value facts)
+
+-- The strict rules (12, `strict program`, its own entry): over the files of the program that no
+-- library brought, how each writes its signatures and its bodies (S); over their functions, the
+-- values their lines drop (T, with the facts of the checks).
+fn :: writing checks Rows (KeyMap Int String) [Loaded] Facts [TFn] => [Diag]
+      writing checks r texts files facts all =
+        said = (t => type as text (Namer (row name r) (k => "v{k}") (_ => "_")) t)
+        own = files filter (l => not (loaded_lib l))
+        numbers = own map (l => loaded_file l)
+        mine = all filter (f => list contains numbers (span_file (tx_at (tfn_body f))))
+        (own fold (acc l => acc :: (loaded faults (rows_marks r) l)) []) :: (mine fold (acc f => acc :: (dropped values r facts said (naming_fn (naming of r texts f)) f)) [])
+
+-- A signature that holds the type of an error: it was said where it was written, and the function
+-- rests on it.
+fn :: signature in error Signed Sym => Bool
+      signature in error sd k =  (key map find (signed_rows sd) (sym number k)) ->
+        | Some g => list any ([sig_result (sign_sig g)] :: (sig_params (sign_sig g))) (t => holds error t)
+        | Nothing => False
+
+fn :: function faults Rows Catalog Facts Naming TFn => [Diag]
+      function faults r cat facts nm f =  (match faults f cat nm ((attr_variants (decl attrs of r (tfn_sym f))) map (v => variant_at v))) :: (idle lines r facts f (naming_fn nm))
+
+fn :: naming of Rows (KeyMap Int String) TFn => Naming
+      naming of r texts f =  Naming (x => row name r x) (l => local written texts f l) "function '{name words r (tfn_sym f)}'"
+
+-- A local by the word written where it is bound.
+fn :: local written (KeyMap Int String) TFn Local => String
+      local written texts f (Local l) =  (key map find texts (file number (span_file (tx_at (tfn_body f)))), key map find (tfn_places f) l) ->
+        | (Some text, Some at) => word from text at at
+        | otherwise => "l{l}"
+
+fn :: word from String Int Int => String
+      word from text from at =
+        | at < (str len text) and is word byte (str char at text at) => word from text from (at + 1)
+        | otherwise => str slice text from at
+
+-- What the matrix knows of the types: the variants each type declares, the parts of each, what
+-- each member of a union holds, the type of lists.
+fn :: catalog of Rows Signed => Catalog
+      catalog of r sd =  Catalog (variants by type r sd) (arities of sd) (held by member sd) (maybe sym (list type of r))
+
+fn :: maybe sym (Maybe Sym) => Sym
+      maybe sym (Some s) =  s
+      maybe sym Nothing =  Sym 0
+
+-- The constructors of each type, in the order of their rows: an `expand type` names its type, and the
+-- owner stage 3d found is the one that holds.
+fn :: variants by type Rows Signed => KeyMap Int [Int]
+      variants by type r sd =  (key map pairs (signed_owners sd)) fold (acc kt => variant of type r acc kt) MapEmpty
+
+fn :: variant of type Rows (KeyMap Int [Int]) (Int, Int) => KeyMap Int [Int]
+      variant of type r acc (k, t) =  (decl at r (Sym k)) ->
+        | Some d and (decl_kind d) == IsCtor and not (refused expansion r (k, t)) => key map grouped acc t k
+        | otherwise => acc
+
+fn :: arities of Signed => KeyMap Int Int
+      arities of sd =  (key map pairs (signed_rows sd)) fold (acc kg => key map put acc (key of sign kg) (list len (sig_params (sign_sig (sign of kg))))) MapEmpty
+
+fn :: key of sign (Int, Signature) => Int
+      key of sign (k, _) =  k
+
+fn :: sign of (Int, Signature) => Signature
+      sign of (_, g) =  g
+
+fn :: held by member Signed => KeyMap Int Type
+      held by member sd =  (key map pairs (signed_members sd)) fold (acc kb => member held sd acc kb) MapEmpty
+
+fn :: member held Signed (KeyMap Int Type) (Int, Bool) => KeyMap Int Type
+      member held sd acc (k, _) =  (key map find (signed_rows sd) k) ->
+        | Some g => (sig_params (sign_sig g)) ->
+          | (t:_) => key map put acc k t
+          | [] => acc
+        | Nothing => acc
 
 -- The letters written for the variables of the function's signature, by number, for what is said.
 fn :: letters Known NFn => KeyMap Int String
@@ -86,17 +186,31 @@ fn :: flow Solve Known => Solve
 fn :: run Solve Known => Solve
       run s kn =  s until stable (x => x -> round kn) by progress
 
--- The constraints woken since the last round and the held ones, run again.
+-- The held constraints run again, each woken constraint run until none is left: a constraint woken
+-- is a fact not yet read, so a round never ends with one (what a round binds is not the only measure
+-- of what is left to do).
 fn :: round Solve Known => Solve
       round s kn =
-        cs, s1 = take woken s
-        (cs :: (sv_held s1)) fold (acc c => step kn acc c) (s1 with sv_held = [])
+        s1 = drained s kn
+        (sv_held s1) fold (acc c => step kn acc c) (s1 with sv_held = []) -> drained kn
+
+fn :: drained Solve Known => Solve
+      drained s kn =  (take woken s) ->
+        | ([], s1) => s1
+        | (cs, s1) => drained (cs fold (acc c => step kn acc c) s1) kn
 
 -- ── What the stage reads of the symbols ──
 fn :: known of Rows Signed => Out Known
       known of r sd =  (list type of r, row of type r tensor type word, prim of r "Bool", prim of r "String", prim of r "Int", prim of r "Real", prim of r "Char") ->
-        | (Some l, Some t, Some b, Some st, Some i, Some re, Some ch) => plain (Known sd l t b st i (TTuple []) [i] [re] [st, ch] ((element types) map (en => read pair r en)) (makers of r) (members by union sd) (held types sd) (follows by type sd) (scope ctors r sd) (rows written r (elements listed)))
-        | otherwise => faults [ice "check" (Span (File 0) 0 0) "the built-ins lack a type stage 5 reads"] (Known sd (Sym 0) (Sym 0) TError TError TError TError [] [] [] [] [] MapEmpty MapEmpty MapEmpty [] [])
+        | (Some l, Some t, Some b, Some st, Some i, Some re, Some ch) => plain (Known sd l t b st i (TTuple []) [i] [re] [st, ch] ((element types) map (en => read pair r en)) (makers of r) (members by union sd) (held types sd) (follows by type sd) (scope ctors r sd) (rows written r (elements listed)) (picks of r))
+        | otherwise => faults [ice "check" (Span (File 0) 0 0) "the built-ins lack a type stage 5 reads"] (Known sd (Sym 0) (Sym 0) TError TError TError TError [] [] [] [] [] MapEmpty MapEmpty MapEmpty [] [] [])
+
+-- The rows of `group picks`, each with the place of its list of positions.
+fn :: picks of Rows => [(Sym, Int)]
+      picks of r =  (group picks) fold (acc wi => acc :: (pick rows r wi)) []
+
+fn :: pick rows Rows (String, Int) => [(Sym, Int)]
+      pick rows r (w, i) =  (rows written r w) map (s => (s, i))
 
 -- The agent forms of the registry, each with its row and the type of what it makes.
 fn :: makers of Rows => [Maker]
@@ -228,6 +342,11 @@ fn :: row if written String [Sym] (Int, Decl) => [Sym]
         | otherwise => acc
 
 -- A symbol by the words of its row, for the diagnostics and the dump.
+fn :: name words Rows Sym => String
+      name words r s =  (decl at r s) ->
+        | Some d => str join (slot words (decl_words d) []) " "
+        | Nothing => "?"
+
 fn :: row name Rows Sym => String
       row name r s =  (decl at r s) ->
         | Some d => slots as text (decl_words d)

@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: a field `[Pair Int]`, with `type Pair A B`, writes `Pair` with one argument of its two: the build stops at the type that writes it, held by that type
 -- source: FR-COMP-013 point 1 (the number of arguments); FINDINGS A152
--- expect-build-error: in type 'Shelf': the type 'Pair' has 2 parameters and is written with 1 argument: 'Pair Int'; write it with 2, or alone for any 'Pair'
+-- expect-build-error: main.ridgun:10:11: the type 'Pair' takes 2 argument(s), and 1 type(s) follow it (FR-COMP-008)
 
 type Pair A B = Two A B
 

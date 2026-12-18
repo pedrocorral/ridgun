@@ -1,6 +1,7 @@
 -- @tests TS-COMP-025
 -- case: other modules hold, pass, store and compare opaque values; the defining module builds, matches, reads, updates and expands them
--- source: FR-COMP-025 §1, §4, §5 (AC1, AC6)
+-- source: FR-COMP-025 §1, §2.1, §4, §5 (AC1, AC6): the constructor an `expand type` adds is reached through a function of the defining module (FINDINGS E281)
+-- aspect: result
 -- expect-output:
 --   acme acme True False
 --   ana bea
@@ -30,6 +31,9 @@ fn :: renamed Session String => Session
 
 expand type TenantScope = Everyone
 
+fn :: everyone => TenantScope
+      everyone =  Everyone
+
 fn :: is everyone TenantScope => Bool
       is everyone Everyone =  True
       is everyone _        =  False
@@ -54,5 +58,5 @@ fn :: main => ()
         s = open session "ana" a
         t = renamed s "bea"
         echo (session user s) (session user t)
-        echo (is everyone a) (is everyone Everyone)
+        echo (is everyone a) (is everyone everyone)
         echo (count scopes [a, c])

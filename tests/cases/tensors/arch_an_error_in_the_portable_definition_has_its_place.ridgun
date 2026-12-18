@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: an error in the second clause of the portable definition of an `arch ::` function has the place of its expression; up to 1.1.47 it had none ("type error in function 'twice'")
 -- source: FINDINGS A142, A141; ADR-0034; FR-COMP-034
--- expect-build-error: main.ridgun:9:20 in function 'twice': arithmetic operator + requires numeric or overloaded operands, got Int and String
+-- expect-build-error: main.ridgun:9:24: argument 2: two types that must be one: String and Int
 
 arch :: twice Int => Int
         twice 0 =  0

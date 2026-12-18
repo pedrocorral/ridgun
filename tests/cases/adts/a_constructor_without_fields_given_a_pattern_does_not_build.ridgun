@@ -2,7 +2,7 @@
 -- aspect: errors
 -- case: a constructor without fields takes no pattern: `paint (Red x)` for `Red` does not build (up to 1.1.33 the constructors without fields were not counted)
 -- source: FINDINGS A86
--- expect-build-error: .ridgun:10:14 in function 'paint': constructor 'Red' has 0 fields, the pattern gives 1
+-- expect-build-error: main.ridgun:10:18: a constructor and its parts end before this: a pattern names each part of a constructor once
 
 type Color = Red | Green
 

@@ -5,6 +5,7 @@
 -- once. A component comes after every component it reaches (callees first), so a pass that
 -- needs what a node reaches settles the components in the order given. And everything a graph
 -- reaches from some roots (`closure from`, 15 §3): the graph of files, the closure of `export`.
+-- And the least table over the components (`settle over`).
 -- ============================================================
 
 module :: graph
@@ -38,6 +39,21 @@ fn :: components Int (Int => [Int]) => Maybe [[Int]]
       components n edges =
         w = visit from 0 n edges (GraphWalk 0 MapEmpty MapEmpty 0 MapEmpty 0 True)
         whole or nothing (tj_whole w) (in order (tj_found w) 0 (tj_count w) [])
+
+-- The least table over the components of a graph (09 §2): the components in the order `components`
+-- gives them, callees first; in each, `mark` is given every node until `by` says the table did not
+-- grow over the nodes of the component. It ends when `mark` only grows the table and `by` counts
+-- what is set for the nodes it is given: the marks of the checks (12), the modes of the parameters
+-- (13). `by` reads the nodes of one component only, so the whole costs the size of the graph and not
+-- its square.
+fn :: settle over [[Int]] T with (Int T => T) by (T [Int] => Int) => T
+      settle over parts start with mark by measure =  parts fold (t part => settled part part t mark measure) start
+
+fn :: settled part [Int] T (Int T => T) (T [Int] => Int) => T
+      settled part part t mark measure =
+        next = part fold (acc v => mark v acc) t
+        | (measure next part) == (measure t part) => next
+        | otherwise => settled part part next mark measure
 
 fn :: whole or nothing Bool (Maybe [[Int]]) => Maybe [[Int]]
       whole or nothing True parts =  parts

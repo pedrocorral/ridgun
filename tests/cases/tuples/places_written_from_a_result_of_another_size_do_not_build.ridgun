@@ -2,7 +2,7 @@
 -- aspect: errors, neighbours
 -- case: several places written from one result (`t_(0), t_(1) = three 5`) take as many values as the result has, as names do; a result of three values written into two places stops the build at the place of the value; up to 1.1.63 the third value was dropped and the program ran (FINDINGS A177)
 -- source: FINDINGS A117, A177; docs/lang/spec.md "Tuples"
--- expect-build-error: type error at main.ridgun:13:24 in function 'main': a result of 3 values is taken apart as 2 names
+-- expect-build-error: main.ridgun:13:24: no declaration of this name takes Int and gives (_, _)
 
 fn :: three Int => Int Int Int
       three n =  (n, n + 1, n + 2)

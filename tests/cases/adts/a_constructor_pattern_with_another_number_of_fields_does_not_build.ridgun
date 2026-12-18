@@ -2,7 +2,7 @@
 -- aspect: errors, result
 -- case: a constructor in the pattern of a clause takes as many patterns as its declaration has fields: `f (Circle a b)` for `Circle Int` does not build (up to 1.1.32 it built)
 -- source: FINDINGS A86
--- expect-build-error: .ridgun:10:10 in function 'f': constructor 'Circle' has 1 field, the pattern gives 2
+-- expect-build-error: main.ridgun:10:19: a constructor and its parts end before this: a pattern names each part of a constructor once
 
 type Shape = Circle Int | Empty
 

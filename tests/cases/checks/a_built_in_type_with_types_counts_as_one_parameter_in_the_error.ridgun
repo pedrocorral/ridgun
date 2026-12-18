@@ -2,7 +2,7 @@
 -- aspect: errors
 -- case: a clause with too few patterns for `ask twice Agent Int Int Int` is told with the two parameters the declaration has, not four
 -- source: FINDINGS E23 (`generic runtime types`)
--- expect-build-error: case #0 has 1 pattern(s), expected 2
+-- expect-build-error: main.ridgun:8:7: a parameter of the template 'ask twice _ _' is missing: a clause writes the words and the parameters of its template
 
 fn :: ask twice Agent Int Int Int => Int
       ask twice a =  0

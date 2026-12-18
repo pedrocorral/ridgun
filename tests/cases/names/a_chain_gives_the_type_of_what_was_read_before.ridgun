@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: in `"a" shout double`, `double` takes the value of `"a" shout` (a String) as its operand, and the type check stops it with the argument of `double`: the slot of the operand read before is a value, not a name, so nothing of it is read as a word
 -- source: FR-COMP-014 point 1; FINDINGS A138, E36
--- expect-build-error: function 'double' arg #0 has type String, expected Int
+-- expect-build-error: main.ridgun:14:21: no declaration of this name takes String and gives Int
 
 fn :: double Int => Int
       double x =  x * 2

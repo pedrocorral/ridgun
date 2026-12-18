@@ -2,7 +2,7 @@
 -- aspect: errors
 -- case: a clause with more patterns than the function has parameters does not build
 -- source: FR-COMP-038 "When to write alternatives" AC 17; the type checker of 1.1.7 joins its helpers with alternatives and gives what 1.1.6 gave
--- expect-build-error: case #0 has 2 pattern(s), expected 1
+-- expect-build-error: main.ridgun:8:15: the template 'first _' ends before this: a clause writes the words and the parameters of its template, no more
 
 fn :: first Int => Int
       first a b =  a

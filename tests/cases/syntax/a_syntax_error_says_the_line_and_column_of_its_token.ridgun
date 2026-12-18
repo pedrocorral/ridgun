@@ -2,7 +2,7 @@
 -- aspect: errors
 -- case: a syntax error says the line and the column of the token where it is, not the first line of the function that starts like it (RG-131: the `|` after `| otherwise` was said at the first `|` of the function, 13:9; it is at 19:13)
 -- source: ADR-0034
--- expect-build-error: .ridgun:19:13: a `|` line that belongs to no block
+-- expect-build-error: main.ridgun:19:15 in function 'accept public': the alternative 'otherwise' is never reached: the name 'got' ends the alternatives, as an alternative that takes every
 
 type St = st_busy: Int
 

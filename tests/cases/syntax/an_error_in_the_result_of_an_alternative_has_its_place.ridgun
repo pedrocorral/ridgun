@@ -2,7 +2,7 @@
 -- aspect: targets
 -- case: an error of the reading in the result of an alternative, after another alternative, is said at the result, not at the `|` of the first alternative
 -- source: ADR-0034
--- expect-build-error: .ridgun:13:16: the words of 'add _ to _' stand where its declaration puts them
+-- expect-build-error: main.ridgun:13:18: no name of the scope reads from 'add' here; 'to' is no name of the scope and no local
 
 op :: add Int to Int => Int
       add a to b =  a + b

@@ -16,6 +16,7 @@ import common.id
 import common.builtins
 import common.span
 import common.map
+import common.compose
 import common.diag
 import common.ast
 import front.meaning.types
@@ -123,7 +124,7 @@ type Place = AtResult | AtOperand
 -- the type given and keeps the state given, answers the unknown given.
 -- `Read`: node n reads a tensor of the type symbol and element given along its axes, giving the value
 -- (FR-COMP-010, FR-COMP-031 point 4).
-type Constraint = Eq Meta Type Type Why | In Meta Type [Type] | Elements Meta Type Type | Choose Meta [Candidate] [Meta] [Type] Type Fit | ChooseRef Meta [Candidate] Type | HasField Meta [Sym] Type Type | Member Meta Type Type Place | Read Meta Access Sym Type Type [Index] Type | MakeAgent Meta Maker [Meta] [Type] Type Type | Answers Meta Type Type Type | Apply Meta Type [Meta] [Type] Type | Widen Meta Type Type Type
+type Constraint = Eq Meta Type Type Why | In Meta Type [Type] | Elements Meta Type Type | Choose Meta [Candidate] [Meta] [Type] Type Fit | ChooseRef Meta [Candidate] Type | HasField Meta [Sym] Type Type | Member Meta Type Type Place Why | Read Meta Access Sym Type Type [Index] Type | MakeAgent Meta Maker [Meta] [Type] Type Type | Answers Meta Type Type Type | Apply Meta Type [Meta] [Type] Type | Widen Meta Type Type Type
 
 -- An agent form: the kind of agent, the symbol of the form and the type symbol of what it makes.
 type Maker = mk_kind: AgentKind, mk_sym: Sym, mk_type: Sym
@@ -200,18 +201,13 @@ fn :: occurs Solve Meta Type => Bool
         | TVar _ => False
         | TError => False
 
-fn :: list any [A] (A => Bool) => Bool
-      list any [] _ =  False
-      list any (x:xs) f =
-        | f x => True
-        | otherwise => list any xs f
 
 -- Two types made one, or nothing when they cannot be: the six cases of 05, after `find` on both.
 -- Nothing is said here; `unify` says it.
 fn :: joined Solve Type Type => Maybe Solve
       joined s a b =  (find s a, find s b) ->
-        | (TError, _) => Some s
-        | (_, TError) => Some s
+        | (TError, t) => Some (errors through s t)
+        | (t, TError) => Some (errors through s t)
         | (TMeta m, TMeta n) and m == n => Some s
         | (TMeta m, t) => bind s m t
         | (t, TMeta m) => bind s m t
@@ -351,11 +347,51 @@ fn :: in set Solve Meta Type [Type] => Solve
 fn :: one of set Solve Type Type => Bool
       one of set s x t =  (same head s x t) and (joined s x t) != Nothing
 
--- Two types made one at node n, or a diagnostic there that prints both and why.
+-- Two types made one at node n, or a diagnostic there that prints both and why. The unknowns
+-- the two types still hold are then of the error type: what rests on them was said here. Two types
+-- of which one holds the error type rest on a fault said before, and nothing more is said.
 fn :: equate Solve Meta Type Type Why => Solve
       equate s n a b why =  (joined s a b) ->
         | Some s2 => s2
-        | Nothing => said at s n "{why words why}: two types that must be one: {type text s a} and {type text s b}"
+        | Nothing and rests on fault s [a, b] => errors through (errors through s a) b
+        | Nothing => errors through (errors through (said at s n "{why words why}: two types that must be one: {type text s a} and {type text s b}") a) b
+
+-- Whether a type of these holds the error type: what is made of them rests on a fault said before.
+fn :: rests on fault Solve [Type] => Bool
+      rests on fault s ts =  list any ts (t => holds error (resolved s t))
+
+fn :: holds error Type => Bool
+      holds error t =  t ->
+        | TError => True
+        | TCon _ args => list any args (x => holds error x)
+        | TFun ps res => list any ([res] :: ps) (x => holds error x)
+        | TTuple ts => list any ts (x => holds error x)
+        | TTensor _ e _ => holds error e
+        | TVar _ => False
+        | TMeta _ => False
+
+-- The unknowns a type still holds, after what is bound.
+fn :: free metas Solve Type => [Meta]
+      free metas s t =  (resolved s t) -> metas in
+
+fn :: metas in Type => [Meta]
+      metas in t =  t ->
+        | TMeta m => [m]
+        | TCon _ ts => ts fold (acc x => acc :: (metas in x)) []
+        | TFun ps r => (ps fold (acc x => acc :: (metas in x)) []) :: (metas in r)
+        | TTuple ts => ts fold (acc x => acc :: (metas in x)) []
+        | TTensor _ e _ => metas in e
+        | TVar _ => []
+        | TError => []
+
+-- The unknowns of a type joined with the error type are of the error type too: the fault was
+-- said where the error is, and nothing that rests on it is said again.
+fn :: errors through Solve Type => Solve
+      errors through s t =  (free metas s t) fold (acc m => error bound acc m) s
+
+-- An unknown of the error type: a fault about it was said, nothing more is.
+fn :: error bound Solve Meta => Solve
+      error bound s m =  s with sv_binds = meta put (sv_binds s) m TError, sv_bound = (sv_bound s) + 1
 
 -- A constraint waits on an unknown until it is bound.
 fn :: wait on Solve Meta Constraint => Solve
@@ -400,8 +436,13 @@ fn :: why words Why => String
       why words AsIndex =  "an index"
 
 -- A type as the words of a diagnostic, each symbol by the name of its row.
+-- A type as a diagnostic writes it; an unknown that a set holds is written as the types it may be.
 fn :: type text Solve Type => String
-      type text s t =  type as text (sv_namer s) (resolved s t)
+      type text s t =  (resolved s t) ->
+        | TMeta m => (meta find (sv_sets s) m) ->
+          | Some set => "one of " + (str join (set map (x => type as text (sv_namer s) (resolved s x))) ", ")
+          | Nothing => type as text (sv_namer s) (TMeta m)
+        | other => type as text (sv_namer s) other
 
 fn :: texts of types Solve [Type] => String
       texts of types s ts =  str join (ts map (t => type text s t)) ", "

@@ -141,14 +141,14 @@ fn :: build run binary SysOs String String => Int
 fn :: exec built run Int String [String] => ()
       exec built run 0   prog run_args =
         code = sys exec prog run_args []
-        remove file prog
+        remove file prog -> ()
         sys exit code
       exec built run _   _    _        =  sys exit 1
 
 fn :: run cli run Bool        String     [String] => ()
       run cli run strict_mode input_path run_args =
         verify strict if enabled strict_mode input_path
-        sys mkdir "target" 493
+        sys mkdir "target" 493 -> ()
         prog = run binary path (host os)
         status = build run binary (host os) input_path prog
         exec built run status prog run_args

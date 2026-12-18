@@ -1,0 +1,16 @@
+-- @tests TS-COMP-011
+-- aspect: result, errors
+-- case: a function of two parameters held in a variable and called with three arguments gives the third to the function it gives back, as a function of one parameter does (ASSUMPTIONS A131); the error is said only when what is given the arguments left is no function
+-- source: docs/compiler/FINDINGS.md A12, E282
+-- expect-output:
+--   6
+--   6
+
+fn :: two then one Int Int => (Int => Int)
+      two then one a b =  (c => a + b + c)
+
+fn :: main => ()
+      main =
+        t = two then one
+        echo (t 1 2 3)
+        echo (two then one 1 2 3)

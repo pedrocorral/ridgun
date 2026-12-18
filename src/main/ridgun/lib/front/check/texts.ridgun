@@ -1,0 +1,111 @@
+-- ============================================================
+-- src/main/ridgun/lib/front/check/texts.ridgun
+-- What has a text (docs/lang/spec.md, "What has a text"): a value shown by `echo` or written in a
+-- text gets its text from the row of the registry that makes it. A function, an agent, a sink and a
+-- channel have none, nor a value that holds one: in a list, a tuple, the arguments of a type, or
+-- the parts of a declared type, at any depth. The same values are not compared by value, so an
+-- `idem ::` function takes none (FR-COMP-035 point 3).
+-- @implements FR-COMP-035
+-- ============================================================
+
+module :: texts
+
+import common.id
+import common.span
+import common.map
+import common.ast
+import common.diag
+import common.compose
+import common.builtins
+import front.meaning.symbols
+import front.meaning.declare
+import front.meaning.types
+import front.meaning.sigs
+import front.check.typed
+
+-- What the rule reads: the rows, the declared types whose parts have no text, and the text of a
+-- type for what is said.
+type Shown = shown_rows: Rows, shown_none: KeyMap Int Bool, shown_type: (Type => String)
+
+fn :: text faults Rows Signed (Type => String) (TFn => String) [TFn] => [Diag]
+      text faults r sd said holder fs =
+        sh = Shown r (textless types r sd) said
+        fs fold (acc f => acc :: (idem compared sh sd (holder f) f) :: (t sites (tfn_body f) (e => shown fault sh (holder f) (lettered vars sd f) e))) []
+
+-- An `idem ::` function keeps a result for each different arguments: a parameter that is not
+-- compared by value stops the build, at the declaration.
+fn :: idem compared Shown Signed String TFn => [Diag]
+      idem compared sh sd holder f =  (decl at (shown_rows sh) (tfn_sym f), key map find (signed_rows sd) (sym number (tfn_sym f))) ->
+        | (Some d, Some g) and attr_idem (decl_attrs d) => ((sig_params (sign_sig g)) filter (x => has no text sh x)) ->
+          | (x:_) => [error at ErrType (decl_span d) holder "idem {holder}: a parameter of type {(shown_type sh) x} cannot be compared by value"]
+          | [] => []
+        | otherwise => []
+
+-- A value given to the row that makes the text of a value, of a type with no text; or one that holds
+-- a tensor written `Tensor`, whose elements are of a type not written: its text depends on that
+-- type, which the tensor does not carry when the program runs (FR-COMP-020 point 7). `ks`: the
+-- variables of the signature a letter names.
+fn :: shown fault Shown String [Int] TExpr => [Diag]
+      shown fault sh holder ks e =  (tx_is e) ->
+        | TECall s _ args and makes text (shown_rows sh) s => ((args filter (a => holds unwritten ks (tx_ty a))) map (a => error at ErrType (tx_at a) holder "showing a tensor needs the element type of the tensor (FR-COMP-020 point 7)")) :: (args filter (a => has no text sh (tx_ty a))) map (a => error at ErrType (tx_at a) holder "a value of type '{(shown_type sh) (tx_ty a)}' has no text: a function, an agent, a sink and a channel are not shown, nor a value that holds one")
+        | otherwise => []
+
+fn :: holds unwritten [Int] Type => Bool
+      holds unwritten ks t =  t ->
+        | TTensor _ (TVar k) _ => not (list contains ks k)
+        | TTensor _ _ _ => False
+        | TCon _ args => list any args (x => holds unwritten ks x)
+        | TTuple ts => list any ts (x => holds unwritten ks x)
+        | TFun _ _ => False
+        | TVar _ => False
+        | TMeta _ => False
+        | TError => False
+
+-- The variables of the signature of a function that a letter names.
+fn :: lettered vars Signed TFn => [Int]
+      lettered vars sd f =  (key map find (signed_rows sd) (sym number (tfn_sym f))) ->
+        | Some g => (key map pairs (sign_vars g)) map (kv => var of letter kv)
+        | Nothing => []
+
+fn :: var of letter (String, Int) => Int
+      var of letter (_, k) =  k
+
+fn :: makes text Rows Sym => Bool
+      makes text r s =  (decl at r s) ->
+        | Some (Decl _ _ _ _ _ _ _ (WrittenRow w) _) => list contains (shown rows) w
+        | otherwise => False
+
+fn :: has no text Shown Type => Bool
+      has no text sh t =  t ->
+        | TFun _ _ => True
+        | TCon (Sym c) args => (no text of type (shown_rows sh) (shown_none sh) c) or list any args (x => has no text sh x)
+        | TTuple ts => list any ts (x => has no text sh x)
+        | TTensor _ _ _ => False
+        | TVar _ => False
+        | TMeta _ => False
+        | TError => False
+
+fn :: no text of type Rows (KeyMap Int Bool) Int => Bool
+      no text of type r none c =  (key map has none c) or (is thread type (type spelling r (Sym c)))
+
+-- The name a built-in type is spelled by in the registry.
+fn :: type spelling Rows Sym => String
+      type spelling r s =  (decl at r s) ->
+        | Some (Decl _ _ _ _ _ _ _ (WrittenType _ (Some w) _) _) => w
+        | Some (Decl _ _ _ _ _ _ _ (WrittenRow w) _) => w
+        | otherwise => ""
+
+-- The declared types a part of which has no text, at any depth: grown until no type joins.
+fn :: textless types Rows Signed => KeyMap Int Bool
+      textless types r sd =  textless grown r sd MapEmpty
+
+fn :: textless grown Rows Signed (KeyMap Int Bool) => KeyMap Int Bool
+      textless grown r sd none =
+        next = (key map pairs (signed_owners sd)) fold (acc ko => part without text r sd acc ko) none
+        | (key map size next 0) == (key map size none 0) => next
+        | otherwise => textless grown r sd next
+
+fn :: part without text Rows Signed (KeyMap Int Bool) (Int, Int) => KeyMap Int Bool
+      part without text r sd none (k, t) =  (key map find (signed_rows sd) k) ->
+        | Some g and list any (sig_params (sign_sig g)) (x => has no text (Shown r none (_ => "")) x) => key map put none t True
+        | otherwise => none

@@ -2,7 +2,7 @@
 -- aspect: errors, neighbours
 -- case: the first state given to a stateful agent has the type of the state its step keeps: `agent keep "x"`, where `keep` keeps a list of numbers, stops the build at the agent, with both types. The state is moved into the step at each message (FINDINGS B31), so a state of another type would reach a step that does not take it
 -- source: FR-COMP-009 AC-2 (stateful agents `S M => S R`)
--- expect-build-error: in function 'main': agent initial state has type String, expected [Int]
+-- expect-build-error: main.ridgun:12:25: the result: two types that must be one: String and [Int]
 
 fn :: keep [Int] Int => [Int] Int
       keep held i =  (held :: [i], i)

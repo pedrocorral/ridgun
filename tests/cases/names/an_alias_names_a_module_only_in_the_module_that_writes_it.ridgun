@@ -2,7 +2,7 @@
 -- aspect: errors, neighbours
 -- case: `import shapes as s` in module `maker` names `shapes` as `s` in `maker` only: module `other`, which imports `shapes` without that name, does not build with `s.Sq` (up to 1.1.31 an alias of any module was taken)
 -- source: names-inventory 5.5; ADR-0031 rule 1 (a name is read in the scope where it is written)
--- expect-build-error: undefined function 's.Sq'
+-- expect-build-error: main.ridgun:26:19: no constructor of a type 's' reads from these words: a name written with dots is a name of a module after the words of the module (`geo.area`), or a
 
 module :: shapes
 

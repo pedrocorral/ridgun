@@ -2,7 +2,7 @@
 -- aspect: errors
 -- case: a guard written with `=` (the form before 1.1.0) does not build, and the message says to write `=>`
 -- source: FR-COMP-038 "Guards" 4, AC 2
--- expect-build-error: a guard gives its result with '=>', not '=': write `| condition => result` (FR-COMP-038)
+-- expect-build-error: main.ridgun:9:18: '=' cannot start `=>` and the value of the option (FR-COMP-041 point 11)
 
 fn :: classify Int => String
       classify x =

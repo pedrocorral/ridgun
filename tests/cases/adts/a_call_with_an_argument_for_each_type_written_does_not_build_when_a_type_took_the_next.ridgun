@@ -2,7 +2,7 @@
 -- aspect: errors
 -- case: a function whose type with parameters took the type after it has one parameter, so a call with two arguments stops the build at the call
 -- source: FR-COMP-013 point 1; the parameters of a function are those 3d cuts (1.1.68.111)
--- expect-build-error: function 'count' called with 2 argument(s), expected 1
+-- expect-build-error: main.ridgun:13:21: a value of type Int is given arguments: only a function takes them
 
 type Box A = val: A, tag: Int
 

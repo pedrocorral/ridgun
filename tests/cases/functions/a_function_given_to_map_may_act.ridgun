@@ -9,7 +9,7 @@
 
 fn :: each [Int] (Int => ()) => ()
       each xs f =
-        xs map f
+        xs map f -> ()
         echo "done"
 
 fn :: main => ()

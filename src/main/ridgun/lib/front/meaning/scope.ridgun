@@ -371,6 +371,7 @@ fn :: name lead [Slot] => Maybe String
       name lead [] =  Nothing
       name lead ((Word w):_) =  Some w
       name lead (Hole:ss) =  name lead ss
+      name lead (Pack:ss) =  name lead ss
       name lead (Rest:ss) =  name lead ss
 
 -- A template without its first word.
@@ -378,6 +379,7 @@ fn :: lead dropped [Slot] [Slot] => [Slot]
       lead dropped acc [] =  list reverse acc
       lead dropped acc ((Word _):ss) =  (list reverse acc) :: ss
       lead dropped acc (Hole:ss) =  lead dropped ([Hole] :: acc) ss
+      lead dropped acc (Pack:ss) =  lead dropped ([Pack] :: acc) ss
       lead dropped acc (Rest:ss) =  lead dropped ([Rest] :: acc) ss
 
 fn :: led said Decl String => Diag

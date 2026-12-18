@@ -2,7 +2,7 @@
 -- aspect: errors
 -- case: a constructor that two declared types have is one of them, not any type: `Red` (a `Light` and a `Paint`) given where an Int is expected stops the build, the message naming the first type
 -- source: ADR-0029 point 7 (TASK-0116 step 5): `TyOneOf`, whose readings are the two types
--- expect-build-error: function 'twice' arg #0 has type Light, expected Int
+-- expect-build-error: main.ridgun:15:39: no declaration of this name gives Int
 
 type Light = Red | Green
 

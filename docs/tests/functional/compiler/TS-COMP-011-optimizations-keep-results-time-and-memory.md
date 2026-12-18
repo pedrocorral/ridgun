@@ -11,7 +11,7 @@ automated_in:
   - tests/cases/functions/function_of_one_parameter_given_two_arguments.ridgun
   - tests/cases/functions/function_value_given_more_arguments_in_a_long_loop.ridgun
   - tests/cases/functions/function_value_of_one_parameter_given_more_arguments.ridgun
-  - tests/cases/functions/function_value_of_two_parameters_given_three_arguments_fails.ridgun
+  - tests/cases/functions/function_value_of_two_parameters_given_three_arguments_gives_the_third_to_its_result.ridgun
   - tests/cases/functions/mutual_tail_calls_3m.ridgun
   - tests/cases/functions/mutual_tail_calls_with_ten_parameters.ridgun
   - tests/cases/functions/tail_call_100m.ridgun
@@ -124,7 +124,7 @@ Function values and names:
 |---|---|
 | `tests/cases/functions/function_value_of_one_parameter_given_more_arguments.ridgun` | A function of one parameter held in a variable and called with more arguments takes the first; the function it gives takes the rest. |
 | `tests/cases/functions/function_value_given_more_arguments_in_a_long_loop.ridgun` | 300 000 such calls keep the memory of one call (64 MB) and end within 3 s. |
-| `tests/cases/functions/function_value_of_two_parameters_given_three_arguments_fails.ridgun` | A function of two parameters held in a variable and called with three arguments stops the build with the number it takes. |
+| `tests/cases/functions/function_value_of_two_parameters_given_three_arguments_gives_the_third_to_its_result.ridgun` | A function of two parameters held in a variable and called with three arguments gives the third to the function it gives back (ASSUMPTIONS A131; up to stage 6 of os2/warp it stopped the build, FINDINGS E282). |
 | `tests/cases/names/function_named_like_a_parameter_elsewhere.ridgun` | A function whose name is also a parameter of other functions is called as usual. Where the parameter holds a function, the call goes to the parameter. |
 | `tests/cases/names/long_names_that_differ_in_the_middle_are_each_their_own.ridgun` | Names that differ only in the middle, or in one character, are each their own: functions, types, constructors, fields and variables. |
 | `tests/cases/names/long_name_wrong_in_the_middle_fails.ridgun` | A call of an undeclared long name stops the build, also when its first 24 and last 24 characters are those of a declared name. |

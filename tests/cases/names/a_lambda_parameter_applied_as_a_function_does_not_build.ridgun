@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: a lambda parameter named like a function and holding a text, applied as a function, stops the build (RG-127: it printed `[()]`)
 -- source: ADR-0031 rule 1; FINDINGS A63
--- expect-build-error: 'twice' is not a function
+-- expect-build-error: main.ridgun:11:41: a value of type String is given arguments: only a function takes them
 
 fn :: twice String => String
       twice s =  s + s

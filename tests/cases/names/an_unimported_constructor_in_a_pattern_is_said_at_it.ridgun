@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: a constructor of a pattern that only a module not imported declares is said at the constructor, with the message of a name not imported; up to 1.1.58 the reader wrote it `__unimported__.Square` and the checker said "unknown constructor 'Square' in pattern"
 -- source: ADR-0042 point 6; FINDINGS E35
--- expect-build-error: type error at main.ridgun:14:13 in function 'area': 'Square' is in a module this one does not import
+-- expect-build-error: main.ridgun:14:13: no constructor of the scope reads from 'Square' with these parts: a name with a capital letter in a pattern is a constructor
 
 module :: shapes
 

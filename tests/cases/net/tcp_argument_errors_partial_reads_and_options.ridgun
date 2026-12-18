@@ -1,5 +1,6 @@
 -- needs-network
 -- @tests TS-VM-003
+-- aspect: result, context
 -- case: every net builtin checks its arguments (-22 for a bad port, backlog or buffer range, -9 for a bad descriptor), reads and writes move whole blocks of 100 000 bytes with a matching checksum, a short read leaves the rest for the next call, and every option name is accepted (TASK-0096)
 -- source: FR-VM-003 AC1-AC4
 -- expect-output:
@@ -55,13 +56,13 @@ fn :: main => ()
         echo "bad range:" (net recv into a small 2 5 100) (net recv into a small (0 - 1) 1 100) (net send 9999 small 100)
         nul = sys open "/dev/null" 0 0
         echo "not a socket:" (net local port nul) (net peer ip nul)
-        sys close nul
+        sys close nul -> ()
         big = fill block (Tensor[U8 * 100000]) 0 100000
         echo "sent:" (net send c big 2000)
         got = Tensor[U8 * 100000]
         n = drain a got 0 100000
         echo "received:" n ((sum bytes got 0 100000 0) == (sum bytes big 0 100000 0))
-        net send c "abcdefg" 1000
+        net send c "abcdefg" 1000 -> ()
         first = net recv a 3 1000
         second = net recv a 4 1000
         echo "short:" (str len first) (str len second) (str len (first + second))

@@ -2,7 +2,7 @@
 -- aspect: errors
 -- case: alternatives that give a `ChanErr` and a `FileErr` where no declared type is expected do not build, though both are members of `AppErr`: the compiler never makes a union
 -- source: FR-COMP-045 point 4, AC-3; ADR-0039 rule 3
--- expect-build-error: two types that must be one: ChanErr and FileErr
+-- expect-build-error: main.ridgun:18:78: the result: two types that must be one: FileErr and ChanErr
 
 type NotFound = NotFound String
 type FileErr = NotFound

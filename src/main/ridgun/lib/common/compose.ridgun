@@ -45,6 +45,26 @@ fn :: gather [Out A] => Out [A]
 op :: [A] each (A => B) => [B]
       xs  each f        =  xs map f
 
+-- The whole numbers from `a` up to `b`, without `b`, after the numbers already in `acc` (given
+-- last first).
+fn :: int range Int Int [Int] => [Int]
+      int range a b acc =
+        | a >= b => list reverse acc
+        | otherwise => int range (a + 1) b ([a] :: acc)
+
+-- Whether some item, or every item, of a list is one `f` says yes to.
+fn :: list any [A] (A => Bool) => Bool
+      list any [] _ =  False
+      list any (x:xs) f =
+        | f x => True
+        | otherwise => list any xs f
+
+fn :: list every [A] (A => Bool) => Bool
+      list every [] _ =  True
+      list every (x:xs) f =
+        | f x => list every xs f
+        | otherwise => False
+
 -- The lists of a list, one after another.
 fn :: flat [[A]] => [A]
       flat xss =  xss fold (acc xs => acc :: xs) []
@@ -60,3 +80,8 @@ op :: A until stable (A => A) by (A => Int) => A
         step x -> y
         | size y == before => y
         | otherwise            => y until stable step by size
+
+-- The value a `Maybe` holds, as a list of none or one.
+fn :: maybe list (Maybe A) => [A]
+      maybe list (Some x) =  [x]
+      maybe list Nothing =  []

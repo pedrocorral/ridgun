@@ -14,6 +14,7 @@ import common.id
 import common.builtins
 import common.span
 import common.map
+import common.compose
 import common.diag
 import front.meaning.types
 import front.meaning.sigs
@@ -29,7 +30,7 @@ fn :: step Known Solve Constraint => Solve
         | Choose p cs argps args res fit => narrow kn s c p cs argps args res fit
         | ChooseRef p cs t => narrow ref s c p cs t
         | HasField p fs r res => field of kn s c p fs r res
-        | Member p had want place => hold kn s c p had want place
+        | Member p had want place why => hold kn s c p had want place why
         | Read p acc ts t whole idx res => read of kn s c p acc ts t whole idx res
         | MakeAgent p mk ps ts out res => make agent kn s c p mk ps ts out res
         | Answers p r st out => answers of s c p r st out
@@ -59,7 +60,14 @@ fn :: waits on operands Solve Constraint Meta [Candidate] [Type] Type => Solve
 -- No declaration fits: said once, with the candidates and the types found; what the place gives is
 -- the type of an error, so nothing more is said of it.
 fn :: none fits Solve Meta [Candidate] [Type] Type => Solve
-      none fits s p cs args res =  (free metas s res) fold (acc m => error bound acc m) (said at s p "no declaration of this name takes {texts of types s args} and gives {type text s res}; it may be {cands text s cs}")
+      none fits s p cs args res =
+        | rests on fault s args => errors through s res
+        | otherwise => errors through (said at s p "no declaration of this name {asked text s args res}; it may be {cands text s cs}") res
+
+-- What a place asks of a declaration: the types it takes, when it takes some, and what it gives.
+fn :: asked text Solve [Type] Type => String
+      asked text s [] res =  "gives {type text s res}"
+      asked text s args res =  "takes {texts of types s args} and gives {type text s res}"
 
 -- The built-in that lists the elements of a tensor gives a list of the elements as each is read.
 fn :: listed elements Known Solve Meta Candidate [Type] Type => Solve
@@ -150,7 +158,7 @@ fn :: chosen as Solve Meta Candidate [Meta] [Type] Type Fit => Solve
 -- The candidate's result is the node's; a pattern's is a value of a member where the type matched is.
 fn :: result as Solve Meta Type Type Fit => Solve
       result as s p res r fit =
-        | fit == FitPattern => s with sv_woken = (sv_woken s) :: [Member p r res AtOperand]
+        | fit == FitPattern => s with sv_woken = (sv_woken s) :: [Member p r res AtOperand AsPattern]
         | otherwise => equate s p res r AsResult
 
 fn :: set constraint Meta (Type, [Type]) => Constraint
@@ -168,7 +176,7 @@ fn :: spread at Solve Candidate [Meta] => Solve
 
 fn :: relate operands Solve Fit [Meta] [Type] [Type] Int => Solve
       relate operands s FitWanted _ _ _ _ =  s
-      relate operands s FitMember (p:ps) (a:as) (t:ts) k =  relate operands (s with sv_woken = (sv_woken s) :: [Member p a t AtOperand]) FitMember ps as ts (k + 1)
+      relate operands s FitMember (p:ps) (a:as) (t:ts) k =  relate operands (s with sv_woken = (sv_woken s) :: [Member p a t AtOperand (AsArgument k)]) FitMember ps as ts (k + 1)
       relate operands s FitPattern (p:ps) (a:as) (t:ts) k =  relate operands (equate s p a t (AsArgument k)) FitPattern ps as ts (k + 1)
       relate operands s _ _ _ _ _ =  s
 
@@ -192,25 +200,12 @@ fn :: waits on Solve Constraint [Type] String Meta => Solve
         | [] => said at s p text
         | ms => ms fold (acc m => wait on acc m c) s
 
--- The unknowns a type still holds, after what is bound.
-fn :: free metas Solve Type => [Meta]
-      free metas s t =  (resolved s t) -> metas in
-
-fn :: metas in Type => [Meta]
-      metas in t =  t ->
-        | TMeta m => [m]
-        | TCon _ ts => ts fold (acc x => acc :: (metas in x)) []
-        | TFun ps r => (ps fold (acc x => acc :: (metas in x)) []) :: (metas in r)
-        | TTuple ts => ts fold (acc x => acc :: (metas in x)) []
-        | TTensor _ e _ => metas in e
-        | TVar _ => []
-        | TError => []
-
 fn :: cands text Solve [Candidate] => String
       cands text s cs =  str join (cs map (c => cand text s c)) "; "
 
+-- A declaration among the candidates, as the place that asks is said: what it takes and gives.
 fn :: cand text Solve Candidate => String
-      cand text s c =  ((namer_sym (sv_namer s)) (cand_sym c)) + " " + (texts of types s ((cand_params c) :: [cand_result c]))
+      cand text s c =  "'" + ((namer_sym (sv_namer s)) (cand_sym c)) + "', which " + (asked text s (cand_params c) (cand_result c))
 
 -- ── A tensor read (FR-COMP-010, FR-COMP-020 point 10, FR-COMP-031 point 4) ──
 -- The indices take the first axes of the tensor: each number its axis; a tensor of numbers gathers,
@@ -227,10 +222,15 @@ fn :: read of Known Solve Constraint Meta Access Sym Type Type [Index] Type => S
         | (TTensor tc el ds, []) => read in kn (equate s p t (TTensor ts el ds) AsIndex) c p acc ts el ds idx res
         | (TError, []) => equate s p res TError AsIndex
         | (TCon l (e:[]), []) and l == (kn_list kn) => list read kn s p e idx res
-        | (TCon _ _, []) => equate s p t whole AsIndex
-        | (TFun _ _, []) => equate s p t whole AsIndex
-        | (TTuple _, []) => equate s p t whole AsIndex
-        | (TVar _, []) => equate s p t whole AsIndex
+        | (TCon _ _, []) => no elements s p t res
+        | (TFun _ _, []) => no elements s p t res
+        | (TTuple _, []) => no elements s p t res
+        | (TVar _, []) => no elements s p t res
+
+-- A value with no elements read or written at an index: said there, and what the place gives is
+-- the type of an error.
+fn :: no elements Solve Meta Type Type => Solve
+      no elements s p t res =  errors through (said at s p "a value of type {type text s t} has no elements: an index reads or writes an element of a tensor or a list") res
 
 -- A list read at one number gives its element; written, it takes one (spec, RMM: `xs[3] = a`).
 fn :: list read Known Solve Meta Type [Index] Type => Solve
@@ -246,6 +246,28 @@ fn :: read in Known Solve Constraint Meta Access Sym Type [Dim] [Index] Type => 
             | [] => element read kn s c p el res
             | dims => several of kn s c p acc (TTensor ts el dims) el res
           | Nothing => said at s p "an index of a tensor is a number or a tensor of numbers: {texts of types s (idx fold (acc i => acc :: (index type i)) [])}"
+
+-- A read or a write that still waits at the end on the elements of its tensor: their type is
+-- written nowhere (a parameter typed `Tensor`), and what the program does with an element depends
+-- on it, for the tensor does not carry it when the program runs (FR-COMP-020 point 7).
+fn :: access left Solve Meta Access Type Type Type => Solve
+      access left s p acc t whole res =  (find s t) ->
+        | TTensor _ e _ => elements left s p acc e [t, whole] res
+        | TCon _ _ => undecided s p res [t, whole]
+        | TFun _ _ => undecided s p res [t, whole]
+        | TTuple _ => undecided s p res [t, whole]
+        | TVar _ => undecided s p res [t, whole]
+        | TMeta _ => undecided s p res [t, whole]
+        | TError => undecided s p res [t, whole]
+
+fn :: elements left Solve Meta Access Type [Type] Type => Solve
+      elements left s p acc e taken res =
+        | is meta s e => errors through (said at s p "{access word acc} an element needs the element type of the tensor (FR-COMP-020 point 7)") res
+        | otherwise => undecided s p res taken
+
+fn :: access word Access => String
+      access word AccessRead =  "reading"
+      access word AccessWrite =  "writing"
 
 fn :: tensor element Type => Type
       tensor element (TTensor _ e _) =  e
@@ -374,20 +396,38 @@ fn :: no width Solve Meta Type => Solve
 -- a function of the rest; more, the result applied to the rest. A function still unknown waits, and
 -- at the end of the function takes the arguments as its parameters (`release open`).
 fn :: applied Known Solve Constraint Meta Type [Meta] [Type] Type => Solve
-      applied kn s c p f ps ts res =  (find s f) ->
-        | TFun params r => applied to kn s p params r ps ts res
-        | TMeta _ => held too (waits on s c [f] "the function given these arguments is not known" p) c
-        | TError => equate s p res TError AsApplied
-        | TCon _ _ => no function s p f
-        | TTuple _ => no function s p f
-        | TTensor _ _ _ => no function s p f
-        | TVar _ => no function s p f
+      applied kn s c p f ps ts res =
+        | rests on fault s ([f] :: ts) => errors through s res
+        | otherwise => (find s f) ->
+          | TFun params r => applied to kn s p params r ps ts res
+          | TMeta _ => held too (waits on s c [f] "the function given these arguments is not known" p) c
+          | TError => equate s p res TError AsApplied
+          | TCon _ _ => given to no function s c p f ts res
+          | TTuple _ => given to no function s c p f ts res
+          | TTensor _ _ _ => given to no function s c p f ts res
+          | TVar _ => given to no function s c p f ts res
 
 fn :: held too Solve Constraint => Solve
       held too s c =  s with sv_held = (sv_held s) :: [c]
 
-fn :: no function Solve Meta Type => Solve
-      no function s p t =  said at s p "a value of type {type text s t} is given arguments: only a function takes them"
+-- A value that is no function given arguments: the verdict waits while an argument is still unknown,
+-- for an argument of the error type says the fault is elsewhere (`apply left` at the end).
+fn :: given to no function Solve Constraint Meta Type [Type] Type => Solve
+      given to no function s c p f ts res =
+        | list any ts (t => is meta s t) => held too s c
+        | otherwise => no function s p f res
+
+-- An application still open at the end: on arguments of the error type nothing is said; a value
+-- that is no function is said; else the function given them is not known.
+fn :: apply left Solve Meta Type [Type] Type => Solve
+      apply left s p f ts res =
+        | rests on fault s ([f] :: ts) => errors through s res
+        | is meta s f => undecided s p res ts
+        | otherwise => no function s p f res
+
+-- What the application gives is then of the error type: nothing more is said of it.
+fn :: no function Solve Meta Type Type => Solve
+      no function s p t res =  errors through (said at s p "a value of type {type text s t} is given arguments: only a function takes them") res
 
 -- A function of no parameter is called by `()`: the one argument it takes is the unit value.
 fn :: applied to Known Solve Meta [Type] Type [Meta] [Type] Type => Solve
@@ -395,14 +435,14 @@ fn :: applied to Known Solve Meta [Type] Type [Meta] [Type] Type => Solve
       applied to _ s p params r ps ts res =
         k = list len ts
         m = list len params
-        s1 = arguments at s ps ts params
+        s1 = arguments at s ps ts params 0
         | k == m => equate s1 p res r AsApplied
         | k < m => equate s1 p res (TFun (list drop params k) r) AsApplied
         | otherwise => s1 with sv_woken = (sv_woken s1) :: [Apply p r (list drop ps m) (list drop ts m) res]
 
-fn :: arguments at Solve [Meta] [Type] [Type] => Solve
-      arguments at s (a:as) (t:ts) (w:ws) =  arguments at (s with sv_woken = (sv_woken s) :: [Member a t w AtOperand]) as ts ws
-      arguments at s _ _ _ =  s
+fn :: arguments at Solve [Meta] [Type] [Type] Int => Solve
+      arguments at s (a:as) (t:ts) (w:ws) k =  arguments at (s with sv_woken = (sv_woken s) :: [Member a t w AtOperand (AsArgument k)]) as ts ws (k + 1)
+      arguments at s _ _ _ _ =  s
 
 -- ── An agent made (FR-COMP-009 point 1) ──
 -- The step is a function. Of a step alone, the agent takes its parameters as one message and answers
@@ -440,7 +480,7 @@ fn :: stateless agent Known Maker [Type] Type => Type
 fn :: stateful agent Known Solve Meta Maker [Type] Type Meta Type Type Type => Solve
       stateful agent kn s p mk params r ip init out res =  params ->
         | (st:ms) =>
-          s1 = s with sv_woken = (sv_woken s) :: [Member ip init st AtOperand]
+          s1 = s with sv_woken = (sv_woken s) :: [Member ip init st AtOperand AsResult]
           (mk_kind mk) ->
             | AgentOfStep => (equate s1 p res (TCon (mk_type mk) [packed kn ms, out, st]) AsResult) with sv_woken = (sv_woken s1) :: [Answers p r st out]
             | AgentOfSink => equate (equate s1 p res (TCon (mk_type mk) [packed kn ms, st]) AsResult) p r st AsResult
@@ -478,6 +518,7 @@ fn :: field of Known Solve Constraint Meta [Sym] Type Type => Solve
         | otherwise => (find s r) ->
           | TCon o args => (fs filter (f => (owner sym kn f) == (Some (sym index o)))) ->
             | (f:[]) => field chosen kn s p f args res
+            | [] and fs == [] => s
             | otherwise => said at s p "a value of type {type text s r} has no field {str join (fs map (f => (namer_sym (sv_namer s)) f)) " or "}"
           | TMeta _ => waits on s c [r] "the record of this field is not known" p
           | TError => s
@@ -505,19 +546,19 @@ fn :: with args [Type] Type => Type
         | TError => TError
 
 -- ── A value where a type is wanted (ADR-0039, FR-COMP-014) ──
-fn :: hold Known Solve Constraint Meta Type Type Place => Solve
-      hold kn s c p had want place =
+fn :: hold Known Solve Constraint Meta Type Type Place Why => Solve
+      hold kn s c p had want place why =
         | meta find (sv_converts s) p != Nothing => s
         | otherwise => (find s had, find s want) ->
-          | (h, TCon u ws) and (members of kn u) != [] => hold union kn s c p h u ws
+          | (h, TCon u ws) and (members of kn u) != [] => hold union kn s c p h u ws why
           | (TMeta _, w) and w == (kn_unit kn) and place == AtResult => s with sv_held = (sv_held s) :: [c]
           | (h, w) and w == (kn_unit kn) and place == AtResult and h != (kn_unit kn) and h != TError => s with sv_converts = meta put (sv_converts s) p Drop, sv_picked = (sv_picked s) + 1
           | (h, TMeta _) and (place == AtResult or (is held kn h)) => s with sv_held = (sv_held s) :: [c]
           | (TMeta _, TCon d ws) and list any (followed kn d ws) (w => is union kn s w) => s with sv_held = (sv_held s) :: [c]
-          | (TCon e hs, TCon d ws) and e == d and hs != ws and (follow flags kn d) != [] => arguments held kn s p hs ws (follow flags kn d)
+          | (TCon e hs, TCon d ws) and e == d and hs != ws and (follow flags kn d) != [] => arguments held kn s p hs ws (follow flags kn d) why
           | (TMeta _, w) and rows wanted w => s with sv_held = (sv_held s) :: [c]
           | (h, w) and (flat as rows s h w) != Nothing => (flat as rows s h w) -> (x => maybe or x s)
-          | (h, w) => equate s p h w AsResult
+          | (h, w) => equate s p h w why
 
 -- A tensor of one dimension where a table of rows of a written size is wanted: the rows of its
 -- elements in their order (FR-COMP-034 point 13; the program stops when it is not whole rows). The
@@ -566,21 +607,21 @@ fn :: list follow pick [A] [Bool] => [A]
 fn :: follow flags Known Sym => [Bool]
       follow flags kn (Sym d) =  key map get (kn_follows kn) d []
 
-fn :: arguments held Known Solve Meta [Type] [Type] [Bool] => Solve
-      arguments held kn s p (h:hs) (w:ws) (f:fs) =
+fn :: arguments held Known Solve Meta [Type] [Type] [Bool] Why => Solve
+      arguments held kn s p (h:hs) (w:ws) (f:fs) why =
         s1 =
-          | f => argument held kn s p h w
-          | otherwise => equate s p h w AsResult
-        arguments held kn s1 p hs ws fs
-      arguments held kn s p (h:hs) (w:ws) [] =  arguments held kn (equate s p h w AsResult) p hs ws []
-      arguments held _ s _ _ _ _ =  s
+          | f => argument held kn s p h w why
+          | otherwise => equate s p h w why
+        arguments held kn s1 p hs ws fs why
+      arguments held kn s p (h:hs) (w:ws) [] why =  arguments held kn (equate s p h w why) p hs ws [] why
+      arguments held _ s _ _ _ _ _ =  s
 
-fn :: argument held Known Solve Meta Type Type => Solve
-      argument held kn s p h w =  (joined s h w) ->
+fn :: argument held Known Solve Meta Type Type Why => Solve
+      argument held kn s p h w why =  (joined s h w) ->
         | Some s1 => s1
         | Nothing =>
           | (member path kn s w h) != Nothing => s
-          | otherwise => equate s p h w AsResult
+          | otherwise => equate s p h w why
 
 fn :: is union Known Solve Type => Bool
       is union kn s t =  (find s t) ->
@@ -594,13 +635,13 @@ fn :: is union Known Solve Type => Bool
 
 -- The wanted a union: the type had one of its members, through nested unions, is made a value of
 -- it; an unknown had is one of the union and its members, and waits; any other is equal.
-fn :: hold union Known Solve Constraint Meta Type Sym [Type] => Solve
-      hold union kn s c p h u ws =  h ->
+fn :: hold union Known Solve Constraint Meta Type Sym [Type] Why => Solve
+      hold union kn s c p h u ws why =  h ->
         | TMeta _ => (in set s p h ([TCon u ws] :: (member types kn s u ws []))) with sv_held = (sv_held s) :: [c]
-        | TCon v _ and v == u => equate s p h (TCon u ws) AsResult
+        | TCon v _ and v == u => equate s p h (TCon u ws) why
         | other => (member path kn s (TCon u ws) other) ->
-          | Some (path, t) => equate (s with sv_converts = meta put (sv_converts s) p (Inject path), sv_picked = (sv_picked s) + 1) p other t AsResult
-          | Nothing => equate s p other (TCon u ws) AsResult
+          | Some (path, t) => equate (s with sv_converts = meta put (sv_converts s) p (Inject path), sv_picked = (sv_picked s) + 1) p other t why
+          | Nothing => equate s p other (TCon u ws) why
 
 fn :: members of Known Sym => [Int]
       members of kn (Sym u) =  key map get (kn_members kn) u []
@@ -668,9 +709,9 @@ fn :: release open Solve => Solve
       release open s =  (sv_held s) fold (acc c => open one acc c) (s with sv_held = [])
 
 fn :: open one Solve Constraint => Solve
-      open one s (Member p had want place) =
+      open one s (Member p had want place why) =
         | is meta s want => equate s p had want AsResult
-        | otherwise => s with sv_held = (sv_held s) :: [Member p had want place]
+        | otherwise => s with sv_held = (sv_held s) :: [Member p had want place why]
       open one s (Apply p f _ ts res) =
         | is meta s f => equate s p f (TFun ts res) AsApplied
         | otherwise => s
@@ -684,9 +725,9 @@ fn :: release held Solve => Solve
       release held s =  (sv_held s) fold (acc c => had one acc c) (s with sv_held = [])
 
 fn :: had one Solve Constraint => Solve
-      had one s (Member p had want place) =
+      had one s (Member p had want place why) =
         | is meta s had => equate s p had want AsResult
-        | otherwise => s with sv_held = (sv_held s) :: [Member p had want place]
+        | otherwise => s with sv_held = (sv_held s) :: [Member p had want place why]
       had one s c =  s with sv_held = (sv_held s) :: [c]
 
 -- The one default (ADR-0029 point 7): an unknown still in a set becomes the first type of its set
@@ -745,29 +786,32 @@ fn :: waits left Known Solve (Meta, [Constraint]) => Solve
 fn :: still waits Known Solve Constraint => Solve
       still waits kn s c =  c ->
         | Choose p cs _ args res fit => open choice kn s p cs args res fit
-        | ChooseRef p _ t => undecided s p t
-        | HasField p _ _ res => undecided s p res
-        | Read p _ _ _ _ _ res => undecided s p res
-        | MakeAgent p _ _ _ _ res => undecided s p res
-        | Answers p _ _ out => undecided s p out
-        | Apply p _ _ _ res => undecided s p res
-        | Widen p _ _ res => undecided s p res
-        | Elements p _ res => undecided s p res
+        | ChooseRef p _ t => undecided s p t []
+        | HasField p _ r res => undecided s p res [r]
+        | Read p acc _ t whole _ res => access left s p acc t whole res
+        | MakeAgent p _ _ args _ res => undecided s p res args
+        | Answers p r st out => undecided s p out [r, st]
+        | Apply p f _ ts res => apply left s p f ts res
+        | Widen p a b res => undecided s p res [a, b]
+        | Elements p t res => undecided s p res [t]
         | Eq _ _ _ _ => s
         | In _ _ _ => s
-        | Member _ _ _ _ => s
+        | Member _ _ _ _ _ => s
 
 fn :: open choice Known Solve Meta [Candidate] [Type] Type Fit => Solve
       open choice kn s p cs args res fit =
         | meta find (sv_chosen s) p != Nothing => s
-        | list any ([res] :: args) (t => (find s t) == TError) => s
+        | rests on fault s ([res] :: args) => errors through s res
         | (cs filter (x => fits kn s x args res fit)) == [] => none fits s p cs args res
-        | otherwise => undecided s p res
+        | otherwise => undecided s p res args
 
-fn :: undecided Solve Meta Type => Solve
-      undecided s p res =
+-- A place still open at the end: what it gives rests on a fault said before when what it takes
+-- does, and nothing more is said; else the types here do not decide it.
+fn :: undecided Solve Meta Type [Type] => Solve
+      undecided s p res taken =
         | meta find (sv_chosen s) p != Nothing => s
-        | is meta s res or (free metas s res) != [] => (free metas s res) fold (acc m => error bound acc m) (said at s p "the types here do not tell which declaration this name is: write the type of a value")
+        | rests on fault s ([res] :: taken) => errors through s res
+        | is meta s res or (free metas s res) != [] => errors through (said at s p "the types here do not tell which declaration this name is: write the type of a value") res
         | otherwise => s
 
 -- A variable of a type written alone that the body did not fix is that variable (ASSUMPTIONS A128).
@@ -824,9 +868,19 @@ fn :: size meta Dim => [Meta]
 fn :: run size Solve Meta => Solve
       run size s m =  s with sv_dims = meta put (sv_dims s) m DimRun, sv_bound = (sv_bound s) + 1
 
-fn :: error bound Solve Meta => Solve
-      error bound s m =  s with sv_binds = meta put (sv_binds s) m TError, sv_bound = (sv_bound s) + 1
-
+-- A constraint held to the end: a member still open is the type wanted; an application whose
+-- verdict waited on its arguments is decided now; the others were decided where they were held.
 fn :: held left Solve Constraint => Solve
-      held left s (Member p had want _) =  equate s p had want AsResult
-      held left s _ =  s
+      held left s c =  c ->
+        | Member p had want _ why => equate s p had want why
+        | Apply p f _ ts res => apply left s p f ts res
+        | Eq _ _ _ _ => s
+        | In _ _ _ => s
+        | Elements _ _ _ => s
+        | Choose _ _ _ _ _ _ => s
+        | ChooseRef _ _ _ => s
+        | HasField _ _ _ _ => s
+        | Read _ _ _ _ _ _ _ => s
+        | MakeAgent _ _ _ _ _ _ => s
+        | Answers _ _ _ _ => s
+        | Widen _ _ _ _ => s

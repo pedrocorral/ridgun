@@ -13,6 +13,7 @@ module :: types
 
 import common.id
 import common.map
+import common.builtins
 
 -- `TCon`: a type symbol and its arguments (`Int`, `[A]` by the symbol of lists, `Maybe Int`, a
 -- record, a union). `TFun`: the parameters and the result. `TTensor`: the tensor type (`Tensor`,
@@ -42,13 +43,14 @@ fn :: numbered (Sym => String) => Namer
 fn :: numbered var Int => String
       numbered var k =  "v{k}"
 
--- A type as text, each symbol and variable as `name` writes it: `Maybe (Pair Int Bool)`, `(Int, Bool)`,
--- `(Int Int => Bool)`, `Tensor[U32 * 4 * v0]`, `v0` for variable 0, `?3.1` for unknown 1 of node
--- 3, `?l2` for the type of local 2, `!` for the error. An argument with arguments of its own is in
--- parentheses.
+-- A type as text, as it is written, each symbol and variable as `name` writes it: `Maybe (Pair Int
+-- Bool)`, `[Int]`, `(Int, Bool)`, `(Int Int => Bool)`, `Tensor[U32 * 4 * v0]`, `v0` for variable 0,
+-- `?3.1` for unknown 1 of node 3, `?l2` for the type of local 2, `!` for the error. An argument with
+-- arguments of its own is in parentheses; the list type, whose word is a pair of brackets, is
+-- written around its element.
 fn :: type as text Namer Type => String
       type as text name (TCon s []) =  (namer_sym name) s
-      type as text name (TCon s args) =  ((namer_sym name) s) + " " + (str join (arg texts name args []) " ")
+      type as text name (TCon s args) =  applied text name ((namer_sym name) s) args
       type as text name (TFun ps r) =  "(" + (str join (arg texts name ps []) " ") + " => " + (type as text name r) + ")"
       type as text name (TTuple ts) =  "(" + (str join (as texts name ts []) ", ") + ")"
       type as text name (TTensor s e ds) =  ((namer_sym name) s) + "[" + (type as text name e) + (dim texts name ds "") + "]"
@@ -56,10 +58,19 @@ fn :: type as text Namer Type => String
       type as text name (TMeta m) =  (namer_meta name) m
       type as text _ TError =  "!"
 
--- A type standing as an argument: in parentheses when it has arguments of its own.
+-- A type of arguments, by the word of its symbol.
+fn :: applied text Namer String [Type] => String
+      applied text name word args =
+        | word == list type word => "[" + (str join (as texts name args []) " ") + "]"
+        | otherwise => word + " " + (str join (arg texts name args []) " ")
+
+-- A type standing as an argument: in parentheses when it has arguments of its own and is not
+-- written between brackets.
 fn :: arg text Namer Type => String
       arg text name (TCon s []) =  (namer_sym name) s
-      arg text name (TCon s (a:as)) =  "(" + (type as text name (TCon s (a:as))) + ")"
+      arg text name (TCon s (a:as)) =
+        | ((namer_sym name) s) == list type word => type as text name (TCon s (a:as))
+        | otherwise => "(" + (type as text name (TCon s (a:as))) + ")"
       arg text name (TFun ps r) =  type as text name (TFun ps r)
       arg text name (TTuple ts) =  type as text name (TTuple ts)
       arg text name (TTensor s e ds) =  type as text name (TTensor s e ds)

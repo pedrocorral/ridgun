@@ -1,7 +1,8 @@
 -- @tests TS-UNIT-001
+-- aspect: errors, context
 -- case: a sequence mask (+ + _ _) selecting (Int, String) from a 4-tuple and piping into Int Int fails type checking
 -- source: FR-COMP-008 §3 and FR-COMP-014 §3 (sequence masks preserve selected element types)
--- expect-build-error: has type String, expected Int
+-- expect-build-error: main.ridgun:13:33: no declaration of this name takes (Int, String) and gives _
 
 fn :: print two Int Int => ()
       print two a   b   =

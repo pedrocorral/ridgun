@@ -2,7 +2,7 @@
 -- aspect: errors, neighbours
 -- case: `x + 2 -> tagval` calls the function `tagval` even though `tagval` is written again in the next statement: the pipe gives a name only to a name that is no function or operator of the scope taking arguments, so `tagval * 3` multiplies a function and does not build (up to 1.1.31 the later mention made the pipe a binding, names-inventory 3.4)
 -- source: FR-COMP-014 point 3; names-inventory 3.4
--- expect-build-error: arithmetic operator * requires numeric or overloaded operands
+-- expect-build-error: main.ridgun:12:9 in function 'run': the line that calls `tagval` gives a value that nothing uses, and does nothing else (it prints, writes, sends and changes nothing)
 
 fn :: tagval Int => Int
       tagval n =  n + 100

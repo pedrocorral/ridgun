@@ -42,6 +42,11 @@ fn :: sig kinds => [(SigKind, String)]
 fn :: removed kinds => [([String], String)]
       removed kinds =  [(["agent"], "was removed in 1.0.54: write the agent as the body of a function without arguments declared with 'idem ::', as in 'idem :: audit => SinkAgent Int [Int]' (FR-COMP-035 point 6)"), (["hardware"], "was removed in 1.0.52: write each address as a function that gives a number, as in 'fn :: uart0 => Int'"), (["cpu", "op"], "is 'arch ::' from 1.0.52, and from 1.0.53 a variant is written 'on x64' and an instruction 'cpu aesenc', without quotes (ADR-0017)"), (["global"], "was removed in 0.9.18: a program writes explicit parameters, and an agent for state of its own (FR-COMP-009 point 5)"), (["context"], "is not in the language: a program writes explicit parameters (FR-COMP-009 point 5)"), (["shared"], "is not in the language: a program writes explicit parameters, and an agent for state of its own (FR-COMP-009 point 5)")]
 
+-- The forms of a row of a block a version took out of the language: the words it starts with, and
+-- what the reader says after them. The row and the block under it are read no further.
+fn :: removed rows => [([String], String)]
+      removed rows =  [(["with", "agent"], "was removed in 1.0.54 with 'agent ::': give the agent to the function that sends to it, as an argument (FR-COMP-035 point 6)")]
+
 -- What the reader says of the words of a removed kind, nothing for words no version removed.
 fn :: removed said [String] [([String], String)] => Maybe String
       removed said _ [] =  Nothing

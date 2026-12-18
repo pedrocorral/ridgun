@@ -2,7 +2,7 @@
 -- aspect: errors, result
 -- case: `inc * = 1` has a sign where a parameter stands: a syntax error that names it; up to 1.1.36 the sign was read as `_` and the program built and printed 1
 -- source: FINDINGS E22; ADR-0034
--- expect-build-error: main.ridgun:8:11: '*' cannot be a pattern
+-- expect-build-error: main.ridgun:8:11: an operator alone stands where a pattern stands: a pattern is a word, `_`, a literal, a constructor and its parts, a tuple, a list, or `head : rest`
 
 fn :: inc Int => Int
       inc * =  1

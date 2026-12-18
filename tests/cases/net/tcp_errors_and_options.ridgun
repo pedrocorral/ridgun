@@ -1,5 +1,6 @@
 -- needs-network
 -- @tests TS-VM-003
+-- aspect: result, context
 -- case: TCP errors are negative errno numbers (refused, timeout, address in use), `localhost` resolves to 127.0.0.1, a `with timeout` block bounds a wait of -1, and `net option` sets nodelay and rejects an unknown name
 -- source: FR-VM-003 AC2, AC4
 -- expect-output:
@@ -15,7 +16,7 @@ fn :: main => ()
       main =
         free = net listen "" 0 1
         free_port = net local port free
-        sys close free
+        sys close free -> ()
         echo "refused:" (net connect "127.0.0.1" free_port 1000)
         l = net listen "127.0.0.1" 0 1
         port = net local port l
@@ -27,5 +28,5 @@ fn :: main => ()
         c = net connect "localhost" port 1000
         echo "nodelay:" (net option c "nodelay" 1) "unknown:" (net option c "cork" 1)
         echo "connect to localhost:" (c >= 0)
-        sys close c
+        sys close c -> ()
         sys close l

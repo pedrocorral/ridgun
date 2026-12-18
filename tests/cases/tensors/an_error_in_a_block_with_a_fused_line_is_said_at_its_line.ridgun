@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: in a block where one line reads elements of tensors (`s = a_i + b_i`, a line the reader fuses), an error of another line of the block is said at that line, as in a block without such a line; FINDINGS E47 (open): today it is said at the declaration, 1:1
 -- source: FR-COMP-041; FINDINGS E47
--- expect-build-error: main.ridgun:10:13 in function 'add_rows': undefined function 'nothere'
+-- expect-build-error: main.ridgun:10:13: no name of the scope reads from 'nothere' here
 
 fn :: add rows Tensor[Int * 4] Tensor[Int * 4] => Tensor[Int * 4]
       add rows a b =

@@ -1,0 +1,18 @@
+-- aspect: errors, neighbours
+-- case: a record type named with one capital letter does not build: a single uppercase letter is a type variable (docs/lang/spec.md, FR-COMP-045), said at the declaration, beside a type with a parameter of one letter, which builds
+-- source: docs/compiler/FINDINGS.md A37, E122 (the compiler in use built it until step 3)
+-- expect-build-error: main.ridgun:6:1 in 'R': 'R' is one capital letter, a variable of types
+
+type R =
+  n: Int
+
+type Box T = Full T | Empty
+
+fn :: size (Box T) => Int
+      size (Full _) =  3
+      size Empty    =  0
+
+fn :: main => ()
+      main =
+        echo (n (R 7))
+        echo (size (Full "a"))

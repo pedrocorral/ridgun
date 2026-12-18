@@ -24,7 +24,7 @@ import front.meaning.core
 import front.check.unify
 import front.check.equations
 
-type TFn = tfn_sym: Sym, tfn_params: [Local], tfn_body: TExpr, tfn_locals: Int, tfn_local_types: KeyMap Int Type
+type TFn = tfn_sym: Sym, tfn_params: [Local], tfn_body: TExpr, tfn_locals: Int, tfn_local_types: KeyMap Int Type, tfn_places: KeyMap Int Int
 
 type TExpr = tx_at: Span, tx_id: Int, tx_ty: Type, tx_is: TKind
 
@@ -49,12 +49,25 @@ type TPKind = TPWild | TPBind Local | TPLit Literal | TPCtor Sym [Inst] [TPat] |
 -- ── T written from the answer (11 §6, `written node`) ──
 -- The function of T with what solving said and what the verifier finds: each node of N with its type,
 -- the symbol chosen with its instantiation, and around it the conversions the answer has for it.
-fn :: t written Solve NFn => Out TFn
-      t written s f =
+fn :: t written Solve NFn Bool => Out TFn
+      t written s f broken =
         body = written node s (nfn_body f)
         lts = (int range 0 (nfn_locals f) []) fold (acc l => key map put acc l (resolved s (local type (Local l)))) MapEmpty
-        tf = TFn (nfn_sym f) (nfn_params f) body (nfn_locals f) lts
-        faults ((sv_said s) :: (verify t tf ((sv_said s) map (d => diag_span d)))) tf
+        tf = TFn (nfn_sym f) (nfn_params f) body (nfn_locals f) lts (nfn_places f)
+        faults ((sv_said s) :: (verify t tf (((sv_said s) map (d => diag_span d)) :: (read in error tf) :: (signature said (broken or (uses broken s)) (nx_at (nfn_body f)))))) tf
+
+-- A function that uses a declaration whose signature holds the type of an error rests on what was
+-- said where that signature is written.
+fn :: uses broken Solve => Bool
+      uses broken s =  list any (meta pairs (sv_chosen s)) (pc => chosen broken pc)
+
+fn :: chosen broken (Meta, Candidate) => Bool
+      chosen broken (_, c) =  list any ([cand_result c] :: (cand_params c)) (t => holds error t)
+
+-- A function whose signature holds the type of an error rests on what was said where it is written.
+fn :: signature said Bool Span => [Span]
+      signature said True at =  [at]
+      signature said False _ =  []
 
 fn :: written node Solve NExpr => TExpr
       written node s n =
@@ -209,6 +222,19 @@ fn :: t kids TExpr => [TExpr]
         | TEDrop e => [e]
         | TEError => []
 
+-- The type a value holds: of a local, the type of the local, which every read of it has; else the
+-- type on the node. A read given to a row may carry less of its type than the local: a tensor of a
+-- rank, given where a tensor of any rank is asked, keeps its rank in the local.
+fn :: type held TFn TExpr => Type
+      type held f (TExpr _ _ t (TELocal (Local l))) =  (key map get (tfn_local_types f) l TError) ->
+        | TError => t
+        | lt => lt
+      type held _ x =  tx_ty x
+
+-- What `pick` gives for every node of a tree, the node before its parts, the parts in order.
+fn :: t sites TExpr (TExpr => [A]) => [A]
+      t sites e pick =  (t kids e) fold (acc x => acc :: (t sites x pick)) (pick e)
+
 fn :: flat arms [TArm] [TExpr] => [TExpr]
       flat arms [] acc =  list reverse acc
       flat arms ((TArm _ (Some c) r):arms) acc =  flat arms arms ([r, c] :: acc)
@@ -326,9 +352,36 @@ fn :: literal text Literal => String
       literal text (LitRaw r) =  "'" + r + "'"
       literal text (LitText t) =  "\"" + t + "\""
 
+-- The locals a pattern binds, by their numbers.
+fn :: pat binds TPat => [Int]
+      pat binds p =  (tp_is p) ->
+        | TPBind (Local l) => [l]
+        | TPAs (Local l) q => [l] :: (pat binds q)
+        | otherwise => (p kids p) fold (acc q => acc :: (pat binds q)) []
+
+-- The place of an arm: its first pattern, else its condition, else its result.
+fn :: arm span TArm => Span
+      arm span (TArm (p:_) _ _) =  tp_at p
+      arm span (TArm [] (Some c) _) =  tx_at c
+      arm span (TArm [] Nothing r) =  tx_at r
+
 -- ── The verifier of T ──
 -- No unknown in any type of a node or a pattern; the type of what could not be read only in a
--- function that said a diagnostic, from where it spread by its uses (05, step 5).
+-- function that said a diagnostic, from where it spread by its uses (05, step 5): said here, or
+-- by stage 4 where it left a node or a pattern of an error.
+fn :: read in error TFn => [Span]
+      read in error f =  t sites (tfn_body f) (e => error places e)
+
+fn :: error places TExpr => [Span]
+      error places e =  (tx_is e) ->
+        | TEError => [tx_at e]
+        | otherwise => ((t pats e) filter (p => has error pat p)) map (p => tp_at p)
+
+fn :: has error pat TPat => Bool
+      has error pat p =  (tp_is p) ->
+        | TPError => True
+        | otherwise => list any (p kids p) (q => has error pat q)
+
 fn :: verify t TFn [Span] => [Diag]
       verify t f places =  verify nodes [tfn_body f] places []
 
@@ -437,7 +490,7 @@ fn :: pat inst TPat => [Type]
 fn :: type faults Span Type [Span] => [Diag]
       type faults at t places =
         | has meta t => [ice "typed" at "an unknown type is left in T"]
-        | has error t and places == [] => [ice "typed" at "the type of an error stands in a function that said nothing"]
+        | holds error t and places == [] => [ice "typed" at "the type of an error stands in a function that said nothing"]
         | otherwise => []
 
 fn :: has meta Type => Bool
@@ -456,16 +509,6 @@ fn :: any dim meta [Dim] => Bool
       any dim meta ((DimSize _):ds) =  any dim meta ds
       any dim meta ((DimVar _):ds) =  any dim meta ds
       any dim meta (DimRun:ds) =  any dim meta ds
-
-fn :: has error Type => Bool
-      has error t =  t ->
-        | TError => True
-        | TCon _ ts => any type ts (x => has error x)
-        | TFun ps r => (any type ps (x => has error x)) or (has error r)
-        | TTuple ts => any type ts (x => has error x)
-        | TTensor _ e _ => has error e
-        | TVar _ => False
-        | TMeta _ => False
 
 fn :: any type [Type] (Type => Bool) => Bool
       any type [] _ =  False

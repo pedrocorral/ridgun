@@ -204,12 +204,24 @@ fn :: signature item Cursor SigKind => Parsed SItem
         | otherwise => Parsed (SItem (taken since (rest arrow) from) (SItemError (starts nothing (rest slots) "`=>` and the type of the result"))) (rest arrow)
 
 -- The types of the result after `=>`: one at least; none is said where the first would start (the
--- end of the line, or a token that starts no type), and the signature goes on with its part.
+-- end of the line, or a token that starts no type), and the result is a type in error: the
+-- signature goes on with its part, whose clauses are read, and nothing that rests on the result is
+-- said again.
 fn :: result types Cursor => Parsed [SType]
       result types p =
         ts = many p (can start type) (type atom)
-        | (got ts) == [] => Parsed [] (rest (recover with (rest ts) (starts nothing (rest ts) "a type")))
+        | (got ts) == [] =>
+          d = starts nothing (rest ts) "a type"
+          Parsed [SType (hand span (rest ts)) (STypeError d)] (result skipped (noted (rest ts) d))
         | otherwise => ts
+
+-- Past a token after `=>` that starts no type, up to the end of the row: the part under the
+-- signature is its own.
+fn :: result skipped Cursor => Cursor
+      result skipped p =
+        | at end p => p
+        | hand is p (k => is end kind k or is open kind k) => p
+        | otherwise => result skipped (take p)
 
 -- Words before `::` that write no kind of signature (`fnn ::`, `agent ::`): one diagnostic at the
 -- first word, and the item with the lines of its part is skipped.
@@ -1069,7 +1081,7 @@ fn :: braced Cursor => Parsed SExpr
           closed = closer of (rest lines) TClose "the end of the lines of `||`" before
           Parsed (SExpr (taken since closed from) (SPar (got lines))) closed
         | otherwise =>
-          stmts = separated inside (q => hand is q (k => k == TNext)) (statement)
+          stmts = separated inside (q => hand is q (k => k == TNext)) (statement whole)
           closed = closer of (rest stmts) TClose "the end of the block" before
           Parsed (SExpr (taken since closed from) (SBlock (got stmts))) closed
 
@@ -1100,9 +1112,49 @@ fn :: can start par line Cursor => Bool
 fn :: par line Cursor => Parsed SExpr
       par line p =  expression (take (after next p))
 
--- A statement of a block: `p = e`, or an expression.
+-- A statement and the rest of its row: a token left after it, which no form of a statement takes,
+-- is said there with what it may stand for, and the statement is a node in error that holds it;
+-- the rest of the row is read no further, and the block goes on with its next row. What the
+-- statement said itself is said once.
+fn :: statement whole Cursor => Parsed SExpr
+      statement whole p =
+        before = said count p
+        s = statement p
+        row left (rest s) before (got s)
+
+fn :: row left Cursor Int SExpr => Parsed SExpr
+      row left p before s =
+        | at row end p => Parsed s p
+        | (said count p) > before => Parsed s (skip level p 0)
+        | otherwise => Parsed (SExpr (sx_at s) (SError (closer missing p TClose "the end of the block"))) (skip level p 0)
+
+-- The row in hand ends: the next row of its level, the end of the level, or the end of the file.
+fn :: at row end Cursor => Bool
+      at row end p =  (in hand p) ->
+        | Some t => (tok_kind t) == TNext or (tok_kind t) == TClose
+        | Nothing => True
+
+-- A statement of a block: `p = e`, or an expression; a row of a removed form is a node in error,
+-- which holds what is said of it (stage 4 says it), and is read no further with the block under it.
 fn :: statement Cursor => Parsed SExpr
-      statement p =
+      statement p =  (removed row p removed rows) ->
+        | Some said => Parsed (SExpr (hand span p) (SError (said at p said))) (skip level p 0)
+        | Nothing => statement read p
+
+-- The words of the removed form the row starts with, as the reader says them.
+fn :: removed row Cursor [([String], String)] => Maybe String
+      removed row _ [] =  Nothing
+      removed row p ((ws, said):rest) =
+        | row starts (cur_toks p) p ws => Some ("'" + (str join ws " ") + "' " + said)
+        | otherwise => removed row p rest
+
+fn :: row starts [Token] Cursor [String] => Bool
+      row starts _ _ [] =  True
+      row starts (t:ts) p (w:ws) =  (tok_kind t) == TWord and (spelling p t) == w and (row starts ts p ws)
+      row starts [] _ _ =  False
+
+fn :: statement read Cursor => Parsed SExpr
+      statement read p =
         from = hand span p
         lhs = expression p
         | at mark (rest lhs) MEquals =>

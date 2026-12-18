@@ -19,8 +19,10 @@ import front.meaning.types
 type SymKind = IsFn | IsCtor | IsType | IsField | IsModule
 
 -- A place of a template: a word of the name, or a hole for an operand. `add _ to _` is
--- [Word "add", Hole, Word "to", Hole]; an operator is a template too (`_ + _`).
-type Slot = Word String | Hole | Rest
+-- [Word "add", Hole, Word "to", Hole]; an operator is a template too (`_ + _`). `Pack` is a hole
+-- that takes one operand or more up to the word after it, several as one tuple (FR-COMP-009 point 2:
+-- `send 2 3 to t` sends `(2, 3)`); `Rest` takes the operands to the end.
+type Slot = Word String | Hole | Pack | Rest
 
 -- Where the code of a symbol comes from: the clauses of the source, or row k of the registry,
 -- called in the runtime or written inline, or a row whose lowering the registry does not say (the
@@ -46,5 +48,6 @@ fn :: slot texts [Slot] [String] => [String]
       slot texts [] acc =  list reverse acc
       slot texts ((Word w):ss) acc =  slot texts ss ([w] :: acc)
       slot texts (Hole:ss) acc =  slot texts ss (["_"] :: acc)
+      slot texts (Pack:ss) acc =  slot texts ss (["_"] :: acc)
       slot texts (Rest:ss) acc =  slot texts ss (["_..."] :: acc)
 

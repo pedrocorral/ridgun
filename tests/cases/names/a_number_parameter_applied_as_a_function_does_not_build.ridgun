@@ -2,7 +2,7 @@
 -- aspect: errors, targets
 -- case: the same with an Int parameter and an Int function: the build stops instead of calling the parameter (RG-127 with numbers printed `()`)
 -- source: ADR-0031 rule 1; FINDINGS A63
--- expect-build-error: 'twice' is not a function
+-- expect-build-error: main.ridgun:11:22: a value of type Int is given arguments: only a function takes them
 
 fn :: twice Int => Int
       twice s =  s * 2

@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: the same in an alternative: `| Circle a b =>` for `Circle Int` does not build (up to 1.1.32 it built and the run found no clause that matched)
 -- source: FINDINGS A86
--- expect-build-error: .ridgun:11:11 in function 'f': constructor 'Circle' has 1 field, the pattern gives 2
+-- expect-build-error: main.ridgun:11:20: a constructor and its parts end before this: a pattern names each part of a constructor once
 
 type Shape = Circle Int | Square Int
 

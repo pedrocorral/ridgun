@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: an element of a tensor of Reals written with the text a function gives is said at the place of the value, on the line of the write (an error a statement makes itself is said at the value it writes, FINDINGS A172); up to 1.1.62 it was held by the function at the place of its declaration
 -- source: FINDINGS A172; ADR-0035
--- expect-build-error: type error at main.ridgun:12:17 in function 'put': cannot store String in an element of tensor 't' of Real
+-- expect-build-error: main.ridgun:12:9: an index: two types that must be one: String and Real
 
 fn :: label Int => String
       label n =  "n"

@@ -1,0 +1,15 @@
+-- @tests TS-COMP-009
+-- aspect: result
+-- case: a `mut` name given as the first state of an agent is still the sender's after: the agent gets its own (ADR-0041), and the build accepts the use
+-- source: FR-COMP-009 point 7 and its deviation of the installed compiler (FINDINGS E280); ADR-0041
+-- expect-output:
+--   42
+
+fn :: step Int Int => Int Int
+      step s m =  (s + m, s + m)
+
+fn :: main => ()
+      main =
+        mut v = 42
+        a = agent step v
+        echo (int to str v)

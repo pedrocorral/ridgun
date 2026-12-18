@@ -2,7 +2,7 @@
 -- aspect: errors
 -- case: a letter of a signature is one type wherever it is written: `same` (`A => A`) given where a function of an Int to a text is expected stops the build with both types (1.1.26 built it and printed the Int 3 as a text, FINDINGS A66)
 -- source: ADR-0029 step 5 (TASK-0116): where two types meet, `agree` makes them one with `unify`; each letter is one unknown on its side
--- expect-build-error: function 'apply_text' arg #0 has type (A => A), expected (Int => String)
+-- expect-build-error: main.ridgun:14:33: no declaration of this name is a value of type (Int => String)
 
 fn :: same A => A
       same x =  x

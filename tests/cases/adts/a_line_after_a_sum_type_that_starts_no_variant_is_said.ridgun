@@ -2,7 +2,7 @@
 -- aspect: errors, neighbours
 -- case: a sum type continues only on a line that starts with `|`; a line under it that starts with a constructor and no `|` starts no declaration, and is said at that line
 -- source: FINDINGS E51
--- expect-build-error: main.ridgun:9:12: unknown or invalid top-level declaration near 'Rect Int Int'
+-- expect-build-error: main.ridgun:9:12: this line stands at column 11, where no open part stands: it can stand at column 11, 0
 
 type Shape = Circle Int
            | Square Int

@@ -1,7 +1,8 @@
 -- @tests TS-COMP-003
+-- aspect: errors, context
 -- case: reassigning a variable that wasn't declared mut is a compile error
 -- source: FR-COMP-003 §4 ("SHALL be rejected at compile time") and AC3; spec.md:679
--- expect-build-error:
+-- expect-build-error: main.ridgun:10:9: 'x' is bound already: a name takes a new value only after `mut x = …` (docs/lang/spec.md, immutable by default)
 
 fn :: main => ()
       main =

@@ -1,0 +1,16 @@
+-- @tests TS-COMP-009
+-- aspect: result
+-- case: a `mut` name piped into an agent (`v -> send to ag`) is still the sender's after
+-- source: FR-COMP-009 point 7 and its deviation of the installed compiler (FINDINGS E280); ADR-0041
+-- expect-output:
+--   42
+
+fn :: worker Int => Int
+      worker x   =  x + 1
+
+fn :: main => ()
+      main =
+        ag = agent (worker)
+        mut v = 42
+        v -> send to ag
+        echo (int to str v)

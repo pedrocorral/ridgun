@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: a token that cannot start a type among the arguments of a constructor is said at its place and in its type; up to 1.1.48 the comma was read as `Int`
 -- source: FR-COMP-041 point 11; FINDINGS A147
--- expect-build-error: main.ridgun:7:25: ',' cannot start a type (FR-COMP-041 point 11) (in the type 'Color')
+-- expect-build-error: main.ridgun:7:25: ',' cannot start a type (FR-COMP-041 point 11)
 
 type Color = Red | Green, Blue
 

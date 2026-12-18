@@ -2,7 +2,7 @@
 -- aspect: errors, neighbours
 -- case: a parameter applied as a function inside a lambda inside alternatives is said in `shout`, the function that holds both, through the two lifted functions (FINDINGS A65; RG-127 with a lambda printed `[()]` on 1.1.25)
 -- source: FINDINGS A65; RG-127
--- expect-build-error: .ridgun:13:34 in function 'shout': 'twice' is not a function
+-- expect-build-error: main.ridgun:13:34: a value of type String is given arguments: only a function takes them
 
 fn :: twice String => String
       twice s =  s + s

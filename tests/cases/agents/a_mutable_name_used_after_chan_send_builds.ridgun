@@ -1,0 +1,13 @@
+-- @tests TS-COMP-009
+-- aspect: result
+-- case: a `mut` name used after `chan send v ch` is the sender's own: the message is a copy where it is mutable and shared where it is not (ADR-0041)
+-- source: FR-COMP-009 point 7 and its deviation of the installed compiler (FINDINGS E280); ADR-0041
+-- expect-output:
+--   42
+
+fn :: main => ()
+      main =
+        ch = new channel
+        mut v = 42
+        chan send v ch
+        echo (int to str v)

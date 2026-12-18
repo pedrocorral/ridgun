@@ -1,8 +1,10 @@
 -- @tests TS-COMP-009
--- aspect: errors
--- case: a mutable variable sent in one branch of a guard and used after the guard is refused: that branch may be the one that ran
--- source: docs/compiler/FINDINGS.md A15
--- expect-build-error: UseAfterChannelSendError on 'v'
+-- aspect: result
+-- case: a `mut` name sent in one branch of a guard is the sender's after the guard, whichever branch ran
+-- source: FR-COMP-009 point 7 and its deviation of the installed compiler (FINDINGS E280); ADR-0041
+-- expect-output:
+--   42
+--   1
 
 fn :: main => ()
       main =

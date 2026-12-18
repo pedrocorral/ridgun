@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: a field of a record update that only a module not imported declares is said in the function that writes the update (a record update has no place of its own: the place is its declaration); up to 1.1.58 the field was written `__unimported__.age` and the checker of record updates found it by that spelling
 -- source: ADR-0042 point 6; FINDINGS E35
--- expect-build-error: type error at main.ridgun:22:1 in function 'older': 'age' is in a module this one does not import
+-- expect-build-error: main.ridgun:25:20: no field 'age' reads here: a field is read where a record that has it is declared or imported
 
 module :: people
 

@@ -303,7 +303,7 @@ fn :: type declared Rows Span [String] String [String] [SPart] => Rows
 -- A word of one capital letter is a variable (`word class`, FR-COMP-008 point 1), never the name of
 -- a type or of a constructor: a declaration of one is refused, so the letter means one thing.
 fn :: letter named Span String => Diag
-      letter named sp w =  error at ErrType sp "'{w}'" "'{w}' is one capital letter, a variable of types: a type or a constructor has a name of more letters (FR-COMP-008 point 1)"
+      letter named sp w =  error at ErrType sp "'{w}'" "'{w}' is one capital letter, a variable of types: a type or a constructor has a name of more letters (docs/lang/spec.md: a single uppercase letter is a type variable; FR-COMP-045)"
 
 fn :: new type Rows Span [String] String [String] [SPart] => Rows
       new type r sp words name params parts =
@@ -467,7 +467,7 @@ fn :: registry fns [RBuiltinFn] Int Rows => Rows
 
 fn :: builtin fn decl Rows Int RBuiltinFn => Rows
       builtin fn decl r k (BuiltinFn name arity) =  registry fn row r k name ((slots of words (list reverse (ident words list name)) []) :: (operand holes arity []))
-      builtin fn decl r k (BuiltinOp name places) =  registry fn row r k name (op template places (list reverse (ident words list name)) [])
+      builtin fn decl r k (BuiltinOp name places) =  registry fn row r k name (packed template (pack place name packed holes) (op template places (list reverse (ident words list name)) []) 0)
 
 -- The functions whose last parameter takes the rest, numbered after the operators: their words, a
 -- hole for each operand before it, then the hole of kind `Rest`.
@@ -511,10 +511,27 @@ fn :: slot words [Slot] [String] => [String]
       slot words ((Word w):ss) acc =  slot words ss ([w] :: acc)
       slot words (Hole:ss) acc =  slot words ss acc
       slot words (Rest:ss) acc =  slot words ss acc
+      slot words (Pack:ss) acc =  slot words ss acc
 
 fn :: operand holes Int [Slot] => [Slot]
       operand holes 0 acc =  acc
       operand holes n acc =  operand holes (n - 1) ([Hole] :: acc)
+
+-- The template of a built-in operator whose hole n takes several operands (`packed holes`): that
+-- hole is a `Pack`.
+fn :: pack place String [(String, Int)] => Maybe Int
+      pack place _ [] =  Nothing
+      pack place name ((n, k):rest) =
+        | n == name => Some k
+        | otherwise => pack place name rest
+
+fn :: packed template (Maybe Int) [Slot] Int => [Slot]
+      packed template Nothing slots _ =  slots
+      packed template (Some _) [] _ =  []
+      packed template (Some n) (Hole:ss) k =
+        | n == k => [Pack] :: ss
+        | otherwise => [Hole] :: (packed template (Some n) ss (k + 1))
+      packed template (Some n) (s:ss) k =  [s] :: (packed template (Some n) ss k)
 
 fn :: op template [Bool] [String] [Slot] => [Slot]
       op template [] _ acc =  list reverse acc

@@ -20,6 +20,10 @@ fn :: place from Span to Span => Span
 
 -- The place where a span starts as one number: its file above every byte of a source, so that places
 -- sort by file, then by byte, and a place of one file is never one of another.
+-- Whether the first span lies inside the second, in one file.
+fn :: lies inside Span Span => Bool
+      lies inside (Span f a b) (Span g c d) =  f == g and a >= c and b <= d
+
 fn :: place key Span => Int
       place key (Span (File n) from _) =  (n * 4294967296) + from
 

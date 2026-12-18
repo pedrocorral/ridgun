@@ -2,7 +2,7 @@
 -- aspect: errors
 -- case: two parallel writes to the same place with two indices (`out[0, 0]` twice) still conflict
 -- source: FINDINGS E20
--- expect-build-error: ParallelMutationConflictError on 'out'
+-- expect-build-error: main.ridgun:11:18: two lines of this `||` write the element [0, 0] of 'out': each line writes an element no other line writes
 
 fn :: fill out Tensor[Int * 2 * 2] => Tensor[Int * 2 * 2]
       fill out out =  out

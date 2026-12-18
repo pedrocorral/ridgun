@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: the words of an operator stand where its declaration puts them: `add to 3 5` for `add Int to Int` does not build, and the message names the template
 -- source: ADR-0031 rule 2; docs/lang/spec.md (operators); decided by the user on 2026-12-08
--- expect-build-error: add _ to _
+-- expect-build-error: main.ridgun:11:21: no name of the scope reads from 'add' here; 'to' is no name of the scope and no local
 
 op :: add Int to Int => Int
       add a to b =  a + b

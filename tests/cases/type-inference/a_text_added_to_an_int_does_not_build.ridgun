@@ -2,7 +2,7 @@
 -- aspect: errors
 -- case: a text added to an Int does not build (any message: its words are fixed when the inference gives it)
 -- source: FR-COMP-042 point 7
--- expect-build-error:
+-- expect-build-error: main.ridgun:8:18: argument 1: two types that must be one: Int and String
 
 fn :: shout Int => String
       shout n =  n + "!"

@@ -15,7 +15,7 @@ fn :: main => ()
       main =
         echo (total out)
         s = "local"
-        "text" out
-        s out
+        "text" out -> ()
+        s out -> ()
         n = total out
         echo (n + 1)

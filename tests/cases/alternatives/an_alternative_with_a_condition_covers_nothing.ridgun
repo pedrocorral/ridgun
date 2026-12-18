@@ -2,7 +2,7 @@
 -- aspect: errors
 -- case: `| Some x and x > 0 =>` alone covers nothing, since its condition may be false: the build stops and names a value the alternatives leave; the conditions are not read, as for guards
 -- source: FR-COMP-046 point 2 (last item), AC-6; ADR-0040 decision 2
--- expect-build-error: main.ridgun:9:11 in function 'only_some': the alternatives do not take every value: no alternative takes '_'
+-- expect-build-error: main.ridgun:9:11 in function 'only some': the alternatives do not take every value: no alternative takes '_'
 
 fn :: only some (Maybe Int) => Int
       only some m =  m ->

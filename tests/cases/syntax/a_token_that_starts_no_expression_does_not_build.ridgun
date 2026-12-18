@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: a token that cannot start an expression where one starts is a syntax error at its place that names it; up to 1.1.48 it was read as `()`, and `x = ]` built and printed `()`
 -- source: FR-COMP-041 point 11; FINDINGS A147, E22
--- expect-build-error: main.ridgun:9:13: ']' cannot start an expression (FR-COMP-041 point 11) (in the function 'main')]
+-- expect-build-error: main.ridgun:9:13: ']' cannot start an expression (FR-COMP-041 point 11)
 
 fn :: main => ()
       main =

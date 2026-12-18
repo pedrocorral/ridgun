@@ -1,6 +1,7 @@
+-- aspect: errors, context
 -- case: a || DAG whose bindings depend on each other in a cycle is rejected at compile time
 -- source: book 07:110 (cycles rejected at compile time); spec.md:723-735 (dependency waves)
--- expect-build-error:
+-- expect-build-error: main.ridgun:7:19 in function 'loop dag': the lines of this `||` that bind 'a', 'b' wait for each other: a line uses the names of other lines only when they do not use
 
 fn :: loop dag => Int
       loop dag =  a + b

@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: a `module ::` line whose name is not words names no module: the file keeps its key and the build stops at the line, said wrong once
 -- source: ADR-0028 rules 1 and 7; FINDINGS E37
--- expect-build-error: the name of a module is words: one word, or several for a submodule
+-- expect-build-error: main.ridgun:7:1: a module line names its module by words: `module :: name` (ADR-0028 rule 1)
 
 module :: 3d
 

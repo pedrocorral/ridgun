@@ -2,7 +2,7 @@
 -- aspect: errors
 -- case: inside pattern alternatives, a number beside `::` is still refused: only a name without a written type is taken as a list
 -- source: FR-COMP-038 "Alternatives as a function" 4
--- expect-build-error: concatenation (::) requires list operands
+-- expect-build-error: main.ridgun:9:11: a pattern: two types that must be one: [Int] and Int
 
 fn :: wrong (Maybe Int) => [Int]
       wrong m =  m ->

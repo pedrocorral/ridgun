@@ -1,7 +1,8 @@
 -- @tests TS-COMP-020
+-- aspect: errors, context
 -- case: an element-wise operator on a tensor of non-numeric elements is a compile error
 -- source: spec.md "Tensors" (element types); FR-COMP-020 §7
--- expect-build-error: element-wise operator needs tensors of numbers, got a tensor of Bool
+-- expect-build-error: main.ridgun:11:13: no declaration of this name takes Tensor[Bool * _ * _], Tensor[Bool * _ * _] and gives _
 
 fn :: main => ()
       main =

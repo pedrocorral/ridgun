@@ -2,7 +2,7 @@
 -- aspect: errors
 -- case: `real to bits` takes a Real and `real from bits` an Int: the other one stops the build with the types
 -- source: Vonkeep item 7
--- expect-build-error: real_to_bits
+-- expect-build-error: main.ridgun:9:28: a value of type Real where one of these types is asked: Int
 
 fn :: main => ()
       main =

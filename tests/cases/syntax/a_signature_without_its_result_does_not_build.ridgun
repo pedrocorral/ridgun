@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: a signature whose line ends after `=>` says that the type is missing, at the end of the line; up to 1.1.48 `fn :: f Int =>` built and ran
 -- source: FR-COMP-041 point 11; FINDINGS A147
--- expect-build-error: main.ridgun:7:15: a type is missing: the line ends (FR-COMP-041 point 11) (in the function 'f')
+-- expect-build-error: main.ridgun:7:15: a type is missing: the line ends (FR-COMP-041 point 11)
 
 fn :: f Int =>
       f x =  x

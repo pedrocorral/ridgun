@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: a constructor no type declares, in the pattern of an alternative, is said at the line of that alternative
 -- source: ADR-0035 rule 3
--- expect-build-error: .ridgun:12:11 in function 'f': unknown constructor 'Triangle' in pattern
+-- expect-build-error: main.ridgun:12:11: no constructor of the scope reads from 'Triangle' with these parts: a name with a capital letter in a pattern is a constructor
 
 type Shape = Circle Int | Square Int
 

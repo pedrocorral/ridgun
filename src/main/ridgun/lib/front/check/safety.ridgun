@@ -1,0 +1,232 @@
+-- ============================================================
+-- src/main/ridgun/lib/front/check/safety.ridgun
+-- What may reach another thread, and who may write a `mut` field (05 stage 6, 12 §4; FR-COMP-037).
+-- A type is mutable when it holds a `mut` field at any depth. A value of a mutable type never goes
+-- to another thread: not as an argument a call hands over (its row says which, or the marks of a
+-- function of the program say which parameters reach another thread), not captured by a function
+-- handed over, not used by a line of `||`; an `idem ::` function neither takes nor gives one. A
+-- `mut` field is written only where it is declared `mut`, and only by the module that declares it.
+-- @implements FR-COMP-037
+-- ============================================================
+
+module :: safety
+
+import common.id
+import common.span
+import common.map
+import common.ast
+import common.diag
+import common.compose
+import common.builtins
+import common.graph
+import front.meaning.symbols
+import front.meaning.declare
+import front.meaning.types
+import front.meaning.sigs
+import front.check.typed
+import front.check.marks
+
+-- What the rules read: the rows, the signatures, the mutable types, the marks, the name of a
+-- symbol and the text of a type.
+type Safety = sf_rows: Rows, sf_signed: Signed, sf_mutable: KeyMap Int Bool, sf_facts: Facts, sf_name: (Sym => String), sf_type: (Type => String), sf_local: (TFn Local => String)
+
+fn :: thread faults Rows Signed Facts (Sym => String) (Type => String) (TFn Local => String) [TFn] => [Diag]
+      thread faults r sd facts name said local fs =
+        sf = Safety r sd (mutable types r sd) facts name said local
+        fs fold (acc f => acc :: (function safety sf f)) []
+
+fn :: function safety Safety TFn => [Diag]
+      function safety sf f =
+        holder = "function '{(sf_name sf) (tfn_sym f)}'"
+        (idem rule sf f holder) :: (t sites (tfn_body f) (e => node safety sf f holder e))
+
+fn :: node safety Safety TFn String TExpr => [Diag]
+      node safety sf f holder e =  (tx_is e) ->
+        | TEFieldSet _ fl _ => field written sf f holder e fl
+        | TECall s _ args => crossing sf f holder e s args
+        | TEPar binds _ => (par cycles sf f holder e binds) :: (binds fold (acc b => acc :: (branch taken sf f holder b)) [])
+        | otherwise => []
+
+-- ── Mutable types ──
+-- The declared types a `mut` field or a part of a mutable type makes mutable: grown until no type
+-- joins.
+fn :: mutable types Rows Signed => KeyMap Int Bool
+      mutable types r sd =  mutable grown r sd MapEmpty
+
+fn :: mutable grown Rows Signed (KeyMap Int Bool) => KeyMap Int Bool
+      mutable grown r sd known =
+        next = (key map pairs (signed_owners sd)) fold (acc ko => part mutable r sd acc ko) known
+        | (key map size next 0) == (key map size known 0) => next
+        | otherwise => mutable grown r sd next
+
+fn :: part mutable Rows Signed (KeyMap Int Bool) (Int, Int) => KeyMap Int Bool
+      part mutable r sd known (k, t) =
+        | attr_mut (decl attrs r (Sym k)) => key map put known t True
+        | otherwise => (key map find (signed_rows sd) k) ->
+          | Some g and list any (part types r (Sym k) (sign_sig g)) (x => holds mut known x) => key map put known t True
+          | otherwise => known
+
+-- The types a row puts in its owner: the type of a field (what reading it gives), the parts of a
+-- constructor.
+fn :: part types Rows Sym Sig => [Type]
+      part types r k g =
+        | decl kind is r k IsField => [sig_result g]
+        | otherwise => sig_params g
+
+fn :: decl attrs Rows Sym => Attrs
+      decl attrs r s =  (decl at r s) ->
+        | Some d => decl_attrs d
+        | Nothing => no attrs
+
+fn :: decl kind is Rows Sym SymKind => Bool
+      decl kind is r s k =  (decl at r s) ->
+        | Some d => (decl_kind d) == k
+        | Nothing => False
+
+-- A type that holds a mutable type, in a list, a tuple or the arguments of a type. A function
+-- holds what it captured, which its type does not say (`captured mutable`); a tensor keeps its own
+-- rule (FR-COMP-037 point 6).
+fn :: holds mut (KeyMap Int Bool) Type => Bool
+      holds mut known t =  t ->
+        | TCon (Sym c) args => (key map has known c) or list any args (x => holds mut known x)
+        | TTuple ts => list any ts (x => holds mut known x)
+        | TFun _ _ => False
+        | TTensor _ _ _ => False
+        | TVar _ => False
+        | TMeta _ => False
+        | TError => False
+
+fn :: is mutable Safety Type => Bool
+      is mutable sf t =  holds mut (sf_mutable sf) t
+
+-- ── A `mut` field written ──
+fn :: field written Safety TFn String TExpr Sym => [Diag]
+      field written sf f holder e fl =  (decl at (sf_rows sf) fl) ->
+        | Some d and not (attr_mut (decl_attrs d)) => [error at ErrType (tx_at e) holder "field '{(sf_name sf) fl}' of '{owner said sf fl}' is not mut: it cannot be written (FR-COMP-037)"]
+        | Some d and (decl_module d) != (module of sf (tfn_sym f)) => [error at ErrVisibility (tx_at e) "" "field '{(sf_name sf) fl}' of '{owner said sf fl}' can be written only by module '{(sf_name sf) (decl_module d)}' (in {holder}) (FR-COMP-037)"]
+        | otherwise => []
+
+fn :: owner said Safety Sym => String
+      owner said sf (Sym k) =  (key map find (signed_owners (sf_signed sf)) k) ->
+        | Some t => (sf_name sf) (Sym t)
+        | Nothing => "?"
+
+fn :: module of Safety Sym => Sym
+      module of sf s =  (decl at (sf_rows sf) s) ->
+        | Some d => decl_module d
+        | Nothing => Sym 0
+
+-- ── What a call hands to another thread ──
+-- The arguments a call hands over: every argument of a row that crosses, its message of a row
+-- that sends one; the parameters of a function of the program that reach another thread.
+fn :: crossing Safety TFn String TExpr Sym [TExpr] => [Diag]
+      crossing sf f holder e s args =  (handed places sf s (list len args)) fold (acc j => acc :: (handed fault sf f holder e s (list nth or args j (TExpr nowhere 0 TError TEError)))) []
+
+fn :: handed places Safety Sym Int => [Int]
+      handed places sf s n =  (decl at (sf_rows sf) s) ->
+        | Some (Decl _ _ _ _ _ _ _ (WrittenRow w) _) and thread call crosses w => int range 0 n []
+        | Some (Decl _ _ _ _ _ _ _ (WrittenRow w) _) => (int range 0 n []) filter (j => j == thread call message w n)
+        | Some _ => mark_sends (facts for (sf_facts sf) s)
+        | Nothing => []
+
+-- A value of a mutable type; else a function that captured a local of a mutable type: the
+-- function written there, or held by a local bound to one.
+fn :: handed fault Safety TFn String TExpr Sym TExpr => [Diag]
+      handed fault sf f holder e s a =
+        | is mutable sf (tx_ty a) => [error at ErrType (tx_at e) holder "'{call said sf s}' cannot take a value of type '{(sf_type sf) (tx_ty a)}' to another thread: it holds a mut field (FR-COMP-037)"]
+        | otherwise => (captured mutable sf f a) ->
+          | (l:_) => [error at ErrType (tx_at e) holder "'{call said sf s}' cannot take '{l}' to another thread: it holds a mut field, or captured a value that does (FR-COMP-037)"]
+          | [] => []
+
+-- A call as it is written: the words of its declaration, or the word of a form of the language.
+fn :: call said Safety Sym => String
+      call said sf s =  (decl at (sf_rows sf) s) ->
+        | Some (Decl _ [] _ _ _ _ _ (WrittenRow w) _) => w
+        | Some d => str join (slot words (decl_words d) []) " "
+        | Nothing => "?"
+
+-- The names of what a function value captured of a mutable type: of a lambda written there, the
+-- locals it reads from outside; of a local, its own name when its value is such a lambda.
+fn :: captured mutable Safety TFn TExpr => [String]
+      captured mutable sf f a =  (tx_is a) ->
+        | TELambda _ _ => (free locals a) filter (l => is mutable sf (local type of f l)) map (l => local name sf f l)
+        | TELocal (Local l) => (bound lambda f l) ->
+          | Some lam and (captured mutable sf f lam) != [] => [local name sf f l]
+          | otherwise => []
+        | otherwise => []
+
+fn :: local type of TFn Int => Type
+      local type of f l =  key map get (tfn_local_types f) l TError
+
+-- The locals a tree reads and does not bind.
+fn :: free locals TExpr => [Int]
+      free locals e =
+        bound = bound in e
+        (t sites e (x => local read x)) filter (l => not (list contains bound l))
+
+fn :: local read TExpr => [Int]
+      local read (TExpr _ _ _ (TELocal (Local l))) =  [l]
+      local read _ =  []
+
+fn :: bound in TExpr => [Int]
+      bound in e =  t sites e (x => node binds x)
+
+fn :: node binds TExpr => [Int]
+      node binds x =  (tx_is x) ->
+        | TELetMut (Local l) _ _ => [l]
+        | TEPar binds _ => binds fold (acc b => acc :: (pat binds (tbind_pat b))) []
+        | otherwise => (t pats x) fold (acc p => acc :: (pat binds p)) []
+
+-- The lambda a local of the function is bound to, when one is.
+fn :: bound lambda TFn Int => Maybe TExpr
+      bound lambda f l =  (t sites (tfn_body f) (x => lambda bound l x)) ->
+        | (lam:_) => Some lam
+        | [] => Nothing
+
+fn :: lambda bound Int TExpr => [TExpr]
+      lambda bound l (TExpr _ _ _ (TELet (TPat _ _ (TPBind (Local k))) v _)) =  (tx_is v) ->
+        | TELambda _ _ and k == l => [v]
+        | otherwise => []
+      lambda bound _ _ =  []
+
+fn :: local name Safety TFn Int => String
+      local name sf f l =  (sf_local sf) f (Local l)
+
+-- ── A line of `||` ──
+fn :: branch taken Safety TFn String TBind => [Diag]
+      branch taken sf f holder b =  ((free locals (tbind_value b)) filter (l => is mutable sf (local type of f l))) ->
+        | (l:_) => [error at ErrType (tx_at (tbind_value b)) holder "a '||' branch cannot take '{local name sf f l}' to another thread: it holds a mut field, or captured a value that does (FR-COMP-037)"]
+        | [] => []
+
+-- ── The lines of a `||` in a cycle ──
+-- A line waits for the lines whose names its value uses; lines that wait for each other in a cycle
+-- never start (12 §6, `par conflicts`): said once for each cycle, with the names its lines bind.
+fn :: par cycles Safety TFn String TExpr [TBind] => [Diag]
+      par cycles sf f holder e binds =
+        places = key map of places binds
+        waits = (k => waited lines binds (key map get places k (TBind (TPat nowhere TError TPWild) (TExpr nowhere 0 TError TEError))))
+        (components (list len binds) waits) ->
+          | Some parts => (parts filter (p => in cycle waits p)) map (p => cycle said sf f holder e places p)
+          | Nothing => [ice "safety" (tx_at e) "the components of the lines of a `||` broke their own rule"]
+
+-- The lines whose names the value of a line reads.
+fn :: waited lines [TBind] TBind => [Int]
+      waited lines binds b =
+        used = free locals (tbind_value b)
+        (int range 0 (list len binds) []) filter (j => list any (pat binds (tbind_pat (list nth or binds j b))) (l => list contains used l))
+
+fn :: in cycle (Int => [Int]) [Int] => Bool
+      in cycle waits (k:[]) =  list contains (waits k) k
+      in cycle _ (_:(_:_)) =  True
+      in cycle _ [] =  False
+
+fn :: cycle said Safety TFn String TExpr (KeyMap Int TBind) [Int] => Diag
+      cycle said sf f holder e places part =
+        names = (list reverse part) fold (acc k => acc :: ((pat binds (tbind_pat (key map get places k (TBind (TPat nowhere TError TPWild) (TExpr nowhere 0 TError TEError))))) map (l => local name sf f l))) []
+        error at ErrType (tx_at e) holder "the lines of this `||` that bind {str join (names map (x => "'" + x + "'")) ", "} wait for each other: a line uses the names of other lines only when they do not use its own"
+
+-- ── `idem ::` ──
+fn :: idem rule Safety TFn String => [Diag]
+      idem rule sf f holder =  (decl at (sf_rows sf) (tfn_sym f), key map find (signed_rows (sf_signed sf)) (sym number (tfn_sym f))) ->
+        | (Some d, Some g) and attr_idem (decl_attrs d) and list any ([sig_result (sign_sig g)] :: (sig_params (sign_sig g))) (x => is mutable sf x) => [error at ErrType (decl_span d) holder "an 'idem ::' function cannot take or give a value with a mut field: its result is shared by every thread (FR-COMP-037)"]
+        | otherwise => []

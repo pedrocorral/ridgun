@@ -2,7 +2,7 @@
 -- aspect: errors
 -- case: a type variable of a generic function bound to Int and then to String does not build, with the message of 1.1.6
 -- source: FR-COMP-038 "When to write alternatives" AC 17; the type checker of 1.1.7 joins its helpers with alternatives and gives what 1.1.6 gave
--- expect-build-error: function 'same' type variable T unified with incompatible types: Int and String
+-- expect-build-error: main.ridgun:11:28: a written type: two types that must be one: Int and String
 
 fn :: same T T => T
       same a b =  a

@@ -38,7 +38,7 @@ import front.check.strict
 import front.read.fusetext
 import front.check.fusecheck
 import front.check.infer
-import front.check.cover
+import front.check.rcover
 
 import front.meaning.resolve
 import front.meaning.fusing
@@ -3525,7 +3525,7 @@ fn :: walked local type RTcEnv (KeyMap String [RTypeBind]) String [RStmt] (IType
       walked local type env locals v ss (t0, w) =
         look = (n k => body look locals env n k)
         w1 = walked one (walk stmts ss look (env lifted env) (key map put MapEmpty v t0) w)
-        itype to rtype (env tnames env) (solved t0 (walk solution (settle walk w1)))
+        itype to rtype (env tnames env) (infer.solved t0 (walk solution (settle walk w1)))
 
 -- The type the checker gives `v = e` when `e` has the type `ty` and the statements `ss` follow.
 fn :: learned type RTcEnv (KeyMap String [RTypeBind]) String RType [RStmt] => RType
@@ -4002,7 +4002,7 @@ fn :: checked with typedef env (KeyMap String String) RProgram [RTypeParts] [RFn
 -- parameters: those of its signature, or those the walk of its callers found for a lifted one (ADR-0029
 -- step 2). A value no clause takes stops the build, held by the function (`errors in holders` gives
 -- the alternatives to the function that holds them) at the place of the declaration, or for
--- alternatives at the first constructor they write (cover.ridgun).
+-- alternatives at the first constructor they write (rcover.ridgun).
 fn :: coverage errs RCovTable (KeyMap String [String]) [RSigFn] (KeyMap String [RTypeBind]) [RTypeError] => [RTypeError]
       coverage errs _ _ [] _ acc =  acc
       coverage errs tab owners ((SigFn (FnDef name ps r cases) ptys rty):fs) fmap acc =
@@ -4047,13 +4047,13 @@ fn :: coverage param types String [RType] (KeyMap String [RTypeBind]) => [RType]
         | otherwise => ptys map (t => variadic list t)
 
 fn :: coverage fn errs RCovTable (KeyMap String [String]) String [RType] [RFnCase] => [RTypeError]
-      coverage fn errs tab owners name tys cases =  (coverage missing errs tab owners name tys cases) :: (coverage unreached errs name (captured count cases 0) (cover.clauses unreached tab owners tys cases))
+      coverage fn errs tab owners name tys cases =  (coverage missing errs tab owners name tys cases) :: (coverage unreached errs name (captured count cases 0) (rcover.clauses unreached tab owners tys cases))
 
 fn :: coverage missing errs RCovTable (KeyMap String [String]) String [RType] [RFnCase] => [RTypeError]
-      coverage missing errs tab owners name tys cases =  (cover.clauses missing tab owners tys cases) ->
+      coverage missing errs tab owners name tys cases =  (rcover.clauses missing tab owners tys cases) ->
         | Nothing => []
         | Some w and str starts with name "__rg_lambda_" => [TcError (HeldByFn name) (Fault ErrType (clause place cases) (message of alternatives (list drop w (captured count cases 0))))]
-        | Some w => [tc error name (cover.clauses message w)]
+        | Some w => [tc error name (rcover.clauses message w)]
 
 -- A clause or an alternative that no value reaches (FR-COMP-046 point 5, ADR-0044): held as the values
 -- no clause takes are, an alternative at the first constructor it writes; its patterns are written
@@ -4061,8 +4061,8 @@ fn :: coverage missing errs RCovTable (KeyMap String [String]) String [RType] [R
 fn :: coverage unreached errs String Int [[RPattern]] => [RTypeError]
       coverage unreached errs _ _ [] =  []
       coverage unreached errs name k (ps:more) =
-        | str starts with name "__rg_lambda_" => [TcError (HeldByFn name) (Fault ErrType (cover.pats place ps) (cover.unreached alternative message (list drop ps k)))] :: (coverage unreached errs name k more)
-        | otherwise => [tc error name (cover.unreached clause message ps)] :: (coverage unreached errs name k more)
+        | str starts with name "__rg_lambda_" => [TcError (HeldByFn name) (Fault ErrType (rcover.pats place ps) (rcover.unreached alternative message (list drop ps k)))] :: (coverage unreached errs name k more)
+        | otherwise => [tc error name (rcover.unreached clause message ps)] :: (coverage unreached errs name k more)
 
 
 -- The constructors of every declared type, built-in or of the program, by its name: those of its

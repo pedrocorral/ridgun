@@ -1,7 +1,7 @@
 -- aspect: errors, neighbours
 -- case: a line that is no declaration, written right after a removed `hardware ::` block, is still reported
 -- source: docs/compiler/FINDINGS.md A17
--- expect-build-error: unknown or invalid top-level declaration near 'global :: counter Int'
+-- expect-build-error: main.ridgun:6:1: 'hardware ::' was removed in 1.0.52: write each address as a function that gives a number, as in 'fn :: uart0 => Int' (FR-COMP-041 point 11)
 
 hardware :: UART0 @ 0x1000_0000
   tx_data : Int @ 0x00

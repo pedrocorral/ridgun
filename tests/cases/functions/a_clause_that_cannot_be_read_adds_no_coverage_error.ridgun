@@ -2,7 +2,7 @@
 -- aspect: errors, neighbours
 -- case: a clause whose parameter is a keyword is a syntax error, and that error is the only one: the clause the reading drops leaves `True` to no clause, and the check of coverage does not say it (one fault, one message); the message ends where the syntax error ends
 -- source: ADR-0040; FR-COMP-046 "Implementation"; FINDINGS A164
--- expect-build-error: main.ridgun:8:12: 'not' is a keyword and names nothing: write another word for a pattern (in the function 'flip')]
+-- expect-build-error: main.ridgun:8:12: 'not' is a keyword and names nothing: write another word for a pattern
 
 fn :: flip Bool => Bool
       flip not =  True

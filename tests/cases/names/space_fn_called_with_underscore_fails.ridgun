@@ -1,8 +1,9 @@
 -- @tests TS-COMP-005
+-- aspect: errors, context
 -- case: calling report_build_status when fn :: report build status is declared fails even without --strict (" " != "_")
 -- source: FR-COMP-005 §5 (" " and "_" are distinct in function names in all compilation modes)
 -- no-strict
--- expect-build-error: undefined function 'report_build_status'
+-- expect-build-error: main.ridgun:16:9: no name of the scope reads from 'report_build_status' here; a name is written with spaces between its words: 'report build status'
 
 fn :: report build status String Int => ()
       report build status input_path 0 =

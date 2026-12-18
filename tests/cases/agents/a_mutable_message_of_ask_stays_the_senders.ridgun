@@ -1,0 +1,18 @@
+-- @tests TS-COMP-009
+-- aspect: result, neighbours
+-- case: a `mut` name given to `ask` is still the sender's after, as one given to `send`: the message crosses by the one rule of ADR-0041
+-- source: FR-COMP-009 point 7 and its deviation of the installed compiler (FINDINGS E280); ADR-0041
+-- expect-output:
+--   42
+--   84
+
+fn :: twice Int => Int
+      twice n =  n * 2
+
+fn :: main => ()
+      main =
+        a = agent twice
+        mut v = 42
+        r = ask v to a
+        echo (int to str v)
+        echo r

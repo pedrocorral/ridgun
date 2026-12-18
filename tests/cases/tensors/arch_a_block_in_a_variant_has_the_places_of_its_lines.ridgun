@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: a variant whose body is a block of several lines: an error in its first line has the place of that line, and the variant is named as written
 -- source: FINDINGS A142, A145; ADR-0034; FR-COMP-034
--- expect-build-error: main.ridgun:10:15 in variant 1 of the function 'twice': arithmetic operator + requires numeric or overloaded operands, got Int and String
+-- expect-build-error: main.ridgun:10:15: no declaration of this name takes Int, String and gives Int
 
 arch :: twice Int => Int
         twice x =  x * 2

@@ -1,7 +1,8 @@
 -- @tests TS-COMP-027
+-- aspect: errors, context
 -- case: an Int where a Real is asked is a type error; there is no implicit conversion
 -- source: FR-COMP-027 AC-6
--- expect-build-error: function 'real_to_int' arg #0 has type Int, expected Real
+-- expect-build-error: main.ridgun:9:39: a value of type Real where one of these types is asked: Int
 
 fn :: main => ()
       main =

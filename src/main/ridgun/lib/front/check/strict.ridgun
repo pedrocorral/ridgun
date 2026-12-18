@@ -6,15 +6,203 @@
 -- parentheses alone (`=> (Box Int)`: a type with its arguments, or types side by side, which are
 -- written without them). A result is not a tuple with commas (`=> (Int, Int)`, written
 -- `=> Int Int`). Each diagnostic is at the span of what it says, held by the function as the
--- program writes its name.
+-- program writes its name. In the bodies of the clauses: a choice whose one line is
+-- `| otherwise => e` says nothing (the owner, 2026-12-05), and alternatives on the tuple of the
+-- parameters that can be the clauses of the function are written as its clauses (FR-COMP-038
+-- Alternatives 12, the rule of front/meaning/alternatives).
 -- @implements FR-COMP-008
+-- @implements FR-COMP-038
 -- ============================================================
 module :: strict
 
 import common.ast
+import common.id
 import common.span
+import common.map
 import common.diag
+import common.compose
 import front.read.surface
+import front.meaning.reader
+import front.meaning.alternatives
+import front.meaning.files
+import front.meaning.symbols
+import front.meaning.declare
+import front.meaning.types
+import front.check.typed
+import front.check.marks
+
+-- The strict rules of a file of S: its signatures, and the bodies of the clauses of each function.
+-- `marks`: the spellings of the marks of the program; `src`: the text of the file.
+fn :: loaded faults (KeyMap Int String) Loaded => [Diag]
+      loaded faults marks l =  writing faults marks (loaded_text l) (sfile_items (loaded_tree l))
+
+fn :: writing faults (KeyMap Int String) String [SItem] => [Diag]
+      writing faults marks src items =  (item signature diags items) :: (items fold (acc it => acc :: (written body faults marks src it)) [])
+
+fn :: written body faults (KeyMap Int String) String SItem => [Diag]
+      written body faults marks src it =  (item_is it) ->
+        | SSignature _ slots _ clauses => clauses fold (acc c => acc :: (clause faults marks src slots c)) []
+        | SClause _ _ => []
+        | STypeDecl _ _ _ _ => []
+        | SImport _ _ => []
+        | SExport _ => []
+        | SModule _ => []
+        | SItemError _ => []
+
+fn :: clause faults (KeyMap Int String) String [SSlot] SItem => [Diag]
+      clause faults marks src slots c =
+        name = name text (name of slots []) []
+        (item_is c) ->
+          | SClause lhs rhs => (lone choices marks name rhs) :: (clause alternatives marks src slots name lhs rhs)
+          | SSignature _ _ _ _ => []
+          | STypeDecl _ _ _ _ => []
+          | SImport _ _ => []
+          | SExport _ => []
+          | SModule _ => []
+          | SItemError _ => []
+
+-- ── A choice of one line `| otherwise => e` ──
+-- Each such choice of the body, at its place: alternatives when a pipe gives it its value, else a
+-- guard block.
+fn :: lone choices (KeyMap Int String) String SExpr => [Diag]
+      lone choices marks name rhs =
+        found = fold tree rhs ([], []) (acc x => lone seen marks acc x)
+        lone kind found -> (piped => lone faults name found piped)
+
+fn :: lone kind ([Span], [Int]) => [Int]
+      lone kind (_, piped) =  piped
+
+fn :: lone faults String ([Span], [Int]) [Int] => [Diag]
+      lone faults name (lones, _) piped =  (list reverse lones) map (sp => lone fault name sp (list contains piped (span_from sp)))
+
+fn :: lone fault String Span Bool => Diag
+      lone fault name sp True =  fault at sp name "strict mode: alternatives whose only alternative is `| otherwise => e` always give e: write e alone"
+      lone fault name sp False =  fault at sp name "strict mode: a guard block whose only line is `| otherwise => e` always gives e: write e alone"
+
+-- The places of the choices of one line `otherwise`, and where the choices a pipe takes start.
+fn :: lone seen (KeyMap Int String) ([Span], [Int]) SExpr => [Span] [Int]
+      lone seen marks (lones, piped) x =
+        more = (row items x) ->
+          | Some es => piped arms marks es []
+          | Nothing => []
+        (arms written x) ->
+          | Some (a:[]) and is otherwise (arm_head a) => ([sx_at x] :: lones, piped :: more)
+          | otherwise => (lones, piped :: more)
+
+-- In a row, the first place of each choice written after a pipe.
+fn :: piped arms (KeyMap Int String) [SExpr] [Int] => [Int]
+      piped arms marks (m:(x:rest)) acc =
+        | pipe mark marks m => piped arms marks rest (acc :: (pipe target (unwrapped x)))
+        | otherwise => piped arms marks ([x] :: rest) acc
+      piped arms _ _ acc =  acc
+
+fn :: pipe mark (KeyMap Int String) SExpr => Bool
+      pipe mark marks m =  (mark number m) ->
+        | Some k => (key map find marks k) == Some "->"
+        | Nothing => False
+
+fn :: pipe target SExpr => [Int]
+      pipe target x =  (arms written x) ->
+        | Some _ => [span_from (sx_at x)]
+        | Nothing => []
+
+-- ── Alternatives on the parameters ──
+-- A clause whose body is alternatives on the tuple of its parameters, that the rule of
+-- front/meaning/alternatives can write as clauses: said once, at the body.
+fn :: clause alternatives (KeyMap Int String) String [SSlot] String SExpr SExpr => [Diag]
+      clause alternatives marks src slots name lhs rhs =
+        params = (clause params slots (lhs parts lhs) []) map (p => param of p)
+        (tuple piped marks (unwrapped rhs)) ->
+          | Some (elems, arms) and not (list contains params "") and (list every arms (a => spread on (list len elems) a)) => (alternative clause groups params (elems map (e => param of e)) (arm shapes arms (list len elems) src)) -> (gs => as clauses fault gs rhs name)
+          | otherwise => []
+
+fn :: as clauses fault (Maybe [ClauseGroup]) SExpr String => [Diag]
+      as clauses fault (Some _) rhs name =  [fault at (sx_at rhs) name ("strict mode: the alternatives of `" + name + "` take its parameters as they are: write them as clauses of the function, one clause for each pattern (`stable format` does it) (FR-COMP-038)")]
+      as clauses fault Nothing _ _ =  []
+
+fn :: lhs parts SExpr => [SExpr]
+      lhs parts e =  (row items e) ->
+        | Some es => es
+        | Nothing => [e]
+
+-- The parts of the head of a clause in the places of the types of its template.
+fn :: clause params [SSlot] [SExpr] [SExpr] => [SExpr]
+      clause params ((SlotType _):ss) (e:es) acc =  clause params ss es ([e] :: acc)
+      clause params ((SlotWord _ _):ss) (_:es) acc =  clause params ss es acc
+      clause params ((SlotNumber _ _):ss) (_:es) acc =  clause params ss es acc
+      clause params ((SlotMark _ _):ss) (_:es) acc =  clause params ss es acc
+      clause params _ _ acc =  list reverse acc
+
+-- A name written alone; "" for any other part.
+fn :: param of SExpr => String
+      param of e =  (word spelled (unwrapped e)) ->
+        | Some w and w != "_" => w
+        | otherwise => ""
+
+-- `(a, b) -> | …`: the elements of the tuple and the alternatives.
+fn :: tuple piped (KeyMap Int String) SExpr => Maybe ([SExpr], [SArm])
+      tuple piped marks e =  (row items e) ->
+        | Some (t:(m:(x:[]))) and pipe mark marks m => (parts of tuple t, arms written (unwrapped x)) -> (pair => tuple and arms pair)
+        | otherwise => Nothing
+
+fn :: tuple and arms (Maybe [SExpr], Maybe [SArm]) => Maybe ([SExpr], [SArm])
+      tuple and arms (Some es, Some arms) =  Some (es, arms)
+      tuple and arms _ =  Nothing
+
+fn :: parts of tuple SExpr => Maybe [SExpr]
+      parts of tuple (SExpr _ (STuple ps)) =  Some ps
+      parts of tuple _ =  Nothing
+
+-- An alternative takes the tuple apart, element by element, or takes it whole (`otherwise`, `_`).
+fn :: spread on Int SArm => Bool
+      spread on n a =  (pattern and condition (arm_head a)) -> (pc => pattern spread n pc)
+
+fn :: pattern spread Int (SExpr, Maybe SExpr) => Bool
+      pattern spread n (p, _) =  (parts of tuple (unwrapped p)) ->
+        | Some ps => (list len ps) == n
+        | Nothing => is otherwise p or (word spelled (unwrapped p)) == Some "_"
+
+-- The shape of each alternative (front/meaning/alternatives): a slot for each element, whether a
+-- condition guards it, and the words its condition and its result use (more words than names is safe:
+-- it only keeps alternatives as they are). A pattern of another form is numbered by its text: two
+-- alternatives that write it alike write equal values.
+fn :: arm shapes [SArm] Int String => [AlternativeShape]
+      arm shapes arms n src =  (arms fold (acc a => shape of arm a n src acc) ([], [])) -> (sm => in arm order sm)
+
+fn :: in arm order ([AlternativeShape], [String]) => [AlternativeShape]
+      in arm order (shapes, _) =  list reverse shapes
+
+-- One more shape, with the texts of the patterns of other forms met so far.
+fn :: shape of arm SArm Int String ([AlternativeShape], [String]) => [AlternativeShape] [String]
+      shape of arm a n src (shapes, seen) =  (pattern and condition (arm_head a)) -> (pc => arm shape pc (arm_body a) n src shapes seen)
+
+fn :: arm shape (SExpr, Maybe SExpr) SExpr Int String [AlternativeShape] [String] => [AlternativeShape] [String]
+      arm shape (p, cond) body n src shapes seen =
+        slots, after = pattern slots of p n src seen
+        ([AlternativeShape slots (cond != Nothing) (words used ((maybe list cond) :: [body]))] :: shapes, after)
+
+fn :: pattern slots of SExpr Int String [String] => [AlternativeSlot] [String]
+      pattern slots of p n src seen =  (parts of tuple (unwrapped p)) ->
+        | Some ps => ps fold (acc q => slot written q src acc) ([], seen) -> (r => slots in order r)
+        | Nothing => (wild slots n [], seen)
+
+fn :: slots in order ([AlternativeSlot], [String]) => [AlternativeSlot] [String]
+      slots in order (slots, seen) =  (list reverse slots, seen)
+
+fn :: slot written SExpr String ([AlternativeSlot], [String]) => [AlternativeSlot] [String]
+      slot written q src (slots, seen) =  (word spelled (unwrapped q)) ->
+        | Some "_" => ([SlotWild] :: slots, seen)
+        | Some w => ([SlotName w] :: slots, seen)
+        | Nothing =>
+          k, after = slot number seen (written text q src)
+          ([SlotOther k (words used [q])] :: slots, after)
+
+fn :: written text SExpr String => String
+      written text q src =  str slice src (span_from (sx_at q)) (span_to (sx_at q))
+
+-- The words written in some parts of S.
+fn :: words used [SExpr] => [String]
+      words used es =  fold all es [] (acc x => acc :: (maybe list (word spelled x)))
 
 -- The diagnostics of the signatures among the items of a file.
 fn :: item signature diags [SItem] => [Diag]
@@ -55,3 +243,24 @@ fn :: result diags [SType] String => [Diag]
       result diags ((SType at (SGroupOf (_:_))):[]) name =  [fault at at name ("strict mode: the output of '" + name + "' is written in parentheses: write it without them (e.g. '=> Int Int', not '=> (Int Int)'; '=> Page Int', not '=> (Page Int)')")]
       result diags ((SType at (STupleOf _)):_) name =  [fault at at name ("strict mode: tuple output in '" + name + "' must use space-separated types (e.g. '=> Int Int'), not '(Int, Int)'")]
       result diags _ _ =  []
+
+-- ── A value a line drops (FR-COMP-040 point 3) ──
+-- A line of a block before its last one that acts and gives a value (not `()`), with no `-> ()`
+-- after it: strict mode asks the program to say that it drops the value. A line that does not act
+-- is the error of point 2 (`idle lines`), which `-> ()` would not mend.
+fn :: dropped values Rows Facts (Type => String) String TFn => [Diag]
+      dropped values r t said holder f =  (t sites (tfn_body f) (e => as kept e)) fold (acc l => acc :: (dropped value r t said holder (module held r f) l)) []
+
+fn :: as kept TExpr => [TExpr]
+      as kept e =  (tx_is e) ->
+        | TEThen (TExpr _ _ _ (TEDiscard _)) _ => []
+        | TEThen x _ => [x]
+        | otherwise => []
+
+fn :: dropped value Rows Facts (Type => String) String Sym TExpr => [Diag]
+      dropped value r t said holder k l =
+        | (tx_ty l) == TError => []
+        | (tx_ty l) == TTuple [] => []
+        | list any (t sites l (e => acts here r t e)) (b => b) => [error at ErrType (tx_at l) holder "strict mode: {line said r k l} drops the value it gives ({said (tx_ty l)}): write `-> ()` after the call to say so"]
+        | otherwise => []
+

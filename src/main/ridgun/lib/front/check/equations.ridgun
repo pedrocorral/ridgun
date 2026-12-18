@@ -15,6 +15,7 @@ module :: equations
 import common.id
 import common.span
 import common.map
+import common.compose
 import common.diag
 import common.builtins
 import front.meaning.types
@@ -31,7 +32,7 @@ import front.check.unify
 -- constructors of those names (`scope wraps`); the rows of the built-in that lists the elements of
 -- a tensor (`elements listed`);
 -- the members of each union, by the union; the types some member holds.
-type Known = kn_signed: Signed, kn_list: Sym, kn_tensor: Sym, kn_bool: Type, kn_string: Type, kn_int: Type, kn_unit: Type, kn_wholes: [Type], kn_reals: [Type], kn_chars: [Type], kn_reads: [(Type, Type)], kn_makers: [Maker], kn_members: KeyMap Int [Int], kn_held: KeyMap Int Bool, kn_follows: KeyMap Int [Bool], kn_wraps: [(ScopeKind, Callee, Callee)], kn_listed: [Sym]
+type Known = kn_signed: Signed, kn_list: Sym, kn_tensor: Sym, kn_bool: Type, kn_string: Type, kn_int: Type, kn_unit: Type, kn_wholes: [Type], kn_reals: [Type], kn_chars: [Type], kn_reads: [(Type, Type)], kn_makers: [Maker], kn_members: KeyMap Int [Int], kn_held: KeyMap Int Bool, kn_follows: KeyMap Int [Bool], kn_wraps: [(ScopeKind, Callee, Callee)], kn_listed: [Sym], kn_picks: [(Sym, Int)]
 
 -- What the place of a node asks (11 §2): the result of a function, a declared place, nothing.
 type Want = Returned Type | Wanted Type | Free
@@ -189,17 +190,8 @@ fn :: inst at Sig Int Int Int Int => Inst
         | list any ([sig_result g] :: (sig_params g) :: (maybe list (sig_rest g))) (t => var as type j t) => InstType (TMeta (Within n k (base + j)))
         | otherwise => InstSize (DimMeta (Within n k (base + j)))
 
-fn :: maybe list (Maybe Type) => [Type]
-      maybe list (Some t) =  [t]
-      maybe list Nothing =  []
-
 fn :: set at Int Int Int (Int, [Type]) => Type [Type]
       set at n k base (j, ts) =  (TMeta (Within n k (base + j)), ts map (t => put vars n k base t))
-
-fn :: int range Int Int [Int] => [Int]
-      int range a b acc =
-        | a >= b => list reverse acc
-        | otherwise => int range (a + 1) b ([a] :: acc)
 
 fn :: maybe put (Maybe Type) Int Int Int => Maybe Type
       maybe put (Some t) n k base =  Some (put vars n k base t)
@@ -443,8 +435,8 @@ fn :: field of record Known Sym FieldRef => Maybe Sym
 fn :: value equations NExpr Want => [Constraint]
       value equations n w =  (value parts n, w) ->
         | ([], Free) => []
-        | ([], Wanted t) => [Member (At (nx_id n) 0) (node type n) t AtOperand]
-        | ([], Returned t) => [Member (At (nx_id n) 0) (node type n) t AtResult]
+        | ([], Wanted t) => [Member (At (nx_id n) 0) (node type n) t AtOperand AsResult]
+        | ([], Returned t) => [Member (At (nx_id n) 0) (node type n) t AtResult AsResult]
         | (parts, Free) => parts map (x => Eq (At (nx_id n) 0) (node type n) (node type x) AsArm)
         | (_, Wanted t) => [Eq (At (nx_id n) 0) (node type n) t AsResult]
         | (_, Returned t) => [Eq (At (nx_id n) 0) (node type n) t AsResult]
@@ -525,7 +517,23 @@ fn :: call equations Known NExpr Callee [NExpr] => [Constraint]
         | Some mk => [MakeAgent (At (nx_id n) 0) mk (args map (a => At (nx_id a) 0)) (args map (a => node type a)) (TMeta (Within (nx_id n) 0 0)) (node type n)]
         | Nothing =>
           cands = candidates kn (nx_id n) 0 (list len args) c
-          [Choose (At (nx_id n) 0) cands (args map (a => At (nx_id a) 0)) (args map (a => node type a)) (node type n) (one or many cands)]
+          [Choose (At (nx_id n) 0) cands (args map (a => At (nx_id a) 0)) (args map (a => node type a)) (node type n) (one or many cands)] :: (picked size kn n c args)
+
+-- A group picked by positions written in a list has as many elements as the list: its size is the
+-- one fact of the type that the node holds and the row does not. The element is the unknown of
+-- slot 1 of the call, a slot no candidate of a call takes.
+fn :: picked size Known NExpr Callee [NExpr] => [Constraint]
+      picked size kn n (CallOne f) args =  (kn_picks kn) fold (acc pk => acc :: (picked by kn n f args pk)) []
+      picked size _ _ (CallAmong _) _ =  []
+
+fn :: picked by Known NExpr Sym [NExpr] (Sym, Int) => [Constraint]
+      picked by kn n f args (g, i) =
+        | f == g => (list drop args i) map (x => nx_is x) -> picked from kn n
+        | otherwise => []
+
+fn :: picked from [NKind] Known NExpr => [Constraint]
+      picked from ((NList (e:es)):_) kn n =  [Eq (At (nx_id n) 0) (node type n) (TTensor (kn_tensor kn) (TMeta (Within (nx_id n) 1 0)) [DimSize (list len (e:es))]) AsSize]
+      picked from _ _ _ =  []
 
 -- The agent form a callee is, if it is one.
 fn :: maker of Known Callee => Maybe Maker
@@ -649,11 +657,11 @@ fn :: pat equations Known Int (Int, NPat) => [Constraint]
         (np_is np) ->
           | PWild => []
           | PBind l => [Eq p me (local type l) AsPattern]
-          | PLit (LitInt _) => [In (Within n k 0) lit (kn_wholes kn), Member p lit me AtOperand]
-          | PLit (LitReal _) => [In (Within n k 0) lit (kn_reals kn), Member p lit me AtOperand]
-          | PLit (LitRaw r) and one character r => [In (Within n k 0) lit (kn_chars kn), Member p lit me AtOperand]
-          | PLit (LitRaw _) => [Member p (kn_string kn) me AtOperand]
-          | PLit (LitText _) => [Member p (kn_string kn) me AtOperand]
+          | PLit (LitInt _) => [In (Within n k 0) lit (kn_wholes kn), Member p lit me AtOperand AsPattern]
+          | PLit (LitReal _) => [In (Within n k 0) lit (kn_reals kn), Member p lit me AtOperand AsPattern]
+          | PLit (LitRaw r) and one character r => [In (Within n k 0) lit (kn_chars kn), Member p lit me AtOperand AsPattern]
+          | PLit (LitRaw _) => [Member p (kn_string kn) me AtOperand AsPattern]
+          | PLit (LitText _) => [Member p (kn_string kn) me AtOperand AsPattern]
           | PCtor c ps => [Choose p (candidates kn n k (list len ps) c) (parts map (x => numbered place n x)) (parts map (x => numbered type n x)) me FitPattern]
           | PTuple _ => [Eq p me (TTuple (parts map (x => numbered type n x))) AsPattern]
           | PCons _ _ => cons equations kn p me (parts map (x => numbered type n x))

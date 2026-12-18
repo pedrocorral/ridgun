@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: an operand of an instruction is checked as any expression of its variant: an undefined function in it is said at its own column, in the variant that holds it
 -- source: FINDINGS A142; ADR-0034; ADR-0043; FR-COMP-034
--- expect-build-error: main.ridgun:9:43 in variant 1 of the function 'mix': undefined function 'nope'
+-- expect-build-error: main.ridgun:9:43: no name of the scope reads from 'nope' here
 
 arch :: mix Tensor[U32 * 4] Tensor[U32 * 4] => Tensor[U32 * 4]
         mix a b =  a

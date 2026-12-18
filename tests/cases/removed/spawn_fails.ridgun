@@ -1,7 +1,8 @@
 -- @tests TS-COMP-009
+-- aspect: errors, context
 -- case: `spawn` / `join` were removed and must not compile
 -- source: FR-COMP-009 §5 and AC-4
--- expect-build-error:
+-- expect-build-error: main.ridgun:12:13: no name of the scope reads from 'spawn' here
 
 fn :: work Int => Int
       work x =  x + 1

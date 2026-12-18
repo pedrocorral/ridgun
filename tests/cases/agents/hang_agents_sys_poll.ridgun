@@ -1,3 +1,4 @@
+-- aspect: result, context
 -- case: 8 concurrent agents each spawning an inner agent calling sys poll finish without deadlock
 -- source: FR-COMP-009 (agents and nested agents run concurrently without worker pool starvation)
 -- @tests TS-COMP-009
@@ -10,7 +11,7 @@ fn :: inner step Int Int => Int Int
 
 fn :: nap Int => Int
       nap x =
-        sys poll (0 - 1) 1 5
+        sys poll (0 - 1) 1 5 -> ()
         x
 
 fn :: client Int => Int

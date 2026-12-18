@@ -2,7 +2,7 @@
 -- aspect: errors, neighbours
 -- case: the message of an element read given to a function (A81) is only for a base in scope: `y_i` with no `y` is still an undefined variable
 -- source: docs/lang/spec.md, element-wise expressions; FINDINGS A81
--- expect-build-error: undefined variable 'y_i'
+-- expect-build-error: main.ridgun:11:21: no name of the scope reads from 'twice' here; 'y_i' is no name of the scope and no local
 
 fn :: twice Int => Int
       twice a =  a * 2

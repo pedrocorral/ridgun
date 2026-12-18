@@ -1,7 +1,7 @@
 -- aspect: errors
 -- case: a constructor with a name of one capital letter stops the build: a pattern reads it as a variable
 -- source: docs/compiler/FINDINGS.md A37
--- expect-build-error: the constructor 'E' has a name of one capital letter
+-- expect-build-error: main.ridgun:6:13 in 'E': 'E' is one capital letter, a variable of types: a type or a constructor has a name of more letters (docs/lang/spec.md: a single uppercase letter
 
 type Tree = E | Node String Tree
 

@@ -2,7 +2,7 @@
 -- aspect: errors, result
 -- case: a function clause whose guards come on the next line without `=` after its patterns (the form of Haskell) stops the build with a message that says where the `=` goes (FR-COMP-003 AC1: `=` precedes `|`)
 -- source: FR-COMP-003 AC1
--- expect-build-error: a guard must come after '=': write `name patterns =` and then the guards
+-- expect-build-error: main.ridgun:8:13: `=` and the body of the clause is missing: the line ends (FR-COMP-041 point 11)
 
 fn :: sign Int => Int
       sign n

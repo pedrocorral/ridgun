@@ -1,0 +1,318 @@
+-- ============================================================
+-- src/main/ridgun/lib/front/check/matrix.ridgun
+-- The matrix of a match (05 stage 6, 12 §2): one row for each arm, one column for each value
+-- matched, with the type on the node. What a pattern tests first (its head), the rows that go on
+-- when a column holds a head (`specialise`) or any other value (`default`), and the values of a
+-- type: every constructor of a closed type, or an open set that only a row of names covers. Cover
+-- reads these to find values no row takes and rows no value reaches; the lowering builds its
+-- decision trees from the same functions, so the two cannot disagree on what a pattern matches.
+-- @implements FR-COMP-046
+-- ============================================================
+
+module :: matrix
+
+import common.id
+import common.span
+import common.map
+import common.compose
+import front.meaning.types
+import front.meaning.core
+import front.check.typed
+
+-- A row: the patterns still to test, whether its arm has a condition (a condition takes nothing
+-- for cover: only an arm with none covers), and the number of its arm.
+type Row = row_pats: [TPat], row_cond: Bool, row_arm: Int
+
+-- What a pattern tests first: a constructor with the number of its parts, a tuple of n, the two
+-- shapes of a list, a literal, a tensor of a rank (a tensor pattern that writes no size takes every
+-- tensor; a tensor type that writes its sizes has that one rank, FR-COMP-046 point 2).
+type Head = HeadCtor Sym Int | HeadTuple Int | HeadCons | HeadEmpty | HeadLit Literal | HeadRank Int
+
+-- The values of a type: a closed set of heads, or an open one (literals, ranks of tensors, a
+-- variable of the signature) that only a row of names covers.
+type Universe = Closed [Head] | Open
+
+-- What the matrix knows of the types of the program: the variants each type declares (last first), the number
+-- of parts of each, the members of a union with the type each holds, and the type of lists.
+type Catalog = cat_variants: KeyMap Int [Int], cat_arity: KeyMap Int Int, cat_held: KeyMap Int Type, cat_list: Sym
+
+-- A value no row takes, written as a pattern.
+type Witness = WitAny | WitCtor Sym [Witness] | WitTuple [Witness] | WitCons Witness Witness | WitEmpty | WitLit Literal | WitRank Int
+
+-- ── Heads ──
+-- The heads of a union are its own variants, its members among them. A constructor written where a
+-- union is matched belongs to a member, or to a member of a member (ADR-0039): it is read inside the
+-- members that reach it, so a pattern of a member and one of what the member holds test one head.
+fn :: plain pat Catalog TPat => TPat
+      plain pat cat (TPat at ty k) =  k ->
+        | TPCtor c is ps => lifted cat at ty (TPat at ty (TPCtor c is (ps map (p => plain pat cat p))))
+        | TPAs l p => TPat at ty (TPAs l (plain pat cat p))
+        | TPTuple ps => TPat at ty (TPTuple (ps map (p => plain pat cat p)))
+        | TPCons h t => TPat at ty (TPCons (plain pat cat h) (plain pat cat t))
+        | TPTensor e ps => TPat at ty (TPTensor e (ps map (p => plain pat cat p)))
+        | TPWild => TPat at ty k
+        | TPBind _ => TPat at ty k
+        | TPLit _ => TPat at ty k
+        | TPEmpty => TPat at ty k
+        | TPError => TPat at ty k
+
+-- A constructor pattern on a value of type `ty`: as it is when `ty` declares it; else inside the
+-- member of `ty` whose type reaches it.
+fn :: lifted Catalog Span Type TPat => TPat
+      lifted cat at ty p =  (ty, tp_is p) ->
+        | (TCon (Sym u) _, TPCtor c _ _) and not (list contains (key map get (cat_variants cat) u []) (sym number c)) => (member reaching cat u c []) ->
+          | Some (m, h) => TPat at ty (TPCtor (Sym m) [] [lifted cat at h (TPat at h (tp_is p))])
+          | Nothing => p
+        | otherwise => p
+
+-- The member of the union `u` whose type declares `c`, or holds a member that does, with that type.
+fn :: member reaching Catalog Int Sym [Int] => Maybe (Int, Type)
+      member reaching cat u c seen =
+        | list contains seen u => Nothing
+        | otherwise => (key map get (cat_variants cat) u []) fold (found m => first reaching cat c ([u] :: seen) found m) Nothing
+
+fn :: first reaching Catalog Sym [Int] (Maybe (Int, Type)) Int => Maybe (Int, Type)
+      first reaching _ _ _ (Some x) _ =  Some x
+      first reaching cat c seen Nothing m =  (key map find (cat_held cat) m) ->
+        | Some (TCon (Sym h) hs) and (list contains (key map get (cat_variants cat) h []) (sym number c)) => Some (m, TCon (Sym h) hs)
+        | Some (TCon (Sym h) hs) and (member reaching cat h c seen) != Nothing => Some (m, TCon (Sym h) hs)
+        | Some _ => Nothing
+        | Nothing => Nothing
+
+fn :: head of TPat => Maybe Head
+      head of (TPat _ _ k) =  k ->
+        | TPWild => Nothing
+        | TPBind _ => Nothing
+        | TPAs _ p => head of p
+        | TPLit l => Some (HeadLit l)
+        | TPCtor c _ ps => Some (HeadCtor c (list len ps))
+        | TPTuple ps => Some (HeadTuple (list len ps))
+        | TPCons _ _ => Some HeadCons
+        | TPEmpty => Some HeadEmpty
+        | TPTensor _ [] => Nothing
+        | TPTensor _ ps => Some (HeadRank (list len ps))
+        | TPError => Nothing
+
+fn :: arity of Head => Int
+      arity of (HeadCtor _ n) =  n
+      arity of (HeadTuple n) =  n
+      arity of HeadCons =  2
+      arity of HeadEmpty =  0
+      arity of (HeadLit _) =  0
+      arity of (HeadRank r) =  r
+
+-- The parts a pattern with this head gives, in order.
+fn :: pat parts TPat => [TPat]
+      pat parts (TPat _ _ k) =  k ->
+        | TPAs _ p => pat parts p
+        | TPCtor _ _ ps => ps
+        | TPTuple ps => ps
+        | TPCons h t => [h, t]
+        | TPTensor _ ps => ps
+        | TPWild => []
+        | TPBind _ => []
+        | TPLit _ => []
+        | TPEmpty => []
+        | TPError => []
+
+-- A pattern that takes every value of a part.
+fn :: any of TPat => TPat
+      any of (TPat at ty _) =  TPat at ty TPWild
+
+-- ── Specialise and default ──
+-- The rows that go on when the first column holds the head: a row with that head gives its parts
+-- as new columns; a row of a name gives a name for each part; a row with another head stops.
+fn :: specialise Head [Row] => [Row]
+      specialise h rows =  rows fold (acc r => acc :: (row special h r)) []
+
+fn :: row special Head Row => [Row]
+      row special h (Row (p:ps) c a) =  (head of p) ->
+        | Some g and g == h => [Row ((pat parts p) :: ps) c a]
+        | Some _ => []
+        | Nothing => [Row (((int range 0 (arity of h) []) map (_ => any of p)) :: ps) c a]
+      row special _ (Row [] _ _) =  []
+
+-- The rows that go on when the first column holds a value no head of the column names: the rows
+-- of a name, without that column.
+fn :: default rows [Row] => [Row]
+      default rows rows =  rows fold (acc r => acc :: (row default r)) []
+
+fn :: row default Row => [Row]
+      row default (Row (p:ps) c a) =  (head of p) ->
+        | Some _ => []
+        | Nothing => [Row ps c a]
+      row default (Row [] _ _) =  []
+
+-- The heads of the first column, each once, in the order of the rows.
+fn :: column heads [Row] => [Head]
+      column heads rows =  rows fold (acc r => head once acc r) []
+
+fn :: head once [Head] Row => [Head]
+      head once acc (Row (p:_) _ _) =  (head of p) ->
+        | Some h and not (list contains acc h) => acc :: [h]
+        | Some _ => acc
+        | Nothing => acc
+      head once acc (Row [] _ _) =  acc
+
+-- The types of the parts of a head, read from the first row whose pattern has it.
+fn :: part types Head [Row] => [Type]
+      part types h rows =  (rows filter (r => first head r == Some h)) ->
+        | ((Row (p:_) _ _):_) => (pat parts p) map (x => tp_ty x)
+        | otherwise => []
+
+fn :: first head Row => Maybe Head
+      first head (Row (p:_) _ _) =  head of p
+      first head (Row [] _ _) =  Nothing
+
+-- ── The values of a type ──
+fn :: universe Catalog Type => Universe
+      universe cat t =  t ->
+        | TCon l _ and l == (cat_list cat) => Closed [HeadEmpty, HeadCons]
+        | TCon (Sym u) _ => (leaves cat u) ->
+          | [] => Open
+          | hs => Closed hs
+        | TTuple ts => Closed [HeadTuple (list len ts)]
+        | TTensor _ _ ds and ds != [] and not (list contains ds DimRun) => Closed [HeadRank (list len ds)]
+        | TTensor _ _ _ => Open
+        | TFun _ _ => Open
+        | TVar _ => Open
+        | TMeta _ => Open
+        | TError => Open
+
+-- The constructors of a type, in the order they were declared; a member is one, of one part.
+fn :: leaves Catalog Int => [Head]
+      leaves cat u =  (list reverse (key map get (cat_variants cat) u [])) map (v => HeadCtor (Sym v) (key map get (cat_arity cat) v 0))
+
+-- A head of a closed set that the column does not hold; for an open set, a literal or a rank that
+-- no head of the column is.
+fn :: absent Universe [Head] => Witness
+      absent (Closed hs) present =  (hs filter (h => not (list contains present h))) ->
+        | (h:_) => witness of head h ((int range 0 (arity of h) []) map (_ => WitAny))
+        | [] => WitAny
+      absent Open present =  (present filter (h => is literal head h)) ->
+        | [] => (present filter (h => is rank head h)) ->
+          | [] => WitAny
+          | ranks => WitRank (free number (ranks map (h => arity of h)) 1)
+        | lits => absent literal lits
+
+fn :: is literal head Head => Bool
+      is literal head (HeadLit _) =  True
+      is literal head (HeadCtor _ _) =  False
+      is literal head (HeadTuple _) =  False
+      is literal head HeadCons =  False
+      is literal head HeadEmpty =  False
+      is literal head (HeadRank _) =  False
+
+fn :: is rank head Head => Bool
+      is rank head (HeadRank _) =  True
+      is rank head (HeadCtor _ _) =  False
+      is rank head (HeadTuple _) =  False
+      is rank head HeadCons =  False
+      is rank head HeadEmpty =  False
+      is rank head (HeadLit _) =  False
+
+-- A literal of the kind of those written that none of them is: the least whole number from 0, a
+-- text of letters `a` as long as none written.
+fn :: absent literal [Head] => Witness
+      absent literal hs =  (hs map (h => literal of h)) ->
+        | ((LitInt _):_) => WitLit (LitInt (free number (hs fold (acc h => acc :: (int of h)) []) 0))
+        | ((LitReal _):_) => WitAny
+        | ((LitRaw _):_) => WitLit (LitText (free text (hs fold (acc h => acc :: (text of h)) []) ""))
+        | ((LitText _):_) => WitLit (LitText (free text (hs fold (acc h => acc :: (text of h)) []) ""))
+        | [] => WitAny
+
+fn :: literal of Head => Literal
+      literal of (HeadLit l) =  l
+      literal of (HeadCtor _ _) =  LitInt 0
+      literal of (HeadTuple _) =  LitInt 0
+      literal of HeadCons =  LitInt 0
+      literal of HeadEmpty =  LitInt 0
+      literal of (HeadRank _) =  LitInt 0
+
+fn :: int of Head => [Int]
+      int of (HeadLit (LitInt n)) =  [n]
+      int of _ =  []
+
+fn :: text of Head => [String]
+      text of (HeadLit (LitText t)) =  [t]
+      text of (HeadLit (LitRaw t)) =  [t]
+      text of _ =  []
+
+fn :: free number [Int] Int => Int
+      free number taken n =
+        | list contains taken n => free number taken (n + 1)
+        | otherwise => n
+
+fn :: free text [String] String => String
+      free text taken t =
+        | list contains taken t => free text taken (t + "a")
+        | otherwise => t
+
+-- The value of a head with the values of its parts.
+fn :: witness of head Head [Witness] => Witness
+      witness of head (HeadCtor c _) ws =  WitCtor c ws
+      witness of head (HeadTuple _) ws =  WitTuple ws
+      witness of head HeadCons (h:(t:_)) =  WitCons h t
+      witness of head HeadCons _ =  WitCons WitAny WitAny
+      witness of head HeadEmpty _ =  WitEmpty
+      witness of head (HeadLit l) _ =  WitLit l
+      witness of head (HeadRank r) _ =  WitRank r
+
+-- ── Written as text ──
+-- A value no row takes, as a pattern: a constructor with parts in parentheses, a tuple, the parts
+-- of a list joined by `:`, a tensor of a rank with `_` for its element and each dimension. A value
+-- in a member is written as the value it holds, the first constructor of the member's type when
+-- any of its values is (ADR-0039).
+fn :: witness text Catalog (Sym => String) Witness => String
+      witness text cat name w =  w ->
+        | WitAny => "_"
+        | WitCtor (Sym m) (inner:[]) and (key map has (cat_held cat) m) => witness text cat name (held witness cat m inner)
+        | WitCtor c [] => name c
+        | WitCtor c ws => "(" + (name c) + " " + (str join (ws map (x => witness text cat name x)) " ") + ")"
+        | WitTuple ws => "(" + (str join (ws map (x => witness text cat name x)) ", ") + ")"
+        | WitCons h t => "(" + (witness text cat name h) + ":" + (tail text cat name t) + ")"
+        | WitEmpty => "[]"
+        | WitLit l => literal written l
+        | WitRank r => "(Tensor[_" + (str join ((int range 0 r []) map (_ => " * _")) "") + "] _)"
+
+fn :: tail text Catalog (Sym => String) Witness => String
+      tail text cat name (WitCons h t) =  (witness text cat name h) + ":" + (tail text cat name t)
+      tail text cat name w =  witness text cat name w
+
+-- What a member holds, when any value of it is missing: the first constructor of its type.
+fn :: held witness Catalog Int Witness => Witness
+      held witness cat m WitAny =  (key map find (cat_held cat) m) ->
+        | Some (TCon (Sym h) _) => (leaves cat h) ->
+          | (first:_) => witness of head first ((int range 0 (arity of first) []) map (_ => WitAny))
+          | [] => WitAny
+        | Some _ => WitAny
+        | Nothing => WitAny
+      held witness _ _ w =  w
+
+fn :: literal written Literal => String
+      literal written (LitInt n) =  int to str n
+      literal written (LitReal r) =  r
+      literal written (LitRaw r) =  "'" + r + "'"
+      literal written (LitText t) =  "\"" + t + "\""
+
+-- A pattern as it was written: a local by the name `local` gives it, a constructor with parts in
+-- parentheses when it stands inside another pattern, a tensor with `_` for its element and its
+-- name after it.
+fn :: pattern written (Sym => String) (Local => String) Bool TPat => String
+      pattern written name local inner (TPat _ _ k) =  k ->
+        | TPWild => "_"
+        | TPBind l => local l
+        | TPLit l => literal written l
+        | TPCtor c _ [] => name c
+        | TPCtor c _ ps and inner => "(" + (name c) + " " + (str join (ps map (p => pattern written name local True p)) " ") + ")"
+        | TPCtor c _ ps => (name c) + " " + (str join (ps map (p => pattern written name local True p)) " ")
+        | TPTuple ps => "(" + (str join (ps map (p => pattern written name local False p)) ", ") + ")"
+        | TPCons h t => "(" + (pattern written name local True h) + ":" + (pattern written name local True t) + ")"
+        | TPEmpty => "[]"
+        | TPAs l (TPat _ _ (TPTensor _ ps)) => tensor written name local ps (local l)
+        | TPAs l p => (local l) + " as " + (pattern written name local True p)
+        | TPTensor _ ps => tensor written name local ps "_"
+        | TPError => "_"
+
+fn :: tensor written (Sym => String) (Local => String) [TPat] String => String
+      tensor written name local ps whole =  "(Tensor[_" + (str join (ps map (p => " * " + (pattern written name local True p))) "") + "] " + whole + ")"

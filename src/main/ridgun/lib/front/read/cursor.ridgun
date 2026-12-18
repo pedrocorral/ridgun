@@ -254,7 +254,17 @@ fn :: closer missing Cursor TokKind String => Diag
         | (Opener o _) and is group closer k =>
           came, hint = what came p
           error at ErrSyntax (tok_span o) "" ("the '" + (spelling p o) + "' is not closed: " + came + " before its '" + (closer spelling (tok_kind o)) + "'" + hint + " (FR-COMP-041 point 10)")
-        | otherwise => said at p (lines end text p what ("' stands where " + what + " closes the group"))
+        | otherwise => said at p (lines end text p what ("' stands where " + what + " closes the group" + (hint of (hand text p) hand hints)))
+
+-- What a token that stands where a group closes is written in, when a form of the language holds it.
+fn :: hand hints => [(String, String)]
+      hand hints =  [("=>", ": a lambda is written in parentheses, `(x => …)`")]
+
+fn :: hint of String [(String, String)] => String
+      hint of _ [] =  ""
+      hint of w ((k, h):rest) =
+        | k == w => h
+        | otherwise => hint of w rest
 
 -- What comes where a group could end, and why the end of a line ends it there: a group goes on to
 -- the next line only where its expression does (the layout, rule 5).
@@ -279,7 +289,15 @@ fn :: closer spelling TokKind => String
       closer spelling _ =  "}"
 
 fn :: said at Cursor String => Diag
-      said at p text =  error at ErrSyntax (hand span p) "" (text + " (FR-COMP-041 point 11)")
+      said at p text =  error at ErrSyntax (said span p) "" (text + " (FR-COMP-041 point 11)")
+
+-- Where what the token in hand shows is said: at that token; where the line or the file ends (a
+-- token the layout made), at the end of the last token taken, where the missing part stands.
+fn :: said span Cursor => Span
+      said span p =  (cur_toks p) ->
+        | toks and only closes toks => Span (cur_file p) (cur_last p) (cur_last p)
+        | (t:_) and line ended (tok_kind t) => Span (cur_file p) (cur_last p) (cur_last p)
+        | otherwise => hand span p
 
 -- `what is missing` at the end of the line or of the file (a token the layout made: the next line,
 -- a part it opens or closes); else the token in hand and `tail`.

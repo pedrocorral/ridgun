@@ -2,7 +2,7 @@
 -- aspect: errors
 -- case: a text captured by alternatives is a text inside them: using it as a number stops the build (before 1.1.0 the captured name had no type and passed)
 -- source: FR-COMP-038 "Alternatives as a function" 4
--- expect-build-error: arithmetic operator % requires numeric or overloaded operands, got Int and String
+-- expect-build-error: main.ridgun:9:25: argument 2: two types that must be one: String and Int
 
 fn :: wrong (Maybe Int) String => Int
       wrong m s =  m ->

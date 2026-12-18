@@ -1,7 +1,8 @@
 -- @tests TS-COMP-005
+-- aspect: errors, context
 -- case: --strict refuses "_" in a function call even when the function was declared with spaces
 -- source: FR-COMP-005 §5 (--strict forbids "_" in function declarations and calls; " " != "_")
--- expect-build-error: strict mode
+-- expect-build-error: main.ridgun:15:9: no name of the scope reads from 'report_build_status' here; a name is written with spaces between its words: 'report build status'
 
 fn :: report build status String Int => ()
       report build status input_path 0 =

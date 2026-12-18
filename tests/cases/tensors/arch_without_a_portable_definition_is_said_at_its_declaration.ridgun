@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: an `arch ::` function without a portable definition is said at its declaration and in its own name; up to 1.1.47 the message had no place and named the marker the compiler writes ("in function 'mix_cpuvariant_v0'")
 -- source: FINDINGS A142, A145; FR-COMP-034 (a portable definition, a clause without `on`)
--- expect-build-error: main.ridgun:7:1 in function 'mix': a processor operation needs a portable definition
+-- expect-build-error: main.ridgun:7:1: processor operation 'mix': a processor operation needs a portable definition, clauses written without `on` for every processor
 
 arch :: mix Tensor[U32 * 4] Tensor[U32 * 4] => Tensor[U32 * 4]
         mix a b on x64 =  cpu sha256msg1 a b

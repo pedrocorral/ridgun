@@ -1,7 +1,8 @@
 -- @tests TS-COMP-022
+-- aspect: errors, context
 -- case: the matrix product of byte tensors is a compile error
 -- source: FR-COMP-022 (operations that are not defined on Tensor[U8])
--- expect-build-error: matrix product is not available on Tensor[U8]
+-- expect-build-error: main.ridgun:10:13: no declaration of this name takes Tensor[U8 * _ * _], Tensor[U8 * _ * _] and gives _
 
 fn :: main => ()
       main =

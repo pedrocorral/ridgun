@@ -1,7 +1,8 @@
 -- @tests TS-COMP-035
+-- aspect: errors, context
 -- case: `with agent x = y do` was removed in 1.0.54 with `agent ::` and must not compile
 -- source: decision of the owner, 2026-11-21; FR-COMP-035 point 6
--- expect-build-error: 'with agent x = y do' was removed in 1.0.54
+-- expect-build-error: main.ridgun:14:9: 'with agent' was removed in 1.0.54 with 'agent ::': give the agent to the function that sends to it, as an argument (FR-COMP-035 point 6) (FR-COMP-041
 
 fn :: step [Int] Int => [Int]
       step acc m =  acc :: [m]

@@ -1,7 +1,8 @@
 -- @tests TS-COMP-005
+-- aspect: errors, context
 -- case: --strict refuses "_" in a built-in function call (str_len instead of str len) with the message of every mode: since 1.1.29 a built-in written with `_` names nothing, strict or not, and the message gives the name with spaces
 -- source: FR-COMP-005 §5; ADR-0033 rule 5
--- expect-build-error: the built-in is written with spaces: 'str len'
+-- expect-build-error: main.ridgun:10:27: no name of the scope reads from 'str_len' here; a name is written with spaces between its words: 'str len'
 
 fn :: main => ()
       main =

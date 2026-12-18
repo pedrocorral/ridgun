@@ -3,7 +3,7 @@
 -- case: a call of a long name that is not declared stops the build, also when it differs from a declared name only in the middle (the first 24 and the last 24 characters are those of a function of the program)
 -- source: 1.0.80: every table of names of the compiler is one map (names.ridgun); a name close to another is not that name
 -- no-strict
--- expect-build-error: undefined function 'the_total_of_the_rows_of_table_six_after_the_last_change_of_the_day'
+-- expect-build-error: main.ridgun:13:15: no name of the scope reads from 'the_total_of_the_rows_of_table_six_after_the_last_change_of_the_day' here
 
 fn :: the_total_of_the_rows_of_table_one_after_the_last_change_of_the_day Int => Int
       the_total_of_the_rows_of_table_one_after_the_last_change_of_the_day x =  x + 1

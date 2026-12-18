@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: a type of a field that only a module not imported declares is said by the type that writes it; up to 1.1.58 the reader wrote it `__unimported__.Cup` in the text of the type and the checker found it by that spelling
 -- source: ADR-0042 point 6; FINDINGS E35, E38
--- expect-build-error: in type 'Tray': the type 'Cup' is in a module this one does not import
+-- expect-build-error: main.ridgun:13:18 in type 'Cup': no type 'Cup' in the scope of this file: declare it, or import the module that declares it (a name of more than one letter is a type
 
 module :: kitchen
 

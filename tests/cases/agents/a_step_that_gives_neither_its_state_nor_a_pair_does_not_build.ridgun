@@ -2,7 +2,7 @@
 -- aspect: errors
 -- case: the step of a stateful agent gives its new state, or (new state, reply); a step that keeps [Int] and gives Int gives neither, and the build says so at its line. In 1.1.66 such a step built, a rule read its result at run time, and the agent answered 1 and kept an Int where its type says [Int] (FINDINGS B31)
 -- source: FR-COMP-009 points 1-2; docs/compiler/FINDINGS.md B31
--- expect-build-error: the step of an agent gives its new state, or its new state and a reply: it keeps [Int] and gives Int
+-- expect-build-error: main.ridgun:12:13: the step of this agent keeps [Int] and gives Int: a step gives the state, or the state and a reply
 
 fn :: count [Int] Int => Int
       count held i =  list len held + i

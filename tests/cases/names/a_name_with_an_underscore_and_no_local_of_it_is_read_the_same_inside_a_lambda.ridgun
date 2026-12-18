@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: `a_j`, with a local `a` that is a number and no local `a_j`, is the same error inside a lambda as outside it: it reads `a` by an index
 -- source: ADR-0031 rule 4; FINDINGS A151
--- expect-build-error: subscripts 'j' need a tensor, got Int
+-- expect-build-error: main.ridgun:10:23: a value of type Int has no elements: an index reads or writes an element of a tensor or a list
 
 fn :: main => ()
       main =

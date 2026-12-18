@@ -2,7 +2,7 @@
 -- aspect: errors
 -- case: a member holds where its union is expected, not the other way: an `AppErr` given where a `ChanErr` is expected does not build
 -- source: FR-COMP-045 point 3; ADR-0039 rule 4
--- expect-build-error: function 'only_chan' arg #0 has type AppErr, expected ChanErr
+-- expect-build-error: main.ridgun:18:31: no declaration of this name gives one of ChanErr, Timeout
 
 type NotFound = NotFound String
 type FileErr = NotFound

@@ -2,7 +2,7 @@
 -- aspect: neighbours
 -- case: an operand missing at the end of an expression inside parentheses, after other statements, is said at the expression in the parentheses
 -- source: ADR-0034
--- expect-build-error: .ridgun:11:15: an operand is missing at the end of the expression
+-- expect-build-error: main.ridgun:11:20: an operand is missing at the end of the expression
 
 fn :: main => ()
       main =

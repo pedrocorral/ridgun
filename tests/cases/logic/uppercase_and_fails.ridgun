@@ -1,7 +1,8 @@
 -- @tests TS-COMP-003
+-- aspect: errors, context
 -- case: uppercase AND is rejected; logical operators must be lowercase (and, or, xor, not)
 -- source: FR-COMP-003 §4 (word-based logical operators SHALL be lowercase)
--- expect-build-error: undefined
+-- expect-build-error: main.ridgun:9:18: no name of the scope reads from 'AND' here
 
 fn :: main => ()
       main =

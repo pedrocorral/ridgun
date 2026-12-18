@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: an error in the body of an `idem ::` function is said in the function as the program writes it (`role words`: a part of `cube` is said in `cube`), not in a name the compiler wrote
 -- source: FR-COMP-035; FINDINGS A145; ADR-0046
--- expect-build-error: in function 'cube': undefined function 'nope'
+-- expect-build-error: main.ridgun:8:19: no name of the scope reads from 'nope' here
 
 idem :: cube Int => Int
         cube n =  nope n

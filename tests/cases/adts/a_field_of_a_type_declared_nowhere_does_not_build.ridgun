@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: `opaque type Hidden = Hidden Strin` in a module: the build stops at the word `type` of that declaration (up to 1.1.36 it built; a record field `x: Intt` said "expected Intt" at a use of the constructor)
 -- source: FINDINGS A107
--- expect-build-error: main.ridgun:11:8 in type 'Hidden': the type 'Strin' is declared nowhere
+-- expect-build-error: main.ridgun:11:29 in type 'Strin': no type 'Strin' in the scope of this file: declare it, or import the module that declares it (a name of more than one letter is a
 
 module :: shapes
 

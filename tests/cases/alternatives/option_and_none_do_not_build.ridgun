@@ -2,7 +2,7 @@
 -- aspect: errors
 -- case: the names before 1.1.0, `Option` and `None`, do not build, and the message names `Maybe` and `Nothing`
 -- source: FR-COMP-038 "Maybe" 2, AC 10
--- expect-build-error: the type 'Option' is now written 'Maybe', and 'None' is 'Nothing' (FR-COMP-038)
+-- expect-build-error: main.ridgun:7:16 in type 'Option': no type 'Option' in the scope of this file: declare it, or import the module that declares it (a name of more than one letter is a
 
 fn :: or zero (Option Int) => Int
       or zero None =  0

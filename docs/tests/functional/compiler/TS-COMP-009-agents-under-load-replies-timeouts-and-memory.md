@@ -28,9 +28,9 @@ automated_in:
   - tests/cases/agents/try_receive_and_stop.ridgun
   - tests/cases/agents/try_receive_no_busy_wait.ridgun
   - tests/cases/agents/try_receive_record.ridgun
-  - tests/cases/agents/use_after_chan_send_fails.ridgun
-  - tests/cases/agents/use_after_pipe_send_fails.ridgun
-  - tests/cases/agents/use_after_send_in_guard_branch_fails.ridgun
+  - tests/cases/agents/a_mutable_name_used_after_chan_send_builds.ridgun
+  - tests/cases/agents/a_mutable_name_used_after_a_piped_send_builds.ridgun
+  - tests/cases/agents/a_mutable_name_sent_in_a_guard_branch_builds.ridgun
   - tests/cases/agents/values_made_by_agents_are_freed_by_the_caller.ridgun
   - tests/cases/parallel/four_agents_with_the_same_work_take_the_same_time.ridgun
   - tests/cases/perf/large_texts_made_and_dropped_on_one_thread_reuse_their_blocks.ridgun
@@ -125,8 +125,7 @@ These files proved a criterion of this TS, or a point of its requirement, and ca
 - `tests/cases/perf/parallel_agents_not_slower.ridgun` → FR-COMP-009 AC-5, as a proposal (its `source:` line says that no document promises it).
 - `tests/cases/agents/heavy_function_through_a_long_chain_of_callers.ridgun` → FR-COMP-009 AC-5 (a heavy function runs as a job; `send` comes back at once). Its `source:` line names no requirement.
 - `tests/runtime/run-threads.sh` → FR-COMP-009 AC-5 (the worker pool of the runtime, `threads.ll`). It names no requirement.
-- `tests/cases/agents/use_after_pipe_send_fails.ridgun` → FR-COMP-009 statement point 7 (a payload sent is affine); AC-6 states only the other side. It also names FR-COMP-002.
-- `tests/cases/agents/use_after_chan_send_fails.ridgun`, `tests/cases/agents/use_after_send_in_guard_branch_fails.ridgun`, `tests/cases/agents/send_in_one_guard_branch_use_in_another.ridgun` → FR-COMP-009 statement point 7. Their `source:` lines name no requirement.
+- `tests/cases/agents/a_mutable_name_used_after_a_piped_send_builds.ridgun`, `tests/cases/agents/a_mutable_name_used_after_chan_send_builds.ridgun`, `tests/cases/agents/a_mutable_name_sent_in_a_guard_branch_builds.ridgun`, `tests/cases/agents/a_mutable_first_state_of_an_agent_stays_the_senders.ridgun`, `tests/cases/agents/a_mutable_message_of_ask_stays_the_senders.ridgun` → FR-COMP-009 point 7 and ADR-0041: the sender keeps its own value, so a `mut` name used after a send builds (up to step 3 of 08 the installed compiler refused it, a deviation; FINDINGS E280). `tests/cases/agents/send_in_one_guard_branch_use_in_another.ridgun` → FR-COMP-009 statement point 7.
 - `tests/cases/functions/function_value_with_list_argument.ridgun` names FR-COMP-001 and FR-COMP-009; it is listed under TS-COMP-001.
 - `tests/cases/functions/syscall_variadic_padding_and_agent_dce.ridgun` names FR-COMP-007 and FR-COMP-009; it is listed under TS-COMP-005.
 

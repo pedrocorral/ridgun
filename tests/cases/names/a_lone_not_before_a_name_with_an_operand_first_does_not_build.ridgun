@@ -2,7 +2,7 @@
 -- aspect: errors
 -- case: `(not) empty [1]` where a name `_ empty _` is in scope is read two ways, the negation of `empty [1]` or the first operand of that name: the build stops and names the template
 -- source: ADR-0031 rule 4, `not` and `with` (the user, 2026-12-09)
--- expect-build-error: is read two ways
+-- expect-build-error: main.ridgun:13:21: two readings of one length: the operator 'not' before its operand, and '_ empty _' with it as its first operand; write `not (…)` (ADR-0031 rule 4)
 
 type Tag = Tag Int
 

@@ -2,7 +2,7 @@
 -- aspect: errors
 -- case: `a, b = n` with `n` an `Int` takes one value apart as 2 names: the build stops at the place of `n`; up to 1.1.36 it built and stopped at run time ("tuple index out of range")
 -- source: FINDINGS A117
--- expect-build-error: main.ridgun:9:16 in function 'total': one value is taken apart as 2 names
+-- expect-build-error: main.ridgun:9:16: a value bound to a pattern: two types that must be one: (_, _) and Int
 
 fn :: total Int => Int
       total n =

@@ -194,7 +194,11 @@ fn :: sign row Rows (KeyMap Int Scope) Templates Sym (KeyMap String [RType]) Int
 
 -- The type of lists: a row of the built-ins.
 fn :: list type of Rows => Maybe Sym
-      list type of r =  decl keyed r (declared key "t" (Sym 0) [Word list type word])
+      list type of r =  type of word r list type word
+
+-- A type of the program or of the registry by its word.
+fn :: type of word Rows String => Maybe Sym
+      type of word r w =  decl keyed r (declared key "t" (Sym 0) [Word w])
 
 -- One row, by its kind and what is written of it.
 fn :: sign decl Sight Int Decl Signed => Out Signed

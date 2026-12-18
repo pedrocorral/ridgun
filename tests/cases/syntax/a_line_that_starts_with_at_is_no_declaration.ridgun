@@ -2,7 +2,7 @@
 -- aspect: errors
 -- case: a line of the program that starts with `@` is no declaration and is said where it is; up to 1.1.34 it was skipped with no word
 -- source: FINDINGS E20
--- expect-build-error: main.ridgun:7:1: a line that starts with '@' is no declaration
+-- expect-build-error: main.ridgun:7:1: '@' cannot start a declaration (FR-COMP-041 point 11)
 
 @frobnicate
 fn :: main => ()

@@ -154,10 +154,10 @@ fn :: ir runtime linker script => String
 
 fn :: finish llvm link Int String String => Int
       finish llvm link 0 output_bin tmp_base =
-        shell exec ("rm -f \"" + tmp_base + "\".*")
+        shell exec ("rm -f \"" + tmp_base + "\".*") -> ()
         sys chmod output_bin 493 -> check chmod status
       finish llvm link _ _ tmp_base =
-        shell exec ("rm -f \"" + tmp_base + "\".*")
+        shell exec ("rm -f \"" + tmp_base + "\".*") -> ()
         echo "[ridgunc llvm] Error: llc/ld native compilation failed"
         1
 

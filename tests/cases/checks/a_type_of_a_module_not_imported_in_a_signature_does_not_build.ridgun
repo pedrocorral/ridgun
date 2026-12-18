@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: `fn :: sip Cup => Int` names a type of a module that `main` does not import: the build stops and says so (up to 1.1.36 `Cup` was read as a type variable and it built)
 -- source: FINDINGS A107; ADR-0031 (a name not in scope is not imported)
--- expect-build-error: in function 'sip': the type 'Cup' is in a module this one does not import
+-- expect-build-error: main.ridgun:13:11 in type 'Cup': no type 'Cup' in the scope of this file: declare it, or import the module that declares it (a name of more than one letter is a type
 
 module :: other
 

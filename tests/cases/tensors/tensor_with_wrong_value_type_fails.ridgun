@@ -1,7 +1,8 @@
 -- @tests TS-COMP-020
+-- aspect: errors, context
 -- case: the value after 'with' must have the element type of the tensor
 -- source: spec.md "Tensors" (initial values); FR-COMP-020 §6
--- expect-build-error: cannot fill a tensor of Real with Int
+-- expect-build-error: main.ridgun:9:35: a value of type Real where one of these types is asked: Int
 
 fn :: main => ()
       main =

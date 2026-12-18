@@ -38,4 +38,4 @@ The `source:` line of the case names FR-COMP-002. The case holds texts and lists
 
 ## Tests that got the marker on 2026-11-25
 - `src/test/ridgun/test core language.ridgun` → FR-COMP-002 AC2 (`cmm trace elegir`, `cmm trace cascada`), and the counts of live blocks of `cmm check ptr identity`, `rmm2 trace nested` and `rmm2 rebind self trace`. It carried `@tests FR-COMP-002`, a requirement id in the place of a TS id; the lines are `@tests TS-COMP-002` now.
-- `tests/cases/agents/no_leak_50k_messages.ridgun` and `tests/cases/agents/use_after_pipe_send_fails.ridgun` name FR-COMP-002 and FR-COMP-009. They carry the marker of TS-COMP-009 and are listed there.
+- `tests/cases/agents/no_leak_50k_messages.ridgun` names FR-COMP-002 and FR-COMP-009. It carries the marker of TS-COMP-009 and is listed there.

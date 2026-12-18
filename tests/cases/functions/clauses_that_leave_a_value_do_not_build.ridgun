@@ -2,7 +2,7 @@
 -- aspect: errors
 -- case: clauses that take 1 and nothing else stop the build, held by their function, with a value they do not take (an Int other than 1) and the two ways to write it; up to 1.1.55 they built and the call `only one 2` stopped the program ("runtime error: no clause of function 'only_one' matches its arguments", RG-114)
 -- source: FR-COMP-046 points 2 and 3, AC-1; ADR-0040; FR-COMP-017 point 2
--- expect-build-error: main.ridgun:7:1 in function 'only_one': the clauses do not take every value: no clause takes the value '0'; write a clause for it, or one that takes every value (a name or '_') (ADR-0040)
+-- expect-build-error: main.ridgun:7:1 in function 'only one': the clauses do not take every value: no clause takes the value '0'; write a clause for it, or one that takes every value (a name or '_') (ADR-0040)
 
 fn :: only one Int => Int
       only one 1 =  10

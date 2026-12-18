@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: in `[1, 2] -> summ -> twice`, a chain of two stages that are lone names, the second stage is said at its own place; up to 1.1.36 both errors had the line of `fn ::`
 -- source: FINDINGS A100; ADR-0035 rule 1
--- expect-build-error: main.ridgun:8:36 in function 'count': undefined function 'twice'
+-- expect-build-error: main.ridgun:8:36: 'twice' is no name of the scope: a pipe gives its value to a name of the scope, and a value is bound by `->` only at the end of a line of a block
 
 fn :: count Int => Int
       count n =  [1, 2] -> summ -> twice

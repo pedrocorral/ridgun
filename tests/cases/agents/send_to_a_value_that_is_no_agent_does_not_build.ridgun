@@ -2,7 +2,7 @@
 -- aspect: errors
 -- case: the target of `send ... to` is an agent: `send 1 to ch` with `ch` an `Int` does not build (up to 1.1.33 it built and sent nowhere)
 -- source: FINDINGS A96
--- expect-build-error: .ridgun:10:9 in function 'main': 'send ... to' needs an agent, and the target is Int
+-- expect-build-error: main.ridgun:10:9: no declaration of this name takes Int, Int and gives _
 
 fn :: main => ()
       main =

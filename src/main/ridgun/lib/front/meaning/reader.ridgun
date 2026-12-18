@@ -21,6 +21,7 @@ import common.map
 import common.diag
 import common.ast
 import common.compose
+import common.names
 import common.builtins
 import front.read.surface
 import front.read.lexer
@@ -422,6 +423,7 @@ fn :: fill words Fill => Int
       fill words (FillItem _) =  0
       fill words (FillName i j _ _) =  j - i
       fill words (FillRest _) =  0
+      fill words (FillPack _ _) =  0
       fill words (FillCall i j _ fs) =  unfilled words fs i j 0
 
 -- The words of the name of a call in a hole: the items it spans that none of its fills covers.
@@ -467,8 +469,34 @@ fn :: no reading Item [Item] Trie Span (TrieEnd => String) => Out Lead
       no reading (Closed _) _ _ _ _ =  plain ByFirst
       no reading (Bare _ True) _ _ _ _ =  plain ByFirst
       no reading (Bare w False) later t at named =
-        hint = other order (Bare w False) later t named
-        faults [error at ErrVisibility at "" "no name of the scope reads from '{w}' here{hint}"] NoLead
+        | unbindable w => faults [error at ErrVisibility at "" (nothing named w "a value")] NoLead
+        | otherwise =>
+          hint = (unknown hint later t (other order (Bare w False) later t named)) + (going on w later t) + (spaced name w t)
+          faults [error at ErrVisibility at "" "no name of the scope reads from '{w}' here{hint}"] NoLead
+
+-- The first word after the head that is no name of the scope and no local, said in place of the order
+-- of the words: the reading fails there.
+fn :: unknown hint [Item] Trie String => String
+      unknown hint [] _ order =  order
+      unknown hint ((Bare x False):more) t order =
+        | word unknown t x => "; '{x}' is no name of the scope and no local"
+        | otherwise => unknown hint more t order
+      unknown hint (_:more) t order =  unknown hint more t order
+
+-- A word written with `_` whose parts are the words of a name of the scope: a name is written with
+-- spaces between its words.
+fn :: spaced name String Trie => String
+      spaced name w t =  (list reverse (ident words list w)) ->
+        | (a:(b:more)) and (path end (trie_templates t) names root (([a, b] :: more) map (x => Word x))) != Nothing => "; a name is written with spaces between its words: '" + (str join ([a, b] :: more) " ") + "'"
+        | otherwise => ""
+
+-- The words that go on from `w` in the names of the scope, when the word after it is none of them.
+fn :: going on String [Item] Trie => String
+      going on w ((Bare x _):_) t =  (words going on t w) ->
+        | [] => ""
+        | ws and not (list contains ws x) => "; after '{w}' a name of the scope goes on with '" + (str join ws "', '") + "', not '{x}'"
+        | otherwise => ""
+      going on _ _ _ =  ""
 
 -- Each text once, in its first place: a symbol has two forms in the trie.
 fn :: first of each [String] [String] => [String]
@@ -487,7 +515,7 @@ fn :: order names [String] => String
       order names [] =  ""
       order names ns =
         names = str join (first of each ns []) "', of '"
-        "; the words of '{names}' are all here, in another order"
+        "; the words of '{names}' are all here: a name is read with its words in the order of its declaration and an operand at each `_`"
 
 -- ── Operator callee ───────────────────────────────────────────
 
@@ -822,6 +850,7 @@ fn :: head from [Slot] [SExpr] (KeyMap Int String) String Span [SExpr] => Out [S
         | otherwise => hole taken (Hole:ss) [e] marks t at acc
       head from (Hole:ss) (e:es) marks t at acc =  hole taken ss (e:es) marks t at acc
       head from (Rest:ss) (e:es) marks t at acc =  hole taken ss (e:es) marks t at acc
+      head from (Pack:ss) (e:es) marks t at acc =  hole taken ss (e:es) marks t at acc
       head from ((Word w):ss) (e:es) marks t at acc =  (word of item (named whole e) marks) ->
         | Some x and x == w => head from ss es marks t at acc
         | otherwise => faults [error at ErrSyntax (sx_at e) "" "the template '{t}' has the word '{w}' here: a clause writes the words of its template in their places"] (list reverse acc)
@@ -835,6 +864,7 @@ fn :: holes only [Slot] => Bool
 fn :: slot is hole Slot => Bool
       slot is hole Hole =  True
       slot is hole Rest =  True
+      slot is hole Pack =  True
       slot is hole (Word _) =  False
 
 fn :: binds the sequence SExpr => Bool

@@ -4,9 +4,9 @@
 -- source: FR-COMP-046 point 5, AC-9; ADR-0044
 -- expect-build-error: in function 'kname': the clause with the patterns 'KC n' is never reached: the clauses before it take every value it takes; remove it, or write it before the clause that takes those values
 
-type K = KA | KB | KC
+type Kind = KA | KB | KC
 
-fn :: kname K Int => String
+fn :: kname Kind Int => String
       kname KA n =  "a"
       kname k n =  "other"
       kname KC n =  "c"
