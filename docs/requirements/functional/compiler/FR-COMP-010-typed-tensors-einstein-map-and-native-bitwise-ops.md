@@ -46,8 +46,19 @@ checked on the installed compiler (1.1.68) and agrees with FR-COMP-011.
        `m_(3, ..)` are the same.
    - This is what a place selects, in a read, in a write and in a map alike. `r = m_(3,)` is
      row 3.
-   - A subscript in parentheses with letters that run, for a product of indices
-     (`m_(i=at, j=a..b, k) @ g_jkl`), is not written in this requirement yet.
+   - **The algebra of indices.** A statement whose result is written with letters (`-> b_ji`,
+     `b_ji = …`) and a product of indices (`@`) read the letters as indices.
+     - The order of the letters of the result says where each dimension goes: `b_ji = a_ij` and
+       `a_ij -> b_ji` are the transpose of `a`. With more dimensions, any order.
+     - There, in parentheses, a letter alone is an index. A value is a number or `letter=value`,
+       and `letter=a..b` is that index from `a` to `b`: `a_(i, j, 3) -> b_ji` (the third
+       dimension at 3, then the transpose), `a_(i, j=j) -> b_i`,
+       `a_(i, j=j) @ g_(j=j, k) -> c_ik`, `m_(i=at, j=a..b, k) @ g_jkl`.
+     - These do not build: a letter alone when a variable of that name is in scope; an index
+       that is not in the result and is not summed with another operand (`a_(i, j) -> b_i`:
+       write `a_(i, j=j) -> b_i`); a letter given a value that is also in the result
+       (`a_(i, j=j) -> b_ij`).
+     - The result makes the tensor `b` when the value is a tensor (FR-COMP-031 point 16).
    - `m_(i) = e` and `m_(i, j) = e` write it. The write changes the tensor itself, for every name
      that holds it (FR-COMP-002 point 7). (This text said "in place when it has one holder"; the
      compiler and FR-COMP-011 write through.)
@@ -140,3 +151,6 @@ checked on the installed compiler (1.1.68) and agrees with FR-COMP-011.
   part of a dimension in a map: with `arg` it is the argument of the function, without it the
   map goes along it. Selection and part were one mark before, so a range could not be the
   argument. `*` is no mark of a subscript.
+- 2026-12-18 (the owner's decision): the algebra of indices in point 2. The order of the letters
+  of the result is the order of the dimensions (the transpose), and in parentheses a value has
+  its letter (`j=j`), so that a letter alone is always an index there.

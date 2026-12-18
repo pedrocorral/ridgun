@@ -141,9 +141,10 @@ verified_by: [TS-COMP-031]
       written"); when `e` reads `a` at other places (`a_(p_i)`), the value is made, then written.
     - Consecutive statements of this and of the binding form, on tensors of one element type, same
       subscripts, are one loop (point 6). A later one of the run reads the new elements of `a`.
-    - A name with the letters of a subscript after its last `_` (`r_ij`) is still a name of its own
-      when no tensor `r` is in scope, or when a variable `r_ij` exists already (as for a read, point
-      1): `r_ij = x_ij xor y_ij` with no `r` binds `r_ij`.
+    - A name with letters after its last `_`, on the left of `=` or after `->`, makes or writes
+      a tensor when the value is a tensor: `b_ji = a_ij` and `a_ij -> b_ji` make the tensor `b`,
+      whether a tensor `b` is in scope or not (FR-COMP-010 point 2, the algebra of indices). When
+      the value is no tensor it is a name like any other: `sum_sq = 0`.
     - **Deviation of the installed compiler** (1.1.68): with two indexes (`w_ij = w_ij + 5`) the
       other holders and the caller do not see the write (FR-COMP-010, deviations).
 15. **Errors.** At compile time: tensors of different element types, a tensor of a type that is not
@@ -303,3 +304,5 @@ columns, images, hashes and counting.
   elements (FINDINGS E211; `tests/cases/tensors/a_write_of_every_element_of_a_matrix_is_seen_by_every_holder.ridgun`).
 - 2026-12-18: point 2 said the letters are `i j k l`. Any letter is a subscript letter (the
   owner, 2026-12-17), and the compiler reads any.
+- 2026-12-18 (the owner's decision): point 16 said that `r_ij = …` with no tensor `r` in scope
+  binds a name `r_ij`. The type of the value decides now: a tensor makes the tensor `r`.
