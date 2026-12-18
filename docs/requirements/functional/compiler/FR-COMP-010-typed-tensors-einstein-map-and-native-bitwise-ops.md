@@ -4,7 +4,7 @@ title: Typed tensors (`Tensor[...]`), subscripts, rows and columns, maps in plac
 status: implemented
 priority: must
 created: 2026-10-23
-updated: 2026-12-16
+updated: 2026-12-18
 depends_on:
   - FR-COMP-001
   - FR-COMP-002
@@ -51,11 +51,16 @@ checked on the installed compiler (1.1.68) and agrees with FR-COMP-011.
      and so does a map over the rows of a `Tensor[U8]` (FR-COMP-022). A row is read and written
      on the three.
 3. **Maps over a tensor.**
-   - `map f m_ij` and `map f in m_ij` apply `f` to every element of `m`; with `in` the results are
-     written into `m` itself.
-   - `map f m_(i,)` and `map f in m_(i,)` go along the rows, optionally a range (`m_(i=a..b,)`), and
-     give each row to `f` as a tensor of one dimension; `map f m_(,j)` and `map f in m_(,j)` do the
-     same along the columns. With `in` the result of `f` is written back into `m`.
+   - `m_ij map f` applies `f` to every element of `m` and gives a **new tensor** of the results,
+     with the shape of `m`. `m` does not change.
+   - `map f in m_ij` applies `f` to every element of `m` and writes the results into `m` itself.
+   - `m_(i,) map f` goes along the rows, optionally a range (`m_(i=a..b,)`), and gives each row to
+     `f` as a tensor of one dimension; `m_(,j) map f` does the same along the columns. The result
+     is a new tensor that holds the result of `f` for each row or column. `m` does not change.
+   - `map f in m_(i,)` and `map f in m_(,j)` do the same, and the result of `f` is written back
+     into `m`.
+   - The map that gives a new tensor is the `map` of a list (FR-COMP-014 point 1): the collection
+     comes first. `m_ij map f`, `m_ij -> map f` and `map m_ij f` are one call.
    - `||map` in each of these forms does the same on several threads (FR-COMP-001).
 4. **Bit operations.** `xor`, `and`, `or`, `shl`, `shr`, `rotr`, `rotl` and `not` on `Int`, `U64`,
    `U32` and `Byte` are each one instruction of the processor, with no call. On two tensors of one
@@ -78,6 +83,8 @@ checked on the installed compiler (1.1.68) and agrees with FR-COMP-011.
    and a column; `map f in m_(i,)`, `map f in m_(,j)` and `||map f in m_(i,)` change the rows and
    columns of `m`. Verified by the block compression of BlaMka (`blamka g`, `blamka p16`) on
    `Tensor[U64 * 8 * 16]`.
+   `m_ij map f` gives a new tensor with `f` of every element, and `m` reads as before; so do
+   `m_(i,) map f` and `m_(,j) map f` with the rows and the columns.
 4. **AC-4 (who sees a write)**: after `b = a`, a write through `b` is read through `a`; a write in a
    function is read by its caller; a write to `r = m_(0,)` is not read through `m`.
    With two indexes too (`w_ij = w_ij + 5` on a `Tensor[U32 * 2 * 2]`): from 1.1.68.138 every
@@ -90,3 +97,8 @@ checked on the installed compiler (1.1.68) and agrees with FR-COMP-011.
   The installed compiler (1.1.68) does this, and takes an expression in parentheses as a size.
 - 2026-12-17: AC-4 no longer records a deviation for two indexes: 1.1.68.138 writes them in place
   (FINDINGS E211).
+- 2026-12-18 (the owner's decision; FINDINGS E331): point 3 wrote the map that gives a new tensor
+  with the function first (`map f m_ij`), the order the collection operators had up to 1.1.31
+  (FR-COMP-014, History). Since 1.1.32 those words read as `map (f m_ij)`, and no case wrote the
+  form. It is written `m_ij map f`, as the map of a list, and it gives a new tensor. The forms with
+  `in`, which write into the tensor itself, are as they were.
