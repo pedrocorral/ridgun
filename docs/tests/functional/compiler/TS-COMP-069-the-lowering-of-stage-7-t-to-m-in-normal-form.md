@@ -6,6 +6,7 @@ covers: [FR-COMP-001, FR-COMP-003, FR-COMP-005, FR-COMP-007, FR-COMP-034, FR-COM
 status: automated
 automated_in:
   - tests/runtime/run-lowering.sh
+  - tests/cases/functions/a_function_value_given_fewer_or_more_arguments_than_its_type_waits_or_goes_on.ridgun
 ---
 # TS-COMP-069 — The lowering of stage 7
 
@@ -36,5 +37,11 @@ and the faults the verifier of M finds.
 - AC-7 (speed, memory): a program of n functions, each a choice over a type of three constructors,
   n from 1 000 to 4 000: the instructions and the peak grow as n or n log n (FR-COMP-047 points 11
   to 13).
+
+- AC-8 (result, context, targets): a function value is given exactly as many arguments as its type
+  has (07, stage 9): given fewer, it is a function value of a unit that waits for the rest; given
+  more, it is applied to its own and its result to the rest; a type with no parameter is given none
+  (FINDINGS E309). The case of `tests/cases` gives the same values on every target the case runner
+  builds, once the back end of step 5 builds from stage 7.
 
 Not covered here: targets. M is the same for every target; stage 9 and the back end read them.

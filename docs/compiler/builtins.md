@@ -35,6 +35,8 @@ Type declared here: `RBuiltinFn = BuiltinFn String Int` (line 15): the spelling 
 | `OpJoin` | 82 | How an operator joins what stands beside it: to the left, to the right, neither way (two of one level do not stand side by side), before its operand, as the pipe, or after its operand with a type after it (`as`, 1.1.68.128). | 1.1.68.70 |
 | `Operator` | 84 | An operator of the language: its spelling, how it is written, its level (a higher level binds tighter), how it joins. A word operator is an operator only where no name takes it as one of its words (docs/lang/spec.md). | 1.1.68.70 |
 | `operators` | 86 | The table of operators, one row each: `->` the pipe (0); `and`, `or`, `xor` (1); `not` before its operand (2); the comparisons, which join neither way (3); `+ - ::` and `:` to the right (4); `* / % @` and the words of the shifts and products (5); `as`, after its operand with a type after it, joined from the left (5: `a * b as U8` is `(a * b) as U8`; FR-COMP-031 point 13, 1.1.68.128), a form with no symbol, the keyword only before a type (docs/lang/spec.md, keywords and names), and of level 0 for the old reader, which reads `as` and its type as one mark. The lexer, the reader of names and the reader in use (`mark level`, `mark prefix`) read it. | 1.1.68.70 |
+| `WordFast`, `OrderKind`, `op_fast` | 153 | What layout writes for an operator whose operands are words: a sum, a difference, a product with the test of 63 bits, a comparison, `and`, `or`, `xor`, `not`; `NoFast` calls the entry of the row. | A field of each row (2026-12-18, ASSUMPTIONS A142), not a test of the spelling. |
+| `operators base`, `called operators`, `is call`, `operator of row` | 161 | The operators that are calls, each with a row of the registry from `operators base` in this order; the pipe and `as` are forms, with none; the operator of a row. | One list for the numbers and the lookups (FINDINGS E314: the lookup read all operators, two places off). |
 | `operators by spelling` | 137 | The operators by their spelling, made once. | 1.1.68.70 |
 | `operator spelled` | 140 | The operator of a spelling; none for a word or mark of no operator. | 1.1.68.70 |
 | `mark spellings` | 148 | The spellings of the lexer written with marks: those of the grammar, those of the operators, and the built-in operators spelled with a mark (the parallel `map` and `filter`). |  |
@@ -138,7 +140,8 @@ ADR-0032 rule 1 (1.1.31). Types declared here: `RHelperShape = OnFrame | OnFrame
 | `builtin ctor table` | 400 | Each constructor of `builtin typedefs` with its type and its fields; a member of a union is no constructor of it. | `idem`. |
 | `ctors of typedefs` | 403 | The walk of `builtin ctor table` over the declarations. |  |
 | `variant ctors` | 407 | The constructors of one declaration. |  |
-| `prim ctor rows` | 413 | The constructors of a primitive type with their fields: `True` and `False` of `Bool`, which has no declaration. |  |
+| `PrimCtor`, `prim ctor rows` | 621 | The constructors of a primitive type: `True` and `False` of `Bool`, which has no declaration, each with the truth it stands for. | The truth is data (2026-12-18): layout holds such a constructor as the word of `repr` for its truth, never by its spelling or its order (ASSUMPTIONS A139). |
+| `prim ctor truth`, `prim ctor named` | 627 | The truth a constructor of a primitive type stands for, by the spelling of its row. | Read by `back/lir/compose`. |
 | `runtime ctor fields` | 425 | The number of fields of a built-in constructor: from `builtin ctor table`, else from `prim ctor rows`; nothing for a name that is none (1.1.68.64: `Maybe Int`, was -1). |  |
 | `prim ctor fields` | 430 | The search of `runtime ctor fields` in `prim ctor rows`. |  |
 

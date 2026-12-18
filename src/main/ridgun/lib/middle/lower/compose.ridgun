@@ -26,10 +26,10 @@ fn :: lower program Rows Signed [TFn] => [MFn]
         cat = catalog of r sd
         records = record layouts r sd
         ws = words of r
-        fs fold (acc f => acc :: ((units of f (is idem r f) (variant places r f)) map (u => lower unit r sd cat records ws f u)) :: (idem wrappers ws f (is idem r f))) []
+        fs fold (acc f => acc :: ((units of f (is idem r f) (variant places r f)) map (u => lower unit r sd cat records ws f u)) :: (idem wrappers ws f (is idem r f)) :: (t sites (tfn_body f) (e => partial unit ws f e))) []
 
 -- An `idem` function has its wrapper beside its code (FR-COMP-035).
-fn :: idem wrappers Words TFn Bool => [MFn]
+fn :: idem wrappers WordsHeld TFn Bool => [MFn]
       idem wrappers ws f True =  [idem wrapper ws f]
       idem wrappers _ _ False =  []
 
@@ -47,11 +47,11 @@ fn :: is idem Rows TFn => Bool
 -- How M holds the values of each type (07, `repr`): the types whose values are one word, and the
 -- types an element of a tensor may have, each with its width and sign. Every other value is
 -- counted.
-fn :: words of Rows => Words
+fn :: words of Rows => WordsHeld
       words of r =
-        held = [("Int", WordInt), ("Char", WordInt), ("Real", WordReal), ("Bool", WordBool)] fold (acc wh => word row r acc wh) [(TTuple [], WordUnit)]
+        held = [("Int", WordInt), ("Char", WordInt), ("Bool", WordBool)] fold (acc wh => word row r acc wh) [(TTuple [], WordUnit)]
         elems = [("Int", ElemWord 8 True), ("Char", ElemWord 8 True), ("Bool", ElemWord 1 False), ("Real", ElemReal), ("U8", ElemWord 1 False), ("U16", ElemWord 2 False), ("U32", ElemWord 4 False), ("U64", ElemWord 8 False), ("I8", ElemWord 1 True), ("I16", ElemWord 2 True), ("I32", ElemWord 4 True), ("I64", ElemWord 8 True), ("Usize", ElemWord 8 False)] fold (acc we => word row r acc we) []
-        Words held elems
+        WordsHeld held elems
 
 fn :: word row Rows [(Type, A)] (String, A) => [(Type, A)]
       word row r acc (w, h) =  (prim of r w) ->

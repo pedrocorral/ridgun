@@ -60,7 +60,7 @@ fn :: counted from (KeyMap Int [(MPlace, MRhs)]) (MPlace, MType) MAtom => Bool
       counted from made (q, t) a =  a ->
         | Var v and v == q => True
         | Var v => (found at place made v) ->
-          | Some (PartOf _ _ x) => counted from made (q, t) x
+          | Some (PartOf _ _ _ x) => counted from made (q, t) x
           | Some (Prim _ xs) and t != Counted => list every xs (x => counted from made (q, t) x) and list any xs (x => not (is constant x))
           | otherwise => False
         | otherwise => is constant a
@@ -72,7 +72,6 @@ fn :: is constant MAtom => Bool
         | Text _ => True
         | Raw _ => True
         | NoValue => True
-        | Global _ => True
         | Var _ => False
 
 -- The arguments of every call a function makes of itself.
@@ -123,7 +122,7 @@ fn :: same place (ParamRole, (MPlace, MType)) => [MPlace]
 -- or from parts read so: each round reads the same word, which cannot change.
 fn :: read once MBody [MPlace] [(MPlace, MType)] => [(MPlace, MType)]
       read once b kept acc =  b ->
-        | Let q t (PartOf _ CannotChange (Var x)) rest and list any kept (k => k == x) => read once rest ([q] :: kept) ([(q, t)] :: acc)
+        | Let q t (PartOf _ _ CannotChange (Var x)) rest and list any kept (k => k == x) => read once rest ([q] :: kept) ([(q, t)] :: acc)
         | Let _ _ _ rest => read once rest kept acc
         | otherwise => list reverse acc
 

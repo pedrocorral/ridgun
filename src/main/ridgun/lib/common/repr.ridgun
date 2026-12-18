@@ -116,3 +116,82 @@ fn :: fused op code Int => Int
 
 fn :: cpu op code Int => Int
       cpu op code unit =  0 - 1 - unit
+
+-- ── Blocks (07, `repr`; ASSUMPTIONS A139) ──
+-- A block is a heap object: its address has the three low bits clear, its count of holders is the
+-- word before it, its header is its first word. The low byte of the header is its kind (the heap
+-- tags above, and `tuple heap tag`, `ctor heap tag`, `closure heap tag`); bits 8 to 31 the number
+-- of its parts; bits 32 to 63 the place of its constructor among those of its type, or the number
+-- of parameters of the code of a function value. A value of a constructor holds the address of the
+-- text of its name after its header, then its parts; a tuple holds its parts after its header; a
+-- function value holds the address of its code (the second entry of its function, 16 R8), then
+-- what it took from around it. A text and a list keep the forms above: a text its length at 8 and
+-- its bytes from 16; a list the address of its vector at 8 and the place of its first element at
+-- 16; a vector its items' address at 8 and its length at 16. A block of the pool is never let go:
+-- its count has `immortal bit` set.
+fn :: word bytes => Int
+      word bytes =  8
+
+fn :: count offset => Int
+      count offset =  0 - 8
+
+fn :: tuple heap tag => Int
+      tuple heap tag =  3
+
+fn :: ctor heap tag => Int
+      ctor heap tag =  4
+
+fn :: closure heap tag => Int
+      closure heap tag =  6
+
+fn :: parts shift => Int
+      parts shift =  8
+
+fn :: alternative shift => Int
+      alternative shift =  32
+
+fn :: header word Int Int Int => Int
+      header word kind parts alt =  kind + (parts * (word bit parts shift)) + (alt * (word bit alternative shift))
+
+fn :: immortal bit => Int
+      immortal bit =  word bit 62
+
+-- The words of a block of each kind with n parts, and the offset of part k.
+fn :: ctor words Int => Int
+      ctor words n =  2 + n
+
+fn :: ctor name offset => Int
+      ctor name offset =  word bytes
+
+fn :: ctor part offset Int => Int
+      ctor part offset k =  word bytes * (2 + k)
+
+fn :: tuple words Int => Int
+      tuple words n =  1 + n
+
+fn :: tuple part offset Int => Int
+      tuple part offset k =  word bytes * (1 + k)
+
+fn :: closure words Int => Int
+      closure words n =  2 + n
+
+fn :: closure code offset => Int
+      closure code offset =  word bytes
+
+fn :: closure part offset Int => Int
+      closure part offset k =  word bytes * (2 + k)
+
+fn :: text length offset => Int
+      text length offset =  word bytes
+
+fn :: list vector offset => Int
+      list vector offset =  word bytes
+
+fn :: list start offset => Int
+      list start offset =  2 * word bytes
+
+fn :: vector items offset => Int
+      vector items offset =  word bytes
+
+fn :: vector length offset => Int
+      vector length offset =  2 * word bytes

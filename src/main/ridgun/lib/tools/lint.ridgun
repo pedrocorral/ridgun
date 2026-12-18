@@ -72,15 +72,16 @@ fn :: as diag String Finding => Diag
 -- ── The line of the folders ─────────────────────────────────
 
 -- The folders, left to right: each imports common/ and the folders to its left, and only driver/
--- acts on the world. back/runtime holds the generated data that back/gen links, so it stands
--- before it.
+-- acts on the world. back/runtime holds the data of the runtime: the table of its entries, which
+-- layout reads for every call of an entry (07, 14 §5), and what back/gen links; so it stands before
+-- back/lir.
 -- tools/ reads common/, front/read and front/meaning, and acts on nothing. The folders a folder may
 -- import are kept right first, as the line puts them in front.
 fn :: folders => [Folder]
       folders =  (line of folder line []) :: [Folder ["tools"] [["tools"], ["front", "meaning"], ["front", "read"], ["common"]] False]
 
 fn :: folder line => [([String], Bool)]
-      folder line =  [(["common"], False), (["front", "read"], False), (["front", "meaning"], False), (["front", "check"], False), (["middle", "lower"], False), (["middle", "opt"], False), (["back", "lir"], False), (["back", "runtime"], False), (["back", "gen"], False), (["back", "out"], False), (["driver"], True)]
+      folder line =  [(["common"], False), (["front", "read"], False), (["front", "meaning"], False), (["front", "check"], False), (["middle", "lower"], False), (["middle", "opt"], False), (["back", "runtime"], False), (["back", "lir"], False), (["back", "gen"], False), (["back", "out"], False), (["driver"], True)]
 
 fn :: line of [([String], Bool)] [[String]] => [Folder]
       line of [] _ =  []

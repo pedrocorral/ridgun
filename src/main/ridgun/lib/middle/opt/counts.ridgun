@@ -30,20 +30,30 @@ type Holding = Owning | Lent | Uncounted
 -- What is known of the variables of a function before any count: the type of each, the value each
 -- is read from (a part that cannot change, the same value under another name), the position of each
 -- parameter, and the variables whose value is written in the program.
-type VarFacts = vf_types: KeyMap Int [(MPlace, MType)], vf_from: KeyMap Int [(MPlace, MPlace)], vf_params: KeyMap Int [(MPlace, Int)], vf_fixed: Places
+type VarFacts = vf_types: KeyMap Int [(MPlace, MType)], vf_from: KeyMap Int [(MPlace, MPlace)], vf_params: KeyMap Int [(MPlace, Int)], vf_fixed: Places, vf_block: KeyMap Int [(MPlace, MPlace)]
 
-type VarEntry = TypeOf MPlace MType | FromOf MPlace MPlace | FixedOf MPlace
+type VarEntry = TypeOf MPlace MType | FromOf MPlace MPlace | FixedOf MPlace | BlockPartOf MPlace MPlace
 
 -- Where the value of a right side comes from: read from a variable with no count of its own, an
 -- atom of the program, or a value the operation makes, with one holder. A part that can change is
 -- read with a holder of its own (FR-COMP-037).
-type Origin = ReadFrom MPlace | OfProgram | NewValue
+type Origin = ReadFrom MPlace | PartFrom MPlace | OfProgram | NewValue
+
+-- A part of a constructor or a tuple lies in the block of its value, which may give it up
+-- (`Unpack`); the first element of a list lies in its vector, read through it.
+fn :: part origin PartShape MPlace => Origin
+      part origin InCtor v =  PartFrom v
+      part origin InTuple v =  PartFrom v
+      part origin InList v =  ReadFrom v
+      part origin InTensor v =  ReadFrom v
 
 fn :: origin of MRhs => Origin
       origin of r =  r ->
-        | PartOf _ CannotChange (Var v) => ReadFrom v
-        | PartOf _ CannotChange _ => OfProgram
-        | PartOf _ MayChange _ => NewValue
+        | PartOf InList 1 _ _ => NewValue
+        | PartOf InTensor _ _ _ => NewValue
+        | PartOf sh _ CannotChange (Var v) => part origin sh v
+        | PartOf _ _ CannotChange _ => OfProgram
+        | PartOf _ _ MayChange _ => NewValue
         | Use (Var v) => ReadFrom v
         | Use _ => OfProgram
         | Call _ _ => NewValue
@@ -65,7 +75,7 @@ fn :: origin of MRhs => Origin
 
 fn :: var facts MFn => VarFacts
       var facts f =
-        start = params known (mfn_params f) 0 (VarFacts MapEmpty MapEmpty MapEmpty (places none))
+        start = params known (mfn_params f) 0 (VarFacts MapEmpty MapEmpty MapEmpty (places none) MapEmpty)
         (m sites (mfn_body f) (x => site entries x)) fold (acc x => entry known acc x) start
 
 fn :: params known [(MPlace, MType)] Int VarFacts => VarFacts
@@ -87,6 +97,9 @@ fn :: origin entries MPlace MType Origin => [VarEntry]
       origin entries q t (ReadFrom v) =
         | t == Counted => [FromOf q v]
         | otherwise => []
+      origin entries q t (PartFrom v) =
+        | t == Counted => [FromOf q v, BlockPartOf q v]
+        | otherwise => []
       origin entries q _ OfProgram =  [FixedOf q]
       origin entries _ _ NewValue =  []
 
@@ -97,6 +110,7 @@ fn :: entry known VarFacts VarEntry => VarFacts
       entry known vf (TypeOf q t) =  vf with vf_types = put at place (vf_types vf) q t
       entry known vf (FromOf q v) =  vf with vf_from = put at place (vf_from vf) q v
       entry known vf (FixedOf q) =  vf with vf_fixed = places add (vf_fixed vf) q
+      entry known vf (BlockPartOf q v) =  vf with vf_block = put at place (vf_block vf) q v
 
 -- Whether a variable holds a counted value that is not written in the program.
 fn :: is counted VarFacts MPlace => Bool
@@ -150,7 +164,7 @@ fn :: rhs positions MRhs => [(MAtom, Position)]
         | Make _ xs => kept all xs
         | MakeTuple xs => kept all xs
         | MakeList xs => kept all xs
-        | PartOf _ _ a => [(a, OnlyRead)]
+        | PartOf _ _ _ a => [(a, OnlyRead)]
         | SetPart _ a v => read only [a, v]
         | Closure _ xs => kept all xs
         | ApplyTo g xs => [(g, OnlyRead)] :: (kept all xs)
@@ -517,7 +531,7 @@ fn :: unpacked VarFacts [MPlace] [MPlace] [MAtom] => [MPlace] [MRhs] [MPlace]
 
 fn :: unpack one VarFacts [MAtom] ([MPlace], [MRhs], [MPlace]) MPlace => [MPlace] [MRhs] [MPlace]
       unpack one vf reads (upped, unpacks, keptdecs) x =
-        pieces = upped filter (v => (found at place (vf_from vf) v) == Some x)
+        pieces = upped filter (v => (found at place (vf_block vf) v) == Some x)
         | list len pieces == 0 => (upped, unpacks, [x] :: keptdecs)
         | list every reads (a => read apart vf x pieces a) => (upped filter (v => not (list contains pieces v)), [Unpack Asked (Var x) pieces] :: unpacks, keptdecs)
         | otherwise => (upped, unpacks, [x] :: keptdecs)
@@ -715,7 +729,7 @@ fn :: rhs gains MRhs => [MPlace]
         | Make _ _ => []
         | MakeTuple _ => []
         | MakeList _ => []
-        | PartOf _ _ _ => []
+        | PartOf _ _ _ _ => []
         | SetPart _ _ _ => []
         | Closure _ _ => []
         | ApplyTo _ _ => []

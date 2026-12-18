@@ -1,0 +1,340 @@
+-- ============================================================
+-- src/main/ridgun/lib/back/lir/lir.ridgun
+-- L, machine words (03 §8, 07 stage 9): each function a list of statements over the slots of its
+-- frame, each statement one operation (ADR-0032 rule 3). Control is structured: a `Block` is left
+-- by `Leave` and ends where it is written, a `Repeat` starts again by `Again` and ends when its last
+-- statement is done, an `If` takes one of two lists. L knows no type, constructor or built-in name:
+-- a value is a word, a word in memory is an address and a number of bytes, the runtime is an entry
+-- of its table by number (back/runtime/entries). With its printer (`ridgunc dump --stage 9`) and its
+-- verifier.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: lir
+
+import common.id
+import common.span
+import common.map
+import common.diag
+import common.compose
+import middle.lower.mir
+
+-- The name of code or data in the output file, made into text at stage 10 (`link name`): a
+-- function of M, the second entry of a function reached through a function value (16 R8: it reads
+-- what the value took from around it from the value and calls the first), or entry k of the pool.
+type LinkName = FnLink MName | ClosureLink MName | PoolLink Int
+
+-- An operand of one operation: a slot of the frame, a whole word, or the address of code or data.
+type LOperand = FromSlot Int | Imm Int | AddrOf LinkName
+
+-- A word in memory: an operand that holds an address, and a number of bytes after it.
+type LAddr = LAddr LOperand Int
+
+-- Whether a word read cannot change while the value it lies in lives (16 R9: a header, a length,
+-- a part that is not `mut`), or may.
+type Hold = Fixed | Changing
+
+-- The operations on words: 64 bits, two's complement, wrapping; a shift takes the low six bits of
+-- its count.
+type WordOp = Add | Sub | Mul | BitAnd | BitOr | BitXor | ShiftLeft | ShiftRight | ShiftRightSigned
+
+-- The comparisons of two words: signed, and `IsBelow` unsigned.
+type CondOp = IsEq | IsNe | IsLt | IsLe | IsGt | IsGe | IsBelow
+
+-- What a `Set` gives its slot: an operand, an operation, a word read, a comparison (1 or 0).
+type LExpr = Plain LOperand | Op WordOp LOperand LOperand | Load Hold LAddr | Compared CondOp LOperand LOperand
+
+-- What an `If` tests: a comparison of two words.
+type LCond = Cond CondOp LOperand LOperand
+
+-- A label: a number, unique in its function.
+type LLabel = LLabel Int
+
+type LStmt = Set Int LExpr | Store LAddr LOperand | CallRt Int [LOperand] (Maybe Int) | CallFn LinkName [LOperand] (Maybe Int) | CallPtr LOperand [LOperand] (Maybe Int) | Block LLabel [LStmt] | Repeat LLabel [LStmt] | If LCond [LStmt] [LStmt] | Leave LLabel | Again LLabel | Return LOperand | TailTo LinkName [LOperand] | Trap Int
+
+-- A function: its name, how many parameters it takes (in its first slots), how many slots its
+-- frame has, and its statements.
+-- A function of L: its name, its parameters (the first slots), its slots, the slots that always hold
+-- the address of a block (07 calls them of kind `Ptr`: `read once` moves only loads from them;
+-- ASSUMPTIONS A140), its statements.
+type LFn = lfn_name: LinkName, lfn_params: Int, lfn_slots: Int, lfn_ptrs: KeyMap Int Bool, lfn_body: [LStmt]
+
+-- An entry of the pool of constants: the bytes of a text, a real, an `Int` outside the 63 bits of a
+-- word (a number block), or a value of a constructor with
+-- no part, which is a block never let go (its header and the entry of the text of its name).
+type PoolItem = PoolText String | PoolReal String | PoolNumber Int | PoolCtor Int Int
+
+-- What stage 9 gives (14 §2): the functions and the pool.
+type Words = words_fns: [LFn], words_pool: [PoolItem]
+
+-- ── The walk of L ──
+-- The lists of statements directly inside a statement.
+fn :: l kids LStmt => [[LStmt]]
+      l kids s =  s ->
+        | Block _ ss => [ss]
+        | Repeat _ ss => [ss]
+        | If _ yes no => [yes, no]
+        | otherwise => []
+
+-- What `pick` gives for every statement of a list and of the lists inside it.
+fn :: l sites [LStmt] (LStmt => [A]) => [A]
+      l sites ss pick =  ss fold (acc s => acc :: (pick s) :: ((l kids s) fold (inner xs => inner :: (l sites xs pick)) [])) []
+
+-- ── The printer ──
+fn :: printed l (Sym => String) (Int => String) LFn => String
+      printed l name entry f =  "fn {link text name (lfn_name f)} ({lfn_params f} of {lfn_slots f}{ptrs text (lfn_ptrs f)}) = {stmts text name entry (lfn_body f)}"
+
+fn :: ptrs text (KeyMap Int Bool) => String
+      ptrs text ks =
+        | key map pairs ks == [] => ""
+        | otherwise => (key map pairs ks) fold (acc kb => acc + " p{ptr slot kb}") ", addresses"
+
+fn :: ptr slot (Int, Bool) => Int
+      ptr slot (k, _) =  k
+
+fn :: link text (Sym => String) LinkName => String
+      link text name l =  l ->
+        | FnLink m => mname text name m
+        | ClosureLink m => "{mname text name m}/value"
+        | PoolLink k => "pool{k}"
+
+fn :: stmts text (Sym => String) (Int => String) [LStmt] => String
+      stmts text name entry ss =  str join (ss map (s => stmt text name entry s)) "; "
+
+fn :: stmt text (Sym => String) (Int => String) LStmt => String
+      stmt text name entry s =  s ->
+        | Set k e => "s{k} = {expr text name e}"
+        | Store a v => "{addr text name a} := {operand text name v}"
+        | CallRt e xs r => "{result text r}rt {entry e} [{operands text name xs}]"
+        | CallFn l xs r => "{result text r}call {link text name l} [{operands text name xs}]"
+        | CallPtr g xs r => "{result text r}call at {operand text name g} [{operands text name xs}]"
+        | Block l ss => "block {label word l} ({stmts text name entry ss})"
+        | Repeat l ss => "repeat {label word l} ({stmts text name entry ss})"
+        | If c yes no => "if {cond text name c} ({stmts text name entry yes}) else ({stmts text name entry no})"
+        | Leave l => "leave {label word l}"
+        | Again l => "again {label word l}"
+        | Return v => "return {operand text name v}"
+        | TailTo l xs => "tail {link text name l} [{operands text name xs}]"
+        | Trap k => "trap {k}"
+
+fn :: result text (Maybe Int) => String
+      result text (Some k) =  "s{k} = "
+      result text Nothing =  ""
+
+fn :: label word LLabel => String
+      label word (LLabel k) =  "b{k}"
+
+fn :: operands text (Sym => String) [LOperand] => String
+      operands text name xs =  str join (xs map (x => operand text name x)) " "
+
+fn :: operand text (Sym => String) LOperand => String
+      operand text name x =  x ->
+        | FromSlot k => "s{k}"
+        | Imm n => "{n}"
+        | AddrOf l => "&{link text name l}"
+
+fn :: addr text (Sym => String) LAddr => String
+      addr text name (LAddr base off) =  "[{operand text name base} + {off}]"
+
+fn :: expr text (Sym => String) LExpr => String
+      expr text name e =  e ->
+        | Plain x => operand text name x
+        | Op o a b => "{word op text o} {operand text name a} {operand text name b}"
+        | Load Fixed a => "fixed {addr text name a}"
+        | Load Changing a => addr text name a
+        | Compared c a b => "{operand text name a} {cond op text c} {operand text name b}"
+
+fn :: cond text (Sym => String) LCond => String
+      cond text name (Cond c a b) =  "{operand text name a} {cond op text c} {operand text name b}"
+
+fn :: word op text WordOp => String
+      word op text o =  o ->
+        | Add => "add"
+        | Sub => "sub"
+        | Mul => "mul"
+        | BitAnd => "and"
+        | BitOr => "or"
+        | BitXor => "xor"
+        | ShiftLeft => "shl"
+        | ShiftRight => "shr"
+        | ShiftRightSigned => "sar"
+
+fn :: cond op text CondOp => String
+      cond op text c =  c ->
+        | IsEq => "=="
+        | IsNe => "!="
+        | IsLt => "<"
+        | IsLe => "<="
+        | IsGt => ">"
+        | IsGe => ">="
+        | IsBelow => "<u"
+
+fn :: pool text PoolItem => String
+      pool text p =  p ->
+        | PoolText t => "text {str len t} bytes"
+        | PoolReal r => "real {r}"
+        | PoolNumber n => "number {n}"
+        | PoolCtor h k => "block {h} name pool{k}"
+
+-- ── The verifier of L (07) ──
+-- Every `Leave` names a `Block`, and every `Again` a `Repeat`, around it; every slot is below the
+-- size of the frame and is set before it is read on every path; every call of the runtime has the
+-- operands its row takes. What a path holds is the set of slots set on it; an `If` goes on with the
+-- slots both arms set, a `Block` with those of every way out of it, a `Repeat` with those its body
+-- sets when it ends. A path that ends (`Return`, `TailTo`, `Trap`, `Leave`, `Again`) holds every slot.
+type LSeen = ls_set: KeyMap Int Bool, ls_ends: Bool, ls_faults: [String], ls_leaves: KeyMap Int [KeyMap Int Bool]
+
+type LScope = lc_fn: LFn, lc_operands: (Int => Int), lc_blocks: [Int], lc_repeats: [Int]
+
+fn :: verify l (Sym => String) (Int => Int) LFn => [Diag]
+      verify l name operands f =
+        start = (int range 0 (lfn_params f) []) fold (acc k => key map put acc k True) MapEmpty
+        seen = stmts seen (LScope f operands [] []) (LSeen start False [] MapEmpty) (lfn_body f)
+        (list reverse (ls_faults seen)) map (t => ice "lir" (Span (File 0) 0 0) "L of '{link text name (lfn_name f)}': {t}")
+
+fn :: stmts seen LScope LSeen [LStmt] => LSeen
+      stmts seen sc st ss =  ss fold (acc s => stmt seen sc acc s) st
+
+fn :: stmt seen LScope LSeen LStmt => LSeen
+      stmt seen sc st s =  s ->
+        | Set k e => slot given sc (operands read sc st (expr reads e)) k
+        | Store a v => operands read sc st [addr base a, v]
+        | CallRt e xs r => result given sc (rt count sc (operands read sc st xs) e (list len xs)) r
+        | CallFn _ xs r => result given sc (operands read sc st xs) r
+        | CallPtr g xs r => result given sc (operands read sc st ([g] :: xs)) r
+        | Block (LLabel l) ss => block seen sc st l ss
+        | Repeat (LLabel l) ss => stmts seen (sc with lc_repeats = [l] :: (lc_repeats sc)) st ss
+        | If c yes no =>
+          read = operands read sc st (cond reads c)
+          first = stmts seen sc read yes
+          arms met first (stmts seen sc ((first with ls_set = ls_set read) with ls_ends = ls_ends read) no)
+        | Leave (LLabel l) => path ended (leave noted sc st l)
+        | Again (LLabel l) => path ended (named in st (lc_repeats sc) l "again")
+        | Return v => path ended (operands read sc st [v])
+        | TailTo _ xs => path ended (operands read sc st xs)
+        | Trap _ => path ended st
+
+fn :: block seen LScope LSeen Int [LStmt] => LSeen
+      block seen sc st l ss =
+        inside = stmts seen (sc with lc_blocks = [l] :: (lc_blocks sc)) (st with ls_leaves = key map put (ls_leaves st) l []) ss
+        outs = (key map get (ls_leaves inside) l []) :: (falls out inside)
+        (inside with ls_set = sets met outs) with ls_ends = (list len outs == 0)
+
+-- A path that reaches the end of a block goes on after it.
+fn :: falls out LSeen => [KeyMap Int Bool]
+      falls out st =
+        | ls_ends st => []
+        | otherwise => [ls_set st]
+
+fn :: leave noted LScope LSeen Int => LSeen
+      leave noted sc st l =
+        named = named in st (lc_blocks sc) l "leave"
+        named with ls_leaves = key map put (ls_leaves named) l ([ls_set st] :: (key map get (ls_leaves named) l []))
+
+fn :: named in LSeen [Int] Int String => LSeen
+      named in st around l word =
+        | list contains around l => st
+        | otherwise => st with ls_faults = ["{word} b{l} is in no statement of that label around it"] :: (ls_faults st)
+
+fn :: path ended LSeen => LSeen
+      path ended st =  st with ls_ends = True
+
+-- The slots set on both arms; an arm that ended adds nothing. The second arm started from what the
+-- first found, so it holds the faults and the ways out of both.
+fn :: arms met LSeen LSeen => LSeen
+      arms met a b =
+        | ls_ends a => b
+        | ls_ends b => (b with ls_set = ls_set a) with ls_ends = False
+        | otherwise => b with ls_set = sets met [ls_set a, ls_set b]
+
+fn :: sets met [KeyMap Int Bool] => KeyMap Int Bool
+      sets met [] =  MapEmpty
+      sets met (s:rest) =  rest fold (acc t => both set acc t) s
+
+fn :: both set (KeyMap Int Bool) (KeyMap Int Bool) => KeyMap Int Bool
+      both set a b =  ((key map pairs a) filter (kv => key map has b (set key kv))) fold (acc kv => key map put acc (set key kv) True) MapEmpty
+
+fn :: set key (Int, Bool) => Int
+      set key (k, _) =  k
+
+fn :: operands read LScope LSeen [LOperand] => LSeen
+      operands read sc st xs =  xs fold (acc x => operand read sc acc x) st
+
+fn :: operand read LScope LSeen LOperand => LSeen
+      operand read sc st x =  x ->
+        | FromSlot k and k >= lfn_slots (lc_fn sc) => st with ls_faults = ["s{k} is read and the frame has {lfn_slots (lc_fn sc)} slots"] :: (ls_faults st)
+        | FromSlot k and not (ls_ends st) and not (key map has (ls_set st) k) => st with ls_faults = ["s{k} is read on a path that has not set it"] :: (ls_faults st)
+        | FromSlot _ => st
+        | Imm _ => st
+        | AddrOf _ => st
+
+fn :: slot given LScope LSeen Int => LSeen
+      slot given sc st k =
+        | k >= lfn_slots (lc_fn sc) => st with ls_faults = ["s{k} is set and the frame has {lfn_slots (lc_fn sc)} slots"] :: (ls_faults st)
+        | otherwise => st with ls_set = key map put (ls_set st) k True
+
+fn :: result given LScope LSeen (Maybe Int) => LSeen
+      result given sc st (Some k) =  slot given sc st k
+      result given _ st Nothing =  st
+
+fn :: rt count LScope LSeen Int Int => LSeen
+      rt count sc st e n =
+        | (lc_operands sc) e == n => st
+        | otherwise => st with ls_faults = ["entry {e} of the runtime is given {n} operands and takes {(lc_operands sc) e}"] :: (ls_faults st)
+
+fn :: expr reads LExpr => [LOperand]
+      expr reads e =  e ->
+        | Plain x => [x]
+        | Op _ a b => [a, b]
+        | Load _ a => [addr base a]
+        | Compared _ a b => [a, b]
+
+fn :: cond reads LCond => [LOperand]
+      cond reads (Cond _ a b) =  [a, b]
+
+fn :: addr base LAddr => LOperand
+      addr base (LAddr base _) =  base
+
+-- ── Slots renamed ──
+-- The statements with every slot sent through `to`: those they set and those they read.
+fn :: slots renamed [LStmt] (Int => Int) => [LStmt]
+      slots renamed ss to =  ss map (s => stmt renamed s to)
+
+fn :: stmt renamed LStmt (Int => Int) => LStmt
+      stmt renamed s to =  s ->
+        | Set k e => Set (to k) (expr renamed e to)
+        | Store a v => Store (addr renamed a to) (operand renamed v to)
+        | CallRt e xs d => CallRt e (xs map (x => operand renamed x to)) (result renamed d to)
+        | CallFn n xs d => CallFn n (xs map (x => operand renamed x to)) (result renamed d to)
+        | CallPtr p xs d => CallPtr (operand renamed p to) (xs map (x => operand renamed x to)) (result renamed d to)
+        | Block l body => Block l (slots renamed body to)
+        | Repeat l body => Repeat l (slots renamed body to)
+        | If c yes no => If (cond renamed c to) (slots renamed yes to) (slots renamed no to)
+        | Leave l => Leave l
+        | Again l => Again l
+        | Return v => Return (operand renamed v to)
+        | TailTo n xs => TailTo n (xs map (x => operand renamed x to))
+        | Trap k => Trap k
+
+fn :: expr renamed LExpr (Int => Int) => LExpr
+      expr renamed e to =  e ->
+        | Plain x => Plain (operand renamed x to)
+        | Op o a b => Op o (operand renamed a to) (operand renamed b to)
+        | Load h a => Load h (addr renamed a to)
+        | Compared c a b => Compared c (operand renamed a to) (operand renamed b to)
+
+fn :: cond renamed LCond (Int => Int) => LCond
+      cond renamed (Cond c a b) to =  Cond c (operand renamed a to) (operand renamed b to)
+
+fn :: addr renamed LAddr (Int => Int) => LAddr
+      addr renamed (LAddr base off) to =  LAddr (operand renamed base to) off
+
+fn :: operand renamed LOperand (Int => Int) => LOperand
+      operand renamed x to =  x ->
+        | FromSlot k => FromSlot (to k)
+        | Imm _ => x
+        | AddrOf _ => x
+
+fn :: result renamed (Maybe Int) (Int => Int) => Maybe Int
+      result renamed (Some k) to =  Some (to k)
+      result renamed Nothing _ =  Nothing

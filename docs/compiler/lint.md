@@ -25,7 +25,7 @@ A rule is a row of `rule table`: its name (01) and a function from the files to 
 | `run rules` | 60 | The walk over the rows of the rules: each finding with the name of its rule, the rules in order. | |
 | `as diags` | 64 | The findings of one rule as diagnostics, in front. | |
 | `as diag` | 68 | A finding as a diagnostic: `breaks at` the rule, or `ice` of the lint for a fault of the lint itself. | |
-| `folders` | 79 | The folders, left to right: each imports common/ and the folders to its left, and only driver/ acts on the world. back/runtime holds the generated data that back/gen links, so it stands before it. tools/ reads common/, front/read and front/meaning, and acts on nothing. The folders a folder may import are kept right first, as the line puts them in front. | |
+| `folders` | 79 | The folders, left to right: each imports common/ and the folders to its left, and only driver/ acts on the world. back/runtime holds the data of the runtime: the table of its entries, which layout reads for every call of an entry (07, 14 §5), and what back/gen links; so it stands before back/lir (2026-12-18). tools/ reads common/, front/read and front/meaning, and acts on nothing. The folders a folder may import are kept right first, as the line puts them in front. | |
 | `folder line` | 82 | The folders of the line, left to right, and whether each may act on the world. | |
 | `line of` | 85 | The rows of the folders of the line: each may import itself and every folder to its left. | |
 | `folder of` | 92 | The folder that holds a path: the longest folder its words begin with. | |

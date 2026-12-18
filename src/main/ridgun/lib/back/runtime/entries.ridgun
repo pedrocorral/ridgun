@@ -1,0 +1,162 @@
+-- ============================================================
+-- src/main/ridgun/lib/back/runtime/entries.ridgun
+-- The table of the runtime entries the runtime (07, `back/runtime/entries`): one row for each entry,
+-- its name, the kinds of its operands, the kind of its result, and whether it may wait, may take
+-- memory, and gives memory nobody else holds (16 R9). One entry does one operation (ADR-0032 rule
+-- 3): no operand is a code that chooses another. Every operand is given by value (16 R8). L names
+-- an entry by its number in this table (`CallRt`); stage 10 reads the name, and the build of the
+-- runtime checks that it exports every row (ASSUMPTIONS A141).
+-- The table has three parts: the entries layout calls itself, then the calls the compiler makes
+-- itself (`runtime call rows`, by their numbers), then one for each row of the registry, built
+-- from its declaration and signature: a row's last parameter that takes the rest takes them as one
+-- tuple.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: entries
+
+import common.id
+import common.map
+import common.compose
+import common.builtins
+import middle.lower.mir
+import front.meaning.types
+import front.meaning.symbols
+import front.meaning.declare
+import front.meaning.sigs
+import front.meaning.dump
+
+-- What an operand or a result of an entry is: a word (any value of the language), or the address
+-- of a block the entry made or takes.
+type EntryKind = EntryWord | EntryBlock
+
+type EntryRow = entry_name: String, entry_operands: [EntryKind], entry_rest: Bool, entry_result: Maybe EntryKind, entry_waits: Bool, entry_allocates: Bool, entry_fresh: Bool
+
+-- The table: the runtime entries layout, the calls of the compiler from `own base`, the rows of the
+-- registry from `registry base`.
+type Entries = en_rows: KeyMap Int EntryRow, en_registry: Int
+
+-- ── The entries layout calls itself ──
+-- A block of n words with one holder; one more holder; one less, and at none the block is freed and
+-- its parts let go; a block freed whose parts were taken; the block of a value given up keeping its
+-- parts (at one holder the block is freed, else each part gets a holder and the value loses one);
+-- the same, giving the block (or 0) to the value made next; a list of n elements, to be written; a
+-- list without its first element; two values compared (a truth value); the rank of a tensor and its
+-- part k; the run stopped with a text.
+fn :: layout entries => [EntryRow]
+      layout entries =  [EntryRow "block_new" [EntryWord] False (Some EntryBlock) False True True, EntryRow "value_inc" [EntryWord] False Nothing False False False, EntryRow "value_dec" [EntryWord] False Nothing False False False, EntryRow "block_free" [EntryBlock] False Nothing False False False, EntryRow "parts_kept" [EntryWord] False Nothing False False False, EntryRow "block_kept" [EntryWord] False (Some EntryWord) False False False, EntryRow "list_new" [EntryWord] False (Some EntryBlock) False True True, EntryRow "list_rest" [EntryWord] False (Some EntryWord) False True False, EntryRow "values_equal" [EntryWord, EntryWord] False (Some EntryWord) False False False, EntryRow "tensor_rank" [EntryWord] False (Some EntryWord) False False False, EntryRow "tensor_part" [EntryWord, EntryWord] False (Some EntryWord) False True False, EntryRow "run_stops" [EntryWord] False Nothing False False False] :: (element kinds fold (acc e => acc :: (tensor entries e)) [])
+
+-- The kinds of the elements of a tensor (M's `MElem`), each with its word in the names of entries.
+fn :: element kinds => [MElem]
+      element kinds =  [ElemWord 1 False, ElemWord 1 True, ElemWord 2 False, ElemWord 2 True, ElemWord 4 False, ElemWord 4 True, ElemWord 8 False, ElemWord 8 True, ElemReal, ElemCounted]
+
+fn :: element word MElem => String
+      element word e =  e ->
+        | ElemWord n False => "u{n * 8}"
+        | ElemWord n True => "i{n * 8}"
+        | ElemReal => "real"
+        | ElemCounted => "value"
+
+-- For each kind of element: a read and a write at the axes given (one tuple: an index for each axis
+-- read at one place, for each axis kept its letter and its range), a tensor made of its elements,
+-- of zeros, of one value, and a value at the width of the element.
+fn :: tensor entries MElem => [EntryRow]
+      tensor entries e =  [EntryRow "tensor_get_{element word e}" [EntryWord, EntryWord] False (Some EntryWord) False True False, EntryRow "tensor_set_{element word e}" [EntryWord, EntryWord, EntryWord] False (Some EntryWord) False True False, EntryRow "tensor_literal_{element word e}" [EntryWord, EntryWord] False (Some EntryBlock) False True True, EntryRow "tensor_zeros_{element word e}" [EntryWord] False (Some EntryBlock) False True True, EntryRow "tensor_filled_{element word e}" [EntryWord, EntryWord] False (Some EntryBlock) False True True, EntryRow "at_width_{element word e}" [EntryWord] False (Some EntryWord) False False False]
+
+-- The number of an entry of layout by its name; one the table does not have is an internal error of
+-- the build of the compiler, said where the table is read.
+fn :: entry numbered String => Int
+      entry numbered name =  first named (layout entries) name 0
+
+fn :: first named [EntryRow] String Int => Int
+      first named [] _ _ =  0 - 1
+      first named (e:rest) name k =
+        | entry_name e == name => k
+        | otherwise => first named rest name (k + 1)
+
+-- ── The calls the compiler makes itself ──
+-- How many operands each takes; a call whose number of operands is not fixed takes them as one
+-- tuple. Only the calls M writes have a row.
+fn :: own call arities => [(String, Int)]
+      own call arities =  [("field_put", 3), ("idem_get", 0 - 1), ("idem_put", 0 - 1), ("idem_take", 0), ("run_together", 0 - 1), ("region_enter", 1), ("region_exit", 2), ("context_enter", 1), ("context_exit", 2)]
+
+fn :: own base => Int
+      own base =  list len (layout entries)
+
+-- The number after the last call of the compiler: the registry starts there.
+fn :: registry base => Int
+      registry base =  own base + 1 + (runtime call rows fold (acc c => max of acc (call id of c)) 0)
+
+fn :: max of Int Int => Int
+      max of a b =
+        | a > b => a
+        | otherwise => b
+
+fn :: call id of RRuntimeCall => Int
+      call id of (RuntimeCall _ n) =  n
+
+fn :: own rows => KeyMap Int EntryRow
+      own rows =  runtime call rows fold (acc c => own row acc c) MapEmpty
+
+fn :: own row (KeyMap Int EntryRow) RRuntimeCall => KeyMap Int EntryRow
+      own row acc (RuntimeCall name n) =  ((own call arities) filter (na => arity name na == name)) ->
+        | ((_, k):_) => key map put acc (own base + n) (EntryRow name (kinds of k) (k < 0) (Some EntryWord) False True False)
+        | [] => acc
+
+fn :: arity name (String, Int) => String
+      arity name (n, _) =  n
+
+-- k words, or one tuple when k is not fixed.
+fn :: kinds of Int => [EntryKind]
+      kinds of k =
+        | k < 0 => [EntryWord]
+        | otherwise => (int range 0 k []) map (i => EntryWord)
+
+-- ── The table ──
+fn :: runtime entries Rows Signed => Entries
+      runtime entries r sd =
+        first = (int range 0 (list len (layout entries)) []) fold (acc k => key map put acc k (list nth or (layout entries) k (EntryRow "" [] False Nothing False False False))) own rows
+        Entries ((key map pairs (rows_decls r)) fold (acc kd => registry row sd acc kd) first) (registry base)
+
+-- A declaration whose body is a row of the registry gives that row its entry: its name, a word for
+-- each parameter and one for the rest.
+fn :: registry row Signed (KeyMap Int EntryRow) (Int, Decl) => KeyMap Int EntryRow
+      registry row sd acc (s, d) =  (decl_body d) ->
+        | BodyRuntime k => key map put acc (registry base + k) (row entry sd s d)
+        | BodyInline k => key map put acc (registry base + k) (row entry sd s d)
+        | BodyRow k => key map put acc (registry base + k) (row entry sd s d)
+        | BodySource => acc
+
+fn :: row entry Signed Int Decl => EntryRow
+      row entry sd s d =
+        sig = row sig sd s
+        rest = (sig_rest sig) ->
+          | Some _ => [EntryWord]
+          | Nothing => []
+        EntryRow (row spelling (decl_words d) (decl_written d)) (((sig_params sig) map (t => EntryWord)) :: rest) (list len rest > 0) (Some EntryWord) False True False
+
+-- The signature of a row: its own, or the first of its choices (an operator has one for each kind
+-- of operands; all take as many).
+fn :: row sig Signed Int => Sig
+      row sig sd s =  (key map find (signed_rows sd) s) ->
+        | Some g => sign_sig g
+        | Nothing => (key map get (signed_choices sd) s []) ->
+          | (g:_) => g
+          | [] => Sig [] Nothing TError 0 MapEmpty
+
+-- The number of operands entry e takes; -1 for none the table has.
+fn :: operands of Entries Int => Int
+      operands of t e =  (key map find (en_rows t) e) ->
+        | Some row => list len (entry_operands row)
+        | Nothing => 0 - 1
+
+fn :: entry name of Entries Int => String
+      entry name of t e =  (key map find (en_rows t) e) ->
+        | Some row => entry_name row
+        | Nothing => "entry{e}"
+
+-- Whether entry e takes the rest of its operands as one tuple, after the others.
+fn :: takes rest Entries Int => Bool
+      takes rest t e =  (key map find (en_rows t) e) ->
+        | Some row => entry_rest row
+        | Nothing => False

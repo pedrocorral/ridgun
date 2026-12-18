@@ -36,13 +36,13 @@ import middle.lower.mir
 -- How the values of each type are held (07, `repr`): the types whose values are words, with how;
 -- the types an element of a tensor may have, with how the element is held. Any other value is
 -- counted.
-type Words = words_held: [(Type, MType)], words_elems: [(Type, MElem)]
+type WordsHeld = words_held: [(Type, MType)], words_elems: [(Type, MElem)]
 
 -- What the lowering of a function reads: the rows, the signatures, the constructors of each type
 -- (the catalog cover reads), the constructor and the fields in order of each record type, how
 -- values are held, the function, the name of the unit being lowered, and the atom that holds each
 -- local where the code stands.
-type LEnv = le_rows: Rows, le_signed: Signed, le_catalog: Catalog, le_records: KeyMap Int (Sym, [Sym]), le_words: Words, le_fn: TFn, le_unit: MName, le_held: KeyMap Int MAtom
+type LEnv = le_rows: Rows, le_signed: Signed, le_catalog: Catalog, le_records: KeyMap Int (Sym, [Sym]), le_words: WordsHeld, le_fn: TFn, le_unit: MName, le_held: KeyMap Int MAtom
 
 -- Where the value of a node goes: returned, given to a join with the `mut` locals it carries, or
 -- handed to the code that follows, with the locals as they stand there.
@@ -91,7 +91,7 @@ fn :: function name Sym Bool => MName
 
 -- The wrapper of an `idem` function (FR-COMP-035): the result these arguments had, or the code run
 -- and its result kept. The runtime keeps the results of each function under its number.
-fn :: idem wrapper Words TFn => MFn
+fn :: idem wrapper WordsHeld TFn => MFn
       idem wrapper ws f =
         s = tfn_sym f
         n = tx_id (tfn_body f)
@@ -102,7 +102,7 @@ fn :: idem wrapper Words TFn => MFn
         found = Switch (Var (OfStep n 0)) [MCase (OnBool True) (TailCall (Entry (runtime call id "idem_take")) [])] (Some (Let (OfStep n 2) result (Call (Declared (IdemCode s)) args) (TailCall (Entry (runtime call id "idem_put")) [Var (OfStep n 2), key])))
         MFn (OfSym s) (params map (p => (p, local held ws f p))) result (Let (OfStep n 0) WordBool (Call (Entry (runtime call id "idem_get")) (args :: [key])) found)
 
-fn :: local held Words TFn MPlace => MType
+fn :: local held WordsHeld TFn MPlace => MType
       local held ws f (InLocal l) =  held as ws (key map get (tfn_local_types f) l TError)
       local held _ _ (OfNode _) =  Counted
       local held _ _ (OfPart _ _) =  Counted
@@ -191,7 +191,7 @@ fn :: pattern locals TPat => [Int]
         | otherwise => (p kids p) fold (acc q => acc :: (pattern locals q)) []
 
 -- ── One unit ──
-fn :: lower unit Rows Signed Catalog (KeyMap Int (Sym, [Sym])) Words TFn CodeUnit => MFn
+fn :: lower unit Rows Signed Catalog (KeyMap Int (Sym, [Sym])) WordsHeld TFn CodeUnit => MFn
       lower unit r sd cat records ws f u =
         env = LEnv r sd cat records ws f (piece_name u) (held params (piece_params u))
         code =
@@ -234,7 +234,7 @@ fn :: lambda parts CodeUnit [TPat] LEnv => MBody
 fn :: lower node TExpr Goes LEnv => MBody
       lower node e k env =  (node class env e) ->
         | NodeAtom a => deliver k (Use a) e env
-        | NodeValue parts => parts in order parts env (atoms ev => opened parts atoms [] ev (xs ew => kept read e xs ew (ex => deliver k (rhs of ex e xs) e ex)))
+        | NodeValue parts => parts in order parts env (atoms ev => opened parts atoms [] ev (xs ew => kept read e xs ew (ex => delivered k e xs ex)))
         | NodeSeq a b => lower node a (KBind (done ev => lower node b k ev)) env
         | NodeBind p a b => lower node a (KBind (v ev => pattern bound (tx_id a) p v (ew => lower node b k ew) ev)) env
         | NodeAssign l a b => lower node a (KBind (v ev => lower node b k (set held ev l v))) env
@@ -256,7 +256,7 @@ fn :: set held LEnv Local MAtom => LEnv
 fn :: opened [TExpr] [MAtom] [MAtom] LEnv ([MAtom] LEnv => MBody) => MBody
       opened (p:ps) (a:as) acc env rest =  (tx_is p) ->
         | TESpread x => (tx_ty x) ->
-          | TTuple ts => parts read env a [] ts (opened ps as ((list reverse (atoms of parts a (list len ts))) :: acc) env rest)
+          | TTuple ts => parts read env InTuple a [] ts (opened ps as ((list reverse (atoms of parts a (list len ts))) :: acc) env rest)
           | otherwise => opened ps as ([a] :: acc) env rest
         | otherwise => opened ps as ([a] :: acc) env rest
       opened _ _ acc env rest =  rest (list reverse acc) env
@@ -265,7 +265,7 @@ fn :: opened [TExpr] [MAtom] [MAtom] LEnv ([MAtom] LEnv => MBody) => MBody
 fn :: kept read TExpr [MAtom] LEnv (LEnv => MBody) => MBody
       kept read e xs env rest =  (tx_is e, tx_ty e, xs) ->
         | (TEUpdate _ fields, TCon t _, ((Var p):_)) => (record of type env t) ->
-          | Some (_, fs) => ((int range 0 (list len fs) []) filter (j => not (given field fields (list nth or fs j (Sym 0))))) fold (inner j => Let (OfPart p j) (held as (le_words env) (field type env (list nth or fs j (Sym 0)))) (PartOf j (field change env (list nth or fs j (Sym 0))) (Var p)) inner) (rest env)
+          | Some (_, fs) => ((int range 0 (list len fs) []) filter (j => not (given field fields (list nth or fs j (Sym 0))))) fold (inner j => Let (OfPart p j) (held as (le_words env) (field type env (list nth or fs j (Sym 0)))) (PartOf InCtor j (field change env (list nth or fs j (Sym 0))) (Var p)) inner) (rest env)
           | Nothing => rest env
         | otherwise => rest env
 
@@ -310,7 +310,7 @@ fn :: run together TExpr [TBind] Int (LEnv => MBody) LEnv => MBody
       run together e lines i rest env =
         made = Var (OfStep (tx_id e) i)
         results = (int range 0 (list len lines) []) map (q => (bind at lines q, Var (OfPart (OfStep (tx_id e) i) q)))
-        call = Let (OfStep (tx_id e) i) Counted (Call (Entry (runtime call id "run_together")) (lines map (b => Var (OfNode (tx_id (tbind_value b)))))) (parts read env made [] (lines map (b => tx_ty (tbind_value b))) (lines bound results rest env))
+        call = Let (OfStep (tx_id e) i) Counted (Call (Entry (runtime call id "run_together")) (lines map (b => Var (OfNode (tx_id (tbind_value b)))))) (parts read env InTuple made [] (lines map (b => tx_ty (tbind_value b))) (lines bound results rest env))
         lines fold (inner b => Let (OfNode (tx_id (tbind_value b))) Counted (Closure (LambdaIn (tfn_sym (le_fn env)) (tx_id (tbind_value b))) ((taken from around (tbind_value b)) map (p => place atom env p))) inner) call
 
 fn :: lines bound [(TBind, MAtom)] (LEnv => MBody) LEnv => MBody
@@ -334,6 +334,53 @@ fn :: deliver Goes MRhs TExpr LEnv => MBody
         | (KJump l muts, _) => Let (node place e) (held as (le_words env) (tx_ty e)) rhs (Jump l ([Var (node place e)] :: (muts map (m => held atom env (Local m)))))
         | (KBind rest, Use a) => rest a env
         | (KBind rest, _) => Let (node place e) (held as (le_words env) (tx_ty e)) rhs (rest (Var (node place e)) env)
+
+-- A node's value from its atoms. A function value is given as many arguments as its type has
+-- parameters, so its code takes them all (07, layout): fewer make the function value of the node
+-- (`partial unit`), which takes the function and what was given and applies them with the rest;
+-- more apply the function to as many as its type takes, then its result to the rest. A type with no
+-- parameter is applied to the one value of unit: it is given none.
+fn :: delivered Goes TExpr [MAtom] LEnv => MBody
+      delivered k e xs env =  (tx_is e, xs) ->
+        | (TEApply f _, (g:args)) => applied in parts k e (tx_ty f) g args 1 env
+        | otherwise => deliver k (rhs of env e xs) e env
+
+fn :: applied in parts Goes TExpr Type MAtom [MAtom] Int LEnv => MBody
+      applied in parts k e t g args j env =  (fun parts t) ->
+        | ([], _) => deliver k (ApplyTo g []) e env
+        | (ps, _) and list len args == list len ps => deliver k (ApplyTo g args) e env
+        | (ps, _) and list len args < list len ps => deliver k (Closure (LambdaIn (tfn_sym (le_fn env)) (tx_id e)) ([g] :: args)) e env
+        | (ps, r) => Let (OfStep (tx_id e) j) Counted (ApplyTo g (list take args (list len ps))) (applied in parts k e r (Var (OfStep (tx_id e) j)) (list drop args (list len ps)) (j + 1) env)
+
+-- The parameters and the result of a function type; any other type has none.
+fn :: fun parts Type => [Type] Type
+      fun parts t =  t ->
+        | TFun ps r => (ps, r)
+        | otherwise => ([], t)
+
+-- The function value a node that gives a function fewer arguments than its type has makes: its
+-- parameters are the function, the arguments given and the ones it waits for, at the steps of the
+-- node; it applies the function to all of them.
+fn :: partial unit WordsHeld TFn TExpr => [MFn]
+      partial unit ws f e =  (tx_is e) ->
+        | TEApply g args => (last chunk (tx_ty g) (args map (a => tx_ty a))) ->
+          | Some (given, rest, r) =>
+            n = tx_id e
+            k = list len given
+            m = k + (list len rest)
+            params = [(OfStep n 0, Counted)] :: ((int range 0 m []) map (j => (OfStep n (j + 1), held as ws (list nth or (given :: rest) j TError))))
+            [MFn (LambdaIn (tfn_sym f) n) params (held as ws r) (Let (OfStep n (m + 1)) (held as ws r) (ApplyTo (Var (OfStep n 0)) ((int range 0 m []) map (j => Var (OfStep n (j + 1))))) (Ret (Var (OfStep n (m + 1)))))]
+          | Nothing => []
+        | otherwise => []
+
+-- The types of the arguments of the last part of an application that gives fewer than its type
+-- has, the types of those it waits for, and its result; none when no part gives fewer.
+fn :: last chunk Type [Type] => Maybe ([Type], [Type], Type)
+      last chunk t args =  (fun parts t) ->
+        | ([], _) => Nothing
+        | (ps, _) and list len args == list len ps => Nothing
+        | (ps, r) and list len args < list len ps => Some (args, list drop ps (list len args), r)
+        | (ps, r) => last chunk r (list drop args (list len ps))
 
 -- The place of a node's value: its own, or, for a conversion, its level among the conversions
 -- written around the node it converts, which carry that node's number.
@@ -420,7 +467,7 @@ fn :: rhs of LEnv TExpr [MAtom] => MRhs
         | TERecord s fields => Make s (record order env s fields atoms)
         | TEUpdate x fields => update rhs env x fields atoms
         | TEFieldOf x fd => (atoms) ->
-          | (a:_) => PartOf (field place env (tx_ty x) fd) (field change env fd) a
+          | (a:_) => PartOf InCtor (field place env (tx_ty x) fd) (field change env fd) a
           | [] => Use NoValue
         | TEInject s _ => Make s atoms
         | TESpread _ => (atoms) ->
@@ -471,7 +518,7 @@ fn :: element of type LEnv Type => MElem
         | TTensor _ el _ => element held (le_words env) el
         | otherwise => element held (le_words env) t
 
-fn :: element held Words Type => MElem
+fn :: element held WordsHeld Type => MElem
       element held ws t =  ((words_elems ws) filter (te => element key te == t)) ->
         | ((_, el):_) => el
         | [] => ElemCounted
@@ -492,7 +539,7 @@ fn :: call rhs LEnv TExpr Sym [MAtom] => MRhs
         | Some d => (decl_kind d, decl_body d) ->
           | (IsCtor, _) => Make s atoms
           | (IsField, _) => (atoms) ->
-            | (a:_) => PartOf (field place env (first type e) s) (field change env s) a
+            | (a:_) => PartOf InCtor (field place env (first type e) s) (field change env s) a
             | [] => Use NoValue
           | (_, BodyInline k) => Prim (RowOp k) atoms
           | (_, BodyRuntime k) => Call (Runtime k) atoms
@@ -568,7 +615,7 @@ fn :: kept or given [TField] [MAtom] MAtom Sym Int => MAtom
         | Nothing => part atom whole j
 
 -- ── How a value is held (07, `repr`) ──
-fn :: held as Words Type => MType
+fn :: held as WordsHeld Type => MType
       held as ws t =  ((words_held ws) filter (tw => word type tw == t)) ->
         | ((_, h):_) => h
         | [] => Counted
@@ -643,7 +690,7 @@ fn :: tree code (Int => Label) [TArm] [[(Int, MAtom)]] Decision LEnv => MBody
         | Leaf j => arm jump labels arms bindings j env
         | Guard j below => guarded labels arms bindings j below env
         | Test a cases other => Switch a (cases map (tc => case of labels arms bindings a tc env)) (other emitted labels arms bindings other env)
-        | Expand a tys inner => parts read env a [] tys (tree code labels arms bindings inner env)
+        | Expand a tys inner => parts read env InTuple a [] tys (tree code labels arms bindings inner env)
         | NoArm => Stop "no clause matches the value"
 
 fn :: other emitted (Int => Label) [TArm] [[(Int, MAtom)]] (Maybe Decision) LEnv => Maybe MBody
@@ -652,16 +699,29 @@ fn :: other emitted (Int => Label) [TArm] [[(Int, MAtom)]] (Maybe Decision) LEnv
 
 -- A case reads the parts of the value its head has.
 fn :: case of (Int => Label) [TArm] [[(Int, MAtom)]] MAtom (MTest, [Type], Decision) LEnv => MCase
-      case of labels arms bindings a (t, tys, d) env =  MCase t (parts read env a (test changes env t) tys (tree code labels arms bindings d env))
+      case of labels arms bindings a (t, tys, d) env =  MCase t (parts read env (test shape t) a (test changes env t) tys (tree code labels arms bindings d env))
 
 -- The parts of a value read in order; `cs` says which can change, by position (a part it does not
 -- name cannot).
-fn :: parts read LEnv MAtom [Change] [Type] MBody => MBody
-      parts read env (Var p) cs tys rest =  (int range 0 (list len tys) []) fold (acc j => part let env p cs tys ((list len tys) - 1 - j) acc) rest
-      parts read _ _ _ _ rest =  rest
+fn :: parts read LEnv PartShape MAtom [Change] [Type] MBody => MBody
+      parts read env sh (Var p) cs tys rest =  (int range 0 (list len tys) []) fold (acc j => part let env sh p cs tys ((list len tys) - 1 - j) acc) rest
+      parts read _ _ _ _ _ rest =  rest
 
-fn :: part let LEnv MPlace [Change] [Type] Int MBody => MBody
-      part let env p cs tys j rest =  Let (OfPart p j) (held as (le_words env) (list nth or tys j TError)) (PartOf j (list nth or cs j CannotChange) (Var p)) rest
+fn :: part let LEnv PartShape MPlace [Change] [Type] Int MBody => MBody
+      part let env sh p cs tys j rest =  Let (OfPart p j) (held as (le_words env) (list nth or tys j TError)) (PartOf sh j (list nth or cs j CannotChange) (Var p)) rest
+
+-- What the parts a case reads are read from: the value of its constructor, a list that is not
+-- empty, a tensor of its rank; the other tests read no part.
+fn :: test shape MTest => PartShape
+      test shape t =  t ->
+        | OnCtor _ => InCtor
+        | OnEmpty _ => InList
+        | OnRank _ => InTensor
+        | OnInt _ => InCtor
+        | OnReal _ => InCtor
+        | OnText _ => InCtor
+        | OnRaw _ => InCtor
+        | OnBool _ => InCtor
 
 -- Which parts of the value a case tests can change: those of a record are its fields, a `mut`
 -- field can (FR-COMP-037); a part of any other value cannot.

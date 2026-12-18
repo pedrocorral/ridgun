@@ -23,6 +23,9 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `target.md` | `src/main/ridgun/lib/common/target.ridgun` | 9 | The one description of each target (ADR-0032 rule 4): its system and processor (`sys os`, `sys arch`), the file the build writes, the LLVM triple and layout. |
 | `repr.md` | `src/main/ridgun/lib/common/repr.ridgun` | 26 | How a value is laid out in a word and on the heap, and the codes the runtime routines read (ADR-0032): what the lowering and every back end share |
 | `rtentries.md` | `src/main/ridgun/lib/back/runtime/rtentries.ridgun` | 17 | The numbers of the entries of the runtime that the back ends call: the slots of the jump table of x86-64 and ARM64, the exports of WebAssembly (FINDINGS E12) |
+| `lir.md` | `src/main/ridgun/lib/back/lir/lir.ridgun`, `back/lir/compose.ridgun` | 67 | L, the machine words of 03 §8: its types, printer and verifier, and the combiner of stage 9 |
+| `lir-layout.md` | `src/main/ridgun/lib/back/lir/layout.ridgun` | 122 | Stage 9, layout: M to L by the one description of values, the pool, the second entries, `read once` |
+| `entries.md` | `src/main/ridgun/lib/back/runtime/entries.ridgun` | 25 | The table of the entries of the runtime: layout's own, the compiler's calls, one for each row of the registry |
 | `names.md` | `src/main/ridgun/lib/common/names.ridgun` | 55 | The words on names that stand on the map by text: sets of names, places of names, names in order, the parts of a name |
 | `map.md` | `src/main/ridgun/lib/common/map.ridgun` | 19 | The one map from a key to a value (`KeyMap K V`, a level tree in the order of the keys): every table by name (`KeyMap String V`) or by number (`KeyMap Int V`) |
 | `id.md` | `src/main/ridgun/lib/common/id.ridgun` | 3 | The numbers that name files, symbols, locals and unknown types (03 §1), each its own type |

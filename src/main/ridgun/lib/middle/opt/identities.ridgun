@@ -56,9 +56,10 @@ fn :: known values MProgram (Sym => Int) InView MBody => MBody
 fn :: known let MProgram (Sym => Int) InView MPlace MType MRhs MBody => MBody
       known let p arity iv q t r rest =  r ->
         | Use a => known values p arity (atoms given iv [q] [a]) rest
-        | PartOf k CannotChange (Var x) => (part in view iv x k) ->
+        | PartOf sh k CannotChange (Var x) => (part in view iv sh x k) ->
           | Some a => known values p arity (atoms given iv [q] [a]) rest
-          | Nothing => Let q t r (known values p arity (iv with iv_part = put at place (iv_part iv) q (x, k)) rest)
+          | Nothing and sh == InCtor => Let q t r (known values p arity (iv with iv_part = put at place (iv_part iv) q (x, k)) rest)
+          | Nothing => Let q t r (known values p arity iv rest)
         | ApplyTo (Var g) xs => (closure called p iv g xs) ->
           | Some (Call c ys) => last call q t c ys (known values p arity iv rest)
           | Some call => Let q t call (known values p arity iv rest)
@@ -68,7 +69,7 @@ fn :: known let MProgram (Sym => Int) InView MPlace MType MRhs MBody => MBody
           | Nothing => Let q t r (known values p arity ((iv with iv_made = put at place (iv_made iv) q r) with iv_ctor = put at place (iv_ctor iv) q s) rest)
         | MakeTuple _ => Let q t r (known values p arity (iv with iv_made = put at place (iv_made iv) q r) rest)
         | Closure _ _ => Let q t r (known values p arity (iv with iv_made = put at place (iv_made iv) q r) rest)
-        | PartOf _ _ _ => Let q t r (known values p arity iv rest)
+        | PartOf _ _ _ _ => Let q t r (known values p arity iv rest)
         | ApplyTo _ _ => Let q t r (known values p arity iv rest)
         | Call c xs => last call q t c xs (known values p arity iv rest)
         | Prim _ _ => Let q t r (known values p arity iv rest)
@@ -90,10 +91,10 @@ fn :: atoms given InView [MPlace] [MAtom] => InView
       atoms given iv _ [] =  iv
 
 -- Part k of a value built in view by a constructor or as a tuple: the atom it was built with.
-fn :: part in view InView MPlace Int => Maybe MAtom
-      part in view iv x k =  (found at place (iv_made iv) x) ->
-        | Some (Make _ xs) and k < (list len xs) => Some (list nth or xs k NoValue)
-        | Some (MakeTuple xs) and k < (list len xs) => Some (list nth or xs k NoValue)
+fn :: part in view InView PartShape MPlace Int => Maybe MAtom
+      part in view iv sh x k =  (found at place (iv_made iv) x, sh) ->
+        | (Some (Make _ xs), InCtor) and k < (list len xs) => Some (list nth or xs k NoValue)
+        | (Some (MakeTuple xs), InTuple) and k < (list len xs) => Some (list nth or xs k NoValue)
         | otherwise => Nothing
 
 -- A function value built in view and given every argument its function takes: a call of it, with
@@ -127,14 +128,22 @@ fn :: all parts of InView MPlace [MAtom] Int => Bool
         | otherwise => False
       all parts of _ _ _ _ =  False
 
--- A choice on a value whose constructor is known on this path is its arm; else each arm knows the
--- constructor it tests.
+-- A choice on a value whose constructor is known on this path is its arm. The cases of M cover every
+-- value, so the last case of a choice with nothing for the rest is that rest: it needs no test, and
+-- a choice left with one way out is that way. Each arm knows the constructor it tests.
 fn :: known switch MProgram (Sym => Int) InView MAtom [MCase] (Maybe MBody) => MBody
       known switch p arity iv a cases fallback =  (ctor in view iv a) ->
         | Some s => (case chosen cases fallback s) ->
           | Some code => known values p arity iv code
-          | Nothing => Switch a (cases map (c => known case p arity iv a c)) (other kid (x => known values p arity iv x) fallback)
-        | Nothing => Switch a (cases map (c => known case p arity iv a c)) (other kid (x => known values p arity iv x) fallback)
+          | Nothing => ways out p arity iv a cases fallback
+        | Nothing => ways out p arity iv a cases fallback
+
+fn :: ways out MProgram (Sym => Int) InView MAtom [MCase] (Maybe MBody) => MBody
+      ways out p arity iv a cases fallback =  (list reverse cases, fallback) ->
+        | ((c:firsts), Nothing) and list len firsts == 0 => mcase_body (known case p arity iv a c)
+        | ((c:firsts), Nothing) => Switch a ((list reverse firsts) map (x => known case p arity iv a x)) (Some (mcase_body (known case p arity iv a c)))
+        | ([], Some code) => known values p arity iv code
+        | otherwise => Switch a (cases map (c => known case p arity iv a c)) (other kid (x => known values p arity iv x) fallback)
 
 fn :: ctor in view InView MAtom => Maybe Sym
       ctor in view iv (Var x) =  found at place (iv_ctor iv) x
@@ -250,7 +259,7 @@ fn :: cannot act MRhs => Bool
         | Make _ _ => True
         | MakeTuple _ => True
         | MakeList _ => True
-        | PartOf _ _ _ => True
+        | PartOf _ _ _ _ => True
         | Closure _ _ => True
         | Call _ _ => False
         | Prim _ _ => False

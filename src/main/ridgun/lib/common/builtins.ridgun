@@ -146,10 +146,43 @@ type OpWritten = ByMark | ByWord
 
 type OpJoin = JoinLeft | JoinRight | JoinNone | JoinPrefix | JoinPipe | JoinTyped
 
-type Operator = op_spelling: String, op_written: OpWritten, op_level: Int, op_join: OpJoin
+-- What layout writes for an operator whose operands are words (07, layout): a sum, a difference
+-- or a product of two `Int`s with no fault of 63 bits in place, else the entry of its row; a
+-- comparison of two `Int`s or two truth values; `and`, `or`, `xor`, `not` of truth values or of
+-- `Int`s. Any other operator, or operands that are not words, call the entry of the row.
+type WordFast = NoFast | FastSum | FastDifference | FastProduct | FastOrder OrderKind | FastAll | FastAny | FastOther | FastNot
+
+type OrderKind = OrderEq | OrderNe | OrderLt | OrderGt | OrderLe | OrderGe
+
+type Operator = op_spelling: String, op_written: OpWritten, op_level: Int, op_join: OpJoin, op_fast: WordFast
+
+-- The rows of the operators that are calls come after the built-in functions in the registry, in
+-- the order of `called operators`: the first is row `operators base`.
+fn :: operators base => Int
+      operators base =  list len (builtin fn rows)
+
+-- The operators that are calls, each with a row of the registry. The pipe and `as` are forms of the
+-- language, not calls, and have none.
+fn :: called operators => [Operator]
+      called operators =  operators filter (o => is call (op_join o))
+
+fn :: is call OpJoin => Bool
+      is call j =  j ->
+        | JoinPipe => False
+        | JoinTyped => False
+        | JoinLeft => True
+        | JoinRight => True
+        | JoinNone => True
+        | JoinPrefix => True
+
+-- The operator of row k of the registry, if it is one.
+fn :: operator of row Int => Maybe Operator
+      operator of row k =
+        | k >= operators base and k < (operators base) + (list len (called operators)) => Some (list nth or (called operators) (k - operators base) (Operator "" ByMark 0 JoinNone NoFast))
+        | otherwise => Nothing
 
 fn :: operators => [Operator]
-      operators =  [Operator "->" ByMark 0 JoinPipe, Operator "and" ByWord 1 JoinLeft, Operator "or" ByWord 1 JoinLeft, Operator "xor" ByWord 1 JoinLeft, Operator "not" ByWord 2 JoinPrefix, Operator "==" ByMark 3 JoinNone, Operator "!=" ByMark 3 JoinNone, Operator ">" ByMark 3 JoinNone, Operator "<" ByMark 3 JoinNone, Operator ">=" ByMark 3 JoinNone, Operator "<=" ByMark 3 JoinNone, Operator "+" ByMark 4 JoinLeft, Operator "-" ByMark 4 JoinLeft, Operator "::" ByMark 4 JoinLeft, Operator ":" ByMark 4 JoinRight, Operator "*" ByMark 5 JoinLeft, Operator "/" ByMark 5 JoinLeft, Operator "%" ByMark 5 JoinLeft, Operator "@" ByMark 5 JoinLeft, Operator "shl" ByWord 5 JoinLeft, Operator "shr" ByWord 5 JoinLeft, Operator "rotl" ByWord 5 JoinLeft, Operator "rotr" ByWord 5 JoinLeft, Operator "mulhi" ByWord 5 JoinLeft, Operator "clmul" ByWord 5 JoinLeft, Operator "clmulhi" ByWord 5 JoinLeft, Operator "as" ByWord 5 JoinTyped]
+      operators =  [Operator "->" ByMark 0 JoinPipe NoFast, Operator "and" ByWord 1 JoinLeft FastAll, Operator "or" ByWord 1 JoinLeft FastAny, Operator "xor" ByWord 1 JoinLeft FastOther, Operator "not" ByWord 2 JoinPrefix FastNot, Operator "==" ByMark 3 JoinNone (FastOrder OrderEq), Operator "!=" ByMark 3 JoinNone (FastOrder OrderNe), Operator ">" ByMark 3 JoinNone (FastOrder OrderGt), Operator "<" ByMark 3 JoinNone (FastOrder OrderLt), Operator ">=" ByMark 3 JoinNone (FastOrder OrderGe), Operator "<=" ByMark 3 JoinNone (FastOrder OrderLe), Operator "+" ByMark 4 JoinLeft FastSum, Operator "-" ByMark 4 JoinLeft FastDifference, Operator "::" ByMark 4 JoinLeft NoFast, Operator ":" ByMark 4 JoinRight NoFast, Operator "*" ByMark 5 JoinLeft FastProduct, Operator "/" ByMark 5 JoinLeft NoFast, Operator "%" ByMark 5 JoinLeft NoFast, Operator "@" ByMark 5 JoinLeft NoFast, Operator "shl" ByWord 5 JoinLeft NoFast, Operator "shr" ByWord 5 JoinLeft NoFast, Operator "rotl" ByWord 5 JoinLeft NoFast, Operator "rotr" ByWord 5 JoinLeft NoFast, Operator "mulhi" ByWord 5 JoinLeft NoFast, Operator "clmul" ByWord 5 JoinLeft NoFast, Operator "clmulhi" ByWord 5 JoinLeft NoFast, Operator "as" ByWord 5 JoinTyped NoFast]
 
 -- The types of the operators (FR-COMP-030, FR-COMP-031): for each operator, a type for each kind of
 -- operands it takes, by its spelling, as the registry writes the type of a built-in. Stage 5 chooses
@@ -583,9 +616,21 @@ fn :: variant ctors String [RVariant] (KeyMap String BuiltinCtor) => KeyMap Stri
       variant ctors t ((TypeVariant c tys):vs) acc =  variant ctors t vs (key map put acc c (BuiltinCtor t (list len tys)))
       variant ctors t ((TypeMember _):vs) acc =  variant ctors t vs acc
 
--- The constructors of a primitive type, with the number of their fields: `True` and `False` of `Bool`.
-fn :: prim ctor rows => [(String, Int)]
-      prim ctor rows =  [("True", 0), ("False", 0)]
+-- The constructors of a primitive type: `True` and `False` of `Bool`, with no field, each with the
+-- truth it stands for (layout holds it as that word of `common/repr`).
+type PrimCtor = PrimCtor String Bool
+
+fn :: prim ctor rows => [PrimCtor]
+      prim ctor rows =  [PrimCtor "True" True, PrimCtor "False" False]
+
+-- The truth a constructor of a primitive type stands for, by the spelling of its row.
+fn :: prim ctor truth String => Maybe Bool
+      prim ctor truth c =  ((prim ctor rows) filter (pc => prim ctor named pc c)) ->
+        | ((PrimCtor _ b):_) => Some b
+        | [] => Nothing
+
+fn :: prim ctor named PrimCtor String => Bool
+      prim ctor named (PrimCtor n _) c =  n == c
 
 fn :: is runtime ctor String  =>  Bool
       is runtime ctor c =  (runtime ctor fields c) ->
@@ -601,10 +646,10 @@ fn :: runtime ctor fields String => Maybe Int
         | Some k => Some (bctor_fields k)
         | Nothing => prim ctor fields c prim ctor rows
 
-fn :: prim ctor fields String [(String, Int)] => Maybe Int
+fn :: prim ctor fields String [PrimCtor] => Maybe Int
       prim ctor fields _ [] =  Nothing
-      prim ctor fields c ((n, k):rest) =
-        | n == c => Some k
+      prim ctor fields c ((PrimCtor n _):rest) =
+        | n == c => Some 0
         | otherwise => prim ctor fields c rest
 
 -- The words the grammar reads (ADR-0033 rule 4). Such a word heads its own form: it is never

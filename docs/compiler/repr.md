@@ -41,3 +41,19 @@ Since 1.1.31 a native instruction means one operation. Up to 1.1.30 several oper
 | `borrowed index code` | 109 | `-k`: a read of a tensor with k indices that leaves the tensor in its slot. | |
 | `fused op code` | 114 | `1000 + kinds`: a fused program with the element kinds of its tensors (src/main/runtime/core/fuse.ll). | |
 | `cpu op code` | 117 | `-1 - unit`: a processor operation (FR-COMP-034). | |
+
+## Blocks (ASSUMPTIONS A139, 2026-12-18)
+How the blocks of the new line lie (07, `repr`): stage 9 (`back/lir/layout`) writes them and the runtime of step 5 reads them, from these functions alone. A block has its count of holders in the word before it (`count offset`) and its header first: the low byte its kind (`tuple heap tag` 3, `ctor heap tag` 4, `closure heap tag` 6, and the kinds above), bits 8 to 31 its parts (`parts shift`), bits 32 to 63 the place of its constructor among those of its type, or the parameters a function value still waits for (`alternative shift`); `header word` writes it. A value of a constructor holds the address of the text of its name, then its parts; a tuple its parts; a function value the address of the second entry of its function (16 R8), then what it took. A block of the pool has `immortal bit` in its count. Why: one word and one shift tell a choice the constructor; the name is there for the text of a value; the arity is there for the runtime. Not chosen: a table of constructors read at run time (one more load at every choice), the arity in the code of a function value (the runtime could not read it).
+
+| Function | Line | What it does | Notes |
+|---|---|---|---|
+| `word bytes` | 132 | The bytes of a word. | |
+| `count offset` | 135 | Where the count of a block is: the word before it. | |
+| `tuple heap tag`, `ctor heap tag`, `closure heap tag` | 138 | The kinds of the blocks of a tuple, a value of a constructor, a function value. | |
+| `parts shift`, `alternative shift` | 147 | Where the parts and the place (or the parameters waited for) start in a header. | |
+| `header word` | 153 | The header of a block of a kind, its parts and its place. | |
+| `immortal bit` | 156 | The bit of the count of a block that is never let go. | |
+| `ctor words`, `ctor name offset`, `ctor part offset` | 160 | The words of a value of a constructor with n parts, the offset of its name, of part k. | |
+| `tuple words`, `tuple part offset` | 169 | The words of a tuple, the offset of part k. | |
+| `closure words`, `closure code offset`, `closure part offset` | 175 | The words of a function value, the offset of its code, of what it took. | |
+| `text length offset`, `list vector offset`, `list start offset`, `vector items offset`, `vector length offset` | 184 | The words of a text, a list and its vector that layout reads. | |

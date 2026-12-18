@@ -1,0 +1,67 @@
+-- ============================================================
+-- src/main/ridgun/lib/back/lir/compose.ridgun
+-- Stage 9 (02, 07, 14 §5): M as stage 8 gives it becomes L. What layout reads of the program beside
+-- M is gathered here once: each constructor's name, place, parts and word, and the table of the
+-- runtime entries the runtime. Nothing here prints.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: compose
+
+import common.id
+import common.span
+import common.diag
+import common.map
+import common.compose
+import common.builtins
+import common.repr
+import front.meaning.symbols
+import front.meaning.declare
+import front.meaning.sigs
+import front.check.matrix
+import middle.lower.mir
+import middle.opt.callgraph
+import back.lir.lir
+import back.lir.layout
+import back.runtime.entries
+
+-- The words of the program: L for each function and the pool.
+fn :: laid out Rows Signed Catalog MProgram => Words
+      laid out r sd cat p =  to words p (ctor facts r cat) (runtime entries r sd)
+
+-- What layout reads of each constructor: the text of its name, its place among the variants of its
+-- type in the order they are declared, its parts, and the word of a constructor of a primitive type.
+fn :: ctor facts Rows Catalog => (Sym => CtorFact)
+      ctor facts r cat =
+        places = (key map pairs (cat_variants cat)) fold (acc tv => ctor places acc tv) MapEmpty
+        (s => ctor fact r cat places s)
+
+fn :: ctor places (KeyMap Int Int) (Int, [Int]) => KeyMap Int Int
+      ctor places acc (_, vs) =
+        firsts = list reverse vs
+        (int range 0 (list len firsts) []) fold (m i => key map put m (list nth or firsts i 0) i) acc
+
+fn :: ctor fact Rows Catalog (KeyMap Int Int) Sym => CtorFact
+      ctor fact r cat places s =  (decl at r s) ->
+        | Some d => CtorFact (slots as text (decl_words d)) (key map get places (sym number s) 0) (key map get (cat_arity cat) (sym number s) 0) (truth word (decl_written d))
+        | Nothing => CtorFact "?" 0 0 Nothing
+
+fn :: truth word Written => Maybe Int
+      truth word w =  w ->
+        | WrittenRow c => (prim ctor truth c) ->
+          | Some b => Some (bool word b)
+          | Nothing => Nothing
+        | otherwise => Nothing
+
+-- What the verifier of L finds in every function.
+fn :: laid faults Rows Signed Words (Sym => String) => [Diag]
+      laid faults r sd ws name =
+        t = runtime entries r sd
+        (words_fns ws) fold (acc f => acc :: (verify l name (e => operands of t e) f)) []
+
+-- The text of L: every function, then the pool, an entry a line.
+fn :: laid text Rows Signed Words (Sym => String) => String
+      laid text r sd ws name =
+        t = runtime entries r sd
+        items = words_pool ws
+        str join (((words_fns ws) map (f => printed l name (e => entry name of t e) f)) :: ((int range 0 (list len items) []) map (k => "pool{k} = {pool text (list nth or items k (PoolNumber 0))}"))) (char from code 10)

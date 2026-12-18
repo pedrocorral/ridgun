@@ -230,17 +230,17 @@ fn :: joined from (Joint A, [Joined A]) Int Span => Out (Joint A, [Joined A])
 
 -- Whether an operator after an operand takes it as its left operand at the level `least`.
 fn :: takes left Operator Int => Bool
-      takes left (Operator _ _ l JoinLeft) least =  l >= least
-      takes left (Operator _ _ l JoinRight) least =  l >= least
-      takes left (Operator _ _ l JoinNone) least =  l >= least
-      takes left (Operator _ _ l JoinTyped) least =  l >= least
-      takes left (Operator _ _ _ JoinPrefix) _ =  False
-      takes left (Operator _ _ _ JoinPipe) _ =  False
+      takes left (Operator _ _ l JoinLeft _) least =  l >= least
+      takes left (Operator _ _ l JoinRight _) least =  l >= least
+      takes left (Operator _ _ l JoinNone _) least =  l >= least
+      takes left (Operator _ _ l JoinTyped _) least =  l >= least
+      takes left (Operator _ _ _ JoinPrefix _) _ =  False
+      takes left (Operator _ _ _ JoinPipe _) _ =  False
 
 -- The least level of the operand after an operator: its own when it joins from the right, the
 -- next above it otherwise.
 fn :: right level Operator => Int
-      right level (Operator _ _ l JoinRight) =  l
+      right level (Operator _ _ l JoinRight _) =  l
       right level o =  (op_level o) + 1
 
 -- Two operators of one level that join neither way, one after the other (`a < b < c`).
@@ -266,12 +266,12 @@ fn :: whole joined (Joint A, [Joined A]) => Out (Joint A)
 -- An operator left after the whole expression: one written before its operand, after an operand;
 -- the pipe, which `pipe pieces` cuts before the operators are joined.
 fn :: left over Operator Span => Diag
-      left over (Operator w _ _ JoinPrefix) sp =  error at ErrSyntax sp "" "'{w}' stands after an operand, but it is written before its operand: join the two with an operator, or write parentheses"
-      left over (Operator w _ _ JoinPipe) sp =  ice "reader" sp "the pipe '{w}' is cut before the operators are joined"
-      left over (Operator w _ _ JoinLeft) sp =  ice "reader" sp "'{w}' was left by a level under the least"
-      left over (Operator w _ _ JoinRight) sp =  ice "reader" sp "'{w}' was left by a level under the least"
-      left over (Operator w _ _ JoinNone) sp =  ice "reader" sp "'{w}' was left by a level under the least"
-      left over (Operator w _ _ JoinTyped) sp =  ice "reader" sp "'{w}' was left by a level under the least"
+      left over (Operator w _ _ JoinPrefix _) sp =  error at ErrSyntax sp "" "'{w}' stands after an operand, but it is written before its operand: join the two with an operator, or write parentheses"
+      left over (Operator w _ _ JoinPipe _) sp =  ice "reader" sp "the pipe '{w}' is cut before the operators are joined"
+      left over (Operator w _ _ JoinLeft _) sp =  ice "reader" sp "'{w}' was left by a level under the least"
+      left over (Operator w _ _ JoinRight _) sp =  ice "reader" sp "'{w}' was left by a level under the least"
+      left over (Operator w _ _ JoinNone _) sp =  ice "reader" sp "'{w}' was left by a level under the least"
+      left over (Operator w _ _ JoinTyped _) sp =  ice "reader" sp "'{w}' was left by a level under the least"
 
 -- The empty place at the end of a row.
 fn :: end of row Span => Span

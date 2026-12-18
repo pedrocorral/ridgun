@@ -1,0 +1,35 @@
+-- @tests TS-COMP-069
+-- aspect: result, context, targets
+-- case: a function value given fewer arguments than its type has is a function of the rest, kept and applied later; given more, it is applied to as many as its type takes and its result to the rest; a type with no parameter is applied to unit; the values are the same on every target
+-- source: design 07 stage 9 (a function value is given as many arguments as its type has), FR-COMP-047
+-- expect-output:
+--   16
+--   [12, 13, 14]
+--   7
+--   9
+--   42
+
+fn :: adder Int => (Int Int => Int)
+      adder k =  (a b => a + b + k)
+
+fn :: each with [Int] (Int => Int) => [Int]
+      each with [] f =  []
+      each with (x:rest) f =  [f x] :: (each with rest f)
+
+fn :: maker => (Int => (Int => Int))
+      maker =  (x => (y => x + y))
+
+fn :: later => (=> Int)
+      later =  (=> 42)
+
+fn :: main => ()
+      main =
+        f = adder 1
+        g = f 10
+        echo (g 5)
+        echo (each with [1, 2, 3] (f 10))
+        h = maker
+        echo (h 3 4)
+        echo (h 4 5)
+        l = later
+        echo (l ())

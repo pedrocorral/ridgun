@@ -93,9 +93,9 @@ fn :: main => ()
         echo (count down 10 0)
 PYEND
 shows "a small call is opened, and the choice and the part of a value built in view are known" "$tmp/open.ridgun" \
-  '^fn main \(\) unit = .*let i[0-9]+\.n[0-9]+: real = prim[0-9]+ \[2\.0 2\.0\]' '!call area' '!^fn area ' '!^fn twice '
+  '^fn main \(\) unit = .*let i[0-9]+\.n[0-9]+: counted = prim[0-9]+ \[2\.0 2\.0\]' '!call area' '!^fn area ' '!^fn twice '
 shows "a part kept gets one more holder, a value is let go after its last use" "$tmp/open.ridgun" \
-  'let l0\.0: counted = part 0 l0; let l0\.1: counted = part 1 l0; let _: unit = inc l0\.0; let n[0-9]+: counted = list \[l0\.0\]' \
+  'let l0\.0: counted = part 0 list l0; let l0\.1: counted = part 1 list l0; let _: unit = inc l0\.0; let n[0-9]+: counted = list \[l0\.0\]' \
   'let n[0-9]+: int = prim[0-9]+ \[n2\]; let _: unit = dec n2;'
 shows "a function that calls itself last and makes a counted state anew is an entry and a round" "$tmp/open.ridgun" \
   '^fn grown _ _ \(l0: counted l1: int\) counted = .*tail grown _ _/round \[n[0-9]+ n[0-9]+\]\)\)$' \

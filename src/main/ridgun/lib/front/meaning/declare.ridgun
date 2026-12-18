@@ -396,7 +396,7 @@ fn :: builtin rows => Rows
         r2 = (builtin typedefs) fold (q d => builtin typedef q d) r1
         r3 = builtin type row ((undeclared runtime types) fold (q n => builtin type row q n []) r2) list type word []
         r4 = (prim ctor rows) fold (q c => builtin prim ctor q c) ((undeclared ctors) fold (q d => undeclared ctor q d) r3)
-        r5 = registry operators operators (list len (builtin fn rows)) (registry fns (builtin fn rows) 0 r4)
+        r5 = registry operators (called operators) (operators base) (registry fns (builtin fn rows) 0 r4)
         rests = (list len (builtin fn rows)) + (list len operators)
         r6 = registry rests (rest fn rows) rests r5
         worlds = rests + (list len (rest fn rows))
@@ -453,8 +453,8 @@ fn :: undeclared ctor Rows RTypeDef => Rows
         | Nothing => rows said r (ice "declare" nowhere "the registry has no row of the type '{name}'")
 
 -- `True` and `False`: constructors of the primitive type `Bool`.
-fn :: builtin prim ctor Rows (String, Int) => Rows
-      builtin prim ctor r (c, _) =  (decl keyed r (declared key "t" (Sym 0) [Word "Bool"])) ->
+fn :: builtin prim ctor Rows PrimCtor => Rows
+      builtin prim ctor r (PrimCtor c _) =  (decl keyed r (declared key "t" (Sym 0) [Word "Bool"])) ->
         | Some t => add decl r (Decl IsCtor [Word c] (Sym 0) (OwnerSym t) BodySource (no attrs) nowhere (WrittenRow c) (rows_section r))
         | Nothing => rows said r (ice "declare" nowhere "the registry has no row of the type Bool")
 
@@ -484,15 +484,13 @@ fn :: registry operators [Operator] Int Rows => Rows
         | Some slots => registry operators os (k + 1) (registry fn row r k (op_spelling o) slots)
         | Nothing => registry operators os k r
 
--- The template of an operator: its word between two holes, or before its one hole when it stands
--- before its operand (`not _`). The pipe and `as` are forms of the language, not calls, and have none.
+-- The template of an operator that is a call: its word between two holes, or before its one hole
+-- when it stands before its operand (`not _`); none for a form of the language (`is call`).
 fn :: operator slots Operator => Maybe [Slot]
-      operator slots (Operator w _ _ JoinLeft) =  Some [Hole, Word w, Hole]
-      operator slots (Operator w _ _ JoinRight) =  Some [Hole, Word w, Hole]
-      operator slots (Operator w _ _ JoinNone) =  Some [Hole, Word w, Hole]
-      operator slots (Operator w _ _ JoinPrefix) =  Some [Word w, Hole]
-      operator slots (Operator _ _ _ JoinPipe) =  Nothing
-      operator slots (Operator _ _ _ JoinTyped) =  Nothing
+      operator slots o =
+        | not (is call (op_join o)) => Nothing
+        | op_join o == JoinPrefix => Some [Word (op_spelling o), Hole]
+        | otherwise => Some [Hole, Word (op_spelling o), Hole]
 
 -- Whether a template is an operator's: one word, the spelling of an operator, placed as the template
 -- of that operator places it. The built-in `_ + _` is, and so is an overload `op :: Vec + Vec`;
