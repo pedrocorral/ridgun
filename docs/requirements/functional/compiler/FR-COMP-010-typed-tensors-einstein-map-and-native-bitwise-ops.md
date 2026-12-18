@@ -59,12 +59,6 @@ checked on the installed compiler (1.1.68) and agrees with FR-COMP-011.
      is a new tensor that holds the result of `f` for each row or column. `m` does not change.
    - `map f in m_(i,)` and `map f in m_(,j)` do the same, and the result of `f` is written back
      into `m`.
-   - **`m_(i,)` is one row, a tensor of one dimension, everywhere** (and `m_(,j)` one column). As
-     the collection of a map it is each row in turn: the map gives `i` its values. Outside a map
-     it is the read of point 2, and `i` is a number of the scope: `r = m_(i,)` is row `i`. A
-     letter that names no value of the scope is written only as the collection of a map. No value
-     is a tensor whose elements are tensors.
-   - `map f in` gives `m`, the tensor it wrote.
    - The map that gives a new tensor is the `map` of a list (FR-COMP-014 point 1): the collection
      comes first. `m_ij map f`, `m_ij -> map f` and `map m_ij f` are one call.
    - `||map` in each of these forms does the same on several threads (FR-COMP-001).
@@ -108,6 +102,3 @@ checked on the installed compiler (1.1.68) and agrees with FR-COMP-011.
   (FR-COMP-014, History). Since 1.1.32 those words read as `map (f m_ij)`, and no case wrote the
   form. It is written `m_ij map f`, as the map of a list, and it gives a new tensor. The forms with
   `in`, which write into the tensor itself, are as they were.
-- 2026-12-18 (the owner's decision; ASSUMPTIONS A152): point 3 did not say what `m_(i,)` is outside
-  a map. It is one row, a tensor of one dimension, as in point 2. The new line of the compiler had
-  made it a tensor whose elements are the rows; that is withdrawn.
