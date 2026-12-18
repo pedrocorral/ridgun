@@ -91,12 +91,15 @@ checked on the installed compiler (1.1.68) and agrees with FR-COMP-011.
    - **Every operator that goes along a collection reads a subscript so**, not `map` alone:
      `filter`, `fold` and the forms on several threads (FR-COMP-014 point 1).
      `m_(, arg) fold f init` goes along the rows, and `f` takes the result so far and a row.
-   - **Open, set aside by the owner on 2026-12-18: what `filter` gives over a subscript.** A map
-     gives one result for each step, so it keeps the shape; a fold gives one value. A filter
-     takes steps away, and what is left may have no shape of rows and columns: of a matrix of
-     3 by 3, `m_(,) filter (x => x > 5)` may leave four elements. With whole rows
-     (`m_(, arg) filter p`) what is left is a matrix of fewer rows. Until the owner decides,
-     `filter` over a subscript is not built.
+   - **`filter` over a subscript gives a ragged tensor.** A ragged tensor is dense, has the same
+     number of dimensions everywhere, and its size along a dimension may differ from one
+     position to the next. Of a matrix of 3 by 3, `m_(,) filter (x => x > 5)` gives a tensor of
+     two dimensions and three rows, of lengths 1, 2 and 1. An element keeps its order in its
+     row, not its column. A map gives one result for each step, so it keeps the shape, and a
+     fold gives one value: only a filter takes steps away.
+   - **Open:** the ragged tensor as a type has no requirement yet: how it is written, and what
+     reads, writes and operators take it. Until it has one, `filter` over a subscript is not
+     built.
    - Without `in place` the result is a **new tensor** of the results, and `m` does not change.
    - `in place` after the function writes the results into `m` itself: `m_(,) map f in place`,
      `m_(, arg) map f in place`, `m_ij map f in place`. Its value is `m`, the whole tensor, so
@@ -168,3 +171,5 @@ checked on the installed compiler (1.1.68) and agrees with FR-COMP-011.
 - 2026-12-18 (the owner's decisions): `arg` outside the collection of an operator that goes along
   it, and a map with nothing to go along, do not build; every operator that goes along a
   collection reads a subscript as `map` does.
+- 2026-12-18 (the owner's decision): what a filter over a subscript gives is a ragged tensor,
+  named so in point 3. The type itself is still to be written.
