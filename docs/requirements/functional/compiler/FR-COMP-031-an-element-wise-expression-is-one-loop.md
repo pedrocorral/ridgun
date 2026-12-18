@@ -4,7 +4,7 @@ title: An element-wise expression on tensors is one loop over machine words
 status: implemented
 priority: must
 created: 2026-11-19
-updated: 2026-12-13
+updated: 2026-12-18
 depends_on: [FR-COMP-020, FR-COMP-022, FR-COMP-030]
 related: [ADR-0013, ADR-0020]
 verified_by: [TS-COMP-031]
@@ -17,8 +17,9 @@ verified_by: [TS-COMP-031]
    `+ - * / %`, `and or xor`, `shl shr rotl rotr`, `mulhi clmul clmulhi`, with any depth and
    parentheses: `((a_i + b_i) xor d_i) rotl 16`. Its value is a new tensor with the operators
    applied to each element.
-2. **Subscripts.** One letter is enough for a tensor of one dimension (`a_i`; the letters are
-   `i j k l`). Every tensor read has the subscripts of the result, its first ones or its last ones:
+2. **Subscripts.** One letter is enough for a tensor of one dimension (`a_i`; any letter is a
+   subscript letter). Every tensor read has the subscripts of the result, its first ones or its
+   last ones:
    `a_ij + b_j` uses `b` along the first dimension, `a_ij * c_i` uses `c` along the last. Other
    combinations keep the older form of two tensors (`a_ij + b_ji`).
 3. **Element types.** All the tensors of one expression have the same element type. It gives the
@@ -300,3 +301,5 @@ columns, images, hashes and counting.
 - 1.1.68.138: a left side with two to four subscripts (`m_ij = e`) takes the rule of point 16 as one
   subscript does: before, the old reader bound the base again, so a second name kept the old
   elements (FINDINGS E211; `tests/cases/tensors/a_write_of_every_element_of_a_matrix_is_seen_by_every_holder.ridgun`).
+- 2026-12-18: point 2 said the letters are `i j k l`. Any letter is a subscript letter (the
+  owner, 2026-12-17), and the compiler reads any.
