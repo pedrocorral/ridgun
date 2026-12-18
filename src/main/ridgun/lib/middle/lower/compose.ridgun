@@ -1,0 +1,59 @@
+-- ============================================================
+-- src/main/ridgun/lib/middle/lower/compose.ridgun
+-- Stage 7 (02, 06): T to M. Each function of T and each lambda inside it is one unit of M; the
+-- lowering of a unit reads the rows, the signatures, the constructors of each type and how each
+-- type is held, never another unit.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: compose
+
+import common.id
+import common.span
+import common.compose
+import front.meaning.types
+import front.meaning.symbols
+import front.meaning.declare
+import front.meaning.sigs
+import front.check.typed
+import front.check.matrix
+import front.check.compose
+import middle.lower.mir
+import middle.lower.lowering
+
+fn :: lower program Rows Signed [TFn] => [MFn]
+      lower program r sd fs =
+        cat = catalog of r sd
+        records = record layouts r sd
+        ws = words of r
+        fs fold (acc f => acc :: ((units of f (is idem r f) (variant places r f)) map (u => lower unit r sd cat records ws f u)) :: (idem wrappers ws f (is idem r f))) []
+
+-- An `idem` function has its wrapper beside its code (FR-COMP-035).
+fn :: idem wrappers Words TFn Bool => [MFn]
+      idem wrappers ws f True =  [idem wrapper ws f]
+      idem wrappers _ _ False =  []
+
+-- The places of the clauses of the variants of an `arch` function, in the order written.
+fn :: variant places Rows TFn => [Span]
+      variant places r f =  (decl at r (tfn_sym f)) ->
+        | Some d => (attr_variants (decl_attrs d)) map (v => variant_at v)
+        | Nothing => []
+
+fn :: is idem Rows TFn => Bool
+      is idem r f =  (decl at r (tfn_sym f)) ->
+        | Some d => attr_idem (decl_attrs d)
+        | Nothing => False
+
+-- How M holds the values of each type (07, `repr`): the types whose values are one word, and the
+-- types an element of a tensor may have, each with its width and sign. Every other value is
+-- counted.
+fn :: words of Rows => Words
+      words of r =
+        held = [("Int", WordInt), ("Char", WordInt), ("Real", WordReal), ("Bool", WordBool)] fold (acc wh => word row r acc wh) [(TTuple [], WordUnit)]
+        elems = [("Int", ElemWord 8 True), ("Char", ElemWord 8 True), ("Bool", ElemWord 1 False), ("Real", ElemReal), ("U8", ElemWord 1 False), ("U16", ElemWord 2 False), ("U32", ElemWord 4 False), ("U64", ElemWord 8 False), ("I8", ElemWord 1 True), ("I16", ElemWord 2 True), ("I32", ElemWord 4 True), ("I64", ElemWord 8 True), ("Usize", ElemWord 8 False)] fold (acc we => word row r acc we) []
+        Words held elems
+
+fn :: word row Rows [(Type, A)] (String, A) => [(Type, A)]
+      word row r acc (w, h) =  (prim of r w) ->
+        | Some t => acc :: [(t, h)]
+        | Nothing => acc

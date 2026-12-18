@@ -783,6 +783,13 @@ fn :: scope wraps ScopeKind => Maybe (String, String)
       scope wraps ScopeTimeout =  Nothing
       scope wraps ScopeRegion =  Some ("Ok", "QuotaExceeded")
 
+-- The calls of the runtime around the body of a quota: the one that enters it with the setting,
+-- and the one that leaves it with the setting and the body's value and gives the quota's value
+-- (06, `Scope`: enter, the body bound, leave).
+fn :: scope calls ScopeKind => String String
+      scope calls ScopeTimeout =  ("context_enter", "context_exit")
+      scope calls ScopeRegion =  ("region_enter", "region_exit")
+
 -- The kind a word names, nothing for a word that names none.
 fn :: scope kind of String => Maybe ScopeKind
       scope kind of w =  ((scope kinds) filter (k => (scope kind word k) == w)) ->
@@ -1215,9 +1222,11 @@ fn :: group runtime call rows => [RRuntimeCall]
       group runtime call rows =  [RuntimeCall "packed_row_get" 155, RuntimeCall "packed_row_put" 156, RuntimeCall "group_as_wide" 161, RuntimeCall "group_pick_wide" 162, RuntimeCall "group_pick_two_wide" 163, RuntimeCall "rows_get" 164, RuntimeCall "rows_put" 165, RuntimeCall "fuse_apart" 166, RuntimeCall "fuse_write_apart" 167]
 
 -- Texts, contexts, the cache of `idem` functions, `sys call` with buffers, the update of a field, and
--- `a + b` of texts written in place (the runtime's `append`).
+-- `a + b` of texts written in place (the runtime's `append`), the entering and leaving of a region,
+-- and the `||` lines of one group run at once (`run_together`, given a closure for each line, gives the
+-- tuple of their results).
 fn :: other runtime call rows => [RRuntimeCall]
-      other runtime call rows =  [RuntimeCall "str_char_at_fast" 91, RuntimeCall "context_enter" 84, RuntimeCall "context_exit" 85, RuntimeCall "idem_get" 158, RuntimeCall "idem_put" 159, RuntimeCall "idem_take" 160, RuntimeCall "sys_call_buffers" 116, RuntimeCall "field_put" 168, RuntimeCall "str_append" 121]
+      other runtime call rows =  [RuntimeCall "str_char_at_fast" 91, RuntimeCall "context_enter" 84, RuntimeCall "context_exit" 85, RuntimeCall "idem_get" 158, RuntimeCall "idem_put" 159, RuntimeCall "idem_take" 160, RuntimeCall "sys_call_buffers" 116, RuntimeCall "field_put" 168, RuntimeCall "str_append" 121, RuntimeCall "region_enter" 181, RuntimeCall "region_exit" 182, RuntimeCall "run_together" 183]
 
 fn :: runtime call map of [RRuntimeCall] (KeyMap String Int) => KeyMap String Int
       runtime call map of [] acc =  acc

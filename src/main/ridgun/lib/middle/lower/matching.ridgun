@@ -1,0 +1,156 @@
+-- ============================================================
+-- src/main/ridgun/lib/middle/lower/matching.ridgun
+-- The decision tree of a choice (06, 13 §5; Maranget 2008), and the locals each arm binds. The tree
+-- is built over the rows of `matrix`, the functions cover reads too, so the lowering and the cover
+-- check cannot disagree on what a pattern matches. A local is the value at its path from the value
+-- matched: the part j of a value is read where the tree tests the head that has it, so every local
+-- an arm binds is read on the way to that arm.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: matching
+
+import common.id
+import common.span
+import common.compose
+import front.meaning.types
+import front.meaning.core
+import front.check.typed
+import front.check.matrix
+import front.check.cover
+import middle.lower.mir
+
+-- One pattern over several values is the pattern of the tuple of those values (as cover reads it).
+fn :: names the values TArm => Bool
+      names the values a =  (tarm_pats a) ->
+        | (p:[]) => whole pattern p
+        | otherwise => False
+
+fn :: whole pattern TPat => Bool
+      whole pattern p =  (tp_is p) ->
+        | TPBind _ => True
+        | TPAs _ _ => True
+        | otherwise => False
+
+-- ── The locals an arm binds ──
+fn :: arm bindings Catalog Int [MAtom] TArm => [(Int, MAtom)]
+      arm bindings cat n atoms a =
+        pats = (of columns (list len atoms) (tarm_pats a)) map (p => plain pat cat p)
+        whole = (names the values a) ->
+          | True and (list len atoms) > 1 => (tarm_pats a) fold (acc p => acc :: (whole binds p (Var (OfValues n)))) []
+          | otherwise => []
+        whole :: ((int range 0 (list len atoms) []) fold (acc j => acc :: (pattern binds (list nth or pats j (TPat (Span (File 0) 0 0) TError TPWild)) (list nth or atoms j NoValue))) [])
+
+-- The name a pattern over several values gives to all of them.
+fn :: whole binds TPat MAtom => [(Int, MAtom)]
+      whole binds p a =  (tp_is p) ->
+        | TPBind (Local l) => [(l, a)]
+        | TPAs (Local l) _ => [(l, a)]
+        | otherwise => []
+
+fn :: pattern binds TPat MAtom => [(Int, MAtom)]
+      pattern binds p a =  (tp_is p) ->
+        | TPBind (Local l) => [(l, a)]
+        | TPAs (Local l) q => [(l, a)] :: (pattern binds q a)
+        | TPCtor _ _ ps => parts binds ps a
+        | TPTuple ps => parts binds ps a
+        | TPCons h t => parts binds [h, t] a
+        | TPTensor _ ps => parts binds ps a
+        | TPWild => []
+        | TPLit _ => []
+        | TPEmpty => []
+        | TPError => []
+
+fn :: parts binds [TPat] MAtom => [(Int, MAtom)]
+      parts binds ps a =  (int range 0 (list len ps) []) fold (acc j => acc :: (pattern binds (list nth or ps j (TPat (Span (File 0) 0 0) TError TPWild)) (part atom a j))) []
+
+-- The part j of the value in an atom, as the place it is read into.
+fn :: part atom MAtom Int => MAtom
+      part atom (Var p) j =  Var (OfPart p j)
+      part atom a _ =  a
+
+-- ── The decision tree (Maranget 2008) ──
+-- The column tested is one the first row tests: the leftmost that every row tests, else the
+-- leftmost. A tuple has its parts read with no test; any other heads are one case each, with the
+-- rows that do not test the column for the values no head names.
+type Decision = Leaf Int | Guard Int Decision | Test MAtom [(MTest, [Type], Decision)] (Maybe Decision) | Expand MAtom [Type] Decision | NoArm
+
+fn :: decision of Catalog [Row] [MAtom] => Decision
+      decision of _ [] _ =  NoArm
+      decision of cat (first:rest) cols =
+        | row of names first => row reached cat first rest cols
+        | otherwise =>
+          c = chosen column first ([first] :: rest)
+          column test cat (([first] :: rest) map (r => column first r c)) (moved first cols c)
+
+fn :: chosen column Row [Row] => Int
+      chosen column first rows =
+        tested = (int range 0 (list len (row_pats first)) []) filter (c => tests at first c)
+        (tested filter (c => not (list any rows (r => not (tests at r c))))) ->
+          | (c:_) => c
+          | [] => list nth or tested 0 0
+
+fn :: tests at Row Int => Bool
+      tests at r c =  head of (list nth or (row_pats r) c (TPat (Span (File 0) 0 0) TError TPWild)) != Nothing
+
+-- A row with its column c first: the matrix functions test the first column.
+fn :: column first Row Int => Row
+      column first r c =  r with row_pats = moved first (row_pats r) c
+
+fn :: moved first [A] Int => [A]
+      moved first xs c =  (list drop (list take xs (c + 1)) c) :: (list take xs c) :: (list drop xs (c + 1))
+
+fn :: row of names Row => Bool
+      row of names r =  not (list any (row_pats r) (p => head of p != Nothing))
+
+-- A row of names only is reached: its arm, or, when the arm has a condition, the arm when it holds
+-- and the rows below when it does not.
+fn :: row reached Catalog Row [Row] [MAtom] => Decision
+      row reached cat r rest cols =
+        | row_cond r => Guard (row_arm r) (decision of cat rest cols)
+        | otherwise => Leaf (row_arm r)
+
+fn :: column test Catalog [Row] [MAtom] => Decision
+      column test cat rows cols =
+        a = list nth or cols 0 NoValue
+        rest = list drop cols 1
+        heads = column heads rows
+        (heads filter (h => head test h == Nothing)) ->
+          | (h:_) => Expand a (part types h rows) (decision of cat (specialise h rows) ((atoms of parts a (arity of h)) :: rest))
+          | [] and heads == [] => decision of cat (default rows rows) rest
+          | [] => Test a (heads fold (acc h => head case cat rows a rest acc h) []) (default of cat rows rest heads)
+
+fn :: head case Catalog [Row] MAtom [MAtom] [(MTest, [Type], Decision)] matrix.Head => [(MTest, [Type], Decision)]
+      head case cat rows a rest acc h =  (head test h) ->
+        | Some t => acc :: [(t, part types h rows, decision of cat (specialise h rows) ((atoms of parts a (arity of h)) :: rest))]
+        | Nothing => acc
+
+fn :: atoms of parts MAtom Int => [MAtom]
+      atoms of parts a k =  (int range 0 k []) map (j => part atom a j)
+
+-- What M tests for a head; a tuple is tested by nothing.
+fn :: head test matrix.Head => Maybe MTest
+      head test (HeadCtor s _) =  Some (OnCtor s)
+      head test (HeadLit l) =  Some (literal test l)
+      head test HeadCons =  Some (OnEmpty False)
+      head test HeadEmpty =  Some (OnEmpty True)
+      head test (HeadRank r) =  Some (OnRank r)
+      head test (HeadTuple _) =  Nothing
+
+fn :: literal test Literal => MTest
+      literal test (LitInt k) =  OnInt k
+      literal test (LitReal r) =  OnReal r
+      literal test (LitRaw r) =  OnRaw r
+      literal test (LitText t) =  OnText t
+
+-- The rows that do not test the column, for the values no head names; none when the heads are every
+-- value of the column's type.
+fn :: default of Catalog [Row] [MAtom] [matrix.Head] => Maybe Decision
+      default of cat rows rest heads =  (universe cat (tested type rows)) ->
+        | Closed all and not (list any all (h => not (list contains heads h))) => Nothing
+        | otherwise => Some (decision of cat (default rows rows) rest)
+
+fn :: tested type [Row] => Type
+      tested type rows =  (rows) ->
+        | ((Row (p:_) _ _):_) => tp_ty p
+        | otherwise => TError

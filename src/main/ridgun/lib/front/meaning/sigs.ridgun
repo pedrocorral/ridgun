@@ -105,8 +105,27 @@ fn :: is named owner Owner => Bool
 -- variants has no constructor of a record, and its added fields change none.
 fn :: record expanded Rows (Int, [Sym]) Signed => Out Signed
       record expanded r (t, added) sd =  (record ctor of r (Sym t) (t + 1), type of row r (Sym t)) ->
-        | (Some (k, d, fs), Some ty) => record typed k d (Belongs (Sym t) ty) (fs :: (list reverse added)) sd
+        | (Some (k, d, fs), Some ty) => record typed k d (Belongs (Sym t) ty) (fields in order fs added) sd
         | otherwise => plain sd
+
+-- The fields of a record in order: those of its declaration, then those each expansion added, in
+-- the order of the rows (`added` holds them the last first). The one home of that order: 3d signs
+-- the constructor by it, and `record layouts` gives it to the stages after.
+fn :: fields in order [Sym] [Sym] => [Sym]
+      fields in order own added =  own :: (list reverse added)
+
+-- Each record type, by its number, with its constructor and its fields in order.
+fn :: record layouts Rows Signed => KeyMap Int (Sym, [Sym])
+      record layouts r sd =
+        added = added fields r sd 0 MapEmpty
+        (int range 0 (rows_next r) []) fold (acc k => record layout r added acc k) MapEmpty
+
+fn :: record layout Rows (KeyMap Int [Sym]) (KeyMap Int (Sym, [Sym])) Int => KeyMap Int (Sym, [Sym])
+      record layout r added acc k =  (decl at r (Sym k)) ->
+        | Some d => (decl_kind d, decl_owner d, decl_written d) ->
+          | (IsCtor, OwnerSym (Sym t), WrittenRecord fs) => key map put acc t (Sym k, fields in order fs (syms or none (key map find added t)))
+          | otherwise => acc
+        | Nothing => acc
 
 -- The row of the constructor of record t, after the rows of its fields, with the fields it writes.
 fn :: record ctor of Rows Sym Int => Maybe (Int, Decl, [Sym])

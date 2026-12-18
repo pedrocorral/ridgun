@@ -43,6 +43,8 @@
 #      programs, every case that wants a build error getting its first wanted line from stage 6,
 #      every case that builds said nothing of, and the growth of a program of many functions
 #      (FINDINGS E289).
+#  14. the lowering of stage 7 (run-lowering.sh): the M of small programs, every case that builds
+#      lowered with no fault of M, and the growth of a program of many choices (FINDINGS E296).
 # It writes one line for each in <work folder>/gate.txt and ends with GATE-PASS or GATE-FAIL.
 # Exit status 0 only with GATE-PASS. The gate installs nothing: after GATE-PASS, copy k2 and stable of
 # that folder to bin/ridgunc and bin/stable and commit them (`git add -f`: bin/ is in .gitignore, the
@@ -114,7 +116,7 @@ for g in struct infer fuse-module fuse-levels hasenv check-aspects threads drive
   RIDGUNC=$V/k2 STABLE=$V/stable timeout 900 sh "tests/runtime/run-$g.sh" > "$V/$g.txt" 2>&1
   rc=$?; echo "$g rc $rc : $(tail -1 "$V/$g.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 done
-for g in reader types checks; do
+for g in reader types checks lowering; do
   RIDGUNC=$V/k2 timeout 3600 sh "tests/runtime/run-$g.sh" > "$V/$g.txt" 2>&1
   rc=$?; echo "$g rc $rc : $(tail -1 "$V/$g.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 done
