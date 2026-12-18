@@ -71,8 +71,8 @@ checked on the installed compiler (1.1.68) and agrees with FR-COMP-011.
        `m_(arg,) map f` goes along the columns, and `f` takes a column.
      - `t_(, arg, arg,) map f`, with `t` of four dimensions, goes along the first and the fourth,
        and `f` takes the matrix of the second and the third.
-     - `arg` stands before what the place selects: `m_(, arg a..b) map f` gives `f` each row
-       from `a` to `b` of its elements. `arg` alone is `arg ..`.
+     - `arg` stands before what the place selects: `m_(, arg a..b) map f` goes along the rows,
+       and `f` takes the elements from `a` to `b` of each row. `arg` alone is `arg ..`.
      - `arg` is written in the collection of a map.
    - A row whole to a function needs no map: `f m_(3,)`.
    - Without `in place` the result is a **new tensor** of the results, and `m` does not change.
