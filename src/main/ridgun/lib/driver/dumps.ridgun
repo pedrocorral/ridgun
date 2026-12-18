@@ -36,6 +36,10 @@ import front.check.compose
 import front.check.marks
 import middle.lower.mir
 import middle.lower.compose
+import front.check.matrix
+import middle.opt.callgraph
+import middle.opt.compose
+import middle.opt.rounds
 
 -- What a dump gives: the files it read, by number from `dumped_from` (each its path and its text,
 -- for the places of the diagnostics), and the text printed with the diagnostics.
@@ -43,7 +47,7 @@ type Dumped = dumped_from: Int, dumped_files: [(String, String)], dumped_out: Ou
 
 -- The stages that have a dump: its number, and the reading and printing of one file.
 fn :: stage dumps => [(String, (RgWorld String String => Dumped))]
-      stage dumps =  [("2", (w path src => surface dump path src)), ("3b", (w path src => rows dump w path src)), ("3c", (w path src => scopes dump w path src)), ("3d", (w path src => signatures dump w path src)), ("4", (w path src => functions dump w path src)), ("5", (w path src => types dump w path src)), ("6", (w path src => checks dump w path src (_ _ _ _ _ => []))), ("6s", (w path src => checks dump w path src (r texts files facts ts => writing checks r texts files facts ts))), ("7", (w path src => lowered dump w path src))]
+      stage dumps =  [("2", (w path src => surface dump path src)), ("3b", (w path src => rows dump w path src)), ("3c", (w path src => scopes dump w path src)), ("3d", (w path src => signatures dump w path src)), ("4", (w path src => functions dump w path src)), ("5", (w path src => types dump w path src)), ("6", (w path src => checks dump w path src (_ _ _ _ _ => []))), ("6s", (w path src => checks dump w path src (r texts files facts ts => writing checks r texts files facts ts))), ("7", (w path src => lowered dump w path src)), ("8", (w path src => optimised dump w path src))]
 
 -- Stage 2: S of the entry, file 1, each node with its place, then the places of the comments.
 fn :: surface dump String String => Dumped
@@ -143,6 +147,17 @@ fn :: checks dump RgWorld String String (Rows (KeyMap Int String) [Loaded] Facts
 
 -- Stage 7: M, each unit of the program in its normal form, after the diagnostics of the stages
 -- before, with the faults the verifier of M finds.
+-- Stage 8: M as stage 8 gives it, with the holders of every value, from the roots of the entry;
+-- then a line for each function that calls itself: what a round pays (`round costs`).
+fn :: optimised dump RgWorld String String => Dumped
+      optimised dump w path src =
+        tl = front line w path src
+        said = check program (fl_rows tl) (fl_signed tl) (fl_texts tl) (fl_fns tl)
+        cat = catalog of (fl_rows tl) (fl_signed tl)
+        p = optimise (program of (lower program (fl_rows tl) (fl_signed tl) (fl_fns tl)) (entry roots (fl_rows tl))) (s => ctor parts cat s)
+        named = (x => row name (fl_rows tl) x)
+        Dumped 0 (front sources tl) (faults ((fl_diags tl) :: (diags said) :: (optimised faults p named)) (str join (((fns of p) map (u => printed m named u)) :: ((round costs p) map (rc => round line named rc))) (char from code 10)))
+
 fn :: lowered dump RgWorld String String => Dumped
       lowered dump w path src =
         tl = front line w path src

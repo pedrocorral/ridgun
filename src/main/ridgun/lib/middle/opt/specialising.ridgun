@@ -1,0 +1,285 @@
+-- ============================================================
+-- src/main/ridgun/lib/middle/opt/specialising.ridgun
+-- `specialise` (16 R7): a function given a known function gets a copy for it. A parameter is a
+-- slot that may be copied for when the function only applies it or hands it on unchanged to a slot
+-- of the same kind of a function of its own symbol (itself, a lambda it builds, its code), and no
+-- function of that symbol gives the slot another value (it is `same`); the slots are the greatest
+-- such set, a fixed point that only loses rows. A call, or a function value
+-- built, that gives such a slot a function value built in view goes to the copy for the pair
+-- (function, value): in the copy the slot is the function value built again from what it took from
+-- around it, which are parameters, so the identities of M make its uses direct calls. One copy for
+-- each pair, shared by every call; the slots of one symbol are finite, so the copies are.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: specialising
+
+import common.id
+import common.map
+import common.compose
+import middle.lower.mir
+import middle.opt.callgraph
+
+-- How a variable is read: as the function of an application, as the argument of a slot (a
+-- parameter of a function, called or built as a value), or otherwise.
+type ParamUse = AppliedHere | HandedTo MName Int | ReadElse
+
+-- For each function, by its number, whether each parameter is a slot that may be copied for.
+type Slots = Slots (KeyMap Int [Bool])
+
+-- A copy asked for: the function, the slot, the function value given and how many values it took.
+type CopyAsk = ask_callee: MName, ask_slot: Int, ask_value: MName, ask_taken: Int
+
+-- What the walk of a function finds: its body with each known site sent to its copy, and the
+-- copies those sites ask for.
+type Sent = sent_body: MBody, sent_asks: [CopyAsk]
+
+fn :: specialised program MProgram => MProgram
+      specialised program p =
+        slots = applied slots p
+        sent = (int range 0 (mp_count p) []) map (k => sent at p slots k)
+        done = sent fold (q ks => body sent q ks) p
+        copies settled slots done (sent fold (acc ks => acc :: (asks of sent ks)) [])
+
+-- The function of number k with its known sites sent to their copies, and the copies they ask for.
+fn :: sent at MProgram Slots Int => (Int, Maybe (MFn, Sent))
+      sent at p slots k =  (fn at p k) ->
+        | Some f => (k, Some (f, sites sent p slots f))
+        | Nothing => (k, Nothing)
+
+fn :: body sent MProgram (Int, Maybe (MFn, Sent)) => MProgram
+      body sent q (k, Some (f, s)) =  body replaced q k (f with mfn_body = sent_body s)
+      body sent q (_, Nothing) =  q
+
+fn :: asks of sent (Int, Maybe (MFn, Sent)) => [CopyAsk]
+      asks of sent (_, Some (_, s)) =  sent_asks s
+      asks of sent (_, Nothing) =  []
+
+-- ── The slots ──
+fn :: applied slots MProgram => Slots
+      applied slots p =
+        uses = (int range 0 (mp_count p) []) fold (acc k => key map put acc k (param uses of p k)) MapEmpty
+        first = Slots ((key map pairs uses) fold (acc ku => key map put acc (uses key ku) ((uses row ku) map (us => first slot us))) MapEmpty)
+        start = (int range 0 (mp_count p) []) fold (acc k => (fed slots p k) fold (s mj => slot closed p s mj) acc) first
+        start until stable (s => slots kept p uses s) by (s => slots count s)
+
+fn :: uses key (Int, [[ParamUse]]) => Int
+      uses key (k, _) =  k
+
+fn :: uses row (Int, [[ParamUse]]) => [[ParamUse]]
+      uses row (_, us) =  us
+
+-- A slot to start from: read at least once, and only applied or handed on.
+fn :: first slot [ParamUse] => Bool
+      first slot us =  list len us > 0 and list every us (u => u != ReadElse)
+
+-- A slot stays when each slot it is handed to is of a function of its own symbol, whose code the
+-- run does not choose, and stays.
+fn :: slots kept MProgram (KeyMap Int [[ParamUse]]) Slots => Slots
+      slots kept p uses (Slots t) =  Slots ((key map pairs t) fold (acc kr => key map put acc (row key kr) (slot row p uses (Slots t) kr)) MapEmpty)
+
+fn :: row key (Int, [Bool]) => Int
+      row key (k, _) =  k
+
+fn :: slot row MProgram (KeyMap Int [[ParamUse]]) Slots (Int, [Bool]) => [Bool]
+      slot row p uses s (k, row) =
+        us = key map get uses k []
+        (int range 0 (list len row) []) map (j => list nth or row j False and list every (list nth or us j []) (u => handed ok p s k u))
+
+fn :: handed ok MProgram Slots Int ParamUse => Bool
+      handed ok p s k u =  u ->
+        | AppliedHere => True
+        | HandedTo m j => (number of p m, fn at p k) ->
+          | (Some g, Some f) => name sym m == name sym (mfn_name f) and list len (processor variants p m) == 0 and slot open s g j
+          | otherwise => False
+        | ReadElse => False
+
+-- The slots of functions of its own symbol that a function gives a value that is none of its
+-- parameters: such a slot changes from call to call, so it is no slot to copy for.
+fn :: fed slots MProgram Int => [(MName, Int)]
+      fed slots p k =  (fn at p k) ->
+        | Some f =>
+          own = (mfn_params f) map (pt => place of held pt)
+          ((m sites (mfn_body f) (x => form uses x)) filter (au => fed from outside own (mfn_name f) au)) fold (acc au => acc :: (handed slot au)) []
+        | Nothing => []
+
+fn :: fed from outside [MPlace] MName (MPlace, ParamUse) => Bool
+      fed from outside own n (q, u) =  u ->
+        | HandedTo m _ => name sym m == name sym n and not (list any own (x => x == q))
+        | AppliedHere => False
+        | ReadElse => False
+
+fn :: handed slot (MPlace, ParamUse) => [(MName, Int)]
+      handed slot (_, HandedTo m j) =  [(m, j)]
+      handed slot _ =  []
+
+fn :: slot closed MProgram Slots (MName, Int) => Slots
+      slot closed p (Slots t) (m, j) =  (number of p m) ->
+        | Some k => Slots (key map put t k (row cleared at (key map get t k []) j 0))
+        | Nothing => Slots t
+
+fn :: row cleared at [Bool] Int Int => [Bool]
+      row cleared at [] _ _ =  []
+      row cleared at (b:bs) j i =
+        | i == j => [False] :: bs
+        | otherwise => [b] :: (row cleared at bs j (i + 1))
+
+fn :: slot open Slots Int Int => Bool
+      slot open (Slots t) k j =  list nth or (key map get t k []) j False
+
+fn :: slots count Slots => Int
+      slots count (Slots t) =  (key map pairs t) fold (acc kr => acc + (list len ((row of slots kr) filter (b => b)))) 0
+
+fn :: row of slots (Int, [Bool]) => [Bool]
+      row of slots (_, row) =  row
+
+-- The symbol a function is written under: a lambda, a variant, the code of an `idem` function and
+-- a copy are of the symbol of the function they come from.
+fn :: name sym MName => Sym
+      name sym m =  m ->
+        | OfSym s => s
+        | LambdaIn s _ => s
+        | IdemCode s => s
+        | VariantOf s _ => s
+        | ForFunction g _ _ _ => name sym g
+        | RoundOf g => name sym g
+
+-- For each parameter of function k, how it is read.
+fn :: param uses of MProgram Int => [[ParamUse]]
+      param uses of p k =  (fn at p k) ->
+        | Some f =>
+          seen = m sites (mfn_body f) (x => form uses x)
+          (mfn_params f) map (pt => uses at place seen pt)
+        | Nothing => []
+
+fn :: uses at place [(MPlace, ParamUse)] (MPlace, MType) => [ParamUse]
+      uses at place seen (q, _) =  (seen filter (au => used place au == q)) map (au => use of pair au)
+
+fn :: used place (MPlace, ParamUse) => MPlace
+      used place (q, _) =  q
+
+fn :: use of pair (MPlace, ParamUse) => ParamUse
+      use of pair (_, u) =  u
+
+fn :: form uses MBody => [(MPlace, ParamUse)]
+      form uses b =  b ->
+        | Let _ _ r _ => rhs uses r
+        | Join _ _ _ _ => []
+        | Jump _ xs => read else xs
+        | Switch a _ _ => read else [a]
+        | Ret a => read else [a]
+        | TailCall (Declared m) xs => handed uses m xs 0
+        | TailCall _ xs => read else xs
+        | Stop _ => []
+
+fn :: rhs uses MRhs => [(MPlace, ParamUse)]
+      rhs uses r =  r ->
+        | ApplyTo (Var g) xs => [(g, AppliedHere)] :: (read else xs)
+        | Call (Declared m) xs => handed uses m xs 0
+        | Closure m xs => handed uses m xs 0
+        | otherwise => read else (rhs atoms r)
+
+fn :: handed uses MName [MAtom] Int => [(MPlace, ParamUse)]
+      handed uses _ [] _ =  []
+      handed uses m ((Var q):xs) j =  [(q, HandedTo m j)] :: (handed uses m xs (j + 1))
+      handed uses m (_:xs) j =  handed uses m xs (j + 1)
+
+fn :: read else [MAtom] => [(MPlace, ParamUse)]
+      read else xs =  xs fold (acc a => acc :: (read place a)) []
+
+fn :: read place MAtom => [(MPlace, ParamUse)]
+      read place (Var q) =  [(q, ReadElse)]
+      read place _ =  []
+
+-- ── The sites ──
+-- One walk of a function with the function values built in view: a call or a value built that gives
+-- a slot one of them goes to its copy.
+fn :: sites sent MProgram Slots MFn => Sent
+      sites sent p s f =  sent walk p s MapEmpty (mfn_body f)
+
+fn :: sent walk MProgram Slots (KeyMap Int [(MPlace, (MName, [MAtom]))]) MBody => Sent
+      sent walk p s seen b =  b ->
+        | Let q t r rest =>
+          site = rhs sent p s seen r
+          after = sent walk p s (closure seen seen q (sent_rhs site)) rest
+          Sent (Let q t (sent_rhs site) (sent_body after)) ((sent_rasks site) :: (sent_asks after))
+        | Join l ps code rest =>
+          inside = sent walk p s seen code
+          after = sent walk p s seen rest
+          Sent (Join l ps (sent_body inside) (sent_body after)) ((sent_asks inside) :: (sent_asks after))
+        | Switch a cases fallback =>
+          arms = cases map (c => sent walk p s seen (mcase_body c))
+          rests = (maybe list fallback) map (x => sent walk p s seen x)
+          Sent (Switch a (sent cases cases arms) (sent other rests)) ((arms :: rests) fold (acc x => acc :: (sent_asks x)) [])
+        | TailCall (Declared m) xs => (known slot p s seen m xs 0) ->
+          | Some (ask, ys) => Sent (TailCall (Declared (asked name ask)) ys) [ask]
+          | Nothing => Sent b []
+        | TailCall _ _ => Sent b []
+        | Jump _ _ => Sent b []
+        | Ret _ => Sent b []
+        | Stop _ => Sent b []
+
+type SentRhs = sent_rhs: MRhs, sent_rasks: [CopyAsk]
+
+fn :: rhs sent MProgram Slots (KeyMap Int [(MPlace, (MName, [MAtom]))]) MRhs => SentRhs
+      rhs sent p s seen r =  r ->
+        | Call (Declared m) xs => (known slot p s seen m xs 0) ->
+          | Some (ask, ys) => SentRhs (Call (Declared (asked name ask)) ys) [ask]
+          | Nothing => SentRhs r []
+        | Closure m xs => (known slot p s seen m xs 0) ->
+          | Some (ask, ys) => SentRhs (Closure (asked name ask) ys) [ask]
+          | Nothing => SentRhs r []
+        | otherwise => SentRhs r []
+
+fn :: closure seen (KeyMap Int [(MPlace, (MName, [MAtom]))]) MPlace MRhs => KeyMap Int [(MPlace, (MName, [MAtom]))]
+      closure seen seen q (Closure m xs) =  put at place seen q (m, xs)
+      closure seen seen _ _ =  seen
+
+fn :: sent cases [MCase] [Sent] => [MCase]
+      sent cases [] _ =  []
+      sent cases ((MCase t _):cs) (x:xs) =  [MCase t (sent_body x)] :: (sent cases cs xs)
+      sent cases _ [] =  []
+
+fn :: sent other [Sent] => Maybe MBody
+      sent other (x:_) =  Some (sent_body x)
+      sent other [] =  Nothing
+
+-- The first argument that gives a slot of m a function value built in view: the copy asked for, and
+-- the arguments of the copy (what the value took from around it, in the place of the value).
+fn :: known slot MProgram Slots (KeyMap Int [(MPlace, (MName, [MAtom]))]) MName [MAtom] Int => Maybe (CopyAsk, [MAtom])
+      known slot p s seen m xs j =  (list nth or xs j NoValue, number of p m) ->
+        | (_, _) and j >= list len xs => Nothing
+        | (Var x, Some k) and slot open s k j => (found at place seen x) ->
+          | Some (v, taken) => Some (CopyAsk m j v (list len taken), (list take xs j) :: taken :: (list drop xs (j + 1)))
+          | Nothing => known slot p s seen m xs (j + 1)
+        | otherwise => known slot p s seen m xs (j + 1)
+
+fn :: asked name CopyAsk => MName
+      asked name a =  ForFunction (ask_callee a) (ask_slot a) (ask_value a) (ask_taken a)
+
+-- ── The copies ──
+-- Each copy asked for and not yet made is made; the sites in it may ask for others (a lambda it
+-- builds), which are made in turn.
+fn :: copies settled Slots MProgram [CopyAsk] => MProgram
+      copies settled _ p [] =  p
+      copies settled s p (a:rest) =  (number of p (asked name a), number of p (ask_callee a), number of p (ask_value a)) ->
+        | (Nothing, Some k, Some v) => (fn at p k, fn at p v) ->
+          | (Some g, Some f) =>
+            made = sites sent p s (copy for a g f)
+            copies settled s (with fn p ((copy for a g f) with mfn_body = sent_body made)) (rest :: (sent_asks made))
+          | otherwise => copies settled s p rest
+        | otherwise => copies settled s p rest
+
+-- The copy of g for a function value of f: the slot is replaced by the values the function value took
+-- (parameters of their own, under a site no place of g uses), and the slot is that value built again.
+fn :: copy for CopyAsk MFn MFn => MFn
+      copy for a g f =
+        z = free site (mfn_body g)
+        taken = (list take (mfn_params f) (ask_taken a)) map (pt => (Inlined z (place of held pt), type of held pt))
+        j = ask_slot a
+        slot = list nth or (mfn_params g) j (Unread, WordUnit)
+        params = (list take (mfn_params g) j) :: taken :: (list drop (mfn_params g) (j + 1))
+        MFn (asked name a) params (mfn_result g) (Let (place of held slot) (type of held slot) (Closure (ask_value a) (taken map (pt => Var (place of held pt)))) (mfn_body g))
+
+fn :: type of held (MPlace, MType) => MType
+      type of held (_, t) =  t

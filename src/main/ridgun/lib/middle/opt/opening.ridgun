@@ -1,0 +1,140 @@
+-- ============================================================
+-- src/main/ridgun/lib/middle/opt/opening.ridgun
+-- `inline` (06, 13 §4, 16 R6 and OPT-001): over the components of the graph of calls, callees
+-- first, each call of a function that is in no cycle, whose code the run does not choose, and
+-- whose body is no larger than one named number, is replaced by a copy of its body. The copy reads
+-- the atoms of the call for the parameters, has its places and labels under the number of its
+-- site, and jumps with its result to a join made at the call; at a call in the last place it stays
+-- the last act. A call is opened by its name, so a local is never taken for a function.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: opening
+
+import common.id
+import common.map
+import common.compose
+import middle.lower.mir
+import middle.opt.callgraph
+
+-- The forms a body may have and still be opened at its calls (16 OPT-001: a leaf, a tuple given
+-- back, the step of a list): the one number this pass reads.
+fn :: open bound => Int
+      open bound =  32
+
+-- What a copy reads: the number of its site, the atom given for each parameter, the join its result
+-- goes to (none at a call in the last place), and the type of that result.
+type Copy = cp_site: Int, cp_params: KeyMap Int [(MPlace, MAtom)], cp_end: Maybe Label, cp_result: MType
+
+-- What the walk of one function reads: the program with the callees opened so far and the
+-- functions that are in a cycle.
+type OpenEnv = oe_program: MProgram, oe_cyclic: KeyMap Int Bool
+
+fn :: calls opened MProgram => MProgram
+      calls opened p =  (call parts p) ->
+        | Some comps => oe_program (comps fold (acc comp => comp fold (e k => opened in e k) acc) (OpenEnv p (cyclic parts p comps)))
+        | Nothing => p
+
+-- A function is in a cycle when its component has more than one function or it calls itself.
+fn :: cyclic parts MProgram [[Int]] => KeyMap Int Bool
+      cyclic parts p comps =  comps fold (acc comp => comp fold (m k => cyclic mark p comp m k) acc) MapEmpty
+
+fn :: cyclic mark MProgram [Int] (KeyMap Int Bool) Int => KeyMap Int Bool
+      cyclic mark p comp m k =
+        | list len comp > 1 or list any (call edges p k) (j => j == k) => key map put m k True
+        | otherwise => m
+
+fn :: opened in OpenEnv Int => OpenEnv
+      opened in e k =  (fn at (oe_program e) k) ->
+        | Some f =>
+          code, _ = copies made e (mfn_body f) (free site (mfn_body f))
+          e with oe_program = body replaced (oe_program e) k (f with mfn_body = code)
+        | Nothing => e
+
+-- One walk of a body: each call that may be opened becomes its copy; `n` numbers the sites.
+fn :: copies made OpenEnv MBody Int => MBody Int
+      copies made e b n =  b ->
+        | Let q t (Call (Declared m) xs) rest => (may open e m) ->
+          | Some g =>
+            after, k = copies made e rest (n + 1)
+            (Join (CopyEnd n) [(q, t)] after (copied (site copy g n xs (Some (CopyEnd n))) (mfn_body g)), k)
+          | Nothing =>
+            after, k = copies made e rest n
+            (Let q t (Call (Declared m) xs) after, k)
+        | Let q t r rest =>
+          after, k = copies made e rest n
+          (Let q t r after, k)
+        | Join l ps code rest =>
+          inside, j = copies made e code n
+          after, k = copies made e rest j
+          (Join l ps inside after, k)
+        | Switch a cases fallback =>
+          arms, j = copies of cases e cases n
+          rests, k = copies of other e fallback j
+          (Switch a arms rests, k)
+        | TailCall (Declared m) xs => (may open e m) ->
+          | Some g => (copied (site copy g n xs Nothing) (mfn_body g), n + 1)
+          | Nothing => (b, n)
+        | TailCall _ _ => (b, n)
+        | Jump _ _ => (b, n)
+        | Ret _ => (b, n)
+        | Stop _ => (b, n)
+
+fn :: copies of cases OpenEnv [MCase] Int => [MCase] Int
+      copies of cases _ [] n =  ([], n)
+      copies of cases e (c:cs) n =
+        inside, j = copies made e (mcase_body c) n
+        rest, k = copies of cases e cs j
+        ([MCase (mcase_test c) inside] :: rest, k)
+
+fn :: copies of other OpenEnv (Maybe MBody) Int => (Maybe MBody) Int
+      copies of other e (Some x) n =
+        inside, k = copies made e x n
+        (Some inside, k)
+      copies of other _ Nothing n =  (Nothing, n)
+
+-- The function of a name, when a call of it may be opened.
+fn :: may open OpenEnv MName => Maybe MFn
+      may open e m =  (number of (oe_program e) m) ->
+        | Some k => (fn at (oe_program e) k) ->
+          | Some g and not (key map get (oe_cyclic e) k False) and list len (processor variants (oe_program e) m) == 0 and m size (mfn_body g) <= (open bound) => Some g
+          | otherwise => Nothing
+        | Nothing => Nothing
+
+fn :: site copy MFn Int [MAtom] (Maybe Label) => Copy
+      site copy g n xs ends =  Copy n (params given (mfn_params g) xs MapEmpty) ends (mfn_result g)
+
+fn :: params given [(MPlace, MType)] [MAtom] (KeyMap Int [(MPlace, MAtom)]) => KeyMap Int [(MPlace, MAtom)]
+      params given ((q, _):ps) (a:xs) m =  params given ps xs (put at place m q a)
+      params given _ _ m =  m
+
+-- The body of a function as a copy at a site.
+fn :: copied Copy MBody => MBody
+      copied c b =  b ->
+        | Let q t r rest => Let (copy place c q) t (rhs mapped r (a => copy atom c a)) (copied c rest)
+        | Join l ps code rest => Join (InlinedLabel (cp_site c) l) (ps map (pt => copy param c pt)) (copied c code) (copied c rest)
+        | Jump l xs => Jump (InlinedLabel (cp_site c) l) (xs map (a => copy atom c a))
+        | Switch a cases fallback => Switch (copy atom c a) (cases map (x => MCase (mcase_test x) (copied c (mcase_body x)))) (other kid (x => copied c x) fallback)
+        | Ret a => (cp_end c) ->
+          | Some l => Jump l [copy atom c a]
+          | Nothing => Ret (copy atom c a)
+        | TailCall k xs => (cp_end c) ->
+          | Some l => Let (Inlined (cp_site c) EndValue) (cp_result c) (Call k (xs map (a => copy atom c a))) (Jump l [Var (Inlined (cp_site c) EndValue)])
+          | Nothing => TailCall k (xs map (a => copy atom c a))
+        | Stop why => Stop why
+
+-- A place of the copy is under its site; a value nobody reads stays so.
+fn :: copy place Copy MPlace => MPlace
+      copy place c q =  q ->
+        | Unread => Unread
+        | otherwise => Inlined (cp_site c) q
+
+fn :: copy param Copy (MPlace, MType) => (MPlace, MType)
+      copy param c (q, t) =  (copy place c q, t)
+
+-- A parameter reads the atom of the call; any other variable, its place in the copy.
+fn :: copy atom Copy MAtom => MAtom
+      copy atom c (Var q) =  (found at place (cp_params c) q) ->
+        | Some a => a
+        | Nothing => Var (copy place c q)
+      copy atom _ a =  a

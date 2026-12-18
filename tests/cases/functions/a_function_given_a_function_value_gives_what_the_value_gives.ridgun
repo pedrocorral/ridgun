@@ -1,0 +1,32 @@
+-- @tests TS-COMP-070
+-- aspect: result, neighbours, targets
+-- case: a function given a function value gives what the value gives, whether the value reads a local (`x => x + k`), reads none, or is a declared function handed on with a new lambda at each step (`in order` with `tens`); stage 8 copies each such function for the value it is given (16 R7), and these values are the same on every target
+-- source: design 16 R7 and R1, FR-COMP-047
+-- expect-output:
+--   [4, 5, 6]
+--   12
+--   [1] 7
+--   [10, 20, 30]
+
+fn :: each add [Int] (Int => Int) => [Int]
+      each add [] f =  []
+      each add (x:xs) f =  [f x] :: (each add xs f)
+
+fn :: sum by [Int] (Int => Int) Int => Int
+      sum by [] f acc =  acc
+      sum by (x:xs) f acc =  sum by xs f (acc + (f x))
+
+fn :: in order [A] (A, (B => C) => C) ([B] => C) => C
+      in order [] _ rest =  rest []
+      in order (p:ps) step rest =  step p (a => in order ps step (as => rest ([a] :: as)))
+
+fn :: tens Int (Int => [Int]) => [Int]
+      tens x k =  k (x * 10)
+
+fn :: main => ()
+      main =
+        k = 3
+        echo (each add [1, 2, 3] (x => x + k))
+        echo (sum by [1, 2, 3] (x => x * 2) 0)
+        echo (each add [4] (x => x - k)) (sum by [] (x => x) 7)
+        echo (in order [1, 2, 3] (tens) (xs => xs))

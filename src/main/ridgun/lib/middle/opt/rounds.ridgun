@@ -1,0 +1,189 @@
+-- ============================================================
+-- src/main/ridgun/lib/middle/opt/rounds.ridgun
+-- `entry and round` (16 R12, FR-COMP-036): a function that calls itself only in the last place is
+-- written as two functions of one body when its recursion shape shows a gain. Callers outside call
+-- the entry; the self calls of the entry go to the round; the round calls itself. So the callers of
+-- the round are the entry and itself, and each parameter has the mode those calls give (R13): a
+-- state each round makes anew has one holder. A part that cannot change, read at the start of every
+-- round from parameters that stay the same, is read once by the entry and given to the round.
+-- `recursion shape` reads the structure of M: for each parameter, whether every self call gives it
+-- back the same, a value read or computed from it and constants alone (a counter: a part of it, or
+-- an operation of it and constants), or a value the body makes (a state).
+-- @implements FR-COMP-036
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: rounds
+
+import common.id
+import common.map
+import common.compose
+import middle.lower.mir
+import middle.opt.callgraph
+
+-- What each self call gives a parameter: the parameter itself, a value of it and constants alone,
+-- or a value the body makes.
+type ParamRole = Same | Counter | State
+
+fn :: fused program MProgram => MProgram
+      fused program p =  ((fns of p) fold (acc f => acc :: (entry and round f (recursion shape f))) []) fold (q f => with fn q f) (MProgram MapEmpty 0 MapEmpty (mp_roots p))
+
+-- For each parameter, its role in the self calls of the function.
+fn :: recursion shape MFn => [ParamRole]
+      recursion shape f =
+        calls = self calls f
+        made = (m sites (mfn_body f) (b => let made b)) fold (acc qr => put at place acc (made place qr) (made rhs qr)) MapEmpty
+        (int range 0 (list len (mfn_params f)) []) map (i => role at f made calls i)
+
+fn :: role at MFn (KeyMap Int [(MPlace, MRhs)]) [[MAtom]] Int => ParamRole
+      role at f made calls i =
+        qt = list nth or (mfn_params f) i (Unread, WordUnit)
+        q = place of held qt
+        | list every calls (xs => list nth or xs i NoValue == Var q) => Same
+        | list every calls (xs => counted from made qt (list nth or xs i NoValue)) => Counter
+        | otherwise => State
+
+fn :: let made MBody => [(MPlace, MRhs)]
+      let made (Let q _ r _) =  [(q, r)]
+      let made _ =  []
+
+fn :: made place (MPlace, MRhs) => MPlace
+      made place (q, _) =  q
+
+fn :: made rhs (MPlace, MRhs) => MRhs
+      made rhs (_, r) =  r
+
+-- A value of q and constants alone: q, a part of it, or, for a word, an operation whose operands
+-- are such values or constants. An operation on a counted value gives a new value (every result of
+-- the runtime is new): a state.
+fn :: counted from (KeyMap Int [(MPlace, MRhs)]) (MPlace, MType) MAtom => Bool
+      counted from made (q, t) a =  a ->
+        | Var v and v == q => True
+        | Var v => (found at place made v) ->
+          | Some (PartOf _ _ x) => counted from made (q, t) x
+          | Some (Prim _ xs) and t != Counted => list every xs (x => counted from made (q, t) x) and list any xs (x => not (is constant x))
+          | otherwise => False
+        | otherwise => is constant a
+
+fn :: is constant MAtom => Bool
+      is constant a =  a ->
+        | Num _ => True
+        | Fraction _ => True
+        | Text _ => True
+        | Raw _ => True
+        | NoValue => True
+        | Global _ => True
+        | Var _ => False
+
+-- The arguments of every call a function makes of itself.
+fn :: self calls MFn => [[MAtom]]
+      self calls f =  m sites (mfn_body f) (b => self call at (mfn_name f) b)
+
+fn :: self call at MName MBody => [[MAtom]]
+      self call at n b =  b ->
+        | Let _ _ (Call (Declared m) xs) _ and m == n => [xs]
+        | TailCall (Declared m) xs and m == n => [xs]
+        | otherwise => []
+
+-- Whether every self call is the last act, and no value of the function itself is made in it.
+fn :: only tail MFn => Bool
+      only tail f =  list len (m sites (mfn_body f) (b => not last self (mfn_name f) b)) == 0
+
+fn :: not last self MName MBody => [Int]
+      not last self n b =  b ->
+        | Let _ _ (Call (Declared m) _) _ and m == n => [1]
+        | Let _ _ (Closure m _) _ and m == n => [1]
+        | otherwise => []
+
+-- The function, or its entry and its round when every self call is last and a state is counted or a
+-- part can be read once.
+fn :: entry and round MFn [ParamRole] => [MFn]
+      entry and round f roles =
+        once = read once (mfn_body f) (same places f roles) []
+        gain = list any (paired roles roles (mfn_params f)) (rp => state counted rp) or list len once > 0
+        | list len (self calls f) > 0 and only tail f and gain => [entry of f once, round of f once]
+        | otherwise => [f]
+
+fn :: paired roles [ParamRole] [(MPlace, MType)] => [(ParamRole, (MPlace, MType))]
+      paired roles (r:rs) (pt:ps) =  [(r, pt)] :: (paired roles rs ps)
+      paired roles _ _ =  []
+
+fn :: state counted (ParamRole, (MPlace, MType)) => Bool
+      state counted (State, (_, Counted)) =  True
+      state counted _ =  False
+
+fn :: same places MFn [ParamRole] => [MPlace]
+      same places f roles =  (paired roles roles (mfn_params f)) fold (acc rp => acc :: (same place rp)) []
+
+fn :: same place (ParamRole, (MPlace, MType)) => [MPlace]
+      same place (Same, (q, _)) =  [q]
+      same place _ =  []
+
+-- The parts read at the start of the body, before any choice, from parameters that stay the same
+-- or from parts read so: each round reads the same word, which cannot change.
+fn :: read once MBody [MPlace] [(MPlace, MType)] => [(MPlace, MType)]
+      read once b kept acc =  b ->
+        | Let q t (PartOf _ CannotChange (Var x)) rest and list any kept (k => k == x) => read once rest ([q] :: kept) ([(q, t)] :: acc)
+        | Let _ _ _ rest => read once rest kept acc
+        | otherwise => list reverse acc
+
+-- The entry: the body, whose self calls go to the round with the parts read once.
+fn :: entry of MFn [(MPlace, MType)] => MFn
+      entry of f once =  f with mfn_body = calls sent (mfn_name f) (RoundOf (mfn_name f)) once (mfn_body f)
+
+-- The round: the parts read once are parameters, and its self calls go to itself.
+fn :: round of MFn [(MPlace, MType)] => MFn
+      round of f once =  MFn (RoundOf (mfn_name f)) ((mfn_params f) :: once) (mfn_result f) (calls sent (mfn_name f) (RoundOf (mfn_name f)) once (without reads (mfn_body f) once))
+
+fn :: without reads MBody [(MPlace, MType)] => MBody
+      without reads b once =  b ->
+        | Let q _ _ rest and list any once (qt => place of held qt == q) => without reads rest once
+        | Let q t r rest => Let q t r (without reads rest once)
+        | otherwise => b
+
+-- Every self call of n sent to `to`, with the parts read once after its arguments.
+fn :: calls sent MName MName [(MPlace, MType)] MBody => MBody
+      calls sent n to once b =  b ->
+        | TailCall (Declared m) xs and m == n => TailCall (Declared to) (xs :: (once map (qt => Var (place of held qt))))
+        | otherwise => m map kids b (x => calls sent n to once x)
+
+-- ── What a round pays (16, `round costs`) ──
+-- For a function that calls itself, what a round pays beyond its own work, each with its place:
+-- the self call is not the last act; a call of a function that was not opened; an application of a
+-- function not known; a block reserved (a value made that took no block); a holder asked at run
+-- time. An empty list is "one loop". The driver prints it; no stage does.
+type RoundCost = NotLast | CallsOther MName | Applies MPlace | Reserves MPlace | Asks MPlace
+
+fn :: round costs MProgram => [(MName, [RoundCost])]
+      round costs p =  ((fns of p) filter (f => list len (self calls f) > 0)) map (f => (mfn_name f, costs of a round f))
+
+fn :: costs of a round MFn => [RoundCost]
+      costs of a round f =  m sites (mfn_body f) (b => cost at (mfn_name f) b)
+
+fn :: cost at MName MBody => [RoundCost]
+      cost at n b =  b ->
+        | Let _ _ (Call (Declared m) _) _ and m == n => [NotLast]
+        | Let _ _ (Call (Declared m) _) _ => [CallsOther m]
+        | TailCall (Declared m) _ and m != n and m != RoundOf n => [CallsOther m]
+        | Let q _ (ApplyTo _ _) _ => [Applies q]
+        | Let q _ (Make _ _) _ => [Reserves q]
+        | Let q _ (MakeTuple _) _ => [Reserves q]
+        | Let q _ (MakeList _) _ => [Reserves q]
+        | Let q _ (Closure _ _) _ => [Reserves q]
+        | Let q _ (TensorMade _ _ _) _ => [Reserves q]
+        | Let q _ (Reuse Asked _ _ _) _ => [Asks q]
+        | Let q _ (Unpack Asked _ _) _ => [Asks q]
+        | otherwise => []
+
+-- One line for a function that calls itself: "one loop", or what each round pays and what to change.
+fn :: round line (Sym => String) (MName, [RoundCost]) => String
+      round line named (n, []) =  "round {mname text named n}: one loop"
+      round line named (n, costs) =  "round {mname text named n}: {str join (costs map (c => cost text named c)) "; "}"
+
+fn :: cost text (Sym => String) RoundCost => String
+      cost text named c =  c ->
+        | NotLast => "its call of itself is not its last act: make it the last"
+        | CallsOther m => "it calls {mname text named m}, which is not opened: a function in a cycle or too large"
+        | Applies q => "it applies {mplace text q}, a function the build does not know: give the function where it is known"
+        | Reserves q => "it makes {mplace text q} in a new block each round"
+        | Asks q => "it asks at run time whether {mplace text q} has one holder"

@@ -1,0 +1,46 @@
+-- @tests TS-COMP-070
+-- aspect: result, neighbours, targets
+-- case: a value taken apart at its last use and a value of its size made from its parts (`Two b a` from `Two a b`, `Pair b a` from `Pair a b`) give the new value, whether the old one had one holder or another holder keeps it (`x` read after `settle x 3`), in a function that calls itself last, and through a function value; stage 8 gives the block of the old value to the new one where it has one holder (06 `own`, 16 R4, R12, R13), and these values are the same on every target
+-- source: design 06 own, 16 R4, R12, R13, FR-COMP-002
+-- expect-output:
+--   [2, 3] [1]
+--   [12, 21, 78]
+--   5 4
+--   [1, 2, 3, 4]
+
+type Two = Two [Int] [Int]
+
+type Pair = Pair Int Int
+
+fn :: flipped Two Bool => Two
+      flipped t flag =  flag ->
+        | True => t
+        | False => t ->
+          | Two a b => flipped (Two b a) True
+
+fn :: settle Pair Int => Pair
+      settle p 0 =  p
+      settle p n =  p ->
+        | Pair a b => settle (Pair b a) (n - 1)
+
+fn :: grown [Int] Int => [Int]
+      grown xs n =
+        | n == 0 => xs
+        | otherwise => grown ([n] :: xs) (n - 1)
+
+fn :: main => ()
+      main =
+        t = flipped (Two [1] [2, 3]) False
+        t ->
+          | Two a b => echo a b
+        x = Pair 1 2
+        y = settle x 3
+        z = settle (Pair 7 8) 2
+        [x, y, z] map (p => p ->
+          | Pair a b => a * 10 + b) -> (ns => echo ns)
+        fs = [(p => settle p 1), (p => p)]
+        fs ->
+          | (f:_) => f (Pair 4 5) -> (r => r ->
+            | Pair a b => echo a b)
+          | [] => echo 0
+        echo (grown [] 4)

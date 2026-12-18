@@ -23,20 +23,31 @@ import common.compose
 -- of node n matches made one tuple, for an arm whose one pattern names them all (`OfValues n`), or
 -- value j that node n makes on its way to its own (`OfStep n j`: a parameter taken apart, the
 -- results of a group of `||` lines, the entering of a quota), or conversion k around node n
--- (`OfConversion n k`: T writes a conversion with the number of the node it converts, 03 §6).
-type MPlace = OfNode Int | InLocal Int | OfPart MPlace Int | OfJoin Int Int | OfValues Int | OfStep Int Int | OfConversion Int Int
+-- (`OfConversion n k`: T writes a conversion with the number of the node it converts, 03 §6), or
+-- place p of a function copied into another at its copy k (`Inlined k p`, written by stage 8), or
+-- no place: an operation whose value nobody reads (`Unread`: a count changed, a value given back),
+-- or the value of the last call of a path when values are let go after it (`EndValue`: one path
+-- has one end, so one such value), or the block a value gave up with its parts (`BlockOf p`: stage
+-- 8, for the value made next of its size).
+type MPlace = OfNode Int | InLocal Int | OfPart MPlace Int | OfJoin Int Int | OfValues Int | OfStep Int Int | OfConversion Int Int | Inlined Int MPlace | Unread | EndValue | BlockOf MPlace
 
 -- The name of a function of M: a declared function, the lambda at node n of function s, the code
 -- of an `idem` function, which its wrapper calls when the arguments are new (FR-COMP-035), or the
 -- variant k of an `arch` function, which the processor's features choose at start (FR-COMP-034).
-type MName = OfSym Sym | LambdaIn Sym Int | IdemCode Sym | VariantOf Sym Int
+-- A copy of a function for a function value given to its parameter, with how many values that
+-- value took from around it (`ForFunction`: stage 8, 16 R7), and the round of a function that calls
+-- itself last (`RoundOf`: stage 8, 16 R12).
+type MName = OfSym Sym | LambdaIn Sym Int | IdemCode Sym | VariantOf Sym Int | ForFunction MName Int MName Int | RoundOf MName
 
 -- A point control can go to: the code of arm k of a choice (`ArmOf node k`), the code after a
--- choice (`ExitOf node`), the code after a pattern that takes apart the value of node n (`BindOf n`).
-type Label = ArmOf Int Int | ExitOf Int | BindOf Int
+-- choice (`ExitOf node`), the code after a pattern that takes apart the value of node n (`BindOf n`),
+-- the label l of a function copied into another at its copy k, or the end of copy k, where its value
+-- goes (`InlinedLabel k l`, `CopyEnd k`: stage 8).
+type Label = ArmOf Int Int | ExitOf Int | BindOf Int | InlinedLabel Int Label | CopyEnd Int
 
--- How a value is held (07, `repr`): a word that is never counted, or a value on the heap.
-type MType = WordInt | WordReal | WordBool | WordUnit | Counted
+-- How a value is held (07, `repr`): a word that is never counted, or a value on the heap, or the
+-- block of a value that gave its parts up, or none (`BlockWord`: stage 8, read once by a `Reuse`).
+type MType = WordInt | WordReal | WordBool | WordUnit | Counted | BlockWord
 
 type MAtom = Var MPlace | Num Int | Fraction String | Text String | Raw String | NoValue | Global Sym
 
@@ -57,7 +68,22 @@ type MMake = MadeLiteral [Int] | MadeZeros | MadeFilled
 -- An operation written in place: row k of the registry the back end writes inline.
 type PrimOp = RowOp Int
 
-type MRhs = Use MAtom | Call MCallee [MAtom] | Prim PrimOp [MAtom] | Make Sym [MAtom] | MakeTuple [MAtom] | MakeList [MAtom] | PartOf Int MAtom | SetPart Int MAtom MAtom | Closure MName [MAtom] | ApplyTo MAtom [MAtom] | TensorRead MElem MAtom [MAxis] | TensorWrite MElem MAtom [MAxis] MAtom | TensorMade MElem MMake [MAtom] | AtWidth MElem MAtom
+-- Whether a part read can change while the value it is read from lives: a `mut` field can
+-- (FR-COMP-037), any other part cannot. A part that cannot change is read from its value, with no
+-- count (FR-COMP-002 point 2); one that can is a holder of its own.
+type Change = CannotChange | MayChange
+
+-- Whether the build knows a value has one holder (`Sole`), or the run must ask (`Asked`) (16, R13).
+type Holders = Sole | Asked
+
+-- The right side of a `Let`. The memory operations are written by stage 8 alone (06, `own`): one
+-- more holder (`Inc`), one less (`Dec`), the block of a value at its last use given to a value made
+-- of the same size (`Reuse`), the parts of a value at its last use taken by their places (`Unpack`,
+-- 16 R4). An `Unpack` whose value nobody reads frees the block when it had the one holder; one bound
+-- to a place gives that block, or none, to the `Reuse` that reads the place: the block is written
+-- with the new value, and a new block is taken when there is none. A `Reuse` of a value lets it go
+-- and writes its block when it had the one holder. A `Dec` of a block frees it.
+type MRhs = Use MAtom | Call MCallee [MAtom] | Prim PrimOp [MAtom] | Make Sym [MAtom] | MakeTuple [MAtom] | MakeList [MAtom] | PartOf Int Change MAtom | SetPart Int MAtom MAtom | Closure MName [MAtom] | ApplyTo MAtom [MAtom] | TensorRead MElem MAtom [MAxis] | TensorWrite MElem MAtom [MAxis] MAtom | TensorMade MElem MMake [MAtom] | AtWidth MElem MAtom | Inc MAtom | Dec MAtom | Reuse Holders MAtom Sym [MAtom] | Unpack Holders MAtom [MPlace]
 
 -- What a `Switch` compares: the constructor of a value, a whole number, a truth value, a text, or
 -- whether a list is empty.
@@ -86,6 +112,10 @@ fn :: mplace key MPlace => Int
         | OfValues n => hashed [5, n]
         | OfStep n j => hashed [6, n, j]
         | OfConversion n k => hashed [7, n, k]
+        | Inlined k q => hashed [8, k, mplace key q]
+        | BlockOf q => hashed [11, mplace key q]
+        | Unread => 9
+        | EndValue => 10
 
 fn :: hashed [Int] => Int
       hashed xs =  xs fold (h x => (h * 1000003 + x) % 1073741789) 17
@@ -95,6 +125,8 @@ fn :: label key Label => Int
         | ArmOf n k => hashed [1, n, k]
         | ExitOf n => hashed [2, n]
         | BindOf n => hashed [3, n]
+        | InlinedLabel k q => hashed [4, k, label key q]
+        | CopyEnd k => hashed [5, k]
 
 fn :: places none => Places
       places none =  Places MapEmpty
@@ -112,6 +144,34 @@ fn :: places add Places MPlace => Places
 fn :: places added Places [MPlace] => Places
       places added s ps =  ps fold (acc p => places add acc p) s
 
+-- The set without a place: its row keeps the others (a row left empty holds no place).
+fn :: places removed Places MPlace => Places
+      places removed (Places m) p =
+        k = mplace key p
+        Places (key map put m k ((key map get m k []) filter (q => q != p)))
+
+fn :: places members Places => [MPlace]
+      places members (Places m) =  (key map pairs m) fold (acc kr => acc :: (row of key kr)) []
+
+fn :: row of key (Int, [MPlace]) => [MPlace]
+      row of key (_, ps) =  ps
+
+-- A table by place: the value of a place, and the table with a place given a value.
+fn :: found at place (KeyMap Int [(MPlace, V)]) MPlace => Maybe V
+      found at place m p =  ((key map get m (mplace key p) []) filter (pv => place of pair pv == p)) ->
+        | ((_, v):_) => Some v
+        | [] => Nothing
+
+fn :: put at place (KeyMap Int [(MPlace, V)]) MPlace V => KeyMap Int [(MPlace, V)]
+      put at place m p v =  key map grouped m (mplace key p) (p, v)
+
+fn :: place of pair (MPlace, V) => MPlace
+      place of pair (p, _) =  p
+
+-- The union of two sets: the members of the second put in the first.
+fn :: places joined Places Places => Places
+      places joined a b =  places added a (places members b)
+
 -- ── The walk of M (03 §9) ──
 -- The bodies directly inside a body: the rest of a `Let`, the two bodies of a `Join`, every case
 -- and the default of a `Switch`.
@@ -121,6 +181,108 @@ fn :: m kids MBody => [MBody]
         | Join _ _ code rest => [code, rest]
         | Switch _ cases other => (cases map (c => mcase_body c)) :: (maybe list other)
         | otherwise => []
+
+-- The body with each body directly inside it given to `f`: what a pass that rewrites some forms
+-- ends with.
+fn :: m map kids MBody (MBody => MBody) => MBody
+      m map kids b f =  b ->
+        | Let p t r rest => Let p t r (f rest)
+        | Join l ps code rest => Join l ps (f code) (f rest)
+        | Switch a cases other => Switch a (cases map (c => MCase (mcase_test c) (f (mcase_body c)))) (other kid f other)
+        | otherwise => b
+
+fn :: other kid (MBody => MBody) (Maybe MBody) => Maybe MBody
+      other kid f (Some x) =  Some (f x)
+      other kid _ Nothing =  Nothing
+
+-- The body with each atom it reads given to `f`: a value put in place of a variable.
+fn :: atoms mapped MBody (MAtom => MAtom) => MBody
+      atoms mapped b f =  b ->
+        | Let p t r rest => Let p t (rhs mapped r f) (atoms mapped rest f)
+        | Join l ps code rest => Join l ps (atoms mapped code f) (atoms mapped rest f)
+        | Jump l xs => Jump l (xs map (a => f a))
+        | Switch a cases other => Switch (f a) (cases map (c => MCase (mcase_test c) (atoms mapped (mcase_body c) f))) (other kid (x => atoms mapped x f) other)
+        | Ret a => Ret (f a)
+        | TailCall c xs => TailCall c (xs map (a => f a))
+        | Stop why => Stop why
+
+-- The right side with each atom given to `f`; a place an `Unpack` gives up is an atom too.
+fn :: rhs mapped MRhs (MAtom => MAtom) => MRhs
+      rhs mapped r f =  r ->
+        | Use a => Use (f a)
+        | Call c xs => Call c (xs map (a => f a))
+        | Prim op xs => Prim op (xs map (a => f a))
+        | Make s xs => Make s (xs map (a => f a))
+        | MakeTuple xs => MakeTuple (xs map (a => f a))
+        | MakeList xs => MakeList (xs map (a => f a))
+        | PartOf k ch a => PartOf k ch (f a)
+        | SetPart k a v => SetPart k (f a) (f v)
+        | Closure m xs => Closure m (xs map (a => f a))
+        | ApplyTo g xs => ApplyTo (f g) (xs map (a => f a))
+        | TensorRead el t axes => TensorRead el (f t) (axes map (x => axis mapped x f))
+        | TensorWrite el t axes v => TensorWrite el (f t) (axes map (x => axis mapped x f)) (f v)
+        | TensorMade el m xs => TensorMade el m (xs map (a => f a))
+        | AtWidth el a => AtWidth el (f a)
+        | Inc a => Inc (f a)
+        | Dec a => Dec (f a)
+        | Reuse h a s xs => Reuse h (f a) s (xs map (x => f x))
+        | Unpack h a ps => Unpack h (f a) (ps fold (acc q => acc :: (place mapped f q)) [])
+
+fn :: axis mapped MAxis (MAtom => MAtom) => MAxis
+      axis mapped (AtIndex a) f =  AtIndex (f a)
+      axis mapped (KeptAxis l Nothing) _ =  KeptAxis l Nothing
+      axis mapped (KeptAxis l (Some (a, b))) f =  KeptAxis l (Some (f a, f b))
+
+fn :: place mapped (MAtom => MAtom) MPlace => [MPlace]
+      place mapped f q =  (f (Var q)) ->
+        | Var v => [v]
+        | otherwise => []
+
+-- A call whose value is given back at once is the last act (16 R1): the one home of the rule, read
+-- by the lowering and by `simplify`, and checked by the verifier.
+fn :: last call MPlace MType MCallee [MAtom] MBody => MBody
+      last call q t c xs after =  after ->
+        | Ret (Var v) and v == q => TailCall c xs
+        | otherwise => Let q t (Call c xs) after
+
+fn :: tails written MBody => MBody
+      tails written b =  b ->
+        | Let q t (Call c xs) rest => last call q t c xs (tails written rest)
+        | otherwise => m map kids b (x => tails written x)
+
+-- The first number of a site that no place or label of a body is under: a copy put in the body
+-- takes it, so its places are new.
+fn :: free site MBody => Int
+      free site b =  (m sites b (x => sites of form x)) fold (acc k => higher of acc (k + 1)) 0
+
+fn :: higher of Int Int => Int
+      higher of a b =
+        | a < b => b
+        | otherwise => a
+
+fn :: sites of form MBody => [Int]
+      sites of form b =  b ->
+        | Let q _ (Unpack _ _ ps) _ => (place site q) :: (ps fold (acc x => acc :: (place site x)) [])
+        | Let q _ _ _ => place site q
+        | Join l ps _ _ => (label site l) :: (ps fold (acc pt => acc :: (place site (place of pair pt))) [])
+        | Jump l _ => label site l
+        | Switch _ _ _ => []
+        | Ret _ => []
+        | TailCall _ _ => []
+        | Stop _ => []
+
+fn :: place site MPlace => [Int]
+      place site (Inlined k _) =  [k]
+      place site _ =  []
+
+fn :: label site Label => [Int]
+      label site (InlinedLabel k _) =  [k]
+      label site (CopyEnd k) =  [k]
+      label site _ =  []
+
+-- The number of forms of a body: what `simplify` makes smaller each round.
+fn :: m size MBody => Int
+      m size b =  list len (m sites b (x => [1]))
 
 fn :: m sites MBody (MBody => [A]) => [A]
       m sites b pick =  (m kids b) fold (acc x => acc :: (m sites x pick)) (pick b)
@@ -137,6 +299,8 @@ fn :: mname text (Sym => String) MName => String
       mname text name (LambdaIn s n) =  "{name s}/lambda{n}"
       mname text name (IdemCode s) =  "{name s}/code"
       mname text name (VariantOf s k) =  "{name s}/variant{k}"
+      mname text name (ForFunction g j m n) =  "{mname text name g}/for{j}.{n} {mname text name m}"
+      mname text name (RoundOf g) =  "{mname text name g}/round"
 
 fn :: held text (MPlace, MType) => String
       held text (p, t) =  "{mplace text p}: {mtype text t}"
@@ -149,11 +313,17 @@ fn :: mplace text MPlace => String
       mplace text (OfValues n) =  "v{n}"
       mplace text (OfStep n j) =  "s{n}.{j}"
       mplace text (OfConversion n k) =  "c{n}.{k}"
+      mplace text (Inlined k q) =  "i{k}.{mplace text q}"
+      mplace text (BlockOf q) =  "block({mplace text q})"
+      mplace text Unread =  "_"
+      mplace text EndValue =  "end"
 
 fn :: label text Label => String
       label text (ArmOf n k) =  "arm{n}.{k}"
       label text (ExitOf n) =  "exit{n}"
       label text (BindOf n) =  "bind{n}"
+      label text (InlinedLabel k q) =  "i{k}.{label text q}"
+      label text (CopyEnd k) =  "end{k}"
 
 fn :: mtype text MType => String
       mtype text WordInt =  "int"
@@ -161,6 +331,7 @@ fn :: mtype text MType => String
       mtype text WordBool =  "bool"
       mtype text WordUnit =  "unit"
       mtype text Counted =  "counted"
+      mtype text BlockWord =  "block"
 
 fn :: atom text (Sym => String) MAtom => String
       atom text _ (Var p) =  mplace text p
@@ -187,7 +358,8 @@ fn :: rhs text (Sym => String) MRhs => String
         | Make s xs => "make {name s} [{atoms text name xs}]"
         | MakeTuple xs => "tuple [{atoms text name xs}]"
         | MakeList xs => "list [{atoms text name xs}]"
-        | PartOf k a => "part {k} {atom text name a}"
+        | PartOf k CannotChange a => "part {k} {atom text name a}"
+        | PartOf k MayChange a => "part {k} mut {atom text name a}"
         | SetPart k a v => "set part {k} {atom text name a} {atom text name v}"
         | Closure m xs => "closure {mname text name m} [{atoms text name xs}]"
         | ApplyTo a xs => "apply {atom text name a} [{atoms text name xs}]"
@@ -195,6 +367,14 @@ fn :: rhs text (Sym => String) MRhs => String
         | TensorWrite el t axes v => "write {elem text el} {atom text name t} [{axes text name axes}] {atom text name v}"
         | TensorMade el m xs => "tensor {elem text el} {made text m} [{atoms text name xs}]"
         | AtWidth el a => "width {elem text el} {atom text name a}"
+        | Inc a => "inc {atom text name a}"
+        | Dec a => "dec {atom text name a}"
+        | Reuse h a s xs => "reuse {holders text h} {atom text name a} {name s} [{atoms text name xs}]"
+        | Unpack h a ps => "unpack {holders text h} {atom text name a} [{str join (ps map (q => mplace text q)) " "}]"
+
+fn :: holders text Holders => String
+      holders text Sole =  "sole"
+      holders text Asked =  "asked"
 
 fn :: elem text MElem => String
       elem text (ElemWord n True) =  "i{n * 8}"
@@ -262,7 +442,7 @@ fn :: place of held (MPlace, MType) => MPlace
 
 fn :: body faults (Sym => String) MFn MSeen MBody => [Diag]
       body faults name f sn b =  b ->
-        | Let p _ r rest => (defined fault name f sn p) :: (part fault name f r) :: (atoms faults name f sn (rhs atoms r)) :: (body faults name f (sn with seen_places = places add (seen_places sn) p) rest)
+        | Let p _ r rest => (defined fault name f sn p) :: (part fault name f r) :: (last fault name f p r rest) :: (atoms faults name f sn (rhs atoms r)) :: (body faults name f (sn with seen_places = places add (seen_places sn) p) rest)
         | Join l ps code rest => (body faults name f (sn with seen_places = places added (seen_places sn) (ps map (pt => place of held pt))) code) :: (body faults name f (sn with seen_joins = key map grouped (seen_joins sn) (label key l) (l, list len ps)) rest)
         | Jump l xs => (jump fault name f sn l (list len xs)) :: (atoms faults name f sn xs)
         | Switch a cases other => (atoms faults name f sn [a]) :: (((cases map (c => mcase_body c)) :: (maybe list other)) fold (acc x => acc :: (body faults name f sn x)) [])
@@ -278,7 +458,7 @@ fn :: rhs atoms MRhs => [MAtom]
         | Make _ xs => xs
         | MakeTuple xs => xs
         | MakeList xs => xs
-        | PartOf _ a => [a]
+        | PartOf _ _ a => [a]
         | SetPart _ a v => [a, v]
         | Closure _ xs => xs
         | ApplyTo a xs => [a] :: xs
@@ -286,6 +466,10 @@ fn :: rhs atoms MRhs => [MAtom]
         | TensorWrite _ t axes v => [t] :: (axes atoms axes) :: [v]
         | TensorMade _ _ xs => xs
         | AtWidth _ a => [a]
+        | Inc a => [a]
+        | Dec a => [a]
+        | Reuse _ a _ xs => [a] :: xs
+        | Unpack _ a ps => [a] :: (ps map (q => Var q))
 
 fn :: axes atoms [MAxis] => [MAtom]
       axes atoms axes =  axes fold (acc x => acc :: (axis atoms x)) []
@@ -298,12 +482,20 @@ fn :: axis atoms MAxis => [MAtom]
 -- A part of a record read or written at a place no type gives.
 fn :: part fault (Sym => String) MFn MRhs => [Diag]
       part fault name f r =  r ->
-        | PartOf k _ and k < 0 => [m fault name f "a field is read at a place no record type gives"]
+        | PartOf k _ _ and k < 0 => [m fault name f "a field is read at a place no record type gives"]
         | SetPart k _ _ and k < 0 => [m fault name f "a field is written at a place no record type gives"]
+        | otherwise => []
+
+-- A call whose value is given back at once is the last act, a tail call (16 R1): nothing may be
+-- written after it.
+fn :: last fault (Sym => String) MFn MPlace MRhs MBody => [Diag]
+      last fault name f p r rest =  (r, rest) ->
+        | (Call _ _, Ret (Var q)) and q == p => [m fault name f "the value of a call is given back after it, not by a tail call"]
         | otherwise => []
 
 fn :: defined fault (Sym => String) MFn MSeen MPlace => [Diag]
       defined fault name f sn p =
+        | p == Unread => []
         | places has (seen_places sn) p => [m fault name f "{mplace text p} is defined twice on one path"]
         | otherwise => []
 
@@ -312,6 +504,7 @@ fn :: atoms faults (Sym => String) MFn MSeen [MAtom] => [Diag]
 
 fn :: atom fault (Sym => String) MFn MSeen MAtom => [Diag]
       atom fault name f sn a =  a ->
+        | Var p and p == Unread => [m fault name f "a value nobody reads is read"]
         | Var p => (places has (seen_places sn) p) ->
           | True => []
           | False => [m fault name f "{mplace text p} is used before it is defined"]

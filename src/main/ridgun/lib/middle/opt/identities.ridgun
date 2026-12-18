@@ -1,0 +1,266 @@
+-- ============================================================
+-- src/main/ridgun/lib/middle/opt/identities.ridgun
+-- `simplify` (16 R6): identities of M, each true for every program, applied until the function
+-- does not get smaller. A variable bound to a value is that value where it is read; a join that
+-- one jump reaches is its code at that jump; a part of a value built in view is the atom it was
+-- built with; a choice on a value built in view is its arm; a function value built in view and
+-- given all its arguments is a call; a value built from all the parts of a value, in order, by the
+-- constructor it is known to have, is that value; a value nobody reads, made by an operation that
+-- cannot act, is not made; a call whose value is given back at once is the last act.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: identities
+
+import common.id
+import common.map
+import common.compose
+import middle.lower.mir
+import middle.opt.callgraph
+
+-- What is known on a path: the value each variable was made by, the atom read in place of a
+-- variable, the constructor a choice found a variable to have, the value and position each part
+-- that cannot change was read from, the joins one jump reaches, with their parameters and code, and the number of jumps to each label
+-- (counted once for each round, in one walk).
+type InView = iv_made: KeyMap Int [(MPlace, MRhs)], iv_atom: KeyMap Int [(MPlace, MAtom)], iv_ctor: KeyMap Int [(MPlace, Sym)], iv_part: KeyMap Int [(MPlace, (MPlace, Int))], iv_once: KeyMap Int [(Label, ([MPlace], MBody))], iv_jumps: KeyMap Int [(Label, Int)]
+
+fn :: simplified program MProgram (Sym => Int) => MProgram
+      simplified program p arity =  (fns of p) fold (q f => with fn q (simplify function p arity f)) (MProgram MapEmpty 0 MapEmpty (mp_roots p))
+
+fn :: simplify function MProgram (Sym => Int) MFn => MFn
+      simplify function p arity f =  f until stable (g => g with mfn_body = unused values (known values p arity (InView MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty (jump counts (mfn_body g))) (mfn_body g))) by (g => m size (mfn_body g))
+
+-- The atom read in place of an atom on this path.
+fn :: atom known InView MAtom => MAtom
+      atom known iv (Var q) =  (found at place (iv_atom iv) q) ->
+        | Some a => a
+        | Nothing => Var q
+      atom known _ a =  a
+
+-- One walk from the start of each path: every identity that holds on the path is applied.
+fn :: known values MProgram (Sym => Int) InView MBody => MBody
+      known values p arity iv b =  b ->
+        | Let q t r rest => known let p arity iv q t (rhs mapped r (a => atom known iv a)) rest
+        | Join l ps code rest => (jumps to iv l) ->
+          | 0 => known values p arity iv rest
+          | 1 => known values p arity (iv with iv_once = key map grouped (iv_once iv) (label key l) (l, (ps map (pt => place of held pt), code))) rest
+          | otherwise => Join l ps (known values p arity iv code) (known values p arity iv rest)
+        | Jump l xs => (opened code iv l) ->
+          | Some (ps, code) => known values p arity (atoms given iv ps (xs map (a => atom known iv a))) code
+          | Nothing => Jump l (xs map (a => atom known iv a))
+        | Switch a cases fallback => known switch p arity iv (atom known iv a) cases fallback
+        | Ret a => Ret (atom known iv a)
+        | TailCall c xs => TailCall c (xs map (a => atom known iv a))
+        | Stop why => Stop why
+
+fn :: known let MProgram (Sym => Int) InView MPlace MType MRhs MBody => MBody
+      known let p arity iv q t r rest =  r ->
+        | Use a => known values p arity (atoms given iv [q] [a]) rest
+        | PartOf k CannotChange (Var x) => (part in view iv x k) ->
+          | Some a => known values p arity (atoms given iv [q] [a]) rest
+          | Nothing => Let q t r (known values p arity (iv with iv_part = put at place (iv_part iv) q (x, k)) rest)
+        | ApplyTo (Var g) xs => (closure called p iv g xs) ->
+          | Some (Call c ys) => last call q t c ys (known values p arity iv rest)
+          | Some call => Let q t call (known values p arity iv rest)
+          | Nothing => Let q t r (known values p arity iv rest)
+        | Make s xs => (rebuilt from iv arity s xs) ->
+          | Some x => known values p arity (atoms given iv [q] [Var x]) rest
+          | Nothing => Let q t r (known values p arity ((iv with iv_made = put at place (iv_made iv) q r) with iv_ctor = put at place (iv_ctor iv) q s) rest)
+        | MakeTuple _ => Let q t r (known values p arity (iv with iv_made = put at place (iv_made iv) q r) rest)
+        | Closure _ _ => Let q t r (known values p arity (iv with iv_made = put at place (iv_made iv) q r) rest)
+        | PartOf _ _ _ => Let q t r (known values p arity iv rest)
+        | ApplyTo _ _ => Let q t r (known values p arity iv rest)
+        | Call c xs => last call q t c xs (known values p arity iv rest)
+        | Prim _ _ => Let q t r (known values p arity iv rest)
+        | MakeList _ => Let q t r (known values p arity iv rest)
+        | SetPart _ _ _ => Let q t r (known values p arity iv rest)
+        | TensorRead _ _ _ => Let q t r (known values p arity iv rest)
+        | TensorWrite _ _ _ _ => Let q t r (known values p arity iv rest)
+        | TensorMade _ _ _ => Let q t r (known values p arity iv rest)
+        | AtWidth _ _ => Let q t r (known values p arity iv rest)
+        | Inc _ => Let q t r (known values p arity iv rest)
+        | Dec _ => Let q t r (known values p arity iv rest)
+        | Reuse _ _ _ _ => Let q t r (known values p arity iv rest)
+        | Unpack _ _ _ => Let q t r (known values p arity iv rest)
+
+-- Each place read as the atom given for it from here on.
+fn :: atoms given InView [MPlace] [MAtom] => InView
+      atoms given iv [] _ =  iv
+      atoms given iv (q:qs) (a:xs) =  atoms given (iv with iv_atom = put at place (iv_atom iv) q a) qs xs
+      atoms given iv _ [] =  iv
+
+-- Part k of a value built in view by a constructor or as a tuple: the atom it was built with.
+fn :: part in view InView MPlace Int => Maybe MAtom
+      part in view iv x k =  (found at place (iv_made iv) x) ->
+        | Some (Make _ xs) and k < (list len xs) => Some (list nth or xs k NoValue)
+        | Some (MakeTuple xs) and k < (list len xs) => Some (list nth or xs k NoValue)
+        | otherwise => Nothing
+
+-- A function value built in view and given every argument its function takes: a call of it, with
+-- what it took from around it first.
+fn :: closure called MProgram InView MPlace [MAtom] => Maybe MRhs
+      closure called p iv g xs =  (found at place (iv_made iv) g) ->
+        | Some (Closure m taken) and takes all p m ((list len taken) + (list len xs)) => Some (Call (Declared m) (taken :: xs))
+        | otherwise => Nothing
+
+fn :: takes all MProgram MName Int => Bool
+      takes all p m n =  (number of p m) ->
+        | Some k => (fn at p k) ->
+          | Some f => list len (mfn_params f) == n
+          | Nothing => False
+        | Nothing => False
+
+-- A value built by constructor s from parts 0 to n - 1 of one value, in order, all of them, that is
+-- known on this path to be built by s: that value. A part that can change was read with a holder of
+-- its own, so it is not a part in view and the value is a new one (FR-COMP-037).
+fn :: rebuilt from InView (Sym => Int) Sym [MAtom] => Maybe MPlace
+      rebuilt from iv arity s xs =  (xs) ->
+        | ((Var p0):_) => (found at place (iv_part iv) p0) ->
+          | Some (x, 0) and all parts of iv x xs 0 and list len xs == arity s and (found at place (iv_ctor iv) x) == Some s => Some x
+          | otherwise => Nothing
+        | otherwise => Nothing
+
+fn :: all parts of InView MPlace [MAtom] Int => Bool
+      all parts of _ _ [] _ =  True
+      all parts of iv x ((Var q):rest) j =
+        | (found at place (iv_part iv) q) == Some (x, j) => all parts of iv x rest (j + 1)
+        | otherwise => False
+      all parts of _ _ _ _ =  False
+
+-- A choice on a value whose constructor is known on this path is its arm; else each arm knows the
+-- constructor it tests.
+fn :: known switch MProgram (Sym => Int) InView MAtom [MCase] (Maybe MBody) => MBody
+      known switch p arity iv a cases fallback =  (ctor in view iv a) ->
+        | Some s => (case chosen cases fallback s) ->
+          | Some code => known values p arity iv code
+          | Nothing => Switch a (cases map (c => known case p arity iv a c)) (other kid (x => known values p arity iv x) fallback)
+        | Nothing => Switch a (cases map (c => known case p arity iv a c)) (other kid (x => known values p arity iv x) fallback)
+
+fn :: ctor in view InView MAtom => Maybe Sym
+      ctor in view iv (Var x) =  found at place (iv_ctor iv) x
+      ctor in view _ _ =  Nothing
+
+fn :: case chosen [MCase] (Maybe MBody) Sym => Maybe MBody
+      case chosen [] fallback _ =  fallback
+      case chosen ((MCase (OnCtor c) code):rest) fallback s =
+        | c == s => Some code
+        | otherwise => case chosen rest fallback s
+      case chosen (_:rest) fallback s =  case chosen rest fallback s
+
+fn :: known case MProgram (Sym => Int) InView MAtom MCase => MCase
+      known case p arity iv a (MCase t code) =  (a, t) ->
+        | (Var x, OnCtor s) => MCase t (known values p arity (iv with iv_ctor = put at place (iv_ctor iv) x s) code)
+        | otherwise => MCase t (known values p arity iv code)
+
+fn :: opened code InView Label => Maybe ([MPlace], MBody)
+      opened code iv l =  ((key map get (iv_once iv) (label key l) []) filter (lc => once label lc == l)) ->
+        | ((_, pc):_) => Some pc
+        | [] => Nothing
+
+fn :: once label (Label, ([MPlace], MBody)) => Label
+      once label (l, _) =  l
+
+-- The number of jumps to each label of a body, in one walk.
+fn :: jump counts MBody => KeyMap Int [(Label, Int)]
+      jump counts b =  (m sites b (x => jump at x)) fold (acc l => jump counted acc l) MapEmpty
+
+fn :: jump at MBody => [Label]
+      jump at (Jump l _) =  [l]
+      jump at _ =  []
+
+fn :: jump counted (KeyMap Int [(Label, Int)]) Label => KeyMap Int [(Label, Int)]
+      jump counted m l =
+        k = label key l
+        row = key map get m k []
+        n = (row filter (ln => label of count ln == l)) fold (acc ln => count of label ln) 0
+        key map put m k ([(l, n + 1)] :: (row filter (ln => label of count ln != l)))
+
+fn :: jumps to InView Label => Int
+      jumps to iv l =  ((key map get (iv_jumps iv) (label key l) []) filter (ln => label of count ln == l)) fold (acc ln => count of label ln) 0
+
+fn :: label of count (Label, Int) => Label
+      label of count (l, _) =  l
+
+fn :: count of label (Label, Int) => Int
+      count of label (_, n) =  n
+
+-- ── Values nobody reads ──
+-- One walk from the end of each path: a `Let` whose variable is read nowhere after it, and whose
+-- operation cannot act, is not made.
+fn :: unused values MBody => MBody
+      unused values b =
+        code, _ = reads below b
+        code
+
+fn :: reads below MBody => MBody Places
+      reads below b =  b ->
+        | Let q t r rest =>
+          after, later = reads below rest
+          | not (places has later q) and cannot act r => (after, later)
+          | otherwise => (Let q t r after, atoms read later (rhs atoms r))
+        | Join l ps code rest =>
+          inside, entering = reads below code
+          after, later = reads below rest
+          (Join l ps inside after, places joined later entering)
+        | Switch a cases fallback =>
+          arms = cases map (c => read case c)
+          rests = other read fallback
+          (Switch a (arms map (x => case of read x)) (other of read rests), (arms fold (acc x => places joined acc (case reads x)) (rests fold (acc x => places joined acc (body reads x)) (atoms read (places none) [a]))))
+        | Jump _ xs => (b, atoms read (places none) xs)
+        | Ret a => (b, atoms read (places none) [a])
+        | TailCall _ xs => (b, atoms read (places none) xs)
+        | Stop _ => (b, (places none))
+
+fn :: read case MCase => MCase Places
+      read case (MCase t code) =
+        inside, reads = reads below code
+        (MCase t inside, reads)
+
+fn :: other read (Maybe MBody) => [(MBody, Places)]
+      other read (Some x) =
+        inside, reads = reads below x
+        [(inside, reads)]
+      other read Nothing =  []
+
+fn :: case of read (MCase, Places) => MCase
+      case of read (c, _) =  c
+
+fn :: case reads (MCase, Places) => Places
+      case reads (_, s) =  s
+
+fn :: other of read [(MBody, Places)] => Maybe MBody
+      other of read ((x, _):_) =  Some x
+      other of read [] =  Nothing
+
+fn :: body reads (MBody, Places) => Places
+      body reads (_, s) =  s
+
+fn :: atoms read Places [MAtom] => Places
+      atoms read s xs =  xs fold (acc a => atom read acc a) s
+
+fn :: atom read Places MAtom => Places
+      atom read s (Var q) =  places add s q
+      atom read s _ =  s
+
+-- An operation that makes a value and does nothing else: no call, no row of the registry, no write,
+-- no read that can stop the run.
+fn :: cannot act MRhs => Bool
+      cannot act r =  r ->
+        | Use _ => True
+        | Make _ _ => True
+        | MakeTuple _ => True
+        | MakeList _ => True
+        | PartOf _ _ _ => True
+        | Closure _ _ => True
+        | Call _ _ => False
+        | Prim _ _ => False
+        | SetPart _ _ _ => False
+        | ApplyTo _ _ => False
+        | TensorRead _ _ _ => False
+        | TensorWrite _ _ _ _ => False
+        | TensorMade _ _ _ => False
+        | AtWidth _ _ => False
+        | Inc _ => False
+        | Dec _ => False
+        | Reuse _ _ _ _ => False
+        | Unpack _ _ _ => False

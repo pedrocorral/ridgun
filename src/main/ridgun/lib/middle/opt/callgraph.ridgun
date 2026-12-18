@@ -1,0 +1,189 @@
+-- ============================================================
+-- src/main/ridgun/lib/middle/opt/callgraph.ridgun
+-- A program of M as the passes of stage 8 read it (06, 13 §4): its functions by number, the
+-- number of each name, the functions each names, and what is reached from its roots. A function is
+-- a node of the graph of calls by its number; the names are looked up by a key each gives, so a
+-- look costs the log of the size of the program.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: callgraph
+
+import common.id
+import common.map
+import common.graph
+import common.compose
+import middle.lower.mir
+
+-- The functions in their order, by number; the numbers of each key of a name (`mname key`); the
+-- names a run starts from: `main` for a program, the exports for a library.
+type MProgram = mp_fns: KeyMap Int MFn, mp_count: Int, mp_names: KeyMap Int [(MName, Int)], mp_roots: [MName]
+
+fn :: program of [MFn] [MName] => MProgram
+      program of fs roots =  fs fold (p f => with fn p f) (MProgram MapEmpty 0 MapEmpty roots)
+
+fn :: with fn MProgram MFn => MProgram
+      with fn p f =
+        k = mp_count p
+        MProgram (key map put (mp_fns p) k f) (k + 1) (key map grouped (mp_names p) (mname key (mfn_name f)) (mfn_name f, k)) (mp_roots p)
+
+fn :: mname key MName => Int
+      mname key m =  m ->
+        | OfSym s => hashed [1, sym number s]
+        | LambdaIn s n => hashed [2, sym number s, n]
+        | IdemCode s => hashed [3, sym number s]
+        | VariantOf s k => hashed [4, sym number s, k]
+        | ForFunction g j m n => hashed [5, mname key g, j, mname key m, n]
+        | RoundOf g => hashed [6, mname key g]
+
+-- The functions in their order.
+fn :: fns of MProgram => [MFn]
+      fns of p =  (int range 0 (mp_count p) []) fold (acc k => acc :: (maybe list (key map find (mp_fns p) k))) []
+
+fn :: fn at MProgram Int => Maybe MFn
+      fn at p k =  key map find (mp_fns p) k
+
+-- The number of the function of a name, if the program has it.
+fn :: number of MProgram MName => Maybe Int
+      number of p m =  ((key map get (mp_names p) (mname key m) []) filter (nk => named as nk m)) ->
+        | ((_, k):_) => Some k
+        | [] => Nothing
+
+fn :: named as (MName, Int) MName => Bool
+      named as (n, _) m =  n == m
+
+-- The names a body calls, makes a function value of, or gives back as its code: every function of
+-- the program it can reach in one step.
+fn :: callees MBody => [MName]
+      callees b =  m sites b (x => named here x)
+
+fn :: named here MBody => [MName]
+      named here b =  b ->
+        | Let _ _ r _ => rhs names r
+        | TailCall (Declared m) _ => [m]
+        | TailCall (Runtime _) _ => []
+        | TailCall (Entry _) _ => []
+        | Join _ _ _ _ => []
+        | Jump _ _ => []
+        | Switch _ _ _ => []
+        | Ret _ => []
+        | Stop _ => []
+
+fn :: rhs names MRhs => [MName]
+      rhs names r =  r ->
+        | Call (Declared m) _ => [m]
+        | Call (Runtime _) _ => []
+        | Call (Entry _) _ => []
+        | Closure m _ => [m]
+        | Use _ => []
+        | Prim _ _ => []
+        | Make _ _ => []
+        | MakeTuple _ => []
+        | MakeList _ => []
+        | PartOf _ _ _ => []
+        | SetPart _ _ _ => []
+        | ApplyTo _ _ => []
+        | TensorRead _ _ _ => []
+        | TensorWrite _ _ _ _ => []
+        | TensorMade _ _ _ => []
+        | AtWidth _ _ => []
+        | Inc _ => []
+        | Dec _ => []
+        | Reuse _ _ _ _ => []
+        | Unpack _ _ _ => []
+
+-- The numbers each function reaches in one step, for the graph of calls.
+-- The functions a function calls, and its variants for processors: the run may choose any of
+-- them in its place, so they are reached with it.
+fn :: call edges MProgram Int => [Int]
+      call edges p k =  (fn at p k) ->
+        | Some f => ((callees (mfn_body f)) fold (acc m => acc :: (maybe list (number of p m))) []) :: (processor variants p (mfn_name f))
+        | Nothing => []
+
+-- The variants for processors of a function: the run chooses among them at start (FR-COMP-034).
+fn :: processor variants MProgram MName => [Int]
+      processor variants p m =  m ->
+        | OfSym s => variants from p s 0
+        | LambdaIn _ _ => []
+        | IdemCode _ => []
+        | VariantOf _ _ => []
+        | ForFunction _ _ _ _ => []
+        | RoundOf _ => []
+
+fn :: variants from MProgram Sym Int => [Int]
+      variants from p s k =  (number of p (VariantOf s k)) ->
+        | Some j => [j] :: (variants from p s (k + 1))
+        | Nothing => []
+
+-- The program with the body of function k replaced.
+fn :: body replaced MProgram Int MFn => MProgram
+      body replaced p k f =  p with mp_fns = key map put (mp_fns p) k f
+
+
+-- The components of the graph of calls, callees first (common/graph); `Nothing` only when the walk
+-- of the graph broke its own rule.
+fn :: call parts MProgram => Maybe [[Int]]
+      call parts p =  components (mp_count p) (k => call edges p k)
+
+-- The program with only the functions its roots reach (06, `reach`): the order of the rest is kept.
+fn :: reached program MProgram => MProgram
+      reached program p =
+        roots = (mp_roots p) fold (acc m => acc :: (maybe list (number of p m))) []
+        seen = closure from roots (k => k) (i k => k) (k => call edges p k)
+        kept = seen fold (acc k => key map put acc k True) MapEmpty
+        ((fns of p) filter (f => is reached p kept f)) fold (q f => with fn q f) (MProgram MapEmpty 0 MapEmpty (mp_roots p))
+
+fn :: is reached MProgram (KeyMap Int Bool) MFn => Bool
+      is reached p kept f =  (number of p (mfn_name f)) ->
+        | Some k => key map has kept k
+        | Nothing => False
+
+-- ── A key of the program ──
+-- A number that changes when a function the roots reach changes: a round of `open calls` that
+-- leaves it as it was changed nothing. Two programs of one key are taken as one; the cost of a
+-- wrong match is a round not made, never a program that runs wrong.
+fn :: program key MProgram => Int
+      program key p =  (fns of (reached program p)) fold (acc f => hashed [acc, mname key (mfn_name f), list len (mfn_params f), body key (mfn_body f)]) 17
+
+fn :: body key MBody => Int
+      body key b =  (m sites b (x => [form key x])) fold (acc k => hashed [acc, k]) 19
+
+fn :: form key MBody => Int
+      form key b =  b ->
+        | Let q _ r _ => hashed [1, mplace key q, rhs key r]
+        | Join l ps _ _ => hashed [2, label key l, list len ps]
+        | Jump l xs => hashed [3, label key l, atoms key xs]
+        | Switch a cases _ => hashed [4, atom key a, list len cases]
+        | Ret a => hashed [5, atom key a]
+        | TailCall c xs => hashed [6, callee key c, atoms key xs]
+        | Stop _ => 7
+
+fn :: rhs key MRhs => Int
+      rhs key r =  r ->
+        | Call c xs => hashed [1, callee key c, atoms key xs]
+        | Closure m xs => hashed [2, mname key m, atoms key xs]
+        | ApplyTo g xs => hashed [3, atom key g, atoms key xs]
+        | Make s xs => hashed [4, sym number s, atoms key xs]
+        | PartOf k _ a => hashed [5, k, atom key a]
+        | Use a => hashed [6, atom key a]
+        | Prim (RowOp k) xs => hashed [7, k, atoms key xs]
+        | otherwise => hashed [8, atoms key (rhs atoms r)]
+
+fn :: callee key MCallee => Int
+      callee key c =  c ->
+        | Declared m => hashed [1, mname key m]
+        | Runtime k => hashed [2, k]
+        | Entry k => hashed [3, k]
+
+fn :: atoms key [MAtom] => Int
+      atoms key xs =  xs fold (acc a => hashed [acc, atom key a]) 23
+
+fn :: atom key MAtom => Int
+      atom key a =  a ->
+        | Var q => hashed [1, mplace key q]
+        | Num n => hashed [2, n]
+        | Fraction t => hashed [3, str len t]
+        | Text t => hashed [4, str len t]
+        | Raw t => hashed [5, str len t]
+        | NoValue => 6
+        | Global s => hashed [7, sym number s]

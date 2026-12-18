@@ -5,7 +5,8 @@
 # which prints each unit of M, then the diagnostics of every stage up to 6 and the faults the
 # verifier of M finds:
 #   result:     clauses are one decision tree whose arms are joins; a guard that fails goes on to
-#               the line below; a call in the last place is a tail call; `||` lines are grouped by
+#               the line below; a call in the last place is a tail call, and so is a call whose
+#               value is given back at once (16 R1, which the verifier checks); `||` lines are grouped by
 #               their data, a group of several run by one call of the runtime with a lambda for each
 #               line; a quota is entered, its body bound, left; a lambda takes the locals it reads
 #               first; a pattern of a `Let` takes the value apart before the rest; a record made
@@ -37,14 +38,18 @@ bad() { echo "FAIL  lowering: $1"; failed=1; }
 # dumped <file>: M and the diagnostics of a source, then its status.
 dumped() { (ulimit -v 3000000; timeout 30 "$ridgunc" dump --stage 7 "$1" 2>&1; echo "rc=$?"); }
 
-# shows <name> <file> <regex>...: status 0, no fault of M, and each pattern in the dump.
+# shows <name> <file> <regex>...: status 0, no fault of M, and each pattern in the dump; a pattern
+# that starts with ! must match no line.
 shows() {
   name=$1; out=$(dumped "$2"); shift 2
   if ! echo "$out" | tail -1 | grep -qx 'rc=0' || echo "$out" | grep -q 'internal error'; then
     bad "$name: $(echo "$out" | grep -v '^fn ' | head -c 400)"; return
   fi
   for re in "$@"; do
-    echo "$out" | grep -qE -- "$re" || { bad "$name: no line matches '$re'"; return; }
+    case $re in
+      !*) if echo "$out" | grep -qE -- "${re#!}"; then bad "$name: a line matches '${re#!}'"; return; fi ;;
+      *) echo "$out" | grep -qE -- "$re" || { bad "$name: no line matches '$re'"; return; } ;;
+    esac
   done
   ok "$name"
 }
@@ -92,6 +97,8 @@ shows "context: a mut local set in the arms reaches the code after the choice" "
   'join exit[0-9]+\(n[0-9]+: unit j[0-9]+\.l[0-9]+: int\) = \(let n[0-9]+: int = prim[0-9]+ \[j[0-9]+\.l[0-9]+ 2\]' \
   'jump exit[0-9]+ \[n[0-9]+ n[0-9]+\]'
 shows "context: a call that is not the last is bound" "$tmp/shapes.ridgun" 'let n[0-9]+: int = call sign _ \[5\]'
+shows "a call whose value is given back at once is a tail call" tests/cases/names/pipe_into_local_vs_record_field_and_unary_fn.ridgun \
+  '^fn run local target _ \(l0: int\) int = join arm0\.0\(l1: int\) = \(tail bump _ \[l1\]\)' '!= call [^;]*; ret '
 
 cat > "$tmp/par.ridgun" <<'PYEND'
 fn :: square Int => Int
@@ -128,7 +135,7 @@ shows "a record made again keeps its parts in the order of its fields and expans
   'let n[0-9]+\.2: bool = part 2 n[0-9]+; let n[0-9]+\.0: counted = part 0 n[0-9]+; let n[0-9]+: counted = make ServerConfig \[n[0-9]+\.0 8443 n[0-9]+\.2 200\]' \
   'part 3 l[0-9]+'
 shows "an idem function has its wrapper, an arch function a unit for its variant" tests/cases/strict/arch_and_idem_functions_pass_strict_mode.ridgun \
-  '^fn squares \(\) counted = let s[0-9]+\.0: bool = call entry158 \[[0-9]+\]; switch s[0-9]+\.0 \(true => \(let s[0-9]+\.1: counted = call entry160 \[\]' \
+  '^fn squares \(\) counted = let s[0-9]+\.0: bool = call entry158 \[[0-9]+\]; switch s[0-9]+\.0 \(true => \(tail entry160 \[\]\)' \
   'call squares/code \[\]; tail entry159 \[s[0-9]+\.2 [0-9]+\]' '^fn squares/code \(\) counted = ' '^fn twice _/variant0 \(l0: counted\) counted = '
 
 # errors: a program stage 5 refuses.
