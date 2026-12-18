@@ -84,8 +84,13 @@ checked on the installed compiler (1.1.68) and agrees with FR-COMP-011.
        and `f` takes the matrix of the second and the third.
      - `arg` stands before what the place selects: `m_(, arg a..b) map f` goes along the rows,
        and `f` takes the elements from `a` to `b` of each row. `arg` alone is `arg ..`.
-     - `arg` is written in the collection of a map.
-   - A row whole to a function needs no map: `f m_(3,)`.
+     - `arg` is written in the collection of an operator that goes along it. Anywhere else it
+       does not build: `r = m_(, arg)` is an error.
+     - A map with nothing to go along does not build: `m_(3, arg) map f` is an error. A row
+       whole to a function needs no map: `f m_(3,)`.
+   - **Every operator that goes along a collection reads a subscript so**, not `map` alone:
+     `filter`, `fold` and the forms on several threads (FR-COMP-014 point 1).
+     `m_(, arg) fold f init` goes along the rows, and `f` takes the result so far and a row.
    - Without `in place` the result is a **new tensor** of the results, and `m` does not change.
    - `in place` after the function writes the results into `m` itself: `m_(,) map f in place`,
      `m_(, arg) map f in place`, `m_ij map f in place`. Its value is `m`, the whole tensor, so
@@ -154,3 +159,6 @@ checked on the installed compiler (1.1.68) and agrees with FR-COMP-011.
 - 2026-12-18 (the owner's decision): the algebra of indices in point 2. The order of the letters
   of the result is the order of the dimensions (the transpose), and in parentheses a value has
   its letter (`j=j`), so that a letter alone is always an index there.
+- 2026-12-18 (the owner's decisions): `arg` outside the collection of an operator that goes along
+  it, and a map with nothing to go along, do not build; every operator that goes along a
+  collection reads a subscript as `map` does.
