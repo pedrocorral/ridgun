@@ -92,12 +92,13 @@ fn :: name made String => [Int]
       name made s =  (uleb (str len s)) :: ((int range 0 (str len s) []) map (i => str char at s i))
 
 -- One function () -> i64 that gives 42 and is the entry `now`; one table; a memory of two pages;
--- the three words the compiler reads and writes at 1024, 2048 and 2056: each section by its id.
+-- the three words the compiler reads and writes at 1024, 2048 and 2056, and the record of the
+-- thread at 3072 (`rg_wasm_record`, read by `nothing on offer`): each section by its id.
 fn :: hand items => [(Int, [Int])]
-      hand items =  [(1, [1, 0x60, 0, 1, 0x7E]), (3, [1, 0]), (4, [1, 0x70, 0, 1]), (5, [1, 0, 2]), (6, [3, 0x7F, 0, 0x41, 0x80, 0x08, 0x0B, 0x7F, 0, 0x41, 0x80, 0x10, 0x0B, 0x7F, 0, 0x41, 0x88, 0x10, 0x0B]), (7, hand exports 5), (10, [1, 4, 0, 0x42, 42, 0x0B])]
+      hand items =  [(1, [1, 0x60, 0, 1, 0x7E]), (3, [1, 0]), (4, [1, 0x70, 0, 1]), (5, [1, 0, 2]), (6, [4, 0x7F, 0, 0x41, 0x80, 0x08, 0x0B, 0x7F, 0, 0x41, 0x80, 0x10, 0x0B, 0x7F, 0, 0x41, 0x88, 0x10, 0x0B, 0x7F, 0, 0x41, 0x80, 0x18, 0x0B]), (7, hand exports 6), (10, [1, 4, 0, 0x42, 42, 0x0B])]
 
 fn :: hand exports Int => [Int]
-      hand exports count =  [count] :: (name made "__heap_base") :: [3, 0] :: (name made "rg_wasm_heap_from") :: [3, 1] :: (name made "rg_wasm_main_code") :: [3, 2] :: (name made "rg_now") :: [0, 0] :: (name made "rg_wasm_run") :: [0, 0]
+      hand exports count =  [count] :: (name made "__heap_base") :: [3, 0] :: (name made "rg_wasm_heap_from") :: [3, 1] :: (name made "rg_wasm_main_code") :: [3, 2] :: (name made "rg_now") :: [0, 0] :: (name made "rg_wasm_run") :: [0, 0] :: (name made "rg_wasm_record") :: [3, 3]
 
 fn :: runtime from [(Int, [Int])] => [Int]
       runtime from parts =  [0x00, 0x61, 0x73, 0x6D, 1, 0, 0, 0] :: (list concat (parts map (p => section made (first of pair p) (second of pair p))))
@@ -164,7 +165,7 @@ fn :: module checked => Int
         refused = module said (module of program (hand runtime False) (one entry) (Words [prog] []) (fn named 1))
         e7 = assert true (refused == ["the runtime of wasm32 does not define one table of functions"]) "a runtime without a table is refused"
         e8 = assert true ((said of (runtime changed 4 [1, 0x70, 1, 1, 1])) == ["the table of the runtime of wasm32 holds at most 1 functions; the program needs 3"]) "a table whose most is below the places the program needs is refused"
-        e9 = assert true (str contains (str join (said of (runtime changed 7 (hand exports 6))) "") "in its exports") "a section of exports with fewer than it counts is refused at its exports"
+        e9 = assert true (str contains (str join (said of (runtime changed 7 (hand exports 7))) "") "in its exports") "a section of exports with fewer than it counts is refused at its exports"
         e10 = assert true (str contains (str join (said of (runtime changed 6 [1, 0x7F, 0, 0xFF, 0x0B])) "") "in its globals") "a global whose start this writer does not read is refused at its globals"
         e11 = assert true ((said of (runtime changed 3 [])) == ["the runtime of wasm32 has a section 3 that does not start with its number"]) "a section without its number is refused, never read past its end (E340)"
         e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11

@@ -236,7 +236,7 @@ Stage 7 (design 06, 13): T to M. Every expression to atoms and `Let`s, every cho
 | `default of` | 203 | The rows of names of the grouped rows (`default rows`), for the values no head names; none when the heads are every value of the column's type. |
 | `tested type` | 209 | The type of the pattern in the first column of the first row, an error type when there are no rows. |
 
-## `lib/middle/lower/mir.ridgun` (1075 lines)
+## `lib/middle/lower/mir.ridgun` (1082 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
@@ -299,60 +299,61 @@ Stage 7 (design 06, 13): T to M. Every expression to atoms and `Let`s, every cho
 | `label site` | 510 | The number of the copy a label comes from, when it is a label of a copy. |
 | `m size` | 516 | The number of forms of a body: what `simplify` makes smaller each round. |
 | `m sites` | 519 | What a function picks from each body of a tree of bodies, all of them gathered; linear in the size of the body. |
-| `places read` | 523 | The places a body reads, in it and in every body inside it. |
-| `site atoms` | 527 | The atoms one statement reads, without the bodies inside it. |
-| `atom place added` | 537 | — |
-| `printed m` | 548 | One function on one line: its symbol, its parameters with how each is held, and its body. |
-| `mname text` | 553 | The printed name of a function of M. |
-| `held text` | 599 | The printed form of a place with how it is held. |
-| `mplace text` | 602 | The printed form of a place. |
-| `reused text` | 627 | The operands a row reuses, by their places. |
-| `label text` | 618 | The printed form of a label. |
-| `shape text` | 635 | A part of a constructor is printed bare; of a tuple, a list or a tensor with its kind. |
-| `mtype text` | 642 | The printed form of how a value is held. |
-| `atom text` | 649 | The printed form of an atom. |
-| `atoms text` | 657 | The printed forms of atoms, separated by a space. |
-| `mcallee text` | 660 | The printed form of what a call reaches. |
-| `rhs text` | 665 | The printed form of the right side of a let. |
-| `holders text` | 753 | The printed form of whether the build knows one holder or the run asks. |
-| `elem text` | 757 | The printed form of how an element of a tensor is held. |
-| `back text` | 563 | The printed form of what a map writes back. |
-| `back mapped` | 569 | — |
-| `back atoms` | 576 | The atom a map reads besides its function, its tensor and its axes: the first value of a fold. |
-| `maybe atom mapped` | 583 | The function a map on threads gives the runtime, renamed. |
-| `maybe atoms` | 588 | The function a map on threads gives the runtime, as an atom the map reads. |
-| `many text` | 594 | A map on several threads is printed with its mark. |
-| `made text` | 763 | The printed form of how a tensor is made. |
-| `axes text` | 769 | The printed forms of the axes of a tensor access, separated by commas. |
-| `axis text` | 772 | The printed form of one axis of a tensor access. |
-| `going text` | 781 | How a kept axis goes, in the print of M: `along` or `whole`. |
-| `test text` | 785 | — |
-| `kind text` | 798 | — |
-| `body text` | 808 | The printed form of a body of M, one form after another. |
-| `case text` | 818 | The printed form of a case of a switch. |
-| `other text` | 821 | The printed form of the default of a switch, empty when there is none. |
+| `m sited` | 526 | What `pick` gives for a body and the bodies inside it, put in front of what was gathered (A3), each list of `pick` reversed, so that one reverse at the end gives the order of the walk. Why not the parts joined after what was gathered: each such join copies what was gathered, a square in the nodes of a body (FINDINGS E476). |
+| `places read` | 530 | The places a body reads, in it and in every body inside it. |
+| `site atoms` | 534 | The atoms one statement reads, without the bodies inside it. |
+| `atom place added` | 544 | — |
+| `printed m` | 555 | One function on one line: its symbol, its parameters with how each is held, and its body. |
+| `mname text` | 560 | The printed name of a function of M. |
+| `held text` | 606 | The printed form of a place with how it is held. |
+| `mplace text` | 609 | The printed form of a place. |
+| `reused text` | 634 | The operands a row reuses, by their places. |
+| `label text` | 625 | The printed form of a label. |
+| `shape text` | 642 | A part of a constructor is printed bare; of a tuple, a list or a tensor with its kind. |
+| `mtype text` | 649 | The printed form of how a value is held. |
+| `atom text` | 656 | The printed form of an atom. |
+| `atoms text` | 664 | The printed forms of atoms, separated by a space. |
+| `mcallee text` | 667 | The printed form of what a call reaches. |
+| `rhs text` | 672 | The printed form of the right side of a let. |
+| `holders text` | 760 | The printed form of whether the build knows one holder or the run asks. |
+| `elem text` | 764 | The printed form of how an element of a tensor is held. |
+| `back text` | 570 | The printed form of what a map writes back. |
+| `back mapped` | 576 | — |
+| `back atoms` | 583 | The atom a map reads besides its function, its tensor and its axes: the first value of a fold. |
+| `maybe atom mapped` | 590 | The function a map on threads gives the runtime, renamed. |
+| `maybe atoms` | 595 | The function a map on threads gives the runtime, as an atom the map reads. |
+| `many text` | 601 | A map on several threads is printed with its mark. |
+| `made text` | 770 | The printed form of how a tensor is made. |
+| `axes text` | 776 | The printed forms of the axes of a tensor access, separated by commas. |
+| `axis text` | 779 | The printed form of one axis of a tensor access. |
+| `going text` | 788 | How a kept axis goes, in the print of M: `along` or `whole`. |
+| `test text` | 792 | — |
+| `kind text` | 805 | — |
+| `body text` | 815 | The printed form of a body of M, one form after another. |
+| `case text` | 825 | The printed form of a case of a switch. |
+| `other text` | 828 | The printed form of the default of a switch, empty when there is none. |
 | type `MSeen` | 830 | Each variable is defined before its uses on its path and once on it; each `Jump` goes to a `Join` that encloses it, with as many atoms as the join has parameters. What the walk sees on a path: the places defined, and the joins in reach with their number of parameters. |
-| `verify m` | 832 | The faults of a function of M: places defined twice or used before they are defined, jumps outside their join or with the wrong number of values, bad field places and tail calls not written. A place defined with two types in one function is a fault too (`typed faults`). |
-| `typed faults` | 854 | The places of a function defined with two types: each definition is compared with the first one (`Unread` holds no value); the passes after keep their facts by place. |
-| `labels twice` | 836 | A label defined twice in a function is a fault: the passes after the lowering find a join by its label. |
-| `join defined` | 842 | The label a statement defines: a join's, else none. |
-| `defined held` | 860 | The place and type a site of M defines. |
-| `first type kept` | 870 | The first type seen of each place. |
-| `place of held` | 875 | The place of a parameter, with how it is held dropped. |
-| `body faults` | 878 | The faults of a body, walking each path with the places defined and the joins in reach on it. |
-| `rhs atoms` | 888 | The atoms a right side reads. |
-| `axes atoms` | 911 | The atoms the axes of a tensor access hold. |
-| `axis atoms` | 914 | The atoms one axis of a tensor access holds: its index, or the start and end of its range. |
-| `part fault` | 920 | A part of a record read or written at a place no type gives. |
-| `last fault` | 991 | A call whose value is given back at once is the last act, a tail call (16 R1): nothing may be written after it. |
-| `defined fault` | 1028 | The fault of a place defined when it is already defined on the path; the place nobody reads is exempt. |
-| `bound faults` | 1024 | Places bound together (the parameters of a function or of a join): each is defined once, against the path before them and against the others. |
-| `atoms faults` | 1034 | The faults of the atoms a form reads, that is those used before they are defined or read from the place nobody reads. |
-| `atom fault` | 1037 | The fault of one atom: a variable that is the place nobody reads, or one not defined yet on the path. |
-| `jump fault` | 1049 | The fault of a jump to a label with no enclosing join, or with a number of values that is not the join's parameters. |
-| `joined label` | 1056 | The label of a join in the table of joins in reach. |
-| `m faults` | 1061 | The faults the verifier finds in a function, each said as an internal error of `stage` at the place of the declaration its function comes from. |
-| `name sym` | 1066 | The symbol a function is written under: a lambda, a variant, the code of an `idem` function and a copy are of the symbol of the function they come from. |
+| `verify m` | 839 | The faults of a function of M: places defined twice or used before they are defined, jumps outside their join or with the wrong number of values, bad field places and tail calls not written. A place defined with two types in one function is a fault too (`typed faults`). |
+| `typed faults` | 861 | The places of a function defined with two types: each definition is compared with the first one (`Unread` holds no value); the passes after keep their facts by place. |
+| `labels twice` | 843 | A label defined twice in a function is a fault: the passes after the lowering find a join by its label. |
+| `join defined` | 849 | The label a statement defines: a join's, else none. |
+| `defined held` | 867 | The place and type a site of M defines. |
+| `first type kept` | 877 | The first type seen of each place. |
+| `place of held` | 882 | The place of a parameter, with how it is held dropped. |
+| `body faults` | 885 | The faults of a body, walking each path with the places defined and the joins in reach on it. |
+| `rhs atoms` | 895 | The atoms a right side reads. |
+| `axes atoms` | 918 | The atoms the axes of a tensor access hold. |
+| `axis atoms` | 921 | The atoms one axis of a tensor access holds: its index, or the start and end of its range. |
+| `part fault` | 927 | A part of a record read or written at a place no type gives. |
+| `last fault` | 998 | A call whose value is given back at once is the last act, a tail call (16 R1): nothing may be written after it. |
+| `defined fault` | 1035 | The fault of a place defined when it is already defined on the path; the place nobody reads is exempt. |
+| `bound faults` | 1031 | Places bound together (the parameters of a function or of a join): each is defined once, against the path before them and against the others. |
+| `atoms faults` | 1041 | The faults of the atoms a form reads, that is those used before they are defined or read from the place nobody reads. |
+| `atom fault` | 1044 | The fault of one atom: a variable that is the place nobody reads, or one not defined yet on the path. |
+| `jump fault` | 1056 | The fault of a jump to a label with no enclosing join, or with a number of values that is not the join's parameters. |
+| `joined label` | 1063 | The label of a join in the table of joins in reach. |
+| `m faults` | 1068 | The faults the verifier finds in a function, each said as an internal error of `stage` at the place of the declaration its function comes from. |
+| `name sym` | 1073 | The symbol a function is written under: a lambda, a variant, the code of an `idem` function and a copy are of the symbol of the function they come from. |
 
 When you change a function, change its row.
 

@@ -145,7 +145,14 @@ fn :: l kids LStmt => [[LStmt]]
 
 -- What `pick` gives for every statement of a list and of the lists inside it.
 fn :: l sites [LStmt] (LStmt => [A]) => [A]
-      l sites ss pick =  ss fold (acc s => acc :: (pick s) :: ((l kids s) fold (inner xs => inner :: (l sites xs pick)) [])) []
+      l sites ss pick =  list reverse (l sited [] ss pick)
+
+-- What `pick` gives for each statement of a list, then for the lists inside it, put in front of
+-- what was gathered (A3), each list of `pick` reversed, so that one reverse at the end gives the
+-- order of the walk. Why not the parts joined after what was gathered: each such join copies what
+-- was gathered, a square in the statements of a function.
+fn :: l sited [A] [LStmt] (LStmt => [A]) => [A]
+      l sited acc ss pick =  ss fold (a s => (l kids s) fold (b xs => l sited b xs pick) ((list reverse (pick s)) :: a)) acc
 
 -- The slots a statement reads or sets itself (not those of the statements inside it).
 fn :: stmt slots LStmt => [Int]

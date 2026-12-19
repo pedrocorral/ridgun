@@ -50,7 +50,7 @@ fn :: specialised in MProgram (KeyMap Int Int) => MProgram
         copies settled slots done (sent fold (acc ks => acc :: (asks of sent ks)) [])
 
 -- The function of number k with its known sites sent to their copies, and the copies they ask for.
-fn :: sent at MProgram Slots Int => (Int, Maybe (MFn, Sent))
+fn :: sent at MProgram Slots Int => Int (Maybe (MFn, Sent))
       sent at p slots k =  (fn at p k) ->
         | Some f => (k, Some (f, sites sent p slots f))
         | Nothing => (k, Nothing)
@@ -69,7 +69,7 @@ fn :: applied slots MProgram (KeyMap Int Int) => Slots
         uses = (int range 0 (mp_count p) []) fold (acc k => key map put acc k (param uses of p k)) MapEmpty
         first = Slots ((key map pairs uses) fold (acc ku => key map put acc (uses key ku) ((uses row ku) map (us => first slot us))) MapEmpty)
         start = (int range 0 (mp_count p) []) fold (acc k => (fed slots p parts k) fold (s mj => slot closed p s mj) acc) first
-        start until stable (s => slots kept p uses s) by (s => slots count s)
+        slots held p uses start
 
 fn :: uses key (Int, [[ParamUse]]) => Int
       uses key (k, _) =  k
@@ -81,26 +81,74 @@ fn :: uses row (Int, [[ParamUse]]) => [[ParamUse]]
 fn :: first slot [ParamUse] => Bool
       first slot us =  list len us > 0 and list every us (u => u != ReadElse)
 
--- A slot stays when each slot it is handed to is of a function whose code the run does not choose,
--- and stays.
-fn :: slots kept MProgram (KeyMap Int [[ParamUse]]) Slots => Slots
-      slots kept p uses (Slots t) =  Slots ((key map pairs t) fold (acc kr => key map put acc (row key kr) (slot row p uses (Slots t) kr)) MapEmpty)
+-- The slots that stay: the greatest set inside the slots of the start where each slot a slot is
+-- handed to is of a function whose code the run does not choose, and stays. A slot closes when one
+-- it is handed to is closed, so the slots that close are those that reach a slot closed at the
+-- start along the edges `handed to`: one walk of those edges backwards from each slot closed at the
+-- start, each slot closed once. Time: each slot and each use once, with a lookup each; a round over
+-- every slot until none closes would take a round for each function of a chain of calls that hands
+-- a value along.
+fn :: slots held MProgram (KeyMap Int [[ParamUse]]) Slots => Slots
+      slots held p uses (Slots t) =
+        bases = first of pair ((key map pairs t) fold (acc kr => base put acc kr) (MapEmpty, 0))
+        edges = (key map pairs t) fold (acc kr => row edges p uses t bases acc kr) (SlotWalk MapEmpty MapEmpty [])
+        open = closing (slw_closed edges) (slw_back edges) (slw_open edges)
+        Slots ((key map pairs t) fold (acc kr => row walked bases open acc kr) MapEmpty)
 
-fn :: row key (Int, [Bool]) => Int
-      row key (k, _) =  k
+-- The slots of every function as numbers: each slot open at the start, the slots handed to each
+-- (by the slot handed to: the edges backwards), and the slots the walk starts from.
+type SlotWalk = slw_open: KeyMap Int Bool, slw_back: KeyMap Int [Int], slw_closed: [Int]
 
-fn :: slot row MProgram (KeyMap Int [[ParamUse]]) Slots (Int, [Bool]) => [Bool]
-      slot row p uses s (k, row) =
-        us = key map group uses k
-        (padded zip row us []) map (ru => first of pair ru and list every (second of pair ru) (u => handed ok p s u))
+-- The number of the first slot of each function, in the order of the rows.
+fn :: base put (KeyMap Int Int, Int) (Int, [Bool]) => (KeyMap Int Int) Int
+      base put (m, n) (k, row) =  (key map put m k n, n + list len row)
 
-fn :: handed ok MProgram Slots ParamUse => Bool
-      handed ok p s u =  u ->
-        | AppliedHere => True
-        | HandedTo m j => (number of p m) ->
-          | Some g => list len (processor variants p m) == 0 and slot open s g j
-          | Nothing => False
-        | ReadElse => False
+-- The slots of function k, each with the uses of its parameter.
+fn :: row edges MProgram (KeyMap Int [[ParamUse]]) (KeyMap Int [Bool]) (KeyMap Int Int) SlotWalk (Int, [Bool]) => SlotWalk
+      row edges p uses t bases w (k, row) =  (key map find bases k) ->
+        | Some b => (with places (padded zip row (key map group uses k) [])) fold (acc iu => slot edges p t bases b acc iu) w
+        | Nothing => w
+
+-- A slot open at the start is open, with its uses; one closed at the start starts the walk.
+fn :: slot edges MProgram (KeyMap Int [Bool]) (KeyMap Int Int) Int SlotWalk (Int, (Bool, [ParamUse])) => SlotWalk
+      slot edges p t bases b w iu =
+        x = b + (place index iu)
+        | first of pair (place item iu) => (second of pair (place item iu)) fold (acc u => use edge p t bases x acc u) (w with slw_open = key map put (slw_open w) x True)
+        | otherwise => w with slw_closed = [x] :: (slw_closed w)
+
+-- A use of slot x: applied, nothing; handed to a slot of a function whose code the run does not
+-- choose, an edge back from that slot; handed to anything else, or read otherwise, x starts the walk.
+fn :: use edge MProgram (KeyMap Int [Bool]) (KeyMap Int Int) Int SlotWalk ParamUse => SlotWalk
+      use edge p t bases x w u =  u ->
+        | AppliedHere => w
+        | HandedTo m j => (handed target p t bases m j) ->
+          | Some y => w with slw_back = key map grouped (slw_back w) y x
+          | Nothing => w with slw_closed = [x] :: (slw_closed w)
+        | ReadElse => w with slw_closed = [x] :: (slw_closed w)
+
+-- The number of slot j of the function named m, when the function is of the program, has no variant
+-- for a processor (the run chooses its code) and has a parameter j.
+fn :: handed target MProgram (KeyMap Int [Bool]) (KeyMap Int Int) MName Int => Maybe Int
+      handed target p t bases m j =  (number of p m) ->
+        | Some g and list len (processor variants p m) == 0 and j < list len (key map group t g) => (key map find bases g) ->
+          | Some b => Some (b + j)
+          | Nothing => Nothing
+        | otherwise => Nothing
+
+-- The walk: each slot taken from the list is closed, and each open slot handed to it closes and
+-- joins the list. A slot joins the list once as it closes, or once for each use that closed it at
+-- the start.
+fn :: closing [Int] (KeyMap Int [Int]) (KeyMap Int Bool) => KeyMap Int Bool
+      closing [] _ open =  open
+      closing (x:xs) back open =
+        fresh = (key map group back x) filter (s => (key map find open s) == (Some True))
+        closing (fresh :: xs) back (fresh fold (acc s => key map put acc s False) (key map put open x False))
+
+-- The row of function k after the walk: each slot open when its number is.
+fn :: row walked (KeyMap Int Int) (KeyMap Int Bool) (KeyMap Int [Bool]) (Int, [Bool]) => KeyMap Int [Bool]
+      row walked bases open acc (k, row) =  (key map find bases k) ->
+        | Some b => key map put acc k ((with places row) map (ib => (key map find open (b + place index ib)) == (Some True)))
+        | Nothing => acc
 
 -- The slots of functions of its own part of the graph of calls that a function gives a value that
 -- is none of its parameters: such a slot changes from call to call, and a copy would ask for a copy
@@ -144,12 +192,6 @@ fn :: row cleared at [Bool] Int Int => [Bool]
 
 fn :: slot open Slots Int Int => Bool
       slot open (Slots t) k j =  list nth or (key map group t k) j False
-
-fn :: slots count Slots => Int
-      slots count (Slots t) =  (key map pairs t) fold (acc kr => acc + (list len ((row of slots kr) filter (b => b)))) 0
-
-fn :: row of slots (Int, [Bool]) => [Bool]
-      row of slots (_, row) =  row
 
 -- For each parameter of function k, how it is read.
 fn :: param uses of MProgram Int => [[ParamUse]]

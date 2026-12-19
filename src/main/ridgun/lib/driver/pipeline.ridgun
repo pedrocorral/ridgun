@@ -384,12 +384,12 @@ fn :: operand link LOperand => [LinkName]
 fn :: packed parts (KeyMap Int LFn) [[Int]] => [[LFn]]
       packed parts table cs =  parts closed (cs fold (acc c => part step table acc c) ([], []))
 
-fn :: part step (KeyMap Int LFn) ([[LFn]], [LFn]) [Int] => ([[LFn]], [LFn])
+fn :: part step (KeyMap Int LFn) ([[LFn]], [LFn]) [Int] => [[LFn]] [LFn]
       part step table (done, pending) c =
         fs = c fold (acc k => acc :: (maybe list (key map find table k))) []
         part cut (done, pending :: fs) fs
 
-fn :: part cut ([[LFn]], [LFn]) [LFn] => ([[LFn]], [LFn])
+fn :: part cut ([[LFn]], [LFn]) [LFn] => [[LFn]] [LFn]
       part cut (done, pending) fs =
         | ends part fs => (done :: [pending], [])
         | otherwise => (done, pending)

@@ -161,14 +161,19 @@ fn :: n field kids [NField] [NExpr] => [NExpr]
       n field kids [] acc =  list reverse acc
       n field kids ((NField _ v):fs) acc =  n field kids fs ([v] :: acc)
 
--- The symbols the nodes name, by a call or as a value, in the order of the walk in depth that
--- takes the children in the order they are evaluated; a name shared by several declarations names
--- each. The calls of a function are this of its body (04, what the tools read).
-fn :: n named [NExpr] [Int] => [Int]
-      n named [] acc =  list reverse acc
-      n named ((NExpr _ _ (NCall c args)):es) acc =  n named (args :: es) (callee syms c acc)
-      n named ((NExpr _ _ (NRef c)):es) acc =  n named es (callee syms c acc)
-      n named (e:es) acc =  n named ((n kids e) :: es) acc
+-- The symbols a body names, by a call or as a value, in the order of the walk in depth that takes
+-- the children in the order they are evaluated; a name shared by several declarations names each.
+-- The calls of a function are those of its body (04, what the tools read).
+fn :: n named NExpr => [Int]
+      n named e =  list reverse (n naming [] e)
+
+-- The symbols a node and the nodes under it name, put in front of those met before (A3): the callee
+-- of a call, then its operands. Why not a list of the nodes left with the children put in front of
+-- it: each such join copies the nodes left, a square in the nodes of a wide or deep body.
+fn :: n naming [Int] NExpr => [Int]
+      n naming acc (NExpr _ _ (NCall c args)) =  args fold (a x => n naming a x) (callee syms c acc)
+      n naming acc (NExpr _ _ (NRef c)) =  callee syms c acc
+      n naming acc e =  (n kids e) fold (a x => n naming a x) acc
 
 fn :: callee syms Callee [Int] => [Int]
       callee syms (CallOne s) acc =  [sym number s] :: acc
@@ -268,11 +273,13 @@ fn :: value parts NExpr => [NExpr]
 -- Every node with what was handed down to it from above (11 §3, the walk family): the node and its
 -- value, then each child with what `f` hands it, in the order of `n kids`.
 fn :: n hand down NExpr W (NExpr W => [W]) => [(NExpr, W)]
-      n hand down n w f =  n hand all [(n, w)] f []
+      n hand down n w f =  list reverse (n handed [] (n, w) f)
 
-fn :: n hand all [(NExpr, W)] (NExpr W => [W]) [(NExpr, W)] => [(NExpr, W)]
-      n hand all [] _ acc =  list reverse acc
-      n hand all ((n, w):rest) f acc =  n hand all ((n paired (n kids n) (f n w)) :: rest) f ([(n, w)] :: acc)
+-- A node and the nodes under it in the order of the walk in depth, each with what it was handed,
+-- put in front of those met before (A3). Why not a list of the work left with the children put in
+-- front of it: each such join copies the work left, a square in the nodes of a wide or deep tree.
+fn :: n handed [(NExpr, W)] (NExpr, W) (NExpr W => [W]) => [(NExpr, W)]
+      n handed acc (n, w) f =  (n paired (n kids n) (f n w)) fold (a kw => n handed a kw f) ([(n, w)] :: acc)
 
 fn :: n paired [NExpr] [W] => [(NExpr, W)]
       n paired (k:ks) (w:ws) =  [(k, w)] :: (n paired ks ws)

@@ -901,13 +901,16 @@ fn :: subscript of SExpr [String] Span Cursor => Parsed SExpr
 -- A place of a subscript: a row, the same after the word `arg` (the dimension the function of a map
 -- takes, FR-COMP-010 point 3), or a row bound to a row by `=` (`i=a..b`, a letter and a range of its
 -- axis).
+-- The node after `arg` holds the span of the word, its first byte to its last, which the printer of
+-- S writes again and the meaning names; the place at hand alone is empty.
 fn :: subscript place Cursor => Parsed SExpr
       subscript place p =
         from = hand span p
         lhs = place row p
         | at word p argument word =>
+          spot = taken since (take p) from
           given = place row (take p)
-          Parsed (SExpr (taken since (rest given) from) (SArg from (got given))) (rest given)
+          Parsed (SExpr (taken since (rest given) from) (SArg spot (got given))) (rest given)
         | at mark (rest lhs) MEquals =>
           value = place row (take (rest lhs))
           Parsed (SExpr (taken since (rest value) from) (SBind (got lhs) (got value))) (rest value)

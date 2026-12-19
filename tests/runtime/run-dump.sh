@@ -24,7 +24,10 @@
 #              `Tensor` and `Tensor_GPU` of the registry shaped, a `type Tensor` of the program plain;
 #   speed:     n lines of items are dumped (stage 2, 3b, 4) in time that grows as n, from n = 4 000
 #              (tests/runtime/growth.sh: the instructions at n, 2n and 4n, the second step under 2.4
-#              times the first); 10 000 lines more give as many items more;
+#              times the first); 10 000 lines more give as many items more; one body that grows,
+#              by the same rule: a list of n tuples of a number, a text and a list of two numbers
+#              at stages 5 and 8, and a function of n literal clauses at stage 6 (FINDINGS E475,
+#              E476: walks that copied what they gathered);
 #   memory:    the peak resident memory, by the same rule, from n = 20 000 (runs of seconds, where a
 #              structure that grows by doubling leaves even steps), read when the run ends;
 #   context:   every source of the reader of step 1 (front/read) is dumped with status 0, and every
@@ -153,9 +156,9 @@ if [ "$n" -gt 0 ] && [ -z "$bads" ]; then ok "the $n sources of front/meaning ar
 
 # speed and memory: n lines, five to an item.
 lines() {
-  awk -v n="$1" 'BEGIN { for (i = 1; i <= n / 5; i++) {
+  awk -v n="$1" 'BEGIN { print "fn :: g Int => String"; print "      g n =  int to str n"; for (i = 1; i <= n / 5; i++) {
     print "-- item " i
-    print "fn :: f" i " Int => Int"
+    print "fn :: f" i " Int => String"
     print "      f" i " x ="
     print "        y = x + " i
     print "        \"v{y} w\" + (g y)" } }' > "$tmp/l$1.ridgun"
@@ -179,6 +182,15 @@ if grows "peak_kb each" 20000 4096 4; then ok "stage 3b, peak in KB: $grown"; el
 each() { made "$1"; exec $under "$ridgunc" dump --stage 4 "$tmp/l$1.ridgun"; }
 if grows "instructions each" 4000 500000000; then ok "stage 4, instructions: $grown"; else bad "speed of stage 4, in instructions: $grown"; fi
 if grows "peak_kb each" 20000 4096 4; then ok "stage 4, peak in KB: $grown"; else bad "memory of stage 4, in KB: $grown"; fi
+# One body that grows: the walks of stages 5 to 8 over a wide tree and over the arms of one match.
+tuples() { awk -v n="$1" 'BEGIN { printf "fn :: main => ()\n      main =\n        xs = ["; for (i = 0; i < n; i++) printf (i ? ", (%d, \"t\", [%d, %d])" : "(%d, \"t\", [%d, %d])"), i, i, i; printf "]\n        echo (list len xs)\n" }' > "$tmp/t$1.ridgun"; }
+clauses() { awk -v n="$1" 'BEGIN { printf "fn :: pick Int => Int\n"; for (i = 0; i < n; i++) printf "      pick %d =  %d\n", i, i + 1; printf "      pick k =  k\n\nfn :: main => ()\n      main =  echo (pick 3)\n" }' > "$tmp/c$1.ridgun"; }
+each() { [ -f "$tmp/t$1.ridgun" ] || tuples "$1"; exec $under "$ridgunc" dump --stage 5 "$tmp/t$1.ridgun"; }
+if grows "instructions each" 4000 500000000; then ok "stage 5 of a list of n tuples, instructions: $grown"; else bad "speed of stage 5 on a list of n tuples, in instructions: $grown"; fi
+each() { [ -f "$tmp/t$1.ridgun" ] || tuples "$1"; exec $under "$ridgunc" dump --stage 8 "$tmp/t$1.ridgun"; }
+if grows "instructions each" 4000 500000000; then ok "stage 8 of a list of n tuples, instructions: $grown"; else bad "speed of stage 8 on a list of n tuples, in instructions: $grown"; fi
+each() { [ -f "$tmp/c$1.ridgun" ] || clauses "$1"; exec $under "$ridgunc" dump --stage 6 "$tmp/c$1.ridgun"; }
+if grows "instructions each" 4000 500000000; then ok "stage 6 of n literal clauses, instructions: $grown"; else bad "speed of stage 6 on n literal clauses, in instructions: $grown"; fi
 
 [ "$failed" -eq 0 ] && echo "ok    ridgunc dump prints a file read to a stage by the printer of its type"
 exit $failed

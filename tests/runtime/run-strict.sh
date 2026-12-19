@@ -40,7 +40,7 @@ if [ -x "$t" ]; then
   a=$(timeout 120 "$t" 10000 2>&1); b=$(timeout 120 "$t" 20000 2>&1); c=$(timeout 120 "$t" 30000 2>&1)
   if [ "$a" -gt 0 ] 2> /dev/null && [ "$b" -gt "$a" ] && [ $((c - b)) -eq $((b - a)) ]; then ok "diagnostics: $a, $b and $c at 10 000, 20 000 and 30 000"; else bad "diagnostics: 10 000 gave '$a', 20 000 gave '$b', 30 000 gave '$c' (growing by one step)"; fi
   each() { exec $under "$t" "$1"; }
-  if grows "instructions each" 5000 500000000; then ok "instructions: $grown"; else bad "speed, in instructions: $grown"; fi
+  if grows "instructions each" 10000 500000000; then ok "instructions: $grown"; else bad "speed, in instructions: $grown"; fi
   if grows "peak_kb each" 20000 4096 4; then ok "peak in KB: $grown"; else bad "memory, in KB: $grown"; fi
 else
   bad "no build to measure"

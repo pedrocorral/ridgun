@@ -42,10 +42,10 @@ fn :: ctor facts Rows Signed Catalog => (Sym => CtorFact)
         mutable = mutable types r sd
         (s => ctor fact r cat places (key map has mutable (key map get (signed_owners sd) (sym number s) 0)) s)
 
-fn :: ctors numbered (KeyMap Int Int, Int) (Int, [Int]) => (KeyMap Int Int, Int)
+fn :: ctors numbered (KeyMap Int Int, Int) (Int, [Int]) => (KeyMap Int Int) Int
       ctors numbered given (_, vs) =  (list reverse vs) fold (acc c => ctor numbered acc c) given
 
-fn :: ctor numbered (KeyMap Int Int, Int) Int => (KeyMap Int Int, Int)
+fn :: ctor numbered (KeyMap Int Int, Int) Int => (KeyMap Int Int) Int
       ctor numbered (m, n) c =  (key map put m c n, n + 1)
 
 fn :: numbers of (KeyMap Int Int, Int) => KeyMap Int Int
@@ -210,7 +210,7 @@ fn :: link faults Rows Words => [Diag]
 
 -- What a link number names, kept the first time; a second thing of the same number is a fault at
 -- each of the places given.
-fn :: met (KeyMap Int (Int, String), [Diag]) Int Int String [Span] => (KeyMap Int (Int, String), [Diag])
+fn :: met (KeyMap Int (Int, String), [Diag]) Int Int String [Span] => (KeyMap Int (Int, String)) [Diag]
       met (seen, said) k who w at =  (key map find seen k) ->
         | Some (one, v) and (one != who or v != w) => (seen, said :: (at map (sp => ice "lir" sp "two names of the program have one link name: {v} and {w}")))
         | Some _ => (seen, said)

@@ -35,7 +35,7 @@ Up to 1.1.68.58 the file had a scanner of lines of its own (`struct split lines`
 | `struct take note` | 175 | The next comment, to the walk. |  |
 | `struct note from` | 179 | The first byte of a comment. |  |
 | `struct unit from` | 182 | The first byte of an item. |  |
-| `struct cut` | 186 | The walk over the items and the comments, in the order of their bytes. | One pass. |
+| `struct cut` | 70 | The walk over the items and the comments, in the order of their bytes. | One pass. |
 | `struct block kind` | 194 | A range made a block: a function moves with the place of its signature; any other block stays. |  |
 | `struct take ranges` | 200 | The lines of each range, in one walk over the lines of the file. | Ranges in the order of the file, so the walk is linear. |
 | `struct ranges` | 207 | The ranges of the blocks in the order of the file, the open one closed. |  |
@@ -54,50 +54,51 @@ Up to 1.1.68.58 the file had a scanner of lines of its own (`struct split lines`
 | `struct unused` | 297 | The roots: the functions no other function of the file uses, in the order of the file. |  |
 | `struct out of` | 303 | The places a place points to in a graph; none when it has no row. |  |
 | `struct used` | 308 | The functions that another function of the file uses. |  |
-| `struct walk` | 314 | The functions a branch reaches, not placed and not being placed, in the order of a walk in depth that takes the uses in order. | An explicit stack: no deep recursion. |
-| `struct walks` | 320 | The walk of each branch. |  |
-| `struct mark owners` | 324 | The same for one walk. |  |
-| `struct owners` | 331 | For each function met: the first branch that meets it, and whether another branch meets it. |  |
-| `struct free` | 335 | The uses not placed and not being placed (a use of one being placed is a cycle). |  |
-| `struct put in order` | 341 | Adds a function to the order. |  |
-| `struct order new` | 346 | Orders its branches, then places it. |  |
-| `struct order one` | 353 | Places a function not placed yet, marking it as being placed. |  |
-| `struct first of common` | 359 | True when branch i is the first that meets a function another branch meets too. |  |
-| `struct met first by` | 362 | True when the first branch that met the function is i. |  |
-| `struct order common` | 367 | Places the shared functions whose first branch is this one, in the order of its walk. |  |
-| `struct branches` | 373 | For each branch: its shared functions, then the branch. |  |
-| `struct order kids` | 382 | The branches in turn; before branch i the shared functions branch i meets first. |  |
-| `struct state order` | 388 | The order, first placed first. |  |
-| `struct order rest` | 392 | Places, in the order of the file, the functions no root reached (they are only in cycles). |  |
-| `struct block lines` | 397 | The lines of the blocks, one blank line between two; `ridgunc/main` prints them, one `echo` for each line (joining 10 000 lines with `str join` copies the text each time). |  |
-| `struct non empty` | 402 | Drops empty blocks. |  |
-| `struct fixed blocks` | 408 | The blocks that do not move. |  |
-| `struct ordered blocks` | 413 | The blocks of the functions in the order. |  |
-| `struct fn blocks` | 420 | The blocks of each function, in the order of the file. |  |
-| `struct block at` | 426 | A block of a function, by the place of its function: the place of its first signature (`calls_at`). | 1.1.68.156, FINDINGS E261 |
-| `struct proposal` | 434 | The lines of the output: head, blocks that do not move, functions in the order of definition of the calls N gives (`StructCalls`), tail; one blank line between two blocks. |  |
-| `struct program names` | 447 | The functions of the program, each once, in its order. |  |
-| `struct name of` | 454 | The words of the function at a place, as written, joined by spaces. |  |
-| `struct in part` | 460 | True when the words are the prefix, or the prefix and a space. | `fuse` takes `fuse loop`, not `fused`. |
-| `struct seed` | 463 | The set of the functions named by the prefix. |  |
-| `struct pick` | 470 | The places of a list in a set (or not in it), in their order. |  |
-| `struct texts blocks` | 477 | The blocks of each text of the program, each read as the file of its number, the numbers of the files N read (`--part`). |  |
-| `struct add caller` | 481 | Adds a caller to each function it calls. |  |
-| `struct callers` | 486 | The edges turned round: who calls each function. | The callers stand last first; `struct interface lines` turns them. |
-| `struct joiners` | 491 | The functions out of the part that something calls and only the part calls. | A function nothing calls does not join. Whether every caller is in the part is `all names in` of names.ridgun; up to 1.1.50 the file had its own copy, `struct all in` (ADR-0018 note of 1.1.51). |
-| `struct grow` | 499 | Adds the joiners again and again until none is left. | Two helpers that call each other and only the part calls do not join: each has a caller out of the part. |
-| `struct line counts` | 505 | The lines of the blocks of each function. |  |
-| `struct count at` | 511 | The lines counted for a function so far; none before its first block. |  |
-| `struct file counts` | 516 | The lines of the functions of each file, added. |  |
-| `struct outside` | 521 | The places that are not in the part. |  |
-| `struct with outside` | 525 | The interface: functions of the part that a function out of it calls. |  |
-| `struct mark outside` | 531 | The functions out of the part that the part calls. |  |
-| `struct sum lines` | 535 | The lines of a list of functions. |  |
-| `struct count outside` | 540 | The pairs (function, function out of the part) of a graph: the calls in or out. |  |
-| `struct interface lines` | 544 | One line for each function of the interface, with its callers. |  |
-| `struct indented lines` | 549 | One line for each function, indented, with its words. |  |
-| `struct part lines` | 555 | The lines of the measures of the part: the functions of the program and their calls, from N (`StructCalls`); the lines of a function are those of its blocks in its file. |  |
-| `struct part report` | 571 | The measures of the part with the diagnostics of reading the files of the program; one that does not read stops the command (status 1). |  |
-| `struct part seeds` | 574 | The functions named by the prefix, in the order of the program; empty: the command stops with status 1. |  |
+| `struct walk` | 314 | The functions a branch reaches, not placed and not being placed, in the order of a walk in depth that takes the uses in order. |  |
+| `struct visit` | 320 | A function met by the walk: passed over when seen, placed or being placed; else seen, put in front of those met before, and each function it calls walked. Why not a list of the work left with the calls put in front of it: each such join copied the work left, a square in the nodes of a wide or deep tree (a list of 4 000, 8 000 and 16 000 pairs: 33, 109 and 508 ms for `n hand down` alone, 12 and 55 ms against 103 and 3 793 ms for a nest 8 000 and 50 000 deep; FINDINGS E475). The recursion goes as deep as the tree: a nest a million deep is walked in under a second. |  |
+| `struct walks` | 325 | The walk of each branch. |  |
+| `struct mark owners` | 329 | The same for one walk. |  |
+| `struct owners` | 336 | For each function met: the first branch that meets it, and whether another branch meets it. |  |
+| `struct free` | 340 | The uses not placed and not being placed (a use of one being placed is a cycle). |  |
+| `struct put in order` | 346 | Adds a function to the order. |  |
+| `struct order new` | 351 | Orders its branches, then places it. |  |
+| `struct order one` | 358 | Places a function not placed yet, marking it as being placed. |  |
+| `struct first of common` | 364 | True when branch i is the first that meets a function another branch meets too. |  |
+| `struct met first by` | 367 | True when the first branch that met the function is i. |  |
+| `struct order common` | 372 | Places the shared functions whose first branch is this one, in the order of its walk. |  |
+| `struct branches` | 378 | For each branch: its shared functions, then the branch. |  |
+| `struct order kids` | 387 | The branches in turn; before branch i the shared functions branch i meets first. |  |
+| `struct state order` | 393 | The order, first placed first. |  |
+| `struct order rest` | 397 | Places, in the order of the file, the functions no root reached (they are only in cycles). |  |
+| `struct block lines` | 402 | The lines of the blocks, one blank line between two; `ridgunc/main` prints them, one `echo` for each line (joining 10 000 lines with `str join` copies the text each time). |  |
+| `struct non empty` | 407 | Drops empty blocks. |  |
+| `struct fixed blocks` | 413 | The blocks that do not move. |  |
+| `struct ordered blocks` | 418 | The blocks of the functions in the order. |  |
+| `struct fn blocks` | 425 | The blocks of each function, in the order of the file. |  |
+| `struct block at` | 431 | A block of a function, by the place of its function: the place of its first signature (`calls_at`). | 1.1.68.156, FINDINGS E261 |
+| `struct proposal` | 439 | The lines of the output: head, blocks that do not move, functions in the order of definition of the calls N gives (`StructCalls`), tail; one blank line between two blocks. |  |
+| `struct program names` | 452 | The functions of the program, each once, in its order. |  |
+| `struct name of` | 459 | The words of the function at a place, as written, joined by spaces. |  |
+| `struct in part` | 465 | True when the words are the prefix, or the prefix and a space. | `fuse` takes `fuse loop`, not `fused`. |
+| `struct seed` | 468 | The set of the functions named by the prefix. |  |
+| `struct pick` | 475 | The places of a list in a set (or not in it), in their order. |  |
+| `struct texts blocks` | 482 | The blocks of each text of the program, each read as the file of its number, the numbers of the files N read (`--part`). |  |
+| `struct add caller` | 486 | Adds a caller to each function it calls. |  |
+| `struct callers` | 491 | The edges turned round: who calls each function. | The callers stand last first; `struct interface lines` turns them. |
+| `struct joiners` | 496 | The functions out of the part that something calls and only the part calls. | A function nothing calls does not join. Whether every caller is in the part is `all names in` of names.ridgun; up to 1.1.50 the file had its own copy, `struct all in` (ADR-0018 note of 1.1.51). |
+| `struct grow` | 504 | Adds the joiners again and again until none is left. | Two helpers that call each other and only the part calls do not join: each has a caller out of the part. |
+| `struct line counts` | 510 | The lines of the blocks of each function. |  |
+| `struct count at` | 516 | The lines counted for a function so far; none before its first block. |  |
+| `struct file counts` | 521 | The lines of the functions of each file, added. |  |
+| `struct outside` | 526 | The places that are not in the part. |  |
+| `struct with outside` | 530 | The interface: functions of the part that a function out of it calls. |  |
+| `struct mark outside` | 536 | The functions out of the part that the part calls. |  |
+| `struct sum lines` | 540 | The lines of a list of functions. |  |
+| `struct count outside` | 545 | The pairs (function, function out of the part) of a graph: the calls in or out. |  |
+| `struct interface lines` | 549 | One line for each function of the interface, with its callers. |  |
+| `struct indented lines` | 554 | One line for each function, indented, with its words. |  |
+| `struct part lines` | 560 | The lines of the measures of the part: the functions of the program and their calls, from N (`StructCalls`); the lines of a function are those of its blocks in its file. |  |
+| `struct part report` | 576 | The measures of the part with the diagnostics of reading the files of the program; one that does not read stops the command (status 1). |  |
+| `struct part seeds` | 579 | The functions named by the prefix, in the order of the program; empty: the command stops with status 1. |  |
 
 Tests: tests/runtime/run-struct.sh (the fixture, the compiler, the errors, `--part`, the unit checks of the blocks on both targets and their growth); src/test/ridgun/test structure.ridgun (e1–e13).

@@ -147,7 +147,7 @@ fn :: copy place Copy MPlace => MPlace
         | UpdatedAt _ => Inlined (cp_site c) q
         | Unpacked _ => Inlined (cp_site c) q
 
-fn :: copy param Copy (MPlace, MType) => (MPlace, MType)
+fn :: copy param Copy (MPlace, MType) => MPlace MType
       copy param c (q, t) =  (copy place c q, t)
 
 -- A variable reads its place in the copy.

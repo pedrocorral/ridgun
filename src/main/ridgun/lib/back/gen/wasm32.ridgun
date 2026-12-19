@@ -120,7 +120,7 @@ fn :: addr code (Maybe Int) String Int => WasmCode
 
 -- The address of a word in memory as wasm takes it: an i32, the bytes after it as the offset of
 -- the instruction; a negative number of bytes is added to the address first.
-fn :: address code WasmNames LAddr => (WasmCode, Int)
+fn :: address code WasmNames LAddr => WasmCode Int
       address code wn (LAddr b off) =
         | off >= 0 => (code joined [operand code wn b, code of [(op wrap)]], off)
         | otherwise => (code joined [operand code wn b, code of ([(op i64 const)] :: (sleb off)), code of [0x7C, (op wrap)]], 0)

@@ -38,7 +38,7 @@ fn :: joined body MBody => MBody
         | Let q t (Loop lp) rest => run joined (run gathered [(q, t, lp)] rest)
         | otherwise => m map kids b (x => joined body x)
 
-fn :: run gathered [(MPlace, MType, MLoop)] MBody => ([(MPlace, MType, MLoop)], MBody)
+fn :: run gathered [(MPlace, MType, MLoop)] MBody => [(MPlace, MType, MLoop)] MBody
       run gathered run b =  b ->
         | Let q t (Loop lp) rest and joins run run lp => run gathered (run :: [(q, t, lp)]) rest
         | otherwise => (run, b)
@@ -720,7 +720,7 @@ fn :: word held MType => Bool
 fn :: value bound Scalars MPlace LoopArg MType => Scalars
       value bound sc q x t =  sc with sc_values = put at place (sc_values sc) q (x, t)
 
-fn :: step added Scalars LoopStep => (Scalars, LoopArg)
+fn :: step added Scalars LoopStep => Scalars LoopArg
       step added sc st =  (sc with sc_steps = (sc_steps sc) :: [st], ArgStep (list len (sc_steps sc)))
 
 fn :: params bound Scalars [(MPlace, MType)] [LoopArg] => Maybe Scalars
@@ -794,16 +794,16 @@ fn :: arm chosen LoopArg (Maybe (Scalars, Ending, [LoopArg])) (Int, MBody) => Ma
           | Nothing => Nothing
         | Nothing => Nothing
 
-fn :: values chosen (Scalars, LoopArg) Ending [LoopArg] [LoopArg] => (Scalars, Ending, [LoopArg])
+fn :: values chosen (Scalars, LoopArg) Ending [LoopArg] [LoopArg] => Scalars Ending [LoopArg]
       values chosen (sc, c) e now later =  (zipped now later) fold (acc ab => value chosen c acc ab) (sc, e, [])
 
-fn :: value chosen LoopArg (Scalars, Ending, [LoopArg]) (LoopArg, LoopArg) => (Scalars, Ending, [LoopArg])
+fn :: value chosen LoopArg (Scalars, Ending, [LoopArg]) (LoopArg, LoopArg) => Scalars Ending [LoopArg]
       value chosen c (sc, e, got) (a, b) =  (chosen sc c a b) ->
         | (sn, r) => (sn, e, got :: [r])
 
 -- a when the truth value c is 1, b when it is 0, with no jump: b xor ((a xor b) * c), three rows of
 -- the table every generator writes (ASSUMPTIONS A160).
-fn :: chosen Scalars LoopArg LoopArg LoopArg => (Scalars, LoopArg)
+fn :: chosen Scalars LoopArg LoopArg LoopArg => Scalars LoopArg
       chosen sc c a b =  (step added sc (StepOp SXor (whole kind) [a, b])) ->
         | (s1, d) => (step added s1 (StepOp SMul (whole kind) [d, c])) ->
           | (s2, x) => step added s2 (StepOp SXor (whole kind) [b, x])

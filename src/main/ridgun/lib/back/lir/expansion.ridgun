@@ -69,13 +69,13 @@ fn :: label of LStmt => [Int]
         | Trap _ => []
         | Fault _ => []
 
-fn :: stmts expanded [ScalarRow] Int Taken [LStmt] => ([LStmt], Taken)
+fn :: stmts expanded [ScalarRow] Int Taken [LStmt] => [LStmt] Taken
       stmts expanded rows base tk ss =  ss fold (acc s => stmt joined acc (stmt expanded rows base (walked taken acc) s)) ([], tk)
 
-fn :: stmt joined ([LStmt], Taken) ([LStmt], Taken) => ([LStmt], Taken)
+fn :: stmt joined ([LStmt], Taken) ([LStmt], Taken) => [LStmt] Taken
       stmt joined (before, _) (next, tk) =  (before :: next, tk)
 
-fn :: stmt expanded [ScalarRow] Int Taken LStmt => ([LStmt], Taken)
+fn :: stmt expanded [ScalarRow] Int Taken LStmt => [LStmt] Taken
       stmt expanded rows base tk s =  s ->
         | Set d (Scalar o el a b) and not (row had rows o el) => row written o el d a b base tk
         | Block l ss =>
@@ -120,7 +120,7 @@ fn :: width mask Int => Int
       width mask w =  (word bit w) - 1
 
 -- `Scalar o el a b` into slot d, in words: the work in the slots from base, then d.
-fn :: row written ScalarOp MElem Int LOperand LOperand Int Taken => ([LStmt], Taken)
+fn :: row written ScalarOp MElem Int LOperand LOperand Int Taken => [LStmt] Taken
       row written o el d a b base tk =
         w = kind bits el
         t = base
@@ -147,7 +147,7 @@ fn :: row written ScalarOp MElem Int LOperand LOperand Int Taken => ([LStmt], Ta
             | SOrder k => ([Set d (Compared (order cond k) a b)], tk)
 
 -- The statements of an expansion that used n slots.
-fn :: used [LStmt] Int Taken => ([LStmt], Taken)
+fn :: used [LStmt] Int Taken => [LStmt] Taken
       used ss n tk =  (ss, tk with tk_slots = larger of (tk_slots tk) n)
 
 -- The comparison of words of an order of the table.
@@ -211,7 +211,7 @@ fn :: halves product LOperand LOperand Int => [LStmt]
 -- The product with no carries at the width, one bit of b at a time: each set bit i adds a shifted
 -- by i to the low half and the bits that pass the width to the high half. The slots: t the low
 -- half, t+1 the high, t+2 and t+3 the bits of a and b, t+4 the bit, t+5 a bit and a shift.
-fn :: carryless MElem Int LOperand LOperand Int Taken Bool => ([LStmt], Taken)
+fn :: carryless MElem Int LOperand LOperand Int Taken Bool => [LStmt] Taken
       carryless el d a b t tk high =
         w = kind bits el
         hi = t + 1

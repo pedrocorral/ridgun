@@ -7,7 +7,7 @@
 #            comments, places, the faults of a text left open or a byte that is no part of the
 #            language);
 #   targets: on LLVM (x86_64-linux) and on the pure x86-64 encoder (x86_64-elf);
-#   speed:   n lines of 17 tokens are read in time that grows as n, from n = 5 000
+#   speed:   n lines of 17 tokens are read in time that grows as n, from n = 10 000
 #            (tests/runtime/growth.sh: the instructions at n, 2n and 4n, the second step under 2.4
 #            times the first); 10 000 and 20 000 lines give 170 000 and 340 000 tokens; up to the
 #            moves of 1.1.68.32 they grew as the square;
@@ -41,7 +41,7 @@ if [ -x "$t" ]; then
   a=$(timeout 120 "$t" 10000 2>&1); b=$(timeout 120 "$t" 20000 2>&1)
   if [ "$a" = "170000" ] && [ "$b" = "340000" ]; then ok "10000 gives '$a', 20000 gives '$b'"; else bad "result: 10000 gave '$a', 20000 gave '$b'"; fi
   each() { exec $under "$t" "$1"; }
-  if grows "instructions each" 5000 500000000; then ok "lines, instructions: $grown"; else bad "speed of lines, in instructions: $grown"; fi
+  if grows "instructions each" 10000 500000000; then ok "lines, instructions: $grown"; else bad "speed of lines, in instructions: $grown"; fi
   if grows "peak_kb each" 20000 4096 4; then ok "lines, peak in KB: $grown"; else bad "memory of lines, in KB: $grown"; fi
 else
   bad "no build to measure"

@@ -10,7 +10,7 @@
 #                  sources.ridgun, stage 3d), with no diagnostic but in the cases that must not
 #                  build (`expect-build-error`) and the sources of tests/runtime/declare-decided.txt;
 #   speed, memory: an entry with n types, each with a constructor and a function that takes it, has
-#                  3 n + 2 signatures of its sources; the instructions (n = 200, 400 and 800) and
+#                  3 n + 2 signatures of its sources; the instructions (n = 800, 1 600 and 3 200) and
 #                  the peak (n = 8 000 to 32 000, four sizes a doubling: from 2 000 the fitted
 #                  steps were 2.40, the first half the cost of starting, 132 MB at 2 000; from
 #                  4 000 1.61, and 2.50 in 1.1.68.125 with the same peak at 16 000 as before; from
@@ -62,7 +62,7 @@ if [ -x "$t" ]; then
   a=$(timeout 120 "$t" 100 2>&1); b=$(timeout 120 "$t" 200 2>&1); c=$(timeout 120 "$t" 300 2>&1)
   if [ "$a $b $c" = "302 602 902" ]; then ok "an entry with n types has 3 n + 2 signatures: $a, $b and $c"; else bad "100, 200 and 300 types gave '$a', '$b' and '$c' signatures, not 302, 602 and 902"; fi
   each() { exec $under "$t" "$1"; }
-  if grows "instructions each" 200 500000000; then ok "instructions: $grown"; else bad "speed, in instructions: $grown"; fi
+  if grows "instructions each" 800 500000000; then ok "instructions: $grown"; else bad "speed, in instructions: $grown"; fi
   if grows "peak_kb each" 8000 4096 4; then ok "peak in KB: $grown"; else bad "memory, in KB: $grown"; fi
 else
   bad "no build to measure"

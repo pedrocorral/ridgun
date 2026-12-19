@@ -517,7 +517,14 @@ fn :: m size MBody => Int
       m size b =  list len (m sites b (x => [1]))
 
 fn :: m sites MBody (MBody => [A]) => [A]
-      m sites b pick =  (m kids b) fold (acc x => acc :: (m sites x pick)) (pick b)
+      m sites b pick =  list reverse (m sited [] b pick)
+
+-- What `pick` gives for a body and the bodies inside it, put in front of what was gathered (A3),
+-- each list of `pick` reversed, so that one reverse at the end gives the order of the walk. Why not
+-- the parts joined after what was gathered: each such join copies what was gathered, a square in
+-- the nodes of a body.
+fn :: m sited [A] MBody (MBody => [A]) => [A]
+      m sited acc b pick =  (m kids b) fold (a x => m sited a x pick) ((list reverse (pick b)) :: acc)
 
 -- The places a body reads, in it and in every body inside it.
 fn :: places read MBody => Places

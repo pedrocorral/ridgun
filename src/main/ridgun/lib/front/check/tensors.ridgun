@@ -483,17 +483,17 @@ fn :: over ids of TExpr => KeyMap Int Bool
       over ids of e =  second of pair (over ids below e MapEmpty)
 
 -- Whether e goes over elements at it or below it, and the ids found so far with those of e's tree.
-fn :: over ids below TExpr (KeyMap Int Bool) => (Bool, KeyMap Int Bool)
+fn :: over ids below TExpr (KeyMap Int Bool) => Bool (KeyMap Int Bool)
       over ids below e ids =
         beneath = (t kids e) fold (acc x => over ids with kid acc x) (goes over e, ids)
         over ids noted (first of pair beneath) (tx_id e) (second of pair beneath)
 
-fn :: over ids with kid (Bool, KeyMap Int Bool) TExpr => (Bool, KeyMap Int Bool)
+fn :: over ids with kid (Bool, KeyMap Int Bool) TExpr => Bool (KeyMap Int Bool)
       over ids with kid acc x =
         offspring = over ids below x (second of pair acc)
         ((first of pair acc) or (first of pair offspring), second of pair offspring)
 
-fn :: over ids noted Bool Int (KeyMap Int Bool) => (Bool, KeyMap Int Bool)
+fn :: over ids noted Bool Int (KeyMap Int Bool) => Bool (KeyMap Int Bool)
       over ids noted True k ids =  (True, key map put ids k True)
       over ids noted False _ ids =  (False, ids)
 

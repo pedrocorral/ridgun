@@ -778,7 +778,7 @@ fn :: par groups TExpr Int [[TBind]] TExpr Goes LEnv => MBody
         | otherwise => run together e bs i (ev => par groups e (i + 1) rest result k ev) env
 
 -- Line q of a group run together: the part q of the tuple of the results.
-fn :: line result MPlace Int (Int, TBind) => (TBind, MAtom)
+fn :: line result MPlace Int (Int, TBind) => TBind MAtom
       line result made n (q, b) =  (b, Var (OfPart made (HeadTuple n) q))
 
 -- The lines of a group are the pieces of a range of their number (16 R15): a function of no
@@ -1064,7 +1064,7 @@ fn :: operand types TExpr => [Type]
         | otherwise => [tx_ty x]
 
 -- Parameter j of the function value of node n, at its step after the function.
-fn :: step param WordsHeld Int (Int, Type) => (MPlace, MType)
+fn :: step param WordsHeld Int (Int, Type) => MPlace MType
       step param ws n (j, t) =  (OfStep n (j + 1), held as ws t)
 
 -- The types of the arguments of the last part of an application that gives fewer than its type
@@ -1472,7 +1472,7 @@ fn :: op made LEnv [Int] TExpr Sym [TExpr] LoopMade => LoopArg LoopMade
           | Some o => step pushed (StepOp o (operand kind env e args) got) la
           | Nothing => (ArgAtom NoValue, loop fault la "an operation of an element-wise expression is no row of the table of scalar operations")
 
-fn :: arg made LEnv [Int] TExpr ([LoopArg], LoopMade) => ([LoopArg], LoopMade)
+fn :: arg made LEnv [Int] TExpr ([LoopArg], LoopMade) => [LoopArg] LoopMade
       arg made env ls x (got, lm) =  (loop made env ls x lm) ->
         | (a, la) => (got :: [a], la)
 

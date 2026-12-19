@@ -413,7 +413,7 @@ fn :: declared once [String] (KeyMap String Bool) (KeyMap String LlDeclare) => [
 fn :: declares made ([LlDeclare], KeyMap String Bool) => [LlDeclare]
       declares made (out, _) =  out
 
-fn :: declare step ([LlDeclare], KeyMap String Bool) (KeyMap String LlDeclare) String => ([LlDeclare], KeyMap String Bool)
+fn :: declare step ([LlDeclare], KeyMap String Bool) (KeyMap String LlDeclare) String => [LlDeclare] (KeyMap String Bool)
       declare step (out, seen) table u =
         | text map has seen u => (out, seen)
         | otherwise => (out :: (maybe list (text map find table u)), text map put seen u True)

@@ -15,7 +15,7 @@
 #   context: the libraries of .stable/deps, the path other projects get them by, are part of the
 #            round trip; the unit checks hold a program with agents;
 #   speed:   n lines of items with comments and blank lines are printed (lexer, layout, parser,
-#            printer) in time that grows as n, from n = 5 000 (tests/runtime/growth.sh: the
+#            printer) in time that grows as n, from n = 10 000 (tests/runtime/growth.sh: the
 #            instructions at n, 2n and 4n, the second step under 2.4 times the first); 10 000 lines
 #            more give as many lines more; a call nested n deep (`deep`), measured the same way,
 #            gives a print that grows by the same step;

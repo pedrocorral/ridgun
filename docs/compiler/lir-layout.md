@@ -114,69 +114,69 @@ Not chosen: a description of values in each back end (the fault of ADR-0032); a 
 | `variable types` | layout.ridgun | 1272 | The type of each variable of a function: its parameters, the values of its `Let`s, the parameters of its joins. |
 | `typed at` | layout.ridgun | 1275 | — |
 | `type of held` | layout.ridgun | 1285 | — |
-| `order cond` | layout.ridgun | 1439 | — |
-| `operand of` | layout.ridgun | 1451 | ── Atoms ── An `Int` within 63 bits is its tagged word; one outside, a text, a real and a value of a constructor with no part are runtime entries the pool; no value is unit. |
-| `in a word` | layout.ridgun | 1463 | — |
-| `ctor entry` | layout.ridgun | 1472 | The entry of the pool that holds the value of a constructor of no part, or the constant the pool lacks (`pool link`). |
-| `pool link` | layout.ridgun | 1467 | The entry of the pool found for a constant, or the constant it lacks (`Unlaid`, with what it is). |
-| `name entry` | layout.ridgun | 1475 | The entry of the pool that holds the name of a constructor, or the constant the pool lacks. |
-| `own entry` | layout.ridgun | 1478 | The number of a call the compiler makes itself (`OwnCall`), after the entries layout calls itself. |
-| `pool of` | layout.ridgun | 1482 | ── The pool ── |
-| `pool needs` | layout.ridgun | 1485 | — |
-| `rhs needs` | layout.ridgun | 1495 | — |
-| `atom needs` | layout.ridgun | 1520 | — |
-| `test needs` | layout.ridgun | 1530 | — |
-| `pool added` | layout.ridgun | 1542 | The pool with what a need asks for (`pooled`). |
-| `pooled` | layout.ridgun | 1547 | The pool with what a need asks for, and the entry that holds it: the one it has, or a new one (a name holds the text of its constructor; a constructor of no part, its name). The entry comes from the step that adds it, so no lookup after it can miss. |
-| `first of pooled` | layout.ridgun | 1570 | — |
-| `second of pooled` | layout.ridgun | 1573 | — |
-| `pool item` | layout.ridgun | 1576 | — |
-| `value entry` | layout.ridgun | 1584 | ── The second entry of a function reached as a value (16 R8) ── A function value is called with itself, then the arguments its code still waits for. The second entry reads what the value took from around it, gives each counted part a holder of its own (every parameter of a function reached as a value is owned, 06 own step 2), and calls the function in the last place with those parts first. |
-| `part held` | layout.ridgun | 1592 | — |
-| `valued fns` | layout.ridgun | 1600 | The functions a function value is made of, each once with the number of values it takes from around it, in the order first made. |
-| `fn named` | layout.ridgun | 1606 | — |
-| `closure made` | layout.ridgun | 1611 | — |
-| `name once` | layout.ridgun | 1622 | — |
-| `names kept` | layout.ridgun | 1627 | — |
+| `order cond` | layout.ridgun | 1438 | — |
+| `operand of` | layout.ridgun | 1450 | ── Atoms ── An `Int` within 63 bits is its tagged word; one outside, a text, a real and a value of a constructor with no part are runtime entries the pool; no value is unit. |
+| `in a word` | layout.ridgun | 1462 | — |
+| `ctor entry` | layout.ridgun | 1471 | The entry of the pool that holds the value of a constructor of no part, or the constant the pool lacks (`pool link`). |
+| `pool link` | layout.ridgun | 1466 | The entry of the pool found for a constant, or the constant it lacks (`Unlaid`, with what it is). |
+| `name entry` | layout.ridgun | 1474 | The entry of the pool that holds the name of a constructor, or the constant the pool lacks. |
+| `own entry` | layout.ridgun | 1477 | The number of a call the compiler makes itself (`OwnCall`), after the entries layout calls itself. |
+| `pool of` | layout.ridgun | 1481 | ── The pool ── |
+| `pool needs` | layout.ridgun | 1484 | — |
+| `rhs needs` | layout.ridgun | 1494 | — |
+| `atom needs` | layout.ridgun | 1519 | — |
+| `test needs` | layout.ridgun | 1529 | — |
+| `pool added` | layout.ridgun | 1541 | The pool with what a need asks for (`pooled`). |
+| `pooled` | layout.ridgun | 1546 | The pool with what a need asks for, and the entry that holds it: the one it has, or a new one (a name holds the text of its constructor; a constructor of no part, its name). The entry comes from the step that adds it, so no lookup after it can miss. |
+| `first of pooled` | layout.ridgun | 1569 | — |
+| `second of pooled` | layout.ridgun | 1572 | — |
+| `pool item` | layout.ridgun | 1575 | — |
+| `value entry` | layout.ridgun | 1583 | ── The second entry of a function reached as a value (16 R8) ── A function value is called with itself, then the arguments its code still waits for. The second entry reads what the value took from around it, gives each counted part a holder of its own (every parameter of a function reached as a value is owned, 06 own step 2), and calls the function in the last place with those parts first. |
+| `part held` | layout.ridgun | 1591 | — |
+| `valued fns` | layout.ridgun | 1599 | The functions a function value is made of, each once with the number of values it takes from around it, in the order first made. |
+| `fn named` | layout.ridgun | 1605 | — |
+| `closure made` | layout.ridgun | 1610 | — |
+| `name once` | layout.ridgun | 1621 | — |
+| `names kept` | layout.ridgun | 1626 | — |
 | type `Spans` | layout.ridgun | 1583 | The walk: the point it is at, the span of each slot so far (its first and last point), for each repeat open around the point (the innermost first) the slots met in it with whether each was read there first (True) or set, and the repeats closed. |
 | type `Region` | layout.ridgun | 1587 | A repeat: its first and last points, and the slots met in it, each with whether it was read there before it was set. |
 | type `Move` | layout.ridgun | 0 | A move `k = j` of one slot into another, at its point of the walk. |
 | type `Joined` | layout.ridgun | 0 | The spans once the moves are joined, and the slot whose number each joined slot takes. |
-| `Paint` | layout.ridgun | 1663 | The number each slot takes, and the kind of each number (True: an address). |
-| `slots shared` | layout.ridgun | 1665 | — |
-| `spanned slot` | layout.ridgun | 1727 | A slot of the body that is no parameter. |
-| `span start` | layout.ridgun | 1732 | — |
-| `span end` | layout.ridgun | 1736 | — |
-| `ptr painted` | layout.ridgun | 1741 | A slot that holds an address marks the number it took; a slot no statement names took none. |
-| `aliased slot` | layout.ridgun | 1683 | The slot a slot is joined to by the moves; a slot no move joined holds its own life. |
-| `painted slot` | layout.ridgun | 1689 | The number a slot is painted with; a slot no span holds, which no statement reads, keeps its own. |
-| `move joined` | layout.ridgun | 1700 | A move `k = j` at point p joins k to the slot j takes its number from, when the span of that slot ends at p and the span of k starts there, both of one kind and neither a parameter: the two lives meet at p only, so one number holds both, and the move is `s = s`, dropped. In the order of the points, so a chain of moves takes one number. Why: a value given at its last use (the given place of an Unpack, 16 R4) is a move of the place into the given name; painted apart, the two took two numbers and a move (FINDINGS E481, the laid words of `small fielded`). Why here and not in M: a move is a word of L, and any stage may write one; the rule of the spans covers every move. |
-| `span unjoined` | layout.ridgun | 1709 | The span of a slot not joined to another. |
+| `Paint` | layout.ridgun | 1662 | The number each slot takes, and the kind of each number (True: an address). |
+| `slots shared` | layout.ridgun | 1664 | — |
+| `spanned slot` | layout.ridgun | 1726 | A slot of the body that is no parameter. |
+| `span start` | layout.ridgun | 1731 | — |
+| `span end` | layout.ridgun | 1735 | — |
+| `ptr painted` | layout.ridgun | 1740 | A slot that holds an address marks the number it took; a slot no statement names took none. |
+| `aliased slot` | layout.ridgun | 1682 | The slot a slot is joined to by the moves; a slot no move joined holds its own life. |
+| `painted slot` | layout.ridgun | 1688 | The number a slot is painted with; a slot no span holds, which no statement reads, keeps its own. |
+| `move joined` | layout.ridgun | 1699 | A move `k = j` at point p joins k to the slot j takes its number from, when the span of that slot ends at p and the span of k starts there, both of one kind and neither a parameter: the two lives meet at p only, so one number holds both, and the move is `s = s`, dropped. In the order of the points, so a chain of moves takes one number. Why: a value given at its last use (the given place of an Unpack, 16 R4) is a move of the place into the given name; painted apart, the two took two numbers and a move (FINDINGS E481, the laid words of `small fielded`). Why here and not in M: a move is a word of L, and any stage may write one; the rule of the spans covers every move. |
+| `span unjoined` | layout.ridgun | 1708 | The span of a slot not joined to another. |
 | `self moves dropped`, `self move kept` | layout.ridgun | 1703 | A move of a slot into itself, left by the moves joined, is no statement; the bodies of an `If`, a `Block` and a `Repeat` likewise. |
 | type `Spare` | layout.ridgun | 1628 | The numbers given back, of each kind (words, addresses), and the next new number. |
 | type `Sweep` | layout.ridgun | 1631 | The slots not yet past, in the order their spans end, and the numbers free. |
 | type `Granted` | layout.ridgun | 1634 | A number taken and the numbers free after it. |
-| `slot of span` | layout.ridgun | 1755 | — |
-| `scan painted` | layout.ridgun | 1763 | The slots in the order their spans start. Before each, the slots whose spans ended before its start give their numbers back; it takes a number given back of its own kind, else a new one. Any number free there is right, and taken in this order the numbers are as many as the spans open at once (intervals coloured in the order they start): time n log n for the two sorts and the maps, memory one span and one number for each slot. |
-| `given back` | layout.ridgun | 1774 | The slots whose spans end before point lo give their numbers back. Each began before lo, so it took its number already. |
-| `number freed` | layout.ridgun | 1779 | — |
-| `number taken` | layout.ridgun | 1785 | A number of the kind asked: one given back, else a new one. |
-| `kind free` | layout.ridgun | 1790 | — |
-| `kind left` | layout.ridgun | 1795 | — |
-| `slot count of` | layout.ridgun | 1800 | — |
-| `stmts met` | layout.ridgun | 1806 | The statements in their order, each one point further. |
-| `move noted` | layout.ridgun | 1845 | A move, noted at its point for `move joined`. |
-| `stmt met` | layout.ridgun | 1811 | One statement: the slots it reads, then the slot it sets; the branches of an `If` one after the other; the body of a `Repeat` as a region. |
-| `repeat met` | layout.ridgun | 1833 | The body of a repeat, with a region of its own open around it, from the point of the repeat to the last point of its body. |
-| `innermost met` | layout.ridgun | 1839 | The slots met in the innermost open region. |
-| `result met` | layout.ridgun | 1848 | — |
-| `slots read` | layout.ridgun | 1852 | — |
-| `operand met` | layout.ridgun | 1855 | — |
-| `slot met` | layout.ridgun | 1863 | Slot k met at the point of the walk, read (True) or set: its span takes the point, and each open region where it was not met yet marks how it was met first. |
-| `first met` | layout.ridgun | 1866 | — |
-| `region spanned` | layout.ridgun | 1873 | A region closed: each slot live at its start, met before it or read in it before it is set, lives through all of it. |
-| `head live` | layout.ridgun | 1876 | — |
-| `widened` | layout.ridgun | 1881 | — |
+| `slot of span` | layout.ridgun | 1754 | — |
+| `scan painted` | layout.ridgun | 1762 | The slots in the order their spans start. Before each, the slots whose spans ended before its start give their numbers back; it takes a number given back of its own kind, else a new one. Any number free there is right, and taken in this order the numbers are as many as the spans open at once (intervals coloured in the order they start): time n log n for the two sorts and the maps, memory one span and one number for each slot. |
+| `given back` | layout.ridgun | 1773 | The slots whose spans end before point lo give their numbers back. Each began before lo, so it took its number already. |
+| `number freed` | layout.ridgun | 1778 | — |
+| `number taken` | layout.ridgun | 1784 | A number of the kind asked: one given back, else a new one. |
+| `kind free` | layout.ridgun | 1789 | — |
+| `kind left` | layout.ridgun | 1794 | — |
+| `slot count of` | layout.ridgun | 1799 | — |
+| `stmts met` | layout.ridgun | 1805 | The statements in their order, each one point further. |
+| `move noted` | layout.ridgun | 1844 | A move, noted at its point for `move joined`. |
+| `stmt met` | layout.ridgun | 1810 | One statement: the slots it reads, then the slot it sets; the branches of an `If` one after the other; the body of a `Repeat` as a region. |
+| `repeat met` | layout.ridgun | 1832 | The body of a repeat, with a region of its own open around it, from the point of the repeat to the last point of its body. |
+| `innermost met` | layout.ridgun | 1838 | The slots met in the innermost open region. |
+| `result met` | layout.ridgun | 1847 | — |
+| `slots read` | layout.ridgun | 1851 | — |
+| `operand met` | layout.ridgun | 1854 | — |
+| `slot met` | layout.ridgun | 1862 | Slot k met at the point of the walk, read (True) or set: its span takes the point, and each open region where it was not met yet marks how it was met first. |
+| `first met` | layout.ridgun | 1865 | — |
+| `region spanned` | layout.ridgun | 1872 | A region closed: each slot live at its start, met before it or read in it before it is set, lives through all of it. |
+| `head live` | layout.ridgun | 1875 | — |
+| `widened` | layout.ridgun | 1880 | — |
 | `lifted of` | layout.ridgun | 114 | — |
 | `left of` | layout.ridgun | 117 | — |
 
@@ -281,7 +281,7 @@ Not chosen: a description of values in each back end (the fault of ADR-0032); a 
 | `real made` | layout.ridgun | 1388 | — |
 | `real boxed` | layout.ridgun | 1408 | — |
 | `bool words` | layout.ridgun | 1412 | On truth values (2 and 6): a comparison, `and`, `or`, `xor`, `not` of the words. |
-| `bool pair` | layout.ridgun | 1419 | — |
+| `bool pair` | layout.ridgun | 1418 | — |
 
 **Why a sum, a difference and a product test once.** They are made on the words first, whatever the operands are, and one test asks at once whether both were tagged and the result fits (`int pair`, `halves out`). Before, each tested the tags of its operands and then the fit, two branches; the test of the tags of a value read by many operations is the same test each time, and a chain of such tests, each after a join, is the shape that LLVM `opt -O2` threads one join after another (`JumpThreadingPass`): 92 % of `opt` and five times its time when the function doubles (20.6 s at 400 values read after a loop). The one test reads the result of its own operation, so no test before decides it and nothing is threaded: `opt` takes 3.3 s at 400 values, 1.9 s at 200. The code is also shorter: one branch for the sum. Words that are not tagged give a word that is thrown away. A comparison and `and`, `or`, `xor` keep the test of the tags alone: they have no result to test. Not chosen: choosing the passes of `opt` by the size of a function (FR-COMP-047: one path), a test of the tags made once per value and kept (the same test, decided by the one before).
 

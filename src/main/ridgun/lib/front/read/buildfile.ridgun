@@ -41,7 +41,7 @@ fn :: values made ([RFileValue], Maybe String) => [RFileValue]
 -- The values so far, and the name of the declaration a clause gives its value to: none after an
 -- item that declares no value. A clause at the level of the file belongs to the signature before
 -- it, as one nested in it does (stage 3).
-fn :: item values ([RFileValue], Maybe String) SItem => ([RFileValue], Maybe String)
+fn :: item values ([RFileValue], Maybe String) SItem => [RFileValue] (Maybe String)
       item values (out, named) it =  (item_is it) ->
         | SSignature k slots _ inner => inner fold (acc x => item values acc x) (out, value name k slots)
         | SClause _ body => (out :: (clause value named body), named)

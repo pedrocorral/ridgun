@@ -311,15 +311,20 @@ fn :: struct used [Int] (KeyMap Int [Int]) (KeyMap Int Bool) => KeyMap Int Bool
 
 -- The functions a branch reaches, not placed yet and not being placed, in the order of a walk
 -- in depth that takes the calls in the order of the body.
-fn :: struct walk [Int] (KeyMap Int [Int]) (KeyMap Int Bool) (KeyMap Int Bool) (KeyMap Int Bool) [Int] => [Int]
-      struct walk [] _ _ _ _ acc =  list reverse acc
-      struct walk (n:rest) edges placed vis seen acc =
-        | (key map has seen n) or (key map has placed n) or (key map has vis n) => struct walk rest edges placed vis seen acc
-        | otherwise => struct walk ((struct out of edges n) :: rest) edges placed vis (key map put seen n True) ([n] :: acc)
+fn :: struct walk Int (KeyMap Int [Int]) (KeyMap Int Bool) (KeyMap Int Bool) => [Int]
+      struct walk k edges placed vis =  list reverse (second of pair (struct visit edges placed vis (MapEmpty, []) k))
+
+-- A function met by the walk: passed over when seen, placed or being placed; else seen, put in
+-- front of those met before (A3), and each function it calls walked in turn. Why not a list of the
+-- work left with the calls put in front of it: each such join copies the work left.
+fn :: struct visit (KeyMap Int [Int]) (KeyMap Int Bool) (KeyMap Int Bool) (KeyMap Int Bool, [Int]) Int => (KeyMap Int Bool) [Int]
+      struct visit edges placed vis (seen, acc) n =
+        | (key map has seen n) or (key map has placed n) or (key map has vis n) => (seen, acc)
+        | otherwise => (struct out of edges n) fold (st m => struct visit edges placed vis st m) (key map put seen n True, [n] :: acc)
 
 fn :: struct walks [Int] (KeyMap Int [Int]) (KeyMap Int Bool) (KeyMap Int Bool) => [[Int]]
       struct walks [] _ _ _ =  []
-      struct walks (k:ks) edges placed vis =  [struct walk [k] edges placed vis MapEmpty []] :: (struct walks ks edges placed vis)
+      struct walks (k:ks) edges placed vis =  [struct walk k edges placed vis] :: (struct walks ks edges placed vis)
 
 fn :: struct mark owners [Int] Int StructOwners => StructOwners
       struct mark owners [] _ o =  o

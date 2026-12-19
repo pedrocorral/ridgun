@@ -232,7 +232,7 @@ fn :: placed fn (KeyMap Int (Int, String)) (KeyMap Int Decl) Sym => KeyMap Int (
 -- those of another function of the same symbol, a variant).
 fn :: calls of fn StructCalls (KeyMap Int (Int, String)) NFn => StructCalls
       calls of fn c placed f =  (key map find placed (sym number (nfn_sym f))) ->
-        | Some (p, w) => StructCalls ([p] :: (calls_order c)) (key map put (calls_names c) p w) (key map put (calls_named c) p ((struct named of c p) :: (places named (n named [nfn_body f] []) placed []))) (calls_at c)
+        | Some (p, w) => StructCalls ([p] :: (calls_order c)) (key map put (calls_names c) p w) (key map put (calls_named c) p ((struct named of c p) :: (places named (n named (nfn_body f)) placed []))) (calls_at c)
         | Nothing => c
 
 -- The places of the symbols that are functions of N, in their order; a built-in has none.

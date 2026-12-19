@@ -157,12 +157,11 @@ fn :: head rank Head => Int
 
 -- Two heads of one kind.
 fn :: head within Head Head => Bool
-      head within a b =  (a, b) ->
-        | (HeadCtor (Sym s) n, HeadCtor (Sym t) m) => s < t or (s == t and n < m)
-        | (HeadTuple n, HeadTuple m) => n < m
-        | (HeadLit l, HeadLit k) => literal before l k
-        | (HeadRank n, HeadRank m) => n < m
-        | otherwise => False
+      head within (HeadCtor (Sym s) n) (HeadCtor (Sym t) m) =  s < t or (s == t and n < m)
+      head within (HeadTuple n) (HeadTuple m) =  n < m
+      head within (HeadLit l) (HeadLit k) =  literal before l k
+      head within (HeadRank n) (HeadRank m) =  n < m
+      head within _ _ =  False
 
 fn :: literal before Literal Literal => Bool
       literal before a b =  (literal rank a, literal rank b) ->
@@ -176,12 +175,11 @@ fn :: literal rank Literal => Int
       literal rank (LitText _) =  3
 
 fn :: literal within Literal Literal => Bool
-      literal within a b =  (a, b) ->
-        | (LitInt x, LitInt y) => x < y
-        | (LitReal x, LitReal y) => x < y
-        | (LitRaw x, LitRaw y) => x < y
-        | (LitText x, LitText y) => x < y
-        | otherwise => False
+      literal within (LitInt x) (LitInt y) =  x < y
+      literal within (LitReal x) (LitReal y) =  x < y
+      literal within (LitRaw x) (LitRaw y) =  x < y
+      literal within (LitText x) (LitText y) =  x < y
+      literal within _ _ =  False
 
 -- Two lists of rows with their places, each in the order of its places, as one in that order.
 fn :: rows by place [(Int, Row)] [(Int, Row)] [Row] => [Row]

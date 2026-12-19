@@ -577,11 +577,10 @@ fn :: counted end CountEnv MBody Places => MBody Places
         (incs before (holders added ks movers) (end let go env b dead), places joined after used)
 
 fn :: end let go CountEnv MBody [MPlace] => MBody
-      end let go env b dead =  (b, dead) ->
-        | (_, []) => b
-        | (TailCall (Entry k) xs, _) => Let EndValue (ce_result env) (Call (Entry k) xs) (decs before dead (Ret (Var EndValue)))
-        | (TailCall (Through g) xs, _) => Let EndValue (ce_result env) (Call (Through g) xs) (decs before dead (Ret (Var EndValue)))
-        | otherwise => decs before dead b
+      end let go _ b [] =  b
+      end let go env (TailCall (Entry k) xs) dead =  Let EndValue (ce_result env) (Call (Entry k) xs) (decs before dead (Ret (Var EndValue)))
+      end let go env (TailCall (Through g) xs) dead =  Let EndValue (ce_result env) (Call (Through g) xs) (decs before dead (Ret (Var EndValue)))
+      end let go _ b dead =  decs before dead b
 
 -- A choice: a holder used before it and not in an arm is let go first in that arm.
 fn :: counted switch CountEnv MAtom [MCase] (Maybe MBody) => MBody Places
@@ -652,30 +651,30 @@ fn :: kept var CountEnv (MAtom, Position) => [MPlace]
 -- A value that a place consumes while another place of the same operation reads it, or reads a
 -- part of it, does not move (`clashing`): the place that consumes it gets one more holder, and the
 -- one left is let go after the operation.
-fn :: given moved CountEnv [MPlace] [MPlace] Places => [MPlace]
-      given moved env ks clashed later =  ks fold (acc v => moved once env clashed later acc v) []
+fn :: given moved CountEnv [MPlace] Places Places => Places
+      given moved env ks clashed later =  ks fold (acc v => moved once env clashed later acc v) (places none)
 
-fn :: moved once CountEnv [MPlace] Places [MPlace] MPlace => [MPlace]
+fn :: moved once CountEnv Places Places Places MPlace => Places
       moved once env clashed later acc v =
-        | holder kind env v == Owning and not (places has later v) and not (list contains clashed v) and not (list contains acc v) => [v] :: acc
+        | holder kind env v == Owning and not (places has later v) and not (places has clashed v) => places add acc v
         | otherwise => acc
 
 -- The values a place of the operation consumes (`consumes`) and another place reads.
-fn :: clashing CountEnv [(MAtom, Position)] => [MPlace]
+fn :: clashing CountEnv [(MAtom, Position)] => Places
       clashing env spots =
         seen = vars read env spots
-        (spots filter (ap => consumes env (second of pair ap))) fold (acc ap => acc :: (clash of seen (position atom ap))) []
+        (spots filter (ap => consumes env (second of pair ap))) fold (acc ap => clash of seen acc (position atom ap)) (places none)
 
-fn :: clash of [MPlace] MAtom => [MPlace]
-      clash of seen (Var q) =
-        | list contains seen q => [q]
-        | otherwise => []
-      clash of _ _ =  []
+fn :: clash of Places Places MAtom => Places
+      clash of seen acc (Var q) =
+        | places has seen q => places add acc q
+        | otherwise => acc
+      clash of _ acc _ =  acc
 
 -- The values an operation reads at the places that do not keep them, with the values a part read
 -- there is taken from: a part lives as long as its value.
-fn :: vars read CountEnv [(MAtom, Position)] => [MPlace]
-      vars read env spots =  places members (uses of (ce_facts env) (places none) ((spots filter (ap => not (keeps value env (second of pair ap)))) map (ap => position atom ap)))
+fn :: vars read CountEnv [(MAtom, Position)] => Places
+      vars read env spots =  uses of (ce_facts env) (places none) ((spots filter (ap => not (keeps value env (second of pair ap)))) map (ap => position atom ap))
 
 -- One more holder for each place that keeps a value, but the one each moved value moves at.
 -- A row call given a value the code keeps lends it to its entry: the holder the entry takes is made
@@ -713,8 +712,14 @@ fn :: lent takes [MAtom] [CallTake] [MPlace] [CallTake] => [CallTake] [MPlace]
         | (_, []) => (acc, incs)
         | ([], (_:_)) => (acc :: ts, incs)
 
-fn :: holders added [MPlace] [MPlace] => [MPlace]
-      holders added ks movers =  movers fold (acc v => without once acc v) ks
+fn :: holders added [MPlace] Places => [MPlace]
+      holders added ks movers =  first of pair (ks fold (acc v => holder once acc v) ([], movers))
+
+-- A place kept is one more holder, but the first time a value that moves is kept: it moves there.
+fn :: holder once ([MPlace], Places) MPlace => [MPlace] Places
+      holder once (gained, moving) v =
+        | places has moving v => (gained, places removed moving v)
+        | otherwise => (gained :: [v], moving)
 
 fn :: without once [MPlace] MPlace => [MPlace]
       without once [] _ =  []
@@ -722,8 +727,8 @@ fn :: without once [MPlace] MPlace => [MPlace]
         | x == v => xs
         | otherwise => [x] :: (without once xs v)
 
-fn :: dies here CountEnv Places [MPlace] MPlace => Bool
-      dies here env later movers v =  holder kind env v == Owning and not (places has later v) and not (list contains movers v)
+fn :: dies here CountEnv Places Places MPlace => Bool
+      dies here env later movers v =  holder kind env v == Owning and not (places has later v) and not (places has movers v)
 
 fn :: decs before [MPlace] MBody => MBody
       decs before vs b =  vs fold (acc v => Let Unread WordUnit (Dec (Var v)) acc) b

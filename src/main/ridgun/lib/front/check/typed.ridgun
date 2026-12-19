@@ -560,7 +560,14 @@ fn :: type held TFn TExpr => Type
 
 -- What `pick` gives for every node of a tree, the node before its parts, the parts in order.
 fn :: t sites TExpr (TExpr => [A]) => [A]
-      t sites e pick =  (t kids e) fold (acc x => acc :: (t sites x pick)) (pick e)
+      t sites e pick =  list reverse (t sited [] e pick)
+
+-- What `pick` gives for a node and the nodes under it, put in front of what was gathered (A3), each
+-- list of `pick` reversed, so that one reverse at the end gives the order of the walk. Why not the
+-- parts joined after what was gathered: each such join copies what was gathered, a square in the
+-- nodes of a body.
+fn :: t sited [A] TExpr (TExpr => [A]) => [A]
+      t sited acc e pick =  (t kids e) fold (a x => t sited a x pick) ((list reverse (pick e)) :: acc)
 
 fn :: flat arms [TArm] [TExpr] => [TExpr]
       flat arms [] acc =  list reverse acc
@@ -797,11 +804,14 @@ fn :: has error pat TPat => Bool
         | otherwise => list any (p kids p) (q => has error pat q)
 
 fn :: verify t TFn [Span] => [Diag]
-      verify t f places =  verify nodes [tfn_body f] places []
+      verify t f places =  list reverse (node verified places [] (tfn_body f))
 
-fn :: verify nodes [TExpr] [Span] [Diag] => [Diag]
-      verify nodes [] _ acc =  acc
-      verify nodes (e:es) places acc =  verify nodes ((t kids e) :: es) places (acc :: ((([tx_ty e] :: (inst of e)) fold (ds t => ds :: (type faults (tx_at e) t places)) [])) :: (size faults (tx_at e) (insts of e)) :: (verify pats (t pats e) places []))
+-- The faults of a node, then those of its patterns, then those of the nodes under it, in the order
+-- of the walk in depth, put in front of those found before (A3): `verify t` reverses them once. Why
+-- not a list of the nodes left with the children put in front of it, or the faults of a node joined
+-- after those found: each such join copies what is left or found, a square in a wide or deep body.
+fn :: node verified [Span] [Diag] TExpr => [Diag]
+      node verified places acc e =  (t kids e) fold (a k => node verified places a k) ((t pats e) fold (a q => pat verified places a q) ((list reverse ((([tx_ty e] :: (inst of e)) fold (ds t => ds :: (type faults (tx_at e) t places)) []) :: (size faults (tx_at e) (insts of e)))) :: acc))
 
 -- The types the variables of the symbol a node names took; a size is read by `size faults`.
 fn :: inst types [Inst] => [Type]
@@ -890,9 +900,10 @@ fn :: inst of TExpr => [Type]
         | TEDrop _ => []
         | TEError => []
 
-fn :: verify pats [TPat] [Span] [Diag] => [Diag]
-      verify pats [] _ acc =  acc
-      verify pats (p:ps) places acc =  verify pats ((p kids p) :: ps) places (acc :: ((([tp_ty p] :: (pat inst p)) fold (ds t => ds :: (type faults (tp_at p) t places)) [])))
+-- The faults of a pattern, then those of the patterns inside it, in the order of the walk in depth,
+-- put in front of those found before (A3), as `node verified` puts them.
+fn :: pat verified [Span] [Diag] TPat => [Diag]
+      pat verified places acc p =  (p kids p) fold (a q => pat verified places a q) ((list reverse (([tp_ty p] :: (pat inst p)) fold (ds t => ds :: (type faults (tp_at p) t places)) [])) :: acc)
 
 fn :: pat inst TPat => [Type]
       pat inst p =  (tp_is p) ->

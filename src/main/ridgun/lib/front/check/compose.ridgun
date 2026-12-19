@@ -179,9 +179,14 @@ fn :: meaning held Known (KeyMap Int Algebra) NExpr Meaning Want => Meant
 -- The nodes whose places are known at once: every node but those of a meaning of a name, whose
 -- places are known when that meaning is kept.
 fn :: spanned nodes NExpr => [NExpr]
-      spanned nodes e =  (nx_is e) ->
-        | NByType _ _ _ => [e]
-        | otherwise => (n kids e) fold (acc k => acc :: (spanned nodes k)) [e]
+      spanned nodes e =  list reverse (spanned put [] e)
+
+-- The same nodes, put in front of those met before (A3). Why not the parts joined after the nodes
+-- met: each such join copies the nodes met, a square in the nodes of a body.
+fn :: spanned put [NExpr] NExpr => [NExpr]
+      spanned put acc e =  (nx_is e) ->
+        | NByType _ _ _ => [e] :: acc
+        | otherwise => (n kids e) fold (a k => spanned put a k) ([e] :: acc)
 
 -- The constraints of one meaning of a name: the node is it, and what each of its nodes must hold.
 fn :: meaning equations Known (KeyMap Int Algebra) NExpr NExpr Want => [Constraint]
