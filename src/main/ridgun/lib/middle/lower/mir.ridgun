@@ -50,9 +50,10 @@ type MName = OfSym Sym | LambdaIn Sym Int | PackedIn Sym Int | IdemCode Sym | Va
 
 -- A point control can go to: the code of arm k of a choice (`ArmOf node k`), the code after a
 -- choice (`ExitOf node`), the code after a pattern that takes apart the value of node n (`BindOf n`),
--- the label l of a function copied into another at its copy k, or the end of copy k, where its value
--- goes (`InlinedLabel k l`, `CopyEnd k`: stage 8).
-type Label = ArmOf Int Int | ExitOf Int | BindOf Int | InlinedLabel Int Label | CopyEnd Int
+-- one of these in code the decision tree writes on its path p (`PathLabel p l`), the label l of a
+-- function copied into another at its copy k, or the end of copy k, where its value goes
+-- (`InlinedLabel k l`, `CopyEnd k`: stage 8).
+type Label = ArmOf Int Int | ExitOf Int | BindOf Int | PathLabel [Int] Label | InlinedLabel Int Label | CopyEnd Int
 
 -- How a value is held (07, `repr`): a word that is never counted, or a value on the heap, or the
 -- block of a value that gave its parts up, or none (`BlockWord`: stage 8, read once by a `Reuse`).
@@ -252,6 +253,7 @@ fn :: label key Label => Int
         | ArmOf n k => hashed [1, n, k]
         | ExitOf n => hashed [2, n]
         | BindOf n => hashed [3, n]
+        | PathLabel p q => hashed ([6] :: p :: [label key q])
         | InlinedLabel k q => hashed [4, k, label key q]
         | CopyEnd k => hashed [5, k]
 
@@ -605,6 +607,7 @@ fn :: label text Label => String
       label text (ArmOf n k) =  "arm{n}.{k}"
       label text (ExitOf n) =  "exit{n}"
       label text (BindOf n) =  "bind{n}"
+      label text (PathLabel p q) =  "p{str join (p map (k => int to str k)) "."}.{label text q}"
       label text (InlinedLabel k q) =  "i{k}.{label text q}"
       label text (CopyEnd k) =  "end{k}"
 
@@ -815,7 +818,24 @@ fn :: other text (Sym => String) (Maybe MBody) => String
 type MSeen = seen_places: Places, seen_joins: KeyMap Int [(Label, Int)]
 
 fn :: verify m MFn => [String]
-      verify m f =  (bound faults (MSeen places none MapEmpty) ((mfn_params f) map (pt => place of held pt))) :: (body faults (MSeen (places added places none ((mfn_params f) map (pt => place of held pt))) MapEmpty) (mfn_body f)) :: (typed faults f)
+      verify m f =  (bound faults (MSeen places none MapEmpty) ((mfn_params f) map (pt => place of held pt))) :: (body faults (MSeen (places added places none ((mfn_params f) map (pt => place of held pt))) MapEmpty) (mfn_body f)) :: (typed faults f) :: (labels twice (m sites (mfn_body f) (b => join defined b)) MapEmpty [])
+
+-- A label is defined once in its function: the passes after the lowering find a join by its label.
+fn :: labels twice [Label] (KeyMap Int [Label]) [String] => [String]
+      labels twice [] _ acc =  acc
+      labels twice (l:ls) seen acc =
+        | list contains (key map group seen (label key l)) l => labels twice ls seen (acc :: ["{label text l} is defined twice in the function"])
+        | otherwise => labels twice ls (key map grouped seen (label key l) l) acc
+
+fn :: join defined MBody => [Label]
+      join defined b =  b ->
+        | Join l _ _ _ => [l]
+        | Let _ _ _ _ => []
+        | Jump _ _ => []
+        | Switch _ _ _ => []
+        | Ret _ => []
+        | TailCall _ _ => []
+        | Stop _ => []
 
 -- The places of a function with two types: each definition is compared with the first one (`Unread`
 -- holds no value).

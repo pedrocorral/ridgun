@@ -272,6 +272,30 @@ type OpJoin = JoinLeft | JoinRight | JoinNone | JoinPrefix | JoinPipe | JoinType
 -- numbers of any size.
 type ScalarOp = SAdd | SSub | SMul | SDiv | SRem | SAnd | SOr | SXor | SNot | SShl | SShr | SRotl | SRotr | SMulHi | SClMul | SClMulHi | SOrder OrderKind
 
+-- The value of a truth on the left that decides an operation on two truths alone, whatever the
+-- right gives (its absorbing value): false for `and`, true for `or`. The right is then not evaluated
+-- (FR-COMP-013 point 2). On whole numbers and tensors the same operations work on bits, every bit
+-- one result, and both sides are evaluated.
+fn :: left decides ScalarOp => Maybe Bool
+      left decides op =  op ->
+        | SAnd => Some False
+        | SOr => Some True
+        | SAdd => Nothing
+        | SSub => Nothing
+        | SMul => Nothing
+        | SDiv => Nothing
+        | SRem => Nothing
+        | SXor => Nothing
+        | SNot => Nothing
+        | SShl => Nothing
+        | SShr => Nothing
+        | SRotl => Nothing
+        | SRotr => Nothing
+        | SMulHi => Nothing
+        | SClMul => Nothing
+        | SClMulHi => Nothing
+        | SOrder _ => Nothing
+
 -- The row of the table of scalar operations registry row k is carried out by, when it is one.
 fn :: row scalar Int => Maybe ScalarOp
       row scalar k =  (registry row k) ->
@@ -984,7 +1008,7 @@ fn :: shown rows => [String]
 
 -- ── The calls of the runtime that the compiler makes itself (ADR-0032 rule 1) ──
 -- No name of a program calls them, so they are not built-in functions: the cache of `idem`
--- functions, the update of a field, the entering and leaving of a region and of a context, and the
+-- functions, the entering and leaving of a region and of a context, and the
 -- `||` lines of one group run at once (`run_together`, given a closure for each line, gives the tuple
 -- of their results), the product of tensors read at letters (`tensor_contract`, given the text of
 -- the letters of each operand and the operands), the copy of a value in its mutable parts
@@ -992,16 +1016,15 @@ fn :: shown rows => [String]
 -- elements are each a copy of one value (`tensor_filled_copies`). Each has its row: the spelling of its operation (the label of the runtime's
 -- switch, src/main/runtime/core/*.ll), its number there, and how many operands it takes when that
 -- number is fixed (else it takes them as one tuple).
-type OwnCall = FieldPut | IdemGet | IdemPut | IdemTake | RunTogether | RegionEnter | RegionExit | ContextEnter | ContextExit | Contraction | ValueCopied | FilledCopies
+type OwnCall = IdemGet | IdemPut | IdemTake | RunTogether | RegionEnter | RegionExit | ContextEnter | ContextExit | Contraction | ValueCopied | FilledCopies
 
 type OwnRow = own_spelling: String, own_number: Int, own_takes: Maybe Int
 
 fn :: own calls => [OwnCall]
-      own calls =  [FieldPut, IdemGet, IdemPut, IdemTake, RunTogether, RegionEnter, RegionExit, ContextEnter, ContextExit, Contraction, ValueCopied, FilledCopies]
+      own calls =  [IdemGet, IdemPut, IdemTake, RunTogether, RegionEnter, RegionExit, ContextEnter, ContextExit, Contraction, ValueCopied, FilledCopies]
 
 fn :: own call row OwnCall => OwnRow
       own call row c =  c ->
-        | FieldPut => OwnRow "field_put" 168 (Some 3)
         | IdemGet => OwnRow "idem_get" 158 Nothing
         | IdemPut => OwnRow "idem_put" 159 Nothing
         | IdemTake => OwnRow "idem_take" 160 (Some 0)

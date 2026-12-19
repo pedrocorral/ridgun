@@ -60,6 +60,23 @@ shows() {
   ok "$name"
 }
 
+# gone <name> <file> <regex>...: each pattern matches a line of M as stage 7 gives it, the input of
+# the optimiser, and no line of M as stage 8 gives it: what a lacks says is gone was there, in the
+# same spelling, so a dump written another way fails here instead of passing.
+gone() {
+  name=$1; file=$2; shift 2
+  before=$( (ulimit -v 3000000; timeout 30 "$ridgunc" dump --stage 7 "$file" 2>&1; echo "rc=$?") )
+  after=$(dumped "$file")
+  if ! echo "$before" | tail -1 | grep -qx 'rc=0' || ! echo "$after" | tail -1 | grep -qx 'rc=0'; then
+    bad "$name: $(echo "$before$after" | grep -v '^fn ' | head -c 400)"; return
+  fi
+  for re in "$@"; do
+    echo "$before" | grep -qE -- "$re" || { bad "$name: no line of stage 7 matches '$re'"; return; }
+    if echo "$after" | grep -qE -- "$re"; then bad "$name: a line of stage 8 matches '$re'"; return; fi
+  done
+  ok "$name"
+}
+
 cat > "$tmp/open.ridgun" <<'PYEND'
 type Shape = Circle Real | Square Real | Dot
 
@@ -93,7 +110,9 @@ fn :: main => ()
         echo (count down 10 0)
 PYEND
 shows "a small call is opened, and the choice and the part of a value built in view are known" "$tmp/open.ridgun" \
-  '^fn main \(\) unit = .*let i[0-9]+\.n[0-9]+: counted = prim[0-9]+ \[2\.0 2\.0\]' '!call area' '!^fn area ' '!^fn twice '
+  '^fn main \(\) unit = .*let i[0-9]+\.n[0-9]+: counted = prim[0-9]+ \[2\.0 2\.0\]' '= call grown _ _ \['
+gone "a small call opened is gone, and so is a function nothing calls any more" "$tmp/open.ridgun" \
+  'call area _ \[' '^fn area _ \(' '^fn twice _ \('
 shows "a part kept gets one more holder, a value is let go after its last use" "$tmp/open.ridgun" \
   'let l0\.0: counted = part 0 list l0; let l0\.1: counted = part 1 list l0; let _: unit = inc l0\.0; let n[0-9]+: counted = list \[l0\.0\]' \
   'let n[0-9]+: int = prim[0-9]+ \[n2\]; let _: unit = dec n2;'
@@ -123,9 +142,11 @@ fn :: main => ()
 PYEND
 shows "a function given a function value built in view gets a copy for it" "$tmp/copy.ridgun" \
   'call each add _ _/for1\.1 main/lambda[0-9]+ \[n[0-9]+ 3\]' \
-  '^fn each add _ _/for1\.1 main/lambda[0-9]+ \(l0: counted i0\.l0: int\) counted = .*prim[0-9]+ \[l0\.0 i0\.l0\]' \
+  '^fn each add _ _/for1\.1 main/lambda[0-9]+ \(l0: counted i0\.l0: int\) counted = .*prim[0-9]+ ((lends|takes) [0-9]+ )?\[l0\.0 i0\.l0\]' \
   'call sum by _ _ _/for1\.0 main/lambda[0-9]+ \[n[0-9]+ 0\]' \
-  '!apply' '!^fn each add _ _ \(' '!^fn main/lambda'
+  '^fn each add _ _/for1\.1 main/lambda'
+gone "the function value built in view, its apply and the function it was given to are gone" "$tmp/copy.ridgun" \
+  'call value' '^fn each add _ _ \(' '^fn main/lambda'
 
 cat > "$tmp/next.ridgun" <<'PYEND'
 fn :: in order [A] (A, (B => C) => C) ([B] => C) => C
@@ -141,7 +162,7 @@ PYEND
 shows "context: a function that hands itself a new function value gets no copy for it" "$tmp/next.ridgun" \
   '^fn in order _ _ _/for1\.0 tens _ _ \(l0: counted l2: counted\) counted = ' '!in order _ _ _/for2\.'
 shows "a call whose value is given back at once is the last act" "$tmp/next.ridgun" \
-  'tail in order _ _ _/lambda[0-9]+/for1\.0 tens _ _ \[l0\.1 l2 i[0-9]+\.n[0-9]+\]' '!= call [^;]*; ret '
+  'tail in order _ _ _/lambda[0-9]+/for1\.0 tens _ _ \[[a-z0-9.]+ [a-z0-9.]+ [a-z0-9.]+\]' '!= call [^;]*; ret '
 
 cat > "$tmp/blocks.ridgun" <<'PYEND'
 type Two = Two [Int] [Int]
@@ -177,12 +198,12 @@ fn :: main => ()
         echo (list len [q])
 PYEND
 shows "a value at its last use gives its parts and its block to the value of its size made next" "$tmp/blocks.ridgun" \
-  'let block\(l0\): block = unpack sole l0 \[l2\.0 l2\.1\]; let n[0-9]+: counted = reuse sole block\(l0\) Two \[l2\.1 l2\.0\]' \
+  'let block\(l0\): block = unpack sole l0 \[given\(l2\.c[0-9]+\.0\) given\(l2\.c[0-9]+\.1\)\] parts \[0 1\]; let n[0-9]+: counted = reuse sole block\(l0\) Two \[given\(l2\.c[0-9]+\.1\) given\(l2\.c[0-9]+\.0\)\]' \
   'reuse sole n[0-9]+ Pair \[1 5\]'
 shows "context: a value kept after a call gets a holder before it; the entry asks, the round knows" "$tmp/blocks.ridgun" \
   'let _: unit = inc n[0-9]+; let n[0-9]+: counted = call settle _ _ \[n[0-9]+ 3\]' \
-  '^fn settle _ _ \(l0: counted l1: int\) counted = .*reuse asked l0 Pair' \
-  '^fn settle _ _/round \(l0: counted l1: int\) counted = .*reuse sole l0 Pair'
+  '^fn settle _ _ \(l0: counted l1: int\) counted = .*reuse asked block\(l0\) Pair' \
+  '^fn settle _ _/round \(l0: counted l1: int\) counted = .*reuse sole block\(l0\) Pair'
 shows "context: a round that writes its value in place is one loop" "$tmp/blocks.ridgun" '^round settle _ _/round: one loop$' '!^round settle _ _:'
 
 cat > "$tmp/value.ridgun" <<'PYEND'
@@ -202,7 +223,7 @@ fn :: main => ()
           | [] => echo 0
 PYEND
 shows "context: a function reached only through a function value asks" "$tmp/value.ridgun" \
-  '^fn settle _ _ \(l0: counted l1: int\) counted = .*reuse asked l0 Pair' 'apply n[0-9]+\.0 \[n[0-9]+\]'
+  '^fn settle _ _ \(l0: counted l1: int\) counted = .*reuse asked block\(l0\) Pair' 'call value n[0-9]+\.0 \[n[0-9]+\]'
 
 # errors: a program stage 5 refuses.
 printf 'fn :: main => ()\n      main =  echo (1 + "a")\n' > "$tmp/e.ridgun"

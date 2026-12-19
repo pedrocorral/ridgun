@@ -4,22 +4,25 @@
 ; runtime itself: they link with the Linux runtime object, whose `_start`
 ; calls `rg_program_main` below, and check with real threads what the
 ; comments of src/main/runtime/core say must hold. Eight threads are started
-; once with rg_thread_start: a slot that rg_thread_start gives is never given
-; back, so no test starts threads of its own. Each test gives the eight one
-; function to run (`team_run`) and waits until all eight are back.
+; once with rg_thread_start and kept, so no test starts threads of its own.
+; Each test gives the eight one function to run (`team_run`) and waits until
+; all eight are back. The slot of a thread is the number of its region
+; (core/threads.ll); `main slot` keeps the first thread's.
 ;   T1 shared reference counts end where they began after 8 threads take and
 ;      let go one holder of one object 400 000 times each (rg_value_inc,
 ;      rg_value_dec)
 ;   T2 the mutex gives exact totals (rg_lock, rg_unlock: 8 threads, 200 000
 ;      increments each)
-;   T3 every thread has its own slot, the one rg_thread_start gave it
-;      (rg_slot, rg_thread_here); slot 0 stays the main thread's
+;   T3 every thread has its own slot, the one rg_thread_start gave it, and
+;      `thread here` gives it (rg_slot, rg_thread_here); no team thread has
+;      the main thread's
 ;   T4 blocks made by one thread and freed by another keep their contents and
 ;      the live count returns to its start (rg_block, rg_block_release)
 ;   T5 worker threads are kept and reused: 50 rounds of 8 lines run together
 ;      (rg_together), the 7 jobs of a round held until all 7 run at once;
 ;      every round gives its values and runs its jobs on the 7 worker slots of
-;      the first round, so no thread is started while a worker is idle
+;      the first round, so no thread is started while a worker is idle and no
+;      idle worker ends while no more than eight are idle
 ;   T6 a channel with 4 producers (rg_chan_send) and 4 consumers, two that
 ;      wait (rg_chan_recv) and two that poll (rg_chan_try_recv): nothing lost,
 ;      nothing twice, FIFO per producer, the live count back at its start
@@ -40,7 +43,6 @@
 
 declare i64 @rg_thread_start(i64, i64)
 declare i64 @rg_slot()
-declare i64 @rg_slots()
 declare i64 @rg_thread_here()
 declare void @rg_lock(i64)
 declare void @rg_unlock(i64)
@@ -141,6 +143,7 @@ define internal i64 @now_ns() {
 @team_n = internal global i64 0
 @team_done = internal global i64 0
 @team_slots = internal global [8 x i64] zeroinitializer
+@main_slot = internal global i64 0
 
 define void @team_main(i64 %id) {
 entry:
@@ -350,13 +353,11 @@ define internal i1 @t3() {
 entry:
   call void @reset()
   call void @team_run(i64 ptrtoint (ptr @t3_worker to i64), i64 8)
-  %main = call i64 @rg_slot()
+  %main = load i64, ptr @main_slot, align 8
   %mainh = call i64 @rg_thread_here()
-  %ns = call i64 @rg_slots()
   br label %loop
 loop:
   %i = phi i64 [ 0, %entry ], [ %i1, %next ]
-  %seen = phi i64 [ 0, %entry ], [ %seen2, %next ]
   %m = icmp slt i64 %i, 8
   br i1 %m, label %body, label %done
 body:
@@ -368,30 +369,47 @@ body:
   %h = load i64, ptr %hp, align 8
   %gp = getelementptr inbounds [8 x i64], ptr @team_slots, i64 0, i64 %i
   %given = load i64, ptr %gp, align 8
-  %ge = icmp sge i64 %s, 1
-  %le = icmp sle i64 %s, %ns
-  %inr = and i1 %ge, %le
-  %bit = shl i64 1, %s
-  %had = and i64 %seen, %bit
-  %fresh = icmp eq i64 %had, 0
+  %notmain = icmp ne i64 %s, %main
+  %fresh = call i1 @slot_unseen(i64 %s, i64 4, i64 %i)
   %same = icmp eq i64 %s, %given
   %hs = call i64 @int(i64 %s)
   %here = icmp eq i64 %h, %hs
-  %g1 = and i1 %inr, %fresh
+  %g1 = and i1 %notmain, %fresh
   %g2 = and i1 %same, %here
   %good = and i1 %g1, %g2
   br i1 %good, label %next, label %bad
 next:
-  %seen2 = or i64 %seen, %bit
   %i1 = add i64 %i, 1
   br label %loop
 bad:
   ret i1 false
 done:
-  %b = icmp eq i64 %main, 0
-  %c = icmp eq i64 %mainh, 1
-  %r = and i1 %b, %c
+  %mh = call i64 @int(i64 %main)
+  %r = icmp eq i64 %mainh, %mh
   ret i1 %r
+}
+
+; 1 when slot s is none of the n words from word `from` on.
+define internal i1 @slot_unseen(i64 %s, i64 %from, i64 %n) {
+entry:
+  br label %loop
+loop:
+  %j = phi i64 [ 0, %entry ], [ %j1, %next ]
+  %m = icmp slt i64 %j, %n
+  br i1 %m, label %body, label %yes
+body:
+  %wj = add i64 %from, %j
+  %p = call ptr @word(i64 %wj)
+  %v = load i64, ptr %p, align 8
+  %eq = icmp eq i64 %v, %s
+  br i1 %eq, label %no, label %next
+next:
+  %j1 = add i64 %j, 1
+  br label %loop
+yes:
+  ret i1 true
+no:
+  ret i1 false
 }
 
 ; ── T4 ───────────────────────────────────────────────────────
@@ -582,34 +600,44 @@ give:
   ret i64 %r
 }
 
-; The slots of lines 1-7 of the round as a set of bits; 0 when one ran on the
-; main thread or two ran on the same slot.
-define internal i64 @t5_slots() {
+; 1 when lines 1-7 of round r ran on seven slots, none the main thread's: in
+; round 0 the seven are kept in words 41-47; in every later round each of the
+; seven is one of those.
+define internal i1 @t5_slots(i64 %r) {
 entry:
+  %main = load i64, ptr @main_slot, align 8
+  %first = icmp eq i64 %r, 0
   br label %loop
 loop:
   %i = phi i64 [ 1, %entry ], [ %i1, %next ]
-  %set = phi i64 [ 0, %entry ], [ %set1, %next ]
   %m = icmp slt i64 %i, 8
-  br i1 %m, label %body, label %done
+  br i1 %m, label %body, label %yes
 body:
   %wi = add i64 %i, 20
   %p = call ptr @word(i64 %wi)
   %s = load i64, ptr %p, align 8
-  %bit = shl i64 1, %s
-  %had = and i64 %set, %bit
-  %fresh = icmp eq i64 %had, 0
-  %worker = icmp ne i64 %s, 0
+  %worker = icmp ne i64 %s, %main
+  %before = sub i64 %i, 1
+  %fresh = call i1 @slot_unseen(i64 %s, i64 21, i64 %before)
   %good = and i1 %fresh, %worker
-  br i1 %good, label %next, label %bad
+  br i1 %good, label %kept, label %no
+kept:
+  br i1 %first, label %keep, label %known
+keep:
+  %ki = add i64 %i, 40
+  %kp = call ptr @word(i64 %ki)
+  store i64 %s, ptr %kp, align 8
+  br label %next
+known:
+  %unknown = call i1 @slot_unseen(i64 %s, i64 41, i64 7)
+  br i1 %unknown, label %no, label %next
 next:
-  %set1 = or i64 %set, %bit
   %i1 = add i64 %i, 1
   br label %loop
-bad:
-  ret i64 0
-done:
-  ret i64 %set
+yes:
+  ret i1 true
+no:
+  ret i1 false
 }
 
 ; 1 when the tuple out holds Int 2 (8 r + i) at each i of 0 .. 7.
@@ -642,7 +670,6 @@ entry:
   br label %round
 round:
   %r = phi i64 [ 0, %entry ], [ %r1, %go ]
-  %first = phi i64 [ 0, %entry ], [ %first1, %go ]
   %all = phi i1 [ true, %entry ], [ %all2, %go ]
   %m = icmp slt i64 %r, 50
   br i1 %m, label %go, label %done
@@ -655,13 +682,8 @@ go:
   %vals = call i1 @t5_values(i64 %out, i64 %r)
   %dt = call i64 @rg_value_dec(i64 %t)
   %do = call i64 @rg_value_dec(i64 %out)
-  %set = call i64 @t5_slots()
-  %isfirst = icmp eq i64 %r, 0
-  %first1 = select i1 %isfirst, i64 %set, i64 %first
-  %some = icmp ne i64 %set, 0
-  %same = icmp eq i64 %set, %first1
-  %a = and i1 %vals, %some
-  %b = and i1 %a, %same
+  %slots = call i1 @t5_slots(i64 %r)
+  %b = and i1 %vals, %slots
   %all2 = and i1 %all, %b
   %r1 = add i64 %r, 1
   br label %round
@@ -822,7 +844,8 @@ busy:
   br i1 %more, label %busy, label %count
 count:
   %slot = call i64 @rg_slot()
-  %onw = icmp ne i64 %slot, 0
+  %main = load i64, ptr @main_slot, align 8
+  %onw = icmp ne i64 %slot, %main
   %inc = zext i1 %onw to i64
   %w9 = call ptr @word(i64 9)
   %o9 = atomicrmw add ptr %w9, i64 %inc monotonic
@@ -931,7 +954,8 @@ settle:
   %dno = call i64 @rg_value_dec(i64 %nout)
   %w11 = call ptr @word(i64 11)
   %outer = load i64, ptr %w11, align 8
-  %outerw = icmp ne i64 %outer, 0
+  %mainw = load i64, ptr @main_slot, align 8
+  %outerw = icmp ne i64 %outer, %mainw
   %w12 = call ptr @word(i64 12)
   %i0 = load i64, ptr %w12, align 8
   %w13 = call ptr @word(i64 13)
@@ -1159,6 +1183,8 @@ bad:
 
 define i64 @rg_program_main() {
 entry:
+  %ms = call i64 @rg_slot()
+  store i64 %ms, ptr @main_slot, align 8
   ; a thread that does not start fails T3, which checks the slots
   %team = call i1 @team_start()
   br i1 %team, label %tests, label %noteam

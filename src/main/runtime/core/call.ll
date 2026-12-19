@@ -11,11 +11,14 @@
 declare void @rg_heap_init(i64, i64)
 declare i64 @__rg_pal_memory_end()
 
-; runtime init (heap start): the heap from heap start to the end of the memory the program has now,
-; and the names of the constructors with no part written into their blocks (core/repr.ll).
+; runtime init (heap start): the record of the first thread in the list of records (threads.ll),
+; the heap from heap start to the end of the memory the program has now, and the names of the
+; constructors with no part written into their blocks (core/repr.ll).
 declare void @rg_repr_init()
+declare void @rg_threads_init()
 
 define void @rg_runtime_init(i64 %heap) {
+  call void @rg_threads_init()
   %end = call i64 @__rg_pal_memory_end()
   call void @rg_heap_init(i64 %heap, i64 %end)
   call void @rg_repr_init()

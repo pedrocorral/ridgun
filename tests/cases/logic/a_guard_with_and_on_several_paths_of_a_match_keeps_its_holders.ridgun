@@ -1,0 +1,37 @@
+-- @tests TS-COMP-003
+-- aspect: result, memory
+-- case: the guards of a match of two values, each with `and` over values the function holds, are written on every path of the decision tree that reaches them; each copy is its own join, and every holder is let go once
+-- source: FR-COMP-013 point 2; FR-COMP-002 point 2
+-- expect-output:
+--   7 11 3 20 5
+--   live 0 81505
+
+type Shape = Box Int [Int] | Dot | Line [Int]
+
+fn :: pick [Int] Shape Shape [Int] => Int
+      pick xs s t ys =  (s, t) ->
+        | (Box u ws, _) and (list len xs) > u and (list len ys) > 0 => u + (list len ws) + (list len ys)
+        | (_, Box v _) and (list len xs) == v and (list len ys) == 0 => 11
+        | (Line zs, _) and (list len zs) > (list len xs) => list len zs
+        | (_, Line zs) and (list len zs) > 2 or (list len ys) > 3 => 20
+        | (_, _) => (list len xs) + (list len ys)
+
+-- 300 rounds of the five calls, with lists made in each round.
+fn :: rounds Int Int => Int
+      rounds 0 acc =  acc
+      rounds n acc =
+        xs = [1, 2, n]
+        a = pick xs (Box 2 [n, 9]) Dot [4, 4, n]
+        c = pick [n] Dot (Box 1 [8]) []
+        d = pick [n] (Line [1, 2, n]) Dot []
+        e = pick [] Dot (Line [1, 2, n]) []
+        f = pick [1, n] (Box 5 []) (Line [n]) [3, 4, 5]
+        rounds (n - 1) (a * 10000 + c * 1000 + d * 100 + e * 10 + f)
+
+fn :: main => ()
+      main =
+        echo "{int to str (pick [1, 2, 3] (Box 2 [9, 9]) Dot [4, 4, 4])} {int to str (pick [1] Dot (Box 1 [8]) [])} {int to str (pick [1] (Line [1, 2, 3]) Dot [])} {int to str (pick [] Dot (Line [1, 2, 3]) [])} {int to str (pick [1, 2] (Box 5 []) (Line [1]) [3, 4, 5])}"
+        b0 = cmm live blocks
+        last = rounds 300 0
+        b1 = cmm live blocks
+        echo "live {int to str (b1 - b0)} {int to str last}"

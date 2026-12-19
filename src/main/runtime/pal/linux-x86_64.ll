@@ -22,14 +22,18 @@ module asm "  and $-16, %rsp"
 module asm "  call __rg_linux_start"
 module asm "  ud2"
 
-; A thread (ADR-0014): __rg_clone_thread(entry, arg, stack_top) starts
-; entry(arg) on the stack that ends at stack_top and gives the thread id, or
-; -errno. The thread ends when entry returns. clone flags: VM, FS, FILES,
-; SIGHAND, THREAD, SYSVSEM.
-; The program runs on a stack of its own (1 GiB of address space, mapped
-; when used): the system's stack is 8 MiB, and a program that recurses 1 000 000
-; times without a tail call needs more. __rg_switch_stack(top, fn, arg) calls
-; fn(arg) with the stack pointer at top and comes back to the old stack.
+; A thread (ADR-0014): __rg_clone_thread(entry, arg, stack_top, alive, record)
+; starts entry(arg) on the stack that ends at stack_top, with its thread pointer
+; (fs) at its record, and gives the thread id, or -errno. When entry returns,
+; the pages of the stack below the frame the thread is in go back to the system
+; (madvise DONTNEED from the third page of its region, threads.ll) and the
+; thread ends; the system then writes 0 to the i32 at `alive` and wakes its
+; waiters. clone flags: VM, FS, FILES, SIGHAND, THREAD, SYSVSEM, SETTLS,
+; CHILD_CLEARTID.
+; Every thread, the first too, runs on a region of its own (`__rg_pal_region`):
+; the system's stack is 8 MiB, and a program that recurses 1 000 000 times
+; without a tail call needs more. __rg_switch_stack(top, fn, arg) calls fn(arg)
+; with the stack pointer at top and comes back to the old stack.
 module asm ".globl __rg_switch_stack"
 module asm "__rg_switch_stack:"
 module asm "  mov %rsp, %rax"
@@ -48,11 +52,10 @@ module asm "  and $-16, %rdx"
 module asm "  sub $16, %rdx"
 module asm "  mov %rdi, (%rdx)"
 module asm "  mov %rsi, 8(%rdx)"
-module asm "  mov $0x50f00, %edi"
+module asm "  mov $0x2d0f00, %edi"
 module asm "  mov %rdx, %rsi"
 module asm "  xor %edx, %edx"
-module asm "  xor %r10d, %r10d"
-module asm "  xor %r8d, %r8d"
+module asm "  mov %rcx, %r10"
 module asm "  mov $56, %eax"
 module asm "  syscall"
 module asm "  test %rax, %rax"
@@ -60,6 +63,15 @@ module asm "  jnz 1f"
 module asm "  pop %rax"
 module asm "  pop %rdi"
 module asm "  call *%rax"
+module asm "  movq %fs:336, %rdi"
+module asm "  add $8192, %rdi"
+module asm "  mov %rsp, %rsi"
+module asm "  and $-4096, %rsi"
+module asm "  sub $4096, %rsi"
+module asm "  sub %rdi, %rsi"
+module asm "  mov $4, %edx"
+module asm "  mov $28, %eax"
+module asm "  syscall"
 module asm "  mov $60, %eax"
 module asm "  xor %edi, %edi"
 module asm "  syscall"
@@ -73,7 +85,7 @@ declare void @rg_st(i64, i64)
 declare void @rg_runtime_init(i64)
 declare void @rg_work_settle()
 declare extern_weak i64 @rg_program_main()
-declare i64 @__rg_clone_thread(i64, i64, i64)
+declare i64 @__rg_clone_thread(i64, i64, i64, i64, i64)
 declare i64 @__rg_switch_stack(i64, i64, i64)
 
 ; ── System calls ─────────────────────────────────────────────
@@ -117,19 +129,61 @@ fail:
 ok:
   %end = add i64 %m, 67108864
   store i64 %end, ptr @rg_heap_end, align 8
-  %st = call i64 @rg_sys(i64 9, i64 0, i64 1073741824, i64 3, i64 16418, i64 -1, i64 0)
-  %stbad = icmp ult i64 %st, -4095
-  br i1 %stbad, label %onstack, label %direct
+  %st = call i64 @__rg_pal_region(i64 1073741824)
+  %stbad = icmp eq i64 %st, 0
+  br i1 %stbad, label %nostack, label %onstack
+nostack:
+  call void @rg_fatal(ptr @rg_msg_nostack, i64 42)
+  unreachable
 onstack:
-  %sts = call i64 @__rg_pal_sparse(i64 %st, i64 1073741824)
+  %selfp = add i64 %st, 336
+  %selfq = inttoptr i64 %selfp to ptr
+  store i64 %st, ptr %selfq, align 8
+  %fsr = call i64 @rg_sys(i64 158, i64 4098, i64 %st, i64 0, i64 0, i64 0, i64 0)
   %top = add i64 %st, 1073741824
   %r = call i64 @__rg_switch_stack(i64 %top, i64 ptrtoint (ptr @rg_run_program to i64), i64 %m)
   call void @__rg_pal_exit(i64 0)
   unreachable
-direct:
-  %r2 = call i64 @rg_run_program(i64 %m)
-  call void @__rg_pal_exit(i64 0)
-  unreachable
+}
+
+@rg_msg_nostack = private constant [42 x i8] c"the system gives no memory for the program"
+declare void @rg_fatal(ptr, i64)
+
+; region (bytes): that many bytes of address space, mapped when touched, for one thread
+; (threads.ll): its first page the record of the thread, its second a guard page that stops a stack
+; that runs into the record, the rest its stack; 0 when the system gives none.
+define i64 @__rg_pal_region(i64 %bytes) {
+entry:
+  %m = call i64 @rg_sys(i64 9, i64 0, i64 %bytes, i64 3, i64 16418, i64 -1, i64 0)
+  %ok = icmp ult i64 %m, -4095
+  br i1 %ok, label %guard, label %none
+none:
+  ret i64 0
+guard:
+  %sp = call i64 @__rg_pal_sparse(i64 %m, i64 %bytes)
+  %g = add i64 %m, 4096
+  %pr = call i64 @rg_sys(i64 10, i64 %g, i64 4096, i64 0, i64 0, i64 0, i64 0)
+  ret i64 %m
+}
+
+; slot (): the address of the record of the calling thread in pages: its thread pointer (fs) holds
+; the record, which keeps its own address at byte 336.
+define i64 @__rg_pal_slot() alwaysinline {
+  %p = inttoptr i64 336 to ptr addrspace(257)
+  %r = load i64, ptr addrspace(257) %p, align 8
+  %s = lshr i64 %r, 12
+  ret i64 %s
+}
+
+; record (slot): the address of the record of the thread of that slot.
+define i64 @__rg_pal_record(i64 %s) alwaysinline {
+  %a = shl i64 %s, 12
+  ret i64 %a
+}
+
+; has threads (): this target runs threads.
+define i1 @__rg_pal_has_threads() alwaysinline {
+  ret i1 true
 }
 
 ; Runs the program with its heap starting at `heap`.
@@ -876,8 +930,8 @@ cut:
 }
 
 ; ── Threads (ADR-0014) ───────────────────────────────────────
-define i64 @__rg_pal_thread_spawn(i64 %entry, i64 %arg, i64 %stack_top) {
-  %r = call i64 @__rg_clone_thread(i64 %entry, i64 %arg, i64 %stack_top)
+define i64 @__rg_pal_thread_spawn(i64 %entry, i64 %arg, i64 %stack_top, i64 %alive, i64 %record) {
+  %r = call i64 @__rg_clone_thread(i64 %entry, i64 %arg, i64 %stack_top, i64 %alive, i64 %record)
   ret i64 %r
 }
 

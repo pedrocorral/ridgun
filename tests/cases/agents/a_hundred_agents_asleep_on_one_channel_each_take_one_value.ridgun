@@ -1,0 +1,45 @@
+-- @tests TS-COMP-009
+-- aspect: result, speed, memory
+-- needs-threads
+-- case: a hundred sinks whose steps are asleep in `receive from` one channel at once, then a hundred values put on it: every step takes one and answers on a second channel, so the sum of the answers is the sum of the values; each sleeping step has a thread of its own, made when needed
+-- source: FR-COMP-009 points 2 and 6; ASSUMPTIONS A176
+-- expect-output:
+--   5050
+--   100
+-- max-ms: 5000
+
+fn :: take Channel => Int
+      take ch =  receive from ch
+
+fn :: taker Channel Channel Int => ()
+      taker ch out m =  send ((take ch) + m) through out
+
+fn :: started Int Channel Channel [SinkAgent Int ()] => [SinkAgent Int ()]
+      started n ch out made =
+        | n == 0 => made
+        | otherwise =>
+          s = agent sink (taker ch out)
+          send 0 to s
+          started (n - 1) ch out (made :: [s])
+
+fn :: put Int Channel => ()
+      put n ch =
+        | n == 0 => ()
+        | otherwise =>
+          send n through ch
+          put (n - 1) ch
+
+fn :: total Int Channel Int => Int
+      total n out acc =
+        | n == 0 => acc
+        | otherwise => total (n - 1) out (acc + (take out))
+
+fn :: main => ()
+      main =
+        ch = new channel
+        out = new channel
+        ags = started 100 ch out []
+        sys sleep ms 200
+        put 100 ch
+        echo (total 100 out 0)
+        echo (list len ags)

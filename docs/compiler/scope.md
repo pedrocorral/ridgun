@@ -51,46 +51,47 @@ Stage 3c of 04, the scopes (1.1.68.67, 08 step 2d, TASK-0189): the tiers of ADR-
 | `section imports put` | 266 | The imports of one section joined to those of its module. |  |
 | `brought put` | 269 | One more import of a module. |  |
 | `section scope` | 276 | The scope of a section: the outlooks of its imports as one (`outlook union`), the largest shared, then its own module, its imports and the built-ins put in it, each module keeping its nearest tier (`outlook put`); the words of its modules and of its aliases. | The size of the outlooks other than the largest, and a logarithm for each module put.; 1.1.68.148 |
-| `BroughtModule` | 292 | An import of a section with the module it names. |  |
-| `brought module` | 294 | An import line with the module it names: the prelude, the module of 3a, or none. |  |
-| `direct of` | 301 | The modules the imports of a section name. |  |
-| `brought said` | 305 | The diagnostic of an import that names no module (ADR-0036 point 5). |  |
-| `offers by` | 309 | The modules a module offers. |  |
-| `builtin modules` | 315 | The module of the built-ins (row 0) and the module of the prelude. |  |
-| `word put` | 321 | The word of an import: its alias, else the name of the module it names. |  |
-| `module word put` | 325 | The word of a module, or an alias. |  |
-| `named word` | 332 | The words of a module name it; the module of the built-ins has none. |  |
-| `names led by modules` | 341 | The functions and operators whose name starts with the word of a module seen where they are declared (ADR-0028 rule 2): one pass over the rows, each read in the scope of its section. | One lookup a row: n log n. |
-| `row led` | 346 | One row: a function or an operator read in the scope of its section; no other kind has a name a module word could lead; an internal error for a section with no scope. |   |
-| `led by seen` | 362 | Said when the first word is that of a module the scope sees and a word follows it: a name of that word alone is the module's own name (`main`), of which the rule does not speak. |   |
-| `name lead` | 369 | The first word of a template, after the holes an operator starts with. |   |
-| `lead dropped` | 377 | A template without its first word: the name inside the module, for the diagnostic. |   |
-| `led said` | 384 | The diagnostic of ADR-0028 rule 2, at the declaration, in the words of the ADR. |   |
-| `trie for` | 435 | The trie a walk reads: the templates of the program as the scope sees them, every module it sees, or the module a word in front of a name names. | 1.1.68.68: takes the templates (A63).; 1.1.68.148 |
-| `section trie` | 394 | The trie of the names a section reads: the templates as its scope sees them, but the names a nearer tier hides (`hidden in group`), given the names several modules declare (`shared names`). | 1.1.68.148 |
-| `hidden in group` | 403 | The symbols of a group a nearer tier hides: a body sees a name in the first tier that has it (ADR-0031 rule 1), whatever template each tier gives it (ADR-0039 rule 7, ADR-0033 point 2); the templates of one tier stay readings of one rank (04, reading one row, point 3). | 1.1.68.148 |
-| `module rank` | 409 | The rank of the tier of a module in the scope; none for a module it does not see. | 1.1.68.148 |
-| `nearer` | 414 | The nearer of a rank and the rank of a symbol. | 1.1.68.148 |
-| `farther put` | 421 | A symbol of a tier farther than the nearest put among the hidden. | 1.1.68.148 |
+| `BroughtModule` | 293 | An import of a section with the module it names. |  |
+| `brought module` | 295 | An import line with the module it names: the prelude, the module of 3a, or none. |  |
+| `direct of` | 302 | The modules the imports of a section name. |  |
+| `brought said` | 306 | The diagnostic of an import that names no module (ADR-0036 point 5). |  |
+| `unnamed text` | 310 | What an import that names no module says: where stage 3a found the module when the project cannot see it (a package build.ridgun does not list, with the `stable add` that adds it), else that no file and no module has that name. |  |
+| `offers by` | 314 | The modules a module offers. |  |
+| `builtin modules` | 320 | The module of the built-ins (row 0) and the module of the prelude. |  |
+| `word put` | 326 | The word of an import: its alias, else the name of the module it names. |  |
+| `module word put` | 330 | The word of a module, or an alias. |  |
+| `named word` | 337 | The words of a module name it; the module of the built-ins has none. |  |
+| `names led by modules` | 346 | The functions and operators whose name starts with the word of a module seen where they are declared (ADR-0028 rule 2): one pass over the rows, each read in the scope of its section. | One lookup a row: n log n. |
+| `row led` | 351 | One row: a function or an operator read in the scope of its section; no other kind has a name a module word could lead; an internal error for a section with no scope. |   |
+| `led by seen` | 367 | Said when the first word is that of a module the scope sees and a word follows it: a name of that word alone is the module's own name (`main`), of which the rule does not speak. |   |
+| `name lead` | 374 | The first word of a template, after the holes an operator starts with. |   |
+| `lead dropped` | 382 | A template without its first word: the name inside the module, for the diagnostic. |   |
+| `led said` | 389 | The diagnostic of ADR-0028 rule 2, at the declaration, in the words of the ADR. |   |
+| `trie for` | 440 | The trie a walk reads: the templates of the program as the scope sees them, every module it sees, or the module a word in front of a name names. | 1.1.68.68: takes the templates (A63).; 1.1.68.148 |
+| `section trie` | 399 | The trie of the names a section reads: the templates as its scope sees them, but the names a nearer tier hides (`hidden in group`), given the names several modules declare (`shared names`). | 1.1.68.148 |
+| `hidden in group` | 408 | The symbols of a group a nearer tier hides: a body sees a name in the first tier that has it (ADR-0031 rule 1), whatever template each tier gives it (ADR-0039 rule 7, ADR-0033 point 2); the templates of one tier stay readings of one rank (04, reading one row, point 3). | 1.1.68.148 |
+| `module rank` | 414 | The rank of the tier of a module in the scope; none for a module it does not see. | 1.1.68.148 |
+| `nearer` | 419 | The nearer of a rank and the rank of a symbol. | 1.1.68.148 |
+| `farther put` | 426 | A symbol of a tier farther than the nearest put among the hidden. | 1.1.68.148 |
 | `reach put` | 288 | What the module a word names reaches: itself and what it offers with `export` to the end (ADR-0031 rule 6). | 1.1.68.148 |
-| `own kind first` | 523 | Fields are names of their own kind (ADR-0031 rule 5): where a function or a constructor has the words, a field of them is not the name (ASSUMPTIONS A114). | 1.1.68.148 |
-| `alias target` | 443 | The row a local alias stands for in the scope of its section: the type its words name, or that type's constructor of the type's name (FR-COMP-012 point 2). Nothing when there is none. |  |
-| `aliases entered` | 480 | The templates with the word of each local alias of a kind, by the symbol it stands for: its own words, then the holes of the template of that symbol, which a function given by the caller says (the row's before the signatures, the signed one after), so `HttpConfig h p` takes the fields of `http.Config`. | In the repairs of step 5 ordered by the review: the holes come from the signed template; a record's constructor row has none of its own. |
-| `row slots` | 492 | The template a symbol's row writes. |  |
-| `module of word` | 498 | The module the words in front of a name name: an alias or a module of the section, else a module of the program by those words (FR-COMP-012 point 3, A73). | 1.1.68.68: the modules of the program (E99). |
-| `program module` | 505 | A module of the program by its words, by the key of its row: from another module its names are written with its word in front where no import of the section brings it (FR-COMP-012 point 3). | 1.1.68.68 |
-| `declarations of` | 515 | The declarations of a name: of the kinds the reader takes, in the first tier that has one. Several there are one name shared when the language lets their kind share it (constructors of several types, fields of several records), else two declarations of one name in one tier: said at the name (ADR-0031 rule 4). |; 1.1.68.148 |
-| `tiered or named` | 531 | The declarations of the first tier that has the name; with the word of a module in front of it, those of that module, which may be out of the tiers of the section (A73). | 1.1.68.68 |
-| `constructors of type` | 538 | The constructors a reading ends on whose type is named as written, of every tier: a constructor written with its type is that one, wherever a nearer tier has a name of the same words (FR-COMP-045 point 7); none said. | 1.1.68.82 |
-| `no constructor of type` | 543 | A dotted name of no module and no constructor: said as written, `'w.q': no module 'w' is seen here and no constructor of a type 'w' reads from 'q'` (E415). | 1.1.68.82 |
-| `owned by type` | 547 | Whether a row is a constructor of a type of that name. | 1.1.68.82 |
-| `type of owner` | 552 | Whether an owner is a type of that name. | 1.1.68.82 |
-| `wanted kind` | 558 | Whether a kind is one the reader takes. |  |
-| `tier order` | 561 | The tiers, the first first. |  |
-| `first tier` | 564 | The declarations of the first tier that has one. |  |
-| `tier of` | 568 | The tier of a module in a scope. |  |
-| `chosen` | 573 | One declaration; several of kinds that share a name (`Among`); else two declarations of one name in one tier (ADR-0031 rule 4), said in the words of FR-COMP-032 point 4 with the name (`placed words`, E411). |  |
-| `placed words` | 581 | The words of the name a declaration has, as a program writes them. |  |
-| `program trie` | 592 | Every module of the program seen, none hidden: where no name of the scope reads, the names of the modules a section does not see (FR-COMP-032 point 5, E411). Not `scope_reach`, which holds only the modules that offer. |  |
-| `module seen` | 597 | A row of a module put in the set of `program trie`. |  |
-| `shared kind` | 579 | Constructors and fields may share a name; functions and types may not. |  |
+| `own kind first` | 528 | Fields are names of their own kind (ADR-0031 rule 5): where a function or a constructor has the words, a field of them is not the name (ASSUMPTIONS A114). | 1.1.68.148 |
+| `alias target` | 448 | The row a local alias stands for in the scope of its section: the type its words name, or that type's constructor of the type's name (FR-COMP-012 point 2). Nothing when there is none. |  |
+| `aliases entered` | 485 | The templates with the word of each local alias of a kind, by the symbol it stands for: its own words, then the holes of the template of that symbol, which a function given by the caller says (the row's before the signatures, the signed one after), so `HttpConfig h p` takes the fields of `http.Config`. | In the repairs of step 5 ordered by the review: the holes come from the signed template; a record's constructor row has none of its own. |
+| `row slots` | 497 | The template a symbol's row writes. |  |
+| `module of word` | 503 | The module the words in front of a name name: an alias or a module of the section, else a module of the program by those words (FR-COMP-012 point 3, A73). | 1.1.68.68: the modules of the program (E99). |
+| `program module` | 510 | A module of the program by its words, by the key of its row: from another module its names are written with its word in front where no import of the section brings it (FR-COMP-012 point 3). | 1.1.68.68 |
+| `declarations of` | 520 | The declarations of a name: of the kinds the reader takes, in the first tier that has one. Several there are one name shared when the language lets their kind share it (constructors of several types, fields of several records), else two declarations of one name in one tier: said at the name (ADR-0031 rule 4). |; 1.1.68.148 |
+| `tiered or named` | 536 | The declarations of the first tier that has the name; with the word of a module in front of it, those of that module, which may be out of the tiers of the section (A73). | 1.1.68.68 |
+| `constructors of type` | 543 | The constructors a reading ends on whose type is named as written, of every tier: a constructor written with its type is that one, wherever a nearer tier has a name of the same words (FR-COMP-045 point 7); none said. | 1.1.68.82 |
+| `no constructor of type` | 548 | A dotted name of no module and no constructor: said as written, `'w.q': no module 'w' is seen here and no constructor of a type 'w' reads from 'q'` (E415). | 1.1.68.82 |
+| `owned by type` | 556 | Whether a row is a constructor of a type of that name. | 1.1.68.82 |
+| `type of owner` | 561 | Whether an owner is a type of that name. | 1.1.68.82 |
+| `wanted kind` | 567 | Whether a kind is one the reader takes. |  |
+| `tier order` | 570 | The tiers, the first first. |  |
+| `first tier` | 573 | The declarations of the first tier that has one. |  |
+| `tier of` | 577 | The tier of a module in a scope. |  |
+| `chosen` | 582 | One declaration; several of kinds that share a name (`Among`); else two declarations of one name in one tier (ADR-0031 rule 4), said in the words of FR-COMP-032 point 4 with the name (`placed words`, E411). |  |
+| `placed words` | 590 | The words of the name a declaration has, as a program writes them. |  |
+| `program trie` | 601 | Every module of the program seen, none hidden: where no name of the scope reads, the names of the modules a section does not see (FR-COMP-032 point 5, E411). Not `scope_reach`, which holds only the modules that offer. |  |
+| `module seen` | 606 | A row of a module put in the set of `program trie`. |  |
+| `shared kind` | 596 | Constructors and fields may share a name; functions and types may not. |  |

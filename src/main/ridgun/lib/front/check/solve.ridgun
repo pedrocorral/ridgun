@@ -183,7 +183,19 @@ fn :: waits on operands Solve Constraint Meta [Candidate] [Type] Type => Solve
 fn :: none fits Solve Meta [Candidate] [Type] Type => Solve
       none fits s p cs args res =
         | rests on fault s args => errors through s res
-        | otherwise => errors through (said at s p "no declaration of this name {asked text s args res}; it may be {cands text s cs}") res
+        | otherwise => errors through (said at s p "no declaration of this name {asked text s args res}; it may be {cands text s cs}{forms note s cs args}") res
+
+-- The note of the two forms of a lambda, when an operand of a function type meets a parameter of
+-- some candidate whose function takes one value where it takes several, or the other way.
+fn :: forms note Solve [Candidate] [Type] => String
+      forms note s cs args =  (cs fold (acc c => acc :: (candidate notes s c args)) []) ->
+        | (n:_) => n
+        | [] => ""
+
+fn :: candidate notes Solve Candidate [Type] => [String]
+      candidate notes s c args =  (operand types c (list len args)) ->
+        | Some ts => ((operand pairs args ts) map (at => form note s (first of pair at) (second of pair at))) filter (n => n != "")
+        | Nothing => []
 
 -- What a place asks of a declaration: the types it takes, when it takes some, and what it gives.
 fn :: asked text Solve [Type] Type => String
@@ -650,9 +662,14 @@ fn :: stateful agent Known Solve Meta Meta Maker [Type] Type Meta Type Type Type
         | (st:ms) =>
           s1 = s with sv_woken = woken put (sv_woken s) [Member ip init st AtOperand AsResult]
           (mk_kind mk) ->
-            | AgentOfStep => (equate s1 p res (TCon (mk_type mk) [packed kn ms, out, st]) AsResult) with sv_woken = woken put (sv_woken s1) [Answers p sp r st out]
+            | AgentOfStep => answered (equate s1 p res (TCon (mk_type mk) [packed kn ms, out, st]) AsResult) (Answers p sp r st out)
             | AgentOfSink => equate (equate s1 p res (TCon (mk_type mk) [packed kn ms, st]) AsResult) p r st AsResult
         | [] => said at s p "the step of an agent with a state takes the state first"
+
+-- One more constraint to solve, put beside those the state already wakes (the equation that made the
+-- state may have woken some, which stay).
+fn :: answered Solve Constraint => Solve
+      answered s c =  s with sv_woken = woken put (sv_woken s) [c]
 
 -- What an agent with a state answers, from its step's own type first: a step that gives the state
 -- answers it; one that gives the state and a reply answers the reply, whatever the state is. Then,
@@ -1005,20 +1022,21 @@ fn :: still waits Known Solve Constraint => Solve
         | Answers p _ r st out => undecided s p out [r, st]
         | Apply p f _ ts res => apply left s p f ts res
         | Widen p a b res => undecided s p res [a, b]
-        | OnTensor p t f => fork left s p t f
+        | OnTensor p t f => fork left kn s p t f
         | Elements p t res => undecided s p res [t]
         | Eq _ _ _ _ => s
         | In _ _ _ => s
         | Member _ _ _ _ _ => s
 
--- A node that waits still on whether a type is a tensor: a map, as a choice left open; the value of a
--- left side with letters and a name it bound, said at the node.
-fn :: fork left Solve Meta Type Fork => Solve
-      fork left s p t f =
+-- A node that waits still on whether a type is a tensor: a map, as a choice left open (no candidate
+-- that fits is said as such, not as a choice the types do not decide); the value of a left side with
+-- letters and a name it bound, said at the node.
+fn :: fork left Known Solve Meta Type Fork => Solve
+      fork left kn s p t f =
         | meta find (sv_chosen s) p != Nothing => s
         | meta find (sv_meant s) p != Nothing => s
         | otherwise => f ->
-          | ForkMap mf => undecided s p (mf_res mf) (mf_args mf)
+          | ForkMap mf => open choice kn s p (mf_cands mf) (mf_args mf) (mf_res mf) (one or many (mf_cands mf))
           | ForkLetters lr => errors through (said at s p (fork unknown f)) (lr_res lr)
           | ForkName res _ _ => errors through (said at s p (fork unknown f)) res
 

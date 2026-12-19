@@ -442,7 +442,18 @@ fn :: equate Solve Meta Type Type Why => Solve
       equate s n a b why =  (joined s a b) ->
         | Some s2 => s2
         | Nothing and rests on fault s [a, b] => errors through (errors through s a) b
-        | Nothing => errors through (errors through (said at s n "{why words why}: two types that must be one: {type text s a} and {type text s b}") a) b
+        | Nothing => errors through (errors through (said at s n "{why words why}: two types that must be one: {type text s a} and {type text s b}{form note s a b}") a) b
+
+-- Two function types of which one takes one value and the other several: the note that tells a
+-- lambda of several parameters from one that takes a tuple apart (FR-COMP-013 point 2), or nothing.
+-- The note names both forms, since the types do not say which side the lambda is.
+fn :: form note Solve Type Type => String
+      form note s a b =  (find s a, find s b) ->
+        | (TFun ps _, TFun qs _) and forms differ (list len ps) (list len qs) => "; note: '(a b => ...)' takes several parameters and '((a b) => ...)' one tuple: use '((a b) => ...)' to destructure a tuple; use '(a b => ...)' for multiple parameters"
+        | otherwise => ""
+
+fn :: forms differ Int Int => Bool
+      forms differ n m =  (n == 1 and m > 1) or (n > 1 and m == 1)
 
 -- Whether a type of these holds the error type: what is made of them rests on a fault said before.
 fn :: rests on fault Solve [Type] => Bool

@@ -13,22 +13,30 @@ import driver.cache
 -- - keep_ir_at:    RIDGUN_KEEP_IR, a file that gets a copy of the LLVM IR of every part the build
 --                  made, "" for none; it changes nothing that is built (08 principle 3);
 -- - cache_root:    the folder of the caches, `$XDG_CACHE_HOME/ridgun` or `~/.cache/ridgun`; "" when
---                  the build keeps nothing (with `--timings`, with RIDGUN_KEEP_IR, with
---                  RIDGUN_NO_CACHE). One decision, read by the cache of executables and by the cache
---                  of objects (`kept in`).
-type BuildOptions = keep_ir_at: String, cache_root: String
+--                  the build keeps nothing (with RIDGUN_KEEP_IR, with RIDGUN_NO_CACHE). The cache of
+--                  objects is its folder `objcache` (`kept in`);
+-- - exe_dir:       the folder of the cache of executables, `execache` under cache_root; "" as well
+--                  with `--timings`, since a program copied from the cache has no phases to time.
+--                  A timed build keeps the cache of objects: how few parts a change builds again is
+--                  what it measures (tests/runtime/run-build-time.sh).
+type BuildOptions = keep_ir_at: String, cache_root: String, exe_dir: String
 
 fn :: build options => BuildOptions
       build options =
         keep = sys getenv "RIDGUN_KEEP_IR"
-        BuildOptions keep (asked cache dir timings on keep (sys getenv "RIDGUN_NO_CACHE") (caches of (sys getenv "XDG_CACHE_HOME") (sys getenv "HOME")))
+        root = asked cache dir keep (sys getenv "RIDGUN_NO_CACHE") (caches of (sys getenv "XDG_CACHE_HOME") (sys getenv "HOME"))
+        BuildOptions keep root (whole kept timings on root)
 
 -- The folder of the caches, or "" when the build asks for none.
-fn :: asked cache dir Bool String String String => String
-      asked cache dir True _ _ _ =  ""
-      asked cache dir False keep no_cache dir =
+fn :: asked cache dir String String String => String
+      asked cache dir keep no_cache dir =
         | keep != "" or no_cache != "" => ""
         | otherwise => dir
+
+-- The folder of the cache of executables: none for a timed build, which must run to be timed.
+fn :: whole kept Bool String => String
+      whole kept True _ =  ""
+      whole kept False root =  kept in root "execache"
 
 -- The folder of the caches of the user: under XDG_CACHE_HOME, else under HOME, else none.
 fn :: caches of String String => String

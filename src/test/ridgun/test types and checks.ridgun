@@ -9,6 +9,8 @@
 --               leaves nothing to go along, are said by the build (E376), each with its text;
 --   context:    a tensor read at letters whose result is written in another order is its transpose;
 --   neighbours: a fold over a subscript types by the rule of maps (E376).
+-- By value (a value in, the value out): `joined` of stage 5 for one type, two heads, a tensor with
+-- and without sizes and two sizes; `type head` of an error; `written rank`, `named value` and `form note` of stage 6.
 -- The faults closed in E318-E402 held at the stage that had them (stages 3b to 6):
 --   3b, 4:      a local alias of a type of another module is a row of its own, its constructor takes
 --               the holes of the signed template (E325, E336); `arg` is read by the parser (SArg) and
@@ -53,6 +55,9 @@ import common.diag
 import common.compose
 import front.meaning.files
 import driver.dumps
+import front.meaning.types
+import front.check.unify
+import front.check.tensors
 
 fn :: check Bool String => Int
       check True _ =  0
@@ -104,6 +109,21 @@ fn :: shows String String String String => Int
 fn :: refuses String String String String => Int
       refuses k src piece what =  check (list any (said of (stage of k src)) (t => str contains t piece)) "{what}: stage {k} does not say '{piece}'"
 
+
+-- Stage 5 by value: a state with nothing settled, two types written here, and whether two types join.
+fn :: settled none => Solve
+      settled none =  fresh solve no metas (Namer (s => "s") (k => "v") (m => "m"))
+
+fn :: whole int => Type
+      whole int =  TCon (Sym 3) []
+
+fn :: truth => Type
+      truth =  TCon (Sym 4) []
+
+fn :: joins Type Type => Bool
+      joins a b =  (joined settled none a b) ->
+        | Some _ => True
+        | Nothing => False
 
 fn :: main => ()
       main =
@@ -231,6 +251,16 @@ fn :: main => ()
         e104 = refuses "6s" (case text "strict/the_output_alone_in_parentheses_is_said_as_written_in_parentheses") "is written in parentheses: write it without them" "strict: the output in parentheses"
         e105 = refuses "6s" (case text "strict/tuple_return_fails") "must use space-separated types" "strict: the output as a tuple"
         e106 = refuses "6s" (case text "strict/a_dropped_value_needs_a_mark_in_strict_mode") "drops the value it gives (String): write `-> ()` after the call to say so" "strict: a value dropped"
-        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106
+        e107 = check (joins whole int whole int) "stage 5, by value: two applications of one type join (joined)"
+        e108 = check (not (joins whole int truth)) "two types of different heads do not join"
+        e109 = check (joins (TTensor (Sym 9) whole int [DimSize 4]) (TTensor (Sym 9) whole int [])) "a tensor type that writes no sizes joins one that writes them"
+        e110 = check (not (joins (TTensor (Sym 9) whole int [DimSize 4]) (TTensor (Sym 9) whole int [DimSize 5]))) "two sizes that differ do not join"
+        e111 = check (type head TError == NoHead) "the type of an error has no head (type head)"
+        e112 = check (written rank (TTensor (Sym 9) whole int [DimSize 2, DimSize 3]) == 2) "stage 6, by value: the rank a tensor type writes (written rank)"
+        e113 = check (written rank (TTensor (Sym 9) whole int [DimSize 2, DimRun]) == 0) "a tensor whose size is known only at run time writes no rank"
+        e114 = check ((named value (TCon (Sym 1) [])) and not (named value (TTensor (Sym 1) (TCon (Sym 1) []) [])) and not (named value TError) and not (named value (TVar 0))) "stage 6, by value: a named type is a number for `whole fault`; a tensor, an error and a type variable are not (named value)"
+        e115 = check (str contains (form note settled none (TFun [whole int, whole int] whole int) (TFun [TTuple [whole int, whole int]] whole int)) "use '((a b) => ...)' to destructure a tuple") "stage 6, by value: a function of two values against one of a tuple has the note of the two forms of a lambda (form note)"
+        e116 = check ((form note settled none (TFun [whole int] whole int) (TFun [whole int] whole int)) == "" and (form note settled none (TFun [whole int, whole int] whole int) (TFun [whole int, whole int, whole int] whole int)) == "") "stage 6, by value: two functions of one arity, or of two arities above one, have no note (form note)"
+        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114 + e115 + e116
         | fails == 0 => echo "[PASS] test types and checks"
         | otherwise => echo "[FAIL] test types and checks: {fails}"

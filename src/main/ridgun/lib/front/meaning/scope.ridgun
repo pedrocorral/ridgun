@@ -288,23 +288,28 @@ fn :: section scope Rows Known (Int, Section) => Out (Int, Scope)
 fn :: reach put Known (KeyMap Int Outlook) (String, Int) => KeyMap Int Outlook
       reach put k acc (_, m) =  key map put acc m (outlook put (outlook of k (Sym m)) (m, TierOwn))
 
--- An import of a section with the module it names.
-type BroughtModule = bm_import: Brought, bm_named: Named
+-- An import of a section with the module it names, and where stage 3a found the module when the
+-- project cannot see it (a package build.ridgun does not list): the text said when it names none.
+type BroughtModule = bm_import: Brought, bm_named: Named, bm_hidden: Maybe String
 
 fn :: brought module Rows Known Brought => BroughtModule
       brought module r k b =
-        | is prelude spec (str join (brought_words b) ".") => BroughtModule b NamedPrelude
+        | is prelude spec (str join (brought_words b) ".") => BroughtModule b NamedPrelude Nothing
         | otherwise => (import at k b) ->
-          | Some i => BroughtModule b (import names r k i)
-          | Nothing => BroughtModule b NamedNone
+          | Some i => BroughtModule b (import names r k i) (imported_hidden i)
+          | Nothing => BroughtModule b NamedNone Nothing
 
 fn :: direct of [Sym] BroughtModule => [Sym]
-      direct of acc (BroughtModule _ (NamedModule m)) =  [m] :: acc
+      direct of acc (BroughtModule _ (NamedModule m) _) =  [m] :: acc
       direct of acc _ =  acc
 
 fn :: brought said [Diag] BroughtModule => [Diag]
-      brought said acc (BroughtModule b NamedNone) =  [error at ErrVisibility (brought_at b) "" "'import {str join (brought_words b) "."}' names no module: no file of that path and no module of that name in the project (ADR-0036 point 5)"] :: acc
+      brought said acc (BroughtModule b NamedNone h) =  [error at ErrVisibility (brought_at b) "" (unnamed text b h)] :: acc
       brought said acc _ =  acc
+
+fn :: unnamed text Brought (Maybe String) => String
+      unnamed text _ (Some m) =  m
+      unnamed text b Nothing =  "'import {str join (brought_words b) "."}' names no module: no file of that path and no module of that name in the project (ADR-0036 point 5)"
 
 fn :: offers by Known Sym => [Sym]
       offers by k (Sym m) =  (key map find (known_offers k) m) ->
@@ -319,7 +324,7 @@ fn :: builtin modules Rows => [Sym]
 
 -- The word of an import: its alias, else the name of the module it names.
 fn :: word put Rows (KeyMap String Int) BroughtModule => KeyMap String Int
-      word put r acc (BroughtModule b (NamedModule m)) =  module word put r acc m (brought_alias b)
+      word put r acc (BroughtModule b (NamedModule m) _) =  module word put r acc m (brought_alias b)
       word put _ acc _ =  acc
 
 fn :: module word put Rows (KeyMap String Int) Sym String => KeyMap String Int

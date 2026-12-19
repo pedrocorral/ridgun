@@ -517,32 +517,41 @@ pass:
 ; thread has allocated; exit gives True when the body allocated no more than
 ; q bytes (q = 0: no limit) and False when it did, and the program makes its
 ; value of its own type (`Ok value` or `QuotaExceeded`). The runtime has one
-; heap, so nothing is released at exit; regions nest up to 16 deep per thread.
-@rg_region_base = internal global [272 x i64] zeroinitializer
-@rg_region_depth = internal global [136 x i64] zeroinitializer, align 64
+; heap, so nothing is released at exit. The count at each enter is kept in the
+; record of the thread (threads.ll), from byte 1024 to the end of its page: 384
+; regions inside one another on one thread; one more stops the program.
 declare i64 @rg_slot()
 declare i64 @rg_repr_true()
 declare i64 @rg_repr_false()
-@rg_alloc_bytes = external global [136 x i64]
+declare ptr @rg_record_of(i64)
+declare ptr @rg_rec_region_depth(i64)
+declare ptr @rg_rec_alloc_bytes(i64)
+@rg_msg_regions = private constant [52 x i8] c"more than 384 regions inside one another on a thread"
+
+; The place of the count kept by the region at depth d of slot s.
+define internal ptr @rg_region_base(i64 %s, i64 %d) alwaysinline {
+  %r = call ptr @rg_record_of(i64 %s)
+  %d8 = shl i64 %d, 3
+  %o = add i64 %d8, 1024
+  %p = getelementptr inbounds i8, ptr %r, i64 %o
+  ret ptr %p
+}
 
 define i64 @rg_region_open() {
 entry:
   %s = call i64 @rg_slot()
-  %sl = shl i64 %s, 3
-  %dp = getelementptr inbounds [136 x i64], ptr @rg_region_depth, i64 0, i64 %sl
+  %dp = call ptr @rg_rec_region_depth(i64 %s)
   %d = load i64, ptr %dp, align 8
-  %room = icmp slt i64 %d, 16
-  br i1 %room, label %push, label %done
+  %room = icmp slt i64 %d, 384
+  br i1 %room, label %push, label %deep
+deep:
+  call void @rg_fatal(ptr @rg_msg_regions, i64 52)
+  unreachable
 push:
-  %sl2 = shl i64 %s, 3
-  %ab = getelementptr inbounds [136 x i64], ptr @rg_alloc_bytes, i64 0, i64 %sl2
+  %ab = call ptr @rg_rec_alloc_bytes(i64 %s)
   %av = load i64, ptr %ab, align 8
-  %so = mul i64 %s, 16
-  %i = add i64 %so, %d
-  %bp = getelementptr inbounds [272 x i64], ptr @rg_region_base, i64 0, i64 %i
+  %bp = call ptr @rg_region_base(i64 %s, i64 %d)
   store i64 %av, ptr %bp, align 8
-  br label %done
-done:
   %d1 = add i64 %d, 1
   store i64 %d1, ptr %dp, align 8
   ret i64 0
@@ -551,17 +560,13 @@ done:
 define i64 @rg_region_close(i64 %quota) {
 entry:
   %s = call i64 @rg_slot()
-  %sl = shl i64 %s, 3
-  %dp = getelementptr inbounds [136 x i64], ptr @rg_region_depth, i64 0, i64 %sl
+  %dp = call ptr @rg_rec_region_depth(i64 %s)
   %d0 = load i64, ptr %dp, align 8
   %d = sub i64 %d0, 1
   store i64 %d, ptr %dp, align 8
-  %sl2 = shl i64 %s, 3
-  %ab = getelementptr inbounds [136 x i64], ptr @rg_alloc_bytes, i64 0, i64 %sl2
+  %ab = call ptr @rg_rec_alloc_bytes(i64 %s)
   %av = load i64, ptr %ab, align 8
-  %so = mul i64 %s, 16
-  %i = add i64 %so, %d
-  %bp = getelementptr inbounds [272 x i64], ptr @rg_region_base, i64 0, i64 %i
+  %bp = call ptr @rg_region_base(i64 %s, i64 %d)
   %base = load i64, ptr %bp, align 8
   %used = sub i64 %av, %base
   %limited = icmp sgt i64 %quota, 0

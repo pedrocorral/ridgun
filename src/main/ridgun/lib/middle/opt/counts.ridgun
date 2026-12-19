@@ -856,7 +856,8 @@ fn :: chain apart VarFacts MPlace [MPlace] MPlace => Bool
           | Nothing => True
 
 -- ── The block of a value at its last use given to a value of its size (06 own step 5) ──
--- A value let go whose number of parts is known (made here, or a case of a choice on it) keeps its
+-- A value let go whose number of parts is known (made here, a case of a choice on it, or taken
+-- apart as a constructor, whose shape says its parts) keeps its
 -- block when the operations that follow it, up to the next choice, join or end, make a constructor
 -- of that many parts: that value is made in it (`Reuse`). Else it is let go where it was, at its
 -- last use (FR-COMP-002 point 2): no block is kept past a point where no value can take it. The
@@ -867,7 +868,7 @@ fn :: reused (Sym => Int) (KeyMap Int [(MPlace, Int)]) [(MPlace, Int)] MBody => 
           | Some n and n > 0 and (makes ahead rest n) > (list len (waiting filter (xn => size of pair xn == n))) => reused arity sizes ([(x, n)] :: waiting) rest
           | Some _ => Let Unread WordUnit (Dec (Var x)) (reused arity sizes waiting rest)
           | Nothing => Let Unread WordUnit (Dec (Var x)) (reused arity sizes waiting rest)
-        | Let Unread _ (Unpack h (Var x) sh ps ks) rest => (found at place sizes x) ->
+        | Let Unread _ (Unpack h (Var x) sh ps ks) rest => (size unpacked sizes x sh) ->
           | Some n and n > 0 and (makes ahead rest n) > (list len (waiting filter (xn => size of pair xn == n))) => Let (BlockOf x) BlockWord (Unpack h (Var x) sh ps ks) (reused arity sizes ([(BlockOf x, n)] :: waiting) rest)
           | Some _ => Let Unread WordUnit (Unpack h (Var x) sh ps ks) (reused arity sizes waiting rest)
           | Nothing => Let Unread WordUnit (Unpack h (Var x) sh ps ks) (reused arity sizes waiting rest)
@@ -886,6 +887,16 @@ fn :: reused (Sym => Int) (KeyMap Int [(MPlace, Int)]) [(MPlace, Int)] MBody => 
         | Ret _ => pending let go waiting b
         | TailCall _ _ => pending let go waiting b
         | Stop _ => b
+
+-- The number of parts of a value taken apart: known before, or the parts of the constructor its
+-- shape names (a value of a type of one constructor is taken apart with no choice before it).
+fn :: size unpacked (KeyMap Int [(MPlace, Int)]) MPlace PartShape => Maybe Int
+      size unpacked sizes x sh =  (found at place sizes x, sh) ->
+        | (Some n, _) => Some n
+        | (Nothing, InCtor n _) => Some n
+        | (Nothing, InTuple _) => Nothing
+        | (Nothing, InList) => Nothing
+        | (Nothing, InTensor) => Nothing
 
 fn :: case known (Sym => Int) (KeyMap Int [(MPlace, Int)]) MAtom MTest => KeyMap Int [(MPlace, Int)]
       case known arity sizes (Var x) (OnCtor s) =  put at place sizes x (arity s)
@@ -1060,15 +1071,48 @@ type LastRead = lr_at: Int, lr_gives: Bool
 
 fn :: parts given CountEnv (KeyMap Int Places) MBody => MBody
       parts given env joins b =
-        lets, ending = let run b []
+        run, ending = let run b []
         tail = given kids env joins ending
+        after = places reached joins ending
+        lets = run map (l => held apart env (reads past joins ending) l)
         table = read table (ce_facts env) lets
         owners = lets fold (acc l => holders noted env table acc l) MapEmpty
         lasts = (with places lets) fold (acc il => last noted env acc il) MapEmpty
-        after = places reached joins ending
         points = (key map pairs table) fold (acc kb => bucket points env owners lasts after acc kb) MapEmpty
         done = (with places lets) fold (acc il => given let table points acc il) (Giving [] MapEmpty)
         (gv_lets done) fold (acc l => Let (rl_place l) (rl_type l) (rl_rhs l) acc) (named body (gv_names done) tail)
+
+-- A counted part of a value with a holder of its own, read into a place, where the code after the
+-- run reads both the value and the place past its first step: the place takes a holder of its own
+-- at the read (`MayChange`, the layout counts it), so the value is kept alive by nothing but its own
+-- reads and may be given away whole by one step while the place is read by a later one (a number
+-- read from a record and compared after the record went to a call that grows it in place). An end
+-- that reads both at once (a call in the last place given the value, its callee the part) needs no
+-- holder: the part borrows up to it, and the call stays in the last place. A value that the code
+-- after the run does not read gives its parts up in the run (`value point`); a part read only in the
+-- run borrows.
+fn :: held apart CountEnv Places RunLet => RunLet
+      held apart env past l =  (origin of (rl_rhs l), rl_rhs l) ->
+        | (PartFrom (BlockPart x _ _), PartOf sh j _ a) and outlived env past x (rl_place l) => RunLet (rl_place l) (rl_type l) (PartOf sh j MayChange a)
+        | otherwise => l
+
+fn :: outlived CountEnv Places MPlace MPlace => Bool
+      outlived env past x q =  is counted (ce_facts env) q and holder kind env x == Owning and places has past x and places has past q
+
+-- What the code after a run reads past its first step, where a value may have been given away: for
+-- a statement, what the code after it reaches; for a join, what its body reads past its first step
+-- and what the code of the join reaches, which runs after a jump; for a choice, what each case reads
+-- past its first step (the atom chosen on is read first); for a jump, what the join reaches; nothing
+-- for a return, a call in the last place or a stop, which read their places at once.
+fn :: reads past (KeyMap Int Places) MBody => Places
+      reads past joins b =  b ->
+        | Let _ _ _ rest => places reached joins rest
+        | Join _ _ code rest => places joined (reads past joins rest) (places reached joins code)
+        | Switch _ _ _ => (m kids b) fold (acc k => places joined acc (reads past joins k)) (places none)
+        | Jump l _ => join reads joins l
+        | Ret _ => places none
+        | TailCall _ _ => places none
+        | Stop _ => places none
 
 fn :: given kids CountEnv (KeyMap Int Places) MBody => MBody
       given kids env joins b =  b ->

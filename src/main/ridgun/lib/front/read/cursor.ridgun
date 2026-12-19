@@ -255,9 +255,10 @@ fn :: closer missing Cursor TokKind String => Diag
           error at ErrSyntax (tok_span o) "" ("the '" + (spelling p o) + "' is not closed: " + came + " before its '" + (closer spelling (tok_kind o)) + "'" + hint + " (FR-COMP-041 point 10)")
         | otherwise => said at p (lines end text p what ("' stands where " + what + " closes the group" + (hint of (hand text p) hand hints)))
 
--- What a token that stands where a group closes is written in, when a form of the language holds it.
+-- What a token that stands where a group closes is written in, when a form of the language holds it:
+-- the words of a lambda without its parentheses are those of FR-COMP-013 point 2.
 fn :: hand hints => [(String, String)]
-      hand hints =  [("=>", ": a lambda is written in parentheses, `(x => …)`")]
+      hand hints =  [("=>", ": lambda expression must be enclosed in parentheses: '(x => expr)'")]
 
 fn :: hint of String [(String, String)] => String
       hint of _ [] =  ""

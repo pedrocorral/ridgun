@@ -25,7 +25,7 @@ declare i64 @__rg_pal_alloc_chunk(i64)
 declare void @rg_fatal(ptr, i64)
 declare i64 @llvm.ctlz.i64(i64, i1)
 
-; One shard per thread slot (threads.ll): its own bump region and free lists,
+; One shard per thread, in its record (threads.ll): its own bump region and free lists,
 ; so the allocator takes no lock. A block goes back to the shard that made it:
 ; a large block carries its shard in its class word (bits 16 and up), a small
 ; one in the header of its run. A block freed by another thread is pushed on
@@ -36,31 +36,42 @@ declare i64 @llvm.ctlz.i64(i64, i1)
 ; makes them in its shard and the caller frees them in its own: the agent never
 ; saw them again and cut new memory for every answer, so a server grew by the
 ; size of each answer for as long as it ran.
-; Every per-slot word sits on a cache line of its own (8 words apart, arrays
-; aligned to 64 bytes): threads that allocate at the same time must not write
-; to the same line, or the allocator costs more than the work (found with the
-; Vonkeep benchmark: four agents used five times the CPU of one).
-@rg_bump = internal global [136 x i64] zeroinitializer, align 64
-@rg_bump_end = internal global [136 x i64] zeroinitializer, align 64
-@rg_free_lists = internal global [816 x i64] zeroinitializer, align 64
+; The words of a shard are words of the record of its thread, on a page no other thread writes but
+; for the line of the remote list: threads that allocate at the same time must not write to the
+; same line, or the allocator costs more than the work (four agents used five times the CPU of one).
 ; The remote list of each shard: blocks of the shard freed by other threads,
 ; linked by their second word. Other threads only push (compare and exchange);
 ; the shard only takes the whole list (exchange with 0), so a block cannot be
-; seen twice.
-@rg_remote = internal global [136 x i64] zeroinitializer, align 64
+; seen twice. The bytes a shard has handed out are counted for the quota of `with region`
+; (tensor.ll), changed only by its owner. A block names its shard by the slot of its thread.
 declare i64 @rg_slot()
-
-; The bytes this thread's shard has handed out, for the quota of `with region`
-; (tensor.ll). One counter per slot, changed only by its owner.
-@rg_alloc_bytes = global [136 x i64] zeroinitializer, align 64
+declare ptr @rg_rec_free(i64, i64)
+declare ptr @rg_rec_remote(i64)
+declare ptr @rg_rec_bump(i64)
+declare ptr @rg_rec_bump_end(i64)
+declare ptr @rg_rec_alloc_bytes(i64)
+declare ptr @rg_rec_sbump(i64)
+declare ptr @rg_rec_sbump_end(i64)
+declare ptr @rg_rec_cur_run(i64)
+declare ptr @rg_rec_runs_all(i64)
+declare ptr @rg_rec_runs_empty(i64)
+declare ptr @rg_rec_run_tail(i64)
+declare ptr @rg_rec_run_tail_end(i64)
+declare ptr @rg_rec_run_fresh(i64)
+declare ptr @rg_rec_run_fresh_end(i64)
+declare ptr @rg_rec_small_reserved(i64)
+declare ptr @rg_rec_hot(i64)
 @rg_msg_oom = private constant [13 x i8] c"out of memory"
 
 ; heap init (start, end): the first chunk is [start, end).
 define void @rg_heap_init(i64 %start, i64 %end) {
   %s = add i64 %start, 15
   %a = and i64 %s, -16
-  store i64 %a, ptr @rg_bump, align 8
-  store i64 %end, ptr @rg_bump_end, align 8
+  %me = call i64 @rg_slot()
+  %bp = call ptr @rg_rec_bump(i64 %me)
+  %ep = call ptr @rg_rec_bump_end(i64 %me)
+  store i64 %a, ptr %bp, align 8
+  store i64 %end, ptr %ep, align 8
   ret void
 }
 
@@ -134,22 +145,12 @@ define internal i64 @rg_block_size(i64 %c) alwaysinline {
 ; reserved more than 16 MiB and more than half of the blocks cut from its runs
 ; are free, the free blocks of such runs go to the lists of their classes (the run is then "kept by the
 ; lists" for good, the way every block was before) and are given from there.
-@rg_sbump = internal global [136 x i64] zeroinitializer, align 64
-@rg_sbump_end = internal global [136 x i64] zeroinitializer, align 64
-@rg_cur_run = internal global [136 x i64] zeroinitializer, align 64
-@rg_runs_all = internal global [136 x i64] zeroinitializer, align 64
-@rg_runs_empty = internal global [136 x i64] zeroinitializer, align 64
-@rg_run_tail = internal global [136 x i64] zeroinitializer, align 64
-@rg_run_tail_end = internal global [136 x i64] zeroinitializer, align 64
 ; The runs of the last chunk not handed out yet: [fresh, fresh end). A run's
 ; header is written when the run is first taken (`rg_small_next_run`), so the
 ; heap touches no page it has not handed out. Up to 1.1.54 every run of a new
 ; chunk got its header at once: one word in each MiB, and with transparent
 ; huge pages each touched 2 MiB became resident (a program that allocated a
 ; few blocks peaked at 6.3 MB, now 0.2 MB; FINDINGS A159).
-@rg_run_fresh = internal global [136 x i64] zeroinitializer, align 64
-@rg_run_fresh_end = internal global [136 x i64] zeroinitializer, align 64
-@rg_small_reserved = internal global [136 x i64] zeroinitializer, align 64
 ; The last 64 blocks freed of each small class, for each slot: a block freed is
 ; kept here first and given again from here, the newest first, so a value that
 ; lives for a moment takes the block of the one before it, still in the cache
@@ -162,7 +163,6 @@ define internal i64 @rg_block_size(i64 %c) alwaysinline {
 ; x86-64 back end). For class c: 72 words at (c - 1) * 72: the place of the
 ; next block, the number of blocks, six words not used, 64 blocks. 17 classes:
 ; 9 792 bytes in a table of 12 288 (ADR-0022; it was 9 classes in 8 192).
-@rg_hot = internal global [136 x i64] zeroinitializer, align 64
 
 define internal i64 @rg_hot_table(i64 %s) noinline {
 entry:
@@ -173,8 +173,7 @@ oom:
   call void @rg_fatal(ptr @rg_msg_oom, i64 13)
   unreachable
 ok:
-  %sl = shl i64 %s, 3
-  %tp = getelementptr inbounds [136 x i64], ptr @rg_hot, i64 0, i64 %sl
+  %tp = call ptr @rg_rec_hot(i64 %s)
   store i64 %t, ptr %tp, align 8
   ret i64 %t
 }
@@ -184,7 +183,6 @@ ok:
 ; one at a time from the fresh range (`rg_small_next_run`).
 define internal void @rg_small_grow(i64 %s) noinline {
 entry:
-  %sl = shl i64 %s, 3
   %m = call i64 @__rg_pal_alloc_chunk(i64 5242880)
   %none = icmp eq i64 %m, 0
   br i1 %none, label %oom, label %got
@@ -192,8 +190,8 @@ oom:
   call void @rg_fatal(ptr @rg_msg_oom, i64 13)
   unreachable
 got:
-  %tsp = getelementptr inbounds [136 x i64], ptr @rg_run_tail, i64 0, i64 %sl
-  %tep = getelementptr inbounds [136 x i64], ptr @rg_run_tail_end, i64 0, i64 %sl
+  %tsp = call ptr @rg_rec_run_tail(i64 %s)
+  %tep = call ptr @rg_rec_run_tail_end(i64 %s)
   %ts = load i64, ptr %tsp, align 8
   %te = load i64, ptr %tep, align 8
   %joined = icmp eq i64 %m, %te
@@ -205,8 +203,8 @@ got:
   %n = lshr i64 %room, 20
   %used = shl i64 %n, 20
   %fend = add i64 %a, %used
-  %frp = getelementptr inbounds [136 x i64], ptr @rg_run_fresh, i64 0, i64 %sl
-  %fep = getelementptr inbounds [136 x i64], ptr @rg_run_fresh_end, i64 0, i64 %sl
+  %frp = call ptr @rg_rec_run_fresh(i64 %s)
+  %fep = call ptr @rg_rec_run_fresh_end(i64 %s)
   store i64 %a, ptr %frp, align 8
   store i64 %fend, ptr %fep, align 8
   br label %done
@@ -214,7 +212,7 @@ done:
   %rest = add i64 %a, %used
   store i64 %rest, ptr %tsp, align 8
   store i64 %end, ptr %tep, align 8
-  %resp = getelementptr inbounds [136 x i64], ptr @rg_small_reserved, i64 0, i64 %sl
+  %resp = call ptr @rg_rec_small_reserved(i64 %s)
   %res = load i64, ptr %resp, align 8
   %res1 = add i64 %res, %used
   store i64 %res1, ptr %resp, align 8
@@ -231,7 +229,6 @@ entry:
   %endp = getelementptr inbounds i64, ptr %rp, i64 7
   %end = load i64, ptr %endp, align 8
   %first = add i64 %r, 64
-  %so = mul i64 %s, 48
   br label %loop
 loop:
   %blk = phi i64 [ %first, %entry ], [ %nextblk, %step ]
@@ -252,8 +249,7 @@ ok:
   br i1 %isfree, label %push, label %step
 push:
   store i64 %c, ptr %bp, align 8
-  %li = add i64 %so, %c
-  %lp = getelementptr inbounds [816 x i64], ptr @rg_free_lists, i64 0, i64 %li
+  %lp = call ptr @rg_rec_free(i64 %s, i64 %c)
   %head = load i64, ptr %lp, align 8
   %np = getelementptr inbounds i64, ptr %bp, i64 1
   store i64 %head, ptr %np, align 8
@@ -272,13 +268,12 @@ done:
 ; blocks of the runs that hold memory back.
 define internal void @rg_small_next_run(i64 %s, i64 %c) noinline {
 entry:
-  %sl = shl i64 %s, 3
-  %curp = getelementptr inbounds [136 x i64], ptr @rg_cur_run, i64 0, i64 %sl
+  %curp = call ptr @rg_rec_cur_run(i64 %s)
   %cur = load i64, ptr %curp, align 8
-  %bumpp = getelementptr inbounds [136 x i64], ptr @rg_sbump, i64 0, i64 %sl
-  %bendp = getelementptr inbounds [136 x i64], ptr @rg_sbump_end, i64 0, i64 %sl
-  %empp = getelementptr inbounds [136 x i64], ptr @rg_runs_empty, i64 0, i64 %sl
-  %allp = getelementptr inbounds [136 x i64], ptr @rg_runs_all, i64 0, i64 %sl
+  %bumpp = call ptr @rg_rec_sbump(i64 %s)
+  %bendp = call ptr @rg_rec_sbump_end(i64 %s)
+  %empp = call ptr @rg_rec_runs_empty(i64 %s)
+  %allp = call ptr @rg_rec_runs_all(i64 %s)
   %hascur = icmp ne i64 %cur, 0
   br i1 %hascur, label %leave, label %empties
 leave:
@@ -292,8 +287,8 @@ empties:
   %noe = icmp eq i64 %e, 0
   br i1 %noe, label %fresh, label %pop
 fresh:
-  %frp = getelementptr inbounds [136 x i64], ptr @rg_run_fresh, i64 0, i64 %sl
-  %fep = getelementptr inbounds [136 x i64], ptr @rg_run_fresh_end, i64 0, i64 %sl
+  %frp = call ptr @rg_rec_run_fresh(i64 %s)
+  %fep = call ptr @rg_rec_run_fresh_end(i64 %s)
   %fr = load i64, ptr %frp, align 8
   %fe = load i64, ptr %fep, align 8
   %fr1 = add i64 %fr, 1048576
@@ -352,7 +347,7 @@ budget:
   ; The slot may reserve 16 MiB whatever it holds. Beyond that it takes a new
   ; run while at most half of the blocks cut from its other runs are free:
   ; more than half means that live blocks hold back as much memory as they use.
-  %resp = getelementptr inbounds [136 x i64], ptr @rg_small_reserved, i64 0, i64 %sl
+  %resp = call ptr @rg_rec_small_reserved(i64 %s)
   %res = load i64, ptr %resp, align 8
   %little = icmp ule i64 %res, 16777216
   br i1 %little, label %grow, label %tally
@@ -391,9 +386,7 @@ grow:
   call void @rg_small_grow(i64 %s)
   br label %empties
 sweep:
-  %so = mul i64 %s, 48
-  %li = add i64 %so, %c
-  %lp = getelementptr inbounds [816 x i64], ptr @rg_free_lists, i64 0, i64 %li
+  %lp = call ptr @rg_rec_free(i64 %s, i64 %c)
   %all1 = load i64, ptr %allp, align 8
   br label %sweeploop
 sweeploop:
@@ -454,8 +447,7 @@ out:
 ; thread that is not its owner goes on the remote list of the owner.
 define internal void @rg_remote_push(i64 %blk, i64 %owner) noinline {
 entry:
-  %ol = shl i64 %owner, 3
-  %hp = getelementptr inbounds [136 x i64], ptr @rg_remote, i64 0, i64 %ol
+  %hp = call ptr @rg_rec_remote(i64 %owner)
   %bp = inttoptr i64 %blk to ptr
   %np = getelementptr inbounds i64, ptr %bp, i64 1
   br label %loop
@@ -473,14 +465,12 @@ done:
 ; 1 when the list of class c then holds a block.
 define internal i1 @rg_remote_take(i64 %s, i64 %c) noinline {
 entry:
-  %sl = shl i64 %s, 3
-  %hp = getelementptr inbounds [136 x i64], ptr @rg_remote, i64 0, i64 %sl
+  %hp = call ptr @rg_rec_remote(i64 %s)
   %peek = load atomic i64, ptr %hp monotonic, align 8
   %none = icmp eq i64 %peek, 0
   br i1 %none, label %look, label %take
 take:
   %first = atomicrmw xchg ptr %hp, i64 0 seq_cst
-  %so = mul i64 %s, 48
   br label %loop
 loop:
   %blk = phi i64 [ %first, %take ], [ %next, %push ]
@@ -492,16 +482,13 @@ push:
   %next = load i64, ptr %np, align 8
   %hdr = load i64, ptr %bp, align 8
   %bc = and i64 %hdr, 63
-  %li = add i64 %so, %bc
-  %lp = getelementptr inbounds [816 x i64], ptr @rg_free_lists, i64 0, i64 %li
+  %lp = call ptr @rg_rec_free(i64 %s, i64 %bc)
   %head = load i64, ptr %lp, align 8
   store i64 %head, ptr %np, align 8
   store i64 %blk, ptr %lp, align 8
   br label %loop
 look:
-  %so2 = mul i64 %s, 48
-  %li2 = add i64 %so2, %c
-  %lp2 = getelementptr inbounds [816 x i64], ptr @rg_free_lists, i64 0, i64 %li2
+  %lp2 = call ptr @rg_rec_free(i64 %s, i64 %c)
   %h2 = load i64, ptr %lp2, align 8
   %has = icmp ne i64 %h2, 0
   ret i1 %has
@@ -511,8 +498,7 @@ look:
 ; class, or cut from the run.
 define internal i64 @rg_small_take(i64 %s, i64 %c) alwaysinline {
 entry:
-  %sl = shl i64 %s, 3
-  %htp = getelementptr inbounds [136 x i64], ptr @rg_hot, i64 0, i64 %sl
+  %htp = call ptr @rg_rec_hot(i64 %s)
   %ht = load i64, ptr %htp, align 8
   %hnotbl = icmp eq i64 %ht, 0
   br i1 %hnotbl, label %slist, label %hlook
@@ -538,9 +524,7 @@ hpop:
   %hu = add i64 %hblk, 8
   ret i64 %hu
 slist:
-  %so = mul i64 %s, 48
-  %li = add i64 %so, %c
-  %lp = getelementptr inbounds [816 x i64], ptr @rg_free_lists, i64 0, i64 %li
+  %lp = call ptr @rg_rec_free(i64 %s, i64 %c)
   %shead = load i64, ptr %lp, align 8
   %snone = icmp eq i64 %shead, 0
   br i1 %snone, label %scut, label %spop
@@ -553,8 +537,8 @@ spop:
   ret i64 %su
 scut:
   %size = call i64 @rg_block_size(i64 %c)
-  %sbp = getelementptr inbounds [136 x i64], ptr @rg_sbump, i64 0, i64 %sl
-  %sep = getelementptr inbounds [136 x i64], ptr @rg_sbump_end, i64 0, i64 %sl
+  %sbp = call ptr @rg_rec_sbump(i64 %s)
+  %sep = call ptr @rg_rec_sbump_end(i64 %s)
   %sb = load i64, ptr %sbp, align 8
   %se = load i64, ptr %sep, align 8
   %snb = add i64 %sb, %size
@@ -567,7 +551,7 @@ stake:
   store i64 %snb, ptr %sbp, align 8
   %sblk = inttoptr i64 %sb to ptr
   store i64 %c, ptr %sblk, align 8
-  %scurp = getelementptr inbounds [136 x i64], ptr @rg_cur_run, i64 0, i64 %sl
+  %scurp = call ptr @rg_rec_cur_run(i64 %s)
   %scur = load i64, ptr %scurp, align 8
   %scp = inttoptr i64 %scur to ptr
   %scut0 = load i64, ptr %scp, align 8
@@ -595,10 +579,7 @@ again:
 ; or cut from the chunk.
 define internal i64 @rg_large_take(i64 %s, i64 %c, i64 %size) alwaysinline {
 entry:
-  %sl = shl i64 %s, 3
-  %so = mul i64 %s, 48
-  %li = add i64 %so, %c
-  %lp = getelementptr inbounds [816 x i64], ptr @rg_free_lists, i64 0, i64 %li
+  %lp = call ptr @rg_rec_free(i64 %s, i64 %c)
   %head = load i64, ptr %lp, align 8
   %empty = icmp eq i64 %head, 0
   br i1 %empty, label %fresh, label %reuse
@@ -610,7 +591,7 @@ reuse:
   %u = add i64 %head, 8
   ret i64 %u
 fresh:
-  %rhp = getelementptr inbounds [136 x i64], ptr @rg_remote, i64 0, i64 %sl
+  %rhp = call ptr @rg_rec_remote(i64 %s)
   %rh = load atomic i64, ptr %rhp monotonic, align 8
   %given = icmp ne i64 %rh, 0
   br i1 %given, label %back, label %bump
@@ -618,8 +599,8 @@ back:
   %again = tail call i64 @rg_large_back(i64 %s, i64 %c, i64 %size)
   ret i64 %again
 bump:
-  %bpp = getelementptr inbounds [136 x i64], ptr @rg_bump, i64 0, i64 %sl
-  %epp = getelementptr inbounds [136 x i64], ptr @rg_bump_end, i64 0, i64 %sl
+  %bpp = call ptr @rg_rec_bump(i64 %s)
+  %epp = call ptr @rg_rec_bump_end(i64 %s)
   %b = load i64, ptr %bpp, align 8
   %e = load i64, ptr %epp, align 8
   %nb = add i64 %b, %size
@@ -650,9 +631,8 @@ define internal i64 @rg_large_back(i64 %s, i64 %c, i64 %size) noinline {
 ; old one when it is next to it.
 define internal i64 @rg_large_slow(i64 %s, i64 %c, i64 %size) noinline {
 entry:
-  %sl = shl i64 %s, 3
-  %bpp = getelementptr inbounds [136 x i64], ptr @rg_bump, i64 0, i64 %sl
-  %epp = getelementptr inbounds [136 x i64], ptr @rg_bump_end, i64 0, i64 %sl
+  %bpp = call ptr @rg_rec_bump(i64 %s)
+  %epp = call ptr @rg_rec_bump_end(i64 %s)
   %b = load i64, ptr %bpp, align 8
   %e = load i64, ptr %epp, align 8
   %big = icmp ugt i64 %size, 1048576
@@ -678,8 +658,7 @@ define i64 @rg_alloc(i64 %n) {
 entry:
   %c = call i64 @rg_class(i64 %n)
   %s = call i64 @rg_slot()
-  %sl = shl i64 %s, 3
-  %abp = getelementptr inbounds [136 x i64], ptr @rg_alloc_bytes, i64 0, i64 %sl
+  %abp = call ptr @rg_rec_alloc_bytes(i64 %s)
   %abv = load i64, ptr %abp, align 8
   %abn = add i64 %abv, %n
   store i64 %abn, ptr %abp, align 8
@@ -734,8 +713,7 @@ entry:
   %is_small = icmp ule i64 %c, 17
   br i1 %is_small, label %small, label %listed
 small:
-  %sl = shl i64 %s, 3
-  %htp = getelementptr inbounds [136 x i64], ptr @rg_hot, i64 0, i64 %sl
+  %htp = call ptr @rg_rec_hot(i64 %s)
   %ht = load i64, ptr %htp, align 8
   %hnotbl = icmp eq i64 %ht, 0
   br i1 %hnotbl, label %mktbl, label %ring
@@ -771,7 +749,7 @@ evict:
   %modep = getelementptr inbounds i64, ptr %rp, i64 3
   %mode = load i64, ptr %modep, align 8
   %inorder = icmp eq i64 %mode, 0
-  %ecurp = getelementptr inbounds [136 x i64], ptr @rg_cur_run, i64 0, i64 %sl
+  %ecurp = call ptr @rg_rec_cur_run(i64 %s)
   %ecur = load i64, ptr %ecurp, align 8
   %eold = icmp ne i64 %ecur, %run
   %counted = and i1 %inorder, %eold
@@ -798,7 +776,7 @@ count:
   %all = icmp eq i64 %tot, %cut
   br i1 %all, label %renew, label %out
 renew:
-  %curp = getelementptr inbounds [136 x i64], ptr @rg_cur_run, i64 0, i64 %sl
+  %curp = call ptr @rg_rec_cur_run(i64 %s)
   %cur = load i64, ptr %curp, align 8
   %iscur = icmp eq i64 %cur, %run
   br i1 %iscur, label %reset, label %queue
@@ -807,12 +785,12 @@ reset:
   store i64 0, ptr %flp, align 8
   store atomic i64 0, ptr %ffp seq_cst, align 8
   %first = add i64 %run, 64
-  %bumpp = getelementptr inbounds [136 x i64], ptr @rg_sbump, i64 0, i64 %sl
+  %bumpp = call ptr @rg_rec_sbump(i64 %s)
   store i64 %first, ptr %bumpp, align 8
   ret void
 queue:
   store i64 2, ptr %modep, align 8
-  %empp = getelementptr inbounds [136 x i64], ptr @rg_runs_empty, i64 0, i64 %sl
+  %empp = call ptr @rg_rec_runs_empty(i64 %s)
   %emp = load i64, ptr %empp, align 8
   %nep = getelementptr inbounds i64, ptr %rp, i64 6
   store i64 %emp, ptr %nep, align 8
@@ -829,9 +807,7 @@ listremote:
   tail call void @rg_remote_push(i64 %blk, i64 %lown)
   ret void
 listmine:
-  %so2 = mul i64 %s, 48
-  %li2 = add i64 %so2, %c
-  %lp2 = getelementptr inbounds [816 x i64], ptr @rg_free_lists, i64 0, i64 %li2
+  %lp2 = call ptr @rg_rec_free(i64 %s, i64 %c)
   %head2 = load i64, ptr %lp2, align 8
   %np2 = getelementptr inbounds i64, ptr %bp, i64 1
   store i64 %head2, ptr %np2, align 8
@@ -845,9 +821,7 @@ largeremote:
   tail call void @rg_remote_push(i64 %blk0, i64 %lgown)
   ret void
 largemine:
-  %so = mul i64 %s, 48
-  %li = add i64 %so, %c
-  %lp = getelementptr inbounds [816 x i64], ptr @rg_free_lists, i64 0, i64 %li
+  %lp = call ptr @rg_rec_free(i64 %s, i64 %c)
   %head = load i64, ptr %lp, align 8
   %np = inttoptr i64 %p to ptr
   store i64 %head, ptr %np, align 8

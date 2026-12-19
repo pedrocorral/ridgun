@@ -16,8 +16,36 @@
 -- aspect: result, context
 -- ============================================================
 import test
-import str
-import "io.ridgunlib"
+
+-- What the checks read of a file and of a text, from the built-ins (`file lstat`, `str len`,
+-- `str char at`, `str slice`): no library is a dependency of the compiler's repository.
+-- Whether the path names a file that exists (not a folder, not a link).
+fn :: is file String => Bool
+      is file path =  lstat is file (file lstat path)
+
+fn :: lstat is file (Bool, String, Int, Int, Int, String, String, Int, String) => Bool
+      lstat is file (exists, kind, _, _, _, _, _, _, _) =  exists and (kind == "file")
+
+-- The text without the blanks (space, tab, line feed, carriage return) at its two ends.
+fn :: trim text String => String
+      trim text s =
+        start = first kept s 0
+        str slice s start (last kept s start (str len s))
+
+fn :: is blank code Int => Bool
+      is blank code c =  c == 32 or c == 9 or c == 10 or c == 13
+
+fn :: first kept String Int => Int
+      first kept s pos =
+        | pos >= (str len s) => pos
+        | is blank code (str char at s pos) => first kept s (pos + 1)
+        | otherwise => pos
+
+fn :: last kept String Int Int => Int
+      last kept s start end =
+        | end <= start => start
+        | is blank code (str char at s (end - 1)) => last kept s start (end - 1)
+        | otherwise => end
 
 fn :: byte at [Int]  Int => Int
       byte at []     _   =  -1
@@ -107,15 +135,15 @@ fn :: main => ()
         -- 1. `stable version`, `stable --version`, `stable -v`, and `stable help`
         st_ver = shell exec ("\"" + stable_bin + "\" version > target/test_lib_work/stable_ver.txt")
         assert int equals st_ver 0 "stable version exit code"
-        ver_out = str trim (read file "target/test_lib_work/stable_ver.txt")
+        ver_out = trim text (read file "target/test_lib_work/stable_ver.txt")
         assert ok (str starts with ver_out "stable 1.")
         assert ok (str contains ver_out "100% self-hosted in Ridgun")
         st_ver_flag = shell exec ("\"" + stable_bin + "\" --version > target/test_lib_work/stable_ver_flag.txt")
         assert int equals st_ver_flag 0 "stable --version exit code"
-        assert str eq (str trim (read file "target/test_lib_work/stable_ver_flag.txt")) ver_out "stable --version matches stable version"
+        assert str eq (trim text (read file "target/test_lib_work/stable_ver_flag.txt")) ver_out "stable --version matches stable version"
         st_ver_short = shell exec ("\"" + stable_bin + "\" -v > target/test_lib_work/stable_ver_short.txt")
         assert int equals st_ver_short 0 "stable -v exit code"
-        assert str eq (str trim (read file "target/test_lib_work/stable_ver_short.txt")) ver_out "stable -v matches stable version"
+        assert str eq (trim text (read file "target/test_lib_work/stable_ver_short.txt")) ver_out "stable -v matches stable version"
         st_help = shell exec ("\"" + stable_bin + "\" help > target/test_lib_work/stable_help.txt")
         assert int equals st_help 0 "stable help exit code"
         help_out = read file "target/test_lib_work/stable_help.txt"
@@ -487,7 +515,9 @@ fn :: main => ()
         write file lam_bad_val_type "fn :: run handler (conn => conn) Int => Int\n      run handler f x = f x\nfn :: main => ()\n      main = echo 1\n"
         rc_lam_val_type = shell exec ("\"" + ridgunc_bin + "\" check " + lam_bad_val_type + " > target/test_lib_work/lam_val_type.txt 2>&1")
         assert true (rc_lam_val_type != 0)
-        assert ok (str contains (read file "target/test_lib_work/lam_val_type.txt") "function type in signature must use uppercase type names")
+        -- A name in small letters cannot start a type: the message names it at its place (FR-COMP-013 point 2
+        -- asks that it say what is wrong; FR-COMP-041 point 11 gives the words).
+        assert ok (str contains (read file "target/test_lib_work/lam_val_type.txt") "'conn' cannot start a type")
         lam_bad_tup = "target/test_lib_work/lam_bad_tup.ridgun"
         write file lam_bad_tup "fn :: main => ()\n      main =\n        echo ([(1, 2), (3, 4)] map (a b => a + b))\n"
         rc_lam_tup = shell exec ("\"" + ridgunc_bin + "\" check " + lam_bad_tup + " > target/test_lib_work/lam_tup.txt 2>&1")
@@ -505,13 +535,13 @@ fn :: main => ()
         write file "target/test_lib_work/modapp.ridgun" "import modlib\n\ntype Changeset = app_a: String, app_b: String\n\nfn :: app cs val Changeset => String\n      app cs val c = (app_a c) + (app_b c)\n\nfn :: lib cs val modlib.Changeset => String\n      lib cs val c = modlib.cs_field c\n\nfn :: main => ()\n      main =\n        lc = modlib.validate required \"ok\"\n        ac = Changeset \"1\" \"2\"\n        echo ((lib cs val lc) + \":\" + (app cs val ac))\n"
         rc_modapp = shell exec ("\"" + ridgunc_bin + "\" run --strict target/test_lib_work/modapp.ridgun > target/test_lib_work/modapp_out.txt 2>&1")
         assert int equals rc_modapp 0 "RG-095 multi-file module source run"
-        assert str eq (str trim (read file "target/test_lib_work/modapp_out.txt")) "ok:12" "RG-095 multi-file module output"
+        assert str eq (trim text (read file "target/test_lib_work/modapp_out.txt")) "ok:12" "RG-095 multi-file module output"
         rc_modlib_bundle = shell exec ("\"" + ridgunc_bin + "\" build --lib --strict target/test_lib_work/modlib.ridgun -o target/test_lib_work/modlib.ridgunlib >/dev/null 2>&1")
         assert int equals rc_modlib_bundle 0 "RG-095 multi-file .ridgunlib build"
         shell exec "rm -f target/test_lib_work/modlib.ridgun target/test_lib_work/modlib_extra.ridgun"
         rc_modapp_bundle = shell exec ("\"" + ridgunc_bin + "\" run --strict target/test_lib_work/modapp.ridgun > target/test_lib_work/modapp_bundle_out.txt 2>&1")
         assert int equals rc_modapp_bundle 0 "RG-095 multi-file .ridgunlib bundle run"
-        assert str eq (str trim (read file "target/test_lib_work/modapp_bundle_out.txt")) "ok:12" "RG-095 multi-file .ridgunlib bundle output"
+        assert str eq (trim text (read file "target/test_lib_work/modapp_bundle_out.txt")) "ok:12" "RG-095 multi-file .ridgunlib bundle output"
         -- 10. FR-COMP-012 strict per-module import visibility:
         --     (a) orm imports db_abstract (Conn, Value, query) while solstice and root app also define Conn, Value, Changeset, query
         --     (b) web_sdk imports codec_hlp (json_get_str :: String String => String) while root app imports web_sdk and json_lib (json_get_str :: JsonDoc String => String)
@@ -524,7 +554,7 @@ fn :: main => ()
         write file "target/test_lib_work/vis_app.ridgun" "import db_abstract\nimport orm\nimport solstice\nimport json_lib\n\ntype Conn = app_tag: String\n\nfn :: main => ()\n      main =\n        dbc = db_abstract.Conn 7\n        r1 = orm.find by id dbc \"users\" 42\n        sc = solstice.Conn 200\n        r2 = solstice.query sc\n        r3 = solstice.extract token \"payload\"\n        r4 = json get str (JDoc \"doc\") \"id\"\n        ac = Conn \"local\"\n        echo (r1 + \"|\" + (int to str r2) + \"|\" + r3 + \"|\" + r4 + \"|\" + (app_tag ac))\n"
         rc_vis_app = shell exec ("\"" + ridgunc_bin + "\" run --strict target/test_lib_work/vis_app.ridgun > target/test_lib_work/vis_app_out.txt 2>&1")
         assert int equals rc_vis_app 0 "FR-COMP-012 per-module import visibility run"
-        assert str eq (str trim (read file "target/test_lib_work/vis_app_out.txt")) "db:7:users|200|codec:payload:tok|json:doc:id|local" "FR-COMP-012 per-module import visibility output"
+        assert str eq (trim text (read file "target/test_lib_work/vis_app_out.txt")) "db:7:users|200|codec:payload:tok|json:doc:id|local" "FR-COMP-012 per-module import visibility output"
         write file "target/test_lib_work/mod_b.ridgun" "module :: mod_b\n\nfn :: secret b only Int => Int\n      secret b only x = x + 99\n"
         write file "target/test_lib_work/mod_a.ridgun" "module :: mod_a\n\nfn :: leak attempt Int => Int\n      leak attempt x = secret b only x\n"
         write file "target/test_lib_work/leak_app.ridgun" "import mod_b\nimport mod_a\n\nfn :: main => ()\n      main =\n        echo (int to str (mod_a.leak attempt 1))\n"
@@ -541,7 +571,7 @@ fn :: main => ()
         write file "target/test_lib_work/edtech_app.ridgun" "import json_hlp\nimport sol_hlp\nimport orm_hlp\nimport pg_hlp\n\nfn :: first str [String] => String\n      first str [] = \"\"\n      first str (x:_) = x\n\nfn :: main => ()\n      main =\n        s1 = first str (sol_hlp.route params \"id\")\n        mp = orm_hlp.mutation params \"email\" \"role\"\n        s2 = (first str mp) + \"|\" + ( orm_hlp.plan summary (orm_hlp.QueryPlan \"users\" 10) )\n        s3 = pg_hlp.mem connect session\n        s4 = pg_hlp.pg connect session \"db0\"\n        echo (s1 + \"|\" + s2 + \"|\" + s3 + \"|\" + s4)\n"
         rc_edtech_src = shell exec ("\"" + ridgunc_bin + "\" build target/test_lib_work/edtech_app.ridgun -o target/test_lib_work/edtech_app >/dev/null 2>&1 && target/test_lib_work/edtech_app > target/test_lib_work/edtech_out.txt 2>&1")
         assert int equals rc_edtech_src 0 "edtech-orm multi-module native ELF build & run"
-        assert str eq (str trim (read file "target/test_lib_work/edtech_out.txt")) "req.id:ok|p:email|users#10|memory|pg:db0" "edtech-orm multi-module output"
+        assert str eq (trim text (read file "target/test_lib_work/edtech_out.txt")) "req.id:ok|p:email|users#10|memory|pg:db0" "edtech-orm multi-module output"
         -- Also compile json_hlp.ridgun and orm_hlp.ridgun into .ridgunlib bundles to verify `is encode pipe var target` and .ridgunlib multi-module loading
         rc_j_lib = shell exec ("\"" + ridgunc_bin + "\" build --lib target/test_lib_work/json_hlp.ridgun -o target/test_lib_work/json_hlp.ridgunlib >/dev/null 2>&1")
         rc_o_lib = shell exec ("\"" + ridgunc_bin + "\" build --lib target/test_lib_work/orm_hlp.ridgun -o target/test_lib_work/orm_hlp.ridgunlib >/dev/null 2>&1")
@@ -550,6 +580,6 @@ fn :: main => ()
         shell exec "rm -f target/test_lib_work/json_hlp.ridgun target/test_lib_work/orm_hlp.ridgun target/test_lib_work/edtech_app"
         rc_edtech_lib = shell exec ("\"" + ridgunc_bin + "\" build target/test_lib_work/edtech_app.ridgun -o target/test_lib_work/edtech_app >/dev/null 2>&1 && target/test_lib_work/edtech_app > target/test_lib_work/edtech_lib_out.txt 2>&1")
         assert int equals rc_edtech_lib 0 "edtech-orm .ridgunlib native ELF build & run"
-        assert str eq (str trim (read file "target/test_lib_work/edtech_lib_out.txt")) "req.id:ok|p:email|users#10|memory|pg:db0" "edtech-orm .ridgunlib output"
+        assert str eq (trim text (read file "target/test_lib_work/edtech_lib_out.txt")) "req.id:ok|p:email|users#10|memory|pg:db0" "edtech-orm .ridgunlib output"
         shell exec "rm -rf target/test_lib_work"
         echo "=== All library compilation, stable plugin & PAL timeout tests passed ==="

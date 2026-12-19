@@ -5,52 +5,182 @@
 ; - `rg_mt` is 0 until the first worker thread starts. Reference counts and
 ;   counters use plain updates while it is 0 and atomic ones after, so a
 ;   program that never starts a thread keeps the plain path.
-; - A thread knows which one it is from its stack: worker stacks are slots
-;   of one region (RG_STACK_SHIFT bits each), so the slot of the thread is
-;   the index of the stack that holds the stack pointer; any other stack
-;   (the main thread's) is slot 0. No thread-local storage is needed, so
-;   the same IR works on every target. The slot picks the thread's allocator
-;   shard (heap.ll).
-; - A mutex on a futex word (spin, then sleep), for channels and the pool.
+; - Every thread, the first one too, runs on a region of its own that the PAL
+;   makes when the thread is needed (`__rg_pal_region`), address space mapped
+;   when touched: its first page is the RECORD of the thread, its second a
+;   guard, the rest its stack. The first thread's region is the PAL's (1 GiB on
+;   Linux: a program recurses a million times without a tail call); a worker's
+;   is `rg_worker_region` bytes (A180). The thread pointer of each thread holds
+;   the address of its record, which keeps it at byte 336, so a thread finds its
+;   record with one load; its number (its slot) is that address in pages. No
+;   table is sized in advance and no bound on the threads is written here. The
+;   records are joined in one list, the first the record of the first thread; a
+;   sum over the threads walks it.
+; - A worker that ends gives back the pages of its stack (the PAL's exit of a
+;   thread) and keeps its record: the blocks its shard made may still live, and
+;   the next thread made takes the region again (`rg_region_ended`).
+; - A mutex on a futex word (spin, then sleep), for channels and the list of
+;   work offered.
 ; ============================================================
 
-declare i64 @__rg_pal_alloc_chunk(i64)
-declare i64 @__rg_pal_sparse(i64, i64)
-declare i64 @__rg_pal_thread_spawn(i64, i64, i64)
+declare i64 @__rg_pal_thread_spawn(i64, i64, i64, i64, i64)
 declare i64 @__rg_pal_futex_wait(i64, i64, i64)
 declare i64 @__rg_pal_futex_wake(i64, i64)
-declare ptr @llvm.stacksave.p0()
+declare i64 @__rg_pal_slot()
+declare i64 @__rg_pal_record(i64)
+declare i64 @__rg_pal_region(i64)
+declare i1 @__rg_pal_has_threads()
 
-; The number of worker slots, read by every loop over them; the tables kept per slot are sized to it
-; and one more (slot 0), in words of their own: 17 entries, or 17 cache lines of 8 words (136 words).
-define i64 @rg_slots() alwaysinline { ret i64 16 }
-
-; 16 worker slots (1 .. 16) of 64 MiB each; slot 0 is every other stack. At most eight of them run
-; work at once (core/agents.ll, `rg_run_claim`): a worker asleep in a wait does not count, so threads
-; that wait never keep the work offered from running.
 @rg_mt = global i32 0
-@rg_pool_base = global i64 0
-@rg_pool_busy = internal global [17 x i32] zeroinitializer
 
-; The slot of the calling thread (0 .. 16).
+; The record of a thread, in bytes. The first line is written when the record is made; the second
+; only by other threads (the remote list of its shard, heap.ll); the third by the threads that give
+; a worker its work (agents.ll); the rest only by the thread itself. The free lists of its shard,
+; one word for each class (0 to 47), start at byte 512.
+;   0 next record     8 alive (i32; the system clears it when the thread has ended)
+;  12 worker (i32: 1 a thread `rg_thread_start` started, 0 the first thread)
+;  64 remote         128 state (i32: 0 ended, 1 idle, 2 busy, 3 being started)
+; 132 flag (i32)     136 box (the cell the worker must run)
+; 192 bump, bump end, bytes handed out, live blocks, small bump, small bump end, current run, all
+;     runs, empty runs, run tail, run tail end, fresh runs, fresh end, small reserved, hot rings,
+;     region depth, idem pending, idem hit (8 bytes each, in this order, to 336)
+; 336 the address of the record itself, read through the thread pointer (the PAL's `__rg_pal_slot`)
+; 512 the free lists (to 896); 1024 the counts kept by the regions open (tensor.ll), to the end of
+;     the page
+@rg_records = global i64 0
+
+; The slot of the calling thread: the address of its record in pages.
 define i64 @rg_slot() alwaysinline {
-entry:
-  %mt = load i32, ptr @rg_mt, align 4
-  %multi = icmp ne i32 %mt, 0
-  br i1 %multi, label %find, label %main
-main:
-  ret i64 0
-find:
-  %sp = call ptr @llvm.stacksave.p0()
-  %spi = ptrtoint ptr %sp to i64
-  %base = load i64, ptr @rg_pool_base, align 8
-  %off = sub i64 %spi, %base
-  %in = icmp ult i64 %off, 1073741824
-  br i1 %in, label %worker, label %main
-worker:
-  %k = lshr i64 %off, 26
-  %s = add i64 %k, 1
+  %s = call i64 @__rg_pal_slot()
   ret i64 %s
+}
+
+; The record of slot s.
+define ptr @rg_record_of(i64 %s) alwaysinline {
+  %a = call i64 @__rg_pal_record(i64 %s)
+  %p = inttoptr i64 %a to ptr
+  ret ptr %p
+}
+
+; The free list of class c of the shard of slot s.
+define ptr @rg_rec_free(i64 %s, i64 %c) alwaysinline {
+  %r = call ptr @rg_record_of(i64 %s)
+  %c8 = shl i64 %c, 3
+  %o = add i64 %c8, 512
+  %p = getelementptr inbounds i8, ptr %r, i64 %o
+  ret ptr %p
+}
+
+; The other words of the record of slot s.
+define ptr @rg_rec_remote(i64 %s) alwaysinline {
+  %r = call ptr @rg_record_of(i64 %s)
+  %p = getelementptr inbounds i8, ptr %r, i64 64
+  ret ptr %p
+}
+define ptr @rg_rec_state(i64 %s) alwaysinline {
+  %r = call ptr @rg_record_of(i64 %s)
+  %p = getelementptr inbounds i8, ptr %r, i64 128
+  ret ptr %p
+}
+define ptr @rg_rec_flag(i64 %s) alwaysinline {
+  %r = call ptr @rg_record_of(i64 %s)
+  %p = getelementptr inbounds i8, ptr %r, i64 132
+  ret ptr %p
+}
+define ptr @rg_rec_box(i64 %s) alwaysinline {
+  %r = call ptr @rg_record_of(i64 %s)
+  %p = getelementptr inbounds i8, ptr %r, i64 136
+  ret ptr %p
+}
+define ptr @rg_rec_bump(i64 %s) alwaysinline {
+  %r = call ptr @rg_record_of(i64 %s)
+  %p = getelementptr inbounds i8, ptr %r, i64 192
+  ret ptr %p
+}
+define ptr @rg_rec_bump_end(i64 %s) alwaysinline {
+  %r = call ptr @rg_record_of(i64 %s)
+  %p = getelementptr inbounds i8, ptr %r, i64 200
+  ret ptr %p
+}
+define ptr @rg_rec_alloc_bytes(i64 %s) alwaysinline {
+  %r = call ptr @rg_record_of(i64 %s)
+  %p = getelementptr inbounds i8, ptr %r, i64 208
+  ret ptr %p
+}
+define ptr @rg_rec_live(i64 %s) alwaysinline {
+  %r = call ptr @rg_record_of(i64 %s)
+  %p = getelementptr inbounds i8, ptr %r, i64 216
+  ret ptr %p
+}
+define ptr @rg_rec_sbump(i64 %s) alwaysinline {
+  %r = call ptr @rg_record_of(i64 %s)
+  %p = getelementptr inbounds i8, ptr %r, i64 224
+  ret ptr %p
+}
+define ptr @rg_rec_sbump_end(i64 %s) alwaysinline {
+  %r = call ptr @rg_record_of(i64 %s)
+  %p = getelementptr inbounds i8, ptr %r, i64 232
+  ret ptr %p
+}
+define ptr @rg_rec_cur_run(i64 %s) alwaysinline {
+  %r = call ptr @rg_record_of(i64 %s)
+  %p = getelementptr inbounds i8, ptr %r, i64 240
+  ret ptr %p
+}
+define ptr @rg_rec_runs_all(i64 %s) alwaysinline {
+  %r = call ptr @rg_record_of(i64 %s)
+  %p = getelementptr inbounds i8, ptr %r, i64 248
+  ret ptr %p
+}
+define ptr @rg_rec_runs_empty(i64 %s) alwaysinline {
+  %r = call ptr @rg_record_of(i64 %s)
+  %p = getelementptr inbounds i8, ptr %r, i64 256
+  ret ptr %p
+}
+define ptr @rg_rec_run_tail(i64 %s) alwaysinline {
+  %r = call ptr @rg_record_of(i64 %s)
+  %p = getelementptr inbounds i8, ptr %r, i64 264
+  ret ptr %p
+}
+define ptr @rg_rec_run_tail_end(i64 %s) alwaysinline {
+  %r = call ptr @rg_record_of(i64 %s)
+  %p = getelementptr inbounds i8, ptr %r, i64 272
+  ret ptr %p
+}
+define ptr @rg_rec_run_fresh(i64 %s) alwaysinline {
+  %r = call ptr @rg_record_of(i64 %s)
+  %p = getelementptr inbounds i8, ptr %r, i64 280
+  ret ptr %p
+}
+define ptr @rg_rec_run_fresh_end(i64 %s) alwaysinline {
+  %r = call ptr @rg_record_of(i64 %s)
+  %p = getelementptr inbounds i8, ptr %r, i64 288
+  ret ptr %p
+}
+define ptr @rg_rec_small_reserved(i64 %s) alwaysinline {
+  %r = call ptr @rg_record_of(i64 %s)
+  %p = getelementptr inbounds i8, ptr %r, i64 296
+  ret ptr %p
+}
+define ptr @rg_rec_hot(i64 %s) alwaysinline {
+  %r = call ptr @rg_record_of(i64 %s)
+  %p = getelementptr inbounds i8, ptr %r, i64 304
+  ret ptr %p
+}
+define ptr @rg_rec_region_depth(i64 %s) alwaysinline {
+  %r = call ptr @rg_record_of(i64 %s)
+  %p = getelementptr inbounds i8, ptr %r, i64 312
+  ret ptr %p
+}
+define ptr @rg_rec_idem_pending(i64 %s) alwaysinline {
+  %r = call ptr @rg_record_of(i64 %s)
+  %p = getelementptr inbounds i8, ptr %r, i64 320
+  ret ptr %p
+}
+define ptr @rg_rec_idem_hit(i64 %s) alwaysinline {
+  %r = call ptr @rg_record_of(i64 %s)
+  %p = getelementptr inbounds i8, ptr %r, i64 328
+  ret ptr %p
 }
 
 ; 1 once a worker has started.
@@ -58,6 +188,32 @@ define i1 @rg_is_mt() alwaysinline {
   %mt = load i32, ptr @rg_mt, align 4
   %r = icmp ne i32 %mt, 0
   ret i1 %r
+}
+
+; The record at address r joins the list of records.
+define internal void @rg_record_join(i64 %r) {
+entry:
+  %rp = inttoptr i64 %r to ptr
+  br label %loop
+loop:
+  %h = load atomic i64, ptr @rg_records acquire, align 8
+  store i64 %h, ptr %rp, align 8
+  %c = cmpxchg ptr @rg_records, i64 %h, i64 %r acq_rel monotonic
+  %ok = extractvalue { i64, i1 } %c, 1
+  br i1 %ok, label %done, label %loop
+done:
+  ret void
+}
+
+; threads init (): the record of the first thread joins the list, before anything is allocated.
+define void @rg_threads_init() {
+  %s = call i64 @rg_slot()
+  %a = call i64 @__rg_pal_record(i64 %s)
+  %rp = inttoptr i64 %a to ptr
+  %alive = getelementptr inbounds i8, ptr %rp, i64 8
+  store i32 1, ptr %alive, align 4
+  call void @rg_record_join(i64 %a)
+  ret void
 }
 
 ; ── Counts and counters ──────────────────────────────────────
@@ -116,17 +272,13 @@ done:
   ret i64 %c
 }
 
-; The count of live blocks (the entry `cmm live blocks`, the leak tests). One counter per slot,
-; each on its own cache line and changed only by its owner thread, so the
-; counting never makes threads share a cache line; a block freed by another
-; thread than the one that made it leaves a negative count in that slot, and
-; the total is the sum.
-@rg_live = global [136 x i64] zeroinitializer
-
+; The count of live blocks (the entry `cmm live blocks`, the leak tests): one counter in the record
+; of each thread, changed only by that thread, so the counting never makes threads share a cache
+; line; a block freed by another thread than the one that made it leaves a negative count there,
+; and the total is the sum over the records.
 define void @rg_live_add(i64 %d) alwaysinline {
   %s = call i64 @rg_slot()
-  %i = shl i64 %s, 3
-  %p = getelementptr inbounds [136 x i64], ptr @rg_live, i64 0, i64 %i
+  %p = call ptr @rg_rec_live(i64 %s)
   %v = load i64, ptr %p, align 8
   %v1 = add i64 %v, %d
   store i64 %v1, ptr %p, align 8
@@ -135,20 +287,22 @@ define void @rg_live_add(i64 %d) alwaysinline {
 
 define i64 @rg_live_total() {
 entry:
+  %first = load atomic i64, ptr @rg_records acquire, align 8
   br label %loop
 loop:
-  %s = phi i64 [ 0, %entry ], [ %s1, %loop ]
-  %t = phi i64 [ 0, %entry ], [ %t1, %loop ]
-  %i = shl i64 %s, 3
-  %p = getelementptr inbounds [136 x i64], ptr @rg_live, i64 0, i64 %i
-  %v = load i64, ptr %p, align 8
+  %r = phi i64 [ %first, %entry ], [ %next, %add ]
+  %t = phi i64 [ 0, %entry ], [ %t1, %add ]
+  %end = icmp eq i64 %r, 0
+  br i1 %end, label %done, label %add
+add:
+  %rp = inttoptr i64 %r to ptr
+  %lp = getelementptr inbounds i8, ptr %rp, i64 216
+  %v = load i64, ptr %lp, align 8
   %t1 = add i64 %t, %v
-  %s1 = add i64 %s, 1
-  %n = call i64 @rg_slots()
-  %more = icmp sle i64 %s1, %n
-  br i1 %more, label %loop, label %done
+  %next = load i64, ptr %rp, align 8
+  br label %loop
 done:
-  ret i64 %t1
+  ret i64 %t
 }
 
 ; ── Mutex (a futex word: 0 free, 1 held, 2 held with waiters) ──
@@ -194,54 +348,105 @@ done:
 }
 
 ; ── Starting a thread ────────────────────────────────────────
-; rg_thread_start (entry, arg): runs entry(arg) on a new thread with a stack
-; of its own; gives its slot (1 .. 16), or a negative number when there is no
-; free slot or the system refuses. A slot stays taken for the rest of the
-; run: the workers that take one are kept and given new work.
-define i64 @rg_thread_start(i64 %fnp, i64 %arg) {
-entry:
-  %base0 = load i64, ptr @rg_pool_base, align 8
-  %has = icmp ne i64 %base0, 0
-  br i1 %has, label %claim, label %region
-region:
-  %m = call i64 @__rg_pal_alloc_chunk(i64 1073741824)
-  %mfail = icmp eq i64 %m, 0
-  br i1 %mfail, label %nomem, label %publish
-nomem:
-  ret i64 -12
-publish:
-  %msp = call i64 @__rg_pal_sparse(i64 %m, i64 1073741824)
-  %cx = cmpxchg ptr @rg_pool_base, i64 0, i64 %m seq_cst seq_cst
-  br label %claim
-claim:
-  br label %scan
-scan:
-  %k = phi i64 [ 1, %claim ], [ %k1, %scannext ]
-  %ns = call i64 @rg_slots()
-  %kk = icmp ule i64 %k, %ns
-  br i1 %kk, label %try, label %full
-try:
-  %bp = getelementptr inbounds [17 x i32], ptr @rg_pool_busy, i64 0, i64 %k
-  %cs = cmpxchg ptr %bp, i32 0, i32 1 acquire monotonic
-  %got = extractvalue { i32, i1 } %cs, 1
-  br i1 %got, label %start, label %scannext
-scannext:
-  %k1 = add i64 %k, 1
-  br label %scan
-full:
-  ret i64 -11
-start:
-  store atomic i32 1, ptr @rg_mt seq_cst, align 4
-  %base = load i64, ptr @rg_pool_base, align 8
-  %top0 = shl i64 %k, 26
-  %top = add i64 %base, %top0
-  %r = call i64 @__rg_pal_thread_spawn(i64 %fnp, i64 %arg, i64 %top)
-  %bad = icmp slt i64 %r, 0
-  br i1 %bad, label %release, label %ok
-release:
-  store atomic i32 0, ptr %bp release, align 4
-  ret i64 %r
-ok:
-  ret i64 %k
+; The bytes of the region of a worker: its record, its guard page and its stack (A180).
+define internal i64 @rg_worker_region() alwaysinline {
+  ret i64 16777216
 }
 
+; The threads a program has besides the first, for the text of a refusal (agents.ll). The threads
+; awake: those that hold work of the program and are not asleep in a wait with no limit (the rule of
+; a wait that cannot end, agents.ll); the first thread at the start, and a thread from the moment it
+; is started.
+@rg_threads = global i64 0
+@rg_awake = global i64 1
+declare void @rg_threads_refused() noreturn
+
+; The region of a worker that has ended and that the system has let go, taken for a new thread
+; (its state 0 becomes 3); 0 when there is none.
+define internal i64 @rg_region_ended() {
+entry:
+  %first = load atomic i64, ptr @rg_records acquire, align 8
+  br label %loop
+loop:
+  %r = phi i64 [ %first, %entry ], [ %next, %skip ]
+  %end = icmp eq i64 %r, 0
+  br i1 %end, label %none, label %look
+look:
+  %rp = inttoptr i64 %r to ptr
+  %wp = getelementptr inbounds i8, ptr %rp, i64 12
+  %w = load i32, ptr %wp, align 4
+  %ap = getelementptr inbounds i8, ptr %rp, i64 8
+  %a = load atomic i32, ptr %ap acquire, align 4
+  %isw = icmp ne i32 %w, 0
+  %gone = icmp eq i32 %a, 0
+  %free = and i1 %isw, %gone
+  br i1 %free, label %claim, label %skip
+claim:
+  %sp = getelementptr inbounds i8, ptr %rp, i64 128
+  %c = cmpxchg ptr %sp, i32 0, i32 3 acquire monotonic
+  %ok = extractvalue { i32, i1 } %c, 1
+  br i1 %ok, label %got, label %skip
+got:
+  ret i64 %r
+skip:
+  %next = load i64, ptr %rp, align 8
+  br label %loop
+none:
+  ret i64 0
+}
+
+; rg_thread_start (entry, arg): runs entry(arg) on a new thread, counted awake, on the region of a
+; worker that has ended or on a new one; gives its slot. When the system gives no region or no thread, the program
+; stops and says how many threads wait (`rg_threads_refused`); on a target of one thread (the PAL
+; says so) it gives -1 and the caller runs the work itself.
+define i64 @rg_thread_start(i64 %fnp, i64 %arg) {
+entry:
+  %can = call i1 @__rg_pal_has_threads()
+  br i1 %can, label %look, label %one
+one:
+  ret i64 -1
+look:
+  %old = call i64 @rg_region_ended()
+  %has = icmp ne i64 %old, 0
+  br i1 %has, label %start, label %make
+make:
+  %size = call i64 @rg_worker_region()
+  %m = call i64 @__rg_pal_region(i64 %size)
+  %none = icmp eq i64 %m, 0
+  br i1 %none, label %refused, label %fresh
+fresh:
+  %mp = inttoptr i64 %m to ptr
+  %wp = getelementptr inbounds i8, ptr %mp, i64 12
+  store i32 1, ptr %wp, align 4
+  %sp0 = getelementptr inbounds i8, ptr %mp, i64 128
+  store i32 3, ptr %sp0, align 4
+  call void @rg_record_join(i64 %m)
+  br label %start
+start:
+  %reg = phi i64 [ %old, %look ], [ %m, %fresh ]
+  %rp = inttoptr i64 %reg to ptr
+  %ap = getelementptr inbounds i8, ptr %rp, i64 8
+  store atomic i32 1, ptr %ap seq_cst, align 4
+  store atomic i32 1, ptr @rg_mt seq_cst, align 4
+  %aw = atomicrmw add ptr @rg_awake, i64 1 acq_rel
+  %selfp = getelementptr inbounds i8, ptr %rp, i64 336
+  store i64 %reg, ptr %selfp, align 8
+  %rsize = call i64 @rg_worker_region()
+  %top = add i64 %reg, %rsize
+  %aa = ptrtoint ptr %ap to i64
+  %t = call i64 @__rg_pal_thread_spawn(i64 %fnp, i64 %arg, i64 %top, i64 %aa, i64 %reg)
+  %bad = icmp slt i64 %t, 0
+  br i1 %bad, label %undo, label %ok
+undo:
+  store atomic i32 0, ptr %ap release, align 4
+  %sp1 = getelementptr inbounds i8, ptr %rp, i64 128
+  store atomic i32 0, ptr %sp1 release, align 4
+  br label %refused
+refused:
+  call void @rg_threads_refused()
+  unreachable
+ok:
+  %n = atomicrmw add ptr @rg_threads, i64 1 acq_rel
+  %k = lshr i64 %reg, 12
+  ret i64 %k
+}

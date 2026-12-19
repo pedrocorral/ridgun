@@ -3,7 +3,8 @@
 -- The rules of tensors that the types alone do not say (05 stage 6; docs/lang/spec.md "Tensors").
 -- A tensor of non-numeric elements has one or two dimensions; a tensor made without `with` has
 -- elements whose type has a default; a tensor literal and a `Tensor_GPU` hold numbers; a matrix
--- product (`@` without indices) takes two tensors of rank 2; an element-wise index is a tensor of
+-- product (`@` without indices) takes two tensors of rank 2; an arithmetic or bit operator between
+-- two whole tensors needs subscripts (FR-COMP-030 point 5); an element-wise index is a tensor of
 -- whole numbers; a group written with its numbers holds 1 to 64 numbers written in the source; `arg`
 -- in a subscript stands in the collection of a map only (FR-COMP-010 point 3). Each
 -- rule reads one node, its type and the words of the registry; the last, a node and its kids. A name bound by `a_i = v`, where
@@ -11,6 +12,7 @@
 -- value reads elements with those subscripts (FR-COMP-031 point 16); stage 4 binds it as a name
 -- when the value reads none, because only the types say whether `a` is a tensor.
 -- @implements FR-COMP-020
+-- @implements FR-COMP-030
 -- @implements FR-COMP-010
 -- @implements FR-COMP-018
 -- @implements FR-COMP-031
@@ -446,8 +448,47 @@ fn :: call faults Kinds TFn String TExpr Sym [TExpr] => [Diag]
       call faults ks f holder e s args =  (row word (kinds_rows ks) s) ->
         | Some w and w == contraction word => product fault f holder e args
         | Some w and list contains group literal rows w => group fault holder e args
-        | Some _ => []
+        | Some w => whole fault f holder e w (scalar of (kinds_rows ks) s) args
         | Nothing => []
+
+-- An arithmetic or bit operation between two whole tensors, neither read by subscripts, does not
+-- build: the subscripts say which elements meet (FR-COMP-030 point 5); `==` and `!=` compare two
+-- tensors whole. An operation of the table between a whole tensor and a number does not build
+-- either, comparisons too: an operator between a scalar and a tensor is outside FR-COMP-030, the
+-- compiler before the new line refused it, and TS-COMP-030 (test operator matrix) asks for the
+-- refusal; with subscripts, `a_i + n`, the number is one value for every element (`TEEach`).
+fn :: whole fault TFn String TExpr String (Maybe ScalarOp) [TExpr] => [Diag]
+      whole fault f holder e w op args =  (op, args) ->
+        | (Some _, (a:b:[])) and number with whole f a b => [said at holder e "operator {w} between a tensor and a number needs subscripts, as in a_i {w} n"]
+        | (Some (SOrder _), _) => []
+        | (Some _, (a:b:[])) and whole operand f a and whole operand f b => [said at holder e "operator {w} between two tensors needs subscripts, as in a_ij {w} b_ij"]
+        | otherwise => []
+
+-- One operand a whole tensor and the other a value of a named type that is no tensor (a type still
+-- unknown or in error says nothing more here).
+fn :: number with whole TFn TExpr TExpr => Bool
+      number with whole f a b =  (whole operand f a and named value (type held f b)) or (whole operand f b and named value (type held f a))
+
+fn :: named value Type => Bool
+      named value t =  t ->
+        | TCon _ _ => True
+        | TFun _ _ => False
+        | TTuple _ => False
+        | TTensor _ _ _ => False
+        | TVar _ => False
+        | TMeta _ => False
+        | TError => False
+
+-- An operand that is a tensor as a whole: of a tensor type, and with no node that goes over the
+-- elements of a tensor (a read by subscripts, an element-wise expression), at any depth: `a_i * a_i`
+-- in `a_i * a_i + b_i` is an element-wise operand before it is wrapped as one.
+fn :: whole operand TFn TExpr => Bool
+      whole operand f a =  is tensor type (type held f a) and (t sites a (x => over site x)) == []
+
+fn :: over site TExpr => [Bool]
+      over site x =
+        | goes over x => [True]
+        | otherwise => []
 
 -- `@` between two tensors that are not read by subscripts is the matrix product: rank 2 each.
 fn :: product fault TFn String TExpr [TExpr] => [Diag]

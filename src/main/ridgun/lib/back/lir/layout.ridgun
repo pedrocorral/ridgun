@@ -481,7 +481,7 @@ fn :: rhs words LayEnv FnSlots (Maybe Int) MRhs Int => ([LStmt], Int)
         | MakeTuple xs => block words n (header word tuple heap tag (list len xs) 0) [] (tuple words (list len xs)) (k => tuple part offset k) (words of atoms ly fs xs) dst
         | MakeList xs => list words ly fs n xs dst
         | PartOf sh k ch a => part words n sh k ch (operand of ly fs a) dst
-        | SetPart k a v => ([CallRt (own entry FieldPut) [operand of ly fs a, Imm (int word k), operand of ly fs v] dst], n)
+        | SetPart k a v => written words ly fs n k (operand of ly fs a) v dst
         | Closure m xs => block words n (header word closure heap tag (list len xs) ((arity of (ly_program ly) m) - (list len xs))) [(closure code offset, AddrOf (ClosureLink m))] (closure words (list len xs)) (k => closure part offset k) (words of atoms ly fs xs) dst
         | Call (Through g) xs => ([Set n (Load (Fixed EveryValue) (LAddr (operand of ly fs g) (closure code offset))), CallPtr (FromSlot n) ([operand of ly fs g] :: (xs map (a => operand of ly fs a))) dst], n + 1)
         | TensorRead e t axes => axes words ly fs n axes (an => ([CallRt (entry number (GetElem e)) [operand of ly fs t, FromSlot an] dst], an + 1))
@@ -562,13 +562,14 @@ fn :: list words LayEnv FnSlots Int [MAtom] (Maybe Int) => ([LStmt], Int)
 fn :: part words Int PartShape Int Change LOperand (Maybe Int) => ([LStmt], Int)
       part words n sh k ch v dst =  sh ->
         | InCtor _ r => ((set to dst (Load (hold of ch r) (LAddr v (ctor part offset k)))) :: (held words ch dst), n)
-        | InTuple _ => (set to dst (Load (Fixed EveryValue) (LAddr v (tuple part offset k))), n)
+        | InTuple _ => ((set to dst (Load (Fixed EveryValue) (LAddr v (tuple part offset k)))) :: (held words ch dst), n)
         | InList and k == 0 => ([Set n (Load (Fixed EveryValue) (LAddr v (list vector offset))), Set n (Load Changing (LAddr (FromSlot n) (vector items offset))), Set (n + 1) (Load (Fixed EveryValue) (LAddr v (list start offset))), Set (n + 1) (Op ShiftLeft (FromSlot (n + 1)) (Imm 3)), Set n (Op Add (FromSlot n) (FromSlot (n + 1)))] :: (set to dst (Load Changing (LAddr (FromSlot n) 0))), n + 2)
         | InList => ([CallRt (entry number RestOfList) [v] dst], n)
         | InTensor => ([CallRt (entry number PartOfTensor) [v, Imm (int word k)] dst], n)
 
 -- A part that may change is a holder of its own (M's `Change`, FR-COMP-037): what was read takes one
--- more holder, which stage 8 lets go; a part that cannot change is read with no count.
+-- more holder, which stage 8 lets go, in the block of a constructor and in a tuple alike (a part read
+-- that outlives its run, `held apart` of stage 8); a part that cannot change is read with no count.
 fn :: held words Change (Maybe Int) => [LStmt]
       held words MayChange (Some d) =  [CallRt (entry number IncValue) [FromSlot d] Nothing]
       held words MayChange Nothing =  []
@@ -582,35 +583,39 @@ fn :: hold of Change Lying => Hold
 -- an axis kept its letter and its range, each `Int` -1 or unit when not written.
 fn :: axes words LayEnv FnSlots Int [MAxis] (Int => ([LStmt], Int)) => ([LStmt], Int)
       axes words ly fs n axes rest =
-        made = axes made ly fs (n + 1) axes [] []
+        made = axes made ly fs (n + 1) axes [] [] []
         packed = block words (second of axes made) (header word tuple heap tag (list len axes) 0) [] (tuple words (list len axes)) (k => tuple part offset k) (third of axes made) (Some n)
         called = rest n
-        ((first of axes made) :: (first of words packed) :: (first of words called) :: [CallRt (entry number FreeBlock) [FromSlot n] Nothing], max slot (second of words packed) (second of words called))
+        freed = ([n] :: (kept of axes made)) map (k => CallRt (entry number FreeBlock) [FromSlot k] Nothing)
+        ((first of axes made) :: (first of words packed) :: (first of words called) :: freed, max slot (second of words packed) (second of words called))
 
 fn :: max slot Int Int => Int
       max slot a b =
         | a > b => a
         | otherwise => b
 
-fn :: first of axes ([LStmt], Int, [LOperand]) => [LStmt]
-      first of axes (ss, _, _) =  ss
+fn :: first of axes ([LStmt], Int, [LOperand], [Int]) => [LStmt]
+      first of axes (ss, _, _, _) =  ss
 
-fn :: second of axes ([LStmt], Int, [LOperand]) => Int
-      second of axes (_, n, _) =  n
+fn :: second of axes ([LStmt], Int, [LOperand], [Int]) => Int
+      second of axes (_, n, _, _) =  n
 
-fn :: third of axes ([LStmt], Int, [LOperand]) => [LOperand]
-      third of axes (_, _, xs) =  xs
+fn :: third of axes ([LStmt], Int, [LOperand], [Int]) => [LOperand]
+      third of axes (_, _, xs, _) =  xs
 
--- Each axis as one word: an index as it is; a kept axis as a tuple of three made in a slot of its
--- own, its mark (1: gone along by a map, 0: whole in each step) and its range. The words come last
--- first.
-fn :: axes made LayEnv FnSlots Int [MAxis] [LStmt] [LOperand] => ([LStmt], Int, [LOperand])
-      axes made ly fs n [] acc ops =  (acc, n, list reverse ops)
-      axes made ly fs n (x:rest) acc ops =  x ->
-        | AtIndex a => axes made ly fs n rest acc ([operand of ly fs a] :: ops)
+fn :: kept of axes ([LStmt], Int, [LOperand], [Int]) => [Int]
+      kept of axes (_, _, _, ks) =  ks
+
+-- Each axis as one word: an index as it is; a kept axis as a tuple of four made in a slot of its
+-- own, its mark (1: gone along by a map, 0: whole in each step), its range and its size, freed with
+-- the block of the words after the call (the slots in `kept`). The words come last first.
+fn :: axes made LayEnv FnSlots Int [MAxis] [LStmt] [LOperand] [Int] => ([LStmt], Int, [LOperand], [Int])
+      axes made ly fs n [] acc ops kept =  (acc, n, list reverse ops, kept)
+      axes made ly fs n (x:rest) acc ops kept =  x ->
+        | AtIndex a => axes made ly fs n rest acc ([operand of ly fs a] :: ops) kept
         | KeptAxis along range size =>
           made = block words (n + 1) (header word tuple heap tag 4 0) [] (tuple words 4) (k => tuple part offset k) ([mark word along] :: (range words ly fs range) :: [Imm (int word size)]) (Some n)
-          axes made ly fs (second of words made) rest (acc :: (first of words made)) ([FromSlot n] :: ops)
+          axes made ly fs (second of words made) rest (acc :: (first of words made)) ([FromSlot n] :: ops) (kept :: [n])
 
 fn :: mark word Bool => LOperand
       mark word True =  Imm (int word 1)
@@ -650,15 +655,27 @@ fn :: made words LayEnv FnSlots Int MElem MMake [MAtom] (Maybe Int) => ([LStmt],
 -- A holder added or let go: an Int is a block only past 63 bits (a word has its low bit set), so the
 -- entry is called only when its low bit is clear; any other counted value calls it.
 fn :: count words LayEnv FnSlots Int MAtom LayoutCall => ([LStmt], Int)
-      count words ly fs n a e =
-        v = operand of ly fs a
+      count words ly fs n a e =  kind count words (atom held fs a) n (operand of ly fs a) e
+
+-- A holder taken or let go of the value in v, of kind t: an Int is a block only when its tag says so.
+fn :: kind count words MType Int LOperand LayoutCall => ([LStmt], Int)
+      kind count words t n v e =
         call = CallRt (entry number e) [v] Nothing
-        (atom held fs a) ->
+        t ->
           | WordInt => ([Set n (Op BitAnd v (Imm (int tag mask))), If (Cond IsEq (FromSlot n) (Imm 0)) [call] []], n + 1)
           | Counted => ([call], n)
           | WordBool => ([], n)
           | WordUnit => ([], n)
           | BlockWord => ([call], n)
+
+-- A field written in place: the value there is read, the new one stored in its place and the one
+-- read let go. The place of a field of a constructor is known here, so no index is read or checked,
+-- and the write costs what a part written into a block made again costs (FR-COMP-037 point 2).
+fn :: written words LayEnv FnSlots Int Int LOperand MAtom (Maybe Int) => ([LStmt], Int)
+      written words ly fs n k r v dst =
+        spot = LAddr r (ctor part offset k)
+        dropped = kind count words (atom held fs v) (n + 1) (FromSlot n) DecValue
+        ([Set n (Load Changing spot), Store spot (operand of ly fs v)] :: (first of words dropped) :: (set to dst (Plain (Imm unit word))), second of words dropped)
 
 fn :: dec words LayEnv FnSlots MAtom => [LStmt]
       dec words ly fs a =  a ->

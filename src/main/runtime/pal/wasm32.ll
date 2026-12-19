@@ -98,19 +98,21 @@ define i64 @__rg_pal_read(i64 %fd, i64 %buf, i64 %len) {
 }
 
 ; ── Start ────────────────────────────────────────────────────
-; The host calls `_start` (the entry of a WASI command). The compiler puts the program into the
-; module of the runtime (back/out/wasm) and writes two words of it: `rg_wasm_heap_from`, where the
-; heap starts, after the data of the program, which lies from `__heap_base`; and `rg_wasm_main_code`,
-; the place in the table of `i64 rg_program_main()` (07; C convention, no operand). The heap goes
-; from there to the end of the memory, the program runs, and the run exits with status 0 when it
-; returns. A module of the runtime alone (both words 0) has no program: it stops at once.
+; The compiler puts the program into the module of the runtime (back/out/wasm) and writes two words
+; of it: `rg_wasm_heap_from`, where the heap starts, after the data of the program, which lies from
+; `__heap_base`; and `rg_wasm_main_code`, the place in the table of `i64 rg_program_main()` (07; C
+; convention, no operand). `rg_wasm_run` is the one way in: it makes the heap from there to the end
+; of the memory and writes the names of the constructors (`rg_runtime_init`), runs the program, waits
+; for the work it left, and gives the word `main` gives. The module exports it as `ridgun_main`
+; (FR-COMP-026 AC7); `_start`, the entry of a WASI command, runs it and exits with status 0. A module
+; of the runtime alone (both words 0) has no program: it gives 0 at once.
 @__heap_base = external global i8
 @rg_wasm_heap_from = global i64 0, align 8
 @rg_wasm_main_code = global i64 0, align 8
 declare void @rg_runtime_init(i64)
 declare void @rg_work_settle()
 
-define void @_start() {
+define i64 @rg_wasm_run() {
   %from = load volatile i64, ptr @rg_wasm_heap_from, align 8
   %base = ptrtoint ptr @__heap_base to i64
   %none = icmp eq i64 %from, 0
@@ -120,13 +122,18 @@ define void @_start() {
   call void @rg_runtime_init(i64 %aligned)
   %code = load volatile i64, ptr @rg_wasm_main_code, align 8
   %absent = icmp eq i64 %code, 0
-  br i1 %absent, label %stop, label %run
+  br i1 %absent, label %empty, label %run
 run:
   %main = inttoptr i64 %code to ptr
   %r = call i64 %main()
   call void @rg_work_settle()
-  br label %stop
-stop:
+  ret i64 %r
+empty:
+  ret i64 0
+}
+
+define void @_start() {
+  %r = call i64 @rg_wasm_run()
   call void @__rg_pal_exit(i64 0)
   unreachable
 }
@@ -1165,8 +1172,28 @@ zero:
 ; ── Threads (ADR-0014) ───────────────────────────────────────
 ; wasm32 here has no threads: spawn is refused and the runtime runs every job
 ; on the calling thread.
-define i64 @__rg_pal_thread_spawn(i64 %entry, i64 %arg, i64 %stack_top) {
+define i64 @__rg_pal_thread_spawn(i64 %entry, i64 %arg, i64 %stack_top, i64 %alive, i64 %record) {
   ret i64 -38
+}
+
+; The one thread of the module: its record is this block (threads.ll), its slot 0, and no region is
+; made for another.
+@rg_wasm_record = internal global [512 x i64] zeroinitializer, align 64
+
+define i64 @__rg_pal_slot() alwaysinline {
+  ret i64 0
+}
+
+define i64 @__rg_pal_record(i64 %s) alwaysinline {
+  ret i64 ptrtoint (ptr @rg_wasm_record to i64)
+}
+
+define i64 @__rg_pal_region(i64 %bytes) {
+  ret i64 0
+}
+
+define i1 @__rg_pal_has_threads() alwaysinline {
+  ret i1 false
 }
 
 define i64 @__rg_pal_thread_id() {
@@ -1177,7 +1204,22 @@ define void @__rg_pal_yield() {
   ret void
 }
 
+; futex wait on the one thread: no other thread can change the word, so a word that holds the value
+; sleeps out the time (-110), and one that does not gives -11 at once. A wait with no time never
+; comes here: the rule of a wait that cannot end stops the program first (core/agents.ll).
 define i64 @__rg_pal_futex_wait(i64 %addr, i64 %expected, i64 %timeout_ns) {
+entry:
+  %p = inttoptr i64 %addr to ptr
+  %v = load i32, ptr %p, align 4
+  %vw = zext i32 %v to i64
+  %same = icmp eq i64 %vw, %expected
+  %timed = icmp sge i64 %timeout_ns, 0
+  %rest = and i1 %same, %timed
+  br i1 %rest, label %sleep, label %changed
+sleep:
+  call void @__rg_pal_sleep_ns(i64 %timeout_ns)
+  ret i64 -110
+changed:
   ret i64 -11
 }
 

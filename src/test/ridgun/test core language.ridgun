@@ -84,23 +84,26 @@ fn :: elegir Bool [Int] [Int] => [Int]
         | otherwise => b
 
 -- @tests TS-COMP-002
-fn :: cmm trace elegir Bool => Int Int Int Int Int Int
+-- The live blocks after each step, and the holders let go at the choice itself: the list not chosen
+-- when nothing reads it after (`b`, one), none when it is read after (`a`, read by the next `echo`)
+-- (`cmm cond freed` and `cmm cond spared` count every holder let go in the program, so they are read
+-- around the choice alone; ASSUMPTIONS A179).
+fn :: cmm trace elegir Bool => Int Int Int Int Int
       cmm trace elegir cond =
         base_live = cmm live blocks
-        base_freed = cmm cond freed
-        base_spared = cmm cond spared
         a = [10, 20, 30]
         b = [40, 50, 60]
         vivos_ab = (cmm live blocks) - base_live
+        base_freed = cmm cond freed
+        base_spared = cmm cond spared
         c = elegir cond a b
+        let_go = ((cmm cond freed) - base_freed) + ((cmm cond spared) - base_spared)
         vivos_tras_elegir = (cmm live blocks) - base_live
         echo "  [uses] {list len a}"
         vivos_tras_usar_a = (cmm live blocks) - base_live
         echo "  [uses] {list len c}"
         vivos_tras_usar_c = (cmm live blocks) - base_live
-        delta_freed = (cmm cond freed) - base_freed
-        delta_spared = (cmm cond spared) - base_spared
-        (vivos_ab, vivos_tras_elegir, vivos_tras_usar_a, vivos_tras_usar_c, delta_freed, delta_spared)
+        (vivos_ab, vivos_tras_elegir, vivos_tras_usar_a, vivos_tras_usar_c, let_go)
 
 fn :: cmm check ptr identity Bool => Bool Bool
       cmm check ptr identity cond =
@@ -202,6 +205,9 @@ fn :: accum and rebind Int => Int Int Int
         acc = acc * 2
         mut items = [1, 2, 3]
         live_before_rebind = (cmm live blocks) - base
+        -- The first list is read after the count, so it is live there: a value held by one name is
+        -- freed right after the last use of the name (FR-COMP-002 point 2), and unread it is gone.
+        echo "  [uses] {list len items}"
         items = [10, 20, 30, 40]
         live_after_rebind = (cmm live blocks) - base
         total = acc + (list len items)
@@ -476,6 +482,12 @@ fn :: shared chan worker Channel Int => Int
         send (wid * 10) through ch
         wid
 
+-- A number a worker sent through a shared channel. A channel has no type of element, so what
+-- `receive from` gives is written here: `sc_sum`, a name with letters, is a name and not a tensor
+-- only by the type of its value (FR-COMP-031 point 16).
+fn :: receive number Channel => Int
+      receive number ch =  receive from ch
+
 type PipeTargetPlan =
   target: Int
 
@@ -543,11 +555,10 @@ fn :: main => ()
         echo "=== RMM2 Assignment & Cascaded Structure Counting ==="
         assert equals (cmm check ptr identity True) (True, False)
         assert equals (cmm check ptr identity False) (False, True)
-        -- The first four numbers are the live blocks and do not change. The last two count the conditional
-        -- drops done (freed) and skipped (spared) in the caller: `b` is used once, as an argument, so
-        -- OPT-023 moves it into `elegir` and the caller has one conditional drop less to do (1.0.35).
-        assert equals (cmm trace elegir True) (2, 1, 1, 0, 1, 1)
-        assert equals (cmm trace elegir False) (2, 2, 1, 0, 2, 0)
+        -- The first four numbers are the live blocks. The last counts the holders let go at the choice:
+        -- the list not chosen, when nothing reads it after.
+        assert equals (cmm trace elegir True) (2, 1, 1, 0, 1)
+        assert equals (cmm trace elegir False) (2, 2, 1, 0, 0)
         assert equals (cmm trace cascada True True) (1, 1, 0)
         assert equals (cmm trace cascada False False) (2, 1, 0)
         assert equals (rmm2 trace nested) (3, 1, 0)
@@ -741,7 +752,7 @@ fn :: main => ()
         send shared_ch 1 to sw1
         send shared_ch 2 to sw2
         send shared_ch 3 to sw3
-        sc_sum = (receive from shared_ch) + (receive from shared_ch) + (receive from shared_ch)
+        sc_sum = (receive number shared_ch) + (receive number shared_ch) + (receive number shared_ch)
         sw_sum = (receive from sw1) + (receive from sw2) + (receive from sw3)
         stop sw1
         stop sw2

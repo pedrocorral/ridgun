@@ -5,7 +5,8 @@
 -- come after the runtime's, their types after its types, their places in the table after its
 -- places, their data where its heap started; the heap then starts after them. The runtime reads two
 -- words the compiler writes (pal/wasm32.ll): where the heap starts, and the place in the table of
--- the start of the program. What the module of the runtime does not offer is said, never guessed.
+-- the start of the program; the module exports the runtime's way in, which reads them, as
+-- `ridgun_main`. What the module of the runtime does not offer is said, never guessed.
 -- @implements FR-COMP-026, FR-COMP-047
 -- ============================================================
 
@@ -309,6 +310,13 @@ fn :: runtime short String => RuntimeRead
       runtime short part =  RuntimeFault "the runtime of wasm32 cannot be read in its {part}: a description runs past the end of its section, or is of a kind this writer does not read"
 
 -- The value of a global the runtime exports by a name: the address of its datum.
+-- The index of a function the runtime exports by that name.
+fn :: exported fn WasmRuntime String => Maybe Int
+      exported fn wr name =  (text map find (wr_exports wr) name) ->
+        | Some x and (ex_kind x) == 0 => Some (ex_index x)
+        | Some _ => Nothing
+        | Nothing => Nothing
+
 fn :: exported global WasmRuntime String => Maybe Int
       exported global wr name =  (text map find (wr_exports wr) name) ->
         | Some x and (ex_kind x) == 3 => key map find (wr_globals wr) (ex_index x)
@@ -378,17 +386,18 @@ fn :: module read [WasmSection] RuntimeRead Entries Words LinkName => WasmModule
         | RuntimeFault fault => WasmFaults [fault]
 
 fn :: module made [WasmSection] WasmRuntime Entries Words LinkName => WasmModule
-      module made ss wr t ws m =  (exported global wr "__heap_base", exported global wr "rg_wasm_heap_from", exported global wr "rg_wasm_main_code") ->
-        | (Some heap, Some from, Some code) => module laid ss wr t ws m heap from code
-        | (Nothing, _, _) => unexported
-        | (_, Nothing, _) => unexported
-        | (_, _, Nothing) => unexported
+      module made ss wr t ws m =  (exported global wr "__heap_base", exported global wr "rg_wasm_heap_from", exported global wr "rg_wasm_main_code", exported fn wr "rg_wasm_run") ->
+        | (Some heap, Some from, Some code, Some run) => module laid ss wr t ws m heap from code run
+        | (Nothing, _, _, _) => unexported
+        | (_, Nothing, _, _) => unexported
+        | (_, _, Nothing, _) => unexported
+        | (_, _, _, Nothing) => unexported
 
 fn :: unexported => WasmModule
-      unexported =  WasmFaults ["the runtime of wasm32 does not export __heap_base, rg_wasm_heap_from and rg_wasm_main_code"]
+      unexported =  WasmFaults ["the runtime of wasm32 does not export __heap_base, rg_wasm_heap_from, rg_wasm_main_code and rg_wasm_run"]
 
-fn :: module laid [WasmSection] WasmRuntime Entries Words LinkName Int Int Int => WasmModule
-      module laid ss wr t ws m heap from code =
+fn :: module laid [WasmSection] WasmRuntime Entries Words LinkName Int Int Int Int => WasmModule
+      module laid ss wr t ws m heap from code run =
         fs = words_fns ws
         n = (list len fs) + 1
         syms = (fs map (f => symbol of link (lfn_name f))) :: ["rg_program_main"]
@@ -408,7 +417,7 @@ fn :: module laid [WasmSection] WasmRuntime Entries Words LinkName Int Int Int =
         room = pages for top (lm_least (wr_memory wr))
         faults = (made fold (acc w => acc :: (fn fault w)) []) :: (data missing wn pooled) :: (table fault wr n) :: (memory fault wr room)
         | list len faults > 0 => WasmFaults faults
-        | otherwise => WasmBytes (bytes of module ss wr (Additions most made (fs map (f => lfn_params f)) n lowest ((wr_fns wr) + n - 1) [data segment base held, data segment from (little bytes top 8), data segment code (little bytes (lowest + n - 1) 8)] room))
+        | otherwise => WasmBytes (bytes of module ss wr (Additions most made (fs map (f => lfn_params f)) n lowest ((wr_fns wr) + n - 1) run [data segment base held, data segment from (little bytes top 8), data segment code (little bytes (lowest + n - 1) 8)] room))
 
 fn :: runtime fn added (KeyMap String Int) (String, Export) => KeyMap String Int
       runtime fn added acc (name, x) =
@@ -465,8 +474,10 @@ fn :: pages for Int Int => Int
       pages for top least =  wider of least ((top + 65535) / 65536)
 
 -- What the program adds: the widest arity of its types, its functions, the words of each, how many
--- it has, the first place of its table, the index of its start, its segments of data, the pages.
-type Additions = ad_arity: Int, ad_fns: [WasmFn], ad_params: [Int], ad_count: Int, ad_slot: Int, ad_start: Int, ad_data: [[Int]], ad_pages: Int
+-- it has, the first place of its table, the index of its start, the index of the way in of the
+-- runtime the module exports as `ridgun_main` (it makes the heap and the names, then runs the start:
+-- FR-COMP-026 AC7), its segments of data, the pages.
+type Additions = ad_arity: Int, ad_fns: [WasmFn], ad_params: [Int], ad_count: Int, ad_slot: Int, ad_start: Int, ad_entry: Int, ad_data: [[Int]], ad_pages: Int
 
 -- ── Writing ──
 
@@ -517,7 +528,7 @@ fn :: section added WasmRuntime Additions WasmSection => [WasmSection]
         | sid == 3 => [vector added s (ad_count ad) (((ad_params ad) :: [0]) map (p => uleb ((wr_types wr) + p)))]
         | sid == 4 => [WasmSection 4 1 ([wr_table_kind wr] :: (limits bytes (limits least (wr_table wr) ((lm_least (wr_table wr)) + (ad_count ad)))))]
         | sid == 5 => [WasmSection 5 1 (limits bytes (limits least (wr_memory wr) (ad_pages ad)))]
-        | sid == 7 => [vector added s 1 [export entry "ridgun_main" (ad_start ad)]]
+        | sid == 7 => [vector added s 1 [export entry "ridgun_main" (ad_entry ad)]]
         | sid == 9 => [vector added s 1 [element segment ad]]
         | sid == 12 => [WasmSection 12 ((wsec_count s) + (list len (ad_data ad))) []]
         | sid == 10 => [vector added s (ad_count ad) ((ad_fns ad) map (w => code entry w))]

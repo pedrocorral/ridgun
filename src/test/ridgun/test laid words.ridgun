@@ -20,7 +20,9 @@
 -- told by its kind (E348); a place defined on two paths has one slot (E344, `place numbered`); a
 -- place with no slot is none (E339, `slot at`); an internal error of the verifier of L said at its
 -- declaration (E320, `l faults`); the table of the entries, a row of its own for each call the
--- compiler makes (E339) and nothing a row does written by hand (E392, E334).
+-- compiler makes (E339) and nothing a row does written by hand (E392, E334); a field written in
+-- place read, stored at its place and the value read let go, with no call of the runtime (E449,
+-- `written words`).
 -- Not covered here: the time of the verifier and of the numbers of the slots on long functions
 -- (E370, E391: the cases of layout time them).
 import common.id
@@ -198,6 +200,9 @@ fn :: main => ()
         e48 = check (slot is (slot at (fs_slots (slots of (two paths fn))) (InLocal 2)) 2) "the place defined after it takes the next slot (place numbered)"
         e49 = check (no slot (slot at (fs_slots (slots of (two paths fn))) (InLocal 9))) "a place the function did not number has no slot, never one made up (E339, slot at)"
         e50 = check (l fault place (LFn (ClosureLink (LambdaIn (Sym 1) 4)) 0 0 MapEmpty []) == 5) "an internal error of the verifier of L is said at the declaration of its function (E320, l faults)"
-        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50
+        e51 = shows "9" (lines ["type Counter = mut total: Int, mut label: String", "", "fn :: relabel Counter => Int", "      relabel c =", "        c.label = \"xy\"", "        str len (label c)", "", "fn :: main => ()", "      main =", "        c = Counter 0 \"abc\"", "        echo (relabel c)"]) "= [s0 + 24]; [s0 + 24] := " "a field written in place is read, then stored at its place, with no index read or checked (E449, written words)"
+        e52 = lacks "9" (lines ["type Counter = mut total: Int, mut label: String", "", "fn :: relabel Counter => Int", "      relabel c =", "        c.label = \"xy\"", "        str len (label c)", "", "fn :: main => ()", "      main =", "        c = Counter 0 \"abc\"", "        echo (relabel c)"]) "field_put" "a field written in place calls no entry of the runtime (E449, written words)"
+        e53 = clean "9" (lines ["type Counter = mut total: Int, mut label: String", "", "fn :: relabel Counter => Int", "      relabel c =", "        c.label = \"xy\"", "        str len (label c)", "", "fn :: main => ()", "      main =", "        c = Counter 0 \"abc\"", "        echo (relabel c)"]) "a field written in place lays with no fault of L (written words)"
+        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53
         | fails == 0 => echo "[PASS] test laid words"
         | otherwise => echo "[FAIL] test laid words: {fails}"

@@ -121,7 +121,9 @@ fn :: main => ()
       main =  echo "x"
 EOF2
 timeout 120 "$ridgunc" steps stepfn.ridgun > st.txt 2>&1; rcs=$?
-if [ "$rcs" -eq 0 ] && grep -q "^twice: taken$" st.txt && grep -q "^clocked: not taken: .*give the number as a parameter" st.txt && grep -q "^grow_all twice: taken$" st.txt && [ "$(wc -l < st.txt)" -eq 3 ]; then ok "steps has one line for each step, with its name as written: taken, or not taken and what to change"; else bad "steps of a program with two steps: status $rcs, $(head -c 300 st.txt)"; fi
+# A round is taken when it pays nothing beyond its own work (docs/compiler/design/16, `round costs`):
+# the clock read at each element is its own work, so `clocked` is taken (ASSUMPTIONS A178).
+if [ "$rcs" -eq 0 ] && grep -q "^twice: taken$" st.txt && grep -q "^clocked: taken$" st.txt && grep -q "^grow_all twice: taken$" st.txt && [ "$(wc -l < st.txt)" -eq 3 ]; then ok "steps has one line for each step, with its name as written: taken, or not taken and what to change"; else bad "steps of a program with two steps: status $rcs, $(head -c 300 st.txt)"; fi
 
 # result: the version names the processor ridgunc runs on (it said x86_64 on every machine)
 case $(uname -m) in aarch64|arm64) cpu=aarch64 ;; *) cpu=x86_64 ;; esac

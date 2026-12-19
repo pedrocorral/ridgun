@@ -454,14 +454,14 @@ fn :: main => ()
         assert equals (1:2:3:[]) [1, 2, 3]
         assert equals ("a":"b":["c", "d"]) ["a", "b", "c", "d"]
         t_alloc0 = sys time ms
-        big_mem = Tensor[U64 * 160000 * 16]
+        bigmem = Tensor[U64 * 160000 * 16]
         t_alloc1 = sys time ms
         alloc_ms = t_alloc1 - t_alloc0
         echo "  [bench] Tensor[U64 * 160000 * 16] (20 MiB) allocation:" alloc_ms "ms"
-        big_mem_(0, 0) = 42
-        big_mem_(159999, 15) = 999999
-        assert equals big_mem_(0, 0) 42
-        assert equals big_mem_(159999, 15) 999999
+        bigmem_(0, 0) = 42
+        bigmem_(159999, 15) = 999999
+        assert equals bigmem_(0, 0) 42
+        assert equals bigmem_(159999, 15) 999999
         mut z_mut = Tensor[U64 * 8 * 16]
         mutate tensor ret int z_mut
         assert equals z_mut_(3, 7) 123456

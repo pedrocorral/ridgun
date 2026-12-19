@@ -1,0 +1,24 @@
+-- @tests TS-COMP-009
+-- aspect: errors, result
+-- needs-threads
+-- case: the step of one agent asks a second, whose step asks the first back: the first is in its step, so the ask waits in its mailbox, and every thread of the program waits with no limit while no work is offered; nothing can ever send, and the program stops with the text of that rule, the one it gave on one thread
+-- source: FR-COMP-009 point 6; ASSUMPTIONS A177
+-- expect-output:
+--   runtime error: every thread waits with no limit and no work is offered: nothing can ever send
+-- expect-exit: 1
+-- max-ms: 5000
+
+idem :: first => Agent Int Int ()
+        first =  agent forward
+
+idem :: second => Agent Int Int ()
+        second =  agent back
+
+fn :: forward Int => Int
+      forward n =  ask n to second
+
+fn :: back Int => Int
+      back n =  ask n to first
+
+fn :: main => ()
+      main =  echo (ask 1 to first)

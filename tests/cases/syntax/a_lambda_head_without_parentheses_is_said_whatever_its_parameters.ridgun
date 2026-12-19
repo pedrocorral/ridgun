@@ -2,7 +2,7 @@
 -- aspect: errors
 -- case: `f = Some x => x + 1` is a lambda without its parentheses: the error of the mandatory parentheses, as for `f = x => x + 1`; up to 1.1.54 only a head of names was known and the line gave other errors
 -- source: FR-COMP-013 (mandatory parentheses, a lambda is known by its `=>`); FINDINGS A154
--- expect-build-error: main.ridgun:9:20: '=>' stands where the end of the block closes the group: a lambda is written in parentheses, `(x => …)` (FR-COMP-041 point 11)
+-- expect-build-error: main.ridgun:9:20: '=>' stands where the end of the block closes the group: lambda expression must be enclosed in parentheses: '(x => expr)' (FR-COMP-041 point 11)
 
 fn :: main => ()
       main =

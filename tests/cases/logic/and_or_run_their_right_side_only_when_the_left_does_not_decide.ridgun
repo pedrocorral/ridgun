@@ -1,0 +1,22 @@
+-- @tests TS-COMP-003
+-- aspect: result, errors
+-- case: `False and r` and `True or r` give their value without running r, a call that never ends; the right side runs when the left does not decide; on whole numbers both sides are bits of one result
+-- source: FR-COMP-013 point 2
+-- expect-output:
+--   False True
+--   True False
+--   1 7
+-- max-ms: 2000
+
+fn :: spins Int => Bool
+      spins n =  spins (n + 1)
+
+fn :: b Bool => String
+      b True  =  "True"
+      b False =  "False"
+
+fn :: main => ()
+      main =
+        echo ((b (False and (spins 0))) + " " + (b (True or (spins 0))))
+        echo ((b (True and (3 > 2))) + " " + (b (False or (2 > 3))))
+        echo ((int to str (5 and 3)) + " " + (int to str (5 or 3)))

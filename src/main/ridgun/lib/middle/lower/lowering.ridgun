@@ -41,16 +41,16 @@ type WordsHeld = words_held: [(Type, MType)], words_elems: [(Type, MElem)], word
 
 -- What the lowering of a function reads: the rows, the signatures, the constructors of each type
 -- (the catalog cover reads), the constructor and the fields in order of each record type, how
--- values are held, the function, the name of the unit being lowered, and the atom that holds each
--- local where the code stands.
-type LEnv = le_rows: Rows, le_signed: Signed, le_catalog: Catalog, le_records: KeyMap Int (Sym, [Sym]), le_words: WordsHeld, le_waits: KeyMap Int Bool, le_fn: TFn, le_unit: MName, le_held: KeyMap Int MAtom
+-- values are held, the function, the name of the unit being lowered, the atom that holds each
+-- local where the code stands, and the path of the decision tree the code is on (`pathed`).
+type LEnv = le_rows: Rows, le_signed: Signed, le_catalog: Catalog, le_records: KeyMap Int (Sym, [Sym]), le_words: WordsHeld, le_waits: KeyMap Int Bool, le_fn: TFn, le_unit: MName, le_held: KeyMap Int MAtom, le_path: [Int]
 
 -- Where the value of a node goes: returned, given to a join with the `mut` locals it carries, or
 -- handed to the code that follows, with the locals as they stand there.
 type Goes = KRet | KJump Label [Int] | KBind (MAtom LEnv => MBody)
 
 -- What a node is, for its lowering (13 §2).
-type NodeForm = NodeAtom MAtom | NodeValue [TExpr] | NodeSeq TExpr TExpr | NodeBind TPat TExpr TExpr | NodeAssign Local TExpr TExpr | NodeChoice [TExpr] [TArm] | NodePar [TBind] TExpr | NodeScope ScopeKind TExpr TExpr | NodeUnread
+type NodeForm = NodeAtom MAtom | NodeValue [TExpr] | NodeSeq TExpr TExpr | NodeBind TPat TExpr TExpr | NodeAssign Local TExpr TExpr | NodeChoice [TExpr] [TArm] | NodeDecided TExpr TExpr Bool | NodePar [TBind] TExpr | NodeScope ScopeKind TExpr TExpr | NodeUnread
 
 -- A function, a lambda or a `||` line to lower: its name, its node, its parameters, the patterns
 -- its parameters are taken apart by (a lambda's), its code and the type of its result.
@@ -348,7 +348,7 @@ fn :: pattern locals TPat => [Int]
 -- ── One unit ──
 fn :: lower unit Rows Signed Catalog (KeyMap Int (Sym, [Sym])) WordsHeld (KeyMap Int Bool) TFn CodeUnit => MFn
       lower unit r sd cat records ws waits f u =
-        env = LEnv r sd cat records ws waits f (piece_name u) (held params (piece_params u))
+        env = LEnv r sd cat records ws waits f (piece_name u) (held params (piece_params u)) []
         code =
           | list any (piece_pats u) (p => not (binds no code p)) => lambda parts u (piece_pats u) env
           | otherwise => lower node (piece_code u) KRet env
@@ -404,6 +404,7 @@ fn :: lower node TExpr Goes LEnv => MBody
         | NodeBind p a b => lower node a (KBind (v ev => pattern bound (tx_id a) p v (ew => lower node b k ew) ev)) env
         | NodeAssign l a b => lower node a (KBind (v ev => lower node b k (set held ev l v))) env
         | NodeChoice es arms => parts in order es env (atoms ev => lower match e atoms arms k ev)
+        | NodeDecided a b z => lower node a (KBind (v ev => decided code e v b z k ev)) env
         | NodePar binds result => par groups e 0 (par layers binds) result k env
         | NodeScope kind arg body => lower node arg (KBind (a ev => quota code e kind a body k ev)) env
         | NodeUnread => Stop "a node stage 5 could not type reached the lowering"
@@ -738,7 +739,8 @@ fn :: taken apart Int [MAtom] [TPat] (LEnv => MBody) LEnv => MBody
         locals = pats fold (acc p => acc :: (pattern locals p)) []
         decided = decision of cat [arm row cat (list len atoms) a 0] atoms
         code = rest (locals fold (ev l => set held ev (Local l) (Var (InLocal l))) env)
-        Join (BindOf n) (locals map (l => (InLocal l, place held as env (InLocal l)))) code (tree code (j => BindOf n) (key map put MapEmpty 0 (ArmCode a (arm bindings cat n atoms a))) decided env)
+        bind = pathed (le_path env) (BindOf n)
+        Join bind (locals map (l => (InLocal l, place held as env (InLocal l)))) code (tree code (j => bind) (key map put MapEmpty 0 (ArmCode a (arm bindings cat n atoms a))) decided env)
 
 -- ── `||` lines and quotas ──
 -- The groups in order: a group of one line is that line; the lines of a larger group are lambdas
@@ -780,7 +782,7 @@ fn :: quota left TExpr ScopeKind MCallee MAtom MAtom Goes LEnv => MBody
         (scope wraps kind) ->
           | Nothing => deliver k (Call exit [a, v]) e env
           | Some (kept, over) => (ctor named env (tx_ty e) kept, ctor named env (tx_ty e) over, k) ->
-            | (Some c, Some d, KBind rest) => Join (ExitOf n) [(OfNode n, Counted)] (rest (Var (OfNode n)) env) (quota choice n exit a v c d (KJump (ExitOf n) []) env)
+            | (Some c, Some d, KBind rest) => Join (pathed (le_path env) (ExitOf n)) [(OfNode n, Counted)] (rest (Var (OfNode n)) env) (quota choice n exit a v c d (KJump (pathed (le_path env) (ExitOf n)) []) env)
             | (Some c, Some d, _) => quota choice n exit a v c d k env
             | otherwise => Stop "the value of a quota has no constructors named {kept} and {over}"
 
@@ -906,7 +908,7 @@ fn :: pack unit Rows Signed Catalog (KeyMap Int (Sym, [Sym])) WordsHeld (KeyMap 
       pack unit r sd cat records ws waits f e =  (tx_is e) ->
         | TEPack lead twice x => (fun parts (tx_ty x)) ->
           | (ps, res) and list len ps > lead =>
-            env = LEnv r sd cat records ws waits f (PackedIn (tfn_sym f) (tx_id e)) MapEmpty
+            env = LEnv r sd cat records ws waits f (PackedIn (tfn_sym f) (tx_id e)) MapEmpty []
             n = tx_id e
             ins = [(OfStep n 0, Counted)] :: ((with places (message params lead ps)) map (jt => step param ws n jt))
             [MFn (PackedIn (tfn_sym f) n) ins (held as ws (result twice twice res)) (message opened env n lead ps (xs => step called ws n twice res xs))]
@@ -966,7 +968,7 @@ fn :: step called WordsHeld Int Bool Type [MAtom] => MBody
 -- gives it fewer operands than it takes (a function of the source is its own function value).
 fn :: reference unit Rows Signed Catalog (KeyMap Int (Sym, [Sym])) WordsHeld (KeyMap Int Bool) TFn TExpr => [MFn]
       reference unit r sd cat records ws waits f e =
-        env = LEnv r sd cat records ws waits f (LambdaIn (tfn_sym f) (tx_id e)) MapEmpty
+        env = LEnv r sd cat records ws waits f (LambdaIn (tfn_sym f) (tx_id e)) MapEmpty []
         (tx_is e) ->
           | TERef s _ and not (source function r s) => [named unit env e s []]
           | TECall s _ xs and not (source function r s) and gives fewer env s (list len (given types xs)) => [named unit env e s (given types xs)]
@@ -1089,7 +1091,7 @@ fn :: node class LEnv TExpr => NodeForm
         | TELit l => NodeAtom (literal atom l)
         | TELocal l => NodeAtom (held atom env l)
         | TERef s _ => NodeValue []
-        | TECall s _ args => NodeValue (call parts env s args)
+        | TECall s _ args => call class env e s args
         | TEApply f args => NodeValue ([f] :: args)
         | TELambda _ _ => NodeValue []
         | TELet p v rest => NodeBind p v rest
@@ -1118,6 +1120,16 @@ fn :: node class LEnv TExpr => NodeForm
         | TEEach _ x => NodeValue (loop leaves x)
         | TEIndexed _ x => NodeValue (indexed parts env x)
         | TEError => NodeUnread
+
+-- A call of an operation on two truths whose left operand may decide it alone (`left decides`)
+-- evaluates its right operand only when the left does not; any other call is the value of its
+-- parts.
+fn :: call class LEnv TExpr Sym [TExpr] => NodeForm
+      call class env e s args =  (scalar of (le_rows env) s, args) ->
+        | (Some op, (a:b:[])) and held as (le_words env) (tx_ty e) == WordBool => (left decides op) ->
+          | Some z => NodeDecided a b z
+          | Nothing => NodeValue (call parts env s args)
+        | otherwise => NodeValue (call parts env s args)
 
 -- The values an axis of a tensor read or written is written with: its index, or its range.
 fn :: axes parts [TAxis] => [TExpr]
@@ -1916,12 +1928,30 @@ fn :: choice code Int Type [MAtom] [TArm] Goes LEnv => MBody
       choice code n ty atoms arms k env =  (k) ->
         | KBind rest =>
           muts = set in arms arms
-          exit = ExitOf n
+          exit = pathed (le_path env) (ExitOf n)
           params = [(OfNode n, held as (le_words env) ty)] :: (muts map (m => (OfJoin n m, place held as env (InLocal m))))
           after = rest (Var (OfNode n)) (muts fold (ev m => set held ev (Local m) (Var (OfJoin n m))) env)
           Join exit params after (with values n atoms arms (KJump exit muts) env)
         | KJump l muts => with values n atoms arms (KJump l muts) env
         | KRet => with values n atoms arms KRet env
+
+-- The left operand v of an operation it may decide alone, `z` the value that decides: v is the
+-- value when it is z, else the right operand b is. The code after is made once, as a join, when
+-- the value goes on to code, as for a choice.
+fn :: decided code TExpr MAtom TExpr Bool Goes LEnv => MBody
+      decided code e v b z k env =  (k) ->
+        | KBind rest =>
+          n = tx_id e
+          muts = (t sites b (x => set local x)) fold (acc l => once acc l) []
+          exit = pathed (le_path env) (ExitOf n)
+          params = [(OfNode n, held as (le_words env) (tx_ty e))] :: (muts map (m => (OfJoin n m, place held as env (InLocal m))))
+          after = rest (Var (OfNode n)) (muts fold (ev m => set held ev (Local m) (Var (OfJoin n m))) env)
+          Join exit params after (decided arms v b z (KJump exit muts) env)
+        | KJump l muts => decided arms v b z (KJump l muts) env
+        | KRet => decided arms v b z KRet env
+
+fn :: decided arms MAtom TExpr Bool Goes LEnv => MBody
+      decided arms v b z k env =  Switch v [MCase (OnBool z) (goes with k v env)] (Some (lower node b k env))
 
 -- The `mut` locals the arms of a choice set.
 fn :: set in arms [TArm] => [Int]
@@ -1981,7 +2011,7 @@ fn :: arm joins Int [MAtom] [TArm] Goes LEnv => MBody
         rows = ranked map (ja => arm row cat (list len atoms) (place item ja) (place index ja))
         codes = ranked fold (m ja => key map put m (place index ja) (ArmCode (place item ja) (arm bindings cat n atoms (place item ja)))) MapEmpty
         decided = decision of cat rows atoms
-        ranked fold (inner ja => arm join n (place index ja) (place item ja) k env inner) (tree code (j => ArmOf n j) codes decided env)
+        ranked fold (inner ja => arm join n (place index ja) (place item ja) k env inner) (tree code (j => pathed (le_path env) (ArmOf n j)) codes decided env)
 
 -- An arm of a choice by its number, with the atoms of the locals its patterns bind.
 type ArmCode = ac_arm: TArm, ac_binds: [(Int, MAtom)]
@@ -1990,18 +2020,31 @@ fn :: arm join Int Int TArm Goes LEnv MBody => MBody
       arm join n j a k env inner =
         locals = (tarm_pats a) fold (acc p => acc :: (pattern locals p)) []
         code = lower node (tarm_result a) k (locals fold (ev l => set held ev (Local l) (Var (InLocal l))) env)
-        Join (ArmOf n j) (locals map (l => (InLocal l, place held as env (InLocal l)))) code inner
+        Join (pathed (le_path env) (ArmOf n j)) (locals map (l => (InLocal l, place held as env (InLocal l)))) code inner
 
 -- ── The decision tree written as M ──
 -- The label of each arm is given (`labels`): the join of arm j of a choice, or the one join after a
--- pattern.
+-- pattern. The tree writes the guard of an arm on every path that reaches it (Maranget 2008), so
+-- the code of a guard is lowered once for each path, and each case of a test adds its number to the
+-- path (`branched`): the joins of that code take the path in their labels (`pathed`), and a label is
+-- defined once in its function, as the verifier asks.
 fn :: tree code (Int => Label) (KeyMap Int ArmCode) Decision LEnv => MBody
       tree code labels codes d env =  d ->
         | Leaf j => arm jump labels codes j env
         | Guard j below => guarded labels codes j below env
-        | Test a cases other => Switch a (cases map (tc => case of labels codes a tc env)) (other emitted labels codes other env)
+        | Test a cases other => Switch a ((with places cases) map (ic => case of labels codes a (place item ic) (branched env (place index ic)))) (other emitted labels codes other (branched env (list len cases)))
         | Expand a h tys inner => parts read env a h EveryValue tys (tree code labels codes inner env)
         | NoArm => Stop "no clause matches the value"
+
+-- The code of case i of a test of the decision tree.
+fn :: branched LEnv Int => LEnv
+      branched env i =  env with le_path = (le_path env) :: [i]
+
+-- A label of a join the lowering makes, on a path of a decision tree: the same label on another
+-- path is another join.
+fn :: pathed [Int] Label => Label
+      pathed [] l =  l
+      pathed p l =  PathLabel p l
 
 fn :: other emitted (Int => Label) (KeyMap Int ArmCode) (Maybe Decision) LEnv => Maybe MBody
       other emitted labels codes (Some d) env =  Some (tree code labels codes d env)

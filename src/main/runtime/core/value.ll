@@ -134,6 +134,44 @@ define void @rg_fatal(ptr %msg, i64 %len) noreturn {
   unreachable
 }
 
+; fatal count (before, its length, n, after, its length): writes "runtime error: ", the text before,
+; n in decimal (0 when it is below 0), the text after and a newline to standard error, and ends the
+; program with status 1. It allocates nothing: it says what the system no longer gives.
+define void @rg_fatal_count(ptr %pre, i64 %plen, i64 %n, ptr %post, i64 %qlen) noreturn {
+entry:
+  %buf = alloca [24 x i8], align 1
+  %rt = ptrtoint ptr @rg_msg_rterr to i64
+  %w1 = call i64 @__rg_pal_write(i64 2, i64 %rt, i64 15)
+  %pa = ptrtoint ptr %pre to i64
+  %w2 = call i64 @__rg_pal_write(i64 2, i64 %pa, i64 %plen)
+  %neg = icmp slt i64 %n, 0
+  %m = select i1 %neg, i64 0, i64 %n
+  br label %digit
+digit:
+  %i = phi i64 [ 24, %entry ], [ %i1, %digit ]
+  %v = phi i64 [ %m, %entry ], [ %q, %digit ]
+  %q = udiv i64 %v, 10
+  %d = urem i64 %v, 10
+  %i1 = sub i64 %i, 1
+  %dp = getelementptr inbounds [24 x i8], ptr %buf, i64 0, i64 %i1
+  %d8 = trunc i64 %d to i8
+  %ch = add i8 %d8, 48
+  store i8 %ch, ptr %dp, align 1
+  %more = icmp ne i64 %q, 0
+  br i1 %more, label %digit, label %out
+out:
+  %sp = getelementptr inbounds [24 x i8], ptr %buf, i64 0, i64 %i1
+  %sa = ptrtoint ptr %sp to i64
+  %len = sub i64 24, %i1
+  %w3 = call i64 @__rg_pal_write(i64 2, i64 %sa, i64 %len)
+  %qa = ptrtoint ptr %post to i64
+  %w4 = call i64 @__rg_pal_write(i64 2, i64 %qa, i64 %qlen)
+  %nl = ptrtoint ptr @rg_msg_nl to i64
+  %w5 = call i64 @__rg_pal_write(i64 2, i64 %nl, i64 1)
+  call void @__rg_pal_exit(i64 1)
+  unreachable
+}
+
 ; ── Objects and vectors ──────────────────────────────────────
 
 ; A new object [tag word, w1, w2] with one reference.
@@ -676,28 +714,3 @@ define double @rg_real_of(i64 %o) alwaysinline {
   ret double %x
 }
 
-@rg_msg_field = private constant [24 x i8] c"field index out of range"
-
-; field set (record, index, value): `s.f = e` (FR-COMP-037). Part i of the record is set to the
-; value (taken) in place, also when other names hold the record: they all see it. The old value
-; of the part is let go. The record is left alone.
-define void @rg_field_set(i64 %r, i64 %i, i64 %nv) {
-entry:
-  %h = call i1 @rg_is_heap(i64 %r)
-  br i1 %h, label %count, label %bad
-count:
-  %n = call i64 @rg_parts_n(i64 %r)
-  %in = icmp ult i64 %i, %n
-  br i1 %in, label %put, label %bad
-put:
-  %b = call i64 @rg_parts_at(i64 %r)
-  %off = shl i64 %i, 3
-  %a = add i64 %b, %off
-  %old = call i64 @rg_ld(i64 %a)
-  call void @rg_st(i64 %a, i64 %nv)
-  %d = call i64 @rg_drop(i64 %old)
-  ret void
-bad:
-  call void @rg_fatal(ptr @rg_msg_field, i64 24)
-  unreachable
-}

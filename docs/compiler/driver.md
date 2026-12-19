@@ -122,15 +122,16 @@ The commands that build (design 02, 01 S2): only `driver/` reads files, the cloc
 | `linked` | 242 | The executable: the objects of the parts and the runtime, linked from 0x400000 with the headers first in one segment, by `ld` and this script. The status of `ld`. |
 | `linker script` | 250 | The text of the linker script that places text, data and bss in one loadable segment and drops notes and unwind sections. |
 
-## `lib/driver/settings.ridgun` (42 lines)
+## `lib/driver/settings.ridgun` (50 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
-| type `BuildOptions` | 19 | The options of a build (a record, 03: a type of more than three parts has named fields): - keep_ir_at:    RIDGUN_KEEP_IR, a file that gets a copy of the LLVM IR of every part the build made, "" for none; it changes nothing that is built (08 principle 3); - cache_root:    the folder of the caches, `$XDG_CACHE_HOME/ridgun` or `~/.cache/ridgun`; "" when the build keeps nothing (with `--timings`, with RIDGUN_KEEP_IR, with RIDGUN_NO_CACHE). One decision, read by the cache of executables and by the cache of objects (`kept in`). |
-| `build options` | 21 | The options of a build read from the environment variables: the file of a kept IR, and the folder of the caches, "" when the build keeps nothing. |
-| `asked cache dir` | 27 | The folder of the caches, or "" when the build asks for none. |
-| `caches of` | 34 | The folder of the caches of the user: under XDG_CACHE_HOME, else under HOME, else none. |
-| `kept in` | 40 | The folder `sub` of the caches, or "" when the build keeps nothing. |
+| type `BuildOptions` | 22 | The options of a build: the file of a kept IR (RIDGUN_KEEP_IR, "" for none; it changes nothing that is built, 08 principle 3), the folder of the caches (`cache_root`, "" with RIDGUN_KEEP_IR or RIDGUN_NO_CACHE; the cache of objects is its folder `objcache`), and the folder of the cache of executables (`exe_dir`, "" as well with `--timings`, since a program copied from the cache has no phases to time). |
+| `build options` | 24 | The options of a build read from the environment variables and the clock flag: the file of a kept IR, the folder of the caches, and the folder of the cache of executables. |
+| `asked cache dir` | 31 | The folder of the caches, or "" when the build asks for none. |
+| `whole kept` | 37 | The folder of the cache of executables: none for a timed build, which must run to be timed. |
+| `caches of` | 42 | The folder of the caches of the user: under XDG_CACHE_HOME, else under HOME, else none. |
+| `kept in` | 48 | The folder `sub` of the caches, or "" when the build keeps nothing. |
 
 ## `lib/driver/dumps.ridgun` (202 lines)
 
@@ -179,4 +180,4 @@ The commands that build (design 02, 01 S2): only `driver/` reads files, the cloc
 
 When you change a function, change its row.
 
-**Why one decision for both caches.** A build that keeps nothing (`--timings`, RIDGUN_KEEP_IR, RIDGUN_NO_CACHE) kept no executable but still took its objects from the cache of objects, which read the environment on its own: `--timings` then gave the phase of `opt` and `llc` in milliseconds for an object read from the cache, and a measure at two sizes by LLVM could show no cost without saying so (law 5; law 3: one home for each fact). The decision lives once in the build options (`cache_root`, "" when off) and both caches take their folder from it (`kept in`). Not chosen: a second test of the variables in the driver of the objects (a second home), clearing the cache before a measure (the user who asks for no cache still had one).
+**Why one decision for both caches, and a timed build with the cache of objects.** A build that keeps nothing (RIDGUN_KEEP_IR, RIDGUN_NO_CACHE) kept no executable but still took its objects from the cache of objects, which read the environment on its own, and a measure at two sizes by LLVM could show no cost without saying so (law 5; law 3: one home for each fact). The decision lives once in the build options (`cache_root`, "" when off) and both caches take their folder from it (`kept in`). `--timings` changes nothing that is built (law 7): it leaves out only the cache of executables (`exe_dir`, `whole kept`), since a program copied whole has no phases to time; it keeps the cache of objects, because how few parts a change builds again is what tests/runtime/run-build-time.sh times (FINDINGS E442). A cold measure asks RIDGUN_NO_CACHE. Not chosen: a second test of the variables in the driver of the objects (a second home); clearing the cache before a measure (the user who asks for no cache still had one); `--timings` with no cache at all, which made the build in parts unmeasurable.

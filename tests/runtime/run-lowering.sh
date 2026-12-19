@@ -91,7 +91,7 @@ fn :: main => ()
         echo (area (Square 2.0)) (sign 5) (last 4)
 PYEND
 shows "clauses are one decision tree whose arms are joins" "$tmp/shapes.ridgun" \
-  'switch l0 \(Circle => \(let l0\.0: counted = part 0 l0; jump arm[0-9]+\.0 \[l0\.0\]\) Square => ' \
+  'switch l0 \(Circle => \(let l0\.c[0-9]+\.0: counted = part 0 tested l0; jump arm[0-9]+\.0 \[l0\.c[0-9]+\.0\]\) Square => ' \
   'Dot => \(jump arm[0-9]+\.2 \[\]\)\)'
 shows "a guard that fails goes on to the line below" "$tmp/shapes.ridgun" \
   'switch n[0-9]+ \(true => \(jump arm[0-9]+\.0 \[\]\) else => \(let n[0-9]+: bool = prim[0-9]+ \[l[0-9]+ 0\]; switch'
@@ -131,19 +131,19 @@ fn :: main => ()
         echo (a + b)
 PYEND
 shows "a lambda takes the locals it reads first" "$tmp/lambda.ridgun" \
-  'closure main/lambda[0-9]+ \[10\]' '^fn main/lambda[0-9]+ \(l0: int l1: int\) int = let n[0-9]+: int = prim[0-9]+ \[l1 l0\]; ret n[0-9]+$'
+  'closure main/lambda[0-9]+ \[10\]' '^fn main/lambda[0-9]+ \(l0: int l1: int\) int = let n[0-9]+: int = prim[0-9]+ (takes [0-9]+ )?\[l1 l0\]; ret n[0-9]+$'
 shows "a pattern of a Let takes the value apart before the rest" "$tmp/lambda.ridgun" \
   'join bind[0-9]+\(l[0-9]+: int l[0-9]+: int\) = .* in let n[0-9]+\.0: int = part 0 tuple n[0-9]+; let n[0-9]+\.1: int = part 1 tuple n[0-9]+; jump bind[0-9]+'
 shows "a record made again keeps its parts in the order of its fields and expansions" tests/cases/adts/expand_record.ridgun \
-  'let n[0-9]+\.2: bool = part 2 n[0-9]+; let n[0-9]+\.0: counted = part 0 n[0-9]+; let n[0-9]+: counted = make ServerConfig \[n[0-9]+\.0 8443 n[0-9]+\.2 200\]' \
+  'let [a-z][0-9]+\.c[0-9]+\.2: bool = part 2 n[0-9]+; let [a-z][0-9]+\.c[0-9]+\.0: counted = part 0 n[0-9]+; let n[0-9]+: counted = make ServerConfig \[[a-z][0-9]+\.c[0-9]+\.0 8443 [a-z][0-9]+\.c[0-9]+\.2 200\]' \
   'part 3 l[0-9]+'
 applied=tests/cases/functions/a_function_value_given_fewer_or_more_arguments_than_its_type_waits_or_goes_on.ridgun
 shows "a function value given fewer arguments than its type has is a function value of the rest" "$applied" \
-  'let n[0-9]+: counted = closure main/lambda[0-9]+ \[n[0-9]+ 10\]; let n[0-9]+: int = apply n[0-9]+ \[5\]' \
-  '^fn main/lambda[0-9]+ \(s[0-9]+\.0: counted s[0-9]+\.1: int s[0-9]+\.2: int\) int = let s[0-9]+\.3: int = apply s[0-9]+\.0 \[s[0-9]+\.1 s[0-9]+\.2\]; ret s[0-9]+\.3$'
+  'let n[0-9]+: counted = closure main/lambda[0-9]+ \[n[0-9]+ 10\]; let n[0-9]+: int = call value n[0-9]+ \[5\]' \
+  '^fn main/lambda[0-9]+ \(s[0-9]+\.0: counted s[0-9]+\.1: int s[0-9]+\.2: int\) int = tail value s[0-9]+\.0 \[s[0-9]+\.1 s[0-9]+\.2\]$'
 shows "a function value given more arguments than its type has is applied to its own, its result to the rest" "$applied" \
-  'let s[0-9]+\.1: counted = apply n[0-9]+ \[3\]; let n[0-9]+: int = apply s[0-9]+\.1 \[4\]' \
-  'let n[0-9]+: int = apply n[0-9]+ \[\]' '!apply n[0-9]+ \[3 4\]'
+  'let s[0-9]+\.1: counted = call value n[0-9]+ \[3\]; let n[0-9]+: int = call value s[0-9]+\.1 \[4\]' \
+  'let n[0-9]+: int = call value n[0-9]+ \[\]' '!call value n[0-9]+ \[3 4\]'
 shows "an idem function has its wrapper, an arch function a unit for its variant" tests/cases/strict/arch_and_idem_functions_pass_strict_mode.ridgun \
   '^fn squares \(\) counted = let s[0-9]+\.0: bool = call entry158 \[[0-9]+\]; switch s[0-9]+\.0 \(true => \(tail entry160 \[\]\)' \
   'call squares/code \[\]; tail entry159 \[s[0-9]+\.2 [0-9]+\]' '^fn squares/code \(\) counted = ' '^fn twice _/variant0 \(l0: counted\) counted = '

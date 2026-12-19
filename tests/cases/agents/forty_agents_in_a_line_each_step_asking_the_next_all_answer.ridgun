@@ -1,0 +1,24 @@
+-- @tests TS-COMP-009
+-- aspect: result, speed, neighbours
+-- needs-threads
+-- case: forty agents in a line, the step of each asks the next and the last answers: forty steps wait at once, each on a thread of its own, and every answer comes back (with sixteen threads at most the work offered to the seventeenth found no thread and the program hung with no word)
+-- source: FR-COMP-009 points 2 and 6; ASSUMPTIONS A176
+-- expect-output:
+--   41
+-- max-ms: 5000
+
+fn :: lift Int => Int
+      lift n =  n + 1
+
+fn :: relay (Agent Int Int ()) Int => Int
+      relay c n =  (ask n to c) + 1
+
+fn :: line Int => Agent Int Int ()
+      line n =
+        | n == 0 => agent lift
+        | otherwise => agent (relay (line (n - 1)))
+
+fn :: main => ()
+      main =
+        a = line 40
+        echo (ask 0 to a)

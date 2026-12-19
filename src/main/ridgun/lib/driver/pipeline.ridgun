@@ -122,8 +122,8 @@ fn :: build source BuildOptions Bool RTarget String String String => Int
 -- The file of the cache for this build (driver/cache), or "" when the build keeps none.
 fn :: exe cache path BuildOptions String String => String
       exe cache path opts raw name =
-        | (cache_root opts) == "" => ""
-        | otherwise => exe cache name (kept in (cache_root opts) "execache") (read file "/proc/self/exe") raw name (list len (missing tools (found tools)) == 0)
+        | (exe_dir opts) == "" => ""
+        | otherwise => exe cache name (exe_dir opts) (read file "/proc/self/exe") raw name (list len (missing tools (found tools)) == 0)
 
 fn :: build loaded BuildOptions Bool RTarget String (Out [Loaded]) Int => Int
       build loaded opts strict tg out got t0 =

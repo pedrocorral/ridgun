@@ -7,8 +7,8 @@
 --   result:     known numbers give known bytes and read back; each statement of L gives its
 --               instructions: an operation, a word read before its address, a call in the last
 --               place, a block left from a loop inside it, a choice; the module of the program
---               holds the functions, the types, the places of the table, the export and the data
---               it adds, each section in its order;
+--               holds the functions, the types, the places of the table, the export of the way in
+--               of the runtime as `ridgun_main` and the data it adds, each section in its order;
 --   errors:     a call of a function the module does not have is said with its symbol; a number
 --               that runs past its bytes or past five bytes is not read; a runtime without a
 --               table, with a table too small, with a section that does not start with its
@@ -94,10 +94,10 @@ fn :: name made String => [Int]
 -- One function () -> i64 that gives 42 and is the entry `now`; one table; a memory of two pages;
 -- the three words the compiler reads and writes at 1024, 2048 and 2056: each section by its id.
 fn :: hand items => [(Int, [Int])]
-      hand items =  [(1, [1, 0x60, 0, 1, 0x7E]), (3, [1, 0]), (4, [1, 0x70, 0, 1]), (5, [1, 0, 2]), (6, [3, 0x7F, 0, 0x41, 0x80, 0x08, 0x0B, 0x7F, 0, 0x41, 0x80, 0x10, 0x0B, 0x7F, 0, 0x41, 0x88, 0x10, 0x0B]), (7, hand exports 4), (10, [1, 4, 0, 0x42, 42, 0x0B])]
+      hand items =  [(1, [1, 0x60, 0, 1, 0x7E]), (3, [1, 0]), (4, [1, 0x70, 0, 1]), (5, [1, 0, 2]), (6, [3, 0x7F, 0, 0x41, 0x80, 0x08, 0x0B, 0x7F, 0, 0x41, 0x80, 0x10, 0x0B, 0x7F, 0, 0x41, 0x88, 0x10, 0x0B]), (7, hand exports 5), (10, [1, 4, 0, 0x42, 42, 0x0B])]
 
 fn :: hand exports Int => [Int]
-      hand exports count =  [count] :: (name made "__heap_base") :: [3, 0] :: (name made "rg_wasm_heap_from") :: [3, 1] :: (name made "rg_wasm_main_code") :: [3, 2] :: (name made "rg_now") :: [0, 0]
+      hand exports count =  [count] :: (name made "__heap_base") :: [3, 0] :: (name made "rg_wasm_heap_from") :: [3, 1] :: (name made "rg_wasm_main_code") :: [3, 2] :: (name made "rg_now") :: [0, 0] :: (name made "rg_wasm_run") :: [0, 0]
 
 fn :: runtime from [(Int, [Int])] => [Int]
       runtime from parts =  [0x00, 0x61, 0x73, 0x6D, 1, 0, 0, 0] :: (list concat (parts map (p => section made (first of pair p) (second of pair p))))
@@ -157,14 +157,14 @@ fn :: module checked => Int
         e2 = assert true ((vector count (section held got 1)) == 2 and (vector count (section held got 3)) == 3 and (vector count (section held got 10)) == 3) "one type more, the function of the program and its start after the function of the runtime"
         e3 = assert true ((section items (section held got 4)) == [1, 0x70, 0, 3]) "the table holds two places more"
         outs = exports of (vector items (section held got 7)) 0 (vector count (section held got 7)) MapEmpty
-        e4 = assert true ((export named outs "ridgun_main") == (Some (Export 0 2)) and (export named outs "rg_now") == (Some (Export 0 0))) "ridgun_main is the start, after the indexes of the runtime, which stay"
+        e4 = assert true ((export named outs "ridgun_main") == (Some (Export 0 0)) and (export named outs "rg_now") == (Some (Export 0 0)) and (export named outs "rg_wasm_run") == (Some (Export 0 0))) "ridgun_main is the way in of the runtime (rg_wasm_run), which runs the start; the indexes of the runtime stay"
         data = section items (section held got 11)
         e5 = assert true (data == [3, 0, 0x41, 0x80, 0x08, 0x0B, 0, 0, 0x41, 0x80, 0x10, 0x0B, 8, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0x41, 0x88, 0x10, 0x0B, 8, 2, 0, 0, 0, 0, 0, 0, 0]) "the data of the program at the start of the heap, the heap after it, and the place in the table of the start"
         e6 = assert true ((section items (section held got 9)) == [1, 0, 0x41, 1, 0x0B, 2, 1, 2]) "the element segment puts the two functions of the program after the place of the runtime"
         refused = module said (module of program (hand runtime False) (one entry) (Words [prog] []) (fn named 1))
         e7 = assert true (refused == ["the runtime of wasm32 does not define one table of functions"]) "a runtime without a table is refused"
         e8 = assert true ((said of (runtime changed 4 [1, 0x70, 1, 1, 1])) == ["the table of the runtime of wasm32 holds at most 1 functions; the program needs 3"]) "a table whose most is below the places the program needs is refused"
-        e9 = assert true (str contains (str join (said of (runtime changed 7 (hand exports 5))) "") "in its exports") "a section of exports with fewer than it counts is refused at its exports"
+        e9 = assert true (str contains (str join (said of (runtime changed 7 (hand exports 6))) "") "in its exports") "a section of exports with fewer than it counts is refused at its exports"
         e10 = assert true (str contains (str join (said of (runtime changed 6 [1, 0x7F, 0, 0xFF, 0x0B])) "") "in its globals") "a global whose start this writer does not read is refused at its globals"
         e11 = assert true ((said of (runtime changed 3 [])) == ["the runtime of wasm32 has a section 3 that does not start with its number"]) "a section without its number is refused"
         e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11

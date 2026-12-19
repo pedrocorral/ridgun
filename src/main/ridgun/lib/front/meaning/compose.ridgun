@@ -213,19 +213,26 @@ fn :: read assign SExpr SExpr [SExpr] Span Env => Out NExpr
           | Nothing => assign named p v ss at env
 
 -- The local of a left side with letters, bound under both spellings, its value with the letters of
--- the result (`NIndexed`); one bound in the same block without `mut` is said, as any name.
+-- the result (`NIndexed`); one bound in the same block without `mut` is said, as any name. A
+-- spelling bound before only as the word before the `_` of another left side (`st_amb` of
+-- `st_amb_lib`) is said only where that word holds a tensor, as for a name (`assign named`).
 fn :: read lettered SExpr String String [Int] SExpr [SExpr] Span Env => Out NExpr
-      read lettered p h full ls v ss at env =
+      read lettered p h full ls v ss at env =  (assign of word full (env_locals env)) ->
+        | Rebound w => (head unsettled (env_locals env) w) ->
+          | Some l => lettered bound p h full ls v ss at env (x => NExpr (sx_at p) 0 (NByType l (Meaning x [rebound w (sx_at p)]) (Meaning x [])))
+          | Nothing => faults [rebound w (sx_at p)] 0 then (_ => lettered bound p h full ls v ss at env (x => x))
+        | Fresh => lettered bound p h full ls v ss at env (x => x)
+        | Reassign _ => lettered bound p h full ls v ss at env (x => x)
+        | NewMutable _ _ => lettered bound p h full ls v ss at env (x => x)
+        | FieldWrite _ _ _ => lettered bound p h full ls v ss at env (x => x)
+        | ElementWrite _ => lettered bound p h full ls v ss at env (x => x)
+        | MutableSubscript _ => lettered bound p h full ls v ss at env (x => x)
+
+-- The binding of a left side with letters, its value given to `meant` (its meanings by the type).
+fn :: lettered bound SExpr String String [Int] SExpr [SExpr] Span Env (NExpr => NExpr) => Out NExpr
+      lettered bound p h full ls v ss at env meant =
         place = span_from (sx_at p)
-        said = (assign of word full (env_locals env)) ->
-          | Rebound w => [rebound w (sx_at p)]
-          | Fresh => []
-          | Reassign _ => []
-          | NewMutable _ _ => []
-          | FieldWrite _ _ _ => []
-          | ElementWrite _ => []
-          | MutableSubscript _ => []
-        faults said 0 then (_ => read expr v env) then (x => after write ss at (env with locals env (bind lettered (env_locals env) h full place)) give (r => NExpr (sx_at p) 0 (NLet (NPat (sx_at p) (PBind (Local place))) (NExpr (sx_at p) 0 (NIndexed ls x)) r)))
+        read expr v env then (x => after write ss at (env with locals env (bind lettered (env_locals env) h full place)) give (r => NExpr (sx_at p) 0 (NLet (NPat (sx_at p) (PBind (Local place))) (meant (NExpr (sx_at p) 0 (NIndexed ls x))) r)))
 
 fn :: assign named SExpr SExpr [SExpr] Span Env => Out NExpr
       assign named p v ss at env =  (assign form p (env_locals env)) ->

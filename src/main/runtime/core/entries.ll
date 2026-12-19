@@ -78,7 +78,6 @@ declare i64 @rg_env_text(i64)
 declare i1 @rg_equal(i64, i64)
 declare void @rg_fatal(ptr, i64)
 declare i64 @rg_fd_range_b(i64, i64, i64)
-declare void @rg_field_set(i64, i64, i64)
 declare i64 @rg_filter_list(i64, i64)
 declare i64 @rg_fold_list(i64, i64, i64)
 declare void @rg_free(i64)
@@ -3533,13 +3532,6 @@ define i64 @rg_idem_put(i64 %t) {
 define i64 @rg_idem_take() {
   %v = call i64 @rg_idem_hit_value()
   ret i64 %v
-}
-
-; field put (record, k, v): part k of the record set to v, in place; gives ().
-define i64 @rg_field_put(i64 %r, i64 %kv, i64 %v) {
-  %k = call i64 @rg_int_of(i64 %kv)
-  call void @rg_field_set(i64 %r, i64 %k, i64 %v)
-  ret i64 0
 }
 
 ; run together (lines...): the function values of no parameter run at once; the tuple of values.

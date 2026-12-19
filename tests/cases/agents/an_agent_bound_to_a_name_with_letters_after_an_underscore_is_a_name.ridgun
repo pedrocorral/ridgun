@@ -1,0 +1,23 @@
+-- @tests TS-COMP-009
+-- aspect: result, errors, neighbours
+-- case: an agent with a state, bound to `ag_cnt` (letters after the last `_`): the value is no tensor, so the name is a name like any other and the agent answers; the same with the step given through a name first, and a list bound to `xs_ab` beside it
+-- source: FR-COMP-031 point 16 ("when the value is no tensor it is a name like any other"); FR-COMP-009 point 1
+-- expect-output:
+--   15
+--   22
+--   13
+--   [1, 2]
+
+fn :: visit Int Int => Int
+      visit seen delta =  seen + delta
+
+fn :: main => ()
+      main =
+        ag_cnt = agent (visit) 10
+        echo "{ask ag_cnt 5}"
+        echo "{ask ag_cnt 7}"
+        f = visit
+        ag_two = agent f 6
+        echo "{ask ag_two 7}"
+        xs_ab = [1, 2]
+        echo "{xs_ab}"

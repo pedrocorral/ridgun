@@ -76,11 +76,11 @@ fn :: main => ()
 fn :: unit checks => ()
       unit checks =
         -- options
-        e1 = assert true ((keep_ir_at (BuildOptions "k.ll" "")) == "k.ll") "a kept IR names its file"
-        e2 = assert true ((keep_ir_at (BuildOptions "" "/c")) == "") "without RIDGUN_KEEP_IR no IR is kept"
-        e3 = assert true ((asked cache dir False "k.ll" "" "/c") == "") "a kept IR is written by a build made, not by a copy"
-        e4 = assert true ((asked cache dir True "" "" "/c") == "" and (asked cache dir False "k" "" "/c") == "" and (asked cache dir False "" "1" "/c") == "" and (asked cache dir False "" "" "/c") == "/c") "no cache with --timings, with a kept IR, with RIDGUN_NO_CACHE"
-        e5 = assert true ((keep_ir_at (BuildOptions "k" "d")) == "k" and (cache_root (BuildOptions "k" "d")) == "d") "each option is read from its own place"
+        e1 = assert true ((keep_ir_at (BuildOptions "k.ll" "" "")) == "k.ll") "a kept IR names its file"
+        e2 = assert true ((keep_ir_at (BuildOptions "" "/c" "/c/execache")) == "") "without RIDGUN_KEEP_IR no IR is kept"
+        e3 = assert true ((whole kept True "/c") == "" and (whole kept False "/c") == "/c/execache" and (whole kept False "") == "") "a timed build is no copy from the cache of executables; a build that keeps nothing has none"
+        e4 = assert true ((asked cache dir "k" "" "/c") == "" and (asked cache dir "" "1" "/c") == "" and (asked cache dir "" "" "/c") == "/c") "no cache with a kept IR or with RIDGUN_NO_CACHE; a timed build keeps the cache of objects"
+        e5 = assert true ((keep_ir_at (BuildOptions "k" "d" "e")) == "k" and (cache_root (BuildOptions "k" "d" "e")) == "d" and (exe_dir (BuildOptions "k" "d" "e")) == "e") "each option is read from its own place"
         -- the cache of executables
         e6 = assert true ((caches of "/x" "/h") == "/x/ridgun" and (caches of "" "/h") == "/h/.cache/ridgun" and (caches of "" "") == "" and (kept in "/x/ridgun" "objcache") == "/x/ridgun/objcache" and (kept in "" "objcache") == "" and (kept in "" "execache") == "") "the folder is under XDG_CACHE_HOME, else under HOME, else none; a build that keeps nothing has neither cache"
         n1 = exe cache name "/c" "exe" "src" "x86_64-linux" True

@@ -25,6 +25,9 @@
 -- arguments, the elements written back, the forms a tensor is made of, a product with the letters
 -- of its result, the axes of a collection with no subscript, a row the library carries, a tuple
 -- opened into operands; the decision tree with its joins and the member test with the findings.
+-- By value (a value in, the value out): `left decides` for the three operations on truths, `held as`
+-- for a type the words name and one they do not; `pathed` and the verifier's `labels twice` for a
+-- join written on two paths of a decision tree.
 -- Held by their cases, the runtime part: the rank of a tensor of lists (E371,
 -- tensors/tensors_of_each_kind_are_read_and_matched_by_their_kind), a flat tensor laid over rows
 -- (E372, tensors/arch_loop_over_a_flat_tensor_by_rows), the product of Real tensors (E360,
@@ -35,6 +38,11 @@ import common.diag
 import common.compose
 import front.meaning.files
 import driver.dumps
+import common.map
+import common.builtins
+import front.meaning.types
+import middle.lower.mir
+import middle.lower.lowering
 
 fn :: check Bool String => Int
       check True _ =  0
@@ -86,6 +94,13 @@ fn :: shows String String String String => Int
 fn :: refuses String String String String => Int
       refuses k src piece what =  check (list any (said of (stage of k src)) (t => str contains t piece)) "{what}: stage {k} does not say '{piece}'"
 
+
+-- The type held as a truth word in `truth words`: one type, one row.
+fn :: truth type => Type
+      truth type =  TCon (Sym 5) []
+
+fn :: truth words => WordsHeld
+      truth words =  WordsHeld [(truth type, WordBool)] [] [] [] MapEmpty MapEmpty MapEmpty
 
 fn :: main => ()
       main =
@@ -172,6 +187,15 @@ fn :: main => ()
         e59 = shows "7" (case text "tensors/a_fold_goes_along_what_the_subscript_selects") "map i64 n49 n2 [kept along of 2, kept along of 3] fold from 0" "whole axes: a collection with no subscript goes along every axis its type gives"
         e60 = shows "7" asked "let n5: int = call pra ask to _ _ [n6 n2]" "library chosen: a row the runtime library carries is a call of its function"
         e61 = shows "7" opened "let n2.0: int = part 0 tuple n2; let n2.1: int = part 1 tuple n2; let n6: int = call add _ _ [n2.0 n2.1]" "opened: a tuple given for several parameters gives its parts"
-        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61
+        e62 = check (left decides SAnd == Some False) "stage 7, by value: a false on the left decides `and` alone (left decides)"
+        e63 = check (left decides SOr == Some True) "a true on the left decides `or` alone"
+        e64 = check (left decides SXor == Nothing) "no value on the left decides `xor`: both sides run"
+        e65 = check (held as truth words truth type == WordBool) "a type the words hold as a truth is held as a truth word (held as)"
+        e66 = check (held as truth words (TCon (Sym 7) []) == Counted) "a type the words do not name is counted"
+        e67 = check (pathed [] (ExitOf 3) == ExitOf 3) "a join off any decision tree keeps its label (pathed)"
+        e68 = check (pathed [1, 0] (ExitOf 3) == PathLabel [1, 0] (ExitOf 3)) "a join on a path of a decision tree takes the path in its label"
+        e69 = check (list len (labels twice [ExitOf 1, ArmOf 2 0, ExitOf 1] MapEmpty []) == 1) "the verifier of M says a label defined twice in a function (labels twice)"
+        e70 = check (list len (labels twice [PathLabel [0] (ExitOf 1), PathLabel [1] (ExitOf 1), ExitOf 1] MapEmpty []) == 0) "one join written on two paths of a tree is two labels"
+        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70
         | fails == 0 => echo "[PASS] test lowering"
         | otherwise => echo "[FAIL] test lowering: {fails}"

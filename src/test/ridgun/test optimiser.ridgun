@@ -9,7 +9,9 @@
 --               tensor a loop reads and does not give back (E354) and of a block a tensor still holds
 --               (E363) are right: the verifier of holders says nothing;
 --   speed:      the steps of the loop are three, not five;
---   neighbours: a copy for a function value whose callee is opened into it later (E384).
+--   neighbours: a copy for a function value whose callee is opened into it later (E384); what
+--               the code after a run reads past its first step (`reads past`): nothing for a call
+--               in the last place, the rest after a statement, nothing for a case that is one call.
 -- The rewrites of optimiser.md, each on a small source where it happens and one where its contract
 -- says it does not: calls opened (a call in a cycle stays), the copies for a function value built
 -- in view (none for a value read from a field, E326), entry and round (none without a counted
@@ -29,6 +31,9 @@ import common.diag
 import common.compose
 import front.meaning.files
 import driver.dumps
+import common.map
+import middle.lower.mir
+import middle.opt.counts
 
 fn :: check Bool String => Int
       check True _ =  0
@@ -83,7 +88,6 @@ fn :: lacks String String String String => Int
 -- Stage k of src says a grave diagnostic whose text holds piece.
 fn :: refuses String String String String => Int
       refuses k src piece what =  check (list any (said of (stage of k src)) (t => str contains t piece)) "{what}: stage {k} does not say '{piece}'"
-import middle.lower.mir
 
 -- A function of M written here: f(p) = join l(q) = ret q in jump l(p), its join parameter named
 -- as given.
@@ -215,7 +219,7 @@ fn :: main => ()
         e44 = shows "8" (small sole) "[into n2_(0) apart from [] u32 e3]" "a tensor written in place with one holder needs no test (out marked)"
         e45 = shows "8" (small ordered) "order [1 0]" "the innermost axis is the one most reads step along (loop ordered)"
         e46 = shows "8" (small unordered) "order [0 1]" "the axes stay in their order when the last is the one most reads step along (loop ordered)"
-        e47 = shows "8" (small squares) "=> [renew asked n2 i64 e2]" "a tensor read for the last time gives its block to the new tensor of its kind (renew kind)"
+        e47 = shows "8" (small squares) "=> [renew sole n2 i64 e2]" "a tensor made here and read for the last time gives its block to the new tensor of its kind, with no test of its holders (renew kind, sole renewed)"
         e48 = shows "8" (small kept) "=> [into n2_(0) apart from [] u32 e2]; let _: unit = dec n6;" "a tensor a loop reads and no output renews is let go after the loop (E354, renews)"
         e49 = shows "8" (small reused) "let i1.n2: counted = make One [i1.n3]" "a value of another size takes no block given up (reused)"
         e50 = shows "8" (small fielded) "let _: unit = unpack asked l0 [given(l0.c421.0)] parts [0]" "an Unpack names the numbers of the parts it takes (E329, E334)"
@@ -229,9 +233,16 @@ fn :: main => ()
         e58 = shows "8" (small stored) "let n10: unit = set part 1 n2 n6; let n14: counted = part 1 mut n2" "a value stored into a field gives its holder to the field (E390, stored position)"
         e59 = lacks "8" (small stored) "dec n6" "the value stored is not let go after (E390)"
         e60 = shows "8" (small rounded) "let n11: counted = prim171 takes 0 takes 1 [n12 l1]" "`::` takes both its operands (E362)"
-        e61 = shows "8" (case text "perf/a_list_held_in_a_field_grows_in_place_when_the_record_is_read_after") "let _: unit = unpack asked l0 [given(i0.n5) given(i0.n10)] parts [0 1]; let i0.n7: counted = list [l1]; let i0.n4: counted = prim171 takes 0 takes 1 [given(i0.n5) i0.n7]" "the parts read first are given up before the list grows, so it grows in place (E395, reads first, parts given)"
+        e61 = shows "8" (case text "perf/a_list_held_in_a_field_grows_in_place_when_the_record_is_read_after") "let block(l0): block = unpack asked l0 [given(i0.n5) given(i0.n10)] parts [0 1]; let i0.n7: counted = list [l1]; let i0.n4: counted = prim171 takes 0 takes 1 [given(i0.n5) i0.n7]" "the parts read first are given up before the list grows, so it grows in place, and the block of the record is kept for the record made next (E395, E448, reads first, parts given, size unpacked)"
         e62 = shows "8" (case text "perf/a_state_whose_number_is_read_before_it_is_handed_on_is_not_copied_at_each_step") "let _: unit = inc l0; let _: unit = unpack asked l0 [given(n3)] parts [0]; let n6: counted = call take one _ [l0]" "a part read before the value is given away is given up just before (E401, outliving point)"
         e63 = check (m fault place (MFn (LambdaIn (Sym 1) 4) [] Counted (Ret (Num 0))) == 5) "an internal error of the verifier of M is said at the declaration of its function (E320, m faults)"
-        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63
+        e64 = shows "7" (small opened) "fn inc" "the function opened is there before the optimiser, in the spelling e13 looks for"
+        e65 = shows "7" (small unused) "make Pair" "the value nobody reads is made before the optimiser, in the spelling e34 looks for"
+        pg = InLocal 1
+        px = InLocal 2
+        e66 = check (places members (reads past MapEmpty (TailCall (Through (Var pg)) [Var px])) == []) "a call in the last place reads its callee and its operands at once: nothing past its first step (reads past)"
+        e67 = check (places has (reads past MapEmpty (Let (InLocal 3) Counted (Call (Declared (OfSym (Sym 2))) [Var px]) (Ret (Var pg)))) pg) "a place read after a statement that may give a value away is read past the first step (reads past)"
+        e68 = check (not (places has (reads past MapEmpty (Switch (Var pg) [] (Some (TailCall (Through (Var pg)) [Var px])))) pg)) "a choice reads its atom first, and a case that is one call in the last place reads nothing past it (reads past)"
+        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68
         | fails == 0 => echo "[PASS] test optimiser"
         | otherwise => echo "[FAIL] test optimiser: {fails}"

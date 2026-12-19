@@ -6,10 +6,11 @@
 -- statement gives (07 stage 10).
 -- aspect: result, neighbours, targets
 --   result:     each statement of L gives its instruction: an operation, a shift that takes the low
---               six bits of its count, a comparison as 1 or 0, a word read that cannot change, a
---               word written, a call of the runtime, a call in the last place, a stop;
---   neighbours: a function of the program is `tailcc`, the second entry of a function value and the
---               start the runtime calls are C; a module declares an entry it calls twice once, and
+--               six bits of its count, a comparison as 1 or 0, a word read that cannot change (a
+--               plain load, ASSUMPTIONS A157), a word written, a call of the runtime, a call in the
+--               last place, a stop;
+--   neighbours: a function of the program and the second entry of a function value are `tailcc`
+--               (A143), the start the runtime calls is C; a module declares an entry it calls twice once, and
 --               declares nothing it defines;
 --   targets:    the module names the triple and the data layout of its row;
 -- not covered: what `opt` and `llc` make of the text (the suite of cases runs the programs).
@@ -65,7 +66,7 @@ fn :: statements checked => Int
         cmp = written fn [Set 2 (Compared IsBelow (FromSlot 0) (FromSlot 1)), Return (FromSlot 2)]
         e6 = assert true ((str contains cmp "icmp ult i64") and (str contains cmp "zext i1")) "a comparison without sign gives 1 or 0"
         loaded = written fn [Set 2 (Load (Fixed EveryValue) (LAddr (FromSlot 0) 8)), Return (FromSlot 2)]
-        e7 = assert true ((str contains loaded "getelementptr inbounds i8, ptr %q") and (str contains loaded ", i64 8") and (str contains loaded "!invariant.load !0")) "a word that cannot change is read as such, 8 bytes after its address"
+        e7 = assert true ((str contains loaded "getelementptr inbounds i8, ptr %q") and (str contains loaded ", i64 8") and (not (str contains loaded "!invariant.load"))) "a word that cannot change is a plain load (A157), 8 bytes after its address"
         changing = written fn [Set 2 (Load Changing (LAddr (FromSlot 0) 0)), Return (FromSlot 2)]
         e8 = assert true (not (str contains changing "!invariant.load")) "a word that may change is read plainly"
         wrote = written fn [Store (LAddr (FromSlot 0) 16) (Imm 5), Return (Imm 1)]
@@ -87,7 +88,7 @@ fn :: module checked => Int
         e2 = assert true ((times in ir ("declare tailcc i64 @" + (symbol of link (fn named 9)) + "(")) == 0) "a function the module defines is not declared"
         e3 = assert true ((str contains ir "target triple = \"x86_64-unknown-linux-gnu\"") and (str contains ir ("target datalayout = \"" + (linux x86 layout) + "\""))) "the module names the triple and the layout of its row"
         closure = fn text (ll function (one entry) (LFn (ClosureLink (OfSym (Sym 7))) 2 2 MapEmpty [Return (FromSlot 1)]))
-        e4 = assert true ((str contains closure "define i64 @") and (not (str contains closure "tailcc"))) "the second entry of a function value is C"
+        e4 = assert true (str contains closure "define tailcc i64 @") "the second entry of a function value is tailcc (A143)"
         begin = fn text (program start (fn named 7))
         e5 = assert true ((str contains begin "define i64 @rg_program_main() nounwind") and (str contains begin ("tail call tailcc i64 @" + (symbol of link (fn named 7)) + "()"))) "the start the runtime calls is C and calls main"
         e1 + e2 + e3 + e4 + e5

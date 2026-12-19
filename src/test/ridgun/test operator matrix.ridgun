@@ -10,13 +10,22 @@
 --   S  `r = a op b` in `main` (Int 7 and 2, Real 7.5 and 2.0, Bool True and False, Str "ab" and "cd",
 --      List [1, 2] and [3], TenU a tensor of U64 (12, 5) and (3, 2), TenR a tensor of Real (7.5, 1.5)
 --      and (2.0, 0.5)); the output is `echo "{r}"`.
---   E  `a_ij op b_ij` on two tensors of that element type (U64, U8, U16, U32: (12, 5) and (3, 2));
+--   E  `a_i op b_i` on two tensors of one dimension of that element type (U64, U8, U16, U32: (12, 5) and (3, 2));
 --      the output is the two elements.
 -- Each row is built and run with both backends (LLVM and the pure x86-64 encoder).
 -- A new operator or type gets its rows here.
 -- ============================================================
-import str
-import "io.ridgunlib"
+-- The fields of a row: the text cut at each byte of `sep` (one byte); the built-ins of texts
+-- (`str len`, `str char at`, `str slice`) are all it takes, and no library is a dependency of the
+-- compiler's repository.
+fn :: split on String String => [String]
+      split on s sep =  split from s (str char at sep 0) 0 0 []
+
+fn :: split from String Int Int Int [String] => [String]
+      split from s sep start pos acc =
+        | pos >= (str len s) => acc :: [str slice s start pos]
+        | (str char at s pos) == sep => split from s sep (pos + 1) (pos + 1) (acc :: [str slice s start pos])
+        | otherwise => split from s sep start (pos + 1) acc
 
 fn :: matrix rows => Int
       matrix rows =  373
@@ -45,7 +54,7 @@ fn :: matrix row Int => String
       matrix row 20 =  "S|Real|-|Real|ok|5.5"
       matrix row 21 =  "S|Real|*|Real|ok|15.0"
       matrix row 22 =  "S|Real|/|Real|ok|3.75"
-      matrix row 23 =  "S|Real|%|Real|ok|1.5"
+      matrix row 23 =  "S|Real|%|Real|err|"
       matrix row 24 =  "S|Real|==|Real|ok|False"
       matrix row 25 =  "S|Real|!=|Real|ok|True"
       matrix row 26 =  "S|Real|<|Real|ok|False"
@@ -443,7 +452,7 @@ fn :: program String String String String => String
       program "S" ta oper tb =
         "fn :: main => ()\n      main =\n" + (value lines "a" ta 0) + (value lines "b" tb 1) + "        r = a " + oper + " b\n        echo \"{{r}}\"\n"
       program _ el oper _ =
-        "fn :: f Tensor[" + el + " * 2] Tensor[" + el + " * 2] => Tensor[" + el + " * 2]\n      f a b =  a_ij " + oper + " b_ij\n\nfn :: main => ()\n      main =\n" + (elem lines "a" el 0) + (elem lines "b" el 1) + "        r = f a b\n        echo \"{{r_(0)}} {{r_(1)}}\"\n"
+        "fn :: f Tensor[" + el + " * 2] Tensor[" + el + " * 2] => Tensor[" + el + " * 2]\n      f a b =  a_i " + oper + " b_i\n\nfn :: main => ()\n      main =\n" + (elem lines "a" el 0) + (elem lines "b" el 1) + "        r = f a b\n        echo \"{{r_(0)}} {{r_(1)}}\"\n"
 
 fn :: field [String] Int => String
       field [] _ =  ""
@@ -479,7 +488,7 @@ fn :: report row [String] String String => Int
 fn :: all rows String Int Int Int => Int
       all rows rgc i n bad =
         | i >= n => bad
-        | otherwise => all rows rgc (i + 1) n (bad + (one row rgc (str split (matrix row i) "|")))
+        | otherwise => all rows rgc (i + 1) n (bad + (one row rgc (split on (matrix row i) "|")))
 
 fn :: one row String [String] => Int
       one row rgc cols =  (check row rgc cols "" "llvm") + (check row rgc cols "--target x86_64-linux-pure" "pure")
