@@ -22,11 +22,15 @@
 ; work is on offer. The threads asleep in waits have no bound here: a worker is made when one is
 ; needed (threads.ll).
 ;
-; One rule for a wait that cannot end (A177): `rg_awake` counts the threads that hold work of the
-; program and are not asleep in a wait with no limit. A thread that would leave none awake, while no
-; work is offered, waits for what nothing can ever send or end, and the program stops. A thread woken
-; by what another did is counted awake again by that other, before the wake, so a thread about to
-; run is never missed; one thread is the same rule with one thread.
+; One rule for a wait that cannot end (A177): the threads that hold work of the program and are not
+; asleep in a wait with no limit, and the cells offered that no thread has begun, are counted in one
+; word (`rg_live`, threads.ll). A thread that would leave none awake, while no work is offered, waits
+; for what nothing can ever send or end, and the program stops. The two counts are read at one
+; moment, from the word the thread's own step changed: read one after the other, a worker could take
+; up the last cell between the two reads, and the thread would see no thread awake and then no work
+; offered, each true when read and false together. A thread woken by what another did is counted
+; awake again by that other, before the wake, so a thread about to run is never missed; one thread
+; is the same rule with one thread.
 ;
 ; Agents and parallel pieces are not here: the protocol of agents and `pieces` are Ridgun of the
 ; runtime library (the prelude, 06 and 16 R15), written over these channels, `offer`, `finish`,
@@ -387,31 +391,38 @@ define internal i1 @rg_is_worker() alwaysinline {
   ret i1 %b
 }
 
-; The threads awake (the rule above, threads.ll). The idle workers.
-@rg_awake = external global i64
+; The threads awake and the cells offered (the rule above, threads.ll). The idle workers.
+@rg_live = external global i64
 @rg_idle = internal global i64 0
 @rg_settle_waiters = internal global i64 0
 
 define internal void @rg_awake_add(i64 %n) alwaysinline {
-  %o = atomicrmw add ptr @rg_awake, i64 %n acq_rel
+  %o = atomicrmw add ptr @rg_live, i64 %n acq_rel
   ret void
 }
 
-; The calling thread starts a wait with no limit: a worker lets its run go and the work offered goes
-; to workers, and the thread is awake no more. 1 when no thread is left awake.
-define internal i1 @rg_sleep_start() {
-  call void @rg_wait_begin()
-  %o = atomicrmw sub ptr @rg_awake, i64 1 acq_rel
-  %last = icmp eq i64 %o, 1
-  ret i1 %last
+; 1 when a word of `rg_live` counts no thread awake (its low half).
+define internal i1 @rg_none_awake_in(i64 %live) alwaysinline {
+  %a = and i64 %live, 4294967295
+  %z = icmp eq i64 %a, 0
+  ret i1 %z
 }
 
-; No thread is awake and the wait of the caller has not ended: work offered goes to workers; with
-; none offered, nothing can ever send or end, and the program stops.
-define internal void @rg_none_awake() {
+; The calling thread starts a wait with no limit: a worker lets its run go and the work offered goes
+; to workers, and the thread is awake no more. The word of `rg_live` this left.
+define internal i64 @rg_sleep_start() {
+  call void @rg_wait_begin()
+  %o = atomicrmw sub ptr @rg_live, i64 1 acq_rel
+  %live = sub i64 %o, 1
+  ret i64 %live
+}
+
+; No thread was awake when the caller counted itself out, and its wait has not ended; `live` is the
+; word of `rg_live` its own step left. Work offered then goes to workers; with none offered at that
+; moment, nothing can ever send or end, and the program stops.
+define internal void @rg_none_awake(i64 %live) {
 entry:
-  %h = load atomic i64, ptr @rg_offered acquire, align 8
-  %none = icmp eq i64 %h, 0
+  %none = icmp eq i64 %live, 0
   br i1 %none, label %stop, label %spill
 stop:
   call void @rg_fatal(ptr @rg_msg_deadlock, i64 78)
@@ -474,7 +485,8 @@ define internal void @rg_waiters_woken(i64 %w) {
 define void @rg_threads_refused() noreturn {
   %t = load atomic i64, ptr @rg_threads acquire, align 8
   %all = add i64 %t, 1
-  %a = load atomic i64, ptr @rg_awake acquire, align 8
+  %l = load atomic i64, ptr @rg_live acquire, align 8
+  %a = and i64 %l, 4294967295
   %i = load atomic i64, ptr @rg_idle acquire, align 8
   %b = sub i64 %all, %a
   %w = sub i64 %b, %i
@@ -504,7 +516,7 @@ yes:
 ; with no argument.
 define internal i64 @rg_job_run(i64 %cell) {
 entry:
-  %g = atomicrmw sub ptr @rg_offered, i64 1 acq_rel
+  %g = atomicrmw sub ptr @rg_live, i64 4294967296 acq_rel
   %fa = add i64 %cell, 8
   %f = call i64 @rg_ld(i64 %fa)
   %r = call i64 @rg_apply0(i64 %f)
@@ -707,7 +719,8 @@ early:
   call void @rg_waiter_out(i64 %wa, i1 false)
   br label %take
 start:
-  %last = call i1 @rg_sleep_start()
+  %live = call i64 @rg_sleep_start()
+  %last = call i1 @rg_none_awake_in(i64 %live)
   br i1 %last, label %final, label %sleep
 final:
   ; the last awake: a job that is ending or done wakes this thread; any other is stuck unless work
@@ -716,7 +729,7 @@ final:
   switch i64 %s2, label %stuck [ i64 5, label %sleep
                                  i64 1, label %sleep ]
 stuck:
-  call void @rg_none_awake()
+  call void @rg_none_awake(i64 %live)
   br label %sleep
 sleep:
   %w = call i64 @__rg_pal_futex_wait(i64 %cell, i64 0, i64 -1)
@@ -803,10 +816,10 @@ done:
 ; nobody holds its handle, 3 on offer and held, 4 on offer and nobody holds its handle, 5 ending:
 ; its result written and its waiters being counted (`rg_job_publish`).
 
-; How many cells were offered and have not begun to run: up in `offer`, down when the cell starts
-; (`rg_job_run`), never on the way between (a cell a worker took and runs next, counted awake or not,
-; is one). A wait that no thread can end stops the program only when none is (`rg_none_awake`).
-@rg_offered = internal global i64 0
+; The cells offered that have not begun to run are the high half of `rg_live` (threads.ll): up in
+; `offer`, down when the cell starts (`rg_job_run`), never on the way between (a cell a worker took and
+; runs next, counted awake or not, is one). A worker counts itself awake before the cell it took
+; starts, so the word never counts neither while one is about to run.
 
 ; The list of offers of the record at address r: its lock, as an address.
 define internal i64 @rg_offers_lock(i64 %r) alwaysinline {
@@ -1030,14 +1043,15 @@ early:
   call void @rg_waiter_out(i64 ptrtoint (ptr @rg_settle_waiters to i64), i1 false)
   br label %done
 start:
-  %last = call i1 @rg_sleep_start()
+  %live = call i64 @rg_sleep_start()
+  %last = call i1 @rg_none_awake_in(i64 %live)
   br i1 %last, label %final, label %sleep
 final:
   %n2 = load atomic i64, ptr @rg_jobs_active seq_cst, align 8
   %z2 = icmp eq i64 %n2, 0
   br i1 %z2, label %woke, label %stuck
 stuck:
-  call void @rg_none_awake()
+  call void @rg_none_awake(i64 %live)
   br label %sleep
 sleep:
   %s = load atomic i32, ptr @rg_settle_seq acquire, align 4
@@ -1080,7 +1094,7 @@ entry:
   %wa = add i64 %c, 32
   call void @rg_st(i64 %wa, i64 0)
   %a0 = atomicrmw add ptr @rg_jobs_active, i64 1 acquire
-  %g = atomicrmw add ptr @rg_offered, i64 1 acq_rel
+  %g = atomicrmw add ptr @rg_live, i64 4294967296 acq_rel
   call void @rg_offer_put(i64 %c)
   call void @rg_offer_spill()
   %h = call i64 @rg_job_handle(i64 %c)
@@ -1391,13 +1405,14 @@ register:
   %fk = load i32, ptr %fwp, align 4
   %fk1 = add i32 %fk, 1
   store i32 %fk1, ptr %fwp, align 4
-  %o = atomicrmw sub ptr @rg_awake, i64 1 acq_rel
+  %o = atomicrmw sub ptr @rg_live, i64 1 acq_rel
+  %live = sub i64 %o, 1
   %fs = load i32, ptr %fp, align 8
   call void @rg_unlock(i64 %lock)
-  %last = icmp eq i64 %o, 1
+  %last = call i1 @rg_none_awake_in(i64 %live)
   br i1 %last, label %stuck, label %fsleep
 stuck:
-  call void @rg_none_awake()
+  call void @rg_none_awake(i64 %live)
   br label %fsleep
 fsleep:
   %fseq = phi i32 [ %fs, %register ], [ %fs, %stuck ], [ %fs2, %again ]

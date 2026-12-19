@@ -4,7 +4,9 @@
 --   result:     a part that may change is read with one more holder (E377, `held words`);
 --   memory:     that holder is let go after the last read: the text the field holds stays alive;
 --   neighbours: a loop over a tensor lays with no fault of L; `nothing on offer` is a word of the
---               record of the thread, read with no entry (e57, e58).
+--               record of the thread, read with no entry (e57, e58); a part given up is read once
+--               (e60, e61); an operation of two known words is its value, the value computed as the
+--               machine computes it (e62 to e66).
 -- The layout decisions of lir-layout.md, each on a small source (or a case) by the piece of L its
 -- contract promises: the parameters first and the Repeat of a function that calls itself last
 -- (`slots of`, `again wrapped`, `tail words`); a header read once before a Repeat, a word read after
@@ -169,12 +171,12 @@ fn :: main => ()
         e3 = clean "9" (lines ["fn :: main => ()", "      main =", "        a = Tensor [1, 2, 3]", "        b_i = a_i * a_i + a_i * a_i", "        echo b"]) "a loop laid"
         e4 = clean "9" (case text "tensors/write_every_element_of_a_tensor_in_place") "writes in place"
         e5 = shows "9" (small rounded) "fn grow _ _/round (2 of 7, addresses p1 p5 p6) = repeat b0 (" "a function that calls itself in the last place is a Repeat; the parameters take the first slots (again wrapped, slots of)"
-        e6 = shows "9" (small rounded) "s0 = s2; s1 = s4; again b0" "the self call sets the parameters it changes through slots of their own and starts again (tail words)"
+        e6 = shows "9" (small rounded) "s0 = s4; s1 = s2; again b0" "the self call sets the parameters it changes through slots of their own and starts again (tail words)"
         e7 = shows "9" (small fielded) "fn ops _/lambda9/value (2 of 3, addresses p0) = s2 = fixed [s0 + 16]; rt value_inc [s2]; tail ops _/lambda9 [s2 s1]" "a call of another function in the last place is the last act (tail words)"
         e8 = shows "9" (small readonce) "s3 = fixed [s0 + 0]; repeat b0 (" "the header of a parameter the Repeat does not set is read once, before it (read once)"
         e9 = shows "9" (small readonce) "(s4 = 1; leave b1) else (s5 = fixed tested [s0 + 16];" "a word only the constructor a test chose has stays after the test (read once)"
-        e10 = shows "9" (small rebuilt) "s0 = fixed [s4 + 0]; s2 = shr s0 32; if s2 == 21 (s3 = s4; leave b2)" "a choice on the constructor of a block reads its header once and compares the place (switch words)"
-        e11 = shows "9" (small rebuilt) "s3 = &pool2; s4 = s3; leave b1" "a constructor of no part is a block of the pool (make words)"
+        e10 = shows "9" (small rebuilt) "s0 = fixed [s3 + 0]; s2 = shr s0 32; if s2 == 21 (s4 = s3; leave b2)" "a choice on the constructor of a block reads its header once and compares the place (switch words)"
+        e11 = shows "9" (small rebuilt) "s4 = &pool2; s3 = s4; leave b1" "a constructor of no part is a block of the pool (make words)"
         e12 = shows "9" (small rebuilt) "pool2 = block 85899345924 name pool1" "the pool holds the block of a constructor of no part with its name (pooled)"
         e13 = shows "9" (small rebuilt) "[s3 + 8] := &pool3; [s3 + 16] := s0" "a constructor of parts is a block of its header, the address of its name and its parts (make words)"
         e14 = shows "9" (small rounded) "s5 = rt list_new [1]; s2 = fixed [s5 + 8]; s2 = fixed [s2 + 8]; [s2 + 0] := s0" "a list made with its length, each element written in its vector (list words)"
@@ -182,7 +184,7 @@ fn :: main => ()
         e16 = shows "9" (small opened) "s2 = and s3 1; if s2 == 0 (rt value_dec [s3]) else ()" "an Int lets a holder go through the entry only when it is a block (count words)"
         e17 = shows "9" (small opened) "s2 = rt block_new [2]; [s2 + 0] := 259; [s2 + 8] := s3; s0 = rt echo [s2]; rt block_free [s2]" "the operands an entry takes as the rest are one tuple, freed after the call (rest words)"
         e18 = shows "9" (small opened) "pool0 = text 1 bytes" "a text is an entry of the pool (pool of)"
-        e19 = shows "9" (small reused) "if s7 == 1 (s6 = s4) else (s7 = fixed tested [s4 + 16]; rt value_inc [s7]; s7 = fixed tested [s4 + 24]; rt value_inc [s7]; rt value_dec [s4]; s6 = 0); s8 = s6; if s8 == 0 (s8 = rt block_new [4]) else ()" "a block given up is reused, a new one taken when the run finds more holders (reuse words, given up words)"
+        e19 = shows "9" (small reused) "if s7 == 1 (s6 = s4) else (s7 = fixed tested [s4 + 16]; rt value_inc [s7]; s7 = fixed tested [s4 + 24]; rt value_inc [s7]; rt value_dec [s4]; s6 = 0); s3 = s6; if s3 == 0 (s3 = rt block_new [4]) else ()" "a block given up is reused, a new one taken when the run finds more holders (reuse words, given up words)"
         e20 = shows "9" (small fielded) "s5 = [s6 + -8]; if s5 == 1 (rt block_free [s6]) else (s5 = fixed [s6 + 16]; rt value_inc [s5]; rt value_dec [s6])" "the counts of an Unpack are written out: one test of the count, no text read at run time (E334, given up words)"
         e21 = shows "9" (small fielded) "fn ops _/lambda4/value (2 of 3, addresses p0) = s2 = fixed [s0 + 16]; rt value_inc [s2]; tail ops _/lambda4 [s2 s1]" "a function reached as a value gets its second entry (value entry)"
         e22 = lacks "9" (small opened) "/value" "a program that makes no function value has no second entry (valued fns)"
@@ -193,8 +195,8 @@ fn :: main => ()
         e27 = clean "9" (case text "tensors/step_in_place_reads_a_table_by_index") "a tensor written in place and read apart (E358)"
         e28 = shows "9" (small guarded) "if s16 <u s9 () else (rt index_outside [])" "an index given by a value is checked against the count of its tensor (place offset)"
         e29 = shows "9" (small guarded) "s4 = rt tensor_axes [s0]; if s4 == 1 () else (rt shapes_differ [])" "the axes of a tensor are checked against those its place gives it (place checked)"
-        e30 = shows "9" (small folds) "s0 = -9223372036854775808; s7 = 0; block b55 (repeat b56 (" "the largest starts at the smallest number (fold start)"
-        e31 = shows "9" (small folds) "if s4 == 0 (s0 = 0) else ()" "the largest of no element is 0 (out after)"
+        e30 = shows "9" (small folds) "s0 = -9223372036854775808; s6 = 0; block b55 (repeat b56 (" "the largest starts at the smallest number (fold start)"
+        e31 = shows "9" (small folds) "if s3 == 0 (s0 = 0) else ()" "the largest of no element is 0 (out after)"
         e32 = shows "9" (small lent) "if s3 < 0 (s3 = and s0 1; if s3 == 0 (rt value_inc [s0]) else (); s3 = rt + [s0 3]) else (s3 = s2)" "a sum tests once on its result; a value read again is lent to the entry, its holder made on that path (E398, int pair, lent incs)"
         e33 = shows "9" (small opened) "s2 = add s0 s1; s3 = xor s0 s2; s1 = xor s1 s2; s3 = and s3 s1;" "a sum is made on the words first, then one test (int pair)"
         e34 = shows "9" (small fielded) "s4 = add s2 2147483648; s4 = shr s4 32" "a product tests that both halves fit 31 bits (halves out)"
@@ -202,9 +204,9 @@ fn :: main => ()
         e36 = shows "9" (small doubled) "s0 = or s1 s1; s0 = and s0 7; if s0 == 0 (if s1 != 0 (if s1 != 0 (s0 = fixed [s1 + 0];" "each operand is found a block before its header is read (E352, real words)"
         e37 = shows "9" (small reals) "s2 = fixed tested [&pool0 + 8]; rt value_dec [s0]; s4 = + real s3 s2" "a Real made on its bits lets go of the operand given (E399, real words)"
         e38 = shows "9" (small reals) "pool0 = real 2.5" "a real is an entry of the pool"
-        e39 = shows "9" (case text "adts/each_primitive_variant_is_told_by_its_own_test") "s0 = and s3 1; if s0 == 1 (s1 = 6) else (s0 = and s3 7; if s0 == 0 (if s3 != 0 (s0 = fixed [s3 + 0]; if s0 == -9223372036854775808 (s1 = 6)" "a member Int is told by its tag or the mark of its block (E348, told words)"
-        e40 = shows "9" (case text "adts/each_primitive_variant_is_told_by_its_own_test") "if s3 == 2 (s1 = 6) else (if s3 == 6 (s1 = 6) else (s1 = 2))" "a member Bool is one of the two words (E348, told words)"
-        e41 = shows "9" (case text "adts/each_primitive_variant_is_told_by_its_own_test") "s1 = fixed [s3 + 0]; s1 = and s1 255; if s1 == 1 (s1 = 6)" "a member String is told by the kind of its block (E348, told words)"
+        e39 = shows "9" (case text "adts/each_primitive_variant_is_told_by_its_own_test") "s0 = and s4 1; if s0 == 1 (s1 = 6) else (s0 = and s4 7; if s0 == 0 (if s4 != 0 (s0 = fixed [s4 + 0]; if s0 == -9223372036854775808 (s1 = 6)" "a member Int is told by its tag or the mark of its block (E348, told words)"
+        e40 = shows "9" (case text "adts/each_primitive_variant_is_told_by_its_own_test") "if s4 == 2 (s1 = 6) else (if s4 == 6 (s1 = 6) else (s1 = 2))" "a member Bool is one of the two words (E348, told words)"
+        e41 = shows "9" (case text "adts/each_primitive_variant_is_told_by_its_own_test") "s1 = fixed [s4 + 0]; s1 = and s1 255; if s1 == 1 (s1 = 6)" "a member String is told by the kind of its block (E348, told words)"
         e42 = clean "9" (case text "adts/each_primitive_variant_is_told_by_its_own_test") "the members of a union told (E348)"
         e43 = shows "entries" (small tiny) "0 rg_block_new 1 gives" "an entry row keeps its name, its operands and whether it gives (E392)"
         e44 = lacks "entries" (small tiny) "allocates" "no field of a row says by hand what the entry does (E392)"
@@ -223,6 +225,13 @@ fn :: main => ()
         e57 = shows "9" (lines ["fn :: main => ()", "      main =", "        echo (nothing on offer)"]) "record here" "`nothing on offer` is laid as the address of the record of the calling thread (16 R15)"
         e58 = shows "9" (lines ["fn :: main => ()", "      main =", "        echo (nothing on offer)"]) " + 168]" "then the word of the record that counts the offers, with no entry called"
         e59 = lacks "9" (small fielded) "rt map [" "no entry of the runtime maps a list"
-        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59
+        e60 = prints times "8" (small fielded) "counted = part 0 n17" 1 "a part given up is read once: its given place takes the word of its first read (16 R9, `value given`)"
+        e61 = shows "8" (small fielded) "let given(i0.i0.l0.c446.0): counted = i0.i0.l0.c446.0" "the given place of a part holds the word of the first read"
+        e62 = lacks "9" (small fielded) "sub 3 1" "an operation of two known words is its value, not an instruction (lir `worded`)"
+        e63 = check (word value ShiftRightSigned (0 - 8) 1 == Some (0 - 4) and word value ShiftRight (0 - 8) 1 == Some 9223372036854775804) "a shift to the right of a known word: the signed one copies the sign, the logical one does not (`word value`)"
+        e64 = check (word value Quot 7 0 == Nothing and word value Rem 7 (0 - 1) == Nothing and word value Quot (0 - 7) 2 == Some (0 - 3) and word value Rem (0 - 7) 2 == Some (0 - 1)) "a quotient by 0 or -1 has no value; any other is cut toward zero, the remainder of the sign of the dividend"
+        e65 = check (word value Mul 4611686018427387904 4 == Some 0 and word value ShiftLeft 1 65 == Some 2) "a product wraps at 64 bits and a shift counts modulo 64, as the machine does"
+        e66 = check (worded Add (Imm 2) (Imm 3) == Plain (Imm 5) and worded Add (FromSlot 1) (Imm 3) == Op Add (FromSlot 1) (Imm 3)) "two known words give the value; a word in a slot leaves the operation (`worded`)"
+        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66
         | fails == 0 => echo "[PASS] test laid words"
         | otherwise => echo "[FAIL] test laid words: {fails}"

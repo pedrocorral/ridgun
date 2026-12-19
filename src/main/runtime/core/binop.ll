@@ -537,11 +537,24 @@ no:
   ret i1 false
 }
 
-; String a + b (both taken).
+; String a + b (both taken). An empty side gives the other side, nothing copied (the identity of
+; `+` on texts, as of `::` on lists); else a grows in place when held alone with room, or a new text.
 define i64 @rg_text_concat(i64 %a, i64 %b) {
 entry:
   %la = call i64 @rg_slen(i64 %a)
   %lb = call i64 @rg_slen(i64 %b)
+  %anone = icmp eq i64 %la, 0
+  br i1 %anone, label %giveb, label %hasa
+giveb:
+  %ga = call i64 @rg_drop(i64 %a)
+  ret i64 %b
+hasa:
+  %bnone = icmp eq i64 %lb, 0
+  br i1 %bnone, label %givea, label %both
+givea:
+  %gb = call i64 @rg_drop(i64 %b)
+  ret i64 %a
+both:
   %db = call i64 @rg_str_data(i64 %b)
   %grow = call i1 @rg_str_can_grow(i64 %a, i64 %lb)
   br i1 %grow, label %inplace, label %fresh
@@ -687,7 +700,9 @@ no:
   ret i1 false
 }
 
-; List a :: b (both taken). Appending to a List held only here with room
+; List a :: b (both taken). An empty side gives the other side, nothing copied: the empty list is
+; the identity of `::`, so a walk that puts the parts of a leaf (none) in front of the rest of its
+; work costs nothing for it. Appending to a List held only here with room
 ; after its end writes in place; so does prepending to a List held only
 ; here with room before its start. A List held by others whose vector has the items of a just
 ; before its start is that vector one step back (rg_is_put_back). Otherwise a new List with twice the
@@ -698,6 +713,18 @@ define i64 @rg_list_concat(i64 %a, i64 %b) {
 entry:
   %la = call i64 @rg_llen(i64 %a)
   %lb = call i64 @rg_llen(i64 %b)
+  %anone = icmp eq i64 %la, 0
+  br i1 %anone, label %giveb, label %hasa
+giveb:
+  %ga = call i64 @rg_drop(i64 %a)
+  ret i64 %b
+hasa:
+  %bnone = icmp eq i64 %lb, 0
+  br i1 %bnone, label %givea, label %both
+givea:
+  %gb = call i64 @rg_drop(i64 %b)
+  ret i64 %a
+both:
   %grow = call i1 @rg_can_grow(i64 %a, i64 %lb)
   br i1 %grow, label %inplace, label %tryfront
 inplace:

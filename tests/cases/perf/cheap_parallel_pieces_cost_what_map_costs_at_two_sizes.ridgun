@@ -1,14 +1,15 @@
 -- @tests TS-COMP-011
 -- aspect: speed, memory, result
--- case: `||map` of one addition, pieces too cheap to be worth a thread each, over 200 000 and 800 000 Ints: the halves are offered only while some thread has nothing on offer (`nothing on offer`, one word of the record read by the code itself, no call), so `||map` takes at most three times what `map` takes on the same list, four times the list takes at most six times the time, and the program stays inside 160 MB
--- source: docs/compiler/design 16 R15 (the parallel pieces over `offer`, `finish` and the word of the record); FR-COMP-047 point 11
+-- case: `||map` of one addition, pieces too cheap to be worth a thread each, over 200 000 and 800 000 Ints: the halves are offered only while some thread has nothing on offer (`nothing on offer`, one word of the record read by the code itself, no call). The first `||map` of the run starts the workers and takes at most 1.1 times `map` plus 10 ms; every later `||map` takes at most 1.1 times `map`, nothing added, each time the least of three; four times the list takes at most six times the time; the program stays inside 160 MB. The 10 ms: on 2026-12-19, on 8 processors, the first `||map` of 200 000 took 5.8 to 6.6 ms where `map` took 2.7 to 3.0 ms, a start of the workers of about 3 to 4 ms; 10 ms holds it on a machine that runs other work.
+-- source: FR-COMP-047 point 15 (cheap pieces: at most 1.1 times the sequential form plus a small fixed cost, the workers started once); docs/compiler/design 16 R15
 -- expect-output:
 --   same: True
 --   same: True
+--   the first, against map: ok
 --   against map: ok
 --   at four times the size: ok
 -- max-rss-mb: 160
--- max-ms: 20000
+-- max-ms: 30000
 
 fn :: plus one Int => Int
       plus one x =  x + 1
@@ -22,6 +23,28 @@ fn :: total [Int] Int => Int
       total [] acc =  acc
       total (x:rest) acc =  total rest (acc + x)
 
+-- The least time of three runs of a map of xs by one addition, by `map` (seq) or by `||map`.
+fn :: least of three [Int] Bool => Int
+      least of three xs par =
+        t0 = sys time ns
+        a = mapped by xs par
+        t1 = sys time ns
+        b = mapped by xs par
+        t2 = sys time ns
+        c = mapped by xs par
+        t3 = sys time ns
+        | (total a 0) + (total b 0) + (total c 0) < 0 => 0
+        | otherwise => smaller (smaller (t1 - t0) (t2 - t1)) (t3 - t2)
+
+fn :: smaller Int Int => Int
+      smaller a b =
+        | a <= b => a
+        | otherwise => b
+
+fn :: mapped by [Int] Bool => [Int]
+      mapped by xs True =  xs ||map plus one
+      mapped by xs False =  xs map plus one
+
 -- The line of a bound: ok when the time taken is within it, else both numbers.
 fn :: verdict String Int Int => String
       verdict what took bound =
@@ -32,14 +55,14 @@ fn :: main => ()
       main =
         small = upto 0 200000 []
         large = upto 0 800000 []
+        seq = least of three small False
         t0 = sys time ns
-        a = small map plus one
+        first = small ||map plus one
         t1 = sys time ns
-        b = small ||map plus one
-        t2 = sys time ns
-        c = large ||map plus one
-        t3 = sys time ns
-        echo "same:" ((total a 0) == (total b 0))
-        echo "same:" ((total c 0) == 320000400000)
-        echo (verdict "against map" (t2 - t1) (3 * (t1 - t0) + 20000000))
-        echo (verdict "at four times the size" (t3 - t2) (6 * (t2 - t1) + 20000000))
+        par = least of three small True
+        big = least of three large True
+        echo "same:" ((total (small map plus one) 0) == (total first 0))
+        echo "same:" ((total (large ||map plus one) 0) == 320000400000)
+        echo (verdict "the first, against map" (t1 - t0) ((11 * seq) / 10 + 10000000))
+        echo (verdict "against map" par ((11 * seq) / 10))
+        echo (verdict "at four times the size" big (6 * par))

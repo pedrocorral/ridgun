@@ -348,7 +348,7 @@ fn :: switch words LayEnv FnSlots Int MAtom [MCase] (Maybe MBody) => ([LStmt], I
         v = operand of ly fs a
         | reads place ly cases =>
           tried = cased v (Some (n + 1)) (n + 2) ly fs cases other
-          ([Set n (Load (Fixed EveryValue) (LAddr v 0)), Set (n + 1) (Op ShiftRight (FromSlot n) (Imm (alternative shift)))] :: (first of words tried), second of words tried)
+          ([Set n (Load (Fixed EveryValue) (LAddr v 0)), Set (n + 1) (worded ShiftRight (FromSlot n) (Imm (alternative shift)))] :: (first of words tried), second of words tried)
         | otherwise => cased v Nothing n ly fs cases other
 
 -- Whether a case tests the constructor of a block: a constructor of a type not held as a word.
@@ -398,7 +398,7 @@ fn :: case test LayEnv FnSlots (Maybe Int) Int LOperand MCase => ([LStmt], Int)
         | OnRaw t => ([CallRt (entry number EqualValues) [v, operand of ly fs (Raw t)] (Some n)], n + 1)
         | OnReal r => ([CallRt (entry number EqualValues) [v, operand of ly fs (Fraction r)] (Some n)], n + 1)
         | OnRank _ e => ([CallRt (entry number RankOfTensor) [v, Imm (int word e)] (Some n)], n + 1)
-        | OnEmpty _ => ([Set n (Load (Fixed EveryValue) (LAddr v (list vector offset))), Set n (Load Changing (LAddr (FromSlot n) (vector length offset))), Set (n + 1) (Load (Fixed EveryValue) (LAddr v (list start offset))), Set n (Op Sub (FromSlot n) (FromSlot (n + 1)))], n + 2)
+        | OnEmpty _ => ([Set n (Load (Fixed EveryValue) (LAddr v (list vector offset))), Set n (Load Changing (LAddr (FromSlot n) (vector length offset))), Set (n + 1) (Load (Fixed EveryValue) (LAddr v (list start offset))), Set n (worded Sub (FromSlot n) (FromSlot (n + 1)))], n + 2)
         | OnMember k => (told words ly v k n (n + 1), n + 2)
         | OnCtor s and place == Nothing and cf_word ((ly_ctor ly) s) == Nothing => (told words ly v (KindCtors [s]) n (n + 1), n + 2)
         | OnCtor _ => ([], n)
@@ -411,9 +411,9 @@ fn :: case test LayEnv FnSlots (Maybe Int) Int LOperand MCase => ([LStmt], Int)
 -- a number by its mark, a constructor by its kind and its number.
 fn :: told words LayEnv LOperand MemberKind Int Int => [LStmt]
       told words ly v k t w =  k ->
-        | KindInt => [Set w (Op BitAnd v (Imm int tag mask)), If (Cond IsEq (FromSlot w) (Imm int tag mask)) [yes at t] (on block v t w [Set w (Load (Fixed EveryValue) (LAddr v 0)), If (Cond IsEq (FromSlot w) (Imm boxed int mark)) [yes at t] [no at t]])]
+        | KindInt => [Set w (worded BitAnd v (Imm int tag mask)), If (Cond IsEq (FromSlot w) (Imm int tag mask)) [yes at t] (on block v t w [Set w (Load (Fixed EveryValue) (LAddr v 0)), If (Cond IsEq (FromSlot w) (Imm boxed int mark)) [yes at t] [no at t]])]
         | KindBool => [If (Cond IsEq v (Imm false word)) [yes at t] [If (Cond IsEq v (Imm true word)) [yes at t] [no at t]]]
-        | KindText => on block v t w [Set w (Load (Fixed EveryValue) (LAddr v 0)), Set w (Op BitAnd (FromSlot w) (Imm kind mask)), If (Cond IsEq (FromSlot w) (Imm text heap tag)) [yes at t] [no at t]]
+        | KindText => on block v t w [Set w (Load (Fixed EveryValue) (LAddr v 0)), Set w (worded BitAnd (FromSlot w) (Imm kind mask)), If (Cond IsEq (FromSlot w) (Imm text heap tag)) [yes at t] [no at t]]
         | KindReal => on block v t w [Set w (Load (Fixed EveryValue) (LAddr v 0)), If (Cond IsEq (FromSlot w) (Imm real mark)) [yes at t] [no at t]]
         | KindCtors cs => ctors told ly v cs t w
         | KindOf ks => kinds told ly v ks t w
@@ -423,10 +423,10 @@ fn :: told words LayEnv LOperand MemberKind Int Int => [LStmt]
 -- number.
 fn :: ctors told LayEnv LOperand [Sym] Int Int => [LStmt]
       ctors told ly v cs t w =
-        worded = cs fold (acc c => acc :: (maybe list (cf_word ((ly_ctor ly) c)))) []
+        cw = cs fold (acc c => acc :: (maybe list (cf_word ((ly_ctor ly) c)))) []
         numbers = (cs filter (c => cf_word ((ly_ctor ly) c) == Nothing)) map (c => cf_place ((ly_ctor ly) c))
-        header = [Set w (Load (Fixed EveryValue) (LAddr v 0)), Set t (Op BitAnd (FromSlot w) (Imm kind mask)), If (Cond IsEq (FromSlot t) (Imm ctor heap tag)) ([Set w (Op ShiftRight (FromSlot w) (Imm alternative shift))] :: (numbers told numbers t w)) [no at t]]
-        (list reverse worded) fold (acc x => [If (Cond IsEq v (Imm x)) [yes at t] acc]) (on block v t w header)
+        header = [Set w (Load (Fixed EveryValue) (LAddr v 0)), Set t (worded BitAnd (FromSlot w) (Imm kind mask)), If (Cond IsEq (FromSlot t) (Imm ctor heap tag)) ([Set w (worded ShiftRight (FromSlot w) (Imm alternative shift))] :: (numbers told numbers t w)) [no at t]]
+        (list reverse cw) fold (acc x => [If (Cond IsEq v (Imm x)) [yes at t] acc]) (on block v t w header)
 
 fn :: numbers told [Int] Int Int => [LStmt]
       numbers told ks t w =  (list reverse ks) fold (acc k => [If (Cond IsEq (FromSlot w) (Imm k)) [yes at t] acc]) [no at t]
@@ -439,7 +439,7 @@ fn :: kinds told LayEnv LOperand [MemberKind] Int Int => [LStmt]
 
 -- The words of a block read when v is a block, else slot t is false.
 fn :: on block LOperand Int Int [LStmt] => [LStmt]
-      on block v t w inner =  [Set w (Op BitAnd v (Imm heap pointer mask)), If (Cond IsEq (FromSlot w) (Imm 0)) [If (Cond IsNe v (Imm unit word)) inner [no at t]] [no at t]]
+      on block v t w inner =  [Set w (worded BitAnd v (Imm heap pointer mask)), If (Cond IsEq (FromSlot w) (Imm 0)) [If (Cond IsNe v (Imm unit word)) inner [no at t]] [no at t]]
 
 fn :: yes at Int => LStmt
       yes at t =  Set t (Plain (Imm true word))
@@ -563,7 +563,7 @@ fn :: part words Int PartShape Int Change LOperand (Maybe Int) => ([LStmt], Int)
       part words n sh k ch v dst =  sh ->
         | InCtor _ r => ((set to dst (Load (hold of ch r) (LAddr v (ctor part offset k)))) :: (held words ch dst), n)
         | InTuple _ => ((set to dst (Load (Fixed EveryValue) (LAddr v (tuple part offset k)))) :: (held words ch dst), n)
-        | InList and k == 0 => ([Set n (Load (Fixed EveryValue) (LAddr v (list vector offset))), Set n (Load Changing (LAddr (FromSlot n) (vector items offset))), Set (n + 1) (Load (Fixed EveryValue) (LAddr v (list start offset))), Set (n + 1) (Op ShiftLeft (FromSlot (n + 1)) (Imm 3)), Set n (Op Add (FromSlot n) (FromSlot (n + 1)))] :: (set to dst (Load Changing (LAddr (FromSlot n) 0))), n + 2)
+        | InList and k == 0 => ([Set n (Load (Fixed EveryValue) (LAddr v (list vector offset))), Set n (Load Changing (LAddr (FromSlot n) (vector items offset))), Set (n + 1) (Load (Fixed EveryValue) (LAddr v (list start offset))), Set (n + 1) (worded ShiftLeft (FromSlot (n + 1)) (Imm 3)), Set n (worded Add (FromSlot n) (FromSlot (n + 1)))] :: (set to dst (Load Changing (LAddr (FromSlot n) 0))), n + 2)
         | InList => ([CallRt (entry number RestOfList) [v] dst], n)
         | InTensor => ([CallRt (entry number PartOfTensor) [v, Imm (int word k)] dst], n)
 
@@ -662,7 +662,7 @@ fn :: kind count words MType Int LOperand LayoutCall => ([LStmt], Int)
       kind count words t n v e =
         call = CallRt (entry number e) [v] Nothing
         t ->
-          | WordInt => ([Set n (Op BitAnd v (Imm (int tag mask))), If (Cond IsEq (FromSlot n) (Imm 0)) [call] []], n + 1)
+          | WordInt => ([Set n (worded BitAnd v (Imm (int tag mask))), If (Cond IsEq (FromSlot n) (Imm 0)) [call] []], n + 1)
           | Counted => ([call], n)
           | WordBool => ([], n)
           | WordUnit => ([], n)
@@ -928,7 +928,7 @@ fn :: space words LayEnv FnSlots Nest LoopSpace => [LStmt]
         | AxesOf t k =>
           v = operand of ly fs t
           sizes = (int range 0 k []) map (a => CallRt (entry number TensorSize) [v, Imm a] (Some (size slot ns a)))
-          [CallRt (entry number TensorAxes) [v] (Some (scratch slot ns 0))] :: (differ unless (Cond IsEq (FromSlot (scratch slot ns 0)) (Imm k))) :: sizes :: [Set (total slot ns) (Plain (Imm 1))] :: ((int range 0 k []) map (a => Set (total slot ns) (Op Mul (FromSlot (total slot ns)) (FromSlot (size slot ns a)))))
+          [CallRt (entry number TensorAxes) [v] (Some (scratch slot ns 0))] :: (differ unless (Cond IsEq (FromSlot (scratch slot ns 0)) (Imm k))) :: sizes :: [Set (total slot ns) (Plain (Imm 1))] :: ((int range 0 k []) map (a => Set (total slot ns) (worded Mul (FromSlot (total slot ns)) (FromSlot (size slot ns a)))))
         | ElementsOf t => [CallRt (entry number TensorCount) [operand of ly fs t] (Some (size slot ns 0)), Set (total slot ns) (Plain (FromSlot (size slot ns 0)))]
 
 -- The run stops with the message of tensors of other axes when the condition does not hold.
@@ -1037,7 +1037,7 @@ fn :: into before LayEnv FnSlots Nest LoopSpace [(MAtom, LoopPlace)] Int MElem M
         mine = (place once ly fs ns sp prior a place (out slot ns j OutPlace)) :: [CallRt (entry number TensorData) [v] (Some (out slot ns j OutAsked)), Set w (Plain (FromSlot (out slot ns j OutAsked)))]
         | list len guards == 0 => mine
         | list contains guards a => mine :: [Set f (Plain (Imm 1))] :: apart
-        | otherwise => mine :: [Set f (Plain (Imm 0)), Set (out slot ns j OutApart) (Plain (Imm unit word))] :: (guards fold (acc g => acc :: [Set (scratch slot ns 0) (Compared IsEq v (operand of ly fs g)), Set f (Op BitOr (FromSlot f) (FromSlot (scratch slot ns 0)))]) []) :: [If (Cond IsEq (FromSlot f) (Imm 1)) apart []]
+        | otherwise => mine :: [Set f (Plain (Imm 0)), Set (out slot ns j OutApart) (Plain (Imm unit word))] :: (guards fold (acc g => acc :: [Set (scratch slot ns 0) (Compared IsEq v (operand of ly fs g)), Set f (worded BitOr (FromSlot f) (FromSlot (scratch slot ns 0)))]) []) :: [If (Cond IsEq (FromSlot f) (Imm 1)) apart []]
 
 -- The start of a fold: 0 for a sum; for the smallest the largest number of its kind, for the
 -- largest the smallest, so the first element takes its place.
@@ -1055,7 +1055,7 @@ fn :: fold start ReduceOp MElem => Int
 
 -- The index of the element in the space: the indices of its axes in order, by Horner.
 fn :: flat words Nest => [LStmt]
-      flat words ns =  [Set (flat slot ns) (Plain (FromSlot (index slot ns 0)))] :: ((int range 1 (ns_axes ns) []) fold (acc a => acc :: [Set (flat slot ns) (Op Mul (FromSlot (flat slot ns)) (FromSlot (size slot ns a))), Set (flat slot ns) (Op Add (FromSlot (flat slot ns)) (FromSlot (index slot ns a)))]) [])
+      flat words ns =  [Set (flat slot ns) (Plain (FromSlot (index slot ns 0)))] :: ((int range 1 (ns_axes ns) []) fold (acc a => acc :: [Set (flat slot ns) (worded Mul (FromSlot (flat slot ns)) (FromSlot (size slot ns a))), Set (flat slot ns) (worded Add (FromSlot (flat slot ns)) (FromSlot (index slot ns a)))]) [])
 
 -- One axis gone over: its index from 0 to its size, the inner words at each.
 fn :: axis loop Nest Int [LStmt] => [LStmt]
@@ -1063,7 +1063,7 @@ fn :: axis loop Nest Int [LStmt] => [LStmt]
         i = index slot ns a
         out = loop label ns (2 * a)
         round = loop label ns (2 * a + 1)
-        [Set i (Plain (Imm 0)), Block out [Repeat round ([If (Cond IsGe (FromSlot i) (FromSlot (size slot ns a))) [Leave out] []] :: inner :: [Set i (Op Add (FromSlot i) (Imm 1)), Again round])]]
+        [Set i (Plain (Imm 0)), Block out [Repeat round ([If (Cond IsGe (FromSlot i) (FromSlot (size slot ns a))) [Leave out] []] :: inner :: [Set i (worded Add (FromSlot i) (Imm 1)), Again round])]]
 
 fn :: steps within Nest [LoopStep] => [LStmt]
       steps within ns steps =  (with places steps) fold (acc ks => acc :: (step within ns (place index ks) (place item ks))) []
@@ -1108,7 +1108,7 @@ fn :: place offset Nest LoopPlace Int => [LStmt]
 
 fn :: horner words Nest Int [Int] => [LStmt]
       horner words ns o ps =  (ps) ->
-        | (p:rest) => [Set o (Plain (FromSlot (index slot ns p)))] :: (rest fold (acc q => acc :: [Set o (Op Mul (FromSlot o) (FromSlot (size slot ns q))), Set o (Op Add (FromSlot o) (FromSlot (index slot ns q)))]) [])
+        | (p:rest) => [Set o (Plain (FromSlot (index slot ns p)))] :: (rest fold (acc q => acc :: [Set o (worded Mul (FromSlot o) (FromSlot (size slot ns q))), Set o (worded Add (FromSlot o) (FromSlot (index slot ns q)))]) [])
         | [] => [Set o (Plain (Imm 0))]
 
 -- The address of the element at the place in the second word between operations, from the first
@@ -1116,14 +1116,14 @@ fn :: horner words Nest Int [Int] => [LStmt]
 fn :: elem address Nest Int MElem => [LStmt]
       elem address ns b el =
         o = scratch slot ns 1
-        [Set o (Op Mul (FromSlot o) (Imm (bytes of element el))), Set o (Op Add (FromSlot o) (FromSlot b))]
+        [Set o (worded Mul (FromSlot o) (Imm (bytes of element el))), Set o (worded Add (FromSlot o) (FromSlot b))]
 
 -- A word cut to the width of a kind of integer, and widened again by its sign (point 13).
 fn :: width cut Int MElem LOperand => [LStmt]
       width cut d el x =  el ->
         | ElemWord w _ and w == word bytes => [Set d (Plain x)]
-        | ElemWord w False => [Set d (Op BitAnd x (Imm ((word bit (8 * w)) - 1)))]
-        | ElemWord w True => [Set d (Op ShiftLeft x (Imm (64 - 8 * w))), Set d (Op ShiftRightSigned (FromSlot d) (Imm (64 - 8 * w)))]
+        | ElemWord w False => [Set d (worded BitAnd x (Imm ((word bit (8 * w)) - 1)))]
+        | ElemWord w True => [Set d (worded ShiftLeft x (Imm (64 - 8 * w))), Set d (worded ShiftRightSigned (FromSlot d) (Imm (64 - 8 * w)))]
         | ElemReal => [Fault "a width of an integer is taken as a Real in a loop"]
         | ElemCounted => [Fault "a width of an integer is taken as a value in a loop"]
 
@@ -1176,8 +1176,8 @@ fn :: copy back Nest Int MElem LOperand => [LStmt]
         x = scratch slot ns 0
         out = loop label ns (2 * (ns_axes ns) + 2 * j)
         round = loop label ns (2 * (ns_axes ns) + 2 * j + 1)
-        moved = [Set o (Op Mul (FromSlot k) (Imm (bytes of element el))), Set x (Op Add (FromSlot o) (FromSlot (out slot ns j OutWrites))), Set x (LoadElem el (LAddr (FromSlot x) 0)), Set o (Op Add (FromSlot o) (FromSlot (out slot ns j OutAsked))), StoreElem el (LAddr (FromSlot o) 0) (FromSlot x)]
-        [CallRt (entry number TensorCount) [a] (Some c), Set k (Plain (Imm 0)), Block out [Repeat round ([If (Cond IsGe (FromSlot k) (FromSlot c)) [Leave out] []] :: moved :: [Set k (Op Add (FromSlot k) (Imm 1)), Again round])], CallRt (entry number DecValue) [FromSlot (out slot ns j OutApart)] Nothing]
+        moved = [Set o (worded Mul (FromSlot k) (Imm (bytes of element el))), Set x (worded Add (FromSlot o) (FromSlot (out slot ns j OutWrites))), Set x (LoadElem el (LAddr (FromSlot x) 0)), Set o (worded Add (FromSlot o) (FromSlot (out slot ns j OutAsked))), StoreElem el (LAddr (FromSlot o) 0) (FromSlot x)]
+        [CallRt (entry number TensorCount) [a] (Some c), Set k (Plain (Imm 0)), Block out [Repeat round ([If (Cond IsGe (FromSlot k) (FromSlot c)) [Leave out] []] :: moved :: [Set k (worded Add (FromSlot k) (Imm 1)), Again round])], CallRt (entry number DecValue) [FromSlot (out slot ns j OutApart)] Nothing]
 
 -- The value of the loop: that of its one output (unit for a write), or the tuple of them.
 fn :: loop result Nest [LoopOut] (Maybe Int) Int => ([LStmt], Int)
@@ -1211,7 +1211,7 @@ fn :: prim words LayEnv FnSlots Int Int [CallTake] [MAtom] (Maybe Int) => ([LStm
 -- The truth that the word at `off` of the record of the calling thread is zero, into d: the
 -- address of the record (`RecordHere`, one instruction), the word, its test, the truth word.
 fn :: record words Int Int => [LStmt]
-      record words off d =  [Set d RecordHere, Set d (Load Changing (LAddr (FromSlot d) off)), Set d (Compared IsEq (FromSlot d) (Imm 0)), Set d (Op ShiftLeft (FromSlot d) (Imm 2)), Set d (Op BitOr (FromSlot d) (Imm false word))]
+      record words off d =  [Set d RecordHere, Set d (Load Changing (LAddr (FromSlot d) off)), Set d (Compared IsEq (FromSlot d) (Imm 0)), Set d (worded ShiftLeft (FromSlot d) (Imm 2)), Set d (worded BitOr (FromSlot d) (Imm false word))]
 
 fn :: row words LayEnv FnSlots Int Int [CallTake] [MAtom] (Maybe Int) => ([LStmt], Int)
       row words ly fs n k ts xs dst =
@@ -1300,7 +1300,7 @@ fn :: int one [LStmt] ScalarOp LOperand Int Int => [LStmt]
       int one slow o a n d =
         t = n + 1
         o ->
-          | SNot => [Set t (Op BitAnd a (Imm int tag mask)), If (Cond IsEq (FromSlot t) (Imm 1)) [Set d (Op BitXor a (Imm int not mask))] slow]
+          | SNot => [Set t (worded BitAnd a (Imm int tag mask)), If (Cond IsEq (FromSlot t) (Imm 1)) [Set d (worded BitXor a (Imm int not mask))] slow]
           | SAdd => slow
           | SSub => slow
           | SMul => slow
@@ -1328,18 +1328,18 @@ fn :: int pair [LStmt] ScalarOp LOperand LOperand Int Int => ([LStmt], Int)
         t = n + 1
         u = n + 2
         w = n + 3
-        both = [Set t (Op BitAnd a b), Set t (Op BitAnd (FromSlot t) (Imm 1))]
+        both = [Set t (worded BitAnd a b), Set t (worded BitAnd (FromSlot t) (Imm 1))]
         tagged = Cond IsEq (FromSlot t) (Imm 1)
-        untagged = [Set w (Op BitAnd a b), Set w (Op BitAnd (FromSlot w) (Imm 1)), Set w (Op Sub (FromSlot w) (Imm 1))]
+        untagged = [Set w (worded BitAnd a b), Set w (worded BitAnd (FromSlot w) (Imm 1)), Set w (worded Sub (FromSlot w) (Imm 1))]
         open = (both :: [If tagged (untagged words o a b n d) slow], n + 4)
         o ->
-          | SAdd => ([Set u (Op Sub b (Imm 1)), Set n (Op Add a (FromSlot u)), Set t (Op BitXor a (FromSlot n)), Set u (Op BitXor (FromSlot u) (FromSlot n)), Set t (Op BitAnd (FromSlot t) (FromSlot u))] :: untagged :: [Set t (Op BitOr (FromSlot t) (FromSlot w)), If (Cond IsLt (FromSlot t) (Imm 0)) slow [Set d (Plain (FromSlot n))]], n + 4)
-          | SSub => ([Set u (Op Sub b (Imm 1)), Set n (Op Sub a (FromSlot u)), Set t (Op BitXor a (FromSlot u)), Set u (Op BitXor a (FromSlot n)), Set t (Op BitAnd (FromSlot t) (FromSlot u))] :: untagged :: [Set t (Op BitOr (FromSlot t) (FromSlot w)), If (Cond IsLt (FromSlot t) (Imm 0)) slow [Set d (Plain (FromSlot n))]], n + 4)
-          | SMul => ([Set n (Op ShiftRightSigned a (Imm 1)), Set u (Op ShiftRightSigned b (Imm 1))] :: (halves out n t) :: (halves out u w) :: [Set t (Op BitOr (FromSlot t) (FromSlot w))] :: untagged :: [Set t (Op BitOr (FromSlot t) (FromSlot w)), If (Cond IsEq (FromSlot t) (Imm 0)) [Set u (Op Sub b (Imm 1)), Set n (Op Mul (FromSlot n) (FromSlot u)), Set d (Op Add (FromSlot n) (Imm 1))] slow], n + 4)
-          | SOrder k => (both :: [If tagged [Set n (Compared (order cond k) a b), Set n (Op ShiftLeft (FromSlot n) (Imm 2)), Set d (Op BitOr (FromSlot n) (Imm false word))] slow], n + 4)
-          | SAnd => (both :: [If tagged [Set d (Op BitAnd a b)] slow], n + 4)
-          | SOr => (both :: [If tagged [Set d (Op BitOr a b)] slow], n + 4)
-          | SXor => (both :: [If tagged [Set n (Op BitXor a b), Set d (Op BitOr (FromSlot n) (Imm int tag mask))] slow], n + 4)
+          | SAdd => ([Set u (worded Sub b (Imm 1)), Set n (worded Add a (FromSlot u)), Set t (worded BitXor a (FromSlot n)), Set u (worded BitXor (FromSlot u) (FromSlot n)), Set t (worded BitAnd (FromSlot t) (FromSlot u))] :: untagged :: [Set t (worded BitOr (FromSlot t) (FromSlot w)), If (Cond IsLt (FromSlot t) (Imm 0)) slow [Set d (Plain (FromSlot n))]], n + 4)
+          | SSub => ([Set u (worded Sub b (Imm 1)), Set n (worded Sub a (FromSlot u)), Set t (worded BitXor a (FromSlot u)), Set u (worded BitXor a (FromSlot n)), Set t (worded BitAnd (FromSlot t) (FromSlot u))] :: untagged :: [Set t (worded BitOr (FromSlot t) (FromSlot w)), If (Cond IsLt (FromSlot t) (Imm 0)) slow [Set d (Plain (FromSlot n))]], n + 4)
+          | SMul => ([Set n (worded ShiftRightSigned a (Imm 1)), Set u (worded ShiftRightSigned b (Imm 1))] :: (halves out n t) :: (halves out u w) :: [Set t (worded BitOr (FromSlot t) (FromSlot w))] :: untagged :: [Set t (worded BitOr (FromSlot t) (FromSlot w)), If (Cond IsEq (FromSlot t) (Imm 0)) [Set u (worded Sub b (Imm 1)), Set n (worded Mul (FromSlot n) (FromSlot u)), Set d (worded Add (FromSlot n) (Imm 1))] slow], n + 4)
+          | SOrder k => (both :: [If tagged [Set n (Compared (order cond k) a b), Set n (worded ShiftLeft (FromSlot n) (Imm 2)), Set d (worded BitOr (FromSlot n) (Imm false word))] slow], n + 4)
+          | SAnd => (both :: [If tagged [Set d (worded BitAnd a b)] slow], n + 4)
+          | SOr => (both :: [If tagged [Set d (worded BitOr a b)] slow], n + 4)
+          | SXor => (both :: [If tagged [Set n (worded BitXor a b), Set d (worded BitOr (FromSlot n) (Imm int tag mask))] slow], n + 4)
           | SNot => (slow, n + 4)
           | SDiv => open
           | SRem => open
@@ -1357,16 +1357,16 @@ fn :: untagged words ScalarOp LOperand LOperand Int Int => [LStmt]
       untagged words o a b n d =
         t = n + 1
         u = n + 2
-        [Set n (Op ShiftRightSigned a (Imm 1)), Set u (Op ShiftRightSigned b (Imm 1)), Set n (Scalar o (ElemWord 8 True) (FromSlot n) (FromSlot u))] :: (word boxed n t u d)
+        [Set n (worded ShiftRightSigned a (Imm 1)), Set u (worded ShiftRightSigned b (Imm 1)), Set n (Scalar o (ElemWord 8 True) (FromSlot n) (FromSlot u))] :: (word boxed n t u d)
 
 -- The raw `Int` of slot r as a value into d: tagged when it fits in 63 bits, else a number block.
 fn :: word boxed Int Int Int Int => [LStmt]
-      word boxed r t u d =  [Set t (Op ShiftLeft (FromSlot r) (Imm 1)), Set u (Op ShiftRightSigned (FromSlot t) (Imm 1)), If (Cond IsEq (FromSlot u) (FromSlot r)) [Set d (Op BitOr (FromSlot t) (Imm int tag mask))] [CallRt (entry number ElementValue) [Imm (element number (ElemWord 8 True)), FromSlot r] (Some d)]]
+      word boxed r t u d =  [Set t (worded ShiftLeft (FromSlot r) (Imm 1)), Set u (worded ShiftRightSigned (FromSlot t) (Imm 1)), If (Cond IsEq (FromSlot u) (FromSlot r)) [Set d (worded BitOr (FromSlot t) (Imm int tag mask))] [CallRt (entry number ElementValue) [Imm (element number (ElemWord 8 True)), FromSlot r] (Some d)]]
 
 -- Into slot t, 0 when the half in slot x is within 31 bits, else not 0: two halves within 31 bits
 -- have their product within the 63 bits of a word.
 fn :: halves out Int Int => [LStmt]
-      halves out x t =  [Set t (Op Add (FromSlot x) (Imm (word bit 31))), Set t (Op ShiftRight (FromSlot t) (Imm 32))]
+      halves out x t =  [Set t (worded Add (FromSlot x) (Imm (word bit 31))), Set t (worded ShiftRight (FromSlot t) (Imm 32))]
 
 -- On two counted values that are both Reals: the row on their bits, a new Real, or a truth value
 -- for a comparison; anything else takes the entry. A counted value may be a word (an `Int`, a truth
@@ -1382,12 +1382,12 @@ fn :: real words [LStmt] [LStmt] ScalarOp [LOperand] Int Int => ([LStmt], Int)
           marked = [Set u (Load (Fixed EveryValue) (LAddr b 0)), If (Cond IsEq (FromSlot u) (Imm real mark)) (bits :: freed :: (real made o t u n d)) slow]
           first = [Set t (Load (Fixed EveryValue) (LAddr a 0)), If (Cond IsEq (FromSlot t) (Imm real mark)) marked slow]
           blocks = [If (Cond IsNe a (Imm unit word)) [If (Cond IsNe b (Imm unit word)) first slow] slow]
-          ([Set t (Op BitOr a b), Set t (Op BitAnd (FromSlot t) (Imm heap pointer mask)), If (Cond IsEq (FromSlot t) (Imm 0)) blocks slow], n + 3)
+          ([Set t (worded BitOr a b), Set t (worded BitAnd (FromSlot t) (Imm heap pointer mask)), If (Cond IsEq (FromSlot t) (Imm 0)) blocks slow], n + 3)
         | otherwise => (slow, n + 3)
 
 fn :: real made ScalarOp Int Int Int Int => [LStmt]
       real made o t u n d =  o ->
-        | SOrder _ => [Set n (Scalar o ElemReal (FromSlot t) (FromSlot u)), Set n (Op ShiftLeft (FromSlot n) (Imm 2)), Set d (Op BitOr (FromSlot n) (Imm false word))]
+        | SOrder _ => [Set n (Scalar o ElemReal (FromSlot t) (FromSlot u)), Set n (worded ShiftLeft (FromSlot n) (Imm 2)), Set d (worded BitOr (FromSlot n) (Imm false word))]
         | SAdd => real boxed o t u n d
         | SSub => real boxed o t u n d
         | SMul => real boxed o t u n d
@@ -1411,17 +1411,17 @@ fn :: real boxed ScalarOp Int Int Int Int => [LStmt]
 -- On truth values (2 and 6): a comparison, `and`, `or`, `xor`, `not` of the words.
 fn :: bool words ScalarOp [LOperand] Int => [LStmt]
       bool words o ops d =  (o, ops) ->
-        | (SNot, (a:[])) => [Set d (Op BitXor a (Imm bool mask))]
+        | (SNot, (a:[])) => [Set d (worded BitXor a (Imm bool mask))]
         | (SNot, _) => [Fault "`not` of truth values is given {list len ops} operands"]
         | (_, (a:b:[])) => bool pair o a b d
         | otherwise => [Fault "an operation on two truth values is given {list len ops} operands"]
 
 fn :: bool pair ScalarOp LOperand LOperand Int => [LStmt]
       bool pair o a b d =  o ->
-        | SOrder k => [Set d (Compared (order cond k) a b), Set d (Op ShiftLeft (FromSlot d) (Imm 2)), Set d (Op BitOr (FromSlot d) (Imm false word))]
-        | SAnd => [Set d (Op BitAnd a b)]
-        | SOr => [Set d (Op BitOr a b)]
-        | SXor => [Set d (Op BitXor a b), Set d (Op BitOr (FromSlot d) (Imm false word))]
+        | SOrder k => [Set d (Compared (order cond k) a b), Set d (worded ShiftLeft (FromSlot d) (Imm 2)), Set d (worded BitOr (FromSlot d) (Imm false word))]
+        | SAnd => [Set d (worded BitAnd a b)]
+        | SOr => [Set d (worded BitOr a b)]
+        | SXor => [Set d (worded BitXor a b), Set d (worded BitOr (FromSlot d) (Imm false word))]
         | SNot => [Fault "`not` of truth values is given two operands"]
         | SAdd => [Fault "a row the table has not for truth values reached their words"]
         | SSub => [Fault "a row the table has not for truth values reached their words"]
@@ -1647,7 +1647,13 @@ fn :: names kept ([(MName, Int)], KeyMap Int [MName]) => [(MName, Int)]
 -- The walk: the point it is at, the span of each slot so far (its first and last point), for each
 -- repeat open around the point (the innermost first) the slots met in it with whether each was read
 -- there first (True) or set, and the repeats closed.
-type Spans = sn_point: Int, sn_span: KeyMap Int (Int, Int), sn_open: [KeyMap Int Bool], sn_closed: [Region]
+type Spans = sn_point: Int, sn_span: KeyMap Int (Int, Int), sn_open: [KeyMap Int Bool], sn_closed: [Region], sn_moves: [Move]
+
+-- A move `k = j` of one slot into another, at its point of the walk.
+type Move = mv_point: Int, mv_to: Int, mv_from: Int
+
+-- The spans once the moves are joined, and the slot whose number each joined slot takes.
+type Joined = jn_spans: KeyMap Int (Int, Int), jn_alias: KeyMap Int Int
 
 -- A repeat: its first and last points, and the slots met in it, each with whether it was read there
 -- before it was set.
@@ -1659,8 +1665,10 @@ type Paint = pa_slot: KeyMap Int Int, pa_kind: KeyMap Int Bool
 fn :: slots shared LFn => LFn
       slots shared f =
         params = int range 0 (lfn_params f) []
-        walked = stmts met (lfn_body f) (Spans 0 (params fold (acc k => key map put acc k (0, 0)) MapEmpty) [] [])
-        spans = (sn_closed walked) fold (acc r => region spanned acc r) (sn_span walked)
+        walked = stmts met (lfn_body f) (Spans 0 (params fold (acc k => key map put acc k (0, 0)) MapEmpty) [] [] [])
+        lived = (sn_closed walked) fold (acc r => region spanned acc r) (sn_span walked)
+        knit = (sn_moves walked) fold (acc m => move joined (lfn_params f) (lfn_ptrs f) acc m) (Joined lived MapEmpty)
+        spans = (key map pairs (jn_spans knit)) fold (acc ks => span unjoined (jn_alias knit) acc ks) MapEmpty
         first = params fold (acc k => Paint (key map put (pa_slot acc) k k) (key map put (pa_kind acc) k (key map has (lfn_ptrs f) k))) (Paint MapEmpty MapEmpty)
         others = (key map pairs spans) fold (acc ks => acc :: (spanned slot (lfn_params f) ks)) []
         order = sort by ints others (others map (k => span start spans k))
@@ -1669,7 +1677,39 @@ fn :: slots shared LFn => LFn
         paint = scan painted (lfn_ptrs f) spans order (Sweep ends (Spare [] [] (lfn_params f))) first
         size = (key map pairs (pa_kind paint)) fold (acc kb => slot count of acc kb) 0
         ptrs = (key map pairs (lfn_ptrs f)) fold (acc kb => ptr painted paint acc kb) MapEmpty
-        LFn (lfn_name f) (lfn_params f) size ptrs (slots renamed (lfn_body f) (k => key map get (pa_slot paint) k k))
+        LFn (lfn_name f) (lfn_params f) size ptrs (self moves dropped (slots renamed (lfn_body f) (k => key map get (pa_slot paint) (key map get (jn_alias knit) k k) k)))
+
+-- A move `k = j` at point p joins k to the slot j takes its number from, when the span of that slot
+-- ends at p and the span of k starts there, both of one kind (a word, an address) and neither a
+-- parameter: the two lives meet at p only, so one number holds both, its span from the start of the
+-- one to the end of the other, and the move is `s = s` (`self moves dropped`). The moves come in the
+-- order of their points, so a slot joined is joined before any move out of it: a chain of moves
+-- takes one number. Time: a lookup and a put for each move.
+fn :: move joined Int (KeyMap Int Bool) Joined Move => Joined
+      move joined n ptrs jn m =
+        r = key map get (jn_alias jn) (mv_from m) (mv_from m)
+        k = mv_to m
+        sp = jn_spans jn
+        | r >= n and k >= n and r != k and span end sp r == mv_point m and span start sp k == mv_point m and (key map has ptrs r) == (key map has ptrs k) => Joined (key map put sp r (span start sp r, span end sp k)) (key map put (jn_alias jn) k r)
+        | otherwise => jn
+
+-- The span of a slot not joined to another.
+fn :: span unjoined (KeyMap Int Int) (KeyMap Int (Int, Int)) (Int, (Int, Int)) => KeyMap Int (Int, Int)
+      span unjoined alias acc (k, sp) =
+        | key map has alias k => acc
+        | otherwise => key map put acc k sp
+
+-- A move of a slot into itself, left by the moves joined, is no statement.
+fn :: self moves dropped [LStmt] => [LStmt]
+      self moves dropped ss =  ss fold (acc s => acc :: (self move kept s)) []
+
+fn :: self move kept LStmt => [LStmt]
+      self move kept s =  s ->
+        | Set k (Plain (FromSlot j)) and k == j => []
+        | If c yes no => [If c (self moves dropped yes) (self moves dropped no)]
+        | Block l body => [Block l (self moves dropped body)]
+        | Repeat l body => [Repeat l (self moves dropped body)]
+        | otherwise => [s]
 
 -- A slot of the body that is no parameter.
 fn :: spanned slot Int (Int, (Int, Int)) => [Int]
@@ -1758,6 +1798,7 @@ fn :: stmts met [LStmt] Spans => Spans
 -- other; the body of a `Repeat` as a region.
 fn :: stmt met LStmt Spans => Spans
       stmt met s sn =  s ->
+        | Set k (Plain (FromSlot j)) => move noted (slot met (slots read sn [FromSlot j]) k False) k j
         | Set k e => slot met (slots read sn (expr reads e)) k False
         | Store a v => slots read sn [addr base a, v]
         | StoreElem _ a v => slots read sn [addr base a, v]
@@ -1787,6 +1828,10 @@ fn :: innermost met [KeyMap Int Bool] => KeyMap Int Bool
       innermost met regions =  regions ->
         | (m:_) => m
         | [] => MapEmpty
+
+-- A move, noted at its point for `move joined`.
+fn :: move noted Spans Int Int => Spans
+      move noted sn k j =  sn with sn_moves = (sn_moves sn) :: [Move (sn_point sn) k j]
 
 fn :: result met Spans (Maybe Int) [LOperand] => Spans
       result met sn (Some k) xs =  slot met (slots read sn xs) k False

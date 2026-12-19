@@ -1,6 +1,6 @@
 #!/bin/sh
 # @tests TS-COMP-006
-# aspect: context
+# aspect: context, errors
 # Every acceptance case, taken the way a project takes a library: everything but `main` goes
 # into a bundle in .stable/deps (`module :: caselib`), and `main` imports it. The program must
 # print what the case promises, as it does when all is in one file.
@@ -15,7 +15,10 @@
 # A case is taken when it promises an output and has no import, no module of its own, no
 # promised exit status and no libraries. A case whose only function is `main` is left out.
 # Every process has a bound of memory and of time. The work folder is in the cache folder of
-# the user and is removed at the end; the log of each failure stays in LOGS.
+# the user and is removed at the end; the log of each failure stays in LOGS, with the status of the
+# program and all it wrote, output and errors: a case passes when it prints what it promises and
+# ends with status 0 (a log with the output alone said nothing of a program stopped by the time
+# bound or by a signal, FINDINGS E481).
 set -u
 ulimit -v 6000000
 ridgunc=${RIDGUNC:-$PWD/bin/ridgunc}
@@ -71,14 +74,14 @@ for g in "$@"; do
       cp "$w/build.log" "$log"
       continue
     fi
-    (cd "$w" && timeout 30 ./prog > got 2>&1)
-    if cmp -s "$w/want" "$w/got"; then
+    (cd "$w" && timeout 30 ./prog > got 2>&1); st=$?
+    if cmp -s "$w/want" "$w/got" && [ "$st" -eq 0 ]; then
       passed=$((passed + 1))
     else
       failed=$((failed + 1))
-      echo "FAIL  $name: prints another text as a dependency"
+      echo "FAIL  $name: prints another text as a dependency, or ends with status $st (124: the 30 s ran out; over 128: a signal)"
       diff "$w/want" "$w/got" | head -8
-      { echo "--- want"; cat "$w/want"; echo "--- got"; cat "$w/got"; } > "$log"
+      { echo "--- status"; echo "$st"; echo "--- want"; cat "$w/want"; echo "--- got (output and errors)"; cat "$w/got"; } > "$log"
     fi
   done
 done

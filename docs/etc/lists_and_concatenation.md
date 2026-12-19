@@ -16,6 +16,7 @@ Several List objects can hold the same vector with different start indexes.
 | You write | The runtime does | Cost |
 |---|---|---|
 | `(x:rest)` in a pattern | `__rg_rt_list_tail` (`value.ll`): `rest` is a new List object on **the same vector**, start index + 1 | constant; nothing is copied |
+| `[] :: b`, `a :: []` | `rg_list_concat` (`binop.ll`): the other side itself, whatever its holders (the empty list is the identity of `::`); a walk that puts the parts of each node in front of the rest of its work, `(kids n) :: rest`, costs nothing for a leaf. Up to 2026-12-19 an empty side with a `b` of other holders was a new vector: such a walk cost the square of its length (FINDINGS E475) | constant; nothing is copied |
 | `acc :: [x]` | `rg_list_concat` (`binop.ll`): when `acc` and its vector have one holder and the vector has room after its end, `x` is written there | constant, amortised |
 | `[x] :: acc` | `rg_list_concat`: when `acc` and its vector have one holder and there is room **before** its start index, `x` is written there (`rg_can_prepend`) | constant, amortised |
 | `[x] :: rest` when `rest` has other holders and `x` is the item that sits just before `rest` in its vector (1 to 4 items) | `rg_is_put_back` (`binop.ll`, from 1.0.64): a new List object on **the same vector**, one step back | constant; nothing is copied |

@@ -57,6 +57,45 @@ type CondOp = IsEq | IsNe | IsLt | IsLe | IsGt | IsGe | IsBelow
 -- its table has (common/target, `scalar rows`); back/lir/expansion writes the others as words first.
 type LExpr = Plain LOperand | Op WordOp LOperand LOperand | Load Hold LAddr | Compared CondOp LOperand LOperand | LoadElem MElem LAddr | Scalar ScalarOp MElem LOperand LOperand | RecordHere
 
+-- An operation on two words, as every stage that writes L makes it: when both words are known, its
+-- value, computed by the build as the machine computes it (an `Int` of Ridgun is the same word: 64
+-- bits that wrap, `/` and `%` cut toward zero, `shl` and `shr` take the count modulo 64, `shr`
+-- logical); else the operation, done at run time. A quotient or a remainder by 0 or -1 has no value
+-- here (no generator meets one, the expansion tests the divisor first): it stays the operation.
+fn :: worded WordOp LOperand LOperand => LExpr
+      worded o (Imm a) (Imm b) =  (word value o a b) ->
+        | Some v => Plain (Imm v)
+        | Nothing => Op o (Imm a) (Imm b)
+      worded o a b =  Op o a b
+
+fn :: word value WordOp Int Int => Maybe Int
+      word value o a b =  o ->
+        | Add => Some (a + b)
+        | Sub => Some (a - b)
+        | Mul => Some (a * b)
+        | BitAnd => Some (a and b)
+        | BitOr => Some (a or b)
+        | BitXor => Some (a xor b)
+        | ShiftLeft => Some (a shl b)
+        | ShiftRight => Some (a shr b)
+        | ShiftRightSigned => Some (signed shift a (b and 63))
+        | Quot => divided a b True
+        | Rem => divided a b False
+
+-- A shift to the right that copies the sign: of a negative word, the complement of the shift of its
+-- complement.
+fn :: signed shift Int Int => Int
+      signed shift a k =
+        | a >= 0 => a shr k
+        | otherwise => (0 - 1) - (((0 - 1) - a) shr k)
+
+-- The quotient (True) or the remainder (False) of a divisor that is neither 0 nor -1.
+fn :: divided Int Int Bool => Maybe Int
+      divided a b quotient =
+        | b == 0 or b == 0 - 1 => Nothing
+        | quotient => Some (a / b)
+        | otherwise => Some (a % b)
+
 -- What an `If` tests: a comparison of two words.
 type LCond = Cond CondOp LOperand LOperand
 

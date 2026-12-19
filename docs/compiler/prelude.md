@@ -132,7 +132,10 @@ The prelude every program has (`src/main/ridgun/prelude/prelude.ridgun`): the ty
 | `pra went on` | 687 | After a message: a free drain takes the next; the drain of an asker hands the rest on. |
 | `pra handed` | 692 | The drain of an asker ends: quiet when none waits, else the rest offered. |
 | `pra offered` | 697 | The count back with no thread in work, and a free drain offered to another thread. |
-| `pra stepped` | 702 | The new state back, then the reply given. |
+| `pra stepped` | 0 | The reply copied when someone takes it, then `pra answered`. |
+| `pra answered` | 0 | The new state back, then the reply given. The state and the mail move through the channels of the agent with no copy; the reply leaves it and was copied before the state went back, so the next step, on any thread, writes into no part the reply holds (ADR-0041 decision 5). |
+| `pra reply copied` | 0 | The reply copied in its mutable parts (`pra crossed`) when someone takes it; a reply nobody takes is not copied. |
+| `pra reply wanted` | 0 | Whether someone takes the reply to a message: who asked, or the replies of an agent that answers. |
 | `pra restated` | 708 | The new state back into its channel; a stopped agent lets it go. |
 | `pra kept state` | 713 | The new state into its channel while the agent is alive; else let go. |
 | `pra replied` | 719 | The reply goes to who asked; the reply to a send goes to the replies of an agent that answers. |
@@ -146,7 +149,8 @@ The prelude every program has (`src/main/ridgun/prelude/prelude.ridgun`): the ty
 | `pra in step` | 762 | Whether the step of the agent is in work on this thread. |
 | `pra state` | 768 | The state once every message sent has been handled; read in its own step, the program stops. |
 | `pra quiet state` | 773 | The agent settled, then its state copied out. |
-| `pra copied` | 778 | The state put back into its channel, and given. |
+| `pra copied` | 0 | The state given to the caller of `agent state`: a copy in its mutable parts, made before the state goes back (ADR-0041 decision 5). |
+| `pra outward` | 0 | The state put back into its channel, and the copy given. |
 | `pra alive` | 783 | Whether the agent takes messages. |
 | `pra dropped` | 786 | How many messages the agent dropped. |
 | `pra counted` | 790 | The count of an agent as it is now. |

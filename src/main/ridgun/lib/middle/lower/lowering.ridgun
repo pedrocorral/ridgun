@@ -550,12 +550,14 @@ fn :: row of call LEnv Sym => Maybe Int
         | Nothing => Nothing
 
 -- ── What crosses to another agent (ADR-0041) ──
--- The operands a row sends to another agent by value are copied before the call, and the value of a
--- row that comes from another agent after it, each in its mutable parts as its type says: nothing,
--- its numeric tensors, or its tensors and every list (`crossing way`). The copy is one call of the
--- runtime (`value_copied`); a type that holds nothing to copy makes no code.
+-- The operands a row sends to another agent by value are copied before the call of the program, in
+-- their mutable parts as their type says: nothing, the numeric tensors, or the tensors and every list
+-- (`crossing way`). The copy is one call of the runtime (`value_copied`); a type that holds nothing
+-- to copy makes no code. In the runtime library nothing is copied at a call (`lowers library`); a
+-- value that leaves an agent is copied where the library says (`pra crossed`, `copied rhs`).
 fn :: crossed TExpr [MAtom] LEnv ([MAtom] LEnv => MBody) => MBody
       crossed e xs env rest =  (tx_is e) ->
+        | TECall _ _ _ and lowers library env => rest xs env
         | TECall s _ args => (does_message (row does env s)) ->
           | SentNone => rest xs env
           | sent and list len args == list len xs => copied in (tx_id e) sent (with places (zipped args xs)) [] env rest
@@ -578,6 +580,18 @@ fn :: crossing way LEnv Type => Int
         | holds part (words_wide ws) (x => wide part (words_elems ws) x) t => copy tensors bit + copy lists bit
         | holds part (words_tensors ws) (x => numbers tensor (words_elems ws) x) t => copy tensors bit
         | otherwise => 0
+
+-- Whether the function lowered is of the runtime library. The protocol of agents is written there
+-- once, over the channels of the runtime (06, Agents): the state of an agent goes through its own
+-- channel at every step, the mail and the reply through the channels of the agent. Those are moves,
+-- not crossings: what enters an agent is copied at the call of the program (`send … to`, `ask`, the
+-- agent made), by its type there, where it is known (ADR-0041 decision 1, and its option 2: no copy
+-- of the state at every step); what leaves one is copied where the library says (`pra crossed`). In
+-- the library the type is a parameter, which would copy every list of the value at every move.
+fn :: lowers library LEnv => Bool
+      lowers library env =  (decl at (le_rows env) (tfn_sym (le_fn env)), decl keyed (le_rows env) (module key (ModNamed prelude module))) ->
+        | (Some d, Some m) => (decl_module d) == m
+        | otherwise => False
 
 -- A tensor of numbers: its elements lie as words of the machine.
 fn :: numbers tensor [(Type, MElem)] Type => Bool
@@ -856,7 +870,6 @@ fn :: delivered Goes TExpr [MAtom] LEnv => MBody
       delivered k e xs env =  (tx_is e, xs) ->
         | (TEApply f _, (g:args)) => applied in parts k e (tx_ty f) g args 1 env
         | (TECall _ _ _, _) and map on threads env e => Let (OfStep (tx_id e) 1) Counted (library made env parallel list map (f => Closure (OfSym f) [])) (deliver k (rhs of env e xs) e env)
-        | (TECall s _ _, _) and does_answers (row does env s) and crossing way env (tx_ty e) > 0 => Let (OfStep (tx_id e) 0) (held as (le_words env) (tx_ty e)) (rhs of env e xs) (deliver k (Call (Entry (own number ValueCopied)) [Var (OfStep (tx_id e) 0), Num (crossing way env (tx_ty e))]) e env)
         | otherwise => deliver k (rhs of env e xs) e env
 
 fn :: applied in parts Goes TExpr Type MAtom [MAtom] Int LEnv => MBody
@@ -1816,11 +1829,21 @@ fn :: call rhs LEnv [Type] Type Sym [MAtom] => MRhs
             | ((t:_), (a:_)) => field read env t s a
             | otherwise => Unlowered "a field is called with no record"
           | (_, BodyRow k) and row makes tensor k => TensorMade (element of type env res) MadeOfList atoms
+          | (_, BodyRow k) and row copies k => copied rhs env res atoms
           | (_, BodyRow k) => row carried env ts k (decl_written d) atoms
           | (_, BodyMap k _) => row carried env ts k (decl_written d) atoms
           | (_, BodySource) and gives fewer env s (list len atoms) => Closure (OfSym s) atoms
           | (_, BodySource) => Call (Declared (OfSym s)) atoms
         | Nothing => Call (Declared (OfSym s)) atoms
+
+-- The one operand of a row that copies (`ByCopy`), copied in its mutable parts by the type the call
+-- gives (ADR-0041 point 3) through the call of the runtime the compiler makes (`value_copied`); the
+-- operand itself when the type holds nothing to copy.
+fn :: copied rhs LEnv Type [MAtom] => MRhs
+      copied rhs env t atoms =  (atoms, crossing way env t) ->
+        | ((a:[]), w) and w > 0 => Call (Entry (own number ValueCopied)) [a, Num w]
+        | ((a:[]), _) => Use a
+        | otherwise => Unlowered "a copy of a value that leaves an agent is lowered with {list len atoms} atoms"
 
 -- Row k: the call of the runtime library that carries it and fits the operands (a map of a list on
 -- threads, 16 R15), else the row as an operation.

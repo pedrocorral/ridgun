@@ -42,7 +42,7 @@ Not chosen: a description of values in each back end (the fault of ADR-0032); a 
 | `numbering of` | layout.ridgun | 248 | — |
 | `slots numbered` | layout.ridgun | 251 | — |
 | `slots count` | layout.ridgun | 254 | — |
-| `slot row` | layout.ridgun | 257 | — |
+| `slot row` | layout.ridgun | 63 | — |
 | `slot at` | layout.ridgun | 261 | The slot of a place, if the function gave it one; a place with none is a word layout could not lay (`Unlaid`), which the verifier of L refuses. |
 | `join of` | layout.ridgun | 264 | The number of a join and the slots of its parameters, if the function numbered it; a jump to a join it did not number is a fault at the jump. |
 | `join label` | layout.ridgun | 269 | — |
@@ -140,35 +140,41 @@ Not chosen: a description of values in each back end (the fault of ADR-0032); a 
 | `names kept` | layout.ridgun | 1627 | — |
 | type `Spans` | layout.ridgun | 1583 | The walk: the point it is at, the span of each slot so far (its first and last point), for each repeat open around the point (the innermost first) the slots met in it with whether each was read there first (True) or set, and the repeats closed. |
 | type `Region` | layout.ridgun | 1587 | A repeat: its first and last points, and the slots met in it, each with whether it was read there before it was set. |
-| `Paint` | layout.ridgun | 1643 | The number each slot takes, and the kind of each number (True: an address). |
-| `slots shared` | layout.ridgun | 1659 | — |
-| `spanned slot` | layout.ridgun | 1675 | A slot of the body that is no parameter. |
-| `span start` | layout.ridgun | 1680 | — |
-| `span end` | layout.ridgun | 1684 | — |
-| `ptr painted` | layout.ridgun | 1689 | A slot that holds an address marks the number it took; a slot no statement names took none. |
+| type `Move` | layout.ridgun | 0 | A move `k = j` of one slot into another, at its point of the walk. |
+| type `Joined` | layout.ridgun | 0 | The spans once the moves are joined, and the slot whose number each joined slot takes. |
+| `Paint` | layout.ridgun | 1663 | The number each slot takes, and the kind of each number (True: an address). |
+| `slots shared` | layout.ridgun | 1665 | — |
+| `spanned slot` | layout.ridgun | 1715 | A slot of the body that is no parameter. |
+| `span start` | layout.ridgun | 1720 | — |
+| `span end` | layout.ridgun | 1724 | — |
+| `ptr painted` | layout.ridgun | 1729 | A slot that holds an address marks the number it took; a slot no statement names took none. |
+| `move joined` | layout.ridgun | 1688 | A move `k = j` at point p joins k to the slot j takes its number from, when the span of that slot ends at p and the span of k starts there, both of one kind and neither a parameter: the two lives meet at p only, so one number holds both, and the move is `s = s`, dropped. In the order of the points, so a chain of moves takes one number. Why: a value given at its last use (the given place of an Unpack, 16 R4) is a move of the place into the given name; painted apart, the two took two numbers and a move (FINDINGS E481, the laid words of `small fielded`). Why here and not in M: a move is a word of L, and any stage may write one; the rule of the spans covers every move. |
+| `span unjoined` | layout.ridgun | 1697 | The span of a slot not joined to another. |
+| `self moves dropped`, `self move kept` | layout.ridgun | 1703 | A move of a slot into itself, left by the moves joined, is no statement; the bodies of an `If`, a `Block` and a `Repeat` likewise. |
 | type `Spare` | layout.ridgun | 1628 | The numbers given back, of each kind (words, addresses), and the next new number. |
 | type `Sweep` | layout.ridgun | 1631 | The slots not yet past, in the order their spans end, and the numbers free. |
 | type `Granted` | layout.ridgun | 1634 | A number taken and the numbers free after it. |
-| `slot of span` | layout.ridgun | 1703 | — |
-| `scan painted` | layout.ridgun | 1711 | The slots in the order their spans start. Before each, the slots whose spans ended before its start give their numbers back; it takes a number given back of its own kind, else a new one. Any number free there is right, and taken in this order the numbers are as many as the spans open at once (intervals coloured in the order they start): time n log n for the two sorts and the maps, memory one span and one number for each slot. |
-| `given back` | layout.ridgun | 1722 | The slots whose spans end before point lo give their numbers back. Each began before lo, so it took its number already. |
-| `number freed` | layout.ridgun | 1727 | — |
-| `number taken` | layout.ridgun | 1733 | A number of the kind asked: one given back, else a new one. |
-| `kind free` | layout.ridgun | 1738 | — |
-| `kind left` | layout.ridgun | 1743 | — |
-| `slot count of` | layout.ridgun | 1748 | — |
-| `stmts met` | layout.ridgun | 1754 | The statements in their order, each one point further. |
-| `stmt met` | layout.ridgun | 1759 | One statement: the slots it reads, then the slot it sets; the branches of an `If` one after the other; the body of a `Repeat` as a region. |
-| `repeat met` | layout.ridgun | 1780 | The body of a repeat, with a region of its own open around it, from the point of the repeat to the last point of its body. |
-| `innermost met` | layout.ridgun | 1786 | The slots met in the innermost open region. |
-| `result met` | layout.ridgun | 1791 | — |
-| `slots read` | layout.ridgun | 1795 | — |
-| `operand met` | layout.ridgun | 1798 | — |
-| `slot met` | layout.ridgun | 1806 | Slot k met at the point of the walk, read (True) or set: its span takes the point, and each open region where it was not met yet marks how it was met first. |
-| `first met` | layout.ridgun | 1809 | — |
-| `region spanned` | layout.ridgun | 1816 | A region closed: each slot live at its start, met before it or read in it before it is set, lives through all of it. |
-| `head live` | layout.ridgun | 1819 | — |
-| `widened` | layout.ridgun | 1824 | — |
+| `slot of span` | layout.ridgun | 1743 | — |
+| `scan painted` | layout.ridgun | 1751 | The slots in the order their spans start. Before each, the slots whose spans ended before its start give their numbers back; it takes a number given back of its own kind, else a new one. Any number free there is right, and taken in this order the numbers are as many as the spans open at once (intervals coloured in the order they start): time n log n for the two sorts and the maps, memory one span and one number for each slot. |
+| `given back` | layout.ridgun | 1762 | The slots whose spans end before point lo give their numbers back. Each began before lo, so it took its number already. |
+| `number freed` | layout.ridgun | 1767 | — |
+| `number taken` | layout.ridgun | 1773 | A number of the kind asked: one given back, else a new one. |
+| `kind free` | layout.ridgun | 1778 | — |
+| `kind left` | layout.ridgun | 1783 | — |
+| `slot count of` | layout.ridgun | 1788 | — |
+| `stmts met` | layout.ridgun | 1794 | The statements in their order, each one point further. |
+| `move noted` | layout.ridgun | 1833 | A move, noted at its point for `move joined`. |
+| `stmt met` | layout.ridgun | 1799 | One statement: the slots it reads, then the slot it sets; the branches of an `If` one after the other; the body of a `Repeat` as a region. |
+| `repeat met` | layout.ridgun | 1821 | The body of a repeat, with a region of its own open around it, from the point of the repeat to the last point of its body. |
+| `innermost met` | layout.ridgun | 1827 | The slots met in the innermost open region. |
+| `result met` | layout.ridgun | 1836 | — |
+| `slots read` | layout.ridgun | 1840 | — |
+| `operand met` | layout.ridgun | 1843 | — |
+| `slot met` | layout.ridgun | 1851 | Slot k met at the point of the walk, read (True) or set: its span takes the point, and each open region where it was not met yet marks how it was met first. |
+| `first met` | layout.ridgun | 1854 | — |
+| `region spanned` | layout.ridgun | 1861 | A region closed: each slot live at its start, met before it or read in it before it is set, lives through all of it. |
+| `head live` | layout.ridgun | 1864 | — |
+| `widened` | layout.ridgun | 1869 | — |
 | `lifted of` | layout.ridgun | 114 | — |
 | `left of` | layout.ridgun | 117 | — |
 
@@ -180,7 +186,7 @@ Not chosen: a description of values in each back end (the fault of ADR-0032); a 
 
 | Function or type | File | Line | What it does |
 |---|---|---|---|
-| `Nest` | layout.ridgun | 784 | The plan of the slots of a loop, from the first it may take: the sizes of the axes, their indices, the index of the element in the space, the count of the elements, four for words between two operations, then for each step its value, the address of its tensor and the count of that tensor, six for each output (its value, where it writes, the count of the tensor written, the tensor made apart, the first element of the tensor written, whether it is made apart), one for the word of each number, and the slots its labels are numbered by, after the labels of the joins. |
+| `Nest` | layout.ridgun | 787 | The plan of the slots of a loop, from the first it may take: the sizes of the axes, their indices, the index of the element in the space, the count of the elements, four for words between two operations, then for each step its value, the address of its tensor and the count of that tensor, six for each output (its value, where it writes, the count of the tensor written, the tensor made apart, the first element of the tensor written, whether it is made apart), one for the word of each number, and the slots its labels are numbered by, after the labels of the joins. |
 | `loop words` | layout.ridgun | 789 | — |
 | `nest planned` | layout.ridgun | 800 | — |
 | `nest axes` | layout.ridgun | 803 | — |

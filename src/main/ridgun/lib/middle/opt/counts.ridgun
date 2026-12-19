@@ -1059,8 +1059,9 @@ fn :: own function MProgram Modes (Sym => Int) MFn => MFn
 -- ── Parts given up at once (16 R4) ──
 -- A value with a holder of its own whose parts the run reads gives every counted part up in one
 -- `Unpack`, right after the last statement of the run that reads it or a value made holding it (a
--- function value, a value made of it): the parts are read again there, each into a place of its
--- own (`Unpacked`), and every later read of a part reads that place. The parts are then values
+-- function value, a value made of it): each part takes there a place of its own (`Unpacked`) that
+-- holds the word of its first read, not read again (a part of a value that lives cannot change, 16
+-- R9), and every later read of a part reads that place. The parts are then values
 -- like any other, and the one rule of this stage (`counted body`) places their holders: a part
 -- taken once is moved, a part taken twice gets one more, a part read after it was taken keeps its
 -- holder to its last read, a part read by nothing is let go at once. Before the `Unpack` the parts
@@ -1273,8 +1274,8 @@ fn :: last of (KeyMap Int [(MPlace, LastRead)]) MPlace => [LastRead]
         | Nothing => []
 
 -- One statement of the run, its reads of parts given up before it renamed; then, for each value
--- that gives parts up after it, each of those parts read again into a place of its own and the
--- `Unpack`.
+-- that gives parts up after it, each of those parts in a place of its own holding the word of its
+-- first read, and the `Unpack`.
 fn :: given let (KeyMap Int [(MPlace, [PartRead])]) (KeyMap Int [(MPlace, [Int])]) Giving (Int, RunLet) => Giving
       given let table points g (i, l) =
         here = RunLet (rl_place l) (rl_type l) (rhs mapped (rl_rhs l) (a => atom named (gv_names g) a))
@@ -1284,7 +1285,7 @@ fn :: value given (KeyMap Int [(MPlace, [PartRead])]) Giving (MPlace, [Int]) => 
       value given table g (x, held) =
         chosen = (reads at table x) filter (r => prd_counted r and list contains held (prd_part r))
         firsts = first reads chosen
-        again = firsts map (r => RunLet (Unpacked (prd_place r)) (rl_type (prd_let r)) (rhs mapped (rl_rhs (prd_let r)) (a => atom named (gv_names g) a)))
+        again = firsts map (r => RunLet (Unpacked (prd_place r)) (rl_type (prd_let r)) (Use (atom named (gv_names g) (Var (prd_place r)))))
         whole = atom named (gv_names g) (Var x)
         unpack = (firsts) ->
           | (r:_) => (block read (prd_let r)) ->

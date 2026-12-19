@@ -128,22 +128,22 @@ fn :: row written ScalarOp MElem Int LOperand LOperand Int Taken => ([LStmt], Ta
           | ElemReal => ([Fault "the generator has no instruction for {scalar op text o} of Reals"], tk)
           | ElemCounted => ([Fault "an operation of the table of scalar operations on counted values"], tk)
           | ElemWord _ _ => o ->
-            | SAdd => used (fitted el t [Set t (Op Add a b)] d) 1 tk
-            | SSub => used (fitted el t [Set t (Op Sub a b)] d) 1 tk
-            | SMul => used (fitted el t [Set t (Op Mul a b)] d) 1 tk
-            | SAnd => used (fitted el t [Set t (Op BitAnd a b)] d) 1 tk
-            | SOr => used (fitted el t [Set t (Op BitOr a b)] d) 1 tk
-            | SXor => used (fitted el t [Set t (Op BitXor a b)] d) 1 tk
-            | SNot => used (fitted el t [Set t (Op BitXor a (Imm (-1)))] d) 1 tk
-            | SShl => used (fitted el t [Set t (Op BitAnd b (Imm (w - 1))), Set t (Op ShiftLeft a (FromSlot t))] d) 1 tk
-            | SShr => used (fitted el t ((unsigned bits w a (t + 1)) :: [Set t (Op BitAnd b (Imm (w - 1))), Set t (Op ShiftRight (FromSlot (t + 1)) (FromSlot t))]) d) 2 tk
+            | SAdd => used (fitted el t [Set t (worded Add a b)] d) 1 tk
+            | SSub => used (fitted el t [Set t (worded Sub a b)] d) 1 tk
+            | SMul => used (fitted el t [Set t (worded Mul a b)] d) 1 tk
+            | SAnd => used (fitted el t [Set t (worded BitAnd a b)] d) 1 tk
+            | SOr => used (fitted el t [Set t (worded BitOr a b)] d) 1 tk
+            | SXor => used (fitted el t [Set t (worded BitXor a b)] d) 1 tk
+            | SNot => used (fitted el t [Set t (worded BitXor a (Imm (-1)))] d) 1 tk
+            | SShl => used (fitted el t [Set t (worded BitAnd b (Imm (w - 1))), Set t (worded ShiftLeft a (FromSlot t))] d) 1 tk
+            | SShr => used (fitted el t ((unsigned bits w a (t + 1)) :: [Set t (worded BitAnd b (Imm (w - 1))), Set t (worded ShiftRight (FromSlot (t + 1)) (FromSlot t))]) d) 2 tk
             | SRotl => used (fitted el t (rotated w ShiftLeft ShiftRight a b t) d) 4 tk
             | SRotr => used (fitted el t (rotated w ShiftRight ShiftLeft a b t) d) 4 tk
             | SMulHi => used (fitted el t (high product w a b t) d) 9 tk
             | SClMul => carryless el d a b t tk False
             | SClMulHi => carryless el d a b t tk True
-            | SDiv => used (fitted el t [If (Cond IsEq b (Imm 0)) [Set t (Plain (Imm 0))] [If (Cond IsEq b (Imm (-1))) [Set t (Op Sub (Imm 0) a)] [Set t (Op Quot a b)]]] d) 1 tk
-            | SRem => used (fitted el t [If (Cond IsEq b (Imm 0)) [Set t (Plain (Imm 0))] [If (Cond IsEq b (Imm (-1))) [Set t (Plain (Imm 0))] [Set t (Op Rem a b)]]] d) 1 tk
+            | SDiv => used (fitted el t [If (Cond IsEq b (Imm 0)) [Set t (Plain (Imm 0))] [If (Cond IsEq b (Imm (-1))) [Set t (worded Sub (Imm 0) a)] [Set t (worded Quot a b)]]] d) 1 tk
+            | SRem => used (fitted el t [If (Cond IsEq b (Imm 0)) [Set t (Plain (Imm 0))] [If (Cond IsEq b (Imm (-1))) [Set t (Plain (Imm 0))] [Set t (worded Rem a b)]]] d) 1 tk
             | SOrder k => ([Set d (Compared (order cond k) a b)], tk)
 
 -- The statements of an expansion that used n slots.
@@ -168,8 +168,8 @@ fn :: fitted MElem Int [LStmt] Int => [LStmt]
 fn :: cut words MElem LOperand Int => [LStmt]
       cut words el x d =  el ->
         | ElemWord n _ and n >= 8 => [Set d (Plain x)]
-        | ElemWord n False => [Set d (Op BitAnd x (Imm (width mask (8 * n))))]
-        | ElemWord n True => [Set d (Op ShiftLeft x (Imm (64 - 8 * n))), Set d (Op ShiftRightSigned (FromSlot d) (Imm (64 - 8 * n)))]
+        | ElemWord n False => [Set d (worded BitAnd x (Imm (width mask (8 * n))))]
+        | ElemWord n True => [Set d (worded ShiftLeft x (Imm (64 - 8 * n))), Set d (worded ShiftRightSigned (FromSlot d) (Imm (64 - 8 * n)))]
         | ElemReal => [Set d (Plain x)]
         | ElemCounted => [Set d (Plain x)]
 
@@ -177,7 +177,7 @@ fn :: cut words MElem LOperand Int => [LStmt]
 fn :: unsigned bits Int LOperand Int => [LStmt]
       unsigned bits w x u =
         | w >= 64 => [Set u (Plain x)]
-        | otherwise => [Set u (Op BitAnd x (Imm (width mask w)))]
+        | otherwise => [Set u (worded BitAnd x (Imm (width mask w)))]
 
 -- A rotation at width w into slot t: the bits shifted one way, or those shifted out the other way.
 -- The slots: t the result, t+1 the bits, t+2 the count, t+3 the count the other way.
@@ -186,13 +186,13 @@ fn :: rotated Int WordOp WordOp LOperand LOperand Int => [LStmt]
         lying = t + 1
         count = t + 2
         other = t + 3
-        (unsigned bits w a lying) :: [Set count (Op BitAnd b (Imm (w - 1))), Set t (Op there (FromSlot lying) (FromSlot count)), Set other (Op Sub (Imm w) (FromSlot count)), Set other (Op BitAnd (FromSlot other) (Imm (w - 1))), Set other (Op back (FromSlot lying) (FromSlot other)), Set t (Op BitOr (FromSlot t) (FromSlot other))]
+        (unsigned bits w a lying) :: [Set count (worded BitAnd b (Imm (w - 1))), Set t (worded there (FromSlot lying) (FromSlot count)), Set other (worded Sub (Imm w) (FromSlot count)), Set other (worded BitAnd (FromSlot other) (Imm (w - 1))), Set other (worded back (FromSlot lying) (FromSlot other)), Set t (worded BitOr (FromSlot t) (FromSlot other))]
 
 -- The high half of the unsigned product at width w into slot t: below 64 bits the product of the
 -- two fits in a word; at 64, from the halves of 32 bits (four products and their carries).
 fn :: high product Int LOperand LOperand Int => [LStmt]
       high product w a b t =
-        | w < 64 => (unsigned bits w a (t + 1)) :: (unsigned bits w b (t + 2)) :: [Set t (Op Mul (FromSlot (t + 1)) (FromSlot (t + 2))), Set t (Op ShiftRight (FromSlot t) (Imm w))]
+        | w < 64 => (unsigned bits w a (t + 1)) :: (unsigned bits w b (t + 2)) :: [Set t (worded Mul (FromSlot (t + 1)) (FromSlot (t + 2))), Set t (worded ShiftRight (FromSlot t) (Imm w))]
         | otherwise => halves product a b t
 
 fn :: halves product LOperand LOperand Int => [LStmt]
@@ -206,7 +206,7 @@ fn :: halves product LOperand LOperand Int => [LStmt]
         lh = t + 6
         hl = t + 7
         mid = t + 8
-        [Set al (Op BitAnd a (Imm low)), Set ah (Op ShiftRight a (Imm 32)), Set bl (Op BitAnd b (Imm low)), Set bh (Op ShiftRight b (Imm 32)), Set ll (Op Mul (FromSlot al) (FromSlot bl)), Set lh (Op Mul (FromSlot al) (FromSlot bh)), Set hl (Op Mul (FromSlot ah) (FromSlot bl)), Set t (Op Mul (FromSlot ah) (FromSlot bh)), Set mid (Op ShiftRight (FromSlot ll) (Imm 32)), Set ll (Op BitAnd (FromSlot lh) (Imm low)), Set mid (Op Add (FromSlot mid) (FromSlot ll)), Set ll (Op BitAnd (FromSlot hl) (Imm low)), Set mid (Op Add (FromSlot mid) (FromSlot ll)), Set lh (Op ShiftRight (FromSlot lh) (Imm 32)), Set t (Op Add (FromSlot t) (FromSlot lh)), Set hl (Op ShiftRight (FromSlot hl) (Imm 32)), Set t (Op Add (FromSlot t) (FromSlot hl)), Set mid (Op ShiftRight (FromSlot mid) (Imm 32)), Set t (Op Add (FromSlot t) (FromSlot mid))]
+        [Set al (worded BitAnd a (Imm low)), Set ah (worded ShiftRight a (Imm 32)), Set bl (worded BitAnd b (Imm low)), Set bh (worded ShiftRight b (Imm 32)), Set ll (worded Mul (FromSlot al) (FromSlot bl)), Set lh (worded Mul (FromSlot al) (FromSlot bh)), Set hl (worded Mul (FromSlot ah) (FromSlot bl)), Set t (worded Mul (FromSlot ah) (FromSlot bh)), Set mid (worded ShiftRight (FromSlot ll) (Imm 32)), Set ll (worded BitAnd (FromSlot lh) (Imm low)), Set mid (worded Add (FromSlot mid) (FromSlot ll)), Set ll (worded BitAnd (FromSlot hl) (Imm low)), Set mid (worded Add (FromSlot mid) (FromSlot ll)), Set lh (worded ShiftRight (FromSlot lh) (Imm 32)), Set t (worded Add (FromSlot t) (FromSlot lh)), Set hl (worded ShiftRight (FromSlot hl) (Imm 32)), Set t (worded Add (FromSlot t) (FromSlot hl)), Set mid (worded ShiftRight (FromSlot mid) (Imm 32)), Set t (worded Add (FromSlot t) (FromSlot mid))]
 
 -- The product with no carries at the width, one bit of b at a time: each set bit i adds a shifted
 -- by i to the low half and the bits that pass the width to the high half. The slots: t the low
@@ -221,8 +221,8 @@ fn :: carryless MElem Int LOperand LOperand Int Taken Bool => ([LStmt], Taken)
         x = t + 5
         out = LLabel (tk_label tk)
         round = LLabel ((tk_label tk) + 1)
-        added = [Set x (Op ShiftLeft (FromSlot ua) (FromSlot i)), Set t (Op BitXor (FromSlot t) (FromSlot x)), If (Cond IsNe (FromSlot i) (Imm 0)) [Set x (Op Sub (Imm w) (FromSlot i)), Set x (Op ShiftRight (FromSlot ua) (FromSlot x)), Set hi (Op BitXor (FromSlot hi) (FromSlot x))] []]
-        body = [If (Cond IsGe (FromSlot i) (Imm w)) [Leave out] [], Set x (Op ShiftRight (FromSlot ub) (FromSlot i)), Set x (Op BitAnd (FromSlot x) (Imm 1)), If (Cond IsNe (FromSlot x) (Imm 0)) added [], Set i (Op Add (FromSlot i) (Imm 1)), Again round]
+        added = [Set x (worded ShiftLeft (FromSlot ua) (FromSlot i)), Set t (worded BitXor (FromSlot t) (FromSlot x)), If (Cond IsNe (FromSlot i) (Imm 0)) [Set x (worded Sub (Imm w) (FromSlot i)), Set x (worded ShiftRight (FromSlot ua) (FromSlot x)), Set hi (worded BitXor (FromSlot hi) (FromSlot x))] []]
+        body = [If (Cond IsGe (FromSlot i) (Imm w)) [Leave out] [], Set x (worded ShiftRight (FromSlot ub) (FromSlot i)), Set x (worded BitAnd (FromSlot x) (Imm 1)), If (Cond IsNe (FromSlot x) (Imm 0)) added [], Set i (worded Add (FromSlot i) (Imm 1)), Again round]
         start = (unsigned bits w a ua) :: (unsigned bits w b ub) :: [Set t (Plain (Imm 0)), Set hi (Plain (Imm 0)), Set i (Plain (Imm 0)), Block out [Repeat round body]]
         kept = carry half high t hi
         (start :: (cut words el (FromSlot kept) d), Taken (larger of (tk_slots tk) 6) ((tk_label tk) + 2))

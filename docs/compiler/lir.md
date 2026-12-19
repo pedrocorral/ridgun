@@ -16,77 +16,81 @@ Source: `src/main/ridgun/lib/back/lir/lir.ridgun` (module `lir`) and `src/main/r
 | `Hold` | lir.ridgun | 40 | Whether a word read cannot change while the value it lies in lives (16 R9: a header, a length, a part that is not `mut`), and where it lies (`Lying`: in every value the address can hold, or only where a test chose its constructor), or may change. `read once` reads where it lies (A140). |
 | `WordOp` | lir.ridgun | 46 | The operations on words: 64 bits, two's complement, wrapping; a shift takes the low six bits of its count. `Quot` and `Rem`: the quotient and the remainder of a division cut toward zero, of a divisor that is neither 0 nor -1 (the expansion of `/` and `%`, back/lir/expansion, tests both first, so no generator meets them). |
 | `CondOp` | lir.ridgun | 49 | The comparisons of two words: signed, and `IsBelow` unsigned. |
-| `LExpr` | lir.ridgun | 57 | What a `Set` gives its slot: an operand, an operation, a word read, a comparison (1 or 0), an element of a tensor read, an operation of the table of scalar operations at an element kind. An element is a word: a whole number of the kind extended to 64 bits (with zeros, or with its sign when the kind has one), the bits of a `Real`. `Scalar` reads its operands as elements of the kind and gives one (a comparison 1 or 0); a unary operation reads its first. A generator writes the rows its table has (common/target, `scalar rows`); back/lir/expansion writes the others as words first. |
-| `LCond` | lir.ridgun | 60 | What an `If` tests: a comparison of two words. |
-| `LLabel` | lir.ridgun | 63 | A label: a number, unique in its function. |
-| `LStmt` | lir.ridgun | 68 | A statement. `StoreElem`: the element given written at the address, in the bytes of its kind. `Fault`: M that stage 9 cannot lay out, said there; the verifier of L gives it as an internal error of the stage, so no generator is given one. |
-| `LFn` | lir.ridgun | 75 | A function: its name, how many parameters it takes (in its first slots), how many slots its frame has, and its statements. A function of L: its name, its parameters (the first slots), its slots, the slots that always hold the address of a block (07 calls them of kind `Ptr`: `read once` moves only loads from them; ASSUMPTIONS A140), its statements. |
-| `PoolItem` | lir.ridgun | 80 | An entry of the pool of constants: the bytes of a text, a real, an `Int` outside the 63 bits of a word (a number block), or a value of a constructor with no part, which is a block never let go (its header and the entry of the text of its name). |
-| `Words` | lir.ridgun | 83 | What stage 9 gives (14 §2): the functions and the pool. |
-| `l kids` | lir.ridgun | 88 | ── The walk of L ── The lists of statements directly inside a statement. |
-| `l sites` | lir.ridgun | 108 | What `pick` gives for every statement of a list and of the lists inside it. |
-| `stmt slots` | lir.ridgun | 112 | The slots a statement reads or sets itself (not those of the statements inside it). |
-| `expr slots` | lir.ridgun | 131 | — |
-| `addr slots` | lir.ridgun | 141 | — |
-| `operand slots` | lir.ridgun | 144 | — |
-| `result slots` | lir.ridgun | 150 | — |
-| `stmt moved` | lir.ridgun | 157 | A statement with every slot it reads or sets, and those of the statements inside it, moved by `by`. |
-| `expr moved` | lir.ridgun | 176 | — |
-| `addr moved` | lir.ridgun | 186 | — |
-| `operand moved` | lir.ridgun | 189 | — |
-| `result moved` | lir.ridgun | 195 | — |
-| `printed l` | lir.ridgun | 201 | ── The printer ── |
-| `ptrs text` | lir.ridgun | 204 | — |
-| `ptr slot` | lir.ridgun | 209 | — |
-| `l named` | lir.ridgun | 214 | A function with every link name it holds given by a map: its own, those it calls and jumps to, and the addresses its operands take. |
-| `stmt named` | lir.ridgun | 217 | A statement with its link names given by the map. |
-| `expr named` | lir.ridgun | 236 | An expression with its link names given by the map. |
-| `cond named` | lir.ridgun | 246 | A condition with its link names given by the map. |
-| `addr named` | lir.ridgun | 249 | An address with its link names given by the map. |
-| `operand named` | lir.ridgun | 252 | An operand with its link name given by the map. |
-| `link text` | lir.ridgun | 258 | — |
-| `stmts text` | lir.ridgun | 266 | — |
-| `stmt text` | lir.ridgun | 269 | — |
-| `result text` | lir.ridgun | 288 | — |
-| `label word` | lir.ridgun | 292 | — |
-| `operands text` | lir.ridgun | 295 | — |
-| `operand text` | lir.ridgun | 298 | — |
-| `addr text` | lir.ridgun | 304 | — |
-| `expr text` | lir.ridgun | 307 | — |
-| `cond text` | lir.ridgun | 319 | — |
-| `word op text` | lir.ridgun | 322 | — |
-| `cond op text` | lir.ridgun | 361 | — |
-| `pool text` | lir.ridgun | 371 | — |
-| `LSeen` | lir.ridgun | 381 | ── The verifier of L (07) ── Every `Leave` names a `Block`, and every `Again` a `Repeat`, around it; every slot is below the size of the frame and is set before it is read on every path; every call of the runtime has the operands its row takes. What a path holds is the set of slots set on it; an `If` goes on with the slots both arms set, a `Block` with those of every way out of it, a `Repeat` with those its body sets when it ends. A path that ends (`Return`, `TailTo`, `Trap`, `Leave`, `Again`) holds every slot. |
-| `LScope` | lir.ridgun | 383 | — |
-| `verify l` | lir.ridgun | 390 | — |
-| `stmts seen` | lir.ridgun | 406 | — |
-| `stmt seen` | lir.ridgun | 409 | — |
-| `block seen` | lir.ridgun | 431 | — |
-| `falls out` | lir.ridgun | 439 | A path that reaches the end of a block goes on after it. |
-| `leave noted` | lir.ridgun | 444 | — |
-| `named in` | lir.ridgun | 449 | — |
-| `path ended` | lir.ridgun | 454 | — |
-| `arms met` | lir.ridgun | 459 | The slots set on both arms; an arm that ended adds nothing. The second arm started from what the first found, so it holds the faults and the ways out of both. |
-| `sets met` | lir.ridgun | 475 | — |
-| `both set` | lir.ridgun | 479 | — |
-| `set key` | lir.ridgun | 482 | — |
-| `operands read` | lir.ridgun | 485 | — |
-| `operand read` | lir.ridgun | 488 | — |
-| `slot given` | lir.ridgun | 498 | — |
-| `result given` | lir.ridgun | 504 | — |
-| `rt count` | lir.ridgun | 508 | — |
-| `entry miscalled` | lir.ridgun | 514 | The fault of a call of an entry with operands its row does not take, or of an entry the table lacks (`lc_operands` gives `Nothing`). |
-| `expr reads` | lir.ridgun | 519 | — |
-| `cond reads` | lir.ridgun | 529 | — |
-| `addr base` | lir.ridgun | 532 | — |
-| `slots renamed` | lir.ridgun | 537 | ── Slots renamed ── The statements with every slot sent through `to`: those they set and those they read. |
-| `stmt renamed` | lir.ridgun | 540 | — |
-| `expr renamed` | lir.ridgun | 559 | — |
-| `cond renamed` | lir.ridgun | 569 | — |
-| `addr renamed` | lir.ridgun | 572 | — |
-| `operand renamed` | lir.ridgun | 575 | — |
-| `result renamed` | lir.ridgun | 581 | — |
+| `LExpr` | lir.ridgun | 58 | What a `Set` gives its slot: an operand, an operation, a word read, a comparison (1 or 0), an element of a tensor read, an operation of the table of scalar operations at an element kind. An element is a word: a whole number of the kind extended to 64 bits (with zeros, or with its sign when the kind has one), the bits of a `Real`. `Scalar` reads its operands as elements of the kind and gives one (a comparison 1 or 0); a unary operation reads its first. A generator writes the rows its table has (common/target, `scalar rows`); back/lir/expansion writes the others as words first. |
+| `worded` | lir.ridgun | 65 | An operation on two words, as every stage that writes L makes it (layout, expansion): its value when both words are known, else the operation. Why here and not in each generator: the rule is one, and a generator then never meets two known words (the native one wrote `sub 3 1`, two instructions for a constant). Why not a pass over L: the operation would be made and then found again; made once, it is right when made. |
+| `word value` | lir.ridgun | 71 | The value of an operation on two known words, as the machine computes it: an `Int` of Ridgun is the same word (64 bits that wrap, `/` and `%` cut toward zero, `shl` and `shr` count modulo 64). A quotient or a remainder by 0 or -1 has none (no generator meets one): `Nothing`. |
+| `signed shift` | lir.ridgun | 87 | A shift to the right that copies the sign: of a negative word, the complement of the shift of its complement. |
+| `divided` | lir.ridgun | 93 | The quotient or the remainder of a divisor that is neither 0 nor -1; the division is made only after that test. |
+| `LCond` | lir.ridgun | 100 | What an `If` tests: a comparison of two words. |
+| `LLabel` | lir.ridgun | 103 | A label: a number, unique in its function. |
+| `LStmt` | lir.ridgun | 108 | A statement. `StoreElem`: the element given written at the address, in the bytes of its kind. `Fault`: M that stage 9 cannot lay out, said there; the verifier of L gives it as an internal error of the stage, so no generator is given one. |
+| `LFn` | lir.ridgun | 115 | A function: its name, how many parameters it takes (in its first slots), how many slots its frame has, and its statements. A function of L: its name, its parameters (the first slots), its slots, the slots that always hold the address of a block (07 calls them of kind `Ptr`: `read once` moves only loads from them; ASSUMPTIONS A140), its statements. |
+| `PoolItem` | lir.ridgun | 120 | An entry of the pool of constants: the bytes of a text, a real, an `Int` outside the 63 bits of a word (a number block), or a value of a constructor with no part, which is a block never let go (its header and the entry of the text of its name). |
+| `Words` | lir.ridgun | 123 | What stage 9 gives (14 §2): the functions and the pool. |
+| `l kids` | lir.ridgun | 127 | ── The walk of L ── The lists of statements directly inside a statement. |
+| `l sites` | lir.ridgun | 147 | What `pick` gives for every statement of a list and of the lists inside it. |
+| `stmt slots` | lir.ridgun | 151 | The slots a statement reads or sets itself (not those of the statements inside it). |
+| `expr slots` | lir.ridgun | 170 | — |
+| `addr slots` | lir.ridgun | 180 | — |
+| `operand slots` | lir.ridgun | 183 | — |
+| `result slots` | lir.ridgun | 189 | — |
+| `stmt moved` | lir.ridgun | 196 | A statement with every slot it reads or sets, and those of the statements inside it, moved by `by`. |
+| `expr moved` | lir.ridgun | 215 | — |
+| `addr moved` | lir.ridgun | 225 | — |
+| `operand moved` | lir.ridgun | 228 | — |
+| `result moved` | lir.ridgun | 234 | — |
+| `printed l` | lir.ridgun | 240 | ── The printer ── |
+| `ptrs text` | lir.ridgun | 243 | — |
+| `ptr slot` | lir.ridgun | 248 | — |
+| `l named` | lir.ridgun | 253 | A function with every link name it holds given by a map: its own, those it calls and jumps to, and the addresses its operands take. |
+| `stmt named` | lir.ridgun | 256 | A statement with its link names given by the map. |
+| `expr named` | lir.ridgun | 275 | An expression with its link names given by the map. |
+| `cond named` | lir.ridgun | 285 | A condition with its link names given by the map. |
+| `addr named` | lir.ridgun | 288 | An address with its link names given by the map. |
+| `operand named` | lir.ridgun | 291 | An operand with its link name given by the map. |
+| `link text` | lir.ridgun | 297 | — |
+| `stmts text` | lir.ridgun | 305 | — |
+| `stmt text` | lir.ridgun | 308 | — |
+| `result text` | lir.ridgun | 327 | — |
+| `label word` | lir.ridgun | 331 | — |
+| `operands text` | lir.ridgun | 334 | — |
+| `operand text` | lir.ridgun | 337 | — |
+| `addr text` | lir.ridgun | 343 | — |
+| `expr text` | lir.ridgun | 346 | — |
+| `cond text` | lir.ridgun | 358 | — |
+| `word op text` | lir.ridgun | 361 | — |
+| `cond op text` | lir.ridgun | 400 | — |
+| `pool text` | lir.ridgun | 410 | — |
+| `LSeen` | lir.ridgun | 425 | ── The verifier of L (07) ── Every `Leave` names a `Block`, and every `Again` a `Repeat`, around it; every slot is below the size of the frame and is set before it is read on every path; every call of the runtime has the operands its row takes. What a path holds is the set of slots set on it; an `If` goes on with the slots both arms set, a `Block` with those of every way out of it, a `Repeat` with those its body sets when it ends. A path that ends (`Return`, `TailTo`, `Trap`, `Leave`, `Again`) holds every slot. |
+| `LScope` | lir.ridgun | 427 | — |
+| `verify l` | lir.ridgun | 429 | — |
+| `stmts seen` | lir.ridgun | 445 | — |
+| `stmt seen` | lir.ridgun | 448 | — |
+| `block seen` | lir.ridgun | 470 | — |
+| `falls out` | lir.ridgun | 478 | A path that reaches the end of a block goes on after it. |
+| `leave noted` | lir.ridgun | 483 | — |
+| `named in` | lir.ridgun | 488 | — |
+| `path ended` | lir.ridgun | 493 | — |
+| `arms met` | lir.ridgun | 498 | The slots set on both arms; an arm that ended adds nothing. The second arm started from what the first found, so it holds the faults and the ways out of both. |
+| `sets met` | lir.ridgun | 514 | — |
+| `both set` | lir.ridgun | 518 | — |
+| `set key` | lir.ridgun | 521 | — |
+| `operands read` | lir.ridgun | 524 | — |
+| `operand read` | lir.ridgun | 527 | — |
+| `slot given` | lir.ridgun | 537 | — |
+| `result given` | lir.ridgun | 543 | — |
+| `rt count` | lir.ridgun | 547 | — |
+| `entry miscalled` | lir.ridgun | 553 | The fault of a call of an entry with operands its row does not take, or of an entry the table lacks (`lc_operands` gives `Nothing`). |
+| `expr reads` | lir.ridgun | 558 | — |
+| `cond reads` | lir.ridgun | 568 | — |
+| `addr base` | lir.ridgun | 571 | — |
+| `slots renamed` | lir.ridgun | 576 | ── Slots renamed ── The statements with every slot sent through `to`: those they set and those they read. |
+| `stmt renamed` | lir.ridgun | 579 | — |
+| `expr renamed` | lir.ridgun | 598 | — |
+| `cond renamed` | lir.ridgun | 608 | — |
+| `addr renamed` | lir.ridgun | 611 | — |
+| `operand renamed` | lir.ridgun | 614 | — |
+| `result renamed` | lir.ridgun | 620 | — |
 | `laid out` | compose.ridgun | 29 | The words of the program: L for each function and the pool. |
 | `ctor facts` | compose.ridgun | 39 | What layout reads of each constructor: the text of its name, its number in the program, its parts, the word of a constructor of a primitive type, and whether its type is mutable. The constructors are numbered in the order of their types, by the number of each type, and in each type in the order they are declared: a value of a constructor is told from the values of every other type (a value of a member of a union is the value itself, ADR-0039), the constructors of one type keep their order, and the types every program has, numbered first, number theirs alike in every program, as the runtime reads them (`values ir`). |
 | `ctors numbered` | compose.ridgun | 45 | — |
@@ -97,26 +101,27 @@ Source: `src/main/ridgun/lib/back/lir/lir.ridgun` (module `lir`) and `src/main/r
 | `laid faults` | compose.ridgun | 73 | What the verifier of L finds in every function. |
 | `laid text` | compose.ridgun | 79 | The text of L: every function, then the pool, an entry a line. |
 | `names linked` | compose.ridgun | 92 | Every name of L given the number of what it names, between stage 9 and stage 10 (ADR-0015 rule 2): a symbol the hash of its module and words, an entry of the pool the hash of its content, so a part changes only when its own code does. |
-| `link renamed` | compose.ridgun | 98 | A link name with its symbols and its entry of the pool given their link numbers. |
-| `mname renamed` | compose.ridgun | 106 | A name of M with each symbol it holds given its link number. |
-| `pool renamed` | compose.ridgun | 117 | An entry of the pool with the entry of its name given its link number. |
-| `link sym` | compose.ridgun | 126 | The number of a symbol in its link name: the hash of the words of its module and its own. |
-| `sym link text` | compose.ridgun | 129 | The words of the module of a symbol and its own, the text its link number is the hash of. |
-| `decl words text` | compose.ridgun | 147 | The words of a declaration as text. |
-| `written key` | compose.ridgun | 136 | What tells apart two declarations of one module and words: the name of a row of the registry. |
-| `pool content` | compose.ridgun | 154 | What an entry of the pool holds, whole: its kind and every byte or word; a constructor its header and the number of the entry of its name. |
-| `pool numbers` | compose.ridgun | 162 | Each entry of the pool, by its place, with its link number. |
-| `pool number` | compose.ridgun | 166 | The number of an entry of the pool in its link name: the hash of its content. |
-| `hash kept` | compose.ridgun | 170 | A hash kept to the words a tagged Int holds and to no sign. |
-| `link faults` | compose.ridgun | 175 | Two functions, or two entries of the pool, whose link numbers meet: an internal error, never one symbol for two things. |
-| `met` | compose.ridgun | 187 | What a link number names, kept the first time; a second thing of the same number is a fault. |
-| `values ir` | compose.ridgun | 198 | LLVM IR, one function for each number the runtime reads, and for each constructor of the program its header and the text of its name, a block of the pool. The runtime's `core/repr.ll` is this text for a program with no declaration of its own: the constructors of the types every program has. A member of a union is no constructor of a block: its value is the value it holds (ADR-0039). |
-| `variant syms` | compose.ridgun | 206 | The constructors of a type in order. |
-| `numbers of values` | compose.ridgun | 209 | The numbers of the laying out of values that the runtime reads, each with its name. |
-| `number line` | compose.ridgun | 212 | One number as a constant of the IR. |
-| `ctor lines` | compose.ridgun | 216 | A constructor of a primitive type is a word, and has no block. |
-| `alone lines` | compose.ridgun | 244 | A constructor with no part is one block of the pool, the same for every value of it. |
-| `l faults` | lir.ridgun | 398 | The faults of a function of L, each an internal error of stage 9 at the place of the declaration its function comes from; a function named as data of the pool is itself the fault. |
+| `link renamed` | compose.ridgun | 99 | A link name with its symbols and its entry of the pool given their link numbers. |
+| `mname renamed` | compose.ridgun | 107 | A name of M with each symbol it holds given its link number. |
+| `pool renamed` | compose.ridgun | 118 | An entry of the pool with the entry of its name given its link number. |
+| `link sym` | compose.ridgun | 127 | The number of a symbol in its link name: the hash of the key of its module, its own words, and the name of its row of the registry. |
+| `sym link text` | compose.ridgun | 134 | The text a link number is the hash of: the key of the module of the symbol (stage 3b, `module key`), its words, the name of its row. A module is one by its key, not by its words: two files of one stem in two folders are two modules of the same words (A45), and with the words two of their functions had one link name (FINDINGS E477). Why the key and not the path of the file: the key is the one home of what makes a module one, and it is what every other stage reads. |
+| `module keys` | compose.ridgun | 140 | The key of each module of the rows, by its number, made once for the program from `rows_keys`. |
+| `module key put` | compose.ridgun | 143 | One row of the keys: kept when it is the key of a module. |
+| `written key` | compose.ridgun | 150 | What tells apart two declarations of one module and words: the name of a row of the registry. |
+| `pool content` | compose.ridgun | 163 | What an entry of the pool holds, whole: its kind and every byte or word; a constructor its header and the number of the entry of its name. |
+| `pool numbers` | compose.ridgun | 171 | Each entry of the pool, by its place, with its link number. |
+| `pool number` | compose.ridgun | 175 | The number of an entry of the pool in its link name: the hash of its content. |
+| `hash kept` | compose.ridgun | 179 | A hash kept to the words a tagged Int holds and to no sign. |
+| `link faults` | compose.ridgun | 184 | Two functions, or two entries of the pool, whose link numbers meet: an internal error, never one symbol for two things. |
+| `met` | compose.ridgun | 197 | What a link number names, kept the first time; a second thing of the same number is a fault. |
+| `values ir` | compose.ridgun | 208 | LLVM IR, one function for each number the runtime reads, and for each constructor of the program its header and the text of its name, a block of the pool. The runtime's `core/repr.ll` is this text for a program with no declaration of its own: the constructors of the types every program has. A member of a union is no constructor of a block: its value is the value it holds (ADR-0039). |
+| `variant syms` | compose.ridgun | 216 | The constructors of a type in order. |
+| `numbers of values` | compose.ridgun | 219 | The numbers of the laying out of values that the runtime reads, each with its name. |
+| `number line` | compose.ridgun | 222 | One number as a constant of the IR. |
+| `ctor lines` | compose.ridgun | 226 | A constructor of a primitive type is a word, and has no block. |
+| `alone lines` | compose.ridgun | 254 | A constructor with no part is one block of the pool, the same for every value of it. |
+| `l faults` | lir.ridgun | 437 | The faults of a function of L, each an internal error of stage 9 at the place of the declaration its function comes from; a function named as data of the pool is itself the fault. |
 
 ## Elements and scalar operations in L (06, loops)
 
@@ -124,4 +129,4 @@ Source: `src/main/ridgun/lib/back/lir/lir.ridgun` (module `lir`) and `src/main/r
 
 | Function or type | File | Line | What it does |
 |---|---|---|---|
-| `scalar op text` | lir.ridgun | 336 | — |
+| `scalar op text` | lir.ridgun | 375 | — |

@@ -55,6 +55,14 @@
 ;      then 1 and freed): no thread is found stuck while a job ends ("every
 ;      thread waits ... nothing can ever send" stops the run), and the live
 ;      count returns to its start
+;   TE work offered and taken up while another thread starts a wait with no limit, run after TD
+;      and before the eight threads start, for the same reason: 200 000 rounds offer a piece that
+;      sends its round through a channel and works on for a short time the round gives, and the main
+;      thread receives it. The end of the piece of one round meets the offer and the wait of the
+;      next: a worker that ends a job takes the next piece off the offer list of the main thread
+;      while the main thread begins its wait. Each round receives its own number; no thread is found
+;      stuck while a piece is taken up (the threads awake and the work offered are read at one
+;      moment, core/agents.ll); the live count returns to its start
 ; T9 (a reply addressed to another thread is never taken) has no counterpart:
 ; the runtime's addressed replies went with its agent protocol (fb505d20).
 ; Run: sh tests/runtime/run-threads.sh  (exit 0 and "all passed")
@@ -984,13 +992,13 @@ entry:
 
 ; ── TB ──────────────────────────────────────────────
 ; Word 52: the mark of the thread that ran last. A thread of the test counts itself out of the
-; threads and the awake ones and sets the state of its record to 0, as a worker that ends does,
-; writes its mark and ends.
+; threads and the awake ones (the low half of `rg_live`) and sets the state of its record to 0, as a
+; worker that ends does, writes its mark and ends.
 @rg_threads = external global i64
-@rg_awake = external global i64
+@rg_live = external global i64
 
 define void @tb_line(i64 %x) {
-  %a = atomicrmw sub ptr @rg_awake, i64 1 acq_rel
+  %a = atomicrmw sub ptr @rg_live, i64 1 acq_rel
   %t = atomicrmw sub ptr @rg_threads, i64 1 acq_rel
   %k = call i64 @rg_slot()
   %reg = shl i64 %k, 12
@@ -1165,6 +1173,76 @@ define internal i1 @td() {
   %live1 = call i64 @rg_live_total()
   %same = icmp eq i64 %live0, %live1
   ret i1 %same
+}
+
+; ── TE ──────────────────────────────────────────────
+@te_chan = internal global i64 0
+
+define internal void @te_busy(i64 %turns) {
+entry:
+  br label %busy
+busy:
+  %i = phi i64 [ 0, %entry ], [ %i1, %busy ]
+  %i1 = add i64 %i, 1
+  %more = icmp slt i64 %i1, %turns
+  br i1 %more, label %busy, label %done
+done:
+  ret void
+}
+
+; The piece of round x: busies itself (x mod 61 turns), sends Int x through the channel of TE, and
+; busies itself again (7 x mod 31 turns); gives unit. Both times are short: the main thread often
+; finds the number waiting and offers the next piece at once, while this job ends, so the worker
+; that ends it and the main thread meet on the offer list at every small distance.
+define tailcc i64 @te_piece(i64 %f) {
+  %xv = call i64 @rg_part(i64 %f, i64 0)
+  %x = call i64 @int_of(i64 %xv)
+  %t1 = urem i64 %x, 61
+  call void @te_busy(i64 %t1)
+  %ch = load i64, ptr @te_chan, align 8
+  %s = call i64 @rg_chan_send(i64 %xv, i64 %ch)
+  %x7 = mul i64 %x, 7
+  %t2 = urem i64 %x7, 31
+  call void @te_busy(i64 %t2)
+  ret i64 0
+}
+
+; Round i: the piece offered and its handle let go, then its number received here.
+define internal i1 @te_round(i64 %i) {
+  %iv = call i64 @int(i64 %i)
+  %f = call i64 @closure(i64 ptrtoint (ptr @te_piece to i64), i64 %iv)
+  %h = call i64 @rg_offer(i64 %f)
+  %d = call i64 @rg_value_dec(i64 %f)
+  %g = call i64 @rg_value_dec(i64 %h)
+  %ch = load i64, ptr @te_chan, align 8
+  %got = call i64 @rg_chan_recv(i64 %ch)
+  %same = icmp eq i64 %got, %iv
+  ret i1 %same
+}
+
+define internal i1 @te() {
+entry:
+  %live0 = call i64 @rg_live_total()
+  %ch = call i64 @rg_new_channel()
+  store i64 %ch, ptr @te_chan, align 8
+  br label %loop
+loop:
+  %i = phi i64 [ 0, %entry ], [ %i1, %body ]
+  %ok = phi i1 [ true, %entry ], [ %ok1, %body ]
+  %more = icmp slt i64 %i, 200000
+  br i1 %more, label %body, label %done
+body:
+  %r = call i1 @te_round(i64 %i)
+  %ok1 = and i1 %ok, %r
+  %i1 = add i64 %i, 1
+  br label %loop
+done:
+  call void @rg_work_settle()
+  %dc = call i64 @rg_value_dec(i64 %ch)
+  %live1 = call i64 @rg_live_total()
+  %same = icmp eq i64 %live0, %live1
+  %all = and i1 %ok, %same
+  ret i1 %all
 }
 
 ; ── T7 ───────────────────────────────────────────────────────
@@ -1538,6 +1616,8 @@ entry:
   store i64 %ms, ptr @main_slot, align 8
   %rd = call i1 @td()
   call void @report(i1 %rd, i64 20)
+  %re = call i1 @te()
+  call void @report(i1 %re, i64 21)
   ; a thread that does not start fails T3, which checks the slots
   %team = call i1 @team_start()
   br i1 %team, label %tests, label %noteam

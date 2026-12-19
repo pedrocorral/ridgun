@@ -351,12 +351,14 @@ done:
 }
 
 ; ── Starting a thread ────────────────────────────────────────
-; The threads a program has besides the first, for the text of a refusal (agents.ll). The threads
-; awake: those that hold work of the program and are not asleep in a wait with no limit (the rule of
-; a wait that cannot end, agents.ll); the first thread at the start, and a thread from the moment it
-; is started.
+; The threads a program has besides the first, for the text of a refusal (agents.ll). What can still
+; act, in one word so the rule of a wait that cannot end (agents.ll) reads both counts at one moment:
+; the low half counts the threads awake, those that hold work of the program and are not asleep in a
+; wait with no limit (the first thread at the start, and a thread from the moment it is started);
+; the high half counts the cells offered that no thread has begun. Neither half comes near 2^32: a
+; thread and a cell each hold memory of their own.
 @rg_threads = global i64 0
-@rg_awake = global i64 1
+@rg_live = global i64 1
 declare void @rg_threads_refused() noreturn
 
 ; The region of a worker that has ended and that the system has let go, taken for a new thread
@@ -425,7 +427,7 @@ start:
   %ap = getelementptr inbounds i8, ptr %rp, i64 8
   store atomic i32 1, ptr %ap seq_cst, align 4
   store atomic i32 1, ptr @rg_mt seq_cst, align 4
-  %aw = atomicrmw add ptr @rg_awake, i64 1 acq_rel
+  %aw = atomicrmw add ptr @rg_live, i64 1 acq_rel
   %selfp = getelementptr inbounds i8, ptr %rp, i64 336
   store i64 %reg, ptr %selfp, align 8
   %rsize = call i64 @__rg_pal_span()

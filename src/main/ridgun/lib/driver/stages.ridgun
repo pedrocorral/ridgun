@@ -120,5 +120,5 @@ fn :: words line FrontLine Facts => WordsLine
 
 fn :: main link Rows => Maybe LinkName
       main link r =  (main of r) ->
-        | Some s => Some (FnLink (OfSym (link sym r s)))
+        | Some s => Some (FnLink (OfSym (link sym r (module keys r) s)))
         | Nothing => Nothing

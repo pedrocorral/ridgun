@@ -92,26 +92,27 @@ fn :: laid text Rows Signed Words (Sym => String) => String
 fn :: names linked Rows Words => Words
       names linked r ws =
         pool = pool numbers ws
-        to = (l => link renamed r pool l)
+        keys = module keys r
+        to = (l => link renamed r keys pool l)
         Words ((words_fns ws) map (f => l named to f)) ((words_pool ws) map (kp => (key map get pool (place index kp) 0, pool renamed pool (place item kp))))
 
-fn :: link renamed Rows (KeyMap Int Int) LinkName => LinkName
-      link renamed r pool l =  l ->
-        | FnLink m => FnLink (mname renamed r m)
-        | ClosureLink m => ClosureLink (mname renamed r m)
-        | LoopIn g k => LoopIn (link renamed r pool g) k
+fn :: link renamed Rows (KeyMap Int String) (KeyMap Int Int) LinkName => LinkName
+      link renamed r keys pool l =  l ->
+        | FnLink m => FnLink (mname renamed r keys m)
+        | ClosureLink m => ClosureLink (mname renamed r keys m)
+        | LoopIn g k => LoopIn (link renamed r keys pool g) k
         | PoolLink k => PoolLink (key map get pool k k)
         | Unlaid w => Unlaid w
 
-fn :: mname renamed Rows MName => MName
-      mname renamed r m =  m ->
-        | OfSym s => OfSym (link sym r s)
-        | LambdaIn s n => LambdaIn (link sym r s) n
-        | PackedIn s n => PackedIn (link sym r s) n
-        | IdemCode s => IdemCode (link sym r s)
-        | VariantOf s k => VariantOf (link sym r s) k
-        | ForFunction g j h n => ForFunction (mname renamed r g) j (mname renamed r h) n
-        | RoundOf g => RoundOf (mname renamed r g)
+fn :: mname renamed Rows (KeyMap Int String) MName => MName
+      mname renamed r keys m =  m ->
+        | OfSym s => OfSym (link sym r keys s)
+        | LambdaIn s n => LambdaIn (link sym r keys s) n
+        | PackedIn s n => PackedIn (link sym r keys s) n
+        | IdemCode s => IdemCode (link sym r keys s)
+        | VariantOf s k => VariantOf (link sym r keys s) k
+        | ForFunction g j h n => ForFunction (mname renamed r keys g) j (mname renamed r keys h) n
+        | RoundOf g => RoundOf (mname renamed r keys g)
 
 -- The name of a constructor block of the pool points at the entry of its name text.
 fn :: pool renamed (KeyMap Int Int) PoolItem => PoolItem
@@ -121,15 +122,28 @@ fn :: pool renamed (KeyMap Int Int) PoolItem => PoolItem
         | PoolReal _ => p
         | PoolNumber _ => p
 
--- The number of a symbol in its link name: the hash of the words of its module and its own, and of
--- the name of its row of the registry.
-fn :: link sym Rows Sym => Sym
-      link sym r s =  Sym (hash kept (siphash13 range "ridgun link sym." (sym link text r s) 0 (str len (sym link text r s))))
+-- The number of a symbol in its link name: the hash of what makes its module one module, of its own
+-- words, and of the name of its row of the registry.
+fn :: link sym Rows (KeyMap Int String) Sym => Sym
+      link sym r keys s =
+        text = sym link text r keys s
+        Sym (hash kept (siphash13 range "ridgun link sym." text 0 (str len text)))
 
-fn :: sym link text Rows Sym => String
-      sym link text r s =  (decl at r s) ->
-        | Some d => (decl words text r (decl_module d)) + "|" + (slots as text (decl_words d)) + "|" + (written key (decl_written d))
+-- A module is one by its key in the rows (stage 3b, `module key`), not by its words: two files of one
+-- stem in two folders are two modules of the same words (A45), told apart by their keys.
+fn :: sym link text Rows (KeyMap Int String) Sym => String
+      sym link text r keys s =  (decl at r s) ->
+        | Some d => (key map get keys (sym number (decl_module d)) "") + "|" + (slots as text (decl_words d)) + "|" + (written key (decl_written d))
         | Nothing => "?{sym number s}"
+
+-- The key of each module of the rows, by its number: the one home of what makes a module one.
+fn :: module keys Rows => KeyMap Int String
+      module keys r =  (key map pairs (rows_keys r)) fold (acc kn => module key put r acc kn) MapEmpty
+
+fn :: module key put Rows (KeyMap Int String) (String, Int) => KeyMap Int String
+      module key put r acc (key, n) =  (decl at r (Sym n)) ->
+        | Some d and (decl_kind d) == IsModule => key map put acc n key
+        | otherwise => acc
 
 -- What tells apart two declarations of one module and words: the name of a row of the registry
 -- (the rows of no words, each an entry of its own); nothing for any other.
@@ -143,11 +157,6 @@ fn :: written key Written => String
         | WrittenRecord _ => ""
         | WrittenModule => ""
         | WrittenAlias _ => ""
-
-fn :: decl words text Rows Sym => String
-      decl words text r s =  (decl at r s) ->
-        | Some d => slots as text (decl_words d)
-        | Nothing => ""
 
 -- What an entry of the pool holds, whole: its kind and every byte or word; a block of a constructor
 -- its header and the number of the entry of its name, which the pool holds before it (`pooled`).
@@ -176,7 +185,8 @@ fn :: link faults Rows Words => [Diag]
       link faults r ws =
         decls = key map pairs (rows_decls r)
         fns = decls filter (kd => (decl_kind (place item kd)) == IsFn)
-        syms = fns fold (acc kd => met acc (sym number (link sym r (Sym (place index kd)))) (place index kd) (sym link text r (Sym (place index kd))) [decl_span (place item kd)]) (MapEmpty, [])
+        keys = module keys r
+        syms = fns fold (acc kd => met acc (sym number (link sym r keys (Sym (place index kd)))) (place index kd) (sym link text r keys (Sym (place index kd))) [decl_span (place item kd)]) (MapEmpty, [])
         first = (list take decls 1) map (kd => decl_span (place item kd))
         numbers = pool numbers ws
         items = (words_pool ws) fold (acc kp => met acc (pool number (pool content numbers (place item kp))) 0 (pool content numbers (place item kp)) first) (MapEmpty, [])

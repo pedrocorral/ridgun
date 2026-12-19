@@ -13,207 +13,208 @@ Types declared here: `Builtin`, the one row of each built-in, and the types of i
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| type `Builtin` | 93 | A row of the registry, one for each built-in (03 §2, 16 R3): its name (its entry of the runtime is named by it), its template, the types written for it (one for each kind of operands; none when stage 5 says it, A129), how it is carried out, and what it does. | Every stage reads the row: declare makes the symbol and its body from it, stage 5 its types, the checks its marks, stage 7 its takes, stage 8 whether it acts or stops, layout its operation of words. There is no list beside it. |
-| type `Template` | 42 | The words of the row's name then an operand for each take (as `fn ::`); a piece for each word and operand (as `op ::`); or no words, for a form no name calls. | — |
-| type `Carried` | 50 | How a row is carried out: by its entry of the runtime; by an operation of the table of scalar operations (`ScalarOp`), on words and on the elements of tensors, else by its entry; as a map, of a tensor when its collection is one (`Mapping`), else by its entry; as one number from all the elements of a tensor (FR-COMP-031 point 11); by a function of the runtime library, the one of its calls that fits the operands, else by its entry (06: the protocol of agents is Ridgun of the runtime library over the channel entries). | — |
-| type `LibraryCall` | 55 | A call of the runtime library that carries a row: how many operands it takes, what its first operand is, and the function of the prelude, by the words of its name. With `lc_rest`, the operands from the last it takes on are one value: the one operand, or the tuple of several. | — |
-| type `FirstOperand` | 59 | What the first operand of a call of the library must be: any value, a value of a type of the library named so, or a function value. | — |
-| type `Mapping` | 64 | A map of a tensor (FR-COMP-010 point 3, FR-COMP-001), one rule for every form: whether it runs on several threads; whether its results go into a new tensor (`m_ij map f`) or where the elements lie (`m_ij map f in place`); the place of its function and of its collection among its operands. | — |
-| type `RowDoes` | 79 | What a row does besides giving its value (03 §2; 16 R6 and R12): it acts on the world or on a value it is given; it may stop the run; it may wait for another thread, a process, the clock or the network (the lowering neither moves it nor runs it twice, and a function that makes it runs on a thread of its own); it hands its operands, functions and what they capture, to another thread; the operands that go to another agent by value (the message of a send; the step, what it holds, and the first state of an agent); its value comes from another agent (a reply, the state of an agent). What crosses is copied in its mutable parts, by its type (ADR-0041). | — |
-| type `Sent` | 82 | The operands of a call that go to another agent by value: none, the one at a place, every one. | — |
-| `sent at` | 84 | — | — |
-| `computes`, `total`, `acts`, `waits` | 74 | The usual values of `RowDoes`: a row that only computes and may stop; one that never stops (its entry reads its operands and makes its value, checked in the runtime); one that acts; one that acts and may wait. | A row is total only when its entry was read: the others say they may stop. |
-| `handed by` | 97 | The operands of a call of n operands that a row hands to another thread: every one when it crosses, else its message. | — |
-| `registry rows` | 123 | Every row, in order: row k is the k-th. The functions, the operators that are calls, the functions that take the rest, the operators that act, the instructions, the forms. | Declare numbers the rows in this order. |
-| `rows numbered`, `registry row` | 124 | Row k of the registry, from a map made once. | log n. |
-| `template takes`, `piece take` | 132 | How a row takes each of its operands, in order: a packed hole is one value, read; the rest is a tuple, read. | — |
-| `builtin fn rows` | 149 | The rows of the families below, joined. | — |
-| type `RowType` | 22 | A type as the registry writes it, in words stage 5 reads into its types (`registry type` of front/meaning/sigs): the primitive types, a list, a tuple, a tensor with its sizes, the last parameter that takes any number of operands (`WRest`), a function, a letter or word (`WVar`), a named type with arguments (`WNamed`), one of several types (`WOneOf`), any type (`WAny`). It replaces the old tree's `RType` of common/ast, which carried forms the registry never writes (a fault, a type of the old reader). |  |
+| type `Builtin` | 100 | A row of the registry, one for each built-in (03 §2, 16 R3): its name (its entry of the runtime is named by it), its template, the types written for it (one for each kind of operands; none when stage 5 says it, A129), how it is carried out, and what it does. | Every stage reads the row: declare makes the symbol and its body from it, stage 5 its types, the checks its marks, stage 7 its takes, stage 8 whether it acts or stops, layout its operation of words. There is no list beside it. |
+| type `Template` | 43 | The words of the row's name then an operand for each take (as `fn ::`); a piece for each word and operand (as `op ::`); or no words, for a form no name calls. | — |
+| type `Carried` | 54 | How a row is carried out: by its entry of the runtime; by an operation of the table of scalar operations (`ScalarOp`), on words and on the elements of tensors, else by its entry; as a map, of a tensor when its collection is one (`Mapping`), else by its entry; as one number from all the elements of a tensor (FR-COMP-031 point 11); by a function of the runtime library, the one of its calls that fits the operands, else by its entry (06: the protocol of agents is Ridgun of the runtime library over the channel entries); as its one operand copied in its mutable parts by the type the call gives, through the call of the runtime the compiler makes itself (`ByCopy`, `value_copied`, ADR-0041 point 3). | — |
+| type `LibraryCall` | 59 | A call of the runtime library that carries a row: how many operands it takes, what its first operand is, and the function of the prelude, by the words of its name. With `lc_rest`, the operands from the last it takes on are one value: the one operand, or the tuple of several. | — |
+| type `FirstOperand` | 63 | What the first operand of a call of the library must be: any value, a value of a type of the library named so, or a function value. | — |
+| type `Mapping` | 68 | A map of a tensor (FR-COMP-010 point 3, FR-COMP-001), one rule for every form: whether it runs on several threads; whether its results go into a new tensor (`m_ij map f`) or where the elements lie (`m_ij map f in place`); the place of its function and of its collection among its operands. | — |
+| type `RowDoes` | 86 | What a row does besides giving its value (03 §2; 16 R6 and R12): it acts on the world or on a value it is given; it may stop the run; it may wait for another thread, a process, the clock or the network (the lowering neither moves it nor runs it twice, and a function that makes it runs on a thread of its own); it hands its operands, functions and what they capture, to another thread; the operands that go to another agent by value (the message of a send; the step, what it holds, and the first state of an agent). What crosses is copied in its mutable parts, by its type at the call of the program (ADR-0041). A value that leaves an agent (a reply, the state given to the caller) is copied where the runtime library says it leaves, before the next step of the agent (`pra crossed`, ADR-0041 decision 5). There is no fact "its value comes from another agent" (`does_answers`, removed with FINDINGS E481): the copy it made at the call that takes the reply came after the next step of the agent may have begun, and was a second copy of what the library copied. | — |
+| type `Sent` | 89 | The operands of a call that go to another agent by value: none, the one at a place, every one. | — |
+| `sent at` | 91 | — | — |
+| `computes`, `total`, `acts`, `waits` | 110 | The usual values of `RowDoes`: a row that only computes and may stop; one that never stops (its entry reads its operands and makes its value, checked in the runtime); one that acts; one that acts and may wait. | A row is total only when its entry was read: the others say they may stop. |
+| `handed by` | 104 | The operands of a call of n operands that a row hands to another thread: every one when it crosses, else its message. | — |
+| `registry rows` | 130 | Every row, in order: row k is the k-th. The functions, the operators that are calls, the functions that take the rest, the operators that act, the instructions, the forms, the rows of the runtime library (`leaving rows`). | Declare numbers the rows in this order. |
+| `leaving rows` | 140 | The row of the runtime library that says where a value leaves an agent, `pra crossed`: its one operand copied by its type (`ByCopy`). The protocol moves the state, the mail and the reply through the channels of the agent with no copy (`lowers library`, lowering); the reply is copied before the new state goes back, the state given to `agent state` before it goes back (ADR-0041 decision 5). It acts, so no stage moves it past the send after it. Last of the registry, so no row before it changes its number. Why a row and not the copy of a channel send in the library: the state goes through a channel at every step (ADR-0041 option 2 refuses that copy), and a row of a channel cannot tell the state from the reply. | — |
+| `rows numbered`, `registry row` | 143 | Row k of the registry, from a map made once. | log n. |
+| `template takes`, `piece take` | 152 | How a row takes each of its operands, in order: a packed hole is one value, read; the rest is a tuple, read. | — |
+| `builtin fn rows` | 166 | The rows of the families below, joined. | — |
+| type `RowType` | 23 | A type as the registry writes it, in words stage 5 reads into its types (`registry type` of front/meaning/sigs): the primitive types, a list, a tuple, a tensor with its sizes, the last parameter that takes any number of operands (`WRest`), a function, a letter or word (`WVar`), a named type with arguments (`WNamed`), one of several types (`WOneOf`), any type (`WAny`). It replaces the old tree's `RType` of common/ast, which carried forms the registry never writes (a fault, a type of the old reader). |  |
 | types `TypeRow`, `CtorRow` | 29 | A built-in type: its name, parameters and constructors; a constructor with the types of its parts, or a member type it holds (`MemberRow`, `ChanErr` holds `Timeout`). |  |
-| type `Take` | 32 | How a row takes each of its operands (16 R3): it reads it (`Borrowed`), or takes it and gives it back written in place when it holds it alone, else a new value (`Reused`). | — |
-| type `Piece` | 37 | A piece of a template: a word, an operand with how the row takes it, the hole of the rest, or one hole that takes several operands as one value, read (`send _ to _`, `ask _ to _`). | — |
-| `borrows` | 116 | The takes of a row that reads its n operands. | — |
+| type `Take` | 33 | How a row takes each of its operands (16 R3): it reads it (`Borrowed`), or takes it and gives it back written in place when it holds it alone, else a new value (`Reused`). | — |
+| type `Piece` | 38 | A piece of a template: a word, an operand with how the row takes it, the hole of the rest, or one hole that takes several operands as one value, read (`send _ to _`, `ask _ to _`). | — |
+| `borrows` | 123 | The takes of a row that reads its n operands. | — |
 | `piece takes`, `piece take` | 470 | How the row of a template takes each of its operands; a packed hole is one value, read. | — |
-| `text fn rows` | 153 | Texts and numbers (16; `list_str_len` and `trim_str`, rows with no type, are removed in 1.1.54, FINDINGS A158). | One line: a list literal does not go across lines. |
-| `tensor fn rows` | 157 | Tensors, bytes, sorting and hashes (39). |  |
-| `system fn rows` | 161 | Files, processes, the clock and the command line (51): what acts on the world, which only driver/ calls (01 S2, read by `ridgunc lint`). |  |
-| `target fn rows` | 166 | What the program is built for: `sys os` and `sys arch` (2). They read nothing of the world when the program runs, so S2 does not count them; up to 1.1.68.43 they were rows of `system fn rows` and the I/O ratchet named them to leave them out. |  |
-| `world statements` | 181 | The statements of the grammar that act on the world: `echo`. | Read by `ridgunc lint` (S2). |
-| `rest fn rows` | 172 | The functions of the registry whose last parameter takes the rest (`T...`): their words and the holes before it (`fn :: echo String... => ()`; `ask <ag> <msg...>`, the agent first, FR-COMP-009 point 2). | 1.1.68.79; 1.1.68.80: `ask` |
-| `world op rows` | 177 | The operators of the grammar that act on the world, read by stage 3 alone: `out` writes its text and gives it (docs/lang/spec.md: `op :: String out => String`), the template `_ out`. | 1.1.68.147 |
-| `net fn rows` | 185 | The network (11). |  |
-| `agent fn rows` | 189 | Agents and channels (17); `pra close` (a channel closed with a text: a receive on it, once empty, stops the program with the text) and `pra fault` (the program stopped with a text), the two entries the protocol of agents in the prelude needs, with names no source writes (A161). | 1.1.68.80: `send_to` and `ask_to` with their places, `send _ to _` and `ask _ to _`, as they are written (as `send_through`) |
-| `cpu instructions` | 199 | The instructions of the processors a variant may name (`cpu aesenc`, FR-COMP-034 points 2 and 11): name, architecture, operands, the name of the code generator (type `CpuInstruction`); nine for x64, nine for arm64. Was `cpu x64 base` and `cpu arm64 base` of cpuops. | 1.1.68.151 |
-| `variant processors` | 204 | The processors a variant of an `arch` function is for, and the numbers of groups it takes at once (FR-COMP-034 points 6 and 9); a group holds 1 to 64 elements of these words. | — |
-| `variant widths` | 207 | The widths of the elements of a variant, in bytes: 1, 2, 4. | — |
-| `group element words` | 210 | The words of the types a group may hold. | — |
-| `group most` | 213 | The most elements a group may have, 64. | — |
-| `processor instructions` | 217 | The instructions the compiler has for a processor. | — |
-| `cpu instruction rows` | 222 | The rows of the registry the instructions are called by: `cpu`, the name, a hole for each operand; a name two architectures share is one row. Stage 3 adds them after the operations of the world. | 1.1.68.151 |
-| `instruction row` | 225 | One instruction's row (its words, a hole for each operand, operands and value of one type), unless one of its spelling is already there. | — |
-| `cpu spelling` | 232 | The spelling of the row of an instruction: `cpu_` and its name. | 1.1.68.151 |
-| `instruction spelled` | 236 | The instruction a spelling of the registry calls, when it calls one; A2 writes its call as the form of the instruction. | 1.1.68.151 |
-| `list fn rows` | 247 | `map`, `filter`, `fold` and their parallel forms (9), and since 1.1.54 `list len`, `list nth or`, `list last or` and `list drop`, which read what the run time keeps of a list (built-ins 171 to 174, FR-COMP-024 point 4). |  |
-| `OpWritten` | 261 | Whether an operator is written with a mark or as a word. | 1.1.68.70 |
-| `OpJoin` | 263 | How an operator joins what stands beside it: to the left, to the right, neither way (two of one level do not stand side by side), before its operand, as the pipe, or after its operand with a type after it (`as`, 1.1.68.128). | 1.1.68.70 |
-| `Operator` | 346 | An operator of the language: its spelling, how it is written, its level (a higher level binds tighter), how it joins. A word operator is an operator only where no name takes it as one of its words (docs/lang/spec.md). | 1.1.68.70 |
-| `operators` | 382 | The table of operators, one row each: `->` the pipe (0); `and`, `or`, `xor` (1); `not` before its operand (2); the comparisons, which join neither way (3); `+ - ::` and `:` to the right (4); `* / % @` and the words of the shifts and products (5); `as`, after its operand with a type after it, joined from the left (5: `a * b as U8` is `(a * b) as U8`; FR-COMP-031 point 13, 1.1.68.128), a form with no symbol, the keyword only before a type (docs/lang/spec.md, keywords and names), and of level 0 for the old reader, which reads `as` and its type as one mark. The lexer, the reader of names and the reader in use (`mark level`, `mark prefix`) read it. | 1.1.68.70 |
-| `operator row`, `infix pieces`, `fast carried` | 250 | The row of an operator that is a call: its word after its first operand, or before its operand when it is written first; its types from its own row of the table (`op_types`); carried out by an operation of words when it has one. | The operator's row of the table is the one home of its spelling, level, join, takes, operation and types. |
-| `same over`, `ordered over`, `one over`, `any two`, `tensor over`, `tensor op types`, `numbers read` | 262 | The types of the operators, written in their rows: two operands of one type giving it; giving `Bool`; one operand giving its type; two of any one type giving `Bool`; on tensors element by element, a tensor and its number either way; the numbers a tensor holds with what each is read as. | — |
-| `contraction types` | 421 | `@` on two tensors of one element type, a number that is not a byte (`Tensor[U8]` has no product, FR-COMP-022; a tensor of other elements none, docs/lang/spec.md "Numbers only"), gives a tensor of it. Its shape is the form's: the subscripts of an einsum, rank 2 for a matrix product. | — |
-| `is byte element` | 424 | Whether an element type is `U8`. | — |
-| `named word` | 429 | The word a type of the registry is named by: a variable's letter, a name with its arguments. The registry writes a named type both ways (`WVar "U8"`, `WNamed "U8" []`), as one word; every form of `RowType` is named, so a new form is an error where it is not read. |  |
-| `contraction word` | 450 | The word of the contraction of tensors. | — |
-| `element types` | 455 | The whole number types a tensor may hold, each with the number an element of it is read as: `Int` (FR-COMP-031 point 4). | — |
-| `sized element words` | 458 | The words of the whole number types of a fixed width. | — |
-| `whole number words` | 464 | The words of the number types, whole and real (docs/lang/spec.md, "Element types"), and of the types whose values have a default ("Initial values": a number, a character, a text, a truth value; a list has one too). | — |
-| `number type words` | 467 | The words of the number types, whole and real. | — |
-| `defaulted type words` | 470 | The words of the types a literal may be read as. | — |
-| `gpu tensor word` | 474 | The word of the tensor of a graphics processor: it holds numbers only (FR-COMP-018). | — |
-| `group literal rows` | 478 | The rows of the groups written with their numbers (FR-COMP-034). | — |
-| `group literal row` | 481 | The row of the group written with its numbers of one width. | — |
-| `pair word` | 484 | The word of a width of a group. | — |
-| `elements listed` | 497 | The built-in whose value is the list of the elements of a tensor of any element type, each read as it is read (FR-COMP-031 point 4: a whole number as `Int`): its row says a list, and stage 5 says of what (ASSUMPTIONS A129). | — |
-| `group picks` | 502 | The built-ins that pick elements of groups, each with the place of its list of positions. | — |
-| `group widths` | 506 | The widths of a group: the word of its rows and the type of its elements. | — |
-| `group as row`, `group made row` | 380 | The row that reads a tensor as a group of one width, and the row of a group written with its numbers, one of each for each width. | — |
-| `number reads`, `read type` | 356 | The types of `tensor sum` and `tensor max`: a tensor of numbers to the number its elements are read as. | — |
-| `int seq` | 515 | The numbers from a up to b, b not included. | — |
+| `text fn rows` | 170 | Texts and numbers (16; `list_str_len` and `trim_str`, rows with no type, are removed in 1.1.54, FINDINGS A158). | One line: a list literal does not go across lines. |
+| `tensor fn rows` | 174 | Tensors, bytes, sorting and hashes (39). |  |
+| `system fn rows` | 178 | Files, processes, the clock and the command line (51): what acts on the world, which only driver/ calls (01 S2, read by `ridgunc lint`). |  |
+| `target fn rows` | 183 | What the program is built for: `sys os` and `sys arch` (2). They read nothing of the world when the program runs, so S2 does not count them; up to 1.1.68.43 they were rows of `system fn rows` and the I/O ratchet named them to leave them out. |  |
+| `world statements` | 198 | The statements of the grammar that act on the world: `echo`. | Read by `ridgunc lint` (S2). |
+| `rest fn rows` | 189 | The functions of the registry whose last parameter takes the rest (`T...`): their words and the holes before it (`fn :: echo String... => ()`; `ask <ag> <msg...>`, the agent first, FR-COMP-009 point 2). | 1.1.68.79; 1.1.68.80: `ask` |
+| `world op rows` | 194 | The operators of the grammar that act on the world, read by stage 3 alone: `out` writes its text and gives it (docs/lang/spec.md: `op :: String out => String`), the template `_ out`. | 1.1.68.147 |
+| `net fn rows` | 202 | The network (11). |  |
+| `agent fn rows` | 206 | Agents and channels (17); `pra close` (a channel closed with a text: a receive on it, once empty, stops the program with the text) and `pra fault` (the program stopped with a text), the two entries the protocol of agents in the prelude needs, with names no source writes (A161). | 1.1.68.80: `send_to` and `ask_to` with their places, `send _ to _` and `ask _ to _`, as they are written (as `send_through`) |
+| `cpu instructions` | 216 | The instructions of the processors a variant may name (`cpu aesenc`, FR-COMP-034 points 2 and 11): name, architecture, operands, the name of the code generator (type `CpuInstruction`); nine for x64, nine for arm64. Was `cpu x64 base` and `cpu arm64 base` of cpuops. | 1.1.68.151 |
+| `variant processors` | 221 | The processors a variant of an `arch` function is for, and the numbers of groups it takes at once (FR-COMP-034 points 6 and 9); a group holds 1 to 64 elements of these words. | — |
+| `variant widths` | 224 | The widths of the elements of a variant, in bytes: 1, 2, 4. | — |
+| `group element words` | 227 | The words of the types a group may hold. | — |
+| `group most` | 230 | The most elements a group may have, 64. | — |
+| `processor instructions` | 234 | The instructions the compiler has for a processor. | — |
+| `cpu instruction rows` | 239 | The rows of the registry the instructions are called by: `cpu`, the name, a hole for each operand; a name two architectures share is one row. Stage 3 adds them after the operations of the world. | 1.1.68.151 |
+| `instruction row` | 242 | One instruction's row (its words, a hole for each operand, operands and value of one type), unless one of its spelling is already there. | — |
+| `cpu spelling` | 249 | The spelling of the row of an instruction: `cpu_` and its name. | 1.1.68.151 |
+| `instruction spelled` | 253 | The instruction a spelling of the registry calls, when it calls one; A2 writes its call as the form of the instruction. | 1.1.68.151 |
+| `list fn rows` | 264 | `map`, `filter`, `fold` and their parallel forms (9), and since 1.1.54 `list len`, `list nth or`, `list last or` and `list drop`, which read what the run time keeps of a list (built-ins 171 to 174, FR-COMP-024 point 4). |  |
+| `OpWritten` | 278 | Whether an operator is written with a mark or as a word. | 1.1.68.70 |
+| `OpJoin` | 280 | How an operator joins what stands beside it: to the left, to the right, neither way (two of one level do not stand side by side), before its operand, as the pipe, or after its operand with a type after it (`as`, 1.1.68.128). | 1.1.68.70 |
+| `Operator` | 424 | An operator of the language: its spelling, how it is written, its level (a higher level binds tighter), how it joins. A word operator is an operator only where no name takes it as one of its words (docs/lang/spec.md). | 1.1.68.70 |
+| `operators` | 460 | The table of operators, one row each: `->` the pipe (0); `and`, `or`, `xor` (1); `not` before its operand (2); the comparisons, which join neither way (3); `+ - ::` and `:` to the right (4); `* / % @` and the words of the shifts and products (5); `as`, after its operand with a type after it, joined from the left (5: `a * b as U8` is `(a * b) as U8`; FR-COMP-031 point 13, 1.1.68.128), a form with no symbol, the keyword only before a type (docs/lang/spec.md, keywords and names), and of level 0 for the old reader, which reads `as` and its type as one mark. The lexer, the reader of names and the reader in use (`mark level`, `mark prefix`) read it. | 1.1.68.70 |
+| `operator row`, `infix pieces`, `fast carried` | 442 | The row of an operator that is a call: its word after its first operand, or before its operand when it is written first; its types from its own row of the table (`op_types`); carried out by an operation of words when it has one. | The operator's row of the table is the one home of its spelling, level, join, takes, operation and types. |
+| `same over`, `ordered over`, `one over`, `any two`, `tensor over`, `tensor op types`, `numbers read` | 471 | The types of the operators, written in their rows: two operands of one type giving it; giving `Bool`; one operand giving its type; two of any one type giving `Bool`; on tensors element by element, a tensor and its number either way; the numbers a tensor holds with what each is read as. | — |
+| `contraction types` | 499 | `@` on two tensors of one element type, a number that is not a byte (`Tensor[U8]` has no product, FR-COMP-022; a tensor of other elements none, docs/lang/spec.md "Numbers only"), gives a tensor of it. Its shape is the form's: the subscripts of an einsum, rank 2 for a matrix product. | — |
+| `is byte element` | 502 | Whether an element type is `U8`. | — |
+| `named word` | 507 | The word a type of the registry is named by: a variable's letter, a name with its arguments. The registry writes a named type both ways (`WVar "U8"`, `WNamed "U8" []`), as one word; every form of `RowType` is named, so a new form is an error where it is not read. |  |
+| `contraction word` | 528 | The word of the contraction of tensors. | — |
+| `element types` | 533 | The whole number types a tensor may hold, each with the number an element of it is read as: `Int` (FR-COMP-031 point 4). | — |
+| `sized element words` | 536 | The words of the whole number types of a fixed width. | — |
+| `whole number words` | 542 | The words of the number types, whole and real (docs/lang/spec.md, "Element types"), and of the types whose values have a default ("Initial values": a number, a character, a text, a truth value; a list has one too). | — |
+| `number type words` | 545 | The words of the number types, whole and real. | — |
+| `defaulted type words` | 548 | The words of the types a literal may be read as. | — |
+| `gpu tensor word` | 552 | The word of the tensor of a graphics processor: it holds numbers only (FR-COMP-018). | — |
+| `group literal rows` | 556 | The rows of the groups written with their numbers (FR-COMP-034). | — |
+| `group literal row` | 559 | The row of the group written with its numbers of one width. | — |
+| `pair word` | 562 | The word of a width of a group. | — |
+| `elements listed` | 575 | The built-in whose value is the list of the elements of a tensor of any element type, each read as it is read (FR-COMP-031 point 4: a whole number as `Int`): its row says a list, and stage 5 says of what (ASSUMPTIONS A129). | — |
+| `group picks` | 580 | The built-ins that pick elements of groups, each with the place of its list of positions. | — |
+| `group widths` | 584 | The widths of a group: the word of its rows and the type of its elements. | — |
+| `group as row`, `group made row` | 587 | The row that reads a tensor as a group of one width, and the row of a group written with its numbers, one of each for each width. | — |
+| `number reads`, `read type` | 566 | The types of `tensor sum` and `tensor max`: a tensor of numbers to the number its elements are read as. | — |
+| `int seq` | 593 | The numbers from a up to b, b not included. | — |
 | `WordFast`, `OrderKind`, `op_fast` | 147 | What layout writes for an operator whose operands are words: a sum, a difference, a product with the test of 63 bits, a comparison, `and`, `or`, `xor`, `not`; `NoFast` calls the entry of the row. | A field of each row (2026-12-18, ASSUMPTIONS A142), not a test of the spelling. |
-| `called operators`, `is call` | 240 | The operators that are calls, each with a row of the registry (`operator row`); the pipe and `as` are forms of the language and have none. | — |
-| `is call` | 353 | Whether a join of an operator is a call. | — |
-| `operators by spelling` | 521 | The operators by their spelling, made once. | 1.1.68.70 |
-| `operator spelled` | 524 | The operator of a spelling; none for a word or mark of no operator. | 1.1.68.70 |
-| `mark spellings` | 532 | The spellings of the lexer written with marks: those of the grammar, those of the operators, and the built-in operators spelled with a mark (the parallel `map` and `filter`). |  |
-| `symbol marks` | 535 | The marks of the grammar, then those of the operators written with a mark. |  |
-| `sign marks` | 542 | The marks that, written against a number where it may be signed, make it negative (`-1`): the language has negative numbers, and no operator of one operand spelled with them. | 1.1.68.75: ASSUMPTIONS A86 |
-| `placeholder word` | 547 | The word that, written after a pipe, stands where the value of the pipe goes (FR-COMP-014 point 2). | 1.1.68.78 |
-| `wildcard word` | 552 | The word that, where a pattern stands, matches any value and binds nothing. | 1.1.68.81 |
-| `otherwise word` | 557 | The word that takes every value: in guards the option no condition guards, in alternatives a pattern that matches any value. | 1.1.68.83 |
-| `range mark` | 562 | The mark between the two ends of a range of an axis in a place of a subscript (`m_(a..b, c)`, FR-COMP-010 point 2): a row of the table of marks and no operator, so anywhere else it is a mark no operator reads. | 1.1.68.99, ASSUMPTIONS A101 |
-| `mutable word` | 567 | The word before a local whose value a later statement may change: `mut x = e`. | 1.1.68.83 |
-| `argument word` | 572 | The word before a place of the collection of a map that the function takes whole (FR-COMP-010 point 3): `m_(, arg) map f`. | — |
-| `lambda parameter text` | 577 | What both readers say of a parameter of a lambda that is no name, `_` or tuple of them (ADR-0040 point 1): the text in one place (1.1.68.129; it was the old reader's `lambda param message`). | 1.1.68.129 |
-| `unbindable` | 584 | The words the grammar reads wherever they stand: the operators written with a word, `otherwise` and `mut`. Such a word names nothing: no pattern, parameter, local or field is spelled with it. `as` names things outside its form (docs/lang/spec.md, keywords and names; 1.1.68.128). | 1.1.68.116 |
-| `spelled by word` | 587 | True for an operator written with a word (`and`, `not`), false for one of marks or for none. `as` is not: it is the keyword only where its form starts (1.1.68.128). | 1.1.68.116 |
-| `nothing named` | 592 | What is said where a word that names nothing is bound, with what it was written for: the one wording of the 3a and stage 4 diagnostics. | 1.1.68.116 |
-| `condition word` | 597 | The operator whose first use at the level of an alternative starts its condition (FR-COMP-038 point 3). | 1.1.68.83 |
-| `processor word` | 603 | The word before the processor in the head of a variant of `arch` (`on x64`). | 1.1.68.81 |
-| `groups word` | 606 | The word before the number of groups in the head of a variant (`by 2`). | 1.1.68.81 |
-| `cons mark` | 611 | The mark of the operator that joins the head of a list to its rest: in a pattern, `Cons` (03 §5). | 1.1.68.81 |
-| `grammar marks` | 614 | The marks the grammar reads, with which no operator is written (`..` of a range, 1.1.68.99); the two spellings of the removed options are rows so that the layout can say they are not part of the language (FR-COMP-041). | 1.1.68.70 |
-| `spelled with marks`, `template words`, `piece word` | 505 | The words of the rows' templates that start with a mark (`||map`): marks of the lexer. | — |
-| `starts with a mark` | 634 | Whether a spelling starts with a mark. | — |
-| `comment start` | 639 | What starts a comment, up to the end of its line. It starts with a mark byte, so the lexer asks for it before it reads a mark. | — |
-| `check fn rows` | 643 | The counters of the memory manager (4). Up to 1.1.53 `assert_equals` and `assert_true` were rows too, with no type: the asserts are functions of the module `test` that stable writes (FINDINGS A158). |  |
+| `called operators`, `is call` | 428 | The operators that are calls, each with a row of the registry (`operator row`); the pipe and `as` are forms of the language and have none. | — |
+| `is call` | 431 | Whether a join of an operator is a call. | — |
+| `operators by spelling` | 599 | The operators by their spelling, made once. | 1.1.68.70 |
+| `operator spelled` | 602 | The operator of a spelling; none for a word or mark of no operator. | 1.1.68.70 |
+| `mark spellings` | 610 | The spellings of the lexer written with marks: those of the grammar, those of the operators, and the built-in operators spelled with a mark (the parallel `map` and `filter`). |  |
+| `symbol marks` | 613 | The marks of the grammar, then those of the operators written with a mark. |  |
+| `sign marks` | 620 | The marks that, written against a number where it may be signed, make it negative (`-1`): the language has negative numbers, and no operator of one operand spelled with them. | 1.1.68.75: ASSUMPTIONS A86 |
+| `placeholder word` | 625 | The word that, written after a pipe, stands where the value of the pipe goes (FR-COMP-014 point 2). | 1.1.68.78 |
+| `wildcard word` | 630 | The word that, where a pattern stands, matches any value and binds nothing. | 1.1.68.81 |
+| `otherwise word` | 635 | The word that takes every value: in guards the option no condition guards, in alternatives a pattern that matches any value. | 1.1.68.83 |
+| `range mark` | 640 | The mark between the two ends of a range of an axis in a place of a subscript (`m_(a..b, c)`, FR-COMP-010 point 2): a row of the table of marks and no operator, so anywhere else it is a mark no operator reads. | 1.1.68.99, ASSUMPTIONS A101 |
+| `mutable word` | 645 | The word before a local whose value a later statement may change: `mut x = e`. | 1.1.68.83 |
+| `argument word` | 650 | The word before a place of the collection of a map that the function takes whole (FR-COMP-010 point 3): `m_(, arg) map f`. | — |
+| `lambda parameter text` | 655 | What both readers say of a parameter of a lambda that is no name, `_` or tuple of them (ADR-0040 point 1): the text in one place (1.1.68.129; it was the old reader's `lambda param message`). | 1.1.68.129 |
+| `unbindable` | 662 | The words the grammar reads wherever they stand: the operators written with a word, `otherwise` and `mut`. Such a word names nothing: no pattern, parameter, local or field is spelled with it. `as` names things outside its form (docs/lang/spec.md, keywords and names; 1.1.68.128). | 1.1.68.116 |
+| `spelled by word` | 665 | True for an operator written with a word (`and`, `not`), false for one of marks or for none. `as` is not: it is the keyword only where its form starts (1.1.68.128). | 1.1.68.116 |
+| `nothing named` | 670 | What is said where a word that names nothing is bound, with what it was written for: the one wording of the 3a and stage 4 diagnostics. | 1.1.68.116 |
+| `condition word` | 675 | The operator whose first use at the level of an alternative starts its condition (FR-COMP-038 point 3). | 1.1.68.83 |
+| `processor word` | 681 | The word before the processor in the head of a variant of `arch` (`on x64`). | 1.1.68.81 |
+| `groups word` | 684 | The word before the number of groups in the head of a variant (`by 2`). | 1.1.68.81 |
+| `cons mark` | 689 | The mark of the operator that joins the head of a list to its rest: in a pattern, `Cons` (03 §5). | 1.1.68.81 |
+| `grammar marks` | 692 | The marks the grammar reads, with which no operator is written (`..` of a range, 1.1.68.99); the two spellings of the removed options are rows so that the layout can say they are not part of the language (FR-COMP-041). | 1.1.68.70 |
+| `spelled with marks`, `template words`, `piece word` | 695 | The words of the rows' templates that start with a mark (`||map`): marks of the lexer. | — |
+| `starts with a mark` | 712 | Whether a spelling starts with a mark. | — |
+| `comment start` | 717 | What starts a comment, up to the end of its line. It starts with a mark byte, so the lexer asks for it before it reads a mark. | — |
+| `check fn rows` | 721 | The counters of the memory manager (4). Up to 1.1.53 `assert_equals` and `assert_true` were rows too, with no type: the asserts are functions of the module `test` that stable writes (FINDINGS A158). |  |
 
 ## Internal forms, types, constructors and the grammar (lines 63-165)
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `is prim type` | 647 | A primitive type: one of `prim type set`. | One search of a map made once. |
-| `prim type names` | 651 | The types of numbers, texts, characters and truth (15), by name: the one list stage 3b makes their rows from. |  |
-| `prim type set` | 654 | The set of `prim type names`. | `idem`. |
-| `is runtime type` | 657 | A built-in type that is not primitive: one of `runtime type set`. | One search of a map made once. |
-| `builtin typedefs` | 665 | The built-in types with a declaration (1.1.68.64, moved from the checker): `Channel` (no constructor), `SysOs`, `SysArch`, `Maybe A`, `Result T E`, `Timeout`, `ChanErr` (the member `Timeout`), `Agent A B`, `SinkAgent A B`. The one home of their parameters, constructors and members: the checker binds them as types of the program; `runtime type set`, `generic runtime types`, `builtin ctor table` read them. | `idem`: made once. |
-| `list type word` | 671 | The word of the row of the type of lists, `[]`: `[A]` is that type applied to `A` (03 §3). No source writes it as a name. | 1.1.68.68, A67. |
-| `tensor type word` | 675 | The word of the row of the tensor a type of the registry writes (`TyTensor`). | 1.1.68.68, A71. |
-| `undeclared ctors` | 682 | The constructors of the undeclared built-in types as the variants of their types, read by stage 4 alone: `Tensor _`, the literal of a tensor with the list of its values (FR-COMP-020 point 3). Another tensor type gets one when a text of the language gives it a literal. | 1.1.68.102, ASSUMPTIONS A106 |
-| `registry typedefs` | 686 | The types with constructors of the registry: the declared ones and the constructors of the undeclared ones; 3d reads the fields of a constructor of the registry from them. | 1.1.68.102, ASSUMPTIONS A106 |
-| `undeclared runtime types` | 689 | The built-in types the runtime gives with no declaration, known by name only: `Unit`, `Actor`, `Tensor`, `Tensor_GPU`, `Byte`, `Ptr`, `Fd`, `Socket`, `Pid`, `Any`. |  |
-| `runtime type set` | 693 | The names of the declared and the undeclared built-in types. Read from the declarations, `SinkAgent` is in it (E95). | `idem`. |
-| `declared type name` | 696 | The name of a declaration. |  |
-| `generic runtime types` | 704 | The built-in types with parameters and how many, in the order of their declarations: `Maybe` 1, `Result` 2, `Agent` 2, `SinkAgent` 2. |  |
-| `types left out` | 715 | The last parameters of a built-in type that a written type may leave out, after those of its declaration: what an agent keeps (`Agent In Out`, FR-COMP-009 point 5). | 1.1.68.68: moved from a clause on the name in front/check/infer (E98, A75). |
-| `left out of` | 718 | How many parameters a built-in type may leave out, by its word; none for any other. | Read by infer (`unify walked`), typecheck and stage 3d (`type most`). |
-| `left out kept` | 721 | The count of one row of `types left out` when it is that of the word. |  |
-| `is thread type` | 754 | The types of values that live on another thread: an agent, a sink, a channel, work offered, and the block the pieces of a range write to (16 R15). A value of one is not compared by value (an `idem` function does not take it). | — |
-| `generic of typedefs` | 707 | The walk of `generic runtime types`. |  |
-| `is builtin ctor` | 737 | A primitive type used as a conversion, a constructor of a declared built-in type (`builtin ctor table`), or `True` and `False` (`prim ctor rows`). |  |
+| `is prim type` | 725 | A primitive type: one of `prim type set`. | One search of a map made once. |
+| `prim type names` | 729 | The types of numbers, texts, characters and truth (15), by name: the one list stage 3b makes their rows from. |  |
+| `prim type set` | 732 | The set of `prim type names`. | `idem`. |
+| `is runtime type` | 735 | A built-in type that is not primitive: one of `runtime type set`. | One search of a map made once. |
+| `builtin typedefs` | 744 | The built-in types with a declaration (1.1.68.64, moved from the checker): `Channel` (no constructor), `SysOs`, `SysArch`, `Maybe A`, `Result T E`, `Timeout`, `ChanErr` (the member `Timeout`), `Agent A B`, `SinkAgent A B`. The one home of their parameters, constructors and members: the checker binds them as types of the program; `runtime type set`, `generic runtime types`, `builtin ctor table` read them. | `idem`: made once. |
+| `list type word` | 750 | The word of the row of the type of lists, `[]`: `[A]` is that type applied to `A` (03 §3). No source writes it as a name. | 1.1.68.68, A67. |
+| `tensor type word` | 754 | The word of the row of the tensor a type of the registry writes (`TyTensor`). | 1.1.68.68, A71. |
+| `undeclared ctors` | 761 | The constructors of the undeclared built-in types as the variants of their types, read by stage 4 alone: `Tensor _`, the literal of a tensor with the list of its values (FR-COMP-020 point 3). Another tensor type gets one when a text of the language gives it a literal. | 1.1.68.102, ASSUMPTIONS A106 |
+| `registry typedefs` | 765 | The types with constructors of the registry: the declared ones and the constructors of the undeclared ones; 3d reads the fields of a constructor of the registry from them. | 1.1.68.102, ASSUMPTIONS A106 |
+| `undeclared runtime types` | 768 | The built-in types the runtime gives with no declaration, known by name only: `Unit`, `Actor`, `Tensor`, `Tensor_GPU`, `Byte`, `Ptr`, `Fd`, `Socket`, `Pid`, `Any`. |  |
+| `runtime type set` | 772 | The names of the declared and the undeclared built-in types. Read from the declarations, `SinkAgent` is in it (E95). | `idem`. |
+| `declared type name` | 775 | The name of a declaration. |  |
+| `generic runtime types` | 783 | The built-in types with parameters and how many, in the order of their declarations: `Maybe` 1, `Result` 2, `Agent` 2, `SinkAgent` 2. |  |
+| `types left out` | 794 | The last parameters of a built-in type that a written type may leave out, after those of its declaration: what an agent keeps (`Agent In Out`, FR-COMP-009 point 5). | 1.1.68.68: moved from a clause on the name in front/check/infer (E98, A75). |
+| `left out of` | 797 | How many parameters a built-in type may leave out, by its word; none for any other. | Read by infer (`unify walked`), typecheck and stage 3d (`type most`). |
+| `left out kept` | 800 | The count of one row of `types left out` when it is that of the word. |  |
+| `is thread type` | 807 | The types of values that live on another thread: an agent, a sink, a channel, work offered, and the block the pieces of a range write to (16 R15). A value of one is not compared by value (an `idem` function does not take it). | — |
+| `generic of typedefs` | 786 | The walk of `generic runtime types`. |  |
+| `is builtin ctor` | 818 | A primitive type used as a conversion, a constructor of a declared built-in type (`builtin ctor table`), or `True` and `False` (`prim ctor rows`). |  |
 
 ## The facts of the phases (lines 174-423)
 Moved from typecheck.ridgun and compiler.ridgun in 1.1.30 (TASK-0118): one table for each fact, keyed by the spelling of the built-in.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `u8 elem ty` | 783 | Gives `TyVar "U8"`. |  |
-| `u8 tensor ty` | 786 | Gives the type `Tensor[U8]` without dimensions. |  |
-| `make option type` | 789 | Gives `WNamed "Maybe" [t]`. |  |
-| `option type word` | 793 | The word of the option type of the prelude, `Maybe`: `make option type` and adapter A2 ask it. | 1.1.68.109 |
-| `agent ty` | 968 | `Agent M R`: the type of an agent taking messages M and giving R. |  |
-| `sink agent ty` | 971 | `SinkAgent M S`: the type of a sink agent taking messages M and keeping a state S. |  |
-| `any agent ty` | 974 | `Agent A B`, with the variables of a built-in signature. |  |
-| `any sink agent ty` | 977 | `SinkAgent A B`, with the variables of a built-in signature. |  |
-| `shown rows` | 982 | The rows that show their operands: each operand is given its text (docs/lang/spec.md, "What has a text"). | — |
+| `u8 elem ty` | 864 | Gives `TyVar "U8"`. |  |
+| `u8 tensor ty` | 867 | Gives the type `Tensor[U8]` without dimensions. |  |
+| `make option type` | 870 | Gives `WNamed "Maybe" [t]`. |  |
+| `option type word` | 874 | The word of the option type of the prelude, `Maybe`: `make option type` and adapter A2 ask it. | 1.1.68.109 |
+| `agent ty` | 1080 | `Agent M R`: the type of an agent taking messages M and giving R. |  |
+| `sink agent ty` | 1083 | `SinkAgent M S`: the type of a sink agent taking messages M and keeping a state S. |  |
+| `any agent ty` | 1086 | `Agent A B`, with the variables of a built-in signature. |  |
+| `any sink agent ty` | 1089 | `SinkAgent A B`, with the variables of a built-in signature. |  |
+| `shown rows` | 1094 | The rows that show their operands: each operand is given its text (docs/lang/spec.md, "What has a text"). | — |
 
 ## The calls of the runtime that the compiler makes itself (ADR-0032 rule 1)
 No name of a program calls them, so they are no rows of the registry: each has its number, once, under the spelling of its operation.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `OwnCall` | 995 | The calls of the runtime that the compiler makes itself: the cache of `idem` functions (get, put, take), the update of a field, the tuple of the results of the `||` lines of one group (`list_parts`), the entering and leaving of a region and of a context, and the product of tensors read at letters (`tensor_contract`). A constructor each, so a call the compiler writes is checked by its type and none can be misspelt or missing. | Up to 1.1.36 each place wrote the number; then a table of 50 spellings, most of which no part of the compiler wrote any more, looked up by text with -1 for a spelling that is none. Only the ones the compiler writes are kept. |
-| `OwnRow` | 997 | The row of a call the compiler makes itself: the spelling of its operation (the label of the runtime's switch, src/main/runtime/core/*.ll), its number there, and how many operands it takes when that number is fixed (else it takes them as one tuple). | One home for the spelling, the number and the operands (law 3): the table of entries reads its operands here. |
-| `own calls` | 999 | Every call the compiler makes itself, once. | — |
-| `own call row` | 1002 | The row of one call, by a match that names every constructor. | — |
-| `own number` | 1018 | The number of a call the compiler makes itself. | — |
+| `OwnCall` | 1107 | The calls of the runtime that the compiler makes itself: the cache of `idem` functions (get, put, take), the update of a field, the tuple of the results of the `||` lines of one group (`list_parts`), the entering and leaving of a region and of a context, and the product of tensors read at letters (`tensor_contract`). A constructor each, so a call the compiler writes is checked by its type and none can be misspelt or missing. | Up to 1.1.36 each place wrote the number; then a table of 50 spellings, most of which no part of the compiler wrote any more, looked up by text with -1 for a spelling that is none. Only the ones the compiler writes are kept. |
+| `OwnRow` | 1109 | The row of a call the compiler makes itself: the spelling of its operation (the label of the runtime's switch, src/main/runtime/core/*.ll), its number there, and how many operands it takes when that number is fixed (else it takes them as one tuple). | One home for the spelling, the number and the operands (law 3): the table of entries reads its operands here. |
+| `own calls` | 1111 | Every call the compiler makes itself, once. | — |
+| `own call row` | 1114 | The row of one call, by a match that names every constructor. | — |
+| `own number` | 1129 | The number of a call the compiler makes itself. | — |
 
 ## Built-in types of errors (ADR-0039 rule 7, 1.1.46)
 `Result T E = Ok T | Err E`, `Timeout = Timeout` and `ChanErr = Timeout` are built-in types, as `Maybe`: rows of `builtin typedefs`, from which `is runtime type`, `generic runtime types` (`Result`, 2) and `runtime ctor fields` (`Ok` 1, `Err` 1, `Timeout` 0) are read. `receive_from_timeout` is `Channel Int => Result A ChanErr`.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `builtin ctor type` | 742 | The built-in type of a constructor of a declared built-in type (`Some` → `Maybe`, `Ok` → `Result`, `Timeout` → `Timeout`, `Linux` → `SysOs`); nothing for `True`, `False`, a primitive type used as a conversion and a name that is none (1.1.68.64: `Maybe String`, was ""). |  |
-| `BuiltinCtor` | 748 | A constructor of a declared built-in type: its type and the number of its fields. |  |
-| `builtin ctor table` | 750 | Each constructor of `builtin typedefs` with its type and its fields; a member of a union is no constructor of it. | `idem`. |
-| `ctors of typedefs` | 753 | The walk of `builtin ctor table` over the declarations. |  |
-| `variant ctors` | 757 | The constructors of one declaration. |  |
-| `prim ctor rows` | 766 | The constructors of a primitive type and the truth each stands for. | — |
-| `PrimCtor`, `prim ctor rows` | 599 | The constructors of a primitive type: `True` and `False` of `Bool`, which has no declaration, each with the truth it stands for. | The truth is data (2026-12-18): layout holds such a constructor as the word of `repr` for its truth, never by its spelling or its order (ASSUMPTIONS A139). |
-| `prim ctor truth`, `prim ctor named` | 605 | The truth a constructor of a primitive type stands for, by the spelling of its row. | Read by `back/lir/compose`. |
-| `prim ctor named` | 775 | Whether a constructor of a primitive type has the spelling given. | — |
+| `builtin ctor type` | 823 | The built-in type of a constructor of a declared built-in type (`Some` → `Maybe`, `Ok` → `Result`, `Timeout` → `Timeout`, `Linux` → `SysOs`); nothing for `True`, `False`, a primitive type used as a conversion and a name that is none (1.1.68.64: `Maybe String`, was ""). |  |
+| `BuiltinCtor` | 829 | A constructor of a declared built-in type: its type and the number of its fields. |  |
+| `builtin ctor table` | 831 | Each constructor of `builtin typedefs` with its type and its fields; a member of a union is no constructor of it. | `idem`. |
+| `ctors of typedefs` | 834 | The walk of `builtin ctor table` over the declarations. |  |
+| `variant ctors` | 838 | The constructors of one declaration. |  |
+| `prim ctor rows` | 847 | The constructors of a primitive type and the truth each stands for. | — |
+| `PrimCtor`, `prim ctor rows` | 845 | The constructors of a primitive type: `True` and `False` of `Bool`, which has no declaration, each with the truth it stands for. | The truth is data (2026-12-18): layout holds such a constructor as the word of `repr` for its truth, never by its spelling or its order (ASSUMPTIONS A139). |
+| `prim ctor truth`, `prim ctor named` | 851 | The truth a constructor of a primitive type stands for, by the spelling of its row. | Read by `back/lir/compose`. |
+| `prim ctor named` | 856 | Whether a constructor of a primitive type has the spelling given. | — |
 
 ## The meaning of the built-in words of a type (FINDINGS E38, 1.1.68.19)
 The parser gives every word of a type as a name; the module pass reads each name in the scope of its module, and a word no module in that scope declares gets its built-in meaning here. Up to 1.1.68 the checker read the meaning from the text (`parse type str`) after the module pass had rewritten the names, so a type of the program named like a built-in one (`type Real`) was the built-in one.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `is int type name` | 797 | True for `Int`, `Byte`, `U8`, `U16`, `U32`, `U64`, `I8`, `I16`, `I32`, `I64`, `Usize`. Moved from typecheck.ridgun in 1.1.68.19. | Up to 11 string comparisons. |
-| `options taken` | 811 | The operands an agent form takes after its step and its first state: a sink's mailbox and how long it drains (`agent sink f s, mailbox n, drain t`); none for an agent of a step. | — |
-| `FormRow` | 807 | The rows of the registry a form of the grammar is built of, which no name reaches: the text of a value and the join (a text with code, FR-COMP-025), and an agent of each kind (FR-COMP-009 points 1 and 7). | 1.1.68.105; agents 1.1.68.142 (was `TextRow`) |
-| `form rows` | 815 | The rows, in the order of their numbers. | 1.1.68.142 (was `text rows`) |
-| `form row name` | 840 | The spelling of a row: its key in the rows and its name in the dumps and in the tree of the checker; no source reads it. | 1.1.68.142 (was `text row name`) |
-| `form row` | 821 | The row of a form (16 R3): the text of a value reads its operand; the join of texts and an agent take the rest of their operands, each read; an agent hands its step and its first state to a thread of its own, that state by value. | — |
-| `agent makers` | 830 | The functions of the library that make an agent of a kind, one for each number of operands: of a step, or of a step and a state. | — |
-| `parallel list map` | 864 | `prp map` of the runtime library, of a list and a function: `||map`, `par map` and the map of a tensor on threads (16 R15). | — |
-| `parallel list filter` | 867 | `prp filter` of the runtime library: `||filter` and `par filter`. | — |
-| `parallel lines` | 870 | `prp lines` of the runtime library: the `||` lines of one group. | — |
-| `serial list map` | 876 | `prl map` of the runtime library: `map` and `seq map` of a list (16 R7). | — |
-| `serial list filter` | 879 | `prl filter` of the runtime library: `filter` and `seq filter` of a list. | — |
-| `serial list fold` | 882 | `prl fold` of the runtime library: `fold` of a list. | — |
-| `mapping calls` | 885 | The library calls that carry the list form of a row that maps a tensor, read of its `Mapping`: on threads `prp map`, else `prl map`; a fold `prl fold`; a map in place none. Why read of the mapping: the row of `map` serves a list and a tensor, and its list form follows from how its results go, with no second field. | — |
-| `library row` | 893 | A row carried by functions of the runtime library. | — |
-| `AgentKind` | 850 | The kind of an agent form: of a step (`agent f s`) or a sink (`agent sink f s`); S and N hold it. | 1.1.68.142 |
-| `SinkFull` | 853 | What a sink does with a message that finds its mailbox full: drops it, or waits. | 1.1.68.142 |
-| `agent word` | 856 | `agent`, the first word of the form (ADR-0033 rule 4). | 1.1.68.142 |
-| `agent kind words` | 859 | The words of each kind: `agent`; `agent sink`. | 1.1.68.142 |
-| `sink word` | 863 | `sink`. | 1.1.68.142 |
-| `mailbox word` | 866 | `mailbox`, the word of the option of the mailbox. | 1.1.68.142 |
-| `drain word` | 869 | `drain`, the word of the option of the drain. | 1.1.68.142 |
-| `sink fulls` | 872 | Both ways a full mailbox is met. | 1.1.68.142 |
-| `full word` | 875 | `drop`, `block`. | 1.1.68.142 |
-| `full of word` | 879 | The way a word names, by `full word`. | 1.1.68.142 |
-| `sink mailbox default` | 886 | No bound: the mailbox of a sink no option sets. | 1.1.68.142 |
-| `sink drain default` | 889 | 5 000 ms: the drain of a sink no option sets. | 1.1.68.142 |
-| `mailbox code` | 893 | The code of a mailbox the runtime takes: its size for `drop`, its size below 0 for `block`. | 1.1.68.142 |
-| `ScopeKind` | 901 | Every kind of scope a quota sets (FR-COMP-007): the kind of a setting in S (`SSetting`) and of a scope in N (`NScope`), one type for both, so stage 4 carries it. | 1.1.68.103 |
-| `quota kinds` | 903 | Every kind of scope, the order of the diagnostic that names them. | 1.1.68.103 |
-| `quota word` | 906 | The word that names a kind in a quota: its one spelling, read by the parser and written by the printers and the dumps (law 3). | 1.1.68.103 |
-| `scope wraps` | 913 | What a quota gives (ASSUMPTIONS A127): the value of its body, or a value the run time makes of two constructors by their names (`exit_region`): the one that holds the body's value when the quota held, and the one given when it was exceeded. | — |
-| `scope calls` | 920 | The calls of the runtime around the body of a quota (two `OwnCall`): the one that enters it with the setting, and the one that leaves it with the setting and the body's value and gives the quota's value (06, `Scope`: enter, the body bound, leave). | — |
-| `quota kind of` | 925 | The kind a word names, nothing for a word that names none: the parser's reading of the first word of a setting. | 1.1.68.103 |
-| `decl type word` | 938 | The meaning of a built-in word of a type: integer words `TyInt`, `Real`/`Float` `TyReal`, `Char`, `String`, `Bool`, `Unit`; `Actor` the agent (`TyVar "Agent"`); `Tensor` alone a tensor of no element type; any other word stays a name. The module pass calls it for a word no module in scope declares (`type name ctx`), so a type a module declares is chosen before the built-in one of the same name (ADR-0033 rule 2). |  |
-| `is packed elem word` | 951 | True for `U8`, `Byte`, `U16`, `U32`: the words that have a meaning of their own as the element type of a tensor. |  |
-| `decl elem word` | 958 | The meaning of such a word as an element type: `U8` and `Byte` the packed byte (`u8 elem ty`), `U16` and `U32` their own widths (FR-COMP-022). |  |
+| `is int type name` | 878 | True for `Int`, `Byte`, `U8`, `U16`, `U32`, `U64`, `I8`, `I16`, `I32`, `I64`, `Usize`. Moved from typecheck.ridgun in 1.1.68.19. | Up to 11 string comparisons. |
+| `options taken` | 892 | The operands an agent form takes after its step and its first state: a sink's mailbox and how long it drains (`agent sink f s, mailbox n, drain t`); none for an agent of a step. | — |
+| `FormRow` | 888 | The rows of the registry a form of the grammar is built of, which no name reaches: the text of a value and the join (a text with code, FR-COMP-025), and an agent of each kind (FR-COMP-009 points 1 and 7). | 1.1.68.105; agents 1.1.68.142 (was `TextRow`) |
+| `form rows` | 896 | The rows, in the order of their numbers. | 1.1.68.142 (was `text rows`) |
+| `form row name` | 952 | The spelling of a row: its key in the rows and its name in the dumps and in the tree of the checker; no source reads it. | 1.1.68.142 (was `text row name`) |
+| `form row` | 902 | The row of a form (16 R3): the text of a value reads its operand; the join of texts and an agent take the rest of their operands, each read; an agent hands its step and its first state to a thread of its own, that state by value. | — |
+| `agent makers` | 911 | The functions of the library that make an agent of a kind, one for each number of operands: of a step, or of a step and a state. | — |
+| `parallel list map` | 918 | `prp map` of the runtime library, of a list and a function: `||map`, `par map` and the map of a tensor on threads (16 R15). | — |
+| `parallel list filter` | 921 | `prp filter` of the runtime library: `||filter` and `par filter`. | — |
+| `parallel lines` | 924 | `prp lines` of the runtime library: the `||` lines of one group. | — |
+| `serial list map` | 930 | `prl map` of the runtime library: `map` and `seq map` of a list (16 R7). | — |
+| `serial list filter` | 933 | `prl filter` of the runtime library: `filter` and `seq filter` of a list. | — |
+| `serial list fold` | 936 | `prl fold` of the runtime library: `fold` of a list. | — |
+| `mapping calls` | 939 | The library calls that carry the list form of a row that maps a tensor, read of its `Mapping`: on threads `prp map`, else `prl map`; a fold `prl fold`; a map in place none. Why read of the mapping: the row of `map` serves a list and a tensor, and its list form follows from how its results go, with no second field. | — |
+| `library row` | 947 | A row carried by functions of the runtime library. | — |
+| `AgentKind` | 962 | The kind of an agent form: of a step (`agent f s`) or a sink (`agent sink f s`); S and N hold it. | 1.1.68.142 |
+| `SinkFull` | 965 | What a sink does with a message that finds its mailbox full: drops it, or waits. | 1.1.68.142 |
+| `agent word` | 968 | `agent`, the first word of the form (ADR-0033 rule 4). | 1.1.68.142 |
+| `agent kind words` | 971 | The words of each kind: `agent`; `agent sink`. | 1.1.68.142 |
+| `sink word` | 975 | `sink`. | 1.1.68.142 |
+| `mailbox word` | 978 | `mailbox`, the word of the option of the mailbox. | 1.1.68.142 |
+| `drain word` | 981 | `drain`, the word of the option of the drain. | 1.1.68.142 |
+| `sink fulls` | 984 | Both ways a full mailbox is met. | 1.1.68.142 |
+| `full word` | 987 | `drop`, `block`. | 1.1.68.142 |
+| `full of word` | 991 | The way a word names, by `full word`. | 1.1.68.142 |
+| `sink mailbox default` | 998 | No bound: the mailbox of a sink no option sets. | 1.1.68.142 |
+| `sink drain default` | 1001 | 5 000 ms: the drain of a sink no option sets. | 1.1.68.142 |
+| `mailbox code` | 1005 | The code of a mailbox the runtime takes: its size for `drop`, its size below 0 for `block`. | 1.1.68.142 |
+| `ScopeKind` | 1013 | Every kind of scope a quota sets (FR-COMP-007): the kind of a setting in S (`SSetting`) and of a scope in N (`NScope`), one type for both, so stage 4 carries it. | 1.1.68.103 |
+| `quota kinds` | 1015 | Every kind of scope, the order of the diagnostic that names them. | 1.1.68.103 |
+| `quota word` | 1018 | The word that names a kind in a quota: its one spelling, read by the parser and written by the printers and the dumps (law 3). | 1.1.68.103 |
+| `scope wraps` | 1025 | What a quota gives (ASSUMPTIONS A127): the value of its body, or a value the run time makes of two constructors by their names (`exit_region`): the one that holds the body's value when the quota held, and the one given when it was exceeded. | — |
+| `scope calls` | 1032 | The calls of the runtime around the body of a quota (two `OwnCall`): the one that enters it with the setting, and the one that leaves it with the setting and the body's value and gives the quota's value (06, `Scope`: enter, the body bound, leave). | — |
+| `quota kind of` | 1037 | The kind a word names, nothing for a word that names none: the parser's reading of the first word of a setting. | 1.1.68.103 |
+| `decl type word` | 1050 | The meaning of a built-in word of a type: integer words `TyInt`, `Real`/`Float` `TyReal`, `Char`, `String`, `Bool`, `Unit`; `Actor` the agent (`TyVar "Agent"`); `Tensor` alone a tensor of no element type; any other word stays a name. The module pass calls it for a word no module in scope declares (`type name ctx`), so a type a module declares is chosen before the built-in one of the same name (ADR-0033 rule 2). |  |
+| `is packed elem word` | 1063 | True for `U8`, `Byte`, `U16`, `U32`: the words that have a meaning of their own as the element type of a tensor. |  |
+| `decl elem word` | 1070 | The meaning of such a word as an element type: `U8` and `Byte` the packed byte (`u8 elem ty`), `U16` and `U32` their own widths (FR-COMP-022). |  |
 
 ## The table of scalar operations and the folds (06, loops; FR-COMP-031)
 
@@ -223,17 +224,18 @@ The parser gives every word of a type as a name; the module pass reads each name
 
 | Function or type | File | Line | What it does |
 |---|---|---|---|
-| `ScalarOp` | builtins.ridgun | 273 | The table of scalar operations (06, loops): one row for each operation an operator does on two numbers, the same on two `Int`s and on element i of tensors (FR-COMP-031 point 9). What it means at an element kind is `scalar meaning` of back/lir/expansion, once: it wraps at the width, a shift or rotation count is taken modulo the width, `shr` is logical, `/` and `%` by zero give 0, and are signed at 64 bits (FR-COMP-031 point 3). On two `Int`s layout writes a sum, a difference or a product with no fault of 63 bits in place, else the entry of the row; a comparison; `and`, `or`, `xor`, `not`; the others take the entry of the row, which is the meaning of the operation on numbers of any size. |
-| `ReduceOp` | builtins.ridgun | 342 | One number from all the elements: their sum, the smallest, the largest (0 when there is none). |
-| `row scalar` | builtins.ridgun | 302 | The row of the table of scalar operations registry row k is carried out by, when it is one. |
-| `left decides` | builtins.ridgun | 281 | The value of a truth on the left that decides an operation on two truths alone (its absorbing value): false for `and`, true for `or`, none for the others; the right is then not evaluated (FR-COMP-013 point 2). On whole numbers and tensors both sides are evaluated. |
-| `carried scalar` | builtins.ridgun | 307 | — |
-| `row reduce` | builtins.ridgun | 318 | The fold registry row k is, when it is one. |
-| `carried reduce` | builtins.ridgun | 323 | — |
-| `row makes tensor` | builtins.ridgun | 349 | Whether registry row k makes a tensor of the items of the list it takes, of the element kind of the type it gives (`MakesTensor`): the build knows the kind, the runtime reads no item for it. |
-| `row record` | builtins.ridgun | 335 | The offset of the word of the record of the calling thread that registry row k reads, when it is carried so (`NoneInRecord`). |
-| `row library calls` | builtins.ridgun | 362 | The calls of the runtime library that carry registry row k: its own for a row `ByLibrary`, those of its list form for a row that maps a tensor (`mapping calls`); none for a row its entry carries. |
-| `scalar ops` | builtins.ridgun | 375 | Every row of the table. |
-| `real ops` | builtins.ridgun | 379 | The rows of Reals (FR-COMP-031 point 3): `+ - * /` and the comparisons. |
-| `order kinds` | builtins.ridgun | 382 | — |
-| `scalar carried` | builtins.ridgun | 421 | — |
+| `ScalarOp` | builtins.ridgun | 290 | The table of scalar operations (06, loops): one row for each operation an operator does on two numbers, the same on two `Int`s and on element i of tensors (FR-COMP-031 point 9). What it means at an element kind is `scalar meaning` of back/lir/expansion, once: it wraps at the width, a shift or rotation count is taken modulo the width, `shr` is logical, `/` and `%` by zero give 0, and are signed at 64 bits (FR-COMP-031 point 3). On two `Int`s layout writes a sum, a difference or a product with no fault of 63 bits in place, else the entry of the row; a comparison; `and`, `or`, `xor`, `not`; the others take the entry of the row, which is the meaning of the operation on numbers of any size. |
+| `ReduceOp` | builtins.ridgun | 420 | One number from all the elements: their sum, the smallest, the largest (0 when there is none). |
+| `row scalar` | builtins.ridgun | 317 | The row of the table of scalar operations registry row k is carried out by, when it is one. |
+| `left decides` | builtins.ridgun | 296 | The value of a truth on the left that decides an operation on two truths alone (its absorbing value): false for `and`, true for `or`, none for the others; the right is then not evaluated (FR-COMP-013 point 2). On whole numbers and tensors both sides are evaluated. |
+| `carried scalar` | builtins.ridgun | 322 | — |
+| `row reduce` | builtins.ridgun | 334 | The fold registry row k is, when it is one. |
+| `carried reduce` | builtins.ridgun | 339 | — |
+| `row makes tensor` | builtins.ridgun | 367 | Whether registry row k makes a tensor of the items of the list it takes, of the element kind of the type it gives (`MakesTensor`): the build knows the kind, the runtime reads no item for it. |
+| `row copies` | builtins.ridgun | 381 | Whether registry row k is its one operand copied by its type (`ByCopy`). |
+| `row record` | builtins.ridgun | 352 | The offset of the word of the record of the calling thread that registry row k reads, when it is carried so (`NoneInRecord`). |
+| `row library calls` | builtins.ridgun | 395 | The calls of the runtime library that carry registry row k: its own for a row `ByLibrary`, those of its list form for a row that maps a tensor (`mapping calls`); none for a row its entry carries. |
+| `scalar ops` | builtins.ridgun | 409 | Every row of the table. |
+| `real ops` | builtins.ridgun | 413 | The rows of Reals (FR-COMP-031 point 3): `+ - * /` and the comparisons. |
+| `order kinds` | builtins.ridgun | 416 | — |
+| `scalar carried` | builtins.ridgun | 455 | — |

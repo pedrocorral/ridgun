@@ -1,0 +1,58 @@
+-- @tests TS-COMP-011
+-- aspect: result, speed, memory, neighbours
+-- case: the empty list is the identity of `::` and the empty text the identity of `+`: `[] :: xs` and `xs :: []` give `xs`, `"" + s` and `s + ""` give `s`, nothing copied, whatever holds the other side. A walk that puts the parts of each item in front of the rest of its work, none for a leaf (`[] :: rest`, the walks of the compiler over its trees), costs its length: four times the list takes at most six times the time, each the least of three (it cost the square of the length when an empty side was a copy of the other). The side given back is shared, not handed over: growing what the join gave leaves the list it came from as it was. The program stays inside 160 MB.
+-- source: docs/etc/lists_and_concatenation.md §2; FR-COMP-047 points 11 and 12 (work that grows as the input)
+-- expect-output:
+--   [1, 2, 3] [1, 2, 3] [1, 2, 3, 4] [1, 2, 3]
+--   ab ab abc ab
+--   walked: 400000 1600000
+--   at four times the size: ok
+-- max-rss-mb: 160
+-- max-ms: 30000
+
+fn :: upto Int Int [Int] => [Int]
+      upto i n acc =
+        | i >= n    => acc
+        | otherwise => upto (i + 1) n (acc :: [i])
+
+-- Each item is a leaf: nothing goes in front of the rest of the work.
+fn :: walk [Int] Int => Int
+      walk [] k =  k
+      walk (x:others) k =  walk ([] :: others) (k + 1)
+
+fn :: timed walk [Int] => Int
+      timed walk xs =
+        t0 = sys time ns
+        k = walk xs 0
+        t1 = sys time ns
+        | k == list len xs => t1 - t0
+        | otherwise => 0 - 1
+
+fn :: least of three [Int] => Int
+      least of three xs =  smaller (timed walk xs) (smaller (timed walk xs) (timed walk xs))
+
+fn :: smaller Int Int => Int
+      smaller a b =
+        | a < b => a
+        | otherwise => b
+
+fn :: verdict String Int Int => String
+      verdict what got bound =
+        | got >= 0 and got <= bound => "{what}: ok"
+        | otherwise => "{what}: {got} ns against {bound}"
+
+fn :: main => ()
+      main =
+        xs = upto 1 4 []
+        ys = [] :: xs
+        zs = ys :: [4]
+        ws = xs :: []
+        echo xs ys zs ws
+        s = str slice "abcd" 0 2
+        a = "" + s
+        b = a + "c"
+        echo s a b (s + "")
+        small = upto 0 400000 []
+        large = upto 0 1600000 []
+        echo "walked:" (walk small 0) (walk large 0)
+        echo (verdict "at four times the size" (least of three large) (6 * (least of three small)))

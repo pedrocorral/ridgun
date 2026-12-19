@@ -91,7 +91,7 @@ Stages 5 and 6 (design 05, 11, 12): N to T. Stage 5 types every function by equa
 | `pat heads` | 160 | The places of every pattern part that has a head, the pattern itself first. |
 | `missing text` | 165 | The message that says which values or arguments no clause or alternative takes, with the way to fix it. |
 | `witnesses text` | 171 | The witnesses written one after another, separated by spaces. |
-| `missing` | 177 | Values of the columns that no row takes, one for each column, or nothing (algorithm I). When the first column holds every head of its type, each head is tried with the rows that go on; else the rows of a name go on, and the value is a head the column does not hold. |
+| `missing` | 144 | Values of the columns that no row takes, one for each column, or nothing (algorithm I). When the first column holds every head of its type, each head is tried with the rows that go on; else the rows of a name go on, and the value is a head the column does not hold. |
 | `absent or any` | 190 | With no head in the column, any value is missing. |
 | `missing of heads` | 194 | The witnesses of values left uncovered when trying each head in turn; the first head that leaves something uncovered gives the answer, none when all are covered. |
 | `useless said` | 203 | The faults of every arm that is never reached. |
@@ -135,7 +135,7 @@ Stages 5 and 6 (design 05, 11, 12): N to T. Stage 5 types every function by equa
 | `same shape` | 137 | Whether two constructors of different unions have the same name and the same number of fields, the second coming later. |
 | `fields of` | 140 | The number of fields of a constructor, from its signature. |
 | `clauseless rules` | 147 | A function the program declares with its signature and no clause below it: its match has no arm. |
-| `clauseless` | 150 | A fault when a function has its signature but no clause. |
+| `clauseless` | 147 | A fault when a function has its signature but no clause. |
 | `opaque rules` | 190 | A constructor or a field of an opaque type, used by a function of another module; an `expand type` of it declared in another module. |
 | `expanded outside` | 195 | The faults of every expansion of an opaque type outside its module. |
 | `expanded here` | 198 | A visibility fault when one constructor expands an opaque type that is private to another module. |
@@ -460,7 +460,7 @@ Stages 5 and 6 (design 05, 11, 12): N to T. Stage 5 types every function by equa
 | `relate operands` | 314 | Relates each operand of a chosen candidate to its parameter as its fit says: nothing, a member constraint, or an equation. |
 | `narrow ref` | 321 | A name given as a value: the candidates whose function type is the value's. |
 | `ref type` | 329 | The type of a candidate given as a value: its result, or a function of its parameters to its result. |
-| `waits on` | 335 | A constraint that cannot act waits on each unknown it reads; with none, what it says is said. |
+| `waits on` | 176 | A constraint that cannot act waits on each unknown it reads; with none, what it says is said. |
 | `cands text` | 340 | The candidates as a diagnostic says them, joined by semicolons. |
 | `cand text` | 344 | A declaration among the candidates, as the place that asks is said: what it takes and gives. |
 | `read of` | 356 | The indices take the first axes of the tensor: each number its axis; a tensor of numbers gathers, its dimensions standing for the axis; a kept axis stays. The axes after the indices stay too (a row). Nothing left: the element, read as the number it is read as. Else a tensor of the same elements with the dimensions left. A tensor whose dimensions are not written has one for each index. A tensor or an index still unknown waits; a tensor never known is one of as many dimensions as indices (`open one`). |
@@ -559,7 +559,7 @@ Stages 5 and 6 (design 05, 11, 12): N to T. Stage 5 types every function by equa
 | `run size` | 1110 | Binds an unknown size to a size known when the program runs. |
 | `held left` | 1115 | A constraint held to the end: a member still open is the type wanted; an application whose verdict waited on its arguments is decided now; the others were decided where they were held. |
 
-## `lib/front/check/strict.ridgun` (297 lines)
+## `lib/front/check/strict.ridgun` (298 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
@@ -682,7 +682,7 @@ Stages 5 and 6 (design 05, 11, 12): N to T. Stage 5 types every function by equa
 | `textless grown` | 133 | The declared types with a part that has no text, grown until no type joins; each round is linear in the declared types. |
 | `part without text` | 139 | Adds a declared type to the set of types without text when one of its parts has no text. |
 
-## `lib/front/check/typed.ridgun` (894 lines)
+## `lib/front/check/typed.ridgun` (937 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
@@ -701,7 +701,7 @@ Stages 5 and 6 (design 05, 11, 12): N to T. Stage 5 types every function by equa
 | `chosen broken` | 70 | Whether the symbol chosen for a place has a result or a parameter whose type holds an error. |
 | `signature said` | 74 | A function whose signature holds the type of an error rests on what was said where it is written. |
 | `written node` | 78 | The typed node of a node of N: its type resolved, its kind written from the answer, and the conversions the answer has for its place around it. |
-| `algebra text` | 681 | Where a read stands, in the text of T: nothing out of the algebra, `under` and the letters of the result under it. |
+| `algebra text` | 722 | Where a read stands, in the text of T: nothing out of the algebra, `under` and the letters of the result under it. |
 | `written kind` | 357 | The typed kind of a node of N, naming the symbol and instantiation chosen for calls and references and writing its parts recursively. |
 | `resolved inst` | 402 | An instantiation with its type or size resolved by the answer. |
 | `converted` | 407 | A node with the conversions the answer has for its place around it. |
@@ -724,40 +724,47 @@ Stages 5 and 6 (design 05, 11, 12): N to T. Stage 5 types every function by equa
 | `flat axes` | 570 | The expressions of a list of axes as a flat list: the index, or the bounds of a range. |
 | `t pats` | 578 | The patterns a node binds, in order. |
 | `p kids` | 612 | The direct sub-patterns of a typed pattern. |
-| `printed t` | 628 | One function on one line: its symbol, its parameters with their types, and its body, each node as N prints it with `: type` after it. |
-| `local text` | 633 | The printed form of a local: its number and its type. |
-| `node text` | 636 | The printed form of a typed node: its kind, its number and its type. |
-| `nodes text` | 639 | The printed forms of a list of typed nodes, joined by spaces. |
-| `kind text` | 642 | The printed form of the kind of a typed node, with its parts printed. |
-| `inst text` | 686 | The printed instantiation of a symbol in square brackets, empty when there is none. |
-| `one inst text` | 690 | The printed form of one instantiation: a type, or a size. |
-| `arm text` | 694 | The printed form of an arm: its patterns, its condition if any, and its result. |
-| `fields text` | 698 | The printed fields of a record or an update, each with its value. |
-| `pats text` | 701 | The printed forms of a list of patterns, joined by spaces. |
-| `pat text` | 704 | The printed form of a typed pattern with its type. |
-| `pat kind text` | 707 | The printed form of the kind of a pattern. |
-| `literal text` | 720 | The printed form of a literal. |
-| `pat binds` | 727 | The locals a pattern binds, by their numbers. |
-| `arm span` | 734 | The place of an arm: its first pattern, else its condition, else its result. |
-| `read in error` | 743 | No unknown in any type of a node or a pattern; the type of what could not be read only in a function that said a diagnostic, from where it spread by its uses (05, step 5): said here, or by stage 4 where it left a node or a pattern of an error. |
-| `error places` | 746 | The places in a node where an error stands: the node itself when it is an error, or its patterns that hold one. |
-| `has error pat` | 751 | Whether a pattern is an error or has a part that is. |
-| `verify t` | 756 | The faults the verifier finds in a typed function, given the places where a diagnostic was said. |
-| `verify nodes` | 759 | Walks the nodes of a tree, collecting the type, instantiation, size and pattern faults of each; linear in the tree. |
-| `inst types` | 764 | The types the variables of the symbol a node names took; a size is read by `size faults`. |
-| `inst type` | 767 | The type an instantiation holds, none for a size. |
-| `size faults` | 772 | No unknown size in what the variables took. |
-| `size fault` | 775 | The internal fault when an instantiation holds an unknown size. |
-| `insts of` | 781 | The instantiations of the symbol a node names, none for any other node. |
-| `inst of` | 816 | The types the variables of the symbol a node names took. |
-| `verify pats` | 850 | Walks the patterns of a list and their parts, collecting the faults of their types. |
-| `pat inst` | 854 | The types the variables of the constructor a pattern names took, none for any other pattern. |
-| `type faults` | 867 | The internal fault when a type holds an unknown, or holds an error in a function that said nothing. |
-| `has meta` | 873 | Whether a type holds an unknown at any depth. |
-| `any dim meta` | 883 | Whether any dimension of a list is unknown. |
-| `any type` | 890 | Whether any type of a list satisfies a test. |
+| `printed t` | 630 | One function on one line: its symbol, its parameters with their types, and its body, each node as N prints it with `: type` after it. One pass, as the printer of N: the pieces are gathered, the last first, and joined once, so the cost is the size of the tree at any depth (a chain of lets nests as deep as it is long; a text built inside the text of each node cost the square of the depth). |
+| `local text` | 635 | The printed form of a local: its number and its type. |
+| `tn` | 639 | A node gathered: `(`, its form and parts, `)^`, its number and its type. |
+| `tns` | 643 | Nodes gathered side by side, a space between two. |
+| `tk` | 648 | The form of a typed node and its parts, gathered. |
+| `tafter` | 683 | The nodes of a read after a space, when it has some. |
+| `tword` | 687 | A word after a space, when it is one (the algebra of a read). |
+| `tarms` | 692 | The arms of a match gathered, a space between two. |
+| `tarm` | 697 | An arm gathered: its patterns, its condition if any, and its result. |
+| `tbinds` | 701 | The lines of a `||` gathered, a space between two. |
+| `tbound` | 706 | One line of a `||` gathered: its pattern and its value in parentheses. |
+| `tfields` | 709 | The fields of a record or an update gathered, a space between two. |
+| `tfield` | 714 | One field gathered: its name and its value in parentheses. |
+| `inst text` | 727 | The printed instantiation of a symbol in square brackets, empty when there is none. |
+| `one inst text` | 731 | The printed form of one instantiation: a type, or a size. |
+| `pats text` | 735 | The printed forms of a list of patterns, joined by spaces. |
+| `pat text` | 738 | The printed form of a typed pattern with its type. |
+| `pat kind text` | 741 | The printed form of the kind of a pattern. |
+| `literal text` | 754 | The printed form of a literal. |
+| `pat binds` | 761 | The locals a pattern binds, by their numbers. |
+| `arm span` | 768 | The place of an arm: its first pattern, else its condition, else its result. |
+| `read in error` | 778 | No unknown in any type of a node or a pattern; the type of what could not be read only in a function that said a diagnostic, from where it spread by its uses (05, step 5): said here, or by stage 4 where it left a node or a pattern of an error. |
+| `error places` | 781 | The places in a node where an error stands: the node itself when it is an error, or its patterns that hold one. |
+| `axis alone` | 788 | An axis kept at a letter alone, with no range: an index only under the algebra of indices. A read out of the algebra with one is of the type of an error, and stage 6 says its one fault at the letter (FR-COMP-010 point 2), so `error places` holds it: without it the verifier of T found the type of an error in a function where nothing was said yet (FINDINGS E478). |
+| `has error pat` | 794 | Whether a pattern is an error or has a part that is. |
+| `verify t` | 799 | The faults the verifier finds in a typed function, given the places where a diagnostic was said. |
+| `verify nodes` | 802 | Walks the nodes of a tree, collecting the type, instantiation, size and pattern faults of each; linear in the tree. |
+| `inst types` | 807 | The types the variables of the symbol a node names took; a size is read by `size faults`. |
+| `inst type` | 810 | The type an instantiation holds, none for a size. |
+| `size faults` | 815 | No unknown size in what the variables took. |
+| `size fault` | 818 | The internal fault when an instantiation holds an unknown size. |
+| `insts of` | 824 | The instantiations of the symbol a node names, none for any other node. |
+| `inst of` | 859 | The types the variables of the symbol a node names took. |
+| `verify pats` | 893 | Walks the patterns of a list and their parts, collecting the faults of their types. |
+| `pat inst` | 897 | The types the variables of the constructor a pattern names took, none for any other pattern. |
+| `type faults` | 910 | The internal fault when a type holds an unknown, or holds an error in a function that said nothing. |
+| `has meta` | 916 | Whether a type holds an unknown at any depth. |
+| `any dim meta` | 926 | Whether any dimension of a list is unknown. |
+| `any type` | 933 | Whether any type of a list satisfies a test. |
 
-## `lib/front/check/unify.ridgun` (565 lines)
+## `lib/front/check/unify.ridgun` (566 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
@@ -812,7 +819,7 @@ Stages 5 and 6 (design 05, 11, 12): N to T. Stage 5 types every function by equa
 | `common sets or none` | 379 | The common part of two sets, when either unknown has one. |
 | `bound to` | 384 | — |
 | `key or empty` | 389 | The list held, or the empty list when there is none. |
-| `common sets` | 394 | The common part of two sets of types; with no set on the other unknown, the first set. |
+| `common sets` | 379 | The common part of two sets of types; with no set on the other unknown, the first set. |
 | `same head` | 400 | Whether a type of a set and a type had have the same head: the same type symbol, the same constructor of a type; a set holds the types a literal or an operand may be. |
 | type `TypeHead` | 408 | What the head of a type is, as one value: two types have the same head when these are equal; an unknown and the type of an error have none. |
 | `type head` | 410 | — |

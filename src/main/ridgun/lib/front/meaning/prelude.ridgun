@@ -710,9 +710,26 @@ fn :: pra offered (PraAgent M R S) PraCount => ()
         offer (=> pra drain a) -> ()
 
 fn :: pra stepped (PraAgent M R S) (PraItem M) (S, R) => ()
-      pra stepped a item (ns, r) =
+      pra stepped a item (ns, r) =  pra answered a item ns (pra reply copied a item r)
+
+-- The state and the mail move through the channels of the agent with no copy: they stay inside it.
+-- The reply leaves it, so it is copied in its mutable parts (`pra crossed`) before the new state
+-- goes back: the next step, on any thread, writes into no part the reply holds (ADR-0041 decision
+-- 5). A reply nobody takes is not copied.
+fn :: pra answered (PraAgent M R S) (PraItem M) S R => ()
+      pra answered a item ns r =
         pra restated a ns (receive from (pra_count a))
         pra replied a item r
+
+fn :: pra reply copied (PraAgent M R S) (PraItem M) R => R
+      pra reply copied a item r =
+        | pra reply wanted a item => pra crossed r
+        | otherwise => r
+
+-- Whether someone takes the reply to a message: who asked, or the replies of an agent that answers.
+fn :: pra reply wanted (PraAgent M R S) (PraItem M) => Bool
+      pra reply wanted _ (PraAsked _ _) =  True
+      pra reply wanted a (PraSent _) =  pra_answers a
 
 -- The new state back into its channel; a stopped agent lets it go.
 fn :: pra restated (PraAgent M R S) S PraCount => ()
@@ -785,10 +802,16 @@ fn :: pra quiet state (PraAgent M R S) => S
         pra settle a
         pra copied a (receive from (pra_state a))
 
+-- The state given to the caller leaves the agent: the caller has a copy in its mutable parts, made
+-- before the state goes back, so no later step writes into a part the caller holds (ADR-0041
+-- decision 5).
 fn :: pra copied (PraAgent M R S) S => S
-      pra copied a s =
+      pra copied a s =  pra outward a s (pra crossed s)
+
+fn :: pra outward (PraAgent M R S) S S => S
+      pra outward a s c =
         send s through (pra_state a)
-        s
+        c
 
 fn :: pra alive (PraAgent M R S) => Bool
       pra alive a =  prc_alive (pra counted a)

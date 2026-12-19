@@ -1521,6 +1521,18 @@ printf 'module :: other\nimport sub/router\nfn :: second => Int\n      second = 
 printf 'import router\nimport other\n\nfn :: main => ()\n      main =  echo router.entry second\n' > main.ridgun
 runs "1 2"
 
+# result: the link name of a function is made from the key of its module, not from its words
+# (FINDINGS E477): two modules of one stem in two folders, each with a function of the same words
+# that holds lambdas (link names of the lambdas in it) and a type of the same name whose value is
+# made and read, link and run as two modules.
+new two_modules_of_one_stem_keep_their_functions_lambdas_and_types_apart
+mkdir -p sub
+printf 'type Box = Box Int\n\nfn :: scaled Int => Int\n      scaled n =  (Box n) -> (b => open b) -> (k => k * 10)\n\nfn :: open Box => Int\n      open (Box k) =  k\n' > tool.ridgun
+printf 'type Box = Box Int\n\nfn :: scaled Int => Int\n      scaled n =  (Box n) -> (b => open b) -> (k => k + 1000)\n\nfn :: open Box => Int\n      open (Box k) =  k\n' > sub/tool.ridgun
+printf 'module :: other\nimport sub/tool\nfn :: second Int => Int\n      second n =  tool.scaled n\n' > other.ridgun
+printf 'import tool\nimport other\n\nfn :: main => ()\n      main =  echo (tool.scaled 4) (second 4)\n' > main.ridgun
+runs "40 1004"
+
 # result: `export` names a module as its import writes it (FR-COMP-032 point 2), also when the file
 # declares a module of another name: `export web/router` of `module :: web` offers `web`. A build of
 # 1.1.41 that named a declared module only by its name lost it (it read the last word, `router`).

@@ -10,7 +10,8 @@
 #     before the file was read as the file);
 #   - `--timings` ends with the peak resident memory of the compiler alone: of a build for the
 #     pure x86-64 encoder, which starts no other program, the peak the kernel gives for the run,
-#     to 1 MB; of a build with LLVM, no more than the peak of the run and of LLVM;
+#     within what the kernel's counters of each processor may hold back (computed from the
+#     machine); of a build with LLVM, no more than the peak of the run and of LLVM;
 #   - the targets a project builds for give a file: x86_64-linux, x86_64-elf, wasm32;
 #   - a program that did not change is not built again: the second build is a copy of the
 #     first (1.0.76), a change in an imported module, `--timings` and RIDGUN_NO_CACHE are real
@@ -143,16 +144,22 @@ done
 
 # result, context: the peak of the compiler alone. The kernel's peak of a run (`busybox time -v`,
 # wait4) is that of the compiler and of the programs it starts; for the pure x86-64 encoder they are
-# one process, so the two agree; with LLVM the compiler's is at most the run's. The kernel counts
-# the pages of a process with counters it adds up at other times for `/proc/self/status` (VmHWM)
-# and for wait4, so the two numbers of one process differ by some pages: 1 MB is allowed both ways.
+# one process, so the two agree; with LLVM the compiler's is at most the run's. The kernel keeps
+# the resident pages of a process in one counter for each processor and adds each into the total
+# in batches of max(32, 2 x processors) pages, so its reading for `/proc/self/status` (VmHWM) and
+# its reading for wait4 may be apart by that batch times the processors: the bound is computed from
+# the machine (`getconf`), both ways for the encoder alone, one way with LLVM. Ten runs of one build
+# on 16 processors were 128 to 512 KB apart, in steps of 32 pages (FINDINGS E479).
 peak_line() { sed -n 's/^\[ridgunc timings\] peak resident memory: \([0-9]*\) KB$/\1/p' "$1" | tail -1; }
+cpus=$(getconf _NPROCESSORS_ONLN); page_kb=$(( $(getconf PAGESIZE) / 1024 ))
+batch=$(( 2 * cpus > 32 ? 2 * cpus : 32 ))
+apart=$(( batch * cpus * page_kb ))
 if command -v busybox > /dev/null 2>&1; then
   for t in x86_64-elf x86_64-linux; do
     busybox time -v env RIDGUN_NO_CACHE=1 timeout 300 "$ridgunc" build main.ridgun -o t4 --timings --target "$t" > out.txt 2> time.txt
     self=$(peak_line out.txt); tree=$(sed -n 's/.*Maximum resident set size (kbytes): *\([0-9]*\).*/\1/p' time.txt | tail -1)
     last=$(grep '^\[ridgunc timings\]' out.txt | tail -1)
-    case $t in x86_64-elf) near=$(( self - tree < 1024 && tree - self < 1024 )) ;; *) near=$(( self - tree < 1024 )) ;; esac
+    case $t in x86_64-elf) near=$(( self - tree <= apart && tree - self <= apart )) ;; *) near=$(( self - tree <= apart )) ;; esac
     if [ -n "$self" ] && [ "$self" -gt 0 ] && [ -n "$tree" ] && [ "$near" -eq 1 ] && [ "$last" = "[ridgunc timings] peak resident memory: $self KB" ]; then
       ok "--timings ends with the peak of the compiler alone ($t): $self KB, the run $tree KB"
     else

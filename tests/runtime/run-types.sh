@@ -62,7 +62,7 @@ golden "a list bound to a name" 'fn :: main => ()
       main =
         xs = [1, 2, 3]
         echo (list len xs)
-' 'fn main () = (match [] (arm  => (let l0: [] Int (list (lit 1)^3: Int (lit 2)^4: Int (lit 3)^5: Int)^2: [] Int (call echo _...[Int] (call list len _[Int] (var l0)^8: [] Int)^7: Int)^6: ())^1: ()))^0: ()'
+' 'fn main () = (match [] (arm  => (let l0: [Int] (list (lit 1)^3: Int (lit 2)^4: Int (lit 3)^5: Int)^2: [Int] (call echo _...[Int] (call list len _[Int] (var l0)^8: [Int])^7: Int)^6: ())^1: ()))^0: ()'
 
 golden "a quota of bytes gives its type of two constructors" 'type Kept = Ok Int | QuotaExceeded
 
@@ -124,7 +124,7 @@ fn :: bytes => [Int]
 
 fn :: main => ()
       main =  echo texts (bytes)
-' 'fn texts () = (match [] (arm  => (call list len _[String] (call tensor to list _[String, String] (tensor (lit "a")^4: String (lit 2)^5: Int)^3: Tensor[String])^2: [] String)^1: Int))^0: Int' 'fn bytes () = (match [] (arm  => (call tensor to list _[U8, Int] (tensor (lit 2)^3: Int)^2: Tensor[U8])^1: [] Int))^0: [] Int'
+' 'fn texts () = (match [] (arm  => (call list len _[String] (call tensor to list _[String, String] (tensor (lit "a")^4: String (lit 2)^5: Int)^3: Tensor[String])^2: [String])^1: Int))^0: Int' 'fn bytes () = (match [] (arm  => (call tensor to list _[U8, Int] (tensor (lit 2)^3: Int)^2: Tensor[U8])^1: [Int]))^0: [Int]'
 
 refused "an operator with no declaration for its operands, said once" 'fn :: main => ()
       main =  echo (1 + "a")
@@ -172,12 +172,17 @@ clauses_of() {
 chain_of() {
   awk -v n="$1" 'BEGIN { printf "fn :: pass A => A\n      pass x =  x\n\nfn :: main => ()\n      main =\n        x0 = []\n"; for (i = 1; i <= n; i++) printf "        x%d = pass x%d\n", i, i - 1; printf "        echo (list len (x%d :: [1]))\n", n }'
 }
-for shape in list_of clauses_of chain_of; do
+# Each shape starts at the size where the first step of its instructions stands above the floor of
+# `grows`: a shape whose stages got cheaper starts larger, the floor and the bound of the second step
+# stay. A list of literals starts at 8 000: at 4 000 its first step fell to 1.4e9 once a join with an
+# empty side stopped copying the other side (FINDINGS E475).
+for sized in "list_of 8000" "clauses_of 4000" "chain_of 4000"; do
+  shape=${sized% *}; start=${sized#* }
   $shape 4000 > "$tmp/once.ridgun"
   if dumped "$tmp/once.ridgun" | tail -1 | grep -qx 'rc=0'; then ok "$shape 4 000: no diagnostic"; else bad "$shape 4 000: $(dumped "$tmp/once.ridgun" | grep 'error at' | head -c 300)"; fi
   each() { $shape "$1" > "$tmp/each.ridgun"; exec $under "$ridgunc" dump --stage 5 "$tmp/each.ridgun"; }
-  if grows "instructions each" 4000 2000000000; then ok "$shape instructions: $grown"; else bad "$shape speed, in instructions: $grown"; fi
-  if grows "peak_kb each" 4000 4096 4; then ok "$shape peak in KB: $grown"; else bad "$shape memory, in KB: $grown"; fi
+  if grows "instructions each" "$start" 2000000000; then ok "$shape instructions: $grown"; else bad "$shape speed, in instructions: $grown"; fi
+  if grows "peak_kb each" "$start" 4096 4; then ok "$shape peak in KB: $grown"; else bad "$shape memory, in KB: $grown"; fi
 done
 
 [ "$failed" -eq 0 ] && echo "ok    the types of stage 5"

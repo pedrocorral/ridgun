@@ -624,54 +624,95 @@ fn :: p kids TPat => [TPat]
 
 -- ── The printer (`ridgunc dump --stage 5`) ──
 -- One function on one line: its symbol, its parameters with their types, and its body, each node
--- as N prints it with `: type` after it.
+-- as N prints it with `: type` after it. One pass, as the printer of N: the pieces are gathered, the
+-- last first, and joined once, so the cost is the size of the tree at any depth (a chain of lets
+-- nests as deep as it is long). Each list is walked by a function of its own.
 fn :: printed t (Sym => String) TFn => String
       printed t name f =
         ps = str join ((tfn_params f) map (l => local text name f l)) " "
-        "fn {name (tfn_sym f)} ({ps}) = {node text name (tfn_body f)}"
+        str join (list reverse (tn name (tfn_body f) [") = ", ps, "fn {name (tfn_sym f)} ("])) ""
 
 fn :: local text (Sym => String) TFn Local => String
       local text name f (Local l) =  "l{l}: {type as text (numbered name) (key map get (tfn_local_types f) l TError)}"
 
-fn :: node text (Sym => String) TExpr => String
-      node text name (TExpr _ id ty k) =  "({kind text name k})^{id}: {type as text (numbered name) ty}"
+-- A node: its form and parts in parentheses, then its number and its type.
+fn :: tn (Sym => String) TExpr [String] => [String]
+      tn name (TExpr _ id ty k) acc =  [")^{id}: {type as text (numbered name) ty}"] :: (tk name k (["("] :: acc))
 
-fn :: nodes text (Sym => String) [TExpr] => String
-      nodes text name es =  str join (es map (e => node text name e)) " "
+-- Nodes side by side, a space between two.
+fn :: tns (Sym => String) [TExpr] [String] => [String]
+      tns _ [] acc =  acc
+      tns name (e:[]) acc =  tn name e acc
+      tns name (e:es) acc =  tns name es ([" "] :: (tn name e acc))
 
-fn :: kind text (Sym => String) TKind => String
-      kind text name k =  k ->
-        | TELit l => "lit {literal text l}"
-        | TELocal (Local l) => "var l{l}"
-        | TERef s ts => "ref {name s}{inst text name ts}"
-        | TECall s ts args => "call {name s}{inst text name ts} {nodes text name args}"
-        | TEApply f args => "apply {node text name f} {nodes text name args}"
-        | TELambda ps b => "lambda [{pats text name ps}] {node text name b}"
-        | TELet p v rest => "let {pat text name p} {node text name v} {node text name rest}"
-        | TELetMut (Local l) v rest => "let mut l{l} {node text name v} {node text name rest}"
-        | TESet (Local l) v => "set l{l} {node text name v}"
-        | TEThen a b => "then {node text name a} {node text name b}"
-        | TEMatch es arms => "match [{nodes text name es}] {str join (arms map (a => arm text name a)) " "}"
-        | TEPar binds r => "par {str join (binds map (b => "(" + (pat text name (tbind_pat b)) + " " + (node text name (tbind_value b)) + ")")) " "} {node text name r}"
-        | TETuple es => "tuple {nodes text name es}"
-        | TEList es => "list {nodes text name es}"
-        | TERecord s fields => "record {name s} {fields text name fields}"
-        | TEUpdate r fields => "update {node text name r} {fields text name fields}"
-        | TEFieldOf r s => "field {name s} {node text name r}"
-        | TEFieldSet r s v => "field set {name s} {node text name r} {node text name v}"
-        | TERead x axes u => str join (["read", node text name x, nodes text name (flat axes axes []), algebra text u] filter (w => w != "")) " "
-        | TEWrite x axes v => "write {node text name x} {nodes text name (flat axes axes [])} {node text name v}"
-        | TETensor _ parts => "tensor {nodes text name parts}"
-        | TEDiscard e => "discard {node text name e}"
-        | TEScope _ a b => "scope {node text name a} {node text name b}"
-        | TEWidth e => "width {node text name e}"
-        | TEEach ls e => "each {letters text ls} {node text name e}"
-        | TEIndexed ls e => "indexed {letters text ls} {node text name e}"
-        | TEInject s e => "inject {name s} {node text name e}"
-        | TESpread e => "spread {node text name e}"
-        | TEPack k t e => "pack {k}{twice word t} {node text name e}"
-        | TEDrop e => "drop {node text name e}"
-        | TEError => "error"
+fn :: tk (Sym => String) TKind [String] => [String]
+      tk name k acc =  k ->
+        | TELit l => ["lit {literal text l}"] :: acc
+        | TELocal (Local l) => ["var l{l}"] :: acc
+        | TERef s ts => ["ref {name s}{inst text name ts}"] :: acc
+        | TECall s ts args => tns name args (["call {name s}{inst text name ts} "] :: acc)
+        | TEApply f args => tns name args ([" "] :: (tn name f (["apply "] :: acc)))
+        | TELambda ps b => tn name b (["lambda [{pats text name ps}] "] :: acc)
+        | TELet p v others => tn name others ([" "] :: (tn name v (["let {pat text name p} "] :: acc)))
+        | TELetMut (Local l) v others => tn name others ([" "] :: (tn name v (["let mut l{l} "] :: acc)))
+        | TESet (Local l) v => tn name v (["set l{l} "] :: acc)
+        | TEThen a b => tn name b ([" "] :: (tn name a (["then "] :: acc)))
+        | TEMatch es arms => tarms name arms (["] "] :: (tns name es (["match ["] :: acc)))
+        | TEPar binds r => tn name r ([" "] :: (tbinds name binds (["par "] :: acc)))
+        | TETuple es => tns name es (["tuple "] :: acc)
+        | TEList es => tns name es (["list "] :: acc)
+        | TERecord s fields => tfields name fields (["record {name s} "] :: acc)
+        | TEUpdate r fields => tfields name fields ([" "] :: (tn name r (["update "] :: acc)))
+        | TEFieldOf r s => tn name r (["field {name s} "] :: acc)
+        | TEFieldSet r s v => tn name v ([" "] :: (tn name r (["field set {name s} "] :: acc)))
+        | TERead x axes u => tword (algebra text u) (tafter name (flat axes axes []) (tn name x (["read "] :: acc)))
+        | TEWrite x axes v => tn name v ([" "] :: (tns name (flat axes axes []) ([" "] :: (tn name x (["write "] :: acc)))))
+        | TETensor _ parts => tns name parts (["tensor "] :: acc)
+        | TEDiscard e => tn name e (["discard "] :: acc)
+        | TEScope _ a b => tn name b ([" "] :: (tn name a (["scope "] :: acc)))
+        | TEWidth e => tn name e (["width "] :: acc)
+        | TEEach ls e => tn name e (["each {letters text ls} "] :: acc)
+        | TEIndexed ls e => tn name e (["indexed {letters text ls} "] :: acc)
+        | TEInject s e => tn name e (["inject {name s} "] :: acc)
+        | TESpread e => tn name e (["spread "] :: acc)
+        | TEPack n t e => tn name e (["pack {n}{twice word t} "] :: acc)
+        | TEDrop e => tn name e (["drop "] :: acc)
+        | TEError => ["error"] :: acc
+
+-- The nodes of a read after a space, when it has some; a word after a space, when it is one.
+fn :: tafter (Sym => String) [TExpr] [String] => [String]
+      tafter _ [] acc =  acc
+      tafter name es acc =  tns name es ([" "] :: acc)
+
+fn :: tword String [String] => [String]
+      tword w acc =
+        | w == "" => acc
+        | otherwise => [" " + w] :: acc
+
+fn :: tarms (Sym => String) [TArm] [String] => [String]
+      tarms _ [] acc =  acc
+      tarms name (a:[]) acc =  tarm name a acc
+      tarms name (a:others) acc =  tarms name others ([" "] :: (tarm name a acc))
+
+fn :: tarm (Sym => String) TArm [String] => [String]
+      tarm name (TArm ps (Some c) r) acc =  [")"] :: (tn name r ([" => "] :: (tn name c (["(arm {pats text name ps} | "] :: acc))))
+      tarm name (TArm ps Nothing r) acc =  [")"] :: (tn name r (["(arm {pats text name ps} => "] :: acc))
+
+fn :: tbinds (Sym => String) [TBind] [String] => [String]
+      tbinds _ [] acc =  acc
+      tbinds name (b:[]) acc =  tbound name b acc
+      tbinds name (b:others) acc =  tbinds name others ([" "] :: (tbound name b acc))
+
+fn :: tbound (Sym => String) TBind [String] => [String]
+      tbound name b acc =  [")"] :: (tn name (tbind_value b) (["(" + (pat text name (tbind_pat b)) + " "] :: acc))
+
+fn :: tfields (Sym => String) [TField] [String] => [String]
+      tfields _ [] acc =  acc
+      tfields name (f:[]) acc =  tfield name f acc
+      tfields name (f:others) acc =  tfields name others ([" "] :: (tfield name f acc))
+
+fn :: tfield (Sym => String) TField [String] => [String]
+      tfield name f acc =  [")"] :: (tn name (tfield_value f) (["(" + (name (tfield_sym f)) + " "] :: acc))
 
 fn :: letters text [Int] => String
       letters text ls =  str join (ls map (l => char from code l)) ""
@@ -690,13 +731,6 @@ fn :: inst text (Sym => String) [Inst] => String
 fn :: one inst text (Sym => String) Inst => String
       one inst text name (InstType t) =  type as text (numbered name) t
       one inst text name (InstSize d) =  "size" + (dim texts (numbered name) [d] "")
-
-fn :: arm text (Sym => String) TArm => String
-      arm text name (TArm ps (Some c) r) =  "(arm {pats text name ps} | {node text name c} => {node text name r})"
-      arm text name (TArm ps Nothing r) =  "(arm {pats text name ps} => {node text name r})"
-
-fn :: fields text (Sym => String) [TField] => String
-      fields text name fs =  str join (fs map (f => "(" + (name (tfield_sym f)) + " " + (node text name (tfield_value f)) + ")")) " "
 
 fn :: pats text (Sym => String) [TPat] => String
       pats text name ps =  str join (ps map (p => pat text name p)) " "
@@ -738,15 +772,24 @@ fn :: arm span TArm => Span
 
 -- ── The verifier of T ──
 -- No unknown in any type of a node or a pattern; the type of what could not be read only in a
--- function that said a diagnostic, from where it spread by its uses (05, step 5): said here, or
--- by stage 4 where it left a node or a pattern of an error.
+-- function that said a diagnostic, from where it spread by its uses (05, step 5): said here, by
+-- stage 4 where it left a node or a pattern of an error, or by stage 6 at a read out of the algebra
+-- with a letter alone, which names nothing (FR-COMP-010 point 2: its one fault is said at the letter).
 fn :: read in error TFn => [Span]
       read in error f =  t sites (tfn_body f) (e => error places e)
 
 fn :: error places TExpr => [Span]
       error places e =  (tx_is e) ->
         | TEError => [tx_at e]
+        | TERead _ axes Outside and list any axes (a => axis alone a) => [tx_at e]
         | otherwise => ((t pats e) filter (p => has error pat p)) map (p => tp_at p)
+
+-- An axis kept at a letter alone, with no range: an index only under the algebra of indices.
+fn :: axis alone TAxis => Bool
+      axis alone (TAxisKept (Indexed _) Nothing) =  True
+      axis alone (TAxisKept _ _) =  False
+      axis alone (TAxisAt _) =  False
+      axis alone (TAxisNamed _ _) =  False
 
 fn :: has error pat TPat => Bool
       has error pat p =  (tp_is p) ->
