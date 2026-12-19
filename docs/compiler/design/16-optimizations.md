@@ -194,6 +194,48 @@ there is no length and no guess (law IV; today a list under a certain length run
 `offer` is the row of the registry that hands a function to a thread (03 §2): the check of safety
 between threads reads that flag (12).
 
+**R16. A counted round on one place of tensors is a `Loop`.** `Each` is not the only way to write
+work on every element. A function that calls itself can do it too, one place each round, and the
+maps of a tensor are written so in the runtime library (R7). Such a function is the `MLoop` of 06,
+whoever wrote it. `round as loop` reads `recursion shape` and the body, never a name. A function is
+such a round when all of this holds:
+- every call it makes of itself is last (R1);
+- one parameter is a *counter*, and the number of rounds is a formula;
+- each round reads tensors only at the place the counter names; each tensor is a `same` parameter,
+  or the tensor the round writes;
+- from those elements, `same` parameters and constants it computes scalar steps only (06, the table
+  of `ScalarOp`);
+- it writes the result at that place of one tensor, and hands that tensor on to the next round.
+
+What it gives: the body of the function is the `Loop`, then the result.
+- *Space.* The places the counter goes through. A walk over every place of a region (the axes a
+  subscript goes along, FR-COMP-010) has the space of that region: the size of each axis gone
+  along, in their order. The counter is the number of the place in that order. So it is the space
+  an `Each` over the same region has, and the two join.
+- *Reads and body.* The tensors read and the scalar steps, as lists of any length.
+- *Out.* `Fresh` when the tensor written was made for the walk and nothing read it before the
+  first round; else the tensor itself: `Renew` when it has one owner (R13), else `Into`, by the
+  rule of writing in place (06; R5).
+
+The function is then a function of one `Loop` and calls nothing: `inline` opens it where it is
+called, and joining (06) puts its `Loop` with those beside it. So a map of a tensor by a function
+of scalar steps, and an element-wise statement after it, are one pass over the memory with no
+tensor between them. The same walk written by a user is that pass too.
+
+What is not this rule, and stays a round (R12: one jump each round, no call):
+- a round that calls a function that was not opened, makes a value, reads at another place than
+  the counter's, or has a step the table does not have;
+- a round that hands on a value computed from the elements (a fold). Whether a fold of a tensor is
+  a `Loop` is not decided;
+- the pieces of parallel work (R15): each piece is a call of `piece`.
+
+Why this rule and not another. Decided on 2026-12-19 (FINDINGS E472).
+- With no rule, the maps of a tensor in the library are plain rounds: no call for each element
+  (FR-COMP-047 point 14 holds), but a map beside an element-wise statement is two passes and a
+  tensor between them. The compiler before made one pass of it, so §4 would not hold.
+- A form of M for the maps of a tensor, read by a pass of stage 8, gives the one pass, but then a
+  stage knows the maps of a tensor (against R7), and a walk a user writes gets nothing (law 4).
+
 **What a round pays is a value: `round costs`.** An operation of M, beside `recursion shape`. For
 each function that calls itself, in the M that `optimise` gives, it gives the list of what a round
 pays beyond its own work, each with its node:
@@ -210,7 +252,7 @@ fn :: optimise Program => Program
       optimise p       =  p -> open calls -> fuse loops -> reach -> own
 
 fn :: open calls Program => Program
-      open calls p       =  p until stable (x => x -> inline -> simplify -> specialise) by calls left
+      open calls p       =  p until stable (x => x -> inline -> simplify -> specialise -> rounds as loops) by calls left
 
 fn :: own function MFn Modes => MFn
       own function f   m     =  live after f -> (live => place counts f live m) -> take parts -> reuse -> cancel
@@ -242,6 +284,7 @@ of `layout function`.
 | `calls left` | the program | the number of `Apply`s and of such calls | — |
 | `take parts` | a function with its counts | `Unpack` by R4 | changes a value that has two owners |
 | `mode step` (changed) | a function, the modes so far | as in 13, and the line of R2 | — |
+| `round as loop` (R16; `rounds as loops` is each function through it) | a function, its recursion shape | the function; or, when it is a counted round on one place of tensors, the function whose body is that `Loop` and its result | reads the name of a function; makes a `Loop` of a round that calls, makes a value, reads at another place or hands on a value computed from the elements |
 | `entry and round` (in place of `as repeat`) | a function, its recursion shape | the function; or, when every self call is last and the shape shows a gain, its entry and its round by R12 | reads a way of writing; needs a count |
 | `reuse` (changed) | a function | as in 13, and a `Fresh` loop before the `Dec` of a tensor it reads only where it writes, as `Renew` (R13) | takes a tensor the loop reads at other places |
 | `fresh step`, `sole step` | a function, the two tables so far | the tables without the result that is not fresh, and without the parameters of the functions it calls that it gives a variable not known to have one owner | adds a row |
@@ -284,7 +327,7 @@ of `layout function`.
 The points of FR-COMP-047 that the catalog does not have:
 | Point | Is the result of | Home |
 |---|---|---|
-| 14: work on tensors repeated by a function is one loop, however written | R1 (no call); M has no way of writing, and R12 (nothing that cannot change is done twice); R13 (`Renew`: no block, no owner asked); R14 (no tensor opened again); `MLoop` holds its reads and its steps as lists of any length, and a target short of registers uses slots (R8) | 06 loops, R12, R13, R14 |
+| 14: work on tensors repeated by a function is one loop, however written | R1 (no call); M has no way of writing, and R12 (nothing that cannot change is done twice); R13 (`Renew`: no block, no owner asked); R14 (no tensor opened again); `MLoop` holds its reads and its steps as lists of any length, and a target short of registers uses slots (R8); R16 (a counted round on one place of tensors is the `Loop` itself, joined with those beside it) | 06 loops, R12, R13, R14, R16 |
 | 14: `ridgunc steps` has a line for every function that calls itself | `round costs` | M |
 | 15: parallel work runs in parallel at every size, and is never slower for small pieces | R15; R7 (the piece is called directly) | the runtime library, R15 |
 | 16: every write to a tensor writes the tensor | R5: `Into` is the tensor, with any number of indexes | 06 loops, R5 |
@@ -313,3 +356,7 @@ builds (`form/`), and `pieces` over stand-ins of its three entries does each pie
 Nothing else of them is run: the bounds of R15 are those of the papers, and the runtime of today
 has none of the three entries. The first test of `unasked` is a variable with an `Inc` on one path
 only, which must stay `Asked`; of `entry and round`, a function whose stop reads the state.
+R16 is reasoned from 06 (loops, `recursion shape`) and R7. `form/stage8.ridgun` does not hold
+`round as loop` yet, and nothing of R16 is run. Its first tests: a map of a tensor beside an
+element-wise statement over the same region, which must be one `Loop`; and a round that reads at
+another place than the counter's, which must stay a round.

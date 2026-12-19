@@ -142,6 +142,10 @@ type MLoop = space: [MAtom]                    -- the size of each index
   scalar body. Recognition happens once, on types. `reads` and `body` are lists of any length: no
   number of tensors or of statements ends a loop. `out` is `Into t` when the statement has a left
   side with indexes, for any number of them: the tensor itself, never a new one (16, R5).
+- **Made also** by stage 8, from a function that calls itself and does, each round, scalar steps on
+  one place of tensors (`round as loop`; 16, R16). It is the same value, so joining, writing in
+  place, the verifier and every back end read one form. No other pass makes a `Loop`, and no pass
+  reads the name of the function it makes one from.
 - **One table of scalar operations** (`ScalarOp`: what it takes, what it gives for each element kind).
   The verifier, the kind rules, the printer and each back end fold over it. Nobody restates it.
 - **Joining.** Two `Loop`s in a row over the same space, where the second reads what the first makes
@@ -156,8 +160,9 @@ type MLoop = space: [MAtom]                    -- the size of each index
 - **Repeat** (FR-COMP-036). One analysis, `recursion shape`, answers for a function that calls itself:
   for each parameter, is it a *counter* (changed by a constant toward a stop the first clauses give),
   a *state* (replaced by a result of the body), or the *same*; and how many times the body runs, when
-  that is a formula. Three users read its answer: the tail call that becomes a jump, the entry and
-  the round of a function that calls itself last (16, R12), the loop of a processor operation. It
+  that is a formula. Four users read its answer: the tail call that becomes a jump, the round that
+  becomes a `Loop` (16, R16), the entry and the round of a function that calls itself last (16,
+  R12), the loop of a processor operation. It
   reads the structure of M, never statements that another pass printed. A function needs no count
   to be an entry and a round, and M has no way of writing: the place of the counter and the form of
   the stop are not there to be read. What a round pays beyond its work is the value `round costs`
