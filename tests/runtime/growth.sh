@@ -1,4 +1,5 @@
 #!/bin/sh
+# aspect: speed, memory
 # How a cost grows with the size n of what a program is given: one rule for every check of speed
 # and memory of tests/runtime (FR-COMP-047 p10 to p13), read by the scripts that measure (`.` it).
 # A cost is measured at n, 2n and 4n (ASSUMPTIONS A105). The cost of starting the program, and any
@@ -44,7 +45,11 @@
 #                        alone (ASSUMPTIONS A107).
 #   instructions RUN n   the instructions the program runs for `RUN n`, counted by valgrind
 #                        (cachegrind, no cache simulated); "no-valgrind" when it is not installed,
-#                        which the check refuses as a run with no measure.
+#                        which the check refuses as a run with no measure. A run that does not end
+#                        with status 0 gives no measure either, and says its status: the count of a
+#                        run that stopped is the count of part of it (FINDINGS E470: under valgrind
+#                        a program whose stack grows past what is mapped at its start stopped with
+#                        signal 11, and its count passed or failed by where it stopped).
 #   peak_kb RUN n        the peak resident memory of `RUN n` and of what it starts, in KB, as the
 #                        kernel gives it when the run ends (`busybox time -v`, from wait4), with
 #                        transparent huge pages off for the run (tests/runtime/nothp.py);
@@ -118,7 +123,12 @@ instructions() {
   command -v valgrind > /dev/null 2>&1 || { echo "no-valgrind"; return; }
   log=$(mktemp) || return
   (under="valgrind --tool=cachegrind --cache-sim=no --cachegrind-out-file=/dev/null --log-file=$log"; "$1" "$2") > /dev/null 2>&1
-  sed -n 's/.*I *refs: *\([0-9,]*\).*/\1/p' "$log" | tr -d , | head -1
+  st=$?
+  if [ "$st" -eq 0 ]; then
+    sed -n 's/.*I *refs: *\([0-9,]*\).*/\1/p' "$log" | tr -d , | head -1
+  else
+    echo "the-run-under-valgrind-ended-with-status-$st"
+  fi
   rm -f "$log"
 }
 

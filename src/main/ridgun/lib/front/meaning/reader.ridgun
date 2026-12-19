@@ -840,16 +840,22 @@ fn :: binding at Locals BindPlace => Binding
 -- A pattern read, and the words bound once it is read.
 type Bound = bound_pat: NPat, bound_by: Binding
 
--- The patterns of a group read so far, the last first, and the words bound by them.
+-- The patterns of a group, in the order written, and the words bound by them.
 type Bounds = bounds_pats: [NPat], bounds_by: Binding
 
--- The patterns read so far with one more.
-fn :: bounds with Bounds Bound => Bounds
-      bounds with s x =  Bounds ([bound_pat x] :: (bounds_pats s)) (bound_by x)
+-- Items read one after another into patterns, each with the binding those before it left. The
+-- patterns are one list held once and grown at its end in place, so n items cost n (FR-COMP-047): a
+-- list put after a new pattern, or kept in the record while it grows, would be copied whole at each
+-- item. Every item is read; the diagnostics in the order of the items.
+fn :: bounds read [A] Binding (A Binding => Out Bound) => Out Bounds
+      bounds read xs b f =  bounds grown xs f [] b []
 
--- The patterns of a group, in the order written.
-fn :: bounds pats Bounds => [NPat]
-      bounds pats s =  list reverse (bounds_pats s)
+fn :: bounds grown [A] (A Binding => Out Bound) [NPat] Binding [Diag] => Out Bounds
+      bounds grown [] _ ps b ds =  faults ds (Bounds ps b)
+      bounds grown (x:xs) f ps b ds =  bound joined xs f ps ds (f x b)
+
+fn :: bound joined [A] (A Binding => Out Bound) [NPat] [Diag] (Out Bound) => Out Bounds
+      bound joined xs f ps ds o =  bounds grown xs f (ps :: [bound_pat (value o)]) (bound_by (value o)) (ds :: (diags o))
 
 
 -- The items of a clause's row that stand in the holes of the template of its own symbol, in order

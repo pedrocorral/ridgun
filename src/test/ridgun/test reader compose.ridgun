@@ -717,6 +717,16 @@ fn :: e43 => Int
 -- point 16: a left side without an index gives a name).
 -- A field written with the word of its module in an update is read where its path says, as any name
 -- written with dots (ADR-0031 rule 6); written alone, in the scope.
+-- The patterns of a group in the order written, whatever their number: the parameters of a clause,
+-- the parts of a tuple; a list written with `[` is no pattern, said once, and its parts are still
+-- bound in their order (one walk appends each pattern to the end; source: FINDINGS E469).
+fn :: e53 => Int
+      e53 =
+        f = "fn :: probe Int Int Int Int Int => Int"
+        g = "fn :: probe (Int, Int, Int, Int, Int) => Int"
+        h = "fn :: probe [Int] => Int"
+        clause reads [(f, "probe a b c d e =  d", "a b c d e => d"), (g, "probe (a, b, c, d, e) =  b", "(a, b, c, d, e) => b"), (h, "probe [a, b, c, d] =  c", "(a : (b : (c : (d : [])))) => c said: '[' cannot be a pattern"), (f, "probe a _ c _ e =  e", "a _ c _ e => e")] "e53 the patterns of a group in the order written"
+
 fn :: e52 => Int
       e52 =
         a = same text (probe diags "fn :: probe net.Cfg => net.Cfg\n      probe h =  h with net.port = 9090\nmodule :: net\ntype Cfg = port: Int, host: String\n") "" "e52 a field with the word of its module"
@@ -975,6 +985,6 @@ fn :: main => ()
         | (_:"text":n:_) => echo (text of codes (str to int n))
         | (_:n:_) => echo (chain calls (str to int n))
         | otherwise =>
-          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52
+          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53
           | fails == 0 => echo "[PASS] test reader compose"
           | otherwise => echo "[FAIL] test reader compose: {fails}"

@@ -127,8 +127,8 @@ fn :: shape written SExpr => Maybe SShape
       shape written _ =  Nothing
 
 fn :: ctor pattern Callee Bounds [SExpr] [SExpr] => Out Bound
-      ctor pattern c s [] them =  plain (Bound (NPat (place of run them) (PCtor c (bounds pats s))) (bounds_by s))
-      ctor pattern c s (x:_) them =  faults [error at ErrSyntax (sx_at x) "" "a constructor and its parts end before this: a pattern names each part of a constructor once"] (Bound (NPat (place of run them) (PCtor c (bounds pats s))) (bounds_by s))
+      ctor pattern c s [] them =  plain (Bound (NPat (place of run them) (PCtor c (bounds_pats s))) (bounds_by s))
+      ctor pattern c s (x:_) them =  faults [error at ErrSyntax (sx_at x) "" "a constructor and its parts end before this: a pattern names each part of a constructor once"] (Bound (NPat (place of run them) (PCtor c (bounds_pats s))) (bounds_by s))
 
 -- The item at a place of a run; one a reading gives is always there.
 fn :: run item at (KeyMap Int SExpr) Int Span => Out SExpr
