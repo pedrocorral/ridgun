@@ -12,19 +12,31 @@ import driver.cache
 -- The options of a build (a record, 03: a type of more than three parts has named fields):
 -- - keep_ir_at:    RIDGUN_KEEP_IR, a file that gets a copy of the LLVM IR of every part the build
 --                  made, "" for none; it changes nothing that is built (08 principle 3);
--- - kept_exe_dir:  the folder of the kept executables, "" when the build keeps none (with
---                  `--timings`, with RIDGUN_KEEP_IR, with RIDGUN_NO_CACHE).
-type BuildOptions = keep_ir_at: String, kept_exe_dir: String
+-- - cache_root:    the folder of the caches, `$XDG_CACHE_HOME/ridgun` or `~/.cache/ridgun`; "" when
+--                  the build keeps nothing (with `--timings`, with RIDGUN_KEEP_IR, with
+--                  RIDGUN_NO_CACHE). One decision, read by the cache of executables and by the cache
+--                  of objects (`kept in`).
+type BuildOptions = keep_ir_at: String, cache_root: String
 
 fn :: build options => BuildOptions
       build options =
         keep = sys getenv "RIDGUN_KEEP_IR"
-        BuildOptions keep (asked cache dir timings on keep (sys getenv "RIDGUN_NO_CACHE") (exe cache dir (sys getenv "XDG_CACHE_HOME") (sys getenv "HOME")))
+        BuildOptions keep (asked cache dir timings on keep (sys getenv "RIDGUN_NO_CACHE") (caches of (sys getenv "XDG_CACHE_HOME") (sys getenv "HOME")))
 
--- The folder of the kept executables, or "" when the build asks for none.
+-- The folder of the caches, or "" when the build asks for none.
 fn :: asked cache dir Bool String String String => String
       asked cache dir True _ _ _ =  ""
       asked cache dir False keep no_cache dir =
         | keep != "" or no_cache != "" => ""
         | otherwise => dir
 
+-- The folder of the caches of the user: under XDG_CACHE_HOME, else under HOME, else none.
+fn :: caches of String String => String
+      caches of "" "" =  ""
+      caches of "" home =  home + "/.cache/ridgun"
+      caches of xdg _ =  xdg + "/ridgun"
+
+-- The folder `sub` of the caches, or "" when the build keeps nothing.
+fn :: kept in String String => String
+      kept in "" _ =  ""
+      kept in root sub =  root + "/" + sub

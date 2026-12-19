@@ -80,9 +80,9 @@ fn :: unit checks => ()
         e2 = assert true ((keep_ir_at (BuildOptions "" "/c")) == "") "without RIDGUN_KEEP_IR no IR is kept"
         e3 = assert true ((asked cache dir False "k.ll" "" "/c") == "") "a kept IR is written by a build made, not by a copy"
         e4 = assert true ((asked cache dir True "" "" "/c") == "" and (asked cache dir False "k" "" "/c") == "" and (asked cache dir False "" "1" "/c") == "" and (asked cache dir False "" "" "/c") == "/c") "no cache with --timings, with a kept IR, with RIDGUN_NO_CACHE"
-        e5 = assert true ((keep_ir_at (BuildOptions "k" "d")) == "k" and (kept_exe_dir (BuildOptions "k" "d")) == "d") "each option is read from its own place"
+        e5 = assert true ((keep_ir_at (BuildOptions "k" "d")) == "k" and (cache_root (BuildOptions "k" "d")) == "d") "each option is read from its own place"
         -- the cache of executables
-        e6 = assert true ((exe cache dir "/x" "/h") == "/x/ridgun/execache" and (exe cache dir "" "/h") == "/h/.cache/ridgun/execache" and (exe cache dir "" "") == "") "the folder is under XDG_CACHE_HOME, else under HOME, else none"
+        e6 = assert true ((caches of "/x" "/h") == "/x/ridgun" and (caches of "" "/h") == "/h/.cache/ridgun" and (caches of "" "") == "" and (kept in "/x/ridgun" "objcache") == "/x/ridgun/objcache" and (kept in "" "objcache") == "" and (kept in "" "execache") == "") "the folder is under XDG_CACHE_HOME, else under HOME, else none; a build that keeps nothing has neither cache"
         n1 = exe cache name "/c" "exe" "src" "x86_64-linux" True
         e7 = assert true (n1 != "" and n1 == (exe cache name "/c" "exe" "src" "x86_64-linux" True)) "the same build has the same name"
         e8 = assert true (n1 != (exe cache name "/c" "exe" "src" "x86_64-linux" False) and n1 != (exe cache name "/c" "exe" "src2" "x86_64-linux" True) and n1 != (exe cache name "/c" "exe2" "src" "x86_64-linux" True) and n1 != (exe cache name "/c" "exe" "src" "x86_64-elf" True)) "the tools, the source, the compiler and the target are part of the name"

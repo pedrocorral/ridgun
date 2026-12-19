@@ -37,28 +37,28 @@ The commands that build (design 02, 01 S2): only `driver/` reads files, the cloc
 | `build with tools` | 263 | Writes the LLVM IR parts of the program and builds them with the tools found. |
 | `build parts` | 270 | Keeps the IR texts when asked and builds them in a work folder, or reports an internal error when the walk of the calls failed. |
 | `kept ir` | 280 | RIDGUN_KEEP_IR=<file> keeps a copy of the IR of the program, every part as the build cut it, to read what a build made; the parts built are the same with it and without it. |
-| `build in folder` | 284 | Compiles each IR part to an object (in parallel, through the object cache), links the objects, then removes the work folder and prunes the cache. |
-| `objects linked` | 301 | Links the objects into the output, or says an error when any part failed to compile. |
-| `linker status` | 308 | The status of the link: sets the output executable when the linker succeeded, otherwise says an error and returns 1. |
-| `chmod said` | 314 | 0 when the change of mode succeeded, otherwise 1. |
-| `part texts` | 323 | The IR of each part: the data of the pool first, then the parts of the functions; the part that holds `main` holds the start the runtime calls. `Nothing` only when the walk of the graph of calls broke its own rule. |
-| `start beside` | 332 | The program start function for a main when the main is among the given functions, otherwise nothing. |
-| `program parts` | 342 | The functions cut into parts (ADR-0015 rule 1): the components of the graph of calls, callees first, a recursive group never cut, packed in that order so callers stay with their callees. A part ends after a component whose first symbol hashes to 0 modulo `part spread`: the cuts depend on the names alone, so a change in one function makes one part again, not every part after it. |
-| `fn edges` | 350 | The indexes of the functions that a function refers to, from the links in its body; linear in the size of the body. |
-| `stmt links` | 355 | The code and data a statement names. |
-| `operand links` | 374 | The link names that a list of operands refer to. |
-| `operand link` | 377 | The link name an operand takes the address of, if any. |
-| `packed parts` | 383 | Groups the strongly connected components of the call graph into parts of the program, cutting at pseudo-random function names. |
-| `part step` | 386 | Adds the functions of one component to the pending part and cuts the part when the rule says so. |
-| `part cut` | 391 | Closes the pending part when its newest functions end a part, otherwise keeps it open. |
-| `ends part` | 396 | Whether the first function of a list ends a part, decided by a hash of its symbol of link. |
-| `part spread` | 405 | A part holds 64 components on average: the compiler itself is about 250 parts, few enough processes of `opt` and `llc` that their starts cost little, and a program of fewer functions is one part. |
-| `parts closed` | 408 | The finished parts plus the pending one when it is not empty. |
-| `build shared library` | 416 | No target of the table writes a shared library: a Linux shared object is refused (ADR-0016), the ELF file had no dynamic section and exported nothing a program could call. |
-| `write rglib file` | 423 | Reads a source file and writes its library file. |
-| `rglib text` | 426 | Writes a library file from a source text: front stages and checks, then the library, or an error for an empty source. |
-| `rglib checked` | 438 | A bundle holds each file of the library once, as written (`-- RIDGUNLIB2`, ADR-0036 point 2, `bundle v2 text`): the files no library brought, the file built first; its header counts the functions of T (ASSUMPTIONS A121). |
-| `rglib header` | 444 | The header lines of a library file: format, compiler name and number of functions. |
+| `build in folder` | 284 | Compiles each IR part to an object (in parallel, through the object cache of the folder the build options give, none when it is ""), links the objects, then removes the work folder. |
+| `objects linked` | 300 | Links the objects into the output, or says an error when any part failed to compile. |
+| `linker status` | 307 | The status of the link: sets the output executable when the linker succeeded, otherwise says an error and returns 1. |
+| `chmod said` | 313 | 0 when the change of mode succeeded, otherwise 1. |
+| `part texts` | 322 | The IR of each part: the data of the pool first, then the parts of the functions; the part that holds `main` holds the start the runtime calls. `Nothing` only when the walk of the graph of calls broke its own rule. |
+| `start beside` | 331 | The program start function for a main when the main is among the given functions, otherwise nothing. |
+| `program parts` | 341 | The functions cut into parts (ADR-0015 rule 1): the components of the graph of calls, callees first, a recursive group never cut, packed in that order so callers stay with their callees. A part ends after a component whose first symbol hashes to 0 modulo `part spread`: the cuts depend on the names alone, so a change in one function makes one part again, not every part after it. |
+| `fn edges` | 349 | The indexes of the functions that a function refers to, from the links in its body; linear in the size of the body. |
+| `stmt links` | 354 | The code and data a statement names. |
+| `operand links` | 373 | The link names that a list of operands refer to. |
+| `operand link` | 376 | The link name an operand takes the address of, if any. |
+| `packed parts` | 382 | Groups the strongly connected components of the call graph into parts of the program, cutting at pseudo-random function names. |
+| `part step` | 385 | Adds the functions of one component to the pending part and cuts the part when the rule says so. |
+| `part cut` | 390 | Closes the pending part when its newest functions end a part, otherwise keeps it open. |
+| `ends part` | 395 | Whether the first function of a list ends a part, decided by a hash of its symbol of link. |
+| `part spread` | 404 | A part holds 64 components on average: the compiler itself is about 250 parts, few enough processes of `opt` and `llc` that their starts cost little, and a program of fewer functions is one part. |
+| `parts closed` | 407 | The finished parts plus the pending one when it is not empty. |
+| `build shared library` | 415 | No target of the table writes a shared library: a Linux shared object is refused (ADR-0016), the ELF file had no dynamic section and exported nothing a program could call. |
+| `write rglib file` | 422 | Reads a source file and writes its library file. |
+| `rglib text` | 425 | Writes a library file from a source text: front stages and checks, then the library, or an error for an empty source. |
+| `rglib checked` | 437 | A bundle holds each file of the library once, as written (`-- RIDGUNLIB2`, ADR-0036 point 2, `bundle v2 text`): the files no library brought, the file built first; its header counts the functions of T (ASSUMPTIONS A121). |
+| `rglib header` | 443 | The header lines of a library file: format, compiler name and number of functions. |
 | `portable words` | 201 | The words of a program for a generator that writes no variant for a processor: every variant left out, so the table of variants is empty and each operation runs its portable definition, which every target has (FR-COMP-034 point 8; 06, `arch ::`). |
 
 ## `lib/driver/cache.ridgun` (62 lines)
@@ -69,9 +69,8 @@ The commands that build (design 02, 01 S2): only `driver/` reads files, the cloc
 | `exe cache join` | 26 | A mark of 0 is what the hash gives for a key or a range it does not take: no cache then, or every program would have the same name. |
 | `exe cache mark` | 32 | 64 bits of the text under a key of 16 bytes. |
 | `exe cache name` | 37 | The file of a build in the folder `dir`: "" without a folder, without the bytes of the compiler or without a source. |
-| `exe cache dir` | 44 | The folder of the executable cache from the cache variable and the home folder, empty when neither is set. |
-| `exe cache copy` | 51 | True when the file `cached` of the cache is there: it is copied to `output_bin` and marked as used now. |
-| `exe cache keep` | 57 | After a build that gave 0: the executable is kept as `cached`, written to a name of this process and renamed, and the old files of the folder are removed. The status is given back. |
+| `exe cache copy` | 46 | True when the file `cached` of the cache is there: it is copied to `output_bin` and marked as used now. |
+| `exe cache keep` | 52 | After a build that gave 0: the executable is kept as `cached`, written to a name of this process and renamed, and the old files of the folder are removed. The status is given back. |
 
 ## `lib/driver/jobs.ridgun` (264 lines)
 
@@ -101,35 +100,35 @@ The commands that build (design 02, 01 S2): only `driver/` reads files, the cloc
 | `folder made` | 124 | The path when the folder was made (status 0), otherwise the empty text. |
 | `random text` | 128 | A text of 32 hex digits from 16 random bytes of the system. |
 | `work removed` | 137 | The work folder and every file in it go. |
-| `objects folder` | 146 | The cache of objects: in the cache folder of the user, not in /tmp (memory on many systems). |
-| `cache base` | 149 | The folder of the object cache from the cache variable and the home folder, empty when neither is set. |
-| `part key` | 156 | The key of the object of one part: the hash of its IR, of the level and of the tools, two different keys of 64 bits so two parts never share an object. |
-| `part object` | 163 | The object of part i with the IR `text`: from the cache, or made in the work folder by `opt` and `llc` and then kept; "" when a tool failed. |
-| `object found` | 166 | The cached object when it exists, touching it, otherwise a newly made object. |
-| `object made` | 173 | Writes an IR part, compiles it with opt and llc into an object and places it in the cache. |
-| `object placed` | 182 | Gives the object path when compilation succeeded, copying it into the cache atomically when there is a cache, or the empty text on failure. |
-| `folders made` | 193 | Every folder of a path, from the first, made where it is not there. |
-| `object touched` | 200 | An object of the cache read now is marked as used now (`utimensat` with no times), so the objects that go are those no build used for long. |
-| `objects pruned` | 205 | The cache keeps its objects in two bounds: an object no build used for two days goes, and over 2 GiB every object not used in the last two hours goes. |
-| `ends with o` | 214 | Whether a file name ends with ".o". |
-| type `ObjectAge` | 218 | A file of the cache: its path, its size, how long ago it was used. |
-| `object age` | 220 | The size and idle time of a cached object from its file facts, as a list of zero or one. |
-| `fact size` | 224 | The size of an object of the cache. |
-| `bound of` | 227 | The idle time past which objects are removed: short when the cache is over its size limit, long otherwise. |
-| `cache bytes` | 232 | The size limit of the object cache: 2 GiB. |
-| `idle long` | 235 | The idle time limit when the cache is small: two days in milliseconds. |
-| `idle short` | 238 | The idle time limit when the cache is big: two hours in milliseconds. |
-| `object pruned` | 241 | Removes a cached object idle for longer than the bound. |
-| `linked` | 250 | The executable: the objects of the parts and the runtime, linked from 0x400000 with the headers first in one segment, by `ld` and this script. The status of `ld`. |
-| `linker script` | 258 | The text of the linker script that places text, data and bss in one loadable segment and drops notes and unwind sections. |
+| `part key` | 147 | The key of the object of one part: the hash of its IR, of the level and of the tools, two different keys of 64 bits so two parts never share an object. |
+| `part object` | 154 | The object of part i with the IR `text`: from the cache, or made in the work folder by `opt` and `llc` and then kept; "" when a tool failed. |
+| `object found` | 157 | The cached object when it exists, touching it, otherwise a newly made object. |
+| `object made` | 164 | Writes an IR part, compiles it with opt and llc into an object and places it in the cache. |
+| `object placed` | 173 | Gives the object path when compilation succeeded, copying it into the cache atomically when there is a cache, or the empty text on failure. |
+| `folders made` | 184 | Every folder of a path, from the first, made where it is not there. |
+| `object touched` | 191 | An object of the cache read now is marked as used now (`utimensat` with no times), so the objects that go are those no build used for long. |
+| `objects pruned` | 196 | The cache keeps its objects in two bounds: an object no build used for two days goes, and over 2 GiB every object not used in the last two hours goes. |
+| `ends with o` | 205 | Whether a file name ends with ".o". |
+| type `ObjectAge` | 209 | A file of the cache: its path, its size, how long ago it was used. |
+| `object age` | 211 | The size and idle time of a cached object from its file facts, as a list of zero or one. |
+| `fact size` | 215 | The size of an object of the cache. |
+| `bound of` | 218 | The idle time past which objects are removed: short when the cache is over its size limit, long otherwise. |
+| `cache bytes` | 223 | The size limit of the object cache: 2 GiB. |
+| `idle long` | 226 | The idle time limit when the cache is small: two days in milliseconds. |
+| `idle short` | 229 | The idle time limit when the cache is big: two hours in milliseconds. |
+| `object pruned` | 232 | Removes a cached object idle for longer than the bound. |
+| `linked` | 241 | The executable: the objects of the parts and the runtime, linked from 0x400000 with the headers first in one segment, by `ld` and this script. The status of `ld`. |
+| `linker script` | 249 | The text of the linker script that places text, data and bss in one loadable segment and drops notes and unwind sections. |
 
 ## `lib/driver/settings.ridgun` (34 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
-| type `BuildOptions` | 17 | The options of a build (a record, 03): the file that gets a copy of the IR of every part, "" for none, which changes nothing built; the folder of the kept executables, "" when the build keeps none. |
-| `build options` | 19 | The options of a build read from the environment variables: the file of a kept IR, and the folder of the kept executables (none with `--timings`, a kept IR or RIDGUN_NO_CACHE). No variable changes what is built (08 principle 3). |
-| `asked cache dir` | 25 | The folder of the kept executables, or "" when the build asks for none. |
+| type `BuildOptions` | 19 | The options of a build (a record, 03: a type of more than three parts has named fields): - keep_ir_at:    RIDGUN_KEEP_IR, a file that gets a copy of the LLVM IR of every part the build made, "" for none; it changes nothing that is built (08 principle 3); - cache_root:    the folder of the caches, `$XDG_CACHE_HOME/ridgun` or `~/.cache/ridgun`; "" when the build keeps nothing (with `--timings`, with RIDGUN_KEEP_IR, with RIDGUN_NO_CACHE). One decision, read by the cache of executables and by the cache of objects (`kept in`). |
+| `build options` | 21 | The options of a build read from the environment variables: the file of a kept IR, and the folder of the caches, "" when the build keeps nothing. |
+| `asked cache dir` | 27 | The folder of the caches, or "" when the build asks for none. |
+| `caches of` | 34 | The folder of the caches of the user: under XDG_CACHE_HOME, else under HOME, else none. |
+| `kept in` | 40 | The folder `sub` of the caches, or "" when the build keeps nothing. |
 
 ## `lib/driver/dumps.ridgun` (201 lines)
 
@@ -177,3 +176,5 @@ The commands that build (design 02, 01 S2): only `driver/` reads files, the cloc
 | `folder module` | 43 | The words of a path with `mod` as the name of its file taken as its folder. |
 
 When you change a function, change its row.
+
+**Why one decision for both caches.** A build that keeps nothing (`--timings`, RIDGUN_KEEP_IR, RIDGUN_NO_CACHE) kept no executable but still took its objects from the cache of objects, which read the environment on its own: `--timings` then gave the phase of `opt` and `llc` in milliseconds for an object read from the cache, and a measure at two sizes by LLVM could show no cost without saying so (law 5; law 3: one home for each fact). The decision lives once in the build options (`cache_root`, "" when off) and both caches take their folder from it (`kept in`). Not chosen: a second test of the variables in the driver of the objects (a second home), clearing the cache before a measure (the user who asks for no cache still had one).

@@ -121,8 +121,8 @@ fn :: build source BuildOptions Bool RTarget String String String => Int
 -- The file of the cache for this build (driver/cache), or "" when the build keeps none.
 fn :: exe cache path BuildOptions String String => String
       exe cache path opts raw name =
-        | (kept_exe_dir opts) == "" => ""
-        | otherwise => exe cache name (kept_exe_dir opts) (read file "/proc/self/exe") raw name (list len (missing tools (found tools)) == 0)
+        | (cache_root opts) == "" => ""
+        | otherwise => exe cache name (kept in (cache_root opts) "execache") (read file "/proc/self/exe") raw name (list len (missing tools (found tools)) == 0)
 
 fn :: build loaded BuildOptions Bool RTarget String (Out [Loaded]) Int => Int
       build loaded opts strict tg out got t0 =
@@ -270,7 +270,7 @@ fn :: build with tools BuildOptions RTarget String WordsLine LinkName Toolchain 
 fn :: build parts BuildOptions String Toolchain (Maybe [String]) => Int
       build parts opts out tc (Some texts) =
         kept ir (keep_ir_at opts) texts
-        build in folder out tc texts (work folder)
+        build in folder out tc texts (kept in (cache_root opts) "objcache") (work folder)
       build parts _ _ _ Nothing =
         echo "[ridgunc] internal error: the walk of the graph of calls of L broke its own rule. Please report it with the source that gave it."
         70
@@ -281,13 +281,12 @@ fn :: kept ir String [String] => ()
       kept ir "" _ =  ()
       kept ir path texts =  write file path (join str tree texts) -> ()
 
-fn :: build in folder String Toolchain [String] String => Int
-      build in folder _ _ _ "" =
+fn :: build in folder String Toolchain [String] String String => Int
+      build in folder _ _ _ _ "" =
         echo "[ridgunc build] Error: no work folder could be made"
         1
-      build in folder out tc texts dir =
+      build in folder out tc texts cache dir =
         t0 = timing.now
-        cache = objects folder
         stamp = tools mark tc
         objs = (with places texts) ||map (it => part object tc stamp dir cache it)
         phase time "LLVM: opt and llc" t0 timing.now

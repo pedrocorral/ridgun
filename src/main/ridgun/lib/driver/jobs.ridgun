@@ -142,15 +142,6 @@ fn :: work removed String => ()
 
 -- ── The objects ──
 
--- The cache of objects: in the cache folder of the user, not in /tmp (memory on many systems).
-fn :: objects folder => String
-      objects folder =  cache base (sys getenv "XDG_CACHE_HOME") (sys getenv "HOME")
-
-fn :: cache base String String => String
-      cache base "" "" =  ""
-      cache base "" home =  home + "/.cache/ridgun/objcache"
-      cache base xdg _ =  xdg + "/ridgun/objcache"
-
 -- The key of the object of one part: the hash of its IR, of the level and of the tools, two
 -- different keys of 64 bits so two parts never share an object.
 fn :: part key String String => String

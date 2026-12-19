@@ -41,11 +41,6 @@ fn :: exe cache name String String String String Bool => String
       exe cache name dir exe raw_src target_arch tools =
         exe cache join dir (exe cache mark raw_src "ridgun exe cache") (exe cache mark raw_src "second key, 16 b") (exe cache mark exe "ridgun exe cache") target_arch tools
 
-fn :: exe cache dir String String => String
-      exe cache dir "" "" =  ""
-      exe cache dir "" home =  home + "/.cache/ridgun/execache"
-      exe cache dir xdg _ =  xdg + "/ridgun/execache"
-
 -- True when the file `cached` of the cache is there: it is copied to `output_bin` and marked as
 -- used now.
 fn :: exe cache copy String String => Bool
