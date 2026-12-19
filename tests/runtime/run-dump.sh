@@ -121,14 +121,18 @@ got=$(cd "$tmp" && timeout 20 "$ridgunc" dump --stage 2 b.ridgun 2>&1); rc=$?
 # FR-COMP-041 point 10: a group the line leaves open is said at its opener, with what came.
 case $got in *"syntax error at b.ridgun:1:6: the '(' is not closed: the line ends before its ')'"*) said=1 ;; *) said=0 ;; esac
 if [ "$rc" -eq 1 ] && [ "$said" -eq 1 ]; then ok "a file with a fault prints the diagnostic at its line and column, with status 1"; else bad "a group never closed: status $rc, got '$got'"; fi
+# No name of the scope reads from `nothere` on, so the words from it are one error node, not an
+# application of one (FINDINGS E488).
 printf 'fn :: lost Int => Int\n      lost n =  nothere n\n' > "$tmp/e4.ridgun"
 got=$(cd "$tmp" && timeout 60 "$ridgunc" dump --stage 4 e4.ridgun 2>&1); rc=$?
 mine=$(printf '%s\n' "$got" | grep '^fn lost' | sed 's/[#@][0-9-]*//g')
 case $got in *"visibility error at e4.ridgun:2:17: no name of the scope reads from 'nothere' here"*) said=1 ;; *) said=0 ;; esac
-if [ "$rc" -eq 1 ] && [ "$said" -eq 1 ] && [ "$mine" = 'fn lost _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (apply (error)^3 (var l1)^4)^2))^0' ]; then ok "stage 4 says a name no scope reads at its place and prints the function with an error node there, status 1"; else bad "a name no scope reads at stage 4: status $rc, got '$mine' $(printf '%s\n' "$got" | grep -v '^fn ' | grep -v 'builders of 04' | head -c 300)"; fi
-got=$(cd "$tmp" && timeout 20 "$ridgunc" dump --stage 9 a.ridgun 2>&1); rc=$?
-case $got in *'stage 9 has no dump; the stages that have one: 2, 3b, 3c, 3d, 4'*) said=1 ;; *) said=0 ;; esac
-if [ "$rc" -eq 2 ] && [ "$said" -eq 1 ]; then ok "a stage with no dump is refused with the stages that have one, status 2"; else bad "stage 9: status $rc, got '$got'"; fi
+if [ "$rc" -eq 1 ] && [ "$said" -eq 1 ] && [ "$mine" = 'fn lost _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (error)^2))^0' ]; then ok "stage 4 says a name no scope reads at its place and prints the function with an error node there, status 1"; else bad "a name no scope reads at stage 4: status $rc, got '$mine' $(printf '%s\n' "$got" | grep -v '^fn ' | grep -v 'builders of 04' | head -c 300)"; fi
+# Stage 3 has no dump of its own (its parts 3b, 3c and 3d have); every stage from 4 to 10 has one
+# (FINDINGS E488: the check asked for stage 9 after stage 9 had its dump).
+got=$(cd "$tmp" && timeout 20 "$ridgunc" dump --stage 3 a.ridgun 2>&1); rc=$?
+case $got in *'stage 3 has no dump; the stages that have one: 2, 3b, 3c, 3d, 4'*) said=1 ;; *) said=0 ;; esac
+if [ "$rc" -eq 2 ] && [ "$said" -eq 1 ]; then ok "a stage with no dump is refused with the stages that have one, status 2"; else bad "stage 3: status $rc, got '$got'"; fi
 got=$(cd "$tmp" && timeout 20 "$ridgunc" dump a.ridgun 2>&1); rc=$?
 case $got in *'ridgunc dump --stage <n> <file.ridgun>'*) said=1 ;; *) said=0 ;; esac
 if [ "$rc" -eq 2 ] && [ "$said" -eq 1 ]; then ok "a line without its stage is refused with the form of the command, status 2"; else bad "no stage: status $rc, got '$got'"; fi

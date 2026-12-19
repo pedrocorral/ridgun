@@ -94,14 +94,14 @@ fn :: names linked Rows Words => Words
         pool = pool numbers ws
         keys = module keys r
         to = (l => link renamed r keys pool l)
-        Words ((words_fns ws) map (f => l named to f)) ((words_pool ws) map (kp => (key map get pool (place index kp) 0, pool renamed pool (place item kp))))
+        Words ((words_fns ws) map (f => l named to f)) ((words_pool ws) map (kp => (pool number (pool content pool (place item kp)), pool renamed pool (place item kp))))
 
 fn :: link renamed Rows (KeyMap Int String) (KeyMap Int Int) LinkName => LinkName
       link renamed r keys pool l =  l ->
         | FnLink m => FnLink (mname renamed r keys m)
         | ClosureLink m => ClosureLink (mname renamed r keys m)
         | LoopIn g k => LoopIn (link renamed r keys pool g) k
-        | PoolLink k => PoolLink (key map get pool k k)
+        | PoolLink k => PoolLink (renumbered entry pool k)
         | Unlaid w => Unlaid w
 
 fn :: mname renamed Rows (KeyMap Int String) MName => MName
@@ -117,10 +117,18 @@ fn :: mname renamed Rows (KeyMap Int String) MName => MName
 -- The name of a constructor block of the pool points at the entry of its name text.
 fn :: pool renamed (KeyMap Int Int) PoolItem => PoolItem
       pool renamed pool p =  p ->
-        | PoolCtor h j => PoolCtor h (key map get pool j j)
+        | PoolCtor h j => PoolCtor h (renumbered entry pool j)
         | PoolText _ => p
         | PoolReal _ => p
         | PoolNumber _ => p
+
+-- The link number of entry k of the pool. Stage 9 pools every entry a name of L or a block of a
+-- constructor reads before it (`pooled`); an entry it did not pool keeps its place for a number,
+-- which names no symbol of the object, so the link refuses the program (law 5).
+fn :: renumbered entry (KeyMap Int Int) Int => Int
+      renumbered entry pool k =  (key map find pool k) ->
+        | Some n => n
+        | Nothing => k
 
 -- The number of a symbol in its link name: the hash of what makes its module one module, of its own
 -- words, and of the name of its row of the registry.
@@ -133,8 +141,16 @@ fn :: link sym Rows (KeyMap Int String) Sym => Sym
 -- stem in two folders are two modules of the same words (A45), told apart by their keys.
 fn :: sym link text Rows (KeyMap Int String) Sym => String
       sym link text r keys s =  (decl at r s) ->
-        | Some d => (key map get keys (sym number (decl_module d)) "") + "|" + (slots as text (decl_words d)) + "|" + (written key (decl_written d))
+        | Some d => (key text of keys (decl_module d)) + "|" + (slots as text (decl_words d)) + "|" + (written key (decl_written d))
         | Nothing => "?{sym number s}"
+
+-- The key of a module in a link text. Stage 3b gives every module its key (`module key`); a module
+-- with none is said by its number behind `?`, as a symbol with no declaration is, a text no key
+-- spells, so two such symbols of one word meet and `link faults` refuses them (law 5).
+fn :: key text of (KeyMap Int String) Sym => String
+      key text of keys m =  (key map find keys (sym number m)) ->
+        | Some key => key
+        | Nothing => "?{sym number m}"
 
 -- The key of each module of the rows, by its number: the one home of what makes a module one.
 fn :: module keys Rows => KeyMap Int String
@@ -165,7 +181,7 @@ fn :: pool content (KeyMap Int Int) PoolItem => String
         | PoolText t => "t" + t
         | PoolReal r => "r" + r
         | PoolNumber n => "n{n}"
-        | PoolCtor h j => "c{h}." + (int to str (key map get numbers j (0 - 1)))
+        | PoolCtor h j => "c{h}." + (int to str (renumbered entry numbers j))
 
 -- Each entry of the pool, by its place, with its link number.
 fn :: pool numbers Words => KeyMap Int Int

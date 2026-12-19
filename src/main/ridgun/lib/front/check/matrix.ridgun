@@ -1,9 +1,10 @@
 -- ============================================================
 -- src/main/ridgun/lib/front/check/matrix.ridgun
 -- The matrix of a match (05 stage 6, 12 §2): one row for each arm, one column for each value
--- matched, with the type on the node. What a pattern tests first (its head), the rows that go on
--- when a column holds a head (`specialise`) or any other value (`default`), and the values of a
--- type: every constructor of a closed type, or an open set that only a row of names covers. Cover
+-- matched, with the type on the node. What a pattern tests first (its head), the rows of a column
+-- held by head (`by head`), the rows that go on when a column holds a head (`specialise`) or any
+-- other value (`default`), and the values of a type: every constructor of a closed type, or an open
+-- set that only a row of names covers. Cover
 -- reads these to find values no row takes and rows no value reaches; the lowering builds its
 -- decision trees from the same functions, so the two cannot disagree on what a pattern matches.
 -- @implements FR-COMP-046
@@ -35,6 +36,13 @@ type Universe = Closed [Head] | Open
 -- What the matrix knows of the types of the program: the variants each type declares (last first), the number
 -- of parts of each, the members of a union with the type each holds, and the type of lists.
 type Catalog = cat_variants: KeyMap Int [Int], cat_arity: KeyMap Int Int, cat_held: KeyMap Int Type, cat_list: Sym
+
+-- The rows by the head of their first column: for each head the rows that have it, each with its
+-- place, the last first; the rows of a name with theirs, in their order; the heads in the order of
+-- the rows. Cover and the lowering take the rows of every head of a column in turn; held by head,
+-- the rows of one head are found in log n, so a column of n heads and n rows costs n log n, where a
+-- walk of every row for each head cost n times n.
+type Grouped = gp_by: KeyMap Head [(Int, Row)], gp_names: [(Int, Row)], gp_heads: [Head]
 
 -- A value no row takes, written as a pattern.
 type Witness = WitAny | WitCtor Sym [Witness] | WitTuple [Witness] | WitCons Witness Witness | WitEmpty | WitLit Literal | WitRank Int
@@ -119,11 +127,79 @@ fn :: pat parts TPat => [TPat]
 fn :: any of TPat => TPat
       any of (TPat at ty _) =  TPat at ty TPWild
 
+-- ── The rows by head ──
+fn :: by head [Row] => Grouped
+      by head rows =  (with places rows) fold (acc ir => row put acc ir) (Grouped MapEmpty [] [])
+
+fn :: row put Grouped (Int, Row) => Grouped
+      row put g (i, r) =  (first head r) ->
+        | Some h and head held g h => g with gp_by = ordered grouped (a b => head before a b) (gp_by g) h (i, r)
+        | Some h => Grouped (ordered grouped (a b => head before a b) (gp_by g) h (i, r)) (gp_names g) ((gp_heads g) :: [h])
+        | Nothing => g with gp_names = (gp_names g) :: [(i, r)]
+
+-- Whether a row of the column has the head.
+fn :: head held Grouped Head => Bool
+      head held g h =  ordered has (a b => head before a b) (gp_by g) h
+
+-- An order of the heads, for the table of the groups: by kind, then by what each kind holds.
+fn :: head before Head Head => Bool
+      head before a b =  (head rank a, head rank b) ->
+        | (x, y) and x != y => x < y
+        | otherwise => head within a b
+
+fn :: head rank Head => Int
+      head rank (HeadCtor _ _) =  0
+      head rank (HeadTuple _) =  1
+      head rank HeadCons =  2
+      head rank HeadEmpty =  3
+      head rank (HeadLit _) =  4
+      head rank (HeadRank _) =  5
+
+-- Two heads of one kind.
+fn :: head within Head Head => Bool
+      head within a b =  (a, b) ->
+        | (HeadCtor (Sym s) n, HeadCtor (Sym t) m) => s < t or (s == t and n < m)
+        | (HeadTuple n, HeadTuple m) => n < m
+        | (HeadLit l, HeadLit k) => literal before l k
+        | (HeadRank n, HeadRank m) => n < m
+        | otherwise => False
+
+fn :: literal before Literal Literal => Bool
+      literal before a b =  (literal rank a, literal rank b) ->
+        | (x, y) and x != y => x < y
+        | otherwise => literal within a b
+
+fn :: literal rank Literal => Int
+      literal rank (LitInt _) =  0
+      literal rank (LitReal _) =  1
+      literal rank (LitRaw _) =  2
+      literal rank (LitText _) =  3
+
+fn :: literal within Literal Literal => Bool
+      literal within a b =  (a, b) ->
+        | (LitInt x, LitInt y) => x < y
+        | (LitReal x, LitReal y) => x < y
+        | (LitRaw x, LitRaw y) => x < y
+        | (LitText x, LitText y) => x < y
+        | otherwise => False
+
+-- Two lists of rows with their places, each in the order of its places, as one in that order.
+fn :: rows by place [(Int, Row)] [(Int, Row)] [Row] => [Row]
+      rows by place xs ys acc =  (xs, ys) ->
+        | (((i, r):xr), ((j, _):_)) and i < j => rows by place xr ys (acc :: [r])
+        | (_, ((_, q):yr)) => rows by place xs yr (acc :: [q])
+        | (((_, r):xr), []) => rows by place xr [] (acc :: [r])
+        | ([], []) => acc
+
+fn :: row of place (Int, Row) => Row
+      row of place (_, r) =  r
+
 -- ── Specialise and default ──
 -- The rows that go on when the first column holds the head: a row with that head gives its parts
--- as new columns; a row of a name gives a name for each part; a row with another head stops.
-fn :: specialise Head [Row] => [Row]
-      specialise h rows =  rows fold (acc r => acc :: (row special h r)) []
+-- as new columns; a row of a name gives a name for each part; a row with another head stops. Only
+-- the rows of the head and the rows of a name are read, in the order of their places.
+fn :: specialise Head Grouped => [Row]
+      specialise h g =  (rows by place (list reverse (ordered group (a b => head before a b) (gp_by g) h)) (gp_names g) []) fold (acc r => acc :: (row special h r)) []
 
 fn :: row special Head Row => [Row]
       row special h (Row (p:ps) c a) =  (head of p) ->
@@ -134,8 +210,8 @@ fn :: row special Head Row => [Row]
 
 -- The rows that go on when the first column holds a value no head of the column names: the rows
 -- of a name, without that column.
-fn :: default rows [Row] => [Row]
-      default rows rows =  rows fold (acc r => acc :: (row default r)) []
+fn :: default rows Grouped => [Row]
+      default rows g =  (gp_names g) fold (acc ir => acc :: (row default (row of place ir))) []
 
 fn :: row default Row => [Row]
       row default (Row (p:ps) c a) =  (head of p) ->
@@ -143,21 +219,10 @@ fn :: row default Row => [Row]
         | Nothing => [Row ps c a]
       row default (Row [] _ _) =  []
 
--- The heads of the first column, each once, in the order of the rows.
-fn :: column heads [Row] => [Head]
-      column heads rows =  rows fold (acc r => head once acc r) []
-
-fn :: head once [Head] Row => [Head]
-      head once acc (Row (p:_) _ _) =  (head of p) ->
-        | Some h and not (list contains acc h) => acc :: [h]
-        | Some _ => acc
-        | Nothing => acc
-      head once acc (Row [] _ _) =  acc
-
 -- The types of the parts of a head, read from the first row whose pattern has it.
-fn :: part types Head [Row] => [Type]
-      part types h rows =  (rows filter (r => first head r == Some h)) ->
-        | ((Row (p:_) _ _):_) => (pat parts p) map (x => tp_ty x)
+fn :: part types Head Grouped => [Type]
+      part types h g =  (list reverse (ordered group (a b => head before a b) (gp_by g) h)) ->
+        | ((_, (Row (p:_) _ _)):_) => (pat parts p) map (x => tp_ty x)
         | otherwise => []
 
 fn :: first head Row => Maybe Head
@@ -185,14 +250,14 @@ fn :: leaves Catalog Int => [Head]
 
 -- A head of a closed set that the column does not hold; for an open set, a literal or a rank that
 -- no head of the column is.
-fn :: absent Universe [Head] => Witness
-      absent (Closed hs) present =  (hs filter (h => not (list contains present h))) ->
+fn :: absent Universe Grouped => Witness
+      absent (Closed hs) g =  (hs filter (h => not (head held g h))) ->
         | (h:_) => witness of head h ((int range 0 (arity of h) []) map (_ => WitAny))
         | [] => WitAny
-      absent Open present =  (present filter (h => is literal head h)) ->
-        | [] => (present filter (h => is rank head h)) ->
+      absent Open g =  ((gp_heads g) filter (h => is literal head h)) ->
+        | [] => ((gp_heads g) filter (h => is rank head h)) ->
           | [] => WitAny
-          | ranks => WitRank (free number (ranks map (h => arity of h)) 1)
+          | ranks => WitRank (free number (numbers held MapEmpty (ranks map (h => arity of h))) 1)
         | lits => absent literal lits
 
 fn :: is literal head Head => Bool
@@ -215,10 +280,10 @@ fn :: is rank head Head => Bool
 -- text of letters `a` as long as none written.
 fn :: absent literal [Head] => Witness
       absent literal hs =  (hs map (h => literal of h)) ->
-        | ((LitInt _):_) => WitLit (LitInt (free number (hs fold (acc h => acc :: (int of h)) []) 0))
+        | ((LitInt _):_) => WitLit (LitInt (free number (hs fold (acc h => numbers held acc (int of h)) MapEmpty) 0))
         | ((LitReal _):_) => WitAny
-        | ((LitRaw _):_) => WitLit (LitText (free text (hs fold (acc h => acc :: (text of h)) []) ""))
-        | ((LitText _):_) => WitLit (LitText (free text (hs fold (acc h => acc :: (text of h)) []) ""))
+        | ((LitRaw _):_) => WitLit (LitText (free text (hs fold (acc h => texts held acc (text of h)) MapEmpty) ""))
+        | ((LitText _):_) => WitLit (LitText (free text (hs fold (acc h => texts held acc (text of h)) MapEmpty) ""))
         | [] => WitAny
 
 fn :: literal of Head => Literal
@@ -238,14 +303,21 @@ fn :: text of Head => [String]
       text of (HeadLit (LitRaw t)) =  [t]
       text of _ =  []
 
-fn :: free number [Int] Int => Int
+-- The numbers and texts written, held in a table, so the first one free is found in n log n.
+fn :: numbers held (KeyMap Int Int) [Int] => KeyMap Int Int
+      numbers held m ns =  ns fold (acc k => key map put acc k k) m
+
+fn :: texts held (KeyMap String String) [String] => KeyMap String String
+      texts held m ts =  ts fold (acc k => text map put acc k k) m
+
+fn :: free number (KeyMap Int Int) Int => Int
       free number taken n =
-        | list contains taken n => free number taken (n + 1)
+        | key map has taken n => free number taken (n + 1)
         | otherwise => n
 
-fn :: free text [String] String => String
+fn :: free text (KeyMap String String) String => String
       free text taken t =
-        | list contains taken t => free text taken (t + "a")
+        | text map has taken t => free text taken (t + "a")
         | otherwise => t
 
 -- The value of a head with the values of its parts.

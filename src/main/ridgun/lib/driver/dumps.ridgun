@@ -140,23 +140,37 @@ fn :: checks dump RgWorld String String (Rows (KeyMap Int String) [Loaded] Facts
 -- Stage 8: M as stage 8 gives it, with the holders of every value, from the roots of the entry;
 -- then a line for each function that calls itself: what a round pays (`round costs`).
 fn :: optimised dump RgWorld String String => Dumped
-      optimised dump w path src =
+      optimised dump w path src =  past front w path src (tl facts prior => optimised out tl facts prior)
+
+fn :: optimised out FrontLine Facts [Diag] => Out String
+      optimised out tl facts prior =
+        p = optimised line tl facts
+        named = (x => row name (fl_rows tl) x)
+        faults (prior :: (optimised faults p named (x => decl place (fl_rows tl) x))) (str join (((fns of p) map (u => printed m named u)) :: ((round costs p) map (rc => round line named rc))) (char from code 10))
+
+-- The dumps of the stages after the front and stage 6 (7 and on) run their stage on a program
+-- those take, and give the diagnostics before it; a program they refuse gives its diagnostics and
+-- no text, where the build stops (`stops build`), so the lowering never reads a node stage 5 could
+-- not type. One combinator: the five dumps differ only in their stage (law 4).
+fn :: past front RgWorld String String (FrontLine Facts [Diag] => Out String) => Dumped
+      past front w path src stage =
         tl = front line w path src
         said = check program (fl_rows tl) (fl_signed tl) (fl_texts tl) (fl_fns tl)
-        p = optimised line tl (value said)
-        named = (x => row name (fl_rows tl) x)
-        Dumped 0 (front sources tl) (faults ((fl_diags tl) :: (diags said) :: (optimised faults p named (x => decl place (fl_rows tl) x))) (str join (((fns of p) map (u => printed m named u)) :: ((round costs p) map (rc => round line named rc))) (char from code 10)))
+        prior = (fl_diags tl) :: (diags said)
+        | list any prior (d => stops build d) => Dumped 0 (front sources tl) (faults prior "")
+        | otherwise => Dumped 0 (front sources tl) (stage tl (value said) prior)
 
 -- Stage 9: L, the words of every function as layout gives them, then the pool, with the faults the
 -- verifiers of M and L find.
 fn :: laid dump RgWorld String String => Dumped
-      laid dump w path src =
-        tl = front line w path src
-        said = check program (fl_rows tl) (fl_signed tl) (fl_texts tl) (fl_fns tl)
-        p = optimised line tl (value said)
+      laid dump w path src =  past front w path src (tl facts prior => laid out tl facts prior)
+
+fn :: laid out FrontLine Facts [Diag] => Out String
+      laid out tl facts prior =
+        p = optimised line tl facts
         named = (x => row name (fl_rows tl) x)
         ws = laid line tl p
-        Dumped 0 (front sources tl) (faults ((fl_diags tl) :: (diags said) :: (optimised faults p named (x => decl place (fl_rows tl) x)) :: (laid faults (fl_rows tl) (fl_signed tl) ws named (x => decl place (fl_rows tl) x))) (laid text (fl_rows tl) (fl_signed tl) ws named))
+        faults (prior :: (optimised faults p named (x => decl place (fl_rows tl) x)) :: (laid faults (fl_rows tl) (fl_signed tl) ws named (x => decl place (fl_rows tl) x))) (laid text (fl_rows tl) (fl_signed tl) ws named)
 
 -- The table of the entries of the runtime, one line for each (the build of the runtime checks that it
 -- exports every symbol).
@@ -172,20 +186,22 @@ fn :: repr dump RgWorld String String => Dumped
         Dumped 0 (front sources tl) (faults (fl_diags tl) (values ir (fl_rows tl) (fl_signed tl) (catalog of (fl_rows tl) (fl_signed tl))))
 
 fn :: lowered dump RgWorld String String => Dumped
-      lowered dump w path src =
-        tl = front line w path src
-        said = check program (fl_rows tl) (fl_signed tl) (fl_texts tl) (fl_fns tl)
-        ms = lower program (fl_rows tl) (fl_signed tl) (value said) (fl_fns tl)
+      lowered dump w path src =  past front w path src (tl facts prior => lowered out tl facts prior)
+
+fn :: lowered out FrontLine Facts [Diag] => Out String
+      lowered out tl facts prior =
+        ms = lower program (fl_rows tl) (fl_signed tl) facts (fl_fns tl)
         named = (x => row name (fl_rows tl) x)
-        Dumped 0 (front sources tl) (faults ((fl_diags tl) :: (diags said) :: (ms fold (acc u => acc :: (m faults "mir" named (x => decl place (fl_rows tl) x) u (verify m u))) [])) (str join (ms map (u => printed m named u)) (char from code 10)))
+        faults (prior :: (ms fold (acc u => acc :: (m faults "mir" named (x => decl place (fl_rows tl) x) u (verify m u))) [])) (str join (ms map (u => printed m named u)) (char from code 10))
 
 -- Stage 10 by LLVM: the IR of the whole program as one module, with the start beside `main`.
 fn :: ir dump RgWorld String String => Dumped
-      ir dump w path src =
-        tl = front line w path src
-        said = check program (fl_rows tl) (fl_signed tl) (fl_texts tl) (fl_fns tl)
-        wl = words line tl (value said)
-        Dumped 0 (front sources tl) (faults ((fl_diags tl) :: (diags said) :: (wl_faults wl)) (ir text of wl))
+      ir dump w path src =  past front w path src (tl facts prior => ir out tl facts prior)
+
+fn :: ir out FrontLine Facts [Diag] => Out String
+      ir out tl facts prior =
+        wl = words line tl facts
+        faults (prior :: (wl_faults wl)) (ir text of wl)
 
 fn :: ir text of WordsLine => String
       ir text of wl =
@@ -194,9 +210,10 @@ fn :: ir text of WordsLine => String
 
 -- Stage 10 by the encoder: the instructions of each function.
 fn :: encoder dump RgWorld String String => Dumped
-      encoder dump w path src =
-        tl = front line w path src
-        said = check program (fl_rows tl) (fl_signed tl) (fl_texts tl) (fl_fns tl)
-        wl = words line tl (value said)
-        Dumped 0 (front sources tl) (faults ((fl_diags tl) :: (diags said) :: (wl_faults wl)) (native text (wl_entries wl) (wl_words wl)))
+      encoder dump w path src =  past front w path src (tl facts prior => encoder out tl facts prior)
+
+fn :: encoder out FrontLine Facts [Diag] => Out String
+      encoder out tl facts prior =
+        wl = words line tl facts
+        faults (prior :: (wl_faults wl)) (native text (wl_entries wl) (wl_words wl))
 

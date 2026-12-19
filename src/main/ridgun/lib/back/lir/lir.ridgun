@@ -87,7 +87,7 @@ fn :: word value WordOp Int Int => Maybe Int
 fn :: signed shift Int Int => Int
       signed shift a k =
         | a >= 0 => a shr k
-        | otherwise => (0 - 1) - (((0 - 1) - a) shr k)
+        | otherwise => 0 - ((((0 - a) - 1) shr k) + 1)
 
 -- The quotient (True) or the remainder (False) of a divisor that is neither 0 nor -1.
 fn :: divided Int Int Bool => Maybe Int

@@ -97,7 +97,13 @@ if [ "$a" -gt 0 ] && [ "$b" -gt "$a" ] && [ $((c - b)) -eq $((b - a)) ]; then ok
 # The input of a size is made where that size is measured, before the run: `grows` asks for sizes
 # between the doublings (four a doubling for memory; ASSUMPTIONS A107).
 each() { [ -f "$tmp/s$1/lib/common/big.ridgun" ] || lines "$1"; cd "$tmp/s$1" && exec $under "$ridgunc" lint --root lib lib/common/big.ridgun; }
-if grows "instructions each" 2000 500000000; then ok "lines, instructions: $grown"; else bad "speed of lines, in instructions: $grown"; fi
+# The program measured breaks rule S2 on purpose, so each run ends with status 1, the status of a
+# rule broken that this group checks above (FINDINGS E489).
+run_status=1
+# It starts at 4 000 lines, where the first step of its instructions stands above the floor of
+# `grows` (2 000 to 4 000 lines is 4.1e8, 4 000 to 8 000 is 8.2e8); the floor and the bound of the
+# second step are kept.
+if grows "instructions each" 4000 500000000; then ok "lines, instructions: $grown"; else bad "speed of lines, in instructions: $grown"; fi
 if grows "peak_kb each" 20000 4096 4; then ok "lines, peak in KB: $grown"; else bad "memory of lines, in KB: $grown"; fi
 
 [ "$failed" -eq 0 ] && echo "ok    ridgunc lint reads the rules of 01 §9 over S"

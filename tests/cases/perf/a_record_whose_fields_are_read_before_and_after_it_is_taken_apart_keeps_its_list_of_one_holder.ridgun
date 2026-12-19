@@ -1,0 +1,42 @@
+-- @tests TS-COMP-011
+-- aspect: speed, memory, result
+-- case: a fold whose state is a box holding a record with a list; `ahead` reads a field of the record before the box is read for the last time, `behind` reads the box first and the record after. Either way the record is given up by the box and gives its list up in turn, so the list grows in place: 10 000 and 40 000 items in linear time, not one copy of the list per item (16 R4)
+-- source: FINDINGS E483, a part given up after its own parts were read
+-- expect-output:
+--   10000 40000 39999 40000
+-- max-ms: 1000
+-- max-rss-mb: 64
+
+type Seen = seen_items: [Int], seen_last: Int
+
+type Box = box_seen: Seen, box_rounds: Int
+
+fn :: ahead Box Int => Box
+      ahead b x =
+        s = box_seen b
+        prev = seen_last s
+        Box (Seen ([x + prev - prev] :: (seen_items s)) x) (box_rounds b + 1)
+
+fn :: behind Box Int => Box
+      behind b x =
+        n = box_rounds b
+        s = box_seen b
+        Box (Seen ([x] :: (seen_items s)) (seen_last s + n - n)) (n + 1)
+
+fn :: upto Int [Int] => [Int]
+      upto n acc =
+        | n <= 0 => acc
+        | otherwise => upto (n - 1) ([n - 1] :: acc)
+
+fn :: grown ahead Int => Box
+      grown ahead n =  (upto n []) fold (acc x => ahead acc x) (Box (Seen [] 0) 0)
+
+fn :: grown behind Int => Box
+      grown behind n =  (upto n []) fold (acc x => behind acc x) (Box (Seen [] 0) 0)
+
+fn :: main => ()
+      main =
+        small = grown ahead 10000
+        large = grown ahead 40000
+        other = grown behind 40000
+        echo "{list len (seen_items (box_seen small))} {list len (seen_items (box_seen large))} {seen_last (box_seen large)} {box_rounds other}"

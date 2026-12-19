@@ -133,7 +133,7 @@ The commands that build (design 02, 01 S2): only `driver/` reads files, the cloc
 | `caches of` | 42 | The folder of the caches of the user: under XDG_CACHE_HOME, else under HOME, else none. |
 | `kept in` | 48 | The folder `sub` of the caches, or "" when the build keeps nothing. |
 
-## `lib/driver/dumps.ridgun` (202 lines)
+## `lib/driver/dumps.ridgun` (219 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
@@ -150,13 +150,19 @@ The commands that build (design 02, 01 S2): only `driver/` reads files, the cloc
 | `types dump` | 124 | Stage 5: T, every function of N with a type on each node, the declaration each name chose and the conversions, with the diagnostics of 3a to 5 and the faults the verifiers of N and T find. |
 | `checks dump` | 132 | Stage 6: what the checks say of T, after the diagnostics of the stages before; the dump of the program is that of T (the checks change nothing). Stage 6s: the same with the rules of strict mode over the files no library brought (`writing`). |
 | `optimised dump` | 142 | Stage 7: M, each unit of the program in its normal form, after the diagnostics of the stages before, with the faults the verifier of M finds. Stage 8: M as stage 8 gives it, with the holders of every value, from the roots of the entry; then a line for each function that calls itself: what a round pays (`round costs`). |
-| `laid dump` | 152 | Stage 9: L, the words of every function as layout gives them, then the pool, with the faults the verifiers of M and L find. |
-| `table dump` | 163 | The table of the entries of the runtime, one line for each (the build of the runtime checks that it exports every symbol). |
-| `repr dump` | 169 | The values file of the runtime: the numbers of `repr` and the constructors of the program. |
-| `lowered dump` | 174 | The dump of the lowered functions of a source, with the faults of the check and of verifying each function. |
-| `ir dump` | 183 | Stage 10 by LLVM: the IR of the whole program as one module, with the start beside `main`. |
-| `ir text of` | 190 | The LLVM IR text of a program for the Linux x86-64 target. |
-| `encoder dump` | 196 | Stage 10 by the encoder: the instructions of each function. |
+| `optimised out` | 145 | The text of stage 7 or 8 of a program the front and stage 6 take, after their diagnostics. |
+| `past front` | 155 | The front and stage 6 of a source, once; a program they refuse gives its diagnostics and no text, where the build stops (`stops build`); one they take is given to the stage of the dump with its facts and diagnostics. Why one combinator: the five dumps after stage 6 differ only in their stage (law 4). Why not each dump checking for itself: each did the front and the check and went on to lower a program they refused, so the lowering met a node stage 5 could not type and said an internal error of M after the error of the program (FINDINGS E485). |
+| `laid dump` | 165 | Stage 9: L, the words of every function as layout gives them, then the pool, with the faults the verifiers of M and L find. |
+| `laid out` | 168 | The text of stage 9 of a program the front and stage 6 take. |
+| `table dump` | 177 | The table of the entries of the runtime, one line for each (the build of the runtime checks that it exports every symbol). |
+| `repr dump` | 183 | The values file of the runtime: the numbers of `repr` and the constructors of the program. |
+| `lowered dump` | 188 | The dump of the lowered functions of a source, with the faults of the check and of verifying each function. |
+| `lowered out` | 191 | The lowered functions of a program the front and stage 6 take, with the faults of verifying each. |
+| `ir dump` | 198 | Stage 10 by LLVM: the IR of the whole program as one module, with the start beside `main`. |
+| `ir out` | 201 | The IR of a program the front and stage 6 take. |
+| `ir text of` | 206 | The LLVM IR text of a program for the Linux x86-64 target. |
+| `encoder dump` | 212 | Stage 10 by the encoder: the instructions of each function. |
+| `encoder out` | 215 | The instructions of a program the front and stage 6 take. |
 
 ## `lib/driver/report.ridgun` (44 lines)
 

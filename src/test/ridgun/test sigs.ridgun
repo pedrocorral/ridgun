@@ -158,7 +158,7 @@ fn :: e3 => Int
       e3 =
         rd = program source "fn :: split Int => Int Bool\n      split x =  (x, True)\nfn :: both [String String] (Int, Bool) => [Int]\n      both a b =  []\nfn :: ap (Int => Bool) Int => Bool\n      ap f x =  f x\n"
         a = same text (sig line rd "split _") "split _: Int => (Int, Bool)" "several results are a tuple"
-        b = same text (sig line rd "both _ _") "both _ _: ([] (String, String)) (Int, Bool) => [] Int" "a list of pairs, a tuple"
+        b = same text (sig line rd "both _ _") "both _ _: [(String, String)] (Int, Bool) => [Int]" "a list of pairs, a tuple"
         c = same text (sig line rd "ap _ _") "ap _ _: (Int => Bool) Int => Bool" "a function type"
         a + b + c + (says none rd "lists, tuples, functions")
 
@@ -220,7 +220,7 @@ fn :: e10 => Int
 fn :: e11 => Int
       e11 =
         rd = program source "type Page A = items: [A], total: Int\n"
-        (same text (sig line rd "items _") "items _: (Page v0) => [] v0 of Page" "a variable of the type in its field") + (says none rd "a field of a type with a parameter")
+        (same text (sig line rd "items _") "items _: (Page v0) => [v0] of Page" "a variable of the type in its field") + (says none rd "a field of a type with a parameter")
 
 -- ── errors ──────────────────────────────────────────────────
 
@@ -260,7 +260,7 @@ fn :: e18 => Int
         b = same text (sig line rd "count _") "count _: (Box v0) => Int" "a type with a parameter alone, any value of it"
         c = same text (sig line rd "pair _ _") "pair _ _: (Box v0) Int => Int" "as many types as patterns: each alone"
         d = same text (sig line rd "give _") "give _: Int => Box v0" "a type alone after `=>`"
-        e = same text (sig line rd "listed _") "listed _: ([] (Maybe v0)) => Int" "a type alone in a list"
+        e = same text (sig line rd "listed _") "listed _: [Maybe v0] => Int" "a type alone in a list"
         f = same text (sig line rd "first of seq _ _") "first of seq _ _: Int Int => Int" "a pattern that binds a sequence of inputs"
         a + b + c + d + e + f + (says none rd "types alone and by the patterns")
 
@@ -273,7 +273,7 @@ fn :: e19 => Int
         d = same text (sig line rd "asks _ _ _") "asks _ _ _: (Agent Int Int) Int Int => Int" "the state left out where the patterns want the types after it"
         one = program source "fn :: one Agent Int Int Int => Int\n      one a =  1\nfn :: kept [Agent Int Int Int] => Int\n      kept a =  1\n"
         e = same text (sig line one "one _ _") "one _ _: (Agent Int Int) Int => Int" "the state is written only where the agent is all of its type: beside other types it takes what it takes and what it gives"
-        f = same text (sig line one "kept _") "kept _: ([] (Agent Int Int Int)) => Int" "the state written in brackets"
+        f = same text (sig line one "kept _") "kept _: [Agent Int Int Int] => Int" "the state written in brackets"
         a + b + c + d + e + f + (says none rd "the state of an agent")
 
 fn :: e20 => Int

@@ -1,0 +1,30 @@
+-- @tests TS-COMP-011
+-- aspect: result, errors, neighbours
+-- case: a fold over pairs read from a list; each round reads the list of the record in the pair, then hands the pair to the lambda of a map. The record is given up by the pair after that call, and gives its list up in turn: the place of the list after the `Unpack` is read again from the record given, since its first read borrowed through the pair, which is let go between the two `Unpack` (16 R4, R9). Before, the build stopped with an internal error of the verifier of M
+-- source: FINDINGS E483, the first build of the rule
+-- expect-output:
+--   3 201
+
+type Obj = obj_name: String, obj_relocs: [Int]
+
+fn :: written Int Int => Int
+      written o r =  o * 100 + r
+
+fn :: placed [(Int, Obj)] => [Int]
+      placed kos =  kos fold (acc ko => acc :: ((obj_relocs (place item ko)) map (r => written (place index ko) r))) []
+
+fn :: place item (Int, Obj) => Obj
+      place item (_, x) =  x
+
+fn :: place index (Int, Obj) => Int
+      place index (i, _) =  i
+
+fn :: last or [Int] Int => Int
+      last or [] d =  d
+      last or (x:[]) _ =  x
+      last or (_:xs) d =  last or xs d
+
+fn :: main => ()
+      main =
+        got = placed [(0, Obj "a" [1, 2]), (2, Obj "b" [1])]
+        echo (list len got) (last or got 0)

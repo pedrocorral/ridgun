@@ -1095,8 +1095,8 @@ fn :: parts given CountEnv (KeyMap Int Places) MBody => MBody
         table = read table (ce_facts env) (with places lets)
         owners = lets fold (acc l => holders noted env table acc l) MapEmpty
         lasts = (with places lets) fold (acc il => last noted env acc il) MapEmpty
-        points = ga_points ((value order table lets) fold (acc xr => value point env owners lasts after acc xr) (GivenAt MapEmpty MapEmpty))
-        done = (with places lets) fold (acc il => given let table points acc il) (Giving [] MapEmpty)
+        ga = (value order table lets) fold (acc xr => value point env owners lasts after acc xr) (GivenAt MapEmpty MapEmpty)
+        done = (with places lets) fold (acc il => given let table ga acc il) (Giving [] MapEmpty)
         (gv_lets done) fold (acc l => Let (rl_place l) (rl_type l) (rl_rhs l) acc) (named body (gv_names done) tail)
 
 -- A counted part of a value with a holder of its own, read into a place, where the code after the
@@ -1220,38 +1220,53 @@ fn :: value first (KeyMap Int [(MPlace, [PartRead])]) ([(MPlace, [PartRead])], P
 -- whose last read gives it away gives up, just before that read, the counted parts read there or
 -- later: each takes a holder of its own, so the value goes whole to the place that takes it, and
 -- no part read keeps it alive past it. A value has a holder of its own when it is owned, or when
--- it is a part that the value it lies in gave up before the first read of its own parts.
+-- it is a part that the value it lies in gave up: it gives its own parts up no earlier than the
+-- point where it took its holder (`holder point`), and a read of its parts before that point reads
+-- a value still held by the value it lies in, borrowed. A part given up whose parts were read
+-- before gives them up like one given up before their first read: the place given is what decides,
+-- not the order of the reads.
 fn :: value point CountEnv (KeyMap Int [(MPlace, [MPlace])]) (KeyMap Int [(MPlace, LastRead)]) Places GivenAt (MPlace, [PartRead]) => GivenAt
       value point env owners lasts after acc (x, rs) =
         made = listed at owners x
         seen = ([x] :: made) fold (inner q => inner :: (last of lasts q)) []
-        reach = seen fold (m r => later at m r) 0
+        start = holder point acc x
+        reach = seen fold (m r => later at m r) start
         held = (rs filter (r => prd_counted r)) map (r => prd_part r)
         (found at place lasts x) ->
-          | Some own and holds own env acc x rs and not (list any ([x] :: made) (q => places has after q)) and list len held > 0 => (lr_gives own) ->
+          | Some own and holds own env acc x and not (list any ([x] :: made) (q => places has after q)) and list len held > 0 => (lr_gives own) ->
             | False => given at acc x rs reach held
-            | True => outliving point acc x rs (lr_at own) reach (held filter (j => part outlives lasts after rs (lr_at own) j))
+            | True => outliving point acc x rs start (lr_at own) reach (held filter (j => part outlives lasts after rs (lr_at own) j))
           | Some _ => acc
           | Nothing => acc
 
-fn :: holds own CountEnv GivenAt MPlace [PartRead] => Bool
-      holds own env g x rs =
+fn :: holds own CountEnv GivenAt MPlace => Bool
+      holds own env g x =
         | holder kind env x == Owning => True
-        | otherwise => (found at place (ga_parts g) x, rs) ->
-          | (Some at, (r:_)) => at < prd_at r
-          | (Some _, []) => False
-          | (Nothing, _) => False
+        | otherwise => (found at place (ga_parts g) x) ->
+          | Some _ => True
+          | Nothing => False
+
+-- The statement after which a value has a holder of its own: the point where the value it lies in
+-- gave it up, or 0 for a value owned from the start of the run.
+fn :: holder point GivenAt MPlace => Int
+      holder point g x =  (found at place (ga_parts g) x) ->
+        | Some at => at
+        | Nothing => 0
 
 -- The value x gives the parts held up after statement `at`: the point, and the place of each part
--- given up there.
+-- given up there. A part read twice takes its holder at the place of its first read, which the
+-- other reads are renamed to (`value given`): the others are no values of their own, so no second
+-- `Unpack` takes the same place given.
 fn :: given at GivenAt MPlace [PartRead] Int [Int] => GivenAt
       given at g x rs at held =
-        gone = (rs filter (r => prd_counted r and list contains held (prd_part r))) fold (acc r => place put acc (prd_place r) at) (ga_parts g)
+        gone = (first reads (rs filter (r => prd_counted r and list contains held (prd_part r)))) fold (acc r => place put acc (prd_place r) at) (ga_parts g)
         GivenAt (key map grouped (ga_points g) at (x, held)) gone
 
-fn :: outliving point GivenAt MPlace [PartRead] Int Int [Int] => GivenAt
-      outliving point g x rs at reach held =
-        | reach == at and at > 0 and list len held > 0 => given at g x rs (at - 1) held
+-- A value given away at statement `at` gives its parts up just before, when that is no earlier than
+-- the point where it took its holder (`start`).
+fn :: outliving point GivenAt MPlace [PartRead] Int Int Int [Int] => GivenAt
+      outliving point g x rs start at reach held =
+        | reach == at and at > start and list len held > 0 => given at g x rs (at - 1) held
         | otherwise => g
 
 -- Whether a place of part j is read at statement `at` of the run or later, or after the run.
@@ -1275,18 +1290,19 @@ fn :: last of (KeyMap Int [(MPlace, LastRead)]) MPlace => [LastRead]
 
 -- One statement of the run, its reads of parts given up before it renamed; then, for each value
 -- that gives parts up after it, each of those parts in a place of its own holding the word of its
--- first read, and the `Unpack`.
-fn :: given let (KeyMap Int [(MPlace, [PartRead])]) (KeyMap Int [(MPlace, [Int])]) Giving (Int, RunLet) => Giving
-      given let table points g (i, l) =
+-- first read, and the `Unpack`. The values of one point give up in the order of their first read,
+-- so a value comes before the parts it gives, and a part given there unpacks the place it was given.
+fn :: given let (KeyMap Int [(MPlace, [PartRead])]) GivenAt Giving (Int, RunLet) => Giving
+      given let table ga g (i, l) =
         here = RunLet (rl_place l) (rl_type l) (rhs mapped (rl_rhs l) (a => atom named (gv_names g) a))
-        (key map group points i) fold (acc xp => value given table acc xp) (Giving ([here] :: (gv_lets g)) (gv_names g))
+        (list reverse (key map group (ga_points ga) i)) fold (acc xp => value given table (found at place (ga_parts ga) (place of pair xp)) acc xp) (Giving ([here] :: (gv_lets g)) (gv_names g))
 
-fn :: value given (KeyMap Int [(MPlace, [PartRead])]) Giving (MPlace, [Int]) => Giving
-      value given table g (x, held) =
+fn :: value given (KeyMap Int [(MPlace, [PartRead])]) (Maybe Int) Giving (MPlace, [Int]) => Giving
+      value given table start g (x, held) =
         chosen = (reads at table x) filter (r => prd_counted r and list contains held (prd_part r))
         firsts = first reads chosen
-        again = firsts map (r => RunLet (Unpacked (prd_place r)) (rl_type (prd_let r)) (Use (atom named (gv_names g) (Var (prd_place r)))))
         whole = atom named (gv_names g) (Var x)
+        again = firsts map (r => part again g start whole r)
         unpack = (firsts) ->
           | (r:_) => (block read (prd_let r)) ->
             | ((_, sh):_) => [RunLet Unread WordUnit (Unpack Asked whole sh (firsts map (k => Unpacked (prd_place k))) (firsts map (k => prd_part k)))]
@@ -1294,6 +1310,16 @@ fn :: value given (KeyMap Int [(MPlace, [PartRead])]) Giving (MPlace, [Int]) => 
           | [] => []
         names = chosen fold (acc r => put at place acc (prd_place r) (Unpacked (first of part firsts r))) (gv_names g)
         Giving ((list reverse (again :: unpack)) :: (gv_lets g)) names
+
+-- The place a part given up takes at the `Unpack`, holding the word of the value that holds it there:
+-- the word of its first read when the value is owned (`Nothing`) or the read was made after the
+-- statement where the value took its holder; else the part read again from the place given, since a first read made before it borrowed
+-- through the value it lay in, which may be let go between the two `Unpack` (a part of a value
+-- that lives cannot change, 16 R9, so the word is the same).
+fn :: part again Giving (Maybe Int) MAtom PartRead => RunLet
+      part again g start whole r =  (start) ->
+        | Some at and prd_at r <= at => RunLet (Unpacked (prd_place r)) (rl_type (prd_let r)) (rhs mapped (rl_rhs (prd_let r)) (a => whole))
+        | otherwise => RunLet (Unpacked (prd_place r)) (rl_type (prd_let r)) (Use (atom named (gv_names g) (Var (prd_place r))))
 
 -- The place of the first read of the part a read reads.
 fn :: first of part [PartRead] PartRead => MPlace

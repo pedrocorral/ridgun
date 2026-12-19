@@ -179,35 +179,45 @@ fn :: missing Catalog [Row] [Type] => Maybe [Witness]
         | [] => Some []
         | otherwise => Nothing
       missing cat rows (t:rest) =
-        hs = column heads rows
+        g = by head rows
         (universe cat t) ->
-          | Closed all and (all filter (h => not (list contains hs h))) == [] => missing of heads cat rows rest all
-          | otherwise => (missing cat (default rows rows) rest) ->
-            | Some ws => Some ([absent or any (universe cat t) hs] :: ws)
+          | Closed all and list every all (h => head held g h) => missing of heads cat g rest all
+          | otherwise => (missing cat (default rows g) rest) ->
+            | Some ws => Some ([absent or any (universe cat t) g] :: ws)
             | Nothing => Nothing
 
 -- With no head in the column, any value is missing.
-fn :: absent or any Universe [Head] => Witness
-      absent or any u [] =  WitAny
-      absent or any u hs =  absent u hs
+fn :: absent or any Universe Grouped => Witness
+      absent or any u g =
+        | (gp_heads g) == [] => WitAny
+        | otherwise => absent u g
 
-fn :: missing of heads Catalog [Row] [Type] [Head] => Maybe [Witness]
-      missing of heads cat rows rest [] =  Nothing
-      missing of heads cat rows rest (h:hs) =
+fn :: missing of heads Catalog Grouped [Type] [Head] => Maybe [Witness]
+      missing of heads cat g rest [] =  Nothing
+      missing of heads cat g rest (h:hs) =
         n = arity of h
-        (missing cat (specialise h rows) ((part types h rows) :: rest)) ->
+        (missing cat (specialise h g) ((part types h g) :: rest)) ->
           | Some ws => Some ([witness of head h (list take ws n)] :: (list drop ws n))
-          | Nothing => missing of heads cat rows rest hs
+          | Nothing => missing of heads cat g rest hs
 
 -- ── An arm no value reaches ──
-fn :: useless said Catalog Naming MatchKind [TArm] [Row] [Type] => [Diag]
-      useless said cat nm kind arms rows ts =  rows fold (acc r => acc :: (arm reached cat nm kind arms rows ts r)) []
+-- The arms in their order, each checked against the rows before it with no condition, held by head
+-- as the walk goes: a row joins them after its own check.
+type Reached = rc_said: [Diag], rc_before: Grouped
 
-fn :: arm reached Catalog Naming MatchKind [TArm] [Row] [Type] Row => [Diag]
-      arm reached cat nm kind arms rows ts r =
-        before = rows filter (q => (row_arm q) < (row_arm r) and not (row_cond q))
+fn :: useless said Catalog Naming MatchKind [TArm] [Row] [Type] => [Diag]
+      useless said cat nm kind arms rows ts =  rc_said ((with places rows) fold (acc ir => arm seen cat nm kind arms ts acc ir) (Reached [] (by head [])))
+
+fn :: arm seen Catalog Naming MatchKind [TArm] [Type] Reached (Int, Row) => Reached
+      arm seen cat nm kind arms ts acc (i, r) =
+        reports = (rc_said acc) :: (arm reached cat nm kind arms (rc_before acc) ts r)
+        | row_cond r => Reached reports (rc_before acc)
+        | otherwise => Reached reports (row put (rc_before acc) (i, r))
+
+fn :: arm reached Catalog Naming MatchKind [TArm] Grouped [Type] Row => [Diag]
+      arm reached cat nm kind arms before ts r =
         | useful cat before (row_pats r) ts => []
-        | otherwise => [error at ErrType (arm place kind r (list nth or arms (row_arm r) (TArm [] Nothing (TExpr (Span (File 0) 0 0) 0 TError TEError)))) (naming_fn nm) (useless text nm kind before r)]
+        | otherwise => [error at ErrType (arm place kind r (list nth or arms (row_arm r) (TArm [] Nothing (TExpr (Span (File 0) 0 0) 0 TError TEError)))) (naming_fn nm) (useless text nm kind ((gp_names before) map (ir => row of place ir)) r)]
 
 -- An alternative is said at the first constructor it writes; any other arm where it was written.
 fn :: arm place MatchKind Row TArm => Span
@@ -274,14 +284,12 @@ fn :: is wild TPat => Bool
 -- Whether some value of the columns is taken by the patterns and by none of the rows (algorithm
 -- U). A head in the pattern goes on with the rows of that head; a name tries every head of a
 -- closed type the column holds whole, else goes on with the rows of a name.
-fn :: useful Catalog [Row] [TPat] [Type] => Bool
-      useful cat rows [] _ =  rows == []
-      useful cat rows (q:qs) (t:ts) =  (head of q) ->
-        | Some h => useful cat (specialise h rows) ((pat parts q) :: qs) (((pat parts q) map (p => tp_ty p)) :: ts)
-        | Nothing =>
-          hs = column heads rows
-          (universe cat t) ->
-            | Closed all and hs != [] and (all filter (h => not (list contains hs h))) == [] => list any all (h => useful cat (specialise h rows) (((int range 0 (arity of h) []) map (_ => any of q)) :: qs) ((part types h rows) :: ts))
-            | Closed _ => useful cat (default rows rows) qs ts
-            | Open => useful cat (default rows rows) qs ts
+fn :: useful Catalog Grouped [TPat] [Type] => Bool
+      useful cat g [] _ =  (gp_heads g) == [] and (gp_names g) == []
+      useful cat g (q:qs) (t:ts) =  (head of q) ->
+        | Some h => useful cat (by head (specialise h g)) ((pat parts q) :: qs) (((pat parts q) map (p => tp_ty p)) :: ts)
+        | Nothing => (universe cat t) ->
+          | Closed all and (gp_heads g) != [] and list every all (h => head held g h) => list any all (h => useful cat (by head (specialise h g)) (((int range 0 (arity of h) []) map (_ => any of q)) :: qs) ((part types h g) :: ts))
+          | Closed _ => useful cat (by head (default rows g)) qs ts
+          | Open => useful cat (by head (default rows g)) qs ts
       useful _ _ (_:_) [] =  False

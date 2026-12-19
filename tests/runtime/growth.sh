@@ -135,6 +135,9 @@ instructions() {
   log=$(mktemp) || return
   (under="python3 -I $growth_tools/counted.py $log"; "$1" "$2") > /dev/null 2>&1
   st=$?
+  # A run that ends with the status its program gives for this input (`run_status`, 0 unless the
+  # check says another, as `ridgunc lint` gives 1 for a rule broken) is a run that gave its measure.
+  [ "$st" -eq "${run_status:-0}" ] && st=0
   n=$(sed -n 's/^\([0-9][0-9]*\)$/\1/p' "$log" | head -1)
   rm -f "$log"
   if [ -z "$n" ]; then echo "no-counter"

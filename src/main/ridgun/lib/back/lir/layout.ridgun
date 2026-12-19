@@ -1677,7 +1677,19 @@ fn :: slots shared LFn => LFn
         paint = scan painted (lfn_ptrs f) spans order (Sweep ends (Spare [] [] (lfn_params f))) first
         size = (key map pairs (pa_kind paint)) fold (acc kb => slot count of acc kb) 0
         ptrs = (key map pairs (lfn_ptrs f)) fold (acc kb => ptr painted paint acc kb) MapEmpty
-        LFn (lfn_name f) (lfn_params f) size ptrs (self moves dropped (slots renamed (lfn_body f) (k => key map get (pa_slot paint) (key map get (jn_alias knit) k k) k)))
+        LFn (lfn_name f) (lfn_params f) size ptrs (self moves dropped (slots renamed (lfn_body f) (k => painted slot paint (aliased slot (jn_alias knit) k))))
+
+-- The slot a slot is joined to by the moves (`move joined`); a slot no move joined holds its own life.
+fn :: aliased slot (KeyMap Int Int) Int => Int
+      aliased slot alias k =  (key map find alias k) ->
+        | Some r => r
+        | Nothing => k
+
+-- The number a slot is painted with; a slot no span holds, which no statement reads, keeps its own.
+fn :: painted slot Paint Int => Int
+      painted slot paint k =  (key map find (pa_slot paint) k) ->
+        | Some n => n
+        | Nothing => k
 
 -- A move `k = j` at point p joins k to the slot j takes its number from, when the span of that slot
 -- ends at p and the span of k starts there, both of one kind (a word, an address) and neither a
@@ -1687,7 +1699,7 @@ fn :: slots shared LFn => LFn
 -- takes one number. Time: a lookup and a put for each move.
 fn :: move joined Int (KeyMap Int Bool) Joined Move => Joined
       move joined n ptrs jn m =
-        r = key map get (jn_alias jn) (mv_from m) (mv_from m)
+        r = aliased slot (jn_alias jn) (mv_from m)
         k = mv_to m
         sp = jn_spans jn
         | r >= n and k >= n and r != k and span end sp r == mv_point m and span start sp k == mv_point m and (key map has ptrs r) == (key map has ptrs k) => Joined (key map put sp r (span start sp r, span end sp k)) (key map put (jn_alias jn) k r)

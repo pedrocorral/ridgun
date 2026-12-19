@@ -70,7 +70,7 @@ Stages 5 and 6 (design 05, 11, 12): N to T. Stage 5 types every function by equa
 | `name words` | 379 | A symbol by the words of its row, for the diagnostics and the dump. |
 | `row name` | 384 | The words of a declaration written as text, or a question mark when the symbol has no declaration. |
 
-## `lib/front/check/cover.ridgun` (287 lines)
+## `lib/front/check/cover.ridgun` (295 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
@@ -93,21 +93,23 @@ Stages 5 and 6 (design 05, 11, 12): N to T. Stage 5 types every function by equa
 | `witnesses text` | 171 | The witnesses written one after another, separated by spaces. |
 | `missing` | 144 | Values of the columns that no row takes, one for each column, or nothing (algorithm I). When the first column holds every head of its type, each head is tried with the rows that go on; else the rows of a name go on, and the value is a head the column does not hold. |
 | `absent or any` | 190 | With no head in the column, any value is missing. |
-| `missing of heads` | 194 | The witnesses of values left uncovered when trying each head in turn; the first head that leaves something uncovered gives the answer, none when all are covered. |
-| `useless said` | 203 | The faults of every arm that is never reached. |
-| `arm reached` | 206 | The fault of one arm when the arms before it already take every value it takes; no fault when it is reached. |
-| `arm place` | 213 | An alternative is said at the first constructor it writes; any other arm where it was written. |
-| `useless text` | 222 | Where an arm was written: its first pattern, else its condition, else its result. An arm after one that takes every value with no condition is said by that arm: `otherwise`, a name; any other is said with the arms before it. |
-| `takes every value` | 227 | Whether every pattern of a row is a name or a wildcard. |
-| `after every value` | 232 | After a clause of names, a clause is said as after any clauses that take its values; after an alternative of a name, the name ends the alternatives; after `otherwise`, the block ends. |
-| `named in` | 239 | The first local bound by name in a row's patterns, if any. |
-| `named pat` | 242 | The local bound by a pattern that is a plain name, if it is one. |
-| `first named` | 246 | The place of the first entry of a name, or -1. |
-| `after some values` | 250 | The message that says a clause, alternative or guard is never reached because those before it take its values. |
-| `pats text` | 259 | The patterns of a row as written: the parameters of a clause one after another, the values of alternatives as the tuple they were. An arm as written: alternatives of several values as a tuple; an alternative of `_` only is `otherwise`, the one way to write it (`/ _ =>` does not compile, FR-COMP-038). |
-| `pats written` | 267 | The patterns of a row written as source text and joined by spaces. |
-| `is wild` | 270 | Whether a pattern is the wildcard. |
-| `useful` | 277 | Whether some value of the columns is taken by the patterns and by none of the rows (algorithm U). A head in the pattern goes on with the rows of that head; a name tries every head of a closed type the column holds whole, else goes on with the rows of a name. |
+| `missing of heads` | 195 | The witnesses of values left uncovered when trying each head in turn; the first head that leaves something uncovered gives the answer, none when all are covered. |
+| type `Reached` | 203 | The faults said so far, and the rows before the next arm with no condition, held by head. |
+| `useless said` | 208 | The faults of every arm that is never reached: the arms in their order, the rows before each grouped as the walk goes. Why: each arm took the rows before it by a walk of all of them (`rows filter`), and specialised them by a walk again, the square of the arms (FINDINGS E476). |
+| `arm seen` | 211 | One arm checked against the rows before it; a row of no condition then joins them (`row put`). |
+| `arm reached` | 217 | The fault of one arm when the arms before it already take every value it takes; no fault when it is reached. The arms said with it are the rows of a name before it. |
+| `arm place` | 223 | An alternative is said at the first constructor it writes; any other arm where it was written. |
+| `useless text` | 232 | Where an arm was written: its first pattern, else its condition, else its result. An arm after one that takes every value with no condition is said by that arm: `otherwise`, a name; any other is said with the arms before it. |
+| `takes every value` | 237 | Whether every pattern of a row is a name or a wildcard. |
+| `after every value` | 242 | After a clause of names, a clause is said as after any clauses that take its values; after an alternative of a name, the name ends the alternatives; after `otherwise`, the block ends. |
+| `named in` | 249 | The first local bound by name in a row's patterns, if any. |
+| `named pat` | 252 | The local bound by a pattern that is a plain name, if it is one. |
+| `first named` | 256 | The place of the first entry of a name, or -1. |
+| `after some values` | 260 | The message that says a clause, alternative or guard is never reached because those before it take its values. |
+| `pats text` | 269 | The patterns of a row as written: the parameters of a clause one after another, the values of alternatives as the tuple they were. An arm as written: alternatives of several values as a tuple; an alternative of `_` only is `otherwise`, the one way to write it (`/ _ =>` does not compile, FR-COMP-038). |
+| `pats written` | 277 | The patterns of a row written as source text and joined by spaces. |
+| `is wild` | 280 | Whether a pattern is the wildcard. |
+| `useful` | 287 | Whether some value of the columns is taken by the patterns and by none of the rows (algorithm U). A head in the pattern goes on with the rows of that head; a name tries every head of a closed type the column holds whole, else goes on with the rows of a name. |
 
 ## `lib/front/check/declarations.ridgun` (287 lines)
 
@@ -314,7 +316,7 @@ Stages 5 and 6 (design 05, 11, 12): N to T. Stage 5 types every function by equa
 | `is function` | 378 | A function the body cannot see: one held by a local, given to it or made by it, may be called where it goes. |
 | `callee acts` | 382 | Whether calling a symbol does something besides computing a value: for a row of the registry when its row says it acts, or it is idempotent; otherwise its marks. |
 
-## `lib/front/check/matrix.ridgun` (318 lines)
+## `lib/front/check/matrix.ridgun` (390 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
@@ -322,41 +324,53 @@ Stages 5 and 6 (design 05, 11, 12): N to T. Stage 5 types every function by equa
 | type `Head` | 29 | What a pattern tests first: a constructor with the number of its parts, a tuple of n, the two shapes of a list, a literal, a tensor of a rank (a tensor pattern that writes no size takes every tensor; a tensor type that writes its sizes has that one rank, FR-COMP-046 point 2). |
 | type `Universe` | 33 | The values of a type: a closed set of heads, or an open one (literals, ranks of tensors, a variable of the signature) that only a row of names covers. |
 | type `Catalog` | 37 | What the matrix knows of the types of the program: the variants each type declares (last first), the number of parts of each, the members of a union with the type each holds, and the type of lists. |
+| type `Grouped` | 40 | The rows by the head of their first column: for each head the rows that have it with their places, the rows of a name with theirs, the heads in the order of the rows. Why: cover and the lowering take the rows of every head of a column in turn, and a walk of every row for each head cost n times n (FINDINGS E476); held by head, a column of n heads and n rows costs n log n. Why not a table rebuilt by each reader: `specialise` and `default` are the one place that reads a column (design 09, 12, 13), so the groups are made where they are read. |
 | type `Witness` | 40 | A value no row takes, written as a pattern. |
-| `plain pat` | 46 | The heads of a union are its own variants, its members among them. A constructor written where a union is matched belongs to a member, or to a member of a member (ADR-0039): it is read inside the members that reach it, so a pattern of a member and one of what the member holds test one head. |
-| `lifted` | 61 | A constructor pattern on a value of type `ty`: as it is when `ty` declares it; else inside the member of `ty` whose type reaches it. |
-| `member reaching` | 69 | The member of the union `u` whose type declares `c`, or holds a member that does, with that type. |
-| `first reaching` | 74 | The first member of a union whose held type reaches the constructor, directly or through other held types; keeps the answer once found. |
-| `head of` | 82 | The head a pattern shows: a literal, constructor, tuple, cons, empty list or rank, and none for names, wildcards and errors. |
-| `arity of` | 96 | The number of parts a head has. |
-| `pat parts` | 105 | The parts a pattern with this head gives, in order. |
-| `any of` | 119 | A pattern that takes every value of a part. |
-| `specialise` | 125 | The rows that go on when the first column holds the head: a row with that head gives its parts as new columns; a row of a name gives a name for each part; a row with another head stops. |
-| `row special` | 128 | The row for the specialised matrix of a head: parts open into columns when the head matches, a name turns into wildcards, other heads drop the row. |
-| `default rows` | 137 | The rows that go on when the first column holds a value no head of the column names: the rows of a name, without that column. |
-| `row default` | 140 | The row for the default matrix: kept without its first column when it starts with a name or wildcard, dropped otherwise. |
-| `column heads` | 147 | The heads of the first column, each once, in the order of the rows. |
-| `head once` | 150 | Adds the head of a row's first pattern to the list unless it is already there. |
-| `part types` | 158 | The types of the parts of a head, read from the first row whose pattern has it. |
-| `first head` | 163 | The head of the first pattern of a row, if any. |
-| `universe` | 168 | The heads that make up a type: closed with all its constructors for lists, unions, tuples and fixed-rank tensors, open for every other type. |
-| `leaves` | 183 | The constructors of a type, in the order they were declared; a member is one, of one part. |
-| `absent` | 188 | A head of a closed set that the column does not hold; for an open set, a literal or a rank that no head of the column is. |
-| `is literal head` | 198 | Whether a head is a literal. |
-| `is rank head` | 206 | Whether a head is a tensor rank. |
-| `absent literal` | 216 | A literal of the kind of those written that none of them is: the least whole number from 0, a text of letters `a` as long as none written. |
-| `literal of` | 224 | The literal of a literal head, and 0 for any other head. |
-| `int of` | 232 | The whole number of a head that is an Int literal, as a list of at most one. |
-| `text of` | 236 | The text of a head that is a text or raw literal, as a list of at most one. |
-| `free number` | 241 | The first whole number from the given one up that is not in the list. |
-| `free text` | 246 | The text, with letters a added until it is not in the list. |
-| `witness of head` | 252 | The value of a head with the values of its parts. |
-| `witness text` | 266 | A value no row takes, as a pattern: a constructor with parts in parentheses, a tuple, the parts of a list joined by `:`, a tensor of a rank with `_` for its element and each dimension. A value in a member is written as the value it holds, the first constructor of the member's type when any of its values is (ADR-0039). |
-| `tail text` | 278 | The text of a list witness written with colons between its parts. |
-| `held witness` | 283 | What a member holds, when any value of it is missing: the first constructor of its type. |
-| `literal written` | 292 | A literal written as source text. |
-| `pattern written` | 301 | A pattern as it was written: a local by the name `local` gives it, a constructor with parts in parentheses when it stands inside another pattern, a tensor with `_` for its element and its name after it. |
-| `tensor written` | 317 | A tensor pattern written as source text with its element pattern and type. |
+| `plain pat` | 54 | The heads of a union are its own variants, its members among them. A constructor written where a union is matched belongs to a member, or to a member of a member (ADR-0039): it is read inside the members that reach it, so a pattern of a member and one of what the member holds test one head. |
+| `lifted` | 69 | A constructor pattern on a value of type `ty`: as it is when `ty` declares it; else inside the member of `ty` whose type reaches it. |
+| `member reaching` | 77 | The member of the union `u` whose type declares `c`, or holds a member that does, with that type. |
+| `first reaching` | 82 | The first member of a union whose held type reaches the constructor, directly or through other held types; keeps the answer once found. |
+| `head of` | 90 | The head a pattern shows: a literal, constructor, tuple, cons, empty list or rank, and none for names, wildcards and errors. |
+| `arity of` | 104 | The number of parts a head has. |
+| `pat parts` | 113 | The parts a pattern with this head gives, in order. |
+| `any of` | 127 | A pattern that takes every value of a part. |
+| `by head` | 131 | The rows of a column grouped once, in their order (`row put`). |
+| `row put` | 134 | A row into the groups: into the group of its head, a new head after the others; a row of a name after the rows of a name. |
+| `head held` | 141 | Whether a row of the column has the head, in log n. |
+| `head before` | 145 | An order of the heads for the table of the groups: by kind (`head rank`), then by what each kind holds (`head within`). Why an order and not a key of numbers: a head holds a literal, a text or a real, which no number names without a table of its own. |
+| `head rank` | 150 | The kind of a head, as a number. |
+| `head within` | 159 | The order of two heads of one kind: a constructor by its symbol and its parts, a tuple or a rank by its number, a literal by `literal before`. |
+| `literal before` | 167 | An order of the literals: by kind (`literal rank`), then by value (`literal within`). |
+| `literal rank` | 172 | The kind of a literal, as a number. |
+| `literal within` | 178 | The order of two literals of one kind. |
+| `rows by place` | 187 | Two lists of rows with their places, each in the order of its places, as one in that order: the rows of a head and the rows of a name, as they were written. |
+| `row of place` | 194 | The row of a row with its place. |
+| `specialise` | 201 | The rows that go on when the first column holds the head: a row with that head gives its parts as new columns; a row of a name gives a name for each part; a row with another head stops. Only the rows of the head and of a name are read, from the groups, in the order of their places. |
+| `row special` | 204 | The row for the specialised matrix of a head: parts open into columns when the head matches, a name turns into wildcards, other heads drop the row. |
+| `default rows` | 213 | The rows that go on when the first column holds a value no head of the column names: the rows of a name, without that column, read from the groups. |
+| `row default` | 216 | The row for the default matrix: kept without its first column when it starts with a name or wildcard, dropped otherwise. |
+| `part types` | 223 | The types of the parts of a head, read from the first row of its group. |
+| `first head` | 228 | The head of the first pattern of a row, if any. |
+| `universe` | 233 | The heads that make up a type: closed with all its constructors for lists, unions, tuples and fixed-rank tensors, open for every other type. |
+| `leaves` | 248 | The constructors of a type, in the order they were declared; a member is one, of one part. |
+| `absent` | 253 | A head of a closed set that the column does not hold (`head held`); for an open set, a literal or a rank that no head of the column is. |
+| `is literal head` | 263 | Whether a head is a literal. |
+| `is rank head` | 271 | Whether a head is a tensor rank. |
+| `absent literal` | 281 | A literal of the kind of those written that none of them is: the least whole number from 0, a text of letters `a` as long as none written. |
+| `literal of` | 289 | The literal of a literal head, and 0 for any other head. |
+| `int of` | 297 | The whole number of a head that is an Int literal, as a list of at most one. |
+| `text of` | 301 | The text of a head that is a text or raw literal, as a list of at most one. |
+| `numbers held` | 307 | The whole numbers written, put in a table. Why: `free number` looked each number up in a list, the square of the literals of a column. |
+| `texts held` | 310 | The texts written, put in a table. |
+| `free number` | 313 | The first whole number from the given one up that is not in the table. |
+| `free text` | 318 | The text, with letters a added until it is not in the table. |
+| `witness of head` | 324 | The value of a head with the values of its parts. |
+| `witness text` | 338 | A value no row takes, as a pattern: a constructor with parts in parentheses, a tuple, the parts of a list joined by `:`, a tensor of a rank with `_` for its element and each dimension. A value in a member is written as the value it holds, the first constructor of the member's type when any of its values is (ADR-0039). |
+| `tail text` | 350 | The text of a list witness written with colons between its parts. |
+| `held witness` | 355 | What a member holds, when any value of it is missing: the first constructor of its type. |
+| `literal written` | 364 | A literal written as source text. |
+| `pattern written` | 373 | A pattern as it was written: a local by the name `local` gives it, a constructor with parts in parentheses when it stands inside another pattern, a tensor with `_` for its element and its name after it. |
+| `tensor written` | 389 | A tensor pattern written as source text with its element pattern and type. |
 
 ## `lib/front/check/processors.ridgun` (238 lines)
 

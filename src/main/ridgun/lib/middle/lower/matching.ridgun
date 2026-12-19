@@ -133,16 +133,18 @@ fn :: column test Catalog [Row] [MAtom] => Decision
       column test cat rows cols =
         a = list nth or cols 0 NoValue
         rest = list drop cols 1
-        heads = column heads rows
-        whole = universe cat (tested type rows)
+        g = by head rows
+        heads = gp_heads g
+        ty = tested type rows
+        whole = universe cat ty
         (heads filter (h => untested whole h)) ->
-          | (h:_) => Expand a h (part types h rows) (decision of cat (specialise h rows) ((atoms of parts a h) :: rest))
-          | [] and heads == [] => decision of cat (default rows rows) rest
-          | [] => Test a (heads fold (acc h => head case cat rows a rest acc h) []) (default of cat rows rest heads)
+          | (h:_) => Expand a h (part types h g) (decision of cat (specialise h g) ((atoms of parts a h) :: rest))
+          | [] and heads == [] => decision of cat (default rows g) rest
+          | [] => Test a (heads fold (acc h => head case cat g ty a rest acc h) []) (default of cat g ty rest)
 
-fn :: head case Catalog [Row] MAtom [MAtom] [(Head, MTest, [Type], Decision)] matrix.Head => [(Head, MTest, [Type], Decision)]
-      head case cat rows a rest acc h =  (head test cat (tested type rows) h) ->
-        | Some t => acc :: [(h, t, part types h rows, decision of cat (specialise h rows) ((atoms of parts a h) :: rest))]
+fn :: head case Catalog Grouped Type MAtom [MAtom] [(Head, MTest, [Type], Decision)] matrix.Head => [(Head, MTest, [Type], Decision)]
+      head case cat g ty a rest acc h =  (head test cat ty h) ->
+        | Some t => acc :: [(h, t, part types h g, decision of cat (specialise h g) ((atoms of parts a h) :: rest))]
         | Nothing => acc
 
 fn :: atoms of parts MAtom Head => [MAtom]
@@ -198,11 +200,11 @@ fn :: literal test Literal => MTest
 
 -- The rows that do not test the column, for the values no head names; none when the heads are every
 -- value of the column's type.
-fn :: default of Catalog [Row] [MAtom] [matrix.Head] => Maybe Decision
-      default of cat rows rest heads =  (universe cat (tested type rows)) ->
-        | Closed all and not (list any all (h => not (list contains heads h))) => Nothing
-        | Closed _ => Some (decision of cat (default rows rows) rest)
-        | Open => Some (decision of cat (default rows rows) rest)
+fn :: default of Catalog Grouped Type [MAtom] => Maybe Decision
+      default of cat g ty rest =  (universe cat ty) ->
+        | Closed all and list every all (h => head held g h) => Nothing
+        | Closed _ => Some (decision of cat (default rows g) rest)
+        | Open => Some (decision of cat (default rows g) rest)
 
 fn :: tested type [Row] => Type
       tested type rows =  (rows) ->

@@ -517,7 +517,7 @@ fn :: library made LEnv LibraryCall (Sym => MRhs) => MRhs
 -- the build, so no program that holds it is built (law 5); `Stop` is the program's own stop when no
 -- clause matches, never a fault of the compiler.
 fn :: unlowered at Int String MBody => MBody
-      unlowered at n why rest =  Let (OfStep n (0 - 1)) Counted (Unlowered why) rest
+      unlowered at n why rest =  Let Unread WordUnit (Unlowered "{why} (node {n})") rest
 
 -- The function of the prelude a library call names: the words of its name, then a hole for each
 -- operand, as its signature declares it.

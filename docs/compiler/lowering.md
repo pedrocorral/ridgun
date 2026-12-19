@@ -72,7 +72,7 @@ Stage 7 (design 06, 13): T to M. Every expression to atoms and `Let`s, every cho
 | `fun type` | 494 | Whether a type is a function type. |
 | `library rhs` | 505 | The call of the function of the prelude the library call names. |
 | `library made` | 511 | The one way the lowering reads the function of the prelude a library call names: what `made` makes of it, or, when the prelude has none, the internal error of the lowering that names the function and its operands, its text made from the `LibraryCall` itself. Why one function: the name of a library function was written again in the text of each place that read it (law 3). |
-| `unlowered at` | 519 | An internal error of the lowering at a node, at step -1 of the node, then the rest as it is; the verifier of M says it at the build. |
+| `unlowered at` | 519 | An internal error of the lowering at a node, its node in the text, then the rest as it is; the verifier of M says it at the build. It binds `Unread`, a place no statement reads. Why not a step of the node: `-1` was a sentinel in a field (01 §9), and the statement binds nothing that could be read. |
 | `library fn` | 524 | A function of the prelude by the words of its name. |
 | `library tupled` | 531 | A call of a row the library carries with `lc_rest`: the operands from the last its function takes on are one value, the tuple of several (the one operand stays as it is). |
 | `row of call` | 544 | The registry row a symbol is the body of, if any. |
@@ -209,7 +209,7 @@ Stage 7 (design 06, 13): T to M. Every expression to atoms and `Let`s, every cho
 
 **A row the runtime library carries.** A row of the registry carried `ByLibrary` names the functions of the prelude that carry it (the agents, 06: the protocol is Ridgun of the runtime library). `call rhs` lowers a call of such a row to a call of the one function that fits: as many operands as it takes, and a first operand of its kind (any value, a value of the named type of the library, a function value). `ask` takes its message as the rest of the operands, one value: the tuple of several (`library tupled`). The checker gave the row its types, so exactly one fits; none or two is an `Unlowered` fault at the call (law 5). Not chosen: a twin row for each function of the library (the name a source writes is one row, law 3); the choice made by the checker (the checker reads types and decides no carrying, 05).
 
-## `lib/middle/lower/matching.ridgun` (210 lines)
+## `lib/middle/lower/matching.ridgun` (212 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
@@ -228,13 +228,13 @@ Stage 7 (design 06, 13): T to M. Every expression to atoms and `Let`s, every cho
 | `moved first` | 119 | The list with element c put first and the others after it in their order. |
 | `row of names` | 122 | Whether a row has no pattern that tests anything, only names and wildcards. |
 | `row reached` | 127 | A row of names only is reached: its arm, or, when the arm has a condition, the arm when it holds and the rows below when it does not. |
-| `column test` | 132 | The decision for a column: a head that is every value of the column's type (a tuple, the one constructor of its type, the rank a tensor type fixes) is opened with no test (`untested`); any other heads are one case each, with the rows that do not test the column for the values no head names. |
-| `untested` | 152 | A head the value surely has: one M has no test for, or the only head of the values of its type. |
-| `head case` | 143 | Adds to the cases of a test the case of one head, with the types of its parts and the decision of the rows left by it; a head with no test adds nothing. |
-| `atoms of parts` | 148 | The atoms of the parts of the value in an atom with head h, as many as h has. |
-| `literal test` | 193 | The test of M that compares a value with a literal. |
-| `default of` | 201 | The rows that do not test the column, for the values no head names; none when the heads are every value of the column's type. |
-| `tested type` | 207 | The type of the pattern in the first column of the first row, an error type when there are no rows. |
+| `column test` | 132 | The decision for a column: a head that is every value of the column's type (a tuple, the one constructor of its type, the rank a tensor type fixes) is opened with no test (`untested`); any other heads are one case each, with the rows that do not test the column for the values no head names. The rows are held by the head of their column once (`by head`, check.md), so each head and the default read only their own rows: n heads and n rows cost n log n, where a walk of every row for each head cost n times n (FINDINGS E476). |
+| `untested` | 154 | A head the value surely has: one M has no test for, or the only head of the values of its type. |
+| `head case` | 145 | Adds to the cases of a test the case of one head, with the types of its parts and the decision of the rows of that head and of names (`specialise` of the grouped rows); a head with no test adds nothing. |
+| `atoms of parts` | 150 | The atoms of the parts of the value in an atom with head h, as many as h has. |
+| `literal test` | 195 | The test of M that compares a value with a literal. |
+| `default of` | 203 | The rows of names of the grouped rows (`default rows`), for the values no head names; none when the heads are every value of the column's type. |
+| `tested type` | 209 | The type of the pattern in the first column of the first row, an error type when there are no rows. |
 
 ## `lib/middle/lower/mir.ridgun` (1075 lines)
 
