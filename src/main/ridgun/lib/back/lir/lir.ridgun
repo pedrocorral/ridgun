@@ -80,7 +80,7 @@ type LFn = lfn_name: LinkName, lfn_params: Int, lfn_slots: Int, lfn_ptrs: KeyMap
 type PoolItem = PoolText String | PoolReal String | PoolNumber Int | PoolCtor Int Int
 
 -- What stage 9 gives (14 §2): the functions and the pool.
-type Words = words_fns: [LFn], words_pool: [PoolItem]
+type Words = words_fns: [LFn], words_pool: [(Int, PoolItem)]
 
 -- ── The walk of L ──
 -- The lists of statements directly inside a statement.
@@ -205,6 +205,51 @@ fn :: ptrs text (KeyMap Int Bool) => String
 
 fn :: ptr slot (Int, Bool) => Int
       ptr slot (k, _) =  k
+
+-- A function with every link name it holds given by `to`: its own, those it calls and jumps to,
+-- and the addresses its operands take (`names linked`, back/lir/compose).
+fn :: l named (LinkName => LinkName) LFn => LFn
+      l named to f =  (f with lfn_name = to (lfn_name f)) with lfn_body = (lfn_body f) map (s => stmt named to s)
+
+fn :: stmt named (LinkName => LinkName) LStmt => LStmt
+      stmt named to s =  s ->
+        | Set n e => Set n (expr named to e)
+        | Store a v => Store (addr named to a) (operand named to v)
+        | StoreElem el a v => StoreElem el (addr named to a) (operand named to v)
+        | CallRt k xs r => CallRt k (xs map (x => operand named to x)) r
+        | CallFn l xs r => CallFn (to l) (xs map (x => operand named to x)) r
+        | CallPtr g xs r => CallPtr (operand named to g) (xs map (x => operand named to x)) r
+        | Block b ss => Block b (ss map (x => stmt named to x))
+        | Repeat b ss => Repeat b (ss map (x => stmt named to x))
+        | If c yes no => If (cond named to c) (yes map (x => stmt named to x)) (no map (x => stmt named to x))
+        | Leave b => Leave b
+        | Again b => Again b
+        | Return v => Return (operand named to v)
+        | TailTo l xs => TailTo (to l) (xs map (x => operand named to x))
+        | TailPtr g xs => TailPtr (operand named to g) (xs map (x => operand named to x))
+        | Trap k => Trap k
+        | Fault w => Fault w
+
+fn :: expr named (LinkName => LinkName) LExpr => LExpr
+      expr named to e =  e ->
+        | Plain v => Plain (operand named to v)
+        | Op w a b => Op w (operand named to a) (operand named to b)
+        | Load h a => Load h (addr named to a)
+        | Compared c a b => Compared c (operand named to a) (operand named to b)
+        | LoadElem el a => LoadElem el (addr named to a)
+        | Scalar op el a b => Scalar op el (operand named to a) (operand named to b)
+
+fn :: cond named (LinkName => LinkName) LCond => LCond
+      cond named to (Cond c a b) =  Cond c (operand named to a) (operand named to b)
+
+fn :: addr named (LinkName => LinkName) LAddr => LAddr
+      addr named to (LAddr v k) =  LAddr (operand named to v) k
+
+fn :: operand named (LinkName => LinkName) LOperand => LOperand
+      operand named to v =  v ->
+        | FromSlot n => FromSlot n
+        | Imm k => Imm k
+        | AddrOf l => AddrOf (to l)
 
 fn :: link text (Sym => String) LinkName => String
       link text name l =  l ->

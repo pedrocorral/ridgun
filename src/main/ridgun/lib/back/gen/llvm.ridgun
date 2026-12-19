@@ -397,7 +397,7 @@ fn :: known symbols Entries Words => KeyMap String LlDeclare
       known symbols t ws =
         rows = (key map pairs (en_rows t)) fold (acc kr => entry declared acc (place item kr)) MapEmpty
         fns = (words_fns ws) fold (acc f => text map put acc (symbol of link (lfn_name f)) (DeclaredFn (symbol of link (lfn_name f)) (link conv (lfn_name f)) (lfn_params f))) rows
-        (int range 0 (list len (words_pool ws)) []) fold (acc k => text map put acc (symbol of link (PoolLink k)) (DeclaredData (symbol of link (PoolLink k)))) fns
+        (words_pool ws) fold (acc kp => text map put acc (symbol of link (PoolLink (place index kp))) (DeclaredData (symbol of link (PoolLink (place index kp))))) fns
 
 fn :: entry declared (KeyMap String LlDeclare) EntryRow => KeyMap String LlDeclare
       entry declared acc row =

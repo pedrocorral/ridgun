@@ -1,0 +1,15 @@
+-- @tests TS-COMP-031
+-- aspect: errors
+-- case: a function of the program called on an element read with letters, `b_i = twice a_i`, does not build, and the text names the rule of FR-COMP-031: an element-wise expression holds reads with letters, numbers and the operators of its table, and a function on each element is `map`
+-- source: FR-COMP-031 point 1; ASSUMPTIONS A181; FINDINGS E387
+-- expect-build-error: a read with letters, which is every element at once, as a tensor (FR-COMP-031 point 1: an element-wise expression holds reads with letters, numbers and the operators of its table, not a call of a function; a function on each element is `map`): two types that must be one: Int and Tensor
+
+fn :: twice Int => Int
+      twice n =  n * 2
+
+fn :: main => ()
+      main =
+        a = tensor from list [1, 2, 3]
+        b = tensor from list [0, 0, 0]
+        b_i = twice a_i
+        echo b

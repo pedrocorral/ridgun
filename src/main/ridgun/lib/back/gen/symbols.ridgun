@@ -88,4 +88,4 @@ fn :: pool item data (Int, PoolItem) => LinkData
 
 -- The data of the pool.
 fn :: pool data Words => [LinkData]
-      pool data ws =  (with places (words_pool ws)) map (kp => pool item data kp)
+      pool data ws =  (words_pool ws) map (kp => pool item data kp)

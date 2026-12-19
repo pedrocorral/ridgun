@@ -336,9 +336,10 @@ fn :: start beside [LFn] LinkName => [LlFn]
 
 -- The functions cut into parts (ADR-0015 rule 1): the components of the graph of calls, callees
 -- first, a recursive group never cut, packed in that order so callers stay with their callees.
--- A part ends after a component whose first symbol hashes to 0 modulo `part spread`: the cuts
--- depend on the names alone, so a change in one function makes one part again, not every part
--- after it.
+-- A component ends its part when the hash of its first symbol modulo `part weight` is below its
+-- weight, its statements: a part holds `part weight` statements on average, whatever the size of
+-- its functions, and the cut at a component depends on that component alone, so a change in one
+-- function makes its part again, and at most the next, not every part after it.
 fn :: program parts [LFn] => Maybe [[LFn]]
       program parts fs =
         index = (with places fs) fold (acc jf => text map put acc (symbol of link (lfn_name (place item jf))) (place index jf)) MapEmpty
@@ -395,15 +396,15 @@ fn :: part cut ([[LFn]], [LFn]) [LFn] => ([[LFn]], [LFn])
 
 fn :: ends part [LFn] => Bool
       ends part [] =  False
-      ends part (f:_) =
+      ends part (f:fs) =
         s = symbol of link (lfn_name f)
-        (siphash13 range "ridgun part cut." s 0 (str len s)) % part spread == 0
+        ((((siphash13 range "ridgun part cut." s 0 (str len s)) % part weight) + part weight) % part weight) < (([f] :: fs) fold (acc g => acc + (list len (l sites (lfn_body g) (st => [st])))) 0)
 
--- A part holds 64 components on average: the compiler itself is about 250 parts, few enough
--- processes of `opt` and `llc` that their starts cost little, and a program of fewer functions is
--- one part.
-fn :: part spread => Int
-      part spread =  64
+-- A part holds 8192 statements of L on average: `opt` and `llc` take some 10 microseconds for each
+-- line of IR, two to three for a statement, so a part costs about a quarter of a second against
+-- the few milliseconds their processes take to start, and a change rebuilds that much.
+fn :: part weight => Int
+      part weight =  8192
 
 fn :: parts closed ([[LFn]], [LFn]) => [[LFn]]
       parts closed (done, []) =  done

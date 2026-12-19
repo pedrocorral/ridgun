@@ -2,7 +2,7 @@
 
 The commands that build (design 02, 01 S2): only `driver/` reads files, the clock and the environment, and runs outside tools. `pipeline` runs the line of stages (`stages`), refuses what the target lacks, and writes the executable by the generators of the row of the target: LLVM (the IR in parts by the graph of calls, each part compiled by `llc` and kept in the cache, linked with the object of the runtime), the encoder of the compiler (no outside tool), or the module of wasm32. `cache` keeps the built executables, `jobs` finds and runs the outside tools and keeps the objects of the parts, `settings` reads what a build is asked from the environment once, `dumps` prints each stage for `ridgunc dump`, `report` prints the diagnostics, `lints` runs the lints.
 
-## `lib/driver/pipeline.ridgun` (464 lines)
+## `lib/driver/pipeline.ridgun` (465 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
@@ -43,24 +43,24 @@ The commands that build (design 02, 01 S2): only `driver/` reads files, the cloc
 | `chmod said` | 314 | 0 when the change of mode succeeded, otherwise 1. |
 | `part texts` | 323 | The IR of each part: the data of the pool first, then the parts of the functions; the part that holds `main` holds the start the runtime calls. `Nothing` only when the walk of the graph of calls broke its own rule. |
 | `start beside` | 332 | The program start function for a main when the main is among the given functions, otherwise nothing. |
-| `program parts` | 342 | The functions cut into parts (ADR-0015 rule 1): the components of the graph of calls, callees first, a recursive group never cut, packed in that order so callers stay with their callees. A part ends after a component whose first symbol hashes to 0 modulo `part spread`: the cuts depend on the names alone, so a change in one function makes one part again, not every part after it. |
-| `fn edges` | 350 | The indexes of the functions that a function refers to, from the links in its body; linear in the size of the body. |
-| `stmt links` | 355 | The code and data a statement names. |
-| `operand links` | 374 | The link names that a list of operands refer to. |
-| `operand link` | 377 | The link name an operand takes the address of, if any. |
-| `packed parts` | 383 | Groups the strongly connected components of the call graph into parts of the program, cutting at pseudo-random function names. |
-| `part step` | 386 | Adds the functions of one component to the pending part and cuts the part when the rule says so. |
-| `part cut` | 391 | Closes the pending part when its newest functions end a part, otherwise keeps it open. |
-| `ends part` | 396 | Whether the first function of a list ends a part, decided by a hash of its symbol of link. |
-| `part spread` | 405 | A part holds 64 components on average: the compiler itself is about 250 parts, few enough processes of `opt` and `llc` that their starts cost little, and a program of fewer functions is one part. |
-| `parts closed` | 408 | The finished parts plus the pending one when it is not empty. |
-| `build shared library` | 418 | A shared library (`--so`): the program is read and checked first (`shared source`), then refused when it has no error (ADR-0016, E408); an unknown target says the refusal of targets. |
-| `shared source` | 425 | Reads the program, runs `checked line` and the lacks of the target, and says what they find (`shared refused`). |
-| `shared refused` | 434 | With no error, the refusal of ADR-0016 and status 1; else the status of the errors said. |
-| `write rglib file` | 442 | Reads a source file and writes its library file. |
-| `rglib text` | 445 | Writes a library file from a source text: front stages and checks, then the library, or an error for an empty source. |
-| `rglib checked` | 457 | A bundle holds each file of the library once, as written (`-- RIDGUNLIB2`, ADR-0036 point 2, `bundle v2 text`): the files no library brought, the file built first; its header counts the functions of T (ASSUMPTIONS A121). |
-| `rglib header` | 463 | The header lines of a library file: format, compiler name and number of functions. |
+| `program parts` | 343 | The functions cut into parts (ADR-0015 rule 1): the components of the graph of calls, callees first, a recursive group never cut, packed in that order so callers stay with their callees. A part ends after a component whose first symbol hashes to 0 modulo `part spread`: the cuts depend on the names alone, so a change in one function makes one part again, not every part after it. |
+| `fn edges` | 351 | The indexes of the functions that a function refers to, from the links in its body; linear in the size of the body. |
+| `stmt links` | 356 | The code and data a statement names. |
+| `operand links` | 375 | The link names that a list of operands refer to. |
+| `operand link` | 378 | The link name an operand takes the address of, if any. |
+| `packed parts` | 384 | Groups the strongly connected components of the call graph into parts of the program, cutting at pseudo-random function names. |
+| `part step` | 387 | Adds the functions of one component to the pending part and cuts the part when the rule says so. |
+| `part cut` | 392 | Closes the pending part when its newest functions end a part, otherwise keeps it open. |
+| `ends part` | 397 | Whether a component ends its part: the hash of its first symbol modulo `part weight` below its weight, its statements, so the cut depends on that component alone. |
+| `part weight` | 406 | A part holds 8192 statements of L on average: a part costs about a quarter of a second of `opt` and `llc` against the few milliseconds their processes take to start, and a change rebuilds that much. |
+| `parts closed` | 409 | The finished parts plus the pending one when it is not empty. |
+| `build shared library` | 419 | A shared library (`--so`): the program is read and checked first (`shared source`), then refused when it has no error (ADR-0016, E408); an unknown target says the refusal of targets. |
+| `shared source` | 426 | Reads the program, runs `checked line` and the lacks of the target, and says what they find (`shared refused`). |
+| `shared refused` | 435 | With no error, the refusal of ADR-0016 and status 1; else the status of the errors said. |
+| `write rglib file` | 443 | Reads a source file and writes its library file. |
+| `rglib text` | 446 | Writes a library file from a source text: front stages and checks, then the library, or an error for an empty source. |
+| `rglib checked` | 458 | A bundle holds each file of the library once, as written (`-- RIDGUNLIB2`, ADR-0036 point 2, `bundle v2 text`): the files no library brought, the file built first; its header counts the functions of T (ASSUMPTIONS A121). |
+| `rglib header` | 464 | The header lines of a library file: format, compiler name and number of functions. |
 | `portable words` | 202 | The words of a program for a generator that writes no variant for a processor: every variant left out, so the table of variants is empty and each operation runs its portable definition, which every target has (FR-COMP-034 point 8; 06, `arch ::`). |
 
 ## `lib/driver/cache.ridgun` (57 lines)

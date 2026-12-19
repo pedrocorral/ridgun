@@ -79,8 +79,116 @@ fn :: laid faults Rows Signed Words (Sym => String) (Sym => Span) => [Diag]
 fn :: laid text Rows Signed Words (Sym => String) => String
       laid text r sd ws name =
         t = runtime entries r sd
-        items = words_pool ws
-        str join (((words_fns ws) map (f => printed l name (e => entry name of t e) f)) :: ((with places items) map (ki => "pool{place index ki} = {pool text (place item ki)}"))) (char from code 10)
+        str join (((words_fns ws) map (f => printed l name (e => entry name of t e) f)) :: ((words_pool ws) map (ki => "pool{place index ki} = {pool text (place item ki)}"))) (char from code 10)
+
+-- ── Names that do not move (ADR-0015 rule 2) ──
+-- LLVM builds a part again only when its text changes, so the symbol of a function and of an entry
+-- of the pool must not change when another one is added or taken away. The number of a symbol is
+-- the order of its declaration, and the number of an entry of the pool its order in the pool: both
+-- move. Between stage 9, which prints and checks L by those numbers, and stage 10, every name of L
+-- is given the number of what it names: a symbol the hash of its module and its words, an entry of
+-- the pool the hash of its content (`link sym`, `pool number`). Two of them whose hashes meet are
+-- refused (`link faults`), never one symbol for two things.
+fn :: names linked Rows Words => Words
+      names linked r ws =
+        pool = pool numbers ws
+        to = (l => link renamed r pool l)
+        Words ((words_fns ws) map (f => l named to f)) ((words_pool ws) map (kp => (key map get pool (place index kp) 0, pool renamed pool (place item kp))))
+
+fn :: link renamed Rows (KeyMap Int Int) LinkName => LinkName
+      link renamed r pool l =  l ->
+        | FnLink m => FnLink (mname renamed r m)
+        | ClosureLink m => ClosureLink (mname renamed r m)
+        | LoopIn g k => LoopIn (link renamed r pool g) k
+        | PoolLink k => PoolLink (key map get pool k k)
+        | Unlaid w => Unlaid w
+
+fn :: mname renamed Rows MName => MName
+      mname renamed r m =  m ->
+        | OfSym s => OfSym (link sym r s)
+        | LambdaIn s n => LambdaIn (link sym r s) n
+        | PackedIn s n => PackedIn (link sym r s) n
+        | IdemCode s => IdemCode (link sym r s)
+        | VariantOf s k => VariantOf (link sym r s) k
+        | ForFunction g j h n => ForFunction (mname renamed r g) j (mname renamed r h) n
+        | RoundOf g => RoundOf (mname renamed r g)
+
+-- The name of a constructor block of the pool points at the entry of its name text.
+fn :: pool renamed (KeyMap Int Int) PoolItem => PoolItem
+      pool renamed pool p =  p ->
+        | PoolCtor h j => PoolCtor h (key map get pool j j)
+        | PoolText _ => p
+        | PoolReal _ => p
+        | PoolNumber _ => p
+
+-- The number of a symbol in its link name: the hash of the words of its module and its own, and of
+-- the name of its row of the registry.
+fn :: link sym Rows Sym => Sym
+      link sym r s =  Sym (hash kept (siphash13 range "ridgun link sym." (sym link text r s) 0 (str len (sym link text r s))))
+
+fn :: sym link text Rows Sym => String
+      sym link text r s =  (decl at r s) ->
+        | Some d => (decl words text r (decl_module d)) + "|" + (slots as text (decl_words d)) + "|" + (written key (decl_written d))
+        | Nothing => "?{sym number s}"
+
+-- What tells apart two declarations of one module and words: the name of a row of the registry
+-- (the rows of no words, each an entry of its own); nothing for any other.
+fn :: written key Written => String
+      written key w =  w ->
+        | WrittenRow b => bi_name b
+        | WrittenFn _ => ""
+        | WrittenMember _ => ""
+        | WrittenType _ _ _ => ""
+        | WrittenParts _ => ""
+        | WrittenRecord _ => ""
+        | WrittenModule => ""
+        | WrittenAlias _ => ""
+
+fn :: decl words text Rows Sym => String
+      decl words text r s =  (decl at r s) ->
+        | Some d => slots as text (decl_words d)
+        | Nothing => ""
+
+-- What an entry of the pool holds, whole: its kind and every byte or word; a block of a constructor
+-- its header and the number of the entry of its name, which the pool holds before it (`pooled`).
+fn :: pool content (KeyMap Int Int) PoolItem => String
+      pool content numbers p =  p ->
+        | PoolText t => "t" + t
+        | PoolReal r => "r" + r
+        | PoolNumber n => "n{n}"
+        | PoolCtor h j => "c{h}." + (int to str (key map get numbers j (0 - 1)))
+
+-- Each entry of the pool, by its place, with its link number.
+fn :: pool numbers Words => KeyMap Int Int
+      pool numbers ws =  (words_pool ws) fold (acc kp => key map put acc (place index kp) (pool number (pool content acc (place item kp)))) MapEmpty
+
+-- The number of an entry of the pool in its link name: the hash of its content.
+fn :: pool number String => Int
+      pool number content =  hash kept (siphash13 range "ridgun pool ent." content 0 (str len content))
+
+-- A hash kept to the words a tagged Int holds and to no sign, so a symbol holds digits alone.
+fn :: hash kept Int => Int
+      hash kept h =  ((h % (word bit 61)) + (word bit 61)) % (word bit 61)
+
+-- Two functions of the program, or two entries of the pool, whose link numbers meet: an internal
+-- error at the declaration of the second function, or at the first declaration for the pool.
+fn :: link faults Rows Words => [Diag]
+      link faults r ws =
+        decls = key map pairs (rows_decls r)
+        fns = decls filter (kd => (decl_kind (place item kd)) == IsFn)
+        syms = fns fold (acc kd => met acc (sym number (link sym r (Sym (place index kd)))) (place index kd) (sym link text r (Sym (place index kd))) [decl_span (place item kd)]) (MapEmpty, [])
+        first = (list take decls 1) map (kd => decl_span (place item kd))
+        numbers = pool numbers ws
+        items = (words_pool ws) fold (acc kp => met acc (pool number (pool content numbers (place item kp))) 0 (pool content numbers (place item kp)) first) (MapEmpty, [])
+        (second of pair syms) :: (second of pair items)
+
+-- What a link number names, kept the first time; a second thing of the same number is a fault at
+-- each of the places given.
+fn :: met (KeyMap Int (Int, String), [Diag]) Int Int String [Span] => (KeyMap Int (Int, String), [Diag])
+      met (seen, said) k who w at =  (key map find seen k) ->
+        | Some (one, v) and (one != who or v != w) => (seen, said :: (at map (sp => ice "lir" sp "two names of the program have one link name: {v} and {w}")))
+        | Some _ => (seen, said)
+        | Nothing => (key map put seen k (who, w), said)
 
 -- ── The values file of the runtime (07: the runtime reads the numbers of `repr` from a file made from it) ──
 -- LLVM IR, one function for each number the runtime reads, and for each constructor of the program

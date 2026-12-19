@@ -480,7 +480,7 @@ fn :: index dims Known Solve (Maybe [Dim]) Index => Maybe [Dim]
 -- Several elements: their tensor; written, their tensor or one number for all, read as an element
 -- is. A value written still unknown waits.
 fn :: several of Known Solve Constraint Meta Access Type Type Type => Solve
-      several of kn s c p AccessRead t _ res =  equate s p res t AsIndex
+      several of kn s c p AccessRead t _ res =  equate s p res t AsLettered
       several of kn s c p AccessWrite t el res =  (find s res) ->
         | TTensor _ _ _ => equate s p res t AsIndex
         | TMeta _ => waits on s c [res] "the value written is not known" p

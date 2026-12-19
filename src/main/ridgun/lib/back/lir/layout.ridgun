@@ -49,7 +49,7 @@ fn :: to words MProgram (Sym => CtorFact) Entries => Words
         pool = pool of p ctor
         ly = LayEnv ctor table p pool
         fns = ((fns of p) map (f => laid function ly f)) :: ((valued fns p) map (fk => value entry fk))
-        Words fns (list reverse (pi_items pool))
+        Words fns (with places (list reverse (pi_items pool)))
 
 fn :: laid function LayEnv MFn => LFn
       laid function ly f =

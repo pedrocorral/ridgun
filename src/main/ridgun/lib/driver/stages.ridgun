@@ -116,9 +116,9 @@ fn :: words line FrontLine Facts => WordsLine
         named = (x => row name (fl_rows tl) x)
         placed = (x => decl place (fl_rows tl) x)
         ws = laid line tl p
-        WordsLine ws (runtime entries (fl_rows tl) (fl_signed tl)) (main link (fl_rows tl)) ((optimised faults p named placed) :: (laid faults (fl_rows tl) (fl_signed tl) ws named placed))
+        WordsLine (names linked (fl_rows tl) ws) (runtime entries (fl_rows tl) (fl_signed tl)) (main link (fl_rows tl)) ((optimised faults p named placed) :: (laid faults (fl_rows tl) (fl_signed tl) ws named placed) :: (link faults (fl_rows tl) ws))
 
 fn :: main link Rows => Maybe LinkName
       main link r =  (main of r) ->
-        | Some s => Some (FnLink (OfSym s))
+        | Some s => Some (FnLink (OfSym (link sym r s)))
         | Nothing => Nothing

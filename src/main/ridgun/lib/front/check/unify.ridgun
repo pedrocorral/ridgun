@@ -84,7 +84,7 @@ fn :: is meta Solve Type => Bool
         | TError => False
 
 -- Why two types must be one: which rule of 05 stated it, for the words of a diagnostic.
-type Why = AsArgument Int | AsResult | AsArm | AsElement | AsCondition | AsField | AsBound | AsPattern | AsApplied | AsWritten | AsSize | AsIndex
+type Why = AsArgument Int | AsResult | AsArm | AsElement | AsCondition | AsField | AsBound | AsPattern | AsApplied | AsWritten | AsSize | AsIndex | AsLettered
 
 -- A declaration a call may be, its signature made unknowns of the place that asks: the symbol, the
 -- types of its parameters, the type of a last parameter that takes all that follows, its result,
@@ -550,6 +550,7 @@ fn :: why words Why => String
       why words AsWritten =  "a written type"
       why words AsSize =  "a size"
       why words AsIndex =  "an index"
+      why words AsLettered =  "a read with letters, which is every element at once, as a tensor (FR-COMP-031 point 1: an element-wise expression holds reads with letters, numbers and the operators of its table, not a call of a function; a function on each element is `map`)"
 
 -- A type as the words of a diagnostic, each symbol by the name of its row.
 -- A type as a diagnostic writes it; an unknown that a set holds is written as the types it may be.
