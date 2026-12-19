@@ -132,6 +132,10 @@ for f in tests/runtime/run-*.sh; do
   grep -q "sh tests/runtime/$b.sh" tests/gate.sh || grep -qE "for g in (.* )?$g( |;|$)" tests/gate.sh || missing="$missing $b.sh"
 done
 if [ -n "$missing" ]; then echo "groups of tests/runtime the gate does not run:$missing" >> "$ST"; ok=0; else echo "every group of tests/runtime is run" >> "$ST"; fi
+# The lines of growth whose runs the processor did not count (growth.sh, "no-counter"): named apart,
+# by group, from every failure of the compiler; the gate does not pass while one is left.
+uncounted=$(grep -l 'no-counter' "$V"/*.txt 2> /dev/null | while read -r f; do printf ' %s (%s)' "$(basename "$f" .txt)" "$(grep -c 'no-counter' "$f")"; done)
+if [ -n "$uncounted" ]; then echo "no counter of instructions, lines with no measure:$uncounted" >> "$ST"; ok=0; fi
 changed=$(src_stamp "$V/start.mark")
 if [ -n "$changed" ]; then echo "sources changed while the gate ran: $changed" >> "$ST"; ok=0; fi
 rm -f "$V/k1" "$V/k3"

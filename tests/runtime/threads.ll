@@ -44,6 +44,17 @@
 ;      and run while their owners finish them (rg_offer, rg_finish): no cell is
 ;      written after the one that holds its handle may free it, and the live
 ;      count returns to its start
+;   TD the end of a job and its waiters, run first, by the main thread alone
+;      and the workers, before the eight threads start (they wait on a futex of
+;      their own and count as awake, so no wait could seem to have no end while
+;      they live): 60 000 rounds offer a piece of work and a second piece that
+;      finishes the first, then finish the second and the first; 20 000 more
+;      offer a piece whose handle is let go at once. Two threads wait for one job, so
+;      waiters join while it ends (held 0, ending 5, done 1), and handles are
+;      let go while their job is on offer (3 to 4), runs (0 to 2) or ends (5,
+;      then 1 and freed): no thread is found stuck while a job ends ("every
+;      thread waits ... nothing can ever send" stops the run), and the live
+;      count returns to its start
 ; T9 (a reply addressed to another thread is never taken) has no counterpart:
 ; the runtime's addressed replies went with its agent protocol (fb505d20).
 ; Run: sh tests/runtime/run-threads.sh  (exit 0 and "all passed")
@@ -1060,6 +1071,86 @@ define internal i1 @tc() {
   ret i1 %same
 }
 
+; ── TD ──────────────────────────────────────────────
+; The first piece: busies itself for a time its captured Int gives (0 to 300 turns, so the end of a
+; job meets the waits of the others at every distance) and gives a new block.
+define tailcc i64 @td_inner(i64 %f) {
+entry:
+  %xv = call i64 @rg_part(i64 %f, i64 0)
+  %x = call i64 @int_of(i64 %xv)
+  %turns = urem i64 %x, 301
+  br label %busy
+busy:
+  %i = phi i64 [ 0, %entry ], [ %i1, %busy ]
+  %i1 = add i64 %i, 1
+  %more = icmp slt i64 %i1, %turns
+  br i1 %more, label %busy, label %made
+made:
+  %o = call i64 @rg_obj(i64 0, i64 %xv, i64 0)
+  ret i64 %o
+}
+
+; The second piece: finishes the first, whose handle it holds, and gives unit.
+define tailcc i64 @td_outer(i64 %f) {
+  %h = call i64 @rg_part(i64 %f, i64 0)
+  %u = call i64 @rg_finish(i64 %h)
+  ret i64 0
+}
+
+; Round i: the first piece, the second that finishes it, then the second and the first finished
+; here: two threads wait for the first while it ends, and the main thread for the second.
+define internal void @td_waits(i64 %i) {
+  %iv = call i64 @int(i64 %i)
+  %f1 = call i64 @closure(i64 ptrtoint (ptr @td_inner to i64), i64 %iv)
+  %h1 = call i64 @rg_offer(i64 %f1)
+  %d1 = call i64 @rg_value_dec(i64 %f1)
+  %k1 = call i64 @rg_value_inc(i64 %h1)
+  %f2 = call i64 @closure(i64 ptrtoint (ptr @td_outer to i64), i64 %h1)
+  %h2 = call i64 @rg_offer(i64 %f2)
+  %d2 = call i64 @rg_value_dec(i64 %f2)
+  %u2 = call i64 @rg_finish(i64 %h2)
+  %g2 = call i64 @rg_value_dec(i64 %h2)
+  %u1 = call i64 @rg_finish(i64 %h1)
+  %g1 = call i64 @rg_value_dec(i64 %h1)
+  ret void
+}
+
+; Round i: a piece whose handle is let go at once, on offer, running or ending.
+define internal void @td_dropped(i64 %i) {
+  %iv = call i64 @int(i64 %i)
+  %f = call i64 @closure(i64 ptrtoint (ptr @td_inner to i64), i64 %iv)
+  %h = call i64 @rg_offer(i64 %f)
+  %d = call i64 @rg_value_dec(i64 %f)
+  %g = call i64 @rg_value_dec(i64 %h)
+  ret void
+}
+
+define internal void @td_rounds(i64 %fn, i64 %n) {
+entry:
+  %f = inttoptr i64 %fn to ptr
+  br label %loop
+loop:
+  %i = phi i64 [ 0, %entry ], [ %i1, %body ]
+  %more = icmp slt i64 %i, %n
+  br i1 %more, label %body, label %done
+body:
+  call void %f(i64 %i)
+  %i1 = add i64 %i, 1
+  br label %loop
+done:
+  ret void
+}
+
+define internal i1 @td() {
+  %live0 = call i64 @rg_live_total()
+  call void @td_rounds(i64 ptrtoint (ptr @td_waits to i64), i64 60000)
+  call void @td_rounds(i64 ptrtoint (ptr @td_dropped to i64), i64 20000)
+  call void @rg_work_settle()
+  %live1 = call i64 @rg_live_total()
+  %same = icmp eq i64 %live0, %live1
+  ret i1 %same
+}
+
 ; ── T7 ───────────────────────────────────────────────────────
 ; Words 8 and 9: lines done and lines that ran on a worker; word 10: pieces of
 ; work offered that ran; word 11: the slot of the outer job; words 12-14: the
@@ -1429,6 +1520,8 @@ define i64 @rg_program_main() {
 entry:
   %ms = call i64 @rg_slot()
   store i64 %ms, ptr @main_slot, align 8
+  %rd = call i1 @td()
+  call void @report(i1 %rd, i64 20)
   ; a thread that does not start fails T3, which checks the slots
   %team = call i1 @team_start()
   br i1 %team, label %tests, label %noteam

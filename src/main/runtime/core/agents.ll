@@ -527,21 +527,24 @@ done:
 }
 
 ; The job of a cell has its result: its waiters wake, or the result and the cell are let go when
-; nobody holds its handle any more. The state that says the job is over is the last word written to
-; the cell: from then on the holder of the handle may free it, so the waiters joined so far are
-; counted awake before (a waiter that joins after takes its own place back, `rg_waiter_out`), and
-; the wake after it gives the system only the address.
+; nobody holds its handle any more. Three steps, in this order: the state says the job is ending
+; (5), the waiters joined so far are counted awake, the state says it is done (1). A waiter that
+; joins after the count reads 5 or 1 when it looks (`rg_job_await`), so it never sleeps uncounted
+; and never wakes by itself while another thread finds none awake. The state 1 is the last word
+; written to the cell: from then on the holder of the handle may free it, so a thread that reads 5
+; waits the few steps to 1 before it frees; the wake after it gives the system only the address.
 define internal void @rg_job_publish(i64 %cell, i64 %result) {
 entry:
   %ra = add i64 %cell, 24
   call void @rg_st(i64 %ra, i64 %result)
-  %wa = add i64 %cell, 32
-  call void @rg_waiters_woken(i64 %wa)
   %sp = inttoptr i64 %cell to ptr
-  %c = cmpxchg ptr %sp, i64 0, i64 1 release monotonic
+  %c = cmpxchg ptr %sp, i64 0, i64 5 seq_cst seq_cst
   %ok = extractvalue { i64, i1 } %c, 1
   br i1 %ok, label %wake, label %detached
 wake:
+  %wa = add i64 %cell, 32
+  call void @rg_waiters_woken(i64 %wa)
+  store atomic i64 1, ptr %sp release, align 8
   %w = call i64 @__rg_pal_futex_wake(i64 %cell, i64 2147483647)
   ret void
 detached:
@@ -687,10 +690,17 @@ wait:
   %done = icmp eq i64 %s, 1
   br i1 %done, label %take, label %join
 join:
+  ; joined, then the state: ending (5) or done (1) means the end began before this thread joined,
+  ; so it stays awake and waits for 1; any other (held, on offer) sleeps, counted awake again by
+  ; the job's end
   call void @rg_waiter_in(i64 %wa)
   %s1 = load atomic i64, ptr %sp seq_cst, align 8
-  %d1 = icmp eq i64 %s1, 1
-  br i1 %d1, label %early, label %start
+  switch i64 %s1, label %start [ i64 5, label %ending
+                                 i64 1, label %early ]
+ending:
+  %s4 = load atomic i64, ptr %sp acquire, align 8
+  %d4 = icmp eq i64 %s4, 1
+  br i1 %d4, label %early, label %ending
 early:
   call void @rg_waiter_out(i64 %wa, i1 false)
   br label %take
@@ -698,9 +708,11 @@ start:
   %last = call i1 @rg_sleep_start()
   br i1 %last, label %final, label %sleep
 final:
+  ; the last awake: a job that is ending or done wakes this thread; any other is stuck unless work
+  ; is on offer
   %s2 = load atomic i64, ptr %sp seq_cst, align 8
-  %d2 = icmp eq i64 %s2, 1
-  br i1 %d2, label %woke, label %stuck
+  switch i64 %s2, label %stuck [ i64 5, label %sleep
+                                 i64 1, label %sleep ]
 stuck:
   call void @rg_none_awake()
   br label %sleep
@@ -750,13 +762,21 @@ entry:
   br i1 %isnull, label %done, label %go
 go:
   %sp = inttoptr i64 %cell to ptr
+  br label %look
+look:
+  ; on offer (3), held (0), ending (5) or done (1): each read again until one step holds
+  %s = load atomic i64, ptr %sp acquire, align 8
+  switch i64 %s, label %look [ i64 3, label %offered
+                               i64 0, label %held
+                               i64 1, label %ended ]
+offered:
   %o = cmpxchg ptr %sp, i64 3, i64 4 acq_rel monotonic
   %ook = extractvalue { i64, i1 } %o, 1
-  br i1 %ook, label %done, label %held
+  br i1 %ook, label %done, label %look
 held:
   %c = cmpxchg ptr %sp, i64 0, i64 2 acq_rel monotonic
   %ok = extractvalue { i64, i1 } %c, 1
-  br i1 %ok, label %done, label %ended
+  br i1 %ok, label %done, label %look
 ended:
   %ra = add i64 %cell, 24
   %r = call i64 @rg_ld(i64 %ra)
@@ -770,13 +790,15 @@ done:
 ; ── Work offered (16 R15) ────────────────────────────────────
 ; The three entries the rule of parallel pieces rests on, and nothing else: `offer`, `finish` and
 ; `nothing on offer`; `pieces` and `halves` over them are Ridgun of the runtime library (the prelude).
-; Each thread keeps the cells it offered and nobody took in a list of its record (the deque of Chase
-; and Lev, under a lock of its own): at byte 144 the lock (i32), 152 the oldest cell, 160 the newest,
-; 168 how many. The thread that offered takes its newest back (`finish`); any other takes the oldest
-; (`rg_offer_take`), so a thief gets the largest half. A cell offered has 64 bytes: 0 its state,
+; Each thread keeps the cells it offered and nobody took in a list of its record, linked both ways
+; under a lock of its own, one cell allocated for each offer (not the deque of Chase and Lev the
+; design names: ASSUMPTIONS A183): at byte 144 the lock (i32), 152 the oldest cell, 160 the newest,
+; 168 how many. `finish` takes its own cell from whatever place of the list it lies at; any other
+; thread takes the oldest (`rg_offer_take`), so a thief gets the largest half. A cell offered has 64 bytes: 0 its state,
 ; 8 its function, 16 0, 24 its result, 32 its waiters, 40 the record whose list holds it, 48 the
 ; older cell, 56 the newer one. The states of a cell: 0 held and not done, 1 done, 2 not done and
-; nobody holds its handle, 3 on offer and held, 4 on offer and nobody holds its handle.
+; nobody holds its handle, 3 on offer and held, 4 on offer and nobody holds its handle, 5 ending:
+; its result written and its waiters being counted (`rg_job_publish`).
 
 ; How many cells were offered and have not begun to run: up in `offer`, down when the cell starts
 ; (`rg_job_run`), never on the way between (a cell a worker took and runs next, counted awake or not,

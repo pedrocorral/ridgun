@@ -1024,9 +1024,21 @@ fn :: read unbound Places RunLet => Bool
 fn :: read placed (KeyMap Int [(MPlace, RunLet)]) RunLet => KeyMap Int [(MPlace, RunLet)]
       read placed acc l =  (read source l) fold (inner v => put at place inner v l) acc
 
--- The reads of parts of the value bound at q, in their order, each with the reads of its own parts.
+-- The reads of parts of the value bound at q, in tiers: its own parts in their order, then the
+-- parts of those parts, and so on. Each value is read for the last time before any of its parts is
+-- read, so a value that gives its parts up (`parts given`) does it before they are read, and the
+-- parts are read from the places it gives them: a part so given has one holder and gives its own
+-- parts up in turn (a list in a record in a record grows in place).
 fn :: reads of (KeyMap Int [(MPlace, RunLet)]) MPlace => [RunLet]
-      reads of sources q =  flat (((key map group sources (mplace key q)) filter (vl => place of pair vl == q)) map (vl => [run let of vl] :: (reads of sources (rl_place (run let of vl)))))
+      reads of sources q =  reads in tiers sources (reads on sources q)
+
+fn :: reads in tiers (KeyMap Int [(MPlace, RunLet)]) [RunLet] => [RunLet]
+      reads in tiers _ [] =  []
+      reads in tiers sources tier =  tier :: (reads in tiers sources (flat (tier map (l => reads on sources (rl_place l)))))
+
+-- The reads of the parts of the value bound at q, in their order.
+fn :: reads on (KeyMap Int [(MPlace, RunLet)]) MPlace => [RunLet]
+      reads on sources q =  ((key map group sources (mplace key q)) filter (vl => place of pair vl == q)) map (vl => run let of vl)
 
 fn :: run let of (MPlace, RunLet) => RunLet
       run let of (_, l) =  l
@@ -1062,9 +1074,13 @@ fn :: own function MProgram Modes (Sym => Int) MFn => MFn
 -- take the same names on every path, since the facts of a place hold on every path.
 type Giving = gv_lets: [RunLet], gv_names: KeyMap Int [(MPlace, MPlace)]
 
--- A read of a part in the run: its place, the number of the part, whether it holds a count, and the
--- statement that reads it.
-type PartRead = prd_place: MPlace, prd_part: Int, prd_counted: Bool, prd_let: RunLet
+-- A read of a part in the run: its place, the number of the part, whether it holds a count, the
+-- statement that reads it and its number in the run.
+type PartRead = prd_place: MPlace, prd_part: Int, prd_counted: Bool, prd_let: RunLet, prd_at: Int
+
+-- The values that give parts up, by the statement after which they do, with the numbers of those
+-- parts; and the place of each part given up, with that statement.
+type GivenAt = ga_points: KeyMap Int [(MPlace, [Int])], ga_parts: KeyMap Int [(MPlace, Int)]
 
 -- The last read of a place in the run: its statement, and whether that read gives the value away.
 type LastRead = lr_at: Int, lr_gives: Bool
@@ -1075,10 +1091,10 @@ fn :: parts given CountEnv (KeyMap Int Places) MBody => MBody
         tail = given kids env joins ending
         after = places reached joins ending
         lets = run map (l => held apart env (reads past joins ending) l)
-        table = read table (ce_facts env) lets
+        table = read table (ce_facts env) (with places lets)
         owners = lets fold (acc l => holders noted env table acc l) MapEmpty
         lasts = (with places lets) fold (acc il => last noted env acc il) MapEmpty
-        points = (key map pairs table) fold (acc kb => bucket points env owners lasts after acc kb) MapEmpty
+        points = ga_points ((value order table lets) fold (acc xr => value point env owners lasts after acc xr) (GivenAt MapEmpty MapEmpty))
         done = (with places lets) fold (acc il => given let table points acc il) (Giving [] MapEmpty)
         (gv_lets done) fold (acc l => Let (rl_place l) (rl_type l) (rl_rhs l) acc) (named body (gv_names done) tail)
 
@@ -1187,32 +1203,55 @@ fn :: last put CountEnv (KeyMap Int [(MPlace, LastRead)]) Int (MAtom, Position) 
 fn :: place put (KeyMap Int [(MPlace, V)]) MPlace V => KeyMap Int [(MPlace, V)]
       place put m q v =  key map put m (mplace key q) ([(q, v)] :: ((key map group m (mplace key q)) filter (qv => place of pair qv != q)))
 
--- The statement after which each value of a bucket of the table gives its parts up, when it does,
--- and the numbers of the parts it gives up there.
-fn :: bucket points CountEnv (KeyMap Int [(MPlace, [MPlace])]) (KeyMap Int [(MPlace, LastRead)]) Places (KeyMap Int [(MPlace, [Int])]) (Int, [(MPlace, [PartRead])]) => KeyMap Int [(MPlace, [Int])]
-      bucket points env owners lasts after acc (_, xs) =  xs fold (inner xr => value point env owners lasts after inner xr) acc
+-- Each value whose parts the run reads, with those reads, in the order of its first read: a part is
+-- bound by its read, so the value it lies in comes before it.
+fn :: value order (KeyMap Int [(MPlace, [PartRead])]) [RunLet] => [(MPlace, [PartRead])]
+      value order table lets =
+        order, _ = lets fold (acc l => value first table acc l) ([], places none)
+        list reverse order
+
+fn :: value first (KeyMap Int [(MPlace, [PartRead])]) ([(MPlace, [PartRead])], Places) RunLet => [(MPlace, [PartRead])] Places
+      value first table (order, seen) l =  (read source l) ->
+        | (x:_) and not (places has seen x) => ([(x, reads at table x)] :: order, places add seen x)
+        | otherwise => (order, seen)
 
 -- A value whose last read in the run keeps it gives every counted part up after that read. A value
 -- whose last read gives it away gives up, just before that read, the counted parts read there or
 -- later: each takes a holder of its own, so the value goes whole to the place that takes it, and
--- no part read keeps it alive past it.
-fn :: value point CountEnv (KeyMap Int [(MPlace, [MPlace])]) (KeyMap Int [(MPlace, LastRead)]) Places (KeyMap Int [(MPlace, [Int])]) (MPlace, [PartRead]) => KeyMap Int [(MPlace, [Int])]
+-- no part read keeps it alive past it. A value has a holder of its own when it is owned, or when
+-- it is a part that the value it lies in gave up before the first read of its own parts.
+fn :: value point CountEnv (KeyMap Int [(MPlace, [MPlace])]) (KeyMap Int [(MPlace, LastRead)]) Places GivenAt (MPlace, [PartRead]) => GivenAt
       value point env owners lasts after acc (x, rs) =
         made = listed at owners x
         seen = ([x] :: made) fold (inner q => inner :: (last of lasts q)) []
         reach = seen fold (m r => later at m r) 0
         held = (rs filter (r => prd_counted r)) map (r => prd_part r)
         (found at place lasts x) ->
-          | Some own and holder kind env x == Owning and not (list any ([x] :: made) (q => places has after q)) and list len held > 0 => (lr_gives own) ->
-            | False => key map grouped acc reach (x, held)
-            | True => outliving point acc x (lr_at own) reach (held filter (j => part outlives lasts after rs (lr_at own) j))
+          | Some own and holds own env acc x rs and not (list any ([x] :: made) (q => places has after q)) and list len held > 0 => (lr_gives own) ->
+            | False => given at acc x rs reach held
+            | True => outliving point acc x rs (lr_at own) reach (held filter (j => part outlives lasts after rs (lr_at own) j))
           | Some _ => acc
           | Nothing => acc
 
-fn :: outliving point (KeyMap Int [(MPlace, [Int])]) MPlace Int Int [Int] => KeyMap Int [(MPlace, [Int])]
-      outliving point acc x at reach held =
-        | reach == at and at > 0 and list len held > 0 => key map grouped acc (at - 1) (x, held)
-        | otherwise => acc
+fn :: holds own CountEnv GivenAt MPlace [PartRead] => Bool
+      holds own env g x rs =
+        | holder kind env x == Owning => True
+        | otherwise => (found at place (ga_parts g) x, rs) ->
+          | (Some at, (r:_)) => at < prd_at r
+          | (Some _, []) => False
+          | (Nothing, _) => False
+
+-- The value x gives the parts held up after statement `at`: the point, and the place of each part
+-- given up there.
+fn :: given at GivenAt MPlace [PartRead] Int [Int] => GivenAt
+      given at g x rs at held =
+        gone = (rs filter (r => prd_counted r and list contains held (prd_part r))) fold (acc r => place put acc (prd_place r) at) (ga_parts g)
+        GivenAt (key map grouped (ga_points g) at (x, held)) gone
+
+fn :: outliving point GivenAt MPlace [PartRead] Int Int [Int] => GivenAt
+      outliving point g x rs at reach held =
+        | reach == at and at > 0 and list len held > 0 => given at g x rs (at - 1) held
+        | otherwise => g
 
 -- Whether a place of part j is read at statement `at` of the run or later, or after the run.
 fn :: part outlives (KeyMap Int [(MPlace, LastRead)]) Places [PartRead] Int Int => Bool
@@ -1278,12 +1317,12 @@ fn :: atom named (KeyMap Int [(MPlace, MPlace)]) MAtom => MAtom
 
 -- Every read of a part in the run, by the value it reads from, in their order: one walk of the run,
 -- so a value asks only the reads of its own parts.
-fn :: read table VarFacts [RunLet] => KeyMap Int [(MPlace, [PartRead])]
-      read table vf lets =  (list reverse lets) fold (acc l => read noted vf acc l) MapEmpty
+fn :: read table VarFacts [(Int, RunLet)] => KeyMap Int [(MPlace, [PartRead])]
+      read table vf lets =  (list reverse lets) fold (acc il => read noted vf acc il) MapEmpty
 
-fn :: read noted VarFacts (KeyMap Int [(MPlace, [PartRead])]) RunLet => KeyMap Int [(MPlace, [PartRead])]
-      read noted vf acc l =  (origin of (rl_rhs l)) ->
-        | PartFrom (BlockPart x _ j) => key map put acc (mplace key x) (listed put (key map group acc (mplace key x)) x (PartRead (rl_place l) j (is counted vf (rl_place l)) l))
+fn :: read noted VarFacts (KeyMap Int [(MPlace, [PartRead])]) (Int, RunLet) => KeyMap Int [(MPlace, [PartRead])]
+      read noted vf acc (i, l) =  (origin of (rl_rhs l)) ->
+        | PartFrom (BlockPart x _ j) => key map put acc (mplace key x) (listed put (key map group acc (mplace key x)) x (PartRead (rl_place l) j (is counted vf (rl_place l)) l i))
         | ReadFrom _ => acc
         | OfProgram => acc
         | NewValue => acc

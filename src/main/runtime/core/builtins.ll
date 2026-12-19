@@ -309,7 +309,8 @@ define i64 @rg_item(i64 %xs, i64 %i) {
   ret i64 %c
 }
 
-; map list (xs, f): [f x | x <- xs].
+; map list (xs, f): [f x | x <- xs], for `rg_tensor_map` alone; the rows of lists are carried by the
+; library (`prl map`).
 define i64 @rg_map_list(i64 %xs, i64 %f) {
 entry:
   %n = call i64 @rg_llen(i64 %xs)
@@ -330,42 +331,8 @@ done:
   ret i64 %out
 }
 
-; filter list (xs, f): the x of xs for which f x is True.
-define i64 @rg_filter_list(i64 %xs, i64 %f) {
-entry:
-  %n = call i64 @rg_llen(i64 %xs)
-  %out = call i64 @rg_list_alloc(i64 0, i64 %n)
-  %h = call i64 @rg_w1(i64 %out)
-  br label %loop
-loop:
-  %i = phi i64 [ 0, %entry ], [ %i1, %next ]
-  %k = phi i64 [ 0, %entry ], [ %k1, %next ]
-  %more = icmp slt i64 %i, %n
-  br i1 %more, label %body, label %done
-body:
-  %x = call i64 @rg_item(i64 %xs, i64 %i)
-  %t = call i64 @rg_apply1(i64 %f, i64 %x)
-  %keep = icmp eq i64 %t, 6
-  %dt = call i64 @rg_drop(i64 %t)
-  br i1 %keep, label %put, label %next
-put:
-  %xa = call i64 @rg_list_at(i64 %xs, i64 %i)
-  %xv = call i64 @rg_ld(i64 %xa)
-  %xc = call i64 @rg_clone(i64 %xv)
-  %oa = call i64 @rg_list_at(i64 %out, i64 %k)
-  call void @rg_st(i64 %oa, i64 %xc)
-  %kp = add i64 %k, 1
-  call void @rg_vset_len(i64 %h, i64 %kp)
-  br label %next
-next:
-  %k1 = phi i64 [ %kp, %put ], [ %k, %body ]
-  %i1 = add i64 %i, 1
-  br label %loop
-done:
-  ret i64 %out
-}
-
-; fold list (xs, f, init taken): acc = f acc x for each x, from init.
+; fold list (xs, f, init taken): acc = f acc x for each x, from init, for `rg_tensor_fold` alone; the
+; rows of lists are carried by the library (`prl fold`).
 define i64 @rg_fold_list(i64 %xs, i64 %f, i64 %init) {
 entry:
   %n = call i64 @rg_llen(i64 %xs)

@@ -1,0 +1,44 @@
+-- @tests TS-COMP-011
+-- aspect: speed, memory, result
+-- case: a fold whose value is a result of a combinator (`andthen`, `andgive`, as `then` and `give` of a value with notes) holding a record with a list; each round the lambda given to `andthen` takes the record and the lambda given to `andgive` builds the next record with one item put before the list. The record is read nowhere after, so it keeps one holder and its list grows in place: 10 000 and 40 000 items in linear time, not one copy of the list per item (16 R4, R7, R13)
+-- source: FINDINGS E469, the shape of the patterns of a group before 7db8e5d6
+-- expect-output:
+--   10000 40000 39999
+-- max-ms: 1000
+-- max-rss-mb: 64
+
+type Got T = got_value: T, got_notes: [Int]
+
+type Seen = seen_items: [Int], seen_last: Int
+
+fn :: plainly A => Got A
+      plainly v =  Got v []
+
+op :: (Got A) andthen (A => Got B) => Got B
+      x       andthen f            =
+        f (got_value x) -> y
+        Got (got_value y) ((got_notes x) :: (got_notes y))
+
+op :: (Got A) andgive (A => B) => Got B
+      x       andgive f        =  Got (f (got_value x)) (got_notes x)
+
+fn :: item of Int Int => Got Int
+      item of x last =  plainly (x + last - last)
+
+fn :: upto Int [Int] => [Int]
+      upto n acc =
+        | n <= 0 => acc
+        | otherwise => upto (n - 1) ([n - 1] :: acc)
+
+fn :: grown Int => Seen
+      grown n =  got_value ((upto n []) fold (acc x => acc andthen (s => item of x (seen_last s) andgive (y => Seen ([y] :: (seen_items s)) y))) (plainly (Seen [] 0)))
+
+fn :: first or [Int] Int => Int
+      first or [] d =  d
+      first or (x:_) _ =  x
+
+fn :: main => ()
+      main =
+        small = grown 10000
+        large = grown 40000
+        echo "{list len (seen_items small)} {list len (seen_items large)} {first or (seen_items large) 0}"

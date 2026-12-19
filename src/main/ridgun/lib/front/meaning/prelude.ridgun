@@ -434,13 +434,49 @@ fn :: prt science [Int] Int => String
       prt science (x:xs) d =  (int to str x) + "." + (prt join xs "") + "e" + (int to str d)
       prt science [] d =  "0.0"
 
+-- ── Functions of a list with a function parameter (16 R7) ──
+-- `map`, `filter` and `fold` of a list are Ridgun of this library, as every function the user writes
+-- with a function parameter: the specialiser makes a copy of each for the function it is given,
+-- which the copy then calls directly; no stage knows their names. Each makes its result in place:
+-- a block made for the list and written at each place (`map`), a list held once and grown at its end
+-- (`filter`), the value so far given on (`fold`).
+fn :: prl map [A] (A => B) => [B]
+      prl map xs f =
+        b = block made (list len xs)
+        prl placed b xs f 0
+        block as list b
+
+fn :: prl placed (Block B) [A] (A => B) Int => ()
+      prl placed b xs f i =
+        | i >= list len xs => ()
+        | otherwise =>
+          place written b i (f (xs[i]))
+          prl placed b xs f (i + 1)
+
+fn :: prl filter [A] (A => Bool) => [A]
+      prl filter xs f =  prl chosen xs f 0 []
+
+fn :: prl chosen [A] (A => Bool) Int [A] => [A]
+      prl chosen xs f i acc =
+        | i >= list len xs => acc
+        | f (xs[i]) => prl chosen xs f (i + 1) (acc :: [(xs[i])])
+        | otherwise => prl chosen xs f (i + 1) acc
+
+fn :: prl fold [A] (B A => B) B => B
+      prl fold xs f start =  prl folded xs f start 0
+
+fn :: prl folded [A] (B A => B) B Int => B
+      prl folded xs f acc i =
+        | i >= list len xs => acc
+        | otherwise => prl folded xs f (f acc (xs[i])) (i + 1)
+
 -- ── Parallel pieces (16 R15) ──
 -- `||` lines, `||map` and `||filter` are one thing: the pieces `lo` to `hi` of a range, each done
 -- once, each result in the place of its index. Before each piece, a thread that has two or more left
 -- and nothing on offer offers the upper half and keeps the lower, so a thread with more than one
 -- piece left always has work on offer, and a free worker takes it without waiting for anyone (lazy
--- binary splitting over the deque of Chase and Lev). No length decides whether a range is worth a
--- thread. The rule rests on three entries of the runtime: `offer`, `finish` and `nothing on offer`.
+-- binary splitting over the offers of each thread, ASSUMPTIONS A183). No length decides whether a
+-- range is worth a thread. The rule rests on three entries of the runtime: `offer`, `finish` and `nothing on offer`.
 fn :: pieces Int Int (Int => ()) => ()
       pieces lo hi piece =
         | hi - lo < 1 => ()
@@ -471,8 +507,8 @@ fn :: prp filter [A] (A => Bool) => [A]
 
 fn :: prp kept [A] [Bool] Int [A] => [A]
       prp kept xs ks i acc =
-        | i >= list len xs => list reverse acc
-        | ks[i] => prp kept xs ks (i + 1) ([(xs[i])] :: acc)
+        | i >= list len xs => acc
+        | ks[i] => prp kept xs ks (i + 1) (acc :: [(xs[i])])
         | otherwise => prp kept xs ks (i + 1) acc
 
 -- The `||` lines of one group: each line, a function of no parameter, a piece; their results in the

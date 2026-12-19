@@ -407,7 +407,7 @@ fn :: lower node TExpr Goes LEnv => MBody
         | NodeDecided a b z => lower node a (KBind (v ev => decided code e v b z k ev)) env
         | NodePar binds result => par groups e 0 (par layers binds) result k env
         | NodeScope kind arg body => lower node arg (KBind (a ev => quota code e kind a body k ev)) env
-        | NodeUnread => Stop "a node stage 5 could not type reached the lowering"
+        | NodeUnread => deliver k (Unlowered "a node stage 5 could not type reached the lowering") e env
 
 -- The parts in the order they run, each handed the rest; then the rest of all.
 fn :: parts in order [TExpr] LEnv ([MAtom] LEnv => MBody) => MBody
@@ -445,7 +445,7 @@ fn :: defaulted TExpr [MAtom] LEnv ([MAtom] LEnv => MBody) => MBody
       defaulted e xs env rest =  (zeros held env e) ->
         | Some ty => (default of env ty) ->
           | Some r => Let (OfStep (tx_id e) 0) (held as (le_words env) ty) r (rest ([Var (OfStep (tx_id e) 0)] :: xs) env)
-          | Nothing => Stop "a tensor of a type with no default value is made with none given"
+          | Nothing => Let (OfStep (tx_id e) 0) (held as (le_words env) ty) (Unlowered "a tensor of a type with no default value is made with none given") (rest ([Var (OfStep (tx_id e) 0)] :: xs) env)
         | Nothing => rest xs env
 
 -- ── Where the step of an agent may run (06) ──
@@ -503,9 +503,21 @@ fn :: fun type Type => Bool
 
 -- The call of the function of the prelude the library call names.
 fn :: library rhs LEnv LibraryCall [MAtom] => MRhs
-      library rhs env c atoms =  (library fn (le_rows env) c) ->
-        | Some f => Call (Declared (OfSym f)) atoms
-        | Nothing => Unlowered "a row of the registry is carried by a function the runtime library does not have"
+      library rhs env c atoms =  library made env c (f => Call (Declared (OfSym f)) atoms)
+
+-- What `made` makes of the function of the prelude a library call names; when the prelude has none,
+-- the internal error of the lowering that names it, from the call itself: the verifier of M says it
+-- at the build (`m faults`), so no program that holds it is built (law 5).
+fn :: library made LEnv LibraryCall (Sym => MRhs) => MRhs
+      library made env c made =  (library fn (le_rows env) c) ->
+        | Some f => made f
+        | Nothing => Unlowered "the runtime library has no function `{str join (lc_fn c) " "}` of {lc_operands c} operands"
+
+-- An internal error of the lowering at node n, then the rest as it is: the verifier of M says it at
+-- the build, so no program that holds it is built (law 5); `Stop` is the program's own stop when no
+-- clause matches, never a fault of the compiler.
+fn :: unlowered at Int String MBody => MBody
+      unlowered at n why rest =  Let (OfStep n (0 - 1)) Counted (Unlowered why) rest
 
 -- The function of the prelude a library call names: the words of its name, then a hole for each
 -- operand, as its signature declares it.
@@ -547,7 +559,7 @@ fn :: crossed TExpr [MAtom] LEnv ([MAtom] LEnv => MBody) => MBody
         | TECall s _ args => (does_message (row does env s)) ->
           | SentNone => rest xs env
           | sent and list len args == list len xs => copied in (tx_id e) sent (with places (zipped args xs)) [] env rest
-          | otherwise => Stop "a call that sends its operands to another agent is lowered with {list len xs} atoms for {list len args} operands"
+          | otherwise => unlowered at (tx_id e) "a call that sends its operands to another agent is lowered with {list len xs} atoms for {list len args} operands" (rest xs env)
         | otherwise => rest xs env
 
 -- Each operand that crosses, copied by its type before the call; the others as they are.
@@ -759,18 +771,16 @@ fn :: line result MPlace Int (Int, TBind) => (TBind, MAtom)
 -- parameter for each, given as a list to `prp lines` of the runtime library, whose list of results
 -- becomes the tuple their patterns take (`list_parts`).
 fn :: run together TExpr [TBind] Int (LEnv => MBody) LEnv => MBody
-      run together e lines i rest env =  (library fn (le_rows env) parallel lines) ->
-        | Some f => lines fold (inner b => Let (OfNode (tx_id (tbind_value b))) Counted (Closure (LambdaIn (tfn_sym (le_fn env)) (tx_id (tbind_value b))) ((taken from around (tbind_value b)) map (p => place atom env p))) inner) (group given f e lines i rest env)
-        | Nothing => Stop "the runtime library has no function that runs the lines of a group (`prp lines`)"
+      run together e lines i rest env =  lines fold (inner b => Let (OfNode (tx_id (tbind_value b))) Counted (Closure (LambdaIn (tfn_sym (le_fn env)) (tx_id (tbind_value b))) ((taken from around (tbind_value b)) map (p => place atom env p))) inner) (group given e lines i rest env)
 
 -- The three steps of group i: the list of its lines, the list of their results, their tuple.
-fn :: group given Sym TExpr [TBind] Int (LEnv => MBody) LEnv => MBody
-      group given f e ls i rest env =
+fn :: group given TExpr [TBind] Int (LEnv => MBody) LEnv => MBody
+      group given e ls i rest env =
         n = tx_id e
         made = OfStep n (3 * i + 2)
         results = (with places ls) map (qb => line result made (list len ls) qb)
         parted = Let made Counted (Call (Entry (own number ListParts)) [Var (OfStep n (3 * i + 1))]) (parts read env (Var made) (HeadTuple (list len ls)) EveryValue (ls map (b => tx_ty (tbind_value b))) (lines bound results rest env))
-        ran = Let (OfStep n (3 * i + 1)) Counted (Call (Declared (OfSym f)) [Var (OfStep n (3 * i))]) parted
+        ran = Let (OfStep n (3 * i + 1)) Counted (library rhs env parallel lines [Var (OfStep n (3 * i))]) parted
         Let (OfStep n (3 * i)) Counted (MakeList (ls map (b => Var (OfNode (tx_id (tbind_value b)))))) ran
 
 fn :: lines bound [(TBind, MAtom)] (LEnv => MBody) LEnv => MBody
@@ -795,7 +805,7 @@ fn :: quota left TExpr ScopeKind MCallee MAtom MAtom Goes LEnv => MBody
           | Some (kept, over) => (ctor named env (tx_ty e) kept, ctor named env (tx_ty e) over, k) ->
             | (Some c, Some d, KBind rest) => Join (pathed (le_path env) (ExitOf n)) [(OfNode n, Counted)] (rest (Var (OfNode n)) env) (quota choice n exit a v c d (KJump (pathed (le_path env) (ExitOf n)) []) env)
             | (Some c, Some d, _) => quota choice n exit a v c d k env
-            | otherwise => Stop "the value of a quota has no constructors named {kept} and {over}"
+            | otherwise => unlowered at n "the value of a quota has no constructors named {kept} and {over}" (deliver k (Call exit [a, v]) e env)
 
 fn :: quota choice Int MCallee MAtom MAtom Sym Sym Goes LEnv => MBody
       quota choice n exit a v c d k env =  Let (OfStep n 1) WordBool (Call exit [a]) (Switch (Var (OfStep n 1)) [MCase (OnBool True) (Let (OfStep n 2) Counted (Make c [v]) (goes with k (Var (OfStep n 2)) env))] (Some (Let (OfStep n 3) Counted (Make d []) (goes with k (Var (OfStep n 3)) env))))
@@ -845,9 +855,7 @@ fn :: deliver Goes MRhs TExpr LEnv => MBody
 fn :: delivered Goes TExpr [MAtom] LEnv => MBody
       delivered k e xs env =  (tx_is e, xs) ->
         | (TEApply f _, (g:args)) => applied in parts k e (tx_ty f) g args 1 env
-        | (TECall _ _ _, _) and map on threads env e => (library fn (le_rows env) parallel list map) ->
-          | Some f => Let (OfStep (tx_id e) 1) Counted (Closure (OfSym f) []) (deliver k (rhs of env e xs) e env)
-          | Nothing => Stop "the runtime library has no function that maps a list on threads (`prp map`)"
+        | (TECall _ _ _, _) and map on threads env e => Let (OfStep (tx_id e) 1) Counted (library made env parallel list map (f => Closure (OfSym f) [])) (deliver k (rhs of env e xs) e env)
         | (TECall s _ _, _) and does_answers (row does env s) and crossing way env (tx_ty e) > 0 => Let (OfStep (tx_id e) 0) (held as (le_words env) (tx_ty e)) (rhs of env e xs) (deliver k (Call (Entry (own number ValueCopied)) [Var (OfStep (tx_id e) 0), Num (crossing way env (tx_ty e))]) e env)
         | otherwise => deliver k (rhs of env e xs) e env
 

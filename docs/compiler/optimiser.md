@@ -54,7 +54,7 @@ Stage 8 (design 06, 13, 16): M to M. The graph of calls, the opening of calls un
 | `ctor parts` | 86 | The number of parts of each constructor, as the matrix of patterns knows it. |
 | `optimised faults` | 91 | What the verifiers of M find in the program stage 8 gives: the form of every function, and the holders of every value on every path. |
 
-## `lib/middle/opt/counts.ridgun` (1524 lines)
+## `lib/middle/opt/counts.ridgun` (1563 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
@@ -181,80 +181,87 @@ Stage 8 (design 06, 13, 16): M to M. The graph of calls, the opening of calls un
 | `is part read` | 1015 | — |
 | `read unbound` | 1021 | A read whose value is bound before the run. |
 | `read placed` | 1024 | — |
-| `reads of` | 1028 | The reads of parts of the value bound at q, in their order, each with the reads of its own parts. |
-| `run let of` | 1031 | The `Let` of a pair of a value and a read of its part. |
-| `cancelled` | 1035 | — |
-| `own function` | 1041 | The function with its parts read first, its holders counted, parts taken, blocks reused and the holders added and taken back at once removed. |
+| `reads of` | 1032 | The reads of parts of the value bound at q, in tiers: its own parts in their order, then the parts of those parts; each value is read for the last time before any of its parts is read. |
+| `reads in tiers` | 1035 | — |
+| `reads on` | 1040 | The reads of the parts of the value bound at q, in their order. |
+| `run let of` | 1043 | The `Let` of a pair of a value and a read of its part. |
+| `cancelled` | 1047 | — |
+| `own function` | 1053 | The function with its parts read first, its holders counted, parts taken, blocks reused and the holders added and taken back at once removed. |
 | type `Giving` | 1063 | A value with a holder of its own whose parts the run reads gives every counted part up in one `Unpack`, right after the last statement of the run that reads it or a value made holding it (a function value, a value made of it): the parts are read again there, each into a place of its own (`Unpacked`), and every later read of a part reads that place. The parts are then values like any other, and the one rule of this stage (`counted body`) places their holders: a part taken once is moved, a part taken twice gets one more, a part read after it was taken keeps its holder to its last read, a part read by nothing is let go at once. Before the `Unpack` the parts are borrowed from the value, which is alive. Not given up: a value read after the run, one its last read gives away, one whose holding value is read after the run. A list in a field of a value of one holder then has one holder when it grows. One walk finds the last reads, one walk writes the run. `outside`: what the code after the body reads (the code of the joins it jumps to). The places given up take the same names on every path, since the facts of a place hold on every path. |
 | type `PartRead` | 1067 | A read of a part in the run: its place, the number of the part, whether it holds a count, and the statement that reads it. |
 | type `LastRead` | 1070 | The last read of a place in the run: its statement, and whether that read gives the value away. |
-| `parts given` | 1072 | The body with the parts each statement gives up placed after it; `joins` holds, for each join around, the places its code reaches. |
-| `held apart` | 1094 | A counted part of a value with a holder of its own, read into a place, where the code after the run reads both past its first step: the place takes a holder of its own at the read (`MayChange`), so the value may be given away whole by one step while the place is read by a later one; an end that reads both at once (a call in the last place) needs none. |
-| `outlived` | 1099 | Whether such a read outlives its run: the place counted, the value owned, and both read after the run. |
-| `reads past` | 1107 | What the code after a run reads past its first step: what follows a statement, the body of a join past its first step and the code of the join, each case of a choice; what the join reaches for a jump; nothing for a return, a call in the last place or a stop. |
-| `given kids` | 1117 | The statements inside one: a join walks its code with the joins around, and the rest with the places its code reaches added (E419). |
-| `places reached` | 1130 | The places a body reaches: those after its runs, and those of the joins it jumps to. |
-| `label jumped` | 1133 | The labels a body jumps to. |
-| `join reads` | 1145 | The places reached by the joins a body jumps to. |
-| `named body` | 1150 | — |
-| `holders noted` | 1157 | The values made in the run holding a value whose parts it reads, by that value: a statement that keeps the value at a place that does not give it away (a function value, a value made of it). |
-| `holder noted` | 1160 | — |
-| `last noted` | 1171 | The last statement of the run that reads each place, and whether a read there gives it away. |
-| `last put` | 1174 | — |
-| `place put` | 1187 | A place given a value, in place of the one it had. |
-| `bucket points` | 1192 | The statement after which each value of a bucket of the table gives its parts up, when it does, and the numbers of the parts it gives up there. |
-| `value point` | 1199 | A value whose last read in the run keeps it gives every counted part up after that read. A value whose last read gives it away gives up, just before that read, the counted parts read there or later: each takes a holder of its own, so the value goes whole to the place that takes it, and no part read keeps it alive past it. |
-| `outliving point` | 1212 | — |
-| `part outlives` | 1218 | Whether a place of part j is read at statement `at` of the run or later, or after the run. |
-| `read from` | 1221 | — |
-| `later at` | 1226 | — |
-| `last of` | 1231 | — |
-| `given let` | 1239 | One statement of the run, its reads of parts given up before it renamed; then, for each value that gives parts up after it, each of those parts read again into a place of its own and the `Unpack`. |
-| `value given` | 1244 | — |
-| `first of part` | 1259 | The place of the first read of the part a read reads. |
-| `place named` | 1265 | A place, or the name it took. |
-| `atom named` | 1270 | — |
-| `read table` | 1281 | Every read of a part in the run, by the value it reads from, in their order: one walk of the run, so a value asks only the reads of its own parts. |
-| `read noted` | 1284 | — |
-| `listed put` | 1292 | A bucket of a table of lists by place with one more item put first in the list of x. |
-| `listed at` | 1297 | — |
-| `reads at` | 1302 | — |
-| `first reads` | 1306 | The first read of each part of x, in their order. |
-| `first kept` | 1309 | — |
-| `block read` | 1315 | The value a part read reads from, and the shape of its block. |
+| `parts given` | 1088 | The body with the parts each statement gives up placed after it; `joins` holds, for each join around, the places its code reaches. |
+| `held apart` | 1110 | A counted part of a value with a holder of its own, read into a place, where the code after the run reads both past its first step: the place takes a holder of its own at the read (`MayChange`), so the value may be given away whole by one step while the place is read by a later one; an end that reads both at once (a call in the last place) needs none. |
+| `outlived` | 1115 | Whether such a read outlives its run: the place counted, the value owned, and both read after the run. |
+| `reads past` | 1123 | What the code after a run reads past its first step: what follows a statement, the body of a join past its first step and the code of the join, each case of a choice; what the join reaches for a jump; nothing for a return, a call in the last place or a stop. |
+| `given kids` | 1133 | The statements inside one: a join walks its code with the joins around, and the rest with the places its code reaches added (E419). |
+| `places reached` | 1146 | The places a body reaches: those after its runs, and those of the joins it jumps to. |
+| `label jumped` | 1149 | The labels a body jumps to. |
+| `join reads` | 1161 | The places reached by the joins a body jumps to. |
+| `named body` | 1166 | — |
+| `holders noted` | 1173 | The values made in the run holding a value whose parts it reads, by that value: a statement that keeps the value at a place that does not give it away (a function value, a value made of it). |
+| `holder noted` | 1176 | — |
+| `last noted` | 1187 | The last statement of the run that reads each place, and whether a read there gives it away. |
+| `last put` | 1190 | — |
+| `place put` | 1203 | A place given a value, in place of the one it had. |
+| `value order` | 1208 | Each value whose parts the run reads, with those reads, in the order of its first read: the value a part lies in comes before the part. |
+| `value first` | 1213 | — |
+| `value point` | 1223 | A value whose last read in the run keeps it gives every counted part up after that read. A value whose last read gives it away gives up, just before that read, the counted parts read there or later: each takes a holder of its own, so the value goes whole to the place that takes it, and no part read keeps it alive past it. |
+| `holds own` | 1236 | Whether a value has a holder of its own where the run reads its parts: owned, or a part its value gave up before the first read of its own parts. |
+| `given at` | 1246 | The value gives the parts held up after a statement: the point, and the place of each part given up there. |
+| `outliving point` | 1251 | — |
+| `part outlives` | 1257 | Whether a place of part j is read at statement `at` of the run or later, or after the run. |
+| `read from` | 1260 | — |
+| `later at` | 1265 | — |
+| `last of` | 1270 | — |
+| `given let` | 1278 | One statement of the run, its reads of parts given up before it renamed; then, for each value that gives parts up after it, each of those parts read again into a place of its own and the `Unpack`. |
+| `value given` | 1283 | — |
+| `first of part` | 1298 | The place of the first read of the part a read reads. |
+| `place named` | 1304 | A place, or the name it took. |
+| `atom named` | 1309 | — |
+| `read table` | 1320 | Every read of a part in the run, by the value it reads from, in their order: one walk of the run, so a value asks only the reads of its own parts. |
+| `read noted` | 1323 | — |
+| `listed put` | 1331 | A bucket of a table of lists by place with one more item put first in the list of x. |
+| `listed at` | 1336 | — |
+| `reads at` | 1341 | — |
+| `first reads` | 1345 | The first read of each part of x, in their order. |
+| `first kept` | 1348 | — |
+| `block read` | 1354 | The value a part read reads from, and the shape of its block. |
 | type `HeldState` | 1329 | On every path each holder is given away or let go exactly once, and no value is read after its last holder let it go: a leak or a double free is found at build time, at the function that has it. What a path holds is a number of holders for each variable; a jump gives its join the holders it has, and every jump to one join must give the same. A value marked `Sole` is no part of another value, no borrowed one, and got no holder on any path to it (16 R13): the variables given one more holder are kept for each path, and a join starts with those of all its jumps. |
-| `owned faults` | 1331 | The faults of the holders of a function: values leaked or let go twice, read after let go, or marked sole when they are not. |
-| `holder born` | 1337 | The counts with one holder for a variable that is an owner. |
-| `holder made` | 1344 | A `Let` gives its place a holder when its right side makes a value: a part read borrows from its block, and a part an `Unpack` gives gets its holder there. |
-| `held count` | 1351 | How many holders of a place the path holds, zero if none. |
-| `holders set` | 1356 | The counts with a place given a number of holders. |
-| `held walk` | 1361 | Walks a body counting the holders on each path and gathering the faults found. |
-| `held arm` | 1380 | An arm of a choice starts from what the path held before it; what it finds is kept. |
-| `sole checked` | 1385 | A `Reuse` or an `Unpack` marked `Sole` of a part, of a borrowed value, or of a value given one more holder on this path is a fault. |
-| `sole fault` | 1410 | The state with the fault of a place marked sole that is a part of another value, borrowed, or given one more holder. |
-| `upped by` | 1417 | The places given one more holder, with the place an increment is of added. |
-| `joined upped` | 1421 | The places given one more holder on the jumps to a join, as they have been joined. |
-| `upped label` | 1426 | The label of a row of the table of upped places. |
-| `held given` | 1432 | The holders an operation gives away, the values it reads, then the holders it adds. |
-| `held spot` | 1439 | The state after an operation takes one atom: a holder is given away when the position keeps it, else the value must be alive; faults are added otherwise. |
-| `is alive` | 1451 | A value is alive when a holder of it is held, when the caller holds it (a borrowed parameter), or when the value it is read from is alive; a value read from a place that holds no count is a word, which no holder lets go (a truth value held as a counted member, ADR-0039). |
-| `rhs gains` | 1460 | The holders an operation adds: one more for `Inc`, and the parts `Unpack` gives. |
-| `held ended` | 1484 | The state with a fault for every value still held at the end of a path. |
-| `held kept` | 1487 | The places that still have holders in the counts. |
-| `row of counts` | 1490 | The counts of a row of the table. |
-| `kept pair` | 1493 | The place of a pair of place and count when the count is not zero. |
-| `held jumped` | 1499 | A jump: the first jump to a join tells what its code starts with; another must give the same. |
-| `upped joined` | 1506 | The variables given one more holder on the paths of all the jumps to a join so far. |
-| `join state of` | 1512 | The counts a join starts with, from the first jump to it, if there has been one. |
-| `joined at` | 1517 | The label of a row of the table of join counts. |
-| `same holders` | 1520 | Whether two counts hold the same number of holders for every place. |
-| `holders apart` | 1523 | The places whose number of holders differs in two counts. |
+| `owned faults` | 1370 | The faults of the holders of a function: values leaked or let go twice, read after let go, or marked sole when they are not. |
+| `holder born` | 1376 | The counts with one holder for a variable that is an owner. |
+| `holder made` | 1383 | A `Let` gives its place a holder when its right side makes a value: a part read borrows from its block, and a part an `Unpack` gives gets its holder there. |
+| `held count` | 1390 | How many holders of a place the path holds, zero if none. |
+| `holders set` | 1395 | The counts with a place given a number of holders. |
+| `held walk` | 1400 | Walks a body counting the holders on each path and gathering the faults found. |
+| `held arm` | 1419 | An arm of a choice starts from what the path held before it; what it finds is kept. |
+| `sole checked` | 1424 | A `Reuse` or an `Unpack` marked `Sole` of a part, of a borrowed value, or of a value given one more holder on this path is a fault. |
+| `sole fault` | 1449 | The state with the fault of a place marked sole that is a part of another value, borrowed, or given one more holder. |
+| `upped by` | 1456 | The places given one more holder, with the place an increment is of added. |
+| `joined upped` | 1460 | The places given one more holder on the jumps to a join, as they have been joined. |
+| `upped label` | 1465 | The label of a row of the table of upped places. |
+| `held given` | 1471 | The holders an operation gives away, the values it reads, then the holders it adds. |
+| `held spot` | 1478 | The state after an operation takes one atom: a holder is given away when the position keeps it, else the value must be alive; faults are added otherwise. |
+| `is alive` | 1490 | A value is alive when a holder of it is held, when the caller holds it (a borrowed parameter), or when the value it is read from is alive; a value read from a place that holds no count is a word, which no holder lets go (a truth value held as a counted member, ADR-0039). |
+| `rhs gains` | 1499 | The holders an operation adds: one more for `Inc`, and the parts `Unpack` gives. |
+| `held ended` | 1523 | The state with a fault for every value still held at the end of a path. |
+| `held kept` | 1526 | The places that still have holders in the counts. |
+| `row of counts` | 1529 | The counts of a row of the table. |
+| `kept pair` | 1532 | The place of a pair of place and count when the count is not zero. |
+| `held jumped` | 1538 | A jump: the first jump to a join tells what its code starts with; another must give the same. |
+| `upped joined` | 1545 | The variables given one more holder on the paths of all the jumps to a join so far. |
+| `join state of` | 1551 | The counts a join starts with, from the first jump to it, if there has been one. |
+| `joined at` | 1556 | The label of a row of the table of join counts. |
+| `same holders` | 1559 | Whether two counts hold the same number of holders for every place. |
+| `holders apart` | 1562 | The places whose number of holders differs in two counts. |
 | `consumes` | 536 | Whether a place may let its value go or change it while the operation runs: an entry that takes it, a function that owns its parameter. (A value made, a function value, a join keep theirs whole; `Unpack` reads the parts it names, then lets the value go.) |
 | `clashing` | 664 | The values a place of the operation consumes (`consumes`) and another place reads. |
 | `clash of` | 669 | — |
 | `vars read` | 677 | The values an operation reads at the places that do not keep them, with the values a part read there is taken from: a part lives as long as its value. |
 
 **Parts read first.** `reads first` puts each read of a part of a constructor or a tuple that cannot change right after the `Let` that binds its value, before `counted function` gives the holders. A read changes nothing. The last use of the value then comes before the operations that take its parts, so `parts taken` finds the part given one more holder and the value let go around one operation, and gives the parts up (`Unpack`): a list in a field of a value of one holder, or the first of a pair given back by a call, grows in place instead of being copied at each step. The lexer, the layout of the reader, the slots of stage 9 and the encoder each grew such a list once per token, statement or instruction; each step copied it, so the build was quadratic in the length of a function. Not chosen: a pass that moves the `Dec` of a value earlier (the part read after the operation still keeps the value alive); a rewrite of each such function to carry its list apart from the record (the same fault would come back in the next function written this way, law 4). A read inside an arm stays there: the run ends at a `Switch`, so a part is read only where the shape of its value is known. When the parts of one value go to several operations, or a part is read after another is taken, the value is let go only after the last of them, and a part it still holds has two holders when it grows. So `parts given` opens, before the holders are placed, a value of one holder whose parts the run reads, right after the last statement that reads it or a value made holding it (a function value that reads a field, say): the parts are read again there into places of their own, and one `Unpack` gives each counted part its own holder, and the parts are values like any other, so `counted body`, the one rule that places holders, moves a part taken once, gives one more to a part taken twice, keeps a part read after its taking to its last read, and lets a part read by nothing go at once. Two reads of one part are one value, the later reading the first. Not chosen: a second walk over the code already counted that moves the holders of the parts by hand (it was written, and each new shape of code broke it: two names of a part, a part read after it was taken, a part taken twice; law 3, one rule for holders).
+
+**Parts of parts.** A part given up by its value has one holder from the `Unpack` on, so it is a value like the one it lay in: when the run reads its parts after that point, it gives them up in turn after its own last read (`holds own`: owned, or given up before the first read of its own parts; `GivenAt` keeps the place of each part given up with its statement). For that point to come before its parts are read, `reads first` puts the reads in tiers (`reads in tiers`): the parts of a value, then the parts of those parts, so each value is read for the last time before any of its parts. A list in a record in a record then grows in place: the state of a fold of the reader (`Bounds` in the result `Out` of a combiner), or of a user program that writes the same shape (FINDINGS E469). Not chosen: the reads depth first with a second walk that opens a part after its own reads (its parts would already have been read, borrowed, from the value still alive, and a copy made at the growth, the fault itself); a rule for one depth (a record in a record in a record would copy again, law 4). Values are taken in the order of their first part read (`value order`), so the value a part lies in is decided before the part.
 
 ## `lib/middle/opt/holders.ridgun` (322 lines)
 

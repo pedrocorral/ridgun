@@ -43,13 +43,24 @@
 #                        3.4. Why not the live bytes counted by the runtime: a counter on every
 #                        allocation and free of every program; this rule is undone in this file
 #                        alone (ASSUMPTIONS A107).
-#   instructions RUN n   the instructions the program runs for `RUN n`, counted by valgrind
-#                        (cachegrind, no cache simulated); "no-valgrind" when it is not installed,
-#                        which the check refuses as a run with no measure. A run that does not end
-#                        with status 0 gives no measure either, and says its status: the count of a
-#                        run that stopped is the count of part of it (FINDINGS E470: under valgrind
-#                        a program whose stack grows past what is mapped at its start stopped with
-#                        signal 11, and its count passed or failed by where it stopped).
+#   instructions RUN n   the instructions `RUN n` runs in user mode, as the processor counts
+#                        them, with every thread it starts and none of the programs it starts
+#                        (ASSUMPTIONS A36: the compiler alone, not opt, llc and ld), by the
+#                        counter of the kernel (tests/runtime/counted.py); one run, for the count of
+#                        the same run does not move (416 922 939 and 416 922 855 for `seq 1
+#                        5000000`). "no-python3" when python3 is not installed, "no-counter" when
+#                        the kernel gives no counter (kernel.perf_event_paranoid above 2, which goes
+#                        back to 3 at each start of this machine): a state the check knows, a line
+#                        with no measure, which the gate names apart; not a pass and not a failure
+#                        of the compiler. A run that does not end with status 0 gives no measure
+#                        either, and says its status: the count of a run that stopped is the count
+#                        of part of it. Why not valgrind: it ran the program on its own processor,
+#                        which moved the stack pointer of a faulting push before the fault, so a
+#                        program whose stack grows past what is mapped at its start (the runtime
+#                        maps more on that fault) stopped with signal 11 under it, and its count
+#                        passed or failed by where it stopped (FINDINGS E470). Why not `perf stat`:
+#                        it counts the programs a run starts, or with --no-inherit leaves out its
+#                        threads. One counter for every check.
 #   peak_kb RUN n        the peak resident memory of `RUN n` and of what it starts, in KB, as the
 #                        kernel gives it when the run ends (`busybox time -v`, from wait4), with
 #                        transparent huge pages off for the run (tests/runtime/nothp.py);
@@ -120,16 +131,15 @@ grows() {
 }
 
 instructions() {
-  command -v valgrind > /dev/null 2>&1 || { echo "no-valgrind"; return; }
+  command -v python3 > /dev/null 2>&1 || { echo "no-python3"; return; }
   log=$(mktemp) || return
-  (under="valgrind --tool=cachegrind --cache-sim=no --cachegrind-out-file=/dev/null --log-file=$log"; "$1" "$2") > /dev/null 2>&1
+  (under="python3 -I $growth_tools/counted.py $log"; "$1" "$2") > /dev/null 2>&1
   st=$?
-  if [ "$st" -eq 0 ]; then
-    sed -n 's/.*I *refs: *\([0-9,]*\).*/\1/p' "$log" | tr -d , | head -1
-  else
-    echo "the-run-under-valgrind-ended-with-status-$st"
-  fi
+  n=$(sed -n 's/^\([0-9][0-9]*\)$/\1/p' "$log" | head -1)
   rm -f "$log"
+  if [ -z "$n" ]; then echo "no-counter"
+  elif [ "$st" -ne 0 ]; then echo "the-run-ended-with-status-$st"
+  else echo "$n"; fi
 }
 
 self_kb() {

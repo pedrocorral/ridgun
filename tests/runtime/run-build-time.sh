@@ -5,7 +5,8 @@
 # The cost of a build grows with the size of the program, not with its square.
 # A program of N small functions, with one `idem ::` and one `arch ::` function among them, is
 # built with LLVM at N = 1500, 3000 and 6000: the instructions and the peak resident memory of the
-# compiler alone (valgrind does not follow LLVM, which the compiler starts; the peak is the one the
+# compiler alone (the counter of tests/runtime/counted.py follows the threads of the compiler and
+# none of the programs it starts, as LLVM; the peak is the one the
 # compiler gives with --timings) grow by two steps, the second under 2.4 times the first
 # (tests/runtime/growth.sh, ASSUMPTIONS A35, A36). The program of 3000 prints the right numbers.
 # The same for each back end of growth.sh (`back_ends`): the build for the pure x86-64 encoder

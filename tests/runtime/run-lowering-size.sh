@@ -25,8 +25,9 @@
 # their lists (FINDINGS A144, ADR-0018 note of 1.1.51): 1600 calls took 3.2 times the 800, a
 # bound of 3 times plus 300 ms did not see it.
 # What is counted is the compiler alone (ASSUMPTIONS A36), in the build with LLVM, the one a program
-# gets by default, where the phase "lower to native code" writes its IR: its instructions (valgrind
-# does not follow the programs the compiler starts) and its peak (the one it gives with --timings).
+# gets by default, where the phase "lower to native code" writes its IR: its instructions (the
+# counter of tests/runtime/counted.py follows the threads of the compiler and none of the programs
+# it starts) and its peak (the one it gives with --timings).
 # Every shape is measured for each back end of growth.sh (`back_ends`): the build for the pure
 # x86-64 encoder fails until step 5a (ASSUMPTIONS A9), each line with its name (FINDINGS E121).
 # The rule of growth found two more (1.1.68.51): a call nested n deep spent n × n instructions in

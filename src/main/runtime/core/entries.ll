@@ -78,7 +78,6 @@ declare i64 @rg_env_text(i64)
 declare i1 @rg_equal(i64, i64)
 declare void @rg_fatal(ptr, i64)
 declare i64 @rg_fd_range_b(i64, i64, i64)
-declare i64 @rg_filter_list(i64, i64)
 declare i64 @rg_fold_list(i64, i64, i64)
 declare void @rg_free(i64)
 declare i64 @rg_fuse_data(i64, i64)
@@ -2630,33 +2629,6 @@ define i64 @rg_sort_by_ints(i64 %xs, i64 %keys) {
 
 define i64 @rg_sort_by_texts(i64 %xs, i64 %keys) {
   %r = call i64 @rg_sort_by(i64 %xs, i64 %keys, i64 1)
-  ret i64 %r
-}
-
-; map, filter and fold of a List by a function value (builtins.ll; the `||` and `par` forms in
-; agents.ll, which runs them on the workers when it has them).
-define i64 @rg_seq_map(i64 %xs, i64 %f) {
-  %r = call i64 @rg_map_list(i64 %xs, i64 %f)
-  ret i64 %r
-}
-
-define i64 @rg_map(i64 %xs, i64 %f) {
-  %r = call i64 @rg_map_list(i64 %xs, i64 %f)
-  ret i64 %r
-}
-
-define i64 @rg_seq_filter(i64 %xs, i64 %f) {
-  %r = call i64 @rg_filter_list(i64 %xs, i64 %f)
-  ret i64 %r
-}
-
-define i64 @rg_filter(i64 %xs, i64 %f) {
-  %r = call i64 @rg_filter_list(i64 %xs, i64 %f)
-  ret i64 %r
-}
-
-define i64 @rg_fold(i64 %xs, i64 %f, i64 %init) {
-  %r = call i64 @rg_fold_list(i64 %xs, i64 %f, i64 %init)
   ret i64 %r
 }
 

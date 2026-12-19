@@ -184,10 +184,14 @@ The parser gives every word of a type as a name; the module pass reads each name
 | `form row name` | 840 | The spelling of a row: its key in the rows and its name in the dumps and in the tree of the checker; no source reads it. | 1.1.68.142 (was `text row name`) |
 | `form row` | 821 | The row of a form (16 R3): the text of a value reads its operand; the join of texts and an agent take the rest of their operands, each read; an agent hands its step and its first state to a thread of its own, that state by value. | — |
 | `agent makers` | 830 | The functions of the library that make an agent of a kind, one for each number of operands: of a step, or of a step and a state. | — |
-| `parallel list map` | 865 | `prp map` of the runtime library, of a list and a function: `||map`, `par map` and the map of a tensor on threads (16 R15). | — |
-| `parallel list filter` | 868 | `prp filter` of the runtime library: `||filter` and `par filter`. | — |
-| `parallel lines` | 871 | `prp lines` of the runtime library: the `||` lines of one group. | — |
-| `library row` | 875 | A row carried by functions of the runtime library. | — |
+| `parallel list map` | 864 | `prp map` of the runtime library, of a list and a function: `||map`, `par map` and the map of a tensor on threads (16 R15). | — |
+| `parallel list filter` | 867 | `prp filter` of the runtime library: `||filter` and `par filter`. | — |
+| `parallel lines` | 870 | `prp lines` of the runtime library: the `||` lines of one group. | — |
+| `serial list map` | 876 | `prl map` of the runtime library: `map` and `seq map` of a list (16 R7). | — |
+| `serial list filter` | 879 | `prl filter` of the runtime library: `filter` and `seq filter` of a list. | — |
+| `serial list fold` | 882 | `prl fold` of the runtime library: `fold` of a list. | — |
+| `mapping calls` | 885 | The library calls that carry the list form of a row that maps a tensor, read of its `Mapping`: on threads `prp map`, else `prl map`; a fold `prl fold`; a map in place none. Why read of the mapping: the row of `map` serves a list and a tensor, and its list form follows from how its results go, with no second field. | — |
+| `library row` | 893 | A row carried by functions of the runtime library. | — |
 | `AgentKind` | 850 | The kind of an agent form: of a step (`agent f s`) or a sink (`agent sink f s`); S and N hold it. | 1.1.68.142 |
 | `SinkFull` | 853 | What a sink does with a message that finds its mailbox full: drops it, or waits. | 1.1.68.142 |
 | `agent word` | 856 | `agent`, the first word of the form (ADR-0033 rule 4). | 1.1.68.142 |
@@ -227,7 +231,7 @@ The parser gives every word of a type as a name; the module pass reads each name
 | `row reduce` | builtins.ridgun | 315 | The fold registry row k is, when it is one. |
 | `carried reduce` | builtins.ridgun | 320 | — |
 | `row makes tensor` | builtins.ridgun | 331 | Whether registry row k makes a tensor of the items of the list it takes, of the element kind of the type it gives (`MakesTensor`): the build knows the kind, the runtime reads no item for it. |
-| `row library calls` | builtins.ridgun | 343 | The calls of the runtime library that carry registry row k; none for a row its entry carries. |
+| `row library calls` | builtins.ridgun | 343 | The calls of the runtime library that carry registry row k: its own for a row `ByLibrary`, those of its list form for a row that maps a tensor (`mapping calls`); none for a row its entry carries. |
 | `scalar ops` | builtins.ridgun | 355 | Every row of the table. |
 | `real ops` | builtins.ridgun | 359 | The rows of Reals (FR-COMP-031 point 3): `+ - * /` and the comparisons. |
 | `order kinds` | builtins.ridgun | 362 | — |
