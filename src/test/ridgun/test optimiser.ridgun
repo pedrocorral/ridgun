@@ -12,6 +12,9 @@
 --   neighbours: a copy for a function value whose callee is opened into it later (E384); what
 --               the code after a run reads past its first step (`reads past`): nothing for a call
 --               in the last place, the rest after a statement, nothing for a case that is one call.
+--               By value, a part read holds itself when a call given its value comes before the
+--               value and the part are read together, and borrows when it is called in the last
+--               place, given back, or read with the value no more (`held apart`).
 -- The rewrites of optimiser.md, each on a small source where it happens and one where its contract
 -- says it does not: calls opened (a call in a cycle stays), the copies for a function value built
 -- in view (none for a value read from a field, E326), entry and round (none without a counted
@@ -34,6 +37,7 @@ import driver.dumps
 import common.map
 import middle.lower.mir
 import middle.opt.counts
+import middle.opt.callgraph
 
 fn :: check Bool String => Int
       check True _ =  0
@@ -72,6 +76,23 @@ fn :: grave Diag => Bool
 
 fn :: said of (Out String) => [String]
       said of o =  ((diags o) filter (d => grave d)) map (d => diag_text d)
+
+-- A function that reads part 0 of its owned parameter (local 1), then runs `after`; its count
+-- environment; the read itself as a statement of a run.
+fn :: part read then MBody => MFn
+      part read then after =  MFn (OfSym (Sym 1)) [(InLocal 0, Counted)] Counted (Let (InLocal 1) Counted (PartOf (InCtor 2 EveryValue) 0 CannotChange (Var (InLocal 0))) after)
+
+fn :: env of MFn => CountEnv
+      env of f =  CountEnv (MProgram MapEmpty 0 MapEmpty []) (Modes MapEmpty) (var facts f) [True] MapEmpty Counted
+
+fn :: part read let => RunLet
+      part read let =  RunLet (InLocal 1) Counted (PartOf (InCtor 2 EveryValue) 0 CannotChange (Var (InLocal 0)))
+
+-- The change a part read gets when the code after it is `after`.
+fn :: held change MBody => Change
+      held change after =  (rl_rhs (held apart (env of (part read then after)) (reads past MapEmpty after) part read let)) ->
+        | PartOf _ _ ch _ => ch
+        | otherwise => CannotChange
 
 -- Stage k of src says nothing grave.
 fn :: clean String String String => Int
@@ -243,6 +264,10 @@ fn :: main => ()
         e66 = check (places members (reads past MapEmpty (TailCall (Through (Var pg)) [Var px])) == []) "a call in the last place reads its callee and its operands at once: nothing past its first step (reads past)"
         e67 = check (places has (reads past MapEmpty (Let (InLocal 3) Counted (Call (Declared (OfSym (Sym 2))) [Var px]) (Ret (Var pg)))) pg) "a place read after a statement that may give a value away is read past the first step (reads past)"
         e68 = check (not (places has (reads past MapEmpty (Switch (Var pg) [] (Some (TailCall (Through (Var pg)) [Var px])))) pg)) "a choice reads its atom first, and a case that is one call in the last place reads nothing past it (reads past)"
-        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68
+        e69 = check (held change (Let (InLocal 2) Counted (Call (Declared (OfSym (Sym 2))) [Var (InLocal 0)]) (TailCall (Declared (OfSym (Sym 3))) [Var (InLocal 0), Var (InLocal 1)])) == MayChange) "by value: a part read, a call given its value, then the value and the part read together: the part holds itself (held apart, outlived)"
+        e72 = check (held change (Let (InLocal 2) Counted (Call (Declared (OfSym (Sym 2))) [Var (InLocal 0)]) (Ret (Var (InLocal 1)))) == CannotChange) "by value: a part read past a call when the value is read no more borrows, its value kept by the borrow (held apart, outlived)"
+        e70 = check (held change (TailCall (Through (Var (InLocal 1))) [Var (InLocal 0)]) == CannotChange) "by value: a part read then called in the last place with its value is read at once: no holder of its own, so the call stays a tail call; the first, wider form held it and took 62 MB of 64 (held apart, outlived)"
+        e71 = check (held change (Ret (Var (InLocal 1))) == CannotChange) "by value: a part read and given back at once, with the value read no more, borrows (held apart, outlived)"
+        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72
         | fails == 0 => echo "[PASS] test optimiser"
         | otherwise => echo "[FAIL] test optimiser: {fails}"

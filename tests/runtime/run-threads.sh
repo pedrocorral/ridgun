@@ -2,7 +2,8 @@
 # @tests TS-COMP-009
 # Builds the Linux x86-64 runtime object and the thread tests (threads.ll),
 # links them as an executable and runs it ROUNDS times (default 20): a race
-# that shows once in a few runs is found by repetition.
+# that shows once in a few runs is found by repetition. The processors the runtime reads must be
+# those the system gives the process.
 # Run from the repository root: sh tests/runtime/run-threads.sh [rounds]
 set -eu
 rounds=${1:-20}
@@ -29,4 +30,9 @@ while [ "$i" -le "$rounds" ]; do
   i=$((i + 1))
 done
 echo "$out"
+# The workers that run at once are one for each processor the process may use (design 16 R15): the
+# runtime reads the count from the system, and it must be what the system says.
+said=$(echo "$out" | sed -n 's/^processors //p')
+want=$(python3 -I -c 'import os; print(len(os.sched_getaffinity(0)))')
+[ "$said" = "$want" ] || { echo "the runtime reads $said processors, the system says $want"; exit 1; }
 echo "$rounds rounds passed"

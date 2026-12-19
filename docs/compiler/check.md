@@ -596,7 +596,7 @@ Stages 5 and 6 (design 05, 11, 12): N to T. Stage 5 types every function by equa
 | `as kept` | 257 | The value a line of a block drops: the first part of a sequence, unless it is already discarded. |
 | `dropped value` | 292 | The fault when a line that acts gives a value that is not `()` and the program does not say it drops it. |
 
-## `lib/front/check/tensors.ridgun` (570 lines)
+## `lib/front/check/tensors.ridgun` (566 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
@@ -656,8 +656,7 @@ Stages 5 and 6 (design 05, 11, 12): N to T. Stage 5 types every function by equa
 | `pat locals` | 546 | The locals a pattern binds. |
 | `bound subscripts` | 553 | A local bound by a name the lexer reads as a subscript (`h_x`), where `h` is a tensor in scope. |
 | `bound subscript` | 556 | The fault when a name bound reads as the subscript of a tensor in scope. |
-| `is tensor type` | 562 | Whether a type is a tensor type. |
-| `local place` | 567 | Where a local is bound: its place in the function's file. |
+| `local place` | 563 | Where a local is bound: its place in the function's file. |
 
 ## `lib/front/check/texts.ridgun` (143 lines)
 

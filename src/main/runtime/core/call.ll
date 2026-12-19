@@ -16,9 +16,11 @@ declare i64 @__rg_pal_memory_end()
 ; constructors with no part written into their blocks (core/repr.ll).
 declare void @rg_repr_init()
 declare void @rg_threads_init()
+declare void @rg_work_init()
 
 define void @rg_runtime_init(i64 %heap) {
   call void @rg_threads_init()
+  call void @rg_work_init()
   %end = call i64 @__rg_pal_memory_end()
   call void @rg_heap_init(i64 %heap, i64 %end)
   call void @rg_repr_init()

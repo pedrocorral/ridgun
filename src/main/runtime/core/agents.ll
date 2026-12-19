@@ -15,7 +15,7 @@
 ;
 ; A job runs a function value of no parameter (`code (f)`) on a worker thread, or at once on the
 ; calling thread; its handle is a heap object [7, cell, result]. Work offered (`offer`, 16 R15) goes
-; to a worker, or waits in a list that workers take from. At most eight workers run work at once
+; to a worker, or waits in a list that workers take from. At most one worker for each processor the process may use runs work at once
 ; (`rg_run_claim`); a worker asleep in a wait lets its run go (`rg_wait_begin`), so the work offered
 ; runs on another worker meanwhile. A thread that waits runs no other work: it sleeps. The threads
 ; asleep in waits have no bound here: a worker is made when one is needed (threads.ll).
@@ -282,7 +282,7 @@ define internal i64 @rg_job_inline(i64 %f, i64 %x) {
 ;
 ; Workers are threads of threads.ll; each has, in its record, a state (0 ended, 1 idle, 2 busy, 3
 ; being started), a flag word to sleep on and a box for the cell it must run. A job goes to an idle
-; worker, or to a new thread, when fewer than eight workers run (`rg_run_claim`), or else runs on
+; worker, or to a new thread, when fewer workers run than the processors (`rg_run_claim`), or else runs on
 ; the calling thread. A job started from a worker thread runs on that thread, so no job waits for a
 ; worker that is itself waiting. A worker with nothing to do, when as many workers are idle as can
 ; run at once, ends (A176), and its stack goes back to the system.
@@ -304,17 +304,30 @@ declare i64 @__rg_pal_futex_wake(i64, i64)
 ; deadlock message when nothing else can run.
 @rg_jobs_active = internal global i64 0
 
-; The workers that run work now (busy and not asleep in a wait), at most eight but for a worker that
-; wakes from a wait; and a number each end of the last job changes, for `rg_work_settle` to sleep on.
+; The workers that run work now (busy and not asleep in a wait), at most one for each processor the
+; process may use but for a worker that wakes from a wait; and a number each end of the last job
+; changes, for `rg_work_settle` to sleep on.
 @rg_running = internal global i64 0
 @rg_settle_seq = internal global i32 0
 
-; How many workers run work at once.
-define internal i64 @rg_runs_at_once() alwaysinline {
-  ret i64 8
+; How many workers run work at once: one for each processor the process may use (design 16 R15),
+; read from the system once, when the runtime starts (`rg_work_init`).
+@rg_processors = internal global i64 1
+
+declare i64 @__rg_pal_processors()
+
+define void @rg_work_init() {
+  %n = call i64 @__rg_pal_processors()
+  store atomic i64 %n, ptr @rg_processors release, align 8
+  ret void
 }
 
-; One more worker running, when fewer than eight run: 1, else 0.
+define internal i64 @rg_runs_at_once() alwaysinline {
+  %n = load atomic i64, ptr @rg_processors acquire, align 8
+  ret i64 %n
+}
+
+; One more worker running, when fewer than the processors run: 1, else 0.
 define internal i1 @rg_run_claim() {
 entry:
   %r = load atomic i64, ptr @rg_running monotonic, align 8
@@ -804,7 +817,7 @@ done:
 
 ; ── Work offered (16 R15) ────────────────────────────────────
 ; `offer f` hands the function f of no parameter to a thread and returns at once: an idle worker
-; takes it, else a new worker while a slot is free, when fewer than eight run; when fewer run and no
+; takes it, else a new worker while a slot is free, when fewer run than the processors; when fewer run and no
 ; thread can take it, it runs on the thread that offers it; else it waits in the list of work
 ; offered, the oldest first, under @rg_offer_lock. A worker whose job ends takes from the list
 ; before it sleeps, and a worker that goes to sleep in a wait gives its run to the list
@@ -972,7 +985,7 @@ here:
   call void @rg_job_done(i64 %c, i64 %r)
   br label %done
 list:
-  ; eight workers run: each takes from the list when its work ends or it goes to sleep in a wait
+  ; as many workers run as the processors: each takes from the list when its work ends or it goes to sleep in a wait
   call void @rg_offer_put(i64 %c)
   br label %done
 done:

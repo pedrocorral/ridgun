@@ -1244,6 +1244,11 @@ define i64 @__rg_pal_arch_value() {
 }
 
 ; The version of the code of the loops over elements: wasm has one, the plain (level 2).
+; processors (): wasm32 runs on one thread.
+define i64 @__rg_pal_processors() {
+  ret i64 1
+}
+
 define i64 @__rg_pal_cpu_level() {
   ret i64 2
 }

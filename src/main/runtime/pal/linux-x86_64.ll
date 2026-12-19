@@ -1015,6 +1015,36 @@ find:
   ret i64 %l
 }
 
+; processors (): how many processors the process may use, read from the system: the processors of
+; its affinity mask (sched_getaffinity). The mask has room for 8192, the most a Linux kernel is built
+; for; a system that answers nothing gives 1.
+declare i64 @llvm.ctpop.i64(i64)
+
+define i64 @__rg_pal_processors() {
+entry:
+  %buf = alloca [1024 x i8], align 8
+  %p = ptrtoint ptr %buf to i64
+  call void @rg_fill(i64 %p, i8 0, i64 1024)
+  %n = call i64 @__rg_pal_syscall(i64 204, i64 0, i64 1024, i64 %p, i64 0, i64 0, i64 0)
+  br label %count
+count:
+  %i = phi i64 [ 0, %entry ], [ %i1, %word ]
+  %acc = phi i64 [ 0, %entry ], [ %acc1, %word ]
+  %more = icmp ult i64 %i, 128
+  br i1 %more, label %word, label %done
+word:
+  %wp = getelementptr i64, ptr %buf, i64 %i
+  %w = load i64, ptr %wp, align 8
+  %c = call i64 @llvm.ctpop.i64(i64 %w)
+  %acc1 = add i64 %acc, %c
+  %i1 = add i64 %i, 1
+  br label %count
+done:
+  %none = icmp slt i64 %acc, 1
+  %r = select i1 %none, i64 1, i64 %acc
+  ret i64 %r
+}
+
 ; What the processor has: cpuid leaf 1 (ecx: PCLMULQDQ 1, FMA 12, SSE4.2 20, POPCNT 23, OSXSAVE 27,
 ; AVX 28), xgetbv (XCR0: the registers of SSE and AVX 1, 2; of AVX-512 5, 6, 7), leaf 7 (ebx: BMI1 3,
 ; AVX2 5, BMI2 8, AVX-512 F 16, DQ 17, BW 30, VL 31).

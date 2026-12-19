@@ -22,7 +22,7 @@
 -- declaration (E320, `l faults`); the table of the entries, a row of its own for each call the
 -- compiler makes (E339) and nothing a row does written by hand (E392, E334); a field written in
 -- place read, stored at its place and the value read let go, with no call of the runtime (E449,
--- `written words`).
+-- `written words`); the axes of each tensor of a loop asked once (E450, `place once`).
 -- Not covered here: the time of the verifier and of the numbers of the slots on long functions
 -- (E370, E391: the cases of layout time them).
 import common.id
@@ -81,6 +81,19 @@ fn :: clean String String String => Int
 -- Stage k of src prints piece.
 fn :: shows String String String String => Int
       shows k src piece what =  check (str contains (value (stage of k src)) piece) "{what}: stage {k} does not print '{piece}'"
+
+-- Stage k of src prints piece n times.
+fn :: prints times String String String Int String => Int
+      prints times k src piece n what =
+        got = times in (value (stage of k src)) piece 0
+        check (got == n) "{what}: stage {k} prints '{piece}' {got} times, not {n}"
+
+-- How many times piece is in text from position i on.
+fn :: times in String String Int => Int
+      times in text piece i =
+        | i + (str len piece) > (str len text) => 0
+        | str starts with (str slice text i (str len text)) piece => 1 + (times in text piece (i + 1))
+        | otherwise => times in text piece (i + 1)
 
 -- Stage k of src does not print piece.
 fn :: lacks String String String String => Int
@@ -179,8 +192,8 @@ fn :: main => ()
         e27 = clean "9" (case text "tensors/step_in_place_reads_a_table_by_index") "a tensor written in place and read apart (E358)"
         e28 = shows "9" (small guarded) "if s16 <u s9 () else (rt index_outside [])" "an index given by a value is checked against the count of its tensor (place offset)"
         e29 = shows "9" (small guarded) "s4 = rt tensor_axes [s0]; if s4 == 1 () else (rt shapes_differ [])" "the axes of a tensor are checked against those its place gives it (place checked)"
-        e30 = shows "9" (small folds) "s2 = -9223372036854775808; s7 = 0; block b55 (repeat b56 (" "the largest starts at the smallest number (fold start)"
-        e31 = shows "9" (small folds) "if s3 == 0 (s2 = 0) else ()" "the largest of no element is 0 (out after)"
+        e30 = shows "9" (small folds) "s0 = -9223372036854775808; s7 = 0; block b55 (repeat b56 (" "the largest starts at the smallest number (fold start)"
+        e31 = shows "9" (small folds) "if s4 == 0 (s0 = 0) else ()" "the largest of no element is 0 (out after)"
         e32 = shows "9" (small lent) "if s3 < 0 (s3 = and s0 1; if s3 == 0 (rt value_inc [s0]) else (); s3 = rt + [s0 3]) else (s3 = s2)" "a sum tests once on its result; a value read again is lent to the entry, its holder made on that path (E398, int pair, lent incs)"
         e33 = shows "9" (small opened) "s2 = add s0 s1; s3 = xor s0 s2; s1 = xor s1 s2; s3 = and s3 s1;" "a sum is made on the words first, then one test (int pair)"
         e34 = shows "9" (small fielded) "s4 = add s2 2147483648; s4 = shr s4 32" "a product tests that both halves fit 31 bits (halves out)"
@@ -203,6 +216,9 @@ fn :: main => ()
         e51 = shows "9" (lines ["type Counter = mut total: Int, mut label: String", "", "fn :: relabel Counter => Int", "      relabel c =", "        c.label = \"xy\"", "        str len (label c)", "", "fn :: main => ()", "      main =", "        c = Counter 0 \"abc\"", "        echo (relabel c)"]) "= [s0 + 24]; [s0 + 24] := " "a field written in place is read, then stored at its place, with no index read or checked (E449, written words)"
         e52 = lacks "9" (lines ["type Counter = mut total: Int, mut label: String", "", "fn :: relabel Counter => Int", "      relabel c =", "        c.label = \"xy\"", "        str len (label c)", "", "fn :: main => ()", "      main =", "        c = Counter 0 \"abc\"", "        echo (relabel c)"]) "field_put" "a field written in place calls no entry of the runtime (E449, written words)"
         e53 = clean "9" (lines ["type Counter = mut total: Int, mut label: String", "", "fn :: relabel Counter => Int", "      relabel c =", "        c.label = \"xy\"", "        str len (label c)", "", "fn :: main => ()", "      main =", "        c = Counter 0 \"abc\"", "        echo (relabel c)"]) "a field written in place lays with no fault of L (written words)"
-        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53
+        e54 = prints times "9" (lines ["fn :: h Tensor[U32 * n] Tensor[U32 * n] Int => Int", "      h a b k =", "        | k <= 0 => a_(0)", "        | otherwise =>", "          a_i = a_i + b_i", "          h a b (k - 1)", "", "fn :: main => ()", "      main =", "        a = Tensor[U32 * 4] with 1", "        b = Tensor[U32 * 4] with 2", "        echo (h a b 3)"]) "rt tensor_axes [s0]" 1 "a tensor written where it is read has its axes asked once in the loop: the space, not again for the read or the write (E450, place once)"
+        e55 = prints times "9" (lines ["fn :: h Tensor[U32 * n] Tensor[U32 * n] Int => Int", "      h a b k =", "        | k <= 0 => a_(0)", "        | otherwise =>", "          a_i = a_i + b_i", "          h a b (k - 1)", "", "fn :: main => ()", "      main =", "        a = Tensor[U32 * 4] with 1", "        b = Tensor[U32 * 4] with 2", "        echo (h a b 3)"]) "rt tensor_axes [s1]" 1 "the other tensor read has its axes asked once (place once)"
+        e56 = prints times "9" (lines ["fn :: h Tensor[U32 * n] Tensor[U32 * n] Int => Int", "      h a b k =", "        | k <= 0 => a_(0)", "        | otherwise =>", "          a_i = a_i + b_i", "          h a b (k - 1)", "", "fn :: main => ()", "      main =", "        a = Tensor[U32 * 4] with 1", "        b = Tensor[U32 * 4] with 2", "        echo (h a b 3)"]) "rt tensor_data [s0]" 2 "the tensor read and written still has its elements found for each, the read and the write (place once)"
+        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56
         | fails == 0 => echo "[PASS] test laid words"
         | otherwise => echo "[FAIL] test laid words: {fails}"

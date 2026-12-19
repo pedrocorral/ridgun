@@ -559,10 +559,6 @@ fn :: bound subscript TFn String (KeyMap String Type) String Local => [Diag]
         | Some _ => []
         | Nothing => []
 
-fn :: is tensor type Type => Bool
-      is tensor type (TTensor _ _ _) =  True
-      is tensor type _ =  False
-
 -- Where a local is bound: its place in the function's file.
 fn :: local place TFn Local => Span
       local place f (Local l) =  (key map find (tfn_places f) l) ->

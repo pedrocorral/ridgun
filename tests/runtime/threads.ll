@@ -86,6 +86,39 @@ declare void @llvm.memset.p0.i64(ptr, i8, i64, i1)
 @msg_ok = private constant [4 x i8] c"ok T"
 @msg_fail = private constant [8 x i8] c"FAILED T"
 @msg_all = private constant [11 x i8] c"all passed\0A"
+@msg_cpus = private constant [11 x i8] c"processors "
+
+; The processors the process may use, as the PAL reads them from the system, in decimal on a line of
+; its own, for run-threads.sh to compare with what the system says.
+declare i64 @__rg_pal_processors()
+
+define void @say_processors() {
+entry:
+  %buf = alloca [24 x i8], align 8
+  %n = call i64 @__rg_pal_processors()
+  %w0 = call i64 @__rg_pal_write(i64 1, i64 ptrtoint (ptr @msg_cpus to i64), i64 11)
+  %nlp = getelementptr i8, ptr %buf, i64 23
+  store i8 10, ptr %nlp, align 1
+  br label %digit
+digit:
+  %v = phi i64 [ %n, %entry ], [ %q, %digit ]
+  %i = phi i64 [ 22, %entry ], [ %i1, %digit ]
+  %q = udiv i64 %v, 10
+  %r = urem i64 %v, 10
+  %ch = add i64 %r, 48
+  %c8 = trunc i64 %ch to i8
+  %dp = getelementptr i8, ptr %buf, i64 %i
+  store i8 %c8, ptr %dp, align 1
+  %i1 = sub i64 %i, 1
+  %more = icmp ne i64 %q, 0
+  br i1 %more, label %digit, label %out
+out:
+  %from = getelementptr i8, ptr %buf, i64 %i
+  %fa = ptrtoint ptr %from to i64
+  %len = sub i64 24, %i
+  %w1 = call i64 @__rg_pal_write(i64 1, i64 %fa, i64 %len)
+  ret void
+}
 
 ; Writes the message, then the character '0' + n and a newline.
 define internal void @say(ptr %m, i64 %len, i64 %n) {
@@ -1210,6 +1243,7 @@ tests:
   call void @report(i1 %r7, i64 7)
   %r5 = call i1 @t5()
   call void @report(i1 %r5, i64 5)
+  call void @say_processors()
   %w = call i64 @__rg_pal_write(i64 1, i64 ptrtoint (ptr @msg_all to i64), i64 11)
   ret i64 0
 }
