@@ -1,0 +1,44 @@
+-- @tests TS-COMP-005
+-- aspect: neighbours, result
+-- case: two modules declare a constructor of one spelling, nullary in one and with a part in the other; a module that imports one reads that one, in a pattern, in a call, in a list given to a name of several words, whatever the order the program imports them in; a third module that imports only one of them reads that one, and the name of several words it calls, as it reads them alone
+-- source: ADR-0031 rule 1; FR-COMP-012; FINDINGS E297
+-- expect-output: 12
+
+module :: marks
+
+type Item = Bare Int | Value
+
+fn :: best reading Int [Item] Int => Int
+      best reading a xs b =  a + b + (list len xs) + (first bare xs)
+
+fn :: first bare [Item] => Int
+      first bare [] =  0
+      first bare ((Bare n):_) =  n
+      first bare (Value:rest) =  first bare rest
+
+fn :: read one Int => Int
+      read one w =  best reading w [Value, Bare 3] 2
+
+module :: keep
+
+type Held = Value Int | Gone
+
+fn :: held value Held => Int
+      held value (Value n) =  n
+      held value Gone =  0
+
+module :: lone
+
+import marks
+
+fn :: marked read => Int
+      marked read =  best reading 1 [Value] 1
+
+module :: main
+
+import keep
+import marks
+import lone
+
+fn :: main => ()
+      main =  echo ((read one 1) + (held value Gone) + 1 + (marked read))

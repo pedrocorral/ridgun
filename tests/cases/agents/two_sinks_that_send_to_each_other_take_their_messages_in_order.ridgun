@@ -1,0 +1,49 @@
+-- @tests TS-COMP-009
+-- aspect: result, context
+-- case: two sinks whose steps send to each other: each send returns at once and the drain of the other sink takes the message on another thread, so each sink handles every other number down to 0 and neither waits for the other; `main` flushes both, in turn, until the chain has ended (a flush of one waits for its own messages, and the other may send to it after)
+-- source: FR-COMP-009 points 6 and 7; one mailbox and one drain for each agent
+-- expect-output:
+--   30 25
+
+idem :: ping => SinkAgent Int Int
+        ping =  agent sink ping step 0
+
+idem :: pong => SinkAgent Int Int
+        pong =  agent sink pong step 0
+
+fn :: ping step Int Int => Int
+      ping step total m =
+        | m > 0 => to pong total m
+        | otherwise => total
+
+fn :: pong step Int Int => Int
+      pong step total m =
+        | m > 0 => to ping total m
+        | otherwise => total
+
+fn :: to pong Int Int => Int
+      to pong total m =
+        send (m - 1) to pong
+        total + m
+
+fn :: to ping Int Int => Int
+      to ping total m =
+        send (m - 1) to ping
+        total + m
+
+fn :: main => ()
+      main =
+        send 10 to ping
+        settled 11
+        echo (agent state ping) (agent state pong)
+
+fn :: settled Int => ()
+      settled n =
+        | n <= 0 => ()
+        | otherwise => settled (flushed n)
+
+fn :: flushed Int => Int
+      flushed n =
+        agent flush ping
+        agent flush pong
+        n - 1

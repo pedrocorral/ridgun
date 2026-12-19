@@ -14,7 +14,6 @@ import common.span
 import common.map
 import common.diag
 import common.compose
-import common.ast
 import common.builtins
 import front.meaning.symbols
 import front.meaning.types
@@ -39,14 +38,14 @@ import front.read.lexer
 
 -- The typed core of every function, with what each said.
 fn :: type program Rows Signed [NFn] => Out [TFn]
-      type program r sd fs =  (known of r sd) then (kn => fs each (f => type function kn (row name r) f) -> gather)
+      type program r sd fs =  (known of r sd) then (kn => fs each (f => type function kn (row name r) (s => scalar of r s) f) -> gather)
 
-fn :: type function Known (Sym => String) NFn => Out TFn
-      type function kn name f =
+fn :: type function Known (Sym => String) (Sym => Maybe ScalarOp) NFn => Out TFn
+      type function kn name scalar f =
         nodes = n hand down (nfn_body f) (sig result kn f) (n w => kid wants kn n w)
         cs = (signature equations kn f) :: (nodes fold (acc nw => acc :: (node equations kn nw)) [])
-        s = solved kn cs (fresh solve (fn spans kn f nodes) (Namer name (letter of (letters kn f)) (_ => "_")))
-        t written s f (signature in error (kn_signed kn) (nfn_sym f))
+        s = solved kn cs (fresh solve (fn spans kn f) (Namer name (letter of (letters kn f)) (_ => "_")))
+        t written s scalar f (signature in error (kn_signed kn) (nfn_sym f))
 
 -- ── Stage 6, the checks (12) ──
 -- What the checks say of the program, and what each function does: the marks first, then each check
@@ -83,7 +82,7 @@ fn :: signature in error Signed Sym => Bool
         | Nothing => False
 
 fn :: function faults Rows Catalog Facts Naming TFn => [Diag]
-      function faults r cat facts nm f =  (match faults f cat nm ((attr_variants (decl attrs of r (tfn_sym f))) map (v => variant_at v))) :: (idle lines r facts f (naming_fn nm))
+      function faults r cat facts nm f =  (match faults f cat nm ((attr_variants (decl attrs r (tfn_sym f))) map (v => variant_at v))) :: (idle lines r facts f (naming_fn nm))
 
 fn :: naming of Rows (KeyMap Int String) TFn => Naming
       naming of r texts f =  Naming (x => row name r x) (l => local written texts f l) "function '{name words r (tfn_sym f)}'"
@@ -116,7 +115,8 @@ fn :: variants by type Rows Signed => KeyMap Int [Int]
 fn :: variant of type Rows (KeyMap Int [Int]) (Int, Int) => KeyMap Int [Int]
       variant of type r acc (k, t) =  (decl at r (Sym k)) ->
         | Some d and (decl_kind d) == IsCtor and not (refused expansion r (k, t)) => key map grouped acc t k
-        | otherwise => acc
+        | Some _ => acc
+        | Nothing => acc
 
 fn :: arities of Signed => KeyMap Int Int
       arities of sd =  (key map pairs (signed_rows sd)) fold (acc kg => key map put acc (key of sign kg) (list len (sig_params (sign_sig (sign of kg))))) MapEmpty
@@ -152,23 +152,39 @@ fn :: letter of (KeyMap Int String) Int => String
         | Some w => w
         | Nothing => numbered var k
 
+-- A name of two meanings waits on the type of its local, and holds the constraints of each meaning
+-- until it is known (FR-COMP-031 point 16; ASSUMPTIONS A158).
 fn :: node equations Known (NExpr, Want) => [Constraint]
-      node equations kn (n, w) =
-        || value equations n w -> flows
-        || kind equations kn n -> rules
-        || node pat equations kn n -> shapes
-        flows :: rules :: shapes
+      node equations kn (n, w) =  (nx_is n) ->
+        | NByType l x y => [OnTensor (At (nx_id n) 0) (local type l) (ForkName (node type n) (meaning held kn n x w) (meaning held kn n y w))]
+        | otherwise =>
+          || value equations n w -> flows
+          || kind equations kn n -> rules
+          || node pat equations kn n -> shapes
+          flows :: rules :: shapes
+
+-- One meaning of a name, held: its constraints, the places of its nodes, what reading it said.
+fn :: meaning held Known NExpr Meaning Want => Meant
+      meaning held kn named m w =  Meant (meaning equations kn named (mg_node m) w) (meta pairs ((spanned nodes (mg_node m)) fold (acc x => node spans x acc) no metas)) (mg_said m)
+
+-- The nodes whose places are known at once: every node but those of a meaning of a name, whose
+-- places are known when that meaning is kept.
+fn :: spanned nodes NExpr => [NExpr]
+      spanned nodes e =  (nx_is e) ->
+        | NByType _ _ _ => [e]
+        | otherwise => (n kids e) fold (acc k => acc :: (spanned nodes k)) [e]
+
+-- The constraints of one meaning of a name: the node is it, and what each of its nodes must hold.
+fn :: meaning equations Known NExpr NExpr Want => [Constraint]
+      meaning equations kn named x w =  [Eq (At (nx_id named) 0) (node type named) (node type x) AsBound] :: ((n hand down x w (m v => kid wants kn m v)) fold (acc mv => acc :: (node equations kn mv)) [])
 
 -- The places of every node and pattern, of every local, and of every variable of a type written
 -- alone in the signature, with their spans.
-fn :: fn spans Known NFn [(NExpr, Want)] => MetaMap Span
-      fn spans kn f nodes =
-        nodal = nodes fold (acc nw => node spans (node of nw) acc) no metas
+fn :: fn spans Known NFn => MetaMap Span
+      fn spans kn f =
+        nodal = (spanned nodes (nfn_body f)) fold (acc x => node spans x acc) no metas
         locals = (int range 0 (nfn_locals f) []) fold (acc l => meta put acc (OfLocal (Local l)) (nx_at (nfn_body f))) nodal
         (body alone kn f) fold (acc k => meta put acc (OfAlone k) (nx_at (nfn_body f))) locals
-
-fn :: node of (NExpr, Want) => NExpr
-      node of (n, _) =  n
 
 -- ── Solving (11 §5) ──
 fn :: solved Known [Constraint] Solve => Solve
@@ -186,24 +202,20 @@ fn :: flow Solve Known => Solve
 fn :: run Solve Known => Solve
       run s kn =  s until stable (x => x -> round kn) by progress
 
--- The held constraints run again, each woken constraint run until none is left: a constraint woken
--- is a fact not yet read, so a round never ends with one (what a round binds is not the only measure
--- of what is left to do).
+-- A round (11-compose-types): the constraints woken are taken and each is run, until none is left.
+-- A held constraint waits on its unknowns, so only a binding that can change its verdict runs it
+-- again: the work of a function is its constraints and its bindings, never rounds times constraints
+-- held. A constraint woken is a fact not yet read, so a round never ends with one.
 fn :: round Solve Known => Solve
-      round s kn =
-        s1 = drained s kn
-        (sv_held s1) fold (acc c => step kn acc c) (s1 with sv_held = []) -> drained kn
-
-fn :: drained Solve Known => Solve
-      drained s kn =  (take woken s) ->
+      round s kn =  (take woken s) ->
         | ([], s1) => s1
-        | (cs, s1) => drained (cs fold (acc c => step kn acc c) s1) kn
+        | (cs, s1) => round (cs fold (acc c => step kn (held off acc c) c) s1) kn
 
 -- ── What the stage reads of the symbols ──
 fn :: known of Rows Signed => Out Known
       known of r sd =  (list type of r, row of type r tensor type word, prim of r "Bool", prim of r "String", prim of r "Int", prim of r "Real", prim of r "Char") ->
-        | (Some l, Some t, Some b, Some st, Some i, Some re, Some ch) => plain (Known sd l t b st i (TTuple []) [i] [re] [st, ch] ((element types) map (en => read pair r en)) (makers of r) (members by union sd) (held types sd) (follows by type sd) (scope ctors r sd) (rows written r (elements listed)) (picks of r))
-        | otherwise => faults [ice "check" (Span (File 0) 0 0) "the built-ins lack a type stage 5 reads"] (Known sd (Sym 0) (Sym 0) TError TError TError TError [] [] [] [] [] MapEmpty MapEmpty MapEmpty [] [] [])
+        | (Some l, Some t, Some b, Some st, Some i, Some re, Some ch) => plain (Known sd l t b st i (TTuple []) [i] [re] [st, ch] ((element types) map (en => read pair r en)) (makers of r) (members by union sd) (held types sd) (follows by type sd) (scope ctors r sd) (rows written r (elements listed)) (picks of r) (mappings of r))
+        | otherwise => faults [ice "check" (Span (File 0) 0 0) "the built-ins lack a type stage 5 reads"] (Known sd (Sym 0) (Sym 0) TError TError TError TError [] [] [] [] [] MapEmpty MapEmpty MapEmpty [] [] [] MapEmpty)
 
 -- The rows of `group picks`, each with the place of its list of positions.
 fn :: picks of Rows => [(Sym, Int)]
@@ -225,15 +237,28 @@ fn :: maker row Rows FormRow => [Maker]
 
 -- The type symbol of what an agent form makes, by the type the registry writes for it.
 fn :: made type Rows AgentKind => Maybe Sym
-      made type r k =  (made rtype k) ->
-        | TyCon w _ => row of type r w
-        | otherwise => Nothing
+      made type r k =  (made row type k) ->
+        | WNamed w _ => row of type r w
+        | WInt => Nothing
+        | WReal => Nothing
+        | WChar => Nothing
+        | WString => Nothing
+        | WBool => Nothing
+        | WUnit => Nothing
+        | WList _ => Nothing
+        | WTuple _ => Nothing
+        | WTensor _ _ => Nothing
+        | WRest _ => Nothing
+        | WFun _ _ => Nothing
+        | WVar _ => Nothing
+        | WOneOf _ => Nothing
+        | WAny => Nothing
 
-fn :: made rtype AgentKind => RType
-      made rtype AgentOfStep =  any agent ty
-      made rtype AgentOfSink =  any sink agent ty
+fn :: made row type AgentKind => RowType
+      made row type AgentOfStep =  any agent ty
+      made row type AgentOfSink =  any sink agent ty
 
-fn :: read pair Rows (RType, RType) => Type Type
+fn :: read pair Rows (RowType, RowType) => Type Type
       read pair r (e, n) =  (prim named r e, prim named r n)
 
 fn :: row of type Rows String => Maybe Sym
@@ -245,8 +270,8 @@ fn :: prim of Rows String => Maybe Type
         | Nothing => Nothing
 
 -- A type of the registry with no parameters by the type it writes: a primitive, or a type named.
-fn :: prim named Rows RType => Type
-      prim named r (TyCon w []) =  prim or error (prim of r w)
+fn :: prim named Rows RowType => Type
+      prim named r (WNamed w []) =  prim or error (prim of r w)
       prim named r t =  (prim word t) ->
         | Some w => prim or error (prim of r w)
         | Nothing => TError
@@ -317,7 +342,7 @@ fn :: in function Int Type Bool => Bool
 -- For each kind of quota whose value is made of two constructors, the constructors of those names
 -- (ASSUMPTIONS A127).
 fn :: scope ctors Rows Signed => [(ScopeKind, Callee, Callee)]
-      scope ctors r sd =  (scope kinds) fold (acc k => acc :: (scope ctor pair r sd k)) []
+      scope ctors r sd =  (quota kinds) fold (acc k => acc :: (scope ctor pair r sd k)) []
 
 fn :: scope ctor pair Rows Signed ScopeKind => [(ScopeKind, Callee, Callee)]
       scope ctor pair r sd k =  (scope wraps k) ->
@@ -337,8 +362,8 @@ fn :: rows written Rows String => [Sym]
       rows written r w =  (key map pairs (rows_decls r)) fold (acc kd => row if written w acc kd) []
 
 fn :: row if written String [Sym] (Int, Decl) => [Sym]
-      row if written w acc (k, d) =  (decl_written d) ->
-        | WrittenRow n and n == w => acc :: [Sym k]
+      row if written w acc (k, d) =
+        | (written name (decl_written d)) == Some w => acc :: [Sym k]
         | otherwise => acc
 
 -- A symbol by the words of its row, for the diagnostics and the dump.

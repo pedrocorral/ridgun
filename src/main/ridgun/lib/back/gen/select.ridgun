@@ -1,0 +1,118 @@
+-- ============================================================
+-- src/main/ridgun/lib/back/gen/select.ridgun
+-- Stage 10, one table of selection (07): the statements of a function of L become the instructions
+-- of a target, written once over a small description each target gives (`TargetCode`). A word
+-- statement puts its operands into the scratch registers, runs one word operation and takes the
+-- result into its slot; a call, a return and a call in the last place are the target's, as they are
+-- its calling rule. `Block`, `Repeat` and `If` become labels and jumps. There is no allocation of
+-- registers: values live in slots, and a scratch register holds a value only inside one statement.
+-- A new statement of L is one case here and nothing in a target, unless it needs a new operation.
+-- @implements FR-COMP-043, FR-COMP-047
+-- ============================================================
+
+module :: select
+
+import common.map
+import common.builtins
+import middle.lower.mir
+import back.lir.lir
+import back.gen.symbols
+import back.gen.asm
+import back.runtime.entries
+
+-- The frame of a function: its parameters, its slots, the rule it is called by.
+type Frame = fr_params: Int, fr_slots: Int, fr_conv: LinkConv
+
+-- What a call reaches: a function by its symbol and its rule, or the code at the address a word
+-- holds (the second entry of a function value, by `value conv`).
+type Callee = CallName String LinkConv | CallValue LOperand
+
+-- What a target gives: an operand into scratch register 0 or 1; scratch 0 into a slot; scratch 0
+-- given scratch 0 and 1 by an operation or a comparison (1 or 0); scratch 0 given the word at scratch
+-- 0 and a number of bytes; the word at scratch 0 and a number of bytes given scratch 1; a jump to a
+-- label, and one taken when the comparison of scratch 0 with scratch 1 does not hold; and by its
+-- calling rule, the start of a function, a call, a return, a call in the last place, a stop. For
+-- the elements of tensors: scratch 0 given the element of a kind at scratch 0 and a number of bytes;
+-- that element given scratch 1; scratch 0 given scratch 0 and 1 by a row of the table of scalar
+-- operations the target has (common/target, `scalar rows`: back/lir/expansion wrote every other row as
+-- words before).
+type TargetCode T = tc_put: (Int LOperand => [T]), tc_take: (Int => [T]), tc_word: (WordOp => [T]), tc_compare: (CondOp => [T]), tc_load: (Int => [T]), tc_store: (Int => [T]), tc_load_elem: (MElem Int => [T]), tc_store_elem: (MElem Int => [T]), tc_scalar: (ScalarOp MElem => [T]), tc_jump: (Int => [T]), tc_unless: (CondOp Int => [T]), tc_enter: (Frame => [T]), tc_call: (Frame Callee [LOperand] (Maybe Int) => [T]), tc_return: (Frame LOperand => [T]), tc_tail: (Frame Callee [LOperand] => [T]), tc_trap: [T]
+
+-- The items made so far and the number of the next `If`.
+type Selected T = sel_items: [CodeItem T], sel_ifs: Int
+
+-- The labels of a function: the end of a `Block` and the head of a `Repeat` by the number of their
+-- label of L, the second arm and the end of an `If` by its number; four numbers apart, so no two meet.
+fn :: block end label Int => Int
+      block end label l =  4 * l
+
+fn :: repeat head label Int => Int
+      repeat head label l =  4 * l + 1
+
+fn :: if other label Int => Int
+      if other label n =  4 * n + 2
+
+fn :: if end label Int => Int
+      if end label n =  4 * n + 3
+
+-- The frame of a function of L.
+fn :: frame of LFn => Frame
+      frame of f =  Frame (lfn_params f) (lfn_slots f) (link conv (lfn_name f))
+
+-- The instructions of a function: its start, then its statements.
+fn :: selected fn (TargetCode T) Entries LFn => [CodeItem T]
+      selected fn tc t f =
+        fr = frame of f
+        start = ((tc_enter tc) fr) map (i => Emit i)
+        sel_items (stmts selected tc t fr (Selected start 0) (lfn_body f))
+
+fn :: stmts selected (TargetCode T) Entries Frame (Selected T) [LStmt] => Selected T
+      stmts selected tc t fr acc ss =  ss fold (inner s => stmt selected tc t fr inner s) acc
+
+fn :: emitted (Selected T) [T] => Selected T
+      emitted acc ins =  acc with sel_items = (sel_items acc) :: (ins map (i => Emit i))
+
+fn :: placed label (Selected T) Int => Selected T
+      placed label acc l =  acc with sel_items = (sel_items acc) :: [PlaceLabel l]
+
+-- Two operands into scratch 0 and 1.
+fn :: two put (TargetCode T) LOperand LOperand => [T]
+      two put tc a b =  ((tc_put tc) 0 a) :: ((tc_put tc) 1 b)
+
+fn :: stmt selected (TargetCode T) Entries Frame (Selected T) LStmt => Selected T
+      stmt selected tc t fr acc s =  s ->
+        | Set k e => emitted acc ((set code tc e) :: ((tc_take tc) k))
+        | Store (LAddr b off) v => emitted acc ((two put tc b v) :: ((tc_store tc) off))
+        | StoreElem el (LAddr b off) v => emitted acc ((two put tc b v) :: ((tc_store_elem tc) el off))
+        | CallRt e xs r => emitted acc ((tc_call tc) fr (CallName (entry symbol (entry name of t e)) CConv) xs r)
+        | CallFn l xs r => emitted acc ((tc_call tc) fr (CallName (symbol of link l) (link conv l)) xs r)
+        | CallPtr g xs r => emitted acc ((tc_call tc) fr (CallValue g) xs r)
+        | Block (LLabel l) ss => placed label (stmts selected tc t fr acc ss) (block end label l)
+        | Repeat (LLabel l) ss => stmts selected tc t fr (placed label acc (repeat head label l)) ss
+        | If (Cond c a b) yes no => if selected tc t fr acc c a b yes no
+        | Leave (LLabel l) => emitted acc ((tc_jump tc) (block end label l))
+        | Again (LLabel l) => emitted acc ((tc_jump tc) (repeat head label l))
+        | Return v => emitted acc ((tc_return tc) fr v)
+        | TailTo l xs => emitted acc ((tc_tail tc) fr (CallName (symbol of link l) (link conv l)) xs)
+        | TailPtr g xs => emitted acc ((tc_tail tc) fr (CallValue g) xs)
+        | Trap _ => emitted acc (tc_trap tc)
+        | Fault _ => emitted acc (tc_trap tc)
+
+-- The word a `Set` gives, into scratch 0.
+fn :: set code (TargetCode T) LExpr => [T]
+      set code tc e =  e ->
+        | Plain x => (tc_put tc) 0 x
+        | Op o a b => (two put tc a b) :: ((tc_word tc) o)
+        | Load _ (LAddr b off) => ((tc_put tc) 0 b) :: ((tc_load tc) off)
+        | Compared c a b => (two put tc a b) :: ((tc_compare tc) c)
+        | LoadElem el (LAddr b off) => ((tc_put tc) 0 b) :: ((tc_load_elem tc) el off)
+        | Scalar o el a b => (two put tc a b) :: ((tc_scalar tc) o el)
+
+-- An `If`: when the comparison does not hold, a jump to the second arm; the first arm ends with a
+-- jump over the second.
+fn :: if selected (TargetCode T) Entries Frame (Selected T) CondOp LOperand LOperand [LStmt] [LStmt] => Selected T
+      if selected tc t fr acc c a b yes no =
+        n = sel_ifs acc
+        tested = emitted (acc with sel_ifs = n + 1) ((two put tc a b) :: ((tc_unless tc) c (if other label n)))
+        first = emitted (stmts selected tc t fr tested yes) ((tc_jump tc) (if end label n))
+        placed label (stmts selected tc t fr (placed label first (if other label n)) no) (if end label n)

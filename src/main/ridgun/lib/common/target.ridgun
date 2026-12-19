@@ -1,88 +1,119 @@
 -- ══════════════════════════════════════════════════════════════
--- target.ridgun — the one description of each target (ADR-0032 rule 4)
+-- target.ridgun — the one description of each target (07, "Targets"; ADR-0032 rule 4)
 -- ══════════════════════════════════════════════════════════════
 --
--- A target is named on the command line (`--target aarch64-macos`). Each name stands for one
--- description: the operating system and the processor a program sees (`sys os`, `sys arch`),
--- the file the build writes, and, for the LLVM path, the triple and the layout. The build reads
--- the target here and nowhere else: which back end runs, what `sys os` answers, the error that
--- names the targets.
---
--- os:     a constructor of `SysOs`: Linux, MacOS, Windows, Wasi (a WebAssembly host: the module
---         imports the WASI calls, tests/wasm/wasi-host.c).
--- arch:   a constructor of `SysArch`: X86_64, Arm64, Wasm32.
--- triple, layout: the LLVM triple and data layout, "" off the LLVM path.
--- format: the file: "llvm" (an ELF executable built by LLVM), "elf", "macho", "pe", "wasm";
---         "" for a name that is no target.
+-- A target is named on the command line (`--target x86_64-linux`). Each name stands for one row:
+-- the LLVM triple and data layout of the processor, what makes its code, and the built-ins its
+-- system lacks. A target is in the table only when the runtime is built for it (ADR-0013). `sys os`
+-- and `sys arch` are answered by the runtime, which is built for its target, so no row says them.
+-- The names of the other systems and processors the compiler had are known and refused with
+-- "not supported yet" (07: each is completed the one way, the IR runtime with a layer for that
+-- system, then its row), never built by a path that may run wrong.
 
 module :: target
 
+import common.builtins
 
-type RTarget = Target String String String String String
+-- What makes the code of a target: LLVM (its tools found on PATH), the x86-64 encoder of the
+-- compiler, which needs no tool (FR-COMP-043), or the WebAssembly writer of the compiler, which
+-- needs none either (FR-COMP-026).
+type Generator = ByLlvm | ByEncoder | ByWasm
 
-fn :: os RTarget => String
-      os (Target os _ _ _ _) =  os
+-- Built-ins the system of a target does not have, refused when the program is built: the names of
+-- their entries in the runtime (back/runtime/entries), and why.
+type Lack = Lack [String] String
 
-fn :: arch RTarget => String
-      arch (Target _ arch _ _ _) =  arch
+-- A version of the code of a function for the processors that have some instructions more, and
+-- the features LLVM is told they have (FR-COMP-031 point 8): the runtime runs the highest version
+-- the processor has (`rg_cpu_level`), or the one `RIDGUN_CPU` keeps it at.
+type CpuVersion = CpuVersion Int String
 
-fn :: format RTarget => String
-      format (Target _ _ format _ _) =  format
+-- A row: its name, the LLVM triple and data layout of its processor, its generators in the order a
+-- build tries them (the first whose tools are there makes the code), what its system lacks, and the
+-- versions LLVM writes of a function that goes over the elements of tensors (none: one version).
+type RTarget = tg_name: String, tg_triple: String, tg_layout: String, tg_generators: [Generator], tg_lacks: [Lack], tg_versions: [CpuVersion]
 
--- The LLVM triple of the target; "" where the build does not go through LLVM.
-fn :: triple RTarget => String
-      triple (Target _ _ _ triple _) =  triple
+-- What the operands of a row of the table of scalar operations are: whole numbers of any width, or
+-- Reals.
+type ScalarOn = OnWords | OnReals
 
--- The LLVM data layout of the target; "" where the build does not go through LLVM.
-fn :: data layout RTarget => String
-      data layout (Target _ _ _ _ layout) =  layout
+-- A row of the table of scalar operations a generator writes with instructions of its own.
+type ScalarRow = ScalarRow ScalarOp ScalarOn
 
-fn :: named String => RTarget
-      named "x86_64"            =  Target "Linux" "X86_64" "llvm" "x86_64-unknown-linux-gnu" "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
-      named "x86_64-linux"      =  Target "Linux" "X86_64" "llvm" "x86_64-unknown-linux-gnu" "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
-      named "linux"             =  Target "Linux" "X86_64" "llvm" "x86_64-unknown-linux-gnu" "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
-      named "x86_64-elf"        =  Target "Linux" "X86_64" "elf" "" ""
-      named "x86_64-linux-pure" =  Target "Linux" "X86_64" "elf" "" ""
-      named "arm64"             =  Target "Linux" "Arm64" "elf" "" ""
-      named "arm64-linux"       =  Target "Linux" "Arm64" "elf" "" ""
-      named "aarch64"           =  Target "Linux" "Arm64" "elf" "" ""
-      named "aarch64-linux"     =  Target "Linux" "Arm64" "elf" "" ""
-      named "x86_64-macos"      =  Target "MacOS" "X86_64" "macho" "" ""
-      named "macos-x86_64"      =  Target "MacOS" "X86_64" "macho" "" ""
-      named "macos"             =  Target "MacOS" "X86_64" "macho" "" ""
-      named "darwin"            =  Target "MacOS" "X86_64" "macho" "" ""
-      named "arm64-macos"       =  Target "MacOS" "Arm64" "macho" "" ""
-      named "macos-arm64"       =  Target "MacOS" "Arm64" "macho" "" ""
-      named "aarch64-macos"     =  Target "MacOS" "Arm64" "macho" "" ""
-      named "apple-silicon"     =  Target "MacOS" "Arm64" "macho" "" ""
-      named "x86_64-windows"    =  Target "Windows" "X86_64" "pe" "" ""
-      named "windows-x86_64"    =  Target "Windows" "X86_64" "pe" "" ""
-      named "windows"           =  Target "Windows" "X86_64" "pe" "" ""
-      named "win64"             =  Target "Windows" "X86_64" "pe" "" ""
-      named "pe64"              =  Target "Windows" "X86_64" "pe" "" ""
-      named "arm64-windows"     =  Target "Windows" "Arm64" "pe" "" ""
-      named "windows-arm64"     =  Target "Windows" "Arm64" "pe" "" ""
-      named "aarch64-windows"   =  Target "Windows" "Arm64" "pe" "" ""
-      named "wasm32"            =  Target "Wasi" "Wasm32" "wasm" "" ""
-      named "wasm"              =  Target "Wasi" "Wasm32" "wasm" "" ""
-      named _                   =  Target "" "" "" "" ""
+-- The rows each generator has (06, loops): LLVM every one, on the types of the machine; the encoder
+-- and the WebAssembly writer those of Reals, which have no expansion into words. Every other row
+-- is written as word operations first, by the one expansion of back/lir/expansion.
+fn :: scalar rows Generator => [ScalarRow]
+      scalar rows g =  g ->
+        | ByLlvm => ((scalar ops) map (o => ScalarRow o OnWords)) :: (real rows)
+        | ByEncoder => real rows
+        | ByWasm => real rows
 
--- The names the error of an unknown target lists: one for each description.
-fn :: known names => String
-      known names =  "x86_64-linux, x86_64-elf, arm64-linux, x86_64-macos, arm64-macos, x86_64-windows, arm64-windows, wasm32"
+fn :: real rows => [ScalarRow]
+      real rows =  (real ops) map (o => ScalarRow o OnReals)
 
--- The target of the LLVM path: the only one it builds (an ELF executable of x86-64 Linux).
-fn :: llvm path target => RTarget
-      llvm path target =  named "x86_64-linux"
+-- The x86-64 versions, numbered as the levels of x86-64 (`RIDGUN_CPU` names them so): plain (2),
+-- AVX2 (3), AVX-512 (4), with BMI2, FMA and PCLMULQDQ, which every processor of the last two has.
+fn :: x86 versions => [CpuVersion]
+      x86 versions =  [CpuVersion 2 "", CpuVersion 3 "+avx,+avx2,+bmi,+bmi2,+fma,+popcnt,+sse4.2,+pclmul", CpuVersion 4 "+avx,+avx2,+bmi,+bmi2,+fma,+popcnt,+sse4.2,+pclmul,+avx512f,+avx512bw,+avx512dq,+avx512vl"]
 
--- A macOS image carries a code signature with the SHA-256 of each page of the file. The
--- compiler has no SHA-256 (FR-COMP-034 AC-5), so the signature it can write does not match the
--- pages: the build stops and says so (ADR-0032 rule 7, backend-inventory row 27).
-fn :: needs page hashes RTarget => Bool
-      needs page hashes tg =  (format tg) == "macho"
+fn :: linux x86 layout => String
+      linux x86 layout =  "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 
--- The address of the first byte of the text of every image the compiler writes (0x401000):
--- the jump table of the runtime starts there (`rt table vaddr`), and the program's code
--- after the runtime.
-fn :: image text vaddr => Int
-      image text vaddr =  4198400
+-- Linux on x86-64: by LLVM, and by the encoder where a tool of LLVM is not there.
+fn :: linux x86 => RTarget
+      linux x86 =  RTarget "x86_64-linux" "x86_64-unknown-linux-gnu" (linux x86 layout) [ByLlvm, ByEncoder] [] (x86 versions)
+
+-- Linux on x86-64 by the encoder alone (`--target x86_64-elf`, FR-COMP-043 AC-4).
+fn :: linux x86 encoder => RTarget
+      linux x86 encoder =  RTarget "x86_64-elf" "x86_64-unknown-linux-gnu" (linux x86 layout) [ByEncoder] [] []
+
+-- WebAssembly with WASI preview 1 (FR-COMP-026): WASI has no sockets, so `net …` is refused
+-- (point 7, AC5); what else it lacks stops the program when it is called, in the runtime.
+fn :: wasm wasi => RTarget
+      wasm wasi =  RTarget "wasm32" "wasm32-unknown-unknown" "e-m:e-p:32:32-p10:8:8-p20:8:8-i64:64-n32:64-S128-ni:1:10:20" [ByWasm] [Lack ["net_connect", "net_listen", "net_accept", "net_send", "net_recv_into", "net_recv", "net_shutdown", "net_option", "net_local_port", "net_peer_ip", "net_resolve"] "WASI preview 1 has no sockets"] []
+
+-- A target as the command line names it: the name it is shown by, its other names, and its row, or
+-- none for a target not completed yet ("not supported yet"). One table: the rows a name stands for
+-- and the names a refusal lists are read from it.
+type TargetName = TargetName String [String] (Maybe RTarget)
+
+fn :: names table => [TargetName]
+      names table =  [TargetName "x86_64-linux" ["x86_64", "linux"] (Some (linux x86)), TargetName "x86_64-elf" ["x86_64-linux-pure"] (Some (linux x86 encoder)), TargetName "wasm32" ["wasm"] (Some (wasm wasi)), TargetName "arm64-linux" ["arm64", "aarch64", "aarch64-linux"] Nothing, TargetName "x86_64-macos" ["macos-x86_64", "macos", "darwin"] Nothing, TargetName "arm64-macos" ["macos-arm64", "aarch64-macos", "apple-silicon"] Nothing, TargetName "x86_64-windows" ["windows-x86_64", "windows", "win64", "pe64"] Nothing, TargetName "arm64-windows" ["windows-arm64", "aarch64-windows"] Nothing]
+
+-- The targets a name stands for: one, or none.
+fn :: named by String => [TargetName]
+      named by w =  names table filter (t => answers to t w)
+
+fn :: answers to TargetName String => Bool
+      answers to (TargetName n others _) w =  n == w or list contains others w
+
+fn :: name row TargetName => Maybe RTarget
+      name row (TargetName _ _ row) =  row
+
+fn :: shown name TargetName => String
+      shown name (TargetName n _ _) =  n
+
+-- The row a name stands for.
+fn :: row named String => Maybe RTarget
+      row named w =  (named by w) ->
+        | (t:_) => name row t
+        | [] => Nothing
+
+-- What the build says of a name no row stands for: a target not completed yet, or no target.
+fn :: refusal String => String
+      refusal w =  ((named by w) map (t => name row t)) ->
+        | (Nothing:_) => "[ridgunc build] Error: the target '" + w + "' is not supported yet. Targets: " + (built names)
+        | otherwise => "[ridgunc build] Error: unknown target '" + w + "'. Targets: " + (built names)
+
+-- The names of the targets built, as a refusal lists them.
+fn :: built names => String
+      built names =  str join ((names table filter (t => name row t != Nothing)) map (t => shown name t)) ", "
+
+-- Whether a lack names an entry.
+fn :: lacks entry Lack String => Bool
+      lacks entry (Lack names _) e =  list contains names e
+
+-- Why a target lacks what a lack names.
+fn :: lack reason Lack => String
+      lack reason (Lack _ why) =  why

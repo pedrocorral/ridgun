@@ -1,0 +1,26 @@
+-- @tests TS-COMP-009
+-- aspect: result, neighbours
+-- needs-threads
+-- case: `ask` after two sends to an agent with a state runs its step after theirs, on the state they left, and gives its own reply; the replies of the sends still wait, in their order, for `receive from`, and `agent state` gives the state after the three (FINDINGS E379)
+-- source: FR-COMP-009 points 2, 3 and 7
+-- expect-output:
+--   7
+--   1 3
+--   7
+
+fn :: add Int Int => Int Int
+      add total i =
+        sys sleep ms 50
+        (total + i, total + i)
+
+fn :: main => ()
+      main =
+        ag = agent add 0
+        send 1 to ag
+        send 2 to ag
+        echo (ask 4 to ag)
+        a = receive from ag
+        b = receive from ag
+        echo a b
+        echo (agent state ag)
+        stop ag

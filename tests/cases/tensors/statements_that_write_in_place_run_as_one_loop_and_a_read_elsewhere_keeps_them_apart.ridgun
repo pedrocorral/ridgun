@@ -1,0 +1,59 @@
+-- @tests TS-COMP-031
+-- aspect: result, neighbours
+-- case: consecutive statements that write tensors where they lie (`a_i = a_i + b_i`, then `d_i = (d_i xor a_i) rotl 16`, ...) are one loop, and each reads the elements the ones before wrote: the quarter round of RFC 8439 2.1.1 written in place gives what the four new tensors give; a statement that reads a tensor written before at another place runs after it, as written
+-- source: FR-COMP-031 points 6 and 16
+-- expect-output:
+--   a 3928658676 957979861
+--   b 3407673550 4071174186
+--   c 1166100270 4050489954
+--   d 1484899515 3194185088
+--   read at another place 6 9 / 9 6
+
+fn :: quarter in place Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] => ()
+      quarter in place a b c d =
+        a_i = a_i + b_i
+        d_i = (d_i xor a_i) rotl 16
+        c_i = c_i + d_i
+        b_i = (b_i xor c_i) rotl 12
+        a_i = a_i + b_i
+        d_i = (d_i xor a_i) rotl 8
+        c_i = c_i + d_i
+        b_i = (b_i xor c_i) rotl 7
+
+fn :: crossed Tensor[U64 * n] Tensor[U64 * n] Tensor[U64 * n] => ()
+      crossed a b p =
+        a_i = a_i + b_i
+        b_i = a_(p_i)
+
+fn :: pair U32 U32 => Tensor[U32 * 2]
+      pair x y =
+        t = Tensor[U32 * 2]
+        t_(0) = x
+        t_(1) = y
+        t
+
+fn :: show Tensor[U32 * n] => String
+      show t =  "{t_(0)} {t_(1)}"
+
+fn :: main => ()
+      main =
+        a = pair 286331153 1634760805
+        b = pair 16909060 857760878
+        c = pair 2609737539 2036477234
+        d = pair 19088743 1797285236
+        quarter in place a b c d
+        echo "a" (show a)
+        echo "b" (show b)
+        echo "c" (show c)
+        echo "d" (show d)
+        x = Tensor[U64 * 2]
+        x_(0) = 5
+        x_(1) = 7
+        y = Tensor[U64 * 2]
+        y_(0) = 1
+        y_(1) = 2
+        p = Tensor[U64 * 2]
+        p_(0) = 1
+        p_(1) = 0
+        crossed x y p
+        echo "read at another place" "{x_(0)} {x_(1)} / {y_(0)} {y_(1)}"

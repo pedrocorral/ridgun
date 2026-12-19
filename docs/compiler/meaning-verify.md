@@ -24,13 +24,15 @@ The verifier of N (04, end of stage 4): every local bound before each use on eve
 | `leave` | 107 | The walk after a part of the body goes on with the locals it had before it: what a part binds reaches that part only. |  |
 | `check node` | 110 | One node: counted, then its kind. |  |
 | `check kind` | 113 | Each kind of N: what it uses, what it binds and for which part. | Names every kind. |
-| `check nodes` | 139 | Each node of a list, in order. |  |
-| `check arms` | 144 | Each arm binds its patterns for its condition and its result only. |  |
-| `check cond` | 148 | The condition of an arm, when it has one. |  |
-| `bind par pats` | 154 | The patterns of every `||` line bound: the lines are joined by their data, not their order. |  |
-| `check bind values` | 158 | The value of each `||` line, with the locals of every line. |  |
-| `check fields` | 162 | Each field: its symbols, then its value. |  |
-| `bind pats` | 166 | Each pattern bound, in order. |  |
-| `bind pat` | 170 | One pattern: its locals bound, the symbol of a constructor checked. | Names every kind of pattern. |
+| `meanings checked` | 145 | The two meanings of a name are two readings of one place of the source (ASSUMPTIONS A158), and stage 5 keeps one: each is checked from where the walk stands, so a local both bind is bound once, and the walk goes on with the locals either binds. |  |
+| `binder kept` | 151 | — |  |
+| `check nodes` | 154 | Each node of a list, in order. |  |
+| `check arms` | 159 | Each arm binds its patterns for its condition and its result only. |  |
+| `check cond` | 163 | The condition of an arm, when it has one. |  |
+| `bind par pats` | 169 | The patterns of every `||` line bound: the lines are joined by their data, not their order. |  |
+| `check bind values` | 173 | The value of each `||` line, with the locals of every line. |  |
+| `check fields` | 177 | Each field: its symbols, then its value. |  |
+| `bind pats` | 181 | Each pattern bound, in order. |  |
+| `bind pat` | 185 | One pattern: its locals bound, the symbol of a constructor checked. | Names every kind of pattern. |
 
 Tests: src/test/ridgun/test core.ridgun (verify checks, a–l), tests/runtime/run-core.sh (a chain of n lets: no fault, linear).

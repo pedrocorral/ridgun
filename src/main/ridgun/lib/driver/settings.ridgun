@@ -1,0 +1,30 @@
+-- ============================================================
+-- src/main/ridgun/lib/driver/settings.ridgun
+-- What a build is asked from outside the program: the environment and the command line, read
+-- once here and given to the pipeline as a value. No stage reads them (01 S2).
+-- ============================================================
+
+module :: settings
+
+import driver.timing
+import driver.cache
+
+-- The options of a build (a record, 03: a type of more than three parts has named fields):
+-- - keep_ir_at:    RIDGUN_KEEP_IR, a file that gets a copy of the LLVM IR of every part the build
+--                  made, "" for none; it changes nothing that is built (08 principle 3);
+-- - kept_exe_dir:  the folder of the kept executables, "" when the build keeps none (with
+--                  `--timings`, with RIDGUN_KEEP_IR, with RIDGUN_NO_CACHE).
+type BuildOptions = keep_ir_at: String, kept_exe_dir: String
+
+fn :: build options => BuildOptions
+      build options =
+        keep = sys getenv "RIDGUN_KEEP_IR"
+        BuildOptions keep (asked cache dir timings on keep (sys getenv "RIDGUN_NO_CACHE") (exe cache dir (sys getenv "XDG_CACHE_HOME") (sys getenv "HOME")))
+
+-- The folder of the kept executables, or "" when the build asks for none.
+fn :: asked cache dir Bool String String String => String
+      asked cache dir True _ _ _ =  ""
+      asked cache dir False keep no_cache dir =
+        | keep != "" or no_cache != "" => ""
+        | otherwise => dir
+

@@ -14,6 +14,8 @@ What the walk knows of a node is `Visit = Open Int | Done`: a node not in the ma
 | Function | What it does | Cost and notes |
 |---|---|---|
 | `components` | The components of the graph of the nodes 0 to n - 1, whose edges from a node are given by a function; `Nothing` when the walk broke its own rule. In each component the nodes go from the top of the stack down to the node that closed it. | n + e steps, each a search of a map: (n + e) log n. |
+| `settle over` | The least table over the components of a graph (09 §2): the components in the order `components` gives them, callees first; in each, `mark` is given every node until `by` says the table did not grow over the nodes of the component. It ends when `mark` only grows the table and `by` counts what is set for the nodes it is given: the marks of the checks (12), the modes of the parameters (13). `by` reads the nodes of one component only, so the whole costs the size of the graph and not its square. | — |
+| `settled part` | One part marked until its measure does not change. | — |
 | `whole or nothing` | The components when the walk kept its rule, else `Nothing`. | |
 | `in order` | The components found, in the order they were closed; `Nothing` when a position is not there. | |
 | `visit from` | Starts a walk at each node not yet visited, in the order of the numbers. | |
@@ -29,8 +31,8 @@ What the walk knows of a node is `Visit = Open Int | Done`: a node not in the ma
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `closure from` | 115 | The values of the nodes reached from the roots, in the order first reached. | Each node made once, each edge followed once; the keys seen are a level tree: (nodes + edges) × log nodes. |
-| `closure beyond` | 119 | The same walk past nodes made before: their keys are seen, and the numbers go on (the graph of files, once the packages answer what the project does not have). | 1.1.68.62 |
-| `reach from` | 122 | The walk: a node whose key is seen is passed over; else its value is made with the next number and the nodes it leads to go first. | |
+| `closure from` | 132 | The values of the nodes reached from the roots, in the order first reached. | Each node made once, each edge followed once; the keys seen are a level tree: (nodes + edges) × log nodes. |
+| `closure beyond` | 136 | The same walk past nodes made before: their keys are seen, and the numbers go on (the graph of files, once the packages answer what the project does not have). | 1.1.68.62 |
+| `reach from` | 139 | The walk: a node whose key is seen is passed over; else its value is made with the next number and the nodes it leads to go first. |  |
 
 Tests: src/test/ridgun/test files.ridgun (through `load sources`), tests/runtime/run-files.sh (a chain of n files, linear).

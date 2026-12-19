@@ -14,13 +14,13 @@ fn :: assert true Bool String => Int
 -- names `step<n>` for n from `from` to `to`, going by `by` (1 or -1)
 fn :: fill Int Int Int (KeyMap String Int) => KeyMap String Int
       fill from to by t =
-        | from == to => key map put t ("step" + (int to str from)) from
-        | otherwise => fill (from + by) to by (key map put t ("step" + (int to str from)) from)
+        | from == to => text map put t ("step" + (int to str from)) from
+        | otherwise => fill (from + by) to by (text map put t ("step" + (int to str from)) from)
 
 fn :: missing Int (KeyMap String Int) Int => Int
       missing n t acc =
         | n <= 0 => acc
-        | (key map get t ("step" + (int to str n)) 0) == n => missing (n - 1) t acc
+        | (text map get t ("step" + (int to str n)) 0) == n => missing (n - 1) t acc
         | otherwise => missing (n - 1) t (acc + 1)
 
 -- every node says its height and its two sides differ by one at most
@@ -64,17 +64,17 @@ fn :: main => ()
         e7 = assert true (goes down (walk up [])) "a walk gives the names in the order of their texts"
         e8 = assert true ((walk up []) == (walk down [])) "the same names give the same walk, whatever the order they were put in"
         small = fill 1 50 1 MapEmpty
-        more = key map put small "step7" 700
-        kept = key map put first small "step7" 700
-        new = key map put first small "another" 1
-        e9 = assert true ((key map get more "step7" 0) == 700) "put gives the name the new value"
-        e10 = assert true ((key map get small "step7" 0) == 7) "the map kept before a put still has the old value"
-        e11 = assert true ((key map get kept "step7" 0) == 7) "put first keeps the value the name has"
+        more = text map put small "step7" 700
+        kept = text map put first small "step7" 700
+        new = text map put first small "another" 1
+        e9 = assert true ((text map get more "step7" 0) == 700) "put gives the name the new value"
+        e10 = assert true ((text map get small "step7" 0) == 7) "the map kept before a put still has the old value"
+        e11 = assert true ((text map get kept "step7" 0) == 7) "put first keeps the value the name has"
         e12 = assert true (cmm same ptr kept small) "put first of a name the map has gives the same map, no new node"
-        e13 = assert true ((key map get new "another" 0) == 1 and not (key map has small "another")) "put first of a new name adds it, and the map before does not have it"
-        e14 = assert true ((key map get small "step" 9) == 9 and (key map get small "step77" 9) == 9 and (key map get small "" 9) == 9) "a name the map does not have gives the value asked for that case"
-        e15 = assert true (key map has small "step50" and not (key map has small "step51") and not (key map has MapEmpty "x")) "has"
-        e16 = assert true ((found of (key map find small "step9")) and (value of (key map find small "step9") 0) == 9 and not (found of (key map find small "step99")) and (value of (key map find small "step99") 5) == 5) "find says whether the name is there and gives its value"
+        e13 = assert true ((text map get new "another" 0) == 1 and not (text map has small "another")) "put first of a new name adds it, and the map before does not have it"
+        e14 = assert true ((text map get small "step" 9) == 9 and (text map get small "step77" 9) == 9 and (text map get small "" 9) == 9) "a name the map does not have gives the value asked for that case"
+        e15 = assert true (text map has small "step50" and not (text map has small "step51") and not (text map has MapEmpty "x")) "has"
+        e16 = assert true ((found of (text map find small "step9")) and (value of (text map find small "step9") 0) == 9 and not (found of (text map find small "step99")) and (value of (text map find small "step99") 5) == 5) "find says whether the name is there and gives its value"
         errs = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16
         report errs
 

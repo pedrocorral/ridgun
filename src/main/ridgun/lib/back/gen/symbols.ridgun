@@ -1,0 +1,91 @@
+-- ============================================================
+-- src/main/ridgun/lib/back/gen/symbols.ridgun
+-- The one place a name of L becomes a symbol, the calling rule of each name, and the pool as data:
+-- the words of each entry, known when the program is linked. Both generators of stage 10 (LLVM and
+-- the x86-64 encoder) read them, so a program has one set of symbols whatever builds it.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: symbols
+
+import common.id
+import common.compose
+import common.repr
+import middle.lower.mir
+import back.lir.lir
+
+-- A word known when the program is linked: a whole word, or the address of code or data and a
+-- number of bytes after it.
+type LinkWord = WordIs Int | WordAt String Int
+
+-- Data: its name, its words, then its bytes.
+type LinkData = ld_name: String, ld_words: [LinkWord], ld_bytes: String
+
+-- How a function is called (16 R1, R8): a function of the program, reached by its name or as the
+-- second entry of a function value, takes the rule of the program's own calls, where a call in the
+-- last place is a jump with any number of arguments (A143); the start of the program and every entry
+-- of the runtime take the C rule of the system. The runtime calls a function value only through the
+-- entries `rg_apply0` to `rg_apply2` of its PAL, which call by the program's rule.
+type LinkConv = TailConv | CConv
+
+-- The symbol of code or data of L. A name of M is written as a code: a letter for its constructor,
+-- its numbers each closed by a dot, then the names it holds, so two names never give one symbol; no
+-- symbol of the runtime holds a dot (`entry symbol`). Loop k of a function is its symbol and `w{k}.`
+-- (no code of a name starts with `w`).
+fn :: symbol of link LinkName => String
+      symbol of link l =  l ->
+        | FnLink m => "rg_p_" + (mname code m)
+        | ClosureLink m => "rg_v_" + (mname code m)
+        | LoopIn g k => (symbol of link g) + "w{k}."
+        | PoolLink k => "rg_pool.{k}"
+        | Unlaid _ => "rg_unlaid"
+
+fn :: mname code MName => String
+      mname code m =  m ->
+        | OfSym s => "o{sym number s}."
+        | LambdaIn s n => "l{sym number s}.{n}."
+        | PackedIn s n => "p{sym number s}.{n}."
+        | IdemCode s => "c{sym number s}."
+        | VariantOf s k => "v{sym number s}.{k}."
+        | ForFunction g j h n => "f{j}.{n}." + (mname code g) + (mname code h)
+        | RoundOf g => "r" + (mname code g)
+
+-- The bytes after the start of the data where the value lies: a block of the pool lies after its
+-- count of holders. A word layout could not lay reaches no back end (the verifier of L refuses it);
+-- its symbol names nothing, so a link given it refuses the program.
+fn :: link offset LinkName => Int
+      link offset l =  l ->
+        | FnLink _ => 0
+        | ClosureLink _ => 0
+        | LoopIn _ _ => 0
+        | PoolLink _ => word bytes
+        | Unlaid _ => 0
+
+fn :: link conv LinkName => LinkConv
+      link conv l =  l ->
+        | FnLink _ => TailConv
+        | ClosureLink _ => value conv
+        | LoopIn _ _ => TailConv
+        | PoolLink _ => CConv
+        | Unlaid _ => CConv
+
+-- The rule the code of every function value is called by: the program's own.
+fn :: value conv => LinkConv
+      value conv =  TailConv
+
+-- ── The pool ──
+
+-- An entry of the pool as data: its count of holders (never let go), then its block.
+fn :: pool item data (Int, PoolItem) => LinkData
+      pool item data (k, p) =
+        held = WordIs immortal bit
+        name = symbol of link (PoolLink k)
+        p ->
+          | PoolText s => LinkData name [held, WordIs text heap tag, WordIs (str len s)] s
+          | PoolReal r => LinkData name [held, WordIs real mark, WordIs (real to bits (str to real r)), WordIs 0] ""
+          | PoolNumber n => LinkData name [held, WordIs boxed int mark, WordIs n, WordIs 0] ""
+          | PoolCtor h j => LinkData name [held, WordIs h, WordAt (symbol of link (PoolLink j)) (link offset (PoolLink j))] ""
+
+-- The data of the pool.
+fn :: pool data Words => [LinkData]
+      pool data ws =  (with places (words_pool ws)) map (kp => pool item data kp)

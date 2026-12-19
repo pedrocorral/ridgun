@@ -1,0 +1,28 @@
+-- ============================================================
+-- src/main/ridgun/lib/back/out/elf.ridgun
+-- Stage 11, the writer of ELF (07): an image to the bytes of an executable file of Linux on x86-64,
+-- its header, one header of a segment, the image. It knows the format of the file and nothing else:
+-- it imports no encoder, and no address is computed here.
+-- @implements FR-COMP-043, FR-COMP-047
+-- ============================================================
+
+module :: elf
+
+import common.compose
+import back.out.object
+import back.out.link
+
+-- The bytes the headers take: the header of the file and the header of its one segment.
+fn :: file head bytes => Int
+      file head bytes =  64 + 56
+
+-- The file of an image: loaded whole at its address, as one segment that may be read, written and
+-- run (flags 7), its pages of 4096 bytes.
+fn :: executable bytes Image => [Int]
+      executable bytes img =
+        size = (img_head img) + (list len (img_bytes img))
+        ident = [0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        header = ident :: (little bytes 2 2) :: (little bytes 62 2) :: (little bytes 1 4) :: (little bytes (img_entry img) 8) :: (little bytes 64 8) :: (little bytes 0 8) :: (little bytes 0 4) :: (little bytes 64 2) :: (little bytes 56 2) :: (little bytes 1 2) :: (little bytes 64 2) :: (little bytes 0 2) :: (little bytes 0 2)
+        segment = (little bytes 1 4) :: (little bytes 7 4) :: (little bytes 0 8) :: (little bytes (img_load img) 8) :: (little bytes (img_load img) 8) :: (little bytes size 8) :: (little bytes (img_memory img) 8) :: (little bytes 4096 8)
+        pad = (int range (file head bytes) (img_head img) []) map (_ => 0)
+        header :: segment :: pad :: (img_bytes img)

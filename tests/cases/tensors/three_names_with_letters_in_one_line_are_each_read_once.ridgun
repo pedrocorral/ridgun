@@ -1,0 +1,17 @@
+-- @tests TS-COMP-031
+-- aspect: result, speed, neighbours
+-- case: three names with letters whose values stage 4 does not know yet (two tensors, one Int) read in one line with a lambda: the line is read once, each read of such a name is the node of its two meanings, and stage 5 keeps the one its type says; the lambda is bound once; reading the whole line again for each name would read it eight times
+-- source: FR-COMP-031 point 16; FR-COMP-010 point 2; ASSUMPTIONS A158
+-- expect-output:
+--   21 21 5 [5, 6]
+-- max-ms: 10000
+
+fn :: made => Tensor[Int * 2 * 3]
+      made =  Tensor [[1, 2, 3], [4, 5, 6]]
+
+fn :: main => ()
+      main =
+        b_ji = made
+        c_ji = made
+        n_ab = 4
+        echo (tensor sum b_ji) (tensor sum c_ji) (n_ab + 1) ([1, 2] map (x => x + n_ab))

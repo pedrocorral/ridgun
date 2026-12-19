@@ -1,0 +1,20 @@
+-- @tests TS-COMP-011
+-- aspect: result, errors, neighbours
+-- case: one function makes two records again from one record with `with`, each keeping the other fields: both build and keep the right parts; neighbour: a pattern read of the same record in the same function
+-- source: docs/compiler/FINDINGS.md E396
+-- expect-output:
+--   a 2 c
+--   a b 3
+--   a
+
+type Three = th_x: String, th_y: String, th_z: String
+
+fn :: twice Three => [String]
+      twice t =
+        one = t with th_y = "2"
+        two = t with th_z = "3"
+        (Three x _ _) = t
+        ["{th_x one} {th_y one} {th_z one}", "{th_x two} {th_y two} {th_z two}", x]
+
+fn :: main => ()
+      main =  (twice (Three "a" "b" "c")) map (l => echo l) -> ()

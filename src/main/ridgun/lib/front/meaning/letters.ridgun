@@ -1,0 +1,184 @@
+-- ============================================================
+-- src/main/ridgun/lib/front/meaning/letters.ridgun
+-- A leaf of stage 4, the reader of names: Names with letters (FR-COMP-010 point 2, FR-COMP-031
+-- point 16; ASSUMPTIONS A158): which locals have letters, how a subscript is spelled, the letters a
+-- subscript names and the axes they give. Each function decides or says a fault from what it reads;
+-- front/meaning/compose joins them.
+-- @implements FR-COMP-014
+-- ============================================================
+
+module :: letters
+
+import common.id
+import common.span
+import common.map
+import common.diag
+import common.compose
+import common.builtins
+import front.read.surface
+import front.read.lexer
+import front.meaning.symbols
+import front.meaning.declare
+import front.meaning.template
+import front.meaning.scope
+import front.meaning.sigs
+import front.meaning.types
+import front.meaning.core
+import front.meaning.locals
+import front.meaning.reader
+import front.meaning.reading
+
+fn :: lettered local (Local, Lettering) => Local
+      lettered local (l, _) =  l
+
+fn :: lettering of (Local, Lettering) => Lettering
+      lettering of (_, lg) =  lg
+
+-- The locals the words of a node read that a left side with letters bound and that have their two
+-- meanings still (FR-COMP-031 point 16; ASSUMPTIONS A158), each once, in the order they come.
+fn :: lettered met SExpr Env => [(Local, Lettering)]
+      lettered met e env =
+        | any unsettled (env_locals env) => fold tree e [] (found q => spelling met found q env)
+        | otherwise => []
+
+fn :: spelling met [(Local, Lettering)] SExpr Env => [(Local, Lettering)]
+      spelling met found q env =  (spelled local q env) ->
+        | Some p and not (list contains found p) => found :: [p]
+        | otherwise => found
+
+fn :: spelled local SExpr Env => Maybe (Local, Lettering)
+      spelled local q env =  (q) ->
+        | SExpr _ (SWord w) => unsettled (env_locals env) w
+        | SExpr _ (SName w) => unsettled (env_locals env) w
+        | SExpr _ (SSub t w) => (sub full t w) ->
+          | Some full => unsettled (env_locals env) full
+          | Nothing => Nothing
+        | SExpr _ (SLit _) => Nothing
+        | SExpr _ (SText _) => Nothing
+        | SExpr _ (SMark _) => Nothing
+        | SExpr _ (SRow _) => Nothing
+        | SExpr _ (SParen _) => Nothing
+        | SExpr _ (STuple _) => Nothing
+        | SExpr _ (SList _) => Nothing
+        | SExpr _ (SLambda _ _) => Nothing
+        | SExpr _ (SMask _) => Nothing
+        | SExpr _ (SIndex _ _) => Nothing
+        | SExpr _ (SBlock _) => Nothing
+        | SExpr _ (SArms _) => Nothing
+        | SExpr _ (SPar _) => Nothing
+        | SExpr _ (SBind _ _) => Nothing
+        | SExpr _ (SWith _ _) => Nothing
+        | SExpr _ (SQuota _ _) => Nothing
+        | SExpr _ (SRange _ _ _) => Nothing
+        | SExpr _ (SArg _ _) => Nothing
+        | SExpr _ (SWrittenType _) => Nothing
+        | SExpr _ (SFilled _ _) => Nothing
+        | SExpr _ (SAgent _ _ _) => Nothing
+        | SExpr _ (SError _) => Nothing
+
+fn :: unread binding Span => Diag
+      unread binding at =  error at ErrSyntax at "" "the last line of a block gives its value: this line binds a name that no line after it reads"
+
+-- A left side with letters after its last `_` that binds a name (`b_ji = e`, `e -> b_ji`), not one
+-- that writes a tensor in scope (its word before the `_` a local, and its value reads elements) nor
+-- sets a local bound with `mut`: the word before the `_`, the whole
+-- spelling and the codes of the letters. Whether it makes a tensor or names a value is the type's
+-- (FR-COMP-031 point 16).
+fn :: lettered left SExpr SExpr Locals => Maybe (String, String, [Int])
+      lettered left (SExpr _ (SSub t (SubLetters ls))) p locals =  (sub head t) ->
+        | Some h => (sub full t (SubLetters ls)) ->
+          | Some full => (assign form p locals) ->
+            | Fresh and lone spelled p == Some full => Some (h, full, ls fold (acc l => acc :: (letter codes l)) [])
+            | Rebound _ and lone spelled p == Some full => Some (h, full, ls fold (acc l => acc :: (letter codes l)) [])
+            | ElementWrite _ and not (has local locals h) => Some (h, full, ls fold (acc l => acc :: (letter codes l)) [])
+            | Fresh => Nothing
+            | NewMutable _ _ => Nothing
+            | Reassign _ => Nothing
+            | Rebound _ => Nothing
+            | FieldWrite _ _ _ => Nothing
+            | ElementWrite _ => Nothing
+            | MutableSubscript _ => Nothing
+          | Nothing => Nothing
+        | Nothing => Nothing
+      lettered left _ _ _ =  Nothing
+
+fn :: letter codes String => [Int]
+      letter codes l =  (letter number l) ->
+        | Some k => [k]
+        | Nothing => []
+
+fn :: named tensor NPat Bound => Out Bound
+      named tensor p (Bound (NPat _ (PBind l)) b) =  plain (Bound (NPat (np_at p) (PAs l p)) b)
+      named tensor p (Bound (NPat _ PWild) b) =  plain (Bound p b)
+      named tensor p (Bound q b) =  faults [error at ErrSyntax (np_at q) "" "a shape pattern is followed by the name of its tensor or `_`"] (Bound p b)
+
+fn :: mutable written SExpr => Diag
+      mutable written e =  error at ErrSyntax (sx_at e) "" "'{sub spelling e} = ...' writes the elements of the tensor '{sub tensor word e}': `mut` binds a name, and a left side with an index writes the content of a tensor (FR-COMP-031 point 16)"
+
+-- A subscript as written, and the word of its tensor.
+fn :: sub spelling SExpr => String
+      sub spelling (SExpr _ (SSub t (SubLetters ls))) =  (sub tensor word (SExpr (sx_at t) (SSub t (SubLetters ls)))) + "_" + (str join ls "")
+      sub spelling e =  (sub tensor word e) + "_( )"
+
+fn :: sub tensor word SExpr => String
+      sub tensor word (SExpr _ (SSub t _)) =  (sub head t) ->
+        | Some h => h
+        | Nothing => "?"
+      sub tensor word (SExpr _ (SIndex t _)) =  (sub head t) ->
+        | Some h => h
+        | Nothing => "?"
+      sub tensor word _ =  "?"
+
+-- The spelling of a subscript of letters that the scope reads as a name; a group of places is
+-- always a subscript.
+fn :: sub as name SExpr SubWritten Env => Maybe String
+      sub as name t w env =  (sub full t w, sub head t) ->
+        | (Some full, Some h) => named subscript full h env
+        | otherwise => Nothing
+
+fn :: in scope String Env => Bool
+      in scope w env =  (has local (env_locals env) w) or (names a word (env_trie env) w)
+
+fn :: named subscript String String Env => Maybe String
+      named subscript full h env =
+        | (in scope full env) or not (tensor in scope h env) => Some full
+        | otherwise => Nothing
+
+-- A tensor of the scope by its word (FR-COMP-031 point 16, "a tensor in scope"): a local, or a name
+-- that is that word alone; a name of more words that begins with it (`first word _`) is none.
+fn :: tensor in scope String Env => Bool
+      tensor in scope w env =  (has local (env_locals env) w) or (names alone (env_trie env) [w])
+
+-- A place that is one letter alone: its code.
+fn :: letter alone SExpr => Maybe Int
+      letter alone q =  (lone spelled q) ->
+        | Some w => letter number w
+        | Nothing => Nothing
+
+-- An axis written after `arg`: kept, it is given to the function; a value fixes it, and is said.
+fn :: given axis Span NAxis => Out NAxis
+      given axis w (AxisKept _ g) =  plain (AxisKept (ArgumentAt w) g)
+      given axis w (AxisNamed _ e) =  given axis w (AxisAt e)
+      given axis w (AxisAt e) =  faults [error at ErrSyntax w "" "`arg` stands before a range or the whole dimension, which the function of a map takes: `m_(, arg) map f` (FR-COMP-010 point 3)"] (AxisAt e)
+
+-- The left side of `i=a..b`: one letter of an axis alone; any other is said at it.
+fn :: bound letter SExpr => Out (Maybe Int)
+      bound letter l =  (letter of word (lone spelled l)) ->
+        | Some k => plain (Some k)
+        | Nothing => faults [error at ErrSyntax (sx_at l) "" "the left side of `=` in a place of a subscript is one letter, the letter of its axis: `m_(i=a..b, k)`, `a_(i, j=j)` (FR-COMP-010 point 2)"] Nothing
+
+fn :: letter of word (Maybe String) => Maybe Int
+      letter of word (Some w) =  letter number w
+      letter of word Nothing =  Nothing
+
+fn :: letter axis String Span => Out NAxis
+      letter axis l at =  (letter number l) ->
+        | Some k => plain (AxisKept (RunsAs k) Nothing)
+        | Nothing => faults [ice "reader" at "a letter of a subscript that is no letter of an axis"] (AxisKept GoesAlong Nothing)
+
+-- The axis a letter names: any letter, one byte, its code (the owner, 2026-12-17: "Cualquier letra
+-- se puede usar"); two places with one letter are one axis. Any other word names none.
+fn :: letter number String => Maybe Int
+      letter number w =
+        | (str len w) == 1 and is letter (str char at w 0) => Some (str char at w 0)
+        | otherwise => Nothing

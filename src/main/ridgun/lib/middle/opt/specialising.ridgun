@@ -84,7 +84,7 @@ fn :: row key (Int, [Bool]) => Int
 fn :: slot row MProgram (KeyMap Int [[ParamUse]]) Slots (Int, [Bool]) => [Bool]
       slot row p uses s (k, row) =
         us = key map get uses k []
-        (int range 0 (list len row) []) map (j => list nth or row j False and list every (list nth or us j []) (u => handed ok p s k u))
+        (padded zip row us []) map (ru => first of pair ru and list every (second of pair ru) (u => handed ok p s k u))
 
 fn :: handed ok MProgram Slots Int ParamUse => Bool
       handed ok p s k u =  u ->
@@ -133,17 +133,6 @@ fn :: slots count Slots => Int
 fn :: row of slots (Int, [Bool]) => [Bool]
       row of slots (_, row) =  row
 
--- The symbol a function is written under: a lambda, a variant, the code of an `idem` function and
--- a copy are of the symbol of the function they come from.
-fn :: name sym MName => Sym
-      name sym m =  m ->
-        | OfSym s => s
-        | LambdaIn s _ => s
-        | IdemCode s => s
-        | VariantOf s _ => s
-        | ForFunction g _ _ _ => name sym g
-        | RoundOf g => name sym g
-
 -- For each parameter of function k, how it is read.
 fn :: param uses of MProgram Int => [[ParamUse]]
       param uses of p k =  (fn at p k) ->
@@ -169,15 +158,34 @@ fn :: form uses MBody => [(MPlace, ParamUse)]
         | Switch a _ _ => read else [a]
         | Ret a => read else [a]
         | TailCall (Declared m) xs => handed uses m xs 0
-        | TailCall _ xs => read else xs
+        | TailCall (Through (Var g)) xs => [(g, AppliedHere)] :: (read else xs)
+        | TailCall c xs => read else ((callee atoms c) :: xs)
         | Stop _ => []
 
 fn :: rhs uses MRhs => [(MPlace, ParamUse)]
       rhs uses r =  r ->
-        | ApplyTo (Var g) xs => [(g, AppliedHere)] :: (read else xs)
+        | Call (Through (Var g)) xs => [(g, AppliedHere)] :: (read else xs)
         | Call (Declared m) xs => handed uses m xs 0
         | Closure m xs => handed uses m xs 0
-        | otherwise => read else (rhs atoms r)
+        | Use _ => read else (rhs atoms r)
+        | Call _ _ => read else (rhs atoms r)
+        | Prim _ _ => read else (rhs atoms r)
+        | Make _ _ => read else (rhs atoms r)
+        | MakeTuple _ => read else (rhs atoms r)
+        | MakeList _ => read else (rhs atoms r)
+        | PartOf _ _ _ _ => read else (rhs atoms r)
+        | SetPart _ _ _ => read else (rhs atoms r)
+        | TensorRead _ _ _ => read else (rhs atoms r)
+        | TensorWrite _ _ _ _ => read else (rhs atoms r)
+        | TensorMap _ _ _ _ _ _ => read else (rhs atoms r)
+        | Unlowered _ => read else (rhs atoms r)
+        | TensorMade _ _ _ => read else (rhs atoms r)
+        | Loop _ => read else (rhs atoms r)
+        | AtWidth _ _ => read else (rhs atoms r)
+        | Inc _ => read else (rhs atoms r)
+        | Dec _ => read else (rhs atoms r)
+        | Reuse _ _ _ _ => read else (rhs atoms r)
+        | Unpack _ _ _ _ _ => read else (rhs atoms r)
 
 fn :: handed uses MName [MAtom] Int => [(MPlace, ParamUse)]
       handed uses _ [] _ =  []
@@ -229,7 +237,25 @@ fn :: rhs sent MProgram Slots (KeyMap Int [(MPlace, (MName, [MAtom]))]) MRhs => 
         | Closure m xs => (known slot p s seen m xs 0) ->
           | Some (ask, ys) => SentRhs (Closure (asked name ask) ys) [ask]
           | Nothing => SentRhs r []
-        | otherwise => SentRhs r []
+        | Use _ => SentRhs r []
+        | Call _ _ => SentRhs r []
+        | Prim _ _ => SentRhs r []
+        | Make _ _ => SentRhs r []
+        | MakeTuple _ => SentRhs r []
+        | MakeList _ => SentRhs r []
+        | PartOf _ _ _ _ => SentRhs r []
+        | SetPart _ _ _ => SentRhs r []
+        | TensorRead _ _ _ => SentRhs r []
+        | TensorWrite _ _ _ _ => SentRhs r []
+        | TensorMap _ _ _ _ _ _ => SentRhs r []
+        | Unlowered _ => SentRhs r []
+        | TensorMade _ _ _ => SentRhs r []
+        | Loop _ => SentRhs r []
+        | AtWidth _ _ => SentRhs r []
+        | Inc _ => SentRhs r []
+        | Dec _ => SentRhs r []
+        | Reuse _ _ _ _ => SentRhs r []
+        | Unpack _ _ _ _ _ => SentRhs r []
 
 fn :: closure seen (KeyMap Int [(MPlace, (MName, [MAtom]))]) MPlace MRhs => KeyMap Int [(MPlace, (MName, [MAtom]))]
       closure seen seen q (Closure m xs) =  put at place seen q (m, xs)
@@ -245,12 +271,15 @@ fn :: sent other [Sent] => Maybe MBody
       sent other [] =  Nothing
 
 -- The first argument that gives a slot of m a function value built in view: the copy asked for, and
--- the arguments of the copy (what the value took from around it, in the place of the value).
+-- the arguments of the copy (what the value took from around it, in the place of the value). A
+-- site is sent only to a copy that can be made: the value is a function of the program (a field
+-- read as a function value has none to copy, `copies settled`).
 fn :: known slot MProgram Slots (KeyMap Int [(MPlace, (MName, [MAtom]))]) MName [MAtom] Int => Maybe (CopyAsk, [MAtom])
       known slot p s seen m xs j =  (list nth or xs j NoValue, number of p m) ->
         | (_, _) and j >= list len xs => Nothing
         | (Var x, Some k) and slot open s k j => (found at place seen x) ->
-          | Some (v, taken) => Some (CopyAsk m j v (list len taken), (list take xs j) :: taken :: (list drop xs (j + 1)))
+          | Some (v, taken) and (number of p v) != Nothing => Some (CopyAsk m j v (list len taken), (list take xs j) :: taken :: (list drop xs (j + 1)))
+          | Some _ => known slot p s seen m xs (j + 1)
           | Nothing => known slot p s seen m xs (j + 1)
         | otherwise => known slot p s seen m xs (j + 1)
 
@@ -274,7 +303,7 @@ fn :: copies settled Slots MProgram [CopyAsk] => MProgram
 -- (parameters of their own, under a site no place of g uses), and the slot is that value built again.
 fn :: copy for CopyAsk MFn MFn => MFn
       copy for a g f =
-        z = free site (mfn_body g)
+        z = free site g
         taken = (list take (mfn_params f) (ask_taken a)) map (pt => (Inlined z (place of held pt), type of held pt))
         j = ask_slot a
         slot = list nth or (mfn_params g) j (Unread, WordUnit)

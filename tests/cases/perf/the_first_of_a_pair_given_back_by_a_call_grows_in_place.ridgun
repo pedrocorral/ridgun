@@ -1,0 +1,34 @@
+-- @tests TS-COMP-011
+-- aspect: speed, memory, result
+-- case: a function that walks a list and gives back a pair of the items made and a count, joining the items of each step before the items of the steps after it: 100 000 items end in time and little memory. The pair given back is read first and let go, so its list, of one holder, takes the new item in front in place (stage 9 laid out the statements of a function this way). Up to 1.1.68.x the count was read after the join and the pair held its list through it: each step copied the list
+-- source: docs/compiler/FINDINGS.md E395
+-- expect-output:
+--   100000 100000 3
+-- max-ms: 1500
+-- max-rss-mb: 64
+
+fn :: made [Int] Int => [Int] Int
+      made [] n =  ([], n)
+      made (x:rest) n =
+        after = made rest (n + 1)
+        ([x * 3] :: (first of made after), second of made after)
+
+fn :: first of made ([Int], Int) => [Int]
+      first of made (xs, _) =  xs
+
+fn :: second of made ([Int], Int) => Int
+      second of made (_, k) =  k
+
+fn :: upto Int [Int] => [Int]
+      upto n acc =
+        | n <= 0 => acc
+        | otherwise => upto (n - 1) ([1] :: acc)
+
+fn :: head or [Int] Int => Int
+      head or [] d =  d
+      head or (x:_) _ =  x
+
+fn :: main => ()
+      main =
+        r = made (upto 100000 []) 0
+        echo "{list len (first of made r)} {second of made r} {head or (first of made r) 0}"

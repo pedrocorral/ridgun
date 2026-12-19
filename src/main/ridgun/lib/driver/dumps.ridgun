@@ -19,7 +19,7 @@ import common.diag
 import front.read.compose
 import front.read.dump
 import front.meaning.files
-import front.meaning.modules
+import front.meaning.prelude
 import front.meaning.declare
 import front.meaning.rowsdump
 import front.meaning.template
@@ -33,15 +33,22 @@ import front.meaning.verify
 import front.meaning.dump
 import front.check.typed
 import front.check.compose
+import front.check.declarations
 import front.check.marks
 import back.lir.lir
 import back.lir.compose
+import back.runtime.entries
 import middle.lower.mir
 import middle.lower.compose
 import front.check.matrix
 import middle.opt.callgraph
 import middle.opt.compose
 import middle.opt.rounds
+import common.target
+import back.gen.symbols
+import back.gen.llvm
+import back.gen.x86
+import driver.stages
 
 -- What a dump gives: the files it read, by number from `dumped_from` (each its path and its text,
 -- for the places of the diagnostics), and the text printed with the diagnostics.
@@ -49,7 +56,7 @@ type Dumped = dumped_from: Int, dumped_files: [(String, String)], dumped_out: Ou
 
 -- The stages that have a dump: its number, and the reading and printing of one file.
 fn :: stage dumps => [(String, (RgWorld String String => Dumped))]
-      stage dumps =  [("2", (w path src => surface dump path src)), ("3b", (w path src => rows dump w path src)), ("3c", (w path src => scopes dump w path src)), ("3d", (w path src => signatures dump w path src)), ("4", (w path src => functions dump w path src)), ("5", (w path src => types dump w path src)), ("6", (w path src => checks dump w path src (_ _ _ _ _ => []))), ("6s", (w path src => checks dump w path src (r texts files facts ts => writing checks r texts files facts ts))), ("7", (w path src => lowered dump w path src)), ("8", (w path src => optimised dump w path src)), ("9", (w path src => laid dump w path src))]
+      stage dumps =  [("2", (w path src => surface dump path src)), ("3b", (w path src => rows dump w path src)), ("3c", (w path src => scopes dump w path src)), ("3d", (w path src => signatures dump w path src)), ("4", (w path src => functions dump w path src)), ("5", (w path src => types dump w path src)), ("6", (w path src => checks dump w path src (_ _ _ _ _ => []))), ("6s", (w path src => checks dump w path src (r texts files facts ts => writing checks r texts files facts ts))), ("7", (w path src => lowered dump w path src)), ("8", (w path src => optimised dump w path src)), ("9", (w path src => laid dump w path src)), ("10", (w path src => ir dump w path src)), ("10e", (w path src => encoder dump w path src)), ("entries", (w path src => table dump w path src)), ("repr", (w path src => repr dump w path src))]
 
 -- Stage 2: S of the entry, file 1, each node with its place, then the places of the comments.
 fn :: surface dump String String => Dumped
@@ -61,7 +68,7 @@ fn :: surface dump String String => Dumped
 -- diagnostics of 3a and 3b; the files are those of the graph, the prelude first (file 0).
 fn :: rows dump RgWorld String String => Dumped
       rows dump w path src =
-        got = load sources w (prelude source) path src
+        got = load sources w (embedded text) path src
         r = rows of files (value got)
         Dumped 0 ((value got) map (l => (loaded_path l, loaded_text l))) (faults ((diags got) :: (list reverse (rows_diags r))) (printed rows r))
 
@@ -81,7 +88,7 @@ fn :: dumped stages [(String, (RgWorld String String => Dumped))] => [String]
 -- diagnostics of 3a, 3b and 3c.
 fn :: scopes dump RgWorld String String => Dumped
       scopes dump w path src =
-        got = load sources w (prelude source) path src
+        got = load sources w (embedded text) path src
         r = rows of files (value got)
         s = scopes of (value got) r
         Dumped 0 ((value got) map (l => (loaded_path l, loaded_text l))) (faults ((diags got) :: (list reverse (rows_diags r)) :: (diags s)) (printed scopes r (value s)))
@@ -90,7 +97,7 @@ fn :: scopes dump RgWorld String String => Dumped
 -- diagnostics of 3a to 3d.
 fn :: signatures dump RgWorld String String => Dumped
       signatures dump w path src =
-        got = load sources w (prelude source) path src
+        got = load sources w (embedded text) path src
         r = rows of files (value got)
         s = scopes of (value got) r
         sd = signatures of r (value s) (type templates r)
@@ -101,32 +108,13 @@ fn :: signatures dump RgWorld String String => Dumped
 -- in each function (02: each stage has its verifier).
 fn :: functions dump RgWorld String String => Dumped
       functions dump w path src =
-        got = load sources w (prelude source) path src
+        got = load sources w (embedded text) path src
         r = rows of files (value got)
         s = scopes of (value got) r
         sd = signatures of r (value s) (type templates r)
         fs = read program r (value s) (value sd)
         checked = (value fs) fold (acc f => acc :: (verify n r f)) []
         Dumped 0 ((value got) map (l => (loaded_path l, loaded_text l))) (faults ((diags got) :: (list reverse (rows_diags r)) :: (diags s) :: (diags sd) :: (diags fs) :: checked) (str join ((value fs) map (f => function text r f)) (char from code 10)))
-
--- Stages 1 to 5 of one entry: the files, the rows, the signatures and T, with the diagnostics of
--- 3a to 5 and the faults the verifier of N finds. Every dump from stage 5 on reads it.
-type FrontLine = fl_files: [Loaded], fl_rows: Rows, fl_signed: Signed, fl_fns: [TFn], fl_texts: KeyMap Int String, fl_diags: [Diag]
-
-fn :: front line RgWorld String String => FrontLine
-      front line w path src =
-        got = load sources w (prelude source) path src
-        r = rows of files (value got)
-        s = scopes of (value got) r
-        sd = signatures of r (value s) (type templates r)
-        fs = read program r (value s) (value sd)
-        checked = (value fs) fold (acc f => acc :: (verify n r f)) []
-        ts = type program r (value sd) (value fs)
-        texts = (value got) fold (acc l => key map put acc (file number (loaded_file l)) (loaded_text l)) MapEmpty
-        FrontLine (value got) r (value sd) (value ts) texts ((diags got) :: (list reverse (rows_diags r)) :: (diags s) :: (diags sd) :: (diags fs) :: checked :: (diags ts))
-
-fn :: front sources FrontLine => [(String, String)]
-      front sources tl =  (fl_files tl) map (l => (loaded_path l, loaded_text l))
 
 fn :: front text FrontLine => String
       front text tl =  str join ((fl_fns tl) map (f => printed t (x => row name (fl_rows tl) x) f)) (char from code 10)
@@ -155,10 +143,9 @@ fn :: optimised dump RgWorld String String => Dumped
       optimised dump w path src =
         tl = front line w path src
         said = check program (fl_rows tl) (fl_signed tl) (fl_texts tl) (fl_fns tl)
-        cat = catalog of (fl_rows tl) (fl_signed tl)
-        p = optimise (program of (lower program (fl_rows tl) (fl_signed tl) (fl_fns tl)) (entry roots (fl_rows tl))) (s => ctor parts cat s)
+        p = optimised line tl (value said)
         named = (x => row name (fl_rows tl) x)
-        Dumped 0 (front sources tl) (faults ((fl_diags tl) :: (diags said) :: (optimised faults p named)) (str join (((fns of p) map (u => printed m named u)) :: ((round costs p) map (rc => round line named rc))) (char from code 10)))
+        Dumped 0 (front sources tl) (faults ((fl_diags tl) :: (diags said) :: (optimised faults p named (x => decl place (fl_rows tl) x))) (str join (((fns of p) map (u => printed m named u)) :: ((round costs p) map (rc => round line named rc))) (char from code 10)))
 
 -- Stage 9: L, the words of every function as layout gives them, then the pool, with the faults the
 -- verifiers of M and L find.
@@ -166,16 +153,50 @@ fn :: laid dump RgWorld String String => Dumped
       laid dump w path src =
         tl = front line w path src
         said = check program (fl_rows tl) (fl_signed tl) (fl_texts tl) (fl_fns tl)
-        cat = catalog of (fl_rows tl) (fl_signed tl)
-        p = optimise (program of (lower program (fl_rows tl) (fl_signed tl) (fl_fns tl)) (entry roots (fl_rows tl))) (s => ctor parts cat s)
+        p = optimised line tl (value said)
         named = (x => row name (fl_rows tl) x)
-        ws = laid out (fl_rows tl) (fl_signed tl) cat p
-        Dumped 0 (front sources tl) (faults ((fl_diags tl) :: (diags said) :: (optimised faults p named) :: (laid faults (fl_rows tl) (fl_signed tl) ws named)) (laid text (fl_rows tl) (fl_signed tl) ws named))
+        ws = laid line tl p
+        Dumped 0 (front sources tl) (faults ((fl_diags tl) :: (diags said) :: (optimised faults p named (x => decl place (fl_rows tl) x)) :: (laid faults (fl_rows tl) (fl_signed tl) ws named (x => decl place (fl_rows tl) x))) (laid text (fl_rows tl) (fl_signed tl) ws named))
+
+-- The table of the entries of the runtime, one line for each (the build of the runtime checks that it
+-- exports every symbol).
+fn :: table dump RgWorld String String => Dumped
+      table dump w path src =
+        tl = front line w path src
+        Dumped 0 (front sources tl) (faults (fl_diags tl) (table text (runtime entries (fl_rows tl) (fl_signed tl))))
+
+-- The values file of the runtime: the numbers of `repr` and the constructors of the program.
+fn :: repr dump RgWorld String String => Dumped
+      repr dump w path src =
+        tl = front line w path src
+        Dumped 0 (front sources tl) (faults (fl_diags tl) (values ir (fl_rows tl) (fl_signed tl) (catalog of (fl_rows tl) (fl_signed tl))))
 
 fn :: lowered dump RgWorld String String => Dumped
       lowered dump w path src =
         tl = front line w path src
         said = check program (fl_rows tl) (fl_signed tl) (fl_texts tl) (fl_fns tl)
-        ms = lower program (fl_rows tl) (fl_signed tl) (fl_fns tl)
+        ms = lower program (fl_rows tl) (fl_signed tl) (value said) (fl_fns tl)
         named = (x => row name (fl_rows tl) x)
-        Dumped 0 (front sources tl) (faults ((fl_diags tl) :: (diags said) :: (ms fold (acc u => acc :: (verify m named u)) [])) (str join (ms map (u => printed m named u)) (char from code 10)))
+        Dumped 0 (front sources tl) (faults ((fl_diags tl) :: (diags said) :: (ms fold (acc u => acc :: (m faults "mir" named (x => decl place (fl_rows tl) x) u (verify m u))) [])) (str join (ms map (u => printed m named u)) (char from code 10)))
+
+-- Stage 10 by LLVM: the IR of the whole program as one module, with the start beside `main`.
+fn :: ir dump RgWorld String String => Dumped
+      ir dump w path src =
+        tl = front line w path src
+        said = check program (fl_rows tl) (fl_signed tl) (fl_texts tl) (fl_fns tl)
+        wl = words line tl (value said)
+        Dumped 0 (front sources tl) (faults ((fl_diags tl) :: (diags said) :: (wl_faults wl)) (ir text of wl))
+
+fn :: ir text of WordsLine => String
+      ir text of wl =
+        ws = wl_words wl
+        module text (ll module (wl_entries wl) (linux x86) ws (words_fns ws) (pool data ws) ((maybe list (wl_main wl)) map (m => program start m)))
+
+-- Stage 10 by the encoder: the instructions of each function.
+fn :: encoder dump RgWorld String String => Dumped
+      encoder dump w path src =
+        tl = front line w path src
+        said = check program (fl_rows tl) (fl_signed tl) (fl_texts tl) (fl_fns tl)
+        wl = words line tl (value said)
+        Dumped 0 (front sources tl) (faults ((fl_diags tl) :: (diags said) :: (wl_faults wl)) (native text (wl_entries wl) (wl_words wl)))
+

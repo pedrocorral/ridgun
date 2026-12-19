@@ -1,0 +1,78 @@
+-- @tests TS-COMP-001
+-- aspect: result, errors, neighbours, targets
+-- Stage 7 (middle/lower) by its dump: a source in, M out, with what the verifier of M says.
+--   result:     `tensor from list` is a tensor made at the element kind of the type it gives
+--               (`MadeOfList`): the kind is data of the node, the runtime reads no item for it; the
+--               letters of a product are numbers the build gives (`letters code`), the result
+--               decided by the build when no letters are written for it;
+--   errors:     the verifier of M says nothing of a copy given a function value (E384);
+--   neighbours: a list of texts and a list of Ints make tensors of two kinds;
+--   targets:    M is the same for every target: the kind and the codes are read by both back ends.
+import common.id
+import common.span
+import common.diag
+import common.compose
+import front.meaning.files
+import driver.dumps
+
+fn :: check Bool String => Int
+      check True _ =  0
+      check False what =
+        echo "[FAIL] {what}"
+        1
+
+-- A world of one file, `main.ridgun`, whose text is src.
+fn :: world of String => RgWorld
+      world of src =  rg world (p => text at p src) (d => []) "/t" "/h" Nothing
+
+fn :: text at String String => Maybe String
+      text at p src =
+        | p == "/t/main.ridgun" => Some src
+        | otherwise => Nothing
+
+-- The dump of stage k of src: what its printer writes, with the diagnostics of the stages before.
+fn :: stage of String String => Out String
+      stage of k src =  (printer of k (stage dumps)) ->
+        | Some f => dumped_out (f (world of src) "/t/main.ridgun" src)
+        | Nothing => faults [ice "test" (Span (File 0) 0 0) "no dump of stage {k}"] ""
+
+fn :: lines [String] => String
+      lines xs =  str join xs (char from code 10)
+
+fn :: case text String => String
+      case text name =  read file "tests/cases/{name}.ridgun"
+
+-- An error, a stop of the build or an internal error; a warning is none.
+fn :: grave Diag => Bool
+      grave d =  (diag_severity d) ->
+        | Error _ => True
+        | Breaks => True
+        | Warning => False
+        | Internal _ => True
+
+fn :: said of (Out String) => [String]
+      said of o =  ((diags o) filter (d => grave d)) map (d => diag_text d)
+
+-- Stage k of src says nothing grave.
+fn :: clean String String String => Int
+      clean k src what =  check (said of (stage of k src) == []) "{what}: stage {k} said {str join (said of (stage of k src)) " | "}"
+
+-- Stage k of src prints piece.
+fn :: shows String String String String => Int
+      shows k src piece what =  check (str contains (value (stage of k src)) piece) "{what}: stage {k} does not print '{piece}'"
+
+-- Stage k of src says a grave diagnostic whose text holds piece.
+fn :: refuses String String String String => Int
+      refuses k src piece what =  check (list any (said of (stage of k src)) (t => str contains t piece)) "{what}: stage {k} does not say '{piece}'"
+
+
+fn :: main => ()
+      main =
+        e1 = shows "7" (lines ["fn :: main => ()", "      main =", "        xs = [\"a\", \"b\"]", "        ns = [1, 2, 3]", "        echo (tensor from list xs) (tensor from list ns)"]) "tensor counted of list [" "a tensor of texts made of a list"
+        e2 = shows "7" (lines ["fn :: main => ()", "      main =", "        xs = [\"a\", \"b\"]", "        ns = [1, 2, 3]", "        echo (tensor from list xs) (tensor from list ns)"]) "tensor i64 of list [" "a tensor of Ints made of a list"
+        e3 = shows "7" (lines ["fn :: main => ()", "      main =", "        a = Tensor [[1, 2], [3, 4]]", "        echo (a_ij @ a_kj)"]) "[3 2 2 0 1 2 2 1 2 0 2 " "the letters of a product as numbers"
+        e4 = clean "7" (lines ["fn :: main => ()", "      main =", "        a = Tensor [[1, 2], [3, 4]]", "        echo (a_ij @ a_kj)"]) "a product at letters"
+        e5 = clean "7" (case text "functions/a_copy_for_a_function_value_keeps_what_the_value_took") "a function given function values"
+        fails = e1 + e2 + e3 + e4 + e5
+        | fails == 0 => echo "[PASS] test lowering"
+        | otherwise => echo "[FAIL] test lowering: {fails}"

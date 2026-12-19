@@ -19,7 +19,6 @@ import common.id
 import common.span
 import common.map
 import common.diag
-import common.ast
 import common.compose
 import common.names
 import common.builtins
@@ -230,17 +229,17 @@ fn :: joined from (Joint A, [Joined A]) Int Span => Out (Joint A, [Joined A])
 
 -- Whether an operator after an operand takes it as its left operand at the level `least`.
 fn :: takes left Operator Int => Bool
-      takes left (Operator _ _ l JoinLeft _) least =  l >= least
-      takes left (Operator _ _ l JoinRight _) least =  l >= least
-      takes left (Operator _ _ l JoinNone _) least =  l >= least
-      takes left (Operator _ _ l JoinTyped _) least =  l >= least
-      takes left (Operator _ _ _ JoinPrefix _) _ =  False
-      takes left (Operator _ _ _ JoinPipe _) _ =  False
+      takes left (Operator _ _ l JoinLeft _ _ _) least =  l >= least
+      takes left (Operator _ _ l JoinRight _ _ _) least =  l >= least
+      takes left (Operator _ _ l JoinNone _ _ _) least =  l >= least
+      takes left (Operator _ _ l JoinTyped _ _ _) least =  l >= least
+      takes left (Operator _ _ _ JoinPrefix _ _ _) _ =  False
+      takes left (Operator _ _ _ JoinPipe _ _ _) _ =  False
 
 -- The least level of the operand after an operator: its own when it joins from the right, the
 -- next above it otherwise.
 fn :: right level Operator => Int
-      right level (Operator _ _ l JoinRight _) =  l
+      right level (Operator _ _ l JoinRight _ _ _) =  l
       right level o =  (op_level o) + 1
 
 -- Two operators of one level that join neither way, one after the other (`a < b < c`).
@@ -266,12 +265,12 @@ fn :: whole joined (Joint A, [Joined A]) => Out (Joint A)
 -- An operator left after the whole expression: one written before its operand, after an operand;
 -- the pipe, which `pipe pieces` cuts before the operators are joined.
 fn :: left over Operator Span => Diag
-      left over (Operator w _ _ JoinPrefix _) sp =  error at ErrSyntax sp "" "'{w}' stands after an operand, but it is written before its operand: join the two with an operator, or write parentheses"
-      left over (Operator w _ _ JoinPipe _) sp =  ice "reader" sp "the pipe '{w}' is cut before the operators are joined"
-      left over (Operator w _ _ JoinLeft _) sp =  ice "reader" sp "'{w}' was left by a level under the least"
-      left over (Operator w _ _ JoinRight _) sp =  ice "reader" sp "'{w}' was left by a level under the least"
-      left over (Operator w _ _ JoinNone _) sp =  ice "reader" sp "'{w}' was left by a level under the least"
-      left over (Operator w _ _ JoinTyped _) sp =  ice "reader" sp "'{w}' was left by a level under the least"
+      left over (Operator w _ _ JoinPrefix _ _ _) sp =  error at ErrSyntax sp "" "'{w}' stands after an operand, but it is written before its operand: join the two with an operator, or write parentheses"
+      left over (Operator w _ _ JoinPipe _ _ _) sp =  ice "reader" sp "the pipe '{w}' is cut before the operators are joined"
+      left over (Operator w _ _ JoinLeft _ _ _) sp =  ice "reader" sp "'{w}' was left by a level under the least"
+      left over (Operator w _ _ JoinRight _ _ _) sp =  ice "reader" sp "'{w}' was left by a level under the least"
+      left over (Operator w _ _ JoinNone _ _ _) sp =  ice "reader" sp "'{w}' was left by a level under the least"
+      left over (Operator w _ _ JoinTyped _ _ _) sp =  ice "reader" sp "'{w}' was left by a level under the least"
 
 -- The empty place at the end of a row.
 fn :: end of row Span => Span
@@ -314,7 +313,8 @@ fn :: closed of [SExpr] Locals [String] Bool => Maybe Item
       closed of [] _ _ False =  Nothing
       closed of (x:xs) ls ws own =  (word item x ls) ->
         | Some (Bare w local) => closed of xs ls ([w] :: ws) (own or (not local))
-        | otherwise => Nothing
+        | Some _ => Nothing
+        | Nothing => Nothing
 
 -- A word as a word of a name. A word with dots is no word of a template: it is a name written
 -- whole with the path of its module or of its type (`dotted pieces`), a value of its own.
@@ -449,7 +449,8 @@ fn :: fills as written [Item] [Fill] => [Fill]
 fn :: fill as written [Item] Fill => Fill
       fill as written items (FillItem i) =  (list nth or items i Value) ->
         | Bare w l => FillItem (first bare items w l 0)
-        | otherwise => FillItem i
+        | Closed _ => FillItem i
+        | Value => FillItem i
       fill as written _ f =  f
 
 -- The place of the first item that is the bare word w.
@@ -538,6 +539,7 @@ fn :: callee of placed [Placed] Operator Span => Out Callee
 -- name of the scope takes a value written before it (a template that begins with a hole and that
 -- word, by `takes subject`: a function, an operator, a field); anything else is a call the value
 -- enters. Whether the call would be whole, and whether the word is written again, do not count.
+-- The word bound is the item as written, so `e -> b_ji` is `b_ji = e` (FR-COMP-010 point 2).
 fn :: pipe form [RowPiece] Locals Trie => PipeForm
       pipe form ((Run (e:[])):[]) ls t =  one after pipe (unwrapped e) ls t
       pipe form _ _ _ =  Into
@@ -546,7 +548,7 @@ fn :: one after pipe SExpr Locals Trie => PipeForm
       one after pipe e ls t =  (arms written e, unit written e, word item (named whole e) ls) ->
         | (Some arms, _, _) => Alternatives arms
         | (_, True, _) => Drop
-        | (_, _, Some (Bare w local)) => word after pipe (named whole e) w local t
+        | (_, _, Some (Bare w local)) => word after pipe e w local t
         | otherwise => Into
 
 fn :: word after pipe SExpr String Bool Trie => PipeForm
@@ -679,7 +681,8 @@ fn :: assign form SExpr Locals => Assign
 fn :: mutable sub SExpr => Maybe SExpr
       mutable sub p =  (row items p) ->
         | Some (m:(x:[])) and is mutable word m => index written (unwrapped x)
-        | otherwise => Nothing
+        | Some _ => Nothing
+        | Nothing => Nothing
 
 fn :: is mutable word SExpr => Bool
       is mutable word m =  (word spelled m) ->
@@ -697,7 +700,8 @@ fn :: assign of word String Locals => Assign
       assign of word w ls =  (find local ls w) ->
         | Some l and is mutable ls l => Reassign l
         | Some l and bound here ls l => Rebound w
-        | otherwise => Fresh
+        | Some _ => Fresh
+        | Nothing => Fresh
 
 fn :: field write of (Maybe Local) String Span => Assign
       field write of (Some l) f at =  FieldWrite l f at
@@ -706,7 +710,8 @@ fn :: field write of (Maybe Local) String Span => Assign
 fn :: mutable named SExpr => Maybe (String, Span)
       mutable named p =  (row items p) ->
         | Some (m:(x:[])) => mutable pair m x
-        | otherwise => Nothing
+        | Some _ => Nothing
+        | Nothing => Nothing
 
 fn :: mutable pair SExpr SExpr => Maybe (String, Span)
       mutable pair m x =  (word spelled m, word spelled x) ->
@@ -717,7 +722,8 @@ fn :: mutable pair SExpr SExpr => Maybe (String, Span)
 fn :: lone spelled SExpr => Maybe String
       lone spelled p =  (word spelled (unwrapped p)) ->
         | Some w and not (has dot w) => Some w
-        | otherwise => Nothing
+        | Some _ => Nothing
+        | Nothing => Nothing
 
 -- ── Statement form ────────────────────────────────────────────
 
@@ -853,7 +859,8 @@ fn :: head from [Slot] [SExpr] (KeyMap Int String) String Span [SExpr] => Out [S
       head from (Pack:ss) (e:es) marks t at acc =  hole taken ss (e:es) marks t at acc
       head from ((Word w):ss) (e:es) marks t at acc =  (word of item (named whole e) marks) ->
         | Some x and x == w => head from ss es marks t at acc
-        | otherwise => faults [error at ErrSyntax (sx_at e) "" "the template '{t}' has the word '{w}' here: a clause writes the words of its template in their places"] (list reverse acc)
+        | Some _ => faults [error at ErrSyntax (sx_at e) "" "the template '{t}' has the word '{w}' here: a clause writes the words of its template in their places"] (list reverse acc)
+        | Nothing => faults [error at ErrSyntax (sx_at e) "" "the template '{t}' has the word '{w}' here: a clause writes the words of its template in their places"] (list reverse acc)
 
 -- A word alone in parentheses where the parameters of a clause stand, and no word of the template
 -- after them: its one pattern binds them all as one sequence (docs/lang/spec.md, seq binding
@@ -861,11 +868,6 @@ fn :: head from [Slot] [SExpr] (KeyMap Int String) String Span [SExpr] => Out [S
 fn :: holes only [Slot] => Bool
       holes only ss =  list len (ss filter (s => not (slot is hole s))) == 0
 
-fn :: slot is hole Slot => Bool
-      slot is hole Hole =  True
-      slot is hole Rest =  True
-      slot is hole Pack =  True
-      slot is hole (Word _) =  False
 
 fn :: binds the sequence SExpr => Bool
       binds the sequence (SExpr _ (SParen e)) =  lone word e
@@ -881,7 +883,8 @@ fn :: lone word SExpr => Bool
 fn :: hole taken [Slot] [SExpr] (KeyMap Int String) String Span [SExpr] => Out [SExpr]
       hole taken ss ((SExpr sp (SMark k)):es) marks t at acc =  (signed item k sp es marks) ->
         | Some (n:rest) => head from ss rest marks t at ([n] :: acc)
-        | otherwise => head from ss es marks t at ([SExpr sp (SMark k)] :: acc)
+        | Some _ => head from ss es marks t at ([SExpr sp (SMark k)] :: acc)
+        | Nothing => head from ss es marks t at ([SExpr sp (SMark k)] :: acc)
       hole taken ss (e:es) marks t at acc =  head from ss es marks t at ([e] :: acc)
       hole taken ss [] marks t at acc =  head from ([Hole] :: ss) [] marks t at acc
 
@@ -925,8 +928,8 @@ fn :: word pattern Binding String Span => Out Bound
 
 fn :: bound word Binding String Span => Out Bound
       bound word b w at =
-        | key map has (binding_here b) w => faults [error at ErrSyntax at "" "'{w}' is bound twice by these patterns: each word of a pattern names a part of its own"] (Bound (NPat at PError) b)
-        | otherwise => plain (Bound (NPat at (PBind (Local (span_from at)))) (Binding (bind local (binding_locals b) w (span_from at)) (key map put (binding_here b) w True) (binding_place b)))
+        | text map has (binding_here b) w => faults [error at ErrSyntax at "" "'{w}' is bound twice by these patterns: each word of a pattern names a part of its own"] (Bound (NPat at PError) b)
+        | otherwise => plain (Bound (NPat at (PBind (Local (span_from at)))) (Binding (bind local (binding_locals b) w (span_from at)) (text map put (binding_here b) w True) (binding_place b)))
 
 -- A literal of S where a pattern stands: the pattern of that value.
 fn :: literal pattern Span SLiteral => Out NPat

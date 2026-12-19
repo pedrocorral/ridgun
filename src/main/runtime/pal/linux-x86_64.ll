@@ -7,11 +7,12 @@
 ;
 ; The program starts at `_start` (module assembly below): it keeps the
 ; initial stack pointer (for the arguments and the environment), maps the
-; first heap chunk and calls `__rg_rt_start` with the four function addresses
-; of the program, read from the symbol `__rg_page0` (main, spawn, call2,
-; binop) that the image defines: the LLVM back end as a global, the image of
-; the pure x86-64 encoder in its linker script (ADR-0032 rule 2; up to 1.1.31
-; this read the fixed address 0x400080).
+; first heap chunk, sets up the runtime on it (`rg_runtime_init`) and calls
+; `i64 rg_program_main()`, the function every program defines (07): C
+; convention, no operand. When it returns the program exits with status 0; a
+; program that exits by itself (`sys exit`) never returns here. The symbol is
+; declared weak so that the runtime object, linked before a program, names no
+; symbol it leaves undefined.
 ; ============================================================
 
 module asm ".globl _start"
@@ -68,9 +69,10 @@ module asm "  ret"
 declare void @rg_copy(i64, i64, i64)
 declare void @rg_fill(i64, i8, i64)
 declare i64 @rg_ld(i64)
-@__rg_page0 = external global [4 x i64]
 declare void @rg_st(i64, i64)
-declare i64 @__rg_rt_start(i64, i64, i64, i64, i64)
+declare void @rg_runtime_init(i64)
+declare void @rg_work_settle()
+declare extern_weak i64 @rg_program_main()
 declare i64 @__rg_clone_thread(i64, i64, i64)
 declare i64 @__rg_switch_stack(i64, i64, i64)
 
@@ -132,15 +134,9 @@ direct:
 
 ; Runs the program with its heap starting at `heap`.
 define i64 @rg_run_program(i64 %heap) {
-  %p = ptrtoint ptr @__rg_page0 to i64
-  %main = call i64 @rg_ld(i64 %p)
-  %p1 = add i64 %p, 8
-  %spawn = call i64 @rg_ld(i64 %p1)
-  %p2 = add i64 %p, 16
-  %call2 = call i64 @rg_ld(i64 %p2)
-  %p3 = add i64 %p, 24
-  %binop = call i64 @rg_ld(i64 %p3)
-  %r = call i64 @__rg_rt_start(i64 %heap, i64 %main, i64 %spawn, i64 %call2, i64 %binop)
+  call void @rg_runtime_init(i64 %heap)
+  %r = call i64 @rg_program_main()
+  call void @rg_work_settle()
   ret i64 %r
 }
 
@@ -921,5 +917,168 @@ timed:
 ; futex wake (address, how many threads at most): the number woken.
 define i64 @__rg_pal_futex_wake(i64 %addr, i64 %count) {
   %r = call i64 @rg_sys(i64 202, i64 %addr, i64 129, i64 %count, i64 0, i64 0, i64 0)
+  ret i64 %r
+}
+
+; ── The target ───────────────────────────────────────────────
+; os value, arch value: the constructors of `SysOs` and `SysArch` (core/repr.ll) of this target,
+; for the entries `sys os` and `sys arch`.
+declare i64 @rg_ctor_alone_Linux()
+declare i64 @rg_ctor_alone_X86_64()
+
+define i64 @__rg_pal_os_value() {
+  %v = call i64 @rg_ctor_alone_Linux()
+  ret i64 %v
+}
+
+define i64 @__rg_pal_arch_value() {
+  %v = call i64 @rg_ctor_alone_X86_64()
+  ret i64 %v
+}
+
+; ── The processor ────────────────────────────────────────────
+@rg_cpu_cached = internal global i64 0
+@rg_cpu_key = private constant [11 x i8] c"RIDGUN_CPU="
+
+; The version of the code of the loops over elements the processor runs (FR-COMP-031 point 8),
+; numbered as the levels of x86-64: 4 with AVX-512 (F, DQ, BW, VL) and the system keeping its
+; registers, 3 with AVX2, BMI1, BMI2, FMA, PCLMULQDQ, POPCNT and SSE4.2 and the system keeping the
+; registers of AVX, else 2, the plain version. `RIDGUN_CPU=n` in the environment, n from 2 to 4,
+; keeps it at n or below. Found once.
+define i64 @__rg_pal_cpu_level() {
+entry:
+  %c = load i64, ptr @rg_cpu_cached, align 8
+  %known = icmp ne i64 %c, 0
+  br i1 %known, label %done, label %find
+done:
+  ret i64 %c
+find:
+  %hw = call i64 @rg_cpu_found()
+  %cap = call i64 @rg_cpu_env_cap()
+  %lt = icmp slt i64 %cap, %hw
+  %l = select i1 %lt, i64 %cap, i64 %hw
+  store i64 %l, ptr @rg_cpu_cached, align 8
+  ret i64 %l
+}
+
+; What the processor has: cpuid leaf 1 (ecx: PCLMULQDQ 1, FMA 12, SSE4.2 20, POPCNT 23, OSXSAVE 27,
+; AVX 28), xgetbv (XCR0: the registers of SSE and AVX 1, 2; of AVX-512 5, 6, 7), leaf 7 (ebx: BMI1 3,
+; AVX2 5, BMI2 8, AVX-512 F 16, DQ 17, BW 30, VL 31).
+define internal i64 @rg_cpu_found() {
+entry:
+  %r1 = call { i32, i32, i32, i32 } asm "cpuid", "={ax},={bx},={cx},={dx},{ax},{cx}"(i32 1, i32 0)
+  %c1 = extractvalue { i32, i32, i32, i32 } %r1, 2
+  %need1 = and i32 %c1, 412094466
+  %ok1 = icmp eq i32 %need1, 412094466
+  br i1 %ok1, label %xcr, label %plain
+xcr:
+  %x = call { i32, i32 } asm "xgetbv", "={ax},={dx},{cx}"(i32 0)
+  %x0 = extractvalue { i32, i32 } %x, 0
+  %ymm = and i32 %x0, 6
+  %okx = icmp eq i32 %ymm, 6
+  br i1 %okx, label %leaf7, label %plain
+leaf7:
+  %r7 = call { i32, i32, i32, i32 } asm "cpuid", "={ax},={bx},={cx},={dx},{ax},{cx}"(i32 7, i32 0)
+  %b7 = extractvalue { i32, i32, i32, i32 } %r7, 1
+  %need2 = and i32 %b7, 296
+  %ok2 = icmp eq i32 %need2, 296
+  br i1 %ok2, label %wide, label %plain
+wide:
+  %need3 = and i32 %b7, -1073545216
+  %ok3 = icmp eq i32 %need3, -1073545216
+  %zmm = and i32 %x0, 224
+  %okz = icmp eq i32 %zmm, 224
+  %both = and i1 %ok3, %okz
+  %l = select i1 %both, i64 4, i64 3
+  ret i64 %l
+plain:
+  ret i64 2
+}
+
+; The level `RIDGUN_CPU` keeps the code at: its digit from 2 to 4, else 4 (no limit).
+define internal i64 @rg_cpu_env_cap() {
+entry:
+  %envp = call i64 @__rg_pal_envp()
+  br label %walk
+walk:
+  %i = phi i64 [ 0, %entry ], [ %i1, %next ]
+  %off = shl i64 %i, 3
+  %slot = add i64 %envp, %off
+  %sp = inttoptr i64 %slot to ptr
+  %s = load i64, ptr %sp, align 8
+  %end = icmp eq i64 %s, 0
+  br i1 %end, label %unset, label %test
+test:
+  %m = call i1 @rg_cpu_key_at(i64 %s)
+  br i1 %m, label %found, label %next
+next:
+  %i1 = add i64 %i, 1
+  br label %walk
+found:
+  %vp = add i64 %s, 11
+  %vptr = inttoptr i64 %vp to ptr
+  %ch = load i8, ptr %vptr, align 1
+  %d = zext i8 %ch to i64
+  %n = sub i64 %d, 48
+  %lo = icmp slt i64 %n, 2
+  %hi = icmp sgt i64 %n, 4
+  %bad = or i1 %lo, %hi
+  %v = select i1 %bad, i64 4, i64 %n
+  ret i64 %v
+unset:
+  ret i64 4
+}
+
+; Whether the text at s starts with `RIDGUN_CPU=`.
+define internal i1 @rg_cpu_key_at(i64 %s) {
+entry:
+  br label %loop
+loop:
+  %j = phi i64 [ 0, %entry ], [ %j1, %same ]
+  %done = icmp eq i64 %j, 11
+  br i1 %done, label %yes, label %cmp
+cmp:
+  %a = add i64 %s, %j
+  %ap = inttoptr i64 %a to ptr
+  %c = load i8, ptr %ap, align 1
+  %kp = getelementptr inbounds [11 x i8], ptr @rg_cpu_key, i64 0, i64 %j
+  %k = load i8, ptr %kp, align 1
+  %eq = icmp eq i8 %c, %k
+  %j1 = add i64 %j, 1
+  br i1 %eq, label %same, label %no
+same:
+  br label %loop
+yes:
+  ret i1 true
+no:
+  ret i1 false
+}
+
+; ── Calls of function values ─────────────────────────────────
+
+; The runtime calls a function value f (left alone) only here, with its arguments (each taken): the
+; code at the offset of the code of f takes f and then the arguments, by the program's own rule
+; (A143). On x86-64 that rule is `tailcc`: the function called takes its arguments on the stack back
+; as it returns.
+declare i64 @rg_fn_code(i64)
+
+define i64 @rg_apply0(i64 %f) {
+  %code = call i64 @rg_fn_code(i64 %f)
+  %fp = inttoptr i64 %code to ptr
+  %r = call tailcc i64 %fp(i64 %f)
+  ret i64 %r
+}
+
+define i64 @rg_apply1(i64 %f, i64 %x) {
+  %code = call i64 @rg_fn_code(i64 %f)
+  %fp = inttoptr i64 %code to ptr
+  %r = call tailcc i64 %fp(i64 %f, i64 %x)
+  ret i64 %r
+}
+
+define i64 @rg_apply2(i64 %f, i64 %x, i64 %y) {
+  %code = call i64 @rg_fn_code(i64 %f)
+  %fp = inttoptr i64 %code to ptr
+  %r = call tailcc i64 %fp(i64 %f, i64 %x, i64 %y)
   ret i64 %r
 }

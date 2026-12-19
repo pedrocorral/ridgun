@@ -1,0 +1,34 @@
+-- @tests TS-COMP-011
+-- aspect: result, neighbours
+-- case: a function that only applies a function value gets a copy for each value given it; in the copy, what the value took from around it are parameters of their own; a function opened into the copy afterwards takes new places, so a value read from a record taken, two values taken, and a copy reached through a function that calls itself each give their own result
+-- source: FR-COMP-047 point 6 (a function given a known function gets a copy for it); 16 R7
+-- expect-output:
+--   17
+--   44
+--   [11, 21, 31]
+-- max-ms: 15000
+
+type Piece = label: String, code: Int, size: Int
+
+fn :: apart Int (Int => Int) => Int
+      apart n rest =
+        m = n * 2
+        (rest m) + 1
+
+fn :: parts Piece => Int
+      parts u =  apart 3 (x => x + (code u))
+
+fn :: both Piece Int => Int
+      both u k =  apart (size u) (x => x + (code u) + k)
+
+fn :: each [Piece] => [Int]
+      each [] =  []
+      each (u:rest) =  [apart (size u) (x => x * (code u))] :: (each rest)
+
+fn :: main => ()
+      main =
+        p = Piece "a" 10 4
+        echo (parts p)
+        echo (both p 25)
+        xs = each [Piece "b" 1 5, Piece "c" 2 5, Piece "d" 3 5]
+        echo xs

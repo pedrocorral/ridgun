@@ -1,0 +1,31 @@
+-- @tests TS-COMP-009
+-- aspect: result, speed, context
+-- needs-threads
+-- case: a send to a sink returns at once whatever its step does: a sink whose step sleeps takes three sends before the first step ends, and a sink whose step only computes runs it on another thread too, so `agent state` waits for its step; the mark `waits` of a step decides only where the drain of an `ask` runs. Up to 1.1.68.x the step that only computes ran on the thread that sent, which FR-COMP-009 point 7 lists as a deviation
+-- source: FR-COMP-009 points 6 and 7; docs/compiler/design 06 (the mark `waits` of the step decides whether it may run on the caller's thread)
+-- expect-output:
+--   True
+--   6
+--   6
+
+fn :: slow Int Int => Int
+      slow total m =
+        sys sleep ms 200
+        total + m
+
+fn :: quick Int Int => Int
+      quick total m =  total + m
+
+fn :: main => ()
+      main =
+        s = agent sink slow 0
+        q = agent sink quick 0
+        t0 = sys time ms
+        send 1 to s
+        send 2 to s
+        send 3 to s
+        echo ((sys time ms) - t0 < 150)
+        send 6 to q
+        echo (agent state q)
+        agent flush s
+        echo (agent state s)

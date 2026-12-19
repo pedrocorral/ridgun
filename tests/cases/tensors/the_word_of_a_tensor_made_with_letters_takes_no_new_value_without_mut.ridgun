@@ -1,0 +1,12 @@
+-- @tests TS-COMP-031
+-- aspect: errors
+-- case: `b_ji = a_ij` makes the tensor `b`, so `b = 5` after it gives a new value to a name bound without `mut`, which does not build; the fault is said only because the value is a tensor (with a value that is no tensor the same lines build, FINDINGS E383)
+-- source: FR-COMP-031 point 16; docs/lang/spec.md, immutable by default; ASSUMPTIONS A158
+-- expect-build-error: 'b' is bound already: a name takes a new value only after `mut b = …`
+
+fn :: main => ()
+      main =
+        a = Tensor [[1, 2, 3], [4, 5, 6]]
+        b_ji = a_ij
+        b = 5
+        echo b

@@ -152,7 +152,7 @@ fn :: d settings [String] (Span => String) [SSetting] String [String] => [String
       d settings marks at (s:ss) before acc =  d settings marks at ss ", " (d setting marks at s (put before acc))
 
 fn :: d setting [String] (Span => String) SSetting [String] => [String]
-      d setting marks at (SSetting sp k v) acc =  put (at sp) (d expr marks at v (put ((scope kind word k) + " ") acc))
+      d setting marks at (SSetting sp k v) acc =  put (at sp) (d expr marks at v (put ((quota word k) + " ") acc))
       d setting _ _ (SSettingError _ _) acc =  put "!" acc
 
 fn :: d expr [String] (Span => String) SExpr [String] => [String]
@@ -178,6 +178,7 @@ fn :: d kind [String] (Span => String) SKind [String] => [String]
         | SArms arms => put "]" (d arms marks at arms "" (put "A[" acc))
         | SPar es => put "]" (d exprs marks at es " ; " "" (put "P[" acc))
         | SBind a b => d expr marks at b (put " := " (d expr marks at a acc))
+        | SArg _ x => put ")" (d expr marks at x (put "G(" acc))
         | SRange a mk b => put ")" (d expr marks at b (put " " (put (at mk) (put " .." (d expr marks at a (put "R(" acc))))))
         | SWith base fields => put "}" (d fields marks at fields "" (put " with{{" (d expr marks at base acc)))
         | SQuota ss b => d expr marks at b (put "] " (d settings marks at ss "" (put "Q[" acc)))

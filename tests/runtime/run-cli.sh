@@ -69,7 +69,7 @@ fn :: main => ()
 EOF
 timeout 120 "$ridgunc" check badop.ridgun > chk.txt 2>&1; rcc=$?
 timeout 120 "$ridgunc" build badop.ridgun -o badop --quiet > bld.txt 2>&1; rcb=$?
-if [ "$rcc" -eq 1 ] && [ "$rcb" -eq 1 ] && grep -q "processor operation 'wide_sum': a parameter is a group" chk.txt && grep -q "processor operation 'wide_sum': a parameter is a group" bld.txt && [ ! -e badop ]; then ok "check stops on a processor operation the build refuses, with the same message"; else bad "check and build of a wrong processor operation: status $rcc and $rcb, $(head -c 200 chk.txt)"; fi
+if [ "$rcc" -eq 1 ] && [ "$rcb" -eq 1 ] && grep -q "processor operation 'wide sum': a parameter is a group" chk.txt && grep -q "processor operation 'wide sum': a parameter is a group" bld.txt && [ ! -e badop ]; then ok "check stops on a processor operation the build refuses, with the same message"; else bad "check and build of a wrong processor operation: status $rcc and $rcb, $(head -c 200 chk.txt)"; fi
 # the same for an `idem ::` function: the build of an executable, the build of a shared
 # object and `check` take these errors from one place (`program build errors`, 1.0.82)
 cat > badidem.ridgun <<'EOF'
@@ -176,9 +176,9 @@ rm -f t4.wasm
 timeout 300 "$ridgunc" build main.ridgun -o t4.wasm --target wasm32 --quiet > out.txt 2>&1; rc=$?
 if [ "$rc" -eq 0 ] && [ "$(head -c 4 t4.wasm | od -An -c | tr -d ' ')" = '\0asm' ]; then ok "target wasm32 gives a WebAssembly module"; else bad "target wasm32: status $rc, $(head -c 200 out.txt)"; fi
 
-# errors, targets, context: an error found while the code is made is said at the place of the
-# function that holds it (FINDINGS A146, ADR-0035 rule 3): a call of `net` in a lambda on wasm32 is
-# held by the function the lambda is written in; the check of a variant, in `check` and in
+# errors, targets, context: a call the target lacks is said at its place (ADR-0035 rule 3,
+# ASSUMPTIONS A148): a call of `net` in a lambda on wasm32 is held by the function the lambda is
+# written in, and the build writes nothing; the check of a variant, in `check` and in
 # `build --so`, is held by the variant at its clause. Up to 1.1.47 they had no place, and the first
 # named `__rg_lambda_0`.
 cat > netl.ridgun <<'EOF'
@@ -191,7 +191,7 @@ fn :: main => ()
 EOF
 rm -f netl.wasm
 timeout 300 "$ridgunc" build netl.ridgun -o netl.wasm --target wasm32 --quiet > out.txt 2>&1; rc=$?
-if [ "$rc" -ne 0 ] && [ ! -e netl.wasm ] && grep -q "type error at netl.ridgun:1:1 in function 'dial_all': 'net connect' is not available for the target wasm32" out.txt; then ok "net in a lambda on wasm32 is said at the function that holds it"; else bad "net in a lambda on wasm32: status $rc, $(head -c 300 out.txt)"; fi
+if [ "$rc" -ne 0 ] && [ ! -e netl.wasm ] && grep -q "type error at netl.ridgun:3:[0-9]* in function 'dial all': 'net connect' is not available for the target wasm32: WASI preview 1 has no sockets" out.txt; then ok "net in a lambda on wasm32 is said at the call, held by the function the lambda is written in"; else bad "net in a lambda on wasm32: status $rc, $(head -c 300 out.txt)"; fi
 cat > by8.ridgun <<'EOF'
 arch :: twice Tensor[U32 * 4] => Tensor[U32 * 4]
         twice a             =  a_i + a_i

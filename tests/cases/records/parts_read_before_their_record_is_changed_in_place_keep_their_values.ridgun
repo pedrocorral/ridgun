@@ -1,0 +1,30 @@
+-- @tests TS-COMP-011
+-- aspect: result, neighbours
+-- case: a list and a number past 62 bits (a number block, A146) are read from a record, the record is handed to a function that grows its list in place, and both are read after: they keep the values they had; the record is then handed, with its own list, to a function that grows it from that list, which reads the list it was given whole
+-- source: docs/compiler/optimiser.md, why the parts outliving a value given away take their holders before it
+-- expect-output:
+--   3 4 8 4611686018427387909 6 4611686018427387909
+
+type Box = bx_items: [Int], bx_big: Int
+
+fn :: pushed Box Int => Box
+      pushed b x =  b with bx_items = (bx_items b) :: [x]
+
+fn :: put all Box [Int] => Box
+      put all b xs =  xs fold (acc x => pushed acc x) b
+
+fn :: five more Int => Int
+      five more n =  n + 5
+
+fn :: sum of [Int] Int => Int
+      sum of [] acc =  acc
+      sum of (x:rest) acc =  sum of rest (acc + x)
+
+fn :: main => ()
+      main =
+        b = Box [1, 2, 3] (five more 4611686018427387904)
+        old = bx_items b
+        bg = bx_big b
+        c = pushed b 4
+        d = put all c (bx_items c)
+        echo "{list len old} {list len (bx_items c)} {list len (bx_items d)} {bg} {sum of old 0} {bx_big d}"

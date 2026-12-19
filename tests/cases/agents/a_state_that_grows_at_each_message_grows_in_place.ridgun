@@ -1,0 +1,40 @@
+-- @tests TS-COMP-009
+-- aspect: speed, memory, result
+-- needs-threads
+-- case: a sink whose state is a list that grows by one item at each message: 10 000 messages, then 100 000 to a second sink, end in time and little memory, ten times the messages in about ten times the time. The state of an agent lies in a channel of its own; a step takes it out, so the list has one holder while the step runs and grows in place, and gives the new state back. While the state lay in the count beside the step, the list had two holders during each step and each message copied it whole: n messages cost n squared
+-- source: FR-COMP-047 points 2 and 13; FR-COMP-009 point 7; docs/compiler/FINDINGS.md E393
+-- expect-output:
+--   10000 9999
+--   100000 99999
+-- max-ms: 3000
+-- max-rss-mb: 96
+
+fn :: grow [Int] Int => [Int]
+      grow held i =  held :: [i]
+
+fn :: last or [Int] Int => Int
+      last or [] d =  d
+      last or (x:[]) _ =  x
+      last or (_:rest) d =  last or rest d
+
+fn :: fed Int Int (SinkAgent Int [Int]) => ()
+      fed i n ag =
+        | i >= n => ()
+        | otherwise => fed (i + 1) n (sent i ag)
+
+fn :: sent Int (SinkAgent Int [Int]) => SinkAgent Int [Int]
+      sent i ag =
+        send i to ag
+        ag
+
+fn :: told Int => ()
+      told n =
+        ag = agent sink grow []
+        fed 0 n ag
+        s = agent state ag
+        echo (list len s) (last or s 0)
+
+fn :: main => ()
+      main =
+        told 10000
+        told 100000

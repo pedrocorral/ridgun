@@ -24,79 +24,80 @@ Texts (FR-COMP-039 as decided on 2026-12-13): in a text `{{` and `\{` write a br
 | `line part of` | token.ridgun | 82 | The part of a line of a kind. |  |
 | `mark row of` | token.ridgun | 108 | The row of a mark in the table of marks; none for any other kind. |  |
 | `text part of` | token.ridgun | 134 | The part of a text of a kind. |  |
-| `Mode` | lexer.ridgun | 28 | A text or the code of a text being read, with the byte that opened it. |  |
-| `Class` | lexer.ridgun | 32 | The class of the byte in hand in the mode in hand; it chooses one leaf. |  |
-| `Lex` | lexer.ridgun | 37 | The state: the byte in hand, the source, its length and file, the marks and their first bytes, the tokens made, the open modes, the diagnostics. |  |
-| `lex` | lexer.ridgun | 42 | The tokens of the source of a file, with the marks it is given (`mark spellings`): `start lex`, `until stable take token by lex_at`, `tokens of`. | The combiner of 15 §5. One pass: each step moves `lex_at` past one token or stops. |
-| `take token` | lexer.ridgun | 46 | The token that starts at the byte in hand, chosen by its class. | One `->` over `Class`, one leaf for each. |
-| `start lex` | lexer.ridgun | 64 | The state at byte 0. |  |
-| `tokens of` | lexer.ridgun | 69 | The tokens in their order; the diagnostics in their order, then one for each text or code still open. |  |
-| `class at` | lexer.ridgun | 74 | The class of the byte in hand. | Never reads the next byte. |
-| `class of` | lexer.ridgun | 77 | The class of a byte in a mode: in a text, the end of the source ends the loop, a `"` ends the text, a `{` is `BraceOpen`, any other byte is part of it; in the code of a text, a `}` ends the code; anywhere else, `code class`. |  |
-| `code class` | lexer.ridgun | 88 | The class of a byte outside a text: the end, a small letter or `_`, a capital, a digit, a quote, a single quote, a space (space, tab, carriage return), a new line, a bracket, the first byte of a mark, else a stray byte. |  |
-| `word token` | lexer.ridgun | 108 | A word: letters, digits and `_`, and a `.` before a letter (`m.name`). |  |
-| `word end` | lexer.ridgun | 111 | The end of a word: letters, digits, `_`, and a `.` followed by a letter. |  |
-| `word parts` | lexer.ridgun | 120 | The words of a word with dots (`front.read.lexer`), in order, without the dots: how S holds the path of an import (1.1.68.44). | `pieces between` at `.`. |
-| `word class` | lexer.ridgun | 129 | The class of a word by its spelling, its one home (`WordClass`): a small word begins with a small letter or `_`; a capital word of one letter is a variable, of types where a type stands and of values in a body (FR-COMP-008 point 1); a capital word of two letters or more is a type word, never a local. 3b, 3d and stage 4 read it; none counts letters again. | 1.1.68.100, ASSUMPTIONS A102, A103 |
-| `subscript parts` | lexer.ridgun | 141 | A word written as a subscript (FR-COMP-010 point 2): the word before its last `_` and each letter after it, when that word is not empty and does not begin with `_` and every byte after the `_` is a letter of `axis letters` (`a_ij`, `M_ij`; `t_`, `m_` have none). The reading of the bytes of a word stays here, at stage 1a (01 §9: the text surgery of the lexer). | 1.1.68.98, ASSUMPTIONS A100; 1.1.68.150: every letter after the last `_` |
-| `subscript at` | lexer.ridgun | 144 | The word and its letters, given the place of its last `_`. |  |
-| `head with` | lexer.ridgun | 150 | A word and its letters, when it has letters. |  |
-| `last byte place` | lexer.ridgun | 155 | The place of the last byte b of a text at or before a place. |  |
-| `letters from` | lexer.ridgun | 162 | Each byte of a text from a place on, when every one is a letter of `axis letters`. |; 1.1.68.150: every letter after the last `_` |
-| `pieces between` | lexer.ridgun | 169 | The pieces of a text between the bytes b, in order: n bytes b give n + 1 pieces, empty ones kept. The one place that cuts a text at a byte; the driver cuts a path at `/` with it. | One pass. |
-| `pieces from` | lexer.ridgun | 172 | The scan of `pieces between`: each piece put in front, the list reversed once (A3). |  |
-| `number token` | lexer.ridgun | 180 | A number: hex after `0x`, a real with a point or an exponent, else a whole number and a unit. |  |
-| `decimal token` | lexer.ridgun | 187 | After the digits: a point and a digit or an exponent make a real; else a whole number with its unit. |  |
-| `whole token` | lexer.ridgun | 195 | A whole number from its digits and its unit: out of range, or its value. |  |
-| `whole value` | lexer.ridgun | 200 | The value of the digits, read as minus their value so that 2^63 can be held, times the unit; out of range gives a `TBad` and a diagnostic. | `TNumMin` for 9223372036854775808, a number only after a minus. |
-| `negated digits` | lexer.ridgun | 207 | The value of the digits as minus their value, `_` skipped; `Nothing` past the smallest Int. | Minus, so that 9223372036854775808 can be held for `TNumMin`. |
-| `negated digit` | lexer.ridgun | 213 | One more digit, or `Nothing` when it would go past the smallest Int. |  |
-| `hex token` | lexer.ridgun | 218 | The value of hex digits; out of range or no digit gives a `TBad` and a diagnostic. |  |
-| `significant hex` | lexer.ridgun | 225 | The number of hex digits after the leading zeros, `_` skipped. | More than 16 is out of range. |
-| `hex value` | lexer.ridgun | 233 | The value of hex digits, `_` skipped. |  |
-| `hex digit` | lexer.ridgun | 240 | The value of one hex digit. |  |
-| `is hex` | lexer.ridgun | 246 | A hex digit, small or capital. |  |
-| `hex end` | lexer.ridgun | 249 | The end of hex digits, a `_` between two of them included. |  |
-| `digits end` | lexer.ridgun | 256 | The end of digits, a `_` between two of them included. |  |
-| `exponent end` | lexer.ridgun | 264 | The end of an exponent: `e` or `E`, a sign or none, and digits; the same place when none starts there. |  |
-| `number units` | lexer.ridgun | 274 | The units a whole number may end with and what each multiplies it by. | Data, read by `unit at`. |
-| `unit at` | lexer.ridgun | 279 | The unit written at a place and its length, `(1, 0)` for none; a unit is not followed by a byte of a word (`_sx` is no unit). | Reads `number units`. |
-| `int max` | lexer.ridgun | 285 | The largest Int. |  |
-| `int min` | lexer.ridgun | 288 | The smallest Int. |  |
-| `out of range` | lexer.ridgun | 291 | The `TBad` and the diagnostic of a number out of range: the words of the language (`integer literal ... is out of range for Int`). |  |
-| `brace in text` | lexer.ridgun | 295 | In a text: `{{` is a piece `{`, any other `{` opens its code. | FR-COMP-039 as decided on 2026-12-13. |
-| `text piece` | lexer.ridgun | 303 | A piece of a text up to its `"`, a `{` that opens code, or the end; escapes and `}}` read once. | The bytes are copied a run at a time. |
-| `escaped` | lexer.ridgun | 315 | The byte an escape stands for: `\n`, `\t`, `\r`; any other byte is itself. |  |
-| `raw close` | lexer.ridgun | 322 | A text in single quotes, as written, up to the next `'`. |  |
-| `mark token` | lexer.ridgun | 331 | A comment, or the longest spelling of the table of marks at the byte in hand. | A spelling that ends with a letter is not followed by one: `||mapper` is `||` and a word. |
-| `mark of` | lexer.ridgun | 336 | The mark of the row found, or the byte as unknown when no row fits. |  |
-| `longest mark` | lexer.ridgun | 341 | The row and length of the longest spelling of the table that fits at the byte in hand. | Every row of the table is tried: a constant for each mark token. |
-| `mark fits` | lexer.ridgun | 347 | A spelling is written at the byte in hand, and one that ends with a byte of a word is not followed by one. |  |
-| `line end` | lexer.ridgun | 352 | The end of the line: a new line or the end of the source. | For a comment. |
-| `space end` | lexer.ridgun | 358 | The end of a run of spaces, tabs and carriage returns. |  |
-| `unknown byte` | lexer.ridgun | 367 | A byte that starts no token: a `TBad` up to the end of its character, and the diagnostic `unknown character '$' (code 36): ...`. | The words of `tokencheck` of the reader in use, so both readers say one thing (step 2 deletes `tokencheck`). |
-| `unknown char text` | lexer.ridgun | 370 | `unknown character 'c' (code n): it is not part of the language outside a text in quotes or a comment`. |  |
-| `shown byte` | lexer.ridgun | 373 | The character between quotes when it prints (33 to 126), else nothing. |  |
-| `stray end` | lexer.ridgun | 379 | The end of a stray byte and of the bytes that go on its character (10xxxxxx). |  |
-| `emit` | lexer.ridgun | 391 | A token from the byte in hand to `to`, and the byte in hand moved there. | Each step takes the state apart once and makes it once: a state given to a step and then read held the list of tokens twice, and the list was copied at each text. |
-| `open mode` | lexer.ridgun | 395 | A token of one byte that opens a text or its code, and that mode opened. |  |
-| `close mode` | lexer.ridgun | 399 | A token of one byte that closes a text or its code, and the modes left after it. |  |
-| `bad` | lexer.ridgun | 403 | A `TBad` from the byte in hand to `to`, and its diagnostic. |  |
-| `not closed` | lexer.ridgun | 407 | A diagnostic for each text and code still open at the end, at the byte that opened it. |  |
-| `bytes of` | lexer.ridgun | 417 | The bytes of a token of the source. | The layout and the parser read a word through it: this stage is the home of the bytes (01 §9, text surgery). |
-| `inside quotes` | lexer.ridgun | 421 | The bytes between the first and the last byte of a token: a text in single quotes without them. |  |
-| `source between` | lexer.ridgun | 425 | The bytes between two places of the source (what an `export` names, as written). |  |
-| `breaks between` | lexer.ridgun | 429 | The number of line breaks between two places of the source (the printer keeps the blank lines). |  |
-| `breaks from` | lexer.ridgun | 432 | The loop of `breaks between`. |  |
-| `starts its line` | lexer.ridgun | 439 | True when the byte at a place is the first of its line (the printer puts a comment that starts its line at column 0). |  |
-| `names a type` | lexer.ridgun | 446 | True when the last part of a word, after its last `.`, starts with a capital: `d.Config` is a name written with its module. | Read from its end; a word has a letter after each point, so there is no other case. |
-| `last part capital` | lexer.ridgun | 449 | The scan of `names a type`, from the last byte back to the first point. |  |
-| `column of indent` | lexer.ridgun | 457 | The column of a byte of a line whose bytes before it are spaces and tabs: a tab moves to the next multiple of 8. | FR-COMP-041; the layout asks it for the column of a line (ASSUMPTIONS A10). |
-| `byte at` | lexer.ridgun | 464 | The byte at a place, or -1 past the end. |  |
-| `spelled at` | lexer.ridgun | 469 | A text is written at a place of the source. |  |
-| `spelled from` | lexer.ridgun | 472 | The bytes of a text from a position are those of the source. |  |
-| `is small` | lexer.ridgun | 478 | A small letter or `_`. |  |
-| `is capital` | lexer.ridgun | 481 | A capital letter. |  |
-| `is digit` | lexer.ridgun | 484 | A digit. |  |
-| `is letter` | lexer.ridgun | 487 | A small or capital letter or `_`. |  |
-| `is word byte` | lexer.ridgun | 490 | A byte that may go on a word: a letter, `_` or a digit. |  |
+| `Mode` | lexer.ridgun | 27 | A text or the code of a text being read, with the byte that opened it. |  |
+| `Class` | lexer.ridgun | 31 | The class of the byte in hand in the mode in hand; it chooses one leaf. |  |
+| `Lex` | lexer.ridgun | 36 | The state: the byte in hand, the source, its length and file, the marks and their first bytes, the tokens made, the open modes, the diagnostics. |  |
+| `lex` | lexer.ridgun | 41 | The tokens of the source of a file, with the marks it is given (`mark spellings`): `start lex`, `until stable take token by lex_at`, `tokens of`. | The combiner of 15 §5. One pass: each step moves `lex_at` past one token or stops. |
+| `take token` | lexer.ridgun | 45 | The token that starts at the byte in hand, chosen by its class. | One `->` over `Class`, one leaf for each. |
+| `start lex` | lexer.ridgun | 63 | The state at byte 0. |  |
+| `tokens of` | lexer.ridgun | 68 | The tokens in their order; the diagnostics in their order, then one for each text or code still open. |  |
+| `class at` | lexer.ridgun | 73 | The class of the byte in hand. | Never reads the next byte. |
+| `class of` | lexer.ridgun | 76 | The class of a byte in a mode: in a text, the end of the source ends the loop, a `"` ends the text, a `{` is `BraceOpen`, any other byte is part of it; in the code of a text, a `}` ends the code; anywhere else, `code class`. |  |
+| `code class` | lexer.ridgun | 87 | The class of a byte outside a text: the end, a small letter or `_`, a capital, a digit, a quote, a single quote, a space (space, tab, carriage return), a new line, a bracket, the first byte of a mark, else a stray byte. |  |
+| `word token` | lexer.ridgun | 107 | A word: letters, digits and `_`, and a `.` before a letter (`m.name`). |  |
+| `word end` | lexer.ridgun | 110 | The end of a word: letters, digits, `_`, and a `.` followed by a letter. |  |
+| `word parts` | lexer.ridgun | 119 | The words of a word with dots (`front.read.lexer`), in order, without the dots: how S holds the path of an import (1.1.68.44). | `pieces between` at `.`. |
+| `word class` | lexer.ridgun | 128 | The class of a word by its spelling, its one home (`WordClass`): a small word begins with a small letter or `_`; a capital word of one letter is a variable, of types where a type stands and of values in a body (FR-COMP-008 point 1); a capital word of two letters or more is a type word, never a local. 3b, 3d and stage 4 read it; none counts letters again. | 1.1.68.100, ASSUMPTIONS A102, A103 |
+| `subscript parts` | lexer.ridgun | 140 | A word written as a subscript (FR-COMP-010 point 2): the word before its last `_` and each letter after it, when that word is not empty and does not begin with `_` and every byte after the `_` is a letter of `axis letters` (`a_ij`, `M_ij`; `t_`, `m_` have none). The reading of the bytes of a word stays here, at stage 1a (01 §9: the text surgery of the lexer). | 1.1.68.98, ASSUMPTIONS A100; 1.1.68.150: every letter after the last `_` |
+| `subscript at` | lexer.ridgun | 143 | The word and its letters, given the place of its last `_`. |  |
+| `head with` | lexer.ridgun | 149 | A word and its letters, when it has letters. |  |
+| `last byte place` | lexer.ridgun | 154 | The place of the last byte b of a text at or before a place. |  |
+| `letters from` | lexer.ridgun | 161 | Each byte of a text from a place on, when every one is a letter of `axis letters`. |; 1.1.68.150: every letter after the last `_` |
+| `pieces between` | lexer.ridgun | 168 | The pieces of a text between the bytes b, in order: n bytes b give n + 1 pieces, empty ones kept. The one place that cuts a text at a byte; the driver cuts a path at `/` with it. | One pass. |
+| `pieces from` | lexer.ridgun | 171 | The scan of `pieces between`: each piece put in front, the list reversed once (A3). |  |
+| `number token` | lexer.ridgun | 179 | A number: hex after `0x`, a real with a point or an exponent, else a whole number and a unit. |  |
+| `decimal token` | lexer.ridgun | 186 | After the digits: a point and a digit or an exponent make a real; else a whole number with its unit. |  |
+| `whole token` | lexer.ridgun | 194 | A whole number from its digits and its unit: out of range, or its value. |  |
+| `whole value` | lexer.ridgun | 199 | The value of the digits, read as minus their value so that 2^63 can be held, times the unit; out of range gives a `TBad` and a diagnostic. | `TNumMin` for 9223372036854775808, a number only after a minus. |
+| `negated digits` | lexer.ridgun | 206 | The value of the digits as minus their value, `_` skipped; `Nothing` past the smallest Int. | Minus, so that 9223372036854775808 can be held for `TNumMin`. |
+| `negated digit` | lexer.ridgun | 212 | One more digit, or `Nothing` when it would go past the smallest Int. |  |
+| `hex token` | lexer.ridgun | 217 | The value of hex digits; out of range or no digit gives a `TBad` and a diagnostic. |  |
+| `significant hex` | lexer.ridgun | 224 | The number of hex digits after the leading zeros, `_` skipped. | More than 16 is out of range. |
+| `hex value` | lexer.ridgun | 232 | The value of hex digits, `_` skipped. |  |
+| `hex digit` | lexer.ridgun | 239 | The value of one hex digit. |  |
+| `is hex` | lexer.ridgun | 245 | A hex digit, small or capital. |  |
+| `hex end` | lexer.ridgun | 248 | The end of hex digits, a `_` between two of them included. |  |
+| `digits end` | lexer.ridgun | 255 | The end of digits, a `_` between two of them included. |  |
+| `exponent end` | lexer.ridgun | 263 | The end of an exponent: `e` or `E`, a sign or none, and digits; the same place when none starts there. |  |
+| `number units` | lexer.ridgun | 273 | The units a whole number may end with and what each multiplies it by. | Data, read by `unit at`. |
+| `unit at` | lexer.ridgun | 278 | The unit written at a place and its length, `(1, 0)` for none; a unit is not followed by a byte of a word (`_sx` is no unit). | Reads `number units`. |
+| `int max` | lexer.ridgun | 284 | The largest Int. |  |
+| `int min` | lexer.ridgun | 287 | The smallest Int. |  |
+| `out of range` | lexer.ridgun | 290 | The `TBad` and the diagnostic of a number out of range: the words of the language (`integer literal ... is out of range for Int`). |  |
+| `brace in text` | lexer.ridgun | 294 | In a text: `{{` is a piece `{`, any other `{` opens its code. | FR-COMP-039 as decided on 2026-12-13. |
+| `text piece` | lexer.ridgun | 302 | A piece of a text up to its `"`, a `{` that opens code, or the end; escapes and `}}` read once. | The bytes are copied a run at a time. |
+| `escaped` | lexer.ridgun | 314 | The byte an escape stands for: `\n`, `\t`, `\r`; any other byte is itself. |  |
+| `raw close` | lexer.ridgun | 321 | A text in single quotes, as written, up to the next `'`. |  |
+| `mark token` | lexer.ridgun | 330 | A comment, or the longest spelling of the table of marks at the byte in hand. | A spelling that ends with a letter is not followed by one: `||mapper` is `||` and a word. |
+| `mark of` | lexer.ridgun | 335 | The mark of the row found, or the byte as unknown when no row fits (`Nothing`). |  |
+| `longest mark` | lexer.ridgun | 341 | The longest spelling of the table that fits here, as its row and its length, if any fits. | Every row of the table is tried: a constant for each mark token. |
+| `beats` | lexer.ridgun | 347 | Whether a spelling is longer than the best found so far (any spelling not empty, when none is found). |  |
+| `mark fits` | lexer.ridgun | 352 | A spelling is written at the byte in hand, and one that ends with a byte of a word is not followed by one. |  |
+| `line end` | lexer.ridgun | 357 | The end of the line: a new line or the end of the source. | For a comment. |
+| `space end` | lexer.ridgun | 363 | The end of a run of spaces, tabs and carriage returns. |  |
+| `unknown byte` | lexer.ridgun | 372 | A byte that starts no token: a `TBad` up to the end of its character, and the diagnostic `unknown character '$' (code 36): ...`. | The words of `tokencheck` of the reader in use, so both readers say one thing (step 2 deletes `tokencheck`). |
+| `unknown char text` | lexer.ridgun | 375 | `unknown character 'c' (code n): it is not part of the language outside a text in quotes or a comment`. |  |
+| `shown byte` | lexer.ridgun | 378 | The character between quotes when it prints (33 to 126), else nothing. |  |
+| `stray end` | lexer.ridgun | 384 | The end of a stray byte and of the bytes that go on its character (10xxxxxx). |  |
+| `emit` | lexer.ridgun | 396 | A token from the byte in hand to `to`, and the byte in hand moved there. | Each step takes the state apart once and makes it once: a state given to a step and then read held the list of tokens twice, and the list was copied at each text. |
+| `open mode` | lexer.ridgun | 400 | A token of one byte that opens a text or its code, and that mode opened. |  |
+| `close mode` | lexer.ridgun | 404 | A token of one byte that closes a text or its code, and the modes left after it. |  |
+| `bad` | lexer.ridgun | 408 | A `TBad` from the byte in hand to `to`, and its diagnostic. |  |
+| `not closed` | lexer.ridgun | 412 | A diagnostic for each text and code still open at the end, at the byte that opened it. |  |
+| `bytes of` | lexer.ridgun | 422 | The bytes of a token of the source. | The layout and the parser read a word through it: this stage is the home of the bytes (01 §9, text surgery). |
+| `inside quotes` | lexer.ridgun | 426 | The bytes between the first and the last byte of a token: a text in single quotes without them. |  |
+| `source between` | lexer.ridgun | 430 | The bytes between two places of the source (what an `export` names, as written). |  |
+| `breaks between` | lexer.ridgun | 434 | The number of line breaks between two places of the source (the printer keeps the blank lines). |  |
+| `breaks from` | lexer.ridgun | 437 | The loop of `breaks between`. |  |
+| `starts its line` | lexer.ridgun | 444 | True when the byte at a place is the first of its line (the printer puts a comment that starts its line at column 0). |  |
+| `names a type` | lexer.ridgun | 451 | True when the last part of a word, after its last `.`, starts with a capital: `d.Config` is a name written with its module. | Read from its end; a word has a letter after each point, so there is no other case. |
+| `last part capital` | lexer.ridgun | 454 | The scan of `names a type`, from the last byte back to the first point. |  |
+| `column of indent` | lexer.ridgun | 462 | The column of a byte of a line whose bytes before it are spaces and tabs: a tab moves to the next multiple of 8. | FR-COMP-041; the layout asks it for the column of a line (ASSUMPTIONS A10). |
+| `byte at` | lexer.ridgun | 469 | The byte at a place, or -1 past the end. |  |
+| `spelled at` | lexer.ridgun | 474 | A text is written at a place of the source. |  |
+| `spelled from` | lexer.ridgun | 477 | The bytes of a text from a position are those of the source. |  |
+| `is small` | lexer.ridgun | 483 | A small letter or `_`. |  |
+| `is capital` | lexer.ridgun | 486 | A capital letter. |  |
+| `is digit` | lexer.ridgun | 489 | A digit. |  |
+| `is letter` | lexer.ridgun | 492 | A small or capital letter or `_`. |  |
+| `is word byte` | lexer.ridgun | 495 | A byte that may go on a word: a letter, `_` or a digit. |  |

@@ -32,7 +32,6 @@
 
 module :: layout
 
-import common.ast
 import common.id
 import common.span
 import common.diag
@@ -48,10 +47,12 @@ import front.read.lexer
 -- it); or it is an operator, which waits for its right operand.
 type Role = AsksBody | Pipes | StartsOption Int Bool | Removed String | Alone | Waits
 
--- A level and its column: the items of the file; the clauses of an item or the lines of a block;
--- a list of options of the mark 1 (`|`) or 2 (`||`), True when its first mark starts its line; a
--- group, by the kind of its opener, whose closer ends it.
-type Level = LItem Int | LBlock Int | LOptions Int Bool Int | LGroup TokKind
+-- A level and its column: the items of the file; the clauses of an item; the lines of a block (of
+-- statements: options may follow them, FR-COMP-041 point 8); a list of options of the mark 1 (`|`)
+-- or 2 (`||`), True when its first mark starts its line; a group, by the kind of its opener, whose
+-- closer ends it. The clauses of an item are no statements: a list of options further right than a
+-- clause is inside that clause's line, never a clause of its own.
+type Level = LItem Int | LClauses Int | LBlock Int | LOptions Int Bool Int | LGroup TokKind
 
 -- A line of code: the line breaks and the lines of comments before it, its column, its first token
 -- and the tokens after it on the line.
@@ -187,6 +188,7 @@ fn :: close left Levels Line => Levels
 -- inside a line, it is not further right than that line. A group is ended by its closer only.
 fn :: ends at Levels Level Line => Bool
       ends at _ (LItem col) line =  (line_column line) < col
+      ends at _ (LClauses col) line =  (line_column line) < col
       ends at _ (LBlock col) line =  (line_column line) < col
       ends at st (LOptions m True col) line =  (line_column line) < col or ((line_column line) == col and not (starts option st (line_first line) m))
       ends at _ (LOptions _ False col) line =  (line_column line) <= col
@@ -200,6 +202,7 @@ fn :: meet Levels Line [Level] => Levels
         | ((LGroup _):_) => options at line st line
         | ((LOptions m starts col):_) => meet options st line before m starts col
         | ((LItem col):_) => at or right of st line before col
+        | ((LClauses col):_) => at or right of st line before col
         | ((LBlock col):_) => at or right of st line before col
         | [] => st
 
@@ -224,7 +227,7 @@ fn :: right of Levels Line [Level] Int => Levels
         | (list len before) > (list len (lv_stack st)) => next of (fault st lead ("this line stands at column " + (int to str (line_column line)) + ", where no open part stands: it can stand at column " + (columns text before))) line
         | goes on st lead => st
         | starts any option st lead => options after line st line
-        | top is item st => open level st lead (LBlock (line_column line))
+        | top is item st => open level st lead (LClauses (line_column line))
         | otherwise => next of (fault st lead ("this line goes on with nothing: it stands right of column " + (int to str col) + ", where its part stands, and a line goes on only after an operator or when it starts with `->`")) line
 
 -- The group was the level in hand before the line: the line closed no level opened inside it. A line
@@ -238,7 +241,9 @@ fn :: group on top [Level] => Bool
 fn :: ended plain Levels => Bool
       ended plain st =  (lv_end st) ->
         | EndsPlain _ => True
-        | otherwise => False
+        | NoLineYet => False
+        | EndsAsking _ => False
+        | EndsWaiting _ => False
 
 -- A line goes on with the one before when that one ends with an operator, or when it starts with
 -- `->` (FR-COMP-041 point 10).
@@ -269,7 +274,11 @@ fn :: follows statements (Maybe Role) => Bool
 fn :: top is block Levels => Bool
       top is block st =  (lv_stack st) ->
         | ((LBlock _):_) => True
-        | otherwise => False
+        | ((LClauses _):_) => False
+        | ((LItem _):_) => False
+        | ((LOptions _ _ _):_) => False
+        | ((LGroup _):_) => False
+        | [] => False
 
 -- A line that starts with `|` or `||` and is no next option starts a list at its column.
 fn :: options at line Levels Line => Levels
@@ -352,6 +361,7 @@ fn :: group of kind Level TokKind => Bool
 fn :: is group Level => Bool
       is group lvl =  lvl ->
         | LItem _ => False
+        | LClauses _ => False
         | LBlock _ => False
         | LOptions _ _ _ => False
         | LGroup _ => True
@@ -488,6 +498,7 @@ fn :: starts any option Levels Token => Bool
 fn :: top is item Levels => Bool
       top is item st =  (lv_stack st) ->
         | ((LItem _):_) => True
+        | ((LClauses _):_) => False
         | ((LBlock _):_) => False
         | ((LOptions _ _ _):_) => False
         | ((LGroup _):_) => False
@@ -514,6 +525,7 @@ fn :: columns text [Level] => String
 -- The column of a level, none for a group.
 fn :: level columns Level => [String]
       level columns (LItem c) =  [int to str c]
+      level columns (LClauses c) =  [int to str c]
       level columns (LBlock c) =  [int to str c]
       level columns (LOptions _ _ c) =  [int to str c]
       level columns (LGroup _) =  []

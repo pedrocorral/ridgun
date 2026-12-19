@@ -16,7 +16,6 @@ import common.id
 import common.span
 import common.map
 import common.diag
-import common.ast
 import common.builtins
 import common.compose
 import front.meaning.types
@@ -29,8 +28,15 @@ type TFn = tfn_sym: Sym, tfn_params: [Local], tfn_body: TExpr, tfn_locals: Int, 
 type TExpr = tx_at: Span, tx_id: Int, tx_ty: Type, tx_is: TKind
 
 -- The kinds of N, typed; `TECall` and `TERef` name the chosen symbol and the types of its
--- variables; `TEInject`, `TESpread`, `TEDrop`: the conversions (03 §6).
-type TKind = TELit Literal | TELocal Local | TERef Sym [Inst] | TECall Sym [Inst] [TExpr] | TEApply TExpr [TExpr] | TELambda [TPat] TExpr | TELet TPat TExpr TExpr | TELetMut Local TExpr TExpr | TESet Local TExpr | TEThen TExpr TExpr | TEMatch [TExpr] [TArm] | TEPar [TBind] TExpr | TETuple [TExpr] | TEList [TExpr] | TERecord Sym [TField] | TEUpdate TExpr [TField] | TEFieldOf TExpr Sym | TEFieldSet TExpr Sym TExpr | TERead TExpr [TAxis] | TEWrite TExpr [TAxis] TExpr | TETensor TensorForm [TExpr] | TEDiscard TExpr | TEScope ScopeKind TExpr TExpr | TEWidth TExpr | TEInject Sym TExpr | TESpread TExpr | TEDrop TExpr | TEError
+-- variables; `TEInject`, `TESpread`, `TEPack`, `TEDrop`: the conversions (03 §6); `TEPack k twice f`,
+-- a function of several parameters given where a function of its first k and one tuple of the rest
+-- is wanted, and with True one that gives its result twice (the step of an agent, FR-COMP-009 point
+-- 1). `TEEach`: an element-wise
+-- expression (06, loops; FR-COMP-031), the letters of the axes it goes over and its body, the
+-- operations on one element, with reads with letters and numbers at its leaves. `TEIndexed`: the
+-- value of a left side with letters that is a tensor, its axes in the order of the letters of the
+-- result (FR-COMP-010 point 2, the algebra of indices).
+type TKind = TELit Literal | TELocal Local | TERef Sym [Inst] | TECall Sym [Inst] [TExpr] | TEApply TExpr [TExpr] | TELambda [TPat] TExpr | TELet TPat TExpr TExpr | TELetMut Local TExpr TExpr | TESet Local TExpr | TEThen TExpr TExpr | TEMatch [TExpr] [TArm] | TEPar [TBind] TExpr | TETuple [TExpr] | TEList [TExpr] | TERecord Sym [TField] | TEUpdate TExpr [TField] | TEFieldOf TExpr Sym | TEFieldSet TExpr Sym TExpr | TERead TExpr [TAxis] | TEWrite TExpr [TAxis] TExpr | TETensor TensorForm [TExpr] | TEDiscard TExpr | TEScope ScopeKind TExpr TExpr | TEWidth TExpr | TEInject Sym TExpr | TESpread TExpr | TEPack Int Bool TExpr | TEDrop TExpr | TEEach [Int] TExpr | TEIndexed [Int] TExpr | TEError
 
 type TArm = tarm_pats: [TPat], tarm_cond: Maybe TExpr, tarm_result: TExpr
 
@@ -38,7 +44,7 @@ type TBind = tbind_pat: TPat, tbind_value: TExpr
 
 type TField = tfield_sym: Sym, tfield_value: TExpr
 
-type TAxis = TAxisAt TExpr | TAxisKept (Maybe Int) (Maybe TRange)
+type TAxis = TAxisAt TExpr | TAxisKept Going (Maybe TRange) | TAxisNamed Lettered TExpr
 
 type TRange = trange_from: TExpr, trange_to: TExpr
 
@@ -49,9 +55,9 @@ type TPKind = TPWild | TPBind Local | TPLit Literal | TPCtor Sym [Inst] [TPat] |
 -- ── T written from the answer (11 §6, `written node`) ──
 -- The function of T with what solving said and what the verifier finds: each node of N with its type,
 -- the symbol chosen with its instantiation, and around it the conversions the answer has for it.
-fn :: t written Solve NFn Bool => Out TFn
-      t written s f broken =
-        body = written node s (nfn_body f)
+fn :: t written Solve (Sym => Maybe ScalarOp) NFn Bool => Out TFn
+      t written s sc f broken =
+        body = written node s sc (nfn_body f)
         lts = (int range 0 (nfn_locals f) []) fold (acc l => key map put acc l (resolved s (local type (Local l)))) MapEmpty
         tf = TFn (nfn_sym f) (nfn_params f) body (nfn_locals f) lts (nfn_places f)
         faults ((sv_said s) :: (verify t tf (((sv_said s) map (d => diag_span d)) :: (read in error tf) :: (signature said (broken or (uses broken s)) (nx_at (nfn_body f)))))) tf
@@ -69,14 +75,287 @@ fn :: signature said Bool Span => [Span]
       signature said True at =  [at]
       signature said False _ =  []
 
-fn :: written node Solve NExpr => TExpr
-      written node s n =
+fn :: written node Solve (Sym => Maybe ScalarOp) NExpr => TExpr
+      written node s sc n =
         p = At (nx_id n) 0
-        kind = written kind s n
-        converted s p (TExpr (nx_at n) (nx_id n) (resolved s (node type n)) kind)
+        kind = written kind s sc n
+        converted s p (each wrapped sc (TExpr (nx_at n) (nx_id n) (resolved s (node type n)) kind))
 
-fn :: written kind Solve NExpr => TKind
-      written kind s n =
+-- ── Element-wise expressions (06, loops; FR-COMP-031) ──
+-- A node is an element-wise expression when it is an operation of the table of scalar operations
+-- (`sc` names the row of a symbol) whose value is a tensor, the width of one (`as U8`), a read of a
+-- tensor at the place one gives (`t_(x_i)`), or a write of a tensor at its letters (`a_i = e`, point
+-- 16) or at the place one gives (`q_(p_i) = v`, point 14), and an operand of it goes over elements:
+-- a read with a letter for each axis it reads (`a_ij`), or an element-wise expression; every other
+-- operand is one number for all the elements. It is written `TEEach` from the leaves up: those under
+-- it are opened into its body, and its letters are those of its read with the most letters, of which
+-- every other read has some, in any order (point 2; FR-COMP-010 point 2, one rule of indices). Any
+-- other combination is not one: the operation takes its operands as whole tensors.
+fn :: each wrapped (Sym => Maybe ScalarOp) TExpr => TExpr
+      each wrapped sc e =  (each body sc e) ->
+        | Some body => eached e (TExpr (tx_at e) (tx_id e) (tx_ty e) body)
+        | Nothing => e
+
+fn :: each body (Sym => Maybe ScalarOp) TExpr => Maybe TKind
+      each body sc e =  (tx_is e) ->
+        | TECall s inst args and is tensor type (tx_ty e) and is scalar row (sc s) and list any args (a => goes over a) and list every args (a => one or each a) => Some (TECall s inst (args map (a => opened each a)))
+        | TEWidth x and goes over x => Some (TEWidth (opened each x))
+        | TERead t ((TAxisAt i):[]) and goes over i => Some (TERead t [TAxisAt (opened each i)])
+        | TEWrite t axes v and (lettered axes axes []) != Nothing and one or each v => Some (TEWrite t axes (opened each v))
+        | TEWrite t ((TAxisAt i):[]) v and goes over i and one or each v => Some (TEWrite t [TAxisAt (opened each i)] (opened each v))
+        | TECall _ _ _ => Nothing
+        | TEWidth _ => Nothing
+        | TERead _ _ => Nothing
+        | TEWrite _ _ _ => Nothing
+        | TELit _ => Nothing
+        | TELocal _ => Nothing
+        | TERef _ _ => Nothing
+        | TEApply _ _ => Nothing
+        | TELambda _ _ => Nothing
+        | TELet _ _ _ => Nothing
+        | TELetMut _ _ _ => Nothing
+        | TESet _ _ => Nothing
+        | TEThen _ _ => Nothing
+        | TEMatch _ _ => Nothing
+        | TEPar _ _ => Nothing
+        | TETuple _ => Nothing
+        | TEList _ => Nothing
+        | TERecord _ _ => Nothing
+        | TEUpdate _ _ => Nothing
+        | TEFieldOf _ _ => Nothing
+        | TEFieldSet _ _ _ => Nothing
+        | TETensor _ _ => Nothing
+        | TEDiscard _ => Nothing
+        | TEScope _ _ _ => Nothing
+        | TEInject _ _ => Nothing
+        | TESpread _ => Nothing
+        | TEPack _ _ _ => Nothing
+        | TEDrop _ => Nothing
+        | TEEach _ _ => Nothing
+        | TEIndexed _ _ => Nothing
+        | TEError => Nothing
+
+-- An operand of an element-wise expression goes over the elements, or is one number for all of them.
+fn :: one or each TExpr => Bool
+      one or each a =  goes over a or not (is tensor type (tx_ty a))
+
+-- An element-wise expression as its letters and its body.
+fn :: each opened TExpr => Maybe ([Int], TExpr)
+      each opened e =  (tx_is e) ->
+        | TEEach ls body => Some (ls, body)
+        | TEIndexed _ _ => Nothing
+        | TELit _ => Nothing
+        | TELocal _ => Nothing
+        | TERef _ _ => Nothing
+        | TECall _ _ _ => Nothing
+        | TEApply _ _ => Nothing
+        | TELambda _ _ => Nothing
+        | TELet _ _ _ => Nothing
+        | TELetMut _ _ _ => Nothing
+        | TESet _ _ => Nothing
+        | TEThen _ _ => Nothing
+        | TEMatch _ _ => Nothing
+        | TEPar _ _ => Nothing
+        | TETuple _ => Nothing
+        | TEList _ => Nothing
+        | TERecord _ _ => Nothing
+        | TEUpdate _ _ => Nothing
+        | TEFieldOf _ _ => Nothing
+        | TEFieldSet _ _ _ => Nothing
+        | TERead _ _ => Nothing
+        | TEWrite _ _ _ => Nothing
+        | TETensor _ _ => Nothing
+        | TEDiscard _ => Nothing
+        | TEScope _ _ _ => Nothing
+        | TEWidth _ => Nothing
+        | TEInject _ _ => Nothing
+        | TESpread _ => Nothing
+        | TEPack _ _ _ => Nothing
+        | TEDrop _ => Nothing
+        | TEError => Nothing
+
+fn :: is scalar row (Maybe ScalarOp) => Bool
+      is scalar row (Some _) =  True
+      is scalar row Nothing =  False
+
+fn :: is tensor type Type => Bool
+      is tensor type t =  t ->
+        | TTensor _ _ _ => True
+        | TCon _ _ => False
+        | TFun _ _ => False
+        | TTuple _ => False
+        | TVar _ => False
+        | TMeta _ => False
+        | TError => False
+
+-- The node `e` as an element-wise expression of the body, when the letters of its reads fit; else
+-- `e` as it was, its operands whole.
+fn :: eached TExpr TExpr => TExpr
+      eached e body =
+        lists = leaf letters body
+        space = lists fold (acc ls => longer letters acc ls) []
+        | list every lists (ls => letters fit space ls) => TExpr (tx_at e) (tx_id e) (tx_ty e) (TEEach space body)
+        | otherwise => e
+
+fn :: longer letters [Int] [Int] => [Int]
+      longer letters a b =
+        | list len b > list len a => b
+        | otherwise => a
+
+-- The letters of a read are letters of the space, in any order: one rule of indices for the
+-- element-wise expression, the product and the transpose (FR-COMP-010 point 2), a read at axes of
+-- the space in the order its letters give.
+fn :: letters fit [Int] [Int] => Bool
+      letters fit space ls =  list every ls (l => list contains space l)
+
+-- The letters of the axes a read keeps, each with one, in their order; an axis at a value gives
+-- none, and a read that keeps an axis with no letter, or none, has no letters.
+fn :: kept read letters [TAxis] [Int] => Maybe [Int]
+      kept read letters [] [] =  Nothing
+      kept read letters [] acc =  Some (list reverse acc)
+      kept read letters ((TAxisKept (RunsAs k) _):rest) acc =  kept read letters rest ([k] :: acc)
+      kept read letters ((TAxisKept (Indexed lt) _):rest) acc =  kept read letters rest ([lt_letter lt] :: acc)
+      kept read letters ((TAxisKept GoesAlong _):_) _ =  Nothing
+      kept read letters ((TAxisKept (ArgumentAt _) _):_) _ =  Nothing
+      kept read letters ((TAxisAt _):rest) acc =  kept read letters rest acc
+      kept read letters ((TAxisNamed _ _):rest) acc =  kept read letters rest acc
+
+-- The letters of the axes of a value, in their order: of an element-wise expression, its letters; of
+-- a read, those of the axes it keeps.
+fn :: value axes letters TExpr => Maybe [Int]
+      value axes letters x =  (tx_is x) ->
+        | TEEach ls _ => Some ls
+        | TERead _ axes => kept read letters axes []
+        | TELit _ => Nothing
+        | TELocal _ => Nothing
+        | TERef _ _ => Nothing
+        | TECall _ _ _ => Nothing
+        | TEApply _ _ => Nothing
+        | TELambda _ _ => Nothing
+        | TELet _ _ _ => Nothing
+        | TELetMut _ _ _ => Nothing
+        | TESet _ _ => Nothing
+        | TEThen _ _ => Nothing
+        | TEMatch _ _ => Nothing
+        | TEPar _ _ => Nothing
+        | TETuple _ => Nothing
+        | TEList _ => Nothing
+        | TERecord _ _ => Nothing
+        | TEUpdate _ _ => Nothing
+        | TEFieldOf _ _ => Nothing
+        | TEFieldSet _ _ _ => Nothing
+        | TEWrite _ _ _ => Nothing
+        | TETensor _ _ => Nothing
+        | TEDiscard _ => Nothing
+        | TEScope _ _ _ => Nothing
+        | TEWidth _ => Nothing
+        | TEInject _ _ => Nothing
+        | TESpread _ => Nothing
+        | TEPack _ _ _ => Nothing
+        | TEDrop _ => Nothing
+        | TEIndexed _ _ => Nothing
+        | TEError => Nothing
+
+-- Whether a node goes over elements: an element-wise expression, or a read with letters.
+fn :: goes over TExpr => Bool
+      goes over e =  (tx_is e) ->
+        | TEEach _ _ => True
+        | TEIndexed _ _ => False
+        | TERead _ axes => (lettered axes axes []) != Nothing
+        | TELit _ => False
+        | TELocal _ => False
+        | TERef _ _ => False
+        | TECall _ _ _ => False
+        | TEApply _ _ => False
+        | TELambda _ _ => False
+        | TELet _ _ _ => False
+        | TELetMut _ _ _ => False
+        | TESet _ _ => False
+        | TEThen _ _ => False
+        | TEMatch _ _ => False
+        | TEPar _ _ => False
+        | TETuple _ => False
+        | TEList _ => False
+        | TERecord _ _ => False
+        | TEUpdate _ _ => False
+        | TEFieldOf _ _ => False
+        | TEFieldSet _ _ _ => False
+        | TEWrite _ _ _ => False
+        | TETensor _ _ => False
+        | TEDiscard _ => False
+        | TEScope _ _ _ => False
+        | TEWidth _ => False
+        | TEInject _ _ => False
+        | TESpread _ => False
+        | TEPack _ _ _ => False
+        | TEDrop _ => False
+        | TEError => False
+
+-- The letters of the axes of a read, when every axis runs with a letter.
+fn :: lettered axes [TAxis] [Int] => Maybe [Int]
+      lettered axes [] [] =  Nothing
+      lettered axes [] acc =  Some (list reverse acc)
+      lettered axes ((TAxisKept (RunsAs l) Nothing):rest) acc =  lettered axes rest ([l] :: acc)
+      lettered axes ((TAxisKept (Indexed lt) Nothing):rest) acc =  lettered axes rest ([lt_letter lt] :: acc)
+      lettered axes ((TAxisKept _ _):_) _ =  Nothing
+      lettered axes ((TAxisAt _):_) _ =  Nothing
+      lettered axes ((TAxisNamed _ _):_) _ =  Nothing
+
+-- An element-wise expression as the body it holds; any other node as it is.
+fn :: opened each TExpr => TExpr
+      opened each e =  (each opened e) ->
+        | Some (_, body) => body
+        | Nothing => e
+
+-- The letters of every read with letters in a body: those under an operation, a width, the place of
+-- a read or a write by index, the value written; a read with letters is a leaf, and a write at its
+-- letters has them.
+fn :: leaf letters TExpr => [[Int]]
+      leaf letters e =  (tx_is e) ->
+        | TERead _ axes => (lettered axes axes []) ->
+          | Some ls => [ls]
+          | Nothing => axes fold (acc a => acc :: (axis letters a)) []
+        | TECall _ _ args => args fold (acc a => acc :: (leaf letters a)) []
+        | TEWidth x => leaf letters x
+        | TEEach ls _ => [ls]
+        | TEIndexed _ _ => []
+        | TELit _ => []
+        | TELocal _ => []
+        | TERef _ _ => []
+        | TEApply _ _ => []
+        | TELambda _ _ => []
+        | TELet _ _ _ => []
+        | TELetMut _ _ _ => []
+        | TESet _ _ => []
+        | TEThen _ _ => []
+        | TEMatch _ _ => []
+        | TEPar _ _ => []
+        | TETuple _ => []
+        | TEList _ => []
+        | TERecord _ _ => []
+        | TEUpdate _ _ => []
+        | TEFieldOf _ _ => []
+        | TEFieldSet _ _ _ => []
+        | TEWrite _ axes v => (lettered axes axes []) ->
+          | Some ls => [ls] :: (leaf letters v)
+          | Nothing => (axes fold (acc a => acc :: (axis letters a)) []) :: (leaf letters v)
+        | TETensor _ _ => []
+        | TEDiscard _ => []
+        | TEScope _ _ _ => []
+        | TEInject _ _ => []
+        | TESpread _ => []
+        | TEPack _ _ _ => []
+        | TEDrop _ => []
+        | TEError => []
+
+fn :: axis letters TAxis => [[Int]]
+      axis letters a =  a ->
+        | TAxisAt i => leaf letters i
+        | TAxisNamed _ i => leaf letters i
+        | TAxisKept _ _ => []
+
+fn :: written kind Solve (Sym => Maybe ScalarOp) NExpr => TKind
+      written kind s sc n =
         p = At (nx_id n) 0
         tops = top pats n
         (nx_is n) ->
@@ -86,30 +365,38 @@ fn :: written kind Solve NExpr => TKind
             | Some c => TERef (cand_sym c) ((cand_inst c) map (i => resolved inst s i))
             | Nothing => TEError
           | NCall _ args => (meta find (sv_chosen s) p) ->
-            | Some c => TECall (cand_sym c) ((cand_inst c) map (i => resolved inst s i)) (args map (a => written node s a))
+            | Some c => TECall (cand_sym c) ((cand_inst c) map (i => resolved inst s i)) (args map (a => written node s sc a))
             | Nothing => TEError
-          | NApply f args => TEApply (written node s f) (args map (a => written node s a))
-          | NLambda _ b => TELambda (tops map (kp => written pat s (nx_id n) kp)) (written node s b)
+          | NApply f args => TEApply (written node s sc f) (args map (a => written node s sc a))
+          | NLambda _ b => TELambda (tops map (kp => written pat s (nx_id n) kp)) (written node s sc b)
           | NLet _ v rest => (tops map (kp => written pat s (nx_id n) kp)) ->
-            | (tp:[]) => TELet tp (written node s v) (written node s rest)
+            | (tp:[]) => TELet tp (written node s sc v) (written node s sc rest)
             | otherwise => TEError
-          | NLetMut l v rest => TELetMut l (written node s v) (written node s rest)
-          | NSet l v => TESet l (written node s v)
-          | NThen a b => TEThen (written node s a) (written node s b)
-          | NMatch es arms => TEMatch (es map (e => written node s e)) (written arms s (nx_id n) (list len es) arms tops [])
-          | NPar binds r => TEPar (written binds s (nx_id n) binds tops []) (written node s r)
-          | NTuple es => TETuple (es map (e => written node s e))
-          | NList es => TEList (es map (e => written node s e))
-          | NRecord c fields => TERecord c (fields map (f => TField (field named (nfield_ref f)) (written node s (nfield_value f))))
-          | NUpdate r fields => TEUpdate (written node s r) (written updates s (nx_id n) fields 1 [])
-          | NFieldOf r fr => TEFieldOf (written node s r) (field chosen s p fr)
-          | NFieldSet r fr v => TEFieldSet (written node s r) (field chosen s p fr) (written node s v)
-          | NRead t axes => TERead (written node s t) (axes map (a => written axis s a))
-          | NWrite t axes v => TEWrite (written node s t) (axes map (a => written axis s a)) (written node s v)
-          | NTensor form parts => TETensor form (parts map (e => written node s e))
-          | NDiscard e => TEDiscard (written node s e)
-          | NScope sk a b => TEScope sk (written node s a) (written node s b)
-          | NWidth e _ => TEWidth (written node s e)
+          | NLetMut l v rest => TELetMut l (written node s sc v) (written node s sc rest)
+          | NSet l v => TESet l (written node s sc v)
+          | NThen a b => TEThen (written node s sc a) (written node s sc b)
+          | NMatch es arms => TEMatch (es map (e => written node s sc e)) (written arms s sc (nx_id n) (list len es) arms tops [])
+          | NPar binds r => TEPar (written binds s sc (nx_id n) binds tops []) (written node s sc r)
+          | NTuple es => TETuple (es map (e => written node s sc e))
+          | NList es => TEList (es map (e => written node s sc e))
+          | NRecord c fields => TERecord c (fields map (f => TField (field named (nfield_ref f)) (written node s sc (nfield_value f))))
+          | NUpdate r fields => TEUpdate (written node s sc r) (written updates s sc (nx_id n) fields 1 [])
+          | NFieldOf r fr => TEFieldOf (written node s sc r) (field chosen s p fr)
+          | NFieldSet r fr v => TEFieldSet (written node s sc r) (field chosen s p fr) (written node s sc v)
+          | NRead t axes => TERead (written node s sc t) (axes map (a => written axis s sc a))
+          | NWrite t axes v => TEWrite (written node s sc t) (axes map (a => written axis s sc a)) (written node s sc v)
+          | NTensor form parts => TETensor form (parts map (e => written node s sc e))
+          | NDiscard e => TEDiscard (written node s sc e)
+          | NScope sk a b => TEScope sk (written node s sc a) (written node s sc b)
+          | NWidth e _ => TEWidth (written node s sc e)
+          | NIndexed ls v => (meta find (sv_meant s) p) ->
+            | Some True => TEIndexed ls (written node s sc v)
+            | Some False => tx_is (written node s sc v)
+            | Nothing => TEError
+          | NByType _ x y => (meta find (sv_meant s) p) ->
+            | Some True => tx_is (written node s sc (mg_node x))
+            | Some False => tx_is (written node s sc (mg_node y))
+            | Nothing => TEError
           | NError => TEError
 
 fn :: resolved inst Solve Inst => Inst
@@ -119,10 +406,35 @@ fn :: resolved inst Solve Inst => Inst
 -- A node with the conversions the answer has for its place around it.
 fn :: converted Solve Meta TExpr => TExpr
       converted s p e =  (meta find (sv_converts s) p) ->
-        | Some (Inject path) => path fold (acc st => injected acc st) e
+        | Some (Inject path _) => path fold (acc st => injected acc st) e
         | Some Drop => TExpr (tx_at e) (tx_id e) (TTuple []) (TEDrop e)
         | Some Spread => TExpr (tx_at e) (tx_id e) (tx_ty e) (TESpread e)
+        | Some (Packs k t) => TExpr (tx_at e) (tx_id e) (packed fn k t (tx_ty e)) (TEPack k t e)
         | Nothing => e
+
+-- The type of a function of several parameters taken as one of its first k and a tuple of the rest,
+-- when it has more than k + 1; with True, giving its result twice.
+fn :: packed fn Int Bool Type => Type
+      packed fn k t (TFun ps r) =  TFun (message params k ps) (result twice t r)
+      packed fn _ _ (TCon c ts) =  TCon c ts
+      packed fn _ _ (TTuple ts) =  TTuple ts
+      packed fn _ _ (TTensor ts e ds) =  TTensor ts e ds
+      packed fn _ _ (TVar v) =  TVar v
+      packed fn _ _ (TMeta m) =  TMeta m
+      packed fn _ _ TError =  TError
+
+fn :: message params Int [Type] => [Type]
+      message params k ps =
+        | list len ps > k + 1 => (list take ps k) :: [TTuple (list drop ps k)]
+        | otherwise => ps
+
+fn :: result twice Bool Type => Type
+      result twice True r =  TTuple [r, r]
+      result twice False r =  r
+
+fn :: twice word Bool => String
+      twice word True =  " twice"
+      twice word False =  ""
 
 fn :: injected TExpr (Sym, Type) => TExpr
       injected e (m, union) =  TExpr (tx_at e) (tx_id e) union (TEInject m e)
@@ -139,37 +451,49 @@ fn :: field chosen Solve Meta FieldRef => Sym
         | Some c => cand_sym c
         | Nothing => field named fr
 
-fn :: written updates Solve Int [NField] Int [TField] => [TField]
-      written updates _ _ [] _ acc =  list reverse acc
-      written updates s n (f:fs) j acc =  written updates s n fs (j + 1) ([TField (field chosen s (Within n j 0) (nfield_ref f)) (written node s (nfield_value f))] :: acc)
+fn :: written updates Solve (Sym => Maybe ScalarOp) Int [NField] Int [TField] => [TField]
+      written updates _ _ _ [] _ acc =  list reverse acc
+      written updates s sc n (f:fs) j acc =  written updates s sc n fs (j + 1) ([TField (field chosen s (Within n j 0) (nfield_ref f)) (written node s sc (nfield_value f))] :: acc)
 
-fn :: written axis Solve NAxis => TAxis
-      written axis s (AxisAt e) =  TAxisAt (written node s e)
-      written axis s (AxisKept l (Some r)) =  TAxisKept l (Some (TRange (written node s (range_from r)) (written node s (range_to r))))
-      written axis _ (AxisKept l Nothing) =  TAxisKept l Nothing
+fn :: written axis Solve (Sym => Maybe ScalarOp) NAxis => TAxis
+      written axis s sc (AxisAt e) =  TAxisAt (written node s sc e)
+      written axis s sc (AxisKept l (Some r)) =  TAxisKept l (Some (TRange (written node s sc (range_from r)) (written node s sc (range_to r))))
+      written axis _ _ (AxisKept l Nothing) =  TAxisKept l Nothing
+      written axis s sc (AxisNamed lt e) =  TAxisNamed lt (written node s sc e)
 
 -- The arms of a match, their patterns side by side in the numbering of the node.
-fn :: written arms Solve Int Int [NArm] [(Int, NPat)] [TArm] => [TArm]
-      written arms _ _ _ [] _ acc =  list reverse acc
-      written arms s n k (a:arms) tops acc =
+fn :: written arms Solve (Sym => Maybe ScalarOp) Int Int [NArm] [(Int, NPat)] [TArm] => [TArm]
+      written arms _ _ _ _ [] _ acc =  list reverse acc
+      written arms s sc n k (a:arms) tops acc =
         mine = list take tops (list len (narm_pats a))
-        cond = maybe written s (narm_cond a)
-        written arms s n k arms (list drop tops (list len (narm_pats a))) ([TArm (mine map (kp => written pat s n kp)) cond (written node s (narm_result a))] :: acc)
+        cond = maybe written s sc (narm_cond a)
+        written arms s sc n k arms (list drop tops (list len (narm_pats a))) ([TArm (mine map (kp => written pat s n kp)) cond (written node s sc (narm_result a))] :: acc)
 
-fn :: maybe written Solve (Maybe NExpr) => Maybe TExpr
-      maybe written s (Some e) =  Some (written node s e)
-      maybe written _ Nothing =  Nothing
+fn :: maybe written Solve (Sym => Maybe ScalarOp) (Maybe NExpr) => Maybe TExpr
+      maybe written s sc (Some e) =  Some (written node s sc e)
+      maybe written _ _ Nothing =  Nothing
 
-fn :: written binds Solve Int [NBind] [(Int, NPat)] [TBind] => [TBind]
-      written binds s n (b:bs) (t:ts) acc =  written binds s n bs ts ([TBind (written pat s n t) (written node s (nbind_value b))] :: acc)
-      written binds _ _ _ _ acc =  list reverse acc
+fn :: written binds Solve (Sym => Maybe ScalarOp) Int [NBind] [(Int, NPat)] [TBind] => [TBind]
+      written binds s sc n (b:bs) (t:ts) acc =  written binds s sc n bs ts ([TBind (written pat s n t) (written node s sc (nbind_value b))] :: acc)
+      written binds _ _ _ _ _ acc =  list reverse acc
 
--- A pattern numbered k of node n, its parts numbered after it.
+-- A pattern numbered k of node n, its parts numbered after it. A pattern of a value of a member
+-- where the union is matched (ADR-0039 rule 5) is, as a value of it is, inside the constructors of
+-- the members the answer went through, the outer last.
 fn :: written pat Solve Int (Int, NPat) => TPat
       written pat s n (k, np) =
         p = At n k
         parts = (with numbers (pat parts np) (k + 1) []) map (kp => written pat s n kp)
-        TPat (np_at np) (resolved s (TMeta p)) (written pat kind s p (np_is np) parts)
+        form = written pat kind s p (np_is np) parts
+        (meta find (sv_converts s) p) ->
+          | Some (Inject path had) => path fold (acc st => pat injected acc st) (TPat (np_at np) (resolved s had) form)
+          | Some Drop => TPat (np_at np) (resolved s (TMeta p)) form
+          | Some Spread => TPat (np_at np) (resolved s (TMeta p)) form
+          | Some (Packs _ _) => TPat (np_at np) (resolved s (TMeta p)) form
+          | Nothing => TPat (np_at np) (resolved s (TMeta p)) form
+
+fn :: pat injected TPat (Sym, Type) => TPat
+      pat injected p (m, union) =  TPat (tp_at p) union (TPCtor m [] [p])
 
 fn :: written pat kind Solve Meta PKind [TPat] => TPKind
       written pat kind s p kind parts =  kind ->
@@ -217,8 +541,11 @@ fn :: t kids TExpr => [TExpr]
         | TEDiscard e => [e]
         | TEScope _ a b => [a, b]
         | TEWidth e => [e]
+        | TEEach _ e => [e]
+        | TEIndexed _ e => [e]
         | TEInject _ e => [e]
         | TESpread e => [e]
+        | TEPack _ _ e => [e]
         | TEDrop e => [e]
         | TEError => []
 
@@ -245,6 +572,7 @@ fn :: flat axes [TAxis] [TExpr] => [TExpr]
       flat axes ((TAxisAt e):axes) acc =  flat axes axes ([e] :: acc)
       flat axes ((TAxisKept _ (Some r)):axes) acc =  flat axes axes ([trange_to r, trange_from r] :: acc)
       flat axes ((TAxisKept _ Nothing):axes) acc =  flat axes axes acc
+      flat axes ((TAxisNamed _ e):axes) acc =  flat axes axes ([e] :: acc)
 
 -- The patterns a node binds, in order.
 fn :: t pats TExpr => [TPat]
@@ -253,7 +581,33 @@ fn :: t pats TExpr => [TPat]
         | TELet p _ _ => [p]
         | TEMatch _ arms => arms fold (acc a => acc :: (tarm_pats a)) []
         | TEPar binds _ => binds map (b => tbind_pat b)
-        | otherwise => []
+        | TELit _ => []
+        | TELocal _ => []
+        | TERef _ _ => []
+        | TECall _ _ _ => []
+        | TEApply _ _ => []
+        | TELetMut _ _ _ => []
+        | TESet _ _ => []
+        | TEThen _ _ => []
+        | TETuple _ => []
+        | TEList _ => []
+        | TERecord _ _ => []
+        | TEUpdate _ _ => []
+        | TEFieldOf _ _ => []
+        | TEFieldSet _ _ _ => []
+        | TERead _ _ => []
+        | TEWrite _ _ _ => []
+        | TETensor _ _ => []
+        | TEDiscard _ => []
+        | TEScope _ _ _ => []
+        | TEWidth _ => []
+        | TEInject _ _ => []
+        | TESpread _ => []
+        | TEPack _ _ _ => []
+        | TEDrop _ => []
+        | TEEach _ _ => []
+        | TEIndexed _ _ => []
+        | TEError => []
 
 fn :: p kids TPat => [TPat]
       p kids (TPat _ _ k) =  k ->
@@ -262,7 +616,11 @@ fn :: p kids TPat => [TPat]
         | TPCons h t => [h, t]
         | TPAs _ p => [p]
         | TPTensor _ ps => ps
-        | otherwise => []
+        | TPWild => []
+        | TPBind _ => []
+        | TPLit _ => []
+        | TPEmpty => []
+        | TPError => []
 
 -- ── The printer (`ridgunc dump --stage 5`) ──
 -- One function on one line: its symbol, its parameters with their types, and its body, each node
@@ -307,10 +665,16 @@ fn :: kind text (Sym => String) TKind => String
         | TEDiscard e => "discard {node text name e}"
         | TEScope _ a b => "scope {node text name a} {node text name b}"
         | TEWidth e => "width {node text name e}"
+        | TEEach ls e => "each {letters text ls} {node text name e}"
+        | TEIndexed ls e => "indexed {letters text ls} {node text name e}"
         | TEInject s e => "inject {name s} {node text name e}"
         | TESpread e => "spread {node text name e}"
+        | TEPack k t e => "pack {k}{twice word t} {node text name e}"
         | TEDrop e => "drop {node text name e}"
         | TEError => "error"
+
+fn :: letters text [Int] => String
+      letters text ls =  str join (ls map (l => char from code l)) ""
 
 fn :: inst text (Sym => String) [Inst] => String
       inst text _ [] =  ""
@@ -433,8 +797,11 @@ fn :: insts of TExpr => [Inst]
         | TEDiscard _ => []
         | TEScope _ _ _ => []
         | TEWidth _ => []
+        | TEEach _ _ => []
+        | TEIndexed _ _ => []
         | TEInject _ _ => []
         | TESpread _ => []
+        | TEPack _ _ _ => []
         | TEDrop _ => []
         | TEError => []
 
@@ -465,8 +832,11 @@ fn :: inst of TExpr => [Type]
         | TEDiscard _ => []
         | TEScope _ _ _ => []
         | TEWidth _ => []
+        | TEEach _ _ => []
+        | TEIndexed _ _ => []
         | TEInject _ _ => []
         | TESpread _ => []
+        | TEPack _ _ _ => []
         | TEDrop _ => []
         | TEError => []
 

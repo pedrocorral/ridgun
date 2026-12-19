@@ -15,7 +15,6 @@
 
 module :: parser
 
-import common.ast
 import common.id
 import common.span
 import common.diag
@@ -344,7 +343,8 @@ fn :: path text Cursor => Parsed String
       path text p =  (in hand p) ->
         | Some t and (tok_kind t) == TRaw => Parsed (raw inside p t) (take p)
         | Some t and (tok_kind t) == TTextOpen => text path (take p)
-        | otherwise => slashed path (hand text p) (take p)
+        | Some _ => slashed path (hand text p) (take p)
+        | Nothing => slashed path (hand text p) (take p)
 
 -- A path written with `/` between its words (`import lib/db/paquete`): one text, as a dot and a slash
 -- mean the same in a path (FR-COMP-028 point 1).
@@ -439,9 +439,14 @@ fn :: type part Cursor => Parsed SPart
         | Some t and (type start p) == TNamed =>
           tys = many (take p) (can start type) (type atom)
           Parsed (SVariant (taken since (rest tys) (tok_span t)) (spelling p t) (got tys)) (rest tys)
-        | otherwise =>
-          r = recover p "a variant of a type"
-          Parsed (SVariant (hand span p) "" [SType (hand span p) (STypeError (got r))]) (rest r)
+        | Some _ => no type part p
+        | Nothing => no type part p
+
+-- No field and no variant where a part of a type stands: recovered to the next part.
+fn :: no type part Cursor => Parsed SPart
+      no type part p =
+        r = recover p "a variant of a type"
+        Parsed (SVariant (hand span p) "" [SType (hand span p) (STypeError (got r))]) (rest r)
 
 -- A field begins with a word that is no type, after `mut` when written.
 fn :: field begins Cursor => Bool
@@ -644,28 +649,31 @@ fn :: closer of Cursor TokKind String Int => Cursor
 fn :: row Cursor => Parsed SExpr
       row p =  row of p True
 
--- The row left of `=` in a clause is a pattern: its first `=` ends it, so `with` there is a word.
+-- The row left of `=` in a clause is a pattern: its first `=` ends it, so `with` there is a word, and
+-- the end of its line ends it too: the lines under it are the body after `=` (FR-COMP-003 AC1), never
+-- a pattern.
 fn :: pattern row Cursor => Parsed SExpr
       pattern row p =  row of p False
 
 fn :: row of Cursor Bool => Parsed SExpr
-      row of p updates =
+      row of p expression =
         from = hand span p
-        items = row items p updates []
+        items = row items p expression []
         Parsed (SExpr (taken since (rest items) from) (SRow (got items))) (rest items)
 
 fn :: row items Cursor Bool [SExpr] => Parsed [SExpr]
-      row items p updates acc =
-        | updates and update start p => update of p acc
+      row items p expression acc =
+        | expression and update start p => update of p acc
+        | not expression and hand is p (k => k == TOpen) => Parsed (list reverse acc) p
         | (list len acc) == 0 and quota start p =>
           one = quota p
-          row items (rest one) updates ([got one] :: acc)
-        | updates and agent start p =>
+          row items (rest one) expression ([got one] :: acc)
+        | expression and agent start p =>
           one = agent form p
-          row items (rest one) updates ([got one] :: acc)
+          row items (rest one) expression ([got one] :: acc)
         | can start atom p =>
           one = atom p
-          row items (rest one) updates ([got one] :: acc)
+          row items (rest one) expression ([got one] :: acc)
         | otherwise => Parsed (list reverse acc) p
 
 -- The agent form (FR-COMP-009 points 1 and 7; ADR-0033 rule 4: `agent` is a word of the grammar
@@ -681,7 +689,14 @@ fn :: operand start Cursor => Bool
       operand start p =  (atom start p) ->
         | ANone => False
         | AMark _ => False
-        | otherwise => True
+        | ALit _ => True
+        | AText => True
+        | AWord => True
+        | AName => True
+        | AParen => True
+        | ABracket => True
+        | ABraced => True
+        | ABad => True
 
 fn :: agent form Cursor => Parsed SExpr
       agent form p =
@@ -870,8 +885,10 @@ fn :: mark or indexed SExpr Cursor => Parsed SExpr
       mark or indexed (SExpr at (SMark k)) p =  Parsed (SExpr at (SMark k)) p
       mark or indexed e p =  indexed p e
 
--- A subscript: its letters, or, with no letters and a `(` against the `_`, the group of its places,
--- each a row, a place left empty an empty row (`t_(i, j)`, `m_(r,)`, `m_(,c)`).
+-- A subscript: its letters, or, with no letters and a `(` against the `_`, the group of its places
+-- (FR-COMP-010 point 2), each an optional `arg` and then a row: a value, a range, or the whole
+-- dimension, `..` or a place left empty (`t_(i, j)`, `m_(r,)`, `m_(, arg)`, `m_(a..b,)`); or a row
+-- bound to a row by `=`. Stage 4 tells them apart.
 fn :: subscript of SExpr [String] Span Cursor => Parsed SExpr
       subscript of base letters at p =
         | (list len letters) == 0 and hand is p (k => k == TOpenParen) and (span_from (hand span p)) == (cur_last p) =>
@@ -881,20 +898,25 @@ fn :: subscript of SExpr [String] Span Cursor => Parsed SExpr
           Parsed (SExpr (taken since closed (sx_at base)) (SSub base (SubPlaces (got parts)))) closed
         | otherwise => Parsed (SExpr at (SSub base (SubLetters letters))) p
 
--- A place of a subscript: a row, or a row bound to a row by `=` (`i=a..b`, a letter and a range of
--- its axis, FR-COMP-010 point 3).
+-- A place of a subscript: a row, the same after the word `arg` (the dimension the function of a map
+-- takes, FR-COMP-010 point 3), or a row bound to a row by `=` (`i=a..b`, a letter and a range of its
+-- axis).
 fn :: subscript place Cursor => Parsed SExpr
       subscript place p =
         from = hand span p
         lhs = place row p
+        | at word p argument word =>
+          given = place row (take p)
+          Parsed (SExpr (taken since (rest given) from) (SArg from (got given))) (rest given)
         | at mark (rest lhs) MEquals =>
           value = place row (take (rest lhs))
           Parsed (SExpr (taken since (rest value) from) (SBind (got lhs) (got value))) (rest value)
         | otherwise => lhs
 
 -- A row of a place of a subscript, or one side of its `=`: a range when the row has `..` (the role
--- of the mark, `MRange`), its two ends the items before and after it, each a row; an end not
--- written is said at the place (FR-COMP-010 point 2). Stage 4 reads no mark of a place.
+-- of the mark, `MRange`), its two ends the items before and after it, each a row; `..` alone is the
+-- whole dimension, as a place left empty; one end not written is said at the place (FR-COMP-010
+-- point 2).
 fn :: place row Cursor => Parsed SExpr
       place row p =
         r = row p
@@ -921,6 +943,7 @@ fn :: range mark at Cursor SExpr => Maybe Span
       range mark at _ _ =  Nothing
 
 fn :: range written Cursor Span [SExpr] Span [SExpr] => Parsed SExpr
+      range written p at [] _ [] =  Parsed (SExpr at (SRow [])) p
       range written p at [] _ _ =  Parsed (SExpr at (SError (range end at))) (noted p (range end at))
       range written p at _ _ [] =  Parsed (SExpr at (SError (range end at))) (noted p (range end at))
       range written p at (a:as) mk (b:bs) =  Parsed (SExpr at (SRange (row run a as) mk (row run b bs))) p
@@ -1193,7 +1216,7 @@ fn :: quota Cursor => Parsed SExpr
         Parsed (SExpr (taken since (rest b) from) (SQuota (got settings) (got b))) (rest b)
 
 -- One setting of a quota, up to `,` or `do`: the word of its kind, from the table of the kinds of a
--- scope (`scope kind of`), then its value, the words after it as a row. Another first word is said
+-- scope (`quota kind of`), then its value, the words after it as a row. Another first word is said
 -- at that word; a setting of no words, or a kind with no value, at the setting (FR-COMP-007).
 fn :: quota setting Cursor => Parsed SSetting
       quota setting p =
@@ -1208,11 +1231,11 @@ fn :: setting noted Cursor SSetting => Cursor
       setting noted p (SSetting _ _ _) =  p
 
 fn :: setting read Span [SExpr] => SSetting
-      setting read at ((SExpr wat (SWord w)):(v:vs)) =  (scope kind of w) ->
+      setting read at ((SExpr wat (SWord w)):(v:vs)) =  (quota kind of w) ->
         | Some k => SSetting at k (SExpr (Span (span_file at) (span_from (sx_at v)) (span_to at)) (SRow ([v] :: vs)))
         | Nothing => SSettingError at (no quota kind wat)
       setting read at ((SExpr wat _):_) =  SSettingError at (no quota kind wat)
       setting read at [] =  SSettingError at (no quota kind at)
 
 fn :: no quota kind Span => Diag
-      no quota kind at =  error at ErrSyntax at "" "a setting of `with … do` is {str join ((scope kinds) map (k => "`" + (scope kind word k) + " <value>`")) " or "} (FR-COMP-007)"
+      no quota kind at =  error at ErrSyntax at "" "a setting of `with … do` is {str join ((quota kinds) map (k => "`" + (quota word k) + " <value>`")) " or "} (FR-COMP-007)"

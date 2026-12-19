@@ -176,17 +176,17 @@ fn :: no cycle [(Maybe [String], SFile)] => [Finding]
 
 fn :: paths put Paths [String] Int => Paths
       paths put (Paths _ below) [] n =  Paths (Some n) below
-      paths put (Paths here below) (w:ws) n =  Paths here (key map put below w (paths put (paths below below w) ws n))
+      paths put (Paths here below) (w:ws) n =  Paths here (text map put below w (paths put (paths below below w) ws n))
 
 -- The paths below a word; none yet when no path put went through it.
 fn :: paths below (KeyMap String Paths) String => Paths
-      paths below below w =  (key map find below w) ->
+      paths below below w =  (text map find below w) ->
         | Some p => p
         | Nothing => Paths Nothing MapEmpty
 
 fn :: paths find Paths [String] => Maybe Int
       paths find (Paths here _) [] =  here
-      paths find (Paths _ below) (w:ws) =  (key map find below w) ->
+      paths find (Paths _ below) (w:ws) =  (text map find below w) ->
         | Some p => paths find p ws
         | Nothing => Nothing
 
@@ -265,14 +265,18 @@ fn :: world kept [(Maybe [String], SFile)] => [Finding]
 fn :: world names => KeyMap String Bool
       world names =  names set (world statements) (fn names (system fn rows :: net fn rows) MapEmpty)
 
-fn :: fn names [RBuiltinFn] (KeyMap String Bool) => KeyMap String Bool
+-- The names of the rows called by the words of their names (a row written by its pieces is an
+-- operator, which this rule does not read).
+fn :: fn names [Builtin] (KeyMap String Bool) => KeyMap String Bool
       fn names [] acc =  acc
-      fn names ((BuiltinFn name _):rest) acc =  fn names rest (key map put acc name True)
-      fn names ((BuiltinOp _ _):rest) acc =  fn names rest acc
+      fn names (b:rest) acc =  (bi_template b) ->
+        | NameThen _ => fn names rest (text map put acc (bi_name b) True)
+        | Pieces _ => fn names rest acc
+        | Unnamed _ => fn names rest acc
 
 fn :: names set [String] (KeyMap String Bool) => KeyMap String Bool
       names set [] acc =  acc
-      names set (n:ns) acc =  names set ns (key map put acc n True)
+      names set (n:ns) acc =  names set ns (text map put acc n True)
 
 fn :: files acting [(Maybe [String], SFile)] (KeyMap String Bool) [Finding] => [Finding]
       files acting [] _ acc =  acc
@@ -317,7 +321,7 @@ fn :: called name [String] String [String] (KeyMap String Bool) => Maybe String
       called name (w:ws) joined written names =
         full = joined name joined w
         spoken = [w] :: written
-        | key map has names full => Some (str join (list reverse spoken) " ")
+        | text map has names full => Some (str join (list reverse spoken) " ")
         | otherwise => called name ws full spoken names
 
 fn :: joined name String String => String
@@ -347,6 +351,7 @@ fn :: shape of SExpr => Shape
         | SWith _ _ => IsOther
         | SQuota _ _ => IsOther
         | SRange _ _ _ => IsOther
+        | SArg _ _ => IsOther
         | SWrittenType _ => IsOther
         | SFilled _ _ => IsOther
         | SAgent _ _ _ => IsOther
@@ -476,12 +481,12 @@ fn :: name said Span [NameWord] (KeyMap String Bool) (KeyMap String Bool) [Findi
           | Nothing => acc
 
 fn :: refused first NameWord (KeyMap String Bool) => Bool
-      refused first (Said w) firsts =  key map has firsts w
+      refused first (Said w) firsts =  text map has firsts w
       refused first (Numbered _) _ =  False
 
 fn :: refused last NameWord (KeyMap String Bool) => Maybe NameWord
       refused last (Said w) lasts =
-        | key map has lasts w => Some (Said w)
+        | text map has lasts w => Some (Said w)
         | otherwise => Nothing
       refused last (Numbered v) _ =
         | v >= 0 and v <= 9 => Some (Numbered v)
@@ -547,7 +552,7 @@ fn :: words named SExpr => KeyMap String Bool
 
 fn :: word named (KeyMap String Bool) SExpr => KeyMap String Bool
       word named seen x =  (word of (shape of x)) ->
-        | Some w => key map put seen w True
+        | Some w => text map put seen w True
         | Nothing => seen
 
 -- ── F6: every value a function is given is read ─────────────
@@ -604,7 +609,7 @@ fn :: clause leaves (Maybe [SExpr]) (KeyMap String Bool) Int => Bool
         | Nothing => False
 
 fn :: word left (Maybe String) (KeyMap String Bool) => Bool
-      word left (Some w) named =  not (key map has named w)
+      word left (Some w) named =  not (text map has named w)
       word left Nothing _ =  False
 
 -- The word a node is; none for any other shape.
@@ -643,7 +648,7 @@ fn :: trees walked [(Maybe [String], SFile)] => [Finding]
 
 fn :: tree names [(String, [String])] (KeyMap String Bool) => KeyMap String Bool
       tree names [] acc =  acc
-      tree names ((t, _):rest) acc =  tree names rest (key map put acc t True)
+      tree names ((t, _):rest) acc =  tree names rest (text map put acc t True)
 
 fn :: tree kinds [(Maybe [String], SFile)] (KeyMap String Bool) Kinds => Kinds
       tree kinds [] _ acc =  acc
@@ -652,7 +657,7 @@ fn :: tree kinds [(Maybe [String], SFile)] (KeyMap String Bool) Kinds => Kinds
 fn :: declared kinds [SItem] (KeyMap String Bool) Kinds => Kinds
       declared kinds [] _ acc =  acc
       declared kinds (i:rest) trees acc =  (item_is i) ->
-        | STypeDecl _ name _ parts => declared kinds rest trees (variants of parts name (key map has trees name) acc)
+        | STypeDecl _ name _ parts => declared kinds rest trees (variants of parts name (text map has trees name) acc)
         | SSignature _ _ _ _ => declared kinds rest trees acc
         | SClause _ _ => declared kinds rest trees acc
         | SImport _ _ => declared kinds rest trees acc
@@ -663,12 +668,12 @@ fn :: declared kinds [SItem] (KeyMap String Bool) Kinds => Kinds
 fn :: variants of [SPart] String Bool Kinds => Kinds
       variants of _ _ False acc =  acc
       variants of [] _ True acc =  acc
-      variants of ((SVariant _ v _):rest) t True acc =  variants of rest t True (Kinds (key map put (kinds_tree acc) v t) (key map put (kinds_count acc) t ((count at (kinds_count acc) t) + 1)))
+      variants of ((SVariant _ v _):rest) t True acc =  variants of rest t True (Kinds (text map put (kinds_tree acc) v t) (text map put (kinds_count acc) t ((count at (kinds_count acc) t) + 1)))
       variants of ((SField _ _ _ _ _):rest) t True acc =  variants of rest t True acc
 
 -- A count by name; none counted yet is 0.
 fn :: count at (KeyMap String Int) String => Int
-      count at m k =  (key map find m k) ->
+      count at m k =  (text map find m k) ->
         | Some c => c
         | Nothing => 0
 
@@ -703,11 +708,11 @@ fn :: arm heads [SArm] [String] => [String]
 fn :: tree counts [String] (KeyMap String String) (KeyMap String Bool) (KeyMap String Int) => KeyMap String Int
       tree counts [] _ _ acc =  acc
       tree counts (n:ns) kinds seen acc =
-        | key map has seen n => tree counts ns kinds seen acc
-        | otherwise => tree counts ns kinds (key map put seen n True) (counted (key map find kinds n) acc)
+        | text map has seen n => tree counts ns kinds seen acc
+        | otherwise => tree counts ns kinds (text map put seen n True) (counted (text map find kinds n) acc)
 
 fn :: counted (Maybe String) (KeyMap String Int) => KeyMap String Int
-      counted (Some t) acc =  key map put acc t ((count at acc t) + 1)
+      counted (Some t) acc =  text map put acc t ((count at acc t) + 1)
       counted Nothing acc =  acc
 
 -- The calls of the bodies, each as its words.
@@ -790,7 +795,7 @@ fn :: lead words [SSlot] [String] => [String]
 -- hole.
 fn :: own name [String] => KeyMap String Bool
       own name [] =  MapEmpty
-      own name (w:ws) =  key map put MapEmpty (joined words ws w) True
+      own name (w:ws) =  text map put MapEmpty (joined words ws w) True
 
 fn :: joined words [String] String => String
       joined words [] acc =  acc

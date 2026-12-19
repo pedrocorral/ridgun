@@ -19,7 +19,6 @@ declare i64 @__rg_pal_sparse(i64, i64)
 declare i64 @__rg_pal_thread_spawn(i64, i64, i64)
 declare i64 @__rg_pal_futex_wait(i64, i64, i64)
 declare i64 @__rg_pal_futex_wake(i64, i64)
-declare void @__rg_pal_yield()
 declare ptr @llvm.stacksave.p0()
 
 ; 8 worker slots (1 .. 8) of 64 MiB each; slot 0 is every other stack.
@@ -58,9 +57,18 @@ define i1 @rg_is_mt() alwaysinline {
 ; ── Counts and counters ──────────────────────────────────────
 
 ; One reference more at address a: the update is atomic once there are threads.
+declare i64 @rg_repr_immortal_bit()
+
+; One reference more at address a; nothing for a block of the pool (its count has the immortal bit).
 define void @rg_rc_inc(i64 %a) alwaysinline {
 entry:
   %p = inttoptr i64 %a to ptr
+  %c = load atomic i64, ptr %p monotonic, align 8
+  %imm = call i64 @rg_repr_immortal_bit()
+  %ib = and i64 %c, %imm
+  %pool = icmp ne i64 %ib, 0
+  br i1 %pool, label %done, label %count
+count:
   %mt = load i32, ptr @rg_mt, align 4
   %multi = icmp ne i32 %mt, 0
   br i1 %multi, label %atomic, label %plain
@@ -68,16 +76,25 @@ atomic:
   %o = atomicrmw add ptr %p, i64 1 monotonic
   ret void
 plain:
-  %v = load i64, ptr %p, align 8
-  %v1 = add i64 %v, 1
+  %v1 = add i64 %c, 1
   store i64 %v1, ptr %p, align 8
+  ret void
+done:
   ret void
 }
 
-; One reference less at address a: the new count.
+; One reference less at address a: the new count. A count with the immortal bit (a block of the
+; pool, in read-only memory) is neither written nor freed: it gives the count as it is, which is
+; above 0, so no caller frees the block.
 define i64 @rg_rc_dec(i64 %a) alwaysinline {
 entry:
   %p = inttoptr i64 %a to ptr
+  %c = load atomic i64, ptr %p monotonic, align 8
+  %imm = call i64 @rg_repr_immortal_bit()
+  %ib = and i64 %c, %imm
+  %pool = icmp ne i64 %ib, 0
+  br i1 %pool, label %done, label %count
+count:
   %mt = load i32, ptr @rg_mt, align 4
   %multi = icmp ne i32 %mt, 0
   br i1 %multi, label %atomic, label %plain
@@ -86,30 +103,14 @@ atomic:
   %n = sub i64 %o, 1
   ret i64 %n
 plain:
-  %v = load i64, ptr %p, align 8
-  %v1 = sub i64 %v, 1
+  %v1 = sub i64 %c, 1
   store i64 %v1, ptr %p, align 8
   ret i64 %v1
+done:
+  ret i64 %c
 }
 
-; A counter at address a changes by d.
-define void @rg_count_add(i64 %a, i64 %d) alwaysinline {
-entry:
-  %p = inttoptr i64 %a to ptr
-  %mt = load i32, ptr @rg_mt, align 4
-  %multi = icmp ne i32 %mt, 0
-  br i1 %multi, label %atomic, label %plain
-atomic:
-  %o = atomicrmw add ptr %p, i64 %d monotonic
-  ret void
-plain:
-  %v = load i64, ptr %p, align 8
-  %v1 = add i64 %v, %d
-  store i64 %v1, ptr %p, align 8
-  ret void
-}
-
-; The count of live blocks (builtin 5, the leak tests). One counter per slot,
+; The count of live blocks (the entry `cmm live blocks`, the leak tests). One counter per slot,
 ; each on its own cache line and changed only by its owner thread, so the
 ; counting never makes threads share a cache line; a block freed by another
 ; thread than the one that made it leaves a negative count in that slot, and
@@ -236,8 +237,3 @@ ok:
   ret i64 %k
 }
 
-define void @rg_thread_release(i64 %k) {
-  %bp = getelementptr inbounds [9 x i32], ptr @rg_pool_busy, i64 0, i64 %k
-  store atomic i32 0, ptr %bp release, align 4
-  ret void
-}

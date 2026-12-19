@@ -1,0 +1,29 @@
+-- @tests TS-COMP-009
+-- aspect: result, speed
+-- needs-threads
+-- case: three messages sent at once to an agent whose first step is the slowest: each send returns before its step ends (`try receive from` finds nothing), and the replies come in the order of the messages, not in the order the steps would end on their own; until E379 every step ran inside `send` (FINDINGS E379)
+-- source: FR-COMP-009 points 2, 3 and 6
+-- expect-output:
+--   none yet
+--   10 20 30
+
+fn :: slow Int => Int
+      slow i =
+        sys sleep ms (400 - 100 * i)
+        i * 10
+
+fn :: describe (Maybe Int) => String
+      describe (Some v) =  "already there " + (int to str v)
+      describe Nothing  =  "none yet"
+
+fn :: main => ()
+      main =
+        ag = agent slow
+        send 1 to ag
+        send 2 to ag
+        send 3 to ag
+        echo (describe (try receive from ag))
+        a = receive from ag
+        b = receive from ag
+        c = receive from ag
+        echo a b c

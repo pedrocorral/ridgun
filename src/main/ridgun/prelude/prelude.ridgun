@@ -1,0 +1,650 @@
+-- prelude: generic helpers every Ridgun program calls without `import` (FR-COMP-024).
+
+fn :: list reverse [A] => [A]
+      list reverse xs =  reverse onto xs []
+
+fn :: reverse onto [A] [A] => [A]
+      reverse onto []     acc =  acc
+      reverse onto (x:xs) acc =  reverse onto xs ([x] :: acc)
+
+fn :: list take [A] Int => [A]
+      list take []     _ =  []
+      list take (x:xs) n =
+        | n <= 0 => []
+        | otherwise => [x] :: (list take xs (n - 1))
+
+fn :: list contains [A] A => Bool
+      list contains []     _ =  False
+      list contains (x:xs) y =
+        | x == y => True
+        | otherwise => list contains xs y
+
+fn :: str join [String] String => String
+      str join []     _   =  ""
+      str join (s:ss) sep =  join onto ss sep s
+
+fn :: join onto [String] String String => String
+      join onto []     _   acc =  acc
+      join onto (s:ss) sep acc =  join onto ss sep (acc + sep + s)
+
+-- ── Real and text, exact (FR-COMP-024; asked by Vonkeep, 2026-11-17) ──
+-- `real to str x` is the shortest decimal that reads back to the same Real; `str to real s`
+-- is the Real nearest to the decimal of the text (a tie goes to the even one). Both work on
+-- big numbers, so no digit is lost: a big number is a list of limbs in base 1 000 000 000,
+-- the lowest first, with no zero limb at its high end ([] is zero). `prb` are the functions
+-- of big numbers, `prr` the reading of a text, `prt` the writing of one.
+
+fn :: prb mul [Int] Int Int => [Int]
+      prb mul [] _ 0 =  []
+      prb mul [] k carry =  [carry % 1000000000] :: (prb mul [] k (carry / 1000000000))
+      prb mul (x:xs) k carry =  prb mul step xs k ((x * k) + carry)
+
+fn :: prb mul step [Int] Int Int => [Int]
+      prb mul step xs k v =  [v % 1000000000] :: (prb mul xs k (v / 1000000000))
+
+fn :: prb from int Int => [Int]
+      prb from int n =
+        | n <= 0 => []
+        | otherwise => [n % 1000000000] :: (prb from int (n / 1000000000))
+
+-- a compared with b: -1, 0 or 1. `last` is the answer of the limbs read so far.
+fn :: prb cmp [Int] [Int] Int => Int
+      prb cmp [] [] last =  last
+      prb cmp [] _ _ =  0 - 1
+      prb cmp _ [] _ =  1
+      prb cmp (x:xs) (y:ys) last =
+        | x > y => prb cmp xs ys 1
+        | x < y => prb cmp xs ys (0 - 1)
+        | otherwise => prb cmp xs ys last
+
+-- a - b, for a >= b.
+fn :: prb sub [Int] [Int] => [Int]
+      prb sub a b =  prb trim (list reverse (prb sub loop a b 0 []))
+
+fn :: prb sub loop [Int] [Int] Int [Int] => [Int]
+      prb sub loop [] _ _ acc =  list reverse acc
+      prb sub loop (x:xs) [] borrow acc =  prb sub step xs [] (x - borrow) acc
+      prb sub loop (x:xs) (y:ys) borrow acc =  prb sub step xs ys ((x - y) - borrow) acc
+
+fn :: prb sub step [Int] [Int] Int [Int] => [Int]
+      prb sub step xs ys v acc =
+        | v < 0 => prb sub loop xs ys 1 ([v + 1000000000] :: acc)
+        | otherwise => prb sub loop xs ys 0 ([v] :: acc)
+
+-- The limbs from the highest, without the zeros at the high end, back in order.
+fn :: prb trim [Int] => [Int]
+      prb trim (0:rest) =  prb trim rest
+      prb trim rest =  list reverse rest
+
+fn :: prb pow2 Int => Int
+      prb pow2 k =
+        | k <= 0 => 1
+        | otherwise => 2 * (prb pow2 (k - 1))
+
+fn :: prb pow10 Int => Int
+      prb pow10 k =
+        | k <= 0 => 1
+        | otherwise => 10 * (prb pow10 (k - 1))
+
+fn :: prb times pow2 [Int] Int => [Int]
+      prb times pow2 a k =
+        | k <= 0 => a
+        | k >= 30 => prb times pow2 (prb mul a 1073741824 0) (k - 30)
+        | otherwise => prb mul a (prb pow2 k) 0
+
+fn :: prb times pow10 [Int] Int => [Int]
+      prb times pow10 a k =
+        | k <= 0 => a
+        | k >= 9 => prb times pow10 (prb mul a 1000000000 0) (k - 9)
+        | otherwise => prb mul a (prb pow10 k) 0
+
+-- floor (n * num / den) for den > 0 and any n.
+fn :: prb floor ratio Int Int Int => Int
+      prb floor ratio n num den =
+        | n >= 0 => (n * num) / den
+        | otherwise => 0 - ((((0 - n) * num) + den - 1) / den)
+
+fn :: prb digits of Int Int => Int
+      prb digits of n acc =
+        | n <= 0 => acc
+        | otherwise => prb digits of (n / 10) (acc + 1)
+
+fn :: prb bits of Int Int => Int
+      prb bits of n acc =
+        | n <= 0 => acc
+        | otherwise => prb bits of (n / 2) (acc + 1)
+
+-- The decimal digits of a big number (0 for zero).
+fn :: prb dec len [Int] Int => Int
+      prb dec len [] _ =  0
+      prb dec len (x:[]) acc =  acc + (prb digits of x 0)
+      prb dec len (_:xs) acc =  prb dec len xs (acc + 9)
+
+-- ── Text to Real ─────────────────────────────────────────────
+-- The Real nearest to num / den * 10^0, for num > 0 (a tie goes to the even one): its 64 bits.
+fn :: prr bits of ratio [Int] [Int] Int => Int
+      prr bits of ratio num den est =  prr scaled (prr scale up num den est) est
+
+-- (num, den) with num / den multiplied by 2^(-est).
+fn :: prr scale up [Int] [Int] Int => [Int] [Int]
+      prr scale up num den est =
+        | est >= 0 => (num, prb times pow2 den est)
+        | otherwise => (prb times pow2 num (0 - est), den)
+
+fn :: prr scaled ([Int], [Int]) Int => Int
+      prr scaled (num, den) e =  prr settle num den e
+
+-- Until 1 <= num / den < 2; e is the power of two taken out.
+fn :: prr settle [Int] [Int] Int => Int
+      prr settle num den e =
+        | (prb cmp num (prb mul den 2 0) 0) >= 0 => prr settle num (prb mul den 2 0) (e + 1)
+        | (prb cmp num den 0) < 0 => prr settle (prb mul num 2 0) den (e - 1)
+        | e > 1023 => 9218868437227405312
+        | otherwise => prr take bits num den e (53 - (prr lost bits e)) 0
+
+-- A number below 2^-1022 has fewer bits than 53.
+fn :: prr lost bits Int => Int
+      prr lost bits e =
+        | e >= (0 - 1022) => 0
+        | otherwise => (0 - 1022) - e
+
+fn :: prr take bits [Int] [Int] Int Int Int => Int
+      prr take bits num den e left m =
+        | left < 0 => 0
+        | left == 0 => prr round num den e m
+        | (prb cmp num den 0) >= 0 => prr take bits (prb mul (prb sub num den) 2 0) den e (left - 1) ((2 * m) + 1)
+        | otherwise => prr take bits (prb mul num 2 0) den e (left - 1) (2 * m)
+
+fn :: prr round [Int] [Int] Int Int => Int
+      prr round num den e m =  (prb cmp num den 0) ->
+        | 1 => prr pack e (m + 1)
+        | 0 => prr pack e (m + (m % 2))
+        | otherwise => prr pack e m
+
+fn :: prr pack Int Int => Int
+      prr pack e m =
+        | e >= (0 - 1022) => prr cap (((e + 1022) * 4503599627370496) + m)
+        | otherwise => m
+
+fn :: prr cap Int => Int
+      prr cap bits =
+        | bits >= 9218868437227405312 => 9218868437227405312
+        | otherwise => bits
+
+-- The bits of digits * 10^e10, for a big number of digits.
+fn :: prr bits of decimal [Int] Int => Int
+      prr bits of decimal [] _ =  0
+      prr bits of decimal d e10 =
+        | e10 >= 0 => prr bits of ratio (prb times pow10 d e10) [1] (prr est d e10)
+        | otherwise => prr bits of ratio d (prb times pow10 [1] (0 - e10)) (prr est d e10)
+
+-- About log2 of digits * 10^e10.
+fn :: prr est [Int] Int => Int
+      prr est d e10 =  prb floor ratio (((prb dec len d 0) - 1) + e10) 3321928 1000000
+
+fn :: prr is digit Int => Bool
+      prr is digit c =  c >= 48 and c <= 57
+
+-- The digits of the text from `pos` as a big number; gives (number, how many digits, next place).
+fn :: prr read digits String Int Int [Int] Int => [Int] Int Int
+      prr read digits s pos len acc count =
+        | pos < len and (prr is digit (str char at s pos)) => prr read digits s (pos + 1) len (prr add digit acc ((str char at s pos) - 48)) (count + 1)
+        | otherwise => (acc, count, pos)
+
+fn :: prr add digit [Int] Int => [Int]
+      prr add digit acc d =  prb mul acc 10 d
+
+fn :: prr read int String Int Int Int => Int
+      prr read int s pos len acc =
+        | pos < len and (prr is digit (str char at s pos)) and acc < 100000 => prr read int s (pos + 1) len ((acc * 10) + ((str char at s pos) - 48))
+        | otherwise => acc
+
+fn :: str to real String => Real
+      str to real s =  prr parse (str slice s (prr first mark s 0 (str len s)) (prr last mark s (str len s)))
+
+-- The place of the first character that is not a space, and the place after the last one.
+fn :: prr first mark String Int Int => Int
+      prr first mark s pos len =
+        | pos < len and (str char at s pos) <= 32 => prr first mark s (pos + 1) len
+        | otherwise => pos
+
+fn :: prr last mark String Int => Int
+      prr last mark s end =
+        | end > 0 and (str char at s (end - 1)) <= 32 => prr last mark s (end - 1)
+        | otherwise => end
+
+fn :: prr parse String => Real
+      prr parse "" =  0.0
+      prr parse "nan" =  real from bits 9221120237041090560
+      prr parse "inf" =  real from bits 9218868437227405312
+      prr parse "-inf" =  0.0 - (real from bits 9218868437227405312)
+      prr parse s =
+        | not (prr is number s) => 0.0
+        | (str char at s 0) == 45 => 0.0 - (prr parse unsigned s 1 (str len s))
+        | (str char at s 0) == 43 => prr parse unsigned s 1 (str len s)
+        | otherwise => prr parse unsigned s 0 (str len s)
+
+-- The whole text is a number: a sign or none, digits with a point or without (one digit at
+-- least), and an exponent or none (`e` or `E`, a sign or none, one digit at least). A text
+-- that is not gives 0.0, as `str to int` gives 0 (FR-COMP-027, FR-COMP-016): up to 1.0.82 a
+-- number followed by anything was read as the number (`12abc` gave 12.0).
+fn :: prr is number String => Bool
+      prr is number s =  prr number whole s (prr after sign s 0 (str len s)) (str len s)
+
+fn :: prr after sign String Int Int => Int
+      prr after sign s pos len =
+        | pos < len and ((str char at s pos) == 45 or (str char at s pos) == 43) => pos + 1
+        | otherwise => pos
+
+fn :: prr after digits String Int Int => Int
+      prr after digits s pos len =
+        | pos < len and (prr is digit (str char at s pos)) => prr after digits s (pos + 1) len
+        | otherwise => pos
+
+fn :: prr number whole String Int Int => Bool
+      prr number whole s start len =  prr number frac s start (prr after digits s start len) len
+
+-- `pos`: after the digits before the point. The digits so far are `pos - start`.
+fn :: prr number frac String Int Int Int => Bool
+      prr number frac s start pos len =
+        | pos < len and (str char at s pos) == 46 => prr number exp s ((pos - start) + ((prr after digits s (pos + 1) len) - (pos + 1))) (prr after digits s (pos + 1) len) len
+        | otherwise => prr number exp s (pos - start) pos len
+
+-- `count`: the digits of the number before its exponent.
+fn :: prr number exp String Int Int Int => Bool
+      prr number exp s count pos len =
+        | count < 1 => False
+        | pos >= len => True
+        | (str char at s pos) == 101 or (str char at s pos) == 69 => prr number exp digits s (prr after sign s (pos + 1) len) len
+        | otherwise => False
+
+fn :: prr number exp digits String Int Int => Bool
+      prr number exp digits s pos len =  (prr after digits s pos len) > pos and (prr after digits s pos len) == len
+
+fn :: prr parse unsigned String Int Int => Real
+      prr parse unsigned s pos len =  prr parse frac s len (prr read digits s pos len [] 0)
+
+fn :: prr parse frac String Int ([Int], Int, Int) => Real
+      prr parse frac s len (whole, _, pos) =
+        | pos < len and (str char at s pos) == 46 => prr parse exp s len (prr read digits s (pos + 1) len whole 0)
+        | otherwise => prr parse exp s len (whole, 0, pos)
+
+fn :: prr parse exp String Int ([Int], Int, Int) => Real
+      prr parse exp s len (digits, frac_count, pos) =
+        | pos < len and ((str char at s pos) == 101 or (str char at s pos) == 69) => prr finish digits ((prr exp value s (pos + 1) len) - frac_count)
+        | otherwise => prr finish digits (0 - frac_count)
+
+fn :: prr exp value String Int Int => Int
+      prr exp value s pos len =
+        | pos < len and (str char at s pos) == 45 => 0 - (prr read int s (pos + 1) len 0)
+        | pos < len and (str char at s pos) == 43 => prr read int s (pos + 1) len 0
+        | otherwise => prr read int s pos len 0
+
+fn :: prr finish [Int] Int => Real
+      prr finish [] _ =  0.0
+      prr finish digits e10 =
+        | e10 > 400 => real from bits 9218868437227405312
+        | e10 < (0 - 400) - (prb dec len digits 0) => 0.0
+        | otherwise => real from bits (prr bits of decimal digits e10)
+
+-- ── Real to text ─────────────────────────────────────────────
+-- The shortest decimal that reads back to the same Real.
+fn :: real to str Real => String
+      real to str x =
+        | x != x => "nan"
+        | x == 0.0 => "0.0"
+        | x < 0.0 => "-" + (prt positive (0.0 - x))
+        | otherwise => prt positive x
+
+fn :: prt positive Real => String
+      prt positive x =  prt of bits (real to bits x)
+
+fn :: prt of bits Int => String
+      prt of bits bits =
+        | bits >= 9218868437227405312 => "inf"
+        | (bits / 4503599627370496) == 0 => prt of parts bits (bits % 4503599627370496) (0 - 1074)
+        | otherwise => prt of parts bits ((bits % 4503599627370496) + 4503599627370496) ((bits / 4503599627370496) - 1075)
+
+-- The number is m * 2^e2.
+fn :: prt of parts Int Int Int => String
+      prt of parts bits m e2 =  prt with est bits m e2 (prb floor ratio (e2 + ((prb bits of m 0) - 1)) 30103 100000)
+
+fn :: prt with est Int Int Int Int => String
+      prt with est bits m e2 d =  prt settle bits (prt num m e2 d) (prt den e2 d) d
+
+fn :: prt num Int Int Int => [Int]
+      prt num m e2 d =  prb times pow10 (prb times pow2 (prb from int m) e2) (0 - d)
+
+fn :: prt den Int Int => [Int]
+      prt den e2 d =  prb times pow10 (prb times pow2 [1] (0 - e2)) d
+
+-- Until 1 <= num / den < 10; d is the power of ten of the first digit.
+fn :: prt settle Int [Int] [Int] Int => String
+      prt settle bits num den d =
+        | (prb cmp num (prb mul den 10 0) 0) >= 0 => prt settle bits num (prb mul den 10 0) (d + 1)
+        | (prb cmp num den 0) < 0 => prt settle bits (prb mul num 10 0) den (d - 1)
+        | otherwise => prt try bits (prt digits num den 18 []) d (prt first try bits)
+
+-- `count` digits of num / den, the first one first; a last item 1 when something is left.
+fn :: prt digits [Int] [Int] Int [Int] => [Int]
+      prt digits [] _ 0 acc =  list reverse ([0] :: acc)
+      prt digits _ _ 0 acc =  list reverse ([1] :: acc)
+      prt digits num den count acc =  prt digit num den count acc 0
+
+fn :: prt digit [Int] [Int] Int [Int] Int => [Int]
+      prt digit num den count acc q =
+        | (prb cmp num den 0) >= 0 => prt digit (prb sub num den) den count acc (q + 1)
+        | otherwise => prt digits (prb mul num 10 0) den (count - 1) ([q] :: acc)
+
+-- A Real of full precision that has a decimal of 15 digits or fewer gets it back from its
+-- rounding to 15 digits, so the search starts there. A number below 2^-1022 has fewer bits,
+-- and its shortest decimal can have any number of digits: the search starts at 1.
+fn :: prt first try Int => Int
+      prt first try bits =
+        | bits < 4503599627370496 => 1
+        | otherwise => 15
+
+-- The first number of digits whose rounding reads back to the same bits (17 always does).
+fn :: prt try Int [Int] Int Int => String
+      prt try bits digits d p =
+        | p >= 17 => prt show (prt rounded digits p) d
+        | (prt reads back bits (prt rounded digits p) d) => prt show (prt rounded digits p) d
+        | otherwise => prt try bits digits d (p + 1)
+
+fn :: prt reads back Int ([Int], Int) Int => Bool
+      prt reads back bits (ds, carry) d =  (prr bits of decimal (prb from int (prt digits value ds 0)) ((d + carry) - ((list len ds) - 1))) == bits
+
+fn :: prt digits value [Int] Int => Int
+      prt digits value [] acc =  acc
+      prt digits value (x:xs) acc =  prt digits value xs ((acc * 10) + x)
+
+-- The first p digits rounded (a tie to the even digit) with what follows them; gives the
+-- digits and 1 when the rounding made one more digit at the front (9.99 to 10.0).
+fn :: prt rounded [Int] Int => [Int] Int
+      prt rounded digits p =  prt round at (list take digits p) (list drop digits p)
+
+fn :: prt round at [Int] [Int] => [Int] Int
+      prt round at kept rest =
+        | prt goes up kept rest => prt carry (list reverse kept) []
+        | otherwise => (kept, 0)
+
+fn :: prt goes up [Int] [Int] => Bool
+      prt goes up _ [] =  False
+      prt goes up kept (next:after) =
+        | next > 5 => True
+        | next < 5 => False
+        | prt any nonzero after => True
+        | otherwise => ((list last or kept 0) % 2) == 1
+
+fn :: prt any nonzero [Int] => Bool
+      prt any nonzero [] =  False
+      prt any nonzero (0:rest) =  prt any nonzero rest
+      prt any nonzero _ =  True
+
+-- One more on the last digit (the digits come last first).
+fn :: prt carry [Int] [Int] => [Int] Int
+      prt carry [] acc =  ([1] :: (list take acc ((list len acc) - 1)), 1)
+      prt carry (9:rest) acc =  prt carry rest ([0] :: acc)
+      prt carry (x:rest) acc =  ((list reverse rest) :: ([x + 1] :: acc), 0)
+
+fn :: prt show ([Int], Int) Int => String
+      prt show (ds, carry) d =  prt layout (prt strip (list reverse ds)) (d + carry)
+
+-- The digits without the zeros at their end (at least one digit), first one first.
+fn :: prt strip [Int] => [Int]
+      prt strip (0:x:rest) =  prt strip ([x] :: rest)
+      prt strip rest =  list reverse rest
+
+fn :: prt layout [Int] Int => String
+      prt layout ds d =
+        | d >= 0 and d < 17 => prt plain ds (d + 1) ""
+        | d < 0 and d >= (0 - 5) => "0." + (prt zeros ((0 - d) - 1) "") + (prt join ds "")
+        | otherwise => prt science ds d
+
+-- `whole` digits before the point.
+fn :: prt plain [Int] Int String => String
+      prt plain [] whole acc =
+        | whole > 0 => prt plain [] (whole - 1) (acc + "0")
+        | otherwise => acc + ".0"
+      prt plain (x:xs) whole acc =
+        | whole > 0 => prt plain xs (whole - 1) (acc + (int to str x))
+        | otherwise => acc + "." + (prt join ([x] :: xs) "")
+
+fn :: prt join [Int] String => String
+      prt join [] acc =  acc
+      prt join (x:xs) acc =  prt join xs (acc + (int to str x))
+
+fn :: prt zeros Int String => String
+      prt zeros n acc =
+        | n <= 0 => acc
+        | otherwise => prt zeros (n - 1) (acc + "0")
+
+fn :: prt science [Int] Int => String
+      prt science (x:[]) d =  (int to str x) + ".0e" + (int to str d)
+      prt science (x:xs) d =  (int to str x) + "." + (prt join xs "") + "e" + (int to str d)
+      prt science [] d =  "0.0"
+
+-- ── Agents (06, FR-COMP-009) ──
+-- The protocol of agents is Ridgun of this library over the entries of channels; the rows of agents
+-- are carried by these functions (`ByLibrary`, common/builtins). An agent: its step, which gives
+-- the new state and the reply; its mailbox; a channel of one place for its count, taken and put back
+-- whole, so each change of the count, and of the mailbox beside it, is one step under the lock of
+-- that channel; its state, in a channel of one place of its own, which a step takes and gives back,
+-- so the state has one holder while the step runs and grows in place; its replies; whether it answers a send (a sink does not); its mailbox code (N > 0:
+-- `mailbox N drop`, 0 - N: `mailbox N block`, 0: no bound); whether its step may wait (stage 6);
+-- the state it was made with, which a stop puts in the place of the state it lets go.
+opaque type PraAgent M R S = pra_step: (S M => (S, R)), pra_mail: Channel, pra_count: Channel, pra_state: Channel, pra_replies: Channel, pra_answers: Bool, pra_cap: Int, pra_waits: Bool, pra_first: S
+
+-- The count of an agent: the messages that wait, whether a drain runs, the thread of the step in
+-- work (0 - 1 when none), whether the agent is alive, how many messages it dropped, and the channels
+-- of those that wait for it to be quiet.
+type PraCount = prc_queued: Int, prc_running: Bool, prc_thread: Int, prc_alive: Bool, prc_dropped: Int, prc_quiet: [Channel]
+
+-- A message in a mailbox: sent, or asked with the channel its reply goes to.
+type PraItem M = PraSent M | PraAsked M Channel
+
+-- An agent of its step, the state it starts with, whether it answers, its mailbox code and whether
+-- its step may wait (1).
+fn :: pra made (S M => (S, R)) S Bool Int Int => PraAgent M R S
+      pra made f s answers cap waits =
+        tally = new channel
+        send (PraCount 0 False (0 - 1) True 0 []) through tally
+        held = new channel
+        send s through held
+        PraAgent f (new channel) tally held (new channel) answers cap (waits == 1) s
+
+fn :: pra of step (M => R) Int => PraAgent M R ()
+      pra of step f waits =  pra made (s m => (s, f m)) () True 0 waits
+
+fn :: pra of state (S M => (S, R)) S Int => PraAgent M R S
+      pra of state f s waits =  pra made f s True 0 waits
+
+-- A sink: what its options give, the mailbox code and the drain, the drain read by nothing.
+fn :: pra sink of step (M => ()) Int Int Int => PraAgent M () ()
+      pra sink of step f cap _ waits =  pra made (s m => (s, f m)) () False cap waits
+
+fn :: pra sink of state (S M => S) S Int Int Int => PraAgent M () S
+      pra sink of state f s cap _ waits =  pra made (st m => (f st m, ())) s False cap waits
+
+fn :: pra send M (PraAgent M R S) => ()
+      pra send m a =  pra given a (PraSent m)
+
+-- The reply to a message, once the steps of the messages before and its own have run.
+fn :: pra ask to M (PraAgent M R S) => R
+      pra ask to m a =
+        box = new channel
+        pra given a (PraAsked m box)
+        receive from box
+
+fn :: pra ask (PraAgent M R S) M => R
+      pra ask a m =  pra ask to m a
+
+-- A message given to an agent: counted as dropped when the agent is stopped or its `mailbox N drop`
+-- is full; else into the mailbox, and a drain starts when none runs.
+fn :: pra given (PraAgent M R S) (PraItem M) => ()
+      pra given a item =  pra taken a item (receive from (pra_count a))
+
+fn :: pra taken (PraAgent M R S) (PraItem M) PraCount => ()
+      pra taken a item c =
+        | (not (prc_alive c)) or (pra full a c) => send (c with prc_dropped = (prc_dropped c) + 1) through (pra_count a)
+        | prc_running c => pra queued a item c
+        | otherwise => pra started a item c
+
+fn :: pra full (PraAgent M R S) PraCount => Bool
+      pra full a c =  ((pra_cap a) > 0) and ((prc_queued c) >= (pra_cap a))
+
+fn :: pra queued (PraAgent M R S) (PraItem M) PraCount => ()
+      pra queued a item c =
+        send item through (pra_mail a)
+        send (c with prc_queued = (prc_queued c) + 1) through (pra_count a)
+
+fn :: pra started (PraAgent M R S) (PraItem M) PraCount => ()
+      pra started a item c =
+        send item through (pra_mail a)
+        send (c with prc_queued = (prc_queued c) + 1, prc_running = True) through (pra_count a)
+        pra run a (pra asked item)
+
+-- Where a drain runs (06): a step that may not wait runs here when the sender waits for its reply
+-- anyway (`ask`); any other drain is offered to another thread, so a send returns at once, to an
+-- agent and to a sink (FR-COMP-009 points 6 and 7).
+fn :: pra run (PraAgent M R S) Bool => ()
+      pra run a asked =
+        | asked and (not (pra_waits a)) => pra drain a
+        | otherwise => offer (=> pra drain a)
+
+-- The drain: with the count taken, the oldest message and the state come out of their channels and
+-- the count goes back, so a stop meanwhile finds the mailbox as the count says and the state taken;
+-- the step runs on the state, of one holder, the new state goes back into its channel and the reply
+-- to who asked; until no message waits.
+fn :: pra drain (PraAgent M R S) => ()
+      pra drain a =  pra next a (receive from (pra_count a))
+
+fn :: pra next (PraAgent M R S) PraCount => ()
+      pra next a c =
+        | (prc_queued c) == 0 => pra quiet a c
+        | otherwise => pra one a c (receive from (pra_mail a))
+
+fn :: pra one (PraAgent M R S) PraCount (PraItem M) => ()
+      pra one a c item =  pra stepping a c item (receive from (pra_state a))
+
+fn :: pra stepping (PraAgent M R S) PraCount (PraItem M) S => ()
+      pra stepping a c item now =
+        send (c with prc_queued = (prc_queued c) - 1, prc_thread = thread here) through (pra_count a)
+        step = pra_step a
+        pra stepped a item (step now (pra message item))
+        pra drain a
+
+fn :: pra stepped (PraAgent M R S) (PraItem M) (S, R) => ()
+      pra stepped a item (ns, r) =
+        pra restated a ns (receive from (pra_count a))
+        pra replied a item r
+
+-- The new state back into its channel; a stopped agent lets it go.
+fn :: pra restated (PraAgent M R S) S PraCount => ()
+      pra restated a ns c =
+        pra kept state a ns (prc_alive c)
+        send c through (pra_count a)
+
+fn :: pra kept state (PraAgent M R S) S Bool => ()
+      pra kept state a ns alive =
+        | alive => send ns through (pra_state a)
+        | otherwise => ()
+
+-- The reply goes to who asked; the reply to a send goes to the replies of an agent that answers.
+fn :: pra replied (PraAgent M R S) (PraItem M) R => ()
+      pra replied _ (PraAsked _ box) r =  send r through box
+      pra replied a (PraSent _) r =
+        | pra_answers a => send r through (pra_replies a)
+        | otherwise => ()
+
+fn :: pra message (PraItem M) => M
+      pra message (PraSent m) =  m
+      pra message (PraAsked m _) =  m
+
+fn :: pra asked (PraItem M) => Bool
+      pra asked (PraSent _) =  False
+      pra asked (PraAsked _ _) =  True
+
+-- No message waits: the drain ends, and those that wait for the agent to be quiet go on.
+fn :: pra quiet (PraAgent M R S) PraCount => ()
+      pra quiet a c =
+        send (c with prc_running = False, prc_thread = 0 - 1, prc_quiet = []) through (pra_count a)
+        pra woken (prc_quiet c)
+
+fn :: pra woken [Channel] => ()
+      pra woken [] =  ()
+      pra woken (w:ws) =
+        send () through w
+        pra woken ws
+
+-- Every message sent to the agent has been handled: none waits and no drain runs. A step of the
+-- agent that settles it (its drain is on this thread) waits for nothing: what is left is the drain
+-- of its own, which takes it after.
+fn :: pra settle (PraAgent M R S) => ()
+      pra settle a =  pra settled a (receive from (pra_count a))
+
+fn :: pra settled (PraAgent M R S) PraCount => ()
+      pra settled a c =
+        | (not (prc_running c)) or ((prc_thread c) == thread here) => send c through (pra_count a)
+        | otherwise => pra awaited a c (new channel)
+
+fn :: pra awaited (PraAgent M R S) PraCount Channel => ()
+      pra awaited a c w =
+        send (c with prc_quiet = [w] :: (prc_quiet c)) through (pra_count a)
+        receive from w
+
+-- The state once every message sent has been handled.
+fn :: pra state (PraAgent M R S) => S
+      pra state a =
+        pra settle a
+        pra copied a (receive from (pra_state a))
+
+fn :: pra copied (PraAgent M R S) S => S
+      pra copied a s =
+        send s through (pra_state a)
+        s
+
+fn :: pra alive (PraAgent M R S) => Bool
+      pra alive a =  prc_alive (pra counted a)
+
+fn :: pra dropped (PraAgent M R S) => Int
+      pra dropped a =  prc_dropped (pra counted a)
+
+-- The count of an agent as it is now.
+fn :: pra counted (PraAgent M R S) => PraCount
+      pra counted a =  pra put back a (receive from (pra_count a))
+
+fn :: pra put back (PraAgent M R S) PraCount => PraCount
+      pra put back a c =
+        send c through (pra_count a)
+        c
+
+fn :: pra receive (PraAgent M R S) => R
+      pra receive a =  receive from (pra_replies a)
+
+fn :: pra try receive (PraAgent M R S) => Maybe R
+      pra try receive a =  try receive from (pra_replies a)
+
+-- A stop: the agent takes no message more, and its state and the messages that wait are let go at
+-- once (FR-COMP-009 point 4).
+fn :: pra stop (PraAgent M R S) => ()
+      pra stop a =  pra stopped a (receive from (pra_count a))
+
+fn :: pra stopped (PraAgent M R S) PraCount => ()
+      pra stopped a c =
+        pra emptied a (prc_queued c)
+        pra unstated a (try receive from (pra_state a))
+        send (c with prc_alive = False, prc_queued = 0) through (pra_count a)
+
+-- The state let go, or none when a step holds it (that step lets its new state go), and the first
+-- state in its place.
+fn :: pra unstated (PraAgent M R S) (Maybe S) => ()
+      pra unstated a _ =  send (pra_first a) through (pra_state a)
+
+fn :: pra emptied (PraAgent M R S) Int => ()
+      pra emptied a n =
+        | n <= 0 => ()
+        | otherwise => pra emptied a (pra less n (receive from (pra_mail a)))
+
+fn :: pra less Int (PraItem M) => Int
+      pra less n _ =  n - 1

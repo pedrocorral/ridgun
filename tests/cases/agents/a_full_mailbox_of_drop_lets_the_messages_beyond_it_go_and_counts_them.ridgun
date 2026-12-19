@@ -1,0 +1,28 @@
+-- @tests TS-COMP-009
+-- aspect: result, errors
+-- case: a sink whose step sends four messages to itself while it runs, with `mailbox 2 drop`: the mailbox holds two while the one drain of the sink is busy, the two beyond them are let go and counted, and the drain takes the two kept after the step ends
+-- source: FR-COMP-009 point 7 (bounded mailboxes); one mailbox and one drain for each agent
+-- expect-output:
+--   3 2
+
+idem :: tally => SinkAgent Int Int
+        tally =  agent sink grow 0, mailbox 2 drop
+
+fn :: grow Int Int => Int
+      grow total m =
+        | m == 0 => refill total
+        | otherwise => total + m
+
+fn :: refill Int => Int
+      refill total =
+        send 1 to tally
+        send 2 to tally
+        send 3 to tally
+        send 4 to tally
+        total
+
+fn :: main => ()
+      main =
+        send 0 to tally
+        agent flush tally
+        echo (agent state tally) (agent dropped tally)

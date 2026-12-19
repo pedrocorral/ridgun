@@ -1,8 +1,9 @@
 -- ============================================================
 -- src/main/ridgun/lib/middle/opt/compose.ridgun
 -- Stage 8 (02, 06, 13 §4, 16 §2): M to M. Small calls are opened, the identities of M applied and
--- copies made for known functions (`inline`, `simplify`, `specialise`); a function that calls itself
--- last becomes an entry and a round (`entry and round`); what the roots do not reach is dropped;
+-- copies made for known functions (`inline`, `simplify`, `specialise`); the loops over elements are
+-- fused (`fuse loops`: loops of one space joined, writes in place guarded, then a function that
+-- calls itself last becomes an entry and a round, `entry and round`); what the roots do not reach is dropped;
 -- then every value gets its holders (`own`). Each pass reads the program and gives a program; none prints.
 -- @implements FR-COMP-002
 -- @implements FR-COMP-047
@@ -27,9 +28,10 @@ import middle.opt.holders
 import middle.opt.opening
 import middle.opt.specialising
 import middle.opt.rounds
+import middle.opt.loops
 
 fn :: optimise MProgram (Sym => Int) => MProgram
-      optimise p arity =  p -> (q => open calls q arity) -> fused program -> reached program -> (q => owned program q arity)
+      optimise p arity =  p -> (q => open calls q arity) -> mapped program -> joined program -> once program -> guarded program -> fused program -> reached program -> (q => owned program q arity)
 
 -- Calls opened, the identities applied and copies made for known functions, until a round changes
 -- no function the roots reach (16 §2: the calls left counted only the calls of a known function, and
@@ -49,11 +51,15 @@ fn :: owned program MProgram (Sym => Int) => MProgram
 
 -- The names a run of the entry starts from: its `main`, or, for a library, every exported function.
 fn :: entry roots Rows => [MName]
-      entry roots r =  (decl keyed r (module key ModRoot)) ->
-        | Some m => (decl keyed r (declared key "f" m [Word "main"])) ->
-          | Some s => [OfSym s]
-          | Nothing => exported roots r
+      entry roots r =  (main of r) ->
+        | Some s => [OfSym s]
         | Nothing => exported roots r
+
+-- The `main` of the file the build starts at, when it has one.
+fn :: main of Rows => Maybe Sym
+      main of r =  (decl keyed r (module key ModRoot)) ->
+        | Some m => decl keyed r (declared key "f" m [Word "main"])
+        | Nothing => Nothing
 
 fn :: exported roots Rows => [MName]
       exported roots r =  (key map pairs (rows_decls r)) fold (acc kd => acc :: (export of row kd)) []
@@ -69,7 +75,7 @@ fn :: ctor parts Catalog Sym => Int
 
 -- What the verifiers of M find in the program stage 8 gives: the form of every function, and the
 -- holders of every value on every path.
-fn :: optimised faults MProgram (Sym => String) => [Diag]
-      optimised faults p name =
+fn :: optimised faults MProgram (Sym => String) (Sym => Span) => [Diag]
+      optimised faults p name place =
         ms = modes of p
-        (fns of p) fold (acc f => acc :: (verify m name f) :: ((owned faults p ms f) map (t => ice "own" (Span (File 0) 0 0) "holders of '{mname text name (mfn_name f)}': {t}"))) []
+        (fns of p) fold (acc f => acc :: (m faults "mir" name place f (verify m f)) :: (m faults "own" name place f ((owned faults p ms f) :: (mode faults p ms f)))) []

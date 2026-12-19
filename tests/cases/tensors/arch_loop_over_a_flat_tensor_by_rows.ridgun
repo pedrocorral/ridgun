@@ -1,7 +1,7 @@
 -- @tests TS-COMP-034
 -- aspect: result, speed, memory
 -- case: a function that repeats a processor operation over the rows of a table takes a tensor of one dimension whose size is a multiple of the row (a text turned into a tensor, as it is): it reads and writes the same bytes as with a table of two dimensions, for rows of bytes and for rows of 64-bit elements, and it costs no more than the table (it is allowed that time plus a half and 40 ms); the memory of the program does not grow with the calls
--- source: libs, /tmp/ridgun-compiler/2026-11-19/libs-pendiente.md (2026-11-21, request 2, and 2026-11-25: SHA-256 of 4 KB takes 8 µs, 6 of them the copy of the message into rows); FR-COMP-034 point 5
+-- source: FR-COMP-034 point 13; the libs request of 2026-11-21 (SHA-256 of 4 KB took 8 µs, 6 of them the copy of the message into rows)
 -- expect-output:
 --   abcdefghijklmnopABCDEFGHIJKLMNOPqrstuvwxyzQRSTUV
 --   ABCDEFGHIJKLMNOP

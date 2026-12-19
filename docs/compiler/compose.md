@@ -12,9 +12,18 @@ Tests: `src/test/ridgun/test common.ridgun` (TS-COMP-049, AC-13 to AC-16): each 
 | `Out` | 20 | A value and the diagnostics found while it was made, in their order. | The one carrier of diagnostics between steps (09 §5); no other function builds or opens one (K9). |
 | `plain` | 23 | A value with no diagnostic. |  |
 | `faults` | 27 | A value with the diagnostics found while it was made. |  |
-| `then` | 31 | The value of `x` given to `f`; the diagnostics of `x`, then those of `f`. | An operator. |
-| `give` | 37 | A function that cannot fail, applied to the value; the diagnostics kept. | An operator. |
 | `gather` | 41 | A list of results as one: the values in order, the diagnostics in the order of the list. | One pass over the list. |
-| `each` | 45 | One function on every item; the items do not depend on each other. | An operator; `map` of the language. |
-| `flat` | 49 | The lists of a list, one after another. |  |
-| `until stable` | 57 | `step` repeated from `x` until the measure `size` of the result stays the same. | A loop of constant depth (100 000 steps in the unit test). The measure is taken before the step, so the step is the last use of `x` and may change it in place: a state kept alive across the step was copied by it, and the lexer took the square of its file (FINDINGS B33, fixed in 1.1.68.32 by the moves of OPT-023, and here by the order). |
+| `int range` | 50 | The whole numbers from `a` up to `b`, without `b`, after the numbers already in `acc` (given last first). | — |
+| `list any` | 56 | Whether some item, or every item, of a list is one `f` says yes to. | — |
+| `list every` | 62 | Whether every item of a list has a property. | — |
+| `flat` | 69 | The lists of a list, one after another. |  |
+| `put once` | 85 | The list with y at its end, when it does not hold y yet. | One for every stage: stage 6 (`marks`) and the lowering (`letters code`) use it. |
+| `all given`, `both given` | 85 | Every value of a list of `Maybe`, when each is given; else none. | — |
+| `maybe list` | 100 | The value a `Maybe` holds, as a list of none or one. | — |
+| `with places` | 107 | The items of a list each with its place from 0, in one pass: a walk that needs the place of an item reads it here, and never asks a list for the item at a place (law 5: no value stands in for one the list does not have). | — |
+| `places from` | 110 | The items of a list from a place, each with its place. | — |
+| `place index` | 114 | The place of an item with its place. | — |
+| `place item` | 117 | The item of an item with its place. | — |
+| `zipped` | 128 | The items of two lists side by side, as many as the shorter has. | — |
+| `zip step` | 131 | One more pair of items added. | — |
+| `in braces` | 147 | A text between braces, a space inside each: the braces of a file another tool reads (LLVM IR), written by their codes since a text of the source holds none. | — |

@@ -1,0 +1,23 @@
+-- @tests TS-COMP-031
+-- aspect: result
+-- case: `+ - * /` and the comparisons of two Reals read the bits of each in place and write the row of Reals of the table: a Real of the pool and one made at run time, a negative result, a division, and the comparisons, a NaN false but for `!=`
+-- source: FR-COMP-031 point 3; FR-COMP-030 AC-1
+-- expect-output:
+--   sums 3.75 -3.0 3.5 -0.75
+--   orders True False True True
+--   nan False True
+
+fn :: sums Real Real => String
+      sums a b =  "{a + b} {a * (0.0 - 2.0)} {(a + a + a + 2.5) / 2.0} {a - b}"
+
+fn :: orders Real Real => String
+      orders a b =  "{a < b} {a > b} {a <= a} {a != b}"
+
+fn :: nan Real => String
+      nan z =  "{(z / z) == (z / z)} {(z / z) != (z / z)}"
+
+fn :: main => ()
+      main =
+        echo "sums" (sums 1.5 2.25)
+        echo "orders" (orders 1.5 2.25)
+        echo "nan" (nan 0.0)

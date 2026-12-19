@@ -10,23 +10,23 @@ import common.span
 import common.diag
 import common.compose
 import front.meaning.files
-import front.meaning.modules
+import front.meaning.prelude
 import front.meaning.declare
 import front.meaning.template
 import front.meaning.scope
 import front.meaning.sigs
 import driver.pipeline
 
-fn :: declare one RgWorld String String => ()
-      declare one w stage path =  (world read w path) ->
-        | Some text => declare text w stage path text
+fn :: one declared RgWorld String String => ()
+      one declared w stage path =  (world read w path) ->
+        | Some text => text declared w stage path text
         | Nothing => echo "missing {path}"
 
 -- The rows, with `3c` the scopes too, with `3d` the signatures too: the diagnostics of 3b, then
 -- those of the stages after it.
-fn :: declare text RgWorld String String String => ()
-      declare text w stage path text =
-        loaded = value (load sources w (prelude source) path text)
+fn :: text declared RgWorld String String String => ()
+      text declared w stage path text =
+        loaded = value (load sources w (embedded text) path text)
         r = rows of files loaded
         ds = (list reverse (rows_diags r)) :: (meaning diags stage loaded r)
         echo "rows {path} {(rows_next r) - (rows_next (builtin rows))} {list len ds}"
@@ -46,7 +46,7 @@ fn :: said line String Diag => ()
 
 fn :: main => ()
       main =  (cli args) ->
-        | (_:"3c":paths) => paths map (p => declare one (disk world) "3c" p) -> ()
-        | (_:"3d":paths) => paths map (p => declare one (disk world) "3d" p) -> ()
-        | (_:paths) => paths map (p => declare one (disk world) "3b" p) -> ()
+        | (_:"3c":paths) => paths map (p => one declared (disk world) "3c" p) -> ()
+        | (_:"3d":paths) => paths map (p => one declared (disk world) "3d" p) -> ()
+        | (_:paths) => paths map (p => one declared (disk world) "3b" p) -> ()
         | otherwise => echo "usage: test declare sources <file>..."

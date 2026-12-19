@@ -3,18 +3,18 @@
 # aspect: context, neighbours
 # The ratchets of docs/compiler/design/01-rules.md §9: counts of patterns the old code still has, over
 # the hand-written files of src/main/ridgun/lib and src/main/ridgun/ridgunc (the generated runtimes
-# x86rt, wasmrt and llvminl apart), lines under 1500 characters. A count may only go down: each line
+# x86rt and wasmrt and the embedded prelude apart), lines under 1500 characters. A count may only go down: each line
 # below is the highest count allowed, and a change that lowers a count lowers its line. The gate fails
 # when a count is over its line.
 #   context:    I/O inside stages (01 S2) is no longer a count: `ridgunc lint` reads it over S and
 #               allows none (tests/runtime/run-lint.sh, TS-COMP-060);
 #   neighbours: the history and citation counts read comments, where the docs are the home of the facts;
 #               text surgery leaves out the lexer of stage 1a, the printer of S (front/read/print)
-#               and driver/, and the literal tests of a text the lexer and driver/cli, the homes
+#               and driver/, and the literal tests of a text the lexer and driver/settings, the homes
 #               their goals name.
 # Run from the repository root:  sh tests/runtime/run-ratchets.sh
 set -u
-files=$(find src/main/ridgun/lib src/main/ridgun/ridgunc -name '*.ridgun' | grep -v '/back/runtime/\(x86rt\|wasmrt\|llvminl\)\.ridgun' | sort)
+files=$(find src/main/ridgun/lib src/main/ridgun/ridgunc -name '*.ridgun' | grep -v '/back/runtime/\(x86rt\|wasmrt\)\.ridgun\|/front/meaning/prelude\.ridgun' | sort)
 count() { cat $files | awk 'length($0) < 1500' | grep -cE "$1"; }
 # The same count without the files a goal of 01 §9 names as the home of the pattern (a regular
 # expression of paths): what is there is the goal reached, not old code to count down.
@@ -38,13 +38,13 @@ check() {  # check <name> <highest allowed> <count>
     echo "ok    ratchet $1: $3"
   fi
 }
-check "reserved names in texts" 105 "$(count '"__[a-zA-Z]')"
-check "text surgery" 440 "$(count_but '/lib/front/read/lexer\.ridgun$|/lib/front/read/print\.ridgun$|/lib/driver/' 'str starts with|str contains|str slice|str ends with|str char at')"
-check "literal tests of a text" 144 "$(count_but '/lib/front/read/lexer\.ridgun$|/lib/driver/cli\.ridgun$' '[=!]= "[A-Za-z_|:]')"
-check "types as text" 117 "$(count 'parse type str|rtype to str')"
-check "built-in by name at a call site" 103 "$(count 'call number "')"
-check "number sentinels" 61 "$(count '\(0 - [12]\)')"
+check "reserved names in texts" 4 "$(count '"__[a-zA-Z]')"
+check "text surgery" 83 "$(count_but '/lib/front/read/lexer\.ridgun$|/lib/front/read/print\.ridgun$|/lib/driver/' 'str starts with|str contains|str slice|str ends with|str char at')"
+check "literal tests of a text" 13 "$(count_but '/lib/front/read/lexer\.ridgun$|/lib/driver/settings\.ridgun$' '[=!]= "[A-Za-z_|:]')"
+check "types as text" 0 "$(count 'parse type str|rtype to str')"
+check "built-in by name at a call site" 0 "$(count 'call number "')"
+check "number sentinels" 0 "$(count '\(0 - [12]\)')"
 check "history comments" 0 "$(count 'Up to 1\.[0-9]')"
-check "a value for a missing key (key map get)" 119 "$(count_code 'key map get ')"
-check "findings and tasks cited in code" 1 "$(count 'FINDINGS|RG-[0-9]+|TASK-[0-9]+')"
+check "a value for a missing key (key map get)" 77 "$(count_code 'key map get ')"
+check "findings and tasks cited in code" 0 "$(count 'FINDINGS|RG-[0-9]+|TASK-[0-9]+')"
 exit $failed

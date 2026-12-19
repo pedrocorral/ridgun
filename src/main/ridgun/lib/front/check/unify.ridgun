@@ -18,7 +18,6 @@ import common.span
 import common.map
 import common.compose
 import common.diag
-import common.ast
 import front.meaning.types
 
 -- A table by the place of an unknown: by node, then by the number of the unknown in its node; and
@@ -120,11 +119,44 @@ type Place = AtResult | AtOperand
 -- of the types given, giving the result (FR-COMP-014: fewer arguments give a function of the rest,
 -- more apply the result to the rest).
 -- `MakeAgent`: node n makes an agent from the operands, the step first, with the unknown of what it
--- answers, giving the agent (FR-COMP-009 point 1). `Answers`: the agent of node n, whose step gives
--- the type given and keeps the state given, answers the unknown given.
+-- answers, giving the agent (FR-COMP-009 point 1). `Answers`: the agent of node n, whose step (the
+-- node after it) gives the type given and keeps the state given, answers the unknown given.
 -- `Read`: node n reads a tensor of the type symbol and element given along its axes, giving the value
 -- (FR-COMP-010, FR-COMP-031 point 4).
-type Constraint = Eq Meta Type Type Why | In Meta Type [Type] | Elements Meta Type Type | Choose Meta [Candidate] [Meta] [Type] Type Fit | ChooseRef Meta [Candidate] Type | HasField Meta [Sym] Type Type | Member Meta Type Type Place Why | Read Meta Access Sym Type Type [Index] Type | MakeAgent Meta Maker [Meta] [Type] Type Type | Answers Meta Type Type Type | Apply Meta Type [Meta] [Type] Type | Widen Meta Type Type Type
+-- `OnTensor`: node n is one of two by whether a type, which it waits on, is a tensor (`Fork`).
+type Constraint = Eq Meta Type Type Why | In Meta Type [Type] | Elements Meta Type Type | Choose Meta [Candidate] [Meta] [Type] Type Fit | ChooseRef Meta [Candidate] Type | HasField Meta [Sym] Type Type | Member Meta Type Type Place Why | Read Meta Access Sym Type Type [Index] Type | MakeAgent Meta Maker [Meta] [Type] Type Type | Answers Meta Meta Type Type Type | Apply Meta Type [Meta] [Type] Type | Widen Meta Type Type Type | OnTensor Meta Type Fork
+
+-- What a node that waits on whether a type is a tensor is in each case, one rule with this as its
+-- data (FR-COMP-010 points 2 and 3, FR-COMP-031 point 16; ASSUMPTIONS A158): a call of a map of the
+-- registry, on its collection (of a tensor, along its axes; else the map of a list); the value of a
+-- left side with letters, on that value (of a tensor, its axes in the order of the letters of the
+-- result; else the value as it is); a name such a left side bound, on the type of its local (the
+-- type of the node, its meaning as a tensor, and as no tensor).
+type Fork = ForkMap MapForm | ForkLetters Letters | ForkName Type Meant Meant
+
+-- One meaning of a name, held until the type of its local is known: what each of its nodes must
+-- hold, the places of its nodes, and what reading it said (ASSUMPTIONS A158).
+type Meant = mt_rules: [Constraint], mt_spans: [(Meta, Span)], mt_said: [Diag]
+
+-- The value of a left side with letters: the letters of the result, those of the axes of the value
+-- in their order (none when it is read at no letters), the type of the value and that of the node.
+type Letters = lr_result: [Int], lr_value: [Int], lr_had: Type, lr_res: Type
+
+-- The place of letter r among the letters ls, counted from k; past their end when it is not one
+-- (stages 5 and 7 read the axes of the algebra of indices by it).
+fn :: letter place [Int] Int Int => Int
+      letter place [] _ k =  k
+      letter place (l:more) r k =
+        | l == r => k
+        | otherwise => letter place more r (k + 1)
+
+-- A call of a map (FR-COMP-010 point 3): its symbol; the candidates of its row, the places, the types
+-- of its operands and its result, for a collection that is a list (the map of a list); what it makes
+-- of the results of its function; the places of its collection and of its function among the operands; which
+-- axes kept of the collection are gone along (`Some`, when it is a subscript: each but those after
+-- `arg`; no axis, when it has none), the whole tensor the collection is read from, and the unknown of
+-- what the function gives.
+type MapForm = mf_sym: Sym, mf_cands: [Candidate], mf_argps: [Meta], mf_args: [Type], mf_res: Type, mf_result: MapResult, mf_over: Int, mf_fn: Int, mf_marks: Maybe [Bool], mf_whole: Type, mf_gives: Type
 
 -- An agent form: the kind of agent, the symbol of the form and the type symbol of what it makes.
 type Maker = mk_kind: AgentKind, mk_sym: Sym, mk_type: Sym
@@ -134,26 +166,51 @@ type Maker = mk_kind: AgentKind, mk_sym: Sym, mk_type: Sym
 type Access = AccessRead | AccessWrite
 
 -- An axis of a tensor read or written: taken at an index, of a type still to be known (a number, or
--- a tensor of numbers that gathers), or kept with its size.
+-- a tensor of numbers that gathers), or kept with its size. Which kept axes a map goes along is the
+-- map's (`OnTensor`, `ForkMap`); a read gives the tensor of every axis kept.
 type Index = IndexAt Type | IndexKept Dim
 
 -- What a node became beside its type: the value of a member made a value of its union, a value
--- dropped where `()` is wanted, a tuple given where its parts are the parameters. A member of a
+-- dropped where `()` is wanted, a tuple given where its parts are the parameters, a function of
+-- several parameters given where one of its first k and a tuple of the rest is wanted, and with True
+-- one that gives its result twice, as the state and the reply (`Packs k twice`: the step of an agent
+-- whose message is several parameters, or whose state is what it answers, FR-COMP-009 point 1). A member of a
 -- member is made a value of the outer union through each, the inner first, each member with the
 -- union it makes.
-type Conversion = Inject [(Sym, Type)] | Drop | Spread
+type Conversion = Inject [(Sym, Type)] Type | Drop | Spread | Packs Int Bool
 
 -- The solution: the unknowns bound; the dimensions bound; the set of types each unbound unknown may still be; the
 -- constraints waiting on each unknown; those woken by a binding, to be run again; those set aside
 -- for the end of the function (`release`); the candidate chosen for each place; the conversion of
--- each place; the span of each place, for the diagnostics; what was said; how many unknowns are
--- bound and how many choices and conversions were written: the measure of every loop of 11. The
+-- each place; the meaning written of each place that waited on whether a type is a tensor (True:
+-- of a tensor); the span of each place, for the diagnostics; what was said; how many unknowns are
+-- bound and how many choices, meanings and conversions were written: the measure of every loop of 11. The
 -- unknowns bound to unknowns are a union-find (05, step 4): each root keeps the size of its set, and
 -- a smaller set joins a larger, so a chain from any unknown to its root has at most log n links.
-type Solve = sv_binds: MetaMap Type, sv_sizes: MetaMap Int, sv_dims: MetaMap Dim, sv_sets: MetaMap [Type], sv_waiting: MetaMap [Constraint], sv_woken: [Constraint], sv_held: [Constraint], sv_chosen: MetaMap Candidate, sv_converts: MetaMap Conversion, sv_spans: MetaMap Span, sv_namer: Namer, sv_said: [Diag], sv_bound: Int, sv_picked: Int
+type Solve = sv_binds: MetaMap Type, sv_sizes: MetaMap Int, sv_dims: MetaMap Dim, sv_sets: MetaMap [Type], sv_waiting: MetaMap [Constraint], sv_woken: Woken, sv_held: MetaMap [Constraint], sv_chosen: MetaMap Candidate, sv_converts: MetaMap Conversion, sv_meant: MetaMap Bool, sv_spans: MetaMap Span, sv_namer: Namer, sv_said: [Diag], sv_bound: Int, sv_picked: Int
+
+-- The constraints woken and not yet run, in the order they woke: each batch at its number. A batch
+-- goes in at log n whoever else holds the state; a list grown at its end would be copied whole each
+-- time a choice keeps the state it tried, the square of the bindings of a function.
+type Woken = wk_batches: KeyMap Int [Constraint], wk_next: Int
+
+fn :: no woken => Woken
+      no woken =  Woken MapEmpty 0
+
+fn :: woken put Woken [Constraint] => Woken
+      woken put w cs =  cs ->
+        | [] => w
+        | (_:_) => Woken (key map put (wk_batches w) (wk_next w) cs) ((wk_next w) + 1)
+
+-- The constraints woken, in the order they woke.
+fn :: woken list Woken => [Constraint]
+      woken list w =  flat ((key map pairs (wk_batches w)) map (kc => woken batch kc))
+
+fn :: woken batch (Int, [Constraint]) => [Constraint]
+      woken batch (_, cs) =  cs
 
 fn :: fresh solve (MetaMap Span) Namer => Solve
-      fresh solve sp nm =  Solve no metas no metas no metas no metas no metas [] [] no metas no metas sp nm [] 0 0
+      fresh solve sp nm =  Solve no metas no metas no metas no metas no metas no woken no metas no metas no metas no metas sp nm [] 0 0
 
 -- How much is settled: the unknowns bound, the choices made and the constraints set aside or
 -- said. It grows with each step that does work, so a loop on it ends.
@@ -249,15 +306,35 @@ fn :: joined dims Solve [Dim] [Dim] => Maybe Solve
         | Nothing => Nothing
 
 fn :: joined dim Solve Dim Dim => Maybe Solve
-      joined dim s d e =  (resolved dim s d, resolved dim s e) ->
-        | (DimMeta m, DimMeta n) and m == n => Some s
-        | (DimMeta m, other) => Some (dim bound s m other)
-        | (other, DimMeta m) => Some (dim bound s m other)
-        | (DimSize a, DimSize b) and a == b => Some s
-        | (DimVar a, DimVar b) and a == b => Some s
-        | (DimRun, _) => Some s
-        | (_, DimRun) => Some s
-        | otherwise => Nothing
+      joined dim s d e =  dim pair joined s (resolved dim s d) (resolved dim s e)
+
+-- Two dimensions resolved: an unknown is bound to the other (one unknown to itself is no binding);
+-- a dimension of a tensor that writes no sizes joins any; a size or a variable joins only its equal.
+fn :: dim pair joined Solve Dim Dim => Maybe Solve
+      dim pair joined s d e =  d ->
+        | DimMeta m => e ->
+          | DimMeta n and m == n => Some s
+          | DimMeta _ => Some (dim bound s m e)
+          | DimSize _ => Some (dim bound s m e)
+          | DimVar _ => Some (dim bound s m e)
+          | DimRun => Some (dim bound s m e)
+        | DimRun => e ->
+          | DimMeta m => Some (dim bound s m d)
+          | DimSize _ => Some s
+          | DimVar _ => Some s
+          | DimRun => Some s
+        | DimSize _ => fixed dim joined s d e
+        | DimVar _ => fixed dim joined s d e
+
+-- A size or a variable d joined with e.
+fn :: fixed dim joined Solve Dim Dim => Maybe Solve
+      fixed dim joined s d e =  e ->
+        | DimMeta m => Some (dim bound s m d)
+        | DimRun => Some s
+        | DimSize _ and e == d => Some s
+        | DimVar _ and e == d => Some s
+        | DimSize _ => Nothing
+        | DimVar _ => Nothing
 
 fn :: dim bound Solve Meta Dim => Solve
       dim bound s m d =  s with sv_dims = meta put (sv_dims s) m d, sv_bound = (sv_bound s) + 1
@@ -307,7 +384,7 @@ fn :: common sets or none (Maybe [Type]) (Maybe [Type]) => Maybe [Type]
 fn :: bound to Solve Meta Type => Solve
       bound to s m t =
         woke = key or empty (meta find (sv_waiting s) m)
-        s with sv_binds = meta put (sv_binds s) m t, sv_waiting = meta put (sv_waiting s) m [], sv_woken = (sv_woken s) :: woke, sv_bound = (sv_bound s) + 1
+        s with sv_binds = meta put (sv_binds s) m t, sv_waiting = meta put (sv_waiting s) m [], sv_woken = woken put (sv_woken s) woke, sv_bound = (sv_bound s) + 1
 
 fn :: key or empty (Maybe [A]) => [A]
       key or empty (Some xs) =  xs
@@ -321,13 +398,24 @@ fn :: common sets [Type] (Maybe [Type]) => [Type]
 -- Whether a type of a set and a type had have the same head: the same type symbol, the same
 -- constructor of a type; a set holds the types a literal or an operand may be.
 fn :: same head Solve Type Type => Bool
-      same head s x t =  (find s x, find s t) ->
-        | (TCon c _, TCon d _) => c == d
-        | (TTensor c _ _, TTensor d _ _) => c == d
-        | (TTuple _, TTuple _) => True
-        | (TFun _ _, TFun _ _) => True
-        | (TVar k, TVar j) => k == j
-        | otherwise => False
+      same head s x t =
+        a = type head (find s x)
+        b = type head (find s t)
+        a == b and a != NoHead
+
+-- What the head of a type is, as one value: two types have the same head when these are equal; an
+-- unknown and the type of an error have none.
+type TypeHead = HeadOfCon Sym | HeadOfTensor Sym | HeadOfTuple | HeadOfFun | HeadOfVar Int | NoHead
+
+fn :: type head Type => TypeHead
+      type head t =  t ->
+        | TCon c _ => HeadOfCon c
+        | TTensor c _ _ => HeadOfTensor c
+        | TTuple _ => HeadOfTuple
+        | TFun _ _ => HeadOfFun
+        | TVar k => HeadOfVar k
+        | TMeta _ => NoHead
+        | TError => NoHead
 
 -- The set of types an unknown may still be: joined with the sets it has by their common part; a
 -- type that is no unknown is one of the set or is said.
@@ -393,13 +481,30 @@ fn :: errors through Solve Type => Solve
 fn :: error bound Solve Meta => Solve
       error bound s m =  s with sv_binds = meta put (sv_binds s) m TError, sv_bound = (sv_bound s) + 1
 
+-- The place a constraint stands for.
+fn :: constraint place Constraint => Meta
+      constraint place c =  c ->
+        | Eq p _ _ _ => p
+        | In p _ _ => p
+        | Elements p _ _ => p
+        | Choose p _ _ _ _ _ => p
+        | ChooseRef p _ _ => p
+        | HasField p _ _ _ => p
+        | Member p _ _ _ _ => p
+        | Read p _ _ _ _ _ _ => p
+        | MakeAgent p _ _ _ _ _ => p
+        | Answers p _ _ _ _ => p
+        | Apply p _ _ _ _ => p
+        | Widen p _ _ _ => p
+        | OnTensor p _ _ => p
+
 -- A constraint waits on an unknown until it is bound.
 fn :: wait on Solve Meta Constraint => Solve
       wait on s m c =  s with sv_waiting = meta put (sv_waiting s) m ((key or empty (meta find (sv_waiting s) m)) :: [c])
 
 -- The constraints woken since the last round, and the solution without them.
 fn :: take woken Solve => [Constraint] Solve
-      take woken s =  (sv_woken s, s with sv_woken = [])
+      take woken s =  (woken list (sv_woken s), s with sv_woken = no woken)
 
 -- A diagnostic at the span of a place.
 -- A diagnostic at a place, said once: a constraint woken again says nothing new.

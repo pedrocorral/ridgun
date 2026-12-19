@@ -81,7 +81,68 @@ op :: A until stable (A => A) by (A => Int) => A
         | size y == before => y
         | otherwise            => y until stable step by size
 
+-- The list with y at its end, when it does not hold y yet.
+fn :: put once [Int] Int => [Int]
+      put once xs y =
+        | list contains xs y => xs
+        | otherwise => xs :: [y]
+
+-- Every value, when each is given; else none.
+fn :: all given [Maybe A] => Maybe [A]
+      all given xs =  xs fold (acc x => both given acc x) (Some [])
+
+fn :: both given (Maybe [A]) (Maybe A) => Maybe [A]
+      both given (Some vs) (Some v) =  Some (vs :: [v])
+      both given (Some _) Nothing =  Nothing
+      both given Nothing _ =  Nothing
+
 -- The value a `Maybe` holds, as a list of none or one.
 fn :: maybe list (Maybe A) => [A]
       maybe list (Some x) =  [x]
       maybe list Nothing =  []
+
+-- The items of a list each with its place from 0, in one pass: a walk that needs the place of an item
+-- reads it here, and never asks a list for the item at a place (law 5: no value stands in for one
+-- the list does not have).
+fn :: with places [A] => [(Int, A)]
+      with places xs =  places from xs 0 []
+
+fn :: places from [A] Int [(Int, A)] => [(Int, A)]
+      places from [] _ acc =  list reverse acc
+      places from (x:rest) k acc =  places from rest (k + 1) ([(k, x)] :: acc)
+
+fn :: place index (Int, A) => Int
+      place index (k, _) =  k
+
+fn :: place item (Int, A) => A
+      place item (_, x) =  x
+
+-- The two items of a pair.
+fn :: first of pair (A, B) => A
+      first of pair (x, _) =  x
+
+fn :: second of pair (A, B) => B
+      second of pair (_, y) =  y
+
+-- The items of two lists side by side, as many as the shorter has. Linear.
+fn :: zipped [A] [B] => [(A, B)]
+      zipped xs ys =  zip step xs ys []
+
+fn :: zip step [A] [B] [(A, B)] => [(A, B)]
+      zip step (x:xr) (y:yr) acc =  zip step xr yr ([(x, y)] :: acc)
+      zip step _ _ acc =  list reverse acc
+
+-- Every item of the first list with the item of the second at its place, or the one given where
+-- the second is shorter. Linear.
+fn :: padded zip [A] [B] B => [(A, B)]
+      padded zip xs ys d =  pad step xs ys d []
+
+fn :: pad step [A] [B] B [(A, B)] => [(A, B)]
+      pad step [] _ _ acc =  list reverse acc
+      pad step (x:xr) (y:yr) d acc =  pad step xr yr d ([(x, y)] :: acc)
+      pad step (x:xr) [] d acc =  pad step xr [] d ([(x, d)] :: acc)
+
+-- A text between braces, a space inside each: the braces of a file another tool reads (LLVM IR),
+-- written by their codes since a text of the source holds none.
+fn :: in braces String => String
+      in braces t =  (char from code 123) + " " + t + " " + (char from code 125)

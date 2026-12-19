@@ -11,7 +11,8 @@ Source: `src/main/ridgun/lib/common/diag.ridgun` (module `diag`, 1.1.68.24, 08 s
 
 | Type | Parts |
 |---|---|
-| `Severity` | `Error RErrKind`, `Breaks` (the source breaks a rule the compiler keeps for its own code, 01 §9; `diag_code` names the rule; 1.1.68.44), `Warning`, `Internal String` (the stage). |
+| `ErrKind` | `ErrSyntax`, `ErrVisibility`, `ErrType`: the kind of an error of the program (ADR-0035). It lived in the old tree of common/ast; it is a fact of a diagnostic, so it is here. |
+| `Severity` | `Error ErrKind`, `Breaks` (the source breaks a rule the compiler keeps for its own code, 01 §9; `diag_code` names the rule; 1.1.68.44), `Warning`, `Internal String` (the stage). |
 | `Note` | `Note Span String`: a place and what it adds. |
 | `Diag` | `diag_severity`, `diag_code` ("" while the spec gives the error no code, TASK-0133), `diag_span`, `diag_holder`, `diag_text`, `diag_notes`. |
 | `SourceText` | `source_path`, `source_starts`: a file as a diagnostic names it, the starts of its lines as `line starts` gives them (a map by the byte, 1.1.68.48). |

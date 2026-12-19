@@ -62,8 +62,13 @@ fn :: counted from (KeyMap Int [(MPlace, MRhs)]) (MPlace, MType) MAtom => Bool
         | Var v => (found at place made v) ->
           | Some (PartOf _ _ _ x) => counted from made (q, t) x
           | Some (Prim _ xs) and t != Counted => list every xs (x => counted from made (q, t) x) and list any xs (x => not (is constant x))
-          | otherwise => False
-        | otherwise => is constant a
+          | Some _ => False
+          | Nothing => False
+        | Num _ => is constant a
+        | Fraction _ => is constant a
+        | Text _ => is constant a
+        | Raw _ => is constant a
+        | NoValue => is constant a
 
 fn :: is constant MAtom => Bool
       is constant a =  a ->
@@ -82,7 +87,13 @@ fn :: self call at MName MBody => [[MAtom]]
       self call at n b =  b ->
         | Let _ _ (Call (Declared m) xs) _ and m == n => [xs]
         | TailCall (Declared m) xs and m == n => [xs]
-        | otherwise => []
+        | Let _ _ _ _ => []
+        | Join _ _ _ _ => []
+        | Jump _ _ => []
+        | Switch _ _ _ => []
+        | Ret _ => []
+        | TailCall _ _ => []
+        | Stop _ => []
 
 -- Whether every self call is the last act, and no value of the function itself is made in it.
 fn :: only tail MFn => Bool
@@ -92,7 +103,13 @@ fn :: not last self MName MBody => [Int]
       not last self n b =  b ->
         | Let _ _ (Call (Declared m) _) _ and m == n => [1]
         | Let _ _ (Closure m _) _ and m == n => [1]
-        | otherwise => []
+        | Let _ _ _ _ => []
+        | Join _ _ _ _ => []
+        | Jump _ _ => []
+        | Switch _ _ _ => []
+        | Ret _ => []
+        | TailCall _ _ => []
+        | Stop _ => []
 
 -- The function, or its entry and its round when every self call is last and a state is counted or a
 -- part can be read once.
@@ -124,7 +141,12 @@ fn :: read once MBody [MPlace] [(MPlace, MType)] => [(MPlace, MType)]
       read once b kept acc =  b ->
         | Let q t (PartOf _ _ CannotChange (Var x)) rest and list any kept (k => k == x) => read once rest ([q] :: kept) ([(q, t)] :: acc)
         | Let _ _ _ rest => read once rest kept acc
-        | otherwise => list reverse acc
+        | Join _ _ _ _ => list reverse acc
+        | Jump _ _ => list reverse acc
+        | Switch _ _ _ => list reverse acc
+        | Ret _ => list reverse acc
+        | TailCall _ _ => list reverse acc
+        | Stop _ => list reverse acc
 
 -- The entry: the body, whose self calls go to the round with the parts read once.
 fn :: entry of MFn [(MPlace, MType)] => MFn
@@ -138,7 +160,12 @@ fn :: without reads MBody [(MPlace, MType)] => MBody
       without reads b once =  b ->
         | Let q _ _ rest and list any once (qt => place of held qt == q) => without reads rest once
         | Let q t r rest => Let q t r (without reads rest once)
-        | otherwise => b
+        | Join _ _ _ _ => b
+        | Jump _ _ => b
+        | Switch _ _ _ => b
+        | Ret _ => b
+        | TailCall _ _ => b
+        | Stop _ => b
 
 -- Every self call of n sent to `to`, with the parts read once after its arguments.
 fn :: calls sent MName MName [(MPlace, MType)] MBody => MBody
@@ -159,20 +186,49 @@ fn :: round costs MProgram => [(MName, [RoundCost])]
 fn :: costs of a round MFn => [RoundCost]
       costs of a round f =  m sites (mfn_body f) (b => cost at (mfn_name f) b)
 
+-- A function value applied: the place that holds it.
+fn :: applied value MAtom => [RoundCost]
+      applied value a =  a ->
+        | Var q => [Applies q]
+        | Num _ => []
+        | Fraction _ => []
+        | Text _ => []
+        | Raw _ => []
+        | NoValue => []
+
 fn :: cost at MName MBody => [RoundCost]
       cost at n b =  b ->
         | Let _ _ (Call (Declared m) _) _ and m == n => [NotLast]
         | Let _ _ (Call (Declared m) _) _ => [CallsOther m]
         | TailCall (Declared m) _ and m != n and m != RoundOf n => [CallsOther m]
-        | Let q _ (ApplyTo _ _) _ => [Applies q]
+        | TailCall (Through g) _ => applied value g
+        | Let _ _ (Call (Through g) _) _ => applied value g
         | Let q _ (Make _ _) _ => [Reserves q]
         | Let q _ (MakeTuple _) _ => [Reserves q]
         | Let q _ (MakeList _) _ => [Reserves q]
         | Let q _ (Closure _ _) _ => [Reserves q]
         | Let q _ (TensorMade _ _ _) _ => [Reserves q]
+        | Let q _ (Loop lp) _ => (loop_outs lp) fold (acc o => acc :: (out cost q o)) []
         | Let q _ (Reuse Asked _ _ _) _ => [Asks q]
-        | Let q _ (Unpack Asked _ _) _ => [Asks q]
-        | otherwise => []
+        | Let q _ (Unpack Asked _ _ _ _) _ => [Asks q]
+        | Let _ _ _ _ => []
+        | Join _ _ _ _ => []
+        | Jump _ _ => []
+        | Switch _ _ _ => []
+        | Ret _ => []
+        | TailCall _ _ => []
+        | Stop _ => []
+
+-- What an output of a loop pays each round: a new tensor reserves a block, a block renewed when the
+-- run says it has one holder asks, a write made apart first reserves one.
+fn :: out cost MPlace LoopOut => [RoundCost]
+      out cost q (LoopOut o _ _) =  o ->
+        | Fresh _ => [Reserves q]
+        | Renew Asked _ => [Asks q]
+        | Renew Sole _ => []
+        | Into _ _ [] => []
+        | Into _ _ _ => [Reserves q]
+        | Fold _ => []
 
 -- One line for a function that calls itself: "one loop", or what each round pays and what to change.
 fn :: round line (Sym => String) (MName, [RoundCost]) => String

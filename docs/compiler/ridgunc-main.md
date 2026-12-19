@@ -11,7 +11,7 @@ This part is a summary of `main` (line 316) and `dispatch cli` (line 277). `main
 | Typed | What happens |
 |---|---|
 | (nothing) | Prints the help. |
-| `prelude` | Prints the prelude source (`prelude source`). |
+| `prelude` | Prints the embedded text (`embedded text`). |
 | `version`, `-v`, `--version` | Prints `ridgunc 1.0.96 (self-hosted Ridgun compiler, <host triple>)`. |
 | `help`, `-h`, `--help` | Prints the help. |
 | `run <file> [args...]` | Builds `<file>` into `target/.ridgunc_run_bin` and runs it with the arguments. |

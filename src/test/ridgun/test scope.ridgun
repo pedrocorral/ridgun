@@ -54,13 +54,13 @@ fn :: same [String] [String] String => Int
       same got want what =  check (got == want) "{what}: got {str join got " | "}, want {str join want " | "}"
 
 fn :: text at (KeyMap String String) String => String
-      text at m p =  (key map find m p) ->
+      text at m p =  (text map find m p) ->
         | Some t => t
         | Nothing => ""
 
 fn :: map of [(String, String)] (KeyMap String String) => KeyMap String String
       map of [] acc =  acc
-      map of ((p, t):ps) acc =  map of ps (key map put acc p t)
+      map of ((p, t):ps) acc =  map of ps (text map put acc p t)
 
 -- The program of a world of the pairs given, the entry `main.ridgun`, read to its scopes.
 type Read = read_rows: Rows, read_scopes: KeyMap Int Scope, read_templates: Templates, read_diags: [Diag]
@@ -68,7 +68,7 @@ type Read = read_rows: Rows, read_scopes: KeyMap Int Scope, read_templates: Temp
 fn :: read in [(String, String)] => Read
       read in pairs =
         m = map of pairs MapEmpty
-        loaded = load sources (rg world (p => key map find m (normal path p)) (x => []) "/p" "/home/u" Nothing) "-- the prelude\nfn :: twice Int => Int\n      twice x =  x + x\n" "main.ridgun" (text at m "main.ridgun")
+        loaded = load sources (rg world (p => text map find m (normal path p)) (x => []) "/p" "/home/u" Nothing) "-- the prelude\nfn :: twice Int => Int\n      twice x =  x + x\n" "main.ridgun" (text at m "main.ridgun")
         r = rows of files (value loaded)
         s = scopes of (value loaded) r
         sd = signatures of r (value s) (type templates r)
@@ -105,6 +105,7 @@ fn :: fill text Rows Trie Fill => String
       fill text r t (FillRest i) =  "rest {i}"
       fill text r t (FillCall i j e fs) =  "call {i}-{j} " + (str join ((seen ends t e) map (p => end text r p)) " / ") + " (" + (str join (fs map (f => fill text r t f)) ", ") + ")"
       fill text r t (FillName i j e _) =  "whole {i}-{j} " + (str join ((seen ends t e) map (p => end text r p)) " / ")
+      fill text _ _ (FillPack i k) =  "pack {i}+{k}"
 
 -- The readings of items in the scope of the section of a function.
 fn :: readings in Read [Slot] [Item] => [String]

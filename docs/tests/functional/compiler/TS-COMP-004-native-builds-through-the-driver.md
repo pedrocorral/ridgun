@@ -25,8 +25,9 @@ automated_in:
   `x86_64-elf` (the pure encoder); the unit checks pass on both.
 - FR-COMP-043 (a program builds where LLVM is not installed) → the pure encoder path is the one the
   driver takes without the tools (`build x8664 without llvm`); `x86_64-elf` exercises its writer.
-- The options of a build are read once and passed as values (01 S2): `ir in one file`, `ir runtime
-  on`, `cache dir asked` in the unit checks; `RIDGUN_KEEP_IR` keeps the IR as one file; `RIDGUN_RUNTIME=old`
+- The options of a build are read once and passed as values (01 S2): the options read, `ir runtime
+  on`, `cache dir asked` in the unit checks; `RIDGUN_KEEP_IR` keeps a copy of the IR of every part and
+  changes no part; `RIDGUN_RUNTIME=old`
   gives another file that prints the same.
 - The cache of executables: the same build has the same name, and every part of the key (source,
   compiler, target, runtime, tools) changes it; a second build is the file the first kept, in under

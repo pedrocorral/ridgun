@@ -127,18 +127,19 @@ fn :: closed [Int] (KeyMap Int Visit) => KeyMap Int Visit
 -- once, by `make`, given the number of the node in that order (0 first) and the node; the nodes it
 -- leads to are read from its value (`next`), so what is found while a node is made (the imports a
 -- file writes) is made once. Each node is made once and each edge followed once; the set of the
--- keys seen is a level tree, so the cost is the nodes and the edges times the logarithm of the nodes.
-fn :: closure from [N] (N => K) (Int N => V) (V => [N]) => [V]
-      closure from roots key make next =  closure beyond roots key make next MapEmpty 0
+-- keys seen is a level tree in the order of the keys (`before`), so the cost is the nodes and the
+-- edges times the logarithm of the nodes.
+fn :: closure from [N] (N => K) (K K => Bool) (Int N => V) (V => [N]) => [V]
+      closure from roots key before make next =  closure beyond roots key before make next MapEmpty 0
 
 -- The same walk past nodes made before: their keys are seen, and the numbers go on from `count`.
-fn :: closure beyond [N] (N => K) (Int N => V) (V => [N]) (KeyMap K Bool) Int => [V]
-      closure beyond roots key make next seen count =  list reverse (reach from roots key make next seen count [])
+fn :: closure beyond [N] (N => K) (K K => Bool) (Int N => V) (V => [N]) (KeyMap K Bool) Int => [V]
+      closure beyond roots key before make next seen count =  list reverse (reach from roots key before make next seen count [])
 
-fn :: reach from [N] (N => K) (Int N => V) (V => [N]) (KeyMap K Bool) Int [V] => [V]
-      reach from [] _ _ _ _ _ acc =  acc
-      reach from (n:ns) key make next seen count acc =
-        | key map has seen (key n) => reach from ns key make next seen count acc
+fn :: reach from [N] (N => K) (K K => Bool) (Int N => V) (V => [N]) (KeyMap K Bool) Int [V] => [V]
+      reach from [] _ _ _ _ _ _ acc =  acc
+      reach from (n:ns) key before make next seen count acc =
+        | ordered has before seen (key n) => reach from ns key before make next seen count acc
         | otherwise =>
           v = make count n
-          reach from ((next v) :: ns) key make next (key map put seen (key n) True) (count + 1) ([v] :: acc)
+          reach from ((next v) :: ns) key before make next (ordered with before seen (key n) True) (count + 1) ([v] :: acc)

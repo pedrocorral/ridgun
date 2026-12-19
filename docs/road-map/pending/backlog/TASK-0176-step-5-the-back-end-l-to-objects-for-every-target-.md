@@ -28,11 +28,13 @@ The back end of 07 stages 10 and 11: `select` and the `TargetCode` of x86-64 and
 - [ ] The targets the owner takes out of the table (open point 3); ARM64 stays out (TASK-0096)
 ## Progress log (append-only, newest last)
 - 2026-12-13: created from docs/compiler/design/08-migration.md (ADR-0047), at the owner's request; it starts after TASK-0174, TASK-0175.
+- 2026-12-18: written on os2/warp, not yet built (the owner asked for every line written before one build): the runtime by value (`core/entries.ll`, `core/repr.ll` written by the compiler), LLVM as data (`back/gen/llvm`), the symbols, the selection and the x86-64 encoder (`symbols`, `select`, `x86`, `asm`), objects, the link and the ELF writer (`object`, `link`, `elf`), wasm32 (`back/gen/wasm32`, `back/out/wasm`, the runtime module `wasmrt`), the target rows with what each lacks, the driver on the new line (`driver/stages`, `driver/pipeline`), the prelude as a file embedded by the build; the old stages, runtime blob and back ends deleted. ASSUMPTIONS A145 to A150, FINDINGS E318 to E322.
 ## Files changed (keep current)
 -
 ## Verification performed (command → result, newest last)
 -
 ## Exact next actions
+- Regenerate `x86rt` and `wasmrt` from the runtime scripts; one build of the compiler by the installed one; the fixed point; the gate; install; commit on os2/warp.
 1. Read the context files; then the first item of the plan.
 ## Decisions / open questions
 - The design (docs/compiler/design) is the owner's: it is read and followed, never edited. Where it seems wrong, the case goes to FINDINGS.

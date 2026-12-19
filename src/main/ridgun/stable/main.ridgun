@@ -16,7 +16,7 @@ import tools.formatter
 import common.compose
 import common.diag
 import driver.report
-import front.read.rtree.lexer
+import front.read.buildfile
 import str
 
 import io

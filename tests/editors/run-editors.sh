@@ -56,7 +56,7 @@ fi
 
 if need emacs "Emacs faces"; then
   if limit emacs -Q --batch -l tests/editors/emacs-faces.el -- "$t/prelude.ridgun" tests/editors/fixtures/*.ridgun \
-      src/main/ridgun/lib/common/names.ridgun src/main/ridgun/lib/front/read/rtree/lexer.ridgun src/main/ridgun/lib/front/read/rtree/parser.ridgun \
+      src/main/ridgun/lib/common/names.ridgun src/main/ridgun/lib/front/read/lexer.ridgun src/main/ridgun/lib/front/read/parser.ridgun \
       > "$t/faces" 2>&1; then ok "Emacs faces"; else cat "$t/faces"; fail "Emacs faces"; fi
 fi
 

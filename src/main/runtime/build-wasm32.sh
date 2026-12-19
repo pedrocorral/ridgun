@@ -1,7 +1,9 @@
 #!/bin/sh
-# Builds the Ridgun runtime for wasm32 (ADR-0013) and writes it as the
-# generated module src/main/ridgun/lib/back/runtime/wasmrt.ridgun, which the wasm backend
-# links into every program. Needs llvm-link, opt, llc and wasm-ld (LLVM 19).
+# Builds the Ridgun runtime for wasm32 (ADR-0013, FR-COMP-026) as one linked module and writes it
+# as the generated module src/main/ridgun/lib/back/runtime/wasmrt.ridgun: the compiler puts the
+# program into it (back/out/wasm). Every function of the runtime, `__heap_base`, the table and the
+# two words the compiler writes (`rg_wasm_heap_from`, `rg_wasm_main_code`) are exported.
+# Needs llvm-link, opt, llc and wasm-ld (LLVM 19).
 # Run from the repository root: sh src/main/runtime/build-wasm32.sh
 set -eu
 here=$(dirname "$0")
@@ -13,7 +15,8 @@ llvm-link "$here"/core/*.ll "$here"/pal/wasm32.ll -o "$tmp/rt.bc"
 opt -O2 -mtriple=wasm32-unknown-unknown "$tmp/rt.bc" -o "$tmp/rt.opt.bc"
 llc -O2 -mtriple=wasm32-unknown-unknown -filetype=obj "$tmp/rt.opt.bc" -o "$tmp/rt.o"
 wasm-ld --no-entry --export-dynamic --stack-first -z stack-size=8388608 \
-  --export=__heap_base --export=__stack_pointer --export-table --growable-table \
+  --export=__heap_base --export=__stack_pointer --export=rg_wasm_heap_from --export=rg_wasm_main_code \
+  --export-table --growable-table \
   "$tmp/rt.o" -o "$tmp/rt.wasm"
 
 size=$(wc -c < "$tmp/rt.wasm")
@@ -24,6 +27,13 @@ size=$(wc -c < "$tmp/rt.wasm")
   echo "-- (ADR-0013). Do not edit: change the IR and run the script again."
   echo "-- The Ridgun runtime as a linked wasm32 module ($size bytes), in hex."
   echo "-- ============================================================"
+  echo ""
+  echo "module :: wasmrt"
+  echo ""
+  echo "import back.runtime.x86rt"
+  echo ""
+  echo "fn :: rt module bytes => [Int]"
+  echo "      rt module bytes =  rt concat ((rt module hex) map (l => rt hex range l 0 (str len l)))"
   echo ""
   echo "fn :: rt module hex => [String]"
   printf '      rt module hex =  ['

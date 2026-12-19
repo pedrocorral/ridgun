@@ -1,0 +1,12 @@
+-- @tests TS-COMP-020
+-- aspect: errors
+-- case: in a statement whose result is written with letters a letter alone is an index, and a local `i` in scope makes `a_(i, j) -> b_ji` stop the build, said at the letter
+-- source: FR-COMP-010 point 2, the algebra of indices (the owner's decision of 2026-12-18)
+-- expect-build-error: main.ridgun:11:12 in function 'main': `i` alone is an index here, and a name 'i' is in scope: give the value with its letter, `i=i`, or write another letter (FR-COMP-010 point 2)
+
+fn :: main => ()
+      main =
+        a = Tensor [[1, 2, 3], [4, 5, 6]]
+        i = 1
+        a_(i, j) -> b_ji
+        echo (b, i)

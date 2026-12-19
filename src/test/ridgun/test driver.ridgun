@@ -1,27 +1,29 @@
 -- @tests TS-COMP-004
 -- aspect: result, errors, neighbours, speed, memory
--- Unit tests of driver/ (08 step 0): the options of a build read from the environment, the
--- names of the cache of executables, the IR of the LLVM back end as a value (one text or the
--- parts of ADR-0015), and the files the driver writes from it.
+-- Unit tests of driver/: the options of a build read from the environment, the names of the cache
+-- of executables, the parts of a program (ADR-0015), the peak memory read from a status of /proc.
 --   result:     each function gives what it must for values written by hand;
 --   errors:     what must give no cache (no folder, no source, no compiler bytes, a failed build) gives none;
---   neighbours: an option that changes the build (RIDGUN_RUNTIME) changes the name of the cache;
+--   neighbours: the target, the tools, the source and the compiler are each part of the name of the cache;
 --   result, errors: the peak memory read from a status of /proc is the number of its VmHWM line, and
 --               nothing when the line is not there or holds no number;
---   result:     functions of one name take the number the name gives and the ones after it, in
---               order; the four the runtime enters by their place keep theirs;
---   speed, memory: the IR the LLVM back end writes for a program of n functions of one name (`ir`
---               mode), which tests/runtime/run-driver.sh measures at n, 2n and 4n
---               (tests/runtime/growth.sh): up to 1.1.68.135 the k-th function of a name tried k
---               numbers, and n functions of one name cost n times n.
+--   result:     the parts hold every function once, a callee before its caller, more than one part
+--               for a large program; a kept IR changes no part (no option of the environment does);
+--   speed, memory: the IR the LLVM writer gives for a program of n functions (`ir` mode), which
+--               tests/runtime/run-driver.sh measures at n, 2n and 4n (tests/runtime/growth.sh).
+import common.compose
 import common.map
-import common.ast
-import middle.lower.native
+import common.id
+import common.target
+import middle.lower.mir
+import back.lir.lir
+import back.gen.symbols
 import back.gen.llvm
-import driver.cli
+import back.runtime.entries
+import driver.settings
 import driver.cache
-import driver.jobs
 import driver.timing
+import driver.pipeline
 
 fn :: assert true Bool String => Int
       assert true True _ = 0
@@ -29,99 +31,77 @@ fn :: assert true Bool String => Int
         echo "[FAIL] {msg}"
         1
 
-fn :: part name RIrPart => String
-      part name (IrPart name _) =  name
+-- A function of L that gives 42, and one that calls another in the last place.
+fn :: leaf fn Int => LFn
+      leaf fn k =  LFn (FnLink (OfSym (Sym k))) 0 1 MapEmpty [Return (Imm 85)]
 
-fn :: part names RLlvmIr => [String]
-      part names (LlvmOne _) =  []
-      part names (LlvmParts ps) =  ps map part name
+fn :: calling fn Int Int => LFn
+      calling fn k callee =  LFn (FnLink (OfSym (Sym k))) 0 1 MapEmpty [TailTo (FnLink (OfSym (Sym callee))) []]
 
-fn :: one text RLlvmIr => String
-      one text (LlvmOne text) =  text
-      one text _ =  ""
+-- Functions 1 to n, each after the first calling the one before it.
+fn :: chained fns Int => [LFn]
+      chained fns n =  (int range 1 (n + 1) []) map (k => chain link k)
 
-fn :: part text [RIrPart] String => String
-      part text [] _ =  ""
-      part text ((IrPart name text):rest) wanted =
-        | name == wanted => text
-        | otherwise => part text rest wanted
+fn :: chain link Int => LFn
+      chain link 1 =  leaf fn 1
+      chain link k =  calling fn k (k - 1)
 
--- Every part begins with the name of its module, the name of its file.
-fn :: parts named [RIrPart] => Bool
-      parts named [] =  True
-      parts named ((IrPart name text):rest) =  (str starts with text ("source_filename = \"" + name + "\"\n")) and (parts named rest)
+-- Functions 1 to n that call nothing.
+fn :: lone fns Int => [LFn]
+      lone fns n =  (int range 1 (n + 1) []) map (k => leaf fn k)
 
-fn :: parts of RLlvmIr => [RIrPart]
-      parts of (LlvmOne _) =  []
-      parts of (LlvmParts ps) =  ps
+fn :: fn names [LFn] => [String]
+      fn names fs =  fs map (f => symbol of link (lfn_name f))
 
--- "part0" … "part<n-1>".
-fn :: numbered parts Int Int [String] => [String]
-      numbered parts k n acc =
-        | k >= n => list reverse acc
-        | otherwise => numbered parts (k + 1) n (["part" + (int to str k)] :: acc)
+-- The parts as lists of symbols; none when the walk of the graph broke its rule.
+fn :: part names (Maybe [[LFn]]) => [[String]]
+      part names got =  got ->
+        | Some ps => ps map (p => fn names p)
+        | Nothing => []
 
--- The IR of a program with no function, at a size: small, or over the limit of one file.
-fn :: ir at Int Bool => RLlvmIr
-      ir at size one_file =  llvm.ir sized [] MapEmpty [] "" "T\n" "P\n" [] 0 "" one_file size
+fn :: flat names [[String]] => [String]
+      flat names ps =  ps fold (acc p => acc :: p) []
+
+-- The length of the LLVM IR of n functions that call nothing.
+fn :: ir size Int => Int
+      ir size n =
+        fs = lone fns n
+        str len (module text (ll module (Entries MapEmpty 0) (linux x86) (Words fs []) fs [] []))
 
 fn :: main => ()
       main =  (cli args) ->
-        | (_:"ir":n:_) => echo (ir length (llvm.ir of (NativeProg 1 2 3 4 (numbered fns (str to int n) []) "") "" True))
+        | (_:"ir":n:_) => echo (ir size (str to int n))
         | otherwise => unit checks
-
--- Functions n down to 1: the first four, which a program names (main, spawn, call2, binop), only
--- return; each other loads a number and returns it.
-fn :: numbered fns Int [RNativeFn] => [RNativeFn]
-      numbered fns 0 acc =  acc
-      numbered fns n acc =
-        | n <= 4 => numbered fns (n - 1) ([NativeFn n "f" 0 1 [NReturn]] :: acc)
-        | otherwise => numbered fns (n - 1) ([NativeFn n "f" 0 1 [NLoadImmInt 42, NReturn]] :: acc)
-
-fn :: ir length RLlvmIr => Int
-      ir length (LlvmOne text) =  str len text
-      ir length (LlvmParts _) =  0
 
 fn :: unit checks => ()
       unit checks =
         -- options
-        e1 = assert true (ir in one file (BuildOptions "k.ll" False "" "")) "a kept IR is one file"
-        e2 = assert true (not (ir in one file (BuildOptions "" False "" "/c"))) "without RIDGUN_KEEP_IR or RIDGUN_ONE_FILE the IR may be parts"
-        e3 = assert true (ir in one file (BuildOptions "" True "" "")) "RIDGUN_ONE_FILE gives one file"
-        e4 = assert true ((not (ir runtime on (BuildOptions "" False "old" ""))) and (ir runtime on (BuildOptions "" False "" "")) and (ir runtime on (BuildOptions "" False "new" ""))) "RIDGUN_RUNTIME=old is the old blob; anything else the IR runtime"
-        e5 = assert true ((asked cache dir True "" "" "/c") == "" and (asked cache dir False "k" "" "/c") == "" and (asked cache dir False "" "1" "/c") == "" and (asked cache dir False "" "" "/c") == "/c") "no cache with --timings, with a kept IR, with RIDGUN_NO_CACHE"
-        e6 = assert true ((keep_ir_at (BuildOptions "k" False "r" "d")) == "k" and (runtime_name (BuildOptions "k" False "r" "d")) == "r" and (kept_exe_dir (BuildOptions "k" False "r" "d")) == "d") "each option is read from its own place"
+        e1 = assert true ((keep_ir_at (BuildOptions "k.ll" "")) == "k.ll") "a kept IR names its file"
+        e2 = assert true ((keep_ir_at (BuildOptions "" "/c")) == "") "without RIDGUN_KEEP_IR no IR is kept"
+        e3 = assert true ((asked cache dir False "k.ll" "" "/c") == "") "a kept IR is written by a build made, not by a copy"
+        e4 = assert true ((asked cache dir True "" "" "/c") == "" and (asked cache dir False "k" "" "/c") == "" and (asked cache dir False "" "1" "/c") == "" and (asked cache dir False "" "" "/c") == "/c") "no cache with --timings, with a kept IR, with RIDGUN_NO_CACHE"
+        e5 = assert true ((keep_ir_at (BuildOptions "k" "d")) == "k" and (kept_exe_dir (BuildOptions "k" "d")) == "d") "each option is read from its own place"
         -- the cache of executables
-        e7 = assert true ((exe cache dir "/x" "/h") == "/x/ridgun/execache" and (exe cache dir "" "/h") == "/h/.cache/ridgun/execache" and (exe cache dir "" "") == "") "the folder is under XDG_CACHE_HOME, else under HOME, else none"
-        n1 = exe cache name "/c" "exe" "src" "x86_64-linux" "" True
-        e8 = assert true (n1 != "" and n1 == (exe cache name "/c" "exe" "src" "x86_64-linux" "" True)) "the same build has the same name"
-        e9 = assert true (n1 != (exe cache name "/c" "exe" "src" "x86_64-linux" "old" True)) "RIDGUN_RUNTIME is part of the name"
-        e10 = assert true (n1 != (exe cache name "/c" "exe" "src" "x86_64-linux" "" False) and n1 != (exe cache name "/c" "exe" "src2" "x86_64-linux" "" True) and n1 != (exe cache name "/c" "exe2" "src" "x86_64-linux" "" True) and n1 != (exe cache name "/c" "exe" "src" "x86_64-elf" "" True)) "the tools, the source, the compiler and the target are part of the name"
-        e11 = assert true ((exe cache name "" "exe" "src" "t" "" True) == "" and (exe cache name "/c" "" "src" "t" "" True) == "" and (exe cache name "/c" "exe" "" "t" "" True) == "") "no folder, no compiler bytes or no source: no cache"
-        e12 = assert true ((str starts with n1 "/c/") and (str slice n1 ((str len n1) - 19) (str len n1)) == ".x86_64-linux..llvm") "the name is in the folder and ends with the target, the runtime and the tools"
-        e13 = assert true ((not (exe cache copy "" "/nowhere/x")) and (exe cache keep "" "x" 3) == 3 and (exe cache keep "/nowhere/c" "x" 1) == 1) "nothing is copied or kept without a name, or for a failed build"
-        -- the IR as a value
-        e14 = assert true (str starts with (one text (ir at 0 False)) "source_filename = \"program\"\nT\nP\n") "a small program is one text: its name, the head, then the entries"
-        e15 = assert true ((part names (ir at 0 True)) == [] and (str starts with (one text (ir at 999999999 True)) "source_filename = \"program\"\nT\nP\n")) "asked as one file, a large program is one text"
-        names = part names (ir at 999999999 False)
-        e16 = assert true (names == ["partdata"] :: (numbered parts 0 least parts []) :: ["inl.ll"]) "a large program is partdata, part0 to the last part, and inl.ll"
-        e19 = assert true (parts named (parts of (ir at 999999999 False))) "each part names its module as its file is named, so the program does not hold the name of a file of the build"
-        -- the files the driver writes
-        dir = "/tmp/__rg_test_driver_" + (int to str (sys getpid))
-        big = ir at 999999999 False
-        write llvm ir big "" dir ""
-        e17 = assert true ((read file (dir + "/inl.ll")) == (part text (parts of big) "inl.ll") and (read file (dir + "/part1")) == (part text (parts of big) "part1")) "each part is written in the folder of the parts as given"
-        write llvm ir (LlvmOne "one text\n") (dir + "/one.ll") "" (dir + "/kept.ll")
-        e18 = assert true ((read file (dir + "/one.ll")) == "one text\n" and (read file (dir + "/kept.ll")) == "one text\n") "one text is written, and kept where RIDGUN_KEEP_IR says"
-        shell exec ("rm -rf \"" + dir + "\"") -> ()
-        e20 = assert true ((timing.hwm kb "Name:\tridgunc\nVmPeak:\t  900 kB\nVmHWM:\t  1234 kB\nVmRSS:\t 1000 kB\n") == (Some 1234)) "the peak is the number of the VmHWM line, not of the lines around it"
-        e21 = assert true ((timing.hwm kb "VmHWM:  77 kB") == (Some 77)) "a VmHWM line first and without a line break is read"
-        e22 = assert true ((timing.hwm kb "Name:\tx\nVmRSS:\t 1000 kB\n") == Nothing) "a status without a VmHWM line gives nothing"
-        e23 = assert true ((timing.hwm kb "VmHWM:\t kB\n") == Nothing and (timing.hwm kb "") == Nothing) "a VmHWM line without a number, and an empty status, give nothing"
-        ids = llvm.stable ids [NativeFn 5 "f" 0 1 [NReturn], NativeFn 6 "f" 0 1 [NReturn], NativeFn 7 "g" 0 1 [NReturn], NativeFn 8 "f" 0 1 [NReturn], NativeFn 2 "spawn" 0 1 [NReturn]] MapEmpty MapEmpty MapEmpty
-        e24 = assert true (((llvm.stable id ids 6) - (llvm.stable id ids 5)) == 1 and ((llvm.stable id ids 8) - (llvm.stable id ids 5)) == 2 and (llvm.stable id ids 5) >= 1099511627776) "three functions named f take the number of the name and the two after it, a function named g between them breaks nothing"
-        e25 = assert true ((llvm.stable id ids 2) == 2 and (llvm.stable id ids 9) == 9) "a function the runtime enters by its place keeps its number, and a number the map does not have stays"
-        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25)
+        e6 = assert true ((exe cache dir "/x" "/h") == "/x/ridgun/execache" and (exe cache dir "" "/h") == "/h/.cache/ridgun/execache" and (exe cache dir "" "") == "") "the folder is under XDG_CACHE_HOME, else under HOME, else none"
+        n1 = exe cache name "/c" "exe" "src" "x86_64-linux" True
+        e7 = assert true (n1 != "" and n1 == (exe cache name "/c" "exe" "src" "x86_64-linux" True)) "the same build has the same name"
+        e8 = assert true (n1 != (exe cache name "/c" "exe" "src" "x86_64-linux" False) and n1 != (exe cache name "/c" "exe" "src2" "x86_64-linux" True) and n1 != (exe cache name "/c" "exe2" "src" "x86_64-linux" True) and n1 != (exe cache name "/c" "exe" "src" "x86_64-elf" True)) "the tools, the source, the compiler and the target are part of the name"
+        e9 = assert true ((exe cache name "" "exe" "src" "t" True) == "" and (exe cache name "/c" "" "src" "t" True) == "" and (exe cache name "/c" "exe" "" "t" True) == "") "no folder, no compiler bytes or no source: no cache"
+        e10 = assert true ((str starts with n1 "/c/") and (str slice n1 ((str len n1) - 18) (str len n1)) == ".x86_64-linux.llvm") "the name is in the folder and ends with the target and the tools"
+        e11 = assert true ((not (exe cache copy "" "/nowhere/x")) and (exe cache keep "" "x" 3) == 3 and (exe cache keep "/nowhere/c" "x" 1) == 1) "nothing is copied or kept without a name, or for a failed build"
+        -- the peak memory
+        e12 = assert true ((timing.hwm kb "Name:\tridgunc\nVmPeak:\t  900 kB\nVmHWM:\t  1234 kB\nVmRSS:\t 1000 kB\n") == (Some 1234)) "the peak is the number of the VmHWM line, not of the lines around it"
+        e13 = assert true ((timing.hwm kb "VmHWM:  77 kB") == (Some 77)) "a VmHWM line first and without a line break is read"
+        e14 = assert true ((timing.hwm kb "Name:\tx\nVmRSS:\t 1000 kB\n") == Nothing) "a status without a VmHWM line gives nothing"
+        e15 = assert true ((timing.hwm kb "VmHWM:\t kB\n") == Nothing and (timing.hwm kb "") == Nothing) "a VmHWM line without a number, and an empty status, give nothing"
+        -- the parts of a program
+        linked = chained fns 300
+        e16 = assert true ((flat names (part names (program parts linked))) == (fn names linked)) "each function calls the one before it: the parts hold them callees first, each once"
+        many = part names (program parts (lone fns 2000))
+        e17 = assert true (list len many > 1 and list len (flat names many) == 2000) "2 000 functions that call nothing are more than one part, each function once"
+        e18 = assert true (list len (flat names (part names (program parts (lone fns 5)))) == 5) "a small program has each function in a part, once"
+        e19 = assert true ((ir size 20) - (ir size 10) == (ir size 30) - (ir size 20)) "the IR of ten functions more is as long at each step"
+        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19)
 
 fn :: report Int => ()
       report 0 =  echo "[PASS] test driver"

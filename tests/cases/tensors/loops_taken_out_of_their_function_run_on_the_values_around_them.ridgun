@@ -1,0 +1,24 @@
+-- @tests TS-COMP-011
+-- aspect: result, targets, speed
+-- case: a function with values made before two loops over elements, one of them in a branch, and read after them: each loop is taken out into a function of its own with a version for each level of the processor, the slots it touches going there and back, so the values around it and the sums of the loops are the same as in place
+-- source: docs/compiler/llvm.md, why the loop, and not its function, has the versions; FR-COMP-031 point 8
+-- expect-output:
+--   37 53 6
+--   37 0 6
+
+fn :: twice Int Bool => String
+      twice n more =
+        a = n + 1
+        b = n + 2
+        t = Tensor[Int * 16] with n
+        s = tensor sum (t_i * 2)
+        u = Tensor[Int * 8] with (n + a)
+        w = (more) ->
+          | True => tensor sum (u_i * 2) + b + a
+          | False => 0
+        "{s + a + b} {w} {a + b + n}"
+
+fn :: main => ()
+      main =
+        echo (twice 1 True)
+        echo (twice 1 False)

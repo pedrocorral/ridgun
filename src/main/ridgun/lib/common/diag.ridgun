@@ -10,14 +10,16 @@
 
 module :: diag
 
-import common.ast
 import common.map
 import common.id
 import common.span
 
+-- The kind of an error of the program: of its writing, of what a name may see, of its types.
+type ErrKind = ErrSyntax | ErrVisibility | ErrType
+
 -- `Internal`: an internal error of the stage named. `Breaks`: the source breaks a rule the compiler
 -- keeps for its own code (01 §9, read by `ridgunc lint`); `diag_code` names the rule.
-type Severity = Error RErrKind | Breaks | Warning | Internal String
+type Severity = Error ErrKind | Breaks | Warning | Internal String
 
 -- A place and what it adds to a diagnostic ("the other definition is here").
 type Note = Note Span String
@@ -31,7 +33,7 @@ type Diag = diag_severity: Severity, diag_code: String, diag_span: Span, diag_ho
 type SourceText = source_path: String, source_starts: KeyMap Int Int
 
 -- An error of the program.
-fn :: error at RErrKind Span String String => Diag
+fn :: error at ErrKind Span String String => Diag
       error at kind at holder msg =  Diag (Error kind) "" at holder msg []
 
 fn :: warning at Span String => Diag

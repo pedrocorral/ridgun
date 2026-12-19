@@ -248,6 +248,7 @@ fn :: head atoms SExpr => [SExpr]
         | SWith _ _ => [x]
         | SQuota _ _ => [x]
         | SRange _ _ _ => [x]
+        | SArg _ _ => [x]
         | SWrittenType _ => [x]
         | SFilled _ _ => [x]
         | SAgent _ _ _ => [x]
@@ -493,7 +494,7 @@ fn :: p settings String [SSetting] Int String [Piece] => [Piece]
       p settings src (s:ss) col before acc =  p settings src ss col ", " (p setting src s col (mark before acc))
 
 fn :: p setting String SSetting Int [Piece] => [Piece]
-      p setting src (SSetting _ k v) col acc =  p expression src v col (mark ((scope kind word k) + " ") acc)
+      p setting src (SSetting _ k v) col acc =  p expression src v col (mark ((quota word k) + " ") acc)
       p setting _ (SSettingError at _) _ acc =  put (Bytes at False) acc
 
 fn :: p exprs String [SExpr] Int String [Piece] => [Piece]
@@ -558,6 +559,7 @@ fn :: p atom String SExpr Int String String [Piece] => [Piece]
         | SMask _ => put (Bytes at False) acc
         | SError _ => put (Bytes at False) acc
         | SRow items => p atoms src items col acc
+        | SArg w y => p expression src y col (gap w (sx_at y) (put (Bytes w False) acc))
         | SRange a mk b => p expression src b col (gap mk (sx_at b) (put (Bytes mk False) (gap (sx_at a) mk (p expression src a col acc))))
         | SParen y => mark ")" (p expression src y col (opener "(" acc))
         | STuple parts => mark close (p exprs src parts col "" (opener open acc))

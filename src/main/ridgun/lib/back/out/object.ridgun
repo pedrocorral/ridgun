@@ -1,0 +1,334 @@
+-- ============================================================
+-- src/main/ridgun/lib/back/out/object.ridgun
+-- Stage 11, the object (07): code and data as sections, the names they define, and the places
+-- where an address goes, as data. Stage 10 gives one object for the program; the runtime is an
+-- object too, read from the relocatable file `llc` wrote for it (an ELF64 file for x86-64), so the
+-- link is the one place where an address is computed.
+-- @implements FR-COMP-043, FR-COMP-047
+-- ============================================================
+
+module :: object
+
+import common.compose
+import common.map
+
+-- What a section holds: code, data that is only read, data that is written, or n bytes of zeros
+-- that the file does not hold.
+type SecKind = CodeSec | ReadOnlySec | DataSec | ZeroSec Int
+
+-- A section: its kind, the power of two its start is a multiple of, its bytes (none for zeros).
+type ObjSection = os_kind: SecKind, os_align: Int, os_bytes: [Int]
+
+-- A name the object defines: its text, its section (by place in the object) and the bytes after
+-- the start of the section.
+type ObjSymbol = osym_name: String, osym_section: Int, osym_offset: Int
+
+-- What an address in a section refers to: a name some object defines, or a place in a section of
+-- the same object (a name the object keeps to itself).
+type RelTarget = ToName String | ToSection Int
+
+-- How the address is written: 32 bits, from the place after it (`Pc32`); 64 bits; 32 bits that
+-- read as a number without sign; 32 bits that read as a signed number; 32 bits from the place after
+-- it to a word that holds the address (`GotPc32`: the link makes the word, one for each target).
+type RelKind = Pc32 | Abs64 | Abs32 | Abs32Signed | GotPc32
+
+-- A place in a section where an address goes, and the number added to it.
+type ObjReloc = or_section: Int, or_offset: Int, or_kind: RelKind, or_to: RelTarget, or_addend: Int
+
+-- An object: its sections, the names it defines, the addresses the link writes into it.
+type Object = obj_sections: [ObjSection], obj_symbols: [ObjSymbol], obj_relocs: [ObjReloc]
+
+-- An object read, or what its file holds that the link cannot take, each said.
+type ObjectRead = ObjectGot Object | ObjectFaults [String]
+
+-- ── Bytes ──
+
+-- The number of the n bytes at a place, least significant first; eight bytes wrap as a word does.
+-- Every read is inside a range the reader checked against the length of the file first.
+fn :: little at [Int] Int Int => Int
+      little at bs pos n =  (with places (list take (list drop bs pos) n)) fold (acc ib => acc or ((place item ib) shl (8 * (place index ib)))) 0
+
+-- The bytes of a number, least significant first.
+fn :: little bytes Int Int => [Int]
+      little bytes v n =  (int range 0 n []) map (i => (v shr (8 * i)) and 255)
+
+-- A number up to the next multiple of a power of two.
+fn :: aligned up Int Int => Int
+      aligned up v a =  ((v + a - 1) / a) * a
+
+-- The bytes of chunks, one after another.
+fn :: list concat [[Int]] => [Int]
+      list concat xss =  xss fold (acc xs => acc :: xs) []
+
+-- The name that starts at a place of a table of names and ends at the first zero byte after it, or
+-- Nothing when the table ends first.
+fn :: name at [Int] Int => Maybe String
+      name at names pos =  text to zero (list drop names pos) []
+
+fn :: text to zero [Int] [String] => Maybe String
+      text to zero [] _ =  Nothing
+      text to zero (b:rest) acc =
+        | b == 0 => Some (str join acc "")
+        | otherwise => text to zero rest (acc :: [char from code b])
+
+-- ── The ELF64 relocatable file ──
+-- A header of a section of the file: its name, type, flags, place and size in the file, the
+-- sections it names (`link`, `info`), its alignment.
+type ElfShdr = sh_name: String, sh_type: Int, sh_flags: Int, sh_offset: Int, sh_size: Int, sh_link: Int, sh_info: Int, sh_align: Int
+
+-- What a section of the file becomes: kept as the section at a place of the object, or not kept.
+type Kept = KeptAt Int | NotKept
+
+-- The header of a section at a place of the file, named from the table of the names of sections; a
+-- name past that table gives Nothing.
+fn :: elf shdr [Int] [Int] Int => Maybe ElfShdr
+      elf shdr bs names h =  (name at names (little at bs h 4)) ->
+        | Some s => Some (ElfShdr s (little at bs (h + 4) 4) (little at bs (h + 8) 8) (little at bs (h + 24) 8) (little at bs (h + 32) 8) (little at bs (h + 40) 4) (little at bs (h + 44) 4) (little at bs (h + 48) 8))
+        | Nothing => Nothing
+
+-- The headers of the sections of a file, or why they cannot be read.
+type ShdrsRead = ShdrsGot [ElfShdr] | ShdrsFault String
+
+-- The headers of the sections of the file, each read where the file holds it: a file that is not an
+-- ELF64 relocatable file for x86-64 written least significant byte first, or that ends before what
+-- its header names, is said.
+fn :: elf shdrs [Int] => ShdrsRead
+      elf shdrs bs =
+        | list len bs < 64 => ShdrsFault "the runtime is shorter than the header of an ELF64 file"
+        | not (elf header holds bs) => ShdrsFault "the runtime is not an ELF64 relocatable file for x86-64"
+        | otherwise => elf table of bs (little at bs 40 8) (little at bs 60 2) (little at bs 62 2)
+
+fn :: elf table of [Int] Int Int Int => ShdrsRead
+      elf table of bs table n strs =
+        | table + 64 * n > list len bs => ShdrsFault "the runtime ends before the table of its sections"
+        | strs >= n => ShdrsFault "the runtime names a table of section names it does not have"
+        | otherwise => elf named bs table n (names held bs (table + 64 * strs))
+
+-- The bytes of the table of names whose header is at a place, or Nothing when the file ends before
+-- them.
+fn :: names held [Int] Int => Maybe [Int]
+      names held bs h =
+        start = little at bs (h + 24) 8
+        size = little at bs (h + 32) 8
+        | start + size > list len bs => Nothing
+        | otherwise => Some (list take (list drop bs start) size)
+
+fn :: elf named [Int] Int Int (Maybe [Int]) => ShdrsRead
+      elf named bs table n held =  held ->
+        | Some names => (int range 0 n []) fold (acc k => shdr added acc (elf shdr bs names (table + 64 * k))) (ShdrsGot [])
+        | Nothing => ShdrsFault "the runtime ends before the table of the names of its sections"
+
+fn :: shdr added ShdrsRead (Maybe ElfShdr) => ShdrsRead
+      shdr added acc mh =  (acc, mh) ->
+        | (ShdrsGot hs, Some h) => ShdrsGot (hs :: [h])
+        | (ShdrsGot _, Nothing) => ShdrsFault "the runtime names a section past the table of the names of its sections"
+        | (ShdrsFault f, _) => ShdrsFault f
+
+-- The magic number, 64 bits, least significant byte first, relocatable, x86-64 (read in the first
+-- 64 bytes, which the file holds).
+fn :: elf header holds [Int] => Bool
+      elf header holds bs =  (little at bs 0 4) == 0x464c457f and (little at bs 4 1) == 2 and (little at bs 5 1) == 1 and (little at bs 16 2) == 1 and (little at bs 18 2) == 62
+
+-- The types and flags of sections the reader knows (the ELF specification).
+fn :: progbits type => Int
+      progbits type =  1
+
+fn :: symtab type => Int
+      symtab type =  2
+
+fn :: rela type => Int
+      rela type =  4
+
+fn :: nobits type => Int
+      nobits type =  8
+
+-- The type of the tables of unwinding of x86-64 (`.eh_frame`): no code reads them, as no code of
+-- the runtime or of the program unwinds its stack.
+fn :: unwind type => Int
+      unwind type =  0x70000001
+
+fn :: alloc flag => Int
+      alloc flag =  2
+
+fn :: write flag => Int
+      write flag =  1
+
+fn :: exec flag => Int
+      exec flag =  4
+
+-- The object of a relocatable file: every section the program holds when it runs, the names the
+-- file offers, and every address of a kept section. A section of a type the link does not know, a
+-- name in a section of zeros the file shares (`COMMON`), and a kind of address the link does not
+-- write are said, never left out.
+fn :: parsed elf object [Int] => ObjectRead
+      parsed elf object bs =  (elf shdrs bs) ->
+        | ShdrsFault fault => ObjectFaults [fault]
+        | ShdrsGot hs => (hs fold (acc h => acc :: (range fault bs h)) []) ->
+          | [] => elf object of bs hs (kept sections hs)
+          | faults => ObjectFaults faults
+
+-- A section whose bytes the file does not hold: said, so no byte is read past the end of the file.
+fn :: range fault [Int] ElfShdr => [String]
+      range fault bs h =
+        | (sh_type h) != nobits type and (sh_offset h) + (sh_size h) > list len bs => ["the runtime ends before the bytes of its section '" + (sh_name h) + "'"]
+        | otherwise => []
+
+fn :: elf object of [Int] [ElfShdr] (KeyMap Int Kept) => ObjectRead
+      elf object of bs hs km =
+        secs = (with places hs) fold (acc kh => acc :: (section kept bs (place item kh) (key map get km (place index kh) NotKept))) []
+        tables = hs filter (h => (sh_type h) == symtab type)
+        faults = (hs filter (h => kind fault h)) map (h => "the runtime holds the section '" + (sh_name h) + "' of type " + (int to str (sh_type h)) + ", which the link does not know")
+        (tables, faults) ->
+          | (t:[], []) => symbols and relocs bs hs km t secs
+          | (_, f:fs) => ObjectFaults ([f] :: fs)
+          | ([], []) => ObjectFaults ["the runtime has no table of symbols"]
+          | (_, []) => ObjectFaults ["the runtime has more than one table of symbols"]
+
+-- The sections the program holds when it runs, numbered in the order of the file.
+fn :: kept sections [ElfShdr] => KeyMap Int Kept
+      kept sections hs =  kept fold (with places hs) MapEmpty 0
+
+fn :: kept fold [(Int, ElfShdr)] (KeyMap Int Kept) Int => KeyMap Int Kept
+      kept fold [] acc _ =  acc
+      kept fold ((k, h):rest) acc n =
+        | is kept h => kept fold rest (key map put acc k (KeptAt n)) (n + 1)
+        | otherwise => kept fold rest acc n
+
+fn :: is kept ElfShdr => Bool
+      is kept h =  ((sh_flags h) and (alloc flag)) != 0 and ((sh_type h) == progbits type or (sh_type h) == nobits type)
+
+-- A section the program would hold that is not code, data or zeros.
+fn :: kind fault ElfShdr => Bool
+      kind fault h =  ((sh_flags h) and (alloc flag)) != 0 and not (is kept h) and (sh_type h) != unwind type
+
+fn :: section kept [Int] ElfShdr Kept => [ObjSection]
+      section kept bs h sk =  sk ->
+        | KeptAt _ => [ObjSection (section kind h) (align at least (sh_align h) 1) (section bytes bs h)]
+        | NotKept => []
+
+fn :: section kind ElfShdr => SecKind
+      section kind h =
+        | (sh_type h) == nobits type => ZeroSec (sh_size h)
+        | ((sh_flags h) and (exec flag)) != 0 => CodeSec
+        | ((sh_flags h) and (write flag)) != 0 => DataSec
+        | otherwise => ReadOnlySec
+
+fn :: section bytes [Int] ElfShdr => [Int]
+      section bytes bs h =
+        | (sh_type h) == nobits type => []
+        | otherwise => list take (list drop bs (sh_offset h)) (sh_size h)
+
+fn :: align at least Int Int => Int
+      align at least a b =
+        | a >= b => a
+        | otherwise => b
+
+-- An entry of the table of symbols: its name, its binding (0 its file's own), its type (3 a
+-- section), the section it is in (0 none: defined elsewhere; 0xfff2 the shared zeros), its value.
+type ElfSym = es_name: String, es_bind: Int, es_type: Int, es_shndx: Int, es_value: Int
+
+-- Entry k of a table of symbols, named from its table of names; a name past that table gives
+-- Nothing.
+fn :: elf sym [Int] ElfShdr [Int] Int => Maybe ElfSym
+      elf sym bs t names k =
+        e = (sh_offset t) + 24 * k
+        info = little at bs (e + 4) 1
+        (name at names (little at bs e 4)) ->
+          | Some s => Some (ElfSym s (info shr 4) (info and 15) (little at bs (e + 6) 2) (little at bs (e + 8) 8))
+          | Nothing => Nothing
+
+fn :: sym kept [ElfSym] (Maybe ElfSym) => [ElfSym]
+      sym kept acc ms =  ms ->
+        | Some s => acc :: [s]
+        | Nothing => acc
+
+fn :: symbols and relocs [Int] [ElfShdr] (KeyMap Int Kept) ElfShdr [ObjSection] => ObjectRead
+      symbols and relocs bs hs km t secs =  (list drop hs (sh_link t)) ->
+        | (names:_) => symbols named bs hs km t secs (section bytes bs names)
+        | [] => ObjectFaults ["the table of symbols of the runtime names a table of names it does not have"]
+
+fn :: symbols named [Int] [ElfShdr] (KeyMap Int Kept) ElfShdr [ObjSection] [Int] => ObjectRead
+      symbols named bs hs km t secs names =
+        found = (int range 0 ((sh_size t) / 24) []) map (k => elf sym bs t names k)
+        syms = found fold (acc ms => sym kept acc ms) []
+        named = syms fold (acc s => acc :: (symbol defined km s)) []
+        common = (syms filter (s => (es_shndx s) == 0xfff2)) map (s => "the runtime puts '" + (es_name s) + "' in the zeros a file shares (COMMON), which the link does not lay out")
+        tables = hs filter (h => (sh_type h) == rela type and kept somewhere (kept at km (sh_info h)))
+        rows = tables fold (acc h => acc :: ((int range 0 ((sh_size h) / 24) []) map (k => elf rela bs h k syms km))) []
+        relocs = rows fold (acc r => acc :: (reloc got r)) []
+        bad = common :: (rows fold (acc r => acc :: (reloc fault r)) [])
+        | list len syms < list len found => ObjectFaults ["the runtime names a symbol past its table of names"]
+        | list len bad > 0 => ObjectFaults bad
+        | otherwise => ObjectGot (Object secs named relocs)
+
+-- Where a section of the file lies in the object: at its place there, or not kept (a section the
+-- table does not name is not kept).
+fn :: kept at (KeyMap Int Kept) Int => Kept
+      kept at km k =  key map get km k NotKept
+
+fn :: kept somewhere Kept => Bool
+      kept somewhere k =  k ->
+        | KeptAt _ => True
+        | NotKept => False
+
+-- A name the file offers: bound outside its file (global or weak), no section or file name, and in a
+-- kept section.
+fn :: symbol defined (KeyMap Int Kept) ElfSym => [ObjSymbol]
+      symbol defined km s =  (kept at km (es_shndx s)) ->
+        | KeptAt sec and (es_bind s) != 0 and (es_shndx s) != 0 and (es_type s) != 3 and (es_type s) != 4 => [ObjSymbol (es_name s) sec (es_value s)]
+        | KeptAt _ => []
+        | NotKept => []
+
+-- An address read: the reloc, or what it holds that the link cannot write.
+type RelaRead = RelaGot ObjReloc | RelaFault String
+
+fn :: reloc got RelaRead => [ObjReloc]
+      reloc got r =  r ->
+        | RelaGot x => [x]
+        | RelaFault _ => []
+
+fn :: reloc fault RelaRead => [String]
+      reloc fault r =  r ->
+        | RelaGot _ => []
+        | RelaFault s => [s]
+
+fn :: elf rela [Int] ElfShdr Int [ElfSym] (KeyMap Int Kept) => RelaRead
+      elf rela bs h k syms km =
+        e = (sh_offset h) + 24 * k
+        info = little at bs (e + 8) 8
+        (list drop syms (info shr 32)) ->
+          | (s:_) => rela of (rel kind of (info and 0xffffffff)) (kept at km (sh_info h)) (little at bs e 8) (rela target s km) (little at bs (e + 16) 8)
+          | [] => RelaFault ("the runtime has an address of symbol " + (int to str (info shr 32)) + ", past its table of symbols")
+
+-- The kinds of address of x86-64 the link writes: 1 (64 bits), 2 and 4 (32 bits from the place
+-- after it, to data and to code), 9, 41 and 42 (32 bits from the place after it to the word that
+-- holds the address, as code made to be loaded anywhere reads a name), 10 (32 bits without sign),
+-- 11 (32 bits signed).
+fn :: rel kind of Int => Maybe RelKind
+      rel kind of 1 =  Some Abs64
+      rel kind of 2 =  Some Pc32
+      rel kind of 4 =  Some Pc32
+      rel kind of 9 =  Some GotPc32
+      rel kind of 41 =  Some GotPc32
+      rel kind of 42 =  Some GotPc32
+      rel kind of 10 =  Some Abs32
+      rel kind of 11 =  Some Abs32Signed
+      rel kind of _ =  Nothing
+
+-- What an address refers to: a name of the file's own, or a section, is a place in a section of the
+-- object (its value added); a name bound outside is a name.
+type TargetAt = TargetAt RelTarget Int
+
+-- What an address refers to, or nothing for a section of the file the object does not keep.
+fn :: rela target ElfSym (KeyMap Int Kept) => Maybe TargetAt
+      rela target s km =
+        | (es_bind s) == 0 => (kept at km (es_shndx s)) ->
+          | KeptAt n => Some (TargetAt (ToSection n) (es_value s))
+          | NotKept => Nothing
+        | otherwise => Some (TargetAt (ToName (es_name s)) 0)
+
+fn :: rela of (Maybe RelKind) Kept Int (Maybe TargetAt) Int => RelaRead
+      rela of Nothing _ pos _ _ =  RelaFault ("the runtime has an address of a kind the link does not write, at byte " + (int to str pos) + " of a section")
+      rela of (Some _) NotKept pos _ _ =  RelaFault ("the runtime has an address in a section the program does not hold, at byte " + (int to str pos))
+      rela of (Some _) (KeptAt _) pos Nothing _ =  RelaFault ("the runtime has an address of a section the program does not hold, at byte " + (int to str pos))
+      rela of (Some rk) (KeptAt sec) pos (Some (TargetAt aim v)) addend =  RelaGot (ObjReloc sec pos rk aim (addend + v))

@@ -1,0 +1,40 @@
+-- @tests TS-COMP-002
+-- aspect: result, neighbours
+-- case: a loop reads, under a test, a field of a record and the part of a type of one constructor, which every value has, and the part of a `Some`, which `Nothing` lacks; the loop over `Nothing` never reads it, and each loop gives the sum the rounds make
+-- source: FR-COMP-002; 16 R14 (what cannot change is read once)
+-- expect-output:
+--   30
+--   20
+--   0
+--   45
+
+type Limits = step: Int, top: Int
+type Wrapped = Wrapped Int Int
+
+fn :: walk Int Limits Int => Int
+      walk i l acc =
+        | i >= (top l) => acc
+        | i % 2 == 0 => walk (i + 1) l (acc + (step l))
+        | otherwise => walk (i + 1) l acc
+
+fn :: unwrapped Int Wrapped Int => Int
+      unwrapped i w acc =
+        | i >= 4 => acc
+        | i > 1 => w ->
+          | Wrapped a b => unwrapped (i + 1) w (acc + a + b)
+        | otherwise => unwrapped (i + 1) w acc
+
+fn :: maybe sum Int (Maybe Int) Int => Int
+      maybe sum i m acc =
+        | i >= 9 => acc
+        | i > 2 => m ->
+          | Some x => maybe sum (i + 1) m (acc + x)
+          | Nothing => maybe sum (i + 1) m acc
+        | otherwise => maybe sum (i + 1) m acc
+
+fn :: main => ()
+      main =
+        echo (walk 0 (Limits 6 10) 0)
+        echo (unwrapped 0 (Wrapped 3 7) 0)
+        echo (maybe sum 0 Nothing 0)
+        echo ((maybe sum 0 (Some 7) 0) + 3)

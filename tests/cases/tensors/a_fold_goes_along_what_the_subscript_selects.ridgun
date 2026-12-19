@@ -1,0 +1,20 @@
+-- @tests TS-COMP-001
+-- aspect: result, neighbours
+-- case: fold reads its collection by the rule of map: `m_(, arg) fold f 0` gives f each row in order, `m_(,) fold f 0` each element, `m_(1,) fold f 100` each element of row 1, `m fold f 0` every element; a fold of a list is as before
+-- source: FR-COMP-010 point 3 (the owner's decision of 2026-12-18)
+-- not covered here: a fold on several threads (there is none); a fold whose first value is a tensor
+-- expect-output:
+--   615
+--   123456
+--   115
+--   21
+--   6
+
+fn :: main => ()
+      main =
+        m = Tensor [[1, 2, 3], [4, 5, 6]]
+        echo (m_(, arg) fold (acc r => acc * 100 + (tensor sum r)) 0)
+        echo (m_(,) fold (acc x => acc * 10 + x) 0)
+        echo (m_(1,) fold (acc x => acc + x) 100)
+        echo (m fold (acc x => acc + x) 0)
+        echo ([1, 2, 3] fold (acc x => acc + x) 0)

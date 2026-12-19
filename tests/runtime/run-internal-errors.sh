@@ -1,14 +1,14 @@
 #!/bin/sh
 # aspect: errors, result
-# A fault of the compiler itself stops the build and says what it is; it does not go on with
-# a number that means nothing.
-#   - a function the lowering names and the program does not have: the table gives -1, the verifier
-#     of the native program (`native program faults`, middle/lower/native) finds it, and the driver
-#     says it as an internal error with status 70 (`internal errors said`, driver/pipeline). Up to
-#     1.0.65 the answer was 0 and the program called function 0; up to 1.1.68.26 the lowering itself
-#     printed and ended the process (`known fn id`).
+# A fault of the compiler itself is found by the verifier of its stage and said as an internal
+# error that names the stage and the function, never passed on as a program that may run wrong:
+#   - result: a function of L whose `Leave` names the `Block` around it has no fault;
+#   - errors: a `Leave` to a label no `Block` around it has is a fault of L, said with the name of
+#     the function (`verify l`, back/lir/lir).
 # No source program can ask for it (that is the point), so a small program that has the verifier
-# and the driver as modules gives them a native program with such a call.
+# as a module gives it a function of L written by hand.
+# Not covered: the status 70 with which the driver stops on such a fault (driver/pipeline), which
+# no source reaches.
 # Run from the repository root:  sh tests/runtime/run-internal-errors.sh
 set -u
 ulimit -v 6000000
@@ -23,19 +23,24 @@ trap 'rm -rf "$tmp"; rm -f "$probe"' EXIT
 # the probe sits beside the unit tests for the time of the run: that is where a program
 # finds the modules of the compiler
 cat > "$probe" <<'EOF'
-import common.ast
-import middle.lower.native
-import driver.pipeline
+import common.map
+import common.id
+import common.diag
+import middle.lower.mir
+import back.lir.lir
 
 fn :: main => ()
       main =  probe (list nth or (cli args) 1 "")
 
-fn :: calling Int => RNativeProg
-      calling fid =  NativeProg 1 2 3 4 (([1, 2, 3, 4] map (f => NativeFn f "added" 0 1 [NReturn])) :: [NativeFn 5 "ghost fn" 0 2 [NCallFn fid 0 0, NReturn]]) ""
+fn :: leaving Int => LFn
+      leaving k =  LFn (FnLink (OfSym (Sym 5))) 0 0 MapEmpty [Block (LLabel 1) [Leave (LLabel k)], Return (Imm 1)]
+
+fn :: faults of Int => [Diag]
+      faults of k =  verify l (s => "ghost fn") (e => 0) (leaving k)
 
 fn :: probe String => ()
-      probe "known" =  echo (list len (native program faults (calling 5)))
-      probe "ghost" =  sys exit (internal errors said (native program faults (calling (0 - 1))))
+      probe "known" =  echo (list len (faults of 1))
+      probe "ghost" =  echo (str join ((faults of 9) map (d => diag_text d)) "|")
       probe _ =  echo "?"
 EOF
 failed=0
@@ -44,12 +49,12 @@ if ! timeout 600 "$ridgunc" build "$probe" -o "$tmp/probe" --quiet > "$tmp/build
   exit 1
 fi
 out=$(timeout 20 "$tmp/probe" known 2>&1); rc=$?
-if [ "$rc" -eq 0 ] && [ "$out" = 0 ]; then echo "ok    internal errors: a call of a function that is there is no fault"; else echo "FAIL  internal errors: known function: status $rc, '$out'"; failed=1; fi
+if [ "$rc" -eq 0 ] && [ "$out" = 0 ]; then echo "ok    internal errors: a Leave to the Block around it is no fault"; else echo "FAIL  internal errors: a Leave to its Block: status $rc, '$out'"; failed=1; fi
 out=$(timeout 20 "$tmp/probe" ghost 2>&1); rc=$?
 case $out in
-  *"[ridgunc] internal error: the function 'ghost fn' has at instruction 0 "*"Please report it"*) said=1 ;;
+  *"L of 'ghost fn'"*) said=1 ;;
   *) said=0 ;;
 esac
-if [ "$rc" -eq 70 ] && [ "$said" -eq 1 ]; then echo "ok    internal errors: a call of a function that is not there stops with status 70, naming the function and the instruction"; else echo "FAIL  internal errors: missing function: status $rc, '$out'"; failed=1; fi
+if [ "$rc" -eq 0 ] && [ "$said" -eq 1 ]; then echo "ok    internal errors: a Leave to a label no Block has is a fault of L, naming the function"; else echo "FAIL  internal errors: a Leave to no Block: status $rc, '$out'"; failed=1; fi
 [ "$failed" -eq 0 ] && echo "internal errors are said"
 exit "$failed"

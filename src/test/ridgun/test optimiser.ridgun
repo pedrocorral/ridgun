@@ -1,0 +1,98 @@
+-- @tests TS-COMP-047
+-- aspect: result, errors, memory, speed, neighbours
+-- Stage 8 (middle/opt) by its dump and by its functions: M in, M out, with what the verifiers of M
+-- and of holders say. Each fault closed in this stage today is a check here, beside its case.
+--   result:     a loop that reads one value twice reads it once (E380, `once program`);
+--   errors:     a parameter of a function or of a join defined twice is said (E384, `bound faults`);
+--               the first free site of a function is above the sites of its parameters (`free site`);
+--   memory:     the holders of a value read in place of a parameter of a copy (E350, E357), of a
+--               tensor a loop reads and does not give back (E354) and of a block a tensor still holds
+--               (E363) are right: the verifier of holders says nothing;
+--   speed:      the steps of the loop are three, not five;
+--   neighbours: a copy for a function value whose callee is opened into it later (E384).
+import common.id
+import common.span
+import common.diag
+import common.compose
+import front.meaning.files
+import driver.dumps
+
+fn :: check Bool String => Int
+      check True _ =  0
+      check False what =
+        echo "[FAIL] {what}"
+        1
+
+-- A world of one file, `main.ridgun`, whose text is src.
+fn :: world of String => RgWorld
+      world of src =  rg world (p => text at p src) (d => []) "/t" "/h" Nothing
+
+fn :: text at String String => Maybe String
+      text at p src =
+        | p == "/t/main.ridgun" => Some src
+        | otherwise => Nothing
+
+-- The dump of stage k of src: what its printer writes, with the diagnostics of the stages before.
+fn :: stage of String String => Out String
+      stage of k src =  (printer of k (stage dumps)) ->
+        | Some f => dumped_out (f (world of src) "/t/main.ridgun" src)
+        | Nothing => faults [ice "test" (Span (File 0) 0 0) "no dump of stage {k}"] ""
+
+fn :: lines [String] => String
+      lines xs =  str join xs (char from code 10)
+
+fn :: case text String => String
+      case text name =  read file "tests/cases/{name}.ridgun"
+
+-- An error, a stop of the build or an internal error; a warning is none.
+fn :: grave Diag => Bool
+      grave d =  (diag_severity d) ->
+        | Error _ => True
+        | Breaks => True
+        | Warning => False
+        | Internal _ => True
+
+fn :: said of (Out String) => [String]
+      said of o =  ((diags o) filter (d => grave d)) map (d => diag_text d)
+
+-- Stage k of src says nothing grave.
+fn :: clean String String String => Int
+      clean k src what =  check (said of (stage of k src) == []) "{what}: stage {k} said {str join (said of (stage of k src)) " | "}"
+
+-- Stage k of src prints piece.
+fn :: shows String String String String => Int
+      shows k src piece what =  check (str contains (value (stage of k src)) piece) "{what}: stage {k} does not print '{piece}'"
+
+-- Stage k of src does not print piece.
+fn :: lacks String String String String => Int
+      lacks k src piece what =  check (not (str contains (value (stage of k src)) piece)) "{what}: stage {k} prints '{piece}'"
+
+-- Stage k of src says a grave diagnostic whose text holds piece.
+fn :: refuses String String String String => Int
+      refuses k src piece what =  check (list any (said of (stage of k src)) (t => str contains t piece)) "{what}: stage {k} does not say '{piece}'"
+import middle.lower.mir
+
+-- A function of M written here: f(p) = join l(q) = ret q in jump l(p), its join parameter named
+-- as given.
+fn :: joined fn MPlace MPlace => MFn
+      joined fn p q =  MFn (OfSym (Sym 1)) [(p, Counted)] Counted (Join (BindOf 0) [(q, Counted)] (Ret (Var q)) (Jump (BindOf 0) [Var p]))
+
+fn :: twice faults MFn => Int
+      twice faults f =  list len ((verify m f) filter (t => str contains t "defined twice"))
+
+fn :: main => ()
+      main =
+        e1 = check ((twice faults (MFn (OfSym (Sym 1)) [(InLocal 0, Counted), (InLocal 0, Counted)] Counted (Ret (Var (InLocal 0))))) == 1) "two parameters of one place"
+        e2 = check (twice faults (joined fn (InLocal 0) (InLocal 0)) == 1) "a join parameter that is a parameter of the function"
+        e3 = check (twice faults (joined fn (InLocal 0) (InLocal 1)) == 0) "a join parameter of its own"
+        e4 = check (free site (joined fn (Inlined 3 (InLocal 0)) (InLocal 1)) == 4) "the free site is above the sites of the parameters"
+        e5 = shows "8" (lines ["fn :: main => ()", "      main =", "        a = Tensor [1, 2, 3]", "        b_i = a_i * a_i + a_i * a_i", "        echo b"]) "e1 = mul i64 e0 e0; e2 = add i64 e1 e1]" "a value read once in a loop"
+        e6 = clean "8" (case text "functions/a_copy_for_a_function_value_keeps_what_the_value_took") "copies for function values"
+        e7 = clean "8" (case text "adts/type_name_variants") "a truth value given to a counted parameter"
+        e8 = clean "8" (case text "tensors/a_loop_reads_a_value_once_and_keeps_different_reads_apart") "a tensor a loop reads"
+        e9 = shows "8" (case text "tensors/a_map_whose_function_is_a_choice_of_scalar_steps_is_one_loop_with_the_statement_before") "e1 = add i64 e0 1; e2 = " "a map of scalar steps joined with the statement before"
+        e10 = lacks "8" (case text "tensors/a_map_whose_function_is_a_choice_of_scalar_steps_is_one_loop_with_the_statement_before") "= map i64 " "a map of scalar steps"
+        e11 = shows "8" (case text "tensors/a_map_whose_function_makes_a_value_stays_a_call") "= map i64 " "a map whose function makes a list"
+        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11
+        | fails == 0 => echo "[PASS] test optimiser"
+        | otherwise => echo "[FAIL] test optimiser: {fails}"

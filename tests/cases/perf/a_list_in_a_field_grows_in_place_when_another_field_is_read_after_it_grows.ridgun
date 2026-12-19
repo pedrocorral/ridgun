@@ -1,0 +1,31 @@
+-- @tests TS-COMP-011
+-- aspect: speed, memory, result
+-- case: a record with a list field and a counter; each step adds to the list and reads the counter again after the list has grown (twice, in arithmetic): the record gives both parts up before the list grows, the counter keeps its holder until the record would have been let go, so the list grows in place; 200 000 steps run in linear time
+-- source: docs/compiler/FINDINGS.md E395; ASSUMPTIONS A172
+-- expect-output:
+--   200000 200000 399998
+-- max-ms: 2000
+-- max-rss-mb: 64
+
+type Walk = wk_items: [Int], wk_n: Int
+
+fn :: walked Walk Int => Walk
+      walked w x =
+        n = wk_n w
+        more = Walk ((wk_items w) :: [x + n * 0]) (n + 1)
+        more with wk_n = (wk_n more) + n * 0
+
+fn :: upto Int [Int] => [Int]
+      upto n acc =
+        | n <= 0 => acc
+        | otherwise => upto (n - 1) ([n - 1] :: acc)
+
+fn :: last or [Int] Int => Int
+      last or [] d =  d
+      last or (x:[]) _ =  x
+      last or (_:rest) d =  last or rest d
+
+fn :: main => ()
+      main =
+        w = (upto 200000 []) fold (acc x => walked acc x) (Walk [] 0)
+        echo "{list len (wk_items w)} {wk_n w} {(last or (wk_items w) 0) * 2}"

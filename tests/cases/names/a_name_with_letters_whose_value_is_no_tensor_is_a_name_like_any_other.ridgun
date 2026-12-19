@@ -1,0 +1,17 @@
+-- @tests TS-COMP-031
+-- aspect: result, neighbours, context
+-- case: names written with `_` whose values are no tensors (`own_names`, `strict_mode`) are names like any other: the word before the `_` still joins the words of a function (`own set`), takes a new value of its own (`own = …`), and a lambda in a line that reads them is bound once; up to the fixed point of the algebra each such line was read twice and its lambdas bound twice, and `own = …` was said as bound already (FINDINGS E383)
+-- source: FR-COMP-031 point 16 ("`sum_sq = 0`"); ASSUMPTIONS A158
+-- expect-output:
+--   3 True [6, 9]
+
+fn :: own set [Int] => Int
+      own set xs =  list len xs
+
+fn :: main => ()
+      main =
+        own_names = [1, 2, 3]
+        own = own set own_names
+        strict_mode = own > 2
+        picked = own_names filter (a => a > 1) -> map (a => a * own)
+        echo own strict_mode picked

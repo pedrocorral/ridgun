@@ -1,0 +1,35 @@
+-- @tests TS-COMP-002
+-- aspect: result, neighbours
+-- case: a sum, a difference, a product, `and`, `or` and `xor` of two whole numbers written in the program give what the same operation gives on numbers known only when it runs, and a sum of the largest numbers that fold gives what a sum of numbers just past them, not folded, gives
+-- source: 16 R6 (a row carried out by an operation of words folds); FR-COMP-010 point 4
+-- expect-output:
+--   42 42
+--   -18 -18
+--   1 1
+--   7 7
+--   6 6
+--   yes no
+--   4611686018427387902 4611686018427387902
+
+fn :: multiplied Int Int => Int
+      multiplied a b =  a * b
+
+fn :: subtracted Int Int => Int
+      subtracted a b =  a - b
+
+fn :: summed Int Int => Int
+      summed a b =  a + b
+
+fn :: shown Bool => String
+      shown True =  "yes"
+      shown False =  "no"
+
+fn :: main => ()
+      main =
+        echo (6 * 7) (multiplied 6 7)
+        echo (12 - 30) (subtracted 12 30)
+        echo (5 and 3) ((summed 5 0) and 3)
+        echo (5 or 3) ((summed 5 0) or 3)
+        echo (5 xor 3) ((summed 5 0) xor 3)
+        echo (shown (True and True)) (shown (True and False))
+        echo (2305843009213693951 + 2305843009213693951) (2305843009213693952 + 2305843009213693950)

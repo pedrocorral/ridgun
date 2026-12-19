@@ -5,7 +5,6 @@ level: functional
 covers: [FR-COMP-031]
 status: automated
 automated_in:
-  - tests/runtime/run-fuse-module.sh
   - src/test/ridgun/test operator matrix.ridgun
   - tests/cases/perf/element_writes_in_place_cost_no_more_than_new_names.ridgun
   - tests/cases/tensors/a_total_is_a_number_after_its_loop.ridgun
@@ -188,4 +187,4 @@ These files proved a criterion of this TS, or a point of its requirement, and ca
 - `src/test/ridgun/test operator matrix.ridgun` → FR-COMP-031 AC-16 (rows `E`). The same file proves FR-COMP-030 AC-6 and is also named in TS-COMP-030; it can carry both markers.
 
 ## The module `fuse` (1.1.18, ADR-0026 step 3)
-`tests/runtime/run-fuse-module.sh` checks the move of the fused loops into `lib/fuse/`: every function named `fuse` is there and nowhere else, the entry file imports the four files and each is `module :: fuse`, none imports `compiler` (FINDINGS A53), `ridgunc struct --part fuse` gives an interface of at most one function in ten, six fused cases (an `arch ::` operation that reads fused code among them) print their expected output on LLVM and on the pure x86-64 encoder, and the largest fused case builds within 5 s and 300 MB. Not covered there: the rest of the fused cases, which the case groups run as before.
+`tests/runtime/run-fuse-module.sh` was deleted on os2/warp (step 5 of 08) with `lib/fuse/`; the loops on tensors are written by stage 7 and 8 of the new line.

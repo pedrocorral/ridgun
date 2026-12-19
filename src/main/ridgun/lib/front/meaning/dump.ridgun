@@ -54,20 +54,34 @@ fn :: dk Rows NKind [String] => [String]
       dk t (NRead x axes) acc =  daxes t axes (dn t x (["read "] :: acc))
       dk t (NWrite x axes v) acc =  dn t v ([" "] :: (daxes t axes (dn t x (["write "] :: acc))))
       dk t (NDiscard e) acc =  dn t e (["discard "] :: acc)
-      dk t (NScope sk a b) acc =  dn t b ([" "] :: (dn t a ([(scope kind word sk) + " "] :: acc)))
+      dk t (NScope sk a b) acc =  dn t b ([" "] :: (dn t a ([(quota word sk) + " "] :: acc)))
       dk t (NWidth e w) acc =  dn t e ([(type as text (numbered (x => row text t x)) w) + " "] :: (["width "] :: acc))
+      dk t (NIndexed ls v) acc =  dn t v ([(letters word ls) + " "] :: (["indexed "] :: acc))
+      dk t (NByType (Local l) x y) acc =  dn t (mg_node y) ([" "] :: (dn t (mg_node x) (["by type l{l} "] :: acc)))
       dk t NError acc =  ["error"] :: acc
 
--- Each axis after a space: the value it is taken at, or `(kept` with its letter (`along i`) and its
--- range (`range a b`), each when it has one, and `)`.
+fn :: letters word [Int] => String
+      letters word ls =  str join (ls map (k => char from code k)) ""
+
+-- Each axis after a space: the value it is taken at, or `(kept` with how it goes (`along`, `whole`,
+-- `runs i`) and its range (`range a b`) when it has one, and `)`.
 fn :: daxes Rows [NAxis] [String] => [String]
       daxes _ [] acc =  acc
       daxes t ((AxisAt e):xs) acc =  daxes t xs (dn t e ([" "] :: acc))
-      daxes t ((AxisKept l r):xs) acc =  daxes t xs ([")"] :: (drange t r (dletter l (["(kept"] :: ([" "] :: acc)))))
+      daxes t ((AxisKept g r):xs) acc =  daxes t xs ([")"] :: (drange t r ([going word g] :: (["(kept"] :: ([" "] :: acc)))))
+      daxes t ((AxisNamed lt e):xs) acc =  daxes t xs ([")"] :: (dn t e ([(lettered word lt) + " "] :: (["(named "] :: ([" "] :: acc)))))
 
-fn :: dletter (Maybe Int) [String] => [String]
-      dletter (Some k) acc =  [" along " + (char from code k)] :: acc
-      dletter Nothing acc =  acc
+fn :: going word Going => String
+      going word GoesAlong =  " along"
+      going word (ArgumentAt _) =  " arg"
+      going word (RunsAs k) =  " runs " + (char from code k)
+      going word (Indexed lt) =  " index " + (lettered word lt)
+
+-- A letter of a place in parentheses: `i`, or `i=` when it is given with `=`.
+fn :: lettered word Lettered => String
+      lettered word lt =
+        | lt_given lt => (char from code (lt_letter lt)) + "="
+        | otherwise => char from code (lt_letter lt)
 
 fn :: drange Rows (Maybe NRange) [String] => [String]
       drange t (Some r) acc =  dn t (range_to r) ([" "] :: (dn t (range_from r) ([" range "] :: acc)))
@@ -140,7 +154,7 @@ fn :: row text Rows Sym => String
 -- The spelling of a row: its template; a row no name reaches has none, and prints the spelling the
 -- registry writes for it (`text_join`).
 fn :: row spelling [Slot] Written => String
-      row spelling [] (WrittenRow w) =  w
+      row spelling [] (WrittenRow b) =  bi_name b
       row spelling words _ =  slots as text words
 
 -- The form of a tensor made; zeros with the tensor and its element as written, its sizes after it.

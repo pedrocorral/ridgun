@@ -135,7 +135,21 @@ fn :: check kind VEnv Seen Span NKind => Seen
       check kind env st at (NDiscard e) =  check node env st e
       check kind env st at (NScope _ a b) =  check node env (check node env st a) b
       check kind env st at (NWidth e _) =  check node env st e
+      check kind env st at (NIndexed _ v) =  check node env st v
+      check kind env st at (NByType l x y) =  meanings checked env (use local at st l) x y
       check kind env st at NError =  st
+
+-- The two meanings of a name are two readings of one place of the source (ASSUMPTIONS A158), and
+-- stage 5 keeps one: each is checked from where the walk stands, so a local both bind is bound once,
+-- and the walk goes on with the locals either binds.
+fn :: meanings checked VEnv Seen Meaning Meaning => Seen
+      meanings checked env st x y =
+        one = check node env st (mg_node x)
+        other = check node env (one with seen_binders = seen_binders st) (mg_node y)
+        other with seen_binders = (key map pairs (seen_binders one)) fold (acc kb => binder kept acc kb) (seen_binders other)
+
+fn :: binder kept (KeyMap Int Bool) (Int, Bool) => KeyMap Int Bool
+      binder kept m (k, _) =  key map put m k True
 
 fn :: check nodes VEnv Seen [NExpr] => Seen
       check nodes _ st [] =  st

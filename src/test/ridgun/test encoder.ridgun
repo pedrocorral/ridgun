@@ -1,0 +1,111 @@
+-- ============================================================
+-- @tests TS-COMP-004
+-- src/test/ridgun/test encoder.ridgun
+-- The x86-64 encoder, the assembler of its labels, the link of objects and the ELF file
+-- (FR-COMP-043), from their bytes.
+-- aspect: result, errors, neighbours
+--   result:     instructions give the bytes of the manual: moves between registers and memory, a
+--               number, a push and a call through a register, the frame, the returns; a jump to a
+--               label behind or ahead reaches it; two objects linked: a call from one to a name of
+--               the other, a word of data that holds an address, a word of the link that holds the
+--               address of a name read by code made to be loaded anywhere; the head of the file;
+--   errors:     a name no object defines and a start no object defines are said;
+--   neighbours: a call of a name is left to the link with the place and the number to add;
+-- not covered: running the code (the suite of cases runs programs built with x86_64-elf).
+-- ============================================================
+
+import common.compose
+import back.gen.asm
+import back.gen.x86
+import back.out.object
+import back.out.link
+import back.out.elf
+
+fn :: assert true Bool String => Int
+      assert true True _ = 0
+      assert true False msg =
+        echo "[FAIL] {msg}"
+        1
+
+fn :: ins bytes X86Ins => [Int]
+      ins bytes i =  enc_bytes (encoded ins i)
+
+fn :: instructions checked => Int
+      instructions checked =
+        e1 = assert true ((ins bytes (MovReg (rax) (rcx))) == [0x48, 0x89, 0xC8]) "mov rax, rcx"
+        e2 = assert true ((ins bytes (LoadFrom (rax) (rbp) (0 - 8))) == [0x48, 0x8B, 0x85, 0xF8, 0xFF, 0xFF, 0xFF]) "mov rax, [rbp - 8]"
+        e3 = assert true ((ins bytes (StoreTo (rbp) (0 - 16) (rcx))) == [0x48, 0x89, 0x8D, 0xF0, 0xFF, 0xFF, 0xFF]) "mov [rbp - 16], rcx"
+        e4 = assert true ((ins bytes (MovImm (rax) 5)) == [0x48, 0xC7, 0xC0, 5, 0, 0, 0]) "mov rax, 5"
+        e5 = assert true ((ins bytes (PushReg (r11))) == [0x41, 0x53] and (ins bytes (CallReg (r11))) == [0x41, 0xFF, 0xD3]) "push r11, call r11"
+        e6 = assert true ((ins bytes Enter) == [0x55, 0x48, 0x89, 0xE5] and (ins bytes Leave) == [0xC9] and (ins bytes (Ret 0)) == [0xC3] and (ins bytes (Ret 8)) == [0xC2, 8, 0]) "the frame and the returns"
+        e7 = assert true ((ins bytes Trap) == [0x0F, 0x0B]) "a stop is ud2"
+        e1 + e2 + e3 + e4 + e5 + e6 + e7
+
+fn :: labels checked => Int
+      labels checked =
+        back = assembled [PlaceLabel 1, Emit Leave, Emit (JumpTo 1)] (i => encoded ins i)
+        e1 = assert true ((asm_bytes back) == [0xC9, 0xE9, 0xFA, 0xFF, 0xFF, 0xFF]) "a jump to a label behind it"
+        ahead = assembled [Emit (JumpTo 2), Emit Leave, PlaceLabel 2, Emit (Ret 0)] (i => encoded ins i)
+        e2 = assert true ((asm_bytes ahead) == [0xE9, 1, 0, 0, 0, 0xC9, 0xC3]) "a jump to a label ahead of it"
+        call = assembled [Emit Leave, Emit (CallSym "f")] (i => encoded ins i)
+        e3 = assert true ((asm_bytes call) == [0xC9, 0xE8, 0, 0, 0, 0] and (asm_names call) == [NameRef 2 "f" (0 - 4)]) "a call of a name is left to the link"
+        lost = assembled [Emit (JumpTo 9)] (i => encoded ins i)
+        e4 = assert true (list len (asm_faults lost) == 1) "a label never placed is said"
+        e1 + e2 + e3 + e4
+
+-- The bytes of an image from an address, the first byte of the image at `base`.
+fn :: image slice [Int] Int Int Int => [Int]
+      image slice content base pos n =  (int range (pos - base) (pos - base + n) []) map (k => list nth or content k 0)
+
+fn :: made image Linked => Image
+      made image got =  got ->
+        | LinkedImage img => img
+        | LinkFaults _ => Image 0 0 [] 0 0
+
+fn :: said faults Linked => [String]
+      said faults got =  got ->
+        | LinkFaults fs => fs
+        | LinkedImage _ => []
+
+fn :: caller => Object
+      caller =  Object [ObjSection CodeSec 16 [0xE8, 0, 0, 0, 0, 0xC3]] [ObjSymbol "_start" 0 0] [ObjReloc 0 1 Pc32 (ToName "g") (0 - 4)]
+
+fn :: callee => Object
+      callee =  Object [ObjSection CodeSec 16 [0xC3], ObjSection DataSec 8 [0, 0, 0, 0, 0, 0, 0, 0]] [ObjSymbol "g" 0 0] [ObjReloc 1 0 Abs64 (ToName "g") 0]
+
+fn :: linked checked => Int
+      linked checked =
+        img = made image (image linked [(caller), (callee)] 0x400000 120 "_start")
+        base = 0x400078
+        e1 = assert true ((img_entry img) == 0x400080) "the start is where its section is placed, aligned to 16"
+        e2 = assert true ((image slice (img_bytes img) base 0x400080 6) == [0xE8, 0x0B, 0, 0, 0, 0xC3]) "the call reaches the name in the other object"
+        e3 = assert true ((image slice (img_bytes img) base 0x400098 8) == [0x90, 0, 0x40, 0, 0, 0, 0, 0]) "the word of data holds the address of the name"
+        e4 = assert true ((img_memory img) == 0xA0 and list len (img_bytes img) == 40) "the image ends after its last section"
+        reader = Object [ObjSection CodeSec 16 [0x48, 0x8B, 0x05, 0, 0, 0, 0, 0xC3]] [ObjSymbol "_start" 0 0] [ObjReloc 0 3 GotPc32 (ToName "g") (0 - 4)]
+        word = made image (image linked [reader, Object [ObjSection CodeSec 16 [0xC3]] [ObjSymbol "g" 0 0] []] 0x400000 120 "_start")
+        e5 = assert true ((image slice (img_bytes word) base 0x400083 4) == [0x11, 0, 0, 0] and (image slice (img_bytes word) base 0x400098 8) == [0x90, 0, 0x40, 0, 0, 0, 0, 0]) "code made to be loaded anywhere reads the address of the name from a word the link makes"
+        absent = said faults (image linked [(caller)] 0x400000 120 "_start")
+        e6 = assert true (absent == ["no object defines 'g'"]) "a name no object defines is said"
+        nostart = said faults (image linked [(callee)] 0x400000 120 "_start")
+        e7 = assert true (nostart == ["no object defines '_start', where the program starts"]) "a start no object defines is said"
+        e1 + e2 + e3 + e4 + e5 + e6 + e7
+
+fn :: file checked => Int
+      file checked =
+        img = made image (image linked [(caller), (callee)] 0x400000 (file head bytes) "_start")
+        out = executable bytes img
+        e1 = assert true ((list take out 6) == [0x7F, 0x45, 0x4C, 0x46, 2, 1]) "an ELF file of 64 bits, little-endian"
+        e2 = assert true ((little at out 24 8) == 0x400080 and (little at out 56 2) == 1 and (little at out 68 4) == 7) "the start, one segment, readable, writable and runnable"
+        e3 = assert true (list len out == (file head bytes) + (list len (img_bytes img))) "the head, then the image"
+        e1 + e2 + e3
+
+fn :: main => ()
+      main =
+        n = (instructions checked) + (labels checked) + (linked checked) + (file checked)
+        report n
+
+fn :: report Int => ()
+      report 0 =  echo "[PASS] test encoder"
+      report n =
+        echo "[FAIL] test encoder ({n} error(s))"
+        sys exit 1

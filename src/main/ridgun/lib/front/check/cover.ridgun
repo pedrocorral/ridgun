@@ -16,7 +16,6 @@ import common.span
 import common.map
 import common.diag
 import common.compose
-import common.ast
 import front.meaning.types
 import front.meaning.core
 import front.check.typed
@@ -45,7 +44,36 @@ fn :: as match TFn TExpr => [(TExpr, MatchKind)]
         | TEMatch [] _ => [(e, OfGuards)]
         | TEMatch es _ and (tx_id e) == (tx_id (tfn_body f)) and (es map (x => local of x)) == ((tfn_params f) map (l => Some l)) => [(e, OfClauses)]
         | TEMatch _ _ => [(e, OfAlternatives)]
-        | otherwise => []
+        | TELit _ => []
+        | TELocal _ => []
+        | TERef _ _ => []
+        | TECall _ _ _ => []
+        | TEApply _ _ => []
+        | TELambda _ _ => []
+        | TELet _ _ _ => []
+        | TELetMut _ _ _ => []
+        | TESet _ _ => []
+        | TEThen _ _ => []
+        | TEPar _ _ => []
+        | TETuple _ => []
+        | TEList _ => []
+        | TERecord _ _ => []
+        | TEUpdate _ _ => []
+        | TEFieldOf _ _ => []
+        | TEFieldSet _ _ _ => []
+        | TERead _ _ => []
+        | TEWrite _ _ _ => []
+        | TETensor _ _ => []
+        | TEDiscard _ => []
+        | TEScope _ _ _ => []
+        | TEWidth _ => []
+        | TEInject _ _ => []
+        | TESpread _ => []
+        | TEPack _ _ _ => []
+        | TEDrop _ => []
+        | TEEach _ _ => []
+        | TEIndexed _ _ => []
+        | TEError => []
 
 fn :: local of TExpr => Maybe Local
       local of (TExpr _ _ _ (TELocal l)) =  Some l
@@ -54,10 +82,40 @@ fn :: local of TExpr => Maybe Local
 fn :: check match TFn Catalog Naming (TExpr, MatchKind) => [Diag]
       check match f cat nm (e, kind) =  (tx_is e) ->
         | TEMatch es arms and arms != [] and not (written in error es arms) =>
-          rows = (int range 0 (list len arms) []) map (k => arm row cat (list len es) (list nth or arms k (TArm [] Nothing e)) k)
+          rows = (with places arms) map (ka => arm row cat (list len es) (place item ka) (place index ka))
           ts = es map (x => type held f x)
           (missing said cat nm e kind rows ts) :: (useless said cat nm kind arms rows ts)
-        | otherwise => []
+        | TELit _ => []
+        | TELocal _ => []
+        | TERef _ _ => []
+        | TECall _ _ _ => []
+        | TEApply _ _ => []
+        | TELambda _ _ => []
+        | TELet _ _ _ => []
+        | TELetMut _ _ _ => []
+        | TESet _ _ => []
+        | TEThen _ _ => []
+        | TEMatch _ _ => []
+        | TEPar _ _ => []
+        | TETuple _ => []
+        | TEList _ => []
+        | TERecord _ _ => []
+        | TEUpdate _ _ => []
+        | TEFieldOf _ _ => []
+        | TEFieldSet _ _ _ => []
+        | TERead _ _ => []
+        | TEWrite _ _ _ => []
+        | TETensor _ _ => []
+        | TEDiscard _ => []
+        | TEScope _ _ _ => []
+        | TEWidth _ => []
+        | TEInject _ _ => []
+        | TESpread _ => []
+        | TEPack _ _ _ => []
+        | TEDrop _ => []
+        | TEEach _ _ => []
+        | TEIndexed _ _ => []
+        | TEError => []
 
 -- A match whose patterns or values hold what could not be read was said where it was read.
 fn :: written in error [TExpr] [TArm] => Bool
@@ -175,7 +233,8 @@ fn :: after every value Naming MatchKind Row Row => String
       after every value nm OfClauses _ r =  after some values nm OfClauses r
       after every value nm kind q r =  (named in q) ->
         | Some l and kind == OfAlternatives => "the alternative '{pats text nm kind r}' is never reached: the name '{(naming_local nm) l}' ends the alternatives, as an alternative that takes every value does"
-        | otherwise => "`| otherwise =>` ends the block: a guard or an alternative written after it is never reached"
+        | Some _ => "`| otherwise =>` ends the block: a guard or an alternative written after it is never reached"
+        | Nothing => "`| otherwise =>` ends the block: a guard or an alternative written after it is never reached"
 
 fn :: named in Row => Maybe Local
       named in r =  (row_pats r) fold (acc p => first named acc (named pat p)) Nothing
@@ -223,5 +282,6 @@ fn :: useful Catalog [Row] [TPat] [Type] => Bool
           hs = column heads rows
           (universe cat t) ->
             | Closed all and hs != [] and (all filter (h => not (list contains hs h))) == [] => list any all (h => useful cat (specialise h rows) (((int range 0 (arity of h) []) map (_ => any of q)) :: qs) ((part types h rows) :: ts))
-            | otherwise => useful cat (default rows rows) qs ts
+            | Closed _ => useful cat (default rows rows) qs ts
+            | Open => useful cat (default rows rows) qs ts
       useful _ _ (_:_) [] =  False

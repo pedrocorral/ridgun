@@ -1,0 +1,28 @@
+-- @tests TS-COMP-011
+-- aspect: result, errors
+-- case: a record whose list field goes to an operation that takes it, and is read again after that operation (its length): the record is not given up before the operation, since the part it would give its own holder would be let go by the operation and read after; the length read is that of the list before the item was added, at each of 1 000 steps
+-- source: docs/compiler/FINDINGS.md E395; ASSUMPTIONS A172
+-- expect-output:
+--   1000 999 999
+
+type Counted = ct_items: [Int], ct_seen: Int
+
+fn :: grown Counted Int => Counted
+      grown w x =
+        more = (ct_items w) :: [x]
+        Counted more (list len (ct_items w))
+
+fn :: upto Int [Int] => [Int]
+      upto n acc =
+        | n <= 0 => acc
+        | otherwise => upto (n - 1) ([n - 1] :: acc)
+
+fn :: last or [Int] Int => Int
+      last or [] d =  d
+      last or (x:[]) _ =  x
+      last or (_:rest) d =  last or rest d
+
+fn :: main => ()
+      main =
+        c = (upto 1000 []) fold (acc x => grown acc x) (Counted [] 0)
+        echo "{list len (ct_items c)} {ct_seen c} {last or (ct_items c) 0}"

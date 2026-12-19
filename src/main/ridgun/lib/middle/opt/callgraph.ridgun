@@ -13,6 +13,7 @@ import common.id
 import common.map
 import common.graph
 import common.compose
+import common.builtins
 import middle.lower.mir
 
 -- The functions in their order, by number; the numbers of each key of a name (`mname key`); the
@@ -31,6 +32,7 @@ fn :: mname key MName => Int
       mname key m =  m ->
         | OfSym s => hashed [1, sym number s]
         | LambdaIn s n => hashed [2, sym number s, n]
+        | PackedIn s n => hashed [7, sym number s, n]
         | IdemCode s => hashed [3, sym number s]
         | VariantOf s k => hashed [4, sym number s, k]
         | ForFunction g j m n => hashed [5, mname key g, j, mname key m, n]
@@ -61,8 +63,8 @@ fn :: named here MBody => [MName]
       named here b =  b ->
         | Let _ _ r _ => rhs names r
         | TailCall (Declared m) _ => [m]
-        | TailCall (Runtime _) _ => []
         | TailCall (Entry _) _ => []
+        | TailCall (Through _) _ => []
         | Join _ _ _ _ => []
         | Jump _ _ => []
         | Switch _ _ _ => []
@@ -72,8 +74,8 @@ fn :: named here MBody => [MName]
 fn :: rhs names MRhs => [MName]
       rhs names r =  r ->
         | Call (Declared m) _ => [m]
-        | Call (Runtime _) _ => []
         | Call (Entry _) _ => []
+        | Call (Through _) _ => []
         | Closure m _ => [m]
         | Use _ => []
         | Prim _ _ => []
@@ -82,29 +84,73 @@ fn :: rhs names MRhs => [MName]
         | MakeList _ => []
         | PartOf _ _ _ _ => []
         | SetPart _ _ _ => []
-        | ApplyTo _ _ => []
         | TensorRead _ _ _ => []
         | TensorWrite _ _ _ _ => []
+        | TensorMap _ _ _ _ _ _ => []
+        | Unlowered _ => []
         | TensorMade _ _ _ => []
+        | Loop _ => []
         | AtWidth _ _ => []
         | Inc _ => []
         | Dec _ => []
         | Reuse _ _ _ _ => []
-        | Unpack _ _ _ => []
+        | Unpack _ _ _ _ _ => []
 
--- The numbers each function reaches in one step, for the graph of calls.
--- The functions a function calls, and its variants for processors: the run may choose any of
--- them in its place, so they are reached with it.
-fn :: call edges MProgram Int => [Int]
-      call edges p k =  (fn at p k) ->
-        | Some f => ((callees (mfn_body f)) fold (acc m => acc :: (maybe list (number of p m))) []) :: (processor variants p (mfn_name f))
+-- The numbers each function reaches in one step, for the graph of calls: the functions it calls;
+-- its variants for processors, since the run may choose any of them in its place; and, for each
+-- application of a value it makes, every function whose value the program makes and that the
+-- application gives all its arguments, since the value applied may be any of them. A recursion
+-- that goes through a value held in data is so a cycle of the graph like any other.
+fn :: call edges MProgram (KeyMap Int [Int]) Int => [Int]
+      call edges p made k =  (fn at p k) ->
+        | Some f =>
+          named = (callees (mfn_body f)) fold (acc m => acc :: (maybe list (number of p m))) []
+          applied = (m sites (mfn_body f) (b => applied widths b)) fold (acc n => acc :: (key map get made n [])) []
+          named :: (processor variants p (mfn_name f)) :: applied
         | Nothing => []
+
+-- The functions whose values the program makes, by the number of arguments an application of the
+-- value gives: the parameters of the function less the values the function value took.
+fn :: values made MProgram => KeyMap Int [Int]
+      values made p =  (fns of p) fold (acc f => (m sites (mfn_body f) (b => closures here b)) fold (t mn => value width p t mn) acc) MapEmpty
+
+fn :: closures here MBody => [(MName, Int)]
+      closures here b =  b ->
+        | Let _ _ (Closure m taken) _ => [(m, list len taken)]
+        | Let _ _ _ _ => []
+        | Join _ _ _ _ => []
+        | Jump _ _ => []
+        | Switch _ _ _ => []
+        | Ret _ => []
+        | TailCall _ _ => []
+        | Stop _ => []
+
+fn :: value width MProgram (KeyMap Int [Int]) (MName, Int) => KeyMap Int [Int]
+      value width p t (m, n) =  (number of p m) ->
+        | Some k => (fn at p k) ->
+          | Some g => key map grouped t ((list len (mfn_params g)) - n) k
+          | Nothing => t
+        | Nothing => t
+
+-- The number of arguments each application of a value of a piece gives.
+fn :: applied widths MBody => [Int]
+      applied widths b =  b ->
+        | TailCall (Through _) xs => [list len xs]
+        | Let _ _ (Call (Through _) xs) _ => [list len xs]
+        | Let _ _ _ _ => []
+        | Join _ _ _ _ => []
+        | Jump _ _ => []
+        | Switch _ _ _ => []
+        | Ret _ => []
+        | TailCall _ _ => []
+        | Stop _ => []
 
 -- The variants for processors of a function: the run chooses among them at start (FR-COMP-034).
 fn :: processor variants MProgram MName => [Int]
       processor variants p m =  m ->
         | OfSym s => variants from p s 0
         | LambdaIn _ _ => []
+        | PackedIn _ _ => []
         | IdemCode _ => []
         | VariantOf _ _ => []
         | ForFunction _ _ _ _ => []
@@ -123,13 +169,16 @@ fn :: body replaced MProgram Int MFn => MProgram
 -- The components of the graph of calls, callees first (common/graph); `Nothing` only when the walk
 -- of the graph broke its own rule.
 fn :: call parts MProgram => Maybe [[Int]]
-      call parts p =  components (mp_count p) (k => call edges p k)
+      call parts p =
+        made = values made p
+        components (mp_count p) (k => call edges p made k)
 
 -- The program with only the functions its roots reach (06, `reach`): the order of the rest is kept.
 fn :: reached program MProgram => MProgram
       reached program p =
         roots = (mp_roots p) fold (acc m => acc :: (maybe list (number of p m))) []
-        seen = closure from roots (k => k) (i k => k) (k => call edges p k)
+        made = values made p
+        seen = closure from roots (k => k) (number before) (i k => k) (k => call edges p made k)
         kept = seen fold (acc k => key map put acc k True) MapEmpty
         ((fns of p) filter (f => is reached p kept f)) fold (q f => with fn q f) (MProgram MapEmpty 0 MapEmpty (mp_roots p))
 
@@ -162,24 +211,46 @@ fn :: rhs key MRhs => Int
       rhs key r =  r ->
         | Call c xs => hashed [1, callee key c, atoms key xs]
         | Closure m xs => hashed [2, mname key m, atoms key xs]
-        | ApplyTo g xs => hashed [3, atom key g, atoms key xs]
         | Make s xs => hashed [4, sym number s, atoms key xs]
         | PartOf sh k _ a => hashed [5, shape key sh, k, atom key a]
         | Use a => hashed [6, atom key a]
-        | Prim (RowOp k) xs => hashed [7, k, atoms key xs]
-        | otherwise => hashed [8, atoms key (rhs atoms r)]
+        | Prim (RowOp k ts) xs => hashed [7, k, takes key ts, atoms key xs]
+        | MakeTuple _ => hashed [8, atoms key (rhs atoms r)]
+        | MakeList _ => hashed [8, atoms key (rhs atoms r)]
+        | SetPart _ _ _ => hashed [8, atoms key (rhs atoms r)]
+        | TensorRead _ _ _ => hashed [8, atoms key (rhs atoms r)]
+        | TensorWrite _ _ _ _ => hashed [8, atoms key (rhs atoms r)]
+        | TensorMap _ _ _ _ _ _ => hashed [8, atoms key (rhs atoms r)]
+        | Unlowered _ => hashed [8, atoms key (rhs atoms r)]
+        | TensorMade _ _ _ => hashed [8, atoms key (rhs atoms r)]
+        | Loop _ => hashed [8, atoms key (rhs atoms r)]
+        | AtWidth _ _ => hashed [8, atoms key (rhs atoms r)]
+        | Inc _ => hashed [8, atoms key (rhs atoms r)]
+        | Dec _ => hashed [8, atoms key (rhs atoms r)]
+        | Reuse _ _ _ _ => hashed [8, atoms key (rhs atoms r)]
+        | Unpack _ _ _ _ _ => hashed [8, atoms key (rhs atoms r)]
+
+-- The number of how a row takes its operands.
+fn :: takes key [CallTake] => Int
+      takes key ts =  ts fold (h t => hashed [h, take key t]) 0
+
+fn :: take key CallTake => Int
+      take key OperandRead =  1
+      take key OperandGiven =  2
+      take key OperandLent =  3
 
 fn :: shape key PartShape => Int
-      shape key InCtor =  1
-      shape key InTuple =  2
+      shape key (InCtor n EveryValue) =  hashed [1, n]
+      shape key (InCtor n AfterTest) =  hashed [5, n]
+      shape key (InTuple n) =  hashed [2, n]
       shape key InList =  3
       shape key InTensor =  4
 
 fn :: callee key MCallee => Int
       callee key c =  c ->
         | Declared m => hashed [1, mname key m]
-        | Runtime k => hashed [2, k]
         | Entry k => hashed [3, k]
+        | Through a => hashed [7, atom key a]
 
 fn :: atoms key [MAtom] => Int
       atoms key xs =  xs fold (acc a => hashed [acc, atom key a]) 23

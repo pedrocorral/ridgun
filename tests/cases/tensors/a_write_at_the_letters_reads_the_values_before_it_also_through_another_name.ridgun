@@ -1,0 +1,64 @@
+-- @tests TS-COMP-031
+-- aspect: result
+-- case: `a_i = e` gives each element the value e had before any element was written, when e reads a at other places, when it reads another name of the same tensor, and when it reads another tensor; a write at a place a value gives goes in order instead
+-- source: FR-COMP-031 points 14 and 16
+-- expect-output:
+--   itself at other places Tensor(shape=[4], data=[20, 30, 40, 10])
+--   the same tensor by two names Tensor(shape=[4], data=[20, 30, 40, 10])
+--   another tensor Tensor(shape=[4], data=[2, 3, 4, 1])
+--   by value, in order Tensor(shape=[4], data=[1, 1, 1, 1])
+
+fn :: rotate Tensor[U64 * n] Tensor[U64 * n] => ()
+      rotate a p =
+        a_i = a_(p_i)
+
+fn :: take from Tensor[U64 * n] Tensor[U64 * n] Tensor[U64 * n] => ()
+      take from a b p =
+        a_i = b_(p_i)
+
+fn :: spill Tensor[U64 * n] Tensor[U64 * n] => ()
+      spill q p =
+        q_(p_i) = q_i
+
+fn :: filled => Tensor[U64 * 4]
+      filled =
+        t = Tensor[U64 * 4]
+        t_(0) = 10
+        t_(1) = 20
+        t_(2) = 30
+        t_(3) = 40
+        t
+
+fn :: main => ()
+      main =
+        p = Tensor[U64 * 4]
+        p_(0) = 1
+        p_(1) = 2
+        p_(2) = 3
+        p_(3) = 0
+        a = filled
+        rotate a p
+        echo "itself at other places" a
+        b = filled
+        take from b b p
+        echo "the same tensor by two names" b
+        c = Tensor[U64 * 4]
+        d = Tensor[U64 * 4]
+        d_(0) = 1
+        d_(1) = 2
+        d_(2) = 3
+        d_(3) = 4
+        take from c d p
+        echo "another tensor" c
+        r = Tensor[U64 * 4]
+        r_(0) = 1
+        r_(1) = 2
+        r_(2) = 3
+        r_(3) = 4
+        s = Tensor[U64 * 4]
+        s_(0) = 1
+        s_(1) = 2
+        s_(2) = 3
+        s_(3) = 3
+        spill r s
+        echo "by value, in order" r

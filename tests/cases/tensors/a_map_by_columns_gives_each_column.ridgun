@@ -1,0 +1,22 @@
+-- @tests TS-COMP-001
+-- aspect: result
+-- case: `m_(arg,) map f` goes along the columns and gives f each column, a tensor of one dimension, and makes a new tensor of what f gives, one element for each column; a tensor that is not square tells rows from columns
+-- source: FR-COMP-010 points 2 and 3 (the owner's decision of 2026-12-18: `arg` is the dimension f takes)
+-- not covered here: a range of columns
+-- expect-output:
+--   [5, 7, 9]
+--   [6, 15]
+
+fn :: main => ()
+      main =
+        m = Tensor[Int * 2 * 3]
+        m_(0, 0) = 1
+        m_(0, 1) = 2
+        m_(0, 2) = 3
+        m_(1, 0) = 4
+        m_(1, 1) = 5
+        m_(1, 2) = 6
+        columns = m_(arg,) map (c => tensor sum c)
+        echo (tensor to list columns)
+        rows = m_(, arg) map (r => tensor sum r)
+        echo (tensor to list rows)

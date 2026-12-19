@@ -1,0 +1,123 @@
+-- ============================================================
+-- src/main/ridgun/lib/front/meaning/lines.ridgun
+-- A leaf of stage 4, the reader of names: The `||` lines (FR-COMP-009): the names a line binds, its
+-- targets, and the faults of its places and indices. Each function decides or says a fault from
+-- what it reads; front/meaning/compose joins them.
+-- @implements FR-COMP-014
+-- ============================================================
+
+module :: lines
+
+import common.id
+import common.span
+import common.map
+import common.diag
+import common.compose
+import common.builtins
+import front.read.surface
+import front.read.lexer
+import front.meaning.symbols
+import front.meaning.declare
+import front.meaning.template
+import front.meaning.scope
+import front.meaning.sigs
+import front.meaning.types
+import front.meaning.core
+import front.meaning.locals
+import front.meaning.reader
+import front.meaning.reading
+
+-- A line of `||`: the value it computes and the name it binds, if one.
+-- A line of `||`: its value, and what it is bound to: a name (`e -> x`), an element of a tensor at
+-- places written with numbers (`e -> out[i, j]`, docs/lang/spec.md), or nothing written.
+type ParLine = par_value: SExpr, par_to: ParTarget
+
+fn :: binds nothing ParLine => Bool
+      binds nothing q =  (par_to q) ->
+        | ParNone => True
+        | ParNamed _ => False
+        | ParPlace _ => False
+
+fn :: is placed ParLine => Bool
+      is placed q =  (par_to q) ->
+        | ParPlace _ => True
+        | ParNamed _ => False
+        | ParNone => False
+
+fn :: line name ParLine => Out SExpr
+      line name q =  (par_to q) ->
+        | ParNamed w => plain w
+        | ParPlace e => plain e
+        | ParNone => faults [no par name (sx_at (par_value q))] (SExpr (sx_at (par_value q)) (SWord wildcard word))
+
+-- The patterns of the lines in their order: those read for the named lines, and a local at its
+-- place for a line that writes an element.
+fn :: woven [ParLine] [NPat] => [NPat]
+      woven [] _ =  []
+      woven (q:qs) ps =  (par_to q, ps) ->
+        | (ParPlace e, _) => [NPat (sx_at e) (PBind (Local (span_from (sx_at e))))] :: (woven qs ps)
+        | (_, (p:rest)) => [p] :: (woven qs rest)
+        | (_, []) => []
+
+fn :: line pat ParLine => NPat
+      line pat q =  NPat (sx_at (par_value q)) (PBind (Local (span_from (sx_at (par_value q)))))
+
+fn :: line var ParLine => NExpr
+      line var q =  NExpr (sx_at (par_value q)) 0 (NVar (Local (span_from (sx_at (par_value q)))))
+
+fn :: line target ParLine => SExpr
+      line target q =  (par_to q) ->
+        | ParPlace e => e
+        | ParNamed w => w
+        | ParNone => par_value q
+
+fn :: par binds [NPat] [NExpr] [NBind] => [NBind]
+      par binds (p:ps) (v:vs) acc =  par binds ps vs ([NBind p v] :: acc)
+      par binds _ _ acc =  list reverse acc
+
+-- The places the lines write: each written with numbers, and no two lines one element of one tensor.
+fn :: par places said [ParLine] => Out ()
+      par places said pls =
+        placed = (pls filter (q => is placed q)) map (q => line target q)
+        faults ((placed fold (acc e => acc :: (places unnumbered e)) []) :: (twice written placed [])) ()
+
+fn :: places unnumbered SExpr => [Diag]
+      places unnumbered (SExpr at (SSub _ (SubLetters _))) =  [unnumbered at at]
+      places unnumbered e =  ((written indices e) filter (i => (literal number (unwrapped i)) == Nothing)) map (i => unnumbered at (sx_at i))
+
+fn :: unnumbered at Span => Diag
+      unnumbered at at =  error at ErrSyntax at "" "the place of a parallel write is written with numbers: each line of `||` writes an element no other line writes, which the numbers show"
+
+-- The places after the tensor, as written: `t[i, j]` and `t_(i, j)`.
+fn :: written indices SExpr => [SExpr]
+      written indices (SExpr _ (SIndex _ is)) =  is
+      written indices (SExpr _ (SSub _ (SubPlaces is))) =  is
+      written indices _ =  []
+
+fn :: literal number SExpr => Maybe Int
+      literal number (SExpr _ (SLit (LInt v))) =  Some v
+      literal number _ =  Nothing
+
+-- A tensor word and its numbers, for each place; one written again by a later line is said there.
+fn :: twice written [SExpr] [(String, [Int])] => [Diag]
+      twice written [] _ =  []
+      twice written (e:es) seen =  (element written e) ->
+        | Some k and list contains seen k => [error at ErrSyntax (sx_at e) "" "two lines of this `||` write the element {element text k}: each line writes an element no other line writes"] :: (twice written es seen)
+        | Some k => twice written es ([k] :: seen)
+        | Nothing => twice written es seen
+
+fn :: element written SExpr => Maybe (String, [Int])
+      element written e =  (written tensor e, (written indices e) map (i => literal number (unwrapped i))) ->
+        | (Some w, (n:rest)) and list every (n:rest) (x => x != Nothing) => Some (w, (n:rest) fold (acc x => acc :: (maybe list x)) [])
+        | otherwise => Nothing
+
+fn :: written tensor SExpr => Maybe String
+      written tensor (SExpr _ (SIndex t _)) =  word spelled t
+      written tensor (SExpr _ (SSub t _)) =  word spelled t
+      written tensor _ =  Nothing
+
+fn :: element text (String, [Int]) => String
+      element text (w, ns) =  "[" + (str join (ns map (n => int to str n)) ", ") + "] of '{w}'"
+
+fn :: no par name Span => Diag
+      no par name at =  error at ErrSyntax at "" "a line of `||` is a value and the name it binds: `e -> name`"

@@ -315,5 +315,5 @@ The fixed hashes of `the_same_bytes_give_the_same_hash_however_the_text_was_made
 - AC-9 → the runner runs every case on the LLVM back end and the pure x86-64 encoder; WebAssembly with `FLAGS=--wasm`. A case with `max-rss-mb` is checked for its memory on every back end the runner checks it on; when WebAssembly cannot hold a million texts under the bound, the writer reports it and does not change the bound.
 
 ## Added with step B (1.0.98, 2026-11-28)
-- `tests/runtime/run-texts-in-the-old-runtime.sh` (a step of the gate): the images that keep the old runtime (the blob) read a text in the old form; the program of the script uses `str char at` (in and out of bounds, texts of 0 to 5 000 bytes) and `sort by texts`, and its output with `RIDGUN_RUNTIME=old` and the pure x86-64 encoder must be the output of the LLVM back end. It fails with the compiler built before the two routines had a second form. Aspects: errors, context, neighbours, result.
+- `tests/runtime/run-texts-in-the-old-runtime.sh` was deleted on os2/warp (step 5 of 08) with the old runtime (the blob): every image now uses the runtime of `src/main/runtime/`.
 - `tests/cases/perf/a_loop_that_joins_slices_and_reads_texts_takes_little_time.ridgun`: a million steps that join, slice and read a text, bound 500 ms (1.0.98: 125 ms; 1.0.97 about 165). Aspects: speed, context.

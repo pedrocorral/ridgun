@@ -1,0 +1,33 @@
+-- @tests TS-COMP-001
+-- aspect: result, neighbours
+-- case: `m_ij map f`, `m_ij -> map f` and `m_ij ||map f` give a new tensor of f of every element; m reads as before after all of them; `m_ij map f in place` after them writes m and leaves the new tensors as they were
+-- source: FR-COMP-010 point 3 and AC-3 (the owner's decision of 2026-12-18); FR-COMP-014 point 1
+-- not covered here: a function that gives Reals; the maps by rows and columns (cases a_map_by_rows_… and a_map_by_columns_…)
+-- expect-output:
+--   [2, 4, 6, 8]
+--   [11, 12, 13, 14]
+--   [2, 4, 6, 8]
+--   [1, 2, 3, 4]
+--   [2, 4, 6, 8]
+--   [2, 4, 6, 8] [11, 12, 13, 14]
+
+fn :: double Int => Int
+      double x =  x * 2
+
+fn :: main => ()
+      main =
+        m = Tensor[U64 * 2 * 2]
+        m_(0, 0) = 1
+        m_(0, 1) = 2
+        m_(1, 0) = 3
+        m_(1, 1) = 4
+        twice = m_ij map double
+        echo (tensor to list twice)
+        more = m_ij -> map (x => x + 10)
+        echo (tensor to list more)
+        threads = m_ij ||map double
+        echo (tensor to list threads)
+        echo (tensor to list m)
+        m_ij map double in place -> ()
+        echo (tensor to list m)
+        echo (tensor to list twice) (tensor to list more)

@@ -166,7 +166,13 @@ list_of() {
 clauses_of() {
   awk -v n="$1" 'BEGIN { printf "fn :: pick Int => Int\n"; for (i = 0; i < n; i++) printf "      pick %d =  %d\n", i, i + 1; printf "      pick k =  k\n\nfn :: main => ()\n      main =  echo (pick 3)\n" }'
 }
-for shape in list_of clauses_of; do
+# A chain of n values given to a function of a variable, each held until the one before it is known,
+# the first known at the end: a held constraint waits on its unknowns, so the work is the chain, not
+# its length times the constraints held (11-compose-types, `round`).
+chain_of() {
+  awk -v n="$1" 'BEGIN { printf "fn :: pass A => A\n      pass x =  x\n\nfn :: main => ()\n      main =\n        x0 = []\n"; for (i = 1; i <= n; i++) printf "        x%d = pass x%d\n", i, i - 1; printf "        echo (list len (x%d :: [1]))\n", n }'
+}
+for shape in list_of clauses_of chain_of; do
   $shape 4000 > "$tmp/once.ridgun"
   if dumped "$tmp/once.ridgun" | tail -1 | grep -qx 'rc=0'; then ok "$shape 4 000: no diagnostic"; else bad "$shape 4 000: $(dumped "$tmp/once.ridgun" | grep 'error at' | head -c 300)"; fi
   each() { $shape "$1" > "$tmp/each.ridgun"; exec $under "$ridgunc" dump --stage 5 "$tmp/each.ridgun"; }

@@ -1,0 +1,157 @@
+-- ============================================================
+-- src/main/ridgun/lib/front/meaning/reading.ridgun
+-- A leaf of stage 4, the reader of names: What every reading of stage 4 reads (10 §4): the
+-- environment of the stage, a segment, the operands and joins a reading gives, the paths of names
+-- looked up, and the parts of a row by their spans. Each function decides or says a fault from what
+-- it reads; front/meaning/compose joins them.
+-- @implements FR-COMP-014
+-- ============================================================
+
+module :: reading
+
+import common.id
+import common.span
+import common.map
+import common.diag
+import common.compose
+import common.builtins
+import front.read.surface
+import front.read.lexer
+import front.meaning.symbols
+import front.meaning.declare
+import front.meaning.template
+import front.meaning.scope
+import front.meaning.sigs
+import front.meaning.types
+import front.meaning.core
+import front.meaning.locals
+import front.meaning.reader
+
+-- What every function of the stage reads: the rows, the trie and the scope of the section, the
+-- locals, the table of marks, what 3d reads a written type with (its sight of the section, the
+-- variables of the signature of the function), the rows a text with code is built of.
+type Env = env_rows: Rows, env_trie: Trie, env_scope: Scope, env_locals: Locals, env_marks: KeyMap Int String, env_sight: Sight, env_vars: Vars, env_forms: FormSyms
+
+-- The rows a form of the grammar is built of (common/builtins, `FormRow`): the text of a value and
+-- the join, of a text with code; the agent and the sink, of the agent form.
+type FormSyms = text_value: Sym, text_join: Sym, agent_step: Sym, agent_sink: Sym
+
+-- A segment read: its value, and the parts and their items after it.
+type Segment = seg_value: NExpr, seg_parts: [Part], seg_items: [Item]
+
+-- The rows a form is built of, found once by their keys; nothing when one is missing.
+fn :: form syms Rows => Maybe FormSyms
+      form syms r =  ((form rows) map (f => decl keyed r (form row key f))) ->
+        | (Some v):((Some j):((Some a):((Some k):[]))) => Some (FormSyms v j a k)
+        | otherwise => Nothing
+
+-- The word of a tensor before its subscript: a word, or a name with a capital (`M_ij`).
+-- A tensor and its axes (04: the tensor and its index list; the answer of the design of 2026-12-16,
+-- ASSUMPTIONS A100).
+type Axed = axed_tensor: NExpr, axed_axes: [NAxis]
+
+type ParTarget = ParNamed SExpr | ParPlace SExpr | ParNone
+
+-- The bare words that stand right before an item, in their order; the items before it come nearest
+-- first.
+fn :: words before [SExpr] [String] => [String]
+      words before ((SExpr _ (SWord w)):es) out =  words before es ([w] :: out)
+      words before _ out =  out
+
+-- The operands after a head: each a segment of its own, up to the end of the run or a word
+-- operator no reading takes.
+type Operands = given_ops: [NExpr], given_parts: [Part], given_items: [Item]
+
+-- A slot of a template that takes a value: a hole, or the rest.
+fn :: value slot Slot => Bool
+      value slot (Word _) =  False
+      value slot Hole =  True
+      value slot Pack =  True
+      value slot Rest =  True
+
+-- The patterns of a clause: one local where the template has two holes or more binds them all as one
+-- sequence, and holds their number (`sequence held`).
+fn :: sequence bound Bounds Int => Bounds
+      sequence bound b n =  (bounds pats b) ->
+        | ((NPat _ (PBind (Local place))):[]) and n > 1 => b with bounds_by = (bounds_by b) with binding_locals = sequence held (binding_locals (bounds_by b)) place n
+        | otherwise => b
+
+fn :: env with locals Env Locals => Env
+      env with locals env ls =  Env (env_rows env) (env_trie env) (env_scope env) ls (env_marks env) (env_sight env) (env_vars env) (env_forms env)
+
+-- The pieces of a pattern of row read so far, the last first, and the words bound by them.
+type Joins = joins_list: [Joined NPat], joins_by: Binding
+
+-- Which modules a word in front of a name may name: those the section sees, or every module of
+-- the program.
+type Reach = InScope | InProgram
+
+-- Where the head of a segment is read: a trie, and the type written before a constructor with a
+-- dot (`Result.Ok`), when one is.
+type Owned = AnyOwner | OwnedBy String
+
+type Lookup = lookup_trie: Trie, lookup_owner: Owned
+
+-- A name written with dots: where it is read, its last piece, and the words of the module its first
+-- pieces name (none when they name none).
+type Path = path_in: Lookup, path_last: String, path_words: [String]
+
+-- A word, or a variable letter a pattern bound (A102), that names a local.
+fn :: local word SExpr Locals => Maybe Local
+      local word (SExpr _ (SWord w)) ls =  find local ls w
+      local word (SExpr _ (SName w)) ls =  find local ls w
+      local word _ _ =  Nothing
+
+fn :: part span Part => Span
+      part span (InS e) =  sx_at e
+      part span (InN v) =  nx_at v
+
+-- The part at a place of a segment; one the reading gives is always there, so its absence is an
+-- internal error at the segment.
+fn :: part at (KeyMap Int Part) Int Span => Out Part
+      part at ps i at =  (key map find ps i) ->
+        | Some q => plain q
+        | Nothing => faults [ice "reader" at "a fill names a part the segment does not have"] (InN (NExpr at 0 NError))
+
+-- The place of the first n parts: from the start of the first to the end of the last.
+fn :: parts span Part [Part] Int => Span
+      parts span p ps n =  place from (part span p) to (part span (nth part p ps (n - 1)))
+
+-- The first n parts of a run whose first part is read apart, by their places from 0: the rest of
+-- the run is walked, never copied with the first in front of it.
+fn :: parts placed Part [Part] Int => KeyMap Int Part
+      parts placed p ps n =  places put (first parts ps (n - 1) []) 1 (key map put MapEmpty 0 p)
+
+-- The part k places from the first, or the last when the run is shorter.
+fn :: nth part Part [Part] Int => Part
+      nth part p [] _ =  p
+      nth part p (q:qs) k =
+        | k <= 0 => p
+        | otherwise => nth part q qs (k - 1)
+
+fn :: first parts [Part] Int [Part] => [Part]
+      first parts [] _ acc =  list reverse acc
+      first parts (p:ps) n acc =
+        | n <= 0 => list reverse acc
+        | otherwise => first parts ps (n - 1) ([p] :: acc)
+
+fn :: spans of [NExpr] Span => Span
+      spans of [] at =  at
+      spans of (v:vs) _ =  place from (nx_at v) to (nx_at (list last or vs v))
+
+-- A template as the diagnostics write it.
+fn :: end named TrieEnd Trie Env => String
+      end named e t env =  str join ((seen ends t e) map (p => sym template (env_rows env) (placed_sym p))) " / "
+
+fn :: sym template Rows Sym => String
+      sym template r s =  (decl at r s) ->
+        | Some d => slots as text (decl_words d)
+        | Nothing => "?"
+
+-- A literal of S as a literal of N. 9223372036854775808 with no minus before it is no Int: the minus
+-- makes it the smallest (`signed numbers`).
+fn :: literal Span SLiteral => Out NExpr
+      literal at (LInt v) =  plain (NExpr at 0 (NLit (LitInt v)))
+      literal at LMinInt =  faults [unsigned least at] (NExpr at 0 NError)
+      literal at (LReal s) =  plain (NExpr at 0 (NLit (LitReal s)))
+      literal at (LRaw s) =  plain (NExpr at 0 (NLit (LitRaw s)))

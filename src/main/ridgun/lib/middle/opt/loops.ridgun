@@ -1,0 +1,809 @@
+-- ============================================================
+-- src/main/ridgun/lib/middle/opt/loops.ridgun
+-- Stage 8, the loops over elements (06, loops; 16 R6, R10, R13; FR-COMP-031 points 6, 7, 14, 16):
+-- loops one after the other over one space become one loop, which reads the elements the ones
+-- before wrote where they are written (`joined program`); a write where the elements lie is made
+-- apart when the loop reads, at another place, what it writes or a tensor that may be its block,
+-- and the axes are gone over in the order most reads step by one along (`guarded program`); each
+-- value of a loop is made once (`once program`).
+-- @implements FR-COMP-031
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: loops
+
+import common.id
+import common.map
+import common.compose
+import common.builtins
+import middle.lower.mir
+import middle.opt.callgraph
+
+-- ── Loops joined (FR-COMP-031 points 6, 7 and 16) ──
+-- Two loops in a row over one space are one loop when every read or write, in either of them, of a
+-- tensor the other writes is at the element the loop is at, and neither takes such a tensor whole
+-- as a number; a tensor one of them writes at other places, or at the place a value gives, the
+-- other does not touch. A loop that makes a new tensor, writes a tensor where it lies or folds joins
+-- by that one rule. Element i of each loop then runs in the order the loops are written, which is
+-- the result of the loops one after the other. The steps of the loop joined are those of each loop
+-- in order, a read of an element written before taken from the step that wrote it; its outputs are
+-- the writes into tensors that were there and those the code after the run reads (the last one when
+-- it reads none: the loop still stops on tensors of other axes); one output is the value, several a
+-- tuple whose parts take the places of the outputs.
+fn :: joined program MProgram => MProgram
+      joined program p =  ((fns of p) map (f => f with mfn_body = joined body (mfn_body f))) fold (q f => with fn q f) (MProgram MapEmpty 0 MapEmpty (mp_roots p))
+
+fn :: joined body MBody => MBody
+      joined body b =  b ->
+        | Let q t (Loop lp) rest => run joined (run gathered [(q, t, lp)] rest)
+        | otherwise => m map kids b (x => joined body x)
+
+fn :: run gathered [(MPlace, MType, MLoop)] MBody => ([(MPlace, MType, MLoop)], MBody)
+      run gathered run b =  b ->
+        | Let q t (Loop lp) rest and joins run run lp => run gathered (run :: [(q, t, lp)]) rest
+        | otherwise => (run, b)
+
+fn :: run joined ([(MPlace, MType, MLoop)], MBody) => MBody
+      run joined (run, rest) =
+        after = joined body rest
+        (run) ->
+          | ((q, t, lp):[]) => Let q t (Loop lp) after
+          | ((q, _, lp):_) => run made q lp run after
+          | [] => after
+
+-- Whether a loop can join the run before it.
+fn :: joins run [(MPlace, MType, MLoop)] MLoop => Bool
+      joins run run lp =  (run) ->
+        | ((_, _, first):_) =>
+          n = space axes (loop_space first)
+          loops = run map (qtl => third of run qtl)
+          here = run fold (acc qtl => acc :: (written here qtl)) []
+          away = (loops fold (acc l => acc :: (written away n l)) []) :: (run fold (acc qtl => acc :: (fresh away qtl)) [])
+          mine = (loop_outs lp) fold (acc o => acc :: (into here n o)) []
+          same space (here fold (acc g => places add acc g) places none) (loop_space first) (loop_space lp) and list every here (g => touches fit n lp g) and list every away (g => untouched lp g) and list every mine (g => list every loops (l => touches fit n l g)) and list every (written away n lp) (g => list every loops (l => untouched l g))
+        | [] => False
+
+fn :: third of run (MPlace, MType, MLoop) => MLoop
+      third of run (_, _, lp) =  lp
+
+-- The tensors a loop writes at the element it is at: a new tensor at its place, a block renewed,
+-- a tensor written at the element.
+fn :: written here (MPlace, MType, MLoop) => [MPlace]
+      written here (q, _, lp) =  (loop_outs lp) fold (acc o => acc :: (out here (space axes (loop_space lp)) q o)) []
+
+fn :: out here Int MPlace LoopOut => [MPlace]
+      out here n q (LoopOut o el x) =  o ->
+        | Fresh at and at element of n at => [q]
+        | Fresh _ => []
+        | Renew _ _ => [q]
+        | Into _ _ _ => into here n (LoopOut o el x)
+        | Fold _ => []
+
+-- The tensor an output writes at the element the loop is at, where it lies.
+fn :: into here Int LoopOut => [MPlace]
+      into here n (LoopOut o _ _) =  o ->
+        | Into (Var g) place _ and at element of n place => [g]
+        | Into _ _ _ => []
+        | Fresh _ => []
+        | Renew _ _ => []
+        | Fold _ => []
+
+-- A new tensor a loop writes in another order of its axes than the space's (the value of a left side
+-- with letters, FR-COMP-010 point 2): written away from the element, so no loop that reads it joins.
+fn :: fresh away (MPlace, MType, MLoop) => [MPlace]
+      fresh away (q, _, lp) =  (loop_outs lp) fold (acc o => acc :: (fresh place away (space axes (loop_space lp)) q o)) []
+
+fn :: fresh place away Int MPlace LoopOut => [MPlace]
+      fresh place away n q (LoopOut o _ _) =  o ->
+        | Fresh at and not (at element of n at) => [q]
+        | Fresh _ => []
+        | Into _ _ _ => []
+        | Renew _ _ => []
+        | Fold _ => []
+
+-- The tensors a loop writes at other places than the element it is at, or at the place a value gives.
+fn :: written away Int MLoop => [MPlace]
+      written away n lp =  (loop_outs lp) fold (acc o => acc :: (out away n o)) []
+
+fn :: out away Int LoopOut => [MPlace]
+      out away n (LoopOut o _ _) =  o ->
+        | Into (Var g) place _ and not (at element of n place) => [g]
+        | Into _ _ _ => []
+        | Fresh _ => []
+        | Renew _ _ => []
+        | Fold _ => []
+
+-- A loop touches a tensor only at the element it is at, and never takes it whole.
+fn :: touches fit Int MLoop MPlace => Bool
+      touches fit n l g =  list every (touched at l g) (place => at element of n place) and not (taken whole l g)
+
+fn :: untouched MLoop MPlace => Bool
+      untouched l g =  list len (touched at l g) == 0 and not (taken whole l g)
+
+-- Every place a loop reads or writes a tensor at.
+fn :: touched at MLoop MPlace => [LoopPlace]
+      touched at l g =  ((loop_steps l) fold (acc st => acc :: (step touch g st)) []) :: ((loop_outs l) fold (acc o => acc :: (out touch g o)) [])
+
+fn :: step touch MPlace LoopStep => [LoopPlace]
+      step touch g st =  st ->
+        | StepRead a _ place and a == Var g => [place]
+        | StepRead _ _ _ => []
+        | StepOp _ _ _ => []
+        | StepCut _ _ => []
+
+fn :: out touch MPlace LoopOut => [LoopPlace]
+      out touch g (LoopOut o _ _) =  o ->
+        | Into a place _ and a == Var g => [place]
+        | Into _ _ _ => []
+        | Renew _ _ => []
+        | Fresh _ => []
+        | Fold _ => []
+
+-- Whether a loop takes a tensor whole as a number: an operand of a step, the value of a place, or
+-- the value an output writes.
+fn :: taken whole MLoop MPlace => Bool
+      taken whole l g =  list any (loop_steps l) (st => step takes g st) or list any (loop_outs l) (o => out takes g o)
+
+fn :: step takes MPlace LoopStep => Bool
+      step takes g st =  st ->
+        | StepRead _ _ place => place takes g place
+        | StepOp _ _ xs => list any xs (x => arg takes g x)
+        | StepCut _ x => arg takes g x
+
+fn :: place takes MPlace LoopPlace => Bool
+      place takes g place =  place ->
+        | AtValue x => arg takes g x
+        | AtAxes _ => False
+        | AtElement => False
+
+fn :: arg takes MPlace LoopArg => Bool
+      arg takes g x =  x ->
+        | ArgAtom a => a == Var g
+        | ArgStep _ => False
+
+fn :: out takes MPlace LoopOut => Bool
+      out takes g (LoopOut o _ x) =  arg takes g x or (into takes g o)
+
+fn :: into takes MPlace MOut => Bool
+      into takes g o =  o ->
+        | Into _ place _ => place takes g place
+        | Renew _ _ => False
+        | Fresh _ => False
+        | Fold _ => False
+
+-- The space of the run, or that of a tensor the run writes at every element, which has its axes.
+fn :: same space Places LoopSpace LoopSpace => Bool
+      same space made s t =  (s, t) ->
+        | (AxesOf _ n, AxesOf (Var g) k) and places has made g => n == k
+        | (ElementsOf _, ElementsOf (Var g)) and places has made g => True
+        | otherwise => s == t
+
+-- The steps of the loop joined so far, the value each place the run made has at an element, and the
+-- outputs, each with its place and type.
+type Joining = jn_steps: [LoopStep], jn_made: KeyMap Int [(MPlace, LoopArg)], jn_outs: [(MPlace, MType, LoopOut)], jn_lost: [String]
+
+-- `first`, `lead`: the place and the loop of the first of the run, whose space and order the loop
+-- joined takes. A step that names a step past those before it cannot be renumbered: the run is an
+-- internal error of stage 8 at its places, said by the verifier of M (`Unlowered`).
+fn :: run made MPlace MLoop [(MPlace, MType, MLoop)] MBody => MBody
+      run made first lead run after =
+        n = space axes (loop_space lead)
+        whole = run fold (acc qtl => loop joined n acc qtl) (Joining [] MapEmpty [] [])
+        read = places read after
+        kept = (jn_outs whole) filter (qto => places has read (first of out qto) or out lasts (third of out qto))
+        outs =
+          | list len kept > 0 => kept
+          | otherwise => list drop (jn_outs whole) ((list len (jn_outs whole)) - 1)
+        lp = MLoop (loop_space lead) (loop_order lead) (jn_steps whole) (outs map (qto => third of out qto))
+        | list len (jn_lost whole) > 0 => (list reverse run) fold (inner qtl => run lost (jn_lost whole) qtl inner) after
+        | otherwise => (outs) ->
+          | ((q, t, _):[]) => Let q t (Loop lp) after
+          | otherwise => Let (LoopsOf first) Counted (Loop lp) ((with places outs) fold (inner jq => part bound first (list len outs) jq inner) after)
+
+fn :: run lost [String] (MPlace, MType, MLoop) MBody => MBody
+      run lost texts (q, t, _) inner =  Let q t (Unlowered (str join texts "; ")) inner
+
+-- An output that writes a tensor that was there before the loop: its writes are the effect of the
+-- loop, kept whether or not the code after reads its value.
+fn :: out lasts LoopOut => Bool
+      out lasts (LoopOut o _ _) =  o ->
+        | Into _ _ _ => True
+        | Renew _ _ => False
+        | Fresh _ => False
+        | Fold _ => False
+
+fn :: first of out (MPlace, MType, LoopOut) => MPlace
+      first of out (q, _, _) =  q
+
+fn :: third of out (MPlace, MType, LoopOut) => LoopOut
+      third of out (_, _, o) =  o
+
+-- Output j of the loop joined, at its place, a part of the tuple of them.
+fn :: part bound MPlace Int (Int, (MPlace, MType, LoopOut)) MBody => MBody
+      part bound first k (j, (q, t, _)) inner =  Let q t (PartOf (InTuple k) j CannotChange (Var (LoopsOf first))) inner
+
+-- The steps of one loop as they join: the value of each in the loop joined, the steps joined so far,
+-- and what could not be renumbered.
+type Stepped = sp_args: [LoopArg], sp_steps: [LoopStep], sp_lost: [String]
+
+-- One loop of the run joined: each of its steps renumbered after those before, a read of what the
+-- run made taken from the step that made it; its output kept with its place.
+fn :: loop joined Int Joining (MPlace, MType, MLoop) => Joining
+      loop joined n jn (q, t, lp) =
+        stepped = (loop_steps lp) fold (acc st => step joined jn acc st) (Stepped [] (jn_steps jn) [])
+        args = sp_args stepped
+        given = (loop_outs lp) fold (acc o => out kept acc (out renumbered args o)) []
+        missing = (sp_lost stepped) :: (outs lost (list len given) (list len (loop_outs lp)))
+        known = given fold (acc o => made value n acc q o) (jn_made jn)
+        Joining (sp_steps stepped) known ((jn_outs jn) :: (given map (o => (q, t, o)))) ((jn_lost jn) :: missing)
+
+fn :: out kept [LoopOut] (Maybe LoopOut) => [LoopOut]
+      out kept acc mo =  mo ->
+        | Some o => acc :: [o]
+        | Nothing => acc
+
+fn :: outs lost Int Int => [String]
+      outs lost got want =
+        | got == want => []
+        | otherwise => ["an output of a loop joined names a step past those of its loop"]
+
+-- The value of each step of the loop in the loop joined, and the steps joined so far.
+fn :: step joined Joining Stepped LoopStep => Stepped
+      step joined jn sp st =  st ->
+        | StepRead (Var g) _ _ => (found at place (jn_made jn) g) ->
+          | Some x => sp with sp_args = (sp_args sp) :: [x]
+          | Nothing => step pushed sp (step renumbered (sp_args sp) st)
+        | StepRead _ _ _ => step pushed sp (step renumbered (sp_args sp) st)
+        | StepOp _ _ _ => step pushed sp (step renumbered (sp_args sp) st)
+        | StepCut _ _ => step pushed sp (step renumbered (sp_args sp) st)
+
+fn :: step pushed Stepped (Maybe LoopStep) => Stepped
+      step pushed sp ms =  ms ->
+        | Some st => Stepped ((sp_args sp) :: [ArgStep (list len (sp_steps sp))]) ((sp_steps sp) :: [st]) (sp_lost sp)
+        | Nothing => Stepped ((sp_args sp) :: [ArgStep (list len (sp_steps sp))]) (sp_steps sp) ((sp_lost sp) :: ["a step of a loop joined names a step past those before it"])
+
+fn :: step renumbered [LoopArg] LoopStep => Maybe LoopStep
+      step renumbered args st =  st ->
+        | StepRead s el place => read renumbered s el (place renumbered args place)
+        | StepOp o el xs => op renumbered o el (args renumbered args xs)
+        | StepCut el x => cut renumbered el (arg renumbered args x)
+
+fn :: read renumbered MAtom MElem (Maybe LoopPlace) => Maybe LoopStep
+      read renumbered s el mp =  mp ->
+        | Some place => Some (StepRead s el place)
+        | Nothing => Nothing
+
+fn :: op renumbered ScalarOp MElem (Maybe [LoopArg]) => Maybe LoopStep
+      op renumbered o el mxs =  mxs ->
+        | Some xs => Some (StepOp o el xs)
+        | Nothing => Nothing
+
+fn :: cut renumbered MElem (Maybe LoopArg) => Maybe LoopStep
+      cut renumbered el mx =  mx ->
+        | Some x => Some (StepCut el x)
+        | Nothing => Nothing
+
+fn :: place renumbered [LoopArg] LoopPlace => Maybe LoopPlace
+      place renumbered args place =  place ->
+        | AtValue x => value renumbered (arg renumbered args x)
+        | AtAxes _ => Some place
+        | AtElement => Some place
+
+fn :: value renumbered (Maybe LoopArg) => Maybe LoopPlace
+      value renumbered mx =  mx ->
+        | Some x => Some (AtValue x)
+        | Nothing => Nothing
+
+fn :: args renumbered [LoopArg] [LoopArg] => Maybe [LoopArg]
+      args renumbered args xs =  xs fold (acc x => args added acc (arg renumbered args x)) (Some [])
+
+fn :: args added (Maybe [LoopArg]) (Maybe LoopArg) => Maybe [LoopArg]
+      args added acc mx =  (acc, mx) ->
+        | (Some xs, Some x) => Some (xs :: [x])
+        | (Some _, Nothing) => Nothing
+        | (Nothing, _) => Nothing
+
+-- The value step k of a loop has in the loop joined, when the loop has a step k.
+fn :: arg renumbered [LoopArg] LoopArg => Maybe LoopArg
+      arg renumbered args x =  x ->
+        | ArgStep k and k < 0 => Nothing
+        | ArgStep k => (list drop args k) ->
+          | a:_ => Some a
+          | [] => Nothing
+        | ArgAtom _ => Some x
+
+fn :: out renumbered [LoopArg] LoopOut => Maybe LoopOut
+      out renumbered args (LoopOut o el x) =  (arg renumbered args x) ->
+        | Some y => Some (LoopOut o el y)
+        | Nothing => Nothing
+
+-- A tensor written at every element, new or where it lies: the loops after read its element as the
+-- value last written there.
+fn :: made value Int (KeyMap Int [(MPlace, LoopArg)]) MPlace LoopOut => KeyMap Int [(MPlace, LoopArg)]
+      made value n acc q (LoopOut o el x) =  o ->
+        | Fresh at and at element of n at => value put acc q x
+        | Fresh _ => acc
+        | Renew _ _ => value put acc q x
+        | Into _ _ _ => (into here n (LoopOut o el x)) fold (inner g => value put inner g x) acc
+        | Fold _ => acc
+
+fn :: value put (KeyMap Int [(MPlace, LoopArg)]) MPlace LoopArg => KeyMap Int [(MPlace, LoopArg)]
+      value put acc p x =  key map put acc (mplace key p) ([(p, x)] :: ((key map get acc (mplace key p) []) filter (pv => place of pair pv != p)))
+
+-- ── Each value of a loop made once (FR-COMP-047) ──
+-- At an element every step runs before any output writes, and a step is a function of its
+-- operands: a step that reads the tensor a step before it reads, at the same place, or applies the
+-- same row or the same cut to the same operands, has the value of that step. It is not made again,
+-- and what reads it reads the step before (a sum of one element read n times reads it once). The
+-- steps keep their order; each names only steps before it, so a step of a loop the verifier of M
+-- takes is always renumbered, and a loop that is not keeps its steps as they are.
+fn :: once program MProgram => MProgram
+      once program p =  ((fns of p) map (f => f with mfn_body = once body (mfn_body f))) fold (q f => with fn q f) (MProgram MapEmpty 0 MapEmpty (mp_roots p))
+
+fn :: once body MBody => MBody
+      once body b =  b ->
+        | Let q t (Loop lp) rest => Let q t (Loop (loop once lp)) (once body rest)
+        | otherwise => m map kids b (x => once body x)
+
+-- The value each step has in the loop made once, the steps kept, and each step kept with its value,
+-- found by its key.
+type Valued = vd_args: [LoopArg], vd_steps: [LoopStep], vd_known: KeyMap Int [(LoopStep, LoopArg)]
+
+fn :: loop once MLoop => MLoop
+      loop once lp =
+        vd = (loop_steps lp) fold (acc st => step valued acc st) (Valued [] [] MapEmpty)
+        outs = (loop_outs lp) map (o => out renumbered (vd_args vd) o)
+        | list len (vd_args vd) == list len (loop_steps lp) and list every outs (mo => mo != Nothing) => (lp with loop_steps = vd_steps vd) with loop_outs = outs fold (acc mo => acc :: (out listed mo)) []
+        | otherwise => lp
+
+fn :: out listed (Maybe LoopOut) => [LoopOut]
+      out listed (Some o) =  [o]
+      out listed Nothing =  []
+
+-- A step renumbered: the value of a step kept before it that is the same, else a step kept.
+fn :: step valued Valued LoopStep => Valued
+      step valued vd st =  (step renumbered (vd_args vd) st) ->
+        | Some s => (step known vd s) ->
+          | Some x => vd with vd_args = (vd_args vd) :: [x]
+          | Nothing => step kept vd s
+        | Nothing => vd
+
+fn :: step known Valued LoopStep => Maybe LoopArg
+      step known vd s =  ((key map get (vd_known vd) (step key s) []) filter (sx => first of pair sx == s)) ->
+        | (p:_) => Some (second of pair p)
+        | [] => Nothing
+
+fn :: step kept Valued LoopStep => Valued
+      step kept vd s =
+        x = ArgStep (list len (vd_steps vd))
+        Valued ((vd_args vd) :: [x]) ((vd_steps vd) :: [s]) (key map grouped (vd_known vd) (step key s) (s, x))
+
+-- The key a step is found by: its kind and the steps it reads, so two steps that may be the same
+-- have one key, and a chain of steps that each read the one before has a key for each.
+fn :: step key LoopStep => Int
+      step key st =  st ->
+        | StepRead _ _ place => 4 * (place key place)
+        | StepOp _ _ xs => 4 * (xs fold (acc x => acc + arg key x) 0) + 1
+        | StepCut _ x => 4 * (arg key x) + 2
+
+fn :: place key LoopPlace => Int
+      place key place =  place ->
+        | AtValue x => arg key x
+        | AtAxes _ => 0
+        | AtElement => 0
+
+fn :: arg key LoopArg => Int
+      arg key x =  x ->
+        | ArgStep k => k + 1
+        | ArgAtom _ => 0
+
+-- ── Writes in place guarded, and the order of the axes (FR-COMP-031 points 14 and 16; 16 R6, R10, R13) ──
+-- A write at the elements of a tensor (`a_i = e`) gives each element the value the right side had
+-- before any was written, so it is made apart, then copied, when the loop reads, at a place other
+-- than the one written, the tensor itself (always: the same variable is known by identity) or
+-- another tensor, which may be its block: then the run compares their addresses once before the
+-- loop. The holders pass takes that test away where the tensor written has one holder (`known
+-- owners`: no other variable can hold its block). A write at the place a value gives writes in the
+-- order of the elements, which its reads see (point 14): nothing is made apart.
+-- The innermost axis is the one most reads and writes step by one along (the last axis of each
+-- tensor); a loop that writes by a value, or folds Reals, keeps the order of the elements.
+fn :: guarded program MProgram => MProgram
+      guarded program p =  ((fns of p) map (f => f with mfn_body = guarded body (mfn_body f))) fold (q f => with fn q f) (MProgram MapEmpty 0 MapEmpty (mp_roots p))
+
+fn :: guarded body MBody => MBody
+      guarded body b =  b ->
+        | Let q t (Loop lp) rest => Let q t (Loop (loop ordered (loop guarded lp))) (guarded body rest)
+        | otherwise => m map kids b (x => guarded body x)
+
+fn :: loop guarded MLoop => MLoop
+      loop guarded lp =  lp with loop_outs = (loop_outs lp) map (o => out guarded (space axes (loop_space lp)) (loop_steps lp) o)
+
+fn :: space axes LoopSpace => Int
+      space axes sp =  sp ->
+        | AxesOf _ n => n
+        | ElementsOf _ => 1
+
+fn :: out guarded Int [LoopStep] LoopOut => LoopOut
+      out guarded n steps (LoopOut o el x) =  o ->
+        | Into a place gs => LoopOut (Into a place (gs :: (place guards n steps place))) el x
+        | Fresh _ => LoopOut o el x
+        | Renew _ _ => LoopOut o el x
+        | Fold _ => LoopOut o el x
+
+-- The tensors a write at a place must be made apart from: every tensor the loop reads at another
+-- place. A write by a value is made apart from none.
+fn :: place guards Int [LoopStep] LoopPlace => [MAtom]
+      place guards n steps place =  place ->
+        | AtValue _ => []
+        | AtAxes _ => (steps fold (acc st => acc :: (read guard n place st)) []) fold (acc g => atom kept acc g) []
+        | AtElement => (steps fold (acc st => acc :: (read guard n place st)) []) fold (acc g => atom kept acc g) []
+
+fn :: read guard Int LoopPlace LoopStep => [MAtom]
+      read guard n place st =  st ->
+        | StepRead s _ at and not (one place n at place) => [s]
+        | StepRead _ _ _ => []
+        | StepOp _ _ _ => []
+        | StepCut _ _ => []
+
+-- Two places of a loop of n axes that name one element: equal, or both the element the loop is at.
+fn :: one place Int LoopPlace LoopPlace => Bool
+      one place n x y =  x == y or (at element of n x and at element of n y)
+
+fn :: at element of Int LoopPlace => Bool
+      at element of n place =  place ->
+        | AtElement => True
+        | AtAxes ps => ps == int range 0 n []
+        | AtValue _ => False
+
+fn :: atom kept [MAtom] MAtom => [MAtom]
+      atom kept acc a =
+        | list contains acc a => acc
+        | otherwise => acc :: [a]
+
+-- The axes in the order the loop goes over them: the one most reads and writes step by one along is
+-- the innermost, the others in their order; a tie keeps the last.
+fn :: loop ordered MLoop => MLoop
+      loop ordered lp =  (loop_space lp) ->
+        | AxesOf _ n and n > 1 and not (keeps order lp) =>
+          along = ((loop_steps lp) fold (acc st => acc :: (step along n st)) []) :: ((loop_outs lp) fold (acc o => acc :: (out along n o)) [])
+          inner = (int range 0 n []) fold (best k => most along along best k) (n - 1)
+          lp with loop_order = ((int range 0 n []) filter (k => k != inner)) :: [inner]
+        | AxesOf _ _ => lp
+        | ElementsOf _ => lp
+
+fn :: most along [Int] Int Int => Int
+      most along along best k =
+        | (times along along k) > (times along along best) => k
+        | otherwise => best
+
+fn :: times along [Int] Int => Int
+      times along along k =  list len (along filter (x => x == k))
+
+-- A loop whose order is that of its meaning: it writes by a value (point 14), or folds Reals.
+fn :: keeps order MLoop => Bool
+      keeps order lp =  list any (loop_outs lp) (o => order kept o)
+
+fn :: order kept LoopOut => Bool
+      order kept (LoopOut o el _) =  o ->
+        | Into _ (AtValue _) _ => True
+        | Into _ _ _ => False
+        | Fold _ => el == ElemReal
+        | Fresh _ => False
+        | Renew _ _ => False
+
+-- The axis a read steps by one along: the last it takes; at the element, the last of the space.
+fn :: step along Int LoopStep => [Int]
+      step along n st =  st ->
+        | StepRead _ _ place => place along n place
+        | StepOp _ _ _ => []
+        | StepCut _ _ => []
+
+fn :: place along Int LoopPlace => [Int]
+      place along n place =  place ->
+        | AtAxes ps => list drop ps ((list len ps) - 1)
+        | AtElement => [n - 1]
+        | AtValue _ => []
+
+-- An output written at the element steps by one along the last axis of the space.
+fn :: out along Int LoopOut => [Int]
+      out along n (LoopOut o _ _) =  o ->
+        | Fresh at => place along n at
+        | Renew _ _ => [n - 1]
+        | Into _ place _ => place along n place
+        | Fold _ => []
+
+-- ── A map whose function is scalar steps (06, loops; FR-COMP-031; ASSUMPTIONS A160) ──
+-- A map of every axis of a tensor of whole numbers into a new tensor of whole numbers, whose
+-- function is a closure of nothing (no value taken from around it) and whose body is scalar steps
+-- (`scalar body`), is a loop over the axes of the tensor: the element read, then the steps of the
+-- body; stage 8 joins it with the loops beside it as any other. Every other map stays the call of
+-- its function by the runtime at each element: a map with threads (`||map`), one that writes back
+-- or folds, one of a subscript, a function that takes values from around it, a body that is not
+-- scalar steps.
+fn :: mapped program MProgram => MProgram
+      mapped program p =  ((fns of p) map (f => f with mfn_body = mapped body p MapEmpty (mfn_body f))) fold (q f => with fn q f) (MProgram MapEmpty 0 MapEmpty (mp_roots p))
+
+-- The walk: each closure of nothing bound is noted, and each map read where its closure is noted.
+fn :: mapped body MProgram (KeyMap Int [(MPlace, MName)]) MBody => MBody
+      mapped body p cl b =  b ->
+        | Let q t (Closure nm []) rest => Let q t (Closure nm []) (mapped body p (put at place cl q nm) rest)
+        | Let q t (TensorMap el par wb g c axes) rest => Let q t (map loop p cl el par wb g c axes) (mapped body p cl rest)
+        | otherwise => m map kids b (x => mapped body p cl x)
+
+fn :: map loop MProgram (KeyMap Int [(MPlace, MName)]) MElem Bool Back MAtom MAtom [MAxis] => MRhs
+      map loop p cl el par wb g c axes =  (mapped loop p cl el par wb g c axes) ->
+        | Some lp => Loop lp
+        | Nothing => TensorMap el par wb g c axes
+
+fn :: mapped loop MProgram (KeyMap Int [(MPlace, MName)]) MElem Bool Back MAtom MAtom [MAxis] => Maybe MLoop
+      mapped loop p cl el par wb g c axes =
+        n = list len axes
+        | par or n == 0 or not (held in words el) or not (list every axes (x => goes whole x)) => Nothing
+        | otherwise => (new words wb) ->
+          | Some oel => (seen closure p cl g) ->
+            | Some f => (scalar body f [StepRead c el (AtAxes (int range 0 n []))]) ->
+              | Some (steps, a) => Some (MLoop (AxesOf c n) (int range 0 n []) steps [LoopOut (Fresh AtElement) oel a])
+              | Nothing => Nothing
+            | Nothing => Nothing
+          | Nothing => Nothing
+
+-- An axis the map goes along whole.
+fn :: goes whole MAxis => Bool
+      goes whole x =  x ->
+        | KeptAxis along Nothing _ => along
+        | KeptAxis _ (Some _) _ => False
+        | AtIndex _ => False
+
+-- An element held as a whole number in a word.
+fn :: held in words MElem => Bool
+      held in words el =  el ->
+        | ElemWord _ _ => True
+        | ElemReal => False
+        | ElemCounted => False
+
+-- The element kind of a new tensor of one value at each element held in a word.
+fn :: new words Back => Maybe MElem
+      new words wb =  wb ->
+        | NewBack el k and k == 0 and held in words el => Some el
+        | NewBack _ _ => Nothing
+        | ResultBack => Nothing
+        | GivenBack => Nothing
+        | FoldBack _ => Nothing
+
+-- The function of a closure of nothing the walk noted at the atom.
+fn :: seen closure MProgram (KeyMap Int [(MPlace, MName)]) MAtom => Maybe MFn
+      seen closure p cl g =  g ->
+        | Var q => (found at place cl q) ->
+          | Some m => (number of p m) ->
+            | Some k => fn at p k
+            | Nothing => Nothing
+          | Nothing => Nothing
+        | Num _ => Nothing
+        | Fraction _ => Nothing
+        | Text _ => Nothing
+        | Raw _ => Nothing
+        | NoValue => Nothing
+
+-- The kind every scalar step of a body is written at: a whole number of 64 bits. An `Int` is one
+-- outside a loop too (FR-COMP-031 point 3: the same rows, the same wrapping, `/` and `%` by 0 give
+-- 0), and a truth value is 0 or 1, which `and`, `or`, `xor` and an order give alike at this width.
+fn :: whole kind => MElem
+      whole kind =  ElemWord 8 True
+
+-- The steps of a body made of scalar steps, after the steps given, and the value it gives: when its
+-- one param and its result are whole numbers held in words (the param the value of the last step
+-- given) and every part of it is a scalar step (`scalar part`); else Nothing. No scalar step can
+-- stop the program, so every arm of a choice is computed and one value taken (`switch chosen`).
+type Ending = EndsRet | EndsAt Label
+
+type Scalars = sc_steps: [LoopStep], sc_values: KeyMap Int [(MPlace, (LoopArg, MType))]
+
+fn :: scalar body MFn [LoopStep] => Maybe ([LoopStep], LoopArg)
+      scalar body f steps =  (word param (mfn_params f)) ->
+        | Some q and mfn_result f == WordInt => (scalar part (Scalars steps (put at place MapEmpty q (ArgStep (list len steps - 1), WordInt))) (mfn_body f)) ->
+          | Some (sc, EndsRet, (a:[])) => Some (sc_steps sc, a)
+          | Some (_, EndsRet, _) => Nothing
+          | Some (_, EndsAt _, _) => Nothing
+          | Nothing => Nothing
+        | Some _ => Nothing
+        | Nothing => Nothing
+
+fn :: word param [(MPlace, MType)] => Maybe MPlace
+      word param ps =  ps ->
+        | ((q, t):[]) and t == WordInt => Some q
+        | ((_, _):[]) => Nothing
+        | [] => Nothing
+        | (_:_:_) => Nothing
+
+-- A part of a body: a row of the table of scalar operations on words, a value passed on, a choice
+-- of a whole number or a truth value, a join of the arms of one, the value given.
+fn :: scalar part Scalars MBody => Maybe (Scalars, Ending, [LoopArg])
+      scalar part sc b =  b ->
+        | Let q t (Prim (RowOp k _) xs) rest => (stepped sc q t k xs) ->
+          | Some sn => scalar part sn rest
+          | Nothing => Nothing
+        | Let q t (Use a) rest => (scalar arg sc a) ->
+          | Some (x, u) and word held t => scalar part (value bound sc q x u) rest
+          | Some _ => Nothing
+          | Nothing => Nothing
+        | Let _ _ _ _ => Nothing
+        | Ret a => (scalar arg sc a) ->
+          | Some (x, _) => Some (sc, EndsRet, [x])
+          | Nothing => Nothing
+        | Jump l xs => (scalar args sc xs) ->
+          | Some ys => Some (sc, EndsAt l, ys map (y => arg of y))
+          | Nothing => Nothing
+        | Join l ps code rest => (scalar part sc rest) ->
+          | Some (sr, EndsAt m, vs) and m == l => (params bound sr ps vs) ->
+            | Some sb => scalar part sb code
+            | Nothing => Nothing
+          | Some (sr, e, vs) => Some (sr, e, vs)
+          | Nothing => Nothing
+        | Switch x cases dflt => switch chosen sc x cases dflt
+        | TailCall _ _ => Nothing
+        | Stop _ => Nothing
+
+fn :: scalar arg Scalars MAtom => Maybe (LoopArg, MType)
+      scalar arg sc a =  a ->
+        | Var q => found at place (sc_values sc) q
+        | Num n => Some (ArgAtom (Num n), WordInt)
+        | Fraction _ => Nothing
+        | Text _ => Nothing
+        | Raw _ => Nothing
+        | NoValue => Nothing
+
+fn :: scalar args Scalars [MAtom] => Maybe [(LoopArg, MType)]
+      scalar args sc xs =  xs fold (acc a => arg joined sc acc a) (Some [])
+
+fn :: arg joined Scalars (Maybe [(LoopArg, MType)]) MAtom => Maybe [(LoopArg, MType)]
+      arg joined sc acc a =  (acc, scalar arg sc a) ->
+        | (Some got, Some x) => Some (got :: [x])
+        | (Some _, Nothing) => Nothing
+        | (Nothing, Some _) => Nothing
+        | (Nothing, Nothing) => Nothing
+
+fn :: arg of (LoopArg, MType) => LoopArg
+      arg of (x, _) =  x
+
+fn :: arg type (LoopArg, MType) => MType
+      arg type (_, t) =  t
+
+-- Row k on the atoms xs, bound to q: a step, when the row is one of the table of scalar operations
+-- and reads its operands as words of 64 bits (`word row`).
+fn :: stepped Scalars MPlace MType Int [MAtom] => Maybe Scalars
+      stepped sc q t k xs =  (row scalar k, scalar args sc xs) ->
+        | (Some o, Some ys) and word held t and list every ys (y => word row o (arg type y)) => (step added sc (StepOp o (whole kind) (ys map (y => arg of y)))) ->
+          | (sn, x) => Some (value bound sn q x t)
+        | (Some _, Some _) => Nothing
+        | (Some _, Nothing) => Nothing
+        | (Nothing, Some _) => Nothing
+        | (Nothing, Nothing) => Nothing
+
+-- Whether row o on operands held as t is the same row at the kind of the steps: every row on whole
+-- numbers; on truth values, the rows that keep 0 and 1 (`not` of 1 is no truth value at 64 bits).
+fn :: word row ScalarOp MType => Bool
+      word row o t =  t ->
+        | WordInt => True
+        | WordBool => truth row o
+        | WordUnit => False
+        | Counted => False
+        | BlockWord => False
+
+fn :: truth row ScalarOp => Bool
+      truth row o =  o ->
+        | SAnd => True
+        | SOr => True
+        | SXor => True
+        | SOrder _ => True
+        | SNot => False
+        | SAdd => False
+        | SSub => False
+        | SMul => False
+        | SDiv => False
+        | SRem => False
+        | SShl => False
+        | SShr => False
+        | SRotl => False
+        | SRotr => False
+        | SMulHi => False
+        | SClMul => False
+        | SClMulHi => False
+
+fn :: word held MType => Bool
+      word held t =  t ->
+        | WordInt => True
+        | WordBool => True
+        | WordUnit => False
+        | Counted => False
+        | BlockWord => False
+
+fn :: value bound Scalars MPlace LoopArg MType => Scalars
+      value bound sc q x t =  sc with sc_values = put at place (sc_values sc) q (x, t)
+
+fn :: step added Scalars LoopStep => (Scalars, LoopArg)
+      step added sc st =  (sc with sc_steps = (sc_steps sc) :: [st], ArgStep (list len (sc_steps sc)))
+
+fn :: params bound Scalars [(MPlace, MType)] [LoopArg] => Maybe Scalars
+      params bound sc ps vs =
+        | list len ps != list len vs => Nothing
+        | otherwise => (zipped ps vs) fold (acc pv => param bound acc pv) (Some sc)
+
+fn :: param bound (Maybe Scalars) ((MPlace, MType), LoopArg) => Maybe Scalars
+      param bound acc ((q, t), x) =  acc ->
+        | Some sc and word held t => Some (value bound sc q x t)
+        | Some _ => Nothing
+        | Nothing => Nothing
+
+-- A choice of a whole number or a truth value: the steps of every arm, then the value of the first
+-- arm whose test holds; the arms end alike (all give the value of the function, or all go on to
+-- one join with as many values).
+fn :: switch chosen Scalars MAtom [MCase] (Maybe MBody) => Maybe (Scalars, Ending, [LoopArg])
+      switch chosen sc x cases dflt =  (scalar arg sc x, armed cases dflt) ->
+        | (Some (v, t), Some (base, tested)) and word held t => (list reverse tested) fold (acc kb => arm chosen v acc kb) (scalar part sc base)
+        | (Some _, Some _) => Nothing
+        | (Some _, Nothing) => Nothing
+        | (Nothing, Some _) => Nothing
+        | (Nothing, Nothing) => Nothing
+
+-- The arm of the default, or of the last case when there is none, and every other case with the
+-- number its test reads; Nothing when a test reads no whole number or truth value.
+fn :: armed [MCase] (Maybe MBody) => Maybe (MBody, [(Int, MBody)])
+      armed cases dflt =  (dflt, list reverse cases) ->
+        | (Some d, _) => (tested arms cases) ->
+          | Some ts => Some (d, ts)
+          | Nothing => Nothing
+        | (Nothing, (final:before)) => (tested arms (list reverse before)) ->
+          | Some ts => Some (mcase_body final, ts)
+          | Nothing => Nothing
+        | (Nothing, []) => Nothing
+
+fn :: tested arms [MCase] => Maybe [(Int, MBody)]
+      tested arms cases =  cases fold (acc c => arm tested acc c) (Some [])
+
+fn :: arm tested (Maybe [(Int, MBody)]) MCase => Maybe [(Int, MBody)]
+      arm tested acc c =  (acc, test number (mcase_test c)) ->
+        | (Some got, Some k) => Some (got :: [(k, mcase_body c)])
+        | (Some _, Nothing) => Nothing
+        | (Nothing, Some _) => Nothing
+        | (Nothing, Nothing) => Nothing
+
+fn :: test number MTest => Maybe Int
+      test number t =  t ->
+        | OnBool b => Some (truth word b)
+        | OnInt k => Some k
+        | OnCtor _ => Nothing
+        | OnReal _ => Nothing
+        | OnText _ => Nothing
+        | OnRaw _ => Nothing
+        | OnEmpty _ => Nothing
+        | OnRank _ _ => Nothing
+        | OnMember _ => Nothing
+
+fn :: truth word Bool => Int
+      truth word b =
+        | b => 1
+        | otherwise => 0
+
+-- Case (k, body) before the value chosen so far: its steps after those so far, then each of its
+-- values when the value tested is k, else the value so far.
+fn :: arm chosen LoopArg (Maybe (Scalars, Ending, [LoopArg])) (Int, MBody) => Maybe (Scalars, Ending, [LoopArg])
+      arm chosen v acc (k, body) =  acc ->
+        | Some (sc, e, later) => (scalar part sc body) ->
+          | Some (sa, ea, now) and ea == e and list len now == list len later => Some (values chosen (step added sa (StepOp (SOrder OrderEq) (whole kind) [v, ArgAtom (Num k)])) e now later)
+          | Some _ => Nothing
+          | Nothing => Nothing
+        | Nothing => Nothing
+
+fn :: values chosen (Scalars, LoopArg) Ending [LoopArg] [LoopArg] => (Scalars, Ending, [LoopArg])
+      values chosen (sc, c) e now later =  (zipped now later) fold (acc ab => value chosen c acc ab) (sc, e, [])
+
+fn :: value chosen LoopArg (Scalars, Ending, [LoopArg]) (LoopArg, LoopArg) => (Scalars, Ending, [LoopArg])
+      value chosen c (sc, e, got) (a, b) =  (chosen sc c a b) ->
+        | (sn, r) => (sn, e, got :: [r])
+
+-- a when the truth value c is 1, b when it is 0, with no jump: b xor ((a xor b) * c), three rows of
+-- the table every generator writes (ASSUMPTIONS A160).
+fn :: chosen Scalars LoopArg LoopArg LoopArg => (Scalars, LoopArg)
+      chosen sc c a b =  (step added sc (StepOp SXor (whole kind) [a, b])) ->
+        | (s1, d) => (step added s1 (StepOp SMul (whole kind) [d, c])) ->
+          | (s2, x) => step added s2 (StepOp SXor (whole kind) [b, x])

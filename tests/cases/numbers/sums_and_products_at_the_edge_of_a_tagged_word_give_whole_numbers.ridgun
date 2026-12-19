@@ -1,0 +1,21 @@
+-- @tests TS-COMP-011
+-- aspect: result, errors, targets
+-- case: a sum, a difference and a product are made on the words and tested once, on both tags and the fit together; at the edges the result leaves the 63 bits of a tagged word and goes to the entry: the largest tagged number plus one, the smallest minus one, a product of halves of 32 bits, the largest product that fits in 64 bits, the largest product of halves of 31 bits that stays tagged, and a number block given to a sum with a tagged one
+-- source: docs/compiler/lir-layout.md, why a sum, a difference and a product test once; FINDINGS E398
+-- expect-output:
+--   4611686018427387904 -4611686018427387905
+--   4611686018427387904 9223372030926249001
+--   4611686014132420609 -4611686016279904256
+--   4611686018427387909 4611686018427387899
+
+fn :: at [Int] Int => Int
+      at xs i =  list nth or xs i 0
+
+fn :: main => ()
+      main =
+        xs = [4611686018427387903, 1, 0 - 4611686018427387904, 2147483648, 3037000499, 2147483647, 0 - 2147483648, 5]
+        echo "{(at xs 0) + (at xs 1)} {(at xs 2) - (at xs 1)}"
+        echo "{(at xs 3) * (at xs 3)} {(at xs 4) * (at xs 4)}"
+        echo "{(at xs 5) * (at xs 5)} {(at xs 6) * (at xs 5)}"
+        big = (at xs 0) + (at xs 1)
+        echo "{big + (at xs 7)} {big - (at xs 7)}"

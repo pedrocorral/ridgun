@@ -1,0 +1,12 @@
+-- @tests TS-COMP-020
+-- aspect: errors
+-- case: `a_(i, j=j) -> b_ij` gives the letter j a value and writes it in the result: the build stops at the letter
+-- source: FR-COMP-010 point 2, the algebra of indices (the owner's decision of 2026-12-18)
+-- expect-build-error: main.ridgun:11:15 in function 'main': the letter `j` is given a value, and the result has it: a letter with a value is no dimension of the result (FR-COMP-010 point 2)
+
+fn :: main => ()
+      main =
+        a = Tensor [[1, 2, 3], [4, 5, 6]]
+        j = 1
+        a_(i, j=j) -> b_ij
+        echo b

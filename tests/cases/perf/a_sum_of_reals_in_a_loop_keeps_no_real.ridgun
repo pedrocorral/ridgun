@@ -1,0 +1,16 @@
+-- @tests TS-COMP-011
+-- aspect: memory, speed, result
+-- case: a sum of two Reals made on their bits lets go of the Real the row takes once its bits are read: three million sums in a loop keep one Real at a time
+-- source: docs/compiler/lir-layout.md, why a lent operand gets its holder where the entry is called; FINDINGS E399
+-- expect-output:
+--   1500000.0
+-- max-ms: 2000
+-- max-rss-mb: 16
+
+fn :: summed Int Real => Real
+      summed k acc =
+        | k <= 0 => acc
+        | otherwise => summed (k - 1) (acc + 0.5)
+
+fn :: main => ()
+      main =  echo (summed 3000000 0.0)

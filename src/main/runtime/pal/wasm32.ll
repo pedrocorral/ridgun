@@ -97,6 +97,40 @@ define i64 @__rg_pal_read(i64 %fd, i64 %buf, i64 %len) {
   ret i64 %r
 }
 
+; ── Start ────────────────────────────────────────────────────
+; The host calls `_start` (the entry of a WASI command). The compiler puts the program into the
+; module of the runtime (back/out/wasm) and writes two words of it: `rg_wasm_heap_from`, where the
+; heap starts, after the data of the program, which lies from `__heap_base`; and `rg_wasm_main_code`,
+; the place in the table of `i64 rg_program_main()` (07; C convention, no operand). The heap goes
+; from there to the end of the memory, the program runs, and the run exits with status 0 when it
+; returns. A module of the runtime alone (both words 0) has no program: it stops at once.
+@__heap_base = external global i8
+@rg_wasm_heap_from = global i64 0, align 8
+@rg_wasm_main_code = global i64 0, align 8
+declare void @rg_runtime_init(i64)
+declare void @rg_work_settle()
+
+define void @_start() {
+  %from = load volatile i64, ptr @rg_wasm_heap_from, align 8
+  %base = ptrtoint ptr @__heap_base to i64
+  %none = icmp eq i64 %from, 0
+  %heap = select i1 %none, i64 %base, i64 %from
+  %aligned0 = add i64 %heap, 15
+  %aligned = and i64 %aligned0, -16
+  call void @rg_runtime_init(i64 %aligned)
+  %code = load volatile i64, ptr @rg_wasm_main_code, align 8
+  %absent = icmp eq i64 %code, 0
+  br i1 %absent, label %stop, label %run
+run:
+  %main = inttoptr i64 %code to ptr
+  %r = call i64 %main()
+  call void @rg_work_settle()
+  br label %stop
+stop:
+  call void @__rg_pal_exit(i64 0)
+  unreachable
+}
+
 ; exit (code): ends the program.
 define void @__rg_pal_exit(i64 %code) noreturn {
   %c32 = trunc i64 %code to i32
@@ -1149,4 +1183,53 @@ define i64 @__rg_pal_futex_wait(i64 %addr, i64 %expected, i64 %timeout_ns) {
 
 define i64 @__rg_pal_futex_wake(i64 %addr, i64 %count) {
   ret i64 0
+}
+
+; ── The target ───────────────────────────────────────────────
+; os value, arch value: the constructors of `SysOs` and `SysArch` (core/repr.ll) of this target,
+; for the entries `sys os` and `sys arch`.
+declare i64 @rg_ctor_alone_Wasi()
+declare i64 @rg_ctor_alone_Wasm32()
+
+define i64 @__rg_pal_os_value() {
+  %v = call i64 @rg_ctor_alone_Wasi()
+  ret i64 %v
+}
+
+define i64 @__rg_pal_arch_value() {
+  %v = call i64 @rg_ctor_alone_Wasm32()
+  ret i64 %v
+}
+
+; The version of the code of the loops over elements: wasm has one, the plain (level 2).
+define i64 @__rg_pal_cpu_level() {
+  ret i64 2
+}
+
+; ── Calls of function values ─────────────────────────────────
+
+; The runtime calls a function value f (left alone) only here, with its arguments (each taken): the
+; code at the offset of the code of f takes f and then the arguments, by the program's own rule
+; (A143). wasm has one rule for every call, the types of the table say what a call takes.
+declare i64 @rg_fn_code(i64)
+
+define i64 @rg_apply0(i64 %f) {
+  %code = call i64 @rg_fn_code(i64 %f)
+  %fp = inttoptr i64 %code to ptr
+  %r = call i64 %fp(i64 %f)
+  ret i64 %r
+}
+
+define i64 @rg_apply1(i64 %f, i64 %x) {
+  %code = call i64 @rg_fn_code(i64 %f)
+  %fp = inttoptr i64 %code to ptr
+  %r = call i64 %fp(i64 %f, i64 %x)
+  ret i64 %r
+}
+
+define i64 @rg_apply2(i64 %f, i64 %x, i64 %y) {
+  %code = call i64 @rg_fn_code(i64 %f)
+  %fp = inttoptr i64 %code to ptr
+  %r = call i64 %fp(i64 %f, i64 %x, i64 %y)
+  ret i64 %r
 }

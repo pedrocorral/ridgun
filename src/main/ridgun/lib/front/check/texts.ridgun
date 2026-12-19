@@ -13,7 +13,6 @@ module :: texts
 import common.id
 import common.span
 import common.map
-import common.ast
 import common.diag
 import common.compose
 import common.builtins
@@ -48,7 +47,37 @@ fn :: idem compared Shown Signed String TFn => [Diag]
 fn :: shown fault Shown String [Int] TExpr => [Diag]
       shown fault sh holder ks e =  (tx_is e) ->
         | TECall s _ args and makes text (shown_rows sh) s => ((args filter (a => holds unwritten ks (tx_ty a))) map (a => error at ErrType (tx_at a) holder "showing a tensor needs the element type of the tensor (FR-COMP-020 point 7)")) :: (args filter (a => has no text sh (tx_ty a))) map (a => error at ErrType (tx_at a) holder "a value of type '{(shown_type sh) (tx_ty a)}' has no text: a function, an agent, a sink and a channel are not shown, nor a value that holds one")
-        | otherwise => []
+        | TELit _ => []
+        | TELocal _ => []
+        | TERef _ _ => []
+        | TECall _ _ _ => []
+        | TEApply _ _ => []
+        | TELambda _ _ => []
+        | TELet _ _ _ => []
+        | TELetMut _ _ _ => []
+        | TESet _ _ => []
+        | TEThen _ _ => []
+        | TEMatch _ _ => []
+        | TEPar _ _ => []
+        | TETuple _ => []
+        | TEList _ => []
+        | TERecord _ _ => []
+        | TEUpdate _ _ => []
+        | TEFieldOf _ _ => []
+        | TEFieldSet _ _ _ => []
+        | TERead _ _ => []
+        | TEWrite _ _ _ => []
+        | TETensor _ _ => []
+        | TEDiscard _ => []
+        | TEScope _ _ _ => []
+        | TEWidth _ => []
+        | TEInject _ _ => []
+        | TESpread _ => []
+        | TEPack _ _ _ => []
+        | TEDrop _ => []
+        | TEEach _ _ => []
+        | TEIndexed _ _ => []
+        | TEError => []
 
 fn :: holds unwritten [Int] Type => Bool
       holds unwritten ks t =  t ->
@@ -72,8 +101,9 @@ fn :: var of letter (String, Int) => Int
 
 fn :: makes text Rows Sym => Bool
       makes text r s =  (decl at r s) ->
-        | Some (Decl _ _ _ _ _ _ _ (WrittenRow w) _) => list contains (shown rows) w
-        | otherwise => False
+        | Some (Decl _ _ _ _ _ _ _ (WrittenRow b) _) => list contains (shown rows) (bi_name b)
+        | Some _ => False
+        | Nothing => False
 
 fn :: has no text Shown Type => Bool
       has no text sh t =  t ->
@@ -92,8 +122,9 @@ fn :: no text of type Rows (KeyMap Int Bool) Int => Bool
 fn :: type spelling Rows Sym => String
       type spelling r s =  (decl at r s) ->
         | Some (Decl _ _ _ _ _ _ _ (WrittenType _ (Some w) _) _) => w
-        | Some (Decl _ _ _ _ _ _ _ (WrittenRow w) _) => w
-        | otherwise => ""
+        | Some (Decl _ _ _ _ _ _ _ (WrittenRow b) _) => bi_name b
+        | Some _ => ""
+        | Nothing => ""
 
 -- The declared types a part of which has no text, at any depth: grown until no type joins.
 fn :: textless types Rows Signed => KeyMap Int Bool
@@ -108,4 +139,5 @@ fn :: textless grown Rows Signed (KeyMap Int Bool) => KeyMap Int Bool
 fn :: part without text Rows Signed (KeyMap Int Bool) (Int, Int) => KeyMap Int Bool
       part without text r sd none (k, t) =  (key map find (signed_rows sd) k) ->
         | Some g and list any (sig_params (sign_sig g)) (x => has no text (Shown r none (_ => "")) x) => key map put none t True
-        | otherwise => none
+        | Some _ => none
+        | Nothing => none

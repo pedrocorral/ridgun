@@ -1,0 +1,11 @@
+-- @tests TS-COMP-020
+-- aspect: errors
+-- case: `arg` gives a dimension to the function of a map and stands in the collection of a map only: `r = m_(, arg)` stops the build, said at the word
+-- source: FR-COMP-010 point 3 (the owner's decision of 2026-12-18); the design session's order D
+-- expect-build-error: main.ridgun:10:18 in function 'main': `arg` gives a dimension to the function of a map, and is written in the collection of a map only: `m_(, arg) map f` (FR-COMP-010 point 3)
+
+fn :: main => ()
+      main =
+        m = Tensor[Int * 2 * 3]
+        r = m_(, arg)
+        echo (tensor to list r)

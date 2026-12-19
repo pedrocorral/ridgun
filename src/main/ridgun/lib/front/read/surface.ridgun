@@ -115,7 +115,9 @@ fn :: size written SExpr => SizeWritten
 fn :: rank written SExpr => Maybe Int
       rank written e =  (size written e) ->
         | SizeNumber k and k > 0 => Some k
-        | otherwise => Nothing
+        | SizeNumber _ => Nothing
+        | SizeWord _ => Nothing
+        | SizeOther => Nothing
 
 -- The sizes as expressions, for the walks of S.
 fn :: size exprs SSizes => [SExpr]
@@ -140,7 +142,9 @@ type SExpr = sx_at: Span, sx_is: SKind
 -- of `with region 64_KB, timeout 100 do` and its block; a setting is its kind, read by the parser
 -- from the table of the kinds of a scope, and its value, the words after the kind as a row
 -- (`SSetting`), or what could not be read as one, said (`SSettingError`). `SRange`: a range of an axis
--- in a place of a subscript, `a..b`: its two ends, each a row, and the place of `..`. `SWrittenType`: a
+-- in a place of a subscript, `a..b`: its two ends, each a row, and the place of `..`. `SArg`: a place
+-- of the collection of a map written after the word `arg`, the dimension the function takes (FR-COMP-010
+-- point 3): the place of the word and what the place selects. `SWrittenType`: a
 -- shape form written where an expression or a pattern goes, a type word that `[` touches
 -- (`Tensor[U8 * 300]`, `Tensor[U8 * n] t`). `SFilled`: a shape form with the value of every element,
 -- `Tensor[T * dims] with v` (FR-COMP-020 point 6), the value the rest of its row. `SAgent`: the agent
@@ -150,7 +154,7 @@ type SExpr = sx_at: Span, sx_is: SKind
 -- What is written after the last `_` of a subscript: its letters, or the group of its places.
 type SubWritten = SubLetters [String] | SubPlaces [SExpr]
 
-type SKind = SLit SLiteral | SText [STextPart] | SWord String | SName String | SMark Int | SRow [SExpr] | SParen SExpr | STuple [SExpr] | SList [SExpr] | SLambda [SExpr] SExpr | SMask [Bool] | SIndex SExpr [SExpr] | SSub SExpr SubWritten | SBlock [SExpr] | SArms [SArm] | SPar [SExpr] | SBind SExpr SExpr | SWith SExpr [SFieldSet] | SQuota [SSetting] SExpr | SRange SExpr Span SExpr | SWrittenType SShape | SFilled SShape SExpr | SAgent AgentKind [SExpr] [SSinkOption] | SError Diag
+type SKind = SLit SLiteral | SText [STextPart] | SWord String | SName String | SMark Int | SRow [SExpr] | SParen SExpr | STuple [SExpr] | SList [SExpr] | SLambda [SExpr] SExpr | SMask [Bool] | SIndex SExpr [SExpr] | SSub SExpr SubWritten | SBlock [SExpr] | SArms [SArm] | SPar [SExpr] | SBind SExpr SExpr | SWith SExpr [SFieldSet] | SQuota [SSetting] SExpr | SRange SExpr Span SExpr | SArg Span SExpr | SWrittenType SShape | SFilled SShape SExpr | SAgent AgentKind [SExpr] [SSinkOption] | SError Diag
 
 -- `LInt`: a whole number and its value; `LMinInt`: 9223372036854775808, a number only after a
 -- minus; `LReal`, `LRaw`: as written.
@@ -228,6 +232,7 @@ fn :: kids SExpr => [SExpr]
         | SWith base fields => [base] :: (field values fields [])
         | SQuota ss b => (setting values ss []) :: [b]
         | SRange a _ b => [a, b]
+        | SArg _ x => [x]
         | SWrittenType sh => size exprs (shape_sizes sh)
         | SFilled sh v => (size exprs (shape_sizes sh)) :: [v]
         | SAgent _ items _ => items
@@ -280,6 +285,7 @@ fn :: map kind SKind (SExpr => SExpr) => SKind
         | SWith base fields => SWith (f base) (map fields fields f [])
         | SQuota ss b => SQuota (map settings ss f []) (f b)
         | SRange a mk b => SRange (f a) mk (f b)
+        | SArg w x => SArg w (f x)
         | SWrittenType sh => SWrittenType (sh with shape_sizes = map sizes (shape_sizes sh) f)
         | SFilled sh v => SFilled (sh with shape_sizes = map sizes (shape_sizes sh) f) (f v)
         | SAgent k items opts => SAgent k (map all items f []) opts

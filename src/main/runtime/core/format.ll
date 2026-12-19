@@ -22,15 +22,15 @@ declare i64 @rg_w1(i64)
 declare i64 @rg_w2(i64)
 declare i64 @rg_vdata(i64)
 declare i64 @rg_vlen(i64)
-declare i64 @rg_vec_item(i64, i64)
+declare i64 @rg_parts_n(i64)
+declare i64 @rg_part(i64, i64)
+declare i64 @rg_ctor_name(i64)
 declare i64 @rg_str_data(i64)
-declare i64 @rg_str_len(i64)
+declare i64 @rg_slen(i64)
 declare i64 @rg_list_at(i64, i64)
-declare i64 @rg_list_len(i64)
-declare i64 @rg_vec(i64, i64, i64)
-declare i64 @rg_obj(i64, i64, i64)
+declare i64 @rg_llen(i64)
 declare void @rg_live_add(i64)
-declare i64 @__rg_rt_drop_val(i64)
+declare i64 @rg_drop(i64)
 declare i64 @__rg_pal_write(i64, i64, i64)
 
 ; ── Byte buffers ─────────────────────────────────────────────
@@ -328,6 +328,7 @@ declare double @llvm.fabs.f64(double)
 
 ; ── Values ───────────────────────────────────────────────────
 
+@rg_s_fn = private constant [10 x i8] c"<function>"
 @rg_s_true = private constant [4 x i8] c"True"
 @rg_s_false = private constant [5 x i8] c"False"
 @rg_s_unit = private constant [2 x i8] c"()"
@@ -377,7 +378,11 @@ heap:
                                 i64 2, label %list
                                 i64 3, label %tuple
                                 i64 4, label %adt
-                                i64 5, label %tensor ]
+                                i64 5, label %tensor
+                                i64 6, label %fn ]
+fn:
+  call void @rg_buf_lit(i64 %b, ptr @rg_s_fn, i64 10)
+  ret void
 tensor:
   call void @rg_buf_tensor(i64 %b, i64 %v)
   ret void
@@ -395,12 +400,12 @@ boxed:
   ret void
 str:
   %sd = call i64 @rg_str_data(i64 %v)
-  %sl = call i64 @rg_str_len(i64 %v)
+  %sl = call i64 @rg_slen(i64 %v)
   call void @rg_buf_bytes(i64 %b, i64 %sd, i64 %sl)
   ret void
 list:
   call void @rg_buf_byte(i64 %b, i64 91)
-  %ln = call i64 @rg_list_len(i64 %v)
+  %ln = call i64 @rg_llen(i64 %v)
   br label %lloop
 lloop:
   %i = phi i64 [ 0, %list ], [ %i1, %lbody ]
@@ -423,12 +428,11 @@ lend:
   ret void
 tuple:
   call void @rg_buf_byte(i64 %b, i64 40)
-  %th = call i64 @rg_w1(i64 %v)
-  %tn = call i64 @rg_vlen(i64 %th)
+  %tn = call i64 @rg_parts_n(i64 %v)
   br label %tloop
 tloop:
   %j = phi i64 [ 0, %tuple ], [ %j1, %tbody ]
-  %tmore = icmp slt i64 %j, %tn
+  %tmore = icmp ult i64 %j, %tn
   br i1 %tmore, label %tsep, label %tend
 tsep:
   %tfirst = icmp eq i64 %j, 0
@@ -437,7 +441,7 @@ tcomma:
   call void @rg_buf_lit(i64 %b, ptr @rg_s_sep, i64 2)
   br label %tbody
 tbody:
-  %te = call i64 @rg_vec_item(i64 %th, i64 %j)
+  %te = call i64 @rg_part(i64 %v, i64 %j)
   call void @rg_buf_value(i64 %b, i64 %te)
   %j1 = add i64 %j, 1
   br label %tloop
@@ -445,12 +449,11 @@ tend:
   call void @rg_buf_byte(i64 %b, i64 41)
   ret void
 adt:
-  %nh = call i64 @rg_w1(i64 %v)
-  %nd = call i64 @rg_vdata(i64 %nh)
-  %nl = call i64 @rg_vlen(i64 %nh)
-  %fh = call i64 @rg_w2(i64 %v)
-  %fn = call i64 @rg_vlen(i64 %fh)
-  %bare = icmp eq i64 %fn, 0
+  %nt = call i64 @rg_ctor_name(i64 %v)
+  %nd = call i64 @rg_str_data(i64 %nt)
+  %nl = call i64 @rg_slen(i64 %nt)
+  %fnn = call i64 @rg_parts_n(i64 %v)
+  %bare = icmp eq i64 %fnn, 0
   br i1 %bare, label %name, label %open
 name:
   call void @rg_buf_bytes(i64 %b, i64 %nd, i64 %nl)
@@ -461,11 +464,11 @@ open:
   br label %floop
 floop:
   %k = phi i64 [ 0, %open ], [ %k1, %fbody ]
-  %fmore = icmp slt i64 %k, %fn
+  %fmore = icmp ult i64 %k, %fnn
   br i1 %fmore, label %fbody, label %fend
 fbody:
   call void @rg_buf_byte(i64 %b, i64 32)
-  %fe = call i64 @rg_vec_item(i64 %fh, i64 %k)
+  %fe = call i64 @rg_part(i64 %v, i64 %k)
   call void @rg_buf_value(i64 %b, i64 %fe)
   %k1 = add i64 %k, 1
   br label %floop
@@ -484,77 +487,39 @@ define i64 @rg_value_str(i64 %v) {
   ret i64 %s
 }
 
-; ── Entries ──────────────────────────────────────────────────
+; ── Lines of text ────────────────────────────────────────────
 
-; out (value): write its text and a newline; the value is dropped.
-define i64 @__rg_rt_out(i64 %v) {
-  %buf = alloca [3 x i64], align 8
-  %b = ptrtoint ptr %buf to i64
-  call void @rg_buf_init(i64 %b, i64 64)
-  call void @rg_buf_value(i64 %b, i64 %v)
-  call void @rg_buf_byte(i64 %b, i64 10)
-  call void @rg_buf_write(i64 %b, i64 1)
-  %d = call i64 @__rg_rt_drop_val(i64 %v)
-  ret i64 0
-}
-
-; echo (slots, n): write the texts of the n slot values, separated by spaces,
-; and a newline. The values are taken (slots cleared and dropped).
-define i64 @__rg_rt_echo(i64 %slots, i64 %n) {
+; The texts of the parts of tuple t joined, with the byte sep between two (sep < 0: nothing),
+; then the byte last (last < 0: nothing), into the buffer b. The tuple is left alone.
+define void @rg_buf_parts(i64 %b, i64 %t, i64 %sep, i64 %last) {
 entry:
-  %buf = alloca [3 x i64], align 8
-  %b = ptrtoint ptr %buf to i64
-  call void @rg_buf_init(i64 %b, i64 64)
+  %n = call i64 @rg_parts_n(i64 %t)
+  %hassep = icmp sge i64 %sep, 0
   br label %loop
 loop:
   %i = phi i64 [ 0, %entry ], [ %i1, %body ]
-  %more = icmp slt i64 %i, %n
-  br i1 %more, label %sep, label %done
-sep:
-  %first = icmp eq i64 %i, 0
-  br i1 %first, label %body, label %space
+  %more = icmp ult i64 %i, %n
+  br i1 %more, label %between, label %done
+between:
+  %notfirst = icmp ne i64 %i, 0
+  %put = and i1 %notfirst, %hassep
+  br i1 %put, label %space, label %body
 space:
-  call void @rg_buf_byte(i64 %b, i64 32)
+  call void @rg_buf_byte(i64 %b, i64 %sep)
   br label %body
 body:
-  %off = shl i64 %i, 3
-  %sa = add i64 %slots, %off
-  %v = call i64 @rg_ld(i64 %sa)
+  %v = call i64 @rg_part(i64 %t, i64 %i)
   call void @rg_buf_value(i64 %b, i64 %v)
-  call void @rg_st(i64 %sa, i64 0)
-  %d = call i64 @__rg_rt_drop_val(i64 %v)
   %i1 = add i64 %i, 1
   br label %loop
 done:
-  call void @rg_buf_byte(i64 %b, i64 10)
-  call void @rg_buf_write(i64 %b, i64 1)
-  ret i64 0
-}
-
-; str_interp (slots, n): the texts of the n slot values joined into a new
-; String. The values are taken.
-define i64 @__rg_rt_str_interp(i64 %slots, i64 %n) {
-entry:
-  %buf = alloca [3 x i64], align 8
-  %b = ptrtoint ptr %buf to i64
-  call void @rg_buf_init(i64 %b, i64 64)
-  br label %loop
-loop:
-  %i = phi i64 [ 0, %entry ], [ %i1, %body ]
-  %more = icmp slt i64 %i, %n
-  br i1 %more, label %body, label %done
-body:
-  %off = shl i64 %i, 3
-  %sa = add i64 %slots, %off
-  %v = call i64 @rg_ld(i64 %sa)
-  call void @rg_buf_value(i64 %b, i64 %v)
-  call void @rg_st(i64 %sa, i64 0)
-  %d = call i64 @__rg_rt_drop_val(i64 %v)
-  %i1 = add i64 %i, 1
-  br label %loop
-done:
-  %s = call i64 @rg_buf_str(i64 %b)
-  ret i64 %s
+  %haslast = icmp sge i64 %last, 0
+  br i1 %haslast, label %end, label %out
+end:
+  call void @rg_buf_byte(i64 %b, i64 %last)
+  br label %out
+out:
+  ret void
 }
 
 ; A numeric tensor: Tensor(shape=[d1, d2], data=[w1, w2, ...]), the words as
@@ -572,7 +537,7 @@ entry:
 packed:
   %w = call i64 @rg_u8_to_words(i64 %v)
   call void @rg_buf_tensor_words(i64 %b, i64 %w, i1 false)
-  %dw = call i64 @__rg_rt_drop_val(i64 %w)
+  %dw = call i64 @rg_drop(i64 %w)
   ret void
 words:
   %isr = icmp eq i64 %k, 2

@@ -14,23 +14,35 @@
 --   - A walk gives the keys in their order: the same for the same keys, whatever the order
 --     they were put in.
 --
--- A level tree asks nothing of the order but that it is an order, so it takes the plain one of
--- the key.
+-- A level tree asks nothing of the order but that it is an order: it is given the order of its
+-- keys (below).
 
 module :: keymap
 
 
 type KeyMap K V = MapEmpty | MapNode Int K V (KeyMap K V) (KeyMap K V)
 
+-- The searches and the additions read the order of the keys, and a variable of a signature is fixed
+-- in its own body (ADR-0029 point 1): `<` has a row for `Int` and one for `String`, none for `K`.
+-- So each is written once, over the order it is given (`ordered …`), and named once for each kind
+-- of key: `key map …` for a table by number, `text map …` for a table by text (03 §1). The order is
+-- a known function, so the optimiser copies the descent for it (06, `specialise`) and the call of
+-- the order becomes the comparison itself.
+fn :: number before Int Int => Bool
+      number before a b =  a < b
+
+fn :: text before String String => Bool
+      text before a b =  a < b
+
 -- The value of the key, or `Nothing` when the map does not have it: the one search of the map.
 -- It asks for no value for a missing key: what a missing key means is said where it is asked
 -- (01 rule 5).
-fn :: key map find (KeyMap K V) K => Maybe V
-      key map find MapEmpty _ =  Nothing
-      key map find (MapNode _ k v l r) s =
+fn :: ordered find (K K => Bool) (KeyMap K V) K => Maybe V
+      ordered find _ MapEmpty _ =  Nothing
+      ordered find before (MapNode _ k v l r) s =
         | s == k => Some v
-        | s < k => key map find l s
-        | otherwise => key map find r s
+        | before s k => ordered find before l s
+        | otherwise => ordered find before r s
 
 -- The value of the key, or `none` when the map does not have it. Only the stages written before
 -- 08 use it: each such call is counted by the ratchet "a value for a missing key" and goes when its
@@ -38,41 +50,108 @@ fn :: key map find (KeyMap K V) K => Maybe V
 -- `has` and `get` walk the tree themselves and build no `Maybe`: written over `find`, the compiler
 -- built itself 3.5% slower (FR-COMP-047 point 11), because it still builds a value that is only
 -- taken apart (point 5). With point 5 they become `find` and the descent is written once.
-fn :: key map get (KeyMap K V) K V => V
-      key map get MapEmpty _ none =  none
-      key map get (MapNode _ k v l r) s none =
+fn :: ordered get (K K => Bool) (KeyMap K V) K V => V
+      ordered get _ MapEmpty _ none =  none
+      ordered get before (MapNode _ k v l r) s none =
         | s == k => v
-        | s < k => key map get l s none
-        | otherwise => key map get r s none
+        | before s k => ordered get before l s none
+        | otherwise => ordered get before r s none
 
 -- The entry with the greatest key that is not above `s`, or `Nothing` when every key is above it:
 -- in a map of the starts of ranges, the range that holds `s`. One descent, as `find`.
-fn :: key map at most (KeyMap K V) K => Maybe (K, V)
-      key map at most MapEmpty _ =  Nothing
-      key map at most (MapNode _ k v l r) s =
+fn :: ordered at most (K K => Bool) (KeyMap K V) K => Maybe (K, V)
+      ordered at most _ MapEmpty _ =  Nothing
+      ordered at most before (MapNode _ k v l r) s =
         | s == k => Some (k, v)
-        | s < k => key map at most l s
-        | otherwise => key map below or (key map at most r s) k v
+        | before s k => ordered at most before l s
+        | otherwise => key map below or (ordered at most before r s) k v
 
 -- The entry found on the right of a node, or the node itself when none is.
 fn :: key map below or (Maybe (K, V)) K V => Maybe (K, V)
       key map below or (Some found) _ _ =  Some found
       key map below or Nothing k v =  Some (k, v)
 
+fn :: ordered has (K K => Bool) (KeyMap K V) K => Bool
+      ordered has _ MapEmpty _ =  False
+      ordered has before (MapNode _ k _ l r) s =
+        | s == k => True
+        | before s k => ordered has before l s
+        | otherwise => ordered has before r s
+
+-- `with` gives the key the new value.
+fn :: ordered with (K K => Bool) (KeyMap K V) K V => KeyMap K V
+      ordered with _ MapEmpty k v =  MapNode 1 k v MapEmpty MapEmpty
+      ordered with before (MapNode ht nk nv l r) k v =
+        | k == nk => MapNode ht nk v l r
+        | before k nk => key map level nk nv (ordered with before l k v) r
+        | otherwise => key map level nk nv l (ordered with before r k v)
+
+-- `first` keeps the value a key already has. Such a key costs a search and nothing else: the map
+-- is given back as it is, with no new node. (The set of the words of a function gets the same
+-- word many times.)
+fn :: ordered first (K K => Bool) (KeyMap K V) K V => KeyMap K V
+      ordered first before t k v =
+        | ordered has before t k => t
+        | otherwise => ordered with before t k v
+
+-- `grouped` puts a value first in the group of its key; a key with no group starts one. A missing
+-- key is no made-up value (01 §9): the group is found or begun.
+fn :: ordered grouped (K K => Bool) (KeyMap K [V]) K V => KeyMap K [V]
+      ordered grouped before t k v =  (ordered find before t k) ->
+        | Some vs => ordered with before t k ([v] :: vs)
+        | Nothing => ordered with before t k [v]
+
+-- ── A table by number ───────────────────────────────────────────────
+
+fn :: key map find (KeyMap Int V) Int => Maybe V
+      key map find m k =  ordered find (number before) m k
+
+fn :: key map get (KeyMap Int V) Int V => V
+      key map get m k none =  ordered get (number before) m k none
+
+fn :: key map at most (KeyMap Int V) Int => Maybe (Int, V)
+      key map at most m k =  ordered at most (number before) m k
+
+fn :: key map has (KeyMap Int V) Int => Bool
+      key map has m k =  ordered has (number before) m k
+
+fn :: key map put (KeyMap Int V) Int V => KeyMap Int V
+      key map put m k v =  ordered with (number before) m k v
+
+fn :: key map put first (KeyMap Int V) Int V => KeyMap Int V
+      key map put first m k v =  ordered first (number before) m k v
+
+fn :: key map grouped (KeyMap Int [V]) Int V => KeyMap Int [V]
+      key map grouped m k v =  ordered grouped (number before) m k v
+
+-- ── A table by text ─────────────────────────────────────────────────
+
+fn :: text map find (KeyMap String V) String => Maybe V
+      text map find m k =  ordered find (text before) m k
+
+fn :: text map get (KeyMap String V) String V => V
+      text map get m k none =  ordered get (text before) m k none
+
+fn :: text map at most (KeyMap String V) String => Maybe (String, V)
+      text map at most m k =  ordered at most (text before) m k
+
+fn :: text map has (KeyMap String V) String => Bool
+      text map has m k =  ordered has (text before) m k
+
+fn :: text map put (KeyMap String V) String V => KeyMap String V
+      text map put m k v =  ordered with (text before) m k v
+
+fn :: text map put first (KeyMap String V) String V => KeyMap String V
+      text map put first m k v =  ordered first (text before) m k v
+
+fn :: text map grouped (KeyMap String [V]) String V => KeyMap String [V]
+      text map grouped m k v =  ordered grouped (text before) m k v
+
 fn :: key map size (KeyMap K V) Int => Int
       key map size MapEmpty n =  n
       key map size (MapNode _ _ _ l r) n =  key map size r (key map size l (n + 1))
 
 --                                           height key value left right
-
--- ── Reading ─────────────────────────────────────────────────────────
-
-fn :: key map has (KeyMap K V) K => Bool
-      key map has MapEmpty _ =  False
-      key map has (MapNode _ k _ l r) s =
-        | s == k => True
-        | s < k => key map has l s
-        | otherwise => key map has r s
 
 -- ── Keeping the tree level ──────────────────────────────────────────
 
@@ -94,19 +173,21 @@ fn :: key map node K V (KeyMap K V) (KeyMap K V) => KeyMap K V
 fn :: key map turn right K V (KeyMap K V) (KeyMap K V) => KeyMap K V
       key map turn right k v (MapNode _ lk lv ll lr) r =  lr ->
         | MapNode mt mk mv ml mr and mt > (key map height ll) => key map node mk mv (key map node lk lv ll ml) (key map node k v mr r)
-        | otherwise => key map node lk lv ll (key map node k v lr r)
+        | MapEmpty => key map node lk lv ll (key map node k v lr r)
+        | MapNode _ _ _ _ _ => key map node lk lv ll (key map node k v lr r)
       key map turn right k v l r =  key map node k v l r
 
 fn :: key map turn left K V (KeyMap K V) (KeyMap K V) => KeyMap K V
       key map turn left k v l (MapNode _ rk rv rl rr) =  rl ->
         | MapNode mt mk mv ml mr and mt > (key map height rr) => key map node mk mv (key map node k v l ml) (key map node rk rv mr rr)
-        | otherwise => key map node rk rv (key map node k v l rl) rr
+        | MapEmpty => key map node rk rv (key map node k v l rl) rr
+        | MapNode _ _ _ _ _ => key map node rk rv (key map node k v l rl) rr
       key map turn left k v l r =  key map node k v l r
 
 fn :: key map level by Int K V (KeyMap K V) (KeyMap K V) => KeyMap K V
       key map level by d k v l r =
         | d > 1 => key map turn right k v l r
-        | d < 0 - 1 => key map turn left k v l r
+        | d < (-1) => key map turn left k v l r
         | otherwise => key map node k v l r
 
 -- A node over two sides of which one grew by one: when it is now two higher than the other,
@@ -115,29 +196,6 @@ fn :: key map level K V (KeyMap K V) (KeyMap K V) => KeyMap K V
       key map level k v l r =  key map level by ((key map height l) - (key map height r)) k v l r
 
 -- ── Writing ─────────────────────────────────────────────────────────
-
--- `put` gives the key the new value.
-fn :: key map put (KeyMap K V) K V => KeyMap K V
-      key map put MapEmpty k v =  MapNode 1 k v MapEmpty MapEmpty
-      key map put (MapNode ht nk nv l r) k v =
-        | k == nk => MapNode ht nk v l r
-        | k < nk => key map level nk nv (key map put l k v) r
-        | otherwise => key map level nk nv l (key map put r k v)
-
--- `put first` keeps the value a key already has. Such a key costs a search and nothing
--- else: the map is given back as it is, with no new node. (The set of the words of a
--- function gets the same word many times.)
-fn :: key map put first (KeyMap K V) K V => KeyMap K V
-      key map put first t k v =
-        | key map has t k => t
-        | otherwise => key map put t k v
-
--- `grouped` puts a value first in the group of its key; a key with no group starts one. A missing
--- key is no made-up value (01 §9): the group is found or begun.
-fn :: key map grouped (KeyMap K [V]) K V => KeyMap K [V]
-      key map grouped t k v =  (key map find t k) ->
-        | Some vs => key map put t k ([v] :: vs)
-        | Nothing => key map put t k [v]
 
 -- The items of a list by their place from 0: a run read by its places reads each in log n.
 fn :: key map of places [V] => KeyMap Int V

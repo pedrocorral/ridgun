@@ -1,0 +1,23 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: `type HttpConfig = http.Config` names the type and its constructor: `HttpConfig h p` makes a `http.Config`, which the functions of `http` read
+-- source: FR-COMP-012 point 2 and AC-2
+-- expect-output:
+--   8080
+--   0.0.0.0
+
+module :: http
+
+type Config = host: String, port: Int
+
+module :: main
+
+import http
+
+type HttpConfig = http.Config
+
+fn :: main => ()
+      main =
+        h = HttpConfig "0.0.0.0" 8080
+        echo (http.port h)
+        echo (http.host h)

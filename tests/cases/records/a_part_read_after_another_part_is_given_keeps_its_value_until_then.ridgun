@@ -1,0 +1,36 @@
+-- @tests TS-COMP-011
+-- aspect: result, neighbours, memory
+-- case: a record whose list field goes to an operation that grows it, and whose text field is read only after that operation by a function value: the record is not given up before the operation, since giving it up would let the text go before it is read; the text and the grown list are both right, at each of 1 000 steps. Neighbour: the same record whose text is read before the operation gives both parts up there (the list grows in place)
+-- source: docs/compiler/FINDINGS.md E395; ASSUMPTIONS A172
+-- expect-output:
+--   1000 name 999
+--   1000 name 999
+-- max-rss-mb: 64
+
+type Named = nm_items: [Int], nm_name: String
+
+fn :: grown after Named Int (String => String) => Named
+      grown after w x shown =  Named ((nm_items w) :: [x]) (shown (nm_name w))
+
+fn :: grown before Named Int (String => String) => Named
+      grown before w x shown =
+        t = shown (nm_name w)
+        Named ((nm_items w) :: [x]) t
+
+fn :: upto Int [Int] => [Int]
+      upto n acc =
+        | n <= 0 => acc
+        | otherwise => upto (n - 1) ([n - 1] :: acc)
+
+fn :: last or [Int] Int => Int
+      last or [] d =  d
+      last or (x:[]) _ =  x
+      last or (_:rest) d =  last or rest d
+
+fn :: main => ()
+      main =
+        same = (s => s + "")
+        a = (upto 1000 []) fold (acc x => grown after acc x same) (Named [] "name")
+        b = (upto 1000 []) fold (acc x => grown before acc x same) (Named [] "name")
+        echo "{list len (nm_items a)} {nm_name a} {last or (nm_items a) 0}"
+        echo "{list len (nm_items b)} {nm_name b} {last or (nm_items b) 0}"

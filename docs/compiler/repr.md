@@ -9,51 +9,75 @@ Every value is a 64-bit word: an Int n is 2n + 1, a Bool 2 or 6, Unit 0, any oth
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `word bit` | 19 | 2^k. | |
-| `int tag bit` | 23 | 0: the bit an Int sets in its word. | |
-| `int tag mask` | 26 | 1. | |
-| `int word` | 29 | The word of the Int n: 2n + 1. | |
-| `int not mask` | 33 | -2: every bit but the tag; the complement of an Int (`not`) is its word xor this mask, and keeps the tag. | |
-| `false word` | 36 | 2: the word of False. | |
-| `bool bit` | 39 | 2: the bit that tells True from False. | |
-| `bool mask` | 42 | 4 (2^`bool bit`). | |
-| `true word` | 45 | 6: `false word` + `bool mask`. | |
-| `bool word` | 48 | The word of a Bool. | |
-| `unit word` | 52 | 0: Unit, and a slot that holds nothing. | |
-| `heap pointer bits` | 55 | 3: the low bits that are clear in the address of a heap object. | |
-| `heap pointer mask` | 58 | 7. | |
-| `number heap tag` | 63 | 0: a Real, or an Int too large for a tagged word. | |
-| `text heap tag` | 66 | 1. | |
-| `list heap tag` | 69 | 2: a List (a GenTensor). | |
-| `tensor heap tag` | 72 | 5: a numeric tensor. | |
-| `heap tag of prim` | 75 | The heap tag of a primitive type on the heap (Text, Real, Tensor); -1 for another. | |
+| `word bit` | 16 | 2^k. |  |
+| `int tag bit` | 20 | 0: the bit an Int sets in its word. |  |
+| `int tag mask` | 23 | 1. |  |
+| `int word` | 26 | The word of the Int n: 2n + 1. |  |
+| `int not mask` | 30 | -2: every bit but the tag; the complement of an Int (`not`) is its word xor this mask, and keeps the tag. |  |
+| `false word` | 33 | 2: the word of False. |  |
+| `bool bit` | 36 | 2: the bit that tells True from False. |  |
+| `bool mask` | 39 | 4 (2^`bool bit`). |  |
+| `true word` | 42 | 6: `false word` + `bool mask`. |  |
+| `bool word` | 45 | The word of a Bool. |  |
+| `unit word` | 49 | 0: Unit, and a slot that holds nothing. |  |
+| `heap pointer mask` | 53 | The low bits of a word that are clear when, and only when, it is a block or unit. |
+| `number heap tag` | 58 | 0: a Real, or an Int too large for a tagged word. |  |
+| `text heap tag` | 61 | 1. |  |
+| `list heap tag` | 64 | 2: a List (a GenTensor). |  |
+| `tensor heap tag` | 67 | 5: a numeric tensor. |  |
+| `tuple heap tag` | 89 | — |
+| `parts shift` | 98 | — |
+| `kind mask` | 102 | The bits of a header below its parts: the kind of the block. |
+| `ctor words` | 139 | The words of a block of each kind with n parts, and the offset of part k. |
+| `tuple words` | 148 | — |
+| `closure words` | 154 | — |
+| `text length offset` | 163 | — |
 
 ## The codes the runtime routines read (ADR-0032 rule 3)
 Since 1.1.31 a native instruction means one operation. Up to 1.1.30 several operations were one instruction chosen by a negative or large argument (`NMatchAdt _ _ _ -3`, `NAdtField _ -10`, `NIndex _ _ -1`, `NHadamard 1000+k`, `NCallBuiltin 10000+id`, `NLoadAdt0 -2 0`), and every back end decoded the numbers again. Now each is its own instruction: `NIsPrim slot kind`, `NWord1Len`, `NWord2Len`, `NTensorDim slot k`, `NIndexBorrowed base idx k`, `NTryCpuOp unit slot count`, `NFused kinds slot off len`, `NCallRuntime id slot count`, `NSysOs`, `NSysArch`; `NGtConv` takes a kind (`RGtConv`) and `NEinsumReal` is `NTryEinsumReal` (a try: 0 when the native contraction does not apply). Where a routine of a runtime takes several operations under one entry, the code it reads for each is written here, once. Types declared here: `RPrimType = PrimInt | PrimBool | PrimText | PrimReal | PrimTensor`, `RGtConv = GtListCopy | GtListTensor | GtTensorInts | GtTensorReals | GtShapeTensor | GtRepeat`. Not chosen: decoding the old codes in one function that every back end calls; the instruction would still mean several operations, and a new back end would decode them again.
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `prim match code` | 81 | The code of a primitive type for the match entry of the runtimes: -1 Int, -2 Bool, -3 String, -4 Real, -5 Tensor. | |
-| `prim type of tag` | 90 | The primitive type of a number of `prim type tag id` (compiler.ridgun). | |
-| `word1 len code` | 99 | -1: the length of the block word 1 points to (a text's length, a tensor's rank). | |
-| `word2 len code` | 102 | -2: the length of the block word 2 points to (a list's length). | |
-| `tensor dim code` | 105 | `-10 - k`: dimension k. | |
-| `borrowed index code` | 109 | `-k`: a read of a tensor with k indices that leaves the tensor in its slot. | |
-| `fused op code` | 114 | `1000 + kinds`: a fused program with the element kinds of its tensors (src/main/runtime/core/fuse.ll). | |
-| `cpu op code` | 117 | `-1 - unit`: a processor operation (FR-COMP-034). | |
 
 ## Blocks (ASSUMPTIONS A139, 2026-12-18)
 How the blocks of the new line lie (07, `repr`): stage 9 (`back/lir/layout`) writes them and the runtime of step 5 reads them, from these functions alone. A block has its count of holders in the word before it (`count offset`) and its header first: the low byte its kind (`tuple heap tag` 3, `ctor heap tag` 4, `closure heap tag` 6, and the kinds above), bits 8 to 31 its parts (`parts shift`), bits 32 to 63 the place of its constructor among those of its type, or the parameters a function value still waits for (`alternative shift`); `header word` writes it. A value of a constructor holds the address of the text of its name, then its parts; a tuple its parts; a function value the address of the second entry of its function (16 R8), then what it took. A block of the pool has `immortal bit` in its count. Why: one word and one shift tell a choice the constructor; the name is there for the text of a value; the arity is there for the runtime. Not chosen: a table of constructors read at run time (one more load at every choice), the arity in the code of a function value (the runtime could not read it).
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `word bytes` | 132 | The bytes of a word. | |
-| `count offset` | 135 | Where the count of a block is: the word before it. | |
-| `tuple heap tag`, `ctor heap tag`, `closure heap tag` | 138 | The kinds of the blocks of a tuple, a value of a constructor, a function value. | |
-| `parts shift`, `alternative shift` | 147 | Where the parts and the place (or the parameters waited for) start in a header. | |
-| `header word` | 153 | The header of a block of a kind, its parts and its place. | |
-| `immortal bit` | 156 | The bit of the count of a block that is never let go. | |
-| `ctor words`, `ctor name offset`, `ctor part offset` | 160 | The words of a value of a constructor with n parts, the offset of its name, of part k. | |
-| `tuple words`, `tuple part offset` | 169 | The words of a tuple, the offset of part k. | |
-| `closure words`, `closure code offset`, `closure part offset` | 175 | The words of a function value, the offset of its code, of what it took. | |
-| `text length offset`, `list vector offset`, `list start offset`, `vector items offset`, `vector length offset` | 184 | The words of a text, a list and its vector that layout reads. | |
+| `word bytes` | 83 | The bytes of a word. |  |
+| `count offset` | 86 | Where the count of a block is: the word before it. |  |
+| `tuple heap tag`, `ctor heap tag`, `closure heap tag` | 84 | The kinds of the blocks of a tuple, a value of a constructor, a function value. |  |
+| `ctor heap tag` | 92 | The tag of a block of a constructor, 4. | — |
+| `closure heap tag` | 95 | The tag of a block of a function value, 6. | — |
+| `parts shift`, `alternative shift` | 93 | Where the parts and the place (or the parameters waited for) start in a header. |  |
+| `alternative shift` | 105 | Where the number of the constructor starts in the header of its block: bit 32. | — |
+| `mutable shift` | 111 | The bit of the header of a value of a constructor set when its type is mutable (FR-COMP-037): the copy of a value in its mutable parts makes such a value again (`value_copied`). The number of parts is the bits from `parts shift` up to it. |
+| `copy tensors bit` | 118 | What the copy of a value copies (`value_copied`, src/main/runtime/core): each numeric tensor; every list (a tensor of other elements is one at run time); each value of a constructor of a mutable type. A block that holds a part copied is made again; any other part is shared (ADR-0041, FR-COMP-037). |
+| `copy lists bit` | 121 | — |
+| `copy mutable bit` | 124 | — |
+| `header word` | 127 | The header of a block of a kind, its parts and its place. |  |
+| `ctor header word` | 131 | The header of a value of a constructor of n parts at place alt, mutable or not. |
+| `immortal bit` | 135 | The bit of the count of a block that is never let go. |  |
+| `ctor words`, `ctor name offset`, `ctor part offset` | 106 | The words of a value of a constructor with n parts, the offset of its name, of part k. |  |
+| `ctor name offset` | 142 | The offset of the text of the name of a constructor in its block. | — |
+| `ctor part offset` | 145 | The offset of part k of a constructor in its block. | — |
+| `tuple words`, `tuple part offset` | 115 | The words of a tuple, the offset of part k. |  |
+| `tuple part offset` | 151 | The offset of part k of a tuple in its block. | — |
+| `closure words`, `closure code offset`, `closure part offset` | 121 | The words of a function value, the offset of its code, of what it took. |  |
+| `closure code offset` | 157 | The offset of the second entry of a function value in its block. | — |
+| `closure part offset` | 160 | The offset of value k a function value holds in its block. | — |
+| `text length offset`, `list vector offset`, `list start offset`, `vector items offset`, `vector length offset` | 130 | The words of a text, a list and its vector that layout reads. |  |
+| `real mark` | 168 | A number block: its first word says which number it holds, the second holds it (the bits of a `Real`, or an `Int` outside the 63 bits of a word), the third is 0. | — |
+| `boxed int mark` | 174 | The header of the block of an `Int` past 63 bits. | — |
+| `list vector offset` | 177 | The offset of the vector of a list in its block. | — |
+| `list start offset` | 180 | The offset of the first place of a list in its vector. | — |
+| `vector items offset` | 183 | The offset of the items of a vector in its block. | — |
+| `vector length offset` | 186 | The offset of the length of a vector in its block. | — |
+
+## The bits of a number block
+
+**Why.** Layout reads the bits of a Real in place to write a row of Reals in words (`real words`); the offset has one home here, with `real mark`.
+
+| Function or type | File | Line | What it does |
+|---|---|---|---|
+| `number bits offset` | repr.ridgun | 171 | — |

@@ -1,0 +1,23 @@
+-- @tests TS-COMP-011
+-- aspect: speed, memory, neighbours
+-- case: a record whose list field is set with `with` at each step of a fold, the other field kept as it was: 200 000 steps end in time and little memory. `with` reads the fields it keeps after the one it sets; stage 8 reads them first, so the record is let go before `::` takes its list and the list grows in place (the encoder grew its instructions this way). Neighbour: the field kept, read once at the end, is the one given at the start
+-- source: docs/compiler/FINDINGS.md E395
+-- expect-output:
+--   200000 seven
+-- max-ms: 1500
+-- max-rss-mb: 64
+
+type Picked = pk_items: [Int], pk_name: String
+
+fn :: picked Picked Int => Picked
+      picked acc x =  acc with pk_items = (pk_items acc) :: [x * 2]
+
+fn :: upto Int [Int] => [Int]
+      upto n acc =
+        | n <= 0 => acc
+        | otherwise => upto (n - 1) ([n] :: acc)
+
+fn :: main => ()
+      main =
+        p = (upto 200000 []) fold (acc x => picked acc x) (Picked [] "seven")
+        echo "{list len (pk_items p)} {pk_name p}"

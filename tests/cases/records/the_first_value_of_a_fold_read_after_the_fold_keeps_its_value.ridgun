@@ -1,0 +1,23 @@
+-- @tests TS-COMP-011
+-- aspect: result, errors
+-- case: the first value of a fold is taken by the fold; a first value read again after the fold, a fold over no items, and a fold whose function drops its value keep every value right: the start record still has its two items after the fold grew a copy of it
+-- source: docs/compiler/builtins.md, why fold takes its first value
+-- expect-output:
+--   2 5 0
+--   2
+--   7
+
+type Bag = bg_items: [Int], bg_n: Int
+
+fn :: put in Bag Int => Bag
+      put in b x =  b with bg_items = (bg_items b) :: [x]
+
+fn :: main => ()
+      main =
+        start = Bag [1, 2] 0
+        grown = [3, 4, 5] fold (acc x => put in acc x) start
+        echo "{list len (bg_items start)} {list len (bg_items grown)} {bg_n start}"
+        same = [] fold (acc x => put in acc x) start
+        echo "{list len (bg_items same)}"
+        last = [1, 2, 7] fold (acc x => Bag [x] (bg_n acc)) start
+        echo "{list len (bg_items last) * 7}"

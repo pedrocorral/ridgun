@@ -3,8 +3,9 @@
 ; System builtins (FR-VM-001, FR-VM-002, FR-COMP-007, FR-COMP-022): program
 ; arguments, environment, files, folders, clocks, sleep and `with timeout`
 ; deadlines. Every system operation goes through the PAL (ADR-0008), whose
-; errors are -errno with Linux numbers on every target. A builtin takes its
-; argument slots. Results observed on the Linux build where no document
+; errors are -errno with Linux numbers on every target. The helpers of the entries leave their
+; operands alone.
+; Results observed on the Linux build where no document
 ; states them: a missing file reads as "", `write file` gives (), a folder
 ; that cannot be listed gives [], `sys mkdir` gives 0 when the folder is
 ; already there and makes the missing parent folders, `sys deadline ms` gives 0 outside `with timeout`.
@@ -20,56 +21,48 @@ declare void @rg_stb(i64, i64)
 declare void @rg_copy(i64, i64, i64)
 declare i64 @rg_str_from(i64, i64)
 declare i64 @rg_str_data(i64)
-declare i64 @rg_str_len(i64)
+declare i64 @rg_slen(i64)
 declare i64 @rg_list_alloc(i64, i64)
 declare i64 @rg_list_at(i64, i64)
-declare i64 @rg_list_len(i64)
-declare i64 @rg_int(i64)
-declare i64 @rg_int_of(i64)
+declare i64 @rg_llen(i64)
 declare i64 @rg_box_int(i64)
 declare i64 @rg_bool(i1)
 declare i1 @rg_bytes_eq(i64, i64, i64)
-declare i64 @__rg_rt_make_tuple(i64, i64)
-declare i64 @__rg_rt_clone_slot(i64)
-declare i64 @__rg_rt_drop_val(i64)
-declare i64 @rg_arg(i64, i64)
+declare i64 @rg_tuple_from(i64, i64)
+declare i64 @rg_part(i64, i64)
+declare i64 @rg_clone(i64)
+declare i64 @rg_drop(i64)
 declare void @rg_buf_init(i64, i64)
-declare void @rg_buf_bytes(i64, i64, i64)
 declare i64 @rg_buf_reserve(i64, i64)
 declare i64 @rg_buf_str(i64)
-declare i64 @rg_builtin_agents(i64, i64, i64)
 
 declare i64 @__rg_pal_write(i64, i64, i64)
 declare i64 @__rg_pal_read(i64, i64, i64)
 declare i64 @__rg_pal_clock_ns(i64)
-declare void @__rg_pal_sleep_ns(i64)
 declare i64 @__rg_pal_args(i64, i64)
 declare i64 @__rg_pal_env(i64, i64)
 declare i64 @__rg_pal_open(i64, i64, i64, i64)
 declare i64 @__rg_pal_close(i64)
 declare i64 @__rg_pal_mkdir(i64, i64, i64)
-declare i64 @__rg_pal_rmdir(i64, i64)
-declare i64 @__rg_pal_unlink(i64, i64)
-declare i64 @__rg_pal_rename(i64, i64, i64, i64)
 declare i64 @__rg_pal_stat(i64, i64, i64)
 declare i64 @__rg_pal_readlink(i64, i64, i64, i64)
 declare i64 @__rg_pal_list_dir(i64, i64, i64, i64)
 declare i64 @__rg_pal_getcwd(i64, i64)
-declare i64 @__rg_pal_chdir(i64, i64)
 
 ; ── Small helpers ────────────────────────────────────────────
-
-; Take a String argument; gives the String (the caller drops it).
-define internal i64 @rg_sarg(i64 %slots, i64 %i) {
-  %s = call i64 @rg_arg(i64 %slots, i64 %i)
-  ret i64 %s
-}
 
 ; A tuple of the n values at vals (taken).
 define internal i64 @rg_tuple_of(ptr %vals, i64 %n) {
   %a = ptrtoint ptr %vals to i64
-  %t = call i64 @__rg_rt_make_tuple(i64 %a, i64 %n)
+  %t = call i64 @rg_tuple_from(i64 %a, i64 %n)
   ret i64 %t
+}
+
+; Part i of tuple t with a holder of its own.
+define internal i64 @rg_tuple_get_own(i64 %t, i64 %i) {
+  %v = call i64 @rg_part(i64 %t, i64 %i)
+  %c = call i64 @rg_clone(i64 %v)
+  ret i64 %c
 }
 
 ; The empty String.
@@ -166,7 +159,7 @@ entry:
 
 ; ── Arguments, environment, working directory ────────────────
 
-define internal i64 @rg_cli_args() {
+define i64 @rg_args_list() {
   %n = alloca i64, align 8
   %b = call i64 @rg_pal_bytes(i64 0, ptr %n)
   %len = load i64, ptr %n, align 8
@@ -175,7 +168,7 @@ define internal i64 @rg_cli_args() {
   ret i64 %xs
 }
 
-define internal i64 @rg_getcwd() {
+define i64 @rg_cwd_text() {
   %n = alloca i64, align 8
   %b = call i64 @rg_pal_bytes(i64 2, ptr %n)
   %len = load i64, ptr %n, align 8
@@ -192,12 +185,12 @@ define internal i64 @rg_getcwd() {
 define internal i64 @rg_env_lookup(i64 %k) {
 entry:
   %kd = call i64 @rg_str_data(i64 %k)
-  %kl = call i64 @rg_str_len(i64 %k)
+  %kl = call i64 @rg_slen(i64 %k)
   %set = load i64, ptr @rg_env_set, align 8
   %has = icmp ne i64 %set, 0
   br i1 %has, label %own, label %host
 own:
-  %n = call i64 @rg_list_len(i64 %set)
+  %n = call i64 @rg_llen(i64 %set)
   br label %oloop
 oloop:
   %i = phi i64 [ %n, %own ], [ %i1, %onext ]
@@ -207,12 +200,12 @@ obody:
   %i1 = sub i64 %i, 1
   %ea = call i64 @rg_list_at(i64 %set, i64 %i1)
   %t = call i64 @rg_ld(i64 %ea)
-  %kv = call i64 @__rg_rt_tuple_get(i64 %t, i64 0)
+  %kv = call i64 @rg_tuple_get_own(i64 %t, i64 0)
   %ok = call i1 @rg_str_is(i64 %kv, i64 %kd, i64 %kl)
-  %dk = call i64 @__rg_rt_drop_val(i64 %kv)
+  %dk = call i64 @rg_drop(i64 %kv)
   br i1 %ok, label %ohit, label %onext
 ohit:
-  %v = call i64 @__rg_rt_tuple_get(i64 %t, i64 1)
+  %v = call i64 @rg_tuple_get_own(i64 %t, i64 1)
   ret i64 %v
 onext:
   br label %oloop
@@ -253,7 +246,6 @@ hnone:
   ret i64 0
 }
 
-declare i64 @__rg_rt_tuple_get(i64, i64)
 
 ; 1 when the String s holds the n bytes at d.
 define internal i1 @rg_str_is(i64 %s, i64 %d, i64 %n) {
@@ -261,7 +253,7 @@ entry:
   %isstr = call i1 @rg_has_tag(i64 %s, i64 1)
   br i1 %isstr, label %len, label %no
 len:
-  %l = call i64 @rg_str_len(i64 %s)
+  %l = call i64 @rg_slen(i64 %s)
   %le = icmp eq i64 %l, %n
   br i1 %le, label %cmp, label %no
 cmp:
@@ -272,7 +264,7 @@ no:
   ret i1 false
 }
 
-define internal i64 @rg_getenv(i64 %k) {
+define i64 @rg_env_text(i64 %k) {
 entry:
   %v = call i64 @rg_env_lookup(i64 %k)
   %none = icmp eq i64 %v, 0
@@ -286,20 +278,20 @@ done:
 
 ; hasenv (key): True when the variable is set, also when its value is empty (`TZ=""`);
 ; `sys getenv` gives "" for an empty and for an unset variable alike (1.1.14).
-define internal i64 @rg_hasenv(i64 %k) {
+define i64 @rg_env_has(i64 %k) {
 entry:
   %v = call i64 @rg_env_lookup(i64 %k)
   %none = icmp eq i64 %v, 0
   br i1 %none, label %no, label %yes
 yes:
-  %d = call i64 @__rg_rt_drop_val(i64 %v)
+  %d = call i64 @rg_drop(i64 %v)
   ret i64 6
 no:
   ret i64 2
 }
 
 ; setenv (key, value): both taken; gives 0.
-define internal i64 @rg_setenv(i64 %k, i64 %v) {
+define i64 @rg_env_put(i64 %k, i64 %v) {
 entry:
   %pair = alloca [2 x i64], align 8
   store i64 %k, ptr %pair, align 8
@@ -316,7 +308,7 @@ first:
   store i64 %one, ptr @rg_env_set, align 8
   ret i64 1
 grow:
-  %n = call i64 @rg_list_len(i64 %old)
+  %n = call i64 @rg_llen(i64 %old)
   %n1 = add i64 %n, 1
   %nx = call i64 @rg_list_alloc(i64 %n1, i64 %n1)
   %src = call i64 @rg_list_at(i64 %old, i64 0)
@@ -326,7 +318,7 @@ grow:
   ; the old list gives its items to the new one
   %oh = call i64 @rg_w1x(i64 %old)
   call void @rg_vset_len(i64 %oh, i64 0)
-  %d = call i64 @__rg_rt_drop_val(i64 %old)
+  %d = call i64 @rg_drop(i64 %old)
   %last = call i64 @rg_list_at(i64 %nx, i64 %n)
   call void @rg_st(i64 %last, i64 %t)
   store i64 %nx, ptr @rg_env_set, align 8
@@ -366,10 +358,10 @@ done:
 }
 
 ; read file (path): the content, or "" when the file cannot be read.
-define i64 @rg_read_file(i64 %path) {
+define i64 @rg_read_file_text(i64 %path) {
 entry:
   %pd = call i64 @rg_str_data(i64 %path)
-  %pl = call i64 @rg_str_len(i64 %path)
+  %pl = call i64 @rg_slen(i64 %path)
   %fd = call i64 @__rg_pal_open(i64 %pd, i64 %pl, i64 0, i64 0)
   %bad = icmp slt i64 %fd, 0
   br i1 %bad, label %empty, label %read
@@ -410,16 +402,16 @@ ok:
 }
 
 ; write file (path, content): replaces the file; gives ().
-define internal i64 @rg_write_file(i64 %path, i64 %text) {
+define i64 @rg_write_text_file(i64 %path, i64 %text) {
 entry:
   %pd = call i64 @rg_str_data(i64 %path)
-  %pl = call i64 @rg_str_len(i64 %path)
+  %pl = call i64 @rg_slen(i64 %path)
   %fd = call i64 @__rg_pal_open(i64 %pd, i64 %pl, i64 577, i64 420)
   %bad = icmp slt i64 %fd, 0
   br i1 %bad, label %done, label %write
 write:
   %td = call i64 @rg_str_data(i64 %text)
-  %tl = call i64 @rg_str_len(i64 %text)
+  %tl = call i64 @rg_slen(i64 %text)
   %w = call i64 @rg_write_fd_all(i64 %fd, i64 %td, i64 %tl)
   %c = call i64 @__rg_pal_close(i64 %fd)
   br label %done
@@ -428,10 +420,10 @@ done:
 }
 
 ; The flags of a `sys open mode` text: "r", "w", "a", "rw", "w+", "a+".
-define internal i64 @rg_mode_flags(i64 %m) {
+define i64 @rg_mode_flags(i64 %m) {
 entry:
   %d = call i64 @rg_str_data(i64 %m)
-  %l = call i64 @rg_str_len(i64 %m)
+  %l = call i64 @rg_slen(i64 %m)
   %c0 = call i64 @rg_ldb(i64 %d)
   %two = icmp sge i64 %l, 2
   %d1 = add i64 %d, 1
@@ -454,7 +446,7 @@ entry:
 }
 
 ; read fd (fd, max): a String of at most max bytes; "" at the end or on error.
-define internal i64 @rg_read_fd(i64 %fd, i64 %max) {
+define i64 @rg_read_fd_text(i64 %fd, i64 %max) {
 entry:
   %pos = icmp sgt i64 %max, 0
   %m = select i1 %pos, i64 %max, i64 0
@@ -478,10 +470,10 @@ define internal i64 @rg_str_alloc_n(i64 %n) {
 ; ── Folders and status ───────────────────────────────────────
 
 ; The names of the folder at path, sorted by bytes; [] when it cannot be read.
-define internal i64 @rg_list_dir(i64 %path) {
+define i64 @rg_dir_names(i64 %path) {
 entry:
   %pd = call i64 @rg_str_data(i64 %path)
-  %pl = call i64 @rg_str_len(i64 %path)
+  %pl = call i64 @rg_slen(i64 %path)
   %need = call i64 @__rg_pal_list_dir(i64 %pd, i64 %pl, i64 0, i64 0)
   %bad = icmp slt i64 %need, 0
   br i1 %bad, label %empty, label %read
@@ -505,7 +497,7 @@ declare i64 @rg_compare(i64, i64)
 ; Sort a List of Strings in place by bytes (insertion sort).
 define internal void @rg_sort_strs(i64 %xs) {
 entry:
-  %n = call i64 @rg_list_len(i64 %xs)
+  %n = call i64 @rg_llen(i64 %xs)
   br label %outer
 outer:
   %i = phi i64 [ 1, %entry ], [ %i1, %onext ]
@@ -586,12 +578,12 @@ none:
 
 ; file lstat (path): (exists, kind, mode, links, size, owner, group, mtime,
 ; link target). Owner and group are "" where the system does not give them.
-define internal i64 @rg_lstat(i64 %path) {
+define i64 @rg_path_status(i64 %path) {
 entry:
   %st = alloca [5 x i64], align 8
   %vals = alloca [9 x i64], align 8
   %pd = call i64 @rg_str_data(i64 %path)
-  %pl = call i64 @rg_str_len(i64 %path)
+  %pl = call i64 @rg_slen(i64 %path)
   %sa = ptrtoint ptr %st to i64
   %r = call i64 @__rg_pal_stat(i64 %pd, i64 %pl, i64 %sa)
   %ok = icmp eq i64 %r, 0
@@ -665,7 +657,7 @@ define i64 @rg_now_ms() {
   ret i64 %ms
 }
 
-define internal i64 @rg_deadline() {
+define i64 @rg_deadline() {
 entry:
   %n = load i64, ptr @rg_ndeadlines, align 8
   %has = icmp sgt i64 %n, 0
@@ -679,7 +671,7 @@ none:
   ret i64 0
 }
 
-define internal i64 @rg_timeout_enter(i64 %ms) {
+define i64 @rg_timeout_enter(i64 %ms) {
 entry:
   %now = call i64 @rg_now_ms()
   %d0 = add i64 %now, %ms
@@ -701,7 +693,7 @@ done:
   ret i64 0
 }
 
-define internal void @rg_timeout_exit() {
+define void @rg_timeout_exit() {
 entry:
   %n = load i64, ptr @rg_ndeadlines, align 8
   %has = icmp sgt i64 %n, 0
@@ -730,13 +722,11 @@ none:
   ret i64 -1
 }
 
-; ── Dispatch ─────────────────────────────────────────────────
-; Builtins of this file; any other id goes on to the agents.
-declare i64 @__rg_pal_poll(i64, i64, i64)
+; ── Folders made whole ───────────────────────────────────────
 
 ; mkdir of the n bytes at p; when a parent folder is missing (-2) the parents
 ; are made first, from the left, and the folder again (as `mkdir -p`).
-define internal i64 @rg_mkdir_all(i64 %p, i64 %n, i64 %mode) {
+define i64 @rg_mkdir_all(i64 %p, i64 %n, i64 %mode) {
 entry:
   %r0 = call i64 @__rg_pal_mkdir(i64 %p, i64 %n, i64 %mode)
   %noent = icmp eq i64 %r0, -2
@@ -762,258 +752,6 @@ last:
 done:
   %r = phi i64 [ %r0, %entry ], [ %r1, %last ]
   ret i64 %r
-}
-
-define i64 @rg_builtin_sys(i64 %id, i64 %slots, i64 %n) {
-entry:
-  switch i64 %id, label %next [ i64 0, label %cli
-                                i64 2, label %getcwd
-                                i64 14, label %readf
-                                i64 15, label %readf
-                                i64 18, label %lsdir
-                                i64 19, label %lstat
-                                i64 22, label %chdir
-                                i64 23, label %getenv
-                                i64 169, label %hasenv
-                                i64 45, label %writef
-                                i64 46, label %mkdir
-                                i64 48, label %setenv
-                                i64 72, label %deadline
-                                i64 73, label %remaining
-                                i64 74, label %sleep
-                                i64 75, label %openm
-                                i64 76, label %open
-                                i64 77, label %close
-                                i64 78, label %readfd
-                                i64 79, label %writefd
-                                i64 80, label %poll
-                                i64 84, label %tenter
-                                i64 85, label %texit
-                                i64 100, label %ns
-                                i64 101, label %wall
-                                i64 102, label %ms
-                                i64 122, label %rmfile
-                                i64 123, label %rmdir
-                                i64 124, label %rename
-                                i64 136, label %i2r
-                                i64 137, label %r2i
-                                i64 138, label %rround
-                                i64 139, label %rfloor
-                                i64 140, label %rceil ]
-next:
-  %r = call i64 @rg_builtin_agents(i64 %id, i64 %slots, i64 %n)
-  ret i64 %r
-poll:
-  %f80v = call i64 @rg_arg(i64 %slots, i64 0)
-  %e80v = call i64 @rg_arg(i64 %slots, i64 1)
-  %t80v = call i64 @rg_arg(i64 %slots, i64 2)
-  %f80 = call i64 @rg_int_of(i64 %f80v)
-  %e80 = call i64 @rg_int_of(i64 %e80v)
-  %t80 = call i64 @rg_int_of(i64 %t80v)
-  %neg80 = icmp slt i64 %t80, 0
-  %rem80 = call i64 @rg_remaining_ms()
-  %useleft = icmp sge i64 %rem80, 0
-  %left80 = and i1 %neg80, %useleft
-  %ms80 = select i1 %left80, i64 %rem80, i64 %t80
-  %p80 = call i64 @__rg_pal_poll(i64 %f80, i64 %e80, i64 %ms80)
-  %r80 = call i64 @rg_int(i64 %p80)
-  ret i64 %r80
-cli:
-  %a0 = call i64 @rg_cli_args()
-  ret i64 %a0
-getcwd:
-  %a2 = call i64 @rg_getcwd()
-  ret i64 %a2
-readf:
-  %p14 = call i64 @rg_sarg(i64 %slots, i64 0)
-  %r14 = call i64 @rg_read_file(i64 %p14)
-  %d14 = call i64 @__rg_rt_drop_val(i64 %p14)
-  ret i64 %r14
-lsdir:
-  %p18 = call i64 @rg_sarg(i64 %slots, i64 0)
-  %r18 = call i64 @rg_list_dir(i64 %p18)
-  %d18 = call i64 @__rg_rt_drop_val(i64 %p18)
-  ret i64 %r18
-lstat:
-  %p19 = call i64 @rg_sarg(i64 %slots, i64 0)
-  %r19 = call i64 @rg_lstat(i64 %p19)
-  %d19 = call i64 @__rg_rt_drop_val(i64 %p19)
-  ret i64 %r19
-chdir:
-  %p22 = call i64 @rg_sarg(i64 %slots, i64 0)
-  %pd22 = call i64 @rg_str_data(i64 %p22)
-  %pl22 = call i64 @rg_str_len(i64 %p22)
-  %c22 = call i64 @__rg_pal_chdir(i64 %pd22, i64 %pl22)
-  %d22 = call i64 @__rg_rt_drop_val(i64 %p22)
-  %bad22 = icmp slt i64 %c22, 0
-  %v22 = select i1 %bad22, i64 -1, i64 0
-  %r22 = call i64 @rg_int(i64 %v22)
-  ret i64 %r22
-getenv:
-  %k23 = call i64 @rg_sarg(i64 %slots, i64 0)
-  %r23 = call i64 @rg_getenv(i64 %k23)
-  %d23 = call i64 @__rg_rt_drop_val(i64 %k23)
-  ret i64 %r23
-hasenv:
-  %k169 = call i64 @rg_sarg(i64 %slots, i64 0)
-  %r169 = call i64 @rg_hasenv(i64 %k169)
-  %d169 = call i64 @__rg_rt_drop_val(i64 %k169)
-  ret i64 %r169
-writef:
-  %p45 = call i64 @rg_sarg(i64 %slots, i64 0)
-  %t45 = call i64 @rg_sarg(i64 %slots, i64 1)
-  %r45 = call i64 @rg_write_file(i64 %p45, i64 %t45)
-  %d45 = call i64 @__rg_rt_drop_val(i64 %p45)
-  %e45 = call i64 @__rg_rt_drop_val(i64 %t45)
-  ret i64 %r45
-mkdir:
-  %p46 = call i64 @rg_sarg(i64 %slots, i64 0)
-  %m46v = call i64 @rg_arg(i64 %slots, i64 1)
-  %m46 = call i64 @rg_int_of(i64 %m46v)
-  %pd46 = call i64 @rg_str_data(i64 %p46)
-  %pl46 = call i64 @rg_str_len(i64 %p46)
-  %c46 = call i64 @rg_mkdir_all(i64 %pd46, i64 %pl46, i64 %m46)
-  %d46 = call i64 @__rg_rt_drop_val(i64 %p46)
-  %ex46 = icmp eq i64 %c46, -17
-  %v46 = select i1 %ex46, i64 0, i64 %c46
-  %r46 = call i64 @rg_int(i64 %v46)
-  ret i64 %r46
-setenv:
-  %k48 = call i64 @rg_sarg(i64 %slots, i64 0)
-  %v48 = call i64 @rg_sarg(i64 %slots, i64 1)
-  %c48 = call i64 @rg_setenv(i64 %k48, i64 %v48)
-  %r48 = call i64 @rg_int(i64 0)
-  ret i64 %r48
-deadline:
-  %dl = call i64 @rg_deadline()
-  %r72 = call i64 @rg_box_int(i64 %dl)
-  ret i64 %r72
-remaining:
-  %rm = call i64 @rg_remaining_ms()
-  %r73 = call i64 @rg_box_int(i64 %rm)
-  ret i64 %r73
-sleep:
-  %s74v = call i64 @rg_arg(i64 %slots, i64 0)
-  %s74 = call i64 @rg_int_of(i64 %s74v)
-  %ns74 = mul i64 %s74, 1000000
-  call void @__rg_pal_sleep_ns(i64 %ns74)
-  ret i64 0
-openm:
-  %p75 = call i64 @rg_sarg(i64 %slots, i64 0)
-  %m75 = call i64 @rg_sarg(i64 %slots, i64 1)
-  %f75 = call i64 @rg_mode_flags(i64 %m75)
-  %pd75 = call i64 @rg_str_data(i64 %p75)
-  %pl75 = call i64 @rg_str_len(i64 %p75)
-  %c75 = call i64 @__rg_pal_open(i64 %pd75, i64 %pl75, i64 %f75, i64 420)
-  %d75 = call i64 @__rg_rt_drop_val(i64 %p75)
-  %e75 = call i64 @__rg_rt_drop_val(i64 %m75)
-  %r75 = call i64 @rg_int(i64 %c75)
-  ret i64 %r75
-open:
-  %p76 = call i64 @rg_sarg(i64 %slots, i64 0)
-  %f76v = call i64 @rg_arg(i64 %slots, i64 1)
-  %f76 = call i64 @rg_int_of(i64 %f76v)
-  %m76v = call i64 @rg_arg(i64 %slots, i64 2)
-  %m76 = call i64 @rg_int_of(i64 %m76v)
-  %pd76 = call i64 @rg_str_data(i64 %p76)
-  %pl76 = call i64 @rg_str_len(i64 %p76)
-  %c76 = call i64 @__rg_pal_open(i64 %pd76, i64 %pl76, i64 %f76, i64 %m76)
-  %d76 = call i64 @__rg_rt_drop_val(i64 %p76)
-  %r76 = call i64 @rg_int(i64 %c76)
-  ret i64 %r76
-close:
-  %f77v = call i64 @rg_arg(i64 %slots, i64 0)
-  %f77 = call i64 @rg_int_of(i64 %f77v)
-  %c77 = call i64 @__rg_pal_close(i64 %f77)
-  %r77 = call i64 @rg_int(i64 %c77)
-  ret i64 %r77
-readfd:
-  %f78v = call i64 @rg_arg(i64 %slots, i64 0)
-  %f78 = call i64 @rg_int_of(i64 %f78v)
-  %m78v = call i64 @rg_arg(i64 %slots, i64 1)
-  %m78 = call i64 @rg_int_of(i64 %m78v)
-  %r78 = call i64 @rg_read_fd(i64 %f78, i64 %m78)
-  ret i64 %r78
-writefd:
-  %f79v = call i64 @rg_arg(i64 %slots, i64 0)
-  %f79 = call i64 @rg_int_of(i64 %f79v)
-  %s79 = call i64 @rg_sarg(i64 %slots, i64 1)
-  %sd79 = call i64 @rg_str_data(i64 %s79)
-  %sl79 = call i64 @rg_str_len(i64 %s79)
-  %w79 = call i64 @rg_write_fd_all(i64 %f79, i64 %sd79, i64 %sl79)
-  %d79 = call i64 @__rg_rt_drop_val(i64 %s79)
-  %r79 = call i64 @rg_int(i64 %w79)
-  ret i64 %r79
-tenter:
-  %t84v = call i64 @rg_arg(i64 %slots, i64 0)
-  %t84 = call i64 @rg_int_of(i64 %t84v)
-  %r84 = call i64 @rg_timeout_enter(i64 %t84)
-  ret i64 %r84
-texit:
-  %v85 = call i64 @rg_arg(i64 %slots, i64 0)
-  call void @rg_timeout_exit()
-  ret i64 %v85
-ns:
-  %c100 = call i64 @__rg_pal_clock_ns(i64 0)
-  %r100 = call i64 @rg_box_int(i64 %c100)
-  ret i64 %r100
-wall:
-  %c101 = call i64 @__rg_pal_clock_ns(i64 1)
-  %m101 = sdiv i64 %c101, 1000000
-  %r101 = call i64 @rg_box_int(i64 %m101)
-  ret i64 %r101
-ms:
-  %m102 = call i64 @rg_now_ms()
-  %r102 = call i64 @rg_box_int(i64 %m102)
-  ret i64 %r102
-rmfile:
-  %p122 = call i64 @rg_sarg(i64 %slots, i64 0)
-  %pd122 = call i64 @rg_str_data(i64 %p122)
-  %pl122 = call i64 @rg_str_len(i64 %p122)
-  %c122 = call i64 @__rg_pal_unlink(i64 %pd122, i64 %pl122)
-  %d122 = call i64 @__rg_rt_drop_val(i64 %p122)
-  %r122 = call i64 @rg_int(i64 %c122)
-  ret i64 %r122
-rmdir:
-  %p123 = call i64 @rg_sarg(i64 %slots, i64 0)
-  %pd123 = call i64 @rg_str_data(i64 %p123)
-  %pl123 = call i64 @rg_str_len(i64 %p123)
-  %c123 = call i64 @__rg_pal_rmdir(i64 %pd123, i64 %pl123)
-  %d123 = call i64 @__rg_rt_drop_val(i64 %p123)
-  %r123 = call i64 @rg_int(i64 %c123)
-  ret i64 %r123
-i2r:
-  ; 136 `int to real`: the Real nearest to the Int
-  %v136 = call i64 @rg_arg(i64 %slots, i64 0)
-  %n136 = call i64 @rg_int_of(i64 %v136)
-  %d136 = call i64 @__rg_rt_drop_val(i64 %v136)
-  %f136 = sitofp i64 %n136 to double
-  %r136 = call i64 @rg_real(double %f136)
-  ret i64 %r136
-r2i:
-  %r137 = call i64 @rg_real_to_int(i64 %slots, i64 0)
-  ret i64 %r137
-rround:
-  %r138 = call i64 @rg_real_to_int(i64 %slots, i64 1)
-  ret i64 %r138
-rfloor:
-  %r139 = call i64 @rg_real_to_int(i64 %slots, i64 2)
-  ret i64 %r139
-rceil:
-  %r140 = call i64 @rg_real_to_int(i64 %slots, i64 3)
-  ret i64 %r140
-rename:
-  %p124 = call i64 @rg_sarg(i64 %slots, i64 0)
-  %q124 = call i64 @rg_sarg(i64 %slots, i64 1)
-  %pd124 = call i64 @rg_str_data(i64 %p124)
-  %pl124 = call i64 @rg_str_len(i64 %p124)
-  %qd124 = call i64 @rg_str_data(i64 %q124)
-  %ql124 = call i64 @rg_str_len(i64 %q124)
-  %c124 = call i64 @__rg_pal_rename(i64 %pd124, i64 %pl124, i64 %qd124, i64 %ql124)
-  %d124 = call i64 @__rg_rt_drop_val(i64 %p124)
-  %e124 = call i64 @__rg_rt_drop_val(i64 %q124)
-  %r124 = call i64 @rg_int(i64 %c124)
-  ret i64 %r124
 }
 
 ; ── The environment of a child process ───────────────────────
@@ -1045,9 +783,9 @@ done:
 
 define internal i1 @rg_envx_same(i64 %a, i64 %b) {
   %ad = call i64 @rg_str_data(i64 %a)
-  %al = call i64 @rg_str_len(i64 %a)
+  %al = call i64 @rg_slen(i64 %a)
   %bd = call i64 @rg_str_data(i64 %b)
-  %bl = call i64 @rg_str_len(i64 %b)
+  %bl = call i64 @rg_slen(i64 %b)
   %ka = call i64 @rg_envx_key(i64 %ad, i64 %al)
   %kb = call i64 @rg_envx_key(i64 %bd, i64 %bl)
   %eqk = icmp eq i64 %ka, %kb
@@ -1059,9 +797,9 @@ define internal i1 @rg_envx_same(i64 %a, i64 %b) {
 ; "key=value" as a String from the Strings k and v (both left alone).
 define internal i64 @rg_envx_join(i64 %k, i64 %v) {
   %kd = call i64 @rg_str_data(i64 %k)
-  %kl = call i64 @rg_str_len(i64 %k)
+  %kl = call i64 @rg_slen(i64 %k)
   %vd = call i64 @rg_str_data(i64 %v)
-  %vl = call i64 @rg_str_len(i64 %v)
+  %vl = call i64 @rg_slen(i64 %v)
   %t = add i64 %kl, %vl
   %n = add i64 %t, 1
   %b = call i64 @rg_alloc(i64 %n)
@@ -1087,14 +825,14 @@ entry:
   %hasset = icmp ne i64 %set, 0
   br i1 %hasset, label %sized, label %nosize
 sized:
-  %nsv = call i64 @rg_list_len(i64 %set)
+  %nsv = call i64 @rg_llen(i64 %set)
   br label %counted
 nosize:
   br label %counted
 counted:
   %ns = phi i64 [ %nsv, %sized ], [ 0, %nosize ]
-  %nh = call i64 @rg_list_len(i64 %host)
-  %ne = call i64 @rg_list_len(i64 %extra)
+  %nh = call i64 @rg_llen(i64 %host)
+  %ne = call i64 @rg_llen(i64 %extra)
   %t1 = add i64 %nh, %ns
   %tot = add i64 %t1, %ne
   %all = call i64 @rg_list_alloc(i64 %tot, i64 %tot)
@@ -1104,7 +842,7 @@ counted:
   call void @rg_copy(i64 %dst, i64 %src, i64 %hb)
   %hh = call i64 @rg_w1x(i64 %host)
   call void @rg_vset_len(i64 %hh, i64 0)
-  %dh = call i64 @__rg_rt_drop_val(i64 %host)
+  %dh = call i64 @rg_drop(i64 %host)
   br label %ov
 ov:
   %i = phi i64 [ 0, %counted ], [ %i1, %ovb ]
@@ -1113,11 +851,11 @@ ov:
 ovb:
   %ea = call i64 @rg_list_at(i64 %set, i64 %i)
   %t = call i64 @rg_ld(i64 %ea)
-  %kv = call i64 @__rg_rt_tuple_get(i64 %t, i64 0)
-  %vv = call i64 @__rg_rt_tuple_get(i64 %t, i64 1)
+  %kv = call i64 @rg_tuple_get_own(i64 %t, i64 0)
+  %vv = call i64 @rg_tuple_get_own(i64 %t, i64 1)
   %s = call i64 @rg_envx_join(i64 %kv, i64 %vv)
-  %d1 = call i64 @__rg_rt_drop_val(i64 %kv)
-  %d2 = call i64 @__rg_rt_drop_val(i64 %vv)
+  %d1 = call i64 @rg_drop(i64 %kv)
+  %d2 = call i64 @rg_drop(i64 %vv)
   %at = add i64 %nh, %i
   %sa = call i64 @rg_list_at(i64 %all, i64 %at)
   call void @rg_st(i64 %sa, i64 %s)
@@ -1130,7 +868,7 @@ ex:
 exb:
   %xa = call i64 @rg_list_at(i64 %extra, i64 %j)
   %xv = call i64 @rg_ld(i64 %xa)
-  %xc = call i64 @__rg_rt_clone_slot(i64 %xv)
+  %xc = call i64 @rg_clone(i64 %xv)
   %at2 = add i64 %t1, %j
   %sb = call i64 @rg_list_at(i64 %all, i64 %at2)
   call void @rg_st(i64 %sb, i64 %xc)
@@ -1143,7 +881,7 @@ done:
 define i64 @rg_env_table(i64 %extra) {
 entry:
   %all = call i64 @rg_envx_all(i64 %extra)
-  %n = call i64 @rg_list_len(i64 %all)
+  %n = call i64 @rg_llen(i64 %all)
   %keep = call i64 @rg_alloc(i64 %n)
   br label %kl
 kl:
@@ -1172,7 +910,7 @@ jn:
 kept:
   %kp = add i64 %keep, %i
   call void @rg_stb(i64 %kp, i64 1)
-  %il = call i64 @rg_str_len(i64 %iv)
+  %il = call i64 @rg_slen(i64 %iv)
   %il1 = add i64 %il, 1
   %sz1 = add i64 %sz, %il1
   %cnt1 = add i64 %cnt, 1
@@ -1208,7 +946,7 @@ put:
   %fa = call i64 @rg_list_at(i64 %all, i64 %f)
   %fv = call i64 @rg_ld(i64 %fa)
   %fd = call i64 @rg_str_data(i64 %fv)
-  %fl2 = call i64 @rg_str_len(i64 %fv)
+  %fl2 = call i64 @rg_slen(i64 %fv)
   call void @rg_copy(i64 %cur, i64 %fd, i64 %fl2)
   %fe = add i64 %cur, %fl2
   call void @rg_stb(i64 %fe, i64 0)
@@ -1228,27 +966,24 @@ fin:
   %ep = add i64 %blk, %eo
   call void @rg_st(i64 %ep, i64 0)
   call void @rg_free(i64 %keep)
-  %da = call i64 @__rg_rt_drop_val(i64 %all)
+  %da = call i64 @rg_drop(i64 %all)
   ret i64 %blk
 }
 
 ; ── Real to Int (FR-COMP-027) ────────────────────────────────
-; Builtins 137 to 140: the Real in slot 0 as an Int. mode 0 drops the
+; The Real v (borrowed) as an Int. mode 0 drops the
 ; fraction, 1 rounds to the nearest (a half goes away from zero), 2 is floor,
 ; 3 is ceil. Total: out of range gives the nearest end of the Int range, a
 ; value that is not a number gives 0. Above 2^53 every Real is whole, so the
 ; fraction is only looked at below that.
 ; @implements FR-COMP-027
-declare i64 @rg_real(double)
 declare double @rg_real_of(i64)
 declare i64 @llvm.fptosi.sat.i64.f64(double)
 declare double @llvm.fabs.f64(double)
 
-define internal i64 @rg_real_to_int(i64 %slots, i64 %mode) {
+define i64 @rg_real_int(i64 %v, i64 %mode) {
 entry:
-  %v = call i64 @rg_arg(i64 %slots, i64 0)
   %x = call double @rg_real_of(i64 %v)
-  %d = call i64 @__rg_rt_drop_val(i64 %v)
   %t = call i64 @llvm.fptosi.sat.i64.f64(double %x)
   %tf = sitofp i64 %t to double
   %ax = call double @llvm.fabs.f64(double %x)

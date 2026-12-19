@@ -15,7 +15,6 @@
 module :: files
 
 import common.id
-import common.ast
 import common.span
 import common.diag
 import common.map
@@ -102,23 +101,14 @@ fn :: norm spec path String => String
         | str contains spec "." => chars replaced spec 46 "/"
         | otherwise => spec
 
-fn :: last slash idx String Int Int Int => Int
-      last slash idx s pos len last_s =
-        | pos >= len => last_s
-        | (str char at s pos) == 47 => last slash idx s (pos + 1) len pos
-        | otherwise => last slash idx s (pos + 1) len last_s
-
-fn :: mod name after slash String Int => String
-      mod name after slash s sl =
-        | sl < 0 => s
-        | otherwise => str slice s (sl + 1) (str len s)
-
 fn :: mod name of spec String => String
-      mod name of spec spec =
-        s1 = strip module ext spec
-        s2 = norm spec path s1
-        sl = last slash idx s2 0 (str len s2) (0 - 1)
-        mod name after slash s2 sl
+      mod name of spec spec =  after last slash (norm spec path (strip module ext spec))
+
+-- The text after the last `/` of a path, all of it when it has none.
+fn :: after last slash String => String
+      after last slash s =  (last place of 47 s) ->
+        | Some sl => str slice s (sl + 1) (str len s)
+        | Nothing => s
 
 -- ── What the loader reads (04 stage 3) ──────────────────────
 -- The driver gives the reading; this stage does no I/O itself. The text of a file, or none when
@@ -156,27 +146,18 @@ fn :: in project RgWorld => Bool
       in project (RgWorld _ _ _ _ p _) =  p
 
 fn :: entry package name String => String
-      entry package name e =  str slice e ((last slash idx e 0 (str len e) (0 - 1)) + 1) (str len e)
+      entry package name e =  after last slash e
 
-fn :: find sub String String Int => Int
-      find sub s sub pos =
-        | pos < 0 => 0 - 1
-        | (pos + (str len sub)) > (str len s) => 0 - 1
-        | (str slice s pos (pos + (str len sub))) == sub => pos
-        | otherwise => find sub s sub (pos + 1)
-
-fn :: package name cut String Int => String
-      package name cut dep at =
-        | at < 0 => dep
-        | otherwise => str slice dep 0 at
-
+-- The name of a dependency: the text before its first `@`, all of it when it has none.
 fn :: package name of String => String
-      package name of dep =  package name cut dep (find sub dep "@" 0)
+      package name of dep =  (first place of 64 dep) ->
+        | Some at => str slice dep 0 at
+        | Nothing => dep
 
 -- The entries of the list `dependencies` as the parser reads it (`file values`, FR-COMP-029 point 2;
 -- a version after `@` is cut).
 fn :: declared entries in String => [String]
-      declared entries in src =  (literal texts (file value named "dependencies" (file values "build.ridgun" src))) map (d => package name of d)
+      declared entries in src =  (literal texts (file value named "dependencies" (file values src))) map (d => package name of d)
 
 fn :: declared entries RgWorld => [String]
       declared entries (RgWorld _ _ _ _ _ es) =  es
@@ -194,28 +175,22 @@ fn :: visible package RgWorld String => [String]
         | list contains (declared packages w) name => [name]
         | otherwise => []
 
-fn :: first slash idx String Int Int => Int
-      first slash idx s pos len =
-        | pos >= len => 0 - 1
-        | (str char at s pos) == 47 => pos
-        | otherwise => first slash idx s (pos + 1) len
-
-fn :: qualified dep paths at RgWorld String String Int => [String]
-      qualified dep paths at w base spec sl =
-        | sl <= 0 => []
-        | otherwise => dep subdir paths base (visible package w (str slice spec 0 sl)) (str slice spec (sl + 1) (str len spec))
 
 -- `import pk.db.mod`: the module `db/mod` of the package in the folder `pk`,
 -- looked for where a package keeps its modules (its bundles and its sources).
 fn :: qualified dep paths RgWorld String String => [String]
-      qualified dep paths w base spec =
-        qualified dep paths at w base spec (first slash idx spec 0 (str len spec))
+      qualified dep paths w base spec =  (first place of 47 spec) ->
+        | Some sl and sl > 0 => dep subdir paths base (visible package w (str slice spec 0 sl)) (str slice spec (sl + 1) (str len spec))
+        | Some _ => []
+        | Nothing => []
 
+-- The first folder of an import written with folders; "" when it has none.
 fn :: spec root dir String => String
       spec root dir spec =
         base = strip module ext spec
-        sl = first slash idx base 0 (str len base)
-        ident mod prefix slice base sl
+        (first place of 47 base) ->
+          | Some sl => str slice base 0 sl
+          | Nothing => ""
 
 fn :: spec root dir fallback String => String
       spec root dir fallback spec =  (spec root dir spec) ->
@@ -247,13 +222,11 @@ fn :: stdlib deps bases RgWorld String => [String]
         | in project w => [".stable/deps"]
         | otherwise => all deps places w pdir
 
-fn :: entry folder at String Int => String
-      entry folder at e sl =
-        | sl <= 0 => "."
-        | otherwise => str slice e 0 sl
-
 fn :: entry folder String => String
-      entry folder e =  entry folder at e (last slash idx e 0 (str len e) (0 - 1))
+      entry folder e =  (last place of 47 e) ->
+        | Some sl and sl > 0 => str slice e 0 sl
+        | Some _ => "."
+        | Nothing => "."
 
 fn :: entry path paths RgWorld [String] String => [String]
       entry path paths w [] _ = []
@@ -336,12 +309,6 @@ fn :: find local rg module RgWorld String String => Maybe Sought
         | Nothing => try read candidate w (local rg candidate paths pdir (norm spec path spec))
         | found => found
 
-fn :: rglib dir of String Int Int Int => String
-      rglib dir of fpath pos len last_slash =
-        | pos >= len and last_slash < 0 => "."
-        | pos >= len => str slice fpath 0 last_slash
-        | (str char at fpath pos) == 47 => rglib dir of fpath (pos + 1) len pos
-        | otherwise => rglib dir of fpath (pos + 1) len last_slash
 
 fn :: has same dir rglib RgWorld String String => Bool
       has same dir rglib w pdir spec =
@@ -351,14 +318,16 @@ fn :: has same dir rglib RgWorld String String => Bool
 -- The folder of a file: the folder of its path, where its imports are looked for from (ADR-0030 point
 -- 6: beside the importer first).
 fn :: file folder String => String
-      file folder p =  rglib dir of p 0 (str len p) (0 - 1)
+      file folder p =  (last place of 47 p) ->
+        | Some sl => str slice p 0 sl
+        | Nothing => "."
 
 -- `import pk.mod` where the folder `pk` has the module but is not declared: "pk", else none.
-fn :: hidden qualified package RgWorld String Int => Maybe String
-      hidden qualified package w spec sl =
-        | sl <= 0 => Nothing
-        | has candidate w (dep subdir paths ".stable/deps" [str slice spec 0 sl] (str slice spec (sl + 1) (str len spec))) => Some (str slice spec 0 sl)
-        | otherwise => Nothing
+fn :: hidden qualified package RgWorld String (Maybe Int) => Maybe String
+      hidden qualified package w spec at =  at ->
+        | Some sl and sl > 0 and has candidate w (dep subdir paths ".stable/deps" [str slice spec 0 sl] (str slice spec (sl + 1) (str len spec))) => Some (str slice spec 0 sl)
+        | Some _ => Nothing
+        | Nothing => Nothing
 
 fn :: hidden message for String [String] (Maybe String) => Maybe String
       hidden message for spec (pk:_) _ =
@@ -389,7 +358,7 @@ fn :: hidden message scan RgWorld String String => Maybe String
         hidden message for spec (packages with module w ".stable/deps" (undeclared entries (world list w ".stable/deps") (name set of (declared packages w) MapEmpty)) spec []) (candidate path w (every place paths w (all deps places w pdir) spec))
 
 fn :: hidden message of RgWorld String String => Maybe String
-      hidden message of w pdir spec =  (hidden qualified package w spec (first slash idx spec 0 (str len spec))) ->
+      hidden message of w pdir spec =  (hidden qualified package w spec (first place of 47 spec)) ->
         | Some pk => hidden message for spec [pk] Nothing
         | Nothing => hidden message scan w pdir spec
 
@@ -502,12 +471,6 @@ fn :: find rglib in package RgWorld String String [String] => Maybe Sought
       find rglib in package w pdir spec [] =  find rglib bundle w pdir spec
       find rglib in package _ _ _ _ =  Nothing
 
--- An import found nowhere: the two packages that have it, else the one that hides it, else none.
-fn :: not found message RgWorld String String => Maybe String
-      not found message w pdir spec =  (ambiguous import packages w pdir spec) ->
-        | [] => hidden import message w pdir spec
-        | pkgs => Some (ambiguous import message spec pkgs)
-
 -- A path names a bundle by its extension: a folder held in one file (ADR-0036 point 2).
 fn :: is bundle path String => Bool
       is bundle path path =  (ext of (library exts) path) != ""
@@ -557,9 +520,9 @@ fn :: bundle folder in String String => String
 
 -- The folder of a path as written ("" for a file of the working folder).
 fn :: path dir of String => String
-      path dir of p =  (last slash idx p 0 (str len p) (0 - 1)) ->
-        | n and n < 0 => ""
-        | n => str slice p 0 n
+      path dir of p =  (last place of 47 p) ->
+        | Some n => str slice p 0 n
+        | Nothing => ""
 
 fn :: build folders => [String]
       build folders =  ["target/bundles", "target", "build", "dist"]
@@ -578,14 +541,11 @@ fn :: held file path String String => String
 
 -- The text between the first two double quotes of a line ("" when there are none).
 fn :: quoted text String => String
-      quoted text s =  quoted text from s 0 (str len s) (0 - 1)
-
-fn :: quoted text from String Int Int Int => String
-      quoted text from s i n open =
-        | i >= n => ""
-        | (str char at s i) == 34 and open < 0 => quoted text from s (i + 1) n i
-        | (str char at s i) == 34 => str slice s (open + 1) i
-        | otherwise => quoted text from s (i + 1) n open
+      quoted text s =  (first place of 34 s) ->
+        | Some a => (first place of 34 (str slice s (a + 1) (str len s))) ->
+          | Some b => str slice s (a + 1) (a + 1 + b)
+          | Nothing => ""
+        | Nothing => ""
 
 fn :: first word String => String
       first word s =  str slice s 0 (first space at s 0 (str len s))
@@ -759,10 +719,10 @@ type Loaded = loaded_file: File, loaded_path: String, loaded_text: String, loade
 -- @implements FR-COMP-024
 fn :: load sources RgWorld String String String => Out [Loaded]
       load sources w prelude path text =
-        own = closure from [plain found "<prelude>" prelude True, plain found path text False] (f => path key w (found_path f)) (k f => load found w k f) (o => loaded_next (value o))
+        own = closure from [plain found "<prelude>" prelude True, plain found path text False] (f => path key w (found_path f)) (text before) (k f => load found w k f) (o => loaded_next (value o))
         mods = declared modules own MapEmpty
         answered = own map (o => answered later w mods o)
-        rest = closure beyond (answered fold (acc a => acc :: (answer_files a)) []) (f => path key w (found_path f)) (k f => load found w k f) (o => loaded_next (value o)) (own fold (acc o => key map put acc (path key w (loaded_path (value o))) True) MapEmpty) (list len own)
+        rest = closure beyond (answered fold (acc a => acc :: (answer_files a)) []) (f => path key w (found_path f)) (text before) (k f => load found w k f) (o => loaded_next (value o)) (own fold (acc o => text map put acc (path key w (loaded_path (value o))) True) MapEmpty) (list len own)
         gather ((answered map (a => answer_out a)) :: rest)
 
 fn :: plain found String String Bool => Found

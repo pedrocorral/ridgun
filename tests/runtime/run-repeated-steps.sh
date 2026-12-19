@@ -82,7 +82,7 @@ use_unfit='        swapped a b 4
 # blocks <name>: builds <name>.ridgun, prints the number of `rhead:` blocks of its IR
 blocks() {
   rm -f "$1.ll"
-  if ! RIDGUN_NO_CACHE=1 RIDGUN_ONE_FILE=1 RIDGUN_KEEP_IR="$tmp/$1.ll" timeout 120 "$ridgunc" build "$1.ridgun" -o "$1" > "$1.build.log" 2>&1 || [ ! -f "$1.ll" ]; then
+  if ! RIDGUN_NO_CACHE=1 RIDGUN_KEEP_IR="$tmp/$1.ll" timeout 120 "$ridgunc" build "$1.ridgun" -o "$1" > "$1.build.log" 2>&1 || [ ! -f "$1.ll" ]; then
     echo "-1"; return
   fi
   grep -c '^rhead:' "$1.ll"

@@ -1,0 +1,13 @@
+-- @tests TS-COMP-001
+-- aspect: errors
+-- case: `m_(1, arg) map f` leaves no dimension to go along: the build stops at the collection and says that a row goes whole to a function with no map
+-- source: FR-COMP-010 point 3 (the owner's decision of 2026-12-18)
+-- expect-build-error: main.ridgun:13:15: a map goes along a dimension of its collection, and this subscript leaves none: every place is a value or `arg`; a function takes a row whole with no map: `f m_(3,)` (FR-COMP-010 point 3)
+
+fn :: total Tensor[Int * 3] => Int
+      total r =  tensor sum r
+
+fn :: main => ()
+      main =
+        m = Tensor [[1, 2, 3], [4, 5, 6]]
+        echo (m_(1, arg) map total)

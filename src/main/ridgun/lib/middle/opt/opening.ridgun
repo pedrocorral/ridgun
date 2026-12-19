@@ -22,9 +22,9 @@ import middle.opt.callgraph
 fn :: open bound => Int
       open bound =  32
 
--- What a copy reads: the number of its site, the atom given for each parameter, the join its result
--- goes to (none at a call in the last place), and the type of that result.
-type Copy = cp_site: Int, cp_params: KeyMap Int [(MPlace, MAtom)], cp_end: Maybe Label, cp_result: MType
+-- What a copy reads: the number of its site, the join its result goes to (none at a call in the
+-- last place), and the type of that result.
+type Copy = cp_site: Int, cp_end: Maybe Label, cp_result: MType
 
 -- What the walk of one function reads: the program with the callees opened so far and the
 -- functions that are in a cycle.
@@ -37,17 +37,19 @@ fn :: calls opened MProgram => MProgram
 
 -- A function is in a cycle when its component has more than one function or it calls itself.
 fn :: cyclic parts MProgram [[Int]] => KeyMap Int Bool
-      cyclic parts p comps =  comps fold (acc comp => comp fold (m k => cyclic mark p comp m k) acc) MapEmpty
+      cyclic parts p comps =
+        made = values made p
+        comps fold (acc comp => comp fold (m k => cyclic mark p made comp m k) acc) MapEmpty
 
-fn :: cyclic mark MProgram [Int] (KeyMap Int Bool) Int => KeyMap Int Bool
-      cyclic mark p comp m k =
-        | list len comp > 1 or list any (call edges p k) (j => j == k) => key map put m k True
+fn :: cyclic mark MProgram (KeyMap Int [Int]) [Int] (KeyMap Int Bool) Int => KeyMap Int Bool
+      cyclic mark p made comp m k =
+        | list len comp > 1 or list any (call edges p made k) (j => j == k) => key map put m k True
         | otherwise => m
 
 fn :: opened in OpenEnv Int => OpenEnv
       opened in e k =  (fn at (oe_program e) k) ->
         | Some f =>
-          code, _ = copies made e (mfn_body f) (free site (mfn_body f))
+          code, _ = copies made e (mfn_body f) (free site f)
           e with oe_program = body replaced (oe_program e) k (f with mfn_body = code)
         | Nothing => e
 
@@ -57,7 +59,7 @@ fn :: copies made OpenEnv MBody Int => MBody Int
         | Let q t (Call (Declared m) xs) rest => (may open e m) ->
           | Some g =>
             after, k = copies made e rest (n + 1)
-            (Join (CopyEnd n) [(q, t)] after (copied (site copy g n xs (Some (CopyEnd n))) (mfn_body g)), k)
+            (Join (CopyEnd n) [(q, t)] after (site copied g n xs (Some (CopyEnd n))), k)
           | Nothing =>
             after, k = copies made e rest n
             (Let q t (Call (Declared m) xs) after, k)
@@ -73,7 +75,7 @@ fn :: copies made OpenEnv MBody Int => MBody Int
           rests, k = copies of other e fallback j
           (Switch a arms rests, k)
         | TailCall (Declared m) xs => (may open e m) ->
-          | Some g => (copied (site copy g n xs Nothing) (mfn_body g), n + 1)
+          | Some g => (site copied g n xs Nothing, n + 1)
           | Nothing => (b, n)
         | TailCall _ _ => (b, n)
         | Jump _ _ => (b, n)
@@ -98,15 +100,19 @@ fn :: may open OpenEnv MName => Maybe MFn
       may open e m =  (number of (oe_program e) m) ->
         | Some k => (fn at (oe_program e) k) ->
           | Some g and not (key map get (oe_cyclic e) k False) and list len (processor variants (oe_program e) m) == 0 and m size (mfn_body g) <= (open bound) => Some g
-          | otherwise => Nothing
+          | Some _ => Nothing
+          | Nothing => Nothing
         | Nothing => Nothing
 
-fn :: site copy MFn Int [MAtom] (Maybe Label) => Copy
-      site copy g n xs ends =  Copy n (params given (mfn_params g) xs MapEmpty) ends (mfn_result g)
+-- The body of a function as a copy at a site, each parameter bound to the atom of the call as the
+-- function holds it (the identities read the atom in its place when the two are held alike).
+fn :: site copied MFn Int [MAtom] (Maybe Label) => MBody
+      site copied g n xs ends =
+        c = Copy n ends (mfn_result g)
+        (list reverse (zipped (mfn_params g) xs)) fold (inner pa => copy bound c inner pa) (copied c (mfn_body g))
 
-fn :: params given [(MPlace, MType)] [MAtom] (KeyMap Int [(MPlace, MAtom)]) => KeyMap Int [(MPlace, MAtom)]
-      params given ((q, _):ps) (a:xs) m =  params given ps xs (put at place m q a)
-      params given _ _ m =  m
+fn :: copy bound Copy MBody ((MPlace, MType), MAtom) => MBody
+      copy bound c body ((q, t), a) =  Let (copy place c q) t (Use a) body
 
 -- The body of a function as a copy at a site.
 fn :: copied Copy MBody => MBody
@@ -119,22 +125,32 @@ fn :: copied Copy MBody => MBody
           | Some l => Jump l [copy atom c a]
           | Nothing => Ret (copy atom c a)
         | TailCall k xs => (cp_end c) ->
-          | Some l => Let (Inlined (cp_site c) EndValue) (cp_result c) (Call k (xs map (a => copy atom c a))) (Jump l [Var (Inlined (cp_site c) EndValue)])
-          | Nothing => TailCall k (xs map (a => copy atom c a))
+          | Some l => Let (Inlined (cp_site c) EndValue) (cp_result c) (Call (callee mapped k (a => copy atom c a)) (xs map (a => copy atom c a))) (Jump l [Var (Inlined (cp_site c) EndValue)])
+          | Nothing => TailCall (callee mapped k (a => copy atom c a)) (xs map (a => copy atom c a))
         | Stop why => Stop why
 
 -- A place of the copy is under its site; a value nobody reads stays so.
 fn :: copy place Copy MPlace => MPlace
       copy place c q =  q ->
         | Unread => Unread
-        | otherwise => Inlined (cp_site c) q
+        | OfNode _ => Inlined (cp_site c) q
+        | InLocal _ => Inlined (cp_site c) q
+        | OfPart _ _ _ => Inlined (cp_site c) q
+        | OfJoin _ _ => Inlined (cp_site c) q
+        | OfValues _ => Inlined (cp_site c) q
+        | OfStep _ _ => Inlined (cp_site c) q
+        | OfConversion _ _ => Inlined (cp_site c) q
+        | Inlined _ _ => Inlined (cp_site c) q
+        | EndValue => Inlined (cp_site c) q
+        | BlockOf _ => Inlined (cp_site c) q
+        | LoopsOf _ => Inlined (cp_site c) q
+        | UpdatedAt _ => Inlined (cp_site c) q
+        | Unpacked _ => Inlined (cp_site c) q
 
 fn :: copy param Copy (MPlace, MType) => (MPlace, MType)
       copy param c (q, t) =  (copy place c q, t)
 
--- A parameter reads the atom of the call; any other variable, its place in the copy.
+-- A variable reads its place in the copy.
 fn :: copy atom Copy MAtom => MAtom
-      copy atom c (Var q) =  (found at place (cp_params c) q) ->
-        | Some a => a
-        | Nothing => Var (copy place c q)
+      copy atom c (Var q) =  Var (copy place c q)
       copy atom _ a =  a

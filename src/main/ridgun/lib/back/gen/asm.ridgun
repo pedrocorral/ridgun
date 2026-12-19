@@ -1,103 +1,81 @@
 -- ============================================================
 -- src/main/ridgun/lib/back/gen/asm.ridgun
--- What every encoder of machine code shares (02: `back/gen/asm`): the table of the places of labels,
--- the bytes of a number in little-endian order, the bytes of a text, and the fault a back end says when it gets an instruction it is never given.
+-- Stage 10, the one assembler (07): the instructions of a function, each encoded once by its target,
+-- their bytes appended; placing a label records the length so far; a reference to a label is
+-- written when the function ends, a reference to a name stays for the link. A size is the length of
+-- bytes, and no offset is typed. A label referred to and never placed is said: never an address.
+-- Every reference is 32 bits from the place after it; the first version always takes the long form
+-- of a jump.
+-- @implements FR-COMP-043, FR-COMP-047
 -- ============================================================
 
 module :: asm
 
--- `AnyLabelAt a`: every label and function is at `a`. A back end measures an instruction by encoding it
--- with it (the size of an instruction is the length of its bytes, ADR-0032 rule 6).
-type RLabelEntry = LabelEntry Int Int | AnyLabelAt Int
+import common.compose
+import common.map
+import back.out.object
 
-type RScanResult = ScanResult Int [RLabelEntry]
+-- An item of code: an instruction of the target, or a label placed.
+type CodeItem T = Emit T | PlaceLabel Int
 
-fn :: scan offset RScanResult        => Int
-      scan offset (ScanResult off _) =  off
+-- What a reference reaches: a label of the function, or a name the link gives an address.
+type CodeRef = RefLabel Int | RefName String
 
-fn :: scan labels RScanResult => [RLabelEntry]
-      scan labels (ScanResult _ lbls) = lbls
+-- A reference in the bytes of one instruction: where its four bytes start, what it reaches, the
+-- number added.
+type EncRef = er_at: Int, er_to: CodeRef, er_addend: Int
 
-fn :: normalize u32 Int => Int
-      normalize u32 v =
-        | v < 0 => v + 4294967296
-        | otherwise => v
+-- One instruction encoded: its bytes and its references.
+type Encoded = enc_bytes: [Int], enc_refs: [EncRef]
 
--- n low bytes of a negative v: v = -(m + 1) with m >= 0, and each byte of v
--- is 255 minus the same byte of m (bitwise not).
--- Every encoder gives the low bytes of the two's complement of v, each in 0..255, for any Int.
-fn :: le bytes Int Int => [Int]
-      le bytes v n =
-        | n <= 0 => []
-        | otherwise =>
-          m = 0 - v - 1
-          [255 - (m % 256)] :: (le bytes (0 - (m / 256) - 1) (n - 1))
+-- A name a function refers to: where the four bytes start, the name, the number added.
+type NameRef = nr_at: Int, nr_name: String, nr_addend: Int
 
-fn :: u32 le Int => [Int]
-      u32 le v =
-        | v >= 0 => [v % 256, (v / 256) % 256, (v / 65536) % 256, (v / 16777216) % 256]
-        | otherwise => le bytes v 4
+-- A function assembled: its bytes, the names it refers to, and what could not be written.
+type Assembled = asm_bytes: [Int], asm_names: [NameRef], asm_faults: [String]
 
-fn :: i32 le Int => [Int]
-      i32 le v   =  u32 le v
+-- The state of the walk: the bytes so far (chunks), their length, the labels placed, the references.
+type AsmWalk = aw_chunks: [[Int]], aw_len: Int, aw_labels: KeyMap Int Int, aw_refs: [EncRef]
 
-fn :: align up Int Int   => Int
-      align up val align =
-        rem = val % align
-        | rem == 0 => val
-        | otherwise => val + (align - rem)
+fn :: assembled [CodeItem T] (T => Encoded) => Assembled
+      assembled items encode =
+        w = items fold (acc it => item placed acc encode it) (AsmWalk [] 0 MapEmpty [])
+        raw = (aw_chunks w) fold (acc c => acc :: c) []
+        labels = (aw_refs w) filter (r => is label ref (er_to r))
+        writes = labels fold (acc r => label written acc (aw_labels w) r) MapEmpty
+        unplaced = labels fold (acc r => acc :: (label lost (aw_labels w) r)) []
+        fixed = (with places raw) map (ib => key map get writes (place index ib) (place item ib))
+        Assembled fixed ((aw_refs w) fold (acc r => acc :: (name ref of r)) []) unplaced
 
--- The offset of a label or of a function in the table a back end makes from the program. The verifier
--- of the native program proves that every label a jump names and every function a call names is
--- there (`lowered faults`), and the tests of the back end that every entry of the runtime the
--- WebAssembly encoder names is exported (TS-COMP-052). A search that misses gives -1, the answer of
--- every table for a name it does not hold.
-fn :: lookup label offset [RLabelEntry] Int       => Int
-      lookup label offset []            _ =  0 - 1
-      lookup label offset ((AnyLabelAt off):_) _ =  off
-      lookup label offset ((LabelEntry id off):rest) target_id =
-        | id == target_id => off
-        | otherwise => lookup label offset rest target_id
+fn :: item placed AsmWalk (T => Encoded) (CodeItem T) => AsmWalk
+      item placed w encode it =  it ->
+        | PlaceLabel l => w with aw_labels = key map put (aw_labels w) l (aw_len w)
+        | Emit i =>
+          e = encode i
+          moved = (enc_refs e) map (r => EncRef ((er_at r) + (aw_len w)) (er_to r) (er_addend r))
+          AsmWalk ((aw_chunks w) :: [enc_bytes e]) ((aw_len w) + (list len (enc_bytes e))) (aw_labels w) ((aw_refs w) :: moved)
 
-fn :: u16 le Int => [Int]
-      u16 le v =
-        | v >= 0 => [v % 256, (v / 256) % 256]
-        | otherwise => le bytes v 2
+fn :: is label ref CodeRef => Bool
+      is label ref c =  c ->
+        | RefLabel _ => True
+        | RefName _ => False
 
-fn :: u64 le Int => [Int]
-      u64 le v =
-        | v >= 0 => (u32 le (v % 4294967296)) :: (u32 le (v / 4294967296))
-        | otherwise => le bytes v 8
+-- The four bytes of a reference to a label: the label's place, plus the number added, less the
+-- place of the bytes.
+fn :: label written (KeyMap Int Int) (KeyMap Int Int) EncRef => KeyMap Int Int
+      label written acc placed r =  (er_to r) ->
+        | RefLabel l => (key map find placed l) ->
+          | Some at => (with places (little bytes (at + (er_addend r) - (er_at r)) 4)) fold (inner ib => key map put inner ((er_at r) + (place index ib)) (place item ib)) acc
+          | Nothing => acc
+        | RefName _ => acc
 
-fn :: str to bytes chunk String Int Int [Int] => [Int]
-      str to bytes chunk s pos end acc =
-        | pos >= end => acc
-        | (pos + 4) <= end =>
-          b0 = str char at s pos
-          b1 = str char at s (pos + 1)
-          b2 = str char at s (pos + 2)
-          b3 = str char at s (pos + 3)
-          str to bytes chunk s (pos + 4) end (acc :: [b0, b1, b2, b3])
-        | otherwise =>
-          str to bytes chunk s (pos + 1) end (acc :: [str char at s pos])
+fn :: label lost (KeyMap Int Int) EncRef => [String]
+      label lost placed r =  (er_to r) ->
+        | RefLabel l and key map has placed l => []
+        | RefLabel l => ["label {l} is referred to and never placed"]
+        | RefName _ => []
 
-fn :: str to bytes range String Int Int => [Int]
-      str to bytes range s start end =
-        | start >= end => []
-        | (end - start) <= 32 => str to bytes chunk s start end []
-        | otherwise =>
-          mid = start + ((end - start) / 2)
-          (str to bytes range s start mid) :: (str to bytes range s mid end)
-
-fn :: str to bytes String => [Int]
-      str to bytes s      =  str to bytes range s 0 (str len s)
-
--- The heap tag of a primitive type that lives on the heap; -1 for one that does not.
-fn :: zero bytes loop Int   [Int] => [Int]
-      zero bytes loop count acc =
-        | count <= 0 => acc
-        | count >= 16 => zero bytes loop (count - 16) (acc :: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
-        | otherwise => zero bytes loop (count - 1) (acc :: [0])
-
-fn :: zero bytes Int   => [Int]
-      zero bytes count =  zero bytes loop count []
+fn :: name ref of EncRef => [NameRef]
+      name ref of r =  (er_to r) ->
+        | RefName n => [NameRef (er_at r) n (er_addend r)]
+        | RefLabel _ => []

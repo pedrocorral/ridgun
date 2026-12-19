@@ -1,0 +1,39 @@
+-- @tests TS-COMP-011
+-- aspect: speed, memory, result
+-- case: a loop of 400 000 steps reads the place in its state, hands the state to the step, and compares the place after with the one before (the shape of `until stable` in the lexer); the number read before is given its own holder before the state is handed on, so the step finds the state with one holder and grows its list of tokens in place: linear time, not one copy of the list per step
+-- source: docs/compiler/optimiser.md, why the parts outliving a value given away take their holders before it
+-- expect-output:
+--   342857
+-- max-ms: 1000
+-- max-rss-mb: 96
+
+type Tok = Tok Int Int
+type Cls = Plain | Gap | Done
+type Lx = lx_at: Int, lx_len: Int, lx_marks: [Int], lx_made: [Tok]
+
+fn :: emit Lx Int Int => Lx
+      emit (Lx at len marks made) k to =  Lx to len marks ([Tok k at] :: made)
+
+fn :: cls at Lx => Cls
+      cls at s =
+        | lx_at s >= lx_len s => Done
+        | list contains (lx_marks s) ((lx_at s) % 7) => Gap
+        | otherwise => Plain
+
+fn :: take one Lx => Lx
+      take one s =  (cls at s) ->
+        | Plain => emit s 1 ((lx_at s) + 1)
+        | Gap => s with lx_at = (lx_at s) + 1
+        | Done => s
+
+fn :: until done Lx => Lx
+      until done x =
+        before = lx_at x
+        y = take one x
+        | lx_at y == before => y
+        | otherwise => until done y
+
+fn :: main => ()
+      main =
+        s = until done (Lx 0 400000 [3] [])
+        echo "{list len (lx_made s)}"

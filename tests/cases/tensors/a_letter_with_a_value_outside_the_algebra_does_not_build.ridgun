@@ -1,0 +1,11 @@
+-- @tests TS-COMP-020
+-- aspect: errors
+-- case: `i=1` in a subscript of a statement whose result has no letters is no read of the language: the build stops at the letter and says where it is read
+-- source: FR-COMP-010 point 2, the algebra of indices (the owner's decision of 2026-12-18)
+-- expect-build-error: main.ridgun:10:16 in function 'main': `i=…` gives a value at a letter, which is read in a statement whose result is written with letters (`b_ji = …`, `… -> b_ji`) or in a product `@` only (FR-COMP-010 point 2)
+
+fn :: main => ()
+      main =
+        a = Tensor [[1, 2, 3], [4, 5, 6]]
+        x = a_(i=1, 2)
+        echo x

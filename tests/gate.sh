@@ -21,11 +21,9 @@
 #      A function that does one loop and calls itself is taken as that loop done n times,
 #      with new names and with writes in place (tests/runtime/run-repeated-steps.sh).
 #      A million texts and small objects kept stay under the bounds of the step of FR-VM-004
-#      that is installed (tests/runtime/run-memory-of-texts.sh). The images that keep the old
-#      runtime read a text in its old form (tests/runtime/run-texts-in-the-old-runtime.sh).
-#   8. the groups no gate ran up to 1.1.39: `ridgunc struct` (run-struct.sh), the module `infer`
-#      (run-infer.sh), the module `fuse` and its levels (run-fuse-module.sh, run-fuse-levels.sh),
-#      `sys hasenv` (run-hasenv.sh), the count of aspects (run-check-aspects.sh), the prompt of
+#      that is installed (tests/runtime/run-memory-of-texts.sh).
+#   8. the groups no gate ran up to 1.1.39: `ridgunc struct` (run-struct.sh), the levels of fused
+#      loops (run-fuse-levels.sh), `sys hasenv` (run-hasenv.sh), the count of aspects (run-check-aspects.sh), the prompt of
 #      `stable` (run-stable-history.sh) and the threads (run-threads.sh). One of them failed from
 #      1.1.37 to 1.1.39 and nobody saw it (FINDINGS A126); together they take about 2 minutes.
 #   9. every group of tests/runtime is run by this gate: a new group that is not added here
@@ -100,8 +98,6 @@ RIDGUNC=$V/k2 timeout 900 sh tests/runtime/run-repeated-steps.sh > "$V/repeated.
 rc=$?; echo "repeated steps rc $rc : $(tail -1 "$V/repeated.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 RIDGUNC=$V/k2 timeout 1500 sh tests/runtime/run-memory-of-texts.sh > "$V/textmem.txt" 2>&1
 rc=$?; echo "memory of texts rc $rc : $(tail -1 "$V/textmem.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
-RIDGUNC=$V/k2 timeout 900 sh tests/runtime/run-texts-in-the-old-runtime.sh > "$V/oldrt.txt" 2>&1
-rc=$?; echo "texts in the old runtime rc $rc : $(tail -1 "$V/oldrt.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 mkdir -p "$V/so"; bash tests/toolchain/so_refuses_arch_and_idem_errors.sh "$V/k2" "$V/so" > "$V/so.txt" 2>&1
 if [ "$(tr '\n' ' ' < "$V/so.txt")" = "IDEM_OK ARCH_OK PLAIN_OK " ]; then echo "shared library checks rc 0" >> "$ST"; else echo "shared library checks rc 1 : $(tr '\n' ' ' < "$V/so.txt" | cut -c1-80)" >> "$ST"; ok=0; fi
 timeout 300 sh tests/runtime/run-ratchets.sh > "$V/ratchets.txt" 2>&1
@@ -118,7 +114,7 @@ RIDGUNC=$V/k2 timeout 1500 sh tests/runtime/run-internal-errors.sh > "$V/interna
 rc=$?; echo "internal errors rc $rc : $(tail -1 "$V/internal.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 RIDGUNC=$V/k2 STABLE=$V/stable timeout 1500 sh tests/runtime/run-stable.sh > "$V/stabletool.txt" 2>&1
 rc=$?; echo "build tool rc $rc : $(tail -1 "$V/stabletool.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
-for g in struct infer fuse-module fuse-levels hasenv check-aspects threads driver common lint native back-tables target-refusals lexer layout parser print dump formatter strict core files declare scope sigs units; do
+for g in struct fuse-levels hasenv check-aspects threads driver common lint lexer layout parser print dump formatter strict core files declare scope sigs units; do
   RIDGUNC=$V/k2 STABLE=$V/stable timeout 900 sh "tests/runtime/run-$g.sh" > "$V/$g.txt" 2>&1
   rc=$?; echo "$g rc $rc : $(tail -1 "$V/$g.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 done

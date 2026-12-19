@@ -1,0 +1,218 @@
+-- ============================================================
+-- src/main/ridgun/lib/front/meaning/runs.ridgun
+-- A leaf of stage 4, the reader of names: The runs of a row: pipes, placeholders, selectors and
+-- masks, the suffix of a width and the first word operator. Each function decides or says a fault
+-- from what it reads; front/meaning/compose joins them.
+-- @implements FR-COMP-014
+-- ============================================================
+
+module :: runs
+
+import common.id
+import common.span
+import common.map
+import common.diag
+import common.compose
+import common.builtins
+import front.read.surface
+import front.read.lexer
+import front.meaning.symbols
+import front.meaning.declare
+import front.meaning.template
+import front.meaning.scope
+import front.meaning.sigs
+import front.meaning.types
+import front.meaning.core
+import front.meaning.locals
+import front.meaning.reader
+import front.meaning.reading
+import front.meaning.targets
+
+-- What is said of a word after a pipe that takes nothing: a word that starts no name of the scope and
+-- follows no operand is no name of it; any other is a word of names that do not take the value.
+fn :: unpiped word SExpr Trie => String
+      unpiped word (SExpr _ (SWord w)) t =
+        | word unknown t w => "'{w}' is no name of the scope: a pipe gives its value to a name of the scope" + pipe bound
+        | otherwise => takes no pipe
+      unpiped word _ _ =  takes no pipe
+
+fn :: takes no pipe => String
+      takes no pipe =  "no name of the scope takes a value written before this word" + pipe bound
+
+fn :: pipe bound => String
+      pipe bound =  ", and a value is bound by `->` only at the end of a line of a block (FR-COMP-014 point 3)"
+
+-- Whether what follows a pipe starts with a function value, a local, a lambda or options in
+-- parentheses: the value is its first operand (FR-COMP-001 §1, ADR-0043), so it goes after it, as
+-- at a `_` written there.
+fn :: function first [RowPiece] Locals => Bool
+      function first ((Run (e:_)):_) ls =  function written e ls
+      function first _ _ =  False
+
+fn :: placeholder after first [RowPiece] => [RowPiece]
+      placeholder after first ((Run (e:xs)):ps) =  [Run ([e, SExpr (sx_at e) (SWord placeholder word)] :: xs)] :: ps
+      placeholder after first ps =  ps
+
+fn :: placeholders [RowPiece] Int => Int
+      placeholders [] n =  n
+      placeholders ((Run xs):ps) n =  placeholders ps (n + (list len (xs filter (x => is placeholder x))))
+      placeholders ((Marked _ _):ps) n =  placeholders ps n
+
+fn :: is placeholder SExpr => Bool
+      is placeholder (SExpr _ (SWord w)) =  w == placeholder word
+      is placeholder _ =  False
+
+fn :: held part SExpr (Maybe NExpr) => Part
+      held part x (Some v) =
+        | is placeholder x => InN v
+        | otherwise => InS x
+      held part x Nothing =  InS x
+
+-- The value of the pipe before, standing before an operator.
+fn :: lead operand Part => Joined NExpr
+      lead operand (InN v) =  Operand (nx_at v) v
+      lead operand (InS e) =  Operand (sx_at e) (NExpr (sx_at e) 0 NError)
+
+-- The tree of operators as nodes of N: an operator with its operands is a call of the symbols
+-- declared for it; with none, the operator as a value.
+fn :: joint value (Joint NExpr) Env => Out NExpr
+      joint value (One v) _ =  plain v
+      joint value (Missing sp) _ =  plain (NExpr sp 0 NError)
+      joint value (Suffixed f j) env =  joint value j env give f
+      joint value (Applied o sp []) env =  operator callee o (env_trie env) sp give (c => NExpr sp 0 (NRef c))
+      joint value (Applied o sp xs) env =  xs each (x => joint value x env) -> gather -> then (vs => operator callee o (env_trie env) sp give (c => NExpr (spans of vs sp) 0 (NCall c vs)))
+
+-- A selector (docs/lang/spec.md, the index selector `s(0 3)`): a local that holds a sequence of n
+-- values, followed by a group of two numbers or more, the places taken in the order written.
+fn :: selector of Part Part Env => Maybe (Int, [Int], Span)
+      selector of (InS (SExpr _ (SWord w))) (InS (SExpr at (SParen e))) env =  (find local (env_locals env) w, numbers written e) ->
+        | (Some l, Some ks) and (list len ks) > 1 => (sequence count (env_locals env) l) ->
+          | Some n => Some (n, ks, at)
+          | Nothing => Nothing
+        | otherwise => Nothing
+      selector of _ _ _ =  Nothing
+
+-- The numbers of a row of literals alone.
+fn :: numbers written SExpr => Maybe [Int]
+      numbers written (SExpr _ (SRow es)) =  reversed (es fold (acc e => number onto acc e) (Some []))
+      numbers written _ =  Nothing
+
+fn :: number onto (Maybe [Int]) SExpr => Maybe [Int]
+      number onto (Some ks) (SExpr _ (SLit (LInt k))) =  Some ([k] :: ks)
+      number onto _ _ =  Nothing
+
+fn :: reversed (Maybe [Int]) => Maybe [Int]
+      reversed (Some ks) =  Some (list reverse ks)
+      reversed Nothing =  Nothing
+
+-- The places of a selector as a mask: the value matched against a tuple of its n places, a local
+-- for each place taken, numbered by the place of its first number inside the group; the value is
+-- the one taken, or the tuple of those taken in the order written. A place past the last is said.
+fn :: selected NExpr Int [Int] Span => Out NExpr
+      selected v n ks at =
+        | (list len (ks filter (k => k < 0 or k >= n))) > 0 => faults [error at ErrSyntax at "" "a selector takes places of the sequence by number, from 0 to {n - 1}: this sequence holds {n} values"] (NExpr at 0 NError)
+        | otherwise =>
+          pats = place patterns ks n 0 at []
+          plain (NExpr at 0 (NMatch [v] [NArm [NPat at (PTuple pats)] Nothing (kept value (ks map (k => NExpr at 0 (NVar (first taken ks k 0 at)))) at)]))
+
+-- The patterns of the places from j to n - 1.
+fn :: place patterns [Int] Int Int Span [NPat] => [NPat]
+      place patterns ks n j at acc =
+        | j >= n => list reverse acc
+        | otherwise => place patterns ks n (j + 1) at ([taken place ks j 0 at] :: acc)
+
+-- The pattern of place j: the local of the first number that takes it, or `_`.
+fn :: taken place [Int] Int Int Span => NPat
+      taken place [] _ _ at =  NPat at PWild
+      taken place (k:ks) j i at =
+        | k == j => NPat at (PBind (Local ((span_from at) + 1 + i)))
+        | otherwise => taken place ks j (i + 1) at
+
+fn :: first taken [Int] Int Int Span => Local
+      first taken (k:ks) j i at =
+        | k == j => Local ((span_from at) + 1 + i)
+        | otherwise => first taken ks j (i + 1) at
+      first taken [] _ i at =  Local ((span_from at) + 1 + i)
+
+fn :: mask of Part => Maybe ([Bool], Span)
+      mask of (InS (SExpr at (SMask bs))) =  Some (bs, at)
+      mask of (InS _) =  Nothing
+      mask of (InN _) =  Nothing
+
+-- A value matched against a tuple of the places of the mask: a local for each place kept, `_` for
+-- each dropped; the value is the one kept, or the tuple of those kept. The local of place k is
+-- numbered by the place k + 1 after the start of the mask, inside it, where nothing else binds.
+fn :: masked NExpr [Bool] Span => NExpr
+      masked v bs at =
+        places = mask places bs (span_from at + 1) []
+        kept = (places filter (p => place_keeps p)) map (p => NExpr at 0 (NVar (place_local p)))
+        pats = places map (p => mask pat p at)
+        NExpr at 0 (NMatch [v] [NArm [NPat at (PTuple pats)] Nothing (kept value kept at)])
+
+type MaskPlace = place_keeps: Bool, place_local: Local
+
+fn :: mask places [Bool] Int [MaskPlace] => [MaskPlace]
+      mask places [] _ acc =  list reverse acc
+      mask places (b:bs) k acc =  mask places bs (k + 1) ([MaskPlace b (Local k)] :: acc)
+
+fn :: mask pat MaskPlace Span => NPat
+      mask pat (MaskPlace True l) at =  NPat at (PBind l)
+      mask pat (MaskPlace False _) at =  NPat at PWild
+
+fn :: kept value [NExpr] Span => NExpr
+      kept value (v:[]) _ =  v
+      kept value vs at =  NExpr at 0 (NTuple vs)
+
+fn :: mask alone Span => Diag
+      mask alone at =  error at ErrSyntax at "" "a mask takes the value written just before it: `s(+ _)`, or `-> (+ _) ->` after a pipe (docs/lang/spec.md, sequence masks)"
+
+-- What follows a suffix and its type: an operator, or the end of the expression.
+fn :: suffix ended Operator [Joined NExpr] => Out [Joined NExpr]
+      suffix ended o ((Operand sp _):rest) =  faults [error at ErrSyntax sp "" "a value stands after '{op_spelling o}' and its type: join the two with an operator, or write parentheses"] rest
+      suffix ended _ js =  plain js
+
+-- The type after `as`, read as a written type is.
+fn :: width of String Span Env => Out Type
+      width of w sp env =
+        t, vs = element type (env_sight env) (env_vars env) sp [SType sp (SNamed [w])]
+        faults (list reverse (vars_said vs)) t
+
+-- A word operator where its form starts: one written after its operand with a type after it
+-- (`as`) is the keyword only before a capital word; anywhere else its word is a name
+-- (docs/lang/spec.md, keywords and names).
+fn :: form starts (Maybe Operator) [Part] => Maybe Operator
+      form starts (Some o) ps =
+        | (op_join o) == JoinTyped and not (type first ps) => Nothing
+        | otherwise => Some o
+      form starts Nothing _ =  Nothing
+
+fn :: type first [Part] => Bool
+      type first ((InS (SExpr _ (SName _))):_) =  True
+      type first _ =  False
+
+-- A word operator at the front of a run when no reading from it takes its word (ASSUMPTIONS A77);
+-- one written before its operand, alone in parentheses (ADR-0031 rule 4: `(not)` is a word of no name).
+fn :: word operator first Item [Item] Env => Maybe Operator
+      word operator first (Bare w False) rest env =  (operator spelled w) ->
+        | Some o => word operator unread o (readings from (env_trie env) (Bare w False) rest)
+        | Nothing => Nothing
+      word operator first (Closed (w:[])) _ _ =  (operator spelled w) ->
+        | Some o and (op_join o) == JoinPrefix => Some o
+        | Some _ => Nothing
+        | Nothing => Nothing
+      word operator first _ _ _ =  Nothing
+
+-- An operator written before its operand, in parentheses at the front of a run, where a template
+-- declared with a hole first takes it as its first operand too: two readings of one length, said
+-- (ADR-0031 rule 4: `(not) empty xs` with `op :: T empty [A]`; a subject form, `empty _` read as
+-- `_ empty`, is no such template).
+fn :: closed tie Operator Item [Item] Span Env => [Diag]
+      closed tie o it rest at env =  ((readings from (env_trie env) it rest) filter (r => not (end_subject (end r)))) ->
+        | [] => []
+        | (r:_) => [error at ErrVisibility at "" "two readings of one length: the operator '{op_spelling o}' before its operand, and '{end named (end r) (env_trie env) env}' with it as its first operand; write `{op_spelling o} (…)` (ADR-0031 rule 4)"]
+
+fn :: word operator unread Operator [Reading] => Maybe Operator
+      word operator unread o [] =  (op_written o) ->
+        | ByWord => Some o
+        | ByMark => Nothing
+      word operator unread _ _ =  Nothing

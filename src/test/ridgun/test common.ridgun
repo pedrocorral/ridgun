@@ -22,7 +22,6 @@ import common.span
 import common.diag
 import common.graph
 import common.compose
-import common.ast
 import common.builtins
 
 fn :: assert true Bool String => Int
@@ -78,9 +77,9 @@ fn :: unit checks => ()
         big = put all MapEmpty (count from 0 4096 [])
         e4 = assert true ((key map height big) <= 13 and (key map size big 0) == 4096 and (key map get big 4095 "") == "v4095") "4096 keys in order make a tree of height 13 at most"
         -- the map by text is the same map
-        t = key map put (key map put (key map put MapEmpty "b" 2) "a" 1) "c" 3
-        e5 = assert true ((key map get t "a" 0) == 1 and (key map get t "z" 0) == 0 and (key map size t 0) == 3) "the map by text answers as the map by number"
-        e6 = assert true ((key map find t "c") == (Some 3) and (key map find t "z") == Nothing) "find gives the value of a key, and Nothing for a key not there"
+        t = text map put (text map put (text map put MapEmpty "b" 2) "a" 1) "c" 3
+        e5 = assert true ((text map get t "a" 0) == 1 and (text map get t "z" 0) == 0 and (key map size t 0) == 3) "the map by text answers as the map by number"
+        e6 = assert true ((text map find t "c") == (Some 3) and (text map find t "z") == Nothing) "find gives the value of a key, and Nothing for a key not there"
         -- identities
         e7 = assert true ((file number (File 4)) == 4 and (sym number (Sym 7)) == 7 and (local number (Local 0)) == 0) "each number is read back"
         -- spans
@@ -134,10 +133,10 @@ fn :: unit checks => ()
         -- the built-in types (common/builtins)
         e31 = assert true (generic runtime types == [("Maybe", 1), ("Result", 2), ("Agent", 2), ("SinkAgent", 2)]) "the built-in types with parameters, in the order of their declarations"
         e32 = assert true ((builtin ctor type "Some") == (Some "Maybe") and (builtin ctor type "Ok") == (Some "Result") and (builtin ctor type "Wasm32") == (Some "SysArch") and (builtin ctor type "True") == Nothing and (builtin ctor type "U8") == Nothing and (builtin ctor type "Nope") == Nothing) "the type of a constructor of a declared built-in type, and nothing for the rest"
-        e33 = assert true ((runtime ctor fields "Some") == (Some 1) and (runtime ctor fields "Nothing") == (Some 0) and (runtime ctor fields "Err") == (Some 1) and (runtime ctor fields "True") == (Some 0) and (runtime ctor fields "False") == (Some 0) and (runtime ctor fields "Nope") == Nothing) "the fields of a built-in constructor, of a primitive type too, and nothing for a name that is none"
+        e33 = assert true ((table fields "Some") == (Some 1) and (table fields "Nothing") == (Some 0) and (table fields "Err") == (Some 1) and (table fields "True") == Nothing and (table fields "Nope") == Nothing) "the fields of a declared built-in constructor, and nothing for a name of no declared built-in type"
         e34 = assert true ((is runtime type "Channel") and (is runtime type "ChanErr") and (is runtime type "SinkAgent") and (is runtime type "Unit") and (is runtime type "Any") and not (is runtime type "Int") and not (is runtime type "Nope")) "every declared built-in type and every undeclared one is a runtime type; a primitive one and a name that is none are not"
-        e35 = assert true ((is runtime ctor "X86_64") and (is runtime ctor "True") and not (is runtime ctor "U8") and (is builtin ctor "U8") and not (is builtin ctor "Nope")) "a primitive type is a built-in constructor (a conversion) but no constructor of the runtime"
-        e36 = assert true ((builtin ctor type "Timeout") == (Some "Timeout") and (runtime ctor fields "Timeout") == (Some 0)) "a member of a union (`Timeout` of `ChanErr`) is no constructor of the union: `Timeout` is the constructor of its own type"
+        e35 = assert true ((is builtin ctor "U8") and (is builtin ctor "True") and not (is builtin ctor "Nope")) "a primitive type and the constructors of `Bool` are built-in constructors"
+        e36 = assert true ((builtin ctor type "Timeout") == (Some "Timeout") and (table fields "Timeout") == (Some 0)) "a member of a union (`Timeout` of `ChanErr`) is no constructor of the union: `Timeout` is the constructor of its own type"
         e37 = assert true (every ctor known builtin typedefs) "each constructor of each declared built-in type has its type and its fields, from the one list"
         -- the table of operators (common/builtins)
         e38 = assert true ((operators filter (o => (op_written o) == ByMark and not (list contains mark spellings (op_spelling o)))) == [] and (operators filter (o => (op_written o) == ByWord and list contains mark spellings (op_spelling o))) == []) "every operator written with a mark is a mark of the lexer, and no word operator is"
@@ -158,14 +157,20 @@ fn :: join of String => Maybe OpJoin
         | Nothing => Nothing
 
 -- Each constructor of each declaration names its declaration and has as many fields as written.
-fn :: every ctor known [RTypeDef] => Bool
+fn :: every ctor known [TypeRow] => Bool
       every ctor known [] =  True
-      every ctor known ((TypeDef n _ vs _):ds) =  (variants known n vs) and every ctor known ds
+      every ctor known ((TypeRow n _ vs):ds) =  (variants known n vs) and every ctor known ds
 
-fn :: variants known String [RVariant] => Bool
+fn :: variants known String [CtorRow] => Bool
       variants known _ [] =  True
-      variants known n ((TypeVariant c tys):vs) =  (builtin ctor type c) == (Some n) and (runtime ctor fields c) == (Some (list len tys)) and variants known n vs
-      variants known n ((TypeMember _):vs) =  variants known n vs
+      variants known n ((CtorRow c tys):vs) =  (builtin ctor type c) == (Some n) and (table fields c) == (Some (list len tys)) and variants known n vs
+      variants known n ((MemberRow _):vs) =  variants known n vs
+
+-- The fields of a constructor of a declared built-in type, by the one table of them.
+fn :: table fields String => Maybe Int
+      table fields c =  (text map find builtin ctor table c) ->
+        | Some k => Some (bctor_fields k)
+        | Nothing => Nothing
 
 -- n lines of `line\n`, five bytes each.
 fn :: lines text Int String => String

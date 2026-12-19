@@ -1,0 +1,38 @@
+-- @tests TS-COMP-031
+-- aspect: result
+-- case: the operators of two Ints that the table of scalar operations has and that once took a call of the runtime are written in words when both are small: `/` and `%` cut toward zero, by zero give 0, by -1 the negation and 0; a shift takes its count modulo 64 and `shr` is logical; a result outside 63 bits is a number block; `rotl`, `mulhi`, `clmul` as the table says
+-- source: FR-COMP-031 point 3; ADR-0013
+-- expect-output:
+--   quotients 3 -3 2 -2
+--   by zero 0 0
+--   by minus one 9 0
+--   shifts 4611686018427387904 1 15 2
+--   high and carryless 65536 0 5
+--   past 63 bits 4611686018427387904 -4611686018427387905
+
+fn :: quotients Int Int => String
+      quotients a b =  "{a / b} {(0 - a) / b} {a % b} {(0 - a) % b}"
+
+fn :: halves Int Int => String
+      halves a z =  "{a / z} {a % z}"
+
+fn :: minus Int Int => String
+      minus a m =  "{a / m} {a % m}"
+
+fn :: shifts Int Int Int Int => String
+      shifts one big many neg =  "{one shl big} {one shl many} {neg shr 60} {one rotl (many + 1)}"
+
+fn :: products Int Int Int => String
+      products wide small three =  "{wide mulhi wide} {small mulhi three} {three clmul three}"
+
+fn :: beyond Int Int => String
+      beyond a b =  "{a + b} {(0 - a) - (b + 1)}"
+
+fn :: main => ()
+      main =
+        echo "quotients" (quotients 17 5)
+        echo "by zero" (halves 7 0)
+        echo "by minus one" (minus (0 - 9) (0 - 1))
+        echo "shifts" (shifts 1 62 64 (0 - 1))
+        echo "high and carryless" (products 1099511627776 3 3)
+        echo "past 63 bits" (beyond 2305843009213693952 2305843009213693952)

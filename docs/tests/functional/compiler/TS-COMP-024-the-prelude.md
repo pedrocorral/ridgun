@@ -5,7 +5,6 @@ level: functional
 covers: [FR-COMP-024]
 status: automated
 automated_in:
-  - src/test/ridgun/test list rebuild.ridgun
   - tests/cases/lists/an_item_put_back_by_another_function_is_not_a_copy.ridgun
   - tests/cases/lists/an_item_put_back_is_not_a_copy.ridgun
   - tests/cases/lists/prelude_helpers_without_import.ridgun
@@ -61,4 +60,4 @@ FR-COMP-024 has no section "Acceptance criteria". The bullets below use the numb
 ## Tests that got the marker on 2026-11-25
 These files proved a criterion of this TS, or a point of its requirement, and carried no marker. They carry `@tests TS-COMP-024` now and are in `automated_in`. What each one proves, as it was written when the list was made:
 
-- `src/test/ridgun/test list rebuild.ridgun` → beyond the criteria: unit tests of the compiler pass "a rebuilt cons pattern is the matched list" (the compile-time side of the two `an_item_put_back` cases). Its header names FR-COMP-024.
+- `src/test/ridgun/test list rebuild.ridgun` was deleted on os2/warp (step 5 of 08) with the old lowering it read; the two `an_item_put_back` cases check the run-time side.

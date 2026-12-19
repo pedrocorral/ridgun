@@ -15,7 +15,6 @@
 -- ============================================================
 module :: strict
 
-import common.ast
 import common.id
 import common.span
 import common.map
@@ -87,7 +86,8 @@ fn :: lone seen (KeyMap Int String) ([Span], [Int]) SExpr => [Span] [Int]
           | Nothing => []
         (arms written x) ->
           | Some (a:[]) and is otherwise (arm_head a) => ([sx_at x] :: lones, piped :: more)
-          | otherwise => (lones, piped :: more)
+          | Some _ => (lones, piped :: more)
+          | Nothing => (lones, piped :: more)
 
 -- In a row, the first place of each choice written after a pipe.
 fn :: piped arms (KeyMap Int String) [SExpr] [Int] => [Int]
@@ -114,7 +114,8 @@ fn :: clause alternatives (KeyMap Int String) String [SSlot] String SExpr SExpr 
         params = (clause params slots (lhs parts lhs) []) map (p => param of p)
         (tuple piped marks (unwrapped rhs)) ->
           | Some (elems, arms) and not (list contains params "") and (list every arms (a => spread on (list len elems) a)) => (alternative clause groups params (elems map (e => param of e)) (arm shapes arms (list len elems) src)) -> (gs => as clauses fault gs rhs name)
-          | otherwise => []
+          | Some _ => []
+          | Nothing => []
 
 fn :: as clauses fault (Maybe [ClauseGroup]) SExpr String => [Diag]
       as clauses fault (Some _) rhs name =  [fault at (sx_at rhs) name ("strict mode: the alternatives of `" + name + "` take its parameters as they are: write them as clauses of the function, one clause for each pattern (`stable format` does it) (FR-COMP-038)")]
@@ -137,13 +138,15 @@ fn :: clause params [SSlot] [SExpr] [SExpr] => [SExpr]
 fn :: param of SExpr => String
       param of e =  (word spelled (unwrapped e)) ->
         | Some w and w != "_" => w
-        | otherwise => ""
+        | Some _ => ""
+        | Nothing => ""
 
 -- `(a, b) -> | …`: the elements of the tuple and the alternatives.
 fn :: tuple piped (KeyMap Int String) SExpr => Maybe ([SExpr], [SArm])
       tuple piped marks e =  (row items e) ->
         | Some (t:(m:(x:[]))) and pipe mark marks m => (parts of tuple t, arms written (unwrapped x)) -> (pair => tuple and arms pair)
-        | otherwise => Nothing
+        | Some _ => Nothing
+        | Nothing => Nothing
 
 fn :: tuple and arms (Maybe [SExpr], Maybe [SArm]) => Maybe ([SExpr], [SArm])
       tuple and arms (Some es, Some arms) =  Some (es, arms)
@@ -255,7 +258,36 @@ fn :: as kept TExpr => [TExpr]
       as kept e =  (tx_is e) ->
         | TEThen (TExpr _ _ _ (TEDiscard _)) _ => []
         | TEThen x _ => [x]
-        | otherwise => []
+        | TELit _ => []
+        | TELocal _ => []
+        | TERef _ _ => []
+        | TECall _ _ _ => []
+        | TEApply _ _ => []
+        | TELambda _ _ => []
+        | TELet _ _ _ => []
+        | TELetMut _ _ _ => []
+        | TESet _ _ => []
+        | TEMatch _ _ => []
+        | TEPar _ _ => []
+        | TETuple _ => []
+        | TEList _ => []
+        | TERecord _ _ => []
+        | TEUpdate _ _ => []
+        | TEFieldOf _ _ => []
+        | TEFieldSet _ _ _ => []
+        | TERead _ _ => []
+        | TEWrite _ _ _ => []
+        | TETensor _ _ => []
+        | TEDiscard _ => []
+        | TEScope _ _ _ => []
+        | TEWidth _ => []
+        | TEInject _ _ => []
+        | TESpread _ => []
+        | TEPack _ _ _ => []
+        | TEDrop _ => []
+        | TEEach _ _ => []
+        | TEIndexed _ _ => []
+        | TEError => []
 
 fn :: dropped value Rows Facts (Type => String) String Sym TExpr => [Diag]
       dropped value r t said holder k l =

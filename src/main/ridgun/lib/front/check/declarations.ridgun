@@ -16,7 +16,6 @@ module :: declarations
 import common.id
 import common.span
 import common.map
-import common.ast
 import common.diag
 import common.compose
 import front.meaning.symbols
@@ -63,7 +62,8 @@ fn :: decl place Rows Sym => Span
 fn :: union params Unions Int => [Diag]
       union params u t =  (decl at (un_rows u) (Sym t)) ->
         | Some (Decl _ _ _ _ _ _ _ (WrittenType (p:ps) _ _) _) => [said at u t "the union '{(un_name u) (Sym t)}' has type parameters ({str join (p:ps) ", "}): a union has none"]
-        | otherwise => []
+        | Some _ => []
+        | Nothing => []
 
 -- A member is a type with no parameter: the union could not say which type it holds.
 fn :: members with params Unions Int [(Int, Type)] => [Diag]
@@ -78,7 +78,8 @@ fn :: member with params Unions Int (Int, Type) => [Diag]
 fn :: holds itself Unions Int => [Diag]
       holds itself u t =  (way round u t t [t]) ->
         | Some way and (way filter (x => x < t)) == [] => [said at u t "the union '{(un_name u) (Sym t)}' holds itself through its members: {str join ((list reverse way) map (x => (un_name u) (Sym x))) ", "}"]
-        | otherwise => []
+        | Some _ => []
+        | Nothing => []
 
 -- The unions met from `at` back to `t`, the last first, or nothing when no member leads back.
 fn :: way round Unions Int Int [Int] => Maybe [Int]
@@ -147,9 +148,41 @@ fn :: clauseless rules Rows (Sym => String) [TFn] => [Diag]
       clauseless rules r name fs =  fs fold (acc f => acc :: (clauseless r name f)) []
 
 fn :: clauseless Rows (Sym => String) TFn => [Diag]
-      clauseless r name f =  (tx_is (tfn_body f), decl at r (tfn_sym f)) ->
-        | (TEMatch _ [], Some d) => [error at ErrType (decl_span d) "" "'{name (tfn_sym f)}' is declared with its signature but has no clause: write its body under the signature"]
-        | otherwise => []
+      clauseless r name f =  (tx_is (tfn_body f)) ->
+        | TEMatch _ [] => (decl at r (tfn_sym f)) ->
+          | Some d => [error at ErrType (decl_span d) "" "'{name (tfn_sym f)}' is declared with its signature but has no clause: write its body under the signature"]
+          | Nothing => []
+        | TELit _ => []
+        | TELocal _ => []
+        | TERef _ _ => []
+        | TECall _ _ _ => []
+        | TEApply _ _ => []
+        | TELambda _ _ => []
+        | TELet _ _ _ => []
+        | TELetMut _ _ _ => []
+        | TESet _ _ => []
+        | TEThen _ _ => []
+        | TEMatch _ _ => []
+        | TEPar _ _ => []
+        | TETuple _ => []
+        | TEList _ => []
+        | TERecord _ _ => []
+        | TEUpdate _ _ => []
+        | TEFieldOf _ _ => []
+        | TEFieldSet _ _ _ => []
+        | TERead _ _ => []
+        | TEWrite _ _ _ => []
+        | TETensor _ _ => []
+        | TEDiscard _ => []
+        | TEScope _ _ _ => []
+        | TEWidth _ => []
+        | TEInject _ _ => []
+        | TESpread _ => []
+        | TEPack _ _ _ => []
+        | TEDrop _ => []
+        | TEEach _ _ => []
+        | TEIndexed _ _ => []
+        | TEError => []
 
 -- ── Opaque types ──
 -- A constructor or a field of an opaque type, used by a function of another module; an `expand
@@ -178,7 +211,8 @@ fn :: refused expansion Rows (Int, Int) => Bool
 fn :: opaque module Rows Sym => Maybe Sym
       opaque module r t =  (decl at r t) ->
         | Some d and attr_opaque (decl_attrs d) => Some (decl_module d)
-        | otherwise => Nothing
+        | Some _ => Nothing
+        | Nothing => Nothing
 
 fn :: module of fn Unions TFn => Sym
       module of fn u f =  (decl at (un_rows u) (tfn_sym f)) ->
@@ -191,7 +225,8 @@ fn :: private owner Unions TFn Sym => Maybe (Sym, Sym)
       private owner u f (Sym k) =  (key map find (signed_owners (un_signed u)) k) ->
         | Some t => (opaque module (un_rows u) (Sym t)) ->
           | Some m and m != (module of fn u f) => Some (Sym t, m)
-          | otherwise => Nothing
+          | Some _ => Nothing
+          | Nothing => Nothing
         | Nothing => Nothing
 
 fn :: opaque use Unions TFn TExpr => [Diag]
@@ -204,7 +239,32 @@ fn :: opaque use Unions TFn TExpr => [Diag]
         | TEUpdate _ (fl:_) => (private owner u f (tfield_sym fl)) ->
           | Some (t, m) => [error at ErrVisibility (tx_at e) "" "'with' on opaque type '{(un_name u) t}' is private to module '{(un_name u) m}' (used in function '{(un_name u) (tfn_sym f)}')"]
           | Nothing => []
-        | otherwise => []
+        | TELit _ => []
+        | TELocal _ => []
+        | TEApply _ _ => []
+        | TELambda _ _ => []
+        | TELet _ _ _ => []
+        | TELetMut _ _ _ => []
+        | TESet _ _ => []
+        | TEThen _ _ => []
+        | TEMatch _ _ => []
+        | TEPar _ _ => []
+        | TETuple _ => []
+        | TEList _ => []
+        | TEUpdate _ _ => []
+        | TERead _ _ => []
+        | TEWrite _ _ _ => []
+        | TETensor _ _ => []
+        | TEDiscard _ => []
+        | TEScope _ _ _ => []
+        | TEWidth _ => []
+        | TEInject _ _ => []
+        | TESpread _ => []
+        | TEPack _ _ _ => []
+        | TEDrop _ => []
+        | TEEach _ _ => []
+        | TEIndexed _ _ => []
+        | TEError => []
 
 fn :: member use Unions TFn Span Sym => [Diag]
       member use u f at s =  (private owner u f s, decl at (un_rows u) s) ->

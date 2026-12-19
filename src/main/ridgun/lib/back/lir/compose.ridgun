@@ -27,41 +27,116 @@ import back.runtime.entries
 
 -- The words of the program: L for each function and the pool.
 fn :: laid out Rows Signed Catalog MProgram => Words
-      laid out r sd cat p =  to words p (ctor facts r cat) (runtime entries r sd)
+      laid out r sd cat p =  to words p (ctor facts r sd cat) (runtime entries r sd)
 
--- What layout reads of each constructor: the text of its name, its place among the variants of its
--- type in the order they are declared, its parts, and the word of a constructor of a primitive type.
-fn :: ctor facts Rows Catalog => (Sym => CtorFact)
-      ctor facts r cat =
-        places = (key map pairs (cat_variants cat)) fold (acc tv => ctor places acc tv) MapEmpty
-        (s => ctor fact r cat places s)
+-- What layout reads of each constructor: the text of its name, its number in the program, its
+-- parts, the word of a constructor of a primitive type, and whether its type is mutable. The constructors are numbered in the
+-- order of their types, by the number of each type, and in each type in the order they are
+-- declared: a value of a constructor is told from the values of every other type (a value of a
+-- member of a union is the value itself, ADR-0039), the constructors of one type keep their order,
+-- and the types every program has, numbered first, number theirs alike in every program, as the
+-- runtime reads them (`values ir`).
+fn :: ctor facts Rows Signed Catalog => (Sym => CtorFact)
+      ctor facts r sd cat =
+        places = numbers of ((key map pairs (cat_variants cat)) fold (acc tv => ctors numbered acc tv) (MapEmpty, 0))
+        mutable = mutable types r sd
+        (s => ctor fact r cat places (key map has mutable (key map get (signed_owners sd) (sym number s) 0)) s)
 
-fn :: ctor places (KeyMap Int Int) (Int, [Int]) => KeyMap Int Int
-      ctor places acc (_, vs) =
-        firsts = list reverse vs
-        (int range 0 (list len firsts) []) fold (m i => key map put m (list nth or firsts i 0) i) acc
+fn :: ctors numbered (KeyMap Int Int, Int) (Int, [Int]) => (KeyMap Int Int, Int)
+      ctors numbered given (_, vs) =  (list reverse vs) fold (acc c => ctor numbered acc c) given
 
-fn :: ctor fact Rows Catalog (KeyMap Int Int) Sym => CtorFact
-      ctor fact r cat places s =  (decl at r s) ->
-        | Some d => CtorFact (slots as text (decl_words d)) (key map get places (sym number s) 0) (key map get (cat_arity cat) (sym number s) 0) (truth word (decl_written d))
-        | Nothing => CtorFact "?" 0 0 Nothing
+fn :: ctor numbered (KeyMap Int Int, Int) Int => (KeyMap Int Int, Int)
+      ctor numbered (m, n) c =  (key map put m c n, n + 1)
+
+fn :: numbers of (KeyMap Int Int, Int) => KeyMap Int Int
+      numbers of (m, _) =  m
+
+fn :: ctor fact Rows Catalog (KeyMap Int Int) Bool Sym => CtorFact
+      ctor fact r cat places changes s =  (decl at r s) ->
+        | Some d => CtorFact (slots as text (decl_words d)) (key map get places (sym number s) 0) (key map get (cat_arity cat) (sym number s) 0) (truth word (decl_written d)) changes
+        | Nothing => CtorFact "?" 0 0 Nothing False
 
 fn :: truth word Written => Maybe Int
       truth word w =  w ->
-        | WrittenRow c => (prim ctor truth c) ->
+        | WrittenMember c => (prim ctor truth c) ->
           | Some b => Some (bool word b)
           | Nothing => Nothing
-        | otherwise => Nothing
+        | WrittenRow _ => Nothing
+        | WrittenFn _ => Nothing
+        | WrittenType _ _ _ => Nothing
+        | WrittenParts _ => Nothing
+        | WrittenRecord _ => Nothing
+        | WrittenModule => Nothing
+        | WrittenAlias _ => Nothing
 
 -- What the verifier of L finds in every function.
-fn :: laid faults Rows Signed Words (Sym => String) => [Diag]
-      laid faults r sd ws name =
+fn :: laid faults Rows Signed Words (Sym => String) (Sym => Span) => [Diag]
+      laid faults r sd ws name place =
         t = runtime entries r sd
-        (words_fns ws) fold (acc f => acc :: (verify l name (e => operands of t e) f)) []
+        (words_fns ws) fold (acc f => acc :: (l faults name place f (verify l (e => operands of t e) f))) []
 
 -- The text of L: every function, then the pool, an entry a line.
 fn :: laid text Rows Signed Words (Sym => String) => String
       laid text r sd ws name =
         t = runtime entries r sd
         items = words_pool ws
-        str join (((words_fns ws) map (f => printed l name (e => entry name of t e) f)) :: ((int range 0 (list len items) []) map (k => "pool{k} = {pool text (list nth or items k (PoolNumber 0))}"))) (char from code 10)
+        str join (((words_fns ws) map (f => printed l name (e => entry name of t e) f)) :: ((with places items) map (ki => "pool{place index ki} = {pool text (place item ki)}"))) (char from code 10)
+
+-- ── The values file of the runtime (07: the runtime reads the numbers of `repr` from a file made from it) ──
+-- LLVM IR, one function for each number the runtime reads, and for each constructor of the program
+-- its header and the text of its name, a block of the pool. The runtime's `core/repr.ll` is this
+-- text for a program with no declaration of its own: the constructors of the types every program has.
+-- A member of a union is no constructor of a block: its value is the value it holds (ADR-0039).
+fn :: values ir Rows Signed Catalog => String
+      values ir r sd cat =
+        described = ctor facts r sd cat
+        syms = ((key map pairs (cat_variants cat)) fold (acc tv => acc :: (variant syms tv)) []) filter (c => not (key map get (signed_members sd) c False))
+        ctors = syms map (c => described (Sym c))
+        preamble = ["; GENERATED by `ridgunc dump --stage repr` from src/main/ridgun/lib/common/repr.ridgun (07). Do not", "; edit: change common/repr and write the file again (`ridgunc dump --stage repr`).", ""]
+        str join (preamble :: ((numbers of values) map (p => number line p)) :: [""] :: (ctors fold (acc f => acc :: (ctor lines f)) []) :: (init lines ctors)) (char from code 10)
+
+fn :: variant syms (Int, [Int]) => [Int]
+      variant syms (_, vs) =  list reverse vs
+
+fn :: numbers of values => [(String, Int)]
+      numbers of values =  [("word_bytes", word bytes), ("count_offset", count offset), ("int_tag_mask", int tag mask), ("false", false word), ("true", true word), ("unit", unit word), ("number_tag", number heap tag), ("text_tag", text heap tag), ("list_tag", list heap tag), ("tensor_tag", tensor heap tag), ("tuple_tag", tuple heap tag), ("ctor_tag", ctor heap tag), ("closure_tag", closure heap tag), ("parts_shift", parts shift), ("alternative_shift", alternative shift), ("mutable_shift", mutable shift), ("immortal_bit", immortal bit), ("ctor_name_offset", ctor name offset), ("ctor_parts_offset", ctor part offset 0), ("tuple_parts_offset", tuple part offset 0), ("closure_code_offset", closure code offset), ("closure_parts_offset", closure part offset 0), ("text_length_offset", text length offset), ("list_vector_offset", list vector offset), ("list_start_offset", list start offset), ("vector_items_offset", vector items offset), ("vector_length_offset", vector length offset)]
+
+fn :: number line (String, Int) => String
+      number line (name, v) =  "define i64 @rg_repr_{name}() alwaysinline " + (in braces "ret i64 {v}")
+
+-- A constructor of a primitive type is a word, and has no block.
+fn :: ctor lines CtorFact => [String]
+      ctor lines f =  (cf_word f) ->
+        | Some _ => []
+        | Nothing =>
+          name = cf_name f
+          n = str len name
+          block = "@rg_name_{name} = constant <" + (in braces "i64, i64, i64, [{n} x i8]") + "> <" + (in braces "i64 {immortal bit}, i64 {text heap tag}, i64 {n}, [{n} x i8] c\"{name}\"") + ">, align 8"
+          mark = ctor header word (cf_parts f) (cf_place f) (cf_mutable f)
+          [block, "define i64 @rg_ctor_{name}() alwaysinline " + (in braces "ret i64 {mark}"), "define i64 @rg_ctor_name_{name}() alwaysinline " + (in braces "ret i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_{name}, i64 {word bytes}) to i64)")] :: (alone lines f mark)
+
+-- The address of the name of each constructor with no part, written into its block when the
+-- runtime starts (`rg_repr_init`, called by `rg_runtime_init`): an address in a word of data is no
+-- constant every target can write (an address of wasm32 has 32 bits), and a store of it is.
+fn :: init lines [CtorFact] => [String]
+      init lines fs =  ["", "define void @rg_repr_init() " + (char from code 123)] :: ((fs filter (f => alone ctor f)) map (f => name store f)) :: ["  ret void", char from code 125]
+
+fn :: alone ctor CtorFact => Bool
+      alone ctor f =  (cf_word f) ->
+        | Some _ => False
+        | Nothing => (cf_parts f) == 0
+
+fn :: name store CtorFact => String
+      name store f =
+        w = cf_name f
+        slot = (word bytes) + (ctor name offset)
+        "  store i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_{w}, i64 {word bytes}) to i64), ptr getelementptr (i8, ptr @rg_alone_{w}, i64 {slot}), align 8"
+
+-- A constructor with no part is one block of the pool, the same for every value of it.
+fn :: alone lines CtorFact Int => [String]
+      alone lines f mark =
+        | cf_parts f > 0 => []
+        | otherwise =>
+          name = cf_name f
+          ["@rg_alone_{name} = global <" + (in braces "i64, i64, i64") + "> <" + (in braces "i64 {immortal bit}, i64 {mark}, i64 0") + ">, align 8", "define i64 @rg_ctor_alone_{name}() alwaysinline " + (in braces "ret i64 ptrtoint (ptr getelementptr (i8, ptr @rg_alone_{name}, i64 {word bytes}) to i64)")]
+

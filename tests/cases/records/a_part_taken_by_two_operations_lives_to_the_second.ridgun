@@ -1,0 +1,28 @@
+-- @tests TS-COMP-011
+-- aspect: result, errors, neighbours
+-- case: a tuple whose text part is taken by two function values made one after the other, and whose list part grows: the tuple gives its parts up before the first operation, and the text keeps a holder for the second, so both values read it; at each of 1 000 steps. Neighbour: the list part, taken once, grows in place
+-- source: docs/compiler/FINDINGS.md E395; ASSUMPTIONS A172
+-- expect-output:
+--   1000 tag:0tag:1tag
+
+fn :: stepped ([Int], String) Int => [Int] String
+      stepped (xs, name) x =
+        one = (k => name + ":" + (int to str k))
+        two = (k => name + ":" + (int to str (k + 1)))
+        (xs :: [x], (one 0) + (two 0) + name)
+
+fn :: upto Int [Int] => [Int]
+      upto n acc =
+        | n <= 0 => acc
+        | otherwise => upto (n - 1) ([n - 1] :: acc)
+
+fn :: items of ([Int], String) => [Int]
+      items of (xs, _) =  xs
+
+fn :: text of ([Int], String) => String
+      text of (_, t) =  t
+
+fn :: main => ()
+      main =
+        r = (upto 1000 []) fold (acc x => stepped (items of acc, "tag") x) ([], "tag")
+        echo "{list len (items of r)} {text of r}"

@@ -21,18 +21,12 @@ Type declared here: `RNameSet = NameSet Int (KeyMap String Bool)` (line 53, 1.1.
 | `all names in` | 35 | True when every name of the list is in the set. True for an empty list. | One search of the set for each name. Recursive call on the right side of `and`. |
 | `name set meets` | 40 | True when the two sets have a name in common. | Comment: each name of the first is asked of the second. Walks the first set; one search of the second for each of its names. Recursive calls on the right side of `or`. |
 | `name places` | 46 | Gives the place of each name of a list, counted from `i`, in a map (the third argument). A name written twice keeps its first place, the one a walk of the list finds. | `key map put first` for each name. Tail call. |
-| `name count empty` | 55 | The empty set with its count, 0. | |
-| `name count add` | 58 | Gives the set with the name in it and its count one more; a name already there leaves both. | One search; a new name, one addition. |
-| `name count set` | 64 | Puts each name of a list into a set with its count. | One `name count add` for each name. Tail call. |
-| `name set members` | 69 | The names of a set, in the order of the texts. | One walk of the set. |
-| `name set members in` | 74 | The names of a set that another set has. | One walk of the first set; one search of the other for each of its names. |
-| `name seq empty` | 84 | No names. | |
-| `name seq of` | 88 | A list as it is, with the set of its names (`name set of`). | Comment: what a walk adds to it is checked against both. A name written twice in the list stays twice in the list. |
-| `name seq list` | 91 | Gives the names, in the order they came. | Reads one field. |
-| `name seq set` | 94 | Gives the set of the names. | Reads one field. |
-| `name seq has` | 97 | True when the names have the name. | One search of the set. |
-| `name seq add` | 101 | Adds the name at the end, when the set does not have it yet. | One search; a new name costs one append to the list and one addition to the set. |
-| `name seq add list` | 106 | Adds each name of a list, in order (`name seq add`). | Tail call. |
+| `name count add` | 55 | Gives the set with the name in it and its count one more; a name already there leaves both. | One search; a new name, one addition. |
+| `name count set` | 61 | Puts each name of a list into a set with its count. | One `name count add` for each name. Tail call. |
+| `name set members` | 66 | The names of a set, in the order of the texts. | One walk of the set. |
+| `name set members in` | 71 | The names of a set that another set has. | One walk of the first set; one search of the other for each of its names. |
+| `name seq add` | 82 | Adds the name at the end, when the set does not have it yet. | One search; a new name costs one append to the list and one addition to the set. |
+| `name seq add list` | 87 | Adds each name of a list, in order (`name seq add`). | Tail call. |
 
 ## The words of a name, moved from the parser and the module pass (2026-12-13)
 
@@ -40,40 +34,30 @@ Every phase reads the parts of a name (`module.base`) and writes the key of a mo
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `last dot idx` | 115 | Gives the index of the last `.` (code 46) in a string from `pos`, or the given default. | Walks the string. |
-| `first dot idx` | 121 | Gives the index of the first `.` from `pos`, or -1. | Walks the string up to the dot. |
-| `ident base start` | 127 | Gives the index after the last dot of an identifier (0 when it has no dot). | Walks the string. |
-| `is upper ident` | 132 | True when the first character after the last dot is `A` to `Z`. | Calls `ident base start` (walks the string). |
-| `is lower ident` | 137 | True when the first character after the last dot is `a` to `z` or `_`, or the string starts with two pipe characters. | Calls `ident base start`. |
-| `ident base slice` | 142 | Gives the string after index `d`; gives the whole string when `d < 0`. | |  |
-| `ident base name` | 147 | Gives the part of an identifier after its last dot. | Walks the string. |
-| `ident mod prefix slice` | 152 | Gives the first `d` characters; gives `""` when `d <= 0`. | |  |
-| `ident first prefix` | 157 | Gives the part of an identifier before its first dot, or `""`. | |  |
-| `ident after first dot` | 162 | Gives the part of an identifier after its first dot; the whole string when it has no dot. | |  |
-| `ident mod prefix` | 167 | Gives the part of an identifier before its last dot, or `""`. | Walks the string. |
-| `entry fn name` | 173 | The name of the function a program starts at, `main`: the one home of that spelling (the old pipeline, the driver and adapter A2 ask it). | 1.1.68.107 |
-| `unnamed` | 178 | A name no source can write (`__rg_` the kind and the number), for what the tree of the old reader names and no source spelled: a lifted function, a local stage 4 made, a row or a variable with no spelling. | 1.1.68.107 |
-| `unnamed head` | 181 | The reserved head of the names `unnamed` makes for one kind. | 1.1.68.107 |
-| `lifted fn name` | 185 | The name of the function made of the k-th lambda, or match of values, of a program: the old lifter and adapter A2 spell it here. | 1.1.68.107 |
-| `is lifted fn name` | 188 | Whether a name is that of a lifted function (the check of infer, `ridgunc struct`). | 1.1.68.107 |
-| `mod key of` | 191 | "" gives `__app__`; else the module name of the entry. | |  |
-| `key of written`, `key of written from` | 179 | A name as the program writes it made the key the reader of the build gives it: a `_` written in a word is `__U__`, the space between two words is `_`. | Added in 1.1.68.59 for `ridgunc struct`, which reads its blocks from S and meets the calls of the old tree by this key (ASSUMPTIONS A40). |
-| `written name of`, `written name from` | 191 | The key turned back into the name as written: `__U__` is `_`, `_` is a space. | Moved in 1.1.68.59 from `steps spaced` of ridgunc/main; `struct --part` used `struct swap`, which printed `__U__` as `  U  `. |
-| `encode literal underscores` | 220 | Gives the string unchanged when it has no `_`, or starts with `__` or `:`; otherwise replaces each `_` with `__U__`. | Called for each identifier compared with a function name (`parse fn cases check`, `scan op header`, `match op keyword`). |
-| `encode literal underscores loop` | 228 | Copies the string into `acc`; each `_` (code 95) becomes `__U__`. `run` is where the characters not yet copied start. | Tail call. One string join for each `_` and one at the end: the characters between are copied in one piece. |
-| `str map get` | 234 | Gives the text of a name in an `KeyMap K String`; "" when the name is not there (`key map get`). | One search. |
-| `str map put` | 238 | Puts a name and a text (`key map put first`); an existing name **keeps its old value**. | An existing name costs one search and builds no node. |
-| `is written name` | 242 | True when the name starts with a letter: a name as the program writes it (the forms the parser makes start with `__` or `:`). |  |
-| `is letter code` | 245 | True for the code of a letter `a`-`z` or `A`-`Z`. |  |
-| `chars replaced` | 250 | A text with each character of one code written as another text (`.` as `/` in a spec, `/` as a space in a shown submodule). |  |
-| `chars replaced loop` | 253 | The loop of `chars replaced`; one `acc + character` for each character. |  |
-| `default if empty` | 260 | Gives the second string when the first is `""`. | |  |
-| `split ident words list` | 275 | Cuts a name at each `_`; empty parts are dropped. | Moved from front/meaning/resolve in 1.1.68.65, so that stage 3b reads the words of a row of the registry from here. |
-| `ident words list` | 286 | The words of a name written with `_` between them, the last word first. | |
-| `line end at` | 291 | The end of the line that holds a byte: the byte of its newline, else the end of the text. | Moved here from front/read/rtree/lexer in 1.1.68.62: the reader of a bundle and the old reader use one copy. |
-| `blank trimmed` | 298 | A text without the spaces, tabs and carriage returns at its ends. | Was `rglib trim` of front/read/rtree/parser up to 1.1.68.61; one copy for the reader of a bundle and the old reader. |
-| `blank trimmed lead` | 303 | The blanks at the start taken away. | |
-| `blank trimmed trail` | 309 | The blanks at the end taken away. | |
-| `is blank byte` | 315 | A space, a tab or a carriage return. | |
+| `last place of` | 97 | The place of the last character of code c in s, if there is one. |  |
+| `place from end` | 100 | The same from place i towards the start. |  |
+| `first place of` | 107 | The place of the first character of code c in s, if there is one. |  |
+| `place from start` | 110 | The same from place i towards the end. |  |
+| `ident mod prefix` | 117 | The text before the last dot of a name: its module; "" when it has no dot. |  |
+| `key of written`, `key of written from` | 129 | A name as the program writes it made the key the reader of the build gives it: a `_` written in a word is `__U__`, the space between two words is `_`. | Added in 1.1.68.59 for `ridgunc struct`, which reads its blocks from S and meets the calls of the old tree by this key (ASSUMPTIONS A40). |
+| `key of written from` | 129 | `run` is where the characters not yet copied start. | — |
+| `written name from` | 136 | The name as written from a place: each `__U__` an underscore. | — |
+| `written name of`, `written name from` | 140 | The key turned back into the name as written: `__U__` is `_`, `_` is a space. | Moved in 1.1.68.59 from `steps spaced` of ridgunc/main; `struct --part` used `struct swap`, which printed `__U__` as `  U  `. |
+| `encode literal underscores` | 143 | Gives the string unchanged when it has no `_`, or starts with `__` or `:`; otherwise replaces each `_` with `__U__`. | Called for each identifier compared with a function name (`parse fn cases check`, `scan op header`, `match op keyword`). |
+| `encode literal underscores loop` | 151 | Copies the string into `acc`; each `_` (code 95) becomes `__U__`. `run` is where the characters not yet copied start. | Tail call. One string join for each `_` and one at the end: the characters between are copied in one piece. |
+| `str map get` | 157 | Gives the text of a name in an `KeyMap K String`; "" when the name is not there (`key map get`). | One search. |
+| `str map put` | 161 | Puts a name and a text (`key map put first`); an existing name **keeps its old value**. | An existing name costs one search and builds no node. |
+| `chars replaced` | 166 | A text with each character of one code written as another text (`.` as `/` in a spec, `/` as a space in a shown submodule). |  |
+| `chars replaced loop` | 169 | The loop of `chars replaced`; one `acc + character` for each character. |  |
+| `default if empty` | 176 | Gives the second string when the first is `""`. |  |  |
+| `join str tree` | 180 | Texts joined two by two until one is left, so each byte is copied a number of times that grows with the logarithm of the count. | — |
+| `join str pairs` | 185 | Each two texts of a list joined. | — |
+| `split ident words list` | 191 | Cuts a name at each `_`; empty parts are dropped. | Moved from front/meaning/resolve in 1.1.68.65, so that stage 3b reads the words of a row of the registry from here. |
+| `ident words list` | 202 | The words of a name written with `_` between them, the last word first. |  |
+| `line end at` | 207 | The end of the line that holds a byte: the byte of its newline, else the end of the text. | Moved here from front/read/rtree/lexer in 1.1.68.62: the reader of a bundle and the old reader use one copy. |
+| `blank trimmed` | 214 | A text without the spaces, tabs and carriage returns at its ends. | Was `rglib trim` of front/read/rtree/parser up to 1.1.68.61; one copy for the reader of a bundle and the old reader. |
+| `blank trimmed lead` | 219 | The blanks at the start taken away. |  |
+| `blank trimmed trail` | 225 | The blanks at the end taken away. |  |
+| `is blank byte` | 231 | A space, a tab or a carriage return. |  |
 
 Functions documented: 49

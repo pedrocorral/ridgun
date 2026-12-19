@@ -1,0 +1,23 @@
+-- @tests TS-COMP-009
+-- aspect: result, errors
+-- needs-threads
+-- case: `stop` ends an agent at once: the messages that wait in its mailbox are let go, a message sent after it is dropped when it is sent and counted by `agent dropped`, and the agent is no longer alive. Up to 1.1.68.x `stop` waited for the steps of the messages sent before (FINDINGS E379); FR-COMP-009 point 4 frees the values that wait in its queues at once
+-- source: FR-COMP-009 points 4 and 7
+-- expect-output:
+--   False
+--   1
+
+fn :: add Int Int => Int Int
+      add total i =
+        sys sleep ms 50
+        (total + i, total + i)
+
+fn :: main => ()
+      main =
+        ag = agent add 0
+        send 5 to ag
+        send 6 to ag
+        stop ag
+        send 7 to ag
+        echo (agent alive ag)
+        echo (agent dropped ag)

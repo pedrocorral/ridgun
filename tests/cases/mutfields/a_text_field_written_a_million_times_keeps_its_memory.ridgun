@@ -1,6 +1,6 @@
 -- @tests TS-COMP-037
 -- aspect: memory
--- case: a mut field that holds a text is written a million times: each old text is given back, the program stays small and ends with the live blocks it had before the loop
+-- case: a mut field that holds a text is written a million times: each old text is given back, the program stays small and, with the field given back its first text and the record still alive, ends with the live blocks it had before the loop (the record is let go after its last use, FR-COMP-002, so the count is taken before it)
 -- source: FR-COMP-037 AC 6
 -- expect-output:
 --   33888890 label number 999999 of the counter
@@ -28,4 +28,6 @@ fn :: main => ()
         n = loop c 0
         echo n (label c)
         c.total = 0
-        echo (total c) ((cmm live blocks) - before)
+        c.label = ""
+        after = cmm live blocks
+        echo (total c) (after - before)

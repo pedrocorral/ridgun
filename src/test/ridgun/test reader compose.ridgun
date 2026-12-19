@@ -58,9 +58,13 @@ import front.meaning.sigs
 import front.meaning.locals
 import front.meaning.reader
 import front.meaning.compose
+import front.meaning.letters
+import front.meaning.reading
+import front.meaning.runs
+import front.meaning.targets
 import front.meaning.verify
 import front.meaning.dump
-import front.meaning.modules
+import front.meaning.prelude
 import driver.pipeline
 
 fn :: check Bool String => Int
@@ -96,8 +100,8 @@ fn :: imported program String => Program
 
 fn :: program from String => Program
       program from text =
-        m = key map put MapEmpty "main.ridgun" text
-        loaded = load sources (rg world (p => key map find m (normal path p)) (x => []) "/p" "/home/u" Nothing) "-- the prelude\n" "main.ridgun" text
+        m = text map put MapEmpty "main.ridgun" text
+        loaded = load sources (rg world (p => text map find m (normal path p)) (x => []) "/p" "/home/u" Nothing) "-- the prelude\n" "main.ridgun" text
         r = rows of files (value loaded)
         sc = scopes of (value loaded) r
         sd = value (signatures of r (value sc) (type templates r))
@@ -126,19 +130,19 @@ fn :: env of Program => Maybe Env
 -- The Env of stage 4 for a clause of the probe: its locals, the sight of 3d for the section, no
 -- variable of a signature.
 fn :: env at Program Scope Locals => Env
-      env at pg sc ls =  Env (prog_rows pg) (section trie (prog_templates pg) (shared names (prog_templates pg)) sc) sc ls (rows_marks (prog_rows pg)) (test sight pg sc) (Vars MapEmpty 0 True []) (test texts pg)
+      env at pg sc ls =  Env (prog_rows pg) (section trie (prog_templates pg) (shared names (prog_templates pg)) sc) sc ls (rows_marks (prog_rows pg)) (sight checked pg sc) (Vars MapEmpty 0 True MapEmpty []) (texts checked pg)
 
 -- The rows a text with code is built of, as stage 4 finds them; row 0 for one missing, which the
 -- verifier says.
-fn :: test texts Program => FormSyms
-      test texts pg =  (form syms (prog_rows pg)) ->
+fn :: texts checked Program => FormSyms
+      texts checked pg =  (form syms (prog_rows pg)) ->
         | Some ts => ts
         | Nothing => FormSyms (Sym 0) (Sym 0) (Sym 0) (Sym 0)
 
-fn :: test sight Program Scope => Sight
-      test sight pg sc =  (list type of (prog_rows pg)) ->
-        | Some l => Sight (prog_rows pg) (type templates (prog_rows pg)) sc l type registry
-        | Nothing => Sight (prog_rows pg) (type templates (prog_rows pg)) sc (Sym 0) type registry
+fn :: sight checked Program Scope => Sight
+      sight checked pg sc =  (list type of (prog_rows pg)) ->
+        | Some l => Sight (prog_rows pg) (type templates (prog_rows pg)) sc l
+        | Nothing => Sight (prog_rows pg) (type templates (prog_rows pg)) sc (Sym 0)
 
 fn :: env in Program (Maybe Scope) => Maybe Env
       env in pg (Some sc) =  Some (env at pg sc (with locals local words 1 no locals))
@@ -176,7 +180,7 @@ fn :: n text Rows (Int => String) NExpr => String
       n text r nm (NExpr _ _ (NSet (Local k) v)) =  "set " + (nm k) + " = " + (n text r nm v)
       n text r nm (NExpr _ _ (NFieldSet x (FieldOne f) v)) =  "set " + (n text r nm x) + "." + (sym template r f) + " = " + (n text r nm v)
       n text r nm (NExpr _ _ (NUpdate x fs)) =  (n text r nm x) + " with " + (str join (fs map (f => field text r nm f)) ", ")
-      n text r nm (NExpr _ _ (NScope k a b)) =  "scope " + (scope kind word k) + " " + (n text r nm a) + " {" + (n text r nm b) + "}"
+      n text r nm (NExpr _ _ (NScope k a b)) =  "scope " + (quota word k) + " " + (n text r nm a) + " {" + (n text r nm b) + "}"
       n text _ _ _ =  "other"
 
 fn :: field text Rows (Int => String) NField => String
@@ -542,7 +546,7 @@ fn :: probe functions String => String
       probe functions text =
         pg = program from (decls + "type Opt = Nope | Has Int\n" + text)
         r = prog_rows pg
-        got = read program r (prog_scopes pg) (Signed (prog_sigs pg) MapEmpty MapEmpty (prog_templates pg) (prog_places pg))
+        got = read program r (prog_scopes pg) (Signed (prog_sigs pg) MapEmpty MapEmpty (prog_templates pg) (prog_places pg) MapEmpty)
         mine = (value got) filter (f => str starts with (sym template r (nfn_sym f)) "probe")
         str join (mine map (f => (unplaced (function text r f) 0 "") + (str join ((verify n r f) map (d => " fault: " + (diag_text d))) ""))) " / "
 
@@ -551,7 +555,7 @@ fn :: probe diags String => String
       probe diags text =
         pg = program from (decls + "type Opt = Nope | Has Int\n" + text)
         r = prog_rows pg
-        got = read program r (prog_scopes pg) (Signed (prog_sigs pg) MapEmpty MapEmpty (prog_templates pg) (prog_places pg))
+        got = read program r (prog_scopes pg) (Signed (prog_sigs pg) MapEmpty MapEmpty (prog_templates pg) (prog_places pg) MapEmpty)
         str join (((diags got) filter (d => (span_file (diag_span d)) == (File 1))) map (d => diag_text d)) " / "
 
 -- The dump without the numbers of rows (`#12`) and the places (`@3-9`), which change with the
@@ -814,7 +818,7 @@ fn :: e38 => Int
 fn :: e39 => Int
       e39 =
         a = same text (probe functions "fn :: probe Int => Int\n      probe a =\n        a_i = 5\n        a_i + a\n") "fn probe _ (l0) locals 3 = (match [ (var l0)^1] (arm l1 => (let l2 (lit 5)^3 (call _ + _ (var l2)^5 (var l1)^6)^4)^2))^0" "e39 a subscript given a plain value is a name"
-        b = same text (probe functions "fn :: probe Tensor[Int * 3] => Tensor[Int * 3]\n      probe a =\n        a_i = a_i + 1\n        a\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (then (write (var l1)^4 (kept along i) (call _ + _ (read (var l1)^7 (kept along i))^6 (lit 1)^8)^5)^3 (var l1)^9)^2))^0" "e39 a subscript given elements writes them"
+        b = same text (probe functions "fn :: probe Tensor[Int * 3] => Tensor[Int * 3]\n      probe a =\n        a_i = a_i + 1\n        a\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (then (write (var l1)^4 (kept runs i) (call _ + _ (read (var l1)^7 (kept runs i))^6 (lit 1)^8)^5)^3 (var l1)^9)^2))^0" "e39 a subscript given elements writes them"
         a + b
 
 -- `Tensor[T * dims] with v`: the tensor and the type of its elements, the value and then the sizes
@@ -864,7 +868,7 @@ fn :: e30 => Int
 
 fn :: e26 => Int
       e26 =
-        a = same text (probe functions "fn :: probe Tensor[Int * 4 * 4] Tensor[Int * 4] => Int\n      probe M V =  M_ij * V_j\n") "fn probe _ _ (l0 l1) locals 4 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (call _ * _ (read (var l2)^5 (kept along i) (kept along j))^4 (read (var l3)^7 (kept along j))^6)^3))^0" "e26 a parameter of one capital letter is a local its uses read, also as the word of a subscript"
+        a = same text (probe functions "fn :: probe Tensor[Int * 4 * 4] Tensor[Int * 4] => Int\n      probe M V =  M_ij * V_j\n") "fn probe _ _ (l0 l1) locals 4 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (call _ * _ (read (var l2)^5 (kept runs i) (kept runs j))^4 (read (var l3)^7 (kept runs j))^6)^3))^0" "e26 a parameter of one capital letter is a local its uses read, also as the word of a subscript"
         b = same text (probe functions "fn :: probe Int => Int\n      probe n =\n        H = n + 1\n        H * 2\n") "fn probe _ (l0) locals 3 = (match [ (var l0)^1] (arm l1 => (let l2 (call _ + _ (var l1)^4 (lit 1)^5)^3 (call _ * _ (var l2)^7 (lit 2)^8)^6)^2))^0" "e26 `H = e` binds a local of one capital letter, read after it"
         c = same text (probe diags "fn :: probe Int => Int\n      probe n =\n        Hx = n + 1\n        0\n") "no constructor of the scope reads from 'Hx' with these parts: a name with a capital letter in a pattern is a constructor" "e26 a capital word of two letters or more is never a local"
         d = same text (probe diags "fn :: probe Int => Int\n      probe n =  N + 1\n") "no name of the scope reads from 'N' here" "e26 a capital letter that no pattern bound is read by the scope, and said there"
@@ -872,16 +876,19 @@ fn :: e26 => Int
 
 fn :: e25 => Int
       e25 =
-        a = same text (probe functions "fn :: probe Tensor[Int * 4 * 4] Int => Int\n      probe m c =\n        r = m_(0..2, c)\n        w = m_(i=1..c,)\n        m_(i, j)\n") "fn probe _ _ (l0 l1) locals 6 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (let l4 (read (var l2)^5 (kept range (lit 0)^6 (lit 2)^7) (var l3)^8)^4 (let l5 (read (var l2)^11 (kept along i range (lit 1)^12 (var l3)^13) (kept))^10 (read (var l2)^15 (kept along i) (kept along j))^14)^9)^3))^0" "e25 a range, a letter bound to a range, lone letters: each a kept axis"
-        b = same text (probe functions "fn :: probe Tensor[Int * 4 * 4] Int => Int\n      probe m i =\n        r = m_(i,)\n        m_(j)\n") "fn probe _ _ (l0 l1) locals 5 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (let l4 (read (var l2)^5 (var l3)^6 (kept))^4 (read (var l2)^8 (kept along j))^7)^3))^0" "e25 a lone word of a place is a local first; a letter only when no local reads it"
+        a = same text (probe functions "fn :: probe Tensor[Int * 4 * 4] Int => Int\n      probe m c =\n        r = m_(0..2, c)\n        w = m_(i=1..c,)\n        m_ij\n") "fn probe _ _ (l0 l1) locals 6 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (let l4 (read (var l2)^5 (kept along range (lit 0)^6 (lit 2)^7) (var l3)^8)^4 (let l5 (read (var l2)^11 (kept runs i range (lit 1)^12 (var l3)^13) (kept along))^10 (read (var l2)^15 (kept runs i) (kept runs j))^14)^9)^3))^0" "e25 a range, gone along; a letter bound to a range, running; letters written without parentheses, running: each a kept axis"
+        b = same text (probe functions "fn :: probe Tensor[Int * 4 * 4] Int => Int\n      probe m i =\n        r = m_(i,)\n        m_(, arg)\n") "fn probe _ _ (l0 l1) locals 5 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (let l4 (read (var l2)^5 (var l3)^6 (kept along))^4 (read (var l2)^8 (kept along) (kept arg))^7)^3))^0" "e25 a word of a place is a value, the index; a place left empty is the whole axis, gone along by a map; after `arg` the function of a map takes it"
+        f = same text (probe functions "fn :: probe Tensor[Int * 4 * 4] Int => Int\n      probe m c =  m_(.., arg 1..c)\n") "fn probe _ _ (l0 l1) locals 4 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (read (var l2)^4 (kept along) (kept arg range (lit 1)^5 (var l3)^6))^3))^0" "e25 `..` alone is the whole axis; `arg` stands before a range"
+        g = same text (probe diags "fn :: probe Tensor[Int * 4 * 4] => Int\n      probe m =  m_(arg 3,)\n") "`arg` stands before a range or the whole dimension, which the function of a map takes: `m_(, arg) map f` (FR-COMP-010 point 3)" "e25 `arg` before a value, which fixes the axis, is said at the word"
+        e = same text (probe diags "fn :: probe Tensor[Int * 4 * 4] => Int\n      probe m =  m_(j,)\n") "no name of the scope reads from 'j' here" "e25 a letter in parentheses never runs: a word no local or declaration gives is said as any other"
         c = same text (probe diags "fn :: probe Tensor[Int * 4 * 4] Int => Int\n      probe m c =\n        r = m_(xy=0..2,)\n        w = m_(i=3,)\n        m_(..2,)\n") "the left side of `=` in a place of a subscript is one letter, the letter of its axis: `m_(i=a..b,)` (FR-COMP-010 point 3) / the right side of `=` in a place of a subscript is a range of the axis: `m_(i=a..b,)` (FR-COMP-010 point 3) / a range of an axis is written with its two ends: `a..b` (FR-COMP-010 point 2)" "e25 a left side of `=` that is no letter, a right side that is no range, a range without an end: each said"
         d = same text (probe diags "fn :: probe Int => Int\n      probe n =\n        0..n\n") "no name of the scope reads from '..' here" "e25 `..` outside a place of a subscript is a mark no operator reads"
-        a + b + c + d
+        a + b + c + d + e + f + g
 
 fn :: e24 => Int
       e24 =
-        a = same text (probe functions "fn :: probe Tensor[Int * 4 * 4] Int => Int\n      probe m i =\n        r = m_(i,)\n        c = m_(,i)\n        w = m_\n        m_(i, 2)\n") "fn probe _ _ (l0 l1) locals 7 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (let l4 (read (var l2)^5 (var l3)^6 (kept))^4 (let l5 (read (var l2)^9 (kept) (var l3)^10)^8 (let l6 (read (var l2)^13)^12 (read (var l2)^15 (var l3)^16 (lit 2)^17)^14)^11)^7)^3))^0" "e24 a row, a column, every element, an element: the axes of a read"
-        b = same text (probe functions "fn :: probe Tensor[Int * 4] Tensor[Int * 4] => Int\n      probe t c =\n        c_i = t_i * 2\n        t_(1) = 7\n        0\n") "fn probe _ _ (l0 l1) locals 4 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (then (write (var l3)^5 (kept along i) (call _ * _ (read (var l2)^8 (kept along i))^7 (lit 2)^9)^6)^4 (then (write (var l2)^12 (lit 1)^13 (lit 7)^14)^11 (lit 0)^15)^10)^3))^0" "e24 a write along a letter of a tensor in scope, and a write of one element"
+        a = same text (probe functions "fn :: probe Tensor[Int * 4 * 4] Int => Int\n      probe m i =\n        r = m_(i,)\n        c = m_(,i)\n        w = m_\n        m_(i, 2)\n") "fn probe _ _ (l0 l1) locals 7 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (let l4 (read (var l2)^5 (var l3)^6 (kept along))^4 (let l5 (read (var l2)^9 (kept along) (var l3)^10)^8 (let l6 (read (var l2)^13)^12 (read (var l2)^15 (var l3)^16 (lit 2)^17)^14)^11)^7)^3))^0" "e24 a row, a column, every element, an element: the axes of a read"
+        b = same text (probe functions "fn :: probe Tensor[Int * 4] Tensor[Int * 4] => Int\n      probe t c =\n        c_i = t_i * 2\n        t_(1) = 7\n        0\n") "fn probe _ _ (l0 l1) locals 4 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (then (write (var l3)^5 (kept runs i) (call _ * _ (read (var l2)^8 (kept runs i))^7 (lit 2)^9)^6)^4 (then (write (var l2)^12 (lit 1)^13 (lit 7)^14)^11 (lit 0)^15)^10)^3))^0" "e24 a write along a letter of a tensor in scope, and a write of one element"
         c = same text (probe functions "fn :: probe Int => Int\n      probe n =\n        msg_i = n + 1\n        msg_i * 2\n") "fn probe _ (l0) locals 3 = (match [ (var l0)^1] (arm l1 => (let l2 (call _ + _ (var l1)^4 (lit 1)^5)^3 (call _ * _ (var l2)^7 (lit 2)^8)^6)^2))^0" "e24 a name with the letters of a subscript and no tensor of its word is a name of its own"
         d = same text (probe functions "fn :: probe Tensor[Int * 4] Int => Int\n      probe t i =\n        t_(0), t_(i) = (i, 1)\n        t_(0)\n") "fn probe _ _ (l0 l1) locals 6 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (let (tuple l4 l5) (tuple (var l3)^5 (lit 1)^6)^4 (then (write (var l2)^9 (lit 0)^10 (var l4)^11)^8 (then (write (var l2)^14 (var l3)^15 (var l5)^16)^13 (read (var l2)^18 (lit 0)^19)^17)^12)^7)^3))^0" "e24 places written by a tuple: each through a local at its place, after the binding"
         e = same text (probe diags "fn :: probe Tensor[Int * 4] => Int\n      probe a =\n        mut a_i = a_i + 1\n        0\n") "'a_i' writes the elements of the tensor 'a': `mut` binds a name, and a left side with an index writes the content of a tensor (FR-COMP-031 point 16)" "e24 `mut` before a subscript of a tensor in scope is said at the subscript"
@@ -913,14 +920,14 @@ fn :: missing entry String (KeyMap String Bool) => KeyMap String Bool
 
 fn :: read project String String (KeyMap String Bool) => KeyMap String Bool
       read project path text done =
-        loaded = value (load sources (disk world) (prelude source) path text)
+        loaded = value (load sources (disk world) (embedded text) path text)
         r = rows of files loaded
         sc = value (scopes of loaded r)
         sd = value (signatures of r sc (type templates r))
-        fresh = loaded filter (l => not (loaded_lib l) and not (key map has done (loaded_path l)))
+        fresh = loaded filter (l => not (loaded_lib l) and not (text map has done (loaded_path l)))
         fs = read program r sc sd
         fresh map (l => read loaded r fs l) -> ()
-        fresh fold (acc l => key map put acc (loaded_path l) True) done
+        fresh fold (acc l => text map put acc (loaded_path l) True) done
 
 fn :: read loaded Rows (Out [NFn]) Loaded => ()
       read loaded r fs l =
@@ -929,12 +936,12 @@ fn :: read loaded Rows (Out [NFn]) Loaded => ()
         vs = mine fold (acc f => acc :: (verify n r f)) []
         ices = ds filter (d => is internal d)
         echo "read {loaded_path l} {list len ds} said, {list len ices} internal, {list len mine} functions, {list len vs} faults"
-        (ds filter (d => not (is internal d))) map (d => echo (diag line "said" l d)) -> ()
-        ices map (d => echo (diag line "ice" l d)) -> ()
-        vs map (d => echo (diag line "ice" l d)) -> ()
+        (ds filter (d => not (is internal d))) map (d => echo (line of diag "said" l d)) -> ()
+        ices map (d => echo (line of diag "ice" l d)) -> ()
+        vs map (d => echo (line of diag "ice" l d)) -> ()
 
-fn :: diag line String Loaded Diag => String
-      diag line what l d =
+fn :: line of diag String Loaded Diag => String
+      line of diag what l d =
         at = diag_span d
         "{what} {loaded_path l} at {span_from at}: '{str slice (loaded_text l) (span_from at) (span_to at)}': {diag_text d}"
 

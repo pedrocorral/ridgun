@@ -4,11 +4,11 @@
 -- The executable of a build is kept under a name made of: the texts of the files the build loads
 -- with their paths (the program, the modules it imports, the libraries of .stable/deps, the
 -- prelude; `graph source`), the compiler itself (the bytes of its own file), the target,
--- RIDGUN_RUNTIME and whether the LLVM tools are there. The next build with the same name copies
+-- and whether the LLVM tools are there. The next build with the same name copies
 -- that executable: 0.1 s in place of the whole build (12 s for a test of Vonkeep). A project
 -- whose engine did not change builds its 16 test programs in the time of the ones that did.
 -- No cache with `--timings` (the phases are what is asked), with RIDGUN_KEEP_IR, with
--- RIDGUN_NO_CACHE (driver/cli), or when the compiler cannot read its own file. What a build
+-- RIDGUN_NO_CACHE (driver/settings), or when the compiler cannot read its own file. What a build
 -- prints besides errors (a note) is not printed for a copy.
 -- The files are in $XDG_CACHE_HOME/ridgun/execache or ~/.cache/ridgun/execache; a build
 -- removes the ones not used for two days, and the ones not used for two hours when the
@@ -23,10 +23,10 @@ fn :: exe cache tools Bool => String
 
 -- A mark of 0 is what the hash gives for a key or a range it does not take: no cache then,
 -- or every program would have the same name.
-fn :: exe cache join String Int Int Int String String Bool => String
-      exe cache join dir a b c target_arch runtime tools =
+fn :: exe cache join String Int Int Int String Bool => String
+      exe cache join dir a b c target_arch tools =
         | a == 0 or b == 0 or c == 0 => ""
-        | otherwise => dir + "/" + (int to str a) + "." + (int to str b) + "." + (int to str c) + "." + target_arch + "." + runtime + (exe cache tools tools)
+        | otherwise => dir + "/" + (int to str a) + "." + (int to str b) + "." + (int to str c) + "." + target_arch + (exe cache tools tools)
 
 -- 64 bits of the text under a key of 16 bytes.
 fn :: exe cache mark String String => Int
@@ -34,12 +34,12 @@ fn :: exe cache mark String String => Int
 
 -- The file of a build in the folder `dir`: "" without a folder, without the bytes of the
 -- compiler or without a source.
-fn :: exe cache name String String String String String Bool => String
-      exe cache name "" _ _ _ _ _ =  ""
-      exe cache name _ "" _ _ _ _ =  ""
-      exe cache name _ _ "" _ _ _ =  ""
-      exe cache name dir exe raw_src target_arch runtime tools =
-        exe cache join dir (exe cache mark raw_src "ridgun exe cache") (exe cache mark raw_src "second key, 16 b") (exe cache mark exe "ridgun exe cache") target_arch runtime tools
+fn :: exe cache name String String String String Bool => String
+      exe cache name "" _ _ _ _ =  ""
+      exe cache name _ "" _ _ _ =  ""
+      exe cache name _ _ "" _ _ =  ""
+      exe cache name dir exe raw_src target_arch tools =
+        exe cache join dir (exe cache mark raw_src "ridgun exe cache") (exe cache mark raw_src "second key, 16 b") (exe cache mark exe "ridgun exe cache") target_arch tools
 
 fn :: exe cache dir String String => String
       exe cache dir "" "" =  ""

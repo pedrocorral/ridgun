@@ -52,7 +52,8 @@ fn :: all sole MProgram Modes => KeyMap Int [Bool]
 fn :: sole row MProgram (KeyMap Int [MName]) [Bool] Int => [Bool]
       sole row p byvalue modesrow k =  (fn at p k) ->
         | Some f and name key has byvalue (mfn_name f) => modesrow map (o => False)
-        | otherwise => modesrow
+        | Some _ => modesrow
+        | Nothing => modesrow
 
 fn :: fresh count (KeyMap Int Bool) [Int] => Int
       fresh count t part =  list len (part filter (k => key map get t k False))
@@ -64,7 +65,8 @@ fn :: sole count SoleEnv [Int] => Int
 fn :: fresh table of SoleEnv Int => KeyMap Int Bool
       fresh table of env k =  (fn at (se_program env) k) ->
         | Some f and not (ss_fresh (sole walked env k f)) => key map put (se_fresh env) k False
-        | otherwise => se_fresh env
+        | Some _ => se_fresh env
+        | Nothing => se_fresh env
 
 -- A call that gives a parameter a value of more than one holder takes it from the table.
 fn :: sole table of SoleEnv Int => SoleEnv
@@ -96,7 +98,7 @@ fn :: sole walked SoleEnv Int MFn => SoleSeen
         vf = var facts f
         modesrow = fn modes (se_program env) (se_modes env) (mfn_name f)
         solerow = key map get (se_sole env) k []
-        begin = (int range 0 (list len (mfn_params f)) []) fold (acc i => sole param vf modesrow solerow acc (list nth or (mfn_params f) i (Unread, WordUnit)) i) (places none)
+        begin = (with places (mfn_params f)) fold (acc ip => sole param vf modesrow solerow acc (place item ip) (place index ip)) (places none)
         sole walk env begin (mfn_body f)
 
 fn :: sole param VarFacts [Bool] [Bool] Places (MPlace, MType) Int => Places
@@ -109,10 +111,10 @@ fn :: sole param VarFacts [Bool] [Bool] Places (MPlace, MType) Int => Places
 fn :: sole walk SoleEnv Places MBody => SoleSeen
       sole walk env s b =  b ->
         | Let q t r rest =>
-          remaining = sole kept s r
+          remaining = sole kept env s r
           marked = sole marked remaining r
           onward = sole walk env (sole born env remaining q marked) rest
-          SoleSeen (Let q t marked (ss_body onward)) (ss_fresh onward) ((sole calls env remaining (rhs positions r)) :: (ss_calls onward))
+          SoleSeen (Let q t marked (ss_body onward)) (ss_fresh onward) ((sole calls env s (rhs positions r)) :: (ss_calls onward))
         | Join l ps code rest =>
           inside = sole walk env (places none) code
           after = sole walk env s rest
@@ -137,28 +139,55 @@ fn :: sole other [SoleSeen] => Maybe MBody
       sole other (x:_) =  Some (ss_body x)
       sole other [] =  Nothing
 
--- A holder added takes the variable out of those of one holder.
-fn :: sole kept Places MRhs => Places
-      sole kept s r =  r ->
-        | Inc (Var v) => places removed s v
-        | Inc _ => s
-        | Use _ => s
-        | Call _ _ => s
-        | Prim _ _ => s
-        | Make _ _ => s
-        | MakeTuple _ => s
-        | MakeList _ => s
-        | PartOf _ _ _ _ => s
-        | SetPart _ _ _ => s
-        | Closure _ _ => s
-        | ApplyTo _ _ => s
-        | TensorRead _ _ _ => s
-        | TensorWrite _ _ _ _ => s
-        | TensorMade _ _ _ => s
-        | AtWidth _ _ => s
-        | Dec _ => s
-        | Reuse _ _ _ _ => s
-        | Unpack _ _ _ => s
+-- A holder added takes the variable out of those of one holder: a place of the operation that takes
+-- a holder of its value (`rhs positions`, the one table of what an operation does with each operand:
+-- a value kept, an entry that takes it, a parameter that owns it), and an `Inc`. A place that only
+-- reads, or a parameter that borrows, leaves it of one holder.
+fn :: sole kept SoleEnv Places MRhs => Places
+      sole kept env s r =  (holder takers env r) fold (acc a => atom unheld acc a) s
+
+fn :: atom unheld Places MAtom => Places
+      atom unheld s a =  a ->
+        | Var v => places removed s v
+        | Num _ => s
+        | Fraction _ => s
+        | Text _ => s
+        | Raw _ => s
+        | NoValue => s
+
+fn :: holder takers SoleEnv MRhs => [MAtom]
+      holder takers env r =  (((rhs positions r) filter (ap => takes holder env ap)) map (ap => position atom ap)) :: (added holders r)
+
+fn :: takes holder SoleEnv (MAtom, Position) => Bool
+      takes holder env (_, pos) =  pos ->
+        | Kept => True
+        | EntryTakes => True
+        | ByMode m j => param owned (se_program env) (se_modes env) m j
+        | OnlyRead => False
+
+-- The atom an `Inc` gives one holder more.
+fn :: added holders MRhs => [MAtom]
+      added holders r =  r ->
+        | Inc a => [a]
+        | Use _ => []
+        | Call _ _ => []
+        | Prim _ _ => []
+        | Loop _ => []
+        | Make _ _ => []
+        | MakeTuple _ => []
+        | MakeList _ => []
+        | PartOf _ _ _ _ => []
+        | SetPart _ _ _ => []
+        | Closure _ _ => []
+        | TensorRead _ _ _ => []
+        | TensorWrite _ _ _ _ => []
+        | TensorMap _ _ _ _ _ _ => []
+        | TensorMade _ _ _ => []
+        | AtWidth _ _ => []
+        | Unlowered _ => []
+        | Dec _ => []
+        | Reuse _ _ _ _ => []
+        | Unpack _ _ _ _ _ => []
 
 -- A variable bound to a value made here, or to the new result of a function, has one holder; so
 -- has the block a value of one holder gave up.
@@ -170,31 +199,64 @@ fn :: sole born SoleEnv Places MPlace MRhs => Places
         | Closure _ _ => places add s q
         | Reuse _ _ _ _ => places add s q
         | TensorMade _ _ _ => places add s q
+        | Loop _ => places add s q
         | Call (Declared m) _ and fresh name env m => places add s q
-        | Unpack Sole _ _ => places add s q
+        | Unpack Sole _ _ _ _ => places add s q
         | Call _ _ => s
         | Use _ => s
         | Prim _ _ => s
         | PartOf _ _ _ _ => s
         | SetPart _ _ _ => s
-        | ApplyTo _ _ => s
         | TensorRead _ _ _ => s
         | TensorWrite _ _ _ _ => s
+        | TensorMap _ _ _ _ _ _ => s
+        | Unlowered _ => s
         | AtWidth _ _ => s
         | Inc _ => s
         | Dec _ => s
-        | Unpack Asked _ _ => s
+        | Unpack Asked _ _ _ _ => s
 
 fn :: fresh name SoleEnv MName => Bool
       fresh name env m =  (number of (se_program env) m) ->
         | Some k => key map get (se_fresh env) k False
         | Nothing => False
 
+-- An output the build knows the holders of needs no test (16 R6, R13): a block renewed that has one
+-- holder; a write in place of a tensor that has one holder is apart from every other tensor (no
+-- other variable can hold its block), so only a read of the tensor itself still makes it apart.
+fn :: out marked Places LoopOut => LoopOut
+      out marked s (LoopOut o el x) =  o ->
+        | Renew Asked (Var v) and places has s v => LoopOut (Renew Sole (Var v)) el x
+        | Renew _ _ => LoopOut o el x
+        | Into (Var v) place gs and places has s v => LoopOut (Into (Var v) place (gs filter (g => g == Var v))) el x
+        | Into _ _ _ => LoopOut o el x
+        | Fresh _ => LoopOut o el x
+        | Fold _ => LoopOut o el x
+
 fn :: sole marked Places MRhs => MRhs
       sole marked s r =  r ->
         | Reuse Asked (Var x) c xs and places has s x => Reuse Sole (Var x) c xs
-        | Unpack Asked (Var x) ps and places has s x => Unpack Sole (Var x) ps
-        | otherwise => r
+        | Unpack Asked (Var x) sh ps ks and places has s x => Unpack Sole (Var x) sh ps ks
+        | Use _ => r
+        | Call _ _ => r
+        | Prim _ _ => r
+        | Make _ _ => r
+        | MakeTuple _ => r
+        | MakeList _ => r
+        | PartOf _ _ _ _ => r
+        | SetPart _ _ _ => r
+        | Closure _ _ => r
+        | TensorRead _ _ _ => r
+        | TensorWrite _ _ _ _ => r
+        | TensorMap _ _ _ _ _ _ => r
+        | Unlowered _ => r
+        | TensorMade _ _ _ => r
+        | Loop lp => Loop (lp with loop_outs = (loop_outs lp) map (o => out marked s o))
+        | AtWidth _ _ => r
+        | Inc _ => r
+        | Dec _ => r
+        | Reuse _ _ _ _ => r
+        | Unpack _ _ _ _ _ => r
 
 -- For each parameter of a function of the program that keeps its value: whether it is given a
 -- variable of one holder.
@@ -204,7 +266,10 @@ fn :: sole calls SoleEnv Places [(MAtom, Position)] => [(MName, Int, Bool)]
 fn :: sole call fact SoleEnv Places (MAtom, Position) => [(MName, Int, Bool)]
       sole call fact env s (a, pos) =  pos ->
         | ByMode m j and param owned (se_program env) (se_modes env) m j => [(m, j, sole atom s a)]
-        | otherwise => []
+        | Kept => []
+        | EntryTakes => []
+        | ByMode _ _ => []
+        | OnlyRead => []
 
 fn :: sole atom Places MAtom => Bool
       sole atom s (Var v) =  places has s v

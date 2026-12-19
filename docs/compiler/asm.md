@@ -1,24 +1,23 @@
 # asm.ridgun: function reference
 
-Source: `src/main/ridgun/lib/back/gen/asm.ridgun` (from 1.1.68.26; before in `back/out/elf64.ridgun`). What every encoder of machine code shares: the labels a scan finds, the bytes of a number in little-endian order, the bytes of a text, the faults of a back end. One row for each function, in source order.
+What every encoder shares: the items of a function (bytes and labels), one walk that places every label and writes every jump to a label, and the references to names it leaves to the link with their place and the number to add. Linear in the items.
 
-- `RLabelEntry` (line 11): `LabelEntry id address`, or `AnyLabelAt address`: every label and function at that address, with which a back end measures an instruction by encoding it (since 1.1.31, ADR-0032 rule 6).
-- `RScanResult` (line 13): `ScanResult end_address labels`.
+## `lib/back/gen/asm.ridgun` (82 lines)
 
-| Function | Line | What it does | Notes |
-|---|---|---|---|
-| `scan offset` | 15 | Gives the end address of a scan result. | |
-| `scan labels` | 18 | Gives the list of label entries of a scan result. | |
-| `normalize u32` | 21 | Adds 2^32 to a negative v; gives other values unchanged. | Used by `u32 be` in `macho64.ridgun`. |
-| `le bytes` | 29 | Gives the n low bytes of a negative v: v = -(m + 1) with m >= 0, and each byte of v is 255 minus the same byte of m. | |
-| `u32 le` | 36 | Gives the 4 low bytes of v, low byte first. | |
-| `i32 le` | 41 | The same as `u32 le`. | |
-| `align up` | 44 | Rounds `val` up to a multiple of `align`: gives `val` when the remainder is 0, else `val + (align - rem)`. | |
-| `lookup label offset` | 52 | Takes a list of label entries and an id; gives the address of the first entry with that id, or the address of an `AnyLabelAt` entry. An id that is not in the list gives -1, the answer of every table for a name it does not hold: the verifier of the native program proves that the labels and the functions a back end searches are there (`lowered faults`). Up to 1.1.68.27 a miss printed an internal error and ended the process (status 70): a back end did I/O (01 S2). | A linear walk of the list for each lookup. |
-| `u16 le` | 62 | Gives the 2 low bytes of v, low byte first. | A negative v goes through `le bytes`. |
-| `u64 le` | 67 | Gives the 8 bytes of v, low byte first: two `u32 le` halves for v >= 0. | |
-| `str to bytes chunk` | 72 | Appends the bytes of a string from `pos` to `end` to an accumulator, four at a time when four are left, else one. | Line 89 (the recursive call of the four-byte case) is indented at the level of a clause, not of the body above it. |
-| `str to bytes range` | 84 | Gives the bytes of a string from `start` to `end`: ranges of 32 bytes or fewer go to `str to bytes chunk`, longer ranges are cut in two halves. | |
-| `str to bytes` | 92 | Gives the bytes of a whole string. | |
-| `zero bytes loop` | 112 | Appends `count` zero bytes to an accumulator, 16 at a time when 16 or more are left. | |
-| `zero bytes` | 118 | Gives a list of `count` zero bytes (empty for 0 or less). | |
+| Function or type | Line | What it does |
+|---|---|---|
+| type `CodeItem` | 19 | An item of code: an instruction of the target, or a label placed. |
+| type `CodeRef` | 22 | What a reference reaches: a label of the function, or a name the link gives an address. |
+| type `EncRef` | 26 | A reference in the bytes of one instruction: where its four bytes start, what it reaches, the number added. |
+| type `Encoded` | 29 | One instruction encoded: its bytes and its references. |
+| type `NameRef` | 32 | A name a function refers to: where the four bytes start, the name, the number added. |
+| type `Assembled` | 35 | A function assembled: its bytes, the names it refers to, and what could not be written. |
+| type `AsmWalk` | 38 | The state of the walk: the bytes so far (chunks), their length, the labels placed, the references. |
+| `assembled` | 40 | The items of a function to its bytes: every label placed in one walk, every jump to a label written after it, every reference to a name left to the link. Linear in the items. |
+| `item placed` | 50 | One item added to the walk: its bytes, or the place of its label. |
+| `is label ref` | 58 | Whether a reference is to a label of the function. |
+| `label written` | 65 | The four bytes of a reference to a label: the label's place, plus the number added, less the place of the bytes; a reference by name is left to the link. |
+| `label lost` | 72 | The fault of a reference to a label no item places; a reference by name is none. |
+| `name ref of` | 78 | A reference to a name as the link takes it: its place, the name, the number to add. |
+
+When you change a function, change its row.

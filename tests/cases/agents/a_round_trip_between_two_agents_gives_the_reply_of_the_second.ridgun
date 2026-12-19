@@ -1,0 +1,22 @@
+-- @tests TS-COMP-009
+-- aspect: result, context
+-- needs-threads
+-- case: an agent whose step asks a second agent, both agents of a step: `ask` to the first runs its drain on a worker, whose step asks the second (its drain runs there, the worker being no thread to wait for), and the reply comes back through both; a send and `receive from` give the same
+-- source: FR-COMP-009 points 2 and 3; one mailbox and one drain for each agent
+-- expect-output:
+--   41
+--   11
+
+fn :: double Int => Int
+      double x =  x * 2
+
+fn :: relay (Agent Int Int ()) Int => Int
+      relay b m =  (ask m to b) + 1
+
+fn :: main => ()
+      main =
+        b = agent double
+        a = agent relay
+        echo (ask (b, 20) to a)
+        send (b, 5) to a
+        echo (receive from a)

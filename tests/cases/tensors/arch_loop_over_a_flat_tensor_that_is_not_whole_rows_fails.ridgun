@@ -1,9 +1,9 @@
 -- @tests TS-COMP-034
 -- aspect: errors
--- case: a function that repeats a processor operation over the rows of a table stops the program when it is given a tensor of one dimension whose size is not a multiple of the row
--- source: FR-COMP-034 point 5; 1.0.81
+-- case: a function that repeats a processor operation over the rows of a table stops the program when it is given a tensor of one dimension whose size is not a multiple of the row: a tensor of one dimension is read as the rows its type declares only when it is whole rows, for any read or write by rows
+-- source: FR-COMP-034 point 13 (a tensor that is not whole rows stops the program with a message); 1.0.81
 -- expect-output:
---   runtime error: a loop over the rows of a table: the table needs rows of the size the function declares, or one dimension that is a multiple of it
+--   runtime error: a tensor read by rows: it needs rows of the sizes its type declares, or one dimension that is a multiple of them
 -- expect-exit: 1
 
 arch :: flip Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]

@@ -1,0 +1,73 @@
+-- @tests TS-COMP-037
+-- aspect: result, memory, neighbours
+-- Stage 9 (back/lir) by its dump: M in, L out, with what the verifiers of M and of L say.
+--   result:     a part that may change is read with one more holder (E377, `held words`);
+--   memory:     that holder is let go after the last read: the text the field holds stays alive;
+--   neighbours: a loop over a tensor lays with no fault of L.
+import common.id
+import common.span
+import common.diag
+import common.compose
+import front.meaning.files
+import driver.dumps
+
+fn :: check Bool String => Int
+      check True _ =  0
+      check False what =
+        echo "[FAIL] {what}"
+        1
+
+-- A world of one file, `main.ridgun`, whose text is src.
+fn :: world of String => RgWorld
+      world of src =  rg world (p => text at p src) (d => []) "/t" "/h" Nothing
+
+fn :: text at String String => Maybe String
+      text at p src =
+        | p == "/t/main.ridgun" => Some src
+        | otherwise => Nothing
+
+-- The dump of stage k of src: what its printer writes, with the diagnostics of the stages before.
+fn :: stage of String String => Out String
+      stage of k src =  (printer of k (stage dumps)) ->
+        | Some f => dumped_out (f (world of src) "/t/main.ridgun" src)
+        | Nothing => faults [ice "test" (Span (File 0) 0 0) "no dump of stage {k}"] ""
+
+fn :: lines [String] => String
+      lines xs =  str join xs (char from code 10)
+
+fn :: case text String => String
+      case text name =  read file "tests/cases/{name}.ridgun"
+
+-- An error, a stop of the build or an internal error; a warning is none.
+fn :: grave Diag => Bool
+      grave d =  (diag_severity d) ->
+        | Error _ => True
+        | Breaks => True
+        | Warning => False
+        | Internal _ => True
+
+fn :: said of (Out String) => [String]
+      said of o =  ((diags o) filter (d => grave d)) map (d => diag_text d)
+
+-- Stage k of src says nothing grave.
+fn :: clean String String String => Int
+      clean k src what =  check (said of (stage of k src) == []) "{what}: stage {k} said {str join (said of (stage of k src)) " | "}"
+
+-- Stage k of src prints piece.
+fn :: shows String String String String => Int
+      shows k src piece what =  check (str contains (value (stage of k src)) piece) "{what}: stage {k} does not print '{piece}'"
+
+-- Stage k of src says a grave diagnostic whose text holds piece.
+fn :: refuses String String String String => Int
+      refuses k src piece what =  check (list any (said of (stage of k src)) (t => str contains t piece)) "{what}: stage {k} does not say '{piece}'"
+
+
+fn :: main => ()
+      main =
+        e1 = shows "9" (lines ["type Counter = mut total: Int, mut label: String", "", "fn :: size of Counter => Int", "      size of c =  str len (label c)", "", "fn :: main => ()", "      main =", "        c = Counter 0 \"abc\"", "        echo (size of c)"]) "s1 = [s0 + 24]; rt value_inc [s1]" "a mut part read with a holder"
+        e2 = clean "9" (lines ["type Counter = mut total: Int, mut label: String", "", "fn :: size of Counter => Int", "      size of c =  str len (label c)", "", "fn :: main => ()", "      main =", "        c = Counter 0 \"abc\"", "        echo (size of c)"]) "a mut part read"
+        e3 = clean "9" (lines ["fn :: main => ()", "      main =", "        a = Tensor [1, 2, 3]", "        b_i = a_i * a_i + a_i * a_i", "        echo b"]) "a loop laid"
+        e4 = clean "9" (case text "tensors/write_every_element_of_a_tensor_in_place") "writes in place"
+        fails = e1 + e2 + e3 + e4
+        | fails == 0 => echo "[PASS] test laid words"
+        | otherwise => echo "[FAIL] test laid words: {fails}"

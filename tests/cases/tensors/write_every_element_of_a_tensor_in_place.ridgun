@@ -87,4 +87,4 @@ fn :: main => ()
         r1 = Tensor[U32 * 2 * 2] with 6
         r2 = Tensor[U32 * 2 * 2] with 3
         z_ij = r1_ij xor r2_ij
-        echo z_ij_(0, 0) r1_(0, 0)
+        echo z_(0, 0) r1_(0, 0)

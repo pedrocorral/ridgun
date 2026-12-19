@@ -1,0 +1,38 @@
+-- @tests TS-COMP-031
+-- aspect: result, neighbours
+-- case: a name with letters is a tensor when its value is one and a name when it is not: `sum_sq = 0` is a name and `sum` still calls the function; `b_ji = made` names the tensor `made` gives as it is, read later as `b`, `b_(1, 2)` and `b_ji`; `b_ji = seven 1`, an Int, is a name, and `b` the local of the scope
+-- source: FR-COMP-031 point 16 and FR-COMP-010 point 2 (the owner's decisions of 2026-12-18)
+-- not covered here: a value whose type nothing fixes, said at the name
+-- expect-output:
+--   6
+--   1
+--   Tensor(shape=[2, 3], data=[1, 2, 3, 4, 5, 6])
+--   6
+--   Tensor(shape=[2, 3], data=[1, 2, 3, 4, 5, 6])
+--   12
+
+fn :: sum [Int] => Int
+      sum xs =  xs fold (acc x => acc + x) 0
+
+fn :: made => Tensor[Int * 2 * 3]
+      made =  Tensor [[1, 2, 3], [4, 5, 6]]
+
+fn :: seven Int => Int
+      seven k =  k + 6
+
+fn :: names => ()
+      names =
+        b = 5
+        b_ji = seven 1
+        echo (b_ji + b)
+
+fn :: main => ()
+      main =
+        sum_sq = 0
+        echo (sum [1, 2, 3])
+        echo (sum_sq + 1)
+        b_ji = made
+        echo b
+        echo b_(1, 2)
+        echo b_ji
+        names

@@ -14,7 +14,6 @@ module :: safety
 import common.id
 import common.span
 import common.map
-import common.ast
 import common.diag
 import common.compose
 import common.builtins
@@ -45,66 +44,45 @@ fn :: node safety Safety TFn String TExpr => [Diag]
         | TEFieldSet _ fl _ => field written sf f holder e fl
         | TECall s _ args => crossing sf f holder e s args
         | TEPar binds _ => (par cycles sf f holder e binds) :: (binds fold (acc b => acc :: (branch taken sf f holder b)) [])
-        | otherwise => []
-
--- ── Mutable types ──
--- The declared types a `mut` field or a part of a mutable type makes mutable: grown until no type
--- joins.
-fn :: mutable types Rows Signed => KeyMap Int Bool
-      mutable types r sd =  mutable grown r sd MapEmpty
-
-fn :: mutable grown Rows Signed (KeyMap Int Bool) => KeyMap Int Bool
-      mutable grown r sd known =
-        next = (key map pairs (signed_owners sd)) fold (acc ko => part mutable r sd acc ko) known
-        | (key map size next 0) == (key map size known 0) => next
-        | otherwise => mutable grown r sd next
-
-fn :: part mutable Rows Signed (KeyMap Int Bool) (Int, Int) => KeyMap Int Bool
-      part mutable r sd known (k, t) =
-        | attr_mut (decl attrs r (Sym k)) => key map put known t True
-        | otherwise => (key map find (signed_rows sd) k) ->
-          | Some g and list any (part types r (Sym k) (sign_sig g)) (x => holds mut known x) => key map put known t True
-          | otherwise => known
-
--- The types a row puts in its owner: the type of a field (what reading it gives), the parts of a
--- constructor.
-fn :: part types Rows Sym Sig => [Type]
-      part types r k g =
-        | decl kind is r k IsField => [sig_result g]
-        | otherwise => sig_params g
-
-fn :: decl attrs Rows Sym => Attrs
-      decl attrs r s =  (decl at r s) ->
-        | Some d => decl_attrs d
-        | Nothing => no attrs
-
-fn :: decl kind is Rows Sym SymKind => Bool
-      decl kind is r s k =  (decl at r s) ->
-        | Some d => (decl_kind d) == k
-        | Nothing => False
-
--- A type that holds a mutable type, in a list, a tuple or the arguments of a type. A function
--- holds what it captured, which its type does not say (`captured mutable`); a tensor keeps its own
--- rule (FR-COMP-037 point 6).
-fn :: holds mut (KeyMap Int Bool) Type => Bool
-      holds mut known t =  t ->
-        | TCon (Sym c) args => (key map has known c) or list any args (x => holds mut known x)
-        | TTuple ts => list any ts (x => holds mut known x)
-        | TFun _ _ => False
-        | TTensor _ _ _ => False
-        | TVar _ => False
-        | TMeta _ => False
-        | TError => False
+        | TELit _ => []
+        | TELocal _ => []
+        | TERef _ _ => []
+        | TEApply _ _ => []
+        | TELambda _ _ => []
+        | TELet _ _ _ => []
+        | TELetMut _ _ _ => []
+        | TESet _ _ => []
+        | TEThen _ _ => []
+        | TEMatch _ _ => []
+        | TETuple _ => []
+        | TEList _ => []
+        | TERecord _ _ => []
+        | TEUpdate _ _ => []
+        | TEFieldOf _ _ => []
+        | TERead _ _ => []
+        | TEWrite _ _ _ => []
+        | TETensor _ _ => []
+        | TEDiscard _ => []
+        | TEScope _ _ _ => []
+        | TEWidth _ => []
+        | TEInject _ _ => []
+        | TESpread _ => []
+        | TEPack _ _ _ => []
+        | TEDrop _ => []
+        | TEEach _ _ => []
+        | TEIndexed _ _ => []
+        | TEError => []
 
 fn :: is mutable Safety Type => Bool
-      is mutable sf t =  holds mut (sf_mutable sf) t
+      is mutable sf t =  holds part (sf_mutable sf) (x => False) t
 
 -- ── A `mut` field written ──
 fn :: field written Safety TFn String TExpr Sym => [Diag]
       field written sf f holder e fl =  (decl at (sf_rows sf) fl) ->
         | Some d and not (attr_mut (decl_attrs d)) => [error at ErrType (tx_at e) holder "field '{(sf_name sf) fl}' of '{owner said sf fl}' is not mut: it cannot be written (FR-COMP-037)"]
         | Some d and (decl_module d) != (module of sf (tfn_sym f)) => [error at ErrVisibility (tx_at e) "" "field '{(sf_name sf) fl}' of '{owner said sf fl}' can be written only by module '{(sf_name sf) (decl_module d)}' (in {holder}) (FR-COMP-037)"]
-        | otherwise => []
+        | Some _ => []
+        | Nothing => []
 
 fn :: owner said Safety Sym => String
       owner said sf (Sym k) =  (key map find (signed_owners (sf_signed sf)) k) ->
@@ -124,8 +102,7 @@ fn :: crossing Safety TFn String TExpr Sym [TExpr] => [Diag]
 
 fn :: handed places Safety Sym Int => [Int]
       handed places sf s n =  (decl at (sf_rows sf) s) ->
-        | Some (Decl _ _ _ _ _ _ _ (WrittenRow w) _) and thread call crosses w => int range 0 n []
-        | Some (Decl _ _ _ _ _ _ _ (WrittenRow w) _) => (int range 0 n []) filter (j => j == thread call message w n)
+        | Some (Decl _ _ _ _ _ _ _ (WrittenRow b) _) => handed by (bi_does b) n
         | Some _ => mark_sends (facts for (sf_facts sf) s)
         | Nothing => []
 
@@ -141,7 +118,7 @@ fn :: handed fault Safety TFn String TExpr Sym TExpr => [Diag]
 -- A call as it is written: the words of its declaration, or the word of a form of the language.
 fn :: call said Safety Sym => String
       call said sf s =  (decl at (sf_rows sf) s) ->
-        | Some (Decl _ [] _ _ _ _ _ (WrittenRow w) _) => w
+        | Some (Decl _ [] _ _ _ _ _ (WrittenRow b) _) => bi_name b
         | Some d => str join (slot words (decl_words d) []) " "
         | Nothing => "?"
 
@@ -152,8 +129,37 @@ fn :: captured mutable Safety TFn TExpr => [String]
         | TELambda _ _ => (free locals a) filter (l => is mutable sf (local type of f l)) map (l => local name sf f l)
         | TELocal (Local l) => (bound lambda f l) ->
           | Some lam and (captured mutable sf f lam) != [] => [local name sf f l]
-          | otherwise => []
-        | otherwise => []
+          | Some _ => []
+          | Nothing => []
+        | TELit _ => []
+        | TERef _ _ => []
+        | TECall _ _ _ => []
+        | TEApply _ _ => []
+        | TELet _ _ _ => []
+        | TELetMut _ _ _ => []
+        | TESet _ _ => []
+        | TEThen _ _ => []
+        | TEMatch _ _ => []
+        | TEPar _ _ => []
+        | TETuple _ => []
+        | TEList _ => []
+        | TERecord _ _ => []
+        | TEUpdate _ _ => []
+        | TEFieldOf _ _ => []
+        | TEFieldSet _ _ _ => []
+        | TERead _ _ => []
+        | TEWrite _ _ _ => []
+        | TETensor _ _ => []
+        | TEDiscard _ => []
+        | TEScope _ _ _ => []
+        | TEWidth _ => []
+        | TEEach _ _ => []
+        | TEIndexed _ _ => []
+        | TEInject _ _ => []
+        | TESpread _ => []
+        | TEPack _ _ _ => []
+        | TEDrop _ => []
+        | TEError => []
 
 fn :: local type of TFn Int => Type
       local type of f l =  key map get (tfn_local_types f) l TError
@@ -186,7 +192,37 @@ fn :: bound lambda TFn Int => Maybe TExpr
 fn :: lambda bound Int TExpr => [TExpr]
       lambda bound l (TExpr _ _ _ (TELet (TPat _ _ (TPBind (Local k))) v _)) =  (tx_is v) ->
         | TELambda _ _ and k == l => [v]
-        | otherwise => []
+        | TELit _ => []
+        | TELocal _ => []
+        | TERef _ _ => []
+        | TECall _ _ _ => []
+        | TEApply _ _ => []
+        | TELambda _ _ => []
+        | TELet _ _ _ => []
+        | TELetMut _ _ _ => []
+        | TESet _ _ => []
+        | TEThen _ _ => []
+        | TEMatch _ _ => []
+        | TEPar _ _ => []
+        | TETuple _ => []
+        | TEList _ => []
+        | TERecord _ _ => []
+        | TEUpdate _ _ => []
+        | TEFieldOf _ _ => []
+        | TEFieldSet _ _ _ => []
+        | TERead _ _ => []
+        | TEWrite _ _ _ => []
+        | TETensor _ _ => []
+        | TEDiscard _ => []
+        | TEScope _ _ _ => []
+        | TEWidth _ => []
+        | TEInject _ _ => []
+        | TESpread _ => []
+        | TEPack _ _ _ => []
+        | TEDrop _ => []
+        | TEEach _ _ => []
+        | TEIndexed _ _ => []
+        | TEError => []
       lambda bound _ _ =  []
 
 fn :: local name Safety TFn Int => String
@@ -213,7 +249,7 @@ fn :: par cycles Safety TFn String TExpr [TBind] => [Diag]
 fn :: waited lines [TBind] TBind => [Int]
       waited lines binds b =
         used = free locals (tbind_value b)
-        (int range 0 (list len binds) []) filter (j => list any (pat binds (tbind_pat (list nth or binds j b))) (l => list contains used l))
+        ((with places binds) filter (jb => list any (pat binds (tbind_pat (place item jb))) (l => list contains used l))) map (jb => place index jb)
 
 fn :: in cycle (Int => [Int]) [Int] => Bool
       in cycle waits (k:[]) =  list contains (waits k) k

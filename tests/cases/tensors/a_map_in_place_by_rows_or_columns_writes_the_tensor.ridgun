@@ -1,0 +1,35 @@
+-- @tests TS-COMP-001
+-- aspect: result, neighbours
+-- case: `m_(, arg) map f in place` writes into each row what f gives for it; `m_(arg,) ||map f in place` does it for each column on threads; a function that gives unit changes the row it is given where it lies; each gives m, the whole tensor, so another operation follows it
+-- source: FR-COMP-010 point 3 (the owner's decision of 2026-12-18: `arg` is the dimension f takes)
+-- not covered here: a range in place
+-- expect-output:
+--   [2, 4, 6, 8, 10, 12]
+--   [12, 14, 16, 18, 20, 22]
+--   [0, 14, 16, 0, 20, 22]
+--   72
+
+fn :: plus ten Int => Int
+      plus ten x =  x + 10
+
+fn :: clear first Tensor[Int * 3] => ()
+      clear first r =
+        r_(0) = 0
+        ()
+
+fn :: main => ()
+      main =
+        m = Tensor[Int * 2 * 3]
+        m_(0, 0) = 1
+        m_(0, 1) = 2
+        m_(0, 2) = 3
+        m_(1, 0) = 4
+        m_(1, 1) = 5
+        m_(1, 2) = 6
+        m_(, arg) map (r => r map (x => x * 2)) in place -> ()
+        echo (tensor to list m)
+        m_(arg,) ||map (c => c map plus ten) in place -> ()
+        echo (tensor to list m)
+        m_(, arg) map clear first in place -> ()
+        echo (tensor to list m)
+        echo (m_(, arg) map (r => r) in place -> tensor sum)

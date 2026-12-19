@@ -4,7 +4,7 @@
 ; `sys call`, the process builtins and `execve`. They run on one primitive of
 ; the PAL, `__rg_pal_syscall(nr, a1 .. a6)`, with Linux x86-64 numbers; a PAL
 ; for another system translates the numbers. Targets without a POSIX system
-; (wasm32) do not link this file and keep the stub of core/builtins.ll.
+; (wasm32) do not link this file: there the weak entries of core/entries.ll stop the run.
 ; ============================================================
 
 declare i64 @__rg_pal_syscall(i64, i64, i64, i64, i64, i64, i64)
@@ -13,7 +13,6 @@ declare i64 @rg_str_from(i64, i64)
 declare i64 @rg_list_alloc(i64, i64)
 declare void @__rg_pal_exit(i64)
 declare i64 @__rg_pal_clock_ns(i64)
-declare void @rg_no_builtin(i64) noreturn
 declare i64 @rg_alloc(i64)
 declare void @rg_free(i64)
 declare i64 @rg_ld(i64)
@@ -21,17 +20,18 @@ declare void @rg_st(i64, i64)
 declare i64 @rg_ldb(i64)
 declare void @rg_stb(i64, i64)
 declare void @rg_copy(i64, i64, i64)
-declare i64 @rg_arg(i64, i64)
+declare i64 @rg_parts_n(i64)
+declare i64 @rg_parts_at(i64)
+declare i64 @rg_clone(i64)
 declare i64 @rg_int(i64)
 declare i64 @rg_int_of(i64)
 declare i64 @rg_box_int(i64)
 declare i1 @rg_bytes_of(i64, ptr, ptr)
 declare i1 @rg_has_tag(i64, i64)
-declare i64 @rg_list_len(i64)
+declare i64 @rg_llen(i64)
 declare i64 @rg_list_at(i64, i64)
-declare void @rg_drop_slots(i64, i64)
-declare i64 @__rg_rt_drop_val(i64)
-declare i64 @__rg_rt_make_tuple(i64, i64)
+declare i64 @rg_drop(i64)
+declare i64 @rg_tuple_from(i64, i64)
 
 define internal i64 @rgp_sc(i64 %nr, i64 %a, i64 %b, i64 %c) {
   %r = call i64 @__rg_pal_syscall(i64 %nr, i64 %a, i64 %b, i64 %c, i64 0, i64 0, i64 0)
@@ -71,7 +71,7 @@ define i64 @rgp_cstr(i64 %v) {
 ; list (and `first` before them when it is not 0).
 define internal i64 @rgp_table(i64 %list, i64 %first) {
 entry:
-  %n = call i64 @rg_list_len(i64 %list)
+  %n = call i64 @rg_llen(i64 %list)
   %has = icmp ne i64 %first, 0
   %extra = select i1 %has, i64 1, i64 0
   %count = add i64 %n, %extra
@@ -138,7 +138,7 @@ done:
   ret i64 %blk
 }
 
-; ── sys call (83) and sys call with buffers (116) ────────────
+; ── sys call ────────────────────────────────────────────────
 ; nr, a1 .. a6: a String or Tensor[U8] argument passes the address of its
 ; first byte, any other the Int; the arguments stay alive during the call.
 define internal i64 @rgp_syscall(i64 %slots, i64 %n) {
@@ -187,13 +187,11 @@ call:
   %p6 = add i64 %ap, 48
   %a6 = call i64 @rg_ld(i64 %p6)
   %r = call i64 @__rg_pal_syscall(i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6)
-  call void @rg_drop_slots(i64 %slots, i64 %n)
   %res = call i64 @rg_box_int(i64 %r)
   ret i64 %res
 }
 
-; The value of slot i, left in the slot: the builtin's `rg_drop_slots` gives it
-; up at the end. (`rg_arg` takes it out, and then the builtin must drop it.)
+; The value of slot i (borrowed): the slots are the operands of an entry.
 define internal i64 @rgp_peek(i64 %slots, i64 %i) alwaysinline {
   %off = shl i64 %i, 3
   %a = add i64 %slots, %off
@@ -389,115 +387,120 @@ define internal i64 @rgp_execve(i64 %prog, i64 %argv, i64 %envp) {
   ret i64 %r
 }
 
-; The Int of slot i.
-define internal i64 @rgp_iarg(i64 %slots, i64 %i) {
-  %v = call i64 @rg_arg(i64 %slots, i64 %i)
-  %n = call i64 @rg_int_of(i64 %v)
-  %d = call i64 @__rg_rt_drop_val(i64 %v)
-  ret i64 %n
+
+; ── The entries of processes, users and sockets (core/entries.ll has their weak stand-ins) ──
+
+; sys call (nr, args): nr and the parts of the tuple args (at most six) as the words of a system
+; call: a String or Tensor[U8] passes the address of its first byte, any other the Int. Both
+; operands are borrowed.
+define i64 @rg_sys_call(i64 %nr, i64 %args) {
+entry:
+  %a = alloca [7 x i64], align 8
+  %ap = ptrtoint ptr %a to i64
+  call void @rg_st(i64 %ap, i64 %nr)
+  %k0 = call i64 @rg_parts_n(i64 %args)
+  %big = icmp ugt i64 %k0, 6
+  %k = select i1 %big, i64 6, i64 %k0
+  %src = call i64 @rg_parts_at(i64 %args)
+  %dst = add i64 %ap, 8
+  %bytes = shl i64 %k, 3
+  call void @rg_copy(i64 %dst, i64 %src, i64 %bytes)
+  %n = add i64 %k, 1
+  %r = call i64 @rgp_syscall(i64 %ap, i64 %n)
+  ret i64 %r
 }
 
-define i64 @rg_builtin_posix(i64 %id, i64 %slots, i64 %n) {
-entry:
-  switch i64 %id, label %none [ i64 83, label %syscall
-                                i64 116, label %syscall
-                                i64 70, label %getpid
-                                i64 47, label %chmod
-                                i64 81, label %terminate
-                                i64 82, label %kill
-                                i64 86, label %pipe
-                                i64 87, label %waitpid
-                                i64 62, label %exec
-                                i64 120, label %execve
-                                i64 3, label %getuid
-                                i64 4, label %getgid
-                                i64 17, label %shell
-                                i64 25, label %users
-                                i64 26, label %users
-                                i64 27, label %users
-                                i64 28, label %users
-                                i64 29, label %users
-                                i64 30, label %users
-                                i64 31, label %users
-                                i64 125, label %net
-                                i64 126, label %net
-                                i64 127, label %net
-                                i64 128, label %net
-                                i64 129, label %net
-                                i64 130, label %net
-                                i64 131, label %net
-                                i64 132, label %net
-                                i64 133, label %net
-                                i64 134, label %net
-                                i64 135, label %net ]
-none:
-  call void @rg_no_builtin(i64 %id)
-  unreachable
-getuid:
-  %gu = call i64 @rgp_sc(i64 102, i64 0, i64 0, i64 0)
-  %gui = call i64 @rg_int(i64 %gu)
-  ret i64 %gui
-getgid:
-  %gg = call i64 @rgp_sc(i64 104, i64 0, i64 0, i64 0)
-  %ggi = call i64 @rg_int(i64 %gg)
-  ret i64 %ggi
-shell:
-  %cmd = call i64 @rg_arg(i64 %slots, i64 0)
-  %shp = ptrtoint ptr @rgp_bin_sh to i64
-  %shs = call i64 @rg_str_from(i64 %shp, i64 7)
-  %dc = ptrtoint ptr @rgp_dash_c to i64
-  %dcs = call i64 @rg_str_from(i64 %dc, i64 2)
-  %sargs = call i64 @rg_list_alloc(i64 2, i64 2)
-  %sa0 = call i64 @rg_list_at(i64 %sargs, i64 0)
-  call void @rg_st(i64 %sa0, i64 %dcs)
-  %sa1 = call i64 @rg_list_at(i64 %sargs, i64 1)
-  call void @rg_st(i64 %sa1, i64 %cmd)
-  %senv = call i64 @rg_list_alloc(i64 0, i64 0)
-  %sr = call i64 @rgp_sys_exec(i64 %shs, i64 %sargs, i64 %senv)
-  %sd1 = call i64 @__rg_rt_drop_val(i64 %shs)
-  %sd2 = call i64 @__rg_rt_drop_val(i64 %sargs)
-  %sd3 = call i64 @__rg_rt_drop_val(i64 %senv)
-  %sri = call i64 @rg_int(i64 %sr)
-  ret i64 %sri
-users:
-  %ur = call i64 @rgu_builtin(i64 %id, i64 %slots, i64 %n)
-  ret i64 %ur
-net:
-  %nr = call i64 @rgn_builtin(i64 %id, i64 %slots, i64 %n)
-  ret i64 %nr
-syscall:
-  %rs = call i64 @rgp_syscall(i64 %slots, i64 %n)
-  ret i64 %rs
+define i64 @rg_sys_getpid() {
+start:
+  %slots = add i64 0, 0
+  br label %getpid
 getpid:
   %p = call i64 @rgp_sc(i64 39, i64 0, i64 0, i64 0)
   %rp = call i64 @rg_int(i64 %p)
   ret i64 %rp
+}
+
+define i64 @rg_sys_getuid() {
+start:
+  %slots = add i64 0, 0
+  br label %getuid
+getuid:
+  %gu = call i64 @rgp_sc(i64 102, i64 0, i64 0, i64 0)
+  %gui = call i64 @rg_int(i64 %gu)
+  ret i64 %gui
+}
+
+define i64 @rg_sys_getgid() {
+start:
+  %slots = add i64 0, 0
+  br label %getgid
+getgid:
+  %gg = call i64 @rgp_sc(i64 104, i64 0, i64 0, i64 0)
+  %ggi = call i64 @rg_int(i64 %gg)
+  ret i64 %ggi
+}
+
+define i64 @rg_sys_chmod(i64 %op0, i64 %op1) {
+start:
+  %args = alloca [2 x i64], align 8
+  %argp0 = getelementptr inbounds [2 x i64], ptr %args, i64 0, i64 0
+  store i64 %op0, ptr %argp0, align 8
+  %argp1 = getelementptr inbounds [2 x i64], ptr %args, i64 0, i64 1
+  store i64 %op1, ptr %argp1, align 8
+  %slots = ptrtoint ptr %args to i64
+  br label %chmod
 chmod:
-  %cp = call i64 @rg_arg(i64 %slots, i64 0)
-  %cm = call i64 @rgp_iarg(i64 %slots, i64 1)
+  %cp = call i64 @rgp_peek(i64 %slots, i64 0)
+  %cm = call i64 @rgn_iarg(i64 %slots, i64 1)
   %cs = call i64 @rgp_cstr(i64 %cp)
   %cr = call i64 @rgp_sc(i64 90, i64 %cs, i64 %cm, i64 0)
   call void @rg_free(i64 %cs)
-  %cd = call i64 @__rg_rt_drop_val(i64 %cp)
   %cneg = icmp slt i64 %cr, 0
   %cv = select i1 %cneg, i64 -1, i64 0
   %rc = call i64 @rg_int(i64 %cv)
   ret i64 %rc
+}
+
+define i64 @rg_sys_terminate(i64 %op0, i64 %op1) {
+start:
+  %args = alloca [2 x i64], align 8
+  %argp0 = getelementptr inbounds [2 x i64], ptr %args, i64 0, i64 0
+  store i64 %op0, ptr %argp0, align 8
+  %argp1 = getelementptr inbounds [2 x i64], ptr %args, i64 0, i64 1
+  store i64 %op1, ptr %argp1, align 8
+  %slots = ptrtoint ptr %args to i64
+  br label %terminate
 terminate:
-  %tp = call i64 @rgp_iarg(i64 %slots, i64 0)
-  %tf = call i64 @rg_arg(i64 %slots, i64 1)
+  %tp = call i64 @rgn_iarg(i64 %slots, i64 0)
+  %tf = call i64 @rgp_peek(i64 %slots, i64 1)
   %force = icmp eq i64 %tf, 6
   %sig = select i1 %force, i64 9, i64 15
-  %td = call i64 @__rg_rt_drop_val(i64 %tf)
   %tr = call i64 @rgp_sc(i64 62, i64 %tp, i64 %sig, i64 0)
   %rt = call i64 @rg_int(i64 %tr)
   ret i64 %rt
+}
+
+define i64 @rg_sys_kill(i64 %op0, i64 %op1) {
+start:
+  %args = alloca [2 x i64], align 8
+  %argp0 = getelementptr inbounds [2 x i64], ptr %args, i64 0, i64 0
+  store i64 %op0, ptr %argp0, align 8
+  %argp1 = getelementptr inbounds [2 x i64], ptr %args, i64 0, i64 1
+  store i64 %op1, ptr %argp1, align 8
+  %slots = ptrtoint ptr %args to i64
+  br label %kill
 kill:
-  %kp = call i64 @rgp_iarg(i64 %slots, i64 0)
-  %ks = call i64 @rgp_iarg(i64 %slots, i64 1)
+  %kp = call i64 @rgn_iarg(i64 %slots, i64 0)
+  %ks = call i64 @rgn_iarg(i64 %slots, i64 1)
   %kr = call i64 @rgp_sc(i64 62, i64 %kp, i64 %ks, i64 0)
   %rk = call i64 @rg_int(i64 %kr)
   ret i64 %rk
+}
+
+define i64 @rg_sys_pipe() {
+start:
+  %slots = add i64 0, 0
+  br label %pipe
 pipe:
   %fds = alloca [2 x i32], align 8
   %fa = ptrtoint ptr %fds to i64
@@ -516,11 +519,22 @@ pipe:
   call void @rg_st(i64 %tva, i64 %t0)
   %tvb = add i64 %tva, 8
   call void @rg_st(i64 %tvb, i64 %t1)
-  %tp2 = call i64 @__rg_rt_make_tuple(i64 %tva, i64 2)
+  %tp2 = call i64 @rg_tuple_from(i64 %tva, i64 2)
   ret i64 %tp2
+}
+
+define i64 @rg_sys_waitpid(i64 %op0, i64 %op1) {
+start:
+  %args = alloca [2 x i64], align 8
+  %argp0 = getelementptr inbounds [2 x i64], ptr %args, i64 0, i64 0
+  store i64 %op0, ptr %argp0, align 8
+  %argp1 = getelementptr inbounds [2 x i64], ptr %args, i64 0, i64 1
+  store i64 %op1, ptr %argp1, align 8
+  %slots = ptrtoint ptr %args to i64
+  br label %waitpid
 waitpid:
-  %wp = call i64 @rgp_iarg(i64 %slots, i64 0)
-  %wo = call i64 @rgp_iarg(i64 %slots, i64 1)
+  %wp = call i64 @rgn_iarg(i64 %slots, i64 0)
+  %wo = call i64 @rgn_iarg(i64 %slots, i64 1)
   %wst = alloca i64, align 8
   store i64 0, ptr %wst, align 8
   %wsa = ptrtoint ptr %wst to i64
@@ -536,30 +550,572 @@ waitpid:
   call void @rg_st(i64 %wta, i64 %w0)
   %wtb = add i64 %wta, 8
   call void @rg_st(i64 %wtb, i64 %w1)
-  %wtup = call i64 @__rg_rt_make_tuple(i64 %wta, i64 2)
+  %wtup = call i64 @rg_tuple_from(i64 %wta, i64 2)
   ret i64 %wtup
+}
+
+define i64 @rg_sys_exec(i64 %op0, i64 %op1, i64 %op2) {
+start:
+  %args = alloca [3 x i64], align 8
+  %argp0 = getelementptr inbounds [3 x i64], ptr %args, i64 0, i64 0
+  store i64 %op0, ptr %argp0, align 8
+  %argp1 = getelementptr inbounds [3 x i64], ptr %args, i64 0, i64 1
+  store i64 %op1, ptr %argp1, align 8
+  %argp2 = getelementptr inbounds [3 x i64], ptr %args, i64 0, i64 2
+  store i64 %op2, ptr %argp2, align 8
+  %slots = ptrtoint ptr %args to i64
+  br label %exec
 exec:
-  %ep = call i64 @rg_arg(i64 %slots, i64 0)
-  %ea = call i64 @rg_arg(i64 %slots, i64 1)
-  %ee = call i64 @rg_arg(i64 %slots, i64 2)
+  %ep = call i64 @rgp_peek(i64 %slots, i64 0)
+  %ea = call i64 @rgp_peek(i64 %slots, i64 1)
+  %ee = call i64 @rgp_peek(i64 %slots, i64 2)
   %er = call i64 @rgp_sys_exec(i64 %ep, i64 %ea, i64 %ee)
-  %e1 = call i64 @__rg_rt_drop_val(i64 %ep)
-  %e2 = call i64 @__rg_rt_drop_val(i64 %ea)
-  %e3 = call i64 @__rg_rt_drop_val(i64 %ee)
   %re = call i64 @rg_int(i64 %er)
   ret i64 %re
+}
+
+define i64 @rg_sys_execve(i64 %op0, i64 %op1, i64 %op2) {
+start:
+  %args = alloca [3 x i64], align 8
+  %argp0 = getelementptr inbounds [3 x i64], ptr %args, i64 0, i64 0
+  store i64 %op0, ptr %argp0, align 8
+  %argp1 = getelementptr inbounds [3 x i64], ptr %args, i64 0, i64 1
+  store i64 %op1, ptr %argp1, align 8
+  %argp2 = getelementptr inbounds [3 x i64], ptr %args, i64 0, i64 2
+  store i64 %op2, ptr %argp2, align 8
+  %slots = ptrtoint ptr %args to i64
+  br label %execve
 execve:
-  %xp = call i64 @rg_arg(i64 %slots, i64 0)
-  %xa = call i64 @rg_arg(i64 %slots, i64 1)
-  %xe = call i64 @rg_arg(i64 %slots, i64 2)
+  %xp = call i64 @rgp_peek(i64 %slots, i64 0)
+  %xa = call i64 @rgp_peek(i64 %slots, i64 1)
+  %xe = call i64 @rgp_peek(i64 %slots, i64 2)
   %xr = call i64 @rgp_execve(i64 %xp, i64 %xa, i64 %xe)
-  %x1 = call i64 @__rg_rt_drop_val(i64 %xp)
-  %x2 = call i64 @__rg_rt_drop_val(i64 %xa)
-  %x3 = call i64 @__rg_rt_drop_val(i64 %xe)
   %rx = call i64 @rg_int(i64 %xr)
   ret i64 %rx
 }
 
+define i64 @rg_shell_exec(i64 %op0) {
+start:
+  %args = alloca [1 x i64], align 8
+  %argp0 = getelementptr inbounds [1 x i64], ptr %args, i64 0, i64 0
+  store i64 %op0, ptr %argp0, align 8
+  %slots = ptrtoint ptr %args to i64
+  br label %shell
+shell:
+  %cmd = call i64 @rgp_peek(i64 %slots, i64 0)
+  %shp = ptrtoint ptr @rgp_bin_sh to i64
+  %shs = call i64 @rg_str_from(i64 %shp, i64 7)
+  %dc = ptrtoint ptr @rgp_dash_c to i64
+  %dcs = call i64 @rg_str_from(i64 %dc, i64 2)
+  %sargs = call i64 @rg_list_alloc(i64 2, i64 2)
+  %sa0 = call i64 @rg_list_at(i64 %sargs, i64 0)
+  call void @rg_st(i64 %sa0, i64 %dcs)
+  %sa1 = call i64 @rg_list_at(i64 %sargs, i64 1)
+  %cmdc = call i64 @rg_clone(i64 %cmd)
+  call void @rg_st(i64 %sa1, i64 %cmdc)
+  %senv = call i64 @rg_list_alloc(i64 0, i64 0)
+  %sr = call i64 @rgp_sys_exec(i64 %shs, i64 %sargs, i64 %senv)
+  %sd1 = call i64 @rg_drop(i64 %shs)
+  %sd2 = call i64 @rg_drop(i64 %sargs)
+  %sd3 = call i64 @rg_drop(i64 %senv)
+  %sri = call i64 @rg_int(i64 %sr)
+  ret i64 %sri
+}
+
+define i64 @rg_sys_username(i64 %op0) {
+start:
+  %args = alloca [1 x i64], align 8
+  %argp0 = getelementptr inbounds [1 x i64], ptr %args, i64 0, i64 0
+  store i64 %op0, ptr %argp0, align 8
+  %slots = ptrtoint ptr %args to i64
+  br label %username
+username:
+  %uid = call i64 @rgn_iarg(i64 %slots, i64 0)
+  %un = call i64 @rgu_username(i64 %uid)
+  ret i64 %un
+}
+
+define i64 @rg_sys_lookup_uid_gid(i64 %op0) {
+start:
+  %args = alloca [1 x i64], align 8
+  %argp0 = getelementptr inbounds [1 x i64], ptr %args, i64 0, i64 0
+  store i64 %op0, ptr %argp0, align 8
+  %slots = ptrtoint ptr %args to i64
+  br label %lookup
+lookup:
+  %lv = call i64 @rgp_peek(i64 %slots, i64 0)
+  %la = call i64 @rgp_addr(i64 %lv)
+  %ll = call i64 @rgp_len(i64 %lv)
+  %lo = alloca [2 x i64], align 8
+  %loa = ptrtoint ptr %lo to i64
+  %lo1 = add i64 %loa, 8
+  %lf = call i64 @rgu_lookup(i64 %la, i64 %ll, i64 %loa, i64 %lo1)
+  %lu = call i64 @rg_ld(i64 %loa)
+  %lg = call i64 @rg_ld(i64 %lo1)
+  %lt = alloca [2 x i64], align 8
+  %lta = ptrtoint ptr %lt to i64
+  %lui = call i64 @rg_box_int(i64 %lu)
+  %lgi = call i64 @rg_box_int(i64 %lg)
+  call void @rg_st(i64 %lta, i64 %lui)
+  %lta1 = add i64 %lta, 8
+  call void @rg_st(i64 %lta1, i64 %lgi)
+  %ltup = call i64 @rg_tuple_from(i64 %lta, i64 2)
+  ret i64 %ltup
+}
+
+define i64 @rg_sys_user_groups(i64 %op0) {
+start:
+  %args = alloca [1 x i64], align 8
+  %argp0 = getelementptr inbounds [1 x i64], ptr %args, i64 0, i64 0
+  store i64 %op0, ptr %argp0, align 8
+  %slots = ptrtoint ptr %args to i64
+  br label %groups
+groups:
+  %gv = call i64 @rgp_peek(i64 %slots, i64 0)
+  %ga = call i64 @rgp_addr(i64 %gv)
+  %gl = call i64 @rgp_len(i64 %gv)
+  %gr = call i64 @rgu_groups(i64 %ga, i64 %gl)
+  ret i64 %gr
+}
+
+define i64 @rg_sys_setresgid(i64 %op0) {
+start:
+  %args = alloca [1 x i64], align 8
+  %argp0 = getelementptr inbounds [1 x i64], ptr %args, i64 0, i64 0
+  store i64 %op0, ptr %argp0, align 8
+  %slots = ptrtoint ptr %args to i64
+  br label %setresgid
+setresgid:
+  %sg = call i64 @rgn_iarg(i64 %slots, i64 0)
+  %sgr = call i64 @__rg_pal_syscall(i64 119, i64 %sg, i64 %sg, i64 %sg, i64 0, i64 0, i64 0)
+  %sgn = icmp slt i64 %sgr, 0
+  %sgv = select i1 %sgn, i64 -1, i64 0
+  %sgi = call i64 @rg_int(i64 %sgv)
+  ret i64 %sgi
+}
+
+define i64 @rg_sys_setgroups(i64 %op0) {
+start:
+  %args = alloca [1 x i64], align 8
+  %argp0 = getelementptr inbounds [1 x i64], ptr %args, i64 0, i64 0
+  store i64 %op0, ptr %argp0, align 8
+  %slots = ptrtoint ptr %args to i64
+  br label %setgroups
+setgroups:
+  %hl = call i64 @rgp_peek(i64 %slots, i64 0)
+  %hn = call i64 @rg_llen(i64 %hl)
+  %hb = shl i64 %hn, 2
+  %hb1 = add i64 %hb, 8
+  %hbuf = call i64 @rg_alloc(i64 %hb1)
+  br label %hloop
+hloop:
+  %hi = phi i64 [ 0, %setgroups ], [ %hi1, %hbody ]
+  %hm = icmp slt i64 %hi, %hn
+  br i1 %hm, label %hbody, label %hdone
+hbody:
+  %ha = call i64 @rg_list_at(i64 %hl, i64 %hi)
+  %hv = call i64 @rg_ld(i64 %ha)
+  %hint = call i64 @rg_int_of(i64 %hv)
+  %ho = shl i64 %hi, 2
+  %hp = add i64 %hbuf, %ho
+  call void @rg_st32x(i64 %hp, i64 %hint)
+  %hi1 = add i64 %hi, 1
+  br label %hloop
+hdone:
+  %hr = call i64 @__rg_pal_syscall(i64 116, i64 %hn, i64 %hbuf, i64 0, i64 0, i64 0, i64 0)
+  call void @rg_free(i64 %hbuf)
+  %hneg = icmp slt i64 %hr, 0
+  %hv2 = select i1 %hneg, i64 -1, i64 0
+  %hi2 = call i64 @rg_int(i64 %hv2)
+  ret i64 %hi2
+}
+
+define i64 @rg_sys_setresuid(i64 %op0) {
+start:
+  %args = alloca [1 x i64], align 8
+  %argp0 = getelementptr inbounds [1 x i64], ptr %args, i64 0, i64 0
+  store i64 %op0, ptr %argp0, align 8
+  %slots = ptrtoint ptr %args to i64
+  br label %setresuid
+setresuid:
+  %su = call i64 @rgn_iarg(i64 %slots, i64 0)
+  %sur = call i64 @__rg_pal_syscall(i64 117, i64 %su, i64 %su, i64 %su, i64 0, i64 0, i64 0)
+  %sun = icmp slt i64 %sur, 0
+  %suv = select i1 %sun, i64 -1, i64 0
+  %sui = call i64 @rg_int(i64 %suv)
+  ret i64 %sui
+}
+
+define i64 @rg_sys_read_pass(i64 %op0) {
+start:
+  %args = alloca [1 x i64], align 8
+  %argp0 = getelementptr inbounds [1 x i64], ptr %args, i64 0, i64 0
+  store i64 %op0, ptr %argp0, align 8
+  %slots = ptrtoint ptr %args to i64
+  br label %readpass
+readpass:
+  %pv = call i64 @rgp_peek(i64 %slots, i64 0)
+  %pa = call i64 @rgp_addr(i64 %pv)
+  %pl = call i64 @rgp_len(i64 %pv)
+  %pr = call i64 @rgu_read_pass(i64 %pa, i64 %pl)
+  ret i64 %pr
+}
+
+define i64 @rg_net_connect(i64 %op0, i64 %op1, i64 %op2) {
+start:
+  %args = alloca [3 x i64], align 8
+  %argp0 = getelementptr inbounds [3 x i64], ptr %args, i64 0, i64 0
+  store i64 %op0, ptr %argp0, align 8
+  %argp1 = getelementptr inbounds [3 x i64], ptr %args, i64 0, i64 1
+  store i64 %op1, ptr %argp1, align 8
+  %argp2 = getelementptr inbounds [3 x i64], ptr %args, i64 0, i64 2
+  store i64 %op2, ptr %argp2, align 8
+  %slots = ptrtoint ptr %args to i64
+  br label %connect
+connect:
+  %hv = call i64 @rgp_peek(i64 %slots, i64 0)
+  %port = call i64 @rgn_iarg(i64 %slots, i64 1)
+  %tmo = call i64 @rgn_iarg(i64 %slots, i64 2)
+  %h = call i64 @rgp_cstr(i64 %hv)
+  %hl = call i64 @rgp_len(i64 %hv)
+  %ip = alloca i64, align 8
+  %ipa = ptrtoint ptr %ip to i64
+  %pbad0 = icmp slt i64 %port, 0
+  %pbad1 = icmp sgt i64 %port, 65535
+  %pbad = or i1 %pbad0, %pbad1
+  %hlong = icmp sge i64 %hl, 256
+  %abad = or i1 %pbad, %hlong
+  br i1 %abad, label %cinval, label %cres
+cinval:
+  call void @rg_free(i64 %h)
+  %ci = call i64 @rg_int(i64 -22)
+  ret i64 %ci
+cres:
+  %rok = call i1 @rgn_resolve4(i64 %h, i64 %ipa)
+  call void @rg_free(i64 %h)
+  br i1 %rok, label %cdo, label %cnoent
+cnoent:
+  %cn = call i64 @rg_int(i64 -2)
+  ret i64 %cn
+cdo:
+  %ipv = load i64, ptr %ip, align 8
+  %lim = call i64 @rgn_limit(i64 %tmo)
+  %cr = call i64 @rgn_connect(i64 %ipv, i64 %port, i64 %lim)
+  %crv = call i64 @rg_int(i64 %cr)
+  ret i64 %crv
+}
+
+define i64 @rg_net_listen(i64 %op0, i64 %op1, i64 %op2) {
+start:
+  %args = alloca [3 x i64], align 8
+  %argp0 = getelementptr inbounds [3 x i64], ptr %args, i64 0, i64 0
+  store i64 %op0, ptr %argp0, align 8
+  %argp1 = getelementptr inbounds [3 x i64], ptr %args, i64 0, i64 1
+  store i64 %op1, ptr %argp1, align 8
+  %argp2 = getelementptr inbounds [3 x i64], ptr %args, i64 0, i64 2
+  store i64 %op2, ptr %argp2, align 8
+  %slots = ptrtoint ptr %args to i64
+  br label %listen
+listen:
+  %lh = call i64 @rgp_peek(i64 %slots, i64 0)
+  %lport0 = call i64 @rgn_iarg(i64 %slots, i64 1)
+  %lback = call i64 @rgn_iarg(i64 %slots, i64 2)
+  %lc = call i64 @rgp_cstr(i64 %lh)
+  %llen = call i64 @rgp_len(i64 %lh)
+  %lp0 = icmp slt i64 %lport0, 0
+  %lp1 = icmp sgt i64 %lport0, 65535
+  %lp = or i1 %lp0, %lp1
+  %lb = icmp slt i64 %lback, 1
+  %lhl = icmp sge i64 %llen, 256
+  %lbad0 = or i1 %lp, %lb
+  %lbad = or i1 %lbad0, %lhl
+  br i1 %lbad, label %linval, label %lres
+linval:
+  call void @rg_free(i64 %lc)
+  %li = call i64 @rg_int(i64 -22)
+  ret i64 %li
+lres:
+  %lip = alloca i64, align 8
+  store i64 0, ptr %lip, align 8
+  %lipa = ptrtoint ptr %lip to i64
+  %lfirst = call i64 @rg_ldb(i64 %lc)
+  %lhas = icmp ne i64 %lfirst, 0
+  br i1 %lhas, label %lresolve, label %ldo
+lresolve:
+  %lrok = call i1 @rgn_resolve4(i64 %lc, i64 %lipa)
+  br i1 %lrok, label %ldo, label %lnoent
+lnoent:
+  call void @rg_free(i64 %lc)
+  %ln = call i64 @rg_int(i64 -2)
+  ret i64 %ln
+ldo:
+  call void @rg_free(i64 %lc)
+  %lipv = load i64, ptr %lip, align 8
+  %lr = call i64 @rgn_listen(i64 %lipv, i64 %lport0, i64 %lback)
+  %lrv = call i64 @rg_int(i64 %lr)
+  ret i64 %lrv
+}
+
+define i64 @rg_net_accept(i64 %op0, i64 %op1) {
+start:
+  %args = alloca [2 x i64], align 8
+  %argp0 = getelementptr inbounds [2 x i64], ptr %args, i64 0, i64 0
+  store i64 %op0, ptr %argp0, align 8
+  %argp1 = getelementptr inbounds [2 x i64], ptr %args, i64 0, i64 1
+  store i64 %op1, ptr %argp1, align 8
+  %slots = ptrtoint ptr %args to i64
+  br label %accept
+accept:
+  %afd = call i64 @rgn_iarg(i64 %slots, i64 0)
+  %atmo = call i64 @rgn_iarg(i64 %slots, i64 1)
+  %alim = call i64 @rgn_limit(i64 %atmo)
+  %ar = call i64 @rgn_accept(i64 %afd, i64 %alim)
+  %arv = call i64 @rg_int(i64 %ar)
+  ret i64 %arv
+}
+
+define i64 @rg_net_send(i64 %op0, i64 %op1, i64 %op2) {
+start:
+  %args = alloca [3 x i64], align 8
+  %argp0 = getelementptr inbounds [3 x i64], ptr %args, i64 0, i64 0
+  store i64 %op0, ptr %argp0, align 8
+  %argp1 = getelementptr inbounds [3 x i64], ptr %args, i64 0, i64 1
+  store i64 %op1, ptr %argp1, align 8
+  %argp2 = getelementptr inbounds [3 x i64], ptr %args, i64 0, i64 2
+  store i64 %op2, ptr %argp2, align 8
+  %slots = ptrtoint ptr %args to i64
+  br label %send
+send:
+  %sfd = call i64 @rgn_iarg(i64 %slots, i64 0)
+  %sdata = call i64 @rgp_peek(i64 %slots, i64 1)
+  %stmo = call i64 @rgn_iarg(i64 %slots, i64 2)
+  %sd = alloca i64, align 8
+  %sl = alloca i64, align 8
+  %sok = call i1 @rg_bytes_of(i64 %sdata, ptr %sd, ptr %sl)
+  %sdv = load i64, ptr %sd, align 8
+  %slv = load i64, ptr %sl, align 8
+  br i1 %sok, label %sgo, label %sinval
+sinval:
+  %si = call i64 @rg_int(i64 -22)
+  ret i64 %si
+sgo:
+  %szero = icmp eq i64 %slv, 0
+  br i1 %szero, label %sz, label %ssend
+sz:
+  %szr = call i64 @rg_int(i64 0)
+  ret i64 %szr
+ssend:
+  %slim = call i64 @rgn_limit(i64 %stmo)
+  %sr = call i64 @rgn_send(i64 %sfd, i64 %sdv, i64 %slv, i64 %slim)
+  %srv = call i64 @rg_int(i64 %sr)
+  ret i64 %srv
+}
+
+define i64 @rg_net_recv_into(i64 %op0, i64 %op1, i64 %op2, i64 %op3, i64 %op4) {
+start:
+  %args = alloca [5 x i64], align 8
+  %argp0 = getelementptr inbounds [5 x i64], ptr %args, i64 0, i64 0
+  store i64 %op0, ptr %argp0, align 8
+  %argp1 = getelementptr inbounds [5 x i64], ptr %args, i64 0, i64 1
+  store i64 %op1, ptr %argp1, align 8
+  %argp2 = getelementptr inbounds [5 x i64], ptr %args, i64 0, i64 2
+  store i64 %op2, ptr %argp2, align 8
+  %argp3 = getelementptr inbounds [5 x i64], ptr %args, i64 0, i64 3
+  store i64 %op3, ptr %argp3, align 8
+  %argp4 = getelementptr inbounds [5 x i64], ptr %args, i64 0, i64 4
+  store i64 %op4, ptr %argp4, align 8
+  %slots = ptrtoint ptr %args to i64
+  br label %recvinto
+recvinto:
+  %rfd = call i64 @rgn_iarg(i64 %slots, i64 0)
+  %rt = call i64 @rgp_peek(i64 %slots, i64 1)
+  %rfrom = call i64 @rgn_iarg(i64 %slots, i64 2)
+  %rcount = call i64 @rgn_iarg(i64 %slots, i64 3)
+  %rtmo = call i64 @rgn_iarg(i64 %slots, i64 4)
+  %rd = alloca i64, align 8
+  %rl = alloca i64, align 8
+  %rbok = call i1 @rg_bytes_of(i64 %rt, ptr %rd, ptr %rl)
+  %rdv = load i64, ptr %rd, align 8
+  %rlv = load i64, ptr %rl, align 8
+  %rb0 = xor i1 %rbok, true
+  %rb1 = icmp slt i64 %rfrom, 0
+  %rb2 = icmp slt i64 %rcount, 0
+  %rb3 = icmp sgt i64 %rfrom, %rlv
+  %room = sub i64 %rlv, %rfrom
+  %rb4 = icmp sgt i64 %rcount, %room
+  %rb01 = or i1 %rb0, %rb1
+  %rb23 = or i1 %rb2, %rb3
+  %rb234 = or i1 %rb23, %rb4
+  %rbad = or i1 %rb01, %rb234
+  br i1 %rbad, label %rinval, label %rzero
+rinval:
+  %ri = call i64 @rg_int(i64 -22)
+  ret i64 %ri
+rzero:
+  %rz = icmp eq i64 %rcount, 0
+  br i1 %rz, label %rz0, label %rrecv
+rz0:
+  %rzv = call i64 @rg_int(i64 0)
+  ret i64 %rzv
+rrecv:
+  %rdst = add i64 %rdv, %rfrom
+  %rlim = call i64 @rgn_limit(i64 %rtmo)
+  %rr = call i64 @rgn_recv(i64 %rfd, i64 %rdst, i64 %rcount, i64 %rlim)
+  %rrv = call i64 @rg_int(i64 %rr)
+  ret i64 %rrv
+}
+
+define i64 @rg_net_recv(i64 %op0, i64 %op1, i64 %op2) {
+start:
+  %args = alloca [3 x i64], align 8
+  %argp0 = getelementptr inbounds [3 x i64], ptr %args, i64 0, i64 0
+  store i64 %op0, ptr %argp0, align 8
+  %argp1 = getelementptr inbounds [3 x i64], ptr %args, i64 0, i64 1
+  store i64 %op1, ptr %argp1, align 8
+  %argp2 = getelementptr inbounds [3 x i64], ptr %args, i64 0, i64 2
+  store i64 %op2, ptr %argp2, align 8
+  %slots = ptrtoint ptr %args to i64
+  br label %recv
+recv:
+  %vfd = call i64 @rgn_iarg(i64 %slots, i64 0)
+  %vmax = call i64 @rgn_iarg(i64 %slots, i64 1)
+  %vtmo = call i64 @rgn_iarg(i64 %slots, i64 2)
+  %vsmall = icmp slt i64 %vmax, 1
+  br i1 %vsmall, label %vempty, label %vgo
+vempty:
+  %ve = call i64 @rgn_str(i64 0, i64 0)
+  ret i64 %ve
+vgo:
+  %vbuf = call i64 @rg_alloc(i64 %vmax)
+  %vlim = call i64 @rgn_limit(i64 %vtmo)
+  %vr = call i64 @rgn_recv(i64 %vfd, i64 %vbuf, i64 %vmax, i64 %vlim)
+  %vs = call i64 @rgn_str(i64 %vbuf, i64 %vr)
+  call void @rg_free(i64 %vbuf)
+  ret i64 %vs
+}
+
+define i64 @rg_net_shutdown(i64 %op0, i64 %op1) {
+start:
+  %args = alloca [2 x i64], align 8
+  %argp0 = getelementptr inbounds [2 x i64], ptr %args, i64 0, i64 0
+  store i64 %op0, ptr %argp0, align 8
+  %argp1 = getelementptr inbounds [2 x i64], ptr %args, i64 0, i64 1
+  store i64 %op1, ptr %argp1, align 8
+  %slots = ptrtoint ptr %args to i64
+  br label %shutdown
+shutdown:
+  %hfd = call i64 @rgn_iarg(i64 %slots, i64 0)
+  %how = call i64 @rgn_iarg(i64 %slots, i64 1)
+  %hr = call i64 @rgp_sc(i64 48, i64 %hfd, i64 %how, i64 0)
+  %hrv = call i64 @rg_int(i64 %hr)
+  ret i64 %hrv
+}
+
+define i64 @rg_net_option(i64 %op0, i64 %op1, i64 %op2) {
+start:
+  %args = alloca [3 x i64], align 8
+  %argp0 = getelementptr inbounds [3 x i64], ptr %args, i64 0, i64 0
+  store i64 %op0, ptr %argp0, align 8
+  %argp1 = getelementptr inbounds [3 x i64], ptr %args, i64 0, i64 1
+  store i64 %op1, ptr %argp1, align 8
+  %argp2 = getelementptr inbounds [3 x i64], ptr %args, i64 0, i64 2
+  store i64 %op2, ptr %argp2, align 8
+  %slots = ptrtoint ptr %args to i64
+  br label %option
+option:
+  %ofd = call i64 @rgn_iarg(i64 %slots, i64 0)
+  %onm = call i64 @rgp_peek(i64 %slots, i64 1)
+  %oval = call i64 @rgn_iarg(i64 %slots, i64 2)
+  %oname = call i64 @rgp_cstr(i64 %onm)
+  %olen = call i64 @rgp_len(i64 %onm)
+  %olong = icmp sge i64 %olen, 32
+  br i1 %olong, label %oinval, label %oidx
+oinval:
+  call void @rg_free(i64 %oname)
+  %oi = call i64 @rg_int(i64 -22)
+  ret i64 %oi
+oidx:
+  %oi0 = call i64 @rgn_opt_index(i64 %oname)
+  call void @rg_free(i64 %oname)
+  %oneg = icmp slt i64 %oi0, 0
+  br i1 %oneg, label %ounk, label %oset
+ounk:
+  %ou = call i64 @rg_int(i64 -92)
+  ret i64 %ou
+oset:
+  %or = call i64 @rgn_option(i64 %ofd, i64 %oi0, i64 %oval)
+  %orv = call i64 @rg_int(i64 %or)
+  ret i64 %orv
+}
+
+define i64 @rg_net_local_port(i64 %op0) {
+start:
+  %args = alloca [1 x i64], align 8
+  %argp0 = getelementptr inbounds [1 x i64], ptr %args, i64 0, i64 0
+  store i64 %op0, ptr %argp0, align 8
+  %slots = ptrtoint ptr %args to i64
+  br label %lport
+lport:
+  %pfd = call i64 @rgn_iarg(i64 %slots, i64 0)
+  %pr = call i64 @rgn_name(i64 %pfd, i64 0)
+  %prv = call i64 @rg_int(i64 %pr)
+  ret i64 %prv
+}
+
+define i64 @rg_net_peer_ip(i64 %op0) {
+start:
+  %args = alloca [1 x i64], align 8
+  %argp0 = getelementptr inbounds [1 x i64], ptr %args, i64 0, i64 0
+  store i64 %op0, ptr %argp0, align 8
+  %slots = ptrtoint ptr %args to i64
+  br label %peerip
+peerip:
+  %qfd = call i64 @rgn_iarg(i64 %slots, i64 0)
+  %qip = call i64 @rgn_name(i64 %qfd, i64 1)
+  %qneg = icmp slt i64 %qip, 0
+  br i1 %qneg, label %qempty, label %qtext
+qempty:
+  %qe = call i64 @rgn_str(i64 0, i64 0)
+  ret i64 %qe
+qtext:
+  %qb = alloca [16 x i8], align 1
+  %qba = ptrtoint ptr %qb to i64
+  %ql = call i64 @rgn_ip4_text(i64 %qip, i64 %qba)
+  %qs = call i64 @rgn_str(i64 %qba, i64 %ql)
+  ret i64 %qs
+}
+
+define i64 @rg_net_resolve(i64 %op0) {
+start:
+  %args = alloca [1 x i64], align 8
+  %argp0 = getelementptr inbounds [1 x i64], ptr %args, i64 0, i64 0
+  store i64 %op0, ptr %argp0, align 8
+  %slots = ptrtoint ptr %args to i64
+  br label %resolve
+resolve:
+  %nv = call i64 @rgp_peek(i64 %slots, i64 0)
+  %nc = call i64 @rgp_cstr(i64 %nv)
+  %nl = call i64 @rgp_len(i64 %nv)
+  %nlong = icmp sge i64 %nl, 256
+  %nip = alloca i64, align 8
+  %nipa = ptrtoint ptr %nip to i64
+  br i1 %nlong, label %nempty, label %nres
+nres:
+  %nok = call i1 @rgn_resolve4(i64 %nc, i64 %nipa)
+  br i1 %nok, label %ntext, label %nempty
+nempty:
+  call void @rg_free(i64 %nc)
+  %ne = call i64 @rgn_str(i64 0, i64 0)
+  ret i64 %ne
+ntext:
+  call void @rg_free(i64 %nc)
+  %nipv = load i64, ptr %nip, align 8
+  %nb = alloca [16 x i8], align 1
+  %nba = ptrtoint ptr %nb to i64
+  %nlen = call i64 @rgn_ip4_text(i64 %nipv, i64 %nba)
+  %ns = call i64 @rgn_str(i64 %nba, i64 %nlen)
+  ret i64 %ns
+}
 
 ; ============================================================
 ; TCP sockets (FR-VM-003, ADR-0008): builtins 125 .. 135. Results are a
@@ -1722,273 +2278,6 @@ define internal i64 @rgn_iarg(i64 %slots, i64 %i) {
   ret i64 %n
 }
 
-; The builtin: a list of 125 .. 135.
-define internal i64 @rgn_builtin(i64 %id, i64 %slots, i64 %n) {
-entry:
-  switch i64 %id, label %bad [ i64 125, label %connect
-                               i64 126, label %listen
-                               i64 127, label %accept
-                               i64 128, label %send
-                               i64 129, label %recvinto
-                               i64 130, label %recv
-                               i64 131, label %shutdown
-                               i64 132, label %option
-                               i64 133, label %lport
-                               i64 134, label %peerip
-                               i64 135, label %resolve ]
-bad:
-  call void @rg_no_builtin(i64 %id)
-  unreachable
-connect:
-  %hv = call i64 @rgp_peek(i64 %slots, i64 0)
-  %port = call i64 @rgn_iarg(i64 %slots, i64 1)
-  %tmo = call i64 @rgn_iarg(i64 %slots, i64 2)
-  %h = call i64 @rgp_cstr(i64 %hv)
-  %hl = call i64 @rgp_len(i64 %hv)
-  %ip = alloca i64, align 8
-  %ipa = ptrtoint ptr %ip to i64
-  %pbad0 = icmp slt i64 %port, 0
-  %pbad1 = icmp sgt i64 %port, 65535
-  %pbad = or i1 %pbad0, %pbad1
-  %hlong = icmp sge i64 %hl, 256
-  %abad = or i1 %pbad, %hlong
-  br i1 %abad, label %cinval, label %cres
-cinval:
-  call void @rg_free(i64 %h)
-  call void @rg_drop_slots(i64 %slots, i64 %n)
-  %ci = call i64 @rg_int(i64 -22)
-  ret i64 %ci
-cres:
-  %rok = call i1 @rgn_resolve4(i64 %h, i64 %ipa)
-  call void @rg_free(i64 %h)
-  br i1 %rok, label %cdo, label %cnoent
-cnoent:
-  call void @rg_drop_slots(i64 %slots, i64 %n)
-  %cn = call i64 @rg_int(i64 -2)
-  ret i64 %cn
-cdo:
-  %ipv = load i64, ptr %ip, align 8
-  %lim = call i64 @rgn_limit(i64 %tmo)
-  %cr = call i64 @rgn_connect(i64 %ipv, i64 %port, i64 %lim)
-  call void @rg_drop_slots(i64 %slots, i64 %n)
-  %crv = call i64 @rg_int(i64 %cr)
-  ret i64 %crv
-listen:
-  %lh = call i64 @rgp_peek(i64 %slots, i64 0)
-  %lport0 = call i64 @rgn_iarg(i64 %slots, i64 1)
-  %lback = call i64 @rgn_iarg(i64 %slots, i64 2)
-  %lc = call i64 @rgp_cstr(i64 %lh)
-  %llen = call i64 @rgp_len(i64 %lh)
-  %lp0 = icmp slt i64 %lport0, 0
-  %lp1 = icmp sgt i64 %lport0, 65535
-  %lp = or i1 %lp0, %lp1
-  %lb = icmp slt i64 %lback, 1
-  %lhl = icmp sge i64 %llen, 256
-  %lbad0 = or i1 %lp, %lb
-  %lbad = or i1 %lbad0, %lhl
-  br i1 %lbad, label %linval, label %lres
-linval:
-  call void @rg_free(i64 %lc)
-  call void @rg_drop_slots(i64 %slots, i64 %n)
-  %li = call i64 @rg_int(i64 -22)
-  ret i64 %li
-lres:
-  %lip = alloca i64, align 8
-  store i64 0, ptr %lip, align 8
-  %lipa = ptrtoint ptr %lip to i64
-  %lfirst = call i64 @rg_ldb(i64 %lc)
-  %lhas = icmp ne i64 %lfirst, 0
-  br i1 %lhas, label %lresolve, label %ldo
-lresolve:
-  %lrok = call i1 @rgn_resolve4(i64 %lc, i64 %lipa)
-  br i1 %lrok, label %ldo, label %lnoent
-lnoent:
-  call void @rg_free(i64 %lc)
-  call void @rg_drop_slots(i64 %slots, i64 %n)
-  %ln = call i64 @rg_int(i64 -2)
-  ret i64 %ln
-ldo:
-  call void @rg_free(i64 %lc)
-  %lipv = load i64, ptr %lip, align 8
-  %lr = call i64 @rgn_listen(i64 %lipv, i64 %lport0, i64 %lback)
-  call void @rg_drop_slots(i64 %slots, i64 %n)
-  %lrv = call i64 @rg_int(i64 %lr)
-  ret i64 %lrv
-accept:
-  %afd = call i64 @rgn_iarg(i64 %slots, i64 0)
-  %atmo = call i64 @rgn_iarg(i64 %slots, i64 1)
-  %alim = call i64 @rgn_limit(i64 %atmo)
-  %ar = call i64 @rgn_accept(i64 %afd, i64 %alim)
-  call void @rg_drop_slots(i64 %slots, i64 %n)
-  %arv = call i64 @rg_int(i64 %ar)
-  ret i64 %arv
-send:
-  %sfd = call i64 @rgn_iarg(i64 %slots, i64 0)
-  %sdata = call i64 @rgp_peek(i64 %slots, i64 1)
-  %stmo = call i64 @rgn_iarg(i64 %slots, i64 2)
-  %sd = alloca i64, align 8
-  %sl = alloca i64, align 8
-  %sok = call i1 @rg_bytes_of(i64 %sdata, ptr %sd, ptr %sl)
-  %sdv = load i64, ptr %sd, align 8
-  %slv = load i64, ptr %sl, align 8
-  br i1 %sok, label %sgo, label %sinval
-sinval:
-  call void @rg_drop_slots(i64 %slots, i64 %n)
-  %si = call i64 @rg_int(i64 -22)
-  ret i64 %si
-sgo:
-  %szero = icmp eq i64 %slv, 0
-  br i1 %szero, label %sz, label %ssend
-sz:
-  call void @rg_drop_slots(i64 %slots, i64 %n)
-  %szr = call i64 @rg_int(i64 0)
-  ret i64 %szr
-ssend:
-  %slim = call i64 @rgn_limit(i64 %stmo)
-  %sr = call i64 @rgn_send(i64 %sfd, i64 %sdv, i64 %slv, i64 %slim)
-  call void @rg_drop_slots(i64 %slots, i64 %n)
-  %srv = call i64 @rg_int(i64 %sr)
-  ret i64 %srv
-recvinto:
-  %rfd = call i64 @rgn_iarg(i64 %slots, i64 0)
-  %rt = call i64 @rgp_peek(i64 %slots, i64 1)
-  %rfrom = call i64 @rgn_iarg(i64 %slots, i64 2)
-  %rcount = call i64 @rgn_iarg(i64 %slots, i64 3)
-  %rtmo = call i64 @rgn_iarg(i64 %slots, i64 4)
-  %rd = alloca i64, align 8
-  %rl = alloca i64, align 8
-  %rbok = call i1 @rg_bytes_of(i64 %rt, ptr %rd, ptr %rl)
-  %rdv = load i64, ptr %rd, align 8
-  %rlv = load i64, ptr %rl, align 8
-  %rb0 = xor i1 %rbok, true
-  %rb1 = icmp slt i64 %rfrom, 0
-  %rb2 = icmp slt i64 %rcount, 0
-  %rb3 = icmp sgt i64 %rfrom, %rlv
-  %room = sub i64 %rlv, %rfrom
-  %rb4 = icmp sgt i64 %rcount, %room
-  %rb01 = or i1 %rb0, %rb1
-  %rb23 = or i1 %rb2, %rb3
-  %rb234 = or i1 %rb23, %rb4
-  %rbad = or i1 %rb01, %rb234
-  br i1 %rbad, label %rinval, label %rzero
-rinval:
-  call void @rg_drop_slots(i64 %slots, i64 %n)
-  %ri = call i64 @rg_int(i64 -22)
-  ret i64 %ri
-rzero:
-  %rz = icmp eq i64 %rcount, 0
-  br i1 %rz, label %rz0, label %rrecv
-rz0:
-  call void @rg_drop_slots(i64 %slots, i64 %n)
-  %rzv = call i64 @rg_int(i64 0)
-  ret i64 %rzv
-rrecv:
-  %rdst = add i64 %rdv, %rfrom
-  %rlim = call i64 @rgn_limit(i64 %rtmo)
-  %rr = call i64 @rgn_recv(i64 %rfd, i64 %rdst, i64 %rcount, i64 %rlim)
-  call void @rg_drop_slots(i64 %slots, i64 %n)
-  %rrv = call i64 @rg_int(i64 %rr)
-  ret i64 %rrv
-recv:
-  %vfd = call i64 @rgn_iarg(i64 %slots, i64 0)
-  %vmax = call i64 @rgn_iarg(i64 %slots, i64 1)
-  %vtmo = call i64 @rgn_iarg(i64 %slots, i64 2)
-  %vsmall = icmp slt i64 %vmax, 1
-  br i1 %vsmall, label %vempty, label %vgo
-vempty:
-  call void @rg_drop_slots(i64 %slots, i64 %n)
-  %ve = call i64 @rgn_str(i64 0, i64 0)
-  ret i64 %ve
-vgo:
-  %vbuf = call i64 @rg_alloc(i64 %vmax)
-  %vlim = call i64 @rgn_limit(i64 %vtmo)
-  %vr = call i64 @rgn_recv(i64 %vfd, i64 %vbuf, i64 %vmax, i64 %vlim)
-  %vs = call i64 @rgn_str(i64 %vbuf, i64 %vr)
-  call void @rg_free(i64 %vbuf)
-  call void @rg_drop_slots(i64 %slots, i64 %n)
-  ret i64 %vs
-shutdown:
-  %hfd = call i64 @rgn_iarg(i64 %slots, i64 0)
-  %how = call i64 @rgn_iarg(i64 %slots, i64 1)
-  %hr = call i64 @rgp_sc(i64 48, i64 %hfd, i64 %how, i64 0)
-  call void @rg_drop_slots(i64 %slots, i64 %n)
-  %hrv = call i64 @rg_int(i64 %hr)
-  ret i64 %hrv
-option:
-  %ofd = call i64 @rgn_iarg(i64 %slots, i64 0)
-  %onm = call i64 @rgp_peek(i64 %slots, i64 1)
-  %oval = call i64 @rgn_iarg(i64 %slots, i64 2)
-  %oname = call i64 @rgp_cstr(i64 %onm)
-  %olen = call i64 @rgp_len(i64 %onm)
-  %olong = icmp sge i64 %olen, 32
-  br i1 %olong, label %oinval, label %oidx
-oinval:
-  call void @rg_free(i64 %oname)
-  call void @rg_drop_slots(i64 %slots, i64 %n)
-  %oi = call i64 @rg_int(i64 -22)
-  ret i64 %oi
-oidx:
-  %oi0 = call i64 @rgn_opt_index(i64 %oname)
-  call void @rg_free(i64 %oname)
-  %oneg = icmp slt i64 %oi0, 0
-  br i1 %oneg, label %ounk, label %oset
-ounk:
-  call void @rg_drop_slots(i64 %slots, i64 %n)
-  %ou = call i64 @rg_int(i64 -92)
-  ret i64 %ou
-oset:
-  %or = call i64 @rgn_option(i64 %ofd, i64 %oi0, i64 %oval)
-  call void @rg_drop_slots(i64 %slots, i64 %n)
-  %orv = call i64 @rg_int(i64 %or)
-  ret i64 %orv
-lport:
-  %pfd = call i64 @rgn_iarg(i64 %slots, i64 0)
-  %pr = call i64 @rgn_name(i64 %pfd, i64 0)
-  call void @rg_drop_slots(i64 %slots, i64 %n)
-  %prv = call i64 @rg_int(i64 %pr)
-  ret i64 %prv
-peerip:
-  %qfd = call i64 @rgn_iarg(i64 %slots, i64 0)
-  %qip = call i64 @rgn_name(i64 %qfd, i64 1)
-  call void @rg_drop_slots(i64 %slots, i64 %n)
-  %qneg = icmp slt i64 %qip, 0
-  br i1 %qneg, label %qempty, label %qtext
-qempty:
-  %qe = call i64 @rgn_str(i64 0, i64 0)
-  ret i64 %qe
-qtext:
-  %qb = alloca [16 x i8], align 1
-  %qba = ptrtoint ptr %qb to i64
-  %ql = call i64 @rgn_ip4_text(i64 %qip, i64 %qba)
-  %qs = call i64 @rgn_str(i64 %qba, i64 %ql)
-  ret i64 %qs
-resolve:
-  %nv = call i64 @rgp_peek(i64 %slots, i64 0)
-  %nc = call i64 @rgp_cstr(i64 %nv)
-  %nl = call i64 @rgp_len(i64 %nv)
-  %nlong = icmp sge i64 %nl, 256
-  %nip = alloca i64, align 8
-  %nipa = ptrtoint ptr %nip to i64
-  br i1 %nlong, label %nempty, label %nres
-nres:
-  %nok = call i1 @rgn_resolve4(i64 %nc, i64 %nipa)
-  br i1 %nok, label %ntext, label %nempty
-nempty:
-  call void @rg_free(i64 %nc)
-  call void @rg_drop_slots(i64 %slots, i64 %n)
-  %ne = call i64 @rgn_str(i64 0, i64 0)
-  ret i64 %ne
-ntext:
-  call void @rg_free(i64 %nc)
-  call void @rg_drop_slots(i64 %slots, i64 %n)
-  %nipv = load i64, ptr %nip, align 8
-  %nb = alloca [16 x i8], align 1
-  %nba = ptrtoint ptr %nb to i64
-  %nlen = call i64 @rgn_ip4_text(i64 %nipv, i64 %nba)
-  %ns = call i64 @rgn_str(i64 %nba, i64 %nlen)
-  ret i64 %ns
-}
-
 @rgn_opt_names = private constant [76 x i8] c"nodelay\00keepalive\00reuseport\00broadcast\00rcvbuf\00sndbuf\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00"
 
 ; The index of an option name (0 nodelay ... 5 sndbuf), or -1.
@@ -2500,96 +2789,3 @@ define internal void @rg_st32x(i64 %a, i64 %v) {
   ret void
 }
 
-define internal i64 @rgu_builtin(i64 %id, i64 %slots, i64 %n) {
-entry:
-  switch i64 %id, label %bad [ i64 25, label %username
-                               i64 26, label %lookup
-                               i64 27, label %groups
-                               i64 28, label %setresgid
-                               i64 29, label %setgroups
-                               i64 30, label %setresuid
-                               i64 31, label %readpass ]
-bad:
-  call void @rg_no_builtin(i64 %id)
-  unreachable
-username:
-  %uid = call i64 @rgp_iarg(i64 %slots, i64 0)
-  %un = call i64 @rgu_username(i64 %uid)
-  ret i64 %un
-lookup:
-  %lv = call i64 @rg_arg(i64 %slots, i64 0)
-  %la = call i64 @rgp_addr(i64 %lv)
-  %ll = call i64 @rgp_len(i64 %lv)
-  %lo = alloca [2 x i64], align 8
-  %loa = ptrtoint ptr %lo to i64
-  %lo1 = add i64 %loa, 8
-  %lf = call i64 @rgu_lookup(i64 %la, i64 %ll, i64 %loa, i64 %lo1)
-  %lu = call i64 @rg_ld(i64 %loa)
-  %lg = call i64 @rg_ld(i64 %lo1)
-  %ld = call i64 @__rg_rt_drop_val(i64 %lv)
-  %lt = alloca [2 x i64], align 8
-  %lta = ptrtoint ptr %lt to i64
-  %lui = call i64 @rg_box_int(i64 %lu)
-  %lgi = call i64 @rg_box_int(i64 %lg)
-  call void @rg_st(i64 %lta, i64 %lui)
-  %lta1 = add i64 %lta, 8
-  call void @rg_st(i64 %lta1, i64 %lgi)
-  %ltup = call i64 @__rg_rt_make_tuple(i64 %lta, i64 2)
-  ret i64 %ltup
-groups:
-  %gv = call i64 @rg_arg(i64 %slots, i64 0)
-  %ga = call i64 @rgp_addr(i64 %gv)
-  %gl = call i64 @rgp_len(i64 %gv)
-  %gr = call i64 @rgu_groups(i64 %ga, i64 %gl)
-  %gd = call i64 @__rg_rt_drop_val(i64 %gv)
-  ret i64 %gr
-setresgid:
-  %sg = call i64 @rgp_iarg(i64 %slots, i64 0)
-  %sgr = call i64 @__rg_pal_syscall(i64 119, i64 %sg, i64 %sg, i64 %sg, i64 0, i64 0, i64 0)
-  %sgn = icmp slt i64 %sgr, 0
-  %sgv = select i1 %sgn, i64 -1, i64 0
-  %sgi = call i64 @rg_int(i64 %sgv)
-  ret i64 %sgi
-setresuid:
-  %su = call i64 @rgp_iarg(i64 %slots, i64 0)
-  %sur = call i64 @__rg_pal_syscall(i64 117, i64 %su, i64 %su, i64 %su, i64 0, i64 0, i64 0)
-  %sun = icmp slt i64 %sur, 0
-  %suv = select i1 %sun, i64 -1, i64 0
-  %sui = call i64 @rg_int(i64 %suv)
-  ret i64 %sui
-setgroups:
-  %hl = call i64 @rg_arg(i64 %slots, i64 0)
-  %hn = call i64 @rg_list_len(i64 %hl)
-  %hb = shl i64 %hn, 2
-  %hb1 = add i64 %hb, 8
-  %hbuf = call i64 @rg_alloc(i64 %hb1)
-  br label %hloop
-hloop:
-  %hi = phi i64 [ 0, %setgroups ], [ %hi1, %hbody ]
-  %hm = icmp slt i64 %hi, %hn
-  br i1 %hm, label %hbody, label %hdone
-hbody:
-  %ha = call i64 @rg_list_at(i64 %hl, i64 %hi)
-  %hv = call i64 @rg_ld(i64 %ha)
-  %hint = call i64 @rg_int_of(i64 %hv)
-  %ho = shl i64 %hi, 2
-  %hp = add i64 %hbuf, %ho
-  call void @rg_st32x(i64 %hp, i64 %hint)
-  %hi1 = add i64 %hi, 1
-  br label %hloop
-hdone:
-  %hr = call i64 @__rg_pal_syscall(i64 116, i64 %hn, i64 %hbuf, i64 0, i64 0, i64 0, i64 0)
-  call void @rg_free(i64 %hbuf)
-  %hd = call i64 @__rg_rt_drop_val(i64 %hl)
-  %hneg = icmp slt i64 %hr, 0
-  %hv2 = select i1 %hneg, i64 -1, i64 0
-  %hi2 = call i64 @rg_int(i64 %hv2)
-  ret i64 %hi2
-readpass:
-  %pv = call i64 @rg_arg(i64 %slots, i64 0)
-  %pa = call i64 @rgp_addr(i64 %pv)
-  %pl = call i64 @rgp_len(i64 %pv)
-  %pr = call i64 @rgu_read_pass(i64 %pa, i64 %pl)
-  %pd = call i64 @__rg_rt_drop_val(i64 %pv)
-  ret i64 %pr
-}

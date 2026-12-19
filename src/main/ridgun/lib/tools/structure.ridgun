@@ -12,7 +12,6 @@ module :: structure
 
 import common.map
 
-import common.ast
 
 import common.id
 

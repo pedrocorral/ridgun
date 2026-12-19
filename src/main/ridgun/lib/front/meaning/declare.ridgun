@@ -11,7 +11,6 @@ import common.id
 import common.span
 import common.map
 import common.diag
-import common.ast
 import common.names
 import common.builtins
 import front.read.surface
@@ -27,7 +26,41 @@ import front.meaning.files
 -- a record, for its constructor, whose operands are their types, each read once at its field; the
 -- spelling of a row of the registry, by which 3d reads its signature; nothing for a module. A type
 -- holds its form too, the one home of whether it is written with a shape.
-type Written = WrittenFn [SItem] | WrittenType [String] (Maybe String) TypeForm | WrittenParts [SType] | WrittenRecord [Sym] | WrittenRow String | WrittenModule
+type Written = WrittenFn [SItem] | WrittenType [String] (Maybe String) TypeForm | WrittenParts [SType] | WrittenRecord [Sym] | WrittenRow Builtin | WrittenMember String | WrittenModule | WrittenAlias [String]
+
+-- The row of the registry a declaration is written by, when it is one.
+fn :: written builtin Written => Maybe Builtin
+      written builtin w =  w ->
+        | WrittenRow b => Some b
+        | WrittenFn _ => Nothing
+        | WrittenType _ _ _ => Nothing
+        | WrittenParts _ => Nothing
+        | WrittenRecord _ => Nothing
+        | WrittenMember _ => Nothing
+        | WrittenModule => Nothing
+        | WrittenAlias _ => Nothing
+
+-- The name of the row a declaration is written by, when it is one.
+fn :: written name Written => Maybe String
+      written name w =  (written builtin w) ->
+        | Some b => Some (bi_name b)
+        | Nothing => Nothing
+
+fn :: decl attrs Rows Sym => Attrs
+      decl attrs r s =  (decl at r s) ->
+        | Some d => decl_attrs d
+        | Nothing => no attrs
+
+fn :: decl kind is Rows Sym SymKind => Bool
+      decl kind is r s k =  (decl at r s) ->
+        | Some d => (decl_kind d) == k
+        | Nothing => False
+
+-- The name of the row a symbol is declared by, when it is one.
+fn :: row word Rows Sym => Maybe String
+      row word r s =  (decl at r s) ->
+        | Some d => written name (decl_written d)
+        | Nothing => Nothing
 
 -- The owner of a constructor or a field: a type of the table; the type `expand type` names, found
 -- by 3d in the scope of its file (it may be of another module, FR-COMP-005 point 2); none.
@@ -112,6 +145,46 @@ fn :: add decl Rows Decl => Rows
 fn :: decl at Rows Sym => Maybe Decl
       decl at r (Sym n) =  key map find (rows_decls r) n
 
+-- The row of the table of scalar operations a symbol is carried out by, and the fold it is, when it
+-- is one (06, loops).
+fn :: scalar of Rows Sym => Maybe ScalarOp
+      scalar of r s =  (row of decl r s) ->
+        | Some k => row scalar k
+        | Nothing => Nothing
+
+fn :: reduce of Rows Sym => Maybe ReduceOp
+      reduce of r s =  (row of decl r s) ->
+        | Some k => row reduce k
+        | Nothing => Nothing
+
+-- How a symbol maps a tensor (`BodyMap`), when it does: its `Mapping`.
+fn :: mapping of Rows Sym => Maybe Mapping
+      mapping of r s =  (decl at r s) ->
+        | Some d => (decl_body d) ->
+          | BodyMap _ mp => Some mp
+          | BodySource => Nothing
+          | BodyRow _ => Nothing
+        | Nothing => Nothing
+
+-- Every symbol that maps a tensor, with its `Mapping`.
+fn :: mappings of Rows => KeyMap Int Mapping
+      mappings of r =  (key map pairs (rows_decls r)) fold (acc kd => mapping put acc kd) MapEmpty
+
+fn :: mapping put (KeyMap Int Mapping) (Int, Decl) => KeyMap Int Mapping
+      mapping put acc (k, d) =  (decl_body d) ->
+        | BodyMap _ mp => key map put acc k mp
+        | BodySource => acc
+        | BodyRow _ => acc
+
+-- The registry row a symbol is carried out as, when it is one.
+fn :: row of decl Rows Sym => Maybe Int
+      row of decl r s =  (decl at r s) ->
+        | Some d => (decl_body d) ->
+          | BodyRow k => Some k
+          | BodyMap _ _ => Nothing
+          | BodySource => Nothing
+        | Nothing => Nothing
+
 fn :: replace decl Rows Sym Decl => Rows
       replace decl r (Sym n) d =  r with rows_decls = key map put (rows_decls r) n d
 
@@ -124,12 +197,12 @@ fn :: declared key String Sym [Slot] => String
       declared key what (Sym m) words =  what + "{m} " + (slots as text words)
 
 fn :: decl keyed Rows String => Maybe Sym
-      decl keyed r key =  (key map find (rows_keys r) key) ->
+      decl keyed r key =  (text map find (rows_keys r) key) ->
         | Some n => Some (Sym n)
         | Nothing => Nothing
 
 fn :: keep key Rows String => Rows
-      keep key r key =  r with rows_keys = key map put (rows_keys r) key (rows_next r)
+      keep key r key =  r with rows_keys = text map put (rows_keys r) key (rows_next r)
 
 -- ── Modules ───────────────────────────────────────────────────
 
@@ -298,7 +371,31 @@ fn :: type declared Rows Span [String] String [String] [SPart] => Rows
       type declared r sp words name params parts =
         | is expand words => parts of owner r (OwnerNamed sp name) (part kind of parts) parts
         | (word class name) == VariableLetter => rows said r (letter named sp name)
-        | otherwise => new type r sp words name params parts
+        | otherwise => (alias parts parts) ->
+          | Some ws => alias declared r sp name ws
+          | Nothing => new type r sp words name params parts
+
+-- `type L = m.T`, one member written with its module and nothing more, is a local name of the type
+-- `m.T` and of its constructor (FR-COMP-012 point 2): the words of that member, when it is one.
+fn :: alias parts [SPart] => Maybe [String]
+      alias parts ((SVariant _ c []):[]) =  (word parts c) ->
+        | (_:(_:_)) => Some (word parts c)
+        | otherwise => Nothing
+      alias parts _ =  Nothing
+
+-- A local alias makes two rows of its module, a type and a constructor, each with the words of what
+-- it names: stage 3c finds that type and its constructor of the same name in the scope of the
+-- section, and the templates give the word of the alias their symbols (`alias target`), so a name
+-- read there reads them. Its key is the key of a type, so a type of that name declared beside it
+-- is said (ADR-0031 rule 6).
+fn :: alias declared Rows Span String [String] => Rows
+      alias declared r sp name ws =
+        key = declared key "t" (rows_module r) [Word name]
+        (decl keyed r key) ->
+          | Some first => rows said r (second type r sp name first)
+          | Nothing =>
+            typed = add decl (keep key r key) (Decl IsType [Word name] (rows_module r) OwnerNone BodySource (no attrs) sp (WrittenAlias ws) (rows_section r))
+            add decl typed (Decl IsCtor [Word name] (rows_module r) OwnerNone BodySource (no attrs) sp (WrittenAlias ws) (rows_section r))
 
 -- A word of one capital letter is a variable (`word class`, FR-COMP-008 point 1), never the name of
 -- a type or of a constructor: a declaration of one is refused, so the letter means one thing.
@@ -396,24 +493,28 @@ fn :: builtin rows => Rows
         r2 = (builtin typedefs) fold (q d => builtin typedef q d) r1
         r3 = builtin type row ((undeclared runtime types) fold (q n => builtin type row q n []) r2) list type word []
         r4 = (prim ctor rows) fold (q c => builtin prim ctor q c) ((undeclared ctors) fold (q d => undeclared ctor q d) r3)
-        r5 = registry operators (called operators) (operators base) (registry fns (builtin fn rows) 0 r4)
-        rests = (list len (builtin fn rows)) + (list len operators)
-        r6 = registry rests (rest fn rows) rests r5
-        worlds = rests + (list len (rest fn rows))
-        r7 = registry fns (world op rows) worlds r6
-        instructions = worlds + (list len (world op rows))
-        r8 = registry fns (cpu instruction rows) instructions r7
-        forms of rows (form rows) (instructions + (list len (cpu instruction rows))) r8
+        registry decls (registry rows) 0 r4
 
--- The rows a text with code is built of, numbered after the functions that take the rest: no words,
--- so no template enters the trie and no name reaches them; stage 4 finds each by its key, once.
-fn :: forms of rows [FormRow] Int Rows => Rows
-      forms of rows [] _ r =  r
-      forms of rows (t:ts) k r =  forms of rows ts (k + 1) (add decl (keep key r (form row key t)) (Decl IsFn [] (Sym 0) OwnerNone (BodyRow k) (no attrs) nowhere (WrittenRow (form row name t)) (rows_section r)))
+-- Each row of the registry, numbered in its order (common/builtins, `registry rows`).
+fn :: registry decls [Builtin] Int Rows => Rows
+      registry decls [] _ r =  r
+      registry decls (b:bs) k r =  registry decls bs (k + 1) (registry decl r k b)
+
+-- Row k: a name by its template, the words of its name then a hole for each operand, or a slot for
+-- each piece; a form of the grammar has no words, so no template enters the trie and no name
+-- reaches it; stage 4 finds it by its key, once.
+fn :: registry decl Rows Int Builtin => Rows
+      registry decl r k b =  (bi_template b) ->
+        | NameThen ts => registry fn row r k b ((slots of words (list reverse (ident words list (bi_name b))) []) :: (operand holes (list len ts) []))
+        | Pieces ps => registry fn row r k b (ps map (p => piece slot p))
+        | Unnamed _ => add decl (keep key r (form key (bi_name b))) (Decl IsFn [] (Sym 0) OwnerNone (row body k b) (no attrs) nowhere (WrittenRow b) (rows_section r))
 
 -- The key of a row a text with code is built of: of a kind no declaration of a source has.
 fn :: form row key FormRow => String
-      form row key t =  declared key "r" (Sym 0) [Word (form row name t)]
+      form row key t =  form key (form row name t)
+
+fn :: form key String => String
+      form key name =  declared key "r" (Sym 0) [Word name]
 
 -- Whether a type is written with a shape (`Tensor[U8 * 4]`, FR-COMP-010): a fact of its row, read
 -- by 3d for a shape form and by stage 4 for the literal of its constructor, never from its name.
@@ -424,8 +525,21 @@ type TypeForm = FormPlain | FormShaped
 -- name, so a program's own `type Tensor` makes calls of its constructor.
 fn :: registry form String => TypeForm
       registry form w =  (decl type word w) ->
-        | TyTensor _ _ => FormShaped
-        | otherwise => FormPlain
+        | WTensor _ _ => FormShaped
+        | WInt => FormPlain
+        | WReal => FormPlain
+        | WChar => FormPlain
+        | WString => FormPlain
+        | WBool => FormPlain
+        | WUnit => FormPlain
+        | WList _ => FormPlain
+        | WTuple _ => FormPlain
+        | WRest _ => FormPlain
+        | WFun _ _ => FormPlain
+        | WVar _ => FormPlain
+        | WNamed _ _ => FormPlain
+        | WOneOf _ => FormPlain
+        | WAny => FormPlain
 
 -- The place of a row of the registry: no file holds it.
 fn :: nowhere => Span
@@ -435,54 +549,28 @@ fn :: nowhere => Span
 fn :: builtin type row Rows String [String] => Rows
       builtin type row r name params =  add decl (keep key r (declared key "t" (Sym 0) [Word name])) (Decl IsType [Word name] (Sym 0) OwnerNone BodySource (no attrs) nowhere (WrittenType params (Some name) (registry form name)) (rows_section r))
 
-fn :: builtin typedef Rows RTypeDef => Rows
-      builtin typedef r (TypeDef name params variants _) =
+fn :: builtin typedef Rows TypeRow => Rows
+      builtin typedef r (TypeRow name params variants) =
         t = Sym (rows_next r)
         variants fold (q v => builtin variant q t v) (builtin type row r name params)
 
 -- A variant of a built-in type: a constructor its row of the registry writes, or a member, a
 -- variant that writes only the name of another type, as a source writes one (FR-COMP-005 point 4).
-fn :: builtin variant Rows Sym RVariant => Rows
-      builtin variant r t (TypeVariant c _) =  add decl r (Decl IsCtor [Word c] (Sym 0) (OwnerSym t) BodySource (no attrs) nowhere (WrittenRow c) (rows_section r))
-      builtin variant r t (TypeMember m) =  add decl r (Decl IsCtor [Word (rtype to str m)] (Sym 0) (OwnerSym t) BodySource (no attrs) nowhere (WrittenParts []) (rows_section r))
+fn :: builtin variant Rows Sym CtorRow => Rows
+      builtin variant r t (CtorRow c _) =  add decl r (Decl IsCtor [Word c] (Sym 0) (OwnerSym t) BodySource (no attrs) nowhere (WrittenMember c) (rows_section r))
+      builtin variant r t (MemberRow m) =  add decl r (Decl IsCtor [Word m] (Sym 0) (OwnerSym t) BodySource (no attrs) nowhere (WrittenParts []) (rows_section r))
 
 -- The constructors of an undeclared built-in type, owned by its row (`undeclared ctors`).
-fn :: undeclared ctor Rows RTypeDef => Rows
-      undeclared ctor r (TypeDef name _ variants _) =  (decl keyed r (declared key "t" (Sym 0) [Word name])) ->
+fn :: undeclared ctor Rows TypeRow => Rows
+      undeclared ctor r (TypeRow name _ variants) =  (decl keyed r (declared key "t" (Sym 0) [Word name])) ->
         | Some t => variants fold (q v => builtin variant q t v) r
         | Nothing => rows said r (ice "declare" nowhere "the registry has no row of the type '{name}'")
 
 -- `True` and `False`: constructors of the primitive type `Bool`.
 fn :: builtin prim ctor Rows PrimCtor => Rows
       builtin prim ctor r (PrimCtor c _) =  (decl keyed r (declared key "t" (Sym 0) [Word "Bool"])) ->
-        | Some t => add decl r (Decl IsCtor [Word c] (Sym 0) (OwnerSym t) BodySource (no attrs) nowhere (WrittenRow c) (rows_section r))
+        | Some t => add decl r (Decl IsCtor [Word c] (Sym 0) (OwnerSym t) BodySource (no attrs) nowhere (WrittenMember c) (rows_section r))
         | Nothing => rows said r (ice "declare" nowhere "the registry has no row of the type Bool")
-
--- A built-in function: its words, then a hole for each operand (`BuiltinFn`); or its template, a
--- hole for each True (`BuiltinOp`).
--- The functions of the registry, each with its row number.
-fn :: registry fns [RBuiltinFn] Int Rows => Rows
-      registry fns [] _ r =  r
-      registry fns (f:fs) k r =  registry fns fs (k + 1) (builtin fn decl r k f)
-
-fn :: builtin fn decl Rows Int RBuiltinFn => Rows
-      builtin fn decl r k (BuiltinFn name arity) =  registry fn row r k name ((slots of words (list reverse (ident words list name)) []) :: (operand holes arity []))
-      builtin fn decl r k (BuiltinOp name places) =  registry fn row r k name (packed template (pack place name packed holes) (op template places (list reverse (ident words list name)) []) 0)
-
--- The functions whose last parameter takes the rest, numbered after the operators: their words, a
--- hole for each operand before it, then the hole of kind `Rest`.
-fn :: registry rests [RBuiltinFn] Int Rows => Rows
-      registry rests [] _ r =  r
-      registry rests ((BuiltinFn name arity):fs) k r =  registry rests fs (k + 1) (registry fn row r k name ((slots of words (list reverse (ident words list name)) []) :: (operand holes arity []) :: [Rest]))
-      registry rests ((BuiltinOp name _):fs) k r =  registry rests fs (k + 1) (rows said r (ice "declare" nowhere "the registry gives '{name}', an operator, a parameter that takes the rest"))
-
--- The operators of the table, each a row by its template, numbered after the functions; the pipe
--- and `as` have none.
-fn :: registry operators [Operator] Int Rows => Rows
-      registry operators [] _ r =  r
-      registry operators (o:os) k r =  (operator slots o) ->
-        | Some slots => registry operators os (k + 1) (registry fn row r k (op_spelling o) slots)
-        | Nothing => registry operators os k r
 
 -- The template of an operator that is a call: its word between two holes, or before its one hole
 -- when it stands before its operand (`not _`); none for a form of the language (`is call`).
@@ -515,40 +603,30 @@ fn :: operand holes Int [Slot] => [Slot]
       operand holes 0 acc =  acc
       operand holes n acc =  operand holes (n - 1) ([Hole] :: acc)
 
--- The template of a built-in operator whose hole n takes several operands (`packed holes`): that
--- hole is a `Pack`.
-fn :: pack place String [(String, Int)] => Maybe Int
-      pack place _ [] =  Nothing
-      pack place name ((n, k):rest) =
-        | n == name => Some k
-        | otherwise => pack place name rest
-
-fn :: packed template (Maybe Int) [Slot] Int => [Slot]
-      packed template Nothing slots _ =  slots
-      packed template (Some _) [] _ =  []
-      packed template (Some n) (Hole:ss) k =
-        | n == k => [Pack] :: ss
-        | otherwise => [Hole] :: (packed template (Some n) ss (k + 1))
-      packed template (Some n) (s:ss) k =  [s] :: (packed template (Some n) ss k)
-
-fn :: op template [Bool] [String] [Slot] => [Slot]
-      op template [] _ acc =  list reverse acc
-      op template (True:ps) ws acc =  op template ps ws ([Hole] :: acc)
-      op template (False:ps) (w:ws) acc =  op template ps ws ([Word w] :: acc)
-      op template (False:ps) [] acc =  op template ps [] acc
+-- The slot of a piece of a template: a word; a hole for an operand; a `Pack` for the hole that takes
+-- several operands; the hole of kind `Rest`.
+fn :: piece slot Piece => Slot
+      piece slot p =  p ->
+        | PieceWord w => Word w
+        | PieceOperand _ => Hole
+        | PiecePacked => Pack
+        | PieceRest => Rest
 
 -- A built-in function is row k of the registry. A template the registry gives twice is a fault of
 -- the registry.
-fn :: registry fn row Rows Int String [Slot] => Rows
-      registry fn row r k name words =
+fn :: registry fn row Rows Int Builtin [Slot] => Rows
+      registry fn row r k b words =
         key = declared key "f" (Sym 0) words
-        | key map has (rows_keys r) key => rows said r (ice "declare" nowhere "the registry gives the template of '{name}' twice")
-        | otherwise => add decl (keep key r key) (Decl IsFn words (Sym 0) OwnerNone (builtin body k (builtin call id name)) (no attrs) nowhere (WrittenRow name) (rows_section r))
+        | text map has (rows_keys r) key => rows said r (ice "declare" nowhere "the registry gives the template of '{bi_name b}' twice")
+        | otherwise => add decl (keep key r key) (Decl IsFn words (Sym 0) OwnerNone (row body k b) (no attrs) nowhere (WrittenRow b) (rows_section r))
 
--- Called in the runtime or written inline, as the owner of its call says; a row with no call is
--- lowered by its name: the registry does not say how.
-fn :: builtin body Int Int => Body
-      builtin body k n =
-        | n < 0 => BodyRow k
-        | owner is runtime (builtin owner n) => BodyRuntime k
-        | otherwise => BodyInline k
+-- The body of row k: the operation of its row (`BodyRow`), which stage 7 lowers to `Prim`; a map of a
+-- tensor (`BodyMap`), which stage 7 makes a map of M.
+fn :: row body Int Builtin => Body
+      row body k b =  (bi_carried b) ->
+        | MapsTensor m => BodyMap k m
+        | ByEntry => BodyRow k
+        | ByWords _ => BodyRow k
+        | Folds _ => BodyRow k
+        | MakesTensor => BodyRow k
+        | ByLibrary _ => BodyRow k

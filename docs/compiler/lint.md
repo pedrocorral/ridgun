@@ -25,134 +25,134 @@ A rule is a row of `rule table`: its name (01) and a function from the files to 
 | `run rules` | 60 | The walk over the rows of the rules: each finding with the name of its rule, the rules in order. | |
 | `as diags` | 64 | The findings of one rule as diagnostics, in front. | |
 | `as diag` | 68 | A finding as a diagnostic: `breaks at` the rule, or `ice` of the lint for a fault of the lint itself. | |
-| `folders` | 79 | The folders, left to right: each imports common/ and the folders to its left, and only driver/ acts on the world. back/runtime holds the data of the runtime: the table of its entries, which layout reads for every call of an entry (07, 14 §5), and what back/gen links; so it stands before back/lir (2026-12-18). tools/ reads common/, front/read and front/meaning, and acts on nothing. The folders a folder may import are kept right first, as the line puts them in front. | |
-| `folder line` | 82 | The folders of the line, left to right, and whether each may act on the world. | |
-| `line of` | 85 | The rows of the folders of the line: each may import itself and every folder to its left. | |
-| `folder of` | 92 | The folder that holds a path: the longest folder its words begin with. | |
-| `longer than` | 98 | True when a folder has more words than the best found so far. | |
-| `words begin` | 102 | True when the words of a path begin with the words given. | |
-| `same words` | 107 | True when two paths have the same words. | |
-| `words among` | 110 | True when a path is one of those given. | |
-| `imports of` | 115 | The imports of the items of a file: the place of each and the words of its path. | |
-| `whole file` | 127 | The place of a whole file, for what is said of the file and not of a line. | |
-| `folders kept` | 134 | An import whose first words name no folder is not of the library: S1 says nothing of it. A file of the library that stands in no folder of the line breaks it. | |
-| `files kept` | 137 | `file kept` over each file. | |
-| `file kept` | 141 | One file: nothing outside the library; S1 at the file when no folder holds it; else `imports kept` over its imports. | |
-| `imports kept` | 147 | `import kept` over each import of a file. | |
-| `import kept` | 151 | One import: nothing when its first words name no folder or name one the file's folder may import; else S1 at the import, naming the folders the file may import. | |
-| `folder names` | 157 | The folders given, as text, in the order of the line. | |
-| `no cycle` | 166 | The modules are the files of the library; an import names one by the words of its path. The strongly connected components of the graph of imports (common/graph): a component of two or more modules is a cycle, said once, at an import of its first module that stays in it. | |
-| `paths put` | 176 | The tree of paths with the number put at the end of a path. | |
-| `paths below` | 181 | The paths below a word; none yet when no path put went through it. | |
-| `paths find` | 186 | The number at the end of a path; none for a path not put. | |
-| `modules of` | 192 | The modules of the library numbered in order, files outside the library apart. | |
-| `edges of` | 200 | The imports of each module that name a module, by its number (the numbers of `modules of`). | |
-| `named imports` | 205 | The imports of a file that name a module, by its number, in order. | |
-| `imports at` | 212 | The imports of a module by its number; a number that names no module imports nothing. | |
-| `targets` | 217 | The numbers an import list names, in order. | |
-| `cycles of` | 221 | `cycle of` over each component. | |
-| `cycle of` | 227 | The modules of a component by their numbers, the first first; one module that imports itself is a cycle too: its import stays in it. | |
-| `sorted cycle` | 230 | One component, its modules by number: S1 at an import of its first module that stays in it, or nothing when none stays (one module that does not import itself). | |
-| `member set` | 238 | The numbers given as a set. | |
-| `staying` | 242 | The place of the first import that names a member of the set; none. | |
-| `module names` | 248 | The modules given by number, as dotted paths. | |
-| `world kept` | 261 | No file of a folder that may not act calls a built-in of the system or network rows of the registry (common/builtins) or writes a statement that acts (`world statements`). A call starts a row or follows a mark in it (`x -> read file`); its first words, joined as a name is joined (`read file` is `read_file`), name the built-in. A word inside a longer name (`x86 blob echo`) starts no call. | |
-| `world names` | 264 | The names that act on the world: the built-in functions of the system and network rows, and the statements of `world statements`. | |
-| `fn names` | 267 | The names of the built-in functions of rows, as a set; an operator of a template names none. | |
-| `names set` | 272 | The texts given as a set. | |
-| `files acting` | 276 | `file acting` over each file of the library. | |
-| `file acting` | 282 | A file in no folder is said by S1; a folder that acts is let act. | |
-| `bodies acting` | 288 | `row acting` over every node of each body, by `fold tree`. | |
-| `item bodies` | 293 | The bodies of the clauses of the items of a file, those inside a signature among them. | |
-| `row acting` | 304 | S2 at each call of a node that acts. | |
-| `calls acting` | 307 | S2 at each call whose words name a built-in that acts. | |
-| `called name` | 314 | The first of the names given that a call's words begin with, as written (words apart). | |
-| `joined name` | 322 | A word joined to a name as the names of built-ins are written (`read_file`). | |
-| `shape of` | 327 | The shape of a node: names every kind of S (03 §9). | |
-| `literal shape` | 349 | A raw text is its own shape; any other literal is none the rules read. | |
-| `row of` | 356 | The items of a row; none for a node that is not a row. | |
-| `row items` | 359 | Each item of a row as a word, a mark or anything else. | |
-| `row calls` | 374 | The calls of a row: each run of words that starts the row or follows a mark, with the place of its first word. `open`: a call may start at the item in hand; `hand`: the call in hand, its words last first. | |
-| `word joined` | 390 | A word where a call may start starts one, and the call in hand ends; any other word joins the call in hand. | |
-| `word ends` | 394 | The call in hand ends where a word starts a new one. | |
-| `word kept` | 400 | A word joins the call in hand; with no call in hand it starts none (it is inside a longer name or an argument). | |
-| `call ended` | 404 | The call in hand, its words in order, put in front of the calls found. | |
-| `general parts` | 411 | The files of level 1 (09 §1 and §2): the parts that know nothing of Ridgun. | |
-| `levels kept` | 416 | A file of level 1 imports no file of another level (01 F3: the imports between the levels). A file outside the library, or of another level, is not read. | |
-| `files leveled` | 419 | `file leveled` over each file. | |
-| `file leveled` | 423 | The imports of a file of level 1 read; any other file is not. | |
-| `imports leveled` | 429 | F3 at each import of a file that is not of level 1. | |
-| `first words refused` | 440 | No name of a signature whose first word is `finish`, whose last word is `step`, `cont`, `more` or `after`, or whose last word is one digit (`x 2`, a twin numbered; `fnv1a 32` names a width): such a word says where the function stands in a sequence, not what it gives (01 F5). | |
-| `last words refused` | 443 | The last words F5 refuses: `step`, `cont`, `more`, `after`. | |
-| `names said` | 446 | F5 over the signatures of every file given, in the library or not. | |
-| `files named` | 449 | `items named` over the items of each file. | |
-| `items named` | 453 | `name said` at each signature of a file. | |
-| `name said` | 464 | F5 at a signature whose name begins with a refused first word or ends with a refused last word or one digit. | |
-| `refused first` | 472 | True when a word of a name is a refused first word. | |
-| `refused last` | 476 | The last word of a name when F5 refuses it: a refused last word, or a number from 0 to 9. | |
-| `last word` | 484 | The last of the words of a name. | |
-| `name refused` | 488 | The words of an F5 finding: the name, and the word that says no thing. | |
-| `functions of` | 496 | Each signature of a file with its clauses, head and body, in order: those the layout nests in it, then those at the level of the file up to the next item that is not a clause (a clause at the level of the file belongs to the signature before it, 03 §4). | |
-| `nested clauses` | 509 | The clauses the layout nests in a signature, head and body, in order. | |
-| `clauses taken` | 521 | The clauses at the level of the file from the item in hand, and the items after them. | |
-| `head items` | 533 | The items of the head of a clause: the items of its row, or the one atom it is. | |
-| `words named` | 539 | The words a body names, anywhere in it (`fold tree`). | |
-| `word named` | 542 | The set of words with the word a node is put in. | |
-| `values read` | 553 | A hole of a signature that no clause reads (01 F6): in every clause the pattern in its place is a word the body never names (`_` among them). A pattern that is not one word (a constructor, a number, a list) reads the value by matching it. A clause whose head does not line up with the slots of the signature reads every place: the lint cannot say which. | |
-| `files reading` | 556 | `functions reading` over the functions of each file. | |
-| `functions reading` | 560 | `holes reading` over the slots of each function, its clauses read once. | |
-| `heads of` | 566 | Each clause as the places of its head (none when the head does not line up with the slots) and the words its body names. | |
-| `lined` | 570 | The places of a head when there are as many as slots; none when the head does not line up. | |
-| `holes reading` | 576 | The slots of a signature with the place k of each and the number h of each hole. | |
-| `hole read` | 583 | F6 at a hole every clause leaves; nothing for a function with no clause. | |
-| `every clause leaves` | 589 | True when every clause leaves the place k unread. | |
-| `clause leaves` | 594 | True when the pattern in place k is one word the body never names. | |
-| `word left` | 600 | True for a word the body never names. | |
-| `word of` | 605 | The word a node is; none for any other shape. | |
-| `place at` | 617 | The place k of a head; none past its end. | |
-| `tree walks` | 626 | The trees of the compiler and the names of their walk, joined as names are joined (03 §9). | |
-| `trees walked` | 633 | A function that matches three or more kinds of a tree and not all of them treats the cases it writes and leaves the rest to the walk, so it calls the walk (01 F7); one that matches every kind is a walk of its own kind (`kids`, `shape of`). The kinds of a tree are read from its declaration among the files given; a match is a constructor in the head of a clause or of an option. | |
-| `tree names` | 638 | The names of the trees that have a walk, as a set. | |
-| `tree kinds` | 642 | The kinds of every tree of the set declared in the files given, counted. | |
-| `declared kinds` | 646 | The constructors of each type declared with a name of the set, each with its tree. | |
-| `variants of` | 657 | Each variant of a declaration put with its tree, and counted. | |
-| `count at` | 664 | A count by name; none counted yet is 0. | |
-| `files walking` | 669 | `functions walking` over the functions of each file. | |
-| `functions walking` | 673 | F7 at each function: the kinds it matches, by tree, and the calls of its bodies. | |
-| `pattern names` | 680 | The constructors named in the heads of the clauses and of the options of their bodies. | |
-| `name in` | 684 | The constructor a head names, put in front of the names found. | |
-| `option names` | 689 | The constructors the heads of the options of a body name. | |
-| `arm heads` | 692 | `name in` over the head of each option. | |
-| `tree counts` | 697 | How many kinds of each tree the names give, each name once. | |
-| `counted` | 703 | One more for the tree of a name; nothing for a name of no tree. | |
-| `calls of` | 708 | The calls of the bodies, each as its words. | |
-| `row words` | 712 | The calls of a row, each as its words. | |
-| `call words` | 715 | The words of each call found, put in front. | |
-| `trees of` | 719 | F7 at each tree with a walk: three kinds or more matched, fewer than all, and no call of its walk. | |
-| `any call named` | 727 | True when a call begins with one of the names given. | |
-| `constructor of` | 732 | The name a node is; none for any other shape. | |
-| `arms of` | 745 | The options of a match; none for any other shape. | |
-| `lists forwards` | 764 | No function calls itself with a list made longer at its end, `x :: [y]` (01 A3): a list is built by putting in front and reversing once, whether or not the list the call is given is its own to make longer in place (ASSUMPTIONS A32). A call of the function itself is a call whose words begin with the words its name begins with (a name that starts with a hole is not read); the list made longer is an argument of that row, a group whose row ends with `::` and a list. | |
-| `files appending` | 767 | `functions appending` over the functions of each file. | |
-| `functions appending` | 771 | A3 over the clauses of each function, with its own name. | |
-| `lead words` | 776 | The words a name begins with, up to its first hole or mark. | |
-| `own name` | 785 | The name of a function joined as names are joined, as a set; none for a name that starts with a hole. | |
-| `joined words` | 789 | The words of a name joined as names are joined. | |
-| `clauses appending` | 793 | A3 at every node of each body, by `fold tree`. | |
-| `appending at` | 797 | A3 at a row that calls the function itself with an argument made longer at its end. | |
-| `calls itself` | 803 | True when a call of the row begins with the name of the function. | |
-| `any appended` | 807 | True when a group of the row is made longer at its end. | |
-| `appended` | 811 | True for a group whose row ends with `::` and a list. | |
-| `ends appending` | 816 | True when a row, read from its end, is a list after `::`. | |
-| `is colons` | 820 | True for the mark whose role is `::` (the roles of `front/read/cursor`). | |
-| `paren of` | 825 | The group a node is; none for any other shape. | |
-| `mark of` | 838 | The mark a node is; none for any other shape. | |
-| `text bound` | 854 | The longest text a clause may hold outside a table (01 D8): a longer one is a program written in a string. A table is a clause whose body is one list. | |
-| `no source` | 857 | D8 over the functions of every file given. | |
-| `files texting` | 860 | `functions texting` over the functions of each file. | |
-| `functions texting` | 864 | D8 over the clauses of each function. | |
-| `clauses texting` | 868 | D8 at every node of each body that is not a table. | |
-| `one list` | 874 | True for a row that is one list: the body of a table. | |
-| `long text` | 878 | D8 at a text longer than the bound. | |
-| `text length` | 885 | The characters of a text, its code apart; 0 for a node that is no text. | |
-| `pieces length` | 897 | The characters of the pieces of a text, the code apart. | |
+| `folders` | 80 | The folders, left to right: each imports common/ and the folders to its left, and only driver/ acts on the world. back/runtime holds the data of the runtime: the table of its entries, which layout reads for every call of an entry (07, 14 §5), and what back/gen links; so it stands before back/lir (2026-12-18). tools/ reads common/, front/read and front/meaning, and acts on nothing. The folders a folder may import are kept right first, as the line puts them in front. | |
+| `folder line` | 83 | The folders of the line, left to right, and whether each may act on the world. | |
+| `line of` | 86 | The rows of the folders of the line: each may import itself and every folder to its left. | |
+| `folder of` | 93 | The folder that holds a path: the longest folder its words begin with. | |
+| `longer than` | 99 | True when a folder has more words than the best found so far. | |
+| `words begin` | 103 | True when the words of a path begin with the words given. | |
+| `same words` | 108 | True when two paths have the same words. | |
+| `words among` | 111 | True when a path is one of those given. | |
+| `imports of` | 116 | The imports of the items of a file: the place of each and the words of its path. | |
+| `whole file` | 128 | The place of a whole file, for what is said of the file and not of a line. | |
+| `folders kept` | 135 | An import whose first words name no folder is not of the library: S1 says nothing of it. A file of the library that stands in no folder of the line breaks it. | |
+| `files kept` | 138 | `file kept` over each file. | |
+| `file kept` | 142 | One file: nothing outside the library; S1 at the file when no folder holds it; else `imports kept` over its imports. | |
+| `imports kept` | 148 | `import kept` over each import of a file. | |
+| `import kept` | 152 | One import: nothing when its first words name no folder or name one the file's folder may import; else S1 at the import, naming the folders the file may import. | |
+| `folder names` | 158 | The folders given, as text, in the order of the line. | |
+| `no cycle` | 167 | The modules are the files of the library; an import names one by the words of its path. The strongly connected components of the graph of imports (common/graph): a component of two or more modules is a cycle, said once, at an import of its first module that stays in it. | |
+| `paths put` | 177 | The tree of paths with the number put at the end of a path. | |
+| `paths below` | 182 | The paths below a word; none yet when no path put went through it. | |
+| `paths find` | 187 | The number at the end of a path; none for a path not put. | |
+| `modules of` | 193 | The modules of the library numbered in order, files outside the library apart. | |
+| `edges of` | 201 | The imports of each module that name a module, by its number (the numbers of `modules of`). | |
+| `named imports` | 206 | The imports of a file that name a module, by its number, in order. | |
+| `imports at` | 213 | The imports of a module by its number; a number that names no module imports nothing. | |
+| `targets` | 218 | The numbers an import list names, in order. | |
+| `cycles of` | 222 | `cycle of` over each component. | |
+| `cycle of` | 228 | The modules of a component by their numbers, the first first; one module that imports itself is a cycle too: its import stays in it. | |
+| `sorted cycle` | 231 | One component, its modules by number: S1 at an import of its first module that stays in it, or nothing when none stays (one module that does not import itself). | |
+| `member set` | 239 | The numbers given as a set. | |
+| `staying` | 243 | The place of the first import that names a member of the set; none. | |
+| `module names` | 249 | The modules given by number, as dotted paths. | |
+| `world kept` | 262 | No file of a folder that may not act calls a built-in of the system or network rows of the registry (common/builtins) or writes a statement that acts (`world statements`). A call starts a row or follows a mark in it (`x -> read file`); its first words, joined as a name is joined (`read file` is `read_file`), name the built-in. A word inside a longer name (`x86 blob echo`) starts no call. | |
+| `world names` | 265 | The names that act on the world: the built-in functions of the system and network rows, and the statements of `world statements`. | |
+| `fn names` | 270 | The names of the rows called by the words of their names, as a set; a row written by its pieces is an operator, which this rule does not read. | |
+| `names set` | 277 | The texts given as a set. | |
+| `files acting` | 281 | `file acting` over each file of the library. | |
+| `file acting` | 287 | A file in no folder is said by S1; a folder that acts is let act. | |
+| `bodies acting` | 293 | `row acting` over every node of each body, by `fold tree`. | |
+| `item bodies` | 298 | The bodies of the clauses of the items of a file, those inside a signature among them. | |
+| `row acting` | 309 | S2 at each call of a node that acts. | |
+| `calls acting` | 312 | S2 at each call whose words name a built-in that acts. | |
+| `called name` | 319 | The first of the names given that a call's words begin with, as written (words apart). | |
+| `joined name` | 327 | A word joined to a name as the names of built-ins are written (`read_file`). | |
+| `shape of` | 332 | The shape of a node: names every kind of S (03 §9). | |
+| `literal shape` | 360 | A raw text is its own shape; any other literal is none the rules read. | |
+| `row of` | 367 | The items of a row; none for a node that is not a row. | |
+| `row items` | 370 | Each item of a row as a word, a mark or anything else. | |
+| `row calls` | 385 | The calls of a row: each run of words that starts the row or follows a mark, with the place of its first word. `open`: a call may start at the item in hand; `hand`: the call in hand, its words last first. | |
+| `word joined` | 401 | A word where a call may start starts one, and the call in hand ends; any other word joins the call in hand. | |
+| `word ends` | 405 | The call in hand ends where a word starts a new one. | |
+| `word kept` | 411 | A word joins the call in hand; with no call in hand it starts none (it is inside a longer name or an argument). | |
+| `call ended` | 415 | The call in hand, its words in order, put in front of the calls found. | |
+| `general parts` | 422 | The files of level 1 (09 §1 and §2): the parts that know nothing of Ridgun. | |
+| `levels kept` | 427 | A file of level 1 imports no file of another level (01 F3: the imports between the levels). A file outside the library, or of another level, is not read. | |
+| `files leveled` | 430 | `file leveled` over each file. | |
+| `file leveled` | 434 | The imports of a file of level 1 read; any other file is not. | |
+| `imports leveled` | 440 | F3 at each import of a file that is not of level 1. | |
+| `first words refused` | 451 | No name of a signature whose first word is `finish`, whose last word is `step`, `cont`, `more` or `after`, or whose last word is one digit (`x 2`, a twin numbered; `fnv1a 32` names a width): such a word says where the function stands in a sequence, not what it gives (01 F5). | |
+| `last words refused` | 454 | The last words F5 refuses: `step`, `cont`, `more`, `after`. | |
+| `names said` | 457 | F5 over the signatures of every file given, in the library or not. | |
+| `files named` | 460 | `items named` over the items of each file. | |
+| `items named` | 464 | `name said` at each signature of a file. | |
+| `name said` | 475 | F5 at a signature whose name begins with a refused first word or ends with a refused last word or one digit. | |
+| `refused first` | 483 | True when a word of a name is a refused first word. | |
+| `refused last` | 487 | The last word of a name when F5 refuses it: a refused last word, or a number from 0 to 9. | |
+| `last word` | 495 | The last of the words of a name. | |
+| `name refused` | 499 | The words of an F5 finding: the name, and the word that says no thing. | |
+| `functions of` | 507 | Each signature of a file with its clauses, head and body, in order: those the layout nests in it, then those at the level of the file up to the next item that is not a clause (a clause at the level of the file belongs to the signature before it, 03 §4). | |
+| `nested clauses` | 520 | The clauses the layout nests in a signature, head and body, in order. | |
+| `clauses taken` | 532 | The clauses at the level of the file from the item in hand, and the items after them. | |
+| `head items` | 544 | The items of the head of a clause: the items of its row, or the one atom it is. | |
+| `words named` | 550 | The words a body names, anywhere in it (`fold tree`). | |
+| `word named` | 553 | The set of words with the word a node is put in. | |
+| `values read` | 564 | A hole of a signature that no clause reads (01 F6): in every clause the pattern in its place is a word the body never names (`_` among them). A pattern that is not one word (a constructor, a number, a list) reads the value by matching it. A clause whose head does not line up with the slots of the signature reads every place: the lint cannot say which. | |
+| `files reading` | 567 | `functions reading` over the functions of each file. | |
+| `functions reading` | 571 | `holes reading` over the slots of each function, its clauses read once. | |
+| `heads of` | 577 | Each clause as the places of its head (none when the head does not line up with the slots) and the words its body names. | |
+| `lined` | 581 | The places of a head when there are as many as slots; none when the head does not line up. | |
+| `holes reading` | 587 | The slots of a signature with the place k of each and the number h of each hole. | |
+| `hole read` | 594 | F6 at a hole every clause leaves; nothing for a function with no clause. | |
+| `every clause leaves` | 600 | True when every clause leaves the place k unread. | |
+| `clause leaves` | 605 | True when the pattern in place k is one word the body never names. | |
+| `word left` | 611 | True for a word the body never names. | |
+| `word of` | 616 | The word a node is; none for any other shape. | |
+| `place at` | 628 | The place k of a head; none past its end. | |
+| `tree walks` | 637 | The trees of the compiler and the names of their walk, joined as names are joined (03 §9). | |
+| `trees walked` | 644 | A function that matches three or more kinds of a tree and not all of them treats the cases it writes and leaves the rest to the walk, so it calls the walk (01 F7); one that matches every kind is a walk of its own kind (`kids`, `shape of`). The kinds of a tree are read from its declaration among the files given; a match is a constructor in the head of a clause or of an option. | |
+| `tree names` | 649 | The names of the trees that have a walk, as a set. | |
+| `tree kinds` | 653 | The kinds of every tree of the set declared in the files given, counted. | |
+| `declared kinds` | 657 | The constructors of each type declared with a name of the set, each with its tree. | |
+| `variants of` | 668 | Each variant of a declaration put with its tree, and counted. | |
+| `count at` | 675 | A count by name; none counted yet is 0. | |
+| `files walking` | 680 | `functions walking` over the functions of each file. | |
+| `functions walking` | 684 | F7 at each function: the kinds it matches, by tree, and the calls of its bodies. | |
+| `pattern names` | 691 | The constructors named in the heads of the clauses and of the options of their bodies. | |
+| `name in` | 695 | The constructor a head names, put in front of the names found. | |
+| `option names` | 700 | The constructors the heads of the options of a body name. | |
+| `arm heads` | 703 | `name in` over the head of each option. | |
+| `tree counts` | 708 | How many kinds of each tree the names give, each name once. | |
+| `counted` | 714 | One more for the tree of a name; nothing for a name of no tree. | |
+| `calls of` | 719 | The calls of the bodies, each as its words. | |
+| `row words` | 723 | The calls of a row, each as its words. | |
+| `call words` | 726 | The words of each call found, put in front. | |
+| `trees of` | 730 | F7 at each tree with a walk: three kinds or more matched, fewer than all, and no call of its walk. | |
+| `any call named` | 738 | True when a call begins with one of the names given. | |
+| `constructor of` | 743 | The name a node is; none for any other shape. | |
+| `arms of` | 756 | The options of a match; none for any other shape. | |
+| `lists forwards` | 775 | No function calls itself with a list made longer at its end, `x :: [y]` (01 A3): a list is built by putting in front and reversing once, whether or not the list the call is given is its own to make longer in place (ASSUMPTIONS A32). A call of the function itself is a call whose words begin with the words its name begins with (a name that starts with a hole is not read); the list made longer is an argument of that row, a group whose row ends with `::` and a list. | |
+| `files appending` | 778 | `functions appending` over the functions of each file. | |
+| `functions appending` | 782 | A3 over the clauses of each function, with its own name. | |
+| `lead words` | 787 | The words a name begins with, up to its first hole or mark. | |
+| `own name` | 796 | The name of a function joined as names are joined, as a set; none for a name that starts with a hole. | |
+| `joined words` | 800 | The words of a name joined as names are joined. | |
+| `clauses appending` | 804 | A3 at every node of each body, by `fold tree`. | |
+| `appending at` | 808 | A3 at a row that calls the function itself with an argument made longer at its end. | |
+| `calls itself` | 814 | True when a call of the row begins with the name of the function. | |
+| `any appended` | 818 | True when a group of the row is made longer at its end. | |
+| `appended` | 822 | True for a group whose row ends with `::` and a list. | |
+| `ends appending` | 827 | True when a row, read from its end, is a list after `::`. | |
+| `is colons` | 831 | True for the mark whose role is `::` (the roles of `front/read/cursor`). | |
+| `paren of` | 836 | The group a node is; none for any other shape. | |
+| `mark of` | 849 | The mark a node is; none for any other shape. | |
+| `text bound` | 865 | The longest text a clause may hold outside a table (01 D8): a longer one is a program written in a string. A table is a clause whose body is one list. | |
+| `no source` | 868 | D8 over the functions of every file given. | |
+| `files texting` | 871 | `functions texting` over the functions of each file. | |
+| `functions texting` | 875 | D8 over the clauses of each function. | |
+| `clauses texting` | 879 | D8 at every node of each body that is not a table. | |
+| `one list` | 885 | True for a row that is one list: the body of a table. | |
+| `long text` | 889 | D8 at a text longer than the bound. | |
+| `text length` | 896 | The characters of a text, its code apart; 0 for a node that is no text. | |
+| `pieces length` | 908 | The characters of the pieces of a text, the code apart. | |

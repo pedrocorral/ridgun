@@ -54,13 +54,13 @@ fn :: same text String String String => Int
       same text got want what =  check (got == want) "{what}: got '{got}', want '{want}'"
 
 fn :: text at (KeyMap String String) String => String
-      text at m p =  (key map find m p) ->
+      text at m p =  (text map find m p) ->
         | Some t => t
         | Nothing => ""
 
 fn :: map of [(String, String)] (KeyMap String String) => KeyMap String String
       map of [] acc =  acc
-      map of ((p, t):ps) acc =  map of ps (key map put acc p t)
+      map of ((p, t):ps) acc =  map of ps (text map put acc p t)
 
 -- The program of a world of the pairs given, the entry `main.ridgun`, read to its signatures.
 type Read = read_rows: Rows, read_scopes: KeyMap Int Scope, read_signed: Signed, read_diags: [Diag]
@@ -68,7 +68,7 @@ type Read = read_rows: Rows, read_scopes: KeyMap Int Scope, read_signed: Signed,
 fn :: read in [(String, String)] => Read
       read in pairs =
         m = map of pairs MapEmpty
-        loaded = load sources (rg world (p => key map find m (normal path p)) (x => []) "/p" "/home/u" Nothing) "-- the prelude\nfn :: twice Int => Int\n      twice x =  x + x\n" "main.ridgun" (text at m "main.ridgun")
+        loaded = load sources (rg world (p => text map find m (normal path p)) (x => []) "/p" "/home/u" Nothing) "-- the prelude\nfn :: twice Int => Int\n      twice x =  x + x\n" "main.ridgun" (text at m "main.ridgun")
         r = rows of files (value loaded)
         s = scopes of (value loaded) r
         sd = signatures of r (value s) (type templates r)
@@ -85,7 +85,7 @@ fn :: sig line Read String => String
         hits = pairs filter (p => (slots as text (sign_words (pair sign p))) == words)
         mine = hits filter (p => module of row (read_rows rd) (pair row p) != (Sym 0))
         (mine :: hits) ->
-          | ((k, sgn):_) => (slots as text (sign_words sgn)) + ": " + (sig text (t => type spelled (read_rows rd) t) (sign_sig sgn)) + (part of (read_rows rd) (read_signed rd) k)
+          | ((k, sgn):_) => (slots as text (sign_words sgn)) + ": " + (sig text (numbered (t => type spelled (read_rows rd) t)) (sign_sig sgn)) + (part of (read_rows rd) (read_signed rd) k)
           | otherwise => "no row '{words}'"
 
 fn :: pair sign (Int, Signature) => Signature

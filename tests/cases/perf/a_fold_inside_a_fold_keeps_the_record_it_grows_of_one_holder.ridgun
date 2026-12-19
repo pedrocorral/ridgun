@@ -1,0 +1,33 @@
+-- @tests TS-COMP-011
+-- aspect: speed, memory, result
+-- case: an outer fold over 10 000 blocks starts an inner fold over the 20 items of each block on the record the outer fold carries; the inner fold takes that record as its first value, so the record keeps one holder and its list grows in place: 200 000 items in linear time, not one copy of the list per block
+-- source: docs/compiler/builtins.md, why fold takes its first value
+-- expect-output:
+--   200000 10000 199999
+-- max-ms: 1000
+-- max-rss-mb: 64
+
+type Walk = wk_items: [Int], wk_blocks: Int
+
+fn :: upto Int [Int] => [Int]
+      upto n acc =
+        | n <= 0 => acc
+        | otherwise => upto (n - 1) ([n - 1] :: acc)
+
+fn :: item put Walk Int => Walk
+      item put w x =  w with wk_items = (wk_items w) :: [x]
+
+fn :: block put Walk Int => Walk
+      block put w b =
+        done = (upto 20 []) fold (acc k => item put acc (b * 20 + k)) w
+        done with wk_blocks = (wk_blocks done) + 1
+
+fn :: last or [Int] Int => Int
+      last or [] d =  d
+      last or (x:[]) _ =  x
+      last or (_:rest) d =  last or rest d
+
+fn :: main => ()
+      main =
+        w = (upto 10000 []) fold (acc b => block put acc b) (Walk [] 0)
+        echo "{list len (wk_items w)} {wk_blocks w} {last or (wk_items w) 0}"

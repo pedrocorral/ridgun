@@ -301,7 +301,7 @@ timeout 60 "$ridgunc" struct local.ridgun > local.out 2>&1; rc=$?
 if [ "$rc" -eq 0 ] && [ "$(grep '^fn ::' local.out | tr '\n' '|')" = "fn :: other Int => Int|fn :: main => ()|fn :: count Int => Int|" ]; then ok "a local named as a function is not a call of it"; else bad "local named as a function: status $rc, $(grep '^fn ::' local.out | tr '\n' '|')"; fi
 
 # ── speed and memory: parser.ridgun ─────────────────────────
-src="$repo/src/main/ridgun/lib/front/read/rtree/parser.ridgun"
+src="$repo/src/main/ridgun/lib/front/read/parser.ridgun"
 start=$(date +%s%N)
 "$ridgunc" struct "$src" > parser.out 2> parser.err &
 pid=$!

@@ -1,0 +1,26 @@
+-- @tests TS-COMP-020
+-- aspect: result, errors, neighbours
+-- case: a tensor made of a list at run time has the element kind its type gives, the build says it: an empty list of texts makes a tensor of texts of one dimension of size 0, which a clause on tensors of texts takes; an empty list of whole numbers sums to 0; a list of texts keeps its texts
+-- source: FR-COMP-034 point 13; spec.md "Tensors"
+-- expect-output:
+--   0 0 0
+--   2 x,y
+-- max-ms: 10000
+
+fn :: none => [String]
+      none =  []
+
+fn :: nothing => [Int]
+      nothing =  []
+
+fn :: size of Tensor[String] => Int
+      size of (Tensor[String * n] v) =  n
+      size of _ =  0 - 1
+
+fn :: main => ()
+      main =
+        e = tensor from list none
+        z = tensor from list nothing
+        t = tensor from list ["x", "y"]
+        echo (size of e) (list len (tensor to list e)) (tensor sum z)
+        echo (size of t) (str join (tensor to list t) ",")

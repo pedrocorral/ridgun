@@ -43,19 +43,19 @@ fn :: same [String] [String] String => Int
       same got want what =  check (got == want) "{what}: got {str join got " | "}, want {str join want " | "}"
 
 fn :: text at (KeyMap String String) String => String
-      text at m p =  (key map find m p) ->
+      text at m p =  (text map find m p) ->
         | Some t => t
         | Nothing => ""
 
 fn :: map of [(String, String)] (KeyMap String String) => KeyMap String String
       map of [] acc =  acc
-      map of ((p, t):ps) acc =  map of ps (key map put acc p t)
+      map of ((p, t):ps) acc =  map of ps (text map put acc p t)
 
 -- The rows of the world files of a world of the pairs given, the entry `main.ridgun`.
 fn :: rows in [(String, String)] => Rows
       rows in pairs =
         m = map of pairs MapEmpty
-        rows of files (value (load sources (rg world (p => key map find m (normal path p)) (x => []) "/p" "/home/u" Nothing) "-- the prelude\n" "main.ridgun" (text at m "main.ridgun")))
+        rows of files (value (load sources (rg world (p => text map find m (normal path p)) (x => []) "/p" "/home/u" Nothing) "-- the prelude\n" "main.ridgun" (text at m "main.ridgun")))
 
 fn :: rows of String => Rows
       rows of src =  rows in [("main.ridgun", src)]
@@ -134,9 +134,8 @@ fn :: body at Rows String Int => String
 
 fn :: body text Body => String
       body text BodySource =  "source"
-      body text (BodyRuntime _) =  "runtime"
-      body text (BodyInline _) =  "inline"
       body text (BodyRow _) =  "row"
+      body text (BodyMap _ _) =  "map in place"
 
 -- A file of n declarations: types with a constructor and functions, in turn.
 fn :: many source Int [String] => String
@@ -153,7 +152,7 @@ fn :: unit checks => ()
         b = builtin rows
         e1 = same [builtin line "", builtin line "Int", builtin line "Some", builtin line "True"] ["module  in ", "type Int in ", "ctor Some in  of Maybe", "ctor True in  of Bool"] "the built-ins: their module is row 0, with no words; a primitive type; a constructor owned by its declared type; True owned by Bool"
         e2 = check ((list len (told texts b)) == 0) "the rows of the registry say nothing: each built-in has its number and its template once"
-        e3 = same [builtin line "str len _", body of builtin "str len _"] ["fn str len _ in ", "inline"] "a function of the registry: its words, a hole for each operand, its body"
+        e3 = same [builtin line "str len _", body of builtin "str len _"] ["fn str len _ in ", "row"] "a function of the registry: its words, a hole for each operand, its body"
         e4 = same (added (rows of "fn :: add Int to Int => Int\n      add a to b =  a + b\nop :: Int plus Int => Int\nop :: Int + Int => Int\nfn :: fnv1a 32 String => Int\n")) ["module prelude in prelude", "module main in main", "fn add _ to _ in main (1)", "fn _ plus _ in main (1)", "fn _ + _ in main (1)", "fn fnv1a 32 _ in main (1)"] "the entry is the root module; a function, an operator of words, of a mark, a number of the name"
         e5 = same (added (rows of "idem :: squares => [Int]\n        squares =  [1]\narch :: twice Int => Int\n        twice a        =  a + a\n        twice a on x64 =  a * 2\n")) ["module prelude in prelude", "module main in main", "fn squares in main idem (1)", "fn twice _ in main arch on x64 (1)"] "idem and arch, with the processor of a clause"
         e6 = same (added (rows of "type Shape = Circle Int | Dot\nopaque type Cfg = mut host: String, port: Int\n")) ["module prelude in prelude", "module main in main", "type Shape in main", "ctor Circle in main of Shape", "ctor Dot in main of Shape", "type Cfg in main opaque", "field host in main of Cfg mut", "field port in main of Cfg", "ctor Cfg in main of Cfg"] "a type with its variants, a record with its fields and its constructor, mut and opaque"

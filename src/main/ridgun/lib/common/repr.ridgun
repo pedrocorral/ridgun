@@ -12,9 +12,6 @@
 
 module :: repr
 
--- The primitive types a value is tested for (`NIsPrim`), and the conversions of `NGtConv`.
-type RPrimType = PrimInt | PrimBool | PrimText | PrimReal | PrimTensor
-
 -- 2^k.
 fn :: word bit Int => Int
       word bit 0 =  1
@@ -31,7 +28,7 @@ fn :: int word Int => Int
 
 -- Every bit but the tag: the complement of an Int keeps its tag (`not` of an Int).
 fn :: int not mask => Int
-      int not mask =  (0 - 1) - int tag mask
+      int not mask =  (-1) - int tag mask
 
 fn :: false word => Int
       false word =  2
@@ -52,11 +49,9 @@ fn :: bool word Bool => Int
 fn :: unit word => Int
       unit word =  0
 
-fn :: heap pointer bits => Int
-      heap pointer bits =  3
-
+-- The low bits of a word that are clear when, and only when, it is a block or unit.
 fn :: heap pointer mask => Int
-      heap pointer mask =  (word bit heap pointer bits) - 1
+      heap pointer mask =  7
 
 -- The heap tags the back ends test: a number (a Real, or an Int too large to be tagged), a
 -- text, a list (a GenTensor), a numeric tensor.
@@ -72,57 +67,13 @@ fn :: list heap tag => Int
 fn :: tensor heap tag => Int
       tensor heap tag =  5
 
-fn :: heap tag of prim RPrimType => Int
-      heap tag of prim PrimText =  text heap tag
-      heap tag of prim PrimReal =  number heap tag
-      heap tag of prim PrimTensor =  tensor heap tag
-      heap tag of prim _ =  0 - 1
-
-fn :: prim match code RPrimType => Int
-      prim match code PrimInt    =  0 - 1
-      prim match code PrimBool   =  0 - 2
-      prim match code PrimText   =  0 - 3
-      prim match code PrimReal   =  0 - 4
-      prim match code PrimTensor =  0 - 5
-
--- The primitive type of a number of `prim type tag id` (compiler.ridgun): 1 Int, 2 Bool, 3 String,
--- 4 Real, 5 Tensor.
-fn :: prim type of tag Int => RPrimType
-      prim type of tag 1 =  PrimInt
-      prim type of tag 2 =  PrimBool
-      prim type of tag 3 =  PrimText
-      prim type of tag 4 =  PrimReal
-      prim type of tag _ =  PrimTensor
-
--- `NWord1Len`: the length of the block word 1 points to (a text's length, a tensor's rank);
--- `NWord2Len`: of the block word 2 points to (a list's length); `NTensorDim k`: dimension k.
-fn :: word1 len code => Int
-      word1 len code =  0 - 1
-
-fn :: word2 len code => Int
-      word2 len code =  0 - 2
-
-fn :: tensor dim code Int => Int
-      tensor dim code k =  0 - 10 - k
-
--- A read of a tensor that does not take it (the tensor stays in its slot), with k indices.
-fn :: borrowed index code Int => Int
-      borrowed index code k =  0 - k
-
--- The element-wise entry of the runtime runs an operator, a fused program with the kinds of its
--- tensors (src/main/runtime/core/fuse.ll), or a processor operation (FR-COMP-034).
-fn :: fused op code Int => Int
-      fused op code kinds =  1000 + kinds
-
-fn :: cpu op code Int => Int
-      cpu op code unit =  0 - 1 - unit
-
 -- ── Blocks (07, `repr`; ASSUMPTIONS A139) ──
 -- A block is a heap object: its address has the three low bits clear, its count of holders is the
 -- word before it, its header is its first word. The low byte of the header is its kind (the heap
 -- tags above, and `tuple heap tag`, `ctor heap tag`, `closure heap tag`); bits 8 to 31 the number
--- of its parts; bits 32 to 63 the place of its constructor among those of its type, or the number
--- of parameters of the code of a function value. A value of a constructor holds the address of the
+-- of its parts; bits 32 to 63 the number of its constructor in the program (the constructors of
+-- one type in their order, those of the types every program has first), or the number of
+-- parameters of the code of a function value. A value of a constructor holds the address of the
 -- text of its name after its header, then its parts; a tuple holds its parts after its header; a
 -- function value holds the address of its code (the second entry of its function, 16 R8), then
 -- what it took from around it. A text and a list keep the forms above: a text its length at 8 and
@@ -147,11 +98,39 @@ fn :: closure heap tag => Int
 fn :: parts shift => Int
       parts shift =  8
 
+-- The bits of a header below its parts: the kind of the block.
+fn :: kind mask => Int
+      kind mask =  (word bit parts shift) - 1
+
 fn :: alternative shift => Int
       alternative shift =  32
 
+-- The bit of the header of a value of a constructor set when its type is mutable (FR-COMP-037): the
+-- copy of a value in its mutable parts makes such a value again (`value_copied`). The number of
+-- parts is the bits from `parts shift` up to it.
+fn :: mutable shift => Int
+      mutable shift =  31
+
+-- What the copy of a value copies (`value_copied`, src/main/runtime/core): each numeric tensor; every
+-- list (a tensor of other elements is one at run time); each value of a constructor of a mutable
+-- type. A block that holds a part copied is made again; any other part is shared (ADR-0041,
+-- FR-COMP-037).
+fn :: copy tensors bit => Int
+      copy tensors bit =  1
+
+fn :: copy lists bit => Int
+      copy lists bit =  2
+
+fn :: copy mutable bit => Int
+      copy mutable bit =  4
+
 fn :: header word Int Int Int => Int
       header word kind parts alt =  kind + (parts * (word bit parts shift)) + (alt * (word bit alternative shift))
+
+-- The header of a value of a constructor of n parts at place alt, mutable or not.
+fn :: ctor header word Int Int Bool => Int
+      ctor header word parts alt True =  (header word ctor heap tag parts alt) + (word bit mutable shift)
+      ctor header word parts alt False =  header word ctor heap tag parts alt
 
 fn :: immortal bit => Int
       immortal bit =  word bit 62
@@ -183,6 +162,17 @@ fn :: closure part offset Int => Int
 
 fn :: text length offset => Int
       text length offset =  word bytes
+
+-- A number block: its first word says which number it holds, the second holds it (the bits of a
+-- `Real`, or an `Int` outside the 63 bits of a word), the third is 0.
+fn :: real mark => Int
+      real mark =  number heap tag
+
+fn :: number bits offset => Int
+      number bits offset =  word bytes
+
+fn :: boxed int mark => Int
+      boxed int mark =  (0 - (word bit 62)) - (word bit 62)
 
 fn :: list vector offset => Int
       list vector offset =  word bytes

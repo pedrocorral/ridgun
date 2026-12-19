@@ -1,0 +1,26 @@
+-- @tests TS-COMP-009
+-- aspect: result, speed, errors
+-- needs-threads
+-- case: a sink made with a step that comes as a parameter, a function value the build does not know: it may wait, so its step runs on a worker and three sends return before the first step (200 ms of sleep) ends; a step known not to wait would run on the sender, so taking an unknown value as one that does not wait would make each send wait 200 ms
+-- source: FR-COMP-009 point 6 (the send returns at once); docs/compiler/design 06 (the mark `waits` decides); STONE law 5 (no default)
+-- expect-output:
+--   True
+--   6
+
+fn :: slow Int Int => Int
+      slow total m =
+        sys sleep ms 200
+        total + m
+
+fn :: made of (Int Int => Int) => SinkAgent Int Int
+      made of f =  agent sink f 0
+
+fn :: main => ()
+      main =
+        s = made of slow
+        t0 = sys time ms
+        send 1 to s
+        send 2 to s
+        send 3 to s
+        echo ((sys time ms) - t0 < 150)
+        echo (agent state s)

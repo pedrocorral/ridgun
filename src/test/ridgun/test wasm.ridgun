@@ -1,55 +1,182 @@
 -- ============================================================
--- src/test/ridgun/test wasm.ridgun
--- The items of the WebAssembly module writer (FR-COMP-026, ADR-0011)
 -- @tests TS-COMP-026
--- aspect: result, targets, context
+-- src/test/ridgun/test wasm.ridgun
+-- The WebAssembly writer from its bytes (FR-COMP-026 AC1, AC2): numbers in LEB128, the code of
+-- functions of L written by hand, and a program put into a module of a runtime written by hand.
+-- aspect: result, errors, neighbours
+--   result:     known numbers give known bytes and read back; each statement of L gives its
+--               instructions: an operation, a word read before its address, a call in the last
+--               place, a block left from a loop inside it, a choice; the module of the program
+--               holds the functions, the types, the places of the table, the export and the data
+--               it adds, each section in its order;
+--   errors:     a call of a function the module does not have is said with its symbol; a number
+--               that runs past its bytes or past five bytes is not read; a runtime without a
+--               table, with a table too small, with a section that does not start with its
+--               number, with fewer exports than it counts or a global it cannot read, is refused
+--               with the part that could not be read;
+--   neighbours: the indexes of the runtime stay; the program's come after them;
+-- not covered: running the module (test wasm backend runs programs through wasm2c).
 -- ============================================================
-import test
+
+import common.compose
+import common.map
+import common.id
+import middle.lower.mir
+import back.lir.lir
+import back.gen.symbols
 import back.gen.wasm32
+import back.runtime.entries
+import back.out.object
+import back.out.wasm
 
--- AC1: LEB128 of known values.
-fn :: leb128 check => ()
-      leb128 check =
-        assert equals (uleb bytes 0) [0]
-        assert equals (uleb bytes 127) [127]
-        assert equals (uleb bytes 128) [128, 1]
-        assert equals (uleb bytes 624485) [229, 142, 38]
-        assert equals (sleb bytes 0) [0]
-        assert equals (sleb bytes 42) [42]
-        assert equals (sleb bytes 63) [63]
-        assert equals (sleb bytes 64) [192, 0]
-        assert equals (sleb bytes (0 - 1)) [127]
-        assert equals (sleb bytes (0 - 64)) [64]
-        assert equals (sleb bytes (0 - 65)) [191, 127]
-        assert equals (sleb bytes (0 - 123456)) [192, 187, 120]
-        assert equals (sleb bytes 1024) [128, 8]
+fn :: assert true Bool String => Int
+      assert true True _ = 0
+      assert true False msg =
+        echo "[FAIL] {msg}"
+        1
 
--- AC1, AC2: the items the writer puts in the sections of a module (`binary of wasm`): a function type,
--- a function index, an export, a function body with runs of locals, a data segment. Up to 1.1.68.21
--- a whole module was written here by `wasm module bytes`, a writer no build called (07, 08 step 0);
--- the bytes below are the items of those modules.
-fn :: test items => ()
-      test items =
-        assert equals (func type bytes (WasmType [] [i64 type])) [96, 0, 1, 126]
-        assert equals (func type bytes (WasmType [i32 type, i64 type] [])) [96, 2, 127, 126, 0]
-        assert equals (func index bytes (WasmFunc 1 [] [])) [1]
-        assert equals (export bytes (WasmExport "answer" (export kind func) 0)) [6, 97, 110, 115, 119, 101, 114, 0, 0]
-        assert equals (export bytes (WasmExport "memory" (export kind memory) 0)) [6, 109, 101, 109, 111, 114, 121, 2, 0]
-        assert equals (func body bytes (WasmFunc 0 [] [66, 42])) [4, 0, 66, 42, 11]
-        assert equals (func body bytes (WasmFunc 1 [i64 type, i64 type, i32 type] [66, 42])) [8, 2, 2, 126, 1, 127, 66, 42, 11]
-        assert equals (data bytes (WasmData 1024 [104, 105])) [0, 65, 128, 8, 11, 2, 104, 105]
-        assert equals (module header) [0, 97, 115, 109, 1, 0, 0, 0]
+fn :: fn named Int => LinkName
+      fn named k =  FnLink (OfSym (Sym k))
 
--- The memory limits with a maximum.
-fn :: test limits => ()
-      test limits =
-        assert equals (limits bytes 1 0) [0, 1]
-        assert equals (limits bytes 2 300) [1, 2, 172, 2]
+fn :: no names => WasmNames
+      no names =  WasmNames MapEmpty MapEmpty MapEmpty MapEmpty
+
+-- A table of entries with one row: entry 3, `now`, no operand, one word given.
+fn :: one entry => Entries
+      one entry =  Entries (key map put MapEmpty 3 (EntryRow "now" [] False (Some EntryWord))) 0
+
+fn :: body of WasmFn => [Int]
+      body of w =  w ->
+        | WasmFn _ bs => bs
+        | WasmFault _ => []
+
+fn :: fault of WasmFn => String
+      fault of w =  w ->
+        | WasmFault s => s
+        | WasmFn _ _ => ""
+
+fn :: coded WasmNames Int Int [LStmt] => [Int]
+      coded wn params slots ss =  body of (function code wn (one entry) (LFn (fn named 7) params slots MapEmpty ss))
+
+fn :: numbers checked => Int
+      numbers checked =
+        e1 = assert true ((uleb 0) == [0] and (uleb 127) == [0x7F] and (uleb 128) == [0x80, 0x01] and (uleb 624485) == [0xE5, 0x8E, 0x26]) "unsigned numbers give their bytes"
+        e2 = assert true ((sleb 63) == [0x3F] and (sleb 64) == [0xC0, 0x00] and (sleb (0 - 1)) == [0x7F] and (sleb (0 - 64)) == [0x40] and (sleb (0 - 65)) == [0xBF, 0x7F] and (sleb (0 - 123456)) == [0xC0, 0xBB, 0x78]) "signed numbers give their bytes"
+        e3 = assert true ((read uleb [0xE5, 0x8E, 0x26] 0) == (Some (Leb 624485 3)) and (read sleb [0xC0, 0xBB, 0x78] 0) == (Some (Leb (0 - 123456) 3))) "the bytes read back as the numbers"
+        e4 = assert true ((read uleb [0xE5, 0x8E] 0) == Nothing and (read sleb [0x80] 0) == Nothing and (read uleb [0x80, 0x80, 0x80, 0x80, 0x80, 0x01] 0) == Nothing) "a number that runs past its bytes, or past five bytes, is not read"
+        e1 + e2 + e3 + e4
+
+fn :: code checked => Int
+      code checked =
+        sum = coded (no names) 2 3 [Set 2 (Op Add (FromSlot 0) (FromSlot 1)), Return (FromSlot 2)]
+        e1 = assert true (sum == [1, 1, 0x7E, 0x20, 0, 0x20, 1, 0x7C, 0x21, 2, 0x20, 2, 0x0F, 0x00, 0x0B]) "the slots after the parameters are locals, an operation and a return"
+        before = coded (no names) 1 2 [Set 1 (Load (Fixed EveryValue) (LAddr (FromSlot 0) (0 - 8))), Return (FromSlot 1)]
+        e2 = assert true (before == [1, 1, 0x7E, 0x20, 0, 0x42, 0x78, 0x7C, 0xA7, 0x29, 3, 0, 0x21, 1, 0x20, 1, 0x0F, 0x00, 0x0B]) "a word 8 bytes before its address: the address made first"
+        known = WasmNames (text map put MapEmpty (symbol of link (fn named 5)) 4) MapEmpty MapEmpty MapEmpty
+        last = coded known 1 1 [TailTo (fn named 5) [Imm 1]]
+        e3 = assert true (last == [0, 0x42, 1, 0x12, 4, 0x00, 0x0B]) "a call in the last place is return_call"
+        loop = coded (no names) 0 0 [Block (LLabel 0) [Repeat (LLabel 1) [Leave (LLabel 0)]], Return (Imm 0)]
+        e4 = assert true (loop == [0, 0x02, 0x40, 0x03, 0x40, 0x0C, 1, 0x0B, 0x0B, 0x42, 0, 0x0F, 0x00, 0x0B]) "a block left from a loop inside it is a br of depth 1"
+        choice = coded (no names) 1 1 [If (Cond IsLt (FromSlot 0) (Imm 0)) [Return (Imm 1)] [Return (Imm 2)]]
+        e5 = assert true (choice == [0, 0x20, 0, 0x42, 0, 0x53, 0x04, 0x40, 0x42, 1, 0x0F, 0x05, 0x42, 2, 0x0F, 0x0B, 0x00, 0x0B]) "a choice is an if of the comparison"
+        lost = function code (no names) (one entry) (LFn (fn named 7) 0 0 MapEmpty [TailTo (fn named 6) []])
+        e6 = assert true (str contains (fault of lost) (symbol of link (fn named 6))) "a call of a function the module does not have is said with its symbol"
+        e1 + e2 + e3 + e4 + e5 + e6
+
+-- ── A runtime written by hand ──
+
+fn :: section made Int [Int] => [Int]
+      section made id items =  [id] :: (uleb (list len items)) :: items
+
+fn :: name made String => [Int]
+      name made s =  (uleb (str len s)) :: ((int range 0 (str len s) []) map (i => str char at s i))
+
+-- One function () -> i64 that gives 42 and is the entry `now`; one table; a memory of two pages;
+-- the three words the compiler reads and writes at 1024, 2048 and 2056: each section by its id.
+fn :: hand items => [(Int, [Int])]
+      hand items =  [(1, [1, 0x60, 0, 1, 0x7E]), (3, [1, 0]), (4, [1, 0x70, 0, 1]), (5, [1, 0, 2]), (6, [3, 0x7F, 0, 0x41, 0x80, 0x08, 0x0B, 0x7F, 0, 0x41, 0x80, 0x10, 0x0B, 0x7F, 0, 0x41, 0x88, 0x10, 0x0B]), (7, hand exports 4), (10, [1, 4, 0, 0x42, 42, 0x0B])]
+
+fn :: hand exports Int => [Int]
+      hand exports count =  [count] :: (name made "__heap_base") :: [3, 0] :: (name made "rg_wasm_heap_from") :: [3, 1] :: (name made "rg_wasm_main_code") :: [3, 2] :: (name made "rg_now") :: [0, 0]
+
+fn :: runtime from [(Int, [Int])] => [Int]
+      runtime from parts =  [0x00, 0x61, 0x73, 0x6D, 1, 0, 0, 0] :: (list concat (parts map (p => section made (first of pair p) (second of pair p))))
+
+fn :: hand runtime Bool => [Int]
+      hand runtime True =  runtime from hand items
+      hand runtime False =  runtime from ((hand items) filter (p => (first of pair p) != 4))
+
+-- The runtime written by hand with the items of one section put in place of its own.
+fn :: runtime changed Int [Int] => [Int]
+      runtime changed id fresh =  runtime from ((hand items) map (p => item changed id fresh p))
+
+fn :: item changed Int [Int] (Int, [Int]) => (Int, [Int])
+      item changed id fresh (k, old) =
+        | k == id => (k, fresh)
+        | otherwise => (k, old)
+
+fn :: module bytes WasmModule => [Int]
+      module bytes m =  m ->
+        | WasmBytes bs => bs
+        | WasmFaults _ => []
+
+fn :: module said WasmModule => [String]
+      module said m =  m ->
+        | WasmFaults fs => fs
+        | WasmBytes _ => []
+
+fn :: section ids SectionsRead => [Int]
+      section ids got =  got ->
+        | SectionsGot ss => ss map (s => wsec_id s)
+        | SectionsFault _ => []
+
+fn :: section held SectionsRead Int => Maybe WasmSection
+      section held got want =  got ->
+        | SectionsGot ss => section of id ss want
+        | SectionsFault _ => Nothing
+
+fn :: section items (Maybe WasmSection) => [Int]
+      section items found =  found ->
+        | Some s => (uleb (wsec_count s)) :: (wsec_items s)
+        | Nothing => []
+
+fn :: export named (Maybe (KeyMap String Export)) String => Maybe Export
+      export named found name =  found ->
+        | Some outs => text map find outs name
+        | Nothing => Nothing
+
+fn :: said of [Int] => [String]
+      said of rt =  module said (module of program rt (one entry) (Words [LFn (fn named 1) 0 1 MapEmpty [CallRt 3 [] (Some 0), Return (FromSlot 0)]] []) (fn named 1))
+
+fn :: module checked => Int
+      module checked =
+        prog = LFn (fn named 1) 0 1 MapEmpty [CallRt 3 [] (Some 0), Return (FromSlot 0)]
+        made = module bytes (module of program (hand runtime True) (one entry) (Words [prog] []) (fn named 1))
+        got = module sections made
+        e1 = assert true ((section ids got) == [1, 3, 4, 5, 6, 7, 9, 10, 11]) "the sections in their order, the element and data sections added where the runtime has none"
+        e2 = assert true ((vector count (section held got 1)) == 2 and (vector count (section held got 3)) == 3 and (vector count (section held got 10)) == 3) "one type more, the function of the program and its start after the function of the runtime"
+        e3 = assert true ((section items (section held got 4)) == [1, 0x70, 0, 3]) "the table holds two places more"
+        outs = exports of (vector items (section held got 7)) 0 (vector count (section held got 7)) MapEmpty
+        e4 = assert true ((export named outs "ridgun_main") == (Some (Export 0 2)) and (export named outs "rg_now") == (Some (Export 0 0))) "ridgun_main is the start, after the indexes of the runtime, which stay"
+        data = section items (section held got 11)
+        e5 = assert true (data == [3, 0, 0x41, 0x80, 0x08, 0x0B, 0, 0, 0x41, 0x80, 0x10, 0x0B, 8, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0x41, 0x88, 0x10, 0x0B, 8, 2, 0, 0, 0, 0, 0, 0, 0]) "the data of the program at the start of the heap, the heap after it, and the place in the table of the start"
+        e6 = assert true ((section items (section held got 9)) == [1, 0, 0x41, 1, 0x0B, 2, 1, 2]) "the element segment puts the two functions of the program after the place of the runtime"
+        refused = module said (module of program (hand runtime False) (one entry) (Words [prog] []) (fn named 1))
+        e7 = assert true (refused == ["the runtime of wasm32 does not define one table of functions"]) "a runtime without a table is refused"
+        e8 = assert true ((said of (runtime changed 4 [1, 0x70, 1, 1, 1])) == ["the table of the runtime of wasm32 holds at most 1 functions; the program needs 3"]) "a table whose most is below the places the program needs is refused"
+        e9 = assert true (str contains (str join (said of (runtime changed 7 (hand exports 5))) "") "in its exports") "a section of exports with fewer than it counts is refused at its exports"
+        e10 = assert true (str contains (str join (said of (runtime changed 6 [1, 0x7F, 0, 0xFF, 0x0B])) "") "in its globals") "a global whose start this writer does not read is refused at its globals"
+        e11 = assert true ((said of (runtime changed 3 [])) == ["the runtime of wasm32 has a section 3 that does not start with its number"]) "a section without its number is refused"
+        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11
 
 fn :: main => ()
       main =
-        echo "test wasm: module writer"
-        leb128 check
-        test items
-        test limits
+        n = (numbers checked) + (code checked) + (module checked)
+        report n
         echo "test wasm: done"
+
+fn :: report Int => ()
+      report 0 =  echo "[PASS] test wasm"
+      report n =
+        echo "[FAIL] test wasm ({n} error(s))"
+        sys exit 1

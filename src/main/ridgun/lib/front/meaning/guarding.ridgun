@@ -1,0 +1,101 @@
+-- ============================================================
+-- src/main/ridgun/lib/front/meaning/guarding.ridgun
+-- A leaf of stage 4, the reader of names: Guards, spreads, wild options and the parameters of
+-- lambdas: what ends a guard, what a spread matches, and the faults of a parameter. Each function
+-- decides or says a fault from what it reads; front/meaning/compose joins them.
+-- @implements FR-COMP-014
+-- ============================================================
+
+module :: guarding
+
+import common.id
+import common.span
+import common.map
+import common.diag
+import common.compose
+import common.builtins
+import front.read.surface
+import front.read.lexer
+import front.meaning.symbols
+import front.meaning.declare
+import front.meaning.template
+import front.meaning.scope
+import front.meaning.sigs
+import front.meaning.types
+import front.meaning.core
+import front.meaning.locals
+import front.meaning.reader
+import front.meaning.targets
+
+fn :: ended guards [NArm] NExpr => Out NExpr
+      ended guards arms e =
+        | list any arms (a => (narm_cond a) == Nothing) => plain e
+        | otherwise => faults [guards unended (nx_at e)] e
+
+fn :: guards unended Span => Diag
+      guards unended at =  error at ErrSyntax at "" "a guard block covers every case: end it with `| otherwise => result`; to go on to another case when a condition fails, write alternatives: `v ->` then `| pattern and condition => result` (FR-COMP-038)"
+
+-- Alternatives on a tuple written in place, whose every option is a tuple pattern of that width or
+-- `_`, make no tuple: they are a match of the elements (FR-COMP-038 point 9).
+fn :: spread match NExpr [NArm] Span => NExpr
+      spread match v arms at =  (nx_is v, arms) ->
+        | (NTuple es, (_:_)) => (spread arms (list len es) arms []) ->
+          | Some xs => NExpr at 0 (NMatch es xs)
+          | Nothing => NExpr at 0 (NMatch [v] arms)
+        | otherwise => NExpr at 0 (NMatch [v] arms)
+
+-- Each option given as the patterns of the elements: a tuple pattern of the width, its parts; `_`,
+-- one `_` for each; any other, no spread.
+fn :: spread arms Int [NArm] [NArm] => Maybe [NArm]
+      spread arms _ [] acc =  Some (list reverse acc)
+      spread arms n ((NArm ((NPat pat (PTuple ps)):[]) c r):rest) acc =
+        | (list len ps) == n => spread arms n rest ([NArm ps c r] :: acc)
+        | otherwise => Nothing
+      spread arms n ((NArm ((NPat pat PWild):[]) c r):rest) acc =  spread arms n rest ([NArm (wilds of pat n []) c r] :: acc)
+      spread arms _ _ _ =  Nothing
+
+fn :: wilds of Span Int [NPat] => [NPat]
+      wilds of at n acc =
+        | n <= 0 => acc
+        | otherwise => wilds of at (n - 1) ([NPat at PWild] :: acc)
+
+fn :: wild option Span => Diag
+      wild option at =  error at ErrSyntax at "" "the alternative that takes every other value is written `| otherwise => result`, not `| _ => result` (FR-COMP-038)"
+
+-- A parameter read: one kept stays with what its reading says; any other is the one fault said at
+-- it, its names bound as written so that the body says nothing more about them.
+fn :: parameter checked SExpr (Out Bound) => Out Bound
+      parameter checked p r =
+        | kept parameter p (bound_pat (value r)) => r
+        | otherwise => faults [error at ErrSyntax (sx_at p) "" (parameter fault (bound_pat (value r)))] (value r)
+
+-- Names, `_` and tuples of them are kept, and a word whose reading refused it (a keyword): what the
+-- reading said is the fault.
+fn :: kept parameter SExpr NPat => Bool
+      kept parameter p (NPat _ PError) =  lone word p
+      kept parameter _ q =  names only q
+
+fn :: names only NPat => Bool
+      names only (NPat _ (PBind _)) =  True
+      names only (NPat _ PWild) =  True
+      names only (NPat _ (PTuple (q:qs))) =  ([q] :: qs) fold (acc x => acc and (names only x)) True
+      names only _ =  False
+
+-- What a lambda does not take: `()` is no parameter, a lambda of none is written `(=> e)`.
+fn :: parameter fault NPat => String
+      parameter fault (NPat _ (PTuple [])) =  "zero-parameter lambda uses '(=> expr)', not '(() => expr)'"
+      parameter fault _ =  lambda parameter text
+
+-- A parameter of a lambda: a group of several items with no constructor first is one tuple,
+-- `((a b) => e)` as `((a, b) => e)` (FR-COMP-013, several parameters or one tuple).
+fn :: lambda part SExpr => SExpr
+      lambda part p =  (paren items p) ->
+        | Some (x:(y:zs)) and (pattern item x) == Value => SExpr (sx_at p) (STuple ([x, y] :: zs))
+        | Some _ => p
+        | Nothing => p
+
+-- The text the pieces write, when no part is code.
+fn :: pieces only [STextPart] [String] => Maybe String
+      pieces only [] acc =  Some (str join (list reverse acc) "")
+      pieces only ((SPiece s):ps) acc =  pieces only ps ([s] :: acc)
+      pieces only ((SCode _):_) _ =  Nothing

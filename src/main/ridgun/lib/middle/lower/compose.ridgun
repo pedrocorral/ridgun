@@ -11,6 +11,7 @@ module :: compose
 import common.id
 import common.span
 import common.compose
+import common.map
 import front.meaning.types
 import front.meaning.symbols
 import front.meaning.declare
@@ -18,15 +19,23 @@ import front.meaning.sigs
 import front.check.typed
 import front.check.matrix
 import front.check.compose
+import front.check.marks
 import middle.lower.mir
 import middle.lower.lowering
 
-fn :: lower program Rows Signed [TFn] => [MFn]
-      lower program r sd fs =
+fn :: lower program Rows Signed Facts [TFn] => [MFn]
+      lower program r sd facts fs =
         cat = catalog of r sd
         records = record layouts r sd
-        ws = words of r
-        fs fold (acc f => acc :: ((units of f (is idem r f) (variant places r f)) map (u => lower unit r sd cat records ws f u)) :: (idem wrappers ws f (is idem r f)) :: (t sites (tfn_body f) (e => partial unit ws f e))) []
+        ws = words of r sd
+        g = program graph r fs
+        fs fold (acc f => acc :: (lowered fn r sd cat records ws (step waits g facts f) f)) []
+
+-- Every function of M one function of T gives: its units, the wrapper of an `idem` function, and
+-- the function values its nodes make. `waits`: for each node that makes an agent, whether its step
+-- may wait (stage 6).
+fn :: lowered fn Rows Signed Catalog (KeyMap Int (Sym, [Sym])) WordsHeld (KeyMap Int Bool) TFn => [MFn]
+      lowered fn r sd cat records ws waits f =  ((units of f (is idem r f) (variant places r f)) map (u => lower unit r sd cat records ws waits f u)) :: (idem wrappers ws f (is idem r f)) :: (t sites (tfn_body f) (e => partial unit ws f e)) :: (t sites (tfn_body f) (e => reference unit r sd cat records ws waits f e)) :: (t sites (tfn_body f) (e => pack unit r sd cat records ws waits f e))
 
 -- An `idem` function has its wrapper beside its code (FR-COMP-035).
 fn :: idem wrappers WordsHeld TFn Bool => [MFn]
@@ -44,14 +53,23 @@ fn :: is idem Rows TFn => Bool
         | Some d => attr_idem (decl_attrs d)
         | Nothing => False
 
--- How M holds the values of each type (07, `repr`): the types whose values are one word, and the
--- types an element of a tensor may have, each with its width and sign. Every other value is
--- counted.
-fn :: words of Rows => WordsHeld
-      words of r =
+-- How M holds the values of each type (07, `repr`): the types whose values are one word; the
+-- numeric types, the elements of a tensor of numbers, each with its width and sign (a tensor of any
+-- other element holds counted values, docs/lang/spec.md "Tensors"); the kinds that tell a member of
+-- a union; the default value of an element of a tensor made with none given ("Initial values"); the
+-- declared types that are mutable, that hold numeric tensors, and that hold what the runtime cannot
+-- tell from a list (the copies of ADR-0041 and FR-COMP-037). Every other value is counted.
+fn :: words of Rows Signed => WordsHeld
+      words of r sd =
         held = [("Int", WordInt), ("Char", WordInt), ("Bool", WordBool)] fold (acc wh => word row r acc wh) [(TTuple [], WordUnit)]
-        elems = [("Int", ElemWord 8 True), ("Char", ElemWord 8 True), ("Bool", ElemWord 1 False), ("Real", ElemReal), ("U8", ElemWord 1 False), ("U16", ElemWord 2 False), ("U32", ElemWord 4 False), ("U64", ElemWord 8 False), ("I8", ElemWord 1 True), ("I16", ElemWord 2 True), ("I32", ElemWord 4 True), ("I64", ElemWord 8 True), ("Usize", ElemWord 8 False)] fold (acc we => word row r acc we) []
-        WordsHeld held elems
+        elems = [("Int", ElemWord 8 True), ("Real", ElemReal), ("U8", ElemWord 1 False), ("U16", ElemWord 2 False), ("U32", ElemWord 4 False), ("U64", ElemWord 8 False), ("I8", ElemWord 1 True), ("I16", ElemWord 2 True), ("I32", ElemWord 4 True), ("I64", ElemWord 8 True), ("Usize", ElemWord 8 False)] fold (acc we => word row r acc we) []
+        falses = (ctors named r sd "False") filter (c => (prim of r "Bool") == Some (TCon (Sym (key map get (signed_owners sd) (sym number c) 0)) []))
+        defaults = ([("String", Use (Text "")), ("Char", Use (Num 0))] :: (falses map (c => ("Bool", Make c [])))) fold (acc wd => word row r acc wd) []
+        told = [("Int", KindInt), ("Char", KindInt), ("Bool", KindBool), ("Real", KindReal), ("String", KindText)] fold (acc wk => word row r acc wk) []
+        mutable = mutable types r sd
+        tensors = kinds held r sd (k => False) (t => numbers tensor elems t)
+        wide = kinds held r sd (k => False) (t => wide part elems t)
+        WordsHeld held elems told defaults mutable tensors wide
 
 fn :: word row Rows [(Type, A)] (String, A) => [(Type, A)]
       word row r acc (w, h) =  (prim of r w) ->

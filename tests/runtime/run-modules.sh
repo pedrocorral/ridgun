@@ -1595,7 +1595,7 @@ runs "11 21"
 # finds `names` through `src/main/ridgun/lib/` from the working folder, the program through
 # `../../main/ridgun/lib/`. `names` has no `module ::` line, so its module is its key. The first build
 # of 1.1.40 keyed a file by its path as found, read `names` twice and said that `unbox` takes a
-# `names__2.Box` (as `run-infer.sh` showed with `names.RNameMap`).
+# `names__2.Box`.
 new a_file_found_from_the_working_folder_and_from_the_program_folder_is_read_once
 mkdir -p src/main/ridgun/lib/inf src/test/ridgun
 printf 'type Box = Box Int\n\nfn :: box of Int => Box\n      box of n =  Box n\n' > src/main/ridgun/lib/names.ridgun

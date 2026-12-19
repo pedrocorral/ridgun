@@ -275,10 +275,10 @@ printf 'fn :: project name => String\n      project name =  "other"\n\ndependenc
 timeout 120 stable info > parse.txt 2>&1; st=$?
 if [ "$st" -ne 0 ] && plain < parse.txt | grep -q '^\[ridgunc values\] Error: at build.ridgun:4:' && plain < parse.txt | grep -q 'build.ridgun cannot be read'; then ok "a build.ridgun that does not parse stops stable with the error of the parser"; else bad "a build.ridgun that does not parse did not stop stable (status $st)"; cat parse.txt; fi
 cp "$tmp/build.before" build.ridgun
-# speed, memory: `ridgunc values` on a large file, `parser.ridgun` of the compiler (10 000 lines, 24
-# values), in at most 5 s and 512 MB of peak memory (375 ms and 90 MB measured on 2026-12-11)
+# speed, memory: `ridgunc values` on a large file, `builtins.ridgun` of the compiler (1 200 lines,
+# the tables of the built-ins), in at most 5 s and 512 MB of peak memory
 start=$(date +%s%N)
-ridgunc values "$repo/src/main/ridgun/lib/front/read/rtree/parser.ridgun" > "$tmp/pvalues.txt" 2>&1 &
+ridgunc values "$repo/src/main/ridgun/lib/common/builtins.ridgun" > "$tmp/pvalues.txt" 2>&1 &
 pid=$!
 top=0
 while kill -0 "$pid" 2> /dev/null; do
@@ -288,9 +288,9 @@ while kill -0 "$pid" 2> /dev/null; do
 done
 wait "$pid"; rc=$?
 ms=$(( ($(date +%s%N) - start) / 1000000 ))
-if [ "$rc" -eq 0 ] && grep -q '^[0-9]*-[0-9]* no otherwise message = "' "$tmp/pvalues.txt"; then ok "ridgunc values reads parser.ridgun"; else bad "ridgunc values did not read parser.ridgun (status $rc)"; head -5 "$tmp/pvalues.txt"; fi
-if [ "$ms" -le 5000 ]; then ok "ridgunc values on parser.ridgun in $ms ms (at most 5000)"; else bad "ridgunc values on parser.ridgun took $ms ms (at most 5000)"; fi
-if [ "$top" -gt 0 ] && [ "$top" -le 524288 ]; then ok "ridgunc values on parser.ridgun with $top KB of peak memory (at most 524288)"; else bad "ridgunc values on parser.ridgun: peak memory $top KB (at most 524288)"; fi
+if [ "$rc" -eq 0 ] && grep -q '^[0-9]*-[0-9]* contraction word = "@"' "$tmp/pvalues.txt"; then ok "ridgunc values reads builtins.ridgun"; else bad "ridgunc values did not read builtins.ridgun (status $rc)"; head -5 "$tmp/pvalues.txt"; fi
+if [ "$ms" -le 5000 ]; then ok "ridgunc values on builtins.ridgun in $ms ms (at most 5000)"; else bad "ridgunc values on builtins.ridgun took $ms ms (at most 5000)"; fi
+if [ "$top" -gt 0 ] && [ "$top" -le 524288 ]; then ok "ridgunc values on builtins.ridgun with $top KB of peak memory (at most 524288)"; else bad "ridgunc values on builtins.ridgun: peak memory $top KB (at most 524288)"; fi
 
 # result: `stable format` is the print of S (04, what the tools read): one space between two atoms
 # that do not touch, a clause at 6 (8 under `arch ::` and `idem ::`), a block two columns right of

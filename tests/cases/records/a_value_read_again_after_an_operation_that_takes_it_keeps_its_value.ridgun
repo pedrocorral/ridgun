@@ -1,0 +1,27 @@
+-- @tests TS-COMP-011
+-- aspect: result, memory, context
+-- case: an operation whose entry takes its first operand is given a value the code reads again: the value is lent, its holder made just before the entry is called; a number block read by three sums, a text grown twice from one text, and a list joined twice from one list keep their values
+-- source: docs/compiler/lir-layout.md, why a lent operand gets its holder where the entry is called; FINDINGS E398
+-- expect-output:
+--   4611686018427387904 4611686018427387905 4611686018427387906 4611686018427387904
+--   ab abc abd
+--   2 3 3
+
+fn :: at [Int] Int => Int
+      at xs i =  list nth or xs i 0
+
+fn :: main => ()
+      main =
+        xs = [4611686018427387903, 1, 2]
+        big = (at xs 0) + (at xs 1)
+        one = big + (at xs 1)
+        two = big + (at xs 2)
+        echo "{big} {one} {two} {big}"
+        s = "a" + "b"
+        t = s + "c"
+        u = s + "d"
+        echo "{s} {t} {u}"
+        ys = [1] :: [2]
+        zs = ys :: [3]
+        ws = ys :: [4]
+        echo "{list len ys} {list len zs} {list len ws}"

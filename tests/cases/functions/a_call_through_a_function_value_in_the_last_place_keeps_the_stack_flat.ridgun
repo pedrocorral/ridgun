@@ -1,0 +1,60 @@
+-- @tests TS-COMP-011
+-- aspect: result, neighbours
+-- case: a function that calls a function value in the last place, and the function that value reaches, which calls the first back in the last place, run 500 000 and 1 000 000 rounds in the same small memory and stack; a function value that took a number from around it does the same; so does a function value of seven arguments called from a function of seven, both with arguments on the stack
+-- source: FR-COMP-004 (tail calls); FR-COMP-047 point 1 (any number of arguments); 16 R1 (a call whose value is given back at once is the last act) and R8 (the code of a function value); ASSUMPTIONS A143
+-- expect-output:
+--   500000
+--   1000000
+--   500001
+--   500010
+-- max-rss-mb: 64
+-- max-ms: 15000
+
+type Hopper = Hopper (Hopper Int Int => Int)
+
+fn :: code of Hopper => (Hopper Int Int => Int)
+      code of (Hopper g) =  g
+
+fn :: hop Hopper Int Int => Int
+      hop h n done =
+        | n <= 0 => done
+        | otherwise =>
+          g = code of h
+          g h (n - 1) (done + 1)
+
+fn :: bounce Hopper Int Int => Int
+      bounce h n done =
+        | n <= 0 => done
+        | otherwise => hop h (n - 1) done
+
+fn :: bounce by Int Hopper Int Int => Int
+      bounce by k h n done =
+        | n <= 0 => done
+        | otherwise => hop h (n - k) done
+
+type Leaper = Leaper (Leaper Int Int Int Int Int Int => Int)
+
+fn :: leaper code Leaper => (Leaper Int Int Int Int Int Int => Int)
+      leaper code (Leaper g) =  g
+
+fn :: leap Leaper Int Int Int Int Int Int => Int
+      leap l n done a b c d =
+        | n <= 0 => done + a + b + c + d
+        | otherwise =>
+          g = leaper code l
+          g l (n - 1) (done + 1) b c d a
+
+fn :: land Leaper Int Int Int Int Int Int => Int
+      land l n done a b c d =
+        | n <= 0 => done + a + b + c + d
+        | otherwise => leap l (n - 1) done a b c d
+
+fn :: main => ()
+      main =
+        h = Hopper bounce
+        echo (hop h 1000000 0)
+        echo (hop h 2000000 0)
+        k = 3
+        far = Hopper (x m d => bounce by k x m d)
+        echo (hop far 2000001 0)
+        echo (leap (Leaper land) 1000000 0 1 2 3 4)

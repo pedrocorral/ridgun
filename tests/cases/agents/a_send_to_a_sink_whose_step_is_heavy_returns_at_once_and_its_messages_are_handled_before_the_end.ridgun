@@ -1,0 +1,27 @@
+-- @tests TS-COMP-009
+-- aspect: result, speed, context
+-- needs-threads
+-- case: a sink whose step computes for a while and prints: the three sends return at once, so the line after them prints first, and the three messages are handled in order before the program ends, though `main` returns right after its line. The drain of a sink runs on another thread whether its step may wait or not, and a program ends when the work offered has run. Up to 1.1.68.x a step that may not wait ran on the thread of the sender, which printed its line after the three steps
+-- source: FR-COMP-009 points 6 and 7 (a send returns at once; the deviation of a sink whose send waits for the step); docs/compiler/FINDINGS.md E393
+-- expect-output:
+--   sent
+--   1 832040
+--   2 832040
+--   3 832040
+-- max-ms: 5000
+
+fn :: fib Int => Int
+      fib n =
+        | n < 2 => n
+        | otherwise => (fib (n - 1)) + (fib (n - 2))
+
+fn :: told Int => ()
+      told m =  echo "{m} {fib 30}"
+
+fn :: main => ()
+      main =
+        s = agent sink told
+        send 1 to s
+        send 2 to s
+        send 3 to s
+        echo "sent"

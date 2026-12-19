@@ -1,0 +1,80 @@
+-- @tests TS-COMP-001
+-- aspect: result, errors, context, neighbours
+-- Stages 5 and 6 (front/check) by their dumps: a source in, the types of T and what the checks say
+-- out. Each fault closed in these stages today is a check here, beside its case.
+--   result:     a name with letters after a pipe is a left side with letters (E381); names with
+--               letters whose values are no tensors read once, their lambdas bound once (E383); three
+--               such names in one line (A158, `forked`) build;
+--   errors:     `arg` outside the collection of an operator that goes along it, and a subscript that
+--               leaves nothing to go along, are said by the build (E376), each with its text;
+--   context:    a tensor read at letters whose result is written in another order is its transpose;
+--   neighbours: a fold over a subscript types by the rule of maps (E376).
+import common.id
+import common.span
+import common.diag
+import common.compose
+import front.meaning.files
+import driver.dumps
+
+fn :: check Bool String => Int
+      check True _ =  0
+      check False what =
+        echo "[FAIL] {what}"
+        1
+
+-- A world of one file, `main.ridgun`, whose text is src.
+fn :: world of String => RgWorld
+      world of src =  rg world (p => text at p src) (d => []) "/t" "/h" Nothing
+
+fn :: text at String String => Maybe String
+      text at p src =
+        | p == "/t/main.ridgun" => Some src
+        | otherwise => Nothing
+
+-- The dump of stage k of src: what its printer writes, with the diagnostics of the stages before.
+fn :: stage of String String => Out String
+      stage of k src =  (printer of k (stage dumps)) ->
+        | Some f => dumped_out (f (world of src) "/t/main.ridgun" src)
+        | Nothing => faults [ice "test" (Span (File 0) 0 0) "no dump of stage {k}"] ""
+
+fn :: lines [String] => String
+      lines xs =  str join xs (char from code 10)
+
+fn :: case text String => String
+      case text name =  read file "tests/cases/{name}.ridgun"
+
+-- An error, a stop of the build or an internal error; a warning is none.
+fn :: grave Diag => Bool
+      grave d =  (diag_severity d) ->
+        | Error _ => True
+        | Breaks => True
+        | Warning => False
+        | Internal _ => True
+
+fn :: said of (Out String) => [String]
+      said of o =  ((diags o) filter (d => grave d)) map (d => diag_text d)
+
+-- Stage k of src says nothing grave.
+fn :: clean String String String => Int
+      clean k src what =  check (said of (stage of k src) == []) "{what}: stage {k} said {str join (said of (stage of k src)) " | "}"
+
+-- Stage k of src prints piece.
+fn :: shows String String String String => Int
+      shows k src piece what =  check (str contains (value (stage of k src)) piece) "{what}: stage {k} does not print '{piece}'"
+
+-- Stage k of src says a grave diagnostic whose text holds piece.
+fn :: refuses String String String String => Int
+      refuses k src piece what =  check (list any (said of (stage of k src)) (t => str contains t piece)) "{what}: stage {k} does not say '{piece}'"
+
+
+fn :: main => ()
+      main =
+        e1 = clean "6" (case text "tensors/the_order_of_the_letters_of_the_result_is_the_transpose") "a name with letters after a pipe"
+        e2 = clean "6" (case text "names/a_name_with_letters_whose_value_is_no_tensor_is_a_name_like_any_other") "names with letters that are no tensors"
+        e3 = clean "6" (case text "tensors/three_names_with_letters_in_one_line_are_each_read_once") "three names with letters in one line"
+        e4 = refuses "6" (case text "tensors/arg_outside_the_collection_of_a_map_does_not_build") "`arg` gives a dimension to the function of a map" "arg outside the collection"
+        e5 = refuses "6" (case text "tensors/a_map_with_nothing_to_go_along_does_not_build") "this subscript leaves none" "nothing to go along"
+        e6 = clean "6" (case text "tensors/a_fold_goes_along_what_the_subscript_selects") "a fold over a subscript"
+        fails = e1 + e2 + e3 + e4 + e5 + e6
+        | fails == 0 => echo "[PASS] test types and checks"
+        | otherwise => echo "[FAIL] test types and checks: {fails}"

@@ -29,17 +29,15 @@ declare i64 @rg_ldb(i64)
 declare i1 @rg_is_heap(i64)
 declare i64 @rg_tag(i64)
 declare i64 @rg_w1(i64)
-declare i64 @rg_w2(i64)
-declare i64 @rg_vlen(i64)
-declare i64 @rg_vdata(i64)
-declare i64 @rg_str_len(i64)
+declare i64 @rg_parts_n(i64)
+declare i64 @rg_part(i64, i64)
+declare i64 @rg_ctor_name(i64)
+declare i64 @rg_slen(i64)
 declare i64 @rg_str_data(i64)
-declare i64 @rg_list_len(i64)
+declare i64 @rg_llen(i64)
 declare i64 @rg_list_at(i64, i64)
 declare i1 @rg_equal(i64, i64)
-declare i64 @__rg_rt_clone_slot(i64)
-declare i64 @__rg_rt_drop_val(i64)
-declare void @rg_drop_slots(i64, i64)
+declare i64 @rg_clone(i64)
 declare i64 @rg_slot()
 declare void @rg_lock(i64)
 declare void @rg_unlock(i64)
@@ -83,21 +81,18 @@ done:
   ret i64 %h
 }
 
-; The words of a vector header, each a value.
-define internal i64 @rg_idem_vec(i64 %h0, i64 %vh) {
+; The parts of a tuple or a constructor value, each a value.
+define internal i64 @rg_idem_parts(i64 %h0, i64 %o) {
 entry:
-  %n = call i64 @rg_vlen(i64 %vh)
-  %d = call i64 @rg_vdata(i64 %vh)
+  %n = call i64 @rg_parts_n(i64 %o)
   br label %loop
 loop:
   %i = phi i64 [ 0, %entry ], [ %i1, %body ]
   %h = phi i64 [ %h0, %entry ], [ %h1, %body ]
-  %more = icmp slt i64 %i, %n
+  %more = icmp ult i64 %i, %n
   br i1 %more, label %body, label %done
 body:
-  %off = shl i64 %i, 3
-  %a = add i64 %d, %off
-  %v = call i64 @rg_ld(i64 %a)
+  %v = call i64 @rg_part(i64 %o, i64 %i)
   %hv = call i64 @rg_idem_val(i64 %v)
   %h1 = call i64 @rg_idem_mix(i64 %h, i64 %hv)
   %i1 = add i64 %i, 1
@@ -135,12 +130,12 @@ num:
   %hn = call i64 @rg_idem_mix(i64 %h0, i64 %w1n)
   ret i64 %hn
 str:
-  %sl = call i64 @rg_str_len(i64 %v)
+  %sl = call i64 @rg_slen(i64 %v)
   %sd = call i64 @rg_str_data(i64 %v)
   %hs = call i64 @rg_idem_bytes(i64 %h0, i64 %sd, i64 %sl)
   ret i64 %hs
 list:
-  %ln = call i64 @rg_list_len(i64 %v)
+  %ln = call i64 @rg_llen(i64 %v)
   br label %lloop
 lloop:
   %i = phi i64 [ 0, %list ], [ %i1, %lbody ]
@@ -157,16 +152,16 @@ lbody:
 ldone:
   ret i64 %hl
 tuple:
-  %th = call i64 @rg_w1(i64 %v)
-  %ht = call i64 @rg_idem_vec(i64 %h0, i64 %th)
+  %hdr = call i64 @rg_ld(i64 %v)
+  %hth = call i64 @rg_idem_mix(i64 %h0, i64 %hdr)
+  %ht = call i64 @rg_idem_parts(i64 %hth, i64 %v)
   ret i64 %ht
 adt:
-  %nh = call i64 @rg_w1(i64 %v)
-  %nl = call i64 @rg_vlen(i64 %nh)
-  %nd = call i64 @rg_vdata(i64 %nh)
+  %nt = call i64 @rg_ctor_name(i64 %v)
+  %nl = call i64 @rg_slen(i64 %nt)
+  %nd = call i64 @rg_str_data(i64 %nt)
   %ha = call i64 @rg_idem_bytes(i64 %h0, i64 %nd, i64 %nl)
-  %fh = call i64 @rg_w2(i64 %v)
-  %hf = call i64 @rg_idem_vec(i64 %ha, i64 %fh)
+  %hf = call i64 @rg_idem_parts(i64 %ha, i64 %v)
   ret i64 %hf
 other:
   ret i64 %h0
@@ -343,10 +338,9 @@ done:
 
 ; ── The three steps of a call ────────────────────────────────
 
-; get (slots, n, id): the n arguments are at slots. 1 when the result is there
-; (it is kept for `take`, and the arguments are given up); 0 when the body
-; must run (the arguments stay, for the body), after which `put` is called.
-define i64 @rg_idem_get(i64 %slots, i64 %n, i64 %id) {
+; lookup (slots, n, id): the n arguments are at slots (borrowed). 1 when the result is there
+; (it is kept for `take`); 0 when the body must run, after which `keep` is called.
+define i64 @rg_idem_lookup(i64 %slots, i64 %n, i64 %id) {
 entry:
   %hash = call i64 @rg_idem_key(i64 %id, i64 %slots, i64 %n)
   %me0 = call i64 @rg_slot()
@@ -364,11 +358,10 @@ have:
   br i1 %done, label %hit, label %running
 hit:
   %val = call i64 @rg_idem_word(i64 %node, i64 3)
-  %own = call i64 @__rg_rt_clone_slot(i64 %val)
+  %own = call i64 @rg_clone(i64 %val)
   call void @rg_unlock(i64 %lock)
   %hp = getelementptr inbounds [9 x i64], ptr @rg_idem_hit, i64 0, i64 %me0
   store i64 %own, ptr %hp, align 8
-  call void @rg_drop_slots(i64 %slots, i64 %n)
   ret i64 1
 running:
   %owner = call i64 @rg_idem_word(i64 %node, i64 5)
@@ -405,7 +398,7 @@ key:
   %off = shl i64 %i, 3
   %a = add i64 %slots, %off
   %v = call i64 @rg_ld(i64 %a)
-  %c = call i64 @__rg_rt_clone_slot(i64 %v)
+  %c = call i64 @rg_clone(i64 %v)
   %ki = add i64 %i, 7
   call void @rg_idem_set(i64 %new, i64 %ki, i64 %c)
   %i1 = add i64 %i, 1
@@ -421,8 +414,8 @@ placed:
   ret i64 0
 }
 
-; take (): the result `get` found, given to the caller.
-define i64 @rg_idem_take() {
+; hit (): the result `lookup` found, given to the caller.
+define i64 @rg_idem_hit_value() {
   %me = call i64 @rg_slot()
   %hp = getelementptr inbounds [9 x i64], ptr @rg_idem_hit, i64 0, i64 %me
   %v = load i64, ptr %hp, align 8
@@ -430,15 +423,15 @@ define i64 @rg_idem_take() {
   ret i64 %v
 }
 
-; put (result): the body gave its result; it is kept and given back.
-define i64 @rg_idem_put(i64 %result) {
+; keep (result): the body gave its result (borrowed); the table keeps it with a holder of its own.
+define i64 @rg_idem_keep(i64 %result) {
 entry:
   %me = call i64 @rg_slot()
   %pp = getelementptr inbounds [9 x i64], ptr @rg_idem_pending, i64 0, i64 %me
   %node = load i64, ptr %pp, align 8
   %prev = call i64 @rg_idem_word(i64 %node, i64 6)
   store i64 %prev, ptr %pp, align 8
-  %keep = call i64 @__rg_rt_clone_slot(i64 %result)
+  %keep = call i64 @rg_clone(i64 %result)
   %lock = ptrtoint ptr @rg_idem_lock to i64
   call void @rg_lock(i64 %lock)
   call void @rg_idem_set(i64 %node, i64 3, i64 %keep)

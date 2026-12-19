@@ -1,0 +1,93 @@
+-- ============================================================
+-- src/main/ridgun/lib/front/meaning/targets.ridgun
+-- A leaf of stage 4, the reader of names: The left sides of statements: what a write names (a
+-- place, a tuple, a field on a path), and what a statement rebinds. Each function decides or says a
+-- fault from what it reads; front/meaning/compose joins them.
+-- @implements FR-COMP-014
+-- ============================================================
+
+module :: targets
+
+import common.id
+import common.span
+import common.map
+import common.diag
+import common.compose
+import common.builtins
+import front.read.surface
+import front.read.lexer
+import front.meaning.symbols
+import front.meaning.declare
+import front.meaning.template
+import front.meaning.scope
+import front.meaning.sigs
+import front.meaning.types
+import front.meaning.core
+import front.meaning.locals
+import front.meaning.reader
+import front.meaning.paths
+import front.meaning.reading
+
+-- The places of tensors a tuple writes (`t_(0), u_(1) = two 4`): each takes the value of its item
+-- through a local at its place, written after the binding and before the statements after it.
+type PlaceWrite = pw_at: Span, pw_axed: Axed
+
+fn :: tuple written SExpr => Maybe [SExpr]
+      tuple written (SExpr _ (STuple es)) =  Some es
+      tuple written _ =  Nothing
+
+-- The names of a result of several values are bound without parentheses (ADR-0025): `a, b = e`.
+fn :: parenthesized left SExpr => [Diag]
+      parenthesized left (SExpr at (STuple (x:_))) =
+        | in parentheses at (sx_at x) => [error at ErrSyntax at "" "the names of a result of several values are bound without parentheses: write `a, b = e`, not `(a, b) = e` (ADR-0025)"]
+        | otherwise => []
+      parenthesized left _ =  []
+
+-- A tuple written in parentheses starts before its first part; `a, b` starts with it.
+fn :: in parentheses Span Span => Bool
+      in parentheses whole first =  (span_from whole) < (span_from first)
+
+-- A literal as written.
+fn :: literal written SLiteral => String
+      literal written (LInt v) =  int to str v
+      literal written LMinInt =  "9223372036854775808"
+      literal written (LReal t) =  t
+      literal written (LRaw t) =  t
+
+-- The place of the first byte of a node: the opener of a group.
+fn :: opening Span => Span
+      opening sp =  Span (span_file sp) (span_from sp) ((span_from sp) + 1)
+
+fn :: writes before [PlaceWrite] NExpr => NExpr
+      writes before [] r =  r
+      writes before ((PlaceWrite at ax):ws) r =  NExpr at 0 (NThen (NExpr at 0 (NWrite (axed_tensor ax) (axed_axes ax) (NExpr at 0 (NVar (Local (span_from at)))))) (writes before ws r))
+
+fn :: rebound String Span => Diag
+      rebound w at =  error at ErrSyntax at "" "'{w}' is bound already: a name takes a new value only after `mut {w} = …` (docs/lang/spec.md, immutable by default)"
+
+-- The field of that name, by the readings of the scope from its word with one operand, its record;
+-- among several, stage 5 chooses by the type of the record. A field written with the word of its
+-- module (`h with http.port = 9090`) is read where its path says, as any name written with dots
+-- (`path of`, ADR-0031 rule 6).
+fn :: field named String Span Env => Out FieldRef
+      field named f at env =  (pieces of path (word parts f)) ->
+        | Some pcs => field on path (path of pcs env) pcs f at env
+        | Nothing => field in f (env_trie env) f at env
+
+fn :: field on path (Maybe Path) [String] String Span Env => Out FieldRef
+      field on path (Some h) _ f at env =  field in (path_last h) (lookup_trie (path_in h)) f at env
+      field on path Nothing pcs _ at _ =  faults [no dotted path pcs at] (FieldAmong [])
+
+-- The field of word w in the trie t (`f`: the field as written, for the message).
+fn :: field in String Trie String Span Env => Out FieldRef
+      field in w t f at env =  (readings from t (Bare w False) [Value]) ->
+        | [] => faults [error at ErrVisibility at "" "no field '{f}' reads here: a field is read where a record that has it is declared or imported"] (FieldAmong [])
+        | rs => best reading rs (Bare w False) [Value] t at (e => end named e t env) then (l => field of lead l t at env)
+
+fn :: field of lead Lead Trie Span Env => Out FieldRef
+      field of lead (ByName r) t at env =  declarations of t (env_scope env) (end r) [IsField] at give (c => field of callee c)
+      field of lead _ _ _ _ =  plain (FieldAmong [])
+
+fn :: field of callee Callee => FieldRef
+      field of callee (CallOne s) =  FieldOne s
+      field of callee (CallAmong ss) =  FieldAmong ss

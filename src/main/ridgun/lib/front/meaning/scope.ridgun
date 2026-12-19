@@ -19,7 +19,6 @@ import common.id
 import common.span
 import common.map
 import common.diag
-import common.ast
 import common.compose
 import common.graph
 import front.meaning.symbols
@@ -83,10 +82,10 @@ fn :: place word Span => String
       place word (Span (File f) from _) =  "{f}:{from}"
 
 fn :: imports by place [Loaded] => KeyMap String Imported
-      imports by place files =  files fold (acc l => (loaded_imports l) fold (m i => key map put m (place word (imported_at i)) i) acc) MapEmpty
+      imports by place files =  files fold (acc l => (loaded_imports l) fold (m i => text map put m (place word (imported_at i)) i) acc) MapEmpty
 
 fn :: numbers by path [Loaded] => KeyMap String Int
-      numbers by path files =  files fold (acc l => key map put acc (loaded_path l) (file number (loaded_file l))) MapEmpty
+      numbers by path files =  files fold (acc l => text map put acc (loaded_path l) (file number (loaded_file l))) MapEmpty
 
 -- The module of each file: that of its first `module ::` line, else the module it starts in
 -- (ADR-0036 point 3).
@@ -110,7 +109,7 @@ fn :: import names Rows Known Imported => Named
       import names r k i =
         | is prelude spec (imported_spec i) => NamedPrelude
         | otherwise => (imported_to i) ->
-          | Some p => found module k (key map find (known_files k) p)
+          | Some p => found module k (text map find (known_files k) p)
           | Nothing => declared module r (spec module (imported_spec i))
 
 fn :: found module Known (Maybe Int) => Named
@@ -126,7 +125,7 @@ fn :: declared module Rows String => Named
 
 -- The import a section writes at a place, as stage 3a found it.
 fn :: import at Known Brought => Maybe Imported
-      import at k b =  key map find (known_imports k) (place word (brought_at b))
+      import at k b =  text map find (known_imports k) (place word (brought_at b))
 
 -- ── Exports ───────────────────────────────────────────────────
 
@@ -327,12 +326,12 @@ fn :: module word put Rows (KeyMap String Int) Sym String => KeyMap String Int
       module word put r acc (Sym m) "" =  (decl at r (Sym m)) ->
         | Some d => named word acc (decl_words d) m
         | Nothing => acc
-      module word put _ acc (Sym m) alias =  key map put acc alias m
+      module word put _ acc (Sym m) alias =  text map put acc alias m
 
 -- The words of a module name it; the module of the built-ins has none.
 fn :: named word (KeyMap String Int) [Slot] Int => KeyMap String Int
       named word acc [] _ =  acc
-      named word acc words m =  key map put acc (slots as text words) m
+      named word acc words m =  text map put acc (slots as text words) m
 
 -- ── Names led by a module ─────────────────────────────────────
 
@@ -361,7 +360,7 @@ fn :: row led (KeyMap Int Scope) [Diag] (Maybe Decl) => [Diag]
 -- name the module word leads, which inside the module is its rest (ADR-0028 rule 2: `fuse
 -- programs` is `programs` inside `fuse`). A name of that word alone is the module's own name.
 fn :: led by seen Scope [Diag] Decl String (Maybe String) => [Diag]
-      led by seen sc acc d w (Some _) =  (key map find (scope_words sc) w) ->
+      led by seen sc acc d w (Some _) =  (text map find (scope_words sc) w) ->
         | Some _ => [led said d w] :: acc
         | Nothing => acc
       led by seen _ acc _ _ Nothing =  acc
@@ -439,9 +438,65 @@ fn :: trie for Templates Scope (Maybe Sym) => Trie
         | Some o => Trie t (outlook_seen o) (outlook_count o) MapEmpty
         | Nothing => Trie t (key map put MapEmpty m True) 1 MapEmpty
 
+-- The row a local alias stands for (FR-COMP-012 point 2), in the scope of its section: the type its
+-- words name, or that type's constructor of the type's name. Nothing when there is none.
+fn :: alias target Rows Scope Decl => Maybe Sym
+      alias target r s d =  (decl_written d) ->
+        | WrittenAlias ws => (module of word r s (list take ws ((list len ws) - 1))) ->
+          | Some m => aliased row r (decl_kind d) m (list last or ws "")
+          | Nothing => Nothing
+        | WrittenFn _ => Nothing
+        | WrittenType _ _ _ => Nothing
+        | WrittenParts _ => Nothing
+        | WrittenRecord _ => Nothing
+        | WrittenRow _ => Nothing
+        | WrittenMember _ => Nothing
+        | WrittenModule => Nothing
+
+fn :: aliased row Rows SymKind Sym String => Maybe Sym
+      aliased row r role m w =  (decl keyed r (declared key "t" m [Word w])) ->
+        | Some t => role ->
+          | IsType => Some t
+          | IsCtor => ctor of type named r t w 0
+          | IsFn => Nothing
+          | IsField => Nothing
+          | IsModule => Nothing
+        | Nothing => Nothing
+
+-- The constructor of type t written with the word w, in the order of the rows.
+fn :: ctor of type named Rows Sym String Int => Maybe Sym
+      ctor of type named r t w k =
+        | k >= (rows_next r) => Nothing
+        | otherwise => (decl at r (Sym k)) ->
+          | Some d and (decl_kind d) == IsCtor and (decl_owner d) == (OwnerSym t) and (decl_words d) == [Word w] => Some (Sym k)
+          | Some _ => ctor of type named r t w (k + 1)
+          | Nothing => ctor of type named r t w (k + 1)
+
+-- The templates with the word of each local alias of the kind given, by the symbol it stands for in
+-- the scope of its section and in its own module, as a declaration of the section is. An alias
+-- takes the holes of the template of the symbol it stands for after its own words, so a constructor
+-- named by an alias takes its fields as the constructor does (FR-COMP-012 point 2): `slots` gives
+-- that template, the signed one once the signatures are made.
+fn :: aliases entered Rows (KeyMap Int Scope) SymKind (Sym => [Slot]) Templates => Templates
+      aliases entered r scopes role slots t =  (int range 0 (rows_next r) []) fold (acc k => alias entered r scopes role slots acc (decl at r (Sym k))) t
+
+fn :: alias entered Rows (KeyMap Int Scope) SymKind (Sym => [Slot]) Templates (Maybe Decl) => Templates
+      alias entered r scopes role slots t (Some d) =  (decl_written d, key map find scopes (decl_section d)) ->
+        | (WrittenAlias _, Some s) and (decl_kind d) == role => (alias target r s d) ->
+          | Some aim => enter kind t aim role (decl_module d) ((decl_words d) :: ((slots aim) filter (w => slot is hole w)))
+          | Nothing => t
+        | otherwise => t
+      alias entered _ _ _ _ t Nothing =  t
+
+-- The template a symbol's row writes.
+fn :: row slots Rows Sym => [Slot]
+      row slots r s =  (decl at r s) ->
+        | Some d => decl_words d
+        | Nothing => []
+
 -- The module a word in front of a name names in the scope, if any.
 fn :: module of word Rows Scope [String] => Maybe Sym
-      module of word r s ws =  (key map find (scope_words s) (str join ws " ")) ->
+      module of word r s ws =  (text map find (scope_words s) (str join ws " ")) ->
         | Some m => Some (Sym m)
         | Nothing => program module r ws
 

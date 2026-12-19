@@ -1,0 +1,90 @@
+-- ============================================================
+-- src/main/ridgun/lib/front/meaning/agents.ridgun
+-- A leaf of stage 4, the reader of names: The agent form (FR-COMP-009): the words of an agent, its
+-- options and its row. Each function decides or says a fault from what it reads;
+-- front/meaning/compose joins them.
+-- @implements FR-COMP-014
+-- ============================================================
+
+module :: agents
+
+import common.id
+import common.span
+import common.map
+import common.diag
+import common.compose
+import common.builtins
+import front.read.surface
+import front.read.lexer
+import front.meaning.symbols
+import front.meaning.declare
+import front.meaning.template
+import front.meaning.scope
+import front.meaning.sigs
+import front.meaning.types
+import front.meaning.core
+import front.meaning.locals
+import front.meaning.reader
+import front.meaning.reading
+
+-- The parser reads `agent` and the words of its kind as a form (ADR-0033 rule 4). A name the scope
+-- sees that reads those words with more (some of the words right before them in the row, the word
+-- right after them) uses more words than the form, so it is the name (ADR-0031 rule 2; ADR-0033
+-- point 2: a name of the program comes before a word of the grammar): `agent alive a`, `agent state
+-- ag`, `is big or agent like x`. Such a form is its words again, in the row.
+fn :: agent named AgentKind [SExpr] [String] Env => Bool
+      agent named k items before env =  (tails of before []) fold (hit ws => hit or (names through (env_trie env) (ws :: (agent kind words k)) items)) False
+
+-- Whether a name begins with the words and the word that follows them, or with the words alone when
+-- they are more than one.
+fn :: names through Trie [String] [SExpr] => Bool
+      names through t ws ((SExpr _ (SWord w)):_) =  (names words t (ws :: [w])) or (named run t ws)
+      names through t ws _ =  named run t ws
+
+fn :: named run Trie [String] => Bool
+      named run t ws =  (list len ws) > 1 and (names words t ws)
+
+-- Each run of words that ends where the words end, the whole first and none last.
+fn :: tails of [String] [[String]] => [[String]]
+      tails of ws acc =  (ws) ->
+        | [] => list reverse ([[]] :: acc)
+        | (_:rest) => tails of rest ([ws] :: acc)
+
+-- The items of a row with each agent form that a name takes made its words again.
+fn :: unformed [SExpr] Env [SExpr] => [SExpr]
+      unformed [] _ acc =  list reverse acc
+      unformed ((SExpr at (SAgent k items opts)):es) env acc =
+        | agent named k items (words before acc []) env => unformed es env (list reverse ((agent words at k) :: items) :: acc)
+        | otherwise => unformed es env ([SExpr at (SAgent k items opts)] :: acc)
+      unformed (e:es) env acc =  unformed es env ([e] :: acc)
+
+fn :: agent words Span AgentKind => [SExpr]
+      agent words at k =  (agent kind words k) map (w => SExpr at (SWord w))
+
+-- The words at the head of the items.
+fn :: leading words [SExpr] [String] => [String]
+      leading words ((SExpr _ (SWord w)):es) acc =  leading words es ([w] :: acc)
+      leading words _ acc =  list reverse acc
+
+-- The number of the words at the head that make the longest name written whole; 1 when none does.
+fn :: agent fn count Trie [String] Int => Int
+      agent fn count t ws best =
+        | (list len ws) <= best => best
+        | names whole t ws => list len ws
+        | otherwise => agent fn count t (first items ws ((list len ws) - 1) []) best
+
+-- The mailbox and the drain of a sink, its options read in order; an agent of a step has none. An
+-- option not read was said by the parser, at its first word.
+fn :: agent options read AgentKind [SSinkOption] Span => Out [NExpr]
+      agent options read AgentOfStep _ _ =  plain []
+      agent options read AgentOfSink opts at =  sink settings opts (sink mailbox default) (sink drain default) at
+
+fn :: sink settings [SSinkOption] Int Int Span => Out [NExpr]
+      sink settings [] box drain at =  plain [NExpr at 0 (NLit (LitInt box)), NExpr at 0 (NLit (LitInt drain))]
+      sink settings ((SMailbox _ n full):os) _ drain at =  sink settings os (mailbox code n full) drain at
+      sink settings ((SDrain _ d):os) box _ at =  sink settings os box d at
+      sink settings ((SOptionError _ _):_) _ _ at =  plain [NExpr at 0 NError]
+
+fn :: agent row sym AgentKind FormSyms => Sym
+      agent row sym AgentOfStep fs =  agent_step fs
+      agent row sym AgentOfSink fs =  agent_sink fs

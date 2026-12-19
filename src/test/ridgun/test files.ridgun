@@ -39,22 +39,22 @@ fn :: same [String] [String] String => Int
       same got want what =  check (got == want) "{what}: got {str join got " | "}, want {str join want " | "}"
 
 fn :: text at (KeyMap String String) String => String
-      text at m p =  (key map find m p) ->
+      text at m p =  (text map find m p) ->
         | Some t => t
         | Nothing => ""
 
 fn :: list at (KeyMap String [String]) String => [String]
-      list at m d =  (key map find m d) ->
+      list at m d =  (text map find m d) ->
         | Some es => es
         | Nothing => []
 
 fn :: map of [(String, String)] (KeyMap String String) => KeyMap String String
       map of [] acc =  acc
-      map of ((p, t):ps) acc =  map of ps (key map put acc p t)
+      map of ((p, t):ps) acc =  map of ps (text map put acc p t)
 
 fn :: dirs of [(String, [String])] (KeyMap String [String]) => KeyMap String [String]
       dirs of [] acc =  acc
-      dirs of ((d, es):ds) acc =  dirs of ds (key map put acc d es)
+      dirs of ((d, es):ds) acc =  dirs of ds (text map put acc d es)
 
 -- A world whose files are the pairs (an empty text an empty file) and whose folders list the entries
 -- given, outside a project (no build.ridgun); a path is read as written once (`normal path`: `./a`
@@ -67,7 +67,7 @@ fn :: run built [(String, String)] [(String, [String])] (Maybe String) => Out [L
       run built pairs dirs build =
         m = map of pairs MapEmpty
         d = dirs of dirs MapEmpty
-        load sources (rg world (p => key map find m (normal path p)) (x => list at d (normal path x)) "/p" "/home/u" build) "-- the prelude\n" "main.ridgun" (text at m "main.ridgun")
+        load sources (rg world (p => text map find m (normal path p)) (x => list at d (normal path x)) "/p" "/home/u" build) "-- the prelude\n" "main.ridgun" (text at m "main.ridgun")
 
 fn :: run [(String, String)] => Out [Loaded]
       run pairs =  run in pairs []

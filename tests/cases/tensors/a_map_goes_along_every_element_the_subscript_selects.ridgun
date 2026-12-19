@@ -1,0 +1,33 @@
+-- @tests TS-COMP-001
+-- aspect: result
+-- case: a map goes along what the subscript selects and f takes one element: `m_(,) map f` every element, `m_(1,) map f` every element of row 1, `m_(0..2, 1..3) map f` every element of the block, `m_(1, ..)` the same as `m_(1,)`; `m_(,) map f in place` writes every element and gives m; a row whole to a function needs no map: `f m_(1,)`
+-- source: FR-COMP-010 points 2 and 3 (the owner's decision of 2026-12-18)
+-- not covered here: a value given by a local
+-- expect-output:
+--   [2, 4, 6, 8, 10, 12]
+--   [8, 10, 12]
+--   [8, 10, 12]
+--   [4, 6, 10, 12]
+--   15
+--   [1, 2, 3, 4, 5, 6]
+--   [11, 12, 13, 14, 15, 16]
+
+fn :: double Int => Int
+      double x =  x * 2
+
+fn :: main => ()
+      main =
+        m = Tensor[Int * 2 * 3]
+        m_(0, 0) = 1
+        m_(0, 1) = 2
+        m_(0, 2) = 3
+        m_(1, 0) = 4
+        m_(1, 1) = 5
+        m_(1, 2) = 6
+        echo (tensor to list (m_(,) map double))
+        echo (tensor to list (m_(1,) map double))
+        echo (tensor to list (m_(1, ..) map double))
+        echo (tensor to list (m_(0..2, 1..3) map double))
+        echo (tensor sum m_(1,))
+        echo (tensor to list m)
+        echo (m_(,) map (x => x + 10) in place -> tensor to list)

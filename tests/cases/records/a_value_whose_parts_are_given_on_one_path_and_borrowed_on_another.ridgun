@@ -1,0 +1,34 @@
+-- @tests TS-COMP-011
+-- aspect: result, errors, neighbours
+-- case: one function reads the same part of a parameter on two paths: on one the parameter is read no more and gives the part up, on the other the parameter is passed on after the read, so the part stays borrowed; both paths give the right value at each step of a walk over 1 000 items
+-- source: docs/compiler/FINDINGS.md E395; ASSUMPTIONS A172
+-- expect-output:
+--   2 2000
+--   none
+
+fn :: level [Maybe [Int]] (Maybe Int) [[Int]] => Maybe (Int, [Int])
+      level [] (Some k) acc =  Some (k, flat (list reverse acc))
+      level [] Nothing _ =  Nothing
+      level (Nothing:_) _ _ =  Nothing
+      level ((Some xs):rest) Nothing acc =  level rest (Some (list len xs)) [xs]
+      level ((Some xs):rest) (Some k) acc =
+        | (list len xs) == k => level rest (Some k) ([xs] :: acc)
+        | otherwise => Nothing
+
+fn :: flat [[Int]] => [Int]
+      flat xss =  xss fold (acc xs => acc :: xs) []
+
+fn :: shown (Maybe (Int, [Int])) => String
+      shown (Some (k, xs)) =  "{k} {list len xs}"
+      shown Nothing =  "none"
+
+fn :: upto Int [Int] => [Int]
+      upto n acc =
+        | n <= 0 => acc
+        | otherwise => upto (n - 1) ([n - 1] :: acc)
+
+fn :: main => ()
+      main =
+        cells = (upto 1000 []) map (i => Some [i, i + 1])
+        echo (shown (level cells Nothing []))
+        echo (shown (level (cells :: [Some [1]]) Nothing []))

@@ -1,0 +1,534 @@
+-- ============================================================
+-- src/main/ridgun/lib/back/out/wasm.ridgun
+-- Stage 11 for wasm32 (FR-COMP-026, 07): the module of the program is the module of the runtime with
+-- the program put into it. Nothing of the runtime is numbered again: the functions of the program
+-- come after the runtime's, their types after its types, their places in the table after its
+-- places, their data where its heap started; the heap then starts after them. The runtime reads two
+-- words the compiler writes (pal/wasm32.ll): where the heap starts, and the place in the table of
+-- the start of the program. What the module of the runtime does not offer is said, never guessed.
+-- @implements FR-COMP-026, FR-COMP-047
+-- ============================================================
+
+module :: wasm
+
+import common.map
+import common.compose
+import back.lir.lir
+import back.gen.symbols
+import back.gen.wasm32
+import back.runtime.entries
+import back.out.object
+
+-- A section of a module: its id, the number every section starts with (the count of a vector, the
+-- length of the name of a custom section, the index of the start, the count of the data), and the
+-- bytes after that number.
+type WasmSection = wsec_id: Int, wsec_count: Int, wsec_items: [Int]
+
+-- What the writer gives: the bytes of the module, or every fault that stops it.
+type WasmModule = WasmBytes [Int] | WasmFaults [String]
+
+-- ── Reading ──
+-- Every read is of bytes that are there: a read that runs past the end of its section, a number
+-- longer than its kind allows, or a description of a kind this writer does not know gives nothing,
+-- and the module of the runtime is refused with the part that could not be read.
+
+-- A number read: its value and the place after it.
+type Leb = leb_value: Int, leb_end: Int
+
+-- A name read: its text and the place after it.
+type NameAt = na_text: String, na_end: Int
+
+-- The byte at a place, when the bytes reach it.
+fn :: byte at [Int] Int => Maybe Int
+      byte at bs pos =  (list drop bs pos) ->
+        | b:_ => Some b
+        | [] => Nothing
+
+-- An unsigned LEB128 number of 32 bits at a place: at most five bytes.
+fn :: read uleb [Int] Int => Maybe Leb
+      read uleb bs pos =  uleb from bs pos 0 0
+
+fn :: uleb from [Int] Int Int Int => Maybe Leb
+      uleb from bs pos shift acc =  (byte at bs pos) ->
+        | Some _ and shift > 28 => Nothing
+        | Some b and (b and 128) == 0 => Some (Leb (acc or ((b and 127) shl shift)) (pos + 1))
+        | Some b => uleb from bs (pos + 1) (shift + 7) (acc or ((b and 127) shl shift))
+        | Nothing => Nothing
+
+-- A signed LEB128 number of 32 bits at a place: at most five bytes.
+fn :: read sleb [Int] Int => Maybe Leb
+      read sleb bs pos =  sleb from bs pos 0 0
+
+fn :: sleb from [Int] Int Int Int => Maybe Leb
+      sleb from bs pos shift acc =  (byte at bs pos) ->
+        | Some _ and shift > 28 => Nothing
+        | Some b and (b and 128) != 0 => sleb from bs (pos + 1) (shift + 7) (acc or ((b and 127) shl shift))
+        | Some b and (b and 64) != 0 => Some (Leb ((acc or ((b and 127) shl shift)) - (1 shl (shift + 7))) (pos + 1))
+        | Some b => Some (Leb (acc or ((b and 127) shl shift)) (pos + 1))
+        | Nothing => Nothing
+
+-- The place after a LEB128 number of at most `left` bytes whose value is not needed.
+fn :: leb skipped [Int] Int Int => Maybe Int
+      leb skipped bs pos left =  (byte at bs pos) ->
+        | Some _ and left == 0 => Nothing
+        | Some b and (b and 128) != 0 => leb skipped bs (pos + 1) (left - 1)
+        | Some _ => Some (pos + 1)
+        | Nothing => Nothing
+
+-- The place after a number, when it was read.
+fn :: end of leb (Maybe Leb) => Maybe Int
+      end of leb ml =  ml ->
+        | Some l => Some (leb_end l)
+        | Nothing => Nothing
+
+-- The place after the `end` of a constant expression, when the byte at a place is `end`.
+fn :: ended at [Int] Int => Maybe Int
+      ended at bs pos =  (byte at bs pos) ->
+        | Some op and op == 0x0B => Some (pos + 1)
+        | Some _ => Nothing
+        | Nothing => Nothing
+
+fn :: ended after [Int] (Maybe Int) => Maybe Int
+      ended after bs mp =  mp ->
+        | Some p => ended at bs p
+        | Nothing => Nothing
+
+-- A place, when the bytes reach up to it.
+fn :: end inside [Int] Int => Maybe Int
+      end inside bs pos =
+        | pos <= list len bs => Some pos
+        | otherwise => Nothing
+
+-- The sections of a module, or why they cannot be read: a module whose first bytes are not those
+-- of WebAssembly 1, that ends before the bytes a section names, or whose section does not start
+-- with its number, is said; every later read is inside the bytes of one section.
+type SectionsRead = SectionsGot [WasmSection] | SectionsFault String
+
+fn :: module sections [Int] => SectionsRead
+      module sections bs =
+        | list len bs < 8 => SectionsFault "the runtime of wasm32 is shorter than the head of a module"
+        | (little at bs 0 4) != 0x6d736100 or (little at bs 4 4) != 1 => SectionsFault "the runtime of wasm32 is not a module of WebAssembly 1"
+        | otherwise => sections read from bs 8 []
+
+fn :: sections read from [Int] Int [WasmSection] => SectionsRead
+      sections read from bs pos acc =  (byte at bs pos, read uleb bs (pos + 1)) ->
+        | (Nothing, _) => SectionsGot acc
+        | (Some kind, Some size) => section sized bs pos kind size acc
+        | (Some _, Nothing) => SectionsFault "the runtime of wasm32 ends inside the size of its section at byte {pos}"
+
+fn :: section sized [Int] Int Int Leb [WasmSection] => SectionsRead
+      section sized bs pos kind size acc =
+        stop = (leb_end size) + (leb_value size)
+        | stop > list len bs => SectionsFault "the runtime of wasm32 ends before the bytes of its section at byte {pos}"
+        | otherwise => section headed bs stop kind (list take (list drop bs (leb_end size)) (leb_value size)) acc
+
+fn :: section headed [Int] Int Int [Int] [WasmSection] => SectionsRead
+      section headed bs stop kind body acc =  (read uleb body 0) ->
+        | Some head => sections read from bs stop (acc :: [WasmSection kind (leb_value head) (list drop body (leb_end head))])
+        | Nothing => SectionsFault "the runtime of wasm32 has a section {kind} that does not start with its number"
+
+fn :: section of id [WasmSection] Int => Maybe WasmSection
+      section of id ss want =  (ss filter (s => (wsec_id s) == want)) ->
+        | s:_ => Some s
+        | [] => Nothing
+
+-- The count of a section that is a vector, and its items as bytes; a module without the section
+-- has none of its items.
+fn :: vector count (Maybe WasmSection) => Int
+      vector count ms =  ms ->
+        | Some s => wsec_count s
+        | Nothing => 0
+
+fn :: vector items (Maybe WasmSection) => [Int]
+      vector items ms =  ms ->
+        | Some s => wsec_items s
+        | Nothing => []
+
+-- A name: its length, then its bytes.
+fn :: read name [Int] Int => Maybe NameAt
+      read name bs pos =  (read uleb bs pos) ->
+        | Some n and (leb_end n) + (leb_value n) <= list len bs => Some (NameAt (str join ((list take (list drop bs (leb_end n)) (leb_value n)) map (c => char from code c)) "") ((leb_end n) + (leb_value n)))
+        | Some _ => Nothing
+        | Nothing => Nothing
+
+-- Limits: their flag, the least, the most when bit 0 of the flag is set, and the place after them.
+type Limits = lm_flag: Int, lm_least: Int, lm_most: Maybe Int, lm_end: Int
+
+fn :: limits at [Int] Int => Maybe Limits
+      limits at bs pos =  (byte at bs pos, read uleb bs (pos + 1)) ->
+        | (Some flag, Some least) and (flag and 1) != 0 => limits topped flag (leb_value least) (read uleb bs (leb_end least))
+        | (Some flag, Some least) => Some (Limits flag (leb_value least) Nothing (leb_end least))
+        | (Some _, Nothing) => Nothing
+        | (Nothing, _) => Nothing
+
+fn :: limits topped Int Int (Maybe Leb) => Maybe Limits
+      limits topped flag least mm =  mm ->
+        | Some most => Some (Limits flag least (Some (leb_value most)) (leb_end most))
+        | Nothing => Nothing
+
+fn :: limits ended (Maybe Limits) => Maybe Int
+      limits ended ml =  ml ->
+        | Some l => Some (lm_end l)
+        | Nothing => Nothing
+
+-- The bytes of limits.
+fn :: limits bytes Limits => [Int]
+      limits bytes l =  (lm_most l) ->
+        | Some most => [lm_flag l] :: (uleb (lm_least l)) :: (uleb most)
+        | Nothing => [lm_flag l] :: (uleb (lm_least l))
+
+-- How many imports of a kind (0 function, 1 table, 2 memory, 3 global) a module has: these come
+-- first in the indexes of that kind.
+fn :: imported of [Int] Int Int Int Int => Maybe Int
+      imported of bs pos left want acc =
+        | left == 0 => Some acc
+        | otherwise => (import read bs pos) ->
+          | Some (kind, next) => imported of bs next (left - 1) want (acc + (same kind kind want))
+          | Nothing => Nothing
+
+fn :: same kind Int Int => Int
+      same kind kind want =
+        | kind == want => 1
+        | otherwise => 0
+
+-- An import: the name of its module, its own name, its kind, its description; its kind and the
+-- place after it.
+fn :: import read [Int] Int => Maybe (Int, Int)
+      import read bs pos =  (read name bs pos) ->
+        | Some m => field read bs (read name bs (na_end m))
+        | Nothing => Nothing
+
+fn :: field read [Int] (Maybe NameAt) => Maybe (Int, Int)
+      field read bs mf =  mf ->
+        | Some f => kind read bs (na_end f) (byte at bs (na_end f))
+        | Nothing => Nothing
+
+fn :: kind read [Int] Int (Maybe Int) => Maybe (Int, Int)
+      kind read bs start mk =  mk ->
+        | Some kind => paired with kind (import end bs (start + 1) kind)
+        | Nothing => Nothing
+
+fn :: paired with Int (Maybe Int) => Maybe (Int, Int)
+      paired with k mp =  mp ->
+        | Some p => Some (k, p)
+        | Nothing => Nothing
+
+-- The place after the description of an import: a function (its type), a table (its kind and
+-- limits), a memory (limits), a global (its type and whether it changes), a tag (a flag and type).
+fn :: import end [Int] Int Int => Maybe Int
+      import end bs pos kind =
+        | kind == 0 => end of leb (read uleb bs pos)
+        | kind == 1 => limits ended (limits at bs (pos + 1))
+        | kind == 2 => limits ended (limits at bs pos)
+        | kind == 3 => end inside bs (pos + 2)
+        | kind == 4 => end of leb (read uleb bs (pos + 1))
+        | otherwise => Nothing
+
+-- The exports: each name, with its kind and its index.
+type Export = ex_kind: Int, ex_index: Int
+
+fn :: exports of [Int] Int Int (KeyMap String Export) => Maybe (KeyMap String Export)
+      exports of bs pos left acc =
+        | left == 0 => Some acc
+        | otherwise => (read name bs pos) ->
+          | Some nm => export read bs nm (byte at bs (na_end nm)) (read uleb bs ((na_end nm) + 1)) left acc
+          | Nothing => Nothing
+
+fn :: export read [Int] NameAt (Maybe Int) (Maybe Leb) Int (KeyMap String Export) => Maybe (KeyMap String Export)
+      export read bs nm mk mi left acc =  (mk, mi) ->
+        | (Some kind, Some idx) => exports of bs (leb_end idx) (left - 1) (text map put acc (na_text nm) (Export kind (leb_value idx)))
+        | (Some _, Nothing) => Nothing
+        | (Nothing, _) => Nothing
+
+-- The value of each global the module defines whose start is `i32.const` and `end`, by its index
+-- after the imported globals; every other global is passed over by its constant expression.
+fn :: globals of [Int] Int Int Int (KeyMap Int Int) => Maybe (KeyMap Int Int)
+      globals of bs pos left k acc =
+        | left == 0 => Some acc
+        | otherwise => (byte at bs (pos + 2)) ->
+          | Some op and op == 0x41 => global read bs (read sleb bs (pos + 3)) left k acc
+          | Some op => global passed bs (const end bs (pos + 2) op) left k acc
+          | Nothing => Nothing
+
+fn :: global read [Int] (Maybe Leb) Int Int (KeyMap Int Int) => Maybe (KeyMap Int Int)
+      global read bs mv left k acc =  mv ->
+        | Some v => global passed bs (ended at bs (leb_end v)) left k (key map put acc k (leb_value v))
+        | Nothing => Nothing
+
+fn :: global passed [Int] (Maybe Int) Int Int (KeyMap Int Int) => Maybe (KeyMap Int Int)
+      global passed bs mp left k acc =  mp ->
+        | Some p => globals of bs p (left - 1) (k + 1) acc
+        | Nothing => Nothing
+
+-- The place after a constant expression of one instruction and `end`: `f32.const`, `f64.const`,
+-- `ref.null`, and `i64.const`, `global.get`, `ref.func` with their number. Any other is not read.
+fn :: const end [Int] Int Int => Maybe Int
+      const end bs pos op =
+        | op == 0x43 => ended at bs (pos + 5)
+        | op == 0x44 => ended at bs (pos + 9)
+        | op == 0xD0 => ended at bs (pos + 2)
+        | op == 0x42 or op == 0x23 or op == 0xD2 => ended after bs (leb skipped bs (pos + 1) 10)
+        | otherwise => Nothing
+
+-- ── What the runtime offers ──
+
+-- What the module of the runtime offers: how many types and functions it has, the kind and the
+-- limits of its table (its least is the places it has), the limits of its memory, its exports, and
+-- the value of each global that starts as `i32.const`.
+type WasmRuntime = wr_types: Int, wr_fns: Int, wr_table_kind: Int, wr_table: Limits, wr_memory: Limits, wr_exports: KeyMap String Export, wr_globals: KeyMap Int Int
+
+-- What the module of the runtime offers, or why it cannot take a program: it must define one table
+-- of functions and one memory, and every part read must be there.
+type RuntimeRead = RuntimeGot WasmRuntime | RuntimeFault String
+
+fn :: runtime of [WasmSection] => RuntimeRead
+      runtime of ss =
+        ib = vector items (section of id ss 2)
+        n = vector count (section of id ss 2)
+        table = vector items (section of id ss 4)
+        | vector count (section of id ss 4) != 1 => RuntimeFault "the runtime of wasm32 does not define one table of functions"
+        | vector count (section of id ss 5) != 1 => RuntimeFault "the runtime of wasm32 does not define one memory"
+        | otherwise => runtime limited ss (imported of ib 0 n 0 0) (imported of ib 0 n 3 0) (byte at table 0) (limits at table 1) (limits at (vector items (section of id ss 5)) 0)
+
+fn :: runtime limited [WasmSection] (Maybe Int) (Maybe Int) (Maybe Int) (Maybe Limits) (Maybe Limits) => RuntimeRead
+      runtime limited ss mf mg mk mt mm =  (mf, mg, mk, mt, mm) ->
+        | (Some fns, Some before, Some kind, Some table, Some memory) => runtime listed ss (fns + (vector count (section of id ss 3))) kind table memory (exports of (vector items (section of id ss 7)) 0 (vector count (section of id ss 7)) MapEmpty) (globals of (vector items (section of id ss 6)) 0 (vector count (section of id ss 6)) before MapEmpty)
+        | (Nothing, _, _, _, _) => runtime short "imports"
+        | (_, Nothing, _, _, _) => runtime short "imports"
+        | (_, _, Nothing, _, _) => runtime short "table"
+        | (_, _, _, Nothing, _) => runtime short "table"
+        | (_, _, _, _, Nothing) => runtime short "memory"
+
+fn :: runtime listed [WasmSection] Int Int Limits Limits (Maybe (KeyMap String Export)) (Maybe (KeyMap Int Int)) => RuntimeRead
+      runtime listed ss fns kind table memory mx mg =  (mx, mg) ->
+        | (Some outs, Some values) => RuntimeGot (WasmRuntime (vector count (section of id ss 1)) fns kind table memory outs values)
+        | (Nothing, _) => runtime short "exports"
+        | (_, Nothing) => runtime short "globals"
+
+fn :: runtime short String => RuntimeRead
+      runtime short part =  RuntimeFault "the runtime of wasm32 cannot be read in its {part}: a description runs past the end of its section, or is of a kind this writer does not read"
+
+-- The value of a global the runtime exports by a name: the address of its datum.
+fn :: exported global WasmRuntime String => Maybe Int
+      exported global wr name =  (text map find (wr_exports wr) name) ->
+        | Some x and (ex_kind x) == 3 => key map find (wr_globals wr) (ex_index x)
+        | Some _ => Nothing
+        | Nothing => Nothing
+
+-- ── The module of the program ──
+
+-- The data of the program from an address: each entry at a multiple of 8, by its symbol.
+fn :: data places [LinkData] Int => KeyMap String Int
+      data places ds from =  data place step ds from MapEmpty
+
+fn :: data place step [LinkData] Int (KeyMap String Int) => KeyMap String Int
+      data place step [] _ acc =  acc
+      data place step (d:rest) at acc =
+        here = aligned up at 8
+        data place step rest (here + (data size d)) (text map put acc (ld_name d) here)
+
+fn :: data size LinkData => Int
+      data size d =  8 * (list len (ld_words d)) + (str len (ld_bytes d))
+
+-- The bytes of the data from an address, each word given its value.
+fn :: data bytes [LinkData] Int WasmNames [[Int]] => [Int]
+      data bytes [] _ _ acc =  list concat acc
+      data bytes (d:rest) pos wn acc =
+        here = aligned up pos 8
+        gap = (int range pos here []) map (_ => 0)
+        words = (ld_words d) fold (inner w => inner :: (little bytes (word value wn w) 8)) []
+        chars = (int range 0 (str len (ld_bytes d)) []) map (i => str char at (ld_bytes d) i)
+        data bytes rest (here + (data size d)) wn (acc :: [gap, words, chars])
+
+fn :: word value WasmNames LinkWord => Int
+      word value wn w =  w ->
+        | WordIs n => n
+        | WordAt s off => (text map get (wn_table wn) s (text map get (wn_data wn) s 0)) + off
+
+-- Every symbol a word of the data names that the module does not have.
+fn :: data missing WasmNames [LinkData] => [String]
+      data missing wn ds =  ds fold (acc d => acc :: ((ld_words d) fold (inner w => inner :: (word missing wn w)) [])) []
+
+fn :: word missing WasmNames LinkWord => [String]
+      word missing wn w =  w ->
+        | WordIs _ => []
+        | WordAt s _ and not (text map has (wn_table wn) s) and not (text map has (wn_data wn) s) => ["the data names " + s + ", which the module does not have"]
+        | WordAt _ _ => []
+
+-- The type of a function of n words: n i64, one i64.
+fn :: fn type Int => [Int]
+      fn type n =  [0x60] :: (uleb n) :: ((int range 0 n []) map (_ => 0x7E)) :: [1, 0x7E]
+
+-- An active segment of data at an address.
+fn :: data segment Int [Int] => [Int]
+      data segment at bs =  [0, 0x41] :: (sleb at) :: [0x0B] :: (uleb (list len bs)) :: bs
+
+fn :: export entry String Int => [Int]
+      export entry name k =  (uleb (str len name)) :: ((int range 0 (str len name) []) map (i => str char at name i)) :: [0] :: (uleb k)
+
+-- The module of the program: the runtime, its functions, the start, the data, and the two words.
+fn :: module of program [Int] Entries Words LinkName => WasmModule
+      module of program rt t ws m =  (module sections rt) ->
+        | SectionsGot ss => module read ss (runtime of ss) t ws m
+        | SectionsFault fault => WasmFaults [fault]
+
+fn :: module read [WasmSection] RuntimeRead Entries Words LinkName => WasmModule
+      module read ss got t ws m =  got ->
+        | RuntimeGot wr => module made ss wr t ws m
+        | RuntimeFault fault => WasmFaults [fault]
+
+fn :: module made [WasmSection] WasmRuntime Entries Words LinkName => WasmModule
+      module made ss wr t ws m =  (exported global wr "__heap_base", exported global wr "rg_wasm_heap_from", exported global wr "rg_wasm_main_code") ->
+        | (Some heap, Some from, Some code) => module laid ss wr t ws m heap from code
+        | (Nothing, _, _) => unexported
+        | (_, Nothing, _) => unexported
+        | (_, _, Nothing) => unexported
+
+fn :: unexported => WasmModule
+      unexported =  WasmFaults ["the runtime of wasm32 does not export __heap_base, rg_wasm_heap_from and rg_wasm_main_code"]
+
+fn :: module laid [WasmSection] WasmRuntime Entries Words LinkName Int Int Int => WasmModule
+      module laid ss wr t ws m heap from code =
+        fs = words_fns ws
+        n = (list len fs) + 1
+        syms = (fs map (f => symbol of link (lfn_name f))) :: ["rg_program_main"]
+        own = (with places syms) fold (acc ks => text map put acc (place item ks) ((wr_fns wr) + (place index ks))) MapEmpty
+        lowest = lm_least (wr_table wr)
+        offered = (key map pairs (wr_exports wr)) fold (acc ne => runtime fn added acc ne) own
+        slots = (with places syms) fold (acc ks => text map put acc (place item ks) (lowest + (place index ks))) MapEmpty
+        pooled = pool data ws
+        base = aligned up heap 16
+        addrs = data places pooled base
+        most = fs fold (acc f => widest arity acc f) 0
+        types = (int range 0 (most + 1) []) fold (acc a => key map put acc a ((wr_types wr) + a)) MapEmpty
+        wn = WasmNames offered slots addrs types
+        made = (fs map (f => function code wn t f)) :: [start function wn m]
+        held = data bytes pooled base wn []
+        top = aligned up (base + (list len held)) 16
+        room = pages for top (lm_least (wr_memory wr))
+        faults = (made fold (acc w => acc :: (fn fault w)) []) :: (data missing wn pooled) :: (table fault wr n) :: (memory fault wr room)
+        | list len faults > 0 => WasmFaults faults
+        | otherwise => WasmBytes (bytes of module ss wr (Additions most made (fs map (f => lfn_params f)) n lowest ((wr_fns wr) + n - 1) [data segment base held, data segment from (little bytes top 8), data segment code (little bytes (lowest + n - 1) 8)] room))
+
+fn :: runtime fn added (KeyMap String Int) (String, Export) => KeyMap String Int
+      runtime fn added acc (name, x) =
+        | (ex_kind x) == 0 and not (text map has acc name) => text map put acc name (ex_index x)
+        | otherwise => acc
+
+-- The most words a function takes or a call through a function value gives.
+fn :: widest arity Int LFn => Int
+      widest arity acc f =  (l sites (lfn_body f) (s => ptr call words s)) fold (inner k => wider of inner k) (wider of acc (lfn_params f))
+
+fn :: ptr call words LStmt => [Int]
+      ptr call words s =  s ->
+        | CallPtr _ xs _ => [list len xs]
+        | Set _ _ => []
+        | Store _ _ => []
+        | StoreElem _ _ _ => []
+        | CallRt _ _ _ => []
+        | CallFn _ _ _ => []
+        | Block _ _ => []
+        | Repeat _ _ => []
+        | If _ _ _ => []
+        | Leave _ => []
+        | Again _ => []
+        | Return _ => []
+        | TailTo _ _ => []
+        | TailPtr _ _ => []
+        | Trap _ => []
+        | Fault _ => []
+
+fn :: wider of Int Int => Int
+      wider of a b =
+        | a >= b => a
+        | otherwise => b
+
+fn :: fn fault WasmFn => [String]
+      fn fault w =  w ->
+        | WasmFault s => [s]
+        | WasmFn _ _ => []
+
+fn :: table fault WasmRuntime Int => [String]
+      table fault wr n =  (lm_most (wr_table wr)) ->
+        | Some most and (lm_least (wr_table wr)) + n > most => ["the table of the runtime of wasm32 holds at most {most} functions; the program needs {(lm_least (wr_table wr)) + n}"]
+        | Some _ => []
+        | Nothing => []
+
+fn :: memory fault WasmRuntime Int => [String]
+      memory fault wr pages =  (lm_most (wr_memory wr)) ->
+        | Some most and pages > most => ["the memory of the runtime of wasm32 grows to at most {most} pages; the data of the program needs {pages}"]
+        | Some _ => []
+        | Nothing => []
+
+-- The pages of 64 KiB the memory starts with: enough for the data of the program.
+fn :: pages for Int Int => Int
+      pages for top least =  wider of least ((top + 65535) / 65536)
+
+-- What the program adds: the widest arity of its types, its functions, the words of each, how many
+-- it has, the first place of its table, the index of its start, its segments of data, the pages.
+type Additions = ad_arity: Int, ad_fns: [WasmFn], ad_params: [Int], ad_count: Int, ad_slot: Int, ad_start: Int, ad_data: [[Int]], ad_pages: Int
+
+-- ── Writing ──
+
+-- The sections of the runtime in their order, each with what the program adds. A section the
+-- program adds to and the runtime has none of is made empty first, at its place in the order.
+fn :: bytes of module [WasmSection] WasmRuntime Additions => [Int]
+      bytes of module ss wr ad =
+        full = [1, 3, 7, 9, 10, 11] fold (acc want => section ensured acc want) ss
+        [0x00, 0x61, 0x73, 0x6D, 1, 0, 0, 0] :: (list concat ((full fold (acc s => acc :: (section added wr ad s)) []) map (s => section encoded s)))
+
+fn :: section encoded WasmSection => [Int]
+      section encoded s =
+        body = (uleb (wsec_count s)) :: (wsec_items s)
+        [wsec_id s] :: (uleb (list len body)) :: body
+
+-- The order of the sections: type, import, function, table, memory, global, export, start,
+-- element, data count, code, data; a section of names (0) stays where it is.
+fn :: section rank Int => Int
+      section rank want =
+        | want == 12 => 19
+        | want == 10 => 20
+        | want == 11 => 22
+        | otherwise => 2 * want
+
+fn :: section ensured [WasmSection] Int => [WasmSection]
+      section ensured ss want =
+        | list any ss (s => (wsec_id s) == want) => ss
+        | otherwise => section put ss (WasmSection want 0 []) []
+
+fn :: section put [WasmSection] WasmSection [WasmSection] => [WasmSection]
+      section put [] e acc =  acc :: [e]
+      section put (s:rest) e acc =
+        | (wsec_id s) != 0 and (section rank (wsec_id s)) > (section rank (wsec_id e)) => acc :: [e, s] :: rest
+        | otherwise => section put rest e (acc :: [s])
+
+-- The places in the table of the functions of the program, after the runtime's.
+fn :: element segment Additions => [Int]
+      element segment ad =  [0, 0x41] :: (sleb (ad_slot ad)) :: [0x0B] :: (uleb (ad_count ad)) :: (list concat ((int range 0 (ad_count ad) []) map (k => uleb ((ad_start ad) - (ad_count ad) + 1 + k))))
+
+-- A vector of the runtime with items added after its own.
+fn :: vector added WasmSection Int [[Int]] => WasmSection
+      vector added s extra items =  WasmSection (wsec_id s) ((wsec_count s) + extra) ((wsec_items s) :: (list concat items))
+
+fn :: section added WasmRuntime Additions WasmSection => [WasmSection]
+      section added wr ad s =
+        sid = wsec_id s
+        | sid == 1 => [vector added s ((ad_arity ad) + 1) ((int range 0 ((ad_arity ad) + 1) []) map (a => fn type a))]
+        | sid == 3 => [vector added s (ad_count ad) (((ad_params ad) :: [0]) map (p => uleb ((wr_types wr) + p)))]
+        | sid == 4 => [WasmSection 4 1 ([wr_table_kind wr] :: (limits bytes (limits least (wr_table wr) ((lm_least (wr_table wr)) + (ad_count ad)))))]
+        | sid == 5 => [WasmSection 5 1 (limits bytes (limits least (wr_memory wr) (ad_pages ad)))]
+        | sid == 7 => [vector added s 1 [export entry "ridgun_main" (ad_start ad)]]
+        | sid == 9 => [vector added s 1 [element segment ad]]
+        | sid == 12 => [WasmSection 12 ((wsec_count s) + (list len (ad_data ad))) []]
+        | sid == 10 => [vector added s (ad_count ad) ((ad_fns ad) map (w => code entry w))]
+        | sid == 11 => [vector added s (list len (ad_data ad)) (ad_data ad)]
+        | otherwise => [s]
+
+fn :: code entry WasmFn => [Int]
+      code entry w =  w ->
+        | WasmFn _ body => (uleb (list len body)) :: body
+        | WasmFault _ => []
+
+-- Limits with their least set: the pages or places a program needs, never fewer than the runtime's.
+fn :: limits least Limits Int => Limits
+      limits least l want =  Limits (lm_flag l) (wider of (lm_least l) want) (lm_most l) (lm_end l)

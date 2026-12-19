@@ -12,10 +12,10 @@ import common.map
 
 -- A set of names is the map of each of its names to True.
 fn :: name set has (KeyMap String Bool) String => Bool
-      name set has s n =  key map has s n
+      name set has s n =  text map has s n
 
 fn :: name set add (KeyMap String Bool) String => KeyMap String Bool
-      name set add s n =  key map put first s n True
+      name set add s n =  text map put first s n True
 
 -- Each name of a list put into a set.
 fn :: name set of [String] (KeyMap String Bool) => KeyMap String Bool
@@ -45,15 +45,12 @@ fn :: name set meets (KeyMap String Bool) (KeyMap String Bool) => Bool
 -- the one a walk of the list finds.
 fn :: name places [String] Int (KeyMap String Int) => KeyMap String Int
       name places [] _ acc =  acc
-      name places (n:ns) i acc =  name places ns (i + 1) (key map put first acc n i)
+      name places (n:ns) i acc =  name places ns (i + 1) (text map put first acc n i)
 
 -- A set of names with the number of its names: two sets meet by a walk of the smaller, each of its
 -- names asked of the other, and the counts say which is smaller at once. The set is the map of
 -- names to True as above, not a second tree.
 type RNameSet = NameSet Int (KeyMap String Bool)
-
-fn :: name count empty => RNameSet
-      name count empty =  NameSet 0 MapEmpty
 
 fn :: name count add RNameSet String => RNameSet
       name count add (NameSet n s) x =
@@ -81,22 +78,6 @@ fn :: name set members in (KeyMap String Bool) (KeyMap String Bool) [String] => 
 -- said or walked in that order, the set for the question whether a name is there.
 type RNameSeq = NameSeq [String] (KeyMap String Bool)
 
-fn :: name seq empty => RNameSeq
-      name seq empty =  NameSeq [] MapEmpty
-
--- A list as it is, with the set of its names: what a walk adds to it is checked against both.
-fn :: name seq of [String] => RNameSeq
-      name seq of xs =  NameSeq xs (name set of xs MapEmpty)
-
-fn :: name seq list RNameSeq => [String]
-      name seq list (NameSeq xs _) =  xs
-
-fn :: name seq set RNameSeq => KeyMap String Bool
-      name seq set (NameSeq _ set) =  set
-
-fn :: name seq has RNameSeq String => Bool
-      name seq has (NameSeq _ set) n =  name set has set n
-
 -- The name goes at the end, when the set does not have it yet.
 fn :: name seq add RNameSeq String => RNameSeq
       name seq add (NameSeq xs set) n =
@@ -112,85 +93,31 @@ fn :: name seq add list RNameSeq [String] => RNameSeq
 -- parts and write the key of a module; every phase uses them, so they are here and not in the phase
 -- that wrote them first (the parser, the module pass, the loader of modules).
 
-fn :: last dot idx String Int Int Int => Int
-      last dot idx s pos len last_d =
-        | pos >= len => last_d
-        | (str char at s pos) == 46 => last dot idx s (pos + 1) len pos
-        | otherwise => last dot idx s (pos + 1) len last_d
+-- The place of the last character of code c in s, if there is one.
+fn :: last place of Int String => Maybe Int
+      last place of c s =  place from end c s ((str len s) - 1)
 
-fn :: first dot idx String Int Int => Int
-      first dot idx s pos len =
-        | pos >= len => 0 - 1
-        | (str char at s pos) == 46 => pos
-        | otherwise => first dot idx s (pos + 1) len
+fn :: place from end Int String Int => Maybe Int
+      place from end c s i =
+        | i < 0 => Nothing
+        | (str char at s i) == c => Some i
+        | otherwise => place from end c s (i - 1)
 
-fn :: ident base start String => Int
-      ident base start s =
-        d = last dot idx s 0 (str len s) (0 - 1)
-        d + 1
+-- The place of the first character of code c in s, if there is one.
+fn :: first place of Int String => Maybe Int
+      first place of c s =  place from start c s 0
 
-fn :: is upper ident String => Bool
-      is upper ident s      =
-        c = str char at s (ident base start s)
-        c >= 65 and c <= 90
+fn :: place from start Int String Int => Maybe Int
+      place from start c s i =
+        | i >= str len s => Nothing
+        | (str char at s i) == c => Some i
+        | otherwise => place from start c s (i + 1)
 
-fn :: is lower ident String => Bool
-      is lower ident s      =
-        c = str char at s (ident base start s)
-        (c >= 97 and c <= 122) or c == 95 or (str starts with s "||")
-
-fn :: ident base slice String Int => String
-      ident base slice s d =
-        | d < 0 => s
-        | otherwise => str slice s (d + 1) (str len s)
-
-fn :: ident base name String => String
-      ident base name s =
-        d = last dot idx s 0 (str len s) (0 - 1)
-        ident base slice s d
-
-fn :: ident mod prefix slice String Int => String
-      ident mod prefix slice s d =
-        | d <= 0 => ""
-        | otherwise => str slice s 0 d
-
-fn :: ident first prefix String => String
-      ident first prefix s =
-        d = first dot idx s 0 (str len s)
-        ident mod prefix slice s d
-
-fn :: ident after first dot String => String
-      ident after first dot s =
-        d = first dot idx s 0 (str len s)
-        ident base slice s d
-
+-- The text before the last dot of a name: its module; "" when it has no dot.
 fn :: ident mod prefix String => String
-      ident mod prefix s =
-        d = last dot idx s 0 (str len s) (0 - 1)
-        ident mod prefix slice s d
-
--- The name of the function a program starts at.
-fn :: entry fn name => String
-      entry fn name =  "main"
-
--- A name no source can write, for what the tree of the old reader names and no source spells: the
--- reserved head, the kind of the thing, its number.
-fn :: unnamed String Int => String
-      unnamed what k =  (unnamed head what) + (int to str k)
-
-fn :: unnamed head String => String
-      unnamed head what =  "__rg_" + what + "_"
-
--- The name of the function made of the k-th lambda, or match of values, of a program.
-fn :: lifted fn name Int => String
-      lifted fn name k =  unnamed "lambda" k
-
-fn :: is lifted fn name String => Bool
-      is lifted fn name n =  str starts with n (unnamed head "lambda")
-
-fn :: mod key of String => String
-      mod key of "" = "__app__"
-      mod key of m  = m
+      ident mod prefix s =  (last place of 46 s) ->
+        | Some d => str slice s 0 d
+        | Nothing => ""
 
 -- A name the program writes, as the reader of the build keys it: a `_` written in a word is `__U__`
 -- (`encode literal underscores`), the space between two words is `_` (`fuse loop` is `fuse_loop`,
@@ -205,10 +132,6 @@ fn :: key of written from String Int Int String => String
         | (str char at s pos) == 95 => key of written from s (pos + 1) (pos + 1) (acc + (str slice s run pos) + "__U__")
         | (str char at s pos) == 32 => key of written from s (pos + 1) (pos + 1) (acc + (str slice s run pos) + "_")
         | otherwise => key of written from s (pos + 1) run acc
-
--- A key of the reader of the build as the program writes the name: `key of written` turned back.
-fn :: written name of String => String
-      written name of key =  written name from key 0 ""
 
 fn :: written name from String Int String => String
       written name from name i acc =
@@ -232,18 +155,11 @@ fn :: encode literal underscores loop String Int Int Int String => String
         | otherwise => encode literal underscores loop s (pos + 1) len run acc
 
 fn :: str map get (KeyMap String String) String => String
-      str map get t s =  key map get t s ""
+      str map get t s =  text map get t s ""
 
 -- `put` keeps the value a name already has; `set` gives it the new one.
 fn :: str map put (KeyMap String String) String String => KeyMap String String
-      str map put t k v =  key map put first t k v
-
--- A name as the program writes it starts with a letter; the forms the parser makes start with `__` or `:`.
-fn :: is written name String => Bool
-      is written name w =  (str len w) > 0 and (is letter code (str char at w 0))
-
-fn :: is letter code Int => Bool
-      is letter code c =  (c >= 97 and c <= 122) or (c >= 65 and c <= 90)
+      str map put t k v =  text map put first t k v
 
 -- A text with each character of code `c` written as `by` (`import a.b` is `a/b`; a submodule
 -- `pub/internals` is shown `pub internals`).

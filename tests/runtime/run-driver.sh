@@ -10,13 +10,11 @@
 #               1.1.68.52 the LLVM build had the name of its file of IR, with the number of the
 #               process, in the program: FINDINGS E75);
 #   errors:     an unknown target and a program without `main` stop the build with their message;
-#   context:    RIDGUN_KEEP_IR keeps the IR as one file; RIDGUN_RUNTIME=old builds on the old blob;
-#               a library bundle (`build --lib`) is written by the driver;
+#   context:    RIDGUN_KEEP_IR keeps the IR as one file; a library bundle (`build --lib`) is written by the driver;
 #   speed:      the second build of a program that did not change is a copy from the cache: under
-#               half the time of the first; the IR the LLVM back end writes for a program of n
-#               functions of one name (`ir` mode of the unit checks) grows by the same text for each
-#               n more, and its instructions grow as n (tests/runtime/growth.sh: at n, 2n and 4n);
-#   memory:     the build of the unit checks stays under 1.25 GB of peak resident memory (857 MB on 2026-12-13: it imports the LLVM back end);
+#               half the time of the first; the IR the LLVM writer gives for a program of n
+#               functions (`ir` mode of the unit checks) grows by the same text for each n more, and its instructions grow as n (tests/runtime/growth.sh: at n, 2n and 4n);
+#   memory:     the build of the unit checks stays under 1.25 GB of peak resident memory (it imports the LLVM writer);
 #               the peak of the `ir` mode grows as n;
 #   neighbours: a copy from the cache is the same file as the build it copies.
 # Run from the repository root:  sh tests/runtime/run-driver.sh     RIDGUNC=/path/to/ridgunc
@@ -61,8 +59,6 @@ if [ "$rc" -ne 0 ] && grep -q "the program has no \`main\`" nomain.log && [ ! -e
 # ── context ───────────────────────────────────────────────────
 RIDGUN_NO_CACHE=1 RIDGUN_KEEP_IR="$tmp/kept.ll" timeout 300 "$ridgunc" build hello.ridgun -o kept --quiet > kept.log 2>&1
 if grep -q '^define ' kept.ll 2> /dev/null && [ "$(timeout 30 ./kept 2>&1)" = "42" ]; then ok "RIDGUN_KEEP_IR keeps the IR of the build"; else bad "RIDGUN_KEEP_IR: $(head -c 300 kept.log)"; fi
-RIDGUN_NO_CACHE=1 RIDGUN_RUNTIME=old timeout 300 "$ridgunc" build hello.ridgun -o old --quiet --target x86_64-elf > old.log 2>&1
-if [ "$(timeout 30 ./old 2>&1)" = "42" ] && ! cmp -s old h-x86_64-elf; then ok "RIDGUN_RUNTIME=old builds on the old runtime, another file"; else bad "RIDGUN_RUNTIME=old: $(head -c 300 old.log)"; fi
 RIDGUN_NO_CACHE=1 timeout 300 "$ridgunc" build --lib hello.ridgun -o hello.ridgunlib --quiet > lib.log 2>&1
 if [ "$(head -1 hello.ridgunlib 2> /dev/null)" = "-- RIDGUNLIB2" ]; then ok "a library bundle is written"; else bad "build --lib: $(head -c 300 lib.log)"; fi
 
@@ -86,20 +82,19 @@ done
 wait "$pid"
 if [ "$top" -gt 0 ] && [ "$top" -le 1310720 ]; then ok "the build of the unit checks peaks at $top KB (at most 1310720)"; else bad "the build of the unit checks peaks at $top KB (at most 1310720)"; fi
 
-# ── speed, memory: the IR of n functions of one name ──────────
-# Up to 1.1.68.135 the k-th function of a name tried k numbers before a free one: n functions of
-# one name cost n times n (8 000 took 14 s). The text for 2 000 functions more is the same at each
-# step (the numbers of the functions have as many digits from 1 000 to 9 999).
+# ── speed, memory: the IR of n functions ──────────────────────
+# The text for 2 000 functions more is the same at each step (the symbols of the functions have
+# as many digits from 1 000 to 9 999), and the work and the peak grow as n.
 t=$tmp/t-x86_64-elf
 if [ -x "$t" ]; then
   a=$(timeout 120 "$t" ir 2000 2>&1); b=$(timeout 120 "$t" ir 4000 2>&1); c=$(timeout 120 "$t" ir 6000 2>&1)
   case "$a$b$c" in *[!0-9]*|'') bad "the IR of 2 000, 4 000 and 6 000 functions gave '$a', '$b' and '$c'" ;;
-    *) if [ $((b - a)) -eq $((c - b)) ] && [ $((b - a)) -gt 0 ]; then ok "the IR of 2 000, 4 000 and 6 000 functions of one name grows by the same text: $a, $b and $c"; else bad "the IR of 2 000, 4 000 and 6 000 functions: $a, $b and $c"; fi ;;
+    *) if [ $((b - a)) -eq $((c - b)) ] && [ $((b - a)) -gt 0 ]; then ok "the IR of 2 000, 4 000 and 6 000 functions grows by the same text: $a, $b and $c"; else bad "the IR of 2 000, 4 000 and 6 000 functions: $a, $b and $c"; fi ;;
   esac
   . "$repo/tests/runtime/growth.sh"
   each() { exec $under "$t" ir "$1"; }
-  if grows "instructions each" 2000 50000000; then ok "the IR of n functions of one name, instructions: $grown"; else bad "speed of the IR of n functions of one name, in instructions: $grown"; fi
-  if grows "peak_kb each" 4000 4096 4; then ok "the IR of n functions of one name, peak in KB: $grown"; else bad "memory of the IR of n functions of one name, in KB: $grown"; fi
+  if grows "instructions each" 2000 50000000; then ok "the IR of n functions, instructions: $grown"; else bad "speed of the IR of n functions, in instructions: $grown"; fi
+  if grows "peak_kb each" 4000 4096 4; then ok "the IR of n functions, peak in KB: $grown"; else bad "memory of the IR of n functions, in KB: $grown"; fi
 fi
 
 [ "$failed" -eq 0 ] && echo "ok    the driver holds"

@@ -1,0 +1,35 @@
+-- @tests TS-COMP-009
+-- aspect: speed, memory, result
+-- needs-threads
+-- case: 100000 messages sent to an agent with a state while its first step sleeps: each goes into its mailbox and the send returns; the one drain takes them in order after the first step ends, so no thread or job is made for each message and the memory is the mailbox's; ten times the messages of the case of 10 000, in about ten times its time and memory
+-- source: FR-COMP-009 points 2 and 6; FR-COMP-047 (time and memory in the order of the messages)
+-- expect-output:
+--   5000050000
+-- max-ms: 6000
+-- max-rss-mb: 64
+
+fn :: add Int Int => Int Int
+      add total m =
+        | m == 0 => rest total
+        | otherwise => (total + m, total + m)
+
+fn :: rest Int => Int Int
+      rest total =
+        sys sleep ms 100
+        (total, total)
+
+fn :: send from (Agent Int Int Int) Int Int => ()
+      send from ag i n =
+        | i > n => ()
+        | otherwise => go on ag i n
+
+fn :: go on (Agent Int Int Int) Int Int => ()
+      go on ag i n =
+        send i to ag
+        send from ag (i + 1) n
+
+fn :: main => ()
+      main =
+        ag = agent add 0
+        send from ag 0 100000
+        echo (agent state ag)

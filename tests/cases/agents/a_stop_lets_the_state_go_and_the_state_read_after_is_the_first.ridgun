@@ -1,0 +1,27 @@
+-- @tests TS-COMP-009
+-- aspect: result, errors, neighbours
+-- needs-threads
+-- case: a stop ends an agent and lets its state and the messages that wait go at once: `agent alive` turns False, a send after it is dropped and counted, and `agent state` after it gives the state the agent was made with (ASSUMPTIONS A168). Neighbours: the state before the stop holds the two messages sent, and the replies already given still wait for `receive from`
+-- source: FR-COMP-009 point 4 (a stop frees the state and the queues at once) and point 7 (`agent dropped`); ASSUMPTIONS A168
+-- expect-output:
+--   [7, 1, 2]
+--   True
+--   False 1
+--   [7]
+--   1
+
+fn :: keep [Int] Int => [Int] Int
+      keep held i =  (held :: [i], list len held)
+
+fn :: main => ()
+      main =
+        ag = agent keep [7]
+        send 1 to ag
+        send 2 to ag
+        echo (agent state ag)
+        echo (agent alive ag)
+        stop ag
+        send 3 to ag
+        echo (agent alive ag) (agent dropped ag)
+        echo (agent state ag)
+        echo (receive from ag)

@@ -31,8 +31,9 @@ import front.check.unify
 -- (ADR-0039 rule 4); for each kind of quota whose value is made of two constructors, the
 -- constructors of those names (`scope wraps`); the rows of the built-in that lists the elements of
 -- a tensor (`elements listed`);
--- the members of each union, by the union; the types some member holds.
-type Known = kn_signed: Signed, kn_list: Sym, kn_tensor: Sym, kn_bool: Type, kn_string: Type, kn_int: Type, kn_unit: Type, kn_wholes: [Type], kn_reals: [Type], kn_chars: [Type], kn_reads: [(Type, Type)], kn_makers: [Maker], kn_members: KeyMap Int [Int], kn_held: KeyMap Int Bool, kn_follows: KeyMap Int [Bool], kn_wraps: [(ScopeKind, Callee, Callee)], kn_listed: [Sym], kn_picks: [(Sym, Int)]
+-- the members of each union, by the union; the types some member holds; how each map of the
+-- registry maps (`kn_maps`).
+type Known = kn_signed: Signed, kn_list: Sym, kn_tensor: Sym, kn_bool: Type, kn_string: Type, kn_int: Type, kn_unit: Type, kn_wholes: [Type], kn_reals: [Type], kn_chars: [Type], kn_reads: [(Type, Type)], kn_makers: [Maker], kn_members: KeyMap Int [Int], kn_held: KeyMap Int Bool, kn_follows: KeyMap Int [Bool], kn_wraps: [(ScopeKind, Callee, Callee)], kn_listed: [Sym], kn_picks: [(Sym, Int)], kn_maps: KeyMap Int Mapping
 
 -- What the place of a node asks (11 §2): the result of a function, a declared place, nothing.
 type Want = Returned Type | Wanted Type | Free
@@ -78,6 +79,8 @@ fn :: bound pats NExpr => [NPat]
         | NDiscard _ => []
         | NScope _ _ _ => []
         | NWidth _ _ => []
+        | NIndexed _ _ => []
+        | NByType _ _ _ => []
         | NError => []
 
 fn :: numbered pats [NPat] Int [(Int, NPat)] => [(Int, NPat)]
@@ -160,7 +163,8 @@ fn :: candidate at Int Int Int Int Sym Sig => Candidate
             m = Within n k (base + j)
             pk = packed rest rests
             Candidate s (ps map (t => meta replaced t m pk)) rest rests (meta replaced (put vars n k base (sig_result g)) m pk) (inst map (i => inst replaced i m pk)) sets
-          | otherwise => Candidate s ps rest rests (put vars n k base (sig_result g)) inst sets
+          | Some _ => Candidate s ps rest rests (put vars n k base (sig_result g)) inst sets
+          | Nothing => Candidate s ps rest rests (put vars n k base (sig_result g)) inst sets
 
 -- A variable a rest is written as stands for the operands it takes, packed as a message is: of one,
 -- its type; of several, their tuple; of none, `()` (FR-COMP-009 point 2: `ask r 7`, `echo a b`).
@@ -202,7 +206,8 @@ fn :: maybe put (Maybe Type) Int Int Int => Maybe Type
 fn :: rest types Sig (Maybe Type) Int Int Int Int => [Type]
       rest types g (Some t) n k base count =  (sig_rest g) ->
         | Some (TVar _) => (int range 0 count []) map (i => TMeta (Within n k (base + i)))
-        | otherwise => (int range 0 count []) map (_ => t)
+        | Some _ => (int range 0 count []) map (_ => t)
+        | Nothing => (int range 0 count []) map (_ => t)
       rest types _ Nothing _ _ _ _ =  []
 
 -- Whether variable j is written as a type, not only as a size.
@@ -324,13 +329,15 @@ fn :: sig result Known NFn => Want
 
 -- ── What is wanted of each part (`kid wants`) ──
 -- In the order of `n kids`: the value parts get the node's own want; an operand of a call with one
--- candidate gets that parameter; the body of a lambda wanted as a function gets `Returned` its
+-- candidate gets that parameter; the body of a lambda is its result: `Returned` the result of the
+-- function it is wanted as, or, when that is not known, its own type, so that the arms of a choice
+-- there are each a result of the lambda (a value of a member holds where its union is the result);
 -- result; a condition `Bool`; an index, a size and the setting of a scope `Int`; the value of a field
 -- of a record built the field's type; every other part is `Free`.
 fn :: kid wants Known NExpr Want => [Want]
       kid wants kn n w =  (nx_is n) ->
         | NCall c args => call wants kn n c args
-        | NLambda _ _ => [lambda want w]
+        | NLambda _ b => [lambda want w b]
         | NLet _ _ _ => [Free, w]
         | NLetMut _ _ _ => [Free, w]
         | NSet _ _ => [Free]
@@ -349,6 +356,8 @@ fn :: kid wants Known NExpr Want => [Want]
         | NDiscard _ => [Free]
         | NScope sk _ _ => [Wanted (kn_int kn), scope body want sk w]
         | NWidth _ _ => [Free]
+        | NIndexed _ _ => [Free]
+        | NByType _ _ _ => []
         | NApply _ args => [Free] :: (args map (_ => Free))
         | NLit _ => []
         | NVar _ => []
@@ -356,10 +365,17 @@ fn :: kid wants Known NExpr Want => [Want]
         | NError => []
 
 fn :: call wants Known NExpr Callee [NExpr] => [Want]
-      call wants kn n c args =  (callee cands kn n c args) ->
+      call wants kn n c args =  (map of kn c, callee cands kn n c args) ->
+        | (Some _, _) => args map (_ => Free)
+        | (Nothing, cs) => one call wants args cs
+
+-- An operand of a call with one candidate gets that parameter; else nothing is wanted of it.
+fn :: one call wants [NExpr] [Candidate] => [Want]
+      one call wants args cands =  (cands) ->
         | (one:[]) => (operand types one (list len args)) ->
           | Some ts and (list len ts) == (list len args) => ts map (t => Wanted t)
-          | otherwise => args map (_ => Free)
+          | Some _ => args map (_ => Free)
+          | Nothing => args map (_ => Free)
         | otherwise => args map (_ => Free)
 
 -- The candidates of a call; an agent form has none: its rule reads its operands.
@@ -368,10 +384,10 @@ fn :: callee cands Known NExpr Callee [NExpr] => [Candidate]
         | Some _ => []
         | Nothing => candidates kn (nx_id n) 0 (list len args) c
 
-fn :: lambda want Want => Want
-      lambda want (Returned (TFun _ r)) =  Returned r
-      lambda want (Wanted (TFun _ r)) =  Returned r
-      lambda want _ =  Free
+fn :: lambda want Want NExpr => Want
+      lambda want (Returned (TFun _ r)) _ =  Returned r
+      lambda want (Wanted (TFun _ r)) _ =  Returned r
+      lambda want _ b =  Returned (node type b)
 
 fn :: arm wants Known NArm Want => [Want]
       arm wants kn (NArm _ (Some _) _) w =  [Wanted (kn_bool kn), w]
@@ -384,6 +400,7 @@ fn :: axis want NAxis => [Want]
       axis want (AxisAt _) =  [Free]
       axis want (AxisKept _ (Some _)) =  [Free, Free]
       axis want (AxisKept _ Nothing) =  []
+      axis want (AxisNamed _ _) =  [Free]
 
 fn :: record wants Known NExpr Sym [NField] => [Want]
       record wants kn n s fields =  fields map (f => field want kn n s f)
@@ -472,6 +489,8 @@ fn :: kind equations Known NExpr => [Constraint]
           | NDiscard _ => [Eq p me (kn_unit kn) AsResult]
           | NScope sk _ b => scope equations kn n sk b
           | NWidth e ty => [Widen p (node type e) ty me]
+          | NIndexed ls v => [OnTensor p (node type v) (ForkLetters (Letters ls (value letters v) (node type v) me))]
+          | NByType _ _ _ => []
           | NError => [Eq p me TError AsResult]
 
 -- A quota whose value is made of two constructors: the one that holds the body's value, and the one
@@ -517,7 +536,100 @@ fn :: call equations Known NExpr Callee [NExpr] => [Constraint]
         | Some mk => [MakeAgent (At (nx_id n) 0) mk (args map (a => At (nx_id a) 0)) (args map (a => node type a)) (TMeta (Within (nx_id n) 0 0)) (node type n)]
         | Nothing =>
           cands = candidates kn (nx_id n) 0 (list len args) c
-          [Choose (At (nx_id n) 0) cands (args map (a => At (nx_id a) 0)) (args map (a => node type a)) (node type n) (one or many cands)] :: (picked size kn n c args)
+          p = At (nx_id n) 0
+          argps = args map (a => At (nx_id a) 0)
+          types = args map (a => node type a)
+          (map of kn c) ->
+            | Some (s, mp) => [OnTensor p (list nth or types (mapping_over mp) TError) (ForkMap (MapForm s cands argps types (node type n) (mapping_gives mp) (mapping_over mp) (mapping_fn mp) (marks of (list nth or args (mapping_over mp) n)) (whole of (list nth or args (mapping_over mp) n)) (TMeta (Within (nx_id n) 2 0))))]
+            | Nothing => [Choose p cands argps types (node type n) (one or many cands)] :: (picked size kn n c args)
+
+-- The map of the registry a callee is, with its `Mapping`, if it is one.
+fn :: map of Known Callee => Maybe (Sym, Mapping)
+      map of kn (CallOne (Sym k)) =  (key map find (kn_maps kn) k) ->
+        | Some mp => Some (Sym k, mp)
+        | Nothing => Nothing
+      map of _ (CallAmong _) =  Nothing
+
+-- Which axes kept of the collection of a map are gone along: of a subscript, each but those written
+-- after `arg` (FR-COMP-010 point 3); none is said of a collection with no subscript.
+fn :: marks of NExpr => Maybe [Bool]
+      marks of e =  (nx_is e) ->
+        | NRead _ axes => Some (axes fold (acc a => acc :: (axis gone a)) [])
+        | NLit _ => Nothing
+        | NVar _ => Nothing
+        | NRef _ => Nothing
+        | NCall _ _ => Nothing
+        | NApply _ _ => Nothing
+        | NLambda _ _ => Nothing
+        | NLet _ _ _ => Nothing
+        | NLetMut _ _ _ => Nothing
+        | NSet _ _ => Nothing
+        | NThen _ _ => Nothing
+        | NMatch _ _ => Nothing
+        | NPar _ _ => Nothing
+        | NTuple _ => Nothing
+        | NList _ => Nothing
+        | NRecord _ _ => Nothing
+        | NUpdate _ _ => Nothing
+        | NFieldOf _ _ => Nothing
+        | NFieldSet _ _ _ => Nothing
+        | NWrite _ _ _ => Nothing
+        | NTensor _ _ => Nothing
+        | NDiscard _ => Nothing
+        | NScope _ _ _ => Nothing
+        | NWidth _ _ => Nothing
+        | NIndexed _ _ => Nothing
+        | NByType _ _ _ => Nothing
+        | NError => Nothing
+
+fn :: axis gone NAxis => [Bool]
+      axis gone (AxisAt _) =  []
+      axis gone (AxisKept GoesAlong _) =  [True]
+      axis gone (AxisKept (RunsAs _) _) =  [True]
+      axis gone (AxisKept (ArgumentAt _) _) =  [False]
+      axis gone (AxisKept (Indexed _) _) =  [True]
+      axis gone (AxisNamed _ _) =  []
+
+-- The letters of the axes of the value of a left side with letters, in their order (FR-COMP-010
+-- point 2): of a read, those of the axes it keeps; of an operation, those of its read with the most
+-- letters, whose axes an element-wise expression has (FR-COMP-031 point 2); none for another value,
+-- or a read that keeps an axis with no letter.
+fn :: value letters NExpr => [Int]
+      value letters v =  (nx_is v) ->
+        | NRead _ axes => (kept letters axes []) ->
+          | Some ls => ls
+          | Nothing => []
+        | otherwise => (lettered reads v) fold (acc ls => longest of acc ls) []
+
+fn :: lettered reads NExpr => [[Int]]
+      lettered reads v =  (nx_is v) ->
+        | NRead _ axes => (kept letters axes []) ->
+          | Some ls => [ls]
+          | Nothing => []
+        | NCall _ args => args fold (acc a => acc :: (lettered reads a)) []
+        | NWidth x _ => lettered reads x
+        | otherwise => []
+
+fn :: longest of [Int] [Int] => [Int]
+      longest of a b =
+        | list len b > list len a => b
+        | otherwise => a
+
+-- The letters of the axes a read keeps, when each has one.
+fn :: kept letters [NAxis] [Int] => Maybe [Int]
+      kept letters [] acc =  Some (list reverse acc)
+      kept letters ((AxisKept (RunsAs k) _):rest) acc =  kept letters rest ([k] :: acc)
+      kept letters ((AxisKept (Indexed lt) _):rest) acc =  kept letters rest ([lt_letter lt] :: acc)
+      kept letters ((AxisKept GoesAlong _):_) _ =  Nothing
+      kept letters ((AxisKept (ArgumentAt _) _):_) _ =  Nothing
+      kept letters ((AxisAt _):rest) acc =  kept letters rest acc
+      kept letters ((AxisNamed _ _):rest) acc =  kept letters rest acc
+
+-- The whole tensor the collection of a map is read from: the tensor of a subscript, else itself.
+fn :: whole of NExpr => Type
+      whole of e =  (nx_is e) ->
+        | NRead t _ => node type t
+        | otherwise => node type e
 
 -- A group picked by positions written in a list has as many elements as the list: its size is the
 -- one fact of the type that the node holds and the row does not. The element is the unknown of
@@ -619,6 +731,7 @@ fn :: indices of Int [NAxis] Int [Index] => [Index]
       indices of _ [] _ acc =  list reverse acc
       indices of n ((AxisAt e):axes) j acc =  indices of n axes (j + 1) ([IndexAt (node type e)] :: acc)
       indices of n ((AxisKept _ _):axes) j acc =  indices of n axes (j + 1) ([IndexKept (DimMeta (Within n 0 j))] :: acc)
+      indices of n ((AxisNamed _ e):axes) j acc =  indices of n axes (j + 1) ([IndexAt (node type e)] :: acc)
 
 -- The ends of a range are numbers.
 fn :: range equations Known [NAxis] => [Constraint]
@@ -628,6 +741,7 @@ fn :: range equation Known NAxis => [Constraint]
       range equation kn (AxisKept _ (Some r)) =  [Eq (At (nx_id (range_from r)) 0) (node type (range_from r)) (kn_int kn) AsIndex, Eq (At (nx_id (range_to r)) 0) (node type (range_to r)) (kn_int kn) AsIndex]
       range equation _ (AxisKept _ Nothing) =  []
       range equation _ (AxisAt _) =  []
+      range equation _ (AxisNamed _ _) =  []
 
 -- A tensor made: a literal of the sizes written, its parts its elements of one type; zeros or a
 -- value filling a tensor of the element type written, one unknown size for each size given.

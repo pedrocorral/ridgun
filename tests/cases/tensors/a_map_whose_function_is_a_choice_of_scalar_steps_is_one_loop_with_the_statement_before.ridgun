@@ -1,0 +1,21 @@
+-- @tests TS-COMP-031
+-- aspect: result, speed, neighbours
+-- case: a map of a whole tensor whose function is scalar steps with a guard (an order of whole numbers, arms of scalar steps, one of them a division that is by 0 at one element) is a loop, joined with the element-wise statement before it into one loop; every arm is computed and one value taken, and a division by 0 gives 0 as it does outside a loop; a named function of scalar steps given to a map is a loop too
+-- source: FR-COMP-031 points 3, 5 and 6; ASSUMPTIONS A160
+-- not covered here: a map with threads, a fold, a map of a subscript that selects some elements
+-- expect-output:
+--   [1, 16, 0, 20]
+--   [4, 16, 8, 20]
+-- max-ms: 10000
+
+fn :: double Int => Int
+      double x =  x * 2
+
+fn :: main => ()
+      main =
+        a = Tensor [1, 7, 3, 9]
+        b_i = a_i + 1
+        c = b map (x => | x > 5 => x * 2 | otherwise => (0 - x) / (x - 4))
+        d = b map double
+        echo (tensor to list c)
+        echo (tensor to list d)

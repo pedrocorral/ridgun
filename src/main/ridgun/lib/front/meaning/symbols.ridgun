@@ -13,6 +13,7 @@ module :: symbols
 import common.id
 import common.span
 import common.map
+import common.builtins
 import front.meaning.types
 
 -- What a declaration declares.
@@ -24,10 +25,17 @@ type SymKind = IsFn | IsCtor | IsType | IsField | IsModule
 -- `send 2 3 to t` sends `(2, 3)`); `Rest` takes the operands to the end.
 type Slot = Word String | Hole | Pack | Rest
 
--- Where the code of a symbol comes from: the clauses of the source, or row k of the registry,
--- called in the runtime or written inline, or a row whose lowering the registry does not say (the
--- lowering of the old tree writes it by its name).
-type Body = BodySource | BodyRuntime Int | BodyInline Int | BodyRow Int
+-- A place of a template that takes operands.
+fn :: slot is hole Slot => Bool
+      slot is hole Hole =  True
+      slot is hole Rest =  True
+      slot is hole Pack =  True
+      slot is hole (Word _) =  False
+
+-- Where the code of a symbol comes from: the clauses of the source; row k of the registry, which
+-- stage 7 lowers to the operation of its row (`Prim`); or row k as a map, of a tensor when its
+-- collection is one, by its `Mapping` (`BodyMap`: stage 7 makes it a map of M), else by its row.
+type Body = BodySource | BodyRow Int | BodyMap Int Mapping
 
 -- A variant of an `arch` function: the processor it is for (`on x64`) and the span of its clause.
 type Variant = variant_on: String, variant_by: Int, variant_at: Span

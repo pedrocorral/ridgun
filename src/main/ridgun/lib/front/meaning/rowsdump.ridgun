@@ -21,6 +21,7 @@ module :: rowsdump
 import common.id
 import common.span
 import common.map
+import common.builtins
 import front.meaning.symbols
 import front.meaning.declare
 
@@ -73,9 +74,13 @@ fn :: printed flag Bool String => String
 
 fn :: printed body Body => String
       printed body BodySource =  ""
-      printed body (BodyRuntime k) =  " runtime {k}"
-      printed body (BodyInline k) =  " inline {k}"
       printed body (BodyRow k) =  " row {k}"
+      printed body (BodyMap k m) =  " runtime {k} mapped" + (map result text (mapping_gives m)) + (printed flag (mapping_par m) " on threads")
+
+fn :: map result text MapResult => String
+      map result text IntoNew =  " into a new tensor"
+      map result text WhereRead =  " in place"
+      map result text (FoldedFrom k) =  " folded from operand {k}"
 
 fn :: form text TypeForm => String
       form text FormShaped =  " shaped"
@@ -87,8 +92,10 @@ fn :: printed written Written => String
       printed written (WrittenType params (Some name) f) =  " spelled " + name + (form text f) + (printed params params)
       printed written (WrittenParts parts) =  " parts {list len parts}"
       printed written (WrittenRecord fs) =  " fields {list len fs}"
-      printed written (WrittenRow name) =  " spelled " + name
+      printed written (WrittenRow b) =  " spelled " + (bi_name b)
+      printed written (WrittenMember name) =  " spelled " + name
       printed written WrittenModule =  ""
+      printed written (WrittenAlias ws) =  " alias of " + (str join ws ".")
 
 fn :: printed params [String] => String
       printed params [] =  ""

@@ -219,8 +219,8 @@ fn :: compress block Tensor[U64 * 8 * 16] Tensor[U64 * 8 * 16] => Tensor[U64 * 8
       compress block x y =
         r = x_ij xor y_ij
         z = x_ij xor y_ij
-        ||map blamka p16 in z_(i,)
-        ||map blamka p8 in z_(,j)
+        z_(, arg) ||map blamka p16 in place -> ()
+        z_(arg,) ||map blamka p8 in place -> ()
         z_ij xor r_ij
 
 type FnBox3 = cb3: (String String String => String)
@@ -269,7 +269,7 @@ fn :: bench blamka loop Tensor[U64 * 1 * 16] Int => Tensor[U64 * 1 * 16]
       bench blamka loop v                    rem =
         | rem <= 0  => v
         | otherwise =>
-          map blamka p16 in v_(i,)
+          v_(, arg) map blamka p16 in place -> ()
           bench blamka loop v (rem - 1)
 
 fn :: mutate tensor ret int Tensor[U64 * 8 * 16] => Int
@@ -277,10 +277,12 @@ fn :: mutate tensor ret int Tensor[U64 * 8 * 16] => Int
         z_(3, 7) = 123456
         0
 
-fn :: mutate row ret int Tensor[U64 * 16] => Int
-      mutate row ret int r                =
+-- A map in place writes back into each row what its function gives (FR-COMP-010 point 3): the row,
+-- changed.
+fn :: mutate row Tensor[U64 * 16] => Tensor[U64 * 16]
+      mutate row r =
         r_(5) = r_(5) + 77
-        0
+        r
 
 fn :: main => ()
       main =
@@ -292,7 +294,7 @@ fn :: main => ()
         assert equals (tensor einsum hadamard ta tb) (12, 9)
         assert equals (middle seq mask 10 42 99) 42
         assert equals (scoped arena calc) (65, "phase3-region")
-        assert equals (apply hof triple val sum pair [2, 4, 6, 8]) ([12, 18, 24], 54)
+        assert equals (apply hof (triple val) (sum pair) [2, 4, 6, 8]) ([12, 18, 24], 54)
         assert equals (channel roundtrip "phase4-channel-ok") "phase4-channel-ok"
         echo "=== FR-COMP-009: Native Agent Model (agent, send to, receive from, try receive from, stop) ==="
         ag_msg = agent (process order)
@@ -424,9 +426,9 @@ fn :: main => ()
         bz = compress block bx by
         assert equals (tensor shape sum bz) ((800 + 16) + bz_(0, 0))
         assert true (bz_(0, 0) != 0)
-        assert equals (call3 join3 "a" "b" "c") "abc"
-        assert equals (call4 join4 "a" "b" "c" "d") "abcd"
-        assert equals (call6 join6 "a" "b" "c" "d" "e" "f") "abcdef"
+        assert equals (call3 (join3) "a" "b" "c") "abc"
+        assert equals (call4 (join4) "a" "b" "c" "d") "abcd"
+        assert equals (call6 (join6) "a" "b" "c" "d" "e" "f") "abcdef"
         box3 = FnBox3 join3
         assert equals (call box3 box3 "x" "y" "z") "xyz"
         assert equals ((cb3 box3) "1" "2" "3") "123"
@@ -463,7 +465,7 @@ fn :: main => ()
         mut z_mut = Tensor[U64 * 8 * 16]
         mutate tensor ret int z_mut
         assert equals z_mut_(3, 7) 123456
-        map mutate row ret int in z_mut_(i,)
+        z_mut_(, arg) map mutate row in place -> ()
         assert equals z_mut_(0, 5) 77
         assert equals z_mut_(7, 5) 77
         echo "=== All parallel & tensor tests passed ==="

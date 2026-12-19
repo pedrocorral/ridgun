@@ -1,0 +1,21 @@
+-- @tests TS-COMP-020
+-- aspect: result, neighbours
+-- case: in a statement whose result is written with letters, `j=j` gives a value at a letter (`a_(i, j=j) -> b_i` is column j), `k=0..2` that index from 0 to 2, summed by the product of indices (`a_(i, k=0..2) @ g_(k=0..2, l) -> c_il`), and the order of the letters of the result transposes the product (`-> e_li`)
+-- source: FR-COMP-010 point 2, the algebra of indices (the owner's decision of 2026-12-18)
+-- not covered here: a value and a range in one read; a range written with names
+-- expect-output:
+--   Tensor(shape=[2], data=[2, 5])
+--   Tensor(shape=[2, 2], data=[7, 10, 19, 28])
+--   Tensor(shape=[2, 2], data=[7, 19, 10, 28])
+
+fn :: main => ()
+      main =
+        a = Tensor [[1, 2, 3], [4, 5, 6]]
+        g = Tensor [[1, 2], [3, 4], [9, 9]]
+        j = 1
+        a_(i, j=j) -> b_i
+        echo b
+        a_(i, k=0..2) @ g_(k=0..2, l) -> c_il
+        echo c
+        a_(i, k=0..2) @ g_(k=0..2, l) -> e_li
+        echo e

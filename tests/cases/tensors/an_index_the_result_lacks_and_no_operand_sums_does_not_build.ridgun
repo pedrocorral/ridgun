@@ -1,0 +1,11 @@
+-- @tests TS-COMP-020
+-- aspect: errors
+-- case: `a_(i, j) -> b_i` reads the index j, which the result lacks and no other operand of a product sums: the build stops at the letter and says to give it a value, `j=j`
+-- source: FR-COMP-010 point 2, the algebra of indices (the owner's decision of 2026-12-18)
+-- expect-build-error: main.ridgun:10:15 in function 'main': the index `j` is not in the result and no other operand of `@` sums it: give it a value with its letter, `j=j` (FR-COMP-010 point 2)
+
+fn :: main => ()
+      main =
+        a = Tensor [[1, 2, 3], [4, 5, 6]]
+        a_(i, j) -> b_i
+        echo b

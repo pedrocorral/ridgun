@@ -1,0 +1,19 @@
+-- @tests TS-COMP-031
+-- aspect: result, speed
+-- case: in one loop a read written several times is made once, while reads of another tensor at the same element, and the same rows on other operands, stay apart: `a_i * a_i + b_i * b_i + a_i * b_i + a_i` gives each element its own value, as the same expression written for one element does (FINDINGS E380)
+-- source: FR-COMP-047; FR-COMP-031 points 6 and 7
+-- expect-output:
+--   Tensor(shape=[3], data=[8.0, 21.0, 40.0])
+--   40.0
+
+fn :: mixed Tensor[Real * n] Tensor[Real * n] => Tensor[Real * n]
+      mixed a b =  a_i * a_i + b_i * b_i + a_i * b_i + a_i
+
+fn :: main => ()
+      main =
+        a = Tensor [1.0, 2.0, 3.0]
+        b = Tensor [2.0, 3.0, 4.0]
+        echo (mixed a b)
+        x = 3.0
+        y = 4.0
+        echo (x * x + y * y + x * y + x)

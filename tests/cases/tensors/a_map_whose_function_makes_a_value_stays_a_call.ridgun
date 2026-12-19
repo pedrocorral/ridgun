@@ -1,0 +1,16 @@
+-- @tests TS-COMP-031
+-- aspect: result, neighbours
+-- case: a map whose function makes a value (a list) is no scalar steps: it stays the call of its function at each element and gives what it gave before; a map with threads stays a call too
+-- source: FR-COMP-010 point 3; ASSUMPTIONS A160
+-- expect-output:
+--   [2, 3, 4]
+--   [2, 4, 6]
+-- max-ms: 10000
+
+fn :: main => ()
+      main =
+        a = Tensor [1, 2, 3]
+        c = a map (x => (list len [x, x + 1]) + x - 1)
+        d = a ||map (x => x * 2)
+        echo (tensor to list c)
+        echo (tensor to list d)
