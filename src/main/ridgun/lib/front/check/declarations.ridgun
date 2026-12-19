@@ -26,13 +26,23 @@ import front.check.typed
 
 -- What the rules read: the rows, the signatures, the members of each union by its symbol with the
 -- type each holds, and the name of a symbol.
-type Unions = un_rows: Rows, un_signed: Signed, un_members: KeyMap Int [(Int, Type)], un_name: (Sym => String)
+type Unions = un_rows: Rows, un_signed: Signed, un_members: KeyMap Int [(Int, Type)], un_ctors: KeyMap Int [Int], un_name: (Sym => String)
 
 -- The faults of every declaration of the program.
 fn :: declaration rules Rows Signed (Sym => String) => [Diag]
       declaration rules r sd name =
-        u = Unions r sd (members by union sd) name
+        u = Unions r sd (members by union sd) (ctors by type r sd) name
         (key map pairs (un_members u)) fold (acc km => acc :: (union faults u km)) []
+
+-- The constructors of each type, in the order of their numbers: read once, so that a rule of one
+-- type reads its own constructors and not those of the program.
+fn :: ctors by type Rows Signed => KeyMap Int [Int]
+      ctors by type r sd =  (list reverse (key map pairs (signed_owners sd))) fold (acc ko => ctor grouped r acc ko) MapEmpty
+
+fn :: ctor grouped Rows (KeyMap Int [Int]) (Int, Int) => KeyMap Int [Int]
+      ctor grouped r acc (k, o) =  (decl at r (Sym k)) ->
+        | Some d and (decl_kind d) == IsCtor => key map grouped acc o k
+        | otherwise => acc
 
 -- The members of each union: a constructor of the union that holds a type is one.
 fn :: members by union Signed => KeyMap Int [(Int, Type)]
@@ -98,27 +108,29 @@ fn :: way through Unions Int [Int] (Maybe [Int]) (Int, Type) => Maybe [Int]
 -- keeps only these, so the two could not be told apart (FR-COMP-045 point 6).
 fn :: constructors shared Unions Int => [Diag]
       constructors shared u t =
-        all = reached constructors u t [t]
+        all = reached constructors u t
         all fold (acc c => acc :: (shared with u t all c)) []
 
 -- The constructors of the union and of every type its members reach, each with the type that
--- declares it; a union met again is not entered.
-fn :: reached constructors Unions Int [Int] => [(Int, Int)]
-      reached constructors u t seen =  (key map pairs (signed_owners (un_signed u))) fold (acc ko => acc :: (owned by u t seen ko)) []
+-- declares it, in the order of their numbers; a union already on the way is not entered again.
+fn :: reached constructors Unions Int => [(Int, Int)]
+      reached constructors u t =  hand down (ctors handed u t [t]) (k w => ctors under u k w) (k w => ctor alone u k w)
 
-fn :: owned by Unions Int [Int] (Int, Int) => [(Int, Int)]
-      owned by u t seen (k, o) =
-        | o != t => []
-        | not (is ctor u k) => []
-        | otherwise => (member type u k) ->
-          | Some h and not (list contains seen h) => reached constructors u h ([h] :: seen)
-          | Some _ => []
-          | Nothing => [(k, t)]
+-- The constructors of a type, each handed its type and the unions on the way to it.
+fn :: ctors handed Unions Int [Int] => [(Int, (Int, [Int]))]
+      ctors handed u t way =  (key map group (un_ctors u) t) map (k => (k, (t, way)))
 
-fn :: is ctor Unions Int => Bool
-      is ctor u k =  (decl at (un_rows u) (Sym k)) ->
-        | Some d => (decl_kind d) == IsCtor
-        | Nothing => False
+-- Under a member, the constructors of the union it holds, when that union is not on the way.
+fn :: ctors under Unions Int (Int, [Int]) => [(Int, (Int, [Int]))]
+      ctors under u k (_, way) =  (member type u k) ->
+        | Some h and not (list contains way h) => ctors handed u h ([h] :: way)
+        | otherwise => []
+
+-- A constructor that is no member, with the type that declares it.
+fn :: ctor alone Unions Int (Int, [Int]) => [(Int, Int)]
+      ctor alone u k (o, _) =  (member type u k) ->
+        | Some _ => []
+        | Nothing => [(k, o)]
 
 -- The type a member holds, when `k` is a member.
 fn :: member type Unions Int => Maybe Int
@@ -189,7 +201,7 @@ fn :: clauseless Rows (Sym => String) TFn => [Diag]
 -- type` of it declared in another module.
 fn :: opaque rules Rows Signed (Sym => String) [TFn] => [Diag]
       opaque rules r sd name fs =
-        u = Unions r sd MapEmpty name
+        u = Unions r sd MapEmpty MapEmpty name
         (expanded outside u) :: (fs fold (acc f => acc :: (t sites (tfn_body f) (e => opaque use u f e)) :: (pat sites u f)) [])
 
 fn :: expanded outside Unions => [Diag]

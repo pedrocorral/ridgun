@@ -1,0 +1,24 @@
+-- @tests TS-COMP-045
+-- aspect: result, neighbours
+-- case: a union of unions takes the constructors of each member type, at every depth: a clause of a member of a member matches, beside a clause of a member type of its own and a function over the inner union (FINDINGS E480: the constructors of a type are held by the type, and the walk of the members hands each its unions)
+-- source: ADR-0039; FR-COMP-045
+-- expect-output:
+--   ruby 3 coal pearl x 7
+
+type Ruby = Ruby Int
+type Coal = Coal
+type Pearl = Pearl String
+type Stone = Ruby | Coal
+type Gem = Stone | Pearl
+
+fn :: name Gem => String
+      name (Ruby n) =  "ruby {n}"
+      name Coal =  "coal"
+      name (Pearl s) =  "pearl {s}"
+
+fn :: weight Stone => Int
+      weight (Ruby n) =  n
+      weight Coal =  0
+
+fn :: main => ()
+      main =  echo (name (Ruby 3)) (name Coal) (name (Pearl "x")) (weight (Ruby 7))

@@ -1101,7 +1101,8 @@ fn :: parts given CountEnv (KeyMap Int Places) MBody => MBody
         run, ending = let run b []
         tail = given kids env joins ending
         after = places reached joins ending
-        lets = run map (l => held apart env (reads past joins ending) l)
+        past = reads past joins ending
+        lets = run map (l => held apart env past l)
         table = read table (ce_facts env) (with places lets)
         owners = lets fold (acc l => holders noted env table acc l) MapEmpty
         lasts = (with places lets) fold (acc il => last noted env acc il) MapEmpty

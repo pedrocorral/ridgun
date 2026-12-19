@@ -213,5 +213,5 @@ fn :: default of Catalog Grouped Type [MAtom] => Maybe Decision
 
 fn :: tested type [Row] => Type
       tested type rows =  (rows) ->
-        | ((Row (p:_) _ _):_) => tp_ty p
+        | ((Row (p:_) _ _ _):_) => tp_ty p
         | otherwise => TError

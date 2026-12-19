@@ -21,8 +21,9 @@ import front.meaning.core
 import front.check.typed
 
 -- A row: the patterns still to test, whether its arm has a condition (a condition takes nothing
--- for cover: only an arm with none covers), and the number of its arm.
-type Row = row_pats: [TPat], row_cond: Bool, row_arm: Int
+-- for cover: only an arm with none covers), the number of its arm, and where the arm was written,
+-- where a fault of the arm is said.
+type Row = row_pats: [TPat], row_cond: Bool, row_arm: Int, row_at: Span
 
 -- What a pattern tests first: a constructor with the number of its parts, a tuple of n, the two
 -- shapes of a list, a literal, a tensor of a rank (a tensor pattern that writes no size takes every
@@ -200,11 +201,11 @@ fn :: specialise Head Grouped => [Row]
       specialise h g =  (rows by place (list reverse (ordered group (a b => head before a b) (gp_by g) h)) (gp_names g) []) fold (acc r => acc :: (row special h r)) []
 
 fn :: row special Head Row => [Row]
-      row special h (Row (p:ps) c a) =  (head of p) ->
-        | Some g and g == h => [Row ((pat parts p) :: ps) c a]
+      row special h (Row (p:ps) c a w) =  (head of p) ->
+        | Some g and g == h => [Row ((pat parts p) :: ps) c a w]
         | Some _ => []
-        | Nothing => [Row (((int range 0 (arity of h) []) map (_ => any of p)) :: ps) c a]
-      row special _ (Row [] _ _) =  []
+        | Nothing => [Row (((int range 0 (arity of h) []) map (_ => any of p)) :: ps) c a w]
+      row special _ (Row [] _ _ _) =  []
 
 -- The rows that go on when the first column holds a value no head of the column names: the rows
 -- of a name, without that column.
@@ -212,20 +213,20 @@ fn :: default rows Grouped => [Row]
       default rows g =  (gp_names g) fold (acc ir => acc :: (row default (row of place ir))) []
 
 fn :: row default Row => [Row]
-      row default (Row (p:ps) c a) =  (head of p) ->
+      row default (Row (p:ps) c a w) =  (head of p) ->
         | Some _ => []
-        | Nothing => [Row ps c a]
-      row default (Row [] _ _) =  []
+        | Nothing => [Row ps c a w]
+      row default (Row [] _ _ _) =  []
 
 -- The types of the parts of a head, read from the first row whose pattern has it.
 fn :: part types Head Grouped => [Type]
       part types h g =  (list reverse (ordered group (a b => head before a b) (gp_by g) h)) ->
-        | ((_, (Row (p:_) _ _)):_) => (pat parts p) map (x => tp_ty x)
+        | ((_, (Row (p:_) _ _ _)):_) => (pat parts p) map (x => tp_ty x)
         | otherwise => []
 
 fn :: first head Row => Maybe Head
-      first head (Row (p:_) _ _) =  head of p
-      first head (Row [] _ _) =  Nothing
+      first head (Row (p:_) _ _ _) =  head of p
+      first head (Row [] _ _ _) =  Nothing
 
 -- ── The values of a type ──
 fn :: universe Catalog Type => Universe

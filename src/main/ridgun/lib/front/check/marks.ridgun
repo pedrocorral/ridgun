@@ -151,7 +151,8 @@ fn :: bit of Bool => Int
 fn :: mark function CallGraph Int Facts => Facts
       mark function g k t =  (key map find (cg_fns g) k) ->
         | Some f =>
-          own = t sites (tfn_body f) (e => node marks g t (param locals f) e)
+          pl = param locals f
+          own = t sites (tfn_body f) (e => node marks g t pl e)
           start = Marks (attr_idem (decl attrs (cg_rows g) (tfn_sym f))) False [] []
           s = sym number (tfn_sym f)
           Facts (key map put (facts_of t) s (own fold (acc m => joined acc m) (joined start (facts for t (tfn_sym f)))))

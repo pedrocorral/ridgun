@@ -1,0 +1,22 @@
+-- @tests TS-COMP-038
+-- aspect: errors, context
+-- case: an alternative never reached, in a match inside a let of the second function of the file, is said at its own line and column (FINDINGS E499: the place of an arm is held by its row, not looked up by its number with a made-up place at the start of the file)
+-- source: ADR-0034; FR-COMP-038
+-- expect-build-error: main.ridgun:18:13 in function 'size': the alternative 'Dot' is never reached: the alternatives before it take every value it takes; remove it, or write it before the alternative that takes those values
+
+type Shape = Dot | Line Int
+
+fn :: first Int => Int
+      first n =  n + 1
+
+fn :: size Shape Int => Int
+      size s k =
+        m = k * 2
+        t = s ->
+          | Dot => m
+          | Line n => n + m
+          | Dot => 1
+        t + 1
+
+fn :: main => ()
+      main =  echo (size (Line 3) 1) (first 2)

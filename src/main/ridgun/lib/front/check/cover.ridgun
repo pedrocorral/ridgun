@@ -84,7 +84,7 @@ fn :: check match TFn Catalog Naming (TExpr, MatchKind) => [Diag]
         | TEMatch es arms and arms != [] and not (written in error es arms) =>
           rows = (with places arms) map (ka => arm row cat (list len es) (place item ka) (place index ka))
           ts = es map (x => type held f x)
-          (missing said cat nm e kind rows ts) :: (useless said cat nm kind arms rows ts)
+          (missing said cat nm e kind rows ts) :: (useless said cat nm kind rows ts)
         | TELit _ => []
         | TELocal _ => []
         | TERef _ _ => []
@@ -127,7 +127,7 @@ fn :: pat in error TPat => Bool
         | otherwise => list any (p kids p) (x => pat in error x)
 
 fn :: arm row Catalog Int TArm Int => Row
-      arm row cat n a k =  Row ((of columns n (tarm_pats a)) map (p => plain pat cat p)) ((tarm_cond a) != Nothing) k
+      arm row cat n a k =  Row ((of columns n (tarm_pats a)) map (p => plain pat cat p)) ((tarm_cond a) != Nothing) k (arm span a)
 
 -- The patterns of an arm, one for each value matched: one pattern over several values (a sequence
 -- of parameters bound at once) is the pattern of the tuple of those values.
@@ -212,26 +212,26 @@ fn :: missing of heads Catalog Grouped [Type] [Head] => Maybe [Witness]
 -- as the walk goes: a row joins them after its own check.
 type Reached = rc_said: [Diag], rc_before: Grouped
 
-fn :: useless said Catalog Naming MatchKind [TArm] [Row] [Type] => [Diag]
-      useless said cat nm kind arms rows ts =  rc_said ((with places rows) fold (acc ir => arm seen cat nm kind arms ts acc ir) (Reached [] (by head [])))
+fn :: useless said Catalog Naming MatchKind [Row] [Type] => [Diag]
+      useless said cat nm kind rows ts =  rc_said ((with places rows) fold (acc ir => arm seen cat nm kind ts acc ir) (Reached [] (by head [])))
 
-fn :: arm seen Catalog Naming MatchKind [TArm] [Type] Reached (Int, Row) => Reached
-      arm seen cat nm kind arms ts acc (i, r) =
-        reports = (rc_said acc) :: (arm reached cat nm kind arms (rc_before acc) ts r)
+fn :: arm seen Catalog Naming MatchKind [Type] Reached (Int, Row) => Reached
+      arm seen cat nm kind ts acc (i, r) =
+        reports = (rc_said acc) :: (arm reached cat nm kind (rc_before acc) ts r)
         | row_cond r => Reached reports (rc_before acc)
         | otherwise => Reached reports (row put (rc_before acc) (i, r))
 
-fn :: arm reached Catalog Naming MatchKind [TArm] Grouped [Type] Row => [Diag]
-      arm reached cat nm kind arms before ts r =
+fn :: arm reached Catalog Naming MatchKind Grouped [Type] Row => [Diag]
+      arm reached cat nm kind before ts r =
         | useful cat before (row_pats r) ts => []
-        | otherwise => [error at ErrType (arm place kind r (list nth or arms (row_arm r) (TArm [] Nothing (TExpr (Span (File 0) 0 0) 0 TError TEError)))) (naming_fn nm) (useless text nm kind ((gp_names before) map (ir => row of place ir)) r)]
+        | otherwise => [error at ErrType (arm place kind r) (naming_fn nm) (useless text nm kind ((gp_names before) map (ir => row of place ir)) r)]
 
 -- An alternative is said at the first constructor it writes; any other arm where it was written.
-fn :: arm place MatchKind Row TArm => Span
-      arm place OfAlternatives r a =  (row heads r) ->
+fn :: arm place MatchKind Row => Span
+      arm place OfAlternatives r =  (row heads r) ->
         | (at:_) => at
-        | [] => arm span a
-      arm place _ _ a =  arm span a
+        | [] => row_at r
+      arm place _ r =  row_at r
 
 -- Where an arm was written: its first pattern, else its condition, else its result.
 -- An arm after one that takes every value with no condition is said by that arm: `otherwise`, a
