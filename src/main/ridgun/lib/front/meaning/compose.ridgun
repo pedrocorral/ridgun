@@ -389,7 +389,7 @@ fn :: let item SExpr Binding Env => Out Bound
 -- what binds; ADR-0040); a literal takes one, and is said.
 fn :: left pattern SExpr Binding Env => Out Bound
       left pattern q b env =  (sx_is (unwrapped q)) ->
-        | SLit l => faults [error at ErrSyntax (sx_at (unwrapped q)) "" "'{literal written l}' cannot be the left of '='"] (Bound (NPat (sx_at (unwrapped q)) PError) b)
+        | SLit l => faults [error at ErrSyntax (sx_at (unwrapped q)) "" "'{literal written l}' cannot be the left of '='"] (Bound (NPat (sx_at (unwrapped q)) (PError [])) b)
         | SText _ => read pattern q b env
         | SWord _ => read pattern q b env
         | SName _ => read pattern q b env
@@ -712,7 +712,7 @@ fn :: operands from [Part] [Item] [NExpr] Env => Out Operands
 -- their words, then its body with those locals (10 §4).
 fn :: read clause Decl [Slot] SExpr SExpr Env => Out NArm
       read clause d tpl lhs rhs env =  (sx_is lhs) ->
-        | SError _ => plain (NArm ((tpl filter (x => value slot x)) map (_ => NPat (sx_at lhs) PError)) Nothing (NExpr (sx_at lhs) 0 NError))
+        | SError _ => plain (NArm ((tpl filter (x => value slot x)) map (_ => NPat (sx_at lhs) (PError []))) Nothing (NExpr (sx_at lhs) 0 NError))
         | SLit _ => head items tpl (items of decl d lhs) (env_marks env) (sx_at lhs) then (hs => read patterns hs ForPattern env) then (b => read arm (sequence bound b (list len (tpl filter (s => slot is hole s)))) rhs env)
         | SText _ => head items tpl (items of decl d lhs) (env_marks env) (sx_at lhs) then (hs => read patterns hs ForPattern env) then (b => read arm (sequence bound b (list len (tpl filter (s => slot is hole s)))) rhs env)
         | SWord _ => head items tpl (items of decl d lhs) (env_marks env) (sx_at lhs) then (hs => read patterns hs ForPattern env) then (b => read arm (sequence bound b (list len (tpl filter (s => slot is hole s)))) rhs env)
@@ -767,7 +767,7 @@ fn :: read pattern SExpr Binding Env => Out Bound
       read pattern (SExpr at (SList [])) b _ =  plain (Bound (NPat at PEmpty) b)
       read pattern (SExpr at (SList es)) b env =  faults [error at ErrSyntax (opening at) "" "'[' cannot be a pattern"] 0 then (_ => pattern list es (Bounds [] b) env give (s => Bound (list pattern at (bounds pats s)) (bounds_by s)))
       read pattern (SExpr at (SText ps)) b _ =  text pattern at ps give (p => Bound p b)
-      read pattern (SExpr at (SError d)) b _ =  faults [d] (Bound (NPat at PError) b)
+      read pattern (SExpr at (SError d)) b _ =  faults [d] (Bound (NPat at (PError [])) b)
       read pattern (SExpr at (SIndex _ _)) b _ =  not a pattern at "an index" b
       read pattern (SExpr at (SWrittenType sh)) b env =  tensor pattern sh at [] b env
       read pattern (SExpr at (SSub t w)) b env =  sub pattern t w at b env
@@ -805,7 +805,7 @@ fn :: pattern of row [SExpr] Span Binding Env => Out Bound
 
 fn :: pattern piped Piped Span Binding Env => Out Bound
       pattern piped (Piped first []) at b env =  pattern pieces first (Joins [] b) env then (j => join operators (list reverse (joins_list j)) at then (t => joint pattern t) give (p => Bound p (joins_by j)))
-      pattern piped (Piped _ ((sp, _):_)) _ b _ =  faults [error at ErrSyntax sp "" "a pipe stands where a pattern stands: a pattern names the parts of a value, it gives none on"] (Bound (NPat sp PError) b)
+      pattern piped (Piped _ ((sp, _):_)) _ b _ =  faults [error at ErrSyntax sp "" "a pipe stands where a pattern stands: a pattern names the parts of a value, it gives none on"] (Bound (NPat sp (PError [])) b)
 
 fn :: pattern pieces [RowPiece] Joins Env => Out Joins
       pattern pieces ps seed env =  ps fold (acc p => acc then (j => pattern piece p j env)) (plain seed)
@@ -821,7 +821,7 @@ fn :: pattern run [SExpr] Span Binding Env => Out Bound
       pattern run (e:es) at b env =  (dotted pieces e) ->
         | Some pcs => dotted pattern pcs e es at b env
         | Nothing => pattern in scope e es at b env
-      pattern run [] at b _ =  faults [ice "reader" at "a run of a pattern with no part"] (Bound (NPat at PError) b)
+      pattern run [] at b _ =  faults [ice "reader" at "a run of a pattern with no part"] (Bound (NPat at (PError [])) b)
 
 fn :: pattern in scope SExpr [SExpr] Span Binding Env => Out Bound
       pattern in scope e es at b env =  (readings from (env_trie env) (pattern item e) (es each (x => pattern item x))) ->
@@ -833,9 +833,9 @@ fn :: pattern in scope SExpr [SExpr] Span Binding Env => Out Bound
 fn :: dotted pattern [String] SExpr [SExpr] Span Binding Env => Out Bound
       dotted pattern pcs e es at b env =  (path of pcs env) ->
         | Some h => (readings from (lookup_trie (path_in h)) (Bare (path_last h) False) (es each (x => pattern item x))) ->
-          | [] => faults [dotted unread h (sx_at e)] (Bound (NPat (sx_at e) PError) b)
+          | [] => run in error (dotted unread h (sx_at e)) e es b env
           | rs => pattern reading (path_in h) rs (Bare (path_last h) False) e es at b env
-        | Nothing => faults [no dotted path pcs (sx_at e)] (Bound (NPat (sx_at e) PError) b)
+        | Nothing => run in error (no dotted path pcs (sx_at e)) e es b env
 
 -- The best of the readings from the first part of a run, read as a constructor and its parts.
 fn :: pattern reading Lookup [Reading] Item SExpr [SExpr] Span Binding Env => Out Bound
@@ -851,14 +851,17 @@ fn :: pattern alone SExpr [SExpr] Binding Env => Out Bound
 fn :: part alone SExpr [SExpr] Binding Env => Out Bound
       part alone e es b env =  (pattern item e, es) ->
         | (Bare w _, []) and (word class w) == VariableLetter => word pattern b w (sx_at e)
-        | (Bare w _, _) => parts bound es b env -> then (bp => faults [error at ErrSyntax (sx_at e) "" "no constructor of the scope reads from '{w}' with these parts: a name with a capital letter in a pattern is a constructor"] (Bound (NPat (sx_at e) PError) bp))
+        | (Bare w _, _) => run in error (error at ErrSyntax (sx_at e) "" "no constructor of the scope reads from '{w}' with these parts: a name with a capital letter in a pattern is a constructor") e es b env
         | (_, []) => read pattern e b env
-        | (_, (x:_)) => faults [error at ErrSyntax (sx_at x) "" "a pattern applies only a constructor to its parts: this follows a part that is no constructor"] (Bound (NPat (sx_at e) PError) b)
+        | (_, (x:_)) => run in error (error at ErrSyntax (sx_at x) "" "a pattern applies only a constructor to its parts: this follows a part that is no constructor") e es b env
 
--- The names the parts of a pattern in error bind, bound as written: the body says nothing more of
--- them.
-fn :: parts bound [SExpr] Binding Env => Out Binding
-      parts bound es b env =  es fold (acc x => acc then (bb => read pattern x bb env give (q => bound_by q))) (plain b)
+-- A run of a pattern in error at its first part: said, with the patterns of the parts after it,
+-- which bind their names as written, so the body says nothing more of them.
+fn :: run in error Diag SExpr [SExpr] Binding Env => Out Bound
+      run in error d e es b env =  parts bound es b env then (bs => faults [d] (Bound (NPat (sx_at e) (PError (bounds_pats bs))) (bounds_by bs)))
+
+fn :: parts bound [SExpr] Binding Env => Out Bounds
+      parts bound es b env =  es fold (acc x => acc then (bs => read pattern x (bounds_by bs) env give (q => Bounds ((bounds_pats bs) :: [bound_pat q]) (bound_by q)))) (plain (Bounds [] b))
 
 -- A constructor and its parts: the declarations the reading ends on that are constructors, each
 -- hole read as a pattern; an item after them is said.
@@ -867,7 +870,7 @@ fn :: pattern lead Lookup Lead SExpr [SExpr] Span Binding Env => Out Bound
         them = [e] :: es
         lookup callee lk env (end r) [IsCtor] at then (c0 => pattern callee c0 at env then (c => pattern fills (fills r) (key map of places (list take them (next r))) (Bounds [] b) at env then (s => ctor pattern c s (list drop es ((next r) - 1)) them)))
       pattern lead _ ByFirst e es _ b env =  pattern alone e es b env
-      pattern lead _ NoLead _ _ at b _ =  plain (Bound (NPat at PError) b)
+      pattern lead _ NoLead _ _ at b _ =  plain (Bound (NPat at (PError [])) b)
 
 fn :: pattern fills [Fill] (KeyMap Int SExpr) Bounds Span Env => Out Bounds
       pattern fills fs them seed at env =  fs fold (acc f => acc then (s => fill pattern f them s at env)) (plain seed)

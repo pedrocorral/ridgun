@@ -284,7 +284,7 @@ fn :: e10 => Int
 fn :: other order of Program Trie => Int
       other order of pg t =
         got = [moved of pg t [Bare "add" False, Bare "to" False, Value, Value], moved of pg t [Bare "to" False, Value, Bare "add" False, Value], moved of pg t [Bare "zap" False, Value, Bare "add" False, Value, Bare "to" False, Value]]
-        same text (str join got " | ") " said: no name of the scope reads from 'add' here; the words of 'add _ to _' are all here, in another order |  said: no name of the scope reads from 'to' here; the words of 'add _ to _' are all here, in another order |  said: no name of the scope reads from 'zap' here" "e10 with no reading, a name whose words are all in the segment, one not at its place, is said: a word moved, the word of the fault among them; one with its words in place is not"
+        same text (str join got " | ") " said: no name of the scope reads from 'add' here; the words of 'add _', of 'add _ to _' are all here: a name is read with its words in the order of its declaration and an operand at each `_` |  said: no name of the scope reads from 'to' here; the words of 'add _ to _' are all here: a name is read with its words in the order of its declaration and an operand at each `_` |  said: no name of the scope reads from 'zap' here" "e10 with no reading, a name whose words are all in the segment, one not at its place, is said: a word moved, the word of the fault among them; one with its words in place is not"
 
 fn :: moved of Program Trie [Item] => String
       moved of pg t (first:later) =  said text (diags (best reading (readings t (first:later)) first later t at (e => named template pg t e)))

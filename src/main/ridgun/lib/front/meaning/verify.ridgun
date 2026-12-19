@@ -192,4 +192,4 @@ fn :: bind pat VEnv Seen NPat => Seen
       bind pat env st (NPat at (PTensor _ _ ps)) =  bind pats env st ps
       bind pat env st (NPat at PEmpty) =  st
       bind pat env st (NPat at (PAs l p)) =  bind pat env (seen binding env at st l) p
-      bind pat env st (NPat at PError) =  st
+      bind pat env st (NPat at (PError ps)) =  bind pats env st ps

@@ -107,7 +107,7 @@ fn :: shape head SShape Span Env => Out (Maybe (Sym, Type))
 
 fn :: shaped of (Maybe (Sym, Type)) [NPat] => PKind
       shaped of (Some (s, e)) ps =  PTensor s e ps
-      shaped of Nothing _ =  PError
+      shaped of Nothing _ =  PError []
 
 -- A size where a pattern stands (FR-COMP-010 point 1): a number the literal, `0` any size, a word
 -- binds a local at its own place (`_` any size); any other atom is said at it.
@@ -116,7 +116,7 @@ fn :: size pattern SExpr Binding => Out Bound
         | SizeNumber n and n == 0 => plain (Bound (NPat (sx_at e) PWild) b)
         | SizeNumber n => plain (Bound (NPat (sx_at e) (PLit (LitInt n))) b)
         | SizeWord w => word pattern b w (sx_at e)
-        | SizeOther => faults [error at ErrType (sx_at e) "" "a size of a pattern is a number, `_` or a name (FR-COMP-010 point 1)"] (Bound (NPat (sx_at e) PError) b)
+        | SizeOther => faults [error at ErrType (sx_at e) "" "a size of a pattern is a number, `_` or a name (FR-COMP-010 point 1)"] (Bound (NPat (sx_at e) (PError [])) b)
 
 fn :: place of run [SExpr] => Span
       place of run (e:es) =  place from (sx_at e) to (sx_at (list last or es e))

@@ -214,7 +214,7 @@ fn :: pat text Rows (Int => String) NPat => String
       pat text r nm (NPat _ (PTuple ps)) =  "(" + (str join (ps map (p => pat text r nm p)) ", ") + ")"
       pat text r nm (NPat _ (PCons a z)) =  "(" + (pat text r nm a) + " : " + (pat text r nm z) + ")"
       pat text r nm (NPat _ PEmpty) =  "[]"
-      pat text r nm (NPat _ PError) =  "?"
+      pat text r nm (NPat _ (PError _)) =  "?"
       pat text _ _ _ =  "other"
 
 -- The word written at a place of a text: its letters, digits and `_`.

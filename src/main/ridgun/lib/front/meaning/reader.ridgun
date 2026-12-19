@@ -481,7 +481,7 @@ fn :: no reading Item [Item] Trie Span (TrieEnd => String) => Out Lead
 -- template).
 fn :: out of place String [Item] Trie => String
       out of place order later t =  (stray word later t) ->
-        | Some x and (order == "" or not (named anywhere t x)) => "; '{x}' is no name of the scope and no local"
+        | Some x and not (named anywhere t x) => "; '{x}' is no name of the scope and no local"
         | Some _ => order
         | Nothing => order
 
@@ -935,18 +935,18 @@ fn :: pattern item SExpr => Item
 fn :: word pattern Binding String Span => Out Bound
       word pattern b w at =
         | w == wildcard word => plain (Bound (NPat at PWild) b)
-        | unbindable w => faults [keyword bound w at (binding_place b)] (Bound (NPat at PError) b)
+        | unbindable w => faults [keyword bound w at (binding_place b)] (Bound (NPat at (PError [])) b)
         | otherwise => bound word b w at
 
 fn :: bound word Binding String Span => Out Bound
       bound word b w at =
-        | text map has (binding_here b) w => faults [error at ErrSyntax at "" "'{w}' is bound twice by these patterns: each word of a pattern names a part of its own"] (Bound (NPat at PError) b)
+        | text map has (binding_here b) w => faults [error at ErrSyntax at "" "'{w}' is bound twice by these patterns: each word of a pattern names a part of its own"] (Bound (NPat at (PError [])) b)
         | otherwise => plain (Bound (NPat at (PBind (Local (span_from at)))) (Binding (bind local (binding_locals b) w (span_from at)) (text map put (binding_here b) w True) (binding_place b)))
 
 -- A literal of S where a pattern stands: the pattern of that value.
 fn :: literal pattern Span SLiteral => Out NPat
       literal pattern at (LInt v) =  plain (NPat at (PLit (LitInt v)))
-      literal pattern at LMinInt =  faults [unsigned least at] (NPat at PError)
+      literal pattern at LMinInt =  faults [unsigned least at] (NPat at (PError []))
       literal pattern at (LReal s) =  plain (NPat at (PLit (LitReal s)))
       literal pattern at (LRaw s) =  plain (NPat at (PLit (LitRaw s)))
 
@@ -959,7 +959,7 @@ fn :: unsigned least Span => Diag
 fn :: text pattern Span [STextPart] => Out NPat
       text pattern at parts =  (text pieces parts "") ->
         | Some t => plain (NPat at (PLit (LitText t)))
-        | Nothing => faults [error at ErrSyntax at "" "a text with code in it stands where a pattern stands: a pattern matches one text, written with no code"] (NPat at PError)
+        | Nothing => faults [error at ErrSyntax at "" "a text with code in it stands where a pattern stands: a pattern matches one text, written with no code"] (NPat at (PError []))
 
 fn :: text pieces [STextPart] String => Maybe String
       text pieces [] acc =  Some acc
@@ -969,7 +969,7 @@ fn :: text pieces [STextPart] String => Maybe String
 -- A form of S that cannot start a pattern, where a pattern stands: said with what it is
 -- (docs/lang/spec.md: never read as `_`).
 fn :: not a pattern Span String Binding => Out Bound
-      not a pattern at what b =  faults [error at ErrSyntax at "" "{what} stands where a pattern stands: a pattern is a word, `_`, a literal, a constructor and its parts, a tuple, a list, or `head : rest`"] (Bound (NPat at PError) b)
+      not a pattern at what b =  faults [error at ErrSyntax at "" "{what} stands where a pattern stands: a pattern is a word, `_`, a literal, a constructor and its parts, a tuple, a list, or `head : rest`"] (Bound (NPat at (PError [])) b)
 
 -- The patterns of a list written whole (`[a, b]`), which is no pattern and is said where it is read: each
 -- a head, the empty list last, so that its names are bound as written and nothing after it is said.
@@ -981,15 +981,15 @@ fn :: list pattern Span [NPat] => NPat
 -- pattern of a list that is not empty; any other operator joins no pattern.
 fn :: joint pattern (Joint NPat) => Out NPat
       joint pattern (One p) =  plain p
-      joint pattern (Missing at) =  plain (NPat at PError)
+      joint pattern (Missing at) =  plain (NPat at (PError []))
       joint pattern (Applied o sp parts) =  operator pattern o sp parts
       joint pattern (Suffixed _ j) =  joint pattern j then (p => faults [ice "reader" (np_at p) "a suffix is read in the runs of an expression, never of a pattern"] p)
 
 fn :: operator pattern Operator Span [Joint NPat] => Out NPat
       operator pattern o sp (l:(r:[])) =
         | (op_spelling o) == cons mark => joint pattern l then (a => joint pattern r give (z => NPat (place from (np_at a) to (np_at z)) (PCons a z)))
-        | otherwise => faults [no operator pattern o sp] (NPat sp PError)
-      operator pattern o sp _ =  faults [no operator pattern o sp] (NPat sp PError)
+        | otherwise => faults [no operator pattern o sp] (NPat sp (PError []))
+      operator pattern o sp _ =  faults [no operator pattern o sp] (NPat sp (PError []))
 
 fn :: no operator pattern Operator Span => Diag
       no operator pattern o sp =  error at ErrSyntax sp "" "'{op_spelling o}' joins no pattern: a pattern joins only a head to the rest of a list, `head {cons mark} rest`"

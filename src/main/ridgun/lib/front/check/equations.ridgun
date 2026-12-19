@@ -106,7 +106,7 @@ fn :: pat parts NPat => [NPat]
         | PBind _ => []
         | PLit _ => []
         | PEmpty => []
-        | PError => []
+        | PError ps => ps
 
 fn :: numbered type Int (Int, NPat) => Type
       numbered type n (k, _) =  TMeta (At n k)
@@ -782,7 +782,7 @@ fn :: pat equations Known Int (Int, NPat) => [Constraint]
           | PEmpty => [Eq p me (TCon (kn_list kn) [TMeta (Within n k 0)]) AsPattern]
           | PAs l _ => [Eq p me (local type l) AsPattern] :: (parts map (x => Eq p me (numbered type n x) AsPattern))
           | PTensor s ty _ => [Eq p me (TTensor s ty []) AsPattern] :: (parts map (x => Eq p (numbered type n x) (kn_int kn) AsSize))
-          | PError => [Eq p me TError AsPattern]
+          | PError _ => [Eq p me TError AsPattern] :: (parts map (x => Eq p (numbered type n x) TError AsPattern))
 
 fn :: cons equations Known Meta Type [Type] => [Constraint]
       cons equations kn p me (h:(t:[])) =  [Eq p me (TCon (kn_list kn) [h]) AsPattern, Eq p t me AsPattern]

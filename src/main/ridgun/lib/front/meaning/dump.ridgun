@@ -123,7 +123,7 @@ fn :: dp Rows NPat [String] => [String]
       dp t (NPat _ PEmpty) acc =  ["[]"] :: acc
       dp t (NPat _ (PTensor s e ps)) acc =  [")"] :: (dps t ps ([type as text (numbered (x => row text t x)) (TTensor s e [])] :: (["(shape "] :: acc)))
       dp t (NPat _ (PAs (Local l) p)) acc =  dp t p (["l{l}@"] :: acc)
-      dp t (NPat _ PError) acc =  ["!"] :: acc
+      dp t (NPat _ (PError _)) acc =  ["!"] :: acc
 
 fn :: literal text Literal => String
       literal text (LitInt n) =  int to str n

@@ -98,8 +98,9 @@ type NPat = np_at: Span, np_is: PKind
 -- `PBind`: a new local. `PCtor`: a constructor and the patterns of its parts. `PCons`: the head
 -- and the rest of a list; `PEmpty`: the empty list. `PAs`: a local for the whole value matched.
 -- `PTensor`: a shape pattern (FR-COMP-020): which tensor, the type of its elements as written, a
--- pattern for each dimension written (ASSUMPTIONS A102, A103).
-type PKind = PWild | PBind Local | PLit Literal | PCtor Callee [NPat] | PTuple [NPat] | PCons NPat NPat | PEmpty | PAs Local NPat | PTensor Sym Type [NPat] | PError
+-- pattern for each dimension written (ASSUMPTIONS A102, A103). `PError`: a pattern said, with the
+-- patterns of the parts read after it, whose names stand bound.
+type PKind = PWild | PBind Local | PLit Literal | PCtor Callee [NPat] | PTuple [NPat] | PCons NPat NPat | PEmpty | PAs Local NPat | PTensor Sym Type [NPat] | PError [NPat]
 
 -- ── The walk of N (03 §9) ──
 -- `n kids`: the direct children of a node, in the order they are evaluated; `n map kids`: the node
@@ -492,4 +493,6 @@ fn :: number pat NPat Numbering => NPat Numbering
         nl, a1 = number local l st
         np, af = number pat p a1
         (NPat at (PAs nl np), af)
-      number pat (NPat at PError) st =  (NPat at PError, st)
+      number pat (NPat at (PError ps)) st =
+        nps, af = number pats ps st []
+        (NPat at (PError nps), af)

@@ -670,21 +670,24 @@ fn :: spelled paths Trie Int [Item] Int Int Bool [WordPath] => [WordPath]
             | Nothing => here
           | otherwise => here
 
+-- A name takes the operands after it when a name the scope sees takes them there (ADR-0031 rule 1):
+-- the calls are the readings of the walk, which keeps only the ends the scope sees, so a template of
+-- a module the section does not see, which goes on with a hole where the name it sees takes none,
+-- leaves the name read as a value.
 fn :: spelled path fills Trie WordPath Int [Spelled] => [Spelled]
-      spelled path fills t (WordPath n items j) from acc =
-        | operand next t items and takes operands t n => (walk holes t n items j 0 [] []) fold (sps r => call fill r items j from sps) acc
-        | otherwise => open ends t n 0 items from j acc
+      spelled path fills t (WordPath n items j) from acc =  (operand calls t n items j) ->
+        | [] => open ends t n 0 items from j acc
+        | calls => calls fold (sps r => call fill r items j from sps) acc
 
--- Whether a template goes on from node n with a hole.
-fn :: takes operands Trie Int => Bool
-      takes operands t n =  (node_hole (node of (trie_templates t) n), node_rest (node of (trie_templates t) n)) ->
-        | (Nothing, Nothing) => False
-        | otherwise => True
+-- The calls of a name from node n with the operands after it, each with one operand or more, when
+-- the item after its words can be an operand.
+fn :: operand calls Trie Int [Item] Int => [Reading]
+      operand calls t n items j =
+        | operand next t items => (walk holes t n items j 0 [] []) filter (r => list len (fills r) > 0)
+        | otherwise => []
 
 fn :: call fill Reading [Item] Int Int [Spelled] => [Spelled]
-      call fill r items j from acc =
-        | (list len (fills r)) == 0 => acc
-        | otherwise => [Spelled (FillCall from (next r) (end r) (fills r)) (list drop items ((next r) - j)) (next r)] :: acc
+      call fill r items j from acc =  [Spelled (FillCall from (next r) (end r) (fills r)) (list drop items ((next r) - j)) (next r)] :: acc
 
 -- Whether the item after the words of a name can be an operand of it (design 04, reading one row,
 -- point 2): a value, a local, a name in parentheses, or a word that begins a name the scope sees and

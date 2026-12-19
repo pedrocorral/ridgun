@@ -1,0 +1,13 @@
+-- @tests TS-COMP-038
+-- aspect: errors, context
+-- case: a pattern whose constructor no name of the scope reads is said once, at that constructor; the names of its parts stay bound, so their uses in the body say nothing more: no internal error, no type left undetermined
+-- source: STONE.md law 5; FINDINGS E458
+-- expect-build-error: no constructor of the scope reads from 'Nope'
+
+type Step = Step Int [Int]
+
+fn :: said Step => String
+      said (Step Nope k xs) =  "sub {k} {xs}"
+
+fn :: main => ()
+      main =  echo (said (Step 1 [2, 3]))

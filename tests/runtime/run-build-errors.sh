@@ -8,7 +8,9 @@
 # a fix that let such a program build again passed the gate (FINDINGS A101: the examples of
 # RG-130 were not cases, and its second part passed the gate of 1.1.33).
 # The case is built as tests/run.ridgun builds it: alone, as main.ridgun, with --strict unless
-# it says `-- no-strict`. One line for each failure with its reason; the last line counts.
+# it says `-- no-strict`. An internal error after the error of the program is a failure: the
+# compiler says the fault at its cause and nothing the fault leaves behind (law 5 of STONE.md).
+# One line for each failure with its reason; the last line counts.
 set -u
 ridgunc=${RIDGUNC:-bin/ridgunc}
 case $ridgunc in /*) ;; *) ridgunc=$PWD/$ridgunc ;; esac
@@ -33,6 +35,8 @@ elif [ "$rc" -eq 124 ]; then
   echo "FAIL $src: the build did not end in 120 s"
 elif [ -n "$want" ] && ! grep -qF -- "$want" "$d/out.txt"; then
   echo "FAIL $src: the build failed, but without '$want': $(tail -3 "$d/out.txt" | tr '\n' ' ' | cut -c1-300)"
+elif grep -q 'internal error of the compiler' "$d/out.txt"; then
+  echo "FAIL $src: the error of the program is followed by an internal error: $(grep -m1 'internal error of the compiler' "$d/out.txt" | cut -c1-300)"
 else
   echo "PASS $src"
 fi

@@ -72,7 +72,7 @@ fn :: parameter checked Span SExpr (Out Bound) => Out Bound
 -- Names, `_` and tuples of them are kept, and a word whose reading refused it (a keyword): what the
 -- reading said is the fault.
 fn :: kept parameter SExpr NPat => Bool
-      kept parameter p (NPat _ PError) =  lone word p
+      kept parameter p (NPat _ (PError _)) =  lone word p
       kept parameter _ q =  names only q
 
 fn :: names only NPat => Bool

@@ -1,0 +1,37 @@
+-- @tests TS-COMP-038
+-- aspect: result, context
+-- case: a module not seen declares a constructor `Sub` that takes two operands; the module that writes `Step Sub 1 [2, 3]` sees only its own `Sub`, of no operands, and reads it as the first operand of `Step`. Whether a name takes the operands after it is decided by the names the scope sees, not by a template of a module it does not see
+-- source: ADR-0031 rule 1; ASSUMPTIONS A182; FINDINGS E388
+-- expect-output:
+--   sub 1 [2, 3]
+--   2
+
+module :: kinds
+
+type Kind = Sub Int Int | Lit Int
+
+module :: made
+
+import kinds
+
+fn :: kind sum => Int
+      kind sum =  (Sub 1 1) ->
+        | Sub a b => a + b
+        | Lit n => n
+
+module :: main
+
+import made
+
+type Op = Sub | Add
+
+type Step = Step Op Int [Int]
+
+fn :: said Step => String
+      said (Step Sub k xs) =  "sub {k} {xs}"
+      said (Step Add k xs) =  "add {k} {xs}"
+
+fn :: main => ()
+      main =
+        echo (said (Step Sub 1 [2, 3]))
+        echo "{kind sum}"

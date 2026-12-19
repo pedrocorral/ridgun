@@ -512,7 +512,7 @@ fn :: written pat kind Solve Meta PKind [TPat] => TPKind
           | (x:[]) => TPAs l x
           | otherwise => TPError
         | PTensor t _ _ => TPTensor t parts
-        | PError => TPError
+        | PError _ => TPError
 
 -- ── The walk of T (03 §9) ──
 fn :: t kids TExpr => [TExpr]
