@@ -143,7 +143,7 @@ type Holders = Sole | Asked
 -- step in order (`m_(, arg) fold f init`).
 type Back = ResultBack | GivenBack | NewBack MElem Int | FoldBack MAtom
 
-type MRhs = Use MAtom | Call MCallee [MAtom] | Prim PrimOp [MAtom] | Loop MLoop | Make Sym [MAtom] | MakeTuple [MAtom] | MakeList [MAtom] | PartOf PartShape Int Change MAtom | SetPart Int MAtom MAtom | Closure MName [MAtom] | TensorRead MElem MAtom [MAxis] | TensorWrite MElem MAtom [MAxis] MAtom | TensorMap MElem Bool Back MAtom MAtom [MAxis] | Unlowered String | TensorMade MElem MMake [MAtom] | AtWidth MElem MAtom | Inc MAtom | Dec MAtom | Reuse Holders MAtom Sym [MAtom] | Unpack Holders MAtom PartShape [MPlace] [Int]
+type MRhs = Use MAtom | Call MCallee [MAtom] | Prim PrimOp [MAtom] | Loop MLoop | Make Sym [MAtom] | MakeTuple [MAtom] | MakeList [MAtom] | PartOf PartShape Int Change MAtom | SetPart Int MAtom MAtom | Closure MName [MAtom] | TensorRead MElem MAtom [MAxis] | TensorWrite MElem MAtom [MAxis] MAtom | TensorMap MElem (Maybe MAtom) Back MAtom MAtom [MAxis] | Unlowered String | TensorMade MElem MMake [MAtom] | AtWidth MElem MAtom | Inc MAtom | Dec MAtom | Reuse Holders MAtom Sym [MAtom] | Unpack Holders MAtom PartShape [MPlace] [Int]
 
 -- ── Loops over elements (06, loops; FR-COMP-031) ──
 -- What a loop goes over: the axes of a tensor, the first n of it (the index of each runs over its
@@ -440,7 +440,7 @@ fn :: rhs mapped MRhs (MAtom => MAtom) => MRhs
         | Closure m xs => Closure m (xs map (a => f a))
         | TensorRead el t axes => TensorRead el (f t) (axes map (x => axis mapped x f))
         | TensorWrite el t axes v => TensorWrite el (f t) (axes map (x => axis mapped x f)) (f v)
-        | TensorMap el par wb g t axes => TensorMap el par (back mapped wb f) (f g) (f t) (axes map (x => axis mapped x f))
+        | TensorMap el par wb g t axes => TensorMap el (maybe atom mapped par f) (back mapped wb f) (f g) (f t) (axes map (x => axis mapped x f))
         | Unlowered t => Unlowered t
         | TensorMade el m xs => TensorMade el m (xs map (a => f a))
         | AtWidth el a => AtWidth el (f a)
@@ -579,10 +579,22 @@ fn :: back atoms Back => [MAtom]
       back atoms GivenBack =  []
       back atoms (NewBack _ _) =  []
 
--- A map on several threads is printed with its mark.
-fn :: many text Bool => String
-      many text True =  "||"
-      many text False =  ""
+-- The function a map on threads gives the runtime, an atom it reads too.
+fn :: maybe atom mapped (Maybe MAtom) (MAtom => MAtom) => Maybe MAtom
+      maybe atom mapped par f =  par ->
+        | Some a => Some (f a)
+        | Nothing => Nothing
+
+fn :: maybe atoms (Maybe MAtom) => [MAtom]
+      maybe atoms par =  par ->
+        | Some a => [a]
+        | Nothing => []
+
+-- A map on threads is printed with the function that maps the list of its values.
+fn :: many text (Maybe MAtom) => String
+      many text par =  par ->
+        | Some a => "||" + (atom text a) + " "
+        | Nothing => ""
 
 fn :: held text (MPlace, MType) => String
       held text (p, t) =  "{mplace text p}: {mtype text t}"
@@ -887,7 +899,7 @@ fn :: rhs atoms MRhs => [MAtom]
         | Closure _ xs => xs
         | TensorRead _ t axes => [t] :: (axes atoms axes)
         | TensorWrite _ t axes v => [t] :: (axes atoms axes) :: [v]
-        | TensorMap _ _ wb g t axes => [g, t] :: (back atoms wb) :: (axes atoms axes)
+        | TensorMap _ par wb g t axes => [g, t] :: (maybe atoms par) :: (back atoms wb) :: (axes atoms axes)
         | Unlowered _ => []
         | TensorMade _ _ xs => xs
         | AtWidth _ a => [a]

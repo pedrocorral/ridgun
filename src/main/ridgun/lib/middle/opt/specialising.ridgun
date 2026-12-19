@@ -2,9 +2,10 @@
 -- src/main/ridgun/lib/middle/opt/specialising.ridgun
 -- `specialise` (16 R7): a function given a known function gets a copy for it. A parameter is a
 -- slot that may be copied for when the function only applies it or hands it on unchanged to a slot
--- of the same kind of a function of its own symbol (itself, a lambda it builds, its code), and no
--- function of that symbol gives the slot another value (it is `same`); the slots are the greatest
--- such set, a fixed point that only loses rows. A call, or a function value
+-- of a function it calls or builds directly (itself, a lambda it builds, its code, a function that
+-- hands it back, as `halves` hands the piece back to `pieces`, 16 R15), and no function of its part
+-- of the graph of calls gives the slot another value (it is `same`); the slots are the greatest such
+-- set, a fixed point that only loses rows. A call, or a function value
 -- built, that gives such a slot a function value built in view goes to the copy for the pair
 -- (function, value): in the copy the slot is the function value built again from what it took from
 -- around it, which are parameters, so the identities of M make its uses direct calls. One copy for
@@ -35,8 +36,15 @@ type CopyAsk = ask_callee: MName, ask_slot: Int, ask_value: MName, ask_taken: In
 type Sent = sent_body: MBody, sent_asks: [CopyAsk]
 
 fn :: specialised program MProgram => MProgram
-      specialised program p =
-        slots = applied slots p
+      specialised program p =  (call parts p) ->
+        | Some comps => specialised in p (comps fold (acc comp => comp fold (t k => key map put t k (list nth or comp 0 0)) acc) MapEmpty)
+        | Nothing => p
+
+-- The program with its copies, given the part of the graph of calls of each function (by the first
+-- function of the part): the functions that can reach each other.
+fn :: specialised in MProgram (KeyMap Int Int) => MProgram
+      specialised in p parts =
+        slots = applied slots p parts
         sent = (int range 0 (mp_count p) []) map (k => sent at p slots k)
         done = sent fold (q ks => body sent q ks) p
         copies settled slots done (sent fold (acc ks => acc :: (asks of sent ks)) [])
@@ -56,11 +64,11 @@ fn :: asks of sent (Int, Maybe (MFn, Sent)) => [CopyAsk]
       asks of sent (_, Nothing) =  []
 
 -- ── The slots ──
-fn :: applied slots MProgram => Slots
-      applied slots p =
+fn :: applied slots MProgram (KeyMap Int Int) => Slots
+      applied slots p parts =
         uses = (int range 0 (mp_count p) []) fold (acc k => key map put acc k (param uses of p k)) MapEmpty
         first = Slots ((key map pairs uses) fold (acc ku => key map put acc (uses key ku) ((uses row ku) map (us => first slot us))) MapEmpty)
-        start = (int range 0 (mp_count p) []) fold (acc k => (fed slots p k) fold (s mj => slot closed p s mj) acc) first
+        start = (int range 0 (mp_count p) []) fold (acc k => (fed slots p parts k) fold (s mj => slot closed p s mj) acc) first
         start until stable (s => slots kept p uses s) by (s => slots count s)
 
 fn :: uses key (Int, [[ParamUse]]) => Int
@@ -73,8 +81,8 @@ fn :: uses row (Int, [[ParamUse]]) => [[ParamUse]]
 fn :: first slot [ParamUse] => Bool
       first slot us =  list len us > 0 and list every us (u => u != ReadElse)
 
--- A slot stays when each slot it is handed to is of a function of its own symbol, whose code the
--- run does not choose, and stays.
+-- A slot stays when each slot it is handed to is of a function whose code the run does not choose,
+-- and stays.
 fn :: slots kept MProgram (KeyMap Int [[ParamUse]]) Slots => Slots
       slots kept p uses (Slots t) =  Slots ((key map pairs t) fold (acc kr => key map put acc (row key kr) (slot row p uses (Slots t) kr)) MapEmpty)
 
@@ -84,30 +92,40 @@ fn :: row key (Int, [Bool]) => Int
 fn :: slot row MProgram (KeyMap Int [[ParamUse]]) Slots (Int, [Bool]) => [Bool]
       slot row p uses s (k, row) =
         us = key map group uses k
-        (padded zip row us []) map (ru => first of pair ru and list every (second of pair ru) (u => handed ok p s k u))
+        (padded zip row us []) map (ru => first of pair ru and list every (second of pair ru) (u => handed ok p s u))
 
-fn :: handed ok MProgram Slots Int ParamUse => Bool
-      handed ok p s k u =  u ->
+fn :: handed ok MProgram Slots ParamUse => Bool
+      handed ok p s u =  u ->
         | AppliedHere => True
-        | HandedTo m j => (number of p m, fn at p k) ->
-          | (Some g, Some f) => name sym m == name sym (mfn_name f) and list len (processor variants p m) == 0 and slot open s g j
-          | otherwise => False
+        | HandedTo m j => (number of p m) ->
+          | Some g => list len (processor variants p m) == 0 and slot open s g j
+          | Nothing => False
         | ReadElse => False
 
--- The slots of functions of its own symbol that a function gives a value that is none of its
--- parameters: such a slot changes from call to call, so it is no slot to copy for.
-fn :: fed slots MProgram Int => [(MName, Int)]
-      fed slots p k =  (fn at p k) ->
+-- The slots of functions of its own part of the graph of calls that a function gives a value that
+-- is none of its parameters: such a slot changes from call to call, and a copy would ask for a copy
+-- for each value made again, so it is no slot to copy for. A function of another part gives a value
+-- once, at a site.
+fn :: fed slots MProgram (KeyMap Int Int) Int => [(MName, Int)]
+      fed slots p parts k =  (fn at p k) ->
         | Some f =>
           own = (mfn_params f) map (pt => place of held pt)
-          ((m sites (mfn_body f) (x => form uses x)) filter (au => fed from outside own (mfn_name f) au)) fold (acc au => acc :: (handed slot au)) []
+          ((m sites (mfn_body f) (x => form uses x)) filter (au => fed from outside p parts k own au)) fold (acc au => acc :: (handed slot au)) []
         | Nothing => []
 
-fn :: fed from outside [MPlace] MName (MPlace, ParamUse) => Bool
-      fed from outside own n (q, u) =  u ->
-        | HandedTo m _ => name sym m == name sym n and not (list any own (x => x == q))
+fn :: fed from outside MProgram (KeyMap Int Int) Int [MPlace] (MPlace, ParamUse) => Bool
+      fed from outside p parts k own (q, u) =  u ->
+        | HandedTo m _ => one part p parts k m and not (list any own (x => x == q))
         | AppliedHere => False
         | ReadElse => False
+
+-- Whether function k and the function named m lie in one part of the graph of calls.
+fn :: one part MProgram (KeyMap Int Int) Int MName => Bool
+      one part p parts k m =  (number of p m) ->
+        | Some j => (key map find parts j, key map find parts k) ->
+          | (Some a, Some b) => a == b
+          | otherwise => False
+        | Nothing => False
 
 fn :: handed slot (MPlace, ParamUse) => [(MName, Int)]
       handed slot (_, HandedTo m j) =  [(m, j)]

@@ -39,7 +39,7 @@ declare i64 @__rg_pal_rmdir(i64, i64)
 declare void @__rg_pal_sleep_ns(i64)
 declare i64 @__rg_pal_unlink(i64, i64)
 declare i64 @rg_alloc(i64)
-declare i64 @rg_apply1(i64, i64)
+declare i64 @rg_apply2(i64, i64, i64)
 declare i64 @rg_args_list()
 declare i1 @rg_at(i64, i64, i64, i64, i64)
 declare i64 @rg_bits_of_real(i64)
@@ -119,10 +119,7 @@ declare i64 @rg_now_ms()
 declare i64 @rg_num_kind2(i64, i64)
 declare double @rg_num_of(i64)
 declare i64 @rg_obj(i64, i64, i64)
-declare i1 @rg_one_holder(i64)
 declare void @rg_oob()
-declare i64 @rg_par_filter_list(i64, i64)
-declare i64 @rg_par_map_list(i64, i64)
 declare i64 @rg_parse_int(i64)
 declare i64 @rg_part(i64, i64)
 declare i64 @rg_parts_at(i64)
@@ -168,7 +165,6 @@ declare i64 @rg_tag(i64)
 declare i64 @rg_text_concat(i64, i64)
 declare i64 @rg_timeout_enter(i64)
 declare void @rg_timeout_exit()
-declare i64 @rg_together(i64)
 declare i64 @rg_tuple_new(i64)
 declare i64 @rg_u8_from(i64, i64)
 declare i64 @rg_u8_from_list(i64)
@@ -1428,7 +1424,9 @@ done:
 }
 
 ; tensor map (ek, f, t, ax, par, back, rk, fr): f on the value of region (t, ax) at each place gone
-; along, on several threads when par is 1 (FR-COMP-001); one rule for every form of FR-COMP-010
+; along, on several threads when par is a function, `prp map` of the runtime library, which maps the
+; list of the values by the rule of parallel pieces (FR-COMP-001, 16 R15) and takes a holder of the
+; list and of f, else 0; one rule for every form of FR-COMP-010
 ; point 3, where the results go as back says. 0: each result written where its value was read; 1:
 ; the same with the value f was given, which a function that gives unit changes where it lies; both
 ; give t, the whole tensor, with a holder of its own. 2: a new tensor of element kind rk, its axes
@@ -1441,10 +1439,12 @@ entry:
   %xs = call i64 @rg_along_steps(i64 %ek, i64 %t, i64 %ax, i64 %n, i64 %work, i64 %np)
   br label %mapped
 mapped:
-  %many = icmp eq i64 %par, 1
+  %many = icmp ne i64 %par, 0
   br i1 %many, label %pmap, label %smap
 pmap:
-  %py = call i64 @rg_par_map_list(i64 %xs, i64 %f)
+  %xg = call i64 @rg_clone(i64 %xs)
+  %fg = call i64 @rg_clone(i64 %f)
+  %py = call i64 @rg_apply2(i64 %par, i64 %xg, i64 %fg)
   br label %written
 smap:
   %sy = call i64 @rg_map_list(i64 %xs, i64 %f)
@@ -2645,16 +2645,6 @@ define i64 @rg_map(i64 %xs, i64 %f) {
   ret i64 %r
 }
 
-define i64 @rg_par_map(i64 %xs, i64 %f) {
-  %r = call i64 @rg_par_map_list(i64 %xs, i64 %f)
-  ret i64 %r
-}
-
-define i64 @rg_x7cx7cmap(i64 %xs, i64 %f) {
-  %r = call i64 @rg_par_map_list(i64 %xs, i64 %f)
-  ret i64 %r
-}
-
 define i64 @rg_seq_filter(i64 %xs, i64 %f) {
   %r = call i64 @rg_filter_list(i64 %xs, i64 %f)
   ret i64 %r
@@ -2662,16 +2652,6 @@ define i64 @rg_seq_filter(i64 %xs, i64 %f) {
 
 define i64 @rg_filter(i64 %xs, i64 %f) {
   %r = call i64 @rg_filter_list(i64 %xs, i64 %f)
-  ret i64 %r
-}
-
-define i64 @rg_par_filter(i64 %xs, i64 %f) {
-  %r = call i64 @rg_par_filter_list(i64 %xs, i64 %f)
-  ret i64 %r
-}
-
-define i64 @rg_x7cx7cfilter(i64 %xs, i64 %f) {
-  %r = call i64 @rg_par_filter_list(i64 %xs, i64 %f)
   ret i64 %r
 }
 
@@ -3534,10 +3514,27 @@ define i64 @rg_idem_take() {
   ret i64 %v
 }
 
-; run together (lines...): the function values of no parameter run at once; the tuple of values.
-define i64 @rg_run_together(i64 %t) {
-  %r = call i64 @rg_together(i64 %t)
-  ret i64 %r
+; list parts (xs): the tuple of the items of the list xs (borrowed), in their order: the results of
+; the `||` lines of one group, which `prp lines` gives as a list, as the tuple their patterns take.
+define i64 @rg_list_parts(i64 %xs) {
+entry:
+  %n = call i64 @rg_llen(i64 %xs)
+  %t = call i64 @rg_tuple_new(i64 %n)
+  %tp = call i64 @rg_parts_at(i64 %t)
+  br label %loop
+loop:
+  %i = phi i64 [ 0, %entry ], [ %i1, %body ]
+  %more = icmp slt i64 %i, %n
+  br i1 %more, label %body, label %done
+body:
+  %x = call i64 @rg_item(i64 %xs, i64 %i)
+  %off = shl i64 %i, 3
+  %slot = add i64 %tp, %off
+  call void @rg_st(i64 %slot, i64 %x)
+  %i1 = add i64 %i, 1
+  br label %loop
+done:
+  ret i64 %t
 }
 
 ; ── The entries of the loops over elements (06, loops) ───────

@@ -421,55 +421,57 @@ Stage 8 (design 06, 13, 16): M to M. The graph of calls, the opening of calls un
 | `cost text` | 342 | The sentence that says one cost of a round and what to change. |
 | `applied value` | 269 | A function value applied: the place that holds it. |
 
-## `lib/middle/opt/specialising.ridgun` (314 lines)
+## `lib/middle/opt/specialising.ridgun` (332 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
-| type `ParamUse` | 25 | How a variable is read: as the function of an application, as the argument of a slot (a parameter of a function, called or built as a value), or otherwise. |
-| type `Slots` | 28 | For each function, by its number, whether each parameter is a slot that may be copied for. |
-| type `CopyAsk` | 31 | A copy asked for: the function, the slot, the function value given and how many values it took. |
-| type `Sent` | 35 | What the walk of a function finds: its body with each known site sent to its copy, and the copies those sites ask for. |
-| `specialised program` | 37 | The program with each call that gives a slot a function value built in view sent to a copy of the callee for that value, and the copies made. |
-| `sent at` | 45 | The function of number k with its known sites sent to their copies, and the copies they ask for. |
-| `body sent` | 50 | The program with a function's body replaced by the one whose known sites are sent to their copies. |
-| `asks of sent` | 54 | The copies a walked function asks for. |
-| `applied slots` | 59 | For each function, which parameters are slots to copy for: the greatest set that is only applied or handed on to a slot of the same symbol, found by dropping rows until none is dropped. |
-| `uses key` | 66 | The number of a function in a row of the table of uses. |
-| `uses row` | 69 | The uses of the parameters of a function in a row of the table of uses. |
-| `first slot` | 73 | A slot to start from: read at least once, and only applied or handed on. |
-| `slots kept` | 78 | A slot stays when each slot it is handed to is of a function of its own symbol, whose code the run does not choose, and stays. |
-| `row key` | 81 | The number of a function in a row of the table of slots. |
-| `slot row` | 84 | The slots of one function that stay: each parameter that was a slot and is handed only to slots that stay. |
-| `handed ok` | 89 | Whether one use of a parameter allows its slot: applied is allowed, handed on only to an open slot of a function of the same symbol whose code the run does not choose. |
-| `fed slots` | 99 | The slots of functions of its own symbol that a function gives a value that is none of its parameters: such a slot changes from call to call, so it is no slot to copy for. |
-| `fed from outside` | 106 | Whether a use hands a place that is none of the parameters to a slot of a function of the symbol of the function. |
-| `handed slot` | 112 | The function and slot a use hands a place to, as a list of zero or one pair. |
-| `slot closed` | 116 | The slots with parameter j of a function no longer a slot. |
-| `row cleared at` | 121 | The list of flags with the one at position j set to false. |
-| `slot open` | 127 | Whether parameter j of function k is a slot still. |
-| `slots count` | 130 | How many slots there are in all. |
-| `row of slots` | 133 | The flags of a row of the table of slots. |
-| `param uses of` | 137 | For each parameter of function k, how it is read. |
-| `uses at place` | 144 | How a parameter is read, each use of its place in the function. |
-| `used place` | 147 | The place of a pair of place and use. |
-| `use of pair` | 150 | The use of a pair of place and use. |
-| `form uses` | 153 | How the first form of a body reads the variables it is given. |
-| `rhs uses` | 165 | How a right side reads its variables: applied, handed to a function of the program or read otherwise. |
-| `handed uses` | 190 | The variables of a list of arguments, each handed to its parameter of a function. |
-| `read else` | 195 | The variables of a list of atoms, each read otherwise. |
-| `read place` | 198 | The variable of an atom as read otherwise, none for an atom that is no variable. |
-| `sites sent` | 205 | One walk of a function with the function values built in view: a call or a value built that gives a slot one of them goes to its copy. |
-| `sent walk` | 208 | The walk of a body with the function values built in view, sending each known site to its copy and gathering the copies asked for. |
-| type `SentRhs` | 230 | A right side sent to the copies: the form and the copies it asks for. |
-| `rhs sent` | 232 | A right side with its call or function value sent to a copy when it gives a slot a function value built in view, and the copy asked for. |
-| `closure seen` | 260 | The table of function values built in view with the place of a closure added, unchanged for any other right side. |
-| `sent cases` | 264 | The cases of a choice with their bodies replaced by the walked ones. |
-| `sent other` | 269 | The walked default of a choice, if it has one. |
-| `known slot` | 277 | The first argument that gives a slot of m a function value built in view: the copy asked for, and the arguments of the copy (what the value took from around it, in the place of the value). |
-| `asked name` | 286 | The name of the copy a request asks for. |
-| `copies settled` | 292 | Each copy asked for and not yet made is made; the sites in it may ask for others (a lambda it builds), which are made in turn. |
-| `copy for` | 304 | The copy of g for a function value of f: the slot is replaced by the values the function value took (parameters of their own, under a site no place of g uses), and the slot is that value built again. |
-| `type of held` | 313 | The type of a pair of place and type. |
+| type `ParamUse` | 26 | How a variable is read: as the function of an application, as the argument of a slot (a parameter of a function, called or built as a value), or otherwise. |
+| type `Slots` | 29 | For each function, by its number, whether each parameter is a slot that may be copied for. |
+| type `CopyAsk` | 32 | A copy asked for: the function, the slot, the function value given and how many values it took. |
+| type `Sent` | 36 | What the walk of a function finds: its body with each known site sent to its copy, and the copies those sites ask for. |
+| `specialised program` | 38 | The program with each call that gives a slot a function value built in view sent to a copy of the callee for that value, and the copies made; unchanged when the walk of the graph of calls broke its rule. |
+| `specialised in` | 45 | The same, given the part of the graph of calls of each function. |
+| `sent at` | 53 | The function of number k with its known sites sent to their copies, and the copies they ask for. |
+| `body sent` | 58 | The program with a function's body replaced by the one whose known sites are sent to their copies. |
+| `asks of sent` | 62 | The copies a walked function asks for. |
+| `applied slots` | 67 | For each function, which parameters are slots to copy for: the greatest set that is only applied or handed on to a slot of the same symbol, found by dropping rows until none is dropped. |
+| `uses key` | 74 | The number of a function in a row of the table of uses. |
+| `uses row` | 77 | The uses of the parameters of a function in a row of the table of uses. |
+| `first slot` | 81 | A slot to start from: read at least once, and only applied or handed on. |
+| `slots kept` | 86 | A slot stays when each slot it is handed to is of a function whose code the run does not choose, and stays. |
+| `row key` | 89 | The number of a function in a row of the table of slots. |
+| `slot row` | 92 | The slots of one function that stay: each parameter that was a slot and is handed only to slots that stay. |
+| `handed ok` | 97 | Whether one use of a parameter allows its slot: applied is allowed, handed on only to an open slot of a function whose code the run does not choose (16 R7: `pieces` hands the piece to `halves`, which hands it back, R15). |
+| `fed slots` | 109 | The slots of functions of its own part of the graph of calls that a function gives a value that is none of its parameters: such a slot changes from call to call, and a copy would ask for a copy for each value made again, so it is no slot to copy for. |
+| `fed from outside` | 116 | Whether a use hands a place that is none of the parameters to a slot of a function of the part of the function. |
+| `one part` | 123 | Whether two functions lie in one part of the graph of calls (`call parts`). |
+| `handed slot` | 130 | The function and slot a use hands a place to, as a list of zero or one pair. |
+| `slot closed` | 134 | The slots with parameter j of a function no longer a slot. |
+| `row cleared at` | 139 | The list of flags with the one at position j set to false. |
+| `slot open` | 145 | Whether parameter j of function k is a slot still. |
+| `slots count` | 148 | How many slots there are in all. |
+| `row of slots` | 151 | The flags of a row of the table of slots. |
+| `param uses of` | 155 | For each parameter of function k, how it is read. |
+| `uses at place` | 162 | How a parameter is read, each use of its place in the function. |
+| `used place` | 165 | The place of a pair of place and use. |
+| `use of pair` | 168 | The use of a pair of place and use. |
+| `form uses` | 171 | How the first form of a body reads the variables it is given. |
+| `rhs uses` | 183 | How a right side reads its variables: applied, handed to a function of the program or read otherwise. |
+| `handed uses` | 208 | The variables of a list of arguments, each handed to its parameter of a function. |
+| `read else` | 213 | The variables of a list of atoms, each read otherwise. |
+| `read place` | 216 | The variable of an atom as read otherwise, none for an atom that is no variable. |
+| `sites sent` | 223 | One walk of a function with the function values built in view: a call or a value built that gives a slot one of them goes to its copy. |
+| `sent walk` | 226 | The walk of a body with the function values built in view, sending each known site to its copy and gathering the copies asked for. |
+| type `SentRhs` | 248 | A right side sent to the copies: the form and the copies it asks for. |
+| `rhs sent` | 250 | A right side with its call or function value sent to a copy when it gives a slot a function value built in view, and the copy asked for. |
+| `closure seen` | 278 | The table of function values built in view with the place of a closure added, unchanged for any other right side. |
+| `sent cases` | 282 | The cases of a choice with their bodies replaced by the walked ones. |
+| `sent other` | 287 | The walked default of a choice, if it has one. |
+| `known slot` | 295 | The first argument that gives a slot of m a function value built in view: the copy asked for, and the arguments of the copy (what the value took from around it, in the place of the value). |
+| `asked name` | 304 | The name of the copy a request asks for. |
+| `copies settled` | 310 | Each copy asked for and not yet made is made; the sites in it may ask for others (a lambda it builds), which are made in turn. |
+| `copy for` | 322 | The copy of g for a function value of f: the slot is replaced by the values the function value took (parameters of their own, under a site no place of g uses), and the slot is that value built again. |
+| `type of held` | 331 | The type of a pair of place and type. |
 
 When you change a function, change its row.
 

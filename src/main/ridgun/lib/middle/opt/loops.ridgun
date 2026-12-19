@@ -530,15 +530,15 @@ fn :: mapped body MProgram (KeyMap Int [(MPlace, MName)]) MBody => MBody
         | Let q t (TensorMap el par wb g c axes) rest => Let q t (map loop p cl el par wb g c axes) (mapped body p cl rest)
         | otherwise => m map kids b (x => mapped body p cl x)
 
-fn :: map loop MProgram (KeyMap Int [(MPlace, MName)]) MElem Bool Back MAtom MAtom [MAxis] => MRhs
+fn :: map loop MProgram (KeyMap Int [(MPlace, MName)]) MElem (Maybe MAtom) Back MAtom MAtom [MAxis] => MRhs
       map loop p cl el par wb g c axes =  (mapped loop p cl el par wb g c axes) ->
         | Some lp => Loop lp
         | Nothing => TensorMap el par wb g c axes
 
-fn :: mapped loop MProgram (KeyMap Int [(MPlace, MName)]) MElem Bool Back MAtom MAtom [MAxis] => Maybe MLoop
+fn :: mapped loop MProgram (KeyMap Int [(MPlace, MName)]) MElem (Maybe MAtom) Back MAtom MAtom [MAxis] => Maybe MLoop
       mapped loop p cl el par wb g c axes =
         n = list len axes
-        | par or n == 0 or not (held in words el) or not (list every axes (x => goes whole x)) => Nothing
+        | list len (maybe atoms par) > 0 or n == 0 or not (held in words el) or not (list every axes (x => goes whole x)) => Nothing
         | otherwise => (new words wb) ->
           | Some oel => (seen closure p cl g) ->
             | Some f => (scalar body f [StepRead c el (AtAxes (int range 0 n []))]) ->

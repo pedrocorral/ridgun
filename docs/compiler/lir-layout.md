@@ -103,7 +103,7 @@ Not chosen: a description of values in each back end (the fault of ADR-0032); a 
 | `parts counted` | layout.ridgun | 736 | Each part of a block, by number, read into a slot and given to an entry that adds or takes one holder. |
 | `block given` | layout.ridgun | 740 | The block of a value of one holder: freed, or given to the place that waits for it. |
 | `no block given` | layout.ridgun | 744 | No block for the place that waits for one: 0, and `Reuse` takes a new block. |
-| `many word` | layout.ridgun | 749 | A map on several threads is 1 to the runtime. |
+| `threads operand` | layout.ridgun | 751 | What a map gives the runtime for its threads: the operand of the function `prp map` of the runtime library (16 R15), or 0 for a map on the calling thread. |
 | `map call` | layout.ridgun | 757 | The call of a map of a tensor of element kind e: where its results go (to the runtime 0: its results where the elements lie, 1: the values given there, 2: a new tensor), the element kind of the tensor written, and the number of axes of each result put into a new tensor; a fold, its first value. |
 | `back operands` | layout.ridgun | 764 | — |
 | `target of` | layout.ridgun | 1238 | — |

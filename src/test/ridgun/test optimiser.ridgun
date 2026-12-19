@@ -128,6 +128,16 @@ fn :: small opened => String
 fn :: small cycled => String
       small cycled =  lines ["fn :: down Int => Int", "      down x =", "        | x > 0 => 1 + down (x - 1)", "        | otherwise => 0", "", "fn :: main => ()", "      main =", "        n = str to int \"4\"", "        echo (down n)"]
 
+-- A function that hands its function to a helper, which hands it back (as `pieces` and `halves`, 16
+-- R15): one part of the graph of calls, one copy of each for the function value.
+fn :: small handed => String
+      small handed =  lines ["fn :: walk Int Int (Int => ()) => ()", "      walk lo hi f =", "        | lo >= hi => ()", "        | otherwise => stride lo hi f", "", "fn :: stride Int Int (Int => ()) => ()", "      stride lo hi f =", "        f lo", "        walk (lo + 1) hi f", "", "fn :: main => ()", "      main =", "        n = str to int \"4\"", "        walk 0 3 (i => echo (i + n))"]
+
+-- Two functions of one part, one of which gives the other a new function value each round (E301
+-- across two functions): no slot, so no copy asks for another.
+fn :: small regrown => String
+      small regrown =  lines ["fn :: grow (Int => Int) Int => Int", "      grow f n =", "        | n > 3 => f n", "        | otherwise => regrow (y => f (y + 1)) n", "", "fn :: regrow (Int => Int) Int => Int", "      regrow f n =  grow f (n + 1)", "", "fn :: main => ()", "      main =  echo (grow (y => y * 2) 0)"]
+
 fn :: small specialised => String
       small specialised =  lines ["fn :: twice (Int => Int) Int => Int", "      twice f x =", "        | x > 100 => x", "        | otherwise => twice f (f (f x))", "", "fn :: main => ()", "      main =", "        n = str to int \"4\"", "        echo (twice (y => y + n) 1)"]
 
@@ -205,7 +215,7 @@ fn :: main => ()
         e9 = shows "8" (case text "tensors/a_map_whose_function_is_a_choice_of_scalar_steps_is_one_loop_with_the_statement_before") "e1 = add i64 e0 1; e2 = " "a map of scalar steps joined with the statement before (E386)"
         e10 = lacks "8" (case text "tensors/a_map_whose_function_is_a_choice_of_scalar_steps_is_one_loop_with_the_statement_before") "= map i64 " "a map of scalar steps (E386)"
         e11 = shows "8" (case text "tensors/a_map_whose_function_makes_a_value_stays_a_call") "= map i64 " "a map whose function makes a list"
-        e12 = shows "8" (small opened) "i0.n2: int = prim169 takes 0 [n2 1]" "a small function in no cycle is opened at its call (calls opened)"
+        e12 = shows "8" (small opened) "i0.n2: int = prim174 takes 0 [n2 1]" "a small function in no cycle is opened at its call (calls opened)"
         e13 = lacks "8" (small opened) "fn inc" "the function opened at its one call is reached no more and is dropped"
         e14 = shows "8" (small cycled) "let n5: int = call down _ [n2]" "a call of a function in a cycle is not opened (calls opened)"
         e15 = shows "8" (small cycled) "fn down _ (l0: int) int" "a function the run reaches stays"
@@ -213,24 +223,24 @@ fn :: main => ()
         e17 = shows "8" (small specialised) "call twice _ _/for0.1 main/lambda6 [n2 1]" "a call given a function value built in view goes to a copy for it (specialised program)"
         e18 = shows "8" (small specialised) "tail twice _ _/for0.1 main/lambda6 [i0.l0 i2.n7]" "the copy hands the slot on to itself"
         e19 = lacks "8" (small fielded) "/for" "no copy for a function value read from a field (E326, known slot)"
-        e20 = shows "8" (small fielded) "let end: int = call value given(l0.c421.0) [l1]" "a function value read from a field is applied as a value (E326)"
+        e20 = shows "8" (small fielded) "let end: int = call value given(l0.c435.0) [l1]" "a function value read from a field is applied as a value (E326)"
         e21 = shows "8" (small rounded) "fn grow _ _/round (l0: int l1: counted) counted" "a function whose self calls are last and whose state is counted is an entry and a round (entry and round)"
         e22 = shows "8" (small rounded) "tail grow _ _/round [n8 n11]" "the self call of the entry goes to the round"
         e23 = lacks "8" (small counted) "/round" "a function with no counted state and no part read once stays one (entry and round)"
         e24 = shows "8" (small counted) "round total _ _: one loop" "a round that pays nothing is one loop"
         e25 = lacks "8" (small known) "switch" "a choice on a constructor known on its path is its arm (known switch)"
-        e26 = shows "8" (small known) "let i0.n3: int = prim173 [n2 n2]" "the part of a value built in view is the atom it was built with (part in view)"
+        e26 = shows "8" (small known) "let i0.n3: int = prim178 [n2 n2]" "the part of a value built in view is the atom it was built with (part in view)"
         e27 = shows "8" (case text "guards/conditional_binding") "in switch n6 (true => (jump i0.exit4 [20])" "a known constructor among tests of truth values leaves the choice (E347, known switch)"
         e28 = shows "8" (case text "adts/each_primitive_variant_is_told_by_its_own_test") "switch n19 (member Int =>" "a known constructor among tests of members leaves the choice (known switch)"
         e29 = shows "8" (small rebuilt) "Box => (jump end1 [n6])" "a value built again from all its parts in order is the value (rebuilt from)"
-        e30 = shows "8" (small reused) "reuse asked block(n11) Two [given(i3.l0.c421.1) given(i3.l0.c421.0)]" "parts in another order make a new value, in the block given up (rebuilt from, reused)"
+        e30 = shows "8" (small reused) "reuse asked block(n11) Two [given(i3.l0.c435.1) given(i3.l0.c435.0)]" "parts in another order make a new value, in the block given up (rebuilt from, reused)"
         e31 = lacks "8" (small called) "closure" "a function value built in view and given every argument is a call (closure called)"
-        e32 = shows "8" (small called) "let i0.n6: int = prim169 takes 0 [3 n2]" "the body of the value called in place"
+        e32 = shows "8" (small called) "let i0.n6: int = prim174 takes 0 [3 n2]" "the body of the value called in place"
         e33 = shows "8" (small fielded) "let i0.n4: counted = closure ops _/lambda4 [n2]" "a function value put in data stays a value (closure called)"
         e34 = lacks "8" (small unused) "make Pair" "a value nobody reads, made by an operation that cannot act, is not made (unused values)"
-        e35 = shows "8" (small unused) "let i1.n3: int = prim174 [2 n2]" "a division nobody reads stays (unused values)"
-        e36 = shows "8" (small folded) "prim184 [15]" "a product of two small numbers is folded (folded)"
-        e37 = shows "8" (small folded) "prim173 [3000000000 3000000000]" "a product that may leave a word is not folded (folded)"
+        e35 = shows "8" (small unused) "let i1.n3: int = prim179 [2 n2]" "a division nobody reads stays (unused values)"
+        e36 = shows "8" (small folded) "prim189 [15]" "a product of two small numbers is folded (folded)"
+        e37 = shows "8" (small folded) "prim178 [3000000000 3000000000]" "a product that may leave a word is not folded (folded)"
         e38 = shows "8" (small joined) "e1 = add u32 e0 1; e2 = mul u32 e1 3]" "two loops over one tensor at its element are one loop (joined program)"
         e39 = shows "8" (small joined) "let loops(n6): counted = loop axes 1 of n2" "the joined loop gives its outputs as one value"
         e40 = shows "8" (small apart) "let n13: unit = loop axes 1 of n2" "a loop that reads the tensor the loop before writes, at another place, stays apart (joined program)"
@@ -243,8 +253,8 @@ fn :: main => ()
         e47 = shows "8" (small squares) "=> [renew sole n2 i64 e2]" "a tensor made here and read for the last time gives its block to the new tensor of its kind, with no test of its holders (renew kind, sole renewed)"
         e48 = shows "8" (small kept) "=> [into n2_(0) apart from [] u32 e2]; let _: unit = dec n6;" "a tensor a loop reads and no output renews is let go after the loop (E354, renews)"
         e49 = shows "8" (small reused) "let i1.n2: counted = make One [i1.n3]" "a value of another size takes no block given up (reused)"
-        e50 = shows "8" (small fielded) "let _: unit = unpack asked l0 [given(l0.c421.0)] parts [0]" "an Unpack names the numbers of the parts it takes (E329, E334)"
-        e51 = shows "8" (small doubled) "let n6: counted = prim169 lends 0 [n2 n2]" "a value read twice by one operation is lent, not moved (E324, clashing)"
+        e50 = shows "8" (small fielded) "let _: unit = unpack asked l0 [given(l0.c435.0)] parts [0]" "an Unpack names the numbers of the parts it takes (E329, E334)"
+        e51 = shows "8" (small doubled) "let n6: counted = prim174 lends 0 [n2 n2]" "a value read twice by one operation is lent, not moved (E324, clashing)"
         e52 = clean "8" (small doubled) "a value read twice by one operation"
         e53 = shows "8" (case text "adts/type_name_variants") "let i5.l0: counted = n25; switch i5.l0" "a truth value held as a word is bound to a counted parameter, not read in its place (E350, atom placed)"
         e54 = lacks "8" (case text "adts/type_name_variants") "dec i5.l0;" "a value read from a place with no count is let go by no holder (E357, is alive)"
@@ -253,8 +263,8 @@ fn :: main => ()
         e57 = clean "8" (case text "tensors/gen_tensor_defaults_and_with") "the holders of a block a filled tensor holds (E363)"
         e58 = shows "8" (small stored) "let n10: unit = set part 1 n2 n6; let n14: counted = part 1 mut n2" "a value stored into a field gives its holder to the field (E390, stored position)"
         e59 = lacks "8" (small stored) "dec n6" "the value stored is not let go after (E390)"
-        e60 = shows "8" (small rounded) "let n11: counted = prim171 takes 0 takes 1 [n12 l1]" "`::` takes both its operands (E362)"
-        e61 = shows "8" (case text "perf/a_list_held_in_a_field_grows_in_place_when_the_record_is_read_after") "let block(l0): block = unpack asked l0 [given(i0.n5) given(i0.n10)] parts [0 1]; let i0.n7: counted = list [l1]; let i0.n4: counted = prim171 takes 0 takes 1 [given(i0.n5) i0.n7]" "the parts read first are given up before the list grows, so it grows in place, and the block of the record is kept for the record made next (E395, E448, reads first, parts given, size unpacked)"
+        e60 = shows "8" (small rounded) "let n11: counted = prim176 takes 0 takes 1 [n12 l1]" "`::` takes both its operands (E362)"
+        e61 = shows "8" (case text "perf/a_list_held_in_a_field_grows_in_place_when_the_record_is_read_after") "let block(l0): block = unpack asked l0 [given(i0.n5) given(i0.n10)] parts [0 1]; let i0.n7: counted = list [l1]; let i0.n4: counted = prim176 takes 0 takes 1 [given(i0.n5) i0.n7]" "the parts read first are given up before the list grows, so it grows in place, and the block of the record is kept for the record made next (E395, E448, reads first, parts given, size unpacked)"
         e62 = shows "8" (case text "perf/a_state_whose_number_is_read_before_it_is_handed_on_is_not_copied_at_each_step") "let _: unit = inc l0; let _: unit = unpack asked l0 [given(n3)] parts [0]; let n6: counted = call take one _ [l0]" "a part read before the value is given away is given up just before (E401, outliving point)"
         e63 = check (m fault place (MFn (LambdaIn (Sym 1) 4) [] Counted (Ret (Num 0))) == 5) "an internal error of the verifier of M is said at the declaration of its function (E320, m faults)"
         e64 = shows "7" (small opened) "fn inc" "the function opened is there before the optimiser, in the spelling e13 looks for"
@@ -268,6 +278,11 @@ fn :: main => ()
         e72 = check (held change (Let (InLocal 2) Counted (Call (Declared (OfSym (Sym 2))) [Var (InLocal 0)]) (Ret (Var (InLocal 1)))) == CannotChange) "by value: a part read past a call when the value is read no more borrows, its value kept by the borrow (held apart, outlived)"
         e70 = check (held change (TailCall (Through (Var (InLocal 1))) [Var (InLocal 0)]) == CannotChange) "by value: a part read then called in the last place with its value is read at once: no holder of its own, so the call stays a tail call; the first, wider form held it and took 62 MB of 64 (held apart, outlived)"
         e71 = check (held change (Ret (Var (InLocal 1))) == CannotChange) "by value: a part read and given back at once, with the value read no more, borrows (held apart, outlived)"
-        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72
+        e73 = shows "8" small handed "walk _ _ _/for" "a function that hands its function to a helper that hands it back gets a copy for it (E462)"
+        e74 = shows "8" small handed "stride _ _ _/for" "the helper gets a copy for the same function value (E462)"
+        e75 = lacks "8" small handed "call value" "in the copies the function is called directly (E462)"
+        e76 = clean "8" small regrown "a slot given a new function value in its part of the graph of calls is no slot: the copies end (E301, E462)"
+        e77 = lacks "8" small regrown "regrow _ _/for" "no copy of a function whose slot its part gives a new value each round (E462)"
+        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77
         | fails == 0 => echo "[PASS] test optimiser"
         | otherwise => echo "[FAIL] test optimiser: {fails}"

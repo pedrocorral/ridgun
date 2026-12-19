@@ -1,0 +1,27 @@
+-- @tests TS-COMP-001
+-- aspect: result, neighbours, targets
+-- case: `||map` inside each piece of `||map`: a thread that finishes an offer another thread took runs other work offered meanwhile, and never waits for a thread that waits for it, so 40 maps of 50 pieces each, every piece itself a parallel map, end with every value in its place; on a target of one thread every offer is taken back by its own `finish`
+-- source: design 16 R15 (`finish`); FR-COMP-001 section 3; FINDINGS E461
+-- expect-output:
+--   40
+--   [0, 50, 100, 150]
+--   88000
+-- max-ms: 20000
+
+fn :: upto Int Int => [Int]
+      upto i n =
+        | i >= n => []
+        | otherwise => [i] :: (upto (i + 1) n)
+
+fn :: total [Int] => Int
+      total xs =  xs fold (acc x => acc + x) 0
+
+fn :: row of Int => Int
+      row of r =  total ((upto 0 50) ||map (c => r + c))
+
+fn :: main => ()
+      main =
+        rows = (upto 0 40) ||map (r => row of r)
+        echo (list len rows)
+        echo (list take ((upto 0 4) ||map (k => k * 50)) 4)
+        echo (total rows)

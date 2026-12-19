@@ -240,7 +240,7 @@ fn :: takes rest Entries Int => Bool
         | Nothing => False
 
 -- The symbol of an entry in the runtime: `rg_` and its name, each character that is not a letter, a
--- digit or `_` written `x` and its two hex digits (`_ + _` is `rg_x2b`, `||map` is `rg_x7cx7cmap`).
+-- digit or `_` written `x` and its two hex digits (`_ + _` is `rg_x2b`).
 fn :: entry symbol String => String
       entry symbol name =  "rg_" + (str join ((int range 0 (str len name) []) map (i => symbol part (str char at name i))) "")
 

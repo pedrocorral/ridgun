@@ -424,6 +424,58 @@ fn :: prt science [Int] Int => String
       prt science (x:xs) d =  (int to str x) + "." + (prt join xs "") + "e" + (int to str d)
       prt science [] d =  "0.0"
 
+-- ── Parallel pieces (16 R15) ──
+-- `||` lines, `||map` and `||filter` are one thing: the pieces `lo` to `hi` of a range, each done
+-- once, each result in the place of its index. Before each piece, a thread that has two or more left
+-- and nothing on offer offers the upper half and keeps the lower, so a thread with more than one
+-- piece left always has work on offer, and a free worker takes it without waiting for anyone (lazy
+-- binary splitting over the deque of Chase and Lev). No length decides whether a range is worth a
+-- thread. The rule rests on three entries of the runtime: `offer`, `finish` and `nothing on offer`.
+fn :: pieces Int Int (Int => ()) => ()
+      pieces lo hi piece =
+        | hi - lo < 1 => ()
+        | hi - lo > 1 and nothing on offer => halves lo ((lo + hi) / 2) hi piece
+        | otherwise =>
+          piece lo
+          pieces (lo + 1) hi piece
+
+fn :: halves Int Int Int (Int => ()) => ()
+      halves lo mid hi piece =
+        upper = offer (=> pieces mid hi piece)
+        pieces lo mid piece
+        finish upper
+
+-- `||map`: each element a piece, its result written in its own place of one block made for the list.
+fn :: prp map [A] (A => B) => [B]
+      prp map xs f =
+        b = block made (list len xs)
+        pieces 0 (list len xs) (i => place written b i (f (xs[i])))
+        block as list b
+
+-- `||filter`: whether each element is kept is a piece; the elements kept, in their order.
+fn :: prp filter [A] (A => Bool) => [A]
+      prp filter xs f =
+        b = block made (list len xs)
+        pieces 0 (list len xs) (i => place written b i (f (xs[i])))
+        prp kept xs (block as list b) 0 []
+
+fn :: prp kept [A] [Bool] Int [A] => [A]
+      prp kept xs ks i acc =
+        | i >= list len xs => list reverse acc
+        | ks[i] => prp kept xs ks (i + 1) ([(xs[i])] :: acc)
+        | otherwise => prp kept xs ks (i + 1) acc
+
+-- The `||` lines of one group: each line, a function of no parameter, a piece; their results in the
+-- order of the lines (06: one call that takes the lines and gives their results).
+fn :: prp ran (=> A) => A
+      prp ran line =  line ()
+
+fn :: prp lines [(=> A)] => [A]
+      prp lines ls =
+        b = block made (list len ls)
+        pieces 0 (list len ls) (i => place written b i (prp ran (ls[i])))
+        block as list b
+
 -- ── Agents (06, FR-COMP-009) ──
 -- The protocol of agents is Ridgun of this library over the entries of channels; the rows of agents
 -- are carried by these functions (`ByLibrary`, common/builtins). An agent: its step, which gives
@@ -568,7 +620,7 @@ fn :: pra started (PraAgent M R S) (PraItem M) PraCount => ()
 fn :: pra run (PraAgent M R S) Bool => ()
       pra run a asked =
         | asked and (not (pra_waits a)) => pra next a False (receive from (pra_count a))
-        | otherwise => offer (=> pra drain a)
+        | otherwise => offer (=> pra drain a) -> ()
 
 -- The drain: with the count taken, the oldest message and the state come out of their channels and
 -- the count goes back, so a stop meanwhile finds the mailbox as the count says and the state taken;
@@ -609,7 +661,7 @@ fn :: pra handed (PraAgent M R S) PraCount => ()
 fn :: pra offered (PraAgent M R S) PraCount => ()
       pra offered a c =
         send (c with prc_thread = 0 - 1) through (pra_count a)
-        offer (=> pra drain a)
+        offer (=> pra drain a) -> ()
 
 fn :: pra stepped (PraAgent M R S) (PraItem M) (S, R) => ()
       pra stepped a item (ns, r) =

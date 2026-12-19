@@ -1,0 +1,32 @@
+-- @tests TS-COMP-001
+-- aspect: result, context, targets
+-- case: `||filter` keeps the elements its function keeps, in their order, as `filter` does, for 1 000 elements and for none; the `||` lines of one group, of an Int, a text and a list, each give its own value to its own name: the lines are the pieces of a range of their number, each result in its place of one block, whatever its type, on every target
+-- source: design 16 R15; design 06 (`Par binds result`); FR-COMP-001 section 3; FINDINGS E461
+-- expect-output:
+--   500
+--   [0, 2, 4, 6]
+--   True
+--   []
+--   7 seven [1, 2, 3]
+-- max-ms: 20000
+
+fn :: upto Int Int => [Int]
+      upto i n =
+        | i >= n => []
+        | otherwise => [i] :: (upto (i + 1) n)
+
+fn :: even Int => Bool
+      even n =  n % 2 == 0
+
+fn :: main => ()
+      main =
+        xs = upto 0 1000
+        kept = xs ||filter (n => even n)
+        echo (list len kept)
+        echo (list take kept 4)
+        echo (kept == (xs filter (n => even n)))
+        echo ((upto 0 0) ||filter (n => even n))
+        || 3 + 4 -> a
+        || "seven" -> b
+        || [1, 2, 3] -> c
+        echo a b c

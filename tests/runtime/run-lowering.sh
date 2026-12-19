@@ -115,8 +115,8 @@ fn :: main => ()
         t = with timeout 100 do (square 9)
         echo a c t
 PYEND
-shows "par lines run by their data, a group of several in one call of the runtime" "$tmp/par.ridgun" \
-  'let s[0-9]+\.0: counted = call entry183 \[n[0-9]+ n[0-9]+\]; let s[0-9]+\.0\.0: int = part 0 tuple s[0-9]+\.0; let s[0-9]+\.0\.1: int = part 1 tuple s[0-9]+\.0; let n[0-9]+: int = call square _ \[s[0-9]+\.0\.1\]' \
+shows "par lines run by their data, a group of several given as a list to prp lines (16 R15)" "$tmp/par.ridgun" \
+  'let s[0-9]+\.0: counted = list \[n[0-9]+ n[0-9]+\]; let s[0-9]+\.1: counted = call prp lines _ \[s[0-9]+\.0\]; let s[0-9]+\.2: counted = call entry183 \[s[0-9]+\.1\]; let s[0-9]+\.2\.0: int = part 0 tuple s[0-9]+\.2; let s[0-9]+\.2\.1: int = part 1 tuple s[0-9]+\.2; let n[0-9]+: int = call square _ \[s[0-9]+\.2\.1\]' \
   '^fn main/lambda[0-9]+ \(\) int = tail square _ \[3\]$' '^fn main/lambda[0-9]+ \(\) int = tail square _ \[4\]$'
 shows "a quota is entered, its body bound, left" "$tmp/par.ridgun" \
   'let s[0-9]+\.0: unit = call entry84 \[100\]; let n[0-9]+: int = call square _ \[9\]; let n[0-9]+: int = call entry85 \[100 n[0-9]+\]'

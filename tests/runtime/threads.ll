@@ -19,7 +19,7 @@
 ;   T4 blocks made by one thread and freed by another keep their contents and
 ;      the live count returns to its start (rg_block, rg_block_release)
 ;   T5 worker threads are kept and reused: 50 rounds of 8 lines run together
-;      (rg_together), the 7 jobs of a round held until all 7 run at once;
+;      (`together`: rg_offer, rg_finish), the 7 jobs of a round held until all 7 run at once;
 ;      every round gives its values and runs its jobs on the 7 worker slots of
 ;      the first round, so no thread is started while a worker is idle and no
 ;      idle worker ends while no more than eight are idle
@@ -27,7 +27,8 @@
 ;      wait (rg_chan_recv) and two that poll (rg_chan_try_recv): nothing lost,
 ;      nothing twice, FIFO per producer, the live count back at its start
 ;   T7 jobs on worker threads: 40 lines run together give 2 * x and some ran on
-;      a worker; 20 pieces of work offered (rg_offer), whose results nobody
+;      a worker; the main thread has nothing on offer before it offers and
+;      once the work has settled (rg_nothing_on_offer); 20 pieces of work offered (rg_offer), whose results nobody
 ;      holds, leak nothing once rg_work_settle returns; lines run together from
 ;      a job on a worker all run, on a free processor or on that worker
 ;      (FR-COMP-047 point 15)
@@ -37,6 +38,12 @@
 ;      limit
 ;   TA large blocks of the main thread freed by four threads at once come back
 ;      to the main thread: 200 rounds of 64 blocks take no new memory
+;   TB a thread that ends leaves the top of its stack mapped: a thread started
+;      after it on its span (rg_thread_start) runs
+;   TC 8 threads offer and finish 20 000 pieces of work each, which workers take
+;      and run while their owners finish them (rg_offer, rg_finish): no cell is
+;      written after the one that holds its handle may free it, and the live
+;      count returns to its start
 ; T9 (a reply addressed to another thread is never taken) has no counterpart:
 ; the runtime's addressed replies went with its agent protocol (fb505d20).
 ; Run: sh tests/runtime/run-threads.sh  (exit 0 and "all passed")
@@ -60,7 +67,10 @@ declare i64 @rg_header(i64, i64, i64)
 declare i64 @rg_tuple_new(i64)
 declare i64 @rg_parts_at(i64)
 declare i64 @rg_part(i64, i64)
-declare i64 @rg_together(i64)
+declare i64 @rg_finish(i64)
+declare i64 @rg_nothing_on_offer()
+declare i64 @rg_apply0(i64)
+declare i64 @rg_parts_n(i64)
 declare i64 @rg_offer(i64)
 declare void @rg_work_settle()
 declare i64 @rg_new_channel()
@@ -256,6 +266,93 @@ define internal void @team_run(i64 %fn, i64 %n) {
   call void @team_go(i64 %fn, i64 %n)
   call void @team_wait()
   ret void
+}
+
+; ── Lines run together (16 R15) ─────────────────────────────
+; The lines of tuple t, function values of no parameter (borrowed), run by the entries of work
+; offered: lines 1 to n - 1 offered in order, line 0 here, then each finished, the newest first, as
+; `halves` finishes the upper half after the lower; the tuple of their values, in their order.
+define internal i64 @together(i64 %t) {
+entry:
+  %n = call i64 @rg_parts_n(i64 %t)
+  %out = call i64 @rg_tuple_new(i64 %n)
+  %hb = shl i64 %n, 3
+  %hs = call i64 @rg_alloc(i64 %hb)
+  br label %offer
+offer:
+  %i = phi i64 [ 1, %entry ], [ %i1, %offered ]
+  %more = icmp slt i64 %i, %n
+  br i1 %more, label %offered, label %here
+offered:
+  %line = call i64 @rg_part(i64 %t, i64 %i)
+  %w = call i64 @line_writer(i64 %line, i64 %out, i64 %i)
+  %h = call i64 @rg_offer(i64 %w)
+  %dw = call i64 @rg_value_dec(i64 %w)
+  %off = shl i64 %i, 3
+  %ha = add i64 %hs, %off
+  %hp = inttoptr i64 %ha to ptr
+  store i64 %h, ptr %hp, align 8
+  %i1 = add i64 %i, 1
+  br label %offer
+here:
+  %l0 = call i64 @rg_part(i64 %t, i64 0)
+  %r0 = call i64 @rg_apply0(i64 %l0)
+  %at = call i64 @rg_parts_at(i64 %out)
+  %ap = inttoptr i64 %at to ptr
+  store i64 %r0, ptr %ap, align 8
+  %last = sub i64 %n, 1
+  br label %finish
+finish:
+  %j = phi i64 [ %last, %here ], [ %j1, %finished ]
+  %left = icmp sgt i64 %j, 0
+  br i1 %left, label %finished, label %done
+finished:
+  %joff = shl i64 %j, 3
+  %ja = add i64 %hs, %joff
+  %jp = inttoptr i64 %ja to ptr
+  %hj = load i64, ptr %jp, align 8
+  %u = call i64 @rg_finish(i64 %hj)
+  %dh = call i64 @rg_value_dec(i64 %hj)
+  %j1 = sub i64 %j, 1
+  br label %finish
+done:
+  call void @rg_free(i64 %hs)
+  ret i64 %out
+}
+
+; The function value that runs line (borrowed) and writes its value at place i of the tuple out:
+; [6 | 3 << 8][code][line][out][i], one holder; it holds line and out too.
+define internal i64 @line_writer(i64 %line, i64 %out, i64 %i) {
+  %o = call i64 @rg_block(i64 5)
+  %h = call i64 @rg_header(i64 6, i64 3, i64 0)
+  %p = inttoptr i64 %o to ptr
+  store i64 %h, ptr %p, align 8
+  %c = getelementptr inbounds i64, ptr %p, i64 1
+  store i64 ptrtoint (ptr @line_written to i64), ptr %c, align 8
+  %lc = call i64 @rg_value_inc(i64 %line)
+  %lp = getelementptr inbounds i64, ptr %p, i64 2
+  store i64 %line, ptr %lp, align 8
+  %oc = call i64 @rg_value_inc(i64 %out)
+  %op = getelementptr inbounds i64, ptr %p, i64 3
+  store i64 %out, ptr %op, align 8
+  %iv = call i64 @int(i64 %i)
+  %ip = getelementptr inbounds i64, ptr %p, i64 4
+  store i64 %iv, ptr %ip, align 8
+  ret i64 %o
+}
+
+define tailcc i64 @line_written(i64 %f) {
+  %line = call i64 @rg_part(i64 %f, i64 0)
+  %out = call i64 @rg_part(i64 %f, i64 1)
+  %iv = call i64 @rg_part(i64 %f, i64 2)
+  %i = call i64 @int_of(i64 %iv)
+  %r = call i64 @rg_apply0(i64 %line)
+  %at = call i64 @rg_parts_at(i64 %out)
+  %off = shl i64 %i, 3
+  %a = add i64 %at, %off
+  %ap = inttoptr i64 %a to ptr
+  store i64 %r, ptr %ap, align 8
+  ret i64 0
 }
 
 ; ── Function values ──────────────────────────────────────────
@@ -712,7 +809,7 @@ go:
   store atomic i64 0, ptr %ap release, align 8
   %base = shl i64 %r, 3
   %t = call i64 @closures(i64 ptrtoint (ptr @t5_line to i64), i64 8, i64 %base)
-  %out = call i64 @rg_together(i64 %t)
+  %out = call i64 @together(i64 %t)
   %vals = call i1 @t5_values(i64 %out, i64 %r)
   %dt = call i64 @rg_value_dec(i64 %t)
   %do = call i64 @rg_value_dec(i64 %out)
@@ -858,6 +955,111 @@ entry:
   ret i1 %all
 }
 
+; ── TB ──────────────────────────────────────────────
+; Word 52: the mark of the thread that ran last. A thread of the test counts itself out of the
+; threads and the awake ones and sets the state of its record to 0, as a worker that ends does,
+; writes its mark and ends.
+@rg_threads = external global i64
+@rg_awake = external global i64
+
+define void @tb_line(i64 %x) {
+  %a = atomicrmw sub ptr @rg_awake, i64 1 acq_rel
+  %t = atomicrmw sub ptr @rg_threads, i64 1 acq_rel
+  %k = call i64 @rg_slot()
+  %reg = shl i64 %k, 12
+  %st = add i64 %reg, 128
+  %stp = inttoptr i64 %st to ptr
+  store atomic i32 0, ptr %stp release, align 4
+  %p = call ptr @word(i64 52)
+  store atomic i64 %x, ptr %p release, align 8
+  ret void
+}
+
+; 1 when word 52 holds x and the region of slot k has ended, within 5 s.
+define internal i1 @tb_ended(i64 %x, i64 %k) {
+entry:
+  %t0 = call i64 @now_ns()
+  %reg = shl i64 %k, 12
+  %ap = add i64 %reg, 8
+  %app = inttoptr i64 %ap to ptr
+  %p = call ptr @word(i64 52)
+  br label %wait
+wait:
+  %m = load atomic i64, ptr %p acquire, align 8
+  %a = load atomic i32, ptr %app acquire, align 4
+  %marked = icmp eq i64 %m, %x
+  %gone = icmp eq i32 %a, 0
+  %both = and i1 %marked, %gone
+  br i1 %both, label %yes, label %late
+late:
+  %t = call i64 @now_ns()
+  %el = sub i64 %t, %t0
+  %over = icmp sgt i64 %el, 5000000000
+  br i1 %over, label %no, label %y
+y:
+  call void @__rg_pal_yield()
+  br label %wait
+yes:
+  ret i1 true
+no:
+  ret i1 false
+}
+
+; A thread ends; the next thread starts on its span, the only one that has ended, and ends too.
+define internal i1 @tb() {
+entry:
+  %p = call ptr @word(i64 52)
+  store atomic i64 0, ptr %p release, align 8
+  %k1 = call i64 @rg_thread_start(i64 ptrtoint (ptr @tb_line to i64), i64 1)
+  %e1 = call i1 @tb_ended(i64 1, i64 %k1)
+  br i1 %e1, label %again, label %no
+again:
+  %k2 = call i64 @rg_thread_start(i64 ptrtoint (ptr @tb_line to i64), i64 2)
+  %same = icmp eq i64 %k1, %k2
+  %e2 = call i1 @tb_ended(i64 2, i64 %k2)
+  %r = and i1 %same, %e2
+  ret i1 %r
+no:
+  ret i1 false
+}
+
+; ── TC ──────────────────────────────────────────────
+; Work offered: a new block, which `finish` lets go.
+define tailcc i64 @tc_one(i64 %f) {
+  %xv = call i64 @rg_part(i64 %f, i64 0)
+  %o = call i64 @rg_obj(i64 0, i64 %xv, i64 0)
+  ret i64 %o
+}
+
+define void @tc_worker(i64 %id) {
+entry:
+  br label %loop
+loop:
+  %i = phi i64 [ 0, %entry ], [ %i1, %body ]
+  %more = icmp slt i64 %i, 20000
+  br i1 %more, label %body, label %done
+body:
+  %iv = call i64 @int(i64 %i)
+  %f = call i64 @closure(i64 ptrtoint (ptr @tc_one to i64), i64 %iv)
+  %h = call i64 @rg_offer(i64 %f)
+  %df = call i64 @rg_value_dec(i64 %f)
+  %u = call i64 @rg_finish(i64 %h)
+  %dh = call i64 @rg_value_dec(i64 %h)
+  %i1 = add i64 %i, 1
+  br label %loop
+done:
+  ret void
+}
+
+define internal i1 @tc() {
+  %live0 = call i64 @rg_live_total()
+  call void @team_run(i64 ptrtoint (ptr @tc_worker to i64), i64 8)
+  call void @rg_work_settle()
+  %live1 = call i64 @rg_live_total()
+  %same = icmp eq i64 %live0, %live1
+  ret i1 %same
+}
+
 ; ── T7 ───────────────────────────────────────────────────────
 ; Words 8 and 9: lines done and lines that ran on a worker; word 10: pieces of
 ; work offered that ran; word 11: the slot of the outer job; words 12-14: the
@@ -916,7 +1118,7 @@ define tailcc i64 @t7_outer(i64 %f) {
   %p = call ptr @word(i64 11)
   store i64 %s, ptr %p, align 8
   %t = call i64 @closures(i64 ptrtoint (ptr @t7_inner to i64), i64 3, i64 0)
-  %out = call i64 @rg_together(i64 %t)
+  %out = call i64 @together(i64 %t)
   %dt = call i64 @rg_value_dec(i64 %t)
   %do = call i64 @rg_value_dec(i64 %out)
   ret i64 1
@@ -932,7 +1134,7 @@ entry:
   %live0 = call i64 @rg_live_total()
   ; 40 lines run together
   %t = call i64 @closures(i64 ptrtoint (ptr @t7_double to i64), i64 40, i64 0)
-  %out = call i64 @rg_together(i64 %t)
+  %out = call i64 @together(i64 %t)
   br label %cl
 cl:
   %j = phi i64 [ 0, %entry ], [ %j1, %clb ]
@@ -956,9 +1158,12 @@ offer:
   %w9 = call ptr @word(i64 9)
   %onw = load i64, ptr %w9, align 8
   %some = icmp sgt i64 %onw, 0
+  %none0 = call i64 @rg_nothing_on_offer()
+  %quiet0 = icmp eq i64 %none0, 6
   br label %ol
 ol:
-  ; 20 pieces of work offered; offer leaves the function value to its caller
+  ; 20 pieces of work offered; offer leaves the function value to its caller, and its handle, let go
+  ; here, leaves the cell to whoever runs it
   %k = phi i64 [ 0, %offer ], [ %k1, %olb ]
   %km = icmp slt i64 %k, 20
   br i1 %km, label %olb, label %settle
@@ -966,6 +1171,7 @@ olb:
   %kv = call i64 @int(i64 %k)
   %f = call i64 @closure(i64 ptrtoint (ptr @t7_offered to i64), i64 %kv)
   %of = call i64 @rg_offer(i64 %f)
+  %dof = call i64 @rg_value_dec(i64 %of)
   %df = call i64 @rg_value_dec(i64 %f)
   %k1 = add i64 %k, 1
   br label %ol
@@ -974,6 +1180,8 @@ settle:
   %w10 = call ptr @word(i64 10)
   %offered = load i64, ptr %w10, align 8
   %allran = icmp eq i64 %offered, 20
+  %none1 = call i64 @rg_nothing_on_offer()
+  %quiet1 = icmp eq i64 %none1, 6
   ; lines run together from a job on a worker
   %nt = call i64 @rg_tuple_new(i64 2)
   %na = call i64 @rg_parts_at(i64 %nt)
@@ -983,7 +1191,7 @@ settle:
   %np1 = getelementptr inbounds i64, ptr %np0, i64 1
   %f1 = call i64 @closure(i64 ptrtoint (ptr @t7_outer to i64), i64 1)
   store i64 %f1, ptr %np1, align 8
-  %nout = call i64 @rg_together(i64 %nt)
+  %nout = call i64 @together(i64 %nt)
   %dnt = call i64 @rg_value_dec(i64 %nt)
   %dno = call i64 @rg_value_dec(i64 %nout)
   %w11 = call ptr @word(i64 11)
@@ -1009,7 +1217,9 @@ settle:
   %a6 = and i1 %a5, %s1
   %a7 = and i1 %a6, %s2
   %a8 = and i1 %a7, %liveok
-  ret i1 %a8
+  %a9 = and i1 %a8, %quiet0
+  %a10 = and i1 %a9, %quiet1
+  ret i1 %a10
 }
 
 ; ── T8 ───────────────────────────────────────────────────────
@@ -1240,10 +1450,14 @@ tests:
   call void @report(i1 %r8, i64 8)
   %ra = call i1 @ta()
   call void @report(i1 %ra, i64 17)
+  %rb = call i1 @tb()
+  call void @report(i1 %rb, i64 18)
   %r7 = call i1 @t7()
   call void @report(i1 %r7, i64 7)
   %r5 = call i1 @t5()
   call void @report(i1 %r5, i64 5)
+  %rc = call i1 @tc()
+  call void @report(i1 %rc, i64 19)
   call void @say_processors()
   %w = call i64 @__rg_pal_write(i64 1, i64 ptrtoint (ptr @msg_all to i64), i64 11)
   ret i64 0

@@ -751,16 +751,27 @@ fn :: par groups TExpr Int [[TBind]] TExpr Goes LEnv => MBody
         | (b:[]) => lower node (tbind_value b) (KBind (v ev => pattern bound (tx_id (tbind_value b)) (tbind_pat b) v (ew => par groups e (i + 1) rest result k ew) ev)) env
         | otherwise => run together e bs i (ev => par groups e (i + 1) rest result k ev) env
 
--- Line q of a group run together: the part q of the tuple the run gives.
+-- Line q of a group run together: the part q of the tuple of the results.
 fn :: line result MPlace Int (Int, TBind) => (TBind, MAtom)
       line result made n (q, b) =  (b, Var (OfPart made (HeadTuple n) q))
 
+-- The lines of a group are the pieces of a range of their number (16 R15): a function of no
+-- parameter for each, given as a list to `prp lines` of the runtime library, whose list of results
+-- becomes the tuple their patterns take (`list_parts`).
 fn :: run together TExpr [TBind] Int (LEnv => MBody) LEnv => MBody
-      run together e lines i rest env =
-        made = Var (OfStep (tx_id e) i)
-        results = (with places lines) map (qb => line result (OfStep (tx_id e) i) (list len lines) qb)
-        call = Let (OfStep (tx_id e) i) Counted (Call (Entry (own number RunTogether)) (lines map (b => Var (OfNode (tx_id (tbind_value b)))))) (parts read env made (HeadTuple (list len lines)) EveryValue (lines map (b => tx_ty (tbind_value b))) (lines bound results rest env))
-        lines fold (inner b => Let (OfNode (tx_id (tbind_value b))) Counted (Closure (LambdaIn (tfn_sym (le_fn env)) (tx_id (tbind_value b))) ((taken from around (tbind_value b)) map (p => place atom env p))) inner) call
+      run together e lines i rest env =  (library fn (le_rows env) parallel lines) ->
+        | Some f => lines fold (inner b => Let (OfNode (tx_id (tbind_value b))) Counted (Closure (LambdaIn (tfn_sym (le_fn env)) (tx_id (tbind_value b))) ((taken from around (tbind_value b)) map (p => place atom env p))) inner) (group given f e lines i rest env)
+        | Nothing => Stop "the runtime library has no function that runs the lines of a group (`prp lines`)"
+
+-- The three steps of group i: the list of its lines, the list of their results, their tuple.
+fn :: group given Sym TExpr [TBind] Int (LEnv => MBody) LEnv => MBody
+      group given f e ls i rest env =
+        n = tx_id e
+        made = OfStep n (3 * i + 2)
+        results = (with places ls) map (qb => line result made (list len ls) qb)
+        parted = Let made Counted (Call (Entry (own number ListParts)) [Var (OfStep n (3 * i + 1))]) (parts read env (Var made) (HeadTuple (list len ls)) EveryValue (ls map (b => tx_ty (tbind_value b))) (lines bound results rest env))
+        ran = Let (OfStep n (3 * i + 1)) Counted (Call (Declared (OfSym f)) [Var (OfStep n (3 * i))]) parted
+        Let (OfStep n (3 * i)) Counted (MakeList (ls map (b => Var (OfNode (tx_id (tbind_value b)))))) ran
 
 fn :: lines bound [(TBind, MAtom)] (LEnv => MBody) LEnv => MBody
       lines bound [] rest env =  rest env
@@ -834,6 +845,9 @@ fn :: deliver Goes MRhs TExpr LEnv => MBody
 fn :: delivered Goes TExpr [MAtom] LEnv => MBody
       delivered k e xs env =  (tx_is e, xs) ->
         | (TEApply f _, (g:args)) => applied in parts k e (tx_ty f) g args 1 env
+        | (TECall _ _ _, _) and map on threads env e => (library fn (le_rows env) parallel list map) ->
+          | Some f => Let (OfStep (tx_id e) 1) Counted (Closure (OfSym f) []) (deliver k (rhs of env e xs) e env)
+          | Nothing => Stop "the runtime library has no function that maps a list on threads (`prp map`)"
         | (TECall s _ _, _) and does_answers (row does env s) and crossing way env (tx_ty e) > 0 => Let (OfStep (tx_id e) 0) (held as (le_words env) (tx_ty e)) (rhs of env e xs) (deliver k (Call (Entry (own number ValueCopied)) [Var (OfStep (tx_id e) 0), Num (crossing way env (tx_ty e))]) e env)
         | otherwise => deliver k (rhs of env e xs) e env
 
@@ -1182,6 +1196,21 @@ fn :: literal atom Literal => MAtom
       literal atom (LitRaw t) =  Raw t
       literal atom (LitText t) =  Text t
 
+-- Whether a node is a map of a tensor on threads: its function is given to the runtime with the
+-- function of the runtime library that maps a list by the rule of parallel pieces (16 R15), made as
+-- a value at step 1 of the node.
+fn :: map on threads LEnv TExpr => Bool
+      map on threads env e =  (tx_is e) ->
+        | TECall s _ xs => (loop fold env s xs, mapped region (le_rows env) s xs) ->
+          | (Nothing, Some (mp, _, _)) => mapping_par mp
+          | otherwise => False
+        | otherwise => False
+
+fn :: threads atom LEnv TExpr => Maybe MAtom
+      threads atom env e =
+        | map on threads env e => Some (Var (OfStep (tx_id e) 1))
+        | otherwise => Nothing
+
 -- ── How a value node is made from its parts ──
 fn :: rhs of LEnv TExpr [MAtom] => MRhs
       rhs of env e atoms =  (tx_is e) ->
@@ -1190,7 +1219,7 @@ fn :: rhs of LEnv TExpr [MAtom] => MRhs
           | (Some (op, x), _) => fold loop env op x atoms
           | (Nothing, Some (mp, x, axes)) => (atoms, list drop xs (mapping_fn mp)) ->
             | ((g:t:is), (f:_)) => (back taken env mp (tx_ty f) (tx_ty e) is) ->
-              | Some (wb, rest) => TensorMap (element of type env (tx_ty x)) (mapping_par mp) wb g t (map axes env (list nth or xs (mapping_over mp) x) x (axes in m axes rest))
+              | Some (wb, rest) => TensorMap (element of type env (tx_ty x)) (threads atom env e) wb g t (map axes env (list nth or xs (mapping_over mp) x) x (axes in m axes rest))
               | Nothing => Unlowered "a fold of a tensor is lowered with no first value"
             | otherwise => Unlowered "a map of a tensor is lowered with {list len atoms} atoms"
           | (Nothing, Nothing) => (contraction of (le_rows env) s xs) ->
@@ -1779,13 +1808,18 @@ fn :: call rhs LEnv [Type] Type Sym [MAtom] => MRhs
             | ((t:_), (a:_)) => field read env t s a
             | otherwise => Unlowered "a field is called with no record"
           | (_, BodyRow k) and row makes tensor k => TensorMade (element of type env res) MadeOfList atoms
-          | (_, BodyRow k) => (library chosen (le_rows env) ts (list len atoms) (row library calls k)) ->
-            | Some c => library rhs env c atoms
-            | Nothing => row rhs k (decl_written d) atoms
-          | (_, BodyMap k _) => row rhs k (decl_written d) atoms
+          | (_, BodyRow k) => row carried env ts k (decl_written d) atoms
+          | (_, BodyMap k _) => row carried env ts k (decl_written d) atoms
           | (_, BodySource) and gives fewer env s (list len atoms) => Closure (OfSym s) atoms
           | (_, BodySource) => Call (Declared (OfSym s)) atoms
         | Nothing => Call (Declared (OfSym s)) atoms
+
+-- Row k: the call of the runtime library that carries it and fits the operands (a map of a list on
+-- threads, 16 R15), else the row as an operation.
+fn :: row carried LEnv [Type] Int Written [MAtom] => MRhs
+      row carried env ts k w atoms =  (library chosen (le_rows env) ts (list len atoms) (row library calls k)) ->
+        | Some c => library rhs env c atoms
+        | Nothing => row rhs k w atoms
 
 -- Row k as an operation, with how it takes each operand, as its row says (16 R3).
 fn :: row rhs Int Written [MAtom] => MRhs

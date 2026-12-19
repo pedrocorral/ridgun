@@ -13,12 +13,14 @@
 ; sleeps on signal or forever, a put wakes one sleeper and a close wakes them all. A channel can also be named by an Int k: the global channel k (agents declared at
 ; top level), made on first use; the table of global channels has a lock of its own.
 ;
-; A job runs a function value of no parameter (`code (f)`) on a worker thread, or at once on the
-; calling thread; its handle is a heap object [7, cell, result]. Work offered (`offer`, 16 R15) goes
-; to a worker, or waits in a list that workers take from. At most one worker for each processor the process may use runs work at once
-; (`rg_run_claim`); a worker asleep in a wait lets its run go (`rg_wait_begin`), so the work offered
-; runs on another worker meanwhile. A thread that waits runs no other work: it sleeps. The threads
-; asleep in waits have no bound here: a worker is made when one is needed (threads.ll).
+; Work offered (`offer`, 16 R15) is a function value of no parameter in a cell, which lies in the
+; list of offers of the thread that offered it until a worker takes it or that thread takes it back
+; (`finish`); its handle is a heap object [7, cell, result]. At most one worker for each processor
+; the process may use runs work at once (`rg_run_claim`); a worker asleep in a wait lets its run go
+; (`rg_wait_begin`), so the work offered runs on another worker meanwhile. A thread that finishes a
+; cell another thread took runs other work offered until that cell is done, and sleeps only when no
+; work is on offer. The threads asleep in waits have no bound here: a worker is made when one is
+; needed (threads.ll).
 ;
 ; One rule for a wait that cannot end (A177): `rg_awake` counts the threads that hold work of the
 ; program and are not asleep in a wait with no limit. A thread that would leave none awake, while no
@@ -26,8 +28,9 @@
 ; by what another did is counted awake again by that other, before the wake, so a thread about to
 ; run is never missed; one thread is the same rule with one thread.
 ;
-; Agents are not here: their protocol is Ridgun of the runtime library (the prelude, 06), written
-; over these channels, `offer` and `thread here`.
+; Agents and parallel pieces are not here: the protocol of agents and `pieces` are Ridgun of the
+; runtime library (the prelude, 06 and 16 R15), written over these channels, `offer`, `finish`,
+; `nothing on offer`, the block of results and `thread here`.
 ; ============================================================
 
 declare i64 @rg_ld(i64)
@@ -46,10 +49,8 @@ declare void @rg_free(i64)
 declare void @rg_copy(i64, i64, i64)
 declare i64 @rg_list_alloc(i64, i64)
 declare i64 @rg_list_at(i64, i64)
-declare i64 @rg_llen(i64)
 declare i64 @rg_apply0(i64)
-declare i64 @rg_map_list(i64, i64)
-declare i64 @rg_filter_list(i64, i64)
+declare i64 @rg_bool(i1)
 declare i64 @rg_clone(i64)
 declare i64 @rg_drop(i64)
 declare void @rg_fatal(ptr, i64)
@@ -260,32 +261,25 @@ middle:
   ret i64 %v
 }
 
+@rg_msg_alone = private constant [50 x i8] c"internal error: a worker on a target of one thread"
 @rg_msg_deadlock = private constant [78 x i8] c"every thread waits with no limit and no work is offered: nothing can ever send"
 
 ; ── Jobs ─────────────────────────────────────────────────────
 
-; A job that has run at once: the handle [7, 0, result] of a job whose work is done. The function
-; value (taken) is let go after it ran.
-define internal i64 @rg_job_inline(i64 %f, i64 %x) {
-  %r = call i64 @rg_apply0(i64 %f)
-  %d = call i64 @rg_drop(i64 %f)
-  %h = call i64 @rg_obj(i64 7, i64 0, i64 %r)
-  ret i64 %h
-}
 
 ; ── Jobs on worker threads (ADR-0014, step c) ────────────────
-; A job cell is five words: [state, function, argument, result, waiters]. State 0 is running or
-; waiting to run, 1 is done, 2 is running with nobody holding its handle any more (the worker then
-; frees the result and the cell); waiters counts the threads asleep on it with no limit that the
-; end of the job has not counted awake yet. The handle of a job on a worker is a heap value with tag
-; 7 that holds the address of the cell; a job that ran at once keeps the tuple form above.
+; A cell begins with five words: [state, function, argument, result, waiters] (the cell of work
+; offered has three more, below). State 0 is held and not done, 1 is done, 2 is not done with nobody
+; holding its handle any more (the thread that runs it then frees the result and the cell), 3 and 4
+; are 0 and 2 while the cell lies on offer; waiters counts the threads asleep on it with no limit that
+; the end of the job has not counted awake yet. The handle is a heap value with tag 7 that holds the
+; address of the cell, and its result once awaited.
 ;
 ; Workers are threads of threads.ll; each has, in its record, a state (0 ended, 1 idle, 2 busy, 3
-; being started), a flag word to sleep on and a box for the cell it must run. A job goes to an idle
-; worker, or to a new thread, when fewer workers run than the processors (`rg_run_claim`), or else runs on
-; the calling thread. A job started from a worker thread runs on that thread, so no job waits for a
-; worker that is itself waiting. A worker with nothing to do, when as many workers are idle as can
-; run at once, ends (A176), and its stack goes back to the system.
+; being started), a flag word to sleep on and a box for the cell it must run. A cell goes to an idle
+; worker, or to a new thread, when fewer workers run than the processors (`rg_run_claim`); a worker
+; whose job ends takes work offered before it sleeps. A worker with nothing to do, when as many
+; workers are idle as can run at once, ends (A176), and its stack goes back to the system.
 
 declare i64 @rg_slot()
 declare ptr @rg_record_of(i64)
@@ -414,7 +408,7 @@ define internal i1 @rg_sleep_start() {
 ; none offered, nothing can ever send or end, and the program stops.
 define internal void @rg_none_awake() {
 entry:
-  %h = load atomic i64, ptr @rg_offer_head acquire, align 8
+  %h = load atomic i64, ptr @rg_offered acquire, align 8
   %none = icmp eq i64 %h, 0
   br i1 %none, label %stop, label %spill
 stop:
@@ -504,26 +498,13 @@ yes:
   ret i1 true
 }
 
-; Runs the job of a cell: its result. A cell whose function is -1 is a task
-; of the runtime itself (a chunk of a parallel map): its argument is the
-; address of [function, argument], an IR function of one word. Any other cell runs its function
-; value (its holder is the cell's) with no argument.
+; Runs the job of a cell: its result. The cell runs its function value (its holder is the cell's)
+; with no argument.
 define internal i64 @rg_job_run(i64 %cell) {
 entry:
+  %g = atomicrmw sub ptr @rg_offered, i64 1 acq_rel
   %fa = add i64 %cell, 8
   %f = call i64 @rg_ld(i64 %fa)
-  %xa = add i64 %cell, 16
-  %x = call i64 @rg_ld(i64 %xa)
-  %istask = icmp eq i64 %f, -1
-  br i1 %istask, label %task, label %job
-task:
-  %fn = call i64 @rg_ld(i64 %x)
-  %ta = add i64 %x, 8
-  %arg = call i64 @rg_ld(i64 %ta)
-  %fp = inttoptr i64 %fn to ptr
-  call void %fp(i64 %arg)
-  ret i64 0
-job:
   %r = call i64 @rg_apply0(i64 %f)
   %d = call i64 @rg_drop(i64 %f)
   ret i64 %r
@@ -546,18 +527,21 @@ done:
 }
 
 ; The job of a cell has its result: its waiters wake, or the result and the cell are let go when
-; nobody holds its handle any more.
+; nobody holds its handle any more. The state that says the job is over is the last word written to
+; the cell: from then on the holder of the handle may free it, so the waiters joined so far are
+; counted awake before (a waiter that joins after takes its own place back, `rg_waiter_out`), and
+; the wake after it gives the system only the address.
 define internal void @rg_job_publish(i64 %cell, i64 %result) {
 entry:
   %ra = add i64 %cell, 24
   call void @rg_st(i64 %ra, i64 %result)
+  %wa = add i64 %cell, 32
+  call void @rg_waiters_woken(i64 %wa)
   %sp = inttoptr i64 %cell to ptr
   %c = cmpxchg ptr %sp, i64 0, i64 1 release monotonic
   %ok = extractvalue { i64, i1 } %c, 1
   br i1 %ok, label %wake, label %detached
 wake:
-  %wa = add i64 %cell, 32
-  call void @rg_waiters_woken(i64 %wa)
   %w = call i64 @__rg_pal_futex_wake(i64 %cell, i64 2147483647)
   ret void
 detached:
@@ -589,24 +573,32 @@ run:
   call void @rg_awake_add(i64 -1)
   br label %offered
 offered:
-  ; work offered and not taken runs here before the worker sleeps, when a run is free; a job posted
-  ; to this worker meanwhile (it is busy already) comes first, and the offered one goes back
+  ; work offered and not taken runs here before the worker sleeps, when a run is free. A run is
+  ; claimed before a cell is taken, and the worker stays idle until it holds one, so a thread that
+  ; posts work finds it. A cell once taken runs and never goes back on offer: a cell on offer lies on
+  ; the list of the thread that offered it, where its `finish` looks. When a job was posted to this
+  ; worker meanwhile, the cell goes to another worker with the run claimed for it, and the posted job
+  ; runs here.
+  %ran = call i1 @rg_run_claim()
+  br i1 %ran, label %take, label %wait
+take:
   %q = call i64 @rg_offer_take()
   %hasq = icmp ne i64 %q, 0
-  br i1 %hasq, label %runs, label %wait
-runs:
-  %ran = call i1 @rg_run_claim()
-  br i1 %ran, label %claim, label %back
+  br i1 %hasq, label %claim, label %unrun
+unrun:
+  call void @rg_run_release()
+  br label %wait
 claim:
   %cl = cmpxchg ptr %stp, i32 1, i32 2 acquire monotonic
   %clok = extractvalue { i32, i1 } %cl, 1
-  br i1 %clok, label %claimed, label %unrun
-unrun:
-  call void @rg_run_release()
-  br label %back
-back:
-  call void @rg_offer_put(i64 %q)
-  br label %wait
+  br i1 %clok, label %claimed, label %passed
+passed:
+  %placed = call i1 @rg_job_place(i64 %q)
+  br i1 %placed, label %wait, label %alone
+alone:
+  ; a worker runs only where the system gives threads, where a cell can always be placed
+  call void @rg_fatal(ptr @rg_msg_alone, i64 50)
+  unreachable
 claimed:
   %i1 = atomicrmw sub ptr @rg_idle, i64 1 acq_rel
   call void @rg_awake_add(i64 1)
@@ -677,50 +669,7 @@ none:
   ret i1 false
 }
 
-; Gives a filled cell to a worker: an idle one, or a new thread. 1 when it
-; went to a worker, 0 when the caller has to run it.
-define internal i1 @rg_job_dispatch(i64 %c) {
-entry:
-  %a0 = atomicrmw add ptr @rg_jobs_active, i64 1 acquire
-  %ran = call i1 @rg_run_claim()
-  br i1 %ran, label %place, label %no
-place:
-  %went = call i1 @rg_job_place(i64 %c)
-  br i1 %went, label %yes, label %no
-no:
-  %a1 = atomicrmw sub ptr @rg_jobs_active, i64 1 release
-  ret i1 false
-yes:
-  ret i1 true
-}
 
-; spawn (function value, unused), the function value taken: a job handle. On the first thread and on
-; a worker alike: the job goes to a free processor, and runs here when none takes it; a worker that
-; awaits it sleeps and leaves its processor (A176).
-define internal i64 @rg_job_spawn(i64 %f, i64 %x) {
-entry:
-  %c = call i64 @rg_alloc(i64 40)
-  call void @rg_st(i64 %c, i64 0)
-  %fa = add i64 %c, 8
-  call void @rg_st(i64 %fa, i64 %f)
-  %xa = add i64 %c, 16
-  call void @rg_st(i64 %xa, i64 %x)
-  %ra = add i64 %c, 24
-  call void @rg_st(i64 %ra, i64 0)
-  %wa = add i64 %c, 32
-  call void @rg_st(i64 %wa, i64 0)
-  %went = call i1 @rg_job_dispatch(i64 %c)
-  br i1 %went, label %handle, label %free
-free:
-  call void @rg_free(i64 %c)
-  br label %inline
-handle:
-  %h = call i64 @rg_job_handle(i64 %c)
-  ret i64 %h
-inline:
-  %r = call i64 @rg_job_inline(i64 %f, i64 %x)
-  ret i64 %r
-}
 
 ; await on a worker's handle: waits for the end, keeps the result in the
 ; handle (its second word; the first word becomes 0) and gives a copy of it.
@@ -801,6 +750,10 @@ entry:
   br i1 %isnull, label %done, label %go
 go:
   %sp = inttoptr i64 %cell to ptr
+  %o = cmpxchg ptr %sp, i64 3, i64 4 acq_rel monotonic
+  %ook = extractvalue { i64, i1 } %o, 1
+  br i1 %ook, label %done, label %held
+held:
   %c = cmpxchg ptr %sp, i64 0, i64 2 acq_rel monotonic
   %ok = extractvalue { i64, i1 } %c, 1
   br i1 %ok, label %done, label %ended
@@ -815,73 +768,185 @@ done:
 }
 
 ; ── Work offered (16 R15) ────────────────────────────────────
-; `offer f` hands the function f of no parameter to a thread and returns at once: an idle worker
-; takes it, else a new worker while a slot is free, when fewer run than the processors; when fewer run and no
-; thread can take it, it runs on the thread that offers it; else it waits in the list of work
-; offered, the oldest first, under @rg_offer_lock. A worker whose job ends takes from the list
-; before it sleeps, and a worker that goes to sleep in a wait gives its run to the list
-; (`rg_offer_spill`): no offered work waits for a thread that waits for it, and no thread that waits
-; runs work it does not wait for. The job has no holder of its handle (`finish` of 16 R15 is not
-; built), so its cell frees itself when it ends.
-@rg_offer_lock = internal global i32 0
-@rg_offer_head = internal global i64 0
-@rg_offer_tail = internal global i64 0
+; The three entries the rule of parallel pieces rests on, and nothing else: `offer`, `finish` and
+; `nothing on offer`; `pieces` and `halves` over them are Ridgun of the runtime library (the prelude).
+; Each thread keeps the cells it offered and nobody took in a list of its record (the deque of Chase
+; and Lev, under a lock of its own): at byte 144 the lock (i32), 152 the oldest cell, 160 the newest,
+; 168 how many. The thread that offered takes its newest back (`finish`); any other takes the oldest
+; (`rg_offer_take`), so a thief gets the largest half. A cell offered has 64 bytes: 0 its state,
+; 8 its function, 16 0, 24 its result, 32 its waiters, 40 the record whose list holds it, 48 the
+; older cell, 56 the newer one. The states of a cell: 0 held and not done, 1 done, 2 not done and
+; nobody holds its handle, 3 on offer and held, 4 on offer and nobody holds its handle.
 
-; The cell c at the end of the list of work offered (a link of two words: cell, next).
-define internal void @rg_offer_put(i64 %c) {
+; How many cells were offered and have not begun to run: up in `offer`, down when the cell starts
+; (`rg_job_run`), never on the way between (a cell a worker took and runs next, counted awake or not,
+; is one). A wait that no thread can end stops the program only when none is (`rg_none_awake`).
+@rg_offered = internal global i64 0
+
+; The list of offers of the record at address r: its lock, as an address.
+define internal i64 @rg_offers_lock(i64 %r) alwaysinline {
+  %a = add i64 %r, 144
+  ret i64 %a
+}
+
+; The record of the calling thread, as an address.
+define internal i64 @rg_record_here() alwaysinline {
+  %s = call i64 @rg_slot()
+  %p = call ptr @rg_record_of(i64 %s)
+  %r = ptrtoint ptr %p to i64
+  ret i64 %r
+}
+
+; The cell c at the newest end of the list of the record r, the lock of r held; its state from not on
+; offer to on offer (0 to 3, 2 to 4).
+define internal void @rg_offers_push(i64 %r, i64 %c) {
 entry:
-  %n = call i64 @rg_alloc(i64 16)
-  call void @rg_st(i64 %n, i64 %c)
-  %na = add i64 %n, 8
-  call void @rg_st(i64 %na, i64 0)
-  %lock = ptrtoint ptr @rg_offer_lock to i64
-  call void @rg_lock(i64 %lock)
-  %t = load i64, ptr @rg_offer_tail, align 8
-  %none = icmp eq i64 %t, 0
+  %sp = inttoptr i64 %c to ptr
+  %held = cmpxchg ptr %sp, i64 0, i64 3 acq_rel acquire
+  %hok = extractvalue { i64, i1 } %held, 1
+  br i1 %hok, label %linked, label %loose
+loose:
+  store atomic i64 4, ptr %sp release, align 8
+  br label %linked
+linked:
+  %ca = add i64 %c, 40
+  call void @rg_st(i64 %ca, i64 %r)
+  %na = add i64 %r, 160
+  %n = call i64 @rg_ld(i64 %na)
+  %oa = add i64 %c, 48
+  call void @rg_st(i64 %oa, i64 %n)
+  %wa = add i64 %c, 56
+  call void @rg_st(i64 %wa, i64 0)
+  %none = icmp eq i64 %n, 0
   br i1 %none, label %first, label %after
 first:
-  store atomic i64 %n, ptr @rg_offer_head monotonic, align 8
+  %fa = add i64 %r, 152
+  call void @rg_st(i64 %fa, i64 %c)
   br label %done
 after:
-  %ta = add i64 %t, 8
-  call void @rg_st(i64 %ta, i64 %n)
+  %nw = add i64 %n, 56
+  call void @rg_st(i64 %nw, i64 %c)
   br label %done
 done:
-  store i64 %n, ptr @rg_offer_tail, align 8
+  call void @rg_st(i64 %na, i64 %c)
+  %ka = add i64 %r, 168
+  %kp = inttoptr i64 %ka to ptr
+  %k = load i64, ptr %kp, align 8
+  %k1 = add i64 %k, 1
+  store atomic i64 %k1, ptr %kp release, align 8
+  ret void
+}
+
+; The cell c out of the list of the record r, wherever it lies, the lock of r held; its state from
+; on offer to not on offer (3 to 0, 4 to 2).
+define internal void @rg_offers_unlink(i64 %r, i64 %c) {
+entry:
+  %oa = add i64 %c, 48
+  %older = call i64 @rg_ld(i64 %oa)
+  %wa = add i64 %c, 56
+  %newer = call i64 @rg_ld(i64 %wa)
+  %noold = icmp eq i64 %older, 0
+  br i1 %noold, label %wasoldest, label %linkold
+wasoldest:
+  %fa = add i64 %r, 152
+  call void @rg_st(i64 %fa, i64 %newer)
+  br label %newside
+linkold:
+  %ow = add i64 %older, 56
+  call void @rg_st(i64 %ow, i64 %newer)
+  br label %newside
+newside:
+  %nonew = icmp eq i64 %newer, 0
+  br i1 %nonew, label %wasnewest, label %linknew
+wasnewest:
+  %na = add i64 %r, 160
+  call void @rg_st(i64 %na, i64 %older)
+  br label %count
+linknew:
+  %no = add i64 %newer, 48
+  call void @rg_st(i64 %no, i64 %older)
+  br label %count
+count:
+  %ka = add i64 %r, 168
+  %kp = inttoptr i64 %ka to ptr
+  %k = load i64, ptr %kp, align 8
+  %k1 = sub i64 %k, 1
+  store atomic i64 %k1, ptr %kp release, align 8
+  %sp = inttoptr i64 %c to ptr
+  %held = cmpxchg ptr %sp, i64 3, i64 0 acq_rel acquire
+  %hok = extractvalue { i64, i1 } %held, 1
+  br i1 %hok, label %done, label %loose
+loose:
+  store atomic i64 2, ptr %sp release, align 8
+  br label %done
+done:
+  ret void
+}
+
+; The cell c at the newest end of the list of the calling thread.
+define internal void @rg_offer_put(i64 %c) {
+entry:
+  %r = call i64 @rg_record_here()
+  %lock = call i64 @rg_offers_lock(i64 %r)
+  call void @rg_lock(i64 %lock)
+  call void @rg_offers_push(i64 %r, i64 %c)
   call void @rg_unlock(i64 %lock)
   ret void
 }
 
-; The oldest cell of the list of work offered, taken out of it; 0 when the list is empty.
-define internal i64 @rg_offer_take() {
+; The oldest cell of the list of the record r, taken out of it; 0 when it holds none.
+define internal i64 @rg_offers_oldest(i64 %r) {
 entry:
-  %h0 = load atomic i64, ptr @rg_offer_head monotonic, align 8
-  %empty0 = icmp eq i64 %h0, 0
+  %ka = add i64 %r, 168
+  %kp = inttoptr i64 %ka to ptr
+  %k0 = load atomic i64, ptr %kp acquire, align 8
+  %empty0 = icmp eq i64 %k0, 0
   br i1 %empty0, label %none, label %locked
 locked:
-  %lock = ptrtoint ptr @rg_offer_lock to i64
+  %lock = call i64 @rg_offers_lock(i64 %r)
   call void @rg_lock(i64 %lock)
-  %h = load i64, ptr @rg_offer_head, align 8
-  %empty = icmp eq i64 %h, 0
+  %fa = add i64 %r, 152
+  %c = call i64 @rg_ld(i64 %fa)
+  %empty = icmp eq i64 %c, 0
   br i1 %empty, label %unlock, label %take
+take:
+  call void @rg_offers_unlink(i64 %r, i64 %c)
+  br label %unlock
 unlock:
   call void @rg_unlock(i64 %lock)
-  br label %none
-take:
-  %c = call i64 @rg_ld(i64 %h)
-  %ha = add i64 %h, 8
-  %next = call i64 @rg_ld(i64 %ha)
-  store atomic i64 %next, ptr @rg_offer_head monotonic, align 8
-  %last = icmp eq i64 %next, 0
-  br i1 %last, label %clear, label %out
-clear:
-  store i64 0, ptr @rg_offer_tail, align 8
-  br label %out
-out:
-  call void @rg_unlock(i64 %lock)
-  call void @rg_free(i64 %h)
   ret i64 %c
 none:
+  ret i64 0
+}
+
+; The oldest cell offered by any thread, the calling one first, taken out of its list; 0 when no
+; thread has one on offer.
+define internal i64 @rg_offer_take() {
+entry:
+  %here = call i64 @rg_record_here()
+  %own = call i64 @rg_offers_oldest(i64 %here)
+  %got = icmp ne i64 %own, 0
+  br i1 %got, label %found, label %others
+others:
+  %first = load atomic i64, ptr @rg_records acquire, align 8
+  br label %scan
+scan:
+  %r = phi i64 [ %first, %others ], [ %nx, %next ]
+  %end = icmp eq i64 %r, 0
+  br i1 %end, label %nothing, label %try
+try:
+  %c = call i64 @rg_offers_oldest(i64 %r)
+  %has = icmp ne i64 %c, 0
+  br i1 %has, label %stolen, label %next
+next:
+  %rp = inttoptr i64 %r to ptr
+  %nx = load i64, ptr %rp, align 8
+  br label %scan
+stolen:
+  ret i64 %c
+found:
+  ret i64 %own
+nothing:
   ret i64 0
 }
 
@@ -890,10 +955,6 @@ define internal void @rg_offer_spill() {
 entry:
   br label %loop
 loop:
-  %h = load atomic i64, ptr @rg_offer_head monotonic, align 8
-  %empty = icmp eq i64 %h, 0
-  br i1 %empty, label %done, label %claim
-claim:
   %got = call i1 @rg_run_claim()
   br i1 %got, label %take, label %done
 take:
@@ -907,21 +968,32 @@ place:
   %ok = call i1 @rg_job_place(i64 %q)
   br i1 %ok, label %loop, label %back
 back:
+  ; a target of one thread: the work goes back on offer, where `finish` or the end of the program
+  ; runs it
   call void @rg_offer_put(i64 %q)
   br label %done
 done:
   ret void
 }
 
-; The end of a program: the thread sleeps until the work offered and the jobs not yet ended have
-; run to their end, so a message sent to an agent before `main` returns is handled.
+; The end of a program: the work still on offer runs here, then the thread sleeps until the jobs not
+; yet ended have run to their end, so a message sent to an agent before `main` returns is handled.
 define void @rg_work_settle() {
 entry:
+  br label %help
+help:
   %n = load atomic i64, ptr @rg_jobs_active acquire, align 8
   %none = icmp eq i64 %n, 0
-  br i1 %none, label %done, label %join
-join:
+  br i1 %none, label %done, label %spill
+spill:
   call void @rg_offer_spill()
+  %q = call i64 @rg_offer_take()
+  %got = icmp ne i64 %q, 0
+  br i1 %got, label %runq, label %join
+runq:
+  call void @rg_offer_ran(i64 %q)
+  br label %help
+join:
   call void @rg_waiter_in(i64 ptrtoint (ptr @rg_settle_waiters to i64))
   %n1 = load atomic i64, ptr @rg_jobs_active seq_cst, align 8
   %z1 = icmp eq i64 %n1, 0
@@ -956,13 +1028,21 @@ done:
   ret void
 }
 
-; offer (f): the function value f (borrowed) of no parameter runs on a thread, in a cell whose
-; handle nobody holds (state 2).
+; The cell q taken from a list runs on the calling thread to its end.
+define internal void @rg_offer_ran(i64 %q) {
+  %r = call i64 @rg_job_run(i64 %q)
+  call void @rg_job_done(i64 %q, i64 %r)
+  ret void
+}
+
+; offer (f): the function f (borrowed) of no parameter lies where a free worker can take it, and its
+; handle is given at once. When a processor is free, a worker that sleeps is woken for the oldest
+; work offered, or a worker is started when none is free (`rg_offer_spill`); it never runs here.
 define i64 @rg_offer(i64 %f) {
 entry:
   %fc = call i64 @rg_clone(i64 %f)
-  %c = call i64 @rg_alloc(i64 40)
-  call void @rg_st(i64 %c, i64 2)
+  %c = call i64 @rg_alloc(i64 64)
+  call void @rg_st(i64 %c, i64 0)
   %fa = add i64 %c, 8
   call void @rg_st(i64 %fa, i64 %fc)
   %xa = add i64 %c, 16
@@ -972,23 +1052,99 @@ entry:
   %wa = add i64 %c, 32
   call void @rg_st(i64 %wa, i64 0)
   %a0 = atomicrmw add ptr @rg_jobs_active, i64 1 acquire
-  %ran = call i1 @rg_run_claim()
-  br i1 %ran, label %place, label %list
-place:
-  %went = call i1 @rg_job_place(i64 %c)
-  br i1 %went, label %done, label %here
-here:
-  ; a run is free and no thread can take it (a target of one thread): the work runs on the thread
-  ; that offers it, which waits for nothing
-  %r = call i64 @rg_job_run(i64 %c)
-  call void @rg_job_done(i64 %c, i64 %r)
-  br label %done
-list:
-  ; as many workers run as the processors: each takes from the list when its work ends or it goes to sleep in a wait
+  %g = atomicrmw add ptr @rg_offered, i64 1 acq_rel
   call void @rg_offer_put(i64 %c)
-  br label %done
-done:
+  call void @rg_offer_spill()
+  %h = call i64 @rg_job_handle(i64 %c)
+  ret i64 %h
+}
+
+; finish (h): when no worker took the function of the handle h, it runs here; else the calling
+; thread runs other work offered until the worker that took it is done, and sleeps only when no work
+; is on offer. The handle is left to the caller (borrowed); the function gave ().
+define i64 @rg_finish(i64 %h) {
+entry:
+  %cell = call i64 @rg_w1(i64 %h)
+  %gone = icmp eq i64 %cell, 0
+  br i1 %gone, label %end, label %mine
+mine:
+  %r = call i64 @rg_record_here()
+  %lock = call i64 @rg_offers_lock(i64 %r)
+  call void @rg_lock(i64 %lock)
+  %oa = add i64 %cell, 40
+  %owner = call i64 @rg_ld(i64 %oa)
+  %sp = inttoptr i64 %cell to ptr
+  %s = load atomic i64, ptr %sp acquire, align 8
+  %offered = icmp eq i64 %s, 3
+  %here = icmp eq i64 %owner, %r
+  %back = and i1 %offered, %here
+  br i1 %back, label %takeback, label %helped
+takeback:
+  call void @rg_offers_unlink(i64 %r, i64 %cell)
+  call void @rg_unlock(i64 %lock)
+  call void @rg_offer_ran(i64 %cell)
+  br label %end
+helped:
+  call void @rg_unlock(i64 %lock)
+  br label %help
+help:
+  %s1 = load atomic i64, ptr %sp acquire, align 8
+  %done1 = icmp eq i64 %s1, 1
+  br i1 %done1, label %end, label %other
+other:
+  %q = call i64 @rg_offer_take()
+  %none = icmp eq i64 %q, 0
+  br i1 %none, label %end, label %runq
+runq:
+  call void @rg_offer_ran(i64 %q)
+  br label %help
+end:
+  %hc = call i64 @rg_clone(i64 %h)
+  %v = call i64 @rg_job_await(i64 %hc)
+  %d = call i64 @rg_drop(i64 %v)
   ret i64 0
+}
+
+; nothing on offer (): whether the calling thread has no function on offer: one word of its record.
+define i64 @rg_nothing_on_offer() {
+  %r = call i64 @rg_record_here()
+  %ka = add i64 %r, 168
+  %kp = inttoptr i64 %ka to ptr
+  %k = load atomic i64, ptr %kp monotonic, align 8
+  %none = icmp eq i64 %k, 0
+  %b = call i64 @rg_bool(i1 %none)
+  ret i64 %b
+}
+
+; ── The block of the results of parallel pieces (16 R15) ──────
+; One block for a range: `block made` makes it, each piece writes its own place (`place written`),
+; and `block as list` gives it as the list of the results, in the order of the indexes. The block is
+; a list whose places are 0 until written, so a block let go before every place was written frees
+; what it holds and nothing else.
+
+; block made (n): a block of n places, each 0.
+define i64 @rg_block_made(i64 %nv) {
+  %n = ashr i64 %nv, 1
+  %b = call i64 @rg_list_alloc(i64 %n, i64 %n)
+  %a = call i64 @rg_list_at(i64 %b, i64 0)
+  %bytes = shl i64 %n, 3
+  call void @rg_zero(i64 %a, i64 %bytes)
+  ret i64 %b
+}
+
+; place written (b, i, v): v at the place i of the block b, both borrowed: the place holds v too.
+define i64 @rg_place_written(i64 %b, i64 %iv, i64 %v) {
+  %i = ashr i64 %iv, 1
+  %a = call i64 @rg_list_at(i64 %b, i64 %i)
+  %vc = call i64 @rg_clone(i64 %v)
+  call void @rg_st(i64 %a, i64 %vc)
+  ret i64 0
+}
+
+; block as list (b): the block b (borrowed) as the list of its places, which it shares.
+define i64 @rg_block_as_list(i64 %b) {
+  %l = call i64 @rg_clone(i64 %b)
+  ret i64 %l
 }
 
 ; thread here (): the number of the thread that runs it, an Int: the number of its region
@@ -997,329 +1153,6 @@ define i64 @rg_thread_here() {
   %s = call i64 @rg_slot()
   %v = call i64 @rg_int(i64 %s)
   ret i64 %v
-}
-
-; ── Parallel map and filter (||map, ||filter) ────────────────
-declare i64 @rg_ldb(i64)
-; The list is split into chunks (up to 8); the chunks after the first go to
-; workers as tasks, the first runs on the calling thread, and the caller waits
-; for all of them. Short lists, and calls made from a worker, run in order.
-; Every chunk works on its own indices, so the results keep the order.
-;
-; A chunk descriptor: [function value, list, out, own (0 or 1), start, end,
-; remaining (address of the counter the caller waits on), flags (filter)].
-
-declare i64 @rg_apply1(i64, i64)
-
-; Chunk of a map: out[i] = f xs[i] for i in [start, end).
-define void @rg_pmap_chunk(i64 %d) {
-entry:
-  %f = call i64 @rg_ld(i64 %d)
-  %xa = add i64 %d, 8
-  %xs = call i64 @rg_ld(i64 %xa)
-  %oa0 = add i64 %d, 16
-  %out = call i64 @rg_ld(i64 %oa0)
-  %na = add i64 %d, 24
-  %own = call i64 @rg_ld(i64 %na)
-  %sa = add i64 %d, 32
-  %start = call i64 @rg_ld(i64 %sa)
-  %ea = add i64 %d, 40
-  %end = call i64 @rg_ld(i64 %ea)
-  br label %loop
-loop:
-  %i = phi i64 [ %start, %entry ], [ %i1, %call ]
-  %more = icmp slt i64 %i, %end
-  br i1 %more, label %body, label %done
-body:
-  %ia = call i64 @rg_list_at(i64 %xs, i64 %i)
-  %v = call i64 @rg_ld(i64 %ia)
-  %isown = icmp ne i64 %own, 0
-  br i1 %isown, label %take, label %clone
-take:
-  call void @rg_st(i64 %ia, i64 0)
-  br label %call
-clone:
-  %c = call i64 @rg_clone(i64 %v)
-  br label %call
-call:
-  %x = phi i64 [ %v, %take ], [ %c, %clone ]
-  %y = call i64 @rg_apply1(i64 %f, i64 %x)
-  %oa = call i64 @rg_list_at(i64 %out, i64 %i)
-  call void @rg_st(i64 %oa, i64 %y)
-  %i1 = add i64 %i, 1
-  br label %loop
-done:
-  call void @rg_pchunk_done(i64 %d)
-  ret void
-}
-
-; Chunk of a filter: flags[i] = 1 when f xs[i] is True.
-define void @rg_pfilter_chunk(i64 %d) {
-entry:
-  %f = call i64 @rg_ld(i64 %d)
-  %xa = add i64 %d, 8
-  %xs = call i64 @rg_ld(i64 %xa)
-  %sa = add i64 %d, 32
-  %start = call i64 @rg_ld(i64 %sa)
-  %ea = add i64 %d, 40
-  %end = call i64 @rg_ld(i64 %ea)
-  %fa = add i64 %d, 56
-  %flags = call i64 @rg_ld(i64 %fa)
-  br label %loop
-loop:
-  %i = phi i64 [ %start, %entry ], [ %i1, %body ]
-  %more = icmp slt i64 %i, %end
-  br i1 %more, label %body, label %done
-body:
-  %ia = call i64 @rg_list_at(i64 %xs, i64 %i)
-  %v = call i64 @rg_ld(i64 %ia)
-  %xc = call i64 @rg_clone(i64 %v)
-  %t = call i64 @rg_apply1(i64 %f, i64 %xc)
-  %keep = icmp eq i64 %t, 6
-  %dt = call i64 @rg_drop(i64 %t)
-  %fl = add i64 %flags, %i
-  %kv = zext i1 %keep to i64
-  call void @rg_stb(i64 %fl, i64 %kv)
-  %i1 = add i64 %i, 1
-  br label %loop
-done:
-  call void @rg_pchunk_done(i64 %d)
-  ret void
-}
-
-declare void @rg_stb(i64, i64)
-
-; A chunk is finished: one less on the caller's counter, and wake it.
-define internal void @rg_pchunk_done(i64 %d) {
-  %ra = add i64 %d, 48
-  %rem = call i64 @rg_ld(i64 %ra)
-  %p = inttoptr i64 %rem to ptr
-  %o = atomicrmw sub ptr %p, i64 1 release
-  %last = icmp eq i64 %o, 1
-  br i1 %last, label %count, label %wake
-count:
-  %wa = add i64 %rem, 8
-  call void @rg_waiters_woken(i64 %wa)
-  br label %wake
-wake:
-  %w = call i64 @__rg_pal_futex_wake(i64 %rem, i64 2147483647)
-  ret void
-}
-
-; Runs the chunks [lo, hi) of n in `chunks` pieces: descriptors in `descs`
-; (chunks * 64 bytes), tasks in `tasks` (chunks * 16 bytes); `fn` runs a chunk.
-; The first chunk runs here; the others go to workers or run here too when no
-; worker takes them. Waits for all.
-define internal void @rg_pfor(i64 %descs, i64 %tasks, i64 %chunks, i64 %fn, i64 %counter) {
-entry:
-  call void @rg_st(i64 %counter, i64 %chunks)
-  %wa = add i64 %counter, 8
-  call void @rg_st(i64 %wa, i64 0)
-  br label %post
-post:
-  %k = phi i64 [ 1, %entry ], [ %k1, %posted ]
-  %m = icmp slt i64 %k, %chunks
-  br i1 %m, label %one, label %first
-one:
-  %do = mul i64 %k, 64
-  %d = add i64 %descs, %do
-  %to = shl i64 %k, 4
-  %t = add i64 %tasks, %to
-  call void @rg_st(i64 %t, i64 %fn)
-  %ta = add i64 %t, 8
-  call void @rg_st(i64 %ta, i64 %d)
-  %c = call i64 @rg_alloc(i64 40)
-  call void @rg_st(i64 %c, i64 2)
-  %cf = add i64 %c, 8
-  call void @rg_st(i64 %cf, i64 -1)
-  %cx = add i64 %c, 16
-  call void @rg_st(i64 %cx, i64 %t)
-  %cr = add i64 %c, 24
-  call void @rg_st(i64 %cr, i64 0)
-  %cw = add i64 %c, 32
-  call void @rg_st(i64 %cw, i64 0)
-  %sent = call i1 @rg_job_dispatch(i64 %c)
-  br i1 %sent, label %posted, label %inline
-inline:
-  call void @rg_free(i64 %c)
-  %fp = inttoptr i64 %fn to ptr
-  call void %fp(i64 %d)
-  br label %posted
-posted:
-  %k1 = add i64 %k, 1
-  br label %post
-first:
-  %fp0 = inttoptr i64 %fn to ptr
-  call void %fp0(i64 %descs)
-  br label %wait
-wait:
-  %cp = inttoptr i64 %counter to ptr
-  %v = load atomic i64, ptr %cp acquire, align 8
-  %z = icmp eq i64 %v, 0
-  br i1 %z, label %done, label %join
-join:
-  call void @rg_waiter_in(i64 %wa)
-  %v1 = load atomic i64, ptr %cp seq_cst, align 8
-  %z1 = icmp eq i64 %v1, 0
-  br i1 %z1, label %early, label %start
-early:
-  call void @rg_waiter_out(i64 %wa, i1 false)
-  br label %done
-start:
-  %last = call i1 @rg_sleep_start()
-  br i1 %last, label %final, label %sleep
-final:
-  %v2 = load atomic i64, ptr %cp seq_cst, align 8
-  %z2 = icmp eq i64 %v2, 0
-  br i1 %z2, label %woke, label %stuck
-stuck:
-  call void @rg_none_awake()
-  br label %sleep
-sleep:
-  %v3 = load atomic i64, ptr %cp acquire, align 8
-  %z3 = icmp eq i64 %v3, 0
-  br i1 %z3, label %woke, label %nap
-nap:
-  %w = call i64 @__rg_pal_futex_wait(i64 %counter, i64 %v3, i64 -1)
-  br label %sleep
-woke:
-  call void @rg_wait_end()
-  call void @rg_waiter_out(i64 %wa, i1 true)
-  br label %done
-done:
-  ret void
-}
-
-; How many chunks for n items: one for each processor the pieces can run on, never more than the
-; items (FR-COMP-047 point 15: no list is too short, and the memory grows with the processors, not
-; with the items). On a worker too: a thread that waits for its chunks sleeps and leaves its
-; processor (A176), and a chunk no processor takes runs on the thread that asked (`rg_pfor`).
-define internal i64 @rg_pchunks(i64 %n) {
-  %most = call i64 @rg_runs_at_once()
-  %fewer = icmp slt i64 %n, %most
-  %c = select i1 %fewer, i64 %n, i64 %most
-  %some = icmp sgt i64 %c, 1
-  %r = select i1 %some, i64 %c, i64 1
-  ret i64 %r
-}
-
-; Fills the descriptors of `chunks` chunks over [0, n).
-define internal void @rg_pfill(i64 %descs, i64 %chunks, i64 %n, i64 %f, i64 %xs, i64 %out, i64 %own, i64 %counter, i64 %flags) {
-entry:
-  br label %loop
-loop:
-  %k = phi i64 [ 0, %entry ], [ %k1, %body ]
-  %m = icmp slt i64 %k, %chunks
-  br i1 %m, label %body, label %done
-body:
-  %do = mul i64 %k, 64
-  %d = add i64 %descs, %do
-  call void @rg_st(i64 %d, i64 %f)
-  %a1 = add i64 %d, 8
-  call void @rg_st(i64 %a1, i64 %xs)
-  %a2 = add i64 %d, 16
-  call void @rg_st(i64 %a2, i64 %out)
-  %a3 = add i64 %d, 24
-  call void @rg_st(i64 %a3, i64 %own)
-  %lo = mul i64 %k, %n
-  %start = sdiv i64 %lo, %chunks
-  %k2 = add i64 %k, 1
-  %hi = mul i64 %k2, %n
-  %end = sdiv i64 %hi, %chunks
-  %a4 = add i64 %d, 32
-  call void @rg_st(i64 %a4, i64 %start)
-  %a5 = add i64 %d, 40
-  call void @rg_st(i64 %a5, i64 %end)
-  %a6 = add i64 %d, 48
-  call void @rg_st(i64 %a6, i64 %counter)
-  %a7 = add i64 %d, 56
-  call void @rg_st(i64 %a7, i64 %flags)
-  %k1 = add i64 %k, 1
-  br label %loop
-done:
-  ret void
-}
-
-; ||map (xs, f): like map, with the chunks on the pool; both borrowed.
-define i64 @rg_par_map_list(i64 %xs, i64 %f) {
-entry:
-  %n = call i64 @rg_llen(i64 %xs)
-  %chunks = call i64 @rg_pchunks(i64 %n)
-  %seq = icmp sle i64 %chunks, 1
-  br i1 %seq, label %sequential, label %parallel
-sequential:
-  %r0 = call i64 @rg_map_list(i64 %xs, i64 %f)
-  ret i64 %r0
-parallel:
-  %ownw = add i64 0, 0
-  %out = call i64 @rg_list_alloc(i64 %n, i64 %n)
-  %db = mul i64 %chunks, 64
-  %descs = call i64 @rg_alloc(i64 %db)
-  %tb = shl i64 %chunks, 4
-  %tasks = call i64 @rg_alloc(i64 %tb)
-  %counter = call i64 @rg_alloc(i64 16)
-  call void @rg_pfill(i64 %descs, i64 %chunks, i64 %n, i64 %f, i64 %xs, i64 %out, i64 %ownw, i64 %counter, i64 0)
-  call void @rg_pfor(i64 %descs, i64 %tasks, i64 %chunks, i64 ptrtoint (ptr @rg_pmap_chunk to i64), i64 %counter)
-  call void @rg_free(i64 %descs)
-  call void @rg_free(i64 %tasks)
-  call void @rg_free(i64 %counter)
-  ret i64 %out
-}
-
-; ||filter (xs, f): the flags are computed on the pool, the list is built in
-; order here; both borrowed.
-define i64 @rg_par_filter_list(i64 %xs, i64 %f) {
-entry:
-  %n = call i64 @rg_llen(i64 %xs)
-  %chunks = call i64 @rg_pchunks(i64 %n)
-  %seq = icmp sle i64 %chunks, 1
-  br i1 %seq, label %sequential, label %parallel
-sequential:
-  %r0 = call i64 @rg_filter_list(i64 %xs, i64 %f)
-  ret i64 %r0
-parallel:
-  %db = mul i64 %chunks, 64
-  %descs = call i64 @rg_alloc(i64 %db)
-  %tb = shl i64 %chunks, 4
-  %tasks = call i64 @rg_alloc(i64 %tb)
-  %counter = call i64 @rg_alloc(i64 16)
-  %flags = call i64 @rg_alloc(i64 %n)
-  call void @rg_pfill(i64 %descs, i64 %chunks, i64 %n, i64 %f, i64 %xs, i64 0, i64 0, i64 %counter, i64 %flags)
-  call void @rg_pfor(i64 %descs, i64 %tasks, i64 %chunks, i64 ptrtoint (ptr @rg_pfilter_chunk to i64), i64 %counter)
-  %out = call i64 @rg_list_alloc(i64 0, i64 %n)
-  %h = call i64 @rg_w1(i64 %out)
-  br label %build
-build:
-  %i = phi i64 [ 0, %parallel ], [ %i1, %next ]
-  %k = phi i64 [ 0, %parallel ], [ %k2, %next ]
-  %more = icmp slt i64 %i, %n
-  br i1 %more, label %body, label %fin
-body:
-  %fa = add i64 %flags, %i
-  %fv = call i64 @rg_ldb(i64 %fa)
-  %keep = icmp ne i64 %fv, 0
-  br i1 %keep, label %put, label %next
-put:
-  %ia = call i64 @rg_list_at(i64 %xs, i64 %i)
-  %v = call i64 @rg_ld(i64 %ia)
-  %x = call i64 @rg_clone(i64 %v)
-  br label %store
-store:
-  %oa = call i64 @rg_list_at(i64 %out, i64 %k)
-  call void @rg_st(i64 %oa, i64 %x)
-  %kp = add i64 %k, 1
-  call void @rg_vset_len(i64 %h, i64 %kp)
-  br label %next
-next:
-  %k2 = phi i64 [ %kp, %store ], [ %k, %body ]
-  %i1 = add i64 %i, 1
-  br label %build
-fin:
-  call void @rg_free(i64 %descs)
-  call void @rg_free(i64 %tasks)
-  call void @rg_free(i64 %counter)
-  call void @rg_free(i64 %flags)
-  ret i64 %out
 }
 
 ; ── Channels for the entries ─────────────────────────────────
@@ -1331,12 +1164,7 @@ fin:
 declare void @rg_lock(i64)
 declare i64 @rg_int(i64)
 declare void @rg_unlock(i64)
-declare void @__rg_pal_sleep_ns(i64)
 declare i64 @rg_now_ms()
-declare i64 @rg_tuple_new(i64)
-declare i64 @rg_parts_at(i64)
-declare i64 @rg_parts_n(i64)
-declare i64 @rg_part(i64, i64)
 declare i64 @rg_ctor1(i64, i64, i64)
 declare i64 @rg_ctor_Some()
 declare i64 @rg_ctor_name_Some()
@@ -1680,51 +1508,4 @@ define internal void @rg_fault(i64 %text) noreturn {
   %p = inttoptr i64 %d to ptr
   call void @rg_fatal(ptr %p, i64 %n)
   unreachable
-}
-
-; ── Lines run together ───────────────────────────────────────
-
-; run together (t): the function values of no parameter in tuple t (borrowed) run at once, the
-; first on this thread and the others as jobs; the tuple of their values, in their order.
-define i64 @rg_together(i64 %t) {
-entry:
-  %n = call i64 @rg_parts_n(i64 %t)
-  %out = call i64 @rg_tuple_new(i64 %n)
-  %op = call i64 @rg_parts_at(i64 %out)
-  %none = icmp eq i64 %n, 0
-  br i1 %none, label %done, label %spawn
-spawn:
-  br label %sloop
-sloop:
-  %i = phi i64 [ 1, %spawn ], [ %i1, %sbody ]
-  %smore = icmp ult i64 %i, %n
-  br i1 %smore, label %sbody, label %first
-sbody:
-  %f = call i64 @rg_part(i64 %t, i64 %i)
-  %fc = call i64 @rg_clone(i64 %f)
-  %h = call i64 @rg_job_spawn(i64 %fc, i64 0)
-  %off = shl i64 %i, 3
-  %slot = add i64 %op, %off
-  call void @rg_st(i64 %slot, i64 %h)
-  %i1 = add i64 %i, 1
-  br label %sloop
-first:
-  %f0 = call i64 @rg_part(i64 %t, i64 0)
-  %r0 = call i64 @rg_apply0(i64 %f0)
-  call void @rg_st(i64 %op, i64 %r0)
-  br label %wloop
-wloop:
-  %j = phi i64 [ 1, %first ], [ %j1, %wbody ]
-  %wmore = icmp ult i64 %j, %n
-  br i1 %wmore, label %wbody, label %done
-wbody:
-  %woff = shl i64 %j, 3
-  %wslot = add i64 %op, %woff
-  %hj = call i64 @rg_ld(i64 %wslot)
-  %rj = call i64 @rg_job_await(i64 %hj)
-  call void @rg_st(i64 %wslot, i64 %rj)
-  %j1 = add i64 %j, 1
-  br label %wloop
-done:
-  ret i64 %out
 }

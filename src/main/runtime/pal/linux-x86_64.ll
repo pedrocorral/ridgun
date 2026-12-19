@@ -26,8 +26,10 @@ module asm "  ud2"
 ; starts entry(arg) on the stack that ends at stack_top, with its thread pointer
 ; (fs) at its record, and gives the thread id, or -errno. When entry returns,
 ; the pages of its stack for faults go back to the system (madvise DONTNEED),
-; its stack below the page the thread is on is unmapped (the record notes the
-; stack mapped from that page up, for the next thread on the span) and the
+; its stack below the page of its last two words is unmapped (the record notes
+; the stack mapped from that page up, for the next thread on the span, whose
+; start writes the two words at the same place; the stack pointer is then the
+; end of the stack, past its last page) and the
 ; thread ends; the system then writes 0 to the i32 at `alive` and wakes its
 ; waiters. clone flags: VM, FS, FILES, SIGHAND, THREAD, SYSVSEM, SETTLS,
 ; CHILD_CLEARTID.
@@ -73,7 +75,7 @@ module asm "  mov $28, %eax"
 module asm "  syscall"
 module asm "  movq %fs:336, %rdi"
 module asm "  add $1122304, %rdi"
-module asm "  mov %rsp, %rsi"
+module asm "  lea -16(%rsp), %rsi"
 module asm "  and $-4096, %rsi"
 module asm "  movq %rsi, %fs:344"
 module asm "  sub %rdi, %rsi"

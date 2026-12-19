@@ -127,7 +127,7 @@ Types declared here: `Builtin`, the one row of each built-in, and the types of i
 | `types left out` | 715 | The last parameters of a built-in type that a written type may leave out, after those of its declaration: what an agent keeps (`Agent In Out`, FR-COMP-009 point 5). | 1.1.68.68: moved from a clause on the name in front/check/infer (E98, A75). |
 | `left out of` | 718 | How many parameters a built-in type may leave out, by its word; none for any other. | Read by infer (`unify walked`), typecheck and stage 3d (`type most`). |
 | `left out kept` | 721 | The count of one row of `types left out` when it is that of the word. |  |
-| `is thread type` | 728 | The types of values that live on another thread: an agent, a sink, a channel. A value of one is not compared by value (an `idem` function does not take it). | — |
+| `is thread type` | 754 | The types of values that live on another thread: an agent, a sink, a channel, work offered, and the block the pieces of a range write to (16 R15). A value of one is not compared by value (an `idem` function does not take it). | — |
 | `generic of typedefs` | 707 | The walk of `generic runtime types`. |  |
 | `is builtin ctor` | 737 | A primitive type used as a conversion, a constructor of a declared built-in type (`builtin ctor table`), or `True` and `False` (`prim ctor rows`). |  |
 
@@ -151,7 +151,7 @@ No name of a program calls them, so they are no rows of the registry: each has i
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `OwnCall` | 995 | The calls of the runtime that the compiler makes itself: the cache of `idem` functions (get, put, take), the update of a field, the `||` lines of one group run at once (`run_together`), the entering and leaving of a region and of a context, and the product of tensors read at letters (`tensor_contract`). A constructor each, so a call the compiler writes is checked by its type and none can be misspelt or missing. | Up to 1.1.36 each place wrote the number; then a table of 50 spellings, most of which no part of the compiler wrote any more, looked up by text with -1 for a spelling that is none. Only the ones the compiler writes are kept. |
+| `OwnCall` | 995 | The calls of the runtime that the compiler makes itself: the cache of `idem` functions (get, put, take), the update of a field, the tuple of the results of the `||` lines of one group (`list_parts`), the entering and leaving of a region and of a context, and the product of tensors read at letters (`tensor_contract`). A constructor each, so a call the compiler writes is checked by its type and none can be misspelt or missing. | Up to 1.1.36 each place wrote the number; then a table of 50 spellings, most of which no part of the compiler wrote any more, looked up by text with -1 for a spelling that is none. Only the ones the compiler writes are kept. |
 | `OwnRow` | 997 | The row of a call the compiler makes itself: the spelling of its operation (the label of the runtime's switch, src/main/runtime/core/*.ll), its number there, and how many operands it takes when that number is fixed (else it takes them as one tuple). | One home for the spelling, the number and the operands (law 3): the table of entries reads its operands here. |
 | `own calls` | 999 | Every call the compiler makes itself, once. | — |
 | `own call row` | 1002 | The row of one call, by a match that names every constructor. | — |
@@ -184,7 +184,10 @@ The parser gives every word of a type as a name; the module pass reads each name
 | `form row name` | 840 | The spelling of a row: its key in the rows and its name in the dumps and in the tree of the checker; no source reads it. | 1.1.68.142 (was `text row name`) |
 | `form row` | 821 | The row of a form (16 R3): the text of a value reads its operand; the join of texts and an agent take the rest of their operands, each read; an agent hands its step and its first state to a thread of its own, that state by value. | — |
 | `agent makers` | 830 | The functions of the library that make an agent of a kind, one for each number of operands: of a step, or of a step and a state. | — |
-| `library row` | 835 | A row carried by functions of the runtime library. | — |
+| `parallel list map` | 865 | `prp map` of the runtime library, of a list and a function: `||map`, `par map` and the map of a tensor on threads (16 R15). | — |
+| `parallel list filter` | 868 | `prp filter` of the runtime library: `||filter` and `par filter`. | — |
+| `parallel lines` | 871 | `prp lines` of the runtime library: the `||` lines of one group. | — |
+| `library row` | 875 | A row carried by functions of the runtime library. | — |
 | `AgentKind` | 850 | The kind of an agent form: of a step (`agent f s`) or a sink (`agent sink f s`); S and N hold it. | 1.1.68.142 |
 | `SinkFull` | 853 | What a sink does with a message that finds its mailbox full: drops it, or waits. | 1.1.68.142 |
 | `agent word` | 856 | `agent`, the first word of the form (ADR-0033 rule 4). | 1.1.68.142 |

@@ -43,6 +43,7 @@ declare i1 @__rg_pal_has_threads()
 ;  12 worker (i32: 1 a thread `rg_thread_start` started, 0 the first thread)
 ;  64 remote         128 state (i32: 0 ended, 1 idle, 2 busy, 3 being started)
 ; 132 flag (i32)     136 box (the cell the worker must run)
+; 144 the lock of its offers; 152 its oldest offer, 160 its newest, 168 how many (agents.ll)
 ; 192 bump, bump end, bytes handed out, live blocks, small bump, small bump end, current run, all
 ;     runs, empty runs, run tail, run tail end, fresh runs, fresh end, small reserved, hot rings,
 ;     region depth, idem pending, idem hit (8 bytes each, in this order, to 336)

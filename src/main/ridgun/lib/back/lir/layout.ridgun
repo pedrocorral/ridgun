@@ -486,7 +486,7 @@ fn :: rhs words LayEnv FnSlots (Maybe Int) MRhs Int => ([LStmt], Int)
         | Call (Through g) xs => ([Set n (Load (Fixed EveryValue) (LAddr (operand of ly fs g) (closure code offset))), CallPtr (FromSlot n) ([operand of ly fs g] :: (xs map (a => operand of ly fs a))) dst], n + 1)
         | TensorRead e t axes => axes words ly fs n axes (an => ([CallRt (entry number (GetElem e)) [operand of ly fs t, FromSlot an] dst], an + 1))
         | TensorWrite e t axes v => axes words ly fs n axes (an => ([CallRt (entry number (SetElem e)) [operand of ly fs t, FromSlot an, operand of ly fs v] dst], an + 1))
-        | TensorMap e par wb g t axes => axes words ly fs n axes (an => ([map call e par (back operands ly fs wb) (operand of ly fs g) (operand of ly fs t) (FromSlot an) dst], an + 1))
+        | TensorMap e par wb g t axes => axes words ly fs n axes (an => ([map call e (threads operand ly fs par) (back operands ly fs wb) (operand of ly fs g) (operand of ly fs t) (FromSlot an) dst], an + 1))
         | Unlowered t => ([Fault t], n)
         | TensorMade e m xs => made words ly fs n e m xs dst
         | AtWidth e a => ([CallRt (entry number (WidenTo e)) [operand of ly fs a] dst], n)
@@ -746,19 +746,22 @@ fn :: no block given (Maybe Int) => [LStmt]
       no block given (Some b) =  [Set b (Plain (Imm 0))]
 
 -- A map on several threads is 1 to the runtime.
-fn :: many word Bool => Int
-      many word True =  1
-      many word False =  0
+-- What a map gives the runtime for its threads: the function that maps the list of its values on
+-- threads (`prp map`, 16 R15), or 0 for a map on the calling thread.
+fn :: threads operand LayEnv FnSlots (Maybe MAtom) => LOperand
+      threads operand ly fs par =  par ->
+        | Some a => operand of ly fs a
+        | Nothing => Imm 0
 
 -- The call of a map of a tensor of element kind e: where its results go (to the runtime 0: its
 -- results where the elements lie, 1: the values given there, 2: a new tensor), the element kind of
 -- the tensor written, and the number of axes of each result put into a new tensor; a fold, its
 -- first value.
-fn :: map call MElem Bool (Back, [LOperand]) LOperand LOperand LOperand (Maybe Int) => LStmt
+fn :: map call MElem LOperand (Back, [LOperand]) LOperand LOperand LOperand (Maybe Int) => LStmt
       map call e par (wb, firsts) g t ax dst =  wb ->
-        | ResultBack => CallRt (entry number MapTensor) [Imm (element number e), g, t, ax, Imm (many word par), Imm 0, Imm (element number e), Imm 0] dst
-        | GivenBack => CallRt (entry number MapTensor) [Imm (element number e), g, t, ax, Imm (many word par), Imm 1, Imm (element number e), Imm 0] dst
-        | NewBack made k => CallRt (entry number MapTensor) [Imm (element number e), g, t, ax, Imm (many word par), Imm 2, Imm (element number made), Imm k] dst
+        | ResultBack => CallRt (entry number MapTensor) [Imm (element number e), g, t, ax, par, Imm 0, Imm (element number e), Imm 0] dst
+        | GivenBack => CallRt (entry number MapTensor) [Imm (element number e), g, t, ax, par, Imm 1, Imm (element number e), Imm 0] dst
+        | NewBack made k => CallRt (entry number MapTensor) [Imm (element number e), g, t, ax, par, Imm 2, Imm (element number made), Imm k] dst
         | FoldBack _ => CallRt (entry number FoldTensor) ([Imm (element number e), g, t, ax] :: firsts) dst
 
 fn :: back operands LayEnv FnSlots Back => (Back, [LOperand])
