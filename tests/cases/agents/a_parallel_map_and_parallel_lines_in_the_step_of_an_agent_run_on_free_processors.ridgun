@@ -1,0 +1,50 @@
+-- @tests TS-COMP-009
+-- aspect: speed, result, context
+-- needs-threads
+-- case: in the step of an agent, which runs on a worker, `||map` over 4 pieces of 200 ms and two `||` lines of 200 ms each take at most 1.5 times one piece: work asked on a worker goes to the processors that are free, as on the first thread, and the worker that waits for it leaves its own; the results are those of `map`
+-- source: FR-COMP-047 point 15 and AC-12; ASSUMPTIONS A176; FINDINGS E454
+-- expect-output:
+--   [2, 4, 6, 8] in the time of one
+--   (2, 4) in the time of one
+-- max-ms: 20000
+
+fn :: slow Int => Int
+      slow n =
+        sys sleep ms 200
+        n * 2
+
+fn :: now => Int
+      now =  sys time ns
+
+fn :: in time Int => String
+      in time ms =
+        | ms * 2 <= 600 => "in the time of one"
+        | otherwise => "took {ms} ms, where one piece takes 200"
+
+fn :: pieces Int => String
+      pieces n =
+        t0 = now
+        ys = [1, 2, 3, 4] ||map (k => slow k)
+        "{ys} " + (in time ((now - t0) / 1000000))
+
+fn :: two Int => Int Int
+      two n =
+        || slow 1
+        || slow 2
+
+fn :: lines Int => String
+      lines n =
+        t0 = now
+        a, b = two n
+        "({a}, {b}) " + (in time ((now - t0) / 1000000))
+
+idem :: mapper => Agent Int String ()
+        mapper =  agent pieces
+
+idem :: liner => Agent Int String ()
+        liner =  agent lines
+
+fn :: main => ()
+      main =
+        echo (ask 0 to mapper)
+        echo (ask 0 to liner)

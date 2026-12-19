@@ -112,7 +112,8 @@ gen2() {
     else print "        echo t" (n / 50)
   }' > "$3"
 }
-llvm_ms() { sed -n 's/.*LLVM: opt, llc, link: \([0-9]*\) ms.*/\1/p' "$1" | head -1; }
+# The phase the cache of objects saves: opt and llc of every part (the driver prints the link apart).
+llvm_ms() { sed -n 's/.*LLVM: opt and llc: \([0-9]*\) ms.*/\1/p' "$1" | head -1; }
 # step i 0 [1, 2] is (i % 7) + 3 + 1, and the sum of i % 7 for 1 .. 6000 is 17998: 41998 in all
 want1=41998
 gen2 6000 1 parts.ridgun
@@ -128,7 +129,9 @@ gen2 6000 5 parts.ridgun fn
 timeout 900 "$ridgunc" build parts.ridgun -o parts6 --quiet --timings > b6.log 2>&1; added=$(llvm_ms b6.log)
 r6=$(timeout 30 ./parts6 2>&1)
 gen2 6000 5 parts.ridgun
-case "$cold$same$one$text$added" in ''|*[!0-9]*) cold=0; same=0; one=0; text=0; added=0 ;; esac
+for ms in "$cold" "$same" "$one" "$text" "$added"; do
+  case "$ms" in ''|*[!0-9]*) echo "FAIL  build in parts: a build with --timings printed no line 'LLVM: opt and llc: N ms' (logs b1, b2, b3, b5, b6 in $tmp)"; failed=1; cold=0; same=0; one=0; text=0; added=0; break ;; esac
+done
 if [ "$r5" = "$((want1 + 4 + 41))" ] && [ "$r6" = "$((want1 + 4 + 100))" ] && [ "$cold" -gt 0 ] && [ $((text * 2)) -lt "$cold" ] && [ $((added * 2)) -lt "$cold" ]; then echo "ok    build in parts: a new text and a new function build few parts again ($text ms and $added ms of LLVM) and give $r5 and $r6"; else echo "FAIL  build in parts: with a new text LLVM took $text ms and the program gave '$r5'; with a new function $added ms and '$r6' (the first build: $cold ms)"; failed=1; fi
 if [ "$r1" = "$want1" ] && [ "$r3" = "$((want1 + 4))" ] && cmp -s parts1 parts2; then echo "ok    build in parts: the program of 6000 functions gives $r1, and $r3 after the change of one function"; else echo "FAIL  build in parts: the programs gave '$r1' and '$r3' ($want1 and $((want1 + 4))), or two builds of the same text differ"; failed=1; fi
 if [ "$cold" -gt 0 ] && [ $((same * 3)) -lt "$cold" ] && [ $((one * 2)) -lt "$cold" ]; then echo "ok    build in parts: LLVM takes $cold ms the first time, $same ms with nothing changed, $one ms after a change in one function"; else echo "FAIL  build in parts: LLVM took $cold ms the first time, $same ms with nothing changed, $one ms after a change in one function"; failed=1; fi

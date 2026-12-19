@@ -29,7 +29,8 @@
 ;   T7 jobs on worker threads: 40 lines run together give 2 * x and some ran on
 ;      a worker; 20 pieces of work offered (rg_offer), whose results nobody
 ;      holds, leak nothing once rg_work_settle returns; lines run together from
-;      a job on a worker all run on that worker
+;      a job on a worker all run, on a free processor or on that worker
+;      (FR-COMP-047 point 15)
 ;   T8 receive with a limit (rg_chan_receive_ms) on an empty channel waits
 ;      about the time asked and gives Err Timeout; with an item it gives Ok at
 ;      once; an item another thread sends during the wait ends it before the
@@ -860,7 +861,7 @@ entry:
 ; ── T7 ───────────────────────────────────────────────────────
 ; Words 8 and 9: lines done and lines that ran on a worker; word 10: pieces of
 ; work offered that ran; word 11: the slot of the outer job; words 12-14: the
-; slots of the lines it runs together.
+; slots of the lines it runs together, each written when its line ran.
 
 ; Line x: busies itself a little, counts itself and gives Int 2 x.
 define tailcc i64 @t7_double(i64 %f) {
@@ -995,9 +996,9 @@ settle:
   %i1 = load i64, ptr %w13, align 8
   %w14 = call ptr @word(i64 14)
   %i2 = load i64, ptr %w14, align 8
-  %s0 = icmp eq i64 %i0, %outer
-  %s1 = icmp eq i64 %i1, %outer
-  %s2 = icmp eq i64 %i2, %outer
+  %s0 = icmp ne i64 %i0, 0
+  %s1 = icmp ne i64 %i1, 0
+  %s2 = icmp ne i64 %i2, 0
   %live1 = call i64 @rg_live_total()
   %liveok = icmp eq i64 %live0, %live1
   %a1 = and i1 %okc, %alldone

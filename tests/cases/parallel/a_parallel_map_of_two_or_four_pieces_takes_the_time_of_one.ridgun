@@ -1,0 +1,37 @@
+-- @tests TS-COMP-001
+-- aspect: speed, result
+-- needs-threads
+-- case: `||map` over 2 and over 4 pieces of equal cost (a wait of 200 ms each) takes at most 1.5 times one piece: no list is too short to go to the processors; the results keep the order of `map`
+-- source: FR-COMP-047 point 15 and AC-12; FR-COMP-001 section 3; FINDINGS E454
+-- expect-output:
+--   [2, 4]
+--   [2, 4, 6, 8]
+--   2 pieces: in the time of one
+--   4 pieces: in the time of one
+-- max-ms: 20000
+
+fn :: slow Int => Int
+      slow n =
+        sys sleep ms 200
+        n * 2
+
+fn :: now => Int
+      now =  sys time ns
+
+fn :: timed [Int] => Int
+      timed xs =
+        t0 = now
+        ys = xs ||map (n => slow n)
+        (now - t0) / 1000000
+
+fn :: said Int Int => String
+      said n ms =
+        | ms * 2 <= 600 => "{n} pieces: in the time of one"
+        | otherwise => "{n} pieces: took {ms} ms, where one piece takes 200"
+
+fn :: main => ()
+      main =
+        echo ([1, 2] ||map (n => slow n))
+        echo ([1, 2, 3, 4] ||map (n => slow n))
+        echo (said 2 (timed [1, 2]))
+        echo (said 4 (timed [1, 2, 3, 4]))

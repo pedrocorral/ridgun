@@ -694,12 +694,11 @@ yes:
   ret i1 true
 }
 
-; spawn (function value, unused), the function value taken: a job handle.
+; spawn (function value, unused), the function value taken: a job handle. On the first thread and on
+; a worker alike: the job goes to a free processor, and runs here when none takes it; a worker that
+; awaits it sleeps and leaves its processor (A176).
 define internal i64 @rg_job_spawn(i64 %f, i64 %x) {
 entry:
-  %onworker = call i1 @rg_is_worker()
-  br i1 %onworker, label %inline, label %cell
-cell:
   %c = call i64 @rg_alloc(i64 40)
   call void @rg_st(i64 %c, i64 0)
   %fa = add i64 %c, 8
@@ -1191,20 +1190,17 @@ done:
   ret void
 }
 
-; How many chunks for n items: 1 (run in order) below 8 items or on a worker.
+; How many chunks for n items: one for each processor the pieces can run on, never more than the
+; items (FR-COMP-047 point 15: no list is too short, and the memory grows with the processors, not
+; with the items). On a worker too: a thread that waits for its chunks sleeps and leaves its
+; processor (A176), and a chunk no processor takes runs on the thread that asked (`rg_pfor`).
 define internal i64 @rg_pchunks(i64 %n) {
-entry:
-  %onw = call i1 @rg_is_worker()
-  %small = icmp slt i64 %n, 8
-  %seq = or i1 %onw, %small
-  br i1 %seq, label %one, label %many
-one:
-  ret i64 1
-many:
-  %half = sdiv i64 %n, 2
-  %big = icmp sgt i64 %half, 8
-  %c = select i1 %big, i64 8, i64 %half
-  ret i64 %c
+  %most = call i64 @rg_runs_at_once()
+  %fewer = icmp slt i64 %n, %most
+  %c = select i1 %fewer, i64 %n, i64 %most
+  %some = icmp sgt i64 %c, 1
+  %r = select i1 %some, i64 %c, i64 1
+  ret i64 %r
 }
 
 ; Fills the descriptors of `chunks` chunks over [0, n).
