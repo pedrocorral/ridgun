@@ -1,7 +1,7 @@
 -- @tests TS-COMP-020
 -- aspect: result, neighbours
 -- case: the order of the letters of the result says where each dimension goes: `b_ji = a_ij` and `a_ij -> c_ji` are the transpose of a 2 by 3 tensor, `d_ij = b_ji` turns it back, `u_kij = t_ijk` puts three dimensions in another order, and `t_(i, j, 1) -> v_ji` fixes the third dimension at 1, then transposes
--- source: FR-COMP-010 point 2, the algebra of indices (the owner's decision of 2026-12-18)
+-- source: FR-COMP-010 point 2, the algebra of indices (the owner's decision of 2026-12-18); FINDINGS E374
 -- not covered here: a tensor of Reals or of U8, a value made by an element-wise expression
 -- expect-output:
 --   Tensor(shape=[3, 2], data=[1, 4, 2, 5, 3, 6])

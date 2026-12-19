@@ -1,0 +1,48 @@
+-- @tests TS-COMP-009
+-- aspect: result, memory
+-- needs-threads
+-- case: a recursion that is no tail call runs 1 000 000 deep in the step of an agent, on a worker, as it runs on the first thread: every thread has the span of the first, its stack mapped as it is used; and the list check of FR-COMP-026 (`ordered`) on 1 000 000 elements gives the same in the step of an agent
+-- source: FR-COMP-026 (the native targets run a call 1 000 000 deep); FINDINGS E453
+-- expect-output:
+--   1999998
+--   1999998
+--   True
+--   True
+-- max-ms: 20000
+
+fn :: twisted Int => Int
+      twisted n =
+        | n == 0 => 1
+        | otherwise => ((twisted (n - 1)) / 2) + n
+
+fn :: ordered [Int] => Bool
+      ordered [] =  True
+      ordered (a:rest) =  ordered from a rest
+
+fn :: ordered from Int [Int] => Bool
+      ordered from a [] =  True
+      ordered from a (b:rest) =  (a <= b) and (ordered from b rest)
+
+fn :: upto Int [Int] => [Int]
+      upto n acc =
+        | n == 0 => acc
+        | otherwise => upto (n - 1) ([n] :: acc)
+
+fn :: deep Int => Int
+      deep n =  twisted n
+
+fn :: sorted Int => Bool
+      sorted n =  ordered (upto n [])
+
+idem :: deeply => Agent Int Int ()
+        deeply =  agent deep
+
+idem :: checks => Agent Int Bool ()
+        checks =  agent sorted
+
+fn :: main => ()
+      main =
+        echo (twisted 1000000)
+        echo (ask 1000000 to deeply)
+        echo (sorted 1000000)
+        echo (ask 1000000 to checks)

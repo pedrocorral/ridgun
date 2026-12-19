@@ -1,0 +1,14 @@
+-- @tests TS-COMP-026
+-- aspect: errors
+-- case: a recursion with no end, no tail call, on the first thread: its stack runs out at the end of the span of the thread, and the program stops with a text that says so, never a bare signal
+-- source: FR-COMP-026; FINDINGS E453
+-- expect-output:
+--   runtime error: the stack of a thread ran out: a call went deeper than the stack holds (a function that never stops)
+-- expect-exit: 1
+-- max-ms: 20000
+
+fn :: forever Int => Int
+      forever n =  ((forever (n + 1)) / 2) + n
+
+fn :: main => ()
+      main =  echo (forever 0)

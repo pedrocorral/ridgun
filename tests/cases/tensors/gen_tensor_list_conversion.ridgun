@@ -1,6 +1,6 @@
 -- @tests TS-COMP-020
 -- case: 'tensor from list' copies a list of any element type into a tensor and 'tensor to list' copies a tensor back; writing the tensor leaves the source list unchanged
--- source: spec.md "Tensors" (lists); FR-COMP-020 §9
+-- source: spec.md "Tensors" (lists); FR-COMP-020 §9; FINDINGS E364
 -- expect-output:
 --   [zz, b, c]
 --   [a, b, c]

@@ -166,7 +166,7 @@ fn :: module checked => Int
         e8 = assert true ((said of (runtime changed 4 [1, 0x70, 1, 1, 1])) == ["the table of the runtime of wasm32 holds at most 1 functions; the program needs 3"]) "a table whose most is below the places the program needs is refused"
         e9 = assert true (str contains (str join (said of (runtime changed 7 (hand exports 6))) "") "in its exports") "a section of exports with fewer than it counts is refused at its exports"
         e10 = assert true (str contains (str join (said of (runtime changed 6 [1, 0x7F, 0, 0xFF, 0x0B])) "") "in its globals") "a global whose start this writer does not read is refused at its globals"
-        e11 = assert true ((said of (runtime changed 3 [])) == ["the runtime of wasm32 has a section 3 that does not start with its number"]) "a section without its number is refused"
+        e11 = assert true ((said of (runtime changed 3 [])) == ["the runtime of wasm32 has a section 3 that does not start with its number"]) "a section without its number is refused, never read past its end (E340)"
         e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11
 
 fn :: main => ()

@@ -1,7 +1,7 @@
 -- @tests TS-VM-004
 -- aspect: memory, result
 -- case: five rounds that each make a tensor of a million texts of 16 bytes, fill it and drop it do not make the blocks in use grow (by more than 100; 1.0.96 ends with one block less than it began, the number depends on how many blocks an object takes) and take no more than 200 MB of peak (one round is about 180 MB: five rounds that kept their memory would need 800); 160 MB after step A and 90 MB after steps A and B of FR-VM-004
--- source: FR-VM-004 AC-5
+-- source: FR-VM-004 AC-5; FINDINGS E378
 -- expect-output:
 --   80 False
 -- max-rss-mb: 200

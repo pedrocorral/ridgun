@@ -1,6 +1,6 @@
 -- @tests TS-COMP-020
 -- case: tensor from list gives exactly the list's elements in order, also for lists built at run time by prepending and for the tail of a list, with Int, String and record elements
--- source: spec.md "Tensors" (lists); FR-COMP-020 §9; libs report 2026-11-07 (tensor from list length)
+-- source: spec.md "Tensors" (lists); FR-COMP-020 §9; libs report 2026-11-07 (tensor from list length); FINDINGS E364
 -- expect-output:
 --   [5, 4, 3, 2, 1]
 --   1000

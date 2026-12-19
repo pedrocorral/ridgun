@@ -25,8 +25,9 @@ module asm "  ud2"
 ; A thread (ADR-0014): __rg_clone_thread(entry, arg, stack_top, alive, record)
 ; starts entry(arg) on the stack that ends at stack_top, with its thread pointer
 ; (fs) at its record, and gives the thread id, or -errno. When entry returns,
-; the pages of the stack below the frame the thread is in go back to the system
-; (madvise DONTNEED from the third page of its region, threads.ll) and the
+; the pages of its stack for faults go back to the system (madvise DONTNEED),
+; its stack below the page the thread is on is unmapped (the record notes the
+; stack mapped from that page up, for the next thread on the span) and the
 ; thread ends; the system then writes 0 to the i32 at `alive` and wakes its
 ; waiters. clone flags: VM, FS, FILES, SIGHAND, THREAD, SYSVSEM, SETTLS,
 ; CHILD_CLEARTID.
@@ -60,17 +61,23 @@ module asm "  mov $56, %eax"
 module asm "  syscall"
 module asm "  test %rax, %rax"
 module asm "  jnz 1f"
+module asm "  call __rg_pal_thread_ready"
 module asm "  pop %rax"
 module asm "  pop %rdi"
 module asm "  call *%rax"
 module asm "  movq %fs:336, %rdi"
 module asm "  add $8192, %rdi"
-module asm "  mov %rsp, %rsi"
-module asm "  and $-4096, %rsi"
-module asm "  sub $4096, %rsi"
-module asm "  sub %rdi, %rsi"
+module asm "  mov $65536, %esi"
 module asm "  mov $4, %edx"
 module asm "  mov $28, %eax"
+module asm "  syscall"
+module asm "  movq %fs:336, %rdi"
+module asm "  add $1122304, %rdi"
+module asm "  mov %rsp, %rsi"
+module asm "  and $-4096, %rsi"
+module asm "  movq %rsi, %fs:344"
+module asm "  sub %rdi, %rsi"
+module asm "  mov $11, %eax"
 module asm "  syscall"
 module asm "  mov $60, %eax"
 module asm "  xor %edi, %edi"
@@ -89,7 +96,24 @@ declare i64 @__rg_clone_thread(i64, i64, i64, i64, i64)
 declare i64 @__rg_switch_stack(i64, i64, i64)
 
 ; ── System calls ─────────────────────────────────────────────
+; A buffer on the stack given to the system lies above the stack pointer. The stack of a thread is
+; mapped as it is used (`__rg_pal_region`), and the system answers EFAULT, not a fault, for a page
+; not mapped; so before every system call, when the stack pointer is below what the thread has
+; mapped (byte 344 of its record), the page under it is read: the fault maps the stack from there up
+; (`rg_on_fault`), every buffer of every frame with it. Before the first thread has its record the
+; thread pointer holds `rg_boot_record`, whose word is 0.
 define internal i64 @rg_sys(i64 %nr, i64 %a, i64 %b, i64 %c, i64 %d, i64 %e, i64 %f) alwaysinline {
+entry:
+  %lop = inttoptr i64 344 to ptr addrspace(257)
+  %lo = load i64, ptr addrspace(257) %lop, align 8
+  %sp = call i64 asm sideeffect "mov %rsp, $0", "=r"()
+  %below = icmp ult i64 %sp, %lo
+  br i1 %below, label %touch, label %call
+touch:
+  %tp = inttoptr i64 %sp to ptr
+  %tv = load volatile i8, ptr %tp, align 1
+  br label %call
+call:
   %r = call i64 asm sideeffect "syscall", "={rax},{rax},{rdi},{rsi},{rdx},{r10},{r8},{r9},~{rcx},~{r11},~{memory}"(i64 %nr, i64 %a, i64 %b, i64 %c, i64 %d, i64 %e, i64 %f)
   ret i64 %r
 }
@@ -116,7 +140,11 @@ define i64 @__rg_pal_envp() {
 @rg_heap_end = internal global i64 0
 
 ; 64 MiB first chunk (mapped lazily by the system).
+@rg_boot_record = internal global [64 x i64] zeroinitializer, align 4096
+
 define void @__rg_linux_start(i64 %sp) noreturn {
+  %boot = ptrtoint ptr @rg_boot_record to i64
+  %bfs = call i64 asm sideeffect "syscall", "={rax},{rax},{rdi},{rsi},~{rcx},~{r11},~{memory}"(i64 158, i64 4098, i64 %boot)
   store i64 %sp, ptr @rg_sp, align 8
   call void @rg_vdso_init()
   ; mmap(0, 64 MiB, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS|MAP_NORESERVE)
@@ -129,7 +157,7 @@ fail:
 ok:
   %end = add i64 %m, 67108864
   store i64 %end, ptr @rg_heap_end, align 8
-  %st = call i64 @__rg_pal_region(i64 1073741824)
+  %st = call i64 @__rg_pal_region()
   %stbad = icmp eq i64 %st, 0
   br i1 %stbad, label %nostack, label %onstack
 nostack:
@@ -140,7 +168,10 @@ onstack:
   %selfq = inttoptr i64 %selfp to ptr
   store i64 %st, ptr %selfq, align 8
   %fsr = call i64 @rg_sys(i64 158, i64 4098, i64 %st, i64 0, i64 0, i64 0, i64 0)
-  %top = add i64 %st, 1073741824
+  %act = ptrtoint ptr @rg_fault_act to i64
+  %sa = call i64 @rg_sys(i64 13, i64 11, i64 %act, i64 0, i64 8, i64 0, i64 0)
+  %span = call i64 @__rg_pal_span()
+  %top = add i64 %st, %span
   %r = call i64 @__rg_switch_stack(i64 %top, i64 ptrtoint (ptr @rg_run_program to i64), i64 %m)
   call void @__rg_pal_exit(i64 0)
   unreachable
@@ -149,21 +180,159 @@ onstack:
 @rg_msg_nostack = private constant [42 x i8] c"the system gives no memory for the program"
 declare void @rg_fatal(ptr, i64)
 
-; region (bytes): that many bytes of address space, mapped when touched, for one thread
-; (threads.ll): its first page the record of the thread, its second a guard page that stops a stack
-; that runs into the record, the rest its stack; 0 when the system gives none.
-define i64 @__rg_pal_region(i64 %bytes) {
+; The span of a thread, the first too: 1 GiB of addresses the runtime keeps for it (a call 1 000 000
+; deep on every thread, FR-COMP-026), of which only what is used is mapped, so the address space a
+; program takes is what its stacks use. In bytes from its start:
+;   0 the record of the thread (a page); 4096 a guard page; 8192 the stack the thread runs its faults
+;   on (64 KiB); 73728 the end of the stack, never mapped: a fault there is a stack that ran out (1
+;   MiB, more than any frame of L); 1122304 to the end, the stack, mapped from the top down as it
+;   grows (`rg_on_fault`). Byte 344 of the record holds the lowest address of the stack mapped.
+define i64 @__rg_pal_span() alwaysinline {
+  ret i64 1073741824
+}
+
+; The runtime makes every mapping of the process but the heap's (which the system places from the
+; top of the address space down): the spans are placed from 1 TiB up, one after the other, so no
+; mapping of the runtime lands in the addresses a span keeps. Each piece of a span is mapped where it
+; must lie or not at all (MAP_FIXED_NOREPLACE): a place taken by anything is passed for the next span.
+@rg_span_next = internal global i64 1099511627776
+
+; region (): a new span (above), its record, its stack for faults and the top 256 KiB of its stack
+; mapped; 0 when the system gives no memory.
+define i64 @__rg_pal_region() {
 entry:
-  %m = call i64 @rg_sys(i64 9, i64 0, i64 %bytes, i64 3, i64 16418, i64 -1, i64 0)
-  %ok = icmp ult i64 %m, -4095
-  br i1 %ok, label %guard, label %none
+  br label %try
+try:
+  %b = atomicrmw add ptr @rg_span_next, i64 1073741824 acq_rel
+  %low = call i64 @rg_map_at(i64 %b, i64 73728)
+  %lowok = icmp eq i64 %low, %b
+  br i1 %lowok, label %top, label %lowno
+lowno:
+  %taken = icmp eq i64 %low, 1
+  br i1 %taken, label %try, label %none
+top:
+  %ts = add i64 %b, 1073479680
+  %t = call i64 @rg_map_at(i64 %ts, i64 262144)
+  %topok = icmp eq i64 %t, %ts
+  br i1 %topok, label %made, label %topno
+topno:
+  %u = call i64 @rg_sys(i64 11, i64 %b, i64 73728, i64 0, i64 0, i64 0, i64 0)
+  %ttaken = icmp eq i64 %t, 1
+  br i1 %ttaken, label %try, label %none
+made:
+  %g = add i64 %b, 4096
+  %pr = call i64 @rg_sys(i64 10, i64 %g, i64 4096, i64 0, i64 0, i64 0, i64 0)
+  %sp = call i64 @__rg_pal_sparse(i64 %ts, i64 262144)
+  %lop = add i64 %b, 344
+  %lo = inttoptr i64 %lop to ptr
+  store i64 %ts, ptr %lo, align 8
+  ret i64 %b
 none:
   ret i64 0
-guard:
-  %sp = call i64 @__rg_pal_sparse(i64 %m, i64 %bytes)
-  %g = add i64 %m, 4096
-  %pr = call i64 @rg_sys(i64 10, i64 %g, i64 4096, i64 0, i64 0, i64 0, i64 0)
-  ret i64 %m
+}
+
+; map at (addr, bytes): addr when that many bytes are mapped there (readable, writable, private,
+; mapped when touched), 1 when something lies there already, 0 when the system gives no memory. A
+; system that takes the address as a hint and maps elsewhere has its mapping given back: taken.
+define internal i64 @rg_map_at(i64 %a, i64 %n) {
+entry:
+  %m = call i64 @rg_sys(i64 9, i64 %a, i64 %n, i64 3, i64 1064994, i64 -1, i64 0)
+  %there = icmp eq i64 %m, %a
+  br i1 %there, label %got, label %not
+got:
+  ret i64 %a
+not:
+  %isaddr = icmp ult i64 %m, -4095
+  br i1 %isaddr, label %elsewhere, label %err
+elsewhere:
+  %u = call i64 @rg_sys(i64 11, i64 %m, i64 %n, i64 0, i64 0, i64 0, i64 0)
+  ret i64 1
+err:
+  %exists = icmp eq i64 %m, -17
+  %r = select i1 %exists, i64 1, i64 0
+  ret i64 %r
+}
+
+; A fault of a thread, run on its stack for faults (the stack itself may be what is spent), by
+; where it lies in the span of the thread (whose start the record keeps at byte 336):
+; - below the stack mapped and above its end: the stack grows; at least 64 KiB more is mapped,
+;   down to the page of the fault, and the thread goes on;
+; - at the end of the stack: the stack ran out; the program stops and says so, status 1;
+; - when the system gives no memory for the stack, the program stops and says that;
+; - anywhere else: no fault of a stack; the signal gets its own action back, and the fault, run
+;   again, takes it.
+@rg_msg_stack = private constant [100 x i8] c"the stack of a thread ran out: a call went deeper than the stack holds (a function that never stops)"
+@rg_msg_stack_mem = private constant [52 x i8] c"the system gives no memory for the stack of a thread"
+@rg_fault_act = private constant [4 x i64] [i64 ptrtoint (ptr @rg_on_fault to i64), i64 201326596, i64 ptrtoint (ptr @__rg_sig_return to i64), i64 0]
+@rg_fault_default = private constant [4 x i64] [i64 0, i64 0, i64 0, i64 0]
+declare void @__rg_sig_return()
+
+module asm ".globl __rg_sig_return"
+module asm "__rg_sig_return:"
+module asm "  mov $15, %eax"
+module asm "  syscall"
+module asm "  ud2"
+
+define internal void @rg_on_fault(i32 %sig, ptr %info, ptr %ctx) {
+entry:
+  %ap = getelementptr inbounds i8, ptr %info, i64 16
+  %addr = load i64, ptr %ap, align 8
+  %rp = inttoptr i64 336 to ptr addrspace(257)
+  %rec = load i64, ptr addrspace(257) %rp, align 8
+  %end = add i64 %rec, 73728
+  %bottom = add i64 %rec, 1122304
+  %mlp = add i64 %rec, 344
+  %mlq = inttoptr i64 %mlp to ptr
+  %mapped = load i64, ptr %mlq, align 8
+  %ge = icmp uge i64 %addr, %end
+  %lt = icmp ult i64 %addr, %bottom
+  %ran = and i1 %ge, %lt
+  br i1 %ran, label %spent, label %grows
+spent:
+  call void @rg_fatal(ptr @rg_msg_stack, i64 100)
+  unreachable
+grows:
+  %inb = icmp uge i64 %addr, %bottom
+  %inm = icmp ult i64 %addr, %mapped
+  %grow = and i1 %inb, %inm
+  br i1 %grow, label %more, label %other
+more:
+  %pg = and i64 %addr, -4096
+  %want = sub i64 %pg, 61440
+  %deep = icmp ult i64 %want, %bottom
+  %from = select i1 %deep, i64 %bottom, i64 %want
+  %len = sub i64 %mapped, %from
+  %m = call i64 @rg_map_at(i64 %from, i64 %len)
+  %ok = icmp eq i64 %m, %from
+  br i1 %ok, label %grown, label %nomem
+grown:
+  store i64 %from, ptr %mlq, align 8
+  ret void
+nomem:
+  call void @rg_fatal(ptr @rg_msg_stack_mem, i64 52)
+  unreachable
+other:
+  %d = ptrtoint ptr @rg_fault_default to i64
+  %r = call i64 @rg_sys(i64 13, i64 11, i64 %d, i64 0, i64 8, i64 0, i64 0)
+  ret void
+}
+
+; thread ready (): the calling thread runs its faults on the 64 KiB of its region after the first
+; guard page (sigaltstack), so that a stack spent can still say so. Every thread calls it first: the
+; first thread before the program, a worker before its entry.
+define void @__rg_pal_thread_ready() {
+  %ss = alloca [3 x i64], align 8
+  %rp = inttoptr i64 336 to ptr addrspace(257)
+  %rec = load i64, ptr addrspace(257) %rp, align 8
+  %lo = add i64 %rec, 8192
+  store i64 %lo, ptr %ss, align 8
+  %fp = getelementptr inbounds i64, ptr %ss, i64 1
+  store i64 0, ptr %fp, align 8
+  %zp = getelementptr inbounds i64, ptr %ss, i64 2
+  store i64 65536, ptr %zp, align 8
+  %a = ptrtoint ptr %ss to i64
+  %r = call i64 @rg_sys(i64 131, i64 %a, i64 0, i64 0, i64 0, i64 0, i64 0)
+  ret void
 }
 
 ; slot (): the address of the record of the calling thread in pages: its thread pointer (fs) holds
@@ -188,6 +357,7 @@ define i1 @__rg_pal_has_threads() alwaysinline {
 
 ; Runs the program with its heap starting at `heap`.
 define i64 @rg_run_program(i64 %heap) {
+  call void @__rg_pal_thread_ready()
   call void @rg_runtime_init(i64 %heap)
   %r = call i64 @rg_program_main()
   call void @rg_work_settle()

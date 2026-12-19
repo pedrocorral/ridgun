@@ -6,18 +6,19 @@
 ;   counters use plain updates while it is 0 and atomic ones after, so a
 ;   program that never starts a thread keeps the plain path.
 ; - Every thread, the first one too, runs on a region of its own that the PAL
-;   makes when the thread is needed (`__rg_pal_region`), address space mapped
-;   when touched: its first page is the RECORD of the thread, its second a
-;   guard, the rest its stack. The first thread's region is the PAL's (1 GiB on
-;   Linux: a program recurses a million times without a tail call); a worker's
-;   is `rg_worker_region` bytes (A180). The thread pointer of each thread holds
+;   makes when the thread is needed (`__rg_pal_region`): a span of addresses
+;   the PAL keeps (`__rg_pal_span`, 1 GiB on Linux, so a call runs a million deep
+;   on every thread), whose first page is the RECORD of the thread and whose
+;   stack is mapped as it is used, so the address space a program takes is what
+;   its stacks use (the PAL's handler of faults). The thread pointer of each thread holds
 ;   the address of its record, which keeps it at byte 336, so a thread finds its
 ;   record with one load; its number (its slot) is that address in pages. No
 ;   table is sized in advance and no bound on the threads is written here. The
 ;   records are joined in one list, the first the record of the first thread; a
 ;   sum over the threads walks it.
 ; - A worker that ends gives back the pages of its stack (the PAL's exit of a
-;   thread) and keeps its record: the blocks its shard made may still live, and
+;   thread: what is mapped below the page it ends on) and keeps its record: the
+;   blocks its shard made may still live, and
 ;   the next thread made takes the region again (`rg_region_ended`).
 ; - A mutex on a futex word (spin, then sleep), for channels and the list of
 ;   work offered.
@@ -28,7 +29,8 @@ declare i64 @__rg_pal_futex_wait(i64, i64, i64)
 declare i64 @__rg_pal_futex_wake(i64, i64)
 declare i64 @__rg_pal_slot()
 declare i64 @__rg_pal_record(i64)
-declare i64 @__rg_pal_region(i64)
+declare i64 @__rg_pal_region()
+declare i64 @__rg_pal_span()
 declare i1 @__rg_pal_has_threads()
 
 @rg_mt = global i32 0
@@ -348,11 +350,6 @@ done:
 }
 
 ; ── Starting a thread ────────────────────────────────────────
-; The bytes of the region of a worker: its record, its guard page and its stack (A180).
-define internal i64 @rg_worker_region() alwaysinline {
-  ret i64 16777216
-}
-
 ; The threads a program has besides the first, for the text of a refusal (agents.ll). The threads
 ; awake: those that hold work of the program and are not asleep in a wait with no limit (the rule of
 ; a wait that cannot end, agents.ll); the first thread at the start, and a thread from the moment it
@@ -410,8 +407,7 @@ look:
   %has = icmp ne i64 %old, 0
   br i1 %has, label %start, label %make
 make:
-  %size = call i64 @rg_worker_region()
-  %m = call i64 @__rg_pal_region(i64 %size)
+  %m = call i64 @__rg_pal_region()
   %none = icmp eq i64 %m, 0
   br i1 %none, label %refused, label %fresh
 fresh:
@@ -431,7 +427,7 @@ start:
   %aw = atomicrmw add ptr @rg_awake, i64 1 acq_rel
   %selfp = getelementptr inbounds i8, ptr %rp, i64 336
   store i64 %reg, ptr %selfp, align 8
-  %rsize = call i64 @rg_worker_region()
+  %rsize = call i64 @__rg_pal_span()
   %top = add i64 %reg, %rsize
   %aa = ptrtoint ptr %ap to i64
   %t = call i64 @__rg_pal_thread_spawn(i64 %fnp, i64 %arg, i64 %top, i64 %aa, i64 %reg)

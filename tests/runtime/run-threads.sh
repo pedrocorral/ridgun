@@ -1,5 +1,6 @@
 #!/bin/sh
 # @tests TS-COMP-009
+# aspect: result, context, targets
 # Builds the Linux x86-64 runtime object and the thread tests (threads.ll),
 # links them as an executable and runs it ROUNDS times (default 20): a race
 # that shows once in a few runs is found by repetition. The processors the runtime reads must be

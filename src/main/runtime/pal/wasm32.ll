@@ -1188,7 +1188,12 @@ define i64 @__rg_pal_record(i64 %s) alwaysinline {
   ret i64 ptrtoint (ptr @rg_wasm_record to i64)
 }
 
-define i64 @__rg_pal_region(i64 %bytes) {
+define i64 @__rg_pal_region() {
+  ret i64 0
+}
+
+; span (): wasm32 runs one thread, on the shadow stack of FR-COMP-026.
+define i64 @__rg_pal_span() {
   ret i64 0
 }
 

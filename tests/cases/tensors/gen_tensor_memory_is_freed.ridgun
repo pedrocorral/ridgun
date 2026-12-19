@@ -1,6 +1,6 @@
 -- @tests TS-COMP-020
 -- case: creating, writing, converting and dropping tensors of non-numeric elements in a loop leaves no live heap block behind (RMM)
--- source: spec.md "Tensors"; FR-COMP-020 §5
+-- source: spec.md "Tensors"; FR-COMP-020 §5; FINDINGS E378
 -- expect-output:
 --   leaked: 0
 
