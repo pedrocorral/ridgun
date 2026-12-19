@@ -2,7 +2,7 @@
 -- aspect: errors
 -- case: what one use learns of a binding, every later use sees: `acc = []` followed by `acc :: [1]` is a list of Ints, so `acc :: ["x"]` after it stops the build (1.1.26 built it: `acc` stayed a list of nothing known)
 -- source: ADR-0029 point 3 (TASK-0116 step 5, part 4): `learned type`
--- expect-build-error: main.ridgun:11:21: a written type: two types that must be one: Int and String
+-- expect-build-error: main.ridgun:11:21 in function 'main': a written type: two types that must be one: Int and String
 
 fn :: main => ()
       main =

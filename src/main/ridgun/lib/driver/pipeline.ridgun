@@ -29,7 +29,8 @@ import back.lir.lir
 import back.gen.symbols
 import back.gen.llvm
 import back.gen.x86
-import back.out.object
+import back.gen.object
+import back.out.relocatable
 import back.out.link
 import back.out.elf
 import back.out.wasm
@@ -411,11 +412,30 @@ fn :: parts closed ([[LFn]], [LFn]) => [[LFn]]
 -- ── A shared library ──────────────────────────────────────────
 
 -- No target of the table writes a shared library: a Linux shared object is refused (ADR-0016),
--- the ELF file had no dynamic section and exported nothing a program could call.
+-- the ELF file had no dynamic section and exported nothing a program could call. The source is read
+-- and checked as for a program first, with what the target lacks: a fault of the source is said at
+-- its place, and the refusal of the library comes only for a source with none.
 fn :: build shared library String String String => Int
-      build shared library _ _ name =
-        echo "[ridgunc build --so] Error: shared libraries for {name} are not supported (ADR-0016); use a .ridgunlib"
+      build shared library path _ name =  (row named name) ->
+        | Some tg => shared source tg path (read file path)
+        | Nothing =>
+          echo (target.refusal name)
+          1
+
+fn :: shared source RTarget String String => Int
+      shared source _ path "" =
+        echo "[ridgunc build --so] Error: empty or missing source file: {path}"
         1
+      shared source tg path src =
+        tl = front of loaded (load sources (disk world) (embedded text) path src)
+        checked = checked line tl False
+        shared refused tg (diags said tl ((diags checked) :: (lacks of tg tl)))
+
+fn :: shared refused RTarget Int => Int
+      shared refused tg 0 =
+        echo "[ridgunc build --so] Error: shared libraries for {tg_name tg} are not supported (ADR-0016); use a .ridgunlib"
+        1
+      shared refused _ status =  status
 
 -- ── A library bundle ──────────────────────────────────────────
 

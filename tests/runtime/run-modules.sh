@@ -60,27 +60,27 @@ refuses() {
 
 new import_does_not_bring_what_the_module_imports
 cat > inner.ridgun <<'EOF'
-fn :: inner value Int => Int
-      inner value n =  n + 1
+fn :: value Int => Int
+      value n =  n + 1
 EOF
 cat > facade.ridgun <<'EOF'
 import inner
 
-fn :: facade value Int => Int
-      facade value n =  inner value n
+fn :: wrap Int => Int
+      wrap n =  inner value n
 EOF
 cat > main.ridgun <<'EOF'
 import facade
 
 fn :: main => ()
-      main =  echo (inner value 1)
+      main =  echo (value 1)
 EOF
-refuses "'inner value' is in a module this one does not import"
+refuses "'value' is in a module this one does not import"
 
 new export_offers_an_imported_module
 cat > inner.ridgun <<'EOF'
-fn :: inner value Int => Int
-      inner value n =  n + 1
+fn :: value Int => Int
+      value n =  n + 1
 EOF
 cat > facade.ridgun <<'EOF'
 import inner
@@ -90,15 +90,15 @@ cat > main.ridgun <<'EOF'
 import facade
 
 fn :: main => ()
-      main =  echo (inner value 41)
+      main =  echo (value 41)
 EOF
 runs "42"
 
 new export_of_a_module_in_a_folder
 mkdir web
 cat > web/router.ridgun <<'EOF'
-fn :: admin addon Int => Int
-      admin addon n =  n + 1
+fn :: addon Int => Int
+      addon n =  n + 1
 EOF
 cat > admin.ridgun <<'EOF'
 import web/router
@@ -108,7 +108,7 @@ cat > main.ridgun <<'EOF'
 import admin
 
 fn :: main => ()
-      main =  echo (admin addon 41)
+      main =  echo (addon 41)
 EOF
 runs "42"
 
@@ -161,14 +161,14 @@ module :: vk
 
 type Sealed = Sealed Int
 
-fn :: vk open Int => Sealed
-      vk open n =  Sealed n
+fn :: open Int => Sealed
+      open n =  Sealed n
 EOF
 cat > adapter.ridgun <<'EOF'
 import vk/db
 
-fn :: adapter size Int => Int
-      adapter size n =  n
+fn :: size Int => Int
+      size n =  n
 EOF
 cat > main.ridgun <<'EOF'
 import adapter
@@ -344,10 +344,10 @@ EOF
 runs "Tensor(shape=[4], data=[42, 42, 42, 42])
 making the table
 4 4"
-if RIDGUN_KEEP_IR="$PWD/prog.ll" "$ridgunc" build main.ridgun -o prog --quiet > build.log 2>&1 && grep -q '@__rg_cpu_unit_' prog.ll; then
-  echo "ok    $name: the processor unit is in the IR"
+if RIDGUN_KEEP_IR="$PWD/prog.ll" "$ridgunc" build main.ridgun -o prog --quiet > build.log 2>&1 && grep -q '@rg_cpu_level' prog.ll; then
+  echo "ok    $name: the choice of the processor variant is in the IR"
 else
-  echo "FAIL  $name: no processor unit in the IR of a program whose arch function comes from a bundle"
+  echo "FAIL  $name: no choice of the processor variant (@rg_cpu_level) in the IR of a program whose arch function comes from a bundle"
   failed=1
 fi
 
@@ -417,14 +417,15 @@ refuses "processor operation 'twice': a variant is for x64 or arm64, not for 'mi
 # ── Fixes of 1.0.68, taken from a library ─────────────────────
 # A function of one parameter that gives a function, called with two arguments; two functions
 # of ten parameters that call each other in tail position; a record type with a name of one
-# letter: each in a bundle, used by the program.
+# letter (since FR-COMP-045 one capital letter is a variable of types, so the record is `Rec`):
+# each in a bundle, used by the program.
 
 new bundle_functions_keep_the_fixes_of_1_0_68
 mkdir -p .stable/deps
 cat > .stable/deps/kit.ridgunlib <<'EOF'
 module :: kit
 
-type R =
+type Rec =
   n: Int
 
 fn :: adder Int => (Int => Int)
@@ -444,7 +445,7 @@ cat > main.ridgun <<'EOF'
 import kit
 
 fn :: main => ()
-      main =  echo (adder 5 10) (ping 1000000 0 0 0 0 0 0 0 0 0) (n (R 7))
+      main =  echo (adder 5 10) (ping 1000000 0 0 0 0 0 0 0 0 0) (n (Rec 7))
 EOF
 runs "15 1000000 7"
 
@@ -459,32 +460,30 @@ type Shape = Round Int | Flat
 
 type Pair = first: Int, second: Int
 
-type Count = Int
+fn :: size Shape => Int
+      size (Round r) =  r * 2
+      size Flat =  0
 
-fn :: left size Shape => Int
-      left size (Round r) =  r * 2
-      left size Flat =  0
+fn :: area Int => Int
+      area n =  size (Round n)
 
-fn :: left area Count => Int
-      left area n =  left size (Round n)
-
-fn :: left sum Int Int => Int
-      left sum a b =  (first (Pair a b)) + (second (Pair a b))
+fn :: sum Int Int => Int
+      sum a b =  (first (Pair a b)) + (second (Pair a b))
 EOF
 cat > right.ridgun <<'EOF'
 type Shape = Round String | Flat
 
 type Pair = second: Int, first: Int
 
-fn :: right text Shape => String
-      right text (Round s) =  s + "!"
-      right text Flat =  ""
+fn :: text Shape => String
+      text (Round s) =  s + "!"
+      text Flat =  ""
 
-fn :: right name String => String
-      right name s =  right text (Round s)
+fn :: name String => String
+      name s =  text (Round s)
 
-fn :: right diff Int Int => Int
-      right diff a b =  (first (Pair a b)) - (second (Pair a b))
+fn :: diff Int Int => Int
+      diff a b =  (first (Pair a b)) - (second (Pair a b))
 EOF
 cat > main.ridgun <<'EOF'
 import left
@@ -607,23 +606,23 @@ runs "42"
 
 new a_directly_imported_name_wins_over_one_offered_by_export
 cat > inner.ridgun <<'EOF'
-fn :: inner value Int => Int
-      inner value n =  n + 100
+fn :: value Int => Int
+      value n =  n + 100
 EOF
 cat > facade.ridgun <<'EOF'
 import inner
 export inner
 EOF
 cat > direct.ridgun <<'EOF'
-fn :: inner value Int => Int
-      inner value n =  n + 1
+fn :: value Int => Int
+      value n =  n + 1
 EOF
 cat > main.ridgun <<'EOF'
 import facade
 import direct
 
 fn :: main => ()
-      main =  echo (inner value 41)
+      main =  echo (value 41)
 EOF
 runs "42"
 
@@ -633,9 +632,9 @@ type Size = Small | Big Int
 
 type Box = width: Int, height: Int
 
-fn :: inner value Size => Int
-      inner value Small =  1
-      inner value (Big n) =  n
+fn :: value Size => Int
+      value Small =  1
+      value (Big n) =  n
 EOF
 cat > middle.ridgun <<'EOF'
 import inner
@@ -651,7 +650,7 @@ import facade
 fn :: main => ()
       main =
         b = Box 2 3
-        echo (inner value (Big 41)) (inner value Small) (width b) (height b)
+        echo (value (Big 41)) (value Small) (width b) (height b)
 EOF
 runs_both "41 1 2 3"
 
@@ -662,8 +661,8 @@ EOF
 cat > facade.ridgun <<'EOF'
 import inner
 
-fn :: facade value Int => Int
-      facade value n =  n
+fn :: value Int => Int
+      value n =  n
 EOF
 cat > main.ridgun <<'EOF'
 import facade
@@ -683,8 +682,8 @@ EOF
 cat > facade.ridgun <<'EOF'
 import inner
 
-fn :: facade box Int => Box
-      facade box n =  make box n
+fn :: box Int => Box
+      box n =  make box n
 EOF
 cat > main.ridgun <<'EOF'
 import facade
@@ -698,15 +697,15 @@ new names_written_with_their_module_or_its_alias
 cat > inner.ridgun <<'EOF'
 type Size = Small | Big Int
 
-fn :: inner value Size => Int
-      inner value Small =  1
-      inner value (Big n) =  n
+fn :: value Size => Int
+      value Small =  1
+      value (Big n) =  n
 EOF
 cat > main.ridgun <<'EOF'
 import inner as i
 
 fn :: main => ()
-      main =  echo (i.inner value (i.Big 7)) (inner.inner value inner.Small)
+      main =  echo (i.value (i.Big 7)) (inner.value inner.Small)
 EOF
 runs "7 1"
 
@@ -765,6 +764,7 @@ refuses "'helper' is in a module this one does not import"
 # in the folder of the program. Here the place is `src/main/ridgun/lib/` (as for the compiler,
 # whose program is in `ridgunc/` and whose modules are in `lib/`). Up to 1.1.16 the import was not
 # found ("undefined function 'area'"). The entry file brings the files of the folder, `geo.area` and `geo.side`.
+# Without the entry file the import is found nowhere, an error at its line (ADR-0036 point 5).
 
 new a_module_folder_is_found_where_a_module_file_is
 mkdir -p src/main/ridgun/lib/geo
@@ -825,7 +825,7 @@ import geo
 fn :: main => ()
       main =  echo (area 2)
 EOF
-refuses "undefined function 'area'"
+refuses "main.ridgun:1:1: 'import geo' names no module"
 
 # ── Modules named like the files of the compiler, laid out like the compiler (FINDINGS A53, ADR-0027) ──
 # Modules in src/main/ridgun/lib/ named `parser`, `compiler`, `elf64` and `pe64`, and a folder module
@@ -877,8 +877,8 @@ import elf64
 
 module :: fz
 
-fn :: fz twice Int => Int
-      fz twice n =  2 * (area (Square n))
+fn :: twice Int => Int
+      twice n =  2 * (area (Square n))
 EOF
 }
 
@@ -914,8 +914,8 @@ import elf64
 
 module :: fz
 
-fn :: fz thrice Int => Int
-      fz thrice n =  3 * (area (Round n))
+fn :: thrice Int => Int
+      thrice n =  3 * (area (Round n))
 EOF
 cat > main.ridgun <<'EOF'
 import parser
@@ -1067,11 +1067,12 @@ runs "48"
 
 # A function of five words given as a value among the arguments is one name, read in the scope of
 # the module: no limit on its words (names-inventory 2.11 and 5.4 had four), and `item`, which the
-# main file also has, does not split it.
+# main file also has, does not split it. A function given as a value before an operand is written in
+# parentheses (FR-COMP-014 point 1, ADR-0031 rule 3: without them it is a call).
 new a_name_of_five_words_given_as_a_value_is_one_name
 mkdir -p lib
 printf 'module :: counts\n\nfn :: add one to every item Int => Int\n      add one to every item n =  n + 1\n' > lib/counts.ridgun
-printf 'import lib/counts\n\nfn :: item Int => Int\n      item n =  n * 100\n\nfn :: apply (Int => Int) Int => Int\n      apply f x =  f x\n\nfn :: main => ()\n      main =  echo (apply add one to every item 4) (item 2)\n' > main.ridgun
+printf 'import lib/counts\n\nfn :: item Int => Int\n      item n =  n * 100\n\nfn :: apply (Int => Int) Int => Int\n      apply f x =  f x\n\nfn :: main => ()\n      main =  echo (apply (add one to every item) 4) (item 2)\n' > main.ridgun
 runs "5 200"
 
 # A name of several words that only a module not seen from here has is not imported, and the error
@@ -1079,8 +1080,8 @@ runs "5 200"
 new a_name_of_several_words_of_a_module_not_imported_does_not_build
 mkdir -p lib
 printf 'module :: deep\n\nfn :: total of all Int => Int\n      total of all n =  n + 300\n' > lib/deep.ridgun
-printf 'module :: side\nimport lib/deep\n\nfn :: side value Int => Int\n      side value n =  total of all n\n' > lib/side.ridgun
-printf 'module :: front\n\nfn :: front value Int => Int\n      front value n =  total of all n\n' > lib/front.ridgun
+printf 'module :: side\nimport lib/deep\n\nfn :: value Int => Int\n      value n =  total of all n\n' > lib/side.ridgun
+printf 'module :: front\n\nfn :: value Int => Int\n      value n =  total of all n\n' > lib/front.ridgun
 printf 'import lib/side\nimport lib/front\n\nfn :: main => ()\n      main =  echo (side value 1) (front value 2)\n' > main.ridgun
 refuses "'total of all' is in a module this one does not import"
 
@@ -1091,8 +1092,8 @@ new a_name_of_the_scope_wins_over_a_longer_name_not_imported
 mkdir -p lib
 printf 'module :: near\n\nfn :: inner Int => Int\n      inner n =  n + 1\n' > lib/near.ridgun
 printf 'module :: far\n\nfn :: inner value Int => Int\n      inner value n =  n * 1000\n' > lib/far.ridgun
-printf 'module :: side\nimport lib/far\n\nfn :: side Int => Int\n      side n =  inner value n\n' > lib/side.ridgun
-printf 'import lib/near\nimport lib/side\n\nfn :: main => ()\n      main =\n        value = 41\n        echo (inner value) (side 2)\n' > main.ridgun
+printf 'module :: side\nimport lib/far\n\nfn :: relay Int => Int\n      relay n =  inner value n\n' > lib/side.ridgun
+printf 'import lib/near\nimport lib/side\n\nfn :: main => ()\n      main =\n        value = 41\n        echo (inner value) (side relay 2)\n' > main.ridgun
 runs "42 2000"
 
 # context: a name not imported with an operand, inside an operator and parentheses, is said so with
@@ -1111,7 +1112,7 @@ new a_reading_error_in_an_imported_file_says_that_file_and_place
 mkdir -p lib
 printf 'module :: helper\n\nop :: add Int to Int => Int\n      add a to b =  a + b\n\nfn :: twice Int => Int\n      twice n =  n add 2 to\n' > lib/helper.ridgun
 printf 'import lib/helper\n\nfn :: main => ()\n      main =  echo (twice 2)\n' > main.ridgun
-refuses "helper.ridgun:7:18: the words of 'add _ to _' stand where"
+refuses "helper.ridgun:7:20: no name of the scope reads from 'add' here; the words of 'add _ to _' are all here"
 
 # targets: a type error in an imported file says that file and the place of the expression it is
 # about (ADR-0035; up to 1.1.32 it said only the function).
@@ -1119,7 +1120,7 @@ new a_type_error_in_an_imported_file_says_that_file_and_place
 mkdir -p lib
 printf 'module :: helper\n\nfn :: twice Int => Int\n      twice n =\n        s = "a"\n        n + s\n' > lib/helper.ridgun
 printf 'import lib/helper\n\nfn :: main => ()\n      main =  echo (twice 2)\n' > main.ridgun
-refuses "lib/helper.ridgun:6:9 in function 'twice'"
+refuses "lib/helper.ridgun:6:13 in function 'twice': argument 2"
 
 # context: the lines of a file after its imports keep their numbers. Up to 1.1.39 the text of each
 # module was pasted where it was imported, and the loader marked where the file went on
@@ -1134,8 +1135,8 @@ refuses "main.ridgun:6:9: a guard block covers every case"
 new a_name_not_imported_with_an_operand_inside_an_expression_is_said_so
 mkdir -p lib
 printf 'module :: deep\n\nfn :: scale by two Int => Int\n      scale by two n =  n * 2\n' > lib/deep.ridgun
-printf 'module :: side\nimport lib/deep\n\nfn :: side Int => Int\n      side n =  scale by two n\n' > lib/side.ridgun
-printf 'import lib/side\n\nfn :: main => ()\n      main =  echo (1 + (scale by two 5)) (side 1)\n' > main.ridgun
+printf 'module :: side\nimport lib/deep\n\nfn :: relay Int => Int\n      relay n =  scale by two n\n' > lib/side.ridgun
+printf 'import lib/side\n\nfn :: main => ()\n      main =  echo (1 + (scale by two 5)) (side relay 1)\n' > main.ridgun
 refuses "'scale by two' is in a module this one does not import"
 
 # Each function reads the names whose words it has (FINDINGS B28): an imported name of three words
@@ -1154,8 +1155,8 @@ runs "3 13 [2, 3]"
 # `foo` given `bar`, in a clause and in a lambda; `c` reads its own `foo bar n`.
 new a_name_of_a_module_not_seen_does_not_change_the_reading
 mkdir -p lib
-printf 'module :: b\n\nfn :: foo Int => Int\n      foo x =  x + 1\n\nfn :: b total Int => Int\n      b total bar =  foo bar\n\nfn :: b each [Int] => [Int]\n      b each xs =  xs map (bar => foo bar)\n' > lib/b.ridgun
-printf 'module :: c\n\nfn :: foo bar Int => Int\n      foo bar n =  n * 100\n\nfn :: c sum Int => Int\n      c sum n =  foo bar n\n' > lib/c.ridgun
+printf 'module :: b\n\nfn :: foo Int => Int\n      foo x =  x + 1\n\nfn :: total Int => Int\n      total bar =  foo bar\n\nfn :: each [Int] => [Int]\n      each xs =  xs map (bar => foo bar)\n' > lib/b.ridgun
+printf 'module :: c\n\nfn :: foo bar Int => Int\n      foo bar n =  n * 100\n\nfn :: sum Int => Int\n      sum n =  foo bar n\n' > lib/c.ridgun
 printf 'import lib/b\nimport lib/c\n\nfn :: main => ()\n      main =  echo (b total 5) (b each [1, 2]) (c sum 7)\n' > main.ridgun
 runs "6 [2, 3] 700"
 
@@ -1165,7 +1166,7 @@ new a_module_that_sees_both_names_reads_the_longer_first
 mkdir -p lib
 printf 'module :: b\n\nfn :: foo Int => Int\n      foo x =  x + 1\n' > lib/b.ridgun
 printf 'module :: c\n\nfn :: foo bar Int => Int\n      foo bar n =  n * 100\n' > lib/c.ridgun
-printf 'module :: d\nimport lib/b\nimport lib/c\n\nfn :: d both Int => Int\n      d both n =  (foo bar n) + (foo n)\n' > lib/d.ridgun
+printf 'module :: d\nimport lib/b\nimport lib/c\n\nfn :: both Int => Int\n      both n =  (foo bar n) + (foo n)\n' > lib/d.ridgun
 printf 'import lib/d\nimport lib/b\nimport lib/c\n\nfn :: main => ()\n      main =  echo (d both 2) (foo bar 3) (foo 3)\n' > main.ridgun
 runs "203 300 4"
 
@@ -1174,15 +1175,15 @@ runs "203 300 4"
 # declares `base with`; `c` calls its `base with 4`.
 new a_record_update_is_not_a_name_of_a_module_not_seen
 mkdir -p lib
-printf 'module :: b\n\ntype R = count: Int\n\nfn :: base => R\n      base =  R 0\n\nfn :: b val => Int\n      b val =\n        r = base with count = 5\n        count r\n' > lib/b.ridgun
-printf 'module :: c\n\nfn :: base with Int => Int\n      base with k =  k + 1\n\nfn :: c val => Int\n      c val =  base with 4\n' > lib/c.ridgun
+printf 'module :: b\n\ntype Rec = count: Int\n\nfn :: base => Rec\n      base =  Rec 0\n\nfn :: val => Int\n      val =\n        r = base with count = 5\n        count r\n' > lib/b.ridgun
+printf 'module :: c\n\nfn :: base with Int => Int\n      base with k =  k + 1\n\nfn :: val => Int\n      val =  base with 4\n' > lib/c.ridgun
 printf 'import lib/b\nimport lib/c\n\nfn :: main => ()\n      main =  echo (b val) (c val)\n' > main.ridgun
 runs "5 5"
 
 new a_name_with_not_of_a_module_not_seen_does_not_change_the_reading
 mkdir -p lib
-printf 'module :: b\n\nfn :: empty [Int] => Bool\n      empty xs =  xs == []\n\nfn :: b full [Int] => Bool\n      b full xs =  not empty xs\n' > lib/b.ridgun
-printf 'module :: c\n\nfn :: not empty [Int] => Int\n      not empty xs =  7\n\nfn :: c val => Int\n      c val =  not empty [1]\n' > lib/c.ridgun
+printf 'module :: b\n\nfn :: empty [Int] => Bool\n      empty xs =  xs == []\n\nfn :: full [Int] => Bool\n      full xs =  not empty xs\n' > lib/b.ridgun
+printf 'module :: c\n\nfn :: not empty [Int] => Int\n      not empty xs =  7\n\nfn :: val => Int\n      val =  not empty [1]\n' > lib/c.ridgun
 printf 'import lib/b\nimport lib/c\n\nfn :: main => ()\n      main =  echo (b full [1]) (c val)\n' > main.ridgun
 runs "True 7"
 
@@ -1196,21 +1197,21 @@ refuses "the_size"
 new a_word_of_a_name_in_scope_is_no_call_of_a_module_not_seen
 mkdir -p lib
 printf 'module :: b\n\nfn :: helper Int => Int\n      helper n =  n + 1\n' > lib/b.ridgun
-printf 'module :: d\n\nfn :: run helper Int => Int\n      run helper n =  n * 2\n\nfn :: d val => Int\n      d val =  (run helper 3) + (helper 1)\n' > lib/d.ridgun
+printf 'module :: d\n\nfn :: run helper Int => Int\n      run helper n =  n * 2\n\nfn :: val => Int\n      val =  (run helper 3) + (helper 1)\n' > lib/d.ridgun
 printf 'import lib/b\nimport lib/d\n\nfn :: main => ()\n      main =  echo (d val)\n' > main.ridgun
 refuses "'helper' is in a module this one does not import"
 
 new a_field_of_a_module_not_seen_is_no_name_in_scope
 mkdir -p lib
 printf 'module :: b\n\ntype Box = size: Int\n\nfn :: mk => Box\n      mk =  Box 3\n' > lib/b.ridgun
-printf 'module :: d\n\nfn :: size of Int => Int\n      size of n =  n\n\nfn :: d val Int => Int\n      d val n =  size (size of n)\n' > lib/d.ridgun
+printf 'module :: d\n\nfn :: size of Int => Int\n      size of n =  n\n\nfn :: val Int => Int\n      val n =  size (size of n)\n' > lib/d.ridgun
 printf 'import lib/b\nimport lib/d\n\nfn :: main => ()\n      main =  echo (d val 2)\n' > main.ridgun
 refuses "'size' is in a module this one does not import"
 
 new a_module_that_imports_the_field_reads_it
 mkdir -p lib
 printf 'module :: b\n\ntype Box = size: Int\n\nfn :: mk => Box\n      mk =  Box 3\n' > lib/b.ridgun
-printf 'module :: d\nimport lib/b\n\nfn :: size of Int => Int\n      size of n =  n + 10\n\nfn :: d val Int => Int\n      d val n =  (size mk) + (size of n)\n' > lib/d.ridgun
+printf 'module :: d\nimport lib/b\n\nfn :: size of Int => Int\n      size of n =  n + 10\n\nfn :: val Int => Int\n      val n =  (size mk) + (size of n)\n' > lib/d.ridgun
 printf 'import lib/d\n\nfn :: main => ()\n      main =  echo (d val 2)\n' > main.ridgun
 runs "15"
 
@@ -1314,7 +1315,7 @@ fn :: g Int => Int
 fn :: main => ()
       main =  echo (g 5)
 EOF
-refuses "body has type (Int => Int), expected Int"
+refuses "it may be 'scale twice _', which takes Int and gives Int"
 
 # ── A module of a package is its file, read from the bundle or from the folder (ADR-0030 point 6) ──
 # `stable deps` and `stable dev link` put a package in `.stable/deps` twice: its bundle
@@ -1337,8 +1338,8 @@ import kit/server/srv
 export kit/base/words
 export kit/server/srv
 
-fn :: kit greet String => String
-      kit greet s =  "hello " + (shout s)
+fn :: greet String => String
+      greet s =  "hello " + (shout s)
 EOF
   cat > "$1/kitsrc/src/main/ridgun/lib/kit/base/words.ridgun" <<'EOF'
 module :: kit
@@ -1443,7 +1444,7 @@ runs "2 12"
 new an_import_holds_in_its_module_section_of_a_file
 printf 'module :: tools\nfn :: bump Int => Int\n      bump n =  n + 1\n' > tools.ridgun
 printf 'module :: first\nimport tools\nfn :: one => Int\n      one =  bump 0\n\nmodule :: main\nimport first\n\nfn :: main => ()\n      main =  echo one (bump 1)\n' > main.ridgun
-refuses "main.ridgun:10:25 in function 'main': 'bump' is in a module this one does not import"
+refuses "main.ridgun:10:25: 'bump' is in a module this one does not import"
 
 new a_module_section_of_a_file_sees_its_own_imports
 printf 'module :: tools\nfn :: bump Int => Int\n      bump n =  n + 1\n' > tools.ridgun
@@ -1487,7 +1488,7 @@ runs "1 20"
 # errors: so a module of a section does not see them without an import.
 new a_module_of_a_section_does_not_see_the_roots_declarations
 printf 'fn :: a => Int\n      a =  1\n\nmodule :: store\nfn :: s => Int\n      s =  a + 20\n\nmodule :: main\nimport store\n\nfn :: main => ()\n      main =  echo s\n' > main.ridgun
-refuses "in function 's'"
+refuses "main.ridgun:6:12: 'a' is in a module this one does not import"
 
 # result: an import written before the first `module ::` line holds in the whole file, as an import
 # at the top of a Scala file (the compiler's own files: `import ast`, then `module :: fuse`).
@@ -1530,13 +1531,14 @@ printf 'module :: app\nimport web/router\nexport web/router\nfn :: start => Int\
 printf 'import app\n\nfn :: main => ()\n      main =  echo start (serve 5)\n' > main.ridgun
 runs "2 10"
 
-# result: and by the module's own name.
-new an_export_names_a_module_by_its_name
+# errors: an export written otherwise than its import names no module: `export web` where the import
+# is `import web/router` (FR-COMP-032 point 2: an export is written as in the import).
+new an_export_written_otherwise_than_its_import_names_no_module
 mkdir -p web
 printf 'module :: web\nfn :: serve Int => Int\n      serve n =  n * 2\n' > web/router.ridgun
 printf 'module :: app\nimport web/router\nexport web\nfn :: start => Int\n      start =  serve 1\n' > app.ridgun
 printf 'import app\n\nfn :: main => ()\n      main =  echo start (serve 5)\n' > main.ridgun
-runs "2 10"
+refuses "app.ridgun:3:1: 'export web' names no module this module imports"
 
 # result: a module of the project comes before any package (FR-COMP-028 point 4): a module that a
 # section of a file of the project declares answers its import, and the package of that name is not
@@ -1567,7 +1569,7 @@ runs "6000"
 new a_module_name_that_is_not_words_is_a_syntax_error
 printf 'module :: my-tools\nfn :: bump Int => Int\n      bump n =  n + 1\n' > tools.ridgun
 printf 'import tools\n\nfn :: main => ()\n      main =  echo (bump 1)\n' > main.ridgun
-refuses "tools.ridgun:1:1: the name of a module is words"
+refuses "syntax error at tools.ridgun:1:13: '-' stands after the end of the module line"
 
 # errors: an import found nowhere is said at its line, in the file that writes it.
 new an_import_found_nowhere_is_said_in_the_file_that_writes_it
@@ -1599,7 +1601,7 @@ runs "11 21"
 new a_file_found_from_the_working_folder_and_from_the_program_folder_is_read_once
 mkdir -p src/main/ridgun/lib/inf src/test/ridgun
 printf 'type Box = Box Int\n\nfn :: box of Int => Box\n      box of n =  Box n\n' > src/main/ridgun/lib/names.ridgun
-printf 'module :: inf\n\nimport names\nimport inf.walk\n\nfn :: inf ready => Bool\n      inf ready =  True\n' > src/main/ridgun/lib/inf/mod.ridgun
+printf 'module :: inf\n\nimport names\nimport inf.walk\n\nfn :: ready => Bool\n      ready =  True\n' > src/main/ridgun/lib/inf/mod.ridgun
 printf 'module :: inf\n\nimport names\n\nfn :: unbox Box => Int\n      unbox (Box n) =  n\n' > src/main/ridgun/lib/inf/walk.ridgun
 printf 'import inf\nimport names\n\nfn :: main => ()\n      main =  echo (unbox (box of 3))\n' > src/test/ridgun/t.ridgun
 if "$ridgunc" build "$PWD/src/test/ridgun/t.ridgun" -o prog --quiet > build.log 2>&1 && [ "$(./prog 2>&1)" = "3" ]; then
@@ -1625,8 +1627,8 @@ cat > .stable/deps/old.ridgunlib <<'EOF'
 -- SELF_HOSTED_COMPILER: ridgunc
 -- FUNCTIONS: 2
 -- TYPES: 0
--- SUMMARY: old_part:InlineSequential
--- SUMMARY: old_greet:InlineSequential
+-- SUMMARY: part:InlineSequential
+-- SUMMARY: greet:InlineSequential
 @__rg_file__ "src/main/ridgun/lib/old.ridgun"
 module :: old
 
@@ -1634,8 +1636,8 @@ module :: old
 @__rg_mod_enter__ part "src/main/ridgun/lib/old/part.ridgun"
 module :: old
 
-fn :: old part String => String
-      old part s =  s + "?"
+fn :: part String => String
+      part s =  s + "?"
 
 @__rg_mod_exit__
 
@@ -1645,8 +1647,8 @@ fn :: old part String => String
 
 export old/part
 
-fn :: old greet String => String
-      old greet s =  "old " + (old part s)
+fn :: greet String => String
+      greet s =  "old " + (part s)
 EOF
 printf 'fn :: project name => String\n      project name =  "app"\n\nfn :: dependencies => [String]\n      dependencies =  ["kit", "old"]\n' > build.ridgun
 head -1 .stable/deps/kit.ridgunlib | grep -qx -- '-- RIDGUNLIB2' || { echo "FAIL  $name: the bundle of kit is not of the form 2"; failed=1; }
@@ -1733,8 +1735,8 @@ module :: vk
 
 import iox
 
-fn :: vk one => Int
-      vk one =  io first (Foo 1)
+fn :: one => Int
+      one =  io first (Foo 1)
 EOF
   cat > dbv.ridgun <<'EOF'
 module :: dbv

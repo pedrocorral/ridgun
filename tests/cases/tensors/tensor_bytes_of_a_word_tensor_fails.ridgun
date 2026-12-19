@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: tensor bytes of a Tensor[U64] is a compile error: it takes the packed types
 -- source: FR-COMP-031 AC-18
--- expect-build-error: main.ridgun:10:13: no declaration of this name takes Tensor[Int * _] and gives _
+-- expect-build-error: main.ridgun:10:13 in function 'main': no declaration of this name takes Tensor[Int * _] and gives _
 
 fn :: main => ()
       main =

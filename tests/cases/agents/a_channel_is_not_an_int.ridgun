@@ -2,7 +2,7 @@
 -- aspect: errors, neighbours
 -- case: a channel is a `Channel`, not a number: given where an `Int` is expected the build stops and names both types (up to 1.1.25 a clause by name of `types compatible` took a `Channel` for an `Int`); a `Channel` parameter still takes a channel
 -- source: ADR-0029 point 2 (TASK-0116 step 4: the comparisons by name of `Channel` go)
--- expect-build-error: main.ridgun:17:21: a value bound to a pattern: two types that must be one: Int and Channel
+-- expect-build-error: main.ridgun:17:21 in function 'main': a value bound to a pattern: two types that must be one: Int and Channel
 
 fn :: twice Int => Int
       twice n =  n * 2

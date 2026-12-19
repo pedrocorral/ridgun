@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: the duration of `with timeout` is an Int (milliseconds): a text stops the build with the type it has; the check is that of the node `EWithTimeout`, no longer of a context told by its name
 -- source: ADR-0043; FINDINGS E36
--- expect-build-error: main.ridgun:9:26: a written type: two types that must be one: Int and String
+-- expect-build-error: main.ridgun:9:26 in function 'main': a written type: two types that must be one: Int and String
 
 fn :: main => ()
       main =

@@ -2,7 +2,7 @@
 
 Stage 11, the link of the encoder (07): objects into one image at one address. The sections are laid by kind (code, data read only, data, zeros), each aligned, in the order of the objects; every name gets its address; a name defined twice, a name no object defines and a start no object defines are said; every relocation writes its address, and one that does not fit is said. A relocation that reads an address from a word (`GotPc32`) gets the word from a section of data the link makes after the objects, one word for each target. Linear in the bytes and the relocations.
 
-## `lib/back/out/link.ridgun` (234 lines)
+## `lib/back/out/link.ridgun` (251 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|

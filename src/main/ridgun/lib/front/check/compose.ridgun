@@ -38,7 +38,11 @@ import front.read.lexer
 
 -- The typed core of every function, with what each said.
 fn :: type program Rows Signed [NFn] => Out [TFn]
-      type program r sd fs =  (known of r sd) then (kn => fs each (f => type function kn (row name r) (s => scalar of r s) f) -> gather)
+      type program r sd fs =  (known of r sd) then (kn => fs each (f => checked in r (type function kn (row name r) (s => scalar of r s) f)) -> gather)
+
+-- What typing a function says is said in that function: a type error names it (ADR-0035 point 5).
+fn :: checked in Rows (Out TFn) => Out TFn
+      checked in r o =  faults ((diags o) map (x => held by "function '{name words r (tfn_sym (value o))}'" x)) (value o)
 
 fn :: type function Known (Sym => String) (Sym => Maybe ScalarOp) NFn => Out TFn
       type function kn name scalar f =

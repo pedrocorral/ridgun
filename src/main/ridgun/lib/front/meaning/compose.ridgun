@@ -66,8 +66,13 @@ fn :: read function Rows (KeyMap Int Scope) (KeyMap Int Trie) Signed Templates S
         | (Some sc, Some st) =>
           env = Env r st sc no locals (rows_marks r) (Sight r tt sc l) (clause vars (key map find (signed_rows sd) k)) ts
           tp = slots of row d (key map find (signed_rows sd) k)
-          (clauses written items 0 (decl_span d) []) each (c => (read clause d tp (clause_row c) (clause_body c) env) give (a => DeclaredArm (clause_decl c) (clause_sig c) a)) -> gather -> then (arms => duplicates said (str join (slot words (decl_words d) []) " ") arms) -> give (arms => number locals (function of clauses (Sym k) (param places (key map find (signed_places sd) k)) (arms merged arms) (decl_span d)))
+          (clauses written items 0 (decl_span d) []) each (c => (read clause d tp (clause_row c) (clause_body c) env) give (a => DeclaredArm (clause_decl c) (clause_sig c) a)) -> gather -> then (arms => duplicates said (str join (slot words (decl_words d) []) " ") arms) -> give (arms => number locals (function of clauses (Sym k) (param places (key map find (signed_places sd) k)) (arms merged arms) (decl_span d))) -> held in d
         | otherwise => faults [ice "compose" (decl_span d) "a row of a function names a section with no scope"] (NFn (Sym k) [] (NExpr (decl_span d) 0 NError) 0 MapEmpty)
+
+-- What the reading of a function says is said in that function: a type error with no holder gets
+-- the function (ADR-0035 point 5).
+fn :: held in (Out NFn) Decl => Out NFn
+      held in o d =  faults ((diags o) map (x => held by "function '{str join (slot words (decl_words d) []) " "}'" x)) (value o)
 
 -- The parameters of a function: a local at the place 3d gives each parameter of its signature (the
 -- first type of its piece, FR-COMP-013 point 1), where nothing binds.
@@ -515,16 +520,24 @@ fn :: arm guarded NPat (Maybe SExpr) SExpr Env => Out NArm
 -- A lambda: its parameters, patterns that bind their words for its body (04: `Lambda pats e`, not
 -- lifted).
 fn :: read lambda [SExpr] SExpr Span Env => Out NExpr
-      read lambda ps body at env =  parameter list ((ps fold (acc p => acc :: (row parts p)) []) map (p => lambda part p)) env then (b => read expr body (env with locals env (binding_locals (bounds_by b))) give (x => NExpr at 0 (NLambda (bounds pats b) x)))
+      read lambda ps body at env =
+        params = parameter list ((ps fold (acc p => acc :: (row parts p)) []) map (p => lambda part p)) at env
+        params then (b => read expr body (env with locals env (binding_locals (bounds_by b))) give (x => lambda node at (diags params) b x))
+
+-- A lambda whose parameters were refused is a node in error: nothing that follows from it is said
+-- (01-rules E2).
+fn :: lambda node Span [Diag] Bounds NExpr => NExpr
+      lambda node at [] b x =  NExpr at 0 (NLambda (bounds pats b) x)
+      lambda node at _ _ _ =  NExpr at 0 NError
 
 -- The parameters of a lambda, each read as a pattern of a parameter.
-fn :: parameter list [SExpr] Env => Out Bounds
-      parameter list ps env =  ps fold (acc p => acc then (s => read parameter p (bounds_by s) env give (x => bounds with s x))) (plain (Bounds [] (binding at (env_locals env) ForParameter)))
+fn :: parameter list [SExpr] Span Env => Out Bounds
+      parameter list ps at env =  ps fold (acc p => acc then (s => read parameter p (bounds_by s) at env give (x => bounds with s x))) (plain (Bounds [] (binding at (env_locals env) ForParameter)))
 
 -- A parameter of a lambda is a name, `_` or a tuple of them (docs/lang/spec.md, lambdas; ADR-0040
 -- point 1), read as a pattern with what that reading says.
-fn :: read parameter SExpr Binding Env => Out Bound
-      read parameter p b env =  parameter checked p (read pattern p b env)
+fn :: read parameter SExpr Binding Span Env => Out Bound
+      read parameter p b at env =  parameter checked at p (read pattern p b env)
 
 -- Options in parentheses as a value: a function of one parameter, matched by the alternatives
 -- (FR-COMP-038, alternatives as a function); its local is at the place of the parentheses.
@@ -855,7 +868,7 @@ fn :: pattern fills [Fill] (KeyMap Int SExpr) Bounds Span Env => Out Bounds
 -- A hole of a constructor: the pattern of its item; a constructor of no part written whole.
 fn :: fill pattern Fill (KeyMap Int SExpr) Bounds Span Env => Out Bounds
       fill pattern (FillItem i) them s at env =  run item at them i at then (x => read pattern x (bounds_by s) env give (y => bounds with s y))
-      fill pattern (FillName i j e _) them s at env =  run item at them i at then (q => run item at them (j - 1) at then (z => declarations of (env_trie env) (env_scope env) e [IsCtor] (place from (sx_at q) to (sx_at z)) then (c0 => pattern callee c0 (place from (sx_at q) to (sx_at z)) env give (c => bounds with s (Bound (NPat (place from (sx_at q) to (sx_at z)) (PCtor c [])) (bounds_by s))))))
+      fill pattern (FillName i j e _) them s at env =  run item at them i at then (q => run item at them (j - 1) at then (z => declarations of (env_rows env) (env_trie env) (env_scope env) e [IsCtor] (place from (sx_at q) to (sx_at z)) then (c0 => pattern callee c0 (place from (sx_at q) to (sx_at z)) env give (c => bounds with s (Bound (NPat (place from (sx_at q) to (sx_at z)) (PCtor c [])) (bounds_by s))))))
       fill pattern (FillRest _) _ s at _ =  faults [ice "reader" at "a constructor has no hole that takes the rest"] s
       fill pattern (FillPack _ _) _ s at _ =  faults [ice "reader" at "a constructor has no hole that takes several operands"] s
       fill pattern (FillCall i _ _ _) them s at _ =  run item at them i at then (q => faults [error at ErrSyntax (sx_at q) "" "a constructor with its parts is one part of another in parentheses: `(C a b)`"] s)
@@ -888,7 +901,7 @@ fn :: dotted lead Path Part [Part] [Item] Env => Out Segment
 -- A name written with dots from whose last piece no reading starts: no such constructor of its
 -- type, or no such name of its module.
 fn :: dotted unread Path Span => Diag
-      dotted unread (Path (Lookup _ (OwnedBy w)) _ _) at =  no constructor of type w at
+      dotted unread (Path (Lookup _ (OwnedBy w q)) _ _) at =  no constructor of type w q at
       dotted unread (Path _ _ ws) at =  module unread ws at ""
 
 fn :: segment in scope Part Item [Part] [Item] Env => Out Segment
@@ -905,7 +918,27 @@ fn :: lead in scope [Reading] Part Item [Part] [Item] Env => Out Segment
 fn :: unseen segment Part Item [Part] [Item] Env => Out Segment
       unseen segment p i ps is env =  (module named by InProgram i is env) ->
         | Some (m, ws) => module segment m ws p ps is env
-        | Nothing => lead in scope [] p i ps is env
+        | Nothing => (i) ->
+          | Bare _ False => not imported p i ps is env
+          | Bare _ True => lead in scope [] p i ps is env
+          | Closed _ => lead in scope [] p i ps is env
+          | Value => lead in scope [] p i ps is env
+
+-- Where neither the scope nor the words of a module read a word that is no local, words that read a
+-- name of a module of the program the section does not see are said as that name, which does not arrive (FR-COMP-032
+-- point 5); words no module reads are said as read by no name of the scope.
+fn :: not imported Part Item [Part] [Item] Env => Out Segment
+      not imported p i ps is env =
+        t = program trie (trie_templates (env_trie env)) (env_rows env)
+        (readings from t i is) ->
+          | [] => lead in scope [] p i ps is env
+          | rs => faults (arrives not (with words rs (most words rs 0)) t (part span p) env) (Segment (NExpr (part span p) 0 NError) [] [])
+
+fn :: arrives not [Reading] Trie Span Env => [Diag]
+      arrives not (r:_) t at env =  (seen ends t (end r)) ->
+        | (x:_) => [error at ErrVisibility at "" "'{placed words (env_rows env) x}' is in a module this one does not import: import that module, or the module you import must offer it with 'export'"]
+        | [] => [ice "reader" at "a reading of the program ends on no declaration"]
+      arrives not [] _ at _ =  [ice "reader" at "words read by the program have no reading"]
 
 -- After the words of a module, the reading from the part that follows them, in the trie of that
 -- module: a name of the module from its first word (rule 4), or the operator of the module after
@@ -1004,7 +1037,7 @@ fn :: read fill Fill Trie (KeyMap Int Part) Span Env => Out NExpr
       read fill (FillName i j e k) t parts at env =  part at parts i at -> then (q => part at parts (j - 1) at -> then (z => named value e k t (place from (part span q) to (part span z)) env))
       read fill (FillPack i k) _ parts at env =  (int range i (i + k) []) each (j => part at parts j at -> then (q => first value q env)) -> gather -> then (vs => plain (NExpr (spans of vs at) 0 (NTuple vs)))
       read fill (FillRest _) _ _ at _ =  faults [ice "reader" at "a hole that takes the rest is read with the operands after it (`read rest call`)"] (NExpr at 0 NError)
-      read fill (FillCall i j e fs) t parts at env =  part at parts i at -> then (q => part at parts (j - 1) at -> then (z => fs each (f => read fill f t parts at env) -> gather -> then (ops => declarations of t (env_scope env) e [IsFn, IsCtor, IsField] at then (c => made call (place from (part span q) to (part span z)) c ops env))))
+      read fill (FillCall i j e fs) t parts at env =  part at parts i at -> then (q => part at parts (j - 1) at -> then (z => fs each (f => read fill f t parts at env) -> gather -> then (ops => declarations of (env_rows env) t (env_scope env) e [IsFn, IsCtor, IsField] at then (c => made call (place from (part span q) to (part span z)) c ops env))))
 
 -- The value of a part that no name reads from: a local, a value of S read by its kind, a value of N.
 fn :: first value Part Env => Out NExpr

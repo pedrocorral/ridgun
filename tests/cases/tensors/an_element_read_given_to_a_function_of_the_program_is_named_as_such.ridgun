@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: `x_i`, with `x` a tensor in scope, is an operand of the element-wise operators only; given to a function of the program (here its own `shr`, which comes before the built-in), the build stops and says that `x_i` reads the elements of `x` (up to 1.1.32 source it said "undefined variable 'x_i'", which was false)
 -- source: docs/lang/spec.md, element-wise expressions; ADR-0033 point 2; FINDINGS A81
--- expect-build-error: main.ridgun:13:11: no declaration of this name takes Int, Int and gives Tensor[U32 * 4]
+-- expect-build-error: main.ridgun:13:11 in function 'spread': no declaration of this name takes Int, Int and gives Tensor[U32 * 4]
 
 fn :: shr Int Int => Int
       shr a n =  a - n

@@ -2,7 +2,7 @@
 -- aspect: errors
 -- case: alternatives given as a function whose branches give a text and an Int do not build (high)
 -- source: FR-COMP-042 points 2 and 7; FR-COMP-038
--- expect-build-error: main.ridgun:8:53: the result: two types that must be one: Int and String
+-- expect-build-error: main.ridgun:8:53 in function 'main': the result: two types that must be one: Int and String
 
 fn :: main => ()
       main =  echo ([1, 2] map (| 1 => "one" | n => n))

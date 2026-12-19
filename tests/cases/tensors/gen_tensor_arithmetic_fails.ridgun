@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: arithmetic between tensors of non-numeric elements is a compile error
 -- source: spec.md "Tensors" (element types); FR-COMP-020 §7
--- expect-build-error: main.ridgun:11:13: no declaration of this name takes Tensor[String * _], Tensor[String * _] and gives _
+-- expect-build-error: main.ridgun:11:13 in function 'main': no declaration of this name takes Tensor[String * _], Tensor[String * _] and gives _
 
 fn :: main => ()
       main =

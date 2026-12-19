@@ -16,6 +16,7 @@ import common.compose
 import common.names
 import back.runtime.entries
 import back.runtime.x86rt
+import common.target
 
 -- ── The tools ──
 
@@ -167,7 +168,7 @@ fn :: object made Toolchain String String Int String String => String
         bc = dir + "/part{i}.bc"
         obj = dir + "/part{i}.o"
         write file ll text -> ()
-        made = run tools [(tc_opt tc, ["-O2", ll, "-o", bc]), (tc_llc tc, ["-O2", "-filetype=obj", bc, "-o", obj])]
+        made = run tools [(tc_opt tc, ["-O2", ll, "-o", bc]), (tc_llc tc, ["-O2", "-filetype=obj", "-align-all-functions={code line bits}", bc, "-o", obj])]
         object placed made obj cache kept
 
 fn :: object placed Int String String String => String

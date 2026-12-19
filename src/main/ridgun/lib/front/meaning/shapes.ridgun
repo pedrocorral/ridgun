@@ -30,7 +30,9 @@ import front.meaning.reading
 
 -- A call: a constructor of a type with a shape form makes the literal of that tensor (ASSUMPTIONS
 -- A106), any other is a call. No spelling is compared here: the type of the constructor is asked.
+-- A callee of no declaration was said where it was read: the node is in error (01-rules E2).
 fn :: made call Span Callee [NExpr] Env => Out NExpr
+      made call at (CallAmong []) _ _ =  plain (NExpr at 0 NError)
       made call at c ops env =  (shaped ctor c (env_rows env)) ->
         | Some t => made literal t ops at
         | Nothing => plain (apply at (Calls c ops) [])
@@ -149,7 +151,7 @@ fn :: is rest Fill => Bool
 -- A name written whole: with no operand, the value of its call; with operands open, the function
 -- as a value (ASSUMPTIONS A87).
 fn :: named value TrieEnd Int Trie Span Env => Out NExpr
-      named value e k t at env =  declarations of t (env_scope env) e [IsFn, IsCtor, IsField] at then (c => whole of at c k env)
+      named value e k t at env =  declarations of (env_rows env) t (env_scope env) e [IsFn, IsCtor, IsField] at then (c => whole of at c k env)
 
 -- A name written whole; the constructor of a tensor so written has no list of values, and is said.
 fn :: whole of Span Callee Int Env => Out NExpr
@@ -158,5 +160,6 @@ fn :: whole of Span Callee Int Env => Out NExpr
         | Nothing => plain (whole name at c k)
 
 fn :: whole name Span Callee Int => NExpr
+      whole name at (CallAmong []) _ =  NExpr at 0 NError
       whole name at c 0 =  NExpr at 0 (NCall c [])
       whole name at c _ =  NExpr at 0 (NRef c)

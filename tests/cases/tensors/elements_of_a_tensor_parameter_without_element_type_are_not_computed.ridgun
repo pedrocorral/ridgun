@@ -2,7 +2,7 @@
 -- aspect: errors
 -- case: `plus a b = a_i + b_i` with `a`, `b` typed `Tensor`: the element type is not known, and the element-wise expression stops the build (up to 1.1.36 it was read as `Int`: two tensors of `Real` gave the sum of the bits of their numbers, 9221683186994511872.0)
 -- source: FINDINGS E29; FR-COMP-020 §7; docs/lang/spec.md (element typing)
--- expect-build-error: main.ridgun:8:19: the types here do not tell which declaration this name is: write the type of a value
+-- expect-build-error: main.ridgun:8:19 in function 'plus': the types here do not tell which declaration this name is: write the type of a value
 
 fn :: plus Tensor Tensor => Tensor
       plus a b =  a_i + b_i

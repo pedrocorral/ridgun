@@ -119,7 +119,7 @@ fn :: numbered place Int (Int, NPat) => Meta
 fn :: row sigs Signed Sym => [Sig]
       row sigs sd (Sym k) =  (key map find (signed_rows sd) k) ->
         | Some sgn => [sign_sig sgn]
-        | Nothing => key map get (signed_choices sd) k []
+        | Nothing => key map group (signed_choices sd) k
 
 fn :: callee syms of Callee => [Sym]
       callee syms of (CallOne s) =  [s]

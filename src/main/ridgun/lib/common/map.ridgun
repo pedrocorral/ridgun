@@ -101,6 +101,14 @@ fn :: ordered grouped (K K => Bool) (KeyMap K [V]) K V => KeyMap K [V]
         | Some vs => ordered with before t k ([v] :: vs)
         | Nothing => ordered with before t k [v]
 
+-- The group of a key: the values put in it, none when none was. A table of groups holds the empty
+-- group for every key it has no entry of, so a key with no entry is no made-up value (01 §9) and the
+-- reader names no value for it.
+fn :: ordered group (K K => Bool) (KeyMap K [V]) K => [V]
+      ordered group before t k =  (ordered find before t k) ->
+        | Some vs => vs
+        | Nothing => []
+
 -- ── A table by number ───────────────────────────────────────────────
 
 fn :: key map find (KeyMap Int V) Int => Maybe V
@@ -124,6 +132,9 @@ fn :: key map put first (KeyMap Int V) Int V => KeyMap Int V
 fn :: key map grouped (KeyMap Int [V]) Int V => KeyMap Int [V]
       key map grouped m k v =  ordered grouped (number before) m k v
 
+fn :: key map group (KeyMap Int [V]) Int => [V]
+      key map group m k =  ordered group (number before) m k
+
 -- ── A table by text ─────────────────────────────────────────────────
 
 fn :: text map find (KeyMap String V) String => Maybe V
@@ -146,6 +157,9 @@ fn :: text map put first (KeyMap String V) String V => KeyMap String V
 
 fn :: text map grouped (KeyMap String [V]) String V => KeyMap String [V]
       text map grouped m k v =  ordered grouped (text before) m k v
+
+fn :: text map group (KeyMap String [V]) String => [V]
+      text map group m k =  ordered group (text before) m k
 
 fn :: key map size (KeyMap K V) Int => Int
       key map size MapEmpty n =  n

@@ -28,7 +28,7 @@ Law 3: layout, the verifier of L and, from step 5, the runtime read one table. T
 | `runtime entries` | entries.ridgun | 194 | ── The table ── |
 | `entry put` | entries.ridgun | 201 | A declaration whose body is a row of the registry gives that row its entry: its name, a word for each parameter and one for the rest. |
 | `row entry` | entries.ridgun | 207 | The entry of a row of the registry: its operands and result from its signature. |
-| `written row name` | entries.ridgun | 217 | The name a row is written with in the registry (`written name`), else its spelling. |
+| `written row name` | front/meaning/dump.ridgun | 162 | The name a row is written with in the registry (`written name`), else its spelling; read here from its one home, which the lack check reads too (E407). |
 | `row sig` | entries.ridgun | 224 | The signature of a row: its own, or the first of its choices (an operator has one for each kind of operands; all take as many). |
 | `operands of` | entries.ridgun | 232 | The number of operands entry e takes, if the table has it; layout says a call of an entry the table lacks as a fault at the call. |
 | `entry name of` | entries.ridgun | 237 | The name of an entry by its number. |

@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: the patterns a constructor holds fit the types of its fields: `Some "x"` for a `Maybe Int` does not build (up to 1.1.33 the literal under a constructor was not compared)
 -- source: FINDINGS A85
--- expect-build-error: main.ridgun:8:13: a pattern: two types that must be one: String and Int
+-- expect-build-error: main.ridgun:8:13 in function 'size': a pattern: two types that must be one: String and Int
 
 fn :: size (Maybe Int) => Int
       size (Some "x") =  1

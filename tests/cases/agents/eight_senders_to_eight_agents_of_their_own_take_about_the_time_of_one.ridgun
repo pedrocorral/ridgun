@@ -1,0 +1,58 @@
+-- @tests TS-COMP-009
+-- aspect: speed, result, context
+-- needs-threads
+-- case: eight sinks, each sending 20 000 messages to an agent of its own and settling it, take at most three times as long as one of them alone (and 50 ms): each channel has a lock of its own, so senders to different agents share no lock and no sleeper
+-- source: FR-COMP-009 point 6; FR-COMP-047 point 15 (parallel work scales with the threads)
+-- expect-output:
+--   True
+-- max-ms: 20000
+
+fn :: count Int Int => Int
+      count total m =  total + m
+
+fn :: pour (SinkAgent Int Int) Int => ()
+      pour s n =
+        | n <= 0 => agent flush s
+        | otherwise => pour (sent s n) (n - 1)
+
+fn :: sent (SinkAgent Int Int) Int => SinkAgent Int Int
+      sent s n =
+        send n to s
+        s
+
+fn :: line Int => ()
+      line n =  pour (agent sink count 0) n
+
+fn :: main => ()
+      main =
+        t0 = sys time ms
+        d = agent sink line
+        send 20000 to d
+        agent flush d
+        t1 = sys time ms
+        d1 = agent sink line
+        d2 = agent sink line
+        d3 = agent sink line
+        d4 = agent sink line
+        d5 = agent sink line
+        d6 = agent sink line
+        d7 = agent sink line
+        d8 = agent sink line
+        send 20000 to d1
+        send 20000 to d2
+        send 20000 to d3
+        send 20000 to d4
+        send 20000 to d5
+        send 20000 to d6
+        send 20000 to d7
+        send 20000 to d8
+        agent flush d1
+        agent flush d2
+        agent flush d3
+        agent flush d4
+        agent flush d5
+        agent flush d6
+        agent flush d7
+        agent flush d8
+        t2 = sys time ms
+        echo ((t2 - t1) <= 3 * (t1 - t0) + 50)

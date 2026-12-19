@@ -495,8 +495,9 @@ type HeldLink = link_spec: String, link_alias: String, link_path: String
 type Bundle = BundleOne | BundleHeld [Held]
 
 -- A file of form 1 while its lines are read: its path, its lines (the last first), their number, its
--- links (the last first).
-type HeldOpen = HeldOpen String [String] Int [HeldLink]
+-- links (the last first), the file the import marker just read names ("" after any other line), and
+-- the file of the bundle each import of its text names, by the path as written.
+type HeldOpen = HeldOpen String [String] Int [HeldLink] String (KeyMap String String)
 
 fn :: bundle of String String => Bundle
       bundle of p text =
@@ -553,6 +554,28 @@ fn :: first word String => String
 fn :: after first word String => String
       after first word s =  str slice s (min int ((first space at s 0 (str len s)) + 1) (str len s)) (str len s)
 
+-- The word after `--` at the start of a line of a bundle, the name of what the line marks ("" for a
+-- line that is no mark), and the text after that word.
+fn :: marked word String => String
+      marked word line =  (first word line) ->
+        | "--" => first word (after first word line)
+        | otherwise => ""
+
+fn :: marked rest String => String
+      marked rest line =  after first word (after first word line)
+
+-- A line of the text that is an import (`import old/part`).
+fn :: is import String => Bool
+      is import line =  (first word line) ->
+        | "import" => True
+        | otherwise => False
+
+-- A line of a file of a 1.1.39 bundle that writes an import (`-- import old/part`).
+fn :: written import String => Bool
+      written import line =  (marked word line) ->
+        | "import" => True
+        | otherwise => False
+
 fn :: first space at String Int Int => Int
       first space at s i n =
         | i >= n => n
@@ -566,11 +589,14 @@ fn :: min int Int Int => Int
 
 -- A bundle of `-- RIDGUNLIB1` (1.1.39 and before): the program of the library as the loader of then
 -- pasted it. `@__rg_file__ "p"` starts its first file; `@__rg_mod_enter__ m "p"` ... `@__rg_mod_exit__`
--- holds a file; `@__rg_mod_import__ m "p"` is an import of a file of the bundle (with
--- `@__rg_mod_alias__ a m "p"` for its `as` name); `@__rg_at__ n` says that the next line is line n of
--- the file. Each file is read into its own text, with the numbers of its lines as written.
+-- holds a file; `@__rg_mod_import__ m "p"` names the file of the bundle an import of the text reads
+-- (with `@__rg_mod_alias__ a m "p"` for its `as` name), and the line after it is that import as the
+-- file wrote it (`-- import old/part`); `@__rg_at__ n` says that the next line is line n of the file.
+-- Each file is read back as it was written: its own text, its imports as lines of it, the numbers
+-- of its lines as written, and the file of the bundle each import names, as form 2 holds them. An
+-- import marker with no written line after it is an import the bundle wrote beside the text.
 fn :: bundle v1 files String String String => [Held]
-      bundle v1 files p folder text =  v1 lines folder text 0 (str len text) ([HeldOpen p [] 0 []], [])
+      bundle v1 files p folder text =  v1 lines folder text 0 (str len text) ([HeldOpen p [] 0 [] "" MapEmpty], [])
 
 fn :: v1 lines String String Int Int ([HeldOpen], [Held]) => [Held]
       v1 lines folder s pos len (stack, done) =
@@ -578,22 +604,22 @@ fn :: v1 lines String String Int Int ([HeldOpen], [Held]) => [Held]
         | otherwise => v1 lines folder s ((line end at s pos len) + 1) len (v1 line folder (str slice s pos (line end at s pos len)) stack done)
 
 fn :: v1 line String String [HeldOpen] [Held] => [HeldOpen] [Held]
-      v1 line folder ln stack done =
-        | str starts with ln "@__rg_file__ " => (v1 root (held file path folder (quoted text ln)) stack, done)
-        | str starts with ln "@__rg_mod_enter__ " => ([HeldOpen (v1 entered path folder ln) [] 0 []] :: stack, done)
-        | str starts with ln "@__rg_mod_exit__" => v1 exit stack done
-        | str starts with ln "@__rg_mod_import__ " => (v1 edge stack (HeldLink (first word (str slice ln 19 (str len ln))) "" (v1 held path folder (quoted text ln))), done)
-        | str starts with ln "@__rg_mod_alias__ " => (v1 edge stack (v1 alias edge folder (str slice ln 18 (str len ln)) (quoted text ln)), done)
-        | str starts with ln "@__rg_at__ " => (v1 at stack (str to int (str slice ln 11 (str len ln))), done)
+      v1 line folder ln stack done =  (first word ln) ->
+        | "@__rg_file__" => (v1 root (held file path folder (quoted text ln)) stack, done)
+        | "@__rg_mod_enter__" => ([HeldOpen (v1 entered path folder ln) [] 0 [] "" MapEmpty] :: stack, done)
+        | "@__rg_mod_exit__" => v1 exit stack done
+        | "@__rg_mod_import__" => (v1 marked stack (HeldLink (first word (after first word ln)) "" (v1 held path folder (quoted text ln))), done)
+        | "@__rg_mod_alias__" => (v1 marked stack (v1 alias edge folder (after first word ln) (quoted text ln)), done)
+        | "@__rg_at__" => (v1 at stack (str to int (after first word ln)), done)
         | otherwise => (v1 add line stack ln, done)
 
 fn :: v1 root String [HeldOpen] => [HeldOpen]
-      v1 root path ((HeldOpen _ _ _ _):[]) =  [HeldOpen path [] 0 []]
+      v1 root path ((HeldOpen _ _ _ _ _ _):[]) =  [HeldOpen path [] 0 [] "" MapEmpty]
       v1 root _ stack =  stack
 
 fn :: v1 entered path String String => String
       v1 entered path folder line =  (quoted text line) ->
-        | "" => held file path folder ((blank trimmed (str slice line 18 (str len line))) + ".ridgun")
+        | "" => held file path folder ((blank trimmed (after first word line)) + ".ridgun")
         | p => held file path folder p
 
 fn :: v1 held path String String => String
@@ -603,19 +629,33 @@ fn :: v1 held path String String => String
 fn :: v1 alias edge String String String => HeldLink
       v1 alias edge folder words p =  HeldLink (first word (after first word words)) (first word words) (v1 held path folder p)
 
-fn :: v1 edge [HeldOpen] HeldLink => [HeldOpen]
-      v1 edge [] _ =  []
-      v1 edge ((HeldOpen p lines n edges):rest) e =  [HeldOpen p lines n ([e] :: edges)] :: rest
+-- An import marker: its link, kept beside the text, and the file it names, for the written line
+-- after it.
+fn :: v1 marked [HeldOpen] HeldLink => [HeldOpen]
+      v1 marked [] _ =  []
+      v1 marked ((HeldOpen p lines n edges _ at):rest) e =  [HeldOpen p lines n ([e] :: edges) (link_path e) at] :: rest
 
+-- A line of the file. The one after an import marker that writes the import (`-- import old/part`)
+-- is that import: a line of the text, and the file it names by its path as written; the marker's
+-- link goes, since the text holds the import now.
 fn :: v1 add line [HeldOpen] String => [HeldOpen]
       v1 add line [] _ =  []
-      v1 add line ((HeldOpen p lines n edges):rest) line =  [HeldOpen p ([line] :: lines) (n + 1) edges] :: rest
+      v1 add line ((HeldOpen p lines n edges named at):rest) line =
+        | named != "" and (written import line) => [HeldOpen p ([after first word line] :: lines) (n + 1) (list drop edges 1) "" (str map put at (first word (marked rest line)) named)] :: rest
+        | otherwise => [HeldOpen p ([line] :: lines) (n + 1) edges "" at] :: rest
 
--- `@__rg_at__ n`: the lines the loader of then wrote around an import (an empty line, its marker lines,
--- `-- import ...`) are taken away, or empty lines added, so that the next line is line n.
+-- `@__rg_at__ n`: the lines the loader of then wrote around an import (an empty line, its marker lines)
+-- are taken away, or empty lines added, so that the next line is line n. The import itself, the last
+-- line read back, stays the line before it: the loader of then wrote no `import` line of its own.
 fn :: v1 at [HeldOpen] Int => [HeldOpen]
       v1 at [] _ =  []
-      v1 at ((HeldOpen p lines n edges):rest) line_no =  [HeldOpen p (lines to count lines n (line_no - 1)) (line_no - 1) edges] :: rest
+      v1 at ((HeldOpen p lines n edges _ at):rest) line_no =  [HeldOpen p (lines kept lines n (line_no - 1)) (line_no - 1) edges "" at] :: rest
+
+fn :: lines kept [String] Int Int => [String]
+      lines kept [] n want =  lines to count [] n want
+      lines kept (l:ls) n want =
+        | is import l => [l] :: (lines to count ls (n - 1) (want - 1))
+        | otherwise => lines to count ([l] :: ls) n want
 
 fn :: lines to count [String] Int Int => [String]
       lines to count ls n want =
@@ -628,15 +668,15 @@ fn :: drop first [String] => [String]
       drop first (_:xs) =  xs
 
 fn :: v1 exit [HeldOpen] [Held] => [HeldOpen] [Held]
-      v1 exit ((HeldOpen p lines _ edges):(parent:rest)) done =  ([parent] :: rest, [v1 held p lines edges] :: done)
+      v1 exit ((HeldOpen p lines _ edges _ at):(parent:rest)) done =  ([parent] :: rest, [v1 held p lines edges at] :: done)
       v1 exit stack done =  (stack, done)
 
-fn :: v1 held String [String] [HeldLink] => Held
-      v1 held p lines links =  Held p (str join (list reverse lines) "\n") (list reverse links) MapEmpty
+fn :: v1 held String [String] [HeldLink] (KeyMap String String) => Held
+      v1 held p lines links at =  Held p (str join (list reverse lines) "\n") (list reverse links) at
 
 fn :: v1 finish [HeldOpen] [Held] => [Held]
       v1 finish [] done =  list reverse done
-      v1 finish ((HeldOpen p lines _ edges):_) done =  [v1 held p lines edges] :: (list reverse done)
+      v1 finish ((HeldOpen p lines _ edges _ at):_) done =  [v1 held p lines edges at] :: (list reverse done)
 
 -- A bundle of `-- RIDGUNLIB2` (`write rglib file`, since 1.1.40): its header lines, then each file of
 -- the library once, the library's own file first: a line `-- FILE <path>`; for each import of the file
@@ -671,10 +711,10 @@ fn :: v2 files String String Int Int String (KeyMap String String) [Held] => [He
         | otherwise => v2 file line folder s (line end at s pos len) len (str slice s pos (line end at s pos len)) path hmap acc
 
 fn :: v2 file line String String Int Int String String (KeyMap String String) [Held] => [Held]
-      v2 file line folder s e len line path hmap acc =
-        | str starts with line "-- FILE " => v2 files folder s (e + 1) len (held file path folder (str slice line 8 (str len line))) MapEmpty acc
-        | str starts with line "-- IMPORT " => v2 import folder s (e + 1) len path (str slice line 10 (str len line)) (hmap, acc)
-        | str starts with line "-- TEXT " => v2 text folder s (e + 1) len (str to int (str slice line 8 (str len line))) path (hmap, acc)
+      v2 file line folder s e len line path hmap acc =  (marked word line) ->
+        | "FILE" => v2 files folder s (e + 1) len (held file path folder (marked rest line)) MapEmpty acc
+        | "IMPORT" => v2 import folder s (e + 1) len path (marked rest line) (hmap, acc)
+        | "TEXT" => v2 text folder s (e + 1) len (str to int (marked rest line)) path (hmap, acc)
         | otherwise => v2 files folder s (e + 1) len path hmap acc
 
 fn :: v2 import String String Int Int String String ((KeyMap String String), [Held]) => [Held]
@@ -761,7 +801,9 @@ fn :: module lines [SItem] [String] => [String]
 -- (ADR-0028 rule 7, decided by the user on 2026-12-11): `module :: pub internals` is the module
 -- `internals` inside `pub`, a module of its own (ADR-0026: its own names and imports), known by its path
 -- of words, `pub/internals`, as an import names it (`import pub/internals`).
-type RModLine = ModRoot | ModNamed String | ModNotWords
+-- A file with no module line is the module of its stem, `ModStem`: the k-th file of that stem has
+-- its own module, keyed with its number from the second on (ADR-0030 point 1; ASSUMPTIONS A45).
+type RModLine = ModRoot | ModNamed String | ModStem String Int | ModNotWords
 
 -- What the words of a module line name, joined by `/` (ADR-0036 point 3): `main` and `root` the
 -- root, no words none.
@@ -775,6 +817,7 @@ fn :: module line of String => RModLine
 fn :: module named (KeyMap String Bool) String => KeyMap String Bool
       module named acc m =  (module line of m) ->
         | ModNamed n => name set add acc n
+        | ModStem _ _ => acc
         | ModRoot => acc
         | ModNotWords => acc
 

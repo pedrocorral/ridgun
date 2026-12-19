@@ -2,7 +2,7 @@
 -- aspect: errors, neighbours
 -- case: a literal in a pattern is of the type of its parameter: `f "x" =` for an `Int`, and `f 0 =` for a `Real` (write `0.0`), can never match and do not build (up to 1.1.32 they built)
 -- source: FINDINGS A85
--- expect-build-error: main.ridgun:9:9: a pattern: two types that must be one: String and Int
+-- expect-build-error: main.ridgun:9:9 in function 'f': a pattern: two types that must be one: String and Int
 
 fn :: f Int => Int
       f 0 =  1

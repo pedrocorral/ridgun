@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: a constructor in a pattern makes the type of the value it is matched against: `size (Circle r)` for a `Maybe Int` does not build (up to 1.1.33 it built, a clause that can never match)
 -- source: FINDINGS A85
--- expect-build-error: main.ridgun:10:13: a pattern: two types that must be one: Shape and Maybe Int
+-- expect-build-error: main.ridgun:10:13 in function 'size': a pattern: two types that must be one: Shape and Maybe Int
 
 type Shape = Circle Int | Square Int
 

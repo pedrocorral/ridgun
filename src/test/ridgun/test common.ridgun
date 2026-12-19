@@ -15,6 +15,11 @@
 --               names of the types that are not primitive, all from the declarations; a constructor
 --               of a primitive type (`True`) has fields and no declared type; a member (`Timeout`
 --               of `ChanErr`) is no constructor of the union; a name that is none gives nothing.
+--   faults closed in E318-E402: the walks by places and side by side of common/compose, no item
+--               made up (E321); a map kept by an order it is given, the greater key first (E323); how
+--               a row takes each operand, a packed hole one operand read (E335); the first value of
+--               a fold taken (E397); also the map by text at most a key, put first, grouped, and the
+--               map of the places of a list.
 --   targets:    tests/runtime/run-common.sh builds these checks for LLVM and for the x86-64 encoder.
 import common.map
 import common.id
@@ -96,10 +101,12 @@ fn :: unit checks => ()
         d = with note (error at ErrType place "function 'f'" "undefined variable 'x'") (Span (File 2) 0 1) "declared here"
         e11 = assert true ((diag_text d) == "undefined variable 'x'" and (list len (diag_notes d)) == 1 and (stops build d)) "an error holds its text and its notes, and stops the build"
         e12 = assert true ((stops build (ice "lower" place "no slot")) and not (stops build (warning at place "unused"))) "an internal error stops the build, a warning does not"
-        files = key map put (key map put MapEmpty 1 (SourceText "a.ridgun" starts)) 2 (SourceText "b.ridgun" (line starts ""))
+        files = key map put (key map put MapEmpty 1 (SourceText "a.ridgun" starts (follow bytes "ab\ncd\n\nx"))) 2 (SourceText "b.ridgun" (line starts "") (follow bytes ""))
         e13 = assert true ((diag.lines files d) == ["type error at a.ridgun:2:1 in function 'f': undefined variable 'x'", "  note at b.ridgun:1:1: declared here"]) "an error prints as ADR-0035 says, with its notes"
         e19 = assert true ((diag.lines files (error at ErrSyntax (Span (File 1) 7 8) "" "unexpected end")) == ["syntax error at a.ridgun:4:1: unexpected end"]) "an error held by nothing has no holder"
         e20 = assert true ((diag.lines files (ice "lower" (Span (File 9) 0 0) "no slot")) == ["internal error of the compiler in lower at (internal error of the compiler in diag: no file 9): no slot"]) "an internal error names its stage; a file not in the table is said, not guessed"
+        accented = key map put MapEmpty 1 (SourceText "c.ridgun" (line starts "\"ü\" x\nüü y") (follow bytes "\"ü\" x\nüü y"))
+        e54 = assert true ((diag.lines accented (error at ErrSyntax (Span (File 1) 5 6) "" "x")) == ["syntax error at c.ridgun:1:5: x"] and (diag.lines accented (error at ErrSyntax (Span (File 1) 12 13) "" "y")) == ["syntax error at c.ridgun:2:4: y"]) "a column counts characters: a letter of two bytes is one column, on the first line and after a newline"
         -- components
         e14 = assert true ((components 0 (v => [])) == (Some [])) "a graph of no node has no component"
         chain = [(0, [1]), (1, [2]), (2, [])]
@@ -143,7 +150,35 @@ fn :: unit checks => ()
         e39 = assert true ((key map size operators by spelling 0) == (list len operators) and (list len symbol marks) == 25 and (list contains symbol marks "->") and (list contains symbol marks "=>") and not (list contains symbol marks "and")) "one row for each spelling; the marks of the grammar and those of the operators are the 25 marks (`..` of the ranges since 1.1.68.99)"
         e40 = assert true ((level of "->") < (level of "or") and (level of "and") < (level of "not") and (level of "not") < (level of "==") and (level of "==") < (level of "+") and (level of "+") < (level of "*") and (level of "shl") == (level of "*")) "the pipe is the lowest; then the word operators of truth, the negation, the comparisons, the sums, the products"
         e41 = assert true ((join of "->") == (Some JoinPipe) and (join of "not") == (Some JoinPrefix) and (join of "==") == (Some JoinNone) and (join of ":") == (Some JoinRight) and (join of "-") == (Some JoinLeft) and (join of "map") == Nothing) "how each operator joins; a word of no operator has no row"
-        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41)
+        -- the walks by places of common/compose (FINDINGS E321): no item is made up for a place
+        e42 = assert true ((with places ["a", "b", "c"]) == [(0, "a"), (1, "b"), (2, "c")]) "E321: each item with its place from 0"
+        e43 = assert true ((zipped [1, 2, 3] ["a", "b"]) == [(1, "a"), (2, "b")] and (zipped [1] ["a", "b"]) == [(1, "a")]) "E321: two lists side by side, as many as the shorter has"
+        e44 = assert true ((padded zip [1, 2, 3] ["a"] "z") == [(1, "a"), (2, "z"), (3, "z")]) "E321: the second list padded with the item given where it is shorter"
+        -- the order of the keys is given (FINDINGS E323): a map kept by the greater key first
+        down = ordered with (a b => number before b a) (ordered with (a b => number before b a) (ordered with (a b => number before b a) MapEmpty 1 "a") 3 "c") 2 "b"
+        e45 = assert true ((key map pairs down) == [(3, "c"), (2, "b"), (1, "a")]) "E323: a walk gives the keys in the order the map was given"
+        e46 = assert true ((ordered find (a b => number before b a) down 2) == (Some "b") and (ordered find (a b => number before b a) down 4) == Nothing) "E323: a search by the order given finds what was put and nothing else"
+        e47 = assert true ((text map at most t "bb") == (Some ("b", 2)) and (text map at most t "0") == Nothing and (text map has t "c") and not (text map has t "d")) "the map by text: the entry at most a key, and whether it has a key"
+        e48 = assert true ((text map get (text map put first t "a" 9) "a" 0) == 1 and (text map get (text map put first t "d" 9) "d" 0) == 9) "the map by text: put first keeps a value and adds a key not there"
+        bunch = key map grouped (key map grouped (key map grouped MapEmpty 1 "x") 1 "y") 2 "z"
+        e49 = assert true ((key map get bunch 1 []) == ["y", "x"] and (key map get bunch 2 []) == ["z"] and (text map get (text map grouped MapEmpty "k" 5) "k" []) == [5]) "grouped puts a value first in the group of its key, and a key with no group starts one"
+        spots = key map of places ["p", "q"]
+        e50 = assert true ((key map pairs spots) == [(0, "p"), (1, "q")]) "the items of a list by their place from 0"
+        -- how a row takes each operand (FINDINGS E335, E397)
+        e51 = assert true ((template takes (Pieces [PieceWord "send", PiecePacked, PieceWord "to", PieceOperand Borrowed])) == [Borrowed, Borrowed] and (template takes (NameThen [Reused, Borrowed])) == [Reused, Borrowed] and (template takes (Pieces [PieceOperand Reused, PieceRest])) == [Reused]) "E335: a packed hole is one operand read; the words and the rest take none"
+        e52 = assert true ((named takes "send_to") == [[Borrowed, Borrowed]] and (spelled takes "+") == [Reused, Borrowed]) "E335: the row of `send _ to _` and the operator `+` say how they take each operand"
+        e53 = assert true ((named takes "fold") == [[Borrowed, Borrowed, Reused]]) "E397: the first value of a fold is taken"
+        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54)
+
+-- How the row of each built-in of that name takes its operands, one list for each row.
+fn :: named takes String => [[Take]]
+      named takes w =  ((registry rows) filter (b => (bi_name b) == w)) map (b => template takes (bi_template b))
+
+-- How an operator takes its operands; none for a spelling of no operator.
+fn :: spelled takes String => [Take]
+      spelled takes w =  (operator spelled w) ->
+        | Some o => op_takes o
+        | Nothing => []
 
 -- The level of an operator by its spelling; a word of no operator is said by a level below every level.
 fn :: level of String => Int

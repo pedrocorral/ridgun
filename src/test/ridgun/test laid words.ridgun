@@ -1,14 +1,37 @@
 -- @tests TS-COMP-037
--- aspect: result, memory, neighbours
+-- aspect: result, errors, memory, neighbours
 -- Stage 9 (back/lir) by its dump: M in, L out, with what the verifiers of M and of L say.
 --   result:     a part that may change is read with one more holder (E377, `held words`);
 --   memory:     that holder is let go after the last read: the text the field holds stays alive;
 --   neighbours: a loop over a tensor lays with no fault of L.
+-- The layout decisions of lir-layout.md, each on a small source (or a case) by the piece of L its
+-- contract promises: the parameters first and the Repeat of a function that calls itself last
+-- (`slots of`, `again wrapped`, `tail words`); a header read once before a Repeat, a word read after
+-- a test left after it (`read once`); a choice on a constructor (`switch words`); a constructor of
+-- no part in the pool, one of parts in a block (`make words`, `pooled`); `list words`, `part words`,
+-- `count words`, `rest words`; a block reused or a new one (`reuse words`); the counts of an Unpack
+-- written out (E334, `given up words`); the second entry of a function value (`value entry`; none
+-- when no value is made); a call through a value and a map (`map call`); slots that share a number
+-- (E391, `scan painted`); the slot of the copy of a tensor set before its test (E358, `into
+-- before`); the checks of a loop (`place checked`, `place offset`); the start and the end of a
+-- fold (`fold start`, `out after`); a sum tested once on its result and a value lent (E398, `int
+-- pair`, `lent incs`); a product (`halves out`) and a division (`untagged words`); two Reals found
+-- blocks before their headers are read (E352) and let go once read (E399); a member of a union
+-- told by its kind (E348); a place defined on two paths has one slot (E344, `place numbered`); a
+-- place with no slot is none (E339, `slot at`); an internal error of the verifier of L said at its
+-- declaration (E320, `l faults`); the table of the entries, a row of its own for each call the
+-- compiler makes (E339) and nothing a row does written by hand (E392, E334).
+-- Not covered here: the time of the verifier and of the numbers of the slots on long functions
+-- (E370, E391: the cases of layout time them).
 import common.id
+import common.map
 import common.span
 import common.diag
 import common.compose
 import front.meaning.files
+import middle.lower.mir
+import back.lir.lir
+import back.lir.layout
 import driver.dumps
 
 fn :: check Bool String => Int
@@ -57,9 +80,70 @@ fn :: clean String String String => Int
 fn :: shows String String String String => Int
       shows k src piece what =  check (str contains (value (stage of k src)) piece) "{what}: stage {k} does not print '{piece}'"
 
+-- Stage k of src does not print piece.
+fn :: lacks String String String String => Int
+      lacks k src piece what =  check (not (str contains (value (stage of k src)) piece)) "{what}: stage {k} prints '{piece}'"
+
 -- Stage k of src says a grave diagnostic whose text holds piece.
 fn :: refuses String String String String => Int
       refuses k src piece what =  check (list any (said of (stage of k src)) (t => str contains t piece)) "{what}: stage {k} does not say '{piece}'"
+
+-- A function of M with one parameter whose place 1 is defined on each path of a choice, then place
+-- 2 after it on the second path.
+fn :: two paths fn => MFn
+      two paths fn =  MFn (OfSym (Sym 1)) [(InLocal 0, WordBool)] WordInt (Switch (Var (InLocal 0)) [MCase (OnBool True) (Let (InLocal 1) WordInt (Use (Num 1)) (Ret (Var (InLocal 1))))] (Some (Let (InLocal 1) WordInt (Use (Num 2)) (Let (InLocal 2) WordInt (Use (Var (InLocal 1))) (Ret (Var (InLocal 2)))))))
+
+fn :: slot is (Maybe Int) Int => Bool
+      slot is (Some k) n =  k == n
+      slot is Nothing _ =  False
+
+fn :: no slot (Maybe Int) => Bool
+      no slot (Some _) =  False
+      no slot Nothing =  True
+
+-- Where the verifier of L says a fault of a function: the place of the declaration it comes from.
+fn :: l fault place LFn => Int
+      l fault place f =  (l faults (s => "f") (s => Span (File 2) 5 9) f ["a fault"]) fold (acc d => acc + (span_from (diag_span d))) 0
+
+fn :: small rounded => String
+      small rounded =  lines ["fn :: grow Int [Int] => [Int]", "      grow i acc =", "        | i > 0 => grow (i - 1) ([i] :: acc)", "        | otherwise => acc", "", "fn :: main => ()", "      main =", "        n = str to int \"4\"", "        echo (grow n [])"]
+
+fn :: small fielded => String
+      small fielded =  lines ["type Op = Op (Int => Int)", "", "fn :: run Op Int => Int", "      run (Op f) x =  f x", "", "fn :: ops Int => [Op]", "      ops n =  [Op (y => y + n), Op (y => y * n)]", "", "fn :: main => ()", "      main =", "        n = str to int \"4\"", "        echo ((ops n) map (o => run o 3))"]
+
+fn :: small readonce => String
+      small readonce =  lines ["type Shape = Dot | Box Int", "", "fn :: size Shape => Int", "      size Dot =  0", "      size (Box s) =  s", "", "fn :: total Shape Int Int => Int", "      total sh k acc =", "        | k <= 0 => acc", "        | otherwise => total sh (k - 1) (acc + (size sh))", "", "fn :: pick Int => Shape", "      pick n =", "        | n > 2 => Box n", "        | otherwise => Dot", "", "fn :: main => ()", "      main =", "        n = str to int \"4\"", "        echo (total (pick n) n 0)"]
+
+fn :: small rebuilt => String
+      small rebuilt =  lines ["type Shape = Dot | Box Int", "", "fn :: same Shape => Shape", "      same (Box s) =  Box s", "      same Dot =  Dot", "", "fn :: pick Int => Shape", "      pick n =", "        | n > 2 => Box n", "        | otherwise => Dot", "", "fn :: main => ()", "      main =", "        n = str to int \"4\"", "        echo (same (pick n))"]
+
+fn :: small opened => String
+      small opened =  lines ["fn :: inc Int => Int", "      inc x =  x + 1", "", "fn :: main => ()", "      main =", "        n = str to int \"4\"", "        echo (inc n)"]
+
+fn :: small reused => String
+      small reused =  lines ["type Tw = Two Int Int | One Int", "", "fn :: squash Tw => Tw", "      squash (Two a b) =  One (a + b)", "      squash (One a) =  One a", "", "fn :: flip Tw => Tw", "      flip (Two a b) =  Two b a", "      flip (One a) =  One a", "", "fn :: pick Int => Tw", "      pick n =", "        | n > 2 => Two n 1", "        | otherwise => One n", "", "fn :: main => ()", "      main =", "        n = str to int \"4\"", "        echo (squash (pick n))", "        echo (flip (pick n))"]
+
+fn :: small guarded => String
+      small guarded =  lines ["fn :: h Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Int => Int", "      h a tab p k =", "        | k <= 0 => a_(0)", "        | otherwise =>", "          a_i = a_i + tab_(p_i)", "          h a tab p (k - 1)", "", "fn :: main => ()", "      main =", "        a = Tensor[U32 * 4] with 1", "        t = Tensor[U32 * 4] with 2", "        p = Tensor[U32 * 4] with 3", "        echo (h a t p 2)"]
+
+fn :: small folds => String
+      small folds =  lines ["fn :: main => ()", "      main =", "        a = Tensor[U32 * 4] with 3", "        echo (tensor sum (a_i * 2))", "        echo (tensor max (a_i + 1))"]
+
+fn :: small lent => String
+      small lent =  lines ["fn :: main => ()", "      main =", "        n = str to int \"4\"", "        m = n + 1", "        echo (m + n)"]
+
+fn :: small divided => String
+      small divided =  lines ["fn :: main => ()", "      main =", "        n = str to int \"40\"", "        echo (n / 3)"]
+
+fn :: small doubled => String
+      small doubled =  lines ["fn :: main => ()", "      main =", "        nl = int to str (str to int \"4\")", "        echo (nl + nl)"]
+
+fn :: small reals => String
+      small reals =  lines ["fn :: grow Real Int => Real", "      grow x k =", "        | k <= 0 => x", "        | otherwise => grow (x + 2.5) (k - 1)", "", "fn :: main => ()", "      main =", "        echo (grow 1.5 (str to int \"3\"))"]
+
+fn :: small tiny => String
+      small tiny =  lines ["fn :: main => ()", "      main =  echo 1"]
+
 
 
 fn :: main => ()
@@ -68,6 +152,52 @@ fn :: main => ()
         e2 = clean "9" (lines ["type Counter = mut total: Int, mut label: String", "", "fn :: size of Counter => Int", "      size of c =  str len (label c)", "", "fn :: main => ()", "      main =", "        c = Counter 0 \"abc\"", "        echo (size of c)"]) "a mut part read"
         e3 = clean "9" (lines ["fn :: main => ()", "      main =", "        a = Tensor [1, 2, 3]", "        b_i = a_i * a_i + a_i * a_i", "        echo b"]) "a loop laid"
         e4 = clean "9" (case text "tensors/write_every_element_of_a_tensor_in_place") "writes in place"
-        fails = e1 + e2 + e3 + e4
+        e5 = shows "9" (small rounded) "fn grow _ _/round (2 of 7, addresses p1 p5 p6) = repeat b0 (" "a function that calls itself in the last place is a Repeat; the parameters take the first slots (again wrapped, slots of)"
+        e6 = shows "9" (small rounded) "s0 = s2; s1 = s4; again b0" "the self call sets the parameters it changes through slots of their own and starts again (tail words)"
+        e7 = shows "9" (small fielded) "fn main/lambda8 (1 of 1, addresses p0) = tail run _ _ [s0 7]" "a call of another function in the last place is the last act (tail words)"
+        e8 = shows "9" (small readonce) "s3 = fixed [s0 + 0]; repeat b0 (" "the header of a parameter the Repeat does not set is read once, before it (read once)"
+        e9 = shows "9" (small readonce) "(s4 = 1; leave b1) else (s5 = fixed tested [s0 + 16];" "a word only the constructor a test chose has stays after the test (read once)"
+        e10 = shows "9" (small rebuilt) "s0 = fixed [s4 + 0]; s2 = shr s0 32; if s2 == 21 (s3 = s4; leave b2)" "a choice on the constructor of a block reads its header once and compares the place (switch words)"
+        e11 = shows "9" (small rebuilt) "s3 = &pool2; s4 = s3; leave b1" "a constructor of no part is a block of the pool (make words)"
+        e12 = shows "9" (small rebuilt) "pool2 = block 85899345924 name pool1" "the pool holds the block of a constructor of no part with its name (pooled)"
+        e13 = shows "9" (small rebuilt) "[s3 + 8] := &pool3; [s3 + 16] := s0" "a constructor of parts is a block of its header, the address of its name and its parts (make words)"
+        e14 = shows "9" (small rounded) "s5 = rt list_new [1]; s2 = fixed [s5 + 8]; s2 = fixed [s2 + 8]; [s2 + 0] := s0" "a list made with its length, each element written in its vector (list words)"
+        e15 = shows "9" (small fielded) "fn run _ _ (2 of 5, addresses p0 p2) = s2 = fixed [s0 + 16]" "a part that cannot change is a word read where it lies (part words, hold of)"
+        e16 = shows "9" (small opened) "s2 = and s3 1; if s2 == 0 (rt value_dec [s3]) else ()" "an Int lets a holder go through the entry only when it is a block (count words)"
+        e17 = shows "9" (small opened) "s2 = rt block_new [2]; [s2 + 0] := 259; [s2 + 8] := s3; s0 = rt echo [s2]; rt block_free [s2]" "the operands an entry takes as the rest are one tuple, freed after the call (rest words)"
+        e18 = shows "9" (small opened) "pool0 = text 1 bytes" "a text is an entry of the pool (pool of)"
+        e19 = shows "9" (small reused) "if s7 == 1 (s6 = s4) else (s7 = fixed tested [s4 + 16]; rt value_inc [s7]; s7 = fixed tested [s4 + 24]; rt value_inc [s7]; rt value_dec [s4]; s6 = 0); s8 = s6; if s8 == 0 (s8 = rt block_new [4]) else ()" "a block given up is reused, a new one taken when the run finds more holders (reuse words, given up words)"
+        e20 = shows "9" (small fielded) "s3 = [s0 + -8]; if s3 == 1 (rt block_free [s0]) else (s3 = fixed [s0 + 16]; rt value_inc [s3]; rt value_dec [s0])" "the counts of an Unpack are written out: one test of the count, no text read at run time (E334, given up words)"
+        e21 = shows "9" (small fielded) "fn ops _/lambda4/value (2 of 3, addresses p0) = s2 = fixed [s0 + 16]; rt value_inc [s2]; tail ops _/lambda4 [s2 s1]" "a function reached as a value gets its second entry (value entry)"
+        e22 = lacks "9" (small opened) "/value" "a program that makes no function value has no second entry (valued fns)"
+        e23 = shows "9" (small fielded) "s4 = call at s3 [s2 s1]" "a value is called at the code its block holds"
+        e24 = shows "9" (small fielded) "s3 = rt map [s2 s4]" "a map of a list is the call of its entry (map call)"
+        e25 = shows "9" (small opened) "s3 = and s3 s1; s1 = and s0 3" "a slot whose span ended gives its number to the next (E391, scan painted)"
+        e26 = shows "9" (small guarded) "s12 = 0; s13 = 0; s4 = s0 == s1; s12 = or s12 s4; if s12 == 1 (s13 = rt tensor_like [4 s0]" "the slot of the copy of a tensor is set before the test (E358, into before)"
+        e27 = clean "9" (case text "tensors/step_in_place_reads_a_table_by_index") "a tensor written in place and read apart (E358)"
+        e28 = shows "9" (small guarded) "if s16 <u s9 () else (rt index_outside [])" "an index given by a value is checked against the count of its tensor (place offset)"
+        e29 = shows "9" (small guarded) "s4 = rt tensor_axes [s0]; if s4 == 1 () else (rt shapes_differ [])" "the axes of a tensor are checked against those its place gives it (place checked)"
+        e30 = shows "9" (small folds) "s2 = -9223372036854775808; s7 = 0; block b55 (repeat b56 (" "the largest starts at the smallest number (fold start)"
+        e31 = shows "9" (small folds) "if s3 == 0 (s2 = 0) else ()" "the largest of no element is 0 (out after)"
+        e32 = shows "9" (small lent) "if s3 < 0 (s3 = and s0 1; if s3 == 0 (rt value_inc [s0]) else (); s3 = rt + [s0 3]) else (s3 = s2)" "a sum tests once on its result; a value read again is lent to the entry, its holder made on that path (E398, int pair, lent incs)"
+        e33 = shows "9" (small opened) "s2 = add s0 s1; s3 = xor s0 s2; s1 = xor s1 s2; s3 = and s3 s1;" "a sum is made on the words first, then one test (int pair)"
+        e34 = shows "9" (small fielded) "s4 = add s2 2147483648; s4 = shr s4 32" "a product tests that both halves fit 31 bits (halves out)"
+        e35 = shows "9" (small divided) "s2 = / i64 s2 s3; s1 = shl s2 1; s3 = sar s1 1; if s3 == s2 (s3 = or s1 1) else (s3 = rt element_value [7 s2])" "a division works on the numbers untagged and tags the result when it fits (untagged words, word boxed)"
+        e36 = shows "9" (small doubled) "s0 = or s1 s1; s0 = and s0 7; if s0 == 0 (if s1 != 0 (if s1 != 0 (s0 = fixed [s1 + 0];" "each operand is found a block before its header is read (E352, real words)"
+        e37 = shows "9" (small reals) "s2 = fixed tested [&pool0 + 8]; rt value_dec [s0]; s4 = + real s3 s2" "a Real made on its bits lets go of the operand given (E399, real words)"
+        e38 = shows "9" (small reals) "pool0 = real 2.5" "a real is an entry of the pool"
+        e39 = shows "9" (case text "adts/each_primitive_variant_is_told_by_its_own_test") "s0 = and s3 1; if s0 == 1 (s1 = 6) else (s0 = and s3 7; if s0 == 0 (if s3 != 0 (s0 = fixed [s3 + 0]; if s0 == -9223372036854775808 (s1 = 6)" "a member Int is told by its tag or the mark of its block (E348, told words)"
+        e40 = shows "9" (case text "adts/each_primitive_variant_is_told_by_its_own_test") "if s3 == 2 (s1 = 6) else (if s3 == 6 (s1 = 6) else (s1 = 2))" "a member Bool is one of the two words (E348, told words)"
+        e41 = shows "9" (case text "adts/each_primitive_variant_is_told_by_its_own_test") "s1 = fixed [s3 + 0]; s1 = and s1 255; if s1 == 1 (s1 = 6)" "a member String is told by the kind of its block (E348, told words)"
+        e42 = clean "9" (case text "adts/each_primitive_variant_is_told_by_its_own_test") "the members of a union told (E348)"
+        e43 = shows "entries" (small tiny) "0 rg_block_new 1 gives" "an entry row keeps its name, its operands and whether it gives (E392)"
+        e44 = lacks "entries" (small tiny) "allocates" "no field of a row says by hand what the entry does (E392)"
+        e45 = shows "entries" (small tiny) "22 rg_shapes_differ 0" "a call the compiler makes itself is a row of its own (E339, own entry)"
+        e46 = lacks "entries" (small tiny) "rg_part_taken" "no entry reads the parts an Unpack takes from a text (E334)"
+        e47 = check (slot is (slot at (fs_slots (slots of (two paths fn))) (InLocal 1)) 1) "a place defined on two paths keeps the one slot it has (E344, place numbered)"
+        e48 = check (slot is (slot at (fs_slots (slots of (two paths fn))) (InLocal 2)) 2) "the place defined after it takes the next slot (place numbered)"
+        e49 = check (no slot (slot at (fs_slots (slots of (two paths fn))) (InLocal 9))) "a place the function did not number has no slot, never one made up (E339, slot at)"
+        e50 = check (l fault place (LFn (ClosureLink (LambdaIn (Sym 1) 4)) 0 0 MapEmpty []) == 5) "an internal error of the verifier of L is said at the declaration of its function (E320, l faults)"
+        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50
         | fails == 0 => echo "[PASS] test laid words"
         | otherwise => echo "[FAIL] test laid words: {fails}"

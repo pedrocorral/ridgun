@@ -14,7 +14,7 @@ module :: link
 
 import common.map
 import common.compose
-import back.out.object
+import back.gen.object
 
 -- The image of a program: the address its first byte is loaded at, the bytes left at its head for
 -- the headers of the file, the bytes after them, the bytes it takes in memory (its zeros after its

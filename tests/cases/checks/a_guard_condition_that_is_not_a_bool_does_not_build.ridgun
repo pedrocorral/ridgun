@@ -2,7 +2,7 @@
 -- aspect: errors
 -- case: a guard whose condition is an Int and not a Bool does not build
 -- source: FR-COMP-038 "When to write alternatives" AC 17; the type checker of 1.1.7 joins its helpers with alternatives and gives what 1.1.6 gave
--- expect-build-error: main.ridgun:9:11: a value bound to a pattern: two types that must be one: Bool and Int
+-- expect-build-error: main.ridgun:9:11 in function 'sign': a value bound to a pattern: two types that must be one: Bool and Int
 
 fn :: sign Int => String
       sign n =

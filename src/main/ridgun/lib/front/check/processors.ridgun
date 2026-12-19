@@ -41,7 +41,7 @@ fn :: int type of Rows => Maybe Sym
 
 fn :: arch rule Rows Signed (Sym => String) Groups TFn => [Diag]
       arch rule r sd name gs f =  (decl at r (tfn_sym f)) ->
-        | Some d and attr_arch (decl_attrs d) => (signature faults sd name gs f d) :: (portable faults name f d (attr_variants (decl_attrs d))) :: (flat ((attr_variants (decl_attrs d)) map (v => variant faults name f v))) :: (instruction faults r name f (attr_variants (decl_attrs d)))
+        | Some d and attr_arch (decl_attrs d) => (signature faults sd name gs f d) :: (portable faults name f d (attr_variants (decl_attrs d))) :: (flat ((with places (attr_variants (decl_attrs d))) map (iv => variant faults name f iv))) :: (instruction faults r name f (attr_variants (decl_attrs d)))
         | Some _ => []
         | Nothing => []
 
@@ -78,11 +78,18 @@ fn :: is group element Groups Type => Bool
       is group element _ _ =  False
 
 -- ── A variant ──
-fn :: variant faults (Sym => String) TFn Variant => [Diag]
-      variant faults name f v =
-        | not (list contains variant processors (variant_on v)) => [error at ErrType (variant_at v) "" "{operation said name f}: a variant is for {words said variant processors}, not for '{variant_on v}'"]
-        | not (list contains variant widths (variant_by v)) => [error at ErrType (variant_at v) "" "{operation said name f}: a variant takes {words said (variant widths map (k => int to str k))} groups at once, not {int to str (variant_by v)} ('by {int to str (variant_by v)}')"]
+-- A fault at a variant is held by the variant, numbered from 1 in the order its clauses are written.
+fn :: variant faults (Sym => String) TFn (Int, Variant) => [Diag]
+      variant faults name f (i, v) =
+        | not (list contains variant processors (variant_on v)) => [error at ErrType (variant_at v) (variant held name f i) "{operation said name f}: a variant is for {words said variant processors}, not for '{variant_on v}'"]
+        | not (list contains variant widths (variant_by v)) => [error at ErrType (variant_at v) (variant held name f i) "{operation said name f}: a variant takes {words said (variant widths map (k => int to str k))} groups at once, not {int to str (variant_by v)} ('by {int to str (variant_by v)}')"]
         | otherwise => []
+
+fn :: variant held (Sym => String) TFn Int => String
+      variant held name f i =  "variant {int to str (i + 1)} of the function '{name (tfn_sym f)}'"
+
+fn :: placed variant (Int, Variant) => Variant
+      placed variant (_, v) =  v
 
 -- Words as a sentence says them: `a`, `a or b`, `a, b or c`.
 fn :: words said [String] => String
@@ -138,8 +145,8 @@ fn :: instruction faults Rows (Sym => String) TFn [Variant] => [Diag]
 fn :: instruction fault Rows (Sym => String) TFn [Variant] TExpr => [Diag]
       instruction fault r name f vs e =  (tx_is e) ->
         | TECall s _ _ => (called instruction r s) ->
-          | Some i => (vs filter (v => lies inside (tx_at e) (variant_at v))) ->
-            | (v:_) and not (list contains (processor instructions (variant_on v)) i) and list contains variant processors (variant_on v) => [error at ErrType (tx_at e) "" "{operation said name f}: '{i}' is not an instruction the compiler has for {variant_on v} (it has: {str join (processor instructions (variant_on v)) ", "})"]
+          | Some i => ((with places vs) filter (kv => lies inside (tx_at e) (variant_at (placed variant kv)))) ->
+            | ((k, v):_) and not (list contains (processor instructions (variant_on v)) i) and list contains variant processors (variant_on v) => [error at ErrType (tx_at e) (variant held name f k) "{operation said name f}: '{i}' is not an instruction the compiler has for {variant_on v} (it has: {str join (processor instructions (variant_on v)) ", "})"]
             | (_:_) => []
             | [] => [error at ErrType (tx_at e) "" "{operation said name f}: a processor instruction ('cpu <name>') is written in a variant ('on x64'), not in the portable definition"]
           | Nothing => []
@@ -224,8 +231,8 @@ fn :: call lacked Rows (Sym => String) String RTarget TExpr => [Diag]
 fn :: row lacked Rows (Sym => String) String RTarget TExpr Sym => [Diag]
       row lacked r spelled holder tg e s =  ((tg_lacks tg) filter (k => lacks entry k (entry spelling r s))) map (k => error at ErrType (tx_at e) holder ("'" + (spelled s) + "' is not available for the target " + (tg_name tg) + ": " + (lack reason k)))
 
--- The name of the entry of a row, as the table of the entries names it (`row spelling`).
+-- The name of the entry of a row, as the table of the entries names it (`written row name`).
 fn :: entry spelling Rows Sym => String
       entry spelling r s =  (decl at r s) ->
-        | Some d => row spelling (decl_words d) (decl_written d)
+        | Some d => written row name d
         | Nothing => ""

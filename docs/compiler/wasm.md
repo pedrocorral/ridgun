@@ -4,7 +4,7 @@ Stage 11 for wasm32 (FR-COMP-026): the module of the program is the module of th
 
 **Why the reads refuse.** Every read of the module of the runtime is of bytes that are there: a number that runs past the end of its section or past five bytes, a name longer than its section, an import of a kind not known, a constant expression of more than one instruction, give nothing, and the module is refused with the part that could not be read (`runtime short`). Each section is read with the number it starts with (`WasmSection`: the count of a vector, the length of the name of a custom section, the index of the start, the count of the data), so the writer adds to that number and never reads a section twice. Not chosen: a byte past the end read as 0 (a module that is cut short would give a program that runs wrong, law 5), a check of the whole module before reading it (a second reader of the same bytes).
 
-## `lib/back/out/wasm.ridgun` (520 lines)
+## `lib/back/out/wasm.ridgun` (534 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|

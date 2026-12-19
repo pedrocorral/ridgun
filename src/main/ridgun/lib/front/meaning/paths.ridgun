@@ -44,19 +44,19 @@ fn :: path of [String] Env => Maybe Path
 
 fn :: path left [String] Trie [String] => Maybe Path
       path left (q:[]) t ws =  Some (Path (Lookup t AnyOwner) q ws)
-      path left (y:(q:[])) t ws =  Some (Path (Lookup (t with trie_hidden = MapEmpty) (OwnedBy y)) q ws)
+      path left (y:(q:[])) t ws =  Some (Path (Lookup (t with trie_hidden = MapEmpty) (OwnedBy y q)) q ws)
       path left _ _ _ =  Nothing
 
 fn :: no dotted path [String] Span => Diag
       no dotted path pcs at =
         w = str join pcs "."
-        error at ErrVisibility at "" "'{w}': a name written with dots is a name of a module after the words of the module (`geo.area`), or a constructor after its type (`Result.Ok`); the pieces before its last two name no module"
+        error at ErrVisibility at "" ("'{w}': " + dotted said + "; the pieces before its last two name no module")
 
 -- The declarations a reading ends on, of the kinds asked: by the tiers of the scope; or, after a
 -- type written with a dot, the constructors of that type (`constructors of type`).
 fn :: lookup callee Lookup Env TrieEnd [SymKind] Span => Out Callee
-      lookup callee (Lookup t AnyOwner) env e kinds at =  declarations of t (env_scope env) e kinds at
-      lookup callee (Lookup t (OwnedBy w)) env e _ at =  constructors of type t (env_rows env) w e at
+      lookup callee (Lookup t AnyOwner) env e kinds at =  declarations of (env_rows env) t (env_scope env) e kinds at
+      lookup callee (Lookup t (OwnedBy w q)) env e _ at =  constructors of type t (env_rows env) w q e at
 
 -- The module the words at the front of a segment name: the longest run of bare words, none a local,
 -- that names one, a module word after a module word being its submodule (ADR-0028 rules 1, 3, 7);

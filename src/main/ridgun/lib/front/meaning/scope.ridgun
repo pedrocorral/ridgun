@@ -512,11 +512,11 @@ fn :: program module Rows [String] => Maybe Sym
 -- Several there are one name shared when the language lets their kind share it (constructors of
 -- several types, fields of several records), else two declarations of one name in one tier: said
 -- at the name (ADR-0031 rule 4).
-fn :: declarations of Trie Scope TrieEnd [SymKind] Span => Out Callee
-      declarations of t s e kinds sp =
+fn :: declarations of Rows Trie Scope TrieEnd [SymKind] Span => Out Callee
+      declarations of r t s e kinds sp =
         here = own kind first ((seen ends t e) filter (p => wanted kind kinds (placed_kind p)))
         first = tier order fold (acc tier => first tier s here tier acc) []
-        chosen (tiered or named first here) sp
+        chosen r (tiered or named first here) sp
 
 -- Fields are names of their own kind (ADR-0031 rule 5): where the kinds asked hold a function or a
 -- constructor of the words, a field of those words is not the name; the field is read by `x.f`.
@@ -535,13 +535,17 @@ fn :: tiered or named [Placed] [Placed] => [Placed]
 -- The constructors a reading ends on whose type is named `w`, of every tier: a constructor written
 -- with its type is that one, wherever a nearer tier has a name of the same words (FR-COMP-045
 -- point 7); none is said at its place.
-fn :: constructors of type Trie Rows String TrieEnd Span => Out Callee
-      constructors of type t r w e sp =  ((seen ends t e) filter (p => (placed_kind p) == IsCtor and owned by type r w (placed_sym p))) ->
-        | [] => faults [no constructor of type w sp] (CallAmong [])
-        | ps => chosen ps sp
+fn :: constructors of type Trie Rows String String TrieEnd Span => Out Callee
+      constructors of type t r w q e sp =  ((seen ends t e) filter (p => (placed_kind p) == IsCtor and owned by type r w (placed_sym p))) ->
+        | [] => faults [no constructor of type w q sp] (CallAmong [])
+        | ps => chosen r ps sp
 
-fn :: no constructor of type String Span => Diag
-      no constructor of type w at =  error at ErrVisibility at "" "no constructor of a type '{w}' reads from these words: a name written with dots is a name of a module after the words of the module (`geo.area`), or a constructor after its type (`Result.Ok`)"
+fn :: no constructor of type String String Span => Diag
+      no constructor of type w q at =  error at ErrVisibility at "" ("'{w}.{q}': no module '{w}' is seen here and no constructor of a type '{w}' reads from '{q}': " + dotted said)
+
+-- What a name written with dots is, said after each fault of one (FR-COMP-032 point 1).
+fn :: dotted said => String
+      dotted said =  "a name written with dots is a name of a module after the words of the module (`geo.area`), or a constructor after its type (`Result.Ok`)"
 
 -- Whether the row `s` is a constructor of a type named `w`.
 fn :: owned by type Rows String Sym => Bool
@@ -568,13 +572,33 @@ fn :: first tier Scope [Placed] Tier [Placed] => [Placed]
 fn :: tier of Scope Sym => Maybe Tier
       tier of s (Sym m) =  key map find (scope_tiers s) m
 
-fn :: chosen [Placed] Span => Out Callee
-      chosen [] sp =  faults [ice "scope" sp "a reading ends on no declaration of its scope"] (CallAmong [])
-      chosen (p:[]) _ =  faults [] (CallOne (placed_sym p))
-      chosen ps sp =
-        | shared kind ps => faults [] (CallAmong (ps map (p => placed_sym p)))
-        | otherwise => faults [error at ErrVisibility sp "" "this name is declared twice in one tier of the scope: write the module in front of it (ADR-0031 rule 4)"] (CallAmong (ps map (p => placed_sym p)))
+-- Two declarations of one name in one tier are said with the name and what to write
+-- (ADR-0031 rule 4, in the words of FR-COMP-032 point 4).
+fn :: chosen Rows [Placed] Span => Out Callee
+      chosen _ [] sp =  faults [ice "scope" sp "a reading ends on no declaration of its scope"] (CallAmong [])
+      chosen _ (p:[]) _ =  faults [] (CallOne (placed_sym p))
+      chosen r (p:ps) sp =
+        | shared kind (p:ps) => faults [] (CallAmong ((p:ps) map (x => placed_sym x)))
+        | otherwise => faults [error at ErrVisibility sp "" "'{placed words r p}' is in more than one of the modules this one uses; write the module first, as in 'module.{placed words r p}'"] (CallAmong ((p:ps) map (x => placed_sym x)))
+
+-- The words of the name a declaration has, as a program writes them.
+fn :: placed words Rows Placed => String
+      placed words r p =  (decl at r (placed_sym p)) ->
+        | Some d => str join (slot words (decl_words d) []) " "
+        | Nothing => "?"
 
 -- Constructors and fields may share a name; functions and types may not.
 fn :: shared kind [Placed] => Bool
       shared kind ps =  list len (ps filter (p => (placed_kind p) == IsFn or (placed_kind p) == IsType or (placed_kind p) == IsModule)) == 0
+
+-- Every module of the program seen, none hidden: where no name of the scope reads, the names of the
+-- modules a section does not see (FR-COMP-032 point 5).
+fn :: program trie Templates Rows => Trie
+      program trie t r =
+        seen = (key map pairs (rows_decls r)) fold (acc kd => module seen acc kd) MapEmpty
+        Trie t seen (list len (key map pairs seen)) MapEmpty
+
+fn :: module seen (KeyMap Int Bool) (Int, Decl) => KeyMap Int Bool
+      module seen acc (k, d) =
+        | (decl_kind d) == IsModule => key map put acc k True
+        | otherwise => acc

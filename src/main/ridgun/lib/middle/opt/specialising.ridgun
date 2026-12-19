@@ -83,7 +83,7 @@ fn :: row key (Int, [Bool]) => Int
 
 fn :: slot row MProgram (KeyMap Int [[ParamUse]]) Slots (Int, [Bool]) => [Bool]
       slot row p uses s (k, row) =
-        us = key map get uses k []
+        us = key map group uses k
         (padded zip row us []) map (ru => first of pair ru and list every (second of pair ru) (u => handed ok p s k u))
 
 fn :: handed ok MProgram Slots Int ParamUse => Bool
@@ -115,7 +115,7 @@ fn :: handed slot (MPlace, ParamUse) => [(MName, Int)]
 
 fn :: slot closed MProgram Slots (MName, Int) => Slots
       slot closed p (Slots t) (m, j) =  (number of p m) ->
-        | Some k => Slots (key map put t k (row cleared at (key map get t k []) j 0))
+        | Some k => Slots (key map put t k (row cleared at (key map group t k) j 0))
         | Nothing => Slots t
 
 fn :: row cleared at [Bool] Int Int => [Bool]
@@ -125,7 +125,7 @@ fn :: row cleared at [Bool] Int Int => [Bool]
         | otherwise => [b] :: (row cleared at bs j (i + 1))
 
 fn :: slot open Slots Int Int => Bool
-      slot open (Slots t) k j =  list nth or (key map get t k []) j False
+      slot open (Slots t) k j =  list nth or (key map group t k) j False
 
 fn :: slots count Slots => Int
       slots count (Slots t) =  (key map pairs t) fold (acc kr => acc + (list len ((row of slots kr) filter (b => b)))) 0

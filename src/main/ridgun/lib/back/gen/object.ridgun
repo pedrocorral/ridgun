@@ -1,0 +1,62 @@
+-- ============================================================
+-- src/main/ridgun/lib/back/gen/object.ridgun
+-- The object (07): code and data as sections, the names they define, and the places where an
+-- address goes, as data. Stage 10 gives one object for the program (`generate : L, Target =>
+-- Object`, 02), so the model lives with the stage that gives it and stage 11 reads it from here (no
+-- import to the right of a stage, STONE law 2); the runtime is an object too, read by
+-- `back/out/relocatable`, so the link is the one place where an address is computed.
+-- @implements FR-COMP-043, FR-COMP-047
+-- ============================================================
+
+module :: object
+
+import common.compose
+
+-- What a section holds: code, data that is only read, data that is written, or n bytes of zeros
+-- that the file does not hold.
+type SecKind = CodeSec | ReadOnlySec | DataSec | ZeroSec Int
+
+-- A section: its kind, the power of two its start is a multiple of, its bytes (none for zeros).
+type ObjSection = os_kind: SecKind, os_align: Int, os_bytes: [Int]
+
+-- A name the object defines: its text, its section (by place in the object) and the bytes after
+-- the start of the section.
+type ObjSymbol = osym_name: String, osym_section: Int, osym_offset: Int
+
+-- What an address in a section refers to: a name some object defines, or a place in a section of
+-- the same object (a name the object keeps to itself).
+type RelTarget = ToName String | ToSection Int
+
+-- How the address is written: 32 bits, from the place after it (`Pc32`); 64 bits; 32 bits that
+-- read as a number without sign; 32 bits that read as a signed number; 32 bits from the place after
+-- it to a word that holds the address (`GotPc32`: the link makes the word, one for each target).
+type RelKind = Pc32 | Abs64 | Abs32 | Abs32Signed | GotPc32
+
+-- A place in a section where an address goes, and the number added to it.
+type ObjReloc = or_section: Int, or_offset: Int, or_kind: RelKind, or_to: RelTarget, or_addend: Int
+
+-- An object: its sections, the names it defines, the addresses the link writes into it.
+type Object = obj_sections: [ObjSection], obj_symbols: [ObjSymbol], obj_relocs: [ObjReloc]
+
+-- An object made or read, or what could not be made or what its file holds that the link cannot
+-- take, each said.
+type ObjectRead = ObjectGot Object | ObjectFaults [String]
+
+-- ── Bytes ──
+
+-- The number of the n bytes at a place, least significant first; eight bytes wrap as a word does.
+-- Every read is inside a range the reader checked against the length of the file first.
+fn :: little at [Int] Int Int => Int
+      little at bs pos n =  (with places (list take (list drop bs pos) n)) fold (acc ib => acc or ((place item ib) shl (8 * (place index ib)))) 0
+
+-- The bytes of a number, least significant first.
+fn :: little bytes Int Int => [Int]
+      little bytes v n =  (int range 0 n []) map (i => (v shr (8 * i)) and 255)
+
+-- A number up to the next multiple of a power of two.
+fn :: aligned up Int Int => Int
+      aligned up v a =  ((v + a - 1) / a) * a
+
+-- The bytes of chunks, one after another.
+fn :: list concat [[Int]] => [Int]
+      list concat xss =  xss fold (acc xs => acc :: xs) []

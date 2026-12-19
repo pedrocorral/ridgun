@@ -2,7 +2,7 @@
 
 Stage 7 (design 06, 13): T to M. Every expression to atoms and `Let`s, every choice to a decision tree (Maranget 2008) over the parts of its values, every value with its holder kind (`MType`), the verifier of M and its printer. `compose` is the wiring.
 
-## `lib/middle/lower/compose.ridgun` (59 lines)
+## `lib/middle/lower/compose.ridgun` (77 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
@@ -14,7 +14,7 @@ Stage 7 (design 06, 13): T to M. Every expression to atoms and `Let`s, every cho
 | `words of` | 62 | How M holds the values of each type (07, `repr`): the types whose values are one word; the numeric types, the elements of a tensor of numbers, each with its width and sign (a tensor of any other element holds counted values, docs/lang/spec.md "Tensors"); the kinds that tell a member of a union; the default value of an element of a tensor made with none given ("Initial values"); the declared types that are mutable, that hold numeric tensors, and that hold what the runtime cannot tell from a list (the copies of ADR-0041 and FR-COMP-037). Every other value is counted. |
 | `word row` | 74 | Adds to a table the type a primitive name stands for, paired with how it is held, when the program declares that primitive. |
 
-## `lib/middle/lower/lowering.ridgun` (829 lines)
+## `lib/middle/lower/lowering.ridgun` (2159 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
@@ -124,7 +124,6 @@ Stage 7 (design 06, 13): T to M. Every expression to atoms and `Let`s, every cho
 | `indexed parts` | 1609 | A product whose result is written with letters is one product with those letters; any other value with letters whose result has them in another order is that value with its axes in the order of the result: one loop that reads it at each element and writes a new tensor whose axes are those of the letters of the result (stage 8 joins it to the loop that made the value). |
 | `indexed rhs` | 1614 | — |
 | `transposed` | 1628 | The tensor v read at each element, written into a new tensor whose axes are the axes of v at the letters rs. A tensor of values is no loop's (FR-COMP-031: a loop goes over numbers). |
-| `letter place` | 1094 | The place of letter r in the letters ls, counted from k. |
 | `axes padded` | 1638 | The axes of a tensor read, written or mapped, each kept one with the size its type declares for it (0 when it declares none), so that the runtime reads a tensor of one dimension as the table of rows its type declares (FR-COMP-034 point 13). The axes of a tensor of values, which does not carry its rank, are all given: those after the ones written are kept whole, as the runtime keeps them for a numeric tensor. |
 | `map axes` | 1670 | The axes of the collection of a map: of a subscript, its axes, all given; of a collection with no subscript, every axis its type gives, each gone along whole (`whole axes`). |
 | `whole axes` | 1708 | The axes of a collection with no subscript, each gone along whole with the size its type declares (`axis sized`), when its type gives their number (stage 8 makes a map over them a loop when its function is scalar steps); none when the type gives no dimensions (`Tensor[Int]`), and the runtime goes along every axis. |
@@ -188,7 +187,6 @@ Stage 7 (design 06, 13): T to M. Every expression to atoms and `Let`s, every cho
 | `told marks` | 2080 | The marks of what a kind takes: a constructor by its number, the others below 0. |
 | `parts read` | 2092 | The parts of a value with a head read in order, each lying where it is told: in every value (a head read with no test, a record kept, a tuple) or where the test of its head holds; which can change, by `head changes`. |
 | `part let` | 2099 | Part j: `cs` names whether each of the first parts can change; a part after them cannot. |
-| `head shape` | 861 | What the parts of a value with a head are read from: the block of its constructor (lying where it is told) or its tuple, of as many parts as the head has, a list that is not empty, a tensor of its rank; an empty list and a literal have no part, a block of none. |
 | `head changes` | 2124 | Which parts of a value with a head can change: those of a record are its fields, a `mut` field can (FR-COMP-037); a part of any other value cannot. A head read with no test reads it as a case does. |
 | `change at` | 2104 | The change flag of part j in a list, cannot change when the list is shorter. |
 | `field change` | 2133 | Whether a field may change, as its declaration marks it mutable. |
@@ -198,7 +196,7 @@ Stage 7 (design 06, 13): T to M. Every expression to atoms and `Let`s, every cho
 
 **A row the runtime library carries.** A row of the registry carried `ByLibrary` names the functions of the prelude that carry it (the agents, 06: the protocol is Ridgun of the runtime library). `call rhs` lowers a call of such a row to a call of the one function that fits: as many operands as it takes, and a first operand of its kind (any value, a value of the named type of the library, a function value). `ask` takes its message as the rest of the operands, one value: the tuple of several (`library tupled`). The checker gave the row its types, so exactly one fits; none or two is an `Unlowered` fault at the call (law 5). Not chosen: a twin row for each function of the library (the name a source writes is one row, law 3); the choice made by the checker (the checker reads types and decides no carrying, 05).
 
-## `lib/middle/lower/matching.ridgun` (156 lines)
+## `lib/middle/lower/matching.ridgun` (210 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
@@ -225,7 +223,7 @@ Stage 7 (design 06, 13): T to M. Every expression to atoms and `Let`s, every cho
 | `default of` | 201 | The rows that do not test the column, for the values no head names; none when the heads are every value of the column's type. |
 | `tested type` | 207 | The type of the pattern in the first column of the first row, an error type when there are no rows. |
 
-## `lib/middle/lower/mir.ridgun` (551 lines)
+## `lib/middle/lower/mir.ridgun` (1043 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
@@ -420,7 +418,6 @@ When you change a function, change its row.
 | `loop fault` | lowering.ridgun | 1434 | — |
 | `space noted` | lowering.ridgun | 1438 | The tensor of the first read of all the letters is the one the loop goes over. |
 | `letter places` | lowering.ridgun | 1445 | The axes of the space a read takes, one for each of its letters. |
-| `letter place` | lowering.ridgun | 1094 | The place of letter r in the letters ls, counted from k. |
 
 **Why one rule for every map of a tensor.** `m_ij map f` (a new tensor) and `map f in m_ij` (the tensor itself) are one map: the row of each says, in its `Mapping` (common/builtins), whether it runs on threads, whether its results go into a new tensor, and the place of its function and of its collection among its operands; `mapped region` reads the collection at that place, `written back` gives where the results go (`NewBack` of the element kind of the value of the call, or the tensor itself, by the type of the function), and both are one `TensorMap` of M and one entry of the runtime (`tensor_map`, whose sixth word says where the results go). The rows `_ map _` take a list or a tensor by their types, so `xs map f` of a list is the call of its row as before (FR-COMP-010 point 3, the owner's decision of 2026-12-18; FR-COMP-014 point 1). A map of a tensor calls its function, a value, at each element, so it is a call of the runtime and not a loop; the block of a tensor read for the last time is renewed only by the rule of loops (16 R13), which a map does not reach: it makes its new tensor. Not chosen: a row `map _ _` with the function first (two readings of the same words, FINDINGS E331), a walk of its own for the new tensor (two rules for one map), a rule of reuse of its own for the map.
 

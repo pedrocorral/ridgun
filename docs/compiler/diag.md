@@ -21,6 +21,7 @@ Source: `src/main/ridgun/lib/common/diag.ridgun` (module `diag`, 1.1.68.24, 08 s
 |---|---|---|
 | `error at` | An error of the program: kind, span, holder, text. | |
 | `warning at` | A warning at a span. | |
+| `held by` | A type error that names no holder takes the holder given; a syntax and a visibility error say only their place (ADR-0035 point 5, E415). | One comparison. |
 | `ice` | An internal error of a stage at a span. | |
 | `breaks at` | A rule of 01 §9 that the source breaks: the rule, the span, the text (`ridgunc lint`). | |
 | `with note` | The diagnostic with one more note at its end. | Copies the list of notes. |
@@ -30,4 +31,4 @@ Source: `src/main/ridgun/lib/common/diag.ridgun` (module `diag`, 1.1.68.24, 08 s
 | `severity words` | `syntax error`, `visibility error`, `type error`, `warning`, `breaks rule`, `internal error of the compiler in <stage>`. | The words of the kinds are the words of `kind word` in `typecheck` (1.1.68); that one goes at step 0.2b, when the errors are `Diag`. |
 | `code words` | ` <code>` after the severity when the spec gives the diagnostic a code (`breaks rule S1 at …`), or nothing. | A code is said by every diagnostic that has one, not by a kind. |
 | `holder words` | ` in <holder>`, or nothing. | |
-| `place said` | `FILE:LINE:COLUMN` of the first byte of a span. A span whose file is not in the table is said as an internal error of `diag` in the place of the place: never a guessed file. | One `key map find` of the table (`Nothing`: the internal error above), one walk of the line starts. |
+| `place said` | `FILE:LINE:COLUMN` of the first byte of a span, the column in characters (`line and character`, TS-COMP-038; `SourceText` holds the bytes of the file that continue a character, `follow bytes`). A span whose file is not in the table is said as an internal error of `diag` in the place of the place: never a guessed file. | One `key map find` of the table (`Nothing`: the internal error above), one walk of the line starts. |

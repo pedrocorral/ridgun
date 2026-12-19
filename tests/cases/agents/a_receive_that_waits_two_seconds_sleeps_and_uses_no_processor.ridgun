@@ -1,0 +1,23 @@
+-- @tests TS-COMP-009
+-- aspect: speed, result
+-- needs-threads
+-- case: in a program with threads, a receive with a limit of 2 s on a channel nothing sends to sleeps on the channel until the limit and gives `Err Timeout`: the wait costs no processor (it polled every millisecond before)
+-- source: FR-COMP-009 point 6 (the thread that waits sleeps)
+-- expect-output:
+--   timeout
+-- max-cpu-ms: 100
+-- max-ms: 3000
+
+fn :: hold Int => ()
+      hold n =  sys sleep ms n
+
+fn :: chan said Result Int ChanErr => String
+      chan said (Ok v) =  "ok {v}"
+      chan said (Err Timeout) =  "timeout"
+
+fn :: main => ()
+      main =
+        s = agent sink hold
+        send 10 to s
+        ch = new channel
+        echo (chan said (receive from timeout ch 2000))

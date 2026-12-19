@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: `fn  ::  half Int => Int` (two spaces) declares `half` with its types: a call with a String is said with the argument of `half`; the kind of the line is `LineFn` (`RLineKind`), no longer the number 2 compared by each reader
 -- source: docs/lang/spec.md (keywords and names); FINDINGS A90
--- expect-build-error: main.ridgun:11:26: a written type: two types that must be one: Int and String
+-- expect-build-error: main.ridgun:11:26 in function 'main': a written type: two types that must be one: Int and String
 
 fn  ::  half Int => Int
       half n =  n / 2

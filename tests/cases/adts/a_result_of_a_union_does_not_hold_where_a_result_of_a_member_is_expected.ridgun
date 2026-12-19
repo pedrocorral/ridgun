@@ -2,7 +2,7 @@
 -- aspect: errors
 -- case: the argument of `Result` follows its member in one way only: a `Result Int AppErr` given where a `Result Int ChanErr` is expected does not build
 -- source: FR-COMP-045 point 3; ADR-0039 rule 4
--- expect-build-error: main.ridgun:19:31: the result: two types that must be one: AppErr and ChanErr
+-- expect-build-error: main.ridgun:19:31 in function 'main': the result: two types that must be one: AppErr and ChanErr
 
 type NotFound = NotFound String
 type FileErr = NotFound

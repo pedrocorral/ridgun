@@ -2,7 +2,7 @@
 -- aspect: errors, neighbours
 -- case: a row of a table written with a number stops the build and says, at the line of the write, that a row write takes a tensor as its value and the type it got; a column written with a tensor beside it builds; up to 1.1.62 `m_(1,) = 3` and `m_(1,) = [7.5, 8.5, 9.5]` built, and the program stopped with no output and the exit status 0 (FINDINGS A171)
 -- source: FINDINGS A171; FR-COMP-020 point 10; ADR-0043
--- expect-build-error: main.ridgun:12:9: an index: two types that must be one: Int and Real
+-- expect-build-error: main.ridgun:12:9 in function 'main': an index: two types that must be one: Int and Real
 
 fn :: main => ()
       main =

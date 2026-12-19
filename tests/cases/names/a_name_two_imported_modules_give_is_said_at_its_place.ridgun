@@ -2,7 +2,7 @@
 -- aspect: errors, context, neighbours
 -- case: a name two imported modules both declare is said at the place where it is written, in its function, and the line after it is still checked; up to 1.1.58 the reader wrote it `__ambiguous__.twice` and the checker found the error by that spelling
 -- source: ADR-0042 point 6; FINDINGS E35; FR-COMP-032
--- expect-build-error: main.ridgun:23:21: this name is declared twice in one tier of the scope: write the module in front of it (ADR-0031 rule 4)
+-- expect-build-error: main.ridgun:23:21: 'twice' is in more than one of the modules this one uses; write the module first, as in 'module.twice'
 
 module :: left
 

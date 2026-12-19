@@ -2,7 +2,7 @@
 -- aspect: errors, neighbours
 -- case: `a_i = e` into a tensor of U8 with an expression of tensors of U32 does not build, and the message names both widths; the class of an element is `Maybe RElemKind` (`fuse elem class`), up to 1.1.68 a text (FINDINGS E38)
 -- source: FR-COMP-031 point 16, AC-28; FINDINGS E38
--- expect-build-error: main.ridgun:11:9: an index: two types that must be one: Tensor[U32] and Tensor[U8 * _]
+-- expect-build-error: main.ridgun:11:9 in function 'main': an index: two types that must be one: Tensor[U32] and Tensor[U8 * _]
 
 fn :: main => ()
       main =

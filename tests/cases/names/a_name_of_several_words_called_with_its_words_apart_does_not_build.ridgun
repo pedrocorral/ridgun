@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: a `fn ::` name of several words is a template too: `pick "abc" end 3` for `pick end String Int` does not build, and the message names the template (FINDINGS A61, v7)
 -- source: ADR-0031 rule 2; FR-COMP-005 point 5
--- expect-build-error: main.ridgun:11:21: no name of the scope reads from 'pick' here; 'end' is no name of the scope and no local
+-- expect-build-error: main.ridgun:11:21: no name of the scope reads from 'pick' here; the words of 'pick end _ _' are all here: a name is read with its words in the order of its declaration and an operand at each `_`
 
 fn :: pick end String Int => Int
       pick end s i =  i + 100

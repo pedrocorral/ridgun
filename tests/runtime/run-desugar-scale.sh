@@ -47,8 +47,8 @@ gen_lib() {
       print "        d = k + " i > f
       print "        prev = " prev > f
       print "        (d % 2) ->" > f
-      print "          | 0 => prev + ((xs map (x => x + d)) -> fold plus 0)" > f
-      print "          | r => prev + ((xs map (x => x + d - r)) -> fold plus 0)" > f
+      print "          | 0 => prev + ((xs map (x => x + d)) -> fold (a b => plus a b) 0)" > f
+      print "          | r => prev + ((xs map (x => x + d - r)) -> fold (a b => plus a b) 0)" > f
     }
     close(f)
     f = d "/main.ridgun"
@@ -85,7 +85,7 @@ rx=$(timeout 60 l400/prog_x 2>&1)
 if [ "$rx" = "161200" ] && [ "$(head -c 4 l400/prog.wasm 2> /dev/null | od -An -c | tr -d ' ')" = '\0asm' ]; then
   echo "ok    rewrites, targets: the pure x86-64 build prints 161200 too, and the wasm32 build is a module"
 else
-  echo "FAIL  rewrites, targets: the x86-64 build printed '$rx' (161200), or the wasm32 build is not a module"; tail -3 l400/bx.log l400/bw.log; failed=1
+  echo "FAIL  rewrites, targets: the x86-64 build printed '$rx' (161200), or the wasm32 build is not a module"; tail -n 3 l400/bx.log l400/bw.log; failed=1
 fi
 
 cd /

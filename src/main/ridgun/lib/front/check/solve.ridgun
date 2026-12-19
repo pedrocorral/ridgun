@@ -793,7 +793,7 @@ fn :: list follow pick [A] [Bool] => [A]
       list follow pick _ _ =  []
 
 fn :: follow flags Known Sym => [Bool]
-      follow flags kn (Sym d) =  key map get (kn_follows kn) d []
+      follow flags kn (Sym d) =  key map group (kn_follows kn) d
 
 fn :: arguments held Known Solve Meta [Type] [Type] [Bool] Why => Solve
       arguments held kn s p (h:hs) (w:ws) (f:fs) why =
@@ -832,7 +832,7 @@ fn :: hold union Known Solve Constraint Meta Type Sym [Type] Why => Solve
           | Nothing => equate s p other (TCon u ws) why
 
 fn :: members of Known Sym => [Int]
-      members of kn (Sym u) =  key map get (kn_members kn) u []
+      members of kn (Sym u) =  key map group (kn_members kn) u
 
 fn :: is held Known Type => Bool
       is held kn (TCon (Sym t) _) =  key map has (kn_held kn) t

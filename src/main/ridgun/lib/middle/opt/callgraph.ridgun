@@ -47,7 +47,7 @@ fn :: fn at MProgram Int => Maybe MFn
 
 -- The number of the function of a name, if the program has it.
 fn :: number of MProgram MName => Maybe Int
-      number of p m =  ((key map get (mp_names p) (mname key m) []) filter (nk => named as nk m)) ->
+      number of p m =  ((key map group (mp_names p) (mname key m)) filter (nk => named as nk m)) ->
         | ((_, k):_) => Some k
         | [] => Nothing
 
@@ -105,7 +105,7 @@ fn :: call edges MProgram (KeyMap Int [Int]) Int => [Int]
       call edges p made k =  (fn at p k) ->
         | Some f =>
           named = (callees (mfn_body f)) fold (acc m => acc :: (maybe list (number of p m))) []
-          applied = (m sites (mfn_body f) (b => applied widths b)) fold (acc n => acc :: (key map get made n [])) []
+          applied = (m sites (mfn_body f) (b => applied widths b)) fold (acc n => acc :: (key map group made n)) []
           named :: (processor variants p (mfn_name f)) :: applied
         | Nothing => []
 

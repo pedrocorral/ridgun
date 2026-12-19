@@ -88,9 +88,18 @@ fn :: strict rules Bool FrontLine Facts => [Diag]
 
 -- Stages 7 and 8: M of every function the roots of the program reach, as stage 8 gives it.
 fn :: optimised line FrontLine Facts => MProgram
-      optimised line tl facts =
+      optimised line tl facts =  rooted line tl facts (entry roots (fl_rows tl))
+
+-- Stages 7 and 8 from every function of the file, as `ridgunc steps` reads them.
+fn :: file rooted line FrontLine Facts => MProgram
+      file rooted line tl facts =  rooted line tl facts (file roots (fl_rows tl))
+
+-- Stages 7 and 8 from the roots given: those of the entry for a build, every function of the file
+-- for `ridgunc steps`.
+fn :: rooted line FrontLine Facts [MName] => MProgram
+      rooted line tl facts roots =
         cat = catalog of (fl_rows tl) (fl_signed tl)
-        optimise (program of (lower program (fl_rows tl) (fl_signed tl) facts (fl_fns tl)) (entry roots (fl_rows tl))) (s => ctor parts cat s)
+        optimise (program of (lower program (fl_rows tl) (fl_signed tl) facts (fl_fns tl)) roots) (s => ctor parts cat s)
 
 -- Stage 9 of the program stage 8 gave.
 fn :: laid line FrontLine MProgram => Words

@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: a parameter that is no function, applied in a pipe, is said by its name at the place of the application; since 1.1.61 an application of a value is a node of its own (ADR-0043), and the piped value is its first operand, never its head (FINDINGS A168)
 -- source: FINDINGS A168; ADR-0043; ADR-0035
--- expect-build-error: main.ridgun:8:25: a value of type Int is given arguments: only a function takes them
+-- expect-build-error: main.ridgun:8:25 in function 'apply': a value of type Int is given arguments: only a function takes them
 
 fn :: apply Int Int => Int
       apply g n =  n -> g 10

@@ -2,7 +2,7 @@
 
 What every encoder shares: the items of a function (bytes and labels), one walk that places every label and writes every jump to a label, and the references to names it leaves to the link with their place and the number to add. Linear in the items.
 
-## `lib/back/gen/asm.ridgun` (82 lines)
+## `lib/back/gen/asm.ridgun` (81 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|

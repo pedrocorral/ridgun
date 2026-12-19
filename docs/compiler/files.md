@@ -93,7 +93,8 @@ Where the file an import names is (04 stage 3a; FR-COMP-028, FR-COMP-029, ADR-00
 | `after first word` | 553 | The text after its first word. |  |
 | `first space at` | 556 | The position of the first space, the length if none. |  |
 | `min int` | 562 | The smaller of two integers. |  |
-| `bundle v1 files` | 572 | The files of a bundle of form 1: each pasted text between its markers becomes the file of its path; `@__rg_at__ n` gives the file back its line numbers. | The only reader of the old markers. |
+| `bundle v1 files` | 576 | A bundle of `-- RIDGUNLIB1`: each file read back as it was written, its imports as lines of its text and the file each names in `held_at`, as form 2 holds them (ADR-0036 point 2, E414). | The only reader of the old markers. |
+| `v1 marked` | 612 | An import marker: its link, and the file it names for the written line after it. |  |
 | `v1 lines` | 575 | Reads the lines of a bundle of form 1. |  |
 | `v1 line` | 580 | One line of a bundle of form 1: a marker changes the open files, any other line is a line of the open file. |  |
 | `v1 root` | 590 | Opens the first file of a bundle of form 1. |  |
@@ -101,8 +102,9 @@ Where the file an import names is (04 stage 3a; FR-COMP-028, FR-COMP-029, ADR-00
 | `v1 held path` | 599 | The path of a held file under the bundle's folder. |  |
 | `v1 alias edge` | 603 | An edge for an alias marker. |  |
 | `v1 edge` | 606 | Adds an edge to the open file. |  |
-| `v1 add line` | 610 | Adds a line to the open file. |  |
-| `v1 at` | 616 | Truncates or pads the lines of the open file to `n - 1`. |  |
+| `v1 add line` | 619 | A line of the file; the one after an import marker that writes the import is that import: a line of the text, the file it names put in `held_at`, the marker's link gone. |  |
+| `v1 at` | 628 | Truncates or pads the lines of the open file to `n - 1`. |  |
+| `lines kept` | 632 | The lines aligned to `@__rg_at__`, the import read back kept as the line before. |  |
 | `lines to count` | 620 | The lines, cut or padded with empty lines to a count. |  |
 | `drop first` | 626 | The list without its first n items. |  |
 | `v1 exit` | 630 | Closes the open file. |  |

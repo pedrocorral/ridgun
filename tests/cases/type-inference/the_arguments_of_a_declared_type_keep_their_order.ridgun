@@ -2,7 +2,7 @@
 -- aspect: errors, neighbours
 -- case: the arguments of a type with two parameters keep the order of its declaration: a `Pair String Int` where a `Pair Int String` is expected stops the build
 -- source: ADR-0029 point 2 (TASK-0116 step 4); the parameters in their order are kept by `TypeDef`
--- expect-build-error: main.ridgun:13:32: a written type: two types that must be one: Int and String
+-- expect-build-error: main.ridgun:13:32 in function 'main': a written type: two types that must be one: Int and String
 
 type Pair A B = Two A B
 

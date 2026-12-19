@@ -2,7 +2,7 @@
 -- aspect: errors, neighbours
 -- case: a function that only a module not imported declares is said as being in a module this one does not import, not as unknown: the names some module declares are a set (`ctx ff single`); up to 1.1.68 a map to the module of each name or to `__multi__`, whose values nothing read
 -- source: ADR-0031; FINDINGS E37
--- expect-build-error: main.ridgun:24:26: no name of the scope reads from 'secret' here
+-- expect-build-error: main.ridgun:24:26: 'secret' is in a module this one does not import: import that module, or the module you import must offer it with 'export'
 
 module :: vault
 

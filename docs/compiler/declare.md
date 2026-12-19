@@ -29,13 +29,15 @@ Stage 3b of 04, the symbols (08 step 2c, TASK-0188, 1.1.68.65): one walk over th
 | `declared key` | 196 | The key of a declaration that a second one of its kind, module and template would meet: `f` for a function, `t` for a type, `m` for a module (by its name, the module has none yet). |  |
 | `decl keyed` | 199 | The symbol of a key, nothing when no declaration has it. |  |
 | `keep key` | 204 | The table with a key for the row `add decl` gives next. |  |
-| `start file` | 212 | A file starts in the module it is without a module line: the prelude for file 0, the root for the entry, file 1 (the order of `files`), else its stem (A45); its `module ::` lines move the walk to theirs. |  |
-| `file module of` | 215 | The module a file is without a module line, by its number in the graph: 0 the prelude (`prelude module`), 1 the root, else its stem (A45). |  |
+| `start file` | 213 | A file starts in the module it is without a module line; a file whose first declaration stands under a module line starts in that line's module, so its stem names no module (`lined start`, ADR-0030 point 2, E412). |  |
+| `file module of` | 219 | The module a file is without a module line, by its number in the graph: 0 the prelude (`prelude module`), 1 the root, else the module of its stem (`free stem`, A45), or of its first module line. |  |
+| `free stem` | 241 | The first module of a stem no file has taken: the k-th file of a stem is `ModStem n k`, keyed `m n__k` from the second on (A45, E412). |  |
+| `lined start` | 229 | The words of the module line before the first declaration of a file; none when a declaration comes first. |  |
 | `enter module` | 220 | A `module ::` line: the walk goes on in its module; a line that names no module by words is said. |  |
 | `start module` | 225 | The module a file starts in, at the start of the file. |  |
 | `module at` | 230 | The module of a line: its row when the walk met it before, else a new row. |  |
-| `module key` | 237 | The key of a module, by its name (the root has the empty name). |  |
-| `module words` | 244 | The words of a module: those written on its line, else its name (the stem of its file, A45); the root is `main`. |  |
+| `module key` | 263 | The key of a module, by its name (the root has the empty name). |  |
+| `module words` | 272 | The words of a module: those written on its line, else its name (the stem of its file, A45); the root is `main`. |  |
 | `slots of words` | 250 | Each word a `Word` slot. |  |
 | `signature` | 258 | A signature: a new row, or the row of its template in this module, which it joins (FR-COMP-005 point 3; whether the clauses may be joined is told where their patterns are read, stage 4). |; 1.1.68.150: a template of a sign and words declares nothing (ASSUMPTIONS A116) |
 | `written words` | 267 | The marks of a template and all its words, marks counted. | 1.1.68.150 |

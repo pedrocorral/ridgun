@@ -215,7 +215,7 @@ fn :: depth of (KeyMap Int [Int]) (KeyMap Int Bool) (KeyMap Int Int) Int => KeyM
       depth of wants path memo j =
         | key map has memo j => memo
         | otherwise =>
-          deps = key map get wants j []
+          deps = key map group wants j
           inner = deps fold (m i => deeper of wants (key map put path j True) m i) memo
           key map put inner j (deps fold (d i => higher d (depth after inner i)) 0)
 
@@ -797,7 +797,7 @@ fn :: goes with Goes MAtom LEnv => MBody
 -- The constructor of a type of that name.
 fn :: ctor named LEnv Type String => Maybe Sym
       ctor named env t w =  t ->
-        | TCon (Sym u) _ => ((key map get (cat_variants (le_catalog env)) u []) filter (c => decl named env c w)) ->
+        | TCon (Sym u) _ => ((key map group (cat_variants (le_catalog env)) u) filter (c => decl named env c w)) ->
           | (c:_) => Some (Sym c)
           | [] => Nothing
         | TFun _ _ => Nothing
@@ -1811,7 +1811,7 @@ fn :: gives fewer LEnv Sym Int => Bool
 fn :: declared sigs LEnv Sym => [Sig]
       declared sigs env s =  (key map find (signed_rows (le_signed env)) (sym number s)) ->
         | Some g => [sign_sig g]
-        | Nothing => key map get (signed_choices (le_signed env)) (sym number s) []
+        | Nothing => key map group (signed_choices (le_signed env)) (sym number s)
 
 -- The constructor of a record type and its fields in order (`record layouts`, 3d).
 fn :: record of type LEnv Sym => Maybe (Sym, [Sym])
@@ -2040,7 +2040,7 @@ fn :: member kind LEnv Sym => MemberKind
 -- The other members of the union of member m.
 fn :: members beside LEnv Sym => [Sym]
       members beside env m =  (key map find (signed_owners (le_signed env)) (sym number m)) ->
-        | Some u => ((key map get (cat_variants (le_catalog env)) u []) filter (c => c != sym number m and is member env (Sym c))) map (c => Sym c)
+        | Some u => ((key map group (cat_variants (le_catalog env)) u) filter (c => c != sym number m and is member env (Sym c))) map (c => Sym c)
         | Nothing => []
 
 -- The kind of the type member m holds; a type met again on the way is untold.
@@ -2056,7 +2056,7 @@ fn :: held kind LEnv [Int] Sym => MemberKind
 fn :: type kind LEnv [Int] Type => MemberKind
       type kind env seen t =  ((words_told (le_words env)) filter (tk => told type tk == t), t) ->
         | (((_, k):_), _) => k
-        | ([], TCon (Sym h) _) and not (list contains seen h) => ctors kind env ([h] :: seen) (list reverse (key map get (cat_variants (le_catalog env)) h []))
+        | ([], TCon (Sym h) _) and not (list contains seen h) => ctors kind env ([h] :: seen) (list reverse (key map group (cat_variants (le_catalog env)) h))
         | otherwise => KindUntold
 
 fn :: told type (Type, MemberKind) => Type

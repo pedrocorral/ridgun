@@ -440,14 +440,17 @@ fn :: prt science [Int] Int => String
 -- the new state and the reply; its mailbox; a channel of one place for its count, taken and put back
 -- whole, so each change of the count, and of the mailbox beside it, is one step under the lock of
 -- that channel; its state, in a channel of one place of its own, which a step takes and gives back,
--- so the state has one holder while the step runs and grows in place; its replies; whether it answers a send (a sink does not); its mailbox code (N > 0:
--- `mailbox N drop`, 0 - N: `mailbox N block`, 0: no bound); whether its step may wait (stage 6);
--- the state it was made with, which a stop puts in the place of the state it lets go.
-opaque type PraAgent M R S = pra_step: (S M => (S, R)), pra_mail: Channel, pra_count: Channel, pra_state: Channel, pra_replies: Channel, pra_answers: Bool, pra_cap: Int, pra_waits: Bool, pra_first: S
+-- so the state has one holder while the step runs and grows in place; its replies; whether it
+-- answers a send (a sink does not); its mailbox code (N > 0: `mailbox N drop`, 0 - N:
+-- `mailbox N block`, 0: no bound); whether its step may wait (stage 6); and for `mailbox N block`
+-- the channel of its free places, N at the start, one taken by each sender before its put and given
+-- back by the drain when it takes the message out.
+opaque type PraAgent M R S = pra_step: (S M => (S, R)), pra_mail: Channel, pra_count: Channel, pra_state: Channel, pra_replies: Channel, pra_answers: Bool, pra_cap: Int, pra_waits: Bool, pra_room: Maybe Channel
 
 -- The count of an agent: the messages that wait, whether a drain runs, the thread of the step in
 -- work (0 - 1 when none), whether the agent is alive, how many messages it dropped, and the channels
--- of those that wait for it to be quiet.
+-- of those that wait for it to be quiet. A thread that waits runs no other work (core/agents.ll), so
+-- the number of a thread names one stack while the step is in work.
 type PraCount = prc_queued: Int, prc_running: Bool, prc_thread: Int, prc_alive: Bool, prc_dropped: Int, prc_quiet: [Channel]
 
 -- A message in a mailbox: sent, or asked with the channel its reply goes to.
@@ -461,7 +464,23 @@ fn :: pra made (S M => (S, R)) S Bool Int Int => PraAgent M R S
         send (PraCount 0 False (0 - 1) True 0 []) through tally
         held = new channel
         send s through held
-        PraAgent f (new channel) tally held (new channel) answers cap (waits == 1) s
+        PraAgent f (new channel) tally held (new channel) answers cap (waits == 1) (pra room of cap)
+
+-- The free places of `mailbox N block`; no channel for another mailbox.
+fn :: pra room of Int => Maybe Channel
+      pra room of cap =
+        | cap < 0 => Some (pra filled (new channel) (0 - cap))
+        | otherwise => Nothing
+
+fn :: pra filled Channel Int => Channel
+      pra filled box n =
+        | n <= 0 => box
+        | otherwise => pra filled (pra token box) (n - 1)
+
+fn :: pra token Channel => Channel
+      pra token box =
+        send () through box
+        box
 
 fn :: pra of step (M => R) Int => PraAgent M R ()
       pra of step f waits =  pra made (s m => (s, f m)) () True 0 waits
@@ -479,7 +498,9 @@ fn :: pra sink of state (S M => S) S Int Int Int => PraAgent M () S
 fn :: pra send M (PraAgent M R S) => ()
       pra send m a =  pra given a (PraSent m)
 
--- The reply to a message, once the steps of the messages before and its own have run.
+-- The reply to a message, once the steps of the messages before and its own have run; a message
+-- the agent drops (stopped, or its `mailbox N drop` full) closes the box, and the program stops with
+-- the reason.
 fn :: pra ask to M (PraAgent M R S) => R
       pra ask to m a =
         box = new channel
@@ -489,19 +510,55 @@ fn :: pra ask to M (PraAgent M R S) => R
 fn :: pra ask (PraAgent M R S) M => R
       pra ask a m =  pra ask to m a
 
--- A message given to an agent: counted as dropped when the agent is stopped or its `mailbox N drop`
--- is full; else into the mailbox, and a drain starts when none runs.
+-- A message given to an agent: for `mailbox N block`, a free place first, the sender waiting for
+-- one; then counted as dropped when the agent is stopped or its `mailbox N drop` is full, else into
+-- the mailbox, and a drain starts when none runs.
 fn :: pra given (PraAgent M R S) (PraItem M) => ()
-      pra given a item =  pra taken a item (receive from (pra_count a))
+      pra given a item =  pra placed a item (pra_room a)
+
+fn :: pra placed (PraAgent M R S) (PraItem M) (Maybe Channel) => ()
+      pra placed a item (Some room) =  pra roomed a item room (try receive from room)
+      pra placed a item Nothing =  pra taken a item (receive from (pra_count a))
+
+-- No free place: the sender waits for the drain to give one back. The step of the agent itself
+-- would wait for its own drain, so the program stops.
+fn :: pra roomed (PraAgent M R S) (PraItem M) Channel (Maybe ()) => ()
+      pra roomed a item _ (Some _) =  pra taken a item (receive from (pra_count a))
+      pra roomed a item room Nothing =
+        | pra in step a => pra fault "a step sent to its own agent, whose mailbox N block is full: it would wait for itself"
+        | otherwise => pra waited a item (receive from room)
+
+fn :: pra waited (PraAgent M R S) (PraItem M) () => ()
+      pra waited a item _ =  pra taken a item (receive from (pra_count a))
 
 fn :: pra taken (PraAgent M R S) (PraItem M) PraCount => ()
       pra taken a item c =
-        | (not (prc_alive c)) or (pra full a c) => send (c with prc_dropped = (prc_dropped c) + 1) through (pra_count a)
+        | not (prc_alive c) => pra refused a item c "an ask to an agent that was stopped (stop): no reply will come"
+        | pra full a c => pra refused a item c "an ask to an agent whose mailbox N drop is full: the message was dropped"
         | prc_running c => pra queued a item c
         | otherwise => pra started a item c
 
 fn :: pra full (PraAgent M R S) PraCount => Bool
       pra full a c =  ((pra_cap a) > 0) and ((prc_queued c) >= (pra_cap a))
+
+-- A message dropped: counted, its place given back, and an ask told why through its box.
+fn :: pra refused (PraAgent M R S) (PraItem M) PraCount String => ()
+      pra refused a item c why =
+        send (c with prc_dropped = (prc_dropped c) + 1) through (pra_count a)
+        pra unroomed a
+        pra unasked item why
+
+fn :: pra unasked (PraItem M) String => ()
+      pra unasked (PraAsked _ box) why =  pra close box why
+      pra unasked (PraSent _) _ =  ()
+
+-- A place of `mailbox N block` given back.
+fn :: pra unroomed (PraAgent M R S) => ()
+      pra unroomed a =  pra freed (pra_room a)
+
+fn :: pra freed (Maybe Channel) => ()
+      pra freed (Some room) =  send () through room
+      pra freed Nothing =  ()
 
 fn :: pra queued (PraAgent M R S) (PraItem M) PraCount => ()
       pra queued a item c =
@@ -515,34 +572,54 @@ fn :: pra started (PraAgent M R S) (PraItem M) PraCount => ()
         pra run a (pra asked item)
 
 -- Where a drain runs (06): a step that may not wait runs here when the sender waits for its reply
--- anyway (`ask`); any other drain is offered to another thread, so a send returns at once, to an
--- agent and to a sink (FR-COMP-009 points 6 and 7).
+-- anyway (`ask`), and this drain ends at that message, the first of the mailbox, and offers the rest;
+-- any other drain is offered to another thread, so a send returns at once, to an agent and to a
+-- sink (FR-COMP-009 points 6 and 7).
 fn :: pra run (PraAgent M R S) Bool => ()
       pra run a asked =
-        | asked and (not (pra_waits a)) => pra drain a
+        | asked and (not (pra_waits a)) => pra next a False (receive from (pra_count a))
         | otherwise => offer (=> pra drain a)
 
 -- The drain: with the count taken, the oldest message and the state come out of their channels and
 -- the count goes back, so a stop meanwhile finds the mailbox as the count says and the state taken;
 -- the step runs on the state, of one holder, the new state goes back into its channel and the reply
--- to who asked; until no message waits.
+-- to who asked; a free drain goes on until no message waits, the drain of an asker ends after one.
 fn :: pra drain (PraAgent M R S) => ()
-      pra drain a =  pra next a (receive from (pra_count a))
+      pra drain a =  pra next a True (receive from (pra_count a))
 
-fn :: pra next (PraAgent M R S) PraCount => ()
-      pra next a c =
+fn :: pra next (PraAgent M R S) Bool PraCount => ()
+      pra next a free c =
         | (prc_queued c) == 0 => pra quiet a c
-        | otherwise => pra one a c (receive from (pra_mail a))
+        | otherwise => pra one a free c (receive from (pra_mail a))
 
-fn :: pra one (PraAgent M R S) PraCount (PraItem M) => ()
-      pra one a c item =  pra stepping a c item (receive from (pra_state a))
+fn :: pra one (PraAgent M R S) Bool PraCount (PraItem M) => ()
+      pra one a free c item =
+        pra unroomed a
+        pra stepping a free c item (receive from (pra_state a))
 
-fn :: pra stepping (PraAgent M R S) PraCount (PraItem M) S => ()
-      pra stepping a c item now =
+fn :: pra stepping (PraAgent M R S) Bool PraCount (PraItem M) S => ()
+      pra stepping a free c item now =
         send (c with prc_queued = (prc_queued c) - 1, prc_thread = thread here) through (pra_count a)
         step = pra_step a
         pra stepped a item (step now (pra message item))
-        pra drain a
+        pra went on a free
+
+-- After a message: a free drain takes the next; the drain of an asker gives the rest to another
+-- thread, or ends when none waits.
+fn :: pra went on (PraAgent M R S) Bool => ()
+      pra went on a free =
+        | free => pra drain a
+        | otherwise => pra handed a (receive from (pra_count a))
+
+fn :: pra handed (PraAgent M R S) PraCount => ()
+      pra handed a c =
+        | (prc_queued c) == 0 => pra quiet a c
+        | otherwise => pra offered a c
+
+fn :: pra offered (PraAgent M R S) PraCount => ()
+      pra offered a c =
+        send (c with prc_thread = 0 - 1) through (pra_count a)
+        offer (=> pra drain a)
 
 fn :: pra stepped (PraAgent M R S) (PraItem M) (S, R) => ()
       pra stepped a item (ns, r) =
@@ -603,9 +680,20 @@ fn :: pra awaited (PraAgent M R S) PraCount Channel => ()
         send (c with prc_quiet = [w] :: (prc_quiet c)) through (pra_count a)
         receive from w
 
--- The state once every message sent has been handled.
+-- Whether the step of the agent is in work on this thread.
+fn :: pra in step (PraAgent M R S) => Bool
+      pra in step a =  (prc_thread (pra counted a)) == thread here
+
+-- The state once every message sent has been handled. In a step of the agent its state is held by
+-- that step, and the program stops; after a stop the state channel is closed, and a read stops the
+-- program with the text of the stop.
 fn :: pra state (PraAgent M R S) => S
       pra state a =
+        | pra in step a => pra fault "agent state of an agent read in its own step: the step holds the state"
+        | otherwise => pra quiet state a
+
+fn :: pra quiet state (PraAgent M R S) => S
+      pra quiet state a =
         pra settle a
         pra copied a (receive from (pra_state a))
 
@@ -635,8 +723,9 @@ fn :: pra receive (PraAgent M R S) => R
 fn :: pra try receive (PraAgent M R S) => Maybe R
       pra try receive a =  try receive from (pra_replies a)
 
--- A stop: the agent takes no message more, and its state and the messages that wait are let go at
--- once (FR-COMP-009 point 4).
+-- A stop: the agent takes no message more, its queues are closed, and its state and the messages
+-- that wait are let go at once (FR-COMP-009 point 4); an ask that waits is told through its box, a
+-- sender that waits for a place of `mailbox N block` gets one and finds the agent stopped.
 fn :: pra stop (PraAgent M R S) => ()
       pra stop a =  pra stopped a (receive from (pra_count a))
 
@@ -644,18 +733,22 @@ fn :: pra stopped (PraAgent M R S) PraCount => ()
       pra stopped a c =
         pra emptied a (prc_queued c)
         pra unstated a (try receive from (pra_state a))
+        pra close (pra_replies a) "receive from an agent that was stopped (stop): no reply will come"
         send (c with prc_alive = False, prc_queued = 0) through (pra_count a)
 
--- The state let go, or none when a step holds it (that step lets its new state go), and the first
--- state in its place.
+-- The state let go, or none when a step holds it (that step lets its new state go); the channel of
+-- the state closed, so `agent state` after the stop stops the program with the text of the stop.
 fn :: pra unstated (PraAgent M R S) (Maybe S) => ()
-      pra unstated a _ =  send (pra_first a) through (pra_state a)
+      pra unstated a _ =  pra close (pra_state a) "agent state of an agent that was stopped (stop): its state was let go"
 
 fn :: pra emptied (PraAgent M R S) Int => ()
       pra emptied a n =
         | n <= 0 => ()
-        | otherwise => pra emptied a (pra less n (receive from (pra_mail a)))
+        | otherwise => pra emptied a (pra less a n (receive from (pra_mail a)))
 
-fn :: pra less Int (PraItem M) => Int
-      pra less n _ =  n - 1
+fn :: pra less (PraAgent M R S) Int (PraItem M) => Int
+      pra less a n item =
+        pra unroomed a
+        pra unasked item "an agent was stopped (stop) while an ask waited for its reply"
+        n - 1
 '

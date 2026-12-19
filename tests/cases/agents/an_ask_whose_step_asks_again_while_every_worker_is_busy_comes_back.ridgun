@@ -1,0 +1,44 @@
+-- @tests TS-COMP-009
+-- aspect: result, speed, context
+-- needs-threads
+-- case: eight sinks hold eight workers for 300 ms; meanwhile B, a sink, asks A, and the step of A asks C. Work offered while eight workers run waits for one of them, a worker asleep in a wait lets its run go, and a thread that waits runs nothing but what it waits for: the asks come back once a worker is free, and no thread waits for itself
+-- source: FR-COMP-009 points 2, 6 and 7
+-- expect-output:
+--   12
+-- max-ms: 2000
+
+fn :: hold Int => ()
+      hold n =  sys sleep ms n
+
+fn :: lift Int => Int
+      lift n =  n + 2
+
+fn :: relay (Agent Int Int ()) Int => Int
+      relay c n =  ask n to c
+
+fn :: asking (Agent Int Int ()) Int => ()
+      asking a n =  echo (ask n to a)
+
+fn :: main => ()
+      main =
+        s1 = agent sink hold
+        s2 = agent sink hold
+        s3 = agent sink hold
+        s4 = agent sink hold
+        s5 = agent sink hold
+        s6 = agent sink hold
+        s7 = agent sink hold
+        s8 = agent sink hold
+        send 300 to s1
+        send 300 to s2
+        send 300 to s3
+        send 300 to s4
+        send 300 to s5
+        send 300 to s6
+        send 300 to s7
+        send 300 to s8
+        c = agent lift
+        a = agent (relay c)
+        b = agent sink (asking a)
+        send 10 to b
+        agent flush b

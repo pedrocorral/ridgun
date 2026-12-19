@@ -45,6 +45,31 @@ fn :: newline starts [Int] Int Int (KeyMap Int Int) => KeyMap Int Int
 fn :: line and column (KeyMap Int Int) Int => Int Int
       line and column starts at =  line from (key map at most starts at) at
 
+-- The bytes of a text that continue a character of UTF-8 (128 to 191), each with the number of such
+-- bytes up to it and itself: a text of one byte for each character has none. Made once for a file,
+-- with its line starts, so a column is two searches of the map and never a walk of the text.
+fn :: follow bytes String => KeyMap Int Int
+      follow bytes text =  following (tensor to list (tensor from str text)) 0 0 MapEmpty
+
+fn :: following [Int] Int Int (KeyMap Int Int) => KeyMap Int Int
+      following [] _ _ acc =  acc
+      following (b:bs) i n acc =
+        | b >= 128 and b < 192 => following bs (i + 1) (n + 1) (key map put acc i (n + 1))
+        | otherwise => following bs (i + 1) n acc
+
+-- The bytes that continue a character before a byte.
+fn :: follows before (KeyMap Int Int) Int => Int
+      follows before follows at =  (key map at most follows (at - 1)) ->
+        | Some (_, n) => n
+        | Nothing => 0
+
+-- The line of a byte of the text, and its column as a reader counts it: the characters of its line
+-- before it, plus one. A byte that continues a character of UTF-8 (128 to 191) starts none.
+fn :: line and character (KeyMap Int Int) (KeyMap Int Int) Int => Int Int
+      line and character starts follows at =  (key map at most starts at) ->
+        | Some (start, k) => (k, at - start - (follows before follows at) + (follows before follows start) + 1)
+        | Nothing => (1, at + 1)
+
 -- The line that starts at or before the byte. A table of `line starts` always holds byte 0, so no
 -- start is found only for a byte before the text, counted as line 1 is.
 fn :: line from (Maybe (Int, Int)) Int => Int Int

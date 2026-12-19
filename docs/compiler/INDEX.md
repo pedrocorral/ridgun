@@ -38,7 +38,7 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `x86.md` | `src/main/ridgun/lib/back/gen/x86.ridgun` | 42 | Stage 10 by the encoder: the instructions of x86-64, its `TargetCode`, the object of a program, the printer of stage 10e |
 | `asm.md` | `src/main/ridgun/lib/back/gen/asm.ridgun` | 7 | What every encoder shares: labels placed in one walk, references left to the link |
 | `wasm32.md` | `src/main/ridgun/lib/back/gen/wasm32.ridgun` | 28 | Stage 10 for wasm32: each function of L one function code, structured control kept |
-| `object.md` | `src/main/ridgun/lib/back/out/object.ridgun` | 37 | Stage 11: the objects the link takes, and the reader of the ELF object of the runtime |
+| `object.md` | `src/main/ridgun/lib/back/gen/object.ridgun`, `src/main/ridgun/lib/back/out/relocatable.ridgun` | 57 | Stage 10 gives the object its model holds (sections, symbols, relocations); stage 11 reads the ELF object of the runtime into it |
 | `link.md` | `src/main/ridgun/lib/back/out/link.ridgun` | 33 | Stage 11: objects into one image, every name given its address, every address written |
 | `elf.md` | `src/main/ridgun/lib/back/out/elf.ridgun` | 2 | Stage 11: the ELF64 executable of an image |
 | `wasm.md` | `src/main/ridgun/lib/back/out/wasm.ridgun` | 83 | Stage 11 for wasm32: the program put into the module of the runtime |

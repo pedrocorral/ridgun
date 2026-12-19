@@ -677,12 +677,33 @@ fn :: run case on backends String [String] String String String String [CaseResu
         -- `-- needs-host-system`: the output names the system of the machine (`sys os`, `sys arch`).
         -- `sys os` and `sys arch` answer the target (ADR-0032 rule 4): `Wasi` and `Wasm32` on
         -- wasm32, checked by tests/runtime/run-cli.sh, so the case is not run there.
+        -- `-- targets: …`: the case runs only on the targets it names (`named target`).
         | t == "wasm32" and (not wasm case (read file (repo + "/tests/cases/" + c))) =>
+          run case on backends c ts repo ridgunc libs_dir work_root acc
+        | not (named target (read file (repo + "/tests/cases/" + c)) t) =>
           run case on backends c ts repo ridgunc libs_dir work_root acc
         | otherwise =>
           res = execute single case repo ridgunc libs_dir work_root t c
           print case result res
           run case on backends c ts repo ridgunc libs_dir work_root (acc :: [res])
+
+-- `-- targets: …` in the header of a case: it runs only on the targets it names (`llvm` for the
+-- build by LLVM, `x86_64-elf`, `wasm32`). A promise of time one target cannot keep at the size a case
+-- measures is made on the others, and a twin at a smaller size keeps it on that one. A case with no
+-- such line runs on every target.
+fn :: named target String String => Bool
+      named target text t =  named in lines (split lines text) (target word t)
+
+fn :: named in lines [String] String => Bool
+      named in lines [] _ = True
+      named in lines (line:rest) word =
+        | str starts with line "-- targets:" => str contains (line + " ") (" " + word + " ")
+        | not (str starts with line "--") => True
+        | otherwise => named in lines rest word
+
+fn :: target word String => String
+      target word "" = "llvm"
+      target word t = t
 
 fn :: wasm case String => Bool
       wasm case text =  not ((str contains text "-- needs-threads") or (str contains text "-- needs-processes") or (str contains text "-- needs-network") or (str contains text "-- needs-host-system"))

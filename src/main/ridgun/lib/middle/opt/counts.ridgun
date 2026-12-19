@@ -264,13 +264,17 @@ fn :: loop positions MLoop => [(MAtom, Position)]
         renewed = (loop renewed lp) map (v => Var v)
         ((loop atoms lp) filter (a => not (list contains renewed a))) map (a => (a, OnlyRead)) :: (renewed map (a => (a, Kept)))
 
--- The variables whose blocks the outputs of a loop renew and the build knows have one holder.
+-- The variables whose blocks the outputs of a loop renew: all of them, or those the build knows
+-- have one holder.
 fn :: loop renewed MLoop => [MPlace]
-      loop renewed lp =  (loop_outs lp) fold (acc o => acc :: (renewed place o)) []
+      loop renewed lp =  (loop_outs lp) fold (acc o => acc :: (renewed place (h => True) o)) []
 
-fn :: renewed place LoopOut => [MPlace]
-      renewed place (LoopOut o _ _) =  o ->
-        | Renew _ (Var v) => [v]
+fn :: sole renewed MLoop => [MPlace]
+      sole renewed lp =  (loop_outs lp) fold (acc o => acc :: (renewed place (h => h == Sole) o)) []
+
+fn :: renewed place (Holders => Bool) LoopOut => [MPlace]
+      renewed place counted (LoopOut o _ _) =  o ->
+        | Renew h (Var v) and counted h => [v]
         | Renew _ _ => []
         | Fresh _ => []
         | Into _ _ _ => []
@@ -335,7 +339,7 @@ fn :: modes of MProgram => Modes
         firsts = st_firsts ((int range 0 (mp_count p) []) fold (acc k => started p acc k) (Started MapEmpty 0))
         byvalue = (fns of p) fold (acc f => (valued names (mfn_body f)) fold (s m => name key added s m) acc) ((mp_roots p) fold (s m => name key added s m) MapEmpty)
         flowed = (int range 0 (mp_count p) []) fold (acc k => mode flow p firsts byvalue acc k) (ModeFlow [] MapEmpty)
-        ownedset = (closure from (flow_seeds flowed) (x => x) (number before) (i x => x) (x => key map get (flow_edges flowed) x [])) fold (acc x => key map put acc x True) MapEmpty
+        ownedset = (closure from (flow_seeds flowed) (x => x) (number before) (i x => x) (x => key map group (flow_edges flowed) x)) fold (acc x => key map put acc x True) MapEmpty
         Modes ((int range 0 (mp_count p) []) fold (acc k => key map put acc k (modes at p firsts ownedset k)) MapEmpty)
 
 fn :: started MProgram Started Int => Started
@@ -368,7 +372,7 @@ fn :: name key added (KeyMap Int [MName]) MName => KeyMap Int [MName]
       name key added s m =  key map grouped s (mname key m) m
 
 fn :: name key has (KeyMap Int [MName]) MName => Bool
-      name key has s m =  list contains (key map get s (mname key m) []) m
+      name key has s m =  list contains (key map group s (mname key m)) m
 
 fn :: mode flow MProgram (KeyMap Int Int) (KeyMap Int [MName]) ModeFlow Int => ModeFlow
       mode flow p firsts byvalue acc k =  (fn at p k) ->
@@ -383,12 +387,12 @@ fn :: mode flow MProgram (KeyMap Int Int) (KeyMap Int [MName]) ModeFlow Int => M
 
 fn :: site flow MProgram (KeyMap Int Int) VarFacts Int ModeFlow MBody => ModeFlow
       site flow p firsts vf base fl b =  b ->
-        | Let _ _ r _ => (rhs positions r) fold (acc ap => given flow p firsts vf base acc ap) fl
+        | Let _ _ r _ => (rhs positions r) fold (acc ap => part flow vf base (given flow p firsts vf base acc ap) ap) fl
         | TailCall (Declared _) _ => (end positions b) fold (acc ap => last flow p firsts vf base acc ap) fl
         | TailCall (Entry _) _ => fl
-        | TailCall (Through _) _ => (end positions b) fold (acc ap => given flow p firsts vf base acc ap) fl
-        | Ret _ => (end positions b) fold (acc ap => given flow p firsts vf base acc ap) fl
-        | Jump _ _ => (end positions b) fold (acc ap => given flow p firsts vf base acc ap) fl
+        | TailCall (Through _) _ => (end positions b) fold (acc ap => part flow vf base (given flow p firsts vf base acc ap) ap) fl
+        | Ret _ => (end positions b) fold (acc ap => part flow vf base (given flow p firsts vf base acc ap) ap) fl
+        | Jump _ _ => (end positions b) fold (acc ap => part flow vf base (given flow p firsts vf base acc ap) ap) fl
         | Join _ _ _ _ => fl
         | Switch _ _ _ => fl
         | Stop _ => fl
@@ -403,6 +407,20 @@ fn :: given flow MProgram (KeyMap Int Int) VarFacts Int ModeFlow (MAtom, Positio
           | Some n => edge added fl n (base + i)
           | Nothing => fl
         | otherwise => fl
+
+-- A counted part of a parameter that the body keeps (a value made of it, a function value, a join,
+-- the result) seeds the parameter (FR-COMP-047 point 7: a parameter the callee keeps a part of is
+-- not borrowed). Owned, the parameter gives its parts up (`Unpack`, 16 R4) and the part moves with
+-- its one holder, so a list in a field of a value rebuilt from it still has one holder when it grows
+-- (FR-COMP-047 points 2 and 3); lent, the part would get one more holder and the next change of it
+-- would copy it. A keeping place is the same before and after the holders are placed (a tail call
+-- through a value becomes a call and a return, both keep), so the verifier, which reads the modes
+-- again from the program stage 8 gives, finds the same modes.
+fn :: part flow VarFacts Int ModeFlow (MAtom, Position) => ModeFlow
+      part flow vf base fl (Var q, Kept) =  (direct param vf (Var q), is counted vf q, found at place (vf_params vf) (root place vf q)) ->
+        | (Nothing, True, Some i) => fl with flow_seeds = [base + i] :: (flow_seeds fl)
+        | otherwise => fl
+      part flow _ _ fl _ =  fl
 
 -- A call in the last place: its callee's parameter is owned when it is given a value the caller
 -- owns (R2), so an edge from the caller's parameter it is read from; and, given the parameter
@@ -437,7 +455,7 @@ fn :: edge added ModeFlow Int Int => ModeFlow
 -- value: it keeps everything.
 fn :: param owned MProgram Modes MName Int => Bool
       param owned p (Modes ms) m j =  (number of p m) ->
-        | Some k => mode at (key map get ms k []) j
+        | Some k => mode at (key map group ms k) j
         | Nothing => True
 
 -- The one reading of a mode: place j of the modes of a function (`modes of` gives every function of
@@ -481,7 +499,7 @@ fn :: mode of place (MAtom, Position) => [(MName, Int)]
 
 fn :: fn modes MProgram Modes MName => [Bool]
       fn modes p (Modes ms) m =  (number of p m) ->
-        | Some k => key map get ms k []
+        | Some k => key map group ms k
         | Nothing => []
 
 -- ── Where a value gets a holder and where it loses one (06 own steps 3 and 4) ──
@@ -496,7 +514,7 @@ type CountEnv = ce_program: MProgram, ce_modes: Modes, ce_facts: VarFacts, ce_ow
 fn :: counted function MProgram Modes MFn => MFn
       counted function p ms f =
         owned = fn modes p ms (mfn_name f)
-        opened = parts given (CountEnv p ms (var facts f) owned MapEmpty (mfn_result f)) places none (mfn_body f)
+        opened = parts given (CountEnv p ms (var facts f) owned MapEmpty (mfn_result f)) MapEmpty (mfn_body f)
         env = CountEnv p ms (var facts (MFn (mfn_name f) (mfn_params f) (mfn_result f) opened)) owned MapEmpty (mfn_result f)
         code, alive = counted body env opened
         dead = ((mfn_params f) map (pt => place of held pt)) filter (q => holder kind env q == Owning and not (places has alive q))
@@ -613,7 +631,7 @@ fn :: counted join CountEnv Label [(MPlace, MType)] MBody MBody => MBody Places
         (Join l ps (decs before dead inside) after, alive)
 
 fn :: joined live CountEnv Label => Places
-      joined live env l =  ((key map get (ce_joins env) (label key l) []) filter (ls => join label of ls == l)) ->
+      joined live env l =  ((key map group (ce_joins env) (label key l)) filter (ls => join label of ls == l)) ->
         | ((_, s):_) => s
         | [] => (places none)
 
@@ -997,7 +1015,7 @@ fn :: read placed (KeyMap Int [(MPlace, RunLet)]) RunLet => KeyMap Int [(MPlace,
 
 -- The reads of parts of the value bound at q, in their order, each with the reads of its own parts.
 fn :: reads of (KeyMap Int [(MPlace, RunLet)]) MPlace => [RunLet]
-      reads of sources q =  flat (((key map get sources (mplace key q) []) filter (vl => place of pair vl == q)) map (vl => [run let of vl] :: (reads of sources (rl_place (run let of vl)))))
+      reads of sources q =  flat (((key map group sources (mplace key q)) filter (vl => place of pair vl == q)) map (vl => [run let of vl] :: (reads of sources (rl_place (run let of vl)))))
 
 fn :: run let of (MPlace, RunLet) => RunLet
       run let of (_, l) =  l
@@ -1028,8 +1046,9 @@ fn :: own function MProgram Modes (Sym => Int) MFn => MFn
 -- goes to that read with no part read keeping it, so the place that takes it may change it in
 -- place. Not given up: a value read after the run, one whose holding value is read after the run. A list in a field of a value
 -- of one holder then has one holder when it grows. One walk finds the last reads, one walk writes
--- the run. `outside`: what the code after the body reads (the code of the joins it jumps to). The
--- places given up take the same names on every path, since the facts of a place hold on every path.
+-- the run. What the code after the run reads is what its end reads and what the joins it jumps to
+-- read (`places reached`): a join it never jumps to reads nothing after it. The places given up
+-- take the same names on every path, since the facts of a place hold on every path.
 type Giving = gv_lets: [RunLet], gv_names: KeyMap Int [(MPlace, MPlace)]
 
 -- A read of a part in the run: its place, the number of the part, whether it holds a count, and the
@@ -1039,27 +1058,50 @@ type PartRead = prd_place: MPlace, prd_part: Int, prd_counted: Bool, prd_let: Ru
 -- The last read of a place in the run: its statement, and whether that read gives the value away.
 type LastRead = lr_at: Int, lr_gives: Bool
 
-fn :: parts given CountEnv Places MBody => MBody
-      parts given env outside b =
+fn :: parts given CountEnv (KeyMap Int Places) MBody => MBody
+      parts given env joins b =
         lets, ending = let run b []
-        tail = given kids env outside ending
+        tail = given kids env joins ending
         table = read table (ce_facts env) lets
         owners = lets fold (acc l => holders noted env table acc l) MapEmpty
         lasts = (with places lets) fold (acc il => last noted env acc il) MapEmpty
-        after = places joined outside (places read ending)
+        after = places reached joins ending
         points = (key map pairs table) fold (acc kb => bucket points env owners lasts after acc kb) MapEmpty
         done = (with places lets) fold (acc il => given let table points acc il) (Giving [] MapEmpty)
         (gv_lets done) fold (acc l => Let (rl_place l) (rl_type l) (rl_rhs l) acc) (named body (gv_names done) tail)
 
-fn :: given kids CountEnv Places MBody => MBody
-      given kids env outside b =  b ->
-        | Join l ps code rest => Join l ps (parts given env outside code) (parts given env (places joined outside (places read code)) rest)
-        | Switch _ _ _ => m map kids b (x => parts given env outside x)
-        | Let _ _ _ _ => m map kids b (x => parts given env outside x)
+fn :: given kids CountEnv (KeyMap Int Places) MBody => MBody
+      given kids env joins b =  b ->
+        | Join l ps code rest => Join l ps (parts given env joins code) (parts given env (key map put joins (label key l) (places reached joins code)) rest)
+        | Switch _ _ _ => m map kids b (x => parts given env joins x)
+        | Let _ _ _ _ => m map kids b (x => parts given env joins x)
         | Jump _ _ => b
         | Ret _ => b
         | TailCall _ _ => b
         | Stop _ => b
+
+-- What the code after a point reads: the places its statements read, in it and in the bodies inside
+-- it, and those of each join outside it that it jumps to (`joins`: what the code of each join reads
+-- and reaches, by its label). A join inside it is read with it.
+fn :: places reached (KeyMap Int Places) MBody => Places
+      places reached joins b =  (m sites b (x => label jumped x)) fold (acc l => places joined acc (join reads joins l)) (places read b)
+
+fn :: label jumped MBody => [Label]
+      label jumped b =  b ->
+        | Jump l _ => [l]
+        | Let _ _ _ _ => []
+        | Join _ _ _ _ => []
+        | Switch _ _ _ => []
+        | Ret _ => []
+        | TailCall _ _ => []
+        | Stop _ => []
+
+-- What a join outside reads and reaches; a label of a join inside the code read has no entry, its
+-- code being read with that code.
+fn :: join reads (KeyMap Int Places) Label => Places
+      join reads joins l =  (key map find joins (label key l)) ->
+        | Some s => s
+        | Nothing => places none
 
 fn :: named body (KeyMap Int [(MPlace, MPlace)]) MBody => MBody
       named body names b =  names ->
@@ -1073,7 +1115,7 @@ fn :: holders noted CountEnv (KeyMap Int [(MPlace, [PartRead])]) (KeyMap Int [(M
 
 fn :: holder noted CountEnv (KeyMap Int [(MPlace, [PartRead])]) (KeyMap Int [(MPlace, [MPlace])]) MPlace (MAtom, Position) => KeyMap Int [(MPlace, [MPlace])]
       holder noted env table acc q (a, pos) =  a ->
-        | Var x and keeps value env pos and not (consumes env pos) and list len (reads at table x) > 0 => key map put acc (mplace key x) (listed put (key map get acc (mplace key x) []) x q)
+        | Var x and keeps value env pos and not (consumes env pos) and list len (reads at table x) > 0 => key map put acc (mplace key x) (listed put (key map group acc (mplace key x)) x q)
         | Var _ => acc
         | Num _ => acc
         | Fraction _ => acc
@@ -1099,7 +1141,7 @@ fn :: last put CountEnv (KeyMap Int [(MPlace, LastRead)]) Int (MAtom, Position) 
 
 -- A place given a value, in place of the one it had.
 fn :: place put (KeyMap Int [(MPlace, V)]) MPlace V => KeyMap Int [(MPlace, V)]
-      place put m q v =  key map put m (mplace key q) ([(q, v)] :: ((key map get m (mplace key q) []) filter (qv => place of pair qv != q)))
+      place put m q v =  key map put m (mplace key q) ([(q, v)] :: ((key map group m (mplace key q)) filter (qv => place of pair qv != q)))
 
 -- The statement after which each value of a bucket of the table gives its parts up, when it does,
 -- and the numbers of the parts it gives up there.
@@ -1153,7 +1195,7 @@ fn :: last of (KeyMap Int [(MPlace, LastRead)]) MPlace => [LastRead]
 fn :: given let (KeyMap Int [(MPlace, [PartRead])]) (KeyMap Int [(MPlace, [Int])]) Giving (Int, RunLet) => Giving
       given let table points g (i, l) =
         here = RunLet (rl_place l) (rl_type l) (rhs mapped (rl_rhs l) (a => atom named (gv_names g) a))
-        (key map get points i []) fold (acc xp => value given table acc xp) (Giving ([here] :: (gv_lets g)) (gv_names g))
+        (key map group points i) fold (acc xp => value given table acc xp) (Giving ([here] :: (gv_lets g)) (gv_names g))
 
 fn :: value given (KeyMap Int [(MPlace, [PartRead])]) Giving (MPlace, [Int]) => Giving
       value given table g (x, held) =
@@ -1197,7 +1239,7 @@ fn :: read table VarFacts [RunLet] => KeyMap Int [(MPlace, [PartRead])]
 
 fn :: read noted VarFacts (KeyMap Int [(MPlace, [PartRead])]) RunLet => KeyMap Int [(MPlace, [PartRead])]
       read noted vf acc l =  (origin of (rl_rhs l)) ->
-        | PartFrom (BlockPart x _ j) => key map put acc (mplace key x) (listed put (key map get acc (mplace key x) []) x (PartRead (rl_place l) j (is counted vf (rl_place l)) l))
+        | PartFrom (BlockPart x _ j) => key map put acc (mplace key x) (listed put (key map group acc (mplace key x)) x (PartRead (rl_place l) j (is counted vf (rl_place l)) l))
         | ReadFrom _ => acc
         | OfProgram => acc
         | NewValue => acc
@@ -1270,7 +1312,7 @@ fn :: held count (KeyMap Int [(MPlace, Int)]) MPlace => Int
 fn :: holders set (KeyMap Int [(MPlace, Int)]) MPlace Int => KeyMap Int [(MPlace, Int)]
       holders set counts q n =
         k = mplace key q
-        key map put counts k ([(q, n)] :: ((key map get counts k []) filter (qn => place of pair qn != q)))
+        key map put counts k ([(q, n)] :: ((key map group counts k) filter (qn => place of pair qn != q)))
 
 fn :: held walk CountEnv HeldState MBody => HeldState
       held walk env st b =  b ->
@@ -1314,7 +1356,7 @@ fn :: sole checked CountEnv HeldState MRhs => HeldState
         | TensorMap _ _ _ _ _ _ => st
         | Unlowered _ => st
         | TensorMade _ _ _ => st
-        | Loop lp => (loop renewed lp) fold (acc v => sole fault env acc v) st
+        | Loop lp => (sole renewed lp) fold (acc v => sole fault env acc v) st
         | AtWidth _ _ => st
         | Inc _ => st
         | Dec _ => st
@@ -1333,7 +1375,7 @@ fn :: upped by Places MRhs => Places
       upped by s _ =  s
 
 fn :: joined upped HeldState Label => Places
-      joined upped st l =  ((key map get (held_joined st) (label key l) []) filter (lp => upped label lp == l)) ->
+      joined upped st l =  ((key map group (held_joined st) (label key l)) filter (lp => upped label lp == l)) ->
         | ((_, s):_) => s
         | [] => places none
 
@@ -1420,11 +1462,11 @@ fn :: held jumped HeldState Label => HeldState
 fn :: upped joined HeldState Label => HeldState
       upped joined st l =
         k = label key l
-        row = key map get (held_joined st) k []
+        row = key map group (held_joined st) k
         st with held_joined = key map put (held_joined st) k ([(l, places joined (joined upped st l) (held_upped st))] :: (row filter (lp => upped label lp != l)))
 
 fn :: join state of HeldState Label => Maybe (KeyMap Int [(MPlace, Int)])
-      join state of st l =  ((key map get (held_joins st) (label key l) []) filter (lc => joined at lc == l)) ->
+      join state of st l =  ((key map group (held_joins st) (label key l)) filter (lc => joined at lc == l)) ->
         | ((_, counts):_) => Some counts
         | [] => Nothing
 

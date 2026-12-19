@@ -2,7 +2,7 @@
 -- aspect: errors, neighbours
 -- case: an agent given as a parameter of type `Agent Int Int` takes any agent of those messages and replies, whatever it keeps, and `agent state` of it stops the build: the type does not say what it keeps. Written `(Agent Int Int [Int])`, it says it (FINDINGS A179)
 -- source: FR-COMP-009 points 5 and 7; FINDINGS A179
--- expect-build-error: main.ridgun:11:24: the type of this is not determined: write it
+-- expect-build-error: main.ridgun:11:24 in function 'peek': the type of this is not determined: write it
 
 fn :: keep [Int] Int => [Int] Int
       keep held i =  (held :: [i], i)

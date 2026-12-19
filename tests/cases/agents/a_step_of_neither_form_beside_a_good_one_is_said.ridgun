@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: in a function with an agent whose step gives its new state, a second agent whose step keeps [Int] and gives Int gives neither form: the build says so for that step. The facts of the steps are `FactStepForm`, one for each step by the key of its expression (FINDINGS E37)
 -- source: FR-COMP-009 points 1-2; FINDINGS B31, E37
--- expect-build-error: main.ridgun:16:13: the step of this agent keeps [Int] and gives Int: a step gives the state, or the state and a reply
+-- expect-build-error: main.ridgun:16:13 in function 'main': the step of this agent keeps [Int] and gives Int: a step gives the state, or the state and a reply
 
 fn :: grow [Int] Int => [Int]
       grow xs n =  [n] :: xs

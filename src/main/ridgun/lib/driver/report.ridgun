@@ -16,7 +16,7 @@ import common.diag
 -- The table of the files read: the number of each, its path and where its lines start.
 fn :: source table [(String, String)] Int (KeyMap Int SourceText) => KeyMap Int SourceText
       source table [] _ m =  m
-      source table ((path, src):rest) n m =  source table rest (n + 1) (key map put m n (SourceText path (line starts src)))
+      source table ((path, src):rest) n m =  source table rest (n + 1) (key map put m n (SourceText path (line starts src) (follow bytes src)))
 
 -- The lines of the diagnostics, sorted by file and place.
 fn :: lines (KeyMap Int SourceText) [Diag] => [String]

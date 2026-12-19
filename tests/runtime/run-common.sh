@@ -39,7 +39,7 @@ if [ -x "$t" ]; then
   a=$(timeout 120 "$t" 40000 2>&1); b=$(timeout 120 "$t" 80000 2>&1)
   if [ "$a" = "40000 1 40000" ] && [ "$b" = "80000 1 80000" ]; then ok "40000 gives '$a', 80000 gives '$b'"; else bad "result: 40000 gave '$a', 80000 gave '$b'"; fi
   each() { exec $under "$t" "$1"; }
-  if grows "instructions each" 10000 500000000; then ok "keys and nodes, instructions: $grown"; else bad "speed of keys and nodes, in instructions: $grown"; fi
+  if grows "instructions each" 20000 500000000; then ok "keys and nodes, instructions: $grown"; else bad "speed of keys and nodes, in instructions: $grown"; fi
   if grows "peak_kb each" 40000 4096 4; then ok "keys and nodes, peak in KB: $grown"; else bad "memory of keys and nodes, in KB: $grown"; fi
 else
   bad "no build to measure"

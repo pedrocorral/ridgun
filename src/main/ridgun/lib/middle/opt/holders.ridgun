@@ -47,7 +47,7 @@ fn :: all fresh MProgram => KeyMap Int Bool
 fn :: all sole MProgram Modes => KeyMap Int [Bool]
       all sole p (Modes ms) =
         byvalue = (fns of p) fold (acc f => (valued names (mfn_body f)) fold (s m => name key added s m) acc) ((mp_roots p) fold (s m => name key added s m) MapEmpty)
-        (int range 0 (mp_count p) []) fold (acc k => key map put acc k (sole row p byvalue (key map get ms k []) k)) MapEmpty
+        (int range 0 (mp_count p) []) fold (acc k => key map put acc k (sole row p byvalue (key map group ms k) k)) MapEmpty
 
 fn :: sole row MProgram (KeyMap Int [MName]) [Bool] Int => [Bool]
       sole row p byvalue modesrow k =  (fn at p k) ->
@@ -59,12 +59,14 @@ fn :: fresh count (KeyMap Int Bool) [Int] => Int
       fresh count t part =  list len (part filter (k => key map get t k False))
 
 fn :: sole count SoleEnv [Int] => Int
-      sole count env part =  part fold (acc k => acc + (list len ((key map get (se_sole env) k []) filter (o => o)))) 0
+      sole count env part =  part fold (acc k => acc + (list len ((key map group (se_sole env) k) filter (o => o)))) 0
 
--- A function whose paths do not all give a new value leaves the table of new results.
+-- A function whose paths do not all give a new value leaves the table of new results. A new value
+-- is one made in the body with one holder (16 R13): the walk starts with no parameter of one holder,
+-- so a function that gives back what it was given gives no new value.
 fn :: fresh table of SoleEnv Int => KeyMap Int Bool
       fresh table of env k =  (fn at (se_program env) k) ->
-        | Some f and not (ss_fresh (sole walked env k f)) => key map put (se_fresh env) k False
+        | Some f and not (ss_fresh (sole walked (env with se_sole = MapEmpty) k f)) => key map put (se_fresh env) k False
         | Some _ => se_fresh env
         | Nothing => se_fresh env
 
@@ -78,7 +80,7 @@ fn :: sole lost (KeyMap Int [Bool]) MProgram (MName, Int, Bool) => KeyMap Int [B
       sole lost t p (m, j, ok) =
         | ok => t
         | otherwise => (number of p m) ->
-          | Some g => key map put t g (row cleared (key map get t g []) j 0)
+          | Some g => key map put t g (row cleared (key map group t g) j 0)
           | Nothing => t
 
 fn :: row cleared [Bool] Int Int => [Bool]
@@ -97,7 +99,7 @@ fn :: sole walked SoleEnv Int MFn => SoleSeen
       sole walked env k f =
         vf = var facts f
         modesrow = fn modes (se_program env) (se_modes env) (mfn_name f)
-        solerow = key map get (se_sole env) k []
+        solerow = key map group (se_sole env) k
         begin = (with places (mfn_params f)) fold (acc ip => sole param vf modesrow solerow acc (place item ip) (place index ip)) (places none)
         sole walk env begin (mfn_body f)
 
@@ -112,7 +114,7 @@ fn :: sole walk SoleEnv Places MBody => SoleSeen
       sole walk env s b =  b ->
         | Let q t r rest =>
           remaining = sole kept env s r
-          marked = sole marked remaining r
+          marked = sole marked (sole before take env s r) r
           onward = sole walk env (sole born env remaining q marked) rest
           SoleSeen (Let q t marked (ss_body onward)) (ss_fresh onward) ((sole calls env s (rhs positions r)) :: (ss_calls onward))
         | Join l ps code rest =>
@@ -146,6 +148,47 @@ fn :: sole other [SoleSeen] => Maybe MBody
 fn :: sole kept SoleEnv Places MRhs => Places
       sole kept env s r =  (holder takers env r) fold (acc a => atom unheld acc a) s
 
+-- The variables of one holder that the operation finds when it takes a block: the block it takes
+-- is the last use of its variable, so only the other places that take a holder (the variable given
+-- twice) count; `sole kept` is what is left after it.
+fn :: sole before take SoleEnv Places MRhs => Places
+      sole before take env s r =  ((holder takers env r) less once (blocks taken r)) fold (acc a => atom unheld acc a) s
+
+-- The atoms whose blocks the operation takes: the value a reuse or an unpacking gives up, the
+-- tensors a loop renews.
+fn :: blocks taken MRhs => [MAtom]
+      blocks taken r =  r ->
+        | Reuse _ a _ _ => [a]
+        | Unpack _ a _ _ _ => [a]
+        | Loop lp => (loop renewed lp) map (v => Var v)
+        | Use _ => []
+        | Call _ _ => []
+        | Prim _ _ => []
+        | Make _ _ => []
+        | MakeTuple _ => []
+        | MakeList _ => []
+        | PartOf _ _ _ _ => []
+        | SetPart _ _ _ => []
+        | Closure _ _ => []
+        | TensorRead _ _ _ => []
+        | TensorWrite _ _ _ _ => []
+        | TensorMap _ _ _ _ _ _ => []
+        | TensorMade _ _ _ => []
+        | AtWidth _ _ => []
+        | Unlowered _ => []
+        | Inc _ => []
+        | Dec _ => []
+
+-- The atoms of the first list, each atom of the second taken out once.
+fn :: less once [MAtom] [MAtom] => [MAtom]
+      less once xs ys =  ys fold (acc y => without first acc y) xs
+
+fn :: without first [MAtom] MAtom => [MAtom]
+      without first [] _ =  []
+      without first (x:xs) y =
+        | x == y => xs
+        | otherwise => [x] :: (without first xs y)
+
 fn :: atom unheld Places MAtom => Places
       atom unheld s a =  a ->
         | Var v => places removed s v
@@ -165,10 +208,13 @@ fn :: takes holder SoleEnv (MAtom, Position) => Bool
         | ByMode m j => param owned (se_program env) (se_modes env) m j
         | OnlyRead => False
 
--- The atom an `Inc` gives one holder more.
+-- The atoms an operation gives one holder more: that of an `Inc`, and those given to an entry of the
+-- runtime, which may give back what it is given with one holder more (`value copied` gives the
+-- value itself when nothing in it is copied).
 fn :: added holders MRhs => [MAtom]
       added holders r =  r ->
         | Inc a => [a]
+        | Call (Entry _) xs => xs
         | Use _ => []
         | Call _ _ => []
         | Prim _ _ => []

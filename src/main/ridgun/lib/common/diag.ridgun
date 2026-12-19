@@ -29,8 +29,9 @@ type Note = Note Span String
 -- when nothing holds it.
 type Diag = diag_severity: Severity, diag_code: String, diag_span: Span, diag_holder: String, diag_text: String, diag_notes: [Note]
 
--- A file as a diagnostic names it: its path and the starts of its lines.
-type SourceText = source_path: String, source_starts: KeyMap Int Int
+-- A file as a diagnostic names it: its path, the starts of its lines, and the bytes that continue a
+-- character (`follow bytes`), so the column counts characters (a letter of several bytes is one).
+type SourceText = source_path: String, source_starts: KeyMap Int Int, source_follows: KeyMap Int Int
 
 -- An error of the program.
 fn :: error at ErrKind Span String String => Diag
@@ -38,6 +39,13 @@ fn :: error at ErrKind Span String String => Diag
 
 fn :: warning at Span String => Diag
       warning at at msg =  Diag Warning "" at "" msg []
+
+-- A diagnostic said inside what holds it (`function 'f'`): a type error that names no holder takes
+-- it; a syntax error and a visibility error say only their place (ADR-0035 point 5).
+fn :: held by String Diag => Diag
+      held by h x =
+        | (diag_holder x) == "" and (diag_severity x) == Error ErrType => x with diag_holder = h
+        | otherwise => x
 
 -- An internal error of a stage, at the place it was found.
 -- A rule of 01 §9 that the source breaks, at its place.
@@ -91,6 +99,6 @@ fn :: holder words String => String
 fn :: place said (KeyMap Int SourceText) Span => String
       place said files at =  (key map find files (file number (span_file at))) ->
         | Some src =>
-          line, column = line and column (source_starts src) (span_from at)
+          line, column = line and character (source_starts src) (source_follows src) (span_from at)
           (source_path src) + ":" + (int to str line) + ":" + (int to str column)
         | Nothing => "(internal error of the compiler in diag: no file " + (int to str (file number (span_file at))) + ")"

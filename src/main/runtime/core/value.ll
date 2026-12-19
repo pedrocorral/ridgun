@@ -306,10 +306,21 @@ kids:
                                i64 5, label %tensor
                                i64 6, label %parts
                                i64 7, label %job
-                               i64 8, label %vals ]
+                               i64 8, label %chan ]
 vals:
   %vh = call i64 @rg_w1(i64 %v)
   call void @rg_vrelease(i64 %vh, i1 true)
+  br label %free
+chan:
+  ; a channel: its queue, and the text it was closed with (0 while open)
+  %ch = call i64 @rg_w1(i64 %v)
+  call void @rg_vrelease(i64 %ch, i1 true)
+  %ta = add i64 %v, 40
+  %txt = call i64 @rg_ld(i64 %ta)
+  %open = icmp eq i64 %txt, 0
+  br i1 %open, label %free, label %text
+text:
+  %td = call i64 @rg_drop(i64 %txt)
   br label %free
 parts:
   %n = call i64 @rg_parts_n(i64 %v)

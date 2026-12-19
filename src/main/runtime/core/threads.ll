@@ -21,12 +21,18 @@ declare i64 @__rg_pal_futex_wait(i64, i64, i64)
 declare i64 @__rg_pal_futex_wake(i64, i64)
 declare ptr @llvm.stacksave.p0()
 
-; 8 worker slots (1 .. 8) of 64 MiB each; slot 0 is every other stack.
+; The number of worker slots, read by every loop over them; the tables kept per slot are sized to it
+; and one more (slot 0), in words of their own: 17 entries, or 17 cache lines of 8 words (136 words).
+define i64 @rg_slots() alwaysinline { ret i64 16 }
+
+; 16 worker slots (1 .. 16) of 64 MiB each; slot 0 is every other stack. At most eight of them run
+; work at once (core/agents.ll, `rg_run_claim`): a worker asleep in a wait does not count, so threads
+; that wait never keep the work offered from running.
 @rg_mt = global i32 0
 @rg_pool_base = global i64 0
-@rg_pool_busy = internal global [9 x i32] zeroinitializer
+@rg_pool_busy = internal global [17 x i32] zeroinitializer
 
-; The slot of the calling thread (0 .. 8).
+; The slot of the calling thread (0 .. 16).
 define i64 @rg_slot() alwaysinline {
 entry:
   %mt = load i32, ptr @rg_mt, align 4
@@ -39,7 +45,7 @@ find:
   %spi = ptrtoint ptr %sp to i64
   %base = load i64, ptr @rg_pool_base, align 8
   %off = sub i64 %spi, %base
-  %in = icmp ult i64 %off, 536870912
+  %in = icmp ult i64 %off, 1073741824
   br i1 %in, label %worker, label %main
 worker:
   %k = lshr i64 %off, 26
@@ -115,12 +121,12 @@ done:
 ; counting never makes threads share a cache line; a block freed by another
 ; thread than the one that made it leaves a negative count in that slot, and
 ; the total is the sum.
-@rg_live = global [72 x i64] zeroinitializer
+@rg_live = global [136 x i64] zeroinitializer
 
 define void @rg_live_add(i64 %d) alwaysinline {
   %s = call i64 @rg_slot()
   %i = shl i64 %s, 3
-  %p = getelementptr inbounds [72 x i64], ptr @rg_live, i64 0, i64 %i
+  %p = getelementptr inbounds [136 x i64], ptr @rg_live, i64 0, i64 %i
   %v = load i64, ptr %p, align 8
   %v1 = add i64 %v, %d
   store i64 %v1, ptr %p, align 8
@@ -134,11 +140,12 @@ loop:
   %s = phi i64 [ 0, %entry ], [ %s1, %loop ]
   %t = phi i64 [ 0, %entry ], [ %t1, %loop ]
   %i = shl i64 %s, 3
-  %p = getelementptr inbounds [72 x i64], ptr @rg_live, i64 0, i64 %i
+  %p = getelementptr inbounds [136 x i64], ptr @rg_live, i64 0, i64 %i
   %v = load i64, ptr %p, align 8
   %t1 = add i64 %t, %v
   %s1 = add i64 %s, 1
-  %more = icmp slt i64 %s1, 9
+  %n = call i64 @rg_slots()
+  %more = icmp sle i64 %s1, %n
   br i1 %more, label %loop, label %done
 done:
   ret i64 %t1
@@ -188,32 +195,33 @@ done:
 
 ; ── Starting a thread ────────────────────────────────────────
 ; rg_thread_start (entry, arg): runs entry(arg) on a new thread with a stack
-; of its own; gives its slot (1 .. 8), or a negative number when there is no
-; free slot or the system refuses. The caller gives the slot back with
-; rg_thread_release when the thread has ended.
+; of its own; gives its slot (1 .. 16), or a negative number when there is no
+; free slot or the system refuses. A slot stays taken for the rest of the
+; run: the workers that take one are kept and given new work.
 define i64 @rg_thread_start(i64 %fnp, i64 %arg) {
 entry:
   %base0 = load i64, ptr @rg_pool_base, align 8
   %has = icmp ne i64 %base0, 0
   br i1 %has, label %claim, label %region
 region:
-  %m = call i64 @__rg_pal_alloc_chunk(i64 536870912)
+  %m = call i64 @__rg_pal_alloc_chunk(i64 1073741824)
   %mfail = icmp eq i64 %m, 0
   br i1 %mfail, label %nomem, label %publish
 nomem:
   ret i64 -12
 publish:
-  %msp = call i64 @__rg_pal_sparse(i64 %m, i64 536870912)
+  %msp = call i64 @__rg_pal_sparse(i64 %m, i64 1073741824)
   %cx = cmpxchg ptr @rg_pool_base, i64 0, i64 %m seq_cst seq_cst
   br label %claim
 claim:
   br label %scan
 scan:
   %k = phi i64 [ 1, %claim ], [ %k1, %scannext ]
-  %kk = icmp ule i64 %k, 8
+  %ns = call i64 @rg_slots()
+  %kk = icmp ule i64 %k, %ns
   br i1 %kk, label %try, label %full
 try:
-  %bp = getelementptr inbounds [9 x i32], ptr @rg_pool_busy, i64 0, i64 %k
+  %bp = getelementptr inbounds [17 x i32], ptr @rg_pool_busy, i64 0, i64 %k
   %cs = cmpxchg ptr %bp, i32 0, i32 1 acquire monotonic
   %got = extractvalue { i32, i1 } %cs, 1
   br i1 %got, label %start, label %scannext

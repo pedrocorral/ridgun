@@ -213,18 +213,12 @@ fn :: row entry Signed Int Decl => EntryRow
         name = written row name d
         EntryRow name (((sig_params sig) map (t => EntryWord)) :: rest) (list len rest > 0) (Some EntryWord)
 
--- The name a row is written with in the registry.
-fn :: written row name Decl => String
-      written row name d =  (written name (decl_written d)) ->
-        | Some w => w
-        | Nothing => row spelling (decl_words d) (decl_written d)
-
 -- The signature of a row: its own, or the first of its choices (an operator has one for each kind
 -- of operands; all take as many).
 fn :: row sig Signed Int => Sig
       row sig sd s =  (key map find (signed_rows sd) s) ->
         | Some g => sign_sig g
-        | Nothing => (key map get (signed_choices sd) s []) ->
+        | Nothing => (key map group (signed_choices sd) s) ->
           | (g:_) => g
           | [] => Sig [] Nothing TError 0 MapEmpty
 

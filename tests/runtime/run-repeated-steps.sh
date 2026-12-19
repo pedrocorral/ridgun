@@ -7,21 +7,23 @@
 # and gives the same values. (So up to 1.0.86 the step written with writes in place was never
 # taken, and nothing said so but a time measured by another team: ADR-0020, "As built
 # (1.0.87)".)
-# How: the LLVM back end writes a loop that runs several times with a block `rhead:` round
-# its element loop, and no other loop has one. The text of the IR is kept
-# (`RIDGUN_KEEP_IR=<file>`) and its `rhead:` blocks are counted against the number of
-# functions of the program that must be taken. The back end writes each loop once for each
-# level of the processor it serves, so the count is compared between programs, not with a
-# fixed number:
+# How: the text of the IR is kept (`RIDGUN_KEEP_IR=<file>`) and `round-loops.py` counts its loops
+# that run a loop over elements each time round and reserve no block on the way round (the round
+# of a step that is taken: no call opened anew, no block made, no holder asked). The count is
+# compared between programs, not with a fixed number:
 #   1. a program with one step with new names        -> some blocks (n1 > 0)
 #   2. the same step written with writes in place    -> as many as 1
 #   3. both steps in one program                     -> twice as many
-#   4. steps that do not fit (the tensors change places in the call; a written tensor is
-#      read by index)                                -> none
-#   5. each way of writing of FR-COMP-036, alone     -> some, or none for those not taken
+#   4. steps that FR-COMP-036 lists as not taken (the tensors change places, a written tensor
+#      read by index, a stop that reads the state, a clock as a number of the loop) -> as many as
+#      `ridgunc steps` says are taken. FR-COMP-036 is the floor; the rule is FR-COMP-047 point 14:
+#      a round is taken when it pays nothing beyond its work, however its stop is written (16 R12).
+#      For them the build and `ridgunc steps` must agree, and the cases hold their values.
+#   5. each way of writing of FR-COMP-036, alone     -> some for those that must be taken
 # Run from the repository root:  sh tests/runtime/run-repeated-steps.sh   RIDGUNC=/path
 set -u
 ulimit -v 6000000
+repo=$PWD
 ridgunc=${RIDGUNC:-$PWD/bin/ridgunc}
 case $ridgunc in /*) ;; *) ridgunc=$PWD/$ridgunc ;; esac
 base=${XDG_CACHE_HOME:-$HOME/.cache}/ridgun-tests
@@ -79,13 +81,16 @@ use_unfit='        swapped a b 4
         echo a_(0) b_(3)
 '
 
-# blocks <name>: builds <name>.ridgun, prints the number of `rhead:` blocks of its IR
+# told_taken <name>: the number of functions of <name>.ridgun `ridgunc steps` says are taken
+told_taken() { timeout 120 "$ridgunc" steps "$1.ridgun" 2>&1 | grep -c ': taken$'; }
+
+# blocks <name>: builds <name>.ridgun, prints the number of rounds taken in its IR
 blocks() {
   rm -f "$1.ll"
   if ! RIDGUN_NO_CACHE=1 RIDGUN_KEEP_IR="$tmp/$1.ll" timeout 120 "$ridgunc" build "$1.ridgun" -o "$1" > "$1.build.log" 2>&1 || [ ! -f "$1.ll" ]; then
     echo "-1"; return
   fi
-  grep -c '^rhead:' "$1.ll"
+  python3 -I "$repo/tests/runtime/round-loops.py" "$tmp/$1.ll" "$repo/src/main/ridgun/lib/back/runtime/entries.ridgun"
 }
 
 printf '%s\n%s%s' "$names" "$head" "$use_names" > one.ridgun
@@ -108,21 +113,22 @@ if [ "$out4" = "90 36" ]; then echo "ok    repeated steps: the steps that do not
 if [ "$n1" -gt 0 ]; then echo "ok    repeated steps: a step with new names is taken ($n1 blocks)"; else echo "FAIL  repeated steps: a step with new names is not taken ($n1 blocks)"; fail=1; fi
 if [ "$n2" -eq "$n1" ] && [ "$n2" -gt 0 ]; then echo "ok    repeated steps: the step written in place is taken ($n2 blocks)"; else echo "FAIL  repeated steps: the step written in place has $n2 blocks, the one with new names $n1"; fail=1; fi
 if [ "$n3" -eq $((n1 + n2)) ]; then echo "ok    repeated steps: both in one program are taken ($n3 blocks)"; else echo "FAIL  repeated steps: both in one program have $n3 blocks, expected $((n1 + n2))"; fail=1; fi
-if [ "$n4" -eq 0 ]; then echo "ok    repeated steps: a step that gives its tensors in other places and one that reads a written tensor by index are not taken"; else echo "FAIL  repeated steps: steps that do not fit have $n4 blocks, expected 0"; fail=1; fi
+t4=$(told_taken none)
+if [ "$n4" -eq "$t4" ]; then echo "ok    repeated steps: a step that gives its tensors in other places and one that reads a written tensor by index: $n4 taken, as \`ridgunc steps\` says"; else echo "FAIL  repeated steps: steps that do not fit have $n4 rounds taken, \`ridgunc steps\` says $t4"; fail=1; fi
 
 # FR-COMP-036: each way of writing a step, alone in a program. The functions are those of
 # tests/cases/tensors/steps_that_repeat_by_what_they_are.ridgun (one text for the values and
-# for this check): `n1` to `n7` and `p1` to `p4` must be taken, `x1` to `x12` must not.
+# for this check): `n1` to `n7`, `p1` to `p4` and `x5` must be taken; `x1` to `x12` are taken as
+# `ridgunc steps` says (point 4 above).
 case_file=$OLDPWD/tests/cases/tensors/steps_that_repeat_by_what_they_are.ridgun
-form() { # form <function> <taken: 1 or 0> <statement that calls it>
+form() { # form <function> <1: must be taken, a: as `ridgunc steps` says> <statement that calls it>
   awk -v f="$1" 'BEGIN { RS = ""; ORS = "\n\n" } $0 ~ ("fn :: " f " ") { print }' "$case_file" > "f_$1.ridgun"
   printf 'fn :: mk Int => Tensor[U32 * 5]\n      mk v =  Tensor[U32 * 5] with v\n\nfn :: main => ()\n      main =\n        p = Tensor[U32 * 5] with 1\n        %s\n        echo p_(0)\n' "$3" >> "f_$1.ridgun"
   n=$(blocks "f_$1")
   if [ "$n" -lt 0 ]; then echo "FAIL  repeated steps: the form $1 does not build"; sed 's/^/      /' "f_$1.build.log"; fail=1
-  elif [ "$2" -eq 1 ] && [ "$n" -gt 0 ]; then taken="$taken $1"
-  elif [ "$2" -eq 0 ] && [ "$n" -eq 0 ]; then left="$left $1"
-  elif [ "$2" -eq 1 ]; then echo "FAIL  repeated steps: the form $1 is not taken (0 blocks)"; fail=1
-  else echo "FAIL  repeated steps: the form $1 is taken ($n blocks) and must not be"; fail=1
+  elif [ "$n" -gt 0 ]; then taken="$taken $1"
+  elif [ "$2" = a ]; then left="$left $1"
+  else echo "FAIL  repeated steps: the form $1 is not taken (0 blocks)"; fail=1
   fi
 }
 taken=""; left=""
@@ -137,23 +143,24 @@ form p1 1 "p1 3 (mk 3) (mk 5)"
 form p2 1 "p2 (mk 3) (mk 5) 3"
 form p3 1 "x = p3 (mk 3) (mk 5) 0 3"
 form p4 1 "x = p4 (mk 3) (mk 5) 3"
-form x1 0 "x, y = x1 (mk 3) (mk 5) 3"
-form x2 0 "x = x2 (mk 3) p 3"
-form x3 0 "x = x3 (mk 3) 2 3"
-form x4 0 "x = x4 (mk 3) (mk 5) 3"
+form x1 a "x, y = x1 (mk 3) (mk 5) 3"
+form x2 a "x = x2 (mk 3) p 3"
+form x3 a "x = x3 (mk 3) 2 3"
+form x4 a "x = x4 (mk 3) (mk 5) 3"
 form x5 1 "x = x5 (mk 3) (mk 5) 3 3"
-form x6 0 "x6 (mk 3) (mk 5) p 3"
-form x7 0 "x = x7 (mk 3) (mk 5) 3"
-form x8 0 "x = x8 (mk 3) 1 5"
-form x9 0 "x9 p p 9"
-form x10 0 "x10 p p (mk 3) 9"
-form x11 0 "x = x11 (mk 3) 3"
-form x12 0 "x = x12 (mk 3) (mk 5) 3"
+form x6 a "x6 (mk 3) (mk 5) p 3"
+form x7 a "x = x7 (mk 3) (mk 5) 3"
+form x8 a "x = x8 (mk 3) 1 5"
+form x9 a "x9 p p 9"
+form x10 a "x10 p p (mk 3) 9"
+form x11 a "x = x11 (mk 3) 3"
+form x12 a "x = x12 (mk 3) (mk 5) 3"
 # the first way of writing (the counter last, `k <= 0`) with a call as a number of the loop:
 # taken up to 1.0.89, where the call ran once for all the times
 printf 'fn :: stamp Tensor[U32 * n] Int => Tensor[U32 * n]\n      stamp a k =\n        | k <= 0 => a\n        | otherwise =>\n          b = a_i + (sys time ns)\n          stamp b (k - 1)\n\nfn :: main => ()\n      main =\n        x = stamp (Tensor[U32 * 5] with 1) 3\n        echo "done"\n' > stamp.ridgun
 ns=$(blocks stamp)
-if [ "$ns" -eq 0 ]; then echo "ok    repeated steps: a step that reads a clock as a number of its loop is not taken"; else echo "FAIL  repeated steps: a step that reads a clock as a number of its loop has $ns blocks, expected 0"; fail=1; fi
+ts=$(told_taken stamp)
+if [ "$ns" -eq "$ts" ]; then echo "ok    repeated steps: a step that reads a clock as a number of its loop: $ns taken, as \`ridgunc steps\` says"; else echo "FAIL  repeated steps: a step that reads a clock as a number of its loop has $ns rounds taken, \`ridgunc steps\` says $ts"; fail=1; fi
 # FR-COMP-036 AC-14 to AC-16: several stops, the step under its own condition, `==` with a
 # step that is not one (functions of steps_with_several_stops_or_their_own_condition.ridgun).
 case_file=$OLDPWD/tests/cases/tensors/steps_with_several_stops_or_their_own_condition.ridgun
@@ -179,7 +186,7 @@ nw=$(blocks written)
 told_w=$(timeout 120 "$ridgunc" steps written.ridgun 2>&1 | grep '^w1:')
 if [ "$nw" -gt 0 ] && [ "$told_w" = "w1: taken" ]; then echo "ok    repeated steps: a step whose stop gives a call of another function is taken ($nw blocks), and \`ridgunc steps\` says so"; else echo "FAIL  repeated steps: a step whose stop gives a call of another function: $nw blocks, \`ridgunc steps\` says '$told_w'"; [ "$nw" -lt 0 ] && sed 's/^/      /' written.build.log; fail=1; fi
 [ -z "$taken" ] || echo "ok    repeated steps: taken, each way of writing alone:$taken"
-[ -z "$left" ] || echo "ok    repeated steps: not taken, as it must be:$left"
+[ -z "$left" ] || echo "ok    repeated steps: not taken (the telling below says why):$left"
 
 # Telling (FR-COMP-036 point 8): `ridgunc steps` says, for each function, what the builds
 # above showed: "taken" for those with a loop that runs several times, "not taken" and a
@@ -196,5 +203,5 @@ for f in $left; do
 done
 if [ "$fail" -eq 0 ]; then echo "ok    repeated steps: \`ridgunc steps\` says the same for each of the$(echo "$taken $left" | wc -w) functions"; fi
 
-if [ "$fail" -eq 0 ]; then echo "every step that must repeat is taken, and no other"; fi
+if [ "$fail" -eq 0 ]; then echo "every step that must repeat is taken, and the build and \`ridgunc steps\` agree on the others"; fi
 exit $fail

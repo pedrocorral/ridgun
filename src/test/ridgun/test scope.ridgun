@@ -121,7 +121,7 @@ fn :: declared in Read [Slot] [Item] => [String]
 
 fn :: callee line Read Scope Reading => String
       callee line rd s x =
-        answer = declarations of (trie for (read_templates rd) s Nothing) s (end x) [IsFn, IsCtor] (Span (File 1) 0 0)
+        answer = declarations of (read_rows rd) (trie for (read_templates rd) s Nothing) s (end x) [IsFn, IsCtor] (Span (File 1) 0 0)
         (callee text (read_rows rd) (value answer)) + (str join ((diags answer) map (d => " said: " + (diag_text d))) "")
 
 fn :: callee text Rows Callee => String
@@ -179,7 +179,7 @@ fn :: e9 => Int
       e9 =  same (declared in (read in [("main.ridgun", "import a\nfn :: main => ()\n      main =  ()\n"), ("a.ridgun", "module :: a\nimport b\nfn :: f Int => Int\n      f x =  x\n"), ("b.ridgun", "module :: b\nfn :: h Int => Int\n      h x =  x\n")]) [Word "main"] [spoken "h", Value]) [] "e9 a module the section does not import, nor its imports offer, gives no reading"
 
 fn :: e10 => Int
-      e10 =  same (declared in (read in [("main.ridgun", "import a\nimport b\nfn :: main => ()\n      main =  ()\n"), ("a.ridgun", "module :: a\nfn :: f Int => Int\n      f x =  x\n"), ("b.ridgun", "module :: b\nfn :: f Int => Int\n      f x =  x\n")]) [Word "main"] [spoken "f", Value]) ["among f _ of a, f _ of b said: this name is declared twice in one tier of the scope: write the module in front of it (ADR-0031 rule 4)"] "e10 one name in two modules of one tier"
+      e10 =  same (declared in (read in [("main.ridgun", "import a\nimport b\nfn :: main => ()\n      main =  ()\n"), ("a.ridgun", "module :: a\nfn :: f Int => Int\n      f x =  x\n"), ("b.ridgun", "module :: b\nfn :: f Int => Int\n      f x =  x\n")]) [Word "main"] [spoken "f", Value]) ["among f _ of a, f _ of b said: 'f' is in more than one of the modules this one uses; write the module first, as in 'module.f'"] "e10 one name in two modules of one tier"
 
 fn :: e11 => Int
       e11 =  same (declared in (read in [("main.ridgun", "import a\nimport b\nfn :: main => ()\n      main =  ()\n"), ("a.ridgun", "module :: a\ntype Tree = Leaf\n"), ("b.ridgun", "module :: b\ntype Bush = Leaf\n")]) [Word "main"] [spoken "Leaf"]) ["among Leaf of a, Leaf of b"] "e11 the constructors of two types share a name"

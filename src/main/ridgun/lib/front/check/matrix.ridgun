@@ -60,7 +60,7 @@ fn :: plain pat Catalog TPat => TPat
 -- member of `ty` whose type reaches it.
 fn :: lifted Catalog Span Type TPat => TPat
       lifted cat at ty p =  (ty, tp_is p) ->
-        | (TCon (Sym u) _, TPCtor c _ _) and not (list contains (key map get (cat_variants cat) u []) (sym number c)) => (member reaching cat u c []) ->
+        | (TCon (Sym u) _, TPCtor c _ _) and not (list contains (key map group (cat_variants cat) u) (sym number c)) => (member reaching cat u c []) ->
           | Some (m, h) => TPat at ty (TPCtor (Sym m) [] [lifted cat at h (TPat at h (tp_is p))])
           | Nothing => p
         | otherwise => p
@@ -69,12 +69,12 @@ fn :: lifted Catalog Span Type TPat => TPat
 fn :: member reaching Catalog Int Sym [Int] => Maybe (Int, Type)
       member reaching cat u c seen =
         | list contains seen u => Nothing
-        | otherwise => (key map get (cat_variants cat) u []) fold (found m => first reaching cat c ([u] :: seen) found m) Nothing
+        | otherwise => (key map group (cat_variants cat) u) fold (found m => first reaching cat c ([u] :: seen) found m) Nothing
 
 fn :: first reaching Catalog Sym [Int] (Maybe (Int, Type)) Int => Maybe (Int, Type)
       first reaching _ _ _ (Some x) _ =  Some x
       first reaching cat c seen Nothing m =  (key map find (cat_held cat) m) ->
-        | Some (TCon (Sym h) hs) and (list contains (key map get (cat_variants cat) h []) (sym number c)) => Some (m, TCon (Sym h) hs)
+        | Some (TCon (Sym h) hs) and (list contains (key map group (cat_variants cat) h) (sym number c)) => Some (m, TCon (Sym h) hs)
         | Some (TCon (Sym h) hs) and (member reaching cat h c seen) != Nothing => Some (m, TCon (Sym h) hs)
         | Some _ => Nothing
         | Nothing => Nothing
@@ -181,7 +181,7 @@ fn :: universe Catalog Type => Universe
 
 -- The constructors of a type, in the order they were declared; a member is one, of one part.
 fn :: leaves Catalog Int => [Head]
-      leaves cat u =  (list reverse (key map get (cat_variants cat) u [])) map (v => HeadCtor (Sym v) (key map get (cat_arity cat) v 0))
+      leaves cat u =  (list reverse (key map group (cat_variants cat) u)) map (v => HeadCtor (Sym v) (key map get (cat_arity cat) v 0))
 
 -- A head of a closed set that the column does not hold; for an open set, a literal or a rank that
 -- no head of the column is.

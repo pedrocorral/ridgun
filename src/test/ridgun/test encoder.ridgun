@@ -11,21 +11,143 @@
 --               address of a name read by code made to be loaded anywhere; the head of the file;
 --   errors:     a name no object defines and a start no object defines are said;
 --   neighbours: a call of a name is left to the link with the place and the number to add;
+-- Stage 10 by its dumps (`10`, the LLVM text, and `10e`, the instructions of the encoder), and the
+-- reader of the objects of the runtime:
+--   result:     a call in the last place through a function value of seven arguments is `tailcc`
+--               in LLVM and a jump through r10 with arguments on the stack in x86-64 (E341); a
+--               word that cannot change is a load with no note, none says it never changes (E353);
+--               the loop alone has the versions of the processor, the function around it is one
+--               (E400, `loops apart`);
+--   errors:     an object cut short is refused, and a name whose table ends before its zero byte is
+--               none, never a byte read past the end (E342);
+--   neighbours: a field read as a function and applied builds (E326); the relocations that read an
+--               address from a word the link makes are read (E322).
 -- not covered: running the code (the suite of cases runs programs built with x86_64-elf).
 -- ============================================================
 
+import common.id
+import common.span
+import common.diag
 import common.compose
+import front.meaning.files
 import back.gen.asm
 import back.gen.x86
-import back.out.object
+import back.gen.symbols
+import back.gen.object
+import back.out.relocatable
 import back.out.link
 import back.out.elf
+import driver.dumps
 
 fn :: assert true Bool String => Int
       assert true True _ = 0
       assert true False msg =
         echo "[FAIL] {msg}"
         1
+
+fn :: check Bool String => Int
+      check True _ =  0
+      check False what =
+        echo "[FAIL] {what}"
+        1
+
+-- A world of one file, `main.ridgun`, whose text is src.
+fn :: world of String => RgWorld
+      world of src =  rg world (p => text at p src) (d => []) "/t" "/h" Nothing
+
+fn :: text at String String => Maybe String
+      text at p src =
+        | p == "/t/main.ridgun" => Some src
+        | otherwise => Nothing
+
+-- The dump of stage k of src: what its printer writes, with the diagnostics of the stages before.
+fn :: stage of String String => Out String
+      stage of k src =  (printer of k (stage dumps)) ->
+        | Some f => dumped_out (f (world of src) "/t/main.ridgun" src)
+        | Nothing => faults [ice "test" (Span (File 0) 0 0) "no dump of stage {k}"] ""
+
+fn :: lines [String] => String
+      lines xs =  str join xs (char from code 10)
+
+fn :: case text String => String
+      case text name =  read file "tests/cases/{name}.ridgun"
+
+-- An error, a stop of the build or an internal error; a warning is none.
+fn :: grave Diag => Bool
+      grave d =  (diag_severity d) ->
+        | Error _ => True
+        | Breaks => True
+        | Warning => False
+        | Internal _ => True
+
+fn :: said of (Out String) => [String]
+      said of o =  ((diags o) filter (d => grave d)) map (d => diag_text d)
+
+-- Stage k of src says nothing grave.
+fn :: clean String String String => Int
+      clean k src what =  check (said of (stage of k src) == []) "{what}: stage {k} said {str join (said of (stage of k src)) " | "}"
+
+-- Stage k of src prints piece.
+fn :: shows String String String String => Int
+      shows k src piece what =  check (str contains (value (stage of k src)) piece) "{what}: stage {k} does not print '{piece}'"
+
+-- Stage k of src does not print piece.
+fn :: lacks String String String String => Int
+      lacks k src piece what =  check (not (str contains (value (stage of k src)) piece)) "{what}: stage {k} prints '{piece}'"
+
+fn :: small fielded => String
+      small fielded =  lines ["type Op = Op (Int => Int)", "", "fn :: run Op Int => Int", "      run (Op f) x =  f x", "", "fn :: ops Int => [Op]", "      ops n =  [Op (y => y + n), Op (y => y * n)]", "", "fn :: main => ()", "      main =", "        n = str to int \"4\"", "        echo ((ops n) map (o => run o 3))"]
+
+fn :: small mutable => String
+      small mutable =  lines ["type Counter = mut total: Int, mut label: String", "", "fn :: main => ()", "      main =", "        c = Counter 0 (int to str (str to int \"4\"))", "        echo (label c)", "        c.label = \"x\"", "        echo (label c)"]
+
+fn :: small squares => String
+      small squares =  lines ["fn :: main => ()", "      main =", "        a = Tensor [1, 2, 3]", "        b_i = a_i * a_i + a_i * a_i", "        echo b"]
+
+fn :: stages checked => Int
+      stages checked =
+        e1 = shows "10" (case text "functions/a_call_through_a_function_value_in_the_last_place_keeps_the_stack_flat") "%r42.e = tail call tailcc i64 %q42.e(i64 %v42.e.0, i64 %v42.e.1, i64 %v42.e.2, i64 %v42.e.3, i64 %v42.e.4, i64 %v42.e.5, i64 %v42.e.6, i64 %v42.e.7)" "a call in the last place through a value of seven arguments is tailcc (E341)"
+        e2 = shows "10e" (case text "functions/a_call_through_a_function_value_in_the_last_place_keeps_the_stack_flat") "    mov r9, [rbp + -152]\n    mov r11, [rbp + -120]\n    lea rsp, [rbp + -8]\n    mov rbp, r11\n    jmp r10" "x86-64 jumps to a value with arguments on the stack (E341, reach of)"
+        e3 = clean "10e" (case text "functions/a_call_through_a_function_value_in_the_last_place_keeps_the_stack_flat") "tail calls through values encoded (E341)"
+        e4 = shows "10" (small fielded) "  %r0.0 = load i64, ptr %g0.0, align 8\n" "a word that cannot change is a load with no note (E353)"
+        e5 = lacks "10" (small fielded) "invariant.load" "no load says the word never changes (E353)"
+        e6 = lacks "10" (small mutable) "invariant.load" "a field read after it was written is a plain load (E353)"
+        e7 = clean "10" (small fielded) "a field read as a function and applied (E326)"
+        e8 = shows "10" (small squares) ".w0..v4(i64 %a0) nounwind" "the loop alone has the versions of the processor (E400, loops apart)"
+        e9 = lacks "10" (small squares) "..v4() nounwind" "the function around the loop is one (E400)"
+        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9
+
+-- Whether the kind of a relocation read is an address read through a word the link makes.
+fn :: got kind (Maybe RelKind) => Bool
+      got kind (Some k) =  got word k
+      got kind Nothing =  False
+
+fn :: got word RelKind => Bool
+      got word GotPc32 =  True
+      got word Pc32 =  False
+      got word Abs64 =  False
+      got word Abs32 =  False
+      got word Abs32Signed =  False
+
+fn :: name is (Maybe String) String => Bool
+      name is (Some seen) want =  seen == want
+      name is Nothing _ =  False
+
+fn :: no name (Maybe String) => Bool
+      no name (Some _) =  False
+      no name Nothing =  True
+
+fn :: read faults ObjectRead => [String]
+      read faults (ObjectFaults fs) =  fs
+      read faults (ObjectGot _) =  []
+
+fn :: reader checked => Int
+      reader checked =
+        e1 = check ((got kind (rel kind of 9)) and (got kind (rel kind of 41)) and (got kind (rel kind of 42))) "the relocations 9, 41 and 42 read an address from a word the link makes (E322)"
+        e2 = check (name is (name at [97, 98, 0, 99] 0) "ab") "a name ends at its zero byte"
+        e3 = check (no name (name at [97, 98] 0)) "a name whose table ends before its zero byte is none, no byte read past the end (E342)"
+        e4 = check ((read faults (parsed elf object [0x7F, 0x45, 0x4C, 0x46])) == ["the runtime is shorter than the header of an ELF64 file"]) "an object cut short is refused (E342)"
+        e1 + e2 + e3 + e4
 
 fn :: ins bytes X86Ins => [Int]
       ins bytes i =  enc_bytes (encoded ins i)
@@ -39,7 +161,14 @@ fn :: instructions checked => Int
         e5 = assert true ((ins bytes (PushReg (r11))) == [0x41, 0x53] and (ins bytes (CallReg (r11))) == [0x41, 0xFF, 0xD3]) "push r11, call r11"
         e6 = assert true ((ins bytes Enter) == [0x55, 0x48, 0x89, 0xE5] and (ins bytes Leave) == [0xC9] and (ins bytes (Ret 0)) == [0xC3] and (ins bytes (Ret 8)) == [0xC2, 8, 0]) "the frame and the returns"
         e7 = assert true ((ins bytes Trap) == [0x0F, 0x0B]) "a stop is ud2"
-        e1 + e2 + e3 + e4 + e5 + e6 + e7
+        -- the program's own rule is LLVM's `tailcc`: llc gives `retq $8` with no stack argument and
+        -- with one, `retq $24` with two, `retq $40` with four; a caller of either rule leaves the
+        -- stack a multiple of 16 at the call and as it was after it
+        areas = [0, 1, 2, 3, 4] map (m => stack area m)
+        e8 = assert true (areas == [8, 8, 24, 24, 40]) "a function of the program takes back the area LLVM's tailcc gives its stack arguments"
+        sixteens = [0, 1, 2, 3] map (m => ((call pad TailConv m) + 8 * m) % 16 == 0 and ((call pad CConv m) + 8 * m) % 16 == 0 and (call pad TailConv m) + 8 * m - (taken back TailConv (6 + m)) == 8)
+        e9 = assert true (sixteens == [True, True, True, True]) "every call is made at a multiple of 16, and a call by the own rule leaves one word for the caller to take back"
+        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9
 
 fn :: labels checked => Int
       labels checked =
@@ -101,7 +230,7 @@ fn :: file checked => Int
 
 fn :: main => ()
       main =
-        n = (instructions checked) + (labels checked) + (linked checked) + (file checked)
+        n = (instructions checked) + (labels checked) + (linked checked) + (file checked) + (stages checked) + (reader checked)
         report n
 
 fn :: report Int => ()

@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: a field of a mut record written with a value of another type, inside a function with other statements before it, is said at the line of the write; up to 1.1.62 every error of `s.f = e`, of a write of a row and of a column was held by the function at the place of its declaration (FINDINGS A172)
 -- source: FINDINGS A172; ADR-0035
--- expect-build-error: main.ridgun:12:9: a field: two types that must be one: String and Int
+-- expect-build-error: main.ridgun:12:9 in function 'bump': a field: two types that must be one: String and Int
 
 type Counter = mut total: Int, name: String
 

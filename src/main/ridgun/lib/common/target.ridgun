@@ -117,3 +117,10 @@ fn :: lacks entry Lack String => Bool
 -- Why a target lacks what a lack names.
 fn :: lack reason Lack => String
       lack reason (Lack _ why) =  why
+
+-- Every function starts at a line of the processor's cache, 64 bytes, given as the power of two
+-- that makes it: the same code lies the same way in the lines wherever the function is, so two
+-- functions of the same code cost the same (FR-COMP-047 point 12). Each generator of machine code
+-- reads it: `llc` as `-align-all-functions`, the encoder of x86-64 at each function it places.
+fn :: code line bits => Int
+      code line bits =  6

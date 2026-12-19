@@ -1,0 +1,20 @@
+-- @tests TS-COMP-009
+-- aspect: errors, result, neighbours
+-- case: a stop closes the replies of an agent: `receive from` still gives the replies already there, and once none is left it stops the program with a text that names the stop, where it waited for ever before
+-- source: FR-COMP-009 point 4 (a stop closes the queues of the agent)
+-- expect-output:
+--   2
+--   runtime error: receive from an agent that was stopped (stop): no reply will come
+-- expect-exit: 1
+
+fn :: double Int => Int
+      double x =  x * 2
+
+fn :: main => ()
+      main =
+        a = agent double
+        send 1 to a
+        agent flush a
+        stop a
+        echo (receive from a)
+        echo (receive from a)

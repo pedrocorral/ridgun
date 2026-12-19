@@ -25,7 +25,8 @@
 # Each runs from the root of the repository (test wasm backend runs tests/wasm/run-wasm.sh and
 # writes under target/, which git ignores) with RIDGUNC naming the compiler under test, which test
 # operator matrix builds its rows with; test lib and plugins also runs the `stable` STABLE names
-# (bin/stable when it is not set), and writes under target/test_lib_work.
+# (bin/stable when it is not set), and writes under target/test_lib_work; test strings writes a
+# file into target/, which this script makes first, as a fresh checkout has none.
 # A failed check of the test library stops the program with a status that is not 0: the status
 # and the last line together say that every check ran and held.
 # Run from the repository root:  sh tests/runtime/run-units.sh     RIDGUNC=/path/to/ridgunc
@@ -60,6 +61,7 @@ test optimiser	[PASS] test optimiser
 test laid words	[PASS] test laid words
 TABLE
 
+mkdir -p target
 while IFS='	' read -r unit last; do
   for target in x86_64-linux x86_64-elf; do
     k=$(echo "$unit-$target" | tr ' ' '_')

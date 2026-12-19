@@ -2,7 +2,7 @@
 -- aspect: errors
 -- case: an operator of the program at the head of a call is the callee of the name written whole after it, so that name takes the operand written after it: `plus double "a" 4` is `plus (double "a") 4`, and the type of `double` stops it (FINDINGS A139; 1.1.43 read it as `double plus` and said "'<expr>' is not a function")
 -- source: FR-COMP-014 point 1; ADR-0031 rule 2; ADR-0033 point 4
--- expect-build-error: main.ridgun:14:33: a written type: two types that must be one: Int and String
+-- expect-build-error: main.ridgun:14:33 in function 'main': a written type: two types that must be one: Int and String
 
 op :: Int plus Int => Int
       a plus b =  a + b

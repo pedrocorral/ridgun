@@ -16,7 +16,7 @@
 #     and the program builds and runs the same with it (since 1.1.16);
 #   - result of `--part` (since 1.1.16): the part, the helper only it calls, its interface
 #     with the caller, the function it uses from outside; a name in a comment or in a text is
-#     not a call; `p a` as two words takes the same part; `--part fuse` on the whole compiler
+#     not a call; `p a` as two words takes the same part; `--part round` (the rounds of stage 8) on the whole compiler
 #     in at most 60 s;
 #   - targets: the output of the fixture builds and gives the same output as the fixture on
 #     LLVM and on the pure x86-64 encoder;
@@ -348,8 +348,8 @@ if [ "$rc" -eq 1 ] && grep -q "no function of the program" out.txt; then ok "--p
 timeout 60 "$ridgunc" struct part.ridgun --part > out.txt 2>&1; rc=$?
 if [ "$rc" -eq 1 ] && grep -q "needs a prefix" out.txt; then ok "--part without a prefix ends with status 1"; else bad "--part alone: status $rc, $(head -c 200 out.txt)"; fi
 start=$(date +%s)
-timeout 120 "$ridgunc" struct "$repo/src/main/ridgun/ridgunc/main.ridgun" --part fuse > fuse.out 2>&1; rc=$?
+timeout 120 "$ridgunc" struct "$repo/src/main/ridgun/ridgunc/main.ridgun" --part round > round.out 2>&1; rc=$?
 secs=$(( $(date +%s) - start ))
-if [ "$rc" -eq 0 ] && grep -q "^part fuse: [0-9]* functions" fuse.out && grep -q "^interface: " fuse.out && [ "$secs" -le 60 ]; then ok "--part fuse on the whole compiler in $secs s (at most 60)"; else bad "--part fuse: status $rc, $secs s, $(head -c 200 fuse.out)"; fi
+if [ "$rc" -eq 0 ] && grep -q "^part round: [0-9]* functions" round.out && grep -q "^interface: " round.out && [ "$secs" -le 60 ]; then ok "--part round on the whole compiler in $secs s (at most 60)"; else bad "--part round: status $rc, $secs s, $(head -c 200 round.out)"; fi
 
 exit $failed

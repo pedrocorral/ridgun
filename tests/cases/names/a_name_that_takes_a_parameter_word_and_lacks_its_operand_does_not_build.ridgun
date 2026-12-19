@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: the longer name comes first, so `digits end` with a parameter `end` is the function `digits end`, which lacks its operand: the build stops on the type of the body; `digits (end)` is the way to give the parameter
 -- source: ADR-0031 rule 3 (decided by the user on 2026-12-08)
--- expect-build-error: main.ridgun:14:16: no declaration of this name is a value of type Int
+-- expect-build-error: main.ridgun:14:16 in function 'g': no declaration of this name is a value of type Int
 
 fn :: digits end Int => Int
       digits end a =  a + 100

@@ -6,10 +6,11 @@
 -- The calling rules (16 R1, R8): the C rule of the system (arguments in rdi, rsi, rdx, rcx, r8, r9,
 -- the rest on the stack, the caller takes them back) for the runtime and the start of the program;
 -- for a function of the program, reached by its name or as the second entry of a function value
--- (A143), the same places, and the function takes its stack arguments back as it returns, so that a
--- call in the last place is a jump with any number of arguments: its arguments are written where the
--- caller's were, under the address it returns to. Every function aligns its own stack to 16 bytes, so every call
--- is made with the stack the C rule asks for.
+-- (A143), the rule of LLVM's `tailcc`, which the runtime calls a function value by: the same places,
+-- and the function takes the area of its stack arguments back as it returns (`stack area`), so that
+-- a call in the last place is a jump with any number of arguments: its area is written so that it
+-- ends where the caller's ended, under the address it returns to. Every function aligns its own
+-- stack to 16 bytes, so every call is made with the stack both rules ask for.
 -- @implements FR-COMP-043, FR-COMP-047
 -- ============================================================
 
@@ -27,7 +28,7 @@ import back.gen.symbols
 import back.gen.asm
 import back.gen.select
 import back.runtime.entries
-import back.out.object
+import back.gen.object
 
 -- ── Instructions ──
 -- The registers are numbers: rax 0, rcx 1, rdx 2, rbx 3, rsp 4, rbp 5, rsi 6, rdi 7, r8 to r15.
@@ -260,17 +261,31 @@ fn :: entered Frame => [X86Ins]
 -- none by the C rule.
 fn :: taken back LinkConv Int => Int
       taken back c n =  c ->
-        | TailConv => 8 * (stack args n)
+        | TailConv => stack area (stack args n)
         | CConv => 0
 
--- A call: a word of padding when the stack arguments are odd, the stack arguments from the last,
--- the others into their registers, the call; then the stack back where it was, the result into its
--- slot.
+-- The area of m stack arguments by the program's own rule: 8 bytes for each, rounded up so that
+-- with the address the function returns to it is a multiple of 16, the word added above them. LLVM
+-- lays `tailcc` out so (`retq $8` with none, `retq $24` with two), and the runtime, built by LLVM,
+-- calls the code of a function value by it.
+fn :: stack area Int => Int
+      stack area m =  8 * m + 8 * (1 - (m % 2))
+
+-- The bytes a caller leaves below its frame before it writes the stack arguments, so that the stack
+-- is a multiple of 16 at the call: by the C rule a word when they are odd; by the program's own rule
+-- the rest of the callee's area, which the callee takes back, and the word the caller takes back.
+fn :: call pad LinkConv Int => Int
+      call pad c m =  c ->
+        | TailConv => (stack area m) + 8 - 8 * m
+        | CConv => 8 * (m % 2)
+
+-- A call: the padding of the callee's rule (`call pad`), the stack arguments from the last, the
+-- others into their registers, the call; then the stack back where it was, the result into its slot.
 fn :: call code Frame Callee [LOperand] (Maybe Int) => [X86Ins]
       call code _ c xs r =
         n = list len xs
         m = stack args n
-        pad = 8 * (m % 2)
+        pad = call pad (callee conv c) m
         pushed = (list reverse (list drop xs 6)) fold (acc x => acc :: (operand into (rax) x) :: [PushReg (rax)]) []
         regs = (zipped (arg regs) xs) fold (acc rx => acc :: (operand into (place index rx) (place item rx))) []
         back = pad + 8 * m - (callee takes back c n)
@@ -300,8 +315,8 @@ fn :: return code Frame LOperand => [X86Ins]
 
 -- A call in the last place. Between two functions of the program's own rule (a function by its name
 -- or the code of a function value) it is a jump, with any number of arguments: the code reached is
--- read first, then the arguments are written below the frame, then where the caller's stack
--- arguments were, with the address to return to under them; the registers are loaded, rbp is the
+-- read first, then the arguments are written below the frame, then in the area that ends where the
+-- caller's area ended (`stack area`), with the address to return to under them; the registers are loaded, rbp is the
 -- caller's again, and the callee takes its arguments back when it returns, which leaves the stack as
 -- the caller of this function left it. A call from or to the C rule in the last place is a call and
 -- a return.
@@ -332,7 +347,7 @@ fn :: jump code Frame X86Ins [X86Ins] [LOperand] => [X86Ins]
         n = list len xs
         k = stack args (fr_params fr)
         m = stack args n
-        dest = 8 + 8 * k - 8 * m
+        dest = 8 + (stack area k) - (stack area m)
         top = lower of (0 - (frame bytes fr) - 16) dest
         low = top - 8 * (n + 2)
         kept = (with places xs) fold (acc ix => acc :: (operand into (rax) (place item ix)) :: [StoreTo (rbp) (low + 8 * (place index ix)) (rax)]) []
@@ -359,7 +374,7 @@ fn :: native program object Entries Words LinkName => ObjectRead
         fns = ((words_fns ws) map (f => (symbol of link (lfn_name f), assembled (selected fn tc t (scalars expanded (scalar rows ByEncoder) f)) (i => encoded ins i)))) :: [("rg_program_main", assembled ((start code m) map (i => Emit i)) (i => encoded ins i))]
         made = fns fold (acc nf => code appended acc nf) (CodeMade [] 0 [] [] [])
         held = (pool data ws) fold (acc d => data appended acc d) (CodeMade [] 0 [] [] [])
-        secs = [ObjSection CodeSec 16 (list concat (cm_chunks made)), ObjSection DataSec 8 (list concat (cm_chunks held))]
+        secs = [ObjSection CodeSec (1 shl code line bits) (list concat (cm_chunks made)), ObjSection DataSec 8 (list concat (cm_chunks held))]
         syms = ((cm_names made) map (no => symbol at place no 0)) :: ((cm_names held) map (no => symbol at place no 1))
         relocs = ((cm_refs made) map (r => ObjReloc 0 (nr_at r) Pc32 (ToName (nr_name r)) (nr_addend r))) :: ((cm_refs held) map (r => ObjReloc 1 (nr_at r) Abs64 (ToName (nr_name r)) (nr_addend r)))
         | list len (cm_faults made) > 0 => ObjectFaults (cm_faults made)
@@ -371,7 +386,7 @@ type CodeMade = cm_chunks: [[Int]], cm_len: Int, cm_names: [(Int, String)], cm_r
 
 fn :: code appended CodeMade (String, Assembled) => CodeMade
       code appended cm (name, a) =
-        here = aligned up (cm_len cm) 16
+        here = aligned up (cm_len cm) (1 shl code line bits)
         gap = (int range (cm_len cm) here []) map (_ => 0xCC)
         refs = (asm_names a) map (r => NameRef ((nr_at r) + here) (nr_name r) (nr_addend r))
         faults = (asm_faults a) map (f => name + ": " + f)

@@ -85,7 +85,7 @@ fn :: field in String Trie String Span Env => Out FieldRef
         | rs => best reading rs (Bare w False) [Value] t at (e => end named e t env) then (l => field of lead l t at env)
 
 fn :: field of lead Lead Trie Span Env => Out FieldRef
-      field of lead (ByName r) t at env =  declarations of t (env_scope env) (end r) [IsField] at give (c => field of callee c)
+      field of lead (ByName r) t at env =  declarations of (env_rows env) t (env_scope env) (end r) [IsField] at give (c => field of callee c)
       field of lead _ _ _ _ =  plain (FieldAmong [])
 
 fn :: field of callee Callee => FieldRef

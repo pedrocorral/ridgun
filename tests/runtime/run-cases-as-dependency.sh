@@ -35,6 +35,16 @@ for g in "$@"; do
     if ! grep -q '^-- expect-output:' "$src" || grep -q '^-- expect-build-error\|^-- expect-exit\|^-- uses-libs\|^-- kind\|^import \|^module ::\|^export ' "$src"; then
       skipped=$((skipped + 1)); continue
     fi
+    # `-- targets: …` (tests/run.ridgun, `named target`): a case runs only on the targets it names;
+    # built here by LLVM when it names `llvm` or names none, else by the encoder when it names
+    # x86_64-elf, else left out (wasm32 alone is run by tests/run.ridgun --wasm)
+    targets=$(sed -n '/^[^-]/q; s/^-- targets: *//p' "$src")
+    tflag=
+    case " $targets " in
+      "  "|*" llvm "*) ;;
+      *" x86_64-elf "*) tflag="--target x86_64-elf" ;;
+      *) skipped=$((skipped + 1)); continue ;;
+    esac
     w=$tmp/case; rm -rf "$w"; mkdir -p "$w/.stable/deps" "$w/target"
     # the lines of `main` (from `fn :: main` to the next line that starts in column 1) and the rest
     awk -v lib="$w/lib.txt" -v main="$w/main.txt" '
@@ -54,7 +64,7 @@ for g in "$@"; do
     { echo "import caselib"; echo; cat "$w/main.txt"; } > "$w/main.ridgun"
     sed -n '/^-- expect-output:/,/^$/p' "$src" | sed -e '1d' -e '/^$/d' -e '/^-- [a-z-]*:/,$d' -e 's/^--   //' -e 's/^--$//' > "$w/want"
     log=$logs/$(echo "$name" | tr '/' '_').log
-    if ! (cd "$w" && timeout 120 "$ridgunc" build main.ridgun -o prog --quiet > build.log 2>&1); then
+    if ! (cd "$w" && timeout 120 "$ridgunc" build main.ridgun -o prog $tflag --quiet > build.log 2>&1); then
       failed=$((failed + 1))
       echo "FAIL  $name: does not build as a dependency"
       head -c 600 "$w/build.log"; echo

@@ -9,6 +9,44 @@
 --               leaves nothing to go along, are said by the build (E376), each with its text;
 --   context:    a tensor read at letters whose result is written in another order is its transpose;
 --   neighbours: a fold over a subscript types by the rule of maps (E376).
+-- The faults closed in E318-E402 held at the stage that had them (stages 3b to 6):
+--   3b, 4:      a local alias of a type of another module is a row of its own, its constructor takes
+--               the holes of the signed template (E325, E336); `arg` is read by the parser (SArg) and
+--               stage 4 reads what each place selects (E361), and says `arg` before a value; a value
+--               with the letters of its result and a name of two meanings are nodes of N (E373); the
+--               pipe binds the left side with letters as written (E381); a name with letters whose
+--               value is no tensor passes the verifier of N, a new local read by type (E383);
+--   5:          one operand for several parameters is related to their tuple (E328); `tensor to
+--               list` gives the list of the elements as read (E343); a pattern of a member lies inside
+--               the constructors of the members (E348); a lambda wanted nowhere takes the type of its
+--               body (E355); a step of several parameters packs its message, a step of one value gives
+--               it twice (E359, E366); the meaning of a name with letters is chosen by its type (E375);
+--   6:          a line that is the call of each element says its call (E368).
+-- The rules of the checker that refuse a program (docs/compiler/check.md), one refusing check each:
+--   5 (solve, unify): no declaration fits; no value of the type; no elements; a list read at two
+--               numbers; too many indices; an index of no number; an element of no element type; a
+--               width of no whole number; arguments to no function; an agent of no function; a step
+--               with a state of no parameter; a step that gives neither form; no field; a field of no
+--               record; letters of the result against the dimensions; a name of two meanings left
+--               unknown; the types do not decide; a type not determined; a value out of its set; two
+--               types that must be one;
+--   6 (cover, declarations, processors, safety, tensors, texts, marks): clauses and alternatives
+--               that leave a value, or never reached; a union with parameters, a member with
+--               parameters, a union that holds itself, two constructors of one name; a signature with
+--               no clause; `expand type`, `with` and a constructor of an opaque type out of its module;
+--               the faults of processor operations (a parameter not a group, a variant for no
+--               processor, a width of groups, no portable definition, an instruction of another
+--               processor or outside a variant); a field not mut or written out of its module; a value
+--               with a mut field to another thread, by type, by capture and by a `||` line; lines of
+--               `||` that wait for each other; an idem function and a mut field; the rules of tensors
+--               (parallel writes, the letters, the defaults, the literals, the indices, the product,
+--               the groups, the dimensions); idem and the texts; a line whose value nothing uses;
+--   6s (strict): a lone `otherwise`, alternatives on the parameters, `_` in a name, the output in
+--               parentheses or as a tuple, a value dropped.
+--   Not covered: `elements of` on a value that is no tensor (the row types it first), an agent of no
+--               step and an agent of too many operands (the reader makes them applications), a field
+--               with no signature, two sets of no common type, and a row the target lacks (the dump is
+--               of the host target): no source reaches them through the dump of one file.
 import common.id
 import common.span
 import common.diag
@@ -75,6 +113,124 @@ fn :: main => ()
         e4 = refuses "6" (case text "tensors/arg_outside_the_collection_of_a_map_does_not_build") "`arg` gives a dimension to the function of a map" "arg outside the collection"
         e5 = refuses "6" (case text "tensors/a_map_with_nothing_to_go_along_does_not_build") "this subscript leaves none" "nothing to go along"
         e6 = clean "6" (case text "tensors/a_fold_goes_along_what_the_subscript_selects") "a fold over a subscript"
-        fails = e1 + e2 + e3 + e4 + e5 + e6
+        spreadop = lines ["fn :: add Int Int => Int", "      add a b =  a + b", "", "fn :: step Int => Int", "      step n =  add n", "", "fn :: main => ()", "      main =  echo (step 1)"]
+        spreadok = lines ["fn :: add Int Int => Int", "      add a b =  a + b", "", "fn :: main => ()", "      main =", "        p = (1, 2)", "        echo (add p)"]
+        tolist = lines ["fn :: main => ()", "      main =", "        a = Tensor[U8 * 2]", "        b = Tensor[Real * 2]", "        echo (tensor to list a) (tensor to list b)"]
+        argval = lines ["fn :: main => ()", "      main =", "        m = Tensor[Int * 3 * 3]", "        s = m_(arg 1, ) map (r => tensor sum r)", "        echo (tensor to list s)"]
+        agented = lines ["fn :: main => ()", "      main =", "        xs = [1, 2, 3]", "        total = xs fold (a x => a + x) 0", "        send total to (agent (s m => s + m) 0)", "        echo total"]
+        stepless = lines ["fn :: main => ()", "      main =", "        a = agent 5", "        echo 1"]
+        stateless = lines ["fn :: main => ()", "      main =", "        a = agent (=> 1) 0", "        echo 1"]
+        fieldless = lines ["type Pt = px: Int, py: Int", "type Qt = qx: Int", "", "fn :: main => ()", "      main =", "        q = Qt 1", "        r = q with px = 5", "        echo (qx r)"]
+        recordless = lines ["type Pt = px: Int, py: Int", "", "fn :: main => ()", "      main =", "        q = (1, 2)", "        r = q with px = 5", "        echo r"]
+        widthless = lines ["fn :: main => ()", "      main =", "        xs = [1, 2]", "        echo (xs as U8)"]
+        dimsoff = lines ["fn :: made => Tensor[Int * 2 * 3]", "      made =  Tensor [[1, 2, 3], [4, 5, 6]]", "", "fn :: main => ()", "      main =", "        b_ijk = made", "        echo b"]
+        ranged = lines ["fn :: main => ()", "      main =", "        a = Tensor[Int * 2]", "        echo a_(i=0..1)"]
+        alone = lines ["fn :: main => ()", "      main =", "        a = Tensor[Int * 2]", "        echo a_(i)"]
+        twiced = lines ["fn :: main => ()", "      main =", "        a = Tensor[Int * 2 * 2]", "        b_ii = a_ij", "        echo b"]
+        lacking = lines ["fn :: main => ()", "      main =", "        a = Tensor[Int * 2 * 2]", "        b_ijk = a_ij", "        echo b"]
+        stringy = lines ["fn :: main => ()", "      main =", "        a = Tensor[String * 2 * 2] with \"x\"", "        b_ji = a_ij", "        echo b"]
+        nogroup = lines ["fn :: main => ()", "      main =", "        g = group u32 []", "        echo g_(0)"]
+        foreign = lines ["arch :: mix Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]", "        mix a b          =  a_i xor b_i", "        mix a b on arm64 =  group as u8 (cpu aesenc (group as u64 a) (group as u64 b))", "", "fn :: main => ()", "      main =  echo (mix (Tensor[U8 * 16] with 3) (Tensor[U8 * 16] with 5))"]
+        e7 = shows "3b" (case text "names/an_alias_of_a_type_of_another_module_is_its_constructor_too") "type HttpConfig in main#419 alias of http.Config" "E325: a local alias of a type of another module is a row of its own"
+        e8 = shows "3b" (case text "names/an_alias_of_a_type_of_another_module_is_its_constructor_too") "ctor HttpConfig in main#419 alias of http.Config" "E325: the constructor of the alias"
+        e9 = clean "4" (case text "names/an_alias_of_a_type_of_another_module_is_its_constructor_too") "E336: an alias of the constructor of a record"
+        e10 = shows "4" (case text "names/an_alias_of_a_type_of_another_module_is_its_constructor_too") "(let l0 (call Config#424 (lit " "E336: the alias takes the two fields of the record"
+        e11 = refuses "5" spreadop "two types that must be one: (Int, Int) and Int" "E328: one operand for two parameters"
+        e12 = shows "5" spreadok "(call add _ _ (spread (var l0)^7: (Int, Int))^7: (Int, Int))" "E328: a tuple spread over the parameters"
+        e13 = shows "5" tolist "(call tensor to list _[U8, Int] (var l0)^9: Tensor[U8])^8: [Int]" "E343: the elements of a tensor of bytes read as Int"
+        e14 = shows "5" tolist "(call tensor to list _[Real, Real] (var l1)^11: Tensor[Real])^10: [Real]" "E343: the elements of a tensor of Reals"
+        e15 = shows "5" (case text "adts/a_union_holds_the_values_of_its_member_types") "(arm (ChanErr (Timeout (Timeout ): Timeout): ChanErr): AppErr =>" "E348: a pattern of a member inside the constructors of the members"
+        e16 = clean "5" (case text "alternatives/alternatives_in_parentheses_are_a_function") "E355: alternatives in parentheses"
+        e17 = shows "5" (case text "alternatives/alternatives_in_parentheses_are_a_function") "(var l3)^8: Int))^5: Int)^4: ((Maybe Int) => Int)" "E355: the result of a lambda is the type of its body"
+        e18 = clean "5" (case text "alternatives/alternatives_add_to_a_list_they_captured") "E355: alternatives that capture a list"
+        e19 = shows "5" (case text "agents/agent_of_a_function_of_four_parameters") "(pack 0 (ref add three _ _ _)^3: (Int Int Int => Int))^3: ((Int, Int, Int) => Int)" "E359: a step of three parameters packs its message"
+        e20 = shows "5" agented "(pack 1 twice (lambda [l4: Int l5: Int]" "E366: the one value of a step is the state and the reply"
+        e21 = shows "2" (case text "tensors/a_map_by_rows_gives_each_row_as_a_tensor_of_one_dimension") "@_(()@1041-1041, G(()@1046-1046)@1043-1046)" "E361: `arg` read in a place of a subscript"
+        e22 = shows "4" (case text "tensors/a_map_by_rows_gives_each_row_as_a_tensor_of_one_dimension") "(read (var l0)^62@1038-1039 (kept along) (kept arg))" "E361: what each place selects and how a map goes along it"
+        e23 = refuses "4" argval "`arg` stands before a range or the whole dimension" "E361: `arg` before a value"
+        e24 = refuses "6" (case text "tensors/a_fused_value_nothing_uses_does_not_build") "the line that calls `+` gives a value that nothing uses" "E368: the line of an element-wise call says its call"
+        e25 = shows "4" (case text "tensors/the_order_of_the_letters_of_the_result_is_the_transpose") "(let l1 (indexed ji (read (var l0)^12@910-911 (kept runs i) (kept runs j))" "E373: a value with the letters of its result"
+        e26 = shows "4" (case text "tensors/the_order_of_the_letters_of_the_result_is_the_transpose") "(by type l1 (var l1)" "E373: a name of two meanings"
+        e27 = shows "5" (case text "tensors/the_order_of_the_letters_of_the_result_is_the_transpose") "(let l1: Tensor[Int * 3 * 2] (indexed ji (read (var l0)^12: Tensor[Int * 2 * 3] )" "E373: the transpose typed by its letters"
+        e28 = shows "5" (case text "tensors/a_name_with_letters_names_a_value_by_its_type") "(let l1: Int (call seven _ (lit 1)^6: Int)^4: Int" "E375: a name with letters whose value is a number"
+        e29 = shows "5" (case text "tensors/a_name_with_letters_names_a_value_by_its_type") "(let l1: Tensor[Int * 2 * 3] (indexed ji (call made )^24: Tensor[Int * 2 * 3])" "E375: a name with letters whose value is a tensor"
+        e30 = shows "4" (case text "tensors/the_order_of_the_letters_of_the_result_is_the_transpose") "(let l2 (indexed ji (read (var l0)^21@938-939 (kept runs i) (kept runs j))" "E381: a name with letters after a pipe"
+        e31 = clean "4" (case text "names/a_name_with_letters_whose_value_is_no_tensor_is_a_name_like_any_other") "E383: the verifier of N checks each meaning"
+        e32 = shows "4" (case text "names/a_name_with_letters_whose_value_is_no_tensor_is_a_name_like_any_other") "(let l1 (by type l0 (call own set _#420" "E383: a new value of the word before the underscore is a new local"
+        e33 = refuses "5" (case text "agents/send_to_a_value_that_is_no_agent_does_not_build") "no declaration of this name takes Int, Int and gives _" "narrow: no declaration fits"
+        e34 = refuses "5" (case text "type-inference/a_function_of_a_letter_to_itself_is_not_one_of_an_int_to_a_text") "no declaration of this name is a value of type (Int => String)" "a name given as a value of no declaration"
+        e35 = refuses "5" (case text "tensors/write_every_element_of_a_number_fails") "a value of type Int has no elements" "no elements"
+        e36 = refuses "5" (case text "tensors/a_row_written_into_a_value_that_is_no_tensor_does_not_build") "a list is read at one number" "list read"
+        e37 = refuses "5" (case text "tensors/an_operand_of_a_product_has_one_index_per_dimension") "2 indices read a tensor of 1 dimensions" "more indices than dimensions"
+        e38 = refuses "5" (case text "tensors/a_column_read_with_an_index_that_is_no_integer_does_not_build") "an index of a tensor is a number or a tensor of numbers: String" "an index of no number"
+        e39 = refuses "5" (case text "tensors/an_element_of_a_tensor_without_element_type_is_not_read") "reading an element needs the element type of the tensor" "an element of no element type"
+        e40 = refuses "5" widthless "a width is given to a whole number or to a tensor of them, and this is [Int]" "no width"
+        e41 = refuses "5" (case text "names/a_number_parameter_applied_as_a_function_does_not_build") "a value of type Int is given arguments: only a function takes them" "no function"
+        e42 = refuses "5" stepless "an agent is made of a function, and this is Int" "step missing"
+        e43 = refuses "5" stateless "the step of an agent with a state takes the state first" "stateful agent"
+        e44 = refuses "5" (case text "agents/a_step_that_gives_neither_its_state_nor_a_pair_does_not_build") "a step gives the state, or the state and a reply" "answers of"
+        e45 = refuses "5" fieldless "a value of type Qt has no field px" "field of: no field"
+        e46 = refuses "5" recordless "a field of a value of type (Int, Int), which is no record" "field of: no record"
+        e47 = refuses "5" dimsoff "the letters of the result name 3 dimensions of a tensor of 2" "the letters of the result"
+        e48 = refuses "5" dimsoff "the type of this name is not known" "fork unknown"
+        e49 = refuses "5" (case text "tensors/elements_of_a_tensor_parameter_without_element_type_are_not_computed") "the types here do not tell which declaration this name is" "open choice"
+        e50 = refuses "5" (case text "agents/agent_state_needs_a_type_that_says_what_the_agent_keeps") "the type of this is not determined: write it" "still waits"
+        e51 = refuses "5" (case text "tensors/tensor_with_wrong_value_type_fails") "a value of type Real where one of these types is asked: Int" "in set"
+        e52 = refuses "5" (case text "tensors/int_into_real_tensor_fails") "an index: two types that must be one: Int and Real" "unify"
+        e53 = refuses "6" (case text "functions/clauses_that_leave_a_value_do_not_build") "the clauses do not take every value: no clause takes the value" "cover: clauses"
+        e54 = refuses "6" (case text "alternatives/alternatives_that_leave_a_value_do_not_build") "the alternatives do not take every value: no alternative takes" "cover: alternatives"
+        e55 = refuses "6" (case text "alternatives/an_alternative_after_one_that_takes_every_value_does_not_build") "as an alternative that takes every value does" "cover: after a name"
+        e56 = refuses "6" (case text "functions/a_clause_after_those_that_take_its_values_does_not_build") "is never reached: the clauses before it take every value it takes" "cover: a clause after some values"
+        e57 = refuses "6" (case text "alternatives/an_alternative_after_those_that_take_its_values_does_not_build") "is never reached: the alternatives before it take every value it takes" "cover: an alternative after some values"
+        e58 = refuses "6" (case text "adts/a_union_with_type_parameters_does_not_build") "has type parameters (A): a union has none" "a union with parameters"
+        e59 = refuses "6" (case text "adts/a_member_with_type_parameters_does_not_build") "is a type with parameters" "a member with parameters"
+        e60 = refuses "6" (case text "adts/a_union_that_holds_itself_does_not_build") "holds itself through its members: Ping, Pong, Ping" "a union that holds itself"
+        e61 = refuses "6" (case text "adts/two_constructors_of_one_name_in_a_union_do_not_build") "holds two constructors" "two constructors of one name"
+        e62 = refuses "6" (case text "functions/a_signature_without_a_clause_does_not_build") "is declared with its signature but has no clause" "a signature with no clause"
+        e63 = refuses "6" (case text "opaque/opaque_expand_is_private") "'expand type' on opaque type" "refused expansion"
+        e64 = refuses "6" (case text "opaque/opaque_record_with_is_private") "'with' on opaque type" "with on an opaque type"
+        e65 = refuses "6" (case text "opaque/opaque_constructor_call_is_private") "constructor 'UnsafeTenantScope' of opaque type" "a constructor of an opaque type"
+        e66 = refuses "6" (case text "tensors/arch_result_that_is_not_a_group_fails") "a parameter is a group (a tensor of U8, U16, U32 or U64 of 64 elements at most)" "processors: a parameter that is no group"
+        e67 = refuses "6" (case text "tensors/arch_variant_for_another_processor_fails") "a variant is for x64 or arm64, not for" "processors: a variant for no processor"
+        e68 = refuses "6" (case text "tensors/arch_by_is_one_two_or_four") "a variant takes 1, 2 or 4 groups at once, not 8" "processors: the width of a variant"
+        e69 = refuses "6" (case text "tensors/arch_without_a_portable_definition_is_said_at_its_declaration") "a processor operation needs a portable definition" "processors: no portable definition"
+        e70 = refuses "6" foreign "is not an instruction the compiler has for arm64" "processors: an instruction of another processor"
+        e71 = refuses "6" (case text "tensors/arch_instruction_only_in_a_variant") "is written in a variant" "processors: an instruction outside a variant"
+        e72 = refuses "6" (case text "mutfields/a_field_that_is_not_mut_cannot_be_written") "is not mut: it cannot be written (FR-COMP-037)" "safety: a field not mut"
+        e73 = refuses "6" (case text "mutfields/a_mut_field_is_written_only_by_its_module") "can be written only by module" "safety: a field written out of its module"
+        e74 = refuses "6" (case text "mutfields/parallel_map_refuses_a_function_that_takes_a_mut_record") "to another thread: it holds a mut field (FR-COMP-037)" "safety: a mut value to another thread"
+        e75 = refuses "6" (case text "mutfields/parallel_map_refuses_a_closure_that_captured_a_mut_record") "it holds a mut field, or captured a value that does" "safety: a captured mut value to another thread"
+        e76 = refuses "6" (case text "mutfields/a_parallel_branch_refuses_a_list_of_mut_records") "branch cannot take" "safety: a line of || with a mut value"
+        e77 = refuses "6" (case text "parallel/dag_cycle_fails") "wait for each other" "safety: lines of || that wait for each other"
+        e78 = refuses "6" (case text "mutfields/an_idem_function_cannot_give_a_mut_record") "function cannot take or give a value with a mut field" "safety: idem and a mut field"
+        e79 = refuses "6" (case text "tensors/gen_tensor_parallel_write_fails") "are not supported: its elements are not numbers" "tensors: parallel writes of no numbers"
+        e80 = refuses "6" (case text "tensors/a_letter_with_a_value_outside_the_algebra_does_not_build") "gives a value at a letter, which is read in a statement whose result is written with letters" "tensors: a letter with a value outside the algebra"
+        e81 = refuses "6" ranged "is an index from a to b, read in a statement whose result is written with letters" "tensors: a letter with a range outside the algebra"
+        e82 = refuses "6" alone "a letter alone is an index only in a statement whose result is written with letters" "tensors: a letter alone outside the algebra"
+        e83 = refuses "6" (case text "tensors/a_letter_alone_with_a_name_of_that_word_in_scope_does_not_build") "alone is an index here, and a name" "tensors: a letter alone beside a name of its word"
+        e84 = refuses "6" (case text "tensors/a_letter_given_a_value_that_the_result_has_does_not_build") "is given a value, and the result has it" "tensors: a letter with a value in the result"
+        e85 = refuses "6" (case text "tensors/an_index_the_result_lacks_and_no_operand_sums_does_not_build") "is not in the result and no other operand of `@` sums it" "tensors: an index nothing sums"
+        e86 = refuses "6" twiced "is written twice in the result" "tensors: a letter twice in the result"
+        e87 = refuses "6" lacking "of the result is no index of the value" "tensors: a letter of the result the value lacks"
+        e88 = refuses "6" (case text "tensors/tensor_name_with_a_subscript_bound_to_a_plain_value_fails") "writes the elements of the tensor" "tensors: a subscript bound as a name"
+        e89 = refuses "6" (case text "tensors/gen_tensor_without_default_fails") "has no default element value" "tensors: no default element"
+        e90 = refuses "6" (case text "tensors/tensor_literal_of_strings_fails") "a tensor literal holds numbers, not String" "tensors: a literal of no numbers"
+        e91 = refuses "6" (case text "tensors/elementwise_index_of_reals_fails") "an element-wise index needs tensors of integers, got a tensor of Real" "tensors: an element-wise index of Reals"
+        e92 = refuses "6" stringy "is written with its axes in the order of its letters only when that is their order" "tensors: a new order of the axes of no numbers"
+        e93 = refuses "6" (case text "tensors/a_product_without_indices_of_rank_three_fails") "takes two tensors of rank 2, got 3 and 2" "tensors: a matrix product of rank 3"
+        e94 = refuses "6" nogroup "a group written with its numbers has 1 to 64 of them" "tensors: a group of no number"
+        e95 = refuses "6" (case text "tensors/group_written_with_a_name_in_it_fails") "holds numbers written in the source, not names or other expressions" "tensors: a group with a name"
+        e96 = refuses "6" (case text "tensors/gen_tensor_three_dims_fails") "a tensor of non-numeric elements has one or two dimensions" "tensors: three dimensions of no numbers"
+        e97 = refuses "6" (case text "functions/idem_a_parameter_that_cannot_be_compared_is_said_at_its_declaration") "cannot be compared by value" "texts: idem of a function"
+        e98 = refuses "6" (case text "tensors/a_tensor_without_element_type_is_not_shown") "showing a tensor needs the element type of the tensor" "texts: a tensor of no element type shown"
+        e99 = refuses "6" (case text "checks/a_function_shown_by_echo_does_not_build") "has no text: a function, an agent, a sink and a channel are not shown" "texts: a function shown"
+        e100 = refuses "6" (case text "functions/a_line_that_drops_a_value_and_does_nothing_does_not_build") "gives a value that nothing uses, and does nothing else" "marks: an idle line"
+        e101 = refuses "6s" (case text "strict/a_lone_otherwise_fails_strict_mode") "always gives e: write e alone" "strict: a lone otherwise"
+        e102 = refuses "6s" (case text "strict/alternatives_on_the_parameters_fail_strict_mode") "take its parameters as they are: write them as clauses of the function" "strict: alternatives on the parameters"
+        e103 = refuses "6s" (case text "strict/underscore_name_fails") "is forbidden in fn/op declaration" "strict: an underscore in a name"
+        e104 = refuses "6s" (case text "strict/the_output_alone_in_parentheses_is_said_as_written_in_parentheses") "is written in parentheses: write it without them" "strict: the output in parentheses"
+        e105 = refuses "6s" (case text "strict/tuple_return_fails") "must use space-separated types" "strict: the output as a tuple"
+        e106 = refuses "6s" (case text "strict/a_dropped_value_needs_a_mark_in_strict_mode") "drops the value it gives (String): write `-> ()` after the call to say so" "strict: a value dropped"
+        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106
         | fails == 0 => echo "[PASS] test types and checks"
         | otherwise => echo "[FAIL] test types and checks: {fails}"

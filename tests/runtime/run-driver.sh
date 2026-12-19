@@ -66,7 +66,7 @@ if [ "$(head -1 hello.ridgunlib 2> /dev/null)" = "-- RIDGUNLIB2" ]; then ok "a l
 mkdir -p xdg
 t0=$(ms); XDG_CACHE_HOME="$tmp/xdg" timeout 300 "$ridgunc" build hello.ridgun -o first --quiet > first.log 2>&1; t1=$(ms)
 XDG_CACHE_HOME="$tmp/xdg" timeout 300 "$ridgunc" build hello.ridgun -o second --quiet > second.log 2>&1; t2=$(ms)
-kept=$(find xdg -type f | wc -l)
+kept=$(find xdg/ridgun/execache -type f | wc -l)
 if [ "$kept" -eq 1 ] && cmp -s first second; then ok "the second build is the file the first kept"; else bad "cache: $kept files kept, $(cmp first second 2>&1 | head -c 200)"; fi
 if [ $((t2 - t1)) -lt $(( (t1 - t0) / 2 )) ]; then ok "a copy from the cache takes $((t2 - t1)) ms, the build $((t1 - t0)) ms"; else bad "a copy from the cache takes $((t2 - t1)) ms, not under half of the $((t1 - t0)) ms of the build"; fi
 

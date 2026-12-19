@@ -26,7 +26,7 @@ import back.lir.lir
 import back.gen.symbols
 import back.gen.wasm32
 import back.runtime.entries
-import back.out.object
+import back.gen.object
 import back.out.wasm
 
 fn :: assert true Bool String => Int

@@ -7,7 +7,7 @@
 #   sh src/main/runtime/build-linux-x86_64.sh --module
 # With --module it writes src/main/ridgun/lib/back/runtime/x86rt.ridgun, the object as hex in a
 # generated module: the build by LLVM gives it to `ld`, the encoder reads it as an object and
-# links it itself (back/out/object, back/out/link).
+# links it itself (back/out/relocatable, back/out/link).
 set -eu
 here=$(dirname "$0")
 module=no

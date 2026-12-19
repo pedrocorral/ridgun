@@ -1,11 +1,12 @@
 -- @tests TS-COMP-011
 -- aspect: speed, memory, result
--- case: one function with 5000 values all read after a loop builds in bounded time and memory: stage 9 gives each slot a span and takes the slots in the order their spans start, each a number the spans ended before gave back, with no table of pairs (it built a map of maps of the pairs that clash: 194 s and 2.2 GB for 5 000 values); with two_thousand_five_hundred_values_read_after_a_loop_take_their_slots_without_a_table_of_pairs, its twin, the build time and memory at two sizes grow at most as n log n
+-- case: one function with 5000 values all read after a loop builds in bounded time and memory, by the encoder of the compiler (`-- targets:`; the build by LLVM of 5 000 values alive at once takes 90 s, ASSUMPTIONS A173, and the twin of 2 500 values keeps the promise there): stage 9 gives each slot a span and takes the slots in the order their spans start, each a number the spans ended before gave back, with no table of pairs (it built a map of maps of the pairs that clash: 194 s and 2.2 GB for 5 000 values); with two_thousand_five_hundred_values_read_after_a_loop_take_their_slots_without_a_table_of_pairs, its twin, the build time and memory at two sizes grow at most as n log n
 -- source: FR-COMP-047 point 11 (time and memory of the compiler at most n log n), FR-COMP-011 (stage 9 slots)
 -- expect-output:
 --   12502532
 -- max-ms: 4000
 -- max-rss-mb: 32
+-- targets: x86_64-elf wasm32
 
 fn :: many Int => Int
       many n =

@@ -80,7 +80,10 @@ Why `pipe form` asks the modules below a node of the trie (template, `takes subj
 | `fill as written` | 449 | One fill so. | 1.1.68.148 |
 | `first bare` | 457 | The place of the first item that is the bare word. | 1.1.68.148 |
 | `one reading` | 464 | The head, when every other reading with as many words reads alike; else the two said. | 1.1.68.73 |
-| `no reading` | 468 | The head with no reading: a value or a local first; a bare word said, with the names whose words are all in the segment in another order. | 1.1.68.73; 1.1.68.77: the names in another order (A89); 1.1.68.84: a name in parentheses is the value in parentheses |
+| `no reading` | 468 | The head with no reading: a value or a local first; a bare word said, with the first word after it that no name starts (`out of place`), or the names whose words are all in the segment in another order. | 1.1.68.73; 1.1.68.77: the names in another order (A89); 1.1.68.84: a name in parentheses is the value in parentheses |
+| `out of place` | 482 | Where the reading fails after the head: a word of no name at all is said unknown; a word some name has is out of its place, and the names whose words are all here are said (ADR-0031 rule 2, E415). |  |
+| `stray word` | 488 | The first word after the head that starts no name of the scope and is no local. |  |
+| `named anywhere` | 496 | Whether some name of the program has the word at any place of its template. |  |
 | `first of each` | 503 | Each text once, in its first place: a symbol has two forms in the trie. | 1.1.68.84 |
 | `other order` | 510 | The names whose words are all in the segment from a word, in another order: the hint said after a fault of no reading (design 10 §6). | 1.1.68.77; 1.1.68.84: none from a name in parentheses |
 | `order names` | 515 | The hint as text: nothing for no name. | 1.1.68.77; 1.1.68.84: each name once |

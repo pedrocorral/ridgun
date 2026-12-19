@@ -312,7 +312,7 @@ fn :: known case MProgram (Sym => Int) InView MAtom MCase => MCase
         | otherwise => MCase t (known values p arity iv code)
 
 fn :: opened code InView Label => Maybe ([(MPlace, MType)], MBody)
-      opened code iv l =  ((key map get (iv_once iv) (label key l) []) filter (lc => once label lc == l)) ->
+      opened code iv l =  ((key map group (iv_once iv) (label key l)) filter (lc => once label lc == l)) ->
         | ((_, pc):_) => Some pc
         | [] => Nothing
 
@@ -330,12 +330,12 @@ fn :: jump at MBody => [Label]
 fn :: jump counted (KeyMap Int [(Label, Int)]) Label => KeyMap Int [(Label, Int)]
       jump counted m l =
         k = label key l
-        row = key map get m k []
+        row = key map group m k
         n = (row filter (ln => label of count ln == l)) fold (acc ln => count of label ln) 0
         key map put m k ([(l, n + 1)] :: (row filter (ln => label of count ln != l)))
 
 fn :: jumps to InView Label => Int
-      jumps to iv l =  ((key map get (iv_jumps iv) (label key l) []) filter (ln => label of count ln == l)) fold (acc ln => count of label ln) 0
+      jumps to iv l =  ((key map group (iv_jumps iv) (label key l)) filter (ln => label of count ln == l)) fold (acc ln => count of label ln) 0
 
 fn :: label of count (Label, Int) => Label
       label of count (l, _) =  l

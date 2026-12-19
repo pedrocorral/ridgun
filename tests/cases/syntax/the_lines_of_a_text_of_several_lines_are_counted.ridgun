@@ -2,7 +2,7 @@
 -- aspect: context
 -- case: a text in single quotes that takes several lines counts them: an error after it is at its own line, and the column counts a character, not a byte, of a text with an accent before it
 -- source: ADR-0034
--- expect-build-error: main.ridgun:12:25: zero-parameter lambda uses '(=> expr)', not '(() => expr)'
+-- expect-build-error: main.ridgun:12:23: zero-parameter lambda uses '(=> expr)', not '(() => expr)'
 
 fn :: main => ()
       main =

@@ -2,7 +2,7 @@
 -- aspect: errors
 -- case: a declared type takes only what its declaration embeds: a text given where a `Num` (`Int Int | Real Real`) is expected stops the build with both types
 -- source: ADR-0029 step 5 (TASK-0116): the table of declarations in `unify`
--- expect-build-error: main.ridgun:14:30: a written type: two types that must be one: one of Num, Real, Int and String
+-- expect-build-error: main.ridgun:14:30 in function 'main': a written type: two types that must be one: one of Num, Real, Int and String
 
 type Num = Int Int | Real Real
 

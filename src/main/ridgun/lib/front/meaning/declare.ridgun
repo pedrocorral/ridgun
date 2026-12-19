@@ -208,14 +208,40 @@ fn :: keep key Rows String => Rows
 
 -- A file starts in the module it is without a module line: the prelude for file 0, the root for the
 -- entry, file 1 (the order of `load sources`), else its stem (A45); its `module ::` lines move the walk to
--- theirs.
+-- theirs. A file whose first declaration stands under a module line declares nothing outside one: it
+-- starts in the module of that line, and its stem names no module (ADR-0030 point 2).
 fn :: start file Rows Loaded => Rows
-      start file r l =  open section ((start module r (loaded_tree l) (file module of (file number (loaded_file l)) (loaded_path l)) []) with rows_last = LastNone) (loaded_file l) False
+      start file r l =
+        f = loaded_tree l
+        words = lined start (sfile_items f)
+        open section ((start module r f (file module of r (file number (loaded_file l)) (loaded_path l) words) words) with rows_last = LastNone) (loaded_file l) False
 
-fn :: file module of Int String => RModLine
-      file module of 0 _ =  ModNamed prelude module
-      file module of 1 _ =  ModRoot
-      file module of _ path =  ModNamed (mod name of spec path)
+fn :: file module of Rows Int String [String] => RModLine
+      file module of _ 0 _ _ =  ModNamed prelude module
+      file module of _ 1 _ _ =  ModRoot
+      file module of r _ path [] =  free stem r (mod name of spec path) 1
+      file module of r _ path words =  (module line of (str join words "/")) ->
+        | ModNotWords => free stem r (mod name of spec path) 1
+        | line => line
+
+-- The words of the module line before the first declaration of a file; none when a declaration
+-- comes first or the file has no module line. Imports and exports declare nothing.
+fn :: lined start [SItem] => [String]
+      lined start [] =  []
+      lined start (it:rest) =  (item_is it) ->
+        | SModule words => words
+        | SImport _ _ => lined start rest
+        | SExport _ => lined start rest
+        | SSignature _ _ _ _ => []
+        | SClause _ _ => []
+        | STypeDecl _ _ _ _ => []
+        | SItemError _ => []
+
+-- The first module of a stem no file has taken: two files of one stem are two modules (A45).
+fn :: free stem Rows String Int => RModLine
+      free stem r n k =  (decl keyed r (module key (ModStem n k))) ->
+        | Some _ => free stem r n (k + 1)
+        | Nothing => ModStem n k
 
 fn :: enter module Rows Span [String] => Rows
       enter module r sp words =  (module line of (str join words "/")) ->
@@ -237,6 +263,8 @@ fn :: module at Rows Span RModLine [String] => Rows
 fn :: module key RModLine => String
       module key ModRoot =  "m"
       module key (ModNamed n) =  "m " + n
+      module key (ModStem n 1) =  "m " + n
+      module key (ModStem n k) =  "m {n}__{k}"
       module key ModNotWords =  "m"
 
 -- The words of a module: those written on its line, else its name (the stem of its file, A45); the
@@ -245,6 +273,7 @@ fn :: module words RModLine [String] => [Slot]
       module words ModRoot _ =  [Word "main"]
       module words (ModNamed n) [] =  [Word n]
       module words (ModNamed _) ws =  slots of words ws []
+      module words (ModStem n _) _ =  [Word n]
       module words ModNotWords _ =  []
 
 fn :: slots of words [String] [Slot] => [Slot]

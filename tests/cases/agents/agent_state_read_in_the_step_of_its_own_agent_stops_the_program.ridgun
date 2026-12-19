@@ -1,0 +1,18 @@
+-- @tests TS-COMP-009
+-- aspect: errors, result
+-- case: `agent state` of an agent read in its own step: the step holds the state, so no value can be given and waiting would wait for itself; the program stops with a text that says so
+-- source: FR-COMP-009 point 7 (`agent state` handles every message and gives the state)
+-- expect-output:
+--   runtime error: agent state of an agent read in its own step: the step holds the state
+-- expect-exit: 1
+
+idem :: tally => SinkAgent Int Int
+        tally =  agent sink grow 0
+
+fn :: grow Int Int => Int
+      grow total m =  total + m + (agent state tally)
+
+fn :: main => ()
+      main =
+        send 1 to tally
+        agent flush tally

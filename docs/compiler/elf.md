@@ -2,7 +2,7 @@
 
 Stage 11, the executable of the encoder: the ELF64 header of an executable of x86-64 and one segment, readable, writable and runnable, that loads the head and the image at the address of the image.
 
-## `lib/back/out/elf.ridgun` (27 lines)
+## `lib/back/out/elf.ridgun` (28 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|

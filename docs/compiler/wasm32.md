@@ -2,7 +2,7 @@
 
 Stage 10 for wasm32 (FR-COMP-026): each function of L becomes one function code whose parameters and slots are its locals, every word an i64. The control of L is structured and so is wasm's: a `Block` is a `block`, a `Repeat` a `loop`, an `If` an `if`, `Leave` and `Again` a `br` to the depth of their label. A call in the last place is `return_call`, so calls in the last place run in constant stack; a call through a function value is `call_indirect` by its place in the table. Numbers in LEB128. Linear in the statements.
 
-## `lib/back/gen/wasm32.ridgun` (196 lines)
+## `lib/back/gen/wasm32.ridgun` (280 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|

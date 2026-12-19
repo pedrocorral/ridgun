@@ -2,7 +2,7 @@
 -- aspect: errors
 -- case: a type error says file:line:column of the expression it is about, before the function: `n + s` with `s` a text is said at its line
 -- source: ADR-0035 rule 1
--- expect-build-error: main.ridgun:10:13: argument 2: two types that must be one: String and Int
+-- expect-build-error: main.ridgun:10:13 in function 'f': argument 2: two types that must be one: String and Int
 
 fn :: f Int => Int
       f n =

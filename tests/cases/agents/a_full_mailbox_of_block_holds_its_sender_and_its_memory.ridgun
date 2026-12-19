@@ -1,0 +1,39 @@
+-- @tests TS-COMP-009
+-- aspect: memory, speed, result
+-- needs-threads
+-- case: a sink with `mailbox 4 block` whose step sleeps 5 ms is sent 200 lists of 100 000 numbers: each sender takes a free place before its put and the drain gives it back, so the sends wait for the step (they take at least 900 ms) and at most a few lists are held at once (without the bound the 200 lists would take 160 MB)
+-- source: FR-COMP-009 point 7 (`mailbox N block` handles every message in order and drops none, the sender waits)
+-- expect-output:
+--   20000000 True
+-- max-rss-mb: 64
+-- max-ms: 5000
+
+idem :: summer => SinkAgent [Int] Int
+        summer =  agent sink addup 0, mailbox 4 block
+
+fn :: addup Int [Int] => Int
+      addup total xs =
+        sys sleep ms 5
+        total + (list len xs)
+
+fn :: upto Int [Int] => [Int]
+      upto n acc =
+        | n <= 0 => acc
+        | otherwise => upto (n - 1) (acc :: [n])
+
+fn :: pour Int => ()
+      pour n =
+        | n <= 0 => ()
+        | otherwise => pour (sent n)
+
+fn :: sent Int => Int
+      sent n =
+        send (upto 100000 []) to summer
+        n - 1
+
+fn :: main => ()
+      main =
+        t0 = sys time ms
+        pour 200
+        t1 = sys time ms
+        echo (agent state summer) ((t1 - t0) >= 900)

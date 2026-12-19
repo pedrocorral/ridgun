@@ -638,13 +638,49 @@ fn :: tree walks => [(String, [String])]
       tree walks =  [("SKind", ["kids", "map_kids", "fold_tree", "fold_all"])]
 
 -- A function that matches three or more kinds of a tree and not all of them treats the cases it
--- writes and leaves the rest to the walk, so it calls the walk (01 F7); one that matches every kind
--- is a walk of its own kind (`kids`, `shape of`). The kinds of a tree are read from its declaration
+-- writes and leaves the rest to the walk, so it calls a walk of the tree (01 F7, `walkers of`); one
+-- that matches every kind is a walk of its own kind (`kids`, `shape of`). The kinds of a tree are read from its declaration
 -- among the files given; a match is a constructor in the head of a clause or of an option.
 fn :: trees walked [(Maybe [String], SFile)] => [Finding]
       trees walked files =
         kinds = tree kinds files (tree names (tree walks) MapEmpty) (Kinds MapEmpty MapEmpty)
-        files walking files kinds []
+        funs = files fold (acc (_, t) => acc :: (functions of (sfile_items t) [])) []
+        walks = (tree walks) map ((t, table) => (t, walkers of t funs kinds (names set table MapEmpty)))
+        functions walking funs kinds walks []
+
+-- What the walks of a tree are read from, for one function: the key of its name, how many kinds of
+-- the tree its heads match, its calls.
+type WalkFact = wf_key: String, wf_matched: Int, wf_calls: [[String]]
+
+-- The walks of tree t: the names of its table; every function that matches all its kinds, a walk of
+-- its own kind; and every function that matches none of them and calls a walk, the walk handed on
+-- (stage 4 reads an expression by `read expr`, which hands it to `read form`, the walk of S), each
+-- round adding those until a round adds none.
+fn :: walkers of String [Function] Kinds (KeyMap String Bool) => KeyMap String Bool
+      walkers of t funs kinds table =
+        total = count at (kinds_count kinds) t
+        facts = funs map (f => WalkFact (function key f) (count at (matches in f kinds) t) (calls of (fun_clauses f) []))
+        handed on facts (facts fold (acc w => walk added acc w ((wf_matched w) == total)) table)
+
+fn :: handed on [WalkFact] (KeyMap String Bool) => KeyMap String Bool
+      handed on facts walks =
+        grown = facts fold (acc w => walk added acc w ((wf_matched w) == 0 and not (text map has acc (wf_key w)) and any call named (wf_calls w) acc)) walks
+        | (key map size grown 0) == (key map size walks 0) => walks
+        | otherwise => handed on facts grown
+
+fn :: walk added (KeyMap String Bool) WalkFact Bool => KeyMap String Bool
+      walk added acc w True =  text map put acc (wf_key w) True
+      walk added acc _ False =  acc
+
+-- The words of the name of a function before its first hole, joined as a call's words are.
+fn :: function key Function => String
+      function key f =  (lead words (fun_slots f) []) ->
+        | [] => ""
+        | (w:ws) => joined words ws w
+
+-- How many kinds of each tree the heads of the clauses and options of a function name.
+fn :: matches in Function Kinds => KeyMap String Int
+      matches in f kinds =  tree counts (pattern names (fun_clauses f) []) (kinds_tree kinds) MapEmpty MapEmpty
 
 fn :: tree names [(String, [String])] (KeyMap String Bool) => KeyMap String Bool
       tree names [] acc =  acc
@@ -677,15 +713,9 @@ fn :: count at (KeyMap String Int) String => Int
         | Some c => c
         | Nothing => 0
 
-fn :: files walking [(Maybe [String], SFile)] Kinds [Finding] => [Finding]
-      files walking [] _ acc =  acc
-      files walking ((_, t):rest) kinds acc =  files walking rest kinds (functions walking (functions of (sfile_items t) []) kinds acc)
-
-fn :: functions walking [Function] Kinds [Finding] => [Finding]
-      functions walking [] _ acc =  acc
-      functions walking (f:fs) kinds acc =
-        matched = tree counts (pattern names (fun_clauses f) []) (kinds_tree kinds) MapEmpty MapEmpty
-        functions walking fs kinds (trees of f (tree walks) matched (kinds_count kinds) (calls of (fun_clauses f) []) acc)
+fn :: functions walking [Function] Kinds [(String, KeyMap String Bool)] [Finding] => [Finding]
+      functions walking [] _ _ acc =  acc
+      functions walking (f:fs) kinds walks acc =  functions walking fs kinds walks (trees of f walks (matches in f kinds) (kinds_count kinds) (calls of (fun_clauses f) []) acc)
 
 -- The constructors named in the heads of the clauses and of the options of their bodies.
 fn :: pattern names [(SExpr, SExpr)] [String] => [String]
@@ -727,12 +757,12 @@ fn :: call words [(Span, [String])] [[String]] => [[String]]
       call words [] acc =  acc
       call words ((_, ws):rest) acc =  call words rest ([ws] :: acc)
 
-fn :: trees of Function [(String, [String])] (KeyMap String Int) (KeyMap String Int) [[String]] [Finding] => [Finding]
+fn :: trees of Function [(String, KeyMap String Bool)] (KeyMap String Int) (KeyMap String Int) [[String]] [Finding] => [Finding]
       trees of _ [] _ _ _ acc =  acc
       trees of f ((t, walk):rest) matched totals calls acc =
         m = count at matched t
         total = count at totals t
-        | m >= 3 and m < total and not (any call named calls (names set walk MapEmpty)) => trees of f rest matched totals calls ([Broken (fun_at f) ("`" + (name text (name of (fun_slots f) []) []) + "` matches " + (int to str m) + " of the " + (int to str total) + " kinds of " + t + " and calls none of its walk (01 F7)")] :: acc)
+        | m >= 3 and m < total and not (any call named calls walk) => trees of f rest matched totals calls ([Broken (fun_at f) ("`" + (name text (name of (fun_slots f) []) []) + "` matches " + (int to str m) + " of the " + (int to str total) + " kinds of " + t + " and calls none of its walk (01 F7)")] :: acc)
         | otherwise => trees of f rest matched totals calls acc
 
 fn :: any call named [[String]] (KeyMap String Bool) => Bool

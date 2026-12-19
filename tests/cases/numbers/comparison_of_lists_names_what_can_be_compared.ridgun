@@ -2,7 +2,7 @@
 -- aspect: errors
 -- case: `<` on two lists is refused, and the message names what can be compared (two Int, two Real, two texts), not "numeric operands"
 -- source: docs/compiler/FINDINGS.md D3
--- expect-build-error: main.ridgun:11:15: no declaration of this name takes [Int], [Int] and gives _
+-- expect-build-error: main.ridgun:11:15 in function 'main': no declaration of this name takes [Int], [Int] and gives _
 
 fn :: main => ()
       main =

@@ -41,7 +41,7 @@ fn :: members by union Signed => KeyMap Int [(Int, Type)]
 fn :: member put Signed (KeyMap Int [(Int, Type)]) (Int, Bool) => KeyMap Int [(Int, Type)]
       member put sd acc (k, True) =  (key map find (signed_owners sd) k, key map find (signed_rows sd) k) ->
         | (Some u, Some g) => (sig_params (sign_sig g)) ->
-          | (t:_) => key map put acc u ((key map get acc u []) :: [(k, t)])
+          | (t:_) => key map put acc u ((key map group acc u) :: [(k, t)])
           | [] => acc
         | otherwise => acc
       member put _ acc (_, False) =  acc
@@ -83,7 +83,7 @@ fn :: holds itself Unions Int => [Diag]
 
 -- The unions met from `at` back to `t`, the last first, or nothing when no member leads back.
 fn :: way round Unions Int Int [Int] => Maybe [Int]
-      way round u t at way =  (key map get (un_members u) at []) fold (found m => way through u t way found m) Nothing
+      way round u t at way =  (key map group (un_members u) at) fold (found m => way through u t way found m) Nothing
 
 fn :: way through Unions Int [Int] (Maybe [Int]) (Int, Type) => Maybe [Int]
       way through _ _ _ (Some w) _ =  Some w

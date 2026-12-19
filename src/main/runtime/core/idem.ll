@@ -49,8 +49,8 @@ declare void @rg_fill(i64, i8, i64)
 @rg_idem_tab = internal global i64 0
 @rg_idem_cap = internal global i64 0
 @rg_idem_count = internal global i64 0
-@rg_idem_pending = internal global [9 x i64] zeroinitializer
-@rg_idem_hit = internal global [9 x i64] zeroinitializer
+@rg_idem_pending = internal global [17 x i64] zeroinitializer
+@rg_idem_hit = internal global [17 x i64] zeroinitializer
 @rg_msg_idem_self = private constant [68 x i8] c"an idem function calls itself with the same arguments: it never ends"
 
 ; ── A number for a value: equal values give the same number ──
@@ -360,7 +360,7 @@ hit:
   %val = call i64 @rg_idem_word(i64 %node, i64 3)
   %own = call i64 @rg_clone(i64 %val)
   call void @rg_unlock(i64 %lock)
-  %hp = getelementptr inbounds [9 x i64], ptr @rg_idem_hit, i64 0, i64 %me0
+  %hp = getelementptr inbounds [17 x i64], ptr @rg_idem_hit, i64 0, i64 %me0
   store i64 %own, ptr %hp, align 8
   ret i64 1
 running:
@@ -385,7 +385,7 @@ make:
   call void @rg_idem_set(i64 %new, i64 3, i64 0)
   call void @rg_idem_set(i64 %new, i64 4, i64 0)
   call void @rg_idem_set(i64 %new, i64 5, i64 %me)
-  %pp = getelementptr inbounds [9 x i64], ptr @rg_idem_pending, i64 0, i64 %me0
+  %pp = getelementptr inbounds [17 x i64], ptr @rg_idem_pending, i64 0, i64 %me0
   %prev = load i64, ptr %pp, align 8
   call void @rg_idem_set(i64 %new, i64 6, i64 %prev)
   store i64 %new, ptr %pp, align 8
@@ -417,7 +417,7 @@ placed:
 ; hit (): the result `lookup` found, given to the caller.
 define i64 @rg_idem_hit_value() {
   %me = call i64 @rg_slot()
-  %hp = getelementptr inbounds [9 x i64], ptr @rg_idem_hit, i64 0, i64 %me
+  %hp = getelementptr inbounds [17 x i64], ptr @rg_idem_hit, i64 0, i64 %me
   %v = load i64, ptr %hp, align 8
   store i64 0, ptr %hp, align 8
   ret i64 %v
@@ -427,7 +427,7 @@ define i64 @rg_idem_hit_value() {
 define i64 @rg_idem_keep(i64 %result) {
 entry:
   %me = call i64 @rg_slot()
-  %pp = getelementptr inbounds [9 x i64], ptr @rg_idem_pending, i64 0, i64 %me
+  %pp = getelementptr inbounds [17 x i64], ptr @rg_idem_pending, i64 0, i64 %me
   %node = load i64, ptr %pp, align 8
   %prev = call i64 @rg_idem_word(i64 %node, i64 6)
   store i64 %prev, ptr %pp, align 8

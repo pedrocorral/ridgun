@@ -2,7 +2,7 @@
 -- aspect: errors
 -- case: a declared type with a parameter keeps its argument: a `Box String` given where a `Box Int` is expected stops the build with both types (1.1.25 built it and printed `()`)
 -- source: ADR-0029 point 2 (TASK-0116 step 4)
--- expect-build-error: main.ridgun:17:34: a written type: two types that must be one: Int and String
+-- expect-build-error: main.ridgun:17:34 in function 'main': a written type: two types that must be one: Int and String
 
 type Box T = Full T | Empty
 

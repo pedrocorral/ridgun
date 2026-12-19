@@ -2,7 +2,7 @@
 
 Stage 10, the names of the output file (07): the symbol of each name of L (`rg_p_` and the code of a name of M for a function, `rg_v_` for the second entry of a function value, `rg_pool.k` for entry k of the pool), the calling rule of each, and the pool as data: a count word that marks the block as never let go, then the block, its address 8 bytes after the count. Every generator (LLVM, the x86-64 encoder, the WebAssembly writer) reads these and no other spelling.
 
-## `lib/back/gen/symbols.ridgun` (77 lines)
+## `lib/back/gen/symbols.ridgun` (91 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|

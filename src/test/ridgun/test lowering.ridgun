@@ -8,6 +8,27 @@
 --   errors:     the verifier of M says nothing of a copy given a function value (E384);
 --   neighbours: a list of texts and a list of Ints make tensors of two kinds;
 --   targets:    M is the same for every target: the kind and the codes are read by both back ends.
+-- The faults closed in E318-E402 held at stage 7: alternatives on a tuple written in place (E319);
+-- a field, a constructor and a row given as values (E327); the places of the parts of each
+-- constructor (E333); how a row takes each operand, the first value of fold taken (E335, E397); a
+-- built-in given fewer operands (E346); a value of a member and its test (E348); the operands of a
+-- variadic parameter (E349); tensors of counted elements made with no value (E351); a step of several
+-- parameters, its name, and its one value given twice (E359, E365, E366); a product at letters
+-- (E360); the size a kept axis declares (E372); the transpose (E373); a fold along a subscript
+-- (E376); the maps of a tensor, new and in place, by axes gone along and whole (E330, E331, E356,
+-- E361); whether the step of an agent may wait (E394, the mark of stage 6 as M reads it); the parts
+-- a record made again keeps (E396).
+-- The decisions of stage 7 (docs/compiler/lowering.md), one check each: the units of a variant, the
+-- wrapper of an idem function, the lines of `||` run together, a quota entered and left, the value
+-- of a region quota, the copy of what crosses, a tensor filled with copies, the parts that may
+-- change, a guarded arm, a tuple made for a pattern that names it, a function value given fewer
+-- arguments, the elements written back, the forms a tensor is made of, a product with the letters
+-- of its result, the axes of a collection with no subscript, a row the library carries, a tuple
+-- opened into operands; the decision tree with its joins and the member test with the findings.
+-- Held by their cases, the runtime part: the rank of a tensor of lists (E371,
+-- tensors/tensors_of_each_kind_are_read_and_matched_by_their_kind), a flat tensor laid over rows
+-- (E372, tensors/arch_loop_over_a_flat_tensor_by_rows), the product of Real tensors (E360,
+-- tensors/real_tensor_contraction).
 import common.id
 import common.span
 import common.diag
@@ -73,6 +94,84 @@ fn :: main => ()
         e3 = shows "7" (lines ["fn :: main => ()", "      main =", "        a = Tensor [[1, 2], [3, 4]]", "        echo (a_ij @ a_kj)"]) "[3 2 2 0 1 2 2 1 2 0 2 " "the letters of a product as numbers"
         e4 = clean "7" (lines ["fn :: main => ()", "      main =", "        a = Tensor [[1, 2], [3, 4]]", "        echo (a_ij @ a_kj)"]) "a product at letters"
         e5 = clean "7" (case text "functions/a_copy_for_a_function_value_keeps_what_the_value_took") "a function given function values"
-        fails = e1 + e2 + e3 + e4 + e5
+        walker = lines ["fn :: walk Int Int => Int", "      walk n acc =  (n, acc) ->", "        | (0, a) => a", "        | (m, a) => walk (m - 1) (a + m)", "", "fn :: main => ()", "      main =", "        t = (1, 2)", "        echo (walk 3 0) t"]
+        fielded = lines ["type Pt = px: Int, py: Int", "", "fn :: main => ()", "      main =", "        ps = [Pt 1 2, Pt 3 4]", "        ns = [1, 2]", "        echo (ps map px) (ns map (Pt 0)) (ns map int to str)"]
+        parted = lines ["type Tok = TText String | TNum Int", "", "fn :: shown Tok => String", "      shown t =  t ->", "        | TText s => s", "        | TNum n => int to str n", "", "fn :: main => ()", "      main =  echo (shown (TNum 3)) (shown (TText \"a\"))"]
+        folder = lines ["fn :: main => ()", "      main =", "        xs = [1, 2, 3]", "        total = xs fold (a x => a + x) 0", "        send total to (agent (s m => s + m) 0)", "        echo total"]
+        defaults = lines ["fn :: main => ()", "      main =", "        b = Tensor[Bool * 2]", "        s = Tensor[String * 2]", "        c = Tensor[Char * 2]", "        echo b s c"]
+        updated = lines ["type Pt = px: Int, py: Int, pz: Int", "", "fn :: main => ()", "      main =", "        p = Pt 1 2 3", "        a = p with px = 5", "        b = p with py = 6", "        echo (px a) (py b)"]
+        sinks = lines ["fn :: add Int Int => Int", "      add total m =  total + m", "", "fn :: made of (Int Int => Int) => SinkAgent Int Int", "      made of f =  agent sink f 0", "", "fn :: main => ()", "      main =", "        s = made of add", "        q = agent sink add 0", "        send 1 to s", "        send 1 to q", "        echo (agent state s) (agent state q)"]
+        cached = lines ["idem :: sq Int => Int", "        sq n =  n * n", "", "fn :: main => ()", "      main =  echo (sq 4)"]
+        paired = lines ["fn :: main => ()", "      main =", "        || 1 + 2 -> a", "        || 3 + 4 -> b", "        echo (a + b)"]
+        timed = lines ["fn :: slow => Int", "      slow =  1 + 2", "", "fn :: main => ()", "      main =", "        r = with timeout 50 do (slow)", "        echo r"]
+        crossing = lines ["fn :: total Int Tensor[Int] => Int", "      total s t =  s + (tensor sum t)", "", "fn :: main => ()", "      main =", "        a = agent sink total 0", "        t = Tensor [1, 2, 3]", "        send t to a", "        echo (agent state a)"]
+        boxes = lines ["type Box = mut size: Int, name: String", "", "fn :: main => ()", "      main =", "        bs = Tensor[Box * 2] with (Box 1 \"a\")", "        echo (size bs_(0))"]
+        mutpart = lines ["type Box = mut size: Int, name: String", "", "fn :: sized Box => Int", "      sized (Box s _) =  s", "", "fn :: main => ()", "      main =  echo (sized (Box 1 \"a\"))"]
+        guarded = lines ["fn :: sign Int => Int", "      sign n =  n ->", "        | k and k < 0 => 0 - 1", "        | otherwise => 1", "", "fn :: main => ()", "      main =  echo (sign 5)"]
+        tupled = lines ["fn :: both Int Int => Int", "      both a b =  (a, b) ->", "        | (0, _) => 0", "        | t => first of t", "", "fn :: first of (Int, Int) => Int", "      first of (x, _) =  x", "", "fn :: main => ()", "      main =  echo (both 1 2)"]
+        partial = lines ["fn :: twice (Int Int => Int) => Int", "      twice f =", "        g = f 1", "        g 2", "", "fn :: main => ()", "      main =  echo (twice (a b => a + b))"]
+        bumped = lines ["fn :: bump Tensor[Int] => ()", "      bump r =", "        r_(0) = 1", "", "fn :: main => ()", "      main =", "        m = Tensor[Int * 2 * 2]", "        m_(, arg) map bump in place -> ()", "        echo m"]
+        lettered = lines ["fn :: main => ()", "      main =", "        a = Tensor [[1, 2], [3, 4]]", "        b = Tensor [[1, 0], [0, 1]]", "        c_ki = a_ij @ b_jk", "        echo c"]
+        mixed = lines ["arch :: mix Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]", "        mix a b          =  a_i xor b_i", "        mix a b on x64   =  group as u8 (cpu aesenc (group as u64 a) (group as u64 b))", "", "fn :: main => ()", "      main =  echo (mix (Tensor[U8 * 16] with 3) (Tensor[U8 * 16] with 5))"]
+        asked = lines ["fn :: pair Int Int => Int", "      pair a b =  a * 10 + b", "", "fn :: main => ()", "      main =", "        a = agent pair", "        echo (ask (1, 2) to a)"]
+        scoped = lines ["type Result = Ok Int | QuotaExceeded", "", "fn :: little => Result", "      little =  with region 4096 do (1 + 2)", "", "fn :: main => ()", "      main =  echo 1"]
+        opened = lines ["fn :: add Int Int => Int", "      add a b =  a + b", "", "fn :: main => ()", "      main =", "        p = (1, 2)", "        echo (add p)"]
+        e6 = shows "7" walker "switch l2 (0 => (jump arm3.0 [l3]) else => (jump arm3.1 [l2 l3]))" "E319: alternatives on a tuple written in place choose on its elements, no tuple made"
+        e7 = shows "7" fielded "fn main/lambda16 (s16.1: counted) int = let s16.2: int = part 0 s16.1; ret s16.2" "E327: a field given as a value is a function of its own that reads its part"
+        e8 = shows "7" fielded "fn main/lambda19 (s19.1: int s19.2: int) counted = let s19.3: counted = make Pt [s19.1 s19.2]" "E327: a constructor given fewer operands makes its value in a function of its own"
+        e9 = shows "7" fielded "fn main/lambda23 (s23.1: int) counted = let s23.2: counted = prim6 [s23.1]" "E327: a row of the registry given as a value runs its row"
+        e10 = shows "7" parted "TText => (let l1.c421.0: counted = part 0 tested l1; jump arm2.0 [l1.c421.0])" "E333: the part of one constructor has a place of its own"
+        e11 = shows "7" parted "TNum => (let l1.c422.0: int = part 0 tested l1;" "E333: the part of another constructor has another place"
+        e12 = shows "7" folder "let n7: int = prim148 takes 2 [n2 n9 0]" "E335, E397: the row of fold takes its first value, carried by M"
+        e13 = shows "7" folder "let s18.4: counted = tuple [s18.3 s18.3]; ret s18.4" "E366: the one value of a step is the state and the reply"
+        e14 = clean "7" (case text "functions/a_built_in_given_fewer_operands_is_a_function_of_the_rest") "E346: built-ins given fewer operands"
+        e15 = shows "7" (case text "functions/a_built_in_given_fewer_operands_is_a_function_of_the_rest") "fn main/lambda30 (s30.1: counted s30.2: counted s30.3: int) int = let s30.4: int = prim148 takes 2 [s30.1 s30.2 s30.3]" "E346: fold given its list alone is a function of the rest"
+        e16 = shows "7" (case text "functions/a_built_in_given_fewer_operands_is_a_function_of_the_rest") "fn main/lambda60 (s60.1: counted s60.2: int s60.3: int) counted = let s60.4: counted = prim2 [s60.1 s60.2 s60.3]" "E346: str slice given its text alone is a function of the rest"
+        e17 = clean "7" (case text "adts/a_union_holds_the_values_of_its_member_types") "E348: values of members of a union"
+        e18 = shows "7" (case text "adts/a_union_holds_the_values_of_its_member_types") "fn wait err () counted = join arm0.0() = (let n1: counted = make Timeout []; ret n1)" "E348: a value of a member is the value itself"
+        e19 = shows "7" (case text "adts/a_union_holds_the_values_of_its_member_types") "switch l0 (member ((Timeout)) =>" "E348: a member is tested by its kind"
+        e20 = shows "7" (case text "functions/a_variadic_parameter_takes_every_operand_up_to_the_next_mark") "let s3.0: counted = list [1 2 3]; let n3: int = call total _... [s3.0]" "E349: the operands of a parameter that takes any number are one list"
+        e21 = shows "7" defaults "let s2.0: bool = make False []; let n2: counted = tensor counted filled [s2.0 2]" "E351: a tensor of truth values made with no value holds False"
+        e22 = shows "7" defaults "let s5.0: counted = \"\"; let n5: counted = tensor counted filled [s5.0 2]" "E351: a tensor of texts made with no value holds the empty text"
+        e23 = shows "7" (case text "agents/agent_of_a_function_of_four_parameters") "fn main/pack3 (s3.0: counted s3.1: counted) int = let s3.1.0: int = part 0 tuple s3.1;" "E359: the step of three parameters opens the message"
+        e24 = shows "7" (case text "tensors/real_tensor_contraction") "tail entry184 [3 2 2 0 1 2 1 2 2 0 2 l2 l3]" "E360: a product at letters is one call with the letters"
+        e25 = shows "7" (case text "tensors/real_tensor_contraction") "call entry184 [3 3 2 0 1 2 0 1 3 0 1 2 1 2 l8 l8 l10]" "E360: a chain of three products at letters is one call"
+        e26 = shows "7" (case text "agents/a_stateless_agent_of_two_operands_takes_a_pair_by_any_form") "fn main/pack12 (s12.0: counted s12.1: counted) int" "E365: the packing of node 12 has a name of its own"
+        e27 = shows "7" (case text "agents/a_stateless_agent_of_two_operands_takes_a_pair_by_any_form") "fn main/lambda12 (l0: int l3: int l4: int) int" "E365: the lambda of node 12 keeps its name"
+        e28 = shows "7" (case text "tensors/arch_loop_over_a_flat_tensor_by_rows") "read u8 l6 [l8, kept along of 16]" "E372: a kept axis carries the size its type declares"
+        e29 = shows "7" (case text "tensors/arch_loop_over_a_flat_tensor_by_rows") "read i64 l5 [l6, kept along of 2]" "E372: a row of two of a flat tensor"
+        e30 = shows "7" (case text "tensors/the_order_of_the_letters_of_the_result_is_the_transpose") "loop axes 2 of n11 order [0 1] [e0 = i64 n11_here] => [new_(1, 0) i64 e0]" "E373: a new order of the letters is one loop that writes the transpose"
+        e31 = shows "7" (case text "tensors/a_fold_goes_along_what_the_subscript_selects") "map i64 n14 n2 [kept along of 2, kept whole of 3] fold from 0" "E376: a fold along the rows is a map whose result is one value"
+        e32 = shows "7" (case text "tensors/map_in_place_writes_each_element") "= map i64 n34 n2 [kept along, kept along] results" "E330: a map in place writes its results where it read"
+        e33 = shows "7" (case text "tensors/a_map_of_a_tensor_with_the_collection_first_gives_a_new_tensor_and_leaves_the_tensor") "= map i64 n33 n2 [kept along, kept along] new i64 0" "E331: the map with the collection first gives a new tensor"
+        e34 = shows "7" (case text "tensors/a_map_of_a_tensor_with_the_collection_first_gives_a_new_tensor_and_leaves_the_tensor") "= map ||i64 n54 n2 [kept along, kept along] new i64 0" "E331: its form on threads gives a new tensor too"
+        e35 = shows "7" (case text "tensors/a_map_by_rows_gives_each_row_as_a_tensor_of_one_dimension") "map i64 n63 n2 [kept along, kept whole] new i64 0" "E356, E361: an axis gone along and an axis given whole"
+        e36 = shows "7" (case text "tensors/a_map_by_rows_gives_each_row_as_a_tensor_of_one_dimension") "map i64 n87 n2 [kept along 1..3, kept whole] new i64 0" "E356, E361: an axis gone along over a range"
+        e37 = shows "7" (case text "agents/a_sink_whose_step_is_a_function_value_given_runs_apart") "tail pra sink of state _ _ _ _ _ [s2.1 0 0 5000 1]" "E394: a step given as a value may wait"
+        e38 = shows "7" sinks "call pra sink of state _ _ _ _ _ [s5.1 0 0 5000 0]" "E394: a step the build knows does not wait"
+        e39 = clean "7" updated "E396: two records made again from one record in one function"
+        e40 = shows "7" updated "make Pt [5 u7.c424.1 u7.c424.2]" "E396: the parts the first update keeps are its own places"
+        e41 = shows "7" updated "make Pt [u11.c424.0 6 u11.c424.2]" "E396: the parts the second update keeps are its own places"
+        e42 = shows "7" mixed "fn mix _ _/variant0 (l0: counted l1: counted) counted" "units of: a variant for a processor is a unit of its own"
+        e43 = shows "7" cached "fn sq _/code (l0: int) int" "idem wrapper: the code of an idem function under its own name"
+        e44 = shows "7" cached "let s0.2: int = call sq _/code [l0]" "idem wrapper: the wrapper runs the code when no result is kept"
+        e45 = shows "7" paired "let s1.0: counted = call entry183 [n2 n5]; let s1.0.0: int = part 0 tuple s1.0" "run together: the lines of a group are closures given to one call, their results the parts of its tuple"
+        e46 = shows "7" timed "let s2.0: unit = call entry84 [50]; let n4: int = call slow []; let n2: int = call entry85 [50 n4]" "quota code: entered, the body, left with its value"
+        e47 = shows "7" scoped "let s1.1: bool = call entry182 [4096]; switch s1.1 (true => (let s1.2: counted = make Ok [n3]; ret s1.2) else => (let s1.3: counted = make QuotaExceeded []; ret s1.3))" "quota left: the program makes Ok or QuotaExceeded by what the runtime says"
+        e48 = shows "7" crossing "let s13.1: counted = call entry185 [n8 1]; let n13: unit = call pra send _ _ [s13.1 n2]" "crossed: a tensor sent to an agent is copied before the call"
+        e49 = shows "7" boxes "let n2: counted = call entry186 [n3 2]" "fills copies: a tensor filled from a value of a mutable type"
+        e50 = shows "7" mutpart "let l0.c423.0: int = part 0 mut l0; let l0.c423.1: counted = part 1 l0" "head changes: a part of a mut field may change, another part cannot"
+        e51 = shows "7" guarded "let n4: bool = prim166 [l1 0]; switch n4 (true => (jump arm2.0 [l1]) else => (jump arm2.1 []))" "guarded: the condition of an arm decides between the arm and the rows below"
+        e52 = shows "7" tupled "let n4: counted = tuple [l2 l3]; join arm3.1(l4: counted)" "with values: a pattern that names several values makes their tuple first"
+        e53 = shows "7" partial "let n3: counted = closure twice _/lambda3 [l1 1]; tail value n3 [2]" "partial unit: a function value given fewer arguments"
+        e54 = shows "7" partial "fn twice _/lambda3 (s3.0: counted s3.1: int s3.2: int) int = tail value s3.0 [s3.1 s3.2]" "partial unit: the unit applies the function to all of them"
+        e55 = shows "7" bumped "map i64 n10 n2 [kept along, kept whole] given" "written back: a function that gives unit has the elements given back"
+        e56 = shows "7" bumped "tensor i64 zeros [2 2]" "made of form: a tensor made of zeros"
+        e57 = shows "7" (case text "tensors/the_order_of_the_letters_of_the_result_is_the_transpose") "tensor i64 literal 2x3 [1 2 3 4 5 6]" "made of form: a tensor made of a literal"
+        e58 = shows "7" lettered "call entry184 [3 2 2 0 1 2 1 2 2 2 0 n2 n8]" "indexed parts: a product whose result is written with letters is one product with those letters"
+        e59 = shows "7" (case text "tensors/a_fold_goes_along_what_the_subscript_selects") "map i64 n49 n2 [kept along of 2, kept along of 3] fold from 0" "whole axes: a collection with no subscript goes along every axis its type gives"
+        e60 = shows "7" asked "let n5: int = call pra ask to _ _ [n6 n2]" "library chosen: a row the runtime library carries is a call of its function"
+        e61 = shows "7" opened "let n2.0: int = part 0 tuple n2; let n2.1: int = part 1 tuple n2; let n6: int = call add _ _ [n2.0 n2.1]" "opened: a tuple given for several parameters gives its parts"
+        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61
         | fails == 0 => echo "[PASS] test lowering"
         | otherwise => echo "[FAIL] test lowering: {fails}"

@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: `t_(0) + 1` with `t` typed `Tensor`: reading an element needs its type, and the build stops at the read (up to 1.1.36 a tensor of `Real` gave the bits of its first number plus one, 4609434218613702657)
 -- source: FINDINGS E29; FR-COMP-020 §7
--- expect-build-error: main.ridgun:8:18: reading an element needs the element type of the tensor (FR-COMP-020 point 7)
+-- expect-build-error: main.ridgun:8:18 in function 'first': reading an element needs the element type of the tensor (FR-COMP-020 point 7)
 
 fn :: first Tensor => Int
       first t =  t_(0) + 1

@@ -82,12 +82,15 @@ Stage 3c of 04, the scopes (1.1.68.67, 08 step 2d, TASK-0189): the tiers of ADR-
 | `declarations of` | 515 | The declarations of a name: of the kinds the reader takes, in the first tier that has one. Several there are one name shared when the language lets their kind share it (constructors of several types, fields of several records), else two declarations of one name in one tier: said at the name (ADR-0031 rule 4). |; 1.1.68.148 |
 | `tiered or named` | 531 | The declarations of the first tier that has the name; with the word of a module in front of it, those of that module, which may be out of the tiers of the section (A73). | 1.1.68.68 |
 | `constructors of type` | 538 | The constructors a reading ends on whose type is named as written, of every tier: a constructor written with its type is that one, wherever a nearer tier has a name of the same words (FR-COMP-045 point 7); none said. | 1.1.68.82 |
-| `no constructor of type` | 543 | The diagnostic of a type written with a dot before no constructor of it; one home for the expressions and the patterns of stage 4. | 1.1.68.82 |
+| `no constructor of type` | 543 | A dotted name of no module and no constructor: said as written, `'w.q': no module 'w' is seen here and no constructor of a type 'w' reads from 'q'` (E415). | 1.1.68.82 |
 | `owned by type` | 547 | Whether a row is a constructor of a type of that name. | 1.1.68.82 |
 | `type of owner` | 552 | Whether an owner is a type of that name. | 1.1.68.82 |
 | `wanted kind` | 558 | Whether a kind is one the reader takes. |  |
 | `tier order` | 561 | The tiers, the first first. |  |
 | `first tier` | 564 | The declarations of the first tier that has one. |  |
 | `tier of` | 568 | The tier of a module in a scope. |  |
-| `chosen` | 571 | One declaration; several of kinds that share a name (`Among`); else the diagnostic of ADR-0031 rule 4. |  |
+| `chosen` | 573 | One declaration; several of kinds that share a name (`Among`); else two declarations of one name in one tier (ADR-0031 rule 4), said in the words of FR-COMP-032 point 4 with the name (`placed words`, E411). |  |
+| `placed words` | 581 | The words of the name a declaration has, as a program writes them. |  |
+| `program trie` | 592 | Every module of the program seen, none hidden: where no name of the scope reads, the names of the modules a section does not see (FR-COMP-032 point 5, E411). Not `scope_reach`, which holds only the modules that offer. |  |
+| `module seen` | 597 | A row of a module put in the set of `program trie`. |  |
 | `shared kind` | 579 | Constructors and fields may share a name; functions and types may not. |  |

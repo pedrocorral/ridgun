@@ -19,7 +19,7 @@ import back.lir.lir
 import back.lir.expansion
 import back.gen.symbols
 import back.runtime.entries
-import back.out.object
+import back.gen.object
 
 -- What the code of a function reads from the module it goes into: the index of each function by
 -- its symbol, the place in the table of each function by its symbol, the address of each datum by

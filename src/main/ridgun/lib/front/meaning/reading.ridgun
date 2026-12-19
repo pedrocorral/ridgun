@@ -88,7 +88,7 @@ type Reach = InScope | InProgram
 
 -- Where the head of a segment is read: a trie, and the type written before a constructor with a
 -- dot (`Result.Ok`), when one is.
-type Owned = AnyOwner | OwnedBy String
+type Owned = AnyOwner | OwnedBy String String
 
 type Lookup = lookup_trie: Trie, lookup_owner: Owned
 

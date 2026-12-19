@@ -472,17 +472,29 @@ fn :: no reading Item [Item] Trie Span (TrieEnd => String) => Out Lead
       no reading (Bare w False) later t at named =
         | unbindable w => faults [error at ErrVisibility at "" (nothing named w "a value")] NoLead
         | otherwise =>
-          hint = (unknown hint later t (other order (Bare w False) later t named)) + (going on w later t) + (spaced name w t)
+          hint = (out of place (other order (Bare w False) later t named) later t) + (going on w later t) + (spaced name w t)
           faults [error at ErrVisibility at "" "no name of the scope reads from '{w}' here{hint}"] NoLead
 
--- The first word after the head that is no name of the scope and no local, said in place of the order
--- of the words: the reading fails there.
-fn :: unknown hint [Item] Trie String => String
-      unknown hint [] _ order =  order
-      unknown hint ((Bare x False):more) t order =
-        | word unknown t x => "; '{x}' is no name of the scope and no local"
-        | otherwise => unknown hint more t order
-      unknown hint (_:more) t order =  unknown hint more t order
+-- Where the reading fails after the head: at the first word that is no name of the scope and no
+-- local. A word of no name at all is said so; a word some name has, with the words of names all in the
+-- segment, is a word out of its place, and the names are said (ADR-0031 rule 2: the error names the
+-- template).
+fn :: out of place String [Item] Trie => String
+      out of place order later t =  (stray word later t) ->
+        | Some x and (order == "" or not (named anywhere t x)) => "; '{x}' is no name of the scope and no local"
+        | Some _ => order
+        | Nothing => order
+
+fn :: stray word [Item] Trie => Maybe String
+      stray word [] _ =  Nothing
+      stray word ((Bare x False):more) t =
+        | word unknown t x => Some x
+        | otherwise => stray word more t
+      stray word (_:more) t =  stray word more t
+
+-- Whether some name of the program has the word, at any place of its template.
+fn :: named anywhere Trie String => Bool
+      named anywhere t x =  list any (key map pairs (tpl_nodes (trie_templates t))) ((_, nd) => text map has (node_words nd) x)
 
 -- A word written with `_` whose parts are the words of a name of the scope: a name is written with
 -- spaces between its words.

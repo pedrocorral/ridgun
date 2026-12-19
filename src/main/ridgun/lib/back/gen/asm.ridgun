@@ -13,7 +13,7 @@ module :: asm
 
 import common.compose
 import common.map
-import back.out.object
+import back.gen.object
 
 -- An item of code: an instruction of the target, or a label placed.
 type CodeItem T = Emit T | PlaceLabel Int

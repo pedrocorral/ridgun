@@ -1,0 +1,25 @@
+-- @tests TS-COMP-009
+-- aspect: result, speed
+-- case: a step that sends to its own agent, whose mailbox has no bound, puts the message in the mailbox and returns; the drain it runs in takes the message after it, so a thousand messages that each send the next are all handled, in order and in bounded time
+-- source: FR-COMP-009 point 7 (a sink handles its messages in the order they were sent)
+-- expect-output:
+--   500500
+-- max-ms: 1000
+
+idem :: counter => SinkAgent Int Int
+        counter =  agent sink tick 0
+
+fn :: tick Int Int => Int
+      tick total m =
+        | m < 1000 => passed total m
+        | otherwise => total + m
+
+fn :: passed Int Int => Int
+      passed total m =
+        send (m + 1) to counter
+        total + m
+
+fn :: main => ()
+      main =
+        send 1 to counter
+        echo (agent state counter)

@@ -17,7 +17,7 @@ import back.lir.lir
 import back.gen.symbols
 import back.gen.wasm32
 import back.runtime.entries
-import back.out.object
+import back.gen.object
 
 -- A section of a module: its id, the number every section starts with (the count of a vector, the
 -- length of the name of a custom section, the index of the start, the count of the data), and the

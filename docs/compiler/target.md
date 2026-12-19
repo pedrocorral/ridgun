@@ -2,7 +2,7 @@
 
 The one description of each target (ADR-0032 rule 4): its name, its LLVM triple and data layout, the generators that can build for it in the order they are tried (`ByLlvm`, `ByEncoder`, `ByWasm`), and what it lacks, with why (`Lack`, ASSUMPTIONS A148). The rows: `x86_64-linux` (LLVM, else the encoder), `x86_64-elf` and `x86_64-linux-pure` (the encoder), `wasm32` (the module writer, without sockets).
 
-## `lib/common/target.ridgun` (66 lines)
+## `lib/common/target.ridgun` (126 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
@@ -12,6 +12,7 @@ The one description of each target (ADR-0032 rule 4): its name, its LLVM triple 
 | `linux x86 layout` | 60 | The LLVM data layout text of Linux x86-64. |
 | `linux x86` | 64 | Linux on x86-64: by LLVM, and by the encoder where a tool of LLVM is not there. |
 | `linux x86 encoder` | 68 | Linux on x86-64 by the encoder alone (`--target x86_64-elf`, FR-COMP-043 AC-4). |
+| `code line bits` | 125 | Every function starts at a line of 64 bytes (2 to the 6): the same code lies the same way in the lines wherever the function is, so two functions of one code cost the same. Read by `llc` (`-align-all-functions`) and by the x86 encoder (E410). |
 | `wasm wasi` | 73 | WebAssembly with WASI preview 1 (FR-COMP-026): WASI has no sockets, so `net …` is refused (point 7, AC5); what else it lacks stops the program when it is called, in the runtime. |
 | `row named` | 98 | The row a name stands for, read from the one table of names. |
 | type `TargetName` | 79 | A target as the command line names it: the name it is shown by, its other names, and its row, or none for a target not completed yet. One table for the rows and the refusals. |

@@ -51,12 +51,13 @@ fn :: item values ([RFileValue], Maybe String) SItem => ([RFileValue], Maybe Str
         | SModule _ => (out, Nothing)
         | SItemError d => (out :: [FileValueError d], Nothing)
 
--- A declaration of a value: a signature of a function with no type among its slots. An `arch ::`
--- or `idem ::` declaration is no value.
+-- A declaration of a value: a signature with no type among its slots, under any header that
+-- declares a function (`fn ::`, `op ::`, `idem ::`; ADR-0038). An `arch ::` declaration is no
+-- value: its body is code for a processor.
 fn :: value name SigKind [SSlot] => Maybe String
       value name k slots =
         | list len (slots filter (s => is type slot s)) > 0 => Nothing
-        | k == KindArch or k == KindIdem => Nothing
+        | k == KindArch => Nothing
         | otherwise => Some (name text (name of slots []) [])
 
 fn :: is type slot SSlot => Bool

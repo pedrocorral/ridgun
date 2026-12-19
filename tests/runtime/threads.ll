@@ -1,57 +1,91 @@
 ; ============================================================
 ; tests/runtime/threads.ll
-; Concurrency tests of the IR runtime (ADR-0014, TASK-0096), written against
-; the runtime itself: they link with the Linux runtime object, start real
-; threads with rg_thread_start and check what must hold:
-;   T1 shared reference counts end where they began after 8 threads clone
-;      and drop one object 400 000 times each
-;   T2 the mutex gives exact totals (8 threads, 200 000 increments each)
-;   T3 every thread has its own slot, slot 0 stays the main thread's
-;   T4 blocks allocated by one thread and freed by another keep their
-;      contents and the live count returns to its start
-;   T5 threads start, end and their slots are reused in 50 rounds
-;   T6 channel builtins from 4 producers and 4 consumers: nothing lost, nothing
-;      twice, FIFO per producer
-;   T7 jobs on worker threads: 40 jobs give 2 * x, some ran on a worker, poll
-;      sees the end, handles dropped before the end leak nothing, a job
-;      started on a worker runs inline
+; Concurrency tests of the IR runtime (ADR-0014), written against the
+; runtime itself: they link with the Linux runtime object, whose `_start`
+; calls `rg_program_main` below, and check with real threads what the
+; comments of src/main/runtime/core say must hold. Eight threads are started
+; once with rg_thread_start: a slot that rg_thread_start gives is never given
+; back, so no test starts threads of its own. Each test gives the eight one
+; function to run (`team_run`) and waits until all eight are back.
+;   T1 shared reference counts end where they began after 8 threads take and
+;      let go one holder of one object 400 000 times each (rg_value_inc,
+;      rg_value_dec)
+;   T2 the mutex gives exact totals (rg_lock, rg_unlock: 8 threads, 200 000
+;      increments each)
+;   T3 every thread has its own slot, the one rg_thread_start gave it
+;      (rg_slot, rg_thread_here); slot 0 stays the main thread's
+;   T4 blocks made by one thread and freed by another keep their contents and
+;      the live count returns to its start (rg_block, rg_block_release)
+;   T5 worker threads are kept and reused: 50 rounds of 8 lines run together
+;      (rg_together), the 7 jobs of a round held until all 7 run at once;
+;      every round gives its values and runs its jobs on the 7 worker slots of
+;      the first round, so no thread is started while a worker is idle
+;   T6 a channel with 4 producers (rg_chan_send) and 4 consumers, two that
+;      wait (rg_chan_recv) and two that poll (rg_chan_try_recv): nothing lost,
+;      nothing twice, FIFO per producer, the live count back at its start
+;   T7 jobs on worker threads: 40 lines run together give 2 * x and some ran on
+;      a worker; 20 pieces of work offered (rg_offer), whose results nobody
+;      holds, leak nothing once rg_work_settle returns; lines run together from
+;      a job on a worker all run on that worker
+;   T8 receive with a limit (rg_chan_receive_ms) on an empty channel waits
+;      about the time asked and gives Err Timeout; with an item it gives Ok at
+;      once; an item another thread sends during the wait ends it before the
+;      limit
 ;   TA large blocks of the main thread freed by four threads at once come back
 ;      to the main thread: 200 rounds of 64 blocks take no new memory
+; T9 (a reply addressed to another thread is never taken) has no counterpart:
+; the runtime's addressed replies went with its agent protocol (fb505d20).
 ; Run: sh tests/runtime/run-threads.sh  (exit 0 and "all passed")
 ; ============================================================
 
-declare i64 @rg_alloc(i64)
-declare void @rg_free(i64)
-declare i64 @rg_obj(i64, i64, i64)
-declare i64 @__rg_rt_clone_slot(i64)
-declare i64 @__rg_rt_drop_val(i64)
-declare i64 @rg_rc(i64)
-declare i64 @rg_slot()
 declare i64 @rg_thread_start(i64, i64)
-declare void @rg_thread_release(i64)
+declare i64 @rg_slot()
+declare i64 @rg_slots()
+declare i64 @rg_thread_here()
 declare void @rg_lock(i64)
 declare void @rg_unlock(i64)
+declare i64 @rg_obj(i64, i64, i64)
+declare i64 @rg_rc(i64)
+declare i64 @rg_value_inc(i64)
+declare i64 @rg_value_dec(i64)
+declare i64 @rg_block(i64)
+declare void @rg_block_release(i64)
+declare i64 @rg_alloc(i64)
+declare void @rg_free(i64)
+declare i64 @rg_live_total()
+declare i64 @rg_header(i64, i64, i64)
+declare i64 @rg_tuple_new(i64)
+declare i64 @rg_parts_at(i64)
+declare i64 @rg_part(i64, i64)
+declare i64 @rg_together(i64)
+declare i64 @rg_offer(i64)
+declare void @rg_work_settle()
+declare i64 @rg_new_channel()
+declare i64 @rg_chan_send(i64, i64)
+declare i64 @rg_chan_recv(i64)
+declare i64 @rg_chan_try_recv(i64)
+declare i64 @rg_chan_receive_ms(i64, i64)
+declare i64 @rg_ctor_Some()
+declare i64 @rg_ctor_Ok()
+declare i64 @rg_ctor_Err()
+declare i64 @rg_ctor_alone_Timeout()
+declare i64 @__rg_pal_futex_wait(i64, i64, i64)
+declare i64 @__rg_pal_futex_wake(i64, i64)
 declare void @__rg_pal_yield()
+declare void @__rg_pal_sleep_ns(i64)
+declare i64 @__rg_pal_clock_ns(i64)
 declare i64 @__rg_pal_write(i64, i64, i64)
 declare void @__rg_pal_exit(i64)
-declare i64 @__rg_pal_thread_id()
-declare i64 @__rg_rt_builtin(i64, i64, i64)
-declare i64 @__rg_rt_match_adt(i64, ptr, i64, i64)
-declare i64 @__rg_rt_adt_field(i64, i64)
-@str_Ok = private constant [2 x i8] c"Ok"
+declare void @llvm.memset.p0.i64(ptr, i8, i64, i1)
 
-declare i64 @rg_live_total()
-
-@__rg_page0 = global { ptr, ptr, ptr, ptr } { ptr @drv_main, ptr @drv_spawn, ptr @drv_main, ptr @drv_main }, align 8
-
-; Shared state of one test: [0] object, [1] done counter, [2] lock word,
-; [3] total, [4] the slot table (9 words), [14] mailbox (64 words).
+; Shared state of one test, 128 words; each test says which words it uses.
 @st = internal global [128 x i64] zeroinitializer
 
 @msg_ok = private constant [4 x i8] c"ok T"
 @msg_fail = private constant [8 x i8] c"FAILED T"
 @msg_all = private constant [11 x i8] c"all passed\0A"
 
+; Writes the message, then the character '0' + n and a newline.
 define internal void @say(ptr %m, i64 %len, i64 %n) {
   %b = alloca [2 x i8], align 1
   %d = add i64 %n, 48
@@ -66,21 +100,114 @@ define internal void @say(ptr %m, i64 %len, i64 %n) {
   ret void
 }
 
-define internal i64 @cell(i64 %i) {
+define internal ptr @word(i64 %i) alwaysinline {
   %p = getelementptr inbounds [128 x i64], ptr @st, i64 0, i64 %i
+  ret ptr %p
+}
+
+define internal i64 @cell(i64 %i) {
+  %p = call ptr @word(i64 %i)
   %a = ptrtoint ptr %p to i64
   ret i64 %a
 }
 
-; Wait until the done counter (word 1) reaches n.
-define internal void @wait_done(i64 %n) {
+define internal void @reset() {
+  call void @llvm.memset.p0.i64(ptr @st, i8 0, i64 1024, i1 false)
+  ret void
+}
+
+define internal i64 @int(i64 %n) alwaysinline {
+  %s = shl i64 %n, 1
+  %t = or i64 %s, 1
+  ret i64 %t
+}
+
+define internal i64 @int_of(i64 %v) alwaysinline {
+  %n = ashr i64 %v, 1
+  ret i64 %n
+}
+
+define internal i64 @now_ns() {
+  %t = call i64 @__rg_pal_clock_ns(i64 0)
+  ret i64 %t
+}
+
+; ── The eight threads ────────────────────────────────────────
+; team_gen changes for each function given to the threads (a futex word);
+; team_fn is that function, team_n how many threads run it (threads
+; 0 .. n - 1); team_done counts the threads back from it.
+@team_gen = internal global i32 0, align 8
+@team_fn = internal global i64 0
+@team_n = internal global i64 0
+@team_done = internal global i64 0
+@team_slots = internal global [8 x i64] zeroinitializer
+
+define void @team_main(i64 %id) {
 entry:
-  %p = getelementptr inbounds [128 x i64], ptr @st, i64 0, i64 1
+  br label %wait
+wait:
+  %last = phi i32 [ 0, %entry ], [ %last, %sleep ], [ %g, %back ]
+  %g = load atomic i32, ptr @team_gen acquire, align 8
+  %same = icmp eq i32 %g, %last
+  br i1 %same, label %sleep, label %work
+sleep:
+  %lx = zext i32 %last to i64
+  %w = call i64 @__rg_pal_futex_wait(i64 ptrtoint (ptr @team_gen to i64), i64 %lx, i64 -1)
+  br label %wait
+work:
+  %fn = load i64, ptr @team_fn, align 8
+  %n = load i64, ptr @team_n, align 8
+  %mine = icmp slt i64 %id, %n
+  br i1 %mine, label %run, label %back
+run:
+  %fp = inttoptr i64 %fn to ptr
+  call void %fp(i64 %id)
+  br label %back
+back:
+  %o = atomicrmw add ptr @team_done, i64 1 acq_rel
+  br label %wait
+}
+
+; Starts the eight threads; 1 when each got a slot.
+define internal i1 @team_start() {
+entry:
   br label %loop
 loop:
-  %v = load atomic i64, ptr %p acquire, align 8
-  %ok = icmp sge i64 %v, %n
-  br i1 %ok, label %done, label %y
+  %i = phi i64 [ 0, %entry ], [ %i1, %ok ]
+  %m = icmp slt i64 %i, 8
+  br i1 %m, label %go, label %done
+go:
+  %k = call i64 @rg_thread_start(i64 ptrtoint (ptr @team_main to i64), i64 %i)
+  %sp = getelementptr inbounds [8 x i64], ptr @team_slots, i64 0, i64 %i
+  store i64 %k, ptr %sp, align 8
+  %bad = icmp slt i64 %k, 0
+  br i1 %bad, label %fail, label %ok
+ok:
+  %i1 = add i64 %i, 1
+  br label %loop
+done:
+  ret i1 true
+fail:
+  ret i1 false
+}
+
+; The threads 0 .. n - 1 run fn(id); team_wait waits until all eight are back.
+define internal void @team_go(i64 %fn, i64 %n) {
+  store i64 %fn, ptr @team_fn, align 8
+  store i64 %n, ptr @team_n, align 8
+  store atomic i64 0, ptr @team_done release, align 8
+  %o = atomicrmw add ptr @team_gen, i32 1 release
+  %w = call i64 @__rg_pal_futex_wake(i64 ptrtoint (ptr @team_gen to i64), i64 2147483647)
+  ret void
+}
+
+define internal void @team_wait() {
+entry:
+  br label %loop
+loop:
+  %d = load atomic i64, ptr @team_done acquire, align 8
+  %all = icmp sge i64 %d, 8
+  br i1 %all, label %done, label %y
 y:
   call void @__rg_pal_yield()
   br label %loop
@@ -88,97 +215,99 @@ done:
   ret void
 }
 
-define internal void @finish() {
-  %p = getelementptr inbounds [128 x i64], ptr @st, i64 0, i64 1
-  %o = atomicrmw add ptr %p, i64 1 release
+define internal void @team_run(i64 %fn, i64 %n) {
+  call void @team_go(i64 %fn, i64 %n)
+  call void @team_wait()
   ret void
 }
 
-define internal void @reset() {
-  call void @llvm.memset.p0.i64(ptr @st, i8 0, i64 1024, i1 false)
-  ret void
+; ── Function values ──────────────────────────────────────────
+; A function value of no parameter (core/call.ll) whose code is `code` and
+; that captured one value x (taken): [6 | 1 << 8][code][x], one holder.
+define internal i64 @closure(i64 %code, i64 %x) {
+  %o = call i64 @rg_block(i64 3)
+  %h = call i64 @rg_header(i64 6, i64 1, i64 0)
+  %p = inttoptr i64 %o to ptr
+  store i64 %h, ptr %p, align 8
+  %c = getelementptr inbounds i64, ptr %p, i64 1
+  store i64 %code, ptr %c, align 8
+  %xp = getelementptr inbounds i64, ptr %p, i64 2
+  store i64 %x, ptr %xp, align 8
+  ret i64 %o
 }
-declare void @llvm.memset.p0.i64(ptr, i8, i64, i1)
 
-; Start n threads on entry, remembering their slots in the table; waits for them.
-define internal i64 @run_threads(i64 %fnp, i64 %n) {
+; A tuple of n function values of code `code`, value i capturing Int (base + i).
+define internal i64 @closures(i64 %code, i64 %n, i64 %base) {
 entry:
-  %slots = alloca [8 x i64], align 8
-  br label %start
-start:
-  %i = phi i64 [ 0, %entry ], [ %i1, %started ]
+  %t = call i64 @rg_tuple_new(i64 %n)
+  %at = call i64 @rg_parts_at(i64 %t)
+  br label %loop
+loop:
+  %i = phi i64 [ 0, %entry ], [ %i1, %body ]
   %m = icmp slt i64 %i, %n
-  br i1 %m, label %go, label %wait
-go:
-  %k = call i64 @rg_thread_start(i64 %fnp, i64 %i)
-  %bad = icmp slt i64 %k, 0
-  br i1 %bad, label %fail, label %started
-started:
-  %sp = getelementptr inbounds [8 x i64], ptr %slots, i64 0, i64 %i
-  store i64 %k, ptr %sp, align 8
+  br i1 %m, label %body, label %done
+body:
+  %x0 = add i64 %base, %i
+  %x = call i64 @int(i64 %x0)
+  %f = call i64 @closure(i64 %code, i64 %x)
+  %off = shl i64 %i, 3
+  %a = add i64 %at, %off
+  %ap = inttoptr i64 %a to ptr
+  store i64 %f, ptr %ap, align 8
   %i1 = add i64 %i, 1
-  br label %start
-wait:
-  call void @wait_done(i64 %n)
-  br label %rel
-rel:
-  %j = phi i64 [ 0, %wait ], [ %j1, %relb ]
-  %jm = icmp slt i64 %j, %n
-  br i1 %jm, label %relb, label %ok
-relb:
-  %jp = getelementptr inbounds [8 x i64], ptr %slots, i64 0, i64 %j
-  %jk = load i64, ptr %jp, align 8
-  call void @rg_thread_release(i64 %jk)
-  %j1 = add i64 %j, 1
-  br label %rel
-ok:
-  ret i64 1
-fail:
-  ret i64 0
+  br label %loop
+done:
+  ret i64 %t
+}
+
+; The header of a constructor value is h.
+define internal i1 @is_ctor(i64 %v, i64 %h) {
+  %p = inttoptr i64 %v to ptr
+  %w = load i64, ptr %p, align 8
+  %r = icmp eq i64 %w, %h
+  ret i1 %r
 }
 
 ; ── T1 ───────────────────────────────────────────────────────
+; Word 0: the object.
 define void @t1_worker(i64 %id) {
 entry:
-  %op = getelementptr inbounds [128 x i64], ptr @st, i64 0, i64 0
+  %op = call ptr @word(i64 0)
   %o = load i64, ptr %op, align 8
   br label %loop
 loop:
   %i = phi i64 [ 0, %entry ], [ %i1, %loop ]
-  %c = call i64 @__rg_rt_clone_slot(i64 %o)
-  %d = call i64 @__rg_rt_drop_val(i64 %c)
+  %c = call i64 @rg_value_inc(i64 %o)
+  %d = call i64 @rg_value_dec(i64 %o)
   %i1 = add i64 %i, 1
   %more = icmp slt i64 %i1, 400000
   br i1 %more, label %loop, label %done
 done:
-  call void @finish()
   ret void
 }
 
 define internal i1 @t1() {
-entry:
   call void @reset()
   %live0 = call i64 @rg_live_total()
-  %o = call i64 @rg_obj(i64 6, i64 0, i64 0)
-  %op = getelementptr inbounds [128 x i64], ptr @st, i64 0, i64 0
+  %o = call i64 @rg_obj(i64 0, i64 0, i64 0)
+  %op = call ptr @word(i64 0)
   store i64 %o, ptr %op, align 8
-  %ran = call i64 @run_threads(i64 ptrtoint (ptr @t1_worker to i64), i64 8)
+  call void @team_run(i64 ptrtoint (ptr @t1_worker to i64), i64 8)
   %rc = call i64 @rg_rc(i64 %o)
-  %d = call i64 @__rg_rt_drop_val(i64 %o)
+  %d = call i64 @rg_value_dec(i64 %o)
   %live1 = call i64 @rg_live_total()
-  %a = icmp eq i64 %ran, 1
   %b = icmp eq i64 %rc, 1
   %c = icmp eq i64 %live0, %live1
-  %ab = and i1 %a, %b
-  %abc = and i1 %ab, %c
-  ret i1 %abc
+  %bc = and i1 %b, %c
+  ret i1 %bc
 }
 
 ; ── T2 ───────────────────────────────────────────────────────
+; Word 2: the lock word; word 3: the total.
 define void @t2_worker(i64 %id) {
 entry:
   %lock = call i64 @cell(i64 2)
-  %tp = getelementptr inbounds [128 x i64], ptr @st, i64 0, i64 3
+  %tp = call ptr @word(i64 3)
   br label %loop
 loop:
   %i = phi i64 [ 0, %entry ], [ %i1, %loop ]
@@ -191,36 +320,39 @@ loop:
   %more = icmp slt i64 %i1, 200000
   br i1 %more, label %loop, label %done
 done:
-  call void @finish()
   ret void
 }
 
 define internal i1 @t2() {
   call void @reset()
-  %ran = call i64 @run_threads(i64 ptrtoint (ptr @t2_worker to i64), i64 8)
-  %tp = getelementptr inbounds [128 x i64], ptr @st, i64 0, i64 3
+  call void @team_run(i64 ptrtoint (ptr @t2_worker to i64), i64 8)
+  %tp = call ptr @word(i64 3)
   %t = load i64, ptr %tp, align 8
-  %a = icmp eq i64 %ran, 1
   %b = icmp eq i64 %t, 1600000
-  %r = and i1 %a, %b
-  ret i1 %r
+  ret i1 %b
 }
 
 ; ── T3 ───────────────────────────────────────────────────────
+; Words 4 + id: the slot thread id sees; words 20 + id: its `thread here`.
 define void @t3_worker(i64 %id) {
   %s = call i64 @rg_slot()
+  %h = call i64 @rg_thread_here()
   %i = add i64 %id, 4
-  %p = getelementptr inbounds [128 x i64], ptr @st, i64 0, i64 %i
+  %p = call ptr @word(i64 %i)
   store i64 %s, ptr %p, align 8
-  call void @finish()
+  %j = add i64 %id, 20
+  %q = call ptr @word(i64 %j)
+  store i64 %h, ptr %q, align 8
   ret void
 }
 
 define internal i1 @t3() {
 entry:
   call void @reset()
-  %ran = call i64 @run_threads(i64 ptrtoint (ptr @t3_worker to i64), i64 8)
+  call void @team_run(i64 ptrtoint (ptr @t3_worker to i64), i64 8)
   %main = call i64 @rg_slot()
+  %mainh = call i64 @rg_thread_here()
+  %ns = call i64 @rg_slots()
   br label %loop
 loop:
   %i = phi i64 [ 0, %entry ], [ %i1, %next ]
@@ -229,15 +361,25 @@ loop:
   br i1 %m, label %body, label %done
 body:
   %ci = add i64 %i, 4
-  %p = getelementptr inbounds [128 x i64], ptr @st, i64 0, i64 %ci
+  %p = call ptr @word(i64 %ci)
   %s = load i64, ptr %p, align 8
+  %hi = add i64 %i, 20
+  %hp = call ptr @word(i64 %hi)
+  %h = load i64, ptr %hp, align 8
+  %gp = getelementptr inbounds [8 x i64], ptr @team_slots, i64 0, i64 %i
+  %given = load i64, ptr %gp, align 8
   %ge = icmp sge i64 %s, 1
-  %le = icmp sle i64 %s, 8
+  %le = icmp sle i64 %s, %ns
   %inr = and i1 %ge, %le
   %bit = shl i64 1, %s
   %had = and i64 %seen, %bit
   %fresh = icmp eq i64 %had, 0
-  %good = and i1 %inr, %fresh
+  %same = icmp eq i64 %s, %given
+  %hs = call i64 @int(i64 %s)
+  %here = icmp eq i64 %h, %hs
+  %g1 = and i1 %inr, %fresh
+  %g2 = and i1 %same, %here
+  %good = and i1 %g1, %g2
   br i1 %good, label %next, label %bad
 next:
   %seen2 = or i64 %seen, %bit
@@ -246,19 +388,19 @@ next:
 bad:
   ret i1 false
 done:
-  %a = icmp eq i64 %ran, 1
   %b = icmp eq i64 %main, 0
-  %r = and i1 %a, %b
+  %c = icmp eq i64 %mainh, 1
+  %r = and i1 %b, %c
   ret i1 %r
 }
 
-; ── T4 ──────────────────────────────────────────────────────
-; Threads 0-3 allocate blocks of mixed sizes (24 bytes to 3 KB), fill every
-; word with a pattern and hand them to threads 4-7 through a mailbox of 16
-; cells per pair (words 14 + 16 * pair + cell); the consumer checks every
-; word and frees the block, so each block is freed by another thread than
-; the one that allocated it. Each producer makes 4 000 blocks. Errors are
-; counted in word 3.
+; ── T4 ───────────────────────────────────────────────────────
+; Threads 0-3 make blocks of mixed sizes (3 to 384 words) with rg_block, fill
+; every word with a pattern and hand them to threads 4-7 through a mailbox of
+; 16 cells per pair (words 14 + 16 * pair + cell); the consumer checks every
+; word and frees the block with rg_block_release, so each block is freed by
+; another thread than the one that made it. Each producer makes 4 000 blocks.
+; Errors are counted in word 3.
 define internal void @fill(i64 %b, i64 %words, i64 %pat) {
 entry:
   br label %loop
@@ -300,29 +442,31 @@ bad:
   ret i1 false
 }
 
-define internal i64 @cell_ptr(i64 %pair, i64 %j) {
+define internal ptr @mail(i64 %pair, i64 %j) {
   %a = mul i64 %pair, 16
   %b = add i64 %a, 14
   %c = add i64 %b, %j
-  %p = getelementptr inbounds [128 x i64], ptr @st, i64 0, i64 %c
-  %r = ptrtoint ptr %p to i64
-  ret i64 %r
+  %p = call ptr @word(i64 %c)
+  ret ptr %p
+}
+
+define internal void @add_error() {
+  %ep = call ptr @word(i64 3)
+  %eo = atomicrmw add ptr %ep, i64 1 monotonic
+  ret void
 }
 
 define void @t4_worker(i64 %id) {
 entry:
   %prod = icmp slt i64 %id, 4
-  br i1 %prod, label %p, label %c
-p:
-  br label %ploop
+  br i1 %prod, label %ploop, label %c
 ploop:
-  %i = phi i64 [ 0, %p ], [ %i1, %pput ]
+  %i = phi i64 [ 0, %entry ], [ %i1, %palloc ]
   %m = icmp slt i64 %i, 4000
   br i1 %m, label %pb, label %pdone
 pb:
   %j = and i64 %i, 15
-  %cp = call i64 @cell_ptr(i64 %id, i64 %j)
-  %cpp = inttoptr i64 %cp to ptr
+  %cpp = call ptr @mail(i64 %id, i64 %j)
   br label %pwait
 pwait:
   %cv = load atomic i64, ptr %cpp acquire, align 8
@@ -335,18 +479,14 @@ palloc:
   %s0 = and i64 %i, 7
   %s1 = shl i64 1, %s0
   %words = mul i64 %s1, 3
-  %bytes = shl i64 %words, 3
-  %b = call i64 @rg_alloc(i64 %bytes)
+  %b = call i64 @rg_block(i64 %words)
   %pat0 = mul i64 %i, 7
   %pat = add i64 %pat0, %id
   call void @fill(i64 %b, i64 %words, i64 %pat)
   store atomic i64 %b, ptr %cpp release, align 8
-  br label %pput
-pput:
   %i1 = add i64 %i, 1
   br label %ploop
 pdone:
-  call void @finish()
   ret void
 c:
   %pair = sub i64 %id, 4
@@ -357,8 +497,7 @@ cloop:
   br i1 %cm, label %cb, label %cdone
 cb:
   %cj = and i64 %ci, 15
-  %ccp = call i64 @cell_ptr(i64 %pair, i64 %cj)
-  %ccpp = inttoptr i64 %ccp to ptr
+  %ccpp = call ptr @mail(i64 %pair, i64 %cj)
   br label %cwait
 cwait:
   %blk = load atomic i64, ptr %ccpp acquire, align 8
@@ -375,160 +514,304 @@ ctake:
   %cpat0 = mul i64 %ci, 7
   %cpat = add i64 %cpat0, %pair
   %ok = call i1 @check(i64 %blk, i64 %cwords, i64 %cpat)
-  call void @rg_free(i64 %blk)
+  call void @rg_block_release(i64 %blk)
   br i1 %ok, label %cnext, label %cbad
 cbad:
-  %ep = getelementptr inbounds [128 x i64], ptr @st, i64 0, i64 3
-  %eo = atomicrmw add ptr %ep, i64 1 monotonic
+  call void @add_error()
   br label %cnext
 cnext:
   %ci1 = add i64 %ci, 1
   br label %cloop
 cdone:
-  call void @finish()
   ret void
 }
 
 define internal i1 @t4() {
   call void @reset()
   %live0 = call i64 @rg_live_total()
-  %ran = call i64 @run_threads(i64 ptrtoint (ptr @t4_worker to i64), i64 8)
-  %ep = getelementptr inbounds [128 x i64], ptr @st, i64 0, i64 3
+  call void @team_run(i64 ptrtoint (ptr @t4_worker to i64), i64 8)
+  %ep = call ptr @word(i64 3)
   %errors = load i64, ptr %ep, align 8
-  %a = icmp eq i64 %ran, 1
-  %b = icmp eq i64 %errors, 0
+  %live1 = call i64 @rg_live_total()
+  %a = icmp eq i64 %errors, 0
+  %b = icmp eq i64 %live0, %live1
   %r = and i1 %a, %b
   ret i1 %r
 }
 
-; ── T6 ──────────────────────────────────────────────────────
-; Channel builtins from 4 producers and 4 consumers at once: each producer
-; sends 20 000 Ints (producer * 1 000 000 + i) to one channel (builtin 50);
-; the consumers take items with the non-blocking receive (builtin 33) until
-; 80 000 have been taken. Checks: the sum of what was taken, that no value
-; came twice (sum of squares as a second witness), and that each consumer
-; saw every producer's values in increasing order. Errors go to word 3, the
-; taken count to word 5, the sums to words 6 and 7.
+; ── T5 ───────────────────────────────────────────────────────
+; Line i of round r captures Int (8 r + i). Line 0 runs on the main thread;
+; lines 1-7 are jobs: each counts itself in word 30 and waits until the seven
+; are running (at most 5 s; a job that waits longer counts in word 31), so the
+; seven run on seven threads at once. Word 20 + i: the slot of line i.
+define tailcc i64 @t5_line(i64 %f) {
+entry:
+  %xv = call i64 @rg_part(i64 %f, i64 0)
+  %x = call i64 @int_of(i64 %xv)
+  %i = and i64 %x, 7
+  %s = call i64 @rg_slot()
+  %wi = add i64 %i, 20
+  %sp = call ptr @word(i64 %wi)
+  store i64 %s, ptr %sp, align 8
+  %first = icmp eq i64 %i, 0
+  br i1 %first, label %give, label %arrive
+arrive:
+  %ap = call ptr @word(i64 30)
+  %o = atomicrmw add ptr %ap, i64 1 acq_rel
+  %t0 = call i64 @now_ns()
+  br label %wait
+wait:
+  %n = load atomic i64, ptr %ap acquire, align 8
+  %all = icmp sge i64 %n, 7
+  br i1 %all, label %give, label %late
+late:
+  %t = call i64 @now_ns()
+  %el = sub i64 %t, %t0
+  %over = icmp sgt i64 %el, 5000000000
+  br i1 %over, label %timeout, label %y
+y:
+  call void @__rg_pal_yield()
+  br label %wait
+timeout:
+  %tp = call ptr @word(i64 31)
+  %ot = atomicrmw add ptr %tp, i64 1 monotonic
+  br label %give
+give:
+  %d = shl i64 %x, 1
+  %r = call i64 @int(i64 %d)
+  ret i64 %r
+}
+
+; The slots of lines 1-7 of the round as a set of bits; 0 when one ran on the
+; main thread or two ran on the same slot.
+define internal i64 @t5_slots() {
+entry:
+  br label %loop
+loop:
+  %i = phi i64 [ 1, %entry ], [ %i1, %next ]
+  %set = phi i64 [ 0, %entry ], [ %set1, %next ]
+  %m = icmp slt i64 %i, 8
+  br i1 %m, label %body, label %done
+body:
+  %wi = add i64 %i, 20
+  %p = call ptr @word(i64 %wi)
+  %s = load i64, ptr %p, align 8
+  %bit = shl i64 1, %s
+  %had = and i64 %set, %bit
+  %fresh = icmp eq i64 %had, 0
+  %worker = icmp ne i64 %s, 0
+  %good = and i1 %fresh, %worker
+  br i1 %good, label %next, label %bad
+next:
+  %set1 = or i64 %set, %bit
+  %i1 = add i64 %i, 1
+  br label %loop
+bad:
+  ret i64 0
+done:
+  ret i64 %set
+}
+
+; 1 when the tuple out holds Int 2 (8 r + i) at each i of 0 .. 7.
+define internal i1 @t5_values(i64 %out, i64 %r) {
+entry:
+  br label %loop
+loop:
+  %i = phi i64 [ 0, %entry ], [ %i1, %body ]
+  %m = icmp slt i64 %i, 8
+  br i1 %m, label %body, label %yes
+body:
+  %v = call i64 @rg_part(i64 %out, i64 %i)
+  %r8 = shl i64 %r, 3
+  %x = add i64 %r8, %i
+  %x2 = shl i64 %x, 1
+  %want = call i64 @int(i64 %x2)
+  %same = icmp eq i64 %v, %want
+  %i1 = add i64 %i, 1
+  br i1 %same, label %loop, label %no
+yes:
+  ret i1 true
+no:
+  ret i1 false
+}
+
+define internal i1 @t5() {
+entry:
+  call void @reset()
+  %live0 = call i64 @rg_live_total()
+  br label %round
+round:
+  %r = phi i64 [ 0, %entry ], [ %r1, %go ]
+  %first = phi i64 [ 0, %entry ], [ %first1, %go ]
+  %all = phi i1 [ true, %entry ], [ %all2, %go ]
+  %m = icmp slt i64 %r, 50
+  br i1 %m, label %go, label %done
+go:
+  %ap = call ptr @word(i64 30)
+  store atomic i64 0, ptr %ap release, align 8
+  %base = shl i64 %r, 3
+  %t = call i64 @closures(i64 ptrtoint (ptr @t5_line to i64), i64 8, i64 %base)
+  %out = call i64 @rg_together(i64 %t)
+  %vals = call i1 @t5_values(i64 %out, i64 %r)
+  %dt = call i64 @rg_value_dec(i64 %t)
+  %do = call i64 @rg_value_dec(i64 %out)
+  %set = call i64 @t5_slots()
+  %isfirst = icmp eq i64 %r, 0
+  %first1 = select i1 %isfirst, i64 %set, i64 %first
+  %some = icmp ne i64 %set, 0
+  %same = icmp eq i64 %set, %first1
+  %a = and i1 %vals, %some
+  %b = and i1 %a, %same
+  %all2 = and i1 %all, %b
+  %r1 = add i64 %r, 1
+  br label %round
+done:
+  %tp = call ptr @word(i64 31)
+  %late = load i64, ptr %tp, align 8
+  %nolate = icmp eq i64 %late, 0
+  %live1 = call i64 @rg_live_total()
+  %nolost = icmp eq i64 %live0, %live1
+  %c = and i1 %all, %nolate
+  %d = and i1 %c, %nolost
+  ret i1 %d
+}
+
+; ── T6 ───────────────────────────────────────────────────────
+; Threads 0-3 each send 20 000 Ints (producer * 1 000 000 + i) to the channel
+; in word 0. Threads 4-7 take one ticket (word 5) for each item they will
+; take, until 80 000 tickets are out, so every ticket gets an item: threads 4
+; and 5 wait for it in rg_chan_recv, threads 6 and 7 poll rg_chan_try_recv
+; until it gives Some. Checks: the number taken (word 8), the sum of the
+; values (word 6), the sum of the squares of the sequence numbers (word 7) as
+; a second witness that none came twice, and that each consumer saw every
+; producer's values in increasing order (errors in word 3).
 define void @t6_worker(i64 %id) {
 entry:
-  %chp = getelementptr inbounds [128 x i64], ptr @st, i64 0, i64 0
+  %chp = call ptr @word(i64 0)
   %ch = load i64, ptr %chp, align 8
-  %slots = alloca [2 x i64], align 8
-  %sa = ptrtoint ptr %slots to i64
-  %s1 = getelementptr inbounds [2 x i64], ptr %slots, i64 0, i64 1
   %prod = icmp slt i64 %id, 4
-  br i1 %prod, label %p, label %c
-p:
-  br label %ploop
+  br i1 %prod, label %ploop, label %c
 ploop:
-  %i = phi i64 [ 0, %p ], [ %i1, %pb ]
+  %i = phi i64 [ 0, %entry ], [ %i1, %pb ]
   %m = icmp slt i64 %i, 20000
   br i1 %m, label %pb, label %pdone
 pb:
   %v0 = mul i64 %id, 1000000
-  %v = add i64 %v0, %i
-  %vt = shl i64 %v, 1
-  %vi = or i64 %vt, 1
-  %chc = call i64 @__rg_rt_clone_slot(i64 %ch)
-  store i64 %vi, ptr %slots, align 8
-  store i64 %chc, ptr %s1, align 8
-  %r = call i64 @__rg_rt_builtin(i64 50, i64 %sa, i64 2)
+  %v1 = add i64 %v0, %i
+  %v = call i64 @int(i64 %v1)
+  %s = call i64 @rg_chan_send(i64 %v, i64 %ch)
   %i1 = add i64 %i, 1
   br label %ploop
 pdone:
-  call void @finish()
   ret void
 c:
   %last = alloca [4 x i64], align 8
   call void @llvm.memset.p0.i64(ptr %last, i8 -1, i64 32, i1 false)
-  %tp = getelementptr inbounds [128 x i64], ptr @st, i64 0, i64 5
+  %tp = call ptr @word(i64 5)
+  %waits = icmp slt i64 %id, 6
+  %some = call i64 @rg_ctor_Some()
   br label %cloop
 cloop:
-  %taken = load atomic i64, ptr %tp acquire, align 8
-  %more = icmp slt i64 %taken, 80000
-  br i1 %more, label %try, label %cdone
+  %ticket = atomicrmw add ptr %tp, i64 1 acq_rel
+  %more = icmp slt i64 %ticket, 80000
+  br i1 %more, label %take, label %cdone
+take:
+  br i1 %waits, label %recv, label %try
+recv:
+  %rv = call i64 @rg_chan_recv(i64 %ch)
+  br label %got
 try:
-  %chc2 = call i64 @__rg_rt_clone_slot(i64 %ch)
-  store i64 %chc2, ptr %slots, align 8
-  %rr = call i64 @__rg_rt_builtin(i64 33, i64 %sa, i64 1)
-  %ok = call i64 @__rg_rt_match_adt(i64 %rr, ptr @str_Ok, i64 2, i64 1)
-  %has = icmp ne i64 %ok, 0
-  br i1 %has, label %got, label %empty
+  %rr = call i64 @rg_chan_try_recv(i64 %ch)
+  %issome = call i1 @is_ctor(i64 %rr, i64 %some)
+  br i1 %issome, label %part, label %empty
 empty:
-  %dr = call i64 @__rg_rt_drop_val(i64 %rr)
+  %dn = call i64 @rg_value_dec(i64 %rr)
   call void @__rg_pal_yield()
-  br label %cloop
+  br label %try
+part:
+  %pv = call i64 @rg_part(i64 %rr, i64 0)
+  %ds = call i64 @rg_value_dec(i64 %rr)
+  br label %got
 got:
-  %item = call i64 @__rg_rt_adt_field(i64 %rr, i64 0)
-  %dr2 = call i64 @__rg_rt_drop_val(i64 %rr)
-  %cv = ashr i64 %item, 1
+  %item = phi i64 [ %rv, %recv ], [ %pv, %part ]
+  %cv = call i64 @int_of(i64 %item)
   %pr = udiv i64 %cv, 1000000
   %seq = urem i64 %cv, 1000000
+  %prok = icmp ult i64 %pr, 4
+  br i1 %prok, label %order, label %bad
+order:
   %lp = getelementptr inbounds [4 x i64], ptr %last, i64 0, i64 %pr
   %lv = load i64, ptr %lp, align 8
   %inc = icmp sgt i64 %seq, %lv
   store i64 %seq, ptr %lp, align 8
-  br i1 %inc, label %count, label %order
-order:
-  %ep = getelementptr inbounds [128 x i64], ptr @st, i64 0, i64 3
-  %eo = atomicrmw add ptr %ep, i64 1 monotonic
+  br i1 %inc, label %count, label %bad
+bad:
+  call void @add_error()
   br label %count
 count:
-  %s6 = getelementptr inbounds [128 x i64], ptr @st, i64 0, i64 6
+  %s6 = call ptr @word(i64 6)
   %o6 = atomicrmw add ptr %s6, i64 %cv monotonic
   %sq = mul i64 %seq, %seq
-  %s7 = getelementptr inbounds [128 x i64], ptr @st, i64 0, i64 7
+  %s7 = call ptr @word(i64 7)
   %o7 = atomicrmw add ptr %s7, i64 %sq monotonic
-  %tk = atomicrmw add ptr %tp, i64 1 release
+  %s8 = call ptr @word(i64 8)
+  %o8 = atomicrmw add ptr %s8, i64 1 monotonic
   br label %cloop
 cdone:
-  call void @finish()
   ret void
 }
 
 define internal i1 @t6() {
 entry:
   call void @reset()
-  %slots = alloca [2 x i64], align 8
-  %sa = ptrtoint ptr %slots to i64
-  %r = call i64 @__rg_rt_builtin(i64 1, i64 %sa, i64 0)
-  %chp = getelementptr inbounds [128 x i64], ptr @st, i64 0, i64 0
-  store i64 %r, ptr %chp, align 8
-  %ran = call i64 @run_threads(i64 ptrtoint (ptr @t6_worker to i64), i64 8)
-  %ep = getelementptr inbounds [128 x i64], ptr @st, i64 0, i64 3
+  %live0 = call i64 @rg_live_total()
+  %ch = call i64 @rg_new_channel()
+  %chp = call ptr @word(i64 0)
+  store i64 %ch, ptr %chp, align 8
+  call void @team_run(i64 ptrtoint (ptr @t6_worker to i64), i64 8)
+  %ep = call ptr @word(i64 3)
   %errors = load i64, ptr %ep, align 8
-  %tp = getelementptr inbounds [128 x i64], ptr @st, i64 0, i64 5
-  %taken = load i64, ptr %tp, align 8
-  %s6 = getelementptr inbounds [128 x i64], ptr @st, i64 0, i64 6
+  %np = call ptr @word(i64 8)
+  %taken = load i64, ptr %np, align 8
+  %s6 = call ptr @word(i64 6)
   %sum = load i64, ptr %s6, align 8
-  %s7 = getelementptr inbounds [128 x i64], ptr @st, i64 0, i64 7
+  %s7 = call ptr @word(i64 7)
   %sq = load i64, ptr %s7, align 8
+  ; nothing is left in the channel
+  %rest = call i64 @rg_chan_try_recv(i64 %ch)
+  %some = call i64 @rg_ctor_Some()
+  %left = call i1 @is_ctor(i64 %rest, i64 %some)
+  %dr = call i64 @rg_value_dec(i64 %rest)
+  %dc = call i64 @rg_value_dec(i64 %ch)
+  %live1 = call i64 @rg_live_total()
   ; producers 0..3, i in 0..19999: sum = 20000 * 1000000 * (0+1+2+3) + 4 * (19999 * 20000 / 2)
   %want_sum = add i64 120000000000, 799960000
   ; sum of i^2 for i in 0..19999, four times
   %want_sq = mul i64 4, 2666466670000
-  %a = icmp eq i64 %ran, 1
   %b = icmp eq i64 %errors, 0
   %c = icmp eq i64 %taken, 80000
   %d = icmp eq i64 %sum, %want_sum
   %e = icmp eq i64 %sq, %want_sq
-  %ab = and i1 %a, %b
-  %cd = and i1 %c, %d
-  %abcd = and i1 %ab, %cd
-  %all = and i1 %abcd, %e
+  %f = xor i1 %left, true
+  %g = icmp eq i64 %live0, %live1
+  %bc = and i1 %b, %c
+  %de = and i1 %d, %e
+  %fg = and i1 %f, %g
+  %bcde = and i1 %bc, %de
+  %all = and i1 %bcde, %fg
   ret i1 %all
 }
 
-; ── T7 ──────────────────────────────────────────────────────
-; The spawn dispatcher of this program: args = [function, argument]. The
-; argument is a tagged Int x: the job busies itself a little, counts itself
-; (words 8 and 9: jobs done, jobs that ran on a worker) and gives 2 * x; for
-; x >= 1000 it starts another job (x - 1000) itself and adds its answer.
-define i64 @drv_spawn(ptr %args) {
+; ── T7 ───────────────────────────────────────────────────────
+; Words 8 and 9: lines done and lines that ran on a worker; word 10: pieces of
+; work offered that ran; word 11: the slot of the outer job; words 12-14: the
+; slots of the lines it runs together.
+
+; Line x: busies itself a little, counts itself and gives Int 2 x.
+define tailcc i64 @t7_double(i64 %f) {
 entry:
-  %xp = getelementptr inbounds i64, ptr %args, i64 1
-  %xt = load i64, ptr %xp, align 8
-  %x = ashr i64 %xt, 1
+  %xv = call i64 @rg_part(i64 %f, i64 0)
+  %x = call i64 @int_of(i64 %xv)
   br label %busy
 busy:
   %i = phi i64 [ 0, %entry ], [ %i1, %busy ]
@@ -541,437 +824,243 @@ count:
   %slot = call i64 @rg_slot()
   %onw = icmp ne i64 %slot, 0
   %inc = zext i1 %onw to i64
-  %w9 = getelementptr inbounds [128 x i64], ptr @st, i64 0, i64 9
+  %w9 = call ptr @word(i64 9)
   %o9 = atomicrmw add ptr %w9, i64 %inc monotonic
-  %big = icmp sge i64 %x, 1000
-  br i1 %big, label %nested, label %plain
-nested:
-  %inner = sub i64 %x, 1000
-  %it = shl i64 %inner, 1
-  %iv = or i64 %it, 1
-  %ss = alloca [2 x i64], align 8
-  %ssa = ptrtoint ptr %ss to i64
-  store i64 1, ptr %ss, align 8
-  %s1 = getelementptr inbounds [2 x i64], ptr %ss, i64 0, i64 1
-  store i64 %iv, ptr %s1, align 8
-  %h = call i64 @__rg_rt_builtin(i64 57, i64 %ssa, i64 2)
-  store i64 %h, ptr %ss, align 8
-  %r = call i64 @__rg_rt_builtin(i64 59, i64 %ssa, i64 1)
-  %rv = ashr i64 %r, 1
-  %sum = add i64 %rv, %inner
-  %sumt = shl i64 %sum, 1
-  %sumv = or i64 %sumt, 1
-  call void @job_end()
-  ret i64 %sumv
-plain:
+  %w8 = call ptr @word(i64 8)
+  %o8 = atomicrmw add ptr %w8, i64 1 monotonic
   %d = shl i64 %x, 1
-  %dt = shl i64 %d, 1
-  %dv = or i64 %dt, 1
-  call void @job_end()
-  ret i64 %dv
+  %r = call i64 @int(i64 %d)
+  ret i64 %r
 }
 
-define internal void @job_end() {
-  %w8 = getelementptr inbounds [128 x i64], ptr @st, i64 0, i64 8
-  %o8 = atomicrmw add ptr %w8, i64 1 release
-  ret void
+; Work offered: counts itself and gives a new block, which nobody holds.
+define tailcc i64 @t7_offered(i64 %f) {
+  %xv = call i64 @rg_part(i64 %f, i64 0)
+  %o = call i64 @rg_obj(i64 0, i64 %xv, i64 0)
+  %w = call ptr @word(i64 10)
+  %c = atomicrmw add ptr %w, i64 1 monotonic
+  ret i64 %o
+}
+
+; A line run together from inside a job: keeps its slot in word 12 + x.
+define tailcc i64 @t7_inner(i64 %f) {
+  %xv = call i64 @rg_part(i64 %f, i64 0)
+  %x = call i64 @int_of(i64 %xv)
+  %s = call i64 @rg_slot()
+  %wi = add i64 %x, 12
+  %p = call ptr @word(i64 %wi)
+  store i64 %s, ptr %p, align 8
+  ret i64 %xv
+}
+
+; The outer job: keeps its slot in word 11 and runs three inner lines together.
+define tailcc i64 @t7_outer(i64 %f) {
+  %s = call i64 @rg_slot()
+  %p = call ptr @word(i64 11)
+  store i64 %s, ptr %p, align 8
+  %t = call i64 @closures(i64 ptrtoint (ptr @t7_inner to i64), i64 3, i64 0)
+  %out = call i64 @rg_together(i64 %t)
+  %dt = call i64 @rg_value_dec(i64 %t)
+  %do = call i64 @rg_value_dec(i64 %out)
+  ret i64 1
+}
+
+define tailcc i64 @t7_nothing(i64 %f) {
+  ret i64 1
 }
 
 define internal i1 @t7() {
 entry:
   call void @reset()
   %live0 = call i64 @rg_live_total()
-  %hs = alloca [40 x i64], align 8
-  %ss = alloca [2 x i64], align 8
-  %ssa = ptrtoint ptr %ss to i64
-  %s1 = getelementptr inbounds [2 x i64], ptr %ss, i64 0, i64 1
-  br label %spawn
-spawn:
-  %i = phi i64 [ 0, %entry ], [ %i1, %spawnb ]
-  %m = icmp slt i64 %i, 40
-  br i1 %m, label %spawnb, label %collect
-spawnb:
-  %it = shl i64 %i, 1
-  %iv = or i64 %it, 1
-  store i64 1, ptr %ss, align 8
-  store i64 %iv, ptr %s1, align 8
-  %h = call i64 @__rg_rt_builtin(i64 57, i64 %ssa, i64 2)
-  %hp = getelementptr inbounds [40 x i64], ptr %hs, i64 0, i64 %i
-  store i64 %h, ptr %hp, align 8
-  %i1 = add i64 %i, 1
-  br label %spawn
-collect:
+  ; 40 lines run together
+  %t = call i64 @closures(i64 ptrtoint (ptr @t7_double to i64), i64 40, i64 0)
+  %out = call i64 @rg_together(i64 %t)
   br label %cl
 cl:
-  %j = phi i64 [ 0, %collect ], [ %j1, %clb ]
-  %okc = phi i1 [ true, %collect ], [ %okc2, %clb ]
+  %j = phi i64 [ 0, %entry ], [ %j1, %clb ]
+  %okc = phi i1 [ true, %entry ], [ %okc2, %clb ]
   %jm = icmp slt i64 %j, 40
-  br i1 %jm, label %clb, label %polled
+  br i1 %jm, label %clb, label %offer
 clb:
-  %jp = getelementptr inbounds [40 x i64], ptr %hs, i64 0, i64 %j
-  %jh = load i64, ptr %jp, align 8
-  store i64 %jh, ptr %ss, align 8
-  %r = call i64 @__rg_rt_builtin(i64 59, i64 %ssa, i64 1)
-  %want0 = shl i64 %j, 2
-  %want = or i64 %want0, 1
+  %r = call i64 @rg_part(i64 %out, i64 %j)
+  %j2 = shl i64 %j, 1
+  %want = call i64 @int(i64 %j2)
   %same = icmp eq i64 %r, %want
   %okc2 = and i1 %okc, %same
   %j1 = add i64 %j, 1
   br label %cl
-polled:
-  ; poll: a job is seen to end; the handle is cloned for the poll (it takes one)
-  store i64 1, ptr %ss, align 8
-  store i64 201, ptr %s1, align 8
-  %ph = call i64 @__rg_rt_builtin(i64 57, i64 %ssa, i64 2)
-  br label %ploop
-ploop:
-  %pc = call i64 @__rg_rt_clone_slot(i64 %ph)
-  store i64 %pc, ptr %ss, align 8
-  %pr = call i64 @__rg_rt_builtin(i64 58, i64 %ssa, i64 1)
-  %ended = icmp eq i64 %pr, 6
-  br i1 %ended, label %pdone, label %pyield
-pyield:
-  call void @__rg_pal_yield()
-  br label %ploop
-pdone:
-  store i64 %ph, ptr %ss, align 8
-  %pa = call i64 @__rg_rt_builtin(i64 59, i64 %ssa, i64 1)
-  %pok = icmp eq i64 %pa, 401
-  ; handles dropped before the end of 20 jobs
-  br label %dl
-dl:
-  %k = phi i64 [ 0, %pdone ], [ %k1, %dlb ]
+offer:
+  %dt = call i64 @rg_value_dec(i64 %t)
+  %do = call i64 @rg_value_dec(i64 %out)
+  %w8 = call ptr @word(i64 8)
+  %done = load i64, ptr %w8, align 8
+  %alldone = icmp eq i64 %done, 40
+  %w9 = call ptr @word(i64 9)
+  %onw = load i64, ptr %w9, align 8
+  %some = icmp sgt i64 %onw, 0
+  br label %ol
+ol:
+  ; 20 pieces of work offered; offer leaves the function value to its caller
+  %k = phi i64 [ 0, %offer ], [ %k1, %olb ]
   %km = icmp slt i64 %k, 20
-  br i1 %km, label %dlb, label %waitd
-dlb:
-  %kt = shl i64 %k, 1
-  %kv = or i64 %kt, 1
-  store i64 1, ptr %ss, align 8
-  store i64 %kv, ptr %s1, align 8
-  %dh = call i64 @__rg_rt_builtin(i64 57, i64 %ssa, i64 2)
-  %dd = call i64 @__rg_rt_drop_val(i64 %dh)
+  br i1 %km, label %olb, label %settle
+olb:
+  %kv = call i64 @int(i64 %k)
+  %f = call i64 @closure(i64 ptrtoint (ptr @t7_offered to i64), i64 %kv)
+  %of = call i64 @rg_offer(i64 %f)
+  %df = call i64 @rg_value_dec(i64 %f)
   %k1 = add i64 %k, 1
-  br label %dl
-waitd:
-  ; 40 + 1 + 20 jobs in all
-  br label %wl
-wl:
-  %w8 = getelementptr inbounds [128 x i64], ptr @st, i64 0, i64 8
-  %dn = load atomic i64, ptr %w8 acquire, align 8
-  %all = icmp sge i64 %dn, 61
-  br i1 %all, label %nest, label %wy
-wy:
-  call void @__rg_pal_yield()
-  br label %wl
-nest:
-  ; a job started from the main thread that starts another inside it
-  store i64 1, ptr %ss, align 8
-  store i64 2011, ptr %s1, align 8
-  %nh = call i64 @__rg_rt_builtin(i64 57, i64 %ssa, i64 2)
-  store i64 %nh, ptr %ss, align 8
-  %nr = call i64 @__rg_rt_builtin(i64 59, i64 %ssa, i64 1)
-  ; x = 1005: the inner job (x - 1000 = 5) gives 2 * 5 = 10, the sum with 5 is 15, tagged 31
-  %nok = icmp eq i64 %nr, 31
-  %onw = getelementptr inbounds [128 x i64], ptr @st, i64 0, i64 9
-  %ran = load i64, ptr %onw, align 8
-  %ranok = icmp sgt i64 %ran, 0
+  br label %ol
+settle:
+  call void @rg_work_settle()
+  %w10 = call ptr @word(i64 10)
+  %offered = load i64, ptr %w10, align 8
+  %allran = icmp eq i64 %offered, 20
+  ; lines run together from a job on a worker
+  %nt = call i64 @rg_tuple_new(i64 2)
+  %na = call i64 @rg_parts_at(i64 %nt)
+  %np0 = inttoptr i64 %na to ptr
+  %f0 = call i64 @closure(i64 ptrtoint (ptr @t7_nothing to i64), i64 1)
+  store i64 %f0, ptr %np0, align 8
+  %np1 = getelementptr inbounds i64, ptr %np0, i64 1
+  %f1 = call i64 @closure(i64 ptrtoint (ptr @t7_outer to i64), i64 1)
+  store i64 %f1, ptr %np1, align 8
+  %nout = call i64 @rg_together(i64 %nt)
+  %dnt = call i64 @rg_value_dec(i64 %nt)
+  %dno = call i64 @rg_value_dec(i64 %nout)
+  %w11 = call ptr @word(i64 11)
+  %outer = load i64, ptr %w11, align 8
+  %outerw = icmp ne i64 %outer, 0
+  %w12 = call ptr @word(i64 12)
+  %i0 = load i64, ptr %w12, align 8
+  %w13 = call ptr @word(i64 13)
+  %i1 = load i64, ptr %w13, align 8
+  %w14 = call ptr @word(i64 14)
+  %i2 = load i64, ptr %w14, align 8
+  %s0 = icmp eq i64 %i0, %outer
+  %s1 = icmp eq i64 %i1, %outer
+  %s2 = icmp eq i64 %i2, %outer
   %live1 = call i64 @rg_live_total()
   %liveok = icmp eq i64 %live0, %live1
-  %a = and i1 %okc, %pok
-  %b = and i1 %a, %ranok
-  %c0 = and i1 %b, %liveok
-  %c = and i1 %c0, %nok
-  ret i1 %c
+  %a1 = and i1 %okc, %alldone
+  %a2 = and i1 %a1, %some
+  %a3 = and i1 %a2, %allran
+  %a4 = and i1 %a3, %outerw
+  %a5 = and i1 %a4, %s0
+  %a6 = and i1 %a5, %s1
+  %a7 = and i1 %a6, %s2
+  %a8 = and i1 %a7, %liveok
+  ret i1 %a8
 }
 
-; ── T8 ──────────────────────────────────────────────────────
-; Builtin 51 (receive with timeout) on an empty channel waits about the time
-; asked and gives Err; with an item it gives Ok at once.
-declare i64 @__rg_pal_clock_ns(i64)
-@str_Ok2 = private constant [2 x i8] c"Ok"
-
-define internal i1 @t8() {
-entry:
-  %ss = alloca [2 x i64], align 8
-  %ssa = ptrtoint ptr %ss to i64
-  %s1 = getelementptr inbounds [2 x i64], ptr %ss, i64 0, i64 1
-  %cs = alloca [2 x i64], align 8
-  %csa = ptrtoint ptr %cs to i64
-  %ch = call i64 @__rg_rt_builtin(i64 1, i64 %csa, i64 0)
-  ; 60 ms on an empty channel
-  store i64 %ch, ptr %ss, align 8
-  store i64 121, ptr %s1, align 8
-  %t0 = call i64 @__rg_pal_clock_ns(i64 0)
-  %r0 = call i64 @__rg_rt_builtin(i64 51, i64 %ssa, i64 2)
-  %t1 = call i64 @__rg_pal_clock_ns(i64 0)
-  %el = sub i64 %t1, %t0
-  %long = icmp sge i64 %el, 50000000
-  %short = icmp slt i64 %el, 1000000000
-  %isok0 = call i64 @__rg_rt_match_adt(i64 %r0, ptr @str_Ok2, i64 2, i64 1)
-  %notok = icmp eq i64 %isok0, 0
-  ; an item in the channel: Ok at once
-  store i64 15, ptr %ss, align 8
-  store i64 %ch, ptr %s1, align 8
-  %sent = call i64 @__rg_rt_builtin(i64 50, i64 %ssa, i64 2)
-  store i64 %ch, ptr %ss, align 8
-  store i64 121, ptr %s1, align 8
-  %r1 = call i64 @__rg_rt_builtin(i64 51, i64 %ssa, i64 2)
-  %isok1 = call i64 @__rg_rt_match_adt(i64 %r1, ptr @str_Ok2, i64 2, i64 1)
-  %ok1 = icmp ne i64 %isok1, 0
-  %a = and i1 %long, %short
-  %b = and i1 %a, %notok
-  %c = and i1 %b, %ok1
-  ret i1 %c
-}
-
-; ── T9 ──────────────────────────────────────────────────────
-; Builtin 98 (receive this thread's reply, with the fallback): an item addressed
-; to another thread (a pair whose tag is neither this thread's nor Int 3) is
-; never taken; a plain reply (tag Int 3) and a value that is not a pair are
-; (Vonkeep request 3: answers reached the wrong caller).
-define internal i1 @t9() {
-entry:
-  %cs = alloca [2 x i64], align 8
-  %csa = ptrtoint ptr %cs to i64
-  %ss = alloca [2 x i64], align 8
-  %ssa = ptrtoint ptr %ss to i64
-  %s1 = getelementptr inbounds [2 x i64], ptr %ss, i64 0, i64 1
-  %vals = alloca [2 x i64], align 8
-  %va = ptrtoint ptr %vals to i64
-  %v1 = getelementptr inbounds [2 x i64], ptr %vals, i64 0, i64 1
-  %ch = call i64 @__rg_rt_builtin(i64 1, i64 %csa, i64 0)
-  ; an item addressed to another thread: tag Int 123456 (tagged), payload 9
-  store i64 246913, ptr %vals, align 8
-  store i64 19, ptr %v1, align 8
-  %other = call i64 @__rg_rt_make_tuple(i64 %va, i64 2)
-  store i64 %other, ptr %ss, align 8
-  store i64 %ch, ptr %s1, align 8
-  %p1 = call i64 @__rg_rt_builtin(i64 50, i64 %ssa, i64 2)
-  ; fallback receive (count 1): nothing may be taken
-  store i64 %ch, ptr %ss, align 8
-  %r1 = call i64 @__rg_rt_builtin(i64 98, i64 %ssa, i64 1)
-  %none1 = icmp eq i64 %r1, 0
-  ; now a plain reply (tag Int 3, payload 5): it is taken, not the other one
-  store i64 7, ptr %vals, align 8
-  store i64 11, ptr %v1, align 8
-  %plain = call i64 @__rg_rt_make_tuple(i64 %va, i64 2)
-  store i64 %plain, ptr %ss, align 8
-  store i64 %ch, ptr %s1, align 8
-  %p2 = call i64 @__rg_rt_builtin(i64 50, i64 %ssa, i64 2)
-  store i64 %ch, ptr %ss, align 8
-  %r2 = call i64 @__rg_rt_builtin(i64 98, i64 %ssa, i64 1)
-  %got2 = icmp ne i64 %r2, 0
-  %pay2 = call i64 @__rg_rt_tuple_get(i64 %r2, i64 1)
-  %ok2 = icmp eq i64 %pay2, 11
-  ; the addressed one is still there: a second fallback receive finds nothing
-  store i64 %ch, ptr %ss, align 8
-  %r3 = call i64 @__rg_rt_builtin(i64 98, i64 %ssa, i64 1)
-  %none3 = icmp eq i64 %r3, 0
-  ; a reply this thread sends to itself (97) is found by its own address (98,
-  ; no fallback), the addressed-to-another one stays
-  store i64 43, ptr %ss, align 8
-  store i64 %ch, ptr %s1, align 8
-  %p4 = call i64 @__rg_rt_builtin(i64 97, i64 %ssa, i64 2)
-  store i64 %ch, ptr %ss, align 8
-  %r4 = call i64 @__rg_rt_builtin(i64 98, i64 %ssa, i64 0)
-  %got4 = icmp ne i64 %r4, 0
-  %pay4 = call i64 @__rg_rt_tuple_get(i64 %r4, i64 1)
-  %ok4 = icmp eq i64 %pay4, 43
-  ; builtin 96 gives this thread's address: odd (a tagged Int), not Int 1
-  %tid96 = call i64 @__rg_rt_builtin(i64 96, i64 %ssa, i64 0)
-  %odd96 = and i64 %tid96, 1
-  %is96 = icmp eq i64 %odd96, 1
-  %not1 = icmp ne i64 %tid96, 3
-  %a = and i1 %none1, %got2
-  %b = and i1 %a, %ok2
-  %c = and i1 %b, %none3
-  %d = and i1 %c, %got4
-  %e = and i1 %d, %ok4
-  %f = and i1 %e, %is96
-  %g = and i1 %f, %not1
-  ret i1 %g
-}
-
-declare i64 @__rg_rt_make_tuple(i64, i64)
-declare i64 @__rg_rt_tuple_get(i64, i64)
-
-; ── T5 ───────────────────────────────────────────────────────
-define void @t5_worker(i64 %id) {
-  %p = getelementptr inbounds [128 x i64], ptr @st, i64 0, i64 3
-  %o = atomicrmw add ptr %p, i64 1 monotonic
-  call void @finish()
+; ── T8 ───────────────────────────────────────────────────────
+; Word 0: the channel. Thread 0 sleeps 20 ms, then sends Int 9 to it.
+define void @t8_sender(i64 %id) {
+  call void @__rg_pal_sleep_ns(i64 20000000)
+  %chp = call ptr @word(i64 0)
+  %ch = load i64, ptr %chp, align 8
+  %s = call i64 @rg_chan_send(i64 19, i64 %ch)
   ret void
 }
 
-define internal i1 @t5() {
-entry:
-  br label %round
-round:
-  %r = phi i64 [ 0, %entry ], [ %r1, %next ]
-  %all = phi i1 [ true, %entry ], [ %all2, %next ]
-  %m = icmp slt i64 %r, 50
-  br i1 %m, label %go, label %done
-go:
-  call void @reset()
-  %ran = call i64 @run_threads(i64 ptrtoint (ptr @t5_worker to i64), i64 8)
-  %tp = getelementptr inbounds [128 x i64], ptr @st, i64 0, i64 3
-  %t = load i64, ptr %tp, align 8
-  %a = icmp eq i64 %ran, 1
-  %b = icmp eq i64 %t, 8
-  %ab = and i1 %a, %b
-  %all2 = and i1 %all, %ab
-  br label %next
-next:
-  %r1 = add i64 %r, 1
-  br label %round
-done:
-  ret i1 %all
+; r is Ok v for the Int v.
+define internal i1 @is_ok_of(i64 %r, i64 %v) {
+  %ok = call i64 @rg_ctor_Ok()
+  %isok = call i1 @is_ctor(i64 %r, i64 %ok)
+  %p = call i64 @rg_part(i64 %r, i64 0)
+  %same = icmp eq i64 %p, %v
+  %b = and i1 %isok, %same
+  ret i1 %b
 }
 
-define i64 @drv_main(ptr %args) {
+define internal i1 @t8() {
 entry:
-  %r1 = call i1 @t1()
-  br i1 %r1, label %o1, label %f1
-o1:
-  call void @say(ptr @msg_ok, i64 4, i64 1)
-  br label %n2
-f1:
-  call void @say(ptr @msg_fail, i64 8, i64 1)
-  call void @__rg_pal_exit(i64 1)
-  unreachable
-n2:
-  %r2 = call i1 @t2()
-  br i1 %r2, label %o2, label %f2
-o2:
-  call void @say(ptr @msg_ok, i64 4, i64 2)
-  br label %n3
-f2:
-  call void @say(ptr @msg_fail, i64 8, i64 2)
-  call void @__rg_pal_exit(i64 1)
-  unreachable
-n3:
-  %r3 = call i1 @t3()
-  br i1 %r3, label %o3, label %f3
-o3:
-  call void @say(ptr @msg_ok, i64 4, i64 3)
-  br label %n4
-f3:
-  call void @say(ptr @msg_fail, i64 8, i64 3)
-  call void @__rg_pal_exit(i64 1)
-  unreachable
-n4:
-  %r4 = call i1 @t4()
-  br i1 %r4, label %o4, label %f4
-o4:
-  call void @say(ptr @msg_ok, i64 4, i64 4)
-  br label %n6
-f4:
-  call void @say(ptr @msg_fail, i64 8, i64 4)
-  call void @__rg_pal_exit(i64 1)
-  unreachable
-n6:
-  %r6 = call i1 @t6()
-  br i1 %r6, label %o6, label %f6
-o6:
-  call void @say(ptr @msg_ok, i64 4, i64 6)
-  br label %n8
-f6:
-  call void @say(ptr @msg_fail, i64 8, i64 6)
-  call void @__rg_pal_exit(i64 1)
-  unreachable
-n7:
-  %r7 = call i1 @t7()
-  br i1 %r7, label %o7, label %f7
-o7:
-  call void @say(ptr @msg_ok, i64 4, i64 7)
-  br label %end
-f7:
-  call void @say(ptr @msg_fail, i64 8, i64 7)
-  call void @__rg_pal_exit(i64 1)
-  unreachable
-n8:
-  %r8 = call i1 @t8()
-  br i1 %r8, label %o8, label %f8
-o8:
-  call void @say(ptr @msg_ok, i64 4, i64 8)
-  br label %n9
-f8:
-  call void @say(ptr @msg_fail, i64 8, i64 8)
-  call void @__rg_pal_exit(i64 1)
-  unreachable
-n9:
-  %r9 = call i1 @t9()
-  br i1 %r9, label %o9, label %f9
-o9:
-  call void @say(ptr @msg_ok, i64 4, i64 9)
-  br label %n5
-f9:
-  call void @say(ptr @msg_fail, i64 8, i64 9)
-  call void @__rg_pal_exit(i64 1)
-  unreachable
-n5:
-  %r5 = call i1 @t5()
-  br i1 %r5, label %o5, label %f5
-o5:
-  call void @say(ptr @msg_ok, i64 4, i64 5)
-  br label %na
-f5:
-  call void @say(ptr @msg_fail, i64 8, i64 5)
-  call void @__rg_pal_exit(i64 1)
-  unreachable
-na:
-  %ra = call i1 @ta()
-  br i1 %ra, label %oa, label %fa
-oa:
-  call void @say(ptr @msg_ok, i64 4, i64 17)
-  br label %n7
-fa:
-  call void @say(ptr @msg_fail, i64 8, i64 17)
-  call void @__rg_pal_exit(i64 1)
-  unreachable
-end:
-  %w = call i64 @__rg_pal_write(i64 1, i64 ptrtoint (ptr @msg_all to i64), i64 11)
-  ret i64 0
+  call void @reset()
+  %live0 = call i64 @rg_live_total()
+  %ch = call i64 @rg_new_channel()
+  %chp = call ptr @word(i64 0)
+  store i64 %ch, ptr %chp, align 8
+  ; 60 ms on an empty channel: Err Timeout after about 60 ms
+  %t0 = call i64 @now_ns()
+  %r0 = call i64 @rg_chan_receive_ms(i64 %ch, i64 60)
+  %t1 = call i64 @now_ns()
+  %el0 = sub i64 %t1, %t0
+  %long = icmp sge i64 %el0, 50000000
+  %short = icmp slt i64 %el0, 1000000000
+  %err = call i64 @rg_ctor_Err()
+  %iserr = call i1 @is_ctor(i64 %r0, i64 %err)
+  %why = call i64 @rg_part(i64 %r0, i64 0)
+  %tmo = call i64 @rg_ctor_alone_Timeout()
+  %istmo = icmp eq i64 %why, %tmo
+  %d0 = call i64 @rg_value_dec(i64 %r0)
+  ; an item in the channel: Ok at once, far from the limit of 1 s
+  %sent = call i64 @rg_chan_send(i64 15, i64 %ch)
+  %t2 = call i64 @now_ns()
+  %r1 = call i64 @rg_chan_receive_ms(i64 %ch, i64 1000)
+  %t3 = call i64 @now_ns()
+  %el1 = sub i64 %t3, %t2
+  %soon1 = icmp slt i64 %el1, 500000000
+  %ok1 = call i1 @is_ok_of(i64 %r1, i64 15)
+  %d1 = call i64 @rg_value_dec(i64 %r1)
+  ; an item sent by another thread 20 ms into a wait of 2 s ends the wait
+  call void @team_go(i64 ptrtoint (ptr @t8_sender to i64), i64 1)
+  %t4 = call i64 @now_ns()
+  %r2 = call i64 @rg_chan_receive_ms(i64 %ch, i64 2000)
+  %t5 = call i64 @now_ns()
+  call void @team_wait()
+  %el2 = sub i64 %t5, %t4
+  %soon2 = icmp slt i64 %el2, 1000000000
+  %ok2 = call i1 @is_ok_of(i64 %r2, i64 19)
+  %d2 = call i64 @rg_value_dec(i64 %r2)
+  %dc = call i64 @rg_value_dec(i64 %ch)
+  %live1 = call i64 @rg_live_total()
+  %liveok = icmp eq i64 %live0, %live1
+  %a1 = and i1 %long, %short
+  %a2 = and i1 %a1, %iserr
+  %a3 = and i1 %a2, %istmo
+  %a4 = and i1 %a3, %soon1
+  %a5 = and i1 %a4, %ok1
+  %a6 = and i1 %a5, %soon2
+  %a7 = and i1 %a6, %ok2
+  %a8 = and i1 %a7, %liveok
+  ret i1 %a8
 }
 
 ; ── TA (printed "ok TA") ─────────────────────────────────────
-; Large blocks go back to the thread that made them (heap.ll, 1.0.101; Vonkeep
-; item 16). It runs before T7: the worker pool that T7 starts keeps its slots. The main thread makes 64 blocks of 6 000 bytes (class 8 KiB) and
-; fills them; four threads free them at once (thread k frees blocks k, k + 4,
-; ...), so four threads push on the remote list of slot 0 at the same moment.
-; The main thread then makes 64 blocks again: each one must be one of the 64
-; it made before (no new memory), and the contents of every block must have
-; been whole when it was freed. 200 rounds. Words 14 to 77 hold the blocks;
-; word 3 counts errors; word 78 is the round.
+; Large blocks go back to the shard that made them (heap.ll). The main thread
+; makes 64 blocks of 6 000 bytes (class 8 KiB) and fills them; threads 0-3
+; free them at once (thread k frees blocks k, k + 4, ...), so four threads
+; push on the remote list of slot 0 at the same moment. The main thread then
+; makes 64 blocks again: each one must be one of the 64 it made before (no new
+; memory), and the contents of every block must have been whole when it was
+; freed. 200 rounds. Words 14 to 77 hold the blocks; word 3 counts errors;
+; word 78 is the round.
 define void @ta_worker(i64 %id) {
 entry:
-  %rp = getelementptr inbounds [128 x i64], ptr @st, i64 0, i64 78
+  %rp = call ptr @word(i64 78)
   %round = load atomic i64, ptr %rp acquire, align 8
   br label %loop
 loop:
-  %i = phi i64 [ %id, %entry ], [ %i1, %next ]
+  %i = phi i64 [ %id, %entry ], [ %i1, %free ]
   %m = icmp slt i64 %i, 64
   br i1 %m, label %body, label %done
 body:
   %ci = add i64 %i, 14
-  %cp = getelementptr inbounds [128 x i64], ptr @st, i64 0, i64 %ci
+  %cp = call ptr @word(i64 %ci)
   %b = load i64, ptr %cp, align 8
   %pat0 = mul i64 %round, 1000
   %pat = add i64 %pat0, %i
   %ok = call i1 @check(i64 %b, i64 750, i64 %pat)
   br i1 %ok, label %free, label %bad
 bad:
-  %ep = getelementptr inbounds [128 x i64], ptr @st, i64 0, i64 3
-  %eo = atomicrmw add ptr %ep, i64 1 seq_cst
+  call void @add_error()
   br label %free
 free:
   call void @rg_free(i64 %b)
-  br label %next
-next:
   %i1 = add i64 %i, 4
   br label %loop
 done:
-  call void @finish()
   ret void
 }
 
@@ -1004,17 +1093,15 @@ entry:
   call void @llvm.memset.p0.i64(ptr %old, i8 0, i64 512, i1 false)
   br label %round
 round:
-  %r = phi i64 [ 0, %entry ], [ %r1, %freed ]
-  %miss = phi i64 [ 0, %entry ], [ %miss2, %freed ]
+  %r = phi i64 [ 0, %entry ], [ %r1, %go ]
+  %miss = phi i64 [ 0, %entry ], [ %mm, %go ]
   %more = icmp slt i64 %r, 200
-  br i1 %more, label %make, label %end
-make:
-  br label %mloop
+  br i1 %more, label %mloop, label %end
 mloop:
-  %i = phi i64 [ 0, %make ], [ %i1, %mput ]
-  %mm = phi i64 [ %miss, %make ], [ %mm2, %mput ]
+  %i = phi i64 [ 0, %round ], [ %i1, %mbody ]
+  %mm = phi i64 [ %miss, %round ], [ %mm2, %mbody ]
   %mi = icmp slt i64 %i, 64
-  br i1 %mi, label %mbody, label %send
+  br i1 %mi, label %mbody, label %keep
 mbody:
   %b = call i64 @rg_alloc(i64 6000)
   %first = icmp eq i64 %r, 0
@@ -1026,45 +1113,77 @@ mbody:
   %pat = add i64 %pat0, %i
   call void @fill(i64 %b, i64 750, i64 %pat)
   %ci = add i64 %i, 14
-  %cp = getelementptr inbounds [128 x i64], ptr @st, i64 0, i64 %ci
+  %cp = call ptr @word(i64 %ci)
   store i64 %b, ptr %cp, align 8
-  br label %mput
-mput:
   %i1 = add i64 %i, 1
   br label %mloop
-send:
-  br label %keep
 keep:
-  %k = phi i64 [ 0, %send ], [ %k1, %kb ]
+  %k = phi i64 [ 0, %mloop ], [ %k1, %kb ]
   %km = icmp slt i64 %k, 64
   br i1 %km, label %kb, label %go
 kb:
   %kci = add i64 %k, 14
-  %kcp = getelementptr inbounds [128 x i64], ptr @st, i64 0, i64 %kci
+  %kcp = call ptr @word(i64 %kci)
   %kv = load i64, ptr %kcp, align 8
   %kop = getelementptr inbounds [64 x i64], ptr %old, i64 0, i64 %k
   store i64 %kv, ptr %kop, align 8
   %k1 = add i64 %k, 1
   br label %keep
 go:
-  %rp = getelementptr inbounds [128 x i64], ptr @st, i64 0, i64 78
+  %rp = call ptr @word(i64 78)
   store atomic i64 %r, ptr %rp release, align 8
-  %dp = getelementptr inbounds [128 x i64], ptr @st, i64 0, i64 1
-  store atomic i64 0, ptr %dp release, align 8
-  %ran = call i64 @run_threads(i64 ptrtoint (ptr @ta_worker to i64), i64 4)
-  %started = icmp eq i64 %ran, 1
-  br i1 %started, label %freed, label %nothreads
-nothreads:
-  ret i1 false
-freed:
-  %miss2 = phi i64 [ %mm, %go ]
+  call void @team_run(i64 ptrtoint (ptr @ta_worker to i64), i64 4)
   %r1 = add i64 %r, 1
   br label %round
 end:
-  %ep = getelementptr inbounds [128 x i64], ptr @st, i64 0, i64 3
+  %ep = call ptr @word(i64 3)
   %errs = load i64, ptr %ep, align 8
   %noerr = icmp eq i64 %errs, 0
   %nomiss = icmp eq i64 %miss, 0
   %ok = and i1 %noerr, %nomiss
   ret i1 %ok
+}
+
+; ── The program ──────────────────────────────────────────────
+; Says "ok T<n>" when ok, else "FAILED T<n>" and ends the run with status 1.
+define internal void @report(i1 %ok, i64 %n) {
+  br i1 %ok, label %good, label %bad
+good:
+  call void @say(ptr @msg_ok, i64 4, i64 %n)
+  ret void
+bad:
+  call void @say(ptr @msg_fail, i64 8, i64 %n)
+  call void @__rg_pal_exit(i64 1)
+  unreachable
+}
+
+define i64 @rg_program_main() {
+entry:
+  ; a thread that does not start fails T3, which checks the slots
+  %team = call i1 @team_start()
+  br i1 %team, label %tests, label %noteam
+noteam:
+  call void @report(i1 false, i64 3)
+  unreachable
+tests:
+  %r1 = call i1 @t1()
+  call void @report(i1 %r1, i64 1)
+  %r2 = call i1 @t2()
+  call void @report(i1 %r2, i64 2)
+  %r3 = call i1 @t3()
+  call void @report(i1 %r3, i64 3)
+  %r4 = call i1 @t4()
+  call void @report(i1 %r4, i64 4)
+  %r6 = call i1 @t6()
+  call void @report(i1 %r6, i64 6)
+  %r8 = call i1 @t8()
+  call void @report(i1 %r8, i64 8)
+  %ra = call i1 @ta()
+  call void @report(i1 %ra, i64 17)
+  %r7 = call i1 @t7()
+  call void @report(i1 %r7, i64 7)
+  %r5 = call i1 @t5()
+  call void @report(i1 %r5, i64 5)
+  %w = call i64 @__rg_pal_write(i64 1, i64 ptrtoint (ptr @msg_all to i64), i64 11)
+  ret i64 0
 }

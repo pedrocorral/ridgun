@@ -2,7 +2,7 @@
 -- aspect: errors
 -- case: an error made when the names of an expression are read (the words of a name out of place) says the line and the column where the expression starts, not only the function (up to 1.1.32 it said no place)
 -- source: ADR-0034
--- expect-build-error: main.ridgun:13:11: no name of the scope reads from 'add' here; 'to' is no name of the scope and no local
+-- expect-build-error: main.ridgun:13:11: no name of the scope reads from 'add' here; the words of 'add _ to _' are all here: a name is read with its words in the order of its declaration and an operand at each `_`
 
 op :: add Int to Int => Int
       add a to b =  a + b

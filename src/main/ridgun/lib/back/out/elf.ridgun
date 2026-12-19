@@ -9,7 +9,7 @@
 module :: elf
 
 import common.compose
-import back.out.object
+import back.gen.object
 import back.out.link
 
 -- The bytes the headers take: the header of the file and the header of its one segment.

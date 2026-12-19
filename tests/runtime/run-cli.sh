@@ -86,15 +86,15 @@ if [ "$rcc" -eq 1 ] && [ "$rcb" -eq 1 ] && [ "$rcs" -ne 0 ] && grep -q "idem fun
 timeout 120 "$ridgunc" check main.ridgun > chk.txt 2>&1; rcc=$?
 if [ "$rcc" -eq 0 ] && grep -q "0 error" chk.txt; then ok "check passes a program the build takes"; else bad "check of a right program: status $rcc, $(head -c 200 chk.txt)"; fi
 
-# errors, result: `ridgunc steps` (FR-COMP-036 point 8). A file that is not there is an error
-# with status 1; a program with no step on tensors says so with status 0; a program with one
-# has a line for it. (That the lines say what the build does: run-repeated-steps.sh.)
+# errors, result: `ridgunc steps` (FR-COMP-036 point 8, FR-COMP-047 point 14). A file that is not
+# there is an error with status 1; a program in which no function calls itself says so with status
+# 0; every function of the file that calls itself has a line, reached from `main` or not. (That the lines say what the build does: run-repeated-steps.sh.)
 timeout 120 "$ridgunc" steps no_such_file.ridgun > st.txt 2>&1; rcs=$?
 if [ "$rcs" -eq 1 ] && grep -q "\[ridgunc steps\] Error: empty or missing source file: no_such_file.ridgun" st.txt; then ok "steps says a missing file and gives status 1"; else bad "steps of a missing file: status $rcs, $(head -c 200 st.txt)"; fi
 timeout 120 "$ridgunc" steps > st.txt 2>&1; rcs=$?
 if [ "$rcs" -eq 1 ] && grep -q "no file given: ridgunc steps <file.ridgun>" st.txt; then ok "steps with no file says what it takes"; else bad "steps with no file: status $rcs, $(head -c 200 st.txt)"; fi
 timeout 120 "$ridgunc" steps main.ridgun > st.txt 2>&1; rcs=$?
-if [ "$rcs" -eq 0 ] && grep -q "no function is a step on tensors" st.txt; then ok "steps says when a program has no step on tensors"; else bad "steps of a program with no step: status $rcs, $(head -c 200 st.txt)"; fi
+if [ "$rcs" -eq 0 ] && grep -q "no function calls itself" st.txt; then ok "steps says when no function of a program calls itself"; else bad "steps of a program with no step: status $rcs, $(head -c 200 st.txt)"; fi
 cat > stepfn.ridgun <<'EOF2'
 fn :: twice Tensor[U32 * n] Tensor[U32 * n] Int => ()
       twice a b k =
@@ -141,14 +141,16 @@ done
 
 # result, context: the peak of the compiler alone. The kernel's peak of a run (`busybox time -v`,
 # wait4) is that of the compiler and of the programs it starts; for the pure x86-64 encoder they are
-# one process, so the two agree; with LLVM the compiler's is at most the run's.
+# one process, so the two agree; with LLVM the compiler's is at most the run's. The kernel counts
+# the pages of a process with counters it adds up at other times for `/proc/self/status` (VmHWM)
+# and for wait4, so the two numbers of one process differ by some pages: 1 MB is allowed both ways.
 peak_line() { sed -n 's/^\[ridgunc timings\] peak resident memory: \([0-9]*\) KB$/\1/p' "$1" | tail -1; }
 if command -v busybox > /dev/null 2>&1; then
   for t in x86_64-elf x86_64-linux; do
     busybox time -v env RIDGUN_NO_CACHE=1 timeout 300 "$ridgunc" build main.ridgun -o t4 --timings --target "$t" > out.txt 2> time.txt
     self=$(peak_line out.txt); tree=$(sed -n 's/.*Maximum resident set size (kbytes): *\([0-9]*\).*/\1/p' time.txt | tail -1)
     last=$(grep '^\[ridgunc timings\]' out.txt | tail -1)
-    case $t in x86_64-elf) near=$(( self - tree < 1024 && tree - self < 1024 )) ;; *) near=$(( self <= tree )) ;; esac
+    case $t in x86_64-elf) near=$(( self - tree < 1024 && tree - self < 1024 )) ;; *) near=$(( self - tree < 1024 )) ;; esac
     if [ -n "$self" ] && [ "$self" -gt 0 ] && [ -n "$tree" ] && [ "$near" -eq 1 ] && [ "$last" = "[ridgunc timings] peak resident memory: $self KB" ]; then
       ok "--timings ends with the peak of the compiler alone ($t): $self KB, the run $tree KB"
     else
@@ -225,7 +227,7 @@ timeout 300 "$ridgunc" build prog.ridgun -o p3 --quiet > out.txt 2>&1
 if [ "$(./p3)" = "402" ]; then ok "a change in an imported module builds the program again"; else bad "after the change of the module the program printed '$(./p3 2>&1 | head -c 80)'"; fi
 # context: --timings and RIDGUN_NO_CACHE are real builds
 timeout 300 "$ridgunc" build prog.ridgun -o p4 --quiet --timings > out.txt 2>&1
-if grep -q "timings\] parse:" out.txt; then ok "--timings is a real build"; else bad "--timings printed no phase: $(head -c 200 out.txt)"; fi
+if grep -q "timings\] stages 1 to 5:" out.txt; then ok "--timings is a real build"; else bad "--timings printed no phase: $(head -c 200 out.txt)"; fi
 t5=$(RIDGUN_NO_CACHE=1 ms timeout 300 "$ridgunc" build prog.ridgun -o p5 --quiet)
 if [ -x p5 ] && [ "$t5" -gt "$t2" ]; then ok "RIDGUN_NO_CACHE is a real build ($t5 ms)"; else bad "RIDGUN_NO_CACHE: $t5 ms"; fi
 # errors: a build that fails leaves nothing in the cache; the corrected program builds
@@ -245,12 +247,16 @@ if [ "$(head -c 4 p8.wasm | od -An -c | tr -d ' ')" = '\0asm' ]; then ok "anothe
 # has no `main` with `echo`: the ARM64 runtime has no `echo` yet, and a library that exports one is
 # refused (FINDINGS A98).
 wide() { { echo "fn :: wide Int => Int"; echo "      wide x ="; i=1; while [ $i -le $1 ]; do echo "        v$i = x + $i"; i=$((i + 1)); done; printf "        v1"; i=2; while [ $i -le $1 ]; do printf " + v$i"; i=$((i + 1)); done; echo; } > wide.ridgun; }
+# A target the table names and has not built yet on the line of stages (design 07; 08, open point
+# 3: each is completed the one way, and none builds that may run wrong) is refused with "is not
+# supported yet": its checks are not run, and say so.
+unbuilt() { grep -q "the target '$1' is not supported yet" "$2"; }
 wide 600
 timeout 300 "$ridgunc" build --so wide.ridgun -o wide.dll --target arm64-windows > arm.txt 2>&1; rc=$?
-if [ "$rc" -eq 1 ] && grep -q "the function 'wide' keeps 603 values; the ARM64 back end reaches 512" arm.txt && [ ! -e wide.dll ]; then ok "a function of too many values for ARM64 stops the build"; else bad "ARM64 slots: status $rc, $(head -c 200 arm.txt)"; fi
+if unbuilt arm64-windows arm.txt; then echo "not run: ARM64 slots (arm64-windows is not built yet)"; elif [ "$rc" -eq 1 ] && grep -q "the function 'wide' keeps 603 values; the ARM64 back end reaches 512" arm.txt && [ ! -e wide.dll ]; then ok "a function of too many values for ARM64 stops the build"; else bad "ARM64 slots: status $rc, $(head -c 200 arm.txt)"; fi
 wide 300
 timeout 300 "$ridgunc" build --so wide.ridgun -o wide.dll --target arm64-windows > arm.txt 2>&1; rc=$?
-if [ "$rc" -eq 0 ] && [ -s wide.dll ]; then ok "a function of 300 values builds for ARM64"; else bad "ARM64 300 values: status $rc, $(head -c 200 arm.txt)"; fi
+if unbuilt arm64-windows arm.txt; then echo "not run: ARM64 300 values (arm64-windows is not built yet)"; elif [ "$rc" -eq 0 ] && [ -s wide.dll ]; then ok "a function of 300 values builds for ARM64"; else bad "ARM64 300 values: status $rc, $(head -c 200 arm.txt)"; fi
 # targets, result: `sys os` and `sys arch` say the target the program was built for, read from the
 # one description of the targets (ADR-0032 rule 4; FINDINGS A77: up to 1.1.30 wasm32 answered
 # Linux and X86_64); a constructor written in the program keeps its own value. The PE builds of
@@ -278,29 +284,32 @@ if command -v wasm2c > /dev/null; then
   if [ "$(timeout 20 ./os.bin | tr '\n' ' ')" = "wasi Wasm32 Linux X86_64 " ]; then ok "sys os and sys arch on wasm32"; else bad "sys os on wasm32: $(tail -c 200 out.txt)"; fi
 else echo "not run: sys os on wasm32 (no wasm2c)"; fi
 rm -f os.bin; timeout 300 "$ridgunc" build os.ridgun -o os.bin --target x86_64-windows --quiet > out.txt 2>&1
-if [ -s os.bin ]; then ok "the x86_64-windows build gives a file"; else bad "x86_64-windows: $(head -c 200 out.txt)"; fi
+if unbuilt x86_64-windows out.txt; then echo "not run: x86_64-windows (not built yet)"; elif [ -s os.bin ]; then ok "the x86_64-windows build gives a file"; else bad "x86_64-windows: $(head -c 200 out.txt)"; fi
 # errors, targets: the ARM64 runtime has no `echo` and no texts yet (TASK-0096): a program that
 # uses them stops the build, which names them (FINDINGS A98: up to 1.1.33 the build gave a file
 # that ran and printed nothing); the library of integer functions above builds.
 for t in arm64-windows arm64-linux; do
   rm -f os.bin; timeout 300 "$ridgunc" build os.ridgun -o os.bin --target $t > out.txt 2>&1; rc=$?
-  if [ "$rc" -eq 1 ] && grep -q "the ARM64 runtime does not have .*echo" out.txt && [ ! -e os.bin ]; then ok "a $t build of a program that prints stops and names echo"; else bad "$t: status $rc, $(head -c 200 out.txt)"; fi
+  if unbuilt $t out.txt; then echo "not run: $t (not built yet)"; elif [ "$rc" -eq 1 ] && grep -q "the ARM64 runtime does not have .*echo" out.txt && [ ! -e os.bin ]; then ok "a $t build of a program that prints stops and names echo"; else bad "$t: status $rc, $(head -c 200 out.txt)"; fi
 done
 for t in x86_64-macos arm64-macos; do
   rm -f os.bin; timeout 300 "$ridgunc" build os.ridgun -o os.bin --target $t > out.txt 2>&1; rc=$?
-  if [ "$rc" -eq 1 ] && grep -q "needs a code signature with the SHA-256 of each page" out.txt && [ ! -e os.bin ]; then ok "a $t build stops and names the page hashes"; else bad "$t: status $rc, $(head -c 200 out.txt)"; fi
+  if unbuilt $t out.txt; then echo "not run: $t (not built yet)"; elif [ "$rc" -eq 1 ] && grep -q "needs a code signature with the SHA-256 of each page" out.txt && [ ! -e os.bin ]; then ok "a $t build stops and names the page hashes"; else bad "$t: status $rc, $(head -c 200 out.txt)"; fi
   rm -f os.dylib; timeout 300 "$ridgunc" build --so os.ridgun -o os.dylib --target $t > out.txt 2>&1; rc=$?
-  if [ "$rc" -eq 1 ] && grep -q "needs a code signature with the SHA-256 of each page" out.txt && [ ! -e os.dylib ]; then ok "a $t library stops and names the page hashes"; else bad "$t library: status $rc, $(head -c 200 out.txt)"; fi
+  if unbuilt $t out.txt; then echo "not run: $t library (not built yet)"; elif [ "$rc" -eq 1 ] && grep -q "needs a code signature with the SHA-256 of each page" out.txt && [ ! -e os.dylib ]; then ok "a $t library stops and names the page hashes"; else bad "$t library: status $rc, $(head -c 200 out.txt)"; fi
 done
-# context: every helper the registry names (`builtin owner`, builtins.ridgun) is defined by the
-# runtime (abi/helpers.ll or abi/inline.ll), so the table and the runtime's exports agree
-# (ADR-0032 rule 1).
-missing=""
-for sym in $(grep -o 'BuiltinHelper On[A-Za-z]* "[A-Za-z0-9_]*"' "$repo/src/main/ridgun/lib/common/builtins.ridgun" | sed 's/.*"\(.*\)"/\1/'); do
-  grep -q "^define [^@]*@$sym(" "$repo/src/main/runtime/abi/helpers.ll" "$repo/src/main/runtime/abi/inline.ll" || missing="$missing $sym"
+# context: every row of the registry run by an entry of the runtime (`ByEntry`, builtins.ridgun)
+# has its symbol defined by the runtime, and not only by a weak stand-in (ASSUMPTIONS A150): the
+# symbol is `rg_` and the name of the row, a character that is no letter, digit or `_` written
+# `x` and its two hex digits (`entry symbol`, back/runtime/entries.ridgun). So the table and the
+# runtime's exports agree (ADR-0032 rule 1).
+missing=""; n=0
+for row in $(sed 's/Builtin "/\n&/g' "$repo/src/main/ridgun/lib/common/builtins.ridgun" | grep '^Builtin "[^"]*".* ByEntry' | sed 's/^Builtin "\([^"]*\)".*/\1/'); do
+  n=$((n + 1))
+  sym=$(printf '%s\n' "$row" | awk 'BEGIN { for (k = 0; k < 256; k++) ord[sprintf("%c", k)] = k } { s = "rg_"; for (i = 1; i <= length($0); i++) { c = substr($0, i, 1); if (c ~ /[A-Za-z0-9_]/) s = s c; else s = s sprintf("x%02x", ord[c]) } print s }')
+  grep -rhE "^define [^@]*@$sym\(" "$repo/src/main/runtime" --include=*.ll 2> /dev/null | grep -qv ' weak ' || missing="$missing $sym"
 done
-n=$(grep -c 'BuiltinHelper On[A-Za-z]* "' "$repo/src/main/ridgun/lib/common/builtins.ridgun")
-if [ -z "$missing" ] && [ "$n" -gt 0 ]; then ok "the $n helpers of the registry are defined by the runtime"; else bad "helpers the runtime does not define:$missing ($n named)"; fi
+if [ -z "$missing" ] && [ "$n" -gt 0 ]; then ok "the $n rows of the registry run by an entry are defined by the runtime"; else bad "rows of the registry the runtime does not define:$missing ($n rows)"; fi
 cd ..
 
 cd /

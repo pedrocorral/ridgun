@@ -2,7 +2,7 @@
 -- aspect: errors, neighbours
 -- case: each item of `(Maybe String, Maybe Int)` keeps its argument: a pair of two `Maybe Int` stops the build and the message names both pairs; a type in parentheses without a comma is still one application (`(Maybe Int)`)
 -- source: ADR-0029 point 2 (TASK-0116 step 4); FINDINGS A64
--- expect-build-error: main.ridgun:18:29: a value of type String where one of these types is asked: Int
+-- expect-build-error: main.ridgun:18:29 in function 'main': a value of type String where one of these types is asked: Int
 
 fn :: pair of (Maybe String, Maybe Int) => Int
       pair of (_, Some n) =  n

@@ -3,8 +3,10 @@
 # @tests TS-COMP-024
 # aspect: speed, memory, targets, result
 # The names of a program of many modules that each declare the same names (FINDINGS E37, 1.1.68.15):
-# n modules each declare a function `tag`, a record type with a field `count` and functions of their
-# own; the root module declares `tag` too, and `list take`, a function of the prelude. The module pass
+# n modules each declare a function `tag` and a record type with a field `count`, which the root
+# module reads by the word of their module (`c1 tag`, `c1 count b`: ADR-0028 rules 2 and 4, a name
+# of a module after its word, the name itself written without it); the root module declares `tag`
+# too, and `list take`, a function of the prelude. The module pass
 # keeps the module that owns each name (`RModOwner`), the names some module declares (sets), and the
 # prelude functions another module shadows (`RCollidedFns`): one walk of the names each.
 #   speed:   `ridgunc check` of n modules (the loader, the module pass and the normalization in the
@@ -43,12 +45,6 @@ gen_clash() {
       print "" > f
       print "fn :: tag => Int" > f
       print "      tag =  " i > f
-      print "" > f
-      print "fn :: c" i " tag => Int" > f
-      print "      c" i " tag =  tag" > f
-      print "" > f
-      print "fn :: c" i " count Box" i " => Int" > f
-      print "      c" i " count b =  count b" > f
       close(f)
     }
     f = d "/main.ridgun"
@@ -87,7 +83,7 @@ rx=$(timeout 60 m400/prog_x 2>&1)
 if [ "$rx" = "407" ] && [ "$(head -c 4 m400/prog.wasm 2> /dev/null | od -An -c | tr -d ' ')" = '\0asm' ]; then
   echo "ok    module names, targets: the pure x86-64 build prints 407 too, and the wasm32 build is a module"
 else
-  echo "FAIL  module names, targets: the x86-64 build printed '$rx' (407), or the wasm32 build is not a module"; tail -3 m400/bx.log m400/bw.log; failed=1
+  echo "FAIL  module names, targets: the x86-64 build printed '$rx' (407), or the wasm32 build is not a module"; tail -n 3 m400/bx.log m400/bw.log; failed=1
 fi
 
 cd /

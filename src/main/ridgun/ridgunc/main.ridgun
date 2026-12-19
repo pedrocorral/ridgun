@@ -178,7 +178,7 @@ fn :: steps path text String => String
       steps path text input_path =  input_path
 
 fn :: steps said String FrontLine Facts Int => ()
-      steps said input_path tl facts 0 =  print steps lines input_path ((round costs (optimised line tl facts)) map (rc => round line (x => row name (fl_rows tl) x) rc))
+      steps said input_path tl facts 0 =  print steps lines input_path ((told costs (optimised line tl facts) (file rooted line tl facts)) map (rc => step line (x => name words (fl_rows tl) x) (x => row name (fl_rows tl) x) rc))
       steps said _ _ _ status =  sys exit status
 
 fn :: print steps lines String [String] => ()

@@ -933,7 +933,7 @@ fn :: type named Sight Span [String] => Out Head
 fn :: type in trie Sight Span String Trie => Out Head
       type in trie sg sp w t =  (edge of (sight_types sg) 0 (Word w)) ->
         | Some n and list len ((seen ends t (TrieEnd n False)) filter (p => (placed_kind p) == IsType)) > 0 =>
-          (declarations of t (sight_scope sg) (TrieEnd n False) [IsType] sp) then (c => callee head (sight_rows sg) sp c)
+          (declarations of (sight_rows sg) t (sight_scope sg) (TrieEnd n False) [IsType] sp) then (c => callee head (sight_rows sg) sp c)
         | Some _ => faults [error at ErrType sp "type '{w}'" "no type '{w}' in the scope of this file: declare it, or import the module that declares it (a name of more than one letter is a type, never a variable)"] HeadNone
         | Nothing => faults [error at ErrType sp "type '{w}'" "no type '{w}' in the scope of this file: declare it, or import the module that declares it (a name of more than one letter is a type, never a variable)"] HeadNone
 

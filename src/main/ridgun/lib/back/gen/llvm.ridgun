@@ -52,9 +52,10 @@ type LlEnd = LlGo String | LlEither CondOp LlVal LlVal String String | LlGive Ll
 
 type LlBlock = llb_label: String, llb_body: [LlIns], llb_end: LlEnd
 
--- A function: its symbol, its rule, its parameters, its slots, the features of the processors its
--- version is for (empty: every x86-64), its blocks.
-type LlFn = llf_name: String, llf_conv: LinkConv, llf_params: Int, llf_slots: Int, llf_features: String, llf_blocks: [LlBlock]
+-- A function: its symbol, its rule, its parameters, its slots, the words of its frame block (none:
+-- 0; else its address is in the last slot), the features of the processors its version is for
+-- (empty: every x86-64), its blocks.
+type LlFn = llf_name: String, llf_conv: LinkConv, llf_params: Int, llf_slots: Int, llf_frame: Int, llf_features: String, llf_blocks: [LlBlock]
 
 -- A symbol the module uses and does not define: a function with its convention and its number of
 -- parameters, or data.
@@ -71,7 +72,7 @@ fn :: ll function Entries LFn => LlFn
       ll function t given =
         f = scalars expanded (scalar rows ByLlvm) given
         made = ll stmts t (LlMade "start" [] [] 0) (lfn_body f)
-        LlFn (symbol of link (lfn_name f)) (link conv (lfn_name f)) (lfn_params f) (lfn_slots f) "" (lm_blocks (ll ended made LlStop "end"))
+        LlFn (symbol of link (lfn_name f)) (link conv (lfn_name f)) (lfn_params f) (lfn_slots f) 0 "" (lm_blocks (ll ended made LlStop "end"))
 
 -- The functions of a function of L: one, or, when it has a loop over the elements of tensors and
 -- the target has versions, the loop itself in each version (FR-COMP-031 point 8): each loop that can
@@ -84,11 +85,12 @@ fn :: ll versions Entries [CpuVersion] LFn => [LlFn]
         | list len vs == 0 or not (holds loop (lfn_body f)) => [ll function t f]
         | otherwise =>
           apart = loops apart f
-          (versions made t vs (ap_fn apart)) :: ((ap_loops apart) fold (acc g => acc :: (versions made t vs g)) [])
+          (versions made t vs (ap_words apart) (ap_fn apart)) :: ((ap_loops apart) fold (acc g => acc :: (versions made t vs 0 g)) [])
 
-fn :: versions made Entries [CpuVersion] LFn => [LlFn]
-      versions made t vs f =
-        one = ll function t f
+-- The function in each version, with a frame block of n words.
+fn :: versions made Entries [CpuVersion] Int LFn => [LlFn]
+      versions made t vs n f =
+        one = (ll function t f) with llf_frame = n
         | holds loop (lfn_body f) => (vs map (v => version of one v)) :: [chooser of one vs]
         | otherwise => [one]
 
@@ -122,32 +124,35 @@ fn :: loop site LStmt => [Bool]
 -- statement taken out becomes a call of loop k of the function: the slots it reads or sets go to a
 -- block of words, the function of the loop reads them into its own slots (each one higher: its
 -- slot 0 holds the block), runs the statement, and writes them back, which the caller reads again.
--- The statement runs on the same values in the same order as in place.
-type Apart = ap_fn: LFn, ap_loops: [LFn]
+-- The statement runs on the same values in the same order as in place. The block lies in the frame
+-- of the function, as large as its largest call: a call of a loop reserves nothing, also in a round
+-- (16 R12) that calls a loop each time.
+type Apart = ap_fn: LFn, ap_loops: [LFn], ap_words: Int
 
--- The statements made so far and the functions of the loops taken out so far.
-type Taking = tk_stmts: [LStmt], tk_loops: [LFn]
+-- The statements made so far, the functions of the loops taken out so far and the most words one of
+-- their calls hands over.
+type Taking = tk_stmts: [LStmt], tk_loops: [LFn], tk_words: Int
 
 fn :: loops apart LFn => Apart
       loops apart f =
-        done = stmts apart f [] (lfn_body f)
-        Apart (LFn (lfn_name f) (lfn_params f) ((lfn_slots f) + 1) (lfn_ptrs f) (tk_stmts done)) (tk_loops done)
+        done = stmts apart f (Taking [] [] 0) (lfn_body f)
+        Apart (LFn (lfn_name f) (lfn_params f) ((lfn_slots f) + 1) (lfn_ptrs f) (tk_stmts done)) (tk_loops done) (tk_words done)
 
-fn :: stmts apart LFn [LFn] [LStmt] => Taking
-      stmts apart f loops ss =  ss fold (acc s => stmt apart f acc s) (Taking [] loops)
+fn :: stmts apart LFn Taking [LStmt] => Taking
+      stmts apart f from ss =  ss fold (acc s => stmt apart f acc s) (from with tk_stmts = [])
 
 fn :: stmt apart LFn Taking LStmt => Taking
       stmt apart f acc s =  s ->
         | Block l ss =>
-          inner = stmts apart f (tk_loops acc) ss
-          settled f acc (tk_loops inner) (Block l (tk_stmts inner))
+          inner = stmts apart f acc ss
+          settled f acc inner (Block l (tk_stmts inner))
         | Repeat l ss =>
-          inner = stmts apart f (tk_loops acc) ss
-          settled f acc (tk_loops inner) (Repeat l (tk_stmts inner))
+          inner = stmts apart f acc ss
+          settled f acc inner (Repeat l (tk_stmts inner))
         | If c yes no =>
-          first = stmts apart f (tk_loops acc) yes
-          other = stmts apart f (tk_loops first) no
-          settled f acc (tk_loops other) (If c (tk_stmts first) (tk_stmts other))
+          first = stmts apart f acc yes
+          other = stmts apart f first no
+          settled f acc other (If c (tk_stmts first) (tk_stmts other))
         | Set _ _ => kept stmt acc s
         | Store _ _ => kept stmt acc s
         | StoreElem _ _ _ => kept stmt acc s
@@ -163,16 +168,22 @@ fn :: stmt apart LFn Taking LStmt => Taking
         | Fault _ => kept stmt acc s
 
 fn :: kept stmt Taking LStmt => Taking
-      kept stmt acc s =  Taking ((tk_stmts acc) :: [s]) (tk_loops acc)
+      kept stmt acc s =  acc with tk_stmts = (tk_stmts acc) :: [s]
 
--- A statement whose insides are done: taken out when it still holds a loop and can run alone.
-fn :: settled LFn Taking [LFn] LStmt => Taking
-      settled f acc loops s =
+-- A statement whose insides are done (`inner` has the loops taken out of them): taken out when it
+-- still holds a loop and can run alone.
+fn :: settled LFn Taking Taking LStmt => Taking
+      settled f acc inner s =
         | holds loop [s] and stands alone s =>
-          k = list len loops
+          k = list len (tk_loops inner)
           held = with places (touched slots s)
-          Taking ((tk_stmts acc) :: (loop call f k held)) (loops :: [loop fn f k held s])
-        | otherwise => Taking ((tk_stmts acc) :: [s]) loops
+          Taking ((tk_stmts acc) :: (loop call f k held)) ((tk_loops inner) :: [loop fn f k held s]) (wider (tk_words inner) (list len held))
+        | otherwise => Taking ((tk_stmts acc) :: [s]) (tk_loops inner) (tk_words inner)
+
+fn :: wider Int Int => Int
+      wider a b =
+        | a > b => a
+        | otherwise => b
 
 -- Whether a statement can run as a function of its own: it returns from nothing, and every label
 -- it leaves or goes back to is one of its own.
@@ -243,12 +254,12 @@ fn :: return site LStmt => [Bool]
 fn :: touched slots LStmt => [Int]
       touched slots s =  (key map pairs ((l sites [s] (x => stmt slots x)) fold (acc k => key map put acc k True) MapEmpty)) map (kb => set key kb)
 
--- In the caller: a block of a word for each slot touched, the slots written into it, the call of the
--- loop, the slots read back, the block freed. Its address is in the slot after the others.
+-- In the caller: the slots touched written into the block of words (its address in the slot after
+-- the others), the call of the loop, the slots read back.
 fn :: loop call LFn Int [(Int, Int)] => [LStmt]
       loop call f k held =
         io = lfn_slots f
-        [CallRt (entry number NewBlock) [Imm (list len held)] (Some io)] :: (held map (p => Store (LAddr (FromSlot io) ((place index p) * word bytes)) (FromSlot (place item p)))) :: [CallFn (LoopIn (lfn_name f) k) [FromSlot io] Nothing] :: (held map (p => Set (place item p) (Load Changing (LAddr (FromSlot io) ((place index p) * word bytes))))) :: [CallRt (entry number FreeBlock) [FromSlot io] Nothing]
+        (held map (p => Store (LAddr (FromSlot io) ((place index p) * word bytes)) (FromSlot (place item p)))) :: [CallFn (LoopIn (lfn_name f) k) [FromSlot io] Nothing] :: (held map (p => Set (place item p) (Load Changing (LAddr (FromSlot io) ((place index p) * word bytes)))))
 
 -- The function of loop k: the block in its slot 0, each slot of the caller one higher.
 fn :: loop fn LFn Int [(Int, Int)] LStmt => LFn
@@ -293,7 +304,7 @@ fn :: chooser of LlFn [CpuVersion] => LlFn
         args = (int range 0 (llf_params f) []) map (k => LlSlot k)
         level = llf_params f
         ordered = list reverse vs
-        LlFn (llf_name f) (llf_conv f) (llf_params f) (level + 1) "" ([LlBlock "start" [LlCall (Some level) CConv (ByName (entry symbol (level entry name))) []] (LlGo "c0")] :: (chosen blocks f args level ordered 0))
+        LlFn (llf_name f) (llf_conv f) (llf_params f) (level + 1) 0 "" ([LlBlock "start" [LlCall (Some level) CConv (ByName (entry symbol (level entry name))) []] (LlGo "c0")] :: (chosen blocks f args level ordered 0))
 
 -- The entry that gives the level of the processor, by its row.
 fn :: level entry name => String
@@ -365,7 +376,7 @@ fn :: ll val LOperand => LlVal
 
 -- The start the runtime calls (C, no operand): it calls the program's `main`.
 fn :: program start LinkName => LlFn
-      program start m =  LlFn "rg_program_main" CConv 0 0 "" [LlBlock "start" [] (LlTail (link conv m) (ByName (symbol of link m)) [])]
+      program start m =  LlFn "rg_program_main" CConv 0 0 0 "" [LlBlock "start" [] (LlTail (link conv m) (ByName (symbol of link m)) [])]
 
 -- ── Modules ──
 
@@ -513,10 +524,20 @@ fn :: fn text LlFn => String
         params = str join ((int range 0 (llf_params f) []) map (i => "i64 %a{i}")) ", "
         slots = (int range 0 (llf_slots f) []) map (k => "  %s{k} = alloca i64, align 8" + nl)
         given = (int range 0 (llf_params f) []) map (k => "  store i64 %a{k}, ptr %s{k}, align 8" + nl)
+        frame = framed text f nl
         wide = str contains (llf_features f) "+pclmul"
         blocks = (with places (llf_blocks f)) map (jb => block text wide jb)
         opening = "define {conv word (llf_conv f)}i64 @{llf_name f}(" + params + ") nounwind " + (features text (llf_features f)) + (char from code 123) + nl + "entry:" + nl
-        join str tree ([opening] :: slots :: given :: blocks :: [(char from code 125)])
+        join str tree ([opening] :: slots :: frame :: given :: blocks :: [(char from code 125)])
+
+-- The frame block of a function, in its first block so that LLVM lays it in the frame once: its
+-- address in the last slot.
+fn :: framed text LlFn String => [String]
+      framed text f nl =
+        n = llf_frame f
+        last = (llf_slots f) - 1
+        | n == 0 => []
+        | otherwise => ["  %frame.block = alloca [{n} x i64], align 16" + nl, "  %frame.word = ptrtoint ptr %frame.block to i64" + nl, "  store i64 %frame.word, ptr %s{last}, align 8" + nl]
 
 fn :: features text String => String
       features text "" =  ""

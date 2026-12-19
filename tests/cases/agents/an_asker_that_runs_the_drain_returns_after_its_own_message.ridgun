@@ -1,0 +1,65 @@
+-- @tests TS-COMP-009
+-- aspect: speed, result, context
+-- needs-threads
+-- case: an ask to an idle agent whose step may not wait runs the drain on the asker; four sinks send a thousand messages while the step of the ask runs. The drain of the asker ends at its own message and offers the rest to a worker, so the ask comes back in less than half the time all the messages take
+-- source: FR-COMP-009 point 6 (a send returns at once; the asker waits for its own reply)
+-- expect-output:
+--   True
+--   1001
+-- max-ms: 10000
+
+fn :: spin Int Int => Int
+      spin n acc =
+        | n <= 0 => acc
+        | otherwise => spin (n - 1) (acc * 3 + n)
+
+fn :: work Int => Int
+      work m =
+        | m == 0 => spin 20000000 0
+        | otherwise => spin 100000 m
+
+fn :: count Int Int => Int
+      count total _ =  total + 1
+
+fn :: flood (Agent Int Int ()) Int => ()
+      flood a n =
+        sys sleep ms 30
+        pour a n
+
+fn :: pour (Agent Int Int ()) Int => ()
+      pour a n =
+        | n <= 0 => ()
+        | otherwise => pour (sent a n) (n - 1)
+
+fn :: sent (Agent Int Int ()) Int => Agent Int Int ()
+      sent a n =
+        send n to a
+        a
+
+fn :: main => ()
+      main =
+        a = agent work
+        f1 = agent sink (flood a)
+        f2 = agent sink (flood a)
+        f3 = agent sink (flood a)
+        f4 = agent sink (flood a)
+        send 250 to f1
+        send 250 to f2
+        send 250 to f3
+        send 250 to f4
+        t0 = sys time ms
+        (ask 0 to a) -> ()
+        t1 = sys time ms
+        agent flush f1
+        agent flush f2
+        agent flush f3
+        agent flush f4
+        agent flush a
+        t2 = sys time ms
+        echo ((t1 - t0) * 2 < (t2 - t0))
+        echo (1 + (count replies a 0))
+
+fn :: count replies (Agent Int Int ()) Int => Int
+      count replies a n =  (try receive from a) -> 
+        | Some _ => count replies a (n + 1)
+        | Nothing => n

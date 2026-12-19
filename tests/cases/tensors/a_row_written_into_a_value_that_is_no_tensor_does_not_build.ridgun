@@ -2,7 +2,7 @@
 -- aspect: errors
 -- case: a row written into a list (`xs_(0,) = v`) stops the build and says, at the place of the statement (FINDINGS A172, 1.1.63), that a row write needs a tensor and the type it got; up to 1.1.61 only the elements of a tensor were checked, the program built and gave nothing (FINDINGS A171)
 -- source: FINDINGS A171; FR-COMP-020 point 10; ADR-0043
--- expect-build-error: main.ridgun:9:9: a list is read at one number
+-- expect-build-error: main.ridgun:9:9 in function 'put row': a list is read at one number
 
 fn :: put row [Int] Int => [Int]
       put row xs v =

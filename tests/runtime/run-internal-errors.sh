@@ -25,6 +25,7 @@ trap 'rm -rf "$tmp"; rm -f "$probe"' EXIT
 cat > "$probe" <<'EOF'
 import common.map
 import common.id
+import common.span
 import common.diag
 import middle.lower.mir
 import back.lir.lir
@@ -36,7 +37,7 @@ fn :: leaving Int => LFn
       leaving k =  LFn (FnLink (OfSym (Sym 5))) 0 0 MapEmpty [Block (LLabel 1) [Leave (LLabel k)], Return (Imm 1)]
 
 fn :: faults of Int => [Diag]
-      faults of k =  verify l (s => "ghost fn") (e => 0) (leaving k)
+      faults of k =  l faults (s => "ghost fn") (s => Span (File 0) 0 0) (leaving k) (verify l (e => Nothing) (leaving k))
 
 fn :: probe String => ()
       probe "known" =  echo (list len (faults of 1))

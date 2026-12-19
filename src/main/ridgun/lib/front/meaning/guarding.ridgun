@@ -62,12 +62,12 @@ fn :: wilds of Span Int [NPat] => [NPat]
 fn :: wild option Span => Diag
       wild option at =  error at ErrSyntax at "" "the alternative that takes every other value is written `| otherwise => result`, not `| _ => result` (FR-COMP-038)"
 
--- A parameter read: one kept stays with what its reading says; any other is the one fault said at
--- it, its names bound as written so that the body says nothing more about them.
-fn :: parameter checked SExpr (Out Bound) => Out Bound
-      parameter checked p r =
+-- A parameter read: one kept stays with what its reading says; any other is the one fault said, its
+-- names bound as written so that the body says nothing more about them. `at`: the lambda.
+fn :: parameter checked Span SExpr (Out Bound) => Out Bound
+      parameter checked at p r =
         | kept parameter p (bound_pat (value r)) => r
-        | otherwise => faults [error at ErrSyntax (sx_at p) "" (parameter fault (bound_pat (value r)))] (value r)
+        | otherwise => faults [parameter fault at p (bound_pat (value r))] (value r)
 
 -- Names, `_` and tuples of them are kept, and a word whose reading refused it (a keyword): what the
 -- reading said is the fault.
@@ -81,10 +81,11 @@ fn :: names only NPat => Bool
       names only (NPat _ (PTuple (q:qs))) =  ([q] :: qs) fold (acc x => acc and (names only x)) True
       names only _ =  False
 
--- What a lambda does not take: `()` is no parameter, a lambda of none is written `(=> e)`.
-fn :: parameter fault NPat => String
-      parameter fault (NPat _ (PTuple [])) =  "zero-parameter lambda uses '(=> expr)', not '(() => expr)'"
-      parameter fault _ =  lambda parameter text
+-- What a lambda does not take, said where it is: `()` is no parameter, a lambda of none is written
+-- `(=> e)`, which is the form of the whole lambda; another parameter is said at itself.
+fn :: parameter fault Span SExpr NPat => Diag
+      parameter fault at _ (NPat _ (PTuple [])) =  error at ErrSyntax at "" "zero-parameter lambda uses '(=> expr)', not '(() => expr)'"
+      parameter fault _ p _ =  error at ErrSyntax (sx_at p) "" lambda parameter text
 
 -- A parameter of a lambda: a group of several items with no constructor first is one tuple,
 -- `((a b) => e)` as `((a, b) => e)` (FR-COMP-013, several parameters or one tuple).

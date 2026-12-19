@@ -518,28 +518,28 @@ pass:
 ; q bytes (q = 0: no limit) and False when it did, and the program makes its
 ; value of its own type (`Ok value` or `QuotaExceeded`). The runtime has one
 ; heap, so nothing is released at exit; regions nest up to 16 deep per thread.
-@rg_region_base = internal global [144 x i64] zeroinitializer
-@rg_region_depth = internal global [72 x i64] zeroinitializer, align 64
+@rg_region_base = internal global [272 x i64] zeroinitializer
+@rg_region_depth = internal global [136 x i64] zeroinitializer, align 64
 declare i64 @rg_slot()
 declare i64 @rg_repr_true()
 declare i64 @rg_repr_false()
-@rg_alloc_bytes = external global [72 x i64]
+@rg_alloc_bytes = external global [136 x i64]
 
 define i64 @rg_region_open() {
 entry:
   %s = call i64 @rg_slot()
   %sl = shl i64 %s, 3
-  %dp = getelementptr inbounds [72 x i64], ptr @rg_region_depth, i64 0, i64 %sl
+  %dp = getelementptr inbounds [136 x i64], ptr @rg_region_depth, i64 0, i64 %sl
   %d = load i64, ptr %dp, align 8
   %room = icmp slt i64 %d, 16
   br i1 %room, label %push, label %done
 push:
   %sl2 = shl i64 %s, 3
-  %ab = getelementptr inbounds [72 x i64], ptr @rg_alloc_bytes, i64 0, i64 %sl2
+  %ab = getelementptr inbounds [136 x i64], ptr @rg_alloc_bytes, i64 0, i64 %sl2
   %av = load i64, ptr %ab, align 8
   %so = mul i64 %s, 16
   %i = add i64 %so, %d
-  %bp = getelementptr inbounds [144 x i64], ptr @rg_region_base, i64 0, i64 %i
+  %bp = getelementptr inbounds [272 x i64], ptr @rg_region_base, i64 0, i64 %i
   store i64 %av, ptr %bp, align 8
   br label %done
 done:
@@ -552,16 +552,16 @@ define i64 @rg_region_close(i64 %quota) {
 entry:
   %s = call i64 @rg_slot()
   %sl = shl i64 %s, 3
-  %dp = getelementptr inbounds [72 x i64], ptr @rg_region_depth, i64 0, i64 %sl
+  %dp = getelementptr inbounds [136 x i64], ptr @rg_region_depth, i64 0, i64 %sl
   %d0 = load i64, ptr %dp, align 8
   %d = sub i64 %d0, 1
   store i64 %d, ptr %dp, align 8
   %sl2 = shl i64 %s, 3
-  %ab = getelementptr inbounds [72 x i64], ptr @rg_alloc_bytes, i64 0, i64 %sl2
+  %ab = getelementptr inbounds [136 x i64], ptr @rg_alloc_bytes, i64 0, i64 %sl2
   %av = load i64, ptr %ab, align 8
   %so = mul i64 %s, 16
   %i = add i64 %so, %d
-  %bp = getelementptr inbounds [144 x i64], ptr @rg_region_base, i64 0, i64 %i
+  %bp = getelementptr inbounds [272 x i64], ptr @rg_region_base, i64 0, i64 %i
   %base = load i64, ptr %bp, align 8
   %used = sub i64 %av, %base
   %limited = icmp sgt i64 %quota, 0

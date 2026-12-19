@@ -262,7 +262,7 @@ fn :: slot at (KeyMap Int [(MPlace, Int)]) MPlace => Maybe Int
       slot at slots q =  found at place slots q
 
 fn :: join of FnSlots Label => Maybe (Int, [Int])
-      join of fs l =  ((key map get (fs_joins fs) (label key l) []) filter (lk => join label lk == l)) ->
+      join of fs l =  ((key map group (fs_joins fs) (label key l)) filter (lk => join label lk == l)) ->
         | ((_, found):_) => Some found
         | [] => Nothing
 
@@ -1550,7 +1550,7 @@ fn :: closure made MBody => [(MName, Int)]
 
 fn :: name once ([(MName, Int)], KeyMap Int [MName]) (MName, Int) => ([(MName, Int)], KeyMap Int [MName])
       name once (kept, seen) (m, k) =
-        | list contains (key map get seen (mname key m) []) m => (kept, seen)
+        | list contains (key map group seen (mname key m)) m => (kept, seen)
         | otherwise => ([(m, k)] :: kept, key map grouped seen (mname key m) m)
 
 fn :: names kept ([(MName, Int)], KeyMap Int [MName]) => [(MName, Int)]

@@ -328,7 +328,7 @@ fn :: made value Int (KeyMap Int [(MPlace, LoopArg)]) MPlace LoopOut => KeyMap I
         | Fold _ => acc
 
 fn :: value put (KeyMap Int [(MPlace, LoopArg)]) MPlace LoopArg => KeyMap Int [(MPlace, LoopArg)]
-      value put acc p x =  key map put acc (mplace key p) ([(p, x)] :: ((key map get acc (mplace key p) []) filter (pv => place of pair pv != p)))
+      value put acc p x =  key map put acc (mplace key p) ([(p, x)] :: ((key map group acc (mplace key p)) filter (pv => place of pair pv != p)))
 
 -- ── Each value of a loop made once (FR-COMP-047) ──
 -- At an element every step runs before any output writes, and a step is a function of its
@@ -369,7 +369,7 @@ fn :: step valued Valued LoopStep => Valued
         | Nothing => vd
 
 fn :: step known Valued LoopStep => Maybe LoopArg
-      step known vd s =  ((key map get (vd_known vd) (step key s) []) filter (sx => first of pair sx == s)) ->
+      step known vd s =  ((key map group (vd_known vd) (step key s)) filter (sx => first of pair sx == s)) ->
         | (p:_) => Some (second of pair p)
         | [] => Nothing
 

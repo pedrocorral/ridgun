@@ -2,7 +2,7 @@
 -- aspect: result
 -- case: the words of a name out of place on the right of a pipe say that, at the right side of the pipe; up to 1.1.32 the value on the left went in front of the message and the build said "undefined function '__syntax_error__'" (FINDINGS A84)
 -- source: ADR-0034; FINDINGS A84
--- expect-build-error: main.ridgun:13:18: no name of the scope reads from 'add' here; 'to' is no name of the scope and no local
+-- expect-build-error: main.ridgun:13:18: no name of the scope reads from 'add' here; the words of 'add _ to _' are all here: a name is read with its words in the order of its declaration and an operand at each `_`
 
 op :: add Int to Int => Int
       add a to b =  a + b

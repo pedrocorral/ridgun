@@ -39,12 +39,12 @@ check() {  # check <name> <highest allowed> <count>
   fi
 }
 check "reserved names in texts" 4 "$(count '"__[a-zA-Z]')"
-check "text surgery" 83 "$(count_but '/lib/front/read/lexer\.ridgun$|/lib/front/read/print\.ridgun$|/lib/driver/' 'str starts with|str contains|str slice|str ends with|str char at')"
+check "text surgery" 75 "$(count_but '/lib/front/read/lexer\.ridgun$|/lib/front/read/print\.ridgun$|/lib/driver/' 'str starts with|str contains|str slice|str ends with|str char at')"
 check "literal tests of a text" 13 "$(count_but '/lib/front/read/lexer\.ridgun$|/lib/driver/settings\.ridgun$' '[=!]= "[A-Za-z_|:]')"
 check "types as text" 0 "$(count 'parse type str|rtype to str')"
 check "built-in by name at a call site" 0 "$(count 'call number "')"
 check "number sentinels" 0 "$(count '\(0 - [12]\)')"
 check "history comments" 0 "$(count 'Up to 1\.[0-9]')"
-check "a value for a missing key (key map get)" 77 "$(count_code 'key map get ')"
+check "a value for a missing key (key map get)" 40 "$(count_code 'key map get ')"
 check "findings and tasks cited in code" 0 "$(count 'FINDINGS|RG-[0-9]+|TASK-[0-9]+')"
 exit $failed

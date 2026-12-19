@@ -126,21 +126,21 @@ fn :: second of pair (A, B) => B
 
 -- The items of two lists side by side, as many as the shorter has. Linear.
 fn :: zipped [A] [B] => [(A, B)]
-      zipped xs ys =  zip step xs ys []
+      zipped xs ys =  zipped onto xs ys []
 
-fn :: zip step [A] [B] [(A, B)] => [(A, B)]
-      zip step (x:xr) (y:yr) acc =  zip step xr yr ([(x, y)] :: acc)
-      zip step _ _ acc =  list reverse acc
+fn :: zipped onto [A] [B] [(A, B)] => [(A, B)]
+      zipped onto (x:xr) (y:yr) acc =  zipped onto xr yr ([(x, y)] :: acc)
+      zipped onto _ _ acc =  list reverse acc
 
 -- Every item of the first list with the item of the second at its place, or the one given where
 -- the second is shorter. Linear.
 fn :: padded zip [A] [B] B => [(A, B)]
-      padded zip xs ys d =  pad step xs ys d []
+      padded zip xs ys d =  padded onto xs ys d []
 
-fn :: pad step [A] [B] B [(A, B)] => [(A, B)]
-      pad step [] _ _ acc =  list reverse acc
-      pad step (x:xr) (y:yr) d acc =  pad step xr yr d ([(x, y)] :: acc)
-      pad step (x:xr) [] d acc =  pad step xr [] d ([(x, d)] :: acc)
+fn :: padded onto [A] [B] B [(A, B)] => [(A, B)]
+      padded onto [] _ _ acc =  list reverse acc
+      padded onto (x:xr) (y:yr) d acc =  padded onto xr yr d ([(x, y)] :: acc)
+      padded onto (x:xr) [] d acc =  padded onto xr [] d ([(x, d)] :: acc)
 
 -- A text between braces, a space inside each: the braces of a file another tool reads (LLVM IR),
 -- written by their codes since a text of the source holds none.

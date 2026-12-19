@@ -2,7 +2,7 @@
 -- aspect: errors
 -- case: `m_ij @ v_jk` with `v` of rank 1 is a build error that says the two indices and the rank; up to 1.1.36 it built and gave an empty tensor of shape [2, 0]
 -- source: docs/lang/spec.md (tensor contraction: one index per dimension); FINDINGS A115
--- expect-build-error: main.ridgun:8:24: 2 indices read a tensor of 1 dimensions
+-- expect-build-error: main.ridgun:8:24 in function 'mv': 2 indices read a tensor of 1 dimensions
 
 fn :: mv Tensor[Real * 2 * 3] Tensor[Real * 3] => Tensor[Real * 2]
       mv m v =  m_ij @ v_jk

@@ -381,7 +381,7 @@ fn :: stmt seen LScope LSeen LStmt => LSeen
 fn :: block seen LScope LSeen Int [LStmt] => LSeen
       block seen sc st l ss =
         inside = stmts seen (sc with lc_blocks = [l] :: (lc_blocks sc)) (st with ls_leaves = key map put (ls_leaves st) l []) ss
-        outs = (key map get (ls_leaves inside) l []) :: (falls out inside)
+        outs = (key map group (ls_leaves inside) l) :: (falls out inside)
         met = sets met outs
         ((inside with ls_set = met) with ls_ends = (list len outs == 0)) with ls_added = added onto (ls_added st) (set past met (ls_set st))
 
@@ -394,7 +394,7 @@ fn :: falls out LSeen => [KeyMap Int Bool]
 fn :: leave noted LScope LSeen Int => LSeen
       leave noted sc st l =
         named = named in st (lc_blocks sc) l "leave"
-        named with ls_leaves = key map put (ls_leaves named) l ([ls_set st] :: (key map get (ls_leaves named) l []))
+        named with ls_leaves = key map put (ls_leaves named) l ([ls_set st] :: (key map group (ls_leaves named) l))
 
 fn :: named in LSeen [Int] Int String => LSeen
       named in st around l word =

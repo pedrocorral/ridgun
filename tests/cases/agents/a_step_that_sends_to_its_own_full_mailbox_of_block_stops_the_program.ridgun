@@ -1,0 +1,29 @@
+-- @tests TS-COMP-009
+-- aspect: result, errors
+-- case: a sink whose step sends four messages to itself while it runs, with `mailbox 2 block`: two take the two free places; for the third the sender would wait for a place that only its own drain, up its stack, gives back, so the program stops with a text that says so, where it let the messages in beyond the bound before
+-- source: FR-COMP-009 point 7 (`mailbox N block` handles every message in order and drops none: the sender waits for a free place)
+-- expect-output:
+--   runtime error: a step sent to its own agent, whose mailbox N block is full: it would wait for itself
+-- expect-exit: 1
+
+idem :: tally => SinkAgent Int Int
+        tally =  agent sink grow 0, mailbox 2 block
+
+fn :: grow Int Int => Int
+      grow total m =
+        | m == 0 => refill total
+        | otherwise => total + m
+
+fn :: refill Int => Int
+      refill total =
+        send 1 to tally
+        send 2 to tally
+        send 3 to tally
+        send 4 to tally
+        total
+
+fn :: main => ()
+      main =
+        send 0 to tally
+        agent flush tally
+        echo (agent state tally) (agent dropped tally)

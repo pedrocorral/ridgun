@@ -259,12 +259,12 @@ fn :: places none => Places
       places none =  Places MapEmpty
 
 fn :: places has Places MPlace => Bool
-      places has (Places m) p =  list contains (key map get m (mplace key p) []) p
+      places has (Places m) p =  list contains (key map group m (mplace key p)) p
 
 fn :: places add Places MPlace => Places
       places add (Places m) p =
         k = mplace key p
-        row = key map get m k []
+        row = key map group m k
         | list contains row p => Places m
         | otherwise => Places (key map put m k ([p] :: row))
 
@@ -275,7 +275,7 @@ fn :: places added Places [MPlace] => Places
 fn :: places removed Places MPlace => Places
       places removed (Places m) p =
         k = mplace key p
-        Places (key map put m k ((key map get m k []) filter (q => q != p)))
+        Places (key map put m k ((key map group m k) filter (q => q != p)))
 
 fn :: places members Places => [MPlace]
       places members (Places m) =  (key map pairs m) fold (acc kr => acc :: (row of key kr)) []
@@ -285,7 +285,7 @@ fn :: row of key (Int, [MPlace]) => [MPlace]
 
 -- A table by place: the value of a place, and the table with a place given a value.
 fn :: found at place (KeyMap Int [(MPlace, V)]) MPlace => Maybe V
-      found at place m p =  ((key map get m (mplace key p) []) filter (pv => place of pair pv == p)) ->
+      found at place m p =  ((key map group m (mplace key p)) filter (pv => place of pair pv == p)) ->
         | ((_, v):_) => Some v
         | [] => Nothing
 
@@ -1015,7 +1015,7 @@ fn :: atom fault MSeen MAtom => [String]
         | NoValue => []
 
 fn :: jump fault MSeen Label Int => [String]
-      jump fault sn l n =  ((key map get (seen_joins sn) (label key l) []) filter (lk => joined label lk == l)) ->
+      jump fault sn l n =  ((key map group (seen_joins sn) (label key l)) filter (lk => joined label lk == l)) ->
         | ((_, k):_) => (k == n) ->
           | True => []
           | False => ["a jump to {label text l} gives {n} values to a join of {k}"]

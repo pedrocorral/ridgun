@@ -176,15 +176,94 @@ fn :: calls sent MName MName [(MPlace, MType)] MBody => MBody
 -- ── What a round pays (16, `round costs`) ──
 -- For a function that calls itself, what a round pays beyond its own work, each with its place:
 -- the self call is not the last act; a call of a function that was not opened; an application of a
--- function not known; a block reserved (a value made that took no block); a holder asked at run
--- time. An empty list is "one loop". The driver prints it; no stage does.
-type RoundCost = NotLast | CallsOther MName | Applies MPlace | Reserves MPlace | Asks MPlace
+-- function not known; a block reserved (a value made that took no block, or the places a tensor is
+-- read or written at); a holder asked at run time. Only the paths that reach a call of the function itself pay each round: an arm that ends
+-- otherwise (`Ret`, `Stop`, a call of another function last) is the last round and pays once. An
+-- empty list is "one loop". The driver prints it; no stage does.
+type RoundCost = NotLast | CallsOther MName | Applies MPlace | Reserves MPlace | PlacesBlock MPlace | Asks MPlace
+
+-- What the paths of a body pay: whether one of them reaches a call of the function itself, and
+-- what the statements on such paths pay.
+type RoundPaid = rp_reaches: Bool, rp_costs: [RoundCost]
 
 fn :: round costs MProgram => [(MName, [RoundCost])]
       round costs p =  ((fns of p) filter (f => list len (self calls f) > 0)) map (f => (mfn_name f, costs of a round f))
 
+-- What `ridgunc steps` tells (FR-COMP-036 point 8): each function of the file that calls itself,
+-- with what a round pays in the program of the build (`built`) when the build reaches it, else in
+-- the program of every function of the file (`written`), where it is a root of its own: a line says
+-- what the build does.
+fn :: told costs MProgram MProgram => [(MName, [RoundCost])]
+      told costs built written =
+        reached = (round costs built) fold (acc nc => key map grouped acc (mname key (first of pair nc)) nc) MapEmpty
+        (round costs written) map (nc => (first of pair nc, built costs reached nc))
+
+fn :: built costs (KeyMap Int [(MName, [RoundCost])]) (MName, [RoundCost]) => [RoundCost]
+      built costs reached (n, cs) =  first costs ((key map group reached (mname key n)) filter (mc => first of pair mc == n)) cs
+
+fn :: first costs [(MName, [RoundCost])] [RoundCost] => [RoundCost]
+      first costs [] cs =  cs
+      first costs (b:_) _ =  second of pair b
+
 fn :: costs of a round MFn => [RoundCost]
-      costs of a round f =  m sites (mfn_body f) (b => cost at (mfn_name f) b)
+      costs of a round f =  rp_costs (round paid (mfn_name f) MapEmpty (mfn_body f))
+
+-- `joins` holds the joins the walk is inside whose code reaches the call.
+fn :: round paid MName (KeyMap Int Bool) MBody => RoundPaid
+      round paid n joins b =  b ->
+        | Let q _ r rest => let paid (rhs paid n q r) (self called n r) (round paid n joins rest)
+        | Join l _ code rest =>
+          inside = round paid n joins code
+          after = round paid n (join reaching joins (label key l) (rp_reaches inside)) rest
+          RoundPaid (rp_reaches after) ((rp_costs after) :: (rp_costs inside))
+        | Switch _ cases fallback => paid arms (((cases map (c => mcase_body c)) :: (maybe list fallback)) map (x => round paid n joins x))
+        | Jump l _ => RoundPaid (key map has joins (label key l)) []
+        | TailCall (Declared m) _ and is self n m => RoundPaid True []
+        | TailCall _ _ => RoundPaid False []
+        | Ret _ => RoundPaid False []
+        | Stop _ => RoundPaid False []
+
+fn :: join reaching (KeyMap Int Bool) Int Bool => KeyMap Int Bool
+      join reaching joins k reaches =
+        | reaches => key map put joins k True
+        | otherwise => joins
+
+-- A statement pays each round when the path it is on goes on to a call of the function itself, or
+-- is that call.
+fn :: let paid [RoundCost] Bool RoundPaid => RoundPaid
+      let paid own calls rest =
+        | calls or rp_reaches rest => RoundPaid True (own :: (rp_costs rest))
+        | otherwise => rest
+
+fn :: paid arms [RoundPaid] => RoundPaid
+      paid arms xs =  RoundPaid (list any xs (x => rp_reaches x)) (xs fold (acc x => acc :: (rp_costs x)) [])
+
+fn :: is self MName MName => Bool
+      is self n m =  m == n or m == RoundOf n
+
+fn :: self called MName MRhs => Bool
+      self called n r =  r ->
+        | Call (Declared m) _ => is self n m
+        | Call _ _ => False
+        | Use _ => False
+        | Prim _ _ => False
+        | Make _ _ => False
+        | MakeTuple _ => False
+        | MakeList _ => False
+        | PartOf _ _ _ _ => False
+        | SetPart _ _ _ => False
+        | Closure _ _ => False
+        | TensorRead _ _ _ => False
+        | TensorWrite _ _ _ _ => False
+        | TensorMap _ _ _ _ _ _ => False
+        | TensorMade _ _ _ => False
+        | Loop _ => False
+        | AtWidth _ _ => False
+        | Unlowered _ => False
+        | Inc _ => False
+        | Dec _ => False
+        | Reuse _ _ _ _ => False
+        | Unpack _ _ _ _ _ => False
 
 -- A function value applied: the place that holds it.
 fn :: applied value MAtom => [RoundCost]
@@ -196,28 +275,35 @@ fn :: applied value MAtom => [RoundCost]
         | Raw _ => []
         | NoValue => []
 
-fn :: cost at MName MBody => [RoundCost]
-      cost at n b =  b ->
-        | Let _ _ (Call (Declared m) _) _ and m == n => [NotLast]
-        | Let _ _ (Call (Declared m) _) _ => [CallsOther m]
-        | TailCall (Declared m) _ and m != n and m != RoundOf n => [CallsOther m]
-        | TailCall (Through g) _ => applied value g
-        | Let _ _ (Call (Through g) _) _ => applied value g
-        | Let q _ (Make _ _) _ => [Reserves q]
-        | Let q _ (MakeTuple _) _ => [Reserves q]
-        | Let q _ (MakeList _) _ => [Reserves q]
-        | Let q _ (Closure _ _) _ => [Reserves q]
-        | Let q _ (TensorMade _ _ _) _ => [Reserves q]
-        | Let q _ (Loop lp) _ => (loop_outs lp) fold (acc o => acc :: (out cost q o)) []
-        | Let q _ (Reuse Asked _ _ _) _ => [Asks q]
-        | Let q _ (Unpack Asked _ _ _ _) _ => [Asks q]
-        | Let _ _ _ _ => []
-        | Join _ _ _ _ => []
-        | Jump _ _ => []
-        | Switch _ _ _ => []
-        | Ret _ => []
-        | TailCall _ _ => []
-        | Stop _ => []
+-- What one statement pays, by its right side. A read, a write or a map of a tensor at places
+-- given hands its axes to the runtime in a block of their own, which stage 9 reserves each time.
+fn :: rhs paid MName MPlace MRhs => [RoundCost]
+      rhs paid n q r =  r ->
+        | Call (Declared m) _ and is self n m => [NotLast]
+        | Call (Declared m) _ => [CallsOther m]
+        | Call (Through g) _ => applied value g
+        | Make _ _ => [Reserves q]
+        | MakeTuple _ => [Reserves q]
+        | MakeList _ => [Reserves q]
+        | Closure _ _ => [Reserves q]
+        | TensorMade _ _ _ => [Reserves q]
+        | Loop lp => (loop_outs lp) fold (acc o => acc :: (out cost q o)) []
+        | Reuse Asked _ _ _ => [Asks q]
+        | Unpack Asked _ _ _ _ => [Asks q]
+        | Call (Entry _) _ => []
+        | Use _ => []
+        | Prim _ _ => []
+        | PartOf _ _ _ _ => []
+        | SetPart _ _ _ => []
+        | TensorRead _ _ _ => [PlacesBlock q]
+        | TensorWrite _ _ _ _ => [PlacesBlock q]
+        | TensorMap _ _ _ _ _ _ => [PlacesBlock q]
+        | AtWidth _ _ => []
+        | Unlowered _ => []
+        | Inc _ => []
+        | Dec _ => []
+        | Reuse Sole _ _ _ => []
+        | Unpack Sole _ _ _ _ => []
 
 -- What an output of a loop pays each round: a new tensor reserves a block, a block renewed when the
 -- run says it has one holder asks, a write made apart first reserves one.
@@ -235,10 +321,29 @@ fn :: round line (Sym => String) (MName, [RoundCost]) => String
       round line named (n, []) =  "round {mname text named n}: one loop"
       round line named (n, costs) =  "round {mname text named n}: {str join (costs map (c => cost text named c)) "; "}"
 
+-- The line `ridgunc steps` prints for a function that calls itself (FR-COMP-036 point 8): its name
+-- as written and `taken` when a round pays its own work alone, else `not taken` and the first thing
+-- a round pays beyond it. A round is said by the name of the function it is the round of.
+fn :: step line (Sym => String) (Sym => String) (MName, [RoundCost]) => String
+      step line spelled named (n, []) =  "{name as written spelled named n}: taken"
+      step line spelled named (n, (c:_)) =  "{name as written spelled named n}: not taken: {cost text named c}"
+
+-- The name of a function as the program writes it: a round by the function it is the round of.
+fn :: name as written (Sym => String) (Sym => String) MName => String
+      name as written spelled named n =  n ->
+        | OfSym s => spelled s
+        | RoundOf g => name as written spelled named g
+        | LambdaIn _ _ => mname text named n
+        | PackedIn _ _ => mname text named n
+        | IdemCode _ => mname text named n
+        | VariantOf _ _ => mname text named n
+        | ForFunction _ _ _ _ => mname text named n
+
 fn :: cost text (Sym => String) RoundCost => String
       cost text named c =  c ->
         | NotLast => "its call of itself is not its last act: make it the last"
         | CallsOther m => "it calls {mname text named m}, which is not opened: a function in a cycle or too large"
         | Applies q => "it applies {mplace text q}, a function the build does not know: give the function where it is known"
         | Reserves q => "it makes {mplace text q} in a new block each round"
+        | PlacesBlock q => "it gives the places of {mplace text q} to the runtime in a new block each round (a tensor read or written at places given)"
         | Asks q => "it asks at run time whether {mplace text q} has one holder"
