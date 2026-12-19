@@ -32,6 +32,7 @@ import front.meaning.declare
 import front.meaning.core
 import front.meaning.types
 import front.meaning.sigs
+import front.check.equations
 import front.check.typed
 import front.read.lexer
 
@@ -41,7 +42,7 @@ type Kinds = kinds_rows: Rows, kinds_number: [Sym], kinds_whole: [Sym], kinds_de
 fn :: tensor faults Rows (Type => String) (TFn => String) (TFn Local => String) [TFn] => [Diag]
       tensor faults r said holder local fs =
         ks = Kinds r (named types r number type words) (named types r whole number words) (named types r defaulted type words) (list type of r) (type of word r gpu tensor word) said
-        fs fold (acc f => acc :: (function tensor faults ks f (over ids of (tfn_body f)) (holder f) (l => local f l)) :: (subscript names f (holder f) (l => local f l) (scope of f (l => local f l) (tfn_params f) MapEmpty) (tfn_body f)) :: (arg faults r (holder f) (tfn_body f)) :: (index faults r (holder f) Outside (tfn_body f))) []
+        fs fold (acc f => acc :: (function tensor faults ks f (over ids of (tfn_body f)) (holder f) (l => local f l)) :: (subscript names f (holder f) (l => local f l) (scope of f (l => local f l) (tfn_params f) MapEmpty) (tfn_body f)) :: (arg faults r (holder f) (tfn_body f)) :: (index faults r (holder f) (tfn_body f))) []
 
 fn :: named types Rows [String] => [Sym]
       named types r ws =  ws fold (acc w => acc :: (maybe list (type of word r w))) []
@@ -54,7 +55,7 @@ fn :: function tensor faults Kinds TFn (KeyMap Int Bool) String (Local => String
 fn :: tensor fault Kinds TFn (KeyMap Int Bool) String (Local => String) TExpr => [Diag]
       tensor fault ks f ov holder named e =  (tx_is e) ->
         | TETensor form _ => form faults ks holder e form
-        | TERead _ axes => read faults ks holder axes
+        | TERead _ axes _ => read faults ks holder axes
         | TECall s _ args => call faults ks f ov holder e s args
         | TEPar binds r => par write faults ks f holder named (binds fold (acc b => acc :: (pat binds (tbind_pat b))) []) r
         | TEIndexed rs x => order fault ks holder rs x
@@ -110,7 +111,7 @@ fn :: par write faults Kinds TFn String (Local => String) [Int] TExpr => [Diag]
         | TEUpdate _ _ => []
         | TEFieldOf _ _ => []
         | TEFieldSet _ _ _ => []
-        | TERead _ _ => []
+        | TERead _ _ _ => []
         | TEWrite _ _ _ => []
         | TETensor _ _ => []
         | TEDiscard _ => []
@@ -146,7 +147,7 @@ fn :: par element fault Kinds TFn String (Local => String) Span TExpr => [Diag]
           | TEUpdate _ _ => []
           | TEFieldOf _ _ => []
           | TEFieldSet _ _ _ => []
-          | TERead _ _ => []
+          | TERead _ _ _ => []
           | TEWrite _ _ _ => []
           | TETensor _ _ => []
           | TEDiscard _ => []
@@ -250,7 +251,7 @@ fn :: index fault Kinds String TAxis => [Diag]
 -- kids of that read are read as any other (FR-COMP-010 point 3).
 fn :: arg faults Rows String TExpr => [Diag]
       arg faults r holder e =  (tx_is e, map collection r e) ->
-        | (TERead _ axes, _) => (axes fold (acc a => acc :: (arg said holder a)) []) :: (kids args r holder (t kids e))
+        | (TERead _ axes _, _) => (axes fold (acc a => acc :: (arg said holder a)) []) :: (kids args r holder (t kids e))
         | (_, Some c) => (kids args r holder (t kids c)) :: (kids args r holder ((t kids e) filter (x => tx_id x != tx_id c)))
         | otherwise => kids args r holder (t kids e)
 
@@ -282,7 +283,7 @@ fn :: map collection Rows TExpr => Maybe TExpr
         | TEUpdate _ _ => Nothing
         | TEFieldOf _ _ => Nothing
         | TEFieldSet _ _ _ => Nothing
-        | TERead _ _ => Nothing
+        | TERead _ _ _ => Nothing
         | TEWrite _ _ _ => Nothing
         | TETensor _ _ => Nothing
         | TEDiscard _ => Nothing
@@ -305,26 +306,17 @@ fn :: arg said String TAxis => [Diag]
       arg said _ (TAxisNamed _ _) =  []
 
 -- ── The algebra of indices (FR-COMP-010 point 2) ──
--- Where a node stands: under the algebra (the value of a left side with letters that is a tensor,
--- with the letters of the result; an operand of `@`, with none), or out of it.
-type Under = Outside | Indexing (Maybe [Int])
-
--- Under the algebra a letter alone is an index, and a name of that word in scope does not build;
--- every index the result lacks is summed with another operand of `@`; a letter given a value is
--- no letter of the result. Out of it, `j=e` and `i=a..b` do not build, and a letter alone that
--- names nothing is a name the scope does not have. The algebra goes down through what makes the
--- value (operations, widths, element-wise bodies); the values inside a place, and every other
--- node, are out of it.
-fn :: index faults Rows String Under TExpr => [Diag]
-      index faults r holder u e =  (tx_is e) ->
-        | TEIndexed rs x => (unsummed faults r holder rs x) :: (result faults holder (tx_at e) rs (indices read r x) (named read r x)) :: (index faults r holder (Indexing (Some rs)) x)
-        | TECall s _ args and (row word r s) == Some contraction word => args fold (acc a => acc :: (index faults r holder (product under u) a)) []
-        | TECall _ _ args => args fold (acc a => acc :: (index faults r holder u a)) []
-        | TEWidth x => index faults r holder u x
-        | TEEach _ x => index faults r holder u x
-        | TERead t axes => (index faults r holder Outside t) :: (axes fold (acc a => acc :: (place fault holder u a) :: (axis values r holder a)) [])
-        | TEWrite t axes v => (index faults r holder Outside t) :: (axes fold (acc a => acc :: (place fault holder Outside a) :: (axis values r holder a)) []) :: (index faults r holder u v)
-        | otherwise => (t kids e) fold (acc x => acc :: (index faults r holder Outside x)) []
+-- Each read of T says where it stands (`Algebra`, written once by stage 5): under the algebra a
+-- letter alone is an index, and a name of that word in scope does not build; every index the result
+-- lacks is summed with another operand of `@`; a letter given a value is no letter of the result.
+-- Out of it, `j=e` and `i=a..b` do not build, and a letter alone that names nothing is a name the
+-- scope does not have: the one fault said of it, since stage 5 gave that read the type of an error.
+fn :: index faults Rows String TExpr => [Diag]
+      index faults r holder e =  (tx_is e) ->
+        | TEIndexed rs x => (unsummed faults r holder rs x) :: (result faults holder (tx_at e) rs (indices read r x) (named read r x)) :: (index faults r holder x)
+        | TERead t axes u => (index faults r holder t) :: (axes fold (acc a => acc :: (place fault holder u a) :: (axis values r holder a)) [])
+        | TEWrite t axes v => (index faults r holder t) :: (axes fold (acc a => acc :: (place fault holder Outside a) :: (axis values r holder a)) []) :: (index faults r holder v)
+        | otherwise => (t kids e) fold (acc x => acc :: (index faults r holder x)) []
 
 -- A tensor of values is a value in another order of its axes only when it is one: a loop goes over
 -- numbers (FR-COMP-031), and the rows of a tensor of values are its own.
@@ -341,19 +333,14 @@ fn :: order fault Kinds String [Int] TExpr => [Diag]
         | TMeta _ => []
         | TError => []
 
-fn :: product under Under => Under
-      product under u =  u ->
-        | Indexing _ => u
-        | Outside => Indexing Nothing
-
 fn :: axis values Rows String TAxis => [Diag]
       axis values r holder a =  a ->
-        | TAxisAt i => index faults r holder Outside i
-        | TAxisNamed _ i => index faults r holder Outside i
-        | TAxisKept _ (Some g) => (index faults r holder Outside (trange_from g)) :: (index faults r holder Outside (trange_to g))
+        | TAxisAt i => index faults r holder i
+        | TAxisNamed _ i => index faults r holder i
+        | TAxisKept _ (Some g) => (index faults r holder (trange_from g)) :: (index faults r holder (trange_to g))
         | TAxisKept _ Nothing => []
 
-fn :: place fault String Under TAxis => [Diag]
+fn :: place fault String Algebra TAxis => [Diag]
       place fault holder u a =  u ->
         | Outside => a ->
           | TAxisNamed lt _ and lt_given lt => [error at ErrSyntax (lt_at lt) holder "`{letter word lt}=…` gives a value at a letter, which is read in a statement whose result is written with letters (`b_ji = …`, `… -> b_ji`) or in a product `@` only (FR-COMP-010 point 2)"]
@@ -399,7 +386,7 @@ fn :: result faults String Span [Int] [(Int, Span)] [Int] => [Diag]
 -- Each letter of an axis kept by a read that makes the value, with where it is written.
 fn :: indices read Rows TExpr => [(Int, Span)]
       indices read r x =  (tx_is x) ->
-        | TERead _ axes => axes fold (acc a => acc :: (axis index (tx_at x) a)) []
+        | TERead _ axes _ => axes fold (acc a => acc :: (axis index (tx_at x) a)) []
         | TECall _ _ args => args fold (acc a => acc :: (indices read r a)) []
         | TEWidth y => indices read r y
         | TEEach _ y => indices read r y
@@ -417,7 +404,7 @@ fn :: axis index Span TAxis => [(Int, Span)]
 -- The letters of the places of the reads that make the value written with a value or alone in scope.
 fn :: named read Rows TExpr => [Int]
       named read r x =  (tx_is x) ->
-        | TERead _ axes => axes fold (acc a => acc :: (axis named a)) []
+        | TERead _ axes _ => axes fold (acc a => acc :: (axis named a)) []
         | TECall _ _ args => args fold (acc a => acc :: (named read r a)) []
         | TEWidth y => named read r y
         | TEEach _ y => named read r y
@@ -518,7 +505,7 @@ fn :: product fault TFn String TExpr [TExpr] => [Diag]
         | otherwise => []
 
 fn :: is subscripted TExpr => Bool
-      is subscripted (TExpr _ _ _ (TERead _ _)) =  True
+      is subscripted (TExpr _ _ _ (TERead _ _ _)) =  True
       is subscripted _ =  False
 
 -- The rank a tensor type writes, or 0 when it writes none.

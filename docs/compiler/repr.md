@@ -25,13 +25,13 @@ Every value is a 64-bit word: an Int n is 2n + 1, a Bool 2 or 6, Unit 0, any oth
 | `text heap tag` | 61 | 1. |  |
 | `list heap tag` | 64 | 2: a List (a GenTensor). |  |
 | `tensor heap tag` | 67 | 5: a numeric tensor. |  |
-| `tuple heap tag` | 89 | — |
-| `parts shift` | 98 | — |
-| `kind mask` | 102 | The bits of a header below its parts: the kind of the block. |
-| `ctor words` | 139 | The words of a block of each kind with n parts, and the offset of part k. |
-| `tuple words` | 148 | — |
-| `closure words` | 154 | — |
-| `text length offset` | 163 | — |
+| `tuple heap tag` | 99 | — |
+| `parts shift` | 108 | — |
+| `kind mask` | 112 | The bits of a header below its parts: the kind of the block. |
+| `ctor words` | 149 | The words of a block of each kind with n parts, and the offset of part k. |
+| `tuple words` | 158 | — |
+| `closure words` | 164 | — |
+| `text length offset` | 173 | — |
 
 ## The codes the runtime routines read (ADR-0032 rule 3)
 Since 1.1.31 a native instruction means one operation. Up to 1.1.30 several operations were one instruction chosen by a negative or large argument (`NMatchAdt _ _ _ -3`, `NAdtField _ -10`, `NIndex _ _ -1`, `NHadamard 1000+k`, `NCallBuiltin 10000+id`, `NLoadAdt0 -2 0`), and every back end decoded the numbers again. Now each is its own instruction: `NIsPrim slot kind`, `NWord1Len`, `NWord2Len`, `NTensorDim slot k`, `NIndexBorrowed base idx k`, `NTryCpuOp unit slot count`, `NFused kinds slot off len`, `NCallRuntime id slot count`, `NSysOs`, `NSysArch`; `NGtConv` takes a kind (`RGtConv`) and `NEinsumReal` is `NTryEinsumReal` (a try: 0 when the native contraction does not apply). Where a routine of a runtime takes several operations under one entry, the code it reads for each is written here, once. Types declared here: `RPrimType = PrimInt | PrimBool | PrimText | PrimReal | PrimTensor`, `RGtConv = GtListCopy | GtListTensor | GtTensorInts | GtTensorReals | GtShapeTensor | GtRepeat`. Not chosen: decoding the old codes in one function that every back end calls; the instruction would still mean several operations, and a new back end would decode them again.
@@ -46,33 +46,35 @@ How the blocks of the new line lie (07, `repr`): stage 9 (`back/lir/layout`) wri
 |---|---|---|---|
 | `word bytes` | 83 | The bytes of a word. |  |
 | `count offset` | 86 | Where the count of a block is: the word before it. |  |
+| `record offers count offset` | 93 | The word of the record of a thread that counts the functions it has on offer (core/agents.ll), which `nothing on offer` reads. |  |
+| `record self offset` | 96 | Where, from the base of fs on x86-64 Linux, the record of the calling thread keeps its own address: the word the code of a program reads (`RecordHere`). |  |
 | `tuple heap tag`, `ctor heap tag`, `closure heap tag` | 84 | The kinds of the blocks of a tuple, a value of a constructor, a function value. |  |
-| `ctor heap tag` | 92 | The tag of a block of a constructor, 4. | — |
-| `closure heap tag` | 95 | The tag of a block of a function value, 6. | — |
+| `ctor heap tag` | 102 | The tag of a block of a constructor, 4. | — |
+| `closure heap tag` | 105 | The tag of a block of a function value, 6. | — |
 | `parts shift`, `alternative shift` | 93 | Where the parts and the place (or the parameters waited for) start in a header. |  |
-| `alternative shift` | 105 | Where the number of the constructor starts in the header of its block: bit 32. | — |
-| `mutable shift` | 111 | The bit of the header of a value of a constructor set when its type is mutable (FR-COMP-037): the copy of a value in its mutable parts makes such a value again (`value_copied`). The number of parts is the bits from `parts shift` up to it. |
-| `copy tensors bit` | 118 | What the copy of a value copies (`value_copied`, src/main/runtime/core): each numeric tensor; every list (a tensor of other elements is one at run time); each value of a constructor of a mutable type. A block that holds a part copied is made again; any other part is shared (ADR-0041, FR-COMP-037). |
-| `copy lists bit` | 121 | — |
-| `copy mutable bit` | 124 | — |
-| `header word` | 127 | The header of a block of a kind, its parts and its place. |  |
-| `ctor header word` | 131 | The header of a value of a constructor of n parts at place alt, mutable or not. |
-| `immortal bit` | 135 | The bit of the count of a block that is never let go. |  |
+| `alternative shift` | 115 | Where the number of the constructor starts in the header of its block: bit 32. | — |
+| `mutable shift` | 121 | The bit of the header of a value of a constructor set when its type is mutable (FR-COMP-037): the copy of a value in its mutable parts makes such a value again (`value_copied`). The number of parts is the bits from `parts shift` up to it. |
+| `copy tensors bit` | 128 | What the copy of a value copies (`value_copied`, src/main/runtime/core): each numeric tensor; every list (a tensor of other elements is one at run time); each value of a constructor of a mutable type. A block that holds a part copied is made again; any other part is shared (ADR-0041, FR-COMP-037). |
+| `copy lists bit` | 131 | — |
+| `copy mutable bit` | 134 | — |
+| `header word` | 137 | The header of a block of a kind, its parts and its place. |  |
+| `ctor header word` | 141 | The header of a value of a constructor of n parts at place alt, mutable or not. |
+| `immortal bit` | 145 | The bit of the count of a block that is never let go. |  |
 | `ctor words`, `ctor name offset`, `ctor part offset` | 106 | The words of a value of a constructor with n parts, the offset of its name, of part k. |  |
-| `ctor name offset` | 142 | The offset of the text of the name of a constructor in its block. | — |
-| `ctor part offset` | 145 | The offset of part k of a constructor in its block. | — |
+| `ctor name offset` | 152 | The offset of the text of the name of a constructor in its block. | — |
+| `ctor part offset` | 155 | The offset of part k of a constructor in its block. | — |
 | `tuple words`, `tuple part offset` | 115 | The words of a tuple, the offset of part k. |  |
-| `tuple part offset` | 151 | The offset of part k of a tuple in its block. | — |
+| `tuple part offset` | 161 | The offset of part k of a tuple in its block. | — |
 | `closure words`, `closure code offset`, `closure part offset` | 121 | The words of a function value, the offset of its code, of what it took. |  |
-| `closure code offset` | 157 | The offset of the second entry of a function value in its block. | — |
-| `closure part offset` | 160 | The offset of value k a function value holds in its block. | — |
+| `closure code offset` | 167 | The offset of the second entry of a function value in its block. | — |
+| `closure part offset` | 170 | The offset of value k a function value holds in its block. | — |
 | `text length offset`, `list vector offset`, `list start offset`, `vector items offset`, `vector length offset` | 130 | The words of a text, a list and its vector that layout reads. |  |
-| `real mark` | 168 | A number block: its first word says which number it holds, the second holds it (the bits of a `Real`, or an `Int` outside the 63 bits of a word), the third is 0. | — |
-| `boxed int mark` | 174 | The header of the block of an `Int` past 63 bits. | — |
-| `list vector offset` | 177 | The offset of the vector of a list in its block. | — |
-| `list start offset` | 180 | The offset of the first place of a list in its vector. | — |
-| `vector items offset` | 183 | The offset of the items of a vector in its block. | — |
-| `vector length offset` | 186 | The offset of the length of a vector in its block. | — |
+| `real mark` | 178 | A number block: its first word says which number it holds, the second holds it (the bits of a `Real`, or an `Int` outside the 63 bits of a word), the third is 0. | — |
+| `boxed int mark` | 184 | The header of the block of an `Int` past 63 bits. | — |
+| `list vector offset` | 187 | The offset of the vector of a list in its block. | — |
+| `list start offset` | 190 | The offset of the first place of a list in its vector. | — |
+| `vector items offset` | 193 | The offset of the items of a vector in its block. | — |
+| `vector length offset` | 196 | The offset of the length of a vector in its block. | — |
 
 ## The bits of a number block
 
@@ -80,4 +82,4 @@ How the blocks of the new line lie (07, `repr`): stage 9 (`back/lir/layout`) wri
 
 | Function or type | File | Line | What it does |
 |---|---|---|---|
-| `number bits offset` | repr.ridgun | 171 | — |
+| `number bits offset` | repr.ridgun | 181 | — |

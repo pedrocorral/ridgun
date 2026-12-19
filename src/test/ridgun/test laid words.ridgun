@@ -3,7 +3,8 @@
 -- Stage 9 (back/lir) by its dump: M in, L out, with what the verifiers of M and of L say.
 --   result:     a part that may change is read with one more holder (E377, `held words`);
 --   memory:     that holder is let go after the last read: the text the field holds stays alive;
---   neighbours: a loop over a tensor lays with no fault of L.
+--   neighbours: a loop over a tensor lays with no fault of L; `nothing on offer` is a word of the
+--               record of the thread, read with no entry (e57, e58).
 -- The layout decisions of lir-layout.md, each on a small source (or a case) by the piece of L its
 -- contract promises: the parameters first and the Repeat of a function that calls itself last
 -- (`slots of`, `again wrapped`, `tail words`); a header read once before a Repeat, a word read after
@@ -169,7 +170,7 @@ fn :: main => ()
         e4 = clean "9" (case text "tensors/write_every_element_of_a_tensor_in_place") "writes in place"
         e5 = shows "9" (small rounded) "fn grow _ _/round (2 of 7, addresses p1 p5 p6) = repeat b0 (" "a function that calls itself in the last place is a Repeat; the parameters take the first slots (again wrapped, slots of)"
         e6 = shows "9" (small rounded) "s0 = s2; s1 = s4; again b0" "the self call sets the parameters it changes through slots of their own and starts again (tail words)"
-        e7 = shows "9" (small fielded) "fn main/lambda8 (1 of 1, addresses p0) = tail run _ _ [s0 7]" "a call of another function in the last place is the last act (tail words)"
+        e7 = shows "9" (small fielded) "fn ops _/lambda9/value (2 of 3, addresses p0) = s2 = fixed [s0 + 16]; rt value_inc [s2]; tail ops _/lambda9 [s2 s1]" "a call of another function in the last place is the last act (tail words)"
         e8 = shows "9" (small readonce) "s3 = fixed [s0 + 0]; repeat b0 (" "the header of a parameter the Repeat does not set is read once, before it (read once)"
         e9 = shows "9" (small readonce) "(s4 = 1; leave b1) else (s5 = fixed tested [s0 + 16];" "a word only the constructor a test chose has stays after the test (read once)"
         e10 = shows "9" (small rebuilt) "s0 = fixed [s4 + 0]; s2 = shr s0 32; if s2 == 21 (s3 = s4; leave b2)" "a choice on the constructor of a block reads its header once and compares the place (switch words)"
@@ -177,16 +178,16 @@ fn :: main => ()
         e12 = shows "9" (small rebuilt) "pool2 = block 85899345924 name pool1" "the pool holds the block of a constructor of no part with its name (pooled)"
         e13 = shows "9" (small rebuilt) "[s3 + 8] := &pool3; [s3 + 16] := s0" "a constructor of parts is a block of its header, the address of its name and its parts (make words)"
         e14 = shows "9" (small rounded) "s5 = rt list_new [1]; s2 = fixed [s5 + 8]; s2 = fixed [s2 + 8]; [s2 + 0] := s0" "a list made with its length, each element written in its vector (list words)"
-        e15 = shows "9" (small fielded) "fn run _ _ (2 of 5, addresses p0 p2) = s2 = fixed [s0 + 16]" "a part that cannot change is a word read where it lies (part words, hold of)"
+        e15 = shows "9" (small fielded) "s7 = fixed [s6 + 16]" "a part that cannot change is a word read where it lies (part words, hold of)"
         e16 = shows "9" (small opened) "s2 = and s3 1; if s2 == 0 (rt value_dec [s3]) else ()" "an Int lets a holder go through the entry only when it is a block (count words)"
         e17 = shows "9" (small opened) "s2 = rt block_new [2]; [s2 + 0] := 259; [s2 + 8] := s3; s0 = rt echo [s2]; rt block_free [s2]" "the operands an entry takes as the rest are one tuple, freed after the call (rest words)"
         e18 = shows "9" (small opened) "pool0 = text 1 bytes" "a text is an entry of the pool (pool of)"
         e19 = shows "9" (small reused) "if s7 == 1 (s6 = s4) else (s7 = fixed tested [s4 + 16]; rt value_inc [s7]; s7 = fixed tested [s4 + 24]; rt value_inc [s7]; rt value_dec [s4]; s6 = 0); s8 = s6; if s8 == 0 (s8 = rt block_new [4]) else ()" "a block given up is reused, a new one taken when the run finds more holders (reuse words, given up words)"
-        e20 = shows "9" (small fielded) "s3 = [s0 + -8]; if s3 == 1 (rt block_free [s0]) else (s3 = fixed [s0 + 16]; rt value_inc [s3]; rt value_dec [s0])" "the counts of an Unpack are written out: one test of the count, no text read at run time (E334, given up words)"
+        e20 = shows "9" (small fielded) "s5 = [s6 + -8]; if s5 == 1 (rt block_free [s6]) else (s5 = fixed [s6 + 16]; rt value_inc [s5]; rt value_dec [s6])" "the counts of an Unpack are written out: one test of the count, no text read at run time (E334, given up words)"
         e21 = shows "9" (small fielded) "fn ops _/lambda4/value (2 of 3, addresses p0) = s2 = fixed [s0 + 16]; rt value_inc [s2]; tail ops _/lambda4 [s2 s1]" "a function reached as a value gets its second entry (value entry)"
         e22 = lacks "9" (small opened) "/value" "a program that makes no function value has no second entry (valued fns)"
-        e23 = shows "9" (small fielded) "s4 = call at s3 [s2 s1]" "a value is called at the code its block holds"
-        e24 = shows "9" (small fielded) "s3 = rt map [s2 s4]" "a map of a list is the call of its entry (map call)"
+        e23 = shows "9" (small fielded) "s3 = call at s5 [s7 7]" "a value is called at the code its block holds"
+        e24 = shows "9" (small fielded) "fn prl placed _ _ _ _/for2.0 main/lambda8 (" "a map of a list is the copy of the map of the library for its function, the function opened in it (16 R7)"
         e25 = shows "9" (small opened) "s3 = and s3 s1; s1 = and s0 3" "a slot whose span ended gives its number to the next (E391, scan painted)"
         e26 = shows "9" (small guarded) "s12 = 0; s13 = 0; s4 = s0 == s1; s12 = or s12 s4; if s12 == 1 (s13 = rt tensor_like [4 s0]" "the slot of the copy of a tensor is set before the test (E358, into before)"
         e27 = clean "9" (case text "tensors/step_in_place_reads_a_table_by_index") "a tensor written in place and read apart (E358)"
@@ -219,6 +220,9 @@ fn :: main => ()
         e54 = prints times "9" (lines ["fn :: h Tensor[U32 * n] Tensor[U32 * n] Int => Int", "      h a b k =", "        | k <= 0 => a_(0)", "        | otherwise =>", "          a_i = a_i + b_i", "          h a b (k - 1)", "", "fn :: main => ()", "      main =", "        a = Tensor[U32 * 4] with 1", "        b = Tensor[U32 * 4] with 2", "        echo (h a b 3)"]) "rt tensor_axes [s0]" 1 "a tensor written where it is read has its axes asked once in the loop: the space, not again for the read or the write (E450, place once)"
         e55 = prints times "9" (lines ["fn :: h Tensor[U32 * n] Tensor[U32 * n] Int => Int", "      h a b k =", "        | k <= 0 => a_(0)", "        | otherwise =>", "          a_i = a_i + b_i", "          h a b (k - 1)", "", "fn :: main => ()", "      main =", "        a = Tensor[U32 * 4] with 1", "        b = Tensor[U32 * 4] with 2", "        echo (h a b 3)"]) "rt tensor_axes [s1]" 1 "the other tensor read has its axes asked once (place once)"
         e56 = prints times "9" (lines ["fn :: h Tensor[U32 * n] Tensor[U32 * n] Int => Int", "      h a b k =", "        | k <= 0 => a_(0)", "        | otherwise =>", "          a_i = a_i + b_i", "          h a b (k - 1)", "", "fn :: main => ()", "      main =", "        a = Tensor[U32 * 4] with 1", "        b = Tensor[U32 * 4] with 2", "        echo (h a b 3)"]) "rt tensor_data [s0]" 2 "the tensor read and written still has its elements found for each, the read and the write (place once)"
-        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56
+        e57 = shows "9" (lines ["fn :: main => ()", "      main =", "        echo (nothing on offer)"]) "record here" "`nothing on offer` is laid as the address of the record of the calling thread (16 R15)"
+        e58 = shows "9" (lines ["fn :: main => ()", "      main =", "        echo (nothing on offer)"]) " + 168]" "then the word of the record that counts the offers, with no entry called"
+        e59 = lacks "9" (small fielded) "rt map [" "no entry of the runtime maps a list"
+        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59
         | fails == 0 => echo "[PASS] test laid words"
         | otherwise => echo "[FAIL] test laid words: {fails}"

@@ -1202,8 +1202,19 @@ fn :: out value Nest Int LoopOut => LOperand
 -- A row call: on the words when the row has a scalar form and its operands are words of one kind,
 -- its entry otherwise. The holders of the operands it lends are made just before its entry is
 -- called; on the words nothing is taken, and a Real made on its bits lets go of the operands given.
+-- A row read from the record of the calling thread is that word, with no entry.
 fn :: prim words LayEnv FnSlots Int Int [CallTake] [MAtom] (Maybe Int) => ([LStmt], Int)
-      prim words ly fs n k ts xs dst =
+      prim words ly fs n k ts xs dst =  (row record k) ->
+        | Some off => (record words off (target of dst n), n + 1)
+        | Nothing => row words ly fs n k ts xs dst
+
+-- The truth that the word at `off` of the record of the calling thread is zero, into d: the
+-- address of the record (`RecordHere`, one instruction), the word, its test, the truth word.
+fn :: record words Int Int => [LStmt]
+      record words off d =  [Set d RecordHere, Set d (Load Changing (LAddr (FromSlot d) off)), Set d (Compared IsEq (FromSlot d) (Imm 0)), Set d (Op ShiftLeft (FromSlot d) (Imm 2)), Set d (Op BitOr (FromSlot d) (Imm false word))]
+
+fn :: row words LayEnv FnSlots Int Int [CallTake] [MAtom] (Maybe Int) => ([LStmt], Int)
+      row words ly fs n k ts xs dst =
         e = registry base + k
         lends, m = lent incs ly fs n (taken atoms xs ts OperandLent)
         ops = xs map (a => operand of ly fs a)

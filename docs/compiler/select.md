@@ -2,7 +2,7 @@
 
 Stage 10, the selection of code (07): one walk over the statements of a function of L that every encoder shares; what a target writes for each operation is a value of `TargetCode T`, a record of functions (x86.ridgun gives the one of x86-64). The labels of the structured control of L become numbers: the end of block l is 4l, the head of repeat l 4l+1, the second arm and the end of the n-th `If` 4n+2 and 4n+3, so no two meet. Linear in the statements.
 
-## `lib/back/gen/select.ridgun` (118 lines)
+## `lib/back/gen/select.ridgun` (119 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
@@ -22,7 +22,7 @@ Stage 10, the selection of code (07): one walk over the statements of a function
 | `two put` | 79 | Two operands into scratch 0 and 1. |
 | `stmt selected` | 82 | One statement of L as code of the target: each of the 13 kinds of statement by the operations of `TargetCode`. |
 | `set code` | 102 | The word a `Set` gives, into scratch 0. |
-| `if selected` | 113 | An `If`: when the comparison does not hold, a jump to the second arm; the first arm ends with a jump over the second. |
+| `if selected` | 114 | An `If`: when the comparison does not hold, a jump to the second arm; the first arm ends with a jump over the second. |
 
 When you change a function, change its row.
 

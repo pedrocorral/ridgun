@@ -44,7 +44,7 @@ type LlVal = LlSlot Int | LlKnown LinkWord
 type LlCallee = ByName String | ByValue LlVal
 
 -- One instruction: the slot it sets first where it sets one.
-type LlIns = LlSet Int LlVal | LlArith Int WordOp LlVal LlVal | LlTest Int CondOp LlVal LlVal | LlLoad Int LlVal Int | LlStore LlVal Int LlVal | LlCall (Maybe Int) LinkConv LlCallee [LlVal] | LlLoadElem Int MElem LlVal Int | LlStoreElem MElem LlVal Int LlVal | LlScalar Int ScalarOp MElem LlVal LlVal
+type LlIns = LlSet Int LlVal | LlArith Int WordOp LlVal LlVal | LlTest Int CondOp LlVal LlVal | LlLoad Int LlVal Int | LlStore LlVal Int LlVal | LlCall (Maybe Int) LinkConv LlCallee [LlVal] | LlLoadElem Int MElem LlVal Int | LlStoreElem MElem LlVal Int LlVal | LlScalar Int ScalarOp MElem LlVal LlVal | LlRecord Int
 
 -- How a block ends: a jump, a choice by a comparison, a value given back, a call in the last place,
 -- a stop of the program, or no way on (a block no path reaches).
@@ -367,6 +367,7 @@ fn :: ll set Int LExpr => LlIns
         | Compared c a b => LlTest k c (ll val a) (ll val b)
         | LoadElem el (LAddr b off) => LlLoadElem k el (ll val b) off
         | Scalar o el a b => LlScalar k o el (ll val a) (ll val b)
+        | RecordHere => LlRecord k
 
 fn :: ll val LOperand => LlVal
       ll val x =  x ->
@@ -433,6 +434,7 @@ fn :: ins symbols LlIns => [String]
         | LlLoadElem _ _ a _ => val symbols [a]
         | LlStoreElem _ a _ v => val symbols [a, v]
         | LlScalar _ _ _ a b => val symbols [a, b]
+        | LlRecord _ => []
 
 fn :: end symbols LlEnd => [String]
       end symbols e =  e ->
@@ -589,6 +591,7 @@ fn :: ins text Bool String LlIns => String
           | LlLoadElem k el a off => (loads of p [a]) + (address text p (val text p 0 a) off) + "  %e{p} = load {elem type el}, ptr %g{p}, align {elem align el}" + nl + (widened text p el "%e{p}" "%r{p}") + (slot stored "%r{p}" k)
           | LlStoreElem el a off v => (loads of p [a, v]) + (address text p (val text p 0 a) off) + (narrowed text p el (val text p 1 v) "%n{p}") + "  store {elem type el} %n{p}, ptr %g{p}, align {elem align el}" + nl
           | LlScalar k o el a b => (loads of p [a, b]) + (row text wide p o el (val text p 0 a) (val text p 1 b)) + (slot stored "%r{p}" k)
+          | LlRecord k => "  %q{p} = inttoptr i64 {record self offset} to ptr addrspace(257)" + nl + "  %r{p} = load i64, ptr addrspace(257) %q{p}, align 8" + nl + (slot stored "%r{p}" k)
 
 -- The type of the machine of an element kind, its alignment.
 fn :: elem type MElem => String

@@ -38,6 +38,58 @@ type Known = kn_signed: Signed, kn_list: Sym, kn_tensor: Sym, kn_bool: Type, kn_
 -- What the place of a node asks (11 §2): the result of a function, a declared place, nothing.
 type Want = Returned Type | Wanted Type | Free
 
+-- ── Where a read stands for the algebra of indices (FR-COMP-010 point 2) ──
+-- Under the value of a left side with letters, with the letters of the result; under an operand of
+-- `@`, with none; or out of it. What each letter of a read is follows from it: a letter alone is an
+-- index under the algebra and names nothing out of it, a letter that names a local is a name read
+-- out of it. One walk of N decides it, and stage 5 writes it once into each read of T (`TERead`):
+-- its equations ask it before the solution, where a left side with letters holds the algebra when
+-- its value may be a tensor, and T asks it after, when its value is one (`meant`); stage 6 reads
+-- the read and decides nothing of it. The algebra goes down through what makes the value (calls,
+-- widths, the value written); the tensor read, the values inside a place, and every other node are
+-- out of it.
+type Algebra = Outside | Indexing (Maybe [Int])
+
+fn :: read algebras (Callee => Bool) (Int => Maybe Bool) NExpr => KeyMap Int Algebra
+      read algebras contracts meant e =  algebra put contracts meant Outside MapEmpty e
+
+fn :: algebra put (Callee => Bool) (Int => Maybe Bool) Algebra (KeyMap Int Algebra) NExpr => KeyMap Int Algebra
+      algebra put contracts meant u acc e =  (nx_is e) ->
+        | NIndexed ls v and meant (nx_id e) != Some False => algebra put contracts meant (Indexing (Some ls)) acc v
+        | NCall c args and contracts c => args fold (inner a => algebra put contracts meant (operand algebra u) inner a) acc
+        | NCall _ args => args fold (inner a => algebra put contracts meant u inner a) acc
+        | NWidth x _ => algebra put contracts meant u acc x
+        | NWrite _ _ v => algebra put contracts meant u ((n kids e) fold (inner k => algebra put contracts meant Outside inner k) acc) v
+        | NRead _ _ => (n kids e) fold (inner k => algebra put contracts meant Outside inner k) (key map put acc (nx_id e) u)
+        | NByType _ x y => algebra put contracts meant u (algebra put contracts meant u acc (mg_node x)) (mg_node y)
+        | otherwise => (n kids e) fold (inner k => algebra put contracts meant Outside inner k) acc
+
+-- An operand of `@` stands under the algebra: under that of its product when it has one, else with
+-- no letters of a result.
+fn :: operand algebra Algebra => Algebra
+      operand algebra u =  u ->
+        | Indexing _ => u
+        | Outside => Indexing Nothing
+
+fn :: algebra at (KeyMap Int Algebra) Int => Algebra
+      algebra at al k =  (key map find al k) ->
+        | Some u => u
+        | Nothing => Outside
+
+-- A read out of the algebra with a letter alone that names nothing: it reads no tensor that a type
+-- could say, so it is of the type of an error and nothing is said of it here; stage 6 says the one
+-- fault at the letter (FR-COMP-010 point 2).
+fn :: names nothing (KeyMap Int Algebra) NExpr [NAxis] => Bool
+      names nothing al n axes =  (algebra at al (nx_id n)) ->
+        | Outside => list any axes (a => lone letter a)
+        | Indexing _ => False
+
+fn :: lone letter NAxis => Bool
+      lone letter (AxisKept (Indexed _) Nothing) =  True
+      lone letter (AxisKept _ _) =  False
+      lone letter (AxisAt _) =  False
+      lone letter (AxisNamed _ _) =  False
+
 -- ── The places ──
 fn :: node type NExpr => Type
       node type n =  TMeta (At (nx_id n) 0)
@@ -459,8 +511,8 @@ fn :: value equations NExpr Want => [Constraint]
         | (_, Returned t) => [Eq (At (nx_id n) 0) (node type n) t AsResult]
 
 -- ── Kind equations (the table of 05) ──
-fn :: kind equations Known NExpr => [Constraint]
-      kind equations kn n =
+fn :: kind equations Known (KeyMap Int Algebra) NExpr => [Constraint]
+      kind equations kn al n =
         p = At (nx_id n) 0
         me = node type n
         tops = top pats n
@@ -483,6 +535,7 @@ fn :: kind equations Known NExpr => [Constraint]
           | NUpdate r fields => [Eq p me (node type r) AsResult] :: (update equations (nx_id n) (node type r) fields 1 [])
           | NFieldOf r fr => [HasField p (field syms fr) (node type r) me]
           | NFieldSet r fr v => [HasField p (field syms fr) (node type r) (node type v), Eq p me (kn_unit kn) AsResult]
+          | NRead _ axes and names nothing al n axes => [Eq p me TError AsResult]
           | NRead t axes => read equations kn n t axes me
           | NWrite t axes v => (write equations kn n t axes (node type v)) :: [Eq p me (kn_unit kn) AsResult]
           | NTensor form parts => tensor equations n form parts

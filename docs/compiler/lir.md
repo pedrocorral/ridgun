@@ -23,70 +23,70 @@ Source: `src/main/ridgun/lib/back/lir/lir.ridgun` (module `lir`) and `src/main/r
 | `LFn` | lir.ridgun | 75 | A function: its name, how many parameters it takes (in its first slots), how many slots its frame has, and its statements. A function of L: its name, its parameters (the first slots), its slots, the slots that always hold the address of a block (07 calls them of kind `Ptr`: `read once` moves only loads from them; ASSUMPTIONS A140), its statements. |
 | `PoolItem` | lir.ridgun | 80 | An entry of the pool of constants: the bytes of a text, a real, an `Int` outside the 63 bits of a word (a number block), or a value of a constructor with no part, which is a block never let go (its header and the entry of the text of its name). |
 | `Words` | lir.ridgun | 83 | What stage 9 gives (14 §2): the functions and the pool. |
-| `l kids` | lir.ridgun | 87 | ── The walk of L ── The lists of statements directly inside a statement. |
-| `l sites` | lir.ridgun | 107 | What `pick` gives for every statement of a list and of the lists inside it. |
-| `stmt slots` | lir.ridgun | 111 | The slots a statement reads or sets itself (not those of the statements inside it). |
-| `expr slots` | lir.ridgun | 130 | — |
-| `addr slots` | lir.ridgun | 139 | — |
-| `operand slots` | lir.ridgun | 142 | — |
-| `result slots` | lir.ridgun | 148 | — |
-| `stmt moved` | lir.ridgun | 155 | A statement with every slot it reads or sets, and those of the statements inside it, moved by `by`. |
-| `expr moved` | lir.ridgun | 174 | — |
-| `addr moved` | lir.ridgun | 183 | — |
-| `operand moved` | lir.ridgun | 186 | — |
-| `result moved` | lir.ridgun | 192 | — |
-| `printed l` | lir.ridgun | 198 | ── The printer ── |
-| `ptrs text` | lir.ridgun | 201 | — |
-| `ptr slot` | lir.ridgun | 206 | — |
-| `l named` | lir.ridgun | 211 | A function with every link name it holds given by a map: its own, those it calls and jumps to, and the addresses its operands take. |
-| `stmt named` | lir.ridgun | 214 | A statement with its link names given by the map. |
-| `expr named` | lir.ridgun | 233 | An expression with its link names given by the map. |
-| `cond named` | lir.ridgun | 242 | A condition with its link names given by the map. |
-| `addr named` | lir.ridgun | 245 | An address with its link names given by the map. |
-| `operand named` | lir.ridgun | 248 | An operand with its link name given by the map. |
-| `link text` | lir.ridgun | 254 | — |
-| `stmts text` | lir.ridgun | 262 | — |
-| `stmt text` | lir.ridgun | 265 | — |
-| `result text` | lir.ridgun | 284 | — |
-| `label word` | lir.ridgun | 288 | — |
-| `operands text` | lir.ridgun | 291 | — |
-| `operand text` | lir.ridgun | 294 | — |
-| `addr text` | lir.ridgun | 300 | — |
-| `expr text` | lir.ridgun | 303 | — |
-| `cond text` | lir.ridgun | 314 | — |
-| `word op text` | lir.ridgun | 317 | — |
-| `cond op text` | lir.ridgun | 356 | — |
-| `pool text` | lir.ridgun | 366 | — |
+| `l kids` | lir.ridgun | 88 | ── The walk of L ── The lists of statements directly inside a statement. |
+| `l sites` | lir.ridgun | 108 | What `pick` gives for every statement of a list and of the lists inside it. |
+| `stmt slots` | lir.ridgun | 112 | The slots a statement reads or sets itself (not those of the statements inside it). |
+| `expr slots` | lir.ridgun | 131 | — |
+| `addr slots` | lir.ridgun | 141 | — |
+| `operand slots` | lir.ridgun | 144 | — |
+| `result slots` | lir.ridgun | 150 | — |
+| `stmt moved` | lir.ridgun | 157 | A statement with every slot it reads or sets, and those of the statements inside it, moved by `by`. |
+| `expr moved` | lir.ridgun | 176 | — |
+| `addr moved` | lir.ridgun | 186 | — |
+| `operand moved` | lir.ridgun | 189 | — |
+| `result moved` | lir.ridgun | 195 | — |
+| `printed l` | lir.ridgun | 201 | ── The printer ── |
+| `ptrs text` | lir.ridgun | 204 | — |
+| `ptr slot` | lir.ridgun | 209 | — |
+| `l named` | lir.ridgun | 214 | A function with every link name it holds given by a map: its own, those it calls and jumps to, and the addresses its operands take. |
+| `stmt named` | lir.ridgun | 217 | A statement with its link names given by the map. |
+| `expr named` | lir.ridgun | 236 | An expression with its link names given by the map. |
+| `cond named` | lir.ridgun | 246 | A condition with its link names given by the map. |
+| `addr named` | lir.ridgun | 249 | An address with its link names given by the map. |
+| `operand named` | lir.ridgun | 252 | An operand with its link name given by the map. |
+| `link text` | lir.ridgun | 258 | — |
+| `stmts text` | lir.ridgun | 266 | — |
+| `stmt text` | lir.ridgun | 269 | — |
+| `result text` | lir.ridgun | 288 | — |
+| `label word` | lir.ridgun | 292 | — |
+| `operands text` | lir.ridgun | 295 | — |
+| `operand text` | lir.ridgun | 298 | — |
+| `addr text` | lir.ridgun | 304 | — |
+| `expr text` | lir.ridgun | 307 | — |
+| `cond text` | lir.ridgun | 319 | — |
+| `word op text` | lir.ridgun | 322 | — |
+| `cond op text` | lir.ridgun | 361 | — |
+| `pool text` | lir.ridgun | 371 | — |
 | `LSeen` | lir.ridgun | 381 | ── The verifier of L (07) ── Every `Leave` names a `Block`, and every `Again` a `Repeat`, around it; every slot is below the size of the frame and is set before it is read on every path; every call of the runtime has the operands its row takes. What a path holds is the set of slots set on it; an `If` goes on with the slots both arms set, a `Block` with those of every way out of it, a `Repeat` with those its body sets when it ends. A path that ends (`Return`, `TailTo`, `Trap`, `Leave`, `Again`) holds every slot. |
 | `LScope` | lir.ridgun | 383 | — |
-| `verify l` | lir.ridgun | 385 | — |
-| `stmts seen` | lir.ridgun | 401 | — |
-| `stmt seen` | lir.ridgun | 404 | — |
-| `block seen` | lir.ridgun | 426 | — |
-| `falls out` | lir.ridgun | 434 | A path that reaches the end of a block goes on after it. |
-| `leave noted` | lir.ridgun | 439 | — |
-| `named in` | lir.ridgun | 444 | — |
-| `path ended` | lir.ridgun | 449 | — |
-| `arms met` | lir.ridgun | 454 | The slots set on both arms; an arm that ended adds nothing. The second arm started from what the first found, so it holds the faults and the ways out of both. |
-| `sets met` | lir.ridgun | 470 | — |
-| `both set` | lir.ridgun | 474 | — |
-| `set key` | lir.ridgun | 477 | — |
-| `operands read` | lir.ridgun | 480 | — |
-| `operand read` | lir.ridgun | 483 | — |
-| `slot given` | lir.ridgun | 493 | — |
-| `result given` | lir.ridgun | 499 | — |
-| `rt count` | lir.ridgun | 503 | — |
-| `entry miscalled` | lir.ridgun | 509 | The fault of a call of an entry with operands its row does not take, or of an entry the table lacks (`lc_operands` gives `Nothing`). |
-| `expr reads` | lir.ridgun | 514 | — |
-| `cond reads` | lir.ridgun | 523 | — |
-| `addr base` | lir.ridgun | 526 | — |
-| `slots renamed` | lir.ridgun | 531 | ── Slots renamed ── The statements with every slot sent through `to`: those they set and those they read. |
-| `stmt renamed` | lir.ridgun | 534 | — |
-| `expr renamed` | lir.ridgun | 553 | — |
-| `cond renamed` | lir.ridgun | 562 | — |
-| `addr renamed` | lir.ridgun | 565 | — |
-| `operand renamed` | lir.ridgun | 568 | — |
-| `result renamed` | lir.ridgun | 574 | — |
+| `verify l` | lir.ridgun | 390 | — |
+| `stmts seen` | lir.ridgun | 406 | — |
+| `stmt seen` | lir.ridgun | 409 | — |
+| `block seen` | lir.ridgun | 431 | — |
+| `falls out` | lir.ridgun | 439 | A path that reaches the end of a block goes on after it. |
+| `leave noted` | lir.ridgun | 444 | — |
+| `named in` | lir.ridgun | 449 | — |
+| `path ended` | lir.ridgun | 454 | — |
+| `arms met` | lir.ridgun | 459 | The slots set on both arms; an arm that ended adds nothing. The second arm started from what the first found, so it holds the faults and the ways out of both. |
+| `sets met` | lir.ridgun | 475 | — |
+| `both set` | lir.ridgun | 479 | — |
+| `set key` | lir.ridgun | 482 | — |
+| `operands read` | lir.ridgun | 485 | — |
+| `operand read` | lir.ridgun | 488 | — |
+| `slot given` | lir.ridgun | 498 | — |
+| `result given` | lir.ridgun | 504 | — |
+| `rt count` | lir.ridgun | 508 | — |
+| `entry miscalled` | lir.ridgun | 514 | The fault of a call of an entry with operands its row does not take, or of an entry the table lacks (`lc_operands` gives `Nothing`). |
+| `expr reads` | lir.ridgun | 519 | — |
+| `cond reads` | lir.ridgun | 529 | — |
+| `addr base` | lir.ridgun | 532 | — |
+| `slots renamed` | lir.ridgun | 537 | ── Slots renamed ── The statements with every slot sent through `to`: those they set and those they read. |
+| `stmt renamed` | lir.ridgun | 540 | — |
+| `expr renamed` | lir.ridgun | 559 | — |
+| `cond renamed` | lir.ridgun | 569 | — |
+| `addr renamed` | lir.ridgun | 572 | — |
+| `operand renamed` | lir.ridgun | 575 | — |
+| `result renamed` | lir.ridgun | 581 | — |
 | `laid out` | compose.ridgun | 29 | The words of the program: L for each function and the pool. |
 | `ctor facts` | compose.ridgun | 39 | What layout reads of each constructor: the text of its name, its number in the program, its parts, the word of a constructor of a primitive type, and whether its type is mutable. The constructors are numbered in the order of their types, by the number of each type, and in each type in the order they are declared: a value of a constructor is told from the values of every other type (a value of a member of a union is the value itself, ADR-0039), the constructors of one type keep their order, and the types every program has, numbered first, number theirs alike in every program, as the runtime reads them (`values ir`). |
 | `ctors numbered` | compose.ridgun | 45 | — |
@@ -116,7 +116,7 @@ Source: `src/main/ridgun/lib/back/lir/lir.ridgun` (module `lir`) and `src/main/r
 | `number line` | compose.ridgun | 212 | One number as a constant of the IR. |
 | `ctor lines` | compose.ridgun | 216 | A constructor of a primitive type is a word, and has no block. |
 | `alone lines` | compose.ridgun | 244 | A constructor with no part is one block of the pool, the same for every value of it. |
-| `l faults` | lir.ridgun | 393 | The faults of a function of L, each an internal error of stage 9 at the place of the declaration its function comes from; a function named as data of the pool is itself the fault. |
+| `l faults` | lir.ridgun | 398 | The faults of a function of L, each an internal error of stage 9 at the place of the declaration its function comes from; a function named as data of the pool is itself the fault. |
 
 ## Elements and scalar operations in L (06, loops)
 
@@ -124,4 +124,4 @@ Source: `src/main/ridgun/lib/back/lir/lir.ridgun` (module `lir`) and `src/main/r
 
 | Function or type | File | Line | What it does |
 |---|---|---|---|
-| `scalar op text` | lir.ridgun | 331 | — |
+| `scalar op text` | lir.ridgun | 336 | — |

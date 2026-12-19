@@ -36,7 +36,7 @@ type TExpr = tx_at: Span, tx_id: Int, tx_ty: Type, tx_is: TKind
 -- operations on one element, with reads with letters and numbers at its leaves. `TEIndexed`: the
 -- value of a left side with letters that is a tensor, its axes in the order of the letters of the
 -- result (FR-COMP-010 point 2, the algebra of indices).
-type TKind = TELit Literal | TELocal Local | TERef Sym [Inst] | TECall Sym [Inst] [TExpr] | TEApply TExpr [TExpr] | TELambda [TPat] TExpr | TELet TPat TExpr TExpr | TELetMut Local TExpr TExpr | TESet Local TExpr | TEThen TExpr TExpr | TEMatch [TExpr] [TArm] | TEPar [TBind] TExpr | TETuple [TExpr] | TEList [TExpr] | TERecord Sym [TField] | TEUpdate TExpr [TField] | TEFieldOf TExpr Sym | TEFieldSet TExpr Sym TExpr | TERead TExpr [TAxis] | TEWrite TExpr [TAxis] TExpr | TETensor TensorForm [TExpr] | TEDiscard TExpr | TEScope ScopeKind TExpr TExpr | TEWidth TExpr | TEInject Sym TExpr | TESpread TExpr | TEPack Int Bool TExpr | TEDrop TExpr | TEEach [Int] TExpr | TEIndexed [Int] TExpr | TEError
+type TKind = TELit Literal | TELocal Local | TERef Sym [Inst] | TECall Sym [Inst] [TExpr] | TEApply TExpr [TExpr] | TELambda [TPat] TExpr | TELet TPat TExpr TExpr | TELetMut Local TExpr TExpr | TESet Local TExpr | TEThen TExpr TExpr | TEMatch [TExpr] [TArm] | TEPar [TBind] TExpr | TETuple [TExpr] | TEList [TExpr] | TERecord Sym [TField] | TEUpdate TExpr [TField] | TEFieldOf TExpr Sym | TEFieldSet TExpr Sym TExpr | TERead TExpr [TAxis] Algebra | TEWrite TExpr [TAxis] TExpr | TETensor TensorForm [TExpr] | TEDiscard TExpr | TEScope ScopeKind TExpr TExpr | TEWidth TExpr | TEInject Sym TExpr | TESpread TExpr | TEPack Int Bool TExpr | TEDrop TExpr | TEEach [Int] TExpr | TEIndexed [Int] TExpr | TEError
 
 type TArm = tarm_pats: [TPat], tarm_cond: Maybe TExpr, tarm_result: TExpr
 
@@ -55,9 +55,9 @@ type TPKind = TPWild | TPBind Local | TPLit Literal | TPCtor Sym [Inst] [TPat] |
 -- ── T written from the answer (11 §6, `written node`) ──
 -- The function of T with what solving said and what the verifier finds: each node of N with its type,
 -- the symbol chosen with its instantiation, and around it the conversions the answer has for it.
-fn :: t written Solve (Sym => Maybe ScalarOp) NFn Bool => Out TFn
-      t written s sc f broken =
-        body = written node s sc (nfn_body f)
+fn :: t written Solve (Sym => Maybe ScalarOp) (KeyMap Int Algebra) NFn Bool => Out TFn
+      t written s sc al f broken =
+        body = written node s sc al (nfn_body f)
         lts = (int range 0 (nfn_locals f) []) fold (acc l => key map put acc l (resolved s (local type (Local l)))) MapEmpty
         tf = TFn (nfn_sym f) (nfn_params f) body (nfn_locals f) lts (nfn_places f)
         faults ((sv_said s) :: (verify t tf (((sv_said s) map (d => diag_span d)) :: (read in error tf) :: (signature said (broken or (uses broken s)) (nx_at (nfn_body f)))))) tf
@@ -75,10 +75,10 @@ fn :: signature said Bool Span => [Span]
       signature said True at =  [at]
       signature said False _ =  []
 
-fn :: written node Solve (Sym => Maybe ScalarOp) NExpr => TExpr
-      written node s sc n =
+fn :: written node Solve (Sym => Maybe ScalarOp) (KeyMap Int Algebra) NExpr => TExpr
+      written node s sc al n =
         p = At (nx_id n) 0
-        kind = written kind s sc n
+        kind = written kind s sc al n
         converted s p (each wrapped sc (TExpr (nx_at n) (nx_id n) (resolved s (node type n)) kind))
 
 -- ── Element-wise expressions (06, loops; FR-COMP-031) ──
@@ -100,12 +100,12 @@ fn :: each body (Sym => Maybe ScalarOp) TExpr => Maybe TKind
       each body sc e =  (tx_is e) ->
         | TECall s inst args and is tensor type (tx_ty e) and is scalar row (sc s) and list any args (a => goes over a) and list every args (a => one or each a) => Some (TECall s inst (args map (a => opened each a)))
         | TEWidth x and goes over x => Some (TEWidth (opened each x))
-        | TERead t ((TAxisAt i):[]) and goes over i => Some (TERead t [TAxisAt (opened each i)])
+        | TERead t ((TAxisAt i):[]) u and goes over i => Some (TERead t [TAxisAt (opened each i)] u)
         | TEWrite t axes v and (lettered axes axes []) != Nothing and one or each v => Some (TEWrite t axes (opened each v))
         | TEWrite t ((TAxisAt i):[]) v and goes over i and one or each v => Some (TEWrite t [TAxisAt (opened each i)] (opened each v))
         | TECall _ _ _ => Nothing
         | TEWidth _ => Nothing
-        | TERead _ _ => Nothing
+        | TERead _ _ _ => Nothing
         | TEWrite _ _ _ => Nothing
         | TELit _ => Nothing
         | TELocal _ => Nothing
@@ -162,7 +162,7 @@ fn :: each opened TExpr => Maybe ([Int], TExpr)
         | TEUpdate _ _ => Nothing
         | TEFieldOf _ _ => Nothing
         | TEFieldSet _ _ _ => Nothing
-        | TERead _ _ => Nothing
+        | TERead _ _ _ => Nothing
         | TEWrite _ _ _ => Nothing
         | TETensor _ _ => Nothing
         | TEDiscard _ => Nothing
@@ -225,7 +225,7 @@ fn :: kept read letters [TAxis] [Int] => Maybe [Int]
 fn :: value axes letters TExpr => Maybe [Int]
       value axes letters x =  (tx_is x) ->
         | TEEach ls _ => Some ls
-        | TERead _ axes => kept read letters axes []
+        | TERead _ axes _ => kept read letters axes []
         | TELit _ => Nothing
         | TELocal _ => Nothing
         | TERef _ _ => Nothing
@@ -261,7 +261,7 @@ fn :: goes over TExpr => Bool
       goes over e =  (tx_is e) ->
         | TEEach _ _ => True
         | TEIndexed _ _ => False
-        | TERead _ axes => (lettered axes axes []) != Nothing
+        | TERead _ axes _ => (lettered axes axes []) != Nothing
         | TELit _ => False
         | TELocal _ => False
         | TERef _ _ => False
@@ -312,7 +312,7 @@ fn :: opened each TExpr => TExpr
 -- letters has them.
 fn :: leaf letters TExpr => [[Int]]
       leaf letters e =  (tx_is e) ->
-        | TERead _ axes => (lettered axes axes []) ->
+        | TERead _ axes _ => (lettered axes axes []) ->
           | Some ls => [ls]
           | Nothing => axes fold (acc a => acc :: (axis letters a)) []
         | TECall _ _ args => args fold (acc a => acc :: (leaf letters a)) []
@@ -354,8 +354,8 @@ fn :: axis letters TAxis => [[Int]]
         | TAxisNamed _ i => leaf letters i
         | TAxisKept _ _ => []
 
-fn :: written kind Solve (Sym => Maybe ScalarOp) NExpr => TKind
-      written kind s sc n =
+fn :: written kind Solve (Sym => Maybe ScalarOp) (KeyMap Int Algebra) NExpr => TKind
+      written kind s sc al n =
         p = At (nx_id n) 0
         tops = top pats n
         (nx_is n) ->
@@ -365,37 +365,37 @@ fn :: written kind Solve (Sym => Maybe ScalarOp) NExpr => TKind
             | Some c => TERef (cand_sym c) ((cand_inst c) map (i => resolved inst s i))
             | Nothing => TEError
           | NCall _ args => (meta find (sv_chosen s) p) ->
-            | Some c => TECall (cand_sym c) ((cand_inst c) map (i => resolved inst s i)) (args map (a => written node s sc a))
+            | Some c => TECall (cand_sym c) ((cand_inst c) map (i => resolved inst s i)) (args map (a => written node s sc al a))
             | Nothing => TEError
-          | NApply f args => TEApply (written node s sc f) (args map (a => written node s sc a))
-          | NLambda _ b => TELambda (tops map (kp => written pat s (nx_id n) kp)) (written node s sc b)
+          | NApply f args => TEApply (written node s sc al f) (args map (a => written node s sc al a))
+          | NLambda _ b => TELambda (tops map (kp => written pat s (nx_id n) kp)) (written node s sc al b)
           | NLet _ v rest => (tops map (kp => written pat s (nx_id n) kp)) ->
-            | (tp:[]) => TELet tp (written node s sc v) (written node s sc rest)
+            | (tp:[]) => TELet tp (written node s sc al v) (written node s sc al rest)
             | otherwise => TEError
-          | NLetMut l v rest => TELetMut l (written node s sc v) (written node s sc rest)
-          | NSet l v => TESet l (written node s sc v)
-          | NThen a b => TEThen (written node s sc a) (written node s sc b)
-          | NMatch es arms => TEMatch (es map (e => written node s sc e)) (written arms s sc (nx_id n) (list len es) arms tops [])
-          | NPar binds r => TEPar (written binds s sc (nx_id n) binds tops []) (written node s sc r)
-          | NTuple es => TETuple (es map (e => written node s sc e))
-          | NList es => TEList (es map (e => written node s sc e))
-          | NRecord c fields => TERecord c (fields map (f => TField (field named (nfield_ref f)) (written node s sc (nfield_value f))))
-          | NUpdate r fields => TEUpdate (written node s sc r) (written updates s sc (nx_id n) fields 1 [])
-          | NFieldOf r fr => TEFieldOf (written node s sc r) (field chosen s p fr)
-          | NFieldSet r fr v => TEFieldSet (written node s sc r) (field chosen s p fr) (written node s sc v)
-          | NRead t axes => TERead (written node s sc t) (axes map (a => written axis s sc a))
-          | NWrite t axes v => TEWrite (written node s sc t) (axes map (a => written axis s sc a)) (written node s sc v)
-          | NTensor form parts => TETensor form (parts map (e => written node s sc e))
-          | NDiscard e => TEDiscard (written node s sc e)
-          | NScope sk a b => TEScope sk (written node s sc a) (written node s sc b)
-          | NWidth e _ => TEWidth (written node s sc e)
+          | NLetMut l v rest => TELetMut l (written node s sc al v) (written node s sc al rest)
+          | NSet l v => TESet l (written node s sc al v)
+          | NThen a b => TEThen (written node s sc al a) (written node s sc al b)
+          | NMatch es arms => TEMatch (es map (e => written node s sc al e)) (written arms s sc al (nx_id n) (list len es) arms tops [])
+          | NPar binds r => TEPar (written binds s sc al (nx_id n) binds tops []) (written node s sc al r)
+          | NTuple es => TETuple (es map (e => written node s sc al e))
+          | NList es => TEList (es map (e => written node s sc al e))
+          | NRecord c fields => TERecord c (fields map (f => TField (field named (nfield_ref f)) (written node s sc al (nfield_value f))))
+          | NUpdate r fields => TEUpdate (written node s sc al r) (written updates s sc al (nx_id n) fields 1 [])
+          | NFieldOf r fr => TEFieldOf (written node s sc al r) (field chosen s p fr)
+          | NFieldSet r fr v => TEFieldSet (written node s sc al r) (field chosen s p fr) (written node s sc al v)
+          | NRead t axes => TERead (written node s sc al t) (axes map (a => written axis s sc al a)) (algebra at al (nx_id n))
+          | NWrite t axes v => TEWrite (written node s sc al t) (axes map (a => written axis s sc al a)) (written node s sc al v)
+          | NTensor form parts => TETensor form (parts map (e => written node s sc al e))
+          | NDiscard e => TEDiscard (written node s sc al e)
+          | NScope sk a b => TEScope sk (written node s sc al a) (written node s sc al b)
+          | NWidth e _ => TEWidth (written node s sc al e)
           | NIndexed ls v => (meta find (sv_meant s) p) ->
-            | Some True => TEIndexed ls (written node s sc v)
-            | Some False => tx_is (written node s sc v)
+            | Some True => TEIndexed ls (written node s sc al v)
+            | Some False => tx_is (written node s sc al v)
             | Nothing => TEError
           | NByType _ x y => (meta find (sv_meant s) p) ->
-            | Some True => tx_is (written node s sc (mg_node x))
-            | Some False => tx_is (written node s sc (mg_node y))
+            | Some True => tx_is (written node s sc al (mg_node x))
+            | Some False => tx_is (written node s sc al (mg_node y))
             | Nothing => TEError
           | NError => TEError
 
@@ -451,31 +451,31 @@ fn :: field chosen Solve Meta FieldRef => Sym
         | Some c => cand_sym c
         | Nothing => field named fr
 
-fn :: written updates Solve (Sym => Maybe ScalarOp) Int [NField] Int [TField] => [TField]
-      written updates _ _ _ [] _ acc =  list reverse acc
-      written updates s sc n (f:fs) j acc =  written updates s sc n fs (j + 1) ([TField (field chosen s (Within n j 0) (nfield_ref f)) (written node s sc (nfield_value f))] :: acc)
+fn :: written updates Solve (Sym => Maybe ScalarOp) (KeyMap Int Algebra) Int [NField] Int [TField] => [TField]
+      written updates _ _ _ _ [] _ acc =  list reverse acc
+      written updates s sc al n (f:fs) j acc =  written updates s sc al n fs (j + 1) ([TField (field chosen s (Within n j 0) (nfield_ref f)) (written node s sc al (nfield_value f))] :: acc)
 
-fn :: written axis Solve (Sym => Maybe ScalarOp) NAxis => TAxis
-      written axis s sc (AxisAt e) =  TAxisAt (written node s sc e)
-      written axis s sc (AxisKept l (Some r)) =  TAxisKept l (Some (TRange (written node s sc (range_from r)) (written node s sc (range_to r))))
-      written axis _ _ (AxisKept l Nothing) =  TAxisKept l Nothing
-      written axis s sc (AxisNamed lt e) =  TAxisNamed lt (written node s sc e)
+fn :: written axis Solve (Sym => Maybe ScalarOp) (KeyMap Int Algebra) NAxis => TAxis
+      written axis s sc al (AxisAt e) =  TAxisAt (written node s sc al e)
+      written axis s sc al (AxisKept l (Some r)) =  TAxisKept l (Some (TRange (written node s sc al (range_from r)) (written node s sc al (range_to r))))
+      written axis _ _ _ (AxisKept l Nothing) =  TAxisKept l Nothing
+      written axis s sc al (AxisNamed lt e) =  TAxisNamed lt (written node s sc al e)
 
 -- The arms of a match, their patterns side by side in the numbering of the node.
-fn :: written arms Solve (Sym => Maybe ScalarOp) Int Int [NArm] [(Int, NPat)] [TArm] => [TArm]
-      written arms _ _ _ _ [] _ acc =  list reverse acc
-      written arms s sc n k (a:arms) tops acc =
+fn :: written arms Solve (Sym => Maybe ScalarOp) (KeyMap Int Algebra) Int Int [NArm] [(Int, NPat)] [TArm] => [TArm]
+      written arms _ _ _ _ _ [] _ acc =  list reverse acc
+      written arms s sc al n k (a:arms) tops acc =
         mine = list take tops (list len (narm_pats a))
-        cond = maybe written s sc (narm_cond a)
-        written arms s sc n k arms (list drop tops (list len (narm_pats a))) ([TArm (mine map (kp => written pat s n kp)) cond (written node s sc (narm_result a))] :: acc)
+        cond = maybe written s sc al (narm_cond a)
+        written arms s sc al n k arms (list drop tops (list len (narm_pats a))) ([TArm (mine map (kp => written pat s n kp)) cond (written node s sc al (narm_result a))] :: acc)
 
-fn :: maybe written Solve (Sym => Maybe ScalarOp) (Maybe NExpr) => Maybe TExpr
-      maybe written s sc (Some e) =  Some (written node s sc e)
-      maybe written _ _ Nothing =  Nothing
+fn :: maybe written Solve (Sym => Maybe ScalarOp) (KeyMap Int Algebra) (Maybe NExpr) => Maybe TExpr
+      maybe written s sc al (Some e) =  Some (written node s sc al e)
+      maybe written _ _ _ Nothing =  Nothing
 
-fn :: written binds Solve (Sym => Maybe ScalarOp) Int [NBind] [(Int, NPat)] [TBind] => [TBind]
-      written binds s sc n (b:bs) (t:ts) acc =  written binds s sc n bs ts ([TBind (written pat s n t) (written node s sc (nbind_value b))] :: acc)
-      written binds _ _ _ _ _ acc =  list reverse acc
+fn :: written binds Solve (Sym => Maybe ScalarOp) (KeyMap Int Algebra) Int [NBind] [(Int, NPat)] [TBind] => [TBind]
+      written binds s sc al n (b:bs) (t:ts) acc =  written binds s sc al n bs ts ([TBind (written pat s n t) (written node s sc al (nbind_value b))] :: acc)
+      written binds _ _ _ _ _ _ acc =  list reverse acc
 
 -- A pattern numbered k of node n, its parts numbered after it. A pattern of a value of a member
 -- where the union is matched (ADR-0039 rule 5) is, as a value of it is, inside the constructors of
@@ -535,7 +535,7 @@ fn :: t kids TExpr => [TExpr]
         | TEUpdate r fields => [r] :: (fields map (f => tfield_value f))
         | TEFieldOf r _ => [r]
         | TEFieldSet r _ v => [r, v]
-        | TERead x axes => [x] :: (flat axes axes [])
+        | TERead x axes _ => [x] :: (flat axes axes [])
         | TEWrite x axes v => [x] :: (flat axes axes []) :: [v]
         | TETensor _ parts => parts
         | TEDiscard e => [e]
@@ -595,7 +595,7 @@ fn :: t pats TExpr => [TPat]
         | TEUpdate _ _ => []
         | TEFieldOf _ _ => []
         | TEFieldSet _ _ _ => []
-        | TERead _ _ => []
+        | TERead _ _ _ => []
         | TEWrite _ _ _ => []
         | TETensor _ _ => []
         | TEDiscard _ => []
@@ -659,7 +659,7 @@ fn :: kind text (Sym => String) TKind => String
         | TEUpdate r fields => "update {node text name r} {fields text name fields}"
         | TEFieldOf r s => "field {name s} {node text name r}"
         | TEFieldSet r s v => "field set {name s} {node text name r} {node text name v}"
-        | TERead x axes => "read {node text name x} {nodes text name (flat axes axes [])}"
+        | TERead x axes u => str join (["read", node text name x, nodes text name (flat axes axes []), algebra text u] filter (w => w != "")) " "
         | TEWrite x axes v => "write {node text name x} {nodes text name (flat axes axes [])} {node text name v}"
         | TETensor _ parts => "tensor {nodes text name parts}"
         | TEDiscard e => "discard {node text name e}"
@@ -675,6 +675,13 @@ fn :: kind text (Sym => String) TKind => String
 
 fn :: letters text [Int] => String
       letters text ls =  str join (ls map (l => char from code l)) ""
+
+-- Where a read stands, in the text of T: nothing out of the algebra; under it, `under` and the
+-- letters of the result, or `@` for an operand of a product with none.
+fn :: algebra text Algebra => String
+      algebra text Outside =  ""
+      algebra text (Indexing Nothing) =  "under @"
+      algebra text (Indexing (Some ls)) =  "under {letters text ls}"
 
 fn :: inst text (Sym => String) [Inst] => String
       inst text _ [] =  ""
@@ -791,7 +798,7 @@ fn :: insts of TExpr => [Inst]
         | TEUpdate _ _ => []
         | TEFieldOf _ _ => []
         | TEFieldSet _ _ _ => []
-        | TERead _ _ => []
+        | TERead _ _ _ => []
         | TEWrite _ _ _ => []
         | TETensor _ _ => []
         | TEDiscard _ => []
@@ -826,7 +833,7 @@ fn :: inst of TExpr => [Type]
         | TEUpdate _ _ => []
         | TEFieldOf _ _ => []
         | TEFieldSet _ _ _ => []
-        | TERead _ _ => []
+        | TERead _ _ _ => []
         | TEWrite _ _ _ => []
         | TETensor _ _ => []
         | TEDiscard _ => []

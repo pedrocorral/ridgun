@@ -36,7 +36,7 @@ type Callee = CallName String LinkConv | CallValue LOperand
 -- that element given scratch 1; scratch 0 given scratch 0 and 1 by a row of the table of scalar
 -- operations the target has (common/target, `scalar rows`: back/lir/expansion wrote every other row as
 -- words before).
-type TargetCode T = tc_put: (Int LOperand => [T]), tc_take: (Int => [T]), tc_word: (WordOp => [T]), tc_compare: (CondOp => [T]), tc_load: (Int => [T]), tc_store: (Int => [T]), tc_load_elem: (MElem Int => [T]), tc_store_elem: (MElem Int => [T]), tc_scalar: (ScalarOp MElem => [T]), tc_jump: (Int => [T]), tc_unless: (CondOp Int => [T]), tc_enter: (Frame => [T]), tc_call: (Frame Callee [LOperand] (Maybe Int) => [T]), tc_return: (Frame LOperand => [T]), tc_tail: (Frame Callee [LOperand] => [T]), tc_trap: [T]
+type TargetCode T = tc_put: (Int LOperand => [T]), tc_take: (Int => [T]), tc_word: (WordOp => [T]), tc_compare: (CondOp => [T]), tc_load: (Int => [T]), tc_store: (Int => [T]), tc_load_elem: (MElem Int => [T]), tc_store_elem: (MElem Int => [T]), tc_scalar: (ScalarOp MElem => [T]), tc_jump: (Int => [T]), tc_unless: (CondOp Int => [T]), tc_enter: (Frame => [T]), tc_call: (Frame Callee [LOperand] (Maybe Int) => [T]), tc_return: (Frame LOperand => [T]), tc_tail: (Frame Callee [LOperand] => [T]), tc_trap: [T], tc_record: [T]
 
 -- The items made so far and the number of the next `If`.
 type Selected T = sel_items: [CodeItem T], sel_ifs: Int
@@ -107,6 +107,7 @@ fn :: set code (TargetCode T) LExpr => [T]
         | Compared c a b => (two put tc a b) :: ((tc_compare tc) c)
         | LoadElem el (LAddr b off) => ((tc_put tc) 0 b) :: ((tc_load_elem tc) el off)
         | Scalar o el a b => (two put tc a b) :: ((tc_scalar tc) o el)
+        | RecordHere => tc_record tc
 
 -- An `If`: when the comparison does not hold, a jump to the second arm; the first arm ends with a
 -- jump over the second.

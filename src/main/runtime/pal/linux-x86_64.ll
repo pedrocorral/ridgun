@@ -15,6 +15,8 @@
 ; symbol it leaves undefined.
 ; ============================================================
 
+; `%fs:336` in the lines below is `record self offset` of common/repr: assembly reads no function,
+; so the number is written here and must change with that one.
 module asm ".globl _start"
 module asm "_start:"
 module asm "  mov %rsp, %rdi"
@@ -90,6 +92,7 @@ module asm "  ret"
 declare void @rg_copy(i64, i64, i64)
 declare void @rg_fill(i64, i8, i64)
 declare i64 @rg_ld(i64)
+declare i64 @rg_repr_record_self_offset()
 declare void @rg_st(i64, i64)
 declare void @rg_runtime_init(i64)
 declare void @rg_work_settle()
@@ -166,7 +169,8 @@ nostack:
   call void @rg_fatal(ptr @rg_msg_nostack, i64 42)
   unreachable
 onstack:
-  %selfp = add i64 %st, 336
+  %so = call i64 @rg_repr_record_self_offset()
+  %selfp = add i64 %st, %so
   %selfq = inttoptr i64 %selfp to ptr
   store i64 %st, ptr %selfq, align 8
   %fsr = call i64 @rg_sys(i64 158, i64 4098, i64 %st, i64 0, i64 0, i64 0, i64 0)
@@ -279,7 +283,8 @@ define internal void @rg_on_fault(i32 %sig, ptr %info, ptr %ctx) {
 entry:
   %ap = getelementptr inbounds i8, ptr %info, i64 16
   %addr = load i64, ptr %ap, align 8
-  %rp = inttoptr i64 336 to ptr addrspace(257)
+  %ro = call i64 @rg_repr_record_self_offset()
+  %rp = inttoptr i64 %ro to ptr addrspace(257)
   %rec = load i64, ptr addrspace(257) %rp, align 8
   %end = add i64 %rec, 73728
   %bottom = add i64 %rec, 1122304
@@ -324,7 +329,8 @@ other:
 ; first thread before the program, a worker before its entry.
 define void @__rg_pal_thread_ready() {
   %ss = alloca [3 x i64], align 8
-  %rp = inttoptr i64 336 to ptr addrspace(257)
+  %ro = call i64 @rg_repr_record_self_offset()
+  %rp = inttoptr i64 %ro to ptr addrspace(257)
   %rec = load i64, ptr addrspace(257) %rp, align 8
   %lo = add i64 %rec, 8192
   store i64 %lo, ptr %ss, align 8
@@ -338,9 +344,10 @@ define void @__rg_pal_thread_ready() {
 }
 
 ; slot (): the address of the record of the calling thread in pages: its thread pointer (fs) holds
-; the record, which keeps its own address at byte 336.
+; the record, which keeps its own address at byte `record self offset` (common/repr).
 define i64 @__rg_pal_slot() alwaysinline {
-  %p = inttoptr i64 336 to ptr addrspace(257)
+  %o = call i64 @rg_repr_record_self_offset()
+  %p = inttoptr i64 %o to ptr addrspace(257)
   %r = load i64, ptr addrspace(257) %p, align 8
   %s = lshr i64 %r, 12
   ret i64 %s

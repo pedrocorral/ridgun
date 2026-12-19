@@ -57,6 +57,7 @@ import front.meaning.files
 import driver.dumps
 import front.meaning.types
 import front.check.unify
+import front.check.equations
 import front.check.tensors
 import front.check.typed
 import front.check.solve
@@ -123,7 +124,22 @@ fn :: four words => Type
       four words =  TTensor (Sym 9) whole int [DimSize 4]
 
 fn :: a by letter => TExpr
-      a by letter =  TExpr no span 1 whole int (TERead (TExpr no span 2 four words (TELocal (Local 1))) [TAxisKept (RunsAs 1) Nothing])
+      a by letter =  TExpr no span 1 whole int (TERead (TExpr no span 2 four words (TELocal (Local 1))) [TAxisKept (RunsAs 1) Nothing] Outside)
+
+-- Where a read stands, by value: the place of none is out of the algebra; an operand of `@` stands
+-- under it with no letters of a result, or under the algebra of its product; a letter alone is what
+-- a read out of the algebra cannot type.
+fn :: outside of Algebra => Bool
+      outside of Outside =  True
+      outside of (Indexing _) =  False
+
+fn :: letters under Algebra => [Int]
+      letters under Outside =  []
+      letters under (Indexing Nothing) =  []
+      letters under (Indexing (Some ls)) =  ls
+
+fn :: letter j => Lettered
+      letter j =  Lettered 106 no span False
 
 -- An operand read by whole operand with the nodes of its own tree that go over elements.
 fn :: whole alone TExpr => Bool
@@ -169,10 +185,10 @@ fn :: main => ()
         stringy = lines ["fn :: main => ()", "      main =", "        a = Tensor[String * 2 * 2] with \"x\"", "        b_ji = a_ij", "        echo b"]
         nogroup = lines ["fn :: main => ()", "      main =", "        g = group u32 []", "        echo g_(0)"]
         foreign = lines ["arch :: mix Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]", "        mix a b          =  a_i xor b_i", "        mix a b on arm64 =  group as u8 (cpu aesenc (group as u64 a) (group as u64 b))", "", "fn :: main => ()", "      main =  echo (mix (Tensor[U8 * 16] with 3) (Tensor[U8 * 16] with 5))"]
-        e7 = shows "3b" (case text "names/an_alias_of_a_type_of_another_module_is_its_constructor_too") "type HttpConfig in main#419 alias of http.Config" "E325: a local alias of a type of another module is a row of its own"
-        e8 = shows "3b" (case text "names/an_alias_of_a_type_of_another_module_is_its_constructor_too") "ctor HttpConfig in main#419 alias of http.Config" "E325: the constructor of the alias"
+        e7 = shows "3b" (case text "names/an_alias_of_a_type_of_another_module_is_its_constructor_too") "type HttpConfig in main#439 alias of http.Config" "E325: a local alias of a type of another module is a row of its own"
+        e8 = shows "3b" (case text "names/an_alias_of_a_type_of_another_module_is_its_constructor_too") "ctor HttpConfig in main#439 alias of http.Config" "E325: the constructor of the alias"
         e9 = clean "4" (case text "names/an_alias_of_a_type_of_another_module_is_its_constructor_too") "E336: an alias of the constructor of a record"
-        e10 = shows "4" (case text "names/an_alias_of_a_type_of_another_module_is_its_constructor_too") "(let l0 (call Config#424 (lit " "E336: the alias takes the two fields of the record"
+        e10 = shows "4" (case text "names/an_alias_of_a_type_of_another_module_is_its_constructor_too") "(let l0 (call Config#444 (lit " "E336: the alias takes the two fields of the record"
         e11 = refuses "5" spreadop "two types that must be one: (Int, Int) and Int" "E328: one operand for two parameters"
         e12 = shows "5" spreadok "(call add _ _ (spread (var l0)^7: (Int, Int))^7: (Int, Int))" "E328: a tuple spread over the parameters"
         e13 = shows "5" tolist "(call tensor to list _[U8, Int] (var l0)^9: Tensor[U8])^8: [Int]" "E343: the elements of a tensor of bytes read as Int"
@@ -189,12 +205,12 @@ fn :: main => ()
         e24 = refuses "6" (case text "tensors/a_fused_value_nothing_uses_does_not_build") "the line that calls `+` gives a value that nothing uses" "E368: the line of an element-wise call says its call"
         e25 = shows "4" (case text "tensors/the_order_of_the_letters_of_the_result_is_the_transpose") "(let l1 (indexed ji (read (var l0)^12@925-926 (kept runs i) (kept runs j))" "E373: a value with the letters of its result"
         e26 = shows "4" (case text "tensors/the_order_of_the_letters_of_the_result_is_the_transpose") "(by type l1 (var l1)" "E373: a name of two meanings"
-        e27 = shows "5" (case text "tensors/the_order_of_the_letters_of_the_result_is_the_transpose") "(let l1: Tensor[Int * 3 * 2] (indexed ji (read (var l0)^12: Tensor[Int * 2 * 3] )" "E373: the transpose typed by its letters"
+        e27 = shows "5" (case text "tensors/the_order_of_the_letters_of_the_result_is_the_transpose") "(let l1: Tensor[Int * 3 * 2] (indexed ji (read (var l0)^12: Tensor[Int * 2 * 3] under ji)" "E373: the transpose typed by its letters"
         e28 = shows "5" (case text "tensors/a_name_with_letters_names_a_value_by_its_type") "(let l1: Int (call seven _ (lit 1)^6: Int)^4: Int" "E375: a name with letters whose value is a number"
         e29 = shows "5" (case text "tensors/a_name_with_letters_names_a_value_by_its_type") "(let l1: Tensor[Int * 2 * 3] (indexed ji (call made )^24: Tensor[Int * 2 * 3])" "E375: a name with letters whose value is a tensor"
         e30 = shows "4" (case text "tensors/the_order_of_the_letters_of_the_result_is_the_transpose") "(let l2 (indexed ji (read (var l0)^21@953-954 (kept runs i) (kept runs j))" "E381: a name with letters after a pipe"
         e31 = clean "4" (case text "names/a_name_with_letters_whose_value_is_no_tensor_is_a_name_like_any_other") "E383: the verifier of N checks each meaning"
-        e32 = shows "4" (case text "names/a_name_with_letters_whose_value_is_no_tensor_is_a_name_like_any_other") "(let l1 (by type l0 (call own set _#420" "E383: a new value of the word before the underscore is a new local"
+        e32 = shows "4" (case text "names/a_name_with_letters_whose_value_is_no_tensor_is_a_name_like_any_other") "(let l1 (by type l0 (call own set _#440" "E383: a new value of the word before the underscore is a new local"
         e33 = refuses "5" (case text "agents/send_to_a_value_that_is_no_agent_does_not_build") "no declaration of this name takes Int, Int and gives _" "narrow: no declaration fits"
         e34 = refuses "5" (case text "type-inference/a_function_of_a_letter_to_itself_is_not_one_of_an_int_to_a_text") "no declaration of this name is a value of type (Int => String)" "a name given as a value of no declaration"
         e35 = refuses "5" (case text "tensors/write_every_element_of_a_number_fails") "a value of type Int has no elements" "no elements"
@@ -285,6 +301,13 @@ fn :: main => ()
         e120 = check (not (whole alone (TExpr no span 6 whole int (TELocal (Local 2))))) "stage 6, by value: a number is no whole operand (whole operand)"
         e121 = check (list len (first of pair (take woken (answered (answered settled none (In (OfAlone 1) whole int [whole int])) (In (OfAlone 2) whole int [whole int])))) == 2) "stage 6, by value: two answers of agents keep both constraints to wake; the first form set the list to its own and lost the one before (answered)"
         e122 = check ((key map has (over ids of (TExpr no span 4 four words (TECall (Sym 6) [] [(TExpr no span 3 four words (TECall (Sym 5) [] [a by letter, a by letter])), (TExpr no span 7 four words (TELocal (Local 1)))]))) 4) and (key map has (over ids of (TExpr no span 4 four words (TECall (Sym 6) [] [(TExpr no span 3 four words (TECall (Sym 5) [] [a by letter, a by letter])), (TExpr no span 7 four words (TELocal (Local 1)))]))) 3) and not (key map has (over ids of (TExpr no span 4 four words (TECall (Sym 6) [] [(TExpr no span 3 four words (TECall (Sym 5) [] [a by letter, a by letter])), (TExpr no span 7 four words (TELocal (Local 1)))]))) 7)) "stage 6, by value: the nodes under which a read by subscripts goes over elements are found from the leaves up, the operator and its operand of `a_i * a_i`, not the whole tensor beside them (over ids of)"
-        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114 + e115 + e116 + e117 + e118 + e119 + e120 + e121 + e122
+        e123 = check (outside of (algebra at MapEmpty 7)) "algebra: a read the walk did not reach stands out of the algebra"
+        e124 = check (not (outside of (operand algebra Outside)) and letters under (operand algebra Outside) == []) "algebra: an operand of `@` out of every product stands under the algebra, with no letters of a result"
+        e125 = check (letters under (operand algebra (Indexing (Some [106, 105]))) == [106, 105]) "algebra: an operand of `@` under a left side with letters keeps the letters of that result"
+        e126 = check (lone letter (AxisKept (Indexed (letter j)) Nothing) and not (lone letter (AxisKept GoesAlong Nothing))) "algebra: a letter alone is a lone letter; an empty place is not"
+        e127 = shows "5" (lines ["fn :: main => ()", "      main =", "        a = Tensor[Int * 2 * 3] with 1", "        b_ji = a_ij", "        echo b_(0, 0)"]) "under ji" "algebra: stage 5 writes that a read under a left side with letters stands under the algebra, with the letters of the result (an index)"
+        e128 = check (not (str contains (value (stage of "5" (lines ["fn :: main => ()", "      main =", "        a = Tensor[Int * 2] with 1", "        j = 1", "        echo a_(j)"]))) "under")) "algebra: a letter that names a local, out of every left side with letters, is a name read out of the algebra"
+        e129 = check (said of (stage of "6" (case text "tensors/a_letter_alone_that_names_nothing_where_a_type_is_asked_says_only_that")) == ["no name of the scope reads from 'j' here; a letter alone is an index only in a statement whose result is written with letters or in a product `@` (FR-COMP-010 point 2)"]) "algebra: a letter alone that names nothing where an Int is asked is said once, at the letter, with no type error before it (E467): {str join (said of (stage of "6" (case text "tensors/a_letter_alone_that_names_nothing_where_a_type_is_asked_says_only_that"))) " | "}"
+        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114 + e115 + e116 + e117 + e118 + e119 + e120 + e121 + e122 + e123 + e124 + e125 + e126 + e127 + e128 + e129
         | fails == 0 => echo "[PASS] test types and checks"
         | otherwise => echo "[FAIL] test types and checks: {fails}"

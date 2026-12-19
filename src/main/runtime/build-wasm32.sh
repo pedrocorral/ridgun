@@ -2,7 +2,8 @@
 # Builds the Ridgun runtime for wasm32 (ADR-0013, FR-COMP-026) as one linked module and writes it
 # as the generated module src/main/ridgun/lib/back/runtime/wasmrt.ridgun: the compiler puts the
 # program into it (back/out/wasm). Every function of the runtime, `__heap_base`, the table and the
-# two words the compiler writes (`rg_wasm_heap_from`, `rg_wasm_main_code`) are exported.
+# two words the compiler writes (`rg_wasm_heap_from`, `rg_wasm_main_code`) are exported, and the
+# record of the one thread (`rg_wasm_record`), whose word the code of a program reads itself.
 # Needs llvm-link, opt, llc and wasm-ld (LLVM 19).
 # Run from the repository root: sh src/main/runtime/build-wasm32.sh
 set -eu
@@ -15,7 +16,7 @@ llvm-link "$here"/core/*.ll "$here"/pal/wasm32.ll -o "$tmp/rt.bc"
 opt -O2 -mtriple=wasm32-unknown-unknown "$tmp/rt.bc" -o "$tmp/rt.opt.bc"
 llc -O2 -mtriple=wasm32-unknown-unknown -filetype=obj "$tmp/rt.opt.bc" -o "$tmp/rt.o"
 wasm-ld --no-entry --export-dynamic --stack-first -z stack-size=8388608 \
-  --export=__heap_base --export=__stack_pointer --export=rg_wasm_heap_from --export=rg_wasm_main_code \
+  --export=__heap_base --export=__stack_pointer --export=rg_wasm_heap_from --export=rg_wasm_main_code --export=rg_wasm_record \
   --export-table --growable-table \
   "$tmp/rt.o" -o "$tmp/rt.wasm"
 

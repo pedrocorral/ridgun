@@ -137,6 +137,7 @@ fn :: folded Int [MAtom] => Maybe Int
           | Folds _ => Nothing
           | MakesTensor => Nothing
           | ByLibrary _ => Nothing
+          | NoneInRecord _ => Nothing
         | (Some _, _) => Nothing
         | (Nothing, _) => Nothing
 

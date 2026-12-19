@@ -225,14 +225,15 @@ The parser gives every word of a type as a name; the module pass reads each name
 |---|---|---|---|
 | `ScalarOp` | builtins.ridgun | 273 | The table of scalar operations (06, loops): one row for each operation an operator does on two numbers, the same on two `Int`s and on element i of tensors (FR-COMP-031 point 9). What it means at an element kind is `scalar meaning` of back/lir/expansion, once: it wraps at the width, a shift or rotation count is taken modulo the width, `shr` is logical, `/` and `%` by zero give 0, and are signed at 64 bits (FR-COMP-031 point 3). On two `Int`s layout writes a sum, a difference or a product with no fault of 63 bits in place, else the entry of the row; a comparison; `and`, `or`, `xor`, `not`; the others take the entry of the row, which is the meaning of the operation on numbers of any size. |
 | `ReduceOp` | builtins.ridgun | 342 | One number from all the elements: their sum, the smallest, the largest (0 when there is none). |
-| `row scalar` | builtins.ridgun | 300 | The row of the table of scalar operations registry row k is carried out by, when it is one. |
-| `left decides` | builtins.ridgun | 279 | The value of a truth on the left that decides an operation on two truths alone (its absorbing value): false for `and`, true for `or`, none for the others; the right is then not evaluated (FR-COMP-013 point 2). On whole numbers and tensors both sides are evaluated. |
-| `carried scalar` | builtins.ridgun | 305 | — |
-| `row reduce` | builtins.ridgun | 315 | The fold registry row k is, when it is one. |
-| `carried reduce` | builtins.ridgun | 320 | — |
-| `row makes tensor` | builtins.ridgun | 331 | Whether registry row k makes a tensor of the items of the list it takes, of the element kind of the type it gives (`MakesTensor`): the build knows the kind, the runtime reads no item for it. |
-| `row library calls` | builtins.ridgun | 343 | The calls of the runtime library that carry registry row k: its own for a row `ByLibrary`, those of its list form for a row that maps a tensor (`mapping calls`); none for a row its entry carries. |
-| `scalar ops` | builtins.ridgun | 355 | Every row of the table. |
-| `real ops` | builtins.ridgun | 359 | The rows of Reals (FR-COMP-031 point 3): `+ - * /` and the comparisons. |
-| `order kinds` | builtins.ridgun | 362 | — |
-| `scalar carried` | builtins.ridgun | 401 | — |
+| `row scalar` | builtins.ridgun | 302 | The row of the table of scalar operations registry row k is carried out by, when it is one. |
+| `left decides` | builtins.ridgun | 281 | The value of a truth on the left that decides an operation on two truths alone (its absorbing value): false for `and`, true for `or`, none for the others; the right is then not evaluated (FR-COMP-013 point 2). On whole numbers and tensors both sides are evaluated. |
+| `carried scalar` | builtins.ridgun | 307 | — |
+| `row reduce` | builtins.ridgun | 318 | The fold registry row k is, when it is one. |
+| `carried reduce` | builtins.ridgun | 323 | — |
+| `row makes tensor` | builtins.ridgun | 349 | Whether registry row k makes a tensor of the items of the list it takes, of the element kind of the type it gives (`MakesTensor`): the build knows the kind, the runtime reads no item for it. |
+| `row record` | builtins.ridgun | 335 | The offset of the word of the record of the calling thread that registry row k reads, when it is carried so (`NoneInRecord`). |
+| `row library calls` | builtins.ridgun | 362 | The calls of the runtime library that carry registry row k: its own for a row `ByLibrary`, those of its list form for a row that maps a tensor (`mapping calls`); none for a row its entry carries. |
+| `scalar ops` | builtins.ridgun | 375 | Every row of the table. |
+| `real ops` | builtins.ridgun | 379 | The rows of Reals (FR-COMP-031 point 3): `+ - * /` and the comparisons. |
+| `order kinds` | builtins.ridgun | 382 | — |
+| `scalar carried` | builtins.ridgun | 421 | — |

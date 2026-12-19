@@ -21,6 +21,7 @@ import common.map
 import common.graph
 import common.builtins
 import common.target
+import common.repr
 import middle.lower.mir
 import back.lir.lir
 import back.lir.expansion
@@ -44,8 +45,9 @@ import back.gen.object
 -- the n bytes at b + o, extended with the sign when s, else with zeros. `StorePart b o s n`: the n
 -- bytes at b + o := the low bytes of s. `RealOp k`: rax := rax k rcx, both the bits of Reals (SSE2:
 -- k is the opcode of addsd, subsd, mulsd, divsd). `RealCompare w`: the flags of the Reals rax and
--- rcx compared (ucomisd), the other way round when w.
-type X86Ins = MovImm Int Int | LeaName Int String Int | LoadFrom Int Int Int | StoreTo Int Int Int | MovReg Int Int | Alu Int Int Int | IMul Int Int | Shift Int Int | Cmp Int Int | SetCond Int Int | JumpTo Int | JumpCond Int Int | CallSym String | CallReg Int | JumpName String | JumpReg Int | PushReg Int | AddRsp Int | LeaRsp Int | AndRsp16 | Enter | Leave | Ret Int | Trap | SignWiden | IDiv Int | LoadPart Int Int Int Int Bool | StorePart Int Int Int Int | RealOp Int | RealCompare Bool
+-- rcx compared (ucomisd), the other way round when w. `LoadRecord d`: d := the address of the record
+-- of the calling thread, the word at `record self offset` from the base of fs.
+type X86Ins = MovImm Int Int | LeaName Int String Int | LoadFrom Int Int Int | StoreTo Int Int Int | MovReg Int Int | Alu Int Int Int | IMul Int Int | Shift Int Int | Cmp Int Int | SetCond Int Int | JumpTo Int | JumpCond Int Int | CallSym String | CallReg Int | JumpName String | JumpReg Int | PushReg Int | AddRsp Int | LeaRsp Int | AndRsp16 | Enter | Leave | Ret Int | Trap | SignWiden | IDiv Int | LoadPart Int Int Int Int Bool | StorePart Int Int Int Int | RealOp Int | RealCompare Bool | LoadRecord Int
 
 fn :: rax => Int
       rax =  0
@@ -137,6 +139,7 @@ fn :: encoded ins X86Ins => Encoded
         | Ret 0 => plain bytes [0xC3]
         | Ret n => plain bytes [0xC2, n and 255, (n shr 8) and 255]
         | Trap => plain bytes [0x0F, 0x0B]
+        | LoadRecord d => plain bytes ([0x64, rex 1 d 0, 0x8B, modrm 0 d 4, 0x25] :: (little bytes record self offset 4))
         | SignWiden => plain bytes [0x48, 0x99]
         | IDiv r => plain bytes [rex 1 0 r, 0xF7, modrm 3 7 r]
         | LoadPart d b o 1 sg => plain bytes ([rex 1 d b, 0x0F, extend code sg 0xBE 0xB6] :: (at base d b o))
@@ -358,7 +361,7 @@ fn :: jump code Frame X86Ins [X86Ins] [LOperand] => [X86Ins]
         reach :: [LeaRsp low] :: kept :: saved :: moved :: back :: regs :: [LoadFrom (r11) (rbp) (low + 8 * n + 8), LeaRsp dest, MovReg (rbp) (r11), aim]
 
 fn :: native target code => TargetCode X86Ins
-      native target code =  TargetCode (r x => operand into (scratch reg r) x) (k => [StoreTo (rbp) (frame place k) (rax)]) (o => word code o) (c => [Cmp (rax) (rcx), SetCond (cond code c) (rax)]) (off => [LoadFrom (rax) (rax) off]) (off => [StoreTo (rax) off (rcx)]) (el off => [LoadPart (rax) (rax) off (elem bytes el) (elem signed el)]) (el off => [StorePart (rax) off (rcx) (elem bytes el)]) (o el => scalar code o el) (l => [JumpTo l]) (c l => [Cmp (rax) (rcx), JumpCond ((cond code c) xor 1) l]) (fr => entered fr) (fr c xs r => call code fr c xs r) (fr v => return code fr v) (fr c xs => tail code fr c xs) [Trap]
+      native target code =  TargetCode (r x => operand into (scratch reg r) x) (k => [StoreTo (rbp) (frame place k) (rax)]) (o => word code o) (c => [Cmp (rax) (rcx), SetCond (cond code c) (rax)]) (off => [LoadFrom (rax) (rax) off]) (off => [StoreTo (rax) off (rcx)]) (el off => [LoadPart (rax) (rax) off (elem bytes el) (elem signed el)]) (el off => [StorePart (rax) off (rcx) (elem bytes el)]) (o el => scalar code o el) (l => [JumpTo l]) (c l => [Cmp (rax) (rcx), JumpCond ((cond code c) xor 1) l]) (fr => entered fr) (fr c xs r => call code fr c xs r) (fr v => return code fr v) (fr c xs => tail code fr c xs) [Trap] [LoadRecord (rax)]
 
 -- ── The object of a program ──
 
@@ -464,6 +467,7 @@ fn :: instruction text X86Ins => String
         | Leave => "leave"
         | Ret n => "ret {n}"
         | Trap => "ud2"
+        | LoadRecord d => "mov {register name d}, fs:[{record self offset}]"
         | SignWiden => "cqo"
         | IDiv r => "idiv {register name r}"
         | LoadPart d b o n sg => "load{n}{sign letter sg} {register name d}, " + (word at text b o)

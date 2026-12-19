@@ -28,7 +28,7 @@
 ;      nothing twice, FIFO per producer, the live count back at its start
 ;   T7 jobs on worker threads: 40 lines run together give 2 * x and some ran on
 ;      a worker; the main thread has nothing on offer before it offers and
-;      once the work has settled (rg_nothing_on_offer); 20 pieces of work offered (rg_offer), whose results nobody
+;      once the work has settled (the count of offers in its record, read as a program reads it); 20 pieces of work offered (rg_offer), whose results nobody
 ;      holds, leak nothing once rg_work_settle returns; lines run together from
 ;      a job on a worker all run, on a free processor or on that worker
 ;      (FR-COMP-047 point 15)
@@ -79,7 +79,23 @@ declare i64 @rg_tuple_new(i64)
 declare i64 @rg_parts_at(i64)
 declare i64 @rg_part(i64, i64)
 declare i64 @rg_finish(i64)
-declare i64 @rg_nothing_on_offer()
+declare i64 @rg_repr_record_self_offset()
+declare i64 @rg_repr_record_offers_count_offset()
+
+; nothing on offer: the truth a program computes in its own code (`RecordHere`, then the word that
+; counts the offers of the record of the calling thread), true when it is zero.
+define internal i64 @nothing_on_offer() {
+  %so = call i64 @rg_repr_record_self_offset()
+  %rp = inttoptr i64 %so to ptr addrspace(257)
+  %r = load i64, ptr addrspace(257) %rp, align 8
+  %ko = call i64 @rg_repr_record_offers_count_offset()
+  %ka = add i64 %r, %ko
+  %kq = inttoptr i64 %ka to ptr
+  %n = load i64, ptr %kq, align 8
+  %z = icmp eq i64 %n, 0
+  %w = select i1 %z, i64 6, i64 2
+  ret i64 %w
+}
 declare i64 @rg_apply0(i64)
 declare i64 @rg_parts_n(i64)
 declare i64 @rg_offer(i64)
@@ -1249,7 +1265,7 @@ offer:
   %w9 = call ptr @word(i64 9)
   %onw = load i64, ptr %w9, align 8
   %some = icmp sgt i64 %onw, 0
-  %none0 = call i64 @rg_nothing_on_offer()
+  %none0 = call i64 @nothing_on_offer()
   %quiet0 = icmp eq i64 %none0, 6
   br label %ol
 ol:
@@ -1271,7 +1287,7 @@ settle:
   %w10 = call ptr @word(i64 10)
   %offered = load i64, ptr %w10, align 8
   %allran = icmp eq i64 %offered, 20
-  %none1 = call i64 @rg_nothing_on_offer()
+  %none1 = call i64 @nothing_on_offer()
   %quiet1 = icmp eq i64 %none1, 6
   ; lines run together from a job on a worker
   %nt = call i64 @rg_tuple_new(i64 2)

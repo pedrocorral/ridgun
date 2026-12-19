@@ -3,7 +3,7 @@
 -- src/test/ridgun/test encoder.ridgun
 -- The x86-64 encoder, the assembler of its labels, the link of objects and the ELF file
 -- (FR-COMP-043), from their bytes.
--- aspect: result, errors, neighbours
+-- aspect: result, errors, neighbours, targets
 --   result:     instructions give the bytes of the manual: moves between registers and memory, a
 --               number, a push and a call through a register, the frame, the returns; a jump to a
 --               label behind or ahead reaches it; two objects linked: a call from one to a name of
@@ -104,6 +104,10 @@ fn :: small mutable => String
 fn :: small squares => String
       small squares =  lines ["fn :: main => ()", "      main =", "        a = Tensor [1, 2, 3]", "        b_i = a_i * a_i + a_i * a_i", "        echo b"]
 
+-- A program that asks whether its thread has nothing on offer: one word of its record.
+fn :: small offered => String
+      small offered =  lines ["fn :: main => ()", "      main =", "        echo (nothing on offer)"]
+
 fn :: stages checked => Int
       stages checked =
         e1 = shows "10" (case text "functions/a_call_through_a_function_value_in_the_last_place_keeps_the_stack_flat") "%r42.e = tail call tailcc i64 %q42.e(i64 %v42.e.0, i64 %v42.e.1, i64 %v42.e.2, i64 %v42.e.3, i64 %v42.e.4, i64 %v42.e.5, i64 %v42.e.6, i64 %v42.e.7)" "a call in the last place through a value of seven arguments is tailcc (E341)"
@@ -115,7 +119,10 @@ fn :: stages checked => Int
         e7 = clean "10" (small fielded) "a field read as a function and applied (E326)"
         e8 = shows "10" (small squares) ".w0..v4(i64 %a0) nounwind" "the loop alone has the versions of the processor (E400, loops apart)"
         e9 = lacks "10" (small squares) "..v4() nounwind" "the function around the loop is one (E400)"
-        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9
+        e10 = shows "10" (small offered) "= load i64, ptr addrspace(257) %q" "LLVM reads the record of the calling thread through fs, with no call (16 R15)"
+        e11 = lacks "10" (small offered) "rg_nothing_on_offer" "no entry of the runtime is called for `nothing on offer`"
+        e12 = shows "10e" (small offered) "mov rax, fs:[336]" "the encoder reads the record of the calling thread through fs (16 R15)"
+        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12
 
 -- Whether the kind of a relocation read is an address read through a word the link makes.
 fn :: got kind (Maybe RelKind) => Bool
@@ -168,7 +175,8 @@ fn :: instructions checked => Int
         e8 = assert true (areas == [8, 8, 24, 24, 40]) "a function of the program takes back the area LLVM's tailcc gives its stack arguments"
         sixteens = [0, 1, 2, 3] map (m => ((call pad TailConv m) + 8 * m) % 16 == 0 and ((call pad CConv m) + 8 * m) % 16 == 0 and (call pad TailConv m) + 8 * m - (taken back TailConv (6 + m)) == 8)
         e9 = assert true (sixteens == [True, True, True, True]) "every call is made at a multiple of 16, and a call by the own rule leaves one word for the caller to take back"
-        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9
+        e10 = assert true ((ins bytes (LoadRecord (rax))) == [0x64, 0x48, 0x8B, 0x04, 0x25, 0x50, 0x01, 0, 0] and (ins bytes (LoadRecord (r11))) == [0x64, 0x4C, 0x8B, 0x1C, 0x25, 0x50, 0x01, 0, 0]) "the record of the calling thread is the word at fs:336, read by one mov with no base (rax, r11)"
+        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10
 
 fn :: labels checked => Int
       labels checked =

@@ -87,6 +87,11 @@ fn :: cond op code CondOp => Int
         | IsGe => 0x59
         | IsBelow => 0x54
 
+-- The record of the one thread of a module: a datum of the runtime, which exports its address
+-- (pal/wasm32.ll), so the code of the program reads it as the address of any datum.
+fn :: sole record => String
+      sole record =  "rg_wasm_record"
+
 -- The value of a symbol as a word: the place in the table of a function, the address of a datum.
 fn :: symbol value WasmNames String => Maybe Int
       symbol value wn s =  (text map find (wn_table wn) s, text map find (wn_data wn) s) ->
@@ -134,6 +139,7 @@ fn :: expr code WasmNames LExpr => WasmCode
         | Compared c a b => code joined [operand code wn a, operand code wn b, code of [cond op code c, (op extend unsigned)]]
         | LoadElem el a => elem memory op (address code wn a) (load elem code el)
         | Scalar o el a b => code joined [operand code wn a, code of [0xBF], operand code wn b, code of [0xBF], code of (scalar code o el)]
+        | RecordHere => addr code (symbol value wn (sole record)) (sole record) 0
 
 -- An element in memory: the alignment the instruction is told is that of one byte, which every
 -- element has.

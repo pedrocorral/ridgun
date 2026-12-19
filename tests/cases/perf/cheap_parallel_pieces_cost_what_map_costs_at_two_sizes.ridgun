@@ -1,0 +1,45 @@
+-- @tests TS-COMP-011
+-- aspect: speed, memory, result
+-- case: `||map` of one addition, pieces too cheap to be worth a thread each, over 200 000 and 800 000 Ints: the halves are offered only while some thread has nothing on offer (`nothing on offer`, one word of the record read by the code itself, no call), so `||map` takes at most three times what `map` takes on the same list, four times the list takes at most six times the time, and the program stays inside 160 MB
+-- source: docs/compiler/design 16 R15 (the parallel pieces over `offer`, `finish` and the word of the record); FR-COMP-047 point 11
+-- expect-output:
+--   same: True
+--   same: True
+--   against map: ok
+--   at four times the size: ok
+-- max-rss-mb: 160
+-- max-ms: 20000
+
+fn :: plus one Int => Int
+      plus one x =  x + 1
+
+fn :: upto Int Int [Int] => [Int]
+      upto i n acc =
+        | i >= n    => acc
+        | otherwise => upto (i + 1) n (acc :: [i])
+
+fn :: total [Int] Int => Int
+      total [] acc =  acc
+      total (x:rest) acc =  total rest (acc + x)
+
+-- The line of a bound: ok when the time taken is within it, else both numbers.
+fn :: verdict String Int Int => String
+      verdict what took bound =
+        | took <= bound => "{what}: ok"
+        | otherwise => "{what}: {took} ns, the bound {bound} ns"
+
+fn :: main => ()
+      main =
+        small = upto 0 200000 []
+        large = upto 0 800000 []
+        t0 = sys time ns
+        a = small map plus one
+        t1 = sys time ns
+        b = small ||map plus one
+        t2 = sys time ns
+        c = large ||map plus one
+        t3 = sys time ns
+        echo "same:" ((total a 0) == (total b 0))
+        echo "same:" ((total c 0) == 320000400000)
+        echo (verdict "against map" (t2 - t1) (3 * (t1 - t0) + 20000000))
+        echo (verdict "at four times the size" (t3 - t2) (6 * (t2 - t1) + 20000000))

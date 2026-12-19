@@ -12,6 +12,7 @@
 -- how it is lowered) are added to its row when that phase moves here.
 import common.map
 import common.names
+import common.repr
 module :: builtins
 
 -- A type as the registry writes it, in words stage 5 reads into its types (front/meaning/sigs,
@@ -46,8 +47,9 @@ type Template = NameThen [Take] | Pieces [Piece] | Unnamed [Take]
 -- of a tensor when its collection is one (`Mapping`), else by its entry; as one number from all the
 -- elements of a tensor (FR-COMP-031 point 11); by a function of the runtime library, the one of
 -- its calls that fits the operands, else by its entry (06: the protocol of agents is Ridgun of the
--- runtime library over the channel entries).
-type Carried = ByEntry | ByWords ScalarOp | MapsTensor Mapping | Folds ReduceOp | MakesTensor | ByLibrary [LibraryCall]
+-- runtime library over the channel entries); as a truth read from the record of the calling thread,
+-- true when its word at that offset is zero (`NoneInRecord`, one load and no call: 16 R15).
+type Carried = ByEntry | ByWords ScalarOp | MapsTensor Mapping | Folds ReduceOp | MakesTensor | ByLibrary [LibraryCall] | NoneInRecord Int
 
 -- A call of the runtime library that carries a row: how many operands it takes, what its first
 -- operand is, and the function of the prelude, by the words of its name. With `lc_rest`, the operands from the
@@ -187,7 +189,7 @@ fn :: net fn rows => [Builtin]
 
 -- Agents and channels.
 fn :: agent fn rows => [Builtin]
-      agent fn rows =  [Builtin "send_to" (Pieces [PieceWord "send", PiecePacked, PieceWord "to", PieceOperand Borrowed]) [(WFun [WVar "A", any agent ty] WUnit), (WFun [WVar "A", any sink agent ty] WUnit)] (library row [LibraryCall 2 AnyFirst False ["pra", "send"]]) (RowDoes True True True True (SentAt 0) False), Builtin "ask_to" (Pieces [PieceWord "ask", PiecePacked, PieceWord "to", PieceOperand Borrowed]) [(WFun [WVar "A", any agent ty] (WVar "B"))] (library row [LibraryCall 2 AnyFirst False ["pra", "ask", "to"]]) (RowDoes True True True True (SentAt 0) True), Builtin "send_through" (Pieces [PieceWord "send", PieceOperand Borrowed, PieceWord "through", PieceOperand Borrowed]) [(WFun [WVar "A", WNamed "Channel" []] WUnit)] ByEntry (RowDoes True True True True (SentAt 0) False), Builtin "receive_from" (NameThen (borrows 1)) [(WFun [any agent ty] (WVar "B")), (WFun [WNamed "Channel" []] (WVar "A"))] (library row [LibraryCall 1 (FirstNamed "Agent") False ["pra", "receive"]]) (RowDoes True True True False SentNone True), Builtin "try_receive_from" (NameThen (borrows 1)) [(WFun [any agent ty] (make option type (WVar "B"))), (WFun [WNamed "Channel" []] (make option type (WVar "A")))] (library row [LibraryCall 1 (FirstNamed "Agent") False ["pra", "try", "receive"]]) (RowDoes True True True False SentNone True), Builtin "receive_from_timeout" (NameThen (borrows 2)) [(WFun [WNamed "Channel" [], WInt] (WNamed "Result" [WVar "A", WNamed "ChanErr" []]))] ByEntry (RowDoes True True True False SentNone True), Builtin "stop" (NameThen (borrows 1)) [(WFun [any agent ty] WUnit), (WFun [any sink agent ty] WUnit)] (library row [LibraryCall 1 AnyFirst False ["pra", "stop"]]) acts, Builtin "agent_alive" (NameThen (borrows 1)) [(WFun [any agent ty] WBool), (WFun [any sink agent ty] WBool)] (library row [LibraryCall 1 AnyFirst False ["pra", "alive"]]) acts, Builtin "agent_dropped" (NameThen (borrows 1)) [(WFun [any agent ty] WInt), (WFun [any sink agent ty] WInt)] (library row [LibraryCall 1 AnyFirst False ["pra", "dropped"]]) acts, Builtin "agent_flush" (NameThen (borrows 1)) [(WFun [any agent ty] WUnit), (WFun [any sink agent ty] WUnit)] (library row [LibraryCall 1 AnyFirst False ["pra", "settle"]]) acts, Builtin "agent_state" (NameThen (borrows 1)) [(WFun [any agent ty] (WVar "S")), (WFun [any sink agent ty] (WVar "B"))] (library row [LibraryCall 1 AnyFirst False ["pra", "state"]]) (RowDoes True True False False SentNone True), Builtin "new_mailbox" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts, Builtin "new_channel" (NameThen (borrows 0)) [(WFun [] (WNamed "Channel" []))] ByEntry acts, Builtin "new_bounded_channel" (NameThen (borrows 1)) [(WFun [WInt] (WNamed "Channel" []))] ByEntry acts, Builtin "chan_send" (NameThen (borrows 2)) [(WFun [WVar "A", WNamed "Channel" []] WUnit)] ByEntry (RowDoes True True True True (SentAt 0) False), Builtin "chan_recv" (NameThen (borrows 1)) [(WFun [WNamed "Channel" []] (WVar "A"))] ByEntry waits, Builtin "chan_try_recv" (NameThen (borrows 1)) [(WFun [WNamed "Channel" []] (make option type (WVar "A")))] ByEntry waits, Builtin "offer" (NameThen (borrows 1)) [(WFun [WFun [] WUnit] (WNamed "Offered" []))] ByEntry acts, Builtin "finish" (NameThen (borrows 1)) [(WFun [WNamed "Offered" []] WUnit)] ByEntry acts, Builtin "nothing_on_offer" (NameThen (borrows 0)) [(WFun [] WBool)] ByEntry acts, Builtin "block_made" (NameThen (borrows 1)) [(WFun [WInt] (WNamed "Block" [WVar "A"]))] ByEntry acts, Builtin "place_written" (NameThen (borrows 3)) [(WFun [WNamed "Block" [WVar "A"], WInt, WVar "A"] WUnit)] ByEntry acts, Builtin "block_as_list" (NameThen (borrows 1)) [(WFun [WNamed "Block" [WVar "A"]] (WList (WVar "A")))] ByEntry acts, Builtin "thread_here" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts, Builtin "pra_close" (NameThen (borrows 2)) [(WFun [WNamed "Channel" [], WString] WUnit)] ByEntry acts, Builtin "pra_fault" (NameThen (borrows 1)) [(WFun [WString] (WVar "A"))] ByEntry acts]
+      agent fn rows =  [Builtin "send_to" (Pieces [PieceWord "send", PiecePacked, PieceWord "to", PieceOperand Borrowed]) [(WFun [WVar "A", any agent ty] WUnit), (WFun [WVar "A", any sink agent ty] WUnit)] (library row [LibraryCall 2 AnyFirst False ["pra", "send"]]) (RowDoes True True True True (SentAt 0) False), Builtin "ask_to" (Pieces [PieceWord "ask", PiecePacked, PieceWord "to", PieceOperand Borrowed]) [(WFun [WVar "A", any agent ty] (WVar "B"))] (library row [LibraryCall 2 AnyFirst False ["pra", "ask", "to"]]) (RowDoes True True True True (SentAt 0) True), Builtin "send_through" (Pieces [PieceWord "send", PieceOperand Borrowed, PieceWord "through", PieceOperand Borrowed]) [(WFun [WVar "A", WNamed "Channel" []] WUnit)] ByEntry (RowDoes True True True True (SentAt 0) False), Builtin "receive_from" (NameThen (borrows 1)) [(WFun [any agent ty] (WVar "B")), (WFun [WNamed "Channel" []] (WVar "A"))] (library row [LibraryCall 1 (FirstNamed "Agent") False ["pra", "receive"]]) (RowDoes True True True False SentNone True), Builtin "try_receive_from" (NameThen (borrows 1)) [(WFun [any agent ty] (make option type (WVar "B"))), (WFun [WNamed "Channel" []] (make option type (WVar "A")))] (library row [LibraryCall 1 (FirstNamed "Agent") False ["pra", "try", "receive"]]) (RowDoes True True True False SentNone True), Builtin "receive_from_timeout" (NameThen (borrows 2)) [(WFun [WNamed "Channel" [], WInt] (WNamed "Result" [WVar "A", WNamed "ChanErr" []]))] ByEntry (RowDoes True True True False SentNone True), Builtin "stop" (NameThen (borrows 1)) [(WFun [any agent ty] WUnit), (WFun [any sink agent ty] WUnit)] (library row [LibraryCall 1 AnyFirst False ["pra", "stop"]]) acts, Builtin "agent_alive" (NameThen (borrows 1)) [(WFun [any agent ty] WBool), (WFun [any sink agent ty] WBool)] (library row [LibraryCall 1 AnyFirst False ["pra", "alive"]]) acts, Builtin "agent_dropped" (NameThen (borrows 1)) [(WFun [any agent ty] WInt), (WFun [any sink agent ty] WInt)] (library row [LibraryCall 1 AnyFirst False ["pra", "dropped"]]) acts, Builtin "agent_flush" (NameThen (borrows 1)) [(WFun [any agent ty] WUnit), (WFun [any sink agent ty] WUnit)] (library row [LibraryCall 1 AnyFirst False ["pra", "settle"]]) acts, Builtin "agent_state" (NameThen (borrows 1)) [(WFun [any agent ty] (WVar "S")), (WFun [any sink agent ty] (WVar "B"))] (library row [LibraryCall 1 AnyFirst False ["pra", "state"]]) (RowDoes True True False False SentNone True), Builtin "new_mailbox" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts, Builtin "new_channel" (NameThen (borrows 0)) [(WFun [] (WNamed "Channel" []))] ByEntry acts, Builtin "new_bounded_channel" (NameThen (borrows 1)) [(WFun [WInt] (WNamed "Channel" []))] ByEntry acts, Builtin "chan_send" (NameThen (borrows 2)) [(WFun [WVar "A", WNamed "Channel" []] WUnit)] ByEntry (RowDoes True True True True (SentAt 0) False), Builtin "chan_recv" (NameThen (borrows 1)) [(WFun [WNamed "Channel" []] (WVar "A"))] ByEntry waits, Builtin "chan_try_recv" (NameThen (borrows 1)) [(WFun [WNamed "Channel" []] (make option type (WVar "A")))] ByEntry waits, Builtin "offer" (NameThen (borrows 1)) [(WFun [WFun [] WUnit] (WNamed "Offered" []))] ByEntry acts, Builtin "finish" (NameThen (borrows 1)) [(WFun [WNamed "Offered" []] WUnit)] ByEntry acts, Builtin "nothing_on_offer" (NameThen (borrows 0)) [(WFun [] WBool)] (NoneInRecord record offers count offset) acts, Builtin "block_made" (NameThen (borrows 1)) [(WFun [WInt] (WNamed "Block" [WVar "A"]))] ByEntry acts, Builtin "place_written" (NameThen (borrows 3)) [(WFun [WNamed "Block" [WVar "A"], WInt, WVar "A"] WUnit)] ByEntry acts, Builtin "block_as_list" (NameThen (borrows 1)) [(WFun [WNamed "Block" [WVar "A"]] (WList (WVar "A")))] ByEntry acts, Builtin "thread_here" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts, Builtin "pra_close" (NameThen (borrows 2)) [(WFun [WNamed "Channel" [], WString] WUnit)] ByEntry acts, Builtin "pra_fault" (NameThen (borrows 1)) [(WFun [WString] (WVar "A"))] ByEntry acts]
 
 -- The instructions of the processors a variant may name (`cpu aesenc`, FR-COMP-034 points 2 and 11):
 -- the name its maker gives it, its architecture, how many operands it takes, and the name the code
@@ -310,6 +312,7 @@ fn :: carried scalar Carried => Maybe ScalarOp
         | Folds _ => Nothing
         | MakesTensor => Nothing
         | ByLibrary _ => Nothing
+        | NoneInRecord _ => Nothing
 
 -- The fold registry row k is, when it is one.
 fn :: row reduce Int => Maybe ReduceOp
@@ -325,6 +328,21 @@ fn :: carried reduce Carried => Maybe ReduceOp
         | MapsTensor _ => Nothing
         | MakesTensor => Nothing
         | ByLibrary _ => Nothing
+        | NoneInRecord _ => Nothing
+
+-- The offset of the word of the record of the calling thread that registry row k reads, when it is
+-- carried so (`NoneInRecord`).
+fn :: row record Int => Maybe Int
+      row record k =  (registry row k) ->
+        | Some b => (bi_carried b) ->
+          | NoneInRecord off => Some off
+          | ByEntry => Nothing
+          | ByWords _ => Nothing
+          | MapsTensor _ => Nothing
+          | Folds _ => Nothing
+          | MakesTensor => Nothing
+          | ByLibrary _ => Nothing
+        | Nothing => Nothing
 
 -- Whether registry row k makes a tensor of the items of the list it takes, of the element kind of
 -- the type it gives (`MakesTensor`): the build knows the kind, the runtime reads no item for it.
@@ -337,6 +355,7 @@ fn :: row makes tensor Int => Bool
           | MapsTensor _ => False
           | Folds _ => False
           | ByLibrary _ => False
+          | NoneInRecord _ => False
         | Nothing => False
 
 -- The calls of the runtime library that carry registry row k; none for a row its entry carries.
@@ -347,6 +366,7 @@ fn :: row library calls Int => [LibraryCall]
           | ByEntry => []
           | ByWords _ => []
           | MapsTensor m => mapping calls m
+          | NoneInRecord _ => []
           | Folds _ => []
           | MakesTensor => []
         | Nothing => []

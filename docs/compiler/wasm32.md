@@ -2,7 +2,7 @@
 
 Stage 10 for wasm32 (FR-COMP-026): each function of L becomes one function code whose parameters and slots are its locals, every word an i64. The control of L is structured and so is wasm's: a `Block` is a `block`, a `Repeat` a `loop`, an `If` an `if`, `Leave` and `Again` a `br` to the depth of their label. A call in the last place is `return_call`, so calls in the last place run in constant stack; a call through a function value is `call_indirect` by its place in the table. Numbers in LEB128. Linear in the statements.
 
-## `lib/back/gen/wasm32.ridgun` (280 lines)
+## `lib/back/gen/wasm32.ridgun` (286 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
@@ -17,27 +17,28 @@ Stage 10 for wasm32 (FR-COMP-026): each function of L becomes one function code 
 | `op extend unsigned` | 63 | `i64.extend_i32_u`, 0xAD. |
 | `word op code` | 66 | The instruction of an operation of L on two words. |
 | `cond op code` | 80 | The instruction of a comparison of L on two words, giving an i32. |
-| `symbol value` | 91 | The value of a symbol as a word: the place in the table of a function, the address of a datum. |
+| `symbol value` | 96 | The value of a symbol as a word: the place in the table of a function, the address of a datum. |
+| `sole record` | 92 | The record of the one thread of a module: a datum of the runtime, which exports its address. |
 | type `WasmCode` | 97 | The code of a function, and the symbols it reaches that the module does not have. |
-| `code of` | 99 | Bytes that reach no missing name. |
-| `code joined` | 102 | Pieces of code in order, with every name they miss. Linear in the bytes. |
-| `operand code` | 105 | An operand of L on the stack: a local, a number, the value of a symbol (its place in the table or its address). |
-| `addr code` | 111 | The value of a symbol and a number added, or the symbol missing. |
-| `address code` | 118 | The address of a word in memory as wasm takes it: an i32, the bytes after it as the offset of the instruction; a negative number of bytes is added to the address first. |
-| `load code` | 123 | A word read from memory. |
-| `memory op` | 126 | An instruction of memory after its address, with the alignment of a word and its offset. |
-| `expr code` | 129 | What a `Set` of L puts in its local. |
-| `args code` | 200 | The arguments of a call, in order. |
-| `result put` | 204 | What a call gives: into its slot, or dropped. |
-| `named call` | 218 | A call of a function by its symbol: `call`, or `return_call` in the last place. |
-| `pointer call` | 213 | A call of a function by its symbol: `call`, or `return_call` in the last place. A call through the code word g of the table (`call_indirect`, or `return_call_indirect` in the last place), of the type of functions of as many operands as given; a module with no such type is said, as what the function reaches and the module does not have. |
-| `label depth` | 224 | The depth of a label among the open blocks, innermost first; a block or loop opens with its label (`Some l`), an `If` with none (`Nothing`). |
-| `stmts code` | 230 | The statements of a list in order, inside the open blocks given. |
-| `stmt code` | 234 | The labels of L are numbers from 0; an arm of an `If` is -1, which no label is. |
-| `store code` | 256 | A word written to memory. |
-| `function code` | 262 | The body of a function: its slots after its parameters as i64 locals, its statements, and a stop at its end, which no path reaches (every path of L ends with a return, a call in the last place or a stop). |
-| `wasm locals` | 271 | The declaration of the locals after the parameters: one run of i64. |
-| `start function` | 277 | The start the runtime calls (C, no operand): it calls `main` and gives its word. |
+| `code of` | 104 | Bytes that reach no missing name. |
+| `code joined` | 107 | Pieces of code in order, with every name they miss. Linear in the bytes. |
+| `operand code` | 110 | An operand of L on the stack: a local, a number, the value of a symbol (its place in the table or its address). |
+| `addr code` | 116 | The value of a symbol and a number added, or the symbol missing. |
+| `address code` | 123 | The address of a word in memory as wasm takes it: an i32, the bytes after it as the offset of the instruction; a negative number of bytes is added to the address first. |
+| `load code` | 128 | A word read from memory. |
+| `memory op` | 131 | An instruction of memory after its address, with the alignment of a word and its offset. |
+| `expr code` | 134 | What a `Set` of L puts in its local. |
+| `args code` | 206 | The arguments of a call, in order. |
+| `result put` | 210 | What a call gives: into its slot, or dropped. |
+| `named call` | 224 | A call of a function by its symbol: `call`, or `return_call` in the last place. |
+| `pointer call` | 219 | A call of a function by its symbol: `call`, or `return_call` in the last place. A call through the code word g of the table (`call_indirect`, or `return_call_indirect` in the last place), of the type of functions of as many operands as given; a module with no such type is said, as what the function reaches and the module does not have. |
+| `label depth` | 230 | The depth of a label among the open blocks, innermost first; a block or loop opens with its label (`Some l`), an `If` with none (`Nothing`). |
+| `stmts code` | 236 | The statements of a list in order, inside the open blocks given. |
+| `stmt code` | 240 | The labels of L are numbers from 0; an arm of an `If` is -1, which no label is. |
+| `store code` | 262 | A word written to memory. |
+| `function code` | 268 | The body of a function: its slots after its parameters as i64 locals, its statements, and a stop at its end, which no path reaches (every path of L ends with a return, a call in the last place or a stop). |
+| `wasm locals` | 277 | The declaration of the locals after the parameters: one run of i64. |
+| `start function` | 283 | The start the runtime calls (C, no operand): it calls `main` and gives its word. |
 
 When you change a function, change its row.
 

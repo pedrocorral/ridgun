@@ -86,6 +86,16 @@ fn :: word bytes => Int
 fn :: count offset => Int
       count offset =  0 - 8
 
+-- The record of a thread (core/agents.ll): the word that counts the functions it has on offer is at
+-- `record offers count offset`; on x86-64 Linux the address of the record of the calling thread is
+-- the word at `record self offset` from the base of fs (pal/linux-x86_64.ll), read by one
+-- instruction of the code a program is built to.
+fn :: record offers count offset => Int
+      record offers count offset =  168
+
+fn :: record self offset => Int
+      record self offset =  336
+
 fn :: tuple heap tag => Int
       tuple heap tag =  3
 

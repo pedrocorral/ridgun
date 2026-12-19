@@ -1,0 +1,12 @@
+-- @tests TS-COMP-020
+-- aspect: errors, neighbours
+-- case: a letter alone that names nothing, in a read whose place asks for an `Int` (the result of the function), says only that the scope lacks the name, at the letter: the read is of the type of an error, so no type error of a tensor where an `Int` is asked comes before it
+-- source: FR-COMP-010 point 2; FINDINGS E467
+-- expect-build-error: main.ridgun:8:21 in function 'probe': no name of the scope reads from 'j' here; a letter alone is an index only in a statement whose result is written with letters or in a product `@` (FR-COMP-010 point 2)
+
+fn :: probe Tensor[Int * 4 * 4] => Int
+      probe m =  m_(j,)
+
+fn :: main => ()
+      main =
+        echo (probe (Tensor[Int * 4 * 4] with 1))

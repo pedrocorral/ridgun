@@ -49,12 +49,13 @@ type WordOp = Add | Sub | Mul | BitAnd | BitOr | BitXor | ShiftLeft | ShiftRight
 type CondOp = IsEq | IsNe | IsLt | IsLe | IsGt | IsGe | IsBelow
 
 -- What a `Set` gives its slot: an operand, an operation, a word read, a comparison (1 or 0), an
--- element of a tensor read, an operation of the table of scalar operations at an element kind.
+-- element of a tensor read, an operation of the table of scalar operations at an element kind, the
+-- address of the record of the calling thread (`RecordHere`: one instruction of the target).
 -- An element is a word: a whole number of the kind extended to 64 bits (with zeros, or with its sign
 -- when the kind has one), the bits of a `Real`. `Scalar` reads its operands as elements of the kind
 -- and gives one (a comparison 1 or 0); a unary operation reads its first. A generator writes the rows
 -- its table has (common/target, `scalar rows`); back/lir/expansion writes the others as words first.
-type LExpr = Plain LOperand | Op WordOp LOperand LOperand | Load Hold LAddr | Compared CondOp LOperand LOperand | LoadElem MElem LAddr | Scalar ScalarOp MElem LOperand LOperand
+type LExpr = Plain LOperand | Op WordOp LOperand LOperand | Load Hold LAddr | Compared CondOp LOperand LOperand | LoadElem MElem LAddr | Scalar ScalarOp MElem LOperand LOperand | RecordHere
 
 -- What an `If` tests: a comparison of two words.
 type LCond = Cond CondOp LOperand LOperand
@@ -135,6 +136,7 @@ fn :: expr slots LExpr => [Int]
         | Compared _ a b => (operand slots a) :: (operand slots b)
         | LoadElem _ a => addr slots a
         | Scalar _ _ a b => (operand slots a) :: (operand slots b)
+        | RecordHere => []
 
 fn :: addr slots LAddr => [Int]
       addr slots (LAddr a _) =  operand slots a
@@ -179,6 +181,7 @@ fn :: expr moved (Int => Int) LExpr => LExpr
         | Compared c a b => Compared c (operand moved by a) (operand moved by b)
         | LoadElem el a => LoadElem el (addr moved by a)
         | Scalar o el a b => Scalar o el (operand moved by a) (operand moved by b)
+        | RecordHere => RecordHere
 
 fn :: addr moved (Int => Int) LAddr => LAddr
       addr moved by (LAddr a off) =  LAddr (operand moved by a) off
@@ -238,6 +241,7 @@ fn :: expr named (LinkName => LinkName) LExpr => LExpr
         | Compared c a b => Compared c (operand named to a) (operand named to b)
         | LoadElem el a => LoadElem el (addr named to a)
         | Scalar op el a b => Scalar op el (operand named to a) (operand named to b)
+        | RecordHere => RecordHere
 
 fn :: cond named (LinkName => LinkName) LCond => LCond
       cond named to (Cond c a b) =  Cond c (operand named to a) (operand named to b)
@@ -310,6 +314,7 @@ fn :: expr text (Sym => String) LExpr => String
         | Compared c a b => "{operand text name a} {cond op text c} {operand text name b}"
         | LoadElem el a => "{elem text el} {addr text name a}"
         | Scalar o el a b => "{scalar op text o} {elem text el} {operand text name a} {operand text name b}"
+        | RecordHere => "record here"
 
 fn :: cond text (Sym => String) LCond => String
       cond text name (Cond c a b) =  "{operand text name a} {cond op text c} {operand text name b}"
@@ -519,6 +524,7 @@ fn :: expr reads LExpr => [LOperand]
         | Compared _ a b => [a, b]
         | LoadElem _ a => [addr base a]
         | Scalar _ _ a b => [a, b]
+        | RecordHere => []
 
 fn :: cond reads LCond => [LOperand]
       cond reads (Cond _ a b) =  [a, b]
@@ -558,6 +564,7 @@ fn :: expr renamed LExpr (Int => Int) => LExpr
         | Compared c a b => Compared c (operand renamed a to) (operand renamed b to)
         | LoadElem el a => LoadElem el (addr renamed a to)
         | Scalar o el a b => Scalar o el (operand renamed a to) (operand renamed b to)
+        | RecordHere => RecordHere
 
 fn :: cond renamed LCond (Int => Int) => LCond
       cond renamed (Cond c a b) to =  Cond c (operand renamed a to) (operand renamed b to)

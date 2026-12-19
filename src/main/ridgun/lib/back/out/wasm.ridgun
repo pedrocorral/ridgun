@@ -386,18 +386,19 @@ fn :: module read [WasmSection] RuntimeRead Entries Words LinkName => WasmModule
         | RuntimeFault fault => WasmFaults [fault]
 
 fn :: module made [WasmSection] WasmRuntime Entries Words LinkName => WasmModule
-      module made ss wr t ws m =  (exported global wr "__heap_base", exported global wr "rg_wasm_heap_from", exported global wr "rg_wasm_main_code", exported fn wr "rg_wasm_run") ->
-        | (Some heap, Some from, Some code, Some run) => module laid ss wr t ws m heap from code run
-        | (Nothing, _, _, _) => unexported
-        | (_, Nothing, _, _) => unexported
-        | (_, _, Nothing, _) => unexported
-        | (_, _, _, Nothing) => unexported
+      module made ss wr t ws m =  (exported global wr "__heap_base", exported global wr "rg_wasm_heap_from", exported global wr "rg_wasm_main_code", exported fn wr "rg_wasm_run", exported global wr (sole record)) ->
+        | (Some heap, Some from, Some code, Some run, Some record) => module laid ss wr t ws m heap from code run record
+        | (Nothing, _, _, _, _) => unexported
+        | (_, Nothing, _, _, _) => unexported
+        | (_, _, Nothing, _, _) => unexported
+        | (_, _, _, Nothing, _) => unexported
+        | (_, _, _, _, Nothing) => unexported
 
 fn :: unexported => WasmModule
-      unexported =  WasmFaults ["the runtime of wasm32 does not export __heap_base, rg_wasm_heap_from, rg_wasm_main_code and rg_wasm_run"]
+      unexported =  WasmFaults ["the runtime of wasm32 does not export __heap_base, rg_wasm_heap_from, rg_wasm_main_code, rg_wasm_run and " + (sole record)]
 
-fn :: module laid [WasmSection] WasmRuntime Entries Words LinkName Int Int Int Int => WasmModule
-      module laid ss wr t ws m heap from code run =
+fn :: module laid [WasmSection] WasmRuntime Entries Words LinkName Int Int Int Int Int => WasmModule
+      module laid ss wr t ws m heap from code run record =
         fs = words_fns ws
         n = (list len fs) + 1
         syms = (fs map (f => symbol of link (lfn_name f))) :: ["rg_program_main"]
@@ -407,7 +408,7 @@ fn :: module laid [WasmSection] WasmRuntime Entries Words LinkName Int Int Int I
         slots = (with places syms) fold (acc ks => text map put acc (place item ks) (lowest + (place index ks))) MapEmpty
         pooled = pool data ws
         base = aligned up heap 16
-        addrs = data places pooled base
+        addrs = text map put (data places pooled base) (sole record) record
         most = fs fold (acc f => widest arity acc f) 0
         types = (int range 0 (most + 1) []) fold (acc a => key map put acc a ((wr_types wr) + a)) MapEmpty
         wn = WasmNames offered slots addrs types

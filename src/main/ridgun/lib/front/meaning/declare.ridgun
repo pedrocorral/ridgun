@@ -659,3 +659,4 @@ fn :: row body Int Builtin => Body
         | Folds _ => BodyRow k
         | MakesTensor => BodyRow k
         | ByLibrary _ => BodyRow k
+        | NoneInRecord _ => BodyRow k

@@ -2,7 +2,7 @@
 
 Stage 10 by LLVM (07): L to the IR as data (`LlModule`), one printer. Each function of L is one function of the IR whose slots are `alloca`s that LLVM puts in registers; a function of the program has the calling rule `tailcc` and a call in the last place is `tail call`, so it runs in constant stack; the second entry of a function value, the start of the program and the entries of the runtime use the C rule. The symbols are those of `symbols`; the entries of the runtime are declared once, by the table of `entries`.
 
-## `lib/back/gen/llvm.ridgun` (835 lines)
+## `lib/back/gen/llvm.ridgun` (838 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
@@ -23,48 +23,48 @@ Stage 10 by LLVM (07): L to the IR as data (`LlModule`), one printer. Each funct
 | `ll ended` | 355 | The open block ends with `e`, and the block `next` opens. |
 | `ll dead` | 359 | The open block ends with `e`; what follows in the same list is in a block no path reaches. |
 | `ll set` | 362 | The LLVM instruction for an assignment expression (plain, arithmetic, load or comparison). |
-| `ll val` | 371 | The LLVM value of an operand: a slot, a number or the address of a symbol. |
-| `program start` | 378 | The start the runtime calls (C, no operand): it calls the program's `main`. |
-| `ll module` | 386 | The module of some functions of the words, with the data and the functions given beside them: what it uses and does not define is declared, the runtime's entries by their table and the program's functions by their number of parameters. |
-| `known symbols` | 396 | Every symbol the program may use, with how it is declared. |
-| `entry declared` | 402 | Adds the external declaration of an entry of the runtime to a table by its symbol. |
-| `declared once` | 409 | The symbols used and not held, each declared once, in the order first used. A symbol nothing declares is left to the link, which names it. |
-| `declares made` | 412 | The declarations collected so far, without the seen set. |
-| `declare step` | 415 | Adds the declaration of a symbol once, skipping symbols already seen. |
-| `fn symbols` | 421 | The symbols a function names: what it calls and the addresses it takes. |
-| `ins symbols` | 424 | The symbols that an instruction refers to. |
-| `end symbols` | 437 | The symbols that a block end refers to. |
-| `val symbols` | 447 | The symbols that a list of values refers to. |
-| `val symbol` | 450 | The symbol that a value refers to, as a list of zero or one. |
-| `module text` | 458 | The text of a whole LLVM module: layout, triple, declarations, data and functions. |
-| `conv word` | 474 | The calling convention word of LLVM for a link convention. |
-| `declare text` | 479 | The LLVM text of a declaration of an external function or datum. |
-| `data text` | 484 | The LLVM text of a constant of words and bytes. |
-| `word kinds` | 492 | The kind of n words. |
-| `array kind` | 496 | The type of a byte array of a given length, none when empty. |
-| `array value` | 500 | The constant of a byte array as an escaped string, none when empty. |
-| `escaped bytes` | 506 | The bytes of a text as LLVM writes them in `c"..."`: a byte that is a printable character other than the quote and the backslash as itself, any other as a backslash and two hex digits. |
-| `escaped byte` | 509 | A byte as itself when it is printable and safe, otherwise as a backslash and two hex digits. |
-| `const text` | 514 | The LLVM constant text of a word: a number or the address of a symbol with an offset. |
-| `fn text` | 521 | A function: its slots and its parameters in a first block of its own, then its blocks. |
-| `framed text` | 535 | The frame block of a function in its first block, so that LLVM lays it in the frame once, its address in the last slot (E424). |
-| `block text` | 549 | A block: the jump into it from the first block (for the first only), its label, its instructions, its end. Instruction j of block b names its temporaries `b.j`, its end `b.e`. |
-| `entered from` | 555 | A branch to a label for the start block (index 0), otherwise nothing. |
-| `loads of` | 560 | The loads of the operands that are slots: operand j of instruction p is `%v` p `.` j. |
-| `slot load` | 563 | The load of a slot value into a temporary, nothing for a constant. |
-| `val text` | 568 | The LLVM text of a value: a loaded temporary for a slot, a constant otherwise. |
-| `args text` | 573 | The text of the arguments of a call, each as a 64-bit value. |
-| `slot stored` | 576 | The store of a value into a slot. |
-| `ins text` | 579 | The LLVM text of one instruction, with its loads of slots and its stores of results. |
-| `address text` | 765 | A word in memory: the address as a pointer, then the bytes after it. |
-| `arith text` | 771 | An operation: a shift takes the low six bits of its count, so no count gives poison. |
-| `cond word` | 787 | The LLVM comparison word of a condition. |
-| `call text` | 799 | A call: the loads of its arguments and of the code it reaches (operand after the arguments), the call, the slot that gets its result. |
-| `callee vals` | 806 | The values a callee needs loaded: the pointer of a call by value, none by name. |
-| `code text` | 812 | The code a call by value reaches: the word, operand j, as a pointer. |
-| `reached text` | 817 | The text naming the callee: the symbol or the temporary holding the pointer. |
-| `result stored` | 822 | Stores the result of a call into its slot, nothing when it has none. |
-| `end text` | 826 | The LLVM text of the end of a block: branch, conditional branch, return, tail call, trap or unreachable. |
+| `ll val` | 372 | The LLVM value of an operand: a slot, a number or the address of a symbol. |
+| `program start` | 379 | The start the runtime calls (C, no operand): it calls the program's `main`. |
+| `ll module` | 387 | The module of some functions of the words, with the data and the functions given beside them: what it uses and does not define is declared, the runtime's entries by their table and the program's functions by their number of parameters. |
+| `known symbols` | 397 | Every symbol the program may use, with how it is declared. |
+| `entry declared` | 403 | Adds the external declaration of an entry of the runtime to a table by its symbol. |
+| `declared once` | 410 | The symbols used and not held, each declared once, in the order first used. A symbol nothing declares is left to the link, which names it. |
+| `declares made` | 413 | The declarations collected so far, without the seen set. |
+| `declare step` | 416 | Adds the declaration of a symbol once, skipping symbols already seen. |
+| `fn symbols` | 422 | The symbols a function names: what it calls and the addresses it takes. |
+| `ins symbols` | 425 | The symbols that an instruction refers to. |
+| `end symbols` | 439 | The symbols that a block end refers to. |
+| `val symbols` | 449 | The symbols that a list of values refers to. |
+| `val symbol` | 452 | The symbol that a value refers to, as a list of zero or one. |
+| `module text` | 460 | The text of a whole LLVM module: layout, triple, declarations, data and functions. |
+| `conv word` | 476 | The calling convention word of LLVM for a link convention. |
+| `declare text` | 481 | The LLVM text of a declaration of an external function or datum. |
+| `data text` | 486 | The LLVM text of a constant of words and bytes. |
+| `word kinds` | 494 | The kind of n words. |
+| `array kind` | 498 | The type of a byte array of a given length, none when empty. |
+| `array value` | 502 | The constant of a byte array as an escaped string, none when empty. |
+| `escaped bytes` | 508 | The bytes of a text as LLVM writes them in `c"..."`: a byte that is a printable character other than the quote and the backslash as itself, any other as a backslash and two hex digits. |
+| `escaped byte` | 511 | A byte as itself when it is printable and safe, otherwise as a backslash and two hex digits. |
+| `const text` | 516 | The LLVM constant text of a word: a number or the address of a symbol with an offset. |
+| `fn text` | 523 | A function: its slots and its parameters in a first block of its own, then its blocks. |
+| `framed text` | 537 | The frame block of a function in its first block, so that LLVM lays it in the frame once, its address in the last slot (E424). |
+| `block text` | 551 | A block: the jump into it from the first block (for the first only), its label, its instructions, its end. Instruction j of block b names its temporaries `b.j`, its end `b.e`. |
+| `entered from` | 557 | A branch to a label for the start block (index 0), otherwise nothing. |
+| `loads of` | 562 | The loads of the operands that are slots: operand j of instruction p is `%v` p `.` j. |
+| `slot load` | 565 | The load of a slot value into a temporary, nothing for a constant. |
+| `val text` | 570 | The LLVM text of a value: a loaded temporary for a slot, a constant otherwise. |
+| `args text` | 575 | The text of the arguments of a call, each as a 64-bit value. |
+| `slot stored` | 578 | The store of a value into a slot. |
+| `ins text` | 581 | The LLVM text of one instruction, with its loads of slots and its stores of results. |
+| `address text` | 768 | A word in memory: the address as a pointer, then the bytes after it. |
+| `arith text` | 774 | An operation: a shift takes the low six bits of its count, so no count gives poison. |
+| `cond word` | 790 | The LLVM comparison word of a condition. |
+| `call text` | 802 | A call: the loads of its arguments and of the code it reaches (operand after the arguments), the call, the slot that gets its result. |
+| `callee vals` | 809 | The values a callee needs loaded: the pointer of a call by value, none by name. |
+| `code text` | 815 | The code a call by value reaches: the word, operand j, as a pointer. |
+| `reached text` | 820 | The text naming the callee: the symbol or the temporary holding the pointer. |
+| `result stored` | 825 | Stores the result of a call into its slot, nothing when it has none. |
+| `end text` | 829 | The LLVM text of the end of a block: branch, conditional branch, return, tail call, trap or unreachable. |
 
 When you change a function, change its row.
 

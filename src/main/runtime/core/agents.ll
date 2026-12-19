@@ -30,7 +30,8 @@
 ;
 ; Agents and parallel pieces are not here: the protocol of agents and `pieces` are Ridgun of the
 ; runtime library (the prelude, 06 and 16 R15), written over these channels, `offer`, `finish`,
-; `nothing on offer`, the block of results and `thread here`.
+; the block of results and `thread here`; `nothing on offer` is the word of the record that counts
+; the offers, read by the code of the program (common/repr `record offers count offset`).
 ; ============================================================
 
 declare i64 @rg_ld(i64)
@@ -283,6 +284,7 @@ middle:
 
 declare i64 @rg_slot()
 declare ptr @rg_record_of(i64)
+declare i64 @rg_repr_record_offers_count_offset()
 declare ptr @rg_rec_state(i64)
 declare ptr @rg_rec_flag(i64)
 declare ptr @rg_rec_box(i64)
@@ -788,8 +790,9 @@ done:
 }
 
 ; ── Work offered (16 R15) ────────────────────────────────────
-; The three entries the rule of parallel pieces rests on, and nothing else: `offer`, `finish` and
-; `nothing on offer`; `pieces` and `halves` over them are Ridgun of the runtime library (the prelude).
+; The two entries the rule of parallel pieces rests on, `offer` and `finish`, and the word of the
+; record that counts the offers, which the program reads itself (`nothing on offer`, one load, no
+; call); `pieces` and `halves` over them are Ridgun of the runtime library (the prelude).
 ; Each thread keeps the cells it offered and nobody took in a list of its record, linked both ways
 ; under a lock of its own, one cell allocated for each offer (not the deque of Chase and Lev the
 ; design names: ASSUMPTIONS A183): at byte 144 the lock (i32), 152 the oldest cell, 160 the newest,
@@ -851,7 +854,8 @@ after:
   br label %done
 done:
   call void @rg_st(i64 %na, i64 %c)
-  %ka = add i64 %r, 168
+  %ko = call i64 @rg_repr_record_offers_count_offset()
+  %ka = add i64 %r, %ko
   %kp = inttoptr i64 %ka to ptr
   %k = load i64, ptr %kp, align 8
   %k1 = add i64 %k, 1
@@ -889,7 +893,8 @@ linknew:
   call void @rg_st(i64 %no, i64 %older)
   br label %count
 count:
-  %ka = add i64 %r, 168
+  %ko = call i64 @rg_repr_record_offers_count_offset()
+  %ka = add i64 %r, %ko
   %kp = inttoptr i64 %ka to ptr
   %k = load i64, ptr %kp, align 8
   %k1 = sub i64 %k, 1
@@ -919,7 +924,8 @@ entry:
 ; The oldest cell of the list of the record r, taken out of it; 0 when it holds none.
 define internal i64 @rg_offers_oldest(i64 %r) {
 entry:
-  %ka = add i64 %r, 168
+  %ko = call i64 @rg_repr_record_offers_count_offset()
+  %ka = add i64 %r, %ko
   %kp = inttoptr i64 %ka to ptr
   %k0 = load atomic i64, ptr %kp acquire, align 8
   %empty0 = icmp eq i64 %k0, 0
@@ -1125,17 +1131,6 @@ end:
   %v = call i64 @rg_job_await(i64 %hc)
   %d = call i64 @rg_drop(i64 %v)
   ret i64 0
-}
-
-; nothing on offer (): whether the calling thread has no function on offer: one word of its record.
-define i64 @rg_nothing_on_offer() {
-  %r = call i64 @rg_record_here()
-  %ka = add i64 %r, 168
-  %kp = inttoptr i64 %ka to ptr
-  %k = load atomic i64, ptr %kp monotonic, align 8
-  %none = icmp eq i64 %k, 0
-  %b = call i64 @rg_bool(i1 %none)
-  ret i64 %b
 }
 
 ; ── The block of the results of parallel pieces (16 R15) ──────

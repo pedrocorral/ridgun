@@ -38,18 +38,23 @@ import front.read.lexer
 
 -- The typed core of every function, with what each said.
 fn :: type program Rows Signed [NFn] => Out [TFn]
-      type program r sd fs =  (known of r sd) then (kn => fs each (f => checked in r (type function kn (row name r) (s => scalar of r s) f)) -> gather)
+      type program r sd fs =  (known of r sd) then (kn => fs each (f => checked in r (type function kn (row name r) (s => scalar of r s) (c => contraction called r c) f)) -> gather)
+
+-- Whether a call is one of `@`, the product of the algebra of indices.
+fn :: contraction called Rows Callee => Bool
+      contraction called r c =  list any (callee syms of c) (s => (row word r s) == Some contraction word)
 
 -- What typing a function says is said in that function: a type error names it (ADR-0035 point 5).
 fn :: checked in Rows (Out TFn) => Out TFn
       checked in r o =  faults ((diags o) map (x => held by "function '{name words r (tfn_sym (value o))}'" x)) (value o)
 
-fn :: type function Known (Sym => String) (Sym => Maybe ScalarOp) NFn => Out TFn
-      type function kn name scalar f =
+fn :: type function Known (Sym => String) (Sym => Maybe ScalarOp) (Callee => Bool) NFn => Out TFn
+      type function kn name scalar contracts f =
         nodes = n hand down (nfn_body f) (sig result kn f) (n w => kid wants kn n w)
-        cs = (signature equations kn f) :: (nodes fold (acc nw => acc :: (node equations kn nw)) [])
+        al = read algebras contracts (_ => Nothing) (nfn_body f)
+        cs = (signature equations kn f) :: (nodes fold (acc nw => acc :: (node equations kn al nw)) [])
         s = solved kn cs (fresh solve (fn spans kn f) (Namer name (letter of (letters kn f)) (_ => "_")))
-        t written s scalar f (signature in error (kn_signed kn) (nfn_sym f))
+        t written s scalar (read algebras contracts (k => meta find (sv_meant s) (At k 0)) (nfn_body f)) f (signature in error (kn_signed kn) (nfn_sym f))
 
 -- ── Stage 6, the checks (12) ──
 -- What the checks say of the program, and what each function does: the marks first, then each check
@@ -158,18 +163,18 @@ fn :: letter of (KeyMap Int String) Int => String
 
 -- A name of two meanings waits on the type of its local, and holds the constraints of each meaning
 -- until it is known (FR-COMP-031 point 16; ASSUMPTIONS A158).
-fn :: node equations Known (NExpr, Want) => [Constraint]
-      node equations kn (n, w) =  (nx_is n) ->
-        | NByType l x y => [OnTensor (At (nx_id n) 0) (local type l) (ForkName (node type n) (meaning held kn n x w) (meaning held kn n y w))]
+fn :: node equations Known (KeyMap Int Algebra) (NExpr, Want) => [Constraint]
+      node equations kn al (n, w) =  (nx_is n) ->
+        | NByType l x y => [OnTensor (At (nx_id n) 0) (local type l) (ForkName (node type n) (meaning held kn al n x w) (meaning held kn al n y w))]
         | otherwise =>
           || value equations n w -> flows
-          || kind equations kn n -> rules
+          || kind equations kn al n -> rules
           || node pat equations kn n -> shapes
           flows :: rules :: shapes
 
 -- One meaning of a name, held: its constraints, the places of its nodes, what reading it said.
-fn :: meaning held Known NExpr Meaning Want => Meant
-      meaning held kn named m w =  Meant (meaning equations kn named (mg_node m) w) (meta pairs ((spanned nodes (mg_node m)) fold (acc x => node spans x acc) no metas)) (mg_said m)
+fn :: meaning held Known (KeyMap Int Algebra) NExpr Meaning Want => Meant
+      meaning held kn al named m w =  Meant (meaning equations kn al named (mg_node m) w) (meta pairs ((spanned nodes (mg_node m)) fold (acc x => node spans x acc) no metas)) (mg_said m)
 
 -- The nodes whose places are known at once: every node but those of a meaning of a name, whose
 -- places are known when that meaning is kept.
@@ -179,8 +184,8 @@ fn :: spanned nodes NExpr => [NExpr]
         | otherwise => (n kids e) fold (acc k => acc :: (spanned nodes k)) [e]
 
 -- The constraints of one meaning of a name: the node is it, and what each of its nodes must hold.
-fn :: meaning equations Known NExpr NExpr Want => [Constraint]
-      meaning equations kn named x w =  [Eq (At (nx_id named) 0) (node type named) (node type x) AsBound] :: ((n hand down x w (m v => kid wants kn m v)) fold (acc mv => acc :: (node equations kn mv)) [])
+fn :: meaning equations Known (KeyMap Int Algebra) NExpr NExpr Want => [Constraint]
+      meaning equations kn al named x w =  [Eq (At (nx_id named) 0) (node type named) (node type x) AsBound] :: ((n hand down x w (m v => kid wants kn m v)) fold (acc mv => acc :: (node equations kn al mv)) [])
 
 -- The places of every node and pattern, of every local, and of every variable of a type written
 -- alone in the signature, with their spans.
