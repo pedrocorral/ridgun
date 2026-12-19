@@ -1,0 +1,11 @@
+-- @tests TS-COMP-020
+-- aspect: errors, neighbours
+-- case: out of a statement whose result is written with letters and out of `@`, a letter alone in a place that no local or declaration gives is a name the scope lacks, said at the letter
+-- source: FR-COMP-010 point 2 ("When `i` is no name of the scope the build says so, as for any name"); FINDINGS E460
+-- expect-build-error: main.ridgun:10:16 in function 'main': no name of the scope reads from 'j' here; a letter alone is an index only in a statement whose result is written with letters or in a product `@` (FR-COMP-010 point 2)
+
+fn :: main => ()
+      main =
+        m = Tensor [[1, 2], [3, 4]]
+        r = m_(j,)
+        echo r

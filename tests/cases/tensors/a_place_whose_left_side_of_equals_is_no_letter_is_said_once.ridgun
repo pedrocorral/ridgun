@@ -1,0 +1,11 @@
+-- @tests TS-COMP-020
+-- aspect: errors, result
+-- case: a place `xy=0..1` is refused at its left side, and its right side is not read after it: one error, no internal error of the reader about the range
+-- source: FR-COMP-010 point 2, 01-rules (a fault is said once, at its cause); FINDINGS E460
+-- expect-build-error: main.ridgun:10:16: the left side of `=` in a place of a subscript is one letter, the letter of its axis: `m_(i=a..b, k)`, `a_(i, j=j)` (FR-COMP-010 point 2)
+
+fn :: main => ()
+      main =
+        m = Tensor [[1, 2], [3, 4]]
+        r = m_(xy=0..1,)
+        echo r

@@ -352,10 +352,12 @@ fn :: place axis SExpr Env => Out NAxis
         | Nothing => read expr q env give (e => AxisAt e)
 
 -- `i=a..b`, the index i from a to b, and `j=e`, the value e at the letter j (FR-COMP-010 point 2).
+-- A left side refused (`bound letter` said it) makes the place one node in error; its right side is
+-- not read, so nothing is said of it.
 fn :: letter given (Maybe Int) Span SExpr Env => Out NAxis
       letter given (Some k) at (SExpr _ (SRange a _ b)) env =  read range a b env give (g => AxisKept (Indexed (Lettered k at True)) (Some g))
       letter given (Some k) at v env =  read expr v env give (e => AxisNamed (Lettered k at True) e)
-      letter given Nothing _ v env =  read expr v env give (e => AxisAt e)
+      letter given Nothing at _ _ =  plain (AxisAt (NExpr at 0 NError))
 
 -- The two ends of a range, each a row the parser cut at `..`, read as expressions.
 fn :: read range SExpr SExpr Env => Out NRange
@@ -894,18 +896,19 @@ fn :: named segment Part Item [Part] [Item] Env => Out Segment
         | Nothing => segment in scope p i ps is env -> then (s => chained s env)
 
 -- A name written with dots, the head of a segment: its last piece read where its path says, from
--- the parts after it; a path of no module and no type is said.
+-- the parts after it; a path of no module and no type is said, and a head in error is the whole
+-- segment, read no further, as every head that does not read (no fault says more faults after it).
 fn :: dotted segment [String] Part [Part] [Item] Env => Out Segment
       dotted segment pcs p ps is env =  (path of pcs env) ->
         | Some h => dotted lead h p ps is env
-        | Nothing => faults [no dotted path pcs (part span p)] (Segment (NExpr (part span p) 0 NError) ps is)
+        | Nothing => faults [no dotted path pcs (part span p)] (Segment (NExpr (part span p) 0 NError) [] [])
 
 fn :: dotted lead Path Part [Part] [Item] Env => Out Segment
       dotted lead h p ps is env =
         t = lookup_trie (path_in h)
         j = Bare (path_last h) False
         (readings from t j is) ->
-          | [] => faults [dotted unread h (part span p)] (Segment (NExpr (part span p) 0 NError) ps is)
+          | [] => faults [dotted unread h (part span p)] (Segment (NExpr (part span p) 0 NError) [] [])
           | rs => best reading rs j is t (part span p) (e => end named e t env) -> then (l => read lead l (path_in h) p ps is env)
 
 -- A name written with dots from whose last piece no reading starts: no such constructor of its
@@ -962,7 +965,7 @@ fn :: module segment Sym [String] Part [Part] [Item] Env => Out Segment
           | otherwise => faults [module unread ws (part span p) ""] (Segment (NExpr (part span p) 0 NError) [] [])
 
 fn :: module lead [Reading] Trie [String] Part [Part] Item [Item] Env => Out Segment
-      module lead [] t ws q qs j js env =  faults [module unread ws (part span q) (other order j js t (e => end named e t env))] (Segment (NExpr (part span q) 0 NError) qs js)
+      module lead [] t ws q qs j js env =  faults [module unread ws (part span q) (other order j js t (e => end named e t env))] (Segment (NExpr (part span q) 0 NError) [] [])
       module lead rs t _ q qs j js env =  best reading rs j js t (part span q) (e => end named e t env) -> then (l => read lead l (Lookup t AnyOwner) q qs js env)
 
 -- The value of the head, and the parts and items after it. A head that reads nothing was said

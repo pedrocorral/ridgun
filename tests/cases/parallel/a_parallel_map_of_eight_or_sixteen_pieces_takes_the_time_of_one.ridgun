@@ -1,0 +1,40 @@
+-- @tests TS-COMP-001
+-- aspect: speed, result
+-- needs-threads
+-- case: `||map` over 8 and over 16 pieces of equal cost (a wait of 200 ms each, which holds no processor) takes at most 1.5 times one piece, the bound of the case of 2 and 4 pieces: "for every `n` from 2 up"; the results keep the order of `map`
+-- source: FR-COMP-047 point 15 and AC-12; FINDINGS E468 (pieces of equal cost hold the bound; costly pieces that lie together among cheap ones are its open part)
+-- expect-output:
+--   [2, 4, 6, 8, 10, 12, 14, 16]
+--   8 pieces: in the time of one
+--   16 pieces: in the time of one
+-- max-ms: 20000
+
+fn :: slow Int => Int
+      slow n =
+        sys sleep ms 200
+        n * 2
+
+fn :: now => Int
+      now =  sys time ns
+
+fn :: upto Int Int => [Int]
+      upto i n =
+        | i > n => []
+        | otherwise => [i] :: (upto (i + 1) n)
+
+fn :: timed [Int] => Int
+      timed xs =
+        t0 = now
+        ys = xs ||map (n => slow n)
+        (now - t0) / 1000000
+
+fn :: said Int Int => String
+      said n ms =
+        | ms * 2 <= 600 => "{n} pieces: in the time of one"
+        | otherwise => "{n} pieces: took {ms} ms, where one piece takes 200"
+
+fn :: main => ()
+      main =
+        echo ((upto 1 8) ||map (n => slow n))
+        echo (said 8 (timed (upto 1 8)))
+        echo (said 16 (timed (upto 1 16)))
