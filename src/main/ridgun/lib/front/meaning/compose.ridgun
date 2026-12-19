@@ -305,7 +305,7 @@ fn :: left named SExpr Env => SExpr
 -- reads elements (FR-COMP-031 point 16: `a_i = a_i + b_i`); given any other value it is the name of
 -- its whole spelling (`a_i = 5`): whether `a` is a tensor is known only from the types.
 fn :: left given SExpr SExpr Env => SExpr
-      left given p v env =  left as read p (fold tree v False (seen q => seen or (reads elements q env))) env
+      left given p v env =  left as read p (fold tree v False (y => kids y) (seen q => seen or (reads elements q env))) env
 
 fn :: left as read SExpr Bool Env => SExpr
       left as read p elements env =  (row items (unwrapped p)) ->

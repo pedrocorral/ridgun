@@ -11,6 +11,7 @@
 module :: lint
 
 import common.id
+import common.compose
 import common.span
 import common.diag
 import common.map
@@ -292,7 +293,7 @@ fn :: file acting (Maybe Folder) SFile (KeyMap String Bool) [Finding] => [Findin
 
 fn :: bodies acting [SExpr] (KeyMap String Bool) [Finding] => [Finding]
       bodies acting [] _ acc =  acc
-      bodies acting (b:bs) names acc =  bodies acting bs names (fold tree b acc (sofar x => row acting names sofar x))
+      bodies acting (b:bs) names acc =  bodies acting bs names (fold tree b acc (y => kids y) (sofar x => row acting names sofar x))
 
 -- The bodies of the clauses of the items of a file, those inside a signature among them.
 fn :: item bodies [SItem] [SExpr] => [SExpr]
@@ -548,7 +549,7 @@ fn :: head items SExpr => [SExpr]
 
 -- The words a body names, anywhere in it (`fold tree`).
 fn :: words named SExpr => KeyMap String Bool
-      words named b =  fold tree b MapEmpty (seen x => word named seen x)
+      words named b =  fold tree b MapEmpty (y => kids y) (seen x => word named seen x)
 
 fn :: word named (KeyMap String Bool) SExpr => KeyMap String Bool
       word named seen x =  (word of (shape of x)) ->
@@ -635,7 +636,7 @@ fn :: place at [SExpr] Int => Maybe SExpr
 
 -- The trees of the compiler and the names of their walk, joined as names are joined (03 §9).
 fn :: tree walks => [(String, [String])]
-      tree walks =  [("SKind", ["kids", "map_kids", "fold_tree", "fold_all"])]
+      tree walks =  [("SKind", ["kids", "map_kids", "fold_tree"])]
 
 -- A function that matches three or more kinds of a tree and not all of them treats the cases it
 -- writes and leaves the rest to the walk, so it calls a walk of the tree (01 F7, `walkers of`); one
@@ -720,7 +721,7 @@ fn :: functions walking [Function] Kinds [(String, KeyMap String Bool)] [Finding
 -- The constructors named in the heads of the clauses and of the options of their bodies.
 fn :: pattern names [(SExpr, SExpr)] [String] => [String]
       pattern names [] acc =  acc
-      pattern names ((h, b):rest) acc =  pattern names rest (fold tree b (fold tree h acc (seen x => name in seen x)) (seen x => option names seen x))
+      pattern names ((h, b):rest) acc =  pattern names rest (fold tree b (fold tree h acc (y => kids y) (seen x => name in seen x)) (y => kids y) (seen x => option names seen x))
 
 fn :: name in [String] SExpr => [String]
       name in acc x =  (constructor of (shape of x)) ->
@@ -732,7 +733,7 @@ fn :: option names [String] SExpr => [String]
 
 fn :: arm heads [SArm] [String] => [String]
       arm heads [] acc =  acc
-      arm heads (a:rest) acc =  arm heads rest (fold tree (arm_head a) acc (seen x => name in seen x))
+      arm heads (a:rest) acc =  arm heads rest (fold tree (arm_head a) acc (y => kids y) (seen x => name in seen x))
 
 -- How many kinds of each tree the names give, each name once.
 fn :: tree counts [String] (KeyMap String String) (KeyMap String Bool) (KeyMap String Int) => KeyMap String Int
@@ -748,7 +749,7 @@ fn :: counted (Maybe String) (KeyMap String Int) => KeyMap String Int
 -- The calls of the bodies, each as its words.
 fn :: calls of [(SExpr, SExpr)] [[String]] => [[String]]
       calls of [] acc =  acc
-      calls of ((_, b):rest) acc =  calls of rest (fold tree b acc (seen x => row words seen x))
+      calls of ((_, b):rest) acc =  calls of rest (fold tree b acc (y => kids y) (seen x => row words seen x))
 
 fn :: row words [[String]] SExpr => [[String]]
       row words acc x =  call words (row calls (row of x) True Nothing []) acc
@@ -833,7 +834,7 @@ fn :: joined words [String] String => String
 
 fn :: clauses appending [(SExpr, SExpr)] (KeyMap String Bool) (KeyMap Int MarkRole) [Finding] => [Finding]
       clauses appending [] _ _ acc =  acc
-      clauses appending ((_, b):rest) own roles acc =  clauses appending rest own roles (fold tree b acc (seen x => appending at own roles seen x))
+      clauses appending ((_, b):rest) own roles acc =  clauses appending rest own roles (fold tree b acc (y => kids y) (seen x => appending at own roles seen x))
 
 fn :: appending at (KeyMap String Bool) (KeyMap Int MarkRole) [Finding] SExpr => [Finding]
       appending at own roles acc x =
@@ -910,7 +911,7 @@ fn :: clauses texting [(SExpr, SExpr)] [Finding] => [Finding]
       clauses texting [] acc =  acc
       clauses texting ((_, b):rest) acc =
         | one list (row of b) => clauses texting rest acc
-        | otherwise => clauses texting rest (fold tree b acc (seen x => long text seen x))
+        | otherwise => clauses texting rest (fold tree b acc (y => kids y) (seen x => long text seen x))
 
 fn :: one list [SExpr] => Bool
       one list (x:[]) =  (shape of x) == IsList

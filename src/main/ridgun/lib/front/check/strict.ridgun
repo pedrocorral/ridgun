@@ -65,7 +65,7 @@ fn :: clause faults (KeyMap Int String) String [SSlot] SItem => [Diag]
 -- guard block.
 fn :: lone choices (KeyMap Int String) String SExpr => [Diag]
       lone choices marks name rhs =
-        found = fold tree rhs ([], []) (acc x => lone seen marks acc x)
+        found = fold tree rhs ([], []) (y => kids y) (acc x => lone seen marks acc x)
         lone kind found -> (piped => lone faults name found piped)
 
 fn :: lone kind ([Span], [Int]) => [Int]
@@ -205,7 +205,7 @@ fn :: written text SExpr String => String
 
 -- The words written in some parts of S.
 fn :: words used [SExpr] => [String]
-      words used es =  fold all es [] (acc x => acc :: (maybe list (word spelled x)))
+      words used es =  gathered es (y => kids y) (x => maybe list (word spelled x))
 
 -- The diagnostics of the signatures among the items of a file.
 fn :: item signature diags [SItem] => [Diag]

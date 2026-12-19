@@ -16,6 +16,7 @@ import common.id
 import common.span
 import common.map
 import common.diag
+import common.compose
 import common.builtins
 import front.meaning.types
 
@@ -165,19 +166,17 @@ fn :: n field kids [NField] [NExpr] => [NExpr]
 -- the children in the order they are evaluated; a name shared by several declarations names each.
 -- The calls of a function are those of its body (04, what the tools read).
 fn :: n named NExpr => [Int]
-      n named e =  list reverse (n naming [] e)
+      n named e =  gathered [e] (x => n kids x) (x => n callees x)
 
--- The symbols a node and the nodes under it name, put in front of those met before (A3): the callee
--- of a call, then its operands. Why not a list of the nodes left with the children put in front of
--- it: each such join copies the nodes left, a square in the nodes of a wide or deep body.
-fn :: n naming [Int] NExpr => [Int]
-      n naming acc (NExpr _ _ (NCall c args)) =  args fold (a x => n naming a x) (callee syms c acc)
-      n naming acc (NExpr _ _ (NRef c)) =  callee syms c acc
-      n naming acc e =  (n kids e) fold (a x => n naming a x) acc
+-- The symbols one node names: the callee of a call, a function or a constructor given as a value.
+fn :: n callees NExpr => [Int]
+      n callees (NExpr _ _ (NCall c _)) =  callee syms c
+      n callees (NExpr _ _ (NRef c)) =  callee syms c
+      n callees _ =  []
 
-fn :: callee syms Callee [Int] => [Int]
-      callee syms (CallOne s) acc =  [sym number s] :: acc
-      callee syms (CallAmong ss) acc =  ss fold (a s => [sym number s] :: a) acc
+fn :: callee syms Callee => [Int]
+      callee syms (CallOne s) =  [sym number s]
+      callee syms (CallAmong ss) =  ss map (s => sym number s)
 
 fn :: n map kids NExpr (NExpr => NExpr) => NExpr
       n map kids (NExpr at id k) f =  NExpr at id (n map kind k f)
@@ -273,17 +272,7 @@ fn :: value parts NExpr => [NExpr]
 -- Every node with what was handed down to it from above (11 §3, the walk family): the node and its
 -- value, then each child with what `f` hands it, in the order of `n kids`.
 fn :: n hand down NExpr W (NExpr W => [W]) => [(NExpr, W)]
-      n hand down n w f =  list reverse (n handed [] (n, w) f)
-
--- A node and the nodes under it in the order of the walk in depth, each with what it was handed,
--- put in front of those met before (A3). Why not a list of the work left with the children put in
--- front of it: each such join copies the work left, a square in the nodes of a wide or deep tree.
-fn :: n handed [(NExpr, W)] (NExpr, W) (NExpr W => [W]) => [(NExpr, W)]
-      n handed acc (n, w) f =  (n paired (n kids n) (f n w)) fold (a kw => n handed a kw f) ([(n, w)] :: acc)
-
-fn :: n paired [NExpr] [W] => [(NExpr, W)]
-      n paired (k:ks) (w:ws) =  [(k, w)] :: (n paired ks ws)
-      n paired _ _ =  []
+      n hand down n w f =  hand down [(n, w)] (x v => zipped (n kids x) (f x v)) (x v => [(x, v)])
 
 -- ── A function from its clauses ───────────────────────────────
 

@@ -155,11 +155,18 @@ fn :: match place TExpr MatchKind [Row] => Span
 
 -- The places of the patterns of a row that test a head, outer before inner, left before right.
 fn :: row heads Row => [Span]
-      row heads r =  (row_pats r) fold (acc p => acc :: (pat heads p)) []
+      row heads r =  gathered (row_pats r) (q => tested parts q) (q => tested place q)
 
-fn :: pat heads TPat => [Span]
-      pat heads p =  (head of p) ->
-        | Some _ => [tp_at p] :: ((pat parts p) fold (acc x => acc :: (pat heads x)) [])
+-- The place of a pattern that tests a head.
+fn :: tested place TPat => [Span]
+      tested place p =  (head of p) ->
+        | Some _ => [tp_at p]
+        | Nothing => []
+
+-- The parts of a pattern that tests a head; a pattern that tests none has no head inside it.
+fn :: tested parts TPat => [TPat]
+      tested parts p =  (head of p) ->
+        | Some _ => pat parts p
         | Nothing => []
 
 fn :: missing text Catalog Naming Bool [Witness] => String

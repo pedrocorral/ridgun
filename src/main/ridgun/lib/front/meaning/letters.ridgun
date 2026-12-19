@@ -38,7 +38,7 @@ fn :: lettering of (Local, Lettering) => Lettering
 -- meanings still (FR-COMP-031 point 16; ASSUMPTIONS A158), each once, in the order they come.
 fn :: lettered met SExpr Env => [(Local, Lettering)]
       lettered met e env =
-        | any unsettled (env_locals env) => fold tree e [] (found q => spelling met found q env)
+        | any unsettled (env_locals env) => fold tree e [] (y => kids y) (found q => spelling met found q env)
         | otherwise => []
 
 fn :: spelling met [(Local, Lettering)] SExpr Env => [(Local, Lettering)]

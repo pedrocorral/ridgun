@@ -100,7 +100,7 @@ fn :: local type Local => Type
 -- The patterns of a node, numbered from 1 in the order of the walk, each before its parts: every
 -- pattern (`all pats`), and the patterns the node binds with their numbers (`top pats`).
 fn :: all pats NExpr => [(Int, NPat)]
-      all pats n =  numbered pats (bound pats n) 1 []
+      all pats n =  numbered pats (gathered (bound pats n) (q => pat parts q) (q => [q])) 1 []
 
 fn :: top pats NExpr => [(Int, NPat)]
       top pats n =  with numbers (bound pats n) 1 []
@@ -137,7 +137,7 @@ fn :: bound pats NExpr => [NPat]
 
 fn :: numbered pats [NPat] Int [(Int, NPat)] => [(Int, NPat)]
       numbered pats [] _ acc =  list reverse acc
-      numbered pats (p:ps) k acc =  numbered pats ((pat parts p) :: ps) (k + 1) ([(k, p)] :: acc)
+      numbered pats (p:ps) k acc =  numbered pats ps (k + 1) ([(k, p)] :: acc)
 
 -- Patterns side by side, the first numbered k, each after all the parts of the one before.
 fn :: with numbers [NPat] Int [(Int, NPat)] => [(Int, NPat)]
@@ -655,12 +655,20 @@ fn :: value letters NExpr => [Int]
         | otherwise => (lettered reads v) fold (acc ls => longest of acc ls) []
 
 fn :: lettered reads NExpr => [[Int]]
-      lettered reads v =  (nx_is v) ->
-        | NRead _ axes => (kept letters axes []) ->
-          | Some ls => [ls]
-          | Nothing => []
-        | NCall _ args => args fold (acc a => acc :: (lettered reads a)) []
-        | NWidth x _ => lettered reads x
+      lettered reads v =  gathered [v] (x => lettered kids x) (x => lettered here x)
+
+-- The letters of a read at its letters.
+fn :: lettered here NExpr => [[Int]]
+      lettered here v =  (nx_is v) ->
+        | NRead _ axes => maybe list (kept letters axes [])
+        | otherwise => []
+
+-- The nodes under a node that make its value, where reads at letters are looked for: the operands
+-- of an operation and a width; a read is a leaf.
+fn :: lettered kids NExpr => [NExpr]
+      lettered kids v =  (nx_is v) ->
+        | NCall _ args => args
+        | NWidth x _ => [x]
         | otherwise => []
 
 fn :: longest of [Int] [Int] => [Int]

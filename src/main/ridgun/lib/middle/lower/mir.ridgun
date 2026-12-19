@@ -517,14 +517,7 @@ fn :: m size MBody => Int
       m size b =  list len (m sites b (x => [1]))
 
 fn :: m sites MBody (MBody => [A]) => [A]
-      m sites b pick =  list reverse (m sited [] b pick)
-
--- What `pick` gives for a body and the bodies inside it, put in front of what was gathered (A3),
--- each list of `pick` reversed, so that one reverse at the end gives the order of the walk. Why not
--- the parts joined after what was gathered: each such join copies what was gathered, a square in
--- the nodes of a body.
-fn :: m sited [A] MBody (MBody => [A]) => [A]
-      m sited acc b pick =  (m kids b) fold (a x => m sited a x pick) ((list reverse (pick b)) :: acc)
+      m sites b pick =  gathered [b] (x => m kids x) pick
 
 -- The places a body reads, in it and in every body inside it.
 fn :: places read MBody => Places
@@ -883,13 +876,29 @@ fn :: place of held (MPlace, MType) => MPlace
       place of held (p, _) =  p
 
 fn :: body faults MSeen MBody => [String]
-      body faults sn b =  b ->
-        | Let p _ r rest => (defined fault sn p) :: (part fault r) :: (last fault p r rest) :: (atoms faults sn (rhs atoms r)) :: (body faults (sn with seen_places = places add (seen_places sn) p) rest)
-        | Join l ps code rest => (bound faults sn (ps map (pt => place of held pt))) :: (body faults (sn with seen_places = places added (seen_places sn) (ps map (pt => place of held pt))) code) :: (body faults (sn with seen_joins = key map grouped (seen_joins sn) (label key l) (l, list len ps)) rest)
+      body faults sn b =  hand down [(b, sn)] (x s => seen kids s x) (x s => seen faults s x)
+
+-- The faults of one form of a body, by what was seen above it.
+fn :: seen faults MSeen MBody => [String]
+      seen faults sn b =  b ->
+        | Let p _ r rest => (defined fault sn p) :: (part fault r) :: (last fault p r rest) :: (atoms faults sn (rhs atoms r))
+        | Join _ ps _ _ => bound faults sn (ps map (pt => place of held pt))
         | Jump l xs => (jump fault sn l (list len xs)) :: (atoms faults sn xs)
-        | Switch a cases other => (atoms faults sn [a]) :: (((cases map (c => mcase_body c)) :: (maybe list other)) fold (acc x => acc :: (body faults sn x)) [])
+        | Switch a _ _ => atoms faults sn [a]
         | Ret a => atoms faults sn [a]
         | TailCall c xs => atoms faults sn ((callee atoms c) :: xs)
+        | Stop _ => []
+
+-- The bodies directly inside a form, each with what is seen there: a place after the form that
+-- defines it, the parameters of a join in its code, the join in what follows it.
+fn :: seen kids MSeen MBody => [(MBody, MSeen)]
+      seen kids sn b =  b ->
+        | Let p _ _ rest => [(rest, sn with seen_places = places add (seen_places sn) p)]
+        | Join l ps code rest => [(code, sn with seen_places = places added (seen_places sn) (ps map (pt => place of held pt))), (rest, sn with seen_joins = key map grouped (seen_joins sn) (label key l) (l, list len ps))]
+        | Switch _ _ _ => (m kids b) map (x => (x, sn))
+        | Jump _ _ => []
+        | Ret _ => []
+        | TailCall _ _ => []
         | Stop _ => []
 
 fn :: rhs atoms MRhs => [MAtom]

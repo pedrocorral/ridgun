@@ -277,11 +277,9 @@ fn :: member kind SymKind => String
 
 -- A constructor of an opaque type written in a pattern of another module.
 fn :: pat sites Unions TFn => [Diag]
-      pat sites u f =  (t sites (tfn_body f) (e => t pats e)) fold (acc p => acc :: (pat use u f p)) []
+      pat sites u f =  p sites (t sites (tfn_body f) (e => t pats e)) (q => pat use u f q)
 
 fn :: pat use Unions TFn TPat => [Diag]
-      pat use u f p =
-        own = (tp_is p) ->
-          | TPCtor c _ _ => member use u f (tp_at p) c
-          | otherwise => []
-        own :: ((p kids p) fold (acc q => acc :: (pat use u f q)) [])
+      pat use u f p =  (tp_is p) ->
+        | TPCtor c _ _ => member use u f (tp_at p) c
+        | otherwise => []

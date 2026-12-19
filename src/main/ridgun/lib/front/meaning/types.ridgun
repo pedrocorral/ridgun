@@ -21,6 +21,18 @@ import common.builtins
 -- solved at stage 5. `TError`: the type of what could not be read, said once where it was made.
 type Type = TCon Sym [Type] | TFun [Type] Type | TTuple [Type] | TTensor Sym Type [Dim] | TVar Int | TMeta Meta | TError
 
+-- The types directly inside a type, in the order they are written: the `kids` of the walk of a type
+-- (03 §9). The dimensions of a tensor are no types; `sizes in` reads them.
+fn :: inner types Type => [Type]
+      inner types t =  t ->
+        | TCon _ ts => ts
+        | TFun ps r => ps :: [r]
+        | TTuple ts => ts
+        | TTensor _ e _ => [e]
+        | TVar _ => []
+        | TMeta _ => []
+        | TError => []
+
 -- A dimension of a tensor: a size, variable k of the signature (`Tensor[U32 * n]`), an unknown
 -- size, solved at stage 5 as a type is (05, Shapes), or a size the program knows only when it runs
 -- (what stage 5 leaves of an unknown size nothing fixes).

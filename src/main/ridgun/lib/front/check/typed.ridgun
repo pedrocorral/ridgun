@@ -311,48 +311,40 @@ fn :: opened each TExpr => TExpr
 -- a read or a write by index, the value written; a read with letters is a leaf, and a write at its
 -- letters has them.
 fn :: leaf letters TExpr => [[Int]]
-      leaf letters e =  (tx_is e) ->
-        | TERead _ axes _ => (lettered axes axes []) ->
-          | Some ls => [ls]
-          | Nothing => axes fold (acc a => acc :: (axis letters a)) []
-        | TECall _ _ args => args fold (acc a => acc :: (leaf letters a)) []
-        | TEWidth x => leaf letters x
-        | TEEach ls _ => [ls]
-        | TEIndexed _ _ => []
-        | TELit _ => []
-        | TELocal _ => []
-        | TERef _ _ => []
-        | TEApply _ _ => []
-        | TELambda _ _ => []
-        | TELet _ _ _ => []
-        | TELetMut _ _ _ => []
-        | TESet _ _ => []
-        | TEThen _ _ => []
-        | TEMatch _ _ => []
-        | TEPar _ _ => []
-        | TETuple _ => []
-        | TEList _ => []
-        | TERecord _ _ => []
-        | TEUpdate _ _ => []
-        | TEFieldOf _ _ => []
-        | TEFieldSet _ _ _ => []
-        | TEWrite _ axes v => (lettered axes axes []) ->
-          | Some ls => [ls] :: (leaf letters v)
-          | Nothing => (axes fold (acc a => acc :: (axis letters a)) []) :: (leaf letters v)
-        | TETensor _ _ => []
-        | TEDiscard _ => []
-        | TEScope _ _ _ => []
-        | TEInject _ _ => []
-        | TESpread _ => []
-        | TEPack _ _ _ => []
-        | TEDrop _ => []
-        | TEError => []
+      leaf letters e =  gathered [e] (x => leaf below x) (x => leaf here x)
 
-fn :: axis letters TAxis => [[Int]]
-      axis letters a =  a ->
-        | TAxisAt i => leaf letters i
-        | TAxisNamed _ i => leaf letters i
-        | TAxisKept _ _ => []
+-- The letters a node has itself: a read at its letters, a loop over its letters, a write at its
+-- letters.
+fn :: leaf here TExpr => [[Int]]
+      leaf here e =  (tx_is e) ->
+        | TERead _ axes _ => maybe list (lettered axes axes [])
+        | TEWrite _ axes _ => maybe list (lettered axes axes [])
+        | TEEach ls _ => [ls]
+        | otherwise => []
+
+-- The nodes under a node where letters are looked for: the operands of an operation, a width, the
+-- places of a read or a write by index, the value written; a read at its letters is a leaf.
+fn :: leaf below TExpr => [TExpr]
+      leaf below e =  (tx_is e) ->
+        | TERead _ axes _ => (lettered axes axes []) ->
+          | Some _ => []
+          | Nothing => axis indices axes
+        | TEWrite _ axes v => (lettered axes axes []) ->
+          | Some _ => [v]
+          | Nothing => (axis indices axes) :: [v]
+        | TECall _ _ args => args
+        | TEWidth x => [x]
+        | otherwise => []
+
+-- The values that place a read or a write by index, an axis at a time.
+fn :: axis indices [TAxis] => [TExpr]
+      axis indices axes =  axes fold (acc a => acc :: (index placed a)) []
+
+-- The index of a place by index, at a letter or a name; a letter kept has none.
+fn :: index placed TAxis => [TExpr]
+      index placed (TAxisAt i) =  [i]
+      index placed (TAxisNamed _ i) =  [i]
+      index placed (TAxisKept _ _) =  []
 
 fn :: written kind Solve (Sym => Maybe ScalarOp) (KeyMap Int Algebra) NExpr => TKind
       written kind s sc al n =
@@ -560,14 +552,7 @@ fn :: type held TFn TExpr => Type
 
 -- What `pick` gives for every node of a tree, the node before its parts, the parts in order.
 fn :: t sites TExpr (TExpr => [A]) => [A]
-      t sites e pick =  list reverse (t sited [] e pick)
-
--- What `pick` gives for a node and the nodes under it, put in front of what was gathered (A3), each
--- list of `pick` reversed, so that one reverse at the end gives the order of the walk. Why not the
--- parts joined after what was gathered: each such join copies what was gathered, a square in the
--- nodes of a body.
-fn :: t sited [A] TExpr (TExpr => [A]) => [A]
-      t sited acc e pick =  (t kids e) fold (a x => t sited a x pick) ((list reverse (pick e)) :: acc)
+      t sites e pick =  gathered [e] (x => t kids x) pick
 
 fn :: flat arms [TArm] [TExpr] => [TExpr]
       flat arms [] acc =  list reverse acc
@@ -615,6 +600,11 @@ fn :: t pats TExpr => [TPat]
         | TEEach _ _ => []
         | TEIndexed _ _ => []
         | TEError => []
+
+-- What `pick` gives for every pattern of a list and the patterns inside each, the pattern before
+-- its parts, the parts in order.
+fn :: p sites [TPat] (TPat => [A]) => [A]
+      p sites ps pick =  gathered ps (q => p kids q) pick
 
 fn :: p kids TPat => [TPat]
       p kids (TPat _ _ k) =  k ->
@@ -766,10 +756,14 @@ fn :: literal text Literal => String
 
 -- The locals a pattern binds, by their numbers.
 fn :: pat binds TPat => [Int]
-      pat binds p =  (tp_is p) ->
+      pat binds p =  p sites [p] (q => pat bound q)
+
+-- The local a pattern binds itself.
+fn :: pat bound TPat => [Int]
+      pat bound p =  (tp_is p) ->
         | TPBind (Local l) => [l]
-        | TPAs (Local l) q => [l] :: (pat binds q)
-        | otherwise => (p kids p) fold (acc q => acc :: (pat binds q)) []
+        | TPAs (Local l) _ => [l]
+        | otherwise => []
 
 -- The place of an arm: its first pattern, else its condition, else its result.
 fn :: arm span TArm => Span
@@ -804,14 +798,11 @@ fn :: has error pat TPat => Bool
         | otherwise => list any (p kids p) (q => has error pat q)
 
 fn :: verify t TFn [Span] => [Diag]
-      verify t f places =  list reverse (node verified places [] (tfn_body f))
+      verify t f places =  t sites (tfn_body f) (e => (node faults places e) :: (p sites (t pats e) (q => pat faults places q)))
 
--- The faults of a node, then those of its patterns, then those of the nodes under it, in the order
--- of the walk in depth, put in front of those found before (A3): `verify t` reverses them once. Why
--- not a list of the nodes left with the children put in front of it, or the faults of a node joined
--- after those found: each such join copies what is left or found, a square in a wide or deep body.
-fn :: node verified [Span] [Diag] TExpr => [Diag]
-      node verified places acc e =  (t kids e) fold (a k => node verified places a k) ((t pats e) fold (a q => pat verified places a q) ((list reverse ((([tx_ty e] :: (inst of e)) fold (ds t => ds :: (type faults (tx_at e) t places)) []) :: (size faults (tx_at e) (insts of e)))) :: acc))
+-- The faults of the type of a node and of what the variables of its symbol took.
+fn :: node faults [Span] TExpr => [Diag]
+      node faults places e =  (([tx_ty e] :: (inst of e)) fold (ds t => ds :: (type faults (tx_at e) t places)) []) :: (size faults (tx_at e) (insts of e))
 
 -- The types the variables of the symbol a node names took; a size is read by `size faults`.
 fn :: inst types [Inst] => [Type]
@@ -900,10 +891,9 @@ fn :: inst of TExpr => [Type]
         | TEDrop _ => []
         | TEError => []
 
--- The faults of a pattern, then those of the patterns inside it, in the order of the walk in depth,
--- put in front of those found before (A3), as `node verified` puts them.
-fn :: pat verified [Span] [Diag] TPat => [Diag]
-      pat verified places acc p =  (p kids p) fold (a q => pat verified places a q) ((list reverse (([tp_ty p] :: (pat inst p)) fold (ds t => ds :: (type faults (tp_at p) t places)) [])) :: acc)
+-- The faults of the type of a pattern and of what the variables of its constructor took.
+fn :: pat faults [Span] TPat => [Diag]
+      pat faults places p =  ([tp_ty p] :: (pat inst p)) fold (ds t => ds :: (type faults (tp_at p) t places)) []
 
 fn :: pat inst TPat => [Type]
       pat inst p =  (tp_is p) ->

@@ -474,14 +474,17 @@ fn :: free metas Solve Type => [Meta]
       free metas s t =  (resolved s t) -> metas in
 
 fn :: metas in Type => [Meta]
-      metas in t =  t ->
-        | TMeta m => [m]
-        | TCon _ ts => ts fold (acc x => acc :: (metas in x)) []
-        | TFun ps r => (ps fold (acc x => acc :: (metas in x)) []) :: (metas in r)
-        | TTuple ts => ts fold (acc x => acc :: (metas in x)) []
-        | TTensor _ e _ => metas in e
-        | TVar _ => []
-        | TError => []
+      metas in t =  gathered [t] (x => inner types x) (x => meta here x)
+
+-- The unknown a type is.
+fn :: meta here Type => [Meta]
+      meta here (TMeta m) =  [m]
+      meta here (TCon _ _) =  []
+      meta here (TFun _ _) =  []
+      meta here (TTuple _) =  []
+      meta here (TTensor _ _ _) =  []
+      meta here (TVar _) =  []
+      meta here TError =  []
 
 -- The unknowns of a type joined with the error type are of the error type too: the fault was
 -- said where the error is, and nothing that rests on it is said again.

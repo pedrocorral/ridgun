@@ -20,6 +20,12 @@
 --               a row takes each operand, a packed hole one operand read (E335); the first value of
 --               a fold taken (E397); also the map by text at most a key, put first, grouped, and the
 --               map of the places of a list.
+--   the walk family of common/compose (09 §2): `gathered` gives what `pick` gives of every node in
+--               the order of the walk (a node before its parts, the parts in the order `kids` gives,
+--               the trees of a list one after the other), several items of one node in their
+--               order, none for a node `pick` passes; `hand down` hands each node what its parent
+--               gave it; `fold tree` carries one state through every node; a tree of 100 000 leaves
+--               under one node and a chain of 2 000 nodes are gathered whole.
 --   targets:    tests/runtime/run-common.sh builds these checks for LLVM and for the x86-64 encoder.
 import common.map
 import common.id
@@ -71,6 +77,24 @@ fn :: speed run Int => ()
         m = put all MapEmpty (count from 0 n [])
         cyc = parts or none (components n (v => (v < n - 1) -> | True => [v + 1] | False => [0]))
         echo "{key map size m 0} {list len cyc} {list len (list nth or cyc 0 [])}"
+
+-- A tree for the walk family: a number and the trees under it.
+type Bush = Twig Int [Bush]
+
+fn :: twigs of Bush => [Bush]
+      twigs of (Twig _ ks) =  ks
+
+fn :: twig number Bush => Int
+      twig number (Twig v _) =  v
+
+-- A twig with n leaves under it, numbered from 1.
+fn :: fan of twigs Int => Bush
+      fan of twigs n =  Twig 0 ((count from 1 (n + 1) []) map (k => Twig k []))
+
+-- A chain of n twigs, each under the one before, numbered from n down to 1.
+fn :: nested twigs Int Bush => Bush
+      nested twigs 0 b =  b
+      nested twigs n b =  nested twigs (n - 1) (Twig n [b])
 
 fn :: unit checks => ()
       unit checks =
@@ -168,7 +192,15 @@ fn :: unit checks => ()
         e51 = assert true ((template takes (Pieces [PieceWord "send", PiecePacked, PieceWord "to", PieceOperand Borrowed])) == [Borrowed, Borrowed] and (template takes (NameThen [Reused, Borrowed])) == [Reused, Borrowed] and (template takes (Pieces [PieceOperand Reused, PieceRest])) == [Reused]) "E335: a packed hole is one operand read; the words and the rest take none"
         e52 = assert true ((named takes "send_to") == [[Borrowed, Borrowed]] and (spelled takes "+") == [Reused, Borrowed]) "E335: the row of `send _ to _` and the operator `+` say how they take each operand"
         e53 = assert true ((named takes "fold") == [[Borrowed, Borrowed, Reused]]) "E397: the first value of a fold is taken"
-        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54)
+        -- the walk family (09 §2)
+        bush = Twig 1 [Twig 2 [Twig 4 []], Twig 3 []]
+        e60 = assert true ((gathered [bush] (b => twigs of b) (b => [twig number b])) == [1, 2, 4, 3]) "a node before its parts, the parts in the order kids gives them"
+        e61 = assert true ((gathered [bush] (b => twigs of b) (b => ((twig number b) % 2 == 0) -> | True => [twig number b, 10 * (twig number b)] | False => [])) == [2, 20, 4, 40]) "the items of one node in their order, none for a node pick passes"
+        e62 = assert true ((gathered [bush, Twig 7 [Twig 8 []]] (b => twigs of b) (b => [twig number b])) == [1, 2, 4, 3, 7, 8] and (gathered [] (b => twigs of b) (b => [twig number b])) == []) "the trees of a list one after the other; no tree, nothing"
+        e63 = assert true ((hand down [(bush, 0)] (b d => (twigs of b) map (k => (k, d + 1))) (b d => [(twig number b, d)])) == [(1, 0), (2, 1), (4, 2), (3, 1)]) "each node with what its parent handed it"
+        e64 = assert true ((fold tree bush 0 (b => twigs of b) (s b => s + (twig number b))) == 10 and (fold tree bush [] (b => twigs of b) (s b => [twig number b] :: s)) == [3, 4, 2, 1]) "one state through every node, in the order of the walk"
+        e65 = assert true ((list len (gathered [fan of twigs 100000] (b => twigs of b) (b => [twig number b]))) == 100001 and (list len (gathered [nested twigs 2000 (Twig 0 [])] (b => twigs of b) (b => [twig number b]))) == 2001) "a wide tree and a deep one gathered whole"
+        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e60 + e61 + e62 + e63 + e64 + e65)
 
 -- How the row of each built-in of that name takes its operands, one list for each row.
 fn :: named takes String => [[Take]]

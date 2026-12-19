@@ -57,7 +57,7 @@ fn :: tensor fault Kinds TFn (KeyMap Int Bool) String (Local => String) TExpr =>
         | TETensor form _ => form faults ks holder e form
         | TERead _ axes _ => read faults ks holder axes
         | TECall s _ args => call faults ks f ov holder e s args
-        | TEPar binds r => par write faults ks f holder named (binds fold (acc b => acc :: (pat binds (tbind_pat b))) []) r
+        | TEPar binds r => par write faults ks f holder named (p sites (binds map (b => tbind_pat b)) (q => pat bound q)) r
         | TEIndexed rs x => order fault ks holder rs x
         | TELit _ => []
         | TELocal _ => []
@@ -250,13 +250,21 @@ fn :: index fault Kinds String TAxis => [Diag]
 -- Every `arg` of a read is said at it, but those of the read that is the collection of a map; the
 -- kids of that read are read as any other (FR-COMP-010 point 3).
 fn :: arg faults Rows String TExpr => [Diag]
-      arg faults r holder e =  (tx_is e, map collection r e) ->
-        | (TERead _ axes _, _) => (axes fold (acc a => acc :: (arg said holder a)) []) :: (kids args r holder (t kids e))
-        | (_, Some c) => (kids args r holder (t kids c)) :: (kids args r holder ((t kids e) filter (x => tx_id x != tx_id c)))
-        | otherwise => kids args r holder (t kids e)
+      arg faults r holder e =  gathered [e] (x => arg kids r x) (x => arg told here holder x)
 
-fn :: kids args Rows String [TExpr] => [Diag]
-      kids args r holder xs =  xs fold (acc x => acc :: (arg faults r holder x)) []
+-- The `arg` of the places of a read, each said at it.
+fn :: arg told here String TExpr => [Diag]
+      arg told here holder e =  (tx_is e) ->
+        | TERead _ axes _ => axes fold (acc a => acc :: (arg said holder a)) []
+        | otherwise => []
+
+-- The nodes under a node where an `arg` is looked for: those of the collection of a map in place of
+-- the collection itself, every other one as it is.
+fn :: arg kids Rows TExpr => [TExpr]
+      arg kids r e =  (tx_is e, map collection r e) ->
+        | (TERead _ _ _, _) => t kids e
+        | (_, Some c) => (t kids c) :: ((t kids e) filter (x => tx_id x != tx_id c))
+        | otherwise => t kids e
 
 -- The collection of a call of a map, when the call is one.
 fn :: map collection Rows TExpr => Maybe TExpr
@@ -312,11 +320,16 @@ fn :: arg said String TAxis => [Diag]
 -- Out of it, `j=e` and `i=a..b` do not build, and a letter alone that names nothing is a name the
 -- scope does not have: the one fault said of it, since stage 5 gave that read the type of an error.
 fn :: index faults Rows String TExpr => [Diag]
-      index faults r holder e =  (tx_is e) ->
-        | TEIndexed rs x => (unsummed faults r holder rs x) :: (result faults holder (tx_at e) rs (indices read r x) (named read r x)) :: (index faults r holder x)
-        | TERead t axes u => (index faults r holder t) :: (axes fold (acc a => acc :: (place fault holder u a) :: (axis values r holder a)) [])
-        | TEWrite t axes v => (index faults r holder t) :: (axes fold (acc a => acc :: (place fault holder Outside a) :: (axis values r holder a)) []) :: (index faults r holder v)
-        | otherwise => (t kids e) fold (acc x => acc :: (index faults r holder x)) []
+      index faults r holder e =  t sites e (x => index here r holder x)
+
+-- The faults of the algebra a node has itself: the letters of a result, the places of a read or a
+-- write.
+fn :: index here Rows String TExpr => [Diag]
+      index here r holder e =  (tx_is e) ->
+        | TEIndexed rs x => (unsummed faults r holder rs x) :: (result faults holder (tx_at e) rs (indices read x) (named read x))
+        | TERead _ axes u => axes fold (acc a => acc :: (place fault holder u a)) []
+        | TEWrite _ axes _ => axes fold (acc a => acc :: (place fault holder Outside a)) []
+        | otherwise => []
 
 -- A tensor of values is a value in another order of its axes only when it is one: a loop goes over
 -- numbers (FR-COMP-031), and the rows of a tensor of values are its own.
@@ -332,13 +345,6 @@ fn :: order fault Kinds String [Int] TExpr => [Diag]
         | TVar _ => []
         | TMeta _ => []
         | TError => []
-
-fn :: axis values Rows String TAxis => [Diag]
-      axis values r holder a =  a ->
-        | TAxisAt i => index faults r holder i
-        | TAxisNamed _ i => index faults r holder i
-        | TAxisKept _ (Some g) => (index faults r holder (trange_from g)) :: (index faults r holder (trange_to g))
-        | TAxisKept _ Nothing => []
 
 fn :: place fault String Algebra TAxis => [Diag]
       place fault holder u a =  u ->
@@ -366,7 +372,7 @@ fn :: letter word Lettered => String
 fn :: unsummed faults Rows String [Int] TExpr => [Diag]
       unsummed faults r holder rs x =
         summed = shared letters (product operands r x)
-        (indices read r x) fold (acc li => acc :: (unsummed fault holder rs summed li)) []
+        (indices read x) fold (acc li => acc :: (unsummed fault holder rs summed li)) []
 
 fn :: unsummed fault String [Int] [Int] (Int, Span) => [Diag]
       unsummed fault holder rs summed (k, at) =
@@ -384,12 +390,22 @@ fn :: result faults String Span [Int] [(Int, Span)] [Int] => [Diag]
         (list take twice 1) :: lacking
 
 -- Each letter of an axis kept by a read that makes the value, with where it is written.
-fn :: indices read Rows TExpr => [(Int, Span)]
-      indices read r x =  (tx_is x) ->
+fn :: indices read TExpr => [(Int, Span)]
+      indices read x =  gathered [x] (y => value makers y) (y => read places y)
+
+-- The letters a read keeps, each with the place of the read.
+fn :: read places TExpr => [(Int, Span)]
+      read places x =  (tx_is x) ->
         | TERead _ axes _ => axes fold (acc a => acc :: (axis index (tx_at x) a)) []
-        | TECall _ _ args => args fold (acc a => acc :: (indices read r a)) []
-        | TEWidth y => indices read r y
-        | TEEach _ y => indices read r y
+        | otherwise => []
+
+-- The nodes that make the value of a node: the operands of an operation, a width, the body of a loop
+-- over letters; a read makes its value itself.
+fn :: value makers TExpr => [TExpr]
+      value makers x =  (tx_is x) ->
+        | TECall _ _ args => args
+        | TEWidth y => [y]
+        | TEEach _ y => [y]
         | otherwise => []
 
 fn :: axis index Span TAxis => [(Int, Span)]
@@ -402,12 +418,13 @@ fn :: axis index Span TAxis => [(Int, Span)]
         | TAxisNamed _ _ => []
 
 -- The letters of the places of the reads that make the value written with a value or alone in scope.
-fn :: named read Rows TExpr => [Int]
-      named read r x =  (tx_is x) ->
+fn :: named read TExpr => [Int]
+      named read x =  gathered [x] (y => value makers y) (y => named places y)
+
+-- The letters of the places of a read written with a value or alone in scope.
+fn :: named places TExpr => [Int]
+      named places x =  (tx_is x) ->
         | TERead _ axes _ => axes fold (acc a => acc :: (axis named a)) []
-        | TECall _ _ args => args fold (acc a => acc :: (named read r a)) []
-        | TEWidth y => named read r y
-        | TEEach _ y => named read r y
         | otherwise => []
 
 fn :: axis named TAxis => [Int]
@@ -418,18 +435,26 @@ fn :: axis named TAxis => [Int]
 
 -- The letters of each operand of each `@` that makes the value, an operand at a time.
 fn :: product operands Rows TExpr => [[Int]]
-      product operands r x =  (tx_is x) ->
+      product operands r x =  gathered [x] (y => product kids r y) (y => operands contracted r y)
+
+-- The letters of each operand of an `@`, an operand at a time.
+fn :: operands contracted Rows TExpr => [[Int]]
+      operands contracted r x =  (tx_is x) ->
         | TECall s _ args and (row word r s) == Some contraction word => args fold (acc a => acc :: (operand letters r a)) []
-        | TECall _ _ args => args fold (acc a => acc :: (product operands r a)) []
-        | TEWidth y => product operands r y
-        | TEEach _ y => product operands r y
         | otherwise => []
+
+-- The nodes that make the value of a node, but an `@`, whose operands are read by
+-- `operands contracted`.
+fn :: product kids Rows TExpr => [TExpr]
+      product kids r x =  (tx_is x) ->
+        | TECall s _ _ and (row word r s) == Some contraction word => []
+        | otherwise => value makers x
 
 -- An operand of `@`: the letters of its read, or the operands of the `@` it is.
 fn :: operand letters Rows TExpr => [[Int]]
       operand letters r a =  (tx_is a) ->
         | TECall s _ _ and (row word r s) == Some contraction word => product operands r a
-        | otherwise => [(indices read r a) map (ks => first of pair ks)]
+        | otherwise => [(indices read a) map (ks => first of pair ks)]
 
 -- The letters two of the lists have.
 fn :: shared letters [[Int]] => [Int]
@@ -526,23 +551,37 @@ fn :: is literal TExpr => Bool
       is literal _ =  False
 
 -- ── A name written as the subscript of a tensor ──
--- The walk keeps the locals in scope by their spelling: a pattern binds its locals for what follows
--- it, a lambda and an arm for their bodies, the lines of a `||` for one another and the result.
+-- Each local bound by a name the lexer reads as a subscript, the locals in scope handed down the walk
+-- by `scoped kids`.
 fn :: subscript names TFn String (Local => String) (KeyMap String Type) TExpr => [Diag]
-      subscript names f holder local scope e =  (tx_is e) ->
-        | TELet p v rest => (bound subscripts f holder local scope (pat locals p)) :: (subscript names f holder local scope v) :: (subscript names f holder local (scope of f local (pat locals p) scope) rest)
-        | TELetMut l v rest => (bound subscripts f holder local scope [l]) :: (subscript names f holder local scope v) :: (subscript names f holder local (scope of f local [l] scope) rest)
-        | TELambda ps b => subscript names f holder local (scope of f local (ps fold (acc p => acc :: (pat locals p)) []) scope) b
-        | TEMatch es arms => flat (es map (x => subscript names f holder local scope x)) :: (flat (arms map (a => arm subscripts f holder local scope a)))
-        | TEPar binds r =>
-          inner = scope of f local (binds fold (acc b => acc :: (pat locals (tbind_pat b))) []) scope
-          flat ((binds map (b => subscript names f holder local inner (tbind_value b))) :: [subscript names f holder local inner r])
-        | otherwise => flat ((t kids e) map (x => subscript names f holder local scope x))
+      subscript names f holder local scope e =  hand down [(e, scope)] (x sc => scoped kids f local sc x) (x sc => binding subscripts f holder local sc x)
 
-fn :: arm subscripts TFn String (Local => String) (KeyMap String Type) TArm => [Diag]
-      arm subscripts f holder local scope a =
-        inner = scope of f local ((tarm_pats a) fold (acc p => acc :: (pat locals p)) []) scope
-        (flat ((maybe list (tarm_cond a)) map (c => subscript names f holder local inner c))) :: (subscript names f holder local inner (tarm_result a))
+-- The names a `=` binds that the lexer reads as subscripts, said where they are bound.
+fn :: binding subscripts TFn String (Local => String) (KeyMap String Type) TExpr => [Diag]
+      binding subscripts f holder local scope e =  (tx_is e) ->
+        | TELet p _ _ => bound subscripts f holder local scope (pats locals [p])
+        | TELetMut l _ _ => bound subscripts f holder local scope [l]
+        | otherwise => []
+
+-- The nodes under a node, each with the locals in scope there by their spelling: a pattern binds its
+-- locals for what follows it, a lambda and an arm for their bodies, the lines of a `||` for one
+-- another and the result.
+fn :: scoped kids TFn (Local => String) (KeyMap String Type) TExpr => [(TExpr, KeyMap String Type)]
+      scoped kids f local scope e =  (tx_is e) ->
+        | TELet p v rest => [(v, scope), (rest, scope of f local (pats locals [p]) scope)]
+        | TELetMut l v rest => [(v, scope), (rest, scope of f local [l] scope)]
+        | TELambda ps b => [(b, scope of f local (pats locals ps) scope)]
+        | TEMatch es arms => (es map (x => (x, scope))) :: (arms fold (acc a => acc :: (scoped arm f local scope a)) [])
+        | TEPar binds r =>
+          inner = scope of f local (pats locals (binds map (b => tbind_pat b))) scope
+          (binds map (b => (tbind_value b, inner))) :: [(r, inner)]
+        | otherwise => (t kids e) map (x => (x, scope))
+
+-- The condition and the result of an arm, each with the scope its patterns bind.
+fn :: scoped arm TFn (Local => String) (KeyMap String Type) TArm => [(TExpr, KeyMap String Type)]
+      scoped arm f local scope a =
+        inner = scope of f local (pats locals (tarm_pats a)) scope
+        ((maybe list (tarm_cond a)) :: [tarm_result a]) map (x => (x, inner))
 
 fn :: scope of TFn (Local => String) [Local] (KeyMap String Type) => KeyMap String Type
       scope of f local ls scope =  ls fold (acc l => text map put acc (local l) (key map get (tfn_local_types f) (local number l) TError)) scope
@@ -550,11 +589,9 @@ fn :: scope of TFn (Local => String) [Local] (KeyMap String Type) => KeyMap Stri
 fn :: local number Local => Int
       local number (Local l) =  l
 
-fn :: pat locals TPat => [Local]
-      pat locals p =  (tp_is p) ->
-        | TPBind l => [l]
-        | TPAs l q => [l] :: (pat locals q)
-        | otherwise => (p kids p) fold (acc q => acc :: (pat locals q)) []
+-- The locals the patterns of a list bind, in the order of the walk.
+fn :: pats locals [TPat] => [Local]
+      pats locals ps =  (p sites ps (q => pat bound q)) map (l => Local l)
 
 -- A local bound by a name the lexer reads as a subscript (`h_x`), where `h` is a tensor in scope.
 fn :: bound subscripts TFn String (Local => String) (KeyMap String Type) [Local] => [Diag]

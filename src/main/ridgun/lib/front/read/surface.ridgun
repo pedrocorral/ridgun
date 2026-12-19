@@ -318,11 +318,3 @@ fn :: map fields [SFieldSet] (SExpr => SExpr) [SFieldSet] => [SFieldSet]
       map fields [] _ acc =  list reverse acc
       map fields ((SFieldSet at n v):fs) f acc =  map fields fs f ([SFieldSet at n (f v)] :: acc)
 
-fn :: fold tree SExpr A (A SExpr => A) => A
-      fold tree x acc f =
-        below = kids x
-        fold all below (f acc x) f
-
-fn :: fold all [SExpr] A (A SExpr => A) => A
-      fold all [] acc _ =  acc
-      fold all (x:xs) acc f =  fold all xs (fold tree x acc f) f

@@ -479,11 +479,16 @@ fn :: mode missing MProgram Modes (MName, Int) => [String]
         | Nothing => []
 
 fn :: mode places MBody => [(MName, Int)]
-      mode places b =  b ->
-        | Let _ _ r rest => (by modes (rhs positions r)) :: (mode places rest)
-        | Join _ _ first rest => (mode places first) :: (mode places rest)
-        | Switch _ cases other => (cases fold (acc c => acc :: (mode places (mcase_body c))) []) :: ((maybe list other) fold (acc o => acc :: (mode places o)) [])
+      mode places b =  m sites b (x => modes here x)
+
+-- The places of one form whose mode it reads: the operands of its right side, those of a call
+-- that ends the body.
+fn :: modes here MBody => [(MName, Int)]
+      modes here b =  b ->
+        | Let _ _ r _ => by modes (rhs positions r)
         | TailCall _ _ => by modes (end positions b)
+        | Join _ _ _ _ => []
+        | Switch _ _ _ => []
         | Ret _ => []
         | Jump _ _ => []
         | Stop _ => []

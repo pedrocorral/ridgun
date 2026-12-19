@@ -197,7 +197,7 @@ fn :: par layers [TBind] => [[TBind]]
 
 -- The line that binds each local.
 fn :: line owns (KeyMap Int Int) (Int, TBind) => KeyMap Int Int
-      line owns acc (j, b) =  (pattern locals (tbind_pat b)) fold (m l => key map put m l j) acc
+      line owns acc (j, b) =  (pat binds (tbind_pat b)) fold (m l => key map put m l j) acc
 
 -- The lines each line reads a local of.
 fn :: line needs (KeyMap Int Int) (KeyMap Int [Int]) (Int, TBind) => KeyMap Int [Int]
@@ -302,7 +302,7 @@ fn :: read local TExpr => [Int]
         | TEError => []
 
 fn :: bound inside TExpr => [Int]
-      bound inside x =  (t pats x) fold (acc p => acc :: (pattern locals p)) (mut bound x)
+      bound inside x =  (mut bound x) :: (p sites (t pats x) (q => pat bound q))
 
 fn :: mut bound TExpr => [Int]
       mut bound x =  (tx_is x) ->
@@ -337,13 +337,6 @@ fn :: mut bound TExpr => [Int]
         | TEPack _ _ _ => []
         | TEDrop _ => []
         | TEError => []
-
--- The locals a pattern binds, in the order written.
-fn :: pattern locals TPat => [Int]
-      pattern locals p =  (tp_is p) ->
-        | TPBind (Local l) => [l]
-        | TPAs (Local l) q => [l] :: (pattern locals q)
-        | otherwise => (p kids p) fold (acc q => acc :: (pattern locals q)) []
 
 -- ── One unit ──
 fn :: lower unit Rows Signed Catalog (KeyMap Int (Sym, [Sym])) WordsHeld (KeyMap Int Bool) TFn CodeUnit => MFn
@@ -762,7 +755,7 @@ fn :: taken apart Int [MAtom] [TPat] (LEnv => MBody) LEnv => MBody
       taken apart n atoms pats rest env =
         cat = le_catalog env
         a = TArm pats Nothing (TExpr (Span (File 0) 0 0) n TError TEError)
-        locals = pats fold (acc p => acc :: (pattern locals p)) []
+        locals = p sites pats (q => pat bound q)
         decided = decision of cat [arm row cat (list len atoms) a 0] atoms
         code = rest (locals fold (ev l => set held ev (Local l) (Var (InLocal l))) env)
         bind = pathed (le_path env) (BindOf n)
@@ -1349,19 +1342,28 @@ fn :: loop form TExpr => LoopForm
 
 -- The nodes lowered before the loop, in the order it takes their atoms.
 fn :: loop leaves TExpr => [TExpr]
-      loop leaves e =  (loop form e) ->
-        | FormRead t _ => [t]
-        | FormGather t i => [t] :: (loop leaves i)
-        | FormOp _ args => args fold (acc a => acc :: (loop leaves a)) []
-        | FormCut x => loop leaves x
-        | FormWrite t axes v => [t] :: (axes fold (acc a => acc :: (place leaves a)) []) :: (loop leaves v)
-        | FormLeaf => [e]
+      loop leaves e =  gathered [e] (x => parts in loop x) (x => leaf in loop x)
 
-fn :: place leaves TAxis => [TExpr]
-      place leaves a =  a ->
-        | TAxisAt i => loop leaves i
-        | TAxisNamed _ i => loop leaves i
-        | TAxisKept _ _ => []
+-- The leaf a node of a loop is itself: the tensor read or written, or the node.
+fn :: leaf in loop TExpr => [TExpr]
+      leaf in loop e =  (loop form e) ->
+        | FormRead t _ => [t]
+        | FormGather t _ => [t]
+        | FormWrite t _ _ => [t]
+        | FormLeaf => [e]
+        | FormOp _ _ => []
+        | FormCut _ => []
+
+-- The nodes of a loop under a node: the index of a gather, the operands of an operation, what a
+-- width cuts, the places and the value of a write.
+fn :: parts in loop TExpr => [TExpr]
+      parts in loop e =  (loop form e) ->
+        | FormGather _ i => [i]
+        | FormOp _ args => args
+        | FormCut x => [x]
+        | FormWrite _ axes v => (axis indices axes) :: [v]
+        | FormRead _ _ => []
+        | FormLeaf => []
 
 -- The operands of a call: a fold that is a loop takes the leaves of its body, or its tensor.
 fn :: call parts LEnv Sym [TExpr] => [TExpr]
@@ -2083,7 +2085,7 @@ type ArmCode = ac_arm: TArm, ac_binds: [(Int, MAtom)]
 
 fn :: arm join Int Int TArm Goes LEnv MBody => MBody
       arm join n j a k env inner =
-        locals = (tarm_pats a) fold (acc p => acc :: (pattern locals p)) []
+        locals = p sites (tarm_pats a) (q => pat bound q)
         code = lower node (tarm_result a) k (locals fold (ev l => set held ev (Local l) (Var (InLocal l))) env)
         Join (pathed (le_path env) (ArmOf n j)) (locals map (l => (InLocal l, place held as env (InLocal l)))) code inner
 
@@ -2186,14 +2188,23 @@ fn :: kinds meet MemberKind MemberKind => Bool
 
 -- The marks of what a kind takes: a constructor by its number, the others below 0.
 fn :: told marks MemberKind => [Int]
-      told marks k =  k ->
+      told marks k =  gathered [k] (x => kinds inside x) (x => kind marks x)
+
+-- The marks a kind is itself; a kind of several kinds is marked by the kinds inside it.
+fn :: kind marks MemberKind => [Int]
+      kind marks k =  k ->
         | KindInt => [0 - 1]
         | KindBool => [0 - 2]
         | KindText => [0 - 3]
         | KindReal => [0 - 4]
         | KindCtors cs => cs map (c => sym number c)
-        | KindOf ks => ks fold (acc x => acc :: (told marks x)) []
+        | KindOf _ => []
         | KindUntold => [0 - 5]
+
+-- The kinds a kind of several kinds is made of.
+fn :: kinds inside MemberKind => [MemberKind]
+      kinds inside (KindOf ks) =  ks
+      kinds inside _ =  []
 
 -- The parts of a value with a head read in order, each lying where `r` says: in every value, or
 -- where the test of its head holds.
@@ -2251,7 +2262,7 @@ fn :: arm jump (Int => Label) (KeyMap Int ArmCode) Int LEnv => MBody
       arm jump labels codes j env =  (key map find codes j) ->
         | Some c =>
           ev = (ac_binds c) fold (acc la => bound local acc la) env
-          Jump (labels j) (((tarm_pats (ac_arm c)) fold (acc p => acc :: (pattern locals p)) []) map (l => held atom ev (Local l)))
+          Jump (labels j) ((p sites (tarm_pats (ac_arm c)) (q => pat bound q)) map (l => held atom ev (Local l)))
         | Nothing => Jump (labels j) []
 
 -- An arm with a condition: the condition, read with the locals bound, decides between the arm and

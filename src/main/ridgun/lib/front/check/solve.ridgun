@@ -1092,11 +1092,15 @@ fn :: free sizes Solve Type => [Meta]
       free sizes s t =  (resolved s t) -> sizes in
 
 fn :: sizes in Type => [Meta]
-      sizes in t =  t ->
-        | TTensor _ e ds => (ds fold (acc d => acc :: (size meta d)) []) :: (sizes in e)
-        | TCon _ ts => ts fold (acc x => acc :: (sizes in x)) []
-        | TFun ps r => (ps fold (acc x => acc :: (sizes in x)) []) :: (sizes in r)
-        | TTuple ts => ts fold (acc x => acc :: (sizes in x)) []
+      sizes in t =  gathered [t] (x => inner types x) (x => dims here x)
+
+-- The unknown sizes of the dimensions of a tensor type itself.
+fn :: dims here Type => [Meta]
+      dims here t =  t ->
+        | TTensor _ _ ds => ds fold (acc d => acc :: (size meta d)) []
+        | TCon _ _ => []
+        | TFun _ _ => []
+        | TTuple _ => []
         | TMeta _ => []
         | TVar _ => []
         | TError => []

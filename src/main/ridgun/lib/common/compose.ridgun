@@ -7,6 +7,9 @@
 --   each          `xs each f`                      one function on every item
 --   fold          `xs fold f start`                (the language) a state through the items
 --   until stable  `x until stable step by size`    a step repeated while it changes the size
+--   walk          `fold tree n start kids f`       a state through every node of a tree (03 §9)
+--                 `gathered roots kids pick`       what `pick` gives of every node, in walk order
+--                 `hand down roots kids pick`      the same, each node with what its parent hands it
 --   beside        `||` lines, then one function    (the language)
 -- `Out T` is a value with the diagnostics found while it was made: `then` hands the value on and
 -- keeps the diagnostics of both sides, so no function takes an `Out` apart by hand.
@@ -116,6 +119,27 @@ fn :: place index (Int, A) => Int
 
 fn :: place item (Int, A) => A
       place item (_, x) =  x
+
+-- ── The walk family (09 §2), given the `kids` of a tree (03 §9) ──
+-- Every walk of a tree of the compiler (S, N, T, M, L, the patterns, the types) is one of these, so
+-- no function of a stage joins the list of a part to the list gathered: such a join copies all that
+-- the part gathered once for each node above it, a square in a wide or deep tree. A walk that goes
+-- into some nodes only, or hands each part a value, says so in the `kids` it gives.
+
+-- A state through every node of a tree, the node before the nodes under it, those in the order
+-- `kids` gives them.
+fn :: fold tree N A (N => [N]) (A N => A) => A
+      fold tree n start kids f =  (kids n) fold (a k => fold tree k a kids f) (f start n)
+
+-- What `pick` gives of every node of the trees of a list, in the order of the walk: put in front
+-- of what was gathered (A3), each list of `pick` reversed, and the whole reversed once.
+fn :: gathered [N] (N => [N]) (N => [A]) => [A]
+      gathered roots kids pick =  list reverse (roots fold (a n => fold tree n a kids (b x => (list reverse (pick x)) :: b)) [])
+
+-- The same, each node with the value its parent handed it: `kids` gives the nodes under a node,
+-- each with the value it hands that node (`hand down` of 09 §2).
+fn :: hand down [(N, W)] (N W => [(N, W)]) (N W => [A]) => [A]
+      hand down roots kids pick =  gathered roots ((x, v) => kids x v) ((x, v) => pick x v)
 
 -- The two items of a pair.
 fn :: first of pair (A, B) => A

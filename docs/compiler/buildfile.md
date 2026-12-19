@@ -2,7 +2,7 @@
 
 The build file (`build.ridgun`) read by the parser of the language (ADR-0038): the entries it declares, its dependencies and its literals, as `ridgunc values` writes them.
 
-## `lib/front/read/buildfile.ridgun` (195 lines)
+## `lib/front/read/buildfile.ridgun` (203 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
@@ -23,6 +23,8 @@ The build file (`build.ridgun`) read by the parser of the language (ADR-0038): t
 | `escaped char` | 167 | The escape of one character: backslash, quote, newline, tab, return and braces are escaped, others stay. |
 | `file value named` | 178 | The value of the declaration named `name` (its words apart). |
 | `literal texts` | 186 | The texts of a value: the text itself, or the texts of a list. |
-| `written texts` | 194 | The texts of a literal as `ridgunc values` writes it (`file literal text`): the literal read as the body of a declaration, by the one reader of the values of a file; none for a literal that is no text and no list of texts. `stable` reads the lines of `ridgunc values` with it. |
+| `values listed` | 190 | The values of a list; a value of one piece has none. |
+| `texts here` | 195 | The text a value is itself. |
+| `written texts` | 202 | The texts of a literal as `ridgunc values` writes it (`file literal text`): the literal read as the body of a declaration, by the one reader of the values of a file; none for a literal that is no text and no list of texts. `stable` reads the lines of `ridgunc values` with it. |
 
 When you change a function, change its row.

@@ -27,7 +27,9 @@
 #              times the first); 10 000 lines more give as many items more; one body that grows,
 #              by the same rule: a list of n tuples of a number, a text and a list of two numbers
 #              at stages 5 and 8, and a function of n literal clauses at stage 6 (FINDINGS E475,
-#              E476: walks that copied what they gathered);
+#              E476: walks that copied what they gathered); a body of n lets, each inside the one
+#              before, a tree as deep as it is long, at stages 5 and 8 (the walk family, 09 §2:
+#              FINDINGS E498);
 #   memory:    the peak resident memory, by the same rule, from n = 20 000 (runs of seconds, where a
 #              structure that grows by doubling leaves even steps), read when the run ends;
 #   context:   every source of the reader of step 1 (front/read) is dumped with status 0, and every
@@ -191,6 +193,12 @@ each() { [ -f "$tmp/t$1.ridgun" ] || tuples "$1"; exec $under "$ridgunc" dump --
 if grows "instructions each" 4000 500000000; then ok "stage 8 of a list of n tuples, instructions: $grown"; else bad "speed of stage 8 on a list of n tuples, in instructions: $grown"; fi
 each() { [ -f "$tmp/c$1.ridgun" ] || clauses "$1"; exec $under "$ridgunc" dump --stage 6 "$tmp/c$1.ridgun"; }
 if grows "instructions each" 4000 500000000; then ok "stage 6 of n literal clauses, instructions: $grown"; else bad "speed of stage 6 on n literal clauses, in instructions: $grown"; fi
+# A deep tree: n lets, each the rest of the one before.
+lets() { awk -v n="$1" 'BEGIN { printf "fn :: main => ()\n      main =\n        a0 = 0\n"; for (i = 1; i <= n; i++) printf "        a%d = a%d + %d\n", i, i - 1, i; printf "        echo a%d\n", n }' > "$tmp/d$1.ridgun"; }
+each() { [ -f "$tmp/d$1.ridgun" ] || lets "$1"; exec $under "$ridgunc" dump --stage 5 "$tmp/d$1.ridgun"; }
+if grows "instructions each" 4000 500000000; then ok "stage 5 of n lets, instructions: $grown"; else bad "speed of stage 5 on n lets, in instructions: $grown"; fi
+each() { [ -f "$tmp/d$1.ridgun" ] || lets "$1"; exec $under "$ridgunc" dump --stage 8 "$tmp/d$1.ridgun"; }
+if grows "instructions each" 4000 500000000; then ok "stage 8 of n lets, instructions: $grown"; else bad "speed of stage 8 on n lets, in instructions: $grown"; fi
 
 [ "$failed" -eq 0 ] && echo "ok    ridgunc dump prints a file read to a stage by the printer of its type"
 exit $failed

@@ -180,8 +180,8 @@ fn :: bound in TExpr => [Int]
 fn :: node binds TExpr => [Int]
       node binds x =  (tx_is x) ->
         | TELetMut (Local l) _ _ => [l]
-        | TEPar binds _ => binds fold (acc b => acc :: (pat binds (tbind_pat b))) []
-        | otherwise => (t pats x) fold (acc p => acc :: (pat binds p)) []
+        | TEPar binds _ => p sites (binds map (b => tbind_pat b)) (q => pat bound q)
+        | otherwise => p sites (t pats x) (q => pat bound q)
 
 -- The lambda a local of the function is bound to, when one is.
 fn :: bound lambda TFn Int => Maybe TExpr

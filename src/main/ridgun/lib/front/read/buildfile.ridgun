@@ -184,9 +184,17 @@ fn :: file value named String [RFileValue] => Maybe FileLiteral
 
 -- The texts of a value: the text itself, or the texts of a list.
 fn :: literal texts (Maybe FileLiteral) => [String]
-      literal texts (Some (LitList xs)) =  xs fold (acc x => acc :: (literal texts (Some x))) []
-      literal texts (Some (LitText s)) =  [s]
-      literal texts _ =  []
+      literal texts l =  gathered (maybe list l) (x => values listed x) (x => texts here x)
+
+-- The values of a list; a value of one piece has none.
+fn :: values listed FileLiteral => [FileLiteral]
+      values listed (LitList xs) =  xs
+      values listed _ =  []
+
+-- The text a value is itself.
+fn :: texts here FileLiteral => [String]
+      texts here (LitText s) =  [s]
+      texts here _ =  []
 
 -- The texts of a literal as `ridgunc values` writes it (`file literal text`): the literal read as the
 -- body of a declaration, by the one reader of the values of a file; none for a literal that is no
