@@ -48,6 +48,9 @@ declare i1 @__rg_pal_has_threads()
 ;     runs, empty runs, run tail, run tail end, fresh runs, fresh end, small reserved, hot rings,
 ;     region depth, idem pending, idem hit (8 bytes each, in this order, to 336)
 ; 336 the address of the record itself, read through the thread pointer (the PAL's `__rg_pal_slot`)
+; 344 the lowest byte of its stack mapped (the PAL's fault handler)
+; 352 the three words of the features of the processor, kept by the PAL before the thread runs any
+;     code of the program, read by the choice of a version (common/repr `record features offset`)
 ; 512 the free lists (to 896); 1024 the counts kept by the regions open (tensor.ll), to the end of
 ;     the page
 @rg_records = global i64 0

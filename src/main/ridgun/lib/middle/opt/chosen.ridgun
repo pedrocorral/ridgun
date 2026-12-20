@@ -33,9 +33,12 @@ fn :: run here (Maybe Processor) MName => Bool
         | VariantOf _ _ d n => c == (Some d) and n == 1
         | otherwise => True
 
--- Each function of the program as `versions at` gives it; the copies are added after the rest.
+-- Each function of the program as `versions at` gives it, then each copy of an operation for a set
+-- that a version calls and the program has not; the copies are added after the rest.
 fn :: versions given MProgram RTarget => MProgram
-      versions given p tg =  (int range 0 (mp_count p) []) fold (acc k => versions at acc tg k) p
+      versions given p tg =
+        sent = (int range 0 (mp_count p) []) fold (acc k => versions at acc tg k) p
+        copies wanted sent (flat ((fns of sent) map (f => wanted in sent (mfn_body f))))
 
 -- A copy sends its calls of operations by its set; a round that calls an operation gets its copies.
 fn :: versions at MProgram RTarget Int => MProgram
@@ -46,67 +49,130 @@ fn :: versions at MProgram RTarget Int => MProgram
         | Nothing => p
 
 -- The sets a round chooses among, in the order the choice tries them (FR-COMP-034 point 4): the
--- needs of each variant of each operation it calls, in the order of its calls and of the variants,
--- then those of each level of the target, widest first, each set once; then the set of none, taken
--- when no other is held. A function that is no round, or calls no operation with variants, has none.
+-- needs of each variant of each operation it reaches, in the order they are reached and of the
+-- variants, then those of each level of the target, widest first; then the set of none, taken when
+-- no other is held. A set is kept once, and only when no set before it is within it: the choice
+-- takes the first set held, so a set that holds one before it is never taken (law 7). A function
+-- that is no round, or reaches no operation with variants, has none.
 fn :: sets reached MProgram RTarget MFn => [[FeatureMask]]
       sets reached p tg f =
-        ops = names once ((callees (mfn_body f)) filter (m => list len (processor variants p m) > 0)) []
+        ops = (operations reached p (callees (mfn_body f)) []) filter (m => list len (processor variants p m) > 0)
         | list len ops == 0 or list len (self calls f) == 0 or not (only tail f) => []
-        | otherwise => (sets once (((flat (ops map (m => variant sets p m))) :: ((list reverse (tg_versions tg)) map (v => ver_needs v))) filter (fs => list len fs > 0)) []) :: [[]]
+        | otherwise => sets chosen ((((flat (ops map (m => variant sets p m))) :: ((list reverse (tg_versions tg)) map (v => ver_needs v))) filter (fs => list len fs > 0)) :: [[]]) []
+
+-- The operations a loop reaches (16 R18): each operation it calls, and each operation called in an
+-- operation so reached, in its portable definition or in any of its variants; each once, in the
+-- order they are reached.
+fn :: operations reached MProgram [MName] [MName] => [MName]
+      operations reached _ [] seen =  seen
+      operations reached p (m:rest) seen =
+        | list contains seen m or not (is operation p m) => operations reached p rest seen
+        | otherwise => operations reached p (rest :: (flat (((named fn p m) :: (variant fns p m)) map (g => callees (mfn_body g))))) (seen :: [m])
+
+-- Whether a name is an operation: the portable definition or a variant of an `arch` function.
+fn :: is operation MProgram MName => Bool
+      is operation p m =  list any (named fn p m) (g => mfn_operation g)
+
+-- The function of a name, when the program has it.
+fn :: named fn MProgram MName => [MFn]
+      named fn p m =  (number of p m) ->
+        | Some k => maybe list (fn at p k)
+        | Nothing => []
+
+-- Whether an operation reaches one the run chooses among variants.
+fn :: reaches choice MProgram MName => Bool
+      reaches choice p m =  list any (operations reached p (flat ((named fn p m) map (g => callees (mfn_body g)))) []) (o => list len (processor variants p o) > 0)
 
 fn :: variant sets MProgram MName => [[FeatureMask]]
       variant sets p m =  flat ((variant fns p m) map (v => variant needs v))
 
-fn :: names once [MName] [MName] => [MName]
-      names once [] seen =  seen
-      names once (m:rest) seen =
-        | list contains seen m => names once rest seen
-        | otherwise => names once rest (seen :: [m])
+fn :: sets chosen [[FeatureMask]] [[FeatureMask]] => [[FeatureMask]]
+      sets chosen [] kept =  kept
+      sets chosen (fs:rest) kept =
+        | list any kept (ks => masks within ks fs) => sets chosen rest kept
+        | otherwise => sets chosen rest (kept :: [fs])
 
-fn :: sets once [[FeatureMask]] [[FeatureMask]] => [[FeatureMask]]
-      sets once [] seen =  seen
-      sets once (fs:rest) seen =
-        | list contains seen fs => sets once rest seen
-        | otherwise => sets once rest (seen :: [fs])
+-- Whether every mask of set ks is held by set fs.
+fn :: masks within [FeatureMask] [FeatureMask] => Bool
+      masks within ks fs =  list every ks (k => needs within [k] fs)
 
 -- A round with its sets: as it is with one set or none; else a copy for each set, added to the
 -- program, and the round the choice of them.
 fn :: round versions MProgram Int MFn [[FeatureMask]] => MProgram
       round versions p k f sets =  sets ->
-        | (fs:next:rest) => ((with places sets) map (js => version copy p f js)) fold (acc g => with fn acc g) (body replaced p k (f with mfn_body = sets tried f 0 fs ([next] :: rest)))
+        | (fs:next:rest) => (sets map (x => version copy p f x)) fold (acc g => with fn acc g) (body replaced p k (f with mfn_body = sets tried f 0 fs ([next] :: rest)))
         | otherwise => p
 
--- The copy of a round for set j: its own name, its calls of itself calls of the copy, each call of
--- an operation a call of the first variant the set holds.
-fn :: version copy MProgram MFn (Int, [FeatureMask]) => MFn
-      version copy p f (j, fs) =
-        me = VersionOf (mfn_name f) j fs
+-- The copy of a round for set fs: its own name, its calls of itself calls of the copy, each call of
+-- an operation sent by the set.
+fn :: version copy MProgram MFn [FeatureMask] => MFn
+      version copy p f fs =
+        me = VersionOf (mfn_name f) fs
         (f with mfn_name = me) with mfn_body = operations sent p fs (calls sent (mfn_name f) me [] (mfn_body f))
 
--- Each call of an operation a call of the function the set fs runs for it (`variant taken`).
+-- Each call of an operation a call of what the set fs runs for it (`operation for`).
 fn :: operations sent MProgram [FeatureMask] MBody => MBody
       operations sent p fs b =  b ->
-        | Let q t (Call (Declared m) xs) rest => Let q t (Call (Declared (variant taken p fs m)) xs) (operations sent p fs rest)
-        | TailCall (Declared m) xs => TailCall (Declared (variant taken p fs m)) xs
+        | Let q t (Call (Declared m) xs) rest => Let q t (Call (Declared (operation for p fs m)) xs) (operations sent p fs rest)
+        | TailCall (Declared m) xs => TailCall (Declared (operation for p fs m)) xs
         | otherwise => m map kids b (x => operations sent p fs x)
+
+-- What set fs runs for a call of m: a call of a copy for a set, that copy (its calls are sent by its
+-- set, and there is one copy for each pair of operation and set, never a copy of a copy: a copy whose
+-- set holds no variant of an operation it calls still reaches that operation's choice, and would be
+-- copied again each round of `open calls`); else the first variant of m it holds (`variant taken`);
+-- and when that is an operation that reaches one the run chooses among, the copy of it for fs, in
+-- which those are known in turn (16 R18: an operation called inside one is found from the set it
+-- stands in).
+fn :: operation for MProgram [FeatureMask] MName => MName
+      operation for p fs m =
+        v = variant taken p fs m
+        | copy for set m => m
+        | is operation p v and reaches choice p v => VersionOf v fs
+        | otherwise => v
+
+fn :: copy for set MName => Bool
+      copy for set m =  m ->
+        | VersionOf _ _ => True
+        | otherwise => False
+
+-- The copies of operations for a set the program calls and does not have, each with its calls sent
+-- by its set; a copy may call others, made in turn. One copy for each pair (operation, set).
+fn :: copies wanted MProgram [MName] => MProgram
+      copies wanted p [] =  p
+      copies wanted p (m:rest) =  (named fn p m, m) ->
+        | ([], VersionOf v fs) => (named fn p v) ->
+          | (g:_) =>
+            c = (g with mfn_name = m) with mfn_body = operations sent p fs (mfn_body g)
+            copies wanted (with fn p c) (rest :: (wanted in p (mfn_body c)))
+          | [] => copies wanted p rest
+        | otherwise => copies wanted p rest
+
+-- The copies a body calls that the program does not have.
+fn :: wanted in MProgram MBody => [MName]
+      wanted in p b =  (callees b) filter (m => version missing p m)
+
+fn :: version missing MProgram MName => Bool
+      version missing p m =  m ->
+        | VersionOf _ _ => list len (named fn p m) == 0
+        | otherwise => False
 
 -- The choice of the copies (16 R18): set j and those after it, each but the last tried on the
 -- words of features the start found, the copy of the first held called with the round's
 -- parameters; the last set, of none, taken with no test. A set not held goes on at the label of the
 -- next.
 fn :: sets tried MFn Int [FeatureMask] [[FeatureMask]] => MBody
-      sets tried f j fs [] =  version called f j fs
+      sets tried f _ fs [] =  version called f fs
       sets tried f j fs (next:rest) =  Join (ArmOf 0 (j + 1)) [] (sets tried f (j + 1) next rest) (masks tried f j fs fs)
 
--- Each mask of set j tried in turn (`cpu_holds`: whether the word of the mask has all its bits),
--- the copy called when all hold, the next set tried when one does not.
+-- Each mask of set j tried in turn (`FeaturesHeld`: whether the word of the mask the start found has
+-- all its bits, read in place), the copy called when all hold, the next set tried when one does not.
 fn :: masks tried MFn Int [FeatureMask] [FeatureMask] => MBody
       masks tried f j fs ms =  ms ->
         | (m:rest) =>
           q = OfStep j (list len rest)
-          Let q WordBool (Call (Entry (own number FeaturesHeld)) [Num (mask_word m), Num (mask_bits m)]) (Switch (Var q) [MCase (OnBool True) (masks tried f j fs rest)] (Some (Jump (ArmOf 0 (j + 1)) [])))
-        | [] => version called f j fs
+          Let q WordBool (Prim (FeaturesHeld m) []) (Switch (Var q) [MCase (OnBool True) (masks tried f j fs rest)] (Some (Jump (ArmOf 0 (j + 1)) [])))
+        | [] => version called f fs
 
-fn :: version called MFn Int [FeatureMask] => MBody
-      version called f j fs =  TailCall (Declared (VersionOf (mfn_name f) j fs)) ((mfn_params f) map (pt => Var (first of pair pt)))
+fn :: version called MFn [FeatureMask] => MBody
+      version called f fs =  TailCall (Declared (VersionOf (mfn_name f) fs)) ((mfn_params f) map (pt => Var (first of pair pt)))

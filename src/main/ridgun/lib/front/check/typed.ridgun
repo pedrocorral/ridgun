@@ -36,8 +36,10 @@ type TExpr = tx_at: Span, tx_id: Int, tx_ty: Type, tx_is: TKind
 -- expression (06, loops; FR-COMP-031), the letters of the axes it goes over and its body, the
 -- operations on one element, with reads with letters and numbers at its leaves. `TEIndexed`: the
 -- value of a left side with letters that is a tensor, its axes in the order of the letters of the
--- result (FR-COMP-010 point 2, the algebra of indices).
-type TKind = TELit Literal | TELocal Local | TERef Sym [Inst] | TECall Sym [Inst] [TExpr] | TEApply TExpr [TExpr] | TELambda [TPat] TExpr | TELet TPat TExpr TExpr | TELetMut Local TExpr TExpr | TESet Local TExpr | TEThen TExpr TExpr | TEMatch [TExpr] [TArm] | TEPar [TBind] TExpr | TETuple [TExpr] | TEList [TExpr] | TERecord Sym [TField] | TEUpdate TExpr [TField] | TEFieldOf TExpr Sym | TEFieldSet TExpr Sym TExpr | TERead TExpr [TAxis] Algebra | TEWrite TExpr [TAxis] TExpr | TETensor TensorForm [TExpr] | TEDiscard TExpr | TEScope ScopeKind TExpr TExpr | TEWidth TExpr | TEInject Sym TExpr | TESpread TExpr | TEPack Int Bool TExpr | TEDrop TExpr | TESized TExpr | TEEach [Int] TExpr | TEIndexed [Int] TExpr | TEError
+-- result (FR-COMP-010 point 2, the algebra of indices). `TEError`: a node stage 5 could not type,
+-- with the operands it was written with, typed: every check of T walks them, so a fault under a
+-- call no row was chosen for is said at its own place (FR-COMP-010 point 2; law 5).
+type TKind = TELit Literal | TELocal Local | TERef Sym [Inst] | TECall Sym [Inst] [TExpr] | TEApply TExpr [TExpr] | TELambda [TPat] TExpr | TELet TPat TExpr TExpr | TELetMut Local TExpr TExpr | TESet Local TExpr | TEThen TExpr TExpr | TEMatch [TExpr] [TArm] | TEPar [TBind] TExpr | TETuple [TExpr] | TEList [TExpr] | TERecord Sym [TField] | TEUpdate TExpr [TField] | TEFieldOf TExpr Sym | TEFieldSet TExpr Sym TExpr | TERead TExpr [TAxis] Algebra | TEWrite TExpr [TAxis] TExpr | TETensor TensorForm [TExpr] | TEDiscard TExpr | TEScope ScopeKind TExpr TExpr | TEWidth TExpr | TEInject Sym TExpr | TESpread TExpr | TEPack Int Bool TExpr | TEDrop TExpr | TESized TExpr | TEEach [Int] TExpr | TEIndexed [Int] TExpr | TEError [TExpr]
 
 type TArm = tarm_pats: [TPat], tarm_cond: Maybe TExpr, tarm_result: TExpr
 
@@ -135,7 +137,7 @@ fn :: each body (Sym => Maybe ScalarOp) TExpr => Maybe TKind
         | TEDrop _ => Nothing
         | TEEach _ _ => Nothing
         | TEIndexed _ _ => Nothing
-        | TEError => Nothing
+        | TEError _ => Nothing
 
 -- An operand of an element-wise expression goes over the elements, or is one number for all of them.
 fn :: one or each TExpr => Bool
@@ -175,7 +177,7 @@ fn :: each opened TExpr => Maybe ([Int], TExpr)
         | TESpread _ => Nothing
         | TEPack _ _ _ => Nothing
         | TEDrop _ => Nothing
-        | TEError => Nothing
+        | TEError _ => Nothing
 
 fn :: is scalar row (Maybe ScalarOp) => Bool
       is scalar row (Some _) =  True
@@ -248,7 +250,7 @@ fn :: value axes letters TExpr => Maybe [Int]
         | TEPack _ _ _ => Nothing
         | TEDrop _ => Nothing
         | TEIndexed _ _ => Nothing
-        | TEError => Nothing
+        | TEError _ => Nothing
 
 -- Whether a node goes over elements: an element-wise expression, or a read with letters.
 fn :: goes over TExpr => Bool
@@ -284,7 +286,7 @@ fn :: goes over TExpr => Bool
         | TESpread _ => False
         | TEPack _ _ _ => False
         | TEDrop _ => False
-        | TEError => False
+        | TEError _ => False
 
 -- The letters of the axes of a read, when every axis runs with a letter.
 fn :: lettered axes [TAxis] [Int] => Maybe [Int]
@@ -350,15 +352,15 @@ fn :: written kind Solve (Sym => Maybe ScalarOp) (KeyMap Int Algebra) NExpr => T
           | NVar l => TELocal l
           | NRef _ => (meta find (sv_chosen s) p) ->
             | Some c => TERef (cand_sym c) ((cand_inst c) map (i => resolved inst s i))
-            | Nothing => TEError
+            | Nothing => TEError []
           | NCall _ args => (meta find (sv_chosen s) p) ->
             | Some c => TECall (cand_sym c) ((cand_inst c) map (i => resolved inst s i)) (args map (a => written node s sc al a))
-            | Nothing => TEError
+            | Nothing => TEError (args map (a => written node s sc al a))
           | NApply f args => TEApply (written node s sc al f) (args map (a => written node s sc al a))
           | NLambda _ b => TELambda (tops map (kp => written pat s (nx_id n) kp)) (written node s sc al b)
           | NLet _ v rest => (tops map (kp => written pat s (nx_id n) kp)) ->
             | (tp:[]) => TELet tp (written node s sc al v) (written node s sc al rest)
-            | otherwise => TEError
+            | otherwise => TEError [written node s sc al v, written node s sc al rest]
           | NLetMut l v rest => TELetMut l (written node s sc al v) (written node s sc al rest)
           | NSet l v => TESet l (written node s sc al v)
           | NThen a b => TEThen (written node s sc al a) (written node s sc al b)
@@ -379,12 +381,12 @@ fn :: written kind Solve (Sym => Maybe ScalarOp) (KeyMap Int Algebra) NExpr => T
           | NIndexed ls v => (meta find (sv_meant s) p) ->
             | Some True => TEIndexed ls (written node s sc al v)
             | Some False => tx_is (written node s sc al v)
-            | Nothing => TEError
+            | Nothing => TEError [written node s sc al v]
           | NByType _ x y => (meta find (sv_meant s) p) ->
             | Some True => tx_is (written node s sc al (mg_node x))
             | Some False => tx_is (written node s sc al (mg_node y))
-            | Nothing => TEError
-          | NError => TEError
+            | Nothing => TEError []
+          | NError => TEError []
 
 fn :: resolved inst Solve Inst => Inst
       resolved inst s (InstType t) =  InstType (resolved s t)
@@ -537,7 +539,7 @@ fn :: t kids TExpr => [TExpr]
         | TESpread e => [e]
         | TEPack _ _ e => [e]
         | TEDrop e => [e]
-        | TEError => []
+        | TEError es => es
 
 -- The type a value holds: of a local, the type of the local, which every read of it has; else the
 -- type on the node. A read given to a row may carry less of its type than the local: a tensor of a
@@ -598,7 +600,7 @@ fn :: t pats TExpr => [TPat]
         | TEDrop _ => []
         | TEEach _ _ => []
         | TEIndexed _ _ => []
-        | TEError => []
+        | TEError _ => []
 
 -- What `pick` gives for every pattern of a list and the patterns inside each, the pattern before
 -- its parts, the parts in order.
@@ -674,7 +676,7 @@ fn :: tk (Sym => String) TKind [String] => [String]
         | TESpread e => tn name e (["spread "] :: acc)
         | TEPack n t e => tn name e (["pack {n}{twice word t} "] :: acc)
         | TEDrop e => tn name e (["drop "] :: acc)
-        | TEError => ["error"] :: acc
+        | TEError es => tns name es (["error "] :: acc)
 
 -- The nodes of a read after a space, when it has some; a word after a space, when it is one.
 fn :: tafter (Sym => String) [TExpr] [String] => [String]
@@ -781,7 +783,7 @@ fn :: read in error TFn => [Span]
 
 fn :: error places TExpr => [Span]
       error places e =  (tx_is e) ->
-        | TEError => [tx_at e]
+        | TEError _ => [tx_at e]
         | TERead _ axes Outside and list any axes (a => axis alone a) => [tx_at e]
         | otherwise => ((t pats e) filter (p => has error pat p)) map (p => tp_at p)
 
@@ -855,7 +857,7 @@ fn :: insts of TExpr => [Inst]
         | TESpread _ => []
         | TEPack _ _ _ => []
         | TEDrop _ => []
-        | TEError => []
+        | TEError _ => []
 
 -- The types the variables of the symbol a node names took.
 fn :: inst of TExpr => [Type]
@@ -891,7 +893,7 @@ fn :: inst of TExpr => [Type]
         | TESpread _ => []
         | TEPack _ _ _ => []
         | TEDrop _ => []
-        | TEError => []
+        | TEError _ => []
 
 -- The faults of the type of a pattern and of what the variables of its constructor took.
 fn :: pat faults [Span] TPat => [Diag]

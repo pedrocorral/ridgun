@@ -295,14 +295,14 @@ fn :: row had [ScalarRow] ScalarOp MElem => Bool
       row had rows o el =  el ->
         | ElemReal => list contains rows (ScalarRow o OnReals)
         | ElemWord _ _ => list contains rows (ScalarRow o OnWords)
-        | ElemCounted => False
+        | ElemCounted _ => False
 
 -- The bits of an element kind of whole numbers.
 fn :: kind bits MElem => Int
       kind bits el =  el ->
         | ElemWord n _ => 8 * n
         | ElemReal => 64
-        | ElemCounted => 64
+        | ElemCounted _ => 64
 
 fn :: width mask Int => Int
       width mask w =  (word bit w) - 1
@@ -314,7 +314,7 @@ fn :: row written ScalarOp MElem Int LOperand LOperand Int Taken => [LStmt] Take
         t = base
         el ->
           | ElemReal => ([Fault "the generator has no instruction for {scalar op text o} of Reals"], tk)
-          | ElemCounted => ([Fault "an operation of the table of scalar operations on counted values"], tk)
+          | ElemCounted _ => ([Fault "an operation of the table of scalar operations on counted values"], tk)
           | ElemWord _ _ => o ->
             | SAdd => used (fitted el t [Set t (worded Add a b)] d) 1 tk
             | SSub => used (fitted el t [Set t (worded Sub a b)] d) 1 tk
@@ -359,7 +359,7 @@ fn :: cut words MElem LOperand Int => [LStmt]
         | ElemWord n False => [Set d (worded BitAnd x (Imm (width mask (8 * n))))]
         | ElemWord n True => [Set d (worded ShiftLeft x (Imm (64 - 8 * n))), Set d (worded ShiftRightSigned (FromSlot d) (Imm (64 - 8 * n)))]
         | ElemReal => [Set d (Plain x)]
-        | ElemCounted => [Set d (Plain x)]
+        | ElemCounted _ => [Set d (Plain x)]
 
 -- The bits of the width of x as they lie, into slot u.
 fn :: unsigned bits Int LOperand Int => [LStmt]

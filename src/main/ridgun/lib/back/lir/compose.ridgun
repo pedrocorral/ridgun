@@ -114,7 +114,8 @@ fn :: mname renamed Rows (KeyMap Int String) MName => MName
         | ForFunction g j h n => ForFunction (mname renamed r keys g) j (mname renamed r keys h) n
         | RoundOf g => RoundOf (mname renamed r keys g)
         | ValueOf g => ValueOf (mname renamed r keys g)
-        | VersionOf g j fs => VersionOf (mname renamed r keys g) j fs
+        | VersionOf g fs => VersionOf (mname renamed r keys g) fs
+        | ForKinds g ks => ForKinds (mname renamed r keys g) ks
 
 -- The name of a constructor block of the pool points at the entry of its name text.
 fn :: pool renamed (KeyMap Int Int) PoolItem => PoolItem
@@ -235,7 +236,7 @@ fn :: variant syms (Int, [Int]) => [Int]
       variant syms (_, vs) =  list reverse vs
 
 fn :: numbers of values => [(String, Int)]
-      numbers of values =  [("word_bytes", word bytes), ("count_offset", count offset), ("int_tag_mask", int tag mask), ("false", false word), ("true", true word), ("unit", unit word), ("number_tag", number heap tag), ("text_tag", text heap tag), ("list_tag", list heap tag), ("tensor_tag", tensor heap tag), ("tuple_tag", tuple heap tag), ("ctor_tag", ctor heap tag), ("closure_tag", closure heap tag), ("parts_shift", parts shift), ("alternative_shift", alternative shift), ("mutable_shift", mutable shift), ("immortal_bit", immortal bit), ("ctor_name_offset", ctor name offset), ("ctor_parts_offset", ctor part offset 0), ("tuple_parts_offset", tuple part offset 0), ("closure_code_offset", closure code offset), ("closure_parts_offset", closure part offset 0), ("text_length_offset", text length offset), ("list_vector_offset", list vector offset), ("list_start_offset", list start offset), ("vector_items_offset", vector items offset), ("vector_length_offset", vector length offset), ("record_offers_count_offset", record offers count offset), ("record_self_offset", record self offset)]
+      numbers of values =  [("word_bytes", word bytes), ("count_offset", count offset), ("int_tag_mask", int tag mask), ("false", false word), ("true", true word), ("unit", unit word), ("number_tag", number heap tag), ("text_tag", text heap tag), ("list_tag", list heap tag), ("tensor_tag", tensor heap tag), ("tuple_tag", tuple heap tag), ("ctor_tag", ctor heap tag), ("closure_tag", closure heap tag), ("parts_shift", parts shift), ("alternative_shift", alternative shift), ("mutable_shift", mutable shift), ("immortal_bit", immortal bit), ("ctor_name_offset", ctor name offset), ("ctor_parts_offset", ctor part offset 0), ("tuple_parts_offset", tuple part offset 0), ("closure_code_offset", closure code offset), ("closure_parts_offset", closure part offset 0), ("text_length_offset", text length offset), ("list_vector_offset", list vector offset), ("list_start_offset", list start offset), ("vector_items_offset", vector items offset), ("vector_length_offset", vector length offset), ("record_offers_count_offset", record offers count offset), ("record_self_offset", record self offset), ("record_features_offset", record features offset)]
 
 fn :: number line (String, Int) => String
       number line (name, v) =  "define i64 @rg_repr_{name}() alwaysinline " + (in braces "ret i64 {v}")

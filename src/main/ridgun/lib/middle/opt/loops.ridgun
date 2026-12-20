@@ -31,7 +31,20 @@ import middle.opt.callgraph
 -- it reads none: the loop still stops on tensors of other axes); one output is the value, several a
 -- tuple whose parts take the places of the outputs.
 fn :: joined program MProgram => MProgram
-      joined program p =  ((fns of p) map (f => f with mfn_body = joined body (sizes carried MapEmpty (mfn_body f)))) fold (q f => with fn q f) (MProgram MapEmpty 0 MapEmpty (mp_roots p))
+      joined program p =  ((fns of p) map (f => f with mfn_body = joined body (blocks made (mfn_body f)) (sizes carried MapEmpty (mfn_body f)))) fold (q f => with fn q f) (MProgram MapEmpty 0 MapEmpty (mp_roots p))
+
+-- The tensors a body makes anew, each a block of its own that no other tensor of the body can be: a
+-- tensor made, and what a loop gives (a new tensor, or a block renewed, which the tensor it renews
+-- no longer names), at its place or at a part of its tuple of outputs.
+fn :: blocks made MBody => Places
+      blocks made b =  places added places none (m sites b (x => block made here x))
+
+fn :: block made here MBody => [MPlace]
+      block made here b =  b ->
+        | Let q _ (TensorMade _ _ _) _ => [q]
+        | Let q _ (Loop _) _ => [q]
+        | Let q _ (PartOf (InTuple _) _ _ (Var (LoopsOf _))) _ => [q]
+        | otherwise => []
 
 -- The sizes of a tensor are a fact of it that no write changes, so what the body learns of them
 -- holds in the rest of it: after a loop, every tensor the loop made, read or wrote, at the element or
@@ -114,17 +127,17 @@ fn :: size given MPlace MAtom MAtom => MAtom
         | a == Var q => z
         | otherwise => a
 
-fn :: joined body MBody => MBody
-      joined body b =  b ->
-        | Let q t (Loop lp) rest => run joined (run gathered [(q, t, lp)] [] rest)
-        | otherwise => m map kids b (x => joined body x)
+fn :: joined body Places MBody => MBody
+      joined body newly b =  b ->
+        | Let q t (Loop lp) rest => run joined newly (run gathered newly [(q, t, lp)] [] rest)
+        | otherwise => m map kids b (x => joined body newly x)
 
 -- The loops of a run, and the shapes asked between them: a `Shape` of a tensor the run does not
 -- make, before a loop that joins the run, is asked before the run (a shape does not change while
 -- loops run, and a check that stops the run stops it before the loops instead of after them).
-fn :: run gathered [(MPlace, MType, MLoop)] [(MPlace, MType, MRhs)] MBody => [(MPlace, MType, MLoop)] [(MPlace, MType, MRhs)] MBody
-      run gathered run asks b =  (shapes ahead run b []) ->
-        | (more, Let q t (Loop lp) rest) and joins run run lp => run gathered (run :: [(q, t, lp)]) (asks :: more) rest
+fn :: run gathered Places [(MPlace, MType, MLoop)] [(MPlace, MType, MRhs)] MBody => [(MPlace, MType, MLoop)] [(MPlace, MType, MRhs)] MBody
+      run gathered newly run asks b =  (shapes ahead run b []) ->
+        | (more, Let q t (Loop lp) rest) and joins run newly run lp => run gathered newly (run :: [(q, t, lp)]) (asks :: more) rest
         | otherwise => (run, asks, b)
 
 -- The shapes asked at the head of b of tensors the run does not make, and what follows them.
@@ -136,9 +149,9 @@ fn :: shapes ahead [(MPlace, MType, MLoop)] MBody [(MPlace, MType, MRhs)] => [(M
 fn :: first of run (MPlace, MType, MLoop) => MPlace
       first of run (q, _, _) =  q
 
-fn :: run joined ([(MPlace, MType, MLoop)], [(MPlace, MType, MRhs)], MBody) => MBody
-      run joined (run, asks, rest) =
-        after = joined body rest
+fn :: run joined Places ([(MPlace, MType, MLoop)], [(MPlace, MType, MRhs)], MBody) => MBody
+      run joined newly (run, asks, rest) =
+        after = joined body newly rest
         joined = (run) ->
           | ((q, t, lp):[]) => Let q t (Loop lp) after
           | ((q, _, lp):_) => run made q lp run after
@@ -150,17 +163,56 @@ fn :: shape let (MPlace, MType, MRhs) MBody => MBody
 
 -- Whether a loop can join the run before it: of the same space; it reads at the element only what
 -- the run writes at the element, and nothing the run writes elsewhere or folds (a fold is a value
--- only when its loop ends); what it writes the run touches only at the element.
-fn :: joins run [(MPlace, MType, MLoop)] MLoop => Bool
-      joins run run lp =  (run) ->
+-- only when its loop ends); what it writes the run touches only at the element. A tensor that may be
+-- the block of one written where it lies (`block apart`) counts as that one: the loop reads no such
+-- tensor of one the run writes so (it would read the element before the run's write lands, which
+-- one loop after the other reads after), and the run reads no such tensor of one the loop writes so,
+-- but at the element (where every step runs before any write).
+fn :: joins run Places [(MPlace, MType, MLoop)] MLoop => Bool
+      joins run newly run lp =  (run) ->
         | ((_, _, first):_) =>
           n = space axes (loop_space first)
           loops = run map (qtl => third of run qtl)
           here = run fold (acc qtl => acc :: (written here qtl)) []
           away = (loops fold (acc l => acc :: (written away n l)) []) :: (run fold (acc qtl => acc :: (fresh away qtl)) []) :: (run fold (acc qtl => acc :: (totals at qtl)) [])
           mine = (loop_outs lp) fold (acc o => acc :: (into here n o)) []
-          (loop_space first) == (loop_space lp) and list every here (g => touches fit n lp g) and list every away (g => untouched lp g) and list every mine (g => list every loops (l => touches fit n l g)) and list every (written away n lp) (g => list every loops (l => untouched l g))
+          inplace = loops fold (acc l => acc :: (in place writes l)) []
+          runreads = loops fold (acc l => acc :: (tensor reads l)) []
+          (loop_space first) == (loop_space lp) and list every here (g => touches fit n lp g) and list every away (g => untouched lp g) and list every mine (g => list every loops (l => touches fit n l g)) and list every (written away n lp) (g => list every loops (l => untouched l g)) and list every inplace (w => list every (tensor reads lp) (r => block apart newly w r)) and list every (in place writes lp) (w => list every runreads (r => block apart newly w r or both at element n w r))
         | [] => False
+
+-- The tensors a loop writes where they lie, each with the kind of its elements and the place written.
+fn :: in place writes MLoop => [(MPlace, MElem, LoopPlace)]
+      in place writes l =  (loop_outs l) fold (acc o => acc :: (in place write o)) []
+
+fn :: in place write LoopOut => [(MPlace, MElem, LoopPlace)]
+      in place write (LoopOut o el _) =  o ->
+        | Into (Var g) place _ => [(g, el, place)]
+        | Into _ _ _ => []
+        | Fresh _ => []
+        | Renew _ _ => []
+        | Fold _ => []
+
+-- The tensors a loop reads, each with the kind of its elements and the place read.
+fn :: tensor reads MLoop => [(MPlace, MElem, LoopPlace)]
+      tensor reads l =  (loop_steps l) fold (acc st => acc :: (step tensor read st)) []
+
+fn :: step tensor read LoopStep => [(MPlace, MElem, LoopPlace)]
+      step tensor read st =  st ->
+        | StepRead (Var t) el place => [(t, el, place)]
+        | StepRead _ _ _ => []
+        | StepOp _ _ _ => []
+        | StepCut _ _ => []
+
+-- Whether a tensor written where it lies and a tensor read are one tensor (the rules of one place
+-- hold for it) or known to be apart: their elements of other kinds, or one of them a block the body
+-- made anew (`blocks made`). Two parameters, or a parameter and a part of a value, may be one block
+-- (a tensor given twice, FR-COMP-031 point 16).
+fn :: block apart Places (MPlace, MElem, LoopPlace) (MPlace, MElem, LoopPlace) => Bool
+      block apart newly (g, eg, _) (t, et, _) =  g == t or eg != et or places has newly g or places has newly t
+
+fn :: both at element Int (MPlace, MElem, LoopPlace) (MPlace, MElem, LoopPlace) => Bool
+      both at element n (_, _, pw) (_, _, pr) =  at element of n pw and at element of n pr
 
 -- The place of a loop that folds: its value, or the tuple of its values, is there only when it ends.
 fn :: totals at (MPlace, MType, MLoop) => [MPlace]
@@ -583,7 +635,7 @@ fn :: lanes bound MPlace MType [(MPlace, MType, MRhs)] [(MElem, Int)] MBody => M
         (list reverse lets) fold (inner b => step let b inner) ending
 
 fn :: lanes block MPlace Int (Int, (MElem, Int)) => MPlace MType MRhs
-      lanes block q m (j, (el, k)) =  (LanesOf q (m + j), Counted, TensorMade el MadeLanes [Var (LanesOf q k)])
+      lanes block q m (j, (el, k)) =  (LanesOf q (m + j), TensorOf el, TensorMade el MadeLanes [Var (LanesOf q k)])
 
 fn :: step let (MPlace, MType, MRhs) MBody => MBody
       step let (q, t, r) inner =  Let q t r inner
@@ -749,7 +801,7 @@ fn :: held in words MElem => Bool
       held in words el =  el ->
         | ElemWord _ _ => True
         | ElemReal => False
-        | ElemCounted => False
+        | ElemCounted _ => False
 
 -- The element kind of a new tensor of one value at each element held in a word.
 fn :: new words Back => Maybe MElem
@@ -877,6 +929,7 @@ fn :: word row ScalarOp MType => Bool
         | WordBool => truth row o
         | WordUnit => False
         | Counted => False
+        | TensorOf _ => False
         | BlockWord => False
         | Lanes _ _ => False
 
@@ -906,6 +959,7 @@ fn :: word held MType => Bool
         | WordBool => True
         | WordUnit => False
         | Counted => False
+        | TensorOf _ => False
         | BlockWord => False
         | Lanes _ _ => False
 

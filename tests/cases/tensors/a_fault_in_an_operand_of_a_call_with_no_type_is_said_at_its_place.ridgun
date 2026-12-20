@@ -1,0 +1,17 @@
+-- @tests TS-COMP-010
+-- aspect: errors, neighbours
+-- case: a letter alone read outside a statement written with letters, as the right operand of an operation and inside the call of a function of the program, each with no `j` in scope: the call no row could be chosen for keeps its operands, so the build says the letter at its place in every one of them, never an internal error of the lowering (FINDINGS E515)
+-- source: FR-COMP-010 point 2; design 01 (a fault said at its cause)
+-- expect-build-error: no name of the scope reads from 'j' here; a letter alone is an index only in a statement whose result is written with letters or in a product `@` (FR-COMP-010 point 2)
+
+fn :: twice Int => Int
+      twice x =  x * 2
+
+fn :: main => ()
+      main =
+        m = Tensor[Int * 3 * 3]
+        m_(1, 1) = 4
+        k = 1 + m_(1, j)
+        q = twice (m_(j, 1) * 100)
+        echo k
+        echo q

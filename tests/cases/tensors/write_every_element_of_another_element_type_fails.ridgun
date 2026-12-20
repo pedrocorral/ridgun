@@ -2,7 +2,7 @@
 -- aspect: errors
 -- case: `a_i = e` with an expression of another element type does not build
 -- source: FR-COMP-031 point 16, AC-28
--- expect-build-error: main.ridgun:11:9 in function 'main': an index: two types that must be one: Tensor[Real * 3] and Tensor[U32]
+-- expect-build-error: main.ridgun:11:9 in function 'main': an index: two types that must be one: Tensor[Real * 3] and Tensor[U32 * 3]
 
 fn :: main => ()
       main =

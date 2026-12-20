@@ -59,11 +59,15 @@ type MPlace = OfNode Int | InLocal Int | OfPart MPlace Head Int | OfJoin Int Int
 -- step of several parameters is given one message (`PackedIn`), which opens the message: a name of
 -- its own, as the node has the number of the value it packs (FR-COMP-009 point 1). The code of an
 -- operation reached as a function value (`ValueOf m`, 16 R8, ASSUMPTIONS A189): it takes and gives
--- the blocks a function value takes and gives, and calls m with their lanes. The copy of a round
--- for one set of features of the target, arm j of the choice of its copies (`VersionOf m j fs`:
--- stage 8, 16 R18): the set is in the name, as the calls of operations opened into the copy later
--- are sent by it and the back end writes the copy for the widest level it holds.
-type MName = OfSym Sym | LambdaIn Sym Int | PackedIn Sym Int | IdemCode Sym | VariantOf Sym Int Processor Int | ForFunction MName Int MName Int | RoundOf MName | ValueOf MName | VersionOf MName Int [FeatureMask]
+-- the blocks a function value takes and gives, and calls m with their lanes. The copy of a round,
+-- or of an operation a version reaches, for one set of features of the target (`VersionOf m fs`:
+-- stage 8, 16 R18), one for each function and set: the set is in the name, as the calls of
+-- operations opened into the copy later are sent by it and the back end writes the copy for the
+-- widest level it holds. The copy of a
+-- function written for every element type, with the kind each listed variable of its signature
+-- stands for put in its place (`ForKinds m ks`: stage 8, 16 R17), one for each callee and kinds a
+-- call fixes.
+type MName = OfSym Sym | LambdaIn Sym Int | PackedIn Sym Int | IdemCode Sym | VariantOf Sym Int Processor Int | ForFunction MName Int MName Int | RoundOf MName | ValueOf MName | VersionOf MName [FeatureMask] | ForKinds MName [(Int, MElem)]
 
 -- A point control can go to: the code of arm k of a choice (`ArmOf node k`), the code after a
 -- choice (`ExitOf node`), the code after a pattern that takes apart the value of node n (`BindOf n`),
@@ -75,8 +79,11 @@ type Label = ArmOf Int Int | ExitOf Int | BindOf Int | PathLabel [Int] Label | I
 -- How a value is held (07, `repr`): a word that is never counted, or a value on the heap, or the
 -- block of a value that gave its parts up, or none (`BlockWord`: stage 8, read once by a `Reuse`),
 -- or a group held as its lanes, so many of a kind of whole number, a value of no block that the
--- target holds as its description says (`Lanes`, FR-COMP-034 points 10 and 11, ASSUMPTIONS A186).
-type MType = WordInt | WordBool | WordUnit | Counted | BlockWord | Lanes MElem Int
+-- target holds as its description says (`Lanes`, FR-COMP-034 points 10 and 11, ASSUMPTIONS A186),
+-- or a tensor, with the kind of its elements (`TensorOf`: 03 §7, 16 R17): the one fact of a type M
+-- keeps past the lowering, since the kind decides the code of every read and write, and a call that
+-- gives a tensor of a known kind where its callee has a variable calls the copy made for it.
+type MType = WordInt | WordBool | WordUnit | Counted | BlockWord | Lanes MElem Int | TensorOf MElem
 
 type MAtom = Var MPlace | Num Int | Fraction String | Text String | Raw String | NoValue
 
@@ -86,7 +93,19 @@ type MAtom = Var MPlace | Num Int | Fraction String | Text String | Raw String |
 fn :: holds count MType => Bool
       holds count t =  t ->
         | Counted => True
+        | TensorOf _ => True
         | WordInt => True
+        | WordBool => False
+        | WordUnit => False
+        | BlockWord => False
+        | Lanes _ _ => False
+
+-- Whether a value of the type is a block on the heap: a counted value, a tensor.
+fn :: on heap MType => Bool
+      on heap t =  t ->
+        | Counted => True
+        | TensorOf _ => True
+        | WordInt => False
         | WordBool => False
         | WordUnit => False
         | BlockWord => False
@@ -97,8 +116,11 @@ fn :: holds count MType => Bool
 -- function value, which takes the value itself first (16 R8).
 type MCallee = Declared MName | Entry Int | Through MAtom
 
--- How an element of a tensor is held: a word of n bytes, signed or not; a real; a counted value.
-type MElem = ElemWord Int Bool | ElemReal | ElemCounted
+-- How an element of a tensor is held: a word of n bytes, signed or not; a real; a counted value. A
+-- kind this function does not know, where variable k of its signature stands for it, is held as a
+-- counted value is, the runtime reading each element by what the tensor is, and keeps k
+-- (`ElemCounted (Some k)`, 16 R17): a copy made for a kind puts the kind in its place.
+type MElem = ElemWord Int Bool | ElemReal | ElemCounted (Maybe Int)
 
 -- An axis of a tensor read or written: one index, or kept, whether a map goes along it (True) or
 -- gives it whole to its function (`arg`), its range if any, and the size its type declares for it
@@ -130,8 +152,10 @@ type MMake = MadeLiteral [Int] | MadeZeros | MadeFilled | MadeOfList | MadeLanes
 type LaneOp = LanesRead | LanesPicked [Int] | LanesAs | LanesEach ScalarOp | LanesCut | LanesLooked | LanesGiven | LanesCpu Int | LanesWritten
 
 -- An operation written in place: row k of the registry the back end writes inline, with how the
--- call takes each operand (16 R3).
-type PrimOp = RowOp Int [CallTake]
+-- call takes each operand (16 R3); or whether the processor has every feature of a mask, read from
+-- the words the start found, which never change (`FeaturesHeld`: one load, a mask and a compare,
+-- the choice of a version, 16 R18 and R9).
+type PrimOp = RowOp Int [CallTake] | FeaturesHeld FeatureMask
 
 -- How a call of a row takes an operand: it reads it (`OperandRead`), its entry takes the holder the
 -- code gives it (`OperandGiven`), or its entry takes a holder made where the entry is called while
@@ -623,15 +647,26 @@ fn :: mname text (Sym => String) MName => String
       mname text name (ForFunction g j m n) =  "{mname text name g}/for{j}.{n} {mname text name m}"
       mname text name (RoundOf g) =  "{mname text name g}/round"
       mname text name (ValueOf g) =  "{mname text name g}/value"
-      mname text name (VersionOf g j _) =  "{mname text name g}/version{j}"
+      mname text name (VersionOf g fs) =  "{mname text name g}/for {set named fs}"
+      mname text name (ForKinds g ks) =  "{mname text name g}/kinds" + (str join (ks map (kp => kind fixed text kp)) ",")
+
+-- A set of features in a name: each mask as its word and its bits; the set of none.
+fn :: set named [FeatureMask] => String
+      set named fs =  fs ->
+        | [] => "none"
+        | otherwise => str join (fs map (m => "{mask_word m}:{mask_bits m}")) "+"
+
+fn :: kind fixed text (Int, MElem) => String
+      kind fixed text (k, el) =  " {k}={elem text el}"
 
 -- The set of features a function is written for (16 R18): that of the version it is or is made
 -- from; none for the rest.
 fn :: set written for MName => Maybe [FeatureMask]
       set written for m =  m ->
-        | VersionOf _ _ fs => Some fs
+        | VersionOf _ fs => Some fs
         | RoundOf g => set written for g
         | ForFunction g _ _ _ => set written for g
+        | ForKinds g _ => set written for g
         | OfSym _ => Nothing
         | LambdaIn _ _ => Nothing
         | PackedIn _ _ => Nothing
@@ -735,6 +770,7 @@ fn :: mtype text MType => String
       mtype text Counted =  "counted"
       mtype text BlockWord =  "block"
       mtype text (Lanes el n) =  "lanes {n} {elem text el}"
+      mtype text (TensorOf el) =  "tensor {elem text el}"
 
 fn :: lane op text LaneOp => String
       lane op text o =  o ->
@@ -769,6 +805,7 @@ fn :: rhs text (Sym => String) MRhs => String
         | Use a => atom text a
         | Call c xs => "call {mcallee text name c} [{atoms text xs}]"
         | Prim (RowOp k ts) xs => "prim{k}{reused text ts 0} [{atoms text xs}]"
+        | Prim (FeaturesHeld m) _ => "features held {mask_word m} {mask_bits m}"
         | Loop lp => loop text lp
         | Make s xs => "make {name s} [{atoms text xs}]"
         | MakeTuple xs => "tuple [{atoms text xs}]"
@@ -876,7 +913,79 @@ fn :: elem text MElem => String
       elem text (ElemWord n True) =  "i{n * 8}"
       elem text (ElemWord n False) =  "u{n * 8}"
       elem text ElemReal =  "real"
-      elem text ElemCounted =  "counted"
+      elem text (ElemCounted Nothing) =  "counted"
+      elem text (ElemCounted (Some k)) =  "kind{k}"
+
+-- The number of a kind of element, as the runtime numbers them (core/entries.ll): a whole number of
+-- 2^w bytes is 2w, one more when it has a sign; then `Real`, then a counted value.
+fn :: element number MElem => Int
+      element number e =  e ->
+        | ElemWord n s => 2 * (width rank n) + (sign bit s)
+        | ElemReal => 8
+        | ElemCounted _ => 9
+
+-- w for 2^w bytes.
+fn :: width rank Int => Int
+      width rank n =
+        | n <= 1 => 0
+        | otherwise => 1 + (width rank (n / 2))
+
+-- A number of its own for each kind of element: the number the runtime gives a kind, and the
+-- variable k of a kind not known past every kind (16 R17). The key of a copy made for kinds and its
+-- name in the code.
+fn :: kind code MElem => Int
+      kind code el =  el ->
+        | ElemCounted (Some k) => 10 + k
+        | ElemCounted Nothing => element number el
+        | ElemWord _ _ => element number el
+        | ElemReal => element number el
+
+-- One for a kind with a sign, else none: the bit a number of a kind holds for its sign.
+fn :: sign bit Bool => Int
+      sign bit True =  1
+      sign bit False =  0
+
+-- Whether an element kind is a variable of the function that holds it (16 R17).
+fn :: kind open MElem => Bool
+      kind open el =  el ->
+        | ElemCounted (Some _) => True
+        | ElemCounted Nothing => False
+        | ElemWord _ _ => False
+        | ElemReal => False
+
+-- Whether a function still holds a variable of an element kind, on a type or on an element it reads,
+-- writes or makes: it is not opened into another function, whose own variables may have the same
+-- numbers; the copies made for its kinds are (16 R17).
+fn :: kinds left MFn => Bool
+      kinds left f =  (list any (((mfn_params f) map (pt => second of pair pt)) :: [mfn_result f]) (t => type open t)) or (list len (m sites (mfn_body f) (b => kind sites b)) > 0)
+
+fn :: type open MType => Bool
+      type open t =  t ->
+        | TensorOf el => kind open el
+        | Lanes el _ => kind open el
+        | otherwise => False
+
+fn :: kind sites MBody => [Bool]
+      kind sites b =  b ->
+        | Let _ t r _ and (type open t or rhs open r) => [True]
+        | Join _ ps _ _ and list any ps (pt => type open (second of pair pt)) => [True]
+        | otherwise => []
+
+fn :: rhs open MRhs => Bool
+      rhs open r =  r ->
+        | TensorRead el _ _ => kind open el
+        | TensorWrite el _ _ _ => kind open el
+        | TensorMap el _ _ _ _ _ => kind open el
+        | TensorMade el _ _ => kind open el
+        | AtWidth el _ => kind open el
+        | otherwise => False
+
+-- Whether an element is held as a counted value: one of a counted kind, or of a kind not known.
+fn :: elem counted MElem => Bool
+      elem counted el =  el ->
+        | ElemCounted _ => True
+        | ElemWord _ _ => False
+        | ElemReal => False
 
 -- Whether an element of a kind is read widened by its sign: a whole number of a kind with sign; the
 -- bits of a Real and a counted value are read as they lie.
@@ -884,7 +993,7 @@ fn :: elem signed MElem => Bool
       elem signed el =  el ->
         | ElemWord _ s => s
         | ElemReal => False
-        | ElemCounted => False
+        | ElemCounted _ => False
 
 fn :: made text MMake => String
       made text (MadeLiteral dims) =  "literal " + (str join (dims map (d => int to str d)) "x")
@@ -1248,5 +1357,6 @@ fn :: name sym MName => Sym
         | ForFunction g _ _ _ => name sym g
         | RoundOf g => name sym g
         | ValueOf g => name sym g
-        | VersionOf g _ _ => name sym g
+        | VersionOf g _ => name sym g
+        | ForKinds g _ => name sym g
 

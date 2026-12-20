@@ -48,6 +48,7 @@ How the blocks of the new line lie (07, `repr`): stage 9 (`back/lir/layout`) wri
 | `count offset` | 86 | Where the count of a block is: the word before it. |  |
 | `record offers count offset` | 93 | The word of the record of a thread that counts the functions it has on offer (core/agents.ll), which `nothing on offer` reads. |  |
 | `record self offset` | 96 | Where, from the base of fs on x86-64 Linux, the record of the calling thread keeps its own address: the word the code of a program reads (`RecordHere`). |  |
+| `record features offset` | 101 | Where the record of every thread keeps the three words of the features of the processor the start found (pal/linux-x86_64.ll `cpu kept`), read by the choice of a version with one load (16 R18, `FeaturesHeld`). | Each thread keeps its own copy, written before any code of the program runs on it, so the address is the record's, which the code already reaches in one instruction; a global of the runtime would need an address of data in every generator. |
 | `tuple heap tag`, `ctor heap tag`, `closure heap tag` | 84 | The kinds of the blocks of a tuple, a value of a constructor, a function value. |  |
 | `ctor heap tag` | 102 | The tag of a block of a constructor, 4. | — |
 | `closure heap tag` | 105 | The tag of a block of a function value, 6. | — |
@@ -83,12 +84,12 @@ How the blocks of the new line lie (07, `repr`): stage 9 (`back/lir/layout`) wri
 | Function or type | File | Line | What it does |
 |---|---|---|---|
 | `int tag shift` | repr.ridgun | 31 | The places the value of an Int is moved up by in its word: the word shifted down by them, with its sign, is the value. |
-| `number bits offset` | repr.ridgun | 186 | — |
-| `tensor axes offset` | repr.ridgun | 204 | A numeric tensor (core/tensor.ll): the address of the vector of its axes at `tensor axes offset`, of the vector of its data at `tensor data offset`; the kind of its elements in the bits of its header from `alternative shift`. The `packed kinds` kinds from `packed kind first` pack their elements (1, 2 or 4 bytes): the first word of the data holds the number of axes in its low bits (`packed rank mask`), the size of each axis follows a word each, then the elements. Any other kind holds a word for each element, and the sizes of its axes in their own vector. |
-| `tensor data offset` | repr.ridgun | 207 | The offset of the address of the vector of the data of a numeric tensor. |
-| `packed kind first` | repr.ridgun | 210 | The first kind of tensor that packs its elements (1 byte). |
-| `packed kinds` | repr.ridgun | 213 | How many kinds pack their elements: 1, 2 and 4 bytes. |
-| `packed rank mask` | repr.ridgun | 216 | The bits of the first word of packed data that hold the number of axes. |
+| `number bits offset` | repr.ridgun | 192 | — |
+| `tensor axes offset` | repr.ridgun | 210 | A numeric tensor (core/tensor.ll): the address of the vector of its axes at `tensor axes offset`, of the vector of its data at `tensor data offset`; the kind of its elements in the bits of its header from `alternative shift`. The `packed kinds` kinds from `packed kind first` pack their elements (1, 2 or 4 bytes): the first word of the data holds the number of axes in its low bits (`packed rank mask`), the size of each axis follows a word each, then the elements. Any other kind holds a word for each element, and the sizes of its axes in their own vector. |
+| `tensor data offset` | repr.ridgun | 213 | The offset of the address of the vector of the data of a numeric tensor. |
+| `packed kind first` | repr.ridgun | 216 | The first kind of tensor that packs its elements (1 byte). |
+| `packed kinds` | repr.ridgun | 219 | How many kinds pack their elements: 1, 2 and 4 bytes. |
+| `packed rank mask` | repr.ridgun | 222 | The bits of the first word of packed data that hold the number of axes. |
 
 ## The place of the value of an Int in its word
 

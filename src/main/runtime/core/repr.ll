@@ -30,6 +30,7 @@ define i64 @rg_repr_vector_items_offset() alwaysinline { ret i64 8 }
 define i64 @rg_repr_vector_length_offset() alwaysinline { ret i64 16 }
 define i64 @rg_repr_record_offers_count_offset() alwaysinline { ret i64 168 }
 define i64 @rg_repr_record_self_offset() alwaysinline { ret i64 336 }
+define i64 @rg_repr_record_features_offset() alwaysinline { ret i64 352 }
 
 @rg_name_Linux = constant <{ i64, i64, i64, [5 x i8] }> <{ i64 4611686018427387904, i64 1, i64 5, [5 x i8] c"Linux" }>, align 8
 define i64 @rg_ctor_Linux() alwaysinline { ret i64 8589934596 }

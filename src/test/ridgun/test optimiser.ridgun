@@ -27,9 +27,12 @@
 -- holders of a block a tensor holds (E363), a value stored where it stays (E390), `::` taking both
 -- operands (E362), the parts read first and given up (E395), the parts outliving a value given away
 -- (E401), and an internal error of the verifier of M said at its declaration (E320).
+-- `specialise` for kinds (16 R17, §5): a function for every element type gets one copy for each kind
+-- calls give it, shared by the calls of one kind, in which elements are read at their kind; the
+-- function whose kind is a variable is then reached by no call.
 -- `versions` (16 R18, §5): a round that calls an operation of two variants gets one copy for each
 -- set of features (five here: each variant, levels 4 and 3, none), never more, the variant of the
--- set opened in its copy and the choice before the round on the words of features (`cpu_holds`);
+-- set opened in its copy and the choice before the round on the words of features, read in place;
 -- a call of an operation outside any round stays a call through the start's choice, and a program
 -- whose rounds call no operation has no versions; stage 8 keeps only the variants its target runs.
 -- Not covered here: the speed of the rewrites (E395, E402: the cases of perf time them). Of `versions`: the speed
@@ -335,10 +338,10 @@ fn :: main => ()
         e88 = lacks "8" (small written) "shape size 0 l1" "a tensor checked to have the sizes of a loop is not read again where it is written (sizes learned, E508)"
         e89 = prints count "8" (small written) "shape sizes [" 1 "a check of sizes the body knows is gone: only the first write checks the tensor it reads (sizes carried, E508)"
         round = case text "tensors/arch_a_round_that_calls_an_operation_runs_a_copy_for_each_set_of_features"
-        e90 = shows "8" round "rounds _ _ _ _/version0" "a round that calls an operation of two variants gets a copy for the set of its first variant (16 R18, versions)"
-        e91 = shows "8" round "rounds _ _ _ _/version4" "a copy for each set: the variant of AES-NI, the variant of no instruction, levels 4 and 3, none (16 R18)"
-        e92 = lacks "8" round "rounds _ _ _ _/version5" "one copy for each set, never one for each product of sets (16 R18)"
-        e93 = shows "8" round "call entry161 [1 33554432]" "the choice tries the set of the variant of AES-NI on its word (word 1, bit 25) before the round (16 R18, `cpu_holds`)"
+        e90 = shows "8" round "rounds _ _ _ _/for none" "a round that calls an operation of two variants gets a copy for each set, the set of none last (16 R18, versions)"
+        e91 = prints count "8" round "fn rounds _ _ _ _/for " 10 "a copy for each set (the variant of AES-NI, the variant of no instruction, levels 4 and 3, none), each an entry and its round; never one for each product of sets (16 R18, R12)"
+        e92 = lacks "8" round "call entry161 [" "the choice calls no entry: each word of features is read where it lies (16 R18, R9)"
+        e93 = shows "8" round "features held 1 33554432" "the choice tries the set of the variant of AES-NI on its word (word 1, bit 25) before the round (16 R18, `cpu_holds`)"
         e94 = lacks "8" round "call aes round _ _ _/variant0 [" "the variant of AES-NI is opened in the copy of its set: no call of it is left (16 R18)"
         e95 = shows "8" (case text "tensors/arch_portable_definition") "call mix _ _ [" "a call of an operation outside any round stays a call through the choice the start made (16 R18)"
         e96 = lacks "8" (case text "tensors/arch_portable_definition") "/version" "a program whose operations no round calls has no versions (16 R18)"
@@ -346,6 +349,31 @@ fn :: main => ()
         e97 = check (((fns of (variants run ops (linux x86))) map (f => mfn_name f)) == [OfSym (Sym 1), VariantOf (Sym 1) 2 OnX64 1]) "x86-64 keeps the variant of its processor that takes one group; one for arm64 and one of four groups are left out (16 R18, variants run)"
         e98 = check (((fns of (variants run ops (wasm wasi))) map (f => mfn_name f)) == [OfSym (Sym 1)]) "a target with no processor keeps no variant: each operation is its portable definition (FR-COMP-034 point 8)"
         e99 = check (list len (processor variants (variants run ops (linux x86)) (OfSym (Sym 1))) == 1) "the variant the target runs is found after the ones it left out: the variants of a symbol are found by one key, in the order written, whatever places are missing (16 R18)"
-        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99
+        kindcase = case text "tensors/a_function_for_every_element_type_gets_a_copy_for_each_kind_it_is_given"
+        e100 = shows "8" kindcase "read u8 " "a function for every element type, given a Tensor[U8], reads its element at that kind in the copy made for it (16 R17)"
+        e101 = shows "8" kindcase "read real " "given a Tensor[Real], its copy reads a Real: no kind is read at run time (16 R17, 06)"
+        e102 = lacks "8" kindcase "read kind" "no read of a kind not known is left where every call fixes the kind (16 R17)"
+        walker = ["fn :: last at Tensor[V * n] Int => V", "      last at t k =", "        | k <= 0 => t_(0)", "        | otherwise => last at t (k - 1)", ""]
+        onekind = lines (walker :: ["fn :: main => ()", "      main =", "        b = Tensor[U8 * 3] with 200", "        echo (last at b 2)", "        echo (last at b 1)"])
+        twokinds = lines (walker :: ["fn :: main => ()", "      main =", "        b = Tensor[U8 * 3] with 200", "        i = Tensor[Int * 2] with 7", "        echo (last at b 2)", "        echo (last at i 1)", "        echo (last at b 1)"])
+        once = places of (value (stage of "8" onekind)) "fn last at _ _/kinds" 0 0
+        e103 = check (once > 0) "a function for every element type that is not opened (it calls itself) gets a copy for the kind a call gives it (16 R17)"
+        e104 = check ((places of (value (stage of "8" twokinds)) "fn last at _ _/kinds" 0 0) == 2 * once) "two kinds give two copies, and two calls with one kind share one (16 R17)"
+        e105 = lacks "8" twokinds "fn last at _ _ (" "the function whose kind is a variable is reached by no call once every call fixes its kind (16 R17)"
+        through = case text "tensors/arch_an_operation_reached_through_another_operation_is_known_in_each_version"
+        e106 = prints count "8" through "fn rounds _ _ _ _/for " 10 "a round that reaches an operation of variants only through another operation, which is never opened, gets a copy for each set, each an entry and its round (16 R18: reached through an operation so reached; R12)"
+        e107 = lacks "8" through "call many rounds _ _ _ _ [" "in each version the operation between is called as its copy for the set, never through the choice of the start (16 R18)"
+        e108 = shows "8" through "fn many rounds _ _ _ _/for " "the copy of the operation between for a set is made (16 R18, `copies wanted`)"
+        chain = program of [MFn (OfSym (Sym 2)) [] WordUnit (TailCall (Declared (OfSym (Sym 1))) []) True, MFn (OfSym (Sym 1)) [] WordUnit (Ret NoValue) True, MFn (VariantOf (Sym 1) 2 OnX64 1) [] WordUnit (Ret NoValue) True, MFn (OfSym (Sym 3)) [] WordUnit (TailCall (Declared (OfSym (Sym 1))) []) False] [OfSym (Sym 3)]
+        e109 = check (reaches choice chain (OfSym (Sym 2))) "an operation that calls an operation of variants reaches a choice (16 R18)"
+        e110 = check (not (reaches choice chain (OfSym (Sym 1)))) "an operation whose code calls none does not reach a choice, though it has variants itself"
+        e111 = check ((operations reached chain [OfSym (Sym 3)] []) == []) "a function that is no operation reaches nothing through it: reaching goes only through operations (16 R18)"
+        e112 = check ((operations reached chain [OfSym (Sym 2)] []) == [OfSym (Sym 2), OfSym (Sym 1)]) "the operations reached, each once, in the order reached"
+        copied = with fn chain (MFn (VersionOf (OfSym (Sym 2)) [FeatureMask 0 16]) [] WordUnit (TailCall (Declared (OfSym (Sym 1))) []) True)
+        e113 = check ((operation for copied [FeatureMask 0 16] (VersionOf (OfSym (Sym 2)) [FeatureMask 0 16])) == VersionOf (OfSym (Sym 2)) [FeatureMask 0 16]) "a call of the copy of an operation for a set stays that copy, though the portable operation it calls has variants the set does not hold: no copy of a copy, so `open calls` ends (16 R18)"
+        twonames = lines ["fn :: fa Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] => Tensor[U32 * n]", "      fa a c b =", "        c_i = b_i + 1", "        n1 = c_i + a_i", "        n1", "", "fn :: main => ()", "      main =", "        x1 = Tensor[U32 * 5] with 10", "        b = Tensor[U32 * 5] with 1", "        echo (fa x1 x1 b)"]
+        e114 = lacks "8" twonames "= u32 n2_(0)" "a loop joined after one that writes a tensor where it lies reads that tensor, under each of its names, as the value the write gave: no read of it before the write lands (FR-COMP-031 point 16)"
+        e115 = shows "8" twonames "into n2_(0)" "the write of the tensor given twice is kept where it lies, its effect on the caller (FR-COMP-010 point 2)"
+        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114 + e115
         | fails == 0 => echo "[PASS] test optimiser"
         | otherwise => echo "[FAIL] test optimiser: {fails}"

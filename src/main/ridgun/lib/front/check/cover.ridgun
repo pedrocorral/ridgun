@@ -74,7 +74,7 @@ fn :: as match TFn TExpr => [(TExpr, MatchKind)]
         | TEDrop _ => []
         | TEEach _ _ => []
         | TEIndexed _ _ => []
-        | TEError => []
+        | TEError _ => []
 
 fn :: local of TExpr => Maybe Local
       local of (TExpr _ _ _ (TELocal l)) =  Some l
@@ -117,7 +117,7 @@ fn :: check match TFn Catalog Naming (TExpr, MatchKind) => [Diag]
         | TEDrop _ => []
         | TEEach _ _ => []
         | TEIndexed _ _ => []
-        | TEError => []
+        | TEError _ => []
 
 -- A match whose patterns or values hold what could not be read was said where it was read.
 fn :: written in error [TExpr] [TArm] => Bool

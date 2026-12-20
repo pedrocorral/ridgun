@@ -11,6 +11,7 @@ module :: symbols
 import common.id
 import common.compose
 import common.repr
+import common.target
 import middle.lower.mir
 import back.lir.lir
 
@@ -50,7 +51,8 @@ fn :: mname code MName => String
         | ForFunction g j h n => "f{j}.{n}." + (mname code g) + (mname code h)
         | RoundOf g => "r" + (mname code g)
         | ValueOf g => "w" + (mname code g)
-        | VersionOf g j _ => "u{j}." + (mname code g)
+        | VersionOf g fs => "u" + (str join (fs map (m => "{mask_word m}x{mask_bits m}")) "_") + "." + (mname code g)
+        | ForKinds g ks => "k" + (str join (ks map (kp => "{first of pair kp}x{kind code (second of pair kp)}")) "_") + "." + (mname code g)
 
 -- The bytes after the start of the data where the value lies: a block of the pool lies after its
 -- count of holders. A word layout could not lay reaches no back end (the verifier of L refuses it);

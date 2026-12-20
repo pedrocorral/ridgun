@@ -129,32 +129,14 @@ fn :: layout calls => [LayoutCall]
 
 -- The kinds of the elements of a tensor (M's `MElem`).
 fn :: element kinds => [MElem]
-      element kinds =  [ElemWord 1 False, ElemWord 1 True, ElemWord 2 False, ElemWord 2 True, ElemWord 4 False, ElemWord 4 True, ElemWord 8 False, ElemWord 8 True, ElemReal, ElemCounted]
-
--- The number of a kind of element, as the runtime numbers them (core/entries.ll): a whole number of
--- 2^w bytes is 2w, one more when it has a sign; then `Real`, then a counted value.
-fn :: element number MElem => Int
-      element number e =  e ->
-        | ElemWord n s => 2 * (width rank n) + (sign bit s)
-        | ElemReal => 8
-        | ElemCounted => 9
-
--- w for 2^w bytes.
-fn :: width rank Int => Int
-      width rank n =
-        | n <= 1 => 0
-        | otherwise => 1 + (width rank (n / 2))
-
-fn :: sign bit Bool => Int
-      sign bit True =  1
-      sign bit False =  0
+      element kinds =  [ElemWord 1 False, ElemWord 1 True, ElemWord 2 False, ElemWord 2 True, ElemWord 4 False, ElemWord 4 True, ElemWord 8 False, ElemWord 8 True, ElemReal, ElemCounted Nothing]
 
 fn :: element word MElem => String
       element word e =  e ->
         | ElemWord n False => "u{n * 8}"
         | ElemWord n True => "i{n * 8}"
         | ElemReal => "real"
-        | ElemCounted => "value"
+        | ElemCounted _ => "value"
 
 -- ── The calls the compiler makes itself ──
 -- Their rows are in common/builtins (`own call row`): spelling, number and operands.

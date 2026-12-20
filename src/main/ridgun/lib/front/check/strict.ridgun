@@ -288,7 +288,7 @@ fn :: as kept TExpr => [TExpr]
         | TEDrop _ => []
         | TEEach _ _ => []
         | TEIndexed _ _ => []
-        | TEError => []
+        | TEError _ => []
 
 fn :: dropped value Rows Facts (Type => String) String Sym TExpr => [Diag]
       dropped value r t said holder k l =

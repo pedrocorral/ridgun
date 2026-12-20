@@ -102,7 +102,7 @@ fn :: copies of other OpenEnv (Maybe MBody) Int => (Maybe MBody) Int
 fn :: may open OpenEnv MName => Maybe MFn
       may open e m =  (number of (oe_program e) m) ->
         | Some k => (fn at (oe_program e) k) ->
-          | Some g and not (key map get (oe_cyclic e) k False) and not (run chooses e m) and m size (mfn_body g) <= (open bound) => Some g
+          | Some g and not (key map get (oe_cyclic e) k False) and not (run chooses e m) and m size (mfn_body g) <= (open bound) and not (kinds left g) => Some g
           | Some _ => Nothing
           | Nothing => Nothing
         | Nothing => Nothing

@@ -93,13 +93,17 @@ type LlWritten = lw_fns: [LlFn], lw_chosen: [String]
 type LlMade = lm_label: String, lm_body: [LlIns], lm_blocks: [LlBlock], lm_count: Int
 
 -- What the statements of a function are read with: the table of entries, the slots of lanes, the
--- processor of a variant (none for any other function), and the lanes the function gives back.
+-- processor whose instructions it may name (a variant, a version of a round and what is made of
+-- one; none for any other function), and the lanes the function gives back.
 type LlFrom = lx_entries: Entries, lx_lanes: KeyMap Int (MElem, Int), lx_cpu: Maybe Processor, lx_gives: Maybe (MElem, Int)
 
-fn :: ll function Entries LFn => LlFn
-      ll function t given =
+-- A function written with the processor whose instructions it may name, as `fn written` knows it:
+-- the processor of a variant, the target's for a version, whose set holds features of that
+-- processor and into which a variant is opened (16 R18); none for any other function.
+fn :: ll function Entries (Maybe Processor) LFn => LlFn
+      ll function t c given =
         f = written for ByLlvm given
-        made = ll stmts (LlFrom t (lfn_lanes f) (variant cpu (lfn_name f)) (lfn_gives f)) (LlMade "start" [] [] 0) (lfn_body f)
+        made = ll stmts (LlFrom t (lfn_lanes f) c (lfn_gives f)) (LlMade "start" [] [] 0) (lfn_body f)
         LlFn (symbol of link (lfn_name f)) (link conv (lfn_name f)) (lfn_params f) (lfn_slots f) 0 "" (lm_blocks (ll ended made LlStop "end")) (params of lanes f) (lfn_gives f)
 
 -- The parameters of a function that are lanes: its slots of lanes among its first.
@@ -111,11 +115,6 @@ fn :: param of lanes Int (KeyMap Int (MElem, Int)) (Int, (MElem, Int)) => KeyMap
         | k < n => key map put acc k l
         | otherwise => acc
 
-fn :: variant cpu LinkName => Maybe Processor
-      variant cpu l =  l ->
-        | FnLink (VariantOf _ _ c _) => Some c
-        | otherwise => Nothing
-
 -- The functions of a function of L: one, or, when it has a loop over the elements of tensors and
 -- the target has versions, the loop itself in each version (FR-COMP-031 point 8): each loop that can
 -- run as a function of its own is taken out into one (`loops apart`), with a version of it for each
@@ -124,7 +123,7 @@ fn :: variant cpu LinkName => Maybe Processor
 -- of a function is one: its code is not copied for each level.
 fn :: ll versions Entries [CpuVersion] LFn => LlWritten
       ll versions t vs f =
-        | list len vs == 0 or not (holds loop (lfn_body f)) => LlWritten [ll function t f] []
+        | list len vs == 0 or not (holds loop (lfn_body f)) => LlWritten [ll function t Nothing f] []
         | otherwise =>
           apart = loops apart f
           (ap_loops apart) fold (acc g => both written acc (versions made t vs 0 g)) (versions made t vs (ap_words apart) (ap_fn apart))
@@ -132,7 +131,7 @@ fn :: ll versions Entries [CpuVersion] LFn => LlWritten
 -- The function in each version, with a frame block of n words.
 fn :: versions made Entries [CpuVersion] Int LFn => LlWritten
       versions made t vs n f =
-        one = (ll function t f) with llf_frame = n
+        one = (ll function t Nothing f) with llf_frame = n
         | holds loop (lfn_body f) => versions chosen one vs
         | otherwise => LlWritten [one] []
 
@@ -436,10 +435,10 @@ fn :: variants by sym (KeyMap Int (KeyMap Int LFn)) Sym => KeyMap Int LFn
 -- R18: no choice in a round, and no versions of a version); any other, in its versions.
 fn :: fn written Entries RTarget (KeyMap Int (KeyMap Int LFn)) LFn => LlWritten
       fn written t tg alts f =  (lfn_name f) ->
-        | FnLink (VariantOf _ _ c _) => LlWritten [(ll function t f) with llf_features = variant features c f] []
+        | FnLink (VariantOf _ _ c _) => LlWritten [(ll function t (Some c) f) with llf_features = variant features c f] []
         | FnLink (OfSym s) and key map has alts (sym number s) => portable written t tg f (key map pairs (variants by sym alts s))
         | FnLink m => (set written for m) ->
-          | Some fs => LlWritten [(ll function t f) with llf_features = version features tg fs f] []
+          | Some fs => LlWritten [(ll function t (tg_processor tg) f) with llf_features = version features tg fs f] []
           | Nothing => ll versions t (tg_versions tg) f
         | otherwise => ll versions t (tg_versions tg) f
 
@@ -1238,19 +1237,19 @@ fn :: elem type MElem => String
       elem type el =  el ->
         | ElemWord n _ => "i{8 * n}"
         | ElemReal => "i64"
-        | ElemCounted => "i64"
+        | ElemCounted _ => "i64"
 
 fn :: elem align MElem => Int
       elem align el =  el ->
         | ElemWord n _ => n
         | ElemReal => 8
-        | ElemCounted => 8
+        | ElemCounted _ => 8
 
 fn :: elem narrow MElem => Bool
       elem narrow el =  el ->
         | ElemWord n _ => n < 8
         | ElemReal => False
-        | ElemCounted => False
+        | ElemCounted _ => False
 
 -- x, of the type of the kind, as the word of an element: extended with its sign or with zeros.
 fn :: widened text String MElem String String => String
@@ -1261,7 +1260,7 @@ fn :: widened text String MElem String String => String
           | ElemWord n False and n < 8 => "  {out} = zext i{8 * n} {x} to i64" + nl
           | ElemWord _ _ => "  {out} = add i64 {x}, 0" + nl
           | ElemReal => "  {out} = add i64 {x}, 0" + nl
-          | ElemCounted => "  {out} = add i64 {x}, 0" + nl
+          | ElemCounted _ => "  {out} = add i64 {x}, 0" + nl
 
 -- The word x of an element as the type of its kind.
 fn :: narrowed text String MElem String String => String
@@ -1283,7 +1282,7 @@ fn :: row text Bool String ScalarOp MElem String String => String
         ins = (narrowed text p el a "%a{p}") + (narrowed text p el b "%b{p}")
         el ->
           | ElemReal => real row text p o a b
-          | ElemCounted => "  %r{p} = add i64 0, 0" + nl
+          | ElemCounted _ => "  %r{p} = add i64 0, 0" + nl
           | ElemWord _ _ => o ->
             | SAdd => ins + "  %w{p} = add {ty} %a{p}, %b{p}" + nl + (widened text p el "%w{p}" "%r{p}")
             | SSub => ins + "  %w{p} = sub {ty} %a{p}, %b{p}" + nl + (widened text p el "%w{p}" "%r{p}")
@@ -1307,7 +1306,7 @@ fn :: kind width MElem => Int
       kind width el =  el ->
         | ElemWord n _ => 8 * n
         | ElemReal => 64
-        | ElemCounted => 64
+        | ElemCounted _ => 64
 
 -- The comparison of words of an order: signed, as every element is extended to a signed word.
 fn :: order word OrderKind => String

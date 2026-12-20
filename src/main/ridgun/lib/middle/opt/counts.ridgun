@@ -226,6 +226,7 @@ fn :: rhs positions MRhs => [(MAtom, Position)]
         | Call (Entry _) xs => read only xs
         | Call (Through g) xs => [(g, OnlyRead)] :: (kept all xs)
         | Prim (RowOp _ ts) xs => row positions xs ts
+        | Prim (FeaturesHeld _) _ => []
         | Make _ xs => kept all xs
         | MakeTuple xs => kept all xs
         | MakeList xs => kept all xs
@@ -250,7 +251,7 @@ fn :: rhs positions MRhs => [(MAtom, Position)]
 -- value itself (the entry stores the holder it is given), any other the number it reads.
 fn :: stored position MElem => Position
       stored position el =  el ->
-        | ElemCounted => Kept
+        | ElemCounted _ => Kept
         | ElemWord _ _ => OnlyRead
         | ElemReal => OnlyRead
 
@@ -697,6 +698,7 @@ fn :: lent row MRhs [MPlace] => MRhs [MPlace]
         | Prim (RowOp k ts) xs =>
           takes, owed = lent takes xs ts incs []
           (Prim (RowOp k takes) xs, owed)
+        | Prim (FeaturesHeld _) _ => (r, incs)
         | Use _ => (r, incs)
         | Call _ _ => (r, incs)
         | Make _ _ => (r, incs)

@@ -129,7 +129,7 @@ fn :: callee place CallGraph TExpr => [Int]
         | TEDrop _ => []
         | TEEach _ _ => []
         | TEIndexed _ _ => []
-        | TEError => []
+        | TEError _ => []
 
 -- How many marks are set: the measure that ends the settling.
 -- How much is set for the functions of one component, by their places in the call graph.
@@ -204,7 +204,7 @@ fn :: node marks CallGraph Facts (KeyMap Int Int) TExpr => [Marks]
         | TEDrop _ => []
         | TEEach _ _ => []
         | TEIndexed _ _ => []
-        | TEError => []
+        | TEError _ => []
 
 -- A call: of a function of the program, its marks, each parameter it writes or sends carried to the
 -- argument given; of a row of the registry, its columns.
@@ -230,7 +230,7 @@ fn :: taken marks CallGraph Facts Sym => Marks
 
 -- The parameters given at the places `js` of a call, by the places of the locals that are parameters.
 fn :: carried (KeyMap Int Int) [TExpr] [Int] => [Int]
-      carried pl args js =  js fold (acc j => acc :: (param places pl (list nth or args j (TExpr nowhere 0 TError TEError)))) []
+      carried pl args js =  js fold (acc j => acc :: (param places pl (list nth or args j (TExpr nowhere 0 TError (TEError []))))) []
 
 -- The place of the parameter an expression is, if it is one: a parameter, or a name a clause binds
 -- to it (`f n = …` binds `n` to the first), as `param locals` gives them.
@@ -302,7 +302,7 @@ fn :: as dropped TExpr => [TExpr]
         | TEDrop _ => []
         | TEEach _ _ => []
         | TEIndexed _ _ => []
-        | TEError => []
+        | TEError _ => []
 
 fn :: idle line Rows Facts String Sym TExpr => [Diag]
       idle line r t holder k l =
@@ -376,7 +376,7 @@ fn :: acts here Rows Facts TExpr => [Bool]
         | TEDrop _ => []
         | TEEach _ _ => []
         | TEIndexed _ _ => []
-        | TEError => []
+        | TEError _ => []
 
 -- A function the body cannot see: one held by a local, given to it or made by it, may be called
 -- where it goes.

@@ -78,7 +78,7 @@ fn :: shown fault Shown String [Int] TExpr => [Diag]
         | TEDrop _ => []
         | TEEach _ _ => []
         | TEIndexed _ _ => []
-        | TEError => []
+        | TEError _ => []
 
 fn :: holds unwritten [Int] Type => Bool
       holds unwritten ks t =  t ->

@@ -1295,18 +1295,16 @@ fn :: shown rows => [String]
 -- tuple of the items of a list (`list_parts`: the results of the `||` lines of one group, which
 -- `prp lines` of the runtime library gives as a list), the product of tensors read at letters (`tensor_contract`, given the text of
 -- the letters of each operand and the operands), the copy of a value in its mutable parts
--- (`value_copied`, given the value and what is copied, ADR-0041 and FR-COMP-037), a tensor whose
--- elements are each a copy of one value (`tensor_filled_copies`) and whether a word of the features
--- of the processor has every bit of a mask (`cpu_holds`, given the word and the bits: the choice of
--- a version of a round, 16 R18). Each has its row: the spelling of its operation (the label of the runtime's
+-- (`value_copied`, given the value and what is copied, ADR-0041 and FR-COMP-037), and a tensor whose
+-- elements are each a copy of one value (`tensor_filled_copies`). Each has its row: the spelling of its operation (the label of the runtime's
 -- switch, src/main/runtime/core/*.ll), its number there, and how many operands it takes when that
 -- number is fixed (else it takes them as one tuple).
-type OwnCall = IdemGet | IdemPut | IdemTake | ListParts | RegionEnter | RegionExit | ContextEnter | ContextExit | Contraction | ValueCopied | FilledCopies | FeaturesHeld
+type OwnCall = IdemGet | IdemPut | IdemTake | ListParts | RegionEnter | RegionExit | ContextEnter | ContextExit | Contraction | ValueCopied | FilledCopies
 
 type OwnRow = own_spelling: String, own_number: Int, own_takes: Maybe Int
 
 fn :: own calls => [OwnCall]
-      own calls =  [IdemGet, IdemPut, IdemTake, ListParts, RegionEnter, RegionExit, ContextEnter, ContextExit, Contraction, ValueCopied, FilledCopies, FeaturesHeld]
+      own calls =  [IdemGet, IdemPut, IdemTake, ListParts, RegionEnter, RegionExit, ContextEnter, ContextExit, Contraction, ValueCopied, FilledCopies]
 
 fn :: own call row OwnCall => OwnRow
       own call row c =  c ->
@@ -1321,7 +1319,6 @@ fn :: own call row OwnCall => OwnRow
         | Contraction => OwnRow "tensor_contract" 184 Nothing
         | ValueCopied => OwnRow "value_copied" 185 (Some 2)
         | FilledCopies => OwnRow "tensor_filled_copies" 186 Nothing
-        | FeaturesHeld => OwnRow "cpu_holds" 161 (Some 2)
 
 -- The number of a call the compiler makes itself.
 fn :: own number OwnCall => Int

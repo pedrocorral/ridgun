@@ -39,7 +39,8 @@ fn :: mname key MName => Int
         | ForFunction g j m n => hashed [5, mname key g, j, mname key m, n]
         | RoundOf g => hashed [6, mname key g]
         | ValueOf g => hashed [8, mname key g]
-        | VersionOf g j _ => hashed [9, mname key g, j]
+        | VersionOf g fs => hashed ([9, mname key g] :: flat (fs map (m => [mask_word m, mask_bits m])))
+        | ForKinds g ks => hashed ([10, mname key g] :: flat (ks map (kp => [first of pair kp, kind code (second of pair kp)])))
 
 -- The functions in their order.
 fn :: fns of MProgram => [MFn]
@@ -161,7 +162,8 @@ fn :: processor variants MProgram MName => [Int]
         | ForFunction _ _ _ _ => []
         | RoundOf _ => []
         | ValueOf _ => []
-        | VersionOf _ _ _ => []
+        | VersionOf _ _ => []
+        | ForKinds _ _ => []
 
 fn :: variants from MProgram Sym => [Int]
       variants from p s =
@@ -256,6 +258,7 @@ fn :: rhs key MRhs => Int
         | PartOf sh k _ a => hashed [5, shape key sh, k, atom key a]
         | Use a => hashed [6, atom key a]
         | Prim (RowOp k ts) xs => hashed [7, k, takes key ts, atoms key xs]
+        | Prim (FeaturesHeld m) _ => hashed [11, mask_word m, mask_bits m]
         | MakeTuple _ => hashed [8, atoms key (rhs atoms r)]
         | MakeList _ => hashed [8, atoms key (rhs atoms r)]
         | SetPart _ _ _ => hashed [8, atoms key (rhs atoms r)]

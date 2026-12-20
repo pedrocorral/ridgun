@@ -154,7 +154,7 @@ fn :: portable faults (Sym => String) TFn Decl [Variant] => [Diag]
         | TESpread _ => []
         | TEPack _ _ _ => []
         | TEDrop _ => []
-        | TEError => []
+        | TEError _ => []
 
 -- ── The instructions ──
 -- Each call of an instruction: outside every variant it is said; inside one, an instruction the
@@ -200,7 +200,7 @@ fn :: instruction fault Rows Groups (Sym => String) TFn [Variant] TExpr => [Diag
         | TEDrop _ => []
         | TEEach _ _ => []
         | TEIndexed _ _ => []
-        | TEError => []
+        | TEError _ => []
 
 -- An instruction written in variant k: one the processor of the variant has, with its operands as
 -- it reads them. A variant for a word that names no processor is said by `variant faults`.
@@ -270,7 +270,7 @@ fn :: call lacked Rows (Sym => String) String RTarget TExpr => [Diag]
         | TEDrop _ => []
         | TEEach _ _ => []
         | TEIndexed _ _ => []
-        | TEError => []
+        | TEError _ => []
 
 fn :: row lacked Rows (Sym => String) String RTarget TExpr Sym => [Diag]
       row lacked r spelled holder tg e s =  ((tg_lacks tg) filter (k => lacks entry k (entry spelling r s))) map (k => error at ErrType (tx_at e) holder ("'" + (spelled s) + "' is not available for the target " + (tg_name tg) + ": " + (lack reason k)))

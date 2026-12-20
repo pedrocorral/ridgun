@@ -158,7 +158,7 @@ fn :: load elem code MElem => Int
         | ElemWord 4 False => 0x35
         | ElemWord _ _ => 0x29
         | ElemReal => 0x29
-        | ElemCounted => 0x29
+        | ElemCounted _ => 0x29
 
 fn :: store elem code MElem => Int
       store elem code el =  el ->
@@ -167,7 +167,7 @@ fn :: store elem code MElem => Int
         | ElemWord 4 _ => 0x3E
         | ElemWord _ _ => 0x37
         | ElemReal => 0x37
-        | ElemCounted => 0x37
+        | ElemCounted _ => 0x37
 
 -- The rows of the table of scalar operations wasm has (common/target: those of Reals): each operand
 -- is read as an f64 (reinterpret, written after each operand), the result is given back as its bits,
@@ -176,7 +176,7 @@ fn :: scalar code ScalarOp MElem => [Int]
       scalar code o el =  el ->
         | ElemReal => real code o
         | ElemWord _ _ => [0x00]
-        | ElemCounted => [0x00]
+        | ElemCounted _ => [0x00]
 
 fn :: real code ScalarOp => [Int]
       real code o =  o ->

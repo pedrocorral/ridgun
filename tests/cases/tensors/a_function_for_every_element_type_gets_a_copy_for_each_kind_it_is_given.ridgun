@@ -1,0 +1,31 @@
+-- @tests TS-COMP-020
+-- aspect: result, neighbours, targets
+-- case: a function written for every element type (`Tensor[V * n]`) is called with a `Tensor[U8]`, a `Tensor[Int]` and a `Tensor[Real]`, and with the `Tensor[U8]` twice: each element comes back as written, a `Real` as a `Real`; stage 8 gives the function one copy for each kind, shared by the two calls of one kind, in which each element is read at its kind (16 R17)
+-- source: FR-COMP-020 point 10; FR-COMP-031 point 4; design 16 R17, 06 (no kind tested at run time)
+-- expect-output:
+--   200
+--   7
+--   200
+--   2.5
+--   201
+
+fn :: first Tensor[V * n] => V
+      first t =  t_(0)
+
+fn :: bumped Tensor[V * n] V => Tensor[V * n]
+      bumped t v =
+        t_(0) = v
+        t
+
+fn :: main => ()
+      main =
+        b = Tensor[U8 * 3] with 200
+        i = Tensor[Int * 2] with 7
+        r = Tensor[Real * 2] with 2.5
+        echo (first b)
+        echo (first i)
+        echo (first b)
+        echo (first r)
+        d = Tensor[U8 * 1] with 201
+        c = bumped b (first d)
+        echo (first c)

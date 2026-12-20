@@ -85,7 +85,7 @@ fn :: tensor fault Kinds TFn (KeyMap Int Bool) String (Local => String) TExpr =>
         | TEPack _ _ _ => []
         | TEDrop _ => []
         | TEEach _ _ => []
-        | TEError => []
+        | TEError _ => []
 
 -- The elements the lines of a `||` write, after them and before the rest (stage 4, `writes
 -- before`): of a tensor of numbers only, until a rule makes two tasks that change one value safe
@@ -125,7 +125,7 @@ fn :: par write faults Kinds TFn String (Local => String) [Int] TExpr => [Diag]
         | TESpread _ => []
         | TEPack _ _ _ => []
         | TEDrop _ => []
-        | TEError => []
+        | TEError _ => []
 
 fn :: par element fault Kinds TFn String (Local => String) Span TExpr => [Diag]
       par element fault ks f holder named at t =  (type held f t) ->
@@ -162,7 +162,7 @@ fn :: par element fault Kinds TFn String (Local => String) Span TExpr => [Diag]
           | TEDrop _ => []
           | TEEach _ _ => []
           | TEIndexed _ _ => []
-          | TEError => []
+          | TEError _ => []
         | TCon _ _ => []
         | TFun _ _ => []
         | TTuple _ => []
@@ -307,7 +307,7 @@ fn :: map collection Rows TExpr => Maybe TExpr
         | TEDrop _ => Nothing
         | TEEach _ _ => Nothing
         | TEIndexed _ _ => Nothing
-        | TEError => Nothing
+        | TEError _ => Nothing
 
 fn :: arg said String TAxis => [Diag]
       arg said holder (TAxisKept (ArgumentAt at) _) =  [error at ErrType at holder "`arg` gives a dimension to the function of a map, and is written in the collection of a map only: `m_(, arg) map f` (FR-COMP-010 point 3)"]

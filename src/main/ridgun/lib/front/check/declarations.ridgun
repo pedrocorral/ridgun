@@ -195,7 +195,7 @@ fn :: clauseless Rows (Sym => String) TFn => [Diag]
         | TEDrop _ => []
         | TEEach _ _ => []
         | TEIndexed _ _ => []
-        | TEError => []
+        | TEError _ => []
 
 -- ── Opaque types ──
 -- A constructor or a field of an opaque type, used by a function of another module; an `expand
@@ -278,7 +278,7 @@ fn :: opaque use Unions TFn TExpr => [Diag]
         | TEDrop _ => []
         | TEEach _ _ => []
         | TEIndexed _ _ => []
-        | TEError => []
+        | TEError _ => []
 
 fn :: member use Unions TFn Span Sym => [Diag]
       member use u f at s =  (private owner u f s, decl at (un_rows u) s) ->

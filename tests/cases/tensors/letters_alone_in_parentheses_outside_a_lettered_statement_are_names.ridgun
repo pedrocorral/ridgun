@@ -1,0 +1,12 @@
+-- @tests TS-COMP-010
+-- aspect: errors, neighbours
+-- case: `m_(i, j) + 1` bound to a name, with no `i` or `j` in scope, reads the names `i` and `j` (no statement written with letters, no product): the build says so at the letter, as it does for `m_(i, j)` alone; before, stage 5 left the node untyped and the lowering stopped with an internal error (FINDINGS E515)
+-- source: FR-COMP-010 point 2 (what stands in a place of `m_( , )`; the algebra of indices)
+-- expect-build-error: no name of the scope reads from 'i' here; a letter alone is an index only in a statement whose result is written with letters or in a product `@` (FR-COMP-010 point 2)
+
+fn :: main => ()
+      main =
+        m = Tensor[Int * 4 * 4]
+        m_(1, 2) = 5
+        n = m_(i, j) + 1
+        echo n_(1, 2)

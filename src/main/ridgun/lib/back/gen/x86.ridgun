@@ -208,7 +208,7 @@ fn :: elem bytes MElem => Int
       elem bytes el =  el ->
         | ElemWord n _ => n
         | ElemReal => 8
-        | ElemCounted => 8
+        | ElemCounted _ => 8
 
 -- The rows of the table of scalar operations the encoder has (common/target: those of Reals), by
 -- SSE2. A comparison is False when either Real is not a number: `==` needs equal and ordered, `!=`
@@ -219,7 +219,7 @@ fn :: scalar code ScalarOp MElem => [X86Ins]
       scalar code o el =  el ->
         | ElemReal => real code o
         | ElemWord _ _ => [Trap]
-        | ElemCounted => [Trap]
+        | ElemCounted _ => [Trap]
 
 fn :: real code ScalarOp => [X86Ins]
       real code o =  o ->

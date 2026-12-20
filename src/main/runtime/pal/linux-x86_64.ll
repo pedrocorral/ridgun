@@ -93,6 +93,7 @@ declare void @rg_copy(i64, i64, i64)
 declare void @rg_fill(i64, i8, i64)
 declare i64 @rg_ld(i64)
 declare i64 @rg_repr_record_self_offset()
+declare i64 @rg_repr_record_features_offset()
 declare void @rg_st(i64, i64)
 declare void @rg_runtime_init(i64)
 declare void @rg_work_settle()
@@ -340,6 +341,7 @@ define void @__rg_pal_thread_ready() {
   store i64 65536, ptr %zp, align 8
   %a = ptrtoint ptr %ss to i64
   %r = call i64 @rg_sys(i64 131, i64 %a, i64 0, i64 0, i64 0, i64 0, i64 0)
+  call void @rg_cpu_kept()
   ret void
 }
 
@@ -1213,6 +1215,31 @@ define internal void @rg_cpu_find() {
   store i64 %w0, ptr %p0, align 8
   store i64 %w1, ptr %p1, align 8
   store i64 %w2, ptr %p2, align 8
+  call void @rg_cpu_kept()
+  ret void
+}
+
+; cpu kept (): the words of the features copied into the record of the calling thread, at `record
+; features offset` (common/repr): the first thread after `cpu find`, a worker in `thread ready`,
+; before any code of the program runs on it.
+define internal void @rg_cpu_kept() {
+  %ro = call i64 @rg_repr_record_self_offset()
+  %rp = inttoptr i64 %ro to ptr addrspace(257)
+  %rec = load i64, ptr addrspace(257) %rp, align 8
+  %fo = call i64 @rg_repr_record_features_offset()
+  %at = add i64 %rec, %fo
+  %to = inttoptr i64 %at to ptr
+  %s0 = getelementptr inbounds [3 x i64], ptr @rg_cpu_words, i64 0, i64 0
+  %s1 = getelementptr inbounds [3 x i64], ptr @rg_cpu_words, i64 0, i64 1
+  %s2 = getelementptr inbounds [3 x i64], ptr @rg_cpu_words, i64 0, i64 2
+  %v0 = load i64, ptr %s0, align 8
+  %v1 = load i64, ptr %s1, align 8
+  %v2 = load i64, ptr %s2, align 8
+  %t1 = getelementptr inbounds i64, ptr %to, i64 1
+  %t2 = getelementptr inbounds i64, ptr %to, i64 2
+  store i64 %v0, ptr %to, align 8
+  store i64 %v1, ptr %t1, align 8
+  store i64 %v2, ptr %t2, align 8
   ret void
 }
 

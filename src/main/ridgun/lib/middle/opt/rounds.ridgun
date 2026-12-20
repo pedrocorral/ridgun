@@ -62,7 +62,7 @@ fn :: counted from (KeyMap Int [(MPlace, MRhs)]) (MPlace, MType) MAtom => Bool
         | Var v and v == q => True
         | Var v => (found at place made v) ->
           | Some (PartOf _ _ _ x) => counted from made (q, t) x
-          | Some (Prim _ xs) and t != Counted => list every xs (x => counted from made (q, t) x) and list any xs (x => not (is constant x))
+          | Some (Prim _ xs) and not (on heap t) => list every xs (x => counted from made (q, t) x) and list any xs (x => not (is constant x))
           | Some _ => False
           | Nothing => False
         | Num _ => is constant a
@@ -126,7 +126,7 @@ fn :: paired roles [ParamRole] [(MPlace, MType)] => [(ParamRole, (MPlace, MType)
       paired roles _ _ =  []
 
 fn :: state counted (ParamRole, (MPlace, MType)) => Bool
-      state counted (State, (_, Counted)) =  True
+      state counted (State, (_, t)) =  on heap t
       state counted _ =  False
 
 fn :: same places MFn [ParamRole] => [MPlace]
@@ -213,7 +213,7 @@ fn :: hand env MName [CarriedGroup] MBody => HandEnv
 -- hands as a tensor made of such lanes, and that no path going on reads as a tensor.
 fn :: group param HandEnv MFn (Int, (MPlace, MType)) => [CarriedGroup]
       group param he round (i, (q, t)) =  (t, group kind q (mfn_body round)) ->
-        | (Counted, Some (el, n)) => carried if (CarriedGroup i q el n) he round
+        | (u, Some (el, n)) and on heap u => carried if (CarriedGroup i q el n) he round
         | otherwise => []
 
 fn :: carried if CarriedGroup HandEnv MFn => [CarriedGroup]
@@ -280,7 +280,7 @@ fn :: lanes named MPlace MPlace MAtom => MAtom
 -- or before a join whose code reads it, so the code and what jumps to it read one tensor.
 fn :: tensor where read CarriedGroup MBody => MBody
       tensor where read c b =
-        | list any (site atoms b) (x => x == Var (cr_place c)) or code reads c b => Let (cr_place c) Counted (TensorMade (cr_elem c) MadeLanes [Var (LanesIn (cr_place c))]) b
+        | list any (site atoms b) (x => x == Var (cr_place c)) or code reads c b => Let (cr_place c) (TensorOf (cr_elem c)) (TensorMade (cr_elem c) MadeLanes [Var (LanesIn (cr_place c))]) b
         | otherwise => m map kids b (x => tensor where read c x)
 
 fn :: code reads CarriedGroup MBody => Bool
@@ -538,7 +538,8 @@ fn :: name as written (Sym => String) (Sym => String) MName => String
         | VariantOf _ _ _ _ => mname text named n
         | ForFunction _ _ _ _ => mname text named n
         | ValueOf _ => mname text named n
-        | VersionOf _ _ _ => mname text named n
+        | VersionOf _ _ => mname text named n
+        | ForKinds _ _ => mname text named n
 
 fn :: cost text (Sym => String) RoundCost => String
       cost text named c =  c ->

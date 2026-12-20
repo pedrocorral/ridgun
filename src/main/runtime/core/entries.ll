@@ -3441,16 +3441,6 @@ define i64 @rg_cpu_word(i64 %w) {
   ret i64 %v
 }
 
-; cpu holds (w, bits): True when word w of the features of the processor has every one of the bits:
-; the choice of the version of a round for a set of features (16 R18), made before the round.
-define i64 @rg_cpu_holds(i64 %w, i64 %b) {
-  %v = call i64 @__rg_pal_cpu_word(i64 %w)
-  %m = and i64 %v, %b
-  %h = icmp eq i64 %m, %b
-  %r = call i64 @rg_truth(i1 %h)
-  ret i64 %r
-}
-
 ; tensor like (ek, t): a new numeric tensor of element kind ek, every element 0, with the axes of t.
 define i64 @rg_tensor_like(i64 %ek, i64 %t) {
 entry:

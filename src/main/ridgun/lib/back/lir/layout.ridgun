@@ -17,6 +17,7 @@ import common.id
 import common.map
 import common.compose
 import common.repr
+import common.target
 import common.builtins
 import middle.lower.mir
 import middle.opt.callgraph
@@ -89,7 +90,7 @@ fn :: kind of carry slot FnSlots (KeyMap Int (MElem, Int)) (Int, (MPlace, MType)
 -- is a block; a value of the pool is one too).
 fn :: counted slot FnSlots (KeyMap Int Bool) (MPlace, MType) => KeyMap Int Bool
       counted slot fs acc (q, t) =
-        | t == Counted => (slot at (fs_slots fs) q) ->
+        | on heap t => (slot at (fs_slots fs) q) ->
           | Some k => key map put acc k True
           | Nothing => acc
         | otherwise => acc
@@ -306,7 +307,7 @@ fn :: join label (Label, (Int, [Int])) => Label
 fn :: node words LayEnv FnSlots Int MBody => [LStmt] Int
       node words ly fs n b =  b ->
         | Let q t r rest =>
-          here = rhs words ly fs (target slot fs q) t r n
+          here = rhs words ly fs (slot aimed fs q) t r n
           after = node words ly fs (second of words here) rest
           ((first of words here) :: (first of words after), second of words after)
         | Join l ps code rest =>
@@ -328,8 +329,8 @@ fn :: second of join (Int, [Int]) => [Int]
       second of join (_, ps) =  ps
 
 -- The slot of the value of a `Let`; none for a value nobody reads.
-fn :: target slot FnSlots MPlace => Maybe Int
-      target slot fs q =  q ->
+fn :: slot aimed FnSlots MPlace => Maybe Int
+      slot aimed fs q =  q ->
         | Unread => Nothing
         | OfNode _ => slot at (fs_slots fs) q
         | InLocal _ => slot at (fs_slots fs) q
@@ -579,6 +580,7 @@ fn :: rhs words LayEnv FnSlots (Maybe Int) MType MRhs Int => [LStmt] Int
         | Call (Declared m) xs => ([CallFn (FnLink m) (xs map (a => operand of ly fs a)) dst], n)
         | Call (Entry k) xs => entry words ly fs n (own base + k) xs dst
         | Prim (RowOp k ts) xs => prim words ly fs n k ts xs dst
+        | Prim (FeaturesHeld m) _ => (feature words m (slot or next dst n), n + 1)
         | Loop lp => loop words ly fs n lp dst
         | Make s xs => make words ly fs n s xs dst
         | MakeTuple xs => block words n (header word tuple heap tag (list len xs) 0) [] (tuple words (list len xs)) (k => tuple part offset k) (words of atoms ly fs xs) dst
@@ -704,7 +706,7 @@ fn :: element read words LayEnv FnSlots Int MElem LOperand [MAxis] (Maybe Int) =
       element read words ly fs n e t axes dst =
         slow = read by entry ly fs n e t axes dst
         (e, index atoms axes) ->
-          | (ElemCounted, _) => slow
+          | (ElemCounted _, _) => slow
           | (_, Some xs) => element read at ly fs n e t xs slow dst
           | (_, Nothing) => slow
 
@@ -769,7 +771,7 @@ fn :: element valued MElem Int Int Int (Maybe Int) => [LStmt]
         | (ElemWord b _, Some d) and b < word bytes => int tagged w (Some d)
         | (ElemWord _ _, Some d) => word boxed w t u d
         | (ElemReal, Some d) => [CallRt (entry number ElementValue) [Imm (element number ElemReal), FromSlot w] (Some d)]
-        | (ElemCounted, Some _) => [Fault "a tensor of values is read at the kind of a number"]
+        | (ElemCounted _, Some _) => [Fault "a tensor of values is read at the kind of a number"]
 
 -- An `Int` at the width of element kind e, in place: an `Int` held in a word, its tag set, is cut to
 -- the width of the kind (by its sign, `width cut`) and made an `Int` again (`element valued`); a
@@ -880,6 +882,7 @@ fn :: kind count words MType Int LOperand LayoutCall => [LStmt] Int
         t ->
           | WordInt => ([Set n (worded BitAnd v (Imm (int tag mask))), If (Cond IsEq (FromSlot n) (Imm 0)) [call] []], n + 1)
           | Counted => ([call], n)
+          | TensorOf _ => ([call], n)
           | WordBool => ([], n)
           | WordUnit => ([], n)
           | BlockWord => ([call], n)
@@ -1130,7 +1133,7 @@ fn :: bytes of element MElem => Int
       bytes of element el =  el ->
         | ElemWord w _ => w
         | ElemReal => word bytes
-        | ElemCounted => word bytes
+        | ElemCounted _ => word bytes
 
 -- The sizes of the axes of the space, each an `Int` of the loop (a number the build knows, or the
 -- place a `Shape` read it into), and the count of its elements.
@@ -1310,11 +1313,11 @@ fn :: fold start ReduceOp MElem => Int
         | ReduceMin => (el) ->
           | ElemReal => 9218868437227405312
           | ElemWord _ _ => 9223372036854775807
-          | ElemCounted => 0
+          | ElemCounted _ => 0
         | ReduceMax => (el) ->
           | ElemReal => 0 - 4503599627370496
           | ElemWord _ _ => (0 - 9223372036854775807) - 1
-          | ElemCounted => 0
+          | ElemCounted _ => 0
 
 -- The index of the element in the space: the indices of its axes in order, by Horner.
 fn :: flat words Nest => [LStmt]
@@ -1388,7 +1391,7 @@ fn :: width cut Int MElem LOperand => [LStmt]
         | ElemWord w False => [Set d (worded BitAnd x (Imm ((word bit (8 * w)) - 1)))]
         | ElemWord w True => [Set d (worded ShiftLeft x (Imm (64 - 8 * w))), Set d (worded ShiftRightSigned (FromSlot d) (Imm (64 - 8 * w)))]
         | ElemReal => [Fault "a width of an integer is taken as a Real in a loop"]
-        | ElemCounted => [Fault "a width of an integer is taken as a value in a loop"]
+        | ElemCounted _ => [Fault "a width of an integer is taken as a value in a loop"]
 
 fn :: outs within Nest [LoopOut] => [LStmt]
       outs within ns outs =  (with places outs) fold (acc jo => acc :: (out within ns (place index jo) (place item jo))) []
@@ -1477,7 +1480,7 @@ fn :: out value Nest Int LoopOut => LOperand
 -- that copies words between bytes and a tensor copies them itself (`bytes words`).
 fn :: prim words LayEnv FnSlots Int Int [CallTake] [MAtom] (Maybe Int) => [LStmt] Int
       prim words ly fs n k ts xs dst =  (row record k, row count k, row bytes k, xs) ->
-        | (Some off, _, _, _) => (record words off (target of dst n), n + 1)
+        | (Some off, _, _, _) => (record words off (slot or next dst n), n + 1)
         | (Nothing, Some c, _, (a:[])) => (count read c (operand of ly fs a) n dst, n + 2)
         | (Nothing, Nothing, Some r, (b:o:s:x:[])) => bytes words ly fs n k ts xs r (operand of ly fs b) (operand of ly fs o) (operand of ly fs s) (operand of ly fs x) dst
         | otherwise => row words ly fs n k ts xs dst
@@ -1498,7 +1501,7 @@ fn :: bytes words LayEnv FnSlots Int Int [CallTake] [MAtom] BytesRow LOperand LO
         r ->
           | BytesRow BytesRead w order =>
             e = ElemWord w (w == word bytes)
-            t = target of dst (n + 29)
+            t = slot or next dst (n + 29)
             made = block words (n + 31) (header word tuple heap tag 1 0) [] (tuple words 1) (j => tuple part offset j) [x] (Some (n + 30))
             slow = row words ly fs (second of words made) k ts xs dst
             counted = int untagged x (n + 4) (n + 5)
@@ -1624,11 +1627,17 @@ fn :: lane word LayEnv FnSlots MElem Int MAtom => [LStmt] LOperand
         | (Num v, _) => ([], Imm v)
         | (_, Lanes _ _) => ([], operand of ly fs a)
         | (_, WordInt) => ([Set s (Plain (operand of ly fs a)), Set (s + 1) (worded BitAnd (FromSlot s) (Imm int tag mask)), If (Cond IsEq (FromSlot (s + 1)) (Imm 0)) [CallRt (entry number ElementWord) [Imm (element number el), operand of ly fs a] (Some s)] [Set s (worded ShiftRightSigned (FromSlot s) (Imm int tag shift))]], FromSlot s)
-        | (_, Counted) => ([CallRt (entry number ElementWord) [Imm (element number el), operand of ly fs a] (Some s)], FromSlot s)
+        | (_, t) and on heap t => ([CallRt (entry number ElementWord) [Imm (element number el), operand of ly fs a] (Some s)], FromSlot s)
         | otherwise => ([Fault "an operand of an operation on lanes that is no group and no number"], Imm 0)
 
 -- The truth that the word at `off` of the record of the calling thread is zero, into d: the
 -- address of the record (`RecordHere`, one instruction), the word, its test, the truth word.
+-- Whether the processor has every feature of mask m, into d: the address of the record, the word
+-- of the mask the start kept there (`record features offset`, a word that never changes: `Fixed`),
+-- its bits of the mask, their test, the truth word.
+fn :: feature words FeatureMask Int => [LStmt]
+      feature words m d =  [Set d RecordHere, Set d (Load (Fixed EveryValue) (LAddr (FromSlot d) (record features offset + (word bytes * (mask_word m))))), Set d (worded BitAnd (FromSlot d) (Imm (mask_bits m))), Set d (Compared IsEq (FromSlot d) (Imm (mask_bits m))), Set d (worded ShiftLeft (FromSlot d) (Imm 2)), Set d (worded BitOr (FromSlot d) (Imm false word))]
+
 fn :: record words Int Int => [LStmt]
       record words off d =  [Set d RecordHere, Set d (Load Changing (LAddr (FromSlot d) off)), Set d (Compared IsEq (FromSlot d) (Imm 0)), Set d (worded ShiftLeft (FromSlot d) (Imm 2)), Set d (worded BitOr (FromSlot d) (Imm false word))]
 
@@ -1639,7 +1648,7 @@ fn :: row words LayEnv FnSlots Int Int [CallTake] [MAtom] (Maybe Int) => [LStmt]
         ops = xs map (a => operand of ly fs a)
         kinds = xs map (a => atom held fs a)
         given = list len xs > 0
-        d = target of dst m
+        d = slot or next dst m
         slow = lends :: [CallRt e ops (Some d)]
         freed = (taken atoms xs ts OperandGiven) map (a => CallRt (entry number DecValue) [operand of ly fs a] Nothing)
         (row scalar k) ->
@@ -1668,9 +1677,9 @@ fn :: lent inc LayEnv FnSlots ([LStmt], Int) MAtom => [LStmt] Int
 fn :: lent before [LStmt] ([LStmt], Int) => [LStmt] Int
       lent before lends (ss, n) =  (lends :: ss, n)
 
-fn :: target of (Maybe Int) Int => Int
-      target of (Some k) _ =  k
-      target of Nothing n =  n
+fn :: slot or next (Maybe Int) Int => Int
+      slot or next (Some k) _ =  k
+      slot or next Nothing n =  n
 
 fn :: atom held FnSlots MAtom => MType
       atom held fs a =  a ->

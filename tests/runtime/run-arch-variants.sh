@@ -26,7 +26,8 @@
 #                    message names the operation, the operand, the bytes and lanes, and is held by
 #                    the variant ("variant 1 of the function 'mix'");
 #   result (16 R18): the round `marks` calls the operation, so it has a copy for each set of features
-#                    (`rg_p_u0.…`, its round `rg_p_ru0.…`), chosen before the round (`rg_cpu_holds`), the variant of the set
+#                    (`rg_p_u<set>.…`, its round `rg_p_ru<set>.…`), chosen before the round by the
+#                    words of features read in the record of the thread (no call), the variant of the set
 #                    in each copy: the lines under each RIDGUN_CPU are those of the variant chosen;
 #   speed, memory:   n calls of the operation: the instructions grow as n (tests/runtime/growth.sh):
 #                    the features are found once and a call reads one word; the IR calls the word of
@@ -92,10 +93,10 @@ if RIDGUN_KEEP_IR="$tmp/marks.ll" timeout 300 "$ridgunc" build marks.ridgun -o m
   else
     bad "a function other than a choice reads the word of features, or the start makes no choice: '$outside'"
   fi
-  if grep -q 'call i64 @rg_cpu_holds(' marks.ll && grep -Eq '^define [a-z]* *i64 @rg_p_r?u0\.' marks.ll; then
-    ok "the round that calls the operation has a copy for each set of features, chosen before the round on the words of features (16 R18)"
+  if grep -Eq '^define [a-z]* *i64 @rg_p_r?u[0-9x_]*\.' marks.ll && awk '/^define / { rec = 0; calls = 0 } /addrspace\(257\)/ { rec = 1 } /call [a-z]* *i64 @rg_p_u[0-9x_]*\./ { calls = 1 } /^}/ { if (rec && calls) found = 1 } END { exit !found }' marks.ll; then
+    ok "the round that calls the operation has a copy for each set of features, chosen before the round on the words of features read in the record of the thread, with no call (16 R18, R9)"
   else
-    bad "the IR of the markers has no copy of the round or no choice of it (rg_cpu_holds)"
+    bad "the IR of the markers has no copy of the round, or its choice reads no word of the record"
   fi
   got=$(timeout 60 ./marks 2>&1)
   want="2000011 2000014

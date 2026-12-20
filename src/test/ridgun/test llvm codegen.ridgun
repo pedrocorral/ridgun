@@ -69,7 +69,7 @@ fn :: fn named Int => LinkName
 
 -- A function of the program of two parameters and four slots.
 fn :: written fn [LStmt] => String
-      written fn body =  fn text (tg_part_bits (linux x86)) (ll function (one entry) (LFn (fn named 7) 2 4 MapEmpty MapEmpty body Nothing))
+      written fn body =  fn text (tg_part_bits (linux x86)) (ll function (one entry) Nothing (LFn (fn named 7) 2 4 MapEmpty MapEmpty body Nothing))
 
 fn :: statements checked => Int
       statements checked =
@@ -106,7 +106,7 @@ fn :: module checked => Int
         e1 = assert true ((times in ir "declare i64 @rg_str_len(") == 1) "an entry called twice is declared once"
         e2 = assert true ((times in ir ("declare tailcc i64 @" + (symbol of link (fn named 9)) + "(")) == 0) "a function the module defines is not declared"
         e3 = assert true ((str contains ir "target triple = \"x86_64-unknown-linux-gnu\"") and (str contains ir ("target datalayout = \"" + (linux x86 layout) + "\""))) "the module names the triple and the layout of its row"
-        closure = fn text (tg_part_bits (linux x86)) (ll function (one entry) (LFn (ClosureLink (OfSym (Sym 7))) 2 2 MapEmpty MapEmpty [Return (FromSlot 1)] Nothing))
+        closure = fn text (tg_part_bits (linux x86)) (ll function (one entry) Nothing (LFn (ClosureLink (OfSym (Sym 7))) 2 2 MapEmpty MapEmpty [Return (FromSlot 1)] Nothing))
         e4 = assert true (str contains closure "define tailcc i64 @") "the second entry of a function value is tailcc (A143)"
         begin = fn text (tg_part_bits (linux x86)) (program start (fn named 7) [])
         e5 = assert true ((str contains begin "define i64 @rg_program_main() nounwind") and (str contains begin ("tail call tailcc i64 @" + (symbol of link (fn named 7)) + "()"))) "the start the runtime calls is C and calls main"
@@ -155,9 +155,9 @@ fn :: variants checked => Int
         started = fn text (tg_part_bits (linux x86)) (program start (fn named 9) [sym + ".portable"])
         e13 = assert true ((seen first started ("call i64 @" + sym + ".portable.choose()")) < (seen first started ("tail call tailcc i64 @" + (symbol of link (fn named 9)) + "()"))) "the start makes the choice before it calls main"
         held = [FeatureMask 0 9, FeatureMask 1 33554432]
-        ver = LFn (FnLink (VersionOf (OfSym (Sym 9)) 0 held)) 1 4 MapEmpty (key map put (key map put MapEmpty 1 (ElemWord 8 False, 2)) 2 (ElemWord 8 False, 2)) (on lanes (row spelled "cpu_aesenc") []) Nothing
+        ver = LFn (FnLink (VersionOf (OfSym (Sym 9)) held)) 1 4 MapEmpty (key map put (key map put MapEmpty 1 (ElemWord 8 False, 2)) 2 (ElemWord 8 False, 2)) (on lanes (row spelled "cpu_aesenc") []) Nothing
         vir = module text (ll module (one entry) (linux x86) (Words [ver] []) [ver] [])
-        e14 = assert true ((str contains vir "\"target-features\"=\"") and (str contains vir "+aes") and (str contains vir "+avx2") and (not (str contains vir "+avx512f")) and (not (str contains vir ".choose()"))) "a version of a round is written once, told the features of the widest level its set holds (3, not 4) and of the instruction opened in it (16 R18)"
+        e14 = assert true ((str contains vir "\"target-features\"=\"") and (str contains vir "+aes") and (str contains vir "+avx2") and (not (str contains vir "+avx512f")) and (not (str contains vir ".choose()")) and (str contains vir "@llvm.x86.aesni.aesenc(") and (not (str contains vir ("@llvm.trap()" + (char from code 10) + "  unreachable")))) "a version of a round is written once, told the features of the widest level its set holds (3, not 4) and of the instruction opened in it, which it writes as the instruction of the target's processor, never a trap (16 R18)"
         e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14
 
 -- The text that keeps the address of function s in the slot of a choice.
@@ -175,7 +175,7 @@ fn :: seen first String String => Int
 fn :: lanes fn [LStmt] => String
       lanes fn body =
         lz = key map put (key map put (key map put (key map put (key map put MapEmpty 1 (ElemWord 4 False, 4)) 2 (ElemWord 4 False, 4)) 3 (ElemWord 4 False, 4)) 4 (ElemWord 1 False, 16)) 5 (ElemWord 1 False, 4)
-        fn text (tg_part_bits (linux x86)) (ll function (one entry) (LFn (fn named 7) 1 8 MapEmpty lz (body :: [Return (FromSlot 0)]) Nothing))
+        fn text (tg_part_bits (linux x86)) (ll function (one entry) Nothing (LFn (fn named 7) 1 8 MapEmpty lz (body :: [Return (FromSlot 0)]) Nothing))
 
 fn :: lanes checked => Int
       lanes checked =
@@ -207,20 +207,20 @@ fn :: crossing checked => Int
         caller = LFn (fn named 8) 1 3 MapEmpty (key map put (key map put MapEmpty 1 l) 2 l) [Set 1 (OnLanes LanesRead [FromSlot 0]), CallFn (fn named 7) [FromSlot 1] (Some 2), StoreLanes (LAddr (FromSlot 0) 0) (FromSlot 2), Return (Imm 0)] Nothing
         tail = LFn (fn named 9) 1 1 MapEmpty (key map put MapEmpty 0 l) [TailTo (fn named 7) [FromSlot 0]] (Some l)
         sym = symbol of link (fn named 7)
-        taken = fn text (tg_part_bits (linux x86)) (ll function (one entry) op)
+        taken = fn text (tg_part_bits (linux x86)) (ll function (one entry) Nothing op)
         e1 = assert true ((str contains taken "<4 x i32> @{sym}(<4 x i32> %a0)") and (str contains taken "store <4 x i32> %a0, ptr %l0, align 16") and (str contains taken "ret <4 x i32> %v")) "an operation takes a vector, keeps it in its slot of lanes and gives back a vector"
-        called = fn text (tg_part_bits (linux x86)) (ll function (one entry) caller)
+        called = fn text (tg_part_bits (linux x86)) (ll function (one entry) Nothing caller)
         e2 = assert true ((str contains called "<4 x i32> @{sym}(<4 x i32> %v") and (str contains called "store <4 x i32> %r") and (not (str contains called "i64 @{sym}("))) "a call hands a slot of lanes as a vector and keeps the vector it gives back in the slot of lanes of its value"
-        tailed = fn text (tg_part_bits (linux x86)) (ll function (one entry) tail)
+        tailed = fn text (tg_part_bits (linux x86)) (ll function (one entry) Nothing tail)
         e3 = assert true ((str contains tailed "tail call ") and (str contains tailed "<4 x i32> @{sym}(<4 x i32> %v") and (str contains tailed "ret <4 x i32> %r")) "a call in the last place gives back the vector of the function that makes it"
         ir = module text (ll module (one entry) (linux x86) (Words [op, caller] []) [caller] [])
         e4 = assert true (str contains ir "<4 x i32> @{sym}(<4 x i32>) nounwind") "a function of another module that takes and gives lanes is declared with its vectors"
         w = (ElemWord 4 False, 8)
         bits = tg_part_bits (linux x86)
         two = (char from code 123) + " <4 x i32>, <4 x i32> " + (char from code 125)
-        wide = fn text bits (ll function (one entry) (LFn (fn named 7) 1 2 MapEmpty (key map put (key map put MapEmpty 0 w) 1 w) [Set 1 (OnLanes (LanesEach SAdd) [FromSlot 0, FromSlot 0]), Return (FromSlot 1)] (Some w)))
+        wide = fn text bits (ll function (one entry) Nothing (LFn (fn named 7) 1 2 MapEmpty (key map put (key map put MapEmpty 0 w) 1 w) [Set 1 (OnLanes (LanesEach SAdd) [FromSlot 0, FromSlot 0]), Return (FromSlot 1)] (Some w)))
         e5 = assert true ((str contains wide (two + " @{sym}(<4 x i32> %a0.0, <4 x i32> %a0.1)")) and (str contains wide "getelementptr i8, ptr %l0, i64 16") and (str contains wide ("insertvalue " + two + " poison, <4 x i32> %v")) and (str contains wide "shufflevector <8 x i32> %v")) "lanes wider than the register every level has cross as their parts: each a parameter, what is given back a structure of them"
-        widecall = fn text bits (ll function (one entry) (LFn (fn named 8) 1 3 MapEmpty (key map put (key map put MapEmpty 1 w) 2 w) [Set 1 (OnLanes LanesRead [FromSlot 0]), CallFn (fn named 7) [FromSlot 1] (Some 2), StoreLanes (LAddr (FromSlot 0) 0) (FromSlot 2), Return (Imm 0)] Nothing))
+        widecall = fn text bits (ll function (one entry) Nothing (LFn (fn named 8) 1 3 MapEmpty (key map put (key map put MapEmpty 1 w) 2 w) [Set 1 (OnLanes LanesRead [FromSlot 0]), CallFn (fn named 7) [FromSlot 1] (Some 2), StoreLanes (LAddr (FromSlot 0) 0) (FromSlot 2), Return (Imm 0)] Nothing))
         e6 = assert true ((str contains widecall (two + " @{sym}(<4 x i32> %v")) and (str contains widecall ("extractvalue " + two + " %r")) and (str contains widecall "<4 x i32> <i32 4, i32 5, i32 6, i32 7>")) "a call hands each part and keeps each part given back at its place"
         e1 + e2 + e3 + e4 + e5 + e6
 

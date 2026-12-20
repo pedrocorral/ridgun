@@ -113,6 +113,7 @@ fn :: known let MProgram (Sym => Int) InView MPlace MType MRhs MBody => MBody
         | Prim (RowOp k _) xs => (folded k xs) ->
           | Some n => atom placed p arity iv q t (Num n) rest
           | Nothing => Let q t r (known values p arity iv rest)
+        | Prim (FeaturesHeld _) _ => Let q t r (known values p arity iv rest)
         | MakeList _ => Let q t r (known values p arity iv rest)
         | SetPart _ _ _ => Let q t r (known values p arity iv rest)
         | TensorRead _ _ _ => Let q t r (known values p arity iv rest)
@@ -428,6 +429,7 @@ fn :: cannot act MRhs => Bool
         | Closure _ _ => True
         | Call _ _ => False
         | Prim (RowOp k _) _ => row cannot act k
+        | Prim (FeaturesHeld _) _ => True
         | SetPart _ _ _ => False
         | TensorRead _ _ _ => False
         | TensorWrite _ _ _ _ => False

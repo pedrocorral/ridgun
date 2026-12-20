@@ -109,7 +109,7 @@ fn :: clauses kept TExpr (TArm => Bool) => TExpr
         | TESpread _ => body
         | TEPack _ _ _ => body
         | TEDrop _ => body
-        | TEError => body
+        | TEError _ => body
 
 fn :: as lambda TFn TExpr => [CodeUnit]
       as lambda f e =  (tx_is e) ->
@@ -144,7 +144,7 @@ fn :: as lambda TFn TExpr => [CodeUnit]
         | TEDrop _ => []
         | TEEach _ _ => []
         | TEIndexed _ _ => []
-        | TEError => []
+        | TEError _ => []
 
 -- The code of a function is under its own name, or under the name of its code when it is `idem`
 -- and its wrapper takes the name.
@@ -314,7 +314,7 @@ fn :: read local TExpr => [Int]
         | TEDrop _ => []
         | TEEach _ _ => []
         | TEIndexed _ _ => []
-        | TEError => []
+        | TEError _ => []
 
 fn :: bound inside TExpr => [Int]
       bound inside x =  (mut bound x) :: (p sites (t pats x) (q => pat bound q))
@@ -352,7 +352,7 @@ fn :: mut bound TExpr => [Int]
         | TESpread _ => []
         | TEPack _ _ _ => []
         | TEDrop _ => []
-        | TEError => []
+        | TEError _ => []
 
 -- ── One unit ──
 fn :: lower unit Rows Signed Catalog (KeyMap Int (Sym, [Sym])) WordsHeld (KeyMap Int Bool) TFn CodeUnit => MFn
@@ -379,7 +379,8 @@ fn :: unit operation Rows TFn MName => Bool
       unit operation _ _ (ForFunction _ _ _ _) =  False
       unit operation _ _ (RoundOf _) =  False
       unit operation _ _ (ValueOf _) =  False
-      unit operation _ _ (VersionOf _ _ _) =  False
+      unit operation _ _ (VersionOf _ _) =  False
+      unit operation _ _ (ForKinds _ _) =  False
 
 fn :: is arch Rows TFn => Bool
       is arch r f =  (decl at r (tfn_sym f)) ->
@@ -470,7 +471,7 @@ fn :: lanes taken WordsHeld Bool (Maybe Sig) [(Int, MPlace)] MBody => MBody
 
 fn :: param tensor WordsHeld Bool (Maybe Sig) (Int, MPlace) MBody => MBody
       param tensor ws op g (j, p) inner =  (param taken ws op g j) ->
-        | AsLanes el _ => Let p Counted (TensorMade el MadeLanes [Var (LanesIn p)]) inner
+        | AsLanes el _ => Let p (TensorOf el) (TensorMade el MadeLanes [Var (LanesIn p)]) inner
         | otherwise => inner
 
 -- The returns of a unit that gives back groups: what it returns read as lanes, the parts of a tuple
@@ -924,11 +925,11 @@ fn :: fills copies LEnv TExpr => Bool
         | TEDrop _ => False
         | TEEach _ _ => False
         | TEIndexed _ _ => False
-        | TEError => False
+        | TEError _ => False
 
 fn :: zeros held LEnv TExpr => Maybe Type
       zeros held env e =  (tx_is e) ->
-        | TETensor (TensorZeros _ ty) _ and element of type env (tx_ty e) == ElemCounted => Some ty
+        | TETensor (TensorZeros _ ty) _ and elem counted (element of type env (tx_ty e)) => Some ty
         | TELit _ => Nothing
         | TELocal _ => Nothing
         | TERef _ _ => Nothing
@@ -960,7 +961,7 @@ fn :: zeros held LEnv TExpr => Maybe Type
         | TEDrop _ => Nothing
         | TEEach _ _ => Nothing
         | TEIndexed _ _ => Nothing
-        | TEError => Nothing
+        | TEError _ => Nothing
 
 -- The default value of a type: of its row, or an empty list.
 fn :: default of LEnv Type => Maybe MRhs
@@ -1020,7 +1021,7 @@ fn :: pattern bound Int TPat MAtom (LEnv => MBody) LEnv => MBody
 fn :: taken apart Int [MAtom] [TPat] (LEnv => MBody) LEnv => MBody
       taken apart n atoms pats rest env =
         cat = le_catalog env
-        a = TArm pats Nothing (TExpr (Span (File 0) 0 0) n TError TEError)
+        a = TArm pats Nothing (TExpr (Span (File 0) 0 0) n TError (TEError []))
         locals = p sites pats (q => pat bound q)
         decided = decision of cat [arm row cat (list len atoms) a 0] atoms
         code = rest (locals fold (ev l => set held ev (Local l) (Var (InLocal l))) env)
@@ -1215,7 +1216,7 @@ fn :: word cut MElem Int => Int
         | ElemWord b _ and b < 8 => v and ((1 shl (8 * b)) - 1)
         | ElemWord _ _ => v
         | ElemReal => v
-        | ElemCounted => v
+        | ElemCounted _ => v
 
 -- The lanes a group of type t is held as: as many as its elements, of the kind of its elements
 -- (stage 5 refused a group whose size the build does not know; the verifier of M says one met here).
@@ -1228,8 +1229,8 @@ fn :: group held WordsHeld Type => MType
       group held ws t =  (t, written sizes t) ->
         | (TTensor _ el _, Some (n:[])) and n >= 1 and n <= group most => (element held ws el) ->
           | ElemWord b s => Lanes (ElemWord b s) n
-          | otherwise => Counted
-        | otherwise => Counted
+          | otherwise => held as ws t
+        | otherwise => held as ws t
 
 -- A row of a table read as a group (the row of a table as a place, A186): of a table of two axes
 -- whose rows are as many elements as the group the read gives, read at one index and kept along
@@ -1355,7 +1356,7 @@ fn :: partial unit WordsHeld TFn TExpr => [MFn]
         | TEDrop _ => []
         | TEEach _ _ => []
         | TEIndexed _ _ => []
-        | TEError => []
+        | TEError _ => []
 
 -- The function value the step of an agent makes where its parameters or its result are not what the
 -- runtime gives and takes (`TEPack`): it takes the step, the first parameters of the step as they
@@ -1401,7 +1402,7 @@ fn :: pack unit Rows Signed Catalog (KeyMap Int (Sym, [Sym])) WordsHeld (KeyMap 
         | TEDrop _ => []
         | TEEach _ _ => []
         | TEIndexed _ _ => []
-        | TEError => []
+        | TEError _ => []
 
 -- The operands of the step: its first `lead` parameters, then the message, opened into the rest of
 -- the parameters when they are more than one.
@@ -1462,7 +1463,7 @@ fn :: reference unit Rows Signed Catalog (KeyMap Int (Sym, [Sym])) WordsHeld (Ke
           | TEDrop _ => []
           | TEEach _ _ => []
           | TEIndexed _ _ => []
-          | TEError => []
+          | TEError _ => []
 
 -- The function value of a name at node e, given first the values of the types `given`: it takes
 -- those and the parameters of the type of the node, and calls the name on all of them as a call of
@@ -1541,7 +1542,7 @@ fn :: conversion depth TExpr => Int
         | TEWidth _ => 0
         | TEEach _ _ => 0
         | TEIndexed _ _ => 0
-        | TEError => 0
+        | TEError _ => 0
 
 fn :: held atom LEnv Local => MAtom
       held atom env (Local l) =  key map get (le_held env) l (Var (InLocal l))
@@ -1581,7 +1582,7 @@ fn :: node class LEnv TExpr => NodeForm
         | TEWidth x => NodeValue [x]
         | TEEach _ x => NodeValue (loop leaves x)
         | TEIndexed _ x => NodeValue (indexed parts env x)
-        | TEError => NodeUnread
+        | TEError _ => NodeUnread
 
 -- A call of an operation on two truths whose left operand may decide it alone (`left decides`)
 -- evaluates its right operand only when the left does not; any other call is the value of its
@@ -1637,7 +1638,7 @@ fn :: then class TExpr TExpr => NodeForm
         | TESpread _ => NodeSeq a b
         | TEPack _ _ _ => NodeSeq a b
         | TEDrop _ => NodeSeq a b
-        | TEError => NodeSeq a b
+        | TEError _ => NodeSeq a b
 
 fn :: literal atom Literal => MAtom
       literal atom (LitInt n) =  Num n
@@ -1714,7 +1715,7 @@ fn :: rhs of LEnv TExpr [MAtom] => NodeMade
           | ((t:rest), (a:_), Nothing) => bare (TensorWrite (element of type env (tx_ty x)) t (axes padded env x (axes in m axes rest)) a)
           | otherwise => bare (Unlowered "a tensor is written with {list len atoms} atoms")
         | TETensor _ _ and fills copies env e => bare (Call (Entry (own number FilledCopies)) atoms)
-        | TETensor _ _ and zeros held env e != Nothing => bare (TensorMade ElemCounted MadeFilled atoms)
+        | TETensor _ _ and zeros held env e != Nothing => bare (TensorMade (element of type env (tx_ty e)) MadeFilled atoms)
         | TETensor form _ => bare (TensorMade (element of type env (tx_ty e)) (made of form form) atoms)
         | TEWidth _ => (atoms) ->
           | (a:_) => bare (AtWidth (element of type env (tx_ty e)) a)
@@ -1725,7 +1726,7 @@ fn :: rhs of LEnv TExpr [MAtom] => NodeMade
         | TEDrop _ => bare (Unlowered "a node that is no value is lowered as one")
         | TEPar _ _ => bare (Unlowered "a node that is no value is lowered as one")
         | TEScope _ _ _ => bare (Unlowered "a node that is no value is lowered as one")
-        | TEError => bare (Unlowered "a node that is no value is lowered as one")
+        | TEError _ => bare (Unlowered "a node that is no value is lowered as one")
 
 -- ── Loops over elements (06, loops; FR-COMP-031) ──
 -- An element-wise expression is one loop: its body is its steps, read from its leaves up, and its
@@ -1777,7 +1778,7 @@ fn :: loop form TExpr => LoopForm
         | TESpread _ => FormLeaf
         | TEPack _ _ _ => FormLeaf
         | TEDrop _ => FormLeaf
-        | TEError => FormLeaf
+        | TEError _ => FormLeaf
 
 -- The nodes lowered before the loop, in the order it takes their atoms.
 fn :: loop leaves TExpr => [TExpr]
@@ -1829,7 +1830,7 @@ fn :: raw element MElem => Bool
       raw element el =  el ->
         | ElemWord _ _ => True
         | ElemReal => True
-        | ElemCounted => False
+        | ElemCounted _ => False
 
 -- The steps of a loop made so far, in order, the atoms of the leaves not yet taken, each tensor read
 -- or written at letters with its letters and its type, what went wrong, the place of the loop and
@@ -1886,7 +1887,7 @@ fn :: accumulated MElem => MElem
       accumulated el =  el ->
         | ElemWord _ _ => ElemWord 8 True
         | ElemReal => ElemReal
-        | ElemCounted => ElemCounted
+        | ElemCounted k => ElemCounted k
 
 -- The loop at place q, once its steps are read: over its letters, in the order written until stage
 -- 8 orders them. The size of a letter is the one a type of a tensor read at it writes (stage 5 found
@@ -2165,7 +2166,7 @@ fn :: read letters TExpr => Maybe [Int]
         | TEDrop _ => Nothing
         | TEEach _ _ => Nothing
         | TEIndexed _ _ => Nothing
-        | TEError => Nothing
+        | TEError _ => Nothing
 
 -- The letters of a product as the runtime reads them (`rg_contract`): each letter a number, in the
 -- order it first comes; the number of letters, of operands, then each operand as the number of its
@@ -2230,7 +2231,7 @@ fn :: size asked MPlace (Int, Dim) => MAtom
 -- (FR-COMP-031: a loop goes over numbers).
 fn :: transposed MPlace MElem Type [Int] [Int] MAtom => NodeMade
       transposed q el t ls rs v =  el ->
-        | ElemCounted => bare (Unlowered "a tensor of values is written in another order of its axes, which a loop over numbers does not do")
+        | ElemCounted _ => bare (Unlowered "a tensor of values is written in another order of its axes, which a loop over numbers does not do")
         | otherwise => (loop closed q ls (LoopMade [StepRead v el AtElement] [] [(v, ls, t)] [] q []) [LoopOut (Fresh (AtAxes (letter places ls rs))) el (ArgStep 0)])
 
 -- The axes of a tensor read, written or mapped, each kept one with the size its type declares for it
@@ -2242,7 +2243,7 @@ fn :: axes padded LEnv TExpr [MAxis] => [MAxis]
       axes padded env x axes =
         ds = dims of type (tx_ty x)
         given = (element of type env (tx_ty x)) ->
-          | ElemCounted and list len ds > list len axes => axes :: ((int range 0 ((list len ds) - (list len axes)) []) map (k => KeptAxis False Nothing 0))
+          | ElemCounted _ and list len ds > list len axes => axes :: ((int range 0 ((list len ds) - (list len axes)) []) map (k => KeptAxis False Nothing 0))
           | otherwise => axes
         (with places given) map (ja => axis sized ds ja)
 
@@ -2303,7 +2304,7 @@ fn :: map axes LEnv TExpr TExpr [MAxis] => [MAxis]
         | TEDrop _ => whole axes env c
         | TEEach _ _ => whole axes env c
         | TEIndexed _ _ => whole axes env c
-        | TEError => whole axes env c
+        | TEError _ => whole axes env c
 
 -- The axes of a collection with no subscript, each gone along whole with the size its type declares
 -- (`axis sized`), when its type gives their number (stage 8 makes a map over them a loop when its
@@ -2346,10 +2347,13 @@ fn :: element of type LEnv Type => MElem
         | TMeta _ => element held (le_words env) t
         | TError => element held (le_words env) t
 
+-- How an element of type t is held: its kind, when it is one of the registry; a counted value,
+-- which keeps variable k when t is variable k of the signature (16 R17).
 fn :: element held WordsHeld Type => MElem
-      element held ws t =  ((words_elems ws) filter (te => element key te == t)) ->
-        | ((_, el):_) => el
-        | [] => ElemCounted
+      element held ws t =  ((words_elems ws) filter (te => element key te == t), t) ->
+        | (((_, el):_), _) => el
+        | ([], TVar k) => ElemCounted (Some k)
+        | ([], _) => ElemCounted Nothing
 
 fn :: element key (Type, MElem) => Type
       element key (t, _) =  t
@@ -2514,10 +2518,13 @@ fn :: kept or given [TField] [MAtom] Int matrix.Head (Int, Sym) => MAtom
         | Nothing => Var (OfPart (UpdatedAt n) h j)
 
 -- ── How a value is held (07, `repr`) ──
+-- How a value of type t is held: a word, as the registry says; a tensor, with the kind of its
+-- elements (03 §7, 16 R17); else a counted value.
 fn :: held as WordsHeld Type => MType
-      held as ws t =  ((words_held ws) filter (tw => word type tw == t)) ->
-        | ((_, h):_) => h
-        | [] => Counted
+      held as ws t =  ((words_held ws) filter (tw => word type tw == t), t) ->
+        | (((_, h):_), _) => h
+        | ([], TTensor _ el _) => TensorOf (element held ws el)
+        | ([], _) => Counted
 
 fn :: word type (Type, MType) => Type
       word type (t, _) =  t
@@ -2597,7 +2604,7 @@ fn :: set local TExpr => [Int]
         | TEDrop _ => []
         | TEEach _ _ => []
         | TEIndexed _ _ => []
-        | TEError => []
+        | TEError _ => []
 
 fn :: once [Int] Int => [Int]
       once acc l =

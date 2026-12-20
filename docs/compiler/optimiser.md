@@ -2,7 +2,7 @@
 
 Stage 8 (design 06, 13, 16): M to M, for a target. The graph of calls, the opening of calls under a bound of size, the copies of a function for the functions it is given, the versions of a round that calls an operation (16 R18), the identities, the rounds that read a part once, and the counts of holders (16 R1 to R14): every holder added and let go is written in M, once. `compose` is the wiring.
 
-## `lib/middle/opt/callgraph.ridgun` (308 lines)
+## `lib/middle/opt/callgraph.ridgun` (310 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
@@ -10,39 +10,39 @@ Stage 8 (design 06, 13, 16): M to M, for a target. The graph of calls, the openi
 | `program of` | 24 | The program of M made of a list of functions, numbered in order, with the names its run starts from. |
 | `with fn` | 27 | The program with one more function, numbered after the last and entered in the table of names. |
 | `mname key` | 32 | The number a function name gives, from its kind and the numbers inside it. |
-| `fns of` | 45 | The functions in their order. |
-| `fn at` | 48 | The function of a number, if the program has it. |
-| `number of` | 52 | The number of the function of a name, if the program has it. |
-| `named as` | 57 | Whether the name in a pair of name and number is the given name. |
-| `callees` | 62 | The names a body calls, makes a function value of, or gives back as its code: every function of the program it can reach in one step. |
-| `named here` | 65 | The names the first form of a body calls or makes a function value of. |
-| `rhs names` | 77 | The name a right side calls or makes a closure of, when it does. |
-| `call edges` | 109 | The numbers each function reaches in one step, for the graph of calls: the functions it calls; its variants for processors, since the run may choose any of them in its place; and, for each application of a value it makes, every function whose value the program makes and that the application gives all its arguments, since the value applied may be any of them. A recursion that goes through a value held in data is so a cycle of the graph like any other. |
-| `values made` | 119 | The functions whose values the program makes, by the number of arguments an application of the value gives: the parameters of the function less the values the function value took. |
-| `closures here` | 122 | — |
-| `value width` | 133 | — |
-| `applied widths` | 141 | The number of arguments each application of a value of a piece gives. |
-| `processor variants` | 154 | The variants for processors of a function: the run chooses among them at start (FR-COMP-034). |
-| `variants from` | 166 | The numbers of the variants for processors of a symbol, in the order written, found by one key, whatever their place, processor and width. Up to R18 they were counted from variant 0 up to the first the program lacked; once stage 8 leaves out the variants a target does not run (`variants run`), a variant for another processor written first left that count empty, and the operation was opened as a plain function. |
-| `variant key` | 173 | The key of the name of every variant of the function of symbol s: one lookup finds them all. |
-| `variant of sym` | 177 | A function of the program, with its place in the order written, when it is a variant of s. |
-| `variant taken` | 184 | The function a call of m runs in code written for a set of features (FR-COMP-034 point 4, 16 R18): the first variant of m the set holds, else m. |
-| `variant fns` | 190 | The variants of a function, in their order. |
-| `variant needs` | 195 | What a variant needs of the processor (`instruction needs` of the instructions of its processor it names); a function that is no variant gives none. |
-| `lane instruction` | 200 | The instruction of a processor a statement of M names, if it names one. |
-| `body replaced` | 206 | The program with the body of function k replaced. |
-| `call parts` | 212 | The components of the graph of calls, callees first (common/graph); `Nothing` only when the walk of the graph broke its own rule. |
-| `reached program` | 218 | The program with only the functions its roots reach (06, `reach`): the order of the rest is kept. |
-| `is reached` | 226 | Whether the function is in the set of numbers kept. |
-| `program key` | 235 | A number that changes when a function the roots reach changes: a round of `open calls` that leaves it as it was changed nothing. Two programs of one key are taken as one; the cost of a wrong match is a round not made, never a program that runs wrong. |
-| `body key` | 238 | The number a body gives, mixed from the keys of each of its forms. |
-| `form key` | 241 | The number the first form of a body gives. |
-| `rhs key` | 251 | The number a right side gives; the memory operations are told by their atoms alone. |
-| `shape key` | 285 | The number of a shape of a part, with the number of parts of its block. |
+| `fns of` | 46 | The functions in their order. |
+| `fn at` | 49 | The function of a number, if the program has it. |
+| `number of` | 53 | The number of the function of a name, if the program has it. |
+| `named as` | 58 | Whether the name in a pair of name and number is the given name. |
+| `callees` | 63 | The names a body calls, makes a function value of, or gives back as its code: every function of the program it can reach in one step. |
+| `named here` | 66 | The names the first form of a body calls or makes a function value of. |
+| `rhs names` | 78 | The name a right side calls or makes a closure of, when it does. |
+| `call edges` | 110 | The numbers each function reaches in one step, for the graph of calls: the functions it calls; its variants for processors, since the run may choose any of them in its place; and, for each application of a value it makes, every function whose value the program makes and that the application gives all its arguments, since the value applied may be any of them. A recursion that goes through a value held in data is so a cycle of the graph like any other. |
+| `values made` | 120 | The functions whose values the program makes, by the number of arguments an application of the value gives: the parameters of the function less the values the function value took. |
+| `closures here` | 123 | — |
+| `value width` | 134 | — |
+| `applied widths` | 142 | The number of arguments each application of a value of a piece gives. |
+| `processor variants` | 155 | The variants for processors of a function: the run chooses among them at start (FR-COMP-034). |
+| `variants from` | 168 | The numbers of the variants for processors of a symbol, in the order written, found by one key, whatever their place, processor and width. Up to R18 they were counted from variant 0 up to the first the program lacked; once stage 8 leaves out the variants a target does not run (`variants run`), a variant for another processor written first left that count empty, and the operation was opened as a plain function. |
+| `variant key` | 175 | The key of the name of every variant of the function of symbol s: one lookup finds them all. |
+| `variant of sym` | 179 | A function of the program, with its place in the order written, when it is a variant of s. |
+| `variant taken` | 186 | The function a call of m runs in code written for a set of features (FR-COMP-034 point 4, 16 R18): the first variant of m the set holds, else m. |
+| `variant fns` | 192 | The variants of a function, in their order. |
+| `variant needs` | 197 | What a variant needs of the processor (`instruction needs` of the instructions of its processor it names); a function that is no variant gives none. |
+| `lane instruction` | 202 | The instruction of a processor a statement of M names, if it names one. |
+| `body replaced` | 208 | The program with the body of function k replaced. |
+| `call parts` | 214 | The components of the graph of calls, callees first (common/graph); `Nothing` only when the walk of the graph broke its own rule. |
+| `reached program` | 220 | The program with only the functions its roots reach (06, `reach`): the order of the rest is kept. |
+| `is reached` | 228 | Whether the function is in the set of numbers kept. |
+| `program key` | 237 | A number that changes when a function the roots reach changes: a round of `open calls` that leaves it as it was changed nothing. Two programs of one key are taken as one; the cost of a wrong match is a round not made, never a program that runs wrong. |
+| `body key` | 240 | The number a body gives, mixed from the keys of each of its forms. |
+| `form key` | 243 | The number the first form of a body gives. |
+| `rhs key` | 253 | The number a right side gives; the memory operations are told by their atoms alone. |
+| `shape key` | 287 | The number of a shape of a part, with the number of parts of its block. |
 | `takes key`, `take key` | 175 | The number of how a row takes its operands. |
-| `callee key` | 292 | The number what a call reaches gives. |
-| `atoms key` | 298 | The number a list of atoms gives, in their order. |
-| `atom key` | 301 | The number an atom gives; a text is told by its length. |
+| `callee key` | 294 | The number what a call reaches gives. |
+| `atoms key` | 300 | The number a list of atoms gives, in their order. |
+| `atom key` | 303 | The number an atom gives; a text is told by its length. |
 
 ## `lib/middle/opt/compose.ridgun` (113 lines)
 
@@ -390,14 +390,16 @@ Stage 8 (design 06, 13, 16): M to M, for a target. The graph of calls, the openi
 | `copies made` | 60 | One walk of a body: each call that may be opened becomes its copy; `n` numbers the sites. |
 | `copies of cases` | 88 | The cases of a choice with the calls opened in each, with the numbering of sites carried through. |
 | `copies of other` | 95 | The default of a choice with the calls opened in it, when there is one, with the numbering of sites carried through. |
-| `may open` | 102 | The function of a name, when a call of it may be opened. |
+| `may open` | 102 | The function of a name, when a call of it may be opened: in no cycle, not chosen by the run, small, and holding no variable of an element kind (`kinds left`, 16 R17). |
 | `run chooses` | 112 | Whether the run chooses the code of a call: the callee has variants and, in a version of a round, its set holds one of them (the call then goes to it). In a version whose set holds none, the portable definition is the code, and it is opened as any function (16 R18). |
 | `copied` | 128 | The body of a function as a copy at a site. |
 | `copy place` | 143 | A place of the copy is under its site; a value nobody reads stays so. |
 | `copy param` | 169 | A parameter of a function copied at a site: its place in the copy, with the same type. |
 | `copy atom` | 173 | A variable reads its place in the copy. |
 
-## `lib/middle/opt/chosen.ridgun` (111 lines)
+**Why a function for every element type gets a copy for each kind, and why so (16 R17; 03 §7; 06).** The kind of the elements of a tensor decides the code of every read and write, and 06 says no kind is tested at run time; but in a function written for every element type (`Tensor[V * n]`) the lowering knew no kind, and each read, write and tensor made took the entry of the runtime that reads the element by what the tensor is (`ElemCounted`, a tensor of such a function made as a list of lists). R17 keeps the one fact of a type M needs for this: the type of a tensor in M holds its kind (`TensorOf`), and a kind not known keeps the variable of the signature that stands for it (`ElemCounted (Some k)`). A call that gives a tensor of a known kind where the callee has a variable, or takes one back where the callee gives one, fixes that variable; it goes to the copy for (callee, kinds), made by the same `copy for` as the copies for function values (one for each pair, shared by every call), in which the kind is put on every type and element the variable stood for. The kinds are a table of fixed rows, so the copies are finite; a call inside the copy that handed the variable on now gives a known kind and is sent when the copy is walked, and `open calls` goes on until none is left. A function that still holds a variable is not opened (`kinds left`): the function it would be opened into may number its own variables alike, and a copy of that function for its kinds would then put a kind on a tensor that is not its own; its copies, which hold none, are opened. A function whose kind is still a variable at the end (reached only through a function value, or exported) keeps the forms for a kind not known, which are right. Not chosen: the kind as a number given beside the type (one fact in two homes, law 3; a copy for each constant has no bound of its own); a field of a function with the kind it gives (an element reads as an `Int`, so the function given to a map says nothing of the kind); the kind read from the tensor at run time in a loop (against 06 and FR-COMP-047 point 14). A value of type `V` alone stays a counted value in the copy, as 03 says nothing else of a type variable is kept: the runtime leaves a word that is no block alone when it counts holders.
+
+## `lib/middle/opt/chosen.ridgun` (178 lines)
 
 `versions` (16 R18; FR-COMP-034 point 4, FR-COMP-031 point 8): the variants a target runs, and the copies of a round that calls an operation, one for each set of features the target chooses among.
 
@@ -405,22 +407,33 @@ Stage 8 (design 06, 13, 16): M to M, for a target. The graph of calls, the openi
 |---|---|---|
 | `variants run` | 28 | The program with only the variants its target may run: those of its processor that take one group (FR-COMP-034 points 4, 6 and 8). A target with no processor keeps none, so each operation is its portable definition, opened as any function. |
 | `run here` | 31 | Whether the run of the target may take a function: a variant only on its processor and for one group; any other function, yes. |
-| `versions given` | 37 | Each function of the program as `versions at` gives it; the copies are added after the rest. |
-| `versions at` | 41 | A version (its name holds its set) sends its calls of operations by its set; a round that calls an operation gets its copies. |
-| `sets reached` | 52 | The sets a round chooses among, in the order its choice tries them: the needs of each variant of each operation it calls (in the order of its calls and of the variants, FR-COMP-034 point 4), then those of each level of the target, widest first, each set once; then the set of none, taken when no other is held. A function that is no round (no call of itself, or one not in the last place), or calls no operation with variants, has none. |
-| `variant sets` | 58 | The needs of each variant of an operation, in their order. |
-| `names once` | 61 | Names, each once, in the order first met. |
-| `sets once` | 67 | Sets of features, each once, in the order first met. |
-| `round versions` | 75 | A round with its sets: as it is with one set or none; else a copy for each set added to the program, and the round the choice of them. |
-| `version copy` | 82 | The copy of a round for set j: named `VersionOf` the round, j and the set; its calls of itself calls of the copy; each call of an operation a call of the first variant the set holds. |
-| `operations sent` | 88 | Each call of an operation a call of the function the set runs for it (`variant taken`, callgraph). |
-| `sets tried` | 98 | The choice of the copies: set j and those after it, each but the last tried on the words of features, the copy of the first held called with the round's parameters; the last set, of none, taken with no test. A set not held goes on at the label of the next (`ArmOf 0 (j + 1)`: the arms of this choice). |
-| `masks tried` | 104 | Each mask of set j tried in turn by the entry `cpu_holds` (whether the word of the mask has all its bits: the runtime reads the words the start found), the copy called when all hold. |
-| `version called` | 111 | The tail call of the copy of set j with the parameters of the round. |
+| `versions given` | 38 | Each function of the program as `versions at` gives it, then each copy of an operation for a set that a version calls and the program has not (`copies wanted`); the copies are added after the rest. |
+| `versions at` | 44 | A version (its name holds its set) sends its calls of operations by its set; a round that calls an operation gets its copies. |
+| `sets reached` | 57 | The sets a round chooses among, in the order its choice tries them: the needs of each variant of each operation it reaches (`operations reached`, in the order reached and of the variants, FR-COMP-034 point 4), then those of each level of the target, widest first, then none; a set kept only when none before it is within it (`sets chosen`). A function that is no round, or reaches no operation with variants, has none. |
+| `operations reached` | 66 | The operations a loop reaches (16 R18): each operation it calls, and each operation called in an operation so reached, in its portable definition or in any variant; each once, in the order reached. Through operations only: a function that is no operation is not looked into, as R18 says. |
+| `is operation` | 73 | Whether a name is the portable definition or a variant of an `arch` function (`mfn_operation`). |
+| `named fn` | 77 | The function of a name, when the program has it. |
+| `reaches choice` | 83 | Whether an operation reaches one the run chooses among variants. |
+| `variant sets` | 86 | The needs of each variant of an operation, in their order. |
+| `sets chosen` | 89 | Each set kept once, and only when no set kept before it is within it: the choice takes the first set held, so a set that holds an earlier one is never taken and no copy is made for it (law 7). |
+| `masks within` | 96 | Whether every mask of one set is held by another. |
+| `round versions` | 101 | A round with its sets: as it is with one set or none; else a copy for each set added to the program, and the round the choice of them. |
+| `version copy` | 108 | The copy of a round for set fs: named `VersionOf` the round and the set; its calls of itself calls of the copy; each call of an operation sent by the set (`operation for`). |
+| `operations sent` | 114 | Each call of an operation a call of what the set runs for it (`operation for`). |
+| `operation for` | 127 | What a set runs for a call of an operation: a call of a copy for a set, that copy (one copy for each pair of operation and set: a copy whose set holds no variant of an operation it calls still reaches that operation's choice, and was copied again each round of `open calls`, FINDINGS E516); else its first variant the set holds; and when that operation reaches one the run chooses among, the copy of it for the set, in which those are known in turn (16 R18). |
+| `copy for set` | 134 | Whether a name is that of a copy for a set (`VersionOf`). |
+| `copies wanted` | 141 | The copies of operations for a set the program calls and does not have, each made with its calls sent by its set; a copy may call others, made in turn. One copy for each pair (operation, set), so a copy is named by its set, never by its place in one round's choice. |
+| `wanted in` | 152 | The copies a body calls that the program does not have. |
+| `version missing` | 155 | — |
+| `sets tried` | 164 | The choice of the copies: set j and those after it, each but the last tried on the words of features, the copy of the first held called with the round's parameters; the last set, of none, taken with no test. A set not held goes on at the label of the next (`ArmOf 0 (j + 1)`: the arms of this choice). |
+| `masks tried` | 170 | Each mask of set j tried in turn by `FeaturesHeld` (whether the word of the mask the start found has all its bits, read in the record of the thread: one load, a mask, a compare, no call; R9: a word that never changes), the copy called when all hold, the next set tried when one does not. |
+| `version called` | 177 | The tail call of the copy of a set with the parameters of the round. |
 
 **Why a round that calls an operation is copied for each set of features, and why so (16 R18; FR-COMP-034 point 4, FR-COMP-031 point 8, FR-COMP-047 point 6).** A call of an operation through the choice the start made is one load and a jump the processor cannot see through: in a round it stays a call each turn, its group goes through memory, and nothing of the variant joins the code around it. The design puts the choice before the round instead, once for each run of it: the round is copied for each set of features its target can run it with, and in each copy every operation is its variant for that set, a direct call that `inline` opens. The sets are those of the variants the round reaches and of the levels, never their product, so the copies grow with the variants, not with their combinations; two operations whose sets do not hold one another are not given (16 R18 says so): the copy for the set of a variant of one runs the other by the first of its variants that set holds, else by its definition. A copy keeps its set in its name (`VersionOf m j fs`), so a call of an operation that an opening brings into it later is sent by the same set (`versions at`), and the back end writes the copy for the widest level the set holds, with the features of the instructions opened in it (llvm `version features`), and no versions of its own. The variants a target never runs are left out at the start of stage 8 (`variants run`): no rewrite reads them, a target with no processor has only portable definitions, and the writer of LLVM no longer chooses them out (law 3: one home for which variants run). The choice reads the words of features the start found through the entry `cpu_holds`, one test for each word of a set; M has no atom for those words, and a call of an entry is the form M has for asking the runtime. The tests of one set go on to the next at a label, so the choice is as long as the sets and their words, never their product. Not chosen: a choice in each turn (the call through the start's choice, which this replaces); one copy for each level times each variant (a product, which 16 R18 refuses); the levels left to the writer of LLVM for these rounds (a version written for a set needs the level its variant needs, which only the set says). A call of an operation whose set holds none of its variants is the portable definition: `run chooses` lets `inline` open it in the copy; when it is larger than the bound of opening it stays a call through the start's choice, which then takes the portable definition, since every set of a variant is tried before (with one operation in the round; with two, see above).
 
-## `lib/middle/opt/rounds.ridgun` (550 lines)
+**Why reaching goes through operations, and a copy is named by its set (16 R18; FINDINGS E516).** R18 says a loop reaches an operation when its call stands in what the loop repeats, "or in an operation so reached", and that an operation called inside one is the variant "from the F of the version it stands in". So the sets of a round are found through every operation it reaches, in its portable definition and in each variant (`operations reached`), and in the version for F a call of an operation that reaches a choice is the copy of its variant for F (`operation for`, `copies wanted`), in which the operations it calls are known in turn. The copy is that of R7 and R17, one for each pair (function, F): two rounds that reach one operation under one set share its copy, so the key of a copy is its set (`VersionOf m fs`), not its place in the choice of one round, which would make two copies for one pair (the never of `versions`). Not chosen: a copy only of the operations `inline` may open (the page of AES reaches `aes round` through two operations too large to open, so its versions chose at each block, measured: 5 044 ns a page); following ordinary functions too (R18 names operations only, and a function that is no operation is the `Call` of 06 through the choice). A set that holds a set before it is never taken, since the choice takes the first set held, so no copy is made for it (law 7, `sets chosen`); where the sets as data do not show it, the copy stays. The choice reads each word in the record of the thread, where the start keeps the three words of features (common/repr `record features offset`): a word that never changes (R9), so the layout writes a `Fixed` load, a mask and a compare that `read once` (R14) may move, and no entry is called (the entry `cpu_holds` is gone).
+
+## `lib/middle/opt/rounds.ridgun` (551 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
@@ -466,63 +479,81 @@ Stage 8 (design 06, 13, 16): M to M, for a target. The graph of calls, the openi
 | `round line` | 519 | One line for a function that calls itself: "one loop", or what each round pays and what to change. |
 | `step line` | 526 | One line of `ridgunc steps`: `name: taken`, or `name: not taken: ` and the first reason, the name as written (FR-COMP-036 point 8, E409). |
 | `name as written` | 531 | The name of a function of M as the program writes it: a row by its words, a round by its function. |
-| `cost text` | 543 | The sentence that says one cost of a round and what to change. |
+| `cost text` | 544 | The sentence that says one cost of a round and what to change. |
 | `applied value` | 466 | A function value applied: the place that holds it. |
 
-## `lib/middle/opt/specialising.ridgun` (378 lines)
+## `lib/middle/opt/specialising.ridgun` (501 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
-| type `ParamUse` | 26 | How a variable is read: as the function of an application, as the argument of a slot (a parameter of a function, called or built as a value), or otherwise. |
-| type `Slots` | 29 | For each function, by its number, whether each parameter is a slot that may be copied for. |
-| type `CopyAsk` | 32 | A copy asked for: the function, the slot, the function value given and how many values it took. |
-| type `Sent` | 36 | What the walk of a function finds: its body with each known site sent to its copy, and the copies those sites ask for. |
-| `specialised program` | 38 | The program with each call that gives a slot a function value built in view sent to a copy of the callee for that value, and the copies made; unchanged when the walk of the graph of calls broke its rule. |
-| `specialised in` | 45 | The same, given the part of the graph of calls of each function. |
-| `sent at` | 53 | The function of number k with its known sites sent to their copies, and the copies they ask for. |
-| `body sent` | 58 | The program with a function's body replaced by the one whose known sites are sent to their copies. |
-| `asks of sent` | 62 | The copies a walked function asks for. |
-| `applied slots` | 67 | For each function, which parameters are slots to copy for: the greatest set that is only applied or handed on to a slot of the same symbol, found from the slots of the start by one walk (`slots held`). |
-| `uses key` | 74 | The number of a function in a row of the table of uses. |
-| `uses row` | 77 | The uses of the parameters of a function in a row of the table of uses. |
-| `first slot` | 81 | A slot to start from: read at least once, and only applied or handed on. |
-| `slots held` | 91 | The slots that stay: the greatest set inside the slots of the start where each slot a slot is handed to is of a function whose code the run does not choose, and stays. A slot closes when one it is handed to is closed, so the slots that close are those that reach a slot closed at the start along the edges `handed to`, found by one walk of those edges backwards, each slot closed once: each slot and each use once. Why: a round over every slot until none closed took one round for each function of a chain of calls that hands a value along, a square in the length of the chain (a chain of 750 and 1 500 functions: the first round of `specialise` 170 and 617 ms, FINDINGS E480). Why not the rounds with a list of the slots that changed: the walk is that list, written once. |
-| type `SlotWalk` | 100 | The slots of every function as numbers: each slot open at the start, the slots handed to each, by the slot handed to (the edges backwards), and the slots the walk starts from. |
-| `base put` | 103 | The number of the first slot of each function, in the order of the rows. |
-| `row edges` | 107 | The slots of a function, each with the uses of its parameter. |
-| `slot edges` | 113 | A slot open at the start is open, with its uses; one closed at the start starts the walk. |
-| `use edge` | 121 | A use of a slot: applied, nothing; handed to a slot of a function whose code the run does not choose (16 R7: `pieces` hands the piece back to `halves`), an edge back from that slot; anything else starts the walk from it. |
-| `handed target` | 131 | The number of the slot handed to, when its function is of the program, has no variant for a processor and has that parameter. |
-| `closing` | 141 | The walk: each slot taken from the list is closed, and each open slot handed to it closes and joins the list. |
-| `row walked` | 148 | The row of a function after the walk: each slot open when its number is. |
-| `fed slots` | 157 | The slots of functions of its own part of the graph of calls that a function gives a value that is none of its parameters: such a slot changes from call to call, and a copy would ask for a copy for each value made again, so it is no slot to copy for. |
-| `fed from outside` | 164 | Whether a use hands a place that is none of the parameters to a slot of a function of the part of the function. |
-| `one part` | 171 | Whether two functions lie in one part of the graph of calls (`call parts`). |
-| `handed slot` | 178 | The function and slot a use hands a place to, as a list of zero or one pair. |
-| `slot closed` | 182 | The slots with parameter j of a function no longer a slot. |
-| `row cleared at` | 187 | The list of flags with the one at position j set to false. |
-| `slot open` | 193 | Whether parameter j of function k is a slot still. |
-| `param uses of` | 197 | For each parameter of function k, how it is read. |
-| `uses at place` | 204 | How a parameter is read, each use of its place in the function. |
-| `used place` | 207 | The place of a pair of place and use. |
-| `use of pair` | 210 | The use of a pair of place and use. |
-| `form uses` | 213 | How the first form of a body reads the variables it is given. |
-| `rhs uses` | 225 | How a right side reads its variables: applied, handed to a function of the program or read otherwise. |
-| `handed uses` | 252 | The variables of a list of arguments, each handed to its parameter of a function. |
-| `read else` | 257 | The variables of a list of atoms, each read otherwise. |
-| `read place` | 260 | The variable of an atom as read otherwise, none for an atom that is no variable. |
-| `sites sent` | 267 | One walk of a function with the function values built in view: a call or a value built that gives a slot one of them goes to its copy. |
-| `sent walk` | 270 | The walk of a body with the function values built in view, sending each known site to its copy and gathering the copies asked for. |
-| type `SentRhs` | 292 | A right side sent to the copies: the form and the copies it asks for. |
-| `rhs sent` | 294 | A right side with its call or function value sent to a copy when it gives a slot a function value built in view, and the copy asked for. |
-| `closure seen` | 324 | The table of function values built in view with the place of a closure added, unchanged for any other right side. |
-| `sent cases` | 328 | The cases of a choice with their bodies replaced by the walked ones. |
-| `sent other` | 333 | The walked default of a choice, if it has one. |
-| `known slot` | 341 | The first argument that gives a slot of m a function value built in view: the copy asked for, and the arguments of the copy (what the value took from around it, in the place of the value). |
-| `asked name` | 350 | The name of the copy a request asks for. |
-| `copies settled` | 356 | Each copy asked for and not yet made is made; the sites in it may ask for others (a lambda it builds), which are made in turn. |
-| `copy for` | 368 | The copy of g for a function value of f: the slot is replaced by the values the function value took (parameters of their own, under a site no place of g uses), and the slot is that value built again. |
-| `type of held` | 377 | The type of a pair of place and type. |
+| type `ParamUse` | 32 | How a variable is read: as the function of an application, as the argument of a slot (a parameter of a function, called or built as a value), or otherwise. |
+| type `Slots` | 35 | For each function, by its number, whether each parameter is a slot that may be copied for. |
+| type `CopyAsk` | 38 | A copy asked for: the function, and what the call fixes of it (`CopyFixes`): a function value a slot is given (16 R7), or the kinds of its variables of element kinds (16 R17). |
+| `CopyFixes` | 42 | What a call fixes of its callee: the function value a slot is given, with how many values it took (16 R7); the kind each variable of an element kind stands for (16 R17). |
+| type `Sent` | 46 | What the walk of a function finds: its body with each known site sent to its copy, and the copies those sites ask for. |
+| `specialised program` | 48 | The program with each call that gives a slot a function value built in view sent to a copy of the callee for that value, and the copies made; unchanged when the walk of the graph of calls broke its rule. |
+| `specialised in` | 55 | The same, given the part of the graph of calls of each function. |
+| `sent at` | 63 | The function of number k with its known sites sent to their copies, and the copies they ask for. |
+| `body sent` | 68 | The program with a function's body replaced by the one whose known sites are sent to their copies. |
+| `asks of sent` | 72 | The copies a walked function asks for. |
+| `applied slots` | 77 | For each function, which parameters are slots to copy for: the greatest set that is only applied or handed on to a slot of the same symbol, found from the slots of the start by one walk (`slots held`). |
+| `uses key` | 84 | The number of a function in a row of the table of uses. |
+| `uses row` | 87 | The uses of the parameters of a function in a row of the table of uses. |
+| `first slot` | 91 | A slot to start from: read at least once, and only applied or handed on. |
+| `slots held` | 101 | The slots that stay: the greatest set inside the slots of the start where each slot a slot is handed to is of a function whose code the run does not choose, and stays. A slot closes when one it is handed to is closed, so the slots that close are those that reach a slot closed at the start along the edges `handed to`, found by one walk of those edges backwards, each slot closed once: each slot and each use once. Why: a round over every slot until none closed took one round for each function of a chain of calls that hands a value along, a square in the length of the chain (a chain of 750 and 1 500 functions: the first round of `specialise` 170 and 617 ms, FINDINGS E480). Why not the rounds with a list of the slots that changed: the walk is that list, written once. |
+| type `SlotWalk` | 110 | The slots of every function as numbers: each slot open at the start, the slots handed to each, by the slot handed to (the edges backwards), and the slots the walk starts from. |
+| `base put` | 113 | The number of the first slot of each function, in the order of the rows. |
+| `row edges` | 117 | The slots of a function, each with the uses of its parameter. |
+| `slot edges` | 123 | A slot open at the start is open, with its uses; one closed at the start starts the walk. |
+| `use edge` | 131 | A use of a slot: applied, nothing; handed to a slot of a function whose code the run does not choose (16 R7: `pieces` hands the piece back to `halves`), an edge back from that slot; anything else starts the walk from it. |
+| `handed target` | 141 | The number of the slot handed to, when its function is of the program, has no variant for a processor and has that parameter. |
+| `closing` | 151 | The walk: each slot taken from the list is closed, and each open slot handed to it closes and joins the list. |
+| `row walked` | 158 | The row of a function after the walk: each slot open when its number is. |
+| `fed slots` | 167 | The slots of functions of its own part of the graph of calls that a function gives a value that is none of its parameters: such a slot changes from call to call, and a copy would ask for a copy for each value made again, so it is no slot to copy for. |
+| `fed from outside` | 174 | Whether a use hands a place that is none of the parameters to a slot of a function of the part of the function. |
+| `one part` | 181 | Whether two functions lie in one part of the graph of calls (`call parts`). |
+| `handed slot` | 188 | The function and slot a use hands a place to, as a list of zero or one pair. |
+| `slot closed` | 192 | The slots with parameter j of a function no longer a slot. |
+| `row cleared at` | 197 | The list of flags with the one at position j set to false. |
+| `slot open` | 203 | Whether parameter j of function k is a slot still. |
+| `param uses of` | 207 | For each parameter of function k, how it is read. |
+| `uses at place` | 214 | How a parameter is read, each use of its place in the function. |
+| `used place` | 217 | The place of a pair of place and use. |
+| `use of pair` | 220 | The use of a pair of place and use. |
+| `form uses` | 223 | How the first form of a body reads the variables it is given. |
+| `rhs uses` | 235 | How a right side reads its variables: applied, handed to a function of the program or read otherwise. |
+| `handed uses` | 262 | The variables of a list of arguments, each handed to its parameter of a function. |
+| `read else` | 267 | The variables of a list of atoms, each read otherwise. |
+| `read place` | 270 | The variable of an atom as read otherwise, none for an atom that is no variable. |
+| `sites sent` | 277 | One walk of a function with the function values built and the types of the places in view: a call, or a value built, that gives a slot one of them goes to its copy; a call that fixes kinds goes to the copy for them. |
+| `SiteView` | 282 | What a walk has in view: the function values built, the types of the places bound, the type of what the function gives (what a call in the last place takes back). |
+| `typed places` | 284 | — |
+| `sent walk` | 287 | The walk of a body with what is in view (`SiteView`), sending each known site to its copy and gathering the copies asked for. |
+| type `SentRhs` | 309 | A right side sent to the copies: the form and the copies it asks for. |
+| `rhs sent` | 311 | A right side, whose value has type t, with its call or function value sent to a copy, and the copy asked for. |
+| `call sent` | 360 | The copy a call that takes back a value of type t goes to: for a function value a slot is given, else for the kinds it fixes. |
+| `known kinds` | 370 | The kinds a call fixes (16 R17): for each variable of an element kind on the type of a parameter, or of the result, the known kind on the type of the argument, or of what the call takes back; each variable once, in the order of their numbers. |
+| `atom typed` | 380 | — |
+| `kind given` | 386 | — |
+| `kinds once` | 391 | — |
+| `closure seen` | 341 | The table of function values built in view with the place of a closure added, unchanged for any other right side. |
+| `sent cases` | 345 | The cases of a choice with their bodies replaced by the walked ones. |
+| `sent other` | 350 | The walked default of a choice, if it has one. |
+| `known slot` | 397 | The first argument that gives a slot of m a function value built in view: the copy asked for, and the arguments of the copy (what the value took from around it, in the place of the value). |
+| `asked name` | 406 | The name of the copy an ask names: `ForFunction` for a function value, `ForKinds` for kinds. |
+| `copies settled` | 414 | Each copy asked for and not yet made is made; the sites in it may ask for others (a lambda it builds, a call that hands a variable on and gives a known kind in the copy), which are made in turn. |
+| `copy for` | 428 | The copy of g an ask names, made by one function for both (16 R17: the copy of R7): for a function value, when the value is a function of the program (`value copy`); for kinds, always (`kinds put`). |
+| `value copy` | 440 | The copy for a function value: the slot is replaced by the values the value took (parameters of their own, under a site no place of g uses), and the slot is that value built again. |
+| `kinds put` | 450 | The copy with each variable of the kinds the kind itself, on the type of every parameter, place and tensor and every element read, written or made (16 R17). |
+| `kind put` | 453 | — |
+| `type put` | 460 | — |
+| `body put` | 466 | — |
+| `fallback put` | 473 | — |
+| `rhs put` | 477 | — |
+| `back put` | 487 | — |
+| `step put` | 491 | — |
+| `out put` | 497 | — |
+| `type of held` | 500 | The type of a pair of place and type. |
 
 When you change a function, change its row.
 
@@ -539,146 +570,154 @@ A step of a loop names the steps before it by their numbers; joined, each is ren
 | Function or type | File | Line | What it does |
 |---|---|---|---|
 | `joined program` | loops.ridgun | 33 | Two loops in a row over one space are one loop when every read or write, in either of them, of a tensor the other writes is at the element the loop is at, and neither takes such a tensor whole as a number; a tensor one of them writes at other places, or at the place a value gives, the other does not touch. A loop that makes a new tensor, writes a tensor where it lies or folds joins by that one rule. Element i of each loop then runs in the order the loops are written, which is the result of the loops one after the other. The steps of the loop joined are those of each loop in order, a read of an element written before taken from the step that wrote it; its outputs are the writes into tensors that were there and those the code after the run reads (the last one when it reads none: the loop still stops on tensors of other axes); one output is the value, several a tuple whose parts take the places of the outputs. |
-| `sizes carried` | loops.ridgun | 45 | The sizes of a tensor are a fact of it that no write changes, so what the body learns of them holds in the rest of it: after a loop, every tensor the loop made, read or wrote at the element has the sizes of its space; after a check that a tensor has some sizes, it has them. A `Shape` that reads the size of an axis of a tensor whose sizes are known is that atom, and a check that it has the sizes it is known to have is gone. What is learned first stays. |
-| `pair learned` | loops.ridgun | 60 | The sizes of a tensor learned, unless the body knew them already. |
-| `sizes learned` | loops.ridgun | 64 | The sizes of tensor g learned, unless the body knew them already. |
-| `lanes sized` | loops.ridgun | 70 | A value of n lanes has the space [n] (ASSUMPTIONS A186), unless the body knew its sizes. |
-| `sized by space` | loops.ridgun | 78 | The tensors whose sizes a loop proves once it has run, each with them: the one new tensor it makes, each tensor a step reads, each tensor an output writes, at the element or at axes of the space. |
-| `step sized` | loops.ridgun | 87 | The tensor a step reads, with the sizes the loop proves of it. |
-| `out sized` | loops.ridgun | 92 | The tensor an output writes where it lies (`Into`), with the sizes the loop proves of it. |
-| `placed sizes` | loops.ridgun | 100 | The sizes a tensor has when a loop reads or writes it at a place: at the element, those of the space; at axes ks of the space, its axis j has the size of axis ks_j of the space, as the layout steps through it (`horner words`); at a value, none. |
-| `made of space` | loops.ridgun | 107 | A loop whose value is one new tensor of the axes of its space. |
-| `size given` | loops.ridgun | 54 | — |
-| `joined body` | loops.ridgun | 59 | — |
-| `run gathered` | loops.ridgun | 67 | — |
-| `shapes ahead` | loops.ridgun | 73 | The shapes asked at the head of b of tensors the run does not make, and what follows them. |
-| `first of run` | loops.ridgun | 78 | — |
-| `run joined` | loops.ridgun | 81 | — |
-| `shape let` | loops.ridgun | 90 | — |
-| `joins run` | loops.ridgun | 96 | Whether a loop can join the run before it: of the same space; it reads at the element only what the run writes at the element, and nothing the run writes elsewhere or folds (a fold is a value only when its loop ends); what it writes the run touches only at the element. |
-| `totals at` | loops.ridgun | 108 | The place of a loop that folds: its value, or the tuple of its values, is there only when it ends. |
-| `out folds` | loops.ridgun | 113 | — |
-| `third of run` | loops.ridgun | 120 | — |
-| `written here` | loops.ridgun | 125 | The tensors a loop writes at the element it is at: a new tensor at its place, a block renewed, a tensor written at the element. |
-| `out here` | loops.ridgun | 128 | — |
-| `into here` | loops.ridgun | 137 | The tensor an output writes at the element the loop is at, where it lies. |
-| `written away` | loops.ridgun | 159 | The tensors a loop writes at other places than the element it is at, or at the place a value gives. |
-| `out away` | loops.ridgun | 162 | — |
-| `fresh away` | loops.ridgun | 147 | A new tensor a loop writes in another order of its axes than the space's (the value of a left side with letters, FR-COMP-010 point 2): written away from the element, so no loop that reads it joins. |
-| `fresh place away` | loops.ridgun | 150 | — |
-| `touches fit` | loops.ridgun | 171 | A loop touches a tensor only at the element it is at, and never takes it whole. |
-| `untouched` | loops.ridgun | 174 | — |
-| `touched at` | loops.ridgun | 178 | Every place a loop reads or writes a tensor at. |
-| `step touch` | loops.ridgun | 181 | — |
-| `out touch` | loops.ridgun | 188 | — |
-| `taken whole` | loops.ridgun | 198 | Whether a loop takes a tensor whole as a number: an operand of a step, the value of a place, or the value an output writes. |
-| `step takes` | loops.ridgun | 201 | — |
-| `place takes` | loops.ridgun | 207 | — |
-| `arg takes` | loops.ridgun | 213 | — |
-| `out takes` | loops.ridgun | 218 | — |
-| `into takes` | loops.ridgun | 221 | — |
-| `Joining` | loops.ridgun | 230 | The steps of the loop joined so far, the value each place the run made has at an element, and the outputs, each with its place and type. |
-| `run made` | loops.ridgun | 235 | `first`, `lead`: the place and the loop of the first of the run, whose space and order the loop joined takes. A step that names a step past those before it cannot be renumbered: the run is an internal error of stage 8 at its places, said by the verifier of M (`Unlowered`). |
-| `run lost` | loops.ridgun | 250 | — |
-| `out lasts` | loops.ridgun | 255 | An output that writes a tensor that was there before the loop: its writes are the effect of the loop, kept whether or not the code after reads its value. |
-| `first of out` | loops.ridgun | 262 | — |
-| `third of out` | loops.ridgun | 265 | — |
-| `part bound` | loops.ridgun | 269 | Output j of the loop joined, at its place, a part of the tuple of them. |
-| `loop joined` | loops.ridgun | 278 | One loop of the run joined: each of its steps renumbered after those before, a read of what the run made taken from the step that made it; its output kept with its place. |
-| type `Stepped` | loops.ridgun | 274 | The steps of one loop as they join: the value of each in the loop joined, the steps joined so far, and what could not be renumbered. |
-| `out kept` | loops.ridgun | 287 | — |
-| `outs lost` | loops.ridgun | 292 | — |
-| `step joined` | loops.ridgun | 298 | The value of each step of the loop in the loop joined, and the steps joined so far. |
-| `step pushed` | loops.ridgun | 307 | — |
-| `step renumbered` | loops.ridgun | 312 | — |
-| `read renumbered` | loops.ridgun | 318 | — |
-| `op renumbered` | loops.ridgun | 323 | — |
-| `cut renumbered` | loops.ridgun | 328 | — |
-| `place renumbered` | loops.ridgun | 333 | — |
-| `value renumbered` | loops.ridgun | 339 | — |
-| `args renumbered` | loops.ridgun | 344 | — |
-| `args added` | loops.ridgun | 347 | — |
-| `arg renumbered` | loops.ridgun | 354 | The value step k of a loop has in the loop joined, when the loop has a step k. |
-| `out renumbered` | loops.ridgun | 362 | — |
-| `made value` | loops.ridgun | 369 | A tensor written at every element, new or where it lies: the loops after read its element as the value last written there. |
-| `value put` | loops.ridgun | 377 | — |
-| `once program` | loops.ridgun | 387 | At an element every step runs before any output writes, and a step is a function of its operands: a step that reads the tensor a step before it reads, at the same place, or applies the same row or the same cut to the same operands, has the value of that step. It is not made again, and what reads it reads the step before (a sum of one element read n times reads it once). The steps keep their order; each names only steps before it, so a step of a loop the verifier of M takes is always renumbered, and a loop that is not keeps its steps as they are. |
-| `once body` | loops.ridgun | 390 | — |
-| type `Valued` | loops.ridgun | 397 | The value each step has in the loop made once, the steps kept, and each step kept with its value, found by its key. |
-| `loop once` | loops.ridgun | 399 | — |
-| `out listed` | loops.ridgun | 406 | — |
-| `step valued` | loops.ridgun | 411 | A step renumbered: the value of a step kept before it that is the same, else a step kept. |
-| `step known` | loops.ridgun | 418 | — |
-| `step kept` | loops.ridgun | 423 | — |
-| `step key` | loops.ridgun | 430 | The key a step is found by: its kind and the steps it reads, so two steps that may be the same have one key, and a chain of steps that each read the one before has a key for each. |
-| `place key` | loops.ridgun | 436 | — |
-| `arg key` | loops.ridgun | 442 | — |
-| `laned program` | loops.ridgun | 456 | A loop over one axis of a size the build knows, 1 to 64 elements, whose steps are of kinds of whole numbers and whose outputs are new tensors of steps, is the same steps on lanes (FR-COMP-034 points 10 and 11: the element-wise operators of group code): a read at the element is the lanes of row 0 of its tensor, which has the size of the space; a read at the place a value gives is the elements at the places its lanes give; a row of the table of scalar operations and a cut are each on lanes. Each output is the tensor made of its lanes, the value of the loop that tensor or the tuple of them; the identities read the lanes in place of a tensor read back as lanes, and drop a tensor nothing reads. Any other loop stays as it is. |
-| `laned body` | loops.ridgun | 459 | — |
-| `loop lanes` | loops.ridgun | 468 | The steps of a loop as operations on lanes, each its place, type and right side, and each output by its kind and the step it takes, when the loop goes so. |
-| `lanes outs` | loops.ridgun | 475 | The outputs of a loop on lanes: new tensors at the element, each of a kind of whole number and the value of a step. |
-| `lane out` | loops.ridgun | 478 | — |
-| `step on lanes` | loops.ridgun | 486 | A step of a kind of whole number that reads at the element, at the place a value gives, or is a row or a cut. |
-| `lane step` | loops.ridgun | 497 | Step j of the loop at q as an operation on n lanes, at its own place; a read at the place a value gives is bounded by the count of the elements of its tensor, as in the loop. |
-| `lane arg` | loops.ridgun | 506 | What a step reads: the lanes of a step before it, or a number of the function, the same in every lane. |
-| `lanes bound` | loops.ridgun | 512 | The steps on lanes, then each output the tensor made of its lanes after them, and the value of the loop: that tensor, or the tuple of them. |
-| `lanes block` | loops.ridgun | 520 | — |
-| `step let` | loops.ridgun | 523 | — |
-| `guarded program` | loops.ridgun | 536 | A write at the elements of a tensor (`a_i = e`) gives each element the value the right side had before any was written, so it is made apart, then copied, when the loop reads, at a place other than the one written, the tensor itself (always: the same variable is known by identity) or another tensor, which may be its block: then the run compares their addresses once before the loop. The holders pass takes that test away where the tensor written has one holder (`known owners`: no other variable can hold its block). A write at the place a value gives writes in the order of the elements, which its reads see (point 14): nothing is made apart. The innermost axis is the one most reads and writes step by one along (the last axis of each tensor); a loop that writes by a value, or folds Reals, keeps the order of the elements. |
-| `guarded body` | loops.ridgun | 539 | — |
-| `loop guarded` | loops.ridgun | 544 | — |
-| `space axes` | loops.ridgun | 547 | — |
-| `out guarded` | loops.ridgun | 550 | — |
-| `place guards` | loops.ridgun | 559 | The tensors a write at a place must be made apart from: every tensor the loop reads at another place. A write by a value is made apart from none. |
-| `read guard` | loops.ridgun | 565 | — |
-| `one place` | loops.ridgun | 573 | Two places of a loop of n axes that name one element: equal, or both the element the loop is at. |
-| `at element of` | loops.ridgun | 576 | — |
-| `atom kept` | loops.ridgun | 582 | — |
-| `loop ordered` | loops.ridgun | 589 | The axes in the order the loop goes over them: the one most reads and writes step by one along is the innermost, the others in their order; a tie keeps the last. |
-| `most along` | loops.ridgun | 598 | — |
-| `times along` | loops.ridgun | 603 | — |
-| `keeps order` | loops.ridgun | 607 | A loop whose order is that of its meaning: it writes by a value (point 14), or folds Reals. |
-| `order kept` | loops.ridgun | 610 | — |
-| `step along` | loops.ridgun | 619 | The axis a read steps by one along: the last it takes; at the element, the last of the space. |
-| `place along` | loops.ridgun | 625 | — |
-| `out along` | loops.ridgun | 632 | An output written at the element steps by one along the last axis of the space. |
-| `mapped program` | loops.ridgun | 647 | A map of every axis of a tensor of whole numbers into a new tensor of whole numbers, whose function is a closure of nothing (no value taken from around it) and whose body is scalar steps (`scalar body`), is a loop over the axes of the tensor: the element read, then the steps of the body; stage 8 joins it with the loops beside it as any other. Every other map stays the call of its function by the runtime at each element: a map with threads (`//map`), one that writes back or folds, one of a subscript, a function that takes values from around it, a body that is not scalar steps. |
-| `mapped body` | loops.ridgun | 651 | The walk: each closure of nothing bound is noted, and each map read where its closure is noted. |
-| `sizes read` | loops.ridgun | 660 | The sizes of the axes of tensor c read before the loop at place q, which goes over them. |
-| `mapped loop` | loops.ridgun | 663 | — |
-| `goes whole` | loops.ridgun | 676 | An axis the map goes along whole. |
-| `held in words` | loops.ridgun | 683 | An element held as a whole number in a word. |
-| `new words` | loops.ridgun | 690 | The element kind of a new tensor of one value at each element held in a word. |
-| `seen closure` | loops.ridgun | 699 | The function of a closure of nothing the walk noted at the atom. |
-| `whole kind` | loops.ridgun | 715 | The kind every scalar step of a body is written at: a whole number of 64 bits. An `Int` is one outside a loop too (FR-COMP-031 point 3: the same rows, the same wrapping, `/` and `%` by 0 give 0), and a truth value is 0 or 1, which `and`, `or`, `xor` and an order give alike at this width. |
-| type `Ending` | loops.ridgun | 722 | The steps of a body made of scalar steps, after the steps given, and the value it gives: when its one param and its result are whole numbers held in words (the param the value of the last step given) and every part of it is a scalar step (`scalar part`); else Nothing. No scalar step can stop the program, so every arm of a choice is computed and one value taken (`switch chosen`). |
-| type `Scalars` | loops.ridgun | 724 | — |
-| `scalar body` | loops.ridgun | 726 | — |
-| `word param` | loops.ridgun | 736 | — |
-| `scalar part` | loops.ridgun | 745 | A part of a body: a row of the table of scalar operations on words, a value passed on, a choice of a whole number or a truth value, a join of the arms of one, the value given. |
-| `scalar arg` | loops.ridgun | 771 | — |
-| `scalar args` | loops.ridgun | 780 | — |
-| `arg joined` | loops.ridgun | 783 | — |
-| `arg of` | loops.ridgun | 790 | — |
-| `arg type` | loops.ridgun | 793 | — |
-| `stepped` | loops.ridgun | 798 | Row k on the atoms xs, bound to q: a step, when the row is one of the table of scalar operations and reads its operands as words of 64 bits (`word row`). |
-| `word row` | loops.ridgun | 809 | Whether row o on operands held as t is the same row at the kind of the steps: every row on whole numbers; on truth values, the rows that keep 0 and 1 (`not` of 1 is no truth value at 64 bits). |
-| `truth row` | loops.ridgun | 818 | — |
-| `word held` | loops.ridgun | 838 | — |
-| `value bound` | loops.ridgun | 847 | — |
-| `step added` | loops.ridgun | 850 | — |
-| `params bound` | loops.ridgun | 853 | — |
-| `param bound` | loops.ridgun | 858 | — |
-| `switch chosen` | loops.ridgun | 867 | A choice of a whole number or a truth value: the steps of every arm, then the value of the first arm whose test holds; the arms end alike (all give the value of the function, or all go on to one join with as many values). |
-| `armed` | loops.ridgun | 877 | The arm of the default, or of the last case when there is none, and every other case with the number its test reads; Nothing when a test reads no whole number or truth value. |
-| `tested arms` | loops.ridgun | 887 | — |
-| `arm tested` | loops.ridgun | 890 | — |
-| `test number` | loops.ridgun | 897 | — |
-| `truth word` | loops.ridgun | 909 | — |
-| `arm chosen` | loops.ridgun | 916 | Case (k, body) before the value chosen so far: its steps after those so far, then each of its values when the value tested is k, else the value so far. |
-| `values chosen` | loops.ridgun | 924 | — |
-| `value chosen` | loops.ridgun | 927 | — |
-| `chosen` | loops.ridgun | 933 | a when the truth value c is 1, b when it is 0, with no jump: b xor ((a xor b) * c), three rows of the table every generator writes (ASSUMPTIONS A160). |
+| `blocks made` | loops.ridgun | 39 | The tensors a body makes anew, each a block no other tensor of the body can be: a tensor made, what a loop gives (a new tensor, or a block renewed, which the tensor it renews no longer names), at its place or at a part of its tuple of outputs. |
+| `block made here` | loops.ridgun | 42 | — |
+| `sizes carried` | loops.ridgun | 58 | The sizes of a tensor are a fact of it that no write changes, so what the body learns of them holds in the rest of it: after a loop, every tensor the loop made, read or wrote at the element has the sizes of its space; after a check that a tensor has some sizes, it has them. A `Shape` that reads the size of an axis of a tensor whose sizes are known is that atom, and a check that it has the sizes it is known to have is gone. What is learned first stays. |
+| `pair learned` | loops.ridgun | 73 | The sizes of a tensor learned, unless the body knew them already. |
+| `sizes learned` | loops.ridgun | 77 | The sizes of tensor g learned, unless the body knew them already. |
+| `lanes sized` | loops.ridgun | 83 | A value of n lanes has the space [n] (ASSUMPTIONS A186), unless the body knew its sizes. |
+| `sized by space` | loops.ridgun | 91 | The tensors whose sizes a loop proves once it has run, each with them: the one new tensor it makes, each tensor a step reads, each tensor an output writes, at the element or at axes of the space. |
+| `step sized` | loops.ridgun | 100 | The tensor a step reads, with the sizes the loop proves of it. |
+| `out sized` | loops.ridgun | 105 | The tensor an output writes where it lies (`Into`), with the sizes the loop proves of it. |
+| `placed sizes` | loops.ridgun | 113 | The sizes a tensor has when a loop reads or writes it at a place: at the element, those of the space; at axes ks of the space, its axis j has the size of axis ks_j of the space, as the layout steps through it (`horner words`); at a value, none. |
+| `made of space` | loops.ridgun | 120 | A loop whose value is one new tensor of the axes of its space. |
+| `size given` | loops.ridgun | 125 | — |
+| `joined body` | loops.ridgun | 130 | — |
+| `run gathered` | loops.ridgun | 138 | — |
+| `shapes ahead` | loops.ridgun | 144 | The shapes asked at the head of b of tensors the run does not make, and what follows them. |
+| `first of run` | loops.ridgun | 149 | — |
+| `run joined` | loops.ridgun | 152 | — |
+| `shape let` | loops.ridgun | 161 | — |
+| `joins run` | loops.ridgun | 171 | Whether a loop can join the run before it: of the same space; it reads at the element only what the run writes at the element, and nothing the run writes elsewhere or folds; what it writes the run touches only at the element. A tensor that may be the block of one written where it lies counts as that one (`block apart`): the loop reads no such tensor of one the run writes so (it would read the element before the run's write lands, FINDINGS E517), and the run reads no such tensor of one the loop writes so but at the element, where every step runs before any write. |
+| `in place writes` | loops.ridgun | 185 | The tensors a loop writes where they lie, with the kind of their elements and the place written. |
+| `in place write` | loops.ridgun | 188 | — |
+| `tensor reads` | loops.ridgun | 197 | The tensors a loop reads, with the kind of their elements and the place read. |
+| `step tensor read` | loops.ridgun | 200 | — |
+| `block apart` | loops.ridgun | 211 | Whether a tensor written where it lies and a tensor read are one tensor or known apart: elements of other kinds, or one of them a block the body made anew. Two parameters, or a parameter and a part of a value, may be one block (a tensor given twice, FR-COMP-031 point 16). |
+| `both at element` | loops.ridgun | 214 | Whether a write and a read are both at the element the loop is at. |
+| `totals at` | loops.ridgun | 218 | The place of a loop that folds: its value, or the tuple of its values, is there only when it ends. |
+| `out folds` | loops.ridgun | 223 | — |
+| `third of run` | loops.ridgun | 230 | — |
+| `written here` | loops.ridgun | 235 | The tensors a loop writes at the element it is at: a new tensor at its place, a block renewed, a tensor written at the element. |
+| `out here` | loops.ridgun | 238 | — |
+| `into here` | loops.ridgun | 247 | The tensor an output writes at the element the loop is at, where it lies. |
+| `written away` | loops.ridgun | 269 | The tensors a loop writes at other places than the element it is at, or at the place a value gives. |
+| `out away` | loops.ridgun | 272 | — |
+| `fresh away` | loops.ridgun | 257 | A new tensor a loop writes in another order of its axes than the space's (the value of a left side with letters, FR-COMP-010 point 2): written away from the element, so no loop that reads it joins. |
+| `fresh place away` | loops.ridgun | 260 | — |
+| `touches fit` | loops.ridgun | 281 | A loop touches a tensor only at the element it is at, and never takes it whole. |
+| `untouched` | loops.ridgun | 284 | — |
+| `touched at` | loops.ridgun | 288 | Every place a loop reads or writes a tensor at. |
+| `step touch` | loops.ridgun | 291 | — |
+| `out touch` | loops.ridgun | 298 | — |
+| `taken whole` | loops.ridgun | 308 | Whether a loop takes a tensor whole as a number: an operand of a step, the value of a place, or the value an output writes. |
+| `step takes` | loops.ridgun | 311 | — |
+| `place takes` | loops.ridgun | 317 | — |
+| `arg takes` | loops.ridgun | 323 | — |
+| `out takes` | loops.ridgun | 328 | — |
+| `into takes` | loops.ridgun | 331 | — |
+| `Joining` | loops.ridgun | 340 | The steps of the loop joined so far, the value each place the run made has at an element, and the outputs, each with its place and type. |
+| `run made` | loops.ridgun | 345 | `first`, `lead`: the place and the loop of the first of the run, whose space and order the loop joined takes. A step that names a step past those before it cannot be renumbered: the run is an internal error of stage 8 at its places, said by the verifier of M (`Unlowered`). |
+| `run lost` | loops.ridgun | 360 | — |
+| `out lasts` | loops.ridgun | 365 | An output that writes a tensor that was there before the loop: its writes are the effect of the loop, kept whether or not the code after reads its value. |
+| `first of out` | loops.ridgun | 372 | — |
+| `third of out` | loops.ridgun | 375 | — |
+| `part bound` | loops.ridgun | 379 | Output j of the loop joined, at its place, a part of the tuple of them. |
+| `loop joined` | loops.ridgun | 388 | One loop of the run joined: each of its steps renumbered after those before, a read of what the run made taken from the step that made it; its output kept with its place. |
+| type `Stepped` | loops.ridgun | 384 | The steps of one loop as they join: the value of each in the loop joined, the steps joined so far, and what could not be renumbered. |
+| `out kept` | loops.ridgun | 397 | — |
+| `outs lost` | loops.ridgun | 402 | — |
+| `step joined` | loops.ridgun | 408 | The value of each step of the loop in the loop joined, and the steps joined so far. |
+| `step pushed` | loops.ridgun | 417 | — |
+| `step renumbered` | loops.ridgun | 422 | — |
+| `read renumbered` | loops.ridgun | 428 | — |
+| `op renumbered` | loops.ridgun | 433 | — |
+| `cut renumbered` | loops.ridgun | 438 | — |
+| `place renumbered` | loops.ridgun | 443 | — |
+| `value renumbered` | loops.ridgun | 449 | — |
+| `args renumbered` | loops.ridgun | 454 | — |
+| `args added` | loops.ridgun | 457 | — |
+| `arg renumbered` | loops.ridgun | 464 | The value step k of a loop has in the loop joined, when the loop has a step k. |
+| `out renumbered` | loops.ridgun | 472 | — |
+| `made value` | loops.ridgun | 479 | A tensor written at every element, new or where it lies: the loops after read its element as the value last written there. |
+| `value put` | loops.ridgun | 487 | — |
+| `once program` | loops.ridgun | 497 | At an element every step runs before any output writes, and a step is a function of its operands: a step that reads the tensor a step before it reads, at the same place, or applies the same row or the same cut to the same operands, has the value of that step. It is not made again, and what reads it reads the step before (a sum of one element read n times reads it once). The steps keep their order; each names only steps before it, so a step of a loop the verifier of M takes is always renumbered, and a loop that is not keeps its steps as they are. |
+| `once body` | loops.ridgun | 500 | — |
+| type `Valued` | loops.ridgun | 507 | The value each step has in the loop made once, the steps kept, and each step kept with its value, found by its key. |
+| `loop once` | loops.ridgun | 509 | — |
+| `out listed` | loops.ridgun | 516 | — |
+| `step valued` | loops.ridgun | 521 | A step renumbered: the value of a step kept before it that is the same, else a step kept. |
+| `step known` | loops.ridgun | 528 | — |
+| `step kept` | loops.ridgun | 533 | — |
+| `step key` | loops.ridgun | 540 | The key a step is found by: its kind and the steps it reads, so two steps that may be the same have one key, and a chain of steps that each read the one before has a key for each. |
+| `place key` | loops.ridgun | 546 | — |
+| `arg key` | loops.ridgun | 552 | — |
+| `laned program` | loops.ridgun | 566 | A loop over one axis of a size the build knows, 1 to 64 elements, whose steps are of kinds of whole numbers and whose outputs are new tensors of steps, is the same steps on lanes (FR-COMP-034 points 10 and 11: the element-wise operators of group code): a read at the element is the lanes of row 0 of its tensor, which has the size of the space; a read at the place a value gives is the elements at the places its lanes give; a row of the table of scalar operations and a cut are each on lanes. Each output is the tensor made of its lanes, the value of the loop that tensor or the tuple of them; the identities read the lanes in place of a tensor read back as lanes, and drop a tensor nothing reads. Any other loop stays as it is. |
+| `laned body` | loops.ridgun | 576 | — |
+| `loop lanes` | loops.ridgun | 585 | The steps of a loop as operations on lanes, each its place, type and right side, and each output by its kind and the step it takes, when the loop goes so. |
+| `lanes outs` | loops.ridgun | 592 | The outputs of a loop on lanes: new tensors at the element, each of a kind of whole number and the value of a step. |
+| `lane out` | loops.ridgun | 595 | — |
+| `step on lanes` | loops.ridgun | 603 | A step of a kind of whole number that reads at the element, at the place a value gives, or is a row or a cut. |
+| `lane step` | loops.ridgun | 614 | Step j of the loop at q as an operation on n lanes, at its own place; a read at the place a value gives is bounded by the count of the elements of its tensor, as in the loop. |
+| `lane arg` | loops.ridgun | 623 | What a step reads: the lanes of a step before it, or a number of the function, the same in every lane. |
+| `lanes bound` | loops.ridgun | 629 | The steps on lanes, then each output the tensor made of its lanes after them, and the value of the loop: that tensor, or the tuple of them. |
+| `lanes block` | loops.ridgun | 637 | — |
+| `step let` | loops.ridgun | 640 | — |
+| `guarded program` | loops.ridgun | 653 | A write at the elements of a tensor (`a_i = e`) gives each element the value the right side had before any was written, so it is made apart, then copied, when the loop reads, at a place other than the one written, the tensor itself (always: the same variable is known by identity) or another tensor, which may be its block: then the run compares their addresses once before the loop. The holders pass takes that test away where the tensor written has one holder (`known owners`: no other variable can hold its block). A write at the place a value gives writes in the order of the elements, which its reads see (point 14): nothing is made apart. The innermost axis is the one most reads and writes step by one along (the last axis of each tensor); a loop that writes by a value, or folds Reals, keeps the order of the elements. |
+| `guarded body` | loops.ridgun | 656 | — |
+| `loop guarded` | loops.ridgun | 661 | — |
+| `space axes` | loops.ridgun | 664 | — |
+| `out guarded` | loops.ridgun | 667 | — |
+| `place guards` | loops.ridgun | 676 | The tensors a write at a place must be made apart from: every tensor the loop reads at another place. A write by a value is made apart from none. |
+| `read guard` | loops.ridgun | 682 | — |
+| `one place` | loops.ridgun | 690 | Two places of a loop of n axes that name one element: equal, or both the element the loop is at. |
+| `at element of` | loops.ridgun | 693 | — |
+| `atom kept` | loops.ridgun | 699 | — |
+| `loop ordered` | loops.ridgun | 706 | The axes in the order the loop goes over them: the one most reads and writes step by one along is the innermost, the others in their order; a tie keeps the last. |
+| `most along` | loops.ridgun | 715 | — |
+| `times along` | loops.ridgun | 720 | — |
+| `keeps order` | loops.ridgun | 724 | A loop whose order is that of its meaning: it writes by a value (point 14), or folds Reals. |
+| `order kept` | loops.ridgun | 727 | — |
+| `step along` | loops.ridgun | 736 | The axis a read steps by one along: the last it takes; at the element, the last of the space. |
+| `place along` | loops.ridgun | 742 | — |
+| `out along` | loops.ridgun | 749 | An output written at the element steps by one along the last axis of the space. |
+| `mapped program` | loops.ridgun | 764 | A map of every axis of a tensor of whole numbers into a new tensor of whole numbers, whose function is a closure of nothing (no value taken from around it) and whose body is scalar steps (`scalar body`), is a loop over the axes of the tensor: the element read, then the steps of the body; stage 8 joins it with the loops beside it as any other. Every other map stays the call of its function by the runtime at each element: a map with threads (`//map`), one that writes back or folds, one of a subscript, a function that takes values from around it, a body that is not scalar steps. |
+| `mapped body` | loops.ridgun | 768 | The walk: each closure of nothing bound is noted, and each map read where its closure is noted. |
+| `sizes read` | loops.ridgun | 777 | The sizes of the axes of tensor c read before the loop at place q, which goes over them. |
+| `mapped loop` | loops.ridgun | 780 | — |
+| `goes whole` | loops.ridgun | 793 | An axis the map goes along whole. |
+| `held in words` | loops.ridgun | 800 | An element held as a whole number in a word. |
+| `new words` | loops.ridgun | 807 | The element kind of a new tensor of one value at each element held in a word. |
+| `seen closure` | loops.ridgun | 816 | The function of a closure of nothing the walk noted at the atom. |
+| `whole kind` | loops.ridgun | 832 | The kind every scalar step of a body is written at: a whole number of 64 bits. An `Int` is one outside a loop too (FR-COMP-031 point 3: the same rows, the same wrapping, `/` and `%` by 0 give 0), and a truth value is 0 or 1, which `and`, `or`, `xor` and an order give alike at this width. |
+| type `Ending` | loops.ridgun | 839 | The steps of a body made of scalar steps, after the steps given, and the value it gives: when its one param and its result are whole numbers held in words (the param the value of the last step given) and every part of it is a scalar step (`scalar part`); else Nothing. No scalar step can stop the program, so every arm of a choice is computed and one value taken (`switch chosen`). |
+| type `Scalars` | loops.ridgun | 841 | — |
+| `scalar body` | loops.ridgun | 843 | — |
+| `word param` | loops.ridgun | 853 | — |
+| `scalar part` | loops.ridgun | 862 | A part of a body: a row of the table of scalar operations on words, a value passed on, a choice of a whole number or a truth value, a join of the arms of one, the value given. |
+| `scalar arg` | loops.ridgun | 888 | — |
+| `scalar args` | loops.ridgun | 897 | — |
+| `arg joined` | loops.ridgun | 900 | — |
+| `arg of` | loops.ridgun | 907 | — |
+| `arg type` | loops.ridgun | 910 | — |
+| `stepped` | loops.ridgun | 915 | Row k on the atoms xs, bound to q: a step, when the row is one of the table of scalar operations and reads its operands as words of 64 bits (`word row`). |
+| `word row` | loops.ridgun | 926 | Whether row o on operands held as t is the same row at the kind of the steps: every row on whole numbers; on truth values, the rows that keep 0 and 1 (`not` of 1 is no truth value at 64 bits). |
+| `truth row` | loops.ridgun | 936 | — |
+| `word held` | loops.ridgun | 956 | — |
+| `value bound` | loops.ridgun | 966 | — |
+| `step added` | loops.ridgun | 969 | — |
+| `params bound` | loops.ridgun | 972 | — |
+| `param bound` | loops.ridgun | 977 | — |
+| `switch chosen` | loops.ridgun | 986 | A choice of a whole number or a truth value: the steps of every arm, then the value of the first arm whose test holds; the arms end alike (all give the value of the function, or all go on to one join with as many values). |
+| `armed` | loops.ridgun | 996 | The arm of the default, or of the last case when there is none, and every other case with the number its test reads; Nothing when a test reads no whole number or truth value. |
+| `tested arms` | loops.ridgun | 1006 | — |
+| `arm tested` | loops.ridgun | 1009 | — |
+| `test number` | loops.ridgun | 1016 | — |
+| `truth word` | loops.ridgun | 1028 | — |
+| `arm chosen` | loops.ridgun | 1035 | Case (k, body) before the value chosen so far: its steps after those so far, then each of its values when the value tested is k, else the value so far. |
+| `values chosen` | loops.ridgun | 1043 | — |
+| `value chosen` | loops.ridgun | 1046 | — |
+| `chosen` | loops.ridgun | 1052 | a when the truth value c is 1, b when it is 0, with no jump: b xor ((a xor b) * c), three rows of the table every generator writes (ASSUMPTIONS A160). |
 
 ## Loops in the holders, the rounds and the identities
 

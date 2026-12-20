@@ -16,8 +16,7 @@ Stage 10 by LLVM (07): L to the IR as data (`LlModule`), one printer. Each funct
 | type `LlModule` | 84 | A module of the IR: its triple and data layout, the entries of the runtime it declares, its data, its functions, the instructions it defines, and the choices it holds (each a word and the function the start calls to fill it, named by the option the choice falls back to). |
 | type `LlWritten` | 88 | What some functions of L are written as: functions, and the choices among them that the start makes, each named by the option it falls back to, so that no two choices share a name. |
 | type `LlMade` | 93 | The blocks made so far, and the open one: its label and its instructions. |
-| `ll function` | 99 | Lowers one function of the program to its LLVM form, with its blocks. |
-| `variant cpu` | 114 | — |
+| `ll function` | 103 | Lowers one function of the program to its LLVM form, with its blocks, given the processor whose instructions it may name: that of a variant, the target's for a version of a round (its set holds features of that processor, and a variant is opened in it, 16 R18), none for any other. `fn written` gives it, since it knows what it writes. Not chosen: the processor read from the name of the function, as before. A version does not name one, so the variant opened in it was written as a trap that stops the program (FINDINGS E516). |
 | `ll stmts` | 496 | Lowers a list of statements in order, threading the state. |
 | `ll stmt` | 499 | Lowers one statement to instructions and block ends of LLVM, opening and closing blocks as the statement needs. |
 | `ll chosen` | 524 | The two arms of an `If`, each its block, both going on at the block after them. |

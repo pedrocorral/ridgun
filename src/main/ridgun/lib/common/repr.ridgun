@@ -101,6 +101,12 @@ fn :: record offers count offset => Int
 fn :: record self offset => Int
       record self offset =  336
 
+-- The words of the features of the processor the start found (pal/linux-x86_64.ll, `cpu find`),
+-- three from this byte of the record of every thread: they never change after the start, so the
+-- choice of a version (16 R18) reads its word with one load, a mask and a compare, and no call.
+fn :: record features offset => Int
+      record features offset =  352
+
 fn :: tuple heap tag => Int
       tuple heap tag =  3
 
