@@ -1,0 +1,54 @@
+-- @tests TS-COMP-034
+-- aspect: result, memory, neighbours
+-- case: a function that calls itself last with the two groups an operation gives back carries them from round to round as lanes; one that writes the group on the way out gives the element written; a group handed on unchanged is the tensor of the caller, whose write the caller sees
+-- source: FR-COMP-034 points 10, 11; FR-COMP-047 points 5, 14; FR-COMP-011 point 3; ASSUMPTIONS A186, A189
+-- expect-output:
+--   12 13 10 9 / 13 10 9 12
+--   7 13 10 9
+--   55 4 4 4
+
+arch :: mix Tensor[U32 * 4] Tensor[U32 * 4] => Tensor[U32 * 4] Tensor[U32 * 4]
+        mix a b =
+          s = a_i + b_i
+          (s, group pick s [1, 2, 3, 0])
+
+fn :: churn Tensor[U32 * 4] Tensor[U32 * 4] Int => Tensor[U32 * 4] Tensor[U32 * 4]
+      churn a b n =
+        | n <= 0 => (a, b)
+        | otherwise =>
+          x, y = mix a b
+          churn x y (n - 1)
+
+fn :: settle Tensor[U32 * 4] Tensor[U32 * 4] Int => Tensor[U32 * 4]
+      settle a b n =
+        | n <= 0 =>
+          a_(0) = 7
+          a
+        | otherwise =>
+          x, y = mix a b
+          settle x y (n - 1)
+
+fn :: keep Tensor[U32 * 4] Tensor[U32 * 4] Int => Tensor[U32 * 4]
+      keep a k n =
+        | n <= 0 => k
+        | otherwise =>
+          x, y = mix a k
+          keep (group pick (x_i + y_i) [0, 1, 2, 3]) k (n - 1)
+
+fn :: text Tensor[U32] => String
+      text g =  "{g_(0)} {g_(1)} {g_(2)} {g_(3)}"
+
+fn :: main => ()
+      main =
+        a = Tensor[U32 * 4] with 1
+        a_(1) = 2
+        a_(2) = 3
+        b = Tensor[U32 * 4] with 1
+        c, d = churn a b 3
+        echo (text c) "/" (text d)
+        e = settle a b 3
+        echo (text e)
+        k = Tensor[U32 * 4] with 4
+        r = keep a k 3
+        r_(0) = 55
+        echo (text k)

@@ -27,15 +27,16 @@ import middle.opt.callgraph
 -- What is known on a path: the value each variable was made by, the atom read in place of a
 -- variable, the constructor a choice found a variable to have, the value and position each part
 -- that cannot change was read from, the joins one jump reaches, with their parameters and code, the
--- number of jumps to each label (counted once for each round, in one walk), and how each variable
--- bound so far is held.
-type InView = iv_made: KeyMap Int [(MPlace, MRhs)], iv_atom: KeyMap Int [(MPlace, MAtom)], iv_ctor: KeyMap Int [(MPlace, Sym)], iv_part: KeyMap Int [(MPlace, (MPlace, Int))], iv_once: KeyMap Int [(Label, ([(MPlace, MType)], MBody))], iv_jumps: KeyMap Int [(Label, Int)], iv_held: KeyMap Int [(MPlace, MType)]
+-- number of jumps to each label (counted once for each round, in one walk), how each variable
+-- bound so far is held, and the variables a statement of the function may change or share
+-- (`changed places`).
+type InView = iv_made: KeyMap Int [(MPlace, MRhs)], iv_atom: KeyMap Int [(MPlace, MAtom)], iv_ctor: KeyMap Int [(MPlace, Sym)], iv_part: KeyMap Int [(MPlace, (MPlace, Int))], iv_once: KeyMap Int [(Label, ([(MPlace, MType)], MBody))], iv_jumps: KeyMap Int [(Label, Int)], iv_held: KeyMap Int [(MPlace, MType)], iv_changed: Places
 
 fn :: simplified program MProgram (Sym => Int) => MProgram
       simplified program p arity =  (fns of p) fold (q f => with fn q (simplify function p arity f)) (MProgram MapEmpty 0 MapEmpty (mp_roots p))
 
 fn :: simplify function MProgram (Sym => Int) MFn => MFn
-      simplify function p arity f =  f until stable (g => g with mfn_body = unused values (known values p arity (held given (InView MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty (jump counts (mfn_body g)) MapEmpty) (mfn_params g)) (mfn_body g))) by (g => m size (mfn_body g))
+      simplify function p arity f =  f until stable (g => g with mfn_body = unused values (known values p arity (held given (InView MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty (jump counts (mfn_body g)) MapEmpty (changed places (mfn_body g))) (mfn_params g)) (mfn_body g))) by (g => m size (mfn_body g))
 
 -- A parameter of a join or a copy bound to the atom given for it.
 fn :: param let MBody ((MPlace, MType), MAtom) => MBody
@@ -443,7 +444,7 @@ fn :: cannot act MRhs => Bool
 
 -- A shape read is a value; a check of sizes may stop the run.
 -- An operation on lanes acts on nothing; one that reads a tensor may stop the run at a place
--- outside it.
+-- outside it; a write of lanes acts on its tensor.
 fn :: lanes cannot act LaneOp => Bool
       lanes cannot act o =  o ->
         | LanesRead => False
@@ -453,16 +454,45 @@ fn :: lanes cannot act LaneOp => Bool
         | LanesEach _ => True
         | LanesCut => True
         | LanesGiven => True
+        | LanesWritten => False
         | LanesCpu _ => True
 
 -- The lanes a group was made of, read back as the same lanes: row 0 of a tensor of one row that a
--- `MadeLanes` made here of lanes held as those read.
+-- `MadeLanes` made here of lanes held as those read, which no statement of the function changes or
+-- shares (a write of an element, a call, a loop that renews it, a copy may give it other elements
+-- on a path to the read).
 fn :: lanes made InView MAtom MType => Maybe MAtom
       lanes made iv x t =  x ->
+        | Var y and places has (iv_changed iv) y => Nothing
         | Var y => (found at place (iv_made iv) y) ->
           | Some (TensorMade _ MadeLanes (v:[])) and (atom held iv v) == Some t => Some v
           | otherwise => Nothing
         | otherwise => Nothing
+
+-- The variables a statement of the body may change or share: each it names otherwise than to read
+-- the elements, the lanes or the shape of a tensor, or to count it.
+fn :: changed places MBody => Places
+      changed places b =  (m sites b (x => site changed x)) fold (acc a => atom place added acc a) places none
+
+fn :: site changed MBody => [MAtom]
+      site changed b =  b ->
+        | Let _ _ r _ => rhs changed r
+        | Jump _ xs => xs
+        | Ret a => [a]
+        | TailCall c xs => (callee atoms c) :: xs
+        | Join _ _ _ _ => []
+        | Switch _ _ _ => []
+        | Stop _ => []
+
+fn :: rhs changed MRhs => [MAtom]
+      rhs changed r =  r ->
+        | TensorRead _ _ _ => []
+        | Shape _ _ => []
+        | OnLanes LanesRead _ => []
+        | OnLanes LanesLooked _ => []
+        | Inc _ => []
+        | Dec _ => []
+        | otherwise => rhs atoms r
 
 fn :: asks nothing of the run ShapeAsk => Bool
       asks nothing of the run k =  k ->

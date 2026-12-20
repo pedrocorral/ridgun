@@ -166,6 +166,18 @@ fn :: small lanes => String
 fn :: small rowed => String
       small rowed =  lines ["fn :: key at Tensor[U32 * 64 * 4] Int => Tensor[U32 * 4]", "      key at k r =", "        a = k_(r,)", "        b = k_(5,)", "        x = a_i xor b_i", "        x", "", "fn :: main => ()", "      main =", "        k = Tensor[U32 * 64 * 4] with 1", "        echo (key at k (str to int \"3\"))"]
 
+fn :: small swapped => String
+      small swapped =  lines ["fn :: swap Int Int Int => Int", "      swap a b n =", "        | n > 0 => swap b a (n - 1)", "        | otherwise => a - b", "", "fn :: main => ()", "      main =", "        n = str to int \"5\"", "        echo (swap 7 2 n)"]
+
+fn :: small round of groups => String
+      small round of groups =  lines ["arch :: mix Tensor[U32 * 4] Tensor[U32 * 4] => Tensor[U32 * 4] Tensor[U32 * 4]", "        mix a b =", "          s = a_i + b_i", "          (s, group pick s [1, 2, 3, 0])", "", "fn :: churn Tensor[U32 * 4] Tensor[U32 * 4] Int => Tensor[U32 * 4] Tensor[U32 * 4]", "      churn a b n =", "        | n <= 0 => (a, b)", "        | otherwise =>", "          x, y = mix a b", "          churn x y (n - 1)", "", "fn :: main => ()", "      main =", "        a = Tensor[U32 * 4] with 1", "        c, d = churn a a (str to int \"3\")", "        echo c_(0) d_(0)"]
+
+fn :: small operation opened => String
+      small operation opened =  lines ["arch :: bumped Tensor[U32 * 4] Int => Tensor[U32 * 4]", "        bumped a n =  a_i + n", "", "fn :: rows of Tensor[U32 * 4] Int Int => Tensor[U32 * 4]", "      rows of g k n =", "        | k >= n => g", "        | otherwise => rows of (bumped g k) (k + 1) n", "", "fn :: main => ()", "      main =", "        g = Tensor[U32 * 4] with 1", "        echo (rows of g 0 (str to int \"3\"))_(0)"]
+
+fn :: small row put => String
+      small row put =  lines ["fn :: put row Tensor[U32 * 8 * 4] Tensor[U32 * 4] Int => Tensor[U32 * 8 * 4]", "      put row t g r =", "        t_(r,) = group pick g [1, 2, 3, 0]", "        t", "", "fn :: main => ()", "      main =", "        t = Tensor[U32 * 8 * 4]", "        g = Tensor[U32 * 4] with 3", "        u = put row t g (str to int \"2\")", "        echo u_(2, 0)"]
+
 fn :: small lent => String
       small lent =  lines ["fn :: main => ()", "      main =", "        n = str to int \"4\"", "        m = n + 1", "        echo (m + n)"]
 
@@ -190,7 +202,7 @@ fn :: main => ()
         e3 = clean "9" (lines ["fn :: main => ()", "      main =", "        a = Tensor [1, 2, 3]", "        b_i = a_i * a_i + a_i * a_i", "        echo b"]) "a loop laid"
         e4 = clean "9" (case text "tensors/write_every_element_of_a_tensor_in_place") "writes in place"
         e5 = shows "9" (small rounded) "fn grow _ _/round (2 of 7, addresses p1 p5 p6) = repeat b0 (" "a function that calls itself in the last place is a Repeat; the parameters take the first slots (again wrapped, slots of)"
-        e6 = shows "9" (small rounded) "s0 = s4; s1 = s2; again b0" "the self call sets the parameters it changes through slots of their own and starts again (tail words)"
+        e6 = shows "9" (small rounded) "s0 = s4; s1 = s6; again b0" "the self call sets the parameters it changes straight from values that read no parameter, and starts again (tail words)"
         e7 = shows "9" (small fielded) "fn ops _/lambda9/value (2 of 3, addresses p0) = s2 = fixed [s0 + 16]; rt value_inc [s2]; tail ops _/lambda9 [s2 s1]" "a call of another function in the last place is the last act (tail words)"
         e8 = shows "9" (small readonce) "s3 = fixed [s0 + 0]; repeat b0 (" "the header of a parameter the Repeat does not set is read once, before it (read once)"
         e9 = shows "9" (small readonce) "(s4 = 1; leave b1) else (s5 = fixed tested [s0 + 16];" "a word only the constructor a test chose has stays after the test (read once)"
@@ -264,6 +276,16 @@ fn :: main => ()
         e77 = prints times "9" (small rowed) "<u 64 () else (rt index_outside [])" 1 "a row of a table is checked below its 64 rows once, where its index is not known; at 5 the check is known and none is written (row offset)"
         e78 = shows "9" (small rowed) " 80; " "the row at 5 is 80 bytes after the first element: five rows of four words of four bytes (row offset)"
         e79 = clean "9" (small rowed) "rows of a table read as groups laid with no fault"
-        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79
+        e80 = shows "8" (small round of groups) "/round (in(l0): lanes 4 u32 in(l1): lanes 4 u32 " "a round carries the two groups an operation gives back as lanes (lanes carried)"
+        e81 = shows "8" (small round of groups) "round churn _ _ _/round: one loop" "the round makes no tensor to hand to itself (FR-COMP-047 point 14)"
+        e82 = clean "9" (small round of groups) "a round that carries groups laid with no fault of M or of L"
+        e83 = shows "8" (small operation opened) "lanes each add" "an operation opened into a function that is none keeps its loop on lanes (group code laned before calls are opened)"
+        e84 = lacks "8" (small operation opened) "loop sizes [4]" "no loop over the group of an operation opened"
+        e85 = shows "9" (small row put) ":= lanes s" "a row written with a group stores its lanes at the row (group row write, LanesWritten)"
+        e86 = lacks "9" (small row put) "rt tensor_set_u32" "no entry of the runtime writes the row"
+        e87 = prints times "9" (small row put) "rt index_outside" 1 "the row is checked once below the 8 rows the type writes"
+        e88 = clean "9" (small row put) "a row written with a group laid with no fault of M or of L"
+        e89 = shows "9" (small swapped) "s3 = s1; s4 = s0; s0 = s3; s1 = s4; s2 = s5; again b0" "parameters handed to each other go through slots of their own; a value that reads none is set straight (tail words, kept apart)"
+        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89
         | fails == 0 => echo "[PASS] test laid words"
         | otherwise => echo "[FAIL] test laid words: {fails}"

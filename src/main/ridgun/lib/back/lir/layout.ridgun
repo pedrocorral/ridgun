@@ -1307,13 +1307,16 @@ fn :: prim words LayEnv FnSlots Int Int [CallTake] [MAtom] (Maybe Int) => [LStmt
 -- ── An operation on lanes (ASSUMPTIONS A186) ──
 -- Into the slot of the value, which holds the lanes of type t. A read of a tensor is at the address of the first
 -- element of its row, the row checked below the count of rows unless both are numbers that hold the
--- check; a look-up is at the address of the first element, with the count of the elements, which
+-- check, and a write stores the lanes of its group there, its value unit; a look-up is at the address of the first element, with the count of the elements, which
 -- the generator checks each place against. An operand that holds lanes is its slot; an `Int` is the
 -- word of the kind of the lanes, the same in every lane (`lane word`).
 fn :: lanes words LayEnv FnSlots Int MType LaneOp [MAtom] (Maybe Int) => [LStmt] Int
       lanes words ly fs n t o xs dst =  (o, xs, t) ->
         | (LanesRead, (x:r:c:[]), Lanes (ElemWord w _) k) =>
           ((data address (operand of ly fs x) (n + 1) n) :: (row offset ly fs n (n + 1) (n + 2) r c (k * w)) :: (set to dst (OnLanes LanesRead [FromSlot n])), n + 4)
+        | (LanesWritten, (x:r:c:(Var g):[]), WordUnit) => (found at place (fs_types fs) g) ->
+          | Some (Lanes (ElemWord w _) k) => ((data address (operand of ly fs x) (n + 1) n) :: (row offset ly fs n (n + 1) (n + 2) r c (k * w)) :: [StoreLanes (LAddr (FromSlot n) 0) (operand of ly fs (Var g))] :: (set to dst (Plain (Imm unit word))), n + 3)
+          | otherwise => ([Fault "a write of lanes stores what holds no lanes"], n)
         | (LanesLooked, (x:c:g:[]), Lanes _ _) =>
           counted = count word ly fs (n + 2) c
           ((data address (operand of ly fs x) (n + 1) n) :: (first of pair counted) :: (set to dst (OnLanes LanesLooked [FromSlot n, second of pair counted, operand of ly fs g])), n + 3)

@@ -1,0 +1,33 @@
+-- @tests TS-COMP-034
+-- aspect: result, neighbours
+-- case: a group made of lanes and written at one place, then read whole, gives the element written: in an operation that is called through the word of its variant (its processor variant and, under RIDGUN_CPU=2, its portable definition) and in one opened into its caller; the lanes it was made of are read back only where nothing writes or shares the tensor
+-- source: FR-COMP-034 points 10, 11; ASSUMPTIONS A186
+-- expect-output:
+--   101 3 3
+--   101 3 3
+
+arch :: bump Tensor[U32 * 4] Tensor[U32 * 4] => Tensor[U32 * 4]
+        bump a b =
+          g = group pick a [1, 2, 3, 0]
+          g_(0) = 99
+          g_i + b_i
+        bump a b on x64 =
+          g = group pick a [1, 2, 3, 0]
+          g_(0) = 99
+          g_i + b_i
+
+arch :: opened Tensor[U32 * 4] Tensor[U32 * 4] => Tensor[U32 * 4]
+        opened a b =
+          g = group pick a [1, 2, 3, 0]
+          g_(0) = 99
+          g_i + b_i
+
+fn :: main => ()
+      main =
+        a = Tensor[U32 * 4] with 1
+        a_(1) = 5
+        b = Tensor[U32 * 4] with 2
+        c = bump a b
+        echo c_(0) c_(1) c_(3)
+        d = opened a b
+        echo d_(0) d_(1) d_(3)

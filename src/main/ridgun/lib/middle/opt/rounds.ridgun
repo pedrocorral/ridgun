@@ -20,6 +20,7 @@ import common.map
 import common.compose
 import middle.lower.mir
 import middle.opt.callgraph
+import middle.opt.identities
 
 -- What each self call gives a parameter: the parameter itself, a value of it and constants alone,
 -- or a value the body makes.
@@ -112,12 +113,12 @@ fn :: not last self MName MBody => [Int]
         | Stop _ => []
 
 -- The function, or its entry and its round when every self call is last and a state is counted or a
--- part can be read once.
+-- part can be read once; the round carries as lanes the groups it reads so (`lanes carried`).
 fn :: entry and round MFn [ParamRole] => [MFn]
       entry and round f roles =
         once = read once (mfn_body f) (same places f roles) []
         gain = list any (paired roles roles (mfn_params f)) (rp => state counted rp) or list len once > 0
-        | list len (self calls f) > 0 and only tail f and gain => [entry of f once, round of f once]
+        | list len (self calls f) > 0 and only tail f and gain => lanes carried (entry of f once) (round of f once)
         | otherwise => [f]
 
 fn :: paired roles [ParamRole] [(MPlace, MType)] => [(ParamRole, (MPlace, MType))]
@@ -172,6 +173,200 @@ fn :: calls sent MName MName [(MPlace, MType)] MBody => MBody
       calls sent n to once b =  b ->
         | TailCall (Declared m) xs and m == n => TailCall (Declared to) (xs :: (once map (qt => Var (place of held qt))))
         | otherwise => m map kids b (x => calls sent n to once x)
+
+-- ── Groups a round carries as lanes (FR-COMP-047 points 5 and 14, ASSUMPTIONS A186) ──
+-- A parameter of a round that the round reads as the whole lanes of one group crosses the round as
+-- those lanes (`LanesIn`) when every call of the round hands it a tensor the body made of lanes of
+-- that group and shares with nothing else, and no path that goes on to a call of the round reads it
+-- as a tensor. Its reads of whole lanes are then the lanes; a call of the round hands the lanes the
+-- tensor was made of; a path that leaves the round makes the tensor where it first reads it, before
+-- a join whose code reads it. The tensor each round handed was new and held by nothing else, so a
+-- tensor made of the same lanes stands for it; the round makes none to hand to itself, and the last
+-- round makes one. The entry hands the lanes of the tensors its own calls make, the same statements.
+
+-- Parameter `cr_index` of the round, at place `cr_place`, carried as `cr_lanes` lanes of `cr_elem`.
+type CarriedGroup = cr_index: Int, cr_place: MPlace, cr_elem: MElem, cr_lanes: Int
+
+-- Whether a path goes on to a call of the round, and whether such a path reads the parameter as a
+-- tensor.
+type TensorUse = tu_reaches: Bool, tu_read: Bool
+
+-- What handing the groups to a call of the round reads: the round, the groups carried, the value
+-- and the type of each variable of the body, and the variables a statement other than a call of the
+-- round may change or share.
+type HandEnv = he_round: MName, he_kept: [CarriedGroup], he_made: KeyMap Int [(MPlace, MRhs)], he_typed: KeyMap Int [(MPlace, MType)], he_changed: Places
+
+fn :: lanes carried MFn MFn => [MFn]
+      lanes carried entry round =
+        he = hand env (mfn_name round) [] (mfn_body round)
+        kept = (with places (mfn_params round)) fold (acc jp => acc :: (group param he round jp)) []
+        | list len kept == 0 => [entry, round]
+        | otherwise => [entry with mfn_body = handed to round (mfn_name round) kept (mfn_body entry), round with mfn_params = (mfn_params round) map (qt => param laned kept qt), mfn_body = kept fold (b c => tensor where read c (whole reads laned (cr_place c) b)) (handed to round (mfn_name round) kept (mfn_body round))]
+
+fn :: hand env MName [CarriedGroup] MBody => HandEnv
+      hand env rn kept b =
+        made = (m sites b (x => let made x)) fold (acc qr => put at place acc (made place qr) (made rhs qr)) MapEmpty
+        typed = (m sites b (x => let typed x)) fold (acc qt => put at place acc (place of held qt) (held type of qt)) MapEmpty
+        HandEnv rn kept made typed (changed besides round rn b)
+
+-- A counted parameter the round reads as the whole lanes of one group, that every call of the round
+-- hands as a tensor made of such lanes, and that no path going on reads as a tensor.
+fn :: group param HandEnv MFn (Int, (MPlace, MType)) => [CarriedGroup]
+      group param he round (i, (q, t)) =  (t, group kind q (mfn_body round)) ->
+        | (Counted, Some (el, n)) => carried if (CarriedGroup i q el n) he round
+        | otherwise => []
+
+fn :: carried if CarriedGroup HandEnv MFn => [CarriedGroup]
+      carried if c he round =
+        | list every (self calls round) (xs => (lanes at hand he c (list nth or xs (cr_index c) NoValue)) != Nothing) and not (tu_read (going read (mfn_name round) c MapEmpty (mfn_body round))) => [c]
+        | otherwise => []
+
+-- The lanes of the whole reads of q, when all are the lanes of one group.
+fn :: group kind MPlace MBody => Maybe (MElem, Int)
+      group kind q b =  (m sites b (x => whole read kind q x)) ->
+        | (k:rest) and list every rest (x => x == k) => Some k
+        | otherwise => Nothing
+
+fn :: whole read kind MPlace MBody => [(MElem, Int)]
+      whole read kind q b =  b ->
+        | Let _ (Lanes el n) (OnLanes LanesRead ((Var x):(Num 0):(Num 1):[])) _ and x == q => [(el, n)]
+        | otherwise => []
+
+-- `joins` holds the joins the walk is inside whose code goes on to a call of the round.
+fn :: going read MName CarriedGroup (KeyMap Int Bool) MBody => TensorUse
+      going read rn c joins b =  b ->
+        | Let _ _ r rest =>
+          after = going read rn c joins rest
+          TensorUse (tu_reaches after) (tu_read after or (tu_reaches after and tensor read c r))
+        | Join l _ code rest =>
+          inside = going read rn c joins code
+          after = going read rn c (join reaching joins (label key l) (tu_reaches inside)) rest
+          TensorUse (tu_reaches after) (tu_read after or tu_read inside)
+        | Switch a cases fallback =>
+          arms = ((cases map (x => mcase_body x)) :: (maybe list fallback)) map (x => going read rn c joins x)
+          reaches = list any arms (x => tu_reaches x)
+          TensorUse reaches (list any arms (x => tu_read x) or (reaches and a == Var (cr_place c)))
+        | Jump l xs =>
+          reaches = key map has joins (label key l)
+          TensorUse reaches (reaches and list any xs (x => x == Var (cr_place c)))
+        | TailCall (Declared m) xs and m == rn => TensorUse True (list any xs (x => x == Var (cr_place c)))
+        | TailCall _ _ => TensorUse False False
+        | Ret _ => TensorUse False False
+        | Stop _ => TensorUse False False
+
+-- A statement that reads the parameter otherwise than as its whole lanes.
+fn :: tensor read CarriedGroup MRhs => Bool
+      tensor read c r =  r ->
+        | OnLanes LanesRead ((Var x):(Num 0):(Num 1):[]) and x == cr_place c => False
+        | otherwise => list any (rhs atoms r) (x => x == Var (cr_place c))
+
+fn :: param laned [CarriedGroup] (MPlace, MType) => (MPlace, MType)
+      param laned kept (q, t) =  (kept filter (c => cr_place c == q)) ->
+        | (c:_) => (LanesIn q, Lanes (cr_elem c) (cr_lanes c))
+        | [] => (q, t)
+
+-- The whole reads of q are the lanes it is given as.
+fn :: whole reads laned MPlace MBody => MBody
+      whole reads laned q b =  b ->
+        | Let h _ (OnLanes LanesRead ((Var x):(Num 0):(Num 1):[])) rest and x == q => atoms mapped (whole reads laned q rest) (a => lanes named h q a)
+        | otherwise => m map kids b (x => whole reads laned q x)
+
+fn :: lanes named MPlace MPlace MAtom => MAtom
+      lanes named h q a =
+        | a == Var h => Var (LanesIn q)
+        | otherwise => a
+
+-- On each path, the tensor of the group made of its lanes before the first statement that reads it,
+-- or before a join whose code reads it, so the code and what jumps to it read one tensor.
+fn :: tensor where read CarriedGroup MBody => MBody
+      tensor where read c b =
+        | list any (site atoms b) (x => x == Var (cr_place c)) or code reads c b => Let (cr_place c) Counted (TensorMade (cr_elem c) MadeLanes [Var (LanesIn (cr_place c))]) b
+        | otherwise => m map kids b (x => tensor where read c x)
+
+fn :: code reads CarriedGroup MBody => Bool
+      code reads c b =  b ->
+        | Join _ _ code _ => places has (places read code) (cr_place c)
+        | otherwise => False
+
+-- The calls of the round in a body of the entry or of the round, each group handed as the lanes its
+-- tensor was made of (else read from it); then a tensor made of lanes that nothing reads now is not
+-- made.
+fn :: handed to round MName [CarriedGroup] MBody => MBody
+      handed to round rn kept b =
+        sent = calls handed (hand env rn kept b) b
+        unread made dropped (places read sent) sent
+
+fn :: let typed MBody => [(MPlace, MType)]
+      let typed (Let q t _ _) =  [(q, t)]
+      let typed _ =  []
+
+fn :: held type of (MPlace, MType) => MType
+      held type of (_, t) =  t
+
+-- What the statements of a body other than the calls of the round may change or share
+-- (`site changed`): a tensor made of lanes that none does still holds those lanes at the call.
+fn :: changed besides round MName MBody => Places
+      changed besides round rn b =  (m sites b (x => statement changed besides rn x)) fold (acc a => atom place added acc a) places none
+
+fn :: statement changed besides MName MBody => [MAtom]
+      statement changed besides rn b =  b ->
+        | TailCall (Declared m) _ and m == rn => []
+        | otherwise => site changed b
+
+fn :: calls handed HandEnv MBody => MBody
+      calls handed he b =  b ->
+        | TailCall (Declared m) xs and m == he_round he =>
+          lets = (with places xs) fold (acc jx => acc :: (group let he jx)) []
+          lets fold (inner l => Let (hl_place l) (hl_type l) (hl_rhs l) inner) (TailCall (Declared m) ((with places xs) map (jx => group atom he jx)))
+        | otherwise => m map kids b (x => calls handed he x)
+
+-- A read of lanes before a call of the round: its place, its lanes, the read.
+type HandLet = hl_place: MPlace, hl_type: MType, hl_rhs: MRhs
+
+fn :: carried at HandEnv Int => [CarriedGroup]
+      carried at he j =  (he_kept he) filter (c => cr_index c == j)
+
+-- Argument j of a call of the round: a group it carries as the lanes its tensor was made of, else
+-- read from the tensor.
+fn :: group let HandEnv (Int, MAtom) => [HandLet]
+      group let he (j, a) =  (carried at he j) ->
+        | (c:_) => lanes read before c a (lanes at hand he c a)
+        | [] => []
+
+fn :: lanes read before CarriedGroup MAtom (Maybe MAtom) => [HandLet]
+      lanes read before c a held =  held ->
+        | Nothing => [HandLet (Handed Returned (cr_index c)) (Lanes (cr_elem c) (cr_lanes c)) (OnLanes LanesRead [a, Num 0, Num 1])]
+        | Some _ => []
+
+fn :: group atom HandEnv (Int, MAtom) => MAtom
+      group atom he (j, a) =  (carried at he j) ->
+        | (c:_) => (lanes at hand he c a) ->
+          | Some y => y
+          | Nothing => Var (Handed Returned j)
+        | [] => a
+
+-- The lanes a tensor handed was made of, of the group carried, when nothing else changes or shares
+-- the tensor.
+fn :: lanes at hand HandEnv CarriedGroup MAtom => Maybe MAtom
+      lanes at hand he c a =  a ->
+        | Var x and places has (he_changed he) x => Nothing
+        | Var x => (found at place (he_made he) x) ->
+          | Some (TensorMade _ MadeLanes ((Var y):[])) => made lanes he c y
+          | Some _ => Nothing
+          | Nothing => Nothing
+        | otherwise => Nothing
+
+fn :: made lanes HandEnv CarriedGroup MPlace => Maybe MAtom
+      made lanes he c y =  (found at place (he_typed he) y) ->
+        | Some t and t == Lanes (cr_elem c) (cr_lanes c) => Some (Var y)
+        | Some _ => Nothing
+        | Nothing => Nothing
+
+-- A tensor made of lanes that nothing reads is not made.
+fn :: unread made dropped Places MBody => MBody
+      unread made dropped reads b =  b ->
+        | Let x _ (TensorMade _ MadeLanes _) rest and not (places has reads x) => unread made dropped reads rest
+        | otherwise => m map kids b (y => unread made dropped reads y)
 
 -- ── What a round pays (16, `round costs`) ──
 -- For a function that calls itself, what a round pays beyond its own work, each with its place:

@@ -1,13 +1,15 @@
 -- ============================================================
 -- src/main/ridgun/lib/middle/opt/compose.ridgun
--- Stage 8 (02, 06, 13 §4, 16 §2): M to M. Small calls are opened, the identities of M applied and
--- copies made for known functions (`inline`, `simplify`, `specialise`); the loops over elements are
--- fused (`fuse loops`: a map of scalar steps made a loop and the identities applied again, so the
--- closure it no longer reads is not made and stands between no loops; loops of one space joined, a
--- loop over a group made of operations on lanes and the identities applied again, so a tensor of
--- lanes nothing but lanes read is not made (ASSUMPTIONS A186); writes in place guarded, then a function that
--- calls itself last becomes an entry and a round, `entry and round`); what the roots do not reach is dropped;
--- then every value gets its holders (`own`). Each pass reads the program and gives a program; none prints.
+-- Stage 8 (02, 06, 13 §4, 16 §2): M to M. The loops over elements are made and joined, and those of
+-- an operation laned (`group code laned`: a map of scalar steps made a loop and the identities
+-- applied again, so the closure it no longer reads is not made and stands between no loops; loops
+-- of one space joined, a loop over a group made of operations on lanes and the identities applied
+-- again, so a tensor of lanes nothing but lanes read is not made, ASSUMPTIONS A186); small calls are
+-- opened, the identities of M applied and copies made for known functions (`inline`, `simplify`,
+-- `specialise`); the loops made and laned again, for what the calls opened brought; writes in place
+-- guarded, then a function that calls itself last becomes an entry and a round, `entry and round`;
+-- what the roots do not reach is dropped; then every value gets its holders (`own`). Each pass reads
+-- the program and gives a program; none prints.
 -- @implements FR-COMP-002
 -- @implements FR-COMP-047
 -- ============================================================
@@ -34,7 +36,14 @@ import middle.opt.rounds
 import middle.opt.loops
 
 fn :: optimise MProgram (Sym => Int) => MProgram
-      optimise p arity =  p -> (q => open calls q arity) -> mapped program -> (q => simplified program q arity) -> joined program -> once program -> laned program -> (q => simplified program q arity) -> guarded program -> fused program -> reached program -> (q => owned program q arity)
+      optimise p arity =  p -> (q => group code laned q arity) -> (q => open calls q arity) -> (q => group code laned q arity) -> guarded program -> fused program -> reached program -> (q => owned program q arity)
+
+-- The maps of scalar steps made loops, the loops of one space joined, those of an operation laned,
+-- with the identities after each. Before calls are opened, as an operation opened into a function
+-- that is none brings its body with it, and only the loops of an operation are laned (A186: group
+-- code); again after, for the maps and loops the opened calls and the copies brought.
+fn :: group code laned MProgram (Sym => Int) => MProgram
+      group code laned p arity =  p -> mapped program -> (q => simplified program q arity) -> joined program -> once program -> laned program -> (q => simplified program q arity)
 
 -- Calls opened, the identities applied and copies made for known functions, until a round changes
 -- no function the roots reach (16 §2: the calls left counted only the calls of a known function, and

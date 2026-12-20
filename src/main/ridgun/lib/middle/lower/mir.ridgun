@@ -120,8 +120,10 @@ type MMake = MadeLiteral [Int] | MadeZeros | MadeFilled | MadeOfList | MadeLanes
 --   at the place lane k gives, checked below the count;
 -- - `LanesGiven`: the words of the lanes, one each;
 -- - `LanesCpu k`: the operands of row k of the registry, an instruction of the processor; a group,
---   or a word written in the instruction (an immediate).
-type LaneOp = LanesRead | LanesPicked [Int] | LanesAs | LanesEach ScalarOp | LanesCut | LanesLooked | LanesGiven | LanesCpu Int
+--   or a word written in the instruction (an immediate);
+-- - `LanesWritten`: a tensor, the number of a row, the count of rows, a group: the lanes stored as
+--   that row, the row checked below the count; it gives no lanes (unit), the mirror of `LanesRead`.
+type LaneOp = LanesRead | LanesPicked [Int] | LanesAs | LanesEach ScalarOp | LanesCut | LanesLooked | LanesGiven | LanesCpu Int | LanesWritten
 
 -- An operation written in place: row k of the registry the back end writes inline, with how the
 -- call takes each operand (16 R3).
@@ -724,6 +726,7 @@ fn :: lane op text LaneOp => String
         | LanesCut => "cut"
         | LanesLooked => "looked"
         | LanesGiven => "given"
+        | LanesWritten => "written"
         | LanesCpu k => "cpu{k}"
 
 fn :: atom text MAtom => String
@@ -1079,6 +1082,8 @@ fn :: lanes fault MType MRhs => [String]
         | (Lanes (ElemWord _ _) n, OnLanes LanesGiven xs) and (list len xs) != n => ["{n} lanes are given {list len xs} words"]
         | (Lanes (ElemWord _ _) _, OnLanes LanesRead xs) and (list len xs) != 3 => ["a read of lanes has a tensor, a row and a count of rows"]
         | (Lanes (ElemWord _ _) _, OnLanes LanesLooked xs) and (list len xs) != 3 => ["a look-up of lanes has a tensor, its count and a group"]
+        | (WordUnit, OnLanes LanesWritten xs) and (list len xs) == 4 => []
+        | (_, OnLanes LanesWritten _) => ["a write of lanes has a tensor, a row, a count of rows and a group, and gives unit"]
         | (Lanes (ElemWord _ _) n, OnLanes _ _) and n >= 1 => []
         | (Lanes (ElemWord _ _) n, Call _ _) and n >= 1 => []
         | (Lanes (ElemWord _ _) _, Use _) => []

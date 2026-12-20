@@ -1239,6 +1239,22 @@ fn :: row read LEnv TExpr TExpr [TAxis] [MAtom] => Maybe NodeMade
         | (Lanes el n, (d:(DimSize m):[]), 2, (t:r:[])) and m == n and one index then kept axes => Some (table row read e (Lanes el n) el d t r)
         | otherwise => Nothing
 
+-- A row of a table written with a group, the mirror of `row read`: of a table of two axes whose
+-- rows are as many elements as the group, written at one index and kept along the other, the lanes
+-- of the group are stored as that row, checked below the count of rows (written by its type, else
+-- read once).
+fn :: group row write LEnv TExpr TExpr [TAxis] TExpr [MAtom] => Maybe NodeMade
+      group row write env e x axes v atoms =  (group lanes env (tx_ty v), dims of type (tx_ty x), list len axes, atoms) ->
+        | (Lanes el n, (d:(DimSize m):[]), 2, (t:r:g:[])) and m == n and one index then kept axes => Some (table row stored e (Lanes el n) d t r g)
+        | otherwise => Nothing
+
+fn :: table row stored TExpr MType Dim MAtom MAtom MAtom => NodeMade
+      table row stored e lt d t r g =
+        q = OfStep (tx_id e) 0
+        (d) ->
+          | DimSize nrows => NodeMade [(q, lt, OnLanes LanesRead [g, Num 0, Num 1])] (OnLanes LanesWritten [t, r, Num nrows, Var q])
+          | otherwise => NodeMade [(q, lt, OnLanes LanesRead [g, Num 0, Num 1]), (ShapeOf q 0, WordInt, Shape (AxisSize 0) t)] (OnLanes LanesWritten [t, r, Var (ShapeOf q 0), Var q])
+
 fn :: one index then kept [TAxis] => Bool
       one index then kept axes =  axes ->
         | ((TAxisAt _):(TAxisKept _ Nothing):[]) => True
@@ -1692,8 +1708,9 @@ fn :: rhs of LEnv TExpr [MAtom] => NodeMade
           | (_, Some nm) => nm
           | ((t:is), Nothing) => bare (TensorRead (element of type env (tx_ty x)) t (axes padded env x (axes in m axes is)))
           | ([], Nothing) => bare (Unlowered "a tensor is read of no tensor")
-        | TEWrite x axes _ => (atoms, list reverse atoms) ->
-          | ((t:rest), (v:_)) => bare (TensorWrite (element of type env (tx_ty x)) t (axes padded env x (axes in m axes rest)) v)
+        | TEWrite x axes v => (atoms, list reverse atoms, group row write env e x axes v atoms) ->
+          | (_, _, Some nm) => nm
+          | ((t:rest), (a:_), Nothing) => bare (TensorWrite (element of type env (tx_ty x)) t (axes padded env x (axes in m axes rest)) a)
           | otherwise => bare (Unlowered "a tensor is written with {list len atoms} atoms")
         | TETensor _ _ and fills copies env e => bare (Call (Entry (own number FilledCopies)) atoms)
         | TETensor _ _ and zeros held env e != Nothing => bare (TensorMade ElemCounted MadeFilled atoms)
