@@ -592,7 +592,7 @@ fn :: rhs words LayEnv FnSlots (Maybe Int) MType MRhs Int => [LStmt] Int
         | TensorMap e par wb g t axes => axes words ly fs n axes (an => ([map call e (threads operand ly fs par) (back operands ly fs wb) (operand of ly fs g) (operand of ly fs t) (FromSlot an) dst], an + 1))
         | Unlowered t => ([Fault t], n)
         | TensorMade e m xs => made words ly fs n e m xs dst
-        | AtWidth e a => ([CallRt (entry number (WidenTo e)) [operand of ly fs a] dst], n)
+        | AtWidth e a => width words fs n e a (operand of ly fs a) dst
         | Inc a => count words ly fs n a IncValue
         | Dec (Var (BlockOf q)) => (dec words ly fs (Var (BlockOf q)), n)
         | Dec a => count words ly fs n a DecValue
@@ -733,7 +733,7 @@ fn :: element written at LayEnv FnSlots Int MElem LOperand [MAtom] LOperand ([LS
         c = n + 7
         f = n + 8
         g = n + 9
-        held = [Set w (Plain v), Set f (worded BitAnd (FromSlot w) (Imm int tag mask)), Set w (worded ShiftRightSigned (FromSlot w) (Imm (int tag shift)))] :: (width cut c e (FromSlot w)) :: [Set g (Compared IsEq (FromSlot c) (FromSlot w)), Set f (worded BitAnd (FromSlot f) (FromSlot g)), Set g (Compared IsEq (FromSlot (n + 2)) (Imm (list len xs))), Set f (worded BitAnd (FromSlot f) (FromSlot g))]
+        held = (int untagged v w f) :: (width cut c e (FromSlot w)) :: [Set g (Compared IsEq (FromSlot c) (FromSlot w)), Set f (worded BitAnd (FromSlot f) (FromSlot g)), Set g (Compared IsEq (FromSlot (n + 2)) (Imm (list len xs))), Set f (worded BitAnd (FromSlot f) (FromSlot g))]
         fast = (element at ly fs t n xs e) :: [StoreElem e (LAddr (FromSlot (n + 3)) 0) (FromSlot c)] :: (set to dst (Plain (Imm unit word)))
         ((packed into t (n + 1)) :: (axes count (n + 1) t (n + 2)) :: held :: [If (Cond IsNe (FromSlot f) (Imm 0)) fast (first of pair slow)], max slot (n + 10) (second of pair slow))
 
@@ -770,6 +770,26 @@ fn :: element valued MElem Int Int Int (Maybe Int) => [LStmt]
         | (ElemWord _ _, Some d) => word boxed w t u d
         | (ElemReal, Some d) => [CallRt (entry number ElementValue) [Imm (element number ElemReal), FromSlot w] (Some d)]
         | (ElemCounted, Some _) => [Fault "a tensor of values is read at the kind of a number"]
+
+-- An `Int` at the width of element kind e, in place: an `Int` held in a word, its tag set, is cut to
+-- the width of the kind (by its sign, `width cut`) and made an `Int` again (`element valued`); a
+-- boxed `Int`, and a value at the width of a Real or of a value, take the entry of the kind, which
+-- reads it, cuts it or makes the Real. Slots n to n + 4 are its own.
+fn :: width words FnSlots Int MElem MAtom LOperand (Maybe Int) => [LStmt] Int
+      width words fs n e a v dst =
+        slow = [CallRt (entry number (WidenTo e)) [v] dst]
+        w = n
+        f = n + 1
+        c = n + 2
+        fast = (width cut c e (FromSlot w)) :: (element valued e c (n + 3) (n + 4) dst)
+        (e, atom held fs a) ->
+          | (ElemWord _ _, WordInt) => ((int untagged v w f) :: [If (Cond IsNe (FromSlot f) (Imm 0)) fast slow], n + 5)
+          | otherwise => (slow, n)
+
+-- The number of `Int` v into slot w, as a word held in it is, and into slot f its tag: not 0 when v
+-- is held in a word, 0 when it is a boxed `Int` (whose slot w is then no number).
+fn :: int untagged LOperand Int Int => [LStmt]
+      int untagged v w f =  [Set w (Plain v), Set f (worded BitAnd (FromSlot w) (Imm int tag mask)), Set w (worded ShiftRightSigned (FromSlot w) (Imm (int tag shift)))]
 
 -- A read and a write by the entry of the kind: the axes made one tuple (`axes words`).
 fn :: read by entry LayEnv FnSlots Int MElem LOperand [MAxis] (Maybe Int) => [LStmt] Int

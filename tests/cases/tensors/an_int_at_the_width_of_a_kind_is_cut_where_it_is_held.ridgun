@@ -1,0 +1,21 @@
+-- @tests TS-COMP-031
+-- aspect: result, neighbours, targets
+-- case: an Int at the width of each kind of integer is cut where it is held: an Int held in a word cut to 8, 16 or 32 bits, or kept whole at 64, a negative Int and one past the width of the kind alike (the signed kinds of 8, 16 and 32 bits keep 64 bits, out of the scope of FR-COMP-031); an Int too large to be held in a word (boxed) is cut the same; each value known only at run, on every target
+-- source: FR-COMP-031 AC-22; FR-COMP-047; FINDINGS E389
+-- expect-output:
+--   300: 44 300 300 300 300
+--   -1: 255 65535 4294967295 -1 -1
+--   70000: 112 4464 70000 70000 70000
+--   -129: 127 65407 4294967167 -129 -129
+--   big: 255 65535 4294967295 9223372036854775807 9223372036854775807
+
+fn :: widths Int => String
+      widths x =  "{x as U8} {x as U16} {x as U32} {x as U64} {x as I64}"
+
+fn :: main => ()
+      main =
+        echo ("300: " + (widths (str to int "300")))
+        echo ("-1: " + (widths (str to int "-1")))
+        echo ("70000: " + (widths (str to int "70000")))
+        echo ("-129: " + (widths (str to int "-129")))
+        echo ("big: " + (widths (str to int "9223372036854775807")))

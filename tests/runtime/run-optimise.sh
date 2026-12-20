@@ -161,8 +161,10 @@ fn :: main => ()
 PYEND
 shows "context: a function that hands itself a new function value gets no copy for it" "$tmp/next.ridgun" \
   '^fn in order _ _ _/for1\.0 tens _ _ \(l0: counted l2: counted\) counted = ' '!in order _ _ _/for2\.'
+# `tens` hands its value to the lambda that calls `in order` again: a cycle of the graph of calls
+# (06, inlining; a recursion through a value is a cycle), so it is called, not opened.
 shows "a call whose value is given back at once is the last act" "$tmp/next.ridgun" \
-  'tail in order _ _ _/lambda[0-9]+/for1\.0 tens _ _ \[[a-z0-9.]+ [a-z0-9.]+ [a-z0-9.]+\]' '!= call [^;]*; ret '
+  'tail tens _ _ \[[a-z0-9.]+ [a-z0-9.]+\]' 'tail in order _ _ _/for1\.0 tens _ _ \[[a-z0-9.]+ [a-z0-9.]+\]' '!= call [^;]*; ret '
 
 cat > "$tmp/blocks.ridgun" <<'PYEND'
 type Two = Two [Int] [Int]
