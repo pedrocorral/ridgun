@@ -1,5 +1,5 @@
 -- @tests TS-COMP-031
--- case: an element-wise expression on tensors of different numbers of elements stops the program
+-- case: an element-wise expression on tensors of different numbers of elements, sizes known only at run, stops the program (sizes the types write and that differ do not build: two_sizes_written_that_differ_do_not_build)
 -- source: FR-COMP-031 AC-10
 -- expect-output:
 --   runtime error: element-wise expression: the shapes differ
@@ -10,4 +10,6 @@ fn :: add Tensor[U64 * n] Tensor[U64 * n] => Tensor[U64 * n]
 
 fn :: main => ()
       main =
-        echo (add (Tensor[U64 * 3]) (Tensor[U64 * 4]))
+        j = 3
+        k = 4
+        echo (add (Tensor[U64 * j]) (Tensor[U64 * k]))

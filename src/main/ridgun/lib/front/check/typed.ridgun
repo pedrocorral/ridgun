@@ -28,15 +28,16 @@ type TFn = tfn_sym: Sym, tfn_params: [Local], tfn_body: TExpr, tfn_locals: Int, 
 type TExpr = tx_at: Span, tx_id: Int, tx_ty: Type, tx_is: TKind
 
 -- The kinds of N, typed; `TECall` and `TERef` name the chosen symbol and the types of its
--- variables; `TEInject`, `TESpread`, `TEPack`, `TEDrop`: the conversions (03 §6); `TEPack k twice f`,
+-- variables; `TEInject`, `TESpread`, `TEPack`, `TEDrop`, `TESized`: the conversions (03 §6); `TEPack k twice f`,
 -- a function of several parameters given where a function of its first k and one tuple of the rest
 -- is wanted, and with True one that gives its result twice (the step of an agent, FR-COMP-009 point
--- 1). `TEEach`: an element-wise
+-- 1); `TESized`, a tensor whose type does not write a size given where its type, the node's, writes
+-- it, checked there to have it (FR-COMP-031 point 15). `TEEach`: an element-wise
 -- expression (06, loops; FR-COMP-031), the letters of the axes it goes over and its body, the
 -- operations on one element, with reads with letters and numbers at its leaves. `TEIndexed`: the
 -- value of a left side with letters that is a tensor, its axes in the order of the letters of the
 -- result (FR-COMP-010 point 2, the algebra of indices).
-type TKind = TELit Literal | TELocal Local | TERef Sym [Inst] | TECall Sym [Inst] [TExpr] | TEApply TExpr [TExpr] | TELambda [TPat] TExpr | TELet TPat TExpr TExpr | TELetMut Local TExpr TExpr | TESet Local TExpr | TEThen TExpr TExpr | TEMatch [TExpr] [TArm] | TEPar [TBind] TExpr | TETuple [TExpr] | TEList [TExpr] | TERecord Sym [TField] | TEUpdate TExpr [TField] | TEFieldOf TExpr Sym | TEFieldSet TExpr Sym TExpr | TERead TExpr [TAxis] Algebra | TEWrite TExpr [TAxis] TExpr | TETensor TensorForm [TExpr] | TEDiscard TExpr | TEScope ScopeKind TExpr TExpr | TEWidth TExpr | TEInject Sym TExpr | TESpread TExpr | TEPack Int Bool TExpr | TEDrop TExpr | TEEach [Int] TExpr | TEIndexed [Int] TExpr | TEError
+type TKind = TELit Literal | TELocal Local | TERef Sym [Inst] | TECall Sym [Inst] [TExpr] | TEApply TExpr [TExpr] | TELambda [TPat] TExpr | TELet TPat TExpr TExpr | TELetMut Local TExpr TExpr | TESet Local TExpr | TEThen TExpr TExpr | TEMatch [TExpr] [TArm] | TEPar [TBind] TExpr | TETuple [TExpr] | TEList [TExpr] | TERecord Sym [TField] | TEUpdate TExpr [TField] | TEFieldOf TExpr Sym | TEFieldSet TExpr Sym TExpr | TERead TExpr [TAxis] Algebra | TEWrite TExpr [TAxis] TExpr | TETensor TensorForm [TExpr] | TEDiscard TExpr | TEScope ScopeKind TExpr TExpr | TEWidth TExpr | TEInject Sym TExpr | TESpread TExpr | TEPack Int Bool TExpr | TEDrop TExpr | TESized TExpr | TEEach [Int] TExpr | TEIndexed [Int] TExpr | TEError
 
 type TArm = tarm_pats: [TPat], tarm_cond: Maybe TExpr, tarm_result: TExpr
 
@@ -128,6 +129,7 @@ fn :: each body (Sym => Maybe ScalarOp) TExpr => Maybe TKind
         | TEDiscard _ => Nothing
         | TEScope _ _ _ => Nothing
         | TEInject _ _ => Nothing
+        | TESized _ => Nothing
         | TESpread _ => Nothing
         | TEPack _ _ _ => Nothing
         | TEDrop _ => Nothing
@@ -169,6 +171,7 @@ fn :: each opened TExpr => Maybe ([Int], TExpr)
         | TEScope _ _ _ => Nothing
         | TEWidth _ => Nothing
         | TEInject _ _ => Nothing
+        | TESized _ => Nothing
         | TESpread _ => Nothing
         | TEPack _ _ _ => Nothing
         | TEDrop _ => Nothing
@@ -177,16 +180,6 @@ fn :: each opened TExpr => Maybe ([Int], TExpr)
 fn :: is scalar row (Maybe ScalarOp) => Bool
       is scalar row (Some _) =  True
       is scalar row Nothing =  False
-
-fn :: is tensor type Type => Bool
-      is tensor type t =  t ->
-        | TTensor _ _ _ => True
-        | TCon _ _ => False
-        | TFun _ _ => False
-        | TTuple _ => False
-        | TVar _ => False
-        | TMeta _ => False
-        | TError => False
 
 -- The node `e` as an element-wise expression of the body, when the letters of its reads fit; else
 -- `e` as it was, its operands whole.
@@ -250,6 +243,7 @@ fn :: value axes letters TExpr => Maybe [Int]
         | TEScope _ _ _ => Nothing
         | TEWidth _ => Nothing
         | TEInject _ _ => Nothing
+        | TESized _ => Nothing
         | TESpread _ => Nothing
         | TEPack _ _ _ => Nothing
         | TEDrop _ => Nothing
@@ -286,6 +280,7 @@ fn :: goes over TExpr => Bool
         | TEScope _ _ _ => False
         | TEWidth _ => False
         | TEInject _ _ => False
+        | TESized _ => False
         | TESpread _ => False
         | TEPack _ _ _ => False
         | TEDrop _ => False
@@ -402,6 +397,7 @@ fn :: converted Solve Meta TExpr => TExpr
         | Some Drop => TExpr (tx_at e) (tx_id e) (TTuple []) (TEDrop e)
         | Some Spread => TExpr (tx_at e) (tx_id e) (tx_ty e) (TESpread e)
         | Some (Packs k t) => TExpr (tx_at e) (tx_id e) (packed fn k t (tx_ty e)) (TEPack k t e)
+        | Some (Sized w) => TExpr (tx_at e) (tx_id e) (resolved s w) (TESized e)
         | Nothing => e
 
 -- The type of a function of several parameters taken as one of its first k and a tuple of the rest,
@@ -482,6 +478,7 @@ fn :: written pat Solve Int (Int, NPat) => TPat
           | Some Drop => TPat (np_at np) (resolved s (TMeta p)) form
           | Some Spread => TPat (np_at np) (resolved s (TMeta p)) form
           | Some (Packs _ _) => TPat (np_at np) (resolved s (TMeta p)) form
+          | Some (Sized _) => TPat (np_at np) (resolved s (TMeta p)) form
           | Nothing => TPat (np_at np) (resolved s (TMeta p)) form
 
 fn :: pat injected TPat (Sym, Type) => TPat
@@ -536,6 +533,7 @@ fn :: t kids TExpr => [TExpr]
         | TEEach _ e => [e]
         | TEIndexed _ e => [e]
         | TEInject _ e => [e]
+        | TESized e => [e]
         | TESpread e => [e]
         | TEPack _ _ e => [e]
         | TEDrop e => [e]
@@ -594,6 +592,7 @@ fn :: t pats TExpr => [TPat]
         | TEScope _ _ _ => []
         | TEWidth _ => []
         | TEInject _ _ => []
+        | TESized _ => []
         | TESpread _ => []
         | TEPack _ _ _ => []
         | TEDrop _ => []
@@ -671,6 +670,7 @@ fn :: tk (Sym => String) TKind [String] => [String]
         | TEEach ls e => tn name e (["each {letters text ls} "] :: acc)
         | TEIndexed ls e => tn name e (["indexed {letters text ls} "] :: acc)
         | TEInject s e => tn name e (["inject {name s} "] :: acc)
+        | TESized e => tn name e (["sized "] :: acc)
         | TESpread e => tn name e (["spread "] :: acc)
         | TEPack n t e => tn name e (["pack {n}{twice word t} "] :: acc)
         | TEDrop e => tn name e (["drop "] :: acc)
@@ -851,6 +851,7 @@ fn :: insts of TExpr => [Inst]
         | TEEach _ _ => []
         | TEIndexed _ _ => []
         | TEInject _ _ => []
+        | TESized _ => []
         | TESpread _ => []
         | TEPack _ _ _ => []
         | TEDrop _ => []
@@ -886,6 +887,7 @@ fn :: inst of TExpr => [Type]
         | TEEach _ _ => []
         | TEIndexed _ _ => []
         | TEInject _ _ => []
+        | TESized _ => []
         | TESpread _ => []
         | TEPack _ _ _ => []
         | TEDrop _ => []

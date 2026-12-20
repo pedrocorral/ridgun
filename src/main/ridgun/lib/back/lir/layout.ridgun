@@ -313,6 +313,7 @@ fn :: target slot FnSlots MPlace => Maybe Int
         | LoopsOf _ => slot at (fs_slots fs) q
         | UpdatedAt _ => slot at (fs_slots fs) q
         | Unpacked _ => slot at (fs_slots fs) q
+        | ShapeOf _ _ => slot at (fs_slots fs) q
 
 fn :: jump words LayEnv FnSlots Label [MAtom] => [LStmt]
       jump words ly fs l xs =  (join of fs l) ->
@@ -495,6 +496,7 @@ fn :: rhs words LayEnv FnSlots (Maybe Int) MRhs Int => [LStmt] Int
         | Dec a => count words ly fs n a DecValue
         | Reuse h x s xs => reuse words ly fs n h x s xs dst
         | Unpack h x sh _ ks => unpack words ly fs n h x sh ks dst
+        | Shape k t => shape words ly fs n k (operand of ly fs t) dst
 
 fn :: set to (Maybe Int) LExpr => [LStmt]
       set to (Some k) e =  [Set k e]
@@ -789,8 +791,7 @@ type Nest = ns_base: Int, ns_axes: Int, ns_steps: Int, ns_outs: Int, ns_atoms: [
 fn :: loop words LayEnv FnSlots Int MLoop (Maybe Int) => [LStmt] Int
       loop words ly fs n lp dst =
         ns = nest planned fs n lp
-        sp = loop_space lp
-        before = (space words ly fs ns sp) :: (steps before ly fs ns sp (loop_steps lp)) :: (atoms before ly fs ns) :: (outs before ly fs ns sp (loop_steps lp) (loop_outs lp))
+        before = (space words ly fs ns (loop_space lp)) :: (steps before ly fs ns (loop_steps lp)) :: (atoms before ly fs ns) :: (outs before ly fs ns (shape source lp) (loop_outs lp))
         inner = (flat words ns) :: (steps within ns (loop_steps lp)) :: (outs within ns (loop_outs lp))
         nest = (list reverse (loop axes order ns lp)) fold (acc a => axis loop ns a acc) inner
         after = (with places (loop_outs lp)) fold (acc jo => acc :: (out after ly fs ns (place index jo) (place item jo))) []
@@ -798,12 +799,7 @@ fn :: loop words LayEnv FnSlots Int MLoop (Maybe Int) => [LStmt] Int
         (before :: nest :: after :: (first of words given), second of words given)
 
 fn :: nest planned FnSlots Int MLoop => Nest
-      nest planned fs n lp =  Nest n (nest axes (loop_space lp)) (list len (loop_steps lp)) (list len (loop_outs lp)) (loop atom kinds lp) (label base fs)
-
-fn :: nest axes LoopSpace => Int
-      nest axes sp =  sp ->
-        | AxesOf _ k => k
-        | ElementsOf _ => 1
+      nest planned fs n lp =  Nest n (list len (loop_space lp)) (list len (loop_steps lp)) (list len (loop_outs lp)) (loop atom kinds lp) (label base fs)
 
 fn :: loop axes order Nest MLoop => [Int]
       loop axes order ns lp =  (loop_order lp) ->
@@ -921,15 +917,67 @@ fn :: bytes of element MElem => Int
         | ElemReal => word bytes
         | ElemCounted => word bytes
 
--- The sizes of the axes of the space and the count of its elements; a tensor whose axes go over the
--- space has as many as the letters.
-fn :: space words LayEnv FnSlots Nest LoopSpace => [LStmt]
-      space words ly fs ns sp =  sp ->
-        | AxesOf t k =>
-          v = operand of ly fs t
-          sizes = flat ((int range 0 k []) map (a => axis size v (scratch slot ns 1) a (size slot ns a)))
-          (axes count v (scratch slot ns 1) (scratch slot ns 0)) :: (differ unless (Cond IsEq (FromSlot (scratch slot ns 0)) (Imm k))) :: sizes :: [Set (total slot ns) (Plain (Imm 1))] :: ((int range 0 k []) map (a => Set (total slot ns) (worded Mul (FromSlot (total slot ns)) (FromSlot (size slot ns a)))))
-        | ElementsOf t => [CallRt (entry number TensorCount) [operand of ly fs t] (Some (size slot ns 0)), Set (total slot ns) (Plain (FromSlot (size slot ns 0)))]
+-- The sizes of the axes of the space, each an `Int` of the loop (a number the build knows, or the
+-- place a `Shape` read it into), and the count of its elements.
+fn :: space words LayEnv FnSlots Nest [MAtom] => [LStmt]
+      space words ly fs ns sp =  (flat ((with places sp) map (ka => size word ly fs (size slot ns (place index ka)) (place item ka)))) :: [Set (total slot ns) (Plain (Imm 1))] :: ((int range 0 (list len sp) []) map (a => Set (total slot ns) (worded Mul (FromSlot (total slot ns)) (FromSlot (size slot ns a)))))
+
+-- The number an `Int` of the loop holds, into slot d.
+fn :: size word LayEnv FnSlots Int MAtom => [LStmt]
+      size word ly fs d a =  a ->
+        | Num k => [Set d (Plain (Imm k))]
+        | otherwise => [Set d (worded ShiftRightSigned (operand of ly fs a) (Imm (int tag shift)))]
+
+-- What a `Shape` asks, read where the tensor lies (R14): the size of an axis, or the count of the
+-- elements, as an `Int`; or the sizes it is given checked, the run stopped unless the tensor has as
+-- many axes and of those sizes, or has one axis that is whole rows of them (`sizes checked`).
+fn :: shape words LayEnv FnSlots Int ShapeAsk LOperand (Maybe Int) => [LStmt] Int
+      shape words ly fs n k v dst =  k ->
+        | AxisSize a => ((axis size v n a (n + 1)) :: (int tagged (n + 1) dst), n + 2)
+        | ElementCount => ([CallRt (entry number TensorCount) [v] (Some (n + 1))] :: (int tagged (n + 1) dst), n + 2)
+        | SizesAre xs => ((axes count v n (n + 1)) :: (sizes checked ly fs v n xs) :: (set to dst (Plain (Imm unit word))), n + 4)
+
+-- The sizes xs checked on tensor v, whose number of axes is in slot n + 1: as many axes, each of its
+-- size; or, when xs has more than one and those after the first are numbers, one axis read as rows
+-- of them (FR-COMP-034 point 13), as a part of the tensor is read.
+fn :: sizes checked LayEnv FnSlots LOperand Int [MAtom] => [LStmt]
+      sizes checked ly fs v n xs =  (rows product (list drop xs 1) 1) ->
+        | Some p and (list len xs) > 1 => [If (Cond IsEq (FromSlot (n + 1)) (Imm 1)) (rows held v n xs p) (axes held ly fs v n xs)]
+        | otherwise => axes held ly fs v n xs
+
+fn :: axes held LayEnv FnSlots LOperand Int [MAtom] => [LStmt]
+      axes held ly fs v n xs =  (differ unless (Cond IsEq (FromSlot (n + 1)) (Imm (list len xs)))) :: (flat ((with places xs) map (jx => size held ly fs v n jx)))
+
+-- The product of sizes that are all numbers.
+fn :: rows product [MAtom] Int => Maybe Int
+      rows product [] p =  Some p
+      rows product (x:rest) p =  (x) ->
+        | Num k => rows product rest (p * k)
+        | otherwise => Nothing
+
+-- One axis that is whole rows of p elements, and p times the first size when it is a number; slots
+-- n + 2 and n + 3 are its own.
+fn :: rows held LOperand Int [MAtom] Int => [LStmt]
+      rows held v n xs p =  (axis size v n 0 (n + 2)) :: [Set (n + 3) (worded Rem (FromSlot (n + 2)) (Imm p))] :: (rows unless (Cond IsEq (FromSlot (n + 3)) (Imm 0))) :: (first rows n xs p)
+
+fn :: first rows Int [MAtom] Int => [LStmt]
+      first rows n (x:_) p =  (x) ->
+        | Num a => rows unless (Cond IsEq (FromSlot (n + 2)) (Imm (a * p)))
+        | otherwise => []
+      first rows _ [] _ =  []
+
+-- The run stops with the message of a tensor that is not whole rows when the condition does not hold.
+fn :: rows unless LCond => [LStmt]
+      rows unless c =  [If c [] [CallRt (entry number RowsNotWhole) [] Nothing]]
+
+-- Axis j of tensor v has the size the `Int` x holds; slots n to n + 2 are its own.
+fn :: size held LayEnv FnSlots LOperand Int (Int, MAtom) => [LStmt]
+      size held ly fs v n (j, x) =  (axis size v n j (n + 1)) :: (size word ly fs (n + 2) x) :: (differ unless (Cond IsEq (FromSlot (n + 1)) (FromSlot (n + 2))))
+
+-- The number in slot s as an `Int`, into the slot of the value when one reads it.
+fn :: int tagged Int (Maybe Int) => [LStmt]
+      int tagged s (Some d) =  [Set d (worded ShiftLeft (FromSlot s) (Imm (int tag shift))), Set d (worded BitOr (FromSlot d) (Imm int tag mask))]
+      int tagged _ Nothing =  []
 
 -- ── The shape of a numeric tensor, read in place (common/repr) ──
 -- Whether numeric tensor v packs its elements, into slot s: 1 or 0, by the kind in its header.
@@ -955,106 +1003,67 @@ fn :: axis size LOperand Int Int Int => [LStmt]
 fn :: differ unless LCond => [LStmt]
       differ unless c =  [If c [] [CallRt (entry number ShapesDiffer) [] Nothing]]
 
-fn :: steps before LayEnv FnSlots Nest LoopSpace [LoopStep] => [LStmt]
-      steps before ly fs ns sp steps =  (with places steps) fold (acc ks => acc :: (step before ly fs ns sp (checked by sp steps (place index ks)) (place index ks) (place item ks))) []
+fn :: steps before LayEnv FnSlots Nest [LoopStep] => [LStmt]
+      steps before ly fs ns steps =  (with places steps) fold (acc ks => acc :: (step before ly fs ns (place index ks) (place item ks))) []
 
-fn :: step before LayEnv FnSlots Nest LoopSpace [(MAtom, LoopPlace)] Int LoopStep => [LStmt]
-      step before ly fs ns sp prior k st =  st ->
-        | StepRead s _ place => (data address (operand of ly fs s) (scratch slot ns 0) (data slot ns k)) :: (place once ly fs ns sp prior s place (count slot ns k))
+-- Before the loop, for each tensor a step reads: the address of its first element, and the count of
+-- its elements when a value gives the place it is read at. Its sizes are those of the space: stage 5
+-- proved it, or a `Shape` checked it before the loop.
+fn :: step before LayEnv FnSlots Nest Int LoopStep => [LStmt]
+      step before ly fs ns k st =  st ->
+        | StepRead s _ place => (data address (operand of ly fs s) (scratch slot ns 0) (data slot ns k)) :: (place counted (operand of ly fs s) place (count slot ns k))
         | StepOp _ _ _ => []
         | StepCut _ _ => []
 
--- The axes of each tensor are checked once in a loop: a tensor at a place checked before in the
--- loop is not checked again. The space is checked first, and the tensor it is taken of has its own
--- axes, in their order, or is alike to itself. A place at a value reads a count, no check.
-fn :: place once LayEnv FnSlots Nest LoopSpace [(MAtom, LoopPlace)] MAtom LoopPlace Int => [LStmt]
-      place once ly fs ns sp prior a place c =
-        | shape place place and list contains prior (a, place) => []
-        | otherwise => place checked ly fs ns sp (operand of ly fs a) place c
-
-fn :: shape place LoopPlace => Bool
-      shape place place =  place ->
-        | AtAxes _ => True
-        | AtElement => True
-        | AtValue _ => False
-
--- The tensors and places checked before step k: the space, then the steps before k.
-fn :: checked by LoopSpace [LoopStep] Int => [(MAtom, LoopPlace)]
-      checked by sp steps k =  [space checked sp] :: ((list take steps k) fold (acc st => acc :: (step checked st)) [])
-
--- The tensors and places checked before output j: those before every step, then the outputs before j.
-fn :: outs checked LoopSpace [LoopStep] [LoopOut] Int => [(MAtom, LoopPlace)]
-      outs checked sp steps outs j =  (checked by sp steps (list len steps)) :: ((list take outs j) fold (acc o => acc :: (out checked o)) [])
-
-fn :: space checked LoopSpace => MAtom LoopPlace
-      space checked sp =  sp ->
-        | AxesOf t k => (t, AtAxes (int range 0 k []))
-        | ElementsOf t => (t, AtElement)
-
-fn :: step checked LoopStep => [(MAtom, LoopPlace)]
-      step checked st =  st ->
-        | StepRead s _ place => [(s, place)]
-        | StepOp _ _ _ => []
-        | StepCut _ _ => []
-
-fn :: out checked LoopOut => [(MAtom, LoopPlace)]
-      out checked (LoopOut o _ _) =  o ->
-        | Into a place _ => [(a, place)]
-        | Fresh _ => []
-        | Renew _ _ => []
-        | Fold _ => []
-
--- A tensor read or written at a place has the axes the place gives it: as many as the axes of the
--- space it takes, of their sizes; at the element, those of the tensor gone over; at a value, any,
--- and its count of elements, into slot c, bounds the value.
-fn :: place checked LayEnv FnSlots Nest LoopSpace LOperand LoopPlace Int => [LStmt]
-      place checked ly fs ns sp v place c =  place ->
-        | AtAxes ps => (axes count v (scratch slot ns 1) (scratch slot ns 0)) :: (differ unless (Cond IsEq (FromSlot (scratch slot ns 0)) (Imm (list len ps)))) :: ((with places ps) fold (acc jp => acc :: (size checked ns v jp)) [])
-        | AtElement => [CallRt (entry number TensorsAlike) [operand of ly fs (space atom sp), v] (Some (scratch slot ns 0))] :: (differ unless (Cond IsEq (FromSlot (scratch slot ns 0)) (Imm 1)))
+-- The count of the elements of tensor v into slot c, which bounds a place a value gives.
+fn :: place counted LOperand LoopPlace Int => [LStmt]
+      place counted v place c =  place ->
         | AtValue _ => [CallRt (entry number TensorCount) [v] (Some c)]
-
-fn :: size checked Nest LOperand (Int, Int) => [LStmt]
-      size checked ns v (j, p) =  (axis size v (scratch slot ns 1) j (scratch slot ns 0)) :: (differ unless (Cond IsEq (FromSlot (scratch slot ns 0)) (FromSlot (size slot ns p))))
+        | AtAxes _ => []
+        | AtElement => []
 
 -- The word of each number at the kind it is read at, asked of the runtime once.
 fn :: atoms before LayEnv FnSlots Nest => [LStmt]
       atoms before ly fs ns =  (with places (ns_atoms ns)) map (m => CallRt (entry number ElementWord) [Imm (element number (second of pair (place item m))), operand of ly fs (first of pair (place item m))] (Some (atom slot ns (place index m))))
 
-fn :: outs before LayEnv FnSlots Nest LoopSpace [LoopStep] [LoopOut] => [LStmt]
-      outs before ly fs ns sp steps outs =  (with places outs) fold (acc jo => acc :: (out before ly fs ns sp (outs checked sp steps outs (place index jo)) (place index jo) (place item jo))) []
+fn :: outs before LayEnv FnSlots Nest (Maybe MAtom) [LoopOut] => [LStmt]
+      outs before ly fs ns src outs =  (with places outs) fold (acc jo => acc :: (out before ly fs ns src (place index jo) (place item jo))) []
 
--- An output made: a new tensor of the axes of the space, or of them in the order its place gives
--- them (each size set from the space); the block of a tensor read for the last
--- time, when it has one holder, else a new tensor and that one holder less; the tensor written, or
--- one made apart (`Into`, below); the start of a fold.
-fn :: out before LayEnv FnSlots Nest LoopSpace [(MAtom, LoopPlace)] Int LoopOut => [LStmt]
-      out before ly fs ns sp prior j (LoopOut o el _) =
+-- An output made: a new tensor of the axes of the space, taken of the tensor of those sizes the loop
+-- reads (`shape source`), or of them in the order its place gives them (each size set from that
+-- tensor); the block of a tensor read for the last time, when it has one holder, else a new tensor
+-- and that one holder less; the tensor written, or one made apart (`Into`, below); the start of a
+-- fold.
+fn :: out before LayEnv FnSlots Nest (Maybe MAtom) Int LoopOut => [LStmt]
+      out before ly fs ns src j (LoopOut o el _) =
         r = out slot ns j OutValue
         w = out slot ns j OutWrites
-        o ->
-          | Fresh (AtAxes ps) =>
-            t = operand of ly fs (space atom sp)
+        (o, src) ->
+          | (Fresh _, Nothing) => [Fault "a new tensor of a loop has no tensor of the sizes of its space"]
+          | (Fresh (AtAxes ps), Some sa) =>
+            t = operand of ly fs sa
             sized = (with places ps) fold (acc kp => acc :: [CallRt (entry number PartOfTensor) [t, Imm (int word (place item kp))] (Some w), CallRt (entry number TensorAxisSet) [FromSlot r, Imm (int word (place index kp)), FromSlot w] Nothing]) []
             [CallRt (entry number TensorLike) [Imm (element number el), t] (Some r)] :: sized :: (data address (FromSlot r) (scratch slot ns 0) w)
-          | Fresh _ => [CallRt (entry number TensorLike) [Imm (element number el), operand of ly fs (space atom sp)] (Some r)] :: (data address (FromSlot r) (scratch slot ns 0) w)
-          | Renew Sole x => [Set r (Plain (operand of ly fs x))] :: (data address (FromSlot r) (scratch slot ns 0) w)
-          | Renew Asked x =>
+          | (Fresh _, Some sa) => [CallRt (entry number TensorLike) [Imm (element number el), operand of ly fs sa] (Some r)] :: (data address (FromSlot r) (scratch slot ns 0) w)
+          | (Renew Sole x, _) => [Set r (Plain (operand of ly fs x))] :: (data address (FromSlot r) (scratch slot ns 0) w)
+          | (Renew Asked x, _) =>
             v = operand of ly fs x
             [Set r (Load Changing (LAddr v count offset)), If (Cond IsEq (FromSlot r) (Imm 1)) [Set r (Plain v)] [CallRt (entry number TensorLike) [Imm (element number el), v] (Some r), CallRt (entry number DecValue) [v] Nothing]] :: (data address (FromSlot r) (scratch slot ns 0) w)
-          | Into a place guards => into before ly fs ns sp prior j el a place guards
-          | Fold op => [Set r (Plain (Imm (fold start op el)))]
+          | (Into a place guards, _) => into before ly fs ns j el a place guards
+          | (Fold op, _) => [Set r (Plain (Imm (fold start op el)))]
 
--- A tensor written where its elements lie: its axes checked, its first element; made apart, and
+-- A tensor written where its elements lie: its first element, the count of its elements when a value
+-- gives the place; made apart, and
 -- copied back after the loop, when it is one of the tensors the loop reads at other places (its
 -- guards): always when it is itself one, else when the run finds it is the same block as one. The
 -- slot of the copy is set on every path (unit when no copy is made), as L wants of every slot read.
-fn :: into before LayEnv FnSlots Nest LoopSpace [(MAtom, LoopPlace)] Int MElem MAtom LoopPlace [MAtom] => [LStmt]
-      into before ly fs ns sp prior j el a place guards =
+fn :: into before LayEnv FnSlots Nest Int MElem MAtom LoopPlace [MAtom] => [LStmt]
+      into before ly fs ns j el a place guards =
         v = operand of ly fs a
         w = out slot ns j OutWrites
         f = out slot ns j OutCopied
         apart = [CallRt (entry number TensorLike) [Imm (element number el), v] (Some (out slot ns j OutApart))] :: (data address (FromSlot (out slot ns j OutApart)) (scratch slot ns 0) w)
-        mine = (place once ly fs ns sp prior a place (out slot ns j OutPlace)) :: (data address v (scratch slot ns 0) (out slot ns j OutAsked)) :: [Set w (Plain (FromSlot (out slot ns j OutAsked)))]
+        mine = (place counted v place (out slot ns j OutPlace)) :: (data address v (scratch slot ns 0) (out slot ns j OutAsked)) :: [Set w (Plain (FromSlot (out slot ns j OutAsked)))]
         | list len guards == 0 => mine
         | list contains guards a => mine :: [Set f (Plain (Imm 1))] :: apart
         | otherwise => mine :: [Set f (Plain (Imm 0)), Set (out slot ns j OutApart) (Plain (Imm unit word))] :: (guards fold (acc g => acc :: [Set (scratch slot ns 0) (Compared IsEq v (operand of ly fs g)), Set f (worded BitOr (FromSlot f) (FromSlot (scratch slot ns 0)))]) []) :: [If (Cond IsEq (FromSlot f) (Imm 1)) apart []]
@@ -1548,6 +1557,7 @@ fn :: rhs needs (Sym => CtorFact) MRhs => [PoolNeed]
         | Closure _ _ => []
         | TensorRead _ _ _ => []
         | TensorWrite _ _ _ _ => []
+        | Shape _ _ => []
         | TensorMap _ _ _ _ _ _ => []
         | Unlowered _ => []
         | TensorMade _ _ _ => []

@@ -7,13 +7,14 @@ The types of the language as the compiler holds them (03 §3): `Type`, `Dim`, `S
 | Function | Line | What it does | Notes |
 |---|---|---|---|
 | `inner types` | 26 | The types directly inside a type, in the order they are written: the `kids` of the walk of a type (03 §9). The dimensions of a tensor are no types; `sizes in` reads them. | |
-| `type as text` | 63 | A type as text, each symbol by the name the given function gives it; an argument with arguments in parentheses; `v0` a variable, `?3.1` and `?l2` the unknowns, `!` the error. | The text of the dumps and of the diagnostics of stage 5. |
-| `arg text` | 81 | A type standing as an argument: in parentheses when it has arguments of its own. | Names every constructor (03 §9). |
-| `arg texts` | 93 | The arguments as texts, in order. |  |
-| `as texts` | 97 | The types as texts, in order. |  |
-| `dim texts` | 101 | The dimensions of a tensor, each after ` * `. |  |
-| `meta text` | 108 | An unknown: `?n.k`, or `?lk` for the type of a local. |  |
-| `sig text` | 116 | A signature: the parameters side by side, a last one that takes the rest with `...`, then `=>` and the result. |  |
-| `rest texts` | 123 | The parameter that takes the rest, as one text, or none. |  |
+| `is tensor type` | 37 | Whether a type is a tensor. | Here, the home of `Type`, since the solver (`values met`) and the typed tree both read it; it was in front/check/typed.ridgun. |
+| `type as text` | 74 | A type as text, each symbol by the name the given function gives it; an argument with arguments in parentheses; `v0` a variable, `?3.1` and `?l2` the unknowns, `!` the error. | The text of the dumps and of the diagnostics of stage 5. |
+| `arg text` | 92 | A type standing as an argument: in parentheses when it has arguments of its own. | Names every constructor (03 §9). |
+| `arg texts` | 104 | The arguments as texts, in order. |  |
+| `as texts` | 108 | The types as texts, in order. |  |
+| `dim texts` | 112 | The dimensions of a tensor, each after ` * `. |  |
+| `meta text` | 119 | An unknown: `?n.k`, or `?lk` for the type of a local. |  |
+| `sig text` | 127 | A signature: the parameters side by side, a last one that takes the rest with `...`, then `=>` and the result. |  |
+| `rest texts` | 134 | The parameter that takes the rest, as one text, or none. |  |
 
 Tests: src/test/ridgun/test core.ridgun (types checks), tests/runtime/run-core.sh.

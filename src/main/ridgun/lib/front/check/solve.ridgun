@@ -18,6 +18,7 @@ import common.compose
 import common.diag
 import front.meaning.types
 import front.meaning.sigs
+import front.meaning.declare
 import front.check.unify
 import front.check.equations
 
@@ -38,6 +39,8 @@ fn :: step Known Solve Constraint => Solve
         | Widen p v w res => widened kn s c p v w res
         | OnTensor p t f => forked kn s c p t f
         | Regroup p g w res => regrouped kn s c p g w res
+        | OnLetters p chosen ops res => on letters kn s c p chosen ops res
+        | Meet p res vs why => values met s c p res vs why
 
 -- ── A node that waits on whether a type is a tensor ──
 -- One rule, once the type is known: a tensor, or no tensor, each with what the fork holds; a type
@@ -95,15 +98,25 @@ fn :: meant Solve Meta Bool => Solve
 -- its dimensions.
 fn :: letters tensor Solve Meta Letters Sym Type [Dim] => Solve
       letters tensor s p lr ts el ds =
-        | lr_value lr != [] => equate s p (lr_res lr) (TTensor ts el (dims ordered lr ds)) AsResult
+        | lr_value lr != [] => equate s p (lr_res lr) (TTensor ts el (dims ordered s lr ds)) AsResult
         | list len ds == list len (lr_result lr) or list any ds (d => d == DimRun) => equate s p (lr_res lr) (TTensor ts el ds) AsResult
         | otherwise => errors through (said at s p "the letters of the result name {list len (lr_result lr)} dimensions of a tensor of {list len ds}: a value that reads no letters takes one letter for each of its dimensions (FR-COMP-010 point 2)") (lr_res lr)
 
--- The dimensions of the result of a left side with letters: for each letter of the result, that of
--- the axis of the value at that letter; a letter the value does not give its axis by (a product,
--- whose dimensions its type does not hold) is a dimension the run knows.
-fn :: dims ordered Letters [Dim] => [Dim]
-      dims ordered lr ds =  (lr_result lr) map (k => list nth or ds (letter place (lr_value lr) k 0) DimRun)
+-- The dimensions of the result of a left side with letters: for each letter of the result, the size
+-- a read at that letter writes (FR-COMP-031 point 2), else that of the axis of the value at that
+-- letter; a letter the value does not give its axis by (a product, whose dimensions its type does
+-- not hold) and no read writes is a dimension the run knows.
+fn :: dims ordered Solve Letters [Dim] => [Dim]
+      dims ordered s lr ds =
+        stated = (lr_reads lr) fold (acc o => sizes stated s acc o) []
+        (lr_result lr) map (k => read dim (letter dim k stated) (list nth or ds (letter place (lr_value lr) k 0) DimRun))
+
+-- The size a read writes at a letter, else the one the value gives.
+fn :: read dim Dim Dim => Dim
+      read dim DimRun d =  d
+      read dim (DimSize n) _ =  DimSize n
+      read dim (DimVar j) _ =  DimVar j
+      read dim (DimMeta m) _ =  DimMeta m
 
 -- A map of the registry (FR-COMP-010 point 3). The step is the tensor of the axes kept that are not
 -- gone along, or its element when every axis is; the function takes the step; a new tensor has the
@@ -280,12 +293,13 @@ fn :: in set fits Solve Type [Type] => Bool
         | TMeta m => (common sets set (meta find (sv_sets s) m)) != []
         | other => list any set (x => one of set s x other)
 
--- The candidate chosen for place p: its result is the node's; its sets are stated; the operands are
--- related to the parameters as the fit says; one tuple given for several parameters is spread.
+-- The candidate chosen for place p: its result is the node's; its sets are stated; what waits on the
+-- choice at p is woken; the operands are related to the parameters as the fit says; one tuple given
+-- for several parameters is spread.
 fn :: chosen as Solve Meta Candidate [Meta] [Type] Type Fit => Solve
       chosen as s p c argps args res fit =
         s1 = result as (s with sv_chosen = meta put (sv_chosen s) p c, sv_picked = (sv_picked s) + 1) p res (cand_result c) fit
-        s2 = s1 with sv_woken = woken put (sv_woken s1) ((cand_sets c) map (us => set constraint p us))
+        s2 = s1 with sv_woken = woken put (sv_woken s1) (((cand_sets c) map (us => set constraint p us)) :: (key or empty (meta find (sv_waiting s1) p))), sv_waiting = meta put (sv_waiting s1) p []
         ts = listed or none (operand types c (list len args))
         s3 = spread at s2 c argps args
         relate operands s3 fit argps args ts 0
@@ -408,6 +422,7 @@ fn :: elements left Solve Meta Access Type [Type] Type => Solve
 fn :: access word Access => String
       access word AccessRead =  "reading"
       access word AccessWrite =  "writing"
+      access word AccessLettered =  "writing"
 
 fn :: tensor element Type => Type
       tensor element (TTensor _ e _) =  e
@@ -479,9 +494,13 @@ fn :: index dims Known Solve (Maybe [Dim]) Index => Maybe [Dim]
         | TMeta _ => Nothing
 
 -- Several elements: their tensor; written, their tensor or one number for all, read as an element
--- is. A value written still unknown waits.
+-- is; written by a value at letters, the element of their tensor, the sizes joined by letter. A
+-- value written still unknown waits.
 fn :: several of Known Solve Constraint Meta Access Type Type Type => Solve
       several of kn s c p AccessRead t _ res =  equate s p res t AsLettered
+      several of kn s c p AccessLettered t el res =  (find s res, t) ->
+        | (TTensor _ _ _, TTensor ts _ _) => equate s p res (TTensor ts el []) AsIndex
+        | otherwise => several of kn s c p AccessWrite t el res
       several of kn s c p AccessWrite t el res =  (find s res) ->
         | TTensor _ _ _ => equate s p res t AsIndex
         | TMeta _ => waits on s c [res] "the value written is not known" p
@@ -541,6 +560,134 @@ fn :: regrouped Known Solve Constraint Meta Type Type Type => Solve
         | TFun _ _ => s
         | TTuple _ => s
         | TVar _ => s
+
+-- An operation on elements at letters (`OnLetters`, FR-COMP-031 point 2): once its result is known, of
+-- a row of the table of scalar operations when that is asked, and its operands are known,
+-- each letter has the size the operands of a size at it write (a choice not yet made is waited on
+-- at the node's place, which the choice wakes); two that differ are said at the node, and a result
+-- that writes no sizes has the sizes of its letters when each letter has one. The
+-- letters of every operand are letters of the one with the most, else the operands are whole
+-- tensors and nothing is said of the sizes.
+fn :: on letters Known Solve Constraint Meta Bool [([Int], Type)] Type => Solve
+      on letters kn s c p chosen ops res =  (find s res) ->
+        | TMeta m => wait on s m c
+        | TError => s
+        | TTensor _ _ _ and chosen and (meta find (sv_chosen s) p) == Nothing => wait on s p c
+        | t and scalar chosen kn s p chosen => (ops fold (acc o => operand waited s acc o) Nothing) ->
+          | Some m => wait on s m c
+          | Nothing => letters sized s p ops t res
+        | otherwise => s
+
+-- The row chosen at the node is one of the table of scalar operations, when that is asked.
+fn :: scalar chosen Known Solve Meta Bool => Bool
+      scalar chosen _ _ _ False =  True
+      scalar chosen kn s p True =  (meta find (sv_chosen s) p) ->
+        | Some cand => (scalar of (kn_rows kn) (cand_sym cand)) != Nothing
+        | Nothing => False
+
+-- The first operand at letters whose type is not yet known. One whose type writes no sizes gives
+-- none to its letters.
+fn :: operand waited Solve (Maybe Meta) ([Int], Type) => Maybe Meta
+      operand waited _ (Some m) _ =  Some m
+      operand waited s Nothing (ls, t) =  (ls, find s t) ->
+        | ([], _) => Nothing
+        | (_, TMeta m) => Some m
+        | otherwise => Nothing
+
+fn :: letters sized Solve Meta [([Int], Type)] Type Type => Solve
+      letters sized s p ops found res =
+        space = ops fold (acc o => longest of acc (first of pair o)) []
+        stated = ops fold (acc o => sizes stated s acc o) []
+        clash = space fold (acc l => acc :: (letter clash l stated)) []
+        ds = space map (l => letter dim l stated)
+        | not (list every ops (o => list every (first of pair o) (l => list contains space l))) => s
+        | clash != [] => errors through (said at s p "the operands of this operation on elements give the axis of one letter two sizes, {str join (list take clash 2) " and "}: the axes read at one letter have one size (FR-COMP-031 point 2)") res
+        | list every ds (d => d != DimRun) => (found) ->
+          | TTensor ts el [] => equate s p res (TTensor ts el ds) AsSize
+          | otherwise => s
+        | otherwise => s
+
+-- Each letter with a size an operand of it writes.
+fn :: sizes stated Solve [(Int, Int)] ([Int], Type) => [(Int, Int)]
+      sizes stated s acc (ls, t) =  (find s t) ->
+        | TTensor _ _ ds and list len ds == list len ls => (zipped ls ds) fold (lacc ld => lacc :: (size stated ld)) acc
+        | otherwise => acc
+
+fn :: size stated (Int, Dim) => [(Int, Int)]
+      size stated (l, DimSize n) =  [(l, n)]
+      size stated _ =  []
+
+-- The sizes written at letter l when they are not one.
+fn :: letter clash Int [(Int, Int)] => [String]
+      letter clash l stated =  (((stated filter (ln => (first of pair ln) == l)) map (ln => second of pair ln)) fold (acc n => size once acc n) []) ->
+        | (a:b:_) => [int to str a, int to str b]
+        | otherwise => []
+
+fn :: size once [Int] Int => [Int]
+      size once acc n =
+        | list contains acc n => acc
+        | otherwise => acc :: [n]
+
+fn :: letter dim Int [(Int, Int)] => Dim
+      letter dim l stated =  ((stated filter (ln => (first of pair ln) == l)) map (ln => second of pair ln)) ->
+        | (n:_) => DimSize n
+        | [] => DimRun
+
+-- One type made of several values. While each is a tensor or not yet known, sizes are at stake: a
+-- value whose type is not known yet is held until it is, so that none is given the size of another
+-- it may not have (A187). Once each is known, or when one is of another type (no sizes to give), the
+-- type of each is joined to it at its own node, each meeting it by its sizes first, so the meet does
+-- not hang on their order. When nothing else acts, a meet still held is joined (`release held`).
+fn :: values met Solve Constraint Meta Type [(Meta, Type)] Why => Solve
+      values met s c p res vs why =  (vs filter (qt => is unknown s (second of pair qt)), list every vs (qt => sizes at stake s (second of pair qt))) ->
+        | ((qt:_), True) => held on s c [second of pair qt]
+        | otherwise => values joined s res vs why
+
+fn :: values joined Solve Type [(Meta, Type)] Why => Solve
+      values joined s res vs why =  vs fold (acc qt => equate (sizes met acc res (second of pair qt)) (first of pair qt) res (second of pair qt) why) s
+
+-- A type not known yet, and not one of a set of types (a literal's set holds no tensor).
+fn :: is unknown Solve Type => Bool
+      is unknown s t =  (find s t) ->
+        | TMeta m => (meta find (sv_sets s) m) == Nothing
+        | otherwise => False
+
+-- A type that may have sizes: a tensor, or a type not known yet.
+fn :: sizes at stake Solve Type => Bool
+      sizes at stake s t =  (is unknown s t) or (is tensor type (find s t))
+
+-- A tensor given where a type writes a size its own type does not (a size known at run, or a type
+-- that writes no sizes): the value keeps its own sizes, joined to the wanted type in all else, and is
+-- checked to have the wanted sizes at that place (`Sized`), so that every size a type writes holds
+-- when the program reads it and no use of the value before that place is given the size. A value
+-- whose type is not yet known waits for it, so that the wanted type is not taken for its own.
+fn :: sizes gained Solve [Dim] [Dim] => Bool
+      sizes gained _ [] ws =  list any ws (d => dim sized d)
+      sizes gained s hs ws =  list any (zipped hs ws) (hw => size gained s hw)
+
+-- The sizes the value is joined with: its own where the wanted size is gained, else the wanted one,
+-- so that two numbers that differ do not build.
+fn :: dims held Solve [Dim] [Dim] => [Dim]
+      dims held _ [] _ =  []
+      dims held s hs ws =  (zipped hs ws) map (hw => dim held s hw)
+
+fn :: dim held Solve (Dim, Dim) => Dim
+      dim held s (h, w) =
+        | size gained s (h, w) => h
+        | otherwise => w
+
+-- A size the wanted type writes as a number and the value's type does not know: known at run, or a
+-- variable of the function. Two numbers are joined (equal, or no build), and so is an unknown of the
+-- solver, which the join decides.
+fn :: size gained Solve (Dim, Dim) => Bool
+      size gained s (h, w) =  (resolved dim s h, resolved dim s w) ->
+        | (DimRun, DimSize _) => True
+        | (DimVar _, DimSize _) => True
+        | otherwise => False
+
+fn :: dim sized Dim => Bool
+      dim sized (DimSize _) =  True
+      dim sized _ =  False
 
 -- The bits of a lane of a group of elements of type t (`kn_lanes`).
 fn :: lane of Known Solve Type => Maybe Int
@@ -676,6 +823,7 @@ fn :: state twice Solve Meta => Solve
         | Some (Inject _ _) => s
         | Some Drop => s
         | Some Spread => s
+        | Some (Sized _) => s
         | Nothing => s with sv_converts = meta put (sv_converts s) sp (Packs 1 True)
 
 fn :: stateless agent Known Maker [Type] Type => Type
@@ -775,8 +923,10 @@ fn :: hold Known Solve Constraint Meta Type Type Place Why => Solve
           | (h, TMeta _) and (place == AtResult or (is held kn h)) => held on s c [had, want]
           | (TMeta _, TCon d ws) and list any (followed kn d ws) (w => is union kn s w) => held on s c [had, want]
           | (TCon e hs, TCon d ws) and e == d and hs != ws and (follow flags kn d) != [] => arguments held kn s p hs ws (follow flags kn d) why
+          | (TMeta _, TTensor _ _ ws) and list any ws (d => dim sized (resolved dim s d)) => held on s c [had, want]
           | (TMeta _, w) and rows wanted w => held on s c [had, want]
           | (h, w) and (flat as rows s h w) != Nothing => (flat as rows s h w) -> (x => maybe or x s)
+          | (TTensor _ _ hs, TTensor wc we ws) and (hs == [] or (list len hs) == (list len ws)) and sizes gained s hs ws => equate (s with sv_converts = meta put (sv_converts s) p (Sized want)) p had (TTensor wc we (dims held s hs ws)) why
           | (h, w) => equate s p h w why
 
 -- A tensor of one dimension where a table of rows of a written size is wanted: the rows of its
@@ -960,7 +1110,7 @@ fn :: open one Solve Constraint => Solve
       open one s c =  held too s c
 
 -- When nothing else acts, every held `Member` one of whose two types is still unknown makes them
--- one: no union is made of the values that meet there. Which are made one is decided on the types
+-- one: no union is made of the values that meet there; and every held `Meet` is joined. Which are made one is decided on the types
 -- as they stand before any is, so that the order of the members decides nothing; the others are
 -- held again.
 fn :: release held Solve => Solve
@@ -982,10 +1132,13 @@ fn :: released Solve Constraint => Bool
         | Widen _ _ _ _ => False
         | OnTensor _ _ _ => False
         | Regroup _ _ _ _ => False
+        | OnLetters _ _ _ _ => False
+        | Meet _ _ vs _ => list any vs (qt => is unknown s (second of pair qt))
 
 fn :: had one Solve (Constraint, Bool) => Solve
       had one s (c, open) =  (c, open) ->
         | (Member p had want _ why, True) => equate s p had want why
+        | (Meet _ res vs why, True) => values joined s res vs why
         | otherwise => held too s c
 
 -- The one default (ADR-0029 point 7): an unknown still in a set becomes the first type of its set
@@ -1053,6 +1206,8 @@ fn :: still waits Known Solve Constraint => Solve
         | Widen p a b res => undecided s p res [a, b]
         | OnTensor p t f => fork left kn s p t f
         | Regroup _ _ _ _ => s
+        | OnLetters _ _ _ _ => s
+        | Meet _ _ _ _ => s
         | Elements p t res => undecided s p res [t]
         | Eq _ _ _ _ => s
         | In _ _ _ => s
@@ -1151,6 +1306,7 @@ fn :: held left Solve Constraint => Solve
         | Member p had want _ why => equate s p had want why
         | Apply p f _ ts res => apply left s p f ts res
         | Eq _ _ _ _ => s
+        | Meet _ res vs why => values joined s res vs why
         | In _ _ _ => s
         | Elements _ _ _ => s
         | Choose _ _ _ _ _ _ => s
@@ -1162,3 +1318,4 @@ fn :: held left Solve Constraint => Solve
         | Widen _ _ _ _ => s
         | OnTensor _ _ _ => s
         | Regroup _ _ _ _ => s
+        | OnLetters _ _ _ _ => s

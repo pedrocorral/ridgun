@@ -1,0 +1,12 @@
+-- @tests TS-COMP-031
+-- aspect: errors
+-- case: two operands read at one letter whose types write the sizes 2 and 3 do not build: stage 5 compares sizes the types write, and no check of them runs
+-- source: FR-COMP-031 points 2 and 15; ASSUMPTIONS A187; FINDINGS E502
+-- expect-build-error: the operands of this operation on elements give the axis of one letter two sizes, 2 and 3
+
+fn :: main => ()
+      main =
+        a = Tensor[U32 * 2] with 1
+        b = Tensor[U32 * 3] with 2
+        c_i = a_i + b_i
+        echo c_(0)

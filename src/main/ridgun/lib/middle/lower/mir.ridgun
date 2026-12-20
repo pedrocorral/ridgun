@@ -34,8 +34,10 @@ import front.check.matrix
 -- the place of the first (`LoopsOf p`: stage 8), or the record a record made again at node n reads
 -- the parts it keeps from (`UpdatedAt n`: each such read is of its own place, whatever else reads
 -- that record on the path), or place p after an `Unpack` gave it a holder of its own (`Unpacked p`:
--- stage 8; its own name, as p may be a part read on another path).
-type MPlace = OfNode Int | InLocal Int | OfPart MPlace Head Int | OfJoin Int Int | OfValues Int | OfStep Int Int | OfConversion Int Int | Inlined Int MPlace | Unread | EndValue | BlockOf MPlace | LoopsOf MPlace | UpdatedAt Int | Unpacked MPlace
+-- stage 8; its own name, as p may be a part read on another path), or what the loop at place p asks
+-- of the shapes of the tensors it goes over before it (`ShapeOf p k`: the size of its axis k, or a
+-- check of a tensor's sizes after them).
+type MPlace = OfNode Int | InLocal Int | OfPart MPlace Head Int | OfJoin Int Int | OfValues Int | OfStep Int Int | OfConversion Int Int | Inlined Int MPlace | Unread | EndValue | BlockOf MPlace | LoopsOf MPlace | UpdatedAt Int | Unpacked MPlace | ShapeOf MPlace Int
 
 -- The name of a function of M: a declared function, the lambda at node n of function s (or the
 -- function value node n makes when it gives a function fewer arguments than its type has), the code
@@ -143,14 +145,15 @@ type Holders = Sole | Asked
 -- step in order (`m_(, arg) fold f init`).
 type Back = ResultBack | GivenBack | NewBack MElem Int | FoldBack MAtom
 
-type MRhs = Use MAtom | Call MCallee [MAtom] | Prim PrimOp [MAtom] | Loop MLoop | Make Sym [MAtom] | MakeTuple [MAtom] | MakeList [MAtom] | PartOf PartShape Int Change MAtom | SetPart Int MAtom MAtom | Closure MName [MAtom] | TensorRead MElem MAtom [MAxis] | TensorWrite MElem MAtom [MAxis] MAtom | TensorMap MElem (Maybe MAtom) Back MAtom MAtom [MAxis] | Unlowered String | TensorMade MElem MMake [MAtom] | AtWidth MElem MAtom | Inc MAtom | Dec MAtom | Reuse Holders MAtom Sym [MAtom] | Unpack Holders MAtom PartShape [MPlace] [Int]
+type MRhs = Use MAtom | Call MCallee [MAtom] | Prim PrimOp [MAtom] | Loop MLoop | Make Sym [MAtom] | MakeTuple [MAtom] | MakeList [MAtom] | PartOf PartShape Int Change MAtom | SetPart Int MAtom MAtom | Closure MName [MAtom] | TensorRead MElem MAtom [MAxis] | TensorWrite MElem MAtom [MAxis] MAtom | TensorMap MElem (Maybe MAtom) Back MAtom MAtom [MAxis] | Unlowered String | TensorMade MElem MMake [MAtom] | AtWidth MElem MAtom | Inc MAtom | Dec MAtom | Reuse Holders MAtom Sym [MAtom] | Unpack Holders MAtom PartShape [MPlace] [Int] | Shape ShapeAsk MAtom
+
+-- What is asked of the shape of a numeric tensor, read where it lies (14 §4, R14): the size of its
+-- axis k, the count of its elements (each an `Int`), or that it has as many axes as the sizes given
+-- and of those sizes, the run stopping with the message of tensors of other axes when it has not
+-- (unit). Stage 5 knows a size the type writes; a shape is asked only of what it does not know.
+type ShapeAsk = AxisSize Int | ElementCount | SizesAre [MAtom]
 
 -- ── Loops over elements (06, loops; FR-COMP-031) ──
--- What a loop goes over: the axes of a tensor, the first n of it (the index of each runs over its
--- size, and a result has those axes), or every element of a tensor in one run (a result has the
--- axes of that tensor).
-type LoopSpace = AxesOf MAtom Int | ElementsOf MAtom
-
 -- Where a step reads a tensor, or an output writes one: at the indices of some axes of the space,
 -- one for each axis of the tensor in its order (the first or the last axes of the space,
 -- FR-COMP-031 point 2); at the element the loop is at, the tensor having the axes of the space; at
@@ -177,10 +180,13 @@ type MOut = Fresh LoopPlace | Renew Holders MAtom | Into MAtom LoopPlace [MAtom]
 -- An output: what it is, the kind of its elements, the value it takes at each element.
 type LoopOut = LoopOut MOut MElem LoopArg
 
--- A loop (16 R10): its space, the order its axes are gone over in from the outermost (stage 8 puts
--- innermost the one most reads step by one along), its steps, its outputs. Its value is that of its
--- one output (a tensor, unit for a write, the number of a fold), or the tuple of them.
-type MLoop = loop_space: LoopSpace, loop_order: [Int], loop_steps: [LoopStep], loop_outs: [LoopOut]
+-- A loop (16 R10): its space, the size of each of its axes, an `Int` (06: a number where stage 5
+-- knows it, else the place a `Shape` read it into, once, before the loop); the order its axes are
+-- gone over in from the outermost (stage 8 puts innermost the one most reads step by one along); its
+-- steps; its outputs. Its value is that of its one output (a tensor, unit for a write, the number of
+-- a fold), or the tuple of them. Every tensor read or written at the axes of the space, or at the
+-- element, has the sizes of the space: stage 5 proved it, or a `Shape` checked it before the loop.
+type MLoop = loop_space: [MAtom], loop_order: [Int], loop_steps: [LoopStep], loop_outs: [LoopOut]
 
 -- What a `Switch` compares: the constructor of a value, a whole number, a truth value, a text,
 -- whether a list is empty, the rank of a tensor (with the levels of lists its element type has: a
@@ -223,6 +229,7 @@ fn :: mplace key MPlace => Int
         | LoopsOf q => hashed [12, mplace key q]
         | UpdatedAt n => hashed [13, n]
         | Unpacked q => hashed [14, mplace key q]
+        | ShapeOf q k => hashed [15, mplace key q, k]
         | Unread => 9
         | EndValue => 10
 
@@ -354,12 +361,7 @@ fn :: callee atoms MCallee => [MAtom]
 
 -- A loop with each atom given to `f`.
 fn :: loop mapped MLoop (MAtom => MAtom) => MLoop
-      loop mapped lp f =  MLoop (space mapped (loop_space lp) f) (loop_order lp) ((loop_steps lp) map (st => step mapped st f)) ((loop_outs lp) map (o => out mapped o f))
-
-fn :: space mapped LoopSpace (MAtom => MAtom) => LoopSpace
-      space mapped sp f =  sp ->
-        | AxesOf t n => AxesOf (f t) n
-        | ElementsOf t => ElementsOf (f t)
+      loop mapped lp f =  MLoop ((loop_space lp) map (a => f a)) (loop_order lp) ((loop_steps lp) map (st => step mapped st f)) ((loop_outs lp) map (o => out mapped o f))
 
 fn :: step mapped LoopStep (MAtom => MAtom) => LoopStep
       step mapped st f =  st ->
@@ -388,15 +390,24 @@ fn :: mout mapped MOut (MAtom => MAtom) => MOut
         | Into t at alias => Into (f t) (loop place mapped at f) (alias map (a => f a))
         | Fold r => Fold r
 
--- The atoms a loop reads: the tensor of its space, the tensors its steps read, the numbers they
+-- The atoms a loop reads: the sizes of its space, the tensors its steps read, the numbers they
 -- read, the tensors its outputs write or renew, those a guard compares.
 fn :: loop atoms MLoop => [MAtom]
-      loop atoms lp =  [space atom (loop_space lp)] :: ((loop_steps lp) fold (acc st => acc :: (step atoms st)) []) :: ((loop_outs lp) fold (acc o => acc :: (out atoms o)) [])
+      loop atoms lp =  (loop_space lp) :: ((loop_steps lp) fold (acc st => acc :: (step atoms st)) []) :: ((loop_outs lp) fold (acc o => acc :: (out atoms o)) [])
 
-fn :: space atom LoopSpace => MAtom
-      space atom sp =  sp ->
-        | AxesOf t _ => t
-        | ElementsOf t => t
+-- The tensor a new tensor of a loop takes its axes from: the first read at the element, or at every
+-- axis of the space in its order, which has the sizes of the space.
+fn :: shape source MLoop => Maybe MAtom
+      shape source lp =  (loop_steps lp) fold (acc st => source kept (list len (loop_space lp)) acc st) Nothing
+
+fn :: source kept Int (Maybe MAtom) LoopStep => Maybe MAtom
+      source kept _ (Some a) _ =  Some a
+      source kept n Nothing st =  st ->
+        | StepRead t _ AtElement => Some t
+        | StepRead t _ (AtAxes ps) and ps == int range 0 n [] => Some t
+        | StepRead _ _ _ => Nothing
+        | StepOp _ _ _ => Nothing
+        | StepCut _ _ => Nothing
 
 fn :: step atoms LoopStep => [MAtom]
       step atoms st =  st ->
@@ -448,6 +459,7 @@ fn :: rhs mapped MRhs (MAtom => MAtom) => MRhs
         | Dec a => Dec (f a)
         | Reuse h a s xs => Reuse h (f a) s (xs map (x => f x))
         | Unpack h a sh ps ks => Unpack h (f a) sh (ps fold (acc q => acc :: (place mapped f q)) []) ks
+        | Shape k t => Shape (ask mapped k f) (f t)
 
 fn :: axis mapped MAxis (MAtom => MAtom) => MAxis
       axis mapped (AtIndex a) f =  AtIndex (f a)
@@ -612,6 +624,7 @@ fn :: mplace text MPlace => String
       mplace text (LoopsOf q) =  "loops({mplace text q})"
       mplace text (UpdatedAt n) =  "u{n}"
       mplace text (Unpacked q) =  "given({mplace text q})"
+      mplace text (ShapeOf q k) =  "shape{k}({mplace text q})"
       mplace text Unread =  "_"
       mplace text EndValue =  "end"
 
@@ -685,14 +698,29 @@ fn :: rhs text (Sym => String) MRhs => String
         | Dec a => "dec {atom text a}"
         | Reuse h a s xs => "reuse {holders text h} {atom text a} {name s} [{atoms text xs}]"
         | Unpack h a sh ps ks => "unpack{shape text sh} {holders text h} {atom text a} [{str join (ps map (q => mplace text q)) " "}] parts [{str join (ks map (k => int to str k)) " "}]"
+        | Shape k t => "shape {ask text k} {atom text t}"
+
+-- What is asked of a shape, each atom given to `f`.
+fn :: ask mapped ShapeAsk (MAtom => MAtom) => ShapeAsk
+      ask mapped k f =  k ->
+        | AxisSize a => AxisSize a
+        | ElementCount => ElementCount
+        | SizesAre xs => SizesAre (xs map (x => f x))
+
+fn :: ask atoms ShapeAsk => [MAtom]
+      ask atoms k =  k ->
+        | AxisSize _ => []
+        | ElementCount => []
+        | SizesAre xs => xs
+
+fn :: ask text ShapeAsk => String
+      ask text k =  k ->
+        | AxisSize a => "size {a}"
+        | ElementCount => "count"
+        | SizesAre xs => "sizes [{atoms text xs}]"
 
 fn :: loop text MLoop => String
-      loop text lp =  "loop {space text (loop_space lp)} order [{str join ((loop_order lp) map (k => int to str k)) " "}] [{str join ((with places (loop_steps lp)) map (js => loop step text js)) "; "}] => [{str join ((loop_outs lp) map (o => loop out text o)) "; "}]"
-
-fn :: space text LoopSpace => String
-      space text sp =  sp ->
-        | AxesOf t n => "axes {n} of {atom text t}"
-        | ElementsOf t => "elements of {atom text t}"
+      loop text lp =  "loop sizes [{atoms text (loop_space lp)}] order [{str join ((loop_order lp) map (k => int to str k)) " "}] [{str join ((with places (loop_steps lp)) map (js => loop step text js)) "; "}] => [{str join ((loop_outs lp) map (o => loop out text o)) "; "}]"
 
 fn :: loop step text (Int, LoopStep) => String
       loop step text (j, st) =  st ->
@@ -923,6 +951,7 @@ fn :: rhs atoms MRhs => [MAtom]
         | Dec a => [a]
         | Reuse _ a _ xs => [a] :: xs
         | Unpack _ a _ ps _ => [a] :: (ps map (q => Var q))
+        | Shape k t => [t] :: (ask atoms k)
 
 fn :: axes atoms [MAxis] => [MAtom]
       axes atoms axes =  axes fold (acc x => acc :: (axis atoms x)) []
@@ -957,22 +986,28 @@ fn :: part fault MRhs => [String]
         | Dec _ => []
         | Reuse _ _ _ _ => []
         | Unpack _ _ _ _ _ => []
+        | Shape _ _ => []
 
 -- A loop that reads what it cannot: a step that reads a step not before it, an output of a step
 -- the loop has not, an axis the space has not; a loop with no output.
 fn :: loop faults MLoop => [String]
       loop faults lp =
-        rank = space rank (loop_space lp)
+        rank = list len (loop_space lp)
         steps = (with places (loop_steps lp)) fold (acc js => acc :: (step faults (place index js) rank (place item js))) []
         outs = (loop_outs lp) fold (acc o => acc :: (out faults (list len (loop_steps lp)) rank o)) []
+        sourced = (list any (loop_outs lp) (o => out fresh o), shape source lp) ->
+          | (True, Nothing) => ["a loop makes a new tensor and reads no tensor of the sizes of its space"]
+          | otherwise => []
         | list len (loop_outs lp) == 0 => ["a loop has no output"] :: steps
-        | otherwise => steps :: outs
+        | rank == 0 => ["a loop has no axis"] :: steps :: outs
+        | otherwise => steps :: outs :: sourced
 
--- The number of axes of a space: one run for every element.
-fn :: space rank LoopSpace => Int
-      space rank sp =  sp ->
-        | AxesOf _ n => n
-        | ElementsOf _ => 1
+fn :: out fresh LoopOut => Bool
+      out fresh (LoopOut o _ _) =  o ->
+        | Fresh _ => True
+        | Renew _ _ => False
+        | Into _ _ _ => False
+        | Fold _ => False
 
 fn :: step faults Int Int LoopStep => [String]
       step faults j rank st =  st ->
@@ -1034,6 +1069,7 @@ fn :: last fault MPlace MRhs MBody => [String]
         | Dec _ => []
         | Reuse _ _ _ _ => []
         | Unpack _ _ _ _ _ => []
+        | Shape _ _ => []
 
 -- Places bound together (the parameters of a function or of a join): each is defined once, against
 -- the path before them and against the others.

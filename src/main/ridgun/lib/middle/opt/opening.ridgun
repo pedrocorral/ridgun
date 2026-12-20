@@ -146,6 +146,7 @@ fn :: copy place Copy MPlace => MPlace
         | LoopsOf _ => Inlined (cp_site c) q
         | UpdatedAt _ => Inlined (cp_site c) q
         | Unpacked _ => Inlined (cp_site c) q
+        | ShapeOf _ _ => Inlined (cp_site c) q
 
 fn :: copy param Copy (MPlace, MType) => MPlace MType
       copy param c (q, t) =  (copy place c q, t)

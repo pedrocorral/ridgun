@@ -31,37 +31,91 @@ import middle.opt.callgraph
 -- it reads none: the loop still stops on tensors of other axes); one output is the value, several a
 -- tuple whose parts take the places of the outputs.
 fn :: joined program MProgram => MProgram
-      joined program p =  ((fns of p) map (f => f with mfn_body = joined body (mfn_body f))) fold (q f => with fn q f) (MProgram MapEmpty 0 MapEmpty (mp_roots p))
+      joined program p =  ((fns of p) map (f => f with mfn_body = joined body (sizes carried MapEmpty (mfn_body f)))) fold (q f => with fn q f) (MProgram MapEmpty 0 MapEmpty (mp_roots p))
+
+-- The size of an axis of a tensor a loop made is the size of that axis of its space: a `Shape` that
+-- reads it is that atom, and a check that it has the sizes of the space is gone, so two loops over
+-- one space the build does not know have one space (06: joining is equality of atoms).
+fn :: sizes carried (KeyMap Int [(MPlace, [MAtom])]) MBody => MBody
+      sizes carried spaces b =  b ->
+        | Let q t (Loop lp) rest and made of space lp => Let q t (Loop lp) (sizes carried (put at place spaces q (loop_space lp)) rest)
+        | Let q t (Shape k (Var g)) rest => (found at place spaces g, k) ->
+          | (Some zs, AxisSize j) and j < list len zs => sizes carried spaces (atoms mapped rest (a => size given q (list nth or zs j NoValue) a))
+          | (Some zs, SizesAre xs) and xs == zs => sizes carried spaces rest
+          | otherwise => Let q t (Shape k (Var g)) (sizes carried spaces rest)
+        | otherwise => m map kids b (x => sizes carried spaces x)
+
+-- A loop whose value is one new tensor of the axes of its space.
+fn :: made of space MLoop => Bool
+      made of space lp =  (loop_outs lp) ->
+        | ((LoopOut (Fresh AtElement) _ _):[]) => True
+        | otherwise => False
+
+fn :: size given MPlace MAtom MAtom => MAtom
+      size given q z a =
+        | a == Var q => z
+        | otherwise => a
 
 fn :: joined body MBody => MBody
       joined body b =  b ->
-        | Let q t (Loop lp) rest => run joined (run gathered [(q, t, lp)] rest)
+        | Let q t (Loop lp) rest => run joined (run gathered [(q, t, lp)] [] rest)
         | otherwise => m map kids b (x => joined body x)
 
-fn :: run gathered [(MPlace, MType, MLoop)] MBody => [(MPlace, MType, MLoop)] MBody
-      run gathered run b =  b ->
-        | Let q t (Loop lp) rest and joins run run lp => run gathered (run :: [(q, t, lp)]) rest
-        | otherwise => (run, b)
+-- The loops of a run, and the shapes asked between them: a `Shape` of a tensor the run does not
+-- make, before a loop that joins the run, is asked before the run (a shape does not change while
+-- loops run, and a check that stops the run stops it before the loops instead of after them).
+fn :: run gathered [(MPlace, MType, MLoop)] [(MPlace, MType, MRhs)] MBody => [(MPlace, MType, MLoop)] [(MPlace, MType, MRhs)] MBody
+      run gathered run asks b =  (shapes ahead run b []) ->
+        | (more, Let q t (Loop lp) rest) and joins run run lp => run gathered (run :: [(q, t, lp)]) (asks :: more) rest
+        | otherwise => (run, asks, b)
 
-fn :: run joined ([(MPlace, MType, MLoop)], MBody) => MBody
-      run joined (run, rest) =
+-- The shapes asked at the head of b of tensors the run does not make, and what follows them.
+fn :: shapes ahead [(MPlace, MType, MLoop)] MBody [(MPlace, MType, MRhs)] => [(MPlace, MType, MRhs)] MBody
+      shapes ahead run b got =  b ->
+        | Let q t (Shape k a) rest and not (list any run (qtl => a == Var (first of run qtl))) => shapes ahead run rest (got :: [(q, t, Shape k a)])
+        | otherwise => (got, b)
+
+fn :: first of run (MPlace, MType, MLoop) => MPlace
+      first of run (q, _, _) =  q
+
+fn :: run joined ([(MPlace, MType, MLoop)], [(MPlace, MType, MRhs)], MBody) => MBody
+      run joined (run, asks, rest) =
         after = joined body rest
-        (run) ->
+        joined = (run) ->
           | ((q, t, lp):[]) => Let q t (Loop lp) after
           | ((q, _, lp):_) => run made q lp run after
           | [] => after
+        (list reverse asks) fold (inner qtr => shape let qtr inner) joined
 
--- Whether a loop can join the run before it.
+fn :: shape let (MPlace, MType, MRhs) MBody => MBody
+      shape let (q, t, r) inner =  Let q t r inner
+
+-- Whether a loop can join the run before it: of the same space; it reads at the element only what
+-- the run writes at the element, and nothing the run writes elsewhere or folds (a fold is a value
+-- only when its loop ends); what it writes the run touches only at the element.
 fn :: joins run [(MPlace, MType, MLoop)] MLoop => Bool
       joins run run lp =  (run) ->
         | ((_, _, first):_) =>
           n = space axes (loop_space first)
           loops = run map (qtl => third of run qtl)
           here = run fold (acc qtl => acc :: (written here qtl)) []
-          away = (loops fold (acc l => acc :: (written away n l)) []) :: (run fold (acc qtl => acc :: (fresh away qtl)) [])
+          away = (loops fold (acc l => acc :: (written away n l)) []) :: (run fold (acc qtl => acc :: (fresh away qtl)) []) :: (run fold (acc qtl => acc :: (totals at qtl)) [])
           mine = (loop_outs lp) fold (acc o => acc :: (into here n o)) []
-          same space (here fold (acc g => places add acc g) places none) (loop_space first) (loop_space lp) and list every here (g => touches fit n lp g) and list every away (g => untouched lp g) and list every mine (g => list every loops (l => touches fit n l g)) and list every (written away n lp) (g => list every loops (l => untouched l g))
+          (loop_space first) == (loop_space lp) and list every here (g => touches fit n lp g) and list every away (g => untouched lp g) and list every mine (g => list every loops (l => touches fit n l g)) and list every (written away n lp) (g => list every loops (l => untouched l g))
         | [] => False
+
+-- The place of a loop that folds: its value, or the tuple of its values, is there only when it ends.
+fn :: totals at (MPlace, MType, MLoop) => [MPlace]
+      totals at (q, _, lp) =
+        | list any (loop_outs lp) (o => out folds o) => [q]
+        | otherwise => []
+
+fn :: out folds LoopOut => Bool
+      out folds (LoopOut o _ _) =  o ->
+        | Fold _ => True
+        | Fresh _ => False
+        | Renew _ _ => False
+        | Into _ _ _ => False
 
 fn :: third of run (MPlace, MType, MLoop) => MLoop
       third of run (_, _, lp) =  lp
@@ -170,13 +224,6 @@ fn :: into takes MPlace MOut => Bool
         | Renew _ _ => False
         | Fresh _ => False
         | Fold _ => False
-
--- The space of the run, or that of a tensor the run writes at every element, which has its axes.
-fn :: same space Places LoopSpace LoopSpace => Bool
-      same space made s t =  (s, t) ->
-        | (AxesOf _ n, AxesOf (Var g) k) and places has made g => n == k
-        | (ElementsOf _, ElementsOf (Var g)) and places has made g => True
-        | otherwise => s == t
 
 -- The steps of the loop joined so far, the value each place the run made has at an element, and the
 -- outputs, each with its place and type.
@@ -418,10 +465,8 @@ fn :: guarded body MBody => MBody
 fn :: loop guarded MLoop => MLoop
       loop guarded lp =  lp with loop_outs = (loop_outs lp) map (o => out guarded (space axes (loop_space lp)) (loop_steps lp) o)
 
-fn :: space axes LoopSpace => Int
-      space axes sp =  sp ->
-        | AxesOf _ n => n
-        | ElementsOf _ => 1
+fn :: space axes [MAtom] => Int
+      space axes sp =  list len sp
 
 fn :: out guarded Int [LoopStep] LoopOut => LoopOut
       out guarded n steps (LoopOut o el x) =  o ->
@@ -463,13 +508,13 @@ fn :: atom kept [MAtom] MAtom => [MAtom]
 -- The axes in the order the loop goes over them: the one most reads and writes step by one along is
 -- the innermost, the others in their order; a tie keeps the last.
 fn :: loop ordered MLoop => MLoop
-      loop ordered lp =  (loop_space lp) ->
-        | AxesOf _ n and n > 1 and not (keeps order lp) =>
+      loop ordered lp =
+        n = list len (loop_space lp)
+        | n > 1 and not (keeps order lp) =>
           along = ((loop_steps lp) fold (acc st => acc :: (step along n st)) []) :: ((loop_outs lp) fold (acc o => acc :: (out along n o)) [])
           inner = (int range 0 n []) fold (best k => most along along best k) (n - 1)
           lp with loop_order = ((int range 0 n []) filter (k => k != inner)) :: [inner]
-        | AxesOf _ _ => lp
-        | ElementsOf _ => lp
+        | otherwise => lp
 
 fn :: most along [Int] Int Int => Int
       most along along best k =
@@ -527,22 +572,23 @@ fn :: mapped program MProgram => MProgram
 fn :: mapped body MProgram (KeyMap Int [(MPlace, MName)]) MBody => MBody
       mapped body p cl b =  b ->
         | Let q t (Closure nm []) rest => Let q t (Closure nm []) (mapped body p (put at place cl q nm) rest)
-        | Let q t (TensorMap el par wb g c axes) rest => Let q t (map loop p cl el par wb g c axes) (mapped body p cl rest)
+        | Let q t (TensorMap el par wb g c axes) rest => (mapped loop p cl el par wb g c axes q) ->
+          | Some lp => sizes read q c (list len axes) (Let q t (Loop lp) (mapped body p cl rest))
+          | Nothing => Let q t (TensorMap el par wb g c axes) (mapped body p cl rest)
         | otherwise => m map kids b (x => mapped body p cl x)
 
-fn :: map loop MProgram (KeyMap Int [(MPlace, MName)]) MElem (Maybe MAtom) Back MAtom MAtom [MAxis] => MRhs
-      map loop p cl el par wb g c axes =  (mapped loop p cl el par wb g c axes) ->
-        | Some lp => Loop lp
-        | Nothing => TensorMap el par wb g c axes
+-- The sizes of the axes of tensor c read before the loop at place q, which goes over them.
+fn :: sizes read MPlace MAtom Int MBody => MBody
+      sizes read q c n b =  (list reverse (int range 0 n [])) fold (inner k => Let (ShapeOf q k) WordInt (Shape (AxisSize k) c) inner) b
 
-fn :: mapped loop MProgram (KeyMap Int [(MPlace, MName)]) MElem (Maybe MAtom) Back MAtom MAtom [MAxis] => Maybe MLoop
-      mapped loop p cl el par wb g c axes =
+fn :: mapped loop MProgram (KeyMap Int [(MPlace, MName)]) MElem (Maybe MAtom) Back MAtom MAtom [MAxis] MPlace => Maybe MLoop
+      mapped loop p cl el par wb g c axes q =
         n = list len axes
         | list len (maybe atoms par) > 0 or n == 0 or not (held in words el) or not (list every axes (x => goes whole x)) => Nothing
         | otherwise => (new words wb) ->
           | Some oel => (seen closure p cl g) ->
             | Some f => (scalar body f [StepRead c el (AtAxes (int range 0 n []))]) ->
-              | Some (steps, a) => Some (MLoop (AxesOf c n) (int range 0 n []) steps [LoopOut (Fresh AtElement) oel a])
+              | Some (steps, a) => Some (MLoop ((int range 0 n []) map (k => Var (ShapeOf q k))) (int range 0 n []) steps [LoopOut (Fresh AtElement) oel a])
               | Nothing => Nothing
             | Nothing => Nothing
           | Nothing => Nothing

@@ -80,6 +80,7 @@ fn :: tensor fault Kinds TFn (KeyMap Int Bool) String (Local => String) TExpr =>
         | TEScope _ _ _ => []
         | TEWidth _ => []
         | TEInject _ _ => []
+        | TESized _ => []
         | TESpread _ => []
         | TEPack _ _ _ => []
         | TEDrop _ => []
@@ -120,6 +121,7 @@ fn :: par write faults Kinds TFn String (Local => String) [Int] TExpr => [Diag]
         | TEEach _ _ => []
         | TEIndexed _ _ => []
         | TEInject _ _ => []
+        | TESized _ => []
         | TESpread _ => []
         | TEPack _ _ _ => []
         | TEDrop _ => []
@@ -154,6 +156,7 @@ fn :: par element fault Kinds TFn String (Local => String) Span TExpr => [Diag]
           | TEScope _ _ _ => []
           | TEWidth _ => []
           | TEInject _ _ => []
+          | TESized _ => []
           | TESpread _ => []
           | TEPack _ _ _ => []
           | TEDrop _ => []
@@ -298,6 +301,7 @@ fn :: map collection Rows TExpr => Maybe TExpr
         | TEScope _ _ _ => Nothing
         | TEWidth _ => Nothing
         | TEInject _ _ => Nothing
+        | TESized _ => Nothing
         | TESpread _ => Nothing
         | TEPack _ _ _ => Nothing
         | TEDrop _ => Nothing

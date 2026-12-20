@@ -105,6 +105,7 @@ fn :: clauses kept TExpr (TArm => Bool) => TExpr
         | TEEach _ _ => body
         | TEIndexed _ _ => body
         | TEInject _ _ => body
+        | TESized _ => body
         | TESpread _ => body
         | TEPack _ _ _ => body
         | TEDrop _ => body
@@ -137,6 +138,7 @@ fn :: as lambda TFn TExpr => [CodeUnit]
         | TEScope _ _ _ => []
         | TEWidth _ => []
         | TEInject _ _ => []
+        | TESized _ => []
         | TESpread _ => []
         | TEPack _ _ _ => []
         | TEDrop _ => []
@@ -178,6 +180,7 @@ fn :: local held WordsHeld TFn MPlace => MType
       local held _ _ (LoopsOf _) =  Counted
       local held _ _ (UpdatedAt _) =  Counted
       local held ws f (Unpacked q) =  local held ws f q
+      local held _ _ (ShapeOf _ _) =  WordInt
 
 fn :: line unit TFn TExpr => CodeUnit
       line unit f v =  CodeUnit (LambdaIn (tfn_sym f) (tx_id v)) (tx_id v) (taken from around v) [] v (tx_ty v)
@@ -297,6 +300,7 @@ fn :: read local TExpr => [Int]
         | TEScope _ _ _ => []
         | TEWidth _ => []
         | TEInject _ _ => []
+        | TESized _ => []
         | TESpread _ => []
         | TEPack _ _ _ => []
         | TEDrop _ => []
@@ -336,6 +340,7 @@ fn :: mut bound TExpr => [Int]
         | TEEach _ _ => []
         | TEIndexed _ _ => []
         | TEInject _ _ => []
+        | TESized _ => []
         | TESpread _ => []
         | TEPack _ _ _ => []
         | TEDrop _ => []
@@ -368,6 +373,7 @@ fn :: held param (KeyMap Int MAtom) MPlace => KeyMap Int MAtom
       held param acc (LoopsOf _) =  acc
       held param acc (UpdatedAt _) =  acc
       held param acc (Unpacked _) =  acc
+      held param acc (ShapeOf _ _) =  acc
 
 -- A pattern that is a name, or takes anything: the parameter of a lambda it stands for is the local
 -- it names already, so nothing is taken apart.
@@ -657,6 +663,7 @@ fn :: fills copies LEnv TExpr => Bool
         | TEScope _ _ _ => False
         | TEWidth _ => False
         | TEInject _ _ => False
+        | TESized _ => False
         | TESpread _ => False
         | TEPack _ _ _ => False
         | TEDrop _ => False
@@ -692,6 +699,7 @@ fn :: zeros held LEnv TExpr => Maybe Type
         | TEScope _ _ _ => Nothing
         | TEWidth _ => Nothing
         | TEInject _ _ => Nothing
+        | TESized _ => Nothing
         | TESpread _ => Nothing
         | TEPack _ _ _ => Nothing
         | TEDrop _ => Nothing
@@ -865,11 +873,25 @@ fn :: deliver Goes MRhs TExpr LEnv => MBody
 fn :: delivered Goes TExpr [MAtom] LEnv => MBody
       delivered k e xs env =  (tx_is e, xs) ->
         | (TEApply f _, (g:args)) => applied in parts k e (tx_ty f) g args 1 env
-        | (TECall _ _ _, _) and map on threads env e => Let (OfStep (tx_id e) 1) Counted (library made env parallel list map (f => Closure (OfSym f) [])) (deliver k (rhs of env e xs) e env)
+        | (TECall _ _ _, _) and map on threads env e => Let (OfStep (tx_id e) 1) Counted (library made env parallel list map (f => Closure (OfSym f) [])) (made delivered k (rhs of env e xs) e env)
         | (TECall s _ (a:_), (x:rest)) => (row writing env s) ->
           | Some (r, w) => into first k e r w (tx_ty a) x rest env
-          | Nothing => deliver k (rhs of env e xs) e env
-        | otherwise => deliver k (rhs of env e xs) e env
+          | Nothing => made delivered k (rhs of env e xs) e env
+        | otherwise => made delivered k (rhs of env e xs) e env
+
+-- What a node makes: what is asked of the shapes of its tensors before it, each a place, its type
+-- and its right side (the sizes of a loop the build does not know, and the checks of tensors whose
+-- sizes it does not know), then its own right side.
+type NodeMade = nm_before: [(MPlace, MType, MRhs)], nm_rhs: MRhs
+
+fn :: bare MRhs => NodeMade
+      bare r =  NodeMade [] r
+
+fn :: made delivered Goes NodeMade TExpr LEnv => MBody
+      made delivered k nm e env =  (list reverse (nm_before nm)) fold (inner qtr => asked before qtr inner) (deliver k (nm_rhs nm) e env)
+
+fn :: asked before (MPlace, MType, MRhs) MBody => MBody
+      asked before (q, t, r) inner =  Let q t r inner
 
 -- An instruction of a processor (`IntoFirst`, ASSUMPTIONS A184): the tensor it writes is made at
 -- step 1 of the node from its first operand, by a loop that copies its elements into a new tensor;
@@ -881,8 +903,27 @@ fn :: into first Goes TExpr Int Written Type MAtom [MAtom] LEnv => MBody
       into first k e r w t x rest env =
         el = element of type env t
         dest = OfStep (tx_id e) 1
-        renewal = Loop (MLoop (ElementsOf x) [] [StepRead x el AtElement] [LoopOut (Fresh AtElement) el (ArgStep 0)])
-        Let dest (held as (le_words env) t) renewal (Let (OfStep (tx_id e) 2) WordUnit (row rhs r w ([Var dest] :: rest)) (deliver k (Use (Var dest)) e env))
+        (count asked dest t x) ->
+          | (asks, n) =>
+            renewal = Loop (MLoop [n] [] [StepRead x el AtElement] [LoopOut (Fresh AtElement) el (ArgStep 0)])
+            (list reverse asks) fold (inner qtr => asked before qtr inner) (Let dest (held as (le_words env) t) renewal (Let (OfStep (tx_id e) 2) WordUnit (row rhs r w ([Var dest] :: rest)) (deliver k (Use (Var dest)) e env)))
+
+-- The count of the elements of tensor x of type t, for the loop at place q that goes over them: the
+-- product of its sizes when its type writes them all, else read once before the loop.
+fn :: count asked MPlace Type MAtom => [(MPlace, MType, MRhs)] MAtom
+      count asked q t x =  (written sizes t) ->
+        | Some ns => ([], Num (ns fold (acc z => acc * z) 1))
+        | Nothing => ([(ShapeOf q 0, WordInt, Shape ElementCount x)], Var (ShapeOf q 0))
+
+-- The sizes a tensor type writes, when it writes them all.
+fn :: written sizes Type => Maybe [Int]
+      written sizes t =  t ->
+        | TTensor _ _ ds and ds != [] => ds fold (acc d => dim written acc d) (Some [])
+        | otherwise => Nothing
+
+fn :: dim written (Maybe [Int]) Dim => Maybe [Int]
+      dim written (Some ns) (DimSize n) =  Some (ns :: [n])
+      dim written _ _ =  Nothing
 
 -- The row of the registry a call names and its written form, when the row is an instruction that
 -- writes into its first operand.
@@ -948,6 +989,7 @@ fn :: partial unit WordsHeld TFn TExpr => [MFn]
         | TEScope _ _ _ => []
         | TEWidth _ => []
         | TEInject _ _ => []
+        | TESized _ => []
         | TESpread _ => []
         | TEPack _ _ _ => []
         | TEDrop _ => []
@@ -994,6 +1036,7 @@ fn :: pack unit Rows Signed Catalog (KeyMap Int (Sym, [Sym])) WordsHeld (KeyMap 
         | TEScope _ _ _ => []
         | TEWidth _ => []
         | TEInject _ _ => []
+        | TESized _ => []
         | TESpread _ => []
         | TEDrop _ => []
         | TEEach _ _ => []
@@ -1053,6 +1096,7 @@ fn :: reference unit Rows Signed Catalog (KeyMap Int (Sym, [Sym])) WordsHeld (Ke
           | TEScope _ _ _ => []
           | TEWidth _ => []
           | TEInject _ _ => []
+          | TESized _ => []
           | TESpread _ => []
           | TEPack _ _ _ => []
           | TEDrop _ => []
@@ -1107,6 +1151,7 @@ fn :: node place TExpr => MPlace
 fn :: conversion depth TExpr => Int
       conversion depth e =  (tx_is e) ->
         | TEInject _ x => 1 + (conversion depth x)
+        | TESized x => 1 + (conversion depth x)
         | TESpread x => 1 + (conversion depth x)
         | TEPack _ _ x => 1 + (conversion depth x)
         | TEDrop x => 1 + (conversion depth x)
@@ -1164,6 +1209,7 @@ fn :: node class LEnv TExpr => NodeForm
         | TEDiscard x => NodeSeq x (TExpr (tx_at e) (tx_id e) (tx_ty e) (TETuple []))
         | TEDrop x => NodeSeq x (TExpr (tx_at e) (tx_id e) (tx_ty e) (TETuple []))
         | TEInject _ x => NodeValue [x]
+        | TESized x => NodeValue [x]
         | TESpread x => NodeValue [x]
         | TEPack _ _ x => NodeValue [x]
         | TEPar binds result => NodePar binds result
@@ -1227,6 +1273,7 @@ fn :: then class TExpr TExpr => NodeForm
         | TEEach _ _ => NodeSeq a b
         | TEIndexed _ _ => NodeSeq a b
         | TEInject _ _ => NodeSeq a b
+        | TESized _ => NodeSeq a b
         | TESpread _ => NodeSeq a b
         | TEPack _ _ _ => NodeSeq a b
         | TEDrop _ => NodeSeq a b
@@ -1254,68 +1301,69 @@ fn :: threads atom LEnv TExpr => Maybe MAtom
         | otherwise => Nothing
 
 -- ── How a value node is made from its parts ──
-fn :: rhs of LEnv TExpr [MAtom] => MRhs
+fn :: rhs of LEnv TExpr [MAtom] => NodeMade
       rhs of env e atoms =  (tx_is e) ->
-        | TECall s _ _ and gives fewer env s (list len atoms) and not (source function (le_rows env) s) => Closure (LambdaIn (tfn_sym (le_fn env)) (tx_id e)) atoms
+        | TECall s _ _ and gives fewer env s (list len atoms) and not (source function (le_rows env) s) => bare (Closure (LambdaIn (tfn_sym (le_fn env)) (tx_id e)) atoms)
         | TECall s _ xs => (loop fold env s xs, mapped region (le_rows env) s xs) ->
-          | (Some (op, x), _) => fold loop env op x atoms
+          | (Some (op, x), _) => fold loop env e op x atoms
           | (Nothing, Some (mp, x, axes)) => (atoms, list drop xs (mapping_fn mp)) ->
             | ((g:t:is), (f:_)) => (back taken env mp (tx_ty f) (tx_ty e) is) ->
-              | Some (wb, rest) => TensorMap (element of type env (tx_ty x)) (threads atom env e) wb g t (map axes env (list nth or xs (mapping_over mp) x) x (axes in m axes rest))
-              | Nothing => Unlowered "a fold of a tensor is lowered with no first value"
-            | otherwise => Unlowered "a map of a tensor is lowered with {list len atoms} atoms"
+              | Some (wb, rest) => bare (TensorMap (element of type env (tx_ty x)) (threads atom env e) wb g t (map axes env (list nth or xs (mapping_over mp) x) x (axes in m axes rest)))
+              | Nothing => bare (Unlowered "a fold of a tensor is lowered with no first value")
+            | otherwise => bare (Unlowered "a map of a tensor is lowered with {list len atoms} atoms")
           | (Nothing, Nothing) => (contraction of (le_rows env) s xs) ->
-            | Some groups => Call (Entry (own number Contraction)) (((letters code groups []) map (k => Num k)) :: atoms)
-            | Nothing => call rhs env (xs map (x => tx_ty x)) (tx_ty e) s atoms
-        | TERef s _ and source function (le_rows env) s => Closure (OfSym s) []
-        | TERef _ _ => Closure (LambdaIn (tfn_sym (le_fn env)) (tx_id e)) []
+            | Some groups => bare (Call (Entry (own number Contraction)) (((letters code groups []) map (k => Num k)) :: atoms))
+            | Nothing => bare (call rhs env (xs map (x => tx_ty x)) (tx_ty e) s atoms)
+        | TERef s _ and source function (le_rows env) s => bare (Closure (OfSym s) [])
+        | TERef _ _ => bare (Closure (LambdaIn (tfn_sym (le_fn env)) (tx_id e)) [])
         | TEApply _ _ => (atoms) ->
-          | (f:xs) => Call (Through f) xs
-          | [] => Unlowered "an application is lowered with no function"
-        | TELambda _ _ => Closure (LambdaIn (tfn_sym (le_fn env)) (tx_id e)) ((taken from around e) map (p => place atom env p))
-        | TETuple _ => MakeTuple atoms
-        | TEList _ => MakeList atoms
-        | TERecord s fields => Make s (record order env s fields atoms)
-        | TEUpdate x fields => update rhs env (tx_id e) x fields atoms
+          | (f:xs) => bare (Call (Through f) xs)
+          | [] => bare (Unlowered "an application is lowered with no function")
+        | TELambda _ _ => bare (Closure (LambdaIn (tfn_sym (le_fn env)) (tx_id e)) ((taken from around e) map (p => place atom env p)))
+        | TETuple _ => bare (MakeTuple atoms)
+        | TEList _ => bare (MakeList atoms)
+        | TERecord s fields => bare (Make s (record order env s fields atoms))
+        | TEUpdate x fields => bare (update rhs env (tx_id e) x fields atoms)
         | TEFieldOf x fd => (atoms) ->
-          | (a:_) => field read env (tx_ty x) fd a
-          | [] => Unlowered "a field is read of no record"
-        | TEInject s _ => made of env s atoms
-        | TEPack _ _ _ => Closure (PackedIn (tfn_sym (le_fn env)) (tx_id e)) atoms
+          | (a:_) => bare (field read env (tx_ty x) fd a)
+          | [] => bare (Unlowered "a field is read of no record")
+        | TEInject s _ => bare (made of env s atoms)
+        | TESized _ => sized rhs e atoms
+        | TEPack _ _ _ => bare (Closure (PackedIn (tfn_sym (le_fn env)) (tx_id e)) atoms)
         | TESpread _ => (atoms) ->
-          | (a:_) => Use a
-          | [] => Unlowered "a spread is lowered with no value"
-        | TELit _ => Unlowered "a node that is no value is lowered as one"
-        | TELocal _ => Unlowered "a node that is no value is lowered as one"
-        | TELet _ _ _ => Unlowered "a node that is no value is lowered as one"
-        | TELetMut _ _ _ => Unlowered "a node that is no value is lowered as one"
-        | TESet _ _ => Unlowered "a node that is no value is lowered as one"
-        | TEThen _ _ => Unlowered "a node that is no value is lowered as one"
-        | TEMatch _ _ => Unlowered "a node that is no value is lowered as one"
+          | (a:_) => bare (Use a)
+          | [] => bare (Unlowered "a spread is lowered with no value")
+        | TELit _ => bare (Unlowered "a node that is no value is lowered as one")
+        | TELocal _ => bare (Unlowered "a node that is no value is lowered as one")
+        | TELet _ _ _ => bare (Unlowered "a node that is no value is lowered as one")
+        | TELetMut _ _ _ => bare (Unlowered "a node that is no value is lowered as one")
+        | TESet _ _ => bare (Unlowered "a node that is no value is lowered as one")
+        | TEThen _ _ => bare (Unlowered "a node that is no value is lowered as one")
+        | TEMatch _ _ => bare (Unlowered "a node that is no value is lowered as one")
         | TEFieldSet r fd _ => (atoms) ->
           | (x:v:_) => (field place env (tx_ty r) fd) ->
-            | Some j => SetPart j x v
-            | Nothing => Unlowered "a field is written that the type of its record does not hold"
-          | otherwise => Unlowered "a field is written with {list len atoms} atoms"
+            | Some j => bare (SetPart j x v)
+            | Nothing => bare (Unlowered "a field is written that the type of its record does not hold")
+          | otherwise => bare (Unlowered "a field is written with {list len atoms} atoms")
         | TERead x axes _ => (atoms) ->
-          | (t:is) => TensorRead (element of type env (tx_ty x)) t (axes padded env x (axes in m axes is))
-          | [] => Unlowered "a tensor is read of no tensor"
+          | (t:is) => bare (TensorRead (element of type env (tx_ty x)) t (axes padded env x (axes in m axes is)))
+          | [] => bare (Unlowered "a tensor is read of no tensor")
         | TEWrite x axes _ => (atoms, list reverse atoms) ->
-          | ((t:rest), (v:_)) => TensorWrite (element of type env (tx_ty x)) t (axes padded env x (axes in m axes rest)) v
-          | otherwise => Unlowered "a tensor is written with {list len atoms} atoms"
-        | TETensor _ _ and fills copies env e => Call (Entry (own number FilledCopies)) atoms
-        | TETensor _ _ and zeros held env e != Nothing => TensorMade ElemCounted MadeFilled atoms
-        | TETensor form _ => TensorMade (element of type env (tx_ty e)) (made of form form) atoms
+          | ((t:rest), (v:_)) => bare (TensorWrite (element of type env (tx_ty x)) t (axes padded env x (axes in m axes rest)) v)
+          | otherwise => bare (Unlowered "a tensor is written with {list len atoms} atoms")
+        | TETensor _ _ and fills copies env e => bare (Call (Entry (own number FilledCopies)) atoms)
+        | TETensor _ _ and zeros held env e != Nothing => bare (TensorMade ElemCounted MadeFilled atoms)
+        | TETensor form _ => bare (TensorMade (element of type env (tx_ty e)) (made of form form) atoms)
         | TEWidth _ => (atoms) ->
-          | (a:_) => AtWidth (element of type env (tx_ty e)) a
-          | [] => Unlowered "a width is lowered of no value"
-        | TEEach ls x => each loop env (tx_ty e) ls x atoms
-        | TEIndexed ls x => indexed rhs env (tx_ty e) ls x atoms
-        | TEDiscard _ => Unlowered "a node that is no value is lowered as one"
-        | TEDrop _ => Unlowered "a node that is no value is lowered as one"
-        | TEPar _ _ => Unlowered "a node that is no value is lowered as one"
-        | TEScope _ _ _ => Unlowered "a node that is no value is lowered as one"
-        | TEError => Unlowered "a node that is no value is lowered as one"
+          | (a:_) => bare (AtWidth (element of type env (tx_ty e)) a)
+          | [] => bare (Unlowered "a width is lowered of no value")
+        | TEEach ls x => each loop env e ls x atoms
+        | TEIndexed ls x => indexed rhs env e ls x atoms
+        | TEDiscard _ => bare (Unlowered "a node that is no value is lowered as one")
+        | TEDrop _ => bare (Unlowered "a node that is no value is lowered as one")
+        | TEPar _ _ => bare (Unlowered "a node that is no value is lowered as one")
+        | TEScope _ _ _ => bare (Unlowered "a node that is no value is lowered as one")
+        | TEError => bare (Unlowered "a node that is no value is lowered as one")
 
 -- ── Loops over elements (06, loops; FR-COMP-031) ──
 -- An element-wise expression is one loop: its body is its steps, read from its leaves up, and its
@@ -1363,6 +1411,7 @@ fn :: loop form TExpr => LoopForm
         | TEEach _ _ => FormLeaf
         | TEIndexed _ _ => FormLeaf
         | TEInject _ _ => FormLeaf
+        | TESized _ => FormLeaf
         | TESpread _ => FormLeaf
         | TEPack _ _ _ => FormLeaf
         | TEDrop _ => FormLeaf
@@ -1420,46 +1469,47 @@ fn :: raw element MElem => Bool
         | ElemReal => True
         | ElemCounted => False
 
--- The steps of a loop made so far, in order, the atoms of the leaves not yet taken, the tensor of
--- the read of all the letters, and what went wrong.
-type LoopMade = lm_steps: [LoopStep], lm_left: [MAtom], lm_space: Maybe MAtom, lm_faults: [String]
+-- The steps of a loop made so far, in order, the atoms of the leaves not yet taken, each tensor read
+-- or written at letters with its letters and its type, and what went wrong.
+type LoopMade = lm_steps: [LoopStep], lm_left: [MAtom], lm_reads: [(MAtom, [Int], Type)], lm_faults: [String]
 
 fn :: loop started [MAtom] => LoopMade
-      loop started atoms =  LoopMade [] atoms Nothing []
+      loop started atoms =  LoopMade [] atoms [] []
 
 -- An element-wise expression: a write, or a new tensor of its elements.
-fn :: each loop LEnv Type [Int] TExpr [MAtom] => MRhs
-      each loop env ty ls body atoms =  (loop form body) ->
-        | FormWrite t axes v => write loop env ls t axes v atoms
-        | FormRead _ _ => made loop env ty ls body atoms
-        | FormGather _ _ => made loop env ty ls body atoms
-        | FormOp _ _ => made loop env ty ls body atoms
-        | FormCut _ => made loop env ty ls body atoms
-        | FormLeaf => Unlowered "an element-wise expression holds no operation"
+fn :: each loop LEnv TExpr [Int] TExpr [MAtom] => NodeMade
+      each loop env e ls body atoms =  (loop form body) ->
+        | FormWrite t axes v => write loop env e ls t axes v atoms
+        | FormRead _ _ => made loop env e ls body atoms
+        | FormGather _ _ => made loop env e ls body atoms
+        | FormOp _ _ => made loop env e ls body atoms
+        | FormCut _ => made loop env e ls body atoms
+        | FormLeaf => bare (Unlowered "an element-wise expression holds no operation")
 
-fn :: made loop LEnv Type [Int] TExpr [MAtom] => MRhs
-      made loop env ty ls body atoms =  (loop made env ls body (loop started atoms)) ->
-        | (a, lm) => loop closed ls lm [LoopOut (Fresh AtElement) (element of type env ty) a]
+fn :: made loop LEnv TExpr [Int] TExpr [MAtom] => NodeMade
+      made loop env e ls body atoms =  (loop made env ls body (loop started atoms)) ->
+        | (a, lm) => loop closed (node place e) ls lm [LoopOut (Fresh AtElement) (element of type env (tx_ty e)) a]
 
 -- A write at the letters of the space (point 16) or at the place a value gives (point 14).
-fn :: write loop LEnv [Int] TExpr [TAxis] TExpr [MAtom] => MRhs
-      write loop env ls t axes v atoms =  (atom taken (loop started atoms)) ->
+fn :: write loop LEnv TExpr [Int] TExpr [TAxis] TExpr [MAtom] => NodeMade
+      write loop env e ls t axes v atoms =  (atom taken (loop started atoms)) ->
         | (a, lt) => (lettered axes axes [], axes) ->
-          | (Some rs, _) => (loop made env ls v (space noted ls rs a lt)) ->
-            | (x, lv) => loop closed ls lv [LoopOut (Into a (AtAxes (letter places ls rs)) []) (element of type env (tx_ty t)) x]
+          | (Some rs, _) => (loop made env ls v (letters noted a rs (tx_ty t) lt)) ->
+            | (x, lv) => loop closed (node place e) ls lv [LoopOut (Into a (AtAxes (letter places ls rs)) []) (element of type env (tx_ty t)) x]
           | (Nothing, ((TAxisAt i):[])) => (loop made env ls i lt) ->
             | (at, li) => (loop made env ls v li) ->
-              | (x, lv) => loop closed ls lv [LoopOut (Into a (AtValue at) []) (element of type env (tx_ty t)) x]
-          | (Nothing, _) => Unlowered "a write of a tensor in an element-wise expression has no place"
+              | (x, lv) => loop closed (node place e) ls lv [LoopOut (Into a (AtValue at) []) (element of type env (tx_ty t)) x]
+          | (Nothing, _) => bare (Unlowered "a write of a tensor in an element-wise expression has no place")
 
 -- A fold: of the body of an element-wise expression, or of every element of a tensor. Its number is
 -- an Int at 64 bits, or a Real (point 11).
-fn :: fold loop LEnv ReduceOp TExpr [MAtom] => MRhs
-      fold loop env op x atoms =  (each opened x, atoms) ->
+fn :: fold loop LEnv TExpr ReduceOp TExpr [MAtom] => NodeMade
+      fold loop env e op x atoms =  (each opened x, atoms) ->
         | (Some (ls, body), _) => (loop made env ls body (loop started atoms)) ->
-          | (a, lm) => loop closed ls lm [LoopOut (Fold op) (accumulated (element of type env (tx_ty body))) a]
-        | (Nothing, (t:_)) => Loop (MLoop (ElementsOf t) [] [StepRead t (element of type env (tx_ty x)) AtElement] [LoopOut (Fold op) (accumulated (element of type env (tx_ty x))) (ArgStep 0)])
-        | (Nothing, []) => Unlowered "a fold is lowered of no tensor"
+          | (a, lm) => loop closed (node place e) ls lm [LoopOut (Fold op) (accumulated (element of type env (tx_ty body))) a]
+        | (Nothing, (t:_)) => (count asked (node place e) (tx_ty x) t) ->
+          | (asks, n) => NodeMade asks (Loop (MLoop [n] [] [StepRead t (element of type env (tx_ty x)) AtElement] [LoopOut (Fold op) (accumulated (element of type env (tx_ty x))) (ArgStep 0)]))
+        | (Nothing, []) => bare (Unlowered "a fold is lowered of no tensor")
 
 fn :: accumulated MElem => MElem
       accumulated el =  el ->
@@ -1467,13 +1517,82 @@ fn :: accumulated MElem => MElem
         | ElemReal => ElemReal
         | ElemCounted => ElemCounted
 
--- The loop, once its steps are read: over the axes of its read of all the letters, in the order
--- written until stage 8 orders them.
-fn :: loop closed [Int] LoopMade [LoopOut] => MRhs
-      loop closed ls lm outs =  (lm_faults lm, lm_space lm) ->
-        | ((f:_), _) => Unlowered f
-        | ([], Some t) => Loop (MLoop (AxesOf t (list len ls)) (int range 0 (list len ls) []) (lm_steps lm) outs)
-        | ([], Nothing) => Unlowered "an element-wise expression has no read of all its letters"
+-- The loop at place q, once its steps are read: over its letters, in the order written until stage
+-- 8 orders them. The size of a letter is the one a type of a tensor read at it writes (stage 5 found
+-- every one written there the same), else that of the first tensor read at it, read once before
+-- the loop. A tensor read or written at letters whose type does not write each of its sizes is
+-- checked before the loop to have the sizes of the space, once.
+fn :: loop closed MPlace [Int] LoopMade [LoopOut] => NodeMade
+      loop closed q ls lm outs =
+        measured = (with places ls) map (al => letter sized q (lm_reads lm) al)
+        extents = measured map (sa => second of pair sa)
+        sources = ls map (l => (lm_reads lm) fold (acc r => first at acc l r) Nothing)
+        probes = (with places (reads once (lm_reads lm))) fold (acc jr => acc :: (read checked q ls extents sources (list len ls) jr)) []
+        wrong = (lm_faults lm) :: ((with places measured) fold (acc js => acc :: (letter unread (place index js) (place item js))) [])
+        (wrong) ->
+          | (f:_) => bare (Unlowered f)
+          | [] => NodeMade ((measured fold (acc sa => acc :: (first of pair sa)) []) :: probes) (Loop (MLoop extents (int range 0 (list len ls) []) (lm_steps lm) outs))
+
+-- The size of letter l, at place a of the letters: a number a type writes, or the size of the
+-- axis of the first tensor read at it, read before the loop into the place of the loop's axis a.
+fn :: letter sized MPlace [(MAtom, [Int], Type)] (Int, Int) => [(MPlace, MType, MRhs)] MAtom
+      letter sized q rd (a, l) =  (rd fold (acc r => written at acc l r) Nothing, rd fold (acc r => first at acc l r) Nothing) ->
+        | (Some n, _) => ([], Num n)
+        | (Nothing, Some (t, j)) => ([(ShapeOf q a, WordInt, Shape (AxisSize j) t)], Var (ShapeOf q a))
+        | (Nothing, Nothing) => ([], NoValue)
+
+-- A letter no tensor is read at has no size.
+fn :: letter unread Int ([(MPlace, MType, MRhs)], MAtom) => [String]
+      letter unread a (_, NoValue) =  ["the letter at place {a} of an element-wise expression reads no tensor"]
+      letter unread _ _ =  []
+
+-- The size a read's type writes at letter l.
+fn :: written at (Maybe Int) Int (MAtom, [Int], Type) => Maybe Int
+      written at (Some n) _ _ =  Some n
+      written at Nothing l (_, rs, t) =  (letter place rs l 0, t) ->
+        | (j, TTensor _ _ ds) and j < list len rs => (list nth or ds j DimRun) ->
+          | DimSize n => Some n
+          | otherwise => Nothing
+        | otherwise => Nothing
+
+-- The first tensor read at letter l, with the axis it is read at there.
+fn :: first at (Maybe (MAtom, Int)) Int (MAtom, [Int], Type) => Maybe (MAtom, Int)
+      first at (Some r) _ _ =  Some r
+      first at Nothing l (a, rs, _) =  (letter place rs l 0) ->
+        | j and j < list len rs => Some (a, j)
+        | otherwise => Nothing
+
+-- Each tensor read at its letters once.
+fn :: reads once [(MAtom, [Int], Type)] => [(MAtom, [Int], Type)]
+      reads once rd =  rd fold (acc r => read kept acc r) []
+
+fn :: read kept [(MAtom, [Int], Type)] (MAtom, [Int], Type) => [(MAtom, [Int], Type)]
+      read kept acc (a, rs, t) =
+        | list any acc (b => read same b a rs) => acc
+        | otherwise => acc :: [(a, rs, t)]
+
+fn :: read same (MAtom, [Int], Type) MAtom [Int] => Bool
+      read same (b, ss, _) a rs =  b == a and ss == rs
+
+-- The check of read j, at place n + j of the loop's asks, unless its type writes as many axes as its
+-- letters and each axis holds by the build: its type writes the number of its letter in the space,
+-- or the space took the size of its letter from this axis of this tensor. Else the tensor has as
+-- many axes as its letters, each of the size of its letter in the space.
+fn :: read checked MPlace [Int] [MAtom] [Maybe (MAtom, Int)] Int (Int, (MAtom, [Int], Type)) => [(MPlace, MType, MRhs)]
+      read checked q ls zs from n (j, (a, rs, t)) =
+        wants = rs map (r => list nth or zs (letter place ls r 0) NoValue)
+        (t) ->
+          | TTensor _ _ ds and (list len ds) == (list len rs) and list every (with places rs) (kr => axis given a ds zs from ls kr) => []
+          | otherwise => [(ShapeOf q (n + j), WordUnit, Shape (SizesAre wants) a)]
+
+-- Axis k of tensor a, read at letter r: its type writes the number the space has there, or the space
+-- took that size from this axis.
+fn :: axis given MAtom [Dim] [MAtom] [Maybe (MAtom, Int)] [Int] (Int, Int) => Bool
+      axis given a ds zs from ls (k, r) =
+        p = letter place ls r 0
+        (list nth or ds k DimRun, list nth or zs p NoValue) ->
+          | (DimSize n, Num m) => n == m
+          | otherwise => (list nth or from p Nothing) == (Some (a, k))
 
 -- The value a node of a body gives at each element: a step, or the atom of a leaf.
 fn :: loop made LEnv [Int] TExpr LoopMade => LoopArg LoopMade
@@ -1488,7 +1607,7 @@ fn :: loop made LEnv [Int] TExpr LoopMade => LoopArg LoopMade
 
 fn :: read made LEnv [Int] TExpr [Int] LoopMade => LoopArg LoopMade
       read made env ls t rs lm =  (atom taken lm) ->
-        | (a, la) => step pushed (StepRead a (element of type env (tx_ty t)) (AtAxes (letter places ls rs))) (space noted ls rs a la)
+        | (a, la) => step pushed (StepRead a (element of type env (tx_ty t)) (AtAxes (letter places ls rs))) (letters noted a rs (tx_ty t) la)
 
 fn :: gather made LEnv [Int] TExpr TExpr LoopMade => LoopArg LoopMade
       gather made env ls t i lm =  (atom taken lm) ->
@@ -1526,12 +1645,9 @@ fn :: step pushed LoopStep LoopMade => LoopArg LoopMade
 fn :: loop fault LoopMade String => LoopMade
       loop fault lm f =  lm with lm_faults = (lm_faults lm) :: [f]
 
--- The tensor of the first read of all the letters is the one the loop goes over.
-fn :: space noted [Int] [Int] MAtom LoopMade => LoopMade
-      space noted ls rs a lm =  (lm_space lm) ->
-        | Some _ => lm
-        | Nothing and rs == ls => lm with lm_space = Some a
-        | Nothing => lm
+-- A tensor read or written at letters, with its letters and its type.
+fn :: letters noted MAtom [Int] Type LoopMade => LoopMade
+      letters noted a rs t lm =  lm with lm_reads = (lm_reads lm) :: [(a, rs, t)]
 
 -- The axes of the space a read takes, one for each of its letters.
 fn :: letter places [Int] [Int] => [Int]
@@ -1671,6 +1787,7 @@ fn :: read letters TExpr => Maybe [Int]
         | TEScope _ _ _ => Nothing
         | TEWidth _ => Nothing
         | TEInject _ _ => Nothing
+        | TESized _ => Nothing
         | TESpread _ => Nothing
         | TEPack _ _ _ => Nothing
         | TEDrop _ => Nothing
@@ -1703,24 +1820,46 @@ fn :: indexed parts LEnv TExpr => [TExpr]
         | TECall s _ args and (contraction of (le_rows env) s args) != Nothing => call operands (le_rows env) s args
         | otherwise => [x]
 
-fn :: indexed rhs LEnv Type [Int] TExpr [MAtom] => MRhs
-      indexed rhs env ty rs x atoms =  (tx_is x, atoms) ->
+fn :: indexed rhs LEnv TExpr [Int] TExpr [MAtom] => NodeMade
+      indexed rhs env e rs x atoms =  (tx_is x, atoms) ->
         | (TECall s _ args, _) and (contraction of (le_rows env) s args) != Nothing => (contraction of (le_rows env) s args) ->
-          | Some groups => Call (Entry (own number Contraction)) (((letters code groups rs) map (k => Num k)) :: atoms)
-          | Nothing => Unlowered "a product with letters lost its letters"
+          | Some groups => bare (Call (Entry (own number Contraction)) (((letters code groups rs) map (k => Num k)) :: atoms))
+          | Nothing => bare (Unlowered "a product with letters lost its letters")
         | (_, (v:[])) => (value axes letters x) ->
-          | Some ls and ls == rs => Use v
-          | Some ls and list every rs (k => list contains ls k) and list len ls == list len rs => transposed (element of type env ty) ls rs v
-          | Some _ => Unlowered "a value with letters has other letters than its result"
-          | Nothing => Use v
-        | otherwise => Unlowered "a value with letters is lowered with {list len atoms} atoms"
+          | Some ls and ls == rs => bare (Use v)
+          | Some ls and list every rs (k => list contains ls k) and list len ls == list len rs => transposed (node place e) (element of type env (tx_ty e)) (tx_ty x) ls rs v
+          | Some _ => bare (Unlowered "a value with letters has other letters than its result")
+          | Nothing => bare (Use v)
+        | otherwise => bare (Unlowered "a value with letters is lowered with {list len atoms} atoms")
 
--- The tensor v read at each element, written into a new tensor whose axes are the axes of v at the
--- letters rs. A tensor of values is no loop's (FR-COMP-031: a loop goes over numbers).
-fn :: transposed MElem [Int] [Int] MAtom => MRhs
-      transposed el ls rs v =  el ->
-        | ElemCounted => Unlowered "a tensor of values is written in another order of its axes, which a loop over numbers does not do"
-        | otherwise => Loop (MLoop (AxesOf v (list len ls)) (int range 0 (list len ls) []) [StepRead v el AtElement] [LoopOut (Fresh (AtAxes (letter places ls rs))) el (ArgStep 0)])
+-- A tensor checked to have the sizes its type writes (`TESized`, FR-COMP-031 point 15): its value
+-- after the check, which stops the program when they differ. A size the type does not write is the
+-- tensor's own, read for the check.
+fn :: sized rhs TExpr [MAtom] => NodeMade
+      sized rhs e (v:[]) =  (tx_ty e) ->
+        | TTensor _ _ ds =>
+          q = node place e
+          lets = (with places ds) fold (acc jd => acc :: (own size q v jd)) []
+          wanted = (with places ds) map (jd => size asked q jd)
+          NodeMade (lets :: [(ShapeOf q (list len ds), WordUnit, Shape (SizesAre wanted) v)]) (Use v)
+        | otherwise => bare (Unlowered "a tensor checked for its sizes has a type that is no tensor")
+      sized rhs _ _ =  bare (Unlowered "a tensor checked for its sizes is lowered with other than one value")
+
+fn :: own size MPlace MAtom (Int, Dim) => [(MPlace, MType, MRhs)]
+      own size _ _ (_, DimSize _) =  []
+      own size q v (j, _) =  [(ShapeOf q j, WordInt, Shape (AxisSize j) v)]
+
+fn :: size asked MPlace (Int, Dim) => MAtom
+      size asked _ (_, DimSize k) =  Num k
+      size asked q (j, _) =  Var (ShapeOf q j)
+
+-- The tensor v of type t read at each element, written into a new tensor whose axes are the axes of
+-- v at the letters rs; the loop at place q goes over the axes of v. A tensor of values is no loop's
+-- (FR-COMP-031: a loop goes over numbers).
+fn :: transposed MPlace MElem Type [Int] [Int] MAtom => NodeMade
+      transposed q el t ls rs v =  el ->
+        | ElemCounted => bare (Unlowered "a tensor of values is written in another order of its axes, which a loop over numbers does not do")
+        | otherwise => (loop closed q ls (LoopMade [StepRead v el AtElement] [] [(v, ls, t)] []) [LoopOut (Fresh (AtAxes (letter places ls rs))) el (ArgStep 0)])
 
 -- The axes of a tensor read, written or mapped, each kept one with the size its type declares for it
 -- (0 when it declares none), so that the runtime reads a tensor of one dimension as the table of rows
@@ -1786,6 +1925,7 @@ fn :: map axes LEnv TExpr TExpr [MAxis] => [MAxis]
         | TEScope _ _ _ => whole axes env c
         | TEWidth _ => whole axes env c
         | TEInject _ _ => whole axes env c
+        | TESized _ => whole axes env c
         | TESpread _ => whole axes env c
         | TEPack _ _ _ => whole axes env c
         | TEDrop _ => whole axes env c
@@ -2079,6 +2219,7 @@ fn :: set local TExpr => [Int]
         | TEScope _ _ _ => []
         | TEWidth _ => []
         | TEInject _ _ => []
+        | TESized _ => []
         | TESpread _ => []
         | TEPack _ _ _ => []
         | TEDrop _ => []

@@ -2,7 +2,7 @@
 -- aspect: errors, neighbours
 -- case: an error found while the code of an operation is written is held by the function whose body holds it, not by the operation it names: a call of `twice` with a group of another size, written in `wrong`, is said at the declaration of `wrong`
 -- source: FINDINGS A146, A9; ADR-0035 rule 3
--- expect-build-error: main.ridgun:11:27 in function 'wrong': a size: two types that must be one: Tensor[U32 * 4] and Tensor[_ * 2]
+-- expect-build-error: main.ridgun:11:27 in function 'wrong': the result: two types that must be one: Tensor[U32 * 2] and Tensor[U32 * 4]
 
 arch :: twice Tensor[U32 * 4] => Tensor[U32 * 4]
         twice a =  a_i + a_i

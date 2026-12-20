@@ -115,6 +115,7 @@ fn :: known let MProgram (Sym => Int) InView MPlace MType MRhs MBody => MBody
         | SetPart _ _ _ => Let q t r (known values p arity iv rest)
         | TensorRead _ _ _ => Let q t r (known values p arity iv rest)
         | TensorWrite _ _ _ _ => Let q t r (known values p arity iv rest)
+        | Shape _ _ => Let q t r (known values p arity iv rest)
         | TensorMap _ _ _ _ _ _ => Let q t r (known values p arity iv rest)
         | Unlowered _ => Let q t r (known values p arity iv rest)
         | TensorMade _ _ _ => Let q t r (known values p arity iv rest)
@@ -223,6 +224,7 @@ fn :: part in view InView PartShape MPlace Int => Maybe MAtom
           | Closure _ _ => Nothing
           | TensorRead _ _ _ => Nothing
           | TensorWrite _ _ _ _ => Nothing
+          | Shape _ _ => Nothing
           | TensorMap _ _ _ _ _ _ => Nothing
           | Unlowered _ => Nothing
           | TensorMade _ _ _ => Nothing
@@ -419,6 +421,7 @@ fn :: cannot act MRhs => Bool
         | SetPart _ _ _ => False
         | TensorRead _ _ _ => False
         | TensorWrite _ _ _ _ => False
+        | Shape k _ => asks nothing of the run k
         | TensorMap _ _ _ _ _ _ => False
         | Unlowered _ => False
         | TensorMade _ _ _ => False
@@ -428,6 +431,13 @@ fn :: cannot act MRhs => Bool
         | Dec _ => False
         | Reuse _ _ _ _ => False
         | Unpack _ _ _ _ _ => False
+
+-- A shape read is a value; a check of sizes may stop the run.
+fn :: asks nothing of the run ShapeAsk => Bool
+      asks nothing of the run k =  k ->
+        | AxisSize _ => True
+        | ElementCount => True
+        | SizesAre _ => False
 
 -- A row of the registry that neither acts nor may stop the run.
 fn :: row cannot act Int => Bool

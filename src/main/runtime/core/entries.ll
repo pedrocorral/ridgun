@@ -3528,31 +3528,6 @@ define i64 @rg_tensor_count(i64 %t) {
   ret i64 %r
 }
 
-; tensors alike (a, b): 1 when a and b have as many axes, each of the same size, else 0.
-define i64 @rg_tensors_alike(i64 %a, i64 %b) {
-entry:
-  %ra = call i64 @rg_tn_rank(i64 %a)
-  %rb = call i64 @rg_tn_rank(i64 %b)
-  %same = icmp eq i64 %ra, %rb
-  br i1 %same, label %walk, label %no
-walk:
-  %i = phi i64 [ 0, %entry ], [ %i1, %next ]
-  %end = icmp sge i64 %i, %ra
-  br i1 %end, label %yes, label %test
-test:
-  %da = call i64 @rg_tn_dim(i64 %a, i64 %i)
-  %db = call i64 @rg_tn_dim(i64 %b, i64 %i)
-  %eq = icmp eq i64 %da, %db
-  br i1 %eq, label %next, label %no
-next:
-  %i1 = add i64 %i, 1
-  br label %walk
-yes:
-  ret i64 1
-no:
-  ret i64 0
-}
-
 ; tensor like (ek, t): a new numeric tensor of element kind ek, every element 0, with the axes of t.
 define i64 @rg_tensor_like(i64 %ek, i64 %t) {
 entry:
@@ -3591,6 +3566,13 @@ define i64 @rg_element_value(i64 %ek, i64 %w) {
 ; shapes differ (): the tensors of an element-wise expression have other axes; the run stops.
 define i64 @rg_shapes_differ() {
   call void @rg_fatal(ptr @rg_msg_shapes, i64 42)
+  unreachable
+}
+
+; rows not whole (): a tensor of one axis read as rows of the sizes its type writes is not whole
+; rows of them (FR-COMP-034 point 13); the run stops.
+define i64 @rg_rows_not_whole() {
+  call void @rg_fatal(ptr @rg_msg_rows, i64 112)
   unreachable
 }
 

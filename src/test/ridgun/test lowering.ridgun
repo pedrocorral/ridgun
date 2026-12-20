@@ -90,6 +90,10 @@ fn :: clean String String String => Int
 fn :: shows String String String String => Int
       shows k src piece what =  check (str contains (value (stage of k src)) piece) "{what}: stage {k} does not print '{piece}'"
 
+-- Stage k of src does not print piece.
+fn :: lacks String String String String => Int
+      lacks k src piece what =  check (not (str contains (value (stage of k src)) piece)) "{what}: stage {k} prints '{piece}'"
+
 -- Stage k of src says a grave diagnostic whose text holds piece.
 fn :: refuses String String String String => Int
       refuses k src piece what =  check (list any (said of (stage of k src)) (t => str contains t piece)) "{what}: stage {k} does not say '{piece}'"
@@ -130,6 +134,9 @@ fn :: main => ()
         mixed = lines ["arch :: mix Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]", "        mix a b          =  a_i xor b_i", "        mix a b on x64   =  group as u8 (cpu aesenc (group as u64 a) (group as u64 b))", "", "fn :: main => ()", "      main =  echo (mix (Tensor[U8 * 16] with 3) (Tensor[U8 * 16] with 5))"]
         asked = lines ["fn :: pair Int Int => Int", "      pair a b =  a * 10 + b", "", "fn :: main => ()", "      main =", "        a = agent pair", "        echo (ask (1, 2) to a)"]
         scoped = lines ["type Result = Ok Int | QuotaExceeded", "", "fn :: little => Result", "      little =  with region 4096 do (1 + 2)", "", "fn :: main => ()", "      main =  echo 1"]
+        sizedcall = lines ["fn :: f Tensor[U32 * 4] => U32", "      f a =  tensor sum (a_i + a_i)", "", "fn :: g Int => Tensor[U32 * _]", "      g n =  Tensor[U32 * n] with 1", "", "fn :: main => ()", "      main =", "        k = 3", "        echo (f (g k))"]
+        runsized = lines ["fn :: f Tensor[U32 * 4] => U32", "      f a =  tensor sum (a_i + a_i)", "", "fn :: g Int => Tensor[U32 * _]", "      g n =  Tensor[U32 * n] with 1", "", "fn :: main => ()", "      main =", "        b = g 3", "        c_i = b_i + 1", "        echo c_(0)"]
+        fixedsized = lines ["fn :: main => ()", "      main =", "        a = Tensor[U32 * 4] with 1", "        c_i = a_i + 1", "        echo c_(0)"]
         opened = lines ["fn :: add Int Int => Int", "      add a b =  a + b", "", "fn :: main => ()", "      main =", "        p = (1, 2)", "        echo (add p)"]
         e6 = shows "7" walker "switch l2 (0 => (jump arm3.0 [l3]) else => (jump arm3.1 [l2 l3]))" "E319: alternatives on a tuple written in place choose on its elements, no tuple made"
         e7 = shows "7" fielded "fn main/lambda16 (s16.1: counted) int = let s16.2: int = part 0 s16.1; ret s16.2" "E327: a field given as a value is a function of its own that reads its part"
@@ -155,13 +162,13 @@ fn :: main => ()
         e27 = shows "7" (case text "agents/a_stateless_agent_of_two_operands_takes_a_pair_by_any_form") "fn main/lambda12 (l0: int l3: int l4: int) int" "E365: the lambda of node 12 keeps its name"
         e28 = shows "7" (case text "tensors/arch_loop_over_a_flat_tensor_by_rows") "read u8 l6 [l8, kept along of 16]" "E372: a kept axis carries the size its type declares"
         e29 = shows "7" (case text "tensors/arch_loop_over_a_flat_tensor_by_rows") "read i64 l5 [l6, kept along of 2]" "E372: a row of two of a flat tensor"
-        e30 = shows "7" (case text "tensors/the_order_of_the_letters_of_the_result_is_the_transpose") "loop axes 2 of n11 order [0 1] [e0 = i64 n11_here] => [new_(1, 0) i64 e0]" "E373: a new order of the letters is one loop that writes the transpose"
+        e30 = shows "7" (case text "tensors/the_order_of_the_letters_of_the_result_is_the_transpose") "loop sizes [2 3] order [0 1] [e0 = i64 n11_here] => [new_(1, 0) i64 e0]" "E373: a new order of the letters is one loop that writes the transpose"
         e31 = shows "7" (case text "tensors/a_fold_goes_along_what_the_subscript_selects") "map i64 n14 n2 [kept along of 2, kept whole of 3] fold from 0" "E376: a fold along the rows is a map whose result is one value"
-        e32 = shows "7" (case text "tensors/map_in_place_writes_each_element") "= map i64 n34 n2 [kept along, kept along] results" "E330: a map in place writes its results where it read"
-        e33 = shows "7" (case text "tensors/a_map_of_a_tensor_with_the_collection_first_gives_a_new_tensor_and_leaves_the_tensor") "= map i64 n33 n2 [kept along, kept along] new i64 0" "E331: the map with the collection first gives a new tensor"
-        e34 = (shows "7" (case text "tensors/a_map_of_a_tensor_with_the_collection_first_gives_a_new_tensor_and_leaves_the_tensor") "= map ||s" "a map on threads names the function it gives the runtime") + shows "7" (case text "tensors/a_map_of_a_tensor_with_the_collection_first_gives_a_new_tensor_and_leaves_the_tensor") ".1 i64 n54 n2 [kept along, kept along] new i64 0" "E331: its form on threads gives a new tensor too, the function of `prp map` given at step 1 of its node (16 R15)"
-        e35 = shows "7" (case text "tensors/a_map_by_rows_gives_each_row_as_a_tensor_of_one_dimension") "map i64 n63 n2 [kept along, kept whole] new i64 0" "E356, E361: an axis gone along and an axis given whole"
-        e36 = shows "7" (case text "tensors/a_map_by_rows_gives_each_row_as_a_tensor_of_one_dimension") "map i64 n87 n2 [kept along 1..3, kept whole] new i64 0" "E356, E361: an axis gone along over a range"
+        e32 = shows "7" (case text "tensors/map_in_place_writes_each_element") "= map i64 n34 n2 [kept along of 2, kept along of 2] results" "E330: a map in place writes its results where it read"
+        e33 = shows "7" (case text "tensors/a_map_of_a_tensor_with_the_collection_first_gives_a_new_tensor_and_leaves_the_tensor") "= map i64 n33 n2 [kept along of 2, kept along of 2] new i64 0" "E331: the map with the collection first gives a new tensor"
+        e34 = (shows "7" (case text "tensors/a_map_of_a_tensor_with_the_collection_first_gives_a_new_tensor_and_leaves_the_tensor") "= map ||s" "a map on threads names the function it gives the runtime") + shows "7" (case text "tensors/a_map_of_a_tensor_with_the_collection_first_gives_a_new_tensor_and_leaves_the_tensor") ".1 i64 n54 n2 [kept along of 2, kept along of 2] new i64 0" "E331: its form on threads gives a new tensor too, the function of `prp map` given at step 1 of its node (16 R15)"
+        e35 = shows "7" (case text "tensors/a_map_by_rows_gives_each_row_as_a_tensor_of_one_dimension") "map i64 n63 n2 [kept along of 3, kept whole of 3] new i64 0" "E356, E361: an axis gone along and an axis given whole"
+        e36 = shows "7" (case text "tensors/a_map_by_rows_gives_each_row_as_a_tensor_of_one_dimension") "map i64 n87 n2 [kept along of 3 1..3, kept whole of 3] new i64 0" "E356, E361: an axis gone along over a range"
         e37 = shows "7" (case text "agents/a_sink_whose_step_is_a_function_value_given_runs_apart") "tail pra sink of state _ _ _ _ _ [s2.1 0 0 5000 1]" "E394: a step given as a value may wait"
         e38 = shows "7" sinks "call pra sink of state _ _ _ _ _ [s5.1 0 0 5000 0]" "E394: a step the build knows does not wait"
         e39 = clean "7" updated "E396: two records made again from one record in one function"
@@ -180,7 +187,7 @@ fn :: main => ()
         e52 = shows "7" tupled "let n4: counted = tuple [l2 l3]; join arm3.1(l4: counted)" "with values: a pattern that names several values makes their tuple first"
         e53 = shows "7" partial "let n3: counted = closure twice _/lambda3 [l1 1]; tail value n3 [2]" "partial unit: a function value given fewer arguments"
         e54 = shows "7" partial "fn twice _/lambda3 (s3.0: counted s3.1: int s3.2: int) int = tail value s3.0 [s3.1 s3.2]" "partial unit: the unit applies the function to all of them"
-        e55 = shows "7" bumped "map i64 n10 n2 [kept along, kept whole] given" "written back: a function that gives unit has the elements given back"
+        e55 = shows "7" bumped "map i64 n10 n2 [kept along of 2, kept whole of 2] given" "written back: a function that gives unit has the elements given back"
         e56 = shows "7" bumped "tensor i64 zeros [2 2]" "made of form: a tensor made of zeros"
         e57 = shows "7" (case text "tensors/the_order_of_the_letters_of_the_result_is_the_transpose") "tensor i64 literal 2x3 [1 2 3 4 5 6]" "made of form: a tensor made of a literal"
         e58 = shows "7" lettered "call entry184 [3 2 2 0 1 2 1 2 2 2 0 n2 n8]" "indexed parts: a product whose result is written with letters is one product with those letters"
@@ -196,6 +203,10 @@ fn :: main => ()
         e68 = check (pathed [1, 0] (ExitOf 3) == PathLabel [1, 0] (ExitOf 3)) "a join on a path of a decision tree takes the path in its label"
         e69 = check (list len (labels twice [ExitOf 1, ArmOf 2 0, ExitOf 1] MapEmpty []) == 1) "the verifier of M says a label defined twice in a function (labels twice)"
         e70 = check (list len (labels twice [PathLabel [0] (ExitOf 1), PathLabel [1] (ExitOf 1), ExitOf 1] MapEmpty []) == 0) "one join written on two paths of a tree is two labels"
-        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70
+        e71 = shows "7" sizedcall ": unit = shape sizes [4] " "sized rhs: a tensor of a size known at run given where a type writes 4 is checked there once (E503)"
+        e72 = shows "7" runsized "= shape size 0 " "loop closed: the size of a letter no type writes is read once from the tensor before the loop (E502, R14)"
+        e73 = shows "7" fixedsized "loop sizes [4] order [0]" "loop closed: the size a type writes is the number of the loop's space (E502)"
+        e74 = lacks "7" fixedsized "shape " "loop closed: a read whose type writes the loop's number is not checked, and no size is read (E502)"
+        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74
         | fails == 0 => echo "[PASS] test lowering"
         | otherwise => echo "[FAIL] test lowering: {fails}"

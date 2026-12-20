@@ -72,6 +72,7 @@ fn :: origin of MRhs => Origin
         | Closure _ _ => NewValue
         | TensorRead _ _ _ => NewValue
         | TensorWrite _ _ _ _ => NewValue
+        | Shape _ _ => NewValue
         | TensorMap _ _ _ _ _ _ => NewValue
         | Unlowered _ => NewValue
         | TensorMade _ _ _ => NewValue
@@ -137,6 +138,7 @@ fn :: given entries MRhs => [VarEntry]
         | Closure _ _ => []
         | TensorRead _ _ _ => []
         | TensorWrite _ _ _ _ => []
+        | Shape _ _ => []
         | TensorMap _ _ _ _ _ _ => []
         | Unlowered _ => []
         | TensorMade _ _ _ => []
@@ -230,6 +232,7 @@ fn :: rhs positions MRhs => [(MAtom, Position)]
         | Closure _ xs => kept all xs
         | TensorRead _ t axes => read only ([t] :: (axes atoms axes))
         | TensorWrite el t axes v => (read only ([t] :: (axes atoms axes))) :: [(v, stored position el)]
+        | Shape k t => read only ([t] :: (ask atoms k))
         | TensorMap _ par wb g t axes => read only ([g, t] :: (maybe atoms par) :: (back atoms wb) :: (axes atoms axes))
         | Unlowered _ => read only []
         | TensorMade el m xs => made positions el m xs
@@ -700,6 +703,7 @@ fn :: lent row MRhs [MPlace] => MRhs [MPlace]
         | Closure _ _ => (r, incs)
         | TensorRead _ _ _ => (r, incs)
         | TensorWrite _ _ _ _ => (r, incs)
+        | Shape _ _ => (r, incs)
         | TensorMap _ _ _ _ _ _ => (r, incs)
         | Unlowered _ => (r, incs)
         | TensorMade _ _ _ => (r, incs)
@@ -918,14 +922,11 @@ fn :: case known (Sym => Int) (KeyMap Int [(MPlace, Int)]) MAtom MTest => KeyMap
 -- element after it read it. The kind it is read at, when it is read so.
 fn :: renew kind MLoop MPlace => Maybe MElem
       renew kind lp x =
-        n = (loop_space lp) ->
-          | AxesOf _ k => k
-          | ElementsOf _ => 1
+        n = list len (loop_space lp)
         kinds = (loop_steps lp) fold (acc st => acc :: (element read n x st)) []
         held = list len ((loop atoms lp) filter (a => a == Var x))
-        spaced = list len ([space atom (loop_space lp)] filter (a => a == Var x))
         (kinds) ->
-          | (el:_) and held == (list len kinds) + spaced and list every kinds (k => k == el) => Some el
+          | (el:_) and held == list len kinds and list every kinds (k => k == el) => Some el
           | otherwise => Nothing
 
 -- The kind of a read of x at the element the loop is at.
@@ -1474,6 +1475,7 @@ fn :: sole checked CountEnv HeldState MRhs => HeldState
         | Closure _ _ => st
         | TensorRead _ _ _ => st
         | TensorWrite _ _ _ _ => st
+        | Shape _ _ => st
         | TensorMap _ _ _ _ _ _ => st
         | Unlowered _ => st
         | TensorMade _ _ _ => st
@@ -1550,6 +1552,7 @@ fn :: rhs gains MRhs => [MPlace]
         | Closure _ _ => []
         | TensorRead _ _ _ => []
         | TensorWrite _ _ _ _ => []
+        | Shape _ _ => []
         | TensorMap _ _ _ _ _ _ => []
         | Unlowered _ => []
         | TensorMade _ _ _ => []

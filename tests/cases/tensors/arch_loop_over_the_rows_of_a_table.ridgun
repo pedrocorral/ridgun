@@ -113,7 +113,7 @@ fn :: set first Tensor[U8] Tensor[U8] Int => Tensor[U8]
           keys_(0, i) = key_(i)
           set first keys key (i + 1)
 
-fn :: encrypt rows Tensor[U8 * n * 16] Tensor[U8 * n * 16] Tensor[U8 * 11 * 16] Tensor[U8 * 256] Int Int => Tensor[U8 * n * 16]
+fn :: encrypt rows Tensor[U8 * n * 16] Tensor[U8 * m * 16] Tensor[U8 * 11 * 16] Tensor[U8 * 256] Int Int => Tensor[U8 * n * 16]
       encrypt rows out blocks keys box at k =
         | k <= 0 => out
         | otherwise =>

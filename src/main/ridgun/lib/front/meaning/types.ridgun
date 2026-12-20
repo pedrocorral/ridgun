@@ -33,6 +33,17 @@ fn :: inner types Type => [Type]
         | TMeta _ => []
         | TError => []
 
+-- Whether a type is a tensor.
+fn :: is tensor type Type => Bool
+      is tensor type t =  t ->
+        | TTensor _ _ _ => True
+        | TCon _ _ => False
+        | TFun _ _ => False
+        | TTuple _ => False
+        | TVar _ => False
+        | TMeta _ => False
+        | TError => False
+
 -- A dimension of a tensor: a size, variable k of the signature (`Tensor[U32 * n]`), an unknown
 -- size, solved at stage 5 as a type is (05, Shapes), or a size the program knows only when it runs
 -- (what stage 5 leaves of an unknown size nothing fixes).

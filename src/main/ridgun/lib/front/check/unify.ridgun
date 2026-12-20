@@ -126,7 +126,13 @@ type Place = AtResult | AtOperand
 -- `OnTensor`: node n is one of two by whether a type, which it waits on, is a tensor (`Fork`).
 -- `Regroup`: node n sees the group given at the lane type given, keeping its bytes (FR-COMP-034
 -- point 11), giving the group of that lane.
-type Constraint = Eq Meta Type Type Why | In Meta Type [Type] | Elements Meta Type Type | Choose Meta [Candidate] [Meta] [Type] Type Fit | ChooseRef Meta [Candidate] Type | HasField Meta [Sym] Type Type | Member Meta Type Type Place Why | Read Meta Access Sym Type Type [Index] Type | MakeAgent Meta Maker [Meta] [Type] Type Type | Answers Meta Meta Type Type Type | Apply Meta Type [Meta] [Type] Type | Widen Meta Type Type Type | OnTensor Meta Type Fork | Regroup Meta Type Type Type
+-- `OnLetters`: node n is an operation on elements whose operands are read at letters (FR-COMP-031
+-- point 2): each operand with its letters, in the order of its axes, and its type; with True, when
+-- the row chosen at n is one of the table of scalar operations. The size of each letter is the one
+-- every operand of a size at it writes, and the result has those sizes in the order of its letters.
+-- `Meet`: node n has one type made of several values (the arms of a choice, the elements of a list
+-- or a tensor), each at its own node: the meet of their types, once each is known (A187).
+type Constraint = Eq Meta Type Type Why | In Meta Type [Type] | Elements Meta Type Type | Choose Meta [Candidate] [Meta] [Type] Type Fit | ChooseRef Meta [Candidate] Type | HasField Meta [Sym] Type Type | Member Meta Type Type Place Why | Read Meta Access Sym Type Type [Index] Type | MakeAgent Meta Maker [Meta] [Type] Type Type | Answers Meta Meta Type Type Type | Apply Meta Type [Meta] [Type] Type | Widen Meta Type Type Type | OnTensor Meta Type Fork | Regroup Meta Type Type Type | OnLetters Meta Bool [([Int], Type)] Type | Meet Meta Type [(Meta, Type)] Why
 
 -- What a node that waits on whether a type is a tensor is in each case, one rule with this as its
 -- data (FR-COMP-010 points 2 and 3, FR-COMP-031 point 16; ASSUMPTIONS A158): a call of a map of the
@@ -142,7 +148,7 @@ type Meant = mt_rules: [Constraint], mt_spans: [(Meta, Span)], mt_said: [Diag]
 
 -- The value of a left side with letters: the letters of the result, those of the axes of the value
 -- in their order (none when it is read at no letters), the type of the value and that of the node.
-type Letters = lr_result: [Int], lr_value: [Int], lr_had: Type, lr_res: Type
+type Letters = lr_result: [Int], lr_value: [Int], lr_had: Type, lr_res: Type, lr_reads: [([Int], Type)]
 
 -- The place of letter r among the letters ls, counted from k; past their end when it is not one
 -- (stages 5 and 7 read the axes of the algebra of indices by it).
@@ -164,8 +170,9 @@ type MapForm = mf_sym: Sym, mf_cands: [Candidate], mf_argps: [Meta], mf_args: [T
 type Maker = mk_kind: AgentKind, mk_sym: Sym, mk_type: Sym
 
 -- A tensor read, or written: a write of several elements takes their tensor, or one number for all
--- of them (FR-COMP-031 point 14).
-type Access = AccessRead | AccessWrite
+-- of them (FR-COMP-031 point 14); written by a value at letters (`AccessLettered`), it takes the
+-- element of their tensor, the sizes joined by letter.
+type Access = AccessRead | AccessWrite | AccessLettered
 
 -- An axis of a tensor read or written: taken at an index, of a type still to be known (a number, or
 -- a tensor of numbers that gathers), or kept with its size. Which kept axes a map goes along is the
@@ -178,8 +185,9 @@ type Index = IndexAt Type | IndexKept Dim
 -- one that gives its result twice, as the state and the reply (`Packs k twice`: the step of an agent
 -- whose message is several parameters, or whose state is what it answers, FR-COMP-009 point 1). A member of a
 -- member is made a value of the outer union through each, the inner first, each member with the
--- union it makes.
-type Conversion = Inject [(Sym, Type)] Type | Drop | Spread | Packs Int Bool
+-- union it makes. `Sized`: a tensor whose type does not write a size given where the type given
+-- writes it, checked to have it there (FR-COMP-031 point 15).
+type Conversion = Inject [(Sym, Type)] Type | Drop | Spread | Packs Int Bool | Sized Type
 
 -- The solution: the unknowns bound; the dimensions bound; the set of types each unbound unknown may still be; the
 -- constraints waiting on each unknown; those woken by a binding, to be run again; those set aside
@@ -484,6 +492,67 @@ fn :: equate Solve Meta Type Type Why => Solve
         | Nothing and rests on fault s [a, b] => errors through (errors through s a) b
         | Nothing => errors through (errors through (said at s n "{why words why}: two types that must be one: {type text s a} and {type text s b}{form note s a b}") a) b
 
+-- Two values made one (`Eq`: the arms of a choice, the elements of a list), before they are: on each axis where one writes a number and the other a size the build does not
+-- know (a size known at run, or a type that writes no sizes), the size is not known for both, in
+-- whichever order they meet (ASSUMPTIONS A187). A side is lowered through the unknown that holds
+-- its type, or the unknown of its size; a type written with no unknown is a fact of its own value
+-- and stays. Two numbers that differ are left to the join, which refuses them. The parts of a type
+-- applied and of a tuple meet the same way.
+fn :: sizes met Solve Type Type => Solve
+      sizes met s a b =  (find s a, find s b) ->
+        | (TTensor c _ ds, TTensor _ _ es) => (sizes least s ds es) ->
+          | Some least => side lowered (side lowered s a c least) b c least
+          | Nothing => s
+        | (TCon c xs, TCon d ys) and c == d => (zipped xs ys) fold (acc xy => sizes met acc (first of pair xy) (second of pair xy)) s
+        | (TTuple xs, TTuple ys) and (list len xs) == (list len ys) => (zipped xs ys) fold (acc xy => sizes met acc (first of pair xy) (second of pair xy)) s
+        | otherwise => s
+
+-- The sizes two tensors give when one loses a number to the other: none when no axis does.
+fn :: sizes least Solve [Dim] [Dim] => Maybe [Dim]
+      sizes least _ [] [] =  Nothing
+      sizes least _ [] es =  Some (es map (_ => DimRun))
+      sizes least _ ds [] =  Some (ds map (_ => DimRun))
+      sizes least s ds es =
+        | (list len ds) == (list len es) and list any (zipped ds es) (de => size lost s de) => Some ((zipped ds es) map (de => size least s de))
+        | otherwise => Nothing
+
+fn :: size lost Solve (Dim, Dim) => Bool
+      size lost s (d, e) =  (resolved dim s d, resolved dim s e) ->
+        | (DimSize _, DimRun) => True
+        | (DimRun, DimSize _) => True
+        | otherwise => False
+
+fn :: size least Solve (Dim, Dim) => Dim
+      size least s (d, e) =
+        | size lost s (d, e) => DimRun
+        | otherwise => d
+
+-- One side of two values made one, given the sizes they meet at: its type, when an unknown holds
+-- it, is the tensor of those sizes where its own are lost; else each unknown of a size it loses is
+-- a size known at run.
+fn :: side lowered Solve Type Sym [Dim] => Solve
+      side lowered s t c least =  (find s t, end meta s t) ->
+        | (TTensor _ f ds, Some m) => s with sv_binds = meta put (sv_binds s) m (TTensor c f (lowered dims ds least))
+        | (TTensor _ _ ds, Nothing) => (zipped ds least) fold (acc dl => dim lowered acc dl) s
+        | otherwise => s
+
+fn :: lowered dims [Dim] [Dim] => [Dim]
+      lowered dims [] least =  least map (_ => DimRun)
+      lowered dims ds least =  (zipped ds least) map (dl => dim least kept dl)
+
+fn :: dim least kept (Dim, Dim) => Dim
+      dim least kept (_, DimRun) =  DimRun
+      dim least kept (d, _) =  d
+
+-- An unknown of a size whose number is lost: the last unknown its chain is bound through is a size
+-- known at run.
+fn :: dim lowered Solve (Dim, Dim) => Solve
+      dim lowered s (DimMeta m, DimRun) =  (meta find (sv_dims s) m) ->
+        | Some (DimMeta n) => dim lowered s (DimMeta n, DimRun)
+        | Some (DimSize _) => s with sv_dims = meta put (sv_dims s) m DimRun
+        | otherwise => s
+      dim lowered s _ =  s
+
 -- Two function types of which one takes one value and the other several: the note that tells a
 -- lambda of several parameters from one that takes a tuple apart (FR-COMP-013 point 2), or nothing.
 -- The note names both forms, since the types do not say which side the lambda is.
@@ -551,6 +620,8 @@ fn :: constraint place Constraint => Meta
         | Apply p _ _ _ _ => p
         | Widen p _ _ _ => p
         | Regroup p _ _ _ => p
+        | OnLetters p _ _ _ => p
+        | Meet p _ _ _ => p
         | OnTensor p _ _ => p
 
 -- A constraint waits on an unknown until it is bound.

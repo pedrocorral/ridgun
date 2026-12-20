@@ -1,0 +1,19 @@
+-- @tests TS-COMP-031
+-- aspect: errors, result
+-- case: a tensor of 3 elements whose size is known only at run, named first and then given where a type writes 4, stops at that place: the name keeps the size known at run, it is not given the 4 of the place where it is used
+-- source: FR-COMP-010 point 1; FR-COMP-031 point 15; ASSUMPTIONS A187; FINDINGS E503
+-- expect-output:
+--   runtime error: element-wise expression: the shapes differ
+-- expect-exit: 1
+
+fn :: f Tensor[U32 * 4] => U32
+      f a =  tensor sum (a_i + a_i)
+
+fn :: g Int => Tensor[U32 * _]
+      g n =  Tensor[U32 * n] with 1
+
+fn :: main => ()
+      main =
+        k = 3
+        t = g k
+        echo (f t)
