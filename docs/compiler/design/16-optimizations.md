@@ -349,9 +349,22 @@ of a turn of `g` rows from the body of one row:
 - an operation is its `by g` variant where it has one within the set of the version; where it has
   none, it is its variant for one row, once for each row of the turn.
 
-The `g` numbers and the groups of `g` rows are the vector values of M (06). A body with a step
-that cannot be written for `g` rows keeps that version at one row a turn. The results are those
-of one row a turn, for every number of rows (FR-COMP-034 point 7).
+The groups of `g` rows are the vector values of M (06); the `g` numbers of a row are `g` words,
+joined into lanes where a lane operation takes them. A body with a step that cannot be written
+for `g` rows keeps that version at one row a turn. The results are those of one row a turn, for
+every number of rows (FR-COMP-034 point 7).
+*Where a turn stops.* A program that stops must stop at the row, and with the line, of one row a
+turn, with the rows before it written: the same program on a processor with the wide form and on
+one without may not report two faults (law 5). So:
+- the test of a turn asks that `g` rows are left and, for each step whose condition is written
+  from the counter and from values that stay (a place at the counter inside its axis, at the
+  first and the last row of the turn; a table of bytes that holds 256), that condition, as truth
+  values. It fails: one row a turn from that row on;
+- "can this step stop, given what is known" is one question, asked of a step with what the build
+  knows: the count, the sizes a check or a test learned, what the entry of a bounded round asked
+  (R19). A step it answers no for stays the checked step of M; M has no step without its check;
+- a step that can still stop (a place computed from the data of the row) runs row after row,
+  before any write of the turn; a body that cannot be ordered so keeps one row a turn.
 Where no variant says `by` the turn is still taken: FR-COMP-034 point 6 ties the turn to the
 round (no group goes round, each number stays or goes up by one), not to a `by`. The rows do not
 depend on one another, and written side by side the processor works on them at once.
@@ -411,7 +424,10 @@ or leave the word for a big number, only by such a parameter:
 - its sum or difference with a `same` word.
 
 The parameter moves by one, so the first and the last value are the extremes. For each such step
-the entry asks its condition at both, once, as truth values and never as a step that stops.
+the entry asks its condition at both, once, as truth values and never as a step that stops. It
+asks first that the count is not below 0 (a counter already past its stop would have its first
+and last value the other way round), and it asks a counter one away from each end of the words,
+so that the counter moved by one, in any round, is a word with no fact of its own.
 `bounded round` gives two copies of the round:
 - the *bounded* round, in which those steps are known to pass. What the entry asked is a field
   of the bounded round, `known` (03): for each condition, its kind and the parameters it is of.
@@ -474,7 +490,21 @@ fn :: optimise Program => Program
       optimise p       =  p -> open calls -> fuse loops -> reach -> own
 
 fn :: open calls Program => Program
-      open calls p       =  p until stable (x => x -> inline -> simplify -> specialise -> versions -> bounded rounds -> wide turns -> rounds as loops) by calls left
+      open calls p       =  p -> open all -> versions -> bounded rounds -> wide turns -> open all
+
+fn :: open all Program => Program
+      open all p         =  p until stable (x => x -> inline -> simplify -> specialise -> rounds as loops -> simplify) by calls left
+
+-- Why two `open all` and the three between them once. The first makes every `Loop` it can; the calls of
+-- operations stay, the run chooses their code and `inline` does not open them. `versions`,
+-- `bounded rounds` and `wide turns` then run once each, on a program where nothing is left to open: a
+-- round that could be a `Loop` already is one, so no round is bounded that a later pass would have made
+-- a `Loop`; and a turn reads the calls of its operations before anything opens them. The second opens
+-- the definitions and variants that the versions and the turns left as calls, with the copies and the
+-- loops that brings. `inline` does not open a function that calls one with a `known` (R19): the asks
+-- of an entry stay in one place, so `known callers` can check them.
+-- Two limits, said here (law 4): a round that the second `open all` makes, or that it could have made
+-- a `Loop` only after its operations are opened, is not bounded and takes no turn; it keeps its tests.
 
 fn :: own function MFn Modes => MFn
       own function f   m     =  live after f -> (live => place counts f live m) -> take parts -> reuse -> cancel
