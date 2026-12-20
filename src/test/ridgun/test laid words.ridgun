@@ -174,6 +174,11 @@ fn :: small swapped => String
 fn :: small counted => String
       small counted =  lines ["fn :: once Tensor[U16 * n] Tensor[U16 * n] Tensor[U16 * n] => ()", "      once a tab p =", "        a_i = (a_i * 3) + tab_(p_i) + 1", "", "fn :: total Tensor[U64 * n * m] => Int", "      total t =  tensor sum t", "", "fn :: main => ()", "      main =", "        a = Tensor[U16 * 5] with 1", "        p = Tensor[U16 * 5] with 0", "        once a a p", "        s = Tensor[U64 * 2 * 3] with 7", "        echo (total s)"]
 
+-- Clauses chosen by the rank of a packed tensor and of a tensor of values, with the sizes of its
+-- axes.
+fn :: small shaped => String
+      small shaped =  lines ["fn :: shape Tensor[U16] => String", "      shape (Tensor[U16 * n] v) = \"vector \" + (int to str n)", "      shape (Tensor[U16 * r * c] m) = \"matrix \" + (int to str r) + \"x\" + (int to str c)", "      shape _ = \"higher\"", "", "fn :: names Tensor[String] => Int", "      names (Tensor[String * r * c] m) = r * c", "      names _ = 0", "", "fn :: main => ()", "      main =", "        echo (shape (Tensor[U16 * 2 * 3]))", "        echo (names (Tensor[String * 2 * 3] with \"a\"))"]
+
 fn :: small element => String
       small element =  lines ["fn :: main => ()", "      main =", "        t = Tensor[U8 * 4 * 4]", "        r = str to int \"2\"", "        t_(r, 1) = 200", "        echo t_(r, 1)"]
 
@@ -299,7 +304,9 @@ fn :: main => ()
         e92 = prints times "9" (small element) "rt index_outside" 6 "each index checked below the size of its axis, for the read and for the write, and the index known only at run tested an Int in a word (index word)"
         e93 = clean "9" (small element) "elements read and written in place laid with no fault of M or of L"
         e95 = prints times "8" (small counted) "shape count" 2 "the counts its types do not write are asked of M: the tensor written in place and the tensor summed; the copy back reads its own after the loop (count asked, elements counted)"
+        e96 = clean "9" (small shaped) "the rank and the sizes a tensor pattern asks, read in place of a packed tensor and down the lists of a tensor of values, laid with every slot set on each path (rank found, part found)"
+        e97 = prints times "9" (small element) "= shr s" 2 "the form of a tensor told once for each access, the write and the read: its header read and shifted once, and the number of axes, the size of each and the first element read by the slot it fills (packed into; 8 when each reader told it again)"
         e94 = clean "9" (small counted) "the count of the elements of a packed tensor and of a tensor of words, read in place before a write, after a copy and for a sum, laid with every slot set on each path and its labels apart from those of the loop (elements counted)"
-        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95
+        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97
         | fails == 0 => echo "[PASS] test laid words"
         | otherwise => echo "[FAIL] test laid words: {fails}"

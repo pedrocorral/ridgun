@@ -1,0 +1,40 @@
+-- @tests TS-COMP-046
+-- aspect: result, neighbours, targets
+-- case: the rank and the sizes a tensor pattern asks of a tensor whose type writes neither are read where the tensor lies: of a packed tensor (elements of 1 or 2 bytes) and of a tensor of words from its shape, of a tensor of values (lists of lists) down the first item of each list. Ranks 1 and 2 take their clauses with their sizes, rank 3 the last clause (a tensor of values has one or two axes), on every target
+-- source: FR-COMP-046 points 4 and 5; FR-COMP-047; FINDINGS E389
+-- expect-output:
+--   u8: vector 5
+--   u16: matrix 2x3
+--   u16: higher
+--   int: matrix 3x1
+--   text: vector 2
+--   text: matrix 2x3
+
+fn :: shape8 Tensor[U8] => String
+      shape8 (Tensor[U8 * n] v) = "vector " + (int to str n)
+      shape8 (Tensor[U8 * r * c] m) = "matrix " + (int to str r) + "x" + (int to str c)
+      shape8 _ = "higher"
+
+fn :: shape16 Tensor[U16] => String
+      shape16 (Tensor[U16 * n] v) = "vector " + (int to str n)
+      shape16 (Tensor[U16 * r * c] m) = "matrix " + (int to str r) + "x" + (int to str c)
+      shape16 _ = "higher"
+
+fn :: shapeint Tensor[Int] => String
+      shapeint (Tensor[Int * n] v) = "vector " + (int to str n)
+      shapeint (Tensor[Int * r * c] m) = "matrix " + (int to str r) + "x" + (int to str c)
+      shapeint _ = "higher"
+
+fn :: shapetext Tensor[String] => String
+      shapetext (Tensor[String * n] v) = "vector " + (int to str n)
+      shapetext (Tensor[String * r * c] m) = "matrix " + (int to str r) + "x" + (int to str c)
+      shapetext _ = "higher"
+
+fn :: main => ()
+      main =
+        echo ("u8: " + (shape8 (Tensor[U8 * 5])))
+        echo ("u16: " + (shape16 (Tensor[U16 * 2 * 3])))
+        echo ("u16: " + (shape16 (Tensor[U16 * 2 * 3 * 4])))
+        echo ("int: " + (shapeint (Tensor[Int * 3 * 1])))
+        echo ("text: " + (shapetext (tensor from list ["a", "b"])))
+        echo ("text: " + (shapetext (Tensor[String * 2 * 3] with "a")))
