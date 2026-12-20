@@ -279,7 +279,7 @@ a tensor in the runtime library are). In such a function the kind is a variable 
   kinds. In the copy each of those variables is the kind, on the type of every tensor it stood on.
 - The copy is the copy of R7, made by the same `copy for`: one for each pair (callee, what the call
   fixes), shared by every call. What a call fixes is the known functions (R7), the known kinds,
-  and the form of a region made in view (R16).
+  the form of a region made in view (R16), and the width of a turn for an operation (R18).
   The kinds are a table with a fixed number of rows, so the copies are finite.
 - A call inside the function that hands its own variable on fixes nothing. It is fixed when the
   copy is made: the call in the copy gives a known kind. `open calls` goes on until none is left.
@@ -346,8 +346,21 @@ of a turn of `g` rows from the body of one row:
   the rows of the turn, and what is computed from them is `g` numbers;
 - a row of a table read at the row is the `g` rows read side by side, and a row written is the
   `g` rows written;
-- an operation is its `by g` variant where it has one within the set of the version; where it has
-  none, it is its variant for one row, once for each row of the turn.
+- an operation is its `by g` variant where it has one within the set of the version. Where it
+  has none, the call is one call of the copy of that operation *for `g` rows*: the code the
+  version runs for it (its variant within the set, or its portable definition), written for `g`
+  rows by these same four lines, so the operations it calls are in turn their copies for `g`
+  rows, down to the instructions. The width is one more fact a call fixes, and the copy is made
+  by the same `copy for` (R7, R17): one for each (operation, set, `g`), shared by every round
+  that calls it. Where the body of the operation cannot be written for `g` rows, there is no
+  such copy, and the call is a step that cannot be written for `g` rows.
+
+So in a turn the rows go on step by step together (the first step of every row, then the second),
+which is what lets the processor work on them at once. Calling the operation once for each row
+does not: measured (FINDINGS E500, 2026-12-20), eight calls a turn of a block of AES-256 took
+1 941 ns a page against 1 786 ns with one row a turn. And opening the operation into every round
+whatever its size would write its code in each round, once for each width, and leave the bound of
+opening with no meaning in a version; a copy is written once.
 
 The groups of `g` rows are the vector values of M (06); the `g` numbers of a row are `g` words,
 joined into lanes where a lane operation takes them. A body with a step that cannot be written
@@ -503,8 +516,9 @@ fn :: open all Program => Program
 -- the definitions and variants that the versions and the turns left as calls, with the copies and the
 -- loops that brings. `inline` does not open a function that calls one with a `known` (R19): the asks
 -- of an entry stay in one place, so `known callers` can check them.
--- Two limits, said here (law 4): a round that the second `open all` makes, or that it could have made
--- a `Loop` only after its operations are opened, is not bounded and takes no turn; it keeps its tests.
+-- Two limits, said here (law 4). A round that the second `open all` makes is not bounded and takes no
+-- turn; it keeps its tests. A round that could be a `Loop` only once its operations are opened is never
+-- one: it reaches an operation, so its versions stay rounds, bounded and turned where they can be.
 
 fn :: own function MFn Modes => MFn
       own function f   m     =  live after f -> (live => place counts f live m) -> take parts -> reuse -> cancel
@@ -534,7 +548,7 @@ of `layout function`.
 | `known function sites` | the program, the recursion shape of each function | every call that gives a known function to a `same` parameter the callee only applies or hands on | copies |
 | `known kind sites` (R17) | the program | every call that gives, or takes back, a tensor of a known element kind where the callee has a variable for it | copies; reads the name of a function |
 | `known region sites` (R16) | the program, the recursion shape of each function | every call that gives a region made in view to a `same` parameter | copies; reads the name of a function |
-| `copy for` | the program, such a call | the program with the copy for that pair, made once, and the call sent to it. The pair is (callee, what the call fixes): known functions (R7), known kinds (R17), the form of a region (R16), whose parts become parameters | makes a second copy for one pair |
+| `copy for` | the program, such a call | the program with the copy for that pair, made once, and the call sent to it. The pair is (callee, what the call fixes): known functions (R7), known kinds (R17), the form of a region (R16), whose parts become parameters, the width of a turn for an operation (R18) | makes a second copy for one pair |
 | `versions` (R18) | a function, its recursion shape, the sets of features of the target | the function; or, when a loop of it reaches an operation, the function with one copy of that loop for each set (the levels, the variants reached), each call of an operation in a copy sent to the variant its set gives, and the `Switch` of the choice before the loop | puts a choice in a round; makes a copy for a set that no level has and no variant reached needs; makes two copies for one set |
 | `wide turn` (R18; `wide turns` is each round of a version through it) | a round of a version, the set of that version, the width `turn width` gives | the round; or, when no group goes round in it and each number stays or goes up by one, the round that takes `g` rows a turn while `g` are left and then one | takes a width `turn width` did not give; changes what the round gives for any number of rows; lifts a round where a group goes round |
 | `turn width` (R18) | a round of a version, the set of that version, the `by` of the variants within it, the rows in flight of the target, the vector registers of the set, the groups alive at once in a row (`live after`) | `g`: the largest `by`; or, where none says, the largest of 1, 2, 4, 8 within the rows in flight whose rows fit the registers | holds a number of its own; gives a width whose rows do not fit the registers |
