@@ -60,6 +60,9 @@ sp 2` as "is a closure"; `__rg_rest__`; the hand lists for arity 0, 1, 2, 3, ≥
 - `Inject m e`: by the representation of the union (07, `repr`): often no code.
 - `Tensor` forms: element kind and rank are on the type; each form is one `Prim` or runtime `Call`.
   A missing type cannot happen (T's verifier); there is no "kind unknown, test at run time".
+  In a function written for every element type the kind is a variable of the function; a call
+  that gives it a tensor of a known kind calls the copy made for that kind, where the kind is on
+  the type again (16, R17).
 - `Each` (an element-wise expression) becomes `Loop` directly: see Loops below.
 
 ### Agents, parallel lines, scopes
@@ -146,6 +149,9 @@ type MLoop = space: [MAtom]                    -- the size of each index
   one place of tensors (`round as loop`; 16, R16). It is the same value, so joining, writing in
   place, the verifier and every back end read one form. No other pass makes a `Loop`, and no pass
   reads the name of the function it makes one from.
+- **Kinds.** Always known where a `Loop` is made: from T for an `Each`, and for a round from the
+  types of M, which hold the kind of each tensor. A round over a tensor whose kind is a variable
+  becomes a `Loop` in the copy made for the kind (16, R17), not before.
 - **One table of scalar operations** (`ScalarOp`: what it takes, what it gives for each element kind).
   The verifier, the kind rules, the printer and each back end fold over it. Nobody restates it.
 - **Joining.** Two `Loop`s in a row over the same space, where the second reads what the first makes
@@ -173,6 +179,10 @@ type MLoop = space: [MAtom]                    -- the size of each index
   `Call`; `Prim (Cpu instruction)` with vector operands appears only inside the variants. Which
   variant runs is chosen once at start by the features of the processor: a table of the runtime
   filled from the `Attrs`. The portable definition is the variant every target has.
+  In a loop the choice is not made each round. A loop that reaches an operation has a version
+  for each set of features (the levels, the variants reached); in a version the call is a call of
+  the variant its set gives, which `inline` opens, and the choice stands once before the loop
+  (16, R18; FR-COMP-034 point 5). So a call through the table is a call outside every loop.
 - `idem ::` (FR-COMP-035): a wrapper `MFn` made here from the attribute: look up the arguments in
   the table of the function; found → return; else call the body and store.
 Both go down through M and L like any code. There is no second lowering that writes LLVM text.

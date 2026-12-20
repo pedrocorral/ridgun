@@ -150,6 +150,9 @@ type MAtom = Var MVar | Num Int | Real Real | Text TextId | Unit | Global Sym   
   Liveness, last use, inlining and reachability are each one short pass over this.
 - M has no pattern, no lambda, no nested call. It keeps the types (`MType`: the type with its
   variables erased to "a counted value" or "a word") because counts and layout need them.
+  One variable is not erased: the one that stands for the element kind of a tensor. The kind
+  decides the code of every read and write, so the type of a tensor in M holds its kind, or that
+  variable of the function, until a copy made for the kind puts the kind in its place (16, R17).
 - Memory operations exist only here and are written by one pass (`middle/opt/own`).
 
 ## 8. L — machine words (`back/lir/lir`)

@@ -2,7 +2,7 @@
 id: DESIGN-COMP-16
 title: The optimizations of the catalog as general rules of the design
 status: accepted
-related: [ADR-0047, ADR-0048, FR-COMP-047, FR-COMP-001, FR-COMP-002, FR-COMP-004, FR-COMP-010, FR-COMP-011, FR-COMP-031, FR-COMP-036, DESIGN-COMP-STONE, DESIGN-COMP-03, DESIGN-COMP-06, DESIGN-COMP-07, DESIGN-COMP-13, DESIGN-COMP-14]
+related: [ADR-0047, ADR-0048, FR-COMP-047, FR-COMP-001, FR-COMP-002, FR-COMP-004, FR-COMP-010, FR-COMP-011, FR-COMP-031, FR-COMP-034, FR-COMP-036, DESIGN-COMP-STONE, DESIGN-COMP-03, DESIGN-COMP-06, DESIGN-COMP-07, DESIGN-COMP-13, DESIGN-COMP-14]
 read_when: Before writing any pass of stage 8, the ownership pass, the calling rule, the LLVM generator or the parallel part of the runtime; before saying that a change keeps the speed and the memory of today.
 ---
 # 16 — The optimizations of the catalog as general rules
@@ -216,6 +216,9 @@ What it gives: the body of the function is the `Loop`, then the result.
 - *Out.* `Fresh` when the tensor written was made for the walk and nothing read it before the
   first round; else the tensor itself: `Renew` when it has one owner (R13), else `Into`, by the
   rule of writing in place (06; R5).
+- *Kinds.* The element kind of each tensor read and of the tensor written, from their types, as
+  for every `Loop` (06). In a function written for every element type the kind is a variable; it
+  is known in the copy made for a kind (R17), and the `Loop` is made there.
 
 The function is then a function of one `Loop` and calls nothing: `inline` opens it where it is
 called, and joining (06) puts its `Loop` with those beside it. So a map of a tensor by a function
@@ -225,6 +228,7 @@ tensor between them. The same walk written by a user is that pass too.
 What is not this rule, and stays a round (R12: one jump each round, no call):
 - a round that calls a function that was not opened, makes a value, reads at another place than
   the counter's, or has a step the table does not have;
+- a round whose tensor has a variable for its element kind (R17): a `Loop` has its kinds;
 - a round that hands on a value computed from the elements (a fold). Whether a fold of a tensor is
   a `Loop` is not decided;
 - the pieces of parallel work (R15): each piece is a call of `piece`.
@@ -235,6 +239,85 @@ Why this rule and not another. Decided on 2026-12-19 (FINDINGS E472).
   tensor between them. The compiler before made one pass of it, so §4 would not hold.
 - A form of M for the maps of a tensor, read by a pass of stage 8, gives the one pass, but then a
   stage knows the maps of a tensor (against R7), and a walk a user writes gets nothing (law 4).
+
+**R17. `specialise`: a function given a tensor of a known element kind gets a copy for it.** The
+element kind of a tensor (its width, signed or not, a `Real`, a counted value) decides the code that
+reads and writes an element. 06 says a tensor form has its kind on the type, and that no kind is
+tested at run time. A function may be written for every element type (`Tensor[V * n]`; the maps of
+a tensor in the runtime library are). In such a function the kind is a variable of the function.
+- M keeps it: the type of a tensor in M holds its element kind, or the variable of the function
+  that stands for it (03 §7). Nothing else of a type variable is kept.
+- A call fixes a kind when the tensor it gives, or the tensor it takes back, has a known kind where
+  the callee has a variable. Such a call becomes a call of a copy of the callee made for those
+  kinds. In the copy each of those variables is the kind, on the type of every tensor it stood on.
+- The copy is the copy of R7, made by the same `copy for`: one for each pair (callee, what the call
+  fixes), shared by every call. What a call fixes is the known functions (R7) and the known kinds.
+  The kinds are a table with a fixed number of rows, so the copies are finite.
+- A call inside the function that hands its own variable on fixes nothing. It is fixed when the
+  copy is made: the call in the copy gives a known kind. `open calls` goes on until none is left.
+
+So inside a copy every tensor form and every `Loop` has its kinds from the types, as 06 says, and
+R16 makes the `Loop` of a map there. The library holds no number for a kind, and no stage reads
+one. A function a user writes for every element type gets the same copies.
+A function whose kind is still a variable when `open calls` ends (it is reached only through a
+function value, or it is exported) keeps the forms it has for a variable kind: right, with no
+`Loop` (R16).
+
+Why this rule and not another. Decided on 2026-12-20 (FINDINGS E472).
+- The kind as a number that the lowering gives beside the type, and a copy for each constant: one
+  fact in two homes (law 3); only the functions of the library written with that number would
+  gain, and the same walk written by a user would not (law 4; R7, last sentence); and a copy for
+  each constant has no bound of its own.
+- A field of a function with the kind of what it gives: an element reads as an `Int`
+  (FR-COMP-031 point 4), so the function given to a map of a `Tensor[U8]` says nothing of `U8`;
+  and it speaks of what is written, not of what is read.
+- The kind read from the tensor at run time inside the loop: against 06 and FR-COMP-047 point 14.
+
+**R18. What the start chooses is a version of a loop; in a version every operation is known.** Two
+choices are made when a program starts: the variant of an `arch` operation (FR-COMP-034 point 4)
+and the version of a loop (FR-COMP-031 point 8: plain, AVX2, AVX-512). They are one choice: code
+made for a set of features of the processor. A level is such a set. FR-COMP-034 point 5 says an
+operation used in a loop is part of that loop, with the other operators; so a round does not ask
+which variant runs, and does not call it through a table.
+
+A *loop* here is a `Loop` of M or a round (R12). It *reaches* an operation when a call of the
+operation stands in what the loop repeats, or in an operation so reached. A loop that reaches an
+operation has *versions*, each a copy of the loop made for one set of features `F`:
+- *The sets.* The features of each level the target has, and the features of each variant
+  reached. So the copies are at most the levels and the variants reached: never a product.
+- *In the version for `F`.* Every operation reached is the first of its variants whose features
+  are within `F`; the portable definition needs none, so there is always one. This is known at the
+  build: the call is a call of that variant itself (a part of the symbol, 03), and `inline` opens
+  it as it opens any function. An operation called from inside a variant is found the same way,
+  from the `F` of the version it stands in. Every `Loop` in the version is written for the widest
+  level whose features are within `F`.
+- *The choice.* It stands before the loop, once for each run of the loop, never in a round: one
+  `Switch` on the word the start filled (R9: a word that cannot change), one arm for each
+  version. The processor takes the first version whose features it has, in this order: the
+  versions of the variants, in the order FR-COMP-034 point 4 gives the variants; then the levels,
+  the widest first. `RIDGUN_CPU` hides features from that word, and from nothing else.
+- *Outside a loop* a call of an operation is the `Call` of 06, through the choice of the start.
+
+The copy is again that of R7 and R17: one for each pair (loop, `F`), made once. A target says in
+its description (07) which sets it has; a target with one set (the encoder alone, wasm32) has one
+version, with the portable definitions opened in it.
+A loop that reaches two operations has no version for the features of two variants together unless
+one of the sets holds the other; in each version one of them may be the portable definition. That
+costs time, never the result. It is the price of copies that do not multiply, and it is said
+here so that it is no silent limit (law 4).
+The turn of several rows of a wide variant (FR-COMP-034 point 6) is written in the version of
+that variant. How a round takes several rows a turn is not written in this design yet.
+
+Why this rule and not another. Decided on 2026-12-20 (FINDINGS E501, E502).
+- A call through the word of the start in every round, as 06 read alone: measured, AES-256 in
+  counter mode over a page took 5 069 ns against 392 ns of OpenSSL (14 calls for each block), and
+  the portable SHA-256 13 581 ns against 8 625 ns of the compiler before (28 calls for each
+  block). The compiler before made the loop one function for the feature, with the variant
+  opened in it and the choice once for each run of the loop (611 ns): §4 would not hold.
+- A variant opened into a variant of the same processor, with the calling rule kept: the choice
+  of the start would stand in two places, the operation and its caller (law 3).
+- Every `Switch` on a value that cannot change taken out of every loop: the copies multiply with
+  each such `Switch` and nothing bounds them. The choices of the start are bounded by their sets.
 
 **What a round pays is a value: `round costs`.** An operation of M, beside `recursion shape`. For
 each function that calls itself, in the M that `optimise` gives, it gives the list of what a round
@@ -252,7 +335,7 @@ fn :: optimise Program => Program
       optimise p       =  p -> open calls -> fuse loops -> reach -> own
 
 fn :: open calls Program => Program
-      open calls p       =  p until stable (x => x -> inline -> simplify -> specialise -> rounds as loops) by calls left
+      open calls p       =  p until stable (x => x -> inline -> simplify -> specialise -> versions -> rounds as loops) by calls left
 
 fn :: own function MFn Modes => MFn
       own function f   m     =  live after f -> (live => place counts f live m) -> take parts -> reuse -> cancel
@@ -280,8 +363,10 @@ of `layout function`.
 |---|---|---|---|
 | `known values`, `rebuilt values`, `unused values` | a function | the identities of R6 | reads the name of a function; changes what the program gives |
 | `known function sites` | the program, the recursion shape of each function | every call that gives a known function to a `same` parameter the callee only applies or hands on | copies |
-| `copy for` | the program, such a call | the program with the copy for that pair, made once, and the call sent to it | makes a second copy for one pair |
-| `calls left` | the program | the number of `Apply`s and of such calls | — |
+| `known kind sites` (R17) | the program | every call that gives, or takes back, a tensor of a known element kind where the callee has a variable for it | copies; reads the name of a function |
+| `copy for` | the program, such a call | the program with the copy for that pair, made once, and the call sent to it. The pair is (callee, what the call fixes): known functions (R7), known kinds (R17) | makes a second copy for one pair |
+| `versions` (R18) | a function, its recursion shape, the sets of features of the target | the function; or, when a loop of it reaches an operation, the function with one copy of that loop for each set (the levels, the variants reached), each call of an operation in a copy sent to the variant its set gives, and the `Switch` of the choice before the loop | puts a choice in a round; makes a copy for a set that no level has and no variant reached needs; makes two copies for one set |
+| `calls left` | the program | the number of `Apply`s, of such calls, and of calls of an operation through the choice inside a loop | — |
 | `take parts` | a function with its counts | `Unpack` by R4 | changes a value that has two owners |
 | `mode step` (changed) | a function, the modes so far | as in 13, and the line of R2 | — |
 | `round as loop` (R16; `rounds as loops` is each function through it) | a function, its recursion shape | the function; or, when it is a counted round on one place of tensors, the function whose body is that `Loop` and its result | reads the name of a function; makes a `Loop` of a round that calls, makes a value, reads at another place or hands on a value computed from the elements |
@@ -332,6 +417,12 @@ The points of FR-COMP-047 that the catalog does not have:
 | 15: parallel work runs in parallel at every size, and is never slower for small pieces | R15; R7 (the piece is called directly) | the runtime library, R15 |
 | 16: every write to a tensor writes the tensor | R5: `Into` is the tensor, with any number of indexes | 06 loops, R5 |
 
+Two more, of other requirements:
+| What | Is the result of | Home |
+|---|---|---|
+| FR-COMP-010 point 3: a map of a tensor of any element type is the same loop as for one | R17 (the copy for the kind), then R7 and R16 | R17 |
+| FR-COMP-034 points 4 to 6, AC-2 and AC-4: an operation in a loop is part of the loop | R18 (the version of the loop, the variant opened in it) | 06 processor operations, R18 |
+
 ## 4. How it is known to hold
 - The acceptance tests of FR-COMP-011 and the cases under `tests/cases/perf/` are the tests of the
   pass named in §3. A pass is not done while one of them is slower or larger than today.
@@ -360,3 +451,12 @@ R16 is reasoned from 06 (loops, `recursion shape`) and R7. `form/stage8.ridgun` 
 `round as loop` yet, and nothing of R16 is run. Its first tests: a map of a tensor beside an
 element-wise statement over the same region, which must be one `Loop`; and a round that reads at
 another place than the counter's, which must stay a round.
+R17 is reasoned from 06 (the kind is on the type) and R7. R18 is reasoned from FR-COMP-034 points
+4 to 6, FR-COMP-031 point 8 and R12, and from what the compiler before did, read from the code it
+gave (2026-12-20). `form/stage8.ridgun` holds neither `known kind sites` nor `versions`, and
+nothing of the two is run. Their first tests. R17: one function written for every element type,
+called with a `Tensor[U8]` and with a `Tensor[Int]`, which must give two copies, each with its
+kind on every tensor form, and one copy when called twice with one kind. R18: a round that calls
+an operation of two variants, which must give one copy for each set with the variant opened in it
+and one `Switch` before the round; and a call of the operation outside any loop, which must stay
+a `Call`.
