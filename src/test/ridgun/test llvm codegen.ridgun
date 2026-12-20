@@ -14,9 +14,11 @@
 --               declares nothing it defines;
 --   targets:    the module names the triple and the data layout of its row;
 --   the variants of an `arch` function (FR-COMP-034 points 2, 4 and 8, FINDINGS E486): the portable
---               definition under `.portable`, the symbol a choice that reads the words of features
---               (`cpu word`) and tests the masks of each variant of x64 of one group in the order
---               written, else calls the portable definition; a variant of arm64 and one of four
+--               definition under `.portable`; the symbol reads the address the start chose from
+--               the slot of the choice and calls it, with no call of the runtime (06); the choice a
+--               word of the module and a function that reads the words of features (`cpu word`),
+--               tests the masks of each variant of x64 of one group in the order written, else keeps
+--               the portable definition, and that the start calls before `main`; a variant of arm64 and one of four
 --               groups are not written; the variant told the feature of its instruction; the
 --               instruction defined from its row (the intrinsic, its lanes, `alwaysinline`, its
 --               feature) and not declared, reading its groups at the addresses it is given and
@@ -95,13 +97,13 @@ fn :: module checked => Int
       module checked =
         f = LFn (fn named 7) 1 2 MapEmpty [CallRt 3 [FromSlot 0] (Some 1), CallRt 3 [FromSlot 1] (Some 1), CallFn (fn named 9) [FromSlot 1] (Some 1), Return (FromSlot 1)]
         g = LFn (fn named 9) 1 1 MapEmpty [Return (FromSlot 0)]
-        ir = module text (ll module (one entry) (linux x86) (Words [f, g] []) [f, g] [] [])
+        ir = module text (ll module (one entry) (linux x86) (Words [f, g] []) [f, g] [])
         e1 = assert true ((times in ir "declare i64 @rg_str_len(") == 1) "an entry called twice is declared once"
         e2 = assert true ((times in ir ("declare tailcc i64 @" + (symbol of link (fn named 9)) + "(")) == 0) "a function the module defines is not declared"
         e3 = assert true ((str contains ir "target triple = \"x86_64-unknown-linux-gnu\"") and (str contains ir ("target datalayout = \"" + (linux x86 layout) + "\""))) "the module names the triple and the layout of its row"
         closure = fn text (ll function (one entry) (LFn (ClosureLink (OfSym (Sym 7))) 2 2 MapEmpty [Return (FromSlot 1)]))
         e4 = assert true (str contains closure "define tailcc i64 @") "the second entry of a function value is tailcc (A143)"
-        begin = fn text (program start (fn named 7))
+        begin = fn text (program start (fn named 7) [])
         e5 = assert true ((str contains begin "define i64 @rg_program_main() nounwind") and (str contains begin ("tail call tailcc i64 @" + (symbol of link (fn named 7)) + "()"))) "the start the runtime calls is C and calls main"
         e1 + e2 + e3 + e4 + e5
 
@@ -123,21 +125,30 @@ fn :: variants checked => Int
         g = LFn (fn named 8) 1 2 MapEmpty [Return (FromSlot 0)]
         polyprod = variant fn 8 0 OnX64 1 [CallRt 6 [FromSlot 0, FromSlot 0, Imm 17] (Some 1), Return (FromSlot 1)]
         fs = [f, arm, wide, aes, bare, g, polyprod]
-        ir = module text (ll module (cpu entries) (linux x86) (Words fs []) fs [] [])
+        ir = module text (ll module (cpu entries) (linux x86) (Words fs []) fs [])
         e1 = assert true ((str contains ir ("define tailcc i64 @" + sym + ".portable(i64 %a0)")) and (str contains ir ("define tailcc i64 @" + sym + "(i64 %a0)"))) "the portable definition has its own symbol and the symbol is the choice"
         e2 = assert true ((str contains ir "@rg_cpu_word(i64 0)") and (str contains ir "@rg_cpu_word(i64 1)") and (str contains ir "33554432")) "the choice reads word 0 (variants may run) and word 1 for the bit of AES-NI (25)"
         e3 = assert true (((times in ir ("define tailcc i64 @" + (symbol of link (lfn_name arm)) + "(")) == 0) and ((times in ir ("define tailcc i64 @" + (symbol of link (lfn_name wide)) + "(")) == 0)) "a variant of arm64 and one of four groups are not written on x86-64"
         e4 = assert true ((str contains ir ("@" + (symbol of link (lfn_name aes)) + "(i64 %a0) nounwind \"target-features\"=\"+aes\"")) and (str contains ir ("define tailcc i64 @" + (symbol of link (lfn_name bare)) + "(i64 %a0) nounwind " + (char from code 123)))) "the variant is told the feature of its instruction, one with no instruction none"
         e5 = assert true ((str contains ir "define internal i64 @rg_cpu_aesenc(i64 %a0, i64 %a1) nounwind alwaysinline \"target-features\"=\"+aes\"") and (str contains ir "call <2 x i64> @llvm.x86.aesni.aesenc(<2 x i64> %v0, <2 x i64> %v1)") and (str contains ir "declare <2 x i64> @llvm.x86.aesni.aesenc(<2 x i64>, <2 x i64>)") and ((times in ir "declare i64 @rg_cpu_aesenc(") == 0)) "the instruction is defined from its row, laid in its caller, and not declared"
-        e6 = assert true ((seen first ir ("tail call tailcc i64 @" + (symbol of link (lfn_name aes)) + "(")) < (seen first ir ("tail call tailcc i64 @" + (symbol of link (lfn_name bare)) + "(")) and (seen first ir ("tail call tailcc i64 @" + (symbol of link (lfn_name bare)) + "(")) < (seen first ir ("tail call tailcc i64 @" + sym + ".portable("))) "the variants are tried in the order written, the portable definition last"
+        e6 = assert true ((seen first ir (kept address (symbol of link (lfn_name aes)))) < (seen first ir (kept address (symbol of link (lfn_name bare)))) and (seen first ir (kept address (symbol of link (lfn_name bare)))) < (seen first ir (kept address (sym + ".portable")))) "the variants are tried in the order written, the portable definition last"
         e7 = assert true ((str contains ir "switch i64 %q0, label %w0 [ i64 1, label %w1 i64 16, label %w2 i64 17, label %w3 ]") and (str contains ir "<2 x i64> %v1, i8 17)") and (str contains ir "declare <2 x i64> @llvm.x86.pclmulqdq(<2 x i64>, <2 x i64>, i8)")) "an immediate is chosen by a switch over the values of the bits it reads"
-        nowhere = module text (ll module (cpu entries) (wasm wasi) (Words fs []) fs [] [])
+        nowhere = module text (ll module (cpu entries) (wasm wasi) (Words fs []) fs [])
         e8 = assert true ((not (str contains nowhere ".portable")) and (not (str contains nowhere "rg_cpu_word")) and ((times in nowhere ("define tailcc i64 @" + (symbol of link (lfn_name aes)) + "(")) == 0) and (str contains nowhere ("define tailcc i64 @" + sym + "(i64 %a0)"))) "a target with no processor writes no variant and no choice"
         opened = seen first ir "define internal i64 @rg_cpu_aesenc("
         defn = str slice ir opened (seen first ir "declare <2 x i64> @llvm.x86.aesni.aesenc(")
         e9 = assert true ((not (str contains defn "call i64 @")) and (str contains defn "%p0 = inttoptr i64 %a0 to ptr") and (str contains defn "store <2 x i64> %x0, ptr %p0, align 1") and (str contains defn "ret i64 0")) "the instruction reads its groups at the addresses it is given, stores at the first, calls nothing of the runtime, and gives unit"
         e10 = assert true ((str contains ir "%u0 = ashr i64 %a2, 1") and (str contains ir "%k0 = and i64 %u0, 17") and (str contains ir (", 9" + (char from code 10)))) "an immediate is read from its Int word; a variant of an instruction whose feature a level holds needs that level (pclmul, level 3)"
-        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10
+        under = str slice ir (seen first ir ("define tailcc i64 @" + sym + "(i64 %a0)")) (seen first ir ("define i64 @" + sym + ".portable.choose()"))
+        e11 = assert true ((str contains under ("load i64, ptr ")) and (str contains under ("@" + sym + ".portable.chosen")) and (str contains under "tail call tailcc i64 %q") and (not (str contains under "rg_cpu_word"))) "a call of the symbol reads the address the start chose from its slot and calls it, with no call of the runtime (06)"
+        e12 = assert true ((str contains ir ("@" + sym + ".portable.chosen = internal global i64 0, align 8")) and (str contains ir ("define i64 @" + sym + ".portable.choose()"))) "the choice is a word of the module and a function that fills it"
+        started = fn text (program start (fn named 9) [sym + ".portable"])
+        e13 = assert true ((seen first started ("call i64 @" + sym + ".portable.choose()")) < (seen first started ("tail call tailcc i64 @" + (symbol of link (fn named 9)) + "()"))) "the start makes the choice before it calls main"
+        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13
+
+-- The text that keeps the address of function s in the slot of a choice.
+fn :: kept address String => String
+      kept address s =  "store i64 ptrtoint (ptr @" + s + " to i64)"
 
 -- Where a text first holds another; the length of the text when it does not.
 fn :: seen first String String => Int

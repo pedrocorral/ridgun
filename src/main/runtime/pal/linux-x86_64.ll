@@ -368,6 +368,7 @@ define i1 @__rg_pal_has_threads() alwaysinline {
 define i64 @rg_run_program(i64 %heap) {
   call void @__rg_pal_thread_ready()
   call void @rg_runtime_init(i64 %heap)
+  call void @rg_cpu_find()
   %r = call i64 @rg_program_main()
   call void @rg_work_settle()
   ret i64 %r
@@ -1171,23 +1172,18 @@ define i64 @__rg_pal_arch_value() {
 
 ; ── The processor ────────────────────────────────────────────
 @rg_cpu_words = internal global [3 x i64] zeroinitializer
-@rg_cpu_known = internal global i64 0
 @rg_cpu_key = private constant [11 x i8] c"RIDGUN_CPU="
 
-; cpu word (w): word w of the features of the processor, found once (common/target, `FeatureMask`).
+; cpu find (): the words of the features of the processor (common/target, `FeatureMask`), found once
+; when the program starts, before `rg_program_main`, which fills the table of the variants from them.
 ; Word 0: bit 0 when the variants of `arch` functions may run, and bit k for each level k the code
 ; of the loops over elements may run (FR-COMP-031 point 8), numbered as the levels of x86-64: 2
 ; always, 3 with AVX2, BMI1, BMI2, FMA, PCLMULQDQ, POPCNT and SSE4.2 and the system keeping the
 ; registers of AVX, 4 with AVX-512 (F, DQ, BW, VL) and the system keeping its registers. Word 1:
 ; `cpuid` leaf 1 ecx; word 2: leaf 7 ebx (0 on a processor whose highest leaf is below 7).
 ; `RIDGUN_CPU=n` in the environment, n from 2 to 4, keeps the levels at n or below; at 2, no variant
-; runs and words 1 and 2 are 0 (FR-COMP-034 point 4). A word past 2 is 0.
-define i64 @__rg_pal_cpu_word(i64 %w) {
-entry:
-  %k = load i64, ptr @rg_cpu_known, align 8
-  %known = icmp ne i64 %k, 0
-  br i1 %known, label %read, label %find
-find:
+; runs and words 1 and 2 are 0 (FR-COMP-034 point 4).
+define internal void @rg_cpu_find() {
   %hw = call i64 @rg_cpu_found()
   %cap = call i64 @rg_cpu_env_cap()
   %lt = icmp slt i64 %cap, %hw
@@ -1217,9 +1213,11 @@ find:
   store i64 %w0, ptr %p0, align 8
   store i64 %w1, ptr %p1, align 8
   store i64 %w2, ptr %p2, align 8
-  store i64 1, ptr @rg_cpu_known, align 8
-  br label %read
-read:
+  ret void
+}
+
+; cpu word (w): word w of the features found at the start; a word past 2 is 0.
+define i64 @__rg_pal_cpu_word(i64 %w) {
   %in = icmp ult i64 %w, 3
   br i1 %in, label %get, label %none
 get:

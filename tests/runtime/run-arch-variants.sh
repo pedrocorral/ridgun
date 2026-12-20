@@ -25,7 +25,10 @@
 #                    message names the operation, the operand, the bytes and lanes, and is held by
 #                    the variant ("variant 1 of the function 'mix'");
 #   speed, memory:   n calls of the operation: the instructions grow as n (tests/runtime/growth.sh):
-#                    the features are found once and a call reads one word; the peak at 8 000 000
+#                    the features are found once and a call reads one word; the IR calls the word of
+#                    features (`rg_cpu_word`) only in the functions of the choices (`.choose`), which
+#                    the start calls before `main`, so that a call of the operation calls nothing of
+#                    the runtime (06: chosen once at start; FINDINGS E504); the peak at 8 000 000
 #                    calls is within 2 MB of the peak at 2 000 000: each group a call makes is freed.
 # Not covered here: the bits of an instruction against the portable definition (the FIPS cases of
 # tests/runtime/run-arch-functions.sh, run on both paths); a processor without AES-NI (the choice
@@ -78,7 +81,13 @@ fn :: main => ()
 EOF
 
 cd "$tmp" || exit 1
-if timeout 300 "$ridgunc" build marks.ridgun -o marks --quiet > build.txt 2>&1; then
+if RIDGUN_KEEP_IR="$tmp/marks.ll" timeout 300 "$ridgunc" build marks.ridgun -o marks --quiet > build.txt 2>&1; then
+  outside=$(awk '/^define / { f = $0 } /call i64 @rg_cpu_word\(/ && f !~ /\.choose\(\)/ { print f }' marks.ll | head -3)
+  if [ -z "$outside" ] && grep -q '\.choose()' marks.ll && awk '/^define i64 @rg_program_main\(/ { on = 1 } on && /call i64 @.*\.choose\(\)/ { found = 1 } on && /^}/ { on = 0 } END { exit !found }' marks.ll; then
+    ok "the word of features is read only by the choices, which the start makes before main: a call of the operation calls nothing of the runtime"
+  else
+    bad "a function other than a choice reads the word of features, or the start makes no choice: '$outside'"
+  fi
   got=$(timeout 60 ./marks 2>&1)
   want="2000011 2000014
 2 5"

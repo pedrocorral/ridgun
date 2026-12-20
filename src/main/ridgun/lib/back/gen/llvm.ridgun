@@ -67,7 +67,14 @@ type LlFn = llf_name: String, llf_conv: LinkConv, llf_params: Int, llf_slots: In
 -- parameters, or data.
 type LlDeclare = DeclaredFn String LinkConv Int | DeclaredData String
 
-type LlModule = llm_triple: String, llm_layout: String, llm_declares: [LlDeclare], llm_data: [LinkData], llm_fns: [LlFn], llm_instrs: [CpuInstruction]
+-- A module: its target, what it declares, its data, its functions, the instructions it defines, and
+-- the choices it holds (each the slot of a word and the function the start calls to fill it, named by
+-- the option the choice falls back to).
+type LlModule = llm_triple: String, llm_layout: String, llm_declares: [LlDeclare], llm_data: [LinkData], llm_fns: [LlFn], llm_instrs: [CpuInstruction], llm_chosen: [String]
+
+-- What some functions of L are written as: functions, and the choices among them that the start
+-- makes, each named by the option it falls back to, so that no two choices share a name.
+type LlWritten = lw_fns: [LlFn], lw_chosen: [String]
 
 -- ── From L ──
 
@@ -86,24 +93,27 @@ fn :: ll function Entries LFn => LlFn
 -- level under its symbol and the number, and the function that chooses. A loop that cannot (it
 -- returns, or leaves a block around it) keeps its function, which then has the versions. The rest
 -- of a function is one: its code is not copied for each level.
-fn :: ll versions Entries [CpuVersion] LFn => [LlFn]
+fn :: ll versions Entries [CpuVersion] LFn => LlWritten
       ll versions t vs f =
-        | list len vs == 0 or not (holds loop (lfn_body f)) => [ll function t f]
+        | list len vs == 0 or not (holds loop (lfn_body f)) => LlWritten [ll function t f] []
         | otherwise =>
           apart = loops apart f
-          (versions made t vs (ap_words apart) (ap_fn apart)) :: ((ap_loops apart) fold (acc g => acc :: (versions made t vs 0 g)) [])
+          (ap_loops apart) fold (acc g => both written acc (versions made t vs 0 g)) (versions made t vs (ap_words apart) (ap_fn apart))
 
 -- The function in each version, with a frame block of n words.
-fn :: versions made Entries [CpuVersion] Int LFn => [LlFn]
+fn :: versions made Entries [CpuVersion] Int LFn => LlWritten
       versions made t vs n f =
         one = (ll function t f) with llf_frame = n
-        | holds loop (lfn_body f) => (vs map (v => version of one v)) :: (versions chooser one vs)
-        | otherwise => [one]
+        | holds loop (lfn_body f) => versions chosen one vs
+        | otherwise => LlWritten [one] []
 
--- The choice of the versions: the highest the processor has first, the plain one last.
-fn :: versions chooser LlFn [CpuVersion] => [LlFn]
-      versions chooser f (p:higher) =  [chooser of f ((list reverse higher) map (v => version option f v)) (version name (llf_name f) (ver_level p))]
-      versions chooser _ [] =  []
+-- The versions and their choice: the highest the processor has first, the plain one last.
+fn :: versions chosen LlFn [CpuVersion] => LlWritten
+      versions chosen f (p:higher) =  choice written f ((p:higher) map (v => version of f v)) ((list reverse higher) map (v => version option f v)) (version name (llf_name f) (ver_level p))
+      versions chosen f [] =  LlWritten [f] []
+
+fn :: both written LlWritten LlWritten => LlWritten
+      both written a b =  LlWritten ((lw_fns a) :: (lw_fns b)) ((lw_chosen a) :: (lw_chosen b))
 
 fn :: version option LlFn CpuVersion => String [FeatureMask]
       version option f v =  (version name (llf_name f) (ver_level v), ver_needs v)
@@ -311,28 +321,50 @@ fn :: version of LlFn CpuVersion => LlFn
 fn :: version name String Int => String
       version name s k =  s + ".v{k}"
 
--- The function under the symbol: the first option whose needs the processor has, else the last
--- choice, given every parameter, in the last place. A need is a mask of one word of the features
--- the runtime finds (`cpu word`); an option with no need is taken.
-fn :: chooser of LlFn [(String, [FeatureMask])] String => LlFn
-      chooser of f os z =
-        args = (int range 0 (llf_params f) []) map (k => LlSlot k)
+-- Functions with a choice among options (06: chosen once at start, a table of the runtime filled from
+-- the attributes): the functions fs, the function under the symbol of f, and the choice the start
+-- makes, named by the option z it falls back to.
+fn :: choice written LlFn [LlFn] [(String, [FeatureMask])] String => LlWritten
+      choice written f fs os z =  LlWritten (fs :: [chooser of f z, choice made os z]) [z]
+
+-- The function under the symbol: the address of the option the start chose, read from the slot of
+-- the choice, given every parameter, in the last place. A call reads one word and calls nothing of
+-- the runtime.
+fn :: chooser of LlFn String => LlFn
+      chooser of f z =
         w = llf_params f
-        LlFn (llf_name f) (llf_conv f) (llf_params f) (w + 2) 0 "" ([LlBlock "start" [] (LlGo "c0")] :: (chosen blocks f args w os z 0))
+        args = (int range 0 w []) map (k => LlSlot k)
+        LlFn (llf_name f) (llf_conv f) w (w + 1) 0 "" [LlBlock "start" [LlLoad w (LlKnown (WordAt (chosen slot z) 0)) 0] (LlTail (llf_conv f) (ByValue (LlSlot w)) args)]
 
--- Option j: its needs tested from block `c{j}`, its call in block `v{j}`; past the options, the last
--- choice.
-fn :: chosen blocks LlFn [LlVal] Int [(String, [FeatureMask])] String Int => [LlBlock]
-      chosen blocks f args w os z j =  os ->
-        | [] => [LlBlock "c{j}" [] (LlTail (llf_conv f) (ByName z) args)]
-        | ((g, ns):rest) => (need blocks w ns j 0) :: [LlBlock "v{j}" [] (LlTail (llf_conv f) (ByName g) args)] :: (chosen blocks f args w rest z (j + 1))
+-- The choice the start makes once, before `main`: the first option whose needs the processor has,
+-- else z, its address kept in the slot of the choice. A need is a mask of one word of the features
+-- the runtime found when the program started (`cpu word`); an option with no need is taken.
+fn :: choice made [(String, [FeatureMask])] String => LlFn
+      choice made os z =  LlFn (choice symbol z) CConv 0 2 0 "" ([LlBlock "start" [] (LlGo "c0")] :: (chosen blocks os z 0))
 
--- Need i of option j: its word read into slot w, its bits kept in slot w + 1; all of them set goes
--- to the next need, else to the next option; past the last need, the call of the option.
-fn :: need blocks Int [FeatureMask] Int Int => [LlBlock]
-      need blocks w ns j i =  ns ->
+-- Option j: its needs tested from block `c{j}`, its address kept in block `v{j}`; past the options, z.
+fn :: chosen blocks [(String, [FeatureMask])] String Int => [LlBlock]
+      chosen blocks os z j =  os ->
+        | [] => [chosen store "c{j}" z z]
+        | ((g, ns):rest) => (need blocks ns j 0) :: [chosen store "v{j}" g z] :: (chosen blocks rest z (j + 1))
+
+-- Block b: the address of option g kept in the slot of the choice z.
+fn :: chosen store String String String => LlBlock
+      chosen store b g z =  LlBlock b [LlStore (LlKnown (WordAt (chosen slot z) 0)) 0 (LlKnown (WordAt g 0))] (LlGive (LlKnown (WordIs 0)))
+
+-- The word that holds the address the choice z made, and the function that makes it.
+fn :: chosen slot String => String
+      chosen slot z =  z + ".chosen"
+
+fn :: choice symbol String => String
+      choice symbol z =  z + ".choose"
+
+-- Need i of option j: its word read into slot 0, its bits kept in slot 1; all of them set goes to
+-- the next need, else to the next option; past the last need, the option.
+fn :: need blocks [FeatureMask] Int Int => [LlBlock]
+      need blocks ns j i =  ns ->
         | [] => [LlBlock (need label j i) [] (LlGo "v{j}")]
-        | (m:rest) => [LlBlock (need label j i) [LlCall (Some w) CConv (ByName (entry symbol (entry_name (entry row CpuWord)))) [LlKnown (WordIs (mask_word m))], LlArith (w + 1) BitAnd (LlSlot w) (LlKnown (WordIs (mask_bits m)))] (LlEither IsEq (LlSlot (w + 1)) (LlKnown (WordIs (mask_bits m))) (need label j (i + 1)) "c{j + 1}")] :: (need blocks w rest j (i + 1))
+        | (m:rest) => [LlBlock (need label j i) [LlCall (Some 0) CConv (ByName (entry symbol (entry_name (entry row CpuWord)))) [LlKnown (WordIs (mask_word m))], LlArith 1 BitAnd (LlSlot 0) (LlKnown (WordIs (mask_bits m)))] (LlEither IsEq (LlSlot 1) (LlKnown (WordIs (mask_bits m))) (need label j (i + 1)) "c{j + 1}")] :: (need blocks rest j (i + 1))
 
 fn :: need label Int Int => String
       need label j 0 =  "c{j}"
@@ -360,19 +392,20 @@ fn :: variants by sym (KeyMap Int (KeyMap Int LFn)) Sym => KeyMap Int LFn
 -- groups at once is for the loop that takes several rows a turn); a function with variants it runs,
 -- its portable definition under its own symbol and the choice under the symbol; any other, in its
 -- versions.
-fn :: fn written Entries RTarget (KeyMap Int (KeyMap Int LFn)) LFn => [LlFn]
+fn :: fn written Entries RTarget (KeyMap Int (KeyMap Int LFn)) LFn => LlWritten
       fn written t tg alts f =  (lfn_name f) ->
-        | FnLink (VariantOf _ _ c n) and (tg_processor tg) == (Some c) and n == 1 => [(ll function t f) with llf_features = variant features t c f]
-        | FnLink (VariantOf _ _ _ _) => []
+        | FnLink (VariantOf _ _ c n) and (tg_processor tg) == (Some c) and n == 1 => LlWritten [(ll function t f) with llf_features = variant features t c f] []
+        | FnLink (VariantOf _ _ _ _) => LlWritten [] []
         | FnLink (OfSym s) and key map has alts (sym number s) => portable written t tg f (key map pairs (variants by sym alts s))
         | otherwise => ll versions t (tg_versions tg) f
 
-fn :: portable written Entries RTarget LFn [(Int, LFn)] => [LlFn]
+fn :: portable written Entries RTarget LFn [(Int, LFn)] => LlWritten
       portable written t tg f vs =  (tg_processor tg) ->
         | Some c =>
           s = symbol of link (lfn_name f)
           top = LlFn s (link conv (lfn_name f)) (lfn_params f) 0 0 "" []
-          ((ll versions t (tg_versions tg) f) map (g => portable named s g)) :: [chooser of top (vs map (kv => variant option t c (place item kv))) (portable symbol s)]
+          mine = ll versions t (tg_versions tg) f
+          both written (LlWritten ((lw_fns mine) map (g => portable named s g)) (lw_chosen mine)) (choice written top [] (vs map (kv => variant option t c (place item kv))) (portable symbol s))
         | Nothing => ll versions t (tg_versions tg) f
 
 fn :: portable symbol String => String
@@ -488,25 +521,36 @@ fn :: ll val LOperand => LlVal
         | Imm n => LlKnown (WordIs n)
         | AddrOf l => LlKnown (WordAt (symbol of link l) (link offset l))
 
--- The start the runtime calls (C, no operand): it calls the program's `main`.
-fn :: program start LinkName => LlFn
-      program start m =  LlFn "rg_program_main" CConv 0 0 0 "" [LlBlock "start" [] (LlTail (link conv m) (ByName (symbol of link m)) [])]
+-- The start the runtime calls (C, no operand): it makes every choice of the program, cs, each once,
+-- then calls the program's `main`.
+fn :: program start LinkName [String] => LlFn
+      program start m cs =  LlFn "rg_program_main" CConv 0 0 0 "" [LlBlock "start" (cs map (z => LlCall Nothing CConv (ByName (choice symbol z)) [])) (LlTail (link conv m) (ByName (symbol of link m)) [])]
+
+-- The module that holds `main`, with the start: the choices of the program cs, those another module
+-- holds declared.
+fn :: start held LlModule LinkName [String] => LlModule
+      start held md m cs =
+        mine = (llm_chosen md) fold (acc z => text map put acc z True) MapEmpty
+        others = (cs filter (z => not (text map has mine z))) map (z => DeclaredFn (choice symbol z) CConv 0)
+        md with llm_fns = (llm_fns md) :: [program start m cs], llm_declares = (llm_declares md) :: others
 
 -- ── Modules ──
 
 -- The module of some functions of the words, with the data and the functions given beside them:
 -- what it uses and does not define is declared, the runtime's entries by their table and the
 -- program's functions by their number of parameters.
-fn :: ll module Entries RTarget Words [LFn] [LinkData] [LlFn] => LlModule
-      ll module t tg ws fs data extra =
+fn :: ll module Entries RTarget Words [LFn] [LinkData] => LlModule
+      ll module t tg ws fs data =
         alts = variants run tg (words_fns ws)
-        made = (fs fold (acc f => acc :: (fn written t tg alts f)) []) :: extra
+        wrote = fs fold (acc f => both written acc (fn written t tg alts f)) (LlWritten [] [])
+        made = lw_fns wrote
         syms = made fold (acc f => acc :: (fn symbols f)) []
         instrs = instructions called tg syms
         defined = (instrs map (i => instruction symbol i)) fold (acc u => text map put acc u True) (made fold (acc f => text map put acc (llf_name f) True) MapEmpty)
-        held = data fold (acc d => text map put acc (ld_name d) True) defined
+        slotted = (lw_chosen wrote) fold (acc z => text map put acc (chosen slot z) True) defined
+        held = data fold (acc d => text map put acc (ld_name d) True) slotted
         table = known symbols t ws
-        LlModule (tg_triple tg) (tg_layout tg) (declared once syms held table) data made instrs
+        LlModule (tg_triple tg) (tg_layout tg) (declared once syms held table) data made instrs (lw_chosen wrote)
 
 -- Every symbol the program may use, with how it is declared.
 fn :: known symbols Entries Words => KeyMap String LlDeclare
@@ -577,7 +621,7 @@ fn :: module text LlModule => String
         nl = char from code 10
         q = char from code 34
         head = ["target datalayout = " + q + (llm_layout md) + q, "target triple = " + q + (llm_triple md) + q, "declare void @llvm.trap() cold noreturn nounwind"] :: (row declares (llm_triple md))
-        join str tree ((head :: ((llm_declares md) map (d => declare text d)) :: ((llm_data md) map (d => data text d)) :: ((llm_fns md) map (f => fn text f)) :: ((llm_instrs md) map (i => instruction defined i))) map (x => x + nl))
+        join str tree ((head :: ((llm_declares md) map (d => declare text d)) :: ((llm_data md) map (d => data text d)) :: ((llm_chosen md) map (z => slot text z)) :: ((llm_fns md) map (f => fn text f)) :: ((llm_instrs md) map (i => instruction defined i))) map (x => x + nl))
 
 -- ── The instructions of the processors (FR-COMP-034 point 2) ──
 -- The definition of an instruction, from its row. Each group is given as the address of its first
@@ -685,6 +729,10 @@ fn :: data text LinkData => String
         kinds = (word kinds (list len (ld_words d))) :: (array kind count)
         values = ((ld_words d) map (w => "i64 {const text w}")) :: (array value count (ld_bytes d))
         "@{ld_name d} = constant <" + (in braces (str join kinds ", ")) + "> <" + (in braces (str join values ", ")) + ">, align 8"
+
+-- The slot of the choice z: a word of this module, written once by the start.
+fn :: slot text String => String
+      slot text z =  "@{chosen slot z} = internal global i64 0, align 8"
 
 -- The kind of n words.
 fn :: word kinds Int => [String]

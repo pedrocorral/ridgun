@@ -318,21 +318,24 @@ fn :: chmod said Int => Int
 -- ── The parts of a program ──
 
 -- The IR of each part: the data of the pool first, then the parts of the functions; the part that
--- holds `main` holds the start the runtime calls. `Nothing` only when the walk of the graph of
--- calls broke its own rule.
+-- holds `main` holds the start the runtime calls, which makes the choices of every part. `Nothing`
+-- only when the walk of the graph of calls broke its own rule.
 fn :: part texts RTarget WordsLine LinkName => Maybe [String]
       part texts tg wl m =
         ws = wl_words wl
         t = wl_entries wl
-        pooled = module text (ll module t tg ws [] (pool data ws) [])
+        pooled = module text (ll module t tg ws [] (pool data ws))
         (program parts (words_fns ws)) ->
-          | Some groups => Some ([pooled] :: (groups map (g => module text (ll module t tg ws g [] (start beside g m)))))
+          | Some groups =>
+            mods = groups map (g => ll module t tg ws g [])
+            cs = flat (mods map (md => llm_chosen md))
+            Some ([pooled] :: ((zipped groups mods) map (gm => module text (start beside gm m cs))))
           | Nothing => Nothing
 
-fn :: start beside [LFn] LinkName => [LlFn]
-      start beside g m =
-        | list contains (g map (f => symbol of link (lfn_name f))) (symbol of link m) => [program start m]
-        | otherwise => []
+fn :: start beside ([LFn], LlModule) LinkName [String] => LlModule
+      start beside (g, md) m cs =
+        | list contains (g map (f => symbol of link (lfn_name f))) (symbol of link m) => start held md m cs
+        | otherwise => md
 
 -- The functions cut into parts (ADR-0015 rule 1): the components of the graph of calls, callees
 -- first, a recursive group never cut, packed in that order so callers stay with their callees.

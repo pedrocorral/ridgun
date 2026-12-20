@@ -206,7 +206,12 @@ fn :: ir out FrontLine Facts [Diag] => Out String
 fn :: ir text of WordsLine => String
       ir text of wl =
         ws = wl_words wl
-        module text (ll module (wl_entries wl) (linux x86) ws (words_fns ws) (pool data ws) ((maybe list (wl_main wl)) map (m => program start m)))
+        module text (main held (ll module (wl_entries wl) (linux x86) ws (words_fns ws) (pool data ws)) (wl_main wl))
+
+-- The one module of the dump, with the start when the program has a `main` (a library has none).
+fn :: main held LlModule (Maybe LinkName) => LlModule
+      main held md (Some m) =  start held md m (llm_chosen md)
+      main held md Nothing =  md
 
 -- Stage 10 by the encoder: the instructions of each function.
 fn :: encoder dump RgWorld String String => Dumped

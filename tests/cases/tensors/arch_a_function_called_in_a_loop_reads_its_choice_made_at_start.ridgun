@@ -1,0 +1,75 @@
+-- @tests TS-COMP-034
+-- aspect: result, speed, targets, neighbours
+-- case: an `arch` function called once in each turn of a loop, at two sizes of the loop (2 turns and 5 000), gives on the instruction and on the portable definition the state an independent AES round gives (computed outside Ridgun); the variant is chosen once at start, and each call reads the word of its choice with no call of the runtime (tests/runtime/run-arch-variants.sh checks the code; FINDINGS E504)
+-- source: FR-COMP-034 points 5, 6; FR-COMP-047 point 6; 06 (the choice at start)
+-- expect-output:
+--   408728a9fa5289c75df4544e18c3890e
+--   b9a6869531ef0070e657eb92ef4ffb59
+
+arch :: aes round Tensor[U8 * 16] Tensor[U8 * 16] Tensor[U8 * 256] => Tensor[U8 * 16]
+        aes round s k box =
+          t = box_(s_i)
+          r = group pick t [0, 5, 10, 15, 4, 9, 14, 3, 8, 13, 2, 7, 12, 1, 6, 11]
+          a1 = group pick r [1, 2, 3, 0, 5, 6, 7, 4, 9, 10, 11, 8, 13, 14, 15, 12]
+          a2 = group pick r [2, 3, 0, 1, 6, 7, 4, 5, 10, 11, 8, 9, 14, 15, 12, 13]
+          a3 = group pick r [3, 0, 1, 2, 7, 4, 5, 6, 11, 8, 9, 10, 15, 12, 13, 14]
+          x0 = (r_i shl 1) xor ((r_i shr 7) * 27)
+          x1 = (a1_i shl 1) xor ((a1_i shr 7) * 27)
+          m = ((x0_i xor x1_i) xor a1_i) xor (a2_i xor a3_i)
+          m_i xor k_i
+        aes round s k box on x64 by 4 =
+          group as u8 (cpu aesenc (group as u64 s) (group as u64 k))
+        aes round s k box on x64 =
+          group as u8 (cpu aesenc (group as u64 s) (group as u64 k))
+
+-- The S-box of AES, computed (FIPS 197 §5.1.1): no table of 256 numbers to type.
+fn :: rotl8 Int Int => Int
+      rotl8 x n =  ((x shl n) or (x shr (8 - n))) and 255
+
+fn :: box fill Tensor[U8] Int Int Bool => Tensor[U8]
+      box fill box p q first =
+        | p == 1 and not first => box
+        | otherwise =>
+          p1 = (p xor (p shl 1) xor ((p shr 7) * 27)) and 255
+          q1 = (q xor (q shl 1)) and 255
+          q2 = (q1 xor (q1 shl 2)) and 255
+          q3 = (q2 xor (q2 shl 4)) and 255
+          q4 = (q3 xor ((q3 shr 7) * 9)) and 255
+          box_(p1) = (q4 xor (rotl8 q4 1) xor (rotl8 q4 2) xor (rotl8 q4 3) xor (rotl8 q4 4)) xor 99
+          box fill box p1 q4 False
+
+fn :: make box => Tensor[U8]
+      make box =
+        box = Tensor[U8 * 256]
+        box_(0) = 99
+        box fill box 1 1 True
+
+fn :: hex digit Int => Int
+      hex digit c =
+        | c >= 97 => c - 87
+        | otherwise => c - 48
+
+fn :: from hex Tensor[U8] String Int Int => Tensor[U8]
+      from hex t s i n =
+        | i >= n => t
+        | otherwise =>
+          t_(i) = ((hex digit (str char at s (2 * i))) * 16) + (hex digit (str char at s ((2 * i) + 1)))
+          from hex t s (i + 1) n
+
+fn :: to hex Tensor[U8] Int Int String => String
+      to hex t i n acc =
+        | i >= n => acc
+        | otherwise => to hex t (i + 1) n (acc + (str slice "0123456789abcdef" (t_(i) shr 4) ((t_(i) shr 4) + 1)) + (str slice "0123456789abcdef" (t_(i) and 15) ((t_(i) and 15) + 1)))
+
+fn :: rounds Tensor[U8 * 16] Tensor[U8 * 16] Tensor[U8 * 256] Int => Tensor[U8 * 16]
+      rounds s k box n =
+        | n <= 0 => s
+        | otherwise => rounds (aes round s k box) k box (n - 1)
+
+fn :: main => ()
+      main =
+        box = make box
+        key = from hex (Tensor[U8 * 16]) "2b7e151628aed2a6abf7158809cf4f3c" 0 16
+        p = from hex (Tensor[U8 * 16]) "3243f6a8885a308d313198a2e0370734" 0 16
+        echo (to hex (rounds p key box 2) 0 16 "")
+        echo (to hex (rounds p key box 5000) 0 16 "")
