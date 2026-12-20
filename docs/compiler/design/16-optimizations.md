@@ -211,7 +211,8 @@ What it gives: the body of the function is the `Loop`, then the result.
 - *Space.* The places the counter goes through. A walk over every place of a region (the axes a
   subscript goes along, FR-COMP-010) has the space of that region: the size of each axis gone
   along, in their order. The counter is the number of the place in that order. So it is the space
-  an `Each` over the same region has, and the two join.
+  an `Each` over the same region has, and the two join. A `Loop` has a fixed number of indices, so
+  this is written where the form of the region is known: in the copy made for that form (below).
 - *Reads and body.* The tensors read and the scalar steps, as lists of any length.
 - *Out.* `Fresh` when the tensor written was made for the walk and nothing read it before the
   first round; else the tensor itself: `Renew` when it has one owner (R13), else `Into`, by the
@@ -219,6 +220,23 @@ What it gives: the body of the function is the `Loop`, then the result.
 - *Kinds.* The element kind of each tensor read and of the tensor written, from their types, as
   for every `Loop` (06). In a function written for every element type the kind is a variable; it
   is known in the copy made for a kind (R17), and the `Loop` is made there.
+
+*A region, and its form.* A region is a value that the lowering makes from a subscript, and
+nothing else makes one: the tensor, and for each axis its first place, its count, and whether it is
+gone along, given whole to the function (`arg`) or fixed at one index. The runtime library reads it
+by rows of the registry (how many places it has, the element at a place, the element written at a
+place); `round as loop` knows a read at the counter's place by its row, never by arithmetic on the
+counter. The *form* of a region is what the build knows of it: how many axes it has and which of
+the three each one is. A function of the library is written for every form, so inside it the
+region is a parameter and the number of its axes is not known.
+The form is one more fact that a call fixes, beside the known function (R7) and the known kind
+(R17). A call that gives a region made in view to a `same` parameter becomes a call of a copy of
+the callee made for that form, by the same `copy for`: one for each pair (callee, form). In the
+copy the form is known and the parts of the region are parameters (the tensor, the first place
+and the count of each axis), as what a closure captured is in R7. There `round as loop` writes
+the space from the counts of the axes gone along, as atoms, and the reads at those axes. Where
+the region was made, R6 gives each count from the tensor. The forms are those of the subscripts
+the program writes, so the copies are finite.
 
 The function is then a function of one `Loop` and calls nothing: `inline` opens it where it is
 called, and joining (06) puts its `Loop` with those beside it. So a map of a tensor by a function
@@ -229,6 +247,8 @@ What is not this rule, and stays a round (R12: one jump each round, no call):
 - a round that calls a function that was not opened, makes a value, reads at another place than
   the counter's, or has a step the table does not have;
 - a round whose tensor has a variable for its element kind (R17): a `Loop` has its kinds;
+- a round whose region is still a parameter of a form not known when `open calls` ends: a `Loop`
+  has its indices;
 - a round that hands on a value computed from the elements (a fold). Whether a fold of a tensor is
   a `Loop` is not decided;
 - the pieces of parallel work (R15): each piece is a call of `piece`.
@@ -239,6 +259,11 @@ Why this rule and not another. Decided on 2026-12-19 (FINDINGS E472).
   tensor between them. The compiler before made one pass of it, so §4 would not hold.
 - A form of M for the maps of a tensor, read by a pass of stage 8, gives the one pass, but then a
   stage knows the maps of a tensor (against R7), and a walk a user writes gets nothing (law 4).
+- A space of one index (the places of the region) written inside the function for every form:
+  no copy, but it is not the space an `Each` over a region of two axes has, so `m_ij map f`
+  beside `m_ij * 2` would be two passes; and it is a second kind of space for one fact (law 3).
+  Corrected on 2026-12-20: the first text had the space written in the round itself, "with the
+  region made in view after opening", which never holds for a round (it is in a cycle).
 
 **R17. `specialise`: a function given a tensor of a known element kind gets a copy for it.** The
 element kind of a tensor (its width, signed or not, a `Real`, a counted value) decides the code that
@@ -251,7 +276,8 @@ a tensor in the runtime library are). In such a function the kind is a variable 
   the callee has a variable. Such a call becomes a call of a copy of the callee made for those
   kinds. In the copy each of those variables is the kind, on the type of every tensor it stood on.
 - The copy is the copy of R7, made by the same `copy for`: one for each pair (callee, what the call
-  fixes), shared by every call. What a call fixes is the known functions (R7) and the known kinds.
+  fixes), shared by every call. What a call fixes is the known functions (R7), the known kinds,
+  and the form of a region made in view (R16).
   The kinds are a table with a fixed number of rows, so the copies are finite.
 - A call inside the function that hands its own variable on fixes nothing. It is fixed when the
   copy is made: the call in the copy gives a known kind. `open calls` goes on until none is left.
@@ -305,8 +331,28 @@ A loop that reaches two operations has no version for the features of two varian
 one of the sets holds the other; in each version one of them may be the portable definition. That
 costs time, never the result. It is the price of copies that do not multiply, and it is said
 here so that it is no silent limit (law 4).
-The turn of several rows of a wide variant (FR-COMP-034 point 6) is written in the version of
-that variant. How a round takes several rows a turn is not written in this design yet.
+*A turn of several rows* (FR-COMP-034 point 6; ADR-0017, which decided what it is). A variant
+written `by g` takes `g` groups at once. In a version, a round over rows takes `g` rows a turn
+while `g` or more are left, then one row a turn for the rest. `g` is the largest `by` among the
+variants that version takes; where none says `by`, a turn is one row. A round takes such turns
+only when no group goes round in it and each of its numbers stays or goes up by one each round
+(`recursion shape`: every parameter is `same` or a *counter* by one). `wide turn` writes the body
+of a turn of `g` rows from the body of one row:
+- a group that stays is that group for every row of the turn;
+- a number that stays is one number; a number that goes up with the row is the `g` numbers of
+  the rows of the turn, and what is computed from them is `g` numbers;
+- a row of a table read at the row is the `g` rows read side by side, and a row written is the
+  `g` rows written;
+- an operation is its `by g` variant where it has one within the set of the version; where it has
+  none, it is its variant for one row, once for each row of the turn.
+
+The `g` numbers and the groups of `g` rows are the vector values of M (06). A body with a step
+that cannot be written for `g` rows keeps that version at one row a turn. The results are those
+of one row a turn, for every number of rows (FR-COMP-034 point 7).
+Not taken from the compiler before: it took four rows a turn where no variant said `by`. A width
+that no variant asks for is a guess (law 4). And a number of the row is `g` numbers, not "a start
+and a step": a start and a step cannot go through `and`, `xor` or a product, which an operation
+may write (ADR-0017).
 
 Why this rule and not another. Decided on 2026-12-20 (FINDINGS E501, E502).
 - A call through the word of the start in every round, as 06 read alone: measured, AES-256 in
@@ -335,7 +381,7 @@ fn :: optimise Program => Program
       optimise p       =  p -> open calls -> fuse loops -> reach -> own
 
 fn :: open calls Program => Program
-      open calls p       =  p until stable (x => x -> inline -> simplify -> specialise -> versions -> rounds as loops) by calls left
+      open calls p       =  p until stable (x => x -> inline -> simplify -> specialise -> versions -> wide turns -> rounds as loops) by calls left
 
 fn :: own function MFn Modes => MFn
       own function f   m     =  live after f -> (live => place counts f live m) -> take parts -> reuse -> cancel
@@ -364,8 +410,10 @@ of `layout function`.
 | `known values`, `rebuilt values`, `unused values` | a function | the identities of R6 | reads the name of a function; changes what the program gives |
 | `known function sites` | the program, the recursion shape of each function | every call that gives a known function to a `same` parameter the callee only applies or hands on | copies |
 | `known kind sites` (R17) | the program | every call that gives, or takes back, a tensor of a known element kind where the callee has a variable for it | copies; reads the name of a function |
-| `copy for` | the program, such a call | the program with the copy for that pair, made once, and the call sent to it. The pair is (callee, what the call fixes): known functions (R7), known kinds (R17) | makes a second copy for one pair |
+| `known region sites` (R16) | the program, the recursion shape of each function | every call that gives a region made in view to a `same` parameter | copies; reads the name of a function |
+| `copy for` | the program, such a call | the program with the copy for that pair, made once, and the call sent to it. The pair is (callee, what the call fixes): known functions (R7), known kinds (R17), the form of a region (R16), whose parts become parameters | makes a second copy for one pair |
 | `versions` (R18) | a function, its recursion shape, the sets of features of the target | the function; or, when a loop of it reaches an operation, the function with one copy of that loop for each set (the levels, the variants reached), each call of an operation in a copy sent to the variant its set gives, and the `Switch` of the choice before the loop | puts a choice in a round; makes a copy for a set that no level has and no variant reached needs; makes two copies for one set |
+| `wide turn` (R18; `wide turns` is each round of a version through it) | a round of a version, the set of that version, the `by` of the variants within it | the round; or, when no group goes round in it and each number stays or goes up by one, the round that takes `g` rows a turn while `g` are left and then one | takes a width no variant asks for; changes what the round gives for any number of rows; lifts a round where a group goes round |
 | `calls left` | the program | the number of `Apply`s, of such calls, and of calls of an operation through the choice inside a loop | — |
 | `take parts` | a function with its counts | `Unpack` by R4 | changes a value that has two owners |
 | `mode step` (changed) | a function, the modes so far | as in 13, and the line of R2 | — |
@@ -460,3 +508,10 @@ kind on every tensor form, and one copy when called twice with one kind. R18: a 
 an operation of two variants, which must give one copy for each set with the variant opened in it
 and one `Switch` before the round; and a call of the operation outside any loop, which must stay
 a `Call`.
+The copy for the form of a region (R16) and `wide turn` (R18) were added on 2026-12-20; neither
+is in `form/stage8.ridgun` and nothing of them is run. Their first tests. The form: a map of the
+library called with a region of two axes gone along and with one of one axis, which must give two
+copies, each a `Loop` of that many indices, and `m_ij map f` beside `m_ij * 2`, which must be one
+`Loop`. `wide turn`: a round over ten rows with a group that stays and a number that goes up with
+the row, which must take rows 0 to 7 by its `by 4` variant and rows 8 and 9 by the one-row
+variant (FR-COMP-034 AC-12); and a round in which a group goes round, which must stay at one row.

@@ -146,8 +146,9 @@ type MLoop = space: [MAtom]                    -- the size of each index
   number of tensors or of statements ends a loop. `out` is `Into t` when the statement has a left
   side with indexes, for any number of them: the tensor itself, never a new one (16, R5).
 - **Made also** by stage 8, from a function that calls itself and does, each round, scalar steps on
-  one place of tensors (`round as loop`; 16, R16). It is the same value, so joining, writing in
-  place, the verifier and every back end read one form. No other pass makes a `Loop`, and no pass
+  one place of tensors (`round as loop`; 16, R16). A round over a region becomes one in the copy
+  made for the form of that region, where the number of its axes is known. It is the same value,
+  so joining, writing in place, the verifier and every back end read one form. No other pass makes a `Loop`, and no pass
   reads the name of the function it makes one from.
 - **Kinds.** Always known where a `Loop` is made: from T for an `Each`, and for a round from the
   types of M, which hold the kind of each tensor. A round over a tensor whose kind is a variable
@@ -183,6 +184,8 @@ type MLoop = space: [MAtom]                    -- the size of each index
   for each set of features (the levels, the variants reached); in a version the call is a call of
   the variant its set gives, which `inline` opens, and the choice stands once before the loop
   (16, R18; FR-COMP-034 point 5). So a call through the table is a call outside every loop.
+  A round over rows takes as many rows a turn as the widest `by` variant of its version asks,
+  then one a turn for the rest (16, R18, a turn of several rows; FR-COMP-034 point 6).
 - `idem ::` (FR-COMP-035): a wrapper `MFn` made here from the attribute: look up the arguments in
   the table of the function; found → return; else call the body and store.
 Both go down through M and L like any code. There is no second lowering that writes LLVM text.
