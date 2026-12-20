@@ -138,7 +138,9 @@ A fused loop is a value, never a text:
 type MLoop = space: [MAtom]                    -- the size of each index
            , reads: [(MAtom, [Int])]           -- a tensor and which indices of the space it uses
            , body: [(MVar, ScalarOp, [MAtom])] -- scalar steps, each defined once
-           , out: MOut                         -- Fresh kind [Int] | Renew Owner MAtom | Into MAtom [Int] | Fold ReduceOp
+           , out: MOut                         -- to: Fresh kind | Renew Owner MAtom | Into MAtom | Number
+                                               -- at: the indices of the space its place uses
+                                               -- folded: Maybe ReduceOp, for the indices the place lacks
            , kinds: element kind of each read and of the result, from the types
 ```
 - **Made** by the lowering from `Each` of T: the checker already found the index space and typed the
@@ -158,8 +160,12 @@ type MLoop = space: [MAtom]                    -- the size of each index
 - **An index the result lacks is folded.** The place of `out` names the indices of the space it
   uses. An index of the space that the place lacks is folded by a `ReduceOp`: the element of
   `out` starts at the value that leaves the operation as it is (0 for a sum), and each place of
-  that index adds to it, in the order of that index. `Fold op` is the case where the place has
-  no index: one number from all. So a product at letters (FR-COMP-010 point 2: a letter of an
+  that index adds to it, in the order of that index. Where the result goes (`to`) and what is
+  folded are two facts, so they are two fields: a folded result is a new tensor, the block of a
+  tensor of one owner, the tensor of a left side with letters, or, where the place has no index,
+  one number from all (`Number`, the `Fold op` of the text before). The verifier: `folded` is
+  there exactly when the place lacks an index of the space, and `Number` has the place of no
+  index. So a product at letters (FR-COMP-010 point 2: a letter of an
   operand that the result lacks is summed) is a `Loop`, made by the lowering like any `Each`: the
   space is the letters, each operand is a read at its letters, the body is their product, `out`
   is at the letters of the result with the sum. It is so for any number of operands and of
